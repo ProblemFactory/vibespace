@@ -9,6 +9,7 @@
 //   ④ THE BOUND: at most PRESS_MAX (25, the owner's word) lines in one press
 //   ⑤ THE JUDGE: what runs is what was shown — a changed line, one that came after the draw, an asks-alone line, another
 //      pair's, a gone one, another class under an hour: none runs, each said by its name
+//   ⑧ row B-60d4: a storage's command its line cannot show whole (or its folder, or where it lands) asks alone, at the judge too
 //   ⑥ RED CONTROLS (patched copies): a destination in the key, the digest check cut, the asks-alone rule cut, a press that
 //      takes every waiting line — each turns its leg red
 import { anchored } from './scratch.mjs';   // §113: the first import after node's own
@@ -115,6 +116,28 @@ console.log('⑦ r5809: a call is classed by what it DOES; a missing digest; pas
   ok(j.run.length === 25 && j.over.length === 5 && j.after.length === 1 && j.after[0] === late.id, '⑦ 30 drawn, 25 pressed: the 5 drawn past the bound are «past the most one press covers», only the one that came after is «after»', { over: j.over.length, after: j.after.length });
 }
 
+console.log('⑧ row B-60d4: a storage\'s command its line cannot show whole asks alone');
+const stor = (line, o = {}) => call({ method: 'RCLONE', host: 'mount:s1', path: line, sensitive: null, body: null, bodyBytes: 0, headers: { 'x-rclone-cwd': '/work/here' }, ...o });
+const wholeScene = (J) => {
+  const at = (n) => `copy ./a/${'x'.repeat(n - 14)} VS:b`, L = { fits: stor(at(160)), past: stor(at(161)), ended: stor('copy ./a VS:b\nin /somewhere/else'), folder: stor('copy ./a VS:b', { headers: { 'x-rclone-cwd': `/work/${'d'.repeat(200)}` } }), lands: stor('copy VS:b ./a', { headers: { 'x-rclone-cwd': '/work/here', 'x-rclone-lands': `/work/${'d'.repeat(200)}` } }) };
+  const list = Object.values(L), [m] = J.cardsOf(list), nameOf = (id) => Object.keys(L).find((k) => L[k].id === id), v = J.viewOf(m, { now: T0 });
+  // …and a press that names every one of them (an older page, which drew them as the card's own)
+  const j = J.judgeCover({ conv: 'conv-1', cred: 'docs-1', items: list.map((p) => ({ id: p.id, shown: p.digest })) }, list);
+  return { len: [L.fits.path.length, L.past.path.length], cover: m.cover.map((c) => nameOf(c.id)).join(), alone: m.alone.map(nameOf).join(), run: j.run.map(nameOf).join(), judged: j.alone.map(nameOf).join(), line: v.lines[0], chips: v.lines.map((l) => !!l.chip) };
+};
+{
+  const r = wholeScene(G);
+  ok(r.len.join() === '160,161' && r.cover === 'fits' && r.alone === 'past,ended,folder,lands' && r.run === 'fits' && r.judged === 'past,ended,folder,lands',
+    '⑧ of five commands the press for many covers the one its line shows whole (160 characters): one of 161, one with a line end in it, one whose folder and one whose landing place is longer ask alone, on the card and at the judge', r);
+  ok(r.line.words.includes(`rclone copy ./a/${'x'.repeat(146)} VS:b`) && !/cut;/.test(r.line.words) && JSON.stringify(r.line.under) === '["in /work/here"]' && r.chips.join() === 'false,true,true,true,true',
+    '⑧ …its line holds the command to its last word, and the folder it runs in under it; the others say that they ask alone', { words: r.line.words, under: r.line.under, chips: r.chips });
+  const zhDict = (await import(pathToFileURL(path.join(ROOT, 'src/lib/i18n-zh.js')).href)).default, tz = (k, p) => String(zhDict[k] !== undefined ? zhDict[k] : k).replace(/\{(\w+)\}/g, (x, n) => (p && p[n] !== undefined ? String(p[n]) : x));
+  const cjk = G.viewOf(G.cardsOf([stor('copy ./资料 备份:月报')])[0], { now: T0, t: tz, lang: 'zh' }).lines[0].words;
+  ok(cjk.includes('copy ./资料 备份:月报'), '⑧ the space between two names in Chinese characters stays: it parts them (the words of a vendor\'s call lose theirs)', cjk);
+  const plain = G.viewOf(G.cardsOf([call(), call({ sensitive: null, bodyBytes: 900 })])[0], { now: T0 });
+  ok(plain.lines.every((l) => l.under.length === 0 && !l.alone), '⑧ a vendor\'s call has no such line and is covered as before', plain.lines.map((l) => [l.under, l.alone]));
+}
+
 console.log('⑥ red controls (patched copies)');
 {
   const SRC = fs.readFileSync(path.join(ROOT, 'src/channel-api-group.js'), 'utf8'), M = mutantCopies('channel-api-group', ROOT);
@@ -131,6 +154,8 @@ console.log('⑥ red controls (patched copies)');
   ok(NoEmpty.judgeCover({ conv: 'conv-1', cred: 'docs-1', items: [{ id: nd.id, shown: 'undefined' }] }, [nd]).run.length === 1, 'RED ⑦ only the missing-digest guard cut: a record with NO digest RUNS on the word «undefined»');
   const NoOverride = M.load('src/channel-api-group.js', anchored(SRC, "  for (const [k, v] of Object.entries(h)) if (OVERRIDE_HEADERS.includes(String(k).toLowerCase())) return String(v == null ? '' : v).trim().toUpperCase();\n", '', 'the override reading cut'), 'no-override');   // the header never read: the call is its method alone
   ok(NoOverride.classOf(call({ sensitive: null, headers: { 'X-HTTP-Method-Override': 'DELETE' } })) === 'write', 'RED ⑦ the override reading cut: a POST overriding to DELETE is a plain write (the bulk press would cover it)');
+  const CutToo = M.load('src/channel-api-group.js', anchored(SRC, 'const aloneOf = (p) => asksAlone(classOf(p)) || !C.wholeOnLine(p);', 'const aloneOf = (p) => asksAlone(classOf(p));', 'the whole-on-its-line rule cut'), 'cut-too');
+  { const c = wholeScene(CutToo); ok(c.run === 'fits,past,ended,folder,lands' && c.alone === '', 'RED ⑧ the rule cut: the press for many runs four commands whose line did not show them whole', c); }
   const TakeAll = M.load('src/channel-api-group.js', anchored(SRC, 'for (const it of Array.isArray(press && press.items) ? press.items : []) {', 'for (const it of (list || []).filter(Boolean).map((q) => ({ id: q.id, shown: q.digest }))) {', 'a press that takes every waiting line'), 'take-all');
   const tr = judgeScene(TakeAll);
   ok(tr.after.length === 0 && tr.run.length >= 3, 'RED ⑤ a press that takes every waiting line: the line that came AFTER the card was drawn runs', tr);

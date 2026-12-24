@@ -33,7 +33,7 @@ import { REACH_CHOICES, reachWord, reachTitle, askedGroupsText } from './automat
 import { inboxModel, actionWords, mountProposalRows, proposalPressOf, heldWords } from './user-todos-actions.js'; // THE store + the verbs (one implementation with the popup)
 import { sortGroups, openLayout, nextLayout, entriesFor, splitNotices, isNotice, noticeGroups, noticeReadAll, tabCounts, originOf, ORIGIN_LABELS } from './user-todos-layout.js'; // PURE: the popup's order, notices, counts; «Mark all read»'s ids
 import { movedLine, controlKey, paintWorking } from './user-todos-row.js'; // r10866: a press refused because its item moved — the row's one line; r10911: a press in flight
-import { reconcileKeyed, agoText, expiresText, statusWords, resolvedByText, endCodeOf, appCardHtml, askChipEls, linkifyInto, plainOf, grantAskOf, proposalCardOf, proposalCardEls, optionWords, wordsHtml, runFactsHtml, armDeadlines, hubNow, hubClock, settingCardOf, settingCardEls, patchSettingVolatile } from './user-todos-row.js'; // THE keyed reconciler + the row words (r7: the run card's facts, its deadline's ticker)
+import { reconcileKeyed, agoText, expiresText, statusWords, resolvedByText, endCodeOf, appCardHtml, askChipEls, linkifyInto, plainOf, grantAskOf, proposalCardOf, proposalCardEls, optionWords, wordsHtml, runFactsHtml, apiMoreHtml, armDeadlines, hubNow, hubClock, settingCardOf, settingCardEls, patchSettingVolatile } from './user-todos-row.js'; // THE keyed reconciler + the row words (r7: the run card's facts, its deadline's ticker)
 import { TABS, nextSelection, holdSelection, paneMode, scopeRows, rowPreview, itemView, readOnSight, NOTICE_READ_MS } from './inbox-window-layout.js'; // PURE: the window's rules (test-inbox-window-model)
 import { closersOf, doorOf, isDecisionRow, runCardOf, deadlineOf, factsDroppedWords, CHECK_AGAIN_TYPES, ROW_OF as FY_ROW, isParkedAsk, verbsOf } from '../foryou-actions.js';
 import { needLine } from './need-line.js'; // lane ui-needs-a-button: a sentence that says something is needed carries its door on its line // PURE (lane wake-approve-card r2): a decision row's two verbs, no generic closer; r3: a pointer's one closer, Hide
@@ -574,13 +574,15 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     const card = it.card && it.action && it.action.type === 'app-install' ? it.card : null;
     const run = card ? null : runCardOf(it, { t }); // r7: the run card's FACTS (a record without them: its prose, as before)
     const dropped = card || run ? null : factsDroppedWords(it, { t }); // r9: facts the store dropped — one line above the text
-    const detailSig = card ? 'card\u0000' + (v.resolved ? 'r' : 'o') + JSON.stringify(card) : run ? 'run\u0000' + (v.resolved ? 'r' : 'o') + (it.action && it.action.late ? 'l' : '') + JSON.stringify(it.facts) : (plain ? 'cmd\u0000' : 'txt\u0000') + v.detail + (dropped ? '\u0000' + dropped : '');
+    const more = card || run ? '' : apiMoreHtml(it, t); // row B-60d4: a storage's command — what is cut, by number, and its lines
+    const detailSig = card ? 'card\u0000' + (v.resolved ? 'r' : 'o') + JSON.stringify(card) : run ? 'run\u0000' + (v.resolved ? 'r' : 'o') + (it.action && it.action.late ? 'l' : '') + JSON.stringify(it.facts) : (plain ? 'cmd\u0000' : 'txt\u0000') + v.detail + (dropped ? '\u0000' + dropped : '') + (more ? '\u0000' + more : '');
     if (run && c.sig.detail !== detailSig) { c.detail.innerHTML = runFactsHtml(it, t, { buttons: false }); c.detail.style.display = ''; c.sig.detail = detailSig; } // r7: its answers are this pane's action row; the masking sentence is in its fold
     if (c.sig.detail !== detailSig) {
       if (card) { c.detail.innerHTML = appCardHtml(it, t, { lang: resolveLang(), resolved: v.resolved, buttons: false }); c.detail.style.display = ''; }
       else if (plain) { const pre = mk('pre', 'iw-exit-cmd'); pre.textContent = v.detail; c.detail.replaceChildren(pre); }
       else wordsInto(c.detail, v.detail, fieldWhole(it, 'detail', v.detail), plainOf(it)); // lane foryou-honest: THE tray's renderer (never markdown)
       // lane vault-scrub-forms (q-043 verify M1): a RUN card says what the scrubbing does not promise — the owner reads the command
+      if (more) { const box = mk('div', 'iw-api-more'); box.innerHTML = more; c.detail.append(box); }
       if (dropped) c.detail.prepend(mk('div', 'ut-run-cut ut-facts-dropped', dropped));
       if (!card && it.action && it.action.type === 'vault-run-ask') c.detail.append(mk('div', 'iw-run-note', t('The output is scrubbed of the secret\'s common spellings; a command that re-encodes it can still show it — read the whole command before you allow it.')));
       if (plain) linkifyInto(c.detail); // lane foryou-attachments: text nodes only — the words stay as written (a command's <pre>; the words' own renderer makes its links)

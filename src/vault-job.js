@@ -41,7 +41,7 @@ const VR = require('./vault-run.js');
 const VB = require('./vault-blocked.js');
 const GM = require('./grant-model.js');
 const { ownerUntil } = require('./task-membership.js');
-const HC = require('./hidden-chars.js');   // lane vault-job-approval: the card shows a hidden character, never draws it
+const HC = require('./hidden-chars.js'), { headAt } = HC;   // lane vault-job-approval: the card shows a hidden character, never draws it
 
 const MAX = 8;                          // --vault values per job
 const NAME_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
@@ -63,7 +63,9 @@ const ASKS_PER_CONV = 4;                // JOBS waiting on open cards per conver
 const ASKS_MAX = 64;                    // …and on the whole hub (jobs)
 const DENY_QUIET_MS = 10 * 60 * 1000;   // a Deny quiets the same conversation × each entry on its card this long (request_quiet's ten minutes)
 const MEMBER_JOBS_MAX = 64;             // = src/grant-model.js JOBS_MAX: the job ids one member's approval names
-const CARD_LINE_MAX = 400;              // a path, a folder or a command on the card, cut with its mark (never a value — a reference)
+const CARD_LINE_MAX = 400;              // a name on the card, and a line of its prose, cut with its mark (never a value — a reference)
+const CARD_PART_MAX = 2000;             // one string of the card's facts (the store's bound: src/user-todos.js normalizeCardFacts); a longer command goes in parts
+const CARD_JSON_MAX = 23500;            // the card's facts whole (the store drops them past 24 000 characters of JSON, and the card with them)
 
 const WORDS = Object.freeze({
   vault_bad_spec: 'a --vault is NAME=vault://<entry> — the reference `vibespace-vault list` prints, never a value',
@@ -91,6 +93,9 @@ const WORDS = Object.freeze({
   too_many_asks_hub: `${ASKS_MAX} Background Work jobs on this instance are waiting for the user's approval of their vault values — the job was not started; start it again later`,
   no_owner_conversation: 'a job with no owner conversation cannot be approved to use a vault value (an approval names its conversation) — the job was not started; create it from a conversation',
   ask_unfiled: 'the approval card for the job\'s vault values could not be filed in the user\'s For-you tray — the job was not started',
+  // row B-60d4: what is allowed is seen whole, or it is not asked — the way on in the same sentence
+  card_too_long: 'the job\'s command, its folder or its program\'s path is longer than the approval card for its vault values can show whole, so the user was not asked — the job was not started; put the command into a script file and make the job run that file',
+  card_not_whole: 'this approval card was made by an earlier version of VibeSpace and does not show the whole of what it would allow — nothing was written; it is drawn again once the vault is unlocked, and can be allowed then',
   ask_closed: 'the approval card for the job\'s vault values was closed without an answer — the job was not started; `vibespace-job start` asks again',
   // stage L3's F1 (主开发 r2528): the person's press — refused by name, never a greyed button; the recipe in the same sentence
   job_card_changed: 'the approval card changed since it was drawn (another of the job\'s vault secrets now waits too) — nothing was written; read the card again and answer it',
@@ -267,7 +272,7 @@ const askJobIdOf = (job) => String((job && (job.cronParent || job.id)) || '');
  *  asks; the program (its real path — and, a PLAIN fact, that an agent can change it: design D1's risk, never an alarm), the
  *  script an interpreter runs, the destination (unknown — a program), what a lock does. Names and paths only — never a value,
  *  never an internal id (no job id, no vault reference: the card is an accident road and a person's words). `facts` = the
- *  closed codes a client draws in its language. */
+ *  closed codes a client draws in its language; `tooLong` = they do not fit the card whole (row B-60d4: the door files none). */
 const i18nKey = (s) => s;   // the extractor's marker (scripts/i18n-extract.mjs): a declared human-visible string — the card's lines are t()'d by the client
 const KIND_LINES = Object.freeze({
   service: i18nKey('A service: it starts again by itself when it stops, and again after a VibeSpace restart once the vault is unlocked — each start gets the secret.'),
@@ -280,22 +285,38 @@ const KIND_LINES = Object.freeze({
 const kindKeyOf = (kind, restart) => (kind === 'service' ? (restart === 'never' ? 'service-never' : 'service') : kind === 'cron' ? 'cron' : 'task');
 // THE ONE HIDDEN-CHARACTER DOOR (src/hidden-chars.js — the approval census §1d): a job's name, a path and a command are the
 // agent's — a reordering / invisible character is SHOWN as ⟦U+XXXX⟧ (never drawn), a line break or a tab becomes a space
-const cardClip = (s) => { const t = HC.revealHidden(String(s == null ? '' : s)).replace(/[\u0000-\u001f\u007f]/g, ' '); return t.length > CARD_LINE_MAX ? `${t.slice(0, CARD_LINE_MAX - 1)}…` : t; };
+const cardWhole = (s) => HC.revealHidden(String(s == null ? '' : s)).replace(/[\u0000-\u001f\u007f]/g, ' ');
+const cardClip = (s) => { const t = cardWhole(s); return t.length > CARD_LINE_MAX ? `${headAt(t, CARD_LINE_MAX - 1)}…` : t; };
+/** row B-60d4: WHAT A PERSON ALLOWS IS SEEN WHOLE. The facts carry the command, the folder and the two paths whole: a command past one
+ *  string's bound as its start with the cut mark (`command`, what a page from before draws) and the rest in parts (`commandRest`, joined by
+ *  src/foryou-actions.js jobCardOf). Facts that do not fit the store's bound are never filed cut: `tooLong`, and the door refuses the job
+ *  by name. The prose is the words of a page that reads no facts: a line there ends early at CARD_LINE_MAX and says how much it left out. */
+function commandFacts(whole) {
+  if (whole.length <= CARD_PART_MAX) return { command: whole };
+  const head = headAt(whole, CARD_PART_MAX - 1), rest = [];
+  for (let i = head.length; i < whole.length;) { const part = headAt(whole.slice(i, i + CARD_PART_MAX + 1), CARD_PART_MAX); rest.push(part); i += part.length; }
+  return { command: `${head}…`, commandRest: rest };
+}
+/** row B-60d4: do the facts of a card from before `whole` leave something out — a line that ends early, or a mask that says no number? */
+const factsCut = (f) => [f.command, f.folder, f.program && f.program.path, f.script && f.script.path].some((s) => typeof s === 'string' && ((s.length >= CARD_LINE_MAX && s.endsWith('…')) || s.includes('«redacted»')));
+const fitsCard = (f) => [f.folder, f.program.path, f.script ? f.script.path : ''].every((s) => s.length <= CARD_PART_MAX) && (f.commandRest || []).length <= 64 && JSON.stringify(f).length <= CARD_JSON_MAX;
+const proseOf = (t) => { if (t.length <= CARD_LINE_MAX) return t; const h = headAt(t, CARD_LINE_MAX - 20); return `${h}… (+${t.length - h.length})`; };
 const fillLine = (l) => l.key.replace(/\{(\w+)\}/g, (m, k) => (l.params && l.params[k] != null ? String(l.params[k]) : m));
-function askCardOf({ who = '', job = {}, entries = [], standing = [], program = {}, script = null, folder = '', command = '', held = false } = {}) {
+function askCardOf({ who = '', job = {}, entries = [], standing = [], program = {}, script = null, folder = '', command = '', hidden = 0, held = false } = {}) {
   const kind = ['service', 'cron', 'task'].includes(job.kind) ? job.kind : 'task';
   const restart = kind === 'service' && ['always', 'on-failure', 'never'].includes(job.restart) ? job.restart : null;
   const list = (Array.isArray(entries) ? entries : []).filter((e) => e && typeof e === 'object').slice(0, MAX);
   const stood = (Array.isArray(standing) ? standing : []).filter((e) => e && typeof e === 'object').slice(0, MAX);
+  const cmdWhole = cardWhole(command);
   const f = {
-    v: 2, who: cardClip(who).slice(0, 80), job: { name: cardClip(job.label || ''), kind, ...(restart ? { restart } : {}) },   // who '' = unknown (the client says «a conversation» in its language); `label` = the engine's ONE accessor's (§93)
+    v: 2, whole: true, who: cardClip(who).slice(0, 80), job: { name: cardClip(job.label || ''), kind, ...(restart ? { restart } : {}) },   // who '' = unknown (the client says «a conversation» in its language); `label` = the engine's ONE accessor's (§93)
     entries: list.map((e) => ({ label: cardClip(e.label || ''), var: `${e.name || ''}_FD`, ...(e.isNew === true ? { new: true } : {}) })),
     ...(stood.length ? { standing: stood.map((e) => ({ label: cardClip(e.label || ''), ...(Number(e.since) > 0 ? { since: Math.floor(Number(e.since)) } : {}) })) } : {}),
-    program: { path: cardClip(program.path || ''), writable: program.writable === true, ...(program.unread === true ? { unread: true } : {}), ...(program.unparsed === true ? { unparsed: true } : {}) },   // unparsed: a wrapper named — what it starts not read from the command's words
-    ...(script && script.path ? { script: { path: cardClip(script.path), writable: script.writable === true, ...(script.unread === true ? { unread: true } : {}) } } : {}),
-    folder: cardClip(folder), command: cardClip(command), dest: 'unknown', lock: 'runs-on', ...(held === true ? { held: true } : {}),   // held: an earlier read holds the door's one slot (it never replied)
+    program: { path: cardWhole(program.path || ''), writable: program.writable === true, ...(program.unread === true ? { unread: true } : {}), ...(program.unparsed === true ? { unparsed: true } : {}) },   // unparsed: a wrapper named — what it starts not read from the command's words
+    ...(script && script.path ? { script: { path: cardWhole(script.path), writable: script.writable === true, ...(script.unread === true ? { unread: true } : {}) } } : {}),
+    folder: cardWhole(folder), ...commandFacts(cmdWhole), ...(hidden > 0 ? { hidden } : {}), dest: 'unknown', lock: 'runs-on', ...(held === true ? { held: true } : {}),   // held: an earlier read holds the door's one slot (it never replied)
   };
-  const names = (xs) => xs.map((e) => `«${e.label}»`).join(', ');
+  const names = (xs) => xs.map((e) => `«${e.label}»`).join(', '), progSaid = proseOf(f.program.path), scriptSaid = f.script ? proseOf(f.script.path) : '';
   const fresh = f.entries.filter((e) => e.new);
   const sinceOf = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
   // ≤ 12 lines whatever the facts (the store keeps an item's first 12 i18n lines — src/user-todos.js normalizeI18n): «an agent
@@ -306,21 +327,21 @@ function askCardOf({ who = '', job = {}, entries = [], standing = [], program = 
     ...(fresh.length && fresh.length < f.entries.length ? [{ key: i18nKey('New on this card since it was last drawn: {secrets}'), params: { secrets: names(fresh) } }] : []),
     ...(f.standing ? [{ key: i18nKey('Already allowed for this job (they stand): {secrets}'), params: { secrets: f.standing.map((e) => (e.since ? `«${e.label}» (${sinceOf(e.since)})` : `«${e.label}»`)).join(', ') } }] : []),   // the time as digits only — no English word inside a translated sentence's param
     { key: i18nKey('The program reads each once from the descriptor its variable names ({vars}) — never from its environment, its command line or a file.'), params: { vars: f.entries.map((e) => e.var).join(', ') } },
-    f.program.unread ? { key: i18nKey('Program: {path} — its file facts could not be read in time; counted as one an agent can change.'), params: { path: f.program.path } }
-      : f.program.unparsed ? { key: i18nKey("Program: {path} — the program it starts could not be read from the command's words; counted as one an agent can change."), params: { path: f.program.path } }
-      : f.program.writable ? { key: i18nKey('Program: {path} — an agent can change this program.'), params: { path: f.program.path } } : { key: i18nKey('Program: {path}'), params: { path: f.program.path } },
-    ...(f.script ? [f.script.unread ? { key: i18nKey('Script: {path} — its file facts could not be read in time; counted as one an agent can change.'), params: { path: f.script.path } }
-      : f.script.writable ? { key: i18nKey('Script: {path} — an agent can change this script.'), params: { path: f.script.path } } : { key: i18nKey('Script: {path}'), params: { path: f.script.path } }] : []),
+    f.program.unread ? { key: i18nKey('Program: {path} — its file facts could not be read in time; counted as one an agent can change.'), params: { path: progSaid } }
+      : f.program.unparsed ? { key: i18nKey("Program: {path} — the program it starts could not be read from the command's words; counted as one an agent can change."), params: { path: progSaid } }
+      : f.program.writable ? { key: i18nKey('Program: {path} — an agent can change this program.'), params: { path: progSaid } } : { key: i18nKey('Program: {path}'), params: { path: progSaid } },
+    ...(f.script ? [f.script.unread ? { key: i18nKey('Script: {path} — its file facts could not be read in time; counted as one an agent can change.'), params: { path: scriptSaid } }
+      : f.script.writable ? { key: i18nKey('Script: {path} — an agent can change this script.'), params: { path: scriptSaid } } : { key: i18nKey('Script: {path}'), params: { path: scriptSaid } }] : []),
     ...(f.held ? [{ key: i18nKey('A file read for an earlier card did not reply; until it does or the hub restarts, every card says its file facts could not be read.') }] : []),   // 主开发 r1042 item 3: said to the person — it lasts until that read replies or the hub restarts
-    { key: i18nKey('Folder: {folder}'), params: { folder: f.folder } },
-    { key: i18nKey('Command: {command}'), params: { command: f.command } },
+    { key: i18nKey('Folder: {folder}'), params: { folder: proseOf(f.folder) } },
+    hidden > 0 ? { key: i18nKey('Command: {command} — {n} characters here are masked because they look like a secret; ask the conversation that set the job up what they are before you allow it.'), params: { command: proseOf(cmdWhole), n: hidden } } : { key: i18nKey('Command: {command}'), params: { command: proseOf(cmdWhole) } },
     { key: i18nKey('Where it sends the secrets: unknown — VibeSpace cannot read where a program connects. What the program writes to its own files, config, databases and caches is not protected.') },   // stage L3's F12 (design §4 T6: open, accepted by the owner — «卡上写»)
     { key: i18nKey("Locking the vault stops nothing that runs (a new start waits for the unlock); taking it back — ✕ on a secret's Vault row, or on the job card for all of them — stops it at once. A value the program has read cannot be taken back — rotate the key at its provider to end it.") },
   ];
   // the job's own name first; an unknown asker has its own key (never an English «a conversation» param inside a translated sentence)
   const text = f.who ? { key: i18nKey('Background job «{name}» asks to use {secrets} — set up by {who}'), params: { name: f.job.name, secrets: names(f.entries), who: f.who } }
     : { key: i18nKey('Background job «{name}» asks to use {secrets}'), params: { name: f.job.name, secrets: names(f.entries) } };
-  return { text: fillLine(text), detail: lines.map(fillLine).join('\n'), i18n: { text, detail: lines }, facts: f };
+  return { text: fillLine(text), detail: lines.map(fillLine).join('\n'), i18n: { text, detail: lines }, facts: f, ...(fitsCard(f) ? {} : { tooLong: true }) };
 }
 
 /** THE GRANT ROW'S NEXT LISTS (lane vault-job-approval — 允许 writes through the grants store's ONE writer): the member of the job's
@@ -386,7 +407,7 @@ function refusedOutcome(exit) {
 
 module.exports = {
   MAX, NAME_RE, FD_BASE, PAYLOAD_MAX, DRAIN_MS, DOOR, USE_DOOR, MAGIC, ACK, WAITS, WORDS,
-  ASK_TYPE, ASK_ID_RE, ASKS_PER_CONV, ASKS_MAX, DENY_QUIET_MS, askJobIdOf, askCardOf, memberWith, memberWithout, entryOfRow, stopWords, fullRowWords,
+  ASK_TYPE, ASK_ID_RE, ASKS_PER_CONV, ASKS_MAX, DENY_QUIET_MS, askJobIdOf, askCardOf, factsCut, CARD_JSON_MAX, memberWith, memberWithout, entryOfRow, stopWords, fullRowWords,
   refsOf, parseVault, ownerOf, ownerKeysOf, jobIdsOf, familyOf, storedBy, approvedBy, verdictOf,
   fdPlan, envOf, specOf, planOfSpec, encodeFrame, decodeFrame, waitWords, refusedOutcome,
 };

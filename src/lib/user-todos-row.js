@@ -307,7 +307,7 @@ export const stripWithholds = (i, t = tr) => { const v = i && i.action && i.acti
 const stripGistHtml = (s, t, always) => `<div class="ut-run-gist">${s.rows.map((r) => `<span class="ut-run-grow${r.warn ? ' ut-run-warn' : ''}${r.out ? ' ut-run-out' : ''}" data-fact="${r.key}"><span class="ut-run-lbl">${escHtml(r.label)}</span> <span class="ut-run-val">${r.out
   ? `<span class="ut-run-aside">${escHtml(always ? t('(too long to show here — the hosts, and «Always», are on its card)') : t('(too long to show here — the hosts are on its card)'))}</span>`
   : r.lines.map((l) => segHtml(l)).join(escHtml(t(', ')))}</span></span>`).join('')}`
-  + `${s.again ? `<span class="ut-run-again">${segHtml(s.again)}</span>` : ''}${s.cut ? `<span class="ut-run-cut">${escHtml(t('The command is cut — its card holds the whole'))}</span>` : ''}</div>`;
+  + `${s.again ? `<span class="ut-run-again">${segHtml(s.again)}</span>` : ''}${s.cut ? `<span class="ut-run-cut">${escHtml(s.lost ? t('(cut — the rest is not available)') : t('The command is cut — its card holds the whole'))}</span>` : ''}</div>`;
 export function runFactsHtml(i, t, { buttons = true, strip = false } = {}) {
   const v = runCardOf(i, { t });
   if (!v) return '';
@@ -406,6 +406,13 @@ const apiCardOf = (i) => (i && i.action && i.action.type === 'channel-api-propos
 const apiChipHtml = (c, t) => (c && c.chip && c.chip.key ? `<span class="ut-api-chip">${escHtml(t(c.chip.key, c.chip.params || {}))}</span> ` : '');
 const apiTechHtml = (c, t) => (c && Array.isArray(c.tech) && c.tech.length
   ? `<details class="ut-detail-exp ut-api-tech" data-fold="tech"><summary>${escHtml(t('Technical details'))}</summary><div class="ut-detail">${c.tech.map((l) => escHtml(String(l))).join('\n')}</div></details>` : '');
+/** row B-60d4: WHAT THE ITEM DOES NOT SHOW IS SAID, by number, above Approve and outside the fold, with the way to the whole (the call's own
+ *  card draws every character of it: src/lib/channel-api-card-view.js). `cut` = src/channel-api-card.js itemLines. */
+const apiCutHtml = (c, t) => (c && Array.isArray(c.cut) ? c.cut : []).filter((x) => x && Number(x.n) > 0).map((x) => `<div class="ut-run-cut ut-api-cut">${escHtml(x.line === 0
+  ? t('The call is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.', { n: Number(x.n), m: Number(x.m) || 0 })
+  : t('A line under “{fold}” is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.', { fold: t('Technical details'), n: Number(x.n), m: Number(x.m) || 0 }))}</div>`).join('');
+/** …the same two in the For-you window's pane (its title names the fold) → HTML, '' for any other item */
+export const apiMoreHtml = (i, t) => apiCutHtml(apiCardOf(i), t) + apiTechHtml(apiCardOf(i), t);
 /** lane browser-surfaces: a BROWSER PROMPT only the owner can answer (a kernel's surface — a sign-in, a certificate, a device…):
  *  its words above Approve (presses the prompt's one answer that needs no typing — the page's own label in the tooltip) and
  *  Reject (its refusal); a prompt that needs typing has no Approve — the live view answers it. */
@@ -418,7 +425,7 @@ const saveLoginAskHtml = (i, t, detail) => `<div class="ut-proposal-plan">${escH
   + `<button type="button" class="ut-act ut-action-proposal ut-proposal-approve" data-answer="approve" title="${escHtml(i.action.pending ? t('Promotes the pending password to current in the vault') : t('Saves it in the vault — conversations you allow can sign in with it; VibeSpace never hands them the password'))}">${escHtml(i.action.pending ? t('Confirm') : i.action.update ? t('Update') : t('Save'))}</button>`
   + `<button type="button" class="ut-act ut-action-proposal ut-proposal-reject" data-answer="reject">${escHtml(i.action.pending ? t('Discard') : t('Not now'))}</button></div>`;
 const proposalAskHtml = (i, t, detail) => (i && i.action && i.action.type === 'save-login' && /^sl-[0-9a-f]{8}$/.test(String(i.action.id || '')) ? saveLoginAskHtml(i, t, detail) : i && i.action && i.action.type === 'browser-surface' && i.action.id ? surfaceAskHtml(i, t, detail) : i && i.action && i.action.type === 'browser-proposal' && /^pk-[0-9a-f]{8}$/.test(String(i.action.id || '')) ? passkeyAskHtml(i, t, detail) : i && i.action && PROPOSAL_ACTIONS.includes(i.action.type)
-  ? `<div class="ut-proposal-plan">${apiChipHtml(apiCardOf(i), t)}${escHtml(detail || '')}</div>${apiTechHtml(apiCardOf(i), t)}`
+  ? `<div class="ut-proposal-plan">${apiChipHtml(apiCardOf(i), t)}${escHtml(detail || '')}</div>${apiCutHtml(apiCardOf(i), t)}${apiTechHtml(apiCardOf(i), t)}`
     + (i.action.id ? `<div class="ut-exit-answer ut-proposal-answer"><button type="button" class="ut-act ut-action-proposal ut-proposal-approve" data-answer="approve" title="${escHtml(t(verbsOf(i.action.type) ? verbsOf(i.action.type).title : 'Runs exactly what this card says'))}">${decideIcon(i, 'check')}${escHtml(t(verbsOf(i.action.type) ? verbsOf(i.action.type).approve : 'Approve'))}</button><button type="button" class="ut-act ut-action-proposal ut-proposal-reject" data-answer="reject">${decideIcon(i, 'close')}${escHtml(verbsOf(i.action.type) ? t(verbsOf(i.action.type).reject) : PERSON_DECIDES.includes(i.action.type) ? t('Deny') : t('Reject'))}</button></div>` : '') : '');   // r6: a row's own verbs (THE registry's `verbs` — a held digest's Deliver / Discard)
 /** lane wake-approve-card: a decision only a person's click makes (a wake request) wears its verb's icon beside its word —
  *  Approve ✓ / Deny ✕, theme-coloured (currentColor); every other proposal's buttons stay words. */

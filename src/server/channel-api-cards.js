@@ -159,6 +159,19 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
     return r;
   }
 
+  /** row B-60d4: AN ITEM FILED BEFORE A CUT WAS SAID gets its card again, once — the one in the store has a line that ends early and
+   *  nothing that says so. `st.whole` = looked at (an item this version files is right from the start); For you held unread: looked at
+   *  once it reads. → did the link state change */
+  function redrawCut(p, st) {
+    if (st.whole || !todos('get') || !todos('setCard') || (todos('isHeldUnread') && userTodos.isHeldUnread())) return false;
+    const it = userTodos.get(st.todoId), want = C.forYouOf(p).card, drawn = (c) => JSON.stringify([c.tech, c.cut]);
+    try { if (it && it.status === 'open' && it.card && drawn(it.card) !== drawn(want)) userTodos.setCard(st.todoId, want); }
+    catch (e) { log.warn(`[channel-api-cards] ${p.id}: its For-you item could not be drawn again (${(e && e.message) || e}) — tried again at the next pass`); return false; }
+    st.whole = true;
+    return true;
+  }
+
+  const todos = (fn) => !!userTodos && typeof userTodos[fn] === 'function';
   let stopped = false, chain = Promise.resolve();
   async function doSync() {
     const a = A();
@@ -178,7 +191,6 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
     // again (reopened) if the card shrinks back to it
     const cards = new Map(G.cardsOf(recs, { now: now() }).filter((m) => !G.drawsAlone(m)).map((m) => [m.key, m]));
     const onCard = new Set([...cards.values()].flatMap((m) => m.lines.map((l) => l.id)));
-    const todos = (fn) => !!userTodos && typeof userTodos[fn] === 'function';
     for (const p of recs) {
       const st = state.items[p.id] || (state.items[p.id] = { at: p.at });
       if (p.status === 'pending') {
@@ -189,8 +201,9 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
           }
           continue;
         }
+        if (st.todoId && !st.moved && redrawCut(p, st)) dirty = true;
         if ((st.todoId && !st.moved) || !todos('add')) continue;
-        try { const it = userTodos.add(INBOX_KEY, { ...C.forYouOf(p), origin: 'channels' }); st.todoId = (it && it.id) || null; delete st.moved; dirty = true; }
+        try { const it = userTodos.add(INBOX_KEY, { ...C.forYouOf(p), origin: 'channels' }); st.todoId = (it && it.id) || null; st.whole = true; delete st.moved; dirty = true; }
         catch (e) { log.warn(`[channel-api-cards] ${p.id}: the For-you item was not filed (${(e && e.message) || e}) — the chat and the Outbox still show it`); }
         continue;
       }

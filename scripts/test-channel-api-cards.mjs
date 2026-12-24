@@ -189,6 +189,35 @@ for (const k of Object.keys(IWORDS)) ok(verdictOf(IR[k]), IWORDS[k], IR);
   h.cards.stop();
 }
 
+// ── ②b row B-60d4: AN ITEM FILED BEFORE A CUT WAS SAID is drawn again at the next pass — over the REAL For-you store ──
+async function redrawRows(cardsPath) {
+  const { UserTodoManager } = require(path.join(ROOT, 'src/user-todos.js'));
+  const cutDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-apicards-whole-')), todos = new UserTodoManager({ dataDir: cutDir, expirySweepMs: 0 });
+  try {
+    const h = harness(undefined, { userTodos: todos }), line = `copy ./a VS:b/${'x'.repeat(3000)}`;
+    h.add({ id: 'api-long', at: T0, method: 'RCLONE', host: 'mount:s1', path: line, query: [] }); h.add({ id: 'api-short', at: T0 + 1, conv: 'agent-2', principal: { kind: 'agent', id: 'agent-2', name: 'Other' }, method: 'RCLONE', host: 'mount:s1', path: 'copy ./a VS:b', query: [] });
+    h.granted.add('agent-2|lark-1');
+    await h.cards.sync();
+    const itemOf = (id) => todos.openItems().find((i) => i.action && i.action.id === id), fresh = itemOf('api-long'), saves0 = todos._changes;
+    await h.cards.sync();
+    const still = todos._changes === saves0;   // an item this version filed is looked at no more
+    // as the version before left them: a line that ends early with no word of it, and a link row that knows nothing of the look
+    todos.setCard(fresh.id, { ...fresh.card, cut: undefined, tech: [`rclone ${line}`.slice(0, 2000)] });
+    const file = path.join(h.dir, 'channels/api-cards.json'), j = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const st of Object.values(j.items)) delete st.whole;
+    fs.writeFileSync(file, JSON.stringify(j));
+    const again = require(cardsPath).create({ dataDir: h.dir, api: h.api, userTodos: todos, deliver: { deliverToConversation: async () => ({ ok: true }), stashFor: () => ({ stored: true }) }, now: () => T0, timer: false, log: { warn() {}, log() {} }, writer: landingWriter() });
+    const before = itemOf('api-long'), n0 = todos.openItems().length;
+    todos.isHeldUnread = () => true; await again.sync(); const held = !itemOf('api-long').card.cut; delete todos.isHeldUnread;
+    await again.sync(); const after = itemOf('api-long'), c1 = todos._changes; await again.sync();
+    return { fresh: !!fresh && fresh.card.cut.length === 1 && fresh.card.cut[0].n === line.length + 7 && !itemOf('api-short').card.cut, still, held, old: !before.card.cut, redrawn: !!after && after.id === before.id && JSON.stringify(after.card) === JSON.stringify(fresh.card), once: todos._changes === c1, noNew: todos.openItems().length === n0 };
+  } finally { todos.stop(); fs.rmSync(cutDir, { recursive: true, force: true }); }
+}
+{
+  const r = await redrawRows(path.join(ROOT, 'src/server/channel-api-cards.js'));
+  ok(Object.values(r).every((x) => x === true), 'row B-60d4: an item of the version before, whose line ends early and says nothing of it, gets its card again at the next pass, once, the same item (none while For you cannot be read); one filed now is right from the start', r);
+}
+
 // ── ③ patched-copy controls ──
 console.log('③ patched-copy controls (each rule taken out ⇒ its row red)');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-apicards-mut-'));
@@ -213,6 +242,7 @@ const om = async (from, to, row) => { const f = mutant('src/server/channel-api-c
 await om("userTodos.resolveAnswered([st.todoId], 'channel-api', C.resolvedFactOf(p));", '', 'decisionResolves');
 await om("if ((st.todoId && !st.moved) || !todos('add')) continue;", "if (!todos('add')) continue;", 'oneItem');
 await om("{ await receiptFor(p, st); dirty = true; }", '{ dirty = true; }', 'receipt');
+{ const r = await redrawRows(mutant('src/server/channel-api-cards.js', 'if (st.todoId && !st.moved && redrawCut(p, st)) dirty = true;', '')); ok(r.old && !r.redrawn && r.fresh, 'CONTROL (the pass that does not look): the item of the version before keeps its line, and nothing says that it ends early', r); }   // row B-60d4
 await om('const text = C.receiptText(p, { owed });', 'const text = C.receiptText(p);', 'receiptOwed');   // r11877 S4: the release's receipt road (the word not asked)
 await om("try { const st0 = deliver.stashFor(to,", 'try { const st0 = 0 && deliver.stashFor(to,', 'expired');
 await om("fate: C.fateOf(p), ...(r && r.notOnDisk ? { notOnDisk: true } : {}) };", 'fate: C.fateOf(p) };', 'takenMarked');   // r3919: the record without its mark

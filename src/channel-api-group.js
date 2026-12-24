@@ -74,6 +74,8 @@ function classOf(p) {
   return typeof p.sensitive === 'string' && CLASSES.includes(p.sensitive) ? p.sensitive : 'other';
 }
 const asksAlone = (cls) => ALONE.includes(cls);
+/** row B-60d4: …and a storage's command its line here cannot show whole: nobody allows, among others, what they were not shown */
+const aloneOf = (p) => asksAlone(classOf(p)) || !C.wholeOnLine(p);
 const keyOf = (p) => JSON.stringify([String((p && p.conv) || ''), String((p && p.cred) || '')]);
 const waiting = (p) => !!p && C.fateOf(p) === 'pending';
 
@@ -93,7 +95,7 @@ function cardOf(key, ps, { now }) {
   const lines = ps.slice().sort((a, b) => (a.at || 0) - (b.at || 0) || String(a.id).localeCompare(String(b.id))).map((p) => {
     const cls = classOf(p);
     const pics = (Array.isArray(p.bodyParts) ? p.bodyParts : []).filter((x) => x && x.picture).slice(0, LINE_PICTURES).map((x) => Number(x.n) || 0);   // r5789 must 1: a picture on its line
-    return { id: String(p.id), shown: p.digest || null, cls, alone: asksAlone(cls), bytes: Number(p.bodyBytes) || 0, size: C.sizeText(p.bodyBytes), at: p.at || 0, row: C.rowModel(p, { now }), pics };
+    return { id: String(p.id), shown: p.digest || null, cls, alone: aloneOf(p), under: C.underOf(p), bytes: Number(p.bodyBytes) || 0, size: C.sizeText(p.bodyBytes), at: p.at || 0, row: C.rowModel(p, { now }), pics };
   });
   const counts = tally(lines);
   const cover = lines.filter((l) => !l.alone).slice(0, PRESS_MAX);
@@ -135,7 +137,7 @@ function viewOf(m, { t = fill, lang = 'en', now = Date.now(), time = (ms) => new
     key: m.key, sig: `${m.sig}|${lang}`,
     heading: T(WORDS.heading, { agent: m.who, n: m.lines.length, account: m.credLabel }),
     chips: CLASSES.filter((c) => m.counts[c]).map((c) => ({ cls: c, text: T(COUNT_WORDS[c][m.counts[c] === 1 ? 0 : 1], { n: m.counts[c] }), warn: asksAlone(c) })),
-    lines: m.lines.map((l) => ({ id: l.id, cls: l.cls, alone: l.alone, words: C.rowWords({ ...l.row, who: '' }, { t, lang }), size: l.bytes ? l.size : '', chip: l.alone ? T(WORDS.alone) : null, pictures: l.pics || [] })),
+    lines: m.lines.map((l) => ({ id: l.id, cls: l.cls, alone: l.alone, words: C.rowWords({ ...l.row, who: '' }, { t, lang }), under: l.under, size: l.bytes ? l.size : '', chip: l.alone ? T(WORDS.alone) : null, pictures: l.pics || [] })),
     bulk: m.cover.length ? { text: bulkWords(m, { t, lang }), items: m.cover, seen: m.seen } : null,
     deny: m.cover.length ? { text: T(WORDS.deny, { n: m.cover.length }), items: m.cover, seen: m.seen } : null,
     hours: m.hour.map((c) => ({ cls: c, text: T(WORDS.hour, { class: T(HOUR_WORDS[c]) }), items: pick(m.lines.filter((l) => l.cls === c && !l.alone).slice(0, PRESS_MAX)), seen: m.seen, until: now + HOUR_MS })),   // the end the hint says is the end the press asks
@@ -222,16 +224,16 @@ function judgeCover(press, list) {
     if (!waiting(p)) { out.gone.push(id); continue; }
     if (String(p.conv || '') !== conv || String(p.cred || '') !== cred) { out.foreign.push(id); continue; }
     const cls = classOf(p);
-    if (asksAlone(cls)) { out.alone.push(id); continue; }
+    if (aloneOf(p)) { out.alone.push(id); continue; }
     if (only && cls !== only) { out.other.push(id); continue; }
     if (!it.shown || !p.digest || String(it.shown) !== String(p.digest)) { out.changed.push(id); continue; }
     if (out.run.length >= PRESS_MAX) { out.over.push(id); continue; }
     out.run.push(id);
   }
   for (const p of list || []) {
-    if (waiting(p) && !seen.has(String(p.id)) && String(p.conv || '') === conv && String(p.cred || '') === cred && !asksAlone(classOf(p)) && (!only || classOf(p) === only)) (drawn.has(String(p.id)) ? out.over : out.after).push(String(p.id));   // drawn but past the bound ⇒ over; never drawn ⇒ after
+    if (waiting(p) && !seen.has(String(p.id)) && String(p.conv || '') === conv && String(p.cred || '') === cred && !aloneOf(p) && (!only || classOf(p) === only)) (drawn.has(String(p.id)) ? out.over : out.after).push(String(p.id));   // drawn but past the bound ⇒ over; never drawn ⇒ after
   }
   return out;
 }
 
-module.exports = { CLASSES, ALONE, HOUR, PRESS_MAX, HOUR_MS, COUNT_WORDS, HOUR_WORDS, WORDS, JOIN, classOf, overrideOf, asksAlone, keyOf, cardsOf, drawsAlone, countsText, bulkWords, viewOf, forYouOfCard, answerWords, notRunWords, pressRefusedWords, judgeCover };
+module.exports = { CLASSES, ALONE, HOUR, PRESS_MAX, HOUR_MS, COUNT_WORDS, HOUR_WORDS, WORDS, JOIN, classOf, overrideOf, asksAlone, aloneOf, keyOf, cardsOf, drawsAlone, countsText, bulkWords, viewOf, forYouOfCard, answerWords, notRunWords, pressRefusedWords, judgeCover };

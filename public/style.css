@@ -5943,6 +5943,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
      ⤢ at the end of the answers' row (never between the age and the command — r2), the fold's summary a 44 px target */
   .chat-attn-dock .cad-rows .ut-body:has(> .ut-run) > .ut-text { flex: 1 1 100%; line-height: 24px; padding-block: 10px; }
   .chat-attn-dock .cad-rows .ut-body:has(> .ut-run) > :is(.ut-deadline, .ut-meta), .chat-attn-dock .cad-rows .ut-run > :is(.ut-run-cmd, .ut-run-gist, .ut-run-changes, .ut-dock-fold) { font-size: 16px !important; line-height: 22px; }
+  .chat-attn-dock .cad-rows .ut-run > .ut-run-cmd { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; } /* row B-60d4: a command the strip does not call cut (60 characters at most) stands whole on a phone's width */
   .chat-attn-dock .cad-rows .ut-body:has(> .ut-run) > .ut-actions { order: 6; flex: none; margin-left: auto; }
   .chat-attn-dock .cad-rows .ut-run > .ut-run-answer { flex: 0 1 auto; } /* (r2: room for ⤢ on the answers' row — the r14 rule above gives every other answer row the whole line) */
   .chat-attn-dock .cad-rows .ut-dock-fold > summary { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
@@ -8696,7 +8697,7 @@ label.chan-cap-row { cursor: default; }
 .chan-api-chip[hidden] { display: none; }
 .chan-api-card .chan-api-tech summary { cursor: pointer; color: var(--text-secondary); font-size: 11px; }
 .chan-api-card .chan-api-tech { display: flex; flex-direction: column; gap: 2px; }
-.chan-api-card .chan-api-tech .chan-api-url { word-break: break-all; font-size: 11px; margin-top: 4px; }
+.chan-api-card .chan-api-tech .chan-api-url { max-height: 16em; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 11px; margin-top: 4px; } /* row B-60d4: a command is drawn whole, however long, and scrolls inside its line (Approve stays within reach) */
 .chan-api-card .chan-api-hdr, .chan-api-card .chan-api-bodyline { font-size: 11px; }
 .chan-api-card .chan-api-body { margin: 2px 0 0; max-height: 14em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
 .chan-api-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
@@ -8706,7 +8707,8 @@ label.chan-cap-row { cursor: default; }
 .chan-api-group .chan-api-line:hover, .chan-api-group .chan-api-line.chan-api-line-open { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .chan-api-group .chan-api-line-glyph { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text-secondary); }
 .chan-api-group .chan-api-line-alone .chan-api-line-glyph { color: var(--attn-text); }
-.chan-api-group .chan-api-line-what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.chan-api-group .chan-api-line-what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; } /* two spaces in a command stay two */
+.chan-api-group .chan-api-line-under { display: block; font-size: 11px; color: var(--text-secondary); }
 .chan-api-group .chan-api-line-size { flex: none; color: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chan-api-card .chan-api-parts { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 2px; }
 .chan-api-card .chan-api-part-text { display: flex; gap: 6px; min-width: 0; font-size: 12px; }

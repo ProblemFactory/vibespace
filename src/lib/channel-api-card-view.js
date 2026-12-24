@@ -108,7 +108,7 @@ export function renderApiCard(rec, prev = null, { app = null, head = true } = {}
   tech.appendChild(el('summary', '', t('Technical details')));
   // r14146 R1 (B-1e09): a storage's direct command draws «rclone <command line>» and the folder it runs in — never a false address
   if (Array.isArray(m.tech) && m.tech.length) for (const line of m.tech) tech.appendChild(el('code', 'chan-api-url', line));
-  else tech.appendChild(el('code', 'chan-api-url', `${m.request.method} https://${m.request.host}${m.request.path}${m.request.query ? `?${m.request.query}` : ''}`));
+  else tech.appendChild(el('code', 'chan-api-url', m.address));
   for (const h of m.headers) tech.appendChild(el('div', 'chat-status-dim chan-api-hdr', h));
   // lane outbox-window-scroll-filter: the Outbox row never carries an id, an HTTP status or a size — they are here
   if (!head && m.head.object && m.head.object.id) tech.appendChild(el('div', 'chat-status-dim chan-api-objline', t('Object id: {id}', { id: m.head.object.id })));
@@ -354,7 +354,8 @@ function renderApiGroupCard(card, prev = null, { app = null, records: recs = [],
     const row = el('button', `chan-api-line${l.alone ? ' chan-api-line-alone' : ''}`);
     row.type = 'button'; row.dataset.key = l.id;
     const g = el('span', 'chan-api-line-glyph'); g.appendChild(classIcon(l.cls));
-    row.append(g, el('span', 'chan-api-line-what', l.words));
+    const what = el('span', 'chan-api-line-what', l.words); for (const u of l.under || []) what.appendChild(el('span', 'chan-api-line-under', u));   // row B-60d4: where a storage's command runs and lands
+    row.append(g, what);
     for (const n of l.pictures || []) row.appendChild(pictureEl('chan-api-line-pic', l.id, n, ''));   // r5789 must 1: its pictures, small, on the line
     if (l.chip) row.appendChild(chip(l.chip, 'chan-api-chip-warn'));
     if (said && said.changed.includes(l.id)) row.appendChild(el('span', 'chan-api-line-changed', said.changedText));

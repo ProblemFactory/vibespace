@@ -19364,6 +19364,13 @@ export default {
   "rclone move · moveto (to a place not plainly on the storage)": "rclone move · moveto（目标位置并未明确在这个存储上时）",   // row B-1e09 (主开发 r14130 M6, lane lg-providers): the server's word move-not-plainly-in
   "run: rclone {command}": "运行 rclone {command}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "run: rclone {command}… (cut; the whole command is in Technical details)": "运行 rclone {command}…（已截断，完整命令见「技术细节」）",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "run: rclone {command}… (cut: {n} characters in all)": "运行 rclone {command}…（已截断，共 {n} 个字符）",   // row B-60d4 (lane bl-storage)
+  "The call is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.": "这次调用共 {n} 个字符，这里只显示前 {m} 个。完整内容在它的卡片上：对话里和发件箱里都能看到。",
+  "A line under “{fold}” is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.": "「{fold}」里有一行共 {n} 个字符，这里只显示前 {m} 个。完整内容在它的卡片上：对话里和发件箱里都能看到。",
+  "Command: {command} — {n} characters here are masked because they look like a secret; ask the conversation that set the job up what they are before you allow it.": "命令：{command} —— 其中 {n} 个字符看起来像密钥，已遮盖；允许之前，请先问设置这个任务的对话它们是什么。",
+  "Not shown": "未显示",
+  "{n} characters, masked because they look like a secret. Ask the conversation that set the job up what they are before you allow it.": "{n} 个字符看起来像密钥，已遮盖。允许之前，请先问设置这个任务的对话它们是什么。",
+  "This card was made by an earlier version and does not show the whole of what it would allow. It is drawn again once the vault is unlocked — nothing was written": "这张卡片由较早的版本生成，没有完整显示它会允许的内容。解锁保险库后会重新生成——没有写入任何内容",
   "Sensitive · rclone {command} · always asks": "敏感 · rclone {command} · 总是询问",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Sensitive · a move not plainly into the storage · always asks": "敏感 · 未明确移入该存储的移动 · 总是询问",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Ran · exit {exit}": "已执行 · 退出码 {exit}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card

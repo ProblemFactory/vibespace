@@ -123,6 +123,26 @@ function pastWrapper(argv, i) {
 // row B-ae8c (主开发 r14758 (c)): a late read is said by WHICH look it was (a closed word) and the job by its id — never the folder of
 // the program the card checks (it may be a folder a person chose); the approval card keeps what it shows
 const LATE_LOOK = Object.freeze({ owner: 'the owner check', real: 'the real path', file: 'the file check' });
+/** THE COMMAND'S WORDS AS THE CARD SHOWS THEM (row B-60d4) → { words, hid }. Each is masked BY ITSELF: a mask may run to its line's end, and over the joined line it
+ *  covered the words after it too. A value that stands in the word after its name (`--password x`) is judged with that name. `hid` = the characters the masks cover: the
+ *  card says how many. A word no mask touches is the job's own to the character. Past what a card holds nothing more is looked at: such a job is refused, never asked for */
+const NAMES_NEXT = /[:=]$|pass|token|secret|key|auth|bearer|basic|cred|cookie|session/i, SCHEME_END = /\b(?:bearer|basic)$/i;
+function maskedWords(list) {
+  const red = (s) => SS.redactSecrets(s, { message: true }), out = [];
+  let hid = 0, held = 0, prev = '';
+  for (const w of list) {
+    let r = { text: w, redacted: 0 };
+    if (held <= VJ.CARD_JSON_MAX) {
+      if (w.length > 3) r = red(w);
+      const lead = r.redacted || !NAMES_NEXT.test(prev) ? '' : SCHEME_END.test(prev) ? SCHEME_END.exec(prev)[0] : red(prev).redacted ? '' : prev;
+      if (lead) { const two = red(`${lead} ${w}`); if (two.redacted) r = { text: two.text.startsWith(`${lead} `) ? two.text.slice(lead.length + 1) : SS.REDACTED, redacted: 1 }; }
+    }
+    const t = r.redacted || w.length > SS.INPUT_MAX ? r.text : w;
+    if (t !== w) hid += Math.max(1, w.length - t.split(SS.REDACTED).join('').length);
+    out.push(t); held += t.length + 1; prev = w;
+  }
+  return { words: out, hid };
+}
 async function programFacts(cmd = {}, { fsp = fs.promises, ms = FACTS_MS, state: given = null, log = () => { }, jobId = null } = {}) {
   const state = given && Array.isArray(given.waiters) ? given : newReadState();   // a state of another shape starts a fresh one (never a crash in release)
   const deadline = Date.now() + ms;
@@ -208,9 +228,10 @@ async function programFacts(cmd = {}, { fsp = fs.promises, ms = FACTS_MS, state:
       break;
     }
   }
-  const mask = (s) => SS.redactSecrets(String(s)).text;
+  const seen = maskedWords(whole), mask = (s) => { const r = maskedWords([String(s)]); seen.hid += r.hid; return r.words[0]; };
   // unparsed (round wtjb84nh2): the wrapper itself is named — what it starts could not be read from its words, counted as one an agent can change
-  return { ...(held ? { held: true } : {}), program: { path: mask(real || String(argv[0] || '')), writable: writable || unparsed, ...(unread ? { unread: true } : {}), ...(unparsed ? { unparsed: true } : {}) }, script: script ? { ...script, path: mask(script.path) } : null, folder: mask(cwd), command: mask(whole.map((a) => (a === '' || /[\s'"\\$`]/.test(a) ? JSON.stringify(a) : a)).join(' ')) };
+  const facts = { ...(held ? { held: true } : {}), program: { path: mask(real || String(argv[0] || '')), writable: writable || unparsed, ...(unread ? { unread: true } : {}), ...(unparsed ? { unparsed: true } : {}) }, script: script ? { ...script, path: mask(script.path) } : null, folder: mask(cwd), command: seen.words.map((a) => (a === '' || /[\s'"\\$`]/.test(a) ? JSON.stringify(a) : a)).join(' ') };
+  return seen.hid ? { ...facts, hidden: seen.hid } : facts;
   } finally { if (mine) { mine = false; release(); } }   // the card's end gives the slot back (a late read's own return does it instead)
 }
 
@@ -376,7 +397,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     const mineOpen = open.find((q) => q.jobId === jobId) || null;
     const fresh = need.filter((r) => !(mineOpen && mineOpen.entries.includes(r.id)));
     const ids = need.map((r) => r.id);
-    const sameSet = !!mineOpen && ids.length === mineOpen.entries.length && ids.every((id) => mineOpen.entries.includes(id));
+    const sameSet = !!mineOpen && ids.length === mineOpen.entries.length && ids.every((id) => mineOpen.entries.includes(id)) && !filedCut(mineOpen);
     if (!need.length || sameSet) return { ok: true, filed: 0 };   // 主开发 r2666 (1): ANY change of the set draws the card again — a growth, a SHRINK, a SWAP — never only a growth
     if (fresh.some((r) => r.id.length > 200 || r.ref.length > 200)) { log(`[vault-job] ${jobId}: an entry reference past the tray's 200-character field — its card is not filed`); return named('ask_unfiled'); }   // the store cuts an action's field at 200 (src/user-todos.js normalizeAction): a cut id would approve another entry
     const t = now();
@@ -412,6 +433,9 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     inflight.add(work); work.finally(() => inflight.delete(work));
     return { ok: true, filed: 0, reading: fresh.length };
   }
+  /** row B-60d4: a card filed before its facts were whole (it may end its command early): it is drawn again the next time its job is judged */
+  const filedCut = (q) => { const it = q && typeof userTodos.get === 'function' ? userTodos.get(q.todoId) : null; return !!(it && it.facts && it.facts.whole !== true); };
+  const showsLess = (q) => filedCut(q) && VJ.factsCut(userTodos.get(q.todoId).facts);   // …and it does end early, or hides words without a number
   /** the entries a job waits for its approval of → [{name, ref, id, entry}] (two NAMEs on one entry: one entry) */
   function needOf(job, missing0) {
     const missing = new Set(Array.isArray(missing0) ? missing0 : []);
@@ -456,9 +480,14 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     const need = needOf(job, missing).filter((r) => !approvedHere(job, jobId, r.id)), ids = need.map((r) => r.id);
     if (!ids.length) return;
     const open = [...asks.values()].find((q) => q.jobId === jobId) || null;
-    if (open && ids.length === open.entries.length && ids.every((id) => open.entries.includes(id))) return;   // its card names them already
+    if (open && ids.length === open.entries.length && ids.every((id) => open.entries.includes(id)) && !filedCut(open)) return;   // its card names them already
     const isNew = (id) => !!open && !open.entries.includes(id);
     const card = VJ.askCardOf({ who, job: { label, kind: head.kind, restart: head.restart }, entries: need.map((r) => ({ name: r.name, label: entryLabelOf(r.entry), isNew: isNew(r.id) })), standing: standingOf(job, jobId, ids), ...p });
+    if (card.tooLong) {   // row B-60d4: never asked for what the card cannot show — the job is refused by name, with the way on
+      if (open) { settle(open, 'ask-over'); for (const e of open.entries) audit({ op: 'over', job: jobId, entry: refOf(jobId, e).ref, askId: open.askId, why: 'card_too_long' }); }
+      refuseLater(jobId, named('card_too_long'));
+      return;
+    }
     if (open) {   // THE SAME CARD DRAWN AGAIN (主开发 r2528 (e)): what is new marked; its revision moves — a press of the earlier set is refused
       const rev = open.rev + 1;
       let r = null;
@@ -522,6 +551,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
       try { jm.vaultRefused(q.jobId, named('vault_denied', { key: keysOf(q) })); } catch (e) { log(`[vault-job] the denial of ${q.jobId} could not refuse it (${(e && e.message) || e})`); }
       return { ok: true, outcome: 'denied', job: q.jobId };
     }
+    if (showsLess(q)) return named('card_not_whole');   // row B-60d4: nobody allows what their card does not show; the redraw (above) makes it answerable
     if (reauthed !== true) return named('reveal_needs_password');
     // THE RE-CHECK at the press (the adversarial read): the job still waits (a card of a job that left its wait is over — never a
     // grant for a job that will not start), and the entry is still in the vault (a deleted entry's id is never approved: a later

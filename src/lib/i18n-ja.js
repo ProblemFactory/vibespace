@@ -19363,6 +19363,13 @@ export default {
   "rclone move · moveto (to a place not plainly on the storage)": "rclone move · moveto（移動先がこのストレージ上と明示されていない場合）",   // row B-1e09 (主开发 r14130 M6, lane lg-providers): the server's word move-not-plainly-in
   "run: rclone {command}": "rclone {command} の実行",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "run: rclone {command}… (cut; the whole command is in Technical details)": "rclone {command}… の実行（省略あり。コマンド全体は「技術的な詳細」にあります）",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "run: rclone {command}… (cut: {n} characters in all)": "rclone {command}… の実行（省略あり。全部で {n} 文字）",   // row B-60d4 (lane bl-storage)
+  "The call is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.": "この呼び出しは {n} 文字あります。ここには最初の {m} 文字だけを表示しています。全文はカード（会話の中と送信箱）にあります。",
+  "A line under “{fold}” is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.": "「{fold}」の中の 1 行は {n} 文字あります。ここには最初の {m} 文字だけを表示しています。全文はカード（会話の中と送信箱）にあります。",
+  "Command: {command} — {n} characters here are masked because they look like a secret; ask the conversation that set the job up what they are before you allow it.": "コマンド：{command} — このうち {n} 文字は秘密の値のように見えるため伏せています。許可する前に、このジョブを設定した会話に内容を確認してください。",
+  "Not shown": "表示していないもの",
+  "{n} characters, masked because they look like a secret. Ask the conversation that set the job up what they are before you allow it.": "{n} 文字は秘密の値のように見えるため伏せています。許可する前に、このジョブを設定した会話に内容を確認してください。",
+  "This card was made by an earlier version and does not show the whole of what it would allow. It is drawn again once the vault is unlocked — nothing was written": "このカードは以前のバージョンで作られたもので、許可される内容の全体を表示していません。保管庫のロックを解除すると作り直されます。何も書き込まれていません",
   "Sensitive · rclone {command} · always asks": "機密 · rclone {command} · 常に確認",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Sensitive · a move not plainly into the storage · always asks": "機密 · このストレージ内と明示されていない移動 · 常に確認",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Ran · exit {exit}": "実行済み · 終了コード {exit}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card

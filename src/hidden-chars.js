@@ -62,5 +62,7 @@ function revealParts(s, opts = {}) {
 function revealHidden(s, { open = '⟦', close = '⟧', ...opts } = {}) {
   return revealParts(s, opts).map((p) => (p.code ? open + p.code + close : p.text)).join('');
 }
+/** the first `max` units of a revealed line: never half a character, never half of a ⟦U+XXXX⟧ mark */
+function headAt(s, max) { let h = s.slice(0, max); if (h.length < s.length) { if (/[\ud800-\udbff]$/.test(h)) h = h.slice(0, -1); h = h.replace(/⟦[U+0-9A-F]{0,8}$/, ''); } return h; }
 
-module.exports = { HIDDEN_RE, hiddenCharsOf, revealParts, revealHidden, isHidden, codeOf };
+module.exports = { HIDDEN_RE, hiddenCharsOf, revealParts, revealHidden, isHidden, codeOf, headAt };

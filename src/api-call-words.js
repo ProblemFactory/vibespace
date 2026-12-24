@@ -13,6 +13,7 @@
  * generated table's coverage, sample titles, missing words).
  */
 const GENERATED = require('./api-call-words.generated.js');
+const HC = require('./hidden-chars.js');   // PURE: a character that is not drawn as what it does
 
 const VENDORS = Object.freeze([
   Object.freeze({ id: 'lark', name: 'Lark', hosts: Object.freeze(['open.feishu.cn', 'open.larksuite.com']) }),
@@ -125,8 +126,8 @@ const capName = (s) => { const x = String(s || '').replace(/\s+/g, ' ').trim(); 
  *  with the cut said (the whole line rides the technical line); never the unknown row's «(RCLONE <last path word>)» */
 const RCLONE_LINE_SHOWN = 160;
 function rcloneWords(path) {
-  const line = String(path || '').replace(/[\u0000-\u001f\u007f]+/g, ' ');
-  return line.length > RCLONE_LINE_SHOWN ? { row: 'rclone', key: 'run: rclone {command}… (cut; the whole command is in Technical details)', params: { command: line.slice(0, RCLONE_LINE_SHOWN) }, object: null }
+  const line = HC.revealHidden(String(path || '').replace(/[\u0000-\u001f\u007f]+/g, ' '));   // row B-60d4: a character that is not drawn stands as its code
+  return line.length > RCLONE_LINE_SHOWN ? { row: 'rclone', key: 'run: rclone {command}… (cut; the whole command is in Technical details)', params: { command: HC.headAt(line, RCLONE_LINE_SHOWN) }, object: null }
     : { row: 'rclone', key: 'run: rclone {command}', params: { command: line }, object: null };
 }
 function wordsOf(p, { rows = ROWS, generated = GENERATED } = {}) {

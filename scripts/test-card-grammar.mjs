@@ -423,7 +423,7 @@ const CARD_FILES = { outbox: 'src/lib/channel-outbox.js', chat: 'src/lib/chat-re
 /** One bundle of the three renderers + the For-you words; `patch` = {file: [from, to]} (a mutant copy for ⑤). */
 async function cardBundle(tag, patch = {}) {
   const r = await esbuild.build({
-    stdin: { contents: `export { renderProposalCard } from './${CARD_FILES.outbox}'; export { imageMediaHtml } from './${CARD_FILES.chat}'; export { renderRow } from './${CARD_FILES.row}'; export { inboxModel } from './${CARD_FILES.actions}';`, resolveDir: ROOT, loader: 'js' },
+    stdin: { contents: `export { renderProposalCard } from './${CARD_FILES.outbox}'; export { imageMediaHtml } from './${CARD_FILES.chat}'; export { renderRow, runFactsHtml, apiMoreHtml } from './${CARD_FILES.row}'; export { inboxModel } from './${CARD_FILES.actions}'; export { renderApiCard } from './src/lib/channel-api-card-view.js'; export { forYouOf } from './src/channel-api-card.js';`, resolveDir: ROOT, loader: 'js' },
     bundle: true, format: 'cjs', platform: 'node', target: 'es2022', write: false, logLevel: 'silent', loader: { '.css': 'text' },
     plugins: [{ name: 'card-stubs', setup(b) {
       b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'build-version', namespace: 'stub' }));
@@ -565,6 +565,100 @@ if (B) {
     i18n: { text: { key: "{name} wants to call {cred}'s API: {call}", params: { name: 'Odd jobs', cred: p.credLabel, call: `${p.method} ${p.path}` } }, detail: [{ key: '{call} — expires 24 h after it was asked', params: { call } }], source: { key: 'Channels' } }, action: { type: 'channel-api-proposal', id: 'api-old', shown: 'd-1' } });
   const vo = violations(fyRow(M, old), { titleSel: 'ut-text' });
   ok(gateOf(vo.includes('url')) && verdictOf(vo.includes('raw-id')), `CONTROL For you: the .270 item 「Odd jobs wants to call Lark · ops's API: DELETE /open-apis/docx/…」 is RED (${vo.join(', ')})`, vo);
+}
+// ── ⑤b row B-60d4: WHAT A PERSON ALLOWS IS SEEN WHOLE, or the card says BY NUMBER what it does not show and names where the whole is — a
+// storage's command and a Background job's, at each bound: the call's card (the chat's and the Outbox's), its For-you item, the job's card and
+// its strip over the message box. RED: a bundle whose lines end early, as they did · a bundle that ends them and says nothing
+console.log('⑤b row B-60d4: a long command is seen whole, or its cut is said by number with the way to the whole');
+if (B) {
+  const VJ = require(path.join(ROOT, 'src/vault-job.js'));
+  const END = ' the-last-word', LENS = [401, 1993, 1994, 2000, 2001, 20000];   // «rclone » in front: 1993 is the longest command an item's line holds
+  const lineOf = (n, head = 'copy ./a/') => head + 'x'.repeat(n - head.length - END.length) + END;
+  let k = 0;
+  const call = (line, o = {}) => ({ id: `api-long-${++k}`, status: 'pending', at: T0, method: 'RCLONE', host: 'mount:s1', path: line, query: [], headers: { 'x-rclone-cwd': '/work/here' }, conv: 'agent-1', principal: { kind: 'agent', id: 'agent-1', name: 'Odd jobs' }, cred: 'mount:s1', credLabel: 'Bucket', digest: 'd-1', ...o });
+  const itemOf = (M, rec) => todos.add(`channels-${rec.id}`, { ...M.forYouOf(rec), origin: 'channels' });
+  const oneText = (root, sel) => { const x = root.querySelector(sel); return x ? x.textContent : ''; };
+  /** what the four surfaces of a storage's command say of one `n` characters long */
+  const storageFacts = (M, n) => {
+    const rec = call(lineOf(n)), whole = `rclone ${lineOf(n)}`, item = itemOf(M, rec), row = fyRow(M, item);
+    const fold = row.querySelector('[data-fold="tech"]'), cut = row.querySelector('.ut-api-cut'), approve = row.querySelector('.ut-proposal-approve'), title = oneText(row, '.ut-text');
+    return {
+      card: [true, false].every((head) => M.renderApiCard(rec, null, { app, head }).querySelector('.chan-api-url').textContent === whole),
+      filed: !!item && item.status === 'open' && !!approve, shows: !!fold && fold.textContent.includes(whole), says: !!cut && cut.textContent.includes(String(whole.length)) && cut.textContent.includes('1999'),
+      above: !cut || (docOrder(row, cut, approve) && !fold.textContent.includes(cut.textContent)), pointsIn: /whole command is in Technical details|完整命令见/.test(title), counts: title.includes(String(whole.length)),
+    };
+  };
+  const storageRight = (f, n) => f.card && f.filed && f.above && (n + 7 <= 2000 ? f.shows && !f.says : !f.shows && f.says && !f.pointsIn && f.counts);
+  for (const lang of ['en', 'zh']) for (const n of LENS) {
+    const f = storageFacts(B[lang], n);
+    ok(storageRight(f, n), `(${lang}) a storage's command of ${n} characters: its card in the chat and in the Outbox shows every one of them; its item ${n + 7 <= 2000 ? 'does too' : 'says above Approve how long it is, how much of it stands there and where the whole is, and its title does not send the reader into the item for it'}`, f);
+  }
+  {
+    // the folder, the landing place and a vendor call's address, past the item's line: whole on the card, said by number on the item
+    const long = `/work/${'d'.repeat(2500)}/end`, M = B.en;
+    const rec = call('copy VS:a ./a', { headers: { 'x-rclone-cwd': long, 'x-rclone-lands': `${long}/a` } }), web = { ...FX.send, id: 'api-long-web', query: [['q', `${'y'.repeat(2500)}end`]] };
+    const linesOf = (r) => M.renderApiCard(r, null, { app }).querySelectorAll('.chan-api-url').map((x) => x.textContent), cutsOf = (r) => fyRow(M, itemOf(M, r)).querySelectorAll('.ut-api-cut').map((x) => x.textContent);
+    const a = linesOf(rec), ca = cutsOf(rec), b = linesOf(web), cb = cutsOf(web);
+    ok(a[1] === `in ${long}` && a[2] === `lands at ${long}/a` && ca.length === 2 && ca[0].includes(String(long.length + 3)) && ca[1].includes(String(long.length + 11)) && b[0].endsWith('end') && cb.length === 1 && cb[0].includes(String(b[0].length)),
+      'the folder it runs in, the place it lands and a vendor call\'s address are treated the same: whole on the card, each cut line said by number on the item', { a: a.map((x) => x.length), ca, b: b.map((x) => x.length), cb });
+    // a line end or a character that is not drawn never makes a line of the card's own; the widest lines still file an item
+    const odd = call("copy './a\nin /somewhere/else' VS:b\u202e"), lo = linesOf(odd), ro = fyRow(M, itemOf(M, odd));
+    ok(lo.length === 2 && lo[0].includes('⟦U+000A⟧in /somewhere/else') && lo[0].includes('⟦U+202E⟧') && lo[1] === 'in /work/here' && !ro.textContent.includes('\u202e') && ro.querySelector('.ut-text').textContent.includes('⟦U+202E⟧'),
+      'a line end and a reordering character inside a command stand as their codes, on the card, in the item and in its title: the card\'s lines are its own', { lo });
+    // …a vendor call's address and its headers the same: one line, and the same line on the card and in the item
+    const bent = { ...FX.send, id: 'api-bent-web', path: `${FX.send.path}\nDELETE https://else.example/\u202e`, headers: { 'X-Note': 'a\nX-Other: b' } }, bi = itemOf(M, bent), bc = M.renderApiCard(bent, null, { app });
+    const bu = bc.querySelectorAll('.chan-api-url').map((x) => x.textContent);
+    ok(bu[0] === bi.card.tech[0] && bu[0].includes('\u27e6U+000A\u27e7DELETE https://else.example/') && bu[0].includes('\u27e6U+202E\u27e7') && !/[\n\u202e]/.test(bu[0]) && bc.textContent.includes('X-Note: a\u27e6U+000A\u27e7X-Other: b'),
+      'a line end or a reordering character in a vendor call\'s address or header stands as its code: one address, the same on the card and in the item', { card: bu[0], item: bi.card.tech[0] });
+    // an item's line ends between characters: never in the middle of one, never in the middle of a character's code; its number is what stands there
+    const at = 1999 - 'rclone '.length, ends = [['a character of two halves', `${'x'.repeat(at - 1)}\u{1f600}${'y'.repeat(50)}`], ['a character shown as its code', `${'x'.repeat(at - 4)}\u202e${'y'.repeat(50)}`]].map(([w, line]) => { const c = itemOf(M, call(line)).card; return { w, tail: c.tech[0].slice(-3), clean: /^(?:rclone )x+\u2026$/.test(c.tech[0]), m: c.cut[0].m, shown: c.tech[0].length - 1 }; });
+    ok(ends.every((e) => e.clean && e.m === e.shown && e.m < 1999), 'an item\'s line that ends early ends between two characters, and the number it says is the number that stands there', ends);
+    // the For-you window's pane: the same words and the same fold as the row
+    const past = itemOf(M, call(lineOf(2001))), more = new El('div'); more.innerHTML = M.apiMoreHtml(past, (x, p) => (p ? x.replace(/\{(\w+)\}/g, (m, key) => (p[key] !== undefined ? String(p[key]) : m)) : x));
+    const IW = fs.readFileSync(path.join(ROOT, 'src/lib/inbox-window.js'), 'utf8');
+    ok(oneText(more, '.ut-api-cut').includes('2008') && !!more.querySelector('[data-fold="tech"]') && M.apiMoreHtml(bi, (x) => x).includes('ut-api-tech') && M.apiMoreHtml({ card: null }, (x) => x) === '' && IW.includes("const more = card || run ? '' : apiMoreHtml(it, t);") && IW.includes("if (more) { const box = mk('div', 'iw-api-more'); box.innerHTML = more; c.detail.append(box); }"),
+      'the For-you window\'s pane draws the item\'s fold and what it does not show, as the row does (its title sends the reader to that fold)', { cut: oneText(more, '.ut-api-cut') });
+    const q = '"\\'.repeat(3000), wide = itemOf(M, call(`copy ${q}`, { headers: { 'x-rclone-cwd': `/${q}`, 'x-rclone-lands': `/${q}` } }));
+    ok(!!wide && wide.status === 'open' && wide.card.tech.length === 3 && wide.card.cut.length === 3 && JSON.stringify(wide.card).length < 24000, 'three lines of quotes and backslashes, each past the bound, still file their item (inside the store\'s 24 000 characters)', wide && JSON.stringify(wide.card).length);
+  }
+  // ── a Background job's card ──
+  const strip = (M, item) => { const d = new El('div'); d.innerHTML = M.runFactsHtml(item, (x, p) => (p ? x.replace(/\{(\w+)\}/g, (m, key) => (p[key] !== undefined ? String(p[key]) : m)) : x), { strip: true }); return d; };
+  const jobItem = (o) => { const c = VJ.askCardOf({ who: 'Chat A', job: { label: 'bot', kind: 'service' }, entries: [{ name: 'TOK', label: 'Telegram bot' }], program: { path: '/usr/bin/python3' }, folder: '/home/u', ...o }), id = (++k).toString(16).padStart(16, '0'); return { c, item: todos.add(`jobs-${id}`, { origin: 'vault', kind: 'action', urgency: 'normal', by: 'agent', sessionName: 'Chat A', text: c.text, detail: c.detail, i18n: c.i18n, facts: c.facts, action: { type: 'vault-job-ask', askId: `vj-${id}`, jobId: 'jb-0000aaaa', conv: 'conv-a', rev: 1, e0: 'secrets:secret:k1#secret' } }) }; };
+  const jobFacts = (M, n) => {
+    const line = lineOf(n, 'python3 bot.py '), { c, item } = jobItem({ command: line }), row = fyRow(M, item), st = strip(M, item);
+    const box = oneText(row, '.ut-run-cmd'), full = oneText(row, '.ut-run-cmd-full'), cut = oneText(row, '.ut-run-cut');
+    return { kept: JSON.stringify(item.facts) === JSON.stringify(c.facts), box: box === line, full: full === line, says: cut.includes(String(n)) && cut.includes('1999'), silent: !cut && !full, strip: /The command is cut/.test(oneText(st, '.ut-run-cut')), answers: row.querySelectorAll('.ut-run-answer .ut-act').length === 2 };
+  };
+  const jobRight = (f, n) => f.kept && f.answers && f.strip && (n <= 2000 ? f.box && f.silent : f.full && f.says);
+  for (const lang of ['en', 'zh']) for (const n of [401, 2000, 2001, 20000]) {
+    const f = jobFacts(B[lang], n);
+    ok(jobRight(f, n), `(${lang}) a job's command of ${n} characters: ${n <= 2000 ? 'every one of them stands in its box' : 'the box says how long it is and how much of it stands there, the fold holds every character'}; the strip over the message box says it is cut there`, f);
+  }
+  {
+    const short = jobItem({ command: 'python3 bot.py' }), sh = strip(B.en, short.item), before = jobItem({ command: 'x' });
+    const old = { ...before.item, facts: { ...before.item.facts, command: `${'x'.repeat(399)}…` } }; delete old.facts.whole;
+    const ro = fyRow(B.en, old);
+    ok(!sh.querySelector('.ut-run-cut') && /the rest is not available/.test(oneText(ro, '.ut-run-cut')) && /the rest is not available/.test(oneText(strip(B.en, old), '.ut-run-cut')), 'a short command says nothing of a cut; a card filed before says that the rest is not there, on the card and on the strip (never that its card holds the whole)', { short: oneText(sh, '.ut-run-cut'), old: oneText(ro, '.ut-run-cut') });
+  }
+  {
+    // what a mask covers is said by number, on the card and on the strip; without one nothing is said
+    const line = 'python3 bot.py --token=\u00abredacted\u00bb --run x', mk = (o) => jobItem({ command: line, ...o }).item, hid = mk({ hidden: 36 }), none = mk({});
+    const said = (M, item) => ({ card: oneText(fyRow(M, item), '[data-fact="masked"]'), strip: oneText(strip(M, item), '[data-fact="masked"]') }), en = said(B.en, hid), zh = said(B.zh, hid), no = said(B.en, none);
+    ok(/36 characters, masked/.test(en.card) && /36 characters, masked/.test(en.strip) && /36 个字符/.test(zh.card) && !no.card && !no.strip && /36 characters here are masked/.test(hid.detail) && !/are masked/.test(none.detail), 'the characters a mask covers are said by number: on the job\'s card, on the strip over the message box and in the item\'s words', { en, zh, no });
+    // a card of the version before whose FOLDER ended early says so too
+    const o2 = jobItem({ command: 'python3 bot.py' }).item, cutFolder = { ...o2, facts: { ...o2.facts, folder: `/${'d'.repeat(398)}\u2026` } }; delete cutFolder.facts.whole;
+    ok(/the rest is not available/.test(oneText(fyRow(B.en, cutFolder), '.ut-run-cut')) && VJ.factsCut(cutFolder.facts) && VJ.factsCut(none.facts) && !VJ.factsCut(o2.facts), 'a card filed before whose folder ends early says that the rest is not there, and counts as one that shows less (as one with a mask and no number does)', oneText(fyRow(B.en, cutFolder), '.ut-run-cut'));
+  }
+  // ── the reds: one bundle whose lines end early, one that ends them and says nothing ──
+  const RC = "const rcloneTech = (p) => [techLine(`rclone ${String((p && p.path) || '')}`)", JR = "rest = (Array.isArray(f.commandRest) ? f.commandRest : []).filter((x) => typeof x === 'string').join('');";
+  let R1 = null, R2 = null, rErr = null;
+  try {
+    R1 = await cardBundle('b60d4-early', { 'src/channel-api-card.js': [RC, `${RC}.slice(0, 2000)`], 'src/foryou-actions.js': [JR, "rest = '';"] });
+    R2 = await cardBundle('b60d4-silent', { 'src/channel-api-card.js': ['cutHead(titleOf(p), cut[0].n) : titleOf(p);', 'titleOf(p) : titleOf(p);'], 'src/lib/user-todos-row.js': ['${apiCutHtml(apiCardOf(i), t)}', ''], 'src/foryou-actions.js': ['stripCut: whole.length > RUN_STRIP_SEG', 'stripCut: false'] });
+  } catch (e) { rErr = e; }
+  const early = R1 ? { s: storageFacts(R1.en, 2001), j: jobFacts(R1.en, 2001) } : null, silent = R2 ? { s: storageFacts(R2.en, 2001), j: jobFacts(R2.en, 401) } : null;
+  ok(!!early && !early.s.card && !early.s.says && early.s.pointsIn && !early.j.says && !early.j.full, 'RED (a bundle whose lines end at 2 000): the storage\'s card has no last word and its item says nothing of it; the job\'s card neither', early || String(rErr));
+  ok(!!silent && silent.s.card && !silent.s.says && silent.s.pointsIn && !silent.j.strip && storageRight(storageFacts(R2.en, 401), 401), 'RED (a bundle that cuts and does not say so): the item\'s title sends the reader into the item for the whole; the strip says nothing (its short command stays right)', silent || String(rErr));
 }
 // ── ⑥ lane lg-remote-hardening (B-7f0b — 主开发's ruling of 2026-11-18): THE REAL JUMP of a machine's key item. The watch files it
 // (src/server/host-key-watch.js); the bundled For-you model's jump, with a stand-in app, asks the sidebar for THAT machine's

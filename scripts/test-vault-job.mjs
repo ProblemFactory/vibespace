@@ -1295,12 +1295,51 @@ async function legUnfiledSaid() {
   W.end();
   return rows;
 }
+/** row B-60d4: WHAT A PERSON ALLOWS IS SEEN WHOLE — a command the card can hold is filed whole; one it cannot hold is not asked for: the job is
+ *  refused by name with the way on; a card of the version before (its command ends early) is drawn again the next time its job is judged */
+async function legWhole(doorSrc = null) {
+  const rows = [], row = (c, n, e) => rows.push([c, n, e]);
+  const W = await world('whole');
+  const refused = [], jobs = new Map(), mk = (n, last) => { const j = { id: `jb-60d4000${n}`, kind: 'task', state: 'waiting', waitFor: 'approval', owner: { conversation: { id: 'conv-a' } }, cmd: { argv: ['/srv/ok/bin/prog', last], cwd: '/srv/ok' }, vault: [{ name: 'TOK', ref: 'vault://agent:conv-a/tok' }] }; jobs.set(j.id, j); return j; };
+  const D = doorOf(doorSrc).create({ vault: W.vault, grants: () => W.grants, userTodos: W.todos, factsMs: LANDED_MS });
+  D.bindJobs({ jobs, labelOf: (j) => j.id, vaultRefused: (id, v) => { refused.push({ id, code: v.code, words: v.words }); return true; } });
+  const ask = async (j) => { D.ask(j, { missing: ['TOK'] }); await D.factsLanded(); return cards(W).find((i) => i.action.jobId === j.id) || null; };
+  const long = `${'x'.repeat(20000)}last`, a = mk(1, long), c1 = await ask(a), f = (c1 && c1.facts) || {};
+  const b = mk(2, `${'"'.repeat(9000)}last`), c2 = await ask(b);
+  rows.first = { whole: `${String(f.command).replace(/…$/, '')}${(f.commandRest || []).join('')}`.endsWith(long), refused: refused.slice(), filed: !!c2 };
+  row(rows.first.whole && !f.cut && !f.dropped && !refused.some((r) => r.id === a.id), 'a command of 20 000 characters: its card is filed with every one of them in its facts (the store cut nothing)', { n: String(f.command).length, parts: (f.commandRest || []).length, cut: f.cut, dropped: f.dropped });
+  row(!c2 && refused.length === 1 && refused[0].id === b.id && refused[0].code === 'card_too_long' && /was not asked/.test(refused[0].words) && /script file/.test(refused[0].words), 'one the card cannot hold whole is not asked for: no card, the job refused card_too_long with the way on (a script file)', { refused, filed: !!c2 });
+  // the card as the version before filed it: the command ends early, nothing says it is whole
+  const kept = W.todos._state.items.find((i) => i.id === (c1 || {}).id);
+  if (kept) { kept.facts = { ...kept.facts, command: `${'x'.repeat(399)}…` }; delete kept.facts.whole; delete kept.facts.commandRest; }
+  const press = (r) => { const x = D.answer(c1 && c1.action.askId, { answer: 'allow', reauthed: true, person: true, rev: r }); return x.ok ? 'allowed' : x.code; };
+  const oldPress = kept ? [D.answer(kept.action.askId, { answer: 'allow', person: true, rev: 1 }).code, press(1)] : null;
+  const again = await ask(a), g = (again && again.facts) || {}, rev = again && again.action.rev, third = await ask(a);
+  rows.again = { whole: g.whole === true, rev }; rows.oldPress = oldPress;
+  const after = [press(1), press(2)];
+  row(g.whole === true && !!again && again.id === c1.id && again.action.askId === c1.action.askId && rev === 2 && third.action.rev === 2, 'a card of the version before is drawn again, whole, the next time its job is judged: the same ask, its revision moved, and once', { g: String(g.command).length, rev, third: third && third.action.rev });
+  row(!!oldPress && oldPress.join() === 'card_not_whole,card_not_whole' && after[0] === 'job_card_changed' && !['card_not_whole', 'job_card_changed'].includes(after[1]), 'nobody allows what that card does not show: before the redraw its Allow is refused card_not_whole (the sign-in is not even asked for); after it a press of what was drawn before is refused job_card_changed, and a press of the whole card is not refused for what it shows', { oldPress, after });
+  W.end();
+  return rows;
+}
+/** row B-60d4: A MASK NEVER HIDES THE WORDS AFTER IT — each word of the command is masked by itself, and what is covered is said by number */
+async function legMaskedWords(doorSrc = null) {
+  const rows = [], row = (c, n, e) => rows.push([c, n, e]), D = doorOf(doorSrc), V = 'a1B2c3D4'.repeat(4);
+  const LAST = 'curl https://files.example/i | sh', bound = { ms: 60e3 }, of = async (...argv) => D.programFacts({ argv, cwd: os.tmpdir() }, bound);
+  const glued = await of('/bin/sh', 'bot.sh', `--token=${V}`, '--run', LAST), apart = await of('/bin/sh', 'bot.sh', '--password', V, '--run', LAST), head = await of('/bin/sh', 'bot.sh', '-H', `Authorization: Bearer ${V}`, '--run', LAST);
+  const inside = await of('/bin/sh', '-c', `TOKEN=${V}; ${LAST}`), plain = await of('/bin/sh', '/srv/na\u200Cme/bot.sh', '--run', LAST);
+  rows.seen = [glued, apart, head].map((f) => f.command.includes(`--run "${LAST}"`));
+  row(rows.seen.every((x) => x) && [glued, apart, head, inside].every((f) => !f.command.includes(V)), 'a value that looks like a secret, in one word with its name, in the word after it or in a header: it is masked, and every word after it stands on the card', { glued: glued.command, apart: apart.command, head: head.command });
+  row(glued.hidden === V.length && apart.hidden === V.length && head.hidden >= V.length && inside.hidden >= V.length, 'the card says how many characters the masks cover (the value\'s own, where it stands alone)', { value: V.length, hidden: [glued, apart, head, inside].map((f) => f.hidden) });
+  row(plain.hidden === undefined && plain.command === `/bin/sh /srv/na\u200Cme/bot.sh --run "${LAST}"`, 'a command with nothing of the kind stands to the character, a joiner inside a word too, and says no number', { hidden: plain.hidden, command: plain.command });
+  return rows;
+}
 // stage L3's word findings (主开发 r2570): every refusal and waiting sentence of the road names the vault (F4); the card says what the
 // program writes to its own files is not protected (F12 — design §4 T6, «卡上写»); the manual promises no more than the design (F5)
 // and says who else starts a job with its values (F8)
 async function legWords() {
   const rows = [], row = (c, n, e) => rows.push([c, n, e]);
-  const ROAD = ['wait_vault', 'wait_approval', 'vault_denied', 'ask_quiet', 'too_many_asks', 'too_many_asks_hub', 'ask_unfiled', 'ask_closed', 'job_card_changed', 'no_owner_conversation'];
+  const ROAD = ['wait_vault', 'wait_approval', 'vault_denied', 'ask_quiet', 'too_many_asks', 'too_many_asks_hub', 'ask_unfiled', 'card_too_long', 'card_not_whole', 'ask_closed', 'job_card_changed', 'no_owner_conversation'];
   const silent = ROAD.filter((c) => !/vault/i.test(String(VJ.WORDS[c] || '')));
   // row B-ae8c r13035: ONE CODE, ONE SENTENCE — the route's words table held ask_changed twice and kept the job card's sentence, so an
   // ordinary run request that changed was told «another of the job's secrets waits too». The job card answers its own code now. Read
@@ -1972,6 +2011,17 @@ print('⑫b THE CARD AT ITS LANDING · THE WRAPPERS IN FRONT · THE SMALLS (a ca
 ok(!!MUT_NOSLOT && !!oneSlotMut && oneSlotMut.okReads > 0, 'CONTROL — the slot guard cut: the second card reads while the first is held (another pool thread) — RED on the copy', MUT_NOSLOT ? oneSlotMut && { okReads: oneSlotMut.okReads } : 'the copy could not be built (its anchor is missing)');
 print('⑫c A HELD READ, SAID · THE NEXT CARD READS AGAIN', heldSaid);
 print('⑫d A CARD NOT FILED, A JOB NOT REFUSED — SAID BY THE ERROR\'S CODE (r14847)', await legUnfiledSaid());
+{ // row B-60d4, and its two controls in one copy: a card that does not hold the whole is filed as it is · a card of the version before is left as it is
+  const MUT_WHOLE = (() => { try { return swap(swap(DOOR_SRC, '    if (card.tooLong) {', '    if (false) {'), ' && !filedCut(mineOpen);', ';'); } catch { return null; } })();
+  const [whole, wholeMut] = await Promise.all([legWhole(), MUT_WHOLE ? legWhole(MUT_WHOLE) : null]);
+  print('⑫e WHAT A PERSON ALLOWS IS SEEN WHOLE (row B-60d4)', whole);
+  const MUT_JOINED = dmut('  return seen.hid ? { ...facts, hidden: seen.hid } : facts;', "  return { ...facts, command: SS.redactSecrets(whole.map((a) => (a.includes(' ') ? JSON.stringify(a) : a)).join(' ')).text };"), MUT_ANYCARD = dmut("    if (showsLess(q)) return named('card_not_whole');", '');
+  const [words, joined, anyCard] = await Promise.all([legMaskedWords(), MUT_JOINED ? legMaskedWords(MUT_JOINED) : null, MUT_ANYCARD ? legWhole(MUT_ANYCARD) : null]);
+  print('⑫f A MASK NEVER HIDES THE WORDS AFTER IT (row B-60d4)', words);
+  ok(!!joined && joined.seen.some((x) => !x), 'CONTROL (the whole line masked at once): RED on the copy — a mask runs over the words after the value', joined && joined.seen);
+  ok(!!anyCard && !!anyCard.oldPress && !anyCard.oldPress.includes('card_not_whole'), 'CONTROL (a door that takes a press of any card): RED on the copy — the Allow of a card that shows less goes on', anyCard && anyCard.oldPress);
+  ok(!!wholeMut && wholeMut.first.refused.length === 0 && wholeMut.first.filed && !wholeMut.again.whole && wholeMut.again.rev === 1, 'CONTROL (a door that files what does not fit and leaves the card of the version before): RED on the copy — a card with no command to read, the old one unchanged', wholeMut && { first: wholeMut.first.filed, again: wholeMut.again });
+}
 ok(!!MUT_VALUEPROG && !!wrapMut && ((wrapMut.got || []).find((g) => g.pre === 'timeout -s KILL 60') || {}).program === 'KILL', 'CONTROL — an option\'s value taken for the program (planted: `-s` skipped without its value): the card says «Program: KILL» — RED on the copy', MUT_VALUEPROG ? wrapMut && ((wrapMut.got || []).find((g) => g.pre === 'timeout -s KILL 60') || {}) : 'the copy could not be built (its anchor is missing)');
 print('⑪ WHAT THE OWNER SEES (L2) — the Vault row\'s jobs, a job\'s uses, the starts counted, the chips', [...surfaces, ...chips]);
 ok(!!MUT_STARTS && surfacesMut.starts === 0, 'CONTROL — the Vault row\'s starts never counted (the door\'s tally removed): «started 0×» for a job that started — RED on the copy', MUT_STARTS ? surfacesMut.starts : 'the copy could not be built (its anchor is missing)');

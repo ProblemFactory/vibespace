@@ -10,6 +10,7 @@
  */
 
 const W = require('./api-call-words.js');
+const HC = require('./hidden-chars.js');               // PURE: a character that is not drawn as what it does
 /** r5730 / r5731: a call's words — the answer the hub filed with it through the registry's contract (`p.words`, src/api-call-words.js
  *  describeCall: the kind's own describer, else the table), else the table itself. Never a branch on a kind. */
 const wordsOfCall = (p) => { const d = p && p.words && p.words.row === W.DESCRIBED_ROW ? W.describedOk(p.words) : null; return d || W.wordsOf(p); };
@@ -41,7 +42,17 @@ function rcloneOutcome(p) {
   return { key: 'Ran · exit {exit}', params: { exit: r.exitCode == null ? '?' : r.exitCode } };
 }
 const rcloneCwd = (p) => (p && p.headers && typeof p.headers['x-rclone-cwd'] === 'string' ? p.headers['x-rclone-cwd'] : null);
-const rcloneTech = (p) => [`rclone ${String((p && p.path) || '')}`.slice(0, 2000), ...(rcloneCwd(p) ? [`in ${rcloneCwd(p)}`.slice(0, 2000)] : []), ...(p && p.headers && typeof p.headers['x-rclone-lands'] === 'string' ? [`lands at ${p.headers['x-rclone-lands']}`.slice(0, 2000)] : [])];   // B-b9e9: a download that asks says where it lands, links followed
+// WHAT A PERSON ALLOWS IS SEEN WHOLE (row B-60d4): a technical line is the record's own, never cut here, and ONE line — a line end, a tab
+// or a character that is not drawn stands as its code, so no part of a command reads as a line of the card's own
+const techLine = (s) => HC.revealHidden(String(s)).replace(/[\t\n\ud800-\udfff]/gu, (c) => `⟦${HC.codeOf(c)}⟧`);
+/** a vendor call's address, the same line on the card and in the item (a decoded line end or a direction mark in it stands as its code) */
+const addressOf = (p, query) => techLine(`${p.method} https://${p.host}${p.path}${query ? `?${query}` : ''}`);
+const rcloneTech = (p) => [techLine(`rclone ${String((p && p.path) || '')}`), ...(rcloneCwd(p) ? [techLine(`in ${rcloneCwd(p)}`)] : []), ...(p && p.headers && typeof p.headers['x-rclone-lands'] === 'string' ? [techLine(`lands at ${p.headers['x-rclone-lands']}`)] : [])];   // B-b9e9: a download that asks says where it lands, links followed
+/** row B-60d4: MAY A PRESS FOR MANY COVER THIS CALL? A storage's command: only where its line on the card of many shows the whole of it, the
+ *  command in its words and the folder and the landing place under them (`underOf`). A longer one, or one with a line end or another control character in it, asks alone, on its own card */
+const LINE_WHOLE_MAX = W.RCLONE_LINE_SHOWN;
+const underOf = (p) => (isRclone(p) ? rcloneTech(p).slice(1) : []);
+const wholeOnLine = (p) => !isRclone(p) || (!/[\u0000-\u001f\u007f]/.test(String(p.path || '')) && [String(p.path || ''), ...underOf(p)].every((l) => techLine(l).length <= LINE_WHOLE_MAX));
 /** WHY A VENDOR REDIRECT WAS NOT FOLLOWED (src/channel-api.js REDIRECT_WHY + `loop`) — the card's 技术细节 words (B-fc37). */
 const REDIRECT_WHY_WORDS = Object.freeze({
   approval: 'it would need your approval',
@@ -173,7 +184,7 @@ function rowModel(p, { now = Date.now() } = {}) {
  *  words («删除 消息» → «删除消息»). `t` / `lang` as titleWords. PURE. */
 function rowWords(rm, { t = fill, lang = 'en' } = {}) {
   const raw = rm.what.text ? rm.what.text[lang] || rm.what.text.en : rm.what.key;
-  const what = String(t(raw, { ...rm.what.params, object: rm.what.object || '' })).replace(CJK_GAP, '$1');
+  const said = String(t(raw, { ...rm.what.params, object: rm.what.object || '' })), what = rm.what.params && rm.what.params.command != null ? said : said.replace(CJK_GAP, '$1');   // row B-60d4: a storage's command keeps every space of its own (between two names it parts them)
   return rm.who ? `${rm.who} · ${what}` : what;
 }
 
@@ -197,8 +208,8 @@ function cardModel(p, { now = Date.now() } = {}) {
   const m = {
     id: p.id, fate, actionable: fate === 'pending', conv: p.conv || null,
     head: titleOf(p), note: noteOf(p), cred: p.credLabel || p.cred || null,
-    request: { method: p.method, host: p.host, path: p.path, query: q },
-    headers: isRclone(p) ? [] : Object.entries(p.headers || {}).map(([k, v]) => `${k}: ${v}`),
+    request: { method: p.method, host: p.host, path: p.path, query: q }, address: isRclone(p) ? null : addressOf(p, q),
+    headers: isRclone(p) ? [] : Object.entries(p.headers || {}).map(([k, v]) => techLine(`${k}: ${v}`)),
     tech: isRclone(p) ? rcloneTech(p) : null,   // r14146 R1: a command's technical line is «rclone <command line>» and the folder it runs in
     body, bodyMore: p.body != null && String(prettyBody(p.body)).length > BODY_SHOWN, bodyBytes: Number(p.bodyBytes) || 0, bodySha: p.bodySha || null,
     bodyKind: p.bodyKind ? String(p.bodyKind).slice(0, 100) : null,   // r5729: a body that is not text — drawn as its kind and size, never as text
@@ -219,6 +230,17 @@ function cardModel(p, { now = Date.now() } = {}) {
   return m;
 }
 
+/** THE LINES THE FOR-YOU ITEM CARRIES (row B-60d4): the store takes no string past ITEM_LINE_MAX (src/user-todos.js normalizeCard), so a
+ *  longer line keeps its start and the cut mark, and `cut` says it by number: line `line` is `n` characters long, `m` of them stand here.
+ *  The item says so above its Approve and names where the whole is (src/lib/user-todos-row.js apiCutHtml); its title then never says that
+ *  the whole is in the item. PURE. */
+const ITEM_LINE_MAX = 2000;
+function itemLines(lines) {
+  const tech = lines.map((l) => (l.length > ITEM_LINE_MAX ? `${HC.headAt(l, ITEM_LINE_MAX - 1)}…` : l));
+  return { tech, cut: lines.flatMap((l, line) => (l.length > ITEM_LINE_MAX ? [{ line, n: l.length, m: tech[line].length - 1 }] : [])) };
+}
+const cutHead = (head, n) => ({ ...head, what: { key: 'run: rclone {command}… (cut: {n} characters in all)', params: { command: head.what.params.command, n }, text: null } });
+
 /** THE FOR-YOU ITEM (origin `channels`) — one per proposal (ACTION_IDENTITY `id`); its Approve names the frozen digest.
  *  Card grammar (lane card-grammar-exceptions): its sentence is the CARD's title — `card.head`, worded on each device
  *  (titleWords) —, its plan line the account + the expiry, its policy a chip (`card.chip`); the raw call (method + URL,
@@ -226,8 +248,9 @@ function cardModel(p, { now = Date.now() } = {}) {
  *  agent's English (the store's dedupe key); `i18n.text` the fallback of a device that cannot word the card. */
 function forYouOf(p) {
   const call = isRclone(p) ? `rclone ${p.path}` : `${p.method} ${p.host}${p.path}`, cred = p.credLabel || p.cred;
-  const head = titleOf(p), m = cardModel(p);
-  const url = isRclone(p) ? m.tech.join(' · ') : `${p.method} https://${p.host}${p.path}${m.request.query ? `?${m.request.query}` : ''}`;
+  const m = cardModel(p);
+  const { tech, cut } = itemLines(isRclone(p) ? m.tech : [m.address, ...(m.bodyBytes || m.bodySha ? [`body ${sizeText(m.bodyBytes)}${m.bodySha ? ` · sha256 ${m.bodySha}` : ''}`] : [])]);
+  const head = isRclone(p) && cut.some((c) => c.line === 0) ? cutHead(titleOf(p), cut[0].n) : titleOf(p);
   return {
     origin: 'channels', urgency: 'normal', by: 'agent', sessionName: 'Channels',
     text: titleWords(head),
@@ -237,7 +260,7 @@ function forYouOf(p) {
       detail: [{ key: '{cred} · expires 24 h after it was asked', params: { cred } }],
       source: { key: 'Channels' },
     },
-    card: { kind: 'api-call', head, chip: m.sensitive, tech: isRclone(p) ? m.tech : [url.slice(0, 2000), ...(m.bodyBytes || m.bodySha ? [`body ${sizeText(m.bodyBytes)}${m.bodySha ? ` · sha256 ${m.bodySha}` : ''}`] : [])] },
+    card: { kind: 'api-call', head, chip: m.sensitive, tech, ...(cut.length ? { cut } : {}) },
     action: { type: 'channel-api-proposal', id: String(p.id), shown: p.digest || null },
   };
 }
@@ -294,4 +317,4 @@ function sweepVerdicts(list, { now = Date.now(), live = () => null } = {}) {
   return out;
 }
 
-module.exports = { TTL_MS, BODY_SHOWN, NOTE_MAX, REASON_READ_MAX, SENSITIVE_CHIP, RCLONE_CHIP, RCLONE_ENDED, FATES, SWEEP_BY, REDIRECT_WHY_WORDS, fateOf, sizeText, outcomeOf, statusOf, answerOf, outcomeMore, titleOf, titleWords, rowModel, rowWords, cardModel, forYouOf, resolvedFactOf, receiptText, chainIds, sweepVerdicts };
+module.exports = { TTL_MS, BODY_SHOWN, NOTE_MAX, REASON_READ_MAX, SENSITIVE_CHIP, RCLONE_CHIP, RCLONE_ENDED, FATES, SWEEP_BY, REDIRECT_WHY_WORDS, fateOf, sizeText, outcomeOf, statusOf, answerOf, outcomeMore, titleOf, titleWords, rowModel, rowWords, cardModel, underOf, wholeOnLine, forYouOf, resolvedFactOf, receiptText, chainIds, sweepVerdicts };

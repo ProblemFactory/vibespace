@@ -135,6 +135,14 @@ if (V) {
 }
 
 if (V) {
+  // row B-60d4: the card of many draws where a storage's command runs and lands, under the command
+  const st = (line, o = {}) => call({ cred: 'store-1', credLabel: 'Bucket', method: 'RCLONE', host: 'mount:s1', path: line, body: null, bodyBytes: 0, sensitive: null, headers: { 'x-rclone-cwd': '/work/here', ...o } });
+  const box = new N('div'); body.appendChild(box); V.placeApiGroups(box, [st('copy ./a VS:b'), st('copy VS:b ./a', { 'x-rclone-lands': '/work/here/a' })]);
+  const lines = box.querySelectorAll('.chan-api-line').map((l) => ({ what: l.querySelector('.chan-api-line-what').textContent, under: l.querySelectorAll('.chan-api-line-under').map((u) => u.textContent).join('|') }));
+  ok(lines.length === 2 && lines[0].what.includes('rclone copy ./a VS:b') && lines[0].under === 'in /work/here' && lines[1].under === 'in /work/here|lands at /work/here/a', '② row B-60d4: a storage\'s command on the card of many stands with the folder it runs in and the place it lands', lines);
+}
+
+if (V) {
   // r5809 MUST 1: a press that gets NO answer (a route that is not there: not JSON), or an answer that is not a verdict, SAYS SO and
   // gives the buttons back — never a silent press
   for (const [tag, ans] of [['not JSON', null], ['no verdict', { cards: [] }]]) {

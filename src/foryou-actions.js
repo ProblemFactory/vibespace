@@ -1334,9 +1334,9 @@ const STANDING_ENDS_WORDS = i18nKey('Until you revoke it — the same as «Who m
 // door's closed codes and names — src/vault-job.js askCardOf; never a sentence from the server) in the viewer's language: who
 // asks for which job and what its kind means, the secret (its Vault name, the fd its program reads), the program's and the
 // script's real paths — «an agent can change it» a PLAIN line (design D1: a fact, never an alarm — no warn accent), the folder,
-// where it sends (unknown), what a lock does; the command in its mono box (`cmd`); the reference under the fold. No «Always»:
+// where it sends (unknown), what a lock does; the command in its mono box (`cmd`), a long one whole under the fold (row B-60d4). No «Always»:
 // 允许 / 拒绝 are its two verbs (user-todos-row heldAnswers). A record without facts v1 draws its prose (null).
-const JOB_LABEL = Object.freeze({ job: i18nKey('Background job'), secret: i18nKey('Will use'), standing: i18nKey('Already allowed'), program: i18nKey('Program'), folder: i18nKey('Working folder'), hosts: i18nKey('Sends to'), lock: i18nKey('When the vault locks') });
+const JOB_LABEL = Object.freeze({ job: i18nKey('Background job'), secret: i18nKey('Will use'), standing: i18nKey('Already allowed'), program: i18nKey('Program'), folder: i18nKey('Working folder'), masked: i18nKey('Not shown'), hosts: i18nKey('Sends to'), lock: i18nKey('When the vault locks') });
 const JOB_KIND_WORDS = Object.freeze({
   service: i18nKey('a service — it starts again by itself when it stops, and after a VibeSpace restart once the vault is unlocked; each start gets the secret'),
   'service-never': i18nKey('a service that is not restarted by itself — each start gets the secret'),   // the facts' restart policy (src/vault-job.js askCardOf): every other policy restarts it at any exit
@@ -1346,7 +1346,7 @@ const JOB_KIND_WORDS = Object.freeze({
 function jobCardOf(item, { t = fmt } = {}) {
   // stage L3's F1 (主开发 r2528): ONE card a JOB — the facts' v 2 (src/vault-job.js askCardOf): the job's own name first, what it will
   // use (each entry's Vault name; what is new since the person last saw the card marked) and what for, the entries that stand
-  // already (which, since when); no value, no internal id (no job id, no vault reference — nothing under a fold)
+  // already (which, since when); no value, no internal id (no job id, no vault reference, on the card's face or under its fold)
   const f = item && item.facts && typeof item.facts === 'object' && item.facts.v === 2 ? item.facts : null;
   if (!f) return null;
   const str = (x) => (typeof x === 'string' ? x : '');
@@ -1360,6 +1360,12 @@ function jobCardOf(item, { t = fmt } = {}) {
   const title = str(said.name), who = str(f.who);   // an unknown asker: its own headline (a sentence without it)
   const names = entries.map((e) => `«${str(e.label)}»`).join(', ');
   const vars = entries.map((e) => str(e.var)).filter(Boolean).join(', ');
+  // row B-60d4: the command WHOLE — `command` is its start (with the cut mark when there is more), `commandRest` what follows; the box draws
+  // the start and says by number that it is one, the fold holds every character. A card filed before says that the rest is not there
+  const start = str(f.command), rest = (Array.isArray(f.commandRest) ? f.commandRest : []).filter((x) => typeof x === 'string').join('');
+  const head = rest ? start.replace(/\u2026$/, '') : start, whole = head + rest, lost = f.whole !== true && [start, str(f.folder), str(prog.path), script ? str(script.path) : ''].some((s) => s.length >= 400 && s.endsWith('\u2026'));
+  const cut = rest ? { n: whole.length, whole: true, shown: head.length, text: t('The command is {n} characters long; the card shows its first {m} — the whole command is under “{fold}”.', { n: whole.length, m: head.length, fold: t('Technical details') }) }
+    : lost ? { n: null, whole: false, shown: start.length - 1, text: t('(cut — the rest is not available)') } : null;
   const whenOf = (ms) => { const d = new Date(Number(ms)); return Number.isFinite(d.getTime()) ? `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC` : ''; };   // the instant as the card's prose says it (UTC) — no clock built by hand in the bundle (test-ui-language ⑦)
   const rows = [
     { key: 'job', lines: [[{ text: title }], [{ text: t(JOB_KIND_WORDS[kind]) }]] },
@@ -1371,12 +1377,14 @@ function jobCardOf(item, { t = fmt } = {}) {
       ...(script ? [[{ mono: str(script.path) }], ...(script.unread === true ? [[{ text: t('Its file facts could not be read in time — counted as a script an agent can change.') }]] : script.writable === true ? [[{ text: t('An agent can change this script.') }]] : [])] : []),
       ...(f.held === true ? [[{ text: t('A file read for an earlier card did not reply; until it does or the hub restarts, every card says its file facts could not be read.') }]] : [])] },   // r1042 item 3: an earlier read holds the door's one slot
     { key: 'folder', lines: [[{ mono: str(f.folder) }]] },
+    // row B-60d4: what a mask covers is said by number, on the strip too (a row that warns is always drawn there)
+    ...(Number(f.hidden) > 0 ? [{ key: 'masked', warn: true, lines: [[{ text: t('{n} characters, masked because they look like a secret. Ask the conversation that set the job up what they are before you allow it.', { n: Number(f.hidden) }) }]] }] : []),
     // stage L3's F12 (design §4 T6 — open, the owner accepted it ON CONDITION that the card says it): what the program writes to its
     // own files, config, databases and caches is not protected
     { key: 'hosts', lines: [[{ text: t('unknown — VibeSpace cannot read where a program connects') }], [{ text: t('What the program writes to its own files, config, databases and caches is not protected — an agent can read them.') }]] },
     { key: 'lock', lines: [[{ text: t('it keeps running; a new start waits for the unlock. A value the program has read cannot be taken back — rotate the key at its provider to end it') }], [{ text: t("Taking it back — ✕ on a secret's Vault row, or on the job card for all of them — stops it at once.") }]] },
-  ].map((r) => ({ key: r.key, label: t(JOB_LABEL[r.key]), lines: r.lines, warn: false, ...(r.strip ? { strip: r.strip } : {}) }));
-  return { headline: who ? t('Background job «{name}» asks to use {secrets} — set up by {who}', { name: title, secrets: names, who }) : t('Background job «{name}» asks to use {secrets}', { name: title, secrets: names }), cmd: str(f.command), cut: null, again: null, rows, changes: null, always: { offered: false, hint: null }, fold: [] };
+  ].map((r) => ({ key: r.key, label: t(JOB_LABEL[r.key]), lines: r.lines, warn: r.warn === true, ...(r.strip ? { strip: r.strip } : {}) }));
+  return { headline: who ? t('Background job «{name}» asks to use {secrets} — set up by {who}', { name: title, secrets: names, who }) : t('Background job «{name}» asks to use {secrets}', { name: title, secrets: names }), cmd: start, cut, stripCut: whole.length > RUN_STRIP_SEG, again: null, rows, changes: null, always: { offered: false, hint: null }, fold: rest ? [{ label: t('Whole command'), lines: [], cmd: whole }] : [] };
 }
 function standingCardOf(item, { t = fmt } = {}) {
   const f = item && item.action && item.action.type === 'vault-grant-ask' && item.facts && typeof item.facts === 'object' && item.facts.v === 1 && item.facts.kind === 'standing' ? item.facts : null;
@@ -1442,7 +1450,8 @@ function runStripOf(card, { t = (s) => s } = {}) {
   const fits = !hosts || hosts.label.length + 1 + hosts.lines.map(words).join(', ').length <= RUN_STRIP_MAX;
   const rows = card.rows.filter((r) => r.key === 'hosts' || r.warn || r.strip > 0).map((r) => (r.key === 'hosts' ? { ...r, out: !fits } : { ...r, lines: (r.strip > 0 ? r.lines.slice(0, r.strip) : r.lines).map(short) }));   // lane vault-job-approval: + a row the card marks for its strip (`strip`: its first n lines)
   const again = card.again && words(card.again).length > RUN_STRIP_LINE ? [{ text: words(card.again).slice(0, RUN_STRIP_LINE - 1) + '\u2026' }] : card.again;
-  return { rows, again, cut: !!card.cut, fits };
+  // row B-60d4: a job's command past the strip's own length is said to be cut there (one line, its end not drawn); `lost` — its card has not the whole either
+  return { rows, again, cut: !!card.cut || card.stripCut === true, lost: !!card.cut && card.cut.whole === false, fits };
 }
 /** r9 (a store says when it DROPS): a run card whose facts the store dropped files a stub `{dropped, cut: ['facts']}` (no `v` —
  *  runCardOf reads it as no facts: the prose, as before) and its card says so in ONE line above the text. → words | null */
