@@ -14,9 +14,16 @@ export function takeClock() {
 }
 
 // ── the stand-in list: every box is counted from the heights above it ──
-const fits = (el, one) => { const m = /^([a-z]+)?((?:\.[\w-]+)*)(?::not\((?:\.([\w-]+)|\[(open)\])\))?$/.exec(one); if (!m) throw new Error(`a selector this stand-in does not read: ${one}`); return (!m[1] || el.tag === m[1]) && (m[2] || '').split('.').filter(Boolean).every((c) => el.classList.contains(c)) && !(m[3] && el.classList.contains(m[3])) && !(m[4] && el[m[4]]); };
+// a selector's one step: a tag, then classes, `[a-part]`, `[a-part="its value"]`, `:not(…)`
+const PART = /\.([\w-]+)|\[([\w-]+)(?:="([^"]*)")?\]|:not\(([^()]+)\)/g, partOf = (el, name) => (name.startsWith('data-') ? el.dataset[name.slice(5).replace(/-(\w)/g, (_, c) => c.toUpperCase())] : el[name]);
+const fits = (el, one) => {
+  const tag = /^[a-z]*/.exec(one)[0], rest = one.slice(tag.length); if (!one || rest.replace(PART, '')) throw new Error(`a selector this stand-in does not read: ${one}`);
+  return (!tag || el.tag === tag) && [...rest.matchAll(PART)].every(([, cls, part, value, not]) => (cls ? el.classList.contains(cls) : not ? !fits(el, not) : value === undefined ? partOf(el, part) != null && partOf(el, part) !== false : String(partOf(el, part)) === value));
+};
 export class El {
-  constructor(tag, h = 0, cls = '') { const on = new Set(cls.split(' ').filter(Boolean)); this.tag = tag; this.h = h; this.className = cls; this.children = []; this.parentNode = null; this.dataset = {}; this.style = {}; this.moved = 0; this.classList = { add: (...c) => c.forEach((x) => on.add(x)), remove: (...c) => c.forEach((x) => on.delete(x)), contains: (c) => on.has(c), toggle: (c, v = !on.has(c)) => { if (v) on.add(c); else on.delete(c); return v; } }; }
+  constructor(tag, h = 0, cls = '') { const on = this._on = new Set(); this.tag = tag; this.h = h; this.className = cls; this.children = []; this.parentNode = null; this.dataset = {}; this.style = {}; this.moved = 0; this.classList = { add: (...c) => c.forEach((x) => on.add(x)), remove: (...c) => c.forEach((x) => on.delete(x)), contains: (c) => on.has(c), toggle: (c, v = !on.has(c)) => { if (v) on.add(c); else on.delete(c); return v; } }; }
+  get className() { return [...this._on].join(' '); }
+  set className(v) { this._on.clear(); for (const c of String(v).split(' ')) if (c) this._on.add(c); }
   get list() { let n = this; while (n && !(n instanceof List)) n = n.parentNode; return n; }
   get isConnected() { return !!this.list; }
   get nextSibling() { const l = this.parentNode ? this.parentNode.children : []; return l[l.indexOf(this) + 1] || null; }
@@ -26,16 +33,20 @@ export class El {
   remove() { this.out(); }
   contains(n) { for (let x = n; x; x = x.parentNode) if (x === this) return true; return false; }
   get lastElementChild() { return this.children.at(-1) || null; }
-  insertBefore(el, at) { el.out(); el.parentNode = this; this.children.splice(at ? this.children.indexOf(at) : this.children.length, 0, el); return el; }
+  get firstChild() { return this.children[0] || null; }
+  get childElementCount() { return this.children.length; }
+  insertBefore(el, at) { if (el.tag === '#pieces') { for (const c of [...el.children]) this.insertBefore(c, at); return el; } el.out(); el.parentNode = this; this.children.splice(at ? this.children.indexOf(at) : this.children.length, 0, el); return el; }
   appendChild(el) { return this.insertBefore(el, null); }
   replaceWith(el) { this.parentNode.insertBefore(el, this); this.out(); }
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
-  querySelectorAll(sel) { return this.all().filter((el) => sel.split(',').some((s) => { const way = s.trim().split(/\s+/), own = way.pop(); if (!fits(el, own)) return false; for (let up = el.parentNode; way.length && up; up = up.parentNode) if (fits(up, way.at(-1))) way.pop(); return !way.length; })); }
+  querySelectorAll(sel) { return this.all().filter((el) => sel.split(',').some((s) => { const own1 = /^\s*:scope > (\S+)\s*$/.exec(s); if (own1) return el.parentNode === this && fits(el, own1[1]); const way = s.trim().split(/\s+/), own = way.pop(); if (!fits(el, own)) return false; for (let up = el.parentNode; way.length && up; up = up.parentNode) if (fits(up, way.at(-1))) way.pop(); return !way.length; })); }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   get offsetHeight() { const l = this.list; return !l || l.hidden || this._rawMsg?.gone || this.classList.contains('chat-run-collapsed') ? 0 : l.stable || this.seen ? this.h + (this.children.length ? this.querySelectorAll('details').reduce((n, d) => n + (d.open ? d.h : 0), 0) : 0) : 80; }
   get offsetParent() { return this.offsetHeight > 0 ? this.list : null; }
   get offsetTop() { const l = this.list; if (!l || !this.offsetHeight) return 0; let y = l.padTop; for (const c of l.children) { if (c === this) return y; y += c.offsetHeight; } return 0; }
   getClientRects() { return this.offsetHeight > 0 ? [{}] : []; }
+  closest(sel) { for (let n = this; n && !(n instanceof List); n = n.parentNode) if (fits(n, sel)) return n; return null; }
+  scrollIntoView() { const l = this.list; if (l) l.scrollTop = this.offsetTop - (l.clientHeight - this.offsetHeight) / 2; }
   getBoundingClientRect() { const top = this.list ? this.list.y + this.offsetTop - this.list.scrollTop : 0; return { top, bottom: top + this.offsetHeight, height: this.offsetHeight }; }
 }
 export class List extends El {
@@ -54,6 +65,9 @@ export class List extends El {
   set scrollTop(v) { if (!this.hidden) { const was = this.scrollTop; this.st = v; this.st = this.scrollTop; if (this.st !== was) later(() => this.onscroll?.(), 1); } }
 }
 
+/** the page's own two makers of elements, for a suite whose cards come through the product's roads of paging */
+export const maker = { createElement: (tag) => new El(tag), createDocumentFragment: () => new El('#pieces') };
+
 // ── a conversation: line i of its file. `keys`: how its cards are named; `clockOff`: how far the clock that read it is from the file's ──
 export const T0 = Date.UTC(2026, 11, 23, 9), words = (i) => `line ${i}: what was said there about the harbour and the ${i % 7} boats`;
 export const talk = (n, { keys = 'u', clockOff = 0, odd = {} } = {}) => Array.from({ length: n }, (_, i) => ({
@@ -71,7 +85,7 @@ export const windowOf = (Of, over = {}) => {
     _showHistoryStatus(text, o = {}) { seen.said.push(text); this._historyStatus = { isConnected: true, dataset: { kind: o.kind || 'info' }, retry: o.retry || null }; }, _hideHistoryStatus() { this._historyStatus = null; },
     _onCreateMessage(m) {
       if (this._renderedMsgIds.has(m.id)) return; this._renderedMsgIds.add(m.id); this._messages.push(m); if (!this._loadingHistory) { this._total++; this._windowEnd++; }
-      const el = new El('div', m.h, 'chat-msg'); el._rawMsg = m; el.dataset.msgId = m.id; el.dataset.ts = String(m.ts);
+      const el = new El('div', m.h || 90, 'chat-msg'); el._rawMsg = m; el.dataset.msgId = m.id; el.dataset.ts = String(m.ts);
       for (const cls of m.parts || []) el.appendChild(Object.assign(new El('details', 40, cls), { open: false }));   // a card's own parts, by their kind
       if (m.permission && !m.permission.resolved) { const ask = el.appendChild(new El('div', 0, 'chat-permission-inline')); ask.dataset.requestId = m.permission.requestId; Object.assign(ask.appendChild(new El('form', 0, 'chat-ask-form')), { value: '' }); }
       this._elements.set(m.id, list.appendChild(el));

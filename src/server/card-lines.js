@@ -351,7 +351,7 @@ const SESSION_NO_CARD = [
   ["_helperAskedAt", "request ids to times in ms"],
   ["_helperAskedAtKey", "JSON of request ids to times"],
   ["_helperRearm", "tool_use ids to counts and raw record uuids"],
-  ["_historyFloor", "the place, the file line and the file's opaque mark the list begins at (src/server/history-floor.js)"],
+  ["_historyFloor", "the place, the file line and the file's opaque mark the list begins at, and the epoch's number (src/server/history-floor.js)"],
   ["_historyLoaded", "a yes or no"],
   ["_historyNotLoaded", "a refusal code"],
   ["_historyNotLoadedInfo", "storage words and a retry time"],

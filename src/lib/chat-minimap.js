@@ -422,6 +422,7 @@ export class ChatMinimap {
 
     const getTurnAtIdx = (idx) => {
       if (!this._turnMap.length) return null;
+      if (this._turnMap[0].startIdx > idx && idx < (this.listFrom?.() || 0)) return null;   // older than the hub's list: which turn stands there is not known here, and the first one of the list is not it
       let best = this._turnMap[0];
       for (const t of this._turnMap) {
         if (t.startIdx <= idx) best = t;
@@ -468,7 +469,7 @@ export class ChatMinimap {
       if (!jumpTimer) {
         jumpTimer = setTimeout(() => {
           jumpTimer = null;
-          if (pendingJumpIdx != null) this._jumpToIndex(pendingJumpIdx);
+          if (pendingJumpIdx != null) this._jumpToIndex(pendingJumpIdx, getTurnAtIdx(pendingJumpIdx));
           pendingJumpIdx = null;
         }, 100);
       }
@@ -510,7 +511,7 @@ export class ChatMinimap {
         updateLabel(e, turn);
       } else {
         const idx = getIdxAtY(e);
-        this._jumpToIndex(idx);
+        this._jumpToIndex(idx, getTurnAtIdx(idx));
         updateLabel(e, getTurnAtIdx(idx));
       }
       startPointerDrag(this._minimap, e, { onMove, onEnd: () => {
@@ -600,7 +601,7 @@ export class ChatMinimap {
         row.onclick = () => {
           pop.remove();
           if (this._fullExtent) { if (this._jumpToTime) this._jumpToTime(turn.ts, turn.line, turn); }
-          else this._jumpToIndex(turn.startIdx);
+          else this._jumpToIndex(turn.startIdx, turn);
         };
         list.appendChild(row);
       }

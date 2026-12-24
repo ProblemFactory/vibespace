@@ -542,6 +542,7 @@ console.log('§4 THE CENSUS — every role === \'user\' site in src/lib/ reads t
     ['src/lib/chat-minimap.js', ": this._turnMap.filter(t => t.role === 'user');", true],
     ['src/lib/chat-picture.js', "(this._chatMinimap?._turnMap || []).filter((r) => r && r.role === 'user'", 'where a card stands, counted from the turns around it (r16897): any user record is a turn of the map, whoever wrote it; a place, no list of the person\'s words'],
     ['src/lib/chat-picture.js', "this._messages.flatMap((x, k) => (x.role === 'user'", 'the same count where no map is at hand: the turns among the cards themselves'],
+    ['src/lib/chat-floor.js', "own = known.find((m) => m.role !== 'user') || known[0]", 'the line the older part goes on from (r16897): any user record may stand behind cards of later lines, whoever wrote it; a place, no list of the person\'s words'],
     ['src/lib/chat-picture.js', "op.op === 'create' && op.message?.role === 'user') ? null : this._shownTo", 'did a turn arrive while the operations were held: then the divider of what was read is drawn anew; any user record, whoever wrote it'],
     ['src/lib/chat-run-summary.js', "if (m.role === 'user') return userNoteOf(m);", true],
     ['src/lib/chat-view.js', "const msgId = msg.role === 'user' ? (msg.webuiMsgId", 'a bubble\'s queue identity (the wrapper\'s queue row joins it), not who wrote it'],

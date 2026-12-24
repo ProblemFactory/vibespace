@@ -86,7 +86,7 @@ const SID = fixtureSid('5e0d');
 // THE THREE FIXES, each revertible by ONE string-exact replacement (the control copies)
 const FIXES = {
   send: { file: 'src/lib/chat-view.js', fixed: 'if (this._teleported || this._windowEnd < this._total) { // B-172e ②', pre: "if ((window.__sendCtl = 'send reverted') && this._windowEnd < this._total) {" },
-  hold: { file: 'src/lib/chat-view.js', fixed: 'if (this._tailHold) { this._tailHold.ops.push(op); return; } // B-172e ①', pre: "if ((window.__holdCtl = 'hold reverted') && false) { this._tailHold.ops.push(op); return; }" },
+  hold: { file: 'src/lib/chat-view.js', fixed: "if (this._tailHold) { this._tailHold.ops.push(op); if (op.op === 'historyFloor')", pre: "if ((window.__holdCtl = 'hold reverted') && false) { this._tailHold.ops.push(op); if (op.op === 'historyFloor')" },
   gen: { file: 'src/lib/chat-view.js', fixed: 'const stale = gen !== this._windowGen; // B-172e ③', pre: "const stale = !!(window.__genCtl = 'gen reverted') && false;" },
   // inc-mvl02dkn-gop0 (2.369.346): jumpToBottom lands on the SERVER's tail — an answer whose total runs past the slab
   // refetches the slab that ends there. The echo that arrived during the fetch is in that total, so this belt ALSO

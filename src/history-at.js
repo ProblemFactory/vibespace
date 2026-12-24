@@ -74,17 +74,19 @@ function olderLines({ anchorLine = null, endLine = null, count = 2000 } = {}) {
 
 /** 主开发 r9361, THE MUST — NOT READ IS NEVER EMPTY AND NEVER THE END: the road a FIRST older page the hub sent back by name takes
  *  (range-not-ready, an id it could not place, a window with no anchor). `windowStart`: the window's first card's place in the hub's
- *  list; `tailStartLine`: the resident's first line in the file (the gap probe's), null when not known →
+ *  list; `first`: the place that list begins at (E8 cut (ii), 主开发 r16897 (2b): a floor's, or 0): it has NO DEFAULT, an asker that does not say it is thrown at;
+ *  `olderFrom`: the line of the file the older part begins at FOR THIS WINDOW (src/lib/chat-floor.js _olderFrom), null when not known →
  *  'index' — the hub's own list holds cards above the window: an index page reads them;
- *  'line'  — the window starts at the hub's first card: the LINE road from the resident's start (`endLine` = that line), where the
+ *  'line'  — the window starts at the hub's first card, or before it: the LINE road from there (`endLine` = that line), where the
  *            hub answers the range or E1's slab with its cards note by name — the release's road for that part of the file;
- *  'say'   — no road can read (the resident's start not known, or a later page already at it): the retry row with its cause, by name
+ *  'say'   — no road can read (that line not known, or a later page already at it): the retry row with its cause, by name
  *            — never nothing. `later`: a page after the first (it asked by line); `cursor`: the line it asked from */
-function backRoad({ windowStart = 0, tailStartLine = null, later = false, cursor = null } = {}) {
+function backRoad({ windowStart = 0, first, olderFrom = null, later = false, cursor = null } = {}) {
+  if (!Number.isInteger(first)) throw new TypeError('backRoad: the place the hub\'s list begins at was not said');
   // 主开发 r9421 (a): a LATER page never goes by index — the road's pages drawn above the window would be drawn twice; it takes the line
   // road only from BELOW where it stands (at the hub's first card every line from the resident's start down is in the window)
-  if (Number(windowStart) > 0) return later ? 'say' : 'index';
-  if (Number.isInteger(tailStartLine) && tailStartLine > 0 && (cursor == null || cursor > tailStartLine)) return 'line';
+  if (Number(windowStart) > first) return later ? 'say' : 'index';
+  if (Number.isInteger(olderFrom) && olderFrom > 0 && (cursor == null || cursor > olderFrom)) return 'line';
   return 'say';
 }
 

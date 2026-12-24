@@ -728,9 +728,11 @@ class ChatSearch {
     // Jump window if target is outside (E5: or the view shows a jump read's page, not the window: no window card is drawn)
     if (msgIndex < windowStart || msgIndex >= windowEnd || !this._messageList.querySelectorAll('.chat-msg:not(.chat-gap-msg)').length) {
       out.add(press);   // r9914 (ii): this press's jump is out until it comes back
-      try { await this._jumpToIndex(msgIndex); } finally { out.delete(press); }
+      let below = false;   // the hub's list let go of its card since it was found (E8 cut (ii))
+      try { await this._jumpToIndex(msgIndex, { older: () => { below = true; return null; } }); } finally { out.delete(press); }
       await again();   // r9914 (ii): back stale, the newest press no longer out — the newest landing made again
       if (press !== this._landPress) return;   // r9914 (i): the index road judged by its press too — a window jump back after a newer press reveals nothing
+      if (below) { delete hit.index; delete hit.lineOwn; return this._jumpToSearchResult(idx); }   // its place holds it no longer: by its line in the file, which every hit names, as any hit past the list
     }
 
     // Expand collapsed content in target, then refresh highlight layer.

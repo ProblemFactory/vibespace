@@ -624,10 +624,13 @@ const tsOf = (r) => Number(r && r.ts) || 0;
  *  → the index of the record that filed it (placementOf over what was read + the records around it); −1 = NO RECORD, a fact
  *  only when the conversation's first record is read and lies after the filing (filed before what its record holds); null =
  *  unknown (a page failed, more than `pages` pages, or nothing read lies past the filing) — never claimed «no record».
+ *  `first` = the place the list begins at (0, or a floor's: E8 cut (ii), 主开发 r16897 (2b)); an asker that does not say it is thrown at. What was filed before it is
+ *  «unknown» here, and is looked for by the file's lines (filingLine).
  *  `fromFirst()` = is the first record of this LIST the conversation's own (主开发 r16782 / r16806)? A conversation longer than its loaded part
  *  has a list that begins in the middle of its file: asked only where −1 would be answered, and anything but true there is «unknown».
  *  `onHit(row)` is told the record the index names (r3: the landing lands on a hit inside its window by the record's id). */
-async function filingIndex(item, readPage, { start = 0, end = null, total = null, rows = null, after = [], page = 200, pages = 60, onHit = null, fromFirst = async () => false } = {}) {
+async function filingIndex(item, readPage, { first, start = 0, end = null, total = null, rows = null, after = [], page = 200, pages = 60, onHit = null, fromFirst = async () => false } = {}) {
+  if (!Number.isInteger(first)) throw new TypeError('filingIndex: the place the list begins at was not said');
   const at = tsOf(item && { ts: item.createdAt });
   if (!at || typeof readPage !== 'function') return null;
   const win = Array.isArray(rows) ? rows.filter((r) => r && r.id != null) : Array.isArray(after) ? after.slice(0, 40) : [];
@@ -640,6 +643,7 @@ async function filingIndex(item, readPage, { start = 0, end = null, total = null
   // DOWN: the filing lies after what is loaded
   if (e0 < t0 && !past(win)) {
     let ctx = win.slice(-200), base = e0 - ctx.length, got = [], from = e0, found = false, ended = false, gap = false;
+    if (from < first) { from = base = first; ctx = []; gap = true; } // the window ends before the list begins: what lies between is not in it
     for (let n = 0; from < t0 && n < pages; n++) {
       let p;
       try { p = await readPage(from, Math.min(page, t0 - from)); } catch { return null; }
@@ -656,16 +660,17 @@ async function filingIndex(item, readPage, { start = 0, end = null, total = null
   }
   // UP: the filing lies before what is loaded
   let top = s0, next = win.slice(0, 40);
-  for (let n = 0; top > 0 && n < pages; n++) {
-    const from = Math.max(0, top - page);
+  for (let n = 0; top > first && n < pages; n++) {
+    const from = Math.max(first, top - page);
     let p;
     try { p = await readPage(from, top - from); } catch { return null; }
     const rs = p && p.rows;
     if (!Array.isArray(rs) || !rs.length || p.at + rs.length !== top) return null; // nothing came, or it ends before the records that were read
-    const first = rs.find((r) => tsOf(r));
+    const head = rs.find((r) => tsOf(r));
     top = p.at;
-    if (top > 0 && first && tsOf(first) > at + SKEW_MS) { next = rs.slice(0, 40); continue; } // the whole page came after the filing
-    if (top > 0 && first && tsOf(first) > at - SKEW_MS) { next = [...rs, ...next]; continue; } // its first record inside the skew margin: the page above too
+    if (top > 0 && top <= first && head && tsOf(head) > at - SKEW_MS) return null; // the list begins here, and the filing lies before it, or may
+    if (top > 0 && head && tsOf(head) > at + SKEW_MS) { next = rs.slice(0, 40); continue; } // the whole page came after the filing
+    if (top > 0 && head && tsOf(head) > at - SKEW_MS) { next = [...rs, ...next]; continue; } // its first record inside the skew margin: the page above too
     const seg = [...rs, ...next]; // contiguous: the page, then the records that follow it
     const k = hit(seg, top, true);
     if (k != null) return k;

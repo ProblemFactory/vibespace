@@ -64,6 +64,7 @@ import { pressVerdict } from './press-arm.js'; // round 4 (#1): what an open mov
 import { UI_ICONS } from './icons.js';
 import { inboxModel } from './user-todos-actions.js';
 import { agoText, boxInUse, endCodeOf, stripWithholds, tickDeadlines } from './user-todos-row.js';
+import { HISTORY_FLOOR } from '../history-at.js';   // E8 cut (ii): the hub's list may begin later than the conversation
 import { enterSubmits, imeOwnsKey } from './chat-enter-keys.js'; // the house Enter guard (an IME's own Enter answers nothing — test-enter-census)
 import { needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockOf, newestFirst, settledWords, KIND_WORDS, decidedStamp, decisionCard, VIEWER_ROLE, receiptWords } from '../foryou-actions.js'; // PURE: THE For-you action registry — which items, where, the words
 
@@ -1024,17 +1025,17 @@ export class NeedsCards {
       if (!view._pinned) try { line = this._readerLine(); } catch { } // (a layout that cannot be read: nothing to put back)
       const rid = line ? line.el.dataset.msgId : null;
       const k = rid != null ? this._records().findIndex((r) => r.id === rid) : -1;
-      return { pinned: !!view._pinned, idx: k >= 0 ? (view._windowStart || 0) + k : null, id: rid, top: line ? line.top : null };
+      return { pinned: !!view._pinned, idx: k >= 0 ? (view._windowStart || 0) + k : null, id: rid, top: line ? line.top : null, rec: k >= 0 ? (view._messages || []).find((m) => m.id === rid) || null : null };
     };
     const putBack = async (b) => {
       if (b.pinned) { await ours(view.jumpToBottom?.({ user: false, stale: gone })); return; }
       if (b.idx == null || typeof view.jumpToIndex !== 'function') return;
-      await ours(view.jumpToIndex(b.idx, { stale: gone, land: () => {
+      const land = (byLine = null) => { // `byLine`: the card, drawn by its line of the file (the list let go of its place meanwhile: E8 cut (ii))
         if (gone() || b.id == null) return;
         // the rebuilt window folds every run (r5): the record the reader read inside a run they had opened opens it again;
         // still not drawn — its run's fold line stands where the record stood, else the nearest drawn record
-        const boxed = (rid) => { const e = view._elements.get(rid); return !!e && e.isConnected && e.getClientRects().length > 0; };
-        let el = view._elements.get(b.id) || null;
+        const boxed = (rid) => { const e = byLine && rid === b.id ? byLine : view._elements.get(rid); return !!e && e.isConnected && e.getClientRects().length > 0; };
+        let el = byLine || view._elements.get(b.id) || null;
         if (el && !boxed(b.id)) view.revealRecord?.(el);
         if (el && !boxed(b.id)) {
           const fold = view._runs?.find((r) => r.members?.includes(el))?.header, at = drawnAt(this._records(), b.id, boxed);
@@ -1046,7 +1047,13 @@ export class NeedsCards {
         // B-43f3: …and HELD there while the rebuilt window's heights resolve (a row above the reading place measured late moved the
         // reader off the record after this one shot: «at 121 where they read it at 63»); the person's own act lets go at once
         view._holdReaderTop?.(el, b.top, { stop: gone });
-      } }));
+      };
+      const older = async () => {
+        const el = Number.isInteger(b.rec?.srcLine) && b.id != null ? await view.jumpToFileMatch?.({ id: b.id, line: b.rec.srcLine, ts: Number(b.rec.ts) || 0, file: view._gapMapFile || null, stale: gone }) : null;
+        if (el) land(el);
+        return !!el;
+      };
+      await ours(view.jumpToIndex(b.idx, { stale: gone, land: () => land(), older }));
     };
     const now = here();
     if (now) return now;
@@ -1111,10 +1118,10 @@ export class NeedsCards {
     } else if (idx != null && idx >= 0) {
       let landed = null;
       const back = view._teleported ? null : backOf(), list = view._residentGen;
-      const moved = await ours(view.jumpToIndex(idx, { land: () => { if (!gone()) landed = here(); }, stale: gone, id: rec ? rec.id : null, again: () => this.land(item) }));
+      const moved = await ours(view.jumpToIndex(idx, { land: () => { if (!gone()) landed = here(); }, stale: gone, id: rec ? rec.id : null, again: () => this.land(item), older: () => null }));
       if (landed) return landed;
       if (gone()) return null;
-      if (moved === null || view._residentGen !== list) return relook(); // the list was read again since: that place holds another record now
+      if (moved === null || view._residentGen !== list) return relook(); // the list was read again since: that place holds another record now (or it let go of that place: its lines are read)
       if (moved === false) return null; // (a page that could not be read: said by the jump, nothing moved — r4)
       if (back) await putBack(back); // the jump rebuilt the window, the show failed: put back (r4)
       return gone() ? null : missed ? said() : unfound();
@@ -1192,7 +1199,7 @@ export class NeedsCards {
       let page;
       if (stale()) throw new Error('the landing is over');
       if (this._aboveList(item)) throw new Error('above the list');
-      try { page = await view._fetchMessages(offset, limit); } catch (e) { read[e?.code === 'resident-moved' ? 'crossed' : 'failed'] = true; throw e; }
+      try { page = await view._fetchMessages(offset, limit); } catch (e) { if (e?.code !== HISTORY_FLOOR) read[e?.code === 'resident-moved' ? 'crossed' : 'failed'] = true; throw e; } // (the list let go of that part: nothing failed, and its lines are read next)
       cut = cut || cutOff(page.messages);
       if (view._disposed) throw new Error('the view is gone');
       return { rows: page.messages.map(leanRecord), at: page.at };
@@ -1201,18 +1208,18 @@ export class NeedsCards {
     if (view._teleported) { // a page drawn by its lines stands in no index: the list is read from its end, and the page stays on screen
       const total = Number(view._total) || 0;
       if (!(total > 0)) return null;
-      start = Math.max(0, total - 200);
+      start = Math.max(view._historyFloor?.at || 0, total - 200);
       try { ({ rows, at: start } = await readPage(start, total - start)); } catch { return null; }
       end = start + rows.length;
     }
-    return filingIndex(item, readPage, { start, end, total: Number.isFinite(view._total) ? view._total : null, rows: rows || this._records(), onHit, fromFirst });
+    return filingIndex(item, readPage, { first: view._historyFloor?.at || 0, start, end, total: Number.isFinite(view._total) ? view._total : null, rows: rows || this._records(), onHit, fromFirst });
   }
 
   /** Does `item`'s record lie above the hub's LIST, by the file's own map: the first turn begun after it stands before the line that list
    *  begins at? The list is not walked then (sixty pages of it name nothing). Nothing is read for it; not known = no: a program or a machine
    *  whose list has no stamp of its first line is told where a list read NOW would begin (`stamped`), and the one the hub holds begins higher up. */
   _aboveList(item) {
-    const view = this.view, from = view._gapBounds?.stamped ? view._gapBounds.tailStartLine : null;
+    const view = this.view, from = view._historyFloor ? view._historyFloor.line : view._gapBounds?.stamped ? view._gapBounds.tailStartLine : null;
     return view._gapMinimapActive === true && !view._historyNotShown && Number.isInteger(from) && turnSpan(item, view._chatMinimap?.fileTurns?.()).next <= from;
   }
 
@@ -1231,7 +1238,7 @@ export class NeedsCards {
       const file = view._gapMapFile || null, turns = view._chatMinimap?.fileTurns?.();
       let moved = false, until = Math.max(newest(this._records()), Number(view._convoLastTs) || 0);
       // a page drawn by its lines holds none of the list's cards, and an item filed in the newest turn is past all the map knows: the list's last card is asked for
-      if (view._teleported && !stale() && turnSpan(item, turns).next === Infinity) try { until = Math.max(until, newest((await view._fetchMessages(Math.max(0, (Number(view._total) || 0) - 1), 1)).messages)); } catch { read.failed = true; }
+      if (view._teleported && !stale() && turnSpan(item, turns).next === Infinity) try { until = Math.max(until, newest((await view._fetchMessages(Math.max(view._historyFloor?.at || 0, (Number(view._total) || 0) - 1), 1)).messages)); } catch { read.failed = true; }
       const readLines = async (line, count) => {
         const p = stale() ? null : await view._readLines(line, count, file);
         if (p && !p.miss) return { from: p.from, to: p.to, rows: p.messages.map((m) => ({ ...leanRecord(m), line: m.srcLine })), holes: p.messages.some((m) => m?.content?.[0]?.say === 'earlier-not-here') };

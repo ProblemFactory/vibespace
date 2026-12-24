@@ -217,7 +217,7 @@ console.log('— ⑧ another file lands over the copy (the rest of it: scripts/t
     const same = (await p.live('sess-1')).residentMark === mark, now = await ask(mark), older = await ask(String(Number(mark) - 1)), door = [];
     if (reds) for (const Route of [undefined, ...reds]) door.push(await doors(m, srv.sessions, mark, twin, Route));
     // …and where that list begins at a floor (E8 unit 11), what lies below it is said and never answered, as of any live list
-    const s1 = srv.sessions.get('sess-1'), low = { ...codex, sessionId: THREAD, cwd: CWD, host: m.id, webuiId: 'sess-1', rs: mark, floorWord: true }; s1._historyFloor = { at: 3, line: 9, file: 'f-1' };
+    const s1 = srv.sessions.get('sess-1'), low = { ...codex, sessionId: THREAD, cwd: CWD, host: m.id, webuiId: 'sess-1', rs: mark, floorWord: true }; s1._historyFloor = { at: 3, line: 9, file: 'f-1', epoch: 1 };
     const below = await svc.page(low, { offset: 0, limit: 2, rs: mark }), its = await svc.turnmap(low, { rs: mark }), floor = `${below.refused || `${below.messages.length} cards`}, ${its.historyFloor ? its.historyFloor.at : 'not said'}`; delete s1._historyFloor; await looks.home();
     fs.rmSync(path.join(COPIES, m.id), { recursive: true, force: true }); C._resetRolloutIndexForTests(); await C.refreshCodexRolloutIndex();   // the next machine's copies are the conversation's
     return { before, stood: `${stands} ${landed} ${same} ${p.order('sess-1')}`, now, older, door, floor };

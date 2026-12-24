@@ -1052,7 +1052,7 @@ class ChatRenderers {
    * @param {HTMLElement} opts.messageList - Message list DOM element
    * @param {Function} [opts.onPermissionResolve] - Called when a permission is resolved (allow/deny)
    */
-  constructor({ ws, sessionId, app, backend = 'claude', compact, messageList, onPermissionResolve, onFork, onRewind, canRewind, onMsgMenu, getSessionCtx, onSendText, onOpenModelPicker, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null, queueChipFor = null, resumeCancelWords = null }) {
+  constructor({ ws, sessionId, app, backend = 'claude', compact, messageList, onPermissionResolve, onFork, onRewind, canRewind, belowFloor = null, onMsgMenu, getSessionCtx, onSendText, onOpenModelPicker, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null, queueChipFor = null, resumeCancelWords = null }) {
     // Is THIS collab card the one the next row would coalesce into, on a turn
     // that is still streaming? Only the VIEW knows (it owns the streaming flag
     // and the message list), and the answer decides live age vs frozen span.
@@ -1080,6 +1080,7 @@ class ChatRenderers {
     this._onFork = onFork || null;
     this._onRewind = onRewind || null; // B-437e «Rewind to here» (chat-view _rewindFromMessage); absent = no button
     this._canRewind = canRewind || null; // …and is the conversation live here (a read-only / history view draws none)
+    this._belowFloor = belowFloor; // …and has the hub's list let go of this message (chat-floor.js)
     this._onMsgMenu = onMsgMenu || null; // the touch message menu (the … button, lane mobile-select); absent = no button
     this._getSessionCtx = getSessionCtx || null;
     this._resumeCancelWords = typeof resumeCancelWords === 'function' ? resumeCancelWords : null;   // r12958 (6): the page that pressed Cancel says «You cancelled»
@@ -4224,6 +4225,7 @@ class ChatRenderers {
     if (!this._onRewind || !el || el.querySelector(':scope > .chat-rewind-btn')) return;
     if (this._canRewind && !this._canRewind()) return;                  // a read-only / history view: nothing to rewind here
     if (el.classList?.contains?.('chat-gap-msg') && msg?.inList !== true) return;   // 主开发 r16782: a card drawn by its file line has the door only where the hub's list holds it (its own word, src/server/card-lines.js asHeld)
+    if (this._belowFloor?.(msg, !!el.classList?.contains?.('chat-gap-msg'))) return;   // …and neither where that list has let go of it (chat-floor.js)
     if (!rewindPointOf(backendFeatureCaps(this.backend).checkpoints, msg)) return;
     if (typeof this.sessionId === 'string' && this.sessionId.startsWith('sub-')) return;
     const btn = document.createElement('button');

@@ -15,174 +15,17 @@
 //   §9 RED COPIES: one line of the step taken out, its section's cell turns
 //   §10 AN ASK BY POSITION, at every position of a list that begins at a floor: what it holds is answered as before the cut; below it the page that says
 //      the word is told where the floor is, every other is refused whole; a fork's preview never is; with its red copies
-import { anchored } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
+import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
-import { mutantCopies } from './mutant-copy.mjs';
+import { J, mod, HOME, SS, N, FL, LINES, HP, HAT, pool, LIVE, MUT, read, changed, routes, HUB, through, ask, SETTINGS, older, upward, MIN, when, uid, stampOf, typed, agent, said, call, result, chat, LONG,
+  PROPOSALS, put, proposal, KINDS, NAMES, COUNTED, counted, kindOf, momentsOf, bytesTo, file, loaded, born, say, lineOf, sigs, cardAt, askFor, cut } from './lib/floor-hub.mjs';   // the hub's half made by hand: its lists, its routes, the step's call
 
-const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const mod = (rel) => require(path.join(REPO, rel));
 const { ok, report } = checker();
-const J = (x) => JSON.stringify(x);
-const HOME = os.homedir(), CWD = path.join(HOME, 'work', 'harbour');
-const CX = mod('src/adapters/codex.js'), SS = mod('src/session-store.js'), N = mod('src/normalizers.js'), GC = mod('src/group-card.js'), NR = mod('src/notice-ring.js'), AF = mod('src/artifacts.js');
-const FL = mod('src/server/history-floor.js'), LINES = mod('src/server/card-lines.js'), HP = mod('src/history-pass.js'), HAT = mod('src/history-at.js');
-const pool = CX.transcriptPool();
-
-// ── THE ROUTE as the hub mounts it, over the live set `LIVE`; `rangeOn` = history.rangeCards ──
-const LIVE = new Map();
-let rangeOn = true;
-const setting = (k) => (k === 'history.rangeCards' ? rangeOn : undefined);
-LINES.wire({ serverSetting: setting });
-// the door: the product's own but for the bound of one look, two seconds, which one look of many can pass on a loaded machine
-const MUT = mutantCopies('history-floor', REPO), read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
-const changed = (rel, edits, tag) => edits.reduce((s, [from, to]) => anchored(s, from, to, `${tag}: ${rel}`), read(rel));
-const patient = MUT.write('src/server/card-lines.js', changed('src/server/card-lines.js', [['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,']], 'patient'), 'patient', { esm: false });
-require(patient).wire({ serverSetting: setting });
-/** the hub's two routes of a history: by file line (`gap`) and by position (`list`); `service` = the red copies' edits of the transcript service */
-const routes = (tag, service = null) => {
-  const over = service ? [["const { createTranscriptService } = require('../transcript-service');", `const { createTranscriptService } = require(${J(MUT.write('src/transcript-service.js', changed('src/transcript-service.js', service, tag), tag, { esm: false }))});`]] : [];
-  const R = MUT.load('src/routes/sessions.js', changed('src/routes/sessions.js', [["const HELD = require('../server/card-lines.js');", `const HELD = require(${J(patient)});`], ...over], tag), tag);
-  R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: setting });
-  const of = (url) => R.router.stack.filter((x) => x.route && x.route.path === url && x.route.methods.get).pop().route.stack[0].handle;
-  return { gap: of('/api/session-history-gap'), list: of('/api/session-messages') };
-};
-const HUB = routes('patient');
-const through = async (handle, query, on = true) => {
-  const was = rangeOn; rangeOn = on;
-  let status = 200, body = null;
-  const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };
-  try { await handle({ query: { backend: 'claude', cwd: CWD, ...query }, headers: {}, on() { } }, res); } finally { rangeOn = was; }
-  return { status, ...(body || {}) };
-};
-const ask = (w, query, on = true, hub = HUB) => through(hub.gap, { backendSessionId: w.conv, sid: w.sid, ...query }, on);
-const SETTINGS = [true, false];   // the range's cards, the old slab
-const older = (w, from, to, on) => ask(w, { ...(on ? { at: '1' } : {}), endLine: String(to), count: String(to - from) }, on);
-/** the older pages above line `end`, read upward as a person scrolls, `count` lines each */
-const upward = async (w, end, count, on) => { const pages = []; for (let i = 0; end > 0 && i < 60; i++) { const r = await older(w, Math.max(0, end - count), end, on); pages.unshift(r); if (!Number.isFinite(r.fromLine) || r.fromLine >= end) break; end = r.fromLine; } return pages; };
-
-// ── made-up records: line i is said at minute i ──
-let uN = 100, nS = 0;   // a uuid that ends in eleven noughts and a one is the stdout's stand-in (PH below): the first record's must not
-const MIN = 60000, T0 = Date.UTC(2026, 11, 22, 6), when = (i) => T0 + i * MIN;
-const PH = '00000000-0000-4000-8000-000000000001';   // the stdout's stand-in: no record's uuid
-const uid = () => `f1000000-0000-4000-8000-${String(++uN).padStart(12, '0')}`;
-const sess = () => `f1000000-0000-4000-9000-${String(++nS).padStart(12, '0')}`;
-const stampOf = (t) => ({ timestamp: new Date(t).toISOString() });
-const typed = (t, text) => ({ type: 'user', uuid: uid(), ...stampOf(t), message: { role: 'user', content: text } });
-const agent = (t, mid, content) => ({ type: 'assistant', uuid: uid(), ...stampOf(t), message: { id: mid, role: 'assistant', model: 'claude-x', content } });
-const said = (t, mid, text) => agent(t, mid, [{ type: 'text', text }]);
-const call = (t, mid, id) => agent(t, mid, [{ type: 'tool_use', id, name: 'Bash', input: { command: `count ${id}` } }]);
-const result = (t, id) => ({ type: 'user', uuid: uid(), ...stampOf(t), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'four' }] } });
-/** `n` records in tens: a question, an answer, a call and its result, an answer; a question, then ONE message on two lines (words, a call), its result, an answer.
- *  `odd`: line → another record in its place */
-const chat = (n, odd = {}) => Array.from({ length: n }, (_, i) => {
-  const t = when(i), d = Math.floor(i / 10), id = `toolu_${nS}_${d}`;
-  if (odd[i]) return odd[i](t, d);
-  switch (i % 10) {
-    case 0: case 5: return typed(t, `question ${i}`);
-    case 2: return call(t, `msg_c${d}`, `${id}a`);
-    case 3: return result(t, `${id}a`);
-    case 6: return said(t, `msg_two${d}`, `words ${i}`);
-    case 7: return call(t, `msg_two${d}`, `${id}b`);
-    case 8: return result(t, `${id}b`);
-    default: return said(t, `msg_s${i}`, `answer ${i}`);
-  }
-});
-const LONG = 200;   // eight cards in ten lines
-
-// ── THE STORES, each put as its own module keeps it (`fill`), and told to a running conversation through its own door (`tell`) ──
-const BROWSER = new Map(), PROPOSALS = new Map(), LOST = new Map();
-const listOf = (map) => ({ session }) => map.get(session) || [];
-N.setBrowserCardSource(listOf(BROWSER)); N.setProposalCardSource(listOf(PROPOSALS)); N.setWritesLostSource(listOf(LOST));
-const put = (map, s, c) => { map.set(s, [...(map.get(s) || []).filter((x) => x.id !== c.id || !c.id), c]); return c; };
-const hex = (...of) => { let h = 5381; for (const ch of J(of)) h = (Math.imul(h, 33) ^ ch.codePointAt(0)) >>> 0; return h.toString(16).padStart(8, '0'); };
-const proposal = (state, at) => ({ type: 'browser_proposal', id: `bl-${hex(at)}`, at, browserKey: 'bk-0000000a', host: 'example.com', url: 'https://example.com/', why: 'sign-in-refused', evidence: 'the page said no', tier: 2, site: '', plan: { kind: 'none', why: null, profileLabel: null }, state, decided: null, progress: null, outcome: null, told: false, digest: '' });
-const groupOf = (at, word) => ({ id: `g-${hex(at, word)}`, name: 'the harbour', at, from: 'Ada' });
-const lookOf = (at, word) => ({ id: `bs:${word}:start`, phase: 'start', at, session: `bs-${hex(at, word)}`, browserKey: 'bk-0000000a', profileId: null, label: word });
-const lostOf = (at) => ({ type: 'writes_lost', at, record: { type: 'system', subtype: 'session_writes_lost', uuid: uid(), error_code: 'ENOSPC', lost: ['transcript'] } });
-const madeOf = (s, at, word) => { s._artifacts = AF.apply(s._artifacts || {}, { op: 'write', path: `/tmp/harbour/${word.replace(/\W+/g, '-')}.html`, host: '', at }).rows; return s._artifacts; };
-const KINDS = {
-  'a group\'s message': { fill: (s, at, word) => { const group = groupOf(at, word); GC.ringAdd(s._groupCards || (s._groupCards = []), { k: GC.cardKey(group), at, card: { fromName: 'Ada', text: word, group, shownAt: at } }); },
-    tell: (s, at, word) => N.feedGroupCard(s, { fromName: 'Ada', text: word, group: groupOf(at, word), shownAt: at }) },
-  'a notice of VibeSpace\'s own': { fill: (s, at, word) => { s._noticeCards = NR.addNotice(s._noticeCards, { card: { fromName: 'VibeSpace', text: word, kind: 'notification' }, at, msg: null }).ring; },
-    tell: (s, at, word) => N.feedPeerCard(s, { fromName: 'VibeSpace', text: word, kind: 'notification', at }) },
-  'a browser session\'s start': { fill: (s, at, word) => put(BROWSER, s, lookOf(at, word)), tell: (s, at, word) => N.feedBrowserCard(s, put(BROWSER, s, lookOf(at, word))) },
-  'a settled proposal': { fill: (s, at) => put(PROPOSALS, s, proposal('rejected', at)), tell: (s, at) => N.feedProposalCard(s, put(PROPOSALS, s, proposal('rejected', at))) },
-  'a warning of lost writes': { fill: (s, at) => put(LOST, s, lostOf(at)), tell: (s, at) => { const c = put(LOST, s, lostOf(at)); s._normalizer.replay(c.record, { at }); } },
-  'a deliverable': { fill: (s, at, word) => { madeOf(s, at, word); }, tell: (s, at, word) => { const had = new Set(Object.keys(s._artifacts || {})), rows = madeOf(s, at, word); for (const [k, r] of Object.entries(rows)) if (!had.has(k)) N.placeArtifactCard(s._normalizer, AF.cardBlock(r), { emit: true }); } },
-};
-const NAMES = Object.keys(KINDS), COUNTED = 'the counted line';
-const counted = (s, at) => { const r = s._noticeCards || (s._noticeCards = { list: [], dropped: 0, bytes: 0, droppedAt: 0, droppedSeq: 0, seq: 0 }); r.dropped = 3; r.droppedAt = at; r.droppedSeq = 0; };
-/** which of them a card is, or null: a card of a record */
-const kindOf = (m) => (m.peerGroup ? NAMES[0] : m.ownNotice ? NAMES[1] : m.noticeKind === 'notices-dropped' ? COUNTED : m.noticeKind === 'browser-session' ? NAMES[2] : m.noticeKind === 'browser-proposal' ? NAMES[3]
-  : m.noticeKind === 'artifact' ? NAMES[5] : m.noticeKind === 'harness-informational' && m.content[0].say === 'writes-lost' ? NAMES[4] : null);
-/** each kind at each of these minutes, ten seconds and more after the record of that minute */
-const momentsOf = (minutes, each) => { for (const m of minutes) NAMES.forEach((k, i) => each(k, m, when(m) + 10000 + i * 5000, `${k} of minute ${m}`)); };
-
-// ── one conversation: its file, its stores, its list ──
-const bytesTo = (recs, k) => recs.slice(0, k).reduce((n, r) => n + Buffer.byteLength(J(r)) + 1, 0);
-const file = (recs) => { const w = { sid: sess(), conv: sess(), recs }; w.fp = SS.transcriptPathOf(w.conv, CWD); fs.mkdirSync(path.dirname(w.fp), { recursive: true }); fs.writeFileSync(w.fp, recs.map((r) => J(r)).join('\n') + '\n'); w.st = fs.statSync(w.fp); return w; };
-const lineAll = async (w) => { for (let i = 0; i < 4; i++) { const r = await LINES.place(w.session); if (r.said === 'nothing-to-place') break; } };
-const sessionOf = (w, by, more = {}) => ({ backend: 'claude', claudeSessionId: w.conv, backendSessionId: w.conv, cwd: CWD, clients: new Map(), _normalizer: by.createMessageManager('claude', w.sid, { threadId: w.conv }), ...more });
-const listening = (w) => { w.ops = []; w.mm = () => w.session._normalizer; w.list = () => w.mm().messages; w.mm().onOp((op) => w.ops.push(op)); return w; };
-/** LOADED: from line `from` on (0 = the whole file). `seeded`: does the stamp say it already (a loaded conversation's does; the reader's own of a whole file does not) */
-const loaded = async (recs, { from = 0, stores = () => { }, session = {}, live = true, lines = true, seeded = true, records = (r) => r, by = N } = {}) => {
-  const w = file(recs); w.from = from; w.session = sessionOf(w, by, session);
-  stores(w.session);
-  const all = records(recs.slice(from).map((r) => JSON.parse(J(r))));
-  await by.rebuildHistory(w.session, w.sid, SS.SessionMessages.prototype.raw.call({ _whole() { }, _residentStart: { ino: w.st.ino, dev: w.st.dev, byte: bytesTo(recs, from), skipped: 0, runCut: null, held: false }, _all: all }), { fromStart: from === 0 });
-  if (seeded) w.session._residentStart = { ...w.session._residentStart, seeded: true };
-  if (live) LIVE.set(w.sid, w.session);
-  listening(w);
-  if (lines) await lineAll(w);
-  return w;
-};
-/** BORN HERE: every record as the live stream says it, a typed message through the page's send and the wrapper's stamp; `at(i, w)`: what is told after record i; `runs`: its last turn has not ended */
-const born = async (recs, { at = () => { }, live = true, by = N, runs = false } = {}) => {
-  const w = file(recs); w.from = 0; w.session = sessionOf(w, by, { _bornHere: true, _historyLoaded: true, _normEpoch: 1000 });
-  w.session._normalizer.recordsFromStart = true;
-  listening(w);
-  recs.forEach((r, i) => { say(w, r); at(i, w); });
-  if (!runs) w.mm().processLive(ended(w));
-  if (live) LIVE.set(w.sid, w.session);
-  await lineAll(w);
-  return w;
-};
-const TURN_END = { type: 'result', subtype: 'success', is_error: false, duration_ms: 1, num_turns: 1, result: 'ok' };
-/** a turn's result: it carries whole the message of another agent that opened the turn (`w.peer`), of which the stream says nothing before */
-const ended = (w) => { const origin = w.peer || null; w.peer = null; return { ...TURN_END, uuid: uid(), ...(origin ? { origin } : {}) }; };
-function say(w, r) {
-  if (r.fileOnly) return;   // the file's own row: no word of it on the stream
-  const mm = w.session._normalizer, words = r.type === 'user' && typeof r.message.content === 'string' ? r.message.content : null;
-  if (r.origin) { mm.processLive(ended(w)); w.peer = r.origin; return; }
-  if (words === null) { mm.processLive({ ...r, ...(r.type === 'assistant' ? { uuid: PH } : {}) }); return; }
-  if (w.sent) mm.processLive(ended(w));   // the turn before it is over: the message opens its own
-  const msgId = `w-${w.sid.slice(-4)}-${w.sent = (w.sent || 0) + 1}`;
-  mm.processLive({ type: 'user', message: { role: 'user', content: words }, msgId, timestamp: r.timestamp, _fromWebui: true });
-  mm.processLive({ type: 'frame_stamp', msg_id: msgId, cli_uuid: r.uuid });
-}
-/** the line of a card's record: by its uuid, else (a live card wears the stand-in) by its call's id, else by its message's id */
-const lineOf = (w, m) => {
-  const by = w.recs.findIndex((r) => r.uuid === m.uuid), block = (r) => (r.message && Array.isArray(r.message.content) ? r.message.content[0] : {});
-  if (by >= 0) return by;
-  if (m.toolCallId) return w.recs.findIndex((r) => block(r).type === 'tool_use' && block(r).id === m.toolCallId);
-  const mid = /:m:(msg_\w+)$/.exec(String(m.id));
-  return mid ? w.recs.findIndex((r) => r.message && r.message.id === mid[1] && block(r).type === 'text') : -1;
-};
-/** what a card is, compared across two conversations: a record's by its line, a store's by its moment and words */
-const sig = (w, m) => { const k = kindOf(m), l = k ? -1 : lineOf(w, m); return J(k ? [k, m.ts, m.content, m.rewound || null] : [l < 0 ? m.noticeKind || m.role : l, m.rewound || null]); };
-const sigs = (w, cards) => (cards || []).map((m) => sig(w, m));
-
-// ── THE STEP, as unit 14 will call it: the card at a line, that line, its byte, the file it was read from ──
-const cardAt = (w, line) => w.list().find((m) => !kindOf(m) && m.srcLine === line) || null;
-const askFor = (w, line) => { const c = cardAt(w, line); return { id: c ? c.id : 'none', line, byte: bytesTo(w.recs, line), ino: w.st.ino, dev: w.st.dev }; };
-const cut = (w, line, F = FL) => F.cutHead(w.session, askFor(w, line));
-
 /** THE SEAM of a list that begins at line `at`, against the whole load `W`: → what is wrong, by the road ([] = every card once, in order) */
 const seam = async (w, W, at, { count = 10, settings = SETTINGS } = {}) => {
   const want = sigs(W, W.list()), bad = [];
@@ -278,7 +121,7 @@ try {
     w.session._residentStart = { ...w.session._residentStart, kept: { marks: 3 }, load: { from: bytesTo(recs, 20), to: w.st.size }, ahead: true, skipped: 2, held: true };   // the reader's other words: two of them speak of the first record, three of the load
     const was = w.session._residentStart, r = cut(w, AT), ops = w.ops.slice(n), floor = w.session._historyFloor;
     ok(J(w.session._residentStart) === J({ ...was, byte: bytesTo(recs, AT), skipped: 0, runCut: null, held: false }), 'the stamp: the floor\'s byte, nothing skipped and nothing held over at a record\'s own start; the rest as the load said it, the bytes it was read from too (row B-54e3: src/read-once.js placesFor asks them)', { was, now: w.session._residentStart });
-    ok(J(floor) === J({ at: r.at, line: AT, file: mod('src/transcript-service.js').fileMark(w.conv, w.st.dev, w.st.ino) }) && Object.isFrozen(floor), 'the floor: its position, its line, its file\'s mark', floor);
+    ok(J(floor) === J({ at: r.at, line: AT, file: mod('src/transcript-service.js').fileMark(w.conv, w.st.dev, w.st.ino), epoch: Number(w.session._normEpoch) || 0 }) && Object.isFrozen(floor), 'the floor: its position, its line, its file\'s mark, the epoch its position counts in', floor);
     ok(ops.length === 1 && J(ops[0]) === J({ op: 'historyFloor', historyFloor: floor }), 'one op to every page that holds it, and nothing about the questions that wait', ops.map((o) => [o.op, o.subtype || null]));
     ok(mm.total === total && mm._headCut === r.at && w.list().every((m, i) => mm.posOf(i) === pos.get(m.id)) && mm.idxOf(r.at) === 0, 'every position is as it was, and the count', { total: [total, mm.total], headCut: mm._headCut });
     ok(sample !== null && J(sample.map((o) => o.op)) === J(['historyFloor']), 'the same with the cards of every store among what left', sample && sample.map((o) => o.op));
@@ -573,7 +416,7 @@ try {
       'a call of the step': [/\bcutHead\b/, [STEP]],
       'a load of the step\'s file': [/require\([^)]*history-floor(?:\.js)?'\)/, ['server.js', 'src/ws-create.js', 'src/ws-handler.js', 'src/server/history-release.js']],   // each for the mark of a page without the word
       'a write of the count of cards cut': [/\._headCut\s*(?:=(?!=)|\+=|\+\+)/, [STEP, 'src/message-window.js']],                     // message-window: nought at a list's birth
-      'a write of the floor': [/\._historyFloor\s*=(?!=)/, [STEP, 'src/normalizers.js']],                                          // normalizers: none at a load's start
+      'a write of the floor': [/\._historyFloor\s*=(?!=)/, [STEP, 'src/normalizers.js', 'src/lib/chat-floor.js']],                 // normalizers: none at a load's start; chat-floor.js: the page's own word of it
       'a write of where the list begins': [/\bsession\._residentStart\s*=(?!=)/, [STEP, 'src/normalizers.js', 'src/server/card-lines.js']],   // the load's own stamp; the one a list born here is given
     };
     const census = (texts) => Object.fromEntries(Object.entries(FACTS).map(([k, [re, lawful]]) => [k, Object.entries(texts).filter(([rel, t]) => !lawful.includes(rel) && !LAWFUL.includes(rel) && t.split('\n').some((l) => re.test(l.replace(/^\s*(?:\/\/|\*|\/\*).*$/, '')))).map(([rel]) => rel)]));
@@ -650,7 +493,7 @@ try {
   console.log('§10 AN ASK BY POSITION');
   /** every ask by position of one list, before its cut and after it, with the word and without → what is wrong, by the kind of ask ([] = nothing). `every`: each position (a red copy: each ninth) */
   const byPosition = async (hub, every = 1) => {
-    const LIM = 7, w = await loaded(chat(LONG), { from: 20, stores: fill }), other = await loaded(chat(20)), WORD = { historyFloor: '1', webuiId: w.sid };
+    const LIM = 7, w = await loaded(chat(LONG), { from: 20, stores: fill }), other = await loaded(chat(20)), WORD = { historyFloor: HAT.HISTORY_FLOOR, webuiId: w.sid };
     const q = (query, word) => through(hub.list, { backendSessionId: w.conv, ...query, ...(word || {}) }), total = w.mm().total;
     const cards = w.list().slice(), at = Array.from({ length: total }, (_, i) => i).filter((i) => i % every === 0), named = at.filter((i) => cards[i].uuid);
     const all = async (word) => {
@@ -665,7 +508,7 @@ try {
     if (!(total === cards.length && was.newest.messages.length < 100 && was.map.turns.length > 10 && was.found.matches.length > 30 && 'hits' in joined && !('historyFloor' in joined))) bad.premise.push(['the list before its cut', total, cards.length, was.newest.messages.length, was.map.turns.length, was.found.matches.length, Object.keys(joined)]);
     const r = cut(w, AT);
     if (!r.ok || !(r.at > LIM)) { bad.premise.push(r); return bad; }
-    const now = await all(), word = await all(WORD), F = { at: r.at, line: AT, file: w.session._historyFloor.file }, held = new Set(w.list().map((m) => m.id)), says = { historyFloor: F };
+    const now = await all(), word = await all(WORD), F = { at: r.at, line: AT, file: w.session._historyFloor.file, epoch: w.session._historyFloor.epoch }, held = new Set(w.list().map((m) => m.id)), says = { historyFloor: F };
     const refusal = (x) => x.status === 409 && x.code === 'history-floor' && typeof x.error === 'string' && Object.keys(x).length === 3;
     for (const i of at) {
       if (i >= r.at) { same('range', i, now.range[i], was.range[i]); same('word', i, word.range[i], { ...was.range[i], first: i, ...says }); continue; }
@@ -682,8 +525,8 @@ try {
       const want = held.has(cards[i].id) ? { ...was.fork[i], messages: was.fork[i].messages.filter((m) => held.has(m.id)) } : { status: 200, messages: [], total, absent: 'until-uuid' };
       same('fork', i, now.fork[i], want); same('fork', `${i}, with`, word.fork[i], want);
     }
-    for (const [name, webuiId] of [['another conversation\'s', other.sid], ['one that is gone', 'f1000000-0000-4000-9000-00000000dead'], ['none', undefined]]) {
-      const says = { historyFloor: '1', ...(webuiId ? { webuiId } : {}) }, below = await q({ offset: String(r.at - 3), limit: String(LIM) }, says);
+    for (const [name, webuiId, value = HAT.HISTORY_FLOOR] of [['another conversation\'s', other.sid], ['one that is gone', 'f1000000-0000-4000-9000-00000000dead'], ['none', undefined], ['its own, and a value that is not the word', w.sid, '1']]) {
+      const says = { historyFloor: value, ...(webuiId ? { webuiId } : {}) }, below = await q({ offset: String(r.at - 3), limit: String(LIM) }, says);
       if (!refusal(below)) bad.names.push([name, J(below).slice(0, 160)]);
       same('names', name, await q({ offset: String(r.at), limit: String(LIM) }, says), await q({ offset: String(r.at), limit: String(LIM) }));
     }
@@ -698,17 +541,18 @@ try {
     ok(clean('range'), 'without the word: seven cards from every position in turn: at or above the floor as before the cut, below it, by one card or whole, refused whole (409) and nothing with it', bad.range.slice(0, 3));
     ok(clean('newest') && clean('map') && clean('found'), 'the newest page as before the cut; the map and the list\'s own search, what they said of the cards that stay; with the word each says the floor too', { newest: bad.newest, map: bad.map, found: bad.found });
     ok(clean('word'), 'with the word and its own window\'s name: the cards the list holds of the range, the position of the first one and the floor; wholly below it, no card, by name, and the same two', bad.word.slice(0, 3));
-    ok(clean('names'), 'the word beside another conversation\'s name, one that is gone, or none is no word', bad.names);
+    ok(clean('names'), 'the word beside another conversation\'s name, one that is gone, or none is no word, and no other value is it: a page of a later form that says another word is refused', bad.names);
     ok(clean('fork'), 'a fork\'s preview is never refused: up to fifty cards the list holds, at the fork\'s true position, or «absent» for a card that left', bad.fork.slice(0, 3));
     ok(clean('join'), 'the search of the file says the floor, and its hits\' positions are true ones: a hit above the floor has none', bad.join);
     const reds = {
+      'any-value': [null, ['names'], 'a page that says another word than this hub\'s is answered as if it knew it', [['floorWord: req.query.historyFloor === HISTORY_FLOOR', 'floorWord: !!req.query.historyFloor']]],
       'short': [[['        if (!saysFloor(r0, v)) throw belowFloor();\n', '']], ['range', 'names'], 'a page that does not say the word is answered short or empty'],
       'any-name': [[['r.floorWord && !!r.webuiId && activeSessions.get(r.webuiId) === v.session', 'r.floorWord']], ['names'], 'another window\'s ask is told of this list\'s floor'],
       'fork-refused': [[["      if (idx < 0) return { messages: [], total: mm.total, absent: 'until-uuid', ...saidOf(v) };\n", "      if (idx < 0) return { messages: [], total: mm.total, absent: 'until-uuid', ...saidOf(v) };\n      if (floorOf(v) && idx < 49) throw belowFloor();\n"]], ['fork'], 'a fork\'s preview near the floor is refused'],
       'join-silent': [[['    if (floorOf(v)) page.historyFloor = { ...floorOf(v) };', '    ']], ['join'], 'the search says nothing of the floor'],
     };
-    for (const [tag, [edits, kinds, what]] of Object.entries(reds)) {
-      const b = await byPosition(routes(tag, edits), 9), turned = Object.keys(b).filter((k) => b[k].length);
+    for (const [tag, [edits, kinds, what, door]] of Object.entries(reds)) {
+      const b = await byPosition(routes(tag, edits, door), 9), turned = Object.keys(b).filter((k) => b[k].length);
       ok(J(turned) === J(kinds), `RED (${tag}): ${what}`, turned);
     }
   });

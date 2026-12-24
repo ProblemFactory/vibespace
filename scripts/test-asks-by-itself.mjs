@@ -177,7 +177,7 @@ console.log('— ④ what a conversation\'s window sends again, and its pages');
   });
   const P = 'the person', pages = await paged(ChatView), allOf = [P, P, P, P, `${P},${P}`, P, P].join(' · ');
   ok(J(pages) === J({ 'its person\'s': allOf, 'laid, untouched': `nobody · nobody · nothing asked · nobody · nobody,nobody · ${P} · ${P}`, 'laid, then acted in': allOf }), 'so its pages, the watch of a review, the catch-up after a break and its two maps; the watch of one that its machine did not let look rests until its person acts in it; a catch-up and a probe that the person asks for again are theirs', pages);
-  const { ChatView: Mute } = await page(CV, anchored(CVS, 'quietRefusal = false, byItself = asksByItself(this.winInfo, this.app) } = {})', 'quietRefusal = false, byItself } = {})', 'its pages say nothing'), 'silent-pages'), mute = await paged(Mute);
+  const { ChatView: Mute } = await page(CV, anchored(CVS, 'otherList = false, byItself = asksByItself(this.winInfo, this.app) } = {})', 'otherList = false, byItself } = {})', 'its pages say nothing'), 'silent-pages'), mute = await paged(Mute);
   ok(mute['laid, untouched'].startsWith(`${P} · ${P} · `), 'RED (its pages without the word, a copy): a window that nobody touched pages as the person', mute['laid, untouched']);
   // A LOOK REFUSED BY ITSELF: the line says that nobody looked, no clock asks again, and the first act in the window asks once, as the person
   const NOT = { readerCause: 'not-looked' }, CODE = 'transcript_reader_restarting';

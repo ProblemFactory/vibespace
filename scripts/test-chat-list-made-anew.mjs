@@ -219,7 +219,7 @@ await leg('§3 the page\'s asks', async () => {
   const live = await run(ChatView, false), view = await run(ChatView, true);
   ok(live === 'map w fork, page w fork', `a live window names itself at the turn map and at each page (${live})`);
   ok(view === 'map null, page null', `a saved history's view names no conversation: there is none of its own (${view})`);
-  const red = await run(await viewWithout('noid', [["    if (!host && !this._readOnly) query.set('webuiId', this.sessionId);", '    if (false) query.set(\'webuiId\', this.sessionId);']]), false);
+  const red = await run(await viewWithout('noid', [["(!this._readOnly || floor0)) { query.set('webuiId', this.sessionId);", '(!this._readOnly || floor0)) {']]), false);
   ok(red === 'map w fork, page null', `RED (the release's page ask): ${red}`);
 });
 await leg('§3 the hub\'s answer', async () => {

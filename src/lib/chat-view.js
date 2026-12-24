@@ -5,6 +5,7 @@ import { agentUpdateDoor, agentUpdateAction, isAgentOld } from './agent-update-d
 import { copyText, escHtml, showToast, showConfirmDialog, collectDroppedFiles, showImageOverlay, askInit, fetchJson, showContextMenu, onOutsidePress, hostsHeldWords, pagesListHeldWords, uiScale, toLayoutPx } from './utils.js';
 import { installChatSeek } from './chat-view-seek.js';
 import { installChatPicture } from './chat-picture.js';   // 主开发 r16897 (2a prime): the old cards stay while the reader's page is on its way
+import { installChatFloor } from './chat-floor.js';   // E8 cut (ii): the hub's list may begin later than the conversation
 import { installChatPlace } from './chat-place.js';   // 主开发 r16897 (2a): where a reader stands, kept over a redraw
 import { turnWaitStep, turnSeq } from '../desktop-switch.js'; // lane phone-take-photo r2/r3 (主开发 ①): the finished turn's mark, the same on every client, ended by the turn sequence (PURE)
 import { metric, track } from './telemetry-client.js';
@@ -326,8 +327,8 @@ let attachIdSeq = 0;
  *  back, a cut, a stall, the re-ask's clock, the hub's word); one that a layout laid and nobody touched asks by itself (late-focus.js asksByItself) */
 const askedAgain = (view, press = false) => itselfWord(!press && asksByItself(view.winInfo, view.app));
 /** A PAGE THAT LIES BELOW THE HUB's LIST, REFUSED BY ITS NAME (主开发 r16897 (2b)): `said` = the hub's word to a window that reads about a floor (the floor,
- *  the list's count); null = the bare refusal an ask gets that did not say so. Never an empty page: that reads as «No earlier messages» */
-const floorRefusal = (said) => Object.assign(new Error(t('Couldn\'t load that part of the conversation')), { code: HISTORY_FLOOR, bare: !said, floor: said?.historyFloor || null, total: said?.total });
+ *  the list's count); null = the bare refusal an ask gets that did not say so. `known`: the window knows that floor now, so the same act has another road. Never an empty page: that reads as «No earlier messages» */
+const floorRefusal = (said, known = false) => Object.assign(new Error(t('Couldn\'t load that part of the conversation')), { code: HISTORY_FLOOR, bare: !said, floor: said?.historyFloor || null, total: said?.total, known });
 /** a history window's own question to the hub (`history-ask`), by the view it is, and who asks */
 const viewAsk = (spec, view) => ({ type: 'history-ask', sessionId: spec.sessionId, viewOnly: true, backend: spec.backend, backendSessionId: spec.backendSessionId, claudeSessionId: spec.claudeSessionId, cwd: spec.cwd, host: spec.host, ...askedAgain(view) });
 // The fresh-height reservation's hold (see _reserveFreshHeights / _cvHoldIO): a
@@ -773,6 +774,7 @@ class ChatView {
       onFork: (uuid, msg) => this._forkFromMessage(uuid, msg),
       onRewind: (msg) => this._rewindFromMessage(msg), // B-437e «Rewind to here»
       canRewind: () => !this._readOnly, // …only where the conversation is live in this view
+      belowFloor: (msg, byLine) => this._belowFloor?.(msg, byLine) === true, // …and of a message the hub's list still holds
       // the touch message menu from each message's … button (lane mobile-select — a long press on the words selects)
       onMsgMenu: (msg, x, y) => this._showMsgMenu(msg, x, y),
       // A 'queued' chip on a bubble is a second entry point for the same op as
@@ -825,8 +827,10 @@ class ChatView {
     // desktop resume was yanked back to the live tail 2.2s later).
     // (`_mapSeat`, `_mapLine`: the map may be the old list's, src/lib/chat-picture.js; `ts`: a turn whose place in the new one is not known)
     this._chatMinimap = new ChatMinimap(container, this._messageList,
-      (idx) => { const at = this._mapSeat?.(idx) ?? idx; this._noteUserNav('minimap'); return at.ts ? this._jumpToFileTime(at.ts, null) : this.jumpToIndex(at); },
+      // (`older`: a place the hub's list let go of, src/lib/chat-floor.js: the turn's own time, or that place's share of the older part)
+      (idx, turn) => { const at = this._mapSeat?.(idx) ?? idx; this._noteUserNav('minimap'); return at.ts ? this._jumpToFileTime(at.ts, null) : this.jumpToIndex(at, { older: () => (turn ? this._jumpToFileTime(turn.ts, turn.line, turn) : this._jumpByShare(at)) }); },
       (ts, line, turn) => { const at = this._mapLine ? this._mapLine(line) : line; this._noteUserNav('minimap-time'); return this._jumpToFileTime(ts, at, turn); });
+    this._chatMinimap.listFrom = () => this._historyFloor?.at || 0;
     // Sync minimap bounds on resize
     // Minimap ResizeObserver is handled by ChatMinimap internally
 
@@ -1034,9 +1038,7 @@ class ChatView {
         // by the pin machinery on the next live edit — the visible bounce.
         this._setPinned(false, 'wheelUp');
         this._trace('wheelTop', { st: Math.round(list.scrollTop), sh: list.scrollHeight, ws: this._windowStart, tp: this._teleported ? 1 : 0, carry: Math.round(this._wheelCarry || 0) });
-        if (this._teleported) this._maybeSeekEarlier();        // teleported: seek older by line
-        else if (this._windowStart > 0) this._extendTop();
-        else this._maybeSeekEarlier();                         // registered tail exhausted → seek gap
+        this._pageUp();   // a page of the list, or by the file's lines what is older than it (src/lib/chat-floor.js)
         if (this._landsByLine('up')) this._dropUnasked('up');  // a road that asks nothing now leaves nothing to wait for
       } else if (e.deltaY > 0 && (this._teleported || list.scrollHeight - list.clientHeight > 50) && (roomDown < 10 || px > roomDown)
           && (this._teleported || this._windowEnd < this._total)) { // nothing later (the live tail): nothing to carry, nothing to page (inc-mvl02dkn-gop0)
@@ -1223,9 +1225,7 @@ class ChatView {
         if (!this._pinned && scrollTop < 100 && !this._loading && this._canPaginate && !goingDown && !lockUp
             && userRecentUp && !inputResizing && this._hasEarlier()) { // nothing earlier ⇒ no page (inc-mvl02dkn-gop0: 34 empty pageUps in 0.4 s)
           this._trace('pageUp', { st: Math.round(scrollTop), sh: scrollHeight, ws: this._windowStart, tp: this._teleported ? 1 : 0 });
-          if (this._teleported) this._maybeSeekEarlier();       // teleported: seek older by line
-          else if (this._windowStart > 0) this._extendTop();
-          else this._maybeSeekEarlier();                        // registered tail exhausted → seek gap
+          this._pageUp();
         }
         // Extend bottom when scrolling near end of rendered window. Teleport
         // mode seeks NEWER slabs by file line instead, so browsing continues
@@ -1688,7 +1688,7 @@ class ChatView {
         this._refreshArtifacts({ open: true }); // lane artifacts-model: the Artifacts chip reads the server's registry (the whole conversation, not the loaded slab)
         this._paintOutboxChip(); // lane outbox-session-chip: the session's ids are known now — the chip re-asks the held Outbox rows
         if (msg.normEpoch) this._normEpoch = msg.normEpoch;
-        this._atStart = false; this._historyAt = msg.historyAt === true; if (this._historyAt) this._atRoadEnded = false;   // 主开发 r10462 (2): the road-ended mark follows the hub's word   // E7 step one (主开发 r9141 (4)): the hub says the road on EVERY attach — the setting off, a harness without ids, a paired machine's: false
+        this._historyAt = msg.historyAt === true; if (this._historyAt) this._atRoadEnded = false;   // 主开发 r10462 (2): the road-ended mark follows the hub's word   // E7 step one (主开发 r9141 (4)): the hub says the road on EVERY attach — the setting off, a harness without ids, a paired machine's: false
         if (msg.remoteState) this._statusBar?.setRemoteState(msg.remoteState);
         this._noteAttachLoad(msg);   // 主开发 r13564 / r13606: F2 through a reconnect — read BEFORE the line is cleared
         this._resumeLoadingSay(msg.resumeLoad ? { ...msg.resumeLoad, state: 'loading' } : { state: 'none' });   // r12881: a page opened while a resume loads draws the same line
@@ -1818,7 +1818,7 @@ class ChatView {
       const { backend, backendSessionId, cwd, host } = this._getSessionIds();
       if (backendSessionId) {
         const askedWith = this._residentMark || null, copies = this._copyRedraws || 0;   // E8 (b) (主开发 r12646 / r12649): the mark this ask goes out with — its answer is acted on only while the view still holds it (B-1309 step A: nor of a copy that moved since)
-        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}${host || !this._readOnly ? `&webuiId=${encodeURIComponent(this.sessionId || '')}` : ''}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? this._gapSidQ() : ''}`, askInit({ byItself: asksByItself(this.winInfo, this.app) }))   // a view's one turn-map ask carries its list's mark, and its window's id
+        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}${host || !this._readOnly ? `&webuiId=${encodeURIComponent(this.sessionId || '')}` : ''}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${!host && !this._readOnly ? `&historyFloor=${HISTORY_FLOOR}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? this._gapSidQ() : ''}`, askInit({ byItself: asksByItself(this.winInfo, this.app) }))   // a view's one turn-map ask carries its list's mark, and its window's id
           .then(r => r.json()).then(d => { if (askedWith !== (this._residentMark || null) || copies !== (this._copyRedraws || 0)) return; if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; } if (askedWith && d && Array.isArray(d.turns) && !d.notLoaded) this._residentAnswered(); if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // …no minimap drawn from another read: the view is drawn again from the read that stands   // row B-422c: never a minimap of a history the reader refused
       }
     }
@@ -1850,7 +1850,7 @@ class ChatView {
           && lastCur && lastNew && lastCur.id === lastNew.id
           && this._messages[0]?.id === messages[0]?.id
           && messages.every((m, i) => this._messages[i]?.id === m?.id)) { // lane midturn-order: a card moved inside the slab is another order
-        this._trace('loadHistory:identical-skip', { n: messages.length });
+        this._trace('loadHistory:identical-skip', { n: messages.length }); this._floorSet?.(meta?.historyFloor);
         if (meta) {
           if (meta.chatStatus) this.applyStatus(meta.chatStatus);
           if (meta.taskState) this._applyTaskState(meta.taskState);
@@ -1868,6 +1868,7 @@ class ChatView {
     this._drawnEpoch = meta?.normEpoch || null;   // the list this window is drawn from, by its epoch (null: not said): what _fullViewReset compares
     this._total = totalCount || messages.length;
     this._windowStart = this._total - messages.length;
+    this._floorSet?.(meta?.historyFloor);   // where the hub's list begins, with the cards it was said beside (none: null)
     this._windowEnd = this._total;
     this._loading = false;
 
@@ -1989,7 +1990,7 @@ class ChatView {
   _shortViewNeedsFill(list) {
     if (!list || this._suspended || this._disposed) return false;
     if (this._teleported) return false;        // teleport pages by file line — _maybeSeekEarlier owns that mode
-    if (!(this._windowStart > 0)) return false; // nothing above this window
+    if (!(this._windowStart > (this._historyFloor?.at || 0))) return false; // nothing of the hub's list above this window (what is older than the list is read by its lines, at a person's act)
     const rendered = list.querySelectorAll(':scope > .chat-msg').length;
     if (rendered > SHORT_FILL_MAX_CARDS) return false; // grown past any attach slab: paging's, not the rescue's
     return list.scrollHeight <= list.clientHeight; // no scrollable range at all
@@ -2819,7 +2820,7 @@ class ChatView {
       { type: 'rewind', sessionId: this.sessionId, msgId: msg.id, reqId: dryId, ...this._shownNow(row), dryRun: true },
       (m) => {
         if (!m || m.type !== 'rewind-result' || m.sessionId !== this.sessionId || m.reqId !== dryId) return false;
-        if (!m.ok) { free(); this._sayRewindRefusal(m.reason, m.cls); return true; }
+        if (!m.ok) { free(); if (!this._saidBelowFloor(msg, m)) this._sayRewindRefusal(m.reason, m.cls); return true; }
         if (!files) { this._confirmRewind(msg, plan, m); return true; }   // still one in flight while the confirm is open (one dialog)
         const note = files.settled ? null : showToast(t('Checking the files…'), { pinned: true });   // r2245 (4): a person's press is attended while the files dry run is out (≤ 20 s)
         this._filesCheckNote = note;   // the view's end takes it away too (_endKeptView)
@@ -2838,8 +2839,14 @@ class ChatView {
     return (id && this._messages.find((m) => String(m.id) === id)) || null;
   }
   /** 主开发 r16782: NO DOOR OFFERS WHAT THE PRESS REFUSES. A message can be rewound to where the hub's list holds it: every card of this window, and one
-   *  drawn by its file line that the hub itself said it holds (`inList`: src/server/card-lines.js asHeld) */
-  _rewindHeld(msg) { return msg.inList === true || this._messages.some((m) => m.id === msg.id); }
+   *  drawn by its file line that the hub itself said it holds (`inList`: src/server/card-lines.js asHeld); neither where the list has let go of it since (chat-floor.js) */
+  _rewindHeld(msg) { const here = this._messages.some((m) => m.id === msg.id); return (here || msg.inList === true) && !this._belowFloor?.(msg, !here); }
+  /** pressed in the moment the hub let go of the message: it answers that it does not know it, and nothing about it «changed meanwhile». The floor's word came by the same socket, before
+   *  that answer, so the question is asked once more */
+  _saidBelowFloor(msg, m) {
+    if (m.reason !== 'target-not-found' || !this._historyFloor || this._rewindHeld(msg)) return false;
+    showToast(t('This message is too far back in the conversation to be rewound to.'), { type: 'error' }); return true;
+  }
   /** …and what the page's own look before the press is read over: the window's cards, or that one card alone. What else goes, how many turns, and
    *  the newest of them are the hub's to say either way (the dry run) */
   _planOver(msg) { return msg.inList === true && !this._messages.some((m) => m.id === msg.id) ? [msg] : this._messages; }
@@ -2943,7 +2950,7 @@ class ChatView {
         { type: 'rewind', sessionId: this.sessionId, msgId: msg.id, reqId, ...this._shownNow(row), expectTaken: said.taken, expectTurns: said.turns },
         (m) => {
           if (!m || m.type !== 'rewind-result' || m.sessionId !== this.sessionId || m.reqId !== reqId) return false;
-          if (!m.ok) { this._rewindBound.delete(ourId); this._keepRewind(ourId, null); settle(); this._sayRewindRefusal(m.reason, m.cls); return true; }
+          if (!m.ok) { this._rewindBound.delete(ourId); this._keepRewind(ourId, null); settle(); if (!this._saidBelowFloor(msg, m)) this._sayRewindRefusal(m.reason, m.cls); return true; }
           // the request went out under the id the CLI answers with (an older server names its own: bound there instead)
           if (m.requestId && m.requestId !== ourId) { this._rewindBound.delete(ourId); this._keepRewind(ourId, null); bind(m.requestId); }
           return true;
@@ -3063,7 +3070,7 @@ class ChatView {
     while (from > 0 && said[from - 1]?.noticeKind !== 'rewound') from--;
     const struck = said.slice(from, i + 1).filter((m) => m && m.rewound);
     const first = said[i].saidAbove ? this._messages[0] : this._messages.find((m) => m && !m.saidAbove && !isSummary(m));
-    if (this._windowStart > 0 && struck.includes(first)) { this._rewindLate = null; return; }   // struck from there on: where that cut began is not known here
+    if (this._windowStart > (this._historyFloor?.at || 0) && struck.includes(first)) { this._rewindLate = null; return; }   // struck from there on: where that cut began is not known here (at a floor it is: no card that was taken back ever left the list)
     this._settleLateRewind({ ids: struck.map((m) => m.id) });
   }
 
@@ -3516,7 +3523,7 @@ class ChatView {
     this._search = new ChatSearch(this._messageList, {
       getSessionIds: () => this._getSessionIds(),
       getSessionId: () => this.sessionId,
-      jumpToIndex: (idx) => this.jumpToIndex(idx),
+      jumpToIndex: (idx, o) => this.jumpToIndex(idx, o),
       getWindowBounds: () => ({ windowStart: this._windowStart, windowEnd: this._windowEnd }),
       // E5 (lane bl-chat-c, 主开发 r9267): ONE search for every conversation (the route's page ask); a hit past the window the hub
       // holds lands by line — the jump read round its line, then the card whose id equals the hit's (chat-view-seek jumpToFileMatch)
@@ -3661,7 +3668,7 @@ class ChatView {
   // → { messages, at, total }: THE ANSWER SAYS WHERE ITS FIRST CARD STANDS (`at`), and every asker lays it there, never where it was asked (主开发 r16897 (2b); row B-54e3)
   async _fetchMessages(offset, limit, { byItself, quietRefusal = false } = {}) { return this._fetchMessagePage(offset, limit, { byItself, quietRefusal }); }
 
-  async _fetchMessagePage(offset, limit, { withStatus = false, applyTotal = true, end = false, signal = null, quietRefusal = false, byItself = asksByItself(this.winInfo, this.app) } = {}) {
+  async _fetchMessagePage(offset, limit, { withStatus = false, applyTotal = true, end = false, signal = null, quietRefusal = false, otherList = false, byItself = asksByItself(this.winInfo, this.app) } = {}) {   // `otherList`: asked for a list this window is not drawn from yet (src/lib/chat-picture.js)
     const { backend, backendSessionId, cwd, host } = this._getSessionIds();
     if (!backendSessionId) return { messages: [], at: offset, total: 0 };
     const query = new URLSearchParams({
@@ -3673,7 +3680,8 @@ class ChatView {
     });
     if (host) { query.set('host', host); if (this.sessionId) query.set('webuiId', this.sessionId); } // remote transcript: refresh local cache server-side (…of the conversation this window is of: a fork shares its parent's id, and each has a list and a mark of its own)
     if (this._ofAgent) query.set('by', 'agent');   // B-1309 step A: whose page this window was drawn from (_ofAgent)
-    if (!host && !this._readOnly) query.set('webuiId', this.sessionId);   // …and of a live window here (主开发 r16897 (2a1)): a fork that still shows its parent's id is answered from its own list, never from the first one of that id
+    const floor0 = this._historyFloor || null, redraws0 = this._gapRedraws || 0;
+    if (!host && (!this._readOnly || floor0)) { query.set('webuiId', this.sessionId); query.set('historyFloor', HISTORY_FLOOR); }   // …and of a live window here (主开发 r16897 (2a1)): a fork that still shows its parent's id is answered from its own list, never from the first one of that id. Beside it the word that this page reads where that list begins; a list a View History was handed has no floor, and its asks say neither
     if (withStatus) query.set('withStatus', '1');
     const totalAsked = this._total;
     const gen = this._windowGen, askedWith = this._residentMark || null;   // E8 (b) (主开发 r12649): the mark this page goes out with — a refusal acts only while the view still holds it
@@ -3698,7 +3706,9 @@ class ChatView {
     // E8 (b) (主开发 r12487 (b)): the hub cannot have the list this view drew any more (it was restarted, the file is another one, or grew past
     // the bound): no page of another list is drawn here, the view is drawn again (the re-anchor), said once
     if (data && data.refused === 'resident-moved') { this._residentMoved(askedWith); throw Object.assign(new Error(t('This window lost its place in the history, so it is drawn again from the newest messages.')), { code: 'resident-moved' }); }
-    if (data && data.refused === HISTORY_FLOOR) throw floorRefusal(data);   // by its name, never an empty page: that is «No earlier messages»
+    const known = !otherList && !!data?.historyFloor && this._floorRaise(data.historyFloor, redraws0);
+    if (data && data.refused === HISTORY_FLOOR) throw floorRefusal(data, known);   // by its name, never an empty page: that is «No earlier messages»
+    if (floor0 && !otherList && !data?.historyFloor && floor0 === this._historyFloor) throw this._listChanged(floor0);   // it left under a floor, and this answer knows of none: another list's
     if (askedWith && data && askedWith === this._residentMark) this._residentAnswered();
     // B-437e: a card counted while this page was on its way is past the total it was cut at: that total never takes it back (the window would pass for the end)
     if (applyTotal && gen === this._windowGen && typeof data.total === 'number') this._total = this._total > totalAsked ? Math.max(this._total, data.total) : data.total; // of the list its places were counted in (B-1309 step A: one drawn anew meanwhile has its own) (a tail fetch applies its own once its slab is the view — r4)
@@ -4174,13 +4184,14 @@ class ChatView {
 
   async _extendTop(count = 50, { index = false, quiet = false } = {}) {   // `quiet`: a page nobody pressed for (src/lib/chat-picture.js _fillRoom)
     if (this._suspended) return; // hidden-desktop window: no paging (inc-mtd1d0ft)
-    if (this._loading || this._windowStart <= 0 || this._copyStands === null) return;   // …null: the hub said its copy is another one, and the redraw is not home (_onCopyMoved)
+    if (this._loading || this._windowStart <= (this._historyFloor?.at || 0) || this._copyStands === null) return;   // …null: the hub said its copy is another one, and the redraw is not home (_onCopyMoved)
     if (this._picture) return;   // an old position is another card in the new list (src/lib/chat-picture.js)
     // E7 STEP ONE (主开发 r9141): a view on the «history-at» road never pages OLDER by index — its older page names the window's first
     // card by id (then by line) through the seek sentinel's loader; `index` = the one ask the hub sent back to the index road
     if (!index && this._historyAtOn() && !this._teleported) { const s = this._installSeekSentinel(); return this._loadEarlierGap(s, null, { via: 'history-at' }); }
     this._loading = true;
     this._extendingTop = true; // the scroll handler never re-pins under an upward page (_repinVerdict)
+    let older = false, gen0 = null;   // `older`: the list let go of what was asked for, and this act goes on by the file's lines
     const endLoad = this._beginHistoryLoad(t('Loading earlier messages…'));
     try {
       // GROW BY HEIGHT (inc-mub8xwrb-z57x; re-derived for inc-mubvu3a4-x8sb): a
@@ -4194,8 +4205,8 @@ class ChatView {
       // needs more, and a window that is short only BELOW the viewport does not.
       let slab = count, passes = 0;
       for (;;) {
-      const top = this._windowStart, askedFrom = Math.max(0, top - slab);
-      const gen = this._windowGen;
+      const top = this._windowStart, askedFrom = Math.max((this._historyFloor?.at || 0), top - slab);   // never past the list's own begin: the growing ends there, and that is no short answer
+      const gen = gen0 = this._windowGen;
       // A failed fetch (server restart mid-scroll) must NOT leave _loading stuck
       // true forever — that permanently blocks all pagination. The finally resets it.
       const page = await this._fetchMessages(askedFrom, top - askedFrom, { quietRefusal: quiet });
@@ -4283,27 +4294,29 @@ class ChatView {
       this._scheduleAxSync('extendTop');
       if (this._search?.hasHighlight) this._search.applyHighlightLayer();
       passes++;
-      if (!whole) { if (!quiet) this._showHistoryStatus(t('Couldn\'t load earlier messages'), { kind: 'error', about: 'above', retry: () => this._extendTop(count, { index }) }); break; }   // less came than stands above: said, and no further page is laid over the gap
+      if (!whole) { if (!quiet) this._showHistoryStatus(t('Couldn\'t load earlier messages'), { kind: 'error', about: 'above', retry: () => this._pageUp({ press: true, count, index }) }); break; }   // less came than stands above: said, and no further page is laid over the gap
       this._edgeWhole?.('above');
       const short = above < this._messageList.clientHeight;
-      if (!short || this._pinned || this._windowStart <= 0 || passes >= FOLD_GROW_PASSES || newStart > askedFrom) { if (passes > 1) this._trace('extendTop:grown', { passes, ws: this._windowStart, st: above, sh: this._messageList.scrollHeight, ch: this._messageList.clientHeight }); break; }
+      if (!short || this._pinned || this._windowStart <= (this._historyFloor?.at || 0) || passes >= FOLD_GROW_PASSES || newStart > askedFrom) { if (passes > 1) this._trace('extendTop:grown', { passes, ws: this._windowStart, st: above, sh: this._messageList.scrollHeight, ch: this._messageList.clientHeight }); break; }
       slab = Math.min(200, slab * 2);
       }
       this._askBack?.();   // a half-written answer kept aside: its card may stand here now (src/lib/chat-place.js)
     } catch (e) {
       if (e?.code === 'resident-moved') return;   // E8 (b): the view is drawn again from the read that stands (_residentMoved) — no error row
+      if (e?.code === HISTORY_FLOOR && e.known) { older = gen0 === this._windowGen; return; }   // (a window that was drawn anew meanwhile asked for nothing)
       // Unhandled before: the scroll handler calls this un-awaited, so a
       // rejection just vanished into the console and scroll-up "did nothing".
       if (!quiet) this._showHistoryStatus(t('Couldn\'t load earlier messages'), {
         kind: 'error', about: 'above',
-        retry: () => this._extendTop(count, { index }),   // the ask that failed, by the same road
+        retry: () => (e?.code === HISTORY_FLOOR ? this._atReopen() : this._pageUp({ press: true, count, index })),   // the act that failed, by the road it has now; refused by a list this window is not drawn from: read anew
       });
       try { track('event', 'chat-extend-top-failed', String(e?.message || e).slice(0, 120)); } catch {}
     } finally {
       this._extendingTop = false;
       endLoad();
-      this._dropWheelCarry('up', 'extendTop:end');
+      if (!older) this._dropWheelCarry('up', 'extendTop:end');
       setTimeout(() => this._liftLoadLock(), 300);
+      if (older && !this._disposed) await this._loadEarlierGap(this._installSeekSentinel(), null, { auto: false, via: 'floor', quiet });   // once: this window begins at the floor now, or before it
     }
   }
 
@@ -4318,7 +4331,7 @@ class ChatView {
     const pending = this._wheelPending; this._wheelPending = null;
     if (this._suspended || this._disposed || this._teleported) return;
     const list = this._messageList;
-    if (pending === 'up' && this._windowStart > 0 && list.scrollTop < 10) { this._setPinned(false, 'wheelUp'); this._trace('wheelPending', { dir: 'up', ws: this._windowStart }); this._extendTop(); } // a wheel-up is intent to leave the tail (the wheelTop branch unpins the same way)
+    if (pending === 'up' && this._windowStart > (this._historyFloor?.at || 0) && list.scrollTop < 10) { this._setPinned(false, 'wheelUp'); this._trace('wheelPending', { dir: 'up', ws: this._windowStart }); this._extendTop(); } // a wheel-up is intent to leave the tail (the wheelTop branch unpins the same way)
     else if (pending === 'down' && this._windowEnd < this._total && list.scrollHeight - list.scrollTop - list.clientHeight < 10) { this._trace('wheelPending', { dir: 'down', we: this._windowEnd }); this._extendBottom(); }
     else if (this._lockSkippedPageUp()) { this._trace('lockBand', { st: Math.round(list.scrollTop), ws: this._windowStart }); this._extendTop(); }
   }
@@ -4337,7 +4350,7 @@ class ChatView {
    *  history above the window, no input resize, no down-lockout. */
   _lockSkippedPageUp() {
     const list = this._messageList;
-    if (this._pinned || !this._canPaginate || this._windowStart <= 0 || list.scrollTop >= 100) return false; // 100 = the scroll handler's pageUp band
+    if (this._pinned || !this._canPaginate || this._windowStart <= (this._historyFloor?.at || 0) || list.scrollTop >= 100) return false; // 100 = the scroll handler's pageUp band
     if (!(this._wheelDir < 0 && Date.now() - (this._wheelDirAt || 0) < 1200)) return false;
     if (Date.now() - (this._lastStructuralAt || 0) < 600 && this._lastStructuralDir === 'down') return false;
     if ((window.__vsInputResizeAt && Date.now() - window.__vsInputResizeAt < 250) || (window.__vsViewportResizeAt && Date.now() - window.__vsViewportResizeAt < 400)) return false;
@@ -4376,7 +4389,7 @@ class ChatView {
     else this._dropWheelCarry(dir, 'noPage');
   }
   /** Does the page a notch in `dir` asks for land BY LINE (a gap slab), or is it one of the window's own? */
-  _landsByLine(dir) { return !!this._teleported || (dir === 'up' && (this._windowStart <= 0 || this._historyAtOn?.() === true)); }
+  _landsByLine(dir) { return !!this._teleported || (dir === 'up' && (this._windowStart <= (this._historyFloor?.at || 0) || this._historyAtOn?.() === true)); }
   /** Is a page in `dir` being read now? (`_loading`: a page of the window, held 300 ms past its landing; each road by line has its own mark, which
    *  the ask that made it alone takes away) */
   _pageOnItsWay(dir) { return !!(this._loading || (dir === 'up' ? this._seekSentinel && this._seekSentinel._gapLoading : this._gapDownLoading)); }
@@ -5208,7 +5221,7 @@ class ChatView {
       // those lines drawn «not known», never an absent map (an answer with neither returns as before)
       if (this._disposed || !(data?.fullTurns?.length || data?.unjudged?.lines?.length)) return;
       this._gapMinimapActive = true; this._gapMapDraws = (this._gapMapDraws || 0) + 1;   // counted: an ask made again reads by it whether the map was drawn (_lineByMap)
-      if (!mapOnly) { this._gapBounds = { tailStartLine: data.tailStartLine, totalLines: data.totalLines, stamped: data.ceiling === 'stamp' }; this._gapStartFile = data.file || null; }   // r9822 MUST ONE: the road's mark is seeded from the file its start came from
+      if (!mapOnly) { this._gapBounds = { tailStartLine: this._historyFloor ? this._ownStart(data.tailStartLine) : data.tailStartLine, totalLines: data.totalLines, stamped: data.ceiling === 'stamp' }; this._gapStartFile = data.file || null; }   // r9822 MUST ONE: the road's mark is seeded from the file its start came from
       this._gapMapFile = data.file || null;   // E7 step two (主开发 r9479 (4)): the map's lines are lines of THIS file — a jump carries its mark back
       this._convoLastTs = data.lastTs; // newest real turn ts — anything past it in a
                                        // seek-loaded slab is a Date.now() fallback
@@ -5216,7 +5229,7 @@ class ChatView {
       // Huge session: the server sent tail-ONLY (no head, no seam marker). Install
       // an invisible sentinel above the tail so scrolling up seek-loads the whole
       // earlier history as one continuous virtual list (down to line 0).
-      this._installSeekSentinel();
+      if (!this._atStart) this._installSeekSentinel();
       this._reportVisibleTsRange();
     } finally {
       if (this._gapMinimapLoading === rec) this._gapMinimapLoading = false;
@@ -5443,7 +5456,7 @@ class ChatView {
       // drops the seek slab with the same removal — outside the zone by
       // construction (it sits above the cards this trim removes) and inside
       // the same anchored section, so the viewport does not move.
-      const leavesZero = !this._teleported && (this._windowStart === 0 || this._historyAtOn());   // E7: under «history-at» the slab sits above the window's first card, wherever it starts
+      const leavesZero = !this._teleported && (this._windowStart <= (this._historyFloor?.at || 0) || this._historyAtOn());   // E7: under «history-at» the slab sits above the window's first card, wherever it starts
       anchored = this._withViewportAnchor(() => { for (let i = 0; i < n; i++) drop(els[i]); if (leavesZero) this._dropGapSlab('trimTop', zone); });
       this._windowStart += cut();
     }
@@ -5462,20 +5475,18 @@ class ChatView {
   }
   /** Drop every loaded gap card (`.chat-gap-msg`, outside the window's
    *  accounting) and rewind the seek sentinel, so the next exhaustion of the
-   *  registered tail re-seeks from `tailStartLine`. Refused — and said — when
+   *  registered tail re-seeks from where it begins (chat-floor.js _olderFrom). Refused — and said — when
    *  a gap card still touches the keep zone (cannot happen from the top trim:
    *  the slab sits above the cards it just removed). A slab fetch in flight
    *  lands on a different epoch and is discarded by `_loadEarlierGap`. */
   _dropGapSlab(why, zone) {
     const list = this._messageList;
     const els = list.querySelectorAll(':scope > .chat-gap-msg');
-    if (!els.length) return 0;
-    if (zone) { const pos = this._cardPositions(els); if (pos[pos.length - 1].bottom > zone.top) { this._trace('gapDrop:skip', { why, n: els.length }); return 0; } }
+    if (!els.length) { this._forgetOlder?.(); return 0; }   // no card of them is drawn: how far they were read was said of the window that is no more
+    if (zone) { const pos = this._cardPositions(els); if (pos[pos.length - 1].bottom > zone.top) { this._trace('gapDrop:skip', { why, n: els.length }); if (this._atStart) this._forgetOlder({ line: 0, anchor: els[0] }); return 0; } }   // they stay, read to the first line; what went below them is there to be read again
     this._stopGapSettle?.('gapDrop');   // 主开发 r2251: the slab's settle answers end with its rows
     for (const el of els) el.remove();
-    const s = this._seekSentinel;
-    if (s) { s._gapCursor = null; s._gapAnchor = null; s._gapRetryAt = 0; s._gapEpoch = (s._gapEpoch || 0) + 1; }
-    this._atStart = false;   // E7: the older pages are gone — the road asks again from the window's first card
+    this._forgetOlder();   // the older pages are gone: the road asks again from the window's first card
     // the slab's stable-heights regime ends with it (see _loadEarlierGap) — no
     // jump-target replay: this runs inside the trim's own anchored section
     if (!this._teleported) this._setStableHeights?.(false, { recenter: false, why: 'gapDrop' });
@@ -5758,17 +5769,16 @@ class ChatView {
     this._scrollBtnSyncRaf = requestAnimationFrame(() => { this._scrollBtnSyncRaf = 0; if (!this._disposed) this._syncScrollBtn(); });
   }
 
-  /** IS THERE HISTORY ABOVE THE RENDERED WINDOW? (inc-mvl02dkn-gop0) The window starts past message 0, a teleported
-   *  slab (it seeks older by line), or a huge session whose seek sentinel has not reached line 0. Every upward page asks
+  /** IS THERE HISTORY ABOVE THE RENDERED WINDOW? (inc-mvl02dkn-gop0) Not where the file's first line was read. Else: the window starts past
+   *  message 0, a teleported slab (it seeks older by line), a floor, or a huge session's older part. Every upward page asks
    *  this first: with nothing above, a wheel-up at the top pages nothing, unpins nothing and carries nothing
    *  (_noEarlier), and the scroll handler's pageUp does not fire. */
   _hasEarlier() {
-    if (this._teleported) return true;
-    if (this._historyAtOn() && this._atStart) return false;   // E7: the road read up to the file's first line (_finishSeek)
-    if (this._windowStart > 0) return true;
+    if (this._atStart) return false;   // the file's first line was read, by whichever road (_finishSeek)
+    if (this._teleported || this._windowStart > 0 || this._historyFloor) return true;   // a floor is the proof that there is an older part
     if (!this._gapMinimapActive) return false;
-    const s = this._seekSentinel;
-    return !!(s && s.isConnected && (s._gapCursor == null || s._gapCursor > 0));
+    const s = this._seekSentinel;   // (gone with the pages a trim dropped after the first line was read: its road begins again, _pageUp)
+    return !(s && s.isConnected) || s._gapCursor == null || s._gapCursor > 0;
   }
 
   /** A wheel-up at the top of a conversation with nothing earlier (inc-mvl02dkn-gop0: the owner's six notches at
@@ -5787,13 +5797,13 @@ class ChatView {
     if (lineStands) return;
     // E1 (主开发 r7068 / r7081): «No earlier messages» only where the START IS KNOWN — a probe that failed knows nothing: the retry
     // row with its cause (a code word's own sentence), and Retry probes again
-    if (this._gapProbeFailed) { this._showHistoryStatus(this._probeFailedWords(this._gapProbeFailed.code), { kind: 'error', code: this._gapProbeFailed.code, about: 'start', retry: () => { this._gapProbeFailed = null; this._noEarlierSaid = false; this._initGapMinimap({ press: true }); } }); return; }
+    if (this._gapProbeFailed && !this._atStart) { this._showHistoryStatus(this._probeFailedWords(this._gapProbeFailed.code), { kind: 'error', code: this._gapProbeFailed.code, about: 'start', retry: () => { this._gapProbeFailed = null; this._noEarlierSaid = false; this._initGapMinimap({ press: true }); } }); return; }
     this._showHistoryStatus(t('No earlier messages'), { kind: 'info', autoHideMs: 2500 });
   }
 
   /** IS IT NOT KNOWN YET WHAT LIES ABOVE POSITION 0, and is it the wheel's to say? The map's probe is still out (a window just opened, or drawn anew
    *  from another list); where the «not loaded» line stands it alone speaks (r8097 L1, r8396) */
-  _startUnknown() { return !this._picture && !this._teleported && this._windowStart === 0 && !this._gapMinimapActive && !!this._gapMinimapLoading && !this._historyNotLoadedEl?.isConnected; }
+  _startUnknown() { return !this._picture && !this._teleported && !this._historyFloor && this._windowStart === 0 && !this._gapMinimapActive && !!this._gapMinimapLoading && !this._historyNotLoadedEl?.isConnected; }
 
   /** A WHEEL-UP AT THE TOP MEANWHILE (主开发 r16897 (2a1)): neither «No earlier messages», which nobody knows, nor a wheel that does nothing. The notch
    *  waits under «Loading earlier messages…» and is answered when a probe is home (`look`, asked by each that ends), as if it were made then: a page,
@@ -5823,7 +5833,7 @@ class ChatView {
     this._addWheelCarry('up', wait.px);
     if (this._loading) { this._wheelPending = 'up'; return; }
     this._setPinned(false, 'wheelUp');
-    if (this._windowStart > 0) this._extendTop(); else this._maybeSeekEarlier();
+    this._pageUp();
   }
 
   /** The window's first history page is on its way (a resumed chat's creator, session-lifecycle): nothing is known
@@ -5840,7 +5850,7 @@ class ChatView {
   // when the page does not hold it nothing is replaced or said: null, its caller has another road (chat-view-seek _jumpToFileTime). `again` (主开发 r15270 (7)): the
   // caller's own press, made anew by the Retry of a page that failed — it carries what that press carried (the card, its own word for
   // stale: this one's is spent, the Retry is itself a newer act) and says its own failure; none: the plain jump to the index
-  async jumpToIndex(targetIdx, { land = null, stale = null, id = null, again = null, page = null } = {}) {   // `page` { start, messages }: it is home already (src/lib/chat-picture.js): nothing is asked, and nobody pressed
+  async jumpToIndex(targetIdx, { land = null, stale = null, id = null, again = null, page = null, older = null } = {}) {   // `page` { start, messages }: it is home already (src/lib/chat-picture.js): nothing is asked, and nobody pressed
     if (!page) this._noteUserNav('jumpToIndex');   // a chosen destination — the resume re-tail must never overrule it
     this._trace('jumpToIndex', { idx: targetIdx });
     this._traceExpect('jumpToIndex');
@@ -5856,8 +5866,12 @@ class ChatView {
       return false;
     };
     if (!(targetIdx >= 0)) return miss(0);
+    // `older` (主开发 r16897 (2b)): the caller's own road to a place the hub's list has let go of, for a jump knows no line. Nothing of the pane moves here, and what that road answers is the answer
+    const below = !page && targetIdx < (this._historyFloor?.at || 0);
+    if (below) this._trace('jumpToIndex:below', { idx: targetIdx, floor: this._historyFloor.at });
+    if (below) return older ? older() : miss(0);
     const windowSize = 50;
-    const start = page ? page.start : Math.max(0, targetIdx - 20);
+    const start = page ? page.start : Math.max((this._historyFloor?.at || 0), targetIdx - 20);
     const asked = Math.min(this._total, start + windowSize);
     // Fetch BEFORE clearing the DOM, and abort the jump on failure — a throw
     // past this point would leave the view wiped with nothing rendered.
@@ -5868,9 +5882,10 @@ class ChatView {
     catch (e) {
       if (stale && stale()) return false;
       if (e?.code === 'resident-moved') return false;   // E8 (b): the view is drawn again from the read that stands (_residentMoved)
+      if (older && e?.code === HISTORY_FLOOR) return older();
       if (id != null && e?.code === HISTORY_FLOOR) return miss(0);   // the asked card is in the list no more: its caller has another road (chat-view-seek _jumpToFileTime)
       this._showHistoryStatus(t('Couldn\'t load that part of the conversation'), {
-        kind: 'error', retry: again || (() => this.jumpToIndex(targetIdx)),
+        kind: 'error', retry: again || (() => this.jumpToIndex(targetIdx, { older })),
       });
       return false;
     } finally { endLoad(); }
@@ -5878,6 +5893,7 @@ class ChatView {
     if (movesAsked !== this._residentGen) { this._trace('jumpToIndex:moved', { idx: targetIdx }); return false; }   // r12651 b2: the view's resident moved since this ask (an answer of the old read never replaces the slab of the new)
     const { messages: msgs, at: from } = got, at = id != null ? msgs.findIndex((m) => m && m.id === id) : targetIdx - from;   // r15242 (a): the target, looked for before anything is cleared; both edges and its place by the answer's own (主开发 r16897 (2b))
     const end = from + msgs.length;   // what came, as the pages up and down (_extendTop, _extendBottom)
+    if (older && targetIdx < from) return older();   // the list let go of it while the page was on its way
     if (!(at >= 0 && at < msgs.length)) return miss(msgs.length);
     this._letSlabIn?.('jumpToIndex');   // a press made before the picture began: its page is the new list's
 
@@ -5950,7 +5966,7 @@ class ChatView {
     if (!stale) stale = () => acts() !== seen;
     const windowSize = 50;
     const known = Number.isFinite(this._total) ? this._total : 0;
-    let start = Math.max(0, known - windowSize);
+    let start = Math.max((this._historyFloor?.at || 0), known - windowSize);
     // THE ECHO IS NOT LOST (B-172e ①, inc-mt1zrvj3-wsr4): a send from a window
     // paged out of the tail comes here, and the server feeds the user's message
     // live in the same breath (src/server/user-input.js) — its `create` arrived
@@ -5972,7 +5988,7 @@ class ChatView {
     const endLoad = this._beginHistoryLoad(t('Loading messages…'));
     const movesAsked = this._residentGen;   // r12651 b2: as jumpToIndex — a move of the view's resident since this ask leaves its answer unused
     try {
-      let page = await this._fetchMessagePage(start, known - start, { applyTotal: false }).catch((e) => { if (e?.code === HISTORY_FLOOR && Number.isFinite(e.total)) return { messages: [], at: start, total: e.total }; throw e; });   // the hub's list begins later than all of this page: the refusal says how long it is, and the page is asked for by that
+      let page = await this._fetchMessagePage(start, Math.max(this._historyFloor ? 1 : 0, known - start), { applyTotal: false }).catch((e) => { if (e?.code === HISTORY_FLOOR && Number.isFinite(e.total)) return { messages: [], at: start, total: e.total }; throw e; });   // the hub's list begins later than all of this page: the refusal says how long it is, and the page is asked for by that
       // THE TAIL IS THE SERVER'S (inc-mvl02dkn-gop0): the slab above is sized by
       // OUR count, and a count that fell short (a create that rendered no card is
       // never counted) ends the slab before the conversation does — the newest
@@ -5980,7 +5996,7 @@ class ChatView {
       // the server's total: past the slab ⇒ fetch the slab that ends there.
       if (Number.isFinite(page.total) && page.total > page.at + page.messages.length) {
         this._trace('tailRefetch', { known, total: page.total, start, n: page.messages.length });
-        start = Math.max(0, page.total - windowSize);
+        start = Math.max((this._historyFloor?.at || 0), page.total - windowSize);
         page = await this._fetchMessagePage(start, page.total - start, { applyTotal: false });
       }
       ({ messages: msgs, at: start } = page);
@@ -6170,7 +6186,7 @@ class ChatView {
     // to replace (deferred, when that window is history) and the slab ends
     // before it. Held, in order; _releaseTailHold replays it once the slab is
     // the view.
-    if (this._tailHold) { this._tailHold.ops.push(op); return; } // B-172e ①
+    if (this._tailHold) { this._tailHold.ops.push(op); if (op.op === 'historyFloor') this._floorRaise(op.historyFloor); return; } // B-172e ① (where the list begins is no card: the ask that is out may need it)
     // THE LAST FRAME THIS VIEW HAS (perf lane chunk D): a stamped op carries the
     // server's per-session `seq`; the epoch it belongs to is the one this view
     // holds right now (a frame of a newer epoch that lands before its `attached`
@@ -6203,6 +6219,8 @@ class ChatView {
         this._onMoveMessage(op);
       } else if (op.op === 'lines') {
         this._onLinesOp(op);
+      } else if (op.op === 'historyFloor') {
+        this._floorRaise(op.historyFloor);
       }
     } catch (e) {
       this._seqPoisoned = true;
@@ -8191,10 +8209,18 @@ class ChatView {
     const asks = this._pendingAsks || [];
     const a = (requestId != null && asks.find((x) => String(x.requestId) === String(requestId))) || asks[0] || null;
     let el = this._askElement(a), paged = false;
-    if (!el && a && Number.isFinite(a.msgIndex) && this._canPaginate !== false && a.msgIndex >= 0 && a.msgIndex < (this._total || 0)) {
+    if (!el && a && Number.isFinite(a.msgIndex) && this._canPaginate !== false && a.msgIndex >= (this._historyFloor?.at || 0) && a.msgIndex < (this._total || 0)) {
       paged = true;
-      await this.jumpToIndex(a.msgIndex); // stamps this press as it STARTS (its _noteUserNav)
+      await this.jumpToIndex(a.msgIndex, { older: () => null }); // stamps this press as it STARTS (its _noteUserNav); a list that let go of it meanwhile: its line, below
       el = this._askElement(a);
+    }
+    // the hub's list begins later than this question's card (E8 cut (ii)): by its line in the file, where its row says one
+    if (!el && a && this._historyFloor && Number.isInteger(a.line) && this._canPaginate !== false) {
+      if (!paged) this._noteUserNav?.('jumpToAsk');
+      paged = true;
+      const came = await this.jumpToFileMatch({ id: a.msgId || null, line: a.line, ts: Number(a.at) || 0, file: this._gapMapFile || null });
+      el = this._askElement(a);
+      if (!el && !came && (this._lastTeleportRefused || this._jumpMiss === 'read')) return false;   // said by the jump, with its Retry
     }
     // B-54e3 unit 6: a question with no card here (its row carries the ask itself) opens in a box of its own, with its buttons
     if (!el && a && a.ask) this._doorMissed?.();   // …and goes nowhere in the conversation: they read on behind it
@@ -8996,6 +9022,7 @@ class ChatView {
       // Sync streaming label from server
       if (msg.isStreaming) this._onServerStreamLabel(msg.streamingLabel || t('thinking...'), msg.streamingKind || null);
       else this._hideTyping();
+      this._floorSet?.(msg.historyFloor);
       this._reattachCatchUp();
     };
     this.ws.onGlobal(handler);
@@ -9023,6 +9050,7 @@ class ChatView {
   _applyHeldResume(msg) {
     if (msg.chatStatus) this.applyStatus(msg.chatStatus);
     this._applyLiveMeta(msg);
+    this._floorSet?.(msg.historyFloor);   // before the replay, whose older words of it raise nothing
     const have = this._seqEpoch === msg.normEpoch && typeof this._lastSeq === 'number' ? this._lastSeq : null;
     let applied = 0, skipped = 0, failed = 0;
     for (const op of msg.replay) {
@@ -9092,7 +9120,7 @@ class ChatView {
   // Same-epoch reconnect: fetch just the messages we missed while offline — returns the catch-up's own promise (a failure
   // becomes the history status below; it rejects only if that status itself throws), so a caller can await the work
   _reattachCatchUp({ press = false } = {}) {
-    const missedStart = this._windowEnd, from = Math.max(this._windowStart || 0, missedStart - 1);
+    const missedStart = this._windowEnd, from = Math.max(this._windowStart || 0, missedStart - (missedStart === (this._historyFloor?.at || 0) ? 0 : 1));   // (a window that ends where the list begins has no card in it to lay the answer over)
     // B-437e: a hole from before, and the window's end has moved since (a card came live, the reader paged down past it): an ask from the end would fit
     // below what came later and pass over the hole. Only a window drawn anew fills it
     const hole = this._missed;
@@ -11035,3 +11063,4 @@ export { ChatView, isScopedRefusal, REKEY_PAGE };
 installChatSeek(ChatView);
 installChatPlace(ChatView);
 installChatPicture(ChatView);
+installChatFloor(ChatView);

@@ -149,10 +149,12 @@ export function installChatPicture(ChatView) {
     _pictureNear(P) { P.near = null; for (const l of [P.slab, ...P.pages]) { const at = l.start == null ? null : l.find.about(P.place.mark); if (at != null) P.near = l.start + at; } },
     /** the next ask: a place no list read so far reaches over; then its line; null: no road is left */
     _pictureNext(P) {
-      const unread = (at) => Number.isInteger(at) && at >= 0 && at < P.total && ![P.slab, ...P.pages].some((l) => l.start != null && at >= l.start && at < l.start + l.len);
+      const unread = (at) => Number.isInteger(at) && at >= this._pictureFloor(P) && at < P.total && ![P.slab, ...P.pages].some((l) => l.start != null && at >= l.start && at < l.start + l.len);
       if (P.asks < ASKS) for (const at of [P.near, P.turn]) if (unread(at)) return { at };
       return !P.lined && P.line != null ? { line: P.line } : null;
     },
+    /** where the list begins that is asked: the answer's that waits, or, where it is drawn already, this window's own */
+    _pictureFloor(P) { return (P.drawn ? this._historyFloor : P.answer?.historyFloor)?.at || 0; },
     _pictureStep() { this._placeTry('picture', () => this._pictureLook()); },
     /** WHAT NOW? Asked at its beginning, when a page came, and when the reader moved: the newest place wins, whatever was asked for */
     _pictureLook() {
@@ -200,7 +202,7 @@ export function installChatPicture(ChatView) {
     /** no link to the hub: a live window is told so, a View History is not (chat-view's own listener) */
     _linkLost() { return !!this._disconnected || this.ws?.connected === false; },
     async _pageByPlace(at, signal) {
-      const start = Math.max(0, at - ABOVE), { messages, at: from } = await this._fetchMessagePage(start, PAGE, { applyTotal: false, quietRefusal: true, signal });
+      const start = Math.max(this._pictureFloor(this._picture), at - ABOVE), { messages, at: from } = await this._fetchMessagePage(start, PAGE, { applyTotal: false, quietRefusal: true, otherList: true, signal });
       return { start: from, len: messages.length, find: finderOf(messages), messages };
     },
     async _pageByLine(line, signal) {
@@ -396,7 +398,7 @@ export function installChatPicture(ChatView) {
       setTimeout(() => this._fillRoom(R), 0);
       return true;
     },
-    _moreOn(above) { return above ? (this._teleported ? this._hasEarlier() : this._windowStart > 0) : this._teleported ? Number.isFinite(this._gapCursorDown) && !(this._gapBounds?.totalLines <= this._gapCursorDown) : this._windowEnd < this._total; },
+    _moreOn(above) { return above ? (this._teleported ? this._hasEarlier() : this._windowStart > (this._historyFloor?.at || 0)) : this._teleported ? Number.isFinite(this._gapCursorDown) && !(this._gapBounds?.totalLines <= this._gapCursorDown) : this._windowEnd < this._total; },
     _roomDrawn(R) { const s = this._messageList.style; s.paddingTop = R.above > 0 ? `${R.top + R.above}px` : ''; s.paddingBottom = R.below > 0 ? `${R.bottom + R.below}px` : ''; },
     _roomShrinks(all = false) {
       const R = this._room, list = this._messageList; if (!R) return;

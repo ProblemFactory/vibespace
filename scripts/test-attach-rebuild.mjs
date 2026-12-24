@@ -3621,7 +3621,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         const f1 = R.answer(A, a1) || {};
         o.marked = [!!S._floorWordless && S._floorWordless.epoch === S._normEpoch, 'historyFloor' in f1];
         S.clients.delete(A.sock); o.gone = FLOOR.wordlessSince(S) !== null;   // the page is closed: what it holds in its memory may come back in this epoch
-        const floor = { at: 1, line: 2, file: 'a-mark' }; S._historyFloor = floor;   // as the step writes it
+        const floor = { at: 1, line: 2, file: 'a-mark', epoch: 1 }; S._historyFloor = floor;   // as the step writes it
         const a2 = R.attach(A); await until(() => !!R.answer(A, a2)); const f2 = R.answer(A, a2) || {};
         R.say(seamRec(1));
         const a3 = R.attach(A, { since: { seq: f2.opSeq, epoch: f2.normEpoch } }); await until(() => !!R.answer(A, a3)); const f3 = R.answer(A, a3) || {};

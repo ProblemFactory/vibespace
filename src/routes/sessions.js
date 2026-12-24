@@ -45,6 +45,7 @@ const {
 // LOCAL branch asks it exactly like the remote branch's shell twin does.
 const { isCliProcess, readChildPids } = require('../cli-identity');   // readChildPids: a sign-in terminal's own processes (lane door-day-one-landing)
 const { createMessageManager } = require('../normalizers');
+const { HISTORY_FLOOR } = require('../history-at.js');   // PURE: the word of a window that reads that a list may begin at a floor
 const { mergeLiveWorkflow } = require('../workflow-live'); // 2.369.119: the card's stream tree laid over the disk skeleton
 const { parseRunDir, journalAttemptsFromText, journalFold, journalAttemptsOf, treeAlive } = require('../workflow-disk'); // 2026-09-26: the run dir's labels/phases/liveness — THE disk view (PURE)
 // S3: discovery iterates the harness registry — each descriptor's
@@ -74,7 +75,7 @@ function setup(ctx) {
     const { backend, backendSessionId, claudeSessionId, cwd, offset, limit, search } = req.query;
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
-    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, webuiId: req.query.webuiId, floorWord: req.query.historyFloor === '1', gone: () => !!(req.socket && req.socket.destroyed), byAgent: req.query.by === 'agent', rs: req.query.rs, end: req.query.end === '1', host: req.query.host, by: pressOfReq(req), memo: {} };   // one read a request (L3)
+    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, webuiId: req.query.webuiId, floorWord: req.query.historyFloor === HISTORY_FLOOR, gone: () => !!(req.socket && req.socket.destroyed), byAgent: req.query.by === 'agent', rs: req.query.rs, end: req.query.end === '1', host: req.query.host, by: pressOfReq(req), memo: {} };   // one read a request (L3)
     try {   // B-cd4b: `webuiId` = the window's own conversation (a fork sharing its parent's thread id; the service keeps a non-empty string only); `gone` = a hung-up asker keeps the mark
       if (req.query.person === '1') return res.json(transcripts.personAsk(ref));   // B-cd4b r1035: a person's own act on a conversation whose history still waits (never a read)
       // E8 unit 11 (主开发 r16307): `rs` = the mark of a View History's own list, `sid` = its window's id: its map, its search and its pages are

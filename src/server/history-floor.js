@@ -156,7 +156,7 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   const slab = { slabFirstAt: Math.max(Number(border.slabFirstAt) || 0, Number(card.ts) || 0, ...[...dues.values()].map((d) => d.at)), slabLastAt: border.slabLastAt || 0 };
   const holders = LEAVES.filter((name) => mm[name] != null).map((name) => [name, without(mm[name], gone)]).filter(([name, v]) => v !== mm[name]).map(([name, v]) => [name, name === '_askIds' && v && !v.size ? null : v]);   // an empty set of asks reads «nothing waits» while a helper's may stand with no card
   const start = { ...stamp, byte, skipped: 0, runCut: null, held: false, ...(stamp.byte === 0 ? { seeded: true } : {}) };   // the rest as it was: `kept`, `load` (which bytes the records were read from does not move with a floor), `ahead` (nothing here proves it may go), `ring` (names)
-  const floor = Object.freeze({ at, line, file: require('../transcript-service.js').fileMark(conv, start.dev, start.ino) });
+  const floor = Object.freeze({ at, line, file: require('../transcript-service.js').fileMark(conv, start.dev, start.ino), epoch: epochOf(session) });   // the epoch its position counts in: the op, the attach and a page's answer all carry this object, and a window holds the number against the one it is drawn from
 
   mm.messages = stay;
   mm._headCut = at;

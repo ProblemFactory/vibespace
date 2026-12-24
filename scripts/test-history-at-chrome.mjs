@@ -215,7 +215,7 @@ const NAMED = [
   { d: 'PRESS', col: 'RM', why: `${OF_COPY}the map's probe writes no map and no start, and is no failed one: the redraw sends its own`, pins: [...MOVED_COPY, { file: 'view', text: "if (!still(rec, { jumps: false })) { this._trace?.('probe:stale', {}); return; }", before: 'if (r.ok || !again) this._gapProbeFailed = ' }] },
   ...['LATER', 'INFO', 'MAP', 'SEARCH', 'PRESS'].map((d) => ({ d, col: 'RNR', why: `the route asks the range (olderAt) only for an OLDER ask; this door asks by ${ASKS_BY[d].by}`, pins: [...OLDER_ONLY, { file: 'route', text: 'if (at && !atWhy && olderAsk) {' }, ASKS_BY[d].pin] })),
   // 主开发 r10462 (1): the press's probe never carries the word with the road off — the press redraws by a fresh attach, and its answer sets the word
-  { d: 'PRESS', col: 'HAO', why: 'the press redraws by a fresh attach whose answer sets the page\'s word (the road off: no word) — the probe after it carries the word only when the attach says the road is on', pins: [{ file: 'view', text: 'this._atStart = false; this._historyAt = msg.historyAt === true;' }, { file: 'seek', text: 'if (!this._readOnly) this._seqPoisoned = true;' }] },
+  { d: 'PRESS', col: 'HAO', why: 'the press redraws by a fresh attach whose answer sets the page\'s word (the road off: no word) — the probe after it carries the word only when the attach says the road is on', pins: [{ file: 'view', text: 'this._historyAt = msg.historyAt === true;' }, { file: 'seek', text: 'if (!this._readOnly) this._seqPoisoned = true;' }] },
   { d: 'INFO', col: 'FM', why: 'an info ask is answered before the file check', pins: [{ file: 'route', text: 'if (req.query.info) return res.json({ gap });\n    // law 1: a line of ANOTHER file is never read as this one\'s' }] },
   { d: 'PRESS', col: 'FM', why: 'the map\'s probe carries no file mark', pins: [ASKS_BY.PRESS.pin] },
   { d: 'UP', col: 'ORDER', why: 'one older page at a time: the sentinel\'s latch', pins: [{ file: 'seek', text: 'if (!markerEl || markerEl._gapLoading) return;' }] },
@@ -617,10 +617,10 @@ try {
   // its press. RED (M1r, «mb»): today's line planted — the road's mark only its own answers' (nothing seeded from the probe): the first ask
   // carries no mark, the hub refuses nothing, and the move is said by nothing
   const adoptBefore = (key) => async (H) => {
-    const seeded = await waitFor(`the probe of ${key} (the road's seed)`, () => P.ev(`${VIEW(H.S0)}._gapStartFile || null`), 30000, 100), hubMark = await markOf(SIDS[key]);
+    const seeded = await waitFor(`the probe of ${key} (the road's seed)`, () => P.ev(`${VIEW(H.S0)}._gapStartFile || null`), 30000, 100), hubMark = await markOf(SIDS[key]);   // stale-pins: kept — the page's own field, read there
     fs.writeFileSync(path.join(ADOPT_DIR, SIDS[key] + '.go'), '1');
     const adopted = await waitFor(`the hub's adoption of ${key}'s new id`, () => P.ev(`(() => { const v = ${VIEW(H.S0)}; const ids = v && v._getSessionIds(); return ids && ids.backendSessionId === ${JSON.stringify(M_NEW[key])} ? ids.backendSessionId : null; })()`), 30000, 200);
-    H.m = { seeded, hubMark, adopted, atWheel: await P.ev(`${VIEW(H.S0)}._gapStartFile || null`) };
+    H.m = { seeded, hubMark, adopted, atWheel: await P.ev(`${VIEW(H.S0)}._gapStartFile || null`) };   // stale-pins: kept — the page's own field, read there
   };
   const firstById = (X) => (X.asks || []).find((u) => /[?&]before=/.test(u)) || null;
   const newFileDrawn = (X) => (X.H.S0 ? P.ev(`${VIEW(X.H.S0)}._messageList.textContent.includes(' of na:') || ${VIEW(X.H.S0)}._messageList.textContent.includes(' of nb:')`) : null);

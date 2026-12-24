@@ -1292,7 +1292,7 @@ say('— §9 the page\'s door');
     if (twiceSaid !== GAVE) bad.push(`view:RED CONTROL an older press kept after a yes says nothing (${twiceSaid})`);
     const whole = await read2(null, [struck(first), { ...CUTLINE, id: 'cut0' }, struck(turnMsg), CUTLINE], { View: redV("while (from > 0 && said[from - 1]?.noticeKind !== 'rewound') from--;", 'from = 0;') });
     if (whole !== NOTHING) bad.push(`view:RED CONTROL every struck message taken for one cut gives the words back (${whole})`);
-    const slab = await read2(null, above, { start: 7, View: redV('if (this._windowStart > 0 && struck.includes(first)) { this._rewindLate = null; return; }', '') });
+    const slab = await read2(null, above, { start: 7, View: redV('if (this._windowStart > (this._historyFloor?.at || 0) && struck.includes(first)) { this._rewindLate = null; return; }', '') });
     const EDGE = 'const first = said[i].saidAbove ? this._messages[0] : this._messages.find((m) => m && !m.saidAbove && !isSummary(m));', edges = [];
     for (const [from, to, cards] of [[EDGE, 'const first = this._messages[0];', [SUM, struck(turnMsg), CUTLINE]], [' && !isSummary(m));', ');', [SUM, struck(turnMsg), CUTLINE]], ['m && !m.saidAbove && !isSummary(m)', 'm && !isSummary(m)', [{ ...first, saidAbove: true, ts: 1 }, struck(turnMsg), CUTLINE]], ['said[i].saidAbove ? this._messages[0] : ', '', [struck({ ...turnMsg, saidAbove: true, ts: 2 }), upper[0], CUTLINE]]]) edges.push(await read2(null, cards, { start: 7, View: redV(EDGE, EDGE.replace(from, () => to)) }));
     if (!edges.every((x) => x === GAVE)) bad.push(`view:RED CONTROL the slab's own first card asked, whatever it is, gives the words back (${edges.join(' ')})`);
