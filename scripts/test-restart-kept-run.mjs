@@ -295,7 +295,8 @@ say('— ③ WHO STARTED IT: a key\'s run goes on without the instance\'s extra 
     fs.writeFileSync(live, J(hub.metas.get(sock))); fs.writeFileSync(path.join(F.sock, sock), '');
     const next = hubOn(F, { records: { readSessionMeta: (s) => { try { return JSON.parse(fs.readFileSync(of(s), 'utf8')); } catch { return {}; } }, writeSessionMeta: (s, m) => fs.writeFileSync(of(s), J(m)), deleteSessionMeta: (s) => { fs.rmSync(of(s), { force: true }); } } });
     process.env.PATH = `${bin}:${was}`; try { await quiet(async () => { await next.api.probeSockets(); next.api.restoreSessions(); }); } finally { process.env.PATH = was; }
-    const kept = fs.readdirSync(F.meta); if (!same(kept, [sock + '.json.orphan']) || next.active.size) throw new Error('the scene does not form: ' + J({ kept, back: next.active.size }));
+    const kept = fs.readdirSync(F.meta).filter((f) => f.startsWith(sock));   // (this run's own: the record of an end in an earlier section may land here late, for the hub made last keeps it)
+    if (!same(kept, [sock + '.json.orphan']) || next.active.size) throw new Error('the scene does not form: ' + J({ kept, back: next.active.size }));
     return live + '.orphan';
   };
   /** a chat resumed on that machine on `account`; then this hub ends with every window of it, and that run goes on: its record there, its record here as `ends` leaves it */
