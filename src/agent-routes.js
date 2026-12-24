@@ -1923,7 +1923,7 @@ function jobAuth(req, res) {
   return { jm, caller: jobsCaller(hit[0], hit[1]), session: hit[0], sessionId: hit[1] };
 }
 const jobModel = require('./job-model.js');
-const { modeDoor, folderDoor, folderSays, behindYes, yesBeside, isReminder, KEPT: MODE_KEPT } = require('./mode-reach.js'), modeRefusal = modeDoor(adapterRegistry), modeOwnFolder = folderDoor(adapterRegistry);
+const { modeDoor, folderDoor, jobSaidYes, jobDoor, folderSays, behindYes, yesBeside, isReminder, KEPT: MODE_KEPT } = require('./mode-reach.js'), modeRefusal = modeDoor(adapterRegistry), modeOwnFolder = folderDoor(adapterRegistry), jobUnasked = jobDoor(adapterRegistry), { jobShown, vaultAsks } = require('./job-shown.js');
 const { has: hasHarness, get: getHarness } = require('./harnesses');
 /** S6: does this session's harness honour SessionStart hook output? (claude
  *  yes; codex runs the hook but ignores it — its teaching rides the wrapper's
@@ -3273,8 +3273,9 @@ app.post('/api/agent/jobs', answersEveryThrow(async function jobsCreateRoute(req
   if (!spec.cmd && b.action && b.action.type === 'spawn-task') { /* notify-cron / cron shapes carry cmd inside action */ }
   else if (!spec.cmd && b.action && b.action.type === 'notify') { /* pure notify cron */ }
   else if (!spec.cmd) return res.status(400).json({ error: 'cmd required' });
-  // the conversation's permission mode at this door (src/mode-reach.js), asked once the shape is read: a reminder runs no command
-  { const no = isReminder(spec) ? null : modeRefusal(a.session, { command: 'vibespace-job run', did: spec.kind === 'cron' ? 'The schedule was not made.' : 'The job was not started.', goOn: 'go on with what needs no job' }); if (no) return res.status(403).json(no); }
+  // the conversation's permission mode at this door (src/mode-reach.js), asked once the shape is read: a reminder runs no command, and a person's yes in the program itself to this very job (src/job-shown.js) stands before both answers.
+  // Where the mode changes nothing: refused. Where its program fences its own commands in, a job, which runs outside, is made behind such a yes alone (主开发 r17078); where the vault's card is due, that card asks
+  { const no = isReminder(spec) || jobSaidYes(a.session, jobShown(b)) ? null : modeRefusal(a.session, { command: 'vibespace-job run', did: spec.kind === 'cron' ? 'The schedule was not made.' : 'The job was not started.', goOn: 'go on with what needs no job' }) || (vaultAsks(spec) ? null : jobUnasked(a.session)); if (no) return res.status(403).json(no); }
   // B-70f9: A JOB RUNS ON THE HUB'S MACHINE. A conversation on ANOTHER machine (its session's host) asking for a folder the hub's
   // machine does not have is refused NOW, by name — src/server/job-where.js (a task's folder or a schedule's task's; the blocked-path
   // door first, one bounded stat off the loop; a relative folder refused). A check that throws is said — never a request left open

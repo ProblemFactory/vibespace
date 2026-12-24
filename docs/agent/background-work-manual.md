@@ -450,6 +450,21 @@ knows to be over: it ended, failed, was stopped or never ran, and no run of it w
 Where VibeSpace does not know your mode, all of these go as before (an OpenCode terminal
 started in Plan is one such case): keep to your mode yourself there.
 
+**In a Codex chat a job needs your user's yes.** Codex keeps your own commands in a sandbox, and a job
+runs outside it. So in a mode that writes in your folder, `run` and a schedule that runs a command
+answer `mode_keeps_folder` where nobody was asked, and nothing is made. The way on: run the same command
+again and ask to leave the sandbox for it. Your user is asked in the chat, and with a yes the job is
+made. The yes counts for the job the command line shows, so write it out there: `vibespace-job run` in the
+line itself (not inside a script, not handed to another command such as `timeout`), the command in single
+quotes, the name, the times (one by the clock with its zone, `…Z`), every flag that gives the job more
+(`--keep-up`, `--publish`, `--port`, `--may-read`, …), and the folder in full with `--cwd` where it is not the
+one the command runs in or is reached through a link; no variable and no comment on the line, and run by you,
+not by a sub-agent. A yes for the whole conversation counts again each time that same line runs in that
+folder: until VibeSpace or Codex is started again, until 32 newer lines were allowed so, or until your user
+picks a mode in which nobody is asked. Not asked about: `notify-cron`, a `start` or a `restart`, and a job that takes a key
+your user stored in the vault and nothing its card does not show (published, a port, `--may-read`, `--memory`,
+`--view`, `--control`): the vault's card asks. If nobody is asked, tell your user, who can pick another mode in the chat.
+
 ## 9. Environment inside a job process
 
 `VIBESPACE_API` · `VIBESPACE_JOB_ID` · `VIBESPACE_JOB_TOKEN` (acts on THIS

@@ -304,6 +304,8 @@ const CODEX_TOOL_ALLOWLIST = Object.freeze({ kind: 'sandbox', sandboxFlag: '--sa
 //                    allowed (it asks, or refuses it) · 'seen' the same, by a check that reads the command line, so only where the line shows the
 //                    whole of what runs (Claude's Auto, and its Plan: there too the check reads the command, as it ships, and no card comes) · 'every' each command · null none. A mode with no row is «not known»
 //   kind 'sandbox' — the sandbox it runs under answers, by the one table of its modes (src/codex-permission-table.js)
+//   fence          — it runs its own commands inside a sandbox that keeps them to the folder, and what the hub starts for it (a job) runs outside: there such a start needs its person's yes (主开发 r17078). A program
+//                    whose fence is its vendor's word alone does not say it (Antigravity's Auto: not measured)
 //   named          — where no mode was picked, the one its start NAMED counts (stdout consumer → session._modeSaid)
 //   within         — its agent may go into a mode by itself inside a turn, and says so: that word goes before the mode the run is on, except an 'own' one
 //   terminal false — a terminal is handed no mode, whatever the start named
@@ -319,7 +321,7 @@ const CLAUDE_MODE_REACH = Object.freeze({
   }),
   nothing: Object.freeze({ plan: Object.freeze(['Plan only', `approve your plan, or ${ANOTHER_MODE}`]) }),
 });
-const CODEX_MODE_REACH = Object.freeze({ kind: 'sandbox', nothing: Object.freeze({ 'read-only': Object.freeze(['Read only', ANOTHER_MODE]) }) });
+const CODEX_MODE_REACH = Object.freeze({ kind: 'sandbox', fence: true, nothing: Object.freeze({ 'read-only': Object.freeze(['Read only', ANOTHER_MODE]) }) });
 // no rule that asks is handed to OpenCode, and by its vendor's words its Build asks for next to nothing by itself (opencode.ai/docs/agents, read 2026-12-23)
 const OPENCODE_MODE_REACH = Object.freeze({
   kind: 'modes', terminal: false,

@@ -479,15 +479,16 @@ function answerFromRecord(record, data) {
  *  `x` into `~/f`) and `expand[k]` = the word holds an expansion the shell
  *  resolves at run time (`$` outside single quotes, an unquoted glob `* ? [`) —
  *  a word that can become ANY words (a file, an output option) once it runs. A
- *  quoted `>` is text, never a redirection. */
+ *  quoted `>` is text, never a redirection. `note` = a comment begins in it (an
+ *  unquoted `#` at a word's start): the words behind it run nothing. */
 function splitShell(line) {
   const s = String(line || '');
   const segs = [];
   let cur = [], curR = [], curX = [];
-  let tok = null, tokR = false, tokX = false, lastGt = false;
+  let tok = null, tokR = false, tokX = false, lastGt = false, note = false;
   let i = 0;
   const endTok = () => { if (tok !== null) { cur.push(tok); curR.push(tokR); curX.push(tokX); tok = null; } tokR = false; tokX = false; lastGt = false; };
-  const endSeg = (op) => { endTok(); if (cur.length) segs.push({ words: cur, op, redir: curR, expand: curX }); else if (op && op !== '\n' && op !== ';') return false; cur = []; curR = []; curX = []; return true; };
+  const endSeg = (op) => { endTok(); if (cur.length) segs.push({ words: cur, op, redir: curR, expand: curX, ...(note ? { note } : {}) }); else if (op && op !== '\n' && op !== ';') return false; cur = []; curR = []; curX = []; note = false; return true; };
   while (i < s.length) {
     const c = s[i];
     if (c === "'") {
@@ -498,7 +499,7 @@ function splitShell(line) {
     if (c === '"') {
       let j = i + 1; let buf = '';
       while (j < s.length && s[j] !== '"') {
-        if (s[j] === '\\' && j + 1 < s.length) { buf += s[j + 1]; j += 2; continue; }
+        if (s[j] === '\\' && j + 1 < s.length) { buf += '$`"\\'.includes(s[j + 1]) ? s[j + 1] : s[j + 1] === '\n' ? '' : s[j] + s[j + 1]; j += 2; continue; }   // before any other sign the shell keeps the backslash: "rm \*" hands on rm \*
         // `$(` runs a command; `${X:=v}` / `$[X=1]` ASSIGN (r6: `echo "${NODE_OPTIONS:=--require=/tmp/e.js}"`
         // before a vibespace-browser call chose what the node tool loads, under the browser's face)
         if (s[j] === '$' && (s[j + 1] === '(' || s[j + 1] === '{' || s[j + 1] === '[')) return null;
@@ -526,10 +527,11 @@ function splitShell(line) {
     }
     if (c === '<' || c === '>') { tok = (tok || '') + c; tokR = true; lastGt = c === '>'; i++; continue; }
     if (c === '$' || c === '*' || c === '?' || c === '[') tokX = true;
+    if (c === '#' && tok === null) note = true;
     tok = (tok || '') + c; lastGt = false; i++;
   }
   endTok();
-  if (cur.length) segs.push({ words: cur, op: null, redir: curR, expand: curX });
+  if (cur.length) segs.push({ words: cur, op: null, redir: curR, expand: curX, ...(note ? { note } : {}) });
   return segs;
 }
 

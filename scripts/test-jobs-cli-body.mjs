@@ -14,6 +14,8 @@
 //       route hands the engine). A flag without one is red BY NAME — there is no «not on the wire» row to declare (r2:
 //       the dead --env read is gone). Controls: a flag planted in a copy of the usage, a planted branch read (and the
 //       old --env read put back), a CLI copy that drops the field.
+//       …and (2b) THE JOB A PERSON WAS SHOWN: src/job-shown.js reads a shown line as this tool reads it (主开发 r17078, lane bl-storage): each
+//       body the tool sent is the job of its own words and of no other's; its flags are this tool's, one by one.
 //   (3) FIRE — the CLI's own POSTs go through the REAL POST /api/agent/jobs (setupAgentRoutes in-process behind the
 //       loopback server) into a real JobManager (no spawn: `_spawn` stubbed, a run ended by hand): a notify-cron fire
 //       with the flag calls deps.notifyUser with the text AND messages the owner conversation (both lanes journaled);
@@ -65,7 +67,7 @@ let pass = 0, fail = 0;
 const ok = (c, name, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}${extra !== undefined ? `\n      ${String(extra).slice(0, 700)}` : ''}`); } };
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-jobs-cli-body-'));
 process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } });   // a crash leaves no scratch
-const CWD = path.join(tmp, 'work'); fs.mkdirSync(CWD);
+const CWD = path.join(tmp, 'work'); fs.mkdirSync(CWD); fs.mkdirSync(path.join(CWD, 'sub'));
 const T0 = Date.now();
 // the secret sentinels (agent-output-sinks' shapes, never a literal): a secret-named KV and a GitHub-PAT shape
 const KVMAT = crypto.randomBytes(16).toString('hex');
@@ -212,6 +214,10 @@ const INV = {
   task: ['run', 'true', '--name', 'census-task', '--notify-user', '--vault', 'TOK=vault://agent:conv-census/tok', '--propose-wake', 'census why', '--may-read', 'siblings'],
   every: ['run', 'echo hi', '--name', 'census-every', '--every', '30m', '--jitter', '5', '--notify-ok', '--notify-user'],
   cron: ['run', 'true', '--name', 'census-cron', '--cron', '41 9 * * *'],
+  // …and what (2b) reads beside them: a folder by its relative name, two references, the forms of a time
+  rel: ['run', 'grep "a b" *.txt | wc -l', '--name', 'census-rel', '--cwd', 'sub', '--vault', 'TOK=vault://agent:conv-census/tok', '--vault', 'KEY=vault://agent:conv-census/key'], in2h: ['run', 'true', '--at', '+1h30m', '--name', 'census-in2h', '--view', 'all'],
+  iso: ['run', 'true', '--name', 'census-iso', '--at', new Date(T0 + 7200_000).toISOString()], ms: ['run', 'true', '--name', 'census-ms', '--at', String(T0 + 7200_000), '--timeout', '90s', '--call-timeout=30'],
+  odd: ['run', 'true', '--name', 'census-odd', '--until', 'A', '--call-timeout', '30', '--until', 'B', '--timeout', '2', '--memory', '--every', '1d', '--cron', '0 9 * * *'],
   nc: ['notify-cron', '--name', 'census-nc', '--at', '+5m', '--text', 'census reminder', '--urgency', 'high', '--notify-user'],
 };
 const atOk = (v) => typeof v === 'number' && Math.abs(v - (T0 + 300_000)) < 120_000;
@@ -361,6 +367,18 @@ ok(!lost.length, `every pin lands: ${Object.keys(PINS).length} flags in the POST
   ok(verdictOf(same(envBack.unpinned, ['--env'])), 'CONTROL: the dead --env read put back is red by name (no row can declare it off the wire)', JSON.stringify(envBack));
   const dropped = landing('--notify-user', { ...bodies, nc: bodyOf('census-nc-dropped') }, null);
   ok(dropped.length === 1 && verdictOf(/^--notify-user → POST body notifyUser = undefined \(nc\)$/.test(dropped[0])), 'CONTROL: a CLI copy that drops the field (the 2.369.360 notify-cron) is red by flag, field and shape', JSON.stringify(dropped));
+}
+
+console.log('(2b) THE JOB A PERSON WAS SHOWN — a shown line is read as this tool reads it');
+{
+  const S = require('../src/job-shown.js'), runs = inv.filter((k) => INV[k][0] === 'run');
+  const pairs = (J1) => inv.flatMap((k) => runs.filter((w) => J1.jobShown(bodies[k]).is(INV[w]) !== (k === w)).map((w) => `${k} by the words of ${w}`));
+  ok(runs.length === 9 && inv.every((k) => !!bodies[k]) && verdictOf(same(pairs(S), [])), `each body the real tool sent is the job of its own words and of no other's (${runs.length} runs, a reminder is none)`, pairs(S).join(' | '));
+  ok(verdictOf(same(runs.filter((k) => !S.jobShown(bodies[k]).from({ words: INV[k], cwd: fs.realpathSync(CWD) })), [])) && !S.jobShown(bodies.rel).from({ words: INV.rel, cwd: tmp }), '…and of the folder it was run in, or named: a relative one is read from there');
+  const listOf = (re) => { const m = re.exec(SRC); return m ? [...m[1].matchAll(/'([a-z][a-z-]*)'/g)].map((x) => x[1]).sort() : []; };
+  ok(verdictOf(same([...S.FLAGS].sort(), listOf(/const RUN_FLAGS = Object\.freeze\(\[([\s\S]*?)\]\)/))) && verdictOf(same([...S.BOOL_FLAGS].sort(), listOf(/const BOOL_FLAGS = new Set\(\[([^\]]*)\]\)/))), 'the flags it knows are the ones run takes, and those that take no value are the tool\'s', JSON.stringify([S.FLAGS, S.BOOL_FLAGS]));
+  const slow = loadPatched('src/job-shown.js', [['h: 3600e3,', 'h: 60e3,']]), eats = loadPatched('src/job-shown.js', [["!BOOL_FLAGS.includes(k) && more", 'more']]);
+  ok(verdictOf(same(pairs(slow), ['svc by the words of svc'])) && S.jobShown(bodies.task).is(['run', '--notify-user', ...INV.task.slice(1).filter((x) => x !== '--notify-user')]) && !eats.jobShown(bodies.task).is(['run', '--notify-user', ...INV.task.slice(1).filter((x) => x !== '--notify-user')]), 'CONTROL: a copy that counts an hour otherwise, one whose flag without a value takes the next word: a job is no longer known by its own words', JSON.stringify(pairs(slow)));
 }
 
 console.log('(3) FIRE — through the real route into the engine: the user\'s For you copy and the owner conversation');

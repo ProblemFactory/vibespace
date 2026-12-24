@@ -141,6 +141,7 @@ const OWNERS = Object.freeze([
       name('input-road'),   // B-54e3 (主开发 r15349, lane bl-jobs): the road of a person's input into a conversation's bridge — the broken-stdin detector and the answers no bridge has taken yet
       name('press-road'),   // B-54e3's follow (主开发 r15374, lane bl-jobs): Stop and the permission mode, on their way to the program (press-road.js)
       name('mode-reach'),   // 主开发 r16807 (lane bl-storage): how far a tool of VibeSpace may go for a conversation by its permission mode (PURE; the agent's doors ask it)
+      name('job-shown'),   // 主开发 r17078 (lane bl-storage): is a job that came the one its person was shown (PURE; the agent's create asks it)
       name('stated-picks'),   // 主开发 r15027 / r15029 (lane lg-providers): what a create stated, what lands with the conversation and what a later hand change replaces (PURE)
       name('fork-keeps|fork-start'),   // row B-a545 (主开发 r16905, lane bl-accounts): what a fork keeps of the conversation it came from, the rule (PURE) and the one place that asks it, behind the create and the Fork dialog
       name('chat-ring'),   // B-5a4d remainder: THE one trim of a claude chat's ring (PURE; its five writers: the stream parser, three appenders, the automatic resume's send)
