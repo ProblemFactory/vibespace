@@ -26,21 +26,30 @@ const holdDark = (machine) => ({ code: 'hold-records-unread', message: HOLD_DARK
 
 function dialLadder(c) {
   const { ctx, execFileAsync, ws, data, id, backend, SP, sessionMode, session, cwd, spawnAccount, integrationOn,
-    spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, runPays, h, shq, rcmd, rargs } = c;
+    spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, runPays, h, shq, rcmd, rargs, laid } = c;
   const { hosts, path, fs, os, AGENT_BIN_DIR, EDITOR_CMD, PORT, ownerWriteRefusal, rootFactsNow, cliConfigPlanB64, serverSetting, ensureDir, NODE_CMD, agentdRemote, dialBridge } = ctx;
   let { spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = c;
   const answer = () => ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd });
-  // 主开发 r15710 (3): the create is refused AFTER this ladder (its record did not land, or the spawn failed) — what was laid for this start goes:
-  // its bridge and the attach's own file here, its back-tunnel and its token file on the device (its link bounded, as a Terminate's)
+  // WHAT THIS START LAID GOES WITH A REFUSAL, FROM ONE PLACE, as over ssh (主开发 r15710 (3), r16862 (4), r16988): its bridge and the attach's own file here, its token file and its
+  // back-tunnel on the device. The create is handed the take-back before the first of them (`lays`) and runs it behind every way out on which nothing was started, once the person
+  // has been told (src/ws-create.js `held.takeBack`); it lets go of it as the start is handed over. A way out of this ladder takes nothing back by itself. A device that nothing was
+  // laid on is asked nothing; of the two things there, one that fails, or waits, holds up no other. Asked by whoever pressed, as the start's own acts and a Terminate's. Bounded; it never throws
+  let laidThere = false;   // this start's token file may lie on the device
   const takeBack = async () => {
     try { dialBridge.close(id); } catch { }
     if (session._agentdCfgFile) fs.promises.unlink(session._agentdCfgFile).catch(() => { });
-    try {
-      const dm = await hosts.deviceBounded(session.host, 8000);
-      if (session._dialReversePort) await dm.reverseUnforward(session._dialReversePort);
-      await dm.runCmd('sh', ['-c', 'rm -f "$HOME/.vibespace/bin/.tok-$1"', 'sh', String(id).replace(/[^\w-]/g, '')], { timeoutMs: 10000, by: 'system:session-end' });
-    } catch (e) { console.warn(`[dial] ${id}: the start was refused and its files on machine ${session.host} were not all taken back (${(e && e.code) || 'error'})`); }
+    if (!laidThere) return;
+    const left = [], step = async (f) => { try { await f(); } catch (e) { left.push(typeof (e && e.code) === 'string' ? e.code : 'an error'); } };
+    await step(async () => {
+      const dm = await hosts.deviceBounded(h.id, 8000);
+      await Promise.all([step(async () => {
+        const r = await dm.runCmd('sh', ['-c', 'rm -f "$HOME/.vibespace/bin/.tok-$1"', 'sh', String(id).replace(/[^\w-]/g, '')], { timeoutMs: 10000, by: (ws && ws._actBy) || 'system:session-end' });
+        if (r && (r.timedOut || r.code)) throw Object.assign(new Error('not removed'), { code: r.timedOut ? 'timeout' : `exit ${Number(r.code)}` });   // an answer, and the file still there
+      }), session._dialReversePort && step(() => dm.reverseUnforward(session._dialReversePort))]);
+    });
+    if (left.length) console.warn(`[dial] ${id}: what this refused start laid on its machine was not all taken back (${left.join(', ')}): it may still lie there`);
   };
+  const lays = () => { if (typeof laid === 'function') laid(takeBack); };
   // B-460d's remainder: the device's OWN hello — from the link that is up (connectedDevice: memory only); a cached handle a re-dial
   // left behind (the agent's self-upgrade re-exec, the moment nicePath first appears) is not linked, so the create asks the dial
   // road itself, as a session-establishing path does (deviceForDial rebuilds a stale handle, fails fast when the device is
@@ -107,6 +116,7 @@ function dialLadder(c) {
               try {
                 await dm.fsWrite(`${home}/.vibespace/editor/code`, fs.readFileSync(EDITOR_CMD), { by });
               } catch { }
+              laidThere = true;   // from here the token file may lie there, whatever the device answers
               try { await dm.placeSecret(`${bin}/${tokName}`, Buffer.from(session.agentToken), { by }); }
               catch { await dm.fsWrite(`${bin}/${tokName}`, Buffer.from(session.agentToken), { by }); }
               // chmod: tools executable, token 0600, then register the hook in
@@ -301,6 +311,7 @@ function dialLadder(c) {
               const shellResolve = SP.loginShell ? S0_SH : '';
               let oweBack = null;   // what owes the held program's end again, once this window took it
               try {
+                lays();
                 // A tool/tunnel setup error degrades to bare env, EXCEPT when
                 // an API key must be placed — a swallowed failure would run the
                 // session on the device's own login = wrong billing (review).
@@ -339,6 +350,7 @@ function dialLadder(c) {
                 };
                 ensureDir(agentdRemote.agentdDir);
                 const cfgFile = path.join(agentdRemote.agentdDir, 'session-' + id + '.json');
+                session._agentdCfgFile = cfgFile;   // named before it is written: a write that breaks off may leave a piece of it
                 fs.writeFileSync(cfgFile, JSON.stringify(cfg), { mode: 0o600 });
                 spawnCmd = NODE_CMD;
                 spawnArgs = [agentdRemote.attachBundle, '--config', cfgFile];
@@ -349,7 +361,6 @@ function dialLadder(c) {
                 session._agentdSession = true;
                 session._dialDeviceId = h.deviceId;
                 session._bridgePort = bridgePort;
-                session._agentdCfgFile = cfgFile;
                 session._cpuNice = heldSid ? null : devPri.fact;   // B-460d's remainder: THIS machine's fact — ws-create keeps a paired start's own; a held program met again states none, as an adopted chat
                 session.keeperSid = heldSid || id;   // the holder's id on the machine: what a Terminate asks it to end
                 if (heldSid) session._startedByKey = null;   // …attached to a program that runs already: who started that one is not known (r16359, r16687)
@@ -422,6 +433,7 @@ function dialLadder(c) {
               if (run) { dialKeeperSid = data.keeperSid = run.sid; data._wentInto = true; data._paysThere = run.pays; console.log(`[dial] live pipe session ${run.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
               if (!dialKeeperSid && (await sweepBeforeResume()) === null) return;   // never for a pipe-ATTACH (above, beside its text)
               try {
+                lays();
                 const bridgePort = await dialBridge.ensure({ sid: id, deviceId: h.deviceId });
                 // Tool/token/tunnel setup degrades to bare env on error (session
                 // still runs); the API-key ship inside is NOT degradable — a
@@ -456,6 +468,7 @@ function dialLadder(c) {
                 };
                 ensureDir(agentdRemote.agentdDir);
                 const cfgFile = path.join(agentdRemote.agentdDir, 'session-' + id + '.json');
+                session._agentdCfgFile = cfgFile;   // named before it is written: a write that breaks off may leave a piece of it
                 fs.writeFileSync(cfgFile, JSON.stringify(cfg), { mode: 0o600 });
                 spawnCmd = NODE_CMD;
                 spawnArgs = [agentdRemote.attachBundle, '--config', cfgFile, '--offset', '__VS_OFFSET__'];
@@ -466,7 +479,6 @@ function dialLadder(c) {
                 session._agentdSession = true;
                 session._dialDeviceId = h.deviceId;
                 session._bridgePort = bridgePort;
-                session._agentdCfgFile = cfgFile;
                 session._cpuNice = dialKeeperSid ? null : devPri.fact;   // a fresh start's fact; an ADOPTED one states none (no row): its child keeps the priority it started with, which this create cannot read
                 // the pipe sid the kill path must target (attach-adopted
                 // sessions keep the SURVIVING sid, not the fresh webui id)
