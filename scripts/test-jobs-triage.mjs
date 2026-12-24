@@ -426,12 +426,16 @@ console.log('§8 vibespace-job list --archived / poll <archived id>');
   fs.rmSync(path.join(dir1, 'jobs.lock'), { force: true });
   D2.init();
   const rec = D2.archivedList()[0];
+  const STOP_SAID = 'made up: 1 of its processes may still run', runWith = (id, endedAt) => { const j = D2.snapshotArchived(rec); return { ...j, id, run: { ...(j.run || {}), endedAt, endWords: STOP_SAID }, mine: true, mySubscription: null }; };
+  const SERVED = { 'jb-dc30runs': runWith('jb-dc30runs', null), 'jb-dc30over': runWith('jb-dc30over', T0) };   // B-dc30: the same words over a run that still runs, and over one that ended
   const [port] = await freePorts(1);
   const srv = http.createServer(async (req, res) => {   // r11096 MUST B: async — the archived tail is read off the loop first, as the routes do
     const u = new URL(req.url, 'http://x');
     res.setHeader('Content-Type', 'application/json');
     if (u.pathname === '/api/agent/jobs' && u.searchParams.get('archived')) return res.end(JSON.stringify({ success: true, archived: true, jobs: D2.archivedList().slice(0, 3).map((r) => ({ ...D2.snapshotArchived(r), mine: true, mySubscription: null })) }));
     if (u.pathname === `/api/agent/jobs/${rec.id}`) return res.end(JSON.stringify({ success: true, job: { ...D2.snapshotArchived(rec, { tail: 5, logRead: await D2.logTailOf(rec, { tail: 5 }) }), mine: true, mySubscription: null } }));
+    const served = SERVED[u.pathname.slice('/api/agent/jobs/'.length)];
+    if (served) return res.end(JSON.stringify({ success: true, job: served }));
     res.statusCode = 404; res.end(JSON.stringify({ error: 'no' }));
   });
   await new Promise((r) => srv.listen(port, '127.0.0.1', r));
@@ -444,6 +448,9 @@ console.log('§8 vibespace-job list --archived / poll <archived id>');
   ok(out1.status === 0 && gateOf(out1.stdout.includes(rec.id)) && verdictOf(/\(archived/.test(out1.stdout)), 'vibespace-job list --archived prints the archived rows marked (archived …)', out1.stdout + out1.stderr);
   const out2 = await run(['poll', rec.id]);
   ok(out2.status === 0 && gateOf(/\(archived .* — done/.test(out2.stdout)) && verdictOf(out2.stdout.includes(`${rec.id} ${rec.name}`)), 'vibespace-job poll <archived id> answers (state + the archived marker), never a not-found', out2.stdout + out2.stderr);
+  const [pRuns, pOver, sRuns, sOver] = await Promise.all([run(['poll', 'jb-dc30runs']), run(['poll', 'jb-dc30over']), run(['show', 'jb-dc30runs']), run(['show', 'jb-dc30over'])]);
+  ok(pRuns.stdout.includes(`\nits stop: ${STOP_SAID}`) && sRuns.stdout.includes(` — its stop: ${STOP_SAID}`), 'B-dc30: over a run that still runs, poll and show call those words its stop\'s, never its end\'s', pRuns.stdout + sRuns.stdout + pRuns.stderr + sRuns.stderr);
+  ok(pOver.stdout.includes(`\nend: ${STOP_SAID}`) && sOver.stdout.includes(` — ${STOP_SAID}`) && !(pOver.stdout + sOver.stdout).includes('its stop:'), 'B-dc30 CONTROL: the same words over a run that ended are its end\'s', pOver.stdout + sOver.stdout + pOver.stderr + sOver.stderr);
   srv.close();
   D2.shutdown();
 }
