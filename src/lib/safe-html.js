@@ -164,7 +164,7 @@ function safeHtmlPurifier() {
 // its tags; what goes over that stands as it was typed.
 // Which are closed? A browser's own list of them has rules without end (a table, a drawing, a comment, a link in a link …), so it is not followed: one is closed FOR SURE
 // where its end tag comes in the same run of words, with nothing in between but plain tags, each inside the other, and no more than three of a name in one another (so
-// few stand open at once: a browser compares each new one with all of them). Every other one counts, wherever it stands. That is enough: only a start tag can add to a browser's list, and where it takes
+// few stand open at once: a browser compares each new one with all of them). Every other one counts, wherever it stands; but the links among them together (`linksOver`). That is enough: only a start tag can add to a browser's list, and where it takes
 // this one for a tag it takes that end for one too, and takes this very one off the list. (Or, where one like it that the list forgot is the innermost open by then, the end
 // closes that one and this one stays on the list in its place; that one was left open in the text, so it is counted.) What it could mistake that end for is an element of a drawing or a formula, whose
 // ends go by names alone; one of those outlives its own end only where HTML begins again inside of it (`foreignObject`, `mi` …), so such a name ends the run as a table does.
@@ -194,16 +194,38 @@ function tagEnds(s, i) {
     if (value && value[1]) { i = s.indexOf(value[1], i) + 1; if (!i) return false; } else if (value) past(BARE);
   }
 }
+/** a tag that opens nothing though it is no span; a name whose own end may leave it open (above); and one a browser does not reach across for a link (nor out of a table's parts) */
+const EMPTY = /^(?:area|base|basefont|bgsound|col|embed|frame|hr|image|input|isindex|keygen|link|meta|param|track)$/i, OUTLASTS = /^(?:annotation-xml|desc|foreignobject|m[inos]|mtext|title)$/i, WALL = /^(?:applet|caption|colgroup|marquee|object|table|tbody|td|template|tfoot|th|thead|tr)$/i;
+/** LINKS NOBODY CLOSES count once, all together: a browser takes the one before off its list as the next begins (a file that names its places by `<a name="x"/>` has as many as it has sections). But it goes
+ *  no more than EIGHT blocks down for that: where eight stand open inside that one, a piece of it stays beside the next. So each eight blocks that may stand open, and were counted for no link yet, make the
+ *  next one count too. A block stands open no more where its own end is the first end behind it, with no block and nothing that may be a comment or a value left in between. Those over `most` are `typed` */
+function linksOver(parts, links, left, most, typed) {
+  const stand = []; let blocks = 0, first = true;
+  for (let k = 1; k < parts.length; k++) {
+    const s = parts[k], m = TAG_NAME.exec(s);
+    if (!m && NO_TAG.test(s)) continue;
+    if (links.has(k) && (first || blocks >= 8)) {
+      if (!first && left >= most) typed.add(k);
+      else { left++; first = false; blocks = 0; for (const b of stand) b.n = 0; }
+    }
+    const name = m ? m[2].replace(/[A-Z]/g, (c) => c.toLowerCase()) : '', whole = m && tagEnds(s, m[0].length);
+    if ((BLOCK.test(name) || NO_SPAN.test(name)) && !EMPTY.test(name)) {
+      if (!m[1]) { const n = WALL.test(name) ? 0 : 1; stand.push({ name, n }); blocks += n; }
+      else if (whole && stand.at(-1)?.name === name && !OUTLASTS.test(name)) blocks -= stand.pop().n;
+    }
+    if (!whole) stand.push({ name: '', n: 0 });
+  }
+}
 /** the same HTML with at most `most` formatting tags that may be left open, and closed ones opened anew at most `inside` times; the signs of the others are words. PURE */
 export function fewOpen(html, most, inside) {
   const parts = html.split('<'), typed = new Set(); most ??= OPEN_SUM / parts.length; inside ??= Math.max(OPEN_SUM, 2 * parts.length);
-  let run = [], of = new Map(), open = 0, left = 0, anew = 0;   // `of`: how many of a name, `open`: in all; `run`: what is open since the last thing that is no plain tag and no words
-  const counts = (k) => { if (++left > most) typed.add(k); }, breaks = () => { for (const t of run) if (t.k) counts(t.k); run = []; of.clear(); open = 0; }, costs = () => { if ((anew += open) > inside) breaks(); };
+  let run = [], of = new Map(), open = 0, left = 0, links = new Set(), anew = 0;   // `of`: how many of a name, `open`: in all; `run`: what is open since the last thing that is no plain tag and no words
+  const counts = (k, name) => { if (name === 'a') { links.add(k); return; } if (++left > most) typed.add(k); }, breaks = () => { for (const t of run) if (t.k) counts(t.k, t.name); run = []; of.clear(); open = 0; }, costs = () => { if ((anew += open) > inside) breaks(); };
   for (let k = 1; k < parts.length; k++) {
     const s = parts[k], m = TAG_NAME.exec(s);
     if (!m && NO_TAG.test(s)) continue;   // a sign in the words
     const [, end, as] = m || [], name = (as || '').replace(/[A-Z]/g, (c) => c.toLowerCase()), formats = FORMATTING.test(name);   // (a browser makes no other letters small)
-    if (!m || !tagEnds(s, m[0].length)) { breaks(); if (formats && !end) counts(k); continue; }
+    if (!m || !tagEnds(s, m[0].length)) { breaks(); if (formats && !end) counts(k, name); continue; }
     if (HOLDS_NOTHING.test(name)) continue;
     if (NO_SPAN.test(name)) { breaks(); continue; }
     if (!end) {
@@ -217,6 +239,7 @@ export function fewOpen(html, most, inside) {
     if (run.at(-1)?.name === name) { run.pop(); if (formats) { of.set(name, of.get(name) - 1); open--; } costs(); } else breaks();
   }
   breaks();
+  if (links.size > 1) linksOver(parts, links, left, most, typed);
   return typed.size ? parts.map((s, k) => (typed.has(k) ? '&lt;' : k ? '<' : '') + s).join('') : html;
 }
 

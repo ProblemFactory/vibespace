@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Marked } from 'marked';
 import { checker } from './lib/check.mjs';
+import { markConversationLinks } from '../src/lib/subagent-card.js';
 
 const { ok, report } = checker();
 const REPO = path.resolve(new URL('..', import.meta.url).pathname), read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -61,6 +62,9 @@ console.log('② what only markup has');
   const PRE = (n) => '<pre>' + '</pre>'.repeat(n), OLD = ["html: new RegExp(block.html.source.replace('[^\\\\n]*\\\\n+|$)', '[^\\\\n]*(?:\\\\n+|$)|$)'), block.html.flags), ", ''], longer = (md) => +(took(() => md.parse(PRE(6000))) / took(() => md.parse(PRE(1500)))).toFixed(1);
   let pre; for (let i = 0; i < 3 && !(pre?.red > 2 * pre?.now); i++) pre = { now: longer(reader()), red: longer(reader(OLD)) };
   ok(pre.red > 2 * pre.now && [PRE(3), PRE(3) + '\nx', PRE(3) + '\n\nx', '<pre>a\n</pre> b\nc'].every((s) => reader().parse(s) === own.parse(s)), `a block that ends four times as often in its last line takes ${pre.now} times as long; RED (marked's own rule): ${pre.red}`, pre);
+  // a picture written into the text: the length of one such address is not the text's
+  const DATA = 'data:image/png;base64,' + 'iVBORw0K'.repeat(6000), PICS = [`see ![a chart](${DATA}) and **b**`, `see <img src="${DATA}"> and **b**`], TWO = PICS.join(' '), counted = reader([' - (PICTURE_DATA.exec(src)?.[1].length || 0)', '']);
+  ok(PICS.every((s) => reader(HOLD).parse(s) === own.parse(s)) && reader(HOLD).parse(TWO) === words(TWO) && PICS.every((s) => counted.parse(s) === words(s)), `a picture whose data, ${DATA.length} characters, stands in the text stays a picture, as markup too; two of them in one paragraph are longer than a text may be; RED (its length counted): it is a wall of letters`, { read: PICS.map((s) => reader(HOLD).parse(s).slice(0, 60)), counted: PICS.map((s) => counted.parse(s).slice(0, 60)) });
   ok(times.every((t) => t.x < 5), `none takes much more than it is weighed at: each at its limit against a star at its own, times as long: ${times.map((t) => `${t.sign} ${t.x}`).join(', ')}`, times);
 }
 
@@ -82,6 +86,9 @@ console.log('④ a text that was given up');
 {
   const PART = ['const TYPED_READ_MAX = 2e8,', 'const TYPED_READ_MAX = 1e7,'], TEXT = `<a href="x"> <code> ${'(*a,*b),'.repeat(400)}\n\nsee https://x.example/a & b`, last = (md) => md.parse(TEXT).split('<p>').at(-1).trim(), got = [last(reader(PART)), last(reader(PART, [' Object.assign(this.state, within);', '']))];
   ok(got[0] === 'see <a href="https://x.example/a">https://x.example/a</a> &amp; b</p>' && got[1] !== got[0], `a link opened in a text that then stands as words is not open behind it: an address there is a link; RED (left open): ${got[1]}`, got);
+  // a link to a sub-agent is rewritten before the text is read; one that is given up says what was typed
+  const SUB = `ask [\`it\`](conversation://0b5c1e2a-3d4f-4a6b-8c7d-9e0f1a2b3c4d) of ${'(*a,*b),'.repeat(400)}`, sub = [reader(PART), reader(PART, [".replace(/\\]\\(#vs-conversation-([0-9a-f-]{36})\\)/g, '](conversation://$1)')", ''])].map((md) => md.parse(markConversationLinks(SUB)));
+  ok(sub[0] === words(SUB) && sub[1] !== sub[0] && sub[1].includes('#vs-conversation-'), 'a link to a sub-agent in such a text stands as it was typed; RED (as it was rewritten for the reader): with a mark of ours in it', sub.map((h) => h.slice(0, 120)));
 }
 
 console.log('⑤ a text that is still arriving');
@@ -89,11 +96,11 @@ console.log('⑤ a text that is still arriving');
   const cv = read('src/lib/chat-view.js'), at = cv.indexOf('const wait = Math.max(0, 150 - '), part = cv.slice(at, cv.indexOf('}), wait);', at) + 10), PACE = /\n *this\._lastStreamRenderAt \+= [^\n]*/;
   const waits = (src, ms) => {
     let clock = 5000, next = null, asked = 0; const view = { _renderStreamingText() { clock += ms; } };
-    const frame = new Function('Date', 'setTimeout', 'requestAnimationFrame', src).bind(view, { now: () => clock }, (f, w) => { next = f; asked = w; return 1; }, (f) => f());
+    const frame = new Function('performance', 'setTimeout', 'requestAnimationFrame', src).bind(view, { now: () => clock }, (f, w) => { next = f; asked = w; return 1; }, (f) => f());
     view._streamRenderPending = new Set(['m']); frame(); next(); view._streamRenderPending = new Set(['m']); frame(); return asked;
   };
-  const now = [10, 50, 400].map((ms) => waits(part, ms)), red = [10, 50, 400].map((ms) => waits(part.replace(PACE, ''), ms));
-  ok(PACE.test(part) && now.join() === '140,100,800' && red.join() === '140,100,0', `frames that took 10, 50 and 400 ms to read are followed by the next after ${now.join(', ')} ms: a text that is dear to read leaves the page two thirds of the time; RED (by the clock of the start alone): ${red.join(', ')}`, { now, red });
+  const LONG = [10, 50, 400, 5000], [now, red, free] = [part, part.replace(PACE, ''), cut(part, [['Math.min(3000, 2 * took)', '2 * took']])].map((src) => LONG.map((ms) => waits(src, ms)));
+  ok(PACE.test(part) && now.join() === '140,100,800,3000' && red.join() === '140,100,0,0' && free.join() === '140,100,800,10000', `frames that took ${LONG.join(', ')} ms to read are followed by the next after ${now.join(', ')} ms: a text that is dear to read leaves the page two thirds of the time, and three seconds at the longest; RED (by the clock of the start alone): ${red.join(', ')}; RED (no ceiling): ${free.join(', ')}`, { now, red, free });
 }
 
 console.log('⑥ formatting tags nobody closes');
@@ -114,7 +121,7 @@ console.log('⑥ formatting tags nobody closes');
   const SURE = { 'one in another': (i) => `<p><a x=${i} href="?a>b"><strong><code>w</code></strong></a></p>`, 'over a line and a picture': (i) => `<b x=${i}>1 < 2<br>w<img src=i></b>`, 'around a tag of one\'s own': (i) => `<b x=${i}>the <Thing n="${i}"> part</B >`, 'around a span': (i) => `<b x=${i}><span class="c"><i>w</i></span></b>`,
     'a card that is a link': (i) => `<a href="/c${i}"><div><h3>t</h3><p>w</p></div></a>`, 'a picture that is a link': (i) => `<a href="/p${i}"><picture><source srcset="s"><img src="i"></picture></a>`, 'a link in a table behind a drawing': (i) => `<table><tr><td><svg><path d="M0 0h1"/></svg><a href="/t${i}"><b>n</b></a></td></tr></table>`, 'a note for nobody': (i) => `<!-- a note, "${i} --><b>t</b>` };
   const count = (h, f = now) => opened(f(h, 20)), sure = Object.entries(SURE).filter(([, one]) => now(many(one), 0) !== many(one)).map(([name]) => name);
-  const SPANS = 'if (NO_SPAN.test(name)) { breaks(); continue; }', NOT_WHOLE = '{ breaks(); if (formats && !end) counts(k); continue; }';
+  const SPANS = 'if (NO_SPAN.test(name)) { breaks(); continue; }', NOT_WHOLE = '{ breaks(); if (formats && !end) counts(k, name); continue; }';
   const UNSURE = [['its end behind eight blocks', (i) => `<b x=${i}>${'<div>'.repeat(8)}</b>${'</div>'.repeat(8)}`, [' && !BLOCK.test(run.at(-1).name)) run.pop();', ') run.pop();']], ['in a cell', (i) => `<b x=${i}><table><tr><td></b></table>`, [SPANS, 'if (NO_SPAN.test(name)) continue;']], ['in a drawing', (i) => `<b x=${i}><svg><![CDATA[></b>]]></svg>`, [SPANS, 'if (NO_SPAN.test(name)) continue;'], [NOT_WHOLE, 'continue;']],
     ['with HTML in a drawing in between', (i) => `<svg><font x=${i}><foreignObject><span></font><font y=${i}><nobr><span><nobr></nobr></span></nobr></font>`, [' foreignobject ', ' ']], ['in a comment', (i) => `<b x=${i}><!-- </b> -->`, [NOT_WHOLE, 'continue;']], ['in a value', (i) => `<b x=${i}><i t="></b>"></i>`, [NOT_WHOLE, 'continue;']], ['out of its order', (i) => `<i><b x=${i}></i>`, ['if (run.at(-1)?.name === name)', 'while (run.length && run.at(-1).name !== name) { of.set(run.at(-1).name, of.get(run.pop().name) - 1); open--; } if (run.length)']],
     ['the first of four in one another', (i) => `<b x=${i}><b><b><b></b></b></b></b>`, ['if (formats && of.get(name) === 3) breaks();', '']], ['an end in other letters', (i) => `<b x=${i}><strike x=${i}></stri\u212ae></b>`, ["(as || '').replace(/[A-Z]/g, (c) => c.toLowerCase())", "(as || '').toLowerCase()"]]];
@@ -126,10 +133,19 @@ console.log('⑥ formatting tags nobody closes');
   // what people write goes through as it is
   const other = docs.filter((d) => now(d.html) !== d.html).map((d) => d.f);
   const USUAL = { 'names of places, never closed': (i) => `<a name="n${i}"><h2>t</h2>`, 'bold that is never closed': () => '<p><b>t</p>', 'ends in the wrong order': (i) => `<b><i x="${i}">w</b></i>` };
+  // a file as long as such files are, whose sixty sections are named by links nobody closes, with a table in each: a browser takes each off its list as the next begins, so they count once
+  const README = many((i) => `<h2><a name="s${i}"/>Part ${i}</h2><p>w <code>a</code> and <code>b</code></p><p><a href="/p${i}">l</a> <strong>b</strong></p><ul><li>x</li><li>y</li></ul><table><tr><td>n<td>v<tr><td>1<td>2</table>`, 60), wordsOf = (h) => h.split('&lt;a ').length - 1;
+  const named = [now, few(["if (name === 'a') { links.add(k); return; } ", '']), few(['blocks -= stand.pop().n;', '{ }']), few(['WALL.test(name) ? 0 : 1', '1'])].map((f) => wordsOf(f(README)));
+  ok(README.split('<').length > 1500 && now(README) === README && named[1] === 60 - Math.floor(5e4 / README.split('<').length) && named.slice(2).every((n) => n > 0), `sixty sections, each named by a link nobody closes, among ${README.split('<').length} tags: as they were; RED (each of them counted): ${named[1]} of the names stand as words; RED (a block with its own end behind it taken for an open one; the open cells of a table counted): ${named.slice(2).join('; ')}`, { tags: README.split('<').length, named });
+  // …but where EIGHT blocks stand open inside one, a browser leaves a piece of it on its list beside the next (test-chat-mermaid-chrome asks one): from there each counts. What stands open is seen past a comment and a drawing
+  const EIGHT = '<div>'.repeat(8), SHUT = '</div>'.repeat(8), steps = (open, shut) => '<a x=f>' + many((i) => `w${open}<a x=${i}>${shut}`, 40), once = few(['  if (links.size > 1) linksOver(parts, links, left, most, typed);\n', '']);
+  const STEPS = [['eight blocks', steps(EIGHT, SHUT)], ['seven', steps('<div>'.repeat(7), '</div>'.repeat(7))], ['eight tables in one another', steps('<table><tr><td>'.repeat(8), '</td></tr></table>'.repeat(8))], ['eight with their ends in comments', steps('<div><!-- </div> -->'.repeat(8), SHUT), ["    if (!whole) stand.push({ name: '', n: 0 });\n", '']],
+    ['eight whose ends stand in a drawing', steps(`${EIGHT}<svg><foreignObject><span></foreignObject></svg>${SHUT}</span></foreignObject></svg>`, SHUT), [' && !OUTLASTS.test(name)', '']]].map(([name, h, c]) => ({ name, now: wordsOf(now(h, 5)), once: wordsOf(once(h, 5)), red: c && wordsOf(few(c)(h, 5)) }));
+  ok(STEPS.map((r) => r.now).join() === '36,0,0,36,36' && STEPS.every((r) => !r.once && !r.red), `forty-one links nobody closes, of which five may stay, and in between each time ${STEPS.map((r) => `${r.name}: ${r.now} are words`).join('; ')}; RED (counted once whatever stands in them; the comment, the drawing not seen): ${STEPS.map((r) => [r.once, r.red].filter((x) => x !== undefined).join(' ')).join(', ')}`, STEPS);
   const touched = (f) => Object.entries(USUAL).filter(([, one]) => f(many(one, 60)) !== many(one, 60)).map(([name]) => name), twenty = touched((h) => now(h, 20));
-  ok(docs.length > 40 && other.length === 0 && touched(now).length === 0 && twenty.length === 3, `${docs.length} documents of this tree, and sixty each of ${Object.keys(USUAL).join(', ')}: all as they were; RED (twenty for any text): ${twenty.length} of the ${Object.keys(USUAL).length} are not`, { other, touched: touched(now), twenty });
+  ok(docs.length > 40 && other.length === 0 && touched(now).length === 0 && twenty.join() === Object.keys(USUAL).slice(1).join(), `${docs.length} documents of this tree, and sixty each of ${Object.keys(USUAL).join('; ')}: all as they were; RED (twenty for any text): not so ${twenty.join(' and ')} (links count once)`, { other, touched: touched(now), twenty });
   // …and it takes no longer than the text does
-  const odd = (n) => [`<b ${'a="1" '.repeat(n)}>`, '<b a="'.repeat(n), '< / </ <! '.repeat(n), '<i ='.repeat(n), '<b>'.repeat(n), '<!---->'.repeat(n), '<title></title>'.repeat(n), '<q><b></b>'.repeat(n), '<q>'.repeat(n) + '</b>'.repeat(n), '<b></b>'.repeat(n)], ms = (n) => odd(n).map((s) => took(() => now(s)));
+  const odd = (n) => [`<b ${'a="1" '.repeat(n)}>`, '<b a="'.repeat(n), '< / </ <! '.repeat(n), '<i ='.repeat(n), '<b>'.repeat(n), '<!---->'.repeat(n), '<title></title>'.repeat(n), '<q><b></b>'.repeat(n), '<q>'.repeat(n) + '</b>'.repeat(n), '<b></b>'.repeat(n), '<a><div>'.repeat(n)], ms = (n) => odd(n).map((s) => took(() => now(s)));
   let slow; for (let i = 0; i < 3 && (!slow || slow.some((x) => x > 16)); i++) { const [a, b] = [ms(4000), ms(32000)]; slow = b.map((x, k) => +(x / Math.max(a[k], 0.05)).toFixed(1)); }
   ok(slow.every((x) => x <= 16), `eight times the tags take ${slow.join(', ')} times as long`, slow);
 }

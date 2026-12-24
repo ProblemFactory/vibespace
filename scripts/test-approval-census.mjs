@@ -949,7 +949,9 @@ function sanitizerCensus(read, files) {
     let own = 0;
     for (const m of text.matchAll(/\b(?:const|let|var)\s+([\w$]+)\s*=\s*(\([^()]*\)\s*=>\s*)?new\s+Marked\(/g)) {   // a reader, or a function that makes one: then each name it is given to
       own++;
-      if (!m[2]) names.add(m[1]); else for (const r of text.matchAll(new RegExp('([\\w$]+)\\s*=\\s*' + m[1].replace(/\$/g, '\\$') + '\\(', 'g'))) names.add(r[1]);
+      if (!m[2]) { names.add(m[1]); continue; }
+      const maker = m[1].replace(/\$/g, '\\$') + '\\(', given = [...lines.join('\n').matchAll(new RegExp('([\\w$]+)\\s*=\\s*' + maker, 'g'))]; for (const r of given) names.add(r[1]);
+      if ((lines.join('\n').match(new RegExp('(?<![\\w$])' + maker, 'g')) || []).length !== given.length) hits.push(`${f}: a markdown reader that ${m[1]} makes is handed on in a form this census cannot follow`);
     }
     if ((text.match(/\bnew\s+Marked\(/g) || []).length !== own && !(READER_DECLARED[f] && lines.some((l) => READER_DECLARED[f].test(l)))) hits.push(`${f}: a markdown reader is made in a form this census cannot follow`);
     for (const n of names) {
@@ -1070,6 +1072,8 @@ const SH = await import(pathToFileURL(path.join(REPO, SAFE)).href);
   const c6 = sanitizerCensus((f) => (f === rel ? fs.readFileSync(copy, 'utf8') : readRepo(f)), SRC_FILES);
   const h7 = cr.replace('const mdReader = (markup) => new Marked(', 'function mdReader(markup) { return new Marked('), c7 = sanitizerCensus((f) => (f === rel ? h7 : readRepo(f)), SRC_FILES);
   ok(h7 !== cr && verdictOf(c7.hits.some((h) => h.includes('cannot follow'))), 'CONTROL (h7): a reader made in a form the CENSUS cannot follow turns it red, never quiet', c7.hits);
+  const h8 = cr.replace('marked = mdReader(true);', 'marked = { md: mdReader(true) }.md;'), c8 = sanitizerCensus((f) => (f === rel ? h8 : readRepo(f)), SRC_FILES);
+  ok(h8 !== cr && verdictOf(c8.hits.some((h) => h.includes('mdReader makes is handed on'))), 'CONTROL (h8): a reader that is made and handed on in an object, under no name the CENSUS knows, turns it red', c8.hits);
   ok(h6 !== cr && c6.hits.length === 4 && verdictOf(c6.hits.every((h) => h.startsWith(rel + ':'))), 'CONTROL (h6): the pre-fix renderMarkdown (DOMPurify defaults) turns the CENSUS red — the import, the sanitize, the unsanitized parse by each of its two readers', c6.hits);
   for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 6, label: 'mutant-copy (safe-html): ' })) ok(verdictOf(r.pass), r.name, r.detail);
 }

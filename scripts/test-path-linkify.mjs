@@ -622,6 +622,8 @@ console.log('⑪ row B-59eb: WHAT A PERSON TYPED IS TEXT — their markdown is d
   ok(other2.length === 0, '2 000 mixes of lines without markup are read as marked reads them', other2.slice(0, 5));
   // an address that runs on across a CJK mark is read anew, by the reader that drew the message
   const RUN = 'https://x.example/a，https://x.example/b&lt;i&gt;x&lt;/i&gt;，then', cutTyped = head._cjkAutolink(RUN, reader()), cutRead = (head.renderMarkdown('x'), head._cjkAutolink(RUN)), handed = [], ACROSS = 'see https://x.example/a，b';
+  const WORDED = { parseInline: escaped }, still = [head, Object.assign(Object.create(head), { linkifyUrls: (s) => s })].map((r) => (r._cjkAutolink(RUN, WORDED).match(/data-href="https:\/\/x\.example\/[ab]"/g) || []).length);
+  ok(still.join() === '2,0', `where the message's sum is spent the reader hands back words, and such an address is a link all the same: ${still[0]} of 2; RED (as the words came): ${still[1]} (row B-45c9)`, still);
   head._cjkAutolink = (words, md) => { handed.push(md); return null; };
   try { head.renderMarkdown(ACROSS, { typed: true }); head.renderMarkdown(ACROSS); } finally { delete head._cjkAutolink; }
   const KEPT = 'https://x.example/(' + 'a!'.repeat(500) + '，)', linkedBy = (md) => { md.parse('x'); return Array.from({ length: 20 }, () => head._cjkAutolink(KEPT, md)).filter((h) => h.includes('<a ')).length; };

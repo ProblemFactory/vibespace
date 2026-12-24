@@ -6631,13 +6631,14 @@ class ChatView {
         // re-parses the FULL accumulated markdown (marked+DOMPurify+3 linkify
         // regex sweeps) — per-frame on a long answer is O(n²) main-thread
         // burn. 150ms is invisible next to token cadence.
-        const wait = Math.max(0, 150 - (Date.now() - (this._lastStreamRenderAt || 0)));
+        const wait = Math.max(0, 150 - (performance.now() - (this._lastStreamRenderAt ?? -150)));
         this._streamRenderRaf = setTimeout(() => requestAnimationFrame(() => {
           this._streamRenderRaf = null;
-          this._lastStreamRenderAt = Date.now();
+          const began = this._lastStreamRenderAt = performance.now();
           const ids = this._streamRenderPending; this._streamRenderPending = new Set();
           for (const mid of ids) this._renderStreamingText(mid);
-          this._lastStreamRenderAt += Math.max(0, 3 * (Date.now() - this._lastStreamRenderAt) - 150);   // a text that takes long to read is not read again before twice that time has gone by (row B-45c9)
+          const took = performance.now() - began;
+          this._lastStreamRenderAt += Math.max(0, took + Math.min(3000, 2 * took) - 150);   // a text that takes long to read is not read again before twice that time has gone by, three seconds at the longest (row B-45c9)
         }), wait);
       }
     }

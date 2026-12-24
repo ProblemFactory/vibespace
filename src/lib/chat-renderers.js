@@ -163,6 +163,8 @@ const TYPED_DEEP = 50;   // lists and quotes in one another, emphasis in emphasi
 let typedRead = [];   // the tokens of the message read last (its open fences are looked for in them: it is read once)
 let typedLeft = TYPED_READ_MAX, typedMost = TYPED_READ_MAX, typedUntil = Infinity;   // the message being read; an address that runs on across a CJK mark is read anew (_cjkAutolink) from what its message left
 const typedNow = () => performance.now();
+/** a picture written into the text: the letters of its data hold no sign, and the length of ONE such address does not count toward TYPED_LONG */
+const PICTURE_DATA = /(?:!\[[^\[\]]*\]\(|<img\b[^<>]*?\ssrc=["']?)(data:image\/[\w.+-]+(?:;[\w=-]+)*,[A-Za-z0-9+/=%]*)/i;
 /** pays; true where the sum is spent, or the time is up (then nothing is left for what comes behind, either) */
 function typedSpent(cost) {
   if (typedNow() > typedUntil) typedLeft = typedMost = 0;
@@ -170,7 +172,7 @@ function typedSpent(cost) {
 }
 /** what a text costs by the signs in it that take its whole length, or their own, each at what it was measured to (2026-12-23, texts of 4 000 to 64 000 characters) */
 function typedCost(src) {
-  if (src.length > TYPED_LONG) return Infinity;
+  if (src.length > TYPED_LONG && src.length - (PICTURE_DATA.exec(src)?.[1].length || 0) > TYPED_LONG) return Infinity;
   const ticks = new Set(); let far = 0, near = 0;   // far: times the text's length
   for (const { 0: sign, 1: gap, 2: slash, 3: run, 4: escaped, 5: blanks, 6: bang, index } of src.matchAll(/(?:\\|(?<! ) {2,})(\n\s*)|(\\?)(`+)|\\(\S?)|\]\((\s*)|(!?)\[(?=(?:\\.|\[(?:\\.|[^\[\]\\])*\]|[^\[\]\\`])*`)|~+|<[!?]?/gu)) {
     if (gap) near += index + sign.length === src.length ? 2.5 * sign.length ** 2 : 3 * gap.length * (gap.split('\n').length - 1);   // a line break: all the blanks behind it are read, at each such break among them; where nothing else follows it is none, and each blank before it is a place to stop at
@@ -182,7 +184,9 @@ function typedCost(src) {
   }
   return near + (far + 11 * ticks.size) * src.length;   // code: of the runs of one length only the last can miss its end
 }
-const typedWords = (raw) => ({ type: 'text', raw, text: escHtml(raw) }), typedRest = (raw) => ({ type: 'paragraph', raw, text: raw, tokens: [typedWords(raw)] });
+const typedWords = (raw) => ({ type: 'text', raw, text: escHtml(raw) });
+/** …of a text that was given up: as it was typed, also where a link in it had been rewritten before it was read (subagent-card.js markConversationLinks) */
+const givenUp = (raw) => typedWords(raw.replace(/\]\(#vs-conversation-([0-9a-f-]{36})\)/g, '](conversation://$1)')), typedRest = (raw) => ({ type: 'paragraph', raw, text: raw, tokens: [givenUp(raw)] });
 function typedInline(src, tokens = []) {   // `this`: marked's lexer
   const from = tokens.length, deep = this.typedIn || 0, { typedStar } = this, within = { ...this.state };
   if (typedStar) { this.typedStar = null; typedStar(src); }   // the words in emphasis: marked has found its end
@@ -196,7 +200,7 @@ function typedInline(src, tokens = []) {   // `this`: marked's lexer
     if (typedLeft >= 0) return tokens;
     tokens.length = from; typedLeft = typedMost /= 2; Object.assign(this.state, within);   // it took more than was left: it stands as words (a tag in it opens nothing), and what comes behind it shares half as much (so all of it is twice the sum at most)
   }
-  tokens.push(typedWords(src));
+  tokens.push(givenUp(src));
   return tokens;
 }
 function typedBlocks(src, tokens = []) {   // …and what stands in a list's item or in a quote: marked has read its lines, and reads them again for each such block in it
@@ -3259,7 +3263,7 @@ class ChatRenderers {
    *  code block: its <pre> is marked `data-fence-open`, which mountDiagrams leaves alone; a CLOSED one becomes the
    *  diagram card (addDiagrams). Open/closed is read off marked's own tokens (diagramFences), matched to the drawn
    *  <pre>s in order; a count that disagrees keeps every one code (never a half-written diagram). */
-  _markOpenFences(text, html, tokensOf = () => marked.lexer(text || '')) {
+  _markOpenFences(text, html, tokensOf) {
     if (!mayHoldDiagram(text)) return html;
     let fences;
     try { fences = diagramFences(tokensOf()); } catch { return html; }
@@ -3686,8 +3690,9 @@ class ChatRenderers {
     const plain = runs.filter((r, i) => !masks[i]).map((r) => unescHtml(r));
     const md = plain.length ? sanitizeHtml(reader.parseInline(plain.join('\u2029'))).split('\u2029') : [];   // sanitized as renderMarkdown's own parse (U+2029 is text to it)
     if (md.length !== plain.length) return null;   // marked read the runs otherwise: keep its anchor whole (never a guess)
+    const drawn = (h) => (/<a\b/i.test(h) ? h.replace(/<a\b[\s\S]*?<\/a>/gi, (a) => this._pathAnchor(a)) : this.linkifyUrls(h));   // …with no link in it: the message's sum is spent, and an address is one all the same (row B-45c9)
     let k = 0;
-    return runs.map((r, i) => (masks[i] ? this._maskedToken(r, masks[i]) : md[k++].replace(/<a\b[\s\S]*?<\/a>/gi, (a) => this._pathAnchor(a))) + gaps[i]).join('');
+    return runs.map((r, i) => (masks[i] ? this._maskedToken(r, masks[i]) : drawn(md[k++])) + gaps[i]).join('');
   }
   _pathAnchor(a) {
     const m = /^<a\b([^>]*)>([\s\S]*)<\/a>$/i.exec(a);
