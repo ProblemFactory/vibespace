@@ -1254,7 +1254,7 @@ function eligibleKeys({ access = [], inherited = [] } = {}) {
  *  lane notify-rules-r2 (owner inc-muxt96t5-pk42: "lark 授权给了'工作'组，为啥通知里不能选工作组里的成员"): a SESSION
  *  watcher saved as a member of an access-holding group carries `via` (that group's id) — the group's access row
  *  covers it at READ (PURE: no roster here); WHETHER IT IS STILL A MEMBER is judged at save (`validateWatchers`'
- *  `members`) and on every wake (`memberStill`, the live roster) — a session that left the group is never woken. */
+ *  `members`) and on every wake (`memberStill`, the live roster) — a session that left the group is not woken through it. */
 function eligibleFor(keys, principal, row = null) {
   const k = principalKey(principal);
   if (!k || !keys) return false;
@@ -1338,11 +1338,21 @@ function repickRowsOf(item, access = [], grantRows = []) {
   if (!item || !item.source || item.source === 'conversation') return [...acc, ...gr];
   return [...acc.filter((r) => r && (r.source === 'account' || (item.source === 'pattern' && r.source === 'pattern' && r.patternId === item.patternId))), ...gr.filter((r) => r && r.via === 'account')];
 }
+/** row B-88d0: the verdict of the All agents rows among these over a session that runs — each minus whom THAT row leaves out, any one of them enough, as its reach
+ *  is (channel-acl: a union of rows) — or null: there is none. `except` = for a row that brings none of its own */
+const isAllAgents = (r) => { const p = principalOfRow(r); return !!p && (p.kind === 'everyone' || p === `everyone:${EVERYONE_ID}`); };
+function allAgentsVerdict(rows, s, except = []) {
+  const exOf = (r) => (r.row && Array.isArray(r.row.except) ? r.row.except : Array.isArray(r.except) ? r.except : except);
+  const parts = (Array.isArray(rows) ? rows : []).filter((r) => r && typeof r === 'object' && isAllAgents(r)).map((r) => ({ door: 'channel-reach', resource: '-', to: [{ kind: 'everyone' }], except: viaExceptOf(exOf(r)) }));
+  return parts.length ? GM.admits(parts, { conversationKey: str(s.cid), groupIds: Array.isArray(s.groups) ? s.groups.map(str) : [], inheritedGroupIds: Array.isArray(s.inherited) ? s.inherited.map(str) : [], groupsUnreadable: s.inherited === null || s.groupsUnread === true }) : null;
+}
 /** Is a `via` watcher's session still a member of its group (the wake-time re-judge)? A row without `via` is not
  *  this rule's to judge (true). */
 function memberStill(row, members = [], { rows = null, except = [], repickRows = rows } = {}) {   // B-fbd6 line 999: `repickRows` = the rows the item's own SAVE reads (repickRowsOf)   // the chain's cure (D): + the grain's access rows (the wake's re-judge reads the via row's «仅本组» and the lineage)
   if (!row || !row.via || !row.principal || row.principal.kind !== 'agent') return true;
   const s = (Array.isArray(members) ? members : []).find((x) => x && str(x.cid) === str(row.principal.id));
+  // row B-88d0: All agents has access where it is stored, and does not leave it out: no group is asked (the rows its grain read, and the grants its save reads)
+  if (s && (allAgentsVerdict([...(Array.isArray(row.byAll) ? row.byAll : []), ...(Array.isArray(repickRows) ? repickRows : [])], s, except) || {}).ok) return true;
   const viaEnt = (Array.isArray(rows) ? rows : []).find((r) => { const pr = principalOfRow(r); return pr && pr.kind === 'group' && str(pr.id) === str(row.via); });   // the cure's cure (1): the via row WITH its own «除了»
   const viaRow = viaEnt ? viaRowOf([viaEnt])[0] : null, viaEx = viaEnt && viaEnt.row && Array.isArray(viaEnt.row.except) ? viaEnt.row.except : viaEnt && Array.isArray(viaEnt.except) ? viaEnt.except : except;
   if (viaRow) {
@@ -1380,6 +1390,13 @@ function viaUnread(rows, keys, cid, members = [], except = [], lives = null) {
   const ends = GM.readEnds(whole ? [...new Set([...own, ...byGroup.map(GM.markReading)])] : own, above, { gives: (id) => gives.has(id), leavesOut: (id) => outs.has(id) });
   return !ends || ends.some((end) => judged({ ...s, groups: end.own, inherited: end.above }).ok);
 }
+/** row B-88d0: a group has access and this session is not on the roster: whether the group lets it in is not known, and «no access» is not said of it (the words' `why`);
+ *  of one that every group's row leaves out by its name it is: running would not let it in */
+const offRoster = (keys, rows, p, members) => {
+  if (p.kind !== 'agent' || ![...keys].some((k) => /^group:/.test(k)) || (Array.isArray(members) ? members : []).some((m) => m && str(m.cid) === str(p.id))) return false;
+  const byGroup = rows.filter((r) => (principalOfRow(r) || {}).kind === 'group');
+  return !byGroup.length || byGroup.some((r) => !viaExceptOf(r.except).some((e) => e.kind === 'conversation' && str(e.key) === str(p.id)));
+};
 /**
  * A grain's whole WATCHERS list against ITS OWN access list: one row per
  * principal, and EVERY watcher's principal must hold access at this grain —
@@ -1406,12 +1423,90 @@ function validateWatchers(list, access = [], { inherited = [], members = [], all
     // the chain's cure (D): a refusal the lineage decided says THAT (a parent's «仅本组» access, a parent left out) — never a bare «no access»
     const lw = !eligibleFor(keys, v.watcher.principal, v.watcher) && v.watcher.principal.kind === 'agent' ? viaWordsOf(accessRows, keys, v.watcher.principal.id, members, except) : '';
     if (!eligibleFor(keys, v.watcher.principal, v.watcher) && v.watcher.principal.kind === 'agent' && viaUnread(accessRows, keys, v.watcher.principal.id, members, except, lives)) return refuse('watcher-needs-access', `whether ${principalWords(v.watcher.principal)} has access here is not known yet: a Task Group it may be in is still being read, or its folder is on a storage mount that does not answer — nothing was saved; save it again once that is read`, { index: i, principal: v.watcher.principal, why: 'groups-reading' });
-    if (!eligibleFor(keys, v.watcher.principal, v.watcher)) return refuse('watcher-needs-access', `${principalWords(v.watcher.principal)} has no access here${lw ? ` (${lw})` : ''} — grant access first (a notification needs access here or on the whole account)`, { index: i, principal: v.watcher.principal });
+    if (!eligibleFor(keys, v.watcher.principal, v.watcher)) return refuse('watcher-needs-access', `${principalWords(v.watcher.principal)} has no access here${lw ? ` (${lw})` : ''} — grant access first (a notification needs access here or on the whole account)`, { index: i, principal: v.watcher.principal, ...(offRoster(keys, accessRows, v.watcher.principal, members) ? { why: 'not-running' } : {}) });
     seen.add(k);
     rows.push(v.watcher);
   }
   return { ok: true, watchers: rows };
 }
+
+/** row B-88d0: how a notification stands over these access rows. 'own': no group is asked (its member has an access row of its own here, or it never came by a
+ *  group). 'all': All agents has access and does not leave it out. 'covered': a group here covers its member, as a save would judge it. 'gone': nothing here does
+ *  (it left the group it came by, or is left out). 'unknown': its member does not run, or what decides it is still being read. A wake counts the first three: what
+ *  memberStill asks over the rows of a wake, and whether its member may read there, which is asked right after. `by` (watchVia) = the group that decides it: the one
+ *  it came by where that one covers it, else the one a save of today would find; none where no group is asked */
+const COUNTED_STANDS = Object.freeze(['own', 'all', 'covered']);
+/** …is it of the group it came by still, asked of membership alone (memberStill's last line, where no row names that group) */
+const stillOf = (w, s) => GM.admits([{ door: 'channel-reach', resource: '-', to: [{ kind: 'group', id: str(w.via), only: true }], except: [] }], { conversationKey: str(s.cid), groupIds: Array.isArray(s.groups) ? s.groups.map(str) : [], inheritedGroupIds: Array.isArray(s.inherited) ? s.inherited.map(str) : [], groupsUnreadable: s.inherited === null || s.groupsUnread === true });
+const groupOfRow = (r) => { const p = principalOfRow(r); return p && p.kind === 'group' ? str(p.id) : null; }, outsOfRow = (r) => viaExceptOf(r && r.except).filter((e) => e.kind === 'group').map((e) => str(e.id));
+/** …how the read of its groups may end, over the groups that decide here (GM.readEnds; null = too many to say); one that is read has one end, as it is */
+const endsOf = (s, gives, outs, lives = null) => {
+  const own = Array.isArray(s.groups) ? s.groups.map(str) : [], above = Array.isArray(s.inherited) ? s.inherited.map(str) : [], whole = s.groupsUnread === true || s.inherited === null, given = new Set(gives), out = new Set(outs);
+  const ends = GM.readEnds(whole ? [...new Set([...own, ...[...given, ...out].map(GM.markReading)])] : own, above, { gives: (id) => given.has(id) && (!lives || lives(id)), leavesOut: (id) => out.has(id) });
+  return ends && ends.map((end) => ({ cid: s.cid, groups: end.own, inherited: end.above }));
+};
+/** …and the first of these access rows (each with its own Except) that lets that member of the roster read, by the model's verdict; or null */
+const letsRead = (rows, s) => { const who = { kind: 'agent', id: str(s.cid), groups: s.groups, inheritedGroups: s.inherited, groupsUnreadable: s.groupsUnread === true }; return rows.find((r) => r && r.principal && (rowVerdict(r, who) || {}).ok) || null; };
+function standing(w, access, { inherited = [], members = [], except = [], lives = null } = {}) {
+  const p = w && w.via && w.principal;
+  if (!p || p.kind !== 'agent') return { how: 'own', by: null };
+  const keys = eligibleKeys({ access, inherited }), via = str(w.via);
+  if (keys.has(principalKey(p))) return { how: 'own', by: null };
+  if (![...keys].some((k) => /^(group|everyone):/.test(k))) return { how: 'gone', by: via };
+  const s = (Array.isArray(members) ? members : []).find((m) => m && str(m.cid) === str(p.id));
+  if (!s) return { how: 'unknown', by: via };
+  const here = Array.isArray(access) ? access : [], above = Array.isArray(inherited) ? inherited : [];
+  const all = allAgentsVerdict([...here.map((row) => ({ row: { principal: row.principal }, except })), ...above], s, except), unread = !!all && all.code === 'groups_unreadable';
+  if (all && all.ok) return { how: 'all', by: null };
+  if (!keys.has(principalKey({ kind: 'group', id: via }))) {
+    // the group it came by has no row at all: a wake asks whether it is of that one still, and then whether it may read there, by any row, each with whom it leaves out
+    const rows = [...here.map((row) => ({ principal: row.principal, except })), ...above], lets = (x) => (stillOf(w, x).ok ? letsRead(rows, x) : null), by = lets(s);
+    if (by) return { how: 'covered', by: by.principal.kind === 'group' ? str(by.principal.id) : via };
+    const ends = endsOf(s, [via, ...rows.map(groupOfRow).filter(Boolean)], rows.flatMap((r) => outsOfRow(r)), lives);   // while its groups are being read: may that read end so?
+    return { how: unread || !ends || ends.some(lets) ? 'unknown' : 'gone', by: via };
+  }
+  const judged = (rows) => validateWatchers([w], rows(here), { inherited: rows(above), members, except, lives }), ofIt = (r) => { const q = principalOfRow(r); return !!q && q.kind === 'group' && str(q.id) === via; };
+  if (judged((rows) => rows.filter(ofIt)).ok) return { how: 'covered', by: via };
+  const v = judged((rows) => rows.filter((r) => !isAllAgents(r)));
+  if (v.ok) return { how: 'covered', by: v.watchers[0].via || via };
+  return { how: v.code === 'watcher-needs-access' && v.why !== 'groups-reading' && !unread ? 'gone' : 'unknown', by: via };
+}
+/** row B-88d0, THE WAKE GATE's QUESTION of one that sleeps over the rows above it as they are (`was`): is there a way it is woken over them as a write leaves them (`then`)
+ *  and not before? One that runs is asked as it is; of each group still being read that decides here it is asked the ways that read may end: of it, of one below it, of
+ *  none (an archived one gives nothing, and leaves out still). One that does not run is asked every way of the group it came by, of each one left out here or above, and of
+ *  each one whose rows up there the write changes, as it may come back; and a row of its own given while it is away counts, for what comes from then on waits for it. It
+ *  may come back of ANY other group too, and who joins a group was never this gate's question: a row newly given to one that had none, here or above, is not held for it. Where
+ *  the group it came by gets its first row or loses its last, a wake asks its members by another road (memberStill: is it of that group; or, by any row a save would find),
+ *  so every group that has a row is asked. More than WAYS_MAX groups to ask: it may. Whom the lists leave out by name beside it says nothing of it. `stands` = asked in ONE
+ *  ROOM instead (`was` / `then` = every row that lets anybody read there): how the wake's own functions have it there for a member, before and after, in watchStands' words;
+ *  its `turned` = this write brings the notification to be asked there, or takes it off (another one of the same member stood before it): that moves the answer for the
+ *  members of every group with a row too, so each is asked.
+ *  `kept` = one gate call's own answers: a room's are each one's own (which of its notifications a wake asks there turns on what else notifies it); at a grain there is one
+ *  for all who do not run and whom nothing here names. `at` = the room's name in it */
+const WAYS_MAX = 4;
+function wouldWake(w, access, { was = [], then = [], except = [], members = [], lives = null, stands = null, at = '', kept = new Map() } = {}) {
+  const cid = str(w.principal.id), via = str(w.via), s = (Array.isArray(members) ? members : []).find((m) => m && str(m.cid) === cid) || null;
+  const outs = (list) => viaExceptOf(list).filter((e) => e.kind !== 'conversation' || str(e.key) === cid).map(GM.principalKey).sort();
+  // the lists as a wake may tell them apart: of one group's rows the first is asked, so they keep their order; every other order says nothing
+  const shape = (rows) => { const by = new Map(); for (const r of rows) if (r.principal.kind !== 'agent' || str(r.principal.id) === cid) { const id = groupOfRow(r) || ''; by.set(id, [...(by.get(id) || []), JSON.stringify([r.principal.kind, str(r.principal.id), r.principal.only === true, outs(r.except)])]); } if (by.has('')) by.get('').sort(); return JSON.stringify([...by].map((x) => JSON.stringify(x)).sort()); };
+  const here = access.map((r) => ({ principal: r.principal, except })), rowsOf = (rows, id) => rows.filter((r) => groupOfRow(r) === id), had = (id) => rowsOf([...here, ...was], id).length > 0;
+  const left = s ? then : then.filter((r) => { const id = groupOfRow(r); return !id || id === via || had(id); }), before = shape(was), after = shape(left);
+  if (before === after) return false;
+  const key = JSON.stringify([at, s || stands ? cid : '', via, shape(access), outs(except), before, after]);
+  if (kept.has(key)) return kept.get(key);
+  const own = s && Array.isArray(s.groups) ? s.groups.map(str) : [], above = s && Array.isArray(s.inherited) ? s.inherited.map(str) : [], mine = new Set(GM.splitGroups(own).reading), over = new Set(GM.splitGroups(above).reading), reading = new Set([...mine, ...over]);
+  const whole = !s || s.groupsUnread === true || s.inherited === null, moved = (r) => { const id = groupOfRow(r), now = id ? rowsOf(left, id) : []; return now.length > 0 && shape(rowsOf(was, id)) !== shape(now); };
+  const turned = !!(stands && stands.turned) || had(via) !== rowsOf([...here, ...left], via).length > 0;   // the group it came by gets its first row with the write, or loses its last
+  const asked = [...new Set([via, ...[...here, ...was].flatMap(outsOfRow), ...(s ? [...here, ...was, ...then] : turned ? [...here, ...was, ...left] : left.filter(moved)).map(groupOfRow).filter(Boolean)])], open = whole ? asked : asked.filter((id) => reading.has(id));
+  const ends = (id) => [0, ...(whole || mine.has(id) ? [1] : []), ...(whole || over.has(id) || [...mine].some((x) => x !== id) ? [2] : [])], ways = () => open.reduce((l, id) => l.flatMap((x) => ends(id).map((k) => [...x, [id, k]])), [[]]);   // 0 of none, 1 of it, 2 of one below it
+  const as = (id) => (!lives || lives(id) ? id : GM.markOut(id)), way = (l) => { const of = (k) => l.filter((x) => x[1] === k).map((x) => as(x[0])); return { cid, groups: [...GM.settledOf(own), ...of(1)], inherited: [...GM.settledOf(above), ...of(2)] }; };
+  const asks = { principal: w.principal, via, notify: 'wake', mode: 'all' }, how = (inherited) => (x) => watchStands(asks, access, { inherited, members: [x], except, lives }), counts = (h) => COUNTED_STANDS.includes(h);   // how it is notified says nothing here
+  const judge = stands || { was: how(was), then: how(left) }, opens = (x) => { const a = judge.then(x), b = counts(a) ? judge.was(x) : null; return b !== null && (!counts(b) || (!s && a === 'own' && b !== 'own')); };
+  const yes = open.length > WAYS_MAX || ways().some((l) => opens(way(l)));
+  kept.set(key, yes);
+  return yes;
+}
+const watchStands = (w, access, facts) => standing(w, access, facts).how, watchVia = (w, access, facts) => standing(w, access, facts).by;
 
 /**
  * THE COMPATIBILITY WRITE: a pre-split single assignment → ONE access row +
@@ -1477,8 +1572,8 @@ function grainRowsOf(rec, legacy = undefined) {
  * reader that fires; a stored wake row is held whether active or inert»). ONE reader for one grain, the one
  * `effectiveGrants` walks: `kind` 'account' is read with the account-scope grants (`accountKeys`), 'pattern' (a rule) with
  * the ACCOUNT's access rows + those grants (`account` = the account's record), 'conversation' with everything above it
- * (`above`). → `{access, watchers, stored, inert}`: `watchers` = the rows in effect (a principal with access here or
- * above), `stored` = EVERY notification row stored on the grain, `inert` = stored − in effect (never woken now — a write
+ * (`above`). → `{access, watchers, fired, stored, inert}`: `watchers` = the rows in effect (a principal with access here or
+ * above), `fired` = the same, one for one, as a wake asks them (row B-88d0, below), `stored` = EVERY notification row stored on the grain, `inert` = stored − in effect (never woken now — a write
  * that gives its principal access again makes it live). The engine's «held» (wakeHeldAt), its grain writer (setGrain)
  * and the dialogs' lists read a grain through this — never a narrower view that drops a row.
  */
@@ -1487,7 +1582,12 @@ function grainAsFired(kind, rec, { accountKeys = [], account = null, above = [] 
   const { access, watchers: stored } = grainRowsOf(rec);
   const keys = eligibleKeys({ access, inherited });
   const watchers = stored.filter((w) => eligibleFor(keys, w.principal, w));
-  return { access, watchers, stored, inert: stored.filter((w) => !watchers.includes(w)) };
+  // row B-88d0: `fired` = the rows in effect as a wake asks them, one for one. One whose member has an access row of ITS OWN here is asked nothing about the
+  // group it once came by, as if it were saved today; one All agents has access beside brings those rows (`byAll`), each with whom it leaves out: memberStill
+  // asks them of a member that runs, then the group. The stored row keeps its `via`: that access taken away, the group decides again
+  const byAll = [...access, ...inherited].filter((r) => r && typeof r === 'object' && isAllAgents(r));
+  const fired = watchers.map((w) => (!w.via ? w : keys.has(principalKey(w.principal)) ? { ...w, via: null } : byAll.length ? { ...w, byAll } : w));
+  return { access, watchers, fired, stored, inert: stored.filter((w) => !watchers.includes(w)) };
 }
 
 /**
@@ -1741,7 +1841,7 @@ function effectiveGrants({ conversation = null, patterns = [], account = null } 
       seenA.add(k);
       access.push({ row, source: gr.source, patternId: gr.patternId, why: gr.why });
     }
-    for (const w of gr.g.watchers) {
+    for (const w of gr.g.fired) {   // row B-88d0: as a wake asks them
       const k = principalKey(w.principal);
       if (seenW.has(k)) continue;
       seenW.add(k);
@@ -2080,6 +2180,6 @@ module.exports = {
   MAX_ACCESS_ROWS, MAX_WATCHER_ROWS, MAX_AGENT_WATCHES, MAX_OPEN_WATCH_REQUESTS, WATCH_REQUEST_TTL_MS, HELD_AGE_WINDOWS, heldWindowMinutes, heldTooOld, heldSinceWords, principalKey, validateAccessRow, validateAccess, validateWatcher, validateWatchers,
   // lane channel-agent-watch: the delivery choice, who wrote a row, and THE eligibility rule (access over the grain and its ancestors)
   DELIVERY_MODES, WATCH_ORIGINS, deliveryModeOf, watchOriginOf, eligibleKeys, eligibleFor,
-  memberVia, memberStill, memberOffer, repickRowsOf, REGEX_MAX, REGEX_FLAGS, REGEX_TEXT_MAX, REGEX_REFUSALS, regexVerdict, regexText, regexSpan,
+  memberVia, memberStill, stillOf, letsRead, groupOfRow, outsOfRow, endsOf, watchStands, watchVia, wouldWake, COUNTED_STANDS, memberOffer, repickRowsOf, REGEX_MAX, REGEX_FLAGS, REGEX_TEXT_MAX, REGEX_REFUSALS, regexVerdict, regexText, regexSpan,
   splitAssignment, grainOf, grainRowsOf, grainAsFired, grainStamp, grainBaseVerdict, liftGrainRecord, LEGACY_ASSIGNMENT_FIELDS, effectiveGrants, grantsPre, rankPatterns, effectiveAccess, effectiveWatchers, rowNames, rowVerdict, expectedWakesTotal, othersLine,
 };

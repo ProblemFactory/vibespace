@@ -158,11 +158,15 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
    *  — `except` (the row's left-out members, the model's spelling) on every row: `rowNames` judges through it. */
   function accessOf(res) {
     const r = rowOf(DOORS.reach, res);
-    return viewOf(r, 'access', () => r.to.map((e) => ({
-      principal: GM.toChannelPrincipal(e), authority: e.authority === 'send' ? 'send' : 'draft',
-      createdAt: e.at || null, updatedAt: e.at || null, createdBy: e.by || null, except: exceptFor(e, r.except),
-    })).filter((x) => x.principal));
+    return viewOf(r, 'access', () => accessRowsOf(r));
   }
+  const accessRowsOf = (r) => r.to.map((e) => ({
+    principal: GM.toChannelPrincipal(e), authority: e.authority === 'send' ? 'send' : 'draft',
+    createdAt: e.at || null, updatedAt: e.at || null, createdBy: e.by || null, except: exceptFor(e, r.except),
+  })).filter((x) => x.principal);
+  /** row B-88d0: …that list as a person's write would leave it: the changes the writer itself makes (grainChanges, below; a «仅本组» it is silent on stays: GM.onlyCarried), and
+   *  nothing is written. `access` = the rows it stores, `except` = the exceptions it says; absent, each stays */
+  function accessAfter(res, { access = accessOf(res), ...said } = {}) { const ch = grainChanges(res, { ...said, access, lift: 'always' })[0]; return accessRowsOf({ to: GM.onlyCarried(rowOf(DOORS.reach, res), ch.to).to || ch.to, except: ch.except }); }
   /** The left-out members of a grain's access row (the model's spelling). */
   function exceptOf(res) { return rowOf(DOORS.reach, res).except; }
   /** channel-acl grants of ONE row: `{principal, scope, level, origin, at, by, except}` (+ `pattern`/`derived` for a rule's). */
@@ -574,7 +578,7 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
 
   return {
     DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, watchOf,
-    watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, groupsGiven, groupsLeftOut, grainChanges, setGrainRows, setLevel, setApiRows, setApiWindow, apiWindows, apiEntryOf, removeAccount, removeRule, store: S,
+    watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, groupsGiven, groupsLeftOut, accessAfter, grainChanges, setGrainRows, setLevel, setApiRows, setApiWindow, apiWindows, apiEntryOf, removeAccount, removeRule, store: S,
     entryOfWatch, watcherOfEntry, rowsCarrying, CARRY_BODIES_MAX,   // lane lg-group-parents B-526c
     rowsShort, healRows, carriedOf,   // r2541 (a) / r2933 / r3020: the heal at a start, by the save's own bounds, in one write
     unread,   // r3059: the grants unread — the wall every remover asks

@@ -752,9 +752,12 @@ function watcherRow(host, { w = null, f = null, st, principals, onAnyChange, onR
   let usedNow = new Set();
   // ALL AGENTS here is a principal that HOLDS ACCESS (a notification needs it): the roster carries its row — drawn first,
   // its hint the money sentence (every running conversation gets a billed turn on each hit)
-  const whoItems = () => principals.filter((p) => !(usedNow.has(p.value) && p.value !== key)).map((p) => (p.kind === 'everyone'
+  // row B-88d0: the one a stored row names is drawn BY ITS NAME where it is no principal here now either (its Task Group covers it no more, or it does not run): a Save of it is refused by that name where nobody but a group has access
+  const itsOwn = w && w.principal && !principals.some((p) => p.value === key) ? { value: key, label: principalText(w.principal), kind: w.principal.kind, id: w.principal.id, name: w.principal.name || null, authority: null } : null;
+  const whoOf = (k) => principals.find((x) => x.value === k) || (itsOwn && itsOwn.value === k ? itsOwn : undefined);
+  const whoItems = () => [...principals, ...(itsOwn ? [itsOwn] : [])].filter((p) => !(usedNow.has(p.value) && p.value !== key)).map((p) => (p.kind === 'everyone'
     ? { key: p.value, kind: 'everyone', id: '*', name: t('All agents'), groupIds: [], groupNames: [], hint: t('every running conversation gets a billed turn on each hit') }
-    : { key: p.value, kind: p.kind === 'group' ? 'group' : 'agent', id: p.id, name: p.name || p.label, groupIds: [], groupNames: [], hint: accessAuthorityText(p.authority) }));
+    : { key: p.value, kind: p.kind === 'group' ? 'group' : 'agent', id: p.id, name: p.name || p.label, groupIds: [], groupNames: [], hint: p === itsOwn ? '' : accessAuthorityText(p.authority) }));
   const whoOnlyWas = !!(w && w.principal && w.principal.kind === 'group' && w.principal.only === true);   // the chain's cure (C): the watcher's «仅本组»
   const whoPick = principalPicker({ items: whoItems, compact: true, selected: key ? [key] : [], only: { keys: whoOnlyWas ? [key] : [] }, placeholder: t('Who gets woken?'), label: t('Who gets woken?'), everyone: 'roster', onChange: (keys) => { key = keys[0] || ''; authLine(); changed(); } });
   whoPick.el.classList.add('chan-watch-who');
@@ -763,9 +766,12 @@ function watcherRow(host, { w = null, f = null, st, principals, onAnyChange, onR
   rm.appendChild(icon('close', 12));
   rm.onclick = () => onRemove();
   head.append(whoPick.el, rm);
-  box.append(q(t('Who gets woken?')), head);
+  // row B-88d0: listed, and no wake reaches it — the Task Group it came by does not cover it now (the server's word, `viaGone`)
+  const goneNote = w && w.viaGone ? noteEl(t('Not woken now — it was added through a Task Group that no longer covers it.'), true) : null;
+  box.append(q(t('Who gets woken?')), head, ...(goneNote ? [goneNote] : []));
   const authNote = noteEl('');
-  const authLine = () => { const p = principals.find((x) => x.value === key); authNote.textContent = p ? t('Authority comes from its access: {authority}', { authority: accessAuthorityText(p.authority) }) : ''; };
+  const notWoken = () => !!goneNote && key === pkOf(w.principal);
+  const authLine = () => { const p = whoOf(key); authNote.textContent = p && p !== itsOwn ? t('Authority comes from its access: {authority}', { authority: accessAuthorityText(p.authority) }) : ''; if (goneNote) goneNote.style.display = notWoken() ? '' : 'none'; };
   let whoSig = null;
   const setWho = (usedByOthers) => {
     // re-read the picker's rows only when what they offer changed (the picker patches its rows in place —
@@ -941,7 +947,7 @@ function watcherRow(host, { w = null, f = null, st, principals, onAnyChange, onR
   };
   /** The watcher as the dialog holds it right now (the wire's shape). */
   const current = () => {
-    const p = principals.find((x) => x.value === key);
+    const p = whoOf(key);
     const d = clampOf(digestMin, F.MIN_DIGEST_MINUTES, F.MAX_DIGEST_MINUTES);
     const c = clampOf(capInp, 0, F.MAX_DAILY_WAKE_CAP);
     const wn = whatNow();
@@ -962,6 +968,7 @@ function watcherRow(host, { w = null, f = null, st, principals, onAnyChange, onR
     capClamp.textContent = c.note;
     capClamp.style.display = capClamp.textContent ? '' : 'none';
     preview.textContent = notifySentence(current(), t, { scope: st.kind });
+    for (const n of [preview, est, estHint]) n.style.display = notWoken() ? 'none' : '';   // «… will be woken», and how often, is not said of one no wake reaches
   };
   function changed() { syncShape(); onAnyChange(); reestimate(); }
   function reestimate() {
@@ -998,12 +1005,13 @@ function watcherRow(host, { w = null, f = null, st, principals, onAnyChange, onR
     sig: () => JSON.stringify({ key, when: whenNow(), cur: current() }),
     setWho,
     expected() {
+      if (notWoken()) return null;   // no part of the day's total
       const e = state.lastEstimate;
       const cur = current();
       return { notify: cur.notify, digestMinutes: cur.digestMinutes, matchedPerDay: e ? e.matchedPerDay : 0, dailyWakeCap: cur.dailyWakeCap, principal: cur.principal || null };
     },
     read() {
-      const p = principals.find((x) => x.value === key);
+      const p = whoOf(key);
       if (!p) return { error: t('Pick who gets woken.') };
       // THE WIRE IS THE PURE MAPPING'S ANSWER (`current()` = watcherOfAnswers) — its filter too
       const cur = current();
@@ -1186,6 +1194,7 @@ export async function showNotifyDialog(app, target) {
     let clamped = false;
     for (const r of rows) { const v = r.read(); if (v.error) { showToast(v.error, { type: 'error' }); return; } watchers.push(v.watcher); clamped = clamped || v.clamped; }
     const members = principals.filter((p) => p.via).map((p) => ({ cid: p.id, groups: p.groupIds || [p.via], inherited: p.inherited || [] }));   // B-1e96: the server's membersNow shape (own groups + their ancestors)
+    for (const s of rosterFromApp(app, { groups: false })) if (!members.some((m) => String(m.cid) === String(s.id))) members.push({ cid: s.id, groups: s.groupIds || [], inherited: [...new Set((s.groupIds || []).flatMap(ancestorsOfGroup))] });   // row B-88d0: those no group lets in run too («no access» is said of them, «is not running» of the others)
     const vw = F.validateWatchers(watchers.map((w) => ({ ...w, ...(w.filter ? { filterId: 'inline' } : {}) })), st.access, { inherited: st.eligibleAbove || [], members, except: st.except || [] });   // the chain's cure (D): + the access list's «除了»
     if (!vw.ok) { showToast(routeErrorText({ code: vw.code, error: vw.error, why: vw.why, principal: vw.principal }), { type: 'error' }); return; }
     save.disabled = true;

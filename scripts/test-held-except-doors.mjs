@@ -412,6 +412,26 @@ console.log('④ channel «Notify…» (channel-filter-editor.js showNotifyDialo
   seed();
   { const before = J(st.rowsFor('channel-watch', CH_RES)); const P = newPage({ routes }); const { removeExcept, ...forged } = dBody || {}; const r = await P.fetch('/api/channels/a1/c1/watchers', { method: 'PUT', body: J(forged) });
     ok(r.code === 'except_unnamed' && J(st.rowsFor('channel-watch', CH_RES)) === before, '(e) that Save with removeExcept stripped is refused except_unnamed — the store as it was', r); }
+  // (f) row B-88d0: Ada came by Team alone, left it, and has no access of its own: the hub says of its row that no wake reaches it (`viaGone`), and Ada is nobody this dialog may offer.
+  //   Its row says WHOM it is about; the note stands while that name does; it is no part of the day's total; a Save with it is refused by that name, one without it is sent.
+  //   RED on this unit's first form, by name: the row asked «Who gets woken?» beside the note, and the Save asked to pick one
+  //   One that is not running, of which the hub says nothing: the Save says so of it, never «no access»
+  const gone = async (word, runs = true) => {
+    seed(); st.set('channel-reach', CH_RES, { to: [{ ...TEAM, authority: 'draft' }] }, 'user');
+    const P = newPage({ roster: CH_ROSTER.filter((r) => runs || r.id !== 'cid-ada').map((r) => (r.id === 'cid-ada' ? { ...r, groupIds: [], groupNames: [] } : r)), routes: async (url, method, body) => { const a = await routes(url, method, body); if (a && a.conversation) a.conversation.own = { ...a.conversation.own, watchers: a.conversation.own.watchers.map((w) => (w.principal.id === 'cid-ada' ? { ...w, principal: { ...w.principal, name: 'Ada' }, ...(word ? { viaGone: true } : {}) } : w)) }; return a; } });
+    await D.CF.showNotifyDialog(CH_APP, { kind: 'conversation', conv: { adapterId: 'a1', id: 'c1' } });
+    const box = P.shell.dialog, all = (re, cls) => box.all.filter((n) => n._cls.includes(cls) && re.test(textOf(n)) && shown(n)).map(textOf), picks = () => P.pickers.filter((p) => p.o.compact), ada = picks().find((p) => p.selected()[0] === 'agent:cid-ada'), at = ada ? picks().indexOf(ada) : -1;
+    const drawn = (p) => ((p.o.items() || []).find((x) => String(x.key) === p.selected()[0]) || {}).name || 'nobody', notes = () => all(/^Not woken now/, 'chan-warn'), said = () => all(/Ada will be woken/, 'chan-notify-preview'), sent = () => P.posts.filter((q) => /\/watchers$/.test(String(q.url)));
+    const out = { who: ada ? drawn(ada) : 'no row', note: notes(), woken: said().length };
+    if (ada) { ada.pick(['agent:cid-bo']); out.other = notes().length; ada.pick(['agent:cid-ada']); out.back = notes().length; }
+    await saved(P, P.shell.opts.unsaved.save()); out.refused = P.toasts.slice(); out.sent = sent().length;
+    const x = box.all.filter((n) => n._cls.includes('chan-af-rm'))[at]; if (x) x.click(); await saved(P, P.shell.opts.unsaved.save()); out.then = sent().map((q) => (q.body.watchers || []).map((w) => w.principal.id).join()); return out;
+  };
+  const NOTE = 'Not woken now — it was added through a Task Group that no longer covers it.', told = await gone(true), plain = await gone(false), away = await gone(false, false);
+  ok(told.who === 'Ada' && J(told.note) === J([NOTE]) && told.woken === 0 && told.other === 0 && told.back === 1, '(f) a notification no wake reaches names whom it is about, and says why, once; not beside another name picked in its place; nothing there says it will be woken', told);
+  ok(told.refused.length === 1 && /^Ada has no access here/.test(told.refused[0]) && told.sent === 0 && J(told.then) === J(['g-team']), '(f) a Save that still holds it is refused by its name; its row taken away, the others are saved', told);
+  ok(plain.who === 'Ada' && plain.note.length === 0 && plain.woken === 1, '(f) CONTROL: without the hub\'s word the row is drawn by its name, and nothing is said of it', plain);
+  ok(away.who === 'Ada' && away.note.length === 0 && away.refused.length === 1 && /^Ada is not running/.test(away.refused[0]) && away.sent === 0, '(f) one that is not running: nothing is said beside its row, and a Save that holds it says that it is not running, never that it has no access', away);
 }
 
 // ═══ ⑤ machine «Who can use it» ═══════════════════════════════════════════════════════════════════════════════════════

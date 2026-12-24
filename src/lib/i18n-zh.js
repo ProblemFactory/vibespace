@@ -7527,6 +7527,7 @@ export default {
   "numbers past their bounds were kept at the bound": "超出范围的数字已保持在上下限",
   "Nobody is notified here any more": "这里不再通知任何人",
   "{who} is listed twice — one row per agent or group": "{who} 被列了两次 — 每个 agent 或组只能一行",
+  "{who} is not running, so whether a Task Group gives it access here is not known. Nothing was saved — save it again while it runs, or give it access of its own (Grant access…)": "{who} 没有在运行，所以还不知道有没有任务组让它在这里有访问权限。什么都没保存 — 等它运行时再保存，或单独给它访问权限（授权访问…）", // row B-88d0
   "{who} has no access here — grant access first (Grant access…), then notify": "{who} 在这里没有访问权限 — 先授权访问（授权访问…），再设置通知",
   "Whether {who} has access here is not known yet: a Task Group it may be in is still being read, or its folder is on a storage that does not answer. Nothing was saved — save it again once that is read": "还不知道 {who} 在这里有没有访问权限：它可能所属的一个任务组还在读取，或者那个任务组的文件夹所在的存储没有响应。什么都没有保存——读完后请再保存一次",
   "At most {n} rows per list": "每个列表最多 {n} 行",
@@ -8047,6 +8048,7 @@ export default {
   "May reply directly": "可以直接回复",
   "(A digest cannot be capped at 0 — it is read as 1. Set at least 1 to save.)": "（摘要不能把上限设为 0 —— 会按 1 处理。至少设为 1 才能保存。）",
   "This notification's rule is missing from the store — nobody is woken by it until you pick the messages again.": "这条通知的规则已不在存储里 —— 在你重新选定消息之前，它不会唤醒任何人。",
+  "Not woken now — it was added through a Task Group that no longer covers it.": "现在不会被唤醒 —— 它是经由一个任务组加入的，而这个任务组已不再涵盖它。", // row B-88d0
   // lane live-input (2026-09-27): paste + IME into the agent's browser, copy out, the fit chip and the recording chip in plain words
   "Copied in the page — click to copy": "已在网页里复制 — 点这里放进剪贴板",
   "Text was copied in the agent’s browser. It goes on your clipboard only by your own copy key, or by this click — click to copy it.": "agent 的浏览器里复制了文字。只有你自己按的复制键、或这里的一次点击，才会把它放进你的剪贴板 — 点击即可复制。",

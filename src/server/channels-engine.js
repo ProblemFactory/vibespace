@@ -5507,9 +5507,9 @@ function create(deps = {}) {
       // R4: the conversation's OWN two lists (the Grant access / Notify
       // dialogs edit them) and what it inherits from the account and the
       // rules it matches (each grain's own lists)
-      own: { access: own.access.map((r) => accessRowView(r, capsNow)), watchers: own.watchers.map((w) => watcherView(w, t)), except: [...(own.except || [])], watchExcept: [...(own.watchExcept || [])] },   // lane grants-unify: + the members left out
+      own: { access: own.access.map((r) => accessRowView(r, capsNow)), watchers: watcherViews({ kind: 'conversation', holder: en }, own, t), except: [...(own.except || [])], watchExcept: [...(own.watchExcept || [])] },   // lane grants-unify: + the members left out
       eligibleAbove: eligibleAboveView(en),   // lane channel-agent-watch W3: Notify… may name these without a per-chat access row
-      inherits: { account: acct ? grainView(rec, acct, t) : null, patterns: pats.map((pa) => grainView(rec, pa, t)) },
+      inherits: ((o) => ({ account: acct ? grainView(rec, acct, t, o) : null, patterns: pats.map((pa) => grainView(rec, pa, t, o)) }))({ rooms: roomReader(rec.id) }),
       filter: (en.filterId && filterFor(en.filterId)) || null,
       stats: statsView(en, t),
       // lane webhook-l2-ui: the per-path wake budget as the owner reads it (null where the conversation declares none) — the
@@ -5673,6 +5673,7 @@ function create(deps = {}) {
     // withdrawn application credential is `needs-credentials` whatever
     // the token record says (§14.3).
     const auth = caps.authState(rec, t, { adapterState: st });
+    const rooms = roomReader(rec.id);   // row B-88d0: the rooms its lists of the notified ask, each read once for this card
     return {
       id: rec.id, kind: rec.kind, label: rec.label, enabled: rec.enabled !== false, builtin: !!rec.builtin,
       // lane webhook-l1-server: the module's DECLARED facts (the panel's remove / list / reach controls read these)
@@ -5797,9 +5798,9 @@ function create(deps = {}) {
       // rule with its own two lists
       // lane held-except-doors r2 (主开发's acceptance, BLOCKER): a grain holding only exceptions is DRAWN (its 除了 kept from an
       // earlier grant — the dialog shows it and its ✕ names the removal; hidden, every later Save left it out unnamed)
-      accountGrain: !reading && accountGrainOf(rec.id) && (heldRead(accountGrainOf(rec.id)).access.length || heldRead(accountGrainOf(rec.id)).watchers.length || accountGrainOf(rec.id).except.length || accountGrainOf(rec.id).watchExcept.length) ? grainView(rec, accountGrainOf(rec.id), t) : null,   // r5: the one reader
-      assignment: !reading && accountGrainOf(rec.id) && (heldRead(accountGrainOf(rec.id)).access.length || heldRead(accountGrainOf(rec.id)).watchers.length) ? grainView(rec, accountGrainOf(rec.id), t) : null,
-      patterns: reading ? null : patternsOf(rec.id).map((pa) => grainView(rec, pa, t)),
+      accountGrain: !reading && accountGrainOf(rec.id) && (heldRead(accountGrainOf(rec.id)).access.length || heldRead(accountGrainOf(rec.id)).watchers.length || accountGrainOf(rec.id).except.length || accountGrainOf(rec.id).watchExcept.length) ? grainView(rec, accountGrainOf(rec.id), t, { rooms }) : null,   // r5: the one reader
+      assignment: !reading && accountGrainOf(rec.id) && (heldRead(accountGrainOf(rec.id)).access.length || heldRead(accountGrainOf(rec.id)).watchers.length) ? grainView(rec, accountGrainOf(rec.id), t, { rooms }) : null,
+      patterns: reading ? null : patternsOf(rec.id).map((pa) => grainView(rec, pa, t, { rooms })),
       // R4 (B-6acc): the ACCOUNT's sending policy (what a composed message reads, the Grant access dialog's `send` cap)
       policy: policyFor(rec, null),
       // P4: the §21-item-3 proof (a real send's observed sender_type) and the
@@ -14070,7 +14071,7 @@ function create(deps = {}) {
     mayUseFor,   // unit what-it-may-use (channels-access)
     policyFor, authorityCapsFor, healP2, rotationsOf, filterFor, assignmentView, pendingOf, clearCarried, elidedTotal, statsView, wakeLatencyFor,
     accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, accountFactsOf, fanTargets, wakeEffOf,
-    storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherView, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf, convFor,
+    storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherViews, roomReader, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf, convFor,
     stillSees, effectiveForAccount, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest, directoryLists,
     setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, setWatchers, removePattern,
     setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,

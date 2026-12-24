@@ -589,8 +589,18 @@ const assignmentRowsOf = (a) => (a && typeof a === 'object' ? [{ principal: a.pr
 /** THE GRAIN a route writes, off its PATH (r4 — never a body field): the account, a rule (no :pid = a NEW rule, which holds
  *  nothing of its own yet), a conversation. r6: a rule write also says what it PROPOSES (`proposed` — its pattern and access:
  *  a new rule, or a moved pattern, holds the inert wake rows its access would make live); the grain itself stays the path's. */
-const accountGrain = (req) => ({ adapterId: req.params.id, grain: { kind: 'account' } });
-const ruleGrain = (req) => ({ adapterId: req.params.id, grain: { kind: 'pattern', id: req.params.pid || null }, proposed: { pattern: (req.body || {}).pattern, access: listOf(req.body, 'access') } });
+/** row B-88d0: what a write LEAVES of its grain's access, for the wakes below that wake nobody now: the lists it says (one it does not say stays); a removal leaves
+ *  none; one that saves who is notified leaves it as it is (its exceptions are that list's). WHICH write it is its route says, never its body */
+const leavesOf = (req) => {
+  const b = (req && req.body) || {}, at = String((req.route && req.route.path) || '');
+  if (req.method === 'DELETE') return { none: true };
+  if (/\/assignment$/.test(at)) return b.assignment === null ? { none: true } : null;
+  return /\/watchers$/.test(at) ? {} : { access: b.access, ...exceptOf(b) };
+};
+const accountGrain = (req) => ({ adapterId: req.params.id, grain: { kind: 'account' }, proposed: { leaves: leavesOf(req) } });
+// (…and one that saves who is notified, or takes the rule away, proposes neither a pattern nor an access list, whatever its body holds: its writer takes none)
+const writesRule = (req) => req.method !== 'DELETE' && !/\/watchers$/.test(String((req.route && req.route.path) || ''));
+const ruleGrain = (req) => ({ adapterId: req.params.id, grain: { kind: 'pattern', id: req.params.pid || null }, proposed: { ...(writesRule(req) ? { pattern: (req.body || {}).pattern, access: listOf(req.body, 'access') } : {}), leaves: leavesOf(req) } });
 const convGrain = (req) => ({ adapterId: req.params.adapterId, grain: { kind: 'conversation', convId: req.params.convId } });
 /** r6: the account's on / off switch — every wake row stored anywhere on it (turning it back on makes them all live). */
 const switchGrain = (req) => ({ adapterId: req.params.id, grain: { kind: 'adapter' } });
@@ -631,7 +641,7 @@ router.put('/api/channels/adapters/:id/access', async (req, res) => {
     const list = listOf(req.body, 'access');
     if (list === undefined) return bad(res, 400, 'access is required (a list of {principal, authority}; [] removes everyone)', { code: 'bad-request' });
     if (grantsSend(list) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
-    if (wakeRefused(req, res, { ...accountGrain(req), proposed: { access: list, ...exceptOf(req.body) } })) return;   // r8: the write's whole new list — a row whose reach it cannot change is not held by it
+    if (wakeRefused(req, res, { ...accountGrain(req), proposed: { access: list, leaves: leavesOf(req), ...exceptOf(req.body) } })) return;   // r8: the write's whole new list — a row whose reach it cannot change is not held by it
     scopeAnswer(res, await engine().setAccess(req.params.id, { kind: 'account' }, list, { base: req.body.base, ...exceptOf(req.body) }));
   } catch (e) { fail(res, e); }
 });

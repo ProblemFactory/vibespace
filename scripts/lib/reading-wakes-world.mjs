@@ -1,5 +1,5 @@
 // scripts/lib/reading-wakes-world.mjs — THE ONE WORLD of test-task-group-reading-kept and test-task-group-reading-told (row B-96a4, third piece; lane
-// bl-fleet): the channels' real engine over a room of two conversations, what the roster says of each set by hand («its folder is still being read»), what
+// bl-fleet), and of test-notified-by-own-access (row B-88d0): the channels' real engine over a room of two conversations, what the roster says of each set by hand («its folder is still being read»), what
 // the engine hands to them written down, and a patched copy of the engine for each red control. test-task-group-archived-doors, whose section ⑧ the two were
 // until it stood past nine seconds, takes the three small helpers above the world from here.
 import fs from 'node:fs';
@@ -22,7 +22,7 @@ export function cut(of, head, tail, what) {
 }
 /** A scene that is not formed, or a section that cannot go on, is a red by its name, and what comes after it is run all the same: one of them hid all that stood behind it.
  *  `NOTHING` = what such a scene answers: no leg is green over it */
-export const whereOf = (e) => `${String((e && e.message) || e).slice(0, 600)} — at ${[...String((e && e.stack) || '').matchAll(/(?:task-group-[a-z-]+|reading-wakes-world)\.mjs:(\d+)/g)].map((m) => m[1]).join(' < ')}`;
+export const whereOf = (e) => `${String((e && e.message) || e).slice(0, 600)} — at ${[...String((e && e.stack) || '').matchAll(/(?:task-group-[a-z-]+|notified-by-own-access|asleep-wake-held|own-access-world|reading-wakes-world)\.mjs:(\d+)/g)].map((m) => m[1]).join(' < ')}`;
 const NOTHING = new Proxy(function nothing() { }, { get: (_, k) => (k === 'then' ? [''] : k === 'toString' || k === Symbol.toPrimitive ? () => '' : NOTHING), apply: () => NOTHING });
 /** one part of a suite: what throws in it is a red by its name, and its time is said */
 export const sectionOf = (ok, tidy = () => { }) => async (name, run) => { const t = Date.now(); try { await run(); } catch (e) { ok(false, `${name} is run to its end`, whereOf(e)); } finally { tidy(); console.log(`  [${name}: ${Date.now() - t} ms]`); } };

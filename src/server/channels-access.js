@@ -262,7 +262,7 @@ function create(engineCtx) {
    *  the grain, read by the ONE reader the engine fires with»): the holder AS STORED (the overlay — its grants-store rows +
    *  the index holder's settings) through `F.grainAsFired`, with the access above it exactly as the firing path reads it
    *  (`effectiveFor` → `F.effectiveGrants`): an account with its account-scope grants, a rule with the account's access rows
-   *  + those grants, a conversation with every grain above it. → `{access, watchers (in effect), stored (every row, active
+   *  + those grants, a conversation with every grain above it. → `{access, watchers (in effect), fired (the same as a wake asks them), stored (every row, active
    *  or inert), inert, holder, except, watchExcept, grainRes}` (null = no holder). «held» (wakeHeldAt), the grain writer
    *  (setGrain), the dialogs' lists (grainView) and a scope digest's own watcher (storedWatcherFor) read here — never a
    *  narrower view that drops a row (round 4 read a rule without the account's access: a live wake read «not held», and a
@@ -338,21 +338,27 @@ function create(engineCtx) {
   /** Who holds access ABOVE one conversation: the account grain's rows + its grants, every matching rule's rows, and
    *  every visible grant that reaches it (an approved request, a hand-written grant) — `skipOwn` leaves out the
    *  conversation's own access rows (a write replacing them judges by the NEW list). */
-  function convInheritedOf(en, { skipOwn = false, skipAccount = false, skipRule = null } = {}) {
-    const acc = skipAccount ? [] : CG.accessOf(CG.RES.account(en.adapterId));
+  function convInheritedOf(en, { skipOwn = false, skipAccount = false, skipRule = null, as = null } = {}) {
+    // row B-88d0: `as` = the account or one rule above it as a write would leave it ({kind, id, pattern, rows}; no id: a new rule, no pattern: it is gone), read in place of what it holds
+    const acct = as && as.kind === 'account' ? as : null, rule = as && as.kind === 'pattern' ? as : null;
+    const acc = acct ? acct.rows : skipAccount ? [] : CG.accessOf(CG.RES.account(en.adapterId));
     const pats = [];
-    for (const pa of rankedPatternsOf(en.adapterId)) if (pa && pa.pattern && pa.id !== skipRule && F.matchConversation(pa.pattern, convFacts(en)).hit) pats.push(...CG.accessOf(CG.RES.rule(pa.id)));
+    const written = (pa) => !!rule && pa.id === rule.id, hit = (pattern) => !!pattern && F.matchConversation(pattern, convFacts(en)).hit;
+    for (const pa of rankedPatternsOf(en.adapterId)) if (pa && pa.pattern && pa.id !== skipRule && hit(written(pa) ? rule.pattern : pa.pattern)) pats.push(...(written(pa) ? rule.rows : CG.accessOf(CG.RES.rule(pa.id))));
+    if (rule && !rule.id && hit(rule.pattern)) pats.push(...rule.rows);   // a new one stands last
+    if (acct) skipAccount = true; else if (rule) skipRule = rule.id;   // what that grain holds now is no part of the grants either
     const grants = visibleRowsOf(grantsOfConversation(en, undefined, { skipAccount, skipRule }), skipOwn ? { skipOwnScope: { kind: 'conversation', id: en.key } } : {});   // B-1e96: ROWS (the lineage judged), as the page
     return [...pats, ...acc, ...grants];   // cure 3: the store's precedence — a matching rule's rows before the account's
   }
   /** Who holds access above a grain being WRITTEN (setGrain's watcher check): a conversation's ancestors, an account's
-   *  own non-access grants, a rule's account. */
-  function siteInheritedOf(site) {
-    if (site.kind === 'conversation') return site.holder ? convInheritedOf(site.holder, { skipOwn: true }) : [];
+   *  own non-access grants, a rule's account. (`as` = convInheritedOf's) */
+  function siteInheritedOf(site, as = null) {
+    if (site.kind === 'conversation') return site.holder ? convInheritedOf(site.holder, { skipOwn: true, as }) : [];
     const aid = site.rec && site.rec.id;
     // B-1e96: the account's grants as ROWS here too (the lineage judged at an account / rule save, as at a conversation's)
     const acctRows = (skipAccess) => visibleRowsOf(accountScopeGrants(aid).filter((g) => !skipAccess || (g.origin !== 'access' && g.origin !== 'assignment')));
     if (site.kind === 'account') return acctRows(true);
+    if (as && as.kind === 'account') return [...as.rows, ...acctRows(true)];
     return [...CG.accessOf(CG.RES.account(aid)), ...acctRows(false)];
   }
   /** The facts a pattern matches over (PURE input). */
@@ -404,7 +410,7 @@ function create(engineCtx) {
     const e0 = effectiveFor(en, grants, facts);
     if (!e0) return e0;
     // lane notify-rules-r2: a member session's watcher (`via` its group) is RE-JUDGED on every wake — a session that left
-    // the group (or is not running: membership unknown) is not woken; its row stays, inert, until it is a member again
+    // the group (or is not running: membership unknown) is not woken through it; its row stays, inert, until it is a member again
     const hasVia = e0.watchers.some((it) => it && it.watcher && it.watcher.via);
     const anyExcept = CG.hasAnyExcept();
     const members = hasVia || anyExcept ? asRead(membersNow()) : null;
@@ -543,6 +549,97 @@ function create(engineCtx) {
       ...(w.delivery ? { delivery: F.deliveryModeOf(w) } : {}), ...(w.origin === 'agent' ? { origin: 'agent' } : {}),
     };
   }
+  /** row B-88d0: how a notification of a grain stands now (F.watchStands). `g` = the grain as read, `site` = where it is ({kind, holder | rec}, as siteInheritedOf
+   *  takes it). The roster and the rows above are read once a list, and only for one that came by a group; `roster` = the caller's, where it reads more than one list.
+   *  `ask` F.watchVia: by which group */
+  const standsAt = (site, g, roster = membersNow) => { let facts = null; return (w, ask = F.watchStands) => ask(w, g.access, w.via ? facts || (facts = { inherited: siteInheritedOf(site), members: roster(), except: g.except || [], lives: readsHere.lives }) : {}); };
+  /** …so that no wake reaches it? An account's (a rule's) notification whose member is of its group may still be woken in a conversation below, and nothing is said of
+   *  that one: a wake asks the FINEST row of a group, so where a grain below, or another rule, has a row of that group, does that one let its member in; and where no row
+   *  here or above names that group it asks membership alone, so where any row below lets its member read. While its groups are still being read: may that read end so */
+  const goneFrom = (site, g, roster = membersNow, stands = standsAt(site, g, roster), below = {}) => { let finer = null; return (w) => stands(w) === 'gone' && !(site.kind !== 'conversation' && finerRowOf(site, g, w, roster, finer || (finer = finerRows(site, g, below)))); };
+  /** …the same for an answer that is said as a fact (what a person's write did to a wake): of one its own grain leaves out the rooms alone decide, each as a wake asks it, never a rule's
+   *  list taken by itself (the two may share no room, and which of them a room asks first is not told by the list). `every` = the rooms of the account that may differ (roomsToAsk), read once a pass. → true or
+   *  false: woken now or not, however the read of its groups ends; 'away': its agent does not run, so nothing here wakes it now; null: not known (that read decides, or there are more rooms than are asked here) */
+  const wokenFrom = (site, g, roster, rooms, every) => {
+    const stands = standsAt(site, g, roster), rule = site.kind === 'pattern' ? g.holder.id : null; let its = null;
+    return (w) => {
+      const how = stands(w), m = roster().find((x) => x.cid === String(w.principal.id));
+      if (how !== 'gone') return how !== 'unknown' ? true : m ? null : 'away';
+      its = its || (site.kind === 'conversation' ? [] : every().filter((r) => !rule || r.rules.has(rule)));
+      if (!its.length) return false;
+      if (its.length > ROOMS_HELD_MAX) return null;
+      const asked = its.map((r) => rooms(r.en)), rows = asked.flatMap((r) => r.rows);
+      if (!m) return rows.some((r) => r.principal && (r.principal.kind !== 'agent' || pkOf(r.principal) === pkOf(w.principal))) ? 'away' : false;
+      // said as a fact, so each group that lets in or leaves out here is asked BOTH ways while it is read (what only waits for a read takes one that nobody leaves out as let in: GM.readEnds)
+      const decide = [...[String(w.via), ...rows.map(F.groupOfRow).filter(Boolean)].filter((id) => !readsHere.lives || readsHere.lives(id)), ...rows.flatMap(F.outsOfRow)], ends = F.endsOf(m, decide, decide) || [];
+      const wakes = ends.map((x) => asked.some((r) => r.stands(w, rule, x) !== 'gone'));
+      return wakes.length && wakes.every((y) => y === wakes[0]) ? wakes[0] : null;
+    };
+  };
+  /** the rooms of an account that have an access row of their own, by whichever of their three lists (what a person gave, wrote by hand, approved); of a rule: those it matches */
+  function roomsWithRows(aid, rule) {
+    const live = rule ? store.index.live() : {}, keys = new Set(CG.resourcesOf(CG.DOORS.reach, `conversation:${aid}/`).map((res) => res.slice('conversation:'.length).replace(/#(?:user|request)$/, '')));
+    return [...keys].filter((key) => !rule || (live[key] && F.matchConversation(rule, convFacts(live[key])).hit));
+  }
+  /** row B-88d0: ONE ROOM AS A WAKE ASKS IT, as it stands, or as a write of the account's access would leave it (`as`: convInheritedOf's). By the wake's own functions over the
+   *  lists a wake reads (wakeEffOf: effectiveGrants, memberStill, repickRowsOf; then wakeAdmitOf's question, may it read there, by the union of every row), never by a likeness
+   *  of them: which row a room asks first turns on its own rows, on every rule it falls under and on what a person wrote by hand. `rows` = every row that lets anybody read
+   *  there; `stands(w, rule, x)` = how the notification `w` of that rule (null: of the account) stands there for a member `x`, in watchStands' words; 'gone' = no wake; `has(w, rule)` =
+   *  is it the one of its member that is asked there at all. `facts` = the account's own, read once for one synchronous pass (accountFactsOf) */
+  function roomAsRead(en, as = null, facts = null) {
+    const aid = en.adapterId, A = factsFor(facts, aid), grants = grantsOfConversation(en, undefined, { skipAccount: !!as, pre: A }), g = readGrainHolder(aid, 'conversation', en), account = A ? A.account : accountGrainOf(aid);
+    const own = grants.filter((x) => !x.derived && !(x.scope && x.scope.kind === 'adapter')), rows = !as ? visibleRowsOf(grants) : [...visibleRowsOf(own), ...as.rows.map((r) => ({ principal: r.principal, via: 'account', except: r.except || [] })), ...visibleRowsOf(grants.filter((x) => !own.includes(x)))];
+    const e = F.effectiveGrants({ conversation: { access: g.access, watchers: g.stored }, patterns: A ? A.patterns : patternsOf(aid), account: as ? { ...account, access: as.rows } : account }, convFacts(en), { grantKeys: visibleKeysOf(grants), accountKeys: accountGrantKeys(aid, { skipAccess: !!as }) }), access = e ? e.access : [];
+    const itemOf = (w, rule) => (e && e.watchers.find((i) => (rule ? i.source === 'pattern' && i.patternId === rule : i.source === 'account') && pkOf(i.watcher.principal) === pkOf(w.principal))) || null;
+    const stands = (w, rule, x) => {
+      const it = itemOf(w, rule);
+      if (!it || !F.memberStill(it.watcher, [x], { rows: [...access, ...rows], repickRows: F.repickRowsOf(it, access, rows) }) || !F.letsRead(rows, x)) return 'gone';
+      return it.watcher.via ? 'covered' : 'own';
+    };
+    return { rows, stands, has: (w, rule) => !!itemOf(w, rule) };
+  }
+  /** …its rooms for ONE synchronous pass: the account's own facts are read once in it, and each room as it stands once, whichever of its lists asks */
+  function roomReader(aid) {
+    let facts = null; const read = new Map();
+    return (en, as = null) => { facts = facts || accountFactsOf(aid); if (as) return roomAsRead(en, as, facts); if (!read.has(en.key)) read.set(en.key, roomAsRead(en, null, facts)); return read.get(en.key); };
+  }
+  /** …the rooms where a rule's notification (of the rules in `asking`) may be asked otherwise than at its rule: each with an access row or a notification of its own (that one stands
+   *  before a rule's, and may fall silent with the write), and of the others one for each set of two rules or more it falls under that hold rows or notifications. The other rules
+   *  are matched only where one of those matches. No `asking`: the account's own notification is asked too, and one rule is enough to stand before that one */
+  function roomsToAsk(aid, asking = null) {
+    const holds = (pa) => pa.pattern && (pa.access.length > 0 || pa.watchers.length > 0), rules = F.rankPatterns(patternsOf(aid)).filter(holds), first = rules.filter((pa) => !asking || asking.has(pa.id)), meet = asking ? 2 : 1, own = new Set(roomsWithRows(aid)), seen = new Map();
+    for (const en of storingConvs(aid)) own.add(en.key);
+    if ((asking && !first.length) || (rules.length < meet && !own.size)) return [];
+    for (const en of store.index.rowsOf(aid)) {
+      if (!en) continue;
+      const facts = convFacts(en), hit = (pa) => F.matchConversation(pa.pattern, facts).hit;
+      if (asking && !first.some(hit)) continue;
+      const its = rules.filter(hit).map((pa) => pa.id), key = own.has(en.key) ? en.key : its.length >= meet ? its.join('|') : null;
+      if (key && !seen.has(key)) seen.set(key, { key, en, rules: new Set(its) });
+    }
+    return [...seen.values()];
+  }
+  /** what a wake may ask below such a grain: each other rule's access list, apart (whether the two share a room is not asked), and the rooms with an access row of their own (a
+   *  rule's: those it matches), each as a wake asks it. Read once a list of notifications. A list is drawn at every broadcast: past ROOMS_ASKED_MAX such rooms none is read
+   *  (`many`), and nothing is said of the notification; `rooms` = one pass's reader of them */
+  const ROOMS_ASKED_MAX = 60, ROOMS_HELD_MAX = 400;
+  function finerRows(site, g, { rooms = roomReader(site.rec.id) } = {}) {
+    const rule = site.kind === 'pattern' ? g.holder : null, aid = site.rec.id, live = store.index.live();
+    const keys = roomsWithRows(aid, rule && rule.pattern);
+    return { rule: rule && rule.id, site: [...g.access.map((r) => ({ principal: r.principal, except: g.except || [] })), ...siteInheritedOf(site)], many: keys.length > ROOMS_ASKED_MAX, lists: rawPatternsOf(aid).map((pa) => CG.RES.rule(pa.id)).filter((res) => res !== g.grainRes).map((res) => CG.accessOf(res)).filter((rows) => rows.length), rooms: (keys.length > ROOMS_ASKED_MAX ? [] : keys).map((key) => live[key]).filter(Boolean).map((en) => rooms(en)) };
+  }
+  function finerRowOf(site, g, w, roster, finer) {
+    const id = String(w.via), cid = String(w.principal.id), m = roster().find((x) => x.cid === cid);
+    if (!m) return false;
+    if (finer.many) return true;
+    const all = [...finer.site, ...finer.lists.flat(), ...finer.rooms.flatMap((r) => r.rows)], ends = F.endsOf(m, [id, ...all.map(F.groupOfRow).filter(Boolean)], all.flatMap(F.outsOfRow), readsHere.lives);
+    // in a room both rules fall on, by the wake's own judge: the other rule's rows are taken to stand before this grain's (an older rule's do; of a newer one's too little is
+    // said, never too much), and a re-pick is over this grain's (F.repickRowsOf)
+    const byList = (rows, x) => F.memberStill(w, [x], { rows: [...rows, ...finer.site], repickRows: finer.site }) && !!F.letsRead([...rows, ...finer.site], x);
+    return !ends || ends.some((x) => finer.rooms.some((r) => r.stands(w, finer.rule, x) !== 'gone') || finer.lists.some((rows) => byList(rows, x)));
+  }
+  /** a grain's notifications as a dialog draws them, that word on the ones it holds for */
+  const watcherViews = (site, g, t, below) => { const gone = goneFrom(site, g, undefined, undefined, below); return g.watchers.map((w) => ({ ...watcherView(w, t), ...(gone(w) ? { viaGone: true } : {}) })); };
   /** lane channel-agent-watch W3: who may be notified on this conversation WITHOUT an access row of its own — access
    *  above it (the account, a matching rule) or a visible grant here (an approved request); one row per principal. */
   function eligibleAboveView(en) {
@@ -558,10 +655,11 @@ function create(engineCtx) {
   /** A grain's two lists as the card and the dialogs read them, + the FIRST
    *  watcher's (else the first access row's) fields flat beside them — the
    *  pre-split single-assignment shape a legacy reader expects. */
-  function grainView(rec, holder, t = now(), { capsNow = null } = {}) {
+  function grainView(rec, holder, t = now(), { capsNow = null, rooms = undefined } = {}) {
     const g = heldRead(holder);   // r5: the lists a dialog draws = the lists setGrain stamps (the one reader)
     const access = g.access.map((r) => accessRowView(r, capsNow));
-    const watchers = g.watchers.map((w) => watcherView(w, t));
+    const at = /^(account|rule):/.exec(String((holder && holder.grainRes) || ''));   // a conversation's own list is asked where its window is drawn (conversationView)
+    const watchers = at ? watcherViews({ kind: at[1] === 'rule' ? 'pattern' : 'account', rec }, g, t, { rooms }) : g.watchers.map((w) => watcherView(w, t));
     const lead = watchers[0] || null;
     const leadAccess = lead ? access.find((r) => pkOf(r.principal) === pkOf(lead.principal)) : access[0] || null;
     const flat = lead ? { ...lead, authority: leadAccess ? leadAccess.authority : 'draft' } : (leadAccess ? { principal: leadAccess.principal, authority: leadAccess.authority, notify: null, mode: null, stats: ledgerView(null, t) } : {});
@@ -1447,7 +1545,16 @@ function create(engineCtx) {
     // r6 (主开发: the list read account and rule rows raw — an inert rule row listed as live, the inert room row gone): every
     // grain read by THE one reader (`g` = readGrainHolder / grainReadAt); its STORED rows listed, an inert one marked
     const INERT = { conversation: 'inert — no access to this conversation here or above it (its account, a rule) — it fires again only if a person grants it', account: 'inert — no access on the account — it fires again only if a person grants it', pattern: 'inert — no access on the rule or the account — it fires again only if a person grants it' };
-    const rowsOf = (g, kind) => (g ? g.stored : []).filter((w) => w && w.principal && F.rowNames(w, ctx)).map((w) => ({ ...view(w), ...(g.watchers.includes(w) ? {} : { inert: INERT[kind] }) }));
+    // row B-88d0: a row in effect is told as a wake asks it (`via` only where the group decides), and one no wake reaches is no live one
+    const GONE = 'not delivered now — it was set through a Task Group that does not cover you here now — it fires again once that group covers you, or you have access of your own';
+    const rowsOf = (g, site) => {
+      if (!g) return [];
+      const stands = standsAt(site, g), gone = goneFrom(site, g, membersNow, stands);
+      return g.stored.filter((w) => w && w.principal && F.rowNames(w, ctx)).map((w) => {
+        const on = g.watchers.includes(w), dead = !on ? INERT[site.kind] : gone(w) ? GONE : null;
+        return { ...view(on && w.via ? { ...w, via: stands(w, F.watchVia) } : w), ...(dead ? { inert: dead } : {}) };
+      });
+    };
     const askView = (r) => ({ id: r.id, target: r.scope.kind === 'conversation' ? agentId(r.scope.id) : r.scope.id, how: WS.watchHowWords(r.watch), what: WS.watchWhatWords(r.watch), at: r.at, expiresAt: askEndOf(r) });   // r3: its end
     if (ref) {
       const tg = watchTargetOf(ctx, ref);
@@ -1455,7 +1562,7 @@ function create(engineCtx) {
       const scope = tg.key ? { kind: 'conversation', id: tg.key } : { kind: 'adapter', id: tg.adapterId };
       const ask = openWatchRequestsOf(pk).find((r) => r.scope && r.scope.kind === scope.kind && r.scope.id === scope.id);
       const blk = ownWatchBlockOf(scope, CG.grainResource(tg.key ? 'conversation' : 'account', tg.key || tg.adapterId), pk);   // r937 (a)
-      return { ok: true, target: tg.key ? agentId(tg.key) : tg.adapterId, title: tg.key ? agentTitle(tg.en, tg.en.id) : tg.title, grain: tg.grain.kind, rows: rowsOf(grainReadAt(tg.adapterId, tg.grain), tg.grain.kind), request: ask ? askView(ask) : null, removedByUser: blk ? { at: blk.at } : null };
+      return { ok: true, target: tg.key ? agentId(tg.key) : tg.adapterId, title: tg.key ? agentTitle(tg.en, tg.en.id) : tg.title, grain: tg.grain.kind, rows: rowsOf(grainReadAt(tg.adapterId, tg.grain), { kind: tg.grain.kind, holder: tg.en, rec: { id: tg.adapterId } }), request: ask ? askView(ask) : null, removedByUser: blk ? { at: blk.at } : null };
     }
     const out = [];
     const recs = new Map(adapterRecords().adapters.map((r) => [r.id, r]));
@@ -1467,18 +1574,18 @@ function create(engineCtx) {
       // except row on a conversation it NEVER could read, with its id and filter words: an oracle): a conversation is listed
       // only when the agent may read it (the base's gate — the hidden-means-absent rule); its inert rows are marked there
       if (!ACL.canSee(reachFor(ctx, rec, en).level)) continue;
-      for (const r of rowsOf(readGrainHolder(en.adapterId, 'conversation', en), 'conversation')) out.push({ target: agentId(en.key), title: agentTitle(en, en.id), grain: 'conversation', ...r });
+      for (const r of rowsOf(readGrainHolder(en.adapterId, 'conversation', en), { kind: 'conversation', holder: en })) out.push({ target: agentId(en.key), title: agentTitle(en, en.id), grain: 'conversation', ...r });
     }
     for (const adapterId of Object.keys(store.index.table('accountAssignments') || {})) {
       const rec = recs.get(adapterId);
       if (!rec || rec.enabled === false) continue;
-      for (const r of rowsOf(grainReadAt(adapterId, { kind: 'account' }), 'account').filter((x) => !x.inert)) out.push({ target: adapterId, title: rec.label || adapterId, grain: 'account', ...r });   // lane grants-unify: the watchers the watch row lists — r6: the one reader; r8: an inert row here = no access on the account — not one it may read, not listed
+      for (const r of rowsOf(grainReadAt(adapterId, { kind: 'account' }), { kind: 'account', rec }).filter((x) => !x.inert)) out.push({ target: adapterId, title: rec.label || adapterId, grain: 'account', ...r });   // lane grants-unify: the watchers the watch row lists — r6: the one reader; r8: an inert row here = no access on the account — not one it may read, not listed
     }
     for (const id of Object.keys(store.index.table('patternAssignments') || {})) {
       const g = patternById(id);
       const rec = g && recs.get(g.adapterId);
       if (!rec || rec.enabled === false) continue;
-      for (const r of rowsOf(grainReadAt(g.adapterId, { kind: 'pattern', id }), 'pattern').filter((x) => !x.inert)) out.push({ target: null, adapterId: g.adapterId, title: `${rec.label || g.adapterId}: conversations matching ${F.patternSummary(g.pattern)}`, grain: 'pattern', ...r });   // r8: an inert rule row = no access on the rule or the account — not listed
+      for (const r of rowsOf(grainReadAt(g.adapterId, { kind: 'pattern', id }), { kind: 'pattern', rec }).filter((x) => !x.inert)) out.push({ target: null, adapterId: g.adapterId, title: `${rec.label || g.adapterId}: conversations matching ${F.patternSummary(g.pattern)}`, grain: 'pattern', ...r });   // r8: an inert rule row = no access on the rule or the account — not listed
     }
     return { ok: true, watches: out.slice(0, 200), more: Math.max(0, out.length - 200), requests: openWatchRequestsOf(pk).map(askView) };
   }
@@ -3112,8 +3219,12 @@ function create(engineCtx) {
    *  decides, read by the one reader: the ACCOUNT → every wake row of its rules and conversations that is inert (a grant on the
    *  account makes it live) or lives by the account's access rows (a removal there stops it); a RULE → the same over the
    *  conversations its pattern matches; a rule's NEW match (`pattern` proposed — a new rule, a pattern edit) → the inert rows
-   *  there its access (+ the proposed `access`) would make live. → [wakeRowView]. */
-  function wakesBelow(adapterId, grain, { pattern = null, access = null, except } = {}) {
+   *  there its access (+ the proposed `access`) would make live. Row B-88d0: a row in effect that a wake does not count now
+   *  (`asleep`: its member left the group it came by, is left out, or does not run) is held when a wake would count it over
+   *  the rows this write leaves; a rule's, too, where it sleeps in a room only (`inRoom`: that room as a wake asks it). `leaves` = what the write says of its grain's access: its lists ({access, except,
+   *  removeExcept}, absent: as it stands; {}: it touches none), `none`: the grain's access goes with it; not said, or a list
+   *  the writer would refuse: every such row is held. → [wakeRowView]. */
+  function wakesBelow(adapterId, grain, { pattern = null, access = null, except, leaves = null } = {}) {
     const kind = grain && grain.kind;
     if (kind !== 'account' && kind !== 'pattern') return [];
     const covers = (rows) => { const keys = F.eligibleKeys({ access: Array.isArray(rows) ? rows : [] }); return (w) => F.eligibleFor(keys, w.principal, w); };
@@ -3126,7 +3237,40 @@ function create(engineCtx) {
     const out = [];
     // a row the grain's access decides: INERT now (a grant there makes it live) or live now and NOT in effect without that
     // access (`wo` — the same read with it left out: a removal there stops it); a row that lives by another grant is not held
-    const rowsOf = (gk, id, g, wo, pick) => { if (!g) return; const alive = new Set((wo ? wo.watchers : []).map((x) => pkOf(x.principal))); for (const w of wakesIn(g.stored)) { const inert = !g.watchers.includes(w); if (pick(w, inert, !alive.has(pkOf(w.principal)))) out.push(wakeRowView(adapterId, gk, id, g.holder, w, inert)); } };
+    const rowsOf = (gk, id, g, wo, pick) => {
+      if (!g) return;
+      const alive = new Set((wo ? wo.watchers : []).map((x) => pkOf(x.principal))), site = { kind: gk, id, holder: g.holder, rec: { id: adapterId } }, stands = standsAt(site, g, roster), wakes = wakens(site, g);
+      for (const w of wakesIn(g.stored)) {
+        const inert = !g.watchers.includes(w), asleep = !inert && !F.COUNTED_STANDS.includes(stands(w)), itself = asleep && wakes(w), inRoom = !inert && !itself && gk === 'pattern' && !!w.via ? inRooms(id, w) : false;
+        if (pick(w, inert, !alive.has(pkOf(w.principal)), itself || !!inRoom)) out.push(wakeRowView(adapterId, gk, id, g.holder, w, inert || asleep || !!inRoom, inRoom === 'many' ? 'more conversations of its rule have lists of their own, or fall under other rules too, than are asked here, and in one of them this may wake its agent again' : asleep ? 'wakes nobody now: its agent does not run, or no access here is known to cover it' : inRoom ? 'wakes nobody now where a conversation\'s own access, or another rule\'s, leaves its agent out' : null));
+      }
+    };
+    // row B-88d0: this grain as it stands and as the write would leave it, by the writer's own rule (CG.accessAfter)
+    const pa = kind === 'pattern' && grain.id ? patternById(grain.id) : null, pv = pattern ? F.validatePattern(pattern) : null, moved = pv && pv.ok ? pv.pattern : null, list = membersNow(), roster = () => list;
+    const id = kind === 'account' ? adapterId : grain.id || null, res = kind === 'account' ? CG.RES.account(id) : CG.RES.rule(id || '#new'), own = CG.accessOf(res), said = leaves && leaves.access !== undefined ? accessVerdict(leaves.access) : null;
+    const was = { kind, id, pattern: pa ? pa.pattern : null, rows: own }, then = !leaves || (said && !said.ok) ? null : leaves.none ? { ...was, pattern: null, rows: [] } : { ...was, pattern: moved || was.pattern, rows: CG.accessAfter(res, { ...leaves, access: said ? said.access : own }) };
+    // …and does it wake one that sleeps there (F.wouldWake)
+    const kept = new Map(), wakens = (site, g) => {
+      let over = null;
+      return (w) => {
+        if (!then) return true;
+        const [before, after] = over || (over = [siteInheritedOf(site, was), siteInheritedOf(site, then)]);
+        return F.wouldWake(w, g.access, { was: before, then: after, except: g.except || [], members: list, lives: readsHere.lives, kept });
+      };
+    };
+    // …or one that sleeps in a room of its rule only: each room is asked by the wake's own functions, over its lists as they are and as the write leaves the account's (roomAsRead);
+    // a write that leaves the account's rows as they are moves none. More than ROOMS_HELD_MAX of them for one rule: it may ('many'), and it is held
+    let rooms = null; const readRoom = roomReader(adapterId), unmoved = !!then && JSON.stringify(then.rows) === JSON.stringify(was.rows);
+    const inRooms = (rule, w) => {
+      if (unmoved) return false;
+      const its = (rooms || (rooms = roomsToAsk(adapterId, new Set(patternsOf(adapterId).filter((p) => p.watchers.some((x) => x && x.via)).map((p) => p.id))))).filter((r) => r.rules.has(rule));
+      return its.length > ROOMS_HELD_MAX ? 'many' : its.some((r) => {
+        const now0 = readRoom(r.en), m = list.find((x) => x.cid === String(w.principal.id));
+        if (!then) return !!m && now0.stands(w, rule, m) === 'gone';
+        const after = r.after || (r.after = readRoom(r.en, then));
+        return F.wouldWake(w, [], { was: now0.rows, then: after.rows, members: list, lives: readsHere.lives, kept, at: `${rule} ${r.key}`, stands: { was: (x) => now0.stands(w, rule, x), then: (x) => after.stands(w, rule, x), turned: now0.has(w, rule) !== after.has(w, rule) } });
+      });
+    };
     if (kind === 'account') {
       // r8 (the acceptance: one inert conversation wake for Worker made a bare account write that only ADDED a third agent
       // 403): a write that names the account's whole NEW access list (`access` — the access route) holds a row only when it
@@ -3134,26 +3278,22 @@ function create(engineCtx) {
       // covers its principal). A write that does not say its list, or that changes the account's exceptions, stays
       // fail-closed: every row whose state the account's access decides
       const next = Array.isArray(access) && except === undefined && stored ? covers(stored) : null;
-      const pick = (w, inert, solely) => (next ? (inert && next(w)) || (solely && !inert && !next(w)) : inert || solely);
+      const pick = (w, inert, solely, wakes) => wakes || (next ? (inert && next(w)) || (solely && !inert && !next(w)) : inert || solely);
       for (const pa of rawPatternsOf(adapterId)) { const h = patternById(pa.id); rowsOf('pattern', pa.id, readGrainHolder(adapterId, 'pattern', h), readGrainHolder(adapterId, 'pattern', h, { without: { account: true } }), pick); }
       for (const en of storingConvs(adapterId)) rowsOf('conversation', en.id, readGrainHolder(adapterId, 'conversation', en), readGrainHolder(adapterId, 'conversation', en, { without: { account: true } }), pick);
       return out;
     }
-    const pa = grain.id ? patternById(grain.id) : null;
     if (grain.id && (!pa || pa.adapterId !== adapterId)) return [];
-    const pv = pattern ? F.validatePattern(pattern) : null;
-    const moved = pv && pv.ok ? pv.pattern : null;
-    const own = pa ? CG.accessOf(CG.RES.rule(pa.id)) : [];
     const would = stored ? covers([...own, ...stored]) : () => true;
     for (const en of storingConvs(adapterId)) {
       const facts = convFacts(en);
       const now0 = !!(pa && pa.pattern && F.matchConversation(pa.pattern, facts).hit);
-      const then = !!(moved && F.matchConversation(moved, facts).hit);
-      if (!now0 && !then) continue;
+      const hits = !!(moved && F.matchConversation(moved, facts).hit);
+      if (!now0 && !hits) continue;
       // matched now: an inert row (a grant on the rule makes it live) or one that lives by the rule alone; a NEW match (a new
       // rule, a moved pattern): an inert row its access (+ the proposed) would make live
       rowsOf('conversation', en.id, readGrainHolder(adapterId, 'conversation', en), pa ? readGrainHolder(adapterId, 'conversation', en, { without: { rule: pa.id } }) : null,
-        (w, inert, solely) => (now0 && (inert || solely)) || (then && inert && would(w)));
+        (w, inert, solely, wakes) => wakes || (now0 && (inert || solely)) || (hits && inert && would(w)));
     }
     return out;
   }
@@ -3221,8 +3361,8 @@ function create(engineCtx) {
   }
   /** r6: every stored wake row of an account and whether it is in effect NOW (the one reader) — a write's before / after. */
   function wakeRowsNow(adapterId) {
-    const m = new Map();
-    const add = (kind, id, g) => { if (g) for (const w of wakesIn(g.stored)) m.set(`${g.grainRes || kind + ':' + id}|${pkOf(w.principal)}`, { kind, id, holder: g.holder, w, live: g.watchers.includes(w) }); };
+    const m = new Map(), list = membersNow(), roster = () => list, rooms = roomReader(adapterId); let its = null; const every = () => its || (its = roomsToAsk(adapterId));
+    const add = (kind, id, g) => { if (!g) return; const woken = wokenFrom({ kind, holder: g.holder, rec: { id: adapterId } }, g, roster, rooms, every); for (const w of wakesIn(g.stored)) m.set(`${g.grainRes || kind + ':' + id}|${pkOf(w.principal)}`, { kind, id, holder: g.holder, w, live: g.watchers.includes(w) && woken(w) }); };   // row B-88d0: one no wake reaches is no live one; what wokenFrom does not know stays as it says it
     add('account', adapterId, grainReadAt(adapterId, { kind: 'account' }));
     for (const pa of rawPatternsOf(adapterId)) add('pattern', pa.id, grainReadAt(adapterId, { kind: 'pattern', id: pa.id }));
     for (const en of storingConvs(adapterId)) add('conversation', en.id, readGrainHolder(adapterId, 'conversation', en));
@@ -3235,7 +3375,7 @@ function create(engineCtx) {
     const reactivated = [], madeInert = [];
     for (const [k, b] of before) {
       const a = after.get(k);
-      if (!a || a.live === b.live) continue;
+      if (!a || !(a.live === true ? b.live === false : a.live === false && (b.live === true || b.live === 'away'))) continue;   // «live again» of a known change alone; one whose agent is away is inert now where nothing covers it any more; what is not known: nothing is said
       // r9: the answer carries the BELTED words only — the caller may be no person (a bare write the gate let through)
       const v = wakeRowView(adapterId, a.kind, a.id, a.holder, a.w, !a.live, a.live ? 'is live again' : 'is inert now');
       (a.live ? reactivated : madeInert).push({ grain: v.grain, id: v.id, principal: v.principal, inert: v.inert, words: v.agentWords, agentWords: v.agentWords });
@@ -3939,7 +4079,7 @@ function create(engineCtx) {
       const en = store.index.peek(site.key);
       const g = convGrainOf(en);
       const capsNow = authorityCapsFor(rec, en, t);
-      return { grain: { kind: 'conversation', id: site.key }, access: g.access.map((r) => accessRowView(r, capsNow)), watchers: g.watchers.map((w) => watcherView(w, t)), except: [...(g.except || [])], watchExcept: [...(g.watchExcept || [])], assignment: assignmentView(rec, en, t) };
+      return { grain: { kind: 'conversation', id: site.key }, access: g.access.map((r) => accessRowView(r, capsNow)), watchers: watcherViews({ kind: 'conversation', holder: en }, g, t), except: [...(g.except || [])], watchExcept: [...(g.watchExcept || [])], assignment: assignmentView(rec, en, t) };
     }
     const holder = site.kind === 'account' ? accountGrainOf(rec.id) : patternById(site.id);
     const v = holder ? grainView(rec, holder, t) : null;
@@ -4409,7 +4549,7 @@ function create(engineCtx) {
     mayUseFor,   // unit what-it-may-use
     policyFor, policyRequiresReview, authorityCapsFor, healP2, rotationsOf, filterFor, assignmentView, pendingOf, clearCarried, elidedTotal,
     statsView, wakeLatencyFor, accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, accountFactsOf, fanTargets,
-    wakeEffOf, storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherView, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf,
+    wakeEffOf, storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherViews, roomReader, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf,
     convFor, stillSees, effectiveForAccount, accountScopeGrants, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest,
     directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, setWatchers,
     removePattern, setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,

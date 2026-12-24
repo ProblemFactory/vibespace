@@ -641,6 +641,10 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "finerRows": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "grainActsOwed": {
     "n": 1,
     "kind": "paused-road"
@@ -786,6 +790,14 @@
     "kind": "paused-road"
    },
    "resurfacePointers": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "roomsToAsk": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "roomsWithRows": {
     "n": 1,
     "kind": "paused-road"
    },

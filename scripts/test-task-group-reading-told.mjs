@@ -163,7 +163,7 @@ await sectionOf(ok)('what is kept is judged', async () => {
 
   // the person picks a conversation to be woken, whose way in is an archived group still being read
   const pick = async (ENG, shut) => room(far1(), async (r) => { const s = await r.eng.setGrain(FEED, { kind: 'conversation', convId: ROOM }, { access: [{ principal: g(CREW), authority: 'draft' }], watchers: [{ principal: { kind: 'agent', id: 'conv-far', name: 'far' }, notify: 'wake' }] }); return s.ok ? 'saved' : `${s.code} ${s.why || ''}`.trim(); }, { ENG, watchers: false, more: { groupsNow: (ids) => ({ ids: ids.map((id) => (shut ? GM.markOut(id) : id)), inherited: [] }) } });
-  const chosen1 = [await pick(undefined, false), await pick(undefined, true)], CHOSEN = await pick(familyWith('lives: readsHere.lives', 'lives: null', 'the save does not ask whether it lives'), true);
+  const chosen1 = [await pick(undefined, false), await pick(undefined, true)], CHOSEN = await pick(familyWith('cur.except, lives: readsHere.lives', 'cur.except, lives: null', 'the save does not ask whether it lives'), true);
   ok(chosen1.join() === 'watcher-needs-access groups-reading,watcher-needs-access' && CHOSEN === 'watcher-needs-access groups-reading', 'a conversation picked to be woken through a group that is still being read: «not known yet» for a living group, «no access» for an archived one; RED (not asked): «save it again later», which will never do', { chosen1, CHOSEN });
 
   // a decision on a draft, while it is not known whether its writer still has the room

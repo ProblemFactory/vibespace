@@ -189,6 +189,7 @@ export function routeErrorText(r, { fallback = null, ruleLabel = (k) => k } = {}
     case 'grain-changed': return t('The list changed since this dialog opened — open it again to see it as it is now; nothing was saved');
     case 'policy-changed': return t('The sending policy changed while this dialog was open (another window, or the other door) — here it is as it is now; nothing was saved');
     case 'watcher-needs-access': if (r.why === 'groups-reading') return t('Whether {who} has access here is not known yet: a Task Group it may be in is still being read, or its folder is on a storage that does not answer. Nothing was saved — save it again once that is read', { who: principalText(r.principal) });   // row B-96a4
+      if (r.why === 'not-running') return t('{who} is not running, so whether a Task Group gives it access here is not known. Nothing was saved — save it again while it runs, or give it access of its own (Grant access…)', { who: principalText(r.principal) });   // row B-88d0
       return t('{who} has no access here — grant access first (Grant access…), then notify', { who: principalText(r.principal) });
     case 'too-many-rows': return t('At most {n} rows per list', { n: Number(r.max) || 16 });
     case 'compose-not-available': return t('This account cannot start a new conversation — reply inside an existing one');

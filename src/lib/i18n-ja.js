@@ -7526,6 +7526,7 @@ export default {
   "numbers past their bounds were kept at the bound": "範囲外の数値は上限・下限に合わせました",
   "Nobody is notified here any more": "ここでは誰にも通知しなくなりました",
   "{who} is listed twice — one row per agent or group": "{who} が 2 回指定されています — エージェントまたはグループごとに 1 行です",
+  "{who} is not running, so whether a Task Group gives it access here is not known. Nothing was saved — save it again while it runs, or give it access of its own (Grant access…)": "{who} は実行中ではないため、タスクグループを通じてここにアクセスできるかはまだ分かりません。何も保存されていません — 実行中にもう一度保存するか、個別にアクセスを許可してください（アクセスを許可…）", // row B-88d0
   "{who} has no access here — grant access first (Grant access…), then notify": "{who} にはここでのアクセス権がありません — 先にアクセスを許可（アクセスを許可…）してから通知を設定してください",
   "Whether {who} has access here is not known yet: a Task Group it may be in is still being read, or its folder is on a storage that does not answer. Nothing was saved — save it again once that is read": "{who} にここでのアクセス権があるかはまだ分かりません：所属しているかもしれないタスクグループをまだ読み込んでいるか、そのフォルダーがあるストレージが応答していません。何も保存していません。読み込みが終わってからもう一度保存してください",
   "At most {n} rows per list": "リストごとに最大 {n} 行です",
@@ -8046,6 +8047,7 @@ export default {
   "May reply directly": "直接返信できる",
   "(A digest cannot be capped at 0 — it is read as 1. Set at least 1 to save.)": "（ダイジェストの上限は 0 にできません — 1 として扱われます。保存するには 1 以上にしてください。）",
   "This notification's rule is missing from the store — nobody is woken by it until you pick the messages again.": "この通知のルールは保存データにありません — メッセージを選び直すまで、誰も起こされません。",
+  "Not woken now — it was added through a Task Group that no longer covers it.": "今は起こされません — タスクグループを通じて追加されましたが、そのタスクグループはもうこれを対象にしていません。", // row B-88d0
   // lane live-input (2026-09-27): paste + IME into the agent's browser, copy out, the fit chip and the recording chip in plain words
   "Copied in the page — click to copy": "ページでコピーしました — クリックしてクリップボードへ",
   "Text was copied in the agent’s browser. It goes on your clipboard only by your own copy key, or by this click — click to copy it.": "エージェントのブラウザでテキストがコピーされました。あなた自身のコピーキーか、このクリックでのみクリップボードに入ります — クリックしてコピーしてください。",
