@@ -63,7 +63,8 @@ function bodyOfWords(words, now) {
     ...(flags.vault ? { vault: flags.vault === true ? [''] : flags.vault } : {}),
   };
   const body = { kind: schedule ? 'cron' : flags['keep-up'] ? 'service' : 'task', name: flags.name, schedule, access: { view: flags.view || 'group', control: flags.control || 'session' },
-    ...(flags['may-read'] !== undefined ? { mayRead: flags['may-read'] === true ? '' : flags['may-read'] } : {}), ...(schedule ? { action: { type: 'spawn-task', task } } : task) };
+    ...(flags['may-read'] !== undefined ? { mayRead: flags['may-read'] === true ? '' : flags['may-read'] } : {}), ...(schedule ? {} : task) };
+  if (schedule) body.action = { type: 'spawn-task', task };   // (spelled as the tool spells it: a schedule's task, never a For-you item's action)
   return { body, about: !!(when && when.about), cwd: typeof flags.cwd === 'string' && flags.cwd ? flags.cwd : null };
 }
 
