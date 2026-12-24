@@ -21,12 +21,13 @@ const engX = (from, to, why, name) => M.load('src/server/usage-pool-engine.js', 
 console.log('— a press with the pool\'s plain restart ahead of it');
 // (主开发 r16801 (S1)) THE POOL's PLAIN RESTART STANDS AHEAD, in the hub's line (its own member at the wall, another took it): the queue lets the press go for it.
 // Refused at its turn, that restart is nobody's answer to a press: the press is asked again there, judged from the top, or its conversation says so — once
-const plain = async ({ engM = null, refuse = 'hour-cap', walled = true, twin = false, all = false, none = false, late = false, unread = null } = {}) => {
+const plain = async ({ engM = null, refuse = 'hour-cap', walled = true, twin = false, all = false, none = false, late = false, unread = null, pinned = false } = {}) => {
   const road = hubRoad(), sid = nextSid(), w = world({ ...(engM ? { engM } : {}), bHealthy: true, road, landingMs: 40 }), G = w.eng.spendGuard, asked = []; road.w = w;
   const s = w.mk(sid); s.clients = new Map(); w.am.updatePool(w.P, { hot: false }); if (unread) s._heldPoolMember = w.A;   // its process holds the member it was started on
   G.authorize = (o) => (asked.push(o.reason) === 1 && unread !== 'place' ? { ok: false, why: refuse } : { ok: true }); G.note = G.release = () => { };
   const open = road.shut(), lineOf = () => { const l = road.line.state(); return l.running + l.waiting; }; await w.pass();
   if (!(s._heldRestartAskedAt > 0) || lineOf() !== 1) throw new Error('NOT FORMED: the pool\'s plain restart of it stands in the hub\'s line');
+  if (pinned) { w.am.ensureSessionPoolLink(w.P, sid, w.A, { why: 'test' }); s._poolPin = { memberId: w.B, at: Date.now() }; }   // its link names the one at the wall again; the person pinned it to the other
   // another page, which has not heard of a press: its ask is answered, or stands for other conversations alone
   const gone = () => w.mute(() => w.eng.answerCrossProviderAsk('ask-gone', { answer: 'once', sid })), others = () => w.mute(() => w.eng.answerFallbackAsk({ askId: 'ask-others', key: w.P + ':' + ds.id, poolId: w.P, pv: ds.id, sids: new Map([['cw-other', Date.now()]]), todoId: null, n: 1 }, 'once', Date.now(), { sid }));
   const press = () => (all ? w.mute(() => w.eng.answerFallbackAsk({ askId: 'ask-all', key: w.P + ':' + ds.id, poolId: w.P, pv: ds.id, sids: new Map([[sid, Date.now()]]), todoId: null, n: 1 }, 'once')) : pressAt(w, sid));
@@ -50,6 +51,9 @@ ok(goes(pl), '(r16801) «Move to» while the pool\'s own restart of the conversa
 ok(eq(pl.before.map((r) => r.status), [400, 409]) && pl.after.every((r) => alreadyTo(r, pl.B, 'Member B')) && pl.later === 400, '(r16801) …and pressed on a second page that has not heard of it, its ask answered or standing for others alone: told the same, where the same press before the first was refused by name, and is behind a restart that answers for no press noted before it', { before: pl.before, after: pl.after, later: pl.later });
 ok(goes(plL), '(r16801) …and refused for the spend ledger\'s write, which holds that restart without a word: the press asks the guard itself and goes on, one move', plL);
 ok(alreadyTo(plN.door, plN.B, 'Member B') && plN.asked === 1 && plN.gone === 0 && plN.notMade === 1, '(r16801) …and with a member that can take it by then, the press has nothing to move for: the conversation says so, once', plN);
+const plG = await plain({ pinned: true }), plGX = await plain({ pinned: true, engM: engX('pinLands(s._accountId, {}, s, now) || linkMemberOf(s, told)', 'linkMemberOf(s, told)', 'a place that asks no pin', 'engine-press-way-asks-no-pin') });
+ok(goes(plG), 'B-3fc9: …and where a person pinned the conversation to an account of the pool, that restart goes there, and so says the door', plG);
+ok(plGX.door.already === 1 && plGX.door.toLabel === 'Member A', 'CONTROL (loaded, run): an engine copy that asks no pin names the member its link names, where that restart does not go ⇒ RED', plGX);
 const unsaid = (r, asked) => placeUnsaid(r.door) && eq(r.before.map((x) => x.status), [400, 409]) && r.after.length === 2 && r.after.every(placeUnsaid) && r.later === 400 && r.asked === asked && r.gone === 1 && eq(r.own, [true]) && r.notMade === 0;
 const plR = await plain({ unread: 'press', late: true }), plRP = await plain({ unread: 'place', late: true }), plRW = await plain({ unread: 'press', all: true });
 const plRN = await plain({ unread: 'press', late: true, engM: engX('  return { to };\n', '  return to && { to };\n', 'a place not known read as nothing on its way', 'engine-press-place-unknown-is-none') });

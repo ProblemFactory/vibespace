@@ -304,8 +304,7 @@ export const ROWS = Object.freeze([
   ['pinLands', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],   // …the same two, read again at its start in the line
   ['besidePin', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],   // …
   ['pinLands', 'src/server/usage-pool-engine.js', 'requestHeldRestart', 'pool', 1],   // …the held road's target
-  ['pinLands', 'src/server/usage-pool-engine.js', 'askRestartsAtLanding', 'pool', 1],   // …of one held for the spend ledger
-  ['pinLands', 'src/server/usage-pool-engine.js', 'askRestartsOwed', 'pool', 1],   // …of one that was not made
+  ['pinLands', 'src/server/usage-pool-engine.js', 'notePoolAuthFailure', 'pool', 1],   // …the place the notice of a failed sign-in names
   ['pinLands', 'src/server/usage-pool-engine.js', 'notMade', 'pool', 1],   // …the place its line names
   ['pinLands', 'src/server/usage-pool-engine.js', 'wayNow', 'pool', 1],   // …the place the door's words name
   ['pinLands', 'src/server/usage-pool-engine.js', 'terminalMovePlan', 'pool', 1],   // …the place a terminal's confirm names

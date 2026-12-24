@@ -4746,7 +4746,7 @@ function requestHeldRestart(session, now = Date.now()) {
     if (!held) return false;
     const bsid = session.claudeSessionId || session.backendSessionId || null;
     // (r5961 (b)) THE MOVE's OWN TARGET AND ITS MODEL: a cross move's carry (where its resume lands, the model it chose), else the link now
-    const carry = bsid ? _crossPlacementOwed.get(String(bsid)) : null, live = carry && carry.poolId === poolId && now - carry.at <= CROSS_CARRY_MS ? carry : null;
+    const carry = bsid ? _crossPlacementOwed.get(String(bsid)) : null, live = carry && carry.poolId === poolId && now - carry.at <= CROSS_CARRY_MS && !(carry.restart && !carry.model && carry.to === held) ? carry : null;   // …but a plain restart's that it is on already says no way out of it: that one landed on a pin, which is spent now (B-3fc9)
     const told = {}, cur = (live && live.to) || linkMemberOf(session, told);   // B-b189 (r16772 (C2)): the link's own answer — never the pool's default in the place of one that did not read
     if (cur) session._heldLinkSaid = false;   // …said once, until its link says again
     else if (!session._heldLinkSaid && linkLost(told, poolId)) { session._heldLinkSaid = true; console.log(`[pool] ${session._webuiId}: holds ${held}'s login, and ${payerWords({ cause: told.why, code: told.code, own: told.own })} — no restart asked, nothing ended; asked again at its next refusal`); }
@@ -4839,27 +4839,29 @@ const thereAlready = (poolId, t, s) => { if (!plainRestart(t) || t.model || !s |
 const passAsks = (poolId, t, s) => !plainRestart(t) || t.byPass === true || (!!s && !s.host && outsidePool(poolId, s, heldPoolMemberFor(s, poolId)));
 /** WHERE A PERSON's PIN TAKES A PLAIN RESTART (row B-3fc9, 主开发 r17311) → the pinned member, or null. A pin made where the pool cannot re-point the conversation at once «moves there at its next restart», and
  *  this is that restart: it lands on the pin, is judged and counted there, and its resume's carry names it, never the link's member of the moment. Null for a move of its own (it hands a go or a model: one that
- *  meets a pin made since is not made, applyCrossMove), and for a pin that cannot take the conversation now: it cannot serve it (memberCanServe, the pin's own judgement), a restart onto it would be refused for
- *  what it bills, it is another provider's (that is a move with a line of its own), or the pool keeps it aside (`_pinAside`). Then the restart lands where the pool put it, and the pin stays for the next. What the
+ *  meets a pin made since is not made, applyCrossMove), and for a pin that cannot take the conversation now: it cannot serve it (memberCanServe, the pin's own judgement; and its sign-in did not fail just
+ *  now, which that judgement passes over where every member's did), a restart onto it would be refused for
+ *  what it bills, it is another provider's (that is a move with a line of its own), nobody can say whose provider the conversation is on, or the pool keeps it aside (`_pinAside`). Then the restart lands where the pool put it, and the pin stays for the next. What the
  *  guard says of the pin is asked after that, by the door and by the hub's start: refused there, it lands where the pool put it too */
 const _pinAside = new Map();   // conversation id → the `at` of a pin the pool put it beside, because that one could not take it. The pin may serve again with too little back to be returned to: a restart that comes later leaves it where it was put (and where it was said to run), until the pass finds the pin fit
 const asideKey = (s) => require('../claude-lock-capture.js').addressableId(s);   // …by an id of its own: a fork that waits for its first message shows its source's, and the source's note is not its to write or to clear
 /** …the note, where the pool put it on `to`: a member taken out, a hold, the pass. (A process that holds its member for its life has none: no pass finds its pin fit again) */
 const keepAside = (poolId, s, to) => { const c = asideKey(s), pin = poolPinOf(s, poolId); if (!c || !pin || pin.memberId === to) return; _pinAside.delete(c); _pinAside.set(c, pin.at); while (_pinAside.size > 4096) _pinAside.delete(_pinAside.keys().next().value); };
-/** …and where the pool put it, for a pin the guard refuses: null where that is no other place, the member its process holds (a restart for nothing), or one that was taken out or cannot serve it */
+/** …and where the pool put it, for a pin the guard refuses: null where that is no other place, the member its process holds (a restart for nothing), nor, for one that is asked again, the member its process reads by itself; or one that was taken out or cannot serve it */
 function besidePin(poolId, t, s, pin, now = Date.now()) {
   const to = t.to && t.to !== pin ? t.to : linkMemberOf(s), listed = poolMembershipOf(poolId);
-  return to && to !== pin && to !== heldPoolMemberFor(s, poolId) && (!listed || listed.includes(to)) && memberCanServe(poolId, to, s, s._webuiId, now) ? to : null;
+  return to && to !== pin && to !== heldPoolMemberFor(s, poolId) && !(t.again && thereAlready(poolId, { ...t, to }, s)) && (!listed || listed.includes(to)) && memberCanServe(poolId, to, s, s._webuiId, now) ? to : null;
 }
 function pinLands(poolId, t, s, now = Date.now()) {
   const pin = s && !s.host && plainRestart(t) && !t.model ? poolPinOf(s, poolId) : null; if (!pin || _pinAside.get(asideKey(s)) === pin.at) return null;
   const to = pin.memberId, at = t.to || linkMemberOf(s) || heldPoolMemberFor(s, poolId), of = poolProviderOf(accounts.get(poolId));
-  if ((at && !sameProvider(of(at), of(to))) || !memberCanServe(poolId, to, s, s._webuiId, now)) return null;
+  if (!at || !sameProvider(of(at), of(to)) || memberAuthFailed(to) || !memberCanServe(poolId, to, s, s._webuiId, now)) return null;
   return pinAllPaysOf(to) === 'overage' && serverSetting('spend.allowOverageTurns') !== true ? null : to;
 }
 const poolStands = (poolId) => (accounts.get(poolId) || {}).type === 'pooled';   // a pool a person removed asks and makes no restart: its conversations keep working as they are
 // each refusal code of the ceiling → its own wait words (never an English reason inside another language's sentence)
 const RESTART_WAIT_OF = Object.freeze({ 'hour-cap': 'waitsHour', 'day-cap': 'waitsDay', 'instance-cap': 'waitsDay', 'overage-in-use': 'waitsOverage', 'identity-cannot-serve': 'waitsCannotServe', 'spend-control-reached': 'waitsCannotServe', 'pool-waits': 'waitsPool', 'reading-unread': 'waitsRead' });
+const refusesAccount = (av) => !!av && av.why !== 'instance-cap' && !!RESTART_WAIT_OF[av.why];   // B-3fc9: a refusal of THIS account, which another could pass: never one of the whole instance's, nor of what could not be read
 // THE DOOR's OWN LINE (主开发 r5810 / r5913): a wait put into the live conversation (its card, held for a page that opens it later) and the
 // hub's notice in the page's language — ONCE per episode (a new episode is a new key); a restart OWED to the resumed conversation (said
 // only by the process the restart started, with its notice then: feedOwedCrossLine); nothing goes to For you.
@@ -4906,7 +4908,7 @@ function askRestartsAtLanding() {
     const s = activeSessions.get(t.serverId);
     if (cross || !s || (s.claudeSessionId || s.backendSessionId || null) !== t.backendSessionId) continue;   // ended, or its window holds another conversation now (a /clear)
     if (!poolStands(poolId)) continue;
-    const told = {}, landsNow = t.model ? t.to : pinLands(poolId, t, s) || (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // B-b189: a link that does not say hands no member — it waits there by its own word
+    const told = {}, landsNow = t.model ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // B-b189: a link that does not say hands no member — it waits there by its own word
     if (landsNow && heldPoolMemberFor(s, poolId) === landsNow) continue;   // its link came back to the member it holds: nothing to restart
     try { sendColdRestart(poolId, [{ ...t, to: landsNow }]); } catch (e) { console.warn(`[pool] restart ${poolId}/${t.serverId}: asked at the spend ledger's landing, it threw: ${(e && e.code) || (e && e.name) || 'error'}`); }
   }
@@ -4976,7 +4978,7 @@ function askRestartsOwed(now = Date.now()) {
     if (here && (inTurnOf(s) || restartInFlight(s, now) || _fbInFlight.has(sid) || _fbQueue.has(sid) || restsNow(sid, s, now))) continue;
     _restartsOwed.delete(sid);
     if (!here) continue;   // ended, its pool removed, or its window holds another conversation now
-    const told = {}, landsNow = t.model ? t.to : pinLands(poolId, t, s) || (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // …by the rule of a landing (askRestartsAtLanding, B-b189): where its link does not say, nobody is named and it waits by that word; a pin that can serve goes before the link, as at the door (B-3fc9)
+    const told = {}, landsNow = t.model ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // …by the rule of a landing (askRestartsAtLanding, B-b189): where its link does not say, nobody is named and it waits by that word. By the LINK alone, in both: whether anything is still owed is no pin's to say, for a pin restarts nothing by itself; what is asked again lands on it at the door (B-3fc9)
     if (landsNow && landsNow === heldPoolMemberFor(s, poolId)) continue;   // its link came back to the member it holds: nothing to restart
     if (thereAlready(poolId, { ...t, to: landsNow }, s) && !(turn && !switchesHot(poolId))) continue;   // nor of a process that reads its link: a pool set to restart at every switch still restarts the one that gave way to a turn
     try { sendColdRestart(poolId, [{ ...t, to: landsNow, again: true }], now); } catch (e) { console.warn(`[pool] restart ${poolId}/${sid}: asked again, it threw: ${(e && e.code) || (e && e.name) || 'error'}`); }
@@ -5186,7 +5188,7 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
   fresh.splice(0, fresh.length, ...fresh.flatMap((t) => {   // B-3fc9: a person's pin that can serve is where a plain one goes, from here on: its look, its judging, its count, its carry and its words
     const s = activeSessions.get(t.serverId), pin = pinLands(poolId, t, s, now); if (!pin) return [t];
     if (heldPoolMemberFor(s, poolId) === pin) { console.log(`[pool] restart ${poolId}/${t.serverId}: not asked — its process is with ${pin}, the member a person pinned it to`); return []; }
-    const onPin = { ...t, to: pin }, other = besidePin(poolId, t, s, pin, now); if (other) asAsked.set(onPin, { ...t, to: other });
+    const onPin = { ...t, to: pin }, other = isPress(pressed) ? null : besidePin(poolId, t, s, pin, now); if (other) asAsked.set(onPin, { ...t, to: other });   // under a press the refusal is said by name: a person moves it to no other place than the one they read
     return [onPin];
   }));
   for (const t of fresh) {
@@ -5219,7 +5221,7 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     if (page) {   // the page that has it open keeps its own restart — counted when that page makes it (a press's: attended)
       let av = null;
       try { av = spendGuard.authorize({ reason: paid.spendReason, session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }
-      if ((!av || !av.ok) && asAsked.has(t)) { console.log(`[pool] restart ${poolId}/${t.serverId}: a person pinned it to ${t.to}, which takes no restart now (${(av && av.why) || 'refused'}) — it lands where the pool put it`); fresh.push(asAsked.get(t)); continue; }   // B-3fc9: judged once more, for that place
+      if ((!av || !av.ok) && asAsked.has(t) && refusesAccount(av)) { console.log(`[pool] restart ${poolId}/${t.serverId}: a person pinned it to ${t.to}, which takes no restart now (${(av && av.why) || 'refused'}) — it lands where the pool put it`); fresh.push(asAsked.get(t)); continue; }   // B-3fc9: judged once more, for that place
       if (!av || !av.ok) { const code = (av && av.why) || 'refused'; out.waits.push({ serverId: t.serverId, why: code, ...(av && av.limits ? { retryAfter: Number(av.retryAfter) || 0, limits: av.limits } : {}) }); restartWait(poolId, t, s, RESTART_WAIT_OF[code] || 'waitsOther', code); continue; }
       // (主开发 r6083 (c)) THE PAGE ROAD's GO COMES FIRST: a cross move is made before its page is asked and before its count; a go that is not
       // made is a WAIT — nothing sent, nothing carried, the hold released
@@ -5291,7 +5293,7 @@ async function hubStart(poolId, t, road, identity, place = null, pinless = false
   const tl = landsNow ? { ...t, to: landsNow } : t;   // its lines name the member it is judged and charged on
   let av = null;
   try { av = spendGuard.authorize({ reason: 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }
-  if ((!av || !av.ok) && pin && besidePin(poolId, { ...t, to: null }, s, pin)) { console.log(`[pool] restart ${poolId}/${t.serverId}: a person pinned it to ${pin}, which takes no restart now (${(av && av.why) || 'refused'}) — it lands where the pool put it`); return hubStart(poolId, t, road, identity, place, true); }
+  if ((!av || !av.ok) && pin && refusesAccount(av) && besidePin(poolId, { ...t, to: null }, s, pin)) { console.log(`[pool] restart ${poolId}/${t.serverId}: a person pinned it to ${pin}, which takes no restart now (${(av && av.why) || 'refused'}) — it lands where the pool put it`); return hubStart(poolId, t, road, identity, place, true); }
   if (!av || !av.ok) { const code = (av && av.why) || 'refused'; try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, tl, s, RESTART_WAIT_OF[code] || 'waitsOther', code); waited(code); return { ok: false, why: code }; }
   const key = `${t.backend || 'claude'}:${t.backendSessionId}`;
   // (r6039 (2)) a cross move is MADE here, at its road's go: past the judging and the count, before the end (its link, carry and words)
@@ -5371,7 +5373,8 @@ function askedOfPage(poolId, t, s, place, { carried = null, nth = 0, byPerson = 
     if (ended && !made && !place.yes && (!cur || cur === place)) takenBack();   // one that a person ended, or that ended by itself, is no restart: its next start does not say so. One whose page had its «yes» was ended BY THAT PAGE, and its new start may come later than this (a lost end is waited for 15 s, then it is made): it still reads where it lands and what it says, for as long as those two last (CROSS_CARRY_MS)
     if (ended || _restartsOut.get(t.serverId) !== place || place.over) return;
     if (!poolStands(poolId)) { takenBack(); return; }
-    const tn = plain ? { ...t, ...((byPerson || t.model) && t.to ? {} : { to: pinLands(poolId, t, s) || linkMemberOf(s) || t.to }) } : t;   // a plain one of the pool's: where a pin or its link takes it at this instant
+    const at = plain && !((byPerson || t.model) && t.to) ? linkMemberOf(s) || t.to : null;   // a plain one of the pool's: where its link takes it at this instant
+    const pin = at && !thereAlready(poolId, { ...t, to: at }, s) ? pinLands(poolId, t, s) : null, tn = at ? { ...t, to: pin && pin === place.to ? pin : at } : t;   // …or the pin it was asked for (B-3fc9); a process that is where its link puts it is owed nothing (askRestartsOwed), and its line says that
     console.log(`[pool] restart ${poolId}/${t.serverId}: the page that was asked did not restart it (${Math.round((Date.now() - place.at) / 1000)} s) — nothing ended`);
     takenBack();
     if (passAsks(poolId, t, s)) { if (!t.once) notePageMiss(t.serverId, t.backendSessionId, place.to, place.at, asleep); } else if (!byPerson) oweRestart(poolId, t, s, { at: place.at });
@@ -10844,7 +10847,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
     // B-87fd (3): a follower whose failed member is NOT the default (a held process on A, the default on B) is moved by neither: it
     // lands on its link's member at its restart — the notice names where it lands, never a target nothing re-pointed
     const landsOn = hasOwnLink || defaultMoved ? to : linkId;
-    const toName = nameOf(landsOn);
+    const toName = nameOf((!a.hot && !defaultMoved && pinLands(poolId, {}, session, now)) || landsOn);   // B-3fc9: …the person's pin, where its restart lands on that; but where the pool's default moved it is the POOL that the notice is about, and the restart's own line names the pin
     _poolSwitchAt.set(poolId + ':' + sid, now); // keep the quota pass's dwell belt consistent with this move
     try { recordUsageAttribution({ claudeSessionId: session.claudeSessionId || session.backendSessionId, accountId: poolId }); } catch { }
     if (nobody) {
@@ -13488,6 +13491,7 @@ function memberRemoved(poolId, removedIds, { why = 'removed-from-pool', rosters 
         if (!dv || !dv.to) { stay(sid, s, on, dv); continue; }
         if (dv.to !== to && !memberCanServe(poolId, to, s, sid, now)) { stay(sid, s, on, null); continue; }
         if (restartInFlight(s, now) || (!isPress(pressed) && pageRests(sid, to, now))) continue; // its restart is already on the way, or its page did not make it and rests (B-4b27): nothing of it is written at every pass
+        if (put && put !== to && !isPress(pressed) && pageRests(sid, put, now)) continue;   // B-3fc9: …nor where the guard refused the pin and the page that rests missed the one for this place
         if (link && removed.has(link) && put && !removed.has(put)) { try { accounts.ensureSessionPoolLink(poolId, sid, put, { why }); } catch (e) { console.warn(`[pool] removed-member evict ${poolId}/${sid} failed (${(e && e.code) || 'an error'})`); stay(sid, s, on, null); continue; } }   // B-3fc9: its restart lands where its link names, on both roads: never on the member that was taken out
         restart.push(pack(sid, s));
       } else {

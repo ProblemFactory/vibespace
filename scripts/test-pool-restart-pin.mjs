@@ -5,37 +5,55 @@
 //   · a pin that cannot take it now changes nothing: spent, billing paid overage while turns nobody typed may not, or refused by the hour's limit; nor one the pool keeps aside because it has not enough back yet, and
 //     told the person so: the pass, the members' sweep, and its hold, which parks it. A refused one does not make a restart onto the member the process is with already
 //   · a conversation whose process is with its pin already is not restarted
+//   · whether a restart is still owed is the link's to say, never a pin's: one whose process is where the link puts it already is not asked again for a pin that is fit again, or that was made meanwhile
+//   · one that landed on its pin goes off it when that one is spent, and the line of one that was not made names the place it was for
 //   · the members' sweep and the confirm of a terminal's «Move now» name the pin where it can serve, and a sweep's restart never lands on the member that was taken out. (Where the guard then refuses the pin, the
 //     restart's own line names the place it was made for)
 // The world: scripts/pool-never-bill-world.mjs (the real engine, accounts, guard and line; a page's socket and the hub's end and reopen stood in). Run: node scripts/test-pool-restart-pin.mjs
-import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
+import { anchored, scratchDir } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
+import { ledgerHold } from './lib/ledger-hold.mjs';
 import { ck, fail, pass, reading, quietSync, LIVE, WALLED, PAYING, ENG_REL, engMod, engText, OPUS, M, holder, cold, conv, target, countOfKey, until, page, pageSaysYes } from './pool-never-bill-world.mjs';
 
 const D3 = { D: LIVE, Q: LIVE, R: LIVE }, E = (from, to, why, name) => M.load(ENG_REL, anchored(engText, from, to, why), name);
+const all = (name, ...faults) => M.load(ENG_REL, faults.reduce((text, [from, to, why]) => anchored(text, from, to, why), engText), name), PRESSED = createRequire(import.meta.url)('../src/write-origin.js').pressOf;
 let n = 0; const LOW = { u5: 0.9, u7: 0.4 };   // a tenth of its five hours left: it can serve, and is not returned to
-/** the guard's refusals of a restart, by member; `full`: the one the hour's limit refuses */
-const refusals = (w, full) => { const g = w.eng.spendGuard, real = g.authorize, no = []; g.authorize = (q) => { const mine = !!q && q.reason === 'pool-restart' && q.hold !== false, v = mine && full && q.identity && q.identity.key === w.id[full] ? { ok: false, why: 'hour-cap' } : real.call(g, q); if (mine && !(v && v.ok)) no.push(w.tagOf(q.identity && q.identity.key)); return v; }; return no; };
+/** the guard's refusals of a restart, by member; `full`: the one that is refused, by the hour's limit or by `why` */
+const refusals = (w, full, why = 'hour-cap') => { const g = w.eng.spendGuard, real = g.authorize, no = []; g.authorize = (q) => { const mine = !!q && String(q.reason).startsWith('pool-restart') && q.hold !== false, v = mine && full && q.identity && q.identity.key === w.id[full] ? { ok: false, why } : real.call(g, q); if (mine && !(v && v.ok)) no.push(w.tagOf(q.identity && q.identity.key)); return v; }; return no; };
 const starts = (w, sid) => w.tagOf(w.eng.poolChooserForModel(w.P, { model: OPUS, resumeOf: 'c-' + sid, pin: (w.sessions.get(sid) || {})._poolPin ? w.sessions.get(sid)._poolPin.memberId : null }));   // where its resume starts
 const holds = (w, tag) => { const own = w.am.poolMemberOfSession; w.am.poolMemberOfSession = (...a) => (tag ? { id: w.id[tag], held: true, origin: 'stamp' } : own.apply(w.am, a)); };
 const pinTo = (w, sid, tag) => quietSync(() => w.eng.setConversationPin(sid, tag ? w.id[tag] : null, { by: 'user' }));
 /** where the last restart a page was asked for lands: the place its message names, else the one its resume carries */
 const askedFor = (w, pg, conv) => { const m = pg.sent.map((x) => JSON.parse(x)).filter((x) => x.type === 'pool-auto-switched').pop(); return m ? w.tagOf(m.affected[0].to || (w.eng._crossPlacementOwed.get(conv) || {}).to || null) : null; };
 /** one restart of the pool's own, of a conversation whose link names D: `by` a page or the hub; `pin` made before it; `inLine` made (or, null, taken back) while it stands in the hub's line; `held` the member its process
- *  holds; `full` the member the hour's limit refuses → where it was asked to land, where its resume starts, the counts by member, whom the guard refused, how many were asked and made, and whether a stamp stands */
-const once = async (eng, { by = 'page', scene = D3, pin = 'Q', inLine = undefined, held = null, full = null } = {}) => {
+ *  holds; `full` the member the hour's limit (or `why`) refuses; `press` a person's; `own` a move that names R and a model; `other` the member of another provider; `unread` its link does not say
+ *  → where it was asked to land, where its resume starts, the counts by member, whom the guard refused, how many were asked and made, whether a stamp stands, why it waits, and the restart's own line */
+const once = async (eng, { by = 'page', scene = D3, pin = 'Q', inLine = undefined, held = null, full = null, why, press = false, own = false, other = null, unread = false } = {}) => {
   const pg = by === 'page' ? page() : null, w = cold(eng, { scene, road: { maxStarts: 1 } }), sid = 'sess-pin-' + (++n), r = { to: null, starts: null }, s = conv(w, sid, { page: pg }), road = holder.road; if (!pg) s.clients = new Map();
-  const refused = refusals(w, full);
+  const refused = refusals(w, full, why), of = w.am.memberProviderOf; if (other) w.am.memberProviderOf = function (id) { return id === w.id[other] ? { id: 'pv-other', kind: 'other' } : of.call(this, id); };
+  if (unread) w.am.poolCurrentFor = (p, id, { told = {} } = {}) => { Object.assign(told, { why: 'unread', code: 'EIO', own: true }); return null; };
   if (held) holds(w, held); const reopen = road.reopen; road.reopen = async (...a) => { r.starts = starts(w, sid); return reopen(...a); };
   if (pin) pinTo(w, sid, pin); let open = null; if (inLine !== undefined) { const shut = new Promise((go) => { open = go; }); road.line.submit({ target: 'claude:c-other', by: 'pool-restart', payload: { cwd: '', actBy: 'pool-restart', run: () => shut.then(() => ({ ok: true })) } }); }
-  const out = quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); if (open) { pinTo(w, sid, inLine); open(); }
+  const out = quietSync(() => w.eng.sendColdRestart(w.P, target(sid, own ? { to: w.id.R, model: OPUS } : {}), Date.now(), press ? { pressed: PRESSED({ headers: { 'sec-fetch-site': 'same-origin' } }) } : {})); if (open) { pinTo(w, sid, inLine); open(); }
   if (pg) { r.to = askedFor(w, pg, 'c-' + sid); if (r.to) { quietSync(() => pageSaysYes(w, pg)); r.starts = starts(w, sid); } }
   else { await until(() => road.reopened.length || !s._heldRestartAskedAt, 2000); r.to = r.starts; }
-  return { ...r, counts: Object.fromEntries(Object.keys(scene).map((k) => [k, countOfKey(w, w.id[k])]).filter(([, c]) => c > 0)), refused: refused.join(''), asked: out.affected.length, made: pg ? pg.sent.length : road.reopened.length, stamp: !!s._heldRestartAskedAt, waits: w.notices.filter((x) => /-waits/.test(x.key)).length };
+  return { ...r, counts: Object.fromEntries(Object.keys(scene).map((k) => [k, countOfKey(w, w.id[k])]).filter(([, c]) => c > 0)), refused: refused.join(''), asked: out.affected.length, made: pg ? pg.sent.length : road.reopened.length, stamp: !!s._heldRestartAskedAt, waits: w.notices.filter((x) => /-waits/.test(x.key)).length, for: out.waits.map((x) => x.why).join(), line: (w.eng._crossLinesOwed.get('c-' + sid) || {}).text || '' };
 };
 const on = (r, tag) => r.to === tag && r.starts === tag && JSON.stringify(r.counts) === JSON.stringify({ [tag]: 1 }) && r.asked === 1 && r.made === 1;
+/** the unit as it was first handed in (round 761 read it): a carry read as the way out of the place it led to; what is owed asked of the pin; a line that names the pin of one that is owed no more; a sign-in that failed, and a
+ *  provider nobody knows, passed over; every refusal, a person's press too, judged for a second place; a second place where its process is; a sweep and a notice that go by the pin or the link alone */
+const OWED = "const told = {}, landsNow = t.model ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // ", OWED_PIN = OWED.replace('(linkMemberOf', 'pinLands(poolId, t, s) || (linkMemberOf');
+const FIRST = all('restart-pin-as-first-made',
+  [' && !(carry.restart && !carry.model && carry.to === held) ? carry : null;', ' ? carry : null;', 'a carry that led to where it is'],
+  [OWED + 'B-b189: a link', OWED_PIN + 'B-b189: a link', 'the landing asked of the pin'], [OWED + '…by the rule', OWED_PIN + '…by the rule', 'what is owed asked of the pin'],
+  ['const pin = at && !thereAlready(poolId, { ...t, to: at }, s) ? pinLands(', 'const pin = at ? pinLands(', 'its line, of one that is owed no more'],
+  ['if (!at || !sameProvider(of(at), of(to)) || memberAuthFailed(to) || ', 'if ((at && !sameProvider(of(at), of(to))) || ', 'a sign-in that failed, a provider nobody knows'],
+  [' && !(t.again && thereAlready(poolId, { ...t, to }, s)) && ', ' && ', 'a second place where its process is'], ['isPress(pressed) ? null : besidePin(', 'besidePin(', 'a press judged for a second place'],
+  [' && asAsked.has(t) && refusesAccount(av)) {', ' && asAsked.has(t)) {', 'any refusal, at the door'], [' && pin && refusesAccount(av) && besidePin(', ' && pin && besidePin(', 'any refusal, at the hub\'s start'],
+  ['if (put && put !== to && !isPress(pressed) && pageRests(sid, put, now)) continue;', '', 'a sweep that looks for the pin\'s rest alone'], ['(!a.hot && !defaultMoved && pinLands(poolId, {}, session, now)) || landsOn', 'landsOn', 'a notice that names the link']);
 const RELEASE = E('  const pin = s && !s.host && plainRestart(t) && !t.model ? poolPinOf(s, poolId) : null; if (!pin || ', '  return null; const pin = null; if (!pin || ', 'a restart that asks no pin', 'restart-asks-no-pin');
 
 console.log('a plain restart of the pool, and an account the person pinned');
@@ -53,8 +71,8 @@ console.log('a plain restart of the pool, and an account the person pinned');
   const a = await once(E(' || !memberCanServe(poolId, to, s, s._webuiId, now)) return null;', ') return null;', 'a pin that is not judged', 'pin-not-judged'), { scene: { ...D3, Q: WALLED } }), b = await once(E("  return pinAllPaysOf(to) === 'overage' && serverSetting('spend.allowOverageTurns') !== true ? null : to;", '  return to;', 'what a pin bills not asked', 'pin-bill-not-asked'), { scene: { ...D3, Q: PAYING } });
   ck('CONTROL (loaded, run): engine copies that do not ask take it to the one that is spent, and to the guard for the bill of the other, who refuses it', a.to === 'Q' && b.refused === 'Q', { a, b }); }
 { const pg = await once(engMod, { full: 'Q' }), hub = await once(engMod, { by: 'hub', full: 'Q' });
-  ck('…nor does one the hour\'s limit refuses: a page is asked, and the hub restarts it, for the member the pool put it on, and no line says that it waits', on(pg, 'D') && on(hub, 'D') && pg.refused === 'Q' && hub.refused === 'Q' && pg.waits === 0 && hub.waits === 0, { pg, hub });
-  const a = await once(E('if ((!av || !av.ok) && asAsked.has(t)) {', 'if (false) {', 'a refused pin that waits (the door)', 'pin-refused-waits-door'), { full: 'Q' }), b = await once(E('if ((!av || !av.ok) && pin && besidePin(poolId, { ...t, to: null }, s, pin)) {', 'if (false) {', 'a refused pin that waits (the hub)', 'pin-refused-waits-hub'), { by: 'hub', full: 'Q' });
+  ck('…nor does one the hour\'s limit refuses: a page is asked, and the hub restarts it, for the member the pool put it on, and no line says that it waits: the restart\'s own line names that member', on(pg, 'D') && on(hub, 'D') && pg.refused === 'Q' && hub.refused === 'Q' && pg.waits === 0 && hub.waits === 0 && [pg, hub].every((r) => r.line.includes(' was restarted on acct-d ')), { pg, hub });
+  const a = await once(E('if ((!av || !av.ok) && asAsked.has(t) && refusesAccount(av)) {', 'if (false) {', 'a refused pin that waits (the door)', 'pin-refused-waits-door'), { full: 'Q' }), b = await once(E('if ((!av || !av.ok) && pin && refusesAccount(av) && besidePin(poolId, { ...t, to: null }, s, pin)) {', 'if (false) {', 'a refused pin that waits (the hub)', 'pin-refused-waits-hub'), { by: 'hub', full: 'Q' });
   ck('CONTROL (loaded, run): engine copies that judge the pin alone leave the conversation where it is, and its line says that it waits', a.made === 0 && a.waits === 1 && b.made === 0 && b.waits === 1, { a, b }); }
 { const stays = (r) => r.made === 0 && r.waits === 1 && !r.stamp && r.refused === 'Q' && !Object.keys(r.counts).length, two = async (eng, o) => ({ pg: await once(eng, { full: 'Q', ...o }), hub: await once(eng, { by: 'hub', full: 'Q', ...o }) });
   const at = await two(engMod, { held: 'D' }), spent = await two(engMod, { scene: { ...D3, D: WALLED } });
@@ -116,5 +134,71 @@ const plan = (eng) => { const free = { ...LIVE, refused: true }, w = cold(eng, {
 { const r = plan(engMod), x = plan(RELEASE);
   ck('the confirm of a terminal\'s «Move now» names the pin', r.ok === true && r.to === 'R', r);
   ck('RED (the release; loaded, run): it has no place to offer, its link names the member that bills', x.ok === false && x.code === 'no-target', x); }
+console.log('what a pin does not decide');
+{ const own = await once(engMod, { own: true }), far = await once(engMod, { other: 'Q' }), loose = all('pin-takes-any', ["plainRestart(t) && !t.model ? poolPinOf(s, poolId) : null; if (!pin", "plainRestart(t) ? poolPinOf(s, poolId) : null; if (!pin", 'a move that names a model'], ['if (!at || !sameProvider(of(at), of(to)) || ', 'if (!at || ', 'a pin of another provider']);
+  ck('a move that names a place and a model keeps both, and a pin of another provider takes no plain restart: that is a move with a line of its own', on(own, 'R') && on(far, 'D'), { own, far });
+  const a = await once(loose, { own: true }), b = await once(loose, { other: 'Q' }); ck('CONTROL (loaded, run): an engine copy that asks neither takes both to the pin, and counts them there', on(a, 'Q') && b.to === 'Q' && b.counts.Q === 1, { a, b }); }
+{ const none = (r) => r.made === 0 && r.asked === 0 && r.waits === 1 && !r.stamp && !Object.keys(r.counts).length, r = await once(engMod, { unread: true }), x = await once(FIRST, { unread: true });
+  ck('where its link does not say who it is with, nobody can say whose provider that is: the pin does not stand in for it, it waits by that word', none(r) && r.for === 'payer-unknown', r);
+  ck('RED (the unit as first handed in; loaded, run): it is asked for on the pin', x.made === 1 && x.to === 'Q', x); }
+{ const waits = (r) => r.made === 0 && r.waits === 1 && !r.stamp && r.refused === 'Q' && !Object.keys(r.counts).length, all3 = async (eng) => ({ pg: await once(eng, { full: 'Q', why: 'instance-cap' }), hub: await once(eng, { by: 'hub', full: 'Q', why: 'instance-cap' }), press: await once(eng, { full: 'Q', press: true }) }), r = await all3(engMod), x = await all3(FIRST);
+  ck('a refusal that is not about that account (the limit of the whole instance) is no reason for another place, on both roads: it waits for its pin; and under a person\'s press any refusal is said by name, never a restart to a place they did not read', waits(r.pg) && waits(r.hub) && waits(r.press) && r.pg.for === 'instance-cap' && r.press.for === 'hour-cap', r);
+  ck('RED (the unit as first handed in; loaded, run): each lands on the member the pool put it on', [x.pg, x.hub, x.press].every((y) => y.made === 1 && y.to === 'D'), x); }
+
+console.log('one that landed on its pin, one that was not made');
+const write = (w, tag, o) => fs.writeFileSync(path.join(w.cacheDir, w.id[tag] + '.json'), JSON.stringify({ ...reading(o), fetchedAt: Date.now() - 1000 }));
+/** the pool restarts it off D, onto its pin; it runs there, in a window of its own, and the pin is spent, while its link names R → where it landed first, what that restart left for its resume (nobody took it back), and where the restart that the refusal asks for goes */
+const spentThere = (eng) => { const pg = page(), w = cold(eng, { scene: D3 }), sid = 'sess-pin-' + (++n), id = 'c-' + sid, s = conv(w, sid, { page: pg }); pinTo(w, sid, 'Q'); holds(w, 'D'); quietSync(() => { w.eng.sendColdRestart(w.P, target(sid)); pageSaysYes(w, pg); }); const first = askedFor(w, pg, id); w.sessions.delete(sid);
+  const at = 'sess-pin-' + (++n), pg2 = page(), s2 = conv(w, at, { page: pg2 }); s2.claudeSessionId = id; s2._poolPin = { ...s._poolPin }; w.am.ensureSessionPoolLink(w.P, at, w.id.R, { why: 'test' }); holds(w, 'Q'); write(w, 'Q', WALLED);
+  const carry = w.tagOf((w.eng._crossPlacementOwed.get(id) || {}).to || null); quietSync(() => w.eng.requestHeldRestart(s2)); return { first, carry, to: askedFor(w, pg2, id) }; };
+{ const r = spentThere(engMod), x = spentThere(FIRST);
+  ck('(round 761) one that the pool restarted onto its pin, and the pin is spent a little later: the next restart takes it to the member the link names, though what the first left for its resume names the pin still', r.first === 'Q' && r.carry === 'Q' && r.to === 'R', r);
+  ck('RED (the unit as first handed in; loaded, run): that is read as where it goes, which is where it is: nobody is asked, and it stays on the spent one', x.first === 'Q' && x.carry === 'Q' && x.to === null, x); }
+/** a page is asked for it and never makes it; ten minutes later the pool looks at what is still owed. `evict`: it runs on its pin, whose sign-in fails; `later`: the pin is made after the miss; `held`: its process holds D, and its link names R; `turn`: the page
+ *  asks when a turn runs, and is told no; `full`: the hour's limit refuses the pin by then → where it was asked to land, what its line says, where it is asked to land then (null: nobody is asked), and what it waits for */
+const missed = async (eng, { evict = false, later = false, held = false, turn = false, full = null } = {}) => { const pg = page(), w = cold(eng, { scene: D3, extra: { fallbackLandingMs: turn ? 90e3 : 40 } }), sid = 'sess-pin-' + (++n), id = 'c-' + sid, s = conv(w, sid, { page: pg }), clock = Date.now;
+  if (held) { holds(w, 'D'); w.am.ensureSessionPoolLink(w.P, sid, w.id.R, { why: 'test' }); } if (evict) w.am.ensureSessionPoolLink(w.P, sid, w.id.Q, { why: 'test' }); if (!later) pinTo(w, sid, 'Q');
+  quietSync(() => (evict ? w.eng.notePoolAuthFailure(s, sid, { status: 403, message: 'API Error: 403 permission_error' }) : w.eng.sendColdRestart(w.P, target(sid)))); const first = askedFor(w, pg, id), said = () => w.notices.filter((x) => x.key.startsWith('pool-restart-')).map((x) => x.text);
+  if (turn) { Object.assign(s, { _isStreaming: true, _turnState: 'running' }); const yes = quietSync(() => pageSaysYes(w, pg)); Object.assign(s, { _isStreaming: false, _turnState: 'idle' }); if (yes) throw new Error('NOT FORMED: a page is told no while a turn runs'); } else await until(() => said().length, 2000);
+  if (later) pinTo(w, sid, 'Q'); const line = said().pop() || ''; pg.sent.length = 0; if (full) refusals(w, full); Date.now = () => clock() + 11 * 60e3; try { quietSync(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true })); } finally { Date.now = clock; }
+  return { first, line, again: askedFor(w, pg, id), after: said().slice(line ? 1 : 0).join(' | ') }; };
+{ const there = (r) => / was not restarted now, and it need not be: it uses acct-[dr] from its next message on\.$/.test(r.line) && r.again === null && !r.after, all3 = async (eng) => ({ evict: await missed(eng, { evict: true }), later: await missed(eng, { later: true }), pinned: await missed(eng) }), r = await all3(engMod), x = await all3(FIRST);
+  ck('(round 761) a page misses the restart of a conversation that reads its link by itself: it need not be, and its line says so. Ten minutes later nobody asks again: not for the pin whose sign-in had failed and that is fit again, nor for one that was made meanwhile', r.evict.first !== 'Q' && there(r.evict) && r.later.first === 'D' && there(r.later), r);
+  ck('…and the same where it was asked for the pin: the pin is for the next restart', r.pinned.first === 'Q' && there(r.pinned) && r.pinned.line.includes('acct-d'), r.pinned);
+  ck('RED (the unit as first handed in; loaded, run): each is restarted onto the pin, two of them after their line said that it need not be', [x.evict, x.later, x.pinned].every((y) => y.again === 'Q') && x.evict.line.includes('need not be') && x.later.line.includes('need not be'), x); }
+{ const r = await missed(engMod, { held: true }), l = await missed(E('to: pin && pin === place.to ? pin : at }', 'to: at }', 'a line that asks no pin', 'missed-line-asks-no-pin'), { held: true }), x = await missed(RELEASE, { held: true });
+  ck('…while one whose process holds its member is still owed: its line names the pin, the place it was asked for, and ten minutes later it is asked for there once more', r.first === 'Q' && r.line.includes(' stays on acct-d for now — its move to acct-q was not made: ') && r.again === 'Q', r);
+  ck('RED (engine copies; loaded, run): a line that asks no pin names the link\'s member; a door that asks none takes it there', l.first === 'Q' && l.line.includes('its move to acct-r was not made: ') && x.first === 'R' && x.again === 'R', { l, x }); }
+{ const r = await missed(engMod, { turn: true }), f = await missed(engMod, { turn: true, full: 'Q' }), x = await missed(RELEASE, { turn: true }), y = await missed(FIRST, { turn: true, full: 'Q' });
+  ck('a pool set to restart at every switch, and a restart that gave way to a turn: asked again after it, for the pin; where the guard refuses that one by then, it waits and says so, and is not restarted onto the member its process reads already', r.first === 'Q' && r.again === 'Q' && f.again === null && f.after.includes(' stays on acct-d for now — its move to acct-q was not made: '), { r, f });
+  ck('RED (loaded, run): the release asks for the link\'s member; the unit as first handed in restarts it where it is', x.again === 'D' && y.again === 'D' && !y.after, { x, y }); }
+/** a restart held for the spend ledger's own write, then that write lands; `back`: its process holds D, which its link names again by then → where the page is asked to restart it */
+const atLanding = async (eng, { back = false } = {}) => { const pg = page(), w = cold(eng, { scene: D3 }), sid = 'sess-pin-' + (++n), H = ledgerHold(fs.mkdtempSync(path.join(scratchDir('pool-restart-pin-ledger'), 'l-'))), G = w.eng.spendGuard; conv(w, sid, { page: pg }); pinTo(w, sid, 'Q');
+  G.authorize = (o) => H.guard.authorize(o); G.note = (o) => H.guard.note(o); G.release = (o) => H.guard.release(o); G.keepHoldsWhile = (fn) => H.guard.keepHoldsWhile(fn); H.useUp(); const out = quietSync(() => w.eng.sendColdRestart(w.P, target(sid)));
+  if (back) holds(w, 'D'); quietSync(() => H.land()); const log = console.log; console.log = () => { }; try { for (let i = 0; i < 30; i++) await new Promise((go) => setImmediate(go)); } finally { console.log = log; } H.end(); return { waits: out.waits.map((x) => x.why).join(), to: askedFor(w, pg, 'c-' + sid) }; };
+{ const r = await atLanding(engMod), b = await atLanding(engMod, { back: true }), x = await atLanding(RELEASE), y = await atLanding(FIRST, { back: true }), held = (z) => z.waits === 'ledger-unwritten';
+  ck('one that waits for the spend ledger\'s own write is asked for on the pin when that lands; and not at all where its link came back to the member its process holds', held(r) && r.to === 'Q' && held(b) && b.to === null, { r, b });
+  ck('RED (loaded, run): the release asks for the link\'s member; the unit as first handed in restarts the one that came back, for its pin', held(x) && x.to === 'D' && held(y) && y.to === 'Q', { x, y }); }
+
+console.log('a sign-in that failed, a page that rests');
+/** a failed sign-in of the member it runs on. `both`: a pool of two, D's has failed already, and it runs on its pin, Q; else it runs on D, the pool's default (`follows`) or not, and is pinned to the one that the pool would not take → the notice, where its restart goes */
+const signIn = (eng, { both = false, follows = false, pin = null } = {}) => { const pg = page(), w = cold(eng, { scene: both ? { D: LIVE, Q: LIVE } : D3 }), sid = 'sess-pin-' + (++n), s = conv(w, sid, { page: pg }), fails = (x) => quietSync(() => w.eng.notePoolAuthFailure(x, x._webuiId, { status: 403, message: 'API Error: 403 permission_error' }));
+  if (both) { fails(conv(w, 'sess-pin-' + (++n))); w.am.ensureSessionPoolLink(w.P, sid, w.id.Q, { why: 'test' }); } else if (!follows) quietSync(() => w.am.setPoolTarget(w.P, w.id.Q)); if (both || pin) pinTo(w, sid, pin || 'Q'); w.notices.length = 0; fails(s);
+  return { to: askedFor(w, pg, 'c-' + sid), said: w.notices.filter((x) => x.key.startsWith('pool-authfail-')).map((x) => x.text.replace(/^.* — /, '')).join() }; };
+{ const takes = (r, tag, word = tag) => r.to === tag && r.said === `switched to acct-${word.toLowerCase()}.`, b = signIn(engMod, { both: true }), x = signIn(FIRST, { both: true });
+  ck('a pin whose sign-in failed just now takes no restart, though the pool gives every member back where all of them failed', takes(b, 'D'), b);
+  ck('RED (the unit as first handed in; loaded, run): it says D and restarts it onto the one that has just refused it', takes(x, 'Q', 'D'), x);
+  const free = signIn(engMod), rest = free.to === 'Q' ? 'R' : 'Q', own = signIn(engMod, { pin: rest }), all2 = signIn(engMod, { follows: true, pin: rest }), y = signIn(FIRST, { pin: rest });
+  ck('a failed sign-in of the member it runs on: the notice names the pin, where its restart goes; where the pool\'s default moved with it, the notice is the pool\'s and names the new default', /^[QR]$/.test(free.to) && takes(free, free.to) && takes(own, rest) && all2.to === rest && all2.said.startsWith('switched to acct-') && !takes(all2, rest), { free, own, all2 });
+  ck('RED (the unit as first handed in; loaded, run): it names the link\'s member and restarts it onto the pin', takes(y, rest, free.to), y); }
+/** D, which its process holds, is taken out; the pool's default is Q, the pin R, which the hour's limit refuses; the page that has it open misses the restart twice → where each was asked to land, and what three sweeps write while that page rests */
+const resting = async (eng) => { const pg = page(), w = cold(eng, { scene: D3, extra: { fallbackLandingMs: 40 } }), sid = 'sess-pin-' + (++n), clock = Date.now, asked = [], lines = []; let gone = 0; conv(w, sid, { page: pg }); holds(w, 'D'); refusals(w, 'R'); w.am.updatePool(w.P, { members: [w.id.Q, w.id.R] }); quietSync(() => w.am.setPoolTarget(w.P, w.id.Q)); pinTo(w, sid, 'R');
+  const misses = () => w.notices.filter((x) => x.key.includes('-waitsPageGone-')).length, sweeps = () => quietSync(() => w.eng.sweepNonMemberLinks()); Date.now = () => clock() + gone;
+  try { for (const min of [0, 11]) { gone = min * 60e3; const was = misses(); pg.sent.length = 0; sweeps(); asked.push(askedFor(w, pg, 'c-' + sid)); await until(() => misses() > was, 2000); }
+    gone = 22 * 60e3; pg.sent.length = 0; const log = console.log; console.log = (...a) => lines.push(a.join(' ')); try { for (let i = 0; i < 3; i++) w.eng.sweepNonMemberLinks(); } finally { console.log = log; } } finally { Date.now = clock; }
+  return { asked: asked.join(''), more: pg.sent.length, lines: lines.filter((x) => x.includes(sid)), said: w.notices.filter((x) => x.key.includes('-waitsPageGone-')).map((x) => x.text) }; };
+{ const r = await resting(engMod), x = await resting(FIRST);
+  ck('the members\' sweep, the pin refused by the hour\'s limit, and a page that missed the restart twice: while it rests no pass writes a line of it; what it said at each miss names the member the page was asked for', r.asked === 'QQ' && r.more === 0 && r.lines.length === 0 && r.said.length === 2 && r.said.every((x) => x.includes(' its move to acct-q was not made: ')), r);
+  ck('RED (the unit as first handed in; loaded, run): the sweep\'s line and the door\'s at every pass', x.asked === 'QQ' && x.more === 0 && x.lines.filter((l) => l.includes(' removed-member evict ')).length === 3 && x.lines.filter((l) => l.includes(' a person pinned it to ')).length === 3, x); }
 console.log(fail ? `FAILED: ${fail}` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
