@@ -14119,4 +14119,5 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - REFUTED on the way: that the message box's own measure (one line high for a moment) cut the list's scroll. In Chrome it does not; Safari has not been measured.
 - THE CURE: src/lib/chat-end.js. The list's box by one observer, the page's own lines by the one door they all pass (`appendSystem`), never a call at a cause ⇒ kb-file-structure «A VIEW AT ITS END STAYS».
 - 不变量: who stands at the end stands there in the same frame, whatever takes the room. Who stood there is read off the page as it was BEFORE the change, never off the pin alone: a reader is not moved by a pixel. Who is moving the view is not taken back, not even in the first frame of a notch. What is known only after the fact is not guessed: a distance that cannot be known moves nobody.
-- Gate: test-chat-end, test-chat-end-chrome (the page as it was is its red).
+- NOT PROMISED: a window drawn by its corner (width and height at once: the text wraps anew). A phone's keyboard is answered where the browser makes the page smaller for it; no phone was measured.
+- Gate: test-chat-end, test-chat-end-chrome (the page as it was is its red); what the view hands to it: test-chat-trim-guard, test-codex-resume-wait, test-connection-notice.

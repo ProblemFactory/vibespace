@@ -6,7 +6,7 @@
 //   ① one row through 363 cycles — the re-attach still ran every time, the pager's numbers and the card count did not move
 //   ② the reconnect patches the drop's row, in place   ③ it keeps its age   ④ a message starts a new stretch (drawn or only counted)
 //   ⑤ a swept row comes back with its count   ⑥ the words never claim a reconnect that has not happened
-//   ⑦ a trim leaves no row outside the cards   ⑧ no card to any reader: class, search; no toast road
+//   ⑦ a trim leaves no row outside the cards   ⑧ no card to any reader: class, search; no toast road; a line of the page's own by the view's door (B-7b3d)
 //   ⑨ the reconnect road is untouched   ⑩ a slow client is not a dead one (src/server/ws-heartbeat.js)   ⑪ the words exist in zh + ja   ⑫ the Resume dialog prints words, not tags
 //   ⑬ a cycle nobody could have noticed is not a notice (round 2): the page's lifecycle, the re-attach's answer, the retry window; a row's length is the outage it measured (round 3)
 //   ⑭ one rule, one measurement: the keepalive and the heartbeat read the same verdict over the same mark (round 3)
@@ -196,6 +196,25 @@ console.log('⑧ a status row is not a message');
   ok('nothing stores or sends it: the module speaks to one DOM list only', !!CN && !/\b(fetch|WebSocket|localStorage|sessionStorage|\.send\(|showToast)\b/.test(read('src/lib/connection-notice.js')));
   ok('the state handler announces through the notice alone — no toast, no appendSystem', !/showToast|appendSystem/.test(handlerSrc || ''), handlerSrc?.slice(0, 200));
   ok('the row has its own box: never shrunk in the flex column', verdictOf(/\.chat-conn-notice \{[^}]*flex-shrink: 0/.test(read('public/chat.css'))));
+}
+
+console.log('⑧ a line of the page\'s own comes by the view\'s door, a record\'s row does not (B-7b3d)');
+{
+  // the tree's own appendSystem and renderSystemMsg on one stand-in renderer: the door (`_ownLine`) says what was in the list when it was asked
+  const recSrc = /\n  renderSystemMsg\(msg\) \{([\s\S]*?)\n  \}\n/.exec(crSrc)?.[1];
+  const list = new El('div'), door = [];
+  const put = (change) => { const before = list.children.length; change(); door.push(`${before}>${list.children.length}`); };
+  const R = { _messageList: list, addWrapToggles() {}, addOpenInEditorBtn() {}, _ownLine: put, _systemRowOf(m) { if (m.bad) throw new Error('a row that cannot be drawn'); return { el: R.appendSystem(m.text) }; } };
+  R.appendSystem = new Function('escHtml', 'document', `return function (text) {${appendSrc}\n}`)((s) => String(s), globalThis.document).bind(R);
+  const row = R.appendSystem('Stop did not reach the agent');
+  ok('the page\'s own line is put into the list INSIDE the door, once, and handed back', door.join() === '0>1' && row === list.children[0], door);
+  R.renderSystemMsg = new Function(`return function (msg) {${recSrc}\n}`)().bind(R);
+  const drawn = R.renderSystemMsg({ text: 'a record' });
+  ok('a record\'s row stands in the list and never passed the door (a card\'s follow is its own); the door is back after it', drawn?.el === list.children[1] && door.length === 1 && R._ownLine === put, door);
+  let threw = false; try { R.renderSystemMsg({ bad: true }); } catch { threw = true; }
+  ok('…and it is back after a row that threw: the next line of the page\'s own passes it', threw && R._ownLine === put && !!R.appendSystem('the new model waits') && door.join() === '0>1,2>3', door);
+  R._ownLine = null; R.appendSystem('a renderer with no view');
+  ok('a renderer that has no door puts its line all the same', list.children.length === 4 && door.length === 2);
 }
 
 console.log('⑨ the reconnect road is untouched');

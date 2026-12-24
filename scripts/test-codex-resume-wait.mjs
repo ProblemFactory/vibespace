@@ -813,6 +813,21 @@ console.log('⑩ AN ENDED FORK IS A FACT OF THE WINDOW (主开发 r13459 A / r13
   ok(gateOf(ends.every((x) => x.v._endedFork?.sourceId === FSRC && x.dropped.length === 1 && x.v.winInfo._openSpec === null && x.v._readOnlyCalls === 1 && !x.v._forkHold && !x.words().includes(WAIT)))
     && verdictOf(ends.every((x) => x.words().filter((w) => w === ENDED_LINE).length === 1 && x.words().filter((w) => w === PAGE(1)).length === 1 && !viewAsks(x).length) && !r5.v._readOnlyCalls),
     '⑩ r13614 ENDED (kept naming the source; none): the mark and the drop come WITH the word, «This fork ended before it became a conversation. The conversation it was made from is untouched.» once, this page\'s count once, READ-ONLY as «exited» makes a window (S3), no rescue; RED (the read-only line removed, in a copy): its input left offered', { ends: ends.map((x) => x.words()) });
+  // (5b) B-7b3d: THE PAGE'S OWN LINES TAKE EACH OTHER'S PLACE AS ONE CHANGE of the view's keeper (src/lib/chat-end.js `line`): one asked for two changes would find
+  // the view short of its end between them. The door notes the words standing before and after each change it is handed
+  const doored = (Cls = CV) => {
+    const x = held(Cls), line = x.v._renderers.appendSystem('the loading line');
+    line.isConnected = true; x.v._resumeLoadingEl = line; x.door = [];
+    x.v._endKeeper = { line(change) { const was = x.words(); try { return change(); } finally { x.door.push([was, x.words()]); } } };
+    return x;
+  };
+  const doors = {};
+  for (const [how, a] of [['none', wordOf('none')], ['live', wordOf('live')], ['landed', wordOf('kept', { backend: 'codex', backendSessionId: FLANDED })], ['failed', new Error('down')]]) { answer = a; const x = doored(); await refuse(x); doors[how] = x.door; }
+  const SWAP = [['the loading line'], [WAIT]], END = [[WAIT], [ENDED_LINE, PAGE(1)]], same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const Rdoor = (await import(MK.write('src/lib/chat-view.js', anchored(anchored(CVSRC, "if (this._endKeeper) this._endKeeper.line(ends); else ends(); }", 'ends(); }', 'the end\'s door'), "const el = this._endKeeper ? this._endKeeper.line(swap) : swap();", 'const el = swap();', 'the swap\'s door'), 'b7b3d-doors-cut', { esm: true }))).ChatView;
+  answer = wordOf('none'); const r5b = doored(Rdoor); await refuse(r5b);
+  ok(gateOf(same(doors.none, [SWAP, END])) && gateOf(['live', 'landed', 'failed'].every((k) => same(doors[k], [SWAP]))) && verdictOf(r5b.door.length === 0 && r5b.words().includes(ENDED_LINE)),
+    '⑩ B-7b3d the loading line and the waiting line take each other\'s place as ONE change, the waiting line and the words of the end as ONE more; a fork that lives, one that landed and a hub that did not answer ask for no second; RED (both doors cut, in a copy): the same words, and the keeper hears of none', { doors, red: r5b.door });
   // (6) THE EXCEPTION, LANDED — the rescue from the spec just written (S1: a stale live row of the old session id names the source)
   answer = wordOf('kept', { backend: 'codex', backendSessionId: FLANDED });
   const h6 = held(); h6.v.app.sidebar._allSessions = [{ webuiId: 'sess-77-19000', backend: 'codex', backendSessionId: FSRC, sessionId: FSRC, status: 'live' }];

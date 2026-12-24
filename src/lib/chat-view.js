@@ -721,7 +721,7 @@ class ChatView {
     this._runsObserver.observe(this._messageList, { childList: true });
     // B-7b3d: a view at its end stays there. Not while a needs card opened by hand holds lent room: the card stands still and the room gives way (_roomCheck)
     this._endKeeper = keepEnd(this._messageList, { may: () => this._pinned && !this._suspended && !this._disposed && !this._needsCards?._lent,
-      moving: () => this._handOnList(), keep: () => this._keepAtEnd(), follow: () => this._scrollToBottom(), seen: () => this._geomSeen, acted: (t) => this._readerActedSince(t) });
+      moving: () => this._handOnList(), keep: () => this._keepAtEnd(), follow: () => this._scrollToBottom(), seen: () => this._geomSeen, acted: (t) => this._readerActedSince(t), followed: (t) => !!this._fsbActive || (this._followAskedAt || 0) >= t });
     this._runExpanded = new WeakSet(); // first member of runs the user opened
     // Runs the user opened DELIBERATELY while they were NOT the live tail —
     // exempt from the pinned auto-refold in _updateRuns (2026-09-06: that
@@ -6095,6 +6095,7 @@ class ChatView {
   }
 
   _forceScrollToBottom() {
+    this._followAskedAt = Date.now();   // B-7b3d: a place told before this is no longer where the view stands (chat-end.js `followed`)
     this._programmaticScroll = true;
     // SINGLE CHAIN (2.338.0, Windows freeze audit): every create/edit/delta
     // used to start its OWN 10-frame chain; overlapping chains each did a

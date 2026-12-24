@@ -11,13 +11,13 @@ const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ch
 
 /** a list `ch` high over rows of the heights given, standing `above` px short of its end; `may` = the pin, `hand` = the person moves it; `rule` = the rule under test */
 function scene({ rows = [400, 400, 400], ch = 600, above = 0, may = () => true } = {}, rule = keepEnd) {
-  const w = { rows: [...rows], ch, wide: 800, at: 0, kept: 0, asked: 0, hand: false, actAt: 0, n: 0, due: null, dueIn: 0, resize: null, live: 0, may };
+  const w = { rows: [...rows], ch, wide: 800, at: 0, kept: 0, asked: 0, hand: false, actAt: 0, n: 0, due: null, dueIn: 0, resize: null, live: 0, may, followAt: -1 };
   const full = () => Math.max(w.ch, w.rows.reduce((s, h) => s + h, 0)), clamp = () => { w.at = Math.min(w.at, Math.max(0, full() - w.ch)); };
   const list = { get clientHeight() { clamp(); return w.ch; }, get offsetWidth() { return w.wide; }, get scrollTop() { clamp(); return w.at; }, get scrollHeight() { clamp(); return full(); } };
   w.toEnd = () => { w.at = Math.max(0, full() - w.ch); };
   w.gap = () => list.scrollHeight - list.scrollTop - list.clientHeight;
   class Resize { constructor(f) { w.resize = f; } observe() { w.live++; } disconnect() { w.live--; w.resize = null; } }
-  w.keeper = rule(list, { may: () => w.may(), moving: () => w.hand, keep: () => { w.kept++; w.toEnd(); }, follow: () => { w.asked++; }, seen: () => w.seen, acted: (t) => w.actAt > t, ResizeObs: Resize,
+  w.keeper = rule(list, { may: () => w.may(), moving: () => w.hand, keep: () => { w.kept++; w.toEnd(); w.followAt = w.n; }, follow: () => w.follow(), seen: () => w.seen, acted: (t) => w.actAt > t, followed: (t) => w.followAt >= t, ResizeObs: Resize,
     later: (f, ms) => { w.due = f; w.dueIn = ms; return 1; }, never: () => { w.due = null; } });
   /** the time the keeper asked for is over */
   w.wait = () => { const f = w.due; w.due = null; f?.(); };
@@ -26,6 +26,9 @@ function scene({ rows = [400, 400, 400], ch = 600, above = 0, may = () => true }
   const tell = () => { clamp(); w.seen = { st: w.at, sh: full(), ch: w.ch, t: w.n }; };
   w.toEnd(); w.at -= above; tell();
   w.add = (h) => w.rows.push(h);
+  w.follow = () => { w.asked++; w.followAt = w.n; };
+  /** a card of the live tail: it asks for the follow itself */
+  w.card = (h) => { w.add(h); w.follow(); };
   w.line = (h) => w.keeper.line(() => w.add(h));
   w.frame = () => { w.n++; if (w.at !== w.seen.st) tell(); if (w.asked) { w.asked = 0; w.kept++; w.toEnd(); } clamp(); const now = [w.ch, w.wide].join(); if (now !== w.told) { w.told = now; w.resize?.(); } };
   return w;
@@ -95,10 +98,22 @@ console.log('③ who reads stays, to the pixel');
   check('188 px above it, a keyboard gone in two steps and back in two: where they stood', pe === 0 && p.w.at === p.st && p.w.kept === 0, { pe, st: p.st, now: p.w.at, kept: p.w.kept });
   const n = grown(); n.w.ch -= 36; n.w.frame();
   check('…a browser that puts nothing back: not moved', n.w.kept === 0 && n.w.gap() === 36, { kept: n.w.kept, gap: n.w.gap() });
+  for (const back of [true, false]) {
+    const o2 = scene(); o2.rows[2] += 180; const at0 = o2.at; o2.ch += 300; o2.frame(); const oe = o2.gap(); o2.ch -= 300; if (back) o2.at = at0; const at1 = back ? at0 : o2.at; o2.frame(); o2.ch -= 24; o2.frame();
+    check(`a card opened by hand at the end (no scroll is told), the box 300 px taller and small again, the scroll ${back ? 'put back' : 'left where it was cut to'}: not moved`, oe === 0 && o2.at === at1 && o2.kept === 0, { oe, at0, at1, now: o2.at, kept: o2.kept });
+  }
+  const short = (above) => { const w = scene({ rows: [400, 200], ch: 480, above }), st = w.at; w.ch = 720; w.frame(); const whole = w.gap() === 0 && w.at === 0; w.frame(); w.ch = 480; w.frame(); return { w, st, whole }; };
+  const s1 = short(60), s2 = short(0);
+  check('60 px above the end of a chat shorter than the box is by then (all of it in view), the box small again: not taken down', s1.st === 60 && s1.whole && s1.w.kept === 0 && s1.w.at <= s1.st, { st: s1.st, now: s1.w.at, kept: s1.w.kept });
+  check('…who stood at its end: the end', s2.st === 120 && s2.whole && s2.w.kept === 1 && s2.w.gap() === 0, { st: s2.st, kept: s2.w.kept, gap: s2.w.gap() });
+  const e1 = scene(); e1.card(50); e1.ch += 60; e1.frame(); e1.ch -= 60; e1.frame();
+  check('a card came and was followed in the very frame the box got taller: at the end, never a reader', e1.gap() === 0 && e1.kept === 2, { gap: e1.gap(), kept: e1.kept });
   const a = grown(); a.w.actAt = a.w.n; a.w.ch -= 36; a.w.frame();
   check('…a wheel down at that end since: they stand there, kept', a.w.kept === 1 && a.w.gap() === 0, { kept: a.w.kept });
-  const c = grown(); c.w.add(50); c.w.toEnd(); c.w.frame(); c.w.ch -= 36; c.w.frame();
-  check('…a card came and was followed: kept', c.w.kept === 1 && c.w.gap() === 0, { kept: c.w.kept });
+  const c = grown(); c.w.card(50); c.w.frame(); c.w.ch -= 36; c.w.frame();
+  check('…a card came and was followed: kept', c.w.kept === 2 && c.w.gap() === 0, { kept: c.w.kept });
+  const c0 = grown(); c0.w.follow(); c0.w.frame(); c0.w.ch -= 36; c0.w.frame();
+  check('…the view followed its end with nothing new to show (a card that kept its height): kept', c0.w.kept === 2 && c0.w.gap() === 0, { kept: c0.w.kept });
   const q = scene({ above: 30 }); q.n = 5; q.actAt = 5; q.ch += 36; q.frame(); q.ch -= 36; q.frame();
   check('…a message sent from there, the box small again by it: kept', q.kept === 1 && q.gap() === 0, { kept: q.kept, gap: q.gap() });
   const y = scene(); y.ch += 100; y.frame(); y.ch += 100; y.frame(); y.ch += 50; y.frame(); const ye = y.gap(); y.ch -= 250; y.frame();
@@ -126,6 +141,8 @@ console.log('④ a hand on the list');
   check('the hand off, the box changes before the time is over: given in that frame', e.kept === 1 && e.gap() === 0 && !e.due, { kept: e.kept, gap: e.gap() });
   const d = scene(); d.hand = true; d.ch -= 24; d.frame(); d.at += 9; d.frame(); d.hand = false; d.wait();
   check('…the hand still goes DOWN by its last pixels: given', d.kept === 1 && d.gap() === 0, { kept: d.kept, gap: d.gap() });
+  let on = true; const v0 = scene({ may: () => on }); v0.hand = true; v0.ch -= 24; v0.frame(); on = false; v0.wait(); const asks = !!v0.due; on = true; v0.hand = false; v0.wait(); v0.frame();
+  check('owed under a held hand, and the view follows no more (a jump, another tab): the clock is asked for no longer, nothing is given', asks === false && v0.kept === 0, { asks, kept: v0.kept });
   const f = scene(); f.hand = true; f.ch -= 36; f.frame(); f.at += 1; f.frame(); f.ch += 36; f.hand = false; f.frame(); const fe = f.gap(); f.ch -= 36; f.frame();
   check('…a finger that trembles by a pixel, the box back to what it was before it is off: the end, not a reader', fe === 0 && f.gap() === 0 && f.kept === 2, { fe, gap: f.gap(), kept: f.kept });
   const c = scene(); c.hand = true; c.ch -= 24; c.frame(); c.rows[2] += 180; const at = c.at; c.hand = false; c.wait(); c.frame(); c.ch -= 24; c.frame(); c.line(40); c.frame();
@@ -175,6 +192,8 @@ console.log('⑥ the reds: what each half of the rule is for');
   check('RED: with no word about the hand the first frame of a notch is taken back', h.kept === 1 && h.gap() === 0);
   const deaf = scene({ above: 30 }, (list, o) => keepEnd(list, { ...o, seen: () => ({ sh: 1200 }) })), sd = deaf.at; deaf.ch += 36; deaf.frame(); deaf.ch -= 36; deaf.at = sd; deaf.frame();
   check(`RED: without the place last told a reader brought to the end by a taller box is held there (${deaf.at - sd} px)`, deaf.at - sd === 30 && deaf.kept === 1, { sd, now: deaf.at });
+  const unasked = scene({}, (list, o) => keepEnd(list, { ...o, followed: () => false })); unasked.card(50); unasked.ch += 60; unasked.frame(); unasked.ch -= 60; unasked.frame();
+  check(`RED: with no word about the view's own follow a view at its end is taken for a reader, ${unasked.gap()} px lost`, unasked.gap() === 60 && unasked.kept === 1, { gap: unasked.gap(), kept: unasked.kept });
   const byBox = scene({}, (list, o) => keepEnd(list, { ...o, seen: () => (o.seen() && { ...o.seen(), ch: 700 }) })); byBox.ch += 100; byBox.frame(); byBox.ch += 100; byBox.frame(); byBox.ch -= 200; byBox.frame();
   check(`RED: the place told read against another box than its own (the one before): a view at its end is taken for a reader, ${byBox.gap()} px lost`, byBox.gap() === 200 && byBox.kept === 0, { gap: byBox.gap(), kept: byBox.kept });
   const two = scene({ rows: [400, 400, 400, 35], above: 20 }), s2 = two.at; two.rows.pop(); two.line(60); two.frame();

@@ -487,6 +487,71 @@ ok('a POSITIONING act and an off-list NAVIGATION both cancel the chain — a bar
   }
 }
 
+// ── B-7b3d: WHAT THE VIEW TELLS ITS KEEPER (src/lib/chat-end.js; the keeper's own rules: test-chat-end). The REAL call of keepEnd and the REAL scroll
+// listener, cut out of the constructor, on the REAL prototype with the REAL keeper: a stopped clock, frames by hand, the box's observer told by hand
+{
+  const { keepEnd, HAND_MS } = await import(path.join(REPO, 'src/lib/chat-end.js'));
+  const cut = (from, to) => { const a = cv.indexOf(from), b = a < 0 ? -1 : cv.indexOf(to, a); return b < 0 ? null : cv.slice(a, b + to.length); };
+  const CALL = cut('    this._endKeeper = keepEnd(this._messageList, {', '});'), LISTEN = cut("    let scrollTick = false;\n    this._messageList.addEventListener('scroll', () => {", '    }, { passive: true });');
+  const ENDS = cut('    const handle = this._handler;\n', 'this.ws.onGlobal(this._handler);');
+  ok('B-7b3d the keeper\'s call, the scroll listener and the session\'s end are found in the constructor', !!CALL && !!LISTEN && !!ENDS);
+  const run = (text, names, ...values) => new Function(...names, `return (function () {${text}\n});`)(...values);
+  const realRaf = globalThis.requestAnimationFrame, realNow = Date.now;
+  let frames = [], T = 1e12;
+  globalThis.requestAnimationFrame = (cb) => { frames.push(cb); return frames.length; };
+  Date.now = () => T;
+  try {
+    /** a pinned view at its end (4618 + 702 = 5320), its last scroll told and its box seen */
+    const scene = (listen = LISTEN) => {
+      const list = { _st: 4618, scrollHeight: 5320, clientHeight: 702, offsetWidth: 800, childElementCount: 156, _l: {},
+        get scrollTop() { return this._st; }, set scrollTop(x) { this._st = Math.max(0, Math.min(x, this.scrollHeight - this.clientHeight)); }, addEventListener(t, fn) { this._l[t] = fn; } };
+      const traces = [], s = { list, traces, box: null, told: null };
+      const v = s.v = Object.assign(Object.create(ChatView.prototype), {
+        _messageList: list, _suspended: false, _disposed: false, _pinned: true, _teleported: false, _windowStart: 4873, _windowEnd: 5029, _total: 5029, _newMsgCount: 0,
+        _canPaginate: true, _loading: false, _scrollBtn: { classList: { add() {}, remove() {} } }, _chatMinimap: { setViewport() {} }, _updateRunBar() {}, _scheduleAxSync() {},
+        _updatePosIndicator() {}, _traceExpect() {}, _trace(k, d) { traces.push(k + (d?.why ? '/' + d.why : '')); } });
+      run(listen, ['window'], {}).call(v);
+      run(CALL, ['keepEnd'], (l, o) => { s.told = o; return keepEnd(l, { ...o, ResizeObs: class { constructor(cb) { s.box = cb; } observe() { s.box(); } disconnect() {} } }); }).call(v);
+      s.frame = () => { const f = frames; frames = []; for (const cb of f) cb(); T += 16; };
+      s.scroll = () => { list._l.scroll(); s.frame(); };
+      s.scroll(); T += 5000;
+      return s;
+    };
+    const kept = (s) => s.v._pinned === true && !s.traces.some((x) => x.startsWith('unpin'));
+    const unpinned = (s) => s.v._pinned === false && s.traces.includes('unpin/scrolledAway');
+    // a scroll the browser made is told beside a box that got smaller since
+    const a = scene(); a.list.clientHeight = 602; const asked = T; a.scroll();
+    const aKept = kept(a), aAsked = a.v._followAskedAt === asked; for (let i = 0; i < 5; i++) a.frame();
+    ok('B-7b3d a scroll told beside a box 100 px smaller: the pin stays, the view\'s own follow is asked for, and it stands at the end', aKept && aAsked && a.list.scrollTop === 4718, { aKept, aAsked, st: a.list.scrollTop, traces: a.traces });
+    // THE HEIGHT TOLD BEFORE THIS SCROLL: the cards got 20 px shorter in the same frame, so where the view stood is not known
+    const shorter = (listen) => { const s = scene(listen); s.list.clientHeight = 602; s.list.scrollHeight = 5300; s.scroll(); return s; };
+    const b = shorter(), bRed = shorter(anchored(LISTEN, 'this._endKeeper?.stays(shWas)', 'this._endKeeper?.stays(this._geomSeen?.sh)', 'this scroll\'s own height'));
+    ok('B-7b3d …the keeper is asked with the height as the scroll BEFORE this one was told: over cards that got shorter in the same frame the pin goes, as it always did', unpinned(b), b.traces);
+    ok('B-7b3d …RED (this scroll\'s own height handed over, in a copy): «the cards are as long as they were», and the pin is kept', kept(bRed), bRed.traces);
+    // THE HAND: the scrollbar taken just now is a hand as a wheel is
+    const hand = (o) => { const s = scene(); Object.assign(s.v, o); s.list.clientHeight = 602; s.scroll(); return s; };
+    ok('B-7b3d a scrollbar taken just now is a hand on the list: that scroll takes the pin off; an older press does not', unpinned(hand({ _gutterPressAt: T + 5016 - HAND_MS + 1 })) && kept(hand({ _gutterPressAt: T + 5016 - HAND_MS })));
+    const h = scene().v, isHand = (o) => { Object.assign(h, { _lastPositionAt: 0, _gutterPressAt: 0, _pointerDownOnScrollbar: false }, o); return h._handOnList(); };
+    ok('B-7b3d the hand: a positioning act or the scrollbar taken within HAND_MS, or the scrollbar held however long; a finger that lies still is none', !isHand({}) && isHand({ _pointerDownOnScrollbar: true })
+      && ['_lastPositionAt', '_gutterPressAt'].every((k) => isHand({ [k]: T - HAND_MS + 1 }) && !isHand({ [k]: T - HAND_MS })));
+    // THE BOX: its observer's word, answered in the same call
+    const c = scene(); c.v._listMovedAt = null; c.list.clientHeight = 602; const at = T; c.box();
+    ok('B-7b3d the box 100 px smaller: the end is written in the observer\'s own call, the list is known to have moved under a still pointer, and the follow is asked for', c.list.scrollTop === 4718 && typeof c.v._listMovedAt === 'number' && c.v._followAskedAt === at && c.v._fsbActive === true);
+    // WHAT THE CALL ANSWERS
+    const d = scene(), mayOf = (o) => { Object.assign(d.v, { _pinned: true, _suspended: false, _disposed: false, _needsCards: null }, o); return d.told.may(); };
+    ok('B-7b3d the keeper may: pinned, on the screen, alive, and no needs card holds lent room', mayOf({}) === true && mayOf({ _needsCards: { _lent: 0 } }) === true && [{ _pinned: false }, { _suspended: true }, { _disposed: true }, { _needsCards: { _lent: 40 } }].every((o) => mayOf(o) === false));
+    const followed = (o, t) => { Object.assign(d.v, { _fsbActive: false, _followAskedAt: undefined }, o); return d.told.followed(t); };
+    ok('B-7b3d «followed since»: the follow asked for then or later, or its chain running; an older one, or none, is not', followed({ _followAskedAt: 500 }, 500) && followed({ _followAskedAt: 1 }, 500) === false && followed({}, 500) === false && followed({ _fsbActive: true }, 500));
+    // A SESSION'S END: the page's own lines go and come as ONE change; every other word of the hub is no change of them
+    const seen = []; let inside = 0, lines = 0, reg = null;
+    const view = { _handler: (m) => seen.push(`${m.type}:${m.sessionId}:${inside}`), _endKeeper: { line(f) { lines++; inside = 1; try { return f(); } finally { inside = 0; } } }, ws: { onGlobal(f) { reg = f; } } };
+    run(ENDS, ['sessionId'], 's1').call(view);
+    for (const m of [{ type: 'exited', sessionId: 's1' }, { type: 'exited', sessionId: 's2' }, { type: 'state', sessionId: 's1' }]) reg(m);
+    view._endKeeper = null; reg({ type: 'exited', sessionId: 's1' });
+    ok('B-7b3d this session\'s end is ONE change of the page\'s own lines; another\'s end and any other word are handed on as they come; a view let go of still hears its end', lines === 1 && seen.join(' ') === 'exited:s1:1 exited:s2:0 state:s1:0 exited:s1:0', { lines, seen });
+  } finally { globalThis.requestAnimationFrame = realRaf; Date.now = realNow; }
+}
+
 // ── DOM-free UNIT: the decision table itself. The method reads only `this`
 // fields and `window`, so the SHIPPED source is lifted out and exercised
 // directly — no jsdom, no bundle, and a rewrite that changes the ORDER of the

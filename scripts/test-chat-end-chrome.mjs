@@ -9,7 +9,7 @@
 //   ② SENT: the box is one line again, the answer comes, the running line comes and goes with it
 //   ③ THE RUNNING LINE ALONE comes and goes (a turn nobody typed)
 //   ④ THE STOP THAT FAILS: the hub's own frame, handed to the page as its socket hands one: the line it is said in is ON THE SCREEN
-//   ⑤ THE BOX AROUND IT LOSES 240 px (the window's own height; at the phone the page's: what a keyboard takes); and gone and back, 60 px a frame; and 60 px less in the
+//   ⑤ THE BOX AROUND IT LOSES 240 px (the window's own height; at the phone the page's, as where a browser makes the page smaller for its keyboard: no phone was measured); and gone and back, 60 px a frame; and 60 px less in the
 //     very frame a scroll of the browser's own is told. Its red: the view's scroll handler without the keeper's word, which takes the pin off
 //   ⑥ WHO READS STAYS, to the pixel, through three lines typed and a line of the page's own: 30 px above the end (still «following»: the pin
 //     holds up to 50) and 400 px above; one whom a taller box brought to the end; at a card opened by hand, the last one;
@@ -58,7 +58,7 @@ const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ch
 
 // ── THE CURES, taken out by string-exact edits (the red copies): [file, the cure's text, what stands without it] ──
 const VIEW_JS = 'src/lib/chat-view.js';
-const KEEPER = [VIEW_JS, 'this._endKeeper = keepEnd(this._messageList, {', "window.__endCtl = 'keeper reverted'; this._endKeeper = ((list, o) => ({ line: (f) => f(), dispose() {}, o }))(this._messageList, {"];
+const KEEPER = [VIEW_JS, 'this._endKeeper = keepEnd(this._messageList, {', "window.__endCtl = 'keeper reverted'; this._endKeeper = ((list, o) => ({ line: (f) => f(), stays: () => false, dispose() {}, o }))(this._messageList, {"];
 const BUILDS = { cured: [], today: [KEEPER] };
 
 const [PORT, CDP_PORT] = await freePorts(2);
@@ -281,7 +281,7 @@ try {
   /** ⑧ ⑨ at the desk: the window behind another tab, on another desktop, closed; how many observers its list has after each, and how often the keeper wrote */
   const moves = async () => {
     const R = { on: [] }, on = async () => { R.on.push(await evalJs('window.__on(window.__ce.list)')); };
-    const hidden = async (k) => { await sleep(300); await evalJs('(() => { const v = window.__ce.view(); window.__ce.keeps = 0; const f = v._keepAtEnd; v._keepAtEnd = () => { window.__ce.keeps++; f.call(v); }; return true; })()'); await stopFails(); await evalJs('window.__ce.frames(6)');
+    const hidden = async (k) => { await waitFor('!!window.__ce.view()._suspended', 5000); await evalJs('(() => { const v = window.__ce.view(); window.__ce.keeps = 0; const f = v._keepAtEnd; v._keepAtEnd = () => { window.__ce.keeps++; f.call(v); }; return true; })()'); await stopFails(); await evalJs('window.__ce.frames(6)');
       R[k] = { hid: await evalJs('({ keeps: window.__ce.keeps, suspended: !!window.__ce.view()._suspended })') }; await evalJs('(delete window.__ce.view()._keepAtEnd, true)'); await on(); };
     const shown = async (k) => { await waitFor('!window.__ce.view()._suspended && window.__ce.geo().ch > 0 && window.__ce.geo().gap < 1', 5000); R[k].back = await still(); await on(); };
     await toEnd(); await evalJs('(window.__ce.list = window.__ce.view()._messageList, true)'); await on();
@@ -292,8 +292,8 @@ try {
     await evalJs("(() => { const dm = window.app.desktopManager, a = window.__ce.win(); window.__ce.d1 = dm.activeDesktopId; window.__ce.d2 = dm.createDesktop('Two'); dm.moveWindowToDesktop(a.id, window.__ce.d2); return true; })()");
     await hidden('desk');
     await evalJs('Promise.resolve(window.app.desktopManager.switchTo(window.__ce.d2)).then(() => true)'); await shown('desk');
-    await evalJs('(() => { const dm = window.app.desktopManager; dm.moveWindowToDesktop(window.__ce.win().id, window.__ce.d1); return Promise.resolve(dm.switchTo(window.__ce.d1)).then(() => dm.deleteDesktop(window.__ce.d2)).then(() => true); })()'); await sleep(600); await still();
-    await evalJs('(window.app.wm.closeWindow(window.__ce.win().id), true)'); await sleep(300);
+    await evalJs('(() => { const dm = window.app.desktopManager; dm.moveWindowToDesktop(window.__ce.win().id, window.__ce.d1); return Promise.resolve(dm.switchTo(window.__ce.d1)).then(() => dm.deleteDesktop(window.__ce.d2)).then(() => true); })()'); await waitFor('!window.__ce.view()._suspended && window.__ce.geo().ch > 0', 5000); await still();
+    await evalJs('(window.app.wm.closeWindow(window.__ce.win().id), true)'); await waitFor('!window.__ce.view() && !window.__ce.list.isConnected', 5000); await evalJs('window.__ce.frames(3)');
     R.gone = await evalJs('!window.__ce.view() && !window.__ce.list.isConnected'); R.closed = await evalJs('window.__on(window.__ce.list)');
     return R;
   };
@@ -377,7 +377,7 @@ try {
     await reads('a card opened by hand, the last one', true, async () => { const p = await press(`JS:(${LAST} || document.body).querySelector('summary')`, { touch: size === 'phone' }); return drawn && p && await evalJs(`!!${LAST} && ${LAST}.open`); });
     await reads('a jump that has landed', false, async () => { await evalJs('Promise.resolve(window.__ce.view().jumpToIndex(12)).then(() => true)'); return waitFor('window.__ce.landed()', 5000); });
     const jl = await justLanded();
-    check(`${size} ⑥: a jump just landed, ${jl.less} px less for the list at once — its row held where today's page holds it (${jl.mid} px off the middle, ${held?.mid} there; the view moved ${jl.moved} px, ${held?.moved} there)`, jl.less > 10 && Math.abs(held?.less - jl.less) < 5 && jl.mid !== null && held.mid !== null && Math.abs(jl.mid - held.mid) < AT_END && jl.kept === 0 && jl.gap > 50, { jl, held });
+    check(`${size} ⑥: a jump just landed, ${jl.less} px less for the list at once — its row held where today's page holds it (${jl.mid} px off the middle, ${held?.mid} there; the view moved ${jl.moved} px, ${held?.moved} there)`, jl.less > 10 && Math.abs(held?.less - jl.less) < 5 && jl.mid !== null && typeof held?.mid === 'number' && Math.abs(jl.mid - held.mid) < AT_END && jl.kept === 0 && jl.gap > 50, { jl, held });
 
     // ⑦ ONE NOTCH UP: `act` = the list as the page's own handler of the first event finds it; from there on no painted frame may show it lower
     const notch = async (blind) => {
@@ -397,11 +397,12 @@ try {
     const nr = await notch(true), nc = await notch(false);
     check(`RED ${size} ⑦: with no word about the person's hand the view goes ${nr.down} px down under it (written ${nr.after} times)`, nr.after > 0 && nr.down > 5, nr);
     check(`${size} ⑦: one notch up while the box grows from ${nc.from.ch} to ${nc.still.ch} px for the list — it stays (${nc.up} px up, no frame lower than where it began: ${nc.down})`, nc.after === 0 && nc.from.ch - nc.still.ch > 30 && nc.up >= 15 && nc.down <= 0 && nc.still.gap >= nc.up, nc);
-    // …a hand at rest on the list at its end while the box takes room: owed under it, given when it is off
+    // …a hand at rest on the list at its end while the box takes room: owed under it, given when it is off. The hand is held by a fact, not by the 150 ms of one stamp (what
+    // the stamp and the scrollbar say of it: test-chat-trim-guard)
     await toEnd(); await START();
-    const rest = await evalJs(`(() => { const v = window.__ce.view(), t = v._chatInput._textarea; v._notePositioning('touch'); t.value += 'a\\nb\\nc\\nd'; t.dispatchEvent(new Event('input', { bubbles: true })); v._messageList.dispatchEvent(new Event('scrollend')); return window.__ce.frames(3).then(() => window.__ce.geo().gap); })()`);
-    await sleep(500); const off = await STOP();
-    check(`${size} ⑦: the box takes ${off.from.ch - off.now.ch} px under a hand at rest, its scroll's end told at once: ${rest} px short under it, at the end when it is off (written ${off.kept} times)`, rest > SHORT && off.now.gap < AT_END && off.kept === 1, { rest, off });
+    const rest = await evalJs(`(() => { const v = window.__ce.view(), t = v._chatInput._textarea; v._handOnList = () => true; t.value += 'a\\nb\\nc\\nd'; t.dispatchEvent(new Event('input', { bubbles: true })); return window.__ce.frames(3).then(() => window.__ce.geo().gap); })()`);
+    await evalJs('(delete window.__ce.view()._handOnList, true)'); await waitFor('window.__ce.geo().gap < 1', 5000); const off = await STOP();
+    check(`${size} ⑦: the box takes ${off.from.ch - off.now.ch} px under a hand at rest: ${rest} px short under it, at the end when it is off (written ${off.kept} times)`, rest > SHORT && off.now.gap < AT_END && off.kept === 1, { rest, off });
     // …and a needs card opened by hand that holds lent room: the card stands still, the room gives way by its own road (chat-needs-card _roomCheck)
     await toEnd(); await evalJs('(window.__ce.view()._needsCards._lent = 0.5, true)'); await START(); await type(3); const lent = await STOP(); await evalJs('(window.__ce.view()._needsCards._lent = 0, true)');
     check(`${size} ⑦: while a needs card opened by hand holds lent room the keeper writes nothing`, lent.kept === 0 && lent.from.ch - lent.now.ch > 10, lent);
