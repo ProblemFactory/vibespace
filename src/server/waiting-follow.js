@@ -18,15 +18,17 @@ const HOLD = require('./groups-hold.js');
 /** `closed()`: the hub is stopping, nothing is moved any more: the next start asks */
 function create({ log = () => {}, closed = () => false, soon = (fn) => { const t = setImmediate(fn); if (t && t.unref) t.unref(); return t; } } = {}) {
   // a keeper: { waiting() → [{ cid, e, key? (what stands for `e` from one ask to the next, where `e` is made for the ask), shown?, is?: 'messages' | 'wakes', went(to, at) }], moved(cids, keptCids), lifted?(), after?() }. `went` → true: it went; false: it cannot now (in somebody's hands); null: whoever filed it
-  // says it stays. `lifted`: the names can be asked again; `after`: something moved, in any keeper
+  // says it stays. `lifted`: the names can be asked again; `after`: something moved, in any keeper. Both judge what is there, and so they run when this turn of the loop is over (secondHalf), never inside the hook of a change
   const keepers = [];
   const unplaced = new WeakSet();   // the changes do not show whose it is
   let placed = new WeakSet();       // …and what stands under its conversation's present id, by the last ask of everything
-  let owed = false, timer = null;
+  let owed = false, timer = null, failed = false;   // `failed`: the last pass threw, and none has gone well since
   const cannotSay = (n) => { if (n) log(`[deliver] ${n} thing${n === 1 ? '' : 's'} that wait${n === 1 ? 's' : ''} for a conversation: what is kept of its earlier ids does not show whose ${n === 1 ? 'it is' : 'they are'}, kept under the id it was filed under`); };   // once a thing
   function add(keeper) { keepers.push(keeper); return () => { const i = keepers.indexOf(keeper); if (i >= 0) keepers.splice(i, 1); }; }
   /** what the conversations are called now, or null: not known just now (a list that cannot be asked is one that does not say) */
   function ask(list) { let now = null; try { now = HOLD.namesNow(list); } catch { now = null; } return Array.isArray(now) && now.length === list.length ? now : null; }
+  /** may a thing be told from where it stands? Not while the list cannot be asked, nor behind a pass that threw: what should have moved may stand under the earlier id still, and that is somebody else's by now */
+  const known = () => !failed && !!ask([]);
   /** is what was filed under `cid` at `at` still its own? false: it went on, or nobody can say just now */
   function stays(cid, at) { const f = heldFor(String(cid), { filedAt: Number(at) || 0 }), now = ask(f.asks), to = now && f.whose(now); return !!to && to.id === String(cid); }
   /** WHAT IS FILED UNDER `cid` NOW IS DATED BEHIND EVERY CHANGE OF THAT ID THE LIST KNOWS: `now`, and where the clock stands before one of them (it went back since) just after it (task-membership laterBehind).
@@ -44,8 +46,20 @@ function create({ log = () => {}, closed = () => false, soon = (fn) => { const t
     const n = x.asks.length, to = x.whose(now.slice(0, n)), before = now.length > n ? x.whose(now.slice(n)) : null;
     return before && before.id === x.w.cid ? led : to;
   }
-  /** ONE PASS over everything that waits → { messages, wakes, other } (how many went), or null: nothing could be asked now (owed) */
-  function follow({ say = false, change = null } = {}) {
+  /** THE KEEPERS' SECOND HALF, when this turn of the loop is over. The hook moves what waits BEFORE it moves the grants (src/server/task-groups-wiring.js followIdChange). `after` asks each road's gate again of what has just
+   *  moved: asked in the hook's own turn, under an id whose grants are still on their way, the channels' gate takes a message out and makes a receipt say that the access is gone. A turn later every row that goes along has gone. What throws
+   *  there is caught there (nobody stands behind a later turn, it would end the hub) and said, and the other keepers go on */
+  const second = new Set(); let halfTimer = null;
+  function secondHalf(which) {
+    second.add(which); if (halfTimer) return;
+    halfTimer = soon(() => {
+      halfTimer = null; const due = ['lifted', 'after'].filter((name) => second.has(name)); second.clear(); if (closed()) return;
+      for (const name of due) for (const q of [...keepers]) if (q[name]) { try { q[name](); } catch (e) { log(`[deliver] what waits for conversations could not be looked at again after ${name === 'after' ? 'a move' : 'the Task Group list was read'} (${(e && (e.code || e.name)) || 'an error'}); the rest goes on`); } }
+    });
+  }
+  /** ONE PASS over everything that waits → { messages, wakes, other } (how many went), or null: nothing could be asked now (owed). A pass that throws is owed too, and said once until one goes well: most are asked for by a timer or a list, where nobody would catch it. Until then nothing is handed out on a guess (known) */
+  function follow(o) { try { const r = pass(o); if (r) failed = false; return r; } catch (e) { owed = true; if (!failed) log(`[deliver] what waits for conversations could not be asked whether it goes on under another id (${(e && (e.code || e.name)) || 'an error'}); it is asked again`); failed = true; return null; } }
+  function pass({ say = false, change = null } = {}) {
     if (closed()) return null; let unsure = 0; const led = change ? { id: String(change.to), at: stamp(change.to, Number(change.at)) } : null;
     const all = keepers.flatMap((k) => k.waiting().map((w) => ({ k, w, ...heldFor(w.cid, w.e, { shown: w.shown !== false }) }))), out = { messages: 0, wakes: 0 };
     const now = ask(all.flatMap((x) => asked(x, change)));
@@ -65,8 +79,8 @@ function create({ log = () => {}, closed = () => false, soon = (fn) => { const t
     }
     for (const [q, t] of touched) if (t.cids.size || t.kept.size) q.moved([...t.cids], [...t.kept]);
     cannotSay(unsure);
-    if (lifts) for (const q of keepers) if (q.lifted) q.lifted();
-    if (out.messages || out.wakes) for (const q of keepers) if (q.after) q.after();
+    if (lifts) secondHalf('lifted');
+    if (out.messages || out.wakes) secondHalf('after');
     if (say && (out.messages || out.wakes)) log(`[deliver] conversations that go on under another id: ${out.messages} waiting message(s) and ${out.wakes} parked deliver${out.wakes === 1 ? 'y' : 'ies'} follow them`);
     return out;
   }
@@ -76,8 +90,8 @@ function create({ log = () => {}, closed = () => false, soon = (fn) => { const t
    *  its own, whatever the list says. For the rest: a thing nobody could place is kept, and while the names cannot be asked everything is (never drained to a guess). One that came
    *  back from somebody's hands since the last ask is asked for here: it may be on its way to another id */
   function keeps(cid, began = null) {
-    const own = (e) => began !== null && !(standsSince(e) < began), known = !!ask([]);
-    if (!known) return (e) => { if (own(e)) return false; owed = true; return true; };
+    const own = (e) => began !== null && !(standsSince(e) < began);
+    if (!known()) return (e) => { if (own(e)) return false; owed = true; return true; };
     return (e) => {
       if (own(e) || placed.has(e)) return false;
       if (unplaced.has(e)) return true;
@@ -95,7 +109,7 @@ function create({ log = () => {}, closed = () => false, soon = (fn) => { const t
     require('./conversation-ops.js').provide({ waitingFollow: (change) => follow({ change }) });
   }
   /** `due()`: an ask of everything stands out (nothing could be asked at the last one, or one comes at the end of this turn of the loop) */
-  return { add, follow, followSoon, setNames, keeps, stays, nameNow, stamp, known: () => !!ask([]), due: () => owed || !!timer, notShown: (e) => unplaced.has(e) };
+  return { add, follow, followSoon, setNames, keeps, stays, nameNow, stamp, known, due: () => owed || !!timer, notShown: (e) => unplaced.has(e) };
 }
 
 /** what a thing says of the id it stands under, for the copy that goes on in its place (a parked delivery that falls to the list, a frame's originals) */

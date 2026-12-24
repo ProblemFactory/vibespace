@@ -923,7 +923,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       const claimed = passed.length + (typeof d.retryEntries === 'function' ? d.retryEntries(cid).filter((e) => e && e.ho).length : 0);
       if (claimed) return Object.defineProperty({ ok: false, code: 'in_flight', claimed, error: `what waits for this conversation (${claimed}) is in an answer already on its way to it — it waits again if nobody confirms that answer` }, 'passed', { value: passed });   // for the road that asked: in no copy of this answer, and none that goes to the page
     }
-    if (!msg.length && !jobs.length) return { ok: false, code: 'nothing_waiting', error: 'nothing is waiting for this conversation', kept: d && typeof d.stashKeptCount === 'function' ? d.stashKeptCount(cid) : 0 };   // B-f276 1a: entries KEPT (their reach cannot be judged now) are not nothing — the wake's line waits for them
+    if (!msg.length && !jobs.length) return { ok: false, code: 'nothing_waiting', error: 'nothing is waiting for this conversation', kept: d && typeof d.stashKeptCount === 'function' ? d.stashKeptCount(cid, { lifts: true }) : 0 };   // B-f276 1a: entries KEPT (their reach cannot be judged now) are not nothing — the wake's line waits for them
     const pm = msg.length ? renderMsgStash(msg, { maxEntries: HANDOVER_MAX_ENTRIES, maxBytes: HANDOVER_MAX_BYTES }) : { text: '', shown: [], rest: [] };
     const shownParked = pm.shown.filter((e) => e && e._retry);
     const shownStashed = pm.shown.filter((e) => e && !e._retry);

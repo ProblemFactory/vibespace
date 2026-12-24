@@ -817,8 +817,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return 0;
   }
   function stashCount(cid) { return (stash[cid] || []).length; }
-  /** B-f276 1a: how many of a conversation's entries the last gate pass KEPT (the wake's claim: every entry kept ⇒ it waits, never ends) */
-  function stashKeptCount(cid) { gateQueue(cid); return (stash[cid] || []).filter((e) => isKept(cid, e)).length; }
+  /** B-f276 1a: how many of a conversation's entries the last gate pass KEPT (the wake's claim: every entry kept ⇒ it waits, never ends).
+   *  `lifts`: only those a read can still free (row B-8893): what nobody can place is kept for good, and a wake that waited for it would be asked for ever */
+  function stashKeptCount(cid, { lifts = false } = {}) { gateQueue(cid); return (stash[cid] || []).filter((e) => isKept(cid, e) && !(lifts && follows.notShown(e))).length; }
   /** row B-96a4: a read that landed among the Task Groups may decide what the last pass KEPT. Each such queue is judged now, and where the kept ones are not the
    *  last pass's, or not those the pages were drawn from, the strip is drawn again: a folder's read is no change of the stash, so nothing else would say it.
    *  Answers how many queues moved. */
@@ -1643,12 +1644,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     moved: (cids, kept) => { if (cids.length) { handRetry(); scheduleRetry(); } for (const cid of new Set([...cids, ...kept])) stashChanged(cid); },
     lifted: () => { let n = 0; for (const q of Object.values(retry)) for (const e of q) if (e && e.waitsHeld && e.waitsHeld.names && !e.inflight) { e.nextAt = clock.now(); n++; } if (n) scheduleRetry(); },   // set aside while the names could not be asked: judged now, not at its next minute
   });
-  /** a post that found nobody: those of `entries` that still stand under `cid`. The others went on with their conversation while it was on its way, and are tried there now */
+  /** a post that found nobody: those of `entries` that still stand under `cid`. The others went on with their conversation while it was on its way, and are tried there now, or are one there with their like (sameParked) */
   function stillHere(cid, entries) {
     follows.follow({ say: true });
     const went = entries.filter((e) => inPark(e) && e.cid !== cid); for (const e of went) e.nextAt = clock.now();
     if (went.length) { handRetry(); scheduleRetry(); }
-    return entries.filter((e) => !went.includes(e));
+    return entries.filter((e) => inPark(e) && e.cid === cid);
   }
   function removeRetry(e) {
     const q = retry[e.cid];
@@ -1939,7 +1940,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       if (v) return { why: 'its wake pace cannot be read now (its file is held)', by: null, pace: true };
     }
     // the line found nothing but KEPT entries for an ended wake (`kept`): it waits while the stash still keeps one
-    if (e.waitsHeld && e.waitsHeld.kept && stashKeptCount(e.cid) > 0) return { why: e.waitsHeld.why, by: null };
+    if (e.waitsHeld && e.waitsHeld.kept && stashKeptCount(e.cid, { lifts: true }) > 0) return { why: e.waitsHeld.why, by: null };
     return null;
   }
   /** the deliverer's answer for one wake, asked by the resume line's start just before its claim (src/server/delivery-wake.js) */
@@ -2204,7 +2205,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // frame was on the wire (its answer is the end of it), and not one the line gave up on (its start may still answer)
         if (r && !['delivered', 'running', 'dropped', 'held', 'waits'].includes(r.outcome) && !['start_bound', 'handover_failed'].includes(r.code) && follows.follow({ say: true }) && (!inPark(e) || e.cid !== cid)) {
           delete e.agains; endedAnswers.delete(cid);
-          if (inPark(e)) { if (r.sessionId) markResumed(e, r); e.nextAt = clock.now(); }
+          if (inPark(e)) { delete e.posting; if (r.sessionId) markResumed(e, r); e.nextAt = clock.now(); }   // nothing was posted: a hub that stops now must not read «its frame may have landed»
           handRetry(); scheduleRetry(); stashChanged(cid);
           return;
         }
@@ -2804,7 +2805,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // stand `inflight` meanwhile: no prompt, no hand-over and no other attempt takes them. → null: on disk and nothing changed, the post goes;
   // else why it is put back (`at`: when it is tried again) — LATE: the stamp did not land (r9100); the park SHUT: no post leaves after the stop
   // began; a CLEAR reached an entry: the frame was rendered before it, so it is rendered anew (never the cleared words); another road POSTED
-  // to this conversation: the floor again, never two posts inside it
+  // to this conversation: the floor again, never two posts inside it; its id CHANGED: it is judged anew, and goes on with it
   const stamping = new Map();   // entry → a clear reached it while its stamp was waited for
   async function stampedFor(cid, entries, at, what) {
     for (const e of entries) { e.inflight = at; stamping.set(e, false); }
@@ -2813,8 +2814,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const e of entries) stamping.delete(e);
     const floor = lastPostAt.has(cid) ? lastPostAt.get(cid) + RETRY_FLOOR_MS : 0;
     const back = retryClosed ? { at: clock.now(), why: 'the hub stops' } : !landed ? { late: true } : cleared ? { at: clock.now(), why: 'cleared' } : floor > clock.now() ? { at: floor, why: 'floor' } : null;
-    if (back) for (const e of entries) delete e.inflight;
-    return back;
+    const left = !back && entries.some(keepsFor(cid));   // row B-8893: …or its conversation has another id by now, and somebody may have opened this one again
+    if (back || left) for (const e of entries) delete e.inflight;
+    return back || (left ? { at: clock.now(), why: 'renamed' } : null);
   }
   const putBackNow = new Set();   // cid → its frame is tried again in this same sweep (runDueRetries), never left to the belt's thirty seconds
   function putBack(cid, entries, back, what) {

@@ -290,5 +290,11 @@ console.log('⑧ with what waits moved at the change');
   const ANEW = "&& follows.follow({ say: true }) && (!inPark(e) || e.cid !== cid)) {", c = await crossed({ goes: true }), cr = await crossed({ goes: true, deliver: M.load(DL_REL, anchored(text(DL_REL), ANEW, '&& false) {', 'refused-is-its-end'), 'refused-is-its-end') });
   ok(c.crossed === true && all(c) === 'starts: none · frames: none · new running · owed 0 · 0 waiting, 0 claimed · new: 1 waiting', '⑧ the id changes in the middle of the wake\'s own start: that start gives back what it held and starts nothing, and the wake is asked anew for the id of now', all(c));
   ok(cr.crossed === true && all(cr) === `${NOTHING} · 0 waiting, 0 claimed · new: 1 waiting`, '⑧ RED, the refusal of that start taken for the wake\'s end: its words go along, and whoever sent it hears that nothing was started', all(cr));
+  /** a message nobody can place (a change learned from the records, not when) stays under the old id for good; the one that has that id now has ended, and is owed a wake whose own words are gone by then */
+  const bare = async (o) => { const W = await world({ ...o, goes: true }); W.deliver.stashFor(W.B, { source: 'agent', kind: 'notification', fromName: 'Outbox', text: 'the reply you drafted was sent' }); TM.laterMove(W.laterMap(), `claude:${W.B}`, `claude:${W.NEW}`, 1, T0 - 1); W.deliver.followNames(); await W.at(5 * MIN); await W.openedAgain();
+    W.deliver.parkEndedWake(W.B, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · nightly', reason: 'done', meta: { jobId: 'jb-1' } }); await W.at(6 * MIN); await W.at(20 * MIN); return `${W.told()} · ${W.deliver.stashKeptCount(W.B)} kept`; };
+  const b = await bare(), br = await bare({ deliver: M.load(DL_REL, anchored(text(DL_REL), ' && !(lifts && follows.notShown(e))', '', 'waits-for-what-stays'), 'waits-for-what-stays') });
+  ok(b === 'starts: none · frames: none · old refused nothing_waiting · owed 0 · 1 kept', '⑧ a wake does not wait for a message that stays for good because nobody can place it: with nothing of its own left it ends, and that message is kept', b);
+  ok(br === 'starts: none · frames: none · no end · owed 1 · 1 kept', '⑧ RED, that message counted among those a read can still free: the wake is asked again every minute, and nobody is ever told', br);
 }
 report();
