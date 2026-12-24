@@ -734,7 +734,7 @@ function recordFingerprint(record, turnId) {
   if (record.type === 'event_msg') {
     const key = payload.turn_id || payload.turnId || payload.call_id || payload.callId || payload.item_id || payload.itemId || payload.type || 'event';
     const { item_id, itemId, id, internal_chat_message_metadata_passthrough, thread_id, turn_id, ...stablePayload } = payload;
-    return `${turnId}:event_msg:${payload.type}:${key}:${JSON.stringify(stablePayload)}`;
+    return `${turnId}:event_msg:${payload.type}:${key}:${JSON.stringify(stablePayload)}${payload.type === 'wrapper_says' ? ':' + record.timestamp : ''}`;   // B-a134: the same sentence said twice in one turn is two
   }
   return null;
 }
@@ -1623,6 +1623,7 @@ class CodexSessionMessages {
       }
     }
 
+    if (meta?.modelPinned && meta.model) status.model = meta.model;   // B-a134: the pick, as the mode above: a turn that runs by another one, picked before it, moves it no more here than on a page that stayed open
     return status.model || status.lastUsage || status.permissionMode ? status : null;
   }
 

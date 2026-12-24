@@ -479,7 +479,7 @@ console.log('§5 wiring pins');
   const keys = ['Stop put {n} queued message(s) back into the input box', '{k} attached image(s) were not put back — attach them again', '{k} other attachment(s) were not put back — attach them again', '{m} message(s) came back shortened', '{k} more queued message(s) were too long to put back'];
   ok(verdictOf(keys.every((k) => view.includes(`t('${k}'`) && zh.includes(`"${k}":`) && ja.includes(`"${k}":`))), 'the toast\'s five strings go through t() with zh AND ja entries');
   const HELD_KEY = 'While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box';
-  ok(gateOf(view.includes("op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'unread') && (op.n > 0 || op.acts > 0 || op.images > 0 || op.others > 0)")) && verdictOf(view.includes(`t('${HELD_KEY}'`) && zh.includes(`"${HELD_KEY}":`) && ja.includes(`"${HELD_KEY}":`)),
+  ok(gateOf(view.includes("op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'full' || op.by === 'unread') && (op.n > 0 || op.acts > 0 || op.images > 0 || op.others > 0)")) && verdictOf(view.includes(`t('${HELD_KEY}'`) && zh.includes(`"${HELD_KEY}":`) && ja.includes(`"${HELD_KEY}":`)),
     'r14953 (item 5): the held bound\'s put-back has its own toast (its cause, not a Stop\'s) through t() with zh AND ja entries');
   const UNREAD_KEY = 'The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it';
   ok(verdictOf(view.includes(`op.by === 'unread' ? t('${UNREAD_KEY}'`) && zh.includes(`"${UNREAD_KEY}":`) && ja.includes(`"${UNREAD_KEY}":`)), 'B-4f35: what an agent on another machine did not take in has its own sentence (what happened, what to do) through t() with zh AND ja entries');
@@ -499,7 +499,9 @@ console.log('§5 wiring pins');
   ok(verdictOf(endSaid(exitPart(view)) && [zh, ja].every((d) => d.includes(`"${ENDED_ACTS}":`))), 'B-4f35: …and an answer or a command that did not arrive before that end, or a message of attachments alone, is said there too, with no message beside it; zh AND ja entries');
   ok(!endSaid(exitPart(view).replace(' || op.acts > 0', '')), 'RED (that branch for messages alone, in a copy): the count opens nothing');
   ok(!lostSaid(exitPart(view).replace(/^ +if \(op\.(images|others).*$/gm, '')), 'RED (the release\'s branch, those two lines cut): the picture is gone without a word');
-  ok(verdictOf(read('src/message-window.js').includes("...(d.by === 'exit' || d.by === 'held' || d.by === 'unread' ? { by: d.by } : {})")), 'src/message-window.js: the meta op carries the causes «held» and «unread» as it carries «exit»');
+  ok(verdictOf(read('src/message-window.js').includes("...(d.by === 'exit' || d.by === 'held' || d.by === 'full' || d.by === 'unread' ? { by: d.by } : {})")), 'src/message-window.js: the meta op carries the causes «held», «full» and «unread» as it carries «exit»');
+  const FULL_KEY = 'Too much is waiting for the agent already — {n} message(s) put back into the input box';   // B-a134: the Codex wrapper's bound, its link may stand
+  ok(gateOf(view.includes(`op.by === 'full' ? t('${FULL_KEY}'`)) && verdictOf(zh.includes(`"${FULL_KEY}":`) && ja.includes(`"${FULL_KEY}":`)), '…and «full» has its own toast, in both languages: nothing in it says that the agent restarts or reconnects');
 }
 
 // ── §6 CLAUDE, LIVE ──

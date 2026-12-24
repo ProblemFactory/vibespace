@@ -172,7 +172,7 @@ const NO_END_ROAD = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, ' 
 // …and one that tells this window's own permission once the resume landed, whosever run it is (B-a69b)
 const NO_MODE_GUARD = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, '  if (!asItRuns) meta.permissionMode = permissionMode;', '  meta.permissionMode = permissionMode;', 'the mode of a run gone back into'), 'no-mode-guard');
 // …and one that takes the window's own mode for that run's
-const AS_OURS = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, 'let currentPermission = asItRuns ? NOT_READ : ', 'let currentPermission = ', 'a run nobody read under this window\'s own mode'), 'as-ours');
+const AS_OURS = MK.write('data/bin/codex-chat-wrapper.js', anchored(anchored(WSRC, 'let currentPermission = asItRuns ? NOT_READ : ', 'let currentPermission = ', 'a run nobody read under this window\'s own mode'), 'const perm = intoARun ? NOT_READ : currentPermission;', 'const perm = currentPermission;', '…taken up under it'), 'as-ours');
 const legs = await Promise.all([
   // ② a resume answered after the (shortened) start deadline still lands; the loading record says the file's bytes
   (async () => {

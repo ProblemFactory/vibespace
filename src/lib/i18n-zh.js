@@ -14599,6 +14599,7 @@ export default {
   // lane stop-refills-composer: Stop puts the dropped queue back into the composer (the toast)
   "Stop put {n} queued message(s) back into the input box": "已停止 — {n} 条排队的消息已放回输入框",
   "The conversation ended — {n} queued message(s) were kept: they stand in the input box when you resume it": "对话已结束——{n} 条排队的消息已保留：恢复对话后，它们就在输入框里",
+  "Too much is waiting for the agent already — {n} message(s) put back into the input box": "等待 agent 的内容已经太多——{n} 条已放回输入框",
   "While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box": "agent 重启或重连期间放不下更多消息——{n} 条已放回输入框",
   "The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it": "agent 没有收下 {n} 条消息——已放回输入框。如果一直这样，请结束这个对话再恢复它",
   "{n} answer(s) or command(s) did not reach the agent. If this goes on, end the conversation and resume it": "有 {n} 个回答或指令没有送到 agent。如果一直这样，请结束这个对话再恢复它",
@@ -19460,6 +19461,24 @@ export default {
   "Jumped — {sender} ended the {cli} process (the last resort): what it already did stays, and the message waits in the queue of the new process.": "插队 —— {sender} 结束了 {cli} 进程（最后手段）：已完成的内容保留，这条消息在新进程的队列里等待。",   // row B-60a0 U5 (主开发 r14361 / r14363, lane card-door-in-chat): the kill proves its row on the new process
   "The running goal was paused for the message, but the new process holds it active again.": "为了这条消息，正在进行的目标被暂停了，但新进程又让它处于进行状态。",   // row B-60a0 U5 (主开发 r14361 / r14363, lane card-door-in-chat): the kill proves its row on the new process
   "The message from {sender} did not run: clearing the running goal did not end in time. It reaches this conversation on its next turn.": "来自 {sender} 的消息没有运行：清除正在进行的目标没能及时结束。它会在这个对话的下一轮送达。",   // row B-60a0 U3 follow (主开发 r13973 J6, lane card-door-in-chat): a jump the receiver was told about did not run
+  "This message runs in the permission mode it was sent in, which is wider than the one picked since. Stop ends it.": "这条消息按发送时的权限模式运行，它比之后选的模式更宽。按停止可以结束它。",   // row B-a134: a sentence of the Codex wrapper (notice-words.js wrapperWords)
+  "The agent has not taken the narrower permission mode: a turn it begins by itself, for a goal or a queued message, may still run in the one before. A message you send while it is idle runs in the new one.": "agent 还没有接受更窄的权限模式：它自己开始的轮次（为目标或排队的消息）可能仍按之前的模式运行。在它空闲时发送的消息按新模式运行。",
+  "The connection dropped while this message was being taken out of the queue, and the queue could not be read again: it was removed, or it is still queued and will run.": "正在把这条消息移出队列时连接断了，之后也没能再读到队列：它要么已移出，要么仍在排队并会运行。",
+  "The agent did not answer while this message was being taken out of the queue: it was removed, or it is still queued and will run.": "把这条消息移出队列时 agent 没有回应：它可能已被移出，也可能仍在排队并会运行。",
+  "A command from another conversation was not run.": "另一个对话发来的命令没有运行。",
+  "An automatic message was not run.": "一条自动消息没有运行。",
+  "The turn of this message had begun as the connection dropped: whether it was stopped is not known.": "连接断开时这条消息的轮次已经开始：不知道它有没有被停止。",
+  "Queued — runs when its turn comes": "排队 —— 轮到它时运行",
+  "The goal was not changed.": "目标没有更改。",
+  "It is not known whether the goal was changed.": "不知道目标有没有更改。",
+  "The review was not started.": "审查没有开始。",
+  "The model you picked did not reach the agent.": "你选的模型没有传达给 agent。",
+  "The effort you picked did not reach the agent.": "你选的推理强度没有传达给 agent。",
+  "The response style you picked did not reach the agent.": "你选的回复风格没有传达给 agent。",
+  "Stop came before its turn.": "还没轮到它就按了停止。",
+  "The agent ended before its turn came.": "还没轮到它，agent 就结束了。",
+  "Too much is waiting for the agent already.": "等待 agent 的内容已经太多。",
+  "The agent did not answer.": "agent 没有回应。",
   "A conversation of Pool \"{pool}\" reached its limit on {from}. Move it to {to}?": "号池「{pool}」的一个对话在 {from} 上达到额度上限。移到 {to} 吗？",   // lane bl-accounts B-4373 step 2 (主开发 r13915 / r13916: byte for byte)
   "Allow once moves it to {to} now. With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type.": "「允许一次」现在就把它移到 {to}。「自动继续」开着时，它会在那里自己继续；否则你输入之前不会发送任何内容。",   // r15169 (b)
   "Allow once moves it to {to} now. It is ready there, and nothing is sent until you type.": "「允许一次」现在就把它移到 {to}。它在那里已就绪，你输入之前不会发送任何内容。",   // lane bl-accounts B-4373 step 2 (r13916); filed by no producer now (foryou-actions STORED_WORDS_LEGACY)

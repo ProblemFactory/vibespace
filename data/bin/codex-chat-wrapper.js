@@ -255,7 +255,7 @@ const NOT_READ = Object.freeze({ approvalPolicy: undefined, sandbox: undefined, 
 function noWider(a, b) {
   if (a === b) return true;
   if (b === NOT_READ) return a.sandboxPolicy.type === SANDBOX_REACH[0];
-  if (a === NOT_READ) return b.sandboxPolicy.type === SANDBOX_REACH.at(-1) && b.approvalPolicy === PICK_APPROVALS.at(-1);
+  if (a === NOT_READ) return !!CP && b.sandboxPolicy.type === SANDBOX_REACH.at(-1) && b.approvalPolicy === PICK_APPROVALS.at(-1);
   const by = SANDBOX_REACH.indexOf(a.sandboxPolicy.type) - SANDBOX_REACH.indexOf(b.sandboxPolicy.type);
   return by < 0 || (by === 0 && PICK_APPROVALS.indexOf(a.approvalPolicy) <= PICK_APPROVALS.indexOf(b.approvalPolicy));
 }
@@ -382,6 +382,7 @@ let permissionMode = backendPermissionMode;
 // carries an approval, a sandbox or a name of this window's (each would be put on that run at the person's next message, a read-only one widened), and none is told as
 // its own, until a person sets a mode in this window
 let asItRuns = process.env.CODEX_WEBUI_AS_IT_RUNS === '1';
+const intoARun = asItRuns;   // …and it was so as this window went back into it, whatever is picked since
 let currentPermission = asItRuns ? NOT_READ : withToolsPick(resolvePermissionMode(permissionMode), process.env.CODEX_WEBUI_TOOLS_PICK || '');
 
 // THE VERBS THIS BUILD SERVES — one list, read by the sidecar advert (what a
@@ -826,7 +827,7 @@ function buildTurnContext(turnId) {
     approval_policy: under.permission === NOT_READ && asItRuns ? meta.approvalPolicy : under.permission.approvalPolicy,
     sandbox_policy: under.permission.sandboxPolicy,
     ...(under.permission === NOT_READ ? {} : { told: { approvalPolicy: under.permission.approvalPolicy, sandbox: under.permission.sandbox } }),   // the same in the words of src/mode-reach.js (codexHears), which reads this one alone: a wrapper of an older start writes the mode PICKED in the two above
-    model: under.model || model || '',
+    model: under.model || under.on || model || '',
     modelPinned: !!model,
     wrapper: true, // this copy is SYNTHESIZED — codex's own turn_context outranks it (merge fold)
     // THIS TURN's effort, never the pending one (2.369.62). `effort_next` is
@@ -1488,6 +1489,7 @@ function handleNotification(method, params) {
     record('turn_context', buildTurnContext(currentTurnId));
     if (otherwise(turnUnder || threadUnder(), standing())) recordWrapperMeta();   // …and what stands for the next one is said again behind it
     emitTaskEvent('task_started', { turn_id: currentTurnId, model_context_window: meta.contextWindow || 0 });
+    if (turnUnder && !nudgeTurnActive && !noWider(turnUnder.permission, currentPermission) && (turnUnder.permission !== NOT_READ || noWider(currentPermission, NOT_READ))) says('runs-as-sent');   // the mode was narrowed since its message was typed, as far as is known (the stop nudge is nobody's)
     // Re-publish the queue with the NEW turn id: a client attaching mid-turn
     // replays the buffer, and the last queue_changed may have scrolled out of
     // it during a long turn. Cheap (no RPC) and self-correcting.
@@ -1695,7 +1697,8 @@ async function resumeFileBytes() {
 }
 
 async function startThread() {
-  const perm = currentPermission, params = {
+  const perm = intoARun ? NOT_READ : currentPermission;   // one picked before the resume went is for what is typed behind it: named here it would reach the message before it, which names none
+  const params = {
     cwd: baseCwd,
     approvalPolicy: perm.approvalPolicy,
     sandbox: perm.sandbox,
@@ -1705,7 +1708,7 @@ async function startThread() {
   // inherits its parent's, and a live `set-response-style` re-points it.
   if (personality && !(resumeId && isFork)) params.personality = threadStyle = personality;
   if (model) params.model = model;
-  if (sessionName && !asItRuns) params.config = { 'thread.name': sessionName };
+  if (sessionName && !intoARun) params.config = { 'thread.name': sessionName };
   const method = resumeId ? (isFork ? 'thread/fork' : 'thread/resume') : 'thread/start';
   if (resumeId) params.threadId = resumeId;
   let resp;
@@ -1934,7 +1937,7 @@ const lineBefore = (frame) => linkRead || (!frame.linkTurn && linkLast);   // do
  *  goes with the next start of ours alone. `threadPolicy`, `threadModel`, `threadStyle`: what the thread was told last, in the order it was sent (a
  *  model that is picked goes with the next start too; an effort and a style are told as they are picked; one the wrapper began with is no pick, and
  *  the thread hears of that effort with the first start: until then it runs at its own) */
-let threadPolicy = null, threadModel = null, threadStyle = '', modeOut = null, modesOut = 0;   // `modeOut`: while one that was told is not answered, the widest that the thread may still have
+let threadPolicy = null, threadModel = null, threadStyle = '', modeOut = null, modesOut = 0, modeTold = false;   // `modeOut`: while one that was told is not answered, the widest that the thread may still have; `modeTold`: this pick was said to be not taken
 const threadUnder = () => ({ ...standing(threadPolicy || currentPermission), effort: '', personality: threadStyle, ...(threadModel === null ? {} : { model: threadModel }) });
 /** a thread taken up: what it was asked to run by, or says itself; the turn that is due on it runs under that */
 function threadTaken(params, resp) { threadModel = params.model || resp?.model || resp?.thread?.model || meta.model || ''; if (Date.now() < beginDueBy) dueTurn = theirTurn(); }
@@ -1944,7 +1947,11 @@ function tellMode() {
   threadPolicy = want; modesOut++;
   if (!modeOut || noWider(modeOut, had)) modeOut = had;
   request('thread/settings/update', { threadId: meta.threadId, approvalPolicy: want.approvalPolicy, sandboxPolicy: want.sandboxPolicy }, LINK_READ_MS)
-    .catch((e) => { if (threadPolicy === want) threadPolicy = modeOut || had; log('the permission mode was not taken for the turns the program begins by itself: ' + e.message); })   // said again with the next pick, start, link or turn's end
+    .catch((e) => {   // said again with the next pick, start, link or turn's end; the person hears of it once a pick, and not of a link that is down
+      if (threadPolicy === want) threadPolicy = modeOut || had;
+      log('the permission mode was not taken for the turns the program begins by itself: ' + codeOf(e));
+      if (samePolicy(want, currentPermission) && !modeTold && !linkRead && !jumpRestartHold && !shuttingDown) { modeTold = true; says('mode-not-taken'); }
+    })
     .finally(() => { if (!--modesOut) modeOut = null; });
 }
 /** at a turn's end: a message waits (listed, or its add is out or just answered), a goal goes on by itself, or a command of ours has not run yet
@@ -1970,6 +1977,17 @@ function startTurn(text, attachments = [], msgId = '', as = standing()) { return
 const LINK_READ_MS = 120000;   // as long as a turn's own start is waited for
 const IN_PLACE = new Set(['set-goal', 'review-start', 'set-model', 'set-effort', 'set-response-style']);
 let linkSpokeAt = 0, linkReadAt = 0;
+/** …AND NO MORE THAN HELD_MAX OF THEM WAIT, the messages and what stands in their line (`inPlace`): the next one is refused, never an older one, and
+ *  that is said — a message goes back into the box, one from elsewhere to its sender, a goal, a review and a pick in a sentence (notDone) */
+const HELD_MAX = 200, inPlace = new Set();
+const heldFull = () => heldRows.length + heldPeers.size + inPlace.size >= HELD_MAX;
+/** A SENTENCE FOR THE PERSON GOES AS A CODE: the hub's reader draws it, the page words it in its reader's language (src/lib/notice-words.js) */
+const says = (code, facts = {}) => record('event_msg', { type: 'wrapper_says', code, ...facts });
+/** …by its code, else its name: a caught error's own words may quote what was sent */
+const codeOf = (e) => String((e && (e.rpcCode ?? e.code ?? e.name)) ?? 'unknown');
+function notDone(msg, why) {   // `why`: 'stop' | 'end' | 'full' | 'unanswered'
+  if (msg.type === 'set-goal') goalStays(why); else if (msg.type === 'review-start') says('review-not-started', { why }); else says('pick-not-told', { why, what: msg.type.slice(4) });
+}
 async function linkOver(frame, { stop = stopGate.promise, stopIf = null, before = linkLast, quietMs = 0, as = null } = {}) {   // `as`: what it came in under, for one that begins a turn; `stopIf`: does a Stop still end this wait?
   const quiet = gate(), began = Date.now();
   let due = false;
@@ -2043,6 +2061,11 @@ async function heldByTakeBack(text, attachments, msgId, from, link = null, as = 
   heldRows.splice(at, 1); publishQueue(meta.queue || [], { force: true });   // it waits no more
   return true;
 }
+function heldRefused(text, attachments, msgId, from) {   // HELD_MAX wait: said as `full` (`held` is the Claude wrapper's word: its agent restarts or reconnects, here the link may stand)
+  retractUserRecord(msgId, `${HELD_MAX} wait already`);
+  if (from === 'dispatch') says('command-not-run', { why: 'full' }); else if (from) says('automatic-not-run', { why: 'full' });   // (`task_failed` would end the turn that runs, in the hub's eyes)
+  else emitTaskEvent('queue_dropped', { ...droppedRecordFor([{ id: '', msgId: asString(msgId), ts: Date.now(), text, attachments: attachmentDescriptors(encodeUserInput(text, attachments)) }], { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), by: 'full' });
+}
 /** another conversation's message waits as well: a Stop hands it back by the throw, the program's end by `heldBack` */
 const heldPeers = new Set();
 async function peerHeldByTakeBack(frame, link = null, as = null) { frame.wait = waitWord(link); heldPeers.add(frame); try { await waitOver(link, as); } finally { heldPeers.delete(frame); } }
@@ -2051,6 +2074,7 @@ async function peerHeldByTakeBack(frame, link = null, as = null) { frame.wait = 
  *  the person's box: it is dropped, and that is said in a line, which is also what its sender waits for (src/server/worker-dispatch.js) */
 function heldBack(exit = false) {
   if (exit) for (const c of heldPeers) emitTaskEvent('peer_message_result', { ok: false, reason: 'the agent ended while it waited for ' + c.wait, text: c.text, fromName: c.fromName, kind: c.peerKind });
+  if (exit) for (const m of inPlace) notDone(m, 'end');
   // …and the words of what a Stop had taken out and not given back yet, and of a row whose turn it was to end, unless that turn is over
   if (exit) for (const d of drainedRows.splice(0).reverse()) if (d.row && !completedTurns.has(cidTurns.get(d.cid))) takenOut.splice(d.at, 0, { ...d.row, started: true });
   if (exit) heldRows.unshift(...takenOut);
@@ -2088,6 +2112,7 @@ async function beginTurn(text, attachments, msgId, as = standing(), goes = null)
   if (!input.length) return false;
   await injectTaskContextForTurn(); // deliver task context/updates before the turn
   if (goes && !goes()) return false;
+  if (as.permission === NOT_READ && threadPolicy) as = { ...as, permission: threadPolicy };   // it came in where nobody had read the mode: what the thread was told since is a read-only one, or nothing (what is typed goes in its order, and no window on another machine's run serves a jump)
   // COMMANDING an effort re-points the THREAD too (TurnStartParams.effort:
   // "Override the reasoning effort for this turn and subsequent turns",
   // 0.153.4) — so our belief about the thread moves the moment we send it, and
@@ -2096,8 +2121,9 @@ async function beginTurn(text, attachments, msgId, as = standing(), goes = null)
   // the call is refused, so a rejected command never relabels a later turn.
   const priorThreadEffort = threadEffort, level = as.effort || (as.threadEffort !== threadEffort || as.effort !== effort ? as.threadEffort : '');
   if (level) { threadEffort = level; meta.threadEffort = threadEffort; }
-  else if (as.effort !== effort) request('thread/settings/update', { threadId: meta.threadId, effort: null }, LINK_READ_MS).catch((e) => log('the default effort was not taken: ' + e.message));   // it came in at the default, which has no name, and one was picked since
-  if (!turnStartsInFlight++) startUnder = { ...as, level };
+  else if (as.effort !== effort) request('thread/settings/update', { threadId: meta.threadId, effort: null }, LINK_READ_MS).catch((e) => log('the default effort was not taken: ' + codeOf(e)));   // it came in at the default, which has no name, and one was picked since
+  const on = as.model || threadModel || '';   // the model it runs on, a start that names none too
+  if (!turnStartsInFlight++) startUnder = { ...as, level, on };
   const had = threadPolicy, hadModel = threadModel, named = !!(as.personality || threadStyle !== personality || as.styles !== stylesPicked);   // is its style named?
   let resp;
   if (named) styleAsked(as.personality);
@@ -2132,7 +2158,7 @@ async function beginTurn(text, attachments, msgId, as = standing(), goes = null)
     turnStartsInFlight--;
   }
   const startedId = resp?.turn?.id || currentTurnId;
-  startAnswered = { id: startedId, under: { ...as, level } };
+  startAnswered = { id: startedId, under: { ...as, level, on } };
   // B-437e unit 3a: two starts at once, and the program put this one INTO the turn that runs: the id it answers with begins no turn
   if (meta.activeTurnId && turnsBegun.has(meta.activeTurnId) && !turnsBegun.has(startedId)) return false;   // no turn of its own is due
   // The turn/completed notification can be processed BEFORE this reply's
@@ -2159,7 +2185,7 @@ function tellSince(as) {
     const styled = k === 'personality';
     if (k === 'model') threadModel = v; else if (styled) styleAsked(v || ''); else effortSaid = v || '';
     request('thread/settings/update', { threadId: meta.threadId, [k]: v }, LINK_READ_MS).then(() => { if (k === 'effort') { threadEffort = v || ''; meta.threadEffort = threadEffort; } if (styled) styleAnswered(v || '', true); },
-      (e) => { if (k === 'model' && threadModel === v) threadModel = as.model; if (styled) styleAnswered(v || '', false); log(`the ${k} picked behind a message was not taken by the program: ${e.message}`); }).finally(() => { if (k === 'effort' && effortSaid === (v || '')) effortSaid = null; });
+      (e) => { if (k === 'model' && threadModel === v) threadModel = as.model; if (styled) styleAnswered(v || '', false); log(`the ${k} picked behind a message was not taken by the program: ${codeOf(e)}`); }).finally(() => { if (k === 'effort' && effortSaid === (v || '')) effortSaid = null; });
   }
 }
 const completedTurns = new Set();
@@ -2937,7 +2963,7 @@ async function _clearQueueForStop() {
   for (const d of drained) d.at = 0;
   const rpcBudget = () => Math.min(STOP_SWEEP_RPC_MS, Math.max(250, deadline - Date.now()));
   // B-a134: …and where nobody can say what became of that row, that is said of it, by its message
-  const unknown = () => { const untold = cutRow && cutRow === left; cutRow = null; if (untold) emitTaskEvent('queue_op_result', { op: 'remove', id: asString(left.q?.id), ok: false, reason: 'error', detail: 'the link went as it was being removed, and the queue could not be read again: it was removed, or it is still queued and will run', msg_id: left.known?.msgId || '' }); };
+  const unknown = () => { const untold = cutRow && cutRow === left; cutRow = null; if (untold) emitTaskEvent('queue_op_result', { op: 'remove', id: asString(left.q?.id), ok: false, reason: 'removed-or-queued', msg_id: left.known?.msgId || '' }); };
   let data = [], listComplete = true;
   sweepSaw = false;
   try {
@@ -2953,7 +2979,7 @@ async function _clearQueueForStop() {
     log('interrupt: thread/queue/list failed: ' + e.message + ' — the queue was NOT cleared');
     emitTaskEvent('queue_op_result', { op: 'remove', id: '', ok: false, reason: 'error', detail: e.message });
     unknown();
-    for (const d of drained.splice(0)) emitTaskEvent('queue_op_result', { op: 'remove', id: d.id, ok: false, reason: 'error', detail: 'its turn had begun as the link went, and nothing could be read since: whether it was stopped is not known', msg_id: d.msgId });
+    for (const d of drained.splice(0)) emitTaskEvent('queue_op_result', { op: 'remove', id: d.id, ok: false, reason: 'stopped-or-not', msg_id: d.msgId });
     return 0;
   }
   const there = left && data.some((r) => asString(r?.id) === asString(left.q?.id));
@@ -3001,8 +3027,8 @@ async function _clearQueueForStop() {
       } catch (e) {
         if (cuts !== linkCuts) { cutRow = deleting; log(`interrupt: the link went under the delete of ${id} — the sweep is done again on the next one`); break; }   // B-a134: also where it went before this delete was asked
         log(`interrupt: thread/queue/delete failed for ${id} (${e.message}) — ${e.rpcCode === undefined ? 'it was removed, or it' : 'it'} stays queued and will run`);
-        if (e.rpcCode === undefined) e.message = 'nobody answered: it was removed, or it is still queued and will run';   // B-a134: the link may be dead and not say so yet
-        emitTaskEvent('queue_op_result', { op: 'remove', id, ok: false, reason: 'error', detail: e.message, msg_id: known?.msgId || '' });
+        const noAnswer = e.rpcCode === undefined;   // B-a134: the link may be dead and not say so yet
+        emitTaskEvent('queue_op_result', { op: 'remove', id, ok: false, reason: noAnswer ? 'removal-unanswered' : 'error', ...(noAnswer ? {} : { detail: e.message }), msg_id: known?.msgId || '' });
         continue;
       } finally { deleting = null; }
       queueMeta.delete(cid);
@@ -4108,7 +4134,7 @@ async function respondToServerRequest(msg) {
 async function setPermissionMode(mode) {
   permissionMode = mode || 'default';
   asItRuns = false;   // a person's own word for this window, from the next turn on
-  currentPermission = resolvePermissionMode(permissionMode);
+  currentPermission = resolvePermissionMode(permissionMode); modeTold = false;
   tellMode();
   meta.permissionMode = permissionMode;
   meta.approvalPolicy = currentPermission.approvalPolicy;
@@ -4126,11 +4152,12 @@ async function setPermissionMode(mode) {
   scheduleMeta();
 }
 
-/** a goal set or cleared that was never sent (a Stop met it, B-437e unit 3b) or that nobody answered (B-a134): the hub has said it done, so the one that
- *  stands is said again, and that nothing changed (`unchanged`: the hub's line; no failure's record, for that ends the turn that runs). Where the
- *  program took it after all and says so later, that is right */
-function goalStays(e) {
-  const unchanged = 'The goal was not changed: ' + e.message;
+/** a goal set or cleared that was never sent (a Stop met it, B-437e unit 3b; too much waits already, or the program ended, B-a134) or that nobody answered:
+ *  the hub has said it done, so the one that stood is said again (`unchanged`: no news of it), and in a sentence that nothing changed, or that nobody knows
+ *  whether it did (no failure's record, for that ends the turn that runs). Where the program took it after all and says so later, that is right */
+function goalStays(why) {
+  const unchanged = true;
+  says('goal-unchanged', { why });
   if (meta.goal) record('event_msg', { type: 'goal_updated', goal: { objective: meta.goal, status: meta.goalStatus || null, timeUsedSeconds: Math.round((meta.goalElapsed || 0) / 1000) }, unchanged }); else record('event_msg', { type: 'goal_cleared', threadId: meta.threadId, unchanged });
 }
 
@@ -4148,7 +4175,11 @@ async function handleInput(msg, own = false) {   // `own`: a frame of its own, f
   if (jumpRestartHold) log(`frame ${String(msg.type).slice(0, 40)} held until the kill's new process holds the conversation`);   // r14198 F4: the hold says itself
   while (jumpRestartHold) await jumpRestartHold.promise;   // B-60a0 U4: a jump's kill is replacing the process — every frame waits for the new one
   const alone = msg.type === 'review-start' || (msg.type === 'set-goal' && !!msg.goal) ? ALONE : null;
-  if (own && readySettled && (linkRead || linkLast || (alone && startOtherwise(alone))) && IN_PLACE.has(msg.type)) try { await linkOver(msg, { stop: alone && revertOut ? stopGate.promise : null, stopIf: () => !!revertOut, as: alone }); } catch (e) { if (msg.type !== 'set-goal') throw Object.assign(new Error('The review was not started: ' + e.message), { stopped: true }); log(`set-goal: ${e.message}`); goalStays(e); return; }   // B-a134: …these stand behind the message typed before them; behind one that waits for a rewind a Stop drops a goal and a review too
+  if (own && readySettled && (linkRead || linkLast || (alone && startOtherwise(alone))) && IN_PLACE.has(msg.type)) {   // B-a134: …these stand behind the message typed before them; behind one that waits for a rewind a Stop drops a goal and a review too
+    if (heldFull()) { notDone(msg, 'full'); return; }
+    inPlace.add(msg);
+    try { await linkOver(msg, { stop: alone && revertOut ? stopGate.promise : null, stopIf: () => !!revertOut, as: alone }); } catch { log(`${msg.type}: a Stop ended its wait`); notDone(msg, 'stop'); return; } finally { inPlace.delete(msg); }
+  }
   if (jumpNoProcess && msg.type === 'chat-input') jumpDeadCheck();   // r14198 F3: a person's message refused by name (its own failure line), never sent to a child that cannot take it
   if (msg.type === 'chat-input') {
     const normalized = normalizeChatInput(msg.text || '');
@@ -4174,6 +4205,7 @@ async function handleInput(msg, own = false) {   // `own`: a frame of its own, f
     // the same submission (its own item/completed `userMessage`, or a steer we
     // run over it) must not write a second one.
     noteRecordedUserCid(msg.msgId);
+    if (heldFull()) { heldRefused(text, attachments, msg.msgId, msg.origin); return; }
     if ((linkRead || linkLast) && !(await heldByTakeBack(text, attachments, msg.msgId, msg.origin, msg))) return;   // B-a134: the link to its machine is down, or what it said meanwhile is not read yet, or one sent before this waits
     const as = !attachments.length && TURN_OF_ITS_OWN.test(text.trim()) ? ALONE : standing(under);
     if (revertOut && !msg.linkTurn) msg.linkTurn = linkLast = gate();   // …it stands in the line from here on, until its turn is asked for
@@ -4374,6 +4406,7 @@ async function handleInput(msg, own = false) {   // `own`: a frame of its own, f
       // it must not lose the message: fall through to the queue/turn lane and
       // SAY SO in the result, so the delivery journal shows what happened.
       let steerFailed = null;
+      if (heldFull()) throw new Error(`${HELD_MAX} messages wait already`);
       if (linkRead || linkLast) await peerHeldByTakeBack({ text, fromName, peerKind }, msg);   // B-a134
       const as = standing(under);   // as a person's message
       if (revertOut && !msg.linkTurn) msg.linkTurn = linkLast = gate();
@@ -4648,14 +4681,14 @@ async function handleInput(msg, own = false) {   // `own`: a frame of its own, f
         log('Goal set via thread/goal/set: ' + msg.goal.substring(0, 80));
       } catch (e) {
         log('thread/goal/set failed: ' + e.message);
-        if (e.rpcCode === undefined) goalStays(e); else meta.goal = msg.goal;
+        if (e.rpcCode === undefined) goalStays(e.stopped ? 'stop' : 'unanswered'); else meta.goal = msg.goal;
       }
     } else if (!msg.goal && meta.threadId) {
       try {
         await request('thread/goal/clear', { threadId: meta.threadId }, 30000);
         log('Goal cleared via thread/goal/clear');
         meta.goal = null;
-      } catch (e) { log('thread/goal/clear failed: ' + e.message); if (e.rpcCode === undefined) goalStays(e); else meta.goal = null; }
+      } catch (e) { log('thread/goal/clear failed: ' + e.message); if (e.rpcCode === undefined) goalStays('unanswered'); else meta.goal = null; }
     } else {
       meta.goal = msg.goal || null;
     }

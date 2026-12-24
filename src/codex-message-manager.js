@@ -502,6 +502,7 @@ class CodexMessageManager extends MessageWindow {
     this.listeners = [];
     this.turnIndex = 0;
     this._currentTurnId = null;
+    this._turnModel = null;           // the model of the turn that runs, by its own record; `_status.model` is the pick (what the next one runs on)
     this._currentTs = Date.now();
     this._currentTsKind = 'arrival'; // provenance of _currentTs (see recordTs)
     // Per-message meta state (see _threadUsageMeta): the codex thread id (the
@@ -787,6 +788,7 @@ class CodexMessageManager extends MessageWindow {
     }
     if (record.type === 'event_msg') {
       if (record.payload && record.payload.type === 'jump_notice') { this._processJumpNotice(record.payload, emit); return; }   // B-60a0 U4
+      if (record.payload && record.payload.type === 'wrapper_says') { this._drawSays(CodexMessageManager.wrapperSays(record.payload), emit); return; }
       this._processEvent(record.payload || {}, emit);
       return;
     }
@@ -828,6 +830,32 @@ class CodexMessageManager extends MessageWindow {
     const jump = require('./message-manager').jumpNoticeFacts(p && p.jump);
     if (!jump) return;
     const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'jump', content: [{ type: 'text', text: String(p.text || '').slice(0, 2000), jump }] });
+    if (emit) this._emit({ op: 'create', message: msg });
+  }
+
+  /** PURE: A SENTENCE OF THE WRAPPER's, sent as a code (`wrapper_says`, or a queue op's reason) → its facts, each by name, and the same words in
+   *  English; null for one this hub does not know. The page words them in its reader's language (src/lib/notice-words.js wrapperWords) */
+  static wrapperSays(p) {
+    const code = p && typeof p.code === 'string' ? p.code : '';
+    const whole = {
+      'runs-as-sent': 'This message runs in the permission mode it was sent in, which is wider than the one picked since. Stop ends it.',
+      'mode-not-taken': 'The agent has not taken the narrower permission mode: a turn it begins by itself, for a goal or a queued message, may still run in the one before. A message you send while it is idle runs in the new one.',
+      'removed-or-queued': 'The connection dropped while this message was being taken out of the queue, and the queue could not be read again: it was removed, or it is still queued and will run.',
+      'removal-unanswered': 'The agent did not answer while this message was being taken out of the queue: it was removed, or it is still queued and will run.',
+      'stopped-or-not': 'The turn of this message had begun as the connection dropped: whether it was stopped is not known.',
+    };
+    if (Object.hasOwn(whole, code)) return { says: { code }, text: whole[code] };
+    const whys = { stop: 'Stop came before its turn.', end: 'The agent ended before its turn came.', full: 'Too much is waiting for the agent already.', unanswered: 'The agent did not answer.' };
+    const heads = { 'goal-unchanged': 'The goal was not changed.', 'review-not-started': 'The review was not started.', 'command-not-run': 'A command from another conversation was not run.', 'automatic-not-run': 'An automatic message was not run.' };
+    const picks = { model: 'The model you picked did not reach the agent.', effort: 'The effort you picked did not reach the agent.', 'response-style': 'The response style you picked did not reach the agent.' };
+    const what = code === 'pick-not-told' && Object.hasOwn(picks, String(p.what)) ? String(p.what) : null;
+    const head = what ? picks[what] : code === 'goal-unchanged' && p.why === 'unanswered' ? 'It is not known whether the goal was changed.' : Object.hasOwn(heads, code) ? heads[code] : null;
+    if (!head || !Object.hasOwn(whys, String(p.why))) return null;
+    return { says: { code, why: String(p.why), ...(what ? { what } : {}) }, text: `${head} ${whys[p.why]}` };
+  }
+  _drawSays(s, emit) {
+    if (!s) return;
+    const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'notice', content: [{ type: 'system_info', text: s.text, says: s.says }] });
     if (emit) this._emit({ op: 'create', message: msg });
   }
 
@@ -903,7 +931,7 @@ class CodexMessageManager extends MessageWindow {
     this._pendingUsageRecord = null; // consumed by this token_count, matched or not
     const responseId = pend && pend.responseId && (pend.total == null || lastTotal == null || pend.total === lastTotal) ? pend.responseId : null;
     const meta = {
-      model: this._status.model || null,
+      model: this._turnModel || this._status.model || null,
       usage: {
         input_tokens: Math.max(0, input - cached),
         cache_read_input_tokens: cached,
@@ -1035,9 +1063,12 @@ class CodexMessageManager extends MessageWindow {
     const turnId = payload.turn_id || payload.turnId || null;
     if (turnId && turnId !== this._currentTurnId) {
       this._currentTurnId = turnId;
+      this._turnModel = null;
       this.turnIndex++;
     }
-    if (payload.model) this._status.model = payload.model;
+    // THE TURN's OWN MODEL, apart from the pick: the wrapper's status record and the thread's settings say the pick again behind a turn's
+    // start, and a turn's answers bear the model they ran on (row B-a134, 主开发 r16910)
+    if (payload.model) this._status.model = this._turnModel = payload.model;
     // THE TURN'S effort (turn_context.effort, codex 0.149+ and the wrapper's
     // live twin). A record that names one also settles the pending question:
     // `effort_next` present = a re-pick is waiting for the next turn, absent =
@@ -2205,7 +2236,8 @@ class CodexMessageManager extends MessageWindow {
    *  control that spins forever is the silent failure wearing a spinner. */
   _processQueueOpResult(event, emit) {
     const op = event.op, ok = event.ok !== false;
-    const text = ok ? '' : CodexMessageManager.queueOpFailureText(event);
+    const said = ok ? null : CodexMessageManager.wrapperSays({ code: event.reason });
+    const text = ok ? '' : said ? said.text : CodexMessageManager.queueOpFailureText(event);
     // A BATCH verb (steer-all / run-all) answers with NO id — emit it anyway,
     // with an empty id, so the client can end the pending state of the rows it
     // marked. A result nobody can join to a row is a spinner that never stops.
@@ -2223,6 +2255,7 @@ class CodexMessageManager extends MessageWindow {
     // (it is still a queued message of yours) — the strip republished right
     // after them is the visible confirmation, deliberately card-less.
     if (ok) return;   // …as is steer-all's own ok:true summary
+    if (said) { this._drawSays(said, emit); return; }
     if (!text) return;
     const msg = this._create({ role: 'system', status: 'complete', content: [{ type: 'system_info', text }], noticeKind: 'notice' });
     if (emit) this._emit({ op: 'create', message: msg });
@@ -2424,6 +2457,7 @@ class CodexMessageManager extends MessageWindow {
         const turnId = event.turn_id || event.turnId;
         if (turnId !== this._currentTurnId) {
           this._currentTurnId = turnId;
+          this._turnModel = null;
           this.turnIndex++;
           this._turnBegins();
         }
@@ -2452,12 +2486,12 @@ class CodexMessageManager extends MessageWindow {
     }
     if (type === 'compact_started') this._refusedTurn = null;   // 主开发 r13556: a compaction is a new attempt (the refusal this card was built for was MET AT ONE)
     if (type === 'queued_input' || type === 'compact_started' || type === 'context_compacted' || type === 'command_applied') {
-      const text = type === 'queued_input' ? 'Queued — runs after the current turn'
+      const text = type === 'queued_input' ? (event.turn_id === null ? 'Queued — runs when its turn comes' : 'Queued — runs after the current turn')   // none named: it waits with the wrapper, for a link or for what was sent before it
         : type === 'compact_started' ? 'Compacting context…'
         : type === 'context_compacted' ? 'Context compacted'
         : `/${event.command} → ${event.value} (applies to the next turn)`;
       if (type === 'context_compacted') this.turnIndex++; // a compaction starts a new turn (minimap marker parity with claude's compact summary turn)
-      const msg = this._create({ role: 'system', status: 'complete', content: [{ type: 'system_info', text }], noticeKind: type === 'context_compacted' ? 'compact' : 'notice' });
+      const msg = this._create({ role: 'system', status: 'complete', content: [{ type: 'system_info', text, ...(type === 'queued_input' ? { says: { code: event.turn_id === null ? 'queued-alone' : 'queued-behind' } } : {}) }], noticeKind: type === 'context_compacted' ? 'compact' : 'notice' });
       if (type === 'context_compacted') msg.isCompact = true;
       if (type === 'compact_started') { this._inTurn.delete(msg.id); this._compacting.push(msg.id); }   // B-437e unit 3a: it is a turn of its own, not begun yet
       if (type === 'context_compacted' && event.source !== 'rpc') for (const id of this._compacting.splice(0)) this._inTurn.set(id, this._turnOf(msg));

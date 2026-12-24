@@ -656,7 +656,7 @@ let endOwed = null;   // B-4f35: a line that went whole but for its own end (say
 // WHERE THE PROGRAM IS OVER, what it did not take is said by the wrapper's own end (finalize), its cause «exit», as a conversation of this machine has it.
 const FED_KEEP = 1024 * 1024;
 const INPUT_LOST = /^\[agentd-attach\] input lost after byte (\d+)(?: \((\S+)\))?$/m, TOOK = /^\[agentd-attach\] took (\d+) bytes of its input$/m;
-const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, code: '', said: null, why: 'unread', took: null, stood: false, holds: null, rows: [], again: [] });
+const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, code: '', said: null, why: 'unread', took: null, stood: false, holds: null, heard: false, rows: [], again: [] });
 let feed = freshFeed();
 function noteFed(f, line, end, size) {
   f.rows.push({ line, end, size });
@@ -723,9 +723,9 @@ function sayCut(line, left) {
   if (left === 1 && why === 'unread') { endOwed = line; inputQueue.unshift(''); return; }   // its end alone is owed: the next attach's first bytes
   refuseLine(line, why); if (why === 'unread') goOn();
 }
-let refusedFlush = null;
+let refusedFlush = null, openedBack = false;   // `openedBack`: one of them had opened a turn
 /** r14967 C4: the person's messages refused since the last flush — ONE queue_dropped a cause (one toast), at the loop's next turn or at
- *  the wrapper's end (finalize), whichever comes first */
+ *  the wrapper's end (finalize), whichever comes first. Where one of them had opened a turn and nothing runs or goes on in its place, that turn is over */
 function flushRefused() {
   if (refusedFlush) { clearImmediate(refusedFlush); refusedFlush = null; }
   for (const why of ['held', 'exit', 'unread']) {
@@ -733,6 +733,50 @@ function flushRefused() {
     const acts = lostActs[why]; lostActs[why] = 0;
     if (rows.length || acts) record('queue_dropped', { ...droppedRecordFor(rows, { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), by: why, ...(acts ? { acts } : {}) });
   }
+  const over = openedBack && !turnBusy && !cliOwesTurn && !(stopping && stopping.held); openedBack = false;
+  if (over) saysIdle();
+}
+/** A TURN WHOSE OPENING MESSAGE CAME BACK is over, and no CLI says so: the state word is said here (row B-a134). A hub that heard one from this
+ *  conversation takes a turn for over at that word alone; one that heard none is not told one its CLI does not say. `webui_unsent`: nothing of that turn
+ *  reached the CLI, so it left nothing running */
+function saysIdle() { if (stateProven) record('system', { subtype: 'session_state_changed', state: 'idle', session_id: convId, webui_unsent: true }); }
+/** the line whose forwarding opened the turn is taken back before the CLI began it: the opening goes with it → did it? */
+function takeOpeningBack(line) {
+  if (turnOpener === null || line !== turnOpener || !awaitingStart) return false;
+  turnBusy = false; awaitingStart = false; turnOpener = null;
+  return true;
+}
+/** a person's message that goes back into the box without having reached the CLI, as far as is known here: its copy settled and its kept files gone
+ *  (as at a Stop's drop); a hand-over its accepted write counted ends, and its record with it (`via`: what gave the message back) → its row for the
+ *  put-back */
+function neverReached(o, via) {
+  const mid = o.webui_msg_id;
+  const si = startingCopies.indexOf(mid); if (si >= 0) startingCopies.splice(si, 1);
+  const hi = handed.findIndex((h) => h.msgId === mid); if (hi >= 0) handed.splice(hi, 1);
+  if (via === 'stop' || via === 'held') endTakenBack([mid], via);   // «unread» and «exit»: that record's own word ends it (noteHandWord)
+  settleCopies([mid]);
+  return { id: '', msgId: mid, ts: Date.now(), text: frameText(o), attachments: frameAttachments(o) };
+}
+/** STOP, WHILE THE LINK TO ITS MACHINE IS DOWN (row B-a134): the person's messages that wait for it (inputQueue, and what an attach that ended without
+ *  a word had been given: neverStood) go back into the box with the held ones, each at the place where it was typed; everything else that waits stays,
+ *  the end that a line on that machine still lacks (endOwed) too. Where one of them had opened the turn, no CLI will say that turn's end: it is said
+ *  here, as the CLI says a stopped one's: its `result`, then the state word (dropHeldForStop) */
+function takeWaitingBack() {
+  if (feed.heard && remoteExited === null) neverStood(feed);   // …not before its last words: they may say that it took the line
+  const rows = [], stays = [];
+  let opened = false;
+  for (const line of inputQueue.splice(0, inputQueue.length)) {
+    let o = null; try { o = JSON.parse(line); } catch { }
+    if (!(o && o.type === 'user' && !o.webui_origin && typeof o.webui_msg_id === 'string' && o.webui_msg_id)) { stays.push(line); continue; }
+    const at = feed.again.findIndex((r) => r.line === line), failed = at < 0 ? null : feed.again.splice(at, 1)[0];   // in the box now: what the attach still says of its bytes is not for this one
+    if (failed && feed.lostAfter !== null && failed.end <= feed.lostAfter) continue;   // …but one that program took, by its own count, is there: neither given back nor sent again (sayUnread)
+    opened = takeOpeningBack(line) || opened;
+    const copy = copies.get(o.webui_msg_id);
+    rows.push({ ...neverReached(o, 'stop'), n: copy && copy.n || 0 });   // none: typed while nothing ran, before all that is held
+  }
+  inputQueue.push(...stays);
+  if (rows.length) owedOnStop(() => log(`interrupt: ${rows.length} message(s) that waited for the link go back into the input box`));
+  return { rows, opened };
 }
 function refuseLine(line, why) {
   if (line === '' && endOwed !== null) { line = endOwed; endOwed = null; }   // B-4f35: the end of a line that went but for it was not taken either: that line never ran
@@ -740,7 +784,7 @@ function refuseLine(line, why) {
   const kind = o && typeof o.type === 'string' ? o.type : 'unreadable';
   const cause = why === 'held' ? `the held input is at its bound of ${HELD_MAX}` : why === 'unread' ? 'the agent did not take it in' : 'the CLI has ended';
   const origin = o && typeof o.webui_origin === 'string' ? o.webui_origin : '';
-  if (turnOpener !== null && line === turnOpener && awaitingStart) { turnBusy = false; awaitingStart = false; turnOpener = null; }   // C1
+  if (takeOpeningBack(line) && why !== 'exit') { openedBack = true; if (!refusedFlush) refusedFlush = setImmediate(flushRefused); }   // C1; the CLI's own end is the end of its turn
   if (kind === 'user' && origin === 'jump') {
     const entry = heldJumpOf(line);
     if (entry) {
@@ -750,12 +794,8 @@ function refuseLine(line, why) {
       return;
     }
   } else if (kind === 'user' && !origin && typeof o.webui_msg_id === 'string' && o.webui_msg_id) {
-    // it never reached the CLI: its copy settled and its kept files gone (as at a Stop's drop); a hand-over its accepted write counted ends
     const mid = o.webui_msg_id;
-    const si = startingCopies.indexOf(mid); if (si >= 0) startingCopies.splice(si, 1);
-    const hi = handed.findIndex((h) => h.msgId === mid); if (hi >= 0) handed.splice(hi, 1);
-    settleCopies([mid]);
-    refusedRows[why === 'held' || why === 'unread' ? why : 'exit'].push({ id: '', msgId: mid, ts: Date.now(), text: frameText(o), attachments: frameAttachments(o) });
+    refusedRows[why === 'held' || why === 'unread' ? why : 'exit'].push(neverReached(o, why));
     if (!refusedFlush) refusedFlush = setImmediate(flushRefused);
     log(`input refused (${cause}): the person's message ${mid} put back into the input box`);
     return;
@@ -902,6 +942,7 @@ let cliState = null;     // the CLI's last session_state_changed word ('running'
 const opensTurn = (o) => !!(o && o.type === 'user' && o.message && (typeof o.message.content === 'string' || Array.isArray(o.message.content)));
 const promptQueue = [];  // [{id, ts, line (the WHOLE stdin frame — images included), msgId, origin, text, preview, attachments, buffered}]
 let queueSeq = 0;
+let typedNo = 0;         // B-a134: the place at which each message behind the turn was typed (`n`), for a Stop's put-back: on its row while it is held, on its copy once it is handed over; a command has no copy
 let dropSeq = 0;         // the put-back record's id: `${pid}-${n}` — the server's idempotency key
 const QUEUE_EDIT_MAX_CHARS = 20000;   // = codex/acp: a longer text offers no edit control (the server refuses a longer edit)
 // THE HAND-OVER (2.369.361 — the head of this file says why): frames given to the CLI while a turn runs
@@ -1467,10 +1508,12 @@ function holdFrame(line, o, buffered) {
     line = st.line;
     if (recordPersonFrame(o, msgId, st.uuid)) buffered = false;
   }
+  const n = ++typedNo, copy = copies.get(msgId);
+  if (copy) copy.n = n;
   const stamped = isPersonFrame(o) && typeof o.uuid === 'string' ? o.uuid : null; // the stamp the block above put on it (B-437e)
   if (stamped && o.webui_steer === true && !origin && !isCommandFrame(o) && stateProven && !stopping && !jumpRestart) sayStamp(msgId, stamped); // said as the next line hands it over
   if (o.webui_steer === true && !origin && !isCommandFrame(o) && stateProven && !stopping && !jumpRestart) { handOver(line, { buffered, msgId, via: 'enter' }); return; }   // r13973 J3: never into a CLI a kill ended
-  promptQueue.push({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), line, msgId, origin, text: frameText(o), preview: framePreview(o), attachments: frameAttachments(o), buffered });
+  promptQueue.push({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), line, msgId, origin, text: frameText(o), preview: framePreview(o), attachments: frameAttachments(o), buffered, n });
   publishQueue();
   record('queued_input', { msg_id: msgId, turn_id: null });
   if (stamped) promptQueue[promptQueue.length - 1].stamp = stamped; // said at its drain, when it reaches the CLI (B-437e)
@@ -1511,6 +1554,7 @@ function dropHeldForStop({ keep = false } = {}) {   // B-60a0 U3: `keep` = a jum
   // HELD (the follow-up is interrupted); a window that closes with no follow-up settles it as landed afterwards
   // (landRiding). The window is the model's time to its first record after the tool result, plus the pipe's latency —
   // longer on an ssh keeper session.
+  const waited = OFFSET_MODE && !keep ? takeWaitingBack() : { rows: [], opened: false };   // B-a134
   const keptIds = handed.map((h) => h.msgId).filter(Boolean);
   const riding = handed.filter((h) => h.phase === 'riding').map((h) => h.msgId).filter(Boolean);
   const landedIds = landedThisTurn.slice();
@@ -1524,6 +1568,7 @@ function dropHeldForStop({ keep = false } = {}) {   // B-60a0 U3: `keep` = a jum
   for (const q of dropped) record('queue_op_result', { op: 'remove', id: q.id, ok: true, msg_id: q.msgId, reason: 'stopped' });
   for (const q of dropped) { if (q.jump) jumpBack(q, 'a Stop dropped it before it ran', 'stop'); else if (q.goalWas) restoreGoal(q); }   // B-60a0 U3: a peer's waiting jump — its words back to the hub (the next turn), never the person's composer
   const putBack = dropped.filter((q) => !q.origin);
+  for (const r of waited.rows) { const at = putBack.findIndex((q) => q.n > r.n); putBack.splice(at < 0 ? putBack.length : at, 0, r); }   // B-a134: a held one may be older than one that was handed over while the link was down
   if (putBack.length || keptIds.length || landedIds.length) {
     record('queue_dropped', {
       ...droppedRecordFor(putBack.map((q) => ({ id: q.id, msgId: q.msgId, ts: q.ts, text: q.text, attachments: q.attachments })), { dropId: `${process.pid}-${++dropSeq}`, turnId: null }),
@@ -1535,6 +1580,10 @@ function dropHeldForStop({ keep = false } = {}) {   // B-60a0 U3: `keep` = a jum
   if (dropped.length) publishQueue();
   const dropWords = `interrupt: dropped ${dropped.length} held frame(s) (put back=${putBack.length}); handed: ${keptIds.length} kept (${riding.length} of them riding a tool result), ${landedIds.length} landed${live ? ' — the Stop window is open' : ''}`;
   owedOnStop(() => log(dropWords));   // law 6: the drop's own log line (a stat and an append) is owed to the batch's end
+  if (waited.opened) {   // both words, as endKilledTurn
+    record('result', { subtype: 'error_during_execution', is_error: true, session_id: convId });
+    saysIdle();
+  }
   saySettle();
 }
 /** THE STOP THAT CAME LATE (B-28b1 — the same row as B-1c04; the coordinator's ruling 2026-11-18: «TELL, DO NOT PRETEND»). The
@@ -2343,12 +2392,13 @@ function startChild() {
   childDead = false;
   if (OFFSET_MODE) neverStood(feed);
   clearTimeout(feed.holds);
-  feed = freshFeed();   // B-4f35: an attach counts its own bytes
+  const fed = feed = freshFeed();   // B-4f35: an attach counts its own bytes
   if (attachSaid) holdFeed();
   const me = child;   // B-60a0 U3: THIS start's handle — a kill's replaced one is told apart from the next
   // 主开发 r8121: the child's input has its error listener from the spawn — an input stream's error with no listener ended the whole
   // wrapper with 1 (and a stack), where the child's own end was meant; the write's callback (sendChild) says it
   child.stdin.on('error', () => { });
+  child.on('close', () => { fed.heard = true; });   // B-a134: ended, and all it had to say was read
   clearPromptHooks();
   log(`Spawned child PID=${child.pid}${REMOTE_SID ? ` offset=${remoteOffset} attempt=${reconnectAttempts}` : ''}`);
   meta.childPid = child.pid;

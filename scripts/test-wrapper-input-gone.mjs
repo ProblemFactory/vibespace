@@ -21,12 +21,17 @@
 // twice; one that ended with no byte and no word from there took nothing, one that stood may have handed its lines on. A conversation that ENDED there gives back what it did not take, its cause «exit», with the wrapper's own end, and what was held behind a
 // turn that had begun; one that MAY still run there is not said to have ended. A line that went whole but for its own end is not said: the next attach
 // gives that end first, and again where too much waited there. Each with its RED.
+// (8) row B-a134: a message that opened a turn and never reached that machine comes back, by a Stop pressed while the link is down or because the agent
+// there takes nothing more: its turn is over, and no CLI says so. The wrapper's own records go through the hub's REAL reader
+// (src/server/stdout/claude-stream-json.js): the conversation is marked running no more, the Stop is settled, and nobody asks that machine what a turn
+// that ran nothing left behind. REDs: the state word not said, at either place; the hub asks all the same.
 // Run: node scripts/test-wrapper-input-gone.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { anchored } from './scratch.mjs';
 
@@ -129,7 +134,7 @@ const chatSection = (async () => {
   const heldText = 'a message past the held bound', laterText = 'a message after the reconnect';
   const BOUND_LINE = "  if (inputQueue.length >= HELD_MAX) { refuseLine(line, 'held'); return false; }   // r14953 (item 5): the NEW line refused and said — an older held line is never dropped\n  inputQueue.push(line);\n";
   const RED_SHIFT = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, BOUND_LINE, '  inputQueue.push(line);\n  if (inputQueue.length > 200) inputQueue.shift();\n', 'the release\'s bound: the oldest dropped'), 'held-shift');
-  const UNDO_LINE = '  if (turnOpener !== null && line === turnOpener && awaitingStart) { turnBusy = false; awaitingStart = false; turnOpener = null; }   // C1\n';
+  const UNDO_LINE = "  if (takeOpeningBack(line) && why !== 'exit') { openedBack = true; if (!refusedFlush) refusedFlush = setImmediate(flushRefused); }   // C1; the CLI's own end is the end of its turn\n";
   const RED_OPEN = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, UNDO_LINE, '', 'the refused turn left open'), 'held-open');
   const relay = (i) => JSON.stringify({ type: 'control_request', request_id: `ig-c${i}`, request: { subtype: 'mcp_status' } });
   const said = (id, text) => JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, webui_msg_id: id });
@@ -286,7 +291,7 @@ const chatSection = (async () => {
       answered: recs.filter((r) => r.type === 'control_response' && r.response && r.response.request_id === 'ig-cu').map((r) => r.response.error), held: recs.some((r) => r.type === 'queued_input' && r.msg_id === 'ig-u3'), tail: j.slice(-400) };
   };
   // …the same stand-ins, one chunk given and nothing after it: `first` = the first attach's own program, `lines` = the chunk; → what the NEXT one is handed
-  const once = async (wrapper, { att = ATT, road = FAR, env = {}, options = [], lines, tell = null, late = null, seen = null, after = '', ends = false, last, ms }) => {
+  const once = async (wrapper, { att = ATT, road = FAR, env = {}, options = [], lines, tell = null, late = null, stop = null, seen = null, after = '', ends = false, last, ms }) => {
     const d = fs.mkdtempSync(path.join(tmp, 'o-'));
     const w = spawn(process.execPath, [wrapper, path.join(d, 's.buf'), path.join(d, 's.json'), 'sh', '-c', road, ...options], { env: { ...CLEAN_ENV, VIBESPACE_REMOTE_SID: 'ig-once-1', IG_DIR: d, IG_NODE: process.execPath, IG_ATT: att, IG_NEXT: NEXT, IG_TAKES: '', IG_AFTER: '1', IG_STATE: '', IG_INIT: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     const recs = []; let out = '';
@@ -299,6 +304,7 @@ const chatSection = (async () => {
     const journal = () => { try { return fs.readFileSync(path.join(d, 'chat-wrapper.log'), 'utf8'); } catch { return ''; } };
     if (late) { f.when = await until(() => late.when(recs, journal()), 10000); try { w.stdin.write(late.line + '\n'); } catch { } }
     if (tell) { f.given = await until(() => tell(recs), 10000); fs.writeFileSync(path.join(d, 'go'), ''); }
+    if (stop) { f.stopped = await until(() => stop(journal()), 10000); try { w.stdin.write(STOP + '\n'); } catch { } }
     if (ends) f.ended = await Promise.race([ended.then((c) => c === 0), sleep(15000).then(() => false)]);
     else f.next = await until(() => fs.existsSync(path.join(d, 'up.1')), 15000);
     if (after) { try { w.stdin.write(after + '\n'); } catch { } }
@@ -306,7 +312,7 @@ const chatSection = (async () => {
     if (w.exitCode === null) { try { w.kill('SIGKILL'); } catch { } await ended; }
     const j = journal(), rec = {}; try { for (const n of fs.readdirSync(path.join(d, 'handed'))) { const o = JSON.parse(fs.readFileSync(path.join(d, 'handed', n), 'utf8')); for (const id of ['ig-s2']) rec[id] = rec[id] || deep(o, id); } } catch { }
     const q0 = j.indexOf('the line is queued for the reconnect'), t0 = j.search(/took \d+ bytes of its input/);   // (the number: the wrapper's first line quotes the stand-in's own text, which carries none)
-    return { f, came, rec, holds: Number((/or for ([\d.]+) s/.exec(j) || [])[1]) || 0, at: [...j.matchAll(/Spawned child PID=\d+ offset=(\d+)/g)].map((m) => m[1]).join(), failedFirst: q0 >= 0 && t0 > q0, waits: [...j.matchAll(/reconnect #(\d+) in/g)].map((m) => m[1]).join(), got: got(), dropped: recs.filter((r) => r.type === 'queue_dropped').map((r) => ({ by: r.by, ids: (r.items || []).map((it) => it.msgId) })), acts: recs.filter((r) => r.type === 'queue_dropped').map((r) => r.acts || 0), taken: recs.filter((r) => r.type === 'queue_op_result' && r.op === 'remove').map((r) => r.msg_id), refused: recs.filter((r) => r.type === 'control_response' && r.response?.subtype === 'error').map((r) => r.response.request_id), tail: j.slice(-400) };
+    return { f, came, rec, holds: Number((/or for ([\d.]+) s/.exec(j) || [])[1]) || 0, at: [...j.matchAll(/Spawned child PID=\d+ offset=(\d+)/g)].map((m) => m[1]).join(), failedFirst: q0 >= 0 && t0 > q0, waits: [...j.matchAll(/reconnect #(\d+) in/g)].map((m) => m[1]).join(), got: got(), dropped: recs.filter((r) => r.type === 'queue_dropped').map((r) => ({ by: r.by, ids: (r.items || []).map((it) => it.msgId) })), acts: recs.filter((r) => r.type === 'queue_dropped').map((r) => r.acts || 0), taken: recs.filter((r) => r.type === 'queue_op_result' && r.op === 'remove').map((r) => r.msg_id), refused: recs.filter((r) => r.type === 'control_response' && r.response?.subtype === 'error').map((r) => r.response.request_id), tail: j.slice(-400), recs: () => recs };
   };
   // an attach that never opens: it reads nothing, and once the leg has said that a line was given it says so and ends
   const SHUT = "const fs = require('fs'), say = (m) => process.stderr.write('[agentd-attach] ' + m + '\\n'), g = process.env.IG_DIR + '/go', p = process.ppid; setInterval(() => { if (process.ppid !== p) process.exit(0); if (!fs.existsSync(g)) return; say('no link token (hub-unreachable): x'); say('took 0 bytes of its input'); say('no link token (hub-unreachable): x'); process.exit(5); }, 50);";
@@ -446,6 +452,23 @@ const chatSection = (async () => {
   const RED_FOREVER = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, 'openFeed(true); }, SILENT_MS);', '}, SILENT_MS);', 'one that never says it waited for'), 'unread-forever');
   const RED_SHORT = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "(sshNumber('ServerAliveCountMax', 4) + 2)", "sshNumber('ServerAliveCountMax', 4)", 'no longer than ssh gives a dead link'), 'unread-short');
   const RED_LACKS = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "(line === '' || end - f.said === 1)", "line === ''", 'an end refused with its line'), 'unread-lacks');
+  // (8) A TURN THAT IS OVER BEFORE IT REACHED THAT MACHINE. The CLI there has said that it is idle; then a message, and a Stop behind it while the link is down; or a message that the agent there does not take
+  const IDLE = STATE.replace('running', 'idle'), isIdle = (r) => r.type === 'system' && r.subtype === 'session_state_changed' && r.state === 'idle';
+  const stopHere = (wrapper) => waited(wrapper, NOTES + UP + ' then(() => {' + WORD + ' });', { att: "process.stdout.write(process.env.IG_IDLE + '\\n', () => { " + GOES + ' });', env: { IG_IDLE: IDLE, IG_NEXT: NOTES + UP + ' then(() => {' + WORD + ' });' }, late: { when: (r, j) => /Child exited with code 255/.test(j), line: said('ig-h1', 'H1 while the link is away') + '\n' + STOP }, last: 'ig-stop' });
+  const notThere = (wrapper) => once(wrapper, { att: "process.stdout.write(process.env.IG_IDLE + '\\n'); " + ATT, env: { IG_IDLE: IDLE }, lines: [], late: { when: (r) => r.some(isIdle), line: said('ig-n1', 'N1 is not taken there') }, seen: (j) => /ig-n1 put back into the input box/.test(j), ms: 15000 });
+  // …A STOP BEHIND A MESSAGE WHOSE WRITE FAILED, that attach still alive: it says how much of its input went once the Stop was done, and the message is cut in two; or that machine had said before the Stop that
+  // the program took it. …and a Stop behind the end of an attach that said nothing yet: its last word comes after it (another process holds that output), and the message went
+  const AT_STOP = 'i=0; until grep -q "interrupt: [d]ropped" "$IG_DIR/chat-wrapper.log" || [ $i -ge 500 ]; do i=$((i+1)); sleep 0.02; done; ', acked = (id) => (recs) => recs.some((r) => r.type === '_stdin_ack' && r.msg_id === id), FAILS = /the line is queued for the reconnect/;
+  const cutAtStop = (wrapper) => once(wrapper, { att: READS, road: anchored(SHUTS, 'sleep 0.5; ', AT_STOP, 'its count behind the Stop'), lines: [pad('ig-w0', 3 * WMEM), relay('w1'), said('ig-w3', 'W3 ' + 'x'.repeat(15 * WMEM))], tell: acked('ig-w3'), stop: (j) => FAILS.test(j), last: 'ig-stop', ms: 5000 });
+  const tookAtStop = (wrapper) => once(wrapper, { att: READS, road: anchored(SHUTS, 'sleep 0.5; ', 'echo "[agentd-attach] input lost after byte $n (ENXIO)" >&2; ' + AT_STOP, 'what that program took, then the Stop'), lines: [pad('ig-w0', 3 * WMEM), said('ig-w1', 'W1 went there'), pad('ig-w2', 15 * WMEM)], tell: acked('ig-w2'), stop: (j) => FAILS.test(j) && /input lost after byte \d/.test(j), last: 'ig-stop', ms: 5000 });
+  const ENDS_FIRST = "process.stdin.once('data', (x) => { const t = setInterval(() => { if (!require('fs').existsSync(process.env.IG_DIR + '/go')) return; clearInterval(t); require('child_process').spawn('sh', ['-c', process.env.IG_LAST], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, N: String(x.length) } }); process.exit(255); }, 20); });";
+  const wordAtStop = (wrapper) => once(wrapper, { att: ENDS_FIRST, env: { IG_LAST: AT_STOP + 'echo "[agentd-attach] took $N bytes of its input" >&2' }, lines: [said('ig-n5', 'N5 went there')], tell: acked('ig-n5'), stop: (j) => /Child exited with code 255/.test(j), last: 'ig-stop', ms: 9000 });
+  const RED_TWOFOLD = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, 'failed = at < 0 ? null : feed.again.splice(at, 1)[0];', 'failed = at < 0 ? null : feed.again[at];', 'what a Stop gave back still judged by the count'), 'stop-twofold');
+  const RED_TOOK = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, '    if (failed && feed.lostAfter !== null && failed.end <= feed.lostAfter) continue;', '', 'one that was taken given back'), 'stop-took');
+  const LONG = anchored(cwSrc, 'const delay = [1000,', 'const delay = [4000,', 'the next try behind the Stop, on a slow machine too'), CW_LONG = MM.write('data/bin/chat-wrapper.js', LONG, 'stop-long');
+  const RED_UNHEARD = MM.write('data/bin/chat-wrapper.js', anchored(LONG, 'if (feed.heard && remoteExited === null) neverStood(feed);', 'if (childDead && remoteExited === null) neverStood(feed);', 'its last words not waited for'), 'stop-unheard');
+  const RED_UNSAID = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "is_error: true, session_id: convId });\n    saysIdle();\n", "is_error: true, session_id: convId });\n", 'the result alone'), 'stop-unsaid');
+  const RED_BACK = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, '  if (over) saysIdle();\n', '', 'nothing said of its turn'), 'refused-unsaid');
   const formedAll = (s) => Object.values(s.f).every(Boolean);
   const far = Promise.all([unread(CW, true), unread(CW, false), unread(RED_MUTE, false), unread(RED_ALL, true), silent(CW), silent(RED_GROWS)]);
   const more = Promise.all([unread(RED_QUIET, true), behind(CW, 15000), behind(RED_STUCK, 1500), cutOff(CW), cutOff(RED_TWICE), notOpen(CW, 15000), notOpen(RED_DEAF, 1500),
@@ -458,6 +481,8 @@ const chatSection = (async () => {
     quitsCut(CW), quitsCut(RED_CUTEND), mayRun(CW), mayRun(RED_MAYRUN), mayRun(RED_NOID), mayRun(RED_OWN), mayRun(RED_GIVEN), endMissing(RED_BEHIND), endFull(CW, 4000), endFull(RED_FULL, 800)]);
   const stand = Promise.all([waited(CW, NOTES + UP + ' then(() => {' + WORD + ' });'), waited(RED_EAGER, NOTES + UP + ' then(() => {' + WORD + ' });'), waited(CW, NOTES + UP + ' then(() => {' + BYTE + ' });'), waited(RED_NOBYTE, NOTES + UP + ' then(() => {' + BYTE + ' });', { ms: 1500 }),
     waited(CW, AGAIN), waited(RED_EAGER, AGAIN, { last: (g) => g.split('H1 while').length > 2 }), older(CW, 10000), older(RED_FOREVER, 2500), waited(RED_SHORT, NOTES + UP + ' then(() => {' + WORD + ' });'), lacks(CW, 10000), lacks(RED_LACKS, 800), endsHere(CW), endsHere(RED_HERE)]);
+  const over = Promise.all([stopHere(CW), stopHere(RED_UNSAID), notThere(CW), notThere(RED_BACK)]);
+  const byStop = Promise.all([cutAtStop(CW), cutAtStop(RED_TWOFOLD), tookAtStop(CW), tookAtStop(RED_TOOK), wordAtStop(CW_LONG), wordAtStop(RED_UNHEARD)]);
   const [rr, rd, b0, bS, bO, bQ, k0, kR, l0, lCB, lSIB, lJ, s0, sR] = await Promise.all([remote(CW), remote(RED), bound(CW), bound(RED_SHIFT), bound(RED_OPEN), bound(RED_QUIET),
     cbBound(CW), cbBound(RED_CB), local(CW, false), local(RED_CB, false), local(RED_SIB, false), local(RED_JUMP, false), local(CW, true), local(RED_C1, true)]);
   if (!rr.closed || !rd.closed || !rr.up || !rd.up) ok(`NOT FORMED (the claude chat wrapper, remote): a transport never closed its input, or the next transport never started (runs ${rr.runs} / ${rd.runs})`, false, { rr, rd });
@@ -621,6 +646,39 @@ const chatSection = (async () => {
     ok('RED (said, in a copy): its words are in the box, and the line will run as well', lk0.dropped.length === 1 && lk0.dropped[0].by === 'unread' && lk0.dropped[0].ids.join() === 'ig-g1', sb(lk0));
     ok("ON THIS MACHINE: a turn runs and its program ends: the person's message that waited behind it is back in the box, once, its cause «exit»; one of VibeSpace's own is not", eh1.dropped.length === 1 && eh1.dropped[0].by === 'exit' && eh1.dropped[0].ids.join() === 'ig-q2' && eh1.taken.join() === 'ig-q2', sb(eh1));
     ok('RED (the release, in a copy): it is gone without a word', !eh0.dropped.length && !eh0.taken.length, sb(eh0));
+  }
+  // …what the hub makes of it: its own reader is given the wrapper's records; behind the idle word a message was sent (src/server/user-input.js sets the flag), and a Stop pressed
+  const HUBS = 'src/server/stdout/claude-stream-json.js', hubSrc = fs.readFileSync(path.join(REPO, HUBS), 'utf8'), req = createRequire(import.meta.url), LEFT = req(path.join(REPO, 'src/server/left-behind-door.js'));
+  const hubAfter = (reader, s, stop) => {
+    const { MessageManager } = req(path.join(REPO, 'src/message-manager.js')), N = req(path.join(REPO, 'src/normalizers.js')), none = () => { };
+    const engine = { _vsuPending: new Map(), resolveUsageKey: () => '__global__', usageEstimator: { noteLive() { } }, modelsMatch: () => false, servedDefinesModel: () => false, rerouteAnnouncedBy: () => null };
+    for (const part of (/const \{([^}]*)\} = engine;/.exec(hubSrc) || ['', ''])[1].split(',')) { const name = part.split(':')[0].replace(/\/\/.*$/, '').trim(); if (/^[A-Za-z_$][\w$]*$/.test(name) && !(name in engine)) engine[name] = none; }
+    const id = 'ig-hub', c = { mode: 'chat', backend: 'claude', name: 'ig', cwd: tmp, host: null, claudeSessionId: null, backendSessionId: null, sockName: 'cw-ig', buffer: '', createdAt: Date.now(), _webuiId: id, _taskRecords: {}, _normalizer: new MessageManager(id) };
+    const { attach } = reader.create({ activeSessions: new Map([[id, c]]), engine, CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_request', 'control_response', 'queue_changed', 'queued_input', 'command_lifecycle', 'input_handover']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: path.join(tmp, 'none'), checkClaudeGoalStatus() { }, noteModelSeen() { }, sbSeenFirst: () => true, hosts: null, usageHistory: null, pagesRef: { current: null } });
+    let feed = null, sent = false, looks = 0; const real = LEFT.afterStop, { warn, log } = console; LEFT.afterStop = async () => { looks++; }; console.warn = console.log = none;
+    try { attach(c, id, { onData(cb) { feed = cb; }, onExit() { } }, { feedLive: N.feedLive, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { }, applyTaskToolUpdate() { }, emitTaskListTodos() { } });
+      for (const r of s.recs()) { feed(JSON.stringify(r) + '\n'); if (!sent && isIdle(r)) { sent = true; c._isStreaming = true; if (stop) c._stopAskedAt = Date.now(); } } } finally { LEFT.afterStop = real; console.warn = warn; console.log = log; }
+    return { sent, runs: c._isStreaming === true, stopOpen: !!c._stopAskedAt, looks };
+  };
+  const V = await over, [sh1, shR, nt1, ntR] = V, hubReads = req(path.join(REPO, HUBS)), looksOn = MM.load(HUBS, anchored(hubSrc, 'if (msg.webui_unsent !== true) ', '', 'asked of a turn that ran nothing'), 'looks-on');
+  if (!V.every((s) => formedAll(s) && s.came)) ok('NOT FORMED (the claude chat wrapper, a turn that never reached its machine): the CLI was never idle, the first attach never ended, or the message was not given back', false, V.map((s, i) => ({ i, f: s.f, came: s.came, tail: String(s.tail || '').slice(-200) })));
+  else {
+    const at = (x) => JSON.stringify(x), OVER_NOW = at({ sent: true, runs: false, stopOpen: false, looks: 0 }), h1 = hubAfter(hubReads, sh1, true), hR = hubAfter(hubReads, shR, true), hL = hubAfter(looksOn, sh1, true), n1 = hubAfter(hubReads, nt1, false), nR = hubAfter(hubReads, ntR, false);
+    ok('B-a134: a message and then a Stop, both while the link is down: the message is back in the box, and the hub marks the conversation running no more; the Stop is settled, and that machine is not asked what it left running', sh1.dropped.length === 1 && sh1.dropped[0].ids.join() === 'ig-h1' && !sh1.got.includes('H1 while') && at(h1) === OVER_NOW, { hub: h1, ...sb(sh1) });
+    ok('RED (the result alone, in a copy): the conversation is marked running, with nothing that would end it, and the Stop stays open', hR.sent && hR.runs && hR.stopOpen, hR);
+    ok('RED (the hub, in a copy): it asks for what a turn that ran nothing left behind', hL.looks === 1 && !hL.runs, hL);
+    ok('…a message that the agent there does not take: it is back in the box, and the conversation is marked running no more', nt1.dropped.length === 1 && nt1.dropped[0].by === 'unread' && nt1.dropped[0].ids.join() === 'ig-n1' && at(n1) === OVER_NOW, { hub: n1, ...sb(nt1) });
+    ok('RED (nothing said of its turn, in a copy): it is marked running', nR.sent && nR.runs, nR);
+  }
+  const P = await byStop, [ct1, ct0, tk1, tk0, wd1, wd0] = P, gave = (s) => s.dropped.map((x) => (x.by || 'stop') + ' ' + x.ids.join('+')).join();
+  if (!P.every((s) => formedAll(s) && s.came)) ok('NOT FORMED (the claude chat wrapper, a Stop beside the end of a link): the write never failed, the attach never ended, or the Stop never came to the next one', false, P.map((s, i) => ({ i, ...sb(s) })));
+  else {
+    ok('B-a134: a Stop behind a message whose write failed: it is back in the box once, also where the attach says afterwards that the link cut it in two', gave(ct1) === 'stop ig-w3', sb(ct1));
+    ok('RED (judged by that count as well, in a copy): it is put back twice', gave(ct0) === 'stop ig-w3,unread ig-w3', sb(ct0));
+    ok('…a message that the program there took, by its own count, is not put back, and not sent again', gave(tk1) === '' && !tk1.got.includes('W1 went'), sb(tk1));
+    ok('RED (the count not asked, in a copy): its words are in the box, and it ran', gave(tk0) === 'stop ig-w1', sb(tk0));
+    ok('…nor is one whose attach has ended and says only then that it went', gave(wd1) === '' && !wd1.got.includes('N5 went'), sb(wd1));
+    ok('RED (its last words not waited for, in a copy): its words are in the box, and it went', gave(wd0) === 'stop ig-n5', sb(wd0));
   }
   return printOf(lines);
 })();

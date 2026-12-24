@@ -14598,6 +14598,7 @@ export default {
   // lane stop-refills-composer: Stop puts the dropped queue back into the composer (the toast)
   "Stop put {n} queued message(s) back into the input box": "停止 — キュー待ちの {n} 件のメッセージを入力欄に戻しました",
   "The conversation ended — {n} queued message(s) were kept: they stand in the input box when you resume it": "会話が終了しました — 待機中の {n} 件のメッセージは残してあります。会話を再開すると入力欄に入っています",
+  "Too much is waiting for the agent already — {n} message(s) put back into the input box": "エージェントを待っているものが多すぎるため、{n} 件のメッセージを入力欄に戻しました",
   "While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box": "エージェントの再起動または再接続中にこれ以上保持できなかった {n} 件のメッセージを入力欄に戻しました",
   "The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it": "エージェントが {n} 件のメッセージを受け取らなかったため、入力欄に戻しました。続く場合は、この会話を終了してから再開してください",
   "{n} answer(s) or command(s) did not reach the agent. If this goes on, end the conversation and resume it": "回答またはコマンド {n} 件がエージェントに届きませんでした。続く場合は、会話を終了してから再開してください",
@@ -19459,6 +19460,24 @@ export default {
   "Jumped — {sender} ended the {cli} process (the last resort): what it already did stays, and the message waits in the queue of the new process.": "割り込み — {sender} が {cli} のプロセスを終了しました（最後の手段）：すでに行ったことは残ります。メッセージは新しいプロセスのキューで待っています。",   // row B-60a0 U5 (主开发 r14361 / r14363, lane card-door-in-chat): the kill proves its row on the new process
   "The running goal was paused for the message, but the new process holds it active again.": "このメッセージのために実行中のゴールは一時停止されましたが、新しいプロセスで再び実行中になっています。",   // row B-60a0 U5 (主开发 r14361 / r14363, lane card-door-in-chat): the kill proves its row on the new process
   "The message from {sender} did not run: clearing the running goal did not end in time. It reaches this conversation on its next turn.": "{sender} からのメッセージは実行されませんでした：実行中のゴールの解除が時間内に終わりませんでした。この会話の次のターンで届きます。",   // row B-60a0 U3 follow (主开发 r13973 J6, lane card-door-in-chat): a jump the receiver was told about did not run
+  "This message runs in the permission mode it was sent in, which is wider than the one picked since. Stop ends it.": "このメッセージは送信時の権限モードで実行されます。その後に選んだモードより広い権限です。停止で終了できます。",   // row B-a134: a sentence of the Codex wrapper (notice-words.js wrapperWords)
+  "The agent has not taken the narrower permission mode: a turn it begins by itself, for a goal or a queued message, may still run in the one before. A message you send while it is idle runs in the new one.": "エージェントはより狭い権限モードをまだ受け入れていません。エージェントが自分で始めるターン（ゴールやキューのメッセージのため）は、前のモードのまま実行されることがあります。エージェントが待機しているときに送ったメッセージは新しいモードで実行されます。",
+  "The connection dropped while this message was being taken out of the queue, and the queue could not be read again: it was removed, or it is still queued and will run.": "このメッセージをキューから取り出している途中で接続が切れ、その後キューを読み直せませんでした。取り出されたか、まだキューにあって実行されるかのどちらかです。",
+  "The agent did not answer while this message was being taken out of the queue: it was removed, or it is still queued and will run.": "このメッセージをキューから取り出す間、エージェントの応答がありませんでした。取り出されたか、まだキューにあって実行されるかのどちらかです。",
+  "A command from another conversation was not run.": "別の会話からのコマンドは実行されませんでした。",
+  "An automatic message was not run.": "自動メッセージは実行されませんでした。",
+  "The turn of this message had begun as the connection dropped: whether it was stopped is not known.": "接続が切れたとき、このメッセージのターンはすでに始まっていました。停止されたかどうかは分かりません。",
+  "Queued — runs when its turn comes": "キュー —— 順番が来たら実行",
+  "The goal was not changed.": "ゴールは変更されませんでした。",
+  "It is not known whether the goal was changed.": "ゴールが変更されたかどうかは分かりません。",
+  "The review was not started.": "レビューは開始されませんでした。",
+  "The model you picked did not reach the agent.": "選んだモデルはエージェントに届きませんでした。",
+  "The effort you picked did not reach the agent.": "選んだ推論強度はエージェントに届きませんでした。",
+  "The response style you picked did not reach the agent.": "選んだ応答スタイルはエージェントに届きませんでした。",
+  "Stop came before its turn.": "順番が来る前に停止が押されました。",
+  "The agent ended before its turn came.": "順番が来る前にエージェントが終了しました。",
+  "Too much is waiting for the agent already.": "エージェントを待っているものがすでに多すぎます。",
+  "The agent did not answer.": "エージェントが応答しませんでした。",
   "A conversation of Pool \"{pool}\" reached its limit on {from}. Move it to {to}?": "プール「{pool}」の会話が {from} で上限に達しました。{to} に移しますか？",   // lane bl-accounts B-4373 step 2 (主开发 r13915 / r13916: byte for byte)
   "Allow once moves it to {to} now. With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type.": "「1 回だけ許可」で今すぐ {to} に移します。自動続行がオンなら、そこで自動で続行します。オフなら、入力するまで何も送信しません。",   // r15169 (b)
   "Allow once moves it to {to} now. It is ready there, and nothing is sent until you type.": "「1 回だけ許可」で今すぐ {to} に移します。そこで準備ができており、入力するまで何も送信しません。",   // lane bl-accounts B-4373 step 2 (r13916); filed by no producer now (foryou-actions STORED_WORDS_LEGACY)

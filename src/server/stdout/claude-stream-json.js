@@ -1721,7 +1721,8 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           if (msg.type === 'system' && msg.subtype === 'session_state_changed' && msg.state === 'idle' && session._stopAskedAt) {
             session._stopAskedAt = 0;
             // B-69a7: the Stop SETTLED — ONE read of what this turn's command tool left running (src/server/left-behind-door.js), said once
-            require('../left-behind-door.js').afterStop(session, id, { broadcastToSession, hosts }).catch(() => { });
+            // (B-a134: not of a turn whose message never reached the CLI: it ran no command)
+            if (msg.webui_unsent !== true) require('../left-behind-door.js').afterStop(session, id, { broadcastToSession, hosts }).catch(() => { });
           }
           // B-02a3: the wrapper's word on a group hand-over's frame — the only frame written with no message id, so its record names none
           if (msg.type === 'input_handover' && Array.isArray(msg.msg_ids) && !msg.msg_ids.length && typeof msg.state === 'string' && session._groupHandover && typeof session._groupHandover.said === 'function') { try { session._groupHandover.said(msg.state); } catch { } }

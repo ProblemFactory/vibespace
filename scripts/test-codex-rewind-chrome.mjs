@@ -17,7 +17,9 @@
 //      follows, pressed above it and below it, and it goes and stays with that answer
 //   ⑨ a recorded conversation read from its files (B-2057): what Codex wrote into it itself is one grey line each, its text behind it as text; the
 //      person's messages stay theirs, one that opens like such a note too; on a phone, in Chinese
-//   ⑥ on a phone, in Chinese: the row in the message's menu; what was taken back, struck there too
+//   ⑩ a sentence the wrapper sends as a code (row B-a134): the program refuses a narrower permission mode, and the conversation says so, once, in the
+//      reader's language
+//   ⑥ on a phone, in Chinese: the row in the message's menu; what was taken back, struck there too; ⑩'s sentence
 // PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`), one a scene, language and width.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -40,16 +42,16 @@ const ZH = (await import('../src/lib/i18n-zh.js')).default, SHOTS = process.env.
 const TMP = scratchDir('stmp-codex-rewind-chrome'); fs.chmodSync(TMP, 0o700);
 const VNC_ENV = await vncEnv(), [PORT, CDP_PORT] = await freePorts(2);
 const root = mintRoot('codex-rewind-wt'), wt = path.join(root, 't'), home = path.join(root, 'home'), bin = path.join(root, 'stub'), chromeHome = path.join(root, 'chrome-home');
-const MAIN = path.join(home, 'work', 'shop'), OLDER = path.join(home, 'work', 'older'), SLOW = path.join(home, 'work', 'slow'), TOLD = path.join(home, 'work', 'told');
-for (const d of [bin, chromeHome, MAIN, OLDER, SLOW, TOLD, path.join(home, '.claude', 'projects'), path.join(home, '.claude', 'sessions'), path.join(home, '.config'), path.join(home, '.vibespace')]) fs.mkdirSync(d, { recursive: true });
+const MAIN = path.join(home, 'work', 'shop'), OLDER = path.join(home, 'work', 'older'), SLOW = path.join(home, 'work', 'slow'), TOLD = path.join(home, 'work', 'told'), REFUSES = path.join(home, 'work', 'refuses');
+for (const d of [bin, chromeHome, MAIN, OLDER, SLOW, TOLD, REFUSES, path.join(home, '.claude', 'projects'), path.join(home, '.claude', 'sessions'), path.join(home, '.config'), path.join(home, '.vibespace')]) fs.mkdirSync(d, { recursive: true });
 
 // ── the stand-in codex: the version it is asked for, or the stand-in app-server under this scene's switches (its folder says which) ──
-const CAP = { [MAIN]: path.join(bin, 'cap-main'), [OLDER]: path.join(bin, 'cap-older'), [SLOW]: path.join(bin, 'cap-slow'), [TOLD]: path.join(bin, 'cap-told') }; for (const d of Object.values(CAP)) fs.mkdirSync(d, { recursive: true });
+const CAP = { [MAIN]: path.join(bin, 'cap-main'), [OLDER]: path.join(bin, 'cap-older'), [SLOW]: path.join(bin, 'cap-slow'), [TOLD]: path.join(bin, 'cap-told'), [REFUSES]: path.join(bin, 'cap-refuses') }; for (const d of Object.values(CAP)) fs.mkdirSync(d, { recursive: true });
 fs.writeFileSync(path.join(bin, 'codex'), `#!${process.execPath}
 if (process.argv[2] !== 'app-server') { process.stdout.write('codex-cli 0.177.3\\n'); process.exit(0); }
-const older = process.cwd() === ${JSON.stringify(OLDER)}, slow = process.cwd() === ${JSON.stringify(SLOW)}, told = process.cwd() === ${JSON.stringify(TOLD)};
-Object.assign(process.env, { STAND_IN_TIMED_TURNS: '1', STAND_IN_TURN_MS: '80', STAND_IN_CAPTURE_DIR: older ? ${JSON.stringify(CAP[OLDER])} : slow ? ${JSON.stringify(CAP[SLOW])} : told ? ${JSON.stringify(CAP[TOLD])} : ${JSON.stringify(CAP[MAIN])},
-  STAND_IN_THREAD: older ? '019b0000-0000-7000-8000-00000000c0b2' : slow ? '019b0000-0000-7000-8000-00000000c0b3' : told ? '019b0000-0000-7000-8000-00000000c0b4' : '019b0000-0000-7000-8000-00000000c0b1', ...(older ? { STAND_IN_HISTORY_MODE: 'legacy' } : {}), ...(slow ? { STAND_IN_REVERT_MS: '8000' } : {}) });
+const older = process.cwd() === ${JSON.stringify(OLDER)}, slow = process.cwd() === ${JSON.stringify(SLOW)}, told = process.cwd() === ${JSON.stringify(TOLD)}, refuses = process.cwd() === ${JSON.stringify(REFUSES)};
+Object.assign(process.env, { STAND_IN_TIMED_TURNS: '1', STAND_IN_TURN_MS: '80', STAND_IN_CAPTURE_DIR: older ? ${JSON.stringify(CAP[OLDER])} : slow ? ${JSON.stringify(CAP[SLOW])} : told ? ${JSON.stringify(CAP[TOLD])} : refuses ? ${JSON.stringify(CAP[REFUSES])} : ${JSON.stringify(CAP[MAIN])},
+  STAND_IN_THREAD: older ? '019b0000-0000-7000-8000-00000000c0b2' : slow ? '019b0000-0000-7000-8000-00000000c0b3' : told ? '019b0000-0000-7000-8000-00000000c0b4' : refuses ? '019b0000-0000-7000-8000-00000000c0b5' : '019b0000-0000-7000-8000-00000000c0b1', ...(older ? { STAND_IN_HISTORY_MODE: 'legacy' } : {}), ...(slow ? { STAND_IN_REVERT_MS: '8000' } : {}), ...(refuses ? { STAND_IN_REFUSE: 'thread/settings/update' } : {}) });
 require(${JSON.stringify(path.join(repo, 'scripts/fixtures/codex-stand-in-app-server.cjs'))});
 `, { mode: 0o755 });
 /** every request that conversation's app-server got */
@@ -233,7 +235,15 @@ try {
   ok(press9 === true && !!inside9 && inside9.text.includes('<b id="vs-note-raw">Indent with tabs.</b>') && inside9.text.includes('<environment_context>') && inside9.raw === false, 'a press on the line shows what Codex wrote, as text: a tag in it is no element of the page', { press9, miss: press.lastMiss, inside9 });
   await shot('notes-open-en-1280.png');
 
-  console.log('⑤ ⑥ on a phone, in Chinese');
+  console.log('⑩ a sentence of the wrapper\'s, by its code');
+  const NOT_TAKEN = 'The agent has not taken the narrower permission mode: a turn it begins by itself, for a goal or a queued message, may still run in the one before. A message you send while it is idle runs in the new one.';
+  const lines9 = () => ev(`[...${VIEW}._messageList.querySelectorAll('.chat-harness-notice')].filter((e) => e.getClientRects().length > 0).map((e) => e.textContent.trim())`), said9 = () => until(async () => { const l = await lines9(); return l.length ? l : null; }, 10000);
+  const nine = await create(REFUSES, 'cr-refuses'), seen9 = !!nine && await open(nine, 'One that refuses', REFUSES); await type(ONE); const one9 = await answered(ONE);
+  ws.send(JSON.stringify({ type: 'set-permission-mode', sessionId: nine, mode: 'read-only' })); const en9 = await said9();
+  ok(!!seen9 && !!one9 && JSON.stringify(en9) === JSON.stringify([t(NOT_TAKEN)]) && asked(REFUSES, 'thread/settings/update').some((p) => p.sandboxPolicy), 'a narrower permission mode the program refuses: one line in the conversation says what that means', { seen9, one9, en9, asked: asked(REFUSES, 'thread/settings/update') });
+  await shot('mode-not-taken-en-1280.png');
+
+  console.log('⑤ ⑥ ⑨ ⑩ on a phone, in Chinese');
   const menuOf = async (words) => { const p = await press(`(${MSG(words)} && ${MSG(words)}.querySelector('.chat-msg-more'))`, { scroll: 'center' });
     const row = await until(() => ev(`(() => { const e = [...document.querySelectorAll('.chat-msg-menu > *')].find((x) => x.textContent.includes(${JSON.stringify(t('Rewind to here'))})); if (!e) return null; const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { text: e.textContent, shown: !!hit && e.contains(hit), off: e.getAttribute('aria-disabled') === 'true' || /disabled|\\boff\\b/.test(e.className), cls: e.className }; })()`), 8000);
     return { p, miss: press.lastMiss, row }; };
@@ -257,6 +267,9 @@ try {
   ok(live.p === true && !!live.row && live.row.shown && !live.row.off && live.row.text.trim() === t('Rewind to here'), 'and the row stands in the menu of a message that can be gone back to', live);
   await shot('offer-zh-390.png');
   const got9zh = await read9(); ok(!!got9zh, '⑨ on the phone: the same two lines, in Chinese', await cards9()); await shot('notes-zh-390.png');
+  await shut(); await page(390, 844, true, 'zh'); await open(nine, 'One that refuses', REFUSES); const zh9 = await said9();
+  ok(t(NOT_TAKEN) !== NOT_TAKEN && JSON.stringify(zh9) === JSON.stringify([t(NOT_TAKEN)]), 'the wrapper\'s sentence is read there in Chinese', zh9);
+  await shot('mode-not-taken-zh-390.png');
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
 if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);

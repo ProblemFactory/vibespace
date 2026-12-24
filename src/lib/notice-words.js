@@ -147,6 +147,31 @@ export function jumpNoticeWords(jump, t) {
   return parts.reduce((a, b) => (a === null ? b : /[。！？]$/.test(a) ? a + b : `${a} ${b}`), null);
 }
 
+/** A SENTENCE OF THE CODEX WRAPPER's, sent as a code (row B-a134), in the reader's language: `says` = the facts src/codex-message-manager.js
+ *  `wrapperSays` kept; its English is the record's own text. null = a code this page does not know (the caller shows the text). PURE */
+export function wrapperWords(says, t) {
+  const s = says || {};
+  if (s.code === 'queued-alone') return t('Queued — runs when its turn comes');   // these two: the hub's own, of a message that waits and has no bubble to say so
+  if (s.code === 'queued-behind') return t('Queued — runs after the current turn');
+  if (s.code === 'runs-as-sent') return t('This message runs in the permission mode it was sent in, which is wider than the one picked since. Stop ends it.');
+  if (s.code === 'mode-not-taken') return t('The agent has not taken the narrower permission mode: a turn it begins by itself, for a goal or a queued message, may still run in the one before. A message you send while it is idle runs in the new one.');
+  if (s.code === 'removed-or-queued') return t('The connection dropped while this message was being taken out of the queue, and the queue could not be read again: it was removed, or it is still queued and will run.');
+  if (s.code === 'removal-unanswered') return t('The agent did not answer while this message was being taken out of the queue: it was removed, or it is still queued and will run.');
+  if (s.code === 'stopped-or-not') return t('The turn of this message had begun as the connection dropped: whether it was stopped is not known.');
+  const head = s.code === 'goal-unchanged' ? (s.why === 'unanswered' ? t('It is not known whether the goal was changed.') : t('The goal was not changed.'))
+    : s.code === 'review-not-started' ? t('The review was not started.')
+    : s.code === 'command-not-run' ? t('A command from another conversation was not run.')
+    : s.code === 'automatic-not-run' ? t('An automatic message was not run.')
+      : s.what === 'model' ? t('The model you picked did not reach the agent.')
+        : s.what === 'effort' ? t('The effort you picked did not reach the agent.')
+          : s.what === 'response-style' ? t('The response style you picked did not reach the agent.') : null;
+  const why = s.why === 'stop' ? t('Stop came before its turn.')
+    : s.why === 'end' ? t('The agent ended before its turn came.')
+      : s.why === 'full' ? t('Too much is waiting for the agent already.')
+        : s.why === 'unanswered' ? t('The agent did not answer.') : null;
+  return head && why ? (/[。！？]$/.test(head) ? head + why : `${head} ${why}`) : null;
+}
+
 /** B-4373 unit C (主开发 r7362 — left by unit B): A CONVERSATION's POOL MARK NOT SAVED at its CLI's first frame, in the reader's language
  *  from the record's own fact (its why; the hub's English text is the same — src/server/stdout/acp-events.js poolMarkUnsavedNotice). PURE */
 export function poolMarkUnsavedWords(mark, t) {

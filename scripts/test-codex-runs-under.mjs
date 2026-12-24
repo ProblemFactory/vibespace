@@ -6,7 +6,9 @@
 //   ② the model, the effort and the style, picked and not   ③ another conversation's message, and one that jumps
 //   ④ a second message behind the pick is no second start, a third stands behind it, and one behind a goal waits for the goal's turn; a goal
 //   behind a message waits for the message's; the stop nudge gives way
-//   ⑤ what the turn's record says, and what the page shows for the next one
+//   ⑤ what the turn's record says, and what the page shows for the next one; the model its answer bears   ⑥ what the person is told: each sentence by a
+//   code, in the page's own words; a goal that was not changed is no news of a cleared one   ⑦ which mode is no wider than which
+//   ⑧ a window that went back into a run whose mode nobody here has read (B-a69b): a message names none, a pick is for what comes behind it, a read-only one is told at once
 // A red copy for each part.
 import { anchored, scratch } from './scratch.mjs';
 import { spawn } from 'node:child_process';
@@ -14,12 +16,13 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 
 const { ok, report } = checker();
 const REPO = path.resolve(new URL('..', import.meta.url).pathname), require = createRequire(import.meta.url);
-const { CodexMessageManager } = require(path.join(REPO, 'src/codex-message-manager.js'));
+const { CodexMessageManager } = require(path.join(REPO, 'src/codex-message-manager.js')), { CodexSessionMessages } = require(path.join(REPO, 'src/codex-session-store.js')), { wrapperWords } = await import(pathToFileURL(path.join(REPO, 'src/lib/notice-words.js')).href);
 const REL = 'data/bin/codex-chat-wrapper.js', SRC = fs.readFileSync(path.join(REPO, REL), 'utf8'), M = mutantCopies('codex-runs-under', REPO), REAL = path.join(REPO, REL);
 const redOf = (tag, ...edits) => M.write(REL, edits.reduce((src, [from, to]) => anchored(src, from, to, tag), SRC), tag);
 const dir = scratch('codex-runs-under'); fs.mkdirSync(dir, { recursive: true });
@@ -37,7 +40,9 @@ process.stdin.on('data', (x) => { b += x; let i; while ((i = b.indexOf('\\n')) >
   if (m.id === undefined || !m.method) continue;
   fs.appendFileSync(D + '/in', line + '\\n');
   const say = (result) => put({ id: m.id, result }), p = m.params || {};
+  if (m.method === 'initialize' && process.env.INIT_HELD) { when('init', () => say({})); continue; }
   if (m.method === 'thread/start' || m.method === 'thread/fork') { const t = setInterval(() => { if (!fs.existsSync(D + '/go')) return; clearInterval(t); const said = process.env.EFFORT_SAID; say({ thread: { id: 'th-under' }, model: 'm-a', ...(said ? {} : { reasoningEffort: 'low' }) }); if (said === 'later') put({ method: 'thread/settings/updated', params: { threadId: 'th-under', threadSettings: { ...set } } }); }, 5); continue; }
+  if (m.method === 'turn/start' && process.env.FIRST_START && !fs.existsSync(D + '/first')) { fs.writeFileSync(D + '/first', ''); if (process.env.FIRST_START === 'refused') put({ id: m.id, error: { code: -32600, message: 'not now' } }); continue; }   // refused; else nobody answers it
   if (m.method === 'turn/start') { const start = () => { if (process.env.SAYS_OLD) put({ method: 'thread/settings/updated', params: { threadId: 'th-under', threadSettings: { ...set } } }); take(p); if (!turn) { turn = 'turn-' + (++n); say({ turn: { id: turn } }); const begins = () => put({ method: 'turn/started', params: { threadId: 'th-under', turn: { id: turn } } }); if (process.env.BEGINS_LATER) setTimeout(begins, 50); else begins(); } else say({ turn: { id: turn } }); }; if (process.env.NUDGE_HELD && /reminder/.test(p.input[0].text)) when('back', start); else start(); continue; }
   if (m.method === 'thread/goal/set') { say({}); if (p.status === 'active') { const t = setInterval(() => { if (!fs.existsSync(D + '/goal') || turn) return; clearInterval(t); turn = 'turn-' + (++n); put({ method: 'turn/started', params: { threadId: 'th-under', turn: { id: turn } } }); }, 5); } continue; }
   if (m.method === 'thread/revert') { when('back', () => say({ thread: { id: 'th-under', path: '/x.jsonl' } })); continue; }
@@ -63,7 +68,7 @@ const HUB = `http://127.0.0.1:${hub.address().port}`;
 
 const wordOf = ({ method, params: p }) => {
   const mode = p.sandboxPolicy ? ` ${p.sandboxPolicy.type}` : '', rest = ['model', 'effort', 'personality'].filter((k) => p[k] !== undefined).map((k) => ` ${k} ${p[k]}`).join('');
-  return method === 'turn/start' ? `start ${/reminder/.test(p.input[0].text) ? 'the nudge' : p.input[0].text}:${mode}${rest}` : method === 'thread/settings/update' ? `told:${mode}${rest}` : method === 'thread/queue/add' ? `add ${p.input[0].text}` : method === 'thread/goal/set' ? 'goal' : null;
+  return method === 'turn/start' ? `start ${/reminder/.test(p.input[0].text) ? 'the nudge' : p.input[0].text}:${mode}${rest}` : method === 'thread/settings/update' ? `told:${mode}${rest}` : method === 'thread/queue/add' ? `add ${p.input[0].text}` : method === 'thread/goal/set' ? 'goal' : method === 'review/start' ? 'review' : null;
 };
 let nth = 0, free = 8;   // eight at a time: a wrapper, its program and the suite are a hundred processes otherwise
 const line = [];
@@ -80,6 +85,9 @@ const scene = async (file, { mode = 'default', loads = false, env = {} }, play) 
   const s = {
     recs: () => out.split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean),
     got: () => { try { return fs.readFileSync(path.join(d, 'in'), 'utf8').split('\n').filter(Boolean).map((l) => wordOf(JSON.parse(l))).filter(Boolean); } catch { return []; } },
+    dir: d, file: () => { try { return JSON.parse(fs.readFileSync(path.join(d, 'w.json'), 'utf8')); } catch { return {}; } },
+    /** what the person is told, by its code */
+    told: () => s.events('wrapper_says').map((p) => p.code),
     events: (type) => s.recs().filter((r) => r.type === 'event_msg' && r.payload && r.payload.type === type).map((r) => r.payload),
     until: async (is) => { for (let i = 0; i < 1500; i++) { if (is()) return; await new Promise((r) => setTimeout(r, 10)); } throw new Error('it never came; so far: ' + JSON.stringify(s.got())); },
     /** what must not come: a copy's scene goes on as it comes, the real one's once there was time for it */
@@ -91,21 +99,21 @@ const scene = async (file, { mode = 'default', loads = false, env = {} }, play) 
     logged: (what, n = 1) => s.until(() => { try { return fs.readFileSync(path.join(d, 'codex-chat-wrapper.log'), 'utf8').split(what).length > n; } catch { return false; } }),
     turnEnds: async () => { const had = s.events('task_complete').length; fs.writeFileSync(path.join(d, 'end'), ''); await s.until(() => s.events('task_complete').length > had); }, hub: a, began: (n) => s.until(() => s.events('task_started').length >= n),
     contextAsked: (n) => s.until(() => a.n >= n), contextGoes: () => { a.open = true; for (const end of a.held.splice(0)) end(); }, loaded: () => fs.writeFileSync(path.join(d, 'go'), ''),
-    status: () => { const mm = new CodexMessageManager(word); for (const r of s.recs()) if (r.type !== '_stdin_ack') mm.processLive(r); return { shows: mm.status().permissionMode, turn: s.recs().filter((r) => r.type === 'turn_context').map((r) => r.payload.sandbox_policy.type).join() }; },
+    status: () => { const mm = new CodexMessageManager(word); for (const r of s.recs()) if (r.type !== '_stdin_ack') mm.processLive(r); return { shows: mm.status().permissionMode, turn: s.recs().filter((r) => r.type === 'turn_context').map((r) => (r.payload.sandbox_policy ? r.payload.sandbox_policy.type : 'not named')).join() }; },
   };
-  try { await s.until(() => (loads ? fs.existsSync(path.join(d, 'in')) && /thread\/(?:start|fork)/.test(fs.readFileSync(path.join(d, 'in'), 'utf8')) : s.events('queue_changed').length > 0)); return await play(s); } catch (e) { return `threw: ${e.message}`; } finally { w.kill('SIGKILL'); await gone; if (line.length) line.shift()(); else free++; }
+  try { await s.until(() => (loads ? fs.existsSync(path.join(d, 'in')) && (env.INIT_HELD ? /"initialize"/ : /thread\/(?:start|fork)/).test(fs.readFileSync(path.join(d, 'in'), 'utf8')) : s.events('queue_changed').length > 0)); return await play(s); } catch (e) { return `threw: ${e.message}`; } finally { w.kill('SIGKILL'); await gone; if (line.length) line.shift()(); else free++; }
 };
 const m1 = { type: 'chat-input', msgId: 'm1', text: 'one' }, m2 = { type: 'chat-input', msgId: 'm2', text: 'two' }, m3 = { type: 'chat-input', msgId: 'm3', text: 'three' }, mode = (m) => ({ type: 'set-permission-mode', mode: m }), peer = { type: 'peer-message', text: 'theirs', fromName: 'other', kind: 'peer' };
 const WIDE = 'dangerFullAccess', NARROW = 'readOnly', AS_IT_IS = ' model m-a effort low';
 /** the pieces go in while the conversation loads, or while the first one's context is on its way; → what the program was asked, once `n` of it stand and both have read on */
-const loading = (file, from, n, ...frames) => loadingAs(file, from, n, {}, ...frames), loadingAs = (file, from, n, env, ...frames) => scene(file, { mode: from, loads: true, env }, async (s) => { await s.piece(...frames); s.loaded(); await s.until(() => s.got().length >= n && s.events('task_started').length > 0); const said = s.status(); await s.readOn(); return { got: s.got(), ...said }; });
+const loading = (file, from, n, ...frames) => loadingAs(file, from, n, {}, ...frames), loadingAs = (file, from, n, env, ...frames) => scene(file, { mode: from, loads: true, env }, async (s) => { await s.piece(...frames); s.loaded(); await s.until(() => s.got().length >= n && s.events('task_started').length > 0); const said = s.status(); await s.readOn(); return { got: s.got(), told: s.told(), ...said }; });
 const during = (file, from, n, frames, env = {}, asks = 1) => scene(file, { mode: from, env }, async (s) => { await s.piece(...frames); await s.contextAsked(asks); await s.until(() => s.events('command_applied').length >= frames.filter((f) => f.type === 'set-response-style').length && s.events('thread_settings_applied').length >= frames.filter((f) => f.type === 'set-effort').length); const waits = [...new Set(s.events('queued_input').map((q) => q.msg_id))]; s.contextGoes(); await s.until(() => s.got().length >= n && s.events('task_started').length > 0); await s.readOn(); return { got: s.got(), waits, back: s.events('queue_dropped').flatMap((q) => q.items.map((i) => i.text)) }; });
 /** a pick while nothing runs; a message behind a goal and a pick, the goal's turn beginning later than its answer */
 const idle = (file, from, to) => scene(file, { mode: from }, async (s) => { await s.piece(mode(to)); await s.readOn(); return { got: s.got() }; });
 const behindGoal = (file) => scene(file, { mode: 'yolo' }, async (s) => { s.contextGoes(); await s.piece({ type: 'set-goal', goal: 'g' }); await s.until(() => s.got().includes('goal')); await s.piece(mode('read-only'), m1); await s.readOn(); const early = s.got(); s.goalBegins(); await s.until(() => s.got().length > 2); return { got: s.got(), early }; });
 /** a goal behind a model that was picked, and a message behind the goal; a goal behind a message whose context is on its way */
 const goalOfOld = (file) => scene(file, { mode: 'yolo' }, async (s) => { s.contextGoes(); await s.piece({ type: 'set-model', model: 'm-b' }, { type: 'set-goal', goal: 'g' }); await s.until(() => s.got().includes('goal')); await s.piece(m1); await s.readOn(); const early = s.got(); s.goalBegins(); await s.until(() => s.got().length > 1); return { got: s.got(), early }; });
-const goalAfter = (file) => scene(file, { mode: 'yolo' }, async (s) => { await s.piece(m1, { type: 'set-goal', goal: 'g' }); await s.contextAsked(1); await s.readOn(); const early = s.got(); s.contextGoes(); await s.until(() => s.got().length > 1); return { got: s.got(), early }; });
+const goalAfter = (file, then = { type: 'set-goal', goal: 'g' }) => scene(file, { mode: 'yolo' }, async (s) => { await s.piece(m1, then); await s.contextAsked(1); await s.readOn(); const early = s.got(); s.contextGoes(); await s.until(() => s.got().length > 1); return { got: s.got(), early }; });
 /** a goal, and what is typed before its turn has begun, all of it in one piece */
 const dueGoal = (file, env, ...frames) => scene(file, { mode: env.CODEX_WEBUI_EFFORT ? 'default' : 'yolo', env }, async (s) => { s.contextGoes(); await s.piece({ type: 'set-goal', goal: 'g' }); await s.until(() => s.got().includes('goal')); await s.piece(...frames); await s.readOn(); const early = s.got(); s.goalBegins(); await s.until(() => s.got().some((g) => / one/.test(g))); return { got: s.got(), early }; });
 /** a message and a goal typed while a take-back is out, the message's context on its way once that is over */
@@ -116,7 +124,7 @@ const stopBehindTakeBack = (file) => scene(file, { mode: 'yolo' }, async (s) => 
 const modeHeld = (file) => scene(file, { mode: 'yolo', env: { MODE_HELD: '1' } }, async (s) => { s.contextGoes(); await s.piece(mode('read-only'), { type: 'set-goal', goal: 'g' }); await s.until(() => s.got().includes('goal')); await s.piece(m1); await s.readOn(); const early = s.got(); s.goalBegins(); await s.until(() => s.got().some((g) => / one/.test(g))); return { got: s.got(), early }; });
 /** a turn that ends under a wider pick: the nudge goes under that one, and a narrower one is picked before the program has answered it, a message behind it.
  *  `late`: the hub says so once a message has begun the next turn */
-const nudged = (file) => scene(file, { mode: 'read-only', env: { NUDGE_HELD: '1' } }, async (s) => { s.contextGoes(); await s.piece(m1); await s.began(1); s.hub.nudge = 'now'; await s.piece(mode('yolo')); await s.turnEnds(); await s.until(() => s.got().length > 1); await s.piece(mode('read-only'), m2); await s.readOn(); const early = s.got(); s.taken(); await s.until(() => s.got().length > 3 || s.got().includes(`start two: ${NARROW}${AS_IT_IS}`)); return { got: s.got(), early }; });
+const nudged = (file) => scene(file, { mode: 'read-only', env: { NUDGE_HELD: '1' } }, async (s) => { s.contextGoes(); await s.piece(m1); await s.began(1); s.hub.nudge = 'now'; await s.piece(mode('yolo')); await s.turnEnds(); await s.until(() => s.got().length > 1); await s.piece(mode('read-only'), m2); await s.readOn(); const early = s.got(); s.taken(); await s.until(() => s.got().length > 3 || s.got().includes(`start two: ${NARROW}${AS_IT_IS}`)); await s.readOn(); return { got: s.got(), early, told: s.told() }; });
 const nudgedLate = (file) => scene(file, {}, async (s) => { s.contextGoes(); s.hub.nudge = 'late'; await s.piece(m1); await s.began(1); await s.turnEnds(); await s.until(() => s.hub.ends.length > 0); await s.piece(m2); await s.began(2); s.hub.ends.shift()(); await s.orNever(() => s.got().length > 2, file === REAL ? 1500 : 8000); await s.readOn(); return { got: s.got().map((g) => g.split(':')[0]) }; });
 const nudgedSame = (file) => scene(file, {}, async (s) => { s.contextGoes(); await s.piece(m1); await s.began(1); s.hub.open = false; s.hub.nudge = 'now'; await s.turnEnds(); await s.contextAsked(2); await s.piece(m2); await s.readOn(); s.contextGoes(); await s.until(() => s.got().some((g) => / two/.test(g))); await s.readOn(); return { got: s.got().map((g) => g.split(':')[0]) }; });
 /** …and one that jumps */
@@ -133,6 +141,23 @@ const saysOld = (file) => scene(file, { env: { ...forked, SAYS_OLD: '1' } }, asy
 const styleKept = (file) => scene(file, { env: { CODEX_WEBUI_PERSONALITY: 'pragmatic', STYLE_KEPT: '1' } }, async (s) => { await s.piece(m1, { type: 'set-response-style', style: '' }); await s.contextAsked(1); await s.until(() => s.events('command_applied').length > 0); s.contextGoes(); await s.logged('the personality picked behind a message was not taken'); await s.began(1); await s.turnEnds(); await s.piece(m2); await s.until(() => s.got().some((g) => / two/.test(g))); return { got: s.got() }; });
 /** a thread that has a style of its own, which the program says as it answers an effort, a message's context being on its way */
 const itsStyle = (file) => scene(file, { env: { ITS_STYLE: 'friendly' } }, async (s) => { await s.piece(m1, { type: 'set-effort', effort: 'high' }); await s.contextAsked(1); await s.until(() => s.events('thread_settings_applied').length > 1); s.contextGoes(); await s.began(1); await s.readOn(); return { got: s.got() }; });
+/** a narrower mode the program refuses twice, at the pick and at the end of the turn that ran: what the person is told, and what the wrapper wrote down */
+const refusedTwice = (file) => scene(file, { mode: 'yolo', env: { REFUSE_MODE: '2' } }, async (s) => { s.contextGoes(); await s.piece(m1); await s.began(1); await s.piece(mode('read-only')); await s.logged('begins by itself: -32600'); await s.turnEnds(); await s.logged('begins by itself: -32600', 2); await s.readOn(); return { got: s.got(), told: s.told() }; });
+/** …and one that is picked a second time before the program has refused it */
+const pickedAgain = (file) => scene(file, { mode: 'yolo', env: { REFUSE_MODE: '1' } }, async (s) => { s.contextGoes(); await s.piece(m1); await s.began(1); await s.piece(mode('read-only'), mode('read-only')); await s.logged('begins by itself: -32600'); await s.readOn(); return { got: s.got(), told: s.told() }; });
+/** a message whose start the program refuses, or never answers, and one behind it that came in under a narrower mode and waits for that start */
+const startFails = (file, how, red = false) => scene(file, { mode: 'yolo', env: { FIRST_START: how } }, async (s) => { await s.piece(m1, mode('read-only'), m2); await s.contextAsked(1); await s.until(() => s.events('queued_input').some((q) => q.msg_id === 'm2')); s.contextGoes(); await s.orNever(() => s.got().some((g) => / two/.test(g)), red ? 1500 : 12000); await s.readOn(); return { got: s.got().filter((g) => /^(?:start|add)/.test(g)).map((g) => g.split(':')[0]) }; });
+/** a message, and another model picked behind it: all that the wrapper said of it */
+const otherModel = (file) => scene(file, {}, async (s) => { await s.piece(m1, { type: 'set-model', model: 'm-b' }); await s.contextAsked(1); s.contextGoes(); await s.began(1); await s.until(() => s.got().includes('told: model m-b')); await s.readOn(); await s.until(() => s.file().model === 'm-b'); return { got: s.got(), recs: s.recs().filter((r) => r.type !== '_stdin_ack'), dir: s.dir }; });
+/** …begun on one model, another one picked and used, then the default again: the next start names no model, and a third one is picked while its context is on its way */
+const backToDefault = (file, env = {}) => scene(file, { env: { CODEX_WEBUI_MODEL: 'm-a', ...env } }, async (s) => { s.contextGoes(); await s.piece({ type: 'set-model', model: 'm-b' }, m1); await s.began(1); await s.turnEnds(); s.hub.open = false; const had = s.hub.n; await s.piece({ type: 'set-model', model: '' }, m2); await s.contextAsked(had + 1); await s.piece({ type: 'set-model', model: 'm-c' }); s.contextGoes(); await s.began(2); await s.readOn();
+  const ran = s.recs().filter((r) => r.type === 'turn_context').map((r) => r.payload); return { got: s.got(), ran: ['turn-1', 'turn-2'].map((id) => [...new Set(ran.filter((p) => p.turn_id === id).map((p) => p.model))].join()) }; });
+/** what a page that is opened, or opened again, shows picked: read from what the wrapper said and from its own file */
+const reopened = (Store, x) => { const st = new Store({ buffer: (x.recs || []).map((r) => JSON.stringify(r) + '\n').join(''), backendSessionId: 'th-under' }, 'w', { buffersDir: x.dir || dir }).chatStatus() || {}; return st.model; };
+/** …and then an answer in that turn and its count: the model the answer bears, and the one that is shown as picked */
+const answerOf = (Manager, recs) => { const mm = new Manager('answer'), at = new Date().toISOString(), n = { input_tokens: 9, output_tokens: 3, total_tokens: 12 };
+  for (const r of [...recs, { type: 'response_item', timestamp: at, payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'the answer' }] } }, { type: 'event_msg', timestamp: at, payload: { type: 'token_count', info: { last_token_usage: n, total_token_usage: n } } }]) mm.processLive(r);
+  return mm.messages.filter((x) => x.role === 'assistant').map((x) => `${x.meta && x.meta.model}, picked ${mm.status().model}`).join(); };
 const is = (x, want) => JSON.stringify(x.got) === JSON.stringify(want), any = (x, want) => JSON.stringify([...(x.got || [])].sort()) === JSON.stringify([...want].sort()), show = (x) => JSON.stringify(x);
 
 const LATE = ['      approvalPolicy: as.permission.approvalPolicy,\n      sandboxPolicy: as.permission.sandboxPolicy,\n', '      approvalPolicy: currentPermission.approvalPolicy,\n      sandboxPolicy: currentPermission.sandboxPolicy,\n'];
@@ -144,7 +169,7 @@ const [lW, lWr, lN, dW, dWr, dN, dNr, dNt, dNw, idN, idR, idW, all, allM, allE, 
   loading(REAL, 'read-only', 1, m1, mode('yolo')), loading(redOf('read-late', ['? ALONE : standing(under);', '? ALONE : standing();']), 'read-only', 1, m1, mode('yolo')), loading(REAL, 'yolo', 3, m1, mode('read-only')),
   during(REAL, 'read-only', 1, [m1, mode('yolo')]), during(redOf('start-late', LATE), 'read-only', 1, [m1, mode('yolo')]), during(REAL, 'yolo', 3, [m1, mode('read-only')]), during(redOf('start-late-n', LATE), 'yolo', 3, [m1, mode('read-only')]),
   during(redOf('not-told', ['    tellSince(as);\n', '']), 'yolo', 2, [m1, mode('read-only')]), during(redOf('told-wider', [' || !noWider(want, had)) return;', ') return;']), 'read-only', 3, [m1, mode('yolo')]),
-  idle(REAL, 'yolo', 'read-only'), idle(redOf('not-at-once', ['  currentPermission = resolvePermissionMode(permissionMode);\n  tellMode();\n', '  currentPermission = resolvePermissionMode(permissionMode);\n']), 'yolo', 'read-only'), idle(REAL, 'read-only', 'yolo'),
+  idle(REAL, 'yolo', 'read-only'), idle(redOf('not-at-once', ['  currentPermission = resolvePermissionMode(permissionMode); modeTold = false;\n  tellMode();\n', '  currentPermission = resolvePermissionMode(permissionMode); modeTold = false;\n']), 'yolo', 'read-only'), idle(REAL, 'read-only', 'yolo'),
   during(REAL, 'default', 6, picks, picked), during(redOf('model-late', ['model: as.model || undefined,', 'model: meta.model || undefined,']), 'default', 6, picks, picked),
   during(redOf('effort-late', ["level = as.effort || (as.threadEffort !== threadEffort || as.effort !== effort ? as.threadEffort : '');", 'level = effort;']), 'default', 6, picks, picked),
   during(redOf('style-late', ['...(named ? { personality: as.personality || null } : {}),', '...(personality ? { personality } : {}),']), 'default', 6, picks, picked),
@@ -175,6 +200,15 @@ const [lW, lWr, lN, dW, dWr, dN, dNr, dNt, dNw, idN, idR, idW, all, allM, allE, 
   nudgedJump(REAL), nudgedJump(redOf('nudge-first', ["      log('stop nudge: starting one bookkeeping turn');\n", "      own.apart = true; log('stop nudge: starting one bookkeeping turn');\n"])), neither(REAL), neither(redOf('first-of-two', ['threadPolicy = modeOut || had;', 'threadPolicy = had;'])),
   saysOld(REAL), saysOld(redOf('old-word', ["if (!stylesOut && (typeof s.personality === 'string'", "if ((typeof s.personality === 'string'"])), styleKept(REAL), styleKept(redOf('not-cleared', ['(as.personality || threadStyle !== personality || as.styles !== stylesPicked)', '(as.personality || as.styles !== stylesPicked)'])), itsStyle(REAL), itsStyle(redOf('word-is-a-pick', ['|| as.styles !== stylesPicked);', '|| as.personality !== personality);'])),
 ]);
+const FREED = [' } finally { startsOut.delete(out); out.open(); }', ' } finally { }'], SHORT = [['}, 120000);\n    threadPolicy = as.permission;', '}, 400);\n    threadPolicy = as.permission;'], ['const BEGIN_DUE_MS = 5000,', 'const BEGIN_DUE_MS = 300,']];
+const X = Object.fromEntries(await Promise.all(Object.entries({
+  sentWider: loading(redOf('said-always', ['!noWider(turnUnder.permission, currentPermission)', 'true']), 'read-only', 1, m1, mode('yolo')), twice: refusedTwice(REAL), twiceR: refusedTwice(redOf('said-again', ['!modeTold && !linkRead', '!linkRead'])),
+  more: pickedAgain(REAL), moreR: pickedAgain(redOf('that-pick', ['if (samePolicy(want, currentPermission) && !modeTold', 'if (want === currentPermission && !modeTold'])), nudgeR: nudged(redOf('nudge-sent', ['turnUnder && !nudgeTurnActive && !noWider(', 'turnUnder && !noWider('])),
+  refused: startFails(REAL, 'refused'), refusedR: startFails(redOf('not-freed', FREED), 'refused', true), silent: startFails(redOf('soon', ...SHORT), 'silent'), silentR: startFails(redOf('soon-not-freed', ...SHORT, FREED), 'silent', true),
+  review: goalAfter(REAL, { type: 'review-start', target: { type: 'uncommittedChanges' } }), reviewR: goalAfter(redOf('review-first', ['(alone && startOtherwise(alone))', 'false']), { type: 'review-start', target: { type: 'uncommittedChanges' } }), label: otherModel(REAL),
+  dflt: backToDefault(REAL), dfltR: backToDefault(redOf('spawned-with', ['under.model || under.on || model', 'under.model || model'])), dfltL: backToDefault(redOf('asked-later', ['under.model || under.on || model', 'under.model || threadModel || model'])),
+  dfltB: backToDefault(REAL, { BEGINS_LATER: '1' }), dfltBR: backToDefault(redOf('answered-first', ['startAnswered = { id: startedId, under: { ...as, level, on } };', 'startAnswered = { id: startedId, under: { ...as, level } };']), { BEGINS_LATER: '1' }),
+}).map(async ([k, v]) => [k, await v])));
 hub.close(); hub.closeAllConnections();
 
 console.log('① the permission mode, a message and a pick behind it in one piece of input');
@@ -222,6 +256,9 @@ ok(is(spawned, ['goal', 'add one']) && show(spawned.early) === show(['goal']) &&
 ok(is(since1, ['goal', `told: ${NARROW}`, 'add one']) && (since1R.got || []).includes(`start one: ${WIDE}${AS_IT_IS}`), 'and one that came in under what the goal was asked for under, where the program was told something else since: the goal\'s turn may run by either; RED: a second start', show([since1, since1R]));
 ok(is(behind, [`start two: ${WIDE}${AS_IT_IS}`, `start one: ${WIDE}${AS_IT_IS}`, 'goal']) && behind.early.length === 1 && (behindR.early || []).includes('goal'), 'a goal behind a message that waits for a rewind waits for that message\'s start; RED (the message given no place in the line): the goal goes first', show([behind, behindR]));
 ok(is(after, [`start one: ${WIDE}${AS_IT_IS}`, 'goal']) && show(after.early) === '[]' && show(afterR.early) === '["goal"]', 'a goal behind a message whose context is on its way waits for that message\'s start; RED (sent at once): the message would enter the goal\'s turn', show([after, afterR]));
+ok(is(X.review, [`start one: ${WIDE}${AS_IT_IS}`, 'review']) && show(X.review.early) === '[]' && show(X.reviewR.early) === '["review"]', 'so does a review; RED: it goes first', show([X.review, X.reviewR]));
+ok(is(X.refused, ['start one', 'start two']) && is(X.silent, ['start one', 'start two']), 'where the start before it is refused, or never answered (its time short here), the one that waits goes on', show([X.refused, X.silent]));
+ok(is(X.refusedR, ['start one']) && is(X.silentR, ['start one']), 'RED (that start never let go of): it waits for good', show([X.refusedR, X.silentR]));
 ok(is(nudge, [`start one: ${NARROW}${AS_IT_IS}`, `start the nudge: ${WIDE}${AS_IT_IS}`, `told: ${NARROW}`, 'add two']) && show(nudge.early) === show(nudge.got.slice(0, 3)), 'a message behind the stop nudge and a narrower pick waits until the nudge\'s turn has begun', show(nudge));
 ok((nudgeR.got || []).includes(`start two: ${NARROW}${AS_IT_IS}`), 'RED (the nudge\'s start taken for one of the program\'s own): the message goes out as a second start', show(nudgeR));
 ok(is(late, ['start one', 'start two']) && is(lateR, ['start one', 'start two', 'start the nudge']), 'the nudge goes into no turn: where one has begun by the time the hub answers there is none; RED (not asked): it goes into the message\'s', show([late, lateR]));
@@ -240,4 +277,82 @@ console.log('⑤ what is said of it');
 ok(lW.turn === NARROW && lW.shows === 'yolo', 'the turn\'s own record names what it runs under, and the page shows the pick for the next message', show(lW));
 ok(said.turn === NARROW && said.shows === 'never', 'RED: not said again behind that record, the page shows the turn\'s', show(said));
 ok(lN.turn === WIDE && apart.turn === WIDE && apartR.turn === NARROW, 'so does the record of a turn begun wide, a narrower one told since, also where the program answers first and says the begin later; RED (that answer not kept): it names the narrower one', show([lN, apart, apartR]));
+const MANAGER = 'src/codex-message-manager.js', managerSrc = fs.readFileSync(path.join(REPO, MANAGER), 'utf8');
+const oneModel = M.load(MANAGER, anchored(managerSrc, 'model: this._turnModel || this._status.model || null,', 'model: this._status.model || null,', 'one-model'), 'one-model').CodexMessageManager;
+const labels = [CodexMessageManager, oneModel].map((C) => answerOf(C, X.label.recs || []));
+ok(is(X.label, [`${workspace}${AS_IT_IS}`, 'told: model m-b']) && labels[0] === 'm-a, picked m-b', 'an answer bears the model its turn runs on, though another one was picked behind its message and is said again behind the turn\'s start', show([X.label.got, labels[0]]));
+ok(is(X.dflt, ['start one: workspaceWrite model m-b effort low', 'start two: workspaceWrite effort low', 'told: model m-c']) && show(X.dflt.ran) === '["m-b","m-b"]', 'one sent after a pick of the default names no model, so its turn runs on the one the thread had: its record says that one', show(X.dflt));
+ok(show(X.dfltR.ran) === '["m-b","m-a"]' && show(X.dfltL.ran) === '["m-b","m-c"]', 'RED: it says the one the conversation was begun with; or (read as the turn begins) the one picked behind the message', show([X.dfltR, X.dfltL]));
+ok(show(X.dfltB.ran) === '["m-b","m-b"]' && show(X.dfltBR.ran) === '["m-b","m-a"]', '…also where the program answers that start before it says that its turn began; RED (not kept with the answer): the one the conversation was begun with', show([X.dfltB, X.dfltBR]));
+ok(labels[1] === 'm-b, picked m-b', 'RED (one model for both, the last one said): the answer bears one it did not run on', show(labels[1]));
+const STORE = 'src/codex-session-store.js', storeSrc = fs.readFileSync(path.join(REPO, STORE), 'utf8'), storeOf = (from, to, tag) => M.load(STORE, anchored(storeSrc, from, to, tag), tag).CodexSessionMessages;
+const chips = [CodexSessionMessages, storeOf('    if (meta?.modelPinned && meta.model) status.model = meta.model;', '', 'last-turns-model')].map((S) => reopened(S, X.label));
+ok(chips[0] === 'm-b' && chips[1] === 'm-a', 'a page that is opened again shows the one picked as well, the next message\'s; RED: that of the turn', show(chips));
+
+console.log('⑥ what the person is told');
+ok(show(lN.told) === '["runs-as-sent"]' && show(lW.told) === '[]' && show(X.sentWider.told) === '["runs-as-sent"]', 'where the mode was narrowed while a message waited, that it runs in the one it was sent in, once, as its turn begins; not where it was widened; RED (the two not compared): there too', show([lN.told, lW.told, X.sentWider.told]));
+ok(show(X.twice.told) === '["mode-not-taken"]' && show(X.twiceR.told) === '["mode-not-taken","mode-not-taken"]', 'a narrower mode the program does not take: once a pick, however often it is refused, and the log names the code alone; RED: each time', show([X.twice, X.twiceR]));
+ok(show(X.more.told) === '["mode-not-taken"]' && show(X.moreR.told) === '[]', 'also where the same one is picked again before the answer; RED (held to that very pick): not a word', show([X.more, X.moreR]));
+ok(show(nudge.told) === '[]' && show(X.nudgeR.told) === '["runs-as-sent"]', 'of the stop nudge\'s turn, which nobody sent, nothing is said; RED: that it runs in the mode it was sent in', show([nudge.told, X.nudgeR.told]));
+const whys = ['stop', 'end', 'full', 'unanswered'], every = [...['runs-as-sent', 'mode-not-taken', 'removed-or-queued', 'removal-unanswered', 'stopped-or-not'].map((code) => ({ code })), ...['goal-unchanged', 'review-not-started', 'command-not-run', 'automatic-not-run'].flatMap((code) => whys.map((why) => ({ code, why }))), ...['model', 'effort', 'response-style'].flatMap((what) => whys.map((why) => ({ code: 'pick-not-told', what, why })))];
+const worded = every.filter((p) => { const x = CodexMessageManager.wrapperSays(p); const page = x && x.text ? wrapperWords(x.says, (k) => `«${k}»`) || '' : ''; return !page || page.replace(/[«»]/g, '') !== x.text || page.replace(/«[^»]*»/g, '').trim() !== ''; });
+ok(worded.length === 0, `each of the ${every.length} sentences has its words in the hub's record and the same ones on the page, each of them asked for in its reader's language`, show(worded));
+const PLAIN = ['anchor-gone', 'busy', 'empty', 'empty-text', 'error', 'gone', 'incomplete', 'no-thread', 'not-editable', 'stopped', 'timeout', 'unchanged', 'unknown-op'];   // …of a queue op: a word for the machine beside words of its own (`detail`)
+const sent = [...new Set([...SRC.matchAll(/\bsays\('([a-z-]+)'|'queue_op_result', \{[^\n]*?reason: (?:[^'\n,]*\? )?'([^']+)'/g)].map((x) => x[1] || x[2]))].filter((x) => !PLAIN.includes(x)).sort();
+ok(show(sent) === show([...new Set(every.map((p) => p.code))].sort()), 'and they are those the wrapper sends', show(sent));
+ok([{ code: 'constructor' }, { code: 'goal-unchanged', why: 'toString' }, { code: 'pick-not-told', what: 'valueOf', why: 'end' }, {}, null].every((p) => CodexMessageManager.wrapperSays(p) === null) && wrapperWords({ code: 'something new' }, (k) => k) === null, 'one that is not known is no sentence');
+const drawn = (p) => { const mm = new CodexMessageManager('drawn'); mm.processLive({ type: 'event_msg', timestamp: new Date().toISOString(), payload: p }); return mm.messages.map((x) => `${x.noticeKind}: ${x.content[0].text}${x.content[0].says ? ' [' + x.content[0].says.code + ']' : ''}`).join(); };
+ok(drawn({ type: 'wrapper_says', code: 'mode-not-taken' }).startsWith('notice: The agent has not taken') && drawn({ type: 'wrapper_says', code: 'mode-not-taken' }).endsWith('[mode-not-taken]') && drawn({ type: 'wrapper_says', code: 'something new' }) === '', 'it is a line of its own in the conversation, with its code', drawn({ type: 'wrapper_says', code: 'mode-not-taken' }));
+const saidTwice = (S) => { const st = new S({ buffer: [0, 1].map((n) => JSON.stringify({ type: 'event_msg', timestamp: `2026-12-24T01:00:0${n}.000Z`, payload: { type: 'wrapper_says', code: 'goal-unchanged', why: 'unanswered' } }) + '\n').join(''), backendSessionId: 'th-under' }, 'none', { buffersDir: dir }); st.chatStatus(); return (st._all || []).filter((r) => r.payload && r.payload.type === 'wrapper_says').length; };
+const twiceSaid = [CodexSessionMessages, storeOf("${payload.type === 'wrapper_says' ? ':' + record.timestamp : ''}", '', 'said-once')].map(saidTwice);
+ok(twiceSaid[0] === 2 && twiceSaid[1] === 1, 'one that is said twice in a turn stands there twice on a page that is opened again as well; RED: once', show(twiceSaid));
+ok(drawn({ type: 'queued_input', msg_id: 'm2', turn_id: null }) === 'notice: Queued — runs when its turn comes [queued-alone]' && drawn({ type: 'queued_input', msg_id: 'm2', turn_id: 'turn-1' }) === 'notice: Queued — runs after the current turn [queued-behind]' && ['queued-alone', 'queued-behind'].map((code) => wrapperWords({ code }, (k) => `«${k}»`)).join() === '«Queued — runs when its turn comes»,«Queued — runs after the current turn»', 'a message that waits for no turn is not said to run after one', show([drawn({ type: 'queued_input', msg_id: 'm2', turn_id: null }), drawn({ type: 'queued_input', msg_id: 'm2', turn_id: 'turn-1' })]));
+const GOALS = 'src/server/stdout/codex-events.js', goalSrc = fs.readFileSync(path.join(REPO, GOALS), 'utf8');
+const toldOf = (mod) => {
+  let feed = null; const said = [], s = { backend: 'codex', mode: 'chat', _webuiId: 'w1', sockName: 'sock-1', backendSessionId: 'th-under', buffer: '', _goal: 'a new one' };
+  mod.create({ engine: {}, deliverRef: null, permissionRulesRef: null }).attach(s, 'w1', { onData: (cb) => { feed = cb; }, onExit() { }, write() { } }, { feedLive() { }, broadcastToSession: (_s, _id, m) => { if (m.type === 'goal-updated') said.push(`${m.goal}: ${m.statusMsg || '-'}`); }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } });
+  for (const p of [{ type: 'goal_updated', goal: { objective: 'the old' }, unchanged: true }, { type: 'goal_cleared', unchanged: true }, { type: 'goal_cleared' }]) feed(JSON.stringify({ type: 'event_msg', timestamp: new Date().toISOString(), payload: p }) + '\n');
+  return said;
+};
+const told = toldOf(M.load(GOALS, goalSrc, 'goal-word', { same: true })), toldR = toldOf(M.load(GOALS, anchored(goalSrc, "...(payload.unchanged ? {} : { statusMsg: 'Goal cleared' })", "statusMsg: 'Goal cleared'", 'goal-cleared'), 'goal-cleared'));
+ok(show(told) === show(['the old: -', 'null: -', 'null: Goal cleared']) && toldR[1] === 'null: Goal cleared', 'the hub tells the page the goal that stands and says «Goal cleared» only where one was; RED: where none was cleared too', show([told, toldR]));
+
+console.log('⑦ which mode is no wider than which: the sandbox first, then how seldom it asks');
+const cut = (from, to) => { const a = SRC.indexOf(from), b = SRC.indexOf(to, a); if (a < 0 || b < 0) throw new Error('not in the wrapper: ' + from); return SRC.slice(a, b + to.length); };
+const ORDER = [cut('const PICK_APPROVALS = ', ';'), cut('const SANDBOX_REACH = ', ';'), cut('const NOT_READ = ', ';'), cut('function noWider(a, b) {', '\n}')].join('\n'), TABLE = require(path.join(REPO, 'src/codex-permission-table.js'));
+const orderOf = (src, table = TABLE) => new Function('CP', `const NET_OPEN = false;\n${cut('function permissionRow(', '\n}')}\n${cut('function resolvePermissionMode(mode) {', '\n}')}\n${src}\nreturn { resolvePermissionMode, noWider, NOT_READ };`)(table);
+const MODES = ['read-only', 'default', 'safe-yolo', 'yolo'], WAYS = ['untrusted', 'on-request', 'on-failure', 'never'], BOXES = ['readOnly', 'workspaceWrite', 'dangerFullAccess'];
+/** each pair the rule gets wrong: the four modes, each no wider than itself and those behind it; and every sandbox with every way to ask */
+const wrong = ({ resolvePermissionMode, noWider, NOT_READ }) => { const out = [], as = (box, way) => ({ approvalPolicy: way, sandboxPolicy: { type: box } }), pair = (a, b, want, name) => { if (noWider(a, b) !== want) out.push(name); };
+  MODES.forEach((a, i) => MODES.forEach((b, j) => pair(resolvePermissionMode(a), resolvePermissionMode(b), i <= j, `${a} ≤ ${b}`)));
+  BOXES.forEach((a, i) => WAYS.forEach((x, k) => BOXES.forEach((b, j) => WAYS.forEach((y, l) => pair(as(a, x), as(b, y), i < j || (i === j && k <= l), `${a} ${x} ≤ ${b} ${y}`)))));
+  BOXES.forEach((a, i) => WAYS.forEach((x, k) => { pair(as(a, x), NOT_READ, i === 0, `${a} ${x} ≤ not read`); pair(NOT_READ, as(a, x), i === 2 && k === 3, `not read ≤ ${a} ${x}`); })); pair(NOT_READ, NOT_READ, true, 'not read ≤ itself'); return out; };
+const order = wrong(orderOf(ORDER)), noBox = wrong(orderOf(anchored(ORDER, 'return by < 0 || (by === 0 && ', 'return (', 'no-box'))), noWay = wrong(orderOf(anchored(ORDER, '(by === 0 && PICK_APPROVALS.indexOf(a.approvalPolicy) <= PICK_APPROVALS.indexOf(b.approvalPolicy))', 'by === 0', 'no-way')));
+ok(order.length === 0, `every pair of the ${MODES.length} modes, and of ${BOXES.length * WAYS.length} hand-made picks; of one that nobody read, only that a read-only sandbox does no more and that it does no more than the widest`, show(order.slice(0, 6)));
+const lone = orderOf(ORDER, null);
+ok(MODES.every((a) => MODES.every((b) => lone.noWider(lone.resolvePermissionMode(a), lone.resolvePermissionMode(b)))), 'without the table every mode is its strictest row, and the rule still answers');
+ok(!lone.noWider(lone.NOT_READ, lone.resolvePermissionMode('yolo')), '…and nothing is known there of one that nobody read');
+ok(noBox.includes('read-only ≤ default') && noWay.includes('safe-yolo ≤ default'), 'RED: without the sandbox read-only counts as wider than the default, for it never asks; without the way to ask safe-yolo counts as no wider', show([noBox.slice(0, 4), noWay.slice(0, 4)]));
+
+console.log('⑧ a run that stood there already, its mode read by nobody here');
+{
+  const IN_IT = { CODEX_WEBUI_AS_IT_RUNS: '1' }, inIt = (file, n, ...frames) => loadingAs(file, '', n, IN_IT, ...frames);
+  // two messages, a pick between them: the second one's start waits for the first one's turn, and goes once that has ended
+  const between = (file) => scene(file, { mode: '', loads: true, env: IN_IT }, async (s) => { await s.piece(m1, mode('yolo')); s.loaded(); await s.began(1); await s.turnEnds(); await s.piece(m2); await s.began(2); await s.readOn(); return { got: s.got(), told: s.told() }; });
+  // a message and a pick before the program has answered at all: the conversation is taken up after both
+  const early = (file) => scene(file, { mode: '', loads: true, env: { ...IN_IT, INIT_HELD: '1' } }, async (s) => { await s.piece(m1, mode('yolo')); fs.writeFileSync(path.join(s.dir, 'init'), ''); s.loaded(); await s.began(1); await s.readOn(); const p = fs.readFileSync(path.join(s.dir, 'in'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((x) => x.method === 'thread/start').params; return { named: `${p.approvalPolicy || 'none'} ${p.sandbox || 'none'}`, got: s.got(), told: s.told() }; });
+  const [wide, wideR, two, less, lessR, lessN, some, soon, soonR] = await Promise.all([
+    inIt(REAL, 1, m1, mode('yolo')), inIt(redOf('as-ours', ['let currentPermission = asItRuns ? NOT_READ : ', 'let currentPermission = ']), 1, m1, mode('yolo')), between(REAL),
+    inIt(REAL, 2, m1, mode('read-only')), inIt(redOf('nothing-known', ['if (b === NOT_READ) return a.sandboxPolicy.type === SANDBOX_REACH[0];', 'if (b === NOT_READ) return false;']), 1, m1, mode('read-only')),
+    inIt(redOf('names-nothing', ['if (as.permission === NOT_READ && threadPolicy) as = ', 'if (false) as = ']), 2, m1, mode('read-only')), inIt(REAL, 1, m1, mode('default')),
+    early(REAL), early(redOf('taken-up-by-the-pick', ['const perm = intoARun ? NOT_READ : currentPermission;', 'const perm = currentPermission;']))]);
+  ok(is(wide, [`start one:${AS_IT_IS}`]) && wide.told.length === 0 && is(some, [`start one:${AS_IT_IS}`]) && some.told.length === 0, 'a message, and another mode picked behind it: it names no mode, so that run goes on as it runs, and nothing is said of a mode nobody knows', show([wide, some]));
+  ok(is(wideR, [`start one: workspaceWrite${AS_IT_IS}`]), 'RED (this window\'s mode taken for that run\'s): the message puts it on the run', show(wideR));
+  ok(soon.named === 'none none' && is(soon, [`start one:${AS_IT_IS}`]) && soon.told.length === 0, '…nor where both came before the conversation was taken up: it is taken up under no mode of ours', show(soon));
+  ok(soonR.named === 'never danger-full-access' && is(soonR, [`start one: ${WIDE}${AS_IT_IS}`]), 'RED (taken up under the pick): the message typed before it runs in it', show(soonR));
+  ok(is(two, [`start one:${AS_IT_IS}`, `start two: ${WIDE}${AS_IT_IS}`]), 'the next message carries the pick', show(two));
+  ok(is(less, [`told: ${NARROW}`, `start one: ${NARROW}${AS_IT_IS}`]) && less.told.length === 0, 'a read-only one does no more than any: it is told at once, and the message runs in it', show(less));
+  ok(is(lessR, [`start one:${AS_IT_IS}`]), 'RED (nothing is known to be narrower): it is not told', show(lessR));
+  ok(is(lessN, [`told: ${NARROW}`, `start one:${AS_IT_IS}`, `told: ${NARROW}`]), 'RED (what the thread was told since is not looked at): the message is taken for one that runs wider', show(lessN));
+}
 report();

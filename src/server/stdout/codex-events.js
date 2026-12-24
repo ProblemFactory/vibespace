@@ -270,11 +270,11 @@ function create({ engine, deliverRef, permissionRulesRef }) {
                 session._goal = payload.goal.objective || null;
                 session._goalElapsed = (payload.goal.timeUsedSeconds || payload.goal.time_used_seconds || 0) * 1000;
                 session._goalStatus = payload.goal.status || null;
-                broadcastToSession(session, id, { type: 'goal-updated', sessionId: id, goal: session._goal, goalElapsed: session._goalElapsed, goalStatus: session._goalStatus, ...(payload.unchanged ? { statusMsg: String(payload.unchanged).slice(0, 600) } : {}) });   // `unchanged` (B-a134): what was asked for was not done
+                broadcastToSession(session, id, { type: 'goal-updated', sessionId: id, goal: session._goal, goalElapsed: session._goalElapsed, goalStatus: session._goalStatus });
               } else if (evType === 'goal_cleared') {
                 if (session._goal) session._prevGoal = session._goal;
                 session._goal = null; session._goalElapsed = 0; session._goalStatus = null;
-                broadcastToSession(session, id, { type: 'goal-updated', sessionId: id, goal: null, statusMsg: payload.unchanged ? String(payload.unchanged).slice(0, 600) : 'Goal cleared' });
+                broadcastToSession(session, id, { type: 'goal-updated', sessionId: id, goal: null, ...(payload.unchanged ? {} : { statusMsg: 'Goal cleared' }) });   // `unchanged` (B-a134): what was asked for was not done, which its own sentence says (`wrapper_says`)
               }
             } else if (msg.type === 'response_item') {
               const itemType = payload.type;

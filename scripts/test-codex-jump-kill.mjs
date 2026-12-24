@@ -429,9 +429,17 @@ section('F4.3 to F4.5 — the CURRENT settings at the resume; ONE run of the mes
   const toldOf = (s) => s.w.recs.filter((r) => r && r.type === 'turn_context').map((r) => (r.payload.told ? `${r.payload.told.approvalPolicy} ${r.payload.told.sandbox}` : 'nothing'));
   // …and one picked while the process is being replaced: said at once, and never a wider one for what was sent before it
   const pickWider = async (w) => { w.send({ type: 'set-permission-mode', mode: 'yolo' }); if (!(await until(() => idxOf(w, '"permissionMode":"yolo"') >= 0, HUNG_MS))) w.unformed.push('the wider mode was not taken while the process was replaced'); };
-  const { L0, LR, O0, T0, TR, WD, WDR } = await scenes({
+  // …a narrower one, picked while the new process holds the thread already and its queue is being proven (the row lost here, so the hold stands on)
+  const toldAt = (S) => (S.w.starts()[1] ? S.w.rpc(S.w.starts()[1].pid).filter((r) => r.method === 'thread/settings/update' && r.params.sandboxPolicy).map((r) => r.params.sandboxPolicy.type).join() : 'no second start');
+  const pickNarrower = async (S) => { if (!(await until(() => S.w.log().includes('the message is NOT there'), HUNG_MS))) S.w.unformed.push('the new process\'s queue was never read');
+    S.w.send({ type: 'set-permission-mode', mode: 'read-only' }); if (!(await until(() => idxOf(S.w, '"permissionMode":"read-only"') >= 0, HUNG_MS))) S.w.unformed.push('the narrower mode was not taken while the frames were held');
+    if (toldAt(S) !== '' || S.w.log().includes('no turn began on the new process within')) S.w.unformed.push('the frames were held no more as the mode was picked');
+    await until(() => S.w.log().includes('no turn began on the new process within'), HUNG_MS); await untilFact(() => toldAt(S) !== '', 3000); return S; };
+  const NARROWER = { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', CODEX_WEBUI_JUMP_RUN_MS: '4000' } };
+  const { L0, LR, O0, T0, TR, WD, WDR, WN, WNR } = await scenes({
     T0: killScene('told-after', { person: false, inTurn: picksWide }),
     TR: killScene('told-after-red', { person: false, inTurn: picksWide, script: mut("  threadPolicy = perm;\n  if (personality) params.personality = threadStyle = personality;", '  if (personality) params.personality = threadStyle = personality;', 'resume-untold') }),
+    WN: killScene('f4-narrower', NARROWER).then(pickNarrower), WNR: killScene('f4-narrower-red', { ...NARROWER, script: mut('if (h) h.open(); tellMode(); }', 'if (h) h.open(); }', 'not-told-behind-the-kill') }).then(pickNarrower),
     WD: killScene('f4-wider', { person: false, during: pickWider }), WDR: killScene('f4-wider-red', { person: false, during: pickWider, script: mut('perm = held && !noWider(currentPermission, held) ? held : currentPermission;', 'perm = currentPermission;', 'wider-at-resume') }),
     L0: killScene('f4-law5', { person: false, before: lawFive }),
     LR: killScene('f4-law5-red', { person: false, before: lawFive, script: mut("  { const pinned = meta.modelPinned === false ? null : (meta.model || model); if (pinned) params.model = pinned; }", "  { if (model) params.model = model; }", 'boot-model') }),
@@ -443,6 +451,8 @@ section('F4.3 to F4.5 — the CURRENT settings at the resume; ONE run of the mes
   const sandboxAt = (S) => (S.w.starts()[1] ? S.w.rpc(S.w.starts()[1].pid).filter((r) => r.method === 'thread/resume').map((r) => r.params.sandbox).join() : 'no second start');
   okw(ok, WD.w, sandboxAt(WD) === 'workspace-write', 'F4.3: a wider mode picked while the process is replaced is not the resume\'s: the message that jumped was sent under the one before it', sandboxAt(WD));
   okw(ok, WDR.w, sandboxAt(WDR) === 'danger-full-access', 'RED CONTROL (the mode read as the new process begins, in a copy): the resume carries the wider one', sandboxAt(WDR));
+  okw(ok, WN.w, sandboxAt(WN) === 'workspace-write' && toldAt(WN) === 'readOnly', 'F4.3: a narrower mode picked behind that resume, while the frames are still held, is told to the new process as they open', { resumed: sandboxAt(WN), told: toldAt(WN) });
+  okw(ok, WNR.w, sandboxAt(WNR) === 'workspace-write' && toldAt(WNR) === '', 'RED CONTROL (not told as they open, in a copy): what the new process begins by itself runs on under the wider one', { resumed: sandboxAt(WNR), told: toldAt(WNR) });
   // r14323 (2): «once» is read when the message's turn has ENDED and the scene's wrapper is gone — the two counts final, never at a tick
   await until(() => O0.w.evs().some((e) => e.ev === 'begin' && e.text.startsWith(HEAD('kill'))) && O0.w.events('task_complete').length >= 1, HUNG_MS);
   await O0.w.end();
@@ -454,7 +464,7 @@ section('F4.3 to F4.5 — the CURRENT settings at the resume; ONE run of the mes
   const D = 'on-request workspace-write', Y = 'never danger-full-access', t0 = toldOf(T0), tR = toldOf(TR);
   okw(ok, T0.w, t0.length >= 2 && t0[0] === D && t0[t0.length - 1] === Y, 'r17094: the turn that ran says the mode it began under, and the message\'s turn on the new process the one picked meanwhile, which the resume told it', t0);
   okw(ok, TR.w, tR.length >= 2 && tR[tR.length - 1] === D, 'RED CONTROL (the resume\'s word not kept, in a copy): that turn is said to run under the mode of the process that is gone', tR);
-  for (const s of [L0, LR, O0, T0, TR, WD, WDR]) await s.w.end();
+  for (const s of [L0, LR, O0, T0, TR, WD, WDR, WN, WNR]) await s.w.end();
 });
 
 // ── THE ROW PROOF (B-60a0 U5, 主开发 r14361; the design accepted r14363 with three additions) ──

@@ -12,6 +12,7 @@ import { landedAway } from './agent-meta.js';   // 主开发 r13622 P2: the one 
 import { ChatSearch } from './chat-search.js';
 import { ChatRenderers, toolDisplayName, formatSleepRemaining, formatSettleRemaining, isCompactSummaryText, resumeLoadingWords, resumeEndedWords, forkLoadNeverLanded } from './chat-renderers.js';
 import { fmtElapsed } from './subagent-card.js'; // lane agy-subagent-cards: a running subagent card's elapsed time
+import { wrapperWords } from './notice-words.js';   // B-a134: a sentence the Codex wrapper sent as a code
 import { sayWait } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): a wait's words — the running turn's age, the starts the stream showed
 import { ChatInput } from './chat-input.js';
 import { ChatStatusBar } from './chat-status-bar.js';
@@ -6963,6 +6964,7 @@ class ChatView {
       // never marks a row it is about to lose). Every other refusal keeps the
       // row and marks it, because the message really is still queued.
       if (op.ok === false && op.reason === 'gone') this._dropQueueRow(op.id);
+      if (op.reason) op = { ...op, text: wrapperWords({ code: op.reason }, t) || op.text };
       this._chatInput?.setQueueOpResult(op.id, op.ok !== false, op.text || '', op.queueOp || null); // the verb decides whose answer it is (a Stop's remove never answers a pending edit)
       return;
     }
@@ -6986,8 +6988,8 @@ class ChatView {
     }
     // r14953 (item 5): a message the input that waits (a restart, a reconnect) could not hold — refused at its bound, put back, said
     // B-4f35: «unread» — the agent on another machine lives and did not take it in
-    if (op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'unread') && (op.n > 0 || op.acts > 0 || op.images > 0 || op.others > 0)) {
-      const said = !(op.n > 0) ? [] : [op.by === 'unread' ? t('The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it', { n: op.n }) : t('While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box', { n: op.n })];
+    if (op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'full' || op.by === 'unread') && (op.n > 0 || op.acts > 0 || op.images > 0 || op.others > 0)) {
+      const said = !(op.n > 0) ? [] : [op.by === 'unread' ? t('The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it', { n: op.n }) : op.by === 'full' ? t('Too much is waiting for the agent already — {n} message(s) put back into the input box', { n: op.n }) : t('While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box', { n: op.n })];
       if (!(op.n > 0) && (op.images > 0 || op.others > 0)) said.push(t('A message that held only attachments did not reach the agent'));
       if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));
       if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));

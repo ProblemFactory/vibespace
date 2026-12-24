@@ -822,7 +822,7 @@ console.log('— toolAllowlist caps (the New Session form\'s 可用工具 row)')
   const degraded = new CodexAdapter({ codexCmd: 'codex', codexSandboxSupported: false, ptyWrapper: '/w/pty', chatWrapper: '/w/codex' }).buildSessionArgs({ cwd: '/tmp', mode: 'terminal', permissionMode: '', settings: {}, tools: { sandbox: 'read-only', approval: 'never' } });
   ok(degraded.args[degraded.args.indexOf('--sandbox') + 1] === 'danger-full-access' && degraded.args[degraded.args.indexOf('--ask-for-approval') + 1] === 'never', 'a machine without codex-linux-sandbox keeps its forced danger-full-access (a sandbox pick there would promise what it cannot enforce); the approval half still applies');
   const wrap = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8');
-  ok(gateOf(/let currentPermission = withToolsPick\(resolvePermissionMode\(permissionMode\), process\.env\.CODEX_WEBUI_TOOLS_PICK \|\| ''\);/.test(wrap))
+  ok(gateOf(/let currentPermission = asItRuns \? NOT_READ : withToolsPick\(resolvePermissionMode\(permissionMode\), process\.env\.CODEX_WEBUI_TOOLS_PICK \|\| ''\);/.test(wrap))
     && gateOf(/CP\.CODEX_APPROVALS\.includes\(p\.approval\)/.test(wrap)) && verdictOf(same(capsOf('codex').toolAllowlist.approval, require(path.join(REPO, 'src/codex-permission-table.js')).CODEX_APPROVALS)),
     'the codex chat wrapper applies the pick at start, re-checked against the row\'s own approval words');
   // what the form draws as a mode's own (the one table, src/codex-permission-table.js) = what the adapter really resolves for every mode the dialog offers

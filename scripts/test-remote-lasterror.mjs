@@ -18,7 +18,9 @@
 // the hold, one that does not know the agent's client, one that writes to a session that has ended, one that asks before it has read what the
 // program said meanwhile, and one that still does what it said had failed. A Codex goal, a review and what a turn runs under keep their place among
 // the messages, a permission mode picked meanwhile is said at once, a Stop is done once the link is back (one the link cut is asked anew) and is never a
-// dead button, and a goal nobody answered is said not to have changed.
+// dead button, and a goal nobody answered is said not to have changed. No more than a bounded number wait; what waits as the program ends, or is one too
+// many, is given back or said. Claude's half is scripts/test-wrapper-input-gone.mjs (row B-4f35); here its Stop while the link is down: what the person
+// typed goes back into the box, at its place, and a turn that one of those lines had opened is said to be over.
 import { anchored } from './scratch.mjs';
 import { spawn } from 'child_process';
 import fs from 'fs';
@@ -177,6 +179,7 @@ process.stdin.on('end', () => process.exit(0));   // its wrapper is gone
 process.stdin.on('data', (x) => { b += x; let i; while ((i = b.indexOf('\\n')) >= 0) { const line = b.slice(0, i); b = b.slice(i + 1); if (!line.trim()) continue;
   let m; try { m = JSON.parse(line); } catch { continue; }
   fs.appendFileSync(D + '/in', JSON.stringify({ run, stood, m }) + '\\n');
+  if (has('proves') && m.type === 'user') put({ type: 'system', subtype: 'session_state_changed', state: 'running' });   // Claude: its turn runs, and it may be handed more
   if (has('keeps') && m.method === 'thread/queue/add') fs.writeFileSync(D + '/rows', JSON.stringify([...rows(), { id: 'q-' + m.id, input: m.params.input, clientUserMessageId: m.params.clientUserMessageId }]));
   if (has('keeps') && m.method === 'thread/queue/delete' && !(run === 0 && has('lost'))) { const all = rows(), q = all.find((r) => r.id === m.params.queuedSubmissionId); if (q && !has('gone')) fs.writeFileSync(D + '/gone', q.clientUserMessageId); fs.writeFileSync(D + '/rows', JSON.stringify(all.filter((r) => r !== q))); }
   seen[m.method] = (seen[m.method] || 0) + 1; const at = (how) => { try { const [what, nth, behind] = fs.readFileSync(D + '/' + how + '.' + run, 'utf8').split(' '); return what === m.method && (behind ? seen[behind] === +nth : !nth || +nth === seen[what]); } catch { return false; } };
@@ -212,12 +215,15 @@ function begins() { turn(fs.readFileSync(D + '/turn', 'utf8'), 'completed', 'tur
 function flush() { if (!held) return; const l = held; held = null; put({ method: 'turn/completed', params: { threadId: 'th-link', turn: { id: fs.readFileSync(D + '/turn', 'utf8'), status: 'completed' } } }); if (mode !== 'stale') turn('turn-next', 'inProgress', 'turn/started');
   if (has('ran')) { its(); turn('turn-next', 'completed', 'turn/completed'); } if (has('names')) setTimeout(its, 300); l.forEach(put); }
 if (held && mode !== 'still') setTimeout(flush, 2000);   // ran: it was that row's, and it is over too; names: it was that row's, says so a moment later, and runs on
-setInterval(() => { if (fs.existsSync(D + '/kill.' + run)) process.exit(255); }, 40);
+setInterval(() => { if (has('kill.' + run)) process.exit(255); }, 40);
 `);
 /** a line a transport was given, in one word: a message's text (Codex: what it asks for before it), a request's name; none of ours: null */
 const wordOf = (m) => (m.type === 'user' ? m.message.content[0].text : m.type === 'control_request' && /^link-/.test(m.request_id) ? m.request_id
   : m.method === 'turn/start' ? 'start ' + m.params.input[0].text + (m.params.model === 'm-other' ? ' by m-other' : '') + (m.params.sandboxPolicy.type === 'readOnly' ? ' read-only' : '') : m.method === 'thread/goal/set' ? 'goal ' + m.params.objective : m.method === 'thread/compact/start' ? 'compact' : m.method === 'thread/queue/add' ? 'add ' + m.params.input[0].text : m.method === 'thread/name/set' ? 'name ' + m.params.name : m.method === 'turn/interrupt' ? 'stop ' + (/^turn-0-/.test(m.params.turnId) ? 'the turn' : m.params.turnId) : null);
-const hold = async (codex, file, plan, play, { speaks = false } = {}) => {
+/** …ten of these scenes run at a time: sixty and more at once, each with two processes, are their own load */
+let room = 10; const inLine = [];
+const hold = async (...a) => { if (room > 0) room--; else await new Promise((r) => inLine.push(r)); try { return await sceneOf(...a); } finally { const next = inLine.shift(); if (next) next(); else room++; } };
+const sceneOf = async (codex, file, plan, play, { speaks = false } = {}) => {
   const d = fs.mkdtempSync(path.join(dir, 'hold-')), read = (f) => { try { return fs.readFileSync(path.join(d, f), 'utf8'); } catch { return ''; } };
   const w = spawn(process.execPath, [file, path.join(d, 'w.buf'), path.join(d, 'w.json'), process.execPath, TRANSPORT, d, plan, speaks || !codex ? AGENT : KEEPER, ...(speaks ? ['/a/b/vibespace-agentd-attach.js'] : [])],
     { env: { ...process.env, VIBESPACE_API: '', VIBESPACE_SESSION_TOKEN: '', VIBESPACE_REMOTE_SID: 'sess-hold' }, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -233,6 +239,10 @@ const hold = async (codex, file, plan, play, { speaks = false } = {}) => {
     begun: async () => { s.type('m0', 'before'); return s.until(() => ['task_started', 'queue_changed'].every((t) => s.out().some((o) => o.type === t))); }, gone: (ms) => Promise.race([gone, new Promise((r) => setTimeout(() => r('runs'), ms))]),
     /** the link stood, and dropped; what is typed from now on meets no transport */
     drop: async () => { await s.until(() => (codex ? s.out().some((o) => o.type === 'queue_changed') : s.runs() === 1 && (s.stood(0) || plan.startsWith('plain')))); s.kill(0); return s.until(() => s.out().some((o) => o.type === '_remote_state' && o.state === 'reconnecting')); },
+    /** …the sentences for the person, by their codes */
+    told: () => s.out().filter((o) => o.type === 'wrapper_says').map((o) => `${o.code}${o.what ? ' ' + o.what : ''}${o.why ? ': ' + o.why : ''}`),
+    /** Claude's records of what it was handed while its turn ran: each message and what became of it */
+    handed: () => { try { return JSON.parse(read('handed/hub-w.json')).frames.map((f) => `${f.msgId} ${f.state}`); } catch { return []; } },
     given: () => s.out().filter((o) => o.type === 'queue_dropped').map((o) => `${o.by || 'stop'}: ${(o.items || []).map((i) => i.text + (i.started ? ' (begun)' : '')).join(' + ')}`) };
   try { return await play(s); } catch (e) { return 'threw: ' + e.message; }
   finally { w.kill('SIGKILL'); await gone; }
@@ -313,11 +323,11 @@ const [xRewind, xRewindRed, xTwo, xTwoRed, xOnce, xOnceRed, xEnd, xEndRed, xByte
   // a command whose turn begins a moment after its answer, and a message
   ...[XW, redOf(true, 'hold-soon', ['before = null; due = true; }', 'before = null; }'])].map((file) => hold(true, file, 'up,up', async (s) => { await s.drop(); s.type('c1', '/compact'); s.type('m1', 'the first'); await s.until(() => s.got().length >= 2, 8000); await s.wait(500); return s.got(); })),
   // a goal stands; its clearing, and then another goal, meet a link that drops at that very request
-  ...[redOf(true, 'goal', ...GOAL_SOON), redOf(true, 'goal-set', ...GOAL_SOON, ['if (e.rpcCode === undefined) goalStays(e); else meta.goal = msg.goal;', 'meta.goal = msg.goal;']), redOf(true, 'goal-clear', ...GOAL_SOON, ['if (e.rpcCode === undefined) goalStays(e); else meta.goal = null; }', 'meta.goal = null; }'])].map((file) => hold(true, file, 'up,up,up', async (s) => {
-    const said = () => s.out().map((o) => (!/^goal_/.test(o.type) ? (o.type === 'task_failed' ? 'a failure' : null) : (o.goal ? 'stands: ' + o.goal.objective : 'none stands') + (/^The goal was not changed: /.test(o.unchanged || '') ? ', not changed' : ''))).filter(Boolean);
+  ...[redOf(true, 'goal', ...GOAL_SOON), redOf(true, 'goal-set', ...GOAL_SOON, ["if (e.rpcCode === undefined) goalStays(e.stopped ? 'stop' : 'unanswered'); else meta.goal = msg.goal;", 'meta.goal = msg.goal;']), redOf(true, 'goal-clear', ...GOAL_SOON, ["if (e.rpcCode === undefined) goalStays('unanswered'); else meta.goal = null; }", 'meta.goal = null; }'])].map((file) => hold(true, file, 'up,up,up', async (s) => {
+    const said = () => s.out().map((o) => (!/^goal_/.test(o.type) ? (o.type === 'task_failed' ? 'a failure' : null) : (o.goal ? 'stands: ' + o.goal.objective : 'none stands') + (o.unchanged === true ? ', not changed' : ''))).filter(Boolean);
     await s.until(() => s.out().some((o) => o.type === 'queue_changed')); s.frame({ type: 'set-goal', goal: 'the old' }); await s.until(() => s.got().length === 1); await s.wait(300);
     s.cut(0, 'thread/goal/clear'); s.frame({ type: 'set-goal', goal: null }); await s.until(() => s.stood(1)); s.cut(1, 'thread/goal/set'); s.frame({ type: 'set-goal', goal: 'a new one' });
-    await s.until(() => s.stood(2)); await s.until(() => said().length >= 2, 3000); await s.wait(200); return said(); }))]);
+    await s.until(() => s.stood(2)); await s.until(() => said().length >= 2, 3000); await s.wait(200); return [...said(), ...s.told()]; }))]);
 // a row waits (or two), a Stop is pressed, and the link drops at its delete (the second one's), which is done
 const waits = (s, n) => s.until(() => s.out().some((o) => o.type === 'queue_changed' && (o.items || []).length === n)), items = (o) => (o.items || []).map((i) => i.text).join(' + ');
 const atDelete = (then, ...marks) => async (s) => { for (const m of ['keeps', ...marks]) s.mark(m); await s.begun(); s.type('m1', 'the first'); await waits(s, 1); s.cut(0, 'thread/queue/delete'); s.frame({ type: 'interrupt' }); return then(s); };
@@ -375,6 +385,48 @@ const [xOnceBack, xOnceBackRed, xOnceLate, xOnceLateRed, xPeerEnd, xPeerEndRed, 
   ...[XW, redOf(true, 'hold-went', ['          if (cuts !== linkCuts && !cidTurns.has(cid)) break;', ''])].map((file) => hold(true, file, 'up,next,next', atDelete(async (s) => { await s.until(() => s.lines().filter((e) => e.run === 1 && e.m.method === 'thread/queue/list').length >= 2); s.mark('names'); s.kill(1); await s.until(() => s.given().length > 0 && s.got().length >= 3, 12000); await s.wait(400); return all2(s); }))),
   // the program ends at a row's delete, on a link that stands
   ...[XW, redOf(true, 'hold-at-once', ['const asked = cutRow || deleting, ', 'const asked = cutRow, '])].map((file) => hold(true, file, 'up', async (s) => { s.mark('keeps'); await s.begun(); s.type('m1', 'the first'); await waits(s, 1); s.cut(0, 'thread/queue/delete', 'ends'); s.frame({ type: 'interrupt' }); return [await s.gone(9000), ...s.given()]; }))]);
+// …A MESSAGE AND THEN A STOP to Claude, both while the link is down, and a message behind them
+const stopBehind = async (s) => { await s.drop(); s.type('m1', 'the first'); s.frame({ type: 'control_request', request_id: 'link-stop', request: { subtype: 'interrupt' } }); s.type('m2', 'the second'); await s.until(() => s.stood(2)); await s.until(() => s.got().length >= 2, 4000); await s.wait(400);
+  return [...s.got(), ...s.given(), ...s.out().filter((o) => o.type === 'result').map((o) => 'a turn that is over: ' + o.subtype)]; };
+// …and to a Claude whose turn runs: one that is held, and then, the link down, one that is handed to that turn; what the wrapper goes on saying of that one
+const handing = async (s, id, text) => { s.frame({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, webui_msg_id: id, webui_steer: true }); await s.until(() => s.handed().length > 0); return s.handed(); };
+const stoppedThen = async (s, had) => { s.frame({ type: 'control_request', request_id: 'link-stop', request: { subtype: 'interrupt' } }); await s.until(() => s.given().length > 0); await s.until(() => s.stood(2)); await s.until(() => s.got().length >= 2, 4000); await s.wait(400); return [...s.got(), ...had, ...s.given(), ...s.handed()]; };
+const heldAndHanded = async (s) => { s.mark('proves'); await s.until(() => s.stood(0)); s.type('m0', 'before'); await s.until(() => s.out().some((o) => o.subtype === 'session_state_changed')); s.type('m1', 'the first'); await s.until(() => s.out().some((o) => o.type === 'queue_changed' && o.items.length === 1)); await s.drop();
+  return stoppedThen(s, await handing(s, 'm2', 'the second')); };
+// …one that is handed to it, a command and one more behind it, all of them typed while the link is down
+const handedAndHeld = async (s) => { s.mark('proves'); await s.until(() => s.stood(0)); s.type('m0', 'before'); await s.until(() => s.out().some((o) => o.subtype === 'session_state_changed')); await s.drop(); const had = await handing(s, 'm1', 'the first');
+  s.type('m2', '/compact'); s.type('m3', 'the second'); await s.until(() => s.out().some((o) => o.type === 'queue_changed' && o.items.length === 2)); return stoppedThen(s, had); };
+// more than may wait: three here, and then one of each kind
+const THREE = ['const HELD_MAX = 200, inPlace', 'const HELD_MAX = 3, inPlace'], back2 = (s) => [...s.given(), ...back(s), ...s.told()];
+const oneTooMany = async (s) => { await s.drop(); for (const [id, text] of [['m1', 'the first'], ['m2', 'the second'], ['m3', 'the third']]) s.type(id, text); await s.until(() => s.out().some((o) => o.type === 'queued_input' && o.msg_id === 'm3')); s.type('m4', 'the fourth');
+  s.frame({ type: 'peer-message', text: 'from another', fromName: 'other', kind: 'peer' }); s.frame({ type: 'set-goal', goal: 'a goal' }); s.frame({ type: 'review-start', target: { type: 'uncommittedChanges' } }); s.frame({ type: 'set-model', model: 'm-other' }); s.frame({ type: 'chat-input', text: '/compact', msgId: 'm5', origin: 'dispatch' }); s.frame({ type: 'chat-input', text: 'by itself', msgId: 'm6', origin: 'job' }); await s.until(() => back2(s).length >= 7, 3000); const said = [...back2(s), ...s.out().filter((o) => o.type === 'task_failed').map(() => 'a failure')]; await s.until(() => s.stood(2)); await s.until(() => s.got().length >= 3); await s.wait(400); return [...said, ...s.got()]; };
+// what no message is waits, and the program has ended
+const endsOver = async (s) => { await s.drop(); s.frame({ type: 'set-goal', goal: 'a goal' }); s.frame({ type: 'review-start', target: { type: 'uncommittedChanges' } }); s.frame({ type: 'set-model', model: 'm-other' }); return [await s.gone(15000), ...s.told()]; };
+const fromAnother = async (s) => s.frame({ type: 'peer-message', text: 'from another', fromName: 'other', kind: 'peer' });
+const PEER_WAITS = [['if (linkRead || linkLast) await peerHeldByTakeBack(', 'if (false) await peerHeldByTakeBack('], ['while (lineBefore(msg) || startOtherwise(as)) await peerHeldByTakeBack(', 'while (startOtherwise(as)) await peerHeldByTakeBack(']];
+// …A MESSAGE AND THEN A STOP to Claude where no attach of this conversation has stood: the first one took the message along, and failed without a word
+const LONG_WAIT = ['const delay = [1000,', 'const delay = [4000,'];   // …that Stop comes before the next try, on a slow machine too
+const stopNeverStood = async (s) => { s.type('m1', 'the first'); await s.until(() => s.out().some((o) => o.type === '_remote_state' && o.state === 'reconnecting')); s.frame({ type: 'control_request', request_id: 'link-stop', request: { subtype: 'interrupt' } });
+  await s.until(() => s.stood(1)); await s.until(() => s.got().includes('1 link-stop'), 4000); await s.wait(400); return [...s.got(), ...s.given(), ...s.out().filter((o) => o.type === 'result').map((o) => 'a turn that is over: ' + o.subtype)]; };
+// the first try takes its lines and ends, and that they failed is said a while behind its end (the first one alone: once the link stands, the wrapper counts its tries from none again)
+const FAILS_LATE = ['child.stdin.write(', "((globalThis.triedAgain ||= reconnectAttempts) ? child.stdin : { write: (_l, cb) => child.once('exit', () => setTimeout(() => cb(Object.assign(new Error('gone'), { code: 'EPIPE' })), 400)) }).write("];
+const lateWord = async (s) => { const got = await firstTry(s); return [...s.lines().filter((e) => e.run === 1 && e.m.method === 'initialize').map(() => 'hello'), ...got]; };
+// a narrower mode is picked while the link is down, nothing behind it, and the time for its answer is over before the link is back
+const MODE_SOON = ['sandboxPolicy: want.sandboxPolicy }, LINK_READ_MS)', 'sandboxPolicy: want.sandboxPolicy }, 1200)'];
+const narrowed = async (s) => { await s.drop(); s.frame({ type: 'set-permission-mode', mode: 'read-only' }); await s.until(() => s.stood(2)); const modes = () => s.lines().filter((e) => e.m.method === 'thread/settings/update').map((e) => `${e.run} ${e.m.params.sandboxPolicy.type}`); await s.until(() => modes().length > 0, 3000); await s.wait(400); return [...modes(), ...s.told()]; };
+const [cStop, cStopRed, cHeld, cHeldLast, cHeldOpen, cBehind, cBehindEnd, cBehindCopy, xFull, xFullRed, xOver, xOverRed, xPeer, xPeerRed, xPeerOver, xPeerOverRed, cNever, cNeverRed, xLateWord, xLateWordRed, xNarrow, xNarrowRed, xNoWord, xNoWordRed] = await Promise.all([
+  ...[CW, redOf(false, 'hold-stop-behind', ['OFFSET_MODE && !keep ? takeWaitingBack()', 'false ? takeWaitingBack()'])].map((file) => hold(false, file, 'up,fails,late', stopBehind)),
+  ...[CW, redOf(false, 'hold-held-last', ['const at = putBack.findIndex((q) => q.n > r.n);', 'const at = 0;']), redOf(false, 'hold-held-open', ["  if (via === 'stop' || via === 'held') endTakenBack([mid], via);", ''])].map((file) => hold(false, file, 'up,fails,late', heldAndHanded)),
+  ...[CW, redOf(false, 'hold-behind-end', ['putBack.findIndex((q) => q.n > r.n);', '-1;']), redOf(false, 'hold-behind-copy', ['putBack.findIndex((q) => q.n > r.n);', 'putBack.findIndex((q) => copies.has(q.msgId) && q.n > r.n);'])].map((file) => hold(false, file, 'up,fails,late', handedAndHeld)),
+  ...[redOf(true, 'hold-three', THREE), redOf(true, 'hold-no-bound', THREE, ['>= HELD_MAX;', '>= Infinity;'])].map((file) => hold(true, file, 'up,fails,late', oneTooMany)),
+  ...[XW, redOf(true, 'hold-over', ["  if (exit) for (const m of inPlace) notDone(m, 'end');\n", ''])].map((file) => hold(true, file, 'up,ended', endsOver)),
+  ...[XW, redOf(true, 'hold-peer-goes', ...PEER_WAITS)].map((file) => hold(true, file, 'up,stale', overMeanwhile(fromAnother))),
+  ...[XW, redOf(true, 'hold-peer-over', ['  if (exit) for (const c of heldPeers) emitTaskEvent(', '  if (false) for (const c of heldPeers) emitTaskEvent('])].map((file) => hold(true, file, 'up,ended', async (s) => { await s.drop(); await fromAnother(s); return [await s.gone(15000), ...back(s)]; })),
+  ...[redOf(false, 'hold-stop-long', LONG_WAIT), redOf(false, 'hold-stop-first', LONG_WAIT, ['  if (feed.heard && remoteExited === null) neverStood(feed);', ''])].map((file) => hold(false, file, 'fails,up', stopNeverStood)),
+  ...[redOf(true, 'hold-late-word', FAILS_LATE), redOf(true, 'hold-late-twice', FAILS_LATE, ['if (!err || given.back) return;', 'if (!err) return;'])].map((file) => hold(true, file, 'fails,up', lateWord)),
+  ...[redOf(true, 'hold-narrow', MODE_SOON), redOf(true, 'hold-narrow-left', MODE_SOON, ['linkReadAt = Date.now(); tellMode(); if (g) g.open(); }', 'linkReadAt = Date.now(); if (g) g.open(); }'])].map((file) => hold(true, file, 'up,fails,late', narrowed)),
+  // …on a link that stands, or is dead and does not say so: a Stop asks for a row back, and nobody answers
+  ...[XW, redOf(true, 'hold-no-word', ["noAnswer ? 'removal-unanswered' : 'error'", "'error'"])].map((file) => hold(true, file, 'up', async (s) => { s.mark('keeps'); await s.begun(); s.type('m1', 'the first'); await waits(s, 1); s.cut(0, 'thread/queue/delete', 'unanswered'); s.frame({ type: 'interrupt' }); const told = () => s.out().filter((o) => o.type === 'queue_op_result' && o.ok === false).map((o) => `${o.reason}${o.detail ? ': ' + o.detail : ''}`); await s.until(() => told().length > 0, 12000); return told(); }))]);
 const is = (a, b) => JSON.stringify(a) === JSON.stringify(b), show = (...a) => JSON.stringify(a);
 check('B-a134: what is typed while the link is down, between two tries and in one that fails, goes into the next transport that attached: once, in order, behind its word', is(xTwo, ['2 start the first', '2 add the second']), show(xTwo));
 check('RED: the two Codex messages let go together both begin a turn: the second is not put behind the first', is(xBoth, ['2 start the first', '2 start the second']), show(xBoth));
@@ -416,7 +468,7 @@ check('…and what the page is shown meanwhile no longer holds the one that was 
 check('RED: the list as it was read last shows them waiting again', xShownRed === 'the first + the second' && xAllRed === xShownRed, show(xShownRed, xAllRed));
 check('…given back before the page hears of a queue without that row, which it would take for one that ran', is(xSaid, ['the words', 'an empty queue']), show(xSaid));
 check('RED: that queue is said first', is(xSaidRed, ['an empty queue', 'the words']), show(xSaidRed));
-check('…where nobody answers on the next link either, it is said of that message that nothing is known; where the program has ended, its words go back', is(xUntold, ['not known to be removed: error']) && is(xGone, [7, 'exit: the first']), show(xUntold, xGone));
+check('…where nobody answers on the next link either, it is said of that message that nothing is known; where the program has ended, its words go back', is(xUntold, ['not known to be removed: removed-or-queued']) && is(xGone, [7, 'exit: the first']), show(xUntold, xGone));
 check('RED: neither is said, and the words are nowhere', is(xUntoldRed, []) && is(xGoneRed, [7]), show(xUntoldRed, xGoneRed));
 check('…and where its turn had begun and names it a moment later, that turn is stopped and the words go back as one that had begun', is(xNames, ['0 start before', '0 add the first', '1 stop turn-next', 'stop: the first (begun)']), show(xNames));
 check('RED: not waited for, they go back as if it had never begun', is(xNamesRed, ['0 start before', '0 add the first', '1 stop turn-next', 'stop: the first']), show(xNamesRed));
@@ -449,19 +501,8 @@ check('…a permission mode picked behind something that waits is said at once a
 check('RED: made to wait in the line as well, it is said once the link is back, and the message typed behind it came in under the mode before', is(xModeRed, [false, '2 start the first by m-other']), show(xModeRed));
 check('…a message behind a command waits for the turn that command begins', is(xSoon, ['1 compact', '1 add the first']), show(xSoon));
 check('RED: judged at the command\'s answer, it begins a turn of its own into it', is(xSoonRed, ['1 compact', '1 start the first']), show(xSoonRed));
-check('…a goal that was to be cleared or changed as the link dropped, and nobody answered: the one that stands is said again, and that it was not changed; no failure is recorded, which would end the turn that runs', is(xGoal, ['stands: the old, not changed', 'stands: the old, not changed']), show(xGoal));
-check('RED: the page goes on saying that it was changed, and that it was cleared', is(xGoalSetRed, ['stands: the old, not changed']) && is(xGoalClearRed, ['none stands, not changed']), show(xGoalSetRed, xGoalClearRed));
-// …and the hub's own reader of those records: what the page is told
-const GOALS = 'src/server/stdout/codex-events.js', goalSrc = fs.readFileSync(GOALS, 'utf8');
-const toldOf = (mod) => {
-  let feed = null; const said = [], s = { backend: 'codex', mode: 'chat', _webuiId: 'w1', sockName: 'sock-1', backendSessionId: 'th-link', buffer: '', _goal: 'a new one' };
-  mod.create({ engine: {}, deliverRef: null, permissionRulesRef: null }).attach(s, 'w1', { onData: (cb) => { feed = cb; }, onExit() { }, write() { } }, { feedLive() { }, broadcastToSession: (_s, _id, m) => { if (m.type === 'goal-updated') said.push(`${m.goal}: ${m.statusMsg || '-'}`); }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } });
-  for (const p of [{ type: 'goal_updated', goal: { objective: 'the old' }, unchanged: 'not changed' }, { type: 'goal_updated', goal: { objective: 'the old' } }, { type: 'goal_cleared', unchanged: 'not changed' }, { type: 'goal_cleared' }]) feed(JSON.stringify({ type: 'event_msg', timestamp: new Date().toISOString(), payload: p }) + '\n');
-  return said;
-};
-const told = toldOf(M.load(GOALS, goalSrc, 'goal-word', { same: true })), toldRed = toldOf(M.load(GOALS, anchored(goalSrc, "payload.unchanged ? String(payload.unchanged).slice(0, 600) : 'Goal cleared'", "'Goal cleared'", GOALS), 'goal-cleared'));
-check('…the hub says that line where the record bears it, and «Goal cleared» only where one was cleared', is(told, ['the old: not changed', 'the old: -', 'null: not changed', 'null: Goal cleared']), show(told));
-check('RED: without it a goal that was not changed is said to be cleared', toldRed[2] === 'null: Goal cleared', show(toldRed));
+check('…a goal that was to be cleared or changed as the link dropped, and nobody answered: the one that stands is said again, and that it was not changed; no failure is recorded, which would end the turn that runs', is(xGoal, ['stands: the old, not changed', 'stands: the old, not changed', 'goal-unchanged: unanswered', 'goal-unchanged: unanswered']), show(xGoal));
+check('RED: the page goes on saying that it was changed, and that it was cleared', is(xGoalSetRed, ['stands: the old, not changed', 'goal-unchanged: unanswered']) && is(xGoalClearRed, ['none stands, not changed', 'goal-unchanged: unanswered']), show(xGoalSetRed, xGoalClearRed));
 check('…a turn that ended while the link was down is known to have ended: the message begins one, it is not put behind it', is(xStale, ['0 start before', '1 start the first']), show(xStale));
 check('a message that waits for a rewind as the link goes stands before one that is typed then; RED (given no place): that one goes first', is(xRewind, ['start before', 'stop the turn', 'start the first', 'add the second']) && is(xRewindRed, ['start before', 'stop the turn', 'start the second', 'add the first']), show(xRewind, xRewindRed));
 check('RED: asked before the program\'s own words were read, the message waits behind a turn that is over', is(xStaleRed, ['0 start before', '1 add the first']), show(xStaleRed));
@@ -469,6 +510,27 @@ check('…and what is typed just after the link\'s word waits for those words to
 check('RED: held by the link alone, it goes ahead of them, behind a turn that is over', is(xJustRed, ['0 start before', '1 add the first']), show(xJustRed));
 check('…a message typed after a Stop, both while the link was down: the Stop finds that its turn has ended, and leaves the message\'s own alone', is(xAfter, ['0 start before', '1 start the first']), show(xAfter));
 check('RED: let go together, the Stop ends the turn of the message that was typed after it', xAfterRed.length === 3 && /^1 stop turn-1-/.test(xAfterRed[2]), show(xAfterRed));
+const HANDED_BACK = ['0 before', '2 link-stop', 'm2 handed', 'stop: the first + the second', 'm2 dismissed'], but = (n, x) => HANDED_BACK.map((y, i) => (i === n ? x : y));
+check('…a message and then a Stop to Claude, both while the link is down: the message goes back into the box, the turn it had opened is said to be over, and the Stop and what is typed behind it go out', is(cStop, ['2 link-stop', '2 the second', 'stop: the first', 'a turn that is over: error_during_execution']), show(cStop));
+check('RED: left where it waits, it goes out ahead of the Stop, and is not given back', cStopRed[0] === '2 the first' && cStopRed[1] === '2 link-stop' && !cStopRed.some((x) => /^stop: |^a turn/.test(x)), show(cStopRed));
+const WENT = ['2 start the first', '2 add the second', '2 add the third'];
+check('…where its turn ran as the link went: one that was held and one that was handed to that turn behind it go back in the order they were typed in, and the one that was handed is done with', is(cHeld, HANDED_BACK), show(cHeld));
+check('RED: put in front of what was held; its record left open: the page would say «Not confirmed» of words that are in the box', is(cHeldLast, but(3, 'stop: the second + the first')) && is(cHeldOpen, but(4, 'm2 handed')), show(cHeldLast, cHeldOpen));
+const BOX = (words) => ['0 before', '2 link-stop', 'm1 handed', 'stop: ' + words, 'm1 dismissed'];
+check('…one that was handed to it, a command typed behind it and one more message: the box has them in that order', is(cBehind, BOX('the first + /compact + the second')), show(cBehind));
+check('RED: what was handed put behind all that was held; or a command, of which no copy is kept, not asked for its place', is(cBehindEnd, BOX('/compact + the second + the first')) && is(cBehindCopy, BOX('/compact + the first + the second')), show(cBehindEnd, cBehindCopy));
+check('…no more than a bounded number wait (three here): the next message goes back into the box, one from another conversation to its sender, and of a goal, a review, a pick, a command another conversation sent and a message nobody typed it is said, none of it as a failure of the turn that runs', is(xFull, ['full: the fourth', '3 messages wait already', 'goal-unchanged: full', 'review-not-started: full', 'pick-not-told model: full', 'command-not-run: full', 'automatic-not-run: full', ...WENT]), show(xFull));
+check('RED: without the bound nothing is refused, and the fourth goes as well', !xFullRed.some((x) => /^full|: full|already/.test(x)) && xFullRed.includes('2 add the fourth'), show(xFullRed));
+check('…a goal, a review and a pick that wait as the program ends are said not to have been done', is(xOver, [7, 'goal-unchanged: end', 'review-not-started: end', 'pick-not-told model: end']) && is(xOverRed, [7]), show(xOver, xOverRed) + ' (RED: not a word)');
+check('…another conversation\'s message that comes while the link is down waits for it, and begins a turn where the one that ran is over; where the program has ended its sender has it back', is(xPeer, ['0 start before', '1 start from another']) && is(xPeerOver, [7, 'the agent ended while it waited for the link to its machine']), show(xPeer, xPeerOver));
+check('RED: it goes at once, behind a turn that is over; its sender hears nothing', is(xPeerRed, ['0 start before', '1 add from another']) && is(xPeerOverRed, [7]), show(xPeerRed, xPeerOverRed));
+check('…the same where the message had gone into a first try that failed without a word: it goes back, and is not given to the next one', is(cNever, ['0 early the first', '1 link-stop', 'stop: the first', 'a turn that is over: error_during_execution']), show(cNever));
+check('RED: not asked for at the Stop, it goes into the next one ahead of the Stop', is(cNeverRed, ['0 early the first', '1 the first', '1 link-stop']), show(cNeverRed));
+check('…a line that was taken back as its try ended, and whose write is said to have failed behind that, goes into the next one once', is(xLateWord, ['hello', '1 start the first']), show(xLateWord));
+check('RED: put into the queue at both, it goes twice', xLateWordRed.filter((x) => x === 'hello').length === 2, show(xLateWordRed));
+check('…a Stop whose ask for a waiting message is answered by nobody: a word of its own, which the page says in its reader\'s language', is(xNoWord, ['removal-unanswered']) && is(xNoWordRed, ['error']), show(xNoWord, xNoWordRed) + ' (RED: one word for this and for a refusal)');
+check('…a narrower permission mode picked while the link is down, with nothing behind it, whose time was over by then: told once the link is read, and nobody is told that it was refused', is(xNarrow, ['2 readOnly']), show(xNarrow));
+check('RED: not told then, a goal\'s next turn runs under the wide one', is(xNarrowRed, []), show(xNarrowRed));
 check('…a request whose time was up before it was written is not done later', is(xName, []), show(xName));
 check('RED: left in the line, the new name is set though it was said to have failed', is(xNameRed, ['2 name Shelves']), show(xNameRed));
 check('…nor one that a silent try had been given', is(xGiven, ['1 early name Shelves']), show(xGiven));

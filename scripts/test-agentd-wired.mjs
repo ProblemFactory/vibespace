@@ -122,18 +122,36 @@ console.log('— child real exit → sentinel → wrapper finalizes —');
 w.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'quit' }] } }) + '\n');
 const wrapperExit = await new Promise((r) => { w.on('exit', r); setTimeout(() => r('timeout'), 6000); });
 check('wrapper finalized with the child exit code (7)', wrapperExit === 7, String(wrapperExit));
-// attached once more, by the attach client alone: its word says that this session has ended, and what it is given goes nowhere
-{
-  const a = spawn(process.execPath, [attachBundle, '--config', cfgFile, '--offset', '0'], { env: { ...process.env, VIBESPACE_SESSION_TOKEN: SESSION }, stdio: ['pipe', 'pipe', 'pipe'] }), ended = new Promise((r) => a.on('exit', r));
-  let out = '', err = ''; a.stdout.on('data', (d) => { out += d; }); a.stderr.on('data', (d) => { err += d; }); a.stdin.on('error', () => { });
+
+console.log('— the attach client alone, on a session that has ended —');
+const LOST = /^\[agentd-attach\] input lost after byte 0 \(over\)$/m;   // what the agent says of a line that was written to a session that is over
+const oneAttach = async (sid, { lost = false, ...more } = {}) => {
+  const cfg = path.join(tmp, `session-${sid}.json`), c = JSON.parse(fs.readFileSync(cfgFile, 'utf8')); fs.writeFileSync(cfg, JSON.stringify({ ...c, sid, ...more }), { mode: 0o600 });
+  const a = spawn(process.execPath, [attachBundle, '--config', cfg, '--offset', '0'], { env: { ...process.env, VIBESPACE_SESSION_TOKEN: SESSION }, stdio: ['pipe', 'pipe', 'pipe'] }), got = { out: '', err: '' };
+  a.stdout.on('data', (d) => { got.out += d; }); a.stderr.on('data', (d) => { got.err += d; }); a.stdin.on('error', () => { });
+  const ended = new Promise((r) => a.on('exit', r));
   a.stdin.write('given-to-an-ended-one\n');
-  await Promise.race([ended, sleep(10000)]); a.kill('SIGKILL'); await ended;
-  const word = (/attached sid=[^\n]*/.exec(err) || [''])[0];
-  check('a session that has ended: the attach\'s word says so, with its code, and nothing is given to it', / exited=7$/.test(word) && !out.includes('given-to-an-ended-one'), JSON.stringify({ word, err: err.slice(-300) }));
-}
+  for (let i = 0; i < 100 && !/attached sid=/.test(got.err) && a.exitCode === null; i++) await sleep(100);
+  for (let i = 0; i < (lost ? 100 : 5) && !LOST.test(got.err); i++) await sleep(100);
+  a.kill('SIGKILL'); await ended;
+  return { given: LOST.test(got.err), word: (/attached sid=[^\n]*/.exec(got.err) || [''])[0], err: got.err.slice(-300) };
+};
+const over = await oneAttach('wired-1');
+check('a session that has ended: the attach\'s word says so, with its code, and nothing is given to it', / exited=7$/.test(over.word) && !over.given, JSON.stringify(over));
+// …and one whose program died while no agent was up to see it: its record names a process that is gone, and no end
+const RED_ROOT = path.join(tmp, 'agentd-red'), redInst = path.join(RED_ROOT, version), redState = path.join(RED_ROOT, 'state'), SAYS_ENDED = /(existing: true), exited: 143 \}/g, bundled = fs.readFileSync(daemonBundle, 'utf8');
+if ((bundled.match(SAYS_ENDED) || []).length !== 1) throw new Error('the agent\'s answer to the open of a session whose program is gone stands ' + (bundled.match(SAYS_ENDED) || []).length + ' times in its bundle');
+fs.mkdirSync(redInst, { recursive: true }); fs.symlinkSync(redInst, path.join(RED_ROOT, 'current')); fs.writeFileSync(path.join(redInst, 'agentd.js'), bundled.replace(SAYS_ENDED, '$1 }'));
+fs.mkdirSync(redState, { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(redState, 'token'), TOKEN, { mode: 0o600 });
+const { exited: _ended, ...unseen } = JSON.parse(fs.readFileSync(path.join(stateDir, 'sessions', 'wired-1.json'), 'utf8'));
+for (const s of [stateDir, redState]) { fs.mkdirSync(path.join(s, 'sessions'), { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(s, 'sessions', 'wired-4.json'), JSON.stringify(unseen)); }
+const died = await oneAttach('wired-4');
+const diedRed = await oneAttach('wired-4', { lost: true, remoteCmd: `VIBESPACE_AGENTD_ROOT=${JSON.stringify(RED_ROOT)} exec node ${JSON.stringify(path.join(RED_ROOT, 'current', 'agentd.js'))} --stdio` });
+check('…also where nobody saw it end: nothing is written to it', _ended === 7 && / exited=143$/.test(died.word) && !died.given, JSON.stringify({ _ended, died }));
+check('RED: an agent that does not say so there: the word is that of a session that runs, and the line is written to it, and lost', /^attached sid=wired-4/.test(diedRed.word) && !/exited=/.test(diedRed.word) && diedRed.given, JSON.stringify(diedRed));
 
 hub.close();
-endDaemonsAndWait(path.dirname(stateDir));
+endDaemonsAndWait(tmp);   // both agents
 fs.rmSync(tmp, { recursive: true, force: true });
 if (failed) { console.error(`\n${failed} FAILED`); process.exit(1); }
 console.log('\nall agentd WIRED-CHAIN tests passed');

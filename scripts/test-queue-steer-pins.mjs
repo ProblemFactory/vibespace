@@ -166,7 +166,7 @@ console.log('— ③ the ws case gates on the caps row AND the running wrapper')
   ok('codex Stop is single-flight on both halves: a second Stop rides the running sweep and the in-flight turn/interrupt', /if \(stopSweepInFlight\) return stopSweepInFlight;/.test(cw2) && /if \(interruptInFlight && interruptInFlight\.turnId === turnId\)/.test(cw2));
   ok("codex steer reads the delete's verdict too: a drained item warns about the second run instead of a bare ok", /if \(!dequeued\) \{[\s\S]{0,400}?reason: 'steered-not-dequeued', detail: 'it had already left the queue \(it may run a second time\)'/.test(cw2));
   ok("…reporting each dropped item as a removal with reason 'stopped' (the SAME frame the ACP wrapper emits, so one client path renders both)", /emitTaskEvent\('queue_op_result', \{ op: 'remove', id, ok: true, msg_id: known\?\.msgId \|\| '', reason: 'stopped' \}\);/.test(cw2));
-  ok('…and a delete that FAILS is reported (ok:false) + journalled, never a silent "cleared" queue', /emitTaskEvent\('queue_op_result', \{ op: 'remove', id, ok: false, reason: 'error', detail: e\.message, msg_id: known\?\.msgId \|\| '' \}\);/.test(cw2) && /log\(`interrupt: thread\/queue\/delete failed for/.test(cw2));
+  ok('…and a delete that FAILS is reported (ok:false) + journalled, never a silent "cleared" queue', /emitTaskEvent\('queue_op_result', \{ op: 'remove', id, ok: false, reason: noAnswer \? 'removal-unanswered' : 'error', \.\.\.\(noAnswer \? \{\} : \{ detail: e\.message \}\), msg_id: known\?\.msgId \|\| '' \}\);/.test(cw2) && /log\(`interrupt: thread\/queue\/delete failed for/.test(cw2));
   ok('…and a queued PEER message Stop drops goes back to the delivery ladder (same rule as the explicit remove)', /if \(known\?\.kind === 'peer' && known\.text\) emitTaskEvent\('peer_message_result', \{ ok: false, reason: 'dropped by Stop before it was delivered'/.test(cw2));
 }
 
@@ -554,8 +554,9 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       // minutes, and a wrapper killed inside that window would otherwise leave
       // a claim standing over a message it never sent.
       ok('WIRING PIN: the retraction precedes the await, not the return', cw9.indexOf("retractUserRecord(msg.msgId, 'served by the wrapper as a slash command')") < cw9.indexOf('await starting(() => applySlashCommand(text, msg.msgId));'));
-      ok('WIRING PIN: every path where the submission never lands AS WRITTEN retracts — turn/start, thread/queue/add, an explicit remove, the Stop sweep, a wrapper-served slash command, an EDIT, a jump\'s act ended unrun, a Stop while it waited for a rewind',
-        (cw9.match(/retractUserRecord\(/g) || []).length === 9
+      ok('WIRING PIN: every path where the submission never lands AS WRITTEN retracts — turn/start, thread/queue/add, an explicit remove, the Stop sweep, a wrapper-served slash command, an EDIT, a jump\'s act ended unrun, a Stop while it waited for a rewind, one refused because too many wait',
+        (cw9.match(/retractUserRecord\(/g) || []).length === 10
+        && /retractUserRecord\(msgId, `\$\{HELD_MAX\} wait already`\)/.test(cw9)   // B-a134: heldRefused
         && /retractUserRecord\(entry\.cid, why\);   \/\/ it never reaches the app-server/.test(cw9)   // B-60a0 U4: a jump's act ended, its row known gone (jumpEnd)
         && /retractUserRecord\(msg\.msgId \|\| cid, 'thread\/queue\/add failed: '/.test(cw9)
         && /retractUserRecord\(msg\.msgId, 'turn\/start failed: '/.test(cw9)
