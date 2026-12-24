@@ -78,9 +78,11 @@ for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin', 'scri
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 // ⑪'s STORAGE, in its store's own file before the hub reads it: a record nobody connects, and a stand-in for its program (it answers the
 // pinned version — no install, no upgrade — and runs nothing)
+// THE FILE IS A STAND-IN IN THIS SUITE's OWN FOLDER, never the machine's program. Its place is written in PIECES for that: as one quoted path scripts/ci.mjs (HOST_PROGRAMS)
+// reads it as a start of the real one, and the suite then runs on no test machine and in no hosted shard (主开发 r17319). Do not join them
 const STORE = { id: 'reports', name: 'Reports', type: 's3', bucket: 'reports', endpoint: 'https://storage.example.test', desired: 'unmounted' };
 fs.mkdirSync(path.join(wt, 'data/bin'), { recursive: true });
-fs.writeFileSync(path.join(wt, 'data/bin/rclone'), `#!/bin/sh\ncase "$1" in version) echo "rclone ${require(path.join(repo, 'src/rclone-pin.js')).VERSION}";; *) echo "the stand-in runs nothing" >&2; exit 1;; esac\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(wt, 'data', 'bin', 'rclone'), `#!/bin/sh\ncase "$1" in version) echo "rclone ${require(path.join(repo, 'src/rclone-pin.js')).VERSION}";; *) echo "the stand-in runs nothing" >&2; exit 1;; esac\n`, { mode: 0o755 });
 fs.writeFileSync(path.join(wt, 'data/mounts.json'), JSON.stringify({ mounts: [STORE], shares: [] }));
 fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${JSON.stringify(require(path.join(repo, 'package.json')).version)};\n`);
 const build = (out) => buildClientBundle({ repo, root: wt, outFile: path.join(wt, out) });
