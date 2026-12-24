@@ -158,6 +158,7 @@
   "/api/channels/adapters/:id/view",
   "/api/channels/api",
   "/api/channels/api/:cred/log",
+  "/api/channels/api/proposals/:id/body",
   "/api/channels/api/proposals/:id/parts/:n",
   "/api/channels/attention",
   "/api/channels/avatar",

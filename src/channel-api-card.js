@@ -18,7 +18,8 @@ const wordsOfCall = (p) => { const d = p && p.words && p.words.row === W.DESCRIB
 const callWords = (p) => (String((p && p.method) || '').toUpperCase() === 'RCLONE' ? W.wordsOf(p) : wordsOfCall(p));
 
 const TTL_MS = 24 * 60 * 60 * 1000;     // a pending proposal expires after 24 h unanswered (said on the card and to the agent)
-const BODY_SHOWN = 2048;                // the card's 技术细节 fold shows the body (pretty-printed) up to 2 KB, then 「…」
+const BODY_LAID_ROOM = 16 * 1024;       // a body laid out on lines may be this much longer than four times its text; past it, it is drawn as it is written
+const BODY_LAID_LINES = 20000;          // …and stand on so many lines (a page lays each of them out, a long list's too)
 const NOTE_MAX = 200;                   // the agent's own `--why`, quoted under the title
 const WHO_MAX = 24;
 /** THE POLICY'S WORD as a chip (card grammar ③) — why it always asks, never a sentence. */
@@ -46,6 +47,8 @@ const rcloneCwd = (p) => (p && p.headers && typeof p.headers['x-rclone-cwd'] ===
 // or a character that is not drawn stands as its code, so no part of a command reads as a line of the card's own
 const techLine = (s) => HC.revealHidden(String(s)).replace(/[\t\n\ud800-\udfff]/gu, (c) => `⟦${HC.codeOf(c)}⟧`);
 /** a vendor call's address, the same line on the card and in the item (a decoded line end or a direction mark in it stands as its code) */
+/** a query's name or value as the address line draws it: a sign that would read as the address's own (another parameter, its end) as the address sends it */
+const inQuery = (s, signs) => String(s).replace(signs, (c) => encodeURIComponent(c));
 const addressOf = (p, query) => techLine(`${p.method} https://${p.host}${p.path}${query ? `?${query}` : ''}`);
 const rcloneTech = (p) => [techLine(`rclone ${String((p && p.path) || '')}`), ...(rcloneCwd(p) ? [techLine(`in ${rcloneCwd(p)}`)] : []), ...(p && p.headers && typeof p.headers['x-rclone-lands'] === 'string' ? [techLine(`lands at ${p.headers['x-rclone-lands']}`)] : [])];   // B-b9e9: a download that asks says where it lands, links followed
 /** row B-60d4: MAY A PRESS FOR MANY COVER THIS CALL? A storage's command: only where its line on the card of many shows the whole of it, the
@@ -81,7 +84,28 @@ function sizeText(n) {
   return `${(b / 1024 / 1024).toFixed(1)} MB`;
 }
 const whoOf = (p) => (p && p.principal && (p.principal.name || p.principal.id)) || '';
-const prettyBody = (b) => { const s = String(b); try { const j = JSON.parse(s); return j && typeof j === 'object' ? JSON.stringify(j, null, 2) : s; } catch { return s; } };
+/** row B-46db: A JSON BODY ON LINES, FROM ITS OWN TEXT: every key as often and every number as it is written (never from a
+ *  parse, which keeps neither), a string's escapes read as their characters; null for anything but an object or a list in JSON, and for one
+ *  whose lines would grow far past its text (a deep nest) or be more than BODY_LAID_LINES (a long list) */
+function laidOut(s) {
+  try { const j = JSON.parse(s); if (!j || typeof j !== 'object') return null; } catch { return null; }
+  const tk = s.match(/"[^"\\]*(?:\\.[^"\\]*)*"|[{}[\],:]|[^\s{}[\],:"]+/g) || [], max = s.length * 4 + BODY_LAID_ROOM, line = (d) => { lines++; return `\n${'  '.repeat(d)}`; };
+  let out = '', d = 0, lines = 0;
+  for (let i = 0; i < tk.length; i++) {
+    const c = tk[i];
+    if (c === '{' || c === '[') { if (tk[i + 1] === '}' || tk[i + 1] === ']') out += c + tk[++i]; else out += c + line(++d); }
+    else if (c === '}' || c === ']') out += line(--d) + c;
+    else if (c === ',') out += c + line(d);
+    else if (c === ':') out += ': ';
+    else out += c[0] === '"' ? JSON.stringify(JSON.parse(c)) : c;
+    if (out.length > max || lines > BODY_LAID_LINES) return null;
+  }
+  return out;
+}
+/** A BODY AS A PERSON READS IT, its start on the card and the whole of it when it is asked for: a character that is not drawn as what it does
+ *  stands as its code, one an escape of the JSON spelled too */
+const TEXT_MARKS = Object.freeze({ allowCR: true, allowJoiners: true });   // a text's line ends and an emoji's joiners are what they look like
+const bodyWords = (b) => { const s = String(b == null ? '' : b); return HC.revealHidden(laidOut(s) || s, TEXT_MARKS); };
 const noteOf = (p) => { const s = p && typeof p.note === 'string' ? p.note.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() : ''; return s ? s.slice(0, NOTE_MAX) : null; };
 
 /** THE TITLE (card grammar ①②): actor + verb + NAMED object — `{name} wants to {what}`, `what` from the PURE words
@@ -196,22 +220,23 @@ function partsOf(p) {
   return (Array.isArray(p && p.bodyParts) ? p.bodyParts : []).slice(0, PARTS_SHOWN).filter((x) => x && typeof x === 'object').map((x) => ({
     n: Number(x.n) || 0, name: String(x.name || '').slice(0, 200), file: x.file == null ? null : String(x.file).slice(0, 200),
     kind: x.kind ? String(x.kind).slice(0, 100) : null, bytes: Number(x.size) || 0, size: sizeText(x.size),
-    ...(x.text != null ? { text: String(x.text), cut: !!x.cut } : {}), ...(x.picture ? { picture: String(x.picture).slice(0, 40) } : {}),
+    ...(x.text != null ? { text: HC.revealHidden(String(x.text), TEXT_MARKS), cut: !!x.cut, m: Number.isInteger(x.m) ? x.m : String(x.text).length } : {}), ...(x.picture ? { picture: String(x.picture).slice(0, 40) } : {}),
   }));
 }
 
 /** THE CARD MODEL — everything a surface draws; `sig` changes iff a drawn word changes (the keyed patch's test). */
 function cardModel(p, { now = Date.now() } = {}) {
   const fate = fateOf(p);
-  const q = (p.query || []).map(([k, v]) => `${k}=${v}`).join('&');
-  const body = p.body == null ? null : String(prettyBody(p.body)).slice(0, BODY_SHOWN);
+  const q = (p.query || []).map(([k, v]) => `${inQuery(k, /[%&#=]/g)}=${inQuery(v, /[%&#]/g)}`).join('&');
+  const body = p.body == null ? null : bodyWords(p.body);
   const m = {
     id: p.id, fate, actionable: fate === 'pending', conv: p.conv || null,
     head: titleOf(p), note: noteOf(p), cred: p.credLabel || p.cred || null,
     request: { method: p.method, host: p.host, path: p.path, query: q }, address: isRclone(p) ? null : addressOf(p, q),
     headers: isRclone(p) ? [] : Object.entries(p.headers || {}).map(([k, v]) => techLine(`${k}: ${v}`)),
     tech: isRclone(p) ? rcloneTech(p) : null,   // r14146 R1: a command's technical line is «rclone <command line>» and the folder it runs in
-    body, bodyMore: p.body != null && String(prettyBody(p.body)).length > BODY_SHOWN, bodyBytes: Number(p.bodyBytes) || 0, bodySha: p.bodySha || null,
+    body, bodyCut: p.body != null ? Number(p.bodyCut) || 0 : 0,   // row B-46db: 0 = the whole body stands in `body`, else how many of its characters do (the hub's count)
+    bodyBytes: Number(p.bodyBytes) || 0, bodySha: p.bodySha || null,
     bodyKind: p.bodyKind ? String(p.bodyKind).slice(0, 100) : null,   // r5729: a body that is not text — drawn as its kind and size, never as text
     parts: partsOf(p), partsMore: Number(p.bodyPartsMore) || 0,   // r5789 must 1: a form drawn by its parts
     tier: p.tier || null,
@@ -226,14 +251,13 @@ function cardModel(p, { now = Date.now() } = {}) {
     redirect: redirectOf(p) ? { status: Number(p.result.status) || null, to: String(p.result.to), why: { key: REDIRECT_WHY_WORDS[p.result.why] || REDIRECT_WHY_WORDS['bad-path'], params: {} } } : null,
     resubmit: fate === 'failed' && !!redirectOf(p) && p.result.resubmit === true && !p.resubmittedAs,
   };
-  m.sig = JSON.stringify([m.fate, m.head, m.note, m.request, m.headers, m.tech, m.body, m.bodyBytes, m.bodySha, m.bodyKind, m.parts, m.partsMore, m.tier, m.sensitive, m.always, m.outcome, m.redirect, m.resubmit]);
+  m.sig = JSON.stringify([m.fate, m.head, m.note, m.request, m.headers, m.tech, m.body, m.bodyCut, m.bodyBytes, m.bodySha, m.bodyKind, m.parts, m.partsMore, m.tier, m.sensitive, m.always, m.outcome, m.redirect, m.resubmit]);
   return m;
 }
 
 /** THE LINES THE FOR-YOU ITEM CARRIES (row B-60d4): the store takes no string past ITEM_LINE_MAX (src/user-todos.js normalizeCard), so a
  *  longer line keeps its start and the cut mark, and `cut` says it by number: line `line` is `n` characters long, `m` of them stand here.
- *  The item says so above its Approve and names where the whole is (src/lib/user-todos-row.js apiCutHtml); its title then never says that
- *  the whole is in the item. PURE. */
+ *  The item says so above its Approve and names the fold that draws the whole when it is opened (src/lib/user-todos-row.js apiCutHtml). PURE. */
 const ITEM_LINE_MAX = 2000;
 function itemLines(lines) {
   const tech = lines.map((l) => (l.length > ITEM_LINE_MAX ? `${HC.headAt(l, ITEM_LINE_MAX - 1)}…` : l));
@@ -317,4 +341,4 @@ function sweepVerdicts(list, { now = Date.now(), live = () => null } = {}) {
   return out;
 }
 
-module.exports = { TTL_MS, BODY_SHOWN, NOTE_MAX, REASON_READ_MAX, SENSITIVE_CHIP, RCLONE_CHIP, RCLONE_ENDED, FATES, SWEEP_BY, REDIRECT_WHY_WORDS, fateOf, sizeText, outcomeOf, statusOf, answerOf, outcomeMore, titleOf, titleWords, rowModel, rowWords, cardModel, underOf, wholeOnLine, forYouOf, resolvedFactOf, receiptText, chainIds, sweepVerdicts };
+module.exports = { TTL_MS, bodyWords, NOTE_MAX, REASON_READ_MAX, SENSITIVE_CHIP, RCLONE_CHIP, RCLONE_ENDED, FATES, SWEEP_BY, REDIRECT_WHY_WORDS, fateOf, sizeText, outcomeOf, statusOf, answerOf, outcomeMore, titleOf, titleWords, rowModel, rowWords, cardModel, underOf, wholeOnLine, forYouOf, resolvedFactOf, receiptText, chainIds, sweepVerdicts };

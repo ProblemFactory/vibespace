@@ -303,6 +303,19 @@ router.get('/api/channels/api/proposals/:id/parts/:n', async (req, res) => {
     res.end(r.buf);
   } catch (e) { fail(res, e); }
 });
+// row B-46db: THE WHOLE TEXT of a body whose card shows its start (`part` = one text field of a form) — the owner's page only, answered as JSON:
+// nothing of it is ever a document of this origin; its bytes are the ones an Approve sends (the orchestrator's bodyTextOf)
+const BODY_NOT_SHOWN = Object.freeze({ api_body_unread: 'the request\'s body could not be read from storage right now', api_frozen_mismatch: 'the kept body is not the one this card was filed with, so it is not shown' });
+router.get('/api/channels/api/proposals/:id/body', async (req, res) => {
+  try {
+    if (refuseAgentBearer(req, res, API_IS_OWNERS)) return;
+    const a = rawApi(), part = req.query.part === undefined ? null : Number(req.query.part);
+    const r = await a.bodyTextOf(String(req.params.id), part);
+    res.set('Cache-Control', 'private, no-store');
+    if (!r.ok) return bad(res, r.status || 404, BODY_NOT_SHOWN[r.code] || 'no such text', { code: r.code });
+    res.json(r);
+  } catch (e) { fail(res, e); }
+});
 router.delete('/api/channels/api/shapes/:id', async (req, res) => {   // S-channels: the revoke's landing awaited
   try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const r = await rawApi().revokeShape(String(req.params.id)); res.status(r.ok ? 200 : (r.code === 'api_unread' || r.status === 503) ? 503 : 404).json(r); } catch (e) { fail(res, e); }
 });

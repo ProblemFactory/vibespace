@@ -137,7 +137,7 @@ function compound(e, c, scope) {
   for (const part of m[2].match(/\.[\w-]+|\[[^\]]+\]/g) || []) {
     if (part[0] === '.') { if (!cls(e).includes(part.slice(1))) return false; continue; }
     const am = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(part);
-    const k = am[1], v = k.startsWith('data-') ? e.dataset[k.slice(5).replace(/-([a-z])/g, (_, x) => x.toUpperCase())] : e.getAttribute(k);
+    const k = am[1], v = k.startsWith('data-') ? e.dataset[k.slice(5).replace(/-([a-z])/g, (_, x) => x.toUpperCase())] : k === 'open' ? (e.open ? '' : null) : e.getAttribute(k);
     if (v === undefined || v === null || (am[2] !== undefined && String(v) !== am[2])) return false;
   }
   return true;
@@ -423,7 +423,7 @@ const CARD_FILES = { outbox: 'src/lib/channel-outbox.js', chat: 'src/lib/chat-re
 /** One bundle of the three renderers + the For-you words; `patch` = {file: [from, to]} (a mutant copy for ⑤). */
 async function cardBundle(tag, patch = {}) {
   const r = await esbuild.build({
-    stdin: { contents: `export { renderProposalCard } from './${CARD_FILES.outbox}'; export { imageMediaHtml } from './${CARD_FILES.chat}'; export { renderRow, runFactsHtml, apiMoreHtml } from './${CARD_FILES.row}'; export { inboxModel } from './${CARD_FILES.actions}'; export { renderApiCard } from './src/lib/channel-api-card-view.js'; export { forYouOf } from './src/channel-api-card.js';`, resolveDir: ROOT, loader: 'js' },
+    stdin: { contents: `export { renderProposalCard } from './${CARD_FILES.outbox}'; export { imageMediaHtml } from './${CARD_FILES.chat}'; export { renderRow, patchRow, runFactsHtml, apiMoreHtml } from './${CARD_FILES.row}'; export { inboxModel } from './${CARD_FILES.actions}'; export { renderApiCard } from './src/lib/channel-api-card-view.js'; export { forYouOf } from './src/channel-api-card.js';`, resolveDir: ROOT, loader: 'js' },
     bundle: true, format: 'cjs', platform: 'node', target: 'es2022', write: false, logLevel: 'silent', loader: { '.css': 'text' },
     plugins: [{ name: 'card-stubs', setup(b) {
       b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'build-version', namespace: 'stub' }));
@@ -616,7 +616,7 @@ if (B) {
     // the For-you window's pane: the same words and the same fold as the row
     const past = itemOf(M, call(lineOf(2001))), more = new El('div'); more.innerHTML = M.apiMoreHtml(past, (x, p) => (p ? x.replace(/\{(\w+)\}/g, (m, key) => (p[key] !== undefined ? String(p[key]) : m)) : x));
     const IW = fs.readFileSync(path.join(ROOT, 'src/lib/inbox-window.js'), 'utf8');
-    ok(oneText(more, '.ut-api-cut').includes('2008') && !!more.querySelector('[data-fold="tech"]') && M.apiMoreHtml(bi, (x) => x).includes('ut-api-tech') && M.apiMoreHtml({ card: null }, (x) => x) === '' && IW.includes("const more = card || run ? '' : apiMoreHtml(it, t);") && IW.includes("if (more) { const box = mk('div', 'iw-api-more'); box.innerHTML = apiMoreHtml(it, t); c.detail.append(box); }"),
+    ok(oneText(more, '.ut-api-cut').includes('2008') && !!more.querySelector('[data-fold="tech"]') && M.apiMoreHtml(bi, (x) => x).includes('ut-api-tech') && M.apiMoreHtml({ card: null }, (x) => x) === '' && IW.includes("const more = card || run ? '' : apiMoreHtml(it, t);") && IW.includes("if (more) { const box = mk('div', 'iw-api-more'); box.innerHTML = apiMoreHtml(it, t); apiTechInItem(box); c.detail.append(box); }"),
       'the For-you window\'s pane draws the item\'s fold and what it does not show, as the row does (its title sends the reader to that fold)', { cut: oneText(more, '.ut-api-cut') });
     const q = '"\\'.repeat(3000), wide = itemOf(M, call(`copy ${q}`, { headers: { 'x-rclone-cwd': `/${q}`, 'x-rclone-lands': `/${q}` } }));
     ok(!!wide && wide.status === 'open' && wide.card.tech.length === 3 && wide.card.cut.length === 3 && JSON.stringify(wide.card).length < 24000, 'three lines of quotes and backslashes, each past the bound, still file their item (inside the store\'s 24 000 characters)', wide && JSON.stringify(wide.card).length);
@@ -665,6 +665,110 @@ if (B) {
   ok(!!early && !early.s.card && !early.s.says && early.s.pointsIn && !early.j.says && !early.j.full, 'RED (a bundle whose lines end at 2 000): the storage\'s card has no last word and its item says nothing of it; the job\'s card neither', early || String(rErr));
   ok(!!silent && silent.s.card && !silent.s.says && silent.s.pointsIn && !silent.j.strip && storageRight(storageFacts(R2.en, 401), 401), 'RED (a bundle that cuts and does not say so): the item\'s title sends the reader into the item for the whole; the strip says nothing (its short command stays right)', silent || String(rErr));
 }
+// ── ⑤c row B-46db: A TEXT WHOSE START ALONE STANDS ON THE CARD SAYS SO BY NUMBER and names the fold that holds the whole, READ WHEN THE FOLD IS
+// OPENED: a vendor call's body, a form's text field. WHAT CAN BE APPROVED IN FOR YOU CAN BE READ THERE: the item's own fold, opened, draws what the
+// call's card draws. A read that fails says why. RED: a view without the line · a row whose fold draws the item's own lines alone
+console.log('⑤c row B-46db: a long body says how much of it stands on the card, and a fold holds the whole; the For-you item\'s fold draws the same');
+{
+  const WHOLE = JSON.stringify({ receive_id: 'oc_fixture', text: 'x'.repeat(9000), end: 'the last word\u202e' }), BYTES = Buffer.byteLength(WHOLE), NOTE = `${'n'.repeat(3000)}end`;
+  const LAID = `{\n  "receive_id": "oc_fixture",\n  "text": "${'x'.repeat(9000)}",\n  "end": "the last word⟦U+202E⟧"\n}`;
+  const long = { ...FX.send, id: 'api-long-body', body: WHOLE.slice(0, 4096), bodyCut: 4096, bodyBytes: BYTES };
+  const formRec = { ...FX.send, id: 'api-long-field', body: null, bodyKind: 'multipart/form-data', bodyBytes: 3300, bodyParts: [{ n: 0, name: 'note', file: null, kind: null, size: 3003, text: 'n'.repeat(1024), cut: true, m: 1024 }, { n: 1, name: 'short', file: null, kind: null, size: 2, text: 'hi', cut: false }] };
+  const SAY = {
+    en: { body: (n, m) => `The request body is ${n} bytes long; its first ${m} characters stand here — the whole is under “Whole request body”.`, field: (n, m) => `This field is ${n} bytes long; its first ${m} characters stand here — the whole is under “Whole field”.`, far: (n) => `This field is ${n} bytes long — the whole is under “Whole field”.`, bodyFold: 'Whole request body', fieldFold: 'Whole field', again: 'It could not be read right now. Close this and open it again to try once more.', other: 'The kept body is not the one this card was filed with, so it is not shown. Approving this card runs nothing.', gone: 'That request is gone', line: (n) => `A line of the call is ${n} characters long — the whole of it is under “Technical details”.` },
+    zh: { body: (n, m) => `请求正文共 ${n} 字节，这里只显示前 ${m} 个字符 — 完整正文在「完整请求正文」里。`, field: (n, m) => `这个字段共 ${n} 字节，这里只显示前 ${m} 个字符 — 完整内容在「完整字段」里。`, far: (n) => `这个字段共 ${n} 字节 — 完整内容在「完整字段」里。`, bodyFold: '完整请求正文', fieldFold: '完整字段', again: '现在读取不了。请收起后再展开，重试一次。', other: '保存的正文与这张卡片提交时的不一致，因此不显示。批准这张卡片不会执行任何操作。', gone: '这个请求已不存在', line: (n) => `这次调用有一行共 ${n} 个字符 — 完整的一行在「技术细节」里。` },
+  };
+  const turn = async (fold, open) => { fold.open = open; fold.dispatch('toggle'); await tick(); await tick(); await tick(); };
+  const foldFacts = (fold) => (fold ? { label: fold.childNodes[0].textContent, text: fold.querySelector('.chan-api-body').textContent } : null);
+  /** the card drawn, its fold opened over `answer`, closed, opened over `then` (the same when not given) */
+  const foldRead = async (VV, rec, answer, then = answer) => {
+    const real = globalThis.__fetchJson, asked = []; let say = answer;
+    globalThis.__fetchJson = async (url) => { asked.push(url); return say; }; globalThis.__toasts = [];
+    const card = VV.renderApiCard(rec, null, { app }), lines = card.querySelectorAll('.chan-api-body-cut').map((x) => x.textContent), fold = card.querySelector('.chan-api-whole'), start = card.querySelector('.chan-api-body') && !rec.bodyParts ? card.querySelector('.chan-api-body') : null;
+    const before = { start: start && start.textContent, shut: !fold || (!fold.open && foldFacts(fold).text === ''), asked: asked.length };
+    if (fold) await turn(fold, true);
+    const first = foldFacts(fold);
+    say = then;
+    if (fold) { await turn(fold, false); await turn(fold, true); }
+    globalThis.__fetchJson = real;
+    return { lines, before, first, second: foldFacts(fold), asked, startStays: !start || start.textContent === before.start, kept: VV.renderApiCard(rec, card, { app }) === card, toasts: globalThis.__toasts.length, presses: card.querySelectorAll('button').length, v: violations(card) };
+  };
+  const plainPresses = V.renderApiCard(FX.send, null, { app }).querySelectorAll('button').length;
+  for (const lang of ['en', 'zh']) {
+    globalThis.__LANG = lang === 'en' ? null : lang;
+    const W = SAY[lang], b = await foldRead(V, long, { ok: true, text: WHOLE, bytes: BYTES });
+    ok(b.lines.join('|') === W.body(BYTES, 4096) && b.before.start === `${WHOLE.slice(0, 4096)}…` && b.before.shut && b.before.asked === 0 && !b.v.length && b.presses === plainPresses, `(${lang}) a body of ${WHOLE.length} characters: its first 4096 stand there, the line over them says how long the whole is and names its fold; the fold is closed, nothing is read, and the card has no press more than another`, { lines: b.lines, before: { ...b.before, start: String(b.before.start).length }, v: b.v, presses: b.presses });
+    ok(b.first.label === W.bodyFold && b.first.text === LAID && b.asked.join() === '/api/channels/api/proposals/api-long-body/body' && b.startStays && b.kept && !b.toasts, `(${lang}) the fold opened: all of it, on lines, a character that is not drawn as its code; read once, however often it is opened; the start stays and a redraw of the same card keeps the fold`, { label: b.first.label, asked: b.asked, tail: b.first.text.slice(-40), kept: b.kept });
+    const f = await foldRead(V, formRec, { ok: true, text: NOTE, bytes: 3003 });
+    ok(f.lines.join('|') === W.field(3003, 1024) && f.first.label === W.fieldFold && f.first.text === NOTE && f.asked.join() === '/api/channels/api/proposals/api-long-field/body?part=0' && !f.v.length, `(${lang}) a form's text field the same, asked for by its number; the field that stands whole says nothing`, { lines: f.lines, asked: f.asked, v: f.v });
+    const z = await foldRead(V, { ...formRec, id: 'api-far-field', bodyParts: [{ n: 5, name: 'far', file: null, kind: null, size: 1000, text: '', cut: true, m: 0 }] }, { ok: true, text: NOTE, bytes: 1000 });
+    ok(z.lines.join('|') === W.far(1000) && z.first.text === NOTE && z.asked.join() === '/api/channels/api/proposals/api-far-field/body?part=5', `(${lang}) a field nothing of which stands on the card: its length and its fold, no «first 0 characters»`, { lines: z.lines, asked: z.asked });
+    const bad = [];
+    for (const [answer, words] of [[{ error: 'x', code: 'api_body_unread' }, W.again], [{ error: 'x', code: 'api_frozen_mismatch' }, W.other], [null, W.again]]) { const r = await foldRead(V, long, answer, { ok: true, text: WHOLE, bytes: BYTES }); bad.push(r.first.text === words && r.startStays && r.asked.length === 2 && r.second.text === LAID); }
+    ok(bad.every((x) => x === true), `(${lang}) a read that fails says why in the fold and the start stays; closed and opened again it is read again`, bad);
+  }
+  globalThis.__LANG = null;
+  const short = V.renderApiCard(FX.send, null, { app });
+  ok(!short.querySelector('.chan-api-body-cut') && !short.querySelector('.chan-api-whole') && !short.querySelector('.chan-api-body').textContent.includes('…'), 'a body that stands whole says nothing of a cut and has no second fold');
+
+  // ── the For-you item: the REAL row, its fold opened over the hub's records ──
+  const itemOf = (M, rec) => todos.add(`channels-${rec.id}`, { ...M.forYouOf(rec), origin: 'channels' });
+  const cmd = `copy ./a/${'x'.repeat(20000)} the-last-word`, stor = { ...FX.send, id: 'api-item-cmd', method: 'RCLONE', host: 'mount:s1', path: cmd, query: [], headers: { 'x-rclone-cwd': `/work/${'d'.repeat(2500)}/end` }, body: null, bodyBytes: 0, bodySha: null, offersAlways: false };
+  const answers = { list: () => ({ cards: [long, formRec, stor] }), body: () => ({ ok: true, text: WHOLE, bytes: BYTES }) };
+  /** the row drawn again: its item came once more with another word on its chip */
+  const repaint = (M, row, rec) => { const it = { ...itemOf(M, rec) }; it.card = { ...it.card, chip: { key: 'Delete · always asks', params: {} } }; M.patchRow(row, { item: it, resolved: false }, M.inboxModel({ ws: { onGlobal() {}, on() {} } }).rowCtx); };
+  const itemFacts = async (M, rec, a = answers, again = false) => {
+    const real = globalThis.fetch, asked = []; let say = a;
+    globalThis.fetch = async (url) => { if (String(url).startsWith('/api/channels/api')) asked.push(String(url)); return { ok: true, json: async () => (/\/body(\?|$)/.test(String(url)) ? say.body() : say.list()) }; };
+    const row = fyRow(M, itemOf(M, rec)); if (again) repaint(M, row, rec);
+    const fold = row.querySelector('.ut-api-tech'), box = fold.querySelector('.ut-detail'), before = box.textContent, quiet = asked.length === 0 && !fold.open;
+    const cuts = row.querySelectorAll('.ut-api-cut').map((x) => x.textContent), above = docOrder(row, fold, row.querySelector('.ut-proposal-approve')), presses = row.querySelectorAll('button').length;
+    await turn(fold, true);
+    const drawn = { text: box.textContent, lines: box.querySelectorAll('.chan-api-url').map((x) => x.textContent), said: (fold.querySelector('.chan-api-unread') || { textContent: null }).textContent, whole: foldFacts(fold.querySelector('.chan-api-whole')), parts: box.querySelectorAll('.chan-api-part-value').map((x) => x.textContent) };
+    const inner = fold.querySelector('.chan-api-whole'); if (inner) await turn(inner, true);
+    say = answers;
+    await turn(fold, false); await turn(fold, true);
+    const out = { row, fold, before, quiet, cuts, above, presses, more: row.querySelectorAll('button').length - presses, drawn, whole: foldFacts(inner), again: { text: box.textContent, said: fold.querySelectorAll('.chan-api-unread').length }, asked, v: violations(row, { titleSel: 'ut-text' }) };
+    globalThis.fetch = real;
+    return out;
+  };
+  const LIST = '/api/channels/api';
+  if (B) {
+    for (const lang of ['en', 'zh']) {
+      const W = SAY[lang], M = B[lang], x = await itemFacts(M, long);
+      ok(x.quiet && x.above && x.drawn.lines[0].startsWith('POST https://open.feishu.cn/') && x.drawn.text.includes('content-type: application/json') && x.drawn.text.includes(WHOLE.slice(0, 4096)) && x.drawn.text.includes(W.body(BYTES, 4096)) && x.drawn.whole.label === W.bodyFold && x.whole.text === LAID && x.asked.join() === `${LIST},${LIST}/proposals/api-long-body/body` && x.more === 0 && !x.v.length,
+        `(${lang}) the item of a call with a long body: its fold, above Approve, reads nothing until it is opened; opened it draws the address, the headers, the body's start and the fold with the whole of it, and brings no press`, { quiet: x.quiet, above: x.above, asked: x.asked, whole: x.whole && x.whole.text.slice(-30), v: x.v });
+      const c = await itemFacts(M, stor), folder = `in /work/${'d'.repeat(2500)}/end`;
+      ok(!c.before.includes('the-last-word') && c.cuts.length === 2 && c.cuts[0].includes(String(cmd.length + 7)) && c.cuts[1] === W.line(folder.length) && c.drawn.lines.join('|') === `rclone ${cmd}|${folder}`, `(${lang}) a storage's command and its folder, past what an item carries: said by number above, and whole in the fold when it is opened`, { cuts: c.cuts, lines: c.drawn.lines.map((l) => l.length) });
+    }
+    const M = B.en, W = SAY.en, form = await itemFacts(M, formRec);
+    ok(form.drawn.parts.join('|') === `${'n'.repeat(1024)}…|hi` && form.drawn.text.includes(W.field(3003, 1024)) && form.drawn.whole.label === W.fieldFold, 'a form\'s item draws its parts in the fold, a cut field with its own', { parts: form.drawn.parts.map((x) => x.length) });
+    ok(!!V.renderApiCard(long, null, { app }).querySelector('.chan-api-allowline') && !(await itemFacts(M, long)).drawn.text.includes('Allowed from then on'), 'the item has no «never ask again», so its fold says nothing of what one would allow (the card, which has it, does)');
+    const none = await itemFacts(M, long, { ...answers, list: () => ({ ok: true, held: 'x', code: 'api_unread', creds: [], proposals: [], cards: [] }) }), cut = await itemFacts(M, long, { ...answers, list: () => ({ error: 'x' }) }), gone = await itemFacts(M, long, { ...answers, list: () => ({ cards: [formRec] }) });
+    ok([[none, W.again], [cut, W.again], [gone, W.gone]].every(([r, words]) => r.drawn.said === words && r.drawn.text === r.before && r.again.said === 0 && r.again.text.includes(WHOLE.slice(0, 4096))), 'a record that cannot be read (the hub holds its calls unread: its list is empty and says nothing; a read that fails), or is gone: each said in the fold, the item\'s own lines stay; closed and opened again it is read again', { none: none.drawn.said, cut: cut.drawn.said, gone: gone.drawn.said, again: none.again.said });
+    // a repaint of the row keeps the fold a person reads
+    const kept = await itemFacts(M, long), sig = kept.row.dataset.sig; repaint(M, kept.row, long);
+    ok(kept.row.dataset.sig !== sig && kept.row.querySelector('.ut-api-tech') === kept.fold && kept.fold.open === true && kept.fold.querySelector('.chan-api-whole').open === true && kept.row.querySelectorAll('.ut-api-tech').length === 1 && kept.row.querySelector('.ut-api-chip').textContent === 'Delete · always asks', 'a repaint of the row keeps the opened fold as it stands, the whole body open in it');
+    const closed = await itemFacts(M, long, answers, true);
+    ok(closed.row.querySelector('.ut-api-chip').textContent === 'Delete · always asks' && closed.quiet && closed.drawn.text.includes(W.body(BYTES, 4096)) && closed.whole.text === LAID, 'a row drawn again before its fold was ever opened: opened then, it draws the call\'s card all the same', { text: closed.drawn.text.slice(0, 200) });
+    const real = globalThis.fetch, mid = fyRow(M, itemOf(M, long)), midFold = mid.querySelector('.ut-api-tech'); let land = null;
+    globalThis.fetch = async (url) => ({ ok: true, json: () => (String(url) === LIST ? new Promise((r) => { land = r; }) : Promise.resolve({})) });
+    await turn(midFold, true); repaint(M, mid, long); const waits = typeof land === 'function'; if (waits) land(answers.list()); await tick(); await tick(); await tick();
+    globalThis.fetch = real;
+    ok(waits && mid.querySelector('.ut-api-tech') === midFold && midFold.open === true && midFold.querySelector('.ut-detail').textContent.includes(W.body(BYTES, 4096)), 'a repaint while the read is under way: the fold a person opened stays, and what was read is drawn in it', { waits, text: midFold.querySelector('.ut-detail').textContent.slice(0, 200) });
+  }
+
+  // ── the reds ──
+  const HEADLESS = VIEW_SRC.replace('if (m.bodyCut) tech.append(startLine(', 'if (false && m.bodyCut) tech.append(startLine(');
+  ok(HEADLESS !== VIEW_SRC && VIEW_SRC.split('if (m.bodyCut) tech.append(startLine(').length === 2, 'control setup: the line and its fold are one statement of the view');
+  const R = await foldRead(await viewOf(HEADLESS, 'b46db-silent'), long, { ok: true, text: WHOLE, bytes: BYTES });
+  ok(!R.lines.length && R.first === null && R.before.start.endsWith('…') && !R.asked.length, 'RED (a view without the line): the start ends in a bare «…», and nothing says how much is missing or shows it', { lines: R.lines });
+  let RB = null, rbErr = null;
+  try { RB = await cardBundle('b46db-lines-alone', { 'src/lib/user-todos-row.js': ['  apiTechInItem(el);   // row B-46db\n', ''] }); } catch (e) { rbErr = e; }
+  const alone = RB ? await itemFacts(RB.en, long) : null;
+  ok(!!alone && alone.drawn.text === alone.before && !alone.asked.length && !alone.drawn.whole && !alone.drawn.text.includes('oc_fixture'), 'RED (a row whose fold draws the item\'s own lines alone): a body is approved in For you that nobody can read there', alone ? { text: alone.drawn.text.slice(0, 200) } : String(rbErr));
+}
+
 // ── ⑥ lane lg-remote-hardening (B-7f0b — 主开发's ruling of 2026-11-18): THE REAL JUMP of a machine's key item. The watch files it
 // (src/server/host-key-watch.js); the bundled For-you model's jump, with a stand-in app, asks the sidebar for THAT machine's
 // Host key… dialog by its record id — never Manage Agents (which has no key control). A device-kind item (unit 3) opens the same

@@ -8702,6 +8702,10 @@ label.chan-cap-row { cursor: default; }
 .chan-api-card .chan-api-tech .chan-api-url { display: block; max-height: 16em; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 11px; margin-top: 4px; } /* row B-60d4: a command is drawn whole, however long, and scrolls inside its line (Approve stays within reach); a BLOCK of its own: inside a fold a <code> is inline, where no height holds and the lines run into one */
 .chan-api-card .chan-api-hdr, .chan-api-card .chan-api-bodyline { font-size: 11px; }
 .chan-api-card .chan-api-body { margin: 2px 0 0; max-height: 14em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
+.chan-api-card .chan-api-body-cut, .chan-api-card .chan-api-whole > summary { font-size: 11px; }
+.chan-api-card .chan-api-whole > summary { cursor: pointer; color: var(--text-secondary); }
+.chan-api-card.chan-api-in-item { padding: 0; border: 0; background: none; } /* row B-46db: the call's card inside its For-you item's own fold */
+.ut-api-tech .ut-detail:has(> .chan-api-in-item) { max-height: none; font-family: inherit; word-break: normal; white-space: normal; } /* …its long lines and its body scroll in their own boxes, never in a second one */
 .chan-api-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
 /* r5730 / r5731 (lane bl-proposals): ONE card for many — every waiting call of one conversation and account a LINE (no button on a line) */
 .chan-api-group .chan-api-lines { display: flex; flex-direction: column; margin: 4px 0 2px; border-top: 1px solid var(--border); }

@@ -34,9 +34,11 @@
 //      every character, each technical line a box of its own, the command scrolling inside its box to its last word, the card no taller than
 //      the screen. RED CONTROL: the same read of the same card with those lines drawn inline. The storage is a planted record nobody
 //      connects, its program a stand-in that runs nothing; the command is never approved
+//   ⑫ A LONG BODY ON A PHONE (row B-46db): a call's item and its card, each fold opened with a press: the whole body stands in a fold of its
+//      own, read once when it is opened, in the item as on the card
 // PNGs (for the owner): $API_CHROME_SHOTS, or a folder of this suite's under $VS_UI_SHOTS_DIR (the kit's --shots), else the scratch dir:
 // api-dialog-zh.png, api-card-chat-zh.png, api-card-phone-zh.png, foryou-api-row-zh.png (the For-you row: the card's title, the call folded),
-// api-card-longest-phone-zh.png + foryou-longest-phone-zh.png (⑪). Run: node scripts/test-channel-api-chrome.mjs
+// api-card-longest-phone-zh.png + foryou-longest-phone-zh.png (⑪), foryou-long-body-phone-zh.png + api-card-long-body-phone-zh.png (⑫). Run: node scripts/test-channel-api-chrome.mjs
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -513,6 +515,40 @@ console.log('⑪ a storage\'s long command on a phone: its For-you item says wha
   await p.evaljs(`(() => { const s = document.createElement('style'); s.textContent = '.chan-api-card .chan-api-tech .chan-api-url { display: inline !important; }'; document.head.append(s); return 1; })()`);
   const inline = await until(read, 10000);
   ok(gateOf(inline) && !inline.apart && !inline.scrolls && !right(inline), 'RED CONTROL: the same read of the same card with its lines drawn inline: they run into one and nothing scrolls', inline && { ...inline, lines: inline.lines.length });
+  p.close();
+  await api('POST', `/api/channels/api/proposals/${pid}/reject`, {});
+}
+
+// ⑫ A LONG BODY ON A PHONE (row B-46db): the item's fold draws what the call's card draws, and the whole body stands in a fold of its own in both
+console.log('⑫ a call with a long body on a phone: what can be approved in For you is read there, whole, and on the card in the chat the same');
+{
+  const given = await api('PUT', `/api/channels/api/${encodeURIComponent(credId)}/grants`, { grants: [{ principal: { kind: 'agent', id: sid, name: 'api-agent' }, tier: 'write-ask' }] });
+  const text = `${Array.from({ length: 700 }, (_, i) => `line ${i + 1}`).join(' ')} the-last-word`, asked = await agentCalls('POST', '/api/chat.postMessage', { channel: 'C0VIBE', text }), pid = asked.json && asked.json.proposal && asked.json.proposal.id;
+  const bytes = Buffer.byteLength(JSON.stringify({ channel: 'C0VIBE', text }));
+  ok(given.status === 200 && asked.status === 202 && gateOf(pid) && bytes > 4096, `a call with a body of ${bytes} bytes waits for the person`, { given: given.status, asked: String(asked.raw).slice(0, 400) });
+  const p = await newPage({ lang: 'zh', width: 390, height: 844, touch: true });
+  await p.evaljs('app.ready.then(() => new Promise((r) => setTimeout(r, 800)))');
+  const reads = () => p.evaljs(`window.__answers.filter((a) => /\\/proposals\\/${pid}\\/body$/.test(a.u)).map((a) => a.status)`);
+  /** in `root`: the fold's heading pressed, then the inner fold's; what stands there, and nothing off the screen */
+  const WHOLE = (root) => `const wait = async (fn) => { for (let i = 0; i < 60; i++) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 150)); } return null; };
+    const tech = ${root}.querySelector('[data-fold="tech"]'); if (!tech.open) tech.querySelector('summary').click();
+    const inner = await wait(() => { const f = tech.querySelector('.chan-api-whole'); return f && f.offsetWidth ? f : null; }); if (!inner) return { why: 'no fold with the whole', tech: tech.textContent.slice(0, 200) };
+    const start = tech.querySelector('.chan-api-body').textContent, said = (tech.querySelector('.chan-api-body-cut') || {}).textContent, name = inner.querySelector('summary').textContent, shut = !inner.open;
+    inner.querySelector('summary').click();
+    const box = inner.querySelector('.chan-api-body'); await wait(() => box.textContent.includes('the-last-word')); inner.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 400));
+    const off = [...tech.querySelectorAll('*')].filter((e) => e.offsetWidth && (e.getBoundingClientRect().right > innerWidth + 0.5 || e.getBoundingClientRect().left < -0.5)).map((e) => e.className);
+    const outer = tech.querySelector('.ut-detail'), oneScroll = !outer || outer.scrollHeight <= outer.clientHeight + 1;
+    return { shut, name, said, oneScroll, startEnds: !start.includes('the-last-word'), whole: box.textContent, scrolls: box.scrollHeight > box.clientHeight + 1, address: (tech.querySelector('.chan-api-url') || {}).textContent, off };`;
+  const right = (r) => gateOf(r) && r.shut === true && r.name === '完整请求正文' && gateOf(r.said) && r.said.includes(String(bytes)) && r.said.includes('4096') && r.said.includes('完整请求正文') && r.startEnds && r.whole === `{\n  "channel": "C0VIBE",\n  "text": "${text}"\n}` && r.scrolls && r.oneScroll && r.address === 'POST https://slack.com/api/chat.postMessage' && !r.off.length;
+  const brief = (r) => r && { ...r, whole: r.whole && [r.whole.length, r.whole.slice(-40)] };
+  const item = await until(() => p.evaljs(`(async () => { const f = document.querySelector('#phone-home .ut-api-tech[data-api=${JSON.stringify(pid)}]'), it = f && f.closest('.ut-item'); if (!it || !it.offsetWidth) return null; if (!it.classList.contains('ut-open')) { it.click(); await new Promise((r) => setTimeout(r, 500)); } if (!f.offsetWidth) return null; ${WHOLE("document.querySelector('#phone-home .ut-api-tech[data-api=" + JSON.stringify(pid) + "]').parentNode")} })()`), 30000);
+  ok(right(item), `390 px: the item's fold, opened, says the body is ${bytes} bytes long and how much of it stands there; «完整请求正文» holds every character of it and scrolls; nothing off-screen`, brief(item));
+  ok(JSON.stringify(await reads()) === '[200]', 'the whole body was read once, when its fold was opened', await reads());
+  ok(verdictOf(await p.shot('foryou-long-body-phone-zh.png')), 'foryou-long-body-phone-zh.png');
+  await openChat(p);
+  const card = await until(() => p.evaljs(`(async () => { const c = document.querySelector('.chat-api-cards .chan-api-card[data-key=${JSON.stringify(pid)}]'); if (!c || !c.offsetWidth) return null; ${WHOLE('c')} })()`), 30000);
+  ok(right(card), '390 px: the call\'s card in the chat the same', brief(card));
+  ok(verdictOf(await p.shot('api-card-long-body-phone-zh.png')), 'api-card-long-body-phone-zh.png');
   p.close();
   await api('POST', `/api/channels/api/proposals/${pid}/reject`, {});
 }

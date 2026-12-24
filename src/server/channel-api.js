@@ -33,6 +33,7 @@ const AUDIT_RING_BYTES = 16 * 1024 * 1024;
 const TAIL_LINES = 2000;                 // the log's read window: the newest lines of the file (lane channel-api-log-blank)…
 const TAIL_BYTES = 4 * 1024 * 1024;      // …read backwards from its end, never the whole 16 MB ring
 const PROPOSALS_KEEP = 200;
+const OWNER_LIST_MAX = 50;   // the owner's pages list the newest so many, and past them each one that still waits or runs (ownerListed)
 const TOKEN_KEYS = /^(access_token|refresh_token|id_token|tenant_access_token|app_access_token|user_access_token|client_secret|authorization|password|secret)$/i;
 
 function create({ dataDir, engine, conversations = null, streamIdleMs = null, streamHeadMs = null, streamTotalMs = null, keptIndexMax = null, getMounts = () => null, downloadPlace = null /* row B-b9e9: async ({ target, cwd, folder, file, backups }) → where a storage's download lands, or ({ places, cwd, folder }) → where a command changes something here (channel-download-place.js judge); none handed = no download is a read, and no place is known */, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
@@ -184,11 +185,17 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   const readBody = async (name) => { try { return { buf: await fs.promises.readFile(bodyPath(name)) }; } catch (e) { return e && e.code === 'ENOENT' ? { buf: null } : { buf: null, error: (e && e.code) || 'unreadable' }; } };
   const bodyUnread = (code, what) => ({ ok: false, code: 'api_body_unread', status: 503, error: `the request's body could not be read right now (${code}) — nothing ran; ${what}` });
   const dropBodies = (names) => { for (const n of names) if (n) fs.promises.unlink(bodyPath(n)).catch(() => {}); };
-  /** r5789 must 1 (lane bl-proposals): a multipart body's PARTS, made in the same pass (F.bodyPartsOf — each text field belted as the
+  /** r5789 must 1 (lane bl-proposals): a multipart body's PARTS, made in the same pass (F.bodyPartsOf — each text field marked as the
    *  shown text is, a picture by its byte range in the body file); none for any other body */
-  const partsFacts = (headers, buf) => { const P = F.bodyPartsOf(headers, buf); return P ? { parts: { more: P.more, parts: P.parts.map((x) => (x.text != null ? { ...x, text: toAgentText(x.text, { max: F.PART_TEXT_MAX }) } : x)) } } : {}; };
+  const partsFacts = (headers, buf) => { const P = F.bodyPartsOf(headers, buf); return P ? { parts: { more: P.more, parts: P.parts.map((x) => (x.text != null ? { ...x, text: HC.revealHidden(x.text, F.BODY_MARKS) } : x)) } } : {}; };
+  /** row B-46db: the shown START of a text body and how much of it that is (`cut`: 0 = the whole). A PERSON's: a character that is not drawn
+   *  stands as its code, where the agents' belt takes it out with no word; an agent's own view is belted where it is made (proposalView) */
+  const startFacts = (kind, prefix, bytes) => { if (kind) return { shown: null, cut: 0 }; const s = F.shownStartOf(prefix(), bytes); return { shown: s.text, cut: s.cut }; };
+  /** …of facts a version before kept (no `cut`): their text went through the agents' belt, which may have changed it with no word ⇒ never
+   *  said to be the whole: its length is told, and the fold holds the bytes themselves */
+  const cutOf = (bf) => (bf.cut !== undefined ? bf.cut : bf.shown != null ? bf.shown.length : 0);
   /** the facts a card draws of a body, made ONCE from its bytes at its filing (or its move): size, kind, the shown text, the sha256 */
-  const rawFacts = (headers, buf) => { const kind = F.bodyKindOf(headers); return { bytes: buf.length, kind, shown: kind ? null : toAgentText(buf.subarray(0, F.SHOWN_PREFIX_BYTES).toString('utf8').slice(0, F.SHOWN_BODY_MAX), { max: F.SHOWN_BODY_MAX }), sha256: crypto.createHash('sha256').update(buf).digest('hex'), ...partsFacts(headers, buf) }; };
+  const rawFacts = (headers, buf) => { const kind = F.bodyKindOf(headers); return { bytes: buf.length, kind, ...startFacts(kind, () => buf.subarray(0, F.SHOWN_PREFIX_BYTES), buf.length), sha256: crypto.createHash('sha256').update(buf).digest('hex'), ...partsFacts(headers, buf) }; };
   const notOnDisk = (what) => ({ ok: false, code: 'not-durable', status: 503, notOnDisk: true, error: `${what}, but data/channels/api-proposals.json is not on disk yet (the storage did not write it) — it is kept and written again` });
   const credDir = (cred) => path.join(dir, String(cred).replace(/[^A-Za-z0-9._-]/g, '_'), 'api.ndjson');
   const pkOf = (ctx) => `${ctx.kind}:${ctx.id}`;
@@ -746,8 +753,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (!f || !f.body) return null;
     let v = factsMemo.get(f);
     if (v) return v;
-    const kind = F.bodyKindOf(f.headers);
-    v = { bytes: F.base64Bytes(f.body), kind, shown: kind ? null : toAgentText(Buffer.from(F.shownPrefixOf(f.body), 'base64').toString('utf8').slice(0, F.SHOWN_BODY_MAX), { max: F.SHOWN_BODY_MAX }), sha256: null };
+    const kind = F.bodyKindOf(f.headers), bytes = F.base64Bytes(f.body);
+    v = { bytes, kind, ...startFacts(kind, () => Buffer.from(F.shownPrefixOf(f.body), 'base64'), bytes), sha256: null };
     factsMemo.set(f, v);
     return v;
   }
@@ -765,7 +772,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       id: p.id, status: p.status, cred: p.cred, credLabel: p.credLabel, at: p.at, conv: p.conv, ...(!who || who.id === p.conv ? {} : who.id ? { convNow: who.id } : { convUnsaid: who.unread ? 'unread' : 'not-shown' }), principal: agent ? undefined : shownPrincipal(p.principal),
       method: f.method, host: f.host, path: f.path, query: f.query, digest: f.digest, sensitive: p.sensitive, offersAlways: p.offersAlways,
       body: bf ? bf.shown : null, bodyBytes: bf ? bf.bytes : 0, ...(bf && bf.kind ? { bodyKind: bf.kind } : {}),
-      ...(bf && bf.parts ? { bodyParts: bf.parts.parts.map(({ at, ...x }) => x), ...(bf.parts.more ? { bodyPartsMore: bf.parts.more } : {}) } : {}),   // r5789 must 1: a form drawn by its parts (a picture's byte range stays here)
+      ...(bf && cutOf(bf) ? { bodyCut: cutOf(bf) } : {}),   // row B-46db: only the start stands in `body`: so many of the body's characters
+      ...(agent && bf && bf.shown != null ? { body: toAgentText(bf.shown, { max: F.SHOWN_BODY_MAX }) } : {}),
+      ...(bf && bf.parts ? { bodyParts: bf.parts.parts.map(({ at, ...x }) => (agent && x.text != null ? { ...x, text: toAgentText(x.text) } : x)), ...(bf.parts.more ? { bodyPartsMore: bf.parts.more } : {}) } : {}),   // r5789 must 1: a form drawn by its parts (a picture's byte range stays here)
       decidedAt: p.decidedAt || null, decidedBy: agent ? undefined : p.decidedBy || null, reason: p.reason || null, result: p.result || null, note: p.note || null,
       resubmitOf: p.resubmitOf || null, resubmittedAs: p.resubmittedAs || null,
       ...(p.words ? { words: p.words } : {}),   // r5730 / r5731: the describer's words the hub filed (the card draws them)
@@ -791,6 +800,19 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       if (e && e.code === 'ENOENT') return { ok: false, code: 'not-found' };
       return { ok: false, code: 'api_body_unread', status: 503 };
     } finally { if (fh) await fh.close().catch((e) => log.warn(`[channel-api] a picture's body file did not close (${(e && e.code) || (e && e.message) || e})`)); }
+  }
+  /** row B-46db: THE WHOLE TEXT of a body whose card shows the start — or of ONE text field of a form (`part`: its number) —, for the owner's
+   *  page only (its route), read when a person asks: the very bytes an Approve sends, checked as it checks them (F.thaw: the digest over
+   *  them); any other bytes are not shown. → {ok, text, bytes} | {ok: false, code} */
+  async function bodyTextOf(id, part = null) {
+    const p = state.proposals[String(id || '')], f = p && p.frozen, bf = f ? bodyFactsOf(f) : null;
+    if (!bf || (part === null ? bf.kind : !bf.parts)) return { ok: false, code: 'not-found' };
+    const rb = f.bodyFile ? await readBody(f.bodyFile) : { buf: null };
+    if (rb.error) return { ok: false, code: 'api_body_unread', status: 503 };
+    const req = F.thaw(f, rb.buf);
+    if (!req || !req.body) return { ok: false, code: 'api_frozen_mismatch', status: 409 };
+    const buf = part === null ? req.body : F.partTextOf(f.headers, req.body, part);
+    return buf ? { ok: true, text: buf.toString('utf8'), bytes: buf.length } : { ok: false, code: 'not-found' };
   }
   const newId = () => `api-${crypto.randomBytes(6).toString('hex')}`;
   const pending = () => Object.values(state.proposals).filter((p) => p.status === 'pending');
@@ -1144,6 +1166,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   }
 
   // ── THE OWNER'S VERBS (cookie routes in src/routes/channels.js; an agent bearer is refused there first) ──
+  /** row B-46db: a call that WAITS can be approved however many came after it, so its card stands to be read and the sweep ends it by its
+   *  clock: every one that waits or runs, and the newest OWNER_LIST_MAX (newest first) */
+  const ownerListed = () => Object.values(state.proposals).sort((a, b) => b.at - a.at).filter((p, i) => i < OWNER_LIST_MAX || p.status === 'pending' || p.status === 'running');
   function ownerView() {
     const e = eng();
     const rows = e && typeof e.apiGrants === 'function' ? e.apiGrants() : [];
@@ -1151,7 +1176,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // never reads a held store's silence as «the account was removed»)
     const mountsHeld = (() => { try { const m = getMounts(); return !!(m && typeof m.unreadWords === 'function' && m.unreadWords()); } catch { return false; } })();
     const windows = (() => { try { const t = now(); return (e && typeof e.apiWindows === 'function' ? e.apiWindows() : []).filter((w) => w.until > t).map((w) => { const h = hourRan.get(hourKey(w.cred, w.conv, w.cls, w.at)); return { ...w, ran: (h && h.n) || 0 }; }); } catch { return []; } })();   // r5809: the hour windows still open; r5931 (h): the calls each sent (this process's count)
-    return { ...(hold.held() ? { held: hold.words(), code: 'api_unread' } : {}), ok: true, ...(mountsHeld ? { mountsHeld: true } : {}), creds: allCreds().map((c) => ({ ...c, grants: rows.filter((g) => g.scope && g.scope.id === c.id).map((g) => ({ principal: g.principal, tier: g.api, perDay: g.perDay || null })), except: e && typeof e.apiExceptOf === 'function' ? e.apiExceptOf(c.id) : [], shapes: state.shapes.filter((s) => s.cred === c.id).map(shownPrincipal), sensitive: (F.vendorRowOf(credentialOf(c.id)) || { sensitive: [] }).sensitive.map((re) => re.source), ...(c.roads && c.roads.includes('rclone') ? { rcloneSensitive: [...F.RCLONE_SENSITIVE.map((x) => `rclone ${x}`), 'move-not-plainly-in'] } : {}) })), proposals: (() => { const list = Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(0, 50), who = askersNow(list); return list.map((p, i) => proposalView(p, { who: who[i] })); })(), windows };
+    return { ...(hold.held() ? { held: hold.words(), code: 'api_unread' } : {}), ok: true, ...(mountsHeld ? { mountsHeld: true } : {}), creds: allCreds().map((c) => ({ ...c, grants: rows.filter((g) => g.scope && g.scope.id === c.id).map((g) => ({ principal: g.principal, tier: g.api, perDay: g.perDay || null })), except: e && typeof e.apiExceptOf === 'function' ? e.apiExceptOf(c.id) : [], shapes: state.shapes.filter((s) => s.cred === c.id).map(shownPrincipal), sensitive: (F.vendorRowOf(credentialOf(c.id)) || { sensitive: [] }).sensitive.map((re) => re.source), ...(c.roads && c.roads.includes('rclone') ? { rcloneSensitive: [...F.RCLONE_SENSITIVE.map((x) => `rclone ${x}`), 'move-not-plainly-in'] } : {}) })), proposals: (() => { const list = ownerListed(), who = askersNow(list); return list.map((p, i) => proposalView(p, { who: who[i] })); })(), windows };
   }
   async function setTiers(cred, list, { by = 'user', except = undefined, removeExcept = [] } = {}) {
     const e = eng();
@@ -1624,7 +1649,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     askersSaid = said; askersOwed = false; notifyOwner(moved.map((p) => p.id));
   });
   const close = () => { try { offShapeLift(); } catch { } try { offNames(); } catch { } hold.stop(); };
-  return { directAccessChanged, endRunningCommandsAtStart, creds, docs, call, keptFileOf, apiOrphans, removeApiOrphans, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, auditWritten, auditLost, askerOf, lineOwedOf: runLineOwed, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
+  return { directAccessChanged, endRunningCommandsAtStart, creds, docs, call, keptFileOf, apiOrphans, removeApiOrphans, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, bodyTextOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, auditWritten, auditLost, askerOf, lineOwedOf: runLineOwed, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
 }
 
 module.exports = { create, AUDIT_RING_BYTES, TAIL_LINES, TAIL_BYTES };

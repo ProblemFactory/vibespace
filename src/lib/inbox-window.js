@@ -34,6 +34,7 @@ import { inboxModel, actionWords, mountProposalRows, proposalPressOf, heldWords 
 import { sortGroups, openLayout, nextLayout, entriesFor, splitNotices, isNotice, noticeGroups, noticeReadAll, tabCounts, originOf, ORIGIN_LABELS } from './user-todos-layout.js'; // PURE: the popup's order, notices, counts; «Mark all read»'s ids
 import { movedLine, controlKey, paintWorking } from './user-todos-row.js'; // r10866: a press refused because its item moved — the row's one line; r10911: a press in flight
 import { reconcileKeyed, agoText, expiresText, statusWords, resolvedByText, endCodeOf, appCardHtml, askChipEls, linkifyInto, plainOf, grantAskOf, proposalCardOf, proposalCardEls, optionWords, wordsHtml, runFactsHtml, apiMoreHtml, armDeadlines, hubNow, hubClock, settingCardOf, settingCardEls, patchSettingVolatile } from './user-todos-row.js'; // THE keyed reconciler + the row words (r7: the run card's facts, its deadline's ticker)
+import { apiTechInItem } from './channel-api-card-view.js'; // row B-46db: a raw-API item's fold draws the call's own card when it is opened
 import { TABS, nextSelection, holdSelection, paneMode, scopeRows, rowPreview, itemView, readOnSight, NOTICE_READ_MS } from './inbox-window-layout.js'; // PURE: the window's rules (test-inbox-window-model)
 import { closersOf, doorOf, isDecisionRow, runCardOf, deadlineOf, factsDroppedWords, CHECK_AGAIN_TYPES, ROW_OF as FY_ROW, isParkedAsk, verbsOf } from '../foryou-actions.js';
 import { needLine } from './need-line.js'; // lane ui-needs-a-button: a sentence that says something is needed carries its door on its line // PURE (lane wake-approve-card r2): a decision row's two verbs, no generic closer; r3: a pointer's one closer, Hide
@@ -582,7 +583,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
       else if (plain) { const pre = mk('pre', 'iw-exit-cmd'); pre.textContent = v.detail; c.detail.replaceChildren(pre); }
       else wordsInto(c.detail, v.detail, fieldWhole(it, 'detail', v.detail), plainOf(it)); // lane foryou-honest: THE tray's renderer (never markdown)
       // lane vault-scrub-forms (q-043 verify M1): a RUN card says what the scrubbing does not promise — the owner reads the command
-      if (more) { const box = mk('div', 'iw-api-more'); box.innerHTML = apiMoreHtml(it, t); c.detail.append(box); }
+      if (more) { const box = mk('div', 'iw-api-more'); box.innerHTML = apiMoreHtml(it, t); apiTechInItem(box); c.detail.append(box); }
       if (dropped) c.detail.prepend(mk('div', 'ut-run-cut ut-facts-dropped', dropped));
       if (!card && it.action && it.action.type === 'vault-run-ask') c.detail.append(mk('div', 'iw-run-note', t('The output is scrubbed of the secret\'s common spellings; a command that re-encodes it can still show it — read the whole command before you allow it.')));
       if (plain) linkifyInto(c.detail); // lane foryou-attachments: text nodes only — the words stay as written (a command's <pre>; the words' own renderer makes its links)

@@ -19419,8 +19419,15 @@ export default {
   "run: rclone {command}": "rclone {command} の実行",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "run: rclone {command}… (cut; the whole command is in Technical details)": "rclone {command}… の実行（省略あり。コマンド全体は「技術的な詳細」にあります）",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "run: rclone {command}… (cut: {n} characters in all)": "rclone {command}… の実行（省略あり。全部で {n} 文字）",   // row B-60d4 (lane bl-storage)
-  "The call is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.": "この呼び出しは {n} 文字あります。ここには最初の {m} 文字だけを表示しています。全文はカード（会話の中と送信箱）にあります。",
-  "A line under “{fold}” is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.": "「{fold}」の中の 1 行は {n} 文字あります。ここには最初の {m} 文字だけを表示しています。全文はカード（会話の中と送信箱）にあります。",
+  "The request body is {n} bytes long; its first {m} characters stand here — the whole is under “{fold}”.": "リクエスト本文は {n} バイトあります。ここには最初の {m} 文字だけを表示しています — 全文は「{fold}」にあります。",   // row B-46db (lane bl-storage)
+  "This field is {n} bytes long — the whole is under “{fold}”.": "このフィールドは {n} バイトあります — 全文は「{fold}」にあります。",
+  "This field is {n} bytes long; its first {m} characters stand here — the whole is under “{fold}”.": "このフィールドは {n} バイトあります。ここには最初の {m} 文字だけを表示しています — 全文は「{fold}」にあります。",
+  "Whole request body": "リクエスト本文の全文",
+  "Whole field": "フィールドの全文",
+  "It could not be read right now. Close this and open it again to try once more.": "いま読み取れません。いったん閉じて、もう一度開くと再試行します。",
+  "The kept body is not the one this card was filed with, so it is not shown. Approving this card runs nothing.": "保存されている本文がこのカードの提出時のものと一致しないため、表示しません。このカードを承認しても何も実行されません。",
+  "The call is {n} characters long; this item shows its first {m} — the whole is under “{fold}”.": "この呼び出しは {n} 文字あります。ここには最初の {m} 文字だけを表示しています — 全文は「{fold}」にあります。",
+  "A line of the call is {n} characters long — the whole of it is under “{fold}”.": "この呼び出しの 1 行は {n} 文字あります — その全文は「{fold}」にあります。",
   "Command: {command} — {n} characters here are masked because they look like a secret; ask the conversation that set the job up what they are before you allow it.": "コマンド：{command} — このうち {n} 文字は秘密の値のように見えるため伏せています。許可する前に、このジョブを設定した会話に内容を確認してください。",
   "Not shown": "表示していないもの",
   "{n} characters, masked because they look like a secret. Ask the conversation that set the job up what they are before you allow it.": "{n} 文字は秘密の値のように見えるため伏せています。許可する前に、このジョブを設定した会話に内容を確認してください。",

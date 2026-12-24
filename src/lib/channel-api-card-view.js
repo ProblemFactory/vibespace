@@ -82,6 +82,74 @@ function titleEl(app, h) {
 }
 const chip = (text, cls = '') => el('span', `chan-api-chip${cls ? ` ${cls}` : ''}`, text);
 
+/** row B-46db: THE WHOLE OF A TEXT whose start alone stands on the card, in a fold of its own, READ WHEN IT IS OPENED: the bytes an Approve
+ *  sends (src/routes/channels.js …/body). A read that fails says why in the fold, and opening it again asks again. */
+function wholeFold(label, id, part = null) {
+  const fold = el('details', 'chan-api-whole'), box = el('pre', 'chan-api-body');
+  fold.append(el('summary', '', label), box);
+  let asked = false;
+  fold.addEventListener('toggle', async () => {
+    if (!fold.open || asked) return;
+    asked = true; box.textContent = t('Loading…');
+    const r = await fetchJson(`/api/channels/api/proposals/${encodeURIComponent(String(id))}/body${part === null ? '' : `?part=${Number(part)}`}`).catch(() => null);
+    if (r && r.ok && typeof r.text === 'string') { box.textContent = C.bodyWords(r.text); return; }
+    asked = false;
+    box.textContent = r && r.code === 'api_frozen_mismatch' ? t('The kept body is not the one this card was filed with, so it is not shown. Approving this card runs nothing.') : notReadWords();
+  });
+  return fold;
+}
+const notReadWords = () => t('It could not be read right now. Close this and open it again to try once more.');
+const startLine = (text) => el('div', 'chat-status-dim chan-api-body-cut', text);
+
+/** THE CARD's 技术细节 FOLD — the call's own card draws it, and its For-you item when the person opens the item's (apiTechInItem below;
+ *  `item`: no line of what «never ask again» would allow, for an item has no such press) */
+function techEl(m, rec, { head = true, item = false } = {}) {
+  const tech = el('details', 'chan-api-tech'); tech.dataset.fold = 'tech';
+  tech.appendChild(el('summary', '', t('Technical details')));
+  // r14146 R1 (B-1e09): a storage's direct command draws «rclone <command line>» and the folder it runs in — never a false address
+  if (Array.isArray(m.tech) && m.tech.length) for (const line of m.tech) tech.appendChild(el('code', 'chan-api-url', line));
+  else tech.appendChild(el('code', 'chan-api-url', m.address));
+  for (const h of m.headers) tech.appendChild(el('div', 'chat-status-dim chan-api-hdr', h));
+  // lane outbox-window-scroll-filter: the Outbox row never carries an id, an HTTP status or a size — they are here
+  if (!head && m.head.object && m.head.object.id) tech.appendChild(el('div', 'chat-status-dim chan-api-objline', t('Object id: {id}', { id: m.head.object.id })));
+  if (!head && C.answerOf(rec)) tech.appendChild(el('div', 'chat-status-dim chan-api-answerline', tw(C.answerOf(rec))));
+  if (m.always && !item) tech.appendChild(el('div', 'chat-status-dim chan-api-allowline', t('Allowed from then on: {shape}', { shape: m.always.params.shape })));
+  // B-fc37: where the vendor redirected the approved call (method + host + path) and why VibeSpace did not follow
+  if (m.redirect) tech.appendChild(el('div', 'chat-status-dim chan-api-redirectline', t('The vendor redirected it ({status}) to {to} — not followed: {why}', { status: m.redirect.status || '3xx', to: m.redirect.to, why: tw(m.redirect.why) })));
+  if (m.body != null) {
+    tech.appendChild(el('div', 'chat-status-dim chan-api-bodyline', t('Body · {size} · sha256 {sha}', { size: C.sizeText(m.bodyBytes), sha: String(m.bodySha || '').slice(0, 16) })));
+    const pre = el('pre', 'chan-api-body', m.body + (m.bodyCut ? '…' : ''));
+    const whole = t('Whole request body');
+    if (m.bodyCut) tech.append(startLine(t('The request body is {n} bytes long; its first {m} characters stand here — the whole is under “{fold}”.', { n: m.bodyBytes, m: m.bodyCut, fold: whole })), pre, wholeFold(whole, m.id));
+    else tech.appendChild(pre);
+  } else if (m.bodyKind) {   // r5729: a body that is not text (an upload) — its kind and size, never its bytes as text
+    tech.appendChild(el('div', 'chat-status-dim chan-api-bodyline', t(m.parts.length ? 'Body · {kind} · {size} · sha256 {sha} — drawn by its parts above' : 'Body · {kind} · {size} · sha256 {sha} — not text, so not shown', { kind: m.bodyKind, size: C.sizeText(m.bodyBytes), sha: String(m.bodySha || '').slice(0, 16) })));
+  }
+  return tech;
+}
+/** row B-46db: WHAT CAN BE APPROVED IN FOR YOU CAN BE READ THERE: the item's own 技术细节 fold (src/lib/user-todos-row.js apiTechHtml) draws,
+ *  when it is opened, what the call's card draws in its: every line whole, the headers, the body with its fold, a form by its parts. Until
+ *  the record is read, and when it cannot be (the hub's own record of the calls held unread: an empty list then says nothing), the lines the
+ *  item carries stand there. */
+export function apiTechInItem(root) {
+  const fold = root.querySelector('.ut-api-tech'), id = fold && fold.dataset.api;
+  if (!id || fold._reads) return;
+  fold._reads = true;
+  let asked = false;
+  fold.addEventListener('toggle', async () => {
+    if (!fold.open || asked) return;
+    asked = true;
+    const r = await fetchJson('/api/channels/api').catch(() => null), cards = r && r.code !== 'api_unread' && Array.isArray(r.cards) ? r.cards : null, rec = cards && cards.find((x) => x && String(x.id) === id);
+    const said = fold.querySelector('.chan-api-unread'), box = fold.querySelector('.ut-detail');
+    if (said) said.remove();
+    if (!rec) { asked = false; fold.append(el('div', 'chat-status-dim chan-api-unread', cards ? t('That request is gone') : notReadWords())); return; }
+    const m = C.cardModel(rec), tech = techEl(m, rec, { head: false, item: true }), into = el('div', 'chan-api-tech'), card = el('div', 'chan-api-card chan-api-in-item');
+    into.append(...[...tech.childNodes].slice(1));   // (its heading is the item's own)
+    card.append(...(m.parts.length ? [partsEl(m)] : []), into);
+    box.replaceChildren(card);
+  });
+}
+
 /** THE CARD — `prev` (the same proposal's element) is patched in place; a new element otherwise. `head: false` = the
  *  Outbox's expanded card (its row already carries the title, the policy chip and the outcome — never said twice). */
 export function renderApiCard(rec, prev = null, { app = null, head = true } = {}) {
@@ -104,25 +172,7 @@ export function renderApiCard(rec, prev = null, { app = null, head = true } = {}
   else { const more = C.outcomeMore(rec); if (more) meta.appendChild(el('span', 'chan-api-outcome', tw(more))); }
   card.appendChild(meta);
   if (m.parts.length) card.appendChild(partsEl(m));   // r5789 must 1: a form drawn by its parts, on the card's face
-  const tech = el('details', 'chan-api-tech'); tech.dataset.fold = 'tech';
-  tech.appendChild(el('summary', '', t('Technical details')));
-  // r14146 R1 (B-1e09): a storage's direct command draws «rclone <command line>» and the folder it runs in — never a false address
-  if (Array.isArray(m.tech) && m.tech.length) for (const line of m.tech) tech.appendChild(el('code', 'chan-api-url', line));
-  else tech.appendChild(el('code', 'chan-api-url', m.address));
-  for (const h of m.headers) tech.appendChild(el('div', 'chat-status-dim chan-api-hdr', h));
-  // lane outbox-window-scroll-filter: the Outbox row never carries an id, an HTTP status or a size — they are here
-  if (!head && m.head.object && m.head.object.id) tech.appendChild(el('div', 'chat-status-dim chan-api-objline', t('Object id: {id}', { id: m.head.object.id })));
-  if (!head && C.answerOf(rec)) tech.appendChild(el('div', 'chat-status-dim chan-api-answerline', tw(C.answerOf(rec))));
-  if (m.always) tech.appendChild(el('div', 'chat-status-dim chan-api-allowline', t('Allowed from then on: {shape}', { shape: m.always.params.shape })));
-  // B-fc37: where the vendor redirected the approved call (method + host + path) and why VibeSpace did not follow
-  if (m.redirect) tech.appendChild(el('div', 'chat-status-dim chan-api-redirectline', t('The vendor redirected it ({status}) to {to} — not followed: {why}', { status: m.redirect.status || '3xx', to: m.redirect.to, why: tw(m.redirect.why) })));
-  if (m.body != null) {
-    tech.appendChild(el('div', 'chat-status-dim chan-api-bodyline', t('Body · {size} · sha256 {sha}', { size: C.sizeText(m.bodyBytes), sha: String(m.bodySha || '').slice(0, 16) })));
-    tech.appendChild(el('pre', 'chan-api-body', m.body + (m.bodyMore ? '…' : '')));
-  } else if (m.bodyKind) {   // r5729: a body that is not text (an upload) — its kind and size, never its bytes as text
-    tech.appendChild(el('div', 'chat-status-dim chan-api-bodyline', t(m.parts.length ? 'Body · {kind} · {size} · sha256 {sha} — drawn by its parts above' : 'Body · {kind} · {size} · sha256 {sha} — not text, so not shown', { kind: m.bodyKind, size: C.sizeText(m.bodyBytes), sha: String(m.bodySha || '').slice(0, 16) })));
-  }
-  card.appendChild(tech);
+  card.appendChild(techEl(m, rec, { head }));
   if (m.resubmit) {
     // 重新提交: the vendor's target becomes a NEW card (its own words + chip), decided like any other — nothing runs now
     const row = el('div', 'chan-api-actions');
@@ -309,8 +359,11 @@ function partsEl(m) {
   for (const x of m.parts) {
     if (x.text != null) {
       const r = el('div', 'chan-api-part chan-api-part-text');
-      r.append(el('span', 'chan-api-part-name', x.name || t('(a field with no name)')), el('span', 'chan-api-part-value', x.text + (x.cut ? '…' : '')));
-      box.appendChild(r); continue;
+      const value = el('span', 'chan-api-part-value', x.text + (x.cut ? '…' : ''));
+      r.append(el('span', 'chan-api-part-name', x.name || t('(a field with no name)')), value);
+      box.appendChild(r);
+      if (x.cut) { const whole = t('Whole field'); box.append(startLine(x.m ? t('This field is {n} bytes long; its first {m} characters stand here — the whole is under “{fold}”.', { n: x.bytes, m: x.m, fold: whole }) : t('This field is {n} bytes long — the whole is under “{fold}”.', { n: x.bytes, fold: whole })), wholeFold(whole, m.id, x.n)); }
+      continue;
     }
     const label = t('{file} · {kind} · {size}', { file: x.file || x.name || t('a file'), kind: x.picture || x.kind || t('binary'), size: x.size });
     if (x.picture) { const f = el('figure', 'chan-api-part chan-api-part-pic'); f.append(pictureEl('chan-api-part-img', m.id, x.n, label), el('figcaption', 'chat-status-dim', label)); box.appendChild(f); continue; }

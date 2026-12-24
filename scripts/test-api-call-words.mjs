@@ -120,6 +120,10 @@ const bare = W.wordsOf(slack('chat.postMessage', { text: 'hi' }));
 ok(bare.text.zh === '发送 消息' && bare.object === null, 'no object in the request ⇒ the phrase without its 「（…）」', bare);
 const cm = C.cardModel({ id: 'api-g', status: 'pending', principal: { name: 'Odd jobs' }, at: 0, ...DEL });
 ok(gateOf(cm.head.what.text) && cm.head.what.text.zh === SAMPLES[0][1] && cm.head.object.short === `${DOC.slice(0, 8)}…`, 'the card model carries the generated phrase + the doc chip', cm.head);
+// row B-46db: a body's field in a title: a character that is not drawn as what it does stands as its code (raw, or spelled by an escape of the JSON)
+const oddName = 'fin\u202eance', oddWords = [W.wordsOf(slack('conversations.rename', { channel: 'C0\u202eFIX', name: oddName })), W.wordsOf(slack('conversations.create', { name: oddName })), W.wordsOf({ ...slack('conversations.create', {}), body: '{"name":"fin\\u202eance"}' }), W.wordsOf({ ...slack('conversations.history', {}), method: 'GET', body: null, query: [['channel', 'C0\u202eFIX']] })];
+ok(oddWords[0].params.name === 'fin⟦U+202E⟧ance' && oddWords[1].object.name === '#fin⟦U+202E⟧ance' && oddWords[2].object.name === '#fin⟦U+202E⟧ance' && !JSON.stringify(oddWords).includes('\u202e') && W.objectView({ kind: 'chat', id: 'C0\u202eFIXTURE1' }).short === 'C0…' && W.objectView({ kind: 'chat', id: 'x' }, { name: oddName }).name === 'fin⟦U+202E⟧ance', 'a reordering character in a name, an id or a store\'s name stands as its code in the title, and a short id never ends inside one', oddWords.map((x) => [x.params, x.object]));
+ok(W.describedOk({ key: 'send to {who}', params: { who: 'a\u202eb' } }) === null && !!W.describedOk({ key: 'send to {who}', params: { who: 'ab' } }), 'a describer\'s answer that holds one is not taken: the table speaks');
 const NET = /require\((['"])(https?|net|tls|undici)\1\)|\bfetch\(|XMLHttpRequest/;
 ok(verdictOf(['src/api-call-words.js', 'src/api-call-words.generated.js', 'scripts/gen-api-call-words.mjs'].every((f) => !NET.test(fs.readFileSync(path.join(ROOT, f), 'utf8')))), 'no network on this path: the words module, the table and the generator read files only');
 

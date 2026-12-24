@@ -19420,8 +19420,15 @@ export default {
   "run: rclone {command}": "运行 rclone {command}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "run: rclone {command}… (cut; the whole command is in Technical details)": "运行 rclone {command}…（已截断，完整命令见「技术细节」）",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "run: rclone {command}… (cut: {n} characters in all)": "运行 rclone {command}…（已截断，共 {n} 个字符）",   // row B-60d4 (lane bl-storage)
-  "The call is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.": "这次调用共 {n} 个字符，这里只显示前 {m} 个。完整内容在它的卡片上：对话里和发件箱里都能看到。",
-  "A line under “{fold}” is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.": "「{fold}」里有一行共 {n} 个字符，这里只显示前 {m} 个。完整内容在它的卡片上：对话里和发件箱里都能看到。",
+  "The request body is {n} bytes long; its first {m} characters stand here — the whole is under “{fold}”.": "请求正文共 {n} 字节，这里只显示前 {m} 个字符 — 完整正文在「{fold}」里。",   // row B-46db (lane bl-storage)
+  "This field is {n} bytes long — the whole is under “{fold}”.": "这个字段共 {n} 字节 — 完整内容在「{fold}」里。",
+  "This field is {n} bytes long; its first {m} characters stand here — the whole is under “{fold}”.": "这个字段共 {n} 字节，这里只显示前 {m} 个字符 — 完整内容在「{fold}」里。",
+  "Whole request body": "完整请求正文",
+  "Whole field": "完整字段",
+  "It could not be read right now. Close this and open it again to try once more.": "现在读取不了。请收起后再展开，重试一次。",
+  "The kept body is not the one this card was filed with, so it is not shown. Approving this card runs nothing.": "保存的正文与这张卡片提交时的不一致，因此不显示。批准这张卡片不会执行任何操作。",
+  "The call is {n} characters long; this item shows its first {m} — the whole is under “{fold}”.": "这次调用共 {n} 个字符，这里只显示前 {m} 个 — 完整内容在「{fold}」里。",
+  "A line of the call is {n} characters long — the whole of it is under “{fold}”.": "这次调用有一行共 {n} 个字符 — 完整的一行在「{fold}」里。",
   "Command: {command} — {n} characters here are masked because they look like a secret; ask the conversation that set the job up what they are before you allow it.": "命令：{command} —— 其中 {n} 个字符看起来像密钥，已遮盖；允许之前，请先问设置这个任务的对话它们是什么。",
   "Not shown": "未显示",
   "{n} characters, masked because they look like a secret. Ask the conversation that set the job up what they are before you allow it.": "{n} 个字符看起来像密钥，已遮盖。允许之前，请先问设置这个任务的对话它们是什么。",

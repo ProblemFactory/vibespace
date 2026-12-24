@@ -40,7 +40,8 @@ function fieldsOf(body) {
 }
 const queryOf = (p, k) => { const hit = (p.query || []).find((x) => Array.isArray(x) && x[0] === k); return hit ? String(hit[1]) : null; };
 const count = (...xs) => { for (const x of xs) { if (Array.isArray(x) && x.length) return x.length; if (typeof x === 'string' && x) return x.split(',').filter(Boolean).length; } return null; };
-const str = (x) => (typeof x === 'string' && x.trim() ? x.trim() : null);
+const seen = (s) => HC.revealHidden(String(s), { allowJoiners: true });   // row B-46db: a body's field in a title: a character that is not drawn stands as its code
+const str = (x) => (typeof x === 'string' && x.trim() ? seen(x.trim()) : null);
 
 /** THE HAND TABLE — calls whose words read the BODY; `words(match, fields, p)` → {key, params, object}, or null when the
  *  body lacks it (the generated row speaks then). Order matters (first hit). */
@@ -101,7 +102,7 @@ function generatedOf(v, method, path, b, p, gen) {
     const m = g.re.exec(path);
     if (!m) continue;
     const at = param ? g.names.indexOf(param) : -1;
-    const val = !param ? null : at >= 0 ? m[at + 1] : str(b[param]) || queryOf(p, param);
+    const val = !param ? null : at >= 0 ? m[at + 1] : str(b[param]) || str(queryOf(p, param));
     const text = {};
     for (const [i, lang] of ['en', 'zh', 'ja'].entries()) text[lang] = val ? gen.PHRASES[ph][i] : gen.PHRASES[ph][i].replace(/\s*(?:（\{object\}）|“\{object\}”)$/, '');
     return { row: `gen:${id}`, key: text.en, text, params: {}, object: val ? { kind, id: val } : null, sensitive: !!sens };
@@ -117,8 +118,8 @@ function lastSegment(path) {
   for (let i = segs.length - 1; i >= 0; i--) if (!idLike(segs[i])) return segs[i].slice(0, 40);
   return '/';
 }
-const shortId = (id) => { const s = String(id || ''); return s.length > SHORT_ID ? `${s.slice(0, SHORT_ID)}…` : s; };
-const capName = (s) => { const x = String(s || '').replace(/\s+/g, ' ').trim(); return x.length > OBJECT_NAME_MAX ? `${x.slice(0, OBJECT_NAME_MAX - 1)}…` : x; };
+const shortId = (id) => { const s = seen(id || ''); return s.length > SHORT_ID ? `${HC.headAt(s, SHORT_ID)}…` : s; };
+const capName = (s) => { const x = seen(String(s || '').replace(/\s+/g, ' ').trim()); return x.length > OBJECT_NAME_MAX ? `${HC.headAt(x, OBJECT_NAME_MAX - 1)}…` : x; };
 
 /** THE WORDS of one proposal record: {row, key, params, object, text?} — a hand row, else `gen:<id>` (its `text` =
  *  {en, zh, ja}), else `row` null = unknown (the vendor + last segment). */
@@ -188,7 +189,7 @@ function objectView(obj, { name = null, conv = null } = {}) {
 const DESCRIBED_ROW = 'described';
 /** a phrase's English with its params filled (the server's own text beside a notice's i18n key) */
 const fillWords = (s, params = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (params && params[k] !== undefined ? String(params[k]) : m));
-const plainStr = (v, max) => (typeof v === 'string' && v.length > 0 && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v) ? v : null);
+const plainStr = (v, max) => (typeof v === 'string' && v.length > 0 && v.length <= max && !/[\t\n]/.test(v) && !HC.hiddenCharsOf(v, { allowJoiners: true }).length ? v : null);
 function describedOk(w) {
   if (!w || typeof w !== 'object' || Array.isArray(w)) return null;
   const key = plainStr(w.key, 200);

@@ -47,6 +47,7 @@ import { decidedStamp, PERSON_DECIDES, closersOf, doorOf, isParkedAsk, isHidden,
 import { fieldWhole } from '../inbox-origin.js'; // PURE: batch 47's cure — only the AGENT's own ask (isAsk: via 'ask', vibespace-ask) has whole words; B-76dc: fieldWhole = the ONE answer every surface asks
 import { isSecretAsk, secretBoxEl } from './vault-paste-box.js'; // lane vault-paste-request: an agent's request for a secret — its masked paste box (kept across repaints, like the reply box)
 import { pressVerdict as settingPressVerdict, isProposable, isSettingChange, holdIsLive, PROPOSABLE } from '../ask-setting.js'; // PURE (CJS, lane setting-doors pick 2): an ask that PROPOSES one change of one setting — THE verdict the card draws (the hub judges it again)
+import { apiTechInItem } from './channel-api-card-view.js'; // row B-46db: a raw-API item's fold draws the call's own card when it is opened
 import { clockAt } from '../stash-summary.js'; // PURE: an instant in the viewer's zone (the product's one spelling — «22:00», «Sun 22:00»)
 
 /** "3min ago" / "2h ago" / a date — words by the caller's t(). */
@@ -405,15 +406,16 @@ const passkeyAskHtml = (i, t, detail) => {
 const apiCardOf = (i) => (i && i.action && i.action.type === 'channel-api-proposal' && i.card && i.card.kind === 'api-call' ? i.card : null);
 const apiChipHtml = (c, t) => (c && c.chip && c.chip.key ? `<span class="ut-api-chip">${escHtml(t(c.chip.key, c.chip.params || {}))}</span> ` : '');
 const apiFoldName = (t) => t('Technical details');
-const apiTechHtml = (c, t) => (c && Array.isArray(c.tech) && c.tech.length
-  ? `<details class="ut-detail-exp ut-api-tech" data-fold="tech"><summary>${escHtml(apiFoldName(t))}</summary><div class="ut-detail">${c.tech.map((l) => escHtml(String(l))).join('\n')}</div></details>` : '');
-/** row B-60d4: WHAT THE ITEM DOES NOT SHOW IS SAID, by number, above Approve and outside the fold, with the way to the whole (the call's own
- *  card draws every character of it: src/lib/channel-api-card-view.js). `cut` = src/channel-api-card.js itemLines. */
+const apiTechHtml = (c, t, id) => (c && Array.isArray(c.tech) && c.tech.length
+  ? `<details class="ut-detail-exp ut-api-tech" data-fold="tech" data-api="${escHtml(String(id || ''))}"><summary>${escHtml(apiFoldName(t))}</summary><div class="ut-detail">${c.tech.map((l) => escHtml(String(l))).join('\n')}</div></details>` : '');
+/** row B-60d4: WHAT THE ITEM DOES NOT CARRY IS SAID, by number, above Approve and outside the fold, with the way to the whole (the fold draws
+ *  every character of it when it is opened, row B-46db: src/lib/channel-api-card-view.js apiTechInItem). `cut` = src/channel-api-card.js itemLines. */
 const apiCutHtml = (c, t) => (c && Array.isArray(c.cut) ? c.cut : []).filter((x) => x && Number(x.n) > 0).map((x) => `<div class="ut-run-cut ut-api-cut">${escHtml(x.line === 0
-  ? t('The call is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.', { n: Number(x.n), m: Number(x.m) || 0 })
-  : t('A line under “{fold}” is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.', { fold: apiFoldName(t), n: Number(x.n), m: Number(x.m) || 0 }))}</div>`).join('');
+  ? t('The call is {n} characters long; this item shows its first {m} — the whole is under “{fold}”.', { n: Number(x.n), m: Number(x.m) || 0, fold: apiFoldName(t) })
+  : t('A line of the call is {n} characters long — the whole of it is under “{fold}”.', { n: Number(x.n), fold: apiFoldName(t) }))}</div>`).join('');
+const apiTechOf = (i, t) => apiTechHtml(apiCardOf(i), t, i && i.action && i.action.id);
 /** …the same two in the For-you window's pane (its title names the fold) → HTML, '' for any other item */
-export const apiMoreHtml = (i, t) => apiCutHtml(apiCardOf(i), t) + apiTechHtml(apiCardOf(i), t);
+export const apiMoreHtml = (i, t) => apiCutHtml(apiCardOf(i), t) + apiTechOf(i, t);
 /** lane browser-surfaces: a BROWSER PROMPT only the owner can answer (a kernel's surface — a sign-in, a certificate, a device…):
  *  its words above Approve (presses the prompt's one answer that needs no typing — the page's own label in the tooltip) and
  *  Reject (its refusal); a prompt that needs typing has no Approve — the live view answers it. */
@@ -426,7 +428,7 @@ const saveLoginAskHtml = (i, t, detail) => `<div class="ut-proposal-plan">${escH
   + `<button type="button" class="ut-act ut-action-proposal ut-proposal-approve" data-answer="approve" title="${escHtml(i.action.pending ? t('Promotes the pending password to current in the vault') : t('Saves it in the vault — conversations you allow can sign in with it; VibeSpace never hands them the password'))}">${escHtml(i.action.pending ? t('Confirm') : i.action.update ? t('Update') : t('Save'))}</button>`
   + `<button type="button" class="ut-act ut-action-proposal ut-proposal-reject" data-answer="reject">${escHtml(i.action.pending ? t('Discard') : t('Not now'))}</button></div>`;
 const proposalAskHtml = (i, t, detail) => (i && i.action && i.action.type === 'save-login' && /^sl-[0-9a-f]{8}$/.test(String(i.action.id || '')) ? saveLoginAskHtml(i, t, detail) : i && i.action && i.action.type === 'browser-surface' && i.action.id ? surfaceAskHtml(i, t, detail) : i && i.action && i.action.type === 'browser-proposal' && /^pk-[0-9a-f]{8}$/.test(String(i.action.id || '')) ? passkeyAskHtml(i, t, detail) : i && i.action && PROPOSAL_ACTIONS.includes(i.action.type)
-  ? `<div class="ut-proposal-plan">${apiChipHtml(apiCardOf(i), t)}${escHtml(detail || '')}</div>${apiCutHtml(apiCardOf(i), t)}${apiTechHtml(apiCardOf(i), t)}`
+  ? `<div class="ut-proposal-plan">${apiChipHtml(apiCardOf(i), t)}${escHtml(detail || '')}</div>${apiCutHtml(apiCardOf(i), t)}${apiTechOf(i, t)}`
     + (i.action.id ? `<div class="ut-exit-answer ut-proposal-answer"><button type="button" class="ut-act ut-action-proposal ut-proposal-approve" data-answer="approve" title="${escHtml(t(verbsOf(i.action.type) ? verbsOf(i.action.type).title : 'Runs exactly what this card says'))}">${decideIcon(i, 'check')}${escHtml(t(verbsOf(i.action.type) ? verbsOf(i.action.type).approve : 'Approve'))}</button><button type="button" class="ut-act ut-action-proposal ut-proposal-reject" data-answer="reject">${decideIcon(i, 'close')}${escHtml(verbsOf(i.action.type) ? t(verbsOf(i.action.type).reject) : PERSON_DECIDES.includes(i.action.type) ? t('Deny') : t('Reject'))}</button></div>` : '') : '');   // r6: a row's own verbs (THE registry's `verbs` — a held digest's Deliver / Discard)
 /** lane wake-approve-card: a decision only a person's click makes (a wake request) wears its verb's icon beside its word —
  *  Approve ✓ / Deny ✕, theme-coloured (currentColor); every other proposal's buttons stay words. */
@@ -1036,6 +1038,7 @@ export function renderRow(entry, ctx) {
   // the right third of every tall row for four buttons (owner 2026-09-25 screenshot)
   el.innerHTML = p.dot + `<div class="ut-body">${p.actions}${p.body}</div>`;
   if (!entry.resolved && isSecretAsk(entry.item)) el.querySelector(':scope > .ut-body').append(secretBoxEl(entry.item));   // lane vault-paste-request: the paste box (DOM nodes)
+  apiTechInItem(el);   // row B-46db
   el.dataset.sig = p.sig;
   stampDrawn(el, entry.item);   // r10866: what this paint drew
   if (p.deadline) armDeadlines(); // r7 addendum: the line counts down from now
@@ -1054,6 +1057,7 @@ export function patchRow(el, entry, ctx) {
     const detailOpen = !!el.querySelector(':scope > .ut-body > .ut-detail-exp[open]');
     const runOpen = !!el.querySelector('.ut-run-fold[open]'); // r7: an open «Technical details» stays open through a repaint
     const techOpen = !!el.querySelector('.ut-tech-fold[open]'); // closure B1: the door's fold too
+    const callOpen = el.querySelector('.ut-api-tech[open]'); // row B-46db: a call's fold a person reads is kept as it stands, its body read and open
     let body = el.querySelector(':scope > .ut-body');
     const box = body && body.querySelector(':scope > .ut-reply');
     // an open row keeps its box; a resolved row keeps it only while in use
@@ -1082,6 +1086,8 @@ export function patchRow(el, entry, ctx) {
     if (detailOpen) { const d = body.querySelector(':scope > .ut-detail-exp'); if (d) d.open = true; }
     if (runOpen) { const d = body.querySelector('.ut-run-fold'); if (d) d.open = true; }
     if (techOpen) { const d = body.querySelector('.ut-tech-fold'); if (d) d.open = true; }
+    if (callOpen) { const d = body.querySelector('.ut-api-tech'); if (d && d.dataset.api === callOpen.dataset.api) d.replaceWith(callOpen); }
+    apiTechInItem(el);
     // (lane key-instance-scope: a re-render keeps the owner's pick — r11: drawn from the item's pick, reachPickOf, never re-read off this copy)
     el.dataset.sig = p.sig;
   } else patchVolatile(el, p); // r14: the same row a minute on — its words in place, its buttons the same nodes (their press arm kept)

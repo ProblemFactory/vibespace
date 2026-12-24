@@ -26,7 +26,12 @@ function pureRows(C, tag = '') {
   const m = C.cardModel(base(), { now: T0 + H });
   R.pending = m.fate === 'pending' && m.actionable && m.outcome.key === 'Waiting for you · expires in {h} h' && m.outcome.params.h === 23;
   R.frozen = m.request.method === 'POST' && m.request.host === 'open.feishu.cn' && m.request.query === 'receive_id_type=chat_id' && m.headers[0] === 'Content-Type: application/json' && m.bodySha === 'e'.repeat(64) && m.bodyBytes === 7 && m.tier === 'write-ask';
-  R.body400 = C.cardModel(base({ body: 'y'.repeat(5000), bodyBytes: 5000 })).body.length === 2048 && C.cardModel(base({ body: '{"a":1}' })).body === '{\n  "a": 1\n}' && C.cardModel(base({ body: 'y'.repeat(5000) })).bodyMore === true;
+  const withBody = (body, o = {}) => C.cardModel(base({ body, ...o })), start = withBody('y'.repeat(4096), { bodyBytes: 5000, bodyCut: 4096 });
+  R.body400 = start.body.length === 4096 && start.bodyCut === 4096 && start.bodyBytes === 5000 && withBody('{"a":1}').body === '{\n  "a": 1\n}' && withBody('{"a":1}').bodyCut === 0 && start.sig !== withBody('y'.repeat(4096), { bodyBytes: 5000 }).sig;
+  // row B-46db: laid out from its OWN text — an equal key twice, a number longer than a number can hold, 1.0, an escape that spells a character nobody sees
+  const nest = '['.repeat(2000) + ']'.repeat(2000), list = `[${Array(30000).fill('0').join(',')}]`;
+  R.bodyOwn = withBody('{"to":"one","to":"two","id":12345678901234567890,"n":1.0,"e":{},"l":[ ],"s":"a\\u202eb \\u4f60"}').body === '{\n  "to": "one",\n  "to": "two",\n  "id": 12345678901234567890,\n  "n": 1.0,\n  "e": {},\n  "l": [],\n  "s": "a⟦U+202E⟧b 你"\n}' && withBody(nest).body === nest && withBody(list).body === list && withBody('{"a":1').body === '{"a":1';
+  R.queryOwn = C.cardModel(base({ query: [['text', 'hi&channel=C2'], ['a=b', '100%'], ['x', 'a=b+c']] })).address.endsWith('?text=hi%26channel=C2&a%3Db=100%25&x=a=b+c');
   R.alwaysNames = !!m.always && m.always.params.shape === 'POST open.feishu.cn/open-apis/im/v1/messages';
   R.sensitiveNoAlways = C.cardModel(base({ sensitive: 'DELETE', offersAlways: true })).always === null && !!C.cardModel(base({ sensitive: 'DELETE' })).sensitive;
   R.ran = C.cardModel(base({ status: 'ran', result: { status: 200, bytes: 1229 } })).outcome.key === 'Ran · {status} · {size}' && C.outcomeOf(base({ status: 'ran', result: { status: 200, bytes: 1229 } })).params.size === '1.2 KB';
@@ -44,7 +49,7 @@ function pureRows(C, tag = '') {
   R.sameWords = (() => { const p = base({ status: 'ran', result: { status: 200, bytes: 1229 } }); const f = C.resolvedFactOf(p).apiOutcome, o = C.cardModel(p).outcome; return f.key === o.key && JSON.stringify(f.params) === JSON.stringify(o.params); })();
   return R;
 }
-const WORDS = { owedWords: 'r11877 S4: the receipt message says the owed word when the card\'s line in the API log is not on disk yet — and nothing of it otherwise; a pending card has no receipt', pending: 'a pending card: Approve-able, says when it expires', frozen: 'the card shows the FROZEN request (method, host, path, query, headers, body size + sha256, tier)', body400: 'the 技术细节 fold shows the body pretty-printed up to 2 KB and says there is more', alwaysNames: '"always allow" names the shape it will allow (D2)', sensitiveNoAlways: 'a sensitive card has NO always-allow button, says why', ran: 'Ran · 200 · 1.2 KB', rejected: 'Rejected by you', expiredFate: 'the sweep\'s fates are named (expired / withdrawn)', decidedNotActionable: 'a decided card answers nothing', sig: 'the keyed sig changes iff a drawn word changes', sweep: 'sweep: 24 h unanswered ⇒ expired; account gone ⇒ withdrawn by name; decided untouched', forYou: 'ONE For-you item (origin channels): Approve names the proposal + its digest', receipts: 'the next-turn receipt says ran / rejected (by whom) / expired / withdrawn', sameWords: 'the resolved For-you row and the card say the SAME outcome' };
+const WORDS = { owedWords: 'r11877 S4: the receipt message says the owed word when the card\'s line in the API log is not on disk yet — and nothing of it otherwise; a pending card has no receipt', pending: 'a pending card: Approve-able, says when it expires', frozen: 'the card shows the FROZEN request (method, host, path, query, headers, body size + sha256, tier)', body400: 'the 技术细节 fold draws all of the body its record holds, JSON on lines; a body whose start alone stands there carries how much of it that is', bodyOwn: 'row B-46db: JSON is laid out from its own text: a key written twice stands twice, a long number and 1.0 as they are written, a character an escape spells that is not drawn as its code; a nest too deep to lay out, a list of too many lines and a text that is no JSON stand as they are written', queryOwn: 'a query\'s value that holds a sign of the address (another parameter, its end) stands as the address sends it', alwaysNames: '"always allow" names the shape it will allow (D2)', sensitiveNoAlways: 'a sensitive card has NO always-allow button, says why', ran: 'Ran · 200 · 1.2 KB', rejected: 'Rejected by you', expiredFate: 'the sweep\'s fates are named (expired / withdrawn)', decidedNotActionable: 'a decided card answers nothing', sig: 'the keyed sig changes iff a drawn word changes', sweep: 'sweep: 24 h unanswered ⇒ expired; account gone ⇒ withdrawn by name; decided untouched', forYou: 'ONE For-you item (origin channels): Approve names the proposal + its digest', receipts: 'the next-turn receipt says ran / rejected (by whom) / expired / withdrawn', sameWords: 'the resolved For-you row and the card say the SAME outcome' };
 
 console.log('① PURE card model (src/channel-api-card.js)');
 const C = require(path.join(ROOT, 'src/channel-api-card.js'));
@@ -236,7 +241,11 @@ const pm = (from, to, row) => { const f = mutant('src/channel-api-card.js', from
 pm("now - (Number(p.at) || 0) >= TTL_MS", 'false', 'sweep');
 pm('return text && owed ? `${text} ${RECEIPT_LOG_OWED}` : text;', 'return text;', 'owedWords');   // r11877 S4: the release's receipt (no owed word)
 pm('p.offersAlways && !p.sensitive && p.shape', 'p.offersAlways && p.shape', 'sensitiveNoAlways');
-pm("String(prettyBody(p.body)).slice(0, BODY_SHOWN)", 'String(prettyBody(p.body))', 'body400');
+pm('laidOut(s) || s, TEXT_MARKS', 's, TEXT_MARKS', 'body400');
+pm('  const tk = s.match(', '  return JSON.stringify(JSON.parse(s), null, 2);   /* MUTANT: the parse and its print */\n  const tk = s.match(', 'bodyOwn');
+pm(' || lines > BODY_LAID_LINES', '', 'bodyOwn');
+pm('inQuery(v, /[%&#]/g)', 'v', 'queryOwn');
+pm('return HC.revealHidden(laidOut(s) || s, TEXT_MARKS);', 'return laidOut(s) || s;', 'bodyOwn');
 pm("shown: p.digest || null", 'shown: null', 'forYou');
 const om = async (from, to, row) => { const f = mutant('src/server/channel-api-cards.js', from, to); ok(!!f && (await orchRows(harness(f)))[row] === false, `CONTROL: ${row} red without its rule`); };
 await om("userTodos.resolveAnswered([st.todoId], 'channel-api', C.resolvedFactOf(p));", '', 'decisionResolves');
