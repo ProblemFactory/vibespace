@@ -367,7 +367,9 @@ export function installPluginsUI(App) {
           }
           if (isTunnel && p.notEnded) {   // B-55ac: a Stop that did not end it (a press, or a settings change that restarts it) — said on the row while that program runs
             tone = 'warn';
-            const on = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: relayRefusalWords(p.notEnded) }); on.dataset.notEnded = p.notEnded.code;
+            const on = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: p.notEnded.anew   // r16997: a changed setting's own refusal, and one is started again once that program has ended: what happens by itself, and no press
+              ? t('The networking settings were changed, and Tailscale (pid {pid}) did not end for that: it runs on as before. There is nothing to press: once it has ended, VibeSpace starts it again, once, with the settings as they are then. If it stays, end it on this machine: «ps -p {pid} -o args» shows what it is, «sudo kill {pid}» asks it to end. To have it off, turn it off here.', { pid: p.notEnded.pid })
+              : relayRefusalWords(p.notEnded) }); on.dataset.notEnded = p.notEnded.code;
             if (p.notEnded.off) {   // r16499: a person's Off was refused and still stands; one press takes it back (the switch reads on, so its only press is another Off)
               const keep = document.createElement('button'); keep.className = 'mounts-btn'; keep.textContent = t('Keep it on');
               keep.onclick = (ev) => { ev.stopPropagation(); act(async () => { await api('enabled', { body: JSON.stringify({ enabled: true }) }); await api('start'); }); };

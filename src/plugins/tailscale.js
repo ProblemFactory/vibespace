@@ -81,6 +81,8 @@ const LACKS = {
   tunnel_no_device: 'kernel mode needs /dev/net/tun — this machine has none; use auto or userspace',
   tunnel_no_rights: 'kernel mode is started through sudo, which gave this hub no administrator rights without a typed password; use auto or userspace',
 };
+/** the refusal of a new start beside a Tailscale of the system, by its code: the journal names it. No lack of this machine, and no start that could not be made: nothing of it stands on the row */
+const OF_THE_SYSTEM = 'system_tailscale_runs';
 /** the first seconds of a start (r16499): one that ends within them is said on the row. Longer than a slow sudo takes to refuse */
 const FIRST_MS = 30000;
 
@@ -159,21 +161,28 @@ module.exports = {
     let later = null; // the program that an order did not end, while its end is still looked for → {pid, start, bootId, sent, form}: `sent` = it was signalled, `form` = what a changed setting's start brings back where it ends at once
     /** IT DID NOT END FOR THE ORDER, AND IS OVER LATER: it needed longer than the wait, or a person ended it by hand, as the row says. What its end was
      *  asked for is done then, in the line of orders (`act.late`): before, none ran, still wished on, and the row said nothing. One small read of
-     *  its own entry a second, until it is over or an order has ended it. This hub's own memory: a restart forgets it */
+     *  its own entry a second, until it is over or an order has ended it. This hub's own memory: a restart forgets it.
+     *  A START WAITS FOR A SECOND LOOK that finds it over, AN OFF DOES NOT (r16997): a Stop pressed in another VibeSpace of this home waits for the same end, looks ten
+     *  times a second and takes the number file away; and where both hubs' orders were given up, the one that holds the Off takes it away at its first look, before the
+     *  other one's second */
     const watchEnd = (id, over, sent) => {
       const same = later && later.pid === id.pid && later.start === id.start ? later : {}, gap = () => (Number(h.opts.tunnelLateMs) >= 0 ? Number(h.opts.tunnelLateMs) : 1000);   // 0 = never looked for
       const mine = later = { ...id, sent: sent || !!same.sent, form: same.form || null };
-      let dead = false;   // found over once before: a Stop pressed in another VibeSpace of this home waits for the same end, looks ten times a second and takes the number file away; it goes first
+      const offStands = () => { const run = h.peek().run; return !!off || (!!run && run.pid === mine.pid && run.start === mine.start && !!run.off); };
+      let dead = false;   // found over once before
       const look = () => { if (gap()) setTimeout(() => {
         if (later !== mine || !gap()) return;
         if (!over()) return look();
-        if (!dead) { dead = true; return look(); }
+        if (!dead && !offStands()) { dead = true; return look(); }
         later = null;
         const told = (what) => console.log(`[plugins] tailscale: the program that was to end is over now (pid ${mine.pid}): ${what}`);
         order('late', (n) => act.late(n, mine)).then(told, (e) => told(`the start behind it was refused: ${(e && e.code) || 'no code'}${e && e.why ? ' ' + e.why : ''}`)).then(() => h.notify());
       }, gap()).unref(); };
       look();
     };
+    /** the refused order is a changed setting's, its program is still looked at, and nothing says since that it is to stay off: one is started again once it has ended, and the row
+     *  says so in place of asking for another press (r16997) */
+    const anew = () => { const rec = h.peek(); return !off && !!notEnded && !!later && later.pid === notEnded.pid && later.pid === heldSetting && !!rec.desiredUp && rec.enabled !== false; };
     const refuseEnd = (code, pid) => { notEnded = { code, pid }; return Object.assign(new Error(NOT_ENDED[code](pid)), notEnded); };
     /** ends it: ONE soft signal by its identity, then waits until it is over — throws by name, and the caller forgets nothing */
     const endOurs = async (id, rec) => {
@@ -447,7 +456,7 @@ module.exports = {
         // (every restart of the hub makes one) would put a second program beside it and write its number over the living one's
         const ours = !!tsOurDaemonPid();
         if (ours || await stillAnswers()) { const rec0 = h.rec(); if (!rec0.desiredUp) { rec0.desiredUp = true; h.save(); } if (unmet && !unmet.back && !LACKS[unmet.code]) unmet = null; applyDns('start'); return { running: true, ...(ours ? {} : { unread: true }) }; }
-        if (foreign && !beside) throw new Error('a system tailscaled is already running — this machine is managed outside VibeSpace');   // ours is asked first (r16272)
+        if (foreign && !beside) throw Object.assign(new Error('a system tailscaled is already running — this machine is managed outside VibeSpace'), { code: OF_THE_SYSTEM });   // ours is asked first (r16272)
         const daemon = await tsBinNow('tailscaled');
         if (!daemon) throw lacking('tunnel_no_program');
         // the socket-path census (src/sock-path.js, lane-pairing ④): tailscaled's socket lives under the plugin root —
@@ -492,7 +501,7 @@ module.exports = {
       async start(what) {
         const was = newest;
         try { return await act.go(what); } catch (e) {
-          if (newest !== was || !e.code || LACKS[e.code]) throw e;
+          if (newest !== was || !e.code || e.code === OF_THE_SYSTEM || LACKS[e.code]) throw e;
           unmet = { code: 'tunnel_not_started', why: String(e.code) };
           throw Object.assign(new Error(`tailscaled could not be started (${e.code})`), unmet);
         }
@@ -559,12 +568,13 @@ module.exports = {
       /** the program that an order did not end (`mine`) is over now. A person's Off that still stands is done: nothing is signalled for it, for one that
        *  runs by now is another VibeSpace's. Else, where it is still wished on, one is started in the setting that stands now: the changed one it was to
        *  end for, or the same after «Keep it on». Only while the number file still names it: a Stop that ended it, in another VibeSpace of this home,
-       *  took the file away → what was done, for the journal */
+       *  took the file away. `elsewhere`: the last refusal was another program's, started since: an Off that stands was refused there, it is that one's by now and
+       *  stays, also where that program's start could not be read and no record names it (r16997) → what was done, for the journal */
       async late(n, mine) {
         const left = () => { try { return Number(fs.readFileSync(tsPidFile(), 'utf-8').trim()) === mine.pid; } catch { return false; } };
-        const one = !!tsOurDaemonPid() || await stillAnswers(), run = h.peek().run, its = !!run && run.pid === mine.pid && run.start === mine.start;
-        if (notEnded && notEnded.pid === mine.pid) notEnded = null;
-        if (off || (its && run.off)) {
+        const one = !!tsOurDaemonPid() || await stillAnswers(), run = h.peek().run, its = !!run && run.pid === mine.pid && run.start === mine.start, elsewhere = !!notEnded && notEnded.pid !== mine.pid && (!!notEnded.pid || one);   // refused with no number named (this machine hid it): another's only while one runs
+        if (notEnded && (notEnded.pid === mine.pid || (!notEnded.pid && !one))) notEnded = null;
+        if (!elsewhere && (off || (its && run.off))) {
           const rec = h.rec();
           if (its) delete rec.run;
           rec.desiredUp = false; h.save();
@@ -620,7 +630,7 @@ module.exports = {
       start() {
         const taken = !!off, run = h.peek().run; if (run && run.off) { delete run.off; h.save(); }   // at the press: a restart of the hub before its turn finds the last press too
         return order('start', () => act.start().then((r) => { if (r.running && later && !later.sent && later.pid !== heldSetting) later = null;   // nothing was signalled, and no setting waits for its end: there is nothing to do behind it any more
-          if (taken && r.running && notEnded) { if (notEnded.pid !== heldSetting) notEnded = null; h.notify(); } return r; }).catch((e) => { if (e && e.code && unmet) { h.rec().desiredUp = true; h.save(); h.notify(); } throw e; }));
+          if (taken && r.running && notEnded) { if (notEnded.pid !== heldSetting) notEnded = null; h.notify(); } return r; }).catch((e) => { if (e && e.code && e.code !== OF_THE_SYSTEM && unmet) { h.rec().desiredUp = true; h.save(); h.notify(); } throw e; }));
       },
 
       // boot: enabled + desiredUp ⇒ start (the manager's default rule); a daemon of OURS that outlived the server (a
@@ -680,7 +690,7 @@ module.exports = {
        *  read fresh; before the first one, what the files say, `checking: true` */
       status() {
         const rec = h.peek(), only = rec.run && rec.run.only ? rec.run.pid : null;
-        const rows = { desiredUp: !!rec.desiredUp, modePref: h.setting('mode') || 'auto', upFlags: h.setting('upFlags') || '', socksPort: SOCKS_PORT, ...(notEnded && (notEnded.pid ? notEnded.pid === tsOurDaemonPid() : !!(kept && kept.unread)) ? { notEnded: { ...notEnded, ...(off ? { off: true } : {}) } } : {}), ...lackNow(), ...(only && only === tsOurDaemonPid() ? { startOnly: { pid: only } } : {}), ...(inst.refusal() ? { installRefused: inst.refusal() } : {}) };   // 主开发 r15540: why the last install was refused — a code, the page words it
+        const rows = { desiredUp: !!rec.desiredUp, modePref: h.setting('mode') || 'auto', upFlags: h.setting('upFlags') || '', socksPort: SOCKS_PORT, ...(notEnded && (notEnded.pid ? notEnded.pid === tsOurDaemonPid() : !!(kept && kept.unread)) ? { notEnded: { ...notEnded, ...(off ? { off: true } : {}), ...(anew() ? { anew: true } : {}) } } : {}), ...lackNow(), ...(only && only === tsOurDaemonPid() ? { startOnly: { pid: only } } : {}), ...(inst.refusal() ? { installRefused: inst.refusal() } : {}) };   // 主开发 r15540: why the last install was refused — a code, the page words it
         if (kept) return { ...kept, ...rows };
         const pid = tsOurDaemonPid();
         return { installed: !!tsBin('tailscaled'), tunAvailable: fs.existsSync('/dev/net/tun'), ...rows, running: !!pid, mode: pid ? (rec.mode || 'userspace') : (rec.mode || null), checking: true };

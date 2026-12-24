@@ -5,7 +5,8 @@
 // ended.
 //   ① a person's Off has the last word: refused, then a setting is changed (the row says that it stands, until a Start takes it back); asked
 //      while the hub's own start still looks for its program
-//   ② a Start pressed while a changed setting ends ours beside a foreign one: ours comes back in the new setting, and the Start says so
+//   ② a Start pressed while a changed setting ends ours beside a foreign one: ours comes back in the new setting, and the Start says so; a Start that is refused
+//     beside a foreign one is no wish
 //   ③ an end that is no failed start (test-tailscale-first-seconds): one this hub ordered, one somebody asked for, one after the first seconds; and one
 //      that is, though a Stop was refused before it
 // Every «while» below is held open by a flag the leg itself takes away, never by a time.
@@ -22,7 +23,7 @@ const ok = (name, cond, detail) => {
   if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean`);
   if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}${detail !== undefined ? ' — ' + JSON.stringify(detail) : ''}`); }
 };
-const { REPO, REAL, LOG, LONG, linesOf, daemons, runs, flag, NOT_OURS, box, onPath, copy, manager, waits, change, settled, exits, recOf, said, journal, notInForce, leg, times, started, tally, born, stranger, WORDS, rowOf, ended, after } = tailscaleBox({ name: 'tailscale-wish', ok });
+const { REPO, REAL, LOG, LONG, linesOf, daemons, runs, flag, NOT_OURS, box, onPath, copy, manager, waits, change, settled, exits, recOf, said, journal, notInForce, leg, times, started, tally, born, stranger, WORDS, rowOf, ended, after, listing } = tailscaleBox({ name: 'tailscale-wish', ok });
 
 const terms = () => linesOf('terms.log').length;
 const BRIEF = 80;   // how long an Off waits here that is to be refused: the program is held for as long as its leg says, so the shortest bound judges the same
@@ -133,7 +134,7 @@ console.log('① a person\'s Off has the last word');
   ok('… then a changed setting: the program is ended and NOTHING is started, off is what is kept', r.terms === 2 && r.over === true && r.starts === 1 && r.wanted === false && !!r.after.out && r.after.out.stopped === true && r.told === 0, r);
   const on = await refusedOffLeg(REAL, { on: true });
   ok('… the row says that this Off still stands, until a Start takes it back: then it says nothing of it', !!r.rowOff && r.rowOff.code === 'tunnel_still_running' && r.rowOff.off === true && !!r.rowOn && r.rowOn.off === true && !!on.rowOff && on.rowOff.off === true && on.rowOn === null, { r, on });
-  const cs = await refusedOffLeg(copy('off-unsaid', ['...(off ? { off: true } : {})', ''], ['if (taken && r.running && notEnded)', 'if (false)']), { on: true });
+  const cs = await refusedOffLeg(copy('off-unsaid', ['...(off ? { off: true } : {}), ', ''], ['if (taken && r.running && notEnded)', 'if (false)']), { on: true });
   ok('RED CONTROL: a copy that says neither leaves the refusal standing, and not whose it is', !!cs.rowOff && cs.rowOff.off === undefined && !!cs.rowOn, cs);
   for (const first of [false, true]) {
     const ks = await keptOverSettingLeg(REAL, first), ck = await keptOverSettingLeg(copy(`any-cleared-${first}`, ['if (notEnded.pid !== heldSetting) notEnded = null;', 'notEnded = null;']), first);
@@ -194,6 +195,17 @@ console.log('② a Start behind a changed setting, beside a foreign one');
   ok('ours comes back once, in the new setting, and the Start says that it runs; the foreign one runs on', !!r.start && !!r.start.out && r.start.out.running === true && r.starts === 2 && r.over === true && r.beside === 0 && r.run.length === 1 && !r.last.includes('--tun=userspace-networking') && r.wanted === true && r.other === true && r.told === 0, r);
   const c = await startBehindLeg(copy('later-press', ['if (off) off = 0; else await act.start({', 'if (off) off = 0; else if (asks <= n) await act.start({']));
   ok('RED CONTROL: a copy that leaves the start to any later press has it refused by the foreign one, and nothing runs', !!c.start && !c.start.out && c.starts === 1 && c.run.length === 0 && c.over === true, c);
+}
+
+{
+  /** off here; another VibeSpace of this home runs one, and a setting is chosen that this machine cannot meet. That one stops it, one of the system comes, and Start is pressed */
+  const noWishLeg = (def) => leg('②', async () => {
+    box(0, () => false); const there = manager(def), pm = manager(def); await started(there); change(pm, 'kernel'); await settled(pm); const lack = (rowOf(pm) || {}).code || null;
+    await said(() => there.stop('tailscale')); listing(stranger('/var/lib/another').pid); return { lack, press: await said(() => pm.start('tailscale')), wanted: recOf(pm).desiredUp === true, ...tally() };
+  });
+  const w = await noWishLeg(REAL), cw = await noWishLeg(copy('any-refusal', [' && e.code !== OF_THE_SYSTEM && unmet)', ' && unmet)'])), refusedThere = (r) => r.lack === 'tunnel_no_device' && r.press.code === 'system_tailscale_runs' && r.starts === 1 && r.run.length === 0;
+  ok('a Start refused beside a Tailscale of the system is no wish to have ours on, also where the row says what an older setting lacked', refusedThere(w) && w.wanted === false, w);
+  ok('RED CONTROL: a copy that takes every refusal for a lack writes the wish', refusedThere(cw) && cw.wanted === true, cw);
 }
 
 console.log('③ an end that is no failed start');

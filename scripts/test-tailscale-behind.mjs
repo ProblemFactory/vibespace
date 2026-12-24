@@ -39,13 +39,15 @@ const threadLeg = (def, { first = false, red = false } = {}) => leg('①', async
   return { served, still, mid, terms, ...tally(), wanted: recOf(pm).desiredUp, card: await running(pm), row: (pm.status('tailscale').notEnded || {}).code || null };
 });
 /** somebody else killed the program: its first thread is dead and its arguments read as nothing, its other threads still hold the socket. Then Start or Stop is
- *  pressed, or the card is read (`what`); `lastMs` = how long those threads are waited for; `red` = it is answered while they still run: a copy that does not wait for the last one,
+ *  pressed, or the card is read (`what`; 'given-up' = a reading that is given up in the middle of that wait); `lastMs` = how long those threads are waited for; `red` = it is answered while they still run: a copy that does not wait for the last one,
  *  or a bound that ran out (two seconds is no answer) */
 const dyingLeg = (def, what, { red = false, lastMs = 0 } = {}) => leg('①', async () => {
   flag('serves', true); box(0); const pm = manager(def, { lastMs }), s = await started(pm), pid = s.daemon.pid, served = await serves(), asks = () => linesOf('sudo.log').length;
   OPTS.get(pm).own.notify = () => { }; await running(pm); const asked = asks();   // no other reading is on its way: the next line there is this leg's own
-  PLANTED.set(pid, []); STATS.set(pid, asDead); let answered = false; const press = said(() => (what === 'card' ? running(pm) : pm[what]('tailscale'))).then((r) => { answered = true; return r; });
-  if (what === 'card') await until(() => asks() > asked);   // what a reading asks of sudo stands before what it asks of the socket
+  const up1 = new AbortController(), givenUp = what === 'given-up', reading = () => (givenUp ? pm._verb('tailscale', 'statusAsync')({ signal: up1.signal }) : running(pm)); let looks = 0;
+  PLANTED.set(pid, []); STATS.set(pid, (is) => { looks++; return asDead(is); }); let answered = false; const press = said(() => (givenUp || what === 'card' ? reading() : pm[what]('tailscale'))).then((r) => { answered = true; return r; });
+  if (givenUp || what === 'card') await until(() => asks() > asked);   // what a reading asks of sudo stands before what it asks of the socket
+  if (givenUp) { const from = looks; await until(() => looks > from + 4); up1.abort(); }   // it is in that wait: nothing else reads the entry again and again
   await (red ? Promise.race([press, sleep(2000)]) : sleep(250)); const still = await taken(), early = answered;
   kill(s.daemon);
   const r = await press; await until(() => exits.length > 0); if (tally().starts > 1) await up(2);
@@ -88,6 +90,9 @@ console.log('① a start right behind an end');
   const r = await dyingLeg(REAL, 'card'), cr = await dyingLeg(NO_WAIT, 'card', { red: true });
   ok('… the card read then says off, behind that end', r.served && r.still && !r.early && r.press.out === false, r);
   ok('RED CONTROL: the copy that does not wait shows it on', cr.served && cr.still && cr.press.out === true, cr);
+  const g = await dyingLeg(REAL, 'given-up'), cg = await dyingLeg(copy('waits-on', ['while (dying() && !gone() && Date.now() < until)', 'while (dying() && Date.now() < until)']), 'given-up');
+  ok('… a reading that is given up meanwhile waits no more, and answers nothing', g.served && g.still && g.early && !g.press.out && g.starts === 1, g);
+  ok('RED CONTROL: a copy that does not ask whether it was given up waits on', cg.served && cg.still && !cg.early, cg);
 }
 
 console.log('② a DNS word behind an older one');

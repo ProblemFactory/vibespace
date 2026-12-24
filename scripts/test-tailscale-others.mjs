@@ -1,20 +1,22 @@
 #!/usr/bin/env node
 // B-55ac (lane bl-tests-a): A TAILSCALE ENDS LATE, AND THE HUB IS NOT ALONE. What an end was asked for is done once it is over (test-tailscale-late); a program that
 // another VibeSpace of this home has started since, a Stop pressed there and a Tailscale of the system are left as they are.
-//   ① another VibeSpace of this home (both share one folder and one program): it has started one meanwhile, or its Stop ended this one
+//   ① another VibeSpace of this home (both share one folder and one program): it has started one meanwhile, or its Stop ended this one; an Off
+//     pressed here on the one it started (both given up, a changed setting here and an Off there: test-tailscale-late)
 //   ② a Tailscale of the system: one that came since is not joined by ours, one that ran beside ours all along hinders nothing; what the machine's
 //     listing names is one only while it runs, or where that cannot be read
 // Every «meanwhile» is held open by a flag, or by what the leg itself says of a program's entry. The box, its stand-ins and its limit by name: scripts/lib/tailscale-box.mjs.
 // Run: node scripts/test-tailscale-others.mjs   (in-process: a scratch HOME, stand-in programs, no network)
 import fs from 'node:fs';
 import './scratch.mjs';   // §113's order: the first import after node's own
+import { PI } from './lib/ends-by-identity.mjs';
 import { tailscaleBox, until } from './lib/tailscale-box.mjs';
 let pass = 0, fail = 0;
 const ok = (name, cond, detail) => {
   if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean`);
   if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}${detail !== undefined ? ' — ' + JSON.stringify(detail) : ''}`); }
 };
-const { REAL, LONG, PROXY, PIDFILE, OPTS, journal, rowOf, linesOf, runs, flag, pidNow, PLANTED, STATS, asDead, exits, box, copy, manager, waits, change, settled, recOf, said, leg, times, started, tally, stranger, up, closed, running, word, listing, refused } = tailscaleBox({ name: 'tailscale-others', ok });
+const { REAL, LONG, PROXY, PIDFILE, OPTS, journal, rowOf, linesOf, runs, flag, pidNow, PLANTED, STATS, asDead, exits, box, copy, manager, waits, change, settled, recOf, said, leg, times, started, tally, stranger, up, closed, running, word, listing, refused, startWas } = tailscaleBox({ name: 'tailscale-others', ok });
 
 /** the program is over, and for this hub it still runs until the leg says otherwise → what says it: `at` is called at the hub's first look that finds it over */
 const heldEntry = async (s, at = () => { }) => {
@@ -46,6 +48,18 @@ const slowThereLeg = (def, { red = false } = {}) => leg('①', async () => {
   if (red) { await until(() => tally().starts > 1); taken(); } await until(() => word() !== '');
   return { code, word: word(), starts: tally().starts };
 });
+/** a changed setting was refused here, its program is over, and another VibeSpace of this home has started one: Off is pressed on that one here, and is refused as well. What was to be done
+ *  behind the first one's end stands in the line behind that Off; then a setting is changed. `unread` = that one's start cannot be read at the press: it is refused at once, and no record names it */
+const offThereLeg = (def, { unread = false } = {}) => leg('①', async () => {
+  let given = false, inTime = null; const { pm, s, code } = await refused(def), entry = await heldEntry(s, () => { inTime = !given; }); flag('holds', true);
+  const other = await started(manager(def)), terms = () => linesOf('terms.log').length, was = terms(); waits(pm, 150); if (unread) PI.startTokenOf = (pid) => (pid === other.daemon.pid ? { token: '', unread: true } : startWas(pid));
+  const off = said(() => pm.stop('tailscale')).then((r) => { given = true; return r; }); if (unread) { await off; PI.startTokenOf = startWas; }
+  entry.goes();   // in the turn of that press: the look at the first one is due before that Off's wait is over, and one process keeps the order of its own times
+  const press = await off; await until(() => word() !== ''); OPTS.get(pm).own.opts.tunnelLateMs = 0; if (!unread) await until(() => terms() > was);
+  const met = { code, inTime, press, other: other.daemon.pid, word: word(), row: pm.status('tailscale').notEnded || null }, before = terms();
+  waits(pm, LONG); change(pm, 'userspace'); await until(() => terms() > before); flag('holds', false); await settled(pm); if (tally().starts > 2) await up(3);
+  return { ...met, ...tally(), wanted: recOf(pm).desiredUp };
+});
 /** how often the hub tried to bring back what ran before, and could not */
 const notBack = () => journal.filter((l) => l.includes('it is not started again as it ran before')).length;
 /** what the listing names from then on: 'since' = one of the system that came after this hub's last look at it, 'before' = one that ran beside ours all along. `lacks` =
@@ -56,7 +70,7 @@ const systemLeg = (def, list, { lacks = false } = {}) => leg('②', async () => 
   const lack = (pm.status('tailscale').notInForce || {}).code || null; if (list === 'before') listing(other.pid, s.daemon.pid);
   OPTS.get(pm).own.notify = () => { }; await running(pm);   // the last look at the listing: a start has the card read again a second and a half behind it, and no such reading comes between
   if (list === 'since') listing(other.pid); await over(); await until(() => word() !== ''); if (word() === AGAIN) await up(2);
-  const met = { code, lack, word: word(), ...tally(), tried: notBack(), card: await running(pm) };
+  const met = { code, lack, word: word(), row: (rowOf(pm) || {}).code || null, ...tally(), tried: notBack(), card: await running(pm) };
   if (lacks) { flag('pgrep.out', false); box(0); change(pm, 'userspace'); await settled(pm); }
   return { ...met, all: await closed(pm) };
 });
@@ -90,14 +104,23 @@ console.log('① another VibeSpace of this home');
   ok('RED CONTROL: a copy that does not read the number file starts one over that Stop', !!ct.stop.out && ct.starts === 2, ct);
   const w = await slowThereLeg(REAL);
   ok('… also where that Stop takes the number file away only behind this hub\'s first look: a second one is waited for', w.code === GIVEN_UP && w.word === 'none is started' && w.starts === 1, w);
-  const cw = await slowThereLeg(copy('one-look', ['if (!dead) { dead = true; return look(); }', '']), { red: true });
+  const cw = await slowThereLeg(copy('one-look', ['if (!dead && !offStands()) { dead = true; return look(); }', '']), { red: true });
   ok('RED CONTROL: a copy that goes by one look starts one over that Stop', cw.word === AGAIN && cw.starts === 2, cw);
+
+  const refusedThere = (q, unread = false) => q.code === GIVEN_UP && q.inTime === !unread && !!q.press && q.press.code === (unread ? 'tunnel_birth_unknown' : GIVEN_UP), stays = (q) => q.word === 'another one runs already' && !!q.row && q.row.pid === q.other && q.row.off === true && !q.row.anew && q.starts === 2 && q.run.length === 0 && q.wanted === false;
+  const lost = (q) => q.word === 'it is off here, and another one runs' && !!q.row && !q.row.off && q.starts === 3 && q.run.length === 1, RULE = 'if (!elsewhere && (off || (its && run.off))) {', ANY = 'if (off || (its && run.off)) {';
+  const e = await offThereLeg(REAL), ce = await offThereLeg(copy('any-off', [RULE, ANY]));
+  ok('it has started one meanwhile, and an Off pressed on that one here was refused: the first one\'s end leaves that Off alone, the row still says it, and a setting changed after it ends that one and starts nothing', refusedThere(e) && stays(e), e);
+  ok('RED CONTROL: a copy that takes any Off for the first one\'s throws it away, and the next changed setting starts one over it', refusedThere(ce) && lost(ce), ce);
+  const f = await offThereLeg(REAL, { unread: true }), cf = await offThereLeg(copy('off-by-record', ['elsewhere = !!notEnded && notEnded.pid !== mine.pid && (!!notEnded.pid || one);', 'elsewhere = !!run && !its && !!run.off;']), { unread: true });
+  ok('… the same where that one\'s start could not be read at the press, and no record names it', refusedThere(f, true) && stays(f), f);
+  ok('RED CONTROL: a copy that goes by the record throws that Off away', refusedThere(cf, true) && lost(cf), cf);
 }
 
 console.log('② a Tailscale of the system');
 {
   const f = await systemLeg(REAL, 'since');
-  ok('it came since: ours is not started beside it, and the card shows that one', f.code === GIVEN_UP && f.word.startsWith('the start behind it was refused') && f.starts === 1 && f.run.length === 0 && f.card === true, f);
+  ok('it came since: ours is not started beside it, the journal says why by its code, and the card shows that one', f.code === GIVEN_UP && f.word === 'the start behind it was refused: system_tailscale_runs' && f.row === null && f.starts === 1 && f.run.length === 0 && f.card === true, f);
   const cf = await systemLeg(copy('beside-any', ['await act.start({ beside, wished, back: form });', 'await act.start({ beside: true, wished, back: form });']), 'since');
   ok('RED CONTROL: a copy that asks for none starts ours beside it', cf.word === AGAIN && cf.starts === 2 && cf.run.length === 1, cf);
   const b = await systemLeg(REAL, 'before');
@@ -105,7 +128,7 @@ console.log('② a Tailscale of the system');
   const cb = await systemLeg(copy('beside-none', ['await act.start({ beside, wished, back: form });', 'await act.start({ beside: false, wished, back: form });']), 'before');
   ok('RED CONTROL: a copy that does not know it starts none', cb.starts === 1 && cb.run.length === 0, cb);
   const l = await systemLeg(REAL, 'since', { lacks: true });
-  ok('it came since, and an older setting could not be met on this machine: that is no word of this start, and nothing is to come back for it', l.code === GIVEN_UP && l.lack === 'tunnel_no_device' && l.word.startsWith('the start behind it was refused') && l.starts === 1 && l.run.length === 0 && l.tried === 0, l);
+  ok('it came since, and an older setting could not be met on this machine: that is no word of this start, and nothing is to come back for it', l.code === GIVEN_UP && l.lack === 'tunnel_no_device' && l.word === 'the start behind it was refused: system_tailscale_runs' && l.row === l.lack && l.starts === 1 && l.run.length === 0 && l.tried === 0, l);
   ok('… and once that one is gone, the next setting that can be met starts ours', l.all === 2, l);
   const cl = await systemLeg(copy('old-lack', ['const own = unmet !== lack && unmet;', 'const own = unmet;']), 'since', { lacks: true });
   ok('RED CONTROL: a copy that takes the older lack for this start\'s own tries to bring one back', cl.lack === 'tunnel_no_device' && cl.starts === 1 && cl.tried === 1, cl);
@@ -119,7 +142,7 @@ console.log('② a Tailscale of the system');
   const SKIP = "if (st === null || (st && st[0] === 'Z')) continue;", free = (r) => !!r.press.out && r.press.out.starting === true && r.starts === 1, taken = (r) => String(r.press.words).startsWith('a system tailscaled is already running') && r.starts === 0;
   const g = await listedLeg(REAL, 'gone'), d = await listedLeg(REAL, 'dead'), u = await listedLeg(REAL, 'unread');
   ok('a number of the listing that is over since, or dead and collected by nobody, is no Tailscale of the system: a Start is made', free(g) && free(d), { g, d });
-  ok('… one whose entry cannot be read counts as one: the Start is refused by its name, and the card shows it', taken(u) && u.card === true, u);
+  ok('… one whose entry cannot be read counts as one: the Start is refused by its name, and the card shows it', taken(u) && u.press.code === 'system_tailscale_runs' && u.card === true, u);
   const cg = await listedLeg(copy('gone-counts', [SKIP, "if (st && st[0] === 'Z') continue;"]), 'gone'), cd = await listedLeg(copy('dead-counts', [SKIP, 'if (st === null) continue;']), 'dead');
   ok('RED CONTROL: copies that leave out the one or the other refuse that Start', taken(cg) && taken(cd), { cg, cd });
   const cu = await listedLeg(copy('unread-breaks', [SKIP, "if (st === null || st[0] === 'Z') continue;"]), 'unread');
