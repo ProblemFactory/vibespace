@@ -224,9 +224,9 @@ async function stopHub(h, sig = 'SIGTERM', waitMs = 30000) {
  *  and one that the harness ended at its bound is said so (at 2 600 ms a call a hub still at its writes was cut at 60 s and read as «under
  *  250 ms, nothing left»): what was left is not known in either. Every scene here stops a hub that owes a write, so its line is asked */
 const alive = (h) => { try { process.kill(h.hub, 0); return true; } catch { return false; } };
-const exitSaid = (h, line, ms) => line || (h.byItself ? `(NO EXIT LINE: the hub was gone ${(ms / 1000).toFixed(1)} s after the stop was asked and said nothing of its exit — what was left is not known)` : `(NO EXIT LINE: the hub had not ended ${(ms / 1000).toFixed(1)} s after the stop was asked and THE HARNESS ENDED IT there — what was left is not known)`);
+const exitSaid = (h, line, ms) => line || (h.byItself ? `(NO EXIT LINE: the hub was gone ${(ms / 1000).toFixed(1)} s after the stop was asked, with no line «exit: N stores written» — what was left is not known)` : `(NO EXIT LINE: the hub had not ended ${(ms / 1000).toFixed(1)} s after the stop was asked and THE HARNESS ENDED IT there — what was left is not known)`);
 /** what the exit waited for, in the hub's own words: «<store> <seconds> s» */
-const exitWaits = (log) => [...String(log).matchAll(/WAITED ([\d.]+) s on (\S+?)(?:\.write)?'s write \(the exit\)/g)].map((m) => `${m[2]} ${m[1]} s`);
+const exitWaits = (log) => [...String(log).matchAll(/WAITED ([\d.]+) s on (\S+?)(?:\.write)?'s write \(the exit[;)]/g)].map((m) => `${m[2]} ${m[1]} s`);
 // 主开发 r17149 — WHAT A FRESH HUB's START STILL OWES THE INDEX. Its first complete listing of the Agents account finds none of the seed's
 // conversations in the roster and marks each as no longer listed: one change of every row, past the journal's 8 MB bound, so ONE WHOLE WRITE of
 // index.json (the journal's law 4). The listing waits for that write and only then keeps in adapters.json that it is complete. A hub killed
@@ -241,7 +241,18 @@ const owedIndex = async (h, since) => {
   const row = sl.writer.find((x) => /channels\/index\.json$/.test(x.file)) || null, owed = !!row && (row.inflight || row.dirty);
   return { owed, row, words: !owed ? 'nothing was owed for index.json' : row.inflight ? 'the whole write of index.json was in flight' : `the whole write of index.json was owed for ${(row.oldestAgeMs / 1000).toFixed(1)} s and not begun` };
 };
-/** THE START'S OWN WORK IS ON DISK, bounded: every one-time step the hub's log says it began stands in migrations.json, the Agents account's
+/** WHAT THE HUB'S OWN LOG SAYS OF ITS ONE-TIME STEPS → { began: [id], missing: [words] } (主开发 r17164). The runner says «<id> ✓ (stepped)»
+ *  BEHIND the durable write of the ledger it was handed (src/migration-runner.js), so a step is on disk where that line stands, and no ledger
+ *  is known by name here: migrations.json holds most, the channels engine keeps one of its own (channels/files-moved.json). A ledger whose
+ *  write FAILED is said on the line right before that ✓, and is no end */
+const stepsOf = (log) => {
+  const began = [...new Set([...log.matchAll(/^\[migrate\] (\S+) started \(stepped/gm)].map((m) => m[1]))], landed = new Map();
+  for (const m of log.matchAll(/^(\[migrate\] ledger write failed[^\n]*\n)?\[migrate\] (\S+) ✓ \(stepped\)/gm)) landed.set(m[2], !m[1]);
+  const threw = new Set([...log.matchAll(/^\[migrate\] (\S+) FAILED /gm)].map((m) => m[1]));
+  const missing = began.filter((id) => landed.get(id) !== true).map((id) => (landed.has(id) ? `the step ${id} ended and the write of its ledger FAILED` : threw.has(id) ? `the step ${id} FAILED` : `the step ${id} began and has not ended`));
+  return { began, missing: began.length ? missing : ['no one-time step was read in the hub\'s log'] };
+};
+/** THE START'S OWN WORK IS ON DISK, bounded: every one-time step the hub's log says it began has ended behind its ledger, the Agents account's
  *  listing is kept as complete in adapters.json (written only after index.json), and nothing is owed for index.json. Past the bound NOT FORMED,
  *  what is missing by name; a hub that is GONE meanwhile is `dead`, a red of its leg and never a skip. `index: false` = the first two alone
  *  (a busy index is owed most of the time) */
@@ -250,9 +261,9 @@ const startDone = async (h, { boundMs = 180000, index = true } = {}) => {
   const t0 = Date.now(); let began = [], miss = [];
   do {
     const owed = index ? await owedIndex(h, Date.now()) : { owed: false };
-    began = [...new Set([...fs.readFileSync(h.logf, 'utf8').matchAll(/^\[migrate\] (\S+) started \(stepped/gm)].map((m) => m[1]))];
-    const applied = (read('migrations.json') || {}).applied || {}, acct = ((read('channels/adapters.json') || {}).adapters || []).find((a) => a && a.id === 'agents');
-    miss = began.filter((id) => !applied[id]).map((id) => `the step ${id} is not recorded in migrations.json`);
+    const steps = stepsOf(fs.readFileSync(h.logf, 'utf8')); began = steps.began;
+    const acct = ((read('channels/adapters.json') || {}).adapters || []).find((a) => a && a.id === 'agents');
+    miss = [...steps.missing];
     if (!(acct && acct.discovery && acct.discovery.complete === true)) miss.push('the first listing of the Agents account is not kept as complete in adapters.json');
     if (owed.owed !== false) miss.push(owed.words);
     if (!alive(h)) return { ms: Date.now() - t0, steps: began.length, dead: true, notFormed: `the hub was gone ${((Date.now() - t0) / 1000).toFixed(1)} s into the wait for its start's own work (${miss.join('; ') || 'all of it on disk'})` };
@@ -277,7 +288,7 @@ const stopAndLook = async (h, dir) => {
  *  written, by a hub that says its exit and ends. Where the whole write WAS owed the scene is not formed, and a temp file is that owed write
  *  (`asks: false` = its red, which does not ask) */
 const stopJudge = ({ owed, tmp, ms, ended, inWhole, said, asks = true }) => {
-  const secs = (ms / 1000).toFixed(1), end = ended ? (said ? 'the hub ended by itself' : `the hub was gone after ${secs} s and said nothing of its exit`) : tmp ? `the hub was still at its exit when that file was seen, ${secs} s after the stop, and was ended there` : `the hub had not ended in ${secs} s (the harness bound) — then SIGKILL`;
+  const secs = (ms / 1000).toFixed(1), end = ended ? (said ? 'the hub ended by itself' : `the hub was gone after ${secs} s with no line «exit: N stores written»`) : tmp ? `the hub was still at its exit when that file was seen, ${secs} s after the stop, and was ended there` : `the hub had not ended in ${secs} s (the harness bound) — then SIGKILL`;
   if (asks && owed.owed !== false) return { formed: false, law: null, words: `before the stop ${owed.words}${owed.owed ? ` — a stop writes what is owed${tmp ? `, so the temp file ${tmp} is that owed write` : ''}` : ''}` };
   return { formed: true, law: !tmp && ended && said, words: `the exit ${tmp ? `WROTE index.json (its temp ${tmp} seen${inWhole ? ', the SIGKILL inside it' : ''})` : 'wrote no index.json'}; ${end}` };
 };
@@ -362,7 +373,10 @@ if (r0) {
   info(`${label}: ${p.writes} index writes in ${Math.round((r0.b.to - r0.b.from) / 1000)} s = ${p.perMin} a minute, ${p.mbPerMin} MB a minute (index ${(r0.h.seed.bytes / 1048576).toFixed(1)} MB)`);
   if (!OTHER) ok(p.perMin <= 10 && p.mbPerMin <= 250, `AFTER: the busy ${(r0.h.seed.bytes / 1048576).toFixed(0)} MB index is written at its stated pace — ${p.perMin} writes / ${p.mbPerMin} MB a minute (≤ 10 / ≤ 250)`);
   // 主开发 r17154 (4): at local speed no storage holds the start's own work back: a listing or a step that is not kept there is a find about the product
-  if (!OTHER) { const s0 = await startDone(r0.h, { boundMs: 15000, index: false }); ok(!s0.notFormed, `(b) at local speed the start's own work is kept: its ${s0.steps} one-time step(s) recorded, its first listing of the Agents account complete`, s0.notFormed); }
+  if (!OTHER) { const s0 = await startDone(r0.h, { boundMs: 15000, index: false }); ok(!s0.notFormed, `(b) at local speed the start's own work is kept: its ${s0.steps} one-time step(s) ended behind their ledgers, its first listing of the Agents account complete`, s0.notFormed);
+    // the reader's CONTROL over this very log: one step's end taken out, or said behind a ledger whose write failed, is named; so is a log with no step
+    const log0 = fs.readFileSync(r0.h.logf, 'utf8'), one = stepsOf(log0).began[0], end0 = `[migrate] ${one} ✓ (stepped)`, names = (t) => stepsOf(t).missing.some((w) => w.includes(one));
+    ok(!!one && !names(log0) && names(log0.split(end0).join('')) && names(log0.split(end0).join(`[migrate] ledger write failed: planted\n${end0}`)) && stepsOf('').missing.length === 1, `(b) CONTROL: the same reader names a step whose end is not in the log, one whose ledger was not written, and a log with no step at all (planted on ${one})`); }
   await stopHub(r0.h);
 }
 
@@ -565,7 +579,7 @@ if (!OTHER && leg('g')) {
       table.runs.exitBound.push(r); save();
       info(`(g) ${delayMs} ms per call, ${label2} (${bnd.graceMs / 1000} s): ${h.byItself ? 'ended by itself' : 'ended by the harness'} after ${(stopMs / 1000).toFixed(1)} s; ${exitSaid(h, line, stopMs)}; the last mark ${r.markOnDisk ? 'ON disk' : 'NOT on disk'}${keeperSaid ? `; the keeper: ${keeperSaid.slice(0, 120)}…` : ''}`);
       const inTime = h.byItself && !!line && stopMs <= SERVICE_MS;   // by its own word: a hub gone without its exit line may have died on its way out
-      ok(c1 === 200 && gateOf(r.markOnDisk) && !r.left && !/bound/.test(line) && gateOf(inTime), `(g) ${label2} at ${delayMs} ms per call: nothing left, the last mark on disk — no bound of ours (${inTime ? `ended by itself after ${(stopMs / 1000).toFixed(1)} s, inside the service's own ${SERVICE_MS / 1000} s` : h.byItself && !line ? `GONE after ${(stopMs / 1000).toFixed(1)} s with no exit line of its own: what was left is not known; it waited for ${r.waits.join(', ') || 'nothing it named'}` : `NOT ended inside the service's own ${SERVICE_MS / 1000} s: ${h.byItself ? 'by itself' : 'by the harness'} after ${(stopMs / 1000).toFixed(1)} s; it waited for ${r.waits.join(', ') || 'nothing it named'}`})`, r);
+      ok(c1 === 200 && gateOf(r.markOnDisk) && !r.left && !/bound/.test(line) && gateOf(inTime), `(g) ${label2} at ${delayMs} ms per call: nothing left, the last mark on disk — no bound of ours (${inTime ? `ended by itself after ${(stopMs / 1000).toFixed(1)} s, inside the service's own ${SERVICE_MS / 1000} s` : h.byItself && !line ? `GONE after ${(stopMs / 1000).toFixed(1)} s with no line «exit: N stores written»: what was left is not known; it waited for ${r.waits.join(', ') || 'nothing it named'}` : `NOT ended inside the service's own ${SERVICE_MS / 1000} s: ${h.byItself ? 'by itself' : 'by the harness'} after ${(stopMs / 1000).toFixed(1)} s; it waited for ${r.waits.join(', ') || 'nothing it named'}`})`, r);
     }
   }
 }
