@@ -464,7 +464,7 @@ await leg('§3 a page that crosses a trim, a line inside a long message', async 
     let answer = null; const x = await teleport(Of, pageWith(4020, 4620, CARDS), ROAD);
     x.v._gapFetch = (url) => (/startLine=4320&/.test(url) ? new Promise((r) => setImmediate(() => r(pageWith(4320, 4620, CARDS.slice(2))))) : new Promise((r) => { answer = () => r(next); }));
     const going = x.v._loadLaterGap(); x.v._trimGapDom('bottom', 0, 2); x.list.scrollTop = at; answer(); await going;
-    const cursor = x.v._gapCursorDown, self = x.v._gapDownLoading; await settle(() => x.v._gapDownLoading); if (cursor === 4320 && !self) await x.v._loadLaterGap();
+    const cursor = x.v._gapCursorDown, self = !!x.v._gapDownLoading; await settle(() => x.v._gapDownLoading); if (cursor === 4320 && !self) await x.v._loadLaterGap();
     return { cursor, self, cards: names(x.list) };
   };
   /** the older page is on its way while the pane's beginning is dropped up to line 4320 */
@@ -472,7 +472,7 @@ await leg('§3 a page that crosses a trim, a line inside a long message', async 
     let answer = null; const x = await teleport(Of, pageWith(4020, 4620, CARDS), { ...ROAD, _autoPagingBlocked: () => null }), s = x.v._seekSentinel; s.isConnected = true;
     x.v._gapFetch = (url) => (/endLine=4320&/.test(url) ? new Promise((r) => setImmediate(() => r(pageWith(4020, 4320, CARDS.slice(0, 2))))) : new Promise((r) => { answer = () => r(pageWith(3420, 4020, [lineCard(3500)])); }));
     const going = x.v._loadEarlierGap(s, null, { auto: false }); x.v._trimGapDom('top', 0, 2); x.list.scrollTop = at; answer(); await going;
-    const cursor = s._gapCursor, self = s._gapLoading; await settle(() => s._gapLoading); if (cursor === 4320 && !self) await x.v._loadEarlierGap(s, null, { auto: false });
+    const cursor = s._gapCursor, self = !!s._gapLoading; await settle(() => s._gapLoading); if (cursor === 4320 && !self) await x.v._loadEarlierGap(s, null, { auto: false });
     return { cursor, self, cards: names(x.list) };
   };
   const PAGE = pageWith(4620, 5220, [lineCard(4700)]), BARE = pageWith(4620, 5220, []), all = (self) => J({ cursor: 4320, self, cards: '4304 4316 4320 4324' });

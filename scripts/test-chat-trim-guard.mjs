@@ -679,11 +679,14 @@ if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAn
   ok('setSuspended(true) SNAPSHOTS the pin — the last honest reading before the geometry starts lying', snap._pinnedAtSuspend === true);
   const snapOff = mkView({ _pinned: false }); snapOff.setSuspended(true);
   ok('…and an unpinned window snapshots FALSE (a reader in history is not dragged anywhere)', snapOff._pinnedAtSuspend === false);
-  const [gap, reader, never] = await Promise.all([
+  // THE FOUR TIMED GROUPS RUN SIDE BY SIDE (主开发 r16875 (S6): one after the other they were seven of the suite's ten seconds); each scene has its
+  // own view, and nothing it reads is another's
+  const firstGroup = Promise.all([
     resumeThen((v) => { v._pinned = false; }),                        // input-LESS transitional unpin (THE hole)
     resumeThen((v) => { v._pinned = false; v._endResumeSettle(); }),  // a real reader scrolled away
     resumeThen(null, { _pinned: false }),                             // was never pinned to begin with
-  ]);
+  ]), navGroup = navScenes(), clickGroup = clickScenes(), lateGroup = lateScene();
+  const [gap, reader, never] = await firstGroup;
   ok('a transitional (input-LESS) unpin during the resume still ends at the LIVE tail — the re-tail asserts off the snapshot', gateOf(gap.retailed) && gap.v._pinned === true);
   ok('…and a REAL reader who scrolled away during the settle is left alone (input drops the snapshot)', !reader.retailed && reader.v._pinned === false);
   ok('a window that was NOT pinned when it was hidden is never dragged to the tail', !never.retailed && retails(never.v) === 0);
@@ -692,11 +695,12 @@ if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAn
   // jumpToIndex) during the settle is left where they landed. The four
   // message-list listeners were the only thing that ended the settle, so this
   // reader used to be yanked to the live tail by the 1240ms re-tail.
-  const navs = await Promise.all([
+  function navScenes() { return Promise.all([
     resumeThen((v) => { v._pinned = false; v._noteUserNav('minimap'); }),
     resumeThen((v) => { v._pinned = false; v._lastJumpAt = Date.now(); }),         // a jump LANDING (_scrollElStable) with no other stamp
     resumeThen((v) => { v._pinned = false; v._search = { _lastRevealAt: Date.now() }; }), // a search reveal
-  ]);
+  ]); }
+  const navs = await navGroup;
   ok('a reader who navigates during the settle (minimap/run-bar/jumpToIndex → _noteUserNav) is NEVER yanked back to the tail',
     !navs[0].retailed && navs[0].v._pinned === false);
   ok('…and a bare jump LANDING counts as navigation too (the seek idiom generalised: _lastJumpAt)',
@@ -707,10 +711,11 @@ if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAn
   // ROUND 3: a CLICK during the settle must NOT disarm the repair, while a
   // real positioning act still owns the position. This is the verifier's
   // MAJOR in unit form — the pre-fix listener ran _endResumeSettle() for both.
-  const [clicked, positioned] = await Promise.all([
+  function clickScenes() { return Promise.all([
     resumeThen((v) => { v._noteUserInput(); v._pinned = false; }),      // click, then the resume's own displacement
     resumeThen((v) => { v._notePositioning('wheel'); v._pinned = false; }), // a reader who actually moved the view
-  ]);
+  ]); }
+  const [clicked, positioned] = await clickGroup;
   ok('a CLICK during the settle leaves the repair armed — the input-LESS displacement behind it is still repaired (round-3 MAJOR)',
     gateOf(clicked.retailed) && clicked.v._pinned === true);
   ok('…while a real POSITIONING act during the settle still hands the position to the reader (nothing yanks them back)',
@@ -720,7 +725,7 @@ if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAn
 
   // ROUND 2 (b): the re-assert SERIES — the transitional unpin is repaired at
   // every rung while the snapshot holds, not once at a cliff edge.
-  const late = await (async () => {
+  async function lateScene() {
     const v = mkView();
     v.setSuspended(true); v.setSuspended(false);
     await nap(1400);                       // past the settle AND the first re-tail
@@ -728,7 +733,8 @@ if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAn
     v._pinned = false;                     // input-LESS displacement, the 1400ms repro
     await nap(900);                        // the 2000ms rung
     return { v, repaired: retails(v) > baseline };
-  })();
+  }
+  const late = await lateGroup;
   ok('an input-LESS unpin AFTER the settle expires is still repaired by the bounded series (the +1400ms strand, 3/3 sessions)',
     gateOf(late.repaired) && late.v._pinned === true);
 
@@ -1212,7 +1218,7 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
       _canPaginate: true, _loading: false, _pinned: true, _teleported: false, _windowStart: 1000, _windowEnd: 1400, _total: 3201,
       _messageList: { scrollTop: 232, scrollHeight: 5000, clientHeight: 700 }, _traces: [], calls: [],
       _trace(tag, d) { this._traces.push({ tag, ...d }); }, _extendTop() { this.calls.push('extendTop'); }, _extendBottom() { this.calls.push('extendBottom'); },
-      _maybeSeekEarlier() { this.calls.push('seekEarlier'); }, _maybeSeekLater() { this.calls.push('seekLater'); this._gapDownLoading = true; /* the real one's mark: its page is on its way */ }, ...over });
+      _maybeSeekEarlier() { this.calls.push('seekEarlier'); this._seekSentinel = { ...this._seekSentinel, _gapLoading: true }; /* …and the older page's */ }, _maybeSeekLater() { this.calls.push('seekLater'); this._gapDownLoading = true; /* the real one's mark: its page is on its way */ }, ...over });
     const wheel = (v, deltaY) => handler.call(v, { deltaY, deltaMode: 0 });
     let v = mk({}); wheel(v, -700);
     ok(`unit: the verifier's notch — 700 px beginning 232 px from the top — carries the OVERSHOOT (${v._wheelCarry}, want 468), unpins, fires _extendTop (${v.calls})`,
@@ -1266,6 +1272,64 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
         posText.includes(CLEARS) && J(m) === J([1500, 0, 0, 0]) && J(mR) === J([1500, 1500, 1500, 1500]), J([m, mR]));
       const z = road(NOW); handler.call(z, { deltaY: -700, deltaMode: 0, ctrlKey: true });
       ok('unit (E8 unit 8): a pinch, or the wheel with Ctrl held, is the browser\'s zoom: at the top it keeps no px', !z._wheelCarry && z.asked === 1, J([z._wheelCarry, z.asked]));
+      // 主开发 r16875 (S1): NOTHING KEPT OUTLIVES ITS GESTURE. The gesture's time is the leg's own: its timers are held, and run when the leg says it has passed
+      const GESTURE = Number((cv.match(/const CARRY_GESTURE_MS = (\d+);/) || [])[1]);
+      const clocked = (fn) => { const set = globalThis.setTimeout, clear = globalThis.clearTimeout, due = new Map(); let n = 0;
+        globalThis.setTimeout = (f, ms, ...a) => { if (ms !== GESTURE) return set(f, ms, ...a); due.set(--n, f); return n; };
+        globalThis.clearTimeout = (id) => { if (!due.delete(id)) clear(id); };
+        try { return fn(() => { const run = [...due.values()]; due.clear(); for (const f of run) f(); return run.length; }); } finally { globalThis.setTimeout = set; globalThis.clearTimeout = clear; } };
+      const landing = (v) => { v._messageList = { ...v._messageList, scrollTop: 4000, scrollHeight: 9000 }; v._traceExpect = () => { }; return v._applyWheelCarry('up', 'gapUp:carry'); };
+      const inLock = (over) => clocked((pass) => { const v = road(NOW, { _teleported: false, _loading: true, ...over }), kept = spin(v, -300, 5); v._liftLoadLock(); return { kept, asked: v.asked, timers: pass(), lands: landing(v) }; });
+      const lastOne = (over) => clocked((pass) => { const v = road(NOW, { _lastStructuralAt: Date.now(), ...over }), kept = spin(v, -300, 5); return { kept, asked: v.asked, timers: pass(), lands: landing(v) }; });
+      const waits = clocked((pass) => { const v = road(NOW), kept = spin(v, -300, 5), first = pass(), second = pass(); return { kept, asked: v.asked, first, second, lands: landing(v) }; });
+      const AGELESS = { _carryAged() { } }, g1 = inLock({}), g2 = lastOne({}), g1R = inLock(AGELESS), g2R = lastOne(AGELESS);
+      ok(`unit (r16875 S1): px kept with no page asked go when their gesture's time has passed, whoever asks the next page: five notches in the load lock once the first message was reached (${J(g1)}), five held back while the view settles, the last of their gesture (${J(g2)}); CONTROL (no age): 1500 px each at a landing nobody turned the wheel for (${J([g1R.lands, g2R.lands])})`,
+        [g1, g2].every((x) => x.kept === 1500 && x.asked === 0 && x.timers === 1 && x.lands === 0) && g1R.lands === 1500 && g2R.lands === 1500, J([g1, g2, g1R, g2R]));
+      ok(`unit (r16875 S1): …while a page is on its way they wait for it as long as it takes (${J(waits)})`, waits.kept === 1500 && waits.asked === 1 && waits.first === 1 && waits.second === 1 && waits.lands === 1500, J(waits));
+      // 主开发 r16875 (S2): THE NOTCH A CARD'S OWN BLOCK TAKES. 2000 px of text in a block of 300, inside a card of the list; the pointer on a word in it
+      const overBlock = (dy, block, over = {}) => {
+        const v = road(NOW, { ...over }), was = globalThis.getComputedStyle, list = v._messageList, st = list.scrollTop; let stopped = 0;
+        const card = { scrollTop: 0, scrollHeight: 900, clientHeight: 900, parentElement: list }, b = { scrollHeight: 2000, clientHeight: 300, scrollTop: 400, overflowY: 'auto', ...block, parentElement: card };
+        globalThis.getComputedStyle = (el) => ({ overflowY: el.overflowY || 'visible' });
+        try { handler.call(v, { deltaY: dy, deltaMode: 0, target: { scrollTop: 0, scrollHeight: 20, clientHeight: 20, parentElement: b }, preventDefault() { stopped++; } }); }
+        finally { if (was === undefined) delete globalThis.getComputedStyle; else globalThis.getComputedStyle = was; }
+        return [v._wheelCarry || 0, v.asked, list.scrollTop - st, stopped]; };
+      const FOOT = { list: AT_END }, blocks = { up: overBlock(-700, {}), upAtTop: overBlock(-700, { scrollTop: 0 }), clipped: overBlock(-700, { overflowY: 'hidden' }), down: overBlock(700, {}, FOOT), downAtEnd: overBlock(700, { scrollTop: 1700 }, FOOT),
+        landed: overBlock(-700, {}, { _landingFrame: true, list: { scrollTop: 2000 } }), landedPlain: overBlock(-700, { scrollTop: 0 }, { _landingFrame: true, list: { scrollTop: 2000 } }), blind: overBlock(-700, {}, { _innerTakes: () => false }) };
+      ok(`unit (r16875 S2): a notch a card's own scrolling block takes keeps nothing for the list's landing, up and down, nor does the page scroll the list by it in a landing's frame; a block at its end, or one that only clips, keeps it as before; CONTROL (the list never asks): 700 px (${J(blocks)})`,
+        J(blocks) === J({ up: [0, 1, 0, 0], upAtTop: [700, 1, 0, 0], clipped: [700, 1, 0, 0], down: [0, 1, 0, 0], downAtEnd: [700, 1, 0, 0], landed: [0, 0, 0, 0], landedPlain: [0, 0, -700, 1], blind: [700, 1, 0, 0] }), J(blocks));
+      // 主开发 r16875 (S3): A PAGE'S MARK IS ITS OWN ASK'S. A page asked before a jump comes home after it, with a newer one on its way
+      const RedSeek = await (async () => { const { installChatSeek } = await import(mutantCopies('trim-guard-seek', REPO).write('src/lib/chat-view-seek.js',
+        anchored(anchored(anchored(sk, 'if (markerEl._gapLoading === mine) markerEl._gapLoading = false;', 'markerEl._gapLoading = false;', 'the mark up'), 'if (this._gapDownLoading === mine) this._gapDownLoading = false;', 'this._gapDownLoading = false;', 'the mark down'),
+          'seedOut = seedLine != null && seedLine - list.scrollTop > list.clientHeight;', 'seedOut = false;', 'the seed line'), 'seek-red')); class Red extends ChatView { } installChatSeek(Red); return Red.prototype; })();
+      const NONE = { ok: true, data: { fromLine: 4000, toLine: 6000, totalLines: 9000, messages: [] } };
+      const crossed = async (proto) => { let home = null; const v = Object.setPrototypeOf(road((n) => (n === 1 ? new Promise((r) => { home = r; }) : NOW), { _historyAt: true, _installSeekSentinel() { return this._seekSentinel; }, _setStableHeights() { }, _hideHistoryStatus() { } }), proto);
+        spin(v, -300, 2); v._resetGapAfterJump(); v._teleported = true; v._seekSentinel._gapCursor = 3000;   // the jump, and the part it drew
+        const kept = spin(v, -300, 5), asked = v.asked; home(NONE); await tick(); await tick(); const after = v._wheelCarry || 0; spin(v, -300, 1); return { kept, asked, after, then: v.asked }; };
+      const beside = async (proto) => { let home = null; const v = Object.setPrototypeOf(road((n) => (n === 1 ? new Promise((r) => { home = r; }) : NOW), { list: AT_END }), proto);
+        spin(v, 300, 1); v._loadLaterGap(); const kept = spin(v, 300, 4), asked = v.asked; home({ ok: false, data: null }); await tick(); await tick(); return { kept, asked, after: v._wheelCarry || 0 }; };
+      const c1 = await crossed(ChatView.prototype), c2 = await beside(ChatView.prototype), c1R = await crossed(RedSeek), c2R = await beside(RedSeek);
+      ok(`unit (r16875 S3): the answer of a page asked before a jump leaves the page asked after it its mark: the px that wait for it stay and it is not asked twice (${J(c1)}); a newer page's Retry beside one still out alike (${J(c2)}); RED (the mark taken by whichever comes home): ${J([c1R, c2R])}`,
+        J(c1) === J({ kept: 1500, asked: 2, after: 1500, then: 2 }) && J(c2) === J({ kept: 1500, asked: 2, after: 1500 }) && c1R.after === 0 && c1R.then === 3 && c2R.after === 0, J([c1, c2, c1R, c2R]));
+      // 主开发 r16875 (S4): the other ends of a page by line, each by the page's own road
+      const endOf = async (dy, answer, over = {}, meanwhile = null) => { let home = null; const v = road((n) => (n === 1 ? new Promise((r) => { home = r; }) : NOW), over), kept = spin(v, dy, 5); meanwhile?.(v); home(answer); await tick(); await tick(); return [kept, v._wheelCarry || 0, v.asked]; };
+      const FAIL = { ok: false, data: null }, LIVE = { _teleported: false, _gapBounds: { tailStartLine: 6000, totalLines: 9000 } }, ends = {
+        stale: await endOf(-300, NONE, {}, (v) => { v._seekSentinel._gapEpoch = 1; }), newerFailed: await endOf(300, FAIL, { list: AT_END }),
+        firstOfALiveView: await endOf(-300, FAIL, { ...LIVE, _seekSentinel: { isConnected: true, _gapCursor: null } }),
+        askedAgain: await endOf(-300, { ok: true, data: { refused: 'history-at-off' } }, { ...LIVE, _historyAt: true, _withViewportAnchor() { return true; } }) };
+      ok(`unit (r16875 S4): a page dropped as stale, a newer page that failed and the first older page of an ordinary view that failed leave nothing kept; a road up that asks again one task later keeps it for that page ([kept, after, pages asked] ${J(ends)})`,
+        J(ends) === J({ stale: [1500, 0, 1], newerFailed: [1500, 0, 1], firstOfALiveView: [1500, 0, 1], askedAgain: [1500, 1500, 2] }), J(ends));
+      // …and THE SETTLE WATCH'S LINE in a view with the setting off (nothing here names a road by id): twelve rows of 400 px, the card read before the landing at 4000
+      const settled = (proto, { at, row }) => { const RO = globalThis.ResizeObserver; globalThis.ResizeObserver = class { observe() { } unobserve() { } disconnect() { } };
+        try {
+          const rows = Array.from({ length: 12 }, () => ({ isConnected: true, offsetHeight: 400, children: [], getElementsByTagName: () => [], get offsetTop() { return rows.slice(0, rows.indexOf(this)).reduce((n, r) => n + r.offsetHeight, 0); } }));
+          const list = { scrollTop: at, clientHeight: 700, children: rows, style: {}, addEventListener() { }, removeEventListener() { } }; for (const r of rows) r.parentNode = r.offsetParent = list;
+          const v = Object.assign(Object.create(proto), { _messageList: list, _trace() { }, _traceExpect() { } }); v._watchGapSettle({ el: rows[10], top: 0 });
+          rows[row].offsetHeight += 258; v._gapSettle.flush(); const moved = list.scrollTop - at; v._stopGapSettle('leg'); return moved;
+        } finally { if (RO === undefined) delete globalThis.ResizeObserver; else globalThis.ResizeObserver = RO; } };
+      const P = ChatView.prototype, OUT = { at: 1400, row: 7 }, sets = { under: settled(P, OUT), above: settled(P, { at: 1400, row: 1 }), inView: settled(P, { at: 3600, row: 9 }), underRed: settled(RedSeek, OUT) };
+      ok(`unit (r16875 S4): the landing gave back more than the view's height: a row growing UNDER the view, over the card read before it, moves nothing on the screen; one above the view is answered; with that card still in the view, the row over it is answered as before. RED (the line of that card kept): the screen moves 258 px (${J(sets)})`,
+        J(sets) === J({ under: 0, above: 258, inView: 258, underRed: 258 }), J(sets));
     } finally { if (!win0) delete globalThis.window; }
     v = mk({}); wheel(v, -700); wheel(v, 120);
     ok('unit: a reversal clears the carry and says so', !v._wheelCarry && v._wheelCarryDir === null && verdictOf(v._traces.some((t) => t.tag === 'wheelCarry:clear' && t.why === 'reversal')));

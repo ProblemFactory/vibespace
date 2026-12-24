@@ -91,6 +91,7 @@ import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, 
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { writeHugeTranscript } from './huge-transcript-fixture.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldSeed, SEED_HELD_MS } from './lib/held-seed.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
@@ -146,9 +147,9 @@ fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), "export const BUILD_
 execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css',
   { cwd: wt, stdio: 'ignore' });
 
-// ④f's PRELOAD (主开发 r14340 / r14343 / r14346, form (a)): THE SECOND LANDING PLACE FORMED BY CONSTRUCTION, never by opens hoped
-// for. Written here and loaded into THIS suite's scratch hub alone (--require; it acts only on the hub's main thread — a worker or a
-// child that inherits the flag finds itself no hub and does nothing). For the FIXTURE's conversation alone, and only while the switch
+// ④f's PRELOAD (主开发 r14340 / r14343 / r14346, form (a); its text in scripts/lib/held-seed.mjs): THE SECOND LANDING PLACE FORMED BY
+// CONSTRUCTION, never by opens hoped for. Loaded into THIS suite's scratch hub alone (--require; it acts only on the hub's main thread —
+// a worker or a child that inherits the flag finds itself no hub and does nothing). For the FIXTURE's conversation alone, and only while the switch
 // the scene turns on (the range cards) is on — every other scene's attach is asked no seed: (1) THE WALK's LANDING — the convert
 // lane's answer at the walk's end (a pass at its end, or a seed, whose op walks the whole lines first) is a line of AX_LANDING; (2)
 // THE SEED's WAIT HELD OPEN — the transcript service's attach seed (its export, as the attach asks it) is asked with a bound of
@@ -157,39 +158,11 @@ execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format
 // judges the band at the second landing place, NOT the 250 ms road: no leg of this suite judges that road (r14346), and the scene's
 // output says the bound was held open. The product finding it stands beside (the reach judged by a constant rate; the judgement
 // leaving out the seed's own feed of the resident) is named in row B-54e3's unbuilt units, not judged here
-const AX_SEED_HELD_MS = 60000;
-const AX_LANDING = path.join(SCRUB_TMP, 'ax-walk-landing.jsonl');
-const AX_PRELOAD = path.join(SCRUB_TMP, 'ax-walk-landing.cjs');
-fs.writeFileSync(AX_PRELOAD, `'use strict';
-// test-ax-budget ④f's preload: written by the suite into its own temp folder, loaded into its scratch hub alone — never a product file
-const fs = require('fs'), path = require('path');
-const WT = ${JSON.stringify(wt)}, OUT = ${JSON.stringify(AX_LANDING)}, CONV = ${JSON.stringify(SID)}, HELD_MS = ${AX_SEED_HELD_MS};
-const isHub = (() => { try { return require('worker_threads').isMainThread && fs.realpathSync(path.resolve(process.argv[1] || '')) === fs.realpathSync(path.join(WT, 'server.js')); } catch { return false; } })();
-const line = (o) => { try { fs.appendFileSync(OUT, JSON.stringify({ t: Date.now(), ...o }) + '\\n'); } catch {} };
-if (isHub) setImmediate(() => {   // after server.js's own first turn: the hub's own module instances, wrapped at their exports
-  try {
-    const C = require(path.join(WT, 'src/adapters/codex.js')), ask = C.transcriptConvertAsync;
-    C.transcriptConvertAsync = function (fp, backend, q, opts) {
-      const t0 = Date.now(), p = ask.call(this, fp, backend, q, opts);
-      if (q && q.threadId === CONV && (q.kind === 'pass' || q.kind === 'seed')) p.then((r) => { if (q.kind === 'pass' ? !!(r && r.done === true) : !!(r && r.seed)) line({ landed: q.kind, lines: q.kind === 'pass' ? r.lines : null, ms: Date.now() - t0 }); }, (e) => line({ walkFailed: q.kind, why: String((e && (e.code || e.message)) || e) }));
-      return p;
-    };
-    const T = require(path.join(WT, 'src/transcript-service.js')), seed = T.attachSeed;
-    T.attachSeed = async function (args) {
-      if (!args || args.conv !== CONV || args.rangeOn !== true) return seed.call(this, args);
-      const t0 = Date.now(); let r = null;
-      try { r = await seed.call(this, { ...args, boundMs: HELD_MS }); }
-      finally { line({ seed: r && r.seed ? 'seeded' : (r && r.why) || 'threw', ms: Date.now() - t0, heldMs: HELD_MS, productMs: T.SEED_BOUND_MS }); }
-      return r;
-    };
-    line({ ready: true, heldMs: HELD_MS, productMs: T.SEED_BOUND_MS });
-  } catch (e) { line({ failed: String((e && e.message) || e) }); }
-});
-`);
-const axLines = () => { try { return fs.readFileSync(AX_LANDING, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return { unread: l.slice(0, 120) }; } }); } catch { return []; } };
+const AX_SEED_HELD_MS = SEED_HELD_MS;
+const AX_LANDING = heldSeed({ dir: SCRUB_TMP, name: 'ax-walk-landing', tree: wt, conv: SID }), axLines = AX_LANDING.lines;
 
 // ── 3. server + headless chrome at the design's 1400×1000 ──
-const srv = spawn(process.execPath, ['--require', AX_PRELOAD, 'server.js'], {
+const srv = spawn(process.execPath, [...AX_LANDING.nodeArgs, 'server.js'], {
   cwd: wt, stdio: 'ignore',
   env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' },
 });
@@ -514,17 +487,18 @@ const teleport = () => evaljs(`(async () => {
   await sleep(3000);   // _scrollElStable's re-centres (≤ 750 ms) + the stable-heights restore (1.6 s) + the band's settle
   return { ok: !!v._teleported && gap() >= 30, target: !!target, gap: gap(), rendered: list.querySelectorAll('.chat-msg').length, st: Math.round(list.scrollTop), sh: list.scrollHeight, ch: list.clientHeight, ms: Date.now() - t0 };
 })()`);
-const gapPageUp = () => evaljs(`(async () => {
+const gapPageUp = (more = 0) => evaljs(`(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const v = window.__v, list = v._messageList;
   const gap = () => list.querySelectorAll(':scope > .chat-gap-msg').length;
   const g0 = gap();
   list.scrollTop = 0;
   list.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }));
-  const t0 = Date.now();
+  for (let i = 0; i < ${more}; i++) list.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, bubbles: true, cancelable: true }));   // …turned on while the page is on its way
+  const kept = Math.round(v._wheelCarry || 0), t0 = Date.now();
   while (Date.now() - t0 < 10000 && gap() < g0 + 30) await sleep(100);
   await sleep(2500);   // the landing + the band's settle
-  return { ok: gap() >= g0 + 30, g0, gap: gap(), st: Math.round(list.scrollTop), sh: list.scrollHeight, ms: Date.now() - t0 };
+  return { ok: gap() >= g0 + 30, kept, left: Math.round(v._wheelCarry || 0), ch: list.clientHeight, g0, gap: gap(), st: Math.round(list.scrollTop), sh: list.scrollHeight, ms: Date.now() - t0 };
 })()`);
 // THE BAND AS THE DOM SHOWS IT: every rendered card's gap from the viewport (in viewports) vs its
 // attribute. The band's edge is AX_BAND_VIEWPORTS = 2: a card whose whole span lies more than two
@@ -834,6 +808,12 @@ if (T2 && census) {
           gateOf(bandOk(R1, R2)) && verdictOf(noGrowth(R1.band.outside, R2.band.outside)), JSON.stringify({ b1: R1.band, b2: R2.band }));
         check(`④f ④d at the second landing place: window subtree ${R2.scopes.window.total} TOTAL ≤ 5,700 and ${R2.scopes.window.live} NON-IGNORED ≤ 650`,
           R2.scopes.window.total <= 5700 && R2.scopes.window.live <= 650);
+        // 主开发 r16875 (S4): THE THIRD PLACE, a landing that gives back what the wheel asked meanwhile, up to four viewports of it (E8 unit 8): the band
+        // follows the view there, and what lies outside it does not grow
+        const q3 = await gapPageUp(10), R3 = q3.ok ? await measure('range cards ON, teleport + 3 slabs, the wheel turned on meanwhile', { band: true }) : null;
+        check(`④f a third page up, the wheel turned on while it is on its way: ${q3.kept} px kept (${(q3.kept / (q3.ch || 1)).toFixed(1)} viewports), given back at the landing (left ${q3.left}), the page loaded (${q3.g0} → ${q3.gap} gap cards)`, q3.ok && q3.kept >= 2 * q3.ch && q3.left === 0, JSON.stringify(q3));
+        if (R3) check(`④f ④c after that landing: the NON-IGNORED nodes OUTSIDE the band's own cards never GROW by > 10 % (${R2.band?.outside} → ${R3.band?.outside}); the whole tree ${R2.live} → ${R3.live}, the band's own cards ${R2.band?.live} → ${R3.band?.live}`,
+          gateOf(bandOk(R2, R3)) && verdictOf(noGrowth(R2.band.outside, R3.band.outside)), JSON.stringify({ b2: R2.band, b3: R3.band }));
       }
     }
   } finally {

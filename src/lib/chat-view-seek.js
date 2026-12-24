@@ -106,7 +106,7 @@ export function installChatSeek(ChatView) {
       const _t0 = performance.now();
     let past = false;   // the next lines are asked at once when this ask is over
     const atEnd = () => { const l = this._messageList; return l.scrollHeight - l.scrollTop - l.clientHeight < 300; };   // …of a reader who still stands there
-    this._gapDownLoading = true;
+    const mine = this._gapDownLoading = {};   // THIS ask's mark: a page asked since keeps its own (its Retry asks beside one still out)
     try {
       const base = this._gapQueryBase();
       if (!base) return;
@@ -165,7 +165,7 @@ export function installChatSeek(ChatView) {
       this._reportVisibleTsRange();
       metric('gap-slab-load-ms', performance.now() - _t0);
     } finally {
-      this._gapDownLoading = false;
+      if (this._gapDownLoading === mine) this._gapDownLoading = false;
       if (past && !this._disposed) this._maybeSeekLater();
       this._carryRoadOver?.('down');   // nothing landed and nothing asked again: no wheel px wait for a later page
     }
@@ -502,7 +502,7 @@ export function installChatSeek(ChatView) {
     // row) holds for EVERY automatic caller, the observer's too (it fired just after the answer and asked again at once); a press asks
     // at once. Under the switch alone — the switch off, the release's road
     if (auto && (this._historyAt === true || markerEl._gapRetryAt === Infinity) && Date.now() < (markerEl._gapRetryAt || 0)) { this._trace?.('gapSkip', { why: 'retry-wait', via }); return; }   // r10462 (4): after a final row nothing asks by itself
-    markerEl._gapLoading = true;
+    const mine = markerEl._gapLoading = {};   // THIS ask's mark (主开发 r16875 (S3)): a jump forgets it, and the answer that comes after the jump never takes the mark of the page asked since, whose wheel px wait for it
     let late = false;
     const epoch0 = markerEl._gapEpoch || 0, jumps0 = this._gapJumps || 0;   // r9479 (5): what an info await is checked against
     const origLabel = btn ? btn.textContent : '';
@@ -770,7 +770,7 @@ export function installChatSeek(ChatView) {
       failed();
     } finally {
       endLoad();
-      markerEl._gapLoading = false;
+      if (markerEl._gapLoading === mine) markerEl._gapLoading = false;
       if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = origLabel; }
       if (late && !this._disposed) this._maybeSeekEarlier();
       this._carryRoadOver?.('up');   // as in _loadLaterGap

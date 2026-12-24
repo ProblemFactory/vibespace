@@ -966,8 +966,9 @@ class ChatView {
       // the notch in px (deltaMode 1 = lines, 2 = pages) — in the LIST's layout px, the unit of scrollTop and of the carry it
       // lands (B-3e8b, measured: at a chat font of 16 or a UI scale of 125 % a notch moves the view its viewport px over the
       // zoom, and a carry kept in viewport px landed 43 / 74 px past it); a page is the list's own height already
-      // (a pinch or Ctrl+wheel is the browser's own zoom: it asks the list for no px, so none are kept)
-      const px = e.ctrlKey ? 0 : Math.abs(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * list.clientHeight : e.deltaY) / (e.deltaMode === 2 ? 1 : (this._listZoom?.() || 1));
+      // (a pinch or Ctrl+wheel is the browser's own zoom, and a card's own scrolling block takes its notch itself (_innerTakes): neither
+      // asks the list for px, so none are kept)
+      const px = e.ctrlKey || this._innerTakes(e) ? 0 : Math.abs(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * list.clientHeight : e.deltaY) / (e.deltaMode === 2 ? 1 : (this._listZoom?.() || 1));
       // what the notch can scroll into NATIVELY in its direction — the browser
       // clamps the rest away inside this same event, so it is ours to carry
       const roomUp = list.scrollTop;
@@ -976,7 +977,7 @@ class ChatView {
       // a task the compositor is handed only with the NEXT frame, and a notch the page lets the browser scroll in between is scrolled
       // from the place BEFORE the landing (the top: clamped, the notch gone — test-chat-first-hold §4i «together»). In the landing's
       // frame the page scrolls the notch itself, from the place the landing left
-      if (this._landingFrame && e.deltaY !== 0 && !e.ctrlKey && (e.deltaY < 0 ? roomUp : roomDown) >= px) {
+      if (this._landingFrame && px > 0 && (e.deltaY < 0 ? roomUp : roomDown) >= px) {
         e.preventDefault(); list.scrollTop += e.deltaY < 0 ? -px : px;
         this._trace('wheelSelf', { dir: e.deltaY < 0 ? 'up' : 'down', px: Math.round(px), st: Math.round(list.scrollTop) });
         return;
@@ -4231,6 +4232,16 @@ class ChatView {
     return true;
   }
 
+  /** Does an element INSIDE the list scroll by this notch itself (a card's tall block of code, a tool's output, with text left in its
+   *  direction)? The list stands still then: px kept for it moved the view up to four viewports at the next landing (主开发 r16875 (S2)). */
+  _innerTakes(e) {
+    for (let el = e.target; el && el !== this._messageList; el = el.parentElement) {
+      const left = e.deltaY < 0 ? el.scrollTop : el.scrollHeight - el.clientHeight - el.scrollTop;
+      if (left > 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return true;
+    }
+    return false;
+  }
+
   // ── THE CARRIED NOTCH, ONE ACCOUNTING (inc-mubvu3a4-x8sb; verifier r1) ────
   /** Accumulate the part of a wheel notch the browser could not deliver in its
    *  direction (`px − room`), up to what the page it waits for may give back
@@ -4242,10 +4253,20 @@ class ChatView {
     const same = this._wheelCarryDir === dir && (this._pageOnItsWay(dir) || now - (this._wheelCarryAt || 0) <= CARRY_GESTURE_MS);
     this._wheelCarry = same ? Math.min((this._wheelCarry || 0) + px, cap) : Math.min(px, cap);
     this._wheelCarryDir = dir; this._wheelCarryAt = now;
+    clearTimeout(this._wheelCarryTimer); this._wheelCarryTimer = setTimeout(() => this._carryAged(dir), CARRY_GESTURE_MS);
+  }
+  /** NOTHING KEPT OUTLIVES ITS GESTURE (主开发 r16875 (S1)): two ends keep px with no page asked, for the next notch of the same gesture (one
+   *  made in the load lock once the first message was reached; one held back while the view settles). No such notch came: they go, whoever
+   *  asks the next page. Px that a page is on its way for wait for its end. */
+  _carryAged(dir) {
+    if (this._disposed || this._wheelCarryDir !== dir || !(this._wheelCarry > 0)) return;
+    if (this._pageOnItsWay(dir)) this._wheelCarryTimer = setTimeout(() => this._carryAged(dir), CARRY_GESTURE_MS);
+    else this._dropWheelCarry(dir, 'noPage');
   }
   /** Does the page a notch in `dir` asks for land BY LINE (a gap slab), or is it one of the window's own? */
   _landsByLine(dir) { return !!this._teleported || (dir === 'up' && (this._windowStart <= 0 || this._historyAtOn?.() === true)); }
-  /** Is a page in `dir` being read now? (`_loading`: a page of the window, held 300 ms past its landing; each road by line has its own mark) */
+  /** Is a page in `dir` being read now? (`_loading`: a page of the window, held 300 ms past its landing; each road by line has its own mark, which
+   *  the ask that made it alone takes away) */
   _pageOnItsWay(dir) { return !!(this._loading || (dir === 'up' ? this._seekSentinel && this._seekSentinel._gapLoading : this._gapDownLoading)); }
   /** WHAT IS KEPT WAITS FOR A PAGE (E8 unit 8, its reading): px kept where no page comes rode into a landing minutes later — up to four
    *  viewports of text passed unseen, for a wheel turned long before. So a notch whose road asks nothing now keeps nothing: the last page
