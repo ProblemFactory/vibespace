@@ -506,8 +506,8 @@ const resumeLine = RL.createResumeLine({ start: (e) => (e.payload && typeof e.pa
 // BUFFERS_DIR — small files in the own data dir, read async only when a key asks to resume
 const readDataJson = async (p) => JSON.parse(await fs.promises.readFile(p, 'utf8'));
 const resumeFactsOf = RL.factsReaderOver({ buffersDir: BUFFERS_DIR, road: resumeRoad, readJson: readDataJson });
-// an ENDED conversation's key and names from the stores that still name it — the sidebar's names, the Task Groups — else
-// claude:<id> (the resume verb's deadOf; piece 7's deliveries read the SAME, never a copy)
+// an ENDED conversation's key and names from the stores that still name it — the sidebar's names, the Task Groups — else its row of the list, else its
+// kept record; none of them: claude:<id>, and `guessed` says so (the resume verb's deadOf; piece 7's deliveries read the SAME, never a copy)
 function endedKeyOf(target, record = null) {   // `target` = by the name it has today; `record` = where it worked (its kept record's folder and machine, or what a job recorded of it): endedGroupsOf says what of it is read
   const t = String(target || '');
   if (!t || /^sess-/.test(t)) return null;   // a dead webui id names nothing durable
@@ -529,7 +529,7 @@ function endedKeyOf(target, record = null) {   // `target` = by the name it has 
   return { conversationId: cid, sessionKey, name, ...(backend ? {} : { guessed: true }), ...endedGroupsOf(tasks, cid, record) };
 }
 /** BEFORE «two machines» OR «not read yet» IS SAID of a stopped conversation (row B-96a4, 主开发 r16888; row B-11fa): its kept record is read, and where that names another machine than the list's row does, the
- *  row may be older than its end, and the list is asked anew, once. `now` = its name of today: not followed again, and asked under every harness (one that no name, setting or group list knows is «claude:<id>» by its key, and its record is not).
+ *  row may be older than its end, and the list is asked anew, once. `now` = its name of today: not followed again, and asked under every harness (one that no name, setting, group, row of the list or record in memory knows is «claude:<id>» by a guess, and its record is not).
  *  → true: the list is as new as that record, and no read ends the doubt · false: not yet, asking again may · 'paused': the hub's discovery is, so nothing reads the list */
 async function ownerListed({ now }) {
   if (!remoteSettled) return false;   // after a start one that runs on a paired machine is not back among the live ones yet
@@ -628,7 +628,7 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
   // lane feedback-handled-verb: + feedback.handled / feedback.list over THE feedback store (the owner's PATCH's own call)
   // lane conversations-archive-verb: the archive verb's seams on conversation-ops' automationVerbs — the sidebar's own archived-list
   // write, the For-you store's open asks of a conversation (its own: by agent, not a notice) and their dismissal, the turn fact, and
-  // an ENDED conversation's facts (its session key from the stores that still name it — the sidebar's names, the Task Groups — else claude:<id>)
+  // an ENDED conversation's facts (its session key from the stores that still name it — the sidebar's names, the Task Groups — else its row of the list or its kept record, else claude:<id> by a guess)
   verbs: { ...require('./conversation-ops.js').automationVerbs({ activeSessions, groupsOf: automationGroupsStrict, lineageOf: (ids) => { const tk = getTasks && getTasks(); if (!tk) throw new Error('the Task Group store is not ready'); return tk.grantGroupsOf(ids).inherited; },
     archive: (key) => persistenceRouter.archiveSession(key),
     nameLanded: (key, name) => (persistenceRouter && typeof persistenceRouter.nameLanded === 'function' ? persistenceRouter.nameLanded(key, name) : Promise.resolve(true)),   // B-0248 (c) r1054 (7): the rename verb's «renamed» once the list is on disk

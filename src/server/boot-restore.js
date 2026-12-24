@@ -1323,10 +1323,17 @@ function keepStopped(sockFile, meta, id) {
   keptStopped.set(k, { sockFile, meta, id });
   return null;
 }
+/** a read of the kept records that broke off is no read: forgotten a moment later, so the next ask begins it anew (row B-11fa, 主开发 r16971 (1): one folder listing that failed in the first seconds left
+ *  every stopped conversation «not known yet» until the next start). Said once, until one is whole */
+const KEPT_AGAIN_MS = 5000; let keptFailSaid = false;
+function keptAgain(e) {
+  if (!keptFailSaid) { keptFailSaid = true; console.warn(`[boot] the records of stopped conversations could not be listed (${keptWhy(e)}) — read again when next asked for`); }
+  const t = setTimeout(() => { keptLoaded = null; }, KEPT_AGAIN_MS); if (t && t.unref) t.unref();
+}
 function loadKept() {
   if (!keptLoaded) keptLoaded = (async () => {
-    let names = []; const asks = [];   // the transcripts asked for once every record is in memory: the first list is whole
-    try { names = await fs.promises.readdir(META_DIR); } catch { return; }
+    const asks = [];   // the transcripts asked for once every record is in memory: the first list is whole
+    const names = await fs.promises.readdir(META_DIR);
     for (const f of names) {
       if (!f.endsWith('.json.stopped')) continue;
       const sockFile = f.slice(0, -'.json.stopped'.length);
@@ -1348,9 +1355,10 @@ function loadKept() {
       // newer stop retires it
       if (ASKED_AGAIN.has(m.stopReason || STOP_DEAD_SOCKET) && !m.host) { const file = path.join(META_DIR, f); asks.push(() => locateOrDrop(sockFile, file, m, id)); }
     }
-    keptWhole = true; try { broadcastActiveSessions(); } catch { }   // 主开发 r13622 H3: once — the event a held window waits for · 主开发 r13614 (A): the earlier boots' records are in memory now beside this boot's own (a failed folder read returned above: never whole)
+    keptWhole = true; try { broadcastActiveSessions(); } catch { }   // 主开发 r13622 H3: once — the event a held window waits for · 主开发 r13614 (A): the earlier boots' records are in memory now beside this boot's own (a failed folder read left above: never whole, and read again)
+    keptFailSaid = false;
     for (const ask of asks) endedSettle = endedSettle.then(ask).catch(() => null);
-  })().catch(() => { });
+  })().catch(keptAgain);
   return keptLoaded;
 }
 let endedSettle = Promise.resolve();

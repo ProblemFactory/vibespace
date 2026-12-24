@@ -374,7 +374,14 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
   async function onEndedWake(cid, entry) {
     let k = seams.keyOf(cid);
     // row B-11fa: nothing in memory names its program (the kept records are read off the loop after a start): its record is asked, and by then the key says it. Never Claude's for one of another program
-    if (k && k.guessed) { try { await seams.factsOf(k.sessionKey); k = seams.keyOf(cid) || k; } catch (e) { log(`[delivery-wake] ${cid}: which program it is of could not be read (${(e && e.code) || 'an error'})`); } }
+    // …within a bound of its own, for the line's stands behind it: a disk that does not answer leaves the wake owed, asked again a minute later (主开发 r16971 (4))
+    if (k && k.guessed) {
+      try { await within(seams.factsOf(k.sessionKey), RECORD_WAIT_MS); k = seams.keyOf(cid) || k; }
+      catch (e) {
+        log(`[delivery-wake] ${cid}: which program it is of could not be read (${(e && (e.code || e.name)) || 'an error'})`);
+        if (e && e.code === NO_ANSWER) return { outcome: 'held', code: 'held', why: `which program it is of is not known: the record of how it ended did not answer within ${RECORD_WAIT_MS / 1000} s` };
+      }
+    }
     if (!k || !k.sessionKey) return { outcome: 'failed', why: 'no conversation key for it' };
     const key = k.sessionKey, backend = key.slice(0, key.indexOf(':')) || 'claude';
     const archived = seams.isArchived(key);
@@ -402,6 +409,9 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
 
 /** How long a resumed session's inbox is waited for (place-8): a CLI that has not started in a minute is not starting. */
 const INBOX_WAIT_MS = 60_000;
+/** row B-11fa: how long a wake waits for the record that names its conversation's program, before it has a place in the line */
+const RECORD_WAIT_MS = 20_000, NO_ANSWER = 'NO_ANSWER';
+const within = (p, ms) => new Promise((res, rej) => { const t = setTimeout(() => rej(Object.assign(new Error('no answer in time'), { code: NO_ANSWER })), ms); if (t && t.unref) t.unref(); Promise.resolve(p).then(res, rej).finally(() => clearTimeout(t)); });
 /** r10993 T2: the reopens a wake may make of one conversation before its end is said (the line's own «the third ends it», as a joined resume) */
 const WAKE_REOPENS_MAX = 3;
 /** seams.inboxOf over the ladder (place-8): (cid, sessionId) → {open} once the ladder can reach the conversation (peerReachable: a

@@ -1069,8 +1069,8 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     'conversations.archive': async (args, ctx) => {
       const { caller, keyId, reach } = ctx;
       if (typeof archive !== 'function') return { ok: false, code: 'not_ready', why: 'the archive path is not wired yet' };
-      let hit = findSession(args.target), d = null;
-      if (!hit) { d = await endedOf(args.target); hit = findSession(args.target); }   // looked for once more behind that read: one that came back in it runs, and is ended through the gate or not archived
+      let hit = findSession(args.target), d = null; const seen = {};
+      if (!hit) { d = await endedOf(args.target, seen); hit = findSession(args.target); }   // looked for once more behind that read: one that came back in it runs, and is ended through the gate or not archived
       let f;   // the target's facts: { s?, id?, conversationId, sessionKey, name, groups }
       if (hit) { const [s, id] = hit; const glr = groupsOfLive(s, id), gl = glr || []; f = { s, id, conversationId: idOf(s), sessionKey: keyOf(s), name: s.name || null, groups: gl, inherited: glr === null ? null : lineageOfIds(gl) }; }   /* lane lg-group-parents U3d */
       else {
@@ -1085,6 +1085,8 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       // could not write the list would leave it ended and listed); AFTER the reach verdict (主开发 r565): its label is the target's
       // name, so a held list never tells a caller about a conversation it may not see
       if (isArchived(f.sessionKey) === null) return { ok: false, code: 'store_unread', why: 'the conversation list could not be read — nothing was ended or archived; ask again once it is read', noticeName: label };
+      // row B-11fa (主开发 r16971 (3)): nothing names its program, and the list, which may, did not answer: the mark is not written under a guessed name
+      if (!f.s && d.guessed && !(seen.list && seen.list.answered === true)) return { ok: false, code: 'store_unread', why: 'which agent program that conversation is of is not known just now: the list of conversations did not answer in time — nothing was archived; ask again in a moment', noticeName: label };
       // row B-ce17 (b) (主开发 r16715), THE ORDER: the gates, THE END, the open asks read AGAIN, their dismissal, then the archived list. A refused end has
       // dismissed nothing, and what is archived has no open ask: not one filed while its machine was asked, nor one only the owner's own answer closes (a decision card)
       // it is in that list already: no open ask keeps it out (the sidebar's 归档 asks for none), and nothing here is «not archived». One whose un-archive is not on the disk yet is not: `archive` below would write it anew
