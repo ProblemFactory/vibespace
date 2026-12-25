@@ -931,6 +931,28 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   const SH = storageHidden(ChatView.prototype);
   ok('⑦ STAGE B (r8028 (2), M2): a hidden window whose load failed with a STORAGE cause asks the hub NOTHING while hidden (its re-ask came due three times on the leg\'s clock: 0 asks); its show asks ONCE, AT ONCE, the line saying «Loading its saved history…»',
     SH.armed && SH.hidden === 0 && SH.shown === 1 && SH.asks[0] === 'history-ask' && SH.line === 'Loading its saved history…', JSON.stringify(SH));
+  // row B-28c8: kept back «not shown», shown, and its ask answered «nobody looked»; hidden, it becomes its person's, and the look it owes them is asked at its show. RED: a copy in which «not shown»
+  // stands on beside the other cause takes the show for the one that asked already, and its line stays
+  const keptThenUnlooked = (proto) => {
+    const v = stageView(proto), reqs = []; let person = null;
+    v.ws = { request: (f) => { reqs.push(f.type); return () => { }; } }; v._oweLook = () => { person = () => { v._askOwedAtShow = true; }; };
+    const held = () => { clearTimeout(v._historyReaskTimer); v._historyReaskTimer = null; };
+    v.setHidden('minimized', true); v._sayHistoryNotLoaded('not_shown');
+    v.setHidden('minimized', false); v._clearResumeRetail(); held(); const attaches = v._asks;
+    v._sayHistoryNotLoaded('transcript_reader_restarting', { info: { readerCause: 'not-looked' } }); held(); const said = v._lines.at(-1);
+    v.setHidden('minimized', true); person?.();
+    v.setHidden('minimized', false); v._clearResumeRetail(); held();
+    return { attaches, waits: !!person && said !== 'Loading its saved history…', then: `${v._asks - attaches} ${reqs.join()}`, line: v._lines.at(-1) };
+  };
+  const KU = keptThenUnlooked(ChatView.prototype), StaysCV = await import(mutantCopies('stage-b-stays-kept', REPO).write('src/lib/chat-view.js', anchored(cvSrc, '    if (this._historyShowAsked) this._historyNotShown = this._historyShowAsked = false;   // row B-28c8', '    // row B-28c8', 'stage-b-stays-kept'), 'stage-b-stays-kept')).then((m) => m.ChatView, (e) => ({ error: String((e && e.message) || e) }));
+  ok('⑦ B-28c8: a window kept back «not shown», then told that nobody looked at its machine, becomes its person\'s while it is hidden: its show asks once, and its line says so', KU.attaches === 1 && KU.waits && KU.then === '0 history-ask' && KU.line === 'Loading its saved history…', JSON.stringify(KU));
+  // …and one never shown keeps the attach its show owes it, whatever cause came behind it while it was hidden
+  const neverShown = (proto) => { const v = stageView(proto), held = () => { clearTimeout(v._historyReaskTimer); v._historyReaskTimer = null; }; v.ws = { request: () => () => { } }; v.setHidden('minimized', true); v._sayHistoryNotLoaded('not_shown'); v._sayHistoryNotLoaded('transcript_reader_restarting'); held(); v.setHidden('minimized', false); v._clearResumeRetail(); held(); return v._asks; };
+  const EndsCV = await import(mutantCopies('stage-b-ends-unshown', REPO).write('src/lib/chat-view.js', anchored(cvSrc, 'if (this._historyShowAsked) this._historyNotShown = this._historyShowAsked = false;   // row B-28c8', 'this._historyNotShown = this._historyShowAsked = false;   // row B-28c8', 'stage-b-ends-unshown'), 'stage-b-ends-unshown')).then((m) => m.ChatView, (e) => ({ error: String((e && e.message) || e) }));
+  const NS = [neverShown(ChatView.prototype), EndsCV.prototype ? neverShown(EndsCV.prototype) : EndsCV.error].join();
+  ok('⑦ B-28c8: a window kept back «not shown» that another cause reaches while it is still hidden attaches at its show; RED («not shown» ended by it all the same): its show asks nothing', NS === '1,0', NS);
+  const KR = StaysCV.prototype ? keptThenUnlooked(StaysCV.prototype) : null;
+  ok('⑦ B-28c8 RED control («not shown» stands on beside the other cause): its show asks nothing, and the line stays until «Try now» is pressed', !!KR && KR.attaches === 1 && KR.waits && KR.then === '0 ' && KR.line !== 'Loading its saved history…', StaysCV.error || JSON.stringify(KR));
   let GCV = null, guardErr = null;
   try { ({ ChatView: GCV } = await import(mutantCopies('stage-b-any-cause', REPO).write('src/lib/chat-view.js', anchored(cvSrc, "    if (this._reask && this._reask.code && this._suspended) { this._historyShowAsked = false; this._askOwedAtShow = true; this._reaskEvent({ type: 'hidden' }); return; }", "    if (this._reask && this._reask.code === 'not_shown' && this._suspended) { this._historyShowAsked = false; this._reaskEvent({ type: 'loaded' }); return; }   /* STAGE B RED: f61c48f0e's guard */", 'stage-b-any-cause'), 'stage-b-any-cause'))); } catch (e) { guardErr = String((e && e.message) || e); }
   if (!GCV) ok('⑦ STAGE B RED control (M2, the storage cause): the copy could not be built — the control is not the control it says', false, guardErr);

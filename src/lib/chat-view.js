@@ -4934,6 +4934,7 @@ class ChatView {
       }
       return;
     }
+    if (this._historyShowAsked) this._historyNotShown = this._historyShowAsked = false;   // row B-28c8: it was shown and asked, and this is another cause: what its next show owes is this one's ask, not the shown attach that went already (one never shown still owes that attach)
     this._historyLastInfo = info;   // r8031: a failed ask comes back in this cause's words with its new time
     if (readerKindOf(info) === 'not-looked') {   // row B-0577: NOBODY LOOKED — no answer, and no clock asks again (it would be refused again): the line with its press, and the ask is owed to the window's person
       this._reaskEvent({ type: 'final', code });
