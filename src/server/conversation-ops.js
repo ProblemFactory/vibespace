@@ -427,7 +427,7 @@ function opsOver(getDeps) {
     const lost = [], take = (id, s, whose) => {
       const its = !to || s === to.s || (!!s.endedRun && s.endedRun === to.s._webuiId); if (!its && s.createdAt > to.at) return;
       const past = !!to && !!to.owed && its && s._picks !== to.owed && Array.isArray(s._picks.over), was = past ? { mode: s.mode, _effort: to.effort, _picks: to.owed } : s;   // (what a start states has no press of its own: all of it, as it stands)
-      const pays = PICKS.paysOf(was, whose), v = PICKS.landingOf(was, pays), key = v ? ownKeyOf(s) : null; if (key && (!only || key === only)) { due.push(past ? null : s); lost.push([lineWindow(id), s.endedRun && !/\|start$/.test(id) ? 'ended' : whose === 'older' ? whose : 'cannot-tell', PICKS.droppedOf(s, pays)]); rows.push({ key, ...v, ...(past ? { past } : {}), ...(s.noted ? { noted: s.noted } : {}) }); }
+      const pays = PICKS.paysOf(was, whose), v = PICKS.landingOf(was, pays), key = v ? ownKeyOf(s) : null; if (key && (!only || key === only)) { due.push(past ? null : s); lost.push([lineWindow(id), s.endedRun && !/\|start$/.test(id) ? 'ended' : whose === 'older' ? whose : 'cannot-tell', PICKS.droppedOf(s, pays)]); rows.push({ key, ...v, began: s.began || s.createdAt || 0, ...(past ? { past } : {}), ...(s.noted ? { noted: s.noted } : {}) }); }
     };
     for (const s of [...ended.values()]) { if (s.letGo) { ended.delete(s.endedRun); keepPicks(s, { ...PICKS.SAVED }); } else take(s.endedRun, s, s.whose); }   // (let go and said as it ended: its record, where one stands, says so too)
     for (const [id, s] of active.entries()) {
@@ -582,8 +582,21 @@ function opsOver(getDeps) {
   /** …the account a person picked for it · the one the hub noted there itself (row B-a2bc, stated-picks ⑫) → '' = none, or the list cannot be read */
   const pickedWith = (key) => { try { return PICKS.pickedAccountOf(savedWith(key)); } catch { return null; } };   // (null: that list cannot be read)
   const notedWith = (key) => { try { return PICKS.ranAccountOf(savedWith(key)); } catch { return ''; } };
-  /** row B-a2bc: A START WENT ON WITHOUT THE ACCOUNT NOTED THERE, which was removed: taken off again, for the new run's own record says from here on who pays. A list that takes nothing now keeps it, and the next start finds it removed again */
-  function notedGone(key, account) { try { if (notedWith(key) === account && typeof D().savePicks === 'function') D().savePicks([{ key, config: { account: '' }, over: ['account'] }]); } catch (err) { console.warn(`[picks] ${key}: the removed account it was noted to run on still stands in its settings (${(err && err.code) || 'an error'})`); } }
+  /** …whoever wrote it there → '' = none, or null: that list cannot be read */
+  const accountWith = (key) => { try { return ((savedWith(key) || {}).account) || ''; } catch { return null; } };
+  /** row B-a2bc: THE HUB SAVES, OR TAKES OFF, THE ACCOUNT OF A START THAT RUNS NOW (`s`); `dated`: how old that word is (router.savePicks). What stood there before goes into the run's note (`was`): a page that has not heard of this yet still says that one,
+   *  and a Restart from it takes it for no pick (src/resume-continuity.js restartCarry) → false: the list takes nothing now */
+  function startPays(s, key, account, dated) {
+    const was = accountWith(key), save = D().savePicks; let n = null;
+    try { n = typeof save === 'function' ? save([{ key, config: { account }, over: ['account'], ...dated }]) : null; } catch (err) { console.warn(`[picks] ${key}: the account of its new run is not saved with it (${(err && err.code) || 'an error'})`); }
+    if (n === null) return false;
+    if (was !== null && was !== account && s._savedAtStart) s._savedAtStart = { ...s._savedAtStart, was };
+    return true;
+  }
+  /** …A PERSON NAMED THE ACCOUNT OF THIS START AND THE CONVERSATION KEEPS IT: their page alone saved it, and only where it heard that the start stands. As their pick, over whatever stood there: an older pick, VibeSpace's own note, nothing. As old as the press (`at`): what a person picked since, on any page, stands, one whose request comes later too */
+  const keepAccount = (s, key, account, at) => startPays(s, key, account, { at: { account: at } });
+  /** …AND ONE NOTED THERE THAT GAVE WAY, for it was removed, is taken off again: the new run's own record says from here on who pays. A list that takes nothing now keeps it, and the next start finds it removed again */
+  function notedGone(s, key, account) { if (notedWith(key) === account) startPays(s, key, '', { own: true }); }
   function savedWith(key) { const read = D().userState; return typeof read === 'function' ? PICKS.ofKey((read() || {}).sessionConfigs, key) : null; }
   /** A HAND CHANGE of a running conversation (the last one wins): while something is owed it joins that; else it is saved over the pick
    *  before, and one the store cannot take now stays owed. `change` = {model | effort | permission}; `leaving` = only where that is the
@@ -965,11 +978,12 @@ function opsOver(getDeps) {
     const left = leftPicksOf(s), on = left && left.config.account, mine = on && ((s._picks || {}).account === on || (!!from && [on, null].includes(pickedWith(`${s.backend || 'claude'}:${from}`)))); if (on && !mine) left.config.accountRan = on;
     const pin = next && s._poolPin && s._poolPin.memberId ? s._poolPin : null, own = (next && s._startGave && s._startGave.name) || '';
     const row = left || own || pin ? { config: {}, ...left, ...(own ? { name: own } : {}), ...(pin ? { pin } : {}) } : null, key = `${s.backend || 'claude'}:${cid}`, noted = s._savedAtStart && s._savedAtStart.id === cid ? s._savedAtStart : null; if (!cid || !row) return true;   // (`noted`: an account taken away from it since stays that, row B-ea64)
+    if (endedOwing(D().activeSessions).size) landPicks(key);   // (what an earlier window still owes it lands first: an older word never goes over this one)
     const save = D().savePicks; let n = null;
-    try { n = typeof save === 'function' ? save([{ key, ...row, ...(noted ? { noted } : {}) }]) : null; } catch (e) { const cause = errWord(e); console.warn(`[picks] ${id}: what the conversation it left ran on was not saved, it stays owed: ${cause}`); }
+    try { n = typeof save === 'function' ? save([{ key, ...row, began: s.createdAt || 0, ...(noted ? { noted } : {}) }]) : null; } catch (e) { const cause = errWord(e); console.warn(`[picks] ${id}: what the conversation it left ran on was not saved, it stays owed: ${cause}`); }
     if (n !== null) return true;
     let owing = endedPicks.get(D().activeSessions); if (!owing) endedPicks.set(D().activeSessions, owing = new Map());
-    const of = `${id}|${cid}`, { config, name = '' } = row; owing.set(of, { endedRun: of, whose: 'own', mode: s.mode, backend: s.backend, claudeSessionId: cid, backendSessionId: cid, noted, _effort: '', _picks: { ...config, ...(name ? { name } : {}), ...(pin ? { poolPin: pin } : {}) } });
+    const of = `${id}|${cid}`, { config, name = '' } = row; owing.set(of, { endedRun: of, whose: 'own', mode: s.mode, backend: s.backend, claudeSessionId: cid, backendSessionId: cid, began: s.createdAt || 0, noted, _effort: '', _picks: { ...config, ...(name ? { name } : {}), ...(pin ? { poolPin: pin } : {}) } });
     if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value);
     return false;
   }
@@ -1008,7 +1022,7 @@ function opsOver(getDeps) {
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { savedGoesOn, savedWentOn, beforePlan, takesSaved, savePicksLeft, owedLeft, beginsHere, firstPrompt, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, savedWith, notedWith, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { savedGoesOn, savedWentOn, beforePlan, takesSaved, savePicksLeft, owedLeft, beginsHere, firstPrompt, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, savedWith, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */

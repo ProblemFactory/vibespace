@@ -283,7 +283,7 @@ const paidBy = (run, { backend, conversationId }) => (!(run && run.accountOnly !
  *                        effort / accountId / sessionName are the person's SAVED values or absent — a restart's door fills no default
  * @param {object|null} run  runValuesOf of the run `restartOf.run` names, or null (not known)
  *                        (`savedPicks` says them once more, as saved: what the compare below reads)
- * @param {{strictest?: string, accounts?: boolean, bound?: boolean, canStart?: (id, model) => boolean, serves?: (id, model) => boolean, keyOpened?: () => boolean|null, argsLeft?: boolean, noted?: string}} o  the harness's strictest mode that
+ * @param {{strictest?: string, accounts?: boolean, bound?: boolean, canStart?: (id, model) => boolean, serves?: (id, model) => boolean, keyOpened?: () => boolean|null, argsLeft?: boolean, noted?: string, listed?: string|null}} o  the harness's strictest mode that
  *                        still runs; whether it has accounts at all; whether this conversation lives in one account's own store (no saved
  *                        account decides there); whether an account can start one now (asked of a picked one alone, for a restart nobody pressed, with the model that start is held to: '' = none); whether an account can be commanded with a model; whether a key opened that run or its conversation, asked where the run's note does not say (null: that cannot be read); argsLeft: what a record that cannot be matched with the run says of its arguments (keptRunValues); noted: the account saved with the conversation where VibeSpace noted it there itself
  * @returns null (no restart) | {data: the fields to lay over the create, effortOrigin (the run's effort was laid, else null), nameExplicit,
@@ -292,7 +292,7 @@ const paidBy = (run, { backend, conversationId }) => (!(run && run.accountOnly !
  *                        restart goes on in that run's own mode (a pick made or taken away since then decides for itself, as at a Resume); a mode = the one that a program which nobody here can speak for has named of itself (while this hub ran:
  *                        its kept record does not say who named the mode in it): they stay out where they name a wider one. Absent = nothing says so, and they stand}
  */
-function restartCarry(data, run, { strictest = '', accounts = false, bound = false, canStart = null, serves = null, keyOpened = null, argsLeft = false, noted: own = '' } = {}) {
+function restartCarry(data, run, { strictest = '', accounts = false, bound = false, canStart = null, serves = null, keyOpened = null, argsLeft = false, noted: own = '', listed = null } = {}) {
   const ask = data && data.restartOf;
   if (!ask || typeof ask !== 'object' || typeof ask.run !== 'string' || !ask.run) return null;
   const states = new Set(Array.isArray(ask.states) ? ask.states.filter((k) => RESTART_STATES.includes(k)) : []);
@@ -302,7 +302,8 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   let effortOrigin = null, nameExplicit = null;
   // r15096: is what is saved NOW another pick than what was saved as the run began? (not known then ⇒ a pick stated now is one — never the permission: r15131)
   // (`own`, row B-a2bc: the saved account is VibeSpace's own word, src/stated-picks.js ⑫: no pick, so none made since that run began either, and none to put off)
-  const says = savedPicksOf(data.savedPicks), then = !r || !r.saved ? null : r.saved.id === data.resumeId ? r.saved : NONE_SAVED, now = says && own && says.account === own ? { ...says, account: then ? then.account : '' } : says;
+  const says = savedPicksOf(data.savedPicks), then = !r || !r.saved ? null : r.saved.id === data.resumeId ? r.saved : NONE_SAVED, unheard = !states.has('account') && !!says && !!then && typeof then.was === 'string' && says.account === then.was && listed === then.account && listed !== then.was, now = says && (unheard || (own && says.account === own)) ? { ...says, account: then ? then.account : '' } : says;
+  // (`unheard`, row B-a2bc: the page still says what stood there before the hub itself saved, or took off, the account as this run began, `was`; what is saved there now, `listed`, is the run's own. Taken for no pick made since: a page hears of a save once it is on disk)
   const moved = (k) => !!r && !!now && (then ? now[k] !== then[k] : k !== 'permission' && !!now[k]);
   if (states.has('permission')) from.permission = 'stated';
   else if (r && !moved('permission')) { out.permissionMode = r.permission || undefined; from.permission = 'run'; }
@@ -328,6 +329,7 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   else if (accounts && picked && !standsIn) { out.accountId = now.account; from.account = r ? 'picked' : 'saved'; }   // …over the account a restart nobody pressed names (the pool's own)
   else if (paid && accounts && !data.accountId) { out.accountId = paid; from.account = 'run'; }   // B-fb3d: nobody named another
   else from.account = standsIn ? 'stands-in' : data.accountId ? 'saved' : 'none';
+  if (unheard) out.savedPicks = now;   // (…and the new run's note hands `was` on: that page may not have heard by the next Restart either)
   if (from.account === 'stands-in') out.savedPicks = { ...now, account: then ? then.account : '' };   // r15159: the pick was not applied, only put off: the new run notes what was saved BEFORE it, so the next restart after its login is signed in lands on it
   const lands = ('accountId' in out ? out.accountId : data.accountId) || '';
   if (pools && pools.account !== lands) { out.model = (typeof pools.saved === 'string' && pools.saved.trim()) || undefined; from.model = 'saved'; }
@@ -340,7 +342,7 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   const noted = r && typeof r.byKey === 'boolean' ? r.byKey : null, asked = noted === null && typeof keyOpened === 'function' ? keyOpened() : null, byKey = noted !== null ? noted : typeof asked === 'boolean' ? asked : null;
   if (data.extraArgs && byKey !== false) { out.extraArgs = undefined; from.args = byKey ? 'key' : 'not-known'; }
   const left = r ? r.argsLeft === true && from.permission === 'run' : (met && (met.saysMode || met.argsLeft)) || argsLeft === true;
-  return { data: out, effortOrigin, nameExplicit, from, byKey, loginSaid, putOff: from.account === 'stands-in' ? now.account : '', opened: r ? r.opened || null : null, owes: r ? r.owes || null : null, takes: (then && then.takes) || null, ...(left ? { argsLeft: left } : {}) };
+  return { data: out, effortOrigin, nameExplicit, from, byKey, loginSaid, putOff: from.account === 'stands-in' ? now.account : '', opened: r ? r.opened || null : null, owes: r ? r.owes || null : null, takes: (then && then.takes) || null, unheard: unheard ? { was: then.was } : null, ...(left ? { argsLeft: left } : {}) };
 }
 
 /** A START OF A CONVERSATION NOBODY HAD SPOKEN TO YET (rows B-ea64, B-0848: its run's note names whose settings it was to take, `takes`): `saved` = what is saved with that one, laid under the create, for its own

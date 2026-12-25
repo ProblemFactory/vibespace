@@ -471,7 +471,7 @@ const SESSION_NO_CARD = [
   ["_ringAt", "a time in ms"],
   ["_ringChars", "a character count"],
   ["_ringHeadKept", "a yes or no"],
-  ["_savedAtStart", "one or two conversation ids, a mode word, an effort word and an account id"],
+  ["_savedAtStart", "one or two conversation ids, a mode word, an effort word and one or two account ids"],
   ["_sawFirstId", "a yes or no"],
   ["_secondStepSaid", "a yes or no"],
   ["_seenMarksKey", "JSON of the seen marks"],

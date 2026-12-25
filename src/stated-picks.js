@@ -39,6 +39,7 @@
  *  ⑫ AN ACCOUNT VIBESPACE ITSELF NOTED IS NO PICK (row B-a2bc, 主开发 r17541). A conversation that its terminal's program left is saved with the account it ran on, or nothing would say who pays for it (row B-0848:
  *    conversation-ops savePicksLeft). Beside `account` stands `accountRan`, THAT VERY ACCOUNT: true only while the two are equal, as the mark of ⑪. Removed since, it gives way to the default as the one of a kept record
  *    does; an account a person picked is refused by its name (`pickedAccountOf`, `ranAccountOf`: every reader of who pays asks one of the two). It goes along where the account goes, any other account saved ends it, and no page writes one (`handsKept`).
+ *    Its newer word goes over its older one, never over a pick. The account a person names for a start, in the Resume bar or the billing switcher, is saved by the hub, as their pick, once that start runs on it (conversation-ops keepAccount): their page may never hear that it stands.
  *
  * session._picks (record: `picks`): {model?, effort?, permission?, permissionByHand?, tools?, account?, name?} = owed · …with {over: [knobs], leaving?, start?: [what of the start is still owed beside it]} = a later hand change
  * the store has not taken yet; an empty list: a start that brings an older one back, which owes nothing of its own · {saved: true} = landed, or a
@@ -176,7 +177,7 @@ function ofKey(map, key) {
   return id && Object.hasOwn(map, id) ? map[id] : null;
 }
 /** THE WRITE, PURE: what of `config` and `name` goes into the state. A field that already holds a value stands, except those `over`
- *  names (a later hand change; an empty one takes the field away); `leaving` = the saved permission this one REPLACES, and no other (a plan
+ *  names (a later hand change; an empty one takes the field away) and an account that VibeSpace noted there itself (⑫: a newer word than that one, its own too, goes over it); `leaving` = the saved permission this one REPLACES, and no other (a plan
  *  the person approved: the CLI left «plan»). `noted` = what was saved with this conversation as its run began (src/resume-continuity.js savedByHub): one of those that is empty now was TAKEN AWAY by the
  *  person, who said «as the instance does» of it, so nothing the run ran on comes in its place (row B-ea64). → the two maps' changed copies, or null (nothing to write). */
 function picksInto(state, key, { config = {}, name = '', over = [], leaving = '', pin = null, noted = null } = {}) {
@@ -185,10 +186,11 @@ function picksInto(state, key, { config = {}, name = '', over = [], leaving = ''
   let moved = false;
   for (const k of [...KNOBS, 'account']) {
     if (!config || !(k in config)) continue;
-    const v = word(config[k]), was = word(have[k]), may = k === 'permission' && leaving ? was === leaving : !was || over.includes(k);
+    const v = word(config[k]), was = word(have[k]), may = k === 'permission' && leaving ? was === leaving : !was || over.includes(k) || (k === 'account' && !!ranAccountOf(have));
     if (!may || (!was && !over.includes(k) && noted && word(noted[k]))) continue;
     // (⑪: the mark goes with the mode it names; the same mode saved again by somebody else takes no mark away, and one pressed by hand gets it)
     if (k === 'permission') { const by = handMark(v, config.permissionByHand).permissionByHand; if (by ? next.permissionByHand !== by : was !== v && 'permissionByHand' in next) { delete next.permissionByHand; if (by) next.permissionByHand = by; moved = true; } }
+    if (was === v && k === 'account' && over.includes(k) && 'accountRan' in next && !word(config.accountRan)) { delete next.accountRan; moved = true; }   // (⑫: …and the very same one, named by a person, is their pick from then on)
     if (was === v) continue;
     if (v) next[k] = v; else delete next[k];
     if (k === 'account') { delete next.accountRan; Object.assign(next, ranMark(v, config.accountRan)); }   // (⑫)

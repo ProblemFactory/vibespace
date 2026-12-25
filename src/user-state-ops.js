@@ -1204,7 +1204,8 @@ function createSync({ send, setTimer = setTimeout, clearTimer = clearTimeout, on
     },
     /** ONE ACT (diffOps of the view before / after) — its own batch (its parts past the bounds), shown at once and HANDED TO
      *  THE NETWORK at once, in a request that carries every batch not yet confirmed */
-    record(ops) {
+    /** `ago` = how long ago the act was, where it is made known here only now (row B-a2bc: the account a press named, saved once its start stands) */
+    record(ops, { ago = 0 } = {}) {
       const all = Array.isArray(ops) ? ops : [];
       // (round 10: what the route would refuse — a value past its bound, nested too deep, a group grown past its bound (round 13) — is
       // refused HERE, alone, before any road carries it: it never rides with other acts; said once a reason, as THIS page's — round 13:
@@ -1214,7 +1215,7 @@ function createSync({ send, setTimer = setTimeout, clearTimer = clearTimeout, on
       if (no) { shown('answer'); for (const code of no.codes) say('refused', { code, local: true }); }
       if (!list.length) return;
       let id = null, n = 0, bytes = 0, vals = 0;
-      const at = now(), atM = mono(), act = ++acts;   // the act's time on the device's wall clock + its monotonic one, its number (every part of one act shares them)
+      const at = now() - ago, atM = mono() - ago, act = ++acts;   // the act's time on the device's wall clock + its monotonic one, its number (every part of one act shares them)
       for (const op of list) {
         const b = utf8Length(JSON.stringify(op)) + 1;
         const vs = valueSize(op.value), vc = typeof vs === 'number' ? vs : 0;

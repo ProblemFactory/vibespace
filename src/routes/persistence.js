@@ -1186,7 +1186,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   // the model, the effort, the permission mode, the account, the name — into the conversation's own settings, through the same store and broadcast as a
   // press of the gear. THE HUB's ONE WRITER of them (src/server/conversation-ops.js settlePicks at the conversation's own id, handPick at
   // a later hand change); the rule is PURE src/stated-picks.js picksInto: an empty field only, but for the fields `over` names. `rows` =
-  // [{key, config, name, over, leaving, at, undone, ran, past}] (landingOf's; `past` = what a window owed as it went on once more: a carry comes right behind it): however many conversations land at once, ONE write.
+  // [{key, config, name, over, leaving, at, undone, ran, past, began, own}] (landingOf's; `past` = what a window owed as it went on once more: a carry comes right behind it): however many conversations land at once, ONE write.
   // → how many were written (0: nothing to write) · null (the list is HELD unread: ask again)
   let listAhead = 0;   // how far the list's clock runs ahead of the machine's: two looks at both that differ by less than this are one (a pause between the two reads), so the same press is as old at each landing
   const onList = (at, wall, now) => { if (Math.abs(now - wall - listAhead) > 100) listAhead = now - wall; return Math.min(now, (Number(at) || wall) + listAhead); };   // a moment told by the machine's clock, in the list's own: as long ago as it is, as a page tells it (the list's runs on ahead where the machine's was set back)
@@ -1198,11 +1198,15 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     for (const r of (rows || []).map(aged)) {
       const k = String((r && r.key) || ''), runs = r && r.past ? '' : went.get(k), its = lastWord(facts, k, r), add = k.includes(':') ? picksInto(next, k, its) : null;   // (`past`: the one that runs now has it by its own carry)
       if (r && r.leaving && ((ofKey(next.sessionConfigs, k) || {}).permission || '') === r.leaving) allowedAt(facts, decided, k, r);
+      // row B-a2bc: WHAT VibeSpace SAYS THERE BY ITSELF IS NO ACT OF THIS MOMENT. The account a terminal left a conversation on, noted or taken back again (`own`), is nobody's act: as old as the last one there. The pick of a start, as it lands, is as old as that
+      // window's start (`began`). So the account a person named since stands, one whose request comes later too
+      const laid = add && add.sessionConfigs && (ofKey(add.sessionConfigs, k) || {}).account !== (ofKey(next.sessionConfigs, k) || {}).account, asOld = !laid ? 0 : r.own || (its.config || {}).accountRan ? 1 : r.began && !(its.over || []).includes('account') ? onList(r.began, wall, now) : 0;
+      if (asOld) decide(facts, decided, k, 'account', { t: Math.max(asOld, factOn(facts, k, 'account').t), page: null, counter: 0 });
       if (add) { next = { ...next, ...add }; n++; }
       // row B-560b: …and for the conversation its window's program runs now, by the same rule: an empty field, those `over` names, and the one mode `leaving` names; and what was pressed while it ran another one, for that one (`ran`: the window has gone on once more since, or has ended)
       const ran = ((r && r.ran) || []).map((x) => [`${k.slice(0, k.indexOf(':'))}:${x.id}`, aged(x)]).filter(([to]) => to !== k && to !== runs), theirs = [];
       for (const [to, x] of runs ? [[runs, r], ...ran] : ran) { const mine = lastWord(facts, to, alsoFor(facts, decided, to, x)), also = picksInto(next, to, { ...mine, name: '' }); if (also) next = { ...next, ...also }; theirs.push([to, mine]); }
-      if (theirs.length || (r && r.at)) for (const [item, row] of [[k, its], ...theirs]) for (const f of row.over || []) if (f in (row.config || {}) && !(row.leaving && f === 'permission')) decide(facts, decided, item, f, { t: Math.min(Number((row.at || {})[f]) || now, now), page: null, counter: 0 });   // …where it finds the value there too, and as old as the press (one that waited for the list keeps its time): an older press heard later does not go over it, a later one does (of an allowed plan the mode alone is not said here: it goes only where the plan stood)
+      if (theirs.length || (r && r.at)) for (const [item, row] of [[k, its], ...theirs]) for (const f of r.own ? [] : row.over || []) if (f in (row.config || {}) && !(row.leaving && f === 'permission')) decide(facts, decided, item, f, { t: Math.min(Number((row.at || {})[f]) || now, now), page: null, counter: 0 });   // …where it finds the value there too, and as old as the press (one that waited for the list keeps its time): an older press heard later does not go over it, a later one does (of an allowed plan the mode alone is not said here: it goes only where the plan stood)
     }
     if (next !== cur) writeUserState(next, { facts, decided, along: false }); else if (decided.size) writeUserFacts(facts, now);
     return n;

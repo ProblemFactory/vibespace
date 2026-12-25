@@ -7,7 +7,7 @@ import { anchored, scratchDir } from './scratch.mjs';   // FIRST of the lib impo
 import { checker } from './lib/check.mjs';
 import { J, tick, loadLifecycle } from './layout-dup-world.mjs';
 import { quiet } from './live-run-world.mjs';
-import { require, say, cry, read, M, W, CWD, flag, startOf, OPS_REL, OPS, WC_REL, PAGESRC, INST, same, CID, world, ruleWith } from './stated-picks-world.mjs';
+import { require, say, cry, read, M, W, CWD, flag, startOf, OPS_REL, OPS, WC_REL, PAGESRC, INST, same, CID, world, ruleWith, SP } from './stated-picks-world.mjs';
 import { FS_REL, START, FSSRC, H, WCSRC, create, start, REAL, installReal, pageOf, srcInfo, forked, acctList, sourceOf, paying, withProvider, REMOVED } from './fork-world.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -108,7 +108,7 @@ say('— ⑭ WHO PAYS IT: where a Resume of its source would go, by the hub\'s a
   ok(qR.on === null && qR.notes.length === 1, 'RED, it gives way as a Resume does: the fork runs on this machine\'s own login, said once it runs', qR);
   // ANOTHER MACHINE: its dialog named that machine's own login in place of the default, and the start is held to it (whose login it is: test-resume-account)
   const cutAt = WCSRC.indexOf('          data._forkGone = false;'), BLOCK = WCSRC.slice(cutAt, WCSRC.indexOf('\n          data._loginSaid = ', cutAt)), lay = async (more, src = BLOCK, mod = START) => { const data = { fork: true, resumeId: 'src', ...more }, sent = []; OPS.provide({ userState: () => ({}) });
-    const r = await new Function('data', 'accounts', 'harness', 'activeSessions', 'ws', 'backend', 'FORK_PAYS_ANOTHER', 'require', `return (async () => { let savedSaid; do {\n${src}\n} while (false); return savedSaid; })();`)(data, W.accounts, H.get('claude'), new Map(), { send: (t) => sent.push(t) }, 'claude', 'x', () => mod); return [data.accountId || null, r, sent.length]; };
+    const r = await new Function('data', 'accounts', 'harness', 'activeSessions', 'ws', 'backend', 'FORK_PAYS_ANOTHER', 'STATED', 'noted', 'require', `return (async () => { let savedSaid; do {\n${src}\n} while (false); return savedSaid; })();`)(data, W.accounts, H.get('claude'), new Map(), { send: (t) => sent.push(t) }, 'claude', 'x', SP, '', () => mod); return [data.accountId || null, r, sent.length]; };
   const TOLD = { id: '', on: 'sub-b2', own: true }, l = [await lay({ hostId: 'box', forkTold: TOLD }), await lay({ hostId: 'box', forkTold: { id: '', on: 'sub-b2' } }), await lay({ hostId: 'box' }), await lay({ forkTold: TOLD })], HERE = await lay({ forkTold: TOLD }, BLOCK, start(' : there);', ' : false);', 'a start that is here by now'));
   ok(cutAt > 0 && same(l, [['subscription', { account: '' }, 0], [null, { account: '' }, 0], [null, { account: '' }, 0], [null, undefined, 1]]), 'the dialog of a fork on another machine named that machine\'s own login: the start names it too, and does not find out again; not where it named the default; and a fork that would start here by now starts nothing: who pays here was never said', l);
   ok(same(HERE, [null, { account: '' }, 0]), 'RED, that not compared: it starts here, on the default account', HERE);

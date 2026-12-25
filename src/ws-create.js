@@ -132,6 +132,9 @@ function resumePoolPin(data, accounts, backend = 'claude') {
   } catch { return null; }
 }
 
+/** WHEN AN ACCOUNT WAS NAMED FOR A START, by this hub's clock (row B-a2bc): so long before the start `came` as its page says (`age`). A start that waited for the socket, or was sent again after it dropped, is the same frame and says less than it was: there the moment
+ *  itself, which the page told by this hub's clock (`at`), counts. Only where it is more than a few seconds earlier: that page's idea of the clock is as late as the list that told it */
+const pressedAt = (word, came) => { const at = came - Math.max(0, Number(word.age) || 0), said = Number(word.at) || 0; return Math.max(1, said > 0 && at - said > 5000 ? said : at); };
 function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   execFileAsync, pickCodexThreadCandidate, getSessionKey, normalizeComparablePath, helperFactMs = 8000, managedClaudeDir = null }) {   // managedClaudeDir: the factory's seam for a suite (a stand-in managed folder) — never a ctx key
   const {
@@ -525,12 +528,15 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (restarts && !ended) { const k = await require('./server/boot-restore.js').keptRunOf(backend, String(data.resumeId), data.restartOf); ended = k.run; argsLeft = k.argsLeft === true; known = k.run ? 'its kept record' : `not known (${k.why})`; }
           if (ended && ended.accountOnly) known = `not known but for who pays it, the mode it named or how it was started (it had gone back into a program that ran already)${known ? ', by ' + known : ''}`;
           // ROW B-a2bc: WHOSE WORD THE ACCOUNT IS that this conversation is saved with: one VibeSpace noted itself as its terminal left it is nobody's pick (`noted`: src/stated-picks.js ⑫)
-          const noted = data.resume && data.resumeId && !data.fork ? OPS.notedWith(`${backend}:${data.resumeId}`) : '';   // (a list that cannot be read: what the sender says stands, as a pick)
+          const itsKey = data.resume && data.resumeId && !data.fork ? `${backend}:${data.resumeId}` : '', noted = itsKey ? OPS.notedWith(itsKey) : '';   // (a list that cannot be read: what the sender says stands, as a pick)
+          // …AND A PERSON WHO NAMES THE ACCOUNT OF THIS START MEANS IT FOR THE CONVERSATION (the Resume bar, the billing switcher: the page's one door for that, `keepAccount`, with how long ago it was pressed as the start was made, and when by this hub's clock where the page knows it: pressedAt). Saved below, once the start runs on it.
+          // A press alone: never a wake's word, a For-you reply's, an automation key's, one of many's or any start's by itself
+          const asks = itsKey && data.keepAccount && typeof data.keepAccount === 'object' && data.accountId && pressed(ws, data) && data.bulk !== true && !(ws && ws._byKey === true) ? { account: String(data.accountId), at: pressedAt(data.keepAccount, (held && held.askedAt) || Date.now()) } : null;
           const carry = restarts
-            ? restartCarry(data, ended, { noted, keyOpened: () => OPS.keyOpened(data.restartOf.run, data.resumeId), strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
+            ? restartCarry(data, ended, { noted, listed: OPS.accountWith(itsKey), keyOpened: () => OPS.keyOpened(data.restartOf.run, data.resumeId), strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
               canStart: data.hostId ? null : canStart, serves, argsLeft }) : null;
           let savedSaid = data.savedPicks;   // row B-8604: what the sender says is saved NOW: a pick put off is laid over below as what was saved before it
-          if (carry) { Object.assign(data, carry.data); data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry, known)); }
+          if (carry) { Object.assign(data, carry.data); if (carry.unheard) savedSaid = data.savedPicks; data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry, known)); }
           // row B-22bb: WHO PAYS A FORK IS THIS HUB'S ANSWER (src/server/fork-start.js payerOf), whoever asked for it: one that names no account goes where a Resume of its source would. Its dialog showed that answer, and says so here
           // (`forkTold`): another payer by now starts nothing, and neither does a start on a machine this create found by itself, where that machine's own login may pay (`_hostFound`, 主开发 r17225). An account nobody picked that was removed is the default's to pay, told by the dialog, or once it runs. A picked one refuses the fork by name below; so does a source that may be a run still being read, here. On another machine
           // the dialog may have named that machine's own login in place of the default (`own`): the start is held to that login too (`named`, below)
@@ -559,7 +565,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // (row B-a2bc) …and one nobody had spoken to goes on the account of its last run, by the rules above, no word of its sender: picked where it was picked for the one before it, else nobody's. A wake was judged on another one where that account was
           // removed (`_ranGone`, below): picked for the one before, it is not given way, and refuses this start by its name as at any other door
           const pickedFor = STATED.pickedAccountOf(from), told = ws && typeof ws._ranGone === 'string' ? ws._ranGone : '', stays = !!told && pickedFor === told; if (stays) data.accountId = told;
-          if (noted && (savedSaid ? savedSaid.account : data.accountId) === noted) savedSaid = { ...savedSaid, account: '' };
+          if (noted && !asks && (savedSaid ? savedSaid.account : data.accountId) === noted) savedSaid = { ...savedSaid, account: '' };
           if (takes && data.accountId && !(savedSaid && savedSaid.account) && (pickedFor === data.accountId || laidHere || (carry && /^(run|stands-in)$/.test(carry.from.account || '')))) savedSaid = { account: pickedFor === data.accountId ? pickedFor : '' };
           data._loginSaid = !!(carry && carry.loginSaid);   // r16410: this machine's own login, laid by the rule above and stated by nobody: the two looks for a process that still runs on a paired machine go on (src/spawn/ssh.js, dial.js); never a frame's word
           data._runLeftArgs = (carry && carry.argsLeft) || false;   // row B-4492: this hub's record says that the run this restart goes on from was started without the instance's arguments that name a mode, or (of a program nobody here can speak for) the mode it named; never a frame's word either
@@ -2343,6 +2349,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           } else setupSessionPty(session, id, createPty, { newWrapper: true });   // (f) r6410: each spawn is a NEW wrapper process
 
           activeSessions.set(id, session);
+          // row B-a2bc: THE ACCOUNT A PERSON NAMED FOR THIS START IS SAVED HERE, by the hub, and the answer says so: the page saved it only where it heard that the start stands, and a socket that drops for two seconds was enough to lose it. Only where this run is on that very account
+          // (one it went into that ran already: as far as is known of that one, `_valuesNotKnown`; a pool of one-account conversations: the account of it that holds this one); on another one nothing is saved, by nobody (''). null: not asked, or the list takes nothing now, and the page saves it alone, as before
+          const paysNow = session._accountId || (session._valuesNotKnown === true ? '' : 'subscription'), keptOn = asks && paysNow && (paysNow === asks.account || (session._poolMark && session._poolMark.pool === asks.account)) ? paysNow : '';
+          const kept = !asks || (keptOn && !OPS.keepAccount(session, itsKey, keptOn, asks.at)) ? null : keptOn;
+          if (carry && carry.unheard && session._savedAtStart) session._savedAtStart = { ...session._savedAtStart, was: carry.unheard.was };
           if (takes) OPS.takesSaved(id, session, takes);   // row B-ea64: nobody had spoken to it yet: how the one before it was saved to run is saved with it now
           held.unstarted = null;
           // row B-cf46 (主开发 r17167): WHAT A PERSON HAD TYPED GOES ON WITH ITS CONVERSATION — the box of its last ended chat, before any page hears of this run
@@ -2396,7 +2407,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // The account it last ran on was removed, none is saved for it: this start is on the default, named, or with none on its machine's own login. Said HERE, of a program this start began: before the start it was said of one that was refused
           // further down too, and of one that went into a run still standing on that machine, whoever pays for that one. Where nobody pressed no page may be open to hear it: it stands in For you too (主开发 r17186, Q1)
           if (ranGone && !data.keeperSid) {
-            if (noted === ranGone) OPS.notedGone(`${backend}:${data.resumeId}`, noted);   // (the hub's own word, taken back by the hub)
+            if (noted === ranGone) OPS.notedGone(session, itsKey, noted);   // (the hub's own word, taken back by the hub)
             const RCY = require('./resume-continuity.js'), at = session._accountId || '', rec = (() => { try { return (at && (accounts?.get?.(at) || accounts?.providerRecordOf?.(at))) || null; } catch { return null; } })(), words = rec ? RCY.RAN_GONE_ON : RCY.RAN_GONE;
             const params = { name: String(session.name || '').slice(0, 80) || 'This conversation', ...(rec ? { account: String(rec.name || rec.label || at).slice(0, 80) } : {}) }, said = words.replace(/\{(name|account)\}/g, (m, k) => params[k]);
             try { serverNotice?.(`resume-acct-gone-${id}`, said, { level: 1, i18n: { key: words, params }, journal: `account ${ranGone}` }); } catch { }
@@ -2819,6 +2830,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // built for). Always present (null = CLI default) so the client's
             // carries-the-key guard fires.
             outputStyle: session._outputStyle || null,
+            ...(kept === null ? {} : { accountKept: kept }),   // row B-a2bc: what the hub saved of what this press named, '' = nothing, for the run is on another one
             backInRun: !!(data._wentInto && data.endHeld),   // a person's yes was about another run of this conversation (its terminal, or a chat's; ended first, or over by then), and this start then went into the chat's run that still stood: the window says so, with how to end it
             permissionNotKnown: require('./resume-continuity').modeNotRead(session),   // B-a69b: it went into a run whose mode nobody has read: the strip says so, never «Default» (always present: a yes or a no)
             // …and so must the effort this spawn RESOLVED to (B-6b6d). The

@@ -41,6 +41,7 @@ import { SIGN_IN } from '../day-one.js'; // lane door-day-one-landing: a sign-in
 import { resumeAccountOf, keptAccountOf, i18nParams } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a resume nobody gave an account goes to the one its row names
 import { resumeAccountVerdict, machineLoginWords, machineLoginKey } from '../resume-account.js'; // lane resume-account-door: the pinned account is asked FIRST at the Resume press
 import { apartStorageText, resumeAccountBar, barStands, redrawBar } from './resume-account-bar.js'; // slice 1b (r11393 (a)): the ONE storage sentence the switcher's line says
+import { hubNow, hubClock } from './user-todos-row.js'; // row B-a2bc: the moment of a press by the hub's clock
 import { onVaultFacts, vaultFacts } from './vault-unlock.js'; // B-864f: a conversation whose folder waits for the vault resumes once it is unlocked
 import { inTurn } from './resume-pacer.js'; // B-864f: ONE lane with the bulk resume — never two creates in flight
 import { openCliMissingDialog, cliMissingWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: a CLI the person's login shell cannot find is refused by name — a dialog
@@ -304,6 +305,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       recreateCwd: recreateCwd || undefined, // B-7812: user danger-confirmed rebuilding a missing cwd
       ignoreNoConvo: ignoreNoConvo || undefined, // 2.227.3: user chose to retry past the no-transcript breaker
       restartOf: (resumeId && !fork && restartOf) || undefined, // r15027: the run this create starts again, {run, states} — its own values are the hub's to lay over
+      keepAccount: (resumeId && !fork && accountId && onCreateResult?.keepAccount?.()) || undefined,   // row B-a2bc: a press named this account FOR THE CONVERSATION (_persistAccountOnCreate): the hub saves it once the start runs on it, for this page may not hear that it does
       savedPicks: (resumeId && !fork && savedPicks) || undefined, // r15096: what is saved with the conversation now, as saved: the hub notes it with the run, and a restart compares (a pick changed since the run began stands)
       defaultTold: ((!resumeId || fork) && hostId && (!accountId || (fork && accountId === 'subscription')) && defaultTold) || undefined, // B-a69b: WHICH login this page named before the press (machineLoginKey): the start compares it with what it finds there
       forkTold: (resumeId && fork && !accountId && forkTold) || undefined, // row B-22bb: who pays this fork, as its dialog said it: another payer by then starts nothing
@@ -527,7 +529,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             if (!archivedAtAsk && this.sidebar?.isArchived?.(convOf)) { const typed = typeof createArgs.initialMessage === 'string' ? createArgs.initialMessage.trim() : ''; this.sessions.get(winInfo.id)?._renderers?.appendSystem(typed ? t('Not resumed \u2014 this conversation was archived while it waited for the vault. The message you wrote was not sent: «{text}»', { text: typed }) : t('Not resumed \u2014 this conversation was archived while it waited for the vault.')); done(); return; }   // the restack read: the window had promised to send it — its text comes back
             const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
             const { onCreateResult: _r, onCreateEnd: _e, syncId: _s, winBounds: _w, recreateCwd: _c, ...asked } = createArgs;
-            this.createSession({ ...asked, winBounds: winBounds || re?.place, syncId: re?.id, personsRow: re?.persons, onCreateEnd: () => done() });
+            this.createSession({ ...asked, ...(_r?.keepAccount ? { onCreateResult: _r } : {}), winBounds: winBounds || re?.place, syncId: re?.id, personsRow: re?.persons, onCreateEnd: () => done() });   // (row B-a2bc: the account it was pressed on is kept once it runs, as old as that press)
           }));
           if (vaultFacts()?.state === 'unlocked') { again(); return true; } // unlocked between the refusal and now
           const off = onVaultFacts((f) => { if (!f || f.state !== 'unlocked') return; off(); again(); });
@@ -598,7 +600,8 @@ export function installSessionLifecycle(App, ctx = {}) {
         // row B-0848: an open terminal runs this conversation, or may, and the page had not heard of it: said with its way on, where a person pressed (one of many is named by that act's closing line)
         const inTerminal = msg.code === 'resume-in-terminal' && msg.inId && resumeId && !(quiet || amongMany || restartOf?.alone) && this.askOpenInstead;
         if (inTerminal) this.askOpenInstead({ terminal: msg.inId, window: (msg.i18n && msg.i18n.params && msg.i18n.params.window) || '', maybe: msg.maybe === true, text, id: resumeId, name: sessionName || '', cwd, go: (more) => this.resumeSession(resumeId, cwd, sessionName, {
-          mode: sessionMode, model, permission, effort, accountId, backend, backendSessionId, hostId, initialMessage: createArgs.initialMessage, onCreateResult, ...(restartOf ? { excludeWebuiId: restartOf.run, restartAs: restartOf, landed: (restartOf.states || []).includes('account') } : {}),   // (a restart goes on as the very restart it was: the run it names, what its press stated and no more, the continue it owes; the account it stated is settled already)
+          mode: sessionMode, model, permission, effort, accountId: savedPicks?.account && (!restartOf || (restartOf.states || []).includes('account')) ? accountId : undefined, backend, backendSessionId, hostId, initialMessage: createArgs.initialMessage, onCreateResult,   // (the account of its row, where nobody had picked one, is found anew: handed on it would be said as saved, row B-a2bc)
+          ...(restartOf ? { excludeWebuiId: restartOf.run, restartAs: restartOf, landed: (restartOf.states || []).includes('account') } : {}),   // (a restart goes on as the very restart it was: the run it names, what its press stated and no more, the continue it owes; the account it stated is settled already)
           ...more, ...(this._winIs(winInfo) ? { fromWin: winInfo.id } : {}) }) });
         // lane cli-shell-truth: a CLI the person's login shell cannot find is said in a DIALOG (what was asked, where it
         // looked, the two doors) — never a toast alone; the failed-RESUME rescue below stays exactly as it is
@@ -2007,17 +2010,20 @@ export function installSessionLifecycle(App, ctx = {}) {
   // Resume re-failed with it (userN's 2.240.0 incident chain). The pick rides the create explicitly and is persisted only
   // once the server confirms the session actually spawned with it — the billing switcher and the resume bar's account
   // picker write through this ONE door.
+  // ROW B-a2bc: THE HUB SAVES IT TOO, once the start runs on that account: this page may never hear that it stands. The word goes with the start (`keepAccount`: how long ago the press was as the start was made, and its moment by the hub's clock where this page has heard that, for a start that waits for the socket, or is sent again, is the same frame), and the answer says what was kept: '' = the run is on
+  // another account, and nobody saves one. The save below shows it here at once and stands where the hub ends before its own is on disk. Both are as old as the press: a pick made after it, on any page, stands
   _persistAccountOnCreate(key, acctVal) {
-    const saved = () => this.sidebar?.getSessionConfig?.(key)?.account, was = saved();
-    return (ok2, createdMsg) => {
-      if (!ok2) return; // create errored — config untouched, old account stands
-      if (saved() !== was) return; // another account was saved since this press (its Retry can be pressed much later): the later pick stands
+    const saved = () => this.sidebar?.getSessionConfig?.(key)?.account, was = saved(), acts = () => this.sidebar?.accountActs?.(key) || 0, pressed = acts(), mono = () => globalThis.performance?.now?.() || 0, at = Date.now(), atM = mono(), byHub = () => (hubClock() === 'hub' ? hubNow(at) : 0), hubAt = byHub();
+    const since = () => Math.max(0, Math.round(Math.max(Date.now() - at, mono() - atM)));   // (by both clocks, as every act of a page: one of them may be set back, or stand still while the device sleeps)
+    return Object.assign((ok2, createdMsg) => {
+      if (!ok2 || createdMsg?.accountKept === '') return; // create errored — config untouched, old account stands
+      if (saved() !== was || acts() !== pressed) return; // another account was saved since this press (its Retry can be pressed much later), or picked here and taken back: the later pick stands
       // Persist the POST-FACTO truth (B-f531): what the server actually
       // resolved the spawn to (created.billing), not the requested intent.
       // billing.accountId null = the CLI/host's own login = the sentinel.
-      const resolved = createdMsg?.billing ? (createdMsg.billing.accountId || 'subscription') : acctVal;
-      this.sidebar?.setSessionConfig?.(key, { ...(this.sidebar?.getSessionConfig?.(key) || {}), account: resolved });
-    };
+      const ago = since(), resolved = createdMsg?.accountKept || (createdMsg?.billing ? (createdMsg.billing.accountId || 'subscription') : acctVal);
+      this.sidebar?.setSessionConfig?.(key, { ...(this.sidebar?.getSessionConfig?.(key) || {}), account: resolved }, { ago });
+    }, { keepAccount: () => { const by = hubAt || byHub(); return { age: since(), ...(by ? { at: by } : {}) }; } });
   },
 
   _snapshotWinBounds(win) {

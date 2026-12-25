@@ -2115,6 +2115,24 @@ console.log('§24 B-0248 (c): the writes land later than their calls — a burst
   ok(X24.ahead.length > 0, `CONTROL (the batches door answering at once, in a copy): ${X24.ahead.length} answer(s) name a state the disk does not hold yet (red)`, X24.ahead.slice(0, 4));
 }
 
+console.log('§25 row B-a2bc: a change made known later than it was pressed is as old as the press (setSessionConfig `ago`)');
+{
+  // the account named for a start is saved by the page as it hears that the start stands: ten seconds after the press another page picked one, fifteen seconds after it the answer comes ⇒ the later pick stands, on both; with none, the named one
+  const scene = async (src, picked = true) => {
+    const Sb = await loadPage(src), w = createWorld({ seed: 251, sessions: mkSessions(3) }), A = await addPage(w, Sb, 'tabA', { browser: newBrowser() }), B = await addPage(w, Sb, 'tabB', { browser: newBrowser() }), s = w.sessions[1];
+    await w.run(800); const pressed = w.now();
+    await w.run(w.now() + 10000); if (picked) B.setSessionConfig(s, { account: 'picked-since' });
+    await w.run(w.now() + 5000); A.setSessionConfig(s, { account: 'named' }, { ago: w.now() - pressed });
+    await w.run(w.now() + 60000);
+    return [((w.serverState().sessionConfigs || {})[s.sessionKey] || {}).account, (A.getSessionConfig(s) || {}).account, (B.getSessionConfig(s) || {}).account];
+  };
+  { const w = createWorld({ seed: 252, sessions: mkSessions(3) }), A = await addPage(w, await loadPage(STATE_SRC), 'tabA', { browser: newBrowser() }), [s, other] = w.sessions, n = [A.accountActs(s)];
+    for (const cfg of [{ account: 'x' }, { account: 'x', effort: 'high' }, { account: 'y', effort: 'high' }, { account: 'x', effort: 'high' }, { effort: 'high' }]) { A.setSessionConfig(s, cfg); n.push(A.accountActs(s.sessionKey)); }
+    ok(JSON.stringify([n, A.accountActs(other)]) === '[[0,1,1,2,3,4],0]', '§25 a page counts how often an account was picked there, one taken back too, and nothing else', { n }); }
+  const tip = [await scene(STATE_SRC), await scene(STATE_SRC, false)], red = await scene(anchored(STATE_SRC, 'await sync.record(ops, { ago });', 'await sync.record(ops);', 'as old as it is made known'));
+  ok(JSON.stringify(tip) === JSON.stringify([Array(3).fill('picked-since'), Array(3).fill('named')]) && red.every((x) => x === 'named'), '§25 the account a start was named on is saved as old as its press: one picked since stands, and with none it is saved (RED, as old as it is made known: the later pick is lost)', { tip, red });
+}
+
 console.log('§8 the mutants — each RED by name');
 {
   // M1: the echo applied WHOLESALE again (05082bbd0's _applyServerState: the sets REPLACED by whatever the echo held)
@@ -2124,7 +2142,7 @@ console.log('§8 the mutants — each RED by name');
   const r1 = await ownerScene(M1);
   ok(!!r1.rolledBack, 'M1 RED: the owner\'s scene sees archived conversations shown unarchived again (the rollback the owner saw)', r1.rolledBack);
   // M2: the push sending the WHOLE KEY again (05082bbd0's _pushUserState: the changed top-level keys whole, as this page holds them)
-  const M2 = STATE_SRC.replace("    const sync = this._userSync();\n    // (round 13: the diff reads the engine's view as it stands — no copy of either side — and copies only the values it changed)\n    const ops = diffOps(sync.peek(), this._userStateView(), undefined, false).map((o) => (o.value !== null && typeof o.value === 'object' ? { ...o, value: JSON.parse(JSON.stringify(o.value)) } : o));\n    if (!ops.length) return;\n    await sync.record(ops);",
+  const M2 = STATE_SRC.replace("    const sync = this._userSync();\n    // (round 13: the diff reads the engine's view as it stands — no copy of either side — and copies only the values it changed)\n    const ops = diffOps(sync.peek(), this._userStateView(), undefined, false).map((o) => (o.value !== null && typeof o.value === 'object' ? { ...o, value: JSON.parse(JSON.stringify(o.value)) } : o));\n    if (!ops.length) return;\n    await sync.record(ops, { ago });",
     "    const sync = this._userSync();\n    const v = this._userStateView(), before = sync.view(), delta = {};\n    for (const k of Object.keys(v)) if (JSON.stringify(before[k]) !== JSON.stringify(v[k])) delta[k] = v[k];\n    if (!Object.keys(delta).length) return;\n    sync.record(diffOps(before, v));\n    try { await fetch('/api/user-state', { method: 'PATCH', headers: {}, body: JSON.stringify(delta) }); } catch { }");
   ok(M2 !== STATE_SRC, 'M2 (the whole-key push) hits its anchor');
   let m2red = null;

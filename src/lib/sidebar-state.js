@@ -347,12 +347,12 @@ export function installSidebarState(SidebarClass) {
   };
 
   /** the person's acts since the page last showed its state: per item / member / field, never a whole key (lane sidebar-echo-order) */
-  proto._pushUserState = async function() {
+  proto._pushUserState = async function({ ago = 0 } = {}) {
     const sync = this._userSync();
     // (round 13: the diff reads the engine's view as it stands — no copy of either side — and copies only the values it changed)
     const ops = diffOps(sync.peek(), this._userStateView(), undefined, false).map((o) => (o.value !== null && typeof o.value === 'object' ? { ...o, value: JSON.parse(JSON.stringify(o.value)) } : o));
     if (!ops.length) return;
-    await sync.record(ops);
+    await sync.record(ops, { ago });
   };
 
   // ── Star / Archive / Rename ──
@@ -572,7 +572,10 @@ export function installSidebarState(SidebarClass) {
   // (only non-empty keys stored)
   proto.getSessionConfig = function(sessionOrKey) { return this._stateMapGet(this._sessionConfigs, sessionOrKey); };
 
-  proto.setSessionConfig = function(sessionOrKey, config) {
+  /** how often the account of this conversation was changed on this page (row B-a2bc: picked, and taken back, is an act too: the save of an earlier press does not go over it) */
+  proto.accountActs = function(sessionOrKey) { return (this._accountActs && this._accountActs.get(this._getSessionStateKey(sessionOrKey))) || 0; };
+
+  proto.setSessionConfig = function(sessionOrKey, config, { ago = 0 } = {}) {   // `ago`: how long ago it was pressed (row B-a2bc)
     const stateKey = this._getSessionStateKey(sessionOrKey);
     if (!stateKey) return;
     const clean = {};
@@ -620,11 +623,12 @@ export function installSidebarState(SidebarClass) {
     if (config?.poolPin && typeof config.poolPin === 'object' && typeof config.poolPin.memberId === 'string' && config.poolPin.memberId) {
       clean.poolPin = { memberId: config.poolPin.memberId, at: Number(config.poolPin.at) || null, ...(typeof config.poolPin.poolId === 'string' && config.poolPin.poolId ? { poolId: config.poolPin.poolId } : {}) }; // poolId = the pool the pin was MADE on (a resume onto another pool carries no pin)
     }
+    if ((this._sessionConfigs[stateKey]?.account || '') !== (clean.account || '')) (this._accountActs || (this._accountActs = new Map())).set(stateKey, this.accountActs(stateKey) + 1);
     if (Object.keys(clean).length) this._sessionConfigs[stateKey] = clean;
     else delete this._sessionConfigs[stateKey];
     const legacyId = this._getLegacySessionId(sessionOrKey);
     if (legacyId && legacyId !== stateKey) delete this._sessionConfigs[legacyId];
-    if (!this._configBatch) this._pushUserState();
+    if (!this._configBatch) this._pushUserState({ ago });
   };
   /** lane auto-resume-bulk: a WHOLE BATCH of setSessionConfig writes, ONE user-state push — «对所有会话开启自动继续»
    *  writes the resume carrier (`autoResume`) of every session the sidebar knows, live or stopped.
