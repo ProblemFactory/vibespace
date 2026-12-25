@@ -19828,4 +19828,5 @@ export default {
   "The sandbox and approvals picked for this conversation come along.": "为这个对话选定的沙盒和批准方式会一起带过去。",
   "VibeSpace did not answer, so nothing was started. What you typed is still here: try again in a moment.": "VibeSpace 没有回应，所以什么都没有启动。你输入的内容还在这里：请稍后再试。",
   "Open the fork again with what you typed": "带着你输入的内容重新打开分叉",
+  "No conversation goes with this design now — open its chat and write it there": "现在没有对话对应这个设计 — 请打开它的聊天，在那里写给它",
 };

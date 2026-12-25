@@ -97,6 +97,7 @@ export function changesRefusalText(r) {
   const code = r.code || '';
   if (code === 'no_session' || code === 'session_required' || code === 'unknown_session') return t('This design is not linked to a conversation — open it from the conversation\'s design chip to comment');
   if (code === 'too_many') return t('At most {n} changes go in one message — send these first', { n: CHANGES_MAX });
+  if (r.i18n && r.i18n.key) return t(r.i18n.key, r.i18n.params || {});   // …in the reader's language, as a comment's (row B-0b2c)
   return r.error ? t('The changes were not sent: {why}', { why: String(r.error).slice(0, 300) }) : t('The changes were not sent');
 }
 

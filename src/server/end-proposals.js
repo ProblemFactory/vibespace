@@ -14,6 +14,7 @@
 'use strict';
 
 const EP = require('../end-proposal.js');
+const SB = require('./stored-by.js');
 const PT = require('../peer-text.js');   // THE belt toward an agent (the answer names conversations and jobs — words an agent may have written)
 
 const TYPE = 'end-proposal';   // = src/end-proposal.js TYPE (the census reads the literal where it is filed); its kinds: action.kind 'end' | 'wake' (the SECOND kind — 主开发 05:13Z, the owner's widened wake grant: may a job or schedule wake its conversation after an end on purpose)
@@ -23,7 +24,7 @@ const FROM_NAME = 'VibeSpace proposals';   // src/notification-senders.js lists 
 const ANSWERED = 'answered', ALL_ENDED = 'all-ended';   // the card's two ends (src/foryou-actions.js row `ends` — a decision: nothing else closes it)
 const line = (s) => PT.toAgentText(String(s || ''), { kind: 'line', max: 120 });
 
-function create({ userTodos, deliver, listFacts, endConversation, liveKeys = null, endedKeys = null, storeWakeTicks = null, setWakeGrants = null, jobOwnerOf = null, wakeRowsNow = null, heldWaitMs = 20000, log = () => { }, lineageOf = null, endedGroups = null } = {}) {
+function create({ userTodos, deliver, listFacts, endConversation, liveKeys = null, endedKeys = null, storeWakeTicks = null, setWakeGrants = null, jobOwnerOf = null, wakeRowsNow = null, heldWaitMs = 20000, log = () => { }, lineageOf = null, endedGroups = null, now = () => Date.now(), namesNow = (list) => require('./groups-hold.js').namesNow(list) } = {}) {
   // lane lg-group-parents (restack 415): a row's Task Group ANCESTORS through the ONE reader the wiring hands (tasks.grantGroupsOf);
   // a read that throws (or answers no list) is UNREADABLE — refused by name like the hold, never «no parents»; restack 416 (r311 (a), (b)):
   // a row whose own groups are still being read (null) is unreadable; no group has no ancestors; groups with NO reader wired are unknown
@@ -415,12 +416,14 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     return { ok: !none, ...out, open, told, ...(out.refused.length ? { code: out.refused[0].refused, why: `not written: ${out.refused.map((r) => r.id).join(', ')}` } : {}) };
   }
 
-  /** The proposer hears it at its NEXT turn — the stash, free (never a wake). → told (a failed stash is said to the person). */
+  /** The proposer hears it at its NEXT turn — the stash, free (never a wake). → told (a failed stash is said to the person). ROW B-0b2c: by what that conversation is called now, by when the card was filed: a card waits for days,
+   *  a resume may give the proposer another id meanwhile, and the earlier id, opened again, is another conversation (src/server/stored-by.js doersNow) */
   function tellText(it, text) {
     const proposer = (it.action && it.action.proposer) || it.sessionKey;
     const cid = String(proposer || '').slice(String(proposer || '').indexOf(':') + 1);
     if (!cid || !deliver || typeof deliver.stashFor !== 'function') return false;
-    try { const r = deliver.stashFor(cid, { source: 'agent', kind: 'notification', fromName: FROM_NAME, ref: `${it.id}:${Date.now().toString(36)}`, text: PT.toAgentText(String(text || '')) }); if (r && r.stored === false && (r.taken || r.kept)) { log(`answer for ${proposer} ${r.why}`); return true; } return !(r && r.stored === false); }   // THE belt: a conversation's or a job's name on it may be an agent's words; r3919 must 2: TAKEN while the list is unread is TOLD (in memory, it goes at the agent's next prompt) — said in the journal, never «could not be told»
+    const filed = { id: cid, at: Number(it.createdAt) || 0 }, to = SB.leftFor(SB.doersNow(namesNow, [filed])[0], filed, now());
+    try { const r = deliver.stashFor(to.conv, { ...to.stands, source: 'agent', kind: 'notification', fromName: FROM_NAME, ref: `${it.id}:${Date.now().toString(36)}`, text: PT.toAgentText(String(text || '')) }); if (r && r.stored === false && (r.taken || r.kept)) { log(`answer for ${proposer} ${r.why}`); return true; } return !(r && r.stored === false); }   // THE belt: a conversation's or a job's name on it may be an agent's words; r3919 must 2: TAKEN while the list is unread is TOLD (in memory, it goes at the agent's next prompt) — said in the journal, never «could not be told»
     catch (e) { log(`answer not stashed for ${proposer}: ${e && e.message || e}`); return false; }
   }
 

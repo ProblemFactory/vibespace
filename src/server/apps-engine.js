@@ -30,6 +30,7 @@
 const fs = require('fs');
 const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // 主开发 r3005 (the content stores): app-proposals.json under the store-read law
+const SB = require('./stored-by.js');   // row B-0b2c: who a conversation is called now that proposed under an id it had then
 const APPS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.proposals) && (v.helpers === undefined || Array.isArray(v.helpers));
 const path = require('path');
 const crypto = require('crypto');
@@ -135,7 +136,8 @@ function recordOf(rq, pl, { by, why = null } = {}) {
  * @param sessionStatusKey (session, id) => the For-you key of a session
  * @param broadcast   (msg) => every client — `apps-updated {host}`
  */
-function create({ access, userTodos = null, deliver = null, activeSessions = () => new Map(), sessionStatusKey = null, broadcast = () => { }, dataDir, log = console, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), busyWaitMs = REPLAY_BUSY_WAIT_MS, busyPollMs = REPLAY_BUSY_POLL_MS } = {}) {
+function create({ access, userTodos = null, deliver = null, activeSessions = () => new Map(), sessionStatusKey = null, broadcast = () => { }, dataDir, log = console, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), busyWaitMs = REPLAY_BUSY_WAIT_MS, busyPollMs = REPLAY_BUSY_POLL_MS,
+  namesNow = (list) => require('./groups-hold.js').namesNow(list), whenNames = (fn) => require('./groups-hold.js').whenNames(fn) } = {}) {
   if (!access) throw new Error('apps-engine: access required');
   const file = dataDir ? path.join(dataDir, STORE_FILE) : null;
   let store = { proposals: [], helpers: [] };
@@ -322,8 +324,8 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
       for (const p of marked) {
         let on = false, held = false;
         const told = typeof p.receiptText === 'string' ? p.receiptText : undefined;   // the words TOLD (never made again: outcomeText names the machine's place); none kept (a mark the release wrote) ⇒ the ref alone, the release's word
-        try { on = !!deliver && typeof deliver.stashOnDisk === 'function' && deliver.stashOnDisk(p.by.conversation, p.id, told); held = !on && !!deliver && typeof deliver.stashHeld === 'function' && !!deliver.stashHeld(); } catch { on = false; }
-        if (held) { owedReceipts.set(p.id, { conv: p.by.conversation, text: told }); startOwed.add(p.id); watchReceipts(); continue; }
+        try { on = !!deliver && landedFor(filedAs(p), p.id, told); held = !on && !!deliver && ((typeof deliver.stashHeld === 'function' && !!deliver.stashHeld()) || !!askerNow(filedAs(p)).unread); } catch { on = false; }   // (row B-0b2c: …or it may stand under an id nobody can say just now: not lost)
+        if (held) { owedReceipts.set(p.id, { ...filedAs(p), text: told }); startOwed.add(p.id); watchReceipts(); continue; }
         if (on) delete p.receipt; else { p.receipt = 'not-queued'; lost++; }
         delete p.receiptText;
         syncCard(p); hosts.add(p.host);
@@ -344,7 +346,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
     // answers the open one (asked before the plan AND after its await: two asks in flight are one)
     sweep();
     const v0 = normRequest(request, { agent: true });
-    const openOne = () => (v0.ok ? store.proposals.find((x) => !TERMINAL.has(x.state) && x.host === (host || 'local') && x.by && x.by.conversation === by.conversation && JSON.stringify(x.asked || x.request) === JSON.stringify(v0.request)) : null);
+    const openOne = () => (v0.ok ? store.proposals.find((x) => !TERMINAL.has(x.state) && x.host === (host || 'local') && JSON.stringify(x.asked || x.request) === JSON.stringify(v0.request) && isBy(x, by.conversation)) : null);
     const again = (x) => ({ ...view(x), again: true });
     if (openOne()) return again(openOne());
     // design 009: an installer by address / file is FETCHED (as the user, judged, sniffed, hashed) before anything is planned
@@ -546,7 +548,12 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
   // 主开发 r5319 (1): a proposal's receipts share ONE ref (the take-back filters by it) — an older one still on disk (a failed run's, before its
   // Try again) is not the newer one the card's mark is about: the mark is judged on THIS receipt's words (the stash's word: stashOnDisk with them)
   // (the words ride the stored proposal too while it is marked — `receiptText`, never in its view — so a START asks with the words TOLD)
-  const owedReceipts = new Map();   // proposal id → { conv, text }: the conversation and the words of the receipt the mark is about
+  const owedReceipts = new Map();   // proposal id → { id, at, text }: the conversation, by the id it proposed under and when, and the words of the receipt the mark is about
+  /** ROW B-0b2c: WHO PROPOSED, BY WHAT THAT CONVERSATION IS CALLED NOW. A proposal waits for the owner a day; a resume may give the conversation another id meanwhile, and the earlier id, opened again, is another
+   *  conversation. The record keeps the id it was filed under; who is told, who may wait for it and whose one open proposal it is goes by the id it has now, by when it was filed (src/server/stored-by.js) */
+  const filedAs = (p) => ({ id: String((p.by && p.by.conversation) || ''), at: p.createdAt || 0 }), askerNow = (q) => SB.doersNow(namesNow, [q])[0];
+  const ownOf = (conversation, list) => SB.ownOf(namesNow, conversation, now(), list.filter((p) => p && p.by && p.by.conversation), filedAs), isBy = (p, conversation) => !!p && ownOf(conversation, [p]).length > 0;
+  const idsOf = (q) => [...new Set([q.id, askerNow(q).id].filter(Boolean))], landedFor = (q, ref, text) => typeof deliver.stashOnDisk === 'function' && idsOf(q).some((c) => deliver.stashOnDisk(c, ref, text));
   let receiptWatch = false, dueArmed = false;
   const receiptsDue = new Map(), startOwed = new Set();   // startOwed: the marks of the LAST run owed at a held start
   // the stash's words are read OFF their own turn (a drain is a prompt's road: nothing of ours — the card, the store's write — rides
@@ -557,14 +564,15 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
     if (n) { save(); for (const h of hosts) bump(h); }
   };
   const due = (id, word) => { receiptsDue.set(id, word); if (!dueArmed) { dueArmed = true; setImmediate(flushDue); } };
-  // at a lift or a landing: on disk ⇒ the mark goes; a mark of the LAST run (owed at a held start) the stash does not hold now ⇒ lost
-  const onDiskNow = () => { let held = false; try { held = typeof deliver.stashHeld === 'function' && !!deliver.stashHeld(); } catch { held = false; } for (const [id, o] of owedReceipts) { let on = false; try { on = typeof deliver.stashOnDisk === 'function' && deliver.stashOnDisk(o.conv, id, o.text); } catch { on = false; } if (on) due(id, null); else if (startOwed.has(id) && !held) due(id, 'not-queued'); } };
+  // at a lift, a landing, or when the names are known (row B-0b2c): on disk ⇒ the mark goes; a mark of the LAST run (owed at a start) the stash does not hold now ⇒ lost, once both can be asked
+  const onDiskNow = () => { if (!owedReceipts.size) return; let held = false; try { held = typeof deliver.stashHeld === 'function' && !!deliver.stashHeld(); } catch { held = false; } for (const [id, o] of owedReceipts) { let on = false; try { on = landedFor(o, id, o.text); } catch { on = false; } if (on) due(id, null); else if (startOwed.has(id) && !held && !askerNow(o).unread) due(id, 'not-queued'); } };
   const watchReceipts = () => {
     if (receiptWatch || !deliver) return;
     receiptWatch = true;
     // a receipt taken while the list is HELD lands at the LIFT (onStashLift) or at a later landing (onStashLanded): the stash's own word
     try { if (typeof deliver.onStashLift === 'function') deliver.onStashLift(onDiskNow); } catch { /* no lift word */ }
     try { if (typeof deliver.onStashLanded === 'function') deliver.onStashLanded(onDiskNow); } catch { /* no landing word */ }
+    try { whenNames(onDiskNow); } catch { /* no word of the names */ }   // row B-0b2c: at every start the marks are read before what the conversations are called now is known
     try { if (typeof deliver.onStash === 'function') deliver.onStash((ev, cid, entries) => { for (const e of entries || []) { const ref = e && e.ref ? String(e.ref) : '', o = owedReceipts.get(ref); if (!o || (o.text !== undefined && String(e.text || '') !== o.text)) continue; if (ev === 'drained') due(ref, null); else if (ev === 'evicted') due(ref, 'not-queued'); } }); } catch { /* no events */ }
   };
   /** `person`: the state move is a PERSON's decision (their Not now, or the run their Install approved) — only then does the card say
@@ -573,8 +581,8 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
     if (!deliver || typeof deliver.stashFor !== 'function' || !p.by || !p.by.conversation) return;
     const text = outcomeText(p);
     try {
-      const st = deliver.stashFor(p.by.conversation, { source: 'agent', kind: 'notification', fromName: FROM_NAME, ref: p.id, text });
-      if (st && st.stored === false) { log.warn?.(`[apps] ${p.id}: the outcome is queued in memory only — ${st.why}`); if (person) { p.receipt = 'not-on-disk'; p.receiptText = text; owedReceipts.set(p.id, { conv: p.by.conversation, text }); watchReceipts(); } }
+      const to = SB.leftFor(askerNow(filedAs(p)), filedAs(p), now()), st = deliver.stashFor(to.conv, { source: 'agent', kind: 'notification', fromName: FROM_NAME, ref: p.id, text, ...to.stands });
+      if (st && st.stored === false) { log.warn?.(`[apps] ${p.id}: the outcome is queued in memory only — ${st.why}`); if (person) { p.receipt = 'not-on-disk'; p.receiptText = text; owedReceipts.set(p.id, { ...filedAs(p), text }); watchReceipts(); } }
       else { delete p.receipt; delete p.receiptText; owedReceipts.delete(p.id); }
     } catch (e) { log.warn?.(`[apps] ${p.id}: the outcome could not be queued for ${p.by.conversation}: ${e.message}`); if (person) { p.receipt = 'not-queued'; delete p.receiptText; owedReceipts.delete(p.id); } }
   }
@@ -618,8 +626,9 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
     if (isHeld()) return Promise.reject(hold.refusal('waiting on this app proposal'));
     const p = get(id);
     if (!p) return Promise.reject(named('not-found', `no proposal ${id}`));
-    if (conversation && p.by.conversation !== conversation) return Promise.reject(named('not-yours', `${id} is another conversation's proposal`));
-    const settle = (q) => { if (TERMINAL.has(q.state)) takeBack(q); return { ...view(q), text: outcomeText(q) }; };
+    if (conversation && !isBy(p, conversation)) return Promise.reject(named('not-yours', `${id} is another conversation's proposal`));
+    const settle = (q) => { if (TERMINAL.has(q.state) && !askerNow(filedAs(q)).unread) takeBack(q);   // (row B-0b2c: while nobody can say who asks under that id, the copy stands: told twice at worst, never lost)
+      return { ...view(q), text: outcomeText(q) }; };
     const t = ms == null || ms === '' || !Number.isFinite(Number(ms)) ? WAIT_MAX_MS : Math.max(0, Math.min(WAIT_MAX_MS, Number(ms)));
     if (TERMINAL.has(p.state) || (since && p.state !== since) || t === 0) return Promise.resolve(settle(p));
     const from = since || p.state; // the state the caller saw — any move away from it answers
@@ -640,7 +649,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
   function takeBack(p) {
     if (!deliver || typeof deliver.stashEntries !== 'function' || !p.by || !p.by.conversation) return;
     if (typeof deliver.stashHeld === 'function' && deliver.stashHeld()) heldTakeBacks.set(p.id, p);
-    try { const mine = deliver.stashEntries(p.by.conversation, { filed: true }).filter((e) => e && e.ref === p.id && e.fromName === FROM_NAME && !e.ho); if (mine.length) deliver.drainStash(p.by.conversation, new Set(mine)); } catch { /* the next turn tells it */ }
+    for (const cid of idsOf(filedAs(p))) try { const mine = deliver.stashEntries(cid, { filed: true }).filter((e) => e && e.ref === p.id && e.fromName === FROM_NAME && !e.ho); if (mine.length) deliver.drainStash(cid, new Set(mine)); } catch { /* the next turn tells it */ }   // row B-0b2c: under the id it has now, and under the one it was filed under
   }
   /** `vibespace-app add --kind …` — a user-level tool the agent installed as the user (HELD by its CLI's card): recorded. */
   async function recordUserKind(host, { kind, name, why = null, by, remote = null }) {
@@ -691,7 +700,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
     return { ok: true, forgot: r.forgot };
   }
   /** An agent's own proposals (its conversation's). */
-  function proposalsOf(conversation) { return store.proposals.filter((p) => p.by && p.by.conversation === conversation).map((p) => ({ ...view(p), text: outcomeText(p) })); }
+  function proposalsOf(conversation) { return ownOf(conversation, store.proposals).map((p) => ({ ...view(p), text: outcomeText(p) })); }
 
   // ── after listen: the rebuilt machine's replay ──
   async function afterListen({ host = 'local' } = {}) {
@@ -781,7 +790,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
 
   /** The staged icon of a proposal (the card's picture before anything is installed) → {host, name} | null. */
   const proposalIcon = (id) => { const p = get(id); const n = p && p.card && p.card.app && p.card.app.icon; return n && !TERMINAL.has(p.state) ? { host: p.host, name: n } : null; };
-  return { isHeldUnread: isHeld, heldWords: () => (hold ? hold.words() : null), _hold: hold, plan, planProposal, search, status, propose, register, adopt, ownerRemove, ownerForget, recordUserKind, run, approve, card: (id) => { const p = get(id); return p ? cardViewOf(p) : null; }, reject, withdraw, sweep, proposalIcon, wait, proposalsOf, get: (id) => { const p = get(id); return p ? view(p) : null; }, outcomeText: (id) => { const p = get(id); return p ? outcomeText(p) : null; }, afterListen, decorate, isReplaying, addHelper, dropHelper, helperIds, helpers: () => store.helpers.slice(), planner, storeFile: file };
+  return { isBy, isHeldUnread: isHeld, heldWords: () => (hold ? hold.words() : null), _hold: hold, plan, planProposal, search, status, propose, register, adopt, ownerRemove, ownerForget, recordUserKind, run, approve, card: (id) => { const p = get(id); return p ? cardViewOf(p) : null; }, reject, withdraw, sweep, proposalIcon, wait, proposalsOf, get: (id) => { const p = get(id); return p ? view(p) : null; }, outcomeText: (id) => { const p = get(id); return p ? outcomeText(p) : null; }, afterListen, decorate, isReplaying, addHelper, dropHelper, helperIds, helpers: () => store.helpers.slice(), planner, storeFile: file };
 }
 
 module.exports = { create, normRequest, recordOf, whatOf, SYS_REQUEST_KINDS, STORE_FILE, FROM_NAME, INBOX_KEY, WAIT_MAX_MS, PROPOSAL_STATES, REQUEST_KINDS, AGENT_KINDS, EXPIRE_MS, WORDS };

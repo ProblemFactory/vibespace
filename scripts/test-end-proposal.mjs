@@ -164,7 +164,7 @@ console.log('③ THE STORE — one card per proposer (a second proposal ADDS); a
   ok(w.ended[0].by.proposedBy && w.ended[0].by.proposedBy.key === 'claude:p0p0' && w.ended[0].by.proposedBy.name === 'Manager', 'THE ENDED RECORD NAMES THE PROPOSER beside the person who pressed (law 12)', w.ended[0].by);
   ok(w.deliver.stashed.length === 1 && w.deliver.stashed[0].cid === 'p0p0' && w.deliver.stashed[0].fromName === 'VibeSpace proposals' && /terminated: Conv bbbb/.test(w.deliver.stashed[0].text) && /not ended — something started in it after the card was drawn: C/.test(w.deliver.stashed[0].text) && w.deliver.wakes === 0 && r.told === true,
     'THE ANSWER REACHES THE PROPOSER WITH NO WAKE: one stash entry for its next turn — no ladder delivery, no parked wake, no stash that asks to wake', w.deliver);
-  const wakes = await pressed((src) => src.replace("    try { const r = deliver.stashFor(cid,", "    try { deliver.deliverToConversation(cid, { text }); const r = deliver.stashFor(cid,"));
+  const wakes = await pressed((src) => anchored(src, "    try { const r = deliver.stashFor(to.conv,", "    try { deliver.deliverToConversation(cid, { text }); const r = deliver.stashFor(to.conv,", 'the answer rides the ladder too'));
   ok(wakes.w.deliver.wakes === 1, 'RED CONTROL: an answer that also rides the ladder is COUNTED as a wake — the leg above would read it', wakes.w.deliver.wakes);
   const trust = await pressed((src) => src.replace('const pv = EP.pressVerdict(d, nowRow);', "const pv = { verdict: 'end' };"));
   ok(trust.w.ended.length === 2 && trust.w.ended.some((e) => e.target.backendSessionId === 'aaaa'), 'RED CONTROL: a press that trusts the drawn state ends the conversation that started a turn — the leg above would read it', trust.w.ended);

@@ -63,7 +63,7 @@ const judgeMode = async () => ({ ok: true, mode: 'default' });
 
 let nW = 0;
 /** One world: the real verbs, seam, reopen road, line and spend guard; `answer` = what the stand-in create answers. */
-function world({ ir = IR, facts = {}, archived = [], reachable = null, rowOf = (b) => harnessRowOf(capsOf(b)), answer = 'created', hold = false, ready = null, layouts = null, opsMod = OPS } = {}) {
+function world({ ir = IR, facts = {}, archived = [], reachable = null, rowOf = (b) => harnessRowOf(capsOf(b)), answer = 'created', hold = false, ready = null, layouts = null, opsMod = OPS, wentOn = null } = {}) {
   const dataDir = path.join(DIR, 'w' + (++nW));
   fs.mkdirSync(dataDir, { recursive: true });
   const W = { dataDir, creates: [], cli: new Map(), activeSessions: new Map(), ended: new Map(), gates: [] };
@@ -92,7 +92,7 @@ function world({ ir = IR, facts = {}, archived = [], reachable = null, rowOf = (
     defaultsFor: () => ({ permission: 'default', extraArgs: '' }), log: () => { } });
   W.line = RL.createResumeLine({ start: RL.startThrough({ reopen: (item, o) => W.reopen.reopen(item, o) }), ready, log: () => { } });
   W.verbs = opsMod.automationVerbs({ activeSessions: W.activeSessions, ops: W.ops, waitMs: 0, resumeLine: W.line, resumeFactsOf: (k) => facts[k] || null,
-    isArchived: (k) => archived.includes(k), resumeRowOf: rowOf, deadOf: (t) => W.ended.get(t) || null,
+    isArchived: (k) => archived.includes(k), resumeRowOf: rowOf, deadOf: (t) => W.ended.get(t) || null, wentOn,
     ...(layouts ? { rowDesktopOf: (k) => require(path.join(REPO, 'src/resume-line.js')).rowDesktopOf(layouts, k) } : {}) });
   W.ctx = (keyId = 'ak1') => ({ caller: { conversationId: 'mgr-1', sessionKey: 'claude:mgr-1', groups: [] }, keyId, reopenMode: judgeMode,
     reach: (t) => (!reachable || reachable.includes(t.conversationId)) ? { ok: true } : { ok: false, code: 'not_granted', why: 'the key does not reach that conversation' } });
@@ -152,7 +152,7 @@ console.log('— ① END, THEN RESUME: live again, nothing sent, nothing billed'
   const r = await W.resume('claude:c-2');
   ok(!!r.ok && W.inputs() === 1, `① RED CONTROL: a road whose create carries a first message — the fake CLI received ${W.inputs()} input frame (the leg's zero would be red)`, r);
   // RED CONTROL: the verb without that word ⇒ its creator does not say who starts it
-  const OPSrc = fs.readFileSync(path.join(REPO, 'src/server/conversation-ops.js'), 'utf8'), wordless = require(M.write('src/server/conversation-ops.js', anchored(OPSrc, ', byKey: true } });', ' } });', 'the verb without the word'), 'no-key-word'));
+  const OPSrc = fs.readFileSync(path.join(REPO, 'src/server/conversation-ops.js'), 'utf8'), wordless = require(M.write('src/server/conversation-ops.js', anchored(OPSrc, ', byKey: true, still: called } });', ', still: called } });', 'the verb without the word'), 'no-key-word'));
   const Wk = world({ opsMod: wordless, facts: { 'claude:c-3': CHAT } });
   Wk.endedOne('claude:c-3');
   const rk = await Wk.resume('claude:c-3');
@@ -479,12 +479,26 @@ console.log('— ⑧ THE NEW-HARNESS CHECKLIST ASKS FOR THE ROW');
   ok(stripped !== caps && kind.check({ id: 'codex', label: 'Codex' }, ctx(stripped)).length === 1 && /resumeContinues: 'nothing' \| 'goal'/.test(kind.check({ id: 'codex', label: 'Codex' }, ctx(stripped))[0].row), '⑧ RED CONTROL: the codex row without its declaration ⇒ the checklist names the row to add');
 }
 
+console.log('— ⑨ IT WENT ON UNDER ANOTHER ID (row B-0b2c): the one the key names is not started beside it');
+{
+  // the wakes' own question (src/server/delivery-wake.js wentOnOver); `says` = what the list of those changes answers at the nth ask: the verb asks, and the reopen once more right before the create
+  const WAKE = require(path.join(REPO, 'src/server/delivery-wake.js')), OPSF = 'src/server/conversation-ops.js', MR = mutantCopies('conv-renamed', REPO), opsBy = (tag, ...cuts) => MR.load(OPSF, cuts.reduce((t, [a, b]) => anchored(t, a, b, tag), fs.readFileSync(path.join(REPO, OPSF), 'utf8')), tag);
+  const ITSELF = (l) => l.map((q) => ({ id: q.id, at: q.at })), OTHER = (l) => l.map((q) => ({ id: 'c-2', at: q.at + 1 })), LATE = (l, n) => (n > 1 ? OTHER : ITSELF)(l), MAYBE = (l) => l.map((q) => ({ id: q.id, at: q.at, maybe: [q.id, 'c-2'] }));
+  const go = async (says, opsMod = OPS) => { let n = 0; const W = world({ facts: { 'claude:c-1': CHAT }, opsMod, wentOn: WAKE.wentOnOver({ namesNow: (l) => says(l, ++n) }, () => { }) }); W.endedOne('claude:c-1', 'the build worker'); const r = await W.resume('claude:c-1'); return { is: `${r.ok ? 'started' : r.code}, creates: ${W.creates.length}`, why: r.why || '' }; };
+  const g = [await go(ITSELF), await go(OTHER), await go(LATE), await go(() => null), await go(MAYBE)];
+  ok(JSON.stringify(g.map((x) => x.is)) === JSON.stringify(['started, creates: 1', 'id_changed, creates: 0', 'id_changed, creates: 0', 'names_unread, creates: 0', 'id_not_shown, creates: 0']), '⑨ a person resumed it since and it has another id: the key\'s resume starts nothing and says so by name, also where that comes between the ask and the create, where it cannot be asked just then, and where the list does not show it; one that is called as it was is resumed', g);
+  ok(/conversations list names it by the id it has now/.test(g[1].why) && g[2].why === g[1].why && /ask again/.test(g[3].why), '⑨ …and the answer says what to do next', g.map((x) => x.why));
+  const FIRST = ['      { const no = called(); if (no) return { ok: false, code: no.code, why: renamedWords(no), noticeName: label }; }\n', ''], LAST = [', byKey: true, still: called } });', ', byKey: true } });'], r = [await go(OTHER, opsBy('never-asked', FIRST, LAST)), await go(LATE, opsBy('asked-once', LAST))];
+  ok(r.every((x) => x.is === 'started, creates: 1'), '⑨ RED twice, never asked, and asked at the verb alone: the earlier id is started beside the one that carries the conversation', r);
+  for (const c of copiesCensus(MR.files, MR.dir, REPO, { minCopies: 2, label: '⑨ ' })) ok(!!c.pass, c.name, c.detail);
+}
+
 console.log('— ⑥ THE WIRING');
 {
   const wiring = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
   const srv = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
   ok(/const startResume = RL\.startThrough\(\{ get reopen\(\) \{ return typeof resumeRoad\.reopen === 'function' \? reopenRoads : null; \} \}\);/.test(wiring) && /const reopenRoads = \(item, o\) => \(item && item\.hostId && !remoteSettled \? /.test(wiring) && /RL\.createResumeLine\(\{ start: \(e\) => \(e\.payload && typeof e\.payload\.run === 'function' \? e\.payload\.run\(e\) : startResume\(e\)\), ready: new Promise\(\(r\) => \{ adoptedNow = r; \}\)/.test(wiring), 'the hub\'s line: started through the road (a delivery\'s owed wake by its own start — the manager design\'s piece 7), gated on the boot\'s adoption — its reopen through the two roads\' one gate (a REMOTE resume waits for the re-adoption of the machines\' left-running conversations: test-hosts-held-census §10 drives it)');
-  ok(/const resumeRowOf = \(backend\) => RL_PURE\.harnessRowOf\(require\('\.\.\/backend-caps\.js'\)\.capsOf\(backend\)\);/.test(wiring) && /^    resumeRowOf,$/m.test(wiring) && /resumeLine, resumeFactsOf,/.test(wiring) && /const resumeFactsOf = RL\.factsReaderOver\(\{ buffersDir: BUFFERS_DIR, road: resumeRoad, readJson: readDataJson \}\);/.test(wiring), 'the verb reads the declared rows, the kept-record facts (the module\'s own reader) and the one line');
+  ok(/const resumeRowOf = \(backend\) => RL_PURE\.harnessRowOf\(require\('\.\.\/backend-caps\.js'\)\.capsOf\(backend\)\);/.test(wiring) && /^    resumeRowOf,$/m.test(wiring) && /resumeLine, resumeFactsOf, wentOn: endedGoesOn,/.test(wiring) && /const resumeFactsOf = RL\.factsReaderOver\(\{ buffersDir: BUFFERS_DIR, road: resumeRoad, readJson: readDataJson \}\);/.test(wiring), 'the verb reads the declared rows, the kept-record facts (the module\'s own reader) and the one line');
   const opsSrc = fs.readFileSync(path.join(REPO, 'src/server/conversation-ops.js'), 'utf8'), brSrc = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
   const orch = fs.readFileSync(path.join(REPO, 'src/server/resume-line.js'), 'utf8');
   const resumeBody = opsSrc.slice(opsSrc.indexOf("'conversations.resume': async"), opsSrc.indexOf("'groups.invite': async"));
@@ -506,14 +520,14 @@ console.log('— ⑥ THE WIRING');
   const ops = fs.readFileSync(path.join(REPO, 'src/server/conversation-ops.js'), 'utf8');
   const body = ops.slice(ops.indexOf("'conversations.resume': async"), ops.indexOf("'groups.invite': async"));
   const ir = fs.readFileSync(path.join(REPO, 'src/server/inbox-reopen.js'), 'utf8');
-  const CODES = ['not_ended', 'archived', 'needs_a_page', 'goal_active', 'timer_marked', 'goal_unknown', 'line_full', 'resume_failed', 'permission_not_allowed', 'still_runs_there'];
+  const CODES = ['not_ended', 'archived', 'needs_a_page', 'goal_active', 'timer_marked', 'goal_unknown', 'line_full', 'resume_failed', 'permission_not_allowed', 'still_runs_there', 'id_changed', 'id_not_shown', 'names_unread'];
   const route = fs.readFileSync(path.join(REPO, 'src/routes/automation.js'), 'utf8');
-  ok(CODES.every((c) => Number.isInteger(K.CODES[c]) && new RegExp(`\\b${c}: '`).test(route)) && K.CODES.line_full === 429 && K.CODES.resume_failed === 503 && K.CODES.goal_active === 409,
+  ok(CODES.every((c) => Number.isInteger(K.CODES[c]) && new RegExp(`\\b${c}: '`).test(route)) && K.CODES.line_full === 429 && K.CODES.resume_failed === 503 && K.CODES.goal_active === 409 && K.CODES.id_changed === 409 && K.CODES.names_unread === 503,
     'every refusal of the verb has its status at the door (409 · line_full 429 · resume_failed 503) and its words', CODES.map((c) => [c, K.CODES[c]]));
   const CLI = require(path.join(REPO, 'data/bin/vibespace-api'));
   const t1 = CLI.typed(['conversations', 'resume', 'claude:c-1']), t2 = CLI.typed(['conversations', 'resume']);
   ok(t1.verb === 'conversations.resume' && t1.args.target === 'claude:c-1' && /takes <target>/.test(t2.error || '') && /vibespace-api conversations resume <target> .*nothing is sent, nothing billed/.test(CLI.USAGE)
-    && ['not_ended', 'archived', 'needs_a_page', 'goal_active', 'timer_marked', 'goal_unknown', 'line_full', 'permission_not_allowed', 'still_runs_there'].every((c) => CLI.USAGE.includes(c)), 'the CLI: `vibespace-api conversations resume <target>`, its usage naming every refusal', { t1, t2 });
+    && ['not_ended', 'archived', 'needs_a_page', 'goal_active', 'timer_marked', 'goal_unknown', 'line_full', 'permission_not_allowed', 'still_runs_there', 'id_changed', 'id_not_shown', 'names_unread'].every((c) => CLI.USAGE.includes(c)), 'the CLI: `vibespace-api conversations resume <target>`, its usage naming every refusal', { t1, t2 });
   ok(body.length > 200 && !/spendGuard|authorize\(|noteSpend/.test(body) && /await open\(spec\.data, \{ kind: 'human'/.test(ir), 'no spend in the verb\'s road: the handler asks no guard, the reopen opens as a person\'s create (no spend reason added)');
 }
 

@@ -66,6 +66,12 @@ export function tweaksRefusalText(r) {
   if (!r) return t('Could not save the tweak — the server did not answer');
   return t('The tweak was not saved: {why}', { why: String(r.error || r.code || 'refused').slice(0, 300) });
 }
+/** The words a refused request for Tweaks is said in. */
+export function requestRefusalText(r) {
+  if (!r) return t('Could not ask — the server did not answer');
+  if (r.i18n && r.i18n.key) return t(r.i18n.key, r.i18n.params || {});   // …in the reader's language, as a comment's (row B-0b2c)
+  return t('The request was not sent: {why}', { why: String(r.error || r.code || 'refused').slice(0, 300) });
+}
 export function requestSentText(r) {
   const how = String((r && r.delivered) || '');
   if (how === 'stashed') return t('The conversation is not running — your request waits above its composer');
@@ -238,7 +244,7 @@ export function mountDesignTweaks({ winInfo, canvas, stage, button = null, signa
     const r = await fetchJson('/api/design/tweaks/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid, host: h || null, dir: d, text: String(text || '') }) });
     delete go.dataset.busy;
     if (signal.aborted) return;
-    if (!r || !r.ok || r.error) { sayChip(r ? t('The request was not sent: {why}', { why: String(r.error || r.code || 'refused').slice(0, 300) }) : t('Could not ask — the server did not answer')); return; }
+    if (!r || !r.ok || r.error) { sayChip(requestRefusalText(r)); return; }
     sayChip(requestSentText(r));
   }
 

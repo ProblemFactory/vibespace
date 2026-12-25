@@ -5323,6 +5323,16 @@ async function hubStart(poolId, t, road, identity, place = null, pinless = false
   const carried = carryRestartTo(poolId, t, landsNow);   // (r5961 (c)) its resume lands on THIS member, the one judged and charged
   let ended = false;
   const endAt = Date.now();   // a person's end of it from here on is honoured (r6039 (1))
+  // ROW B-0b2c: a person may resume it in those seconds, and it goes on under another id: nothing starts beside it. It was called so at its end, for it ran here, so what counts is a change since then; one that cannot be
+  // asked just now, or is not shown, leaves it stopped for nothing (a change of these seconds is a session that runs here: delivery-wake wentOnOver looks at those first)
+  const named = () => { const no = t.backendSessionId && typeof road.wentOn === 'function' ? road.wentOn(t.backendSessionId, key, { kept: true, stoppedAt: endAt }) : null; return no && no.code === 'id_changed' ? no : null; };
+  const goneOn = () => {
+    try { spendGuard.release({ hold: av.hold }); } catch { }
+    const k = String(t.backendSessionId); _crossLinesOwed.delete(k); if (carried && _crossPlacementOwed.get(k) === carried) _crossPlacementOwed.delete(k);
+    waited('it goes on under another id');
+    console.log(`[pool] restart ${poolId}/${t.serverId}: it was resumed under another id while it was being restarted — not reopened; its count not taken`);
+    return { ok: false, code: 'id_changed', why: 'it goes on under another id' };   // (its code, for an asker that joined this place in the line: a key hears what to do next)
+  };
   const flies = av.hold != null ? String(av.hold) : null;   // its end, its exit and its resume may outlast the hold's own minutes
   if (flies) { boundKeeper(); _boundHolds.add(flies); }
   try {
@@ -5345,8 +5355,10 @@ async function hubStart(poolId, t, road, identity, place = null, pinless = false
       console.log(`[pool] restart ${poolId}/${t.serverId}: a person ended it while it was being restarted — not reopened; its count not taken`);
       return { ok: false, why: 'a person ended it' };
     }
+    if (named()) return goneOn();
     restartLine(poolId, tl, s, 'restarted');   // owed to the resumed conversation: said by it, once it exists
-    const res = await road.reopen({ sessionKey: key, cwd: t.cwd || '', restartOf: t.serverId, pool: poolId, ...(t.own === true ? { own: true } : {}), ...(t.model ? { model: t.model, ...(t.modelKept === true ? { modelKept: true } : {}) } : {}) }, { by: 'pool-restart' });   // 主开发 r15027: it names the run it ended (the end's own body noted what that run had)
+    const res = await road.reopen({ sessionKey: key, cwd: t.cwd || '', restartOf: t.serverId, pool: poolId, ...(t.own === true ? { own: true } : {}), ...(t.model ? { model: t.model, ...(t.modelKept === true ? { modelKept: true } : {}) } : {}) }, { by: 'pool-restart', still: named });   // 主开发 r15027: it names the run it ended (the end's own body noted what that run had)
+    if (res && res.ok === false && res.code === 'id_changed') return goneOn();
     if (!res || res.ok === false) throw new Error((res && (res.code || 'resume refused')) || 'resume failed');
     try { spendGuard.note({ reason: 'pool-restart', session: s, identity, hold: av.hold }); } catch { }
     // (主开发 r6083 (a)) THE WINDOW ENDS AT THE REOPEN's RETURN: a person's end noted while the reopen was in flight is read ONCE MORE here,

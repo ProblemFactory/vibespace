@@ -231,7 +231,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   }
   /** row B-0b2c: a receipt goes to the asker by the id it has now. Not known just now: under the one it asked under AS OF THEN, so it goes on with the conversation once the list can say (row B-8893), and where the list
    *  then cannot say whether that one has its id still, as of the answer (`orAt`: src/server/waiting-follow.js). Not shown is the same: it waits under that id, unless the list shows that the asker has LEFT it */
-  const toldAs = (q) => { const who = askerNow(q); return who.id ? { conv: who.id, stands: {} } : { conv: q.conv, stands: q.at ? { stands: { filedAt: q.at, orAt: now() } } : {} }; };
+  const toldAs = (q) => SB.leftFor(askerNow(q), filedAs(q), now());
   function tell(q, o) {
     if (!deliver || typeof deliver.stashFor !== 'function' || !q.conv) { log(`${q.who}: the receipt for ${q.requestId} has no road (no delivery stash)`); return false; }
     const text = P.receiptText({ ...o, requestId: q.requestId, words: q.words, purpose: q.purpose, target: q.target }), to = toldAs(q);

@@ -126,8 +126,8 @@ say('— ② THE HUB\'S OWN RESTART of a pool\'s conversation no page can restar
 {
   const SKIP = '--dangerously-skip-permissions';
   const E = await import('./pool-never-bill-world.mjs');
-  const IR_REL = 'src/server/inbox-reopen.js', IR = require(path.join(REPO, IR_REL));
-  const hubRestart = async (ENG, WSH, { cfg = {}, then = null, creatorMod, row = {}, fallback = null, byKey = null, args = '' } = {}) => {   // `byKey` = did a key start the run, `args` = the instance's extra arguments (r16359); `fallback` = its record of the move onto the fallback (r15186); `row` = what the engine's own row adds (r15131); r15096: `cfg` = what is saved with the conversation as the hub restarts it, `then` = as its run began
+  const IR_REL = 'src/server/inbox-reopen.js', IR = require(path.join(REPO, IR_REL)), GUARD = require(path.join(REPO, 'src/server/spend-guard.js'));
+  const hubRestart = async (ENG, WSH, { cfg = {}, then = null, creatorMod, row = {}, fallback = null, byKey = null, args = '', called = null } = {}) => {   // `called` = what the road answers to «is it still called so» (row B-0b2c); `byKey` = did a key start the run, `args` = the instance's extra arguments (r16359); `fallback` = its record of the move onto the fallback (r15186); `row` = what the engine's own row adds (r15131); r15096: `cfg` = what is saved with the conversation as the hub restarts it, `then` = as its run began
     const w = E.cold(ENG), sid = 'sess-carry-1', s = E.conv(w, sid), cid = CID();
     Object.assign(s, { claudeSessionId: cid, _permissionMode: RUN.permission, _effort: RUN.effort, _effortOrigin: 'chosen', name: RUN.name, _nameExplicit: true, _startedByKey: byKey, _savedAtStart: then && { id: cid, ...then }, ...(fallback ? { _poolFallback: fallback } : {}) });
     ACCOUNTS[w.P] = POOL(w.P);
@@ -138,10 +138,12 @@ say('— ② THE HUB\'S OWN RESTART of a pool\'s conversation no page can restar
     const door = wsDoor(w.sessions, WSH);   // its end is the hub's one end body (a Terminate's), the real one: that body notes the run
     E.holder.road.end = async (t) => { door.send({ type: 'kill', sessionId: t.sessionId, backendSessionId: t.backendSessionId }); return { ok: true }; };
     E.holder.road.reopen = async (item, o) => { done = await road.reopen(item, o); return done; };
-    await quiet(async () => { w.eng.sendColdRestart(w.P, [{ serverId: sid, backend: 'claude', backendSessionId: cid, cwd: CWD, name: RUN.name, host: null, ...row }]); await until(() => done !== null, 5000); });
+    let over = null; if (called) { const r = E.holder.road, take = r.line.submit; r.wentOn = called(); r.line = { ...r.line, submit: (x) => { const q = take(x); q.result.then((v) => { over = v; }); return q; } }; }   // (`over`: how its place in the line ended)
+    await GUARD.whenLedgerHasRoom();   // (its spend ledger's first write is on disk: until then a restart nobody typed is held)
+    await quiet(async () => { w.eng.sendColdRestart(w.P, [{ serverId: sid, backend: 'claude', backendSessionId: cid, cwd: CWD, name: RUN.name, host: null, ...row }]); await until(() => (called ? over : done) !== null, 5000); });
     const n = done && done.sessionId ? w.sessions.get(done.sessionId) : null;
     if (n) await quiet(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }));   // the pool's next pass: it says the line it owes the resumed conversation
-    return { done, pool: w.P, skips: !!sp && sp.args.includes(SKIP), byKey: n ? n._startedByKey : undefined, model: flag({ sp }, '--model'), said: w.notices.filter((x) => /^pool-restart-.*-restarted-/.test(x.key)).length, out: startOf({ session: n, sp, errs: [String((done && done.why) || 'no answer')] }) };
+    return { over, starts: !!sp, count: called ? E.countOf(w, sid) : null, done, pool: w.P, skips: !!sp && sp.args.includes(SKIP), byKey: n ? n._startedByKey : undefined, model: flag({ sp }, '--model'), said: w.notices.filter((x) => /^pool-restart-.*-restarted-/.test(x.key)).length, out: startOf({ session: n, sp, errs: [String((done && done.why) || 'no answer')] }) };
   };
   const g = await hubRestart(E.engMod);
   ok(same(g.out, wantOf({ account: g.pool })), 'the hub\'s restart: the run\'s permission, effort, pool and name', g);
@@ -174,6 +176,16 @@ say('— ② THE HUB\'S OWN RESTART of a pool\'s conversation no page can restar
   ok(lm.out.account === lm.pool && lm.model === OPUS, '…and where the picked provider does not serve that model: the pool, by the hub\'s road too', lm);
   const ln = await hubRestart(E.engMod, undefined, { cfg: { model: 'claude-haiku-4-5' }, row: { model: OPUS, modelKept: true }, fallback: { savedModel: SON } });
   ok(ln.out.account === ln.pool && ln.model === 'claude-haiku-4-5', '…another model picked since the fallback began: that one, by the hub\'s road too (r15186)', ln);
+  // row B-0b2c: a person may resume it in the seconds of that restart, and it goes on under another id. The road asks the wakes' own question (src/server/delivery-wake.js wentOnOver) after the end, and the reopen once more right before the create; `says` = what the list of those changes answers at the nth ask
+  const WAKE = require(path.join(REPO, 'src/server/delivery-wake.js')), NEW = CID(), ITSELF = (l) => l.map((q) => ({ id: q.id, at: q.at })), OTHER = (l) => l.map((q) => ({ id: NEW, at: q.at + 1 })), LATER = (l, n) => (n > 1 ? OTHER : ITSELF)(l), UNREAD = () => null;
+  const goesOn = async (says, ENG = E.engMod) => { const x = await hubRestart(ENG, undefined, { called: () => { let n = 0; return WAKE.wentOnOver({ namesNow: (l) => says(l, ++n) }, () => { }); } }); return `${x.starts ? 'started' : 'not started'}, ${x.over.ok ? 'ok' : `${x.over.code || 'no code'}: ${x.over.why}`}, ${x.count} counted`; };
+  const on = [await goesOn(ITSELF), await goesOn(OTHER), await goesOn(LATER), await goesOn(UNREAD)];
+  ok(same(on, ['started, ok, 1 counted', 'not started, id_changed: it goes on under another id, 0 counted', 'not started, id_changed: it goes on under another id, 0 counted', 'started, ok, 1 counted']), 'a person resumed it while the hub restarted it, and it goes on under another id: the hub starts nothing beside it and counts nothing, also where that comes between its look and the create; where it cannot be asked just then it is restarted, for it was called so at its end', on);
+  const engBy = (tag, ...cuts) => M.load(E.ENG_REL, cuts.reduce((t, [from, to]) => anchored(t, from, to, tag), E.engText), tag), LAST = ["{ by: 'pool-restart', still: named });", "{ by: 'pool-restart' });"];
+  const onRed = [await goesOn(OTHER, engBy('hub-name-unasked', ['    if (named()) return goneOn();\n', ''], LAST)), await goesOn(LATER, engBy('hub-name-asked-once', LAST)), await goesOn(UNREAD, engBy('hub-name-unread-stops', ["return no && no.code === 'id_changed' ? no : null; };", 'return no; };']))];
+  ok(onRed.slice(0, 2).every((x) => x.startsWith('started')) && onRed[2].startsWith('not started'), 'RED, never asked, and RED, asked after the end alone: the earlier id is started beside the one that carries the conversation; RED, not known taken for changed: it stays stopped for nothing', onRed);
+  const mute = await goesOn(OTHER, engBy('hub-name-no-code', ["return { ok: false, code: 'id_changed', why: 'it goes on under another id' };", "return { ok: false, why: 'it goes on under another id' };"]));
+  ok(mute === 'not started, no code: it goes on under another id, 0 counted', 'RED, its code left out: a key that joined that place in the line hears no name for it', mute);
 }
 
 say('— ③ NOT KNOWN takes the narrower road; NONE STATED stays none');

@@ -48,6 +48,16 @@ function doneBy(namesNow, me, at, list, of, sees = () => false) {
   const name = self.id || me;   // what the asker's conversation is called now, though it came in under `me`
   return { own: list.filter((x, i) => said[i].id === name), unread: false, unshown: list.filter((x, i) => said[i].unshown && (said[i].may.includes(name) || (said[i].lost && sees(x)))) };
 }
+/** …for a door that has only yes and no (its open asks, its own proposals, a design it registered): which of `list` are `me`'s own (row B-0b2c). The list not to be asked just now: by the ids alone. One it does not show
+ *  counts for whoever has the very id it stands under */
+function ownOf(namesNow, me, at, list, of) {
+  if (!list.length || !me) return [];
+  const w = doneBy(namesNow, String(me), at, list, of), same = (x) => String(of(x).id) === String(me);
+  return w.unread ? list.filter(same) : [...w.own, ...w.unshown.filter(same)];
+}
+/** WHERE A WORD FOR SUCH A DOER IS LEFT for its next turn, `who` = doersNow's answer for { id, at } (row B-0b2c): under the id it has now. Not known just now, or not shown: under the one it was filed under, with both
+ *  times, when that was and now (src/server/waiting-follow.js byItsWords): it goes on with that conversation once the list can say */
+const leftFor = (who, { id, at }, now) => (who.id ? { conv: who.id, stands: {} } : { conv: String(id || ''), stands: Number(at) > 0 ? { stands: { filedAt: Number(at), orAt: now } } : {} });
 /** …of one such thing (or none, where nothing stands under an id: then only «not known» is said, for that is told to whoever asks) → 'own' | 'unread' | 'unshown' | '' */
 const doneByOne = (w) => (w.unread ? 'unread' : w.own.length ? 'own' : w.unshown.length ? 'unshown' : '');
 const DONE_UNREAD = 'whose a proposal is cannot be told just now: VibeSpace is still reading its Task Group list, which keeps the earlier ids of a conversation; it is read again within a few minutes';
@@ -95,4 +105,4 @@ function create({ namesNow = null } = {}) {
   return { reader, calledNow, opensTo, keptSince };
 }
 
-module.exports = { create, whoseNow, doersNow, doneBy, doneByOne, notShownOwn, DONE_UNREAD, DONE_UNSHOWN, REFUSED };
+module.exports = { create, whoseNow, doersNow, doneBy, ownOf, leftFor, doneByOne, notShownOwn, DONE_UNREAD, DONE_UNSHOWN, REFUSED };

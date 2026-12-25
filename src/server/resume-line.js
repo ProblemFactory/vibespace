@@ -155,7 +155,7 @@ function startThrough(road) {
   return (e) => {
     const p = e.payload || {};
     if (!road || typeof road.reopen !== 'function') return Promise.resolve({ ok: false, why: 'this server cannot resume conversations yet (still booting) — try again in a moment' });
-    return road.reopen({ sessionKey: e.target, cwd: p.cwd || '', hostId: p.hostId || undefined }, { by: p.actBy || null, judged: p.judged || null, byKey: p.byKey === true });   // `judged` {permission}: a KEY's resume starts in the mode its limits judged
+    return road.reopen({ sessionKey: e.target, cwd: p.cwd || '', hostId: p.hostId || undefined }, { by: p.actBy || null, judged: p.judged || null, byKey: p.byKey === true, still: p.still || null });   // `judged` {permission}: a KEY's resume starts in the mode its limits judged
   };
 }
 

@@ -877,7 +877,7 @@ console.log('§15 主开发 r5164 (2) / r5176 (4): the agent\'s receipt of the p
     ok(rl.restart === 'not-queued' && ro.restart === null, '§15 …a mark read at a START: the stash\'s own word decides — not on disk ⇒ lost, «not told»; on disk (it landed, its clear not saved) ⇒ the mark goes', { rl, ro });
     ok(gateOf(rh.restart) && rh.restart.atStart === 'not-on-disk' && rh.restart.afterLift === 'not-queued', '§15 …the list HELD at that start: the mark waits for the lift — a lift that does not find the receipt says it was lost', rh);
   }
-  const hx = await scene(MUT.load('src/server/apps-engine.js', editAnchor(eSrc, " p.receipt = 'not-on-disk'; p.receiptText = text; owedReceipts.set(p.id, { conv: p.by.conversation, text }); watchReceipts(); } }", ' } }', 'src/server/apps-engine.js'), 'rcpt-red'), 'held', 'rcpt-red');
+  const hx = await scene(MUT.load('src/server/apps-engine.js', editAnchor(eSrc, " p.receipt = 'not-on-disk'; p.receiptText = text; owedReceipts.set(p.id, { ...filedAs(p), text }); watchReceipts(); } }", ' } }', 'src/server/apps-engine.js'), 'rcpt-red'), 'held', 'rcpt-red');
   if (hx.reached !== 1) console.log(`  SKIP §15 RED: the receipt never reached the stash (${JSON.stringify(hx)})`);
   else ok(hx.after === null, '§15 RED CONTROL (the release: «queued in memory only» a log line): the card says nothing', hx);
   const hdx = await scene(MUT.load('src/server/apps-engine.js', editAnchor(eSrc, "if (ev === 'drained') due(ref, null);", "if (false) due(ref, null);", 'src/server/apps-engine.js'), 'rcpt-red-drained'), 'held', 'rcpt-red-drained', { road: 'drained' });
@@ -906,7 +906,7 @@ console.log('§15 主开发 r5164 (2) / r5176 (4): the agent\'s receipt of the p
   const hox = await scene(MUT.load('src/server/apps-engine.js', editAnchor(eSrc, "if (!o || (o.text !== undefined && String(e.text || '') !== o.text)) continue;", 'if (!o) continue;', 'src/server/apps-engine.js'), 'rcpt-red-older-drained'), 'held', 'rcpt-red-older-drained', { road: 'drained-older' });
   if (!(hox.reached === 1 && hox.evs >= 1)) console.log(`  SKIP §15 r5319 (1) RED: the older receipt's take never reached the engine (${JSON.stringify(hox)})`);
   else ok(hox.after === 'not-on-disk' && hox.cleared === null, '§15 r5319 (1) RED CONTROL (the take judged by its ref alone — 09a71cb6c): the older receipt\'s take clears the newer one\'s mark', hox);
-  const rlox = await scene(MUT.load('src/server/apps-engine.js', editAnchor(eSrc, 'deliver.stashOnDisk(p.by.conversation, p.id, told)', 'deliver.stashOnDisk(p.by.conversation, p.id)', 'src/server/apps-engine.js'), 'rcpt-red-restart-older'), 'held', 'rcpt-red-restart-older', { restartOnDisk: true, olderOnly: true });
+  const rlox = await scene(MUT.load('src/server/apps-engine.js', editAnchor(eSrc, 'landedFor(filedAs(p), p.id, told)', 'landedFor(filedAs(p), p.id)', 'src/server/apps-engine.js'), 'rcpt-red-restart-older'), 'held', 'rcpt-red-restart-older', { restartOnDisk: true, olderOnly: true });
   if (!(rlox.reached === 1 && rlox.reads >= 1)) console.log(`  SKIP §15 r5319 (1) RED 2: the start never asked the stash (${JSON.stringify(rlox)})`);
   else ok(rlox.restart === null, '§15 r5319 (1) RED CONTROL 2 (the start judged by the ref alone — 09a71cb6c): the older receipt on disk clears the mark of the newer one that was lost', rlox);
 }

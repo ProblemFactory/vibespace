@@ -723,7 +723,7 @@ console.log('§15 主开发 r5319 (1) on the REAL stash: a proposal\'s receipts 
     ok(r.olderOnDisk === true && r.otherWords === false, '§15 the stash\'s word with words: the older receipt of the ref is on disk; other words of the same ref are not', r);
     ok(r.after === 'not-on-disk' && r.atStart === 'not-queued', '§15 the decision\'s receipt taken while HELD, lost with that run; at the next start an OLDER receipt of the same ref is on disk: the card says the agent was not told', r);
   }
-  const rx = await threeRuns(M.load('src/server/apps-engine.js', anchored(ESRC, 'deliver.stashOnDisk(p.by.conversation, p.id, told)', 'deliver.stashOnDisk(p.by.conversation, p.id)', 'the start judged by the ref alone'), 'apps-ref-alone'));
+  const rx = await threeRuns(M.load('src/server/apps-engine.js', anchored(ESRC, 'landedFor(filedAs(p), p.id, told)', 'landedFor(filedAs(p), p.id)', 'the start judged by the ref alone'), 'apps-ref-alone'));
   if (!(rx.stored1 && rx.plantInFile && rx.seen === 1 && rx.heldBefore && rx.refOnDisk)) console.log(`  SKIP §15 RED: the older receipt never landed, or the placed read refusal never held the list (${JSON.stringify(rx)})`);
   else ok(rx.after === 'not-on-disk' && rx.atStart === null, '§15 RED CONTROL (the start judged by the ref alone — 09a71cb6c): the older receipt on disk clears the mark of the newer one that was lost', rx);
 }

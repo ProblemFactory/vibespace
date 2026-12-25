@@ -295,6 +295,8 @@ const CODES = Object.freeze({
   // (+ its cure round: a harness row that declares neither value · a thread queue the record states non-empty) · its program still runs on a paired machine
   // this hub lost it on, in a mode nobody has read (src/resume-line.js attachRefusal)
   not_ended: 409, archived: 409, needs_a_page: 409, goal_active: 409, timer_marked: 409, goal_unknown: 409, harness_unread: 409, queue_kept: 409, queue_unknown: 409, line_full: 429, resume_failed: 503, still_runs_there: 409,
+  // row B-0b2c: it goes on under another id since · that may be, and nothing shows it · what it is called now cannot be asked just now
+  id_changed: 409, id_not_shown: 409, names_unread: 503,
 });
 
 /** A key record off disk → its shape (null = not a record). Copies NAMED fields only — never a spread. */

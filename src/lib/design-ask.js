@@ -42,6 +42,7 @@ export function answerOf(st) {
 /** The words a refusal of the answers is said in. */
 export function answersRefusalText(r) {
   if (!r) return t('Could not send the answers — the server did not answer');
+  if (r.i18n && r.i18n.key) return t(r.i18n.key, r.i18n.params || {});   // …in the reader's language, as a comment's (row B-0b2c)
   return r.error ? t('The answers were not sent: {why}', { why: String(r.error).slice(0, 300) }) : t('The answers were not sent');
 }
 /** The words a delivered answer is confirmed in (the hub says HOW: typed now / queued behind the turn / waiting). */

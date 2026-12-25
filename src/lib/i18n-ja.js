@@ -19827,4 +19827,5 @@ export default {
   "The sandbox and approvals picked for this conversation come along.": "この会話で選んだサンドボックスと承認の設定も引き継ぎます。",
   "VibeSpace did not answer, so nothing was started. What you typed is still here: try again in a moment.": "VibeSpace が応答しなかったため、何も開始していません。入力した内容はここに残っています。しばらくしてからもう一度お試しください。",
   "Open the fork again with what you typed": "入力した内容のままフォークをもう一度開く",
+  "No conversation goes with this design now — open its chat and write it there": "このデザインに対応する会話が今はありません — そのチャットを開いて、そこに書いてください",
 };

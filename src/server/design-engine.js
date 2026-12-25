@@ -79,6 +79,7 @@ const DFS = require('../design-fs.js'); // dc-twins M1: THE folder reads + the u
 const DT = require('../design-tokens.js'); // lane design-systems-home: the design system's token check (PURE)
 const { toAgentText: agentText } = require('../peer-text.js');
 const { addressableId } = require('../claude-lock-capture.js');
+const SB = require('./stored-by.js');   // row B-0b2c: who a conversation is called now that a design was noted under
 const { ASK_REFUSALS, refusedByName } = require('../device-acts.js');   // PURE
 
 const MiB = 1024 * 1024;
@@ -112,6 +113,8 @@ const STATUS = Object.freeze({
   no_system: 404, no_default: 404, ambiguous: 409, no_tokens: 409, bad_tokens: 400,   // lane design-systems-home
 });
 const fail = (code, error, extra = {}) => ({ ok: false, code, error, ...extra });
+/** no id yet, or one it has left while nothing shows whose it is now (row B-0b2c): a person reads it, in the three languages */
+const NOBODYS = 'No conversation goes with this design now — open its chat and write it there';
 /** a machine's folder that was not read: it did not answer, or its Hub automation list held the act back — that refusal by its own name and words (row B-0577) */
 const unanswered = (e) => (refusedByName(e) ? fail(e.code, String(e.message || e.code).slice(0, 300)) : fail('host_unreachable', `the machine did not answer (${String(e && e.message || e).slice(0, 200)})`));
 
@@ -238,6 +241,7 @@ function create({
   serverSetting = () => undefined,   // lane design-systems-home: `design.defaultSystem`
   onDesign = () => { },              // lane artifacts-registries: every registry write → its conversation's `design` row (src/server/artifact-registry.js)
   writer = null,                     // B-574d: the store writer designs.json is written by (a suite's stand-in; else the process's)
+  namesNow = (list) => require('./groups-hold.js').namesNow(list),   // row B-0b2c: what the conversations called so then are called now (groups-hold's one list)
 } = {}) {
   const fsp = fs.promises;
   const storeFile = path.join(dataDir, 'designs.json');
@@ -301,7 +305,7 @@ function create({
     }
     const keptByReceiver = !via && row.via && conversationId && row.via.cid === String(conversationId); // lane artifacts-handover: the helper re-opening a design it handed over — the receiver keeps it
     if (sessionId && !keptByReceiver) row.sessionId = String(sessionId);
-    if (conversationId && !keptByReceiver) row.conversationId = String(conversationId);
+    if (conversationId && !keptByReceiver) { row.conversationId = String(conversationId); row.convAt = now(); }   // row B-0b2c: …and when it was called so
     if (via && via.cid) row.via = { cid: String(via.cid).slice(0, 64), name: String(via.name || '').slice(0, 120) }; // handed over by a helper conversation (the home says "via <helper>")
     else if (sessionId && !keptByReceiver) delete row.via;
     const t = cleanTitle(title);
@@ -312,9 +316,11 @@ function create({
     notify(row, { created });
     return { ok: true, design: pub(row), created };
   }
-  const list = ({ sessionId = null, conversationId = null } = {}) => store.designs
-    .filter((r) => (!sessionId && !conversationId) || (sessionId && r.sessionId === sessionId) || (conversationId && r.conversationId === conversationId))
-    .map(pub);
+  /** row B-0b2c: is the design this conversation's: its running session's, or noted under what it is called now, or was called then (a resume may have given it another id since; the earlier id, opened again, is another one) */
+  const notedAs = (r) => ({ id: String(r.conversationId || ''), at: Number(r.convAt || r.openedAt || r.createdAt) || 0 });
+  const ownOf = (rows, sessionId, conversationId) => { const noted = new Set(conversationId ? SB.ownOf(namesNow, conversationId, now(), rows.filter((r) => r.conversationId), notedAs) : []); return rows.filter((r) => (sessionId && r.sessionId === sessionId) || noted.has(r)); };
+  const isBy = (r, sessionId, conversationId) => ownOf([r], sessionId, conversationId).length > 0;
+  const list = ({ sessionId = null, conversationId = null } = {}) => (!sessionId && !conversationId ? store.designs : ownOf(store.designs, sessionId, conversationId)).map(pub);
   const pageOf = (row) => {
     const pages = getPublishedPages();
     if (!pages || !row) return null;
@@ -652,17 +658,23 @@ function create({
   }
 
   // ── the comment ──
-  /** The conversation a design comment waits for when no live chat process can take it (`prefer`: the conversation
-   *  that asked the questions an answer is for). */
-  function conversationFor(sessionId, host, dir, prefer = null) {
+  /** The conversation a design comment waits for when no live chat process can take it (`asker`: the conversation
+   *  that asked the questions an answer is for, { id, at } as notedAs's) → { id, since? } | null.
+   *  ROW B-0b2c: A STOPPED ONE BY WHAT IT IS CALLED NOW, as a document's owner is (doc-engine.js ownerOf, row B-f271). The row and the questions keep the id of then; a resume may have given it another one since, and the
+   *  earlier id may be a conversation of its own by now. Not known just now, or not shown: the id stays and `since` goes along, what waits is filed as of then, and nothing is TYPED into a session that has that id and began since
+   *  (a line there is a turn, liveSessionFor). Where the list shows that it has LEFT that id, and not whose it is, nobody here is its owner: null. */
+  function conversationFor(sessionId, host, dir, asker = null) {
     const s = activeSessions.get(sessionId);
     const own = s ? addressableId(s) : null;
-    if (own) return own;
-    if (prefer) return String(prefer);
+    if (own) return { id: own };
     const d = dirOf(dir);
-    const row = d ? find(hostOf(host), d) : null;
-    if (row && row.conversationId && (!row.sessionId || row.sessionId === sessionId || !s)) return row.conversationId;
-    return null;
+    const row = asker ? null : d ? find(hostOf(host), d) : null;
+    const was = asker || (row && row.conversationId && (!row.sessionId || row.sessionId === sessionId || !s) ? notedAs(row) : null);
+    if (!was || !was.id) return null;
+    const called = SB.doersNow(namesNow, [was])[0];
+    if (called.id) return { id: called.id };
+    if (called.unshown && !called.may.includes(was.id)) return null;
+    return called.unshown && called.may.every((id) => id === was.id) ? { id: was.id } : { id: was.id, since: was.at };
   }
   /** The user's comment on an element → THE typing sender, else the stash. → {ok, delivered:'sent'|'stashed', …}. */
   function comment({ sessionId, host = null, dir = '', quote = {}, text } = {}) {
@@ -676,11 +688,11 @@ function create({
    *  session (a chat one first) of the conversation the line would be stashed for. design-joint verify r1: a window
    *  opened before a resume stashed its comments and changes for a next turn while the answers went live, so the agent
    *  read them out of the order the owner sent them (and the owner was told the conversation was not running). */
-  function liveSessionFor(sessionId, host, dir, prefer) {
+  function liveSessionFor(sessionId, host, dir, asker) {
     if (activeSessions.has(sessionId)) return sessionId;
-    const cid = conversationFor(sessionId, host, dir, prefer);
+    const to = conversationFor(sessionId, host, dir, asker);
     let any = null;
-    if (cid) for (const [id, s] of activeSessions) if (s && addressableId(s) === cid) { if (s.mode === 'chat') return id; any = any || id; }
+    if (to) for (const [id, s] of activeSessions) if (s && addressableId(s) === to.id && !(to.since && !(Number(s.createdAt) <= to.since))) { if (s.mode === 'chat') return id; any = any || id; }
     return any || sessionId;
   }
   /** The changes strip's chips → ONE `[Design changes]` message down the comment's own sender — the one line of this window whose frame can pass 64 KiB
@@ -695,20 +707,20 @@ function create({
     return { ...userLine(sessionId, host, dir, line, null, msgId), count: v.items.length };
   }
   /** THE sender of the window's messages — a line the USER said on a design (a comment, the answers, a batch of
-   *  changes): the belted line → THE typing sender as the user's own message, else the durable stash (`prefer`: the
+   *  changes): the belted line → THE typing sender as the user's own message, else the durable stash (`asker`: the
    *  conversation that asked — the answers). → {ok, delivered:'sent'|'stashed', …}. */
-  function userLine(windowSessionId, host, dir, line, prefer = null, msgId = now() + '-design') {
-    const sessionId = liveSessionFor(windowSessionId, host, dir, prefer);
+  function userLine(windowSessionId, host, dir, line, asker = null, msgId = now() + '-design') {
+    const sessionId = liveSessionFor(windowSessionId, host, dir, asker);
     const r = typeof sendUserInput === 'function' ? sendUserInput(sessionId, line, { msgId, origin: 'design-comment', door: 'enter' }) : { ok: false, code: 'no_session' };
     if (r && r.ok) return { ok: true, delivered: 'sent', msgId: r.msgId, text: line };
     // r6587 (1): the re-attach ladder's «reconnecting» (src/server/session-stdout.js) is the release's «not a chat» of those seconds — KEPT for the next turn
     if (!r || (r.code !== 'no_session' && r.code !== 'not_chat' && r.code !== 'attach_failed' && r.code !== 'reconnecting')) return fail((r && r.code) || 'send_failed', (r && r.error) || 'the comment was not sent', r && r.i18n ? { i18n: r.i18n } : {});
-    const cid = conversationFor(sessionId, host, dir, prefer);
-    if (!cid) return fail('no_conversation', 'this conversation is not running and has no id yet — open its chat and send the comment there');
+    const to = conversationFor(sessionId, host, dir, asker), cid = to && to.id;
+    if (!cid) return fail('no_conversation', NOBODYS, { i18n: { key: NOBODYS } });
     const deliver = getDeliver();
     if (!deliver || typeof deliver.stashFor !== 'function') return fail('send_failed', 'the conversation is not running and its waiting queue is unavailable');
     let st;
-    try { st = deliver.stashFor(cid, { source: 'design-comment', kind: 'peer', fromName: DESIGN_COMMENT_FROM, text: line }); }
+    try { st = deliver.stashFor(cid, { source: 'design-comment', kind: 'peer', fromName: DESIGN_COMMENT_FROM, text: line, ...(to.since ? { stands: { filedAt: to.since, orAt: now() } } : {}) }); }
     catch (e) { return fail('send_failed', e.message); }
     return { ok: true, delivered: 'stashed', stored: !st || st.stored !== false, why: (st && st.why) || null, conversationId: cid, text: line };
   }
@@ -731,8 +743,7 @@ function create({
     if (!d) return fail('bad_dir', 'name the design folder by its absolute path');
     const row = find(hostOf(host), d);
     if (!row) return unregistered(`${d} is not a registered design — vibespace-design new (or open <dir>) registers it`);
-    const mine = (sessionId && row.sessionId === sessionId) || (conversationId && row.conversationId === conversationId);
-    if (!mine) return fail('not_yours', 'this design belongs to another conversation — ask on a design of your own (vibespace-design list)');
+    if (!isBy(row, sessionId, conversationId)) return fail('not_yours', 'this design belongs to another conversation — ask on a design of your own (vibespace-design list)');
     const v = M.validateQuestions(questions);
     if (!v.ok) return fail('bad_questions', v.refusals[0].why, { refusals: v.refusals });
     row.ask = { id: 'qa' + mintId().slice(2), at: now(), sessionId: sessionId || null, conversationId: conversationId || null, questions: v.questions };
@@ -765,9 +776,7 @@ function create({
     // the asking session, else the conversation's live session now (a resume mints a new session id), else the stash —
     // never the ROW's session (design-joint verify r1): a job of another conversation that registered the folder later
     // asks with no session of its own, and the row still names the first conversation's chat
-    let sid = a.sessionId || '';
-    if (!activeSessions.has(sid) && a.conversationId) for (const [id, s] of activeSessions) if (s && addressableId(s) === a.conversationId) { sid = id; break; }
-    const r = userLine(sid, row.host || null, row.dir, line, a.conversationId);
+    const r = userLine(a.sessionId || '', row.host || null, row.dir, line, a.conversationId ? { id: a.conversationId, at: a.at } : null);   // (liveSessionFor looks for the one that runs)
     if (!r.ok) return r;
     row.ask = null;
     save();

@@ -8,7 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { sameToken } = require('../pairing-token.js'); // B-8dda
-const { agentTokenOf, windowKeys } = require('../window-standing.js');   // the one reader of the token a window's agent hands · the keys a window answers to
+const { agentTokenOf, windowKeys, windowNames } = require('../window-standing.js');   // the one reader of the token a window's agent hands · the keys a window answers to
 const { fileReader } = require('./file-reply.js');   // 主开发 r10528 (small): the file reply's helper loaded with this module — never read from disk on the hub's loop at a first request
 const http = require('http');
 const { spawn, execFile, execFileSync } = require('child_process');
@@ -379,13 +379,15 @@ require('./grants-store.js').store().markedBy('vault-use', (id, except, o) => va
 vault.onUnlock(() => { try { require('./window-standing.js').current().payAll(); } catch (e) { console.error(`[standing] what waited for the vault was not asked for: ${(e && e.code) || 'an error'}`); } });   // …and what waited for it is asked for at once
 const vaultUseFacts = (caller) => {
   for (const [id, s] of activeSessions) {
-    if (!s || s.isTmuxView || !caller || require('../claude-lock-capture.js').addressableId(s) !== caller.conversationId) continue;   // fork-safe: a pending fork shares its parent's id and is never picked
+    if (!s || s.isTmuxView || !caller) continue;
+    const { addressableId, waitingForkOf } = require('../claude-lock-capture.js'), window = `webui:${s._webuiId || id}`, forkOf = waitingForkOf(s);
+    if (addressableId(s) !== caller.conversationId && window !== caller.conversationId) continue;   // fork-safe: a pending fork shares its parent's id and is never picked by it; it goes by its window (row B-0b2c: the run door's `itself`)
     let groupIds = [], inheritedGroupIds = [], groupsUnreadable = false;
     const tasks = getTasks && getTasks();
     // lane lg-group-parents U3a: own groups + their ancestors from the ONE reader (tasks.grantGroupsOf)
     if (tasks && sessionStatusKey) { try { const ids = grantMemberIds(tasks, { sessionKey: sessionStatusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }); const gg = tasks.grantGroupsOf(ids); groupIds = gg.ids; inheritedGroupIds = gg.inherited; if (ids.unread) groupsUnreadable = true; /* B-55dc: still being read */ } catch { groupsUnreadable = true; } }   // a HELD store throws: UNREADABLE, never «in no group» (lane bl-windows)
     const tb = s._turnBy && typeof s._turnBy === 'object' ? s._turnBy : null;   // B-d868: who started the turn now running (claude-stream-json's kept fact)
-    return { conversationKeys: windowKeys(s, s._webuiId || id), groupIds, inheritedGroupIds, groupsUnreadable, turnBy: tb ? require('../message-manager.js').turnByForAsk({ ...tb, by: String(tb.by || 'unrecorded') }, s._turnByBackground) : null };   // B-d868: background work of another turn ⇒ «not recorded»
+    return { conversationKeys: forkOf ? windowNames(s, s._webuiId || id, { browser: false }) : windowKeys(s, s._webuiId || id), ...(forkOf ? { forkOf } : {}), groupIds, inheritedGroupIds, groupsUnreadable, turnBy: tb ? require('../message-manager.js').turnByForAsk({ ...tb, by: String(tb.by || 'unrecorded') }, s._turnByBackground) : null };   // B-d868: background work of another turn ⇒ «not recorded»
   }
   return { conversationKeys: caller && caller.conversationId ? [caller.conversationId] : [] };
 };
@@ -395,6 +397,8 @@ const signInNotice = require('./sign-in-notice.js').create({ userTodos, grants: 
   keyNow: (k) => { const GMk = require('../grant-model.js'); for (const [id, s] of activeSessions) { if (s && windowKeys(s, s._webuiId || id).includes(k)) return GMk.conversationKeyOf(s, s._webuiId || id); } return null; } });
 require('../routes/sign-in-notice.js').register(app, { engine: signInNotice, activeSessions, log: (m) => console.log(m),
   machineOf: (s) => require('./sign-in-notice.js').machineNameOf(vaultHostOf(s && s.host) || (s && s._dialDeviceId ? vaultHostOf('dial-' + s._dialDeviceId) : null)) });   // B-1bdf unit 2a: a paired conversation's machine, by its NAME (never its address: r9243 (6))
+// row B-0b2c: the windows that run now and the conversation each shows (null: a fork that waits for its first message has none of its own; a tmux view is none) — for whom an answer of the owner's is, at the two doors that ask
+const windowsNow = () => [...activeSessions].filter(([, s]) => s && !s.isTmuxView).map(([id, s]) => ({ scope: String(s._webuiId || id), conv: require('../claude-lock-capture.js').addressableId(s), program: s.backend || 'claude' }));
 const vaultRun = require('./vault-run-door.js').create({ dataDir: path.join(rootDir, 'data'), vault, sources: vaultSources, userTodos, log: (m) => console.log(`[vault-run] ${m}`),
   spawnPriority: () => require('./spawn-priority.js').priorityFor({ serverSetting, local: true, log: console }),   // B-7f18: a run's command starts below the hub, as a conversation does (the setting read per run)
   namesNow: (list) => openedNamesNow.owners(list),   // row B-c902: whose an agent's entry is by now (asked at a run, long after this start)
@@ -406,7 +410,7 @@ const vaultRun = require('./vault-run-door.js').create({ dataDir: path.join(root
   policyJudge: (parts, { policy, memo }) => decisionEngine.judge('vault-use-policy', parts, { questions: [require('../decision-model.js').vaultPolicyQuestion(policy)], memo, perHour: 30 }),   // round 3 (MAJOR item 6): `memo` is ALWAYS null (the door's marked policyApproved is the sole memo, never the engine's unmarked decision-memo.json). round 4 (MAJOR item 5): `perHour: 30` RESTORED as the engine's atomic SECOND fence (it books in the same synchronous step as the budget check) beside the door's own per-conversation counter — two independent, fail-closed bounds (the engine's is a shared billing cap, the door's is this use's own, persisted across a restart)
   agentEnv: () => require('../agent-env.js').agentEnv(process.env, { drop: require('../harness-env.js').agentCredentialEnvNames(require('../harnesses').list()) }),
   instanceKind: () => require('../hub-act-policy.js').instanceKindOf(process.env, { presetsDir: (() => { try { return require('./cluster-presets.js').sharedPresets().dir || null; } catch { return null; } })() }),
-  liveOf: (cid) => { for (const s of activeSessions.values()) if (s && cid && (s.backendSessionId || s.claudeSessionId) === cid) return true; return false; } });
+  windows: windowsNow, liveOf: (cid) => { for (const s of activeSessions.values()) if (s && cid && (s.backendSessionId || s.claudeSessionId) === cid) return true; return false; } });
 vaultRun.sweep().then(({ n, unread }) => { if (n) console.log(`[vault-run] ${n} run folder(s) a previous process left were shredded${unread ? ` — something they started may still run: ${unread}; their marks are kept for the next start` : ''}`); }).catch(() => { });
 process.once('exit', () => { try { vaultRun.closeAll(); } catch { } });
 // lane vault-job-road (design-vault-service-secret L1a): a Background Work job's `--vault` values — the engine asks this door at
@@ -443,7 +447,7 @@ const browserLogins = require('./browser-logins.js').create({ vault, grants: () 
 const vaultPaste = require('./vault-paste-door.js').create({ vault, integrations, userTodos, deliver, vaultRun, vaultJob, contents: vaultContents, useGrants: vaultUseGrants, logins: browserLogins, totp: vaultTotp, runOf: totpRunOf, setting: (k) => serverSetting(k), log: (m) => console.log(`[vault-paste] ${m}`),
   namesNow: (list) => openedNamesNow.owners(list),   // row B-0b2c: who asked, by what that conversation is called now (asked at the owner's answer, long after this start)
   whenNames: (fn) => require('./groups-hold.js').whenNames(fn),   // …and when that is known at this start: the door asks a turn after it is made, when the hub's list is set (setNames below)
-  windows: () => [...activeSessions].filter(([, s]) => s && !s.isTmuxView).map(([id, s]) => ({ scope: String(s._webuiId || id), conv: require('../claude-lock-capture.js').addressableId(s) })) });   // useGrants + setting: lane vault-use-grants (a request's default grant)
+  windows: windowsNow });   // useGrants + setting: lane vault-use-grants (a request's default grant)
 const vaultJobSecrets = require('./job-secrets-door.js').create({ dataDir: path.join(rootDir, 'data'), vault, paste: vaultPaste, userTodos, log: (m) => console.log(`[vault-job-secrets] ${m}`) });   // B-ef1b: the retired job-secrets notice's two buttons (move into the vault / delete the file)
 // lane chat-attachments-persist (the cut, 主开发 2026-11-13: «the record is the store»): a picture a message showed is READ
 // from the record it came in (the route, through the transcript service: this hub's transcript worker, or a paired
@@ -614,7 +618,8 @@ const deliveryWake = require('./delivery-wake.js').create({ resumeLine, seams: d
   isPoolScope: (id) => { try { const a = getAccounts() && getAccounts().get(id); return !!(a && a.type === 'pooled'); } catch { return false; } },
   log: (m) => console.log(m) });
 if (deliver && typeof deliver.registerEndedWake === 'function') deliver.registerEndedWake((cid, entry) => deliveryWake.onEndedWake(cid, entry));
-require('./conversation-ops.js').provide({ endedGoesOn: require('./delivery-wake.js').wentOnOver(deliveryWakeSeams, (m) => console.log(m)) });   // row B-f271: the same question, for the pool's own start (server.js getRestartRoad)
+const endedGoesOn = require('./delivery-wake.js').wentOnOver(deliveryWakeSeams, (m) => console.log(m));
+require('./conversation-ops.js').provide({ endedGoesOn });   // row B-f271: the same question, for the pool's own start (server.js getRestartRoad)
 // lane conversation-facts (majordomo piece 2): conversations.list's ONE builder — hoisted (lane login-request-card, majordomo piece
 // 3b): the proposal card's rows come from the SAME builder as the list
 const listFacts = (() => { const CFX = require('./conversation-facts.js'); const src = () => listSources() || {}; return CFX.create({ activeSessions, groupsOf: automationGroupsStrict /* restack 416 (r311 (a)): a membership still being read THROWS — the row says so */, ...CFX.sourcesFrom({
@@ -679,7 +684,7 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
     asksOf: (key) => { if (userTodos.isHeldUnread?.()) throw Object.assign(new Error(userTodos.unreadRefusal('archiving a conversation (its open asks are unread)')), { code: 'todos-unread' }); try { return userTodos.forSession([key]).filter((i) => i && i.by === 'agent' && i.kind !== 'notice' && i.kind !== 'page'); } catch { return []; } },   // B-44f3: held ⇒ refused by name (never «no open asks»)
     resolveAsks: (ids, by) => userTodos.setStatusMany(ids, 'dismissed', by),
     turnOf: require('./turn-facts.js').turnOf,
-    resumeLine, resumeFactsOf,
+    resumeLine, resumeFactsOf, wentOn: endedGoesOn,   // row B-0b2c: …and for a resume by an automation key
     listedRow: (key) => require('../routes/sessions').sessionRowAsked(key),   // the reopen's own `discover` (server.js): one row, asked of the sweep's worker
     savedModeOf,
     isArchived: isArchivedKey, unarchiveOwed: unarchiveOwedOf,

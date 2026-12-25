@@ -293,7 +293,7 @@ router.get('/api/agent/apps/proposals/:id', async (req, res) => {
   if (typeof g.engine.isHeldUnread === 'function' && g.engine.isHeldUnread()) return fail(res, { code: 'apps_unread', message: g.engine.heldWords() });   // r3104 (a): held — the agent's wait hears why, never «no proposal»
   const p = g.engine.get(id);
   if (!p) return fail(res, { code: 'not-found', message: `no proposal ${id}` });
-  if (!g.who.conversation || p.by.conversation !== g.who.conversation) return fail(res, { code: 'not-yours', message: `${id} is another conversation's proposal` });
+  if (!g.who.conversation || !g.engine.isBy(p, g.who.conversation)) return fail(res, { code: 'not-yours', message: `${id} is another conversation's proposal` });
   const ms = Math.max(0, Math.min(100, Number(req.query.wait) || 0)) * 1000;
   try { res.json(inertDeep(await g.engine.wait(id, { ms, since: req.query.since ? String(req.query.since) : null, conversation: g.who.conversation }))); } catch (e) { fail(res, e); }
 });

@@ -444,6 +444,7 @@ function redactLong(text) {
  * @param {() => object} [o.agentEnv]  the sanitized base env of an agent's child (src/agent-env.js over the hub's env)
  * @param {() => ('cluster'|'local')} [o.instanceKind]
  * @param {(conversationId: string) => boolean} [o.liveOf]  is the asking conversation still running
+ * @param {function} [o.windows]  row B-0b2c: () → [{ scope, conv }], the windows that run now and the conversation each shows (null: none of its own yet); none handed in: `liveOf` alone
  */
 /** B-7f18: lower a vault run's child `by` steps below the hub's own niceness (at most 19). On Linux a niceness is per THREAD
  *  (setpriority on a pid moves its main thread only; a thread or child takes its creator's), and a runtime may start threads before
@@ -455,7 +456,7 @@ function lowerRun(pid, by) {
   if (process.platform === 'linux') fs.readdir(`/proc/${pid}/task`, (e, tids) => { if (e) return; for (const t of tids) { const tid = Number(t); if (tid > 0 && tid !== pid) { try { os.setPriority(tid, n); } catch { } } } });
 }
 function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () => ({ ...process.env }), instanceKind = () => 'local', policy = () => null,
-  liveOf = () => true, runRoot = () => process.env.XDG_RUNTIME_DIR || os.tmpdir(), home = os.homedir(), tmpDir = os.tmpdir(),
+  liveOf = () => true, windows = null, runRoot = () => process.env.XDG_RUNTIME_DIR || os.tmpdir(), home = os.homedir(), tmpDir = os.tmpdir(),
   now = () => Date.now(), log = () => {}, spawnImpl = spawn, killGraceMs = KILL_GRACE_MS, pipeGraceMs = PIPE_GRACE_MS,
   scrubWorkerFile = SCRUB_WORKER_FILE, scrubSteps = null, scrubSilenceMs = SCRUB_SILENCE_MS,   // THE SCAN OFF THE LOOP: the worker, its planted figures and its silence bound (a suite's seams — the product keeps the file, the module's figures and 10 s)
   spawnPriority = () => null,   // B-7f18: () → src/server/spawn-priority.js priorityFor's answer (its `priority.by` = the step below the hub); none = the hub's own
@@ -1416,6 +1417,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   /** What THIS caller may reference (vibespace-vault list): the opened rows — a reference, a label, a kind; never a value —
    *  and (lane vault-manual-and-lock) the entries a grant opened for THIS conversation (`by: 'grant'`, its purpose and end). */
   function runnableFor(caller = {}) {
+    caller = itself(caller);
     const st = vaultState();
     if (st !== 'unlocked') return named(st === 'not_set_up' ? 'vault_not_set_up' : 'vault_locked');
     const d = load(), out = [], scope = scopeOf(caller);
@@ -1466,6 +1468,39 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
    *  `person`), so the item's record says «allowed by you · 09:41» (resolvedFact {decidedBy: 'person', decidedAt}). */
   // B-ae8c unit 4 (主开发 r12447): a card's or a request's JOURNAL word — the conversation by its own id, else its key; the card keeps `who`
   const convWord = (r) => String((r && (r.conv || r.sessionKey)) || 'a conversation');
+  /** ROW B-0b2c: WHO ASKED, AS IT RUNS WHEN THE OWNER ANSWERS → does it run? A request stands until it is answered or the vault locks, a late run card for a day. A resume may give the conversation another id
+   *  meanwhile, and the earlier id, opened again, is another conversation: «one runs that has that id» gave ITS answer to whoever had the id by then. The window it was asked from, running and showing that id, is
+   *  the asker. Else it is who that conversation is called NOW, by when it asked (src/server/stored-by.js doersNow), in the window that shows it, and the record goes on under both: the answer, the quiet minutes
+   *  and the bound read them there. It runs nowhere, or nobody can say who it was: the card closes «conversation gone», nothing is given, and the agent may ask again. All of `qs` in one ask of the list */
+  function askersRun(qs) {
+    if (typeof windows !== 'function') return qs.map((q) => !!liveOf(q.conv));
+    let all = []; try { all = (windows() || []).filter(Boolean); } catch { all = []; }
+    const runs = qs.map((q) => {
+      const w = all.find((x) => x.scope === q.scope), fork = /^webui:/.test(q.conv || '');
+      if (fork && w && w.conv) goesOn(q, w.conv, q.scope, w.program);   // it has its own id by now
+      return !q.conv ? false : fork ? !!w : w && w.conv === q.conv ? true : null;
+    });
+    const rest = qs.filter((_q, i) => runs[i] === null), said = rest.length ? SB.doersNow(namesNow, rest.map((q) => ({ id: q.conv, at: q.namedAt || q.askedAt }))) : [];
+    rest.forEach((q, i) => {
+      const id = said[i].id, at = id ? all.find((w) => w.conv === id) : null;
+      if (at || (id && (id !== q.conv || all.some((w) => w.scope === q.scope)))) goesOn(q, id, at ? String(at.scope) : `gone:${id}`);   // (closed, gone on or its window shows another one by now: its card holds nobody else's ask)
+      runs[qs.indexOf(q)] = !!at;
+    });
+    return runs;
+  }
+  const askerRuns = (q) => askersRun([q])[0];
+  /** THE CALLER BY A NAME OF ITS OWN, at each of this door's four entries. A fork that waits for its first message (`conv` null) shows its parent's id: here it goes by its window (`webui:`, as a grant names one), for all that is
+   *  kept by a conversation: its cards, the rights it is given and those it has, a late card found again, what it counts against. Else its parent has them, and it has its parent's. `forkOf` = that parent, for a list that leaves it out */
+  const itself = (caller) => (caller && caller.conv === null && caller.scope && caller.conversationId ? { ...caller, conversationId: `webui:${caller.scope}`, sessionKey: `webui:${caller.scope}`, forkOf: caller.conversationId } : caller);
+  /** …the record under the id and the window it has now: a request's pair is its window's, a run card's its conversation's. `namedAt` = from when on it goes by that id */
+  function goesOn(q, conv, scope, program = 'claude') {   // `program` = for one that went by its window: the agent program of that window
+    const was = q.pair, to = !was ? was : q.ref ? pairOf(scope, q.id) + was.slice(pairOf(q.scope, q.id).length) : pairOf(conv, q.key);
+    for (const m of [reqByPair, byPair, latePair]) if (was && m.get(was) === q.askId) { m.delete(was); if (!m.has(to)) m.set(to, q.askId); }
+    if (q.quietPair) q.quietPair = pairOf(scope, q.id);
+    const its = q.sessionKey ? String(q.sessionKey).replace(/^([a-z][a-z0-9_-]*):.+$/, (_k, was0) => `${was0 === 'webui' ? program : was0}:${conv}`) : q.sessionKey, shape = (k) => `${k || 'vault'}\n${q.shapeId}`;
+    if (q.shapeId && lateByShape.get(shape(q.sessionKey)) === q.askId) { lateByShape.delete(shape(q.sessionKey)); if (!lateByShape.has(shape(its))) lateByShape.set(shape(its), q.askId); }   // a late card, found by its conversation's key too
+    Object.assign(q, { pair: to, conv, scope, sessionKey: its, namedAt: now() });
+  }
   function settle(q, outcome, why = outcome, fact = null) {
     if (!asks.has(q.askId)) return false;
     asks.delete(q.askId);
@@ -1539,7 +1574,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       const tpls = (run.files || []).filter((f) => f.template != null && typeof f.text === 'string');   // round 17 (item 1): the template(s) the card renders IN FULL — their hash + byte count ride the «always» row for lane vault-use-grants (matching stays byte-exact via the shape key, which carries the template text)
       const templateHash = tpls.length ? crypto.createHash('sha256').update(JSON.stringify(tpls.map((f) => [f.name, f.text]))).digest('hex') : null;
       const templateBytes = tpls.length ? tpls.reduce((n, f) => n + Buffer.byteLength(f.text, 'utf8'), 0) : null;
-      const q = { askId, pair, conv: caller.conversationId, sessionKey: caller.sessionKey, who, key, exactKey, exactParts, always: always == null ? !!shape.always : !!always, detail, entries: run.refs.map((r) => r.id), head: cmdText(run.argv).slice(0, 80), facts, askedAt: now(), todoId: null, timer: null, resolve, templateHash, templateBytes, hosts: VR.destinationsOf(shape).hosts.slice(), tool: shape.name || null, command: command || null, plan, window: !!window };   /* r13035: `facts` is named once, above */   // r7: `window` — the card offers «Allow for 1 hour» (no hosts «Always» here)   // r4 (B): `plan` = the card's words around its change lines + their signature (the press compares), `facts` what it drew   // hosts: lane vault-use-grants («Always» = a grant for the run's DESTINATIONS — round 2 BLOCKER); tool: round 3 (item 5) scopes a wildcard default to its CLI
+      const q = { askId, pair, scope: scopeOf(caller), conv: caller.conversationId, sessionKey: caller.sessionKey, who, key, exactKey, exactParts, always: always == null ? !!shape.always : !!always, detail, entries: run.refs.map((r) => r.id), head: cmdText(run.argv).slice(0, 80), facts, askedAt: now(), todoId: null, timer: null, resolve, templateHash, templateBytes, hosts: VR.destinationsOf(shape).hosts.slice(), tool: shape.name || null, command: command || null, plan, window: !!window };   /* r13035: `facts` is named once, above */   // r7: `window` — the card offers «Allow for 1 hour» (no hosts «Always» here)   // r4 (B): `plan` = the card's words around its change lines + their signature (the press compares), `facts` what it drew   // hosts: lane vault-use-grants («Always» = a grant for the run's DESTINATIONS — round 2 BLOCKER); tool: round 3 (item 5) scopes a wildcard default to its CLI
       asks.set(askId, q); byPair.set(pair, askId);
       if (userTodos) {
         try {
@@ -1585,7 +1620,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       const shown = !!(it && it.status === 'open' && it.action && it.action.type === ACTION_TYPE && it.action.askId === q.askId && String(it.detail || '') === q.detail);
       if (!shown) { settle(q, 'changed', 'item-changed'); return { ok: false, code: 'ask_changed' }; }
     }
-    if (!liveOf(q.conv)) { settle(q, 'denied', 'gone'); return { ok: false, code: 'conversation_gone' }; }
+    if (!askerRuns(q)) { settle(q, 'denied', 'gone'); return { ok: false, code: 'conversation_gone' }; }
     let held = null;   // B-a14b's last remainder (r1834): the member this «Always» wrote into the use-grants store's row — its record names it
     if (a === 'always' && useGrants) {
       // lane vault-use-grants: «Always» = A STANDING APPROVAL — THIS conversation × THESE hosts × the TTL, one vault-use member per
@@ -1655,7 +1690,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       if (!shown) { settle(q, 'changed', 'item-changed'); return { ok: false, code: 'ask_changed' }; }
       if (!(it.facts && typeof it.facts === 'object' && it.facts.window && it.facts.window.offered === true)) return { ok: false, code: 'window_not_offered' };   // r8: its words were not filed (the store dropped the facts) — the card never showed what it writes
     }
-    if (!liveOf(q.conv)) { settle(q, 'denied', 'gone'); return { ok: false, code: 'conversation_gone' }; }
+    if (!askerRuns(q)) { settle(q, 'denied', 'gone'); return { ok: false, code: 'conversation_gone' }; }
     const until = now() + VUG.WINDOW_MS;
     const write = { window: until, source: 'card' };
     if (q.plan && q.plan.wsig != null) { const nowChanges = changesOf(q.conv, q.entries, write); if (changeSigOf(nowChanges) !== q.plan.wsig) return redrawRun(q, { window: nowChanges }); }
@@ -1817,7 +1852,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     asks.delete(q.askId); if (byPair.get(q.pair) === q.askId) byPair.delete(q.pair);
     try { timers.clear(q.timer); } catch { }
     const lateAt = now(), until = lateAt + LATE_TTL_MS, shapeId = shapeIdOf(q.key);
-    const lq = { askId: q.askId, pair: q.pair, conv: q.conv, key: q.key, exactKey: q.exactKey, exactParts: q.exactParts || null, entries: q.entries, who: q.who, head: q.head, detail: q.detail, todoId: q.todoId, sessionKey: q.sessionKey, shapeId, lateAt, until, timer: null };
+    const lq = { askId: q.askId, pair: q.pair, scope: q.scope, conv: q.conv, askedAt: q.askedAt, namedAt: q.namedAt, key: q.key, exactKey: q.exactKey, exactParts: q.exactParts || null, entries: q.entries, who: q.who, head: q.head, detail: q.detail, todoId: q.todoId, sessionKey: q.sessionKey, shapeId, lateAt, until, timer: null };
     lateAsks.set(q.askId, lq); latePair.set(q.pair, q.askId);
     lateByShape.set(`${q.sessionKey || 'vault'}\n${shapeId}`, q.askId);   // round 23: index by (session, shape) so a re-run after a RESTART finds the one open late card (the one-card bound), not a second
     lq.timer = timers.set(() => removeLate(lq, 'expired', 'vault'), LATE_TTL_MS); lq.timer?.unref?.();
@@ -1872,7 +1907,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (!['once', 'deny'].includes(a)) return { ok: false, code: a === 'always' ? 'always_not_offered' : a === 'window' ? 'window_not_offered' : 'bad_answer' };   // r7: a late card offers neither «Always» nor «Allow for 1 hour» (r5's law)
     if (vaultState() !== 'unlocked') { removeLate(lq, 'vault_locked', 'vault'); return { ok: false, code: 'vault_locked' }; }
     if (lq.todoId && userTodos && typeof userTodos.get === 'function') { let it = null; try { it = userTodos.get(lq.todoId); } catch { } if (!(it && it.status === 'open' && it.action && it.action.type === ACTION_TYPE && it.action.askId === lq.askId && it.action.late && String(it.detail || '') === String(lq.detail || ''))) { removeLate(lq, null); return { ok: false, code: 'ask_changed' }; } }   // the belt: still the open late card for this ask, its detail the very text shown
-    if (lq.conv && !liveOf(lq.conv)) { removeLate(lq, 'conversation-gone', 'vault'); return { ok: false, code: 'conversation_gone' }; }   // round 23 + round 25 (minor 6c): the asking conversation ended — a late answer mints nothing; the item settles 'conversation-gone' (decidedBy null — a person did not deny it), the end wake-approve-card reads, never 'denied'
+    if (lq.conv && !askerRuns(lq)) { removeLate(lq, 'conversation-gone', 'vault'); return { ok: false, code: 'conversation_gone' }; }   // round 23 + round 25 (minor 6c): the asking conversation ended — a late answer mints nothing; the item settles 'conversation-gone' (decidedBy null — a person did not deny it), the end wake-approve-card reads, never 'denied'
     if (a === 'deny') { removeLate(lq, 'denied', by); return { ok: true, outcome: 'denied' }; }
     if (lq.pair && lq.key) lateOnce.set(lq.pair, { until: now() + LATE_TTL_MS, entries: lq.entries || [], askId: lq.askId, exactKey: lq.exactKey || null, parts: lq.exactParts || null, by: String(by).slice(0, 40) });   // round 23: the one-run pass carries the EXACT command's digest — the next run spends it only if its digest matches (never a different command of the same shape). A reregistered-after-restart lq has no key (its shape is gone) ⇒ no pass minted — the next run shows a fresh card (fails safe, never over-permits)
     removeLate(lq, 'allowed', by);
@@ -1919,7 +1954,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
 
   // ── THE REQUEST AND ITS GRANT (lane vault-manual-and-lock — design q-043 D4: `vibespace-vault request <entry> --for "<why>"`) ──
   /** THIS conversation as the use law spells it (its `conv` — the session's registered id; a mint's scope) — the run's own
-   *  card / «always» keep the conversation id they always had. */
+   *  card / «always» keep the conversation's id (a fork's that waits: `itself`). */
   const scopeOf = (caller) => String((caller && (caller.scope || caller.conversationId)) || '');
   /** A live grant of `id` to `scope` — or null (an expired one goes). */
   function grantOf(scope, id) {
@@ -1946,6 +1981,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
    *  record says «allowed by you for 8 h · 09:41» (resolvedFact {decidedBy: 'person', decidedAt}). */
   function settleRequest(q, outcome, why = outcome, fact = null) {
     if (!requests.has(q.askId)) return false;
+    if (outcome === 'denied') askerRuns(q);   // row B-0b2c: the quiet minutes are the asker's, also where the card was closed elsewhere
     requests.delete(q.askId);
     if (reqByPair.get(q.pair) === q.askId) reqByPair.delete(q.pair);
     settled.set(q.askId, 'settled');
@@ -1983,8 +2019,10 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
    */
   function request({ caller = {}, entry = '', purpose = '', standing = false, hosts = null, command = null, tool = null, cwd = null } = {}) {
     if (caller.job) return named('job_no_use');
+    caller = itself(caller);
     const scope = scopeOf(caller);
     if (!scope || !caller.conversationId) return named('unauthorized');
+    askersRun([...requests.values()]);   // row B-0b2c: what it asked before, under another id or in another window, is its own still: one open request an entry, one bound
     const st = vaultState();
     if (st === 'not_set_up') return named('vault_not_set_up');
     if (st !== 'unlocked') { try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-request')); } catch { } return named('vault_locked'); }
@@ -2298,7 +2336,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (!q) return { ok: false, code: settled.has(id) ? 'ask_settled' : 'ask_unknown' };
     if (!GRANT_ANSWERS.includes(a)) return { ok: false, code: 'bad_grant_answer' };
     if (a !== 'deny' && !!q.standing !== (a === 'standing')) return { ok: false, code: 'bad_grant_answer' };   // lane vault-standing-request: a standing request is answered Allow (standing) / Deny; a plain one once / 8h / Deny
-    const said = { by: String(by).slice(0, 40), conv: q.scope, entry: q.ref, askId: q.askId };
+    const runsNow = askerRuns(q), said = { by: String(by).slice(0, 40), conv: q.scope, entry: q.ref, askId: q.askId };   // row B-0b2c: the asker, by its window and its id of now, before anything is written of it
     const mark = () => (person ? { decidedBy: 'person', decidedAt: now() } : null);   // r4: the person verdict's mark (the route's `person`)
     if (a === 'deny') { settleRequest(q, 'denied', 'answered', mark()); audit('vault-grant', { ...said, answer: 'deny' }); return { ok: true, outcome: 'denied' }; }
     if (vaultState() !== 'unlocked') { settleRequest(q, 'vault_locked'); return { ok: false, code: 'vault_locked' }; }
@@ -2309,7 +2347,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       const shown = !!(it && it.status === 'open' && it.action && it.action.type === REQUEST_TYPE && it.action.askId === q.askId && String(it.detail || '') === q.detail);
       if (!shown) { settleRequest(q, 'changed', 'item-changed'); return { ok: false, code: 'ask_changed' }; }
     }
-    if (!liveOf(q.conv)) { settleRequest(q, 'denied', 'gone'); return { ok: false, code: 'conversation_gone' }; }
+    if (!runsNow) { settleRequest(q, 'denied', 'gone'); return { ok: false, code: 'conversation_gone' }; }
     const ref = VR.parseRef(q.ref), row = ref && rowOf(ref);
     if (!row) { settleRequest(q, 'denied', 'entry gone'); return { ok: false, code: 'entry_unknown' }; }
     if (!classOf(ref, row).runnable) { settleRequest(q, 'denied', 'its own door'); return { ok: false, code: 'entry_has_its_own_door' }; }
@@ -2393,8 +2431,10 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
    *  the audit file's tail) — references, purposes, times, outcomes, receipts; never a value, never another conversation's. */
   function usesFor(caller = {}) {
     if (caller.job) return named('job_no_use');
+    caller = itself(caller);
     const scope = scopeOf(caller);
     if (!scope) return named('unauthorized');
+    askersRun([...requests.values()]);   // row B-0b2c: its open requests, also those it filed under another id or in another window
     const t = now(), mine = [];
     for (const [p, g] of grants) { if (!(g.until > t)) { grants.delete(p); grantEnded(g, 'time'); continue; } if (g.conv === scope) mine.push(g); }
     const dOn = load(), onNowOf = (id) => !!(dOn && !dOn.refused && dOn.runnable.has(id));   // B-a14b: switched ON now
@@ -2670,7 +2710,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   }
 
   async function run({ caller = {}, args = [], cwd = null, signal = null } = {}) {
-    const t0 = now();
+    const t0 = now(); caller = itself(caller);
     const by = { kind: caller.job ? 'job' : 'agent', key: caller.sessionKey || null, name: caller.name || null };
     const scope = scopeOf(caller);
     const runReceipt = `vr-${randomBytes(8).toString('hex')}`;   // ONE receipt per run: the answer of a run that ran, its run line and every entry's use line (a refusal's lines carry it too — the audit's)
@@ -2865,6 +2905,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       let verdict = VR.runVerdict({ state: vaultState(), plan: spec, shape, entries, granted, remembered, seen: seen.has(pair) && !winAdmits, instance: instanceKind(), policy: policy(), passes: passes(), now: now() });
       let whyAgain = null;
       if (!verdict.ok && verdict.ask) {   // lane vault-agent-own r20b/r23: a late «allow once» pass runs this EXACT command ONCE with no card (consumed); an open late card re-asks the one card
+        askersRun([...lateAsks.values()]);   // row B-0b2c: a late card of a conversation that went on is that one's: its next run asks it again, the earlier id's run has a card of its own
         const lp = lateOnce.get(pair);
         if (lp && lp.until > now() && lp.exactKey === ek) { consumeLate(pair); lateConsumed = { pair, lp }; audit('vault-run-late-allow', { ...head, shapeId: shapeIdOf(key), conv: caller.conversationId, askId: lp.askId, by: lp.by || null }); verdict = { ok: true, by: 'late' }; }   // round 23: the pass is for THIS command (the digest must match — never another `/api/DELETE-everything` of the same shape); the audit carries the person, the conversation and the askId
         else { if (lp && lp.until <= now()) consumeLate(pair); if (lp && lp.until > now() && lp.exactKey !== ek && lp.parts) whyAgain = whyAgainOf(lp.parts, exactPartsOf(spec, place)); const lid = latePair.get(pair) || lateByShape.get(`${caller.sessionKey || 'vault'}\n${shapeId}`); if (lid && lateAsks.has(lid)) { restartLate(lateAsks.get(lid)); note('ask_pending', { ...head, askId: lid }); return named('ask_pending'); } }   // round 23: an expired pass is cleared, a non-matching one kept; round 25 (minor 6b): a live pass for a DIFFERENT exact command ⇒ the card names the one difference; the one-card bound holds across a restart (lateByShape)
