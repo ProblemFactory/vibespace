@@ -20,45 +20,43 @@ const { begunWord, addressableId } = require('../claude-lock-capture.js');
 const errWord = (e) => (e && e.code) || 'an error';
 const OPEN_FAMILY = /^(store-blocked|store_unread|store_unreadable|automation_unread)$/;   // a list that is held unread: neither a no nor a failed write
 
-/** THE THREE STORES, each { nameOf(id), has(row, at) → true | false | null (cannot be read now), left?(row, at) → did a person leave that one out of it, beside what it has, give(row, at) → { ok } | { ok: false, code, error, gone? | refused? | held? } }; `at` = { cid, key, by, over }.
- *  `answering` = the grants store's own (src/server/grants-store.js): a step that changes grants, and whether that is on the disk */
+/** THE THREE STORES, each { nameOf(id), stand(row, [at]) → how each of them stands with it, by ONE reading: [{ given: true | false | null (not to be told now), left: did a person leave that one out of it, beside what it has }], or null: it cannot
+ *  be read now, give(row, at) → { ok } | { ok: false, code, error, gone? | full? | refused? | held? } }; `at` = { cid, key, by, over }. `answering` = the grants store's own (src/server/grants-store.js): a step that changes grants, and whether that is on the disk */
 function storesOver({ automation = () => null, channels = () => null, savePicks = () => null, configOf = () => null, answering = (fn) => ({ value: fn(), landed: async () => ({ ok: true }) }) } = {}) {
-  const no = (r, extra) => ({ ok: false, code: (r && r.code) || 'failed', error: (r && r.error) || '', ...extra });
+  const no = (r, extra) => ({ ok: false, code: (r && r.code) || 'failed', error: (r && (r.error || r.why)) || '', ...extra });
   const LEFT = Object.freeze({ code: 'left_out', error: 'a person left this conversation out of it' });
-  /** …of one channel account → null: not to be told now. A list of the grants that is held unread refuses its doors by throwing */
-  const stands = (id, cid) => { const c = channels(); try { return (c && c.accountStands(id, cid)) || null; } catch (e) { if (errWord(e) === 'store-blocked') return null; throw e; } };
-  const ofKey = (id, cid) => { const a = automation(); return (a && a.keyStands(id, cid)) || null; };
-  /** `is()` = how it stands in memory. A yes waits for the disk, and is asked again: what did not get there stands no more; what is on its way still is not to be told now */
-  const onDisk = async (is) => { const a = is(); if (!a || !a.given) return a ? false : null; const l = await answering(() => ({ ok: true })).landed(), b = is(); return !b ? null : !b.given ? false : l.ok ? true : null; };
+  /** …of one channel account, for several conversations → null: not to be told now. A list of the grants that is held unread refuses its doors by throwing */
+  const ofAccount = (id, cids) => { const c = channels(); try { return (c && c.accountStands(id, cids)) || null; } catch (e) { if (errWord(e) === 'store-blocked') return null; throw e; } };
+  const ofKey = (id, cids) => { const a = automation(); return (a && a.keyStands(id, cids)) || null; };
+  /** `is()` = how they stand in memory. A yes waits for the disk, and all are asked again: what did not get there stands no more; what is on its way still is not to be told now */
+  const onDisk = async (is) => { const a = is(); if (!a || !a.some((x) => x.given)) return a; const l = await answering(() => ({ ok: true })).landed(), b = is(); return b && !l.ok ? b.map((x) => (x.given ? { ...x, given: null } : x)) : b; };
   /** `fn` gives it → its answer, once that is on the disk; else a write that failed */
   const given = async (fn) => { const a = answering(fn), r = await a.value; if (!r || !r.ok) return r; const l = await a.landed(); return l.ok ? r : { ok: false, code: 'not_written', error: 'not saved: the storage did not write it. Try again' }; };
   return {
     channel: {
       nameOf: (id) => { const a = (channels().accountsBrief() || []).find((x) => x.id === id); return a ? a.label : ''; },
-      has: (row, { cid }) => onDisk(() => stands(row.id, cid)),
-      left: (row, { cid }) => { const is = stands(row.id, cid); return is ? is.left : null; },
+      stand: (row, ats) => onDisk(() => ofAccount(row.id, ats.map((x) => x.cid))),
       give: async (row, { cid, by, over = false }) => {
         const c = channels(); if (!c) return no({ code: 'store-blocked' }, { held: true });
         let r; try { r = await given(() => c.giveAccount(row.id, cid, { by, over })); } catch (e) { if (errWord(e) !== 'store-blocked') throw e; r = { code: 'store-blocked' }; }
         if (r && r.ok) return { ok: true };
-        return no(r, OPEN_FAMILY.test((r && r.code) || '') ? { held: true } : r && r.code === 'not-found' ? { gone: true } : r && r.code === 'not_written' ? {} : { refused: true });
+        return no(r, OPEN_FAMILY.test((r && r.code) || '') ? { held: true } : r && r.code === 'not-found' ? { gone: true } : r && /^too[-_]many/.test(r.code) ? { full: true } : r && r.code === 'not_written' ? {} : { refused: true });
       },
     },
     key: {
       nameOf: (id) => { const a = automation(); return (a && a.keyNameOf(id)) || ''; },
-      has: (row, { cid }) => onDisk(() => ofKey(row.id, cid)),
-      left: (row, { cid }) => { const is = ofKey(row.id, cid); return is ? is.left : null; },
+      stand: (row, ats) => onDisk(() => ofKey(row.id, ats.map((x) => x.cid))),
       give: async (row, { cid, by, over = false }) => {
-        const a = automation(), is = ofKey(row.id, cid); if (!is) return no({ code: 'automation_unread' }, { held: true });
+        const a = automation(), [is] = ofKey(row.id, [cid]) || []; if (!is) return no({ code: 'automation_unread' }, { held: true });
         if ((is.left || is.denied) && !over) return no(LEFT, { refused: true });   // (`denied`: a person said No to this one's own ask to use it)
         const r = await given(() => a.grant(row.id, [`session:${cid}`], { by, reach: 'opened' })); if (r && r.ok) return { ok: true };   // (the narrowest reach, as the form's own words have it: what that key opened)
-        return no(r, a.keyStands(row.id, cid) === null ? { held: true } : r && /^(not_found|key_revoked)$/.test(r.code) ? { gone: true } : r && /^(failed|not_written)$/.test(r.code) ? {} : { refused: true });
+        return no(r, ofKey(row.id, [cid]) === null ? { held: true } : r && /^(not_found|key_revoked)$/.test(r.code) ? { gone: true } : r && /^(failed|not_written)$/.test(r.code) ? {} : { refused: true });
       },
     },
     /** …the tools: a setting of the conversation, which its next start hands the program again. Where one stands it stays, but for a person's own press on this one (`over`) */
     tools: {
       nameOf: () => '',
-      has: (_row, { key }) => { const c = configOf(key); return !!(c && c.tools); },
+      stand: async (_row, ats) => ats.map(({ key }) => { const c = configOf(key); return { given: !!(c && c.tools), left: false }; }),
       give: (row, { key, over = false }) => (savePicks([{ key, config: { tools: row.pick }, over: over ? ['tools'] : [], past: true }]) === null ? no({ code: 'store_unread', error: 'the settings of your conversations cannot be written now' }, { held: true }) : { ok: true }),
     },
   };
@@ -68,7 +66,7 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
   const clocks = new WeakMap();   // session → { busy, timer, landing: [the rows that are offered, and whose offer is not on disk yet], held: [the rows whose list could not be read at the last try] }
   const over = new WeakSet();     // sessions whose end was heard (more than one body notes an end)
   const unsaved = new Map();      // conversation key → { add, drop, then }: what its settings could not take yet (that list is held unread), in this hub's memory
-  let landing = [], asking = false;
+  let landing = [], asking = false, unsaidOf = null;   // `unsaidOf`: why the settings could not take an offer, as the journal has it (once, until they take one again)
   const clockOf = (s) => { let c = clocks.get(s); if (!c) clocks.set(s, c = { busy: false, timer: null, landing: [], held: [] }); return c; };
   /** what a person is shown of this conversation is another by now: every open page that shows it asks again (`tell`: the hub's broadcast, by its key and its window's id) */
   const told = (id, key) => { if ((id || key) && typeof tell === 'function') try { tell({ id: id || '', key: key || '' }); } catch { } };
@@ -77,7 +75,9 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
   const holds = (s, r) => (T.owes(s) && s._ticked.rows.find((x) => T.same(x, r))) || null;
   const nameOf = (kind, id) => { try { return String(stores[kind].nameOf(id) || ''); } catch { return ''; } };
   const at = (s, by = 'start') => ({ cid: addressableId(s), key: keyOf(s), by });
-  const has = async (r, a) => { try { const v = await stores[r.kind].has(r, a); return typeof v === 'boolean' ? v : null; } catch { return null; } };
+  /** how each of `ats` stands with it, by one reading → null: it cannot be asked now */
+  const stand = async (r, ats) => { try { const l = await stores[r.kind].stand(r, ats); return Array.isArray(l) ? l : null; } catch { return null; } };
+  const has = async (r, a) => { const l = await stand(r, [a]); return l && typeof l[0].given === 'boolean' ? l[0].given : null; };
   const give1 = async (r, a) => { try { return await stores[r.kind].give(r, a); } catch (e) { return { ok: false, code: errWord(e), error: '', ...(OPEN_FAMILY.test(errWord(e)) ? { held: true } : {}) }; } };
 
   /** what the record says is owed: a row whose offer is not on disk yet is owed there still */
@@ -92,10 +92,12 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
   /** IS IT THE WINDOW'S STILL (主开发 r17635, the first two edges)? Every conversation that had it by the tick, or was offered it, is asked, but the one it is for → true · null: one cannot be asked now · false: taken back from one of them,
    *  or that one left out of it; or neither there nor offered any more: a person let it go, or gave it and took it back, in a window that had ended too. (Offered still: a person has not said) */
   async function standsHere(s, r) {
-    const w = T.hereRow(s._ticksHere, r), now1 = addressableId(s); if (!w) return false; let all = true;
-    for (const c of w.had.filter((x) => x !== now1)) {
-      const a = { cid: c, key: `${s.backend || 'claude'}:${c}` }, is = await has(r, a), list = is === false ? offered(a.key) : [], out = is !== null && stores[r.kind].left ? await stores[r.kind].left(r, a) : false;
-      if (is === null || list === null || out === null) { all = null; continue; }
+    const w = T.hereRow(s._ticksHere, r), now1 = addressableId(s); if (!w) return false;
+    const had = w.had.filter((x) => x !== now1).map((c) => ({ cid: c, key: `${s.backend || 'claude'}:${c}` })), l = had.length ? await stand(r, had) : []; if (!l) return null;
+    let all = true;
+    for (const [i, { given: is, left: out }] of l.entries()) {
+      const list = is === false ? offered(had[i].key) : [];
+      if (is === null || list === null) { all = null; continue; }
       if (out || (!is && !list.some((x) => T.same(x, r)))) return false;
     }
     return all;
@@ -115,8 +117,9 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
   function offers(key, { add = [], drop = [] }, then = null) {
     const was = unsaved.get(key) || { add: [], drop: [], then: [] }, not = (l, m) => l.filter((x) => !m.some((y) => T.same(x, y)));
     const all = { add: [...not(was.add, [...add, ...drop]), ...add], drop: [...not(was.drop, [...add, ...drop]), ...drop], then: [...was.then, ...(then ? [then] : [])] };
-    let n = null; try { n = typeof saveOffers === 'function' ? saveOffers(key, { add: all.add, drop: all.drop }) : null; } catch (e) { const cause = errWord(e); log.warn(`[ticks] ${key}: what is offered to it could not be saved (${cause}); it is tried again`); }
+    let n = null; try { n = typeof saveOffers === 'function' ? saveOffers(key, { add: all.add, drop: all.drop }) : null; } catch (e) { const cause = errWord(e); if (unsaidOf !== cause) log.warn(`[ticks] ${key}: what is offered to it could not be saved (${cause}); it and every other is tried again at each pass`); unsaidOf = cause; }
     if (n === null) { unsaved.set(key, all); return false; }
+    unsaidOf = null;
     unsaved.delete(key); landing.push(...all.then); askLanded(); told('', key); return true;
   }
   /** …the list as a reader finds it, what waits here laid over it; null: it cannot be read now */
@@ -252,7 +255,7 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
     }
     if (!cid || !key) return no('no_id', 'this conversation has no id of its own yet; it is given once it has');
     const a = await give1(owed || off, { cid, key, by: 'user', over: true });
-    if (!a || !a.ok) return no((a && a.code) || 'failed', (a && a.error) || 'it could not be given; try again');
+    if (!a || !a.ok) return no((a && ((a.full && 'full') || (a.gone && 'gone') || a.code)) || 'failed', (a && a.error) || 'it could not be given; try again');
     if (s && addressableId(s) === cid && begunWord(s) === 'own') s._ticksHere = T.hereHad(s._ticksHere, r, cid);   // (its window's own: taken from it later, it is taken from the window)
     await done(); return { ok: true };
   }
@@ -263,7 +266,7 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
   async function refuses(kind, tid, cids) {
     for (const s of activeSessions().values()) {
       const c = s && unsaid.has(s) ? addressableId(s) : null, r = { kind, id: String(tid) }, k = `${kind} ${tid}`; if (!c || !cids.includes(c) || begunWord(s) === 'own' || unsaid.get(s).has(k) || await has(r, { cid: c, key: keyOf(s) }) === true) continue;
-      unsaid.get(s).add(k); return { ok: false, code: 'old_page', why: 'this page was opened before VibeSpace was updated, and it is not known that this conversation began in the window it was ticked for. Reload the page; it can be given in the conversation\'s properties' };
+      unsaid.get(s).add(k); return { ok: false, code: 'old_page', why: 'this page was opened before VibeSpace was updated, and it is not known that this conversation began in the window it was ticked for. Reload the page and give it in the conversation\'s properties, or press once more to give it all the same' };
     }
     return null;
   }
@@ -272,13 +275,15 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
 
 /** WHAT THE GRANTS STORE SAYS OF EACH CHANGE (its `onChange`), as `touched(kind, id, conversation, { person, taken })`: `person` by the name it was written under, `taken`: its entry went, or it was left out. Of a conversation named by
  *  itself alone. A grant of a key is a row by the grant's own id (`keyOfGrant`): a new one's record is written a moment after its row. What the store takes back itself, for it did not reach the disk (`why`), is nobody's word */
-function hears(store, { keyOfGrant, touched }) {
+function hears(store, { keyOfGrant, touched, log = console }) {
   const names = (row) => ['to', 'except'].flatMap((side) => ((row && row[side]) || []).filter((p) => p && p.kind === 'conversation').map((p) => `${side} ${p.key}`));
   return store.onChange(({ door, resource, row, was, by, why = '' }) => {
     if (!['channel-reach', 'automation-key-use'].includes(door)) return;
     const a = names(was), b = names(row), gone = a.filter((x) => !b.includes(x)), came = b.filter((x) => !a.includes(x)), who = (x) => x.slice(x.indexOf(' ') + 1), res = String(resource), person = /^user\b/.test(String(by)) && why !== 'not-landed';
     const taken = new Set([...gone.filter((x) => x.startsWith('to ')), ...came.filter((x) => x.startsWith('except '))].map(who)), moved = [...new Set([...gone, ...came].map(who))];
-    if (!moved.length) return; const moves = (kind, tid) => { for (const cid of moved) touched(kind, tid, cid, { person, taken: taken.has(cid) }); };
+    if (!moved.length) return;
+    // (one that cannot be looked at now does not keep the others from being heard; it is asked again before a next giving)
+    const moves = (kind, tid) => { for (const cid of moved) try { touched(kind, tid, cid, { person, taken: taken.has(cid) }); } catch (e) { const cause = errWord(e); log.warn(`[ticks] a change in who may use one ${kind} could not be followed for one conversation (${cause})`); } };
     if (door === 'channel-reach') { const m = /^account:([^#]+)$/.exec(res); if (m) moves('channel', m[1]); return; }
     const tell = () => { const key = keyOfGrant(res); if (key) moves('key', key); return !!key; };
     if (!tell()) setImmediate(tell);

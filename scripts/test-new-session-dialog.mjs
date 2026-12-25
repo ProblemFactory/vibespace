@@ -1363,7 +1363,9 @@ try {
     let row = null;
     for (let i = 0; i < 60 && !row; i++) { const v = await api('GET', '/api/channels/adapters/fake-poll/view'); row = (v?.adapter?.accountGrain?.access || []).find((r) => r.principal?.kind === 'agent') || null; if (!row) await sleep(500); }
     check('H9 …and once the conversation\'s own id exists, the ticked account holds ONE access row {agent: that conversation, draft} — the Channels window\'s own store', !!row && row.principal.id === SID && row.authority === 'draft', { row, SID });
-    const cfg = await evalJs(`JSON.stringify(app.sidebar.getSessionConfig({ backend: 'claude', backendSessionId: ${JSON.stringify(SID)} }))`);
+    // (the hub keeps the picked tools a moment after the account's row, row B-604a: they are waited for, then read)
+    const CFG = `app.sidebar.getSessionConfig({ backend: 'claude', backendSessionId: ${JSON.stringify(SID)} })`; await waitFor(`!!(${CFG} || {}).tools`, 15000);
+    const cfg = await evalJs(`JSON.stringify(${CFG})`);
     check('H9 the 可用工具 pick became the conversation\'s own config (a resume re-passes it)', gateOf(JSON.parse(cfg || '{}').tools) && JSON.stringify(JSON.parse(cfg).tools) === JSON.stringify({ allow: ['Read'], deny: ['WebFetch'] }), cfg);
     await evalJs(`(() => { const was = new Set(${winsBefore}); for (const [w, v] of app.sessions) if (!was.has(w) && v?.sessionId) { try { app.killSession(v.sessionId); } catch {} } return true; })()`);
     await stubCreate();
@@ -1798,7 +1800,7 @@ try {
     check('ⓛ nothing else was written: the unticked keys have no grant; «Fleet notices» (reached through its group) got NO second grant', gOf(kNightly.id).length === 0 && gOf(kLate.id).length === 0 && gOf(kFleet.id).length === 1 && gOf(kFleet.id)[0].subject === `group:${gOps}`, { nightly: gOf(kNightly.id), late: gOf(kLate.id), fleet: gOf(kFleet.id) });
     const cid = dep.length ? dep[0].subject.slice(8) : null;
     const reply = (await evalJs('window.__nsReply || []')).at(-1) || null, sentTicks = (await evalJs('window.__nsTicked || []')).at(-1) || null; await evalJs('delete app.createSession; true');
-    check('ⓛ the create carries the ticks by their ids alone, and this page writes no grant itself (row B-604a: the hub gives it once the conversation has its own id)', !!sentTicks && JSON.stringify(sentTicks.keys) === JSON.stringify([kDeploy.id]) && Array.isArray(sentTicks.channels), sentTicks);
+    check('ⓛ the create carries the ticks by their ids alone (row B-604a: the hub gives them once the conversation has its own id)', !!sentTicks && JSON.stringify(sentTicks.keys) === JSON.stringify([kDeploy.id]) && Array.isArray(sentTicks.channels), sentTicks);
     check('ⓛ the grant names the conversation THIS Create made: the create reply\'s own webui id is the live row whose own id the grant names', !!cid && !!reply && verdictOf(await waitFor(`(app.sidebar?._webuiSessions || []).some((s) => s.id === ${JSON.stringify(reply)} && (s.backendSessionId || s.claudeSessionId) === ${JSON.stringify(cid)})`, 8000)), { cid, reply });
     // RED CONTROL: the release's Create (it sent no keys — its call witnessed by its own count): the ticked key gets NO grant
     { await evalJs(`(() => { window.__releaseKeys = 0; app._nsKeyTicks = function () { window.__releaseKeys++; return []; }; return true; })()`);
@@ -1931,12 +1933,38 @@ try {
       const LINE = `(() => { const s = ${NEWS}; const c = s && [...document.querySelectorAll('.session-item-card')].find((x) => x._webuiId === s.id); return c ? c.querySelector('[data-start="offered"]') : null; })()`;
       const made = await waitFor(`!!${NEWS}`, 20000), told = await waitFor(`!!${LINE}`, 15000), line = await evalJs(`(${LINE} || {}).textContent || null`);
       await evalJs(`(() => { const b = (${LINE} || document.createElement('i')).querySelector('button'); if (b) b.click(); return !!b; })()`);
+      const PROPS_SHUT = async () => { for (const w of await evalJs(`[...app.wm.windows.values()].filter((w) => w._sessionPropsKey).map((w) => w.id)`)) await evalJs(`app.wm.closeWindow(${JSON.stringify(w)}); true`); };
       const TOLD = `[...document.querySelectorAll('.session-props-may-use .mu-tick')].map((r) => ({ why: r.dataset.why, text: r.querySelector('.mu-tick-words').textContent, acts: [...r.querySelectorAll('[data-tick-act]')].map((b) => b.dataset.tickAct) }))`;
       const shown = await waitFor(`${TOLD}.length > 0`, 15000), rows = await evalJs(TOLD);
       const none = gOfNow(await keysNow(), kNightly.id).length === 0;
       check('ⓛ a grant refused after the create (the key revoked between the tick and the press): the conversation stays and nothing is written; ONE line on its row of the list says that something ticked is not given, and its press opens its properties, which name the key ONCE and why, with nothing left to give', gateOf(made) && gateOf(told) && /not given: 1/.test(line || '') && gateOf(shown)
         && rows.length === 1 && rows[0].why === 'gone' && /Nightly report/.test(rows[0].text) && /not there any more/.test(rows[0].text) && JSON.stringify(rows[0].acts) === '["no"]' && verdictOf(none), { made, told, line, shown, rows, none });
-      for (const w of await evalJs(`[...app.wm.windows.values()].filter((w) => w._sessionPropsKey).map((w) => w.id)`)) await evalJs(`app.wm.closeWindow(${JSON.stringify(w)}); true`);
+      if (shown) await realClick('.session-props-may-use .mu-tick [data-tick-act="no"]');
+      const rowGone = await waitFor(`${TOLD}.length === 0`, 10000), lineGone = await waitFor(`!${LINE}`, 10000);
+      check('ⓛ «Do not give» pressed on it: the row leaves the properties and the line leaves the list; still nothing is written', gateOf(shown) && gateOf(rowGone) && verdictOf(lineGone) && gOfNow(await keysNow(), kNightly.id).length === 0, { rowGone, lineGone, left: await evalJs(TOLD) });
+      await PROPS_SHUT();
+      // WHAT THE FORM SAYS BEFORE A TICK, and one «Give it» really pressed: an argument that brings an older conversation back turns the sentence above the rows and the ticked row's own words
+      const LATE = `#ns-right input[data-key-tick="${kLate.id}"]`, ABOVE = `[...document.querySelectorAll('#ns-right [data-tick-say]')].filter((x) => x.getClientRects().length).map((x) => x.dataset.tickSay + ': ' + x.textContent)`;
+      const ITS = `((${KEYROWS}.find((r) => r.id === ${JSON.stringify(kLate.id)}) || {}).text || '')`, args = async (v, is) => { await evalJs(`(() => { const x = document.getElementById('input-extra-args'); x.value = ${JSON.stringify(v)}; x.dispatchEvent(new Event('input')); return true; })()`); await waitFor(is, 5000); return { above: await evalJs(ABOVE), row: await evalJs(ITS) }; };
+      await openNs({ taskIds: [gOps] }); await waitFor(`!!document.querySelector('${LATE}')`, 8000); await realClick(LATE); await waitFor(`!!document.querySelector('${LATE}:checked')`, 3000);
+      const said = { plain: { above: await evalJs(ABOVE), row: await evalJs(ITS) } };
+      await evalJs(`document.getElementById('input-tui').click(); true`); await waitFor(`${ABOVE}.length === 1`, 5000); said.terminal = { above: await evalJs(ABOVE), row: await evalJs(ITS) }; await evalJs(`document.getElementById('input-tui').click(); true`); await waitFor(`${ABOVE}.length === 0`, 5000);
+      said.back = await args('--continue', `${ABOVE}.length === 1`); said.cleared = await args('', `${ABOVE}.length === 0`); said.again = await args('--continue', `${ABOVE}.length === 1`);
+      const NOW = /Given to this conversation at create/;
+      check('ⓛ above the rows nothing is said for a new chat; in the program\'s own terminal that the later conversations have it too; with --continue that the older conversation is only offered it, and the ticked row says the same, not «at create»; the argument taken out, the words are as before', said.plain.above.length === 0 && NOW.test(said.plain.row)
+        && said.terminal.above.length === 1 && /^next: .*each conversation that begins later in this terminal/.test(said.terminal.above[0]) && said.back.above.length === 1 && /^back: .*bring an older conversation back/.test(said.back.above[0]) && /Offered after the start/.test(said.back.row) && !NOW.test(said.back.row) && said.cleared.above.length === 0 && NOW.test(said.cleared.row) && said.again.above.length === 1, said);
+      await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-session-name').value = 'ⓛ an older one brought back'; true`);
+      idsR.splice(0, idsR.length, ...await evalJs(`(app.sidebar?._webuiSessions || []).map((s) => s.id)`));
+      const NEW2 = `(app.sidebar?._webuiSessions || []).find((s) => !${JSON.stringify(idsR)}.includes(s.id) && (s.backendSessionId || s.claudeSessionId))`, LINE2 = `(() => { const s = ${NEW2}; const c = s && [...document.querySelectorAll('.session-item-card')].find((x) => x._webuiId === s.id); return c ? c.querySelector('[data-start="offered"]') : null; })()`;
+      const had = gOfNow(await keysNow(), kLate.id).map((g) => g.subject);
+      await realClick('#dialog-new-session .btn-create');
+      const made2 = await waitFor(`!!${NEW2}`, 20000), told2 = await waitFor(`!!${LINE2}`, 15000), cid2 = await evalJs(`(${NEW2} || {}).backendSessionId || (${NEW2} || {}).claudeSessionId || null`), before = gOfNow(await keysNow(), kLate.id).map((g) => g.subject);
+      await evalJs(`(() => { const b = (${LINE2} || document.createElement('i')).querySelector('button'); if (b) b.click(); return !!b; })()`);
+      const shown2 = await waitFor(`${TOLD}.length > 0`, 15000), rows2 = await evalJs(TOLD);
+      if (shown2) await realClick('.session-props-may-use .mu-tick [data-tick-act="give"]');
+      const gone2 = await waitFor(`${TOLD}.length === 0 && !${LINE2}`, 15000), after = gOfNow(await keysNow(), kLate.id).map((g) => g.subject);
+      check('ⓛ a start with --continue: the ticked key is not given to the conversation it brings back; it is offered in that one\'s properties, and «Give it» pressed there writes the ONE grant and takes the row and the line away', gateOf(made2) && gateOf(told2) && JSON.stringify(before) === JSON.stringify(had) && gateOf(shown2) && rows2.length === 1 && rows2[0].why === 'older' && JSON.stringify(rows2[0].acts) === '["give","no"]' && verdictOf(gone2) && after.length === had.length + 1 && after.includes(`session:${cid2}`), { made2, told2, had, before, after, rows2, gone2, cid2 });
+      await PROPS_SHUT();
     }
     // r5943 (2): A CREATE IN A MODE THAT SHOWS NO KEYS ROW SENDS NO TICKS — a tick made under Agent, the header switched to Terminal:
     // no keys row and nothing for Create to send; back to Agent, the tick is there again

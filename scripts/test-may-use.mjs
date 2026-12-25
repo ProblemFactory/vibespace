@@ -257,7 +257,7 @@ console.log('— ⑧ THE FORM\'S ROWS, BYTE FOR BYTE: the shared renderers draw 
   const src = fs.readFileSync(path.join(REPO, 'src/lib/may-use-rows.js'), 'utf8');
   const body = editAnchor(editAnchor(src, /^import [^\n]*\n/gm, '', "src/lib/may-use-rows.js"), /^export (const|function) /gm, '$1 ', "src/lib/may-use-rows.js");
   ok(!/^import |^export /m.test(body), '⑧ (the module read as plain functions)');
-  const now = new Function('escHtml', 't', body + '\nreturn { doorBtn, provRow, accLine, grantedAccountHtml, tickAccountHtml };')(esc, tt);
+  const now = new Function('escHtml', 't', body + '\nreturn { doorBtn, provRow, accLine, grantedAccountHtml, tickAccountHtml, keyRowHtml };')(esc, tt);
   const RES = [
     { key: 'chan', data: 'data-row="chan"', icon: '<svg/>', name: 'Channels <b>&</b>', what: 'Inbox: read, search, draft', end: base.doorBtn('chan', 'Channels window'), sub: '<i>x</i>', sum: '2 · 1', badge: '<span class="ns-badge todo">1</span>', body: '<p>b</p>' },
     { key: 'vault', cls: 'fact', data: 'data-fact="vault"', icon: '', name: 'Vault "quoted"', what: '', end: '', sum: '' },
@@ -282,8 +282,16 @@ console.log('— ⑧ THE FORM\'S ROWS, BYTE FOR BYTE: the shared renderers draw 
   }
   ok(diffs.length === 0 && same === 16, `⑧ ${same} renders compared — card rows, accordion lines (open and shut), doors, an account granted through two Task Groups with its 「除了」, one granted to every agent, a tick row on and off: every one byte for byte`, diffs);
   const form = fs.readFileSync(path.join(REPO, 'src/lib/new-session-form.js'), 'utf8');
-  ok(/const prov = provRow;/.test(form) && /const acc = \(r\) => accLine\(r, !!this\._ns\.open\[r\.key\]\);/.test(form) && /grantedAccountHtml\(r, \{/.test(form) && /tickAccountHtml\(r, \{ ticked, words: \[t\('Written into the channel assignment at create/.test(form) && !/const doorBtn = \(door, label/.test(form),   // stale-pins: kept — a deliberate absence check: the form no longer holds the renderer that moved
+  ok(/const prov = provRow;/.test(form) && /const acc = \(r\) => accLine\(r, !!this\._ns\.open\[r\.key\]\);/.test(form) && /grantedAccountHtml\(r, \{/.test(form) && /tickAccountHtml\(r, \{ ticked, words: rowWords\.account \}\)/.test(form) && !/const doorBtn = \(door, label/.test(form),   // stale-pins: kept — a deliberate absence check: the form no longer holds the renderer that moved
     '⑧ the form draws through the shared module (no twin left in new-session-form.js)');
+  // THE TICKED ROW SAYS WHAT THE HUB WILL DO (row B-604a): an older conversation brought back is offered it, a machine that cannot tell yet is waited for
+  const from = form.indexOf('  App.prototype._nsRowWords = function () {'), rowWordsText = form.slice(from, form.indexOf('\n  };', from) + 5);
+  const drawn = (text, gives) => { const App = function () { }; new Function('App', 't', text)(App, tt); const w = App.prototype._nsRowWords.call({ _nsBeforeTick: () => ({ gives, next: false }) }), key = { id: 'k1', name: 'Nightly', scopes: [] }, said = (h) => [...h.matchAll(/<span class="ns-pv-via (?:ok|dim)">([^<]*)<\/span>/g)].map((m) => m[1]).join(' | '); return { account: [true, false].map((ticked) => said(now.tickAccountHtml(ACC[2], { ticked, words: w.account }))), key: [true, false].map((ticked) => said(now.keyRowHtml(key, { ticked, words: w.key }))), locked: w.locked }; };
+  const [yes, back, there] = ['yes', 'back', 'there'].map((g) => drawn(rowWordsText, g)), NOW = /at create|granted now/;
+  ok(from > 0 && NOW.test(yes.account[0]) && NOW.test(yes.key[0]) && NOW.test(yes.locked) && [back, there].every((w) => ![w.account, w.key, w.locked].flat().some((x) => NOW.test(x)) && w.account.concat(w.key).every((x) => x.length > 10)) && /^Offered after the start/.test(back.account[0]) && /^Offered after the start/.test(back.key[0]) && /^Given once it is known/.test(there.account[0]) && /^Given once it is known/.test(there.key[0]), '⑧ the ticked row\'s own words: given at create for a new conversation here; offered after the start for one an argument brings back; given once it is known on another machine; and the locked vault\'s line says «now» in the first alone', { yes, back, there });
+  ok(['words: rowWords.account', 'words: rowWords.key', 'escHtml(rowWords.locked)'].every((x) => form.split(x).length === 2) && !/t\('Written into the channel assignment at create/.test(form.slice(0, from) + form.slice(from + rowWordsText.length)), '⑧ (all three places draw with them, and nowhere else is it said)');
+  const blind = drawn(anchored(rowWordsText, "if (gives === 'back')", 'if (false)', 'the words without the answer'), 'back');
+  ok(NOW.test(blind.account[0]) && NOW.test(blind.key[0]) && NOW.test(blind.locked), '⑧ RED, the words without what the form knows: a row under «not given by itself» says it is given at create', blind);
 }
 
 console.log('— ⑨ CURE r1 MUST 1 — THE DOOR\'S RULE, entry by entry: an account shared with every agent EXCEPT a Task Group, the conversation in that group, ticked for it by the owner');

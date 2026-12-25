@@ -233,6 +233,14 @@ export function installNewSessionForm(App) {
   App.prototype._nsBeforeTick = function () {
     const backend = $('input-backend')?.value || 'claude'; return beforeTick({ backend, terminal: $('input-mode')?.value === 'terminal', goesOn: capsOf(backend).terminalGoesOn === true, args: splitExtraArgs($('input-extra-args')?.value || ''), elsewhere: !!$('input-host')?.value });
   };
+  /** …in the words of a row itself → { account: [ticked, not ticked], key: [ticked, not ticked], locked }: a tick says what the hub does with it, no more. */
+  App.prototype._nsRowWords = function () {
+    const { gives } = this._nsBeforeTick(), off = [t('Not assigned to the picked Task Groups — tick to give this conversation (draft only)'), t('Not given — tick to give it to this conversation')];
+    const later = t('The vault is locked: a key ticked here works once you unlock the vault'), offer = t('Not given — tick to have it offered after the start');
+    if (gives === 'back') return { account: [t('Offered after the start, not given by itself · draft only'), offer], key: [t('Offered after the start, not given by itself'), offer], locked: later };
+    if (gives === 'there') return { account: [t('Given once it is known that the conversation began there · draft only'), off[0]], key: [t('Given once it is known that the conversation began there'), off[1]], locked: later };
+    return { account: [t('Written into the channel assignment at create: this conversation · draft only'), off[0]], key: [t('Given to this conversation at create'), off[1]], locked: t('The vault is locked: a key ticked here is granted now and works once you unlock the vault') };
+  };
   /** …said above the rows. */
   App.prototype._nsTickSay = function () {
     const { gives, next } = this._nsBeforeTick(), host = $('input-host'), name = (host?.selectedOptions?.[0]?.textContent || host?.value || '').replace(/\s*\(.*$/, ''); this._nsTickSaid = gives + next;
@@ -764,7 +772,7 @@ export function installNewSessionForm(App) {
     const BUILTIN = [['artifacts', t('Artifacts it makes'), t('The files it writes, shown in this conversation’s Artifacts')], ['feedback', t('Feedback'), t('Tells the maintainers where a tool felt wrong')], ['pages', t('Page publishing'), t('Publishes a page on this VibeSpace')]];
     const builtinRows = BUILTIN.map(([k, n, w]) => prov({ cls: 'locked', data: `data-builtin="${k}"`, icon: ic('lock'), name: n, what: w, end: on })).join('');
     // 频道 — one tick per account (the same assignment record the Channels window writes); a group grant ticked + locked, its 除了
-    const say = this._nsTickSay(), nobody = this._nsBeforeTick().gives === 'no-id';   // (row B-604a: what is known before a tick; `nobody`: there is no conversation to give it to, so none is asked for)
+    const say = this._nsTickSay(), rowWords = this._nsRowWords(), nobody = this._nsBeforeTick().gives === 'no-id';   // (row B-604a: what is known before a tick; `nobody`: there is no conversation to give it to, so none is asked for)
     const rows = this._nsAccountRows().filter((r) => !nobody || r.granted);   // THE account model over THE channel door's verdict (unit what-it-may-use)
     // r12774 F1: NOT READ IS NEVER EMPTY — accounts whose grants are unknown while the channels index reads are said in ONE dim line (never
     // «No account connected yet» and its Integrations door: they are connected); the engine's loaded word re-reads this form (a
@@ -779,7 +787,7 @@ export function installNewSessionForm(App) {
     const rowsHtml = rows.map((r) => {
       if (r.granted) return grantedAccountHtml(r, { groupNameOf: (id) => groupName(this.sidebar?._taskById?.(id) || { id }), exceptName: (p) => this._nsExceptName(p), quoted });
       const ticked = !!this._ns.ticks[r.id];
-      return tickAccountHtml(r, { ticked, words: [t('Written into the channel assignment at create: this conversation · draft only'), t('Not assigned to the picked Task Groups — tick to give this conversation (draft only)')] });
+      return tickAccountHtml(r, { ticked, words: rowWords.account });
     }).join('');
     const accRows = nobody && !rows.length ? '' : cardShape.shape === 'rows' ? rowsHtml + (cardShape.withReading ? chanReading : '')
       : cardShape.shape === 'reading' ? chanReading
@@ -812,11 +820,11 @@ export function installNewSessionForm(App) {
     const keyDoor = doorBtn('keys', t('Automation keys window'));
     const keySay = !ks ? `<div class="ns-pv-via dim" data-key-say="reading">${escHtml(t('Reading the automation keys…'))}</div>`
       : !ks.ok ? `<div class="ns-pv-via ns-key-say err" data-key-say="unread">${escHtml(t('The automation keys could not be read ({why}): this conversation is created without them', { why: ks.why }))}</div>`
-        : ks.state === 'locked' && kRows.length ? `<div class="ns-pv-via ns-key-say" data-key-say="locked">${escHtml(t('The vault is locked: a key ticked here is granted now and works once you unlock the vault'))}</div>` : '';
+        : ks.state === 'locked' && kRows.length ? `<div class="ns-pv-via ns-key-say" data-key-say="locked">${escHtml(rowWords.locked)}</div>` : '';
     const gone = ks && ks.ok && !nobody ? vanishedTicks(kRows, this._ns.keyTicks) : [];   // r5943 (3): a ticked key gone since — said, never silent
     const keyGone = gone.length ? `<div class="ns-pv-via ns-key-say" data-key-say="gone">${escHtml(t('Ticked before and no longer in the store (revoked or removed) — not given: {names}', { names: quoted(gone) }))}</div>` : '';
     const keyLines = ks && ks.ok ? (kRows.map((r) => keyRowHtml(r, { ticked: !!this._ns.keyTicks[r.id], groupNameOf: (id) => groupName(this.sidebar?._taskById?.(id) || { id }), exceptName: (p) => this._nsExceptName(p), archivedName: (id) => { const g = this.sidebar?._taskById?.(id); return g && g.archived ? groupName(g) : null; }, quoted,
-      words: [t('Given to this conversation at create'), t('Not given — tick to give it to this conversation')] })).join('')
+      words: rowWords.key })).join('')
       || (nobody ? '' : `<div class="ns-pv-via dim" data-key-say="none">${escHtml(t('No automation key yet'))}</div>`)) : '';
     const kReached = kRows.filter((r) => r.reached).length, kTicked = kRows.filter((r) => !r.reached && this._ns.keyTicks[r.id]).length;
     const keys = { key: 'keys', data: 'data-row="keys"', icon: ic('link'), name: t('Automation keys'), what: t('An outside party uses a key on its behalf — one tick per key; its value is never shown'), end: keyDoor,

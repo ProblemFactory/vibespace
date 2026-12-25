@@ -31,6 +31,7 @@ import { notLookedWords } from './reader-words.js';
 import { lateFocus, openStart, PAGE_START, unattendedOpen, asksByItself, itselfWord, owesAsk, carryPress, becomesPersons } from './late-focus.js'; // B-c87d: THE ONE late-focus door (the keyboard stays where the person last put it; an open dialog keeps the keys first)
 // B-c87d (r364 MUST 1): «nobody on this page started it» is a FACT of the page (late-focus.js unattendedOpen), never an id an open reuses
 import { forkGroupPlan } from './fork-groups.js'; // a fork lands in its source's Task Groups (2026-09-25)
+import { forkNameOf, nameRoom } from '../conversation-spec.js'; // PURE: a fork's name, as long as the hub keeps one
 import { showForkStart, forkAgainDoor, sayForkInTerminal, keptForkWords } from './fork-dialog.js'; // row B-a545: what a fork starts in, said
 import { HISTORY_FLOOR } from '../history-at.js';   // E8 cut (ii): the word of a page that reads that the hub's list may begin later than the conversation
 import { carriedGeometry } from './stage-rules.js'; // the geometry a replaced window carries: a borrowed hero's HOME, never the Stage's slot (verify r1 of inc-munl8jkl-gaih)
@@ -2645,7 +2646,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     if (atHint) atHint.classList.toggle('hidden', !forkAtUuid);
     document.getElementById('fork-hint-above')?.classList.toggle('hidden', !(forkAtUuid && sessionInfo && sessionInfo.cut === 'above'));   // (src/lib/fork-dialog.js forkCutOf)
     const titleInput = document.getElementById('fork-title');
-    if (titleInput) titleInput.value = (typed && typed.title) || this._defaultForkName(sessionInfo); // editable default
+    if (titleInput) { titleInput.value = (typed && typed.title) || this._defaultForkName(sessionInfo); const room = () => { titleInput.maxLength = nameRoom(titleInput.value); }; room(); titleInput.oninput = room; } // editable default, as long as a name can be
     const ta = document.getElementById('fork-first-message');
     if (ta) { ta.value = (typed && typed.text) || ''; }
     showForkStart(this, sessionInfo);
@@ -2663,14 +2664,9 @@ export function installSessionLifecycle(App, ctx = {}) {
     this.ws.send({ type: 'chat-input', sessionId, text: t, msgId });
   },
 
-  // Default fork title: "<base> (forked)" with a numeric suffix to stay unique.
+  // Default fork title: "<base> (forked)" with a numeric suffix to stay unique, never cut (src/conversation-spec.js).
   _defaultForkName(sessionInfo) {
-    const baseName = sessionInfo.webuiName || sessionInfo.name || 'Session';
-    const allNames = (this.sidebar._allSessions || []).map(s => s.webuiName || s.name || '');
-    let forkName = `${baseName} (forked)`;
-    let n = 2;
-    while (allNames.includes(forkName)) { forkName = `${baseName} (forked ${n++})`; }
-    return forkName;
+    return forkNameOf(sessionInfo.webuiName || sessionInfo.name, (this.sidebar._allSessions || []).flatMap((s) => [s.webuiName || s.name || '', this.sidebar.getCustomName?.(s) || '']));
   },
 
   /** `pays` = who pays it, as its dialog said (_forkPays); none = no dialog said it (a terminal's): the hub decides alone */

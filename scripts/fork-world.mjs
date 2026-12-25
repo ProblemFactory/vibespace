@@ -11,7 +11,7 @@ export const FS_REL = 'src/server/fork-start.js', START = require(path.join(REPO
 export const H = require(path.join(REPO, 'src/harnesses'));
 export const WCSRC = read(WC_REL), create = (from, to, why) => M.load(WC_REL, anchored(WCSRC, from, to, why), why.replace(/[^a-z]+/gi, '-').slice(0, 24)), start = (from, to, why) => M.load(FS_REL, anchored(FSSRC, from, to, why), why.replace(/[^a-z]+/gi, '-').slice(0, 24));
 // ── a fork's whole way: the page's own function, the create, the program's first record, the notify at which the picks land ────────────
-export const REAL = ['./fork-dialog.js', './fork-groups.js'], installReal = await loadLifecycle(PAGESRC, { real: REAL });
+export const REAL = ['./fork-dialog.js', './fork-groups.js', '../conversation-spec.js'], installReal = await loadLifecycle(PAGESRC, { real: REAL });
 const PARTS = ['forkSession', 'forkFromMessage', '_openForkDialog', '_defaultForkName', '_doForkSession', '_openStartNow', '_forkPays', '_forkPaysNow', '_payerName', '_forkPaid'];
 /** `whole` = that page's own `createSession` too: else the frame is built by the world's, whatever `install` was made of */
 export const pageOf = (w, inst = INST, install = installReal, whole = false) => { const P = w.page(); class L { } install(L); for (const k of whole ? [...PARTS, 'createSession'] : PARTS) P.app[k] = L.prototype[k].bind(P.app); P.app._getBackendSessionDefaults = () => ({ ...inst }); OPS.provide({ userState: () => w.state() }); return P; };

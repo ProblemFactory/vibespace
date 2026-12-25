@@ -891,7 +891,7 @@ console.log('— ⑬ WHAT WAS TICKED AT ITS START IS THE WINDOW\'S');
   /** one account ticked, over the payer itself with a store of one list: cleared once and not spoken to, cleared again and spoken to, cleared and left for an older one, and back to that one */
   const ticked = async (tag, HUBS = SW) => {
     const v = world(tag, { HUBS }), has = new Set(), offers = [], out = {}, calm = async () => { await turn(20); }, s = v.open('sess-1', { gave: STATED_THERE }), a = idOf(s);
-    const store = { nameOf: () => 'Harbour', has: (_r, { cid: c }) => has.has(c), give: async (_r, { cid: c }) => { has.add(c); return { ok: true }; } }, kept = (x, t, _id, own) => { v.records.set(x.sockName, { ...v.records.get(x.sockName), ticked: t, ticksHere: own }); return true; };
+    const store = { nameOf: () => 'Harbour', stand: (_r, ats) => ats.map(({ cid: c }) => ({ given: has.has(c), left: false })), give: async (_r, { cid: c }) => { has.add(c); return { ok: true }; } }, kept = (x, t, _id, own) => { v.records.set(x.sockName, { ...v.records.get(x.sockName), ticked: t, ticksHere: own }); return true; };
     const pay = PAY.create({ activeSessions: () => v.active, keyOf: (x) => (idOf(x) ? keyOf(x) : ''), stores: { channel: store }, keepRecord: async (...x) => kept(...x), saveOffers: (key, { add = [] }) => { for (const x of add) offers.push(`${key.slice(7)} ${x.why}`); return 1; }, offersOf: () => [], log: quiet }); v.ops.provide({ ticks: pay });
     try {
       s._ticked = DEBT; s._ticksHere = hereOf(DEBT); await quietly(async () => { v.ops.settleBirthGroups(); await calm(); }); await v.start('sess-1', a, 'startup'); await v.clk.pass(60000); out.first = has.has(a);

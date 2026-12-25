@@ -28,7 +28,7 @@ const STEPS_MS = Object.freeze([5000, 30000, 120000, 600000]);
 /** a store whose list is not read yet: asked at this pace, uncounted (its own reading has a pace and a word of its own) */
 const HELD_MS = 30000;
 /** why something is offered and not given (the page's words: src/lib/start-ticks-ui.js) */
-const WHYS = Object.freeze(['older', 'cannot', 'refused', 'gone', 'failed', 'restart', 'ended', 'went-on']);
+const WHYS = Object.freeze(['older', 'cannot', 'refused', 'full', 'gone', 'failed', 'restart', 'ended', 'went-on']);
 const BAD = i18nKey('What was ticked for this conversation could not be read, so nothing was started. Reload this page and try again.');
 const TOO_MANY = i18nKey('At most {n} channel accounts and automation keys can be ticked at a start, so nothing was started.');
 const HUMAN = i18nKey('Only a person on this page can give a new conversation channel accounts or automation keys, so nothing was started.');
@@ -116,10 +116,11 @@ function beforeTick({ backend = 'claude', terminal = false, goesOn = false, else
 }
 /** what the word about the window's conversation means for them → 'give' · 'offer' · 'wait' */
 const verdictOf = (word) => (word === 'own' ? 'give' : word === 'older' || word === 'cannot' ? 'offer' : 'wait');
-/** AFTER A TRY (`a` = the store's answer: { ok } | { code, gone?, refused?, held? }) → { done } | { offer: why } | { again: ms, tries } */
+/** AFTER A TRY (`a` = the store's answer: { ok } | { code, gone?, full?, refused?, held? }) → { done } | { offer: why } | { again: ms, tries } */
 function afterTry(row, a) {
   if (a && a.ok) return { done: true };
   if (a && a.gone) return { offer: 'gone' };
+  if (a && a.full) return { offer: 'full' };
   if (a && a.refused) return { offer: 'refused' };
   if (a && a.held) return { again: HELD_MS, tries: row.tries };
   return row.tries < STEPS_MS.length ? { again: STEPS_MS[row.tries], tries: row.tries + 1 } : { offer: 'failed' };

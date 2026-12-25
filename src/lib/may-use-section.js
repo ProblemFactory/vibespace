@@ -263,9 +263,10 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
   }
   /** row B-604a: a person's press on one of the rows of what was ticked at its start. The hub gives it, or lets it go, and its answer is what stands then */
   async function giveOrNot({ kind, id, tickAct }) {
-    const ref = getRef(), busy = `${kind} ${id}`; if (!ref || !ref.sessionKey || st.tickBusy.has(busy)) return;
-    st.tickBusy.add(busy); paint();
-    const r = await pressTick(ref, { kind, id, act: tickAct });
+    const ref = getRef(), busy = `${kind} ${id}`; if (st.tickBusy.has(busy)) return;
+    if (!ref || !ref.sessionKey) { showToast(t('That could not be done: {why}', { why: t('this conversation is not in the list any more') }), { type: 'error', duration: 9000 }); return; }
+    const drawn = st.data && st.data.facts && st.data.facts.cid, key = ref.sessionKey; st.tickBusy.add(busy); paint();
+    const r = await pressTick({ ...ref, sessionKey: drawn && !key.startsWith('webui:') ? key.slice(0, key.indexOf(':') + 1) + drawn : key }, { kind, id, act: tickAct });   // (the conversation its row was drawn for: a terminal that went on since is asked about that one)
     st.tickBusy.delete(busy);
     if (!r.ok) showToast(t('That could not be done: {why}', { why: r.why }), { type: 'error', duration: 9000 });
     if (st.alive) refresh();

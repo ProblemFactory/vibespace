@@ -195,7 +195,9 @@ function create({
     if (!ticks) return no(503, 'not_ready', 'the server is still starting; try again in a moment');
     if (![key, kind, id, act].every((v) => typeof v === 'string' && v && v.length <= 300) || typeof webuiId !== 'string') return no(400, 'bad_request', 'which conversation, and which of what was ticked for it?');
     const fr = await factsOf(key, { webuiId }); if (!fr.ok) return { ...fr, status: fr.code === 'not_found' ? 404 : 409 };
-    const f = fr.facts, r = await ticks.act({ id: f.webuiId || '', s: f.webuiId ? activeSessions.get(f.webuiId) || null : null, key: f.cid ? `${f.backend}:${f.cid}` : '', cid: f.cid, kind, tid: id, act });
+    const f = fr.facts, meant = key.slice(key.indexOf(':') + 1);
+    if (f.live && meant !== f.webuiId && meant !== f.cid) return no(409, 'moved_on', 'this window shows another conversation by now; look at its own rows and press again');   // (the row pressed was drawn for the one before it)
+    const r = await ticks.act({ id: f.webuiId || '', s: f.webuiId ? activeSessions.get(f.webuiId) || null : null, key: f.cid ? `${f.backend}:${f.cid}` : '', cid: f.cid, kind, tid: id, act });
     return r.ok ? { ok: true, ticked: { owed: [], offered: [], ...tickedOf(f).ticked } } : { ...r, status: r.code === 'bad_request' ? 400 : 409 };
   }
   async function viewFor(key, opts = {}) {

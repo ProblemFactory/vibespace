@@ -54,6 +54,17 @@ function nameVerdict(name) {
 /** …and a name this door would take, made of any (主开发 r15159: the name a create saves with its conversation): the hidden characters dropped,
  *  at most NAME_MAX of the rest ('' = none left). */
 const boundName = (name) => [...(isStr(name) ? name : '').trim()].filter((c) => !HIDDEN_RE.test(c)).slice(0, NAME_MAX).join('').trim();
+/** THE NAME A FORK IS OFFERED (row B-604a): its source's, « (forked)» behind it, or « (forked 2)» and on where a name of `taken` (the list's) has that already. The hub keeps NAME_MAX characters of a name and nobody writes a longer
+ *  one over it, so the source's part is what is shortened, by whole characters: a long one ends in its suffix too, and two forks of one conversation bear two names */
+function forkNameOf(base, taken = []) {
+  const whole = [...(boundName(base) || 'Session')], has = new Set(taken);
+  for (let n = 1; ; n++) {
+    const end = n === 1 ? ' (forked)' : ` (forked ${n})`, name = whole.slice(0, NAME_MAX - end.length).join('').trimEnd() + end;
+    if (!has.has(name)) return name;
+  }
+}
+/** …and the bound of a field that holds `text`: `maxlength` counts a character outside the basic plane twice, the door above once */
+const nameRoom = (text) => NAME_MAX + String(text).length - [...String(text)].length;
 /** A Task Group id (`T-<yymmdd>-<slug>`, src/task-groups.js _genId). */
 function taskIdVerdict(id) {
   return isStr(id) && TASK_RE.test(id) ? { ok: true, taskId: id } : no('bad_task', 'taskId', 'a Task Group id looks like T-261002-vibespace');
@@ -201,5 +212,5 @@ function wireOf(spec, { modeNamed = true } = {}) {
 
 module.exports = {
   NAME_MAX, MODES, FIELDS, BY_KINDS, MEMBERS_MAX,
-  openSpecVerdict, nameVerdict, boundName, taskIdVerdict, groupVerdict, targetVerdict, membersVerdict, byVerdict, actByOf, spendIdentityOf, wireOf,
+  openSpecVerdict, nameVerdict, boundName, forkNameOf, nameRoom, taskIdVerdict, groupVerdict, targetVerdict, membersVerdict, byVerdict, actByOf, spendIdentityOf, wireOf,
 };

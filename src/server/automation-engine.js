@@ -1328,11 +1328,11 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
 
   /** a key's name from the store this engine holds in memory (no file read — the end record names the key that ended a conversation) */
   const keyNameOf = (id) => { const k = db && Array.isArray(db.keys) ? db.keys.find((x) => x && x.id === id) : null; return k && typeof k.name === 'string' ? k.name : null; };
-  /** row B-604a (src/server/start-ticks.js): HOW ONE CONVERSATION STANDS WITH A KEY, by the key's id → { given: it has a grant of its own, left: a grant to more than itself leaves it out } · null while the record is marked bad; and the key a grant's id is of, or null. By the rows as they stand NOW (row B-574d: one that did not reach the disk is taken back, and its record alone lets nobody in) */
-  const keyStands = (id, cid) => {
+  /** row B-604a (src/server/start-ticks.js): HOW SOME CONVERSATIONS STAND WITH A KEY, by the key's id → of each of `cids`, by one reading, { given: it has a grant of its own, left: a grant to more than itself leaves it out } · null while the record is marked bad; and the key a grant's id is of, or null. By the rows as they stand NOW (row B-574d: one that did not reach the disk is taken back, and its record alone lets nobody in) */
+  const keyStands = (id, cids) => {
     db = read(); if (db.bad) return null;
-    const its = db.grants.filter((g) => g.keyId === id && g.subject !== 'external');
-    return { given: its.some((g) => g.mode === 'always' && g.subject === `session:${cid}`), left: its.some((g) => ((A.useRowOf(g) || {}).except || []).some((p) => p && p.kind === 'conversation' && p.key === String(cid))), denied: saidNo.has(`${id} session:${cid}`) };
+    const its = db.grants.filter((g) => g.keyId === id && g.subject !== 'external'), has = new Set(its.filter((g) => g.mode === 'always').map((g) => g.subject)), out = new Set(its.flatMap((g) => (A.useRowOf(g) || {}).except || []).filter((p) => p && p.kind === 'conversation').map((p) => String(p.key)));
+    return cids.map((c) => ({ given: has.has(`session:${c}`), left: out.has(String(c)), denied: saidNo.has(`${id} session:${c}`) }));
   };
   const keyOfGrant = (grantId) => { const g = db && !db.bad ? db.grants.find((x) => x.id === grantId) : null; return g ? g.keyId : null; };
   /** the store's hold (r3104 (a)): { code, why, file } while the record is marked bad, else null — for a road that reads the

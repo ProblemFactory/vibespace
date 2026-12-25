@@ -14319,4 +14319,11 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - A retry asks again for the same change, never for one more: what waits to be written is a set, however many passes find it waiting.
 - Being brought back is not beginning: an older conversation gets nothing by the tick and is offered nothing by a next one's debt.
 
-GATE: scripts/test-start-ticks.mjs, a red copy beside each rule; test-window-goes-on ⑬ (the real road of a clear, a clear before a word, one brought back); test-new-session-form ④ (no page keeps such a list); the heavy test-new-session-dialog ⓛ (the real form, the real start).
+**Three more of the same day.** An account's list took fewer entries than its store, and a terminal adds one with each conversation: it filled up, and the row said that the conversation may be left out, which was not so. The ticked row said «at create» under a sentence that said «only offered». And a fork of a long name lost « (forked)»: since the page writes no name a second time, the name is the hub's, which keeps 60 characters.
+
+不变量:
+- A list has one bound, its store's. Where it is full, that is the reason said, with the place to make room.
+- A sentence and the row under it speak from one answer.
+- Where a name is kept to a length, whoever makes one up fits it to that length, and what tells two names apart is never what is cut.
+
+GATE: scripts/test-start-ticks.mjs, a red copy beside each rule; test-may-use ⑧ (the row's own words); test-fork-dialog (a long name, forked three times); test-window-goes-on ⑬ (the real road of a clear, a clear before a word, one brought back); test-new-session-form ④ (no page keeps such a list); the heavy test-new-session-dialog ⓛ (the real form, the real start).

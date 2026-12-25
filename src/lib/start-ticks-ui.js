@@ -23,6 +23,7 @@ const WHY = Object.freeze({
   older: (what) => t('{what} is not given: this conversation is older than the window it was ticked for.', { what }),
   cannot: (what) => t('{what} is not given: VibeSpace cannot tell whether this conversation began in the window it was ticked for.', { what }),
   refused: (what) => t('{what} is not given: it was refused. This conversation may be left out of it.', { what }),
+  full: (what) => t('{what} is not given: the list of who may use it is full. Make room in the Channels window, then press “Give it”.', { what }),
   gone: (what) => t('{what} is not given: it is not there any more.', { what }),
   failed: (what) => t('{what} is not given: it could not be saved.', { what }),
   restart: (what) => t('{what} is not given: VibeSpace was restarted at that moment.', { what }),
@@ -51,10 +52,19 @@ export function ticksHtml(ticked, { busy = () => false } = {}) {
     + (ticked.unread ? `<div class="ns-pv-via dim" data-ticks-unread>${escHtml(t('VibeSpace cannot read right now what else is offered to this conversation.'))}</div>` : '') + '</div>';
 }
 
+/** a press that the hub refuses, in the page's words by its code (what it does not know keeps the hub's own) */
+const NOT_DONE = Object.freeze({
+  full: () => t('the list of who may use it is full. Make room in the Channels window, then press again'),
+  gone: () => t('it is not there any more'),
+  giving: () => t('it is being given at this moment; try again in a moment'),
+  not_found: () => t('it does not wait for this conversation any more'),
+  no_id: () => t('this conversation has no id of its own yet; it is given once it has'),
+  moved_on: () => t('this window shows another conversation by now. Look at its own rows, then press again'),
+});
 /** A PRESS on one of them (`ref` = { sessionKey, webuiId }) → { ok, ticked } | { ok: false, why } */
 export async function pressTick(ref, { kind, id, act }) {
   const r = await fetchJson('/api/may-use/ticked', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: ref.sessionKey, ...(ref.webuiId ? { webuiId: ref.webuiId } : {}), kind, id, act }) });
-  return r && r.ok ? { ok: true, ticked: r.ticked || null } : { ok: false, why: (r && (r.error || r.code)) || t('server unreachable') };
+  return r && r.ok ? { ok: true, ticked: r.ticked || null } : { ok: false, why: r && Object.hasOwn(NOT_DONE, r.code) ? NOT_DONE[r.code]() : (r && (r.error || r.code)) || t('server unreachable') };
 }
 
 /** THE LINE ON ITS ROW OF THE LIST, by its settings, or null → the shape of the row's other lines (session-card.js): { kind, text, add } */

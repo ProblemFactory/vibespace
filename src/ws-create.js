@@ -2153,7 +2153,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // …and all of it is the WINDOW'S (主开发 r17635): each conversation that its own program begins there is owed it anew. A restart is that window: of the conversation it showed (the run the restart names), or as nobody, whose new one has it from the first
           session._ticksHere = ticks.said ? TICKS.hereOf(session._ticked) : over ? over.ticksHere : (ended && ended.ticksHere && ended.ids.includes(String(data.resumeId)) && ended.ticksHere) || null;
           if (over && over.ticksHere) session._ticked = TICKS.nextOf(over.ticksHere);
-          if (!ticks.said && Array.isArray(data.taskIds) && !(data.resume && data.resumeId)) OPS.oldForm(session);   // (the form's create that says nothing of any tick: a page from before this release, which writes them itself)
+          if (!ticks.said && !over && Array.isArray(data.taskIds) && !(data.resume && data.resumeId)) OPS.oldForm(session);   // (the form's create that says nothing of any tick: a page from before this release, which writes them itself. A start over a window's old program is no form's: it goes on with that window's own ticks and groups)
           if (data.autoResume !== undefined && data.autoResume !== null) session._autoResume = !!data.autoResume;
           session._cwdRecreated = cwdRecreated; // B-7812: prompt-context tells the agent once
           // THE RECORD LANDS BEFORE ANYTHING STARTS (主开发 r15710 (3), the hub that stood still with its disk): the record

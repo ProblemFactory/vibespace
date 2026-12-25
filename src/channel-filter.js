@@ -177,8 +177,8 @@ const ASSIGN_SCOPES = Object.freeze(['conversation', 'pattern', 'account']);
 const ASSIGN_REFUSALS = Object.freeze(['not-an-object', 'principal', 'mode', 'filter-missing', 'notify', 'digest', 'authority', 'wake-cap', 'scope', 'digest-cap-zero']);
 /** R4: the CLOSED route codes an access / watchers refusal carries (the
  *  field inside rides `why`, from ASSIGN_REFUSALS) — channel-words says each. */
-/** At most this many rows per list per grain (a refusal names it). */
-const MAX_ACCESS_ROWS = 16;
+/** At most this many rows in a grain's ACCESS list (a refusal names it): as many as its store takes, for a terminal adds one with each conversation that begins there (row B-604a). Who is WOKEN has a bound of its own (MAX_WATCHER_ROWS) */
+const MAX_ACCESS_ROWS = GM.LIST_MAX;
 // verify r1 F2 (lane channel-agent-watch): what ONE agent may hold of its own — rows across every grain, and wake asks waiting
 const MAX_AGENT_WATCHES = 20;
 const MAX_OPEN_WATCH_REQUESTS = 2;

@@ -3519,7 +3519,7 @@ function create(engineCtx) {
     let access = cur.access;
     if (p.access !== undefined) {
       const va = accessVerdict(p.access, site.caps);
-      if (!va.ok) return { ok: false, code: va.code, error: va.error, ...(va.why ? { why: va.why } : {}), ...(va.principal ? { principal: va.principal } : {}), ...(va.index !== undefined ? { index: va.index } : {}) };
+      if (!va.ok) return { ok: false, code: va.code, error: va.error, ...(va.why ? { why: va.why } : {}), ...(va.principal ? { principal: va.principal } : {}), ...(va.index !== undefined ? { index: va.index } : {}), ...(va.max ? { max: va.max } : {}) };
       const prevA = new Map(cur.access.map((r) => [pkOf(r.principal), r]));
       access = va.access.map((r) => { const pr = prevA.get(pkOf(r.principal)); const same = pr && pr.authority === r.authority; return { ...r, createdAt: pr ? (pr.createdAt || t) : t, updatedAt: same ? (pr.updatedAt || pr.createdAt || t) : t, createdBy: pr ? (pr.createdBy || by) : by }; });
     }
@@ -3543,7 +3543,7 @@ function create(engineCtx) {
       // lane webhook-l1-server: a conversation with a per-path wake budget defaults an 'all' row to a digest
       const allNotify = site.kind === 'conversation' && site.holder && site.holder.options && Number(site.holder.options.wakesPerHour) > 0 ? 'digest' : null;
       const vw = F.validateWatchers(minted, access, { inherited: siteInheritedOf(site), members: membersNow(), allNotify, except: Array.isArray(p.except) ? p.except : cur.except, lives: readsHere.lives });   // the chain's cure (D): + the access list's «除了»   // lane channel-agent-watch W3: access here OR above; notify-rules-r2: or a member of a group that holds it
-      if (!vw.ok) return { ok: false, code: vw.code, error: vw.error, ...(vw.why ? { why: vw.why } : {}), ...(vw.principal ? { principal: vw.principal } : {}), ...(vw.index !== undefined ? { index: vw.index } : {}) };
+      if (!vw.ok) return { ok: false, code: vw.code, error: vw.error, ...(vw.why ? { why: vw.why } : {}), ...(vw.principal ? { principal: vw.principal } : {}), ...(vw.index !== undefined ? { index: vw.index } : {}), ...(vw.max ? { max: vw.max } : {}) };
       watchers = [];
       for (let i = 0; i < vw.watchers.length; i++) {
         const w = vw.watchers[i];
@@ -4164,15 +4164,15 @@ function create(engineCtx) {
   }
   /** GRANT ACCESS — the first operation: a grain's whole ACCESS list. */
   /** row B-604a: ONE CONVERSATION'S OWN ROW AMONG AN ACCOUNT'S, as its start ticked it (src/server/start-ticks.js), read here and written in this very turn: what the list holds of anybody else stands as it is, and nobody's list
-   *  from before comes back with it. One that a person left out of that account stays left out, but where a person gives it now (`over`) → { ok, already? } | a refusal by its code. `accountStands` → { given, left }: does it stand there, and did a person leave this one out; null: the grants, or that account's own row, cannot be read now (no row is read then, which is no word that somebody took it back) */
-  const ownRowOf = (adapterId, cid) => { const site = grainSite(adapterId, { kind: 'account' }); if (!site.ok) return site; const rd = readGrainHolder(adapterId, 'account', site.holder), of = (p) => !!p && p.kind === 'agent' && String(p.id) === String(cid); return { ok: true, access: rd ? rd.access : [], given: !!rd && rd.access.some((r) => of(r.principal)), left: !!rd && (rd.except || []).some((e) => of(e) || (e && e.kind === 'conversation' && String(e.key) === String(cid))) }; };
+   *  from before comes back with it. One that a person left out of that account stays left out, but where a person gives it now (`over`) → { ok, already? } | a refusal by its code. `accountStands` → of each of `cids`, by one reading, { given, left }: does it stand there, and did a person leave that one out; null: the grants, or that account's own row, cannot be read now (no row is read then, which is no word that somebody took it back) */
+  const ownRowsOf = (adapterId, cids) => { const site = grainSite(adapterId, { kind: 'account' }); if (!site.ok) return site; const rd = readGrainHolder(adapterId, 'account', site.holder), access = rd ? rd.access : [], out = (rd && rd.except) || [], agents = (l) => new Set(l.filter((p) => p && p.kind === 'agent').map((p) => String(p.id))), there = agents(access.map((r) => r.principal)), left = new Set([...agents(out), ...out.filter((e) => e && e.kind === 'conversation').map((e) => String(e.key))]); return { ok: true, access, of: cids.map((c) => ({ given: there.has(String(c)), left: left.has(String(c)) })) }; };
   const accessUnread = (adapterId) => { if (CG.unread()) return true; const r = CG.rowOf(CG.DOORS.reach, CG.RES.account(adapterId)); return !!(r.unreadable || r.unknown); };
-  const accountStands = (adapterId, cid) => { if (accessUnread(adapterId)) return null; const at = ownRowOf(adapterId, cid); return { given: at.given === true, left: at.left === true }; };
+  const accountStands = (adapterId, cids) => { if (accessUnread(adapterId)) return null; const at = ownRowsOf(adapterId, cids); return at.ok ? at.of : cids.map(() => ({ given: false, left: false })); };
   async function giveAccount(adapterId, cid, { by = 'user', over = false } = {}) {
     if (accessUnread(adapterId)) return { ok: false, code: 'store_unreadable', error: 'who may use that account cannot be read now; nothing was written' };
-    const at = ownRowOf(adapterId, cid); if (!at.ok) return at;
-    if (at.given) return { ok: true, already: true };
-    if (at.left && !over) return { ok: false, code: 'left_out', error: 'a person left this conversation out of that account' };
+    const at = ownRowsOf(adapterId, [cid]); if (!at.ok) return at; const [is] = at.of;
+    if (is.given) return { ok: true, already: true };
+    if (is.left && !over) return { ok: false, code: 'left_out', error: 'a person left this conversation out of that account' };
     return setGrain(adapterId, { kind: 'account' }, { access: [...at.access.map(({ principal, authority }) => ({ principal, authority })), createAccessRow(cid)] }, { by });   // (each principal whole, a group's «this group only» with it)
   }
   function setAccess(adapterId, grain, list, opts = {}) { return setGrain(adapterId, grain, { access: list, ...(opts && opts.base !== undefined ? { base: opts.base } : {}), ...(opts && opts.except !== undefined ? { except: opts.except } : {}), ...(opts && Array.isArray(opts.removeExcept) ? { removeExcept: opts.removeExcept } : {}) }, opts); }   // lane grants-unify: + «除了» (the access row's members left out)

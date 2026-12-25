@@ -1862,8 +1862,9 @@ require('./conversation-ops.js').provide({ keepPicks: (s, picks) => {
 } });
 // row B-604a (src/server/start-ticks.js): …and what was ticked for its conversation and is owed still, or null, with what is the window's own of it (`here`; not said: as it stands) → a promise: true once that is on disk
 require('./conversation-ops.js').provide({ keepTicked: (s, ticked, id, here) => {
-  if (s && s.orphan) { orphanSays(s, { ticked }); return Promise.resolve(true); }
-  return s && s.sockName && patchSessionMeta ? patchSessionMeta(s.sockName, { ticked, ...(here === undefined ? {} : { ticksHere: here }) }, { owner: id || s._webuiId || null, durable: true }) : Promise.resolve(true);
+  const facts = { ticked, ...(here === undefined ? {} : { ticksHere: here }) };
+  if (s && s.orphan) { orphanSays(s, facts); return Promise.resolve(true); }   // (a paired machine's run found dead at this start: its record on the disk)
+  return s && s.sockName && patchSessionMeta ? patchSessionMeta(s.sockName, facts, { owner: id || s._webuiId || null, durable: true }) : Promise.resolve(true);
 } });
 /** A stale duplicate of a conversation another socket owns — B-b2d3 step 2 (主开发 r5028 / r5032, lane nl-starts): NOTHING IS SIGNALLED BY
  *  A PATTERN, AND THE SOCKET LEAVES LAST (L1, L2). The release SIGTERMed every pid a `pgrep -f <socket path>` named (the hub's own attach,
