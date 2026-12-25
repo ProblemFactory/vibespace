@@ -842,6 +842,7 @@ export function installUserTodos(app) {
     // re-wrapped at a clock word or a window's resize never passed there): its ONE road is the strip's ResizeObserver
     // (chat-needs-card _dockWire); strips that changed in one frame are one move — the first call places (every strip's size
     // is laid out when the observer runs), the frame's others are none. → whether it placed
+    letGo: (ids) => annLetGo(ids), // row B-60d4: the strip a person opened holds these items (chat-needs-card _dockFold)
     chromeMoved: () => { if (chromeFrame) return false; chromeFrame = requestAnimationFrame(() => { chromeFrame = 0; }); if (annStack && annStack.isConnected) annPlace(); placeToastsSoon(); return true; },
   };
   // r12613 B: what the page HOLDS OPEN, for this hub's own card address pressed inside VibeSpace (internal-link-ui pressCard) — an
@@ -1581,6 +1582,10 @@ export function installUserTodos(app) {
    *  draws every item the stack stood for, so its cards go (a window's flash stays: SEEN is the window's own). Called from
    *  the popup's open and the page's show (event time — the stack's names are bound by then). */
   const annYield = () => { if (!annCards.size) return; annCards.clear(); annLayout(); };
+  /** …and THE OWNER OPENED A CONVERSATION'S STRIP (row B-60d4: on a phone three cards stood over that strip's head for an ask's whole
+   *  clock): the cards of the items it holds go, by id. Nothing else changes: the items stay in For you and in the badge, another conversation's card
+   *  stands, one that arrives later comes. → how many went */
+  const annLetGo = (ids) => { const own = ids.filter((id) => annCards.has(id)); own.forEach(annDrop); if (own.length) annLayout(); return own.length; };
   const annLayout = () => {
     if (annStack && !annStack.isConnected) { annCards.clear(); annStack = null; } // Esc closed the stack: every card with it
     if (!annCards.size) { annStack?.remove(); annStack = null; annAt = ''; annPin = null; annBox = null; clearInterval(annTimer); annTimer = 0; annWatch(false); return; }

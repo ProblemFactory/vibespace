@@ -2160,6 +2160,16 @@ console.log('㉛ THE ANNOUNCE YIELDS TO THE OWNER\'S OWN ACT (lane needs-card-ta
   const Y = run(slice('  const annDrop = (id) =>', '  const annPaint = (c, it) => {'), 'annYield, annLayout', S3);
   if (Y.annYield) Y.annYield();
   ok(!!Y.annYield && S3.annCards.size === 0 && removed === 1 && S3.annStack === null, `RED-able (r13 — 3b8602717 has no yield): the yield empties the stack (${S3.annCards.size} cards left) and takes it off the page (${removed} removed)`, Y.threw || { left: S3.annCards.size, removed });
+  // ③a row B-60d4: A PERSON OPENED A CONVERSATION'S STRIP — the REAL annLetGo over the same stubs: the cards of the items that strip holds go, by id;
+  // another conversation's stays, and so does the stack; none of them there ⇒ nothing is laid out again. Its one caller is the open itself
+  let laid = 0; const gone = [];
+  const S4 = { ...S3, annCards: new Map(['a', 'b', 'c'].map((id) => [id, { key: id, el: { hidden: false, parentNode: null, remove: () => gone.push(id) } }])), annStack: null, annHeld: () => false, annMore() {}, ANN_MS: 1, annPlace: () => { laid++; } };
+  S4.annStack = { isConnected: true, remove() {}, querySelector: () => null, querySelectorAll: () => [], insertBefore() {} };
+  const L = run(slice('  const annDrop = (id) =>', '  const annPaint = (c, it) => {').replace(/\n  const annMore = [\s\S]*$/, '\n'), 'annLetGo', S4);
+  const n1 = L.annLetGo ? L.annLetGo(['a', 'b', 'not-announced']) : -1, l1 = laid, n2 = L.annLetGo ? L.annLetGo(['a', 'not-announced']) : -1, l2 = laid;
+  const CARDS = fs.readFileSync(path.join(ROOT, 'src/lib/chat-needs-card.js'), 'utf8'), callers = CARDS.split('letGo?.(').length - 1;
+  ok(n1 === 2 && gone.join() === 'a,b' && [...S4.annCards.keys()].join() === 'c' && l1 === 1 && n2 === 0 && l2 === 1 && callers === 1 && gateOf(CARDS.includes('if (open && !was) this.app.foryouRows?.letGo?.(this._dockIds || []);')) && verdictOfGuard(CARDS.includes('this._dockIds = list.map((e) => e.item.id);')),
+    `RED-able (row B-60d4 — on a phone three cards lay over the strip's head for an ask's whole clock, the item open under them): the strip OPENED by a person takes the cards of every item it holds (${n1}: ${gone.join()}), another conversation's stays (${[...S4.annCards.keys()].join()}); a second open with none of them lays nothing out (${l2 - l1}); its one caller is the open (${callers})`, L.threw || { n1, n2, l1, l2, gone, callers });
   // ③b THE STACK STEPS ASIDE (the .365 runner's test-pair-dialog-ui: 生成新命令 of a FORM in its window — above windows the
   // stack covered it): the REAL annAside over stubs — a dialog root / a form / a menu where the stack stands ⇒ hidden, its cards
   // kept; one elsewhere, or on another desktop (visibility:hidden) ⇒ shown
@@ -2438,7 +2448,7 @@ console.log('㉜ THE ANNOUNCE STANDS CLEAR OF A WINDOW\'S OWN CONTROLS · IT JUD
     const count = { textContent: '', title: '' }, all = { hidden: true, textContent: '' };
     const dock = { hidden: false, querySelector: (s) => (/cad-count/.test(s) ? count : /cad-all/.test(s) ? all : null) };
     const item = { id: 'ut-r14age', status: 'open' };
-    const self = { view: { _attnDock: dock }, _dockBuild: () => rows, _dockSig: '', _dockItem: null, _dockStrip() {}, /* lane phone-dock-restore: the phone row's words and fold — test-chat-needs-card-chrome's phone legs */
+    const self = { view: { _attnDock: dock }, _dockBuild: () => rows, _dockSig: '', _dockItem: null, _dockCut() {}, _dockStrip() {}, /* lane phone-dock-restore: the phone row's words and fold — test-chat-needs-card-chrome's phone legs */
       app: { foryouRows: { reconcileDock: () => { if (self.rebuild) btns = [{ b: 2 }]; }, arm: () => { armed++; for (const b of btns) if (b._armSince == null) b._armSince = clock; } } } };
     let f; try { f = new Function('scope', `with (scope) { return function (waiting) { ${body} }; }`)(new Proxy({ dockOf: (l) => (l.length ? { newest: l[0].item, n: l.length, words: { text: 'waiting for you · 1', title: '' } } : null), t: (k) => k, boxInUse: () => false, inboxModel: () => ({ todos: {} }), console }, { has: (o, k) => k in o })); } catch (e) { return { threw: String(e) }; }
     f.call(self, [{ item }]); clock += 60e3; // shown, stamped; a minute on
@@ -2508,6 +2518,12 @@ console.log('㉝ THE STRIP SAYS WHAT ITS ANSWERS DECIDE ON · A HELD STACK KEEPS
     ok(gateOf(/Asked again — it differs from the command you let through: its arguments changed/.test(g.again.facts)) && verdictOfGuard(g.again.answers.includes('always')),
       `RED-able (r15 — 2353267f1 hid the «asked again» line): a near-identical rerun ⇒ the strip says the one way it differs before its Always («${(g.again.facts.match(/Asked again[^]*?changed/) || [''])[0]}»)`, g.again);
     ok(verdictOfGuard(/The command is cut — its card holds the whole/.test(g.cut.facts)), `RED-able (r15 — 2353267f1 hid the cut line): a command the card cuts ⇒ the strip says it is cut («The command is cut — its card holds the whole»)`, g.cut);
+    // row B-60d4: a run's command between the strip's own length (60) and the card's (2 000) may be cut on the strip, whose line ends early: the words ride,
+    // marked as «may» (the strip takes them away where it drew the whole: test-phone-dock-chrome ㉓), as a job's do; a short command has none
+    const wordsOfCut = (html) => (html.match(/<span class="(ut-run-cut[^"]*)">([^<]*)</) || []).slice(1).join(' | ');
+    const cutOf = Object.fromEntries([['short', 60], ['long', 61], ['card', 2000]].map(([k, n]) => [k, wordsOfCut(R.renderRow(runAsk('ut-r60d4' + k, { ...base, cmd: 'psql ' + 'x'.repeat(n - 5) }), ctx).innerHTML)]));
+    ok(cutOf.short === '' && cutOf.long === 'ut-run-cut ut-run-may-cut | The command is cut — its card holds the whole' && cutOf.card === cutOf.long && wordsOfCut(R.renderRow(asks.cut, ctx).innerHTML) === 'ut-run-cut | The command is cut — its card holds the whole',
+      `RED-able (row B-60d4 — a run's command of 61 to 2 000 characters ended in «…» on the strip with no word): the strip carries «The command is cut — its card holds the whole» for it, marked «may»; none for 60 characters; a command its card cuts too keeps the plain words (${J(cutOf)})`, cutOf);
     ok(!g.many.answers.includes('always') && g.many.answers.join() === 'once,deny' && gateOf(/Sends to \(too long to show here — the hosts, and «Always», are on its card\)/.test(g.many.facts)) && !g.many.facts.includes('replica-0'),
       `RED-able (r15; r16 — the bound is the hosts row's alone): hosts too long for a strip (twelve) ⇒ their row says they are on its card («${g.many.facts.trim().slice(0, 90)}»), and only the answers that need no hosts (${J(g.many.answers)}) — never an «Always» beside hosts it does not show`, g.many);
     const wNone = R.stripWithholds?.(asks.many.item, ctx.t) ?? null, wPast = R.stripWithholds?.(asks.past.item, ctx.t) ?? null; // (2353267f1 has none: null)
@@ -2629,16 +2645,18 @@ console.log('㉝ THE STRIP SAYS WHAT ITS ANSWERS DECIDE ON · A HELD STACK KEEPS
   // counted: shown, grown, the same, gone) and the REAL observer callback + the REAL foryouRows.chromeMoved over a frame clock
   const dps = slice('  _dockPass(waiting) {', '  /** The strip\'s parts, built once a view', CARD), body = (x) => (x ? x.slice(x.indexOf('{') + 1, x.lastIndexOf('}')) : null);
   const sized = (src, steps) => {
-    let h = 58, moved = 0, reads = 0; const item = { id: 'ut-r15sz', status: 'open' };
+    let h = 58, moved = 0, reads = 0, cuts = 0; const item = { id: 'ut-r15sz', status: 'open' };
     const row = { dataset: { id: item.id }, querySelector: () => null };
     const rows = { querySelector: (q) => (/ut-item/.test(q) ? row : null), querySelectorAll: () => [], replaceChildren() {} };
     const count = { textContent: '', title: '' }, all = { hidden: true, textContent: '' };
     const dock = { hidden: false, get offsetHeight() { reads++; return this.hidden ? 0 : h; }, getBoundingClientRect() { reads++; return box(0, 0, 600, h); }, querySelector: (q) => (/cad-count/.test(q) ? count : /cad-all/.test(q) ? all : null) };
-    const self = { view: { _attnDock: dock }, _dockBuild: () => rows, _dockSig: '', _dockItem: null, _dockStrip() {}, /* lane phone-dock-restore: the phone row's words and fold — test-chat-needs-card-chrome's phone legs */ app: { foryouRows: { reconcileDock: () => { h = self.next; }, arm() {}, chromeMoved: () => { moved++; } } } };
+    const self = { view: { _attnDock: dock }, _dockBuild: () => rows, _dockSig: '', _dockItem: null, _dockCut() { cuts++; }, _dockStrip() {}, /* lane phone-dock-restore: the phone row's words and fold — test-chat-needs-card-chrome's phone legs */ app: { foryouRows: { reconcileDock: () => { h = self.next; }, arm() {}, chromeMoved: () => { moved++; } } } };
     let f; try { f = new Function('scope', `with (scope) { return function (waiting) { ${src} }; }`)(new Proxy({ dockOf: (l) => (l.length ? { newest: l[0].item, n: l.length, words: { text: 'waiting for you · 1', title: '' } } : null), t: (k) => k, boxInUse: () => false, inboxModel: () => ({ todos: {} }), console }, { has: (o, k) => k in o })); } catch (e) { return { threw: String(e) }; }
-    return steps.map(([next, list]) => { moved = 0; reads = 0; self.next = next; f.call(self, list ? [{ item }] : []); return [moved, reads]; });
+    return steps.map(([next, list]) => { moved = 0; reads = 0; cuts = 0; self.next = next; f.call(self, list ? [{ item }] : []); return [moved, reads, cuts]; });
   };
-  const sz = sized(body(dps), [[58, true], [106, true], [106, true], [106, false]]);
+  const STEPS = [[58, true], [106, true], [106, true], [106, false]], sz = sized(body(dps), STEPS);
+  // row B-60d4: the one thing a pass measures is whether the command it drew is cut (_dockCut) — asked when what it draws changed, never by a pass that changed no card
+  const CUT = 'if (sig !== this._dockSig || made) this._dockCut(dock);', szm = dps && dps.includes(CUT) ? sized(body(dps).replace(CUT, 'this._dockCut(dock);'), STEPS) : null;
   // the observer and chromeMoved over a frame clock: rAF callbacks run at the frame's start, the observer's after its layout
   const roSrc = (CARD.match(/new ResizeObserver\((\(\) => \{ const v = this\.view;[^\n]*?\})\)\)\.observe\(dock\);/) || [])[1] || null;
   const cmSrc = (P.match(/\n    chromeMoved: (\(\) => \{[^\n]*\}),\n/) || [])[1] || null;
@@ -2651,10 +2669,10 @@ console.log('㉝ THE STRIP SAYS WHAT ITS ANSWERS DECIDE ON · A HELD STACK KEEPS
   };
   const PLAN = [[0, 1], [1], []]; // frame 1: two strips changed (a broadcast); frame 2: one re-wrapped (its clock's words / a resize); frame 3: none
   const fr = roSrc && cmSrc ? frames(roSrc, cmSrc, PLAN) : null;
-  ok(J(sz) === '[[0,0],[0,0],[0,0],[0,0]]' && J(fr) === '[[1,1],[1,1],[0,0]]',
-    `RED-able (r16 — 882665da7 read the strip's height twice a pass and called chromeMoved from _dockPass alone): the REAL _dockPass reads NO layout and moves nothing — [chromeMoved calls, layout reads] shown / grown / the same / gone ${J(sz)}; THE ONE ROAD is the strip's observer — two strips changed in one frame ⇒ one placement and one ask of the toasts, one re-wrapped the next frame ⇒ one more, a frame without a change ⇒ none (${J(fr)})`, { sz, fr, ro: !!roSrc, cm: !!cmSrc });
+  ok(J(sz) === '[[0,0,1],[0,0,0],[0,0,0],[0,0,0]]' && J(fr) === '[[1,1],[1,1],[0,0]]',
+    `RED-able (r16 — 882665da7 read the strip's height twice a pass and called chromeMoved from _dockPass alone): the REAL _dockPass reads NO layout of its own and moves nothing, and asks whether its command is cut only when it draws another item — [chromeMoved calls, layout reads, cut asks] shown / grown / the same / gone ${J(sz)}; THE ONE ROAD is the strip's observer — two strips changed in one frame ⇒ one placement and one ask of the toasts, one re-wrapped the next frame ⇒ one more, a frame without a change ⇒ none (${J(fr)})`, { sz, fr, ro: !!roSrc, cm: !!cmSrc });
   const frm = roSrc && cmSrc ? frames(roSrc, cmSrc.replace('if (chromeFrame) return false; ', ''), PLAN) : null, fro = roSrc && cmSrc ? frames(roSrc.replace(' this.app.foryouRows?.chromeMoved?.();', ''), cmSrc, PLAN) : null;
-  ok(!!frm && J(frm[0]) === '[2,2]' && !!fro && J(fro) === '[[0,0],[0,0],[0,0]]', `CONTROL (r16): the mutant without the frame's guard places twice for one frame (${J(frm && frm[0])}); the observer without chromeMoved never says a size change (${J(fro)}) — the legs go red`, { frm, fro });
+  ok(!!frm && J(frm[0]) === '[2,2]' && !!fro && J(fro) === '[[0,0],[0,0],[0,0]]' && J(szm) === '[[0,0,1],[0,0,1],[0,0,1],[0,0,0]]', `CONTROL (r16): the mutant whose every pass asks for the cut asks three times (${J(szm)}); the mutant without the frame's guard places twice for one frame (${J(frm && frm[0])}); the observer without chromeMoved never says a size change (${J(fro)}) — the legs go red`, { frm, fro, szm });
 
   console.log('㉞ A HELD STACK OBEYS THE FREE ONE\'S RULE · THE STRIP\'S BOUND IS THE HOSTS ROW\'S (lane needs-card-tail r16 — the r15 acceptance: the pointer on the second card, the top one gone — the folded card unfolded below and the stack ran onto the For-you button and a maximized chat\'s strip; twelve hosts hid a writable program\'s warning beside Allow once)');
   // A — ㉝ B's stack (66 px cards, 6 px gap, the «N more» row 26 px, the For-you button at 760–796, vh 800): N cards placed, the
@@ -3017,7 +3035,7 @@ console.log('㊳ A SHORT VIEW\'S STRIP IS THE PHONE\'S ONE ROW (B-16a9 — int36
   // B — THE WIRING: the view's own box (an observer on the strip's host — a pass reads no layout), let go at stop; the phone row's
   // press and keys are a short view's too (the same open, the same arm)
   const wire = { ro: /\(this\._shortRO = new ResizeObserver\(\(es\) => \{ const h = es\[es\.length - 1\]\?\.contentRect\?\.height; if \(h > 0\) this\._dockShort\(dock, h\); \}\)\)\.observe\(host\);/.test(CARD) && /const host = dock\.parentElement;\n\s+if \(typeof ResizeObserver === 'function' && host\) \(this\._shortRO/.test(CARD),
-    stop: /try \{ this\._shortRO\?\.disconnect\(\); \} catch \{ \}/.test(CARD), press: CARD.includes("if ((!this.app.isMobile && !dock.classList.contains('cad-short')) || ev.target.closest('.cad-all')) return;"),
+    stop: /try \{ this\._shortRO\?\.disconnect\(\); \} catch \{ \}/.test(CARD), press: CARD.includes("if ((!this.app.isMobile && !dock.classList.contains('cad-short')) || (!open && ev.target.closest('.cad-all'))) return;"),
     keys: CARD.includes("if ((this.app.isMobile || dock.classList.contains('cad-short')) && (q.classList?.contains('cad-head')"), head: CARD.includes("phone = !!this.app.isMobile || dock.classList.contains('cad-short')"),
     pass: /  _dockStrip\(dock, d, entry\) \{\n    this\._dockShort\(dock\);/.test(CARD), left: CARD.includes("dock.addEventListener('focusout', () => setTimeout(() => this._dockShort(dock), 0), { signal: own });"),
     imports: (() => { const k = CARD.indexOf('const SHORT_VIEW_PX = '); return k > 0 && !CARD.slice(k).includes('\nimport '); })() };

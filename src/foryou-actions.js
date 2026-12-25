@@ -1326,7 +1326,7 @@ function runCardOf(item, { t = fmt } = {}) {
   const cmd = full && !/\u2026$/.test(cmd0) ? cmd0 + '\u2026' : cmd0;   // the body's cut is drawn as one
   const cutText = !full ? null : !foldCut ? cmdCutSays(t, total, shown)
     : t('The command is over {max} characters, so the whole command was not kept: see its run record in the Vault window. The card shows its first {m}.', { max: full.length, m: shown });   // r12: the cut point is what ARRIVED (the store's 4 096) — no producer states a total past it
-  return { headline, cmd, cut: full ? { n: total, whole: !foldCut, shown, text: cutText } : null, again, rows, changes, output: f.masking ? said(RUN_MASKING, f.masking) : null, always: { offered: a.offered === true && !alwaysGone, hint }, window: win ? { offered: true, hint: [{ text: t(WINDOW_HINT_WORDS) }], short: [{ text: t(WINDOW_SHORT_WORDS) }], ...(win.turnBy && typeof win.turnBy === 'object' ? { by: [{ text: turnByWords(win.turnBy, t) }] } : {}), lines: winLines } : { offered: false, hint: null, ...(winOff.length ? { excepted: [{ text: t(WINDOW_EXCEPTED_WORDS, { entry: winOff.join('”, “') }) }] } : {}) }, fold };   // r7: `window` — «Allow for 1 hour» and its words; r8: `excepted` — why it is not offered
+  return { headline, cmd, cut: full ? { n: total, whole: !foldCut, shown, text: cutText } : null, stripCut: cmd.length > RUN_STRIP_SEG, again, rows, changes, output: f.masking ? said(RUN_MASKING, f.masking) : null, always: { offered: a.offered === true && !alwaysGone, hint }, window: win ? { offered: true, hint: [{ text: t(WINDOW_HINT_WORDS) }], short: [{ text: t(WINDOW_SHORT_WORDS) }], ...(win.turnBy && typeof win.turnBy === 'object' ? { by: [{ text: turnByWords(win.turnBy, t) }] } : {}), lines: winLines } : { offered: false, hint: null, ...(winOff.length ? { excepted: [{ text: t(WINDOW_EXCEPTED_WORDS, { entry: winOff.join('”, “') }) }] } : {}) }, fold };   // r7: `window` — «Allow for 1 hour» and its words; r8: `excepted` — why it is not offered
 }
 /** lane vault-standing-request r2 (VISUAL — 主开发's read of the standing card's shots: PROSE, the raw vault:// reference in
  *  its first line and half linkified on the phone; the run card already had the right shape): AN AGENT'S STANDING REQUEST
@@ -1523,8 +1523,9 @@ function runStripOf(card, { t = (s) => s } = {}) {
   const fits = !hosts || hosts.label.length + 1 + hosts.lines.map(words).join(', ').length <= RUN_STRIP_MAX;
   const rows = card.rows.filter((r) => r.key === 'hosts' || r.warn || r.strip > 0).map((r) => (r.key === 'hosts' ? { ...r, out: !fits } : { ...r, lines: (r.strip > 0 ? r.lines.slice(0, r.strip) : r.lines).map(short) }));   // lane vault-job-approval: + a row the card marks for its strip (`strip`: its first n lines)
   const again = card.again && words(card.again).length > RUN_STRIP_LINE ? [{ text: words(card.again).slice(0, RUN_STRIP_LINE - 1) + '\u2026' }] : card.again;
-  // row B-60d4: a job's command past the strip's own length is said to be cut there (one line, its end not drawn); `lost` — its card has not the whole either
-  return { rows, again, cut: !!card.cut || card.stripCut === true, lost: !!card.cut && card.cut.whole === false, fits };
+  // row B-60d4: a command (a run's or a job's) past the strip's own length may be cut there (one line; three on a phone): `may` — its card shows more of it than
+  // the strip, so the words stand unless the strip measured it whole (chat-needs-card _dockCut); `lost` — its card has not the whole either
+  return { rows, again, cut: !!card.cut || card.stripCut === true, may: !card.cut && card.stripCut === true, lost: !!card.cut && card.cut.whole === false, fits };
 }
 /** r9 (a store says when it DROPS): a run card whose facts the store dropped files a stub `{dropped, cut: ['facts']}` (no `v` —
  *  runCardOf reads it as no facts: the prose, as before) and its card says so in ONE line above the text. → words | null */

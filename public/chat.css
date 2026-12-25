@@ -826,6 +826,7 @@
 .cad-rows .ut-run > .ut-run-gist { order: 4; flex: 1 1 14em; min-width: 0; margin: 0; display: flex; flex-wrap: wrap; column-gap: 12px; font-size: 11px; line-height: 16px; white-space: normal; overflow-wrap: anywhere; }
 .cad-rows .ut-run-gist > * { min-width: 0; margin: 0; font-size: inherit; }
 .cad-rows .ut-run-gist .ut-run-lbl { margin-inline-end: 0.3em; }
+.chat-attn-dock.cad-cmd-whole .ut-run-gist > .ut-run-may-cut { display: none; } /* row B-60d4: the strip draws the whole command (chat-needs-card.js _dockCut) */
 .cad-rows .ut-run-answer > .ut-run-hint:not(.ut-run-hint-window) { display: none; } /* the .367 seam 6: «Allow for 1 hour»'s own words stay */
 /* lane foryou-dock-layout — THE STRIP READS TOP-DOWN (the owner's 2840 px strip: what «Allow for 1 hour» writes stood ABOVE who asks
    for what, at order 0): the ask (it wraps whole — the secret it names is the scope the answers carry; never cut before it) with

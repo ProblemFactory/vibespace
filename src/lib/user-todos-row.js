@@ -309,7 +309,7 @@ export const stripWithholds = (i, t = tr) => { const v = i && i.action && i.acti
 const stripGistHtml = (s, t, always) => `<div class="ut-run-gist">${s.rows.map((r) => `<span class="ut-run-grow${r.warn ? ' ut-run-warn' : ''}${r.out ? ' ut-run-out' : ''}" data-fact="${r.key}"><span class="ut-run-lbl">${escHtml(r.label)}</span> <span class="ut-run-val">${r.out
   ? `<span class="ut-run-aside">${escHtml(always ? t('(too long to show here — the hosts, and «Always», are on its card)') : t('(too long to show here — the hosts are on its card)'))}</span>`
   : r.lines.map((l) => segHtml(l)).join(escHtml(t(', ')))}</span></span>`).join('')}`
-  + `${s.again ? `<span class="ut-run-again">${segHtml(s.again)}</span>` : ''}${s.cut ? `<span class="ut-run-cut">${escHtml(s.lost ? t('(cut — the rest is not available)') : t('The command is cut — its card holds the whole'))}</span>` : ''}</div>`;
+  + `${s.again ? `<span class="ut-run-again">${segHtml(s.again)}</span>` : ''}${s.cut ? `<span class="ut-run-cut${s.may ? ' ut-run-may-cut' : ''}">${escHtml(s.lost ? t('(cut — the rest is not available)') : t('The command is cut — its card holds the whole'))}</span>` : ''}</div>`;
 export function runFactsHtml(i, t, { buttons = true, strip = false } = {}) {
   const v = runCardOf(i, { t });
   if (!v) return '';

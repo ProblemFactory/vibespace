@@ -216,19 +216,22 @@ async function connect(target) {
   return { cdp, evalJs, waitFor, device, load, tapAt, clickAt, press, shot, front: () => cdp('Page.bringToFront'), close: () => { try { sock.close(); } catch { } } };
 }
 // ── ㉓ r3's RED CONTROL: THIS source with the phone row's r2 lines put back — the capture's row test (the clock no row's child
-//    ⇒ a dead zone) and the return before the clock's clearing (a hidden clock still stamped ⇒ the page's ticker kept counting) ──
+//    ⇒ a dead zone) and the return before the clock's clearing (a hidden clock still stamped ⇒ the page's ticker kept counting) —
+//    and row B-60d4's: the open's arm without the two doors, the open that lets no notice go, a run's command no strip calls cut ──
 let DOCK_BUNDLE = null, DOCK_ERR = '';
 try {
   fs.mkdirSync(MUT6, { recursive: true });
   execSync(`cp -r ${repo}/src ${MUT6}/src`);
   fs.symlinkSync(path.join(repo, 'node_modules'), path.join(MUT6, 'node_modules'));
-  const f = path.join(MUT6, 'src/lib/chat-needs-card.js'); let s = fs.readFileSync(f, 'utf8');
-  for (const [from, to] of [["      if (open && !head) return;\n", "      if (!head && !ev.target.closest('.cad-look') && (open || !ev.target.closest('.cad-rows'))) return;\n"],
-    ['    if (clock && !line && !clock.hidden) {', '    if (!entry) return;\n    if (clock && !line && !clock.hidden) {']]) {
-    if (s.split(from).length !== 2) throw new Error('mutant anchor src/lib/chat-needs-card.js: ' + from.trim().slice(0, 50));
-    s = s.replace(from, to);
+  for (const [rel, from, to] of [['src/lib/chat-needs-card.js', "      if (open && !head) return;\n", "      if (!head && !ev.target.closest('.cad-look') && (open || !ev.target.closest('.cad-rows'))) return;\n"],
+    ['src/lib/chat-needs-card.js', '    if (clock && !line && !clock.hidden) {', '    if (!entry) return;\n    if (clock && !line && !clock.hidden) {'],
+    ['src/lib/chat-needs-card.js', " button, .cad-jump, .cad-all')", " button')"],
+    ['src/lib/chat-needs-card.js', '    if (open && !was) this.app.foryouRows?.letGo?.(this._dockIds || []);\n', ''],
+    ['src/foryou-actions.js', 'stripCut: cmd.length > RUN_STRIP_SEG', 'stripCut: false']]) {
+    const f = path.join(MUT6, rel), s = fs.readFileSync(f, 'utf8');
+    if (s.split(from).length !== 2) throw new Error(`mutant anchor ${rel}: ` + from.trim().slice(0, 50));
+    fs.writeFileSync(f, s.replace(from, () => to));
   }
-  fs.writeFileSync(f, s);
   buildClientBundle({ repo, root: MUT6, outFile: path.join(MUT6, 'bundle-mut.js') });
   DOCK_BUNDLE = fs.readFileSync(path.join(MUT6, 'bundle-mut.js'));
 } catch (e) { DOCK_ERR = String(e && e.message || e).split('\n')[0]; }
@@ -362,25 +365,28 @@ try {
     // ── row B-60d4 (lane bl-storage) — EVERY ANSWER STANDS WHOLE IN THE OPENED BOX, before any scroll. The «≤ 45 %» above is the
     //    sheet's own max-height (45dvh, scrolling inside): the box is never taller, whatever it holds, so that leg cannot say that
     //    an answer went under its edge. Asked here: a command of three lines, whole (95 characters: the sheet breaks it anywhere); beside
-    //    it a warning row, the widest «Always», or a warning and the «asked again» line; three approvals waiting; 390 × 844 and
-    //    360 × 800; each answer's whole box inside the box's own edges; the clock in the head's lines, its sentence not drawn. A
-    //    LATE ask keeps its sentence (it says what an Allow does now) and no short clock. RED CONTROL: this row's rules matched
-    //    to nothing in the page ⇒ every answer stands at least 40 px lower, and where `cut` names the screen one goes under the
-    //    edge; given back ⇒ whole. A phone's browser with its bars drawn (390 × 664) has a lower box: its figures are printed.
+    //    it a warning row, the widest «Always», or a warning and the «asked again» line; three approvals waiting; 390 × 844,
+    //    360 × 800 and a phone's browser with its bars drawn (390 × 664, a lower box); each answer's whole box inside the box's own
+    //    edges; the clock in the head's lines, its sentence not drawn; the two doors on one line under the answers. A LATE ask
+    //    keeps its sentence (it says what an Allow does now) and no short clock, its answers whole too. RED CONTROLS: this row's
+    //    rules matched to nothing in the page ⇒ every answer stands at least 40 px lower, and where `cut` names the screen one
+    //    goes under the edge; the doors' one rule alone ⇒ the doors above the item, and at `doors` an answer under the edge
+    //    (its picture = before that rule); given back ⇒ whole.
     const CMD3 = 'rclone copy /srv/backups/nightly/pictures remote:archive/pictures --include *.jpg --transfers 4', HOST3 = 'backup.example.com';
     const waits23 = [1, 2].map((k) => ({ ...SHAPES23.hub.item, id: 'ut-r23wait' + k, createdAt: T23 - 900e3 - k * 60e3, expiresAt: T23 + 3600e3 }));
     const long23 = (id, facts, action) => ({ ...SHAPES23.run.item, id, createdAt: Date.now() - 19e3, expiresAt: Date.now() + 3500e3, action: { ...SHAPES23.run.item.action, askId: id.slice(-4).repeat(8), tool: 'rclone', ...action },
       facts: { ...SHAPES23.run.item.facts, cmd: CMD3, tool: { name: 'rclone', path: '~/workspace/ops/bin/rclone', writable: false }, hosts: { known: true, list: [HOST3], why: null }, reason: null, window: null, ...facts } });
     const LONG23 = {
-      warn: { answers: 'once,deny', cut: [360], item: long23('ut-r23longwarn', { tool: { name: 'rclone', path: '~/workspace/ops/bin/rclone', writable: true }, always: { offered: false, why: 'program-writable', directive: null } }, { always: false, window: false }) },
-      always: { answers: 'once,always,deny', cut: [360], item: long23('ut-r23longalws', { always: { offered: true, why: null, directive: null } }, { always: true, window: false }) },
-      again: { answers: 'once,deny', cut: [390], only: 390, item: long23('ut-r23longagin', { tool: { name: 'rclone', path: '~/workspace/ops/bin/rclone', writable: true }, always: { offered: false, why: 'program-writable', directive: null }, whyAgain: { code: 'folder' } }, { always: false, window: false }) },
+      warn: { answers: 'once,deny', cut: ['360x800', '390x664'], doors: ['390x664'], item: long23('ut-r23longwarn', { tool: { name: 'rclone', path: '~/workspace/ops/bin/rclone', writable: true }, always: { offered: false, why: 'program-writable', directive: null } }, { always: false, window: false }) },
+      always: { answers: 'once,always,deny', cut: ['360x800', '390x664'], doors: [], item: long23('ut-r23longalws', { always: { offered: true, why: null, directive: null } }, { always: true, window: false }) },
+      again: { answers: 'once,deny', cut: ['390x844'], doors: [], only: '390x844', item: long23('ut-r23longagin', { tool: { name: 'rclone', path: '~/workspace/ops/bin/rclone', writable: true }, always: { offered: false, why: 'program-writable', directive: null }, whyAgain: { code: 'folder' } }, { always: false, window: false }) },
     };
     const IN23 = `(() => { const w = ${CHAT(s23)}, d = w && w.element.querySelector('.chat-attn-dock'), row = d && d.querySelector('.cad-rows > .ut-item'); if (!row) return null;
       const dr = d.getBoundingClientRect(), top = dr.top + d.clientTop, bottom = top + d.clientHeight, head = d.querySelector(':scope > .cad-head').getBoundingClientRect(), on = (e) => !!e && e.getClientRects().length > 0, at = (e) => { const r = e.getBoundingClientRect(); return { t: Math.round(r.top - top), b: Math.round(r.bottom - top), whole: r.top >= head.bottom - 1 && r.bottom <= bottom + 0.5 }; };
-      const cmd = row.querySelector('.ut-run-cmd'), clock = d.querySelector(':scope > .cad-clock'), said = row.querySelector('.ut-deadline'), age = row.querySelector('.ut-meta'), all = d.querySelector(':scope > .cad-all');
+      const cmd = row.querySelector('.ut-run-cmd'), clock = d.querySelector(':scope > .cad-clock'), said = row.querySelector('.ut-deadline'), age = row.querySelector('.ut-meta'), all = d.querySelector(':scope > .cad-all'), jump = d.querySelector(':scope > .cad-jump'), says = row.querySelector('.ut-run-gist > .ut-run-cut');
       return { id: row.dataset.id, open: d.classList.contains('cad-open'), held: d.scrollHeight, shown: d.clientHeight, scrolled: d.scrollTop, vw: innerWidth, vh: innerHeight, rowsAt: Math.round(row.getBoundingClientRect().top - top),
         cmd: on(cmd) ? { full: cmd.textContent, lines: Math.round(cmd.getBoundingClientRect().height / parseFloat(getComputedStyle(cmd).lineHeight)), clipW: cmd.scrollWidth - cmd.clientWidth, clipH: cmd.scrollHeight - cmd.clientHeight, ...at(cmd) } : null,
+        doors: on(jump) && on(all) ? { jump: at(jump), all: at(all) } : null, cut: on(says) ? says.textContent : null,
         gist: on(row.querySelector('.ut-run-gist')) ? row.querySelector('.ut-run-gist').textContent : null, ans: [...row.querySelectorAll('.ut-run-answer > button')].filter(on).map((b) => ({ k: b.dataset.answer, ...at(b) })),
         clock: on(clock) ? { text: clock.textContent, ...at(clock) } : null, said: on(said) ? { text: said.textContent, ...at(said) } : null, age: on(age) ? { text: age.textContent, ...at(age) } : null, all: on(all) ? { w: Math.round(all.getBoundingClientRect().width), name: all.textContent, drawn: getComputedStyle(all, '::after').content } : null, over: d.scrollWidth - d.clientWidth }; })()`;
     const showLong = async (it) => { await A.evalJs(PUSH23('[]')); await sleep(500); await A.evalJs(PUSH23(J([it, ...waits23]))); await A.waitFor(`(() => { const x = ${S23}; return !!x && x.id === ${J(it.id)}; })()`, 8000); await sleep(900); await A.evalJs(noToasts23); await sleep(200); await openStrip(A); };
@@ -388,31 +394,76 @@ try {
     const wholeCmd = (x) => !!x && !!x.cmd && x.cmd.full === CMD3 && x.cmd.lines === 3 && x.cmd.clipW <= 1 && x.cmd.clipH <= 1 && x.cmd.whole;
     const saysOf = (x) => x && `the box holds ${x.held} px and shows ${x.shown}; the item begins at ${x.rowsAt}; the command ${x.cmd && x.cmd.lines} lines; the answers ${J(x.ans.map((a) => `${a.k} ${a.t}–${a.b}`))}`;
     // this row's rules taken off and given back in the page's own sheet: the opened box's rules on these parts, nothing else's
-    const OWN23 = (on) => `(() => { const parts = ['.cad-clock', '.ut-deadline', '.ut-meta', '.ut-dock-fold', '.cad-all']; let n = 0;
+    const PARTS23 = ['.cad-clock', '.ut-deadline', '.ut-meta', '.ut-dock-fold', '.cad-all'], DOORS23 = ['.ut-run) > :is(.cad-jump, .cad-all)'];
+    const under23 = (x) => !!x && !!x.doors && Math.abs(x.doors.jump.t - x.doors.all.t) <= 1 && x.ans.length > 0 && x.doors.jump.t >= Math.max(...x.ans.map((a) => a.b)) - 1;
+    const OWN23 = (on, own = PARTS23) => `(() => { const parts = ${J(own)}; let n = 0;
       if (${on}) { for (const [r, sel] of window.__own23 || []) { r.selectorText = sel; n++; } window.__own23 = null; return n; }
       window.__own23 = []; const walk = (rules) => { for (const r of rules) { const s = r.selectorText; if (!s) { if (r.cssRules) walk(r.cssRules); continue; } if (s.includes('[data-vc="regular"]) .chat-attn-dock.cad-open') && parts.some((x) => s.includes(x))) { window.__own23.push([r, s]); r.selectorText = '.vs-rule-taken-off'; n++; } } };
       for (const sh of document.styleSheets) { let rules = null; try { rules = sh.cssRules; } catch { } if (rules) walk(rules); } return n; })()`;
-    for (const [vw, vh] of [[390, 844], [360, 800]]) {
-      if (vw !== 390) await toConv(A, s23, [], vw, vh, true);
+    for (const [vw, vh] of [[390, 844], [360, 800], [390, 664]]) {
+      const size = `${vw}x${vh}`, tag = vh === 664 ? size : vw;
+      if (size !== '390x844') await toConv(A, s23, [], vw, vh, true);
       for (const [name, S] of Object.entries(LONG23)) {
-        if (S.only && S.only !== vw) continue;
+        if (S.only && S.only !== size) continue;
         await showLong(S.item); const o = await A.evalJs(IN23);
-        await A.shot(`phone-${vw}-strip-long-${name}-open.png`);
+        await A.shot(`phone-${tag}-strip-long-${name}-open.png`);
         check(`㉓ B-60d4 ${name} at ${vw} × ${vh}: a command of three lines stands whole and EVERY answer's whole box is inside the opened box, before any scroll — ${saysOf(o)}`, wholeCmd(o) && wholeAll(o, S.answers) && o.over <= 1, o);
-        check(`㉓ B-60d4 ${name} at ${vw} × ${vh}: its clock stands in the head's lines («${o && o.clock && o.clock.text}»), above the item, and its sentence is not drawn (${o && o.said && o.said.text}); the age is still on the card, after the answers («${o && o.age && o.age.text}»); the door to all says «${o && o.all && o.all.drawn}» and keeps its name «${o && o.all && o.all.name}»`,
+        check(`㉓ B-60d4 ${name} at ${vw} × ${vh}: the two doors stand on one line under the answers (${J(o && o.doors)}); the command is drawn whole, so the strip does not call it cut (${J(o && o.cut)})`, under23(o) && !!o && o.cut === null, o);
+        check(`㉓ B-60d4 ${name} at ${vw} × ${vh}: its clock stands in the head's lines («${o && o.clock && o.clock.text}»), above the item (${o && o.rowsAt} px down), and its sentence is not drawn (${o && o.said && o.said.text}); the age is still on the card, after the answers («${o && o.age && o.age.text}»); the door to all says «${o && o.all && o.all.drawn}» and keeps its name «${o && o.all && o.all.name}»`,
           !!o && !!o.clock && gateOf(/\d/.test(o.clock.text)) && o.clock.t >= 0 && o.clock.b <= o.rowsAt + 1 && !o.said && !!o.age && o.age.t >= Math.max(...o.ans.map((a) => a.t)) && !!o.all && o.all.w >= 44 && gateOf(/All/.test(o.all.drawn)) && gateOf(/2 more/.test(o.all.name)), o);
         const off = await A.evalJs(OWN23(false)); await sleep(300); const r = await A.evalJs(IN23);
-        await A.shot(`phone-${vw}-strip-long-${name}-red-control.png`);
+        await A.shot(`phone-${tag}-strip-long-${name}-red-control.png`);
         const back = await A.evalJs(OWN23(true)); await sleep(300); const b = await A.evalJs(IN23);
-        check(`CONTROL (㉓ B-60d4 ${name} at ${vw} × ${vh}): this row's rules taken off (${off}) ⇒ every answer stands at least 40 px lower${S.cut.includes(vw) ? ' and one goes under the box\'s edge' : ''} — ${saysOf(r)}; given back (${back}) ⇒ as before`, off === 7 && back === 7 && !!o && !!r && r.ans.map((a) => a.k).join() === S.answers && r.ans.every((a, k) => a.t - o.ans[k].t >= 40) && (!S.cut.includes(vw) || !wholeAll(r, S.answers)) && !!r.said && wholeAll(b, S.answers), { off, back, r, b });
+        check(`CONTROL (㉓ B-60d4 ${name} at ${vw} × ${vh}): this row's rules taken off (${off}) ⇒ every answer stands at least 40 px lower${S.cut.includes(size) ? ' and one goes under the box\'s edge' : ''} — ${saysOf(r)}; given back (${back}) ⇒ as before`, off === 8 && back === 8 && !!o && !!r && r.ans.map((a) => a.k).join() === S.answers && r.ans.every((a, k) => a.t - o.ans[k].t >= 40) && (!S.cut.includes(size) || !wholeAll(r, S.answers)) && !!r.said && wholeAll(b, S.answers), { off, back, r, b });
+        const doff = await A.evalJs(OWN23(false, DOORS23)); await sleep(300); const dr = await A.evalJs(IN23);
+        await A.shot(`phone-${tag}-strip-long-${name}-doors-above.png`);
+        const dback = await A.evalJs(OWN23(true)); await sleep(300); const db = await A.evalJs(IN23);
+        check(`CONTROL (㉓ B-60d4 ${name} at ${vw} × ${vh}): the doors' one rule taken off (${doff}) ⇒ they stand above the item and every answer a line lower${S.doors.includes(size) ? ', one under the box\'s edge' : ''} — ${saysOf(dr)}; given back (${dback}) ⇒ under the answers`, doff === 1 && dback === 1 && !!dr && !!dr.doors && !under23(dr) && dr.doors.all.b <= dr.rowsAt + 1 && dr.ans.every((a, k) => a.t - o.ans[k].t >= 40) && wholeAll(dr, S.answers) === !S.doors.includes(size) && under23(db) && wholeAll(db, S.answers), { doff, dback, dr, db });
       }
+    }
+    // what is not whole says so: a command longer than its three lines ends in «…» there, and the strip says that it is cut (its card holds the whole)
+    const LONGCMD23 = `${CMD3} ${Array.from({ length: 8 }, (_, k) => `--exclude part-${k}/**`).join(' ')}`;
+    for (const [vw, vh] of [[390, 664], [390, 844], [360, 800]]) {
+      if (vh !== 664) await toConv(A, s23, [], vw, vh, true);
+      await showLong({ ...LONG23.warn.item, id: 'ut-r23cut' + vh, facts: { ...LONG23.warn.item.facts, cmd: LONGCMD23 } }); const c = await A.evalJs(IN23);
+      await A.shot(`phone-${vh === 664 ? '390x664' : vw}-strip-long-cut-open.png`);
+      check(`㉓ B-60d4 a command of ${LONGCMD23.length} characters at ${vw} × ${vh}: three lines of it stand there and the strip says that it is cut («${c && c.cut}») — ${saysOf(c)}`, !!c && !!c.cmd && c.cmd.full === LONGCMD23 && c.cmd.lines === 3 && c.cmd.clipH > 8 && gateOf(/The command is cut — its card holds the whole/.test(c.cut || '')) && (vh === 664 || wholeAll(c, 'once,deny')), c);
     }
     const late23 = long23('ut-r23longlate', { always: { offered: false, why: 'program-writable', directive: null } }, { always: false, window: false, late: true });
     await showLong({ ...late23, createdAt: Date.now() - 80e3, expiresAt: Date.now() - 20e3 }); const lt = await A.evalJs(IN23);
     await A.shot('phone-360-strip-late-open.png');
     check(`㉓ B-60d4 a LATE ask keeps its own sentence on the opened item («${lt && lt.said && lt.said.text}») and no short clock beside the head (${J(lt && lt.clock)})`, !!lt && !!lt.said && gateOf(/Allow now/.test(lt.said.text)) && !lt.clock, lt);
+    check(`㉓ B-60d4 …and its answers stand whole in the box all the same, the doors under them — ${saysOf(lt)}`, wholeAll(lt, 'once,deny') && under23(lt), lt);
     await toConv(A, s23, [], 390, 664, true);
-    for (const name of ['warn', 'always']) { await showLong(LONG23[name].item); const o = await A.evalJs(IN23); await A.shot(`phone-390x664-strip-long-${name}-open.png`); console.log(`  · ${name} at 390 × 664 (a browser with its bars; a figure, no verdict): ${saysOf(o)}`); }
+    await showLong(LONG23.again.item); const ag = await A.evalJs(IN23); await A.shot('phone-390x664-strip-long-again-open.png'); console.log(`  · again at 390 × 664 (a warning and two lines more; a figure, no verdict): ${saysOf(ag)}`);
+    // ── row B-60d4: THE NOTICES OF WHAT THE STRIP HOLDS GO WHEN A PERSON OPENS IT. The arrival's cards stand under the top bar for an
+    //    ask's whole clock; three of them lay over the opened strip's head. The FOLDED strip's showing takes none; its opening
+    //    takes those of every item it holds and no other: another conversation's stays, the badge says what it said, one that
+    //    arrives while the strip is open comes; the next opening takes that one too. RED CONTROL: with the bundle below.
+    const OTHER23 = { ...SHAPES23.hub.item, id: 'ut-r23other', sessionKey: 'claude:another-conversation', createdAt: Date.now() - 30e3, expiresAt: Date.now() + 3500e3, action: { ...SHAPES23.hub.item.action, askId: 'z'.repeat(32) } };
+    const NOTES23 = `(() => { const b = document.getElementById('mobile-nav-todos'), d = ${CHAT(s23)}.element.querySelector('.chat-attn-dock'), h = d.querySelector(':scope > .cad-head').getBoundingClientRect();
+      const cards = [...document.querySelectorAll('.ut-announce > .uta-card')], shown = cards.filter((c) => c.getClientRects().length > 0).map((c) => c.getBoundingClientRect()), low = shown.length ? Math.round(Math.max(...shown.map((r) => r.bottom))) : 0;
+      return { ids: cards.map((c) => c.dataset.id).sort(), low, headAt: Math.round(h.top), over: low > h.top + 1, badge: b ? b.textContent.trim() : null, open: d.classList.contains('cad-open'), id: d.querySelector('.cad-rows > .ut-item')?.dataset.id }; })()`;
+    const notes23 = async (vw, vh, shot) => {
+      await toConv(A, s23, [], vw, vh, true);
+      const it = { ...LONG23.warn.item, id: 'ut-r23note' + vh, createdAt: Date.now() - 19e3, expiresAt: Date.now() + 3500e3 }, own = [it.id, ...waits23.map((w) => w.id)].sort();
+      await A.evalJs(PUSH23('[]')); await sleep(500); await A.evalJs(PUSH23(J([it, OTHER23, ...waits23]))); await A.waitFor(`(() => { const x = ${S23}; return !!x && x.id === ${J(it.id)}; })()`, 8000); await sleep(1300); await A.evalJs(noToasts23);
+      const folded = await A.evalJs(NOTES23); await A.shot(`phone-${vw}x${vh}-notices-folded${shot}.png`);
+      await openStrip(A); const opened = await A.evalJs(NOTES23); await A.shot(`phone-${vw}x${vh}-notices-open${shot}.png`);
+      const later = { ...LONG23.always.item, id: 'ut-r23later' + vh, createdAt: Date.now(), expiresAt: Date.now() + 3500e3 };
+      await A.evalJs(PUSH23(J([later, it, OTHER23, ...waits23]))); await A.waitFor(`!!document.querySelector('.ut-announce > .uta-card[data-id="${later.id}"]')`, 8000); await sleep(500); await A.evalJs(noToasts23);
+      const arrived = await A.evalJs(NOTES23); await A.shot(`phone-${vw}x${vh}-notices-later${shot}.png`);
+      const hp = await A.evalJs(HEAD23); await A.tapAt(hp.x, hp.y); await sleep(500); const shut = await A.evalJs(NOTES23); await openStrip(A); const again = await A.evalJs(NOTES23);
+      return { own, it: it.id, later: later.id, folded, opened, arrived, shut, again };
+    };
+    const OTH = OTHER23.id, idsOf = (x) => (x ? x.ids.join() : null);
+    const kept23 = (n) => idsOf(n.folded) === [...n.own, OTH].sort().join() && !n.folded.open;
+    const gone23 = (n) => n.opened.open && n.opened.id === n.it && idsOf(n.opened) === OTH && n.opened.badge === n.folded.badge && /4/.test(n.opened.badge || '');
+    for (const [vw, vh] of [[390, 664], [390, 844], [360, 800]]) {
+      const n = await notes23(vw, vh, '');
+      check(`㉓ B-60d4 the notices at ${vw} × ${vh}: the FOLDED strip's showing takes none (${idsOf(n.folded)}); OPENED by a person it takes those of all ${n.own.length} items it holds, another conversation's stays (${idsOf(n.opened)}, down to ${n.opened.low} px, the strip's head at ${n.opened.headAt}), the badge as it was («${n.folded.badge}» → «${n.opened.badge}»)`, kept23(n) && gone23(n) && !n.opened.over, n);
+      check(`㉓ B-60d4 …one that arrives while the strip is open comes (${idsOf(n.arrived)}) and stays while the strip is shut (${idsOf(n.shut)}); the next opening takes it (${idsOf(n.again)})`, n.arrived.open && n.arrived.id === n.it && idsOf(n.arrived) === [OTH, n.later].sort().join() && !n.shut.open && idsOf(n.shut) === idsOf(n.arrived) && n.again.open && idsOf(n.again) === OTH, n);
+    }
     await toConv(A, s23, [], 390, 844, true);
     // ── round 2 (the acceptance of 6aed457b7). P1: «View» put a chip / ✕ under the finger and a second tap 150 ms later
     //    answered (only the Allows were armed) — EVERY button of the opened item answers nothing for ARM_MS (700 ms) after the
@@ -443,6 +494,26 @@ try {
     const rr = await twice23(SHAPES23.q3.item, { red: true });
     check(`CONTROL (㉓ r2): the open's stamp taken back (round 1's arm, the Allows only) ⇒ the ${rr.at[0]} ms tap on ${rr.under} POSTs (${J(rr.early)}) — «answers NOTHING» goes red`, rr.early.length >= 1, rr);
     await A.evalJs(noToasts23);
+    // row B-60d4: THE TWO DOORS OF A RUN CARD STAND WHERE «View» WAS — armed as every button of the opened item: a second tap on «View»'s
+    //    point (the landing's door is under it), and a tap on «All», answer nothing for ARM_MS; at 820 ms each does its own.
+    //    RED CONTROL: with the bundle below (the arm without the doors)
+    const DOORSPY23 = `(() => { const v = ${VIEW}, n = v._needsCards; window.__d23 = []; n.land = async (id) => { window.__d23.push('land ' + id); }; app.openInbox = (o) => { window.__d23.push('all ' + (o && o.sessionKey)); }; return 1; })()`;
+    const DOOR23 = (sel) => `(() => { const b = ${CHAT(s23)}.element.querySelector('.chat-attn-dock > ${sel}'); if (!b || !b.getClientRects().length) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`;
+    const doorTwice = async (sel) => {
+      await show(LONG23.always.item); await A.evalJs(DOORSPY23);
+      const at = await A.evalJs(OPENSTRIP), t0 = Date.now(); await tap23(at);
+      await sleep(Math.max(0, 150 - (Date.now() - t0))); const p = sel === '.cad-jump' ? at : await A.evalJs(DOOR23(sel)), under = await A.evalJs(UNDER23(p)), t1 = Date.now() - t0; await tap23(p);
+      await sleep(Math.max(0, 450 - (Date.now() - t0))); const t2 = Date.now() - t0; await tap23(p); await sleep(120);
+      const early = await A.evalJs('[...window.__d23]'), st = await A.evalJs(S23);
+      await sleep(Math.max(0, 820 - (Date.now() - t0))); const t3 = Date.now() - t0; await tap23(p); await sleep(300);
+      const late = await A.evalJs('[...window.__d23]'); await A.evalJs(noToasts23);
+      return { under, at: [t1, t2, t3], early, open: !!st && st.open, late };
+    };
+    const doorOk = (r, cls, does) => r.at[1] < 700 && gateOf(String(r.under).includes(cls)) && r.early.length === 0 && r.open && r.late.length === 1 && gateOf(r.late[0].startsWith(does));
+    for (const [sel, does] of [['.cad-jump', 'land ut-r23longalws'], ['.cad-all', 'all ']]) {
+      const r = await doorTwice(sel);
+      check(`㉓ B-60d4 the doors under the answers are armed: «View», then a tap at ${r.at[0]} and ${r.at[1]} ms on ${sel === '.cad-jump' ? 'the SAME point' : '«All»'} (${r.under} under it) does NOTHING (${J(r.early)}), the item still open (${r.open}); at ${r.at[2]} ms it does its own (${J(r.late)})`, doorOk(r, sel.slice(1), does), r);
+    }
     // P2 (the deadline law: a card with a deadline shows its time left everywhere it renders — the folded row hid «…40 sec
     //    left»): the FOLDED row shows the item's clock after its words, counted by the page's ticker; past the end, the state
     //    the card says (its accent); an item with none shows none. RED CONTROL: the clock's rules cut ⇒ red by name.
@@ -497,12 +568,31 @@ try {
       try {
         await toConv(A, s23, [], 390, 844, true); const q23r = await r3leg();
         check(`CONTROL (㉓ r3): the r2 lines put back ⇒ the clock's tap opens nothing (${q23r.opened}), ${q23r.left} stamp left, a line put in after it reads «${q23r.ticked}» — both r3 legs red`, !!q23r.at && gateOf(q23r.at.hit) && q23r.opened === false && q23r.left >= 1 && q23r.ticked !== '', q23r);
+        const dm = await doorTwice('.cad-jump');
+        check(`CONTROL (㉓ B-60d4): the arm without the two doors ⇒ the ${dm.at[0]} ms tap on ${dm.under} lands (${J(dm.early)}) — «does NOTHING» goes red`, dm.early.length >= 1 && gateOf(String(dm.under).includes('cad-jump')), dm);
+        await showLong({ ...LONG23.warn.item, id: 'ut-r23cutred', facts: { ...LONG23.warn.item.facts, cmd: LONGCMD23 } }); const cm = await A.evalJs(IN23);
+        check(`CONTROL (㉓ B-60d4): a run's command that no strip calls cut ⇒ three lines, «…» and no word (${J(cm && cm.cut)}) — «says that it is cut» goes red`, !!cm && !!cm.cmd && cm.cmd.clipH > 8 && cm.cut === null, cm);
+        for (const [vw, vh] of [[390, 664], [390, 844], [360, 800]]) {
+          const nm = await notes23(vw, vh, '-red-control');
+          check(`CONTROL (㉓ B-60d4): an open that lets no notice go, at ${vw} × ${vh} ⇒ all ${nm.own.length + 1} still there (${idsOf(nm.opened)}), down to ${nm.opened.low} px over the strip's head at ${nm.opened.headAt} — «takes those of all» goes red`, kept23(nm) && nm.opened.open && idsOf(nm.opened) === idsOf(nm.folded) && !gone23(nm), nm);
+        }
       } finally { mutant = null; }
     }
     // THE DESKTOP NEVER FOLDS (the .373 strip the owner accepted): the answers on the strip, no «View», the head no door
     await toConv(A, s23, [], 1280, 800, false); await show(SHAPES23.hub.item);
     const dk = await A.evalJs(S23);
     check(`㉓ the DESKTOP's strip never folds: its answers on it (${dk && dk.answers}), no «View» (${dk && dk.look}), the head no door (${dk && dk.expanded})`, !!dk && !dk.open && dk.answers === 3 && !dk.look && dk.expanded === null && dk.dock.h > 56, dk);
+    // row B-60d4: …and its command is one line: whole ⇒ no word of a cut, longer than its line ⇒ the word, and again when the window's width changes
+    const wide23 = async (it) => { await show(it); return A.evalJs(IN23); };
+    const dw = await wide23(LONG23.always.item), dc = await wide23({ ...LONG23.always.item, id: 'ut-r23deskcut', facts: { ...LONG23.always.item.facts, cmd: `${LONGCMD23} ${LONGCMD23}` } }); await A.shot('desktop-1280-strip-run-cut.png');
+    // (a maximized window keeps its size: it is taken out of that first)
+    const size23 = async (w) => { await A.evalJs(`(() => { const w = ${CHAT(s23)}; if (w.isMaximized) app.wm.toggleMaximize(w.id); app.wm.focusWindow?.(w.id); app.wm.resizeWindowTo(w.id, { w: ${w}, h: 720 }); return 1; })()`); await sleep(900); return A.evalJs(IN23); };
+    const saysCut = (x) => !!x && !!x.cmd && x.cmd.clipW > 1 && gateOf(/The command is cut/.test(x.cut || '')), saysNone = (x) => !!x && !!x.cmd && x.cmd.clipW <= 1 && x.cut === null;
+    check(`㉓ B-60d4 the desktop's strip says that a command longer than its line is cut («${dc && dc.cut}», ${dc && dc.cmd && dc.cmd.clipW} px past it), and nothing of a cut for one it draws whole (${J(dw && dw.cut)})`, saysNone(dw) && saysCut(dc) && dc.id !== dw.id, { dw, dc });
+    await show(LONG23.always.item); const w0 = await size23(1180), w1 = await size23(420); await A.shot('desktop-window-420-strip-run-cut.png'); const w2 = await size23(1180);
+    check(`㉓ B-60d4 …and the word follows the window's width: whole at 1180 px (${J(w0 && w0.cut)}), made 420 px wide the same command is ${w1 && w1.cmd && w1.cmd.clipW} px past its line and the word comes («${w1 && w1.cut}»), made wide again it goes (${J(w2 && w2.cut)})`, saysNone(w0) && saysCut(w1) && saysNone(w2) && w1.id === w0.id && w2.id === w0.id, { w0, w1, w2 });
+    const off = await A.evalJs(`(() => { const o = app.sessions.get(${CHAT(s23)}.id)?._needsCards?._cutRO; if (!o) return false; o.disconnect(); return true; })()`), w3 = await size23(420);
+    check(`CONTROL (㉓ B-60d4): the strip's size watched by nothing (${off}) ⇒ at 420 px the command is ${w3 && w3.cmd && w3.cmd.clipW} px past its line and no word comes (${J(w3 && w3.cut)}) — «the word follows» goes red`, off === true && !!w3 && !!w3.cmd && w3.cmd.clipW > 1 && w3.cut === null, w3);
     // RED CONTROL: the phone block's rules cut out of the page's sheet (this lane's style.css block) ⇒ the folded-height leg is red
     await A.front(); await toConv(A, s23, [], 390, 844, true); await show(SHAPES23.hub.item);
     const cut = await A.evalJs(`(() => { let n = 0; const walk = (sheet) => { for (let i = sheet.cssRules.length - 1; i >= 0; i--) { const r = sheet.cssRules[i]; if (r.cssRules && !r.selectorText) { walk(r); continue; } if ((r.selectorText || '').includes('[data-vc="regular"]) .chat-attn-dock')) { sheet.deleteRule(i); n++; } } }; for (const s of document.styleSheets) { try { walk(s); } catch { } } return n; })()`);
@@ -514,7 +604,7 @@ try {
   } catch (e) { fail++; console.log('  ✗ ㉓ threw: ' + (e?.message || e)); }
   lap('㉓ done');
 
-  check('the shots are written (phone 390: three shapes folded and open, the clock, the announce, the red control)', verdictOf(['phone-390-strip-hub.png', 'phone-390-strip-hub-open.png', 'phone-390-strip-q3.png', 'phone-390-strip-run.png', 'phone-390-strip-clock.png', 'phone-390-strip-announce.png', 'phone-390-strip-red-control.png', 'phone-390-strip-long-warn-open.png', 'phone-390-strip-long-always-open.png', 'phone-360-strip-long-warn-open.png', 'phone-360-strip-long-always-open.png'].every((f) => fs.existsSync(path.join(SHOTS, f)))));
+  check('the shots are written (phone 390: three shapes folded and open, the clock, the announce, the red control)', verdictOf(['phone-390-strip-hub.png', 'phone-390-strip-hub-open.png', 'phone-390-strip-q3.png', 'phone-390-strip-run.png', 'phone-390-strip-clock.png', 'phone-390-strip-announce.png', 'phone-390-strip-red-control.png', 'phone-390-strip-long-warn-open.png', 'phone-390-strip-long-always-open.png', 'phone-360-strip-long-warn-open.png', 'phone-360-strip-long-always-open.png', 'phone-390x664-strip-long-warn-open.png', 'phone-390x664-strip-long-warn-doors-above.png', 'phone-390x664-notices-open.png', 'phone-390x844-notices-open.png', 'phone-360x800-notices-open.png', 'phone-360x800-notices-open-red-control.png'].every((f) => fs.existsSync(path.join(SHOTS, f)))));
   check('no page error', pageErrors.length === 0, pageErrors.slice(0, 5));
 } catch (e) { fail++; console.log('  ✗ threw: ' + (e?.stack || e)); }
 

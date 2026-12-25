@@ -187,6 +187,7 @@ export class NeedsCards {
     try { this._hidMO?.disconnect(); } catch { }
     try { this._dockRO?.disconnect(); } catch { }
     try { this._shortRO?.disconnect(); } catch { }
+    try { this._cutRO?.disconnect(); } catch { }
     // the OPENED strip's own observers (its place's ResizeObserver, its column's MutationObserver) end with the view too — a window
     // closed or a view replaced while the strip stood open (the .400 closure: law c, no observer outlives its window)
     try { const d = this.view?._attnDock; if (d && (d._cadRO || d._cadMO)) this._dockOver(d, false); } catch { }
@@ -466,6 +467,7 @@ export class NeedsCards {
     if (!dock || !this.app.foryouRows) return; // (THE row is the panel's — the strip waits for it, as the cards do)
     const list = Array.isArray(waiting) ? waiting : [];
     const d = dockOf(list, t);
+    this._dockIds = list.map((e) => e.item.id); // what the strip holds (its head counts them, its door lists them): _dockFold
     const rows = this._dockBuild(dock);
     const cur = rows.querySelector(':scope > .ut-item');
     const kept = cur && boxInUse(cur.querySelector('.ut-reply')) ? cur.dataset.id : null;
@@ -507,6 +509,7 @@ export class NeedsCards {
     // what appeared under the pointer answers nothing for ARM_MS (the press arm) — a new key, AND (r14, the belt: the r13
     // acceptance's age tick rebuilt the Allow and left it unstamped ⇒ «just-moved» for ever) any patch that made a button
     const made = [...rows.querySelectorAll('button')].some((b) => !had.has(b));
+    if (sig !== this._dockSig || made) this._dockCut(dock); // (before the arm: its words are a line, and what moves after the arm answers nothing)
     if (sig !== this._dockSig || made) { this._dockSig = sig; this.app.foryouRows?.arm?.(dock); }
   }
 
@@ -558,12 +561,13 @@ export class NeedsCards {
     // Round 3 (Q2 — the clock beside «View» was a dead zone: it is no row's child): folded, NOTHING on the row is skipped.
     // B-16a9: a SHORT view's strip is that row too (`cad-short`, _dockShort) — the same press, the same arm
     dock.addEventListener('click', (ev) => {
-      if ((!this.app.isMobile && !dock.classList.contains('cad-short')) || ev.target.closest('.cad-all')) return;
       const open = dock.classList.contains('cad-open'), head = ev.target.closest('.cad-head');
+      if ((!this.app.isMobile && !dock.classList.contains('cad-short')) || (!open && ev.target.closest('.cad-all'))) return;
       // round 2 (P1 — measured: «View»'s point was the first chip's, or ✕'s, 150 ms after the tap; only the Allows were armed):
       // what the open put under the finger answers nothing for ARM_MS — EVERY button of the opened item (its chips, ✓, ✕, Deny,
-      // Reply, ⤢, the Allows), the accordion's rule (_create) and its words
-      if (open && !head && dock._openedAt != null && ev.target.closest('.cad-rows button')) {
+      // Reply, ⤢, the Allows), the accordion's rule (_create) and its words. Row B-60d4: and the two doors, which stand under a run
+      // card's answers on a phone (style.css), where «View» and «All» were
+      if (open && !head && dock._openedAt != null && ev.target.closest('.cad-rows button, .cad-jump, .cad-all')) {
         if (pressVerdict({ since: dock._openedAt, now: performance.now() }).ok) { dock._openedAt = null; return; }
         ev.stopPropagation(); ev.preventDefault();
         showToast(t('That button moved under the pointer just now — read it, then press it again'));
@@ -601,6 +605,8 @@ export class NeedsCards {
     // there): THE ONE ROAD of a strip that changes size — it grew, shrank, went, re-wrapped — is this observer: the announce's
     // stack and the toasts stand clear of it at once (foryouRows.chromeMoved — one move a frame, however many strips)
     if (typeof ResizeObserver === 'function') (this._dockRO = new ResizeObserver(() => { const v = this.view; if (v._pinned && !v._disposed) v._scrollToBottom?.(); this.app.foryouRows?.chromeMoved?.(); })).observe(dock);
+    // …and its width decides whether the command is cut there (_dockCut: a frame later, never inside the observer whose size it can change)
+    if (typeof ResizeObserver === 'function') (this._cutRO = new ResizeObserver(() => { if (!this._cutRaf) this._cutRaf = requestAnimationFrame(() => { this._cutRaf = 0; if (!this.view._disposed) this._dockCut(dock); }); })).observe(dock);
     // B-16a9 (int361 on the .373 cut, the duo's flat 951×585 boot under the runner's DejaVu: the one-column strip's two lines left ONE
     // message in a 400-px window): A SHORT VIEW'S STRIP IS THE PHONE'S ONE ROW — the head and the newest item's question on one
     // line, «View» and the door to all of them; a press opens THAT item in place (_dockFold, as on the phone). Read from the
@@ -685,6 +691,10 @@ export class NeedsCards {
     const head = dock.querySelector(':scope > .cad-head'), look = dock.querySelector(':scope > .cad-look');
     if (head && head.getAttribute('role') === 'button') head.setAttribute('aria-expanded', String(open));
     if (look) look.setAttribute('aria-expanded', String(open));
+    // THE PERSON OPENED THIS STRIP (its only callers with `open` are a press and a key on it): the arrival notices of every item it holds
+    // go — they lay over the head that counts these items. Not at the folded strip's mere showing; one that arrives later comes
+    if (open && !was) this.app.foryouRows?.letGo?.(this._dockIds || []);
+    if (open) this._dockCut(dock);
     if (open) { dock.scrollTop = 0; dock._openedAt = performance.now(); this.app.foryouRows?.arm?.(dock); } else dock._openedAt = null;
   }
 
@@ -724,6 +734,15 @@ export class NeedsCards {
         dock._cadMO.observe(host, { childList: true });
       }
     }
+  }
+
+  /** row B-60d4: IS THE COMMAND CUT ON THE STRIP? It is clamped there (three lines on a phone, one line elsewhere), so its end can be missing; a command
+   *  that may be cut carries «The command is cut — its card holds the whole» (user-todos-row stripGistHtml `ut-run-may-cut`), and the words go where
+   *  the strip draws the whole of it (`cad-cmd-whole`). Read when the item is opened, when another one is drawn and when the strip's size
+   *  changed; a short command carries no such words and is never measured. */
+  _dockCut(dock) {
+    const may = dock.querySelector(':scope > .cad-rows .ut-run-may-cut'), cmd = may && dock.querySelector(':scope > .cad-rows .ut-run > .ut-run-cmd');
+    dock.classList.toggle('cad-cmd-whole', !!cmd && cmd.clientWidth > 0 && cmd.scrollWidth <= cmd.clientWidth + 1 && cmd.scrollHeight < cmd.clientHeight + 8);
   }
 
   /** The open item's detail, open (THE tray's renderer — the row's own fold, its links live). */

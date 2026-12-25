@@ -5994,7 +5994,8 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
    rule) and scrolls inside, so every line above the answers pushes them towards its edge: at 360 px the clock's sentence took
    two lines and the age a third, and beside a command of three lines an answer stood under the edge. The clock stands in the head's
    lines, short, as on the folded row (a late ask keeps its own sentence: it says what an Allow does now); a run card's age stands
-   after its answers */
+   after its answers, and the row of the two doors under them (the arm of an opened item covers both: they stand where «View» was) */
+html:is([data-vc="compact"], [data-vc="regular"]) .chat-attn-dock.cad-open:has(> .cad-rows .ut-run) > :is(.cad-jump, .cad-all) { order: 4; }
 html:is([data-vc="compact"], [data-vc="regular"]) .chat-attn-dock.cad-open > .cad-clock:not([hidden], [data-state="late"]) { display: inline; flex: none; align-self: center; white-space: nowrap; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 html:is([data-vc="compact"], [data-vc="regular"]) .chat-attn-dock.cad-open > .cad-clock.ut-deadline-warn { color: var(--warn-text); font-weight: 600; }
 html:is([data-vc="compact"], [data-vc="regular"]) .chat-attn-dock.cad-open .cad-rows .ut-item > .ut-body > .ut-deadline:not([data-state="late"]) { display: none; }
