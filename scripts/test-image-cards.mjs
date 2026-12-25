@@ -800,10 +800,12 @@ console.log('— B-f15b: a picture\'s sides are read where its bytes are, and it
     'a JPEG whose header lies 120 KB deep': [jpeg(640, 481, seg(0xe2, new Array(60000).fill(1)), seg(0xe2, new Array(60000).fill(1))), '640x481'],
     'a JPEG with fill bytes': [[...jpeg(640, 480).slice(0, 2), 0xff, 0xff, ...jpeg(640, 480).slice(2)], '640x480'],
     'a camera\'s JPEG, on its side (6, Intel)': [turned(6, true), '300x400'], '…(8, Motorola)': [turned(8, false), '300x400'], '…(5)': [turned(5, true), '300x400'], 'one that stands on its head (3)': [turned(3, false), '400x300'], 'one that says it stands right (1)': [turned(1, true), '400x300'],
+    'one on its side behind a marker with no length': [[...turned(6, true).slice(0, 2), 0xff, 0x01, ...turned(6, true).slice(2)], '300x400'], 'one that says its turn behind the frame header': [[...jpeg(400, 300).slice(0, -8), ...seg(0xe1, [...asc('Exif\0\0'), ...exif(6)]), 0xff, 0xda, 0, 2, 1, 2], '300x400'],
     'a WebP (VP8X)': [webp('VP8X', [0, 0, 0, 0, ...l16(799), 0, ...l16(599), 0]), '800x600'],
     'a PNG that says it stands right (a screenshot of a Mac)': [png(900, 500, chunk('eXIf', exif(1, false))), '900x500'],
   };
   const NOT = {
+    'a PNG whose data is not reached': [...png(1280, 720).slice(0, 33), ...chunk('iCCP', new Array(270000).fill(0)), ...chunk('IDAT', [1])],
     'a PNG that says a turn': png(900, 500, chunk('eXIf', exif(6, false))), 'a WebP that carries EXIF (it stands at the end)': webp('VP8X', [0x08, 0, 0, 0, ...l16(799), 0, ...l16(599), 0]),
     'a side of 0': png(0, 720), 'a side past any picture': png(70000, 10), 'an SVG': asc('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"></svg>'), 'a cut header': png(1280, 720).slice(0, 20), 'nothing': [],
     'a header deeper than is looked': jpeg(640, 480, ...new Array(5).fill(seg(0xe2, new Array(60000).fill(1)))),
@@ -813,10 +815,28 @@ console.log('— B-f15b: a picture\'s sides are read where its bytes are, and it
   const r = readAll(RS);
   ok(`the sides a picture is drawn with, out of its base64 text: ${Object.keys(SEEN).length} kinds read`, r.seen.length === 0, r.seen);
   ok(`…and ${Object.keys(NOT).length} that are not known answer null, never a guess`, r.not.length === 0 && [undefined, null, 42, 'not base64 ÿ'].every((x) => RS.drawnSidesOfBase64(x) === null), r.not);
-  ok('…the same bytes, read ahead or at the places asked: every head answers both roads alike', [...Object.values(SEEN).map(([a]) => a), ...Object.values(NOT)].every((a) => { const head = RS.headOfBase64(b64(a)) || [], kind = RS.sniffImage(head), s = kind ? RS.sidesOf(head, kind) : null, d = RS.drawnSidesOfBase64(b64(a)); return !s || !d || J([d.w, d.h].sort()) === J([s.width, s.height].sort()); }));
+  const ahead = (a) => { const head = RS.headOfBase64(b64(a), 1 << 20), s = RS.sidesOf(head, RS.sniffImage(head)); return s && J([s.width, s.height].sort()); };
+  const apart = Object.entries(SEEN).filter(([, [a]]) => { const d = RS.drawnSidesOfBase64(b64(a)); return !d || ahead(a) !== J([d.w, d.h].sort()); }).map(([k]) => k);
+  ok('…the same bytes, read ahead (the door of a picture that is handed) or at the places asked: both roads give each of them the same two sides', apart.length === 0, apart);
   const M = mutantCopies('image-cards-f15b', REPO), src = read(RULE);
-  const noTurn = readAll(M.load(RULE, anchored(src, "return turn >= 5 ? { w: s.height, h: s.width } : ", 'return ', 'RED: a camera\'s turn not read'), 'f15b-no-turn'));
-  ok('RED (the turn a camera says is not read): a picture on its side gets the room of one that lies', noTurn.seen.length === 3, noTurn.seen);
+  // THE WALK ENDS WHATEVER THE BYTES ARE. A tool's result is written by whoever wrote the tool, and the hub reads these bytes on its loop: a character that
+  // is not base64 in a segment's length made the step stand still or go back (this unit's own reader found it). Every read is counted in a copy that throws past a bound
+  const counting = (from, name) => M.load(RULE, anchored(from, '    byte: (i) => { const r = i % 3,', '    byte: (i) => { if (++globalThis.__f15bReads > 200000) throw new Error(\'no end\'); const r = i % 3,', 'every read counted'), name);
+  const readsOf = (rule, text) => { globalThis.__f15bReads = 0; try { const s = rule.drawnSidesOfBase64(text); return { said: say(s), reads: globalThis.__f15bReads }; } catch (e) { return { said: String(e.message), reads: globalThis.__f15bReads }; } };
+  const C = counting(src, 'f15b-counted'), STILL = ['/9j/4AAC/+E*/gAA', '/9j/4AAC/+E=/gAA', '/9j/4AAC/+E_/gAA', '/9j/4AAC/+E\n/gAA', '/9j/4AAC/+E*/QAA'];
+  const still = STILL.map((x) => readsOf(C, x)), noGuard = counting(anchored(anchored(src, ' || len < 2) break; ', ') break; ', 'RED: any length is a step'), 'k < JPEG_STEPS && at(h, i) === 0xff', 'at(h, i) === 0xff', 'RED: no bound on the steps'), 'f15b-no-guard');
+  ok('a JPEG with one wrong character in a length ends, and is not known — RED (the guard and the bound away): it never ends', still.every((x) => x.said === null && x.reads < 200) && STILL.slice(0, 4).every((x) => readsOf(noGuard, x).said === 'no end'), { still, red: STILL.map((x) => readsOf(noGuard, x)) });
+  const many = [0xff, 0xd8, ...new Array(87000).fill([0xff, 0xe2, 0, 2]).flat()], fill = [0xff, 0xd8, 0xff, ...new Array(300000).fill(0xff)], chunks = [0x89, ...asc('PNG\r\n\x1a\n'), ...chunk('IHDR', [...b32(9), ...b32(9), 8, 6, 0, 0, 0]), ...new Array(20000).fill(chunk('tEXt', [])).flat()];
+  const cost = Object.fromEntries(Object.entries({ 'a screenshot': SEEN['a PNG'][0], 'a camera\'s': turned(6, true), 'a JPEG of nothing but small segments': many, 'one of fill bytes': fill, 'a PNG of small chunks': chunks }).map(([k, a]) => [k, readsOf(C, b64(a)).reads]));
+  ok(`what it costs on the hub's loop, in characters read twice over: ${Object.entries(cost).map(([k, n]) => `${k} ${n}`).join(', ')} — whatever the picture's length`, cost['a screenshot'] < 100 && cost['a camera\'s'] < 200 && Object.values(cost).every((n) => n < 6000), cost);
+  let seed = 7; const roll = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
+  const shotOf = (c) => { const x = b64(SEEN['a PNG'][0]); return x.slice(0, 26) + c + x.slice(27); };   // the last character that holds a bit of the width
+  const heads = Object.values(SEEN).map(([a]) => b64(a.length > 4000 ? a.slice(0, 4000) : a)), odds = [];
+  for (let i = 0; i < 3000; i++) { let x = heads[roll(heads.length)]; for (let k = 0; k <= roll(3); k++) { const p = roll(Math.min(x.length, 160)); x = x.slice(0, p) + '*=_-/A\n '[roll(8)] + x.slice(p + 1); } const o = readsOf(C, x); if (o.said === 'no end' || !(o.said === null || /^[1-9]\d*x[1-9]\d*$/.test(o.said))) odds.push([x.slice(0, 60), o]); }
+  ok('a character that is not base64 in a side itself: not known, no number made of it', ['*', '=', '-'].every((c) => readsOf(C, shotOf(c)).said === null) && readsOf(C, shotOf('E')).said === '1281x720');
+  ok('three thousand spoiled heads: each ends, with two whole sides or none', odds.length === 0, odds.slice(0, 3));
+  const noTurn = readAll(M.load(RULE, anchored(src, "return s.turn >= 5 ? { w: s.height, h: s.width } : ", 'return ', 'RED: a camera\'s turn not read'), 'f15b-no-turn'));
+  ok('RED (the turn a camera says is not read): a picture on its side gets the room of one that lies', noTurn.seen.length === 5, noTurn.seen);
   // THE TWO LIFTS: where the hub takes a picture out of a record, its sides go with it; one it cannot read carries no key at all
   const { splitToolResultContent } = require(path.join(REPO, 'src/message-manager.js')), { CodexMessageManager } = require(path.join(REPO, 'src/codex-message-manager.js'));
   const shot = b64(png(1280, 720)), lying = b64(turned(6, true)), odd = b64(asc('<svg></svg> padded so that it is long enough'));
@@ -834,9 +854,9 @@ console.log('— B-f15b: a picture\'s sides are read where its bytes are, and it
     'a Read': mk().renderToolResult(readImg('/w/a.png', { images: [im] }), {}), 'any other tool': mk().renderToolResult(block({ toolName: 'mcp__fs__read', input: { file_path: '/w/a.png' }, output: 'x', images: [im] }), {}),
     'a person\'s picture (its data: address says it, whatever the hub)': R.imageMediaHtml({ dataUrl: `data:image/png;base64,${shot}`, mediaType: 'image/png' }),
   };
-  ok('the card holds the room on every road: a Read, any other tool, a person\'s own picture', Object.values(roads).every((h) => markOf(h) === W), Object.fromEntries(Object.entries(roads).map(([k, h]) => [k, markOf(h)])));
+  ok('the card holds the room: a Read\'s, any other tool\'s, a person\'s own picture', Object.values(roads).every((h) => markOf(h) === W), Object.fromEntries(Object.entries(roads).map(([k, h]) => [k, markOf(h)])));
   const plain = R.imageMediaHtml({ path: '/w/a.png', mediaType: 'image/png', bytes: 9 });
-  ok('a picture whose sides are not known — an older hub, a look by its path, a kind that is not read — is drawn as before, no mark and no style', markOf(plain) === '' && !/style=|data-sides/.test(plain) && [{}, { w: 5 }, { w: 0, h: 5 }, { w: 1.5, h: 5 }, { w: '9" onerror="x', h: 5 }, { w: 9, h: 70000 }, null].every((sides) => R.imageMediaHtml({ path: '/w/a.png', mediaType: 'image/png', bytes: 9, sides }) === plain) && !/data-sides/.test(R.imageMediaHtml({ dataUrl: `data:image/svg+xml;base64,${odd}` })));
+  ok('a picture whose sides are not known — an older hub, a look by its path, a kind that is not read — is drawn as before, no mark and no style', markOf(plain) === '' && !/<img[^>]*(?: style=|data-sides)/.test(plain) && [{}, { w: 5 }, { w: 0, h: 5 }, { w: 1.5, h: 5 }, { w: '9" onerror="x', h: 5 }, { w: 9, h: 70000 }, null].every((sides) => R.imageMediaHtml({ path: '/w/a.png', mediaType: 'image/png', bytes: 9, sides }) === plain) && !/data-sides/.test(R.imageMediaHtml({ dataUrl: `data:image/svg+xml;base64,${odd}` })));
   // THE VIEW, at the load: another picture than the one the mark speaks of is drawn by its own size
   const cv = read('src/lib/chat-view.js'), at = cv.indexOf('  _lookLoaded(img) {\n'), body = cv.slice(cv.indexOf('\n', at), cv.indexOf('\n  }\n', at));
   const loadedOf = (b) => (sides, w, h, from = '/api/file/raw?path=x') => { const img = { dataset: { sides }, naturalWidth: w, naturalHeight: h, getAttribute: () => from }; new Function('img', b).call({}, img); return 'sides' in img.dataset; };

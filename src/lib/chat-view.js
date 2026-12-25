@@ -9653,7 +9653,7 @@ class ChatView {
     const done = () => { if (img.dataset.failedRun === g) img.dataset.failedRun = ''; };
     this._sayRoad(img, null);   // r14020 H2: both roads failed — no «file as it is now» over nothing
     const box = img.closest('.chat-media');
-    const say = (words, final = true) => { if (!mine()) return; if (final) done(); const miss = box?.querySelector('.chat-media-missing'); if (miss && words) miss.textContent = words; box?.classList.add('chat-media-broken'); this._sayRoad(img, null); };   // r14033 P1: the failed road clears the road line as it marks the card broken
+    const say = (words, final = true) => { if (!mine()) return; if (final) done(); box?.classList[final ? 'remove' : 'add']('chat-media-finding'); const miss = box?.querySelector('.chat-media-missing'); if (miss && words) miss.textContent = words; box?.classList.add('chat-media-broken'); this._sayRoad(img, null); };   // r14033 P1: the failed road clears the road line as it marks the card broken
     const base = rec.replace(/[?&]try=\d+$/, '');
     const tries = Number(img.dataset.recordTries || 0);
     fetch(rec, { cache: 'no-store' }).then(async (r) => {

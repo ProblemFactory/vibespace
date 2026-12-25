@@ -105,6 +105,23 @@ function sniffImage(head) {
 }
 
 const JPEG_SOF = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
+/** A JPEG's markers walked once, up to its scan: {width, height, turn} — its frame header's sides and the turn its EXIF says (1 … 8) — or null.
+ *  THE WALK ENDS WHATEVER THE BYTES ARE: a length under 2 is no JPEG (a byte that cannot be read counts as -1, and a step made of one would
+ *  stand still or go back), and it takes at most JPEG_STEPS steps: whoever writes a tool's result writes these bytes, and the hub reads them on its loop. */
+const JPEG_STEPS = 512;
+function jpegOf(h) {
+  let s = null, turn = 0;
+  for (let i = 2, k = 0; k < JPEG_STEPS && at(h, i) === 0xff && at(h, i + 3) >= 0; k++) {
+    const m = at(h, i + 1), len = be16(h, i + 2);
+    if (m === 0xff) { i++; continue; }                                    // a fill byte
+    if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }   // markers with no length
+    if (m === 0xd9 || m === 0xda || len < 2) break;                       // the scan begins, or no step to take
+    if (!s && JPEG_SOF.has(m)) { if (at(h, i + 8) < 0) break; s = { width: be16(h, i + 7), height: be16(h, i + 5) }; }
+    else if (!turn && m === 0xe1 && ascii(h, i + 4, 4) === 'Exif') turn = turnOf(h, i + 10, i + 2 + len);
+    i += 2 + len;
+  }
+  return s && { ...s, turn: turn || 1 };
+}
 /** {width, height} from the header, or null (the head does not reach it). */
 function sidesOf(head, kind) {
   if (kind === 'image/png') return at(head, 23) < 0 ? null : { width: be32(head, 16), height: be32(head, 20) };
@@ -116,19 +133,7 @@ function sidesOf(head, kind) {
     if (chunk === 'VP8 ' && at(head, 29) >= 0) return { width: le16(head, 26) & 0x3fff, height: le16(head, 28) & 0x3fff };
     return null;
   }
-  if (kind === 'image/jpeg') {
-    let i = 2;
-    while (at(head, i + 3) >= 0) {
-      if (at(head, i) !== 0xff) return null;
-      const m = at(head, i + 1);
-      if (m === 0xff) { i++; continue; }                                    // fill bytes
-      if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }   // markers with no length
-      if (JPEG_SOF.has(m)) return at(head, i + 8) < 0 ? null : { width: be16(head, i + 7), height: be16(head, i + 5) };
-      if (m === 0xd9 || m === 0xda) return null;                            // the scan began: no frame header before it
-      i += 2 + be16(head, i + 2);
-    }
-    return null;
-  }
+  if (kind === 'image/jpeg') { const j = jpegOf(head); return j && { width: j.width, height: j.height }; }
   return null;
 }
 
@@ -169,15 +174,19 @@ function headOfBase64(b64, bytes = HEAD_BYTES) {
 }
 /** ROW B-f15b: THE SIDES A PICTURE IS DRAWN WITH, out of the base64 text it already lies in — so that a card can keep its room before the
  *  picture is there. → {w, h} or null (not known: the card is drawn as before). Read at the places asked (4 chars → 3 bytes), nothing
- *  decoded ahead: a PNG is some twenty reads, a JPEG a few a segment, whatever the text's length; at most SIDES_BYTES deep.
+ *  decoded ahead: a PNG some dozens of reads, a JPEG a few for each of its markers (JPEG_STEPS at most), whatever the text's length, and
+ *  SIDES_BYTES deep.
  *  AS DRAWN: a camera's JPEG lies on its side and says so (EXIF orientation 5 … 8), a browser turns it: width and height change places.
- *  A PNG that says a turn, and a WebP that carries EXIF (it stands at the file's end), are not known: what a browser does with them is its own. */
+ *  A PNG that says a turn before its data, and a WebP that carries EXIF (it stands at the file's end), are not known: what a browser does with
+ *  them is its own. What this gets wrong (a density the EXIF says, a base64 with line breaks in it) the page sets right at the load. */
 const SIDES_BYTES = 256 * 1024, SIDE_MAX = 65535;
 function peekOf(b64) {
+  let spoiled = false;   // a character read that is not base64: no browser draws this picture, and no number read from it is one
   const val = (i) => { const c = i < b64.length ? b64.charCodeAt(i) : 61; return c < 128 ? B64_VAL[c] : -1; };
   return {
     length: Math.min(SIDES_BYTES, Math.floor((b64.length * 3) / 4)),
-    byte: (i) => { const r = i % 3, c = ((i - r) / 3) * 4 + r, a = val(c), b = val(c + 1); return a < 0 || b < 0 ? -1 : ((a << (2 + 2 * r)) | (b >> (4 - 2 * r))) & 0xff; },
+    byte: (i) => { const r = i % 3, c = ((i - r) / 3) * 4 + r, a = val(c), b = val(c + 1); if (a < 0 || b < 0) { spoiled = true; return -1; } return ((a << (2 + 2 * r)) | (b >> (4 - 2 * r))) & 0xff; },
+    spoiled: () => spoiled,
   };
 }
 /** The orientation an EXIF block says (its TIFF header at `t`, its end at `end`): 1 … 8, 1 where it says none. */
@@ -185,34 +194,26 @@ function turnOf(h, t, end) {
   const mark = ascii(h, t, 2), r16 = mark === 'II' ? le16 : be16, r32 = mark === 'II' ? le32 : be32;
   if ((mark !== 'II' && mark !== 'MM') || r16(h, t + 2) !== 42) return 1;
   const dir = t + r32(h, t + 4), n = Math.min(r16(h, dir), 64);
-  for (let k = 0; k < n; k++) { const e = dir + 2 + 12 * k; if (e + 12 > end || at(h, e + 11) < 0) break; if (r16(h, e) === 0x0112) { const v = r16(h, e + 8); return v >= 1 && v <= 8 ? v : 1; } }
+  for (let k = 0; k < n; k++) { const e = dir + 2 + 12 * k; if (e + 12 > end || at(h, e + 11) < 0) break; if (r16(h, e) === 0x0112) { const v = r16(h, e + 2) === 3 ? r16(h, e + 8) : 1; return v >= 1 && v <= 8 ? v : 1; } }
   return 1;
 }
-/** …the turn of a JPEG (its APP1 segment before the frame header) or of a PNG (its eXIf chunk before the data) */
-function turnIn(h, kind) {
-  if (kind === 'image/jpeg') for (let i = 2; at(h, i + 3) >= 0 && at(h, i) === 0xff;) {
-    const m = at(h, i + 1), len = be16(h, i + 2);
-    if (m === 0xff) { i++; continue; }   // fill bytes
-    if (JPEG_SOF.has(m) || m === 0xda || m === 0xd9 || len < 2) break;
-    if (m === 0xe1 && ascii(h, i + 4, 4) === 'Exif') return turnOf(h, i + 10, i + 2 + len);
-    i += 2 + len;
-  }
-  if (kind === 'image/png') for (let i = 8, k = 0; at(h, i + 7) >= 0 && k < 64; k++) {
+/** …and the turn a PNG says before its data (its eXIf chunk): 0 where its data was not reached */
+function pngTurn(h) {
+  for (let i = 8, k = 0; at(h, i + 7) >= 0 && k < 64; k++) {
     const len = be32(h, i), type = ascii(h, i + 4, 4);
-    if (type === 'IDAT') break;
+    if (type === 'IDAT') return 1;
     if (type === 'eXIf') return turnOf(h, i + 8, i + 8 + len);
     i += 12 + len;
   }
-  return 1;
+  return 0;
 }
 function drawnSidesOfBase64(b64) {
   if (typeof b64 !== 'string' || !b64) return null;
-  const h = peekOf(b64), kind = sniffImage(h), s = ACCEPTED.includes(kind) ? sidesOf(h, kind) : null;
+  const h = peekOf(b64), kind = sniffImage(h), s = kind === 'image/jpeg' ? jpegOf(h) : ACCEPTED.includes(kind) ? sidesOf(h, kind) : null;
   if (!s || !(s.width > 0 && s.height > 0 && s.width <= SIDE_MAX && s.height <= SIDE_MAX)) return null;
   if (kind === 'image/webp' && ascii(h, 12, 4) === 'VP8X' && (at(h, 20) & 0x08)) return null;
-  const turn = turnIn(h, kind);
-  if (turn > 1 && kind === 'image/png') return null;
-  return turn >= 5 ? { w: s.height, h: s.width } : { w: s.width, h: s.height };
+  if ((kind === 'image/png' && pngTurn(h) !== 1) || h.spoiled()) return null;
+  return s.turn >= 5 ? { w: s.height, h: s.width } : { w: s.width, h: s.height };
 }
 /** The bytes a base64 text holds, from its length (its padding counted). */
 function bytesOfBase64(b64) {
