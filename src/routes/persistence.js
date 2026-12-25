@@ -1249,14 +1249,14 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   }
   /** row B-ea64: WHAT A PERSON SAVED WITH A CONVERSATION GOES ON WITH IT, through the same store and broadcast (PURE src/stated-picks.js savedInto). `from`, `to` = the two keys,
    *  `at` = when the id changed: the act's time, so a page's press for the new one made after it stands, though the list was held then and is written later. `stays` (row B-560b: the window keeps `from`): each setting is as old
-   *  there as it is here, for the carry is nobody's act: a press made for either of the two and heard after it, late, is the newer word. → {n: what went, as counts, config: the settings it took} · null (the list is HELD unread: ask again) */
+   *  there as it is here, for the carry is nobody's act: a press made for either of the two and heard after it, late, is the newer word. `had`, `hadAt` (row B-69d0): `from`'s settings as they stood when `to` began, and that moment: no setting of theirs is younger than it. → {n: what went, as counts, config: the settings it took} · null (the list is HELD unread: ask again) */
   router.carrySaved = (from, to, opts = {}) => {
     let cur; try { cur = readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }
     const gave = (r) => (r ? { n: r.n, config: r.config } : { n: null, config: {} });
     if (_savedIds && Number.isInteger(opts.n)) try { return gave(followNow({ upTo: opts.n, own: { ...opts, from: String(from || ''), to: String(to || '') } })); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }   // (a file that appeared at this write, and cannot be read: held from here on)
-    const when = whenOf(opts.at), r = require('../stated-picks.js').savedInto(cur, String(from || ''), String(to || ''), { ...opts, emptied: emptiedAfter(String(to || ''), when, cur) }), how = actAt(when);
-    if (r && opts.stays) { const facts = _userStateFacts.draft(), slot = (item, field) => UO.slotOf({ key: 'sessionConfigs', item: String(item), field }, false); how.writers = new Map(Object.keys(r.config).map((f) => [slot(to, f), UO.factAt(facts, slot(from, f)) || { page: null, counter: 0, t: 0 }])); }   // (no act on it is remembered: older than any)
-    if (!opts.stays) how.writers = cameBy(_userStateFacts.draft(), String(from), String(to), r ? r.config : {}, when, r ? { ...cur, ...r.state } : cur);
+    const when = whenOf(opts.at), last = opts.had && opts.hadAt > 0 ? whenOf(opts.hadAt) : Infinity, r = require('../stated-picks.js').savedInto(cur, String(from || ''), String(to || ''), { ...opts, emptied: emptiedAfter(String(to || ''), when, cur) }), how = actAt(when);
+    if (r && opts.stays) { const facts = _userStateFacts.draft(), slot = (item, field) => UO.slotOf({ key: 'sessionConfigs', item: String(item), field }, false), act = (f) => { const a = UO.factAt(facts, slot(from, f)) || { page: null, counter: 0, t: 0 }; return a.t > last ? { page: null, counter: 0, t: last } : a; }; how.writers = new Map(Object.keys(r.config).map((f) => [slot(to, f), act(f)])); }   // (no act on it is remembered: older than any)
+    if (!opts.stays) how.writers = cameBy(_userStateFacts.draft(), String(from), String(to), r ? r.config : {}, Number.isFinite(when) ? Math.min(when, last) : when, r ? { ...cur, ...r.state } : cur);
     if (r || (how.writers && how.writers.size)) writeUserState({ ...cur, ...(r ? r.state : {}) }, how);
     return gave(r);
   };

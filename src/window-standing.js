@@ -24,6 +24,7 @@
 // which terminals this is about, the fact itself, and what carries a window's name (the words are below, above windowSince): they stand beside a session's keys, for a machine's agent holds that file and not this one
 const { standsFor, nobodyOf, goneOn, windowNames } = require('./window-reach.js');
 const { runValuesOf, savedPicksOf } = require('./resume-continuity.js');
+const { stoodBack } = require('./stated-picks.js');
 
 /** when its lock is looked at after a call that names another conversation, counted from that call: one chain a window */
 const LOOKS_MS = Object.freeze([50, 250, 1000, 5000, 15000, 60000]);
@@ -50,8 +51,8 @@ const heldIdOf = (s) => (s && (s.claudeSessionId || s.backendSessionId)) || null
 /** THE FACT AS A RECORD HOLDS IT, or null */
 function nobodyKept(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = (v) => (idOk(v) ? v : null);
-  return { was: id(raw.was), named: id(raw.named), begun: raw.begun === true, older: raw.older === true, gives: id(raw.gives), waits: raw.waits === true, since: Number(raw.since) > 0 ? Number(raw.since) : 0, left: raw.left === true, why: WHY.includes(raw.why) ? raw.why : null, ...(raw.before && typeof raw.before === 'object' ? { before: { at: Number(raw.before.at) || null, older: raw.before.older === true } } : {}), ...(raw.fresh === true ? { fresh: true } : {}), ...(raw.first === true ? { first: true } : {}), ...(Array.isArray(raw.ran) && raw.ran.some(ranOk) ? { ran: raw.ran.filter(ranOk).slice(-RAN_MAX) } : {}) };
+  const id = (v) => (idOk(v) ? v : null), stood = id(raw.gives) ? stoodBack(raw.stood) : null;
+  return { was: id(raw.was), named: id(raw.named), begun: raw.begun === true, older: raw.older === true, gives: id(raw.gives), ...(stood ? { stood } : {}), waits: raw.waits === true, since: Number(raw.since) > 0 ? Number(raw.since) : 0, left: raw.left === true, why: WHY.includes(raw.why) ? raw.why : null, ...(raw.before && typeof raw.before === 'object' ? { before: { at: Number(raw.before.at) || null, older: raw.before.older === true } } : {}), ...(raw.fresh === true ? { fresh: true } : {}), ...(raw.first === true ? { first: true } : {}), ...(Array.isArray(raw.ran) && raw.ran.some(ranOk) ? { ran: raw.ran.filter(ranOk).slice(-RAN_MAX) } : {}) };
 }
 /** what a window may have run, or was known by (`webui:<its id>`): a name a person's exception may stand under */
 const ranOk = (v) => typeof v === 'string' && idOk(v.replace(/^webui:/, ''));
@@ -172,6 +173,8 @@ const agentTokenOf = (req, { body = true } = {}) => String((req.headers && req.h
 
 /** WHAT A WINDOW THAT IS NOBODY MAY STILL ASK BY ITS TOKEN, a closed list; each of them answers for a window that is nobody by itself. All else is refused at the one gate
  *  (src/server/window-standing.js gate), whatever its path begins with: the token names the window, never the path */
+/** …and the two of them that say somebody spoke to the conversation the call names: a message is sent to it, or its answer ends (row B-69d0) */
+const SPEAKS = Object.freeze(['/api/agent/prompt-context', '/api/agent/stop-check']);
 const OPEN_PATHS = Object.freeze(['/api/agent/task-context', '/api/agent/prompt-context', '/api/agent/prompt-context/carried', '/api/agent/stop-check', '/api/agent/sign-in-notice', '/api/editor/open']);
 /** …AND WHAT ITS AGENT IS TOLD, by what the window stands at. `code`: what a refused tool answers with */
 const SENTENCE = Object.freeze({
@@ -185,9 +188,11 @@ const SENTENCE = Object.freeze({
 const OUT_WHY = Object.freeze({ vault_locked: 'locked', too_many: 'full', store_owed: 'unread', store_unreadable: 'unread', grants_unread: 'unread', vault_use_marks_unread: 'unread' });
 /** …as a record holds it → a list, or null */
 const fullBack = (f) => (f && typeof f.kind === 'string' && f.kind ? { kind: f.kind.slice(0, 40), name: typeof f.name === 'string' ? f.name.slice(0, 200) : '' } : null);
-/** …and what is known of such a one: `gives`: a branch of another one that waited, whose saved settings it takes · `spoken`: somebody has spoken to it · `saved`: how it runs and who pays for it is saved with it (src/server/window-standing.js owedGoes), and which mode, effort and account VibeSpace wrote there:
+/** …and what is known of such a one: `gives`: whose saved settings it takes, and `stood`: those settings as it began (row B-69d0, stated-picks asBegan) · `spoken`: somebody has spoken to it · `saved`: how it runs and who pays for it is saved with it (src/server/window-standing.js owedGoes), and which mode, effort and account VibeSpace wrote there:
  *  the note its window compares with at a Restart, once it has taken it (resume-continuity savedPicksOf) */
-const owedMarks = (o) => { const saved = savedPicksOf(o && o.saved); return { ...(o && idOk(o.gives) ? { gives: o.gives } : {}), ...(o && o.spoken === true ? { spoken: true } : {}), ...(saved ? { saved } : {}) }; };
+const owedMarks = (o) => { const saved = savedPicksOf(o && o.saved), stood = o && idOk(o.gives) ? stoodBack(o.stood) : null; return { ...(o && idOk(o.gives) ? { gives: o.gives } : {}), ...(stood ? { stood } : {}), ...(o && o.spoken === true ? { spoken: true } : {}), ...(saved ? { saved } : {}) }; };
+/** …as its record takes it: that how it runs is saved, once that list is on disk (`landing`: not yet), and never that its carry waits (`asked`): that is one hub's memory, as the carry is */
+const outOwedKept = (list) => list && list.map(({ landing = false, asked: _waits, saved, ...o }) => ({ ...o, ...(saved && !landing ? { saved } : {}) }));
 const outOwedBack = (raw) => { const l = (Array.isArray(raw) ? raw : []).filter((o) => o && idOk(o.id)).slice(-RAN_MAX).map((o) => ({ id: o.id, kind: o.kind === 'branch' ? 'branch' : 'clear', after: (Array.isArray(o.after) ? o.after : []).filter(ranOk).slice(-RAN_MAX - 1), why: ['locked', 'unread', 'full'].includes(o.why) ? o.why : 'list', ...(fullBack(o.full) ? { full: fullBack(o.full) } : {}), ...owedMarks(o) })); return l.length ? l : null; };
 const OUT_LOCKED = i18nKey('“{name}” cannot be opened yet. You left the conversation before it out of a stored secret, and VibeSpace can save that for this one only while the vault is unlocked. Unlock the vault (Unlock… at the top of the page), then open it again.');
 const OUT_UNREAD = i18nKey('“{name}” cannot be opened yet: VibeSpace cannot read right now what the conversation before it is left out of. Try again in a moment.');
@@ -302,4 +307,4 @@ function wentOn(s, listing = () => []) {
   return { was, hand };
 }
 
-module.exports = { LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, owedMarks, windowKeys, leftOutRefusal, typedBack, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, windowSince, windowScope, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SENTENCE, standsAt, standsFor, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };
+module.exports = { LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, typedBack, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, windowSince, windowScope, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };

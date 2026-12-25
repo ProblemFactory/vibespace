@@ -345,7 +345,7 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   const noted = r && typeof r.byKey === 'boolean' ? r.byKey : null, asked = noted === null && typeof keyOpened === 'function' ? keyOpened() : null, byKey = noted !== null ? noted : typeof asked === 'boolean' ? asked : null;
   if (data.extraArgs && byKey !== false) { out.extraArgs = undefined; from.args = byKey ? 'key' : 'not-known'; }
   const left = r ? r.argsLeft === true && from.permission === 'run' : (met && (met.saysMode || met.argsLeft)) || argsLeft === true;
-  return { data: out, effortOrigin, nameExplicit, from, byKey, loginSaid, putOff: from.account === 'stands-in' ? now.account : '', opened: r ? r.opened || null : null, owes: r ? r.owes || null : null, takes: (then && then.takes) || null, unheard: unheard ? { was: then.was } : null, ...(left ? { argsLeft: left } : {}) };
+  return { data: out, effortOrigin, nameExplicit, from, byKey, loginSaid, putOff: from.account === 'stands-in' ? now.account : '', opened: r ? r.opened || null : null, owes: r ? r.owes || null : null, takes: (then && then.takes) || null, stood: (then && then.takes && then.stood) || null, unheard: unheard ? { was: then.was } : null, ...(left ? { argsLeft: left } : {}) };
 }
 
 /** A START OF A CONVERSATION NOBODY HAD SPOKEN TO YET (rows B-ea64, B-0848: its run's note names whose settings it was to take, `takes`): `saved` = what is saved with that one, laid under the create, for its own
@@ -358,7 +358,7 @@ function takenStart(data, saved, { restarts = false, branch = false, keyed = fal
   const out = {}, c = saved && typeof saved === 'object' ? saved : {}, blank = (v) => v === undefined || v === null || v === '', hint = data.spawnOriginHint || {};
   for (const k of branch ? ['model'] : TAKEN_KEYS) if (blank(data[k]) && !blank(c[k])) out[k] = c[k];
   if (!restarts && !blank(c.effort) && blank(data.effort)) out.effort = c.effort;
-  if (!restarts && !branch && !keyed && !blank(c.permission) && (blank(data.permissionMode) || hint.permission !== 'chosen')) out.permissionMode = c.permission;
+  if (!restarts && !branch && !keyed && !blank(c.permission) && (blank(data.permissionMode) || (hint.permission !== 'chosen' && blank((data.savedPicks || {}).permission)))) out.permissionMode = c.permission;   // (one saved with this conversation itself is a person's word for it, whoever asks for the start)
   if (!restarts && !branch && paid && blank(data.accountId)) out.accountId = paid;
   const picked = ['model', 'effort'].filter((k) => k in out);
   if (picked.length) out.spawnOriginHint = { ...hint, ...Object.fromEntries(picked.map((k) => [k, 'chosen'])) };

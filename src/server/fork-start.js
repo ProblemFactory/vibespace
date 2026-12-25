@@ -98,7 +98,7 @@ async function payerOf({ backend = 'claude', resumeId, hostId = null } = {}, { a
   if (!accounts || !harness || !harness.creds) return null;
   const OPS = require('./conversation-ops.js'), cid = String(resumeId || ''); let saved = '', noted = ''; try { const c = OPS.savedWith(`${backend}:${cid}`); saved = pickedAccountOf(c); noted = ranAccountOf(c); } catch { return null; }
   const is = runningOf(activeSessions, backend, cid), { live } = is; if (!saved && !live && is.unread) return { id: '', saved: false, gone: false, on: null, name: '', pool: false, unread: true, ...(is.lost ? { lost: is.lost } : {}) };
-  const due = saved || live ? null : await OPS.takesOf(activeSessions, backend, cid); if (due && due.paid) try { if (pickedAccountOf(OPS.savedWith(`${backend}:${due.from}`)) === due.paid) saved = due.paid; } catch { return null; }   // (nobody had spoken to it: what was picked for the one before it is its own, row B-0848)
+  const due = saved || live ? null : await OPS.takesOf(activeSessions, backend, cid); if (due && due.paid) try { if (pickedAccountOf(due.stood ? due.stood.saved : OPS.savedWith(`${backend}:${due.from}`)) === due.paid) saved = due.paid; } catch { return null; }   // (nobody had spoken to it: what was picked for the one before it is its own, row B-0848)
   let id = saved || (live ? word(live._accountId) || (live._valuesNotKnown === true ? '' : 'subscription') : noted || await lastOf(backend, cid, is, { hostId, harness, accounts, due }));
   // (an accounts list that cannot be read calls nobody removed, and names no default)
   const unread = typeof accounts.held === 'function' && !!accounts.held(), gone = !saved && removedNow(id, backend, accounts);
@@ -147,7 +147,7 @@ function argsOf(ask, saved, { live, run, unread }, backend, id, { fence, asks })
 async function branchOf(ask, { activeSessions, adapter = null, harness = null, accounts = null } = {}) {
   const backend = ask.backend || 'claude', id = String(ask.resumeId || '');
   const OPS = require('./conversation-ops.js'), { live, run, unread } = runningOf(activeSessions, backend, id), due = live ? null : await OPS.takesOf(activeSessions, backend, id), before = due && due.from;   // (row B-0848: ended before anybody spoke to it, it keeps what the one before it in its terminal does)
-  let saved = null; try { const own = OPS.savedWith(`${backend}:${id}`) || {}; saved = before ? startsBy(own, OPS.savedWith(`${backend}:${before}`)) : own; } catch (e) { return { ok: false, code: (e && e.code) || 'store_unread', message: UNREAD, i18n: { key: UNREAD } }; }
+  let saved = null; try { const own = OPS.savedWith(`${backend}:${id}`) || {}; saved = before ? startsBy(own, due.stood ? due.stood.saved : OPS.savedWith(`${backend}:${before}`)) : own; } catch (e) { return { ok: false, code: (e && e.code) || 'store_unread', message: UNREAD, i18n: { key: UNREAD } }; }
   const SP = (harness && harness.spawn) || {}, today = word(ask.permissionMode);
   const less = argsOf(ask, saved, { live, run, unread }, backend, id, { fence: fenceAt(adapter, ask.hostId), asks: SP.strictestPermission }), laid = adapter && typeof adapter.modeOfArgs === 'function' ? adapter.modeOfArgs(less.words) : { mode: null, settings: false };
   const own = () => ownModeOf({ harness, backend, hostId: ask.hostId, cwd: ask.cwd, settings: laid.settings });

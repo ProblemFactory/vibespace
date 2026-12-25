@@ -556,10 +556,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           }
           // rows B-ea64 / B-0848: A CONVERSATION NOBODY HAD SPOKEN TO YET, begun in a terminal after another one, has nothing saved with it: how the one before it was saved to run is saved with it from its first word on. Started
           // again before one (a Restart, a Resume by any door, after this hub or its computer was started again too) it starts so, and has it saved then (below). Where that list cannot be read nothing is started: it might start wider
-          const due = data.resume && data.resumeId && !data.fork && !data.keeperSid ? (carry && carry.takes ? { from: carry.takes, paid: '' } : await OPS.takesOf(activeSessions, backend, String(data.resumeId))) : null, takes = due && due.from;
+          const due = data.resume && data.resumeId && !data.fork && !data.keeperSid ? (carry && carry.takes ? { from: carry.takes, stood: STATED.stoodBack(carry.stood), paid: '' } : await OPS.takesOf(activeSessions, backend, String(data.resumeId))) : null, takes = due && due.from;
           let from = null, laidHere = false;
           if (takes) {
-            try { from = OPS.savedWith(`${backend}:${takes}`); }
+            try { from = due.stood ? due.stood.saved : OPS.savedWith(`${backend}:${takes}`); }   // (row B-69d0: as that one stood when this one began)
             catch (e) { const words = i18nKey('The settings this conversation is to start with cannot be read right now, so nothing was started. Try again in a moment.'); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: (e && e.code) || 'store_unread', resumeId: data.resumeId, i18n: { key: words }, message: words })); break; }
             const named = !!data.accountId;
             Object.assign(data, onlyModels(takenStart(data, from, { restarts: !!carry, keyed: !!ws && ws._byKey === true, paid: due.paid })));
@@ -2357,7 +2357,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const paysNow = session._accountId || (session._valuesNotKnown === true ? '' : 'subscription'), keptOn = asks && paysNow && (paysNow === asks.account || (session._poolMark && session._poolMark.pool === asks.account)) ? paysNow : '';
           const kept = !asks || (keptOn && !OPS.keepAccount(session, itsKey, keptOn, asks.at)) ? null : keptOn;
           if (carry && carry.unheard && session._savedAtStart) session._savedAtStart = { ...session._savedAtStart, was: carry.unheard.was };
-          if (takes) OPS.takesSaved(id, session, takes);   // row B-ea64: nobody had spoken to it yet: how the one before it was saved to run is saved with it now
+          if (takes) OPS.takesSaved(id, session, takes, { stood: due.stood });   // row B-ea64: nobody had spoken to it yet: how the one before it was saved to run is saved with it now
           held.unstarted = null;
           // row B-cf46 (主开发 r17167): WHAT A PERSON HAD TYPED GOES ON WITH ITS CONVERSATION — the box of its last ended chat, before any page hears of this run
           if (goesOnHere()) {

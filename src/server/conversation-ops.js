@@ -470,16 +470,17 @@ function opsOver(getDeps) {
    *  of a terminal, whose pinned pool account is the window's own (firstPrompt), never what is saved with the one before. A list that takes
    *  nothing now: owed in this hub's memory, in order, whoever holds the new id by then, and carried in the turn its hold lifts (settlePicks), dated by the change (`at`): what a
    *  page pressed for the new one meanwhile is the newer act → {n, config}, or null: owed. `pays`: the account this run was started on, as it stood at the change: no other one goes along (savedInto). `n`: the number of that change in the list of them (row B-f2a0): the conversation
-   *  list follows by it, so one this hub ends before it carried it goes at the next start (persistence.js followSaved). `stays`: the window keeps its id (savedWentOn), and so does the note of its run; `wrote`: who is told the settings one that had to wait took, for no note of a run hears of these */
+   *  list follows by it, so one this hub ends before it carried it goes at the next start (persistence.js followSaved). `stays`: the window keeps its id (savedWentOn), and so does the note of its run; `wrote`: who is told the settings one that had to wait took, for no note of a run hears of these.
+   *  `stood` (row B-69d0): the settings of `from` as `to` began, with that moment, in the place of what is saved there by now */
   const carries = [], paysNow = (s) => { const v = runValuesOf(s); return !v ? null : v.accountId || (v.accountOnly ? null : 'subscription'); };
-  function savedGoesOn(s, from, to, { settingsOnly = false, next = false, stays = false, late = false, at = Date.now(), pays = paysNow(s), wrote = null, n = null } = {}) {
+  function savedGoesOn(s, from, to, { settingsOnly = false, next = false, stays = false, late = false, at = Date.now(), pays = paysNow(s), wrote = null, n = null, stood = null } = {}) {
     const carry = D().carrySaved, keyed = (id) => `${s.backend || 'claude'}:${id}`, none = { n: null, config: {} }; if (!from || !to || from === to || typeof carry !== 'function') return none;
     const shows = (o) => [o.claudeSessionId, o.backendSessionId].includes(to), active = D().activeSessions;
     if (!late) for (const o of active?.values?.() || []) if (o && o !== s && !liveForkPending(o) && shows(o)) return none;   // (another window's conversation: its own settings are its own. A fork that has not sent its first message shows its source's id, and is none: as the hook's verdict has it, row B-3a0a)
     if (!late && !stays && !next) pressedThere(s, from);
     const then = late && stays ? carries.slice(1).find(([x, , , h]) => x === s && h.stays) : null, behind = late ? { s, at, ...(then ? { owed: then[3].owed, effort: then[3].effort } : {}) } : null;   // (cleared once more while this one waited: it ran in what the window owed as that one began)
     landPicks(keyed(from), behind);
-    const how = { settingsOnly, next, stays, at, pays, n }, r = carry(keyed(from), keyed(to), { ...how, ...(next ? { without: ['poolPin'] } : {}) });
+    const how = { settingsOnly, next, stays, at, pays, n, stood }, r = carry(keyed(from), keyed(to), { settingsOnly, next, stays, at, pays, n, ...(stood ? { had: stood.saved, hadAt: stood.at } : {}), ...(next ? { without: ['poolPin'] } : {}) });
     if (!r) {
       if (!late) { if (!stays) notesGo.set(s, to); carries.push([s, from, to, { ...how, wrote, owed: s._picks || PICKS.SAVED, effort: s._effort }]); if (carries.length > RUNS_KEPT) { const [o, was, is, its] = carries.shift(); console.warn(`[picks] ${o.backend || 'claude'}:${is}: what was saved with it under its earlier id ${was} is ${its.n ? 'left to the list of the changed ids' : 'not carried'} — too_many_waiting`); } }
       return null;
@@ -586,9 +587,10 @@ function opsOver(getDeps) {
       carries.shift(); if (!failed && s._wentOn && s._wentOn.id === to) keepWentOn(s, to, true); if (r.n) console.log(`[picks] ${s.backend || 'claude'}:${to}: what was saved with it under its earlier id went with it, once the list was read`);
     }
   }
-  /** …of one that waited: whatever ran it meanwhile takes them into its note, and its record's, as the hub's own word: the window `s`, also where it has gone on since and its note is still that one's, another one that holds it, and a run of it that ended (runOf) */
+  /** …of one that waited: whatever ran it meanwhile takes them into its note, and its record's, as the hub's own word: the window `s`, also where it has gone on since and its note is still that one's, another one that holds it, and a run of it that ended (runOf). A fork that waits for its
+   *  first message shows its source's id and is none */
   function savedThere(s, to, config) {
-    const active = D().activeSessions, has = (l) => !!l && !!l._savedAtStart && (ownIdOf(l) === to || l._savedAtStart.id === to);
+    const active = D().activeSessions, has = (l) => !!l && !!l._savedAtStart && !liveForkPending(l) && (ownIdOf(l) === to || l._savedAtStart.id === to);
     for (const v of endedRuns.get(active)?.values() || []) if (v.saved && v.ids.includes(to)) v.saved = savedByHub(v.saved, to, config);
     for (const l of new Set([s, ...(active?.values?.() || [])])) if (has(l)) {
       l._savedAtStart = savedByHub(l._savedAtStart, to, config);
@@ -1095,24 +1097,28 @@ function opsOver(getDeps) {
     if (!first) s._picks = s._startGave && Object.keys(s._startGave).length ? { ...s._startGave } : { ...PICKS.SAVED };
     return { claudeSessionId: cid, backendSessionId: cid, begunId: cid, begunNot: null, startOwes: owed, picks: s._picks, nextWaits: !first };
   }
+  /** …which settings are on their way to `to`, while the list takes nothing: those of the one before it as it began (`stood`), or null: none, or not known */
+  const onWayTo = (to) => { const c = carries.find(([, , is]) => is === to); return (c && c[3].stood) || null; };
+  /** …is what the list took until now on disk → a promise: true, or false: not yet, though it was asked twice (the store writes it again) */
+  const onDisk = async () => { const landed = D().picksLanded, ask = async () => { try { return typeof landed !== 'function' || await landed() !== false; } catch { return false; } }; return await ask() || ask(); };
   /** row B-ea64: …and what a person saved for how the one before it runs is saved with it (`from`: window-standing `gives`, in the next one's note as `takes` since it began): at its first prompt, or where one
    *  nobody had spoken to yet is started again (src/ws-create.js, whoever asks): that start pays the groups at once too. `to`: one that its window never took and that is left (window-standing owedGoes); the note of what
-   *  was saved as the run began stays the window's (`stays`) → the settings that went along, or null: none did yet (the list takes nothing now: `wrote` is told once it did, and the notes of what ran it by then, savedThere), or it failed */
-  function takesSaved(id, s, from, { to = null, wrote = null } = {}) { const heard = wrote && ((config) => { savedThere(s, to, config); wrote(config); }); try { const r = savedGoesOn(s, from, to || ownIdOf(s), { settingsOnly: true, next: true, stays: !!to, wrote: heard }); return r && r.config; } catch (err) { console.warn(`[picks] ${id}: the saved settings did not go on with its next conversation (${(err && err.code) || 'an error'})`); return null; } }
+   *  was saved as the run began stays the window's (`stays`). `stood`: those settings as that one began (row B-69d0), or null: not known, and they are read now → the settings that went along, or null: none did yet (the list takes nothing now: `wrote` is told once it did, and the notes of what ran it by then, savedThere), or it failed */
+  function takesSaved(id, s, from, { to = null, wrote = null, stood = null } = {}) { const heard = wrote && ((config) => { savedThere(s, to, config); wrote(config); }); try { const r = savedGoesOn(s, from, to || ownIdOf(s), { settingsOnly: true, next: true, stays: !!to, wrote: heard, stood }); return r && r.config; } catch (err) { console.warn(`[picks] ${id}: the saved settings did not go on with its next conversation (${(err && err.code) || 'an error'})`); return null; } }
   /** …paid: the first prompt of an own next conversation was heard → true once */
   function firstPrompt(id, s) {
     if (!s || !s._nextWaits) return false;
     s._nextWaits = false;
-    const { takes = null, ...note } = s._savedAtStart || {}, from = takes && note.id === ownIdOf(s) ? takes : null; if (takes) s._savedAtStart = note;   // (named once: what is left there is what is saved with it)
+    const { takes = null, stood = null, ...note } = s._savedAtStart || {}, from = takes && note.id === ownIdOf(s) ? takes : null; if (takes) s._savedAtStart = note;   // (named once: what is left there is what is saved with it)
     try { if (s.sockName && typeof D().keepStart === 'function') D().keepStart(s, { nextWaits: false, ...(takes ? { savedAtStart: note } : {}) }, id); } catch (err) { console.warn(`[tasks] ${id}: that its next conversation was spoken to is not in its record (${(err && err.code) || 'an error'}); a restart waits for the next prompt`); }
     try { const key = s._poolPin && s._poolPin.memberId ? ownKeyOf(s) : null; if (key && typeof D().savePicks === 'function') D().savePicks([{ key, config: {}, pin: s._poolPin }]); } catch (err) { console.warn(`[picks] ${id}: its pinned pool account is not in the settings of its next conversation (${(err && err.code) || 'an error'}); this run keeps it`); }
-    if (from) takesSaved(id, s, from);
+    if (from) takesSaved(id, s, from, { stood: PICKS.stoodBack(stood) });
     try { settleBirthGroups(); } catch (err) { console.warn(`[tasks] ${id}: what its start gave was not settled at its first prompt (${(err && err.code) || 'an error'}); the next change of the session list settles it`); }
     return true;
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { savedGoesOn, savedPays: paysNow, savedWentOn, beforePlan, takesSaved, savePicksLeft, owedLeft, beginsHere, firstPrompt, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, savedAsked, handPick, savedWith, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { savedGoesOn, savedPays: paysNow, savedWentOn, beforePlan, takesSaved, savePicksLeft, owedLeft, onDisk, onWayTo, beginsHere, firstPrompt, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, savedAsked, handPick, savedWith, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */
@@ -1650,11 +1656,11 @@ function runOf(activeSessions, id) {
   return (live && valuesOf(live)) || endedRuns.get(activeSessions)?.get(id) || null;
 }
 /** WHOSE SETTINGS A CONVERSATION WAS TO TAKE that nobody had spoken to when its last run ended (rows B-ea64, B-0848; window-standing `gives`): by the newest run of it this hub noted, else by its kept
- *  record → {from: that conversation's id, paid: the account that run was on, 'subscription' = this machine's own login, '' = not known}, or null: none, or it was spoken to since */
+ *  record → {from: that conversation's id, stood: its settings as this one began (row B-69d0) or null: not known, paid: the account that run was on, 'subscription' = this machine's own login, '' = not known}, or null: none, or it was spoken to since */
 async function takesOf(activeSessions, backend, cid) {
   let run = [...(endedRuns.get(activeSessions)?.values() || [])].filter((v) => v.backend === backend && v.ids.includes(cid)).pop() || null, note = run ? run.saved : null;
   if (!run) try { const m = (await require('./boot-restore.js').keptRecordOf(`${backend}:${cid}`))?.meta || null; note = (m && m.savedAtStart) || null; run = note ? keptRunValues(m, { id: m.webuiSessionId, at: Number(m.createdAt) || 0 }).run : null; } catch (e) { const cause = errWord(e); console.warn(`[session] ${backend}:${cid}: whose settings it was to take is not known, its record could not be read — ${cause}`); }
-  return note && note.id === cid && typeof note.takes === 'string' && note.takes ? { from: note.takes, paid: run ? run.accountId || 'subscription' : '' } : null;
+  return note && note.id === cid && typeof note.takes === 'string' && note.takes ? { from: note.takes, stood: PICKS.stoodBack(note.stood), paid: run ? run.accountId || 'subscription' : '' } : null;
 }
 /** WHOSE ACCOUNT A RUN IS ON THAT STILL STANDS ON ANOTHER MACHINE while no window of this hub shows it (row B-8604, 主开发 r16968): this hub's own word for THAT run by its id, the note
  *  above, its kept record, or the one a start of the hub kept as an orphan (boot-restore keptRunOf, leftRunOf) → an account's id, 'subscription' = that machine's own login, '' = not known (src/resume-continuity.js paidBy). Never what is

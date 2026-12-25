@@ -234,11 +234,24 @@ const SAVED_POWERS = Object.freeze(['groupManager']);
 const SAVED_BESIDE = Object.freeze({ permissionByHand: 'permission', accountRan: 'account' });
 /** …and so at the START of a conversation that is to begin by another one's settings, before it has them itself (rows B-ea64, B-0848: a terminal's next one that nobody had spoken to): `own` = what is saved with it by now, `before` = the
  *  other one's, for what is empty there. Who pays is no part of it: that start goes on the account its last run was on (src/resume-continuity.js takenStart) → the settings it starts by */
-function startsBy(own, before) {
-  const { account: _pays, ...rest } = before || {}, mine = own || {}, out = { ...rest, ...mine };
+function startsBy(own, before) { const { account: _pays, ...rest } = before || {}; return overOf(own, rest); }
+/** …one conversation's settings over another's, field by field, each mark with the setting it stands beside */
+function overOf(own, before) {
+  const mine = own || {}, out = { ...before, ...mine };
   for (const [mark, of] of Object.entries(SAVED_BESIDE)) if (Object.hasOwn(mine, of)) { delete out[mark]; if (Object.hasOwn(mine, mark)) out[mark] = mine[mark]; }
   return out;
 }
+/** …AS THEY STOOD WHEN THE NEXT ONE BEGAN (row B-69d0, 主开发 r17597): what a conversation begun in a terminal takes is what was saved with the one before it at that moment, whichever road it goes: taken at once, taken later, or left while it waits. `saved` = that one's row
+ *  then, `before` = what that one itself was still to take. Noted with the next one, in its window's record too: no power and no pinned member, which never go along → the settings, {} where nothing was saved, or null: not known (no such row could be read, or it is larger than a note may be), and the one before is read when they are laid */
+const BEGAN_BYTES = 4096;
+function asBegan(saved, before = null) {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
+  const out = Object.fromEntries(Object.entries(overOf(saved, before || {})).filter(([k]) => !SAVED_POWERS.includes(k) && k !== SAVED_PIN));
+  let text = null; try { text = JSON.stringify(out); } catch { return null; } return text.length <= BEGAN_BYTES ? JSON.parse(text) : null;
+}
+
+/** …with the moment it began, as a record holds it → { at, saved }, or null: not known */
+const stoodBack = (raw) => { const saved = raw && typeof raw === 'object' ? asBegan(raw.saved) : null; return saved ? { at: Number(raw.at) > 0 ? Number(raw.at) : 0, saved } : null; };
 
 /** …A PINNED MEMBER is a word about the pool that pays: it goes where the account goes, and stays behind where that does (主开发 r17397) */
 const SAVED_PIN = 'poolPin';
@@ -250,17 +263,18 @@ const SAVED_WORDS = Object.freeze({ sessionConfigs: 'settings', customNames: 'na
  *  else (the next conversation of a terminal, a copy whose original still runs here): no name, no star, no group, no power, and nothing leaves the old one; `without` = settings the window itself answers for. `pays` = the account the run that goes on was started on ('subscription' = that machine's
  *  own login; null = not known): WHO PAYS goes along only where that is the one saved (主开发 r17298). A page saves an account picked at a Resume once that start is confirmed, under the id it knew: an
  *  earlier one still saved there is not what this run pays by, and carried it would read as a pick made since. `emptied(key, field)` = that place of the new one
- *  was emptied by an act later than the change (row B-f2a0: the change is followed late): empty is what somebody chose, and it stays so; a star too, and a place in a group of the sidebar (`emptied(key, null, group)`). → {state: the changed keys, n: {settings, name, view, star, groups}, config: the settings it took} or null (nothing to carry) */
-function savedInto(state, from, to, { settingsOnly = false, pays = null, without = [], emptied = null } = {}) {
+ *  was emptied by an act later than the change (row B-f2a0: the change is followed late): empty is what somebody chose, and it stays so; a star too, and a place in a group of the sidebar (`emptied(key, null, group)`).
+ *  `had` = `from`'s settings as they stood when `to` began (asBegan), in the place of what is saved there now; that row itself is not touched then. → {state: the changed keys, n: {settings, name, view, star, groups}, config: the settings it took} or null (nothing to carry) */
+function savedInto(state, from, to, { settingsOnly = false, pays = null, without = [], emptied = null, had = null } = {}) {
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), bare = (key) => String(key).slice(String(key).indexOf(':') + 1);
   const st = obj(state), out = {}, n = { settings: 0, name: 0, view: 0, star: 0, groups: 0 }, config = {};
   if (!from || !to || from === to || !bare(from) || !bare(to)) return null;
   const chosen = (key, field) => !!emptied && !!emptied(key, field), is = (x) => x === from || x === bare(from), oldIn = (map) => (Object.hasOwn(map, from) ? from : bare(from));
   const inList = (list, moves, off) => (Array.isArray(list) && list.some(is) ? [...new Set(list.flatMap((x) => (!is(x) ? [x] : [...(moves ? [] : [x]), ...(off ? [] : [to])])))] : null);   // (in its place)
   for (const [key, goes] of Object.entries(SAVED_GOES)) {
-    const all = st[key], moves = goes === 'moved'; let now = null, went = 0;
+    const began = key === 'sessionConfigs' ? had : null, all = st[key] || (began ? {} : null), moves = goes === 'moved'; let now = null, went = 0;
     if (goes === 'stays' || !all || (settingsOnly && key !== 'sessionConfigs')) continue;
-    const was = Array.isArray(all) ? null : ofKey(all, from), there = Array.isArray(all) ? null : ofKey(all, to);
+    const was = began || (Array.isArray(all) ? null : ofKey(all, from)), there = Array.isArray(all) ? null : ofKey(all, to);
     if (Array.isArray(all)) { const off = chosen(key, null); now = inList(all, moves, off); went = now && !off ? 1 : 0; }   // a list of conversations
     else if (word(was)) { if (!word(there) && !chosen(key, null)) { now = { ...all, [to]: word(was) }; if (moves) delete now[oldIn(all)]; went = 1; } }   // a conversation's one value
     else if (was && typeof was === 'object' && !Array.isArray(was)) {                                   // a conversation's settings
@@ -272,7 +286,8 @@ function savedInto(state, from, to, { settingsOnly = false, pays = null, without
         next[k] = config[k] = was[k]; went++;
       }
       for (const [mark, of] of Object.entries(SAVED_BESIDE)) { if (!Object.hasOwn(config, of)) continue; delete next[mark]; if (word(was[mark]) && word(was[mark]) === word(was[of])) next[mark] = config[mark] = was[mark]; }   // (no setting of its own: it is not counted)
-      if (went || Object.keys(left).length < Object.keys(was).length) { now = { ...all, [to]: next }; if (Object.keys(left).length) now[oldIn(all)] = left; else delete now[oldIn(all)]; }
+      if (began) { if (went) now = { ...all, [to]: next }; }
+      else if (went || Object.keys(left).length < Object.keys(was).length) { now = { ...all, [to]: next }; if (Object.keys(left).length) now[oldIn(all)] = left; else delete now[oldIn(all)]; }
     } else for (const [name, list] of Object.entries(all)) { const off = !!emptied && !!emptied(key, null, name), l = inList(list, moves, off); if (l) { now = { ...(now || all), [name]: l }; went += off ? 0 : 1; } }   // groups of conversations
     if (now) out[key] = now;
     if (went) { const w = SAVED_WORDS[key] || key; n[w] = (n[w] || 0) + went; }
@@ -351,4 +366,4 @@ const LEFT_UNKNOWN = '{name}: {picked}, the model picked for the conversation th
 const LEFT_HERE = '{name}: an account used earlier in this conversation was removed, so it was started without asking for that account’s model, {picked}. To use another one, pick it for this conversation.';   // …and of a Resume (row B-a2bc)
 const LEFT_GONE = '{name}: an account that the conversation it was forked from ran on was removed, so the fork was started without asking for that conversation’s model, {picked}.';
 
-module.exports = { ofKey, handMark, byHandOf, ranAccountOf, pickedAccountOf, knobsIn, handsKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, handConfig, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, savedAlong, startsBy, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, LEFT_HERE, SAVED };
+module.exports = { ofKey, handMark, byHandOf, ranAccountOf, pickedAccountOf, knobsIn, handsKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, handConfig, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, savedAlong, startsBy, asBegan, stoodBack, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, LEFT_HERE, SAVED };
