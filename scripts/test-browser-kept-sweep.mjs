@@ -1498,7 +1498,7 @@ console.log('㊶ B-fc0d (主开发 r17607): THE BOOT SWEEP IN STEPS — a turn o
   ok(A.swept === 120 && A.stand === 0 && A.most <= 10, `(a) 60 old files and 60 old folders removed: at most ${A.most} folder(s) judged in one turn of the loop`, A);
   ok(A2.keptDirs === 250 && A2.most <= 100, `(a) 250 kept folders walked past: at most ${A2.most} in one turn`, A2);
   const Ax = await inOneTurn(redEnv([["names = await fs.promises.readdir(dir);", "names = fs.readdirSync(dir);"], ["st = await fs.promises.lstat(p);", "st = fs.lstatSync(p);"],
-    ["try { await fs.promises.rm(aside, { recursive: true, force: true }); } catch { }", "try { fs.rmSync(aside, { recursive: true, force: true }); } catch { }"]], 'one-stretch'), 60, false);
+    ["try { await fs.promises.rm(aside, { recursive: true, force: true }); tally.swept++; }", "try { fs.rmSync(aside, { recursive: true, force: true }); tally.swept++; }"]], 'one-stretch'), 60, false);
   ok(Ax.swept === 120 && Ax.most >= 60, `(a) RED (the release's shape: listing, look and removal on the loop): ${Ax.most} asks in one turn`, Ax);
   const A2x = await inOneTurn(redEnv([["if (++looked % 100 === 0) await aTurn(); ", ""]], 'no-turn'), 250, true);
   ok(A2x.most === 250, '(a) RED (no turn between the spared ones): all 250 in one', A2x);
@@ -1509,7 +1509,7 @@ console.log('㊶ B-fc0d (主开发 r17607): THE BOOT SWEEP IN STEPS — a turn o
   const B1 = await late(BE, isLive), B2 = await late(BE, isWritten);
   ok(B1.swept === 0 && B1.kept === 2 && B1.cfg && B1.prof, '(b) live since the pass began: asked again at the removal, its file and its folder stand', B1);
   ok(B2.swept === 0 && B2.cfg && B2.prof, '(b) written since the first look at its age (a start that took the key again): both stand', B2);
-  const B1x = await late(redEnv([["        const f = factsNow();\n", "        const f = first;\n"]], 'facts-once'), isLive);
+  const B1x = await late(redEnv([["        const f = factsNow(isDir);\n", "        const f = first;\n"]], 'facts-once'), isLive);
   ok(B1x.swept === 2 && !B1x.cfg && !B1x.prof, '(b) RED (the rules asked once, at the pass\'s start): a live conversation\'s file and folder are removed', B1x);
   const B2x = await late(redEnv([["        if (isYoung(name, st)) continue;   // written since the first look: a start that took this key again\n", ""]], 'age-once'), isWritten);
   ok(B2x.swept === 2 && !B2x.cfg && !B2x.prof, '(b) RED (its age looked at once): both are removed', B2x);
@@ -1523,7 +1523,7 @@ console.log('㊶ B-fc0d (主开发 r17607): THE BOOT SWEEP IN STEPS — a turn o
   };
   const C1 = await remade(BE);
   ok(C1.swept === 2 && C1.gone.length === 1 && /^bk-[0-9a-f]{8}\.removing-\d+-[0-9a-f]{4}$/.test(C1.gone[0]) && C1.fresh && C1.left === 1, '(c) the folder deleted is the one moved aside; the one a start made at that moment stands', C1);
-  const C1x = await remade(redEnv([["try { fs.renameSync(p, aside); tally.swept++; } catch { continue; }", "tally.swept++;"], ["await fs.promises.rm(aside, {", "await fs.promises.rm(p, {"]], 'in-place'));
+  const C1x = await remade(redEnv([["        try { fs.renameSync(p, aside); } catch (e) { notGone(e); continue; }\n", ""], ["await fs.promises.rm(aside, {", "await fs.promises.rm(p, {"]], 'in-place'));
   ok(!C1x.fresh, '(c) RED (deleted in its place): the new folder goes with the old one', C1x);
   const leftOf = async (BEm) => { const s = strays(BEm, 0), K = freshKey(), old = `${K}.removing-${Date.now() - 2 * 3600e3}-0a1b`, young = `${K}.removing-${Date.now()}-0a1c`, other = `${K}.removing-notes`; for (const n of [old, young, other]) fs.mkdirSync(path.join(s.P, n, 'Default'), { recursive: true }); await s.be.sweep(new Set()); const has = (n) => fs.existsSync(path.join(s.P, n)); return { old: has(old), young: has(young), other: has(other) }; };
   const C2 = await leftOf(BE), C2x = await leftOf(redEnv([["if (left) { if (", "if (left) { if (false && "]], 'left-stays'));
@@ -1531,7 +1531,7 @@ console.log('㊶ B-fc0d (主开发 r17607): THE BOOT SWEEP IN STEPS — a turn o
 
   // (d) the records stop being readable in the middle of a pass
   const stops = async (BEm) => { let asked = 0; const s = strays(BEm, 2), r = await s.be.sweep(() => { if (++asked === 3) { fs.rmSync(s.md, { recursive: true }); fs.writeFileSync(s.md, 'not a folder'); } return new Set(); }); return { swept: r.swept, unread: r.metaUnreadable === true, why: !!r.why, stand: s.stand() }; };
-  const D1 = await stops(BE), D1x = await stops(redEnv([["        const f = factsNow();\n", "        let f = factsNow(); if (f.stop !== undefined) f = first;\n"]], 'goes-on'));
+  const D1 = await stops(BE), D1x = await stops(redEnv([["        const f = factsNow(isDir);\n", "        let f = factsNow(isDir); if (f.stop !== undefined) f = first;\n"]], 'goes-on'));
   ok(D1.swept === 1 && D1.unread && D1.why && D1.stand === 2 && D1x.swept === 4, '(d) the conversations\' records cannot be read any more: the pass stops there and says so — RED (it goes on with what it knew): everything goes', { D1, D1x });
 
   // (e) the fresh-key rule asks for the names, never for the folder's list
@@ -1546,6 +1546,48 @@ console.log('㊶ B-fc0d (主开发 r17607): THE BOOT SWEEP IN STEPS — a turn o
   };
   const E1 = names(BE), E1x = names(redEnv([["    for (const p of [path.join(ENV_DIR, K), configPathFor(K),", "    fs.readdirSync(ENV_DIR);\n    for (const p of [path.join(ENV_DIR, K), configPathFor(K),"]], 'mint-lists'));
   ok(E1.lists === 0 && ['bare', '.json', '.profile', '.cwd', 'folder'].every((k) => E1.seen[k] === true) && E1.seen.free === false && E1x.lists === 6, '(e) a new conversation\'s key: each of its files and its folder names it, the folder of all of them is never listed — RED: once a mint', { E1, E1x });
+
+  // (f) 主开发 r17616: a file asks who is live, a folder asks everything; and a write of the profile registry that is still owed is never waited for on the loop
+  const asks = async (BEm, count) => { let kept = 0; const s = strays(BEm, count, { keptKeys: () => { kept++; return new Set(); }, keptNoted: () => new Set() }), r = await s.be.sweep(new Set()); return { kept, swept: r.swept }; };
+  const F1 = await asks(BE, 12), F1x = await asks(redEnv([["        const f = factsNow(isDir);\n", "        const f = factsNow(true);\n"]], 'all-facts'), 12);
+  ok(F1.swept === 24 && F1.kept === 13 && F1x.kept === 25, '(f) 12 files and 12 folders: the kept list is asked at the start and once a folder — RED: at every file as well', { F1, F1x });
+  const SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+  /** the registry's write is owed: from the start (`from` 0) or since the pass's first look (1); `lands`: the wait off the loop brings it to the disk */
+  const owed = async (BEm, count, { from, lands = false }) => {
+    const s = strays(BEm, count), regF = path.join(path.dirname(s.P), 'browser-profiles.json'), real = { pending: SW.pending, flushSync: SW.flushSync, durable: SW.durable }, seen = { flushed: 0, waited: 0 }; let looks = 0, landed = false;
+    SW.pending = (f) => (f === regF ? !landed && looks >= from : real.pending(f));
+    SW.flushSync = (names, ...a) => { if (names && names.includes(regF)) { seen.flushed++; return { deferred: false, left: [{ file: regF, why: 'held' }] }; } return real.flushSync(names, ...a); };
+    SW.durable = async (f, ...a) => { if (f !== regF) return real.durable(f, ...a); seen.waited++; landed = lands; return lands; };
+    try { const r = await s.be.sweep(() => { looks++; return new Set(); }); return { ...seen, swept: r.swept, spared: r.registeredDirs, unknown: r.registryUnreadable }; } finally { Object.assign(SW, real); }
+  };
+  const OWED_FLUSH = ["    if (registryOwed()) return null;\n", "    if (registryOwed()) { const r = require('../store-writer.js').storeWriter().flushSync([registryPath]); if (r.deferred || (r.left || []).some((x) => x.file === registryPath)) return null; }\n"];
+  const F2 = await owed(BE, 3, { from: 2 }), F3 = await owed(BE, 30, { from: 2 }), RF = redEnv([OWED_FLUSH], 'flushes'), F2x = await owed(RF, 3, { from: 2 }), F3x = await owed(RF, 30, { from: 2 });
+  ok(F2.flushed === 0 && F3.flushed === 0 && F3.swept === 30 && F3.spared === 30 && F3.unknown && F2x.flushed === 3 && F3x.flushed === 30, `(f) a registry's write owed since the pass began: no removal waits for it on the loop, its folder is spared — RED: ${F2x.flushed} waits for 3 folders, ${F3x.flushed} for 30`, { F2, F3, F2x, F3x });
+  const F4 = await owed(BE, 8, { from: 0, lands: true }), F5 = await owed(BE, 8, { from: 0 }), F4x = await owed(redEnv([["    await registryLanded();\n", ""]], 'no-wait'), 8, { from: 0, lands: true });
+  ok(F4.waited === 1 && F4.swept === 16 && F5.waited === 1 && F5.spared === 8 && F5.unknown && F4.flushed + F5.flushed === 0 && F4x.spared === 8, '(f) one owed at the start is waited for off the loop, once a pass: it lands and the folders are judged, or it does not and they are spared — RED (never waited for): all spared', { F4, F5, F4x });
+
+  // (g) a folder that gets a name between the first look and its own turn: one registered as a profile, one the kept store takes
+  const between = async (BEm) => {
+    const list = new Set(), s = strays(BEm, 2, { keptKeys: () => new Set(list), keptNoted: () => new Set() }), [K1, K2] = s.keys, real = fs.promises.lstat; let named = 0;
+    fs.promises.lstat = async function (p, ...a) { const st = await real.call(this, p, ...a); if (!named && path.dirname(String(p)) === s.P) { named++; list.add(K2); fs.writeFileSync(path.join(path.dirname(s.P), 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [require(path.join(REPO, 'src/browser-profiles.js')).newProfileRecord({ id: 'bp-0000f1e1', label: 'bank', dir: s.prof(K1), now: 1 })], leases: [], browsers: {} })); } return st; };
+    let r; try { r = await s.be.sweep(new Set()); } finally { fs.promises.lstat = real; }
+    return { named, registered: fs.existsSync(path.join(s.prof(K1), 'Default', 'Cookies')), kept: fs.existsSync(path.join(s.prof(K2), 'Default', 'Cookies')), regSpared: r.registeredDirs, keptDirs: r.keptDirs };
+  };
+  const G1 = await between(BE), G1x = await between(redEnv([["        const f = factsNow(isDir);\n", "        const f = first;\n"]], 'facts-at-start'));
+  ok(G1.named === 1 && G1.registered && G1.kept && G1.regSpared === 1 && G1.keptDirs === 1, '(g) registered as a profile, or kept, after the first look at it: both folders stand with their sign-ins', G1);
+  ok(G1x.named === 1 && !G1x.registered && !G1x.kept, '(g) RED (the facts of the pass\'s start): both are removed', G1x);
+
+  // (h) what could not be removed is said by the disk's own code, and counts for nothing
+  const refused = async (BEm) => {
+    const said = [], s = strays(BEm, 2, { log: { ...quiet, warn: (l) => { said.push(String(l)); } } }), rm = fs.promises.rm, rename = fs.renameSync, [K1, K2] = s.keys;
+    fs.promises.rm = async function (p, ...a) { if (path.basename(String(p)).startsWith(`${K1}.removing-`)) throw Object.assign(new Error('planted'), { code: 'EBUSY' }); return rm.call(this, p, ...a); };
+    fs.renameSync = function (p, ...a) { if (String(p) === s.prof(K2)) throw Object.assign(new Error('planted'), { code: 'EACCES' }); return rename.call(this, p, ...a); };
+    let r; try { r = await s.be.sweep(new Set()); } finally { fs.promises.rm = rm; fs.renameSync = rename; }
+    return { swept: r.swept, codes: Object.keys(r.notRemoved || {}).sort().join(), said: said.filter((l) => /could not be removed \((?:EBUSY, EACCES|EACCES, EBUSY)\)/.test(l)).length, lines: said };
+  };
+  const H1 = await refused(BE), H1x = await refused(redEnv([["        try { fs.renameSync(p, aside); } catch (e) { notGone(e); continue; }\n", "        try { fs.renameSync(p, aside); tally.swept++; } catch { continue; }\n"], ["try { await fs.promises.rm(aside, { recursive: true, force: true }); tally.swept++; } catch (e) { notGone(e); }", "try { await fs.promises.rm(aside, { recursive: true, force: true }); } catch { }"]], 'silent'));
+  ok(H1.swept === 2 && H1.codes === 'EACCES,EBUSY' && H1.said === 1, '(h) of two files and two folders the disk refuses both folders: two are swept, and one line names the two codes', H1);
+  ok(H1x.swept === 3 && H1x.said === 0, '(h) RED (the first form): the one that could not be deleted counts as swept, and nothing is said', H1x);
 }
 
 report();

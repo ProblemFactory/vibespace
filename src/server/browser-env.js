@@ -266,14 +266,17 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
    *  the sweep deleted it. Read off the keeper's registry file (file-based, like the kept store); this machine's
    *  profiles only (a remote profile's path names another machine). Unreadable ⇒ null, and the sweep spares every
    *  key-named directory (fail CLOSED). Compared by REAL identity; an unknown compare counts as registered. */
+  const registryPath = path.resolve(dataDir, PROFILE_REGISTRY_FILE);
+  // lane lg-store-writes (B-0248 U5b): the keeper's registry is the STORE WRITER's: while a write of it is still OWED the file is an older
+  // registry than the keeper's own, and the sweep never goes by that. B-fc0d: it is waited for OFF the loop, once, before the pass's first
+  // look (`registryLanded`); one still owed in a removal's own turn is «not known»: null, and the folder is spared (fail CLOSED, said as
+  // registryUnreadable). Never a flush there: it holds the loop for as long as the disk takes, at every removal
+  const registryOwed = () => { try { return require('../store-writer.js').storeWriter().pending(registryPath); } catch { return false; } };
+  const registryLanded = async () => { if (registryOwed()) { try { await require('../store-writer.js').storeWriter().durable(registryPath); } catch { /* still owed: each removal reads that for itself */ } } };
   const registeredDirs = () => {
-    // lane lg-store-writes (B-0248 U5b): the keeper's registry is the STORE WRITER's — a write it still owes for this file lands
-    // before the file is read (a named wait, only when one is owed), so the sweep never spares by an older registry; one that
-    // did NOT land (held past the bound, failed, deferred by the exit) ⇒ unreadable: null, the sweep spares every key-named
-    // directory (fail CLOSED, said as registryUnreadable)
-    try { const f = path.resolve(dataDir, PROFILE_REGISTRY_FILE), W = require('../store-writer.js').storeWriter(); if (W.pending(f)) { const r = W.flushSync([f]); if (r.deferred || (r.left || []).some((x) => x.file === f)) return null; } } catch { }
+    if (registryOwed()) return null;
     let raw;
-    try { raw = fs.readFileSync(path.join(dataDir, PROFILE_REGISTRY_FILE), 'utf8'); } catch (e) { return e && e.code === 'ENOENT' ? [] : null; }
+    try { raw = fs.readFileSync(registryPath, 'utf8'); } catch (e) { return e && e.code === 'ENOENT' ? [] : null; }
     // the B-f276 remainder (bl-jobs, its read S1): a parse that is NOT a registry (an object without its profiles list, null, an array)
     // is unknown — null (fail CLOSED), never «no profiles» (the keeper HOLDS such a file; this sweep deleted an adopted profile's folder)
     try { const doc = JSON.parse(raw); if (!doc || typeof doc !== 'object' || Array.isArray(doc) || !Array.isArray(doc.profiles)) return null; return B.normalizeRegistry(doc).profiles.filter((p) => p && p.dir && !p.host && !B.isEphemeralProfile(p)).map((p) => String(p.dir)); } catch { return null; }
@@ -814,13 +817,16 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
    * of what stood at the pass's start (most entries are spared there), and again AT THE REMOVAL, of what stands in that very turn: who is
    * live, the records, the kept list, the notes, the bindings, the registry, the entry's own age. Nothing runs between that answer and the
    * removal: the entry is renamed aside in that turn and deleted behind it, by the file threads (a start that begins meanwhile makes a fresh one).
+   * A config, a link or a sidecar is asked of the live sessions and the records alone; the other facts are a folder's. An entry counts as swept
+   * once it is gone; what could not be removed is said, by the disk's own code.
    */
   async function sweep(liveKeys, { graceMs = SWEEP_GRACE_MS } = {}) {
     if (!liveKeys) return { swept: 0, kept: 0, spared: [], skipped: 'no live-session set supplied' };
     const liveOf = typeof liveKeys === 'function' ? liveKeys : () => liveKeys;
     const spared = [], tally = { swept: 0, kept: 0, keptDirs: 0, notedSpared: 0, regSpared: 0, owedSpared: 0 };   // owedSpared (B-574d browser-stores 8/8): sidecars whose write is still owed
-    /** what the rules are asked of, as it stands in this turn → the facts, or { stop } where the records are not known */
-    const factsNow = () => {
+    const failed = new Map(), notGone = (e) => { const code = (e && e.code) || 'an error'; if (code !== 'ENOENT') failed.set(code, (failed.get(code) || 0) + 1); };   // what could not be removed, by code
+    /** what the rules are asked of, as it stands in this turn (a file's: who is live; a folder's: all of them) → the facts, or { stop } where the records are not known */
+    const factsNow = (isDir) => {
       // THE ON-DISK HALF IS NOT OPTIONAL. A session restored at boot may not
       // carry `_browserKey` in memory at the instant this runs, and a meta file
       // exists for exactly as long as a session does (teardown deletes it), so
@@ -838,6 +844,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
         return { stop: metaRead.why };
       }
       for (const k of metaRead.keys) live.add(k);
+      if (!isDir) return { live };
       // r3786 (LAW 4): the boot sweep's two other rules — it NEVER removes by age a folder whose note names a conversation (the store's
       // facts; with no live store, any folder holding a note file), and with the BINDINGS UNREAD it removes no key-named folder at all
       let bindingsUnread = false; try { bindingsUnread = bindings.state() === 'unknown'; } catch { bindingsUnread = true; }
@@ -872,7 +879,8 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     // than the grace", but a negative AGE in a log line is a bug report
     // against whoever reads it (measured: -1 on this box's tmpfs, first run).
     const isYoung = (name, st) => { const ageMs = st ? Math.max(0, sweptAt - st.mtimeMs) : Infinity; if (!(graceMs > 0 && ageMs < graceMs)) return false; spared.push({ name, ageMs: Math.round(ageMs) }); tally.kept++; return true; };
-    let first = factsNow();
+    await registryLanded();
+    const first = factsNow(true);
     if (first.stop !== undefined) { saysUnread(first.stop); return { swept: 0, kept: 0, spared: [], skipped: 'the conversations\' records could not all be read', metaUnreadable: true, why: first.stop }; }
     let last = first, looked = 0;
     pass: for (const [dir, isDir] of [[ENV_DIR, false], [PROFILE_DIR, true]]) {
@@ -880,7 +888,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
       for (const name of names) {
         const p = path.join(dir, name), left = LEFT_ASIDE.exec(name);
         // what a hub that ended in the middle of a removal left: judged then, moved aside, never emptied (this sweep's, the kept store's)
-        if (left) { if (sweptAt - Number(left[1]) >= graceMs) { try { await fs.promises.rm(p, { recursive: true, force: true }); tally.swept++; } catch { } } continue; }
+        if (left) { if (sweptAt - Number(left[1]) >= graceMs) { try { await fs.promises.rm(p, { recursive: true, force: true }); tally.swept++; } catch (e) { notGone(e); } } continue; }
         // `.cwd` is the C rung's sidecar (r4) — swept with its link, or it is
         // one more thing under data/ that nothing owns.
         // A child's config (`<key>.<n>.json`, rung D's sub-agent) is OWNED by its
@@ -892,9 +900,9 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
         let st = null; try { st = await fs.promises.lstat(p); } catch { }
         if (isYoung(name, st)) continue;
         // ── THE REMOVAL'S OWN TURN: from here to the entry's end nothing else runs
-        const f = factsNow();
+        const f = factsNow(isDir);
         if (f.stop !== undefined) { saysUnread(f.stop); last = { ...last, stopped: f.stop }; break pass; }
-        last = f;
+        if (isDir) last = f;
         const now = sparedAs(f, p, isDir, key); if (now) { tally[now]++; continue; }
         try { st = fs.lstatSync(p); } catch { continue; }   // gone meanwhile
         if (isYoung(name, st)) continue;   // written since the first look: a start that took this key again
@@ -905,15 +913,16 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
           CWD_MEMO.delete(p);
         }
         const aside = `${p}.removing-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
-        try { fs.renameSync(p, aside); tally.swept++; } catch { continue; }
-        try { await fs.promises.rm(aside, { recursive: true, force: true }); } catch { }   // what is left of it goes at a later start
+        try { fs.renameSync(p, aside); } catch (e) { notGone(e); continue; }
+        try { await fs.promises.rm(aside, { recursive: true, force: true }); tally.swept++; } catch (e) { notGone(e); }   // what is left of it goes at a later start
       }
     }
     const { swept, kept, keptDirs, notedSpared, regSpared, owedSpared } = tally, { keptSet, noted, bindingsUnread, regDirs } = last;
+    if (failed.size) { try { log.warn?.(`[browser] ${[...failed.values()].reduce((a, b) => a + b, 0)} orphaned browser env object(s) could not be removed (${[...failed].map(([code, times]) => (times > 1 ? `${code} ${times} times` : code)).join(', ')}) — tried again at a later start`); } catch { } }
     if (swept || spared.length || owedSpared) {
-      try { log.log?.(`[browser] swept ${swept} orphaned browser env object(s); ${kept} live${notedSpared ? `; ${notedSpared} key-named folder(s) spared (${bindingsUnread ? 'the bindings could not be read' : noted === null ? 'the kept folders\' notes are not read to their end yet' : 'a note in the folder names its conversation'})` : ''}${keptDirs ? `; ${keptDirs} kept browser director${keptDirs === 1 ? 'y' : 'ies'} left to the kept store${keptSet ? '' : ' (its file could not be read — every key-named directory was spared)'}` : ''}${regSpared ? `; ${regSpared} director${regSpared === 1 ? 'y' : 'ies'} a named profile registered in place spared${regDirs ? '' : ' (the profile registry could not be read — every key-named directory was spared)'}` : ''}${spared.length ? `; spared ${spared.length} younger than ${graceMs}ms (a create may still be in flight)` : ''}${owedSpared ? `; ${owedSpared} sidecar(s) spared: written by this process, not landed yet` : ''}`); } catch { }
+      try { log.log?.(`[browser] swept ${swept} orphaned browser env object(s); ${kept} live${notedSpared ? `; ${notedSpared} key-named folder(s) spared (${bindingsUnread ? 'the bindings could not be read' : noted === null ? 'the kept folders\' notes are not read to their end yet' : 'a note in the folder names its conversation'})` : ''}${keptDirs ? `; ${keptDirs} kept browser director${keptDirs === 1 ? 'y' : 'ies'} left to the kept store${keptSet ? '' : ' (its file could not be read — every key-named directory was spared)'}` : ''}${regSpared ? `; ${regSpared} director${regSpared === 1 ? 'y' : 'ies'} a named profile registered in place spared${regDirs ? '' : ' (the profile registry could not be read, or a write of it was still owed — a key-named directory is spared then)'}` : ''}${spared.length ? `; spared ${spared.length} younger than ${graceMs}ms (a create may still be in flight)` : ''}${owedSpared ? `; ${owedSpared} sidecar(s) spared: written by this process, not landed yet` : ''}`); } catch { }
     }
-    return { swept, kept, spared, owedSpared, sweptAt, graceMs, keptDirs, keptUnreadable: !keptSet, registeredDirs: regSpared, registryUnreadable: !regDirs, notedSpared, bindingsUnread, notesUnknown: noted === null, ...(last.stopped !== undefined ? { metaUnreadable: true, why: last.stopped } : {}) };
+    return { swept, kept, spared, owedSpared, notRemoved: Object.fromEntries(failed), sweptAt, graceMs, keptDirs, keptUnreadable: !keptSet, registeredDirs: regSpared, registryUnreadable: !regDirs, notedSpared, bindingsUnread, notesUnknown: noted === null, ...(last.stopped !== undefined ? { metaUnreadable: true, why: last.stopped } : {}) };
   }
 
   /**

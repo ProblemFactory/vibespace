@@ -493,7 +493,8 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
 
   // ── ends ──
   /** Rename `p` beside itself (`<p>.<tag>-<ms>`) → the new path; null when there was nothing there; false when it could
-   *  not be moved (never removed in place). The name is never a browser key, so browser-env's sweep never reads it as one. */
+   *  not be moved (never removed in place). The name is never a browser key; browser-env's sweep knows the form
+   *  (LEFT_ASIDE) and takes what a removal left under it at a later start, past its grace. */
   async function moveAside(p, tag) {
     const to = `${p}.${tag}-${now()}-${crypto.randomBytes(2).toString('hex')}`;
     try { await fs.promises.rename(p, to); return to; }
@@ -521,7 +522,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
       // directory, never inside the half-deleted one
       const aside = await moveAside(d, 'removing');
       if (aside === false) { dirKept = 'could not be moved aside — the entry stays'; log.warn?.(`[browser-kept] ${bk}: ${d} ${dirKept}`); return { removed: false, why: dirKept }; }
-      if (aside) { try { await fs.promises.rm(aside, { recursive: true, force: true }); } catch (err) { log.warn?.(`[browser-kept] ${bk}: ${aside} could not be removed (${err && err.message}) — it is left beside the kept browsers`); } }
+      if (aside) { try { await fs.promises.rm(aside, { recursive: true, force: true }); } catch (err) { log.warn?.(`[browser-kept] ${bk}: ${aside} could not be removed (${err && err.message}) — it is left beside the kept browsers, and a later start's sweep takes it`); } }
       dirGone = true;
     }
     // re-read after the await: a start that began meanwhile keeps its entry (it will write it again at its stop)
