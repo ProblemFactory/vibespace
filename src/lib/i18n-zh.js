@@ -18153,6 +18153,8 @@ export default {
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: its window went on in a new conversation (after a /clear, for example), and a restart would bring back the one before it.": "池「{pool}」：对话「{title}」暂时仍在 {from} 上 — 没有换到 {target}：它的窗口已经开始了一个新对话（例如用过 /clear），重启会把之前的那个对话带回来。",   // row B-8c35
   "To move it, end it, then open the new conversation from the session list.": "想换过去，请先结束它，再从会话列表里打开那个新对话。",   // row B-8c35
   "Nothing moved — its window went on in a new conversation (after a /clear, for example)": "没有切换——它的窗口已经开始了一个新对话（例如用过 /clear）",   // row B-8c35
+  "It runs in a terminal outside VibeSpace now. The account is fixed when the program starts, so that program is ended there, and the conversation comes back here on the new account.": "它现在运行在 VibeSpace 之外的一个终端里。账号在程序启动时就定下了，所以那个程序会在那里被结束，对话用新账号回到这里继续。",   // row B-a92e
+  "End it there, continue here": "在那里结束，在这里继续",   // row B-a92e
   "The billing of “{name}” was not switched: as VibeSpace last read it, it runs in another terminal. End it there first, then switch.": "「{name}」的计费没有切换：按 VibeSpace 最近一次读到的情况，它正在另一个终端里运行。请先在那里结束它，再切换。",   // row B-8c35
   "The pool asks again when the conversation meets a usage limit. To move it now, end it and resume it.": "这个对话碰到用量上限时，池会再问。想现在就换过去，请结束它再恢复它。",   // B-4b27: a restart's wait, and who asks again
   "The pool asks again on its next pass.": "池会在下一轮再问。",   // B-4b27: a restart's wait, and who asks again

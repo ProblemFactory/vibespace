@@ -2230,7 +2230,13 @@ export function installSessionLifecycle(App, ctx = {}) {
         this.sidebar?.refresh?.();
         return;
       }
-      const ok = await showConfirmDialog({
+      // row B-a92e (主开发 r17493): a program in a terminal outside VibeSpace, on this machine: the start that follows ends it there, so the question says so. The row of this moment, whichever window or card was pressed
+      const outside = !hostOfSwitch && !live?.webuiId && (this.sidebar?._allSessions || []).some((s) => !s.host && !s.webuiId && (s.status === 'external' || s.status === 'tmux') && (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === backendSessionId);
+      const ok = await showConfirmDialog(outside ? {
+        title: t('Switch billing to “{name}”?', { name: label }),
+        message: t('It runs in a terminal outside VibeSpace now. The account is fixed when the program starts, so that program is ended there, and the conversation comes back here on the new account.'),
+        confirmText: t('End it there, continue here'),
+      } : {
         title: t('Switch billing to “{name}”?', { name: label }),
         message: t('The account is fixed when the CLI starts, so the session restarts and the conversation continues via resume.')
           + (hostOfSwitch && !live?.webuiId ? ' ' + t('If a terminal of this conversation still runs on its machine, it is ended.') : ''),   // B-fb3d (主开发 r16837): no window of it here, so nothing else says what the restart ends
