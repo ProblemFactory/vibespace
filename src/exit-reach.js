@@ -242,7 +242,7 @@ const rowOfGrant = (g) => ({ door: 'exit', resource: '-', to: [...(g.mode === 'e
  *  mapped — `ctx.conversationKeys` when the caller already has them), its live groups, the two fault flags. */
 function factsOf(ctx = {}) {
   const keys = Array.isArray(ctx.conversationKeys) ? ctx.conversationKeys : (Array.isArray(ctx.sessionKeys) ? ctx.sessionKeys : []).map(GM.keyFromSessionKey).filter(Boolean);
-  return { conversationKeys: keys, groupIds: Array.isArray(ctx.groupIds) ? ctx.groupIds : [], inheritedGroupIds: Array.isArray(ctx.inheritedGroupIds) ? ctx.inheritedGroupIds : [], groupsUnreadable: !!ctx.unreadable, forkPending: !!ctx.forkPending, forkOf: ctx.forkOf || null };   // lane lg-group-parents U3a: + the lineage
+  return { conversationKeys: keys, groupIds: Array.isArray(ctx.groupIds) ? ctx.groupIds : [], inheritedGroupIds: Array.isArray(ctx.inheritedGroupIds) ? ctx.inheritedGroupIds : [], groupsUnreadable: !!ctx.unreadable, forkPending: !!ctx.forkPending, forkOf: ctx.forkOf || null, nobody: !!ctx.nobody };   // lane lg-group-parents U3a: + the lineage · row B-0848: + a window that is nobody
 }
 
 // ── the verdict ─────────────────────────────────────────────────────────────

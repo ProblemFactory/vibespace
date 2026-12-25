@@ -8,6 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { sameToken } = require('../pairing-token.js'); // B-8dda
+const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
 const { fileReader } = require('./file-reply.js');   // 主开发 r10528 (small): the file reply's helper loaded with this module — never read from disk on the hub's loop at a first request
 const http = require('http');
 const { spawn, execFile, execFileSync } = require('child_process');
@@ -102,7 +103,7 @@ const stoppedOwnerTasks = (tasks, cid, owner = null) => {
  *  change: judged by the old id, the browser a stopped conversation left open was let go. The time of the binding tells it from the old id opened again (groups-hold ownerNow).
  *  While the Task Groups are held unread that name is not known: the kept id is asked, and `unread` says that a «no» by it is no answer. → { keys, live, unread? } */
 const conversationKeysIn = (activeSessions, bindings) => (bk) => {
-  for (const [id, x] of activeSessions) if (x && x._browserKey === bk) { const cid = require('../claude-lock-capture.js').addressableId(x); return { keys: cid ? [String(cid), `webui:${id}`] : [`webui:${id}`], live: true }; }
+  for (const [id, x] of activeSessions) if (x && x._browserKey === bk) { const cid = require('../claude-lock-capture.js').addressableId(x); return { keys: [...(cid ? [String(cid)] : []), ...require('../window-standing.js').windowNames(x, id, { browser: false })], live: true }; }
   let b = null; try { b = bindings ? bindings.bindingOf(bk) : null; } catch { b = null; }
   if (!b) return { keys: [], live: false };
   const now = require('./groups-hold.js').ownerNow({ owner: { conversation: { id: b.conversationId }, madeAt: b.at } });
@@ -504,7 +505,7 @@ const automationSettings = require('./harness-config-sync.js').accessorsFor({ se
 // the caller = the vsst_'s conversation; the live list IS the running conversations (an ended one's token is unknown ⇒ 401) —
 // the automation doors' and the two-step code door's (design q-047 L1) ONE reading of a session token
 const sessionCallerOf = (token) => { for (const [id, s] of activeSessions) if (s && sameToken(token, s.agentToken)) { const cid = s.backendSessionId || s.claudeSessionId || null; const g = automationGroupsRead(s, id); return { conversationId: cid, sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, name: s.name || s.webuiName || null, live: !s.isTmuxView, groups: g.ids, inherited: g.inherited || [], groupsUnreadable: g.unreadable,
-  scope: String(s._webuiId || id), conv: require('../claude-lock-capture.js').addressableId(s) }; } return null; };   // scope / conv: lane vault-agent-own — the conversation's registered and durable ids (an entry it stored itself is its own)
+  scope: require('../window-standing.js').windowScope(s, String(s._webuiId || id)), conv: require('../claude-lock-capture.js').addressableId(s) }; } return null; };   // scope / conv: lane vault-agent-own — the conversation's registered and durable ids (an entry it stored itself is its own)
 // the grant pickers' subjects: every running conversation and every Task Group (automation keys' 授权给…, two-step codes' 用于…)
 const conversationSubjects = () => { const tasks = getTasks && getTasks(); const sessions = []; for (const [id, s] of activeSessions) { const cid = s && (s.backendSessionId || s.claudeSessionId); if (cid && !s.isTmuxView) sessions.push({ subject: `session:${cid}`, name: s.name || s.webuiName || cid, backend: s.backend || 'claude', webuiId: String(s._webuiId || id) /* lane login-request-card: a grant written under its page id names it too */, ...((gr) => ({ groupIds: gr.ids, inheritedGroupIds: Array.isArray(gr.inherited) ? gr.inherited : [], ...(gr.unreadable ? { groupsUnreadable: true } : {}) }))(automationGroupsRead(s, id)) /* lane grants-unify: the «除了» row offers a picked group's members; the follow-owed read: the hold rides it (the login dialog's «by what» judges them); lane lg-group-parents (ruled (A)): + the ancestors «by what» judges with */ }); } let groups = [], archived = [];   /* row B-96a4: an archived group gives nothing: it is no subject to pick; its name is said where a grant still names it */ try { const all = tasks ? tasks.list().filter(Boolean) : [], said = (t) => ({ subject: `group:${t.id}`, name: t.title || t.id }); groups = all.filter((t) => !t.archived).map((t) => ({ ...said(t), inheritedGroupIds: tasks.grantGroupsOf([t.id]).inherited })); archived = all.filter((t) => t.archived).map(said); } catch { groups = []; } return { sessions, groups, archived }; };
 // lane vault-window-v2 (design q-047 §3.4): the Vault window's 「需要你」 producers — a use door's refusal (使用失败), an agent's put (建议轮换)
@@ -1255,7 +1256,7 @@ const pluginLoader = require('./plugin-loader.js').create({
   broadcast: (m) => bcastAll(m),
   telemetry: (ev) => { try { getTelemetry?.()?.record(ev); } catch { } },
   agentAuth: (req) => {
-    const tok = String(req.headers?.authorization || '').replace(/^Bearer\s+/i, '').trim();
+    const tok = agentTokenOf(req, { body: false }).trim();
     if (!tok.startsWith('vsst_') || !activeSessions) return null;
     for (const [id, s] of activeSessions) if (sameToken(tok, s.agentToken)) return { sessionId: id };
     return null;
@@ -1861,7 +1862,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
           try { taskIds = taskIdsFor(s, sid); if (taskIds.unread) groupsUnreadable = true; } catch { taskIds = []; groupsUnreadable = true; }
         }
         const cid = s ? addressableId(s) : (caller && caller.conversationId ? caller.conversationId : null);
-        const conversationKeys = [...new Set([...(cid ? [String(cid)] : []), ...(sid ? [`webui:${sid}`] : []), ...(bk ? [String(bk)] : [])])];
+        const conversationKeys = [...new Set([...(cid ? [String(cid)] : []), ...(s && require('../window-standing.js').goneOn(s) ? [] : [...(sid ? [`webui:${sid}`] : []), ...(bk ? [String(bk)] : [])])])];
         const subagent = !!(s && s._subNormalizers && s._subNormalizers.size > 0);
         return browserKeeper.loginChannelFor({
           browserKey: bk,

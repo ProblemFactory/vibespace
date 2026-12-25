@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { sameToken } = require('../pairing-token.js'); // B-8dda
+const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
 const { spawn } = require('child_process');
 
 const { mk } = require('./lazy.js');
@@ -21,7 +22,7 @@ function create({ app, rootDir, AGENT_BIN_DIR, activeSessions, auth, wss, WS_OPE
 // ── EXIT ROUTES (lane-pairing ⑥): the agent's vibespace-exit (vsst_ — a live conversation only) and the user's
 // "Who can use it" (cookie). Thin: every decision is PURE src/exit-reach.js through the ExitProxyManager. ──
 const E = require('../exit-reach.js');
-const bearerOf = (req) => String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '') || String((req.body && req.body.token) || '');
+const bearerOf = (req) => agentTokenOf(req);
 const { personVerdict } = require('../routes/vault.js');   // lane wake-approve-card r3: THE person verdict (the hub-act ask's door — one verdict, never a local copy)
 const { isAnyBearer, pressOfReq } = require('../routes/vault.js');   // B-ee0a's take: THE one rule that spots a carried credential (a Bearer, a body token, ?token= / ?vsst=) — never a local copy
 /** The live conversation behind a vsst_ token → [webuiId, session] | null. */

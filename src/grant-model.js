@@ -673,7 +673,7 @@ function factsOf(f = {}) {
   // row B-98ea: a LINKED caller (a conversation of a linked VibeSpace, as that one states it) carries `peer` — its link id. A malformed one is
   // kept as a link id no entry can hold, so it can never be read as «no link» (a local caller)
   const peer = f.peer === undefined || f.peer === null ? null : PEER_LINK_RE.test(String(f.peer)) ? String(f.peer) : '!';
-  return { keys, groups, inherited, marks, unreadable: !!f.groupsUnreadable || badLineage, forkPending: !!f.forkPending, forkOf: f.forkOf ? String(f.forkOf) : null, peer };
+  return { keys, groups, inherited, marks, unreadable: !!f.groupsUnreadable || badLineage, forkPending: !!f.forkPending, forkOf: f.forkOf ? String(f.forkOf) : null, peer, nobody: !!f.nobody };
 }
 const SPECIFIC = Object.freeze({ conversation: 2, group: 1, everyone: 0, peer: -1 });   // row B-98ea: a linked VibeSpace's entry ranks below every local one (it is only ever judged alone)
 /** How SPECIFIC an admission's kind is — its own › a Task Group's › All agents' (B-3190 follow-up: the automation keys' pick
@@ -744,13 +744,14 @@ function prepareRow(raw) { const n = normRow(raw); n[PREPARED] = true; return n;
 const lenOf = (a) => (Array.isArray(a) ? a.length : -1);
 function prepareFacts(facts = {}, prev = null) {
   const f = facts || {}, o = prev && prev[PREPARED] && prev[FACTS_OF];
-  if (o && o.k === f.conversationKey && o.ks === f.conversationKeys && o.ksn === lenOf(f.conversationKeys) && o.g === f.groupIds && o.gn === lenOf(f.groupIds) && o.ig === f.inheritedGroupIds && o.ign === lenOf(f.inheritedGroupIds) && o.u === f.groupsUnreadable && o.fp === f.forkPending && o.fo === f.forkOf && o.p === f.peer) return prev;   // row B-98ea r6970 (b): the peer fact too — a local asker's prepared set is never handed back for a linked one
+  if (o && o.k === f.conversationKey && o.ks === f.conversationKeys && o.ksn === lenOf(f.conversationKeys) && o.g === f.groupIds && o.gn === lenOf(f.groupIds) && o.ig === f.inheritedGroupIds && o.ign === lenOf(f.inheritedGroupIds) && o.u === f.groupsUnreadable && o.fp === f.forkPending && o.fo === f.forkOf && o.p === f.peer && o.n === !!f.nobody) return prev;   // row B-98ea r6970 (b): the peer fact too — a local asker's prepared set is never handed back for a linked one
   const F = factsOf(f); F[PREPARED] = true;
-  F[FACTS_OF] = { k: f.conversationKey, ks: f.conversationKeys, ksn: lenOf(f.conversationKeys), g: f.groupIds, gn: lenOf(f.groupIds), ig: f.inheritedGroupIds, ign: lenOf(f.inheritedGroupIds), u: f.groupsUnreadable, fp: f.forkPending, fo: f.forkOf, p: f.peer };
+  F[FACTS_OF] = { k: f.conversationKey, ks: f.conversationKeys, ksn: lenOf(f.conversationKeys), g: f.groupIds, gn: lenOf(f.groupIds), ig: f.inheritedGroupIds, ign: lenOf(f.inheritedGroupIds), u: f.groupsUnreadable, fp: f.forkPending, fo: f.forkOf, p: f.peer, n: !!f.nobody };
   return F;
 }
 const FACTS_OF = Symbol('grant-model.facts-of');
 function verdictOf(judged, F) {
+  if (F.nobody) return { ok: false, code: 'not_granted' };   // row B-0848: a terminal whose program went on with a conversation that is not its own is NOBODY: no row reaches it, All agents' neither (src/window-standing.js)
   const hits = [];
   let excepted = null, unknown = null, unreadable = null, onlyHeld = null;
   for (const j of judged) {

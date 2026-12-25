@@ -16,6 +16,7 @@
 //                                    may use): the conversation leaves the door's grants row (the store's one writer); its next key
 //                                    read is asked again. The person's alone, as the answer.
 const { sameToken } = require('../pairing-token.js');
+const { agentTokenOf, windowScope, goneOn } = require('../window-standing.js');   // the one reader of the token a window's agent hands, and what the window's name stands for (row B-0848)
 const { personOnlyDoor } = require('./account-tails.js');
 
 const BODY_MAX = 4096;   // {tool, kind, file, act} is a few hundred bytes: the door's own bound, under the app's parser
@@ -41,7 +42,7 @@ function namesAnother(b, c) {
 
 function register(app, { engine, activeSessions, machineOf = () => null, log = () => { } }) {
   const GM = require('../grant-model.js');
-  const tokenOf = (req) => String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
+  const tokenOf = (req) => agentTokenOf(req, { body: false });
   /** the vsst_'s conversation → { conversationKey, conversationKeys (the grant model's one spelling), sessionKey (the For-you
    *  item's key), name, remote, machine (unit 2a: a paired machine's name from the hosts store — never its address; null when it has
    *  none this door can say), hostId, deviceId } — or null */
@@ -52,10 +53,11 @@ function register(app, { engine, activeSessions, machineOf = () => null, log = (
       if (!s || !sameToken(token, s.agentToken)) continue;
       const cid = s.backendSessionId || s.claudeSessionId || null;
       const wid = s._webuiId || id;
+      const keys = GM.conversationKeysOf(s, wid).filter((k) => !goneOn(s) || !/^webui:/.test(k)), at = `webui:${windowScope(s, wid)}`;   // row B-0848: a window that went on with another conversation is not known by its name; one that is nobody files its card under this going-on of it, and only this one's
       const remote = !!(s._dialDeviceId || (s.host && s.host !== 'local'));
       let machine = null;
       if (remote) { try { const m = machineOf(s); machine = typeof m === 'string' && m.trim() && !CONTROL.test(m) ? m.trim().slice(0, 60) : null; } catch { machine = null; } }
-      return { conversationKey: GM.conversationKeyOf(s, wid), conversationKeys: GM.conversationKeysOf(s, wid), sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, name: s.name || s.webuiName || null, remote, machine, hostId: remote && s.host ? String(s.host) : null, deviceId: remote && s._dialDeviceId ? String(s._dialDeviceId) : null, session: s };
+      return { conversationKey: s._nobody ? at : GM.conversationKeyOf(s, wid), conversationKeys: s._nobody ? [at] : keys, ...(s._nobody ? { nobody: true } : {}), sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, name: s.name || s.webuiName || null, remote, machine, hostId: remote && s.host ? String(s.host) : null, deviceId: remote && s._dialDeviceId ? String(s._dialDeviceId) : null, session: s, wid: id };
     }
     return null;
   }
@@ -70,12 +72,13 @@ function register(app, { engine, activeSessions, machineOf = () => null, log = (
     }
     return [c];
   }
-  app.post('/api/agent/sign-in-notice', (req, res) => {
+  app.post('/api/agent/sign-in-notice', function signInRoute(req, res) {
     if (!tokenOf(req).startsWith('vsst_')) return res.status(401).json({ error: 'missing session token', code: 'unauthorized' });
     if (Number(req.headers && req.headers['content-length']) > BODY_MAX) return res.status(413).json({ error: 'the body is over the door\'s bound', code: 'body_too_large' });
     let c = null;
     try { c = callerOf(req); } catch { c = null; }
     if (!c) return res.status(401).json({ error: 'unknown session token', code: 'unauthorized' });
+    if (require('../server/window-standing.js').current().heard(req, res, signInRoute, c.session, c.wid)) return;   // row B-0848: a hook's call says which conversation its program runs
     let v = { decision: 'pass' };
     try {
       const b = (req.body && typeof req.body === 'object') ? req.body : {};
@@ -86,7 +89,7 @@ function register(app, { engine, activeSessions, machineOf = () => null, log = (
       if (c.remote && c.session && typeof c.session === 'object') c.session._noticeThere = { on: true, why: null, by: 'hook' };
       const tool = String(b.tool || ''), file = String(b.file || ''), kind = String(b.kind || ''), act = String(b.act || '');
       if (CONTROL.test(tool) || CONTROL.test(file) || CONTROL.test(kind)) { log('[sign-in] a word holding a control character was asked — the step passes, nothing filed'); return res.json(v); }
-      const { session: _s, ...caller } = c;   // the engine is handed the caller's facts, never the session object
+      const { session: _s, wid: _w, ...caller } = c;   // the engine is handed the caller's facts, never the session object
       v = engine.verdict(caller, { tool: tool.slice(0, 40), kind: kind.slice(0, 20), file: file.slice(0, 200), act: act === 'read' || act === 'print' ? act : 'name' });   // U3a: 'print' — a store tool's printing command
     } catch (e) { log(`[sign-in] the verdict failed (${(e && e.message) || e}) — the step passes`); v = { decision: 'pass' }; }
     res.json(v);

@@ -1,0 +1,190 @@
+// WHAT A PAGE SAYS OF A CLAUDE TERMINAL WHOSE PROGRAM WENT ON WITH ANOTHER CONVERSATION, AND THE WAYS ON (row B-0848).
+//
+// The rule and the facts are the hub's (src/window-standing.js standingShown; a live row carries them as `standing` while the window is nobody, and as
+// `wentOn` once it has let a conversation go). Here: the words, one table for the bar in the terminal and for the rows of the list, and the two acts. Both
+// acts are made of acts that stand: «Terminate and open» is the road of «Terminate session», and then, once the hub has said that the program ended, the
+// list's own Resume of the conversation; «Restart» is the same end, and then a new conversation in that window's place, started as that window was
+// (`startsOver`: the hub lays what its create was asked with). A program that did not end is never followed by a start.
+// The words and which of them stand are PURE (standingWords, rowWords, insideOf); the methods are laid on App (installWindowStanding).
+import { t } from './i18n.js';
+import { fetchJson, showConfirmDialog, showToast, stripCwdHostLabel } from './utils.js';
+import { IN_TERMINAL, MAY_BE_IN_TERMINAL } from '../window-standing.js';
+import { capsOf } from '../backend-caps.js';   // which programs can go on with another conversation inside a terminal: their caps row, never an id
+
+/** how long a press waits for the hub's word that the program ended */
+const END_MS = 30000;
+
+const REASON = Object.freeze({
+  'no-answer': () => t('its program has not answered'),
+  'no-file': () => t('that conversation has no file yet'),
+  'no-program': () => t('its program was not found'),
+  record: () => t('VibeSpace lost its note of it'),
+});
+const short = (id) => String(id || '').slice(0, 8);
+const idOf = (s) => (s && (s.backendSessionId || s.sessionId)) || '';
+const goesOnHere = (s) => !!s && capsOf(s.backend).terminalGoesOn === true && !s.host;
+
+/** THE BAR (and the terminal's own row), or null: nothing to say. `name` = the name the list has for the conversation it runs · `at` = { id, name } of another open window that holds
+ *  that conversation → { kind, text, presses: ['open' | 'go' | 'restart'] } */
+export function standingWords(st, { name = '', at = null } = {}) {
+  if (!st) return null;
+  if (st.is === 'asking') return st.late ? { kind: 'asking', text: t('Checking which conversation this terminal runs now…'), presses: [] } : null;
+  const who = name || short(st.named);
+  if (st.is === 'other' && at) return { kind: 'held', text: t('This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace\'s tools are off here. “{name}” is open in “{window}”: go on there.', { name: who, window: at.name }), presses: ['go', 'restart'] };
+  if (st.is === 'other' && st.fresh) return { kind: 'fresh', text: t('VibeSpace could not confirm that this new conversation began here. Groups, messages and VibeSpace\'s tools are off here. Restart begins a new one in this terminal, with the groups and settings it was opened with.'), presses: name ? ['restart', 'open'] : ['restart'] };
+  if (st.is === 'other') return { kind: 'other', text: t('This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace\'s tools are off here. In a window of its own “{name}” has them. This terminal is terminated for that, and what its program is doing now ends.', { name: who }), presses: ['open', 'restart'] };
+  return { kind: 'unknown', text: t('VibeSpace cannot tell which conversation this terminal runs now ({reason}). Groups, messages and VibeSpace\'s tools are off here. It asks again at your next message.', { reason: (REASON[st.why] || REASON['no-answer'])() }), presses: ['restart'] };
+}
+export const pressLabel = (press, { name = '', window = '' } = {}) => (press === 'open' ? t('Terminate and open “{name}”', { name }) : press === 'go' ? t('Go to “{window}”', { window }) : t('Restart'));
+
+/** THE OPEN TERMINAL THAT RUNS CONVERSATION `id`, OR MAY, among the live rows → { terminal, window, maybe, text } or null. `maybe`: it was opened for that one, and is not proven to have left it */
+export function insideOf(rows, { id, name = '', except = null } = {}) {
+  if (!id) return null;
+  for (const w of rows || []) {
+    const st = goesOnHere(w) && w.webuiId && w.webuiId !== except ? w.standing : null; if (!st) continue;
+    const maybe = st.named !== id; if (maybe && st.was !== id) continue;
+    const window = w.webuiName || w.name || 'Session';
+    return { terminal: w.webuiId, window, maybe, text: maybe ? t(MAY_BE_IN_TERMINAL, { window }) : t(IN_TERMINAL, { name: name || short(id), window }) };
+  }
+  return null;
+}
+/** THE ONE LINE A CARD OF THE LIST CARRIES, or null → { kind, text, tip?, add? }: a terminal that is nobody says what its bar says; the conversation it runs, or may still run, says where; one that a window
+ *  has left says so, and which of its Task Groups the window's next conversation is not in. `rows` = the live rows with something to say (standRowsOf) */
+export function rowWords(s, rows, { name = '', named = null, at = null } = {}) {
+  if (!goesOnHere(s)) return null;
+  if (s.standing) { const w = standingWords(s.standing, { name: named || '', at }); return w ? { kind: w.kind, text: w.text, press: w.presses[0] || null, add: w.presses[0] ? pressLabel(w.presses[0], { name: named || short(s.standing.named), window: at ? at.name : '' }) : '' } : null; }
+  if (s.webuiId || !(rows || []).length) return null;
+  const id = idOf(s), inside = insideOf(rows, { id, name });
+  if (inside) return { kind: inside.maybe ? 'may-run' : 'runs', text: inside.text, press: 'open', add: t('Terminate and open'), inside };
+  const w = rows.find((x) => x.wentOn && (x.letGo || []).includes(id)); if (!w || s.status !== 'stopped') return null;
+  const hand = w.wentOn.was === id ? w.wentOn.hand || [] : [];
+  return { kind: 'left', text: t('Its terminal went on with another conversation.') + (hand.length ? ' ' + t('That one is not in {groups}, where this one was put by hand.', { groups: hand.map((g) => `“${g}”`).join(t(', ')) }) : '') };
+}
+export const standRowsOf = (rows) => (rows || []).filter((s) => s && s.webuiId && (s.standing || s.wentOn));
+
+function barEl(words, labels, onPress) {
+  const bar = document.createElement('div'), text = document.createElement('span');
+  bar.className = 'term-standing-bar'; bar.dataset.standing = words.kind; text.className = 'term-standing-words'; text.textContent = words.text; bar.appendChild(text);
+  for (const press of words.presses) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'term-standing-btn' + (press === words.presses[0] ? '' : ' secondary'); b.dataset.press = press; b.textContent = labels(press);
+    b.onclick = (e) => { e.stopPropagation(); onPress(press); };
+    bar.appendChild(b);
+  }
+  return bar;
+}
+
+export function installWindowStanding(App) {
+  Object.assign(App.prototype, {
+    _rowOfWindow(webuiId) { return (webuiId && (this.sidebar?._allSessions || []).find((s) => s.webuiId === webuiId)) || null; },
+    _winOfSession(webuiId) { for (const [winId, term] of this.sessions || []) if (term && term.sessionId === webuiId) return winId; return null; },
+    /** what the list knows of conversation `id`: { name, cwd, at: another open window that holds it } */
+    _knownOf(id, terminal) {
+      const all = this.sidebar?._allSessions || [], row = all.find((s) => goesOnHere(s) && idOf(s) === id && !s.early?.fork) || null;
+      const name = row ? this.sidebar?.getCustomName?.(row) || row.name || row.cliTitle || short(id) : '';
+      return { row, name, cwd: row ? row.cwd : '', at: row && row.webuiId && row.webuiId !== terminal ? { id: row.webuiId, name: row.webuiName || name } : null };
+    },
+    /** a card's line, by the rows that have something to say (sidebar-render) */
+    _standLineOf(s) {
+      const rows = this.sidebar?._standRows || []; if (!s || (!s.standing && !rows.length)) return null;
+      const x = s.standing && s.standing.named ? this._knownOf(s.standing.named, s.webuiId) : null;
+      return rowWords(s, rows, { name: this.sidebar?.getCustomName?.(s) || s.name || '', named: x ? x.name : null, at: x ? x.at : null });
+    },
+    _standPress(s, line) {
+      if (s.standing) return this._standingPress(s.webuiId, line.press);
+      return line.inside ? this.openInsteadOf({ ...line.inside, id: idOf(s), name: this.sidebar?.getCustomName?.(s) || s.name || '', cwd: s.cwd }) : undefined;
+    },
+
+    /** THE BAR IN THE TERMINAL ITSELF, above its screen: drawn, changed and taken down by the list's facts alone (sidebar _mergeAndRender) */
+    paintStandings() {
+      for (const [, term] of this.sessions || []) {
+        const box = term && term.terminal && term.winInfo?.content; if (!box) continue;
+        const s = this._rowOfWindow(term.sessionId), st = s && !term.winInfo.exited ? s.standing : null;
+        if (!st && !term._standingEl) continue;
+        const x = st && st.named ? this._knownOf(st.named, s.webuiId) : { name: '', at: null }, words = standingWords(st, x), sig = words ? JSON.stringify([words, x.at]) : '';
+        if (sig === (term._standingSig || '')) continue;
+        term._standingSig = sig; term._standingEl?.remove(); term._standingEl = null;
+        if (words) box.insertBefore(term._standingEl = barEl(words, (p) => pressLabel(p, { name: x.name || short(st.named), window: x.at ? x.at.name : '' }), (p) => this._standingPress(s.webuiId, p)), box.firstChild);
+      }
+    },
+    _standingPress(webuiId, press) {
+      const s = this._rowOfWindow(webuiId), st = s && s.standing; if (!st) return undefined;
+      if (press === 'restart') return this.restartAnew(webuiId);
+      const x = this._knownOf(st.named, webuiId);
+      if (press === 'go') return x.at ? this.attachSession(x.at.id, x.at.name, x.row.cwd, { mode: x.row.webuiMode, backend: 'claude', backendSessionId: st.named }) : undefined;   // its window here is raised, else one is opened on it
+      return this.openInsteadOf({ terminal: webuiId, window: s.webuiName || s.name || 'Session', id: st.named, name: x.name, cwd: x.cwd || s.cwd });
+    },
+
+    /** one look by the hub, for a press that would act on what this page last heard → { is: 'own' | 'nobody' | 'unread', id: the conversation the window holds, standing } */
+    async askStanding(webuiId) { const r = await fetchJson(`/api/sessions/${encodeURIComponent(webuiId)}/standing`, { method: 'POST' }).catch(() => null); return r && !r.error ? r : { is: 'unread', id: null, standing: null }; },
+    /** a live terminal of this computer that runs Claude: the one kind whose program can go on by itself */
+    _goesOnByItself(row) { return goesOnHere(row) && !!row.webuiId && row.status !== 'stopped' && (row.webuiMode || '') === 'terminal'; },
+    /** …AND BEFORE IT IS ENDED TO BE STARTED AGAIN BY ID `id` → the id it is to be started by, or null: said, and nothing ends. `exact`: this press cannot go on with another id than the one it was made on.
+     *  No answer from the program: a person's press goes on, for its end was asked for; the pool's own (`quiet`) does not, and is asked again at its next decision */
+    async _restartId(row, id, { exact = false, quiet = false } = {}) {
+      if (!this._goesOnByItself(row)) return id;
+      const r = row.standing ? { is: 'nobody' } : await this.askStanding(row.webuiId);
+      const say = (words, more) => { if (!quiet) showToast(words, { type: 'warn', ...more }); return null; };
+      if (r.is === 'unread' && quiet) return null;
+      if (r.is === 'nobody') return say(t('This terminal runs another conversation now, so it was not restarted. The terminal itself says how to go on.'), { duration: 12000 });
+      if (exact && r.id && r.id !== id) return say(t('This terminal has just begun a new conversation. Press again to act on that one.'));
+      return r.id || id;
+    },
+
+    /** A START OF A CONVERSATION THAT AN OPEN TERMINAL RUNS, OR MAY: said before a window is closed or a program ended for it (as _forkHolds) → the words, '' where nothing holds, or where another window holds it as its own.
+     *  A person's press is asked with the way on (`go`: the start that was asked, once that terminal has ended; `no`: it stays); `ask` false: said alone; `quiet`: not even that */
+    _terminalHolds({ backend = 'claude', id, hostId = null, except = null, quiet = false, ask = true, mode = 'terminal', name = '', cwd = '', fromWin = null, go = null, no = null } = {}) {
+      if (!goesOnHere({ backend, host: hostId }) || !(this.sidebar?._standRows || []).length) return '';
+      const x = this._knownOf(id, null); if (x.at && x.at.id !== except) return '';
+      const inside = insideOf(this.sidebar._standRows, { id, name: name || x.name, except }); if (!inside) return '';
+      if (!quiet && !ask) showToast(inside.text, { type: 'error' });
+      else if (!quiet) this.askOpenInstead({ ...inside, id, name: name || x.name, cwd: cwd || x.cwd, mode, fromWin, go, no });
+      return inside.text;
+    },
+    async askOpenInstead(ask) {
+      const yes = await showConfirmDialog({ title: t('Terminate and open'), message: ask.text, confirmText: t('Terminate and open') });
+      if (yes) await this.openInsteadOf(ask); else if (ask.no) ask.no(ask.text);
+    },
+
+    /** one act at a time on a terminal, and none after the one that ended it (its row stands in the list a moment longer, and a second press on it would start a second one) → '' or what the person is told */
+    _standOnce(webuiId, window) {
+      const on = this._standActs ||= new Set(); if (!on.has(webuiId)) { on.add(webuiId); return ''; }
+      const said = t('The terminal “{window}” is being terminated already.', { window: window || 'Session' }); showToast(said); return said;
+    },
+    /** «TERMINATE AND OPEN»: the terminal's program ends, and once the hub has said so the conversation opens, in the window it was asked in (`fromWin`) or in that terminal's place, by the list's own Resume.
+     *  Not ended: nothing is opened, and what is said stays */
+    async openInsteadOf({ terminal, window = '', id, name = '', cwd = '', maybe = false, mode = 'terminal', fromWin = null, go = null, no = null }) {
+      const busy = this._standOnce(terminal, window); if (busy) { if (no) no(busy); return; }
+      const openAt = this._openStartNow?.(), start = go || ((more) => this.resumeSession(id, stripCwdHostLabel(cwd || ''), name, { mode, backend: 'claude', backendSessionId: id, ...more }));
+      const open = (from) => start({ openAt, standingAsked: true, ...(from ? { fromWin: from } : {}) });
+      if (maybe) {   // one look first: by now that terminal may be known to have left it, or to run it as its own (then its window is shown)
+        const now = await this.askStanding(terminal), st = now.standing;
+        if (now.is === 'own' || (st && st.was !== id && st.named !== id)) { this._standActs.delete(terminal); open(fromWin); return; }
+      }
+      const win = this._winOfSession(terminal);
+      if (!(await this._endForGood(terminal))) {
+        this._standActs.delete(terminal);
+        const said = t('The terminal “{window}” was not terminated, so “{name}” was not opened.', { window: window || 'Session', name: name || short(id) });
+        showToast(said, { type: 'warn', duration: 12000 }); if (no) no(said); return;
+      }
+      open(fromWin || win);
+    },
+    /** «RESTART» OF SUCH A WINDOW: its program ends, and a new conversation begins in its place, started as that window was */
+    async restartAnew(webuiId) {
+      const s = this._rowOfWindow(webuiId), openAt = this._openStartNow?.(), win = this._winOfSession(webuiId); if (!s || this._standOnce(webuiId, s.webuiName || s.name)) return;
+      showToast(t('Restarting the session…'));
+      if (!(await this._endForGood(webuiId))) { this._standActs.delete(webuiId); showToast(t('The terminal was not terminated, so nothing was started.'), { type: 'warn', duration: 12000 }); return; }
+      const re = win && this.wm.windows.has(win) ? this._reopenWin(win) : null;
+      this.createSession({ cwd: s.cwd || '', mode: 'terminal', backend: 'claude', startsOver: webuiId, openAt, ...(re ? { winBounds: re.place, syncId: re.id } : {}) });
+    },
+    /** the kill of «Terminate session», and the hub's own word on it → true: the program ended */
+    _endForGood(webuiId) {
+      return new Promise((resolve) => {
+        let timer = null;
+        const done = (ok) => { clearTimeout(timer); this.ws.offGlobal(on); setTimeout(() => resolve(ok), ok ? 400 : 0); };   // (its program writes the last of its file as it ends)
+        const on = (m) => { if (m && m.type === 'killed' && m.sessionId === webuiId) done(m.ok !== false || m.reason === 'not-found'); };   // (the hub answers whoever asked; one it does not hold any more has ended)
+        this.ws.onGlobal(on); timer = setTimeout(() => done(false), END_MS);
+        this.endConversation(webuiId, undefined, { endTree: true });
+      });
+    },
+  });
+}

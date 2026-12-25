@@ -490,7 +490,9 @@ const NO_FEATURE_CAPS = Object.freeze({ fork: false, forkAtMessage: false, check
 export function forkCannotBeMadeIn(backend, mode, onThisMachine = true) { return !forkMinterOf(backendFeatureCaps(backend || 'claude'), mode || 'chat', onThisMachine !== false); }
 // …for a conversation as the page holds it: the mode read as session-lifecycle forkSession reads it (the conversation's own, else
 // the default), the machine as its card holds it (a host or a host id: on a paired machine — as forkSession's create sends it). PURE
+// Nor on the row of a terminal whose program runs a conversation that is not its own (row B-0848): that row stands for no conversation, and the one it runs has its own row, with its own Fork
 export function forkCannotBeMade(s, app) {
+  if (s && s.standing) return true;
   const mode = (s && s.webuiMode) || (app && app.settings && typeof app.settings.get === 'function' && app.settings.get('session.defaultMode')) || 'chat';
   return forkCannotBeMadeIn((s && s.backend) || 'claude', mode, !(s && (s.host || s.hostId)));   // r13536 small 2: as the fork's own create sends it
 }

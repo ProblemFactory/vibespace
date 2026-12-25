@@ -23,7 +23,7 @@
  */
 const { givesWay, orderOf } = require('../mode-args.js');
 const { capsOf } = require('../backend-caps.js');
-const { byHandOf } = require('../stated-picks.js');
+const { byHandOf, startsBy } = require('../stated-picks.js');
 const { splitExtraArgs } = require('../spawn/line.js');
 /** does Codex's sandbox work where this start runs? The hub's own check, of its own machine (src/server/cli-env.js); a paired one's is assumed to (row B-73e4) */
 const fenceAt = (adapter, hostId) => !!hostId || !(adapter && typeof adapter.sandboxMissing === 'function' && adapter.sandboxMissing());
@@ -40,18 +40,19 @@ const nextToWidest = (order) => { const at = [...orderOf(order)], top = Math.max
  * @param {object} data   the create's own words, behind its restart's carry: {backend, resume, resumeId, fork, keeperSid, permissionMode, extraArgs, tools, mode, spawnOriginHint, _runLeftArgs: true | the mode an unread run named | false}
  *                        (ONE FACT, FIVE NAMES, and which is which: that a run was started without those arguments is said by `_argsLeftOut` on its session, `argsLeftOut` in its records, `argsLeft` in its note and in the carry of its restart, and
  *                        `_runLeftArgs` on the create that goes on from it. The WORDS that a start leaves out, for its notice, are another thing: `_argsLeft` on the create, `argsLeft` in a fork's branch)
- * @param {{person?: boolean, strictest?: string, adapter?: object, ownArgs?: () => string|null}} on   person = the socket was proven a person's · strictest = the program's word for «ask first» · ownArgs() = the instance's «Default extra args»,
+ * @param {{person?: boolean, strictest?: string, adapter?: object, before?: object|null, ownArgs?: () => string|null}} on   person = the socket was proven a person's · strictest = the program's word for «ask first» · before = the settings
+ *                        this conversation is to start by where it has none of its own, a terminal's next one that nobody had spoken to (row B-0848): the mode picked by hand in them holds here too · ownArgs() = the instance's «Default extra args»,
  *                        null while the settings cannot be read (then nobody can say whose an argument is, and it stands)
  * @returns {{extraArgs?: string[], permissionMode?: string, _argsLeft: string|null, _byHand: boolean, _modeRule: object|null}}
  *   `_byHand` = a new conversation's mode was picked by hand (saved with it) · `_modeRule` = what a program that starts anew at a press needs to judge it there (Antigravity's wrapper): its row, its order, the instance's own
  */
-function atStart(data, { person = false, strictest = '', adapter = null, ownArgs = () => null } = {}) {
+function atStart(data, { person = false, strictest = '', adapter = null, before = null, ownArgs = () => null } = {}) {
   const backend = data.backend || 'claude', { modeArgs: row, modeOrder: order } = capsOf(backend), none = { _argsLeft: null, _byHand: false, _modeRule: null };
   if (data.fork || data.heldSid || (data.mode === 'chat' && data.keeperSid && (!data.accountId || data._paysThere === data.accountId))) return none;
   const again = !!(data.resume && data.resumeId), named = word(data.permissionMode), words = splitExtraArgs(data.extraArgs);
   const said = person === true && !!(data.spawnOriginHint && data.spawnOriginHint.permissionByHand === true), byHand = said && !again;
   let pick = said ? named || (again ? '' : word(strictest)) : '';
-  if (again) { try { pick = byHandOf(require('./conversation-ops.js').savedWith(`${backend}:${data.resumeId}`)) || pick; } catch { pick = named; } }
+  if (again) { try { pick = byHandOf(startsBy(require('./conversation-ops.js').savedWith(`${backend}:${data.resumeId}`), before)) || pick; } catch { pick = named; } }
   if (!row || !words.length) return { _argsLeft: null, _byHand: byHand, _modeRule: null };
   const mine = again ? words : ownArgs(), own = mine === null ? null : splitExtraArgs(mine), ran = data._runLeftArgs, over = (hand) => givesWay({ row, order, words, own, hand, terminal: data.mode !== 'chat', pick: data.tools, fence: fenceAt(adapter, data.hostId) });
   // (the run this restart goes on from was started without them, or named its mode: held to that as well as to the pick)

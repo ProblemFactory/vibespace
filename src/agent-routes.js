@@ -16,6 +16,7 @@ const GM = require('./grant-model.js');   // B-96a4: an answer to an agent names
 const { endsWithReply } = require('./server/file-reply.js');
 const { ownFolderOf } = require('./server/channel-download-place.js');
 const { sameToken } = require('./pairing-token.js'); // B-8dda: every vsst_ lookup compares in constant time
+const WS = require('./window-standing.js'), { agentTokenOf } = WS;   // the one reader of the token a window's agent hands
 
 // ── stash → injection block (drain-at-render) ─────────────────────────────
 // PER-SOURCE BUDGET (2026-09-16, the P4 verifier's medium): an `agent` entry
@@ -608,8 +609,20 @@ const readingBeside = (res, { messages = false } = {}) => { try {
   if (messages || !who.groupsUnreadable) return '';
   const u = require('./automation-keys.js').reachUnread(null, who.folderUnknown); return ` — this job's conversation is not running, and ${u.cause}${u.again ? `; ${u.again}` : ''}`;
 } catch { return ''; } };
+// row B-0848: WHICH CONVERSATION A HOOK'S CALL SPEAKS FOR. Each of the hook's four calls is HEARD first (src/server/window-standing.js): it says which conversation the program runs, and where that is another
+// than the window's the program's own lock is looked at once, then the route is entered again (the seam of readMembership). `answers` says whose call it was.
+const standing = () => require('./server/window-standing.js').current();
+const standingWords = (at) => (WS.SENTENCE[at] ? `<vibespace-window-notice>\n${WS.SENTENCE[at].text}\n</vibespace-window-notice>` : '');
+const firstOfNext = new WeakSet();   // the requests that are the first prompt of a window's next conversation (a route may be entered again)
+/** …and what that conversation hears once, beside what the start gave: a group the one before it was put in is not its own. `groups` = the ones it is in; '' = there is none */
+function notCarriedWords(s, groups) {
+  const before = Array.isArray(s._letGoThreads) ? s._letGoThreads[s._letGoThreads.length - 1] : null, mine = new Set(groups.map((g) => g.id));
+  const left = before && typeof tasks.listing === 'function' ? tasks.listing(`claude:${before}`).filter((g) => !mine.has(g.id)) : []; if (!left.length) return '';
+  const one = left.length === 1, said = left.slice(0, 5).map((g) => `"${g.title}"`).join(', ') + (left.length > 5 ? ` and ${left.length - 5} more` : '');
+  return `<vibespace-window-notice>\nThis conversation began in a terminal that ran another one before it. That one was put in the Task Group${one ? '' : 's'} ${said}; this one is not in ${one ? 'it' : 'them'}. The user can add it there.\n</vibespace-window-notice>`;
+}
 function agentSession(req, res) {
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || req.body?.token;
+  const token = agentTokenOf(req);
   if (!token || !token.startsWith('vsst_')) { res.status(401).json({ error: 'missing session token' }); return null; }
   for (const [id, s] of activeSessions) {
     if (sameToken(token, s.agentToken)) { askedBy.set(res, { s, id }); return [s, id]; }
@@ -780,7 +793,7 @@ function pendingPreambleBytes(sessionObj) {
 // session has now "seen" so UserPromptSubmit only RE-injects on later changes.
 app.get('/api/agent/task-context', function taskContextRoute(req, res) {
   const hit = agentSession(req, res);
-  if (!hit) return;
+  if (!hit || standing().heard(req, res, taskContextRoute, ...hit)) return;   // row B-0848: heard first, this call says which conversation the program runs
   // Integration master switch: empty delivery — covers sessions spawned BEFORE
   // the switch flipped off (their hook is still armed and keeps calling).
   if (!integrationOnMaster()) return res.json({ success: true, context: '' });
@@ -793,9 +806,14 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     // prompt found nothing. Nothing is rendered, drained, stamped or consumed here for such a harness — its first
     // prompt-context call IS its delivery (a codex sub-agent thread's SessionStart is the same call).
     if (!honoursSessionStart(s)) return res.json({ success: true, context: '' });
+    // row B-0848: 'own' · 'start' (the next conversation of this window, before its first prompt: told what the window's start gave, and nothing drained: its first prompt has the rest) · a program inside this one
+    // is taught our tools and nothing of the window's · a window that is nobody hears why its tools are off, at every session start (a compaction drops it)
+    const who = standing().answers(req, s), start = who === 'start' || (who === 'own' && s._nextWaits === true);
+    if (who === 'other' && !s._nobody) return res.json({ success: true, context: capInline(sessionToolsIntro(enabledTools(), { browserVariant: s._browserVariant, browserSet: browserSetFacts(s), browserDisplay: browserDisplayFacts(s), fileTools: fileToolsOf(s) }) || '') });
+    if (who !== 'own' && !start) { const w = WS.standsAt(s); standing().saysOnce(s, w); return res.json({ success: true, context: standingWords(w) }); }
     if (readMembership(req, res, taskContextRoute, s, id)) return;   // B-55dc: the deciding door's first reads, then again
     const key = sessionStatusKey(s, id);
-    const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds });
+    const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds, asStart: start });
     // agents.contextInjection off (2.211.0) ⇒ no group content is injected at
     // all (falls through to the baseline tools intro) — the per-group
     // injectContext toggle stays the finer-grained instrument.
@@ -810,7 +828,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     // r10175 (3): a drop at the stash's cap — ONE line, composed FIRST: its room is held by every fit and cap below (the group
     // context's too) and it rides at the head, before the drains — no cap cuts it, and it cuts nothing
     let dl = '';
-    try { if (deliver) dl = dropLineFor(deliver, jobsCaller(s, id).conversationId, carry); } catch { dl = ''; }
+    try { if (deliver && !start) dl = dropLineFor(deliver, jobsCaller(s, id).conversationId, carry); } catch { dl = ''; }
     const dlRoom = dl ? B(dl) + 2 : 0;
     // r7: a once-per-session teaching rides only when it fits WHOLE beside what is committed (the pending preamble
     // rides above it) — else it waits for the first prompt-context and is NOT stamped seen
@@ -875,7 +893,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     // zero bytes (an empty section is never injected).
     try {
       const jm = getJobs && getJobs();
-      if (jm && jm.ready) {
+      if (jm && jm.ready && !start) {
         const caller = jobsCaller(s, id);
         // Offline notification stash FIRST (2.344.0): completions that could
         // not be delivered while this conversation was closed inject here at
@@ -896,7 +914,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     // crossed INLINE_CAP and the cut fell on the drained stash — the section is
     // rendered under what is left, taken by identity, or it waits whole.
     try {
-      if (deliver) {
+      if (deliver && !start) {
         const caller2 = jobsCaller(s, id);
         carryParkedFor(caller2.conversationId);
         const pmText = drainStashUnderCap(deliver, caller2.conversationId, Buffer.byteLength(context || '', 'utf-8') + carry.againBytes, console.log, carry);
@@ -920,7 +938,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
 //  3. Any pending status-override notice (consumed once).
 app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
   const hit = agentSession(req, res);
-  if (!hit) return;
+  if (!hit || standing().heard(req, res, promptContextRoute, ...hit)) return;   // row B-0848
   // A HOOK'S CALL ON A SESSION THE WRAPPER DELIVERS TO IS DEAD (channel-jump verify r7, reproduced on the real route):
   // the codex app-server runs the UserPromptSubmit hook at turn/start and ignores its answer, ~100 ms after the
   // wrapper's own honoured call (thread/inject_items) — whatever arrived in that window (a peer line, the takeover's
@@ -935,7 +953,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
   // whenever the switch is re-enabled.
   if (!integrationOnMaster()) {
     try {
-      const [s0, id0] = hit;
+      const [s0, id0] = hit; if (s0._nextWaits && !peerAskOf(req) && standing().answers(req, s0) === 'own') require('./server/conversation-ops.js').firstPrompt(id0, s0);   // row B-0848: what the window's start gave is its next conversation's with the switch off too
       for (const k of [sessionStatusKey(s0, id0), `webui:${id0}`]) sessionStatus.consumeNotices(k);
     } catch {}
     return res.json({ success: true, context: '' });
@@ -945,6 +963,11 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     const [s, id] = hit;
     const key = sessionStatusKey(s, id);
     const waitingOnly = peerAskOf(req);   // B-ea39: the peer ask, judged here once — every producer below that is not a waiting store asks it (the Context read too)
+    // row B-0848: nothing of the window's rides a prompt of a program inside it; a window that is nobody hears once why its tools are off; the next conversation of a window is paid here, before its groups are asked
+    const who = standing().answers(req, s);
+    if (who === 'other') return res.json({ success: true, context: '' });
+    if (who !== 'own') { const w = WS.standsAt(s); return res.json({ success: true, context: w && standing().saysOnce(s, w) ? standingWords(w) : '' }); }
+    if (s._nextWaits && !waitingOnly) { firstOfNext.add(req); require('./server/conversation-ops.js').firstPrompt(id, s); }
     if (readMembership(req, res, promptContextRoute, s, id)) return;   // B-55dc: who is a member FIRST (the deciding door), then again
     // lane task-group-fanout: the Context read FIRST (off the loop, bounded) — the route is entered again once it settled,
     // and nothing above this line consumed anything
@@ -969,6 +992,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     if (dl) parts.unshift(dl);
     const toolFlags = toolsFor(s, id);   // lane channels-teach: + `channels` (the session's reach), asked once per call
     const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds });
+    if (firstOfNext.has(req)) { const w = notCarriedWords(s, groups); if (w) parts.push(w); }   // row B-0848
     // agents.contextInjection off ⇒ no group payloads/diffs (see task-context)
     const injectGroups = !waitingOnly && ctxInjectionOn() ? groups.filter((g) => g.injectContext !== false) : []; // P6: per-group context toggle (B-ea39: none for a peer ask — no delta, no mark, no backlog nudge)
     // ── THE ROOM (channel-jump verify r7, 2026-09-27) ──
@@ -1361,6 +1385,7 @@ app.post('/api/agent/prompt-context/carried', (req, res) => {   // = TC.CONFIRM_
   const hit = agentSession(req, res);
   if (!hit) return;
   const [s, id] = hit;
+  if (s._nobody && !standing().toldStart(s)) return res.json({ success: true, carried: [] });   // row B-0848: a window that is nobody confirms nothing; but for what its next conversation's own start call was told
   const r = TC.confirm(s, sessionStatusKey(s, id), req.body && req.body.delivery);
   if (!r.ok) return res.status(r.status).json({ error: r.error, code: r.code });
   res.json({ success: true, carried: r.kinds });
@@ -1374,12 +1399,13 @@ const _nudgeExitSaid = new Set();
 // nudged in 30 min — one bounded bookkeeping mini-turn, not a per-stop tax —
 // and never after a turn that bookkept itself (B-a8f0: src/stop-nudge.js).
 const NUDGE_LANDING_MS = 1500;   // B-574d: a nudge held for the spend ledger's own write waits this long for it — inside the 2.5 s its askers give the answer (vibespace-hook.mjs, agy-wrapper.js); past it, the next stop asks
-app.get('/api/agent/stop-check', async (req, res) => {
+app.get('/api/agent/stop-check', async function stopCheckRoute(req, res) {
   const hit = agentSession(req, res);
-  if (!hit) return;
+  if (!hit || standing().heard(req, res, stopCheckRoute, ...hit)) return;   // row B-0848
   try {
     // r12010 F3: a conversation a MOVE's press holds (src/server/conversation-move.js: its doors held, session._moveHold) is never nudged — the
     // wrapper's own turn opens no pty write, so neither the hold nor the stamp would see it (an answer already on its way stays: the kb)
+    if (standing().answers(req, hit[0]) !== 'own') return res.json({ block: false, why: 'not-this-window' });   // row B-0848: a program inside it, or a window that is nobody: its status tool is off
     if (hit[0] && hit[0]._moveHold) return res.json({ block: false, why: 'moving' });
     if (!integrationOnMaster() || !stopNudgeEnabled()) return res.json({ block: false });
     // The arbiter is keyed on STATUS staleness — with vibespace-status
@@ -1580,7 +1606,7 @@ app.post('/api/agent/task-progress', function taskProgressRoute(req, res) {
 // become the one cleared sentence. The owner clears any entry from the Task
 // Group log window. A job token never (a named 403, before anything is read).
 app.post('/api/agent/task/progress-redact', async function taskRedactRoute(req, res) {
-  const tok = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || req.body?.token || '';
+  const tok = agentTokenOf(req);
   if (String(tok).startsWith('jbt_')) return res.status(403).json({ error: 'a job token cannot clear records — ask the user to clear it, or clear it from the session that wrote it', code: 'job_token' });
   const hit = agentSession(req, res);
   if (!hit) return;
@@ -1877,7 +1903,7 @@ function jobsCaller(s, id) {
   const own = ownConversationIdOf(s);
   return {
     conversationId: own.cid, borrowed: own.cid ? null : (own.why === FORK_PENDING ? own.why : null),
-    sessionId: id, sessionCreatedAt: s.createdAt || 0,
+    sessionId: id, sessionCreatedAt: WS.windowSince(s),   // row B-0848: this window, since it runs what it runs now
     groups: new Set(tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }).map((g) => g.id)),
   };
 }
@@ -1907,7 +1933,7 @@ async function proposeWake(a, job, why) {
   return { status: 200, body: { success: true, job: target.id, proposed: true, wakesSelf: !!(cid && target.owner.conversation.id === cid), ...(r.id ? { proposal: r.id } : {}), note: 'filed for the person — one press approves; the answer reaches this conversation at its next turn' } };   // wakesSelf: the cure's law 1 — the tool says WHICH conversation the job would wake
 }
 function jobAuth(req, res) {
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || req.body?.token;
+  const token = agentTokenOf(req);
   const jm = getJobs && getJobs();
   if (!jm) { res.status(503).json({ error: 'jobs engine not available' }); return null; }
   if (!jm.ready) { res.status(503).json({ error: (jm.lockHeldWords && jm.lockHeldWords()) || (jm.initError ? `jobs engine down: ${jm.initError}` : 'jobs engine starting — retry shortly') }); return null; }   // B-f276 (s1126): the lock's hold by name
@@ -2061,7 +2087,7 @@ const engineAs = (who, ge) => {
  *  OWNS it — it may list, read and post, never create a group or change
  *  membership (`job-token`). Replies itself on failure (null). `ref` = the group or the agent the request names. */
 function msgCaller(req, res, ref = null) {
-  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '') || req.body?.token || '';
+  const token = agentTokenOf(req);
   if (token.startsWith('jbt_')) {
     const jm = getJobs && getJobs();
     if (!jm || !jm.ready || !jm.jobByToken) { res.status(503).json({ error: (jm && jm.lockHeldWords && jm.lockHeldWords()) || 'the jobs engine is not ready — retry shortly', code: 'unavailable' }); return null; }   // B-f276 (s1126, r4994): the lock's hold by name
@@ -3117,7 +3143,7 @@ app.get('/api/agent/channels/api/log', (req, res) => {
 const serveAgentDoc = (req, res, topic) => {
   // jbt_ (in-job) tokens may read docs too — a watch job's script legitimately
   // wants the manual; job tokens never pass agentSession, so check them first
-  const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const bearer = agentTokenOf(req, { body: false });
   if (bearer.startsWith('jbt_')) {
     const jm = getJobs && getJobs();
     if (!jm || !jm.jobByToken || !jm.jobByToken(bearer)) { const h = jm && typeof jm.tokenHeldAnswer === 'function' ? jm.tokenHeldAnswer(bearer) : null; return h ? res.status(h.status).json({ error: h.error, code: h.code }) : res.status(401).json({ error: 'unknown job token' }); }   // B-f276 (r3230's table)
@@ -3139,7 +3165,7 @@ app.get('/api/agent/jobs-docs', (req, res) => serveAgentDoc(req, res, 'jobs')); 
 //    vsst_ (session) or jbt_ (job). Content rides the request body (the
 //    source file may live on a remote host), upsert identity = host:path. ──
 const pageAuth = (req, res) => {
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const token = agentTokenOf(req, { body: false });
   if (token.startsWith('jbt_')) {
     const jm = getJobs && getJobs();
     const job = jm && jm.ready ? jm.jobByToken(token) : null;
@@ -3150,7 +3176,7 @@ const pageAuth = (req, res) => {
   }
   const hit = agentSession(req, res);
   if (!hit) return null;
-  return { session: hit[0], sessionId: hit[1], conversationId: ownConversationIdOf(hit[0]).cid, hostId: hit[0].host || null };   // verify r5: a page is attributed to the caller's OWN conversation (null while borrowed — the session id still names it)
+  return { session: hit[0], sessionId: WS.windowScope(hit[0], hit[1]), conversationId: ownConversationIdOf(hit[0]).cid, hostId: hit[0].host || null };   // verify r5: a page is attributed to the caller's OWN conversation (null while borrowed — the session id still names it)
 };
 const express = require('express');
 // verify r6 F3 (lane peer-census): a page's NAME is not always the caller's own — publishContent UPSERTS by srcKey (host:path), and a
@@ -3253,7 +3279,7 @@ app.post('/api/agent/jobs', answersEveryThrow(async function jobsCreateRoute(req
     mayRead: b.mayRead, // B-3992: `--may-read <job>,<job>` / `siblings` — the jobs the new job may READ (the engine resolves them against this conversation's own)
     owner: {
       conversation: a.caller.conversationId ? { id: a.caller.conversationId } : null,
-      sessionId: a.sessionId, sessionCreatedAt: a.session.createdAt || 0, madeAt: Date.now(),   // row B-34bd: which conversation this id names (task-membership ownerSince)
+      sessionId: a.sessionId, sessionCreatedAt: WS.windowSince(a.session), madeAt: Date.now(),   // row B-34bd: which conversation this id names (task-membership ownerSince)
       createdBy: 'agent', groupsSnapshot: [...a.caller.groups],
       // G9's follow (主开发 r12393): the owner's folder and machine at the job's making — the live road's own inputs — so a stopped or
       // removed owner's job is judged in the groups that hold its folder (src/server/mounts-plugins-wiring.js stoppedOwnerTasks)

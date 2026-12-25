@@ -83,13 +83,19 @@ function census(T) {
     lines.forEach((l, i) => { if (/\bactiveSessions\.delete\(/.test(l) && !/^\s*\/\//.test(l)) { const pre = lines.slice(Math.max(0, i - 2), i).join('\n'); if (!/onSessionEnd\?*\.?\(/.test(pre)) v.push(`${file}:${i + 1} removes a session from the live map without onSessionEnd right before`); } });
   }
   // C4 — a live session's own reach facts (its conversation key, its fork flag, its cwd, its spawn group)
+  // …and row B-0848's two files, which server.js hands THE ONE (`broadcast`, and `cut` = exitProxy.rejudgeAll): the one that asks which conversation a terminal runs calls either in the function that writes, and the
+  // one write that stands elsewhere (conversation-ops beginsHere: the terminal's own next conversation) has one caller there, followed by the same
+  const STANDING = 'src/server/window-standing.js', OPS = 'src/server/conversation-ops.js', standing = T.sessionFiles[STANDING] || '', RINGS = /\bcut\(\);|\bfinish\(id, s\);/, restOf = (lines, i) => `\n${lines.slice(i + 1).join('\n')}`.split('\n  }\n')[0];
+  const handed = /\n  function finish\(id, s\) \{[^\n]*\bbroadcast\(\); \}/.test(standing) && /\bcut: \(\) => exitProxy\.rejudgeAll\(/.test(standing) && /window-standing\.js'\)\.wire\(\{[^\n]*\bbroadcast: broadcastActiveSessions\b[^\n]*\bexitProxy\b/.test(T.server);
+  const callsOf = Object.entries(T.sessionFiles).flatMap(([f, src]) => src.split('\n').map((l, i) => (/\bbeginsHere\(/.test(l) && !/function beginsHere\(/.test(l) && !/^\s*(?:\/\/|\*)/.test(l) ? [f, src.split('\n'), i] : null)).filter(Boolean)), begins = callsOf.length === 1 && callsOf[0][0] === STANDING && RINGS.test(restOf(callsOf[0][1], callsOf[0][2]));
+  const byHand = (file, lines, i) => handed && (file === STANDING ? RINGS.test(restOf(lines, i)) : file === OPS && begins && lines.slice(Math.max(0, i - 2), i).some((x) => /function beginsHere\(/.test(x)));
   const FACT = /\b(?:session|s|sess)\.(?:claudeSessionId|backendSessionId|_forkRequested|_initialGroupId|cwd)\s*=(?!=)/;
   for (const [file, src] of Object.entries(T.sessionFiles)) {
     const lines = src.split('\n');
     const inAdopt = (i) => file === 'src/claude-lock-capture.js' && /function adoptCapturedId\(/.test(lines.slice(Math.max(0, i - 12), i + 1).join('\n'));
     lines.forEach((l, i) => {
       if (!FACT.test(l) || /^\s*\/\//.test(l)) return;
-      if (inAdopt(i)) return; // its callers are checked below
+      if (inAdopt(i) || byHand(file, lines, i)) return; // its callers are checked below · handed THE ONE by server.js
       const ahead = lines.slice(i + 1, i + 81).join('\n');
       if (!/broadcastActiveSessions\(\)/.test(ahead)) v.push(`${file}:${i + 1} moves a live session's reach fact without broadcastActiveSessions() within 80 lines`);
     });
@@ -152,6 +158,10 @@ console.log('① the census');
   ok(verdictOf(c.some((x) => /acp-events\.js:\d+ moves a live session's reach fact/.test(x))), 'CONTROL C4: a planted key write with no broadcast after it is caught', c);
   c = plant('server', "  try { exitProxy.rejudgeAll('sessions'); } catch { }", '  ;');
   ok(verdictOf(c.some((x) => /broadcastActiveSessions does not call/.test(x))), 'CONTROL C4b: broadcastActiveSessions without the re-judge is caught', c);
+  c = plant('src/server/window-standing.js', '    try { cut(); } catch { }', '    ;');
+  ok(verdictOf(c.some((x) => /window-standing\.js:\d+ moves a live session's reach fact/.test(x))), 'CONTROL C4c: a terminal that stops being its conversation without the re-judge is caught', c);
+  c = plant('src/server/window-standing.js', '    const patch = ops.beginsHere(s, x);', '    ops.beginsHere(s, x); return;\n  }\n  function never() {\n    const patch = {};');
+  ok(verdictOf(c.some((x) => /conversation-ops\.js:\d+ moves a live session's reach fact/.test(x))), 'CONTROL C4c: …and one that goes on with its own next conversation without it', c);
   c = plant('exit', "    await this.rejudgeAll('access-changed').done;", "    for (const k of [...this._asks.values()]) { if (k.hostId === hostId) this._settleAsk(k, 'denied', 'revoked'); }");
   ok(gateOf(c.some((x) => /setAccess\(\) does not end in this\.rejudgeAll/.test(x))) && verdictOf(c.some((x) => /setAccess\(\) runs a second ask re-judge loop/.test(x))), 'CONTROL C5: a setAccess with its own loop instead of THE ONE re-judge is caught', c);
 }

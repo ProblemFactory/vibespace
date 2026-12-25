@@ -90,6 +90,7 @@ export function resumeAndWait(app, d, extra = {}) {
     const row = r && r.row ? r.row : null;
     if (r && r.checking) { end('checking', null, row); return; }   // B-f64b cure 2: held by the backstop — not resumed, and named
     if (r && r.forkHolds) { end('refused', { error: r.forkHolds }, null); return; }   // row B-34bd: a fork of it waits for its first message: not resumed, and named
+    if (r && r.terminalHolds) { end('refused', { code: 'resume-in-terminal', error: r.terminalHolds }, null); return; }   // row B-0848: an open terminal runs it, or may: not resumed, and named
     // a create in flight is the pending resume of THIS conversation (createSession's _resumeWins) — and not one we joined
     const sent = !(r && r.pending) && !!(app._pendingResumeWin && app._pendingResumeWin(backend, cid));
     if (!sent) end('none', null, row);
@@ -102,6 +103,7 @@ function whyNotResumed(r) {
   // B-864f: a folder on a mount that waits — the page's words (the hub's sentence is long, and a person's tray is no log)
   if (r.how === 'refused' && r.msg && r.msg.code === 'vault_locked' && r.msg.cwd) return t('its folder waits for the vault');
   if (r.how === 'refused' && r.msg && r.msg.code === 'mount_down') return t('its folder is on a mount that is not up');
+  if (r.how === 'refused' && r.msg && r.msg.code === 'resume-in-terminal') return t('it runs, or may run, in an open terminal');   // row B-0848
   // 主开发 r16145 (a): its record did not reach the disk (src/ws-create.js) — short, for the line is cut at 60 characters
   if (r.how === 'refused' && r.msg && r.msg.code === 'record-not-saved') return r.msg.slow ? t('the disk is slow: its record was not saved') : t('its record could not be saved');
   if (r.how === 'refused' && r.msg && r.msg.i18n && r.msg.i18n.key) return t(r.msg.i18n.key, i18nParams(r.msg.i18n));   // any other refusal that names its sentence: in the reader's language, as its own window says it

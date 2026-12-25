@@ -509,7 +509,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     let inheritedGroupIds = [];
     if ((!unreadable || groupIds.length) && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groupIds) || []).map(String); } catch (e) { unreadable = true; log.warn?.(`[window] group lineage unreadable — ${e && e.message}`); } }
     const sessionKeys = keysOf(s, facts.sessionId);
-    return { sessionKeys, conversationKeys: sessionKeys.map(R.sessionKeyNow).filter(Boolean), groupIds, inheritedGroupIds, ...(unreadable ? { unreadable: true } : {}) };   // verify r6: a borrowed id is not a key · lane grants-unify: + the ONE spelling
+    return { sessionKeys, conversationKeys: sessionKeys.map(R.sessionKeyNow).filter(Boolean), groupIds, inheritedGroupIds, ...(unreadable ? { unreadable: true } : {}), ...(s._nobody ? { nobody: true } : {}) };   // row B-0848: a window that is nobody is reached by no row · verify r6: a borrowed id is not a key · lane grants-unify: + the ONE spelling
   }
   const reachOfFacts = (rec, facts) => R.reachFor(reachRecord(rec.id), ctxOf(facts));
   /** B-a64a: the holder `l`'s clock on a verdict NOT READ — started at the first one (a verb's or the tick's), kept while its holder
@@ -2032,8 +2032,8 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
       if (!s || capsOf(s.backend).terminalOnly) continue;
       // the follow-owed read (should 4): a share that leaves a Task Group OUT reads each session's groups for every row kind — a
       // session / everyone row judged with no groups listed G's own members as reached (the dialog's list, the launch audit count)
-      const c = needGroups ? ctxOf({ sessionId: id, session: s }) : { sessionKeys: keysOf(s, id), conversationKeys: keysOf(s, id).map(R.sessionKeyNow).filter(Boolean), groupIds: [] };
-      const v = GM.admits([one], { conversationKeys: c.conversationKeys, groupIds: c.groupIds, inheritedGroupIds: c.inheritedGroupIds || [], groupsUnreadable: !!c.unreadable });   // lane lg-group-parents U3a
+      const c = needGroups ? ctxOf({ sessionId: id, session: s }) : { sessionKeys: keysOf(s, id), conversationKeys: keysOf(s, id).map(R.sessionKeyNow).filter(Boolean), groupIds: [], nobody: !!s._nobody };
+      const v = GM.admits([one], { conversationKeys: c.conversationKeys, groupIds: c.groupIds, inheritedGroupIds: c.inheritedGroupIds || [], groupsUnreadable: !!c.unreadable, nobody: !!c.nobody });   // lane lg-group-parents U3a
       if (!v.ok && v.code === 'groups_unreadable') { unreadable++; continue; }
       const hit = v.ok;
       if (hit) out.push({ sessionId: id, name: s.name || s.webuiName || id });

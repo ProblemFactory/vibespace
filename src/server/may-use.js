@@ -25,6 +25,7 @@
  * create({...}) → { factsOf(key, {webuiId}), viewFor(key, {webuiId}), mount(app) }; GET /api/may-use?key=<sessionKey>[&webuiId=]
  */
 const M = require('../may-use-model.js');
+const { windowNames } = require('../window-standing.js');   // row B-0848: what carries a window's name
 const { waitingForkOf } = require('../claude-lock-capture.js');   // row B-34bd: a waiting fork's source, for a list that leaves that one out
 const VJ = require('../vault-job.js');
 const BUDGET_MS = 50;
@@ -78,12 +79,14 @@ function create({
       if (row && row.paused) return { ok: false, code: 'list_paused', error: 'the session list is paused (a storage mount does not answer) — what is stored for this conversation cannot be read now' };
     }
     if (!live && !row) return { ok: false, code: 'not_found', error: 'no conversation with that key is live or listed' };
+    if (live && live.s._nobody) return { ok: false, code: 'window_nobody', error: 'this terminal runs a conversation that is not its own: nothing is granted to it now' };   // row B-0848: never everybody's rows
     const s = live ? live.s : row;
     const backend = str(s.backend) || str(key.split(':')[0]) || 'claude';
     const cid = live ? str(addressableId(s)) : str(row.backendSessionId || row.sessionId || key.slice(key.indexOf(':') + 1));
     const bk = live ? str(s._browserKey) : (() => { try { return str(browserKeyOf(cid)); } catch { return ''; } })();
-    const conversationKeys = [...new Set([...(cid ? [cid] : []), ...(live ? [`webui:${live.id}`] : []), ...(bk ? [bk] : [])])];
-    const sessionKeys = [...new Set([...(cid ? [`${backend}:${cid}`] : []), ...(live ? [`webui:${live.id}`] : [])])];
+    const named = live ? windowNames(s, live.id) : bk ? [bk] : [];   // row B-0848: once a window has gone on, its own names carry nothing
+    const conversationKeys = [...new Set([...(cid ? [cid] : []), ...named])];
+    const sessionKeys = [...new Set([...(cid ? [`${backend}:${cid}`] : []), ...named.filter((k) => k.startsWith('webui:'))])];
     let groups = [], groupIds = [], groupsUnreadable = false;   // row B-96a4: `groupIds` = what the doors judge (an archived group's mark among them), `groups` = the living ones, named
     try {
       const said = groupsOf({ sessionKey: (live && str(sessionKeyOf(s, live.id))) || key, cwd: s.cwd || '', hostId: str(s.host || s.hostId) || null, initialGroupId: live ? s._initialGroupId : undefined, initialGroupIds: live ? s._initialGroupIds : undefined }) || [];
@@ -94,7 +97,7 @@ function create({
     // that cannot be read is unreadable too, never «no parents»
     let inheritedGroupIds = [];
     if (!groupsUnreadable && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groupIds) || []).map(str); } catch (e) { groupsUnreadable = true; log(`[may-use] ${key}: the Task Groups' parents could not be read (${e && e.message}) — group grants said «unknown»`); } }
-    return { ok: true, ms: swept ? null : ms(t0), swept, facts: { key, live: !!live, webuiId: live ? live.id : null, cid, forkOf: live ? waitingForkOf(s) : null, browserKey: bk, conversationKeys, sessionKeys, groups, groupIds, inheritedGroupIds, groupsUnreadable,
+    return { ok: true, ms: swept ? null : ms(t0), swept, facts: { key, live: !!live, webuiId: live ? live.id : null, cid, forkOf: live ? waitingForkOf(s) : null, browserKey: named.includes(bk) ? bk : '', conversationKeys, sessionKeys, groups, groupIds, inheritedGroupIds, groupsUnreadable,
       remote: !!(s.hostId || s.host), host: str(s.hostId || s.host) || null, noAgent: !!noAgentOf(backend), backend,
       // B-5b8a: the «SSH keys» row is drawn where the notice applies — a harness carrying its hook, on this hub's own machine; B-1bdf
       // unit 2a (主开发 r9179): on a PAIRED machine ONLY from that machine's own register receipt (s._noticeThere, kept by the dial / ssh
@@ -181,7 +184,7 @@ function create({
       if (!pv.ok) return res.status(403).json({ ok: false, code: pv.code, error: pv.code === 'human_only' ? 'only a person reads what a conversation may use — an agent lists what it may use with its own tools' : 'this answers this instance\'s own page only' });
       try {
         const r = await viewFor(str(req.query && req.query.key), { webuiId: str(req.query && req.query.webuiId) });
-        if (!r.ok) return res.status(r.code === 'not_found' ? 404 : r.code === 'list_paused' ? 409 : 400).json(r);
+        if (!r.ok) return res.status(r.code === 'not_found' ? 404 : r.code === 'list_paused' || r.code === 'window_nobody' ? 409 : 400).json(r);
         res.json(r);
       } catch (e) { log(`[may-use] failed: ${e && e.message}`); res.status(500).json({ ok: false, code: 'failed', error: 'what it may use could not be read — try again' }); }
     });

@@ -32,6 +32,7 @@ function memberNames(activeSessions, sessionStatusKey) {
     liveNames: () => { const m = new Map(); for (const [id, s] of activeSessions) { const own = liveForkPending(s) ? null : s.backendSessionId || s.claudeSessionId; if (own && !m.has(own)) m.set(own, sessionStatusKey(s, id)); m.set(id, memberNameOf(s, id, sessionStatusKey)); } return m; },
     startsOwed: () => { const owed = new Set(); for (const s of activeSessions.values()) if (s && s._birthBind && !liveForkPending(s) && (s.backendSessionId || s.claudeSessionId)) owed.add(s.backendSessionId || s.claudeSessionId); return owed; },
     borrowedNameOf: (into) => { const id = sessionOf(into); return id !== null && liveForkPending(activeSessions.get(id)) ? `webui:${id}` : null; },
+    isNobody: (key) => !!(activeSessions.get(key.slice('webui:'.length)) || {})._nobody,   // row B-0848
     startOf: (into) => { const id = sessionOf(into), s = id === null ? null : activeSessions.get(id); return s ? { name: `webui:${id}`, is: startWord(s), begun: () => begunWord(s) } : null; },
     startAsk: (into) => { const id = sessionOf(into); return id === null ? null : require('./conversation-ops.js').startAsked(id, activeSessions.get(id)); },
   };
@@ -43,7 +44,15 @@ function memberNames(activeSessions, sessionStatusKey) {
  *  is no person's page (a credential): it is told that a fork waits, never the groups a start named. → earlyFact's answer, undefined where there is none */
 function earlyIn(tasks) {
   const { liveForkPending, startWord } = require('../claude-lock-capture.js'), { earlyFact } = require('../task-membership.js');
-  return (s, id, { page = true } = {}) => { const e = earlyFact(s, liveForkPending(s), (g) => startWord(s) === 'older' || tasks.outOfStart(g, `webui:${id}`)); return !e ? undefined : page ? e : e.fork ? { fork: true } : undefined; };
+  return (s, id, { page = true } = {}) => { if (s && s._nobody) return page ? { fork: false, started: [] } : undefined;   // row B-0848: a terminal that is nobody has no id either: its row goes by the window's name, and the groups of its start are not its
+    const e = earlyFact(s, liveForkPending(s), (g) => startWord(s) === 'older' || tasks.outOfStart(g, `webui:${id}`)); return !e ? undefined : page ? e : e.fork ? { fork: true } : undefined; };
+}
+
+/** row B-0848, THE ONE WORD ON A TERMINAL WHOSE PROGRAM WENT ON WITH ANOTHER CONVERSATION (src/window-standing.js), as both lists say it: `standing` while it is nobody, `wentOn` once it has let one go.
+ *  A credential is told neither: that such a terminal names no conversation is all it reads */
+function standingIn(tasks) {
+  const { standingShown, wentOn } = require('../window-standing.js');
+  return { standingOf: (s, { page = true } = {}) => (page && standingShown(s)) || undefined, wentOnOf: (s, { page = true } = {}) => (page && wentOn(s, (name) => tasks.listing(name))) || undefined };
 }
 
 /** row B-16eb, THE ONE WORD ON A CONVERSATION THAT HAS ITS ID (or is known older before it shows one), WHERE ITS WINDOW'S START WAS NOT PLAINLY ITS OWN (task-membership startFact), asked by both lists as earlyIn is: it is still being asked (the
@@ -73,11 +82,11 @@ function ownerIn(tasks, activeSessions) {
   return (cid, owner) => {
     if (!tasks.isHeldUnread() && !tasks.isRepairing()) return tasks.ownerIdNow(cid, owner);
     const s = owner && owner.sessionId && owner.sessionCreatedAt ? activeSessions.get(owner.sessionId) : null;
-    return s && Number(s.createdAt) === Number(owner.sessionCreatedAt) && addressableId(s) === cid ? cid : null;
+    return s && require('../window-standing.js').windowSince(s) === Number(owner.sessionCreatedAt) && addressableId(s) === cid ? cid : null;
   };
 }
 
-/** → { tasks, taskFanout, earlyOf, startOf } — `exitProxy`, `channelsWiring`, `sessionStatus`, `mounts` are getters (server.js defines them later) */
+/** → { tasks, taskFanout, earlyOf, startOf, standingOf, wentOnOf } — `exitProxy`, `channelsWiring`, `sessionStatus`, `mounts` are getters (server.js defines them later) */
 function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRouter, serverSetting, sessionStatusKey, dataDir, exitProxy, channelsWiring, sessionStatus, mounts, userTodos = () => null, hosts = () => null }) {
   // ── Task Groups (岗位; task system — docs/design-task-system.md + refactor) ──
   // data/task-groups.json is AUTHORITATIVE for everything the board renders (the
@@ -128,7 +137,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
     sessionStatus: live(sessionStatus), userTodos: live(userTodos), opened: (from, to) => require('./conversation-ops.js').callOp('openedMoved', from, to), jobs: (late) => require('./conversation-ops.js').callOp('jobsFollow', late), waiting: (change) => require('./conversation-ops.js').callOp('waitingFollow', change), messageGroups: (from, to) => require('./conversation-ops.js').callOp('groupsFollow', from, to),
     saved: (s, from, to, how) => require('./conversation-ops.js').savedGoesOn(s, from, to, how),   // row B-ea64
     keyOf: typeof sessionStatusKey === 'function' ? (s, id) => sessionStatusKey({ backend: s && s.backend, backendSessionId: id }, '') : null }));
-  return { tasks, taskFanout, earlyOf: earlyIn(tasks), startOf: startIn(tasks, sessionStatusKey), readopted: readoptedIn(tasks) };
+  return { tasks, taskFanout, earlyOf: earlyIn(tasks), startOf: startIn(tasks, sessionStatusKey), ...standingIn(tasks), readopted: readoptedIn(tasks) };
 }
 
 /** each conversation a group change took off a kept browser hears it at its next message (layer ②, zero billed turns) — the PATCH's own
@@ -264,6 +273,7 @@ function followGroupDeletes({ store, vault = null, bcast = () => { }, doors = ()
 /** the Task Groups' routes, mounted where server.js mounted them → { convOps } (server.js reads it later: the session list's notify
  *  point settles birth groups through it) */
 function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, serverSetting, sessionStatusKey, spendGuard }) {
+  const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
   // THE STORE HELD UNREAD (lane bl-windows): every Task Groups route but the list answers a held store BY NAME (503, TASK_GROUPS_UNREAD)
   // before it reads a group (never «not found» for a store that is held, not empty); the list answers none, with `unread` saying why
   app.use('/api/tasks', (req, res, next) => { const held = req.method === 'GET' && (req.path === '/' || req.path === '') ? null : tasks.unreadRefusal?.('this request'); if (held) return res.status(503).json({ error: held, code: 'TASK_GROUPS_UNREAD', unread: tasks.unreadState() }); next(); });
@@ -325,6 +335,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     const b = req.body || {}, bearer = !!require('../write-origin.js').pressBearer(req.headers), live = (id) => (typeof id === 'string' && id && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(id) : null) || null;
     if (b.fork === true && !live(b.webuiId)) throw Object.assign(new Error('that fork has ended before it had a name of its own'), { code: 'row_ended' });
     const bare = typeof b.sessionKey === 'string' ? b.sessionKey.slice(b.sessionKey.indexOf(':') + 1) : '', id = live(b.webuiId) ? b.webuiId : bare, s = live(id), key = s ? memberNameOf(s, id, sessionStatusKey) : b.sessionKey;
+    if (s && s._nobody) throw Object.assign(new Error('this terminal runs a conversation that is not its own, so it is in no Task Group and none was changed; the terminal itself says how to go on'), { code: 'window_nobody' });   // row B-0848
     if (s || !activeSessions || typeof activeSessions.entries !== 'function') return { key, bearer, press: b.press === true || bearer, s, id: s ? id : null };
     const by = typeof key === 'string' && key ? [...activeSessions.entries()].find(([i, x]) => x && memberNameOf(x, i, sessionStatusKey) === key) : null;
     return { key, bearer, press: b.press === true || bearer, s: by ? by[1] : null, id: by ? by[0] : null };
@@ -338,7 +349,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     if (owed.length && s._forkSourceId) { tasks.get(g); convOps.startGains(s, id, g); return 'pending'; }
     return owed.length || older || (startGroupsOf(s).includes(g) && tasks.outOfStart(g, key)) ? 'older' : null;   // …or it was started there and somebody took it out since: a late add never brings it back
   };
-  const pressStatus = (e) => (e.message === 'task not found' ? 404 : ['taken_out', 'row_ended', 'page_older'].includes(e.code) ? 409 : 400), pressRefused = (res, e) => res.status(pressStatus(e)).json({ error: e.message, ...(pressStatus(e) === 409 ? { code: e.code } : {}) });
+  const pressStatus = (e) => (e.message === 'task not found' ? 404 : ['taken_out', 'row_ended', 'page_older', 'window_nobody'].includes(e.code) ? 409 : 400), pressRefused = (res, e) => res.status(pressStatus(e)).json({ error: e.message, ...(pressStatus(e) === 409 ? { code: e.code } : {}) });
   app.post('/api/tasks/:id/bind', (req, res) => {
     try {
       const p = memberPress(req), said = p.press ? null : startAdd(p, req.params.id);
@@ -361,7 +372,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
   // only a group it belongs to (the vibespace-task scope), a job token none.
   const progressRead = new WeakSet();   // B-55dc: the requests whose membership read already ran
   app.get('/api/tasks/:id/progress', function progressRoute(req, res) {
-    const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const bearer = agentTokenOf(req, { body: false });
     if (/^(vsst_|jbt_)/.test(bearer)) {
       const hit = bearer.startsWith('vsst_') ? [...activeSessions].find(([, s]) => sameToken(bearer, s.agentToken)) : null;
       // B-55dc THE DECIDING DOOR: «not a member» refuses an agent here — decided on a READ answer (awaited off the loop,
@@ -540,4 +551,4 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   return { syncRemoteGroupCtx, ctxGroupsOf, scheduleCtxSync, remoteCtxBaseFor };
 }
 
-module.exports = { tellBrowserEnded, followGroupDeletes, GROUP_DELETE_SIGNALS, createStore, mountRoutes, ctxSync, followIdChange, memberNames, earlyIn, startIn, ownerIn, readoptedIn };
+module.exports = { tellBrowserEnded, followGroupDeletes, GROUP_DELETE_SIGNALS, createStore, mountRoutes, ctxSync, followIdChange, memberNames, earlyIn, startIn, standingIn, ownerIn, readoptedIn };

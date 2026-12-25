@@ -439,7 +439,7 @@ function sanitizeStrArray(arr, cap = 200) {
 const noneFitWords = (n, gid = '') => `none fit inline — ${n} line${n === 1 ? '' : 's'}; \`vibespace-task ${gid}show\` prints the newest`;
 
 class TaskGroupManager {
-  constructor({ dataDir, onChange, readUserState, getSetting, isPathShadowed, mirrorFs, mirrorBoundMs, sigBoundMs, isLiveKey, liveNames = null, borrowedNameOf = null, startsOwed = null, startOf = null, startAsk = null, grants = null, homeDir, unreadNotice = null, unreadRetry = null, hostRealOf = null, writer = null }) {
+  constructor({ dataDir, onChange, readUserState, getSetting, isPathShadowed, mirrorFs, mirrorBoundMs, sigBoundMs, isLiveKey, liveNames = null, borrowedNameOf = null, startsOwed = null, startOf = null, startAsk = null, isNobody = null, grants = null, homeDir, unreadNotice = null, unreadRetry = null, hostRealOf = null, writer = null }) {
     // B-16d7: (hostId, cwd) → the real path THAT machine resolved for a cwd it listed (src/hosts.js realCwdOf), or null
     this._hostRealOf = typeof hostRealOf === 'function' ? hostRealOf : () => null;
     this._writerDep = writer;   // lane lg-store-writes U5: the store writer (a suite's stand-in), else the process's
@@ -492,6 +492,7 @@ class TaskGroupManager {
     this._startsOwed = typeof startsOwed === 'function' ? startsOwed : () => null;   // → Set of the ids whose start's own add is still to come (the lists' repair)
     // row B-16eb: `startOf(startGroups)` → { name: `webui:<id>`, is, begun(): claude-lock-capture's words } of the live session whose start's own list that is; `startAsk` → the promise of the answer it waits for, or null
     this._startOf = typeof startOf === 'function' ? startOf : () => null; this._startAsk = typeof startAsk === 'function' ? startAsk : () => null;
+    this._isNobody = typeof isNobody === 'function' ? isNobody : () => false;   // row B-0848: is the window of this name (`webui:<id>`) nobody now: its program runs a conversation that is not its own
     this._archLive = new Set();
     this._archOwed = new Map();   // the census cure (finding 3): archived keys whose unbind is not on disk yet — kept OUT of the baseline (B-0248 step 3: key → the generation of its unbind)
     this._archSeen = null;
@@ -2414,6 +2415,8 @@ class TaskGroupManager {
   // `realCwd` its own machine resolved), never through the hub's realpath — a path of the other machine that exists on the
   // hub as a symlink would resolve to the hub's target and match a group it should not (or miss one).
   groupsForSession(args = {}) {
+    if (args && args.asStart) return this._groupsForSessionWalk(args, false, { started: startedIn(args.initialGroupId, args.initialGroupIds), early: null, reading: false });   // row B-0848: the start call of a window's next conversation, told what the window's start gave: words alone, nobody is a member by it
+    if (this._ofNobody(args)) return [];
     let ans = null;
     try { ans = this._memberAnswer(args || {}); } catch { ans = null; }   // a doubt: the walk answers
     if (ans) this._mixStats.answers++;
@@ -2440,10 +2443,14 @@ class TaskGroupManager {
     return ids;
   }
 
+  /** row B-0848: this ask is of a window that is nobody now: it is in no group, by its start, by its folder or by a list */
+  _ofNobody(args) { const k = args && args.sessionKey; if (typeof k !== 'string' || !k.startsWith('webui:')) return false; try { return this._isNobody(k) === true; } catch { return false; } }
+
   /** row B-96a4 — AN ARCHIVED GROUP GIVES NOTHING AND STILL LEAVES ITS CONVERSATIONS OUT: the archived groups this ask is of, by the one question
    *  the living ones are asked (the same index entry, the walk on any doubt), as grant-model's marks — `<id>#out`, and `<id>#reading` for one
    *  whose folder rows were never read and could bring the ask in. `unread` never says that one: the living answer does not hang on it. */
   archivedMarks(args = {}) {
+    if (this._ofNobody(args)) return [];
     const a = args || {};
     let out = null;
     try { out = this._memberAnswer(a, true); } catch { out = null; }
@@ -2732,6 +2739,7 @@ class TaskGroupManager {
   /** THE DECIDING DOOR's wait alone, for a synchronous route that re-enters itself (agent-routes' hooks): null when this
    *  ask needs no first read (the route goes straight on, synchronously), else the promise of the bounded wait. */
   membershipRead(args = {}, { boundMs = DECIDE_BOUND_MS } = {}) {
+    if (this._ofNobody(args)) return null;
     let keys = [];
     try { keys = this._memberNeeds(args || {}); } catch { keys = []; }
     return keys.length || this._startWait(args || {}) ? this.groupsForSessionDecided(args, { boundMs }).then(() => true, () => false) : null;
@@ -3731,6 +3739,8 @@ class TaskGroupManager {
   }
   /** row B-16eb: is the conversation `name` on the list of group `id` (by any spelling) */
   lists(id, name) { const t = this._state.tasks[id]; return !!t && Array.isArray(t.sessions) && t.sessions.some((k) => sameConversation(k, String(name || ''))); }
+  /** row B-0848: …the living groups whose own list names the conversation `name` (by any spelling), never one it is in by a folder → [{ id, title }]; [] while the store is held unread */
+  listing(name) { return this._unread ? [] : Object.values(this._state.tasks).filter((t) => t && !t.archived && Array.isArray(t.sessions) && t.sessions.some((k) => sameConversation(k, String(name || '')))).map((t) => ({ id: t.id, title: String(t.title || t.id) })); }
   /** …the groups whose list holds the window `name` (`webui:<id>`) itself: an entry made before it had an id */
   earlyGroups(name) { return this.earlyKeys().has(name) ? Object.values(this._state.tasks).filter((t) => t && Array.isArray(t.sessions) && t.sessions.includes(name)).map((t) => t.id) : []; }
   /** …and has somebody taken it out of group `id`, or is that group gone or set aside: then nothing is said of its start there */

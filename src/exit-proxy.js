@@ -196,7 +196,7 @@ class ExitProxyManager {
     }
     // lane grants-unify: the same keys in the grant model's ONE spelling (the conversation id; `webui:<id>` before it has one)
     const conversationKeys = keys.map(GM.keyFromSessionKey).filter(Boolean);
-    return { sessionKeys: keys, conversationKeys, groupIds, inheritedGroupIds, ...(unreadable ? { unreadable: true } : {}), ...(unread ? { unread: true } : {}), ...(liveForkPending(s) ? { forkPending: true, forkOf: waitingForkOf(s) } : {}) };   // row B-34bd: + its source, for a list that leaves that one out
+    return { sessionKeys: keys, conversationKeys, groupIds, inheritedGroupIds, ...(unreadable ? { unreadable: true } : {}), ...(unread ? { unread: true } : {}), ...(liveForkPending(s) ? { forkPending: true, forkOf: waitingForkOf(s) } : {}), ...(s._nobody ? { nobody: true } : {}) };   // row B-34bd: + its source, for a list that leaves that one out · row B-0848: + a terminal that is nobody now: no list reaches it
   }
   /** B-55dc THE LAW «nobody loses anything on an answer still being read»: a verdict that refuses ONLY because a group row
    *  could decide while the caller's membership is still being READ (not a store that threw) ends nothing — the holder is

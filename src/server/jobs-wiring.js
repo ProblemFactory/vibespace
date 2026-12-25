@@ -284,7 +284,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
         // printed (jobs.js printableNow) until the lift judges it
         const { addressableId } = require('../claude-lock-capture.js');
         if (taskGroups && typeof taskGroups.unreadState === 'function' && taskGroups.unreadState()) {   // …with the live session's identity (an owner by session)
-          if (activeSessions) for (const [id, s] of activeSessions) if (addressableId(s) === cid) return { live: false, held: true, conversationId: cid, sessionId: id, sessionCreatedAt: s.createdAt || 0, groups: new Set() };
+          if (activeSessions) for (const [id, s] of activeSessions) if (addressableId(s) === cid) return { live: false, held: true, conversationId: cid, sessionId: id, sessionCreatedAt: require('../window-standing.js').windowSince(s), groups: new Set() };
           return { live: false, held: true, conversationId: cid, groups: new Set() };
         }
         if (activeSessions) for (const [id, s] of activeSessions) {
@@ -292,7 +292,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
           const groups = taskGroups && typeof sessionStatusKey === 'function' ? taskGroups.groupsForSession({ sessionKey: sessionStatusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }) : [];
           // B-55dc: an answer still being READ judges like no live record — the engine HOLDS the line ('unknown': kept for the
           // drain, never 'refused' / dropped) and the next push or drain asks again once the read landed
-          return { live: !groups.unread, conversationId: cid, sessionId: id, sessionCreatedAt: s.createdAt || 0, groups: new Set(groups.map((g) => g.id)), ...(groups.unread ? { reading: true } : {}) };
+          return { live: !groups.unread, conversationId: cid, sessionId: id, sessionCreatedAt: require('../window-standing.js').windowSince(s), groups: new Set(groups.map((g) => g.id)), ...(groups.unread ? { reading: true } : {}) };
         }
         const byKey = taskGroups && typeof taskGroups.list === 'function' ? taskGroups.list().filter((g) => !g.archived && (g.sessions || []).some((k) => typeof k === 'string' && k.endsWith(':' + cid))) : [];
         return { live: false, conversationId: cid, groups: new Set(byKey.map((g) => g.id)) };

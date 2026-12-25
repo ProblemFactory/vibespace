@@ -52,6 +52,7 @@ const AWD = require('../argv-words.js'); // PURE — one line of words → an ar
 const AW = require('../app-witness.js'); // PURE — the install-place words (a registration answers where it landed)
 const { pressOfReq } = require('./vault.js'); // who pressed (row B-1bcc: a request that carries a credential is nobody's press)
 const { sameToken } = require('../pairing-token.js'); // B-8dda (lane agent-cli-fixes): a raw secret is compared in constant time
+const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
 // THE belt on what a PACKAGE wrote (apt's summaries, a .desktop Name, apt's error lines) on its way to an agent: a source
 // the user approved is still a third party's words — one inert line each (test-peer-text-census declares the CLI on it)
 const pkgWords = (v, max = 300) => (v == null ? v : toAgentText(String(v), { kind: 'line', max }));
@@ -218,7 +219,7 @@ async function helperPrompt(engine, host, request) {
 
 // ── THE AGENT'S FACE ─────────────────────────────────────────────────────────────────────────────────────────────
 function agentCaller(req, res) {
-  const token = String((req.headers.authorization || '').replace(/^Bearer\s+/i, '') || (req.body && req.body.token) || '');
+  const token = agentTokenOf(req);
   if (!token.startsWith('vsst_')) { res.status(401).json({ error: 'missing session token (a Background Work job token cannot use vibespace-app)', code: 'unauthorized' }); return null; }
   const sessions = ctx && typeof ctx.activeSessions === 'function' ? ctx.activeSessions() : null;
   for (const [id, s] of sessions || []) {

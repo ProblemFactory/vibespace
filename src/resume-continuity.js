@@ -229,6 +229,12 @@ function runValuesOf(s) {
   };
 }
 
+/** WHAT A CONVERSATION THAT IS LEFT BY ITS WINDOW COMES BACK ON (row B-0848): the two of these that a stopped row hands its Resume, the account it ran on and a name that was GIVEN to it →
+ *  a row of the store's writer (src/stated-picks.js picksInto: empty fields alone) or null. A model, an effort or a mode changed inside a terminal is not heard by the hub: none is stated */
+function leftPicksOf(s) {
+  const v = runValuesOf(s), name = v && v.nameExplicit ? v.name || '' : '', config = v && v.accountId ? { account: v.accountId } : {};
+  return name || config.account ? { config, name } : null;
+}
 /** …AS ITS KEPT RECORD SAYS IT (r16359), where the hub that noted it is gone: `meta` = what boot-restore keeps of an ended run, each value named as the live record names it (a
  *  dead socket's record is a copy of that one). `run` = {id, at}: the run a restart names, `at` its start where the one who asks knows it (else the one its id was given with)
  *  → { run: the note } | { run: null, why, argsLeft? }. Never another run's: a record of the same conversation that is not that run's says nothing here. Of one that nobody can match with the run (it names none, or its start cannot be told)
@@ -276,7 +282,7 @@ const paidBy = (run, { backend, conversationId }) => (!(run && run.accountOnly !
  *                        still runs; whether it has accounts at all; whether this conversation lives in one account's own store (no saved
  *                        account decides there); whether an account can start one now (asked of a picked one alone, for a restart nobody pressed, with the model that start is held to: '' = none); whether an account can be commanded with a model; whether a key opened that run or its conversation, asked where the run's note does not say (null: that cannot be read); argsLeft: what a record that cannot be matched with the run says of its arguments (keptRunValues)
  * @returns null (no restart) | {data: the fields to lay over the create, effortOrigin (the run's effort was laid, else null), nameExplicit,
- *                        from: {knob → 'stated'|'picked'|'run'|'stands-in'|'saved'|'strictest'|'none'}, byKey: a key's run goes on (null: not known), loginSaid: the account is this machine's own login, laid by this rule and stated by nobody, putOff: the picked account that could not start it, or '', opened: what that run's conversation was opened with, null: not known, owes: what its start still owes its Task Groups, or null,
+ *                        from: {knob → 'stated'|'picked'|'run'|'stands-in'|'saved'|'strictest'|'none'}, byKey: a key's run goes on (null: not known), loginSaid: the account is this machine's own login, laid by this rule and stated by nobody, putOff: the picked account that could not start it, or '', opened: what that run's conversation was opened with, null: not known, owes: what its start still owes its Task Groups, or null, takes: whose saved settings the conversation was to have from its first word on, or null (row B-ea64),
  *                        argsLeft (row B-4492, src/server/hand-mode.js; 主开发 r17192): the instance's arguments that name a mode give way at a restart ON A FACT ALONE. true = this hub's record says that the run was started without them, and the
  *                        restart goes on in that run's own mode (a pick made or taken away since then decides for itself, as at a Resume); a mode = the one that a program which nobody here can speak for has named of itself (while this hub ran:
  *                        its kept record does not say who named the mode in it): they stay out where they name a wider one. Absent = nothing says so, and they stand}
@@ -328,7 +334,24 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   const noted = r && typeof r.byKey === 'boolean' ? r.byKey : null, asked = noted === null && typeof keyOpened === 'function' ? keyOpened() : null, byKey = noted !== null ? noted : typeof asked === 'boolean' ? asked : null;
   if (data.extraArgs && byKey !== false) { out.extraArgs = undefined; from.args = byKey ? 'key' : 'not-known'; }
   const left = r ? r.argsLeft === true && from.permission === 'run' : (met && (met.saysMode || met.argsLeft)) || argsLeft === true;
-  return { data: out, effortOrigin, nameExplicit, from, byKey, loginSaid, putOff: from.account === 'stands-in' ? now.account : '', opened: r ? r.opened || null : null, owes: r ? r.owes || null : null, ...(left ? { argsLeft: left } : {}) };
+  return { data: out, effortOrigin, nameExplicit, from, byKey, loginSaid, putOff: from.account === 'stands-in' ? now.account : '', opened: r ? r.opened || null : null, owes: r ? r.owes || null : null, takes: (then && then.takes) || null, ...(left ? { argsLeft: left } : {}) };
+}
+
+/** A START OF A CONVERSATION NOBODY HAD SPOKEN TO YET (rows B-ea64, B-0848: its run's note names whose settings it was to take, `takes`): `saved` = what is saved with that one, laid under the create, for its own
+ *  list is still empty and that is what every door reads. What the start states stands. A restart has the permission, the effort and the account of the run it names; any other one takes the saved ones over the
+ *  instance's defaults, never the other way (a key's start, `keyed`, keeps the mode its limits judged), and goes to the account its last run was on (`paid`, '' = not known): silence means the instance's
+ *  default one. `branch`: a branch of it takes its model and its effort, as the page names a source's own for one (its mode, its tools and who pays are said in src/server/fork-start.js). A pin is the window's own
+ *  → the fields to lay over the create; a model or an effort laid is said as picked, as where the page names it */
+const TAKEN_KEYS = Object.freeze(['model', 'outputStyle', 'fileCheckpoints', 'worktree', 'tools', 'autoResume', 'modelLock', 'lockModel', 'lockContext']);
+function takenStart(data, saved, { restarts = false, branch = false, keyed = false, paid = '' } = {}) {
+  const out = {}, c = saved && typeof saved === 'object' ? saved : {}, blank = (v) => v === undefined || v === null || v === '', hint = data.spawnOriginHint || {};
+  for (const k of branch ? ['model'] : TAKEN_KEYS) if (blank(data[k]) && !blank(c[k])) out[k] = c[k];
+  if (!restarts && !blank(c.effort) && blank(data.effort)) out.effort = c.effort;
+  if (!restarts && !branch && !keyed && !blank(c.permission) && (blank(data.permissionMode) || hint.permission !== 'chosen')) out.permissionMode = c.permission;
+  if (!restarts && !branch && paid && blank(data.accountId)) out.accountId = paid;
+  const picked = ['model', 'effort'].filter((k) => k in out);
+  if (picked.length) out.spawnOriginHint = { ...hint, ...Object.fromEntries(picked.map((k) => [k, 'chosen'])) };
+  return out;
 }
 
 /** One line for the spawn log: which of the restart's values are the run's (the name itself is never said). `known` = where the run's values came from, where that is not this
@@ -344,4 +367,4 @@ const PUT_OFF_GONE = '{name}: the account picked for this conversation was remov
 /** SAID of a start whose conversation has no account saved and last ran on one that was removed since: it runs on its machine's own login, this one's or a paired one's (src/ws-create.js) */
 const RAN_GONE = '{name}: the account this conversation ran on was removed — it started on its machine’s own login. Pick another account for it.';
 
-module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, restartLine, savedPicksOf, savedAtStart, savedByHub, savedMoved, PUT_OFF, PUT_OFF_GONE, RAN_GONE };
+module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, leftPicksOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, takenStart, TAKEN_KEYS, restartLine, savedPicksOf, savedAtStart, savedByHub, savedMoved, PUT_OFF, PUT_OFF_GONE, RAN_GONE };

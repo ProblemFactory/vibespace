@@ -4877,6 +4877,34 @@ export default {
   // row B-16eb: how a conversation's start stands in the Task Group its window was opened into (the board's row, the group's Members)
   "Started here, not added: this conversation is older than the window": "ここで開きましたが、追加していません。この会話はウィンドウより前のものです",
   "Put here before the window showed it, not added: this conversation is older than the window": "ウィンドウに表示される前にここへ置かれましたが、追加していません。この会話はウィンドウより前のものです",
+  // row B-0848: a Claude terminal whose program went on with another conversation (src/lib/window-standing-view.js, src/window-standing.js, src/server/window-standing.js)
+  "“{name}” runs in the terminal “{window}”. To open it here, that terminal is terminated, and what its program is doing now ends.": "「{name}」はターミナル「{window}」で実行中です。ここで開くには、そのターミナルを終了します。プログラムが行っている処理も終わります。",
+  "The terminal “{window}” may still run this conversation; VibeSpace cannot tell. To open it here, that terminal is terminated, and what its program is doing now ends.": "ターミナル「{window}」がまだこの会話を実行している可能性があり、VibeSpace では確認できません。ここで開くには、そのターミナルを終了します。プログラムが行っている処理も終わります。",
+  "Checking which conversation this terminal runs now…": "このターミナルがいま実行している会話を確認しています…",
+  "This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace's tools are off here. “{name}” is open in “{window}”: go on there.": "このターミナルがいま実行しているのは「{name}」で、開いたときの会話ではありません。ここではタスクグループ、メッセージ、VibeSpace のツールを使えません。「{name}」は「{window}」で開いています。そちらで続けてください。",
+  "VibeSpace could not confirm that this new conversation began here. Groups, messages and VibeSpace's tools are off here. Restart begins a new one in this terminal, with the groups and settings it was opened with.": "この新しい会話がここで始まったことを VibeSpace は確認できませんでした。ここではタスクグループ、メッセージ、VibeSpace のツールを使えません。「再起動」すると、開いたときのグループと設定で、このターミナルに新しい会話を始めます。",
+  "This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace's tools are off here. In a window of its own “{name}” has them. This terminal is terminated for that, and what its program is doing now ends.": "このターミナルがいま実行しているのは「{name}」で、開いたときの会話ではありません。ここではタスクグループ、メッセージ、VibeSpace のツールを使えません。「{name}」を専用のウィンドウで開けば使えます。そのためにこのターミナルを終了し、プログラムが行っている処理も終わります。",
+  "VibeSpace cannot tell which conversation this terminal runs now ({reason}). Groups, messages and VibeSpace's tools are off here. It asks again at your next message.": "このターミナルがいまどの会話を実行しているか、VibeSpace では確認できません（{reason}）。ここではタスクグループ、メッセージ、VibeSpace のツールを使えません。次のメッセージを送ると、もう一度確認します。",
+  "its program has not answered": "プログラムの応答がありません",
+  "that conversation has no file yet": "その会話のファイルがまだありません",
+  "its program was not found": "プログラムが見つかりません",
+  "VibeSpace lost its note of it": "VibeSpace の記録が失われました",
+  "Terminate and open “{name}”": "終了して「{name}」を開く",
+  "Terminate and open": "終了して開く",
+  "Restart (begins a new conversation)": "再起動（新しい会話を始めます）",
+  "The terminal “{window}” is being terminated already.": "ターミナル「{window}」はすでに終了処理中です。",
+  "Go to “{window}”": "「{window}」へ移動",
+  "Its terminal went on with another conversation.": "この会話のターミナルは別の会話に移りました。",
+  "That one is not in {groups}, where this one was put by hand.": "この会話は手動で{groups}に追加されましたが、移った先の会話は入っていません。",
+  "This terminal runs another conversation now, so it was not restarted. The terminal itself says how to go on.": "このターミナルは別の会話を実行しているため、再起動しませんでした。続け方はターミナルに表示されています。",
+  "This terminal has just begun a new conversation. Press again to act on that one.": "このターミナルで新しい会話が始まったところです。その会話に対して行うには、もう一度押してください。",
+  "The terminal “{window}” was not terminated, so “{name}” was not opened.": "ターミナル「{window}」が終了しなかったため、「{name}」は開いていません。",
+  "The terminal was not terminated, so nothing was started.": "ターミナルが終了しなかったため、何も開始していません。",
+  "This terminal runs another conversation than its own, so the Task Group was not changed. The terminal itself says how to go on.": "このターミナルは自分の会話ではない会話を実行しているため、タスクグループは変更していません。続け方はターミナルに表示されています。",
+  "it runs, or may run, in an open terminal": "開いているターミナルで実行中、またはその可能性があります",
+  "This terminal runs another conversation than its own: nothing is granted to it now. The terminal itself says how to go on.": "このターミナルは自分の会話ではない会話を実行しているため、いまは何も許可されていません。続け方はターミナルに表示されています。",
+  "With Claude Code {v}, VibeSpace cannot confirm that a conversation begun by a clear belongs to its terminal. Groups, messages and VibeSpace's tools are off in such a terminal until it is restarted.": "Claude Code {v} では、クリア後に始まった会話がそのターミナルのものかどうかを VibeSpace は確認できません。そのようなターミナルでは、再起動するまでタスクグループ、メッセージ、VibeSpace のツールを使えません。",
+  "These terminals run another conversation than the one they were opened for: {names}. Groups, messages and VibeSpace's tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.": "次のターミナルは、開いたときとは別の会話を実行しています：{names}。そこではタスクグループ、メッセージ、VibeSpace のツールを使えません。それぞれのターミナルで、「終了して開く」はその会話を専用のウィンドウで開き、「再起動」は新しい会話を始めます。",
   "Started here. Checking that this conversation began in this window.": "ここで開きました。この会話がこのウィンドウで始まったか確認しています。",
   "Checking that this conversation began in this window.": "この会話がこのウィンドウで始まったか確認しています。",
   "Add to {group}": "「{group}」に追加",
@@ -18103,6 +18131,8 @@ export default {
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it was in the middle of a turn.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：ターンの途中でした。",   // B-4b27: a restart's wait, and who asks again
   "“{name}” was not restarted: VibeSpace did not answer, so nothing was ended.": "「{name}」は再起動されませんでした：VibeSpace から応答がなかったため、何も終了していません。",   // B-4b27: a press whose restart could not be asked about
   "Pool \"{pool}\": conversation \"{title}\" was not restarted now, and it need not be: it uses {target} from its next message on.": "プール「{pool}」：会話「{title}」は今回再起動されませんでした。再起動の必要もありません：次のメッセージから {target} を使います。",   // B-4b27: a restart that waits, of a process that reads its moved link by itself
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the terminal “{window}” runs this conversation too, or may. Terminate that terminal.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：ターミナル「{window}」もこの会話を実行中、またはその可能性があります。そのターミナルを終了してください。",   // row B-0848
+  "The terminal “{window}” runs this conversation too, or may, so nothing is moved. Terminate that terminal first.": "ターミナル「{window}」もこの会話を実行中、またはその可能性があるため、移動していません。先にそのターミナルを終了してください。",
   "Pool \"{pool}\": conversation \"{title}\" could not be restarted on {target}. It was not resumed by itself — resume it from its window.": "プール「{pool}」：会話「{title}」を {target} で再起動できませんでした。自動では再開されていません — ウィンドウから再開してください。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "a reply to this item is still being sent — read it again in a moment; nothing more was sent": "この項目への返信はまだ送信中です — 少ししてからもう一度読んでください。それ以上は何も送信されていません",   // B-3dc8 U1 cure (r6440 (2), lane card-door-in-chat): the For-you reply route's reply_in_flight — the app's card says it in the person's language
   "This machine cannot hold {cli}'s command sandbox: a nested process namespace cannot mount its own /proc ({why}).": "このマシンでは {cli} のコマンドサンドボックスを使えません：入れ子のプロセス名前空間が自身の /proc をマウントできません（{why}）。",   // lane lg-providers (主开发 r5751): a machine that cannot hold a harness's command sandbox
@@ -19685,6 +19715,7 @@ export default {
   "{name}: the account of the conversation it was forked from was removed, so the fork was started without asking for that conversation’s model, {picked}.": "{name}：フォーク元の会話が使っていたアカウントは削除されているため、このフォークはその会話のモデル {picked} を指定せずに開始しました。",
   "VibeSpace could not work out what this fork may start with, so nothing was started. Try again in a moment.": "このフォークを何の権限で開始できるか VibeSpace が判断できなかったため、何も開始していません。しばらくしてからもう一度お試しください。",
   "This cannot be saved with a terminal on another machine, so its next Resume takes your defaults.": "別のマシンのターミナルには保存できないため、次に再開するときは既定の設定になります。",
+  "The settings this conversation is to start with cannot be read right now, so nothing was started. Try again in a moment.": "この会話の開始に使う設定を今は読み取れないため、何も開始していません。しばらくしてからもう一度お試しください。",
   "The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.": "フォークしようとしている会話に保存された設定を今は読み取れないため、何も開始していません。しばらくしてからもう一度お試しください。",
   "The conversation you are forking keeps a permission mode that this agent program cannot be started in as a terminal, so nothing was started. Open it as a chat and fork it there.": "フォークしようとしている会話には権限モードが保存されていますが、このエージェントプログラムはターミナルではそのモードで起動できないため、何も開始していません。チャットとして開き、そこでフォークしてください。",
   "Permission mode of the fork, taken from this conversation: {mode}.": "フォークの権限モード（この会話から引き継ぎ）：{mode}。",

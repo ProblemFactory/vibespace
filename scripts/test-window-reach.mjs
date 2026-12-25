@@ -439,7 +439,7 @@ console.log('§9 NEGATIVE CONTROLS — patched copies outside the tree');
   const file = path.join(REPO, 'src/window-reach.js');
   const src = fs.readFileSync(file, 'utf8');
   // (a) reachFor ignores group rows
-  const a = editAnchor(src, "groupIds: Array.isArray(ctx.groupIds) ? ctx.groupIds : [], inheritedGroupIds: Array.isArray(ctx.inheritedGroupIds) ? ctx.inheritedGroupIds : [], groupsUnreadable: !!ctx.unreadable });", "groupIds: [], inheritedGroupIds: [], groupsUnreadable: !!ctx.unreadable });", "src/window-reach.js");   // lane lg-group-parents U3a: + the lineage beside the groups   // lane grants-unify: the door no longer hands the model the caller's groups
+  const a = editAnchor(src, "groupIds: Array.isArray(ctx.groupIds) ? ctx.groupIds : [], inheritedGroupIds: Array.isArray(ctx.inheritedGroupIds) ? ctx.inheritedGroupIds : [], groupsUnreadable: !!ctx.unreadable, nobody: !!ctx.nobody });", "groupIds: [], inheritedGroupIds: [], groupsUnreadable: !!ctx.unreadable, nobody: !!ctx.nobody });", "src/window-reach.js");   // lane lg-group-parents U3a: + the lineage beside the groups   // lane grants-unify: the door no longer hands the model the caller's groups
   ok(a !== src, 'control (a): the patch applies (reachFor ignoring group rows)');
   const Ra = MUT.load('src/window-reach.js', a, 'nogroups');
   const ta = runTable(Ra);
@@ -469,7 +469,7 @@ console.log('§9 NEGATIVE CONTROLS — patched copies outside the tree');
   const te = rosterMiss(Re);
   ok(te.length > 0, `control (e) FAILS the §7b roster leg (${te.length} checks wrong — the remembered names stated as if present)`);
   // (f) lane E verify r2 (L4): reachFor forgetting `unreadable` (the store fault folded into "no groups")
-  const f = editAnchor(src, "groupsUnreadable: !!ctx.unreadable });", "groupsUnreadable: false });", "src/window-reach.js");   // lane grants-unify: the door forgets to tell the model the store was unreadable
+  const f = editAnchor(src, "groupsUnreadable: !!ctx.unreadable, nobody: !!ctx.nobody });", "groupsUnreadable: false, nobody: !!ctx.nobody });", "src/window-reach.js");   // lane grants-unify: the door forgets to tell the model the store was unreadable
   ok(f !== src, 'control (f): the patch applies (reachFor without `unreadable`)');
   const Rf = MUT.load('src/window-reach.js', f, 'nounreadable');
   const tf = unreadableMiss(Rf);

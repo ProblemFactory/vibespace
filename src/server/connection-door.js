@@ -28,6 +28,7 @@ const R = require('../window-reach.js');
 const PRINCIPAL = require('../browser-job-principal.js');
 const { addressableId, liveForkPending, waitingForkOf } = require('../claude-lock-capture.js');
 const { sameToken } = require('../pairing-token.js');
+const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
 
 const DOOR = 'connection';
 const STATUS = Object.freeze({ connections_off: 409, store_unreadable: 503, grants_unreadable: 503, no_such_connection: 404, connection_hub_only: 409,
@@ -53,7 +54,7 @@ const STATE = (lr) => (!lr ? 'unknown' : lr.signedIn === true ? 'signed in' : lr
 function create({ app = null, activeSessions, getStore, getEngine = () => null, getGrants, getJobs = () => null, getRecord = () => null, groupsOf = null, lineageOf = null, groupNameOf = null,
   serverSetting = () => undefined, env = process.env, log = console } = {}) {
   const on = () => { try { return serverSetting('connections.cliLogins') === true; } catch { return false; } };
-  const bearerOf = (req) => String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
+  const bearerOf = (req) => agentTokenOf(req, { body: false });
   const no = (code, why, extra = {}) => ({ ok: false, code, error: why, ...(WAY[code] ? { hint: WAY[code] } : {}), ...extra });
   const send = (res, v) => { const { httpStatus, ...body } = v; res.status(v.ok ? 200 : (httpStatus || STATUS[v.code] || 409)).json(body); };
 

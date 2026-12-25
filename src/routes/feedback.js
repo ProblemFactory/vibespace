@@ -34,6 +34,7 @@
  * The live copy every client draws is the `feedback` StateSync store (the store mirrors each change into it).
  */
 const { sameToken } = require('../pairing-token.js'); // B-8dda: a raw secret is compared in constant time
+const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
 const { addressableId } = require('../claude-lock-capture.js');
 const express = require('express');
 const FF = require('../feedback-forward-model.js');            // lane feedback-forward: the forward's rules
@@ -64,7 +65,7 @@ function registerFeedbackRoutes(app, { store, activeSessions, getJobs = () => nu
   const reportRead = new WeakSet();
   /** THE CALLER, from its token: { facts (the record's), ids (whose reports are "mine") } | null (answered) */
   const agentCaller = (req, res) => {
-    const token = String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
+    const token = agentTokenOf(req, { body: false });
     if (token.startsWith('jbt_')) {
       const jm = getJobs && getJobs();
       const job = jm && jm.ready !== false && typeof jm.jobByToken === 'function' ? jm.jobByToken(token) : null;

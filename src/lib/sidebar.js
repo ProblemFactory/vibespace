@@ -20,6 +20,7 @@ import { UI_ICONS } from './icons.js';
 import { createBarFold } from './bar-fold.js'; // lane ui-controls-and-bugs: the filter row folds through THE chrome-bar fold
 import { applyRescues } from './rescue-marks.js';   // 主开发 r10125 (iii): the rescue's mark on every page
 import { patchStashHints } from './stash-strip.js'; // 2026-09-27: the card's "N waiting" hint (the stash fact), patched in place
+import { standRowsOf } from './window-standing-view.js'; // row B-0848: the live rows whose program went on, or that let a conversation go
 import { noteWarmthAnswer } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): the poll tick's ONE warmth pass
 import { rerenderVerdict, noteAskOnce } from './mounts-live.js'; // B-a31a cure: what a re-render does to the Remote panel (keep a healthy one, refresh a slow one)
 
@@ -98,6 +99,10 @@ const LIVE_SESSION_FACTS = Object.freeze({
   // row B-16eb: { is: 'asking' | 'older' | 'cannot', groups, put?, why?, late? } once it has its id (or is known older before one, by a flag of its start), where a Task Group's start list is about it (task-membership startFact): the groups' lists ask by it, and its row there
   // says it in one line. It moves a few times at most, all in its first minutes, so it GATES
   start: { digest: (v) => (v ? [v.is, (v.groups || []).join(' '), (v.put || []).join(' '), v.why || '', v.late ? 'late' : ''].join('|') : '') },
+  // row B-0848: { is, named, why, since, was, fresh?, late } while the terminal is nobody (its program runs a conversation that is not its own), and { was, hand } once it has let one go (src/window-standing.js standingShown, wentOn).
+  // The card's one line and the terminal's bar draw them (window-standing-view.js); each moves a few times at a going-on, so both GATE
+  standing: { digest: (v) => (v ? [v.is, v.named, v.was, v.why, v.fresh ? 'fresh' : '', v.late ? 'late' : ''].join('|') : '') },
+  wentOn: { digest: (v) => (v ? [v.was, ...(v.hand || [])].join('|') : '') },
   accountId: { digest: null }, accountName: { digest: null }, accountTail: { digest: null },
   auth: { digest: null },                             // object (source/name/poolTarget)
   todo: { digest: null },                             // object, changes per TodoWrite
@@ -1376,7 +1381,9 @@ class Sidebar {
   _mergeAndRender() {
     this._merge();
     this.app?.layoutManager?.paintOfferDoors?.({ judge: true }); // the resume-all door's count follows the list; its merges alone judge a door off the page (B-6352)
+    this._standRows = standRowsOf(this._allSessions);   // row B-0848: the few live rows another card's line asks about
     for (const v of this.app?.sessions?.values?.() || []) { try { v?._refreshResumeNote?.(); } catch { } }   // B-882d (主开发 r7701 (3)): an ended window's bar says its row's sentence once the row arrives
+    try { this.app?.paintStandings?.(); } catch { }   // row B-0848: the bar of a terminal whose program went on
     // Task ⚠ badges depend on the session list (folder auto-include + blocked
     // key resolution) — re-evaluate; signature-guarded, so usually a no-op
     this.refreshTaskAttention?.();

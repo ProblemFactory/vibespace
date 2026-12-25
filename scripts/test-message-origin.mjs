@@ -1024,7 +1024,7 @@ console.log('§5 VIBESPACE\'S OWN RECORD (B-9a2e + B-3d90 item 2): what VibeSpac
     ok('CONTROL (the boot marks nothing — the read\'s should): the restored session\'s send moves to a later id — the leg goes RED', !!br && br.restMoved === 1 && JSON.stringify(br.r1) === '[]', br || whyr);
     // EACH ROAD REPORTS THE ID IT SET (the read's should): in every road's file the report comes AFTER the id's assignment — a call
     // moved above it would report the OLD id first. CONTROL: codex-events with its call moved above the assignment
-    const ROADS = ['src/server/stdout/codex-events.js', 'src/server/stdout/claude-stream-json.js', 'src/server/stdout/acp-events.js', 'src/ws-create.js', 'src/server/boot-restore.js', 'src/claude-lock-capture.js'];
+    const ROADS = ['src/server/stdout/codex-events.js', 'src/server/stdout/claude-stream-json.js', 'src/server/stdout/acp-events.js', 'src/ws-create.js', 'src/server/boot-restore.js', 'src/claude-lock-capture.js', 'src/server/conversation-ops.js', 'src/server/window-standing.js'];   // the last two: row B-0848, a terminal's own next conversation, and the way back to the one before
     const afterSet = (t) => {   // EVERY assignment has a report after it, before the next assignment
       const sets = [...t.matchAll(/\.backendSessionId = (?!null;)/g)].map((m) => m.index), reps = [...t.matchAll(/sent-record\.js'\)\.adoptFor\(/g)].map((m) => m.index);
       return sets.length > 0 && sets.every((a, i) => reps.some((r) => r > a && (i + 1 >= sets.length || r < sets[i + 1])));
@@ -1045,10 +1045,12 @@ console.log('§5 VIBESPACE\'S OWN RECORD (B-9a2e + B-3d90 item 2): what VibeSpac
     walkI('src');
     const NOT_A_LIVE_SESSION = { 'src/lib/window-layout-rows.js:3': 'the page\'s own copy of a conversation (its window layout — the chat\'s and the terminal\'s capture row since B-cfe6 slice 2, was layout.js:4), never a live session' };
     const live2 = assigns.filter((x) => !NOT_A_LIVE_SESSION[x]);
-    ok(`…every road that sets a live session's id reports it (${reports.join(', ')}): codex's thread id, claude's id line, ACP's session id, the lock capture (both its callers), the codex thread match at create and at boot — the page's own copies named (${Object.keys(NOT_A_LIVE_SESSION).join(', ')})`,
-      live2.join() === reports.join() && reports.join() === 'src/claude-lock-capture.js:1,src/server/boot-restore.js:1,src/server/stdout/acp-events.js:1,src/server/stdout/claude-stream-json.js:1,src/server/stdout/codex-events.js:1,src/ws-create.js:1' && assigns.length === live2.length + 1, { assigns, reports });
+    ok(`…every road that sets a live session's id reports it (${reports.join(', ')}): codex's thread id, claude's id line, ACP's session id, the lock capture (both its callers), the codex thread match at create and at boot, a terminal's own next conversation and its way back — the page's own copies named (${Object.keys(NOT_A_LIVE_SESSION).join(', ')})`,
+      live2.join() === reports.join() && reports.join() === 'src/claude-lock-capture.js:1,src/server/boot-restore.js:1,src/server/conversation-ops.js:1,src/server/stdout/acp-events.js:1,src/server/stdout/claude-stream-json.js:1,src/server/stdout/codex-events.js:1,src/server/window-standing.js:1,src/ws-create.js:1' && assigns.length === live2.length + 1, { assigns, reports });
     const brQuiet = anchored(BR, "  require('./sent-record.js').letGo(s);\n", '', 'the id let go, the record not told');
-    ok(`…an id let go is told to the record where it is let go (${letGos.join(', ')}); CONTROL: the same file without that line is caught`, letGos.join() === 'src/server/boot-restore.js:1/1' && gone(brQuiet).join('/') === '1/0', letGos);
+    // row B-0848: a window that may be on another conversation empties its id first, and the record is told once its program's lock proves it (window-standing letGo), or never, where the window is that one's again
+    const WSL = read('src/server/window-standing.js'), later = /\n  function letGo\(id, s, \{ ending = false \} = \{\}\) \{[\s\S]*?\n  \}\n/.exec(WSL);
+    ok(`…an id let go is told to the record where it is let go (${letGos.join(', ')}), a terminal's own once it is proven left; CONTROL: the same file without that line is caught`, letGos.join() === 'src/server/boot-restore.js:1/1,src/server/window-standing.js:1/0' && !!later && later[0].includes("require('./sent-record.js').letGo(s)") && gone(brQuiet).join('/') === '1/0', letGos);
   }
 }
 

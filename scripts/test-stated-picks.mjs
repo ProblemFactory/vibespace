@@ -330,9 +330,9 @@ say('— ⑤ ONCE, INTO EMPTY FIELDS; a store that cannot be read keeps it owed'
   const unread = async (o = {}) => { const w = world(o), cid = CID(), key = 'claude:' + cid, s = w.live('unread-1', 'claude', { claudeSessionId: cid, backendSessionId: cid, _metaUnread: { sock: 'cw-1' }, _effort: 'high', _picks: { model: 'opus', over: ['model'] } });
     await quiet(async () => { w.R.savePicks([{ key, config: { model: 'sonnet' } }]); w.notify(); w.ops.handPick(s, { effort: 'high' }); await tick(0); }); const mid = `${w.saved(key).model} ${w.kept.length}`;
     s._metaUnread = null; await quiet(async () => { w.notify(); await tick(0); }); const g = w.saved(key); return `${mid}, ${g.model} ${g.effort} ${J(w.kept[w.kept.length - 1] || null)}`; };
-  const TAKES = 'if (!s || s._metaUnread || !PICKS.owes(s)) continue;', WRITES = "if (!s._metaUnread && typeof D().keepPicks === 'function')", READ = 'opus high {"saved":true}';
+  const TAKES = 'if (!s || s._metaUnread || s._nobody || s._nextWaits ||', WRITES = "if (!s._metaUnread && typeof D().keepPicks === 'function')", READ = 'opus high {"saved":true}';
   await tick(5);   // (the hub's module is one: what the scene before still waits to hear of its own list is written in ITS world)
-  const [y1, y2, y3] = [await unread(), await unread({ ops: M.load(OPS_REL, anchored(read(OPS_REL), TAKES, 'if (!s || !PICKS.owes(s)) continue;', 'an unread record lands'), 'unread-lands') }), await unread({ ops: M.load(OPS_REL, anchored(read(OPS_REL), WRITES, "if (typeof D().keepPicks === 'function')", 'an unread record is written'), 'unread-written') })];
+  const [y1, y2, y3] = [await unread(), await unread({ ops: M.load(OPS_REL, anchored(read(OPS_REL), TAKES, 'if (!s || s._nobody || s._nextWaits ||', 'an unread record lands'), 'unread-lands') }), await unread({ ops: M.load(OPS_REL, anchored(read(OPS_REL), WRITES, "if (typeof D().keepPicks === 'function')", 'an unread record is written'), 'unread-written') })];
   ok(y1 === `sonnet 0, ${READ}`, 'a record still unread at the landing: nothing is saved off it and nothing is written into it; once it is read, both picks land and the record says so', y1);
   ok(y2.startsWith('opus 0') && y3 === `sonnet 1, ${READ}`, 'RED, a landing off a record nobody read; a write into it', { y2, y3 });
   // a pick TAKEN AWAY, and a rename, while the store takes nothing: owed too
@@ -443,6 +443,6 @@ say('— ⑩ THE CENSUS: who may change a saved pick');
   ok(sorted(got) === sorted(want), 'every door that changes a saved pick is a hand\'s: the model and effort presses, a confirmed permission (three harnesses), an approved plan, a typed `/model`', got);
   ok(sorted(count({ ...texts, 'src/server/usage-pool-engine.js': texts['src/server/usage-pool-engine.js'] + '\nX.handPick(s, { model });' })) !== sorted(want), 'CONTROL, the count: one more call of it anywhere is a new row here');
   const writers = files.filter((f) => /\bsavePicks\(/.test(read(f)) && f !== PREL);
-  ok(same(writers, ['src/server/mounts-plugins-wiring.js']), 'ONE road to the store: conversation-ops, through the one seam', writers);
+  ok(same(writers, ['src/server/conversation-ops.js', 'src/server/mounts-plugins-wiring.js']), 'ONE road to the store: conversation-ops (the pinned account of a next conversation too, at its first prompt), through the one seam', writers);
 }
 report();

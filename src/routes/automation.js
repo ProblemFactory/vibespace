@@ -26,6 +26,7 @@ const A = require('../automation-keys.js');
 const { personVerdict } = require('./vault.js');
 const VB = require('../vault-blocked.js');   // PURE: THE words toward an agent on a LOCKED refusal (lane vault-locked-refusal-notice)
 const GM = require('../grant-model.js');   // lane held-except-doors: the ONE writer's «除了 leaves by name» sentence
+const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
 
 const WORDS = Object.freeze({
   not_granted: 'no grant lets this conversation use that key, or the key does not reach that target — the owner grants it (or widens the grant\'s reach) in the Vault window, or answers the For-you card',
@@ -131,7 +132,7 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
 
   // ── agents: THEIR conversation's token names the caller ──
   const callerFrom = (req, res) => {
-    const token = String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
+    const token = agentTokenOf(req, { body: false });
     if (token.startsWith('jbt_')) { answer(res, { ok: false, code: 'session_only' }); return null; }
     if (A.isMaintainerToken(token)) { answer(res, { ok: false, code: 'maintainer_key_scope', why: 'these doors read a conversation\'s own keys and audit' }); return null; }
     const c = token.startsWith('vsst_') ? callerOf(token) : null;
@@ -141,7 +142,7 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
   app.post('/api/agent/automation/:verb', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     // lane fleet-feedback-marks: the maintainer key (the instance's env sha) — its own judgment, never a session's
-    const bearer = String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
+    const bearer = agentTokenOf(req, { body: false });
     if (A.isMaintainerToken(bearer)) {
       try { return answer(res, await engine.useMaintainer({ token: bearer, verb: String(req.params.verb), args: body(req) })); }
       catch (e) { if (e && e.code === 'automation_unread') return answer(res, { ok: false, code: 'automation_unread', why: e.message }); return res.status(500).json({ ok: false, code: 'failed', error: 'the automation door failed — nothing ran' }); }

@@ -213,7 +213,7 @@ function judgeIntro(ARx) {
   const bad = judgeIntro(AR);
   ok(!bad.length, 'rungs D / none: the clause ONCE + the no-display clause under 9 600 B; rung H: the remote clause; a display here ⇒ nothing said', bad.join(' | '));
   const asrc = read('src/agent-routes.js');
-  ok((asrc.match(/browserDisplay: browserDisplayFacts\(s\)/g) || []).length === 2, 'wiring: both delivery sites hand the machine\'s display fact beside the set');
+  ok((asrc.match(/browserDisplay: browserDisplayFacts\(s\)/g) || []).length === 3, 'wiring: every delivery site hands the machine\'s display fact beside the set (the hook\'s two, and the answer to a program inside this one, row B-0848)');
   ok(verdictOf(/if \(!s \|\| s\.hostId \|\| s\.host \|\| s\._browserVariant === 'H'\) return null;/.test(asrc)), 'wiring: a conversation on another machine is never told THIS machine\'s display');
   ok(verdictOf(/const clause = browserVariant === VARIANTS\.H \? R\.INTRO_REMOTE_CLAUSE : R\.INTRO_CLAUSE;/.test(asrc)), 'wiring: rung H picks the remote clause (verify r1 F1)');
   // CONTROL: an agent-routes copy whose isolated Browsing line lost the clause ⇒ RED (a mutant copy outside the tree)

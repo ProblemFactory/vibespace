@@ -592,7 +592,7 @@ self.addEventListener('fetch', (e) => {
     app.get('/p/:id', serve);
     app.get('/p/:id/raw', serveRaw);
     const heldOf = () => (hold.held() ? { unread: hold.words(), code: HELD_CODE } : {});   // held: a list read as «none» says so
-    app.get('/api/pages', (req, res) => (res.json({ pages: list({ sessionId: req.query.sessionId ? String(req.query.sessionId) : undefined, conversationId: req.query.conversationId ? String(req.query.conversationId) : undefined, req }), ...heldOf() })));
+    app.get('/api/pages', (req, res) => (res.json({ pages: list({ sessionId: req.query.sessionId ? require('./window-standing.js').current().scopeOf(String(req.query.sessionId)) : undefined, conversationId: req.query.conversationId ? String(req.query.conversationId) : undefined, req }), ...heldOf() })));
     app.get('/api/pages/by-path', (req, res) => res.json({ page: bySrcPath(String(req.query.path || ''), req), ...heldOf() }));
     app.post('/api/pages/publish', async (req, res) => {   // B-ddf3 (r5680): the Publish lands off the hub's loop, in its source's order
       if (isAgentBearer(req)) return res.status(403).json({ error: 'publishing a file from the Pages dialog is the user\'s act — an agent token cannot; publish with `vibespace-page publish <file>` (it asks the user)', code: 'agent_forbidden' });

@@ -194,7 +194,7 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
     if (!g || typeof g.rowsFor !== 'function') return false;
     let v;
     try { v = GM.admits(g.rowsFor(DOOR, kind), { conversationKeys: keysOf(caller) }); } catch { return false; }
-    if (!v || v.ok !== true) return false;
+    if (!v || v.ok !== true || (caller.nobody && v.entry && v.entry.kind !== 'conversation')) return false;   // (row B-0848: a window that is nobody: by an answer for this very window alone)
     // a row written under the conversation's webui key (before it had its lasting id) is RE-KEYED to that id now — so the person
     // still sees and takes it back once this conversation is no longer live (r7031 (3))
     if (v.entry && v.entry.kind === 'conversation' && /^webui:/.test(String(v.entry.key)) && !/^webui:/.test(caller.conversationKey)) rekey(g, kind, String(v.entry.key), caller.conversationKey);

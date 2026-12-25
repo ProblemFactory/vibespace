@@ -8,6 +8,7 @@
  */
 const fs = require('fs');
 const { sameToken } = require('../pairing-token'); // B-8dda: a vsst_ compare in constant time
+const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
 
 function registerEditorRoutes(app, { activeSessions, wss, WS_OPEN, readSessionMeta, writeSessionMeta, getRemoteFs }) {
 // Editor: open request from the `code` helper script (via HTTP, not terminal
@@ -18,7 +19,7 @@ function registerEditorRoutes(app, { activeSessions, wss, WS_OPEN, readSessionMe
 // sat on "Save and close editor to continue…" forever.
 app.post('/api/editor/open', (req, res) => {
   if (app.locals.authEnabled) {
-    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const token = agentTokenOf(req, { body: false });
     let ok = false;
     if (token && token.startsWith('vsst_')) {
       for (const [, s] of activeSessions) { if (sameToken(token, s.agentToken)) { ok = true; break; } }

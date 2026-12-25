@@ -222,10 +222,13 @@ const ocWas = BC.capsOf('opencode').fork, ocPageWas = AM.BACKEND_META.opencode.c
   };
   const amSrc = read('src/lib/agent-meta.js');
   const AMcut = await import(M.write('src/lib/agent-meta.js', editAnchor(amSrc, "for (const k of ['forkTerminal', 'forkBy'])", "for (const k of ['forkBy'])", 'src/lib/agent-meta.js'), 'no-codex-fork-row', { esm: true }));
-  const cxT = { backend: 'codex', webuiMode: 'terminal', status: 'stopped' }, cxC = { backend: 'codex', webuiMode: 'chat', status: 'stopped' }, ocM = { backend: 'opencode', host: 'h-lab', status: 'stopped' };
+  const cxT = { backend: 'codex', webuiMode: 'terminal', status: 'stopped' }, cxC = { backend: 'codex', webuiMode: 'chat', status: 'stopped' }, ocM = { backend: 'opencode', host: 'h-lab', status: 'stopped' }, clT = { backend: 'claude', webuiMode: 'terminal', status: 'live' };
   const real = [offers(AM, cxT), offers(AM, cxC), offers(AM, ocM)], cut = offers(AMcut, cxT);
   ok(cmdLine.includes('!forkCannotBeMade(c.s, c.app)') && btn.length > 0 && JSON.stringify(real) === JSON.stringify([{ menu: false, card: false }, { menu: true, card: true }, { menu: false, card: false }]) && cut.menu === true && cut.card === true,
     '③ «Fork…» (the command\'s one condition, so the card\'s menu and the window\'s agree) and the card\'s Fork button are NOT DRAWN where the fork cannot be made (Codex in terminal mode, OpenCode on a paired machine) and drawn where it can — nothing greyed; RED (the page\'s copy of the caps without the forkTerminal field copied from the hub\'s rows, r13536 small 5): both offered again', { real, cut });
+  // row B-0848: the row of a terminal whose program runs a conversation that is not its own stands for none, and names the window where an id is due
+  const AMany = await import(M.write('src/lib/agent-meta.js', editAnchor(amSrc, '  if (s && s.standing) return true;\n', '', 'src/lib/agent-meta.js'), 'forks-a-window', { esm: true })), away = { ...clT, standing: { is: 'other' } }, rows = [offers(AM, clT), offers(AM, away), offers(AMany, away)];
+  ok(JSON.stringify(rows) === JSON.stringify([{ menu: true, card: true }, { menu: false, card: false }, { menu: true, card: true }]), '③ …nor on the row of a terminal that runs another conversation than its own; that one\'s own row has it. RED: without it the fork is asked for of the window\'s name, which no program knows', rows);
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const rowed = [KEY_T, KEY_N, KEY_M].filter((k) => zh.includes(JSON.stringify(k) + ':') && ja.includes(JSON.stringify(k) + ':'));
   ok(rowed.length === 3, '③ the three refusal sentences (the harness\'s label and the machine their parts) have their Chinese and Japanese rows (the page words each by its key)', rowed);

@@ -1357,6 +1357,14 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 .term-exit-msg { font-size: 12px; color: var(--text-secondary); max-width: 560px; text-align: center; }
 .term-exit-dismiss { opacity: 0.7; }
 .term-exit-box .chat-account-bar { border-top: none; background: none; padding: 0; max-width: 460px; } /* the resume's question in the ended terminal's box (B-a69b) */
+/* row B-0848: the line above a Claude terminal whose program runs another conversation than the window's own (window-standing-view.js). It takes its own room: the terminal below is made shorter, never covered */
+.term-standing-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; max-height: 45%; overflow: auto; padding: 6px 10px; background: var(--bg-titlebar); border-bottom: 1px solid var(--border); font-size: calc(12px * var(--ui-font-scale, 1)); line-height: 1.45; color: var(--text); }
+.term-standing-bar[data-standing="asking"] { color: var(--text-secondary); }
+.term-standing-words { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.term-standing-btn { font: inherit; max-width: 100%; padding: 2px 10px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: transparent; color: var(--accent); cursor: pointer; overflow-wrap: anywhere; text-align: start; }
+.term-standing-btn.secondary { border-color: var(--border); color: var(--text-secondary); }
+.term-standing-btn:hover { background: var(--bg-hover); }
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .term-standing-btn { min-height: 44px; padding: 0 12px; } }
 /* Full takeover overlay on the smaller client while a larger one owns the size */
 .term-blocked-overlay {
   position: absolute; inset: 0; z-index: 7;

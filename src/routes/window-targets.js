@@ -54,6 +54,7 @@ const { endsWithReply } = require('../server/file-reply.js');
 const DH = require('../desktop-handover'); // lane desktop-handover: md-<hostId> handles
 const router = express.Router();
 const { pressBearer, pressOf } = require('../write-origin.js');   // lane owner-press-attended: an ATTENDED door (a press that wakes an agent) refuses every bearer
+const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
 
 let ctx = null;
 function setup(deps) { ctx = deps; }
@@ -109,7 +110,7 @@ function engineOr503(res) {
   return null;
 }
 function agentFacts(req, res, engine) {
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || req.body?.token;
+  const token = agentTokenOf(req);
   if (!token || !String(token).startsWith('vsst_')) { res.status(401).json({ error: 'missing session token', code: 'unauthorized' }); return null; }
   const f = engine.factsForToken(token);
   if (!f) { res.status(401).json({ error: 'unknown session token', code: 'unauthorized' }); return null; }

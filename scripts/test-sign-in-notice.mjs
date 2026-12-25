@@ -740,7 +740,7 @@ console.log('§4 the plan (unit 2a): EVERY machine\'s plan carries the PreToolUs
   const cmd = group ? group.hooks.find((h) => String(h.command || '').includes('vibespace-hook.mjs')).command : '';
   const HOOK = read('data/bin/vibespace-hook.mjs'), GEN = read('src/server/agent-tool-generators.js');
   const carries = (x) => /vsst_|SESSION_TOKEN|Bearer/.test(x);
-  ok(!carries(cmd) && !carries(Buffer.from(P.b64, 'base64').toString('utf8')) && HOOK.includes("const token = process.env.VIBESPACE_SESSION_TOKEN;") && HOOK.includes("headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }") && GEN.includes("headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }"),
+  ok(!carries(cmd) && !carries(Buffer.from(P.b64, 'base64').toString('utf8')) && HOOK.includes("const token = process.env.VIBESPACE_SESSION_TOKEN;") && HOOK.includes("headers: { ...(await whose(input)), Authorization: 'Bearer ' + token, 'content-type': 'application/json' }") && GEN.includes("headers: { ...(await whose(input)), Authorization: 'Bearer ' + token, 'content-type': 'application/json' }"),
     'the hook\'s sign-in rides its env into the Authorization header only — the registered command and the plan a machine is sent carry no token', { cmd });
   ok(carries('"/usr/bin/node" hook.mjs vsst_' + 'b'.repeat(8)), 'RED (a planted command carrying the token): the leg names it');
   // RED: unit 1's paired plan (the machine plan without the local hooks) — the paired machine is sent no PreToolUse entry

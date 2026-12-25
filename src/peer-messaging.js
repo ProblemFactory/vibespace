@@ -96,7 +96,7 @@ function liveProbe() {
 // → { peer, candidates, stale, why }: `why` = "candidates: n, stale: m (pid-reused: k, socket-absent: j)" for the
 // journal (each failing reason counted; a record can fail two); `peer` = {pid, socketPath, key, name, version, identity,
 // why} or null. `dir` and `probe` are injectable for tests only.
-function lookupPeer(backendSessionId, dir = REGISTRY_DIR, probe = null) {
+function lookupPeer(backendSessionId, dir = REGISTRY_DIR, probe = null, { but = null } = {}) {   // `but` (row B-0848): the numbers of programs that are never the inbox
   if (!backendSessionId) return { peer: null, candidates: 0, stale: 0, why: 'candidates: 0, stale: 0' };
   let entries;
   try { entries = fs.readdirSync(dir); } catch (e) {
@@ -112,7 +112,7 @@ function lookupPeer(backendSessionId, dir = REGISTRY_DIR, probe = null) {
     if (!/^\d+\.json$/.test(f)) continue;
     let rec;
     try { rec = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf-8')); } catch { continue; }
-    if (!rec || rec.sessionId !== backendSessionId) continue;
+    if (!rec || rec.sessionId !== backendSessionId || (but && but.has(rec.pid))) continue;
     candidates++;
     const v = registryIdentityOk(rec, pr);
     if (!v.ok) { stale++; for (const k of v.reasons) counts[k]++; if (v.reasons.length === 1 && v.reasons[0] === 'socket-absent') starting++; continue; }
@@ -131,8 +131,8 @@ function lookupPeer(backendSessionId, dir = REGISTRY_DIR, probe = null) {
   return { peer: { pid: rec.pid, socketPath: rec.messagingSocketPath, key, name: rec.name || null, version: rec.version || null, identity: best.identity, why }, candidates, stale, starting, why };
 }
 // The record owning a backend session id → {pid, socketPath, key, name, version, identity, why} or null (lookupPeer's peer).
-function findPeer(backendSessionId, dir = REGISTRY_DIR, probe = null) {
-  return lookupPeer(backendSessionId, dir, probe).peer;
+function findPeer(backendSessionId, dir = REGISTRY_DIR, probe = null, opts = {}) {
+  return lookupPeer(backendSessionId, dir, probe, opts).peer;
 }
 /** B-95fc U2 — THE RECORD WAITED FOR, ON THE MACHINE THAT OWNS IT: a bounded POLL of this machine's own registry folder (never a
  *  watch held open) — the shared lookupPeer at a doubling step from 100 ms to 1 s, until a record of `backendSessionId` passes,

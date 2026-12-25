@@ -557,6 +557,10 @@ const BACKEND_CAPS = {
     // src/image-attach-rule.js judges a picture with THIS row; a harness whose row is null states none and gets no numeric cap
     imageLimits: Object.freeze({ b64PerPicture: 5 * 1024 * 1024, sidePx: 8000, requestB64: 32 * 1000 * 1000 }),
     terminalOnly: false, oauthUsage: true, globalUsageKey: '__global__', // lane dc-harness-tail: the rows' essay is at capsOf
+    // DECLARED, never derived (row B-0848): in a terminal, this program can go on with another conversation by itself (a clear, a resume inside it), and its own lock
+    // file says which one it runs. src/window-standing.js asks it (standsFor), and the page's words with it. Carried only where a row says so: a missing key = the
+    // window keeps the conversation it shows (Codex names its next thread by a road of its own; the others give a terminal none)
+    terminalGoesOn: true,
     subagents: 'virtual', // lane agy-subagent-cards: a live virtual session per helper (essay at subagentView)
     autoResume: NO_AUTO_RESUME,
     sidecarFacts: Object.freeze({ background: true, timers: true, lastRecordAt: true }), // data/bin/chat-wrapper.js keeps all three (essay at NO_SIDECAR_FACTS)

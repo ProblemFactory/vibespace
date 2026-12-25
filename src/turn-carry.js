@@ -391,10 +391,18 @@ function confirm(s, owner, id, { log = console.log } = {}) {
   if (p.store && !byConversation.has(p.owner)) { const t = setTimeout(() => p.store.clearIf(p.owner, p.at), LIMITS.clearAfterMs); if (t.unref) t.unref(); }
   return { ok: true, kinds: p.kinds };
 }
+/** THE WINDOW LEAVES THE CONVERSATION THESE WERE STAGED FOR (row B-0848): what waits for its confirm is given back to that conversation, before the window goes on. Never confirmed by the next one, never
+ *  carried to its key: the claims are released, the store's row stays under the old key (its next answer says «sent again»). → how many went back */
+function leave(s, { log = console.log } = {}) {
+  const all = Object.values((s && s._carry) || {}).filter(Boolean);
+  for (const p of all) { forget(p); note(p.id, p.ownerId, 'replaced'); log(notCarriedLine(p, 'was not confirmed before its window went on with another conversation')); releaseClaims(p); }
+  if (s) s._carry = null;
+  return all.length;
+}
 /** TEST SEAM: what a NEW process starts with — no unconfirmed delivery in memory, no ledger (an in-process test stands for
  *  two processes on one data dir; production never calls it) */
 function _newProcess() { for (const b of [...liveBooks]) b.stop(); byConversation.clear(); ledger.clear(); }
 /** the session's delivery still waiting for its confirm (tests, the census) */
 const pendingOf = (s, route = 'UserPromptSubmit') => { const p = s && s._carry ? s._carry[route] : null; return p ? { id: p.id, kinds: p.kinds.slice(), route: p.route, turn: p.turn } : null; };
 
-module.exports = { RIDERS, LEGACY, CONFIRM_HEADER, SENT_HEADER, CONFIRM_ROUTE, HOOK_FETCH_MS, AGAIN_LINE, RESTART_LINE, OUTSTANDING_MAX_ROWS, OUTSTANDING_MAX_AGE_MS, OUTSTANDING_MAX_BYTES, LIMITS, CLAIM_TAG, createOutstanding, legacyCarry, confirmable, sentAt, open, confirm, pendingOf, notCarriedLine, _fault: FAULT, _newProcess };
+module.exports = { RIDERS, LEGACY, CONFIRM_HEADER, SENT_HEADER, CONFIRM_ROUTE, HOOK_FETCH_MS, AGAIN_LINE, RESTART_LINE, OUTSTANDING_MAX_ROWS, OUTSTANDING_MAX_AGE_MS, OUTSTANDING_MAX_BYTES, LIMITS, CLAIM_TAG, createOutstanding, legacyCarry, confirmable, sentAt, open, confirm, leave, pendingOf, notCarriedLine, _fault: FAULT, _newProcess };

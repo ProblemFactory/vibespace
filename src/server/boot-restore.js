@@ -26,6 +26,7 @@ const { lockCaptureWanted, captureLockId, armLockCapture, adoptCapturedId, resto
 const { readPpid } = require('../cli-identity');
 const { restoreMarks } = require('../seen-marks.js'); // PURE (B-86d3, lane hook-seen-marks): the hook injection's seen marks come back with the session
 const { birthBindOwed, startBack } = require('../task-membership.js'); // PURE (主开发 r15104): the start's groups a session with no id of its own still owes
+const { standingBack } = require('../window-standing.js'), { startGaveOf } = require('../stated-picks.js'); // PURE (row B-0848): a window that was nobody comes back as nobody
 const BUILD_VERSION = (() => { try { return require('../../package.json').version; } catch { return ''; } })(); // the build an intro mark must name to count as seen
 
 const { mk } = require('./lazy.js');
@@ -317,6 +318,12 @@ function lastResumeStateOf(buffer) {
   const a = text.lastIndexOf(10, at) + 1, b = text.indexOf(10, at);
   try { const r = JSON.parse(text.subarray(a, b < 0 ? text.length : b).toString('utf8')); return (r && r.payload && typeof r.payload.state === 'string') ? r.payload.state : null; } catch { return null; }
 }
+/** what a session let go, the newest last (主开发 r15104: letGoThread; row B-0848: a window's program that went on with another conversation) → at most LET_GO_KEPT ids, or null */
+const LET_GO_KEPT = 8;
+function letGoThreadsOf(list) {
+  const l = (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string' && x), out = l.filter((x, i) => l.lastIndexOf(x) === i).slice(-LET_GO_KEPT);
+  return out.length ? out : null;
+}
 
 let ownDoor = null;   // the file door of a create that was handed none (a suite): one worker for all of them, started at the first look
 function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
@@ -586,11 +593,6 @@ const recaptureIds = idRecapture();
 // this terminal's no more (src/lib/desktop-record.js letItGo); and the start's groups are owed the next thread (birthBindOwed).
 // WHEN is kept beside it (`_letGoAt`, in the record as `letGoAt`; row B-34bd): who took the old thread out of a Task Group BY THEN took this
 // terminal out, and a press made later is that conversation's own — asked again at every start of the hub, so the time is in the record
-const LET_GO_KEPT = 8;
-function letGoThreadsOf(list) {
-  const l = (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string' && x), out = l.filter((x, i) => l.lastIndexOf(x) === i).slice(-LET_GO_KEPT);
-  return out.length ? out : null;
-}
 const letGoPatchOf = (s) => ({ backendSessionId: null, claudeSessionId: null, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder, startOwes: s._birthBind || null, begunNot: null, openedThere: null });   // row B-16eb: what its start owes stands in the record with the rest
 function letGoThread(id, s, program) {
   const threadId = s && s.mode !== 'chat' ? s.backendSessionId || s.claudeSessionId : null;
@@ -967,7 +969,8 @@ function owedByDead(sockFile, dm, o) {
   try {
     const OPS = require('./conversation-ops.js'), s = { mode: dm.mode || 'terminal', backend: dm.backend || 'claude', host: dm.host || null, createdAt: dm.createdAt || null, claudeSessionId: dm.claudeSessionId || null, backendSessionId: dm.backendSessionId || dm.claudeSessionId || null,
       forkedFrom: dm.forkedFrom || null, _forkRequested: restoredForkPending(dm), _forkSourceId: restoredForkSource(dm), _begunId: typeof dm.begunId === 'string' ? dm.begunId : null, _effort: dm.effort || null, _savedAtStart: dm.savedAtStart && typeof dm.savedAtStart === 'object' ? dm.savedAtStart : null, _picks: dm.picks };
-    const note = OPS.noteOwed(activeSessions, widOf(dm) || 'sess-' + sockFile.replace(/^cw-/, ''), Object.assign(s, startBack(s, dm)), o); if (!note) return;
+    const st = standingBack(s, dm);   // (row B-0848: a terminal that was nobody owes the one it held until that one was proven left; one nobody had spoken to yet owes nothing: noteOwed)
+    const note = OPS.noteOwed(activeSessions, widOf(dm) || 'sess-' + sockFile.replace(/^cw-/, ''), Object.assign(s, startBack(s, dm), st), o); if (!note) return;
     if (note.orphan) tookOver.set(note.orphan, note);
     OPS.settlePicks();
   } catch (e) { console.warn(`[picks] ${sockFile}: what its dead run still owed was not taken over — ${(e && e.code) || 'an error'}`); }
@@ -1640,6 +1643,16 @@ function sessionWordOf(id) {
   }
   return { of, is: 'none' };
 }
+/** row B-0848: DOES A KEPT RECORD NAME CONVERSATION `x`, as its own, as one its window let go or as one it may have run → true | false | null: they are not whole in memory yet (the ask
+ *  starts the load). MEMORY ALONE, for a look at a terminal's program; a single record that could not be read says nothing here: a conversation that began a moment ago is told by the head of its own file */
+function keptHolds(x) {
+  for (const e of keptStopped.values()) {
+    const m = (e && e.meta) || {}, n = m.nobody || {};
+    if ([e && e.id, m.claudeSessionId, m.backendSessionId, m.begunId, n.was, n.named, ...(Array.isArray(m.letGoThreads) ? m.letGoThreads : [])].includes(x)) return true;
+  }
+  if (!keptWhole) { if (!keptLoaded) loadKept(); return null; }
+  return false;
+}
 async function keptRecordOf(key) {
   await loadKept();
   const e = keptStopped.get(String(key || ''));
@@ -1924,6 +1937,7 @@ const loadLeaves = (s, id) => {
 };
 const unadopt = (id, s) => {
   if (activeSessions.get(id) !== s) return;
+  try { require('./window-standing.js').current().ended(id, s); } catch { }   // row B-0848: a conversation it was not proven to have left is let go first
   try { require('./journal-head.js').endLife(s); } catch { }   // B-54e3 round 395 R7: its kept head's life ends with it (the stop walks live conversations alone)
   try { exitProxyRef.onSessionEnd?.(s, id); } catch { } // its exit pairs + waiting asks end with it (the exit path's rule)
   activeSessions.delete(id); restoredSidecars.delete(id); broadcastActiveSessions();
@@ -2469,6 +2483,7 @@ function restoreSessionsBody() {
     });
     session._stampOnRecord = stampOnRecordOf(meta);   // r11389: the stamp on the record, as this restore read it
     Object.assign(session, startBack(session, meta));   // 主开发 r15104 (a), row B-16eb: what its start still owes its groups is in its record; one of an older release owes while it has no id of its own, and that is written now
+    Object.assign(session, standingBack(session, meta), { _startGave: startGaveOf(meta.startGave) });   // row B-0848: which of its three standings the window was in, and what its start gave
     if (session._birthBind && !('startOwes' in meta)) { if (inHand) inHand.patch.startOwes = session._birthBind; patchSessionMeta?.(sockFile, { startOwes: session._birthBind }, { durable: true })?.catch?.(() => { }); }
     applyWrapperRead(session, id, meta, R);   // B-5a4d: the kept pictures, the normalizer, the read's end — the same on the pipe re-open
     if (!session._apiKeySource && savedBuffer) { const src = lastApiKeySource(savedBuffer); if (src) billingRead.set(session, src); }   // r1487: read here, written by the backfill
@@ -2554,11 +2569,14 @@ function restoreSessionsBody() {
   // r6695 (5): A LATE SURVIVOR GETS WHAT EVERY SURVIVOR GETS from the finish's one-time arms — the re-probe ladder when its own probe
   // stayed open, its sub-conversation watchers, the other harness's id recapture (a survivor registered before the finish takes them there)
   let finished = false;
+  // row B-0848: which conversation the program of each Claude terminal runs, asked once the list stands (a late survivor's own then): what went on while no hub listened
+  const askStanding = (only = null) => { try { require('./window-standing.js').current().askAll(only).catch((e) => console.warn(`[standing] the terminals were not asked at this start (${(e && e.code) || 'an error'})`)); } catch { } };
   function lateArms(id, sockFile) {
     if (pendingProbes.has(sockFile)) armReprobe();   // idempotent: a ladder already armed or running takes it at its next pass
     setTimeout(() => rearmSubagentWatchers(true, id), 5000);
     setTimeout(() => rearmSubagentWatchers(false, id), 20000);
     setTimeout(() => recaptureIds(5, id), 4000);
+    askStanding(id);
   }
   const rearmSubagentWatchers = (retry, only = null) => {   // r6695 (5): `only` — a late survivor's own
     for (const [sid, s] of activeSessions) {
@@ -2576,6 +2594,7 @@ function restoreSessionsBody() {
   deadFactsNow = null;   // r7934 (6): the boot's map of the dead runs' facts ends with its retires (every one ran in the batches above) — no later retire reads a past boot's answer
   runKeptNow = null;   // B-882d's wider gap: the same for their kept copies
   finished = true;   // r6695 (5): a survivor registered after this takes the arms below on its own (lateArms)
+  askStanding();
   restoreRoadsDone();   // r10918: the restore's last batch ran — its roads closed but a late survivor's own and a paired machine's (listed off the loop)
   drainSurvivorAttaches(attachQueue, { tRestore, tBuilt: performance.now(), regTurns });
   sayDead();
@@ -2771,6 +2790,7 @@ function reopenPipeSession(sockFile, meta) {
     });
     session._stampOnRecord = stampOnRecordOf(meta);   // r11389: the stamp on the record, as this restore read it
     Object.assign(session, startBack(session, meta));   // row B-16eb: what its start still owes its groups outlives a restart on this road too (a fork that waits for its first message)
+    Object.assign(session, standingBack(session, meta), { _startGave: startGaveOf(meta.startGave) });   // row B-0848: which of its three standings the window was in, and what its start gave
     hosts.device(null).then(async (dm) => {
       // B-5a4d (lane bl-keys-misc): A DAEMON THAT ATTACHES AT ITS FILE's END re-opens the session through the dtach road's OWN read —
       // the wrapper's history file (its held copies: they never go to stdout), the turn's state, the normalizer — and its catch-up and
@@ -2960,6 +2980,7 @@ async function readoptOrphanKeeperSessions() {
     Object.assign(session, startBack(session, meta));   // r15104 (a), as the local road's
     const took = tookOver.get(f); tookOver.delete(f);
     if (took && !require('./conversation-ops.js').giveBack(activeSessions, took)) { Object.assign(took, { orphan: null, sockName, _webuiId: id }); session._picks = { saved: true }; session._savedAtStart = took._savedAtStart || session._savedAtStart; }   // row B-89ee: this hub laid what it owed: once
+    Object.assign(session, standingBack(session, meta), { _startGave: startGaveOf(meta.startGave) });   // row B-0848: which of its three standings the window was in, and what its start gave
     session._normalizer = createMessageManager('claude', id);
     session._normEpoch = Date.now();
     session._convFacts = require('../conversation-facts.js').factsAdopted(); // lane conversation-facts: adopted with no sidecar read — unknown, never guessed
@@ -2994,7 +3015,7 @@ async function readoptOrphanKeeperSessions() {
   liveKeptUnreadOf = (sock) => keptUnread.get(sock) || keepsUnsettled.has(sock);   // 主开发 r16359: a record that stands and could not be read is said as that, never as none
   liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf; liveKeptPlaceOf = keptPlaceOf;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
   liveLeftRecordOf = async (sock) => JSON.parse(await fs.promises.readFile(path.join(META_DIR, sock + '.json.orphan'), 'utf-8'));   // row B-8604: one file, by its name, off the loop
-  liveKept = { keepMayRun, dropMayRunOf };   // B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
+  liveKept = { keepMayRun, dropMayRunOf, holds: keptHolds, ready: loadKept };   // row B-0848: + what the kept records name · B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions, reopenPipeSession,
     roadOf, openRoads, onRoadClosed, whenRoadsKnown, dialProgramOpened,   // 主开发 r10918: the roads into the live set (each remover's fact) · r15077: the dial bridge's word of a new program
     orphansSettled: () => orphanTurn,   // a test's wait: no act on a paired run's record is still out
@@ -3117,3 +3138,5 @@ module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, la
 Object.assign(module.exports, { oneWalk: { ONE_WALK_MS, WALK_ARGS_BYTES, walkCalls, fuserBlocks, pgrepHeld, ereQuote, programMissing } });   // r10686: the one walk's PURE reads (test-boot-probe-one-walk)
 Object.assign(module.exports, { STOP_MAY_RUN, mayRunRecordOf, keepMayRunNow: (sockFile, meta, mark) => (liveKept ? liveKept.keepMayRun(sockFile, meta, mark) : Promise.resolve(null)),
   dropMayRunNow: (backend, id) => (liveKept ? liveKept.dropMayRunOf(backend, id) : Promise.resolve(null)) });   // r7941 (4): the spawn's road at an admitted Resume
+// row B-0848: a window that lets its conversation go (src/server/window-standing.js) keeps the same list of what it let go, and asks the kept records whether the hub ever held the next one
+Object.assign(module.exports, { letGoThreadsOf, keptHoldsNow: (x) => (liveKept ? liveKept.holds(x) : null), keptReadyNow: () => (liveKept ? liveKept.ready() : Promise.resolve()) });

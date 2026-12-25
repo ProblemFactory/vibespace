@@ -8,6 +8,8 @@
  * the same order.
  */
 const { sameToken } = require('../pairing-token.js'); // B-8dda: every vsst_ lookup compares in constant time
+const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
+const standing = require('../server/window-standing.js');   // row B-0848: which conversation a window is, now
 const { liveForkPending } = require('../claude-lock-capture.js');
 const { cardUrlOf } = require('../card-address.js'); // B-3dc8 U1 (r6400 item 12): THE ONE DOOR — the card's address in the filing's answer
 const OF = require('../server/owner-facts.js'); // lane agent-context-owner-facts (B-7960 b): the tray's label + current place, for the add answer
@@ -45,7 +47,7 @@ app.post('/api/agent/user-todo', async (req, res) => {
   const { add, list, resolve, show, clear } = req.body || {};
   // B-44f3: For you held unread — every verb of the ask needs the list (an empty one is unread, never «nothing open»): refused by name
   if (typeof userTodos.isHeldUnread === 'function' && userTodos.isHeldUnread()) return res.status(503).json({ error: userTodos.unreadRefusal(add ? 'filing this ask' : list ? 'listing your items' : resolve ? 'closing an item' : show ? 'showing an item' : clear ? 'clearing an item' : 'vibespace-ask'), code: 'todos-unread' });
-  if (!key.startsWith('webui:')) userTodos.rekey(`webui:${id}`, key); // migrate early items once the real id exists
+  if (!key.startsWith('webui:')) { standing.current().early(id); userTodos.rekey(`webui:${id}`, key); } // migrate early items once the real id exists (row B-0848: …to whom they were made for)
   try {
     if (list) return res.json({ success: true, sessionKey: key, items: userTodos.forSession([key, `webui:${id}`]) });
     // `vibespace-ask clear <id>` ("Clear content…", 2026-09-28): an item THIS session filed itself —
@@ -134,7 +136,7 @@ app.post('/api/session-status', (req, res) => {
 // the agent's env (VIBESPACE_SESSION_TOKEN); exempt from cookie auth in
 // auth.middleware. The token scopes writes to the agent's own session.
 app.post('/api/agent/session-status', (req, res) => {
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || req.body?.token;
+  const token = agentTokenOf(req);
   if (!token || !token.startsWith('vsst_')) return res.status(401).json({ error: 'missing session token' });
   let found = null, foundId = null;
   for (const [id, s] of activeSessions) { if (sameToken(token, s.agentToken)) { found = s; foundId = id; break; } }
@@ -142,7 +144,7 @@ app.post('/api/agent/session-status', (req, res) => {
   if (!toolOn('Status')) return toolDisabled(res, 'vibespace-status');
   const key = sessionStatusKey(found, foundId);
   // migrate an early webui:<id> record once the real backend id exists
-  if (!key.startsWith('webui:')) sessionStatus.rekey(`webui:${foundId}`, key);
+  if (!key.startsWith('webui:')) { standing.current().early(foundId); sessionStatus.rekey(`webui:${foundId}`, key); }
   // r3104 (a): held — `--show` reads no «no status» and a waiting state hears no «needs --reason»: every verb answers the hold's words
   if (typeof sessionStatus.isHeldUnread === 'function' && sessionStatus.isHeldUnread()) return res.status(503).json({ error: sessionStatus.heldWords(), code: 'status_unread' });
   const { state, urgency, reason, detail, clear, show } = req.body || {};

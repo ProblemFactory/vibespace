@@ -19,7 +19,7 @@ const KEEPS = require('../fork-keeps.js');
 const { capsOf } = require('../backend-caps.js');
 const { givesWay } = require('../mode-args.js');
 const { fenceAt } = require('./hand-mode.js');
-const { byHandOf } = require('../stated-picks.js');
+const { byHandOf, startsBy } = require('../stated-picks.js');
 const { splitExtraArgs } = require('../spawn/line.js');
 const { isThirdPartyAccount, servedByThirdParty } = require('../provider-ids.js');
 const { modeNotRead } = require('../resume-continuity.js');
@@ -39,20 +39,22 @@ const ownSetting = (backend, cwd) => {
   const p = require('./permission-rules.js').resolveDefaultMode({ backend, cwd }).finally(() => reading.delete(k)); reading.set(k, p); return p;
 };
 
-/** → { live: the session the source's program runs in now, or null, and run: that session's id · unread: some run of that program (or of one nobody knows yet) is listed whose conversation the hub cannot name yet · lost: the name such a run is listed under
+/** → { live: the session the source's program runs in now, or null (a terminal that is nobody now, row B-0848, counts for the one it held until that one is proven left, then for the one its lock names; never for a mere claim), and run: that session's id · unread: some run of that program (or of one nobody knows yet) is listed whose conversation the hub cannot name yet · lost: the name such a run is listed under
  *  where its record could not be read: that one stays unnamed as long as this hub runs, the others until their files are read } */
 function runningOf(activeSessions, backend, id) {
-  const { addressableId } = require('../claude-lock-capture.js'), out = { live: null, run: '', unread: false, lost: '' };
+  const { addressableId } = require('../claude-lock-capture.js'), { nobodyOf } = require('../window-standing.js'), out = { live: null, run: '', unread: false, lost: '' }; let gone = null;
   for (const [sid, s] of activeSessions && typeof activeSessions.entries === 'function' ? activeSessions.entries() : []) {
     if (!s) continue;
-    if (s._metaUnread) { const m = s._metaUnread; if (!m.backend || m.backend === backend) { out.unread = true; if (m.why !== 'files') out.lost = out.lost || word(m.sock); } } else if (!out.live && (s.backend || 'claude') === backend && addressableId(s) === id) { out.live = s; out.run = sid; }
+    if (s._metaUnread) { const m = s._metaUnread; if (!m.backend || m.backend === backend) { out.unread = true; if (m.why !== 'files') out.lost = out.lost || word(m.sock); } } else if ((s.backend || 'claude') === backend) { if (!out.live && addressableId(s) === id) { out.live = s; out.run = sid; } else { const n = nobodyOf(s); if (!gone && n && (n.left ? n.named : n.was) === id) gone = [s, sid]; } }
   }
-  return out;
+  if (!out.live && gone) [out.live, out.run] = gone; return out;
 }
 /** THE ACCOUNT AN ENDED SOURCE RAN ON, as its next Resume finds it (src/routes/sessions.js heldAccountOfNow, the one finder) → an account's id, 'subscription', or '' = nobody can say: it runs here, a run is listed that may be
- *  it (`unread`), it is another machine's, or that program's accounts are not VibeSpace's to choose */
-async function lastOf(backend, id, { live, unread }, { hostId = null, harness = null, accounts = null } = {}) {
-  if (!id || live || unread || hostId || !accounts || !harness || !harness.creds) return '';
+ *  it (`unread`), it is another machine's, or that program's accounts are not VibeSpace's to choose. `due` = conversation-ops takesOf, for one that nobody had spoken to when its last run ended (row B-0848): its Resume goes to the
+ *  account of that run, whatever is said of the machine (src/ws-create.js) */
+async function lastOf(backend, id, { live, unread }, { hostId = null, harness = null, accounts = null, due = null } = {}) {
+  if (!id || live || unread || !accounts || !harness || !harness.creds) return '';
+  if (hostId || (due && due.paid)) return (due && due.paid) || '';
   try { return word(((await require('../routes/sessions.js').heldAccountOfNow(backend, id, { accounts })) || {}).accountId); } catch { return ''; }
 }
 /** WHO PAYS THE SOURCE → 'provider': the account saved with it, or the one its run goes on, or (`last`: lastOf) went on, is a third party's · 'login': one of them is known and none is · '': nobody knows (nothing saved and no run
@@ -79,7 +81,7 @@ async function payerOf({ backend = 'claude', resumeId, hostId = null } = {}, { a
   if (!accounts || !harness || !harness.creds) return null;
   const OPS = require('./conversation-ops.js'), cid = String(resumeId || ''); let saved = ''; try { saved = word((OPS.savedWith(`${backend}:${cid}`) || {}).account); } catch { return null; }
   const is = runningOf(activeSessions, backend, cid), { live } = is; if (!saved && !live && is.unread) return { id: '', saved: false, gone: false, on: null, name: '', pool: false, unread: true, ...(is.lost ? { lost: is.lost } : {}) };
-  let id = saved || (live ? word(live._accountId) || (live._valuesNotKnown === true ? '' : 'subscription') : await lastOf(backend, cid, is, { hostId, harness, accounts }));
+  let id = saved || (live ? word(live._accountId) || (live._valuesNotKnown === true ? '' : 'subscription') : await lastOf(backend, cid, is, { hostId, harness, accounts, due: await OPS.takesOf(activeSessions, backend, cid) }));
   // (an accounts list that cannot be read calls nobody removed, and names no default)
   const unread = typeof accounts.held === 'function' && !!accounts.held(); let gone = false;
   try { gone = !saved && !unread && !!id && id !== 'subscription' && (isThirdPartyAccount(id) ? (accounts.providerModelFor(id, backend, '') || {}).code === 'provider-unknown' : !/^pv-/.test(id) && !accounts.get(id)); } catch { gone = false; }
@@ -121,14 +123,15 @@ function argsOf(ask, saved, { live, run, unread }, backend, id, { fence, asks })
 /**
  * @param {object} ask  the create in its sender's words: {backend, resumeId, hostId, cwd, mode, permissionMode, extraArgs, tools}
  * @param {{activeSessions: Map, adapter?: object, harness?: object, accounts?: object}} on
- * @returns {Promise<{ok: true, mode: string, runs: string, from: 'today'|'same'|'kept'|'asks'|'args', keep: boolean, keeps: object|null, tools: object|null, pays: 'provider'|'login'|'', args: string[]|null, argsLeft: string|null, hand: boolean} | {ok: false, code: string, message: string, i18n: object}>}
- *   `mode` = the one the start names now ('' = none) · `runs` = the one it runs in, as far as anything names one, and `from` why (`args`: an argument of the start lays it; `over` = in place of another one taken from its source) · `keep` = the named one is saved with the branch · `keeps`, `tools` = branchTools' answer (`keeps` is saved with the branch) · `pays` = who pays the source (paysOf) · `args` = the start's arguments where they are not the sender's (null = as they came), `argsLeft` = the ones that named a mode · `hand` = the mode saved with it was picked by hand.
+ * @returns {Promise<{ok: true, mode: string, runs: string, from: 'today'|'same'|'kept'|'asks'|'args', keep: boolean, keeps: object|null, tools: object|null, pays: 'provider'|'login'|'', gives: object|null, args: string[]|null, argsLeft: string|null, hand: boolean} | {ok: false, code: string, message: string, i18n: object}>}
+ *   `mode` = the one the start names now ('' = none) · `runs` = the one it runs in, as far as anything names one, and `from` why (`args`: an argument of the start lays it; `over` = in place of another one taken from its source) · `keep` = the named one is saved with the branch · `keeps`, `tools` = branchTools' answer (`keeps` is saved with the branch) · `pays` = who pays the source (paysOf) · `gives` = what is saved for a source nobody had spoken to yet, whose own list is still empty: the page could name no model and no effort of it (null: it names the source's own) · `args` = the start's arguments where they are not the sender's (null = as they came), `argsLeft` = the ones that named a mode · `hand` = the mode saved with it was picked by hand.
  *   A program whose terminal is started in no mode (`terminalTakesMode` false: OpenCode's) is told none: the fork of a source that keeps any mode but the program's widest is refused there by name, whatever the default is
  */
 async function branchOf(ask, { activeSessions, adapter = null, harness = null, accounts = null } = {}) {
   const backend = ask.backend || 'claude', id = String(ask.resumeId || '');
-  let saved = null; try { saved = require('./conversation-ops.js').savedWith(`${backend}:${id}`) || {}; } catch (e) { return { ok: false, code: (e && e.code) || 'store_unread', message: UNREAD, i18n: { key: UNREAD } }; }
-  const { live, run, unread } = runningOf(activeSessions, backend, id), SP = (harness && harness.spawn) || {}, today = word(ask.permissionMode);
+  const OPS = require('./conversation-ops.js'), { live, run, unread } = runningOf(activeSessions, backend, id), due = live ? null : await OPS.takesOf(activeSessions, backend, id), before = due && due.from;   // (row B-0848: ended before anybody spoke to it, it keeps what the one before it in its terminal does)
+  let saved = null; try { const own = OPS.savedWith(`${backend}:${id}`) || {}; saved = before ? startsBy(own, OPS.savedWith(`${backend}:${before}`)) : own; } catch (e) { return { ok: false, code: (e && e.code) || 'store_unread', message: UNREAD, i18n: { key: UNREAD } }; }
+  const SP = (harness && harness.spawn) || {}, today = word(ask.permissionMode);
   const less = argsOf(ask, saved, { live, run, unread }, backend, id, { fence: fenceAt(adapter, ask.hostId), asks: SP.strictestPermission }), laid = adapter && typeof adapter.modeOfArgs === 'function' ? adapter.modeOfArgs(less.words) : { mode: null, settings: false };
   const own = () => ownModeOf({ harness, backend, hostId: ask.hostId, cwd: ask.cwd, settings: laid.settings });
   const deaf = (s) => !!(adapter && adapter.terminalTakesMode === false && s.mode !== 'chat'), picked = word(saved.permission);
@@ -144,7 +147,7 @@ async function branchOf(ask, { activeSessions, adapter = null, harness = null, a
   if (deaf(ask) && kept !== '' && !KEEPS.isWidest(kept, SP.permissionOrder)) return kept === null ? { ok: false, code: 'run_unread', message: NOT_JUDGED, i18n: { key: NOT_JUDGED } } : { ok: false, code: 'fork_mode_not_taken', message: NO_MODE_THERE, i18n: { key: NO_MODE_THERE } };
   // (a mode picked by hand says so with the branch too)
   const hand = !!mode && !deaf(ask) && (less.hand || (byHandOf(saved) === mode && m.from !== 'today'));
-  return { ok: true, pays: paysOf(saved, live, accounts, word(saved.account) ? '' : await lastOf(backend, id, { live, unread }, { hostId: ask.hostId, harness, accounts })), mode, runs: deaf(ask) ? '' : laid.mode || mode, from: laid.mode ? 'args' : m.from, ...(laid.mode && taken && laid.mode !== mode ? { over: true } : {}), keep: !!mode && (hand || (m.from === 'same' ? !!picked : taken)), hand,
+  return { ok: true, pays: paysOf(saved, live, accounts, word(saved.account) ? '' : await lastOf(backend, id, { live, unread }, { hostId: ask.hostId, harness, accounts, due })), gives: before ? saved : null, mode, runs: deaf(ask) ? '' : laid.mode || mode, from: laid.mode ? 'args' : m.from, ...(laid.mode && taken && laid.mode !== mode ? { over: true } : {}), keep: !!mode && (hand || (m.from === 'same' ? !!picked : taken)), hand,
     args: less.left || less.all ? less.words : null, argsLeft: less.left,
     ...KEEPS.branchTools({ backend, kept: saved.tools || (live && live._toolPick) || null, asked: ask.tools, mode: m.mode }) };
 }

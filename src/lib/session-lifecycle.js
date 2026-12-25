@@ -140,7 +140,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false }) {
+  createSession({ cwd, name, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -315,6 +315,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       // terminal path; the serve's port never reaches this browser.
       opencodePty: opencodePty || undefined,
       purpose: purpose === SIGN_IN ? SIGN_IN : undefined, // lane door-day-one-landing: a sign-in terminal — not a session row
+      startsOver: (!resumeId && startsOver) || undefined, // row B-0848: Restart of a terminal that is nobody: a new conversation, started as window <id> was (the hub lays what that create was asked with)
     };
     // agent browser P1 (§3.2.5): WHICH fact chose the browser profile rides the same
     // hint (its own statement — test-codex-effort-meta pins the model/effort line verbatim)
@@ -593,6 +594,10 @@ export function installSessionLifecycle(App, ctx = {}) {
           return true;
         }
         const ledBack = !!heldSid && createArgs.instead?.mode === 'chat';   // B-fb3d: a chat's resume that this page led back into a terminal: refused, its window is that conversation's history again
+        // row B-0848: an open terminal runs this conversation, or may, and the page had not heard of it: said with its way on, where a person pressed (one of many is named by that act's closing line)
+        const inTerminal = msg.code === 'resume-in-terminal' && msg.inId && resumeId && !quiet && !amongMany && this.askOpenInstead;
+        if (inTerminal) this.askOpenInstead({ terminal: msg.inId, window: (msg.i18n && msg.i18n.params && msg.i18n.params.window) || '', maybe: msg.maybe === true, text, id: resumeId, name: sessionName || '', cwd, go: (more) => this.resumeSession(resumeId, cwd, sessionName, {
+          mode: sessionMode, model, permission, effort, accountId, backend, backendSessionId, hostId, initialMessage: createArgs.initialMessage, onCreateResult, ...more, ...(this._winIs(winInfo) ? { fromWin: winInfo.id } : {}) }) });
         // lane cli-shell-truth: a CLI the person's login shell cannot find is said in a DIALOG (what was asked, where it
         // looked, the two doors) — never a toast alone; the failed-RESUME rescue below stays exactly as it is
         // B-9f45: another account's sign-in is kept there for this account — the ONE act that ends it, on the refusal itself
@@ -604,7 +609,8 @@ export function installSessionLifecycle(App, ctx = {}) {
         // (`amongMany`: the bulk resume, resume-pacer.js — its closing line names the first of them and counts the rest) and for a resume nobody
         // pressed (`quiet`). A chat RESUME a person pressed has none of these — its window turns into the conversation's history — so each one
         // is said: the one replayed at the vault's unlock too, and the one a press JOINED while it was in flight
-        if (msg.code === 'tools-landing' || msg.code === 'tools-held' || msg.code === 'record-not-saved' || msg.code === 'held-running') {
+        if (inTerminal) { }   // (its question is open)
+        else if (msg.code === 'tools-landing' || msg.code === 'tools-held' || msg.code === 'record-not-saved' || msg.code === 'held-running') {
           const now = Date.now(), at = (this._burstToastAt ??= {}), last = at[msg.code], pressed = (sessionMode === 'chat' || ledBack) && !!resumeId && !fork && (!!winInfo?._joinedByPress || !(quiet || amongMany));
           if (pressed || last === undefined || now - last > 30000) { at[msg.code] = now; showToast(text, { type: 'error' }); }
         }
@@ -1017,13 +1023,19 @@ export function installSessionLifecycle(App, ctx = {}) {
     const live = (sessLike.webuiId && all.find((x) => x.webuiId === sessLike.webuiId))   // row B-34bd: the session pressed on first: a waiting fork shows its source's id
       || all.find((x) => (sessLike.sessionId && x.sessionId === sessLike.sessionId)
         || (sessLike.backendSessionId && x.sessionId === sessLike.backendSessionId)) || sessLike;
-    const cid = live.sessionId || live.backendSessionId;
+    if (live.standing) { this.restartAnew?.(live.webuiId); return; }   // row B-0848: this terminal runs a conversation that is not its own: Restart begins a new one there
+    const cid = (sessLike.asked && sessLike.sessionId) || live.sessionId || live.backendSessionId;
     if (!cid || live.early?.fork) { showToast(t('Nothing to restart — this session has no conversation id yet'), { type: 'error' }); return; }
-    if (this._forkHolds?.({ backend: live.backend, id: cid, hostId: live.host, except: live.webuiId || sessLike.webuiId })) return;
+    if (this._forkHolds?.({ backend: live.backend, id: cid, hostId: live.host, except: live.webuiId || sessLike.webuiId, mode: live.webuiMode })) return;
+    if (!sessLike.asked && this._goesOnByItself?.(live)) {   // row B-0848: one look first: its program may have gone on, and this page not have heard
+      const at = this._openStartNow();
+      this._restartId(live, cid).then((id) => { if (id) this.restartConversationInPlace({ webuiId: live.webuiId, sessionId: id, asked: true, at }); });
+      return;
+    }
     const webuiId = live.webuiId || sessLike.webuiId || null;
     const name = this.sidebar?.getCustomName?.({ backend: live.backend, backendSessionId: cid }) || live.name || '';
     const mode = live.webuiMode || 'chat';
-    const at = this._openStartNow();   // B-c87d r671: the restart's start is its press, read before the kill and its exit's wait (up to 15 s)
+    const at = sessLike.at || this._openStartNow();   // B-c87d r671: the restart's start is its press, read before the kill and its exit's wait (up to 15 s)
     const finish = () => this.resumeSession(cid, live.cwd || '', name, { mode, backend: live.backend || 'claude', backendSessionId: cid, hostId: live.host || machineOfOver(this.wm, cid, live), excludeWebuiId: webuiId || undefined, endHeld: !!webuiId && live.status !== 'stopped', openAt: at });   // B-fb3d (r16746): a Restart asks for the end of the run it restarts (`endHeld`); of one that is over it is the window menu's «Resume session», and asks for none
     if (!webuiId || live.status === 'stopped') { finish(); return; }  // already dead — just resume
     showToast(t('Restarting the session…'));
@@ -1632,16 +1644,16 @@ export function installSessionLifecycle(App, ctx = {}) {
    *  hub starts nothing beside that fork (`resume-fork-waits`, src/ws-create.js). Asked BEFORE a window is closed or a session ended for a resume of the
    *  conversation: refused after it, the conversation stayed stopped, and the fork's own window went as its old one. `except`: the session that is to end
    *  for the resume. Said in a toast unless `quiet` → the words, '' where nothing holds */
-  _forkHolds({ backend = 'claude', id, hostId = null, except = null, quiet = false } = {}) {
+  _forkHolds({ backend = 'claude', id, hostId = null, except = null, quiet = false, terminals = true, ask = true, mode } = {}) {
     const under = (this.sidebar?._allSessions || []).filter((s) => s && s.webuiId && s.webuiId !== except && (s.backend || 'claude') === (backend || 'claude') && (s.backendSessionId || s.sessionId) === id && (s.host || null) === (hostId || null));
-    if (!under.length || !under.every((s) => s.early?.fork)) return '';
+    if (!under.length || !under.every((s) => s.early?.fork)) return (terminals && this._terminalHolds?.({ backend, id, hostId, except, quiet, ask, mode })) || '';   // row B-0848: …or an open terminal runs it, or may: a start of it would end that program
     const words = t('“{name}” was forked from this conversation and still waits for its first message — send it one, or end it, then resume this conversation.', { name: under[0].webuiName || under[0].name || String(id).slice(0, 8) });
     if (!quiet) showToast(words, { type: 'error' });
     return words;
   },
   /** is session `webuiId` a fork that waits for its first message (it names its source's id until then)? row B-34bd */
   _isWaitingFork(webuiId) { return !!webuiId && (this.sidebar?._allSessions || []).some((s) => s.early?.fork && s.webuiId === webuiId); },
-  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, chatSid, endHeld, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null } = {}) {
+  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, chatSid, endHeld, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null, standingAsked = false } = {}) {
     const shown = this.wm.activeWindowId; // the window the person is in, before anything here moves the focus (r4 N3)
     this._closeSidebarOnMobile();
     const targetBackendId = backendSessionId || sessionId;
@@ -1688,8 +1700,12 @@ export function installSessionLifecycle(App, ctx = {}) {
     if (from) this._markResume(from); // the window pressed in is the resume's this turn: its door closes nothing (r4 N5)
     const gone = excludeWebuiId || (from && this.sessions.get(from)?.sessionId) || null;
     // row B-34bd: nothing is closed for a resume the hub refuses
-    const forkHolds = this._forkHolds?.({ backend, id: targetBackendId, hostId, except: gone, quiet: stay });
+    const forkHolds = this._forkHolds?.({ backend, id: targetBackendId, hostId, except: gone, quiet: stay, terminals: false });
     if (forkHolds) { if (initialMessage) this._wordsUnsent(null, initialMessage); try { onCreateResult?.(false, { code: 'resume-fork-waits', message: forkHolds }); } catch { } return { row: null, desk: null, forkHolds }; }
+    // row B-0848: nor where an open terminal runs it, or may: said with its way on where a person pressed, and this same resume goes on once that terminal has ended
+    const refuse = (message) => { if (initialMessage) this._wordsUnsent(null, initialMessage); try { onCreateResult?.(false, { code: 'resume-in-terminal', message }); } catch { } }, asked = arguments[3] || {}, terminalHolds = standingAsked ? '' : this._terminalHolds?.({ backend, id: targetBackendId, hostId, except: gone, quiet: stay || unattended, name: sessionName, cwd, fromWin: from,
+      go: (more) => this.resumeSession(sessionId, cwd, sessionName, { ...asked, ...more }), no: refuse });
+    if (terminalHolds) { if (stay || unattended) refuse(terminalHolds); return { row: null, desk: null, terminalHolds }; }
     // If this session is already open in a LIVE window, focus it.
     // TWO staleness guards (2.241.0): a read-only view is a DEAD window, not a
     // live one (its ChatView keeps sessionId after 'exited'), and an
@@ -2158,11 +2174,12 @@ export function installSessionLifecycle(App, ctx = {}) {
     const onMachine = apartStorage && (live?.webuiId ? !live.accountId : heldAcct === 'subscription');
     const onNamed = apartStorage && (live?.webuiId ? !!live.accountId : !!heldAcct && heldAcct !== 'subscription');
     const doSwitch = async (acctVal, label) => {
+      if (live?.standing) { showToast(t('This terminal runs another conversation now, so it was not restarted. The terminal itself says how to go on.'), { type: 'warn', duration: 12000 }); return; }   // row B-0848
       if (!backendSessionId || live?.early?.fork) {
         showToast(t('Nothing to resume yet — send a message first, or pick the account in the New Session dialog'), { type: 'error' });
         return;
       }
-      const held = () => !!this._forkHolds?.({ backend, id: backendSessionId, hostId: hostOfSwitch, except: live?.webuiId });   // row B-34bd: before anything is ended or moved, and again once the person has answered
+      const held = () => !!this._forkHolds?.({ backend, id: backendSessionId, hostId: hostOfSwitch, except: live?.webuiId, mode: live?.webuiMode || (win && win.type !== 'terminal' ? 'chat' : undefined) });   // row B-34bd: before anything is ended or moved, and again once the person has answered
       if (held()) return;
       // B-4373 slice 1a (主开发 r10992 Q4): an ACCOUNT-BOUND harness keeps a conversation in its account's own store — the switch IS A MOVE of
       // its files (POST /api/accounts/conversation-move), never a restart on an account whose store does not hold it. A RUNNING one is refused
@@ -2212,6 +2229,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         confirmText: t('Switch & restart'),
       });
       if (!ok || held()) return;
+      if (live && this._goesOnByItself?.(live) && !(await this._restartId(live, backendSessionId, { exact: true }))) return;   // row B-0848: one look before it is ended: its program may have gone on with another conversation
       const key = spec.sessionKey || `${backend}:${backendSessionId}`;
       const persistOnSuccess = this._persistAccountOnCreate(key, acctVal); // PERSIST-AFTER-VERIFY (B-77f3): written once the spawn is confirmed
       const name = this.sidebar?.getCustomName?.({ backend, backendSessionId }) || live?.name || spec.name || win?.title || t('Session');

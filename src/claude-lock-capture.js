@@ -63,7 +63,7 @@ const neverTold = (session) => claudeRun(session) && session.mode !== 'chat' && 
  *  mode-independent; a parser that wins the race ends the chain (the
  *  predicate is re-asked on every attempt). */
 function lockCaptureWanted(session) {
-  if (!localClaude(session)) return false;
+  if (!localClaude(session) || session._nobody) return false;   // (row B-0848: a window that is nobody has no first id to wait for: server/window-standing.js asks on its own clock)
   if (!session.claudeSessionId) return true;
   return !!session._forkRequested;
 }
@@ -73,6 +73,7 @@ function lockCaptureWanted(session) {
 function claimedLockIds(activeSessions, selfId) {
   const claimed = new Set();
   for (const [oid, os] of activeSessions || []) {
+    if (oid !== selfId && os && os._nobody) for (const x of require('./window-standing.js').mayRunIds(os)) claimed.add(x);   // row B-0848: what the program of a window that is nobody may be running is nobody else's first id
     if (oid === selfId || !os || (os.backend || 'claude') !== 'claude' || !os.claudeSessionId) continue;
     if (os._forkRequested) continue;
     claimed.add(os.claudeSessionId);
@@ -405,13 +406,14 @@ function begunIdOf(session) {
 }
 /** …the same as one word (row B-16eb): 'none' (no id of its own yet) · 'own' · 'older' · 'cannot' · 'asking'. A chat that was opened as a resume shows an older one: what is kept of it is asked first */
 function begunWord(session) {
+  if (session && session._nobody) return 'older';   // row B-0848: a window that is nobody shows none its start began: nothing counts, nothing is paid
   if (!addressableId(session)) return 'none';
   const not = begunNotOf(session); if (not) return not.is;
   const own = begunIdOf(session); return own === undefined ? 'asking' : own ? 'own' : 'older';
 }
 /** …AND WHAT IT MEANS FOR THE GROUPS THE WINDOW WAS STARTED IN: that word while the start still owes them an add (`_birthBind`), and once that has ended for good as «older» or «cannot»;
  *  else 'none': bound, taken out, or a record that owes nothing. THE ONE FACT its six readers ask (the birth pass, an early entry's move, the bind route, the store's count, a job's record, the lists' repair) */
-const startWord = (session) => { const not = begunNotOf(session); return not ? not.is : session && session._birthBind ? begunWord(session) : 'none'; };
+const startWord = (session) => { if (session && session._nobody) return 'older'; const not = begunNotOf(session); return not ? not.is : session && session._birthBind ? begunWord(session) : 'none'; };
 /** …the groups that start counts it in, for whoever writes them down (a job's record): none where it shows an older conversation */
 const startGroupsCounted = (session) => { const { startAnswer, startGroupsOf } = require('./task-membership.js'); return session && startAnswer(startWord(session)).counts ? startGroupsOf(session) : []; };
 /** …and when that start's own window opened, where a restart goes on with what it owes: this window opened after its conversation began, and by its own time that one would be an older conversation (mounts-plugins-wiring ownerStartGroups). null: its own time says it */

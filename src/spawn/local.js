@@ -13,11 +13,13 @@
  * SyntaxError here, not a silent change of the do{}while(0) exit).
  */
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
+const { inTerminalRefusal } = require('../window-standing.js');   // row B-0848
+const { capsOf } = require('../backend-caps.js');
 const { hasWriterSweep } = require('../resume-store');
 
 async function prepare(c) {
   const { ctx, data, backend, SP, sessionMode, session, spawnAccount, sweepOpts, usageEnvPairs } = c;
-  const { hosts, USAGE_STATUSLINE_CMD, userStatuslineCmd } = ctx;
+  const { hosts, USAGE_STATUSLINE_CMD, userStatuslineCmd, activeSessions } = ctx;
   let { spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = c;
   const answer = () => ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd });
           // PASSIVE usage capture (§ban-safety): for LOCAL CLAUDE TERMINAL
@@ -88,9 +90,14 @@ async function prepare(c) {
               // NEVER ran (caught in a fleet console ring: "sweep skipped:
               // shq is not defined"). Inline the same quoting.
               const shqL = (v) => `'${String(v).replace(/'/g, `'\''`)}'`;
-              const r = await sweepWriters(hosts, null, data.resumeId, { shq: shqL, connectMs: 8000, ...sweepOpts(null) });
+              const known = !capsOf(backend).terminalGoesOn || await require('../server/window-standing.js').current().askPrograms();   // row B-0848: which programs the open terminals run; where that could not be read the sweep ends none, and one that runs this conversation refuses the start (sweepBlock)
+              const r = await sweepWriters(hosts, null, data.resumeId, { shq: shqL, connectMs: 8000, ...sweepOpts(null), ...(known ? {} : { protectPids: null }) });
               if (r.swept.length) session._resumeSwept = { host: 'this machine', pids: r.swept };
+              // row B-0848: an open terminal's program runs it: left running, and the start is refused by the words of that terminal
+              const inside = (r.refused || []).find((x) => x.why === 'in-terminal'), w = inside && (sweepOpts(null).protectPids || []).find((p) => String(p.pid) === inside.pid), own = w && activeSessions && activeSessions.get(w.id);
+              if (own) { try { await require('../server/window-standing.js').current().askNow(w.id, own); } catch { } }   // (that window did not know it yet: it is asked before the refusal is answered)
               sweepRefused = sweepBlock(r, 'this machine');   // B-0bd4 U1 (r6722 (i)): an unproven writer here ⇒ the resume refused by name
+              if (inside) sweepRefused = inTerminalRefusal({ id: data.resumeId, name: data.sessionName, window: own && own.name, inId: own ? w.id : null });
               // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)
               if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId).catch(() => { });
             } catch (e) {

@@ -6,7 +6,7 @@
 // does not; the board says so, with one press that adds it), not known now (the start counts meanwhile, nobody reaches in by it, it is asked again on a clock), cannot be known (the release's rule).
 //   ① known at once, by an id that carries its time · ② asked of its machine: the four answers, each kept as it is · ③ while it is being asked · ④ its clock · ⑤ a restart of VibeSpace
 //   ⑥ a window somebody put in a group before it had an id (M1) · ⑦ the one-shot repair of the lists, then the first pass (M2) · ⑧ a job's record (M3) · ⑨ the route: a press says so (M4)
-//   ⑩ the page answers as the hub does, and says it in one line · ⑪ the live roster · ⑫ a Claude terminal's transcript: what no later look changes; and TODAY'S LIMIT (row B-0848): the hub reads such a terminal's first id alone
+//   ⑩ the page answers as the hub does, and says it in one line · ⑪ the live roster · ⑫ a Claude terminal's transcript: what no later look changes; and its FIRST id, which this road reads once (what its program goes on with later is row B-0848's: scripts/test-window-standing.mjs, scripts/test-window-goes-on.mjs)
 //   ⑬ a restart goes on with what the start still owed
 // The real store, its real routes, the real ops and the page's own functions; every leg beside a copy of the product that lacks that rule, which is red for it.
 // Run: node scripts/test-older-conversation-start.mjs
@@ -532,13 +532,13 @@ async function onThePage(tag, src = pageSrc) {
     try { w.ops.settleBirthGroups(); await answered(w, id); const first = s._begunNot && s._begunNot.why; Date.now = () => at() + 61000; await answered(w, id); return [first, s._begunNot && s._begunNot.why, w.listed(id)]; } finally { SS.transcriptBegunSince = real; Date.now = at; } });
   const moved = await twice('birth-moves', true), still = await twice('birth-stands', false);
   ok(same(moved, [null, 'no-birth', true]) && same(still, [null, null, false]), '⑫ …a birth that moves with the last change is none: known at the second look, and the start counts as before; one that has not moved yet is asked again', { moved, still });
-  // TODAY'S LIMIT, PINNED AS A FACT (row B-0848: its cure turns this leg). The hub reads such a terminal's own id once, two seconds after its start (the program's lock has held it since a tenth of a second); the program writes the older one into that same lock when it goes on with it, and nobody reads it again
+  // WHERE THIS ROAD ENDS (row B-0848). It reads such a terminal's own id once, two seconds after its start (the program's lock has held it since a tenth of a second); the program writes the older one into that same lock when it goes on with it, and this road never reads it again: a window whose program went on is noticed at the program's own next call (src/server/window-standing.js; its legs: test-window-goes-on ⑥)
   const goesOn = await quietly(async () => {
     const real = SS.transcriptBegunSince, w = world('first-id-alone'), id = 'w-first', s = w.open(id, { backend: 'claude' }), due = [], at = Date.now; let holds = 'c-fresh'; SS.transcriptBegunSince = async (cid) => cid === 'c-fresh';
     const look = () => LOCK.armLockCapture({ id, session: s, activeSessions: w.active, attempt: () => holds, onAdopt: (c) => LOCK.adoptCapturedId(s, c), schedule: (fn, ms) => { due.push({ fn, ms }); } }), step = () => { const t = due.shift(); t.fn(); return t.ms; }, now = () => [idOf(s), LOCK.begunWord(s), w.listed(id), inOf(w, id), TGW.startIn(w.tg, keyOf)(s, id) || null];
     try { look(); const o = { readAfter: step() }; await answered(w, id); w.ops.settleBirthGroups(); o.first = now(); holds = 'c-older'; Date.now = () => at() + 3600000; look(); step(); await answered(w, id); o.later = now(); o.wanted = LOCK.lockCaptureWanted(s); o.due = due.length; return o; } finally { SS.transcriptBegunSince = real; Date.now = at; }
   });
-  ok(same(goesOn, { readAfter: 2000, first: ['c-fresh', 'own', true, true, null], later: ['c-fresh', 'own', true, true, null], wanted: false, due: 0 }), '⑫ TODAY\'S LIMIT (row B-0848): a terminal whose program goes on with an older conversation after the first look keeps its first id: the hub calls it its own, it stays a member, and its row says nothing', goesOn);
+  ok(same(goesOn, { readAfter: 2000, first: ['c-fresh', 'own', true, true, null], later: ['c-fresh', 'own', true, true, null], wanted: false, due: 0 }), '⑫ WHERE THIS ROAD ENDS (row B-0848): a terminal whose program goes on with an older conversation after the first look keeps its first id: the hub calls it its own, it stays a member, and its row says nothing', goesOn);
 }
 
 // ── ⑬ a restart goes on with what the start still owed ──────────────────────────────────────────────────────────────────

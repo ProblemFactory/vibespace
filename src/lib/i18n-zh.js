@@ -4877,6 +4877,34 @@ export default {
   // row B-16eb: how a conversation's start stands in the Task Group its window was opened into (the board's row, the group's Members)
   "Started here, not added: this conversation is older than the window": "在这里打开，没有加入：这个对话比窗口更早",
   "Put here before the window showed it, not added: this conversation is older than the window": "窗口显示它之前就放在这里，没有加入：这个对话比窗口更早",
+  // row B-0848: a Claude terminal whose program went on with another conversation (src/lib/window-standing-view.js, src/window-standing.js, src/server/window-standing.js)
+  "“{name}” runs in the terminal “{window}”. To open it here, that terminal is terminated, and what its program is doing now ends.": "“{name}”正在终端“{window}”里运行。要在这里打开它，会先终止那个终端，它的程序正在做的事也会结束。",
+  "The terminal “{window}” may still run this conversation; VibeSpace cannot tell. To open it here, that terminal is terminated, and what its program is doing now ends.": "终端“{window}”可能还在运行这个会话，VibeSpace 无法确认。要在这里打开它，会先终止那个终端，它的程序正在做的事也会结束。",
+  "Checking which conversation this terminal runs now…": "正在确认这个终端现在运行的是哪个会话…",
+  "This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace's tools are off here. “{name}” is open in “{window}”: go on there.": "这个终端现在运行的是“{name}”，不是打开它时的那个会话。这里不能使用任务组、消息和 VibeSpace 的工具。“{name}”已经在“{window}”里打开，请到那里继续。",
+  "VibeSpace could not confirm that this new conversation began here. Groups, messages and VibeSpace's tools are off here. Restart begins a new one in this terminal, with the groups and settings it was opened with.": "VibeSpace 无法确认这个新会话是在这里开始的。这里不能使用任务组、消息和 VibeSpace 的工具。“重启”会在这个终端里开始一个新会话，沿用打开它时的任务组和设置。",
+  "This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace's tools are off here. In a window of its own “{name}” has them. This terminal is terminated for that, and what its program is doing now ends.": "这个终端现在运行的是“{name}”，不是打开它时的那个会话。这里不能使用任务组、消息和 VibeSpace 的工具。在自己的窗口里打开“{name}”就可以使用。为此会终止这个终端，它的程序正在做的事也会结束。",
+  "VibeSpace cannot tell which conversation this terminal runs now ({reason}). Groups, messages and VibeSpace's tools are off here. It asks again at your next message.": "VibeSpace 无法确认这个终端现在运行的是哪个会话（{reason}）。这里不能使用任务组、消息和 VibeSpace 的工具。你发下一条消息时会再确认一次。",
+  "its program has not answered": "它的程序没有回应",
+  "that conversation has no file yet": "那个会话还没有文件",
+  "its program was not found": "没有找到它的程序",
+  "VibeSpace lost its note of it": "VibeSpace 丢失了这项记录",
+  "Terminate and open “{name}”": "终止并打开“{name}”",
+  "Terminate and open": "终止并打开",
+  "Restart (begins a new conversation)": "重启（开始一个新会话）",
+  "The terminal “{window}” is being terminated already.": "终端“{window}”已在终止中。",
+  "Go to “{window}”": "转到“{window}”",
+  "Its terminal went on with another conversation.": "它的终端已经转到另一个会话。",
+  "That one is not in {groups}, where this one was put by hand.": "这个会话是手动加入{groups}的，那个会话不在其中。",
+  "This terminal runs another conversation now, so it was not restarted. The terminal itself says how to go on.": "这个终端现在运行的是另一个会话，所以没有重启。终端里写明了可以怎么做。",
+  "This terminal has just begun a new conversation. Press again to act on that one.": "这个终端刚刚开始了一个新会话。如果要对新会话操作，请再按一次。",
+  "The terminal “{window}” was not terminated, so “{name}” was not opened.": "终端“{window}”没有终止，所以没有打开“{name}”。",
+  "The terminal was not terminated, so nothing was started.": "这个终端没有终止，所以什么都没有启动。",
+  "This terminal runs another conversation than its own, so the Task Group was not changed. The terminal itself says how to go on.": "这个终端运行的不是它自己的会话，所以任务组没有改动。终端里写明了可以怎么做。",
+  "it runs, or may run, in an open terminal": "它正在或可能正在一个打开的终端里运行",
+  "This terminal runs another conversation than its own: nothing is granted to it now. The terminal itself says how to go on.": "这个终端运行的不是它自己的会话，所以现在没有给它任何权限。终端里写明了可以怎么做。",
+  "With Claude Code {v}, VibeSpace cannot confirm that a conversation begun by a clear belongs to its terminal. Groups, messages and VibeSpace's tools are off in such a terminal until it is restarted.": "使用 Claude Code {v} 时，VibeSpace 无法确认清空后开始的会话属于它所在的终端。在这样的终端里，重启之前不能使用任务组、消息和 VibeSpace 的工具。",
+  "These terminals run another conversation than the one they were opened for: {names}. Groups, messages and VibeSpace's tools are off there. In each, “Terminate and open” gives that conversation a window of its own, and “Restart” begins a new one.": "这些终端运行的不是打开它们时的那个会话：{names}。那里不能使用任务组、消息和 VibeSpace 的工具。在每个终端里，“终止并打开”会为那个会话打开自己的窗口，“重启”会开始一个新会话。",
   "Started here. Checking that this conversation began in this window.": "在这里打开。正在确认这个对话是不是在这个窗口里开始的。",
   "Checking that this conversation began in this window.": "正在确认这个对话是不是在这个窗口里开始的。",
   "Add to {group}": "加入“{group}”",
@@ -18104,6 +18132,8 @@ export default {
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it was in the middle of a turn.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：它正在一个回合当中。",   // B-4b27: a restart's wait, and who asks again
   "“{name}” was not restarted: VibeSpace did not answer, so nothing was ended.": "“{name}”没有重启：VibeSpace 没有回应，所以什么都没有结束。",   // B-4b27: a press whose restart could not be asked about
   "Pool \"{pool}\": conversation \"{title}\" was not restarted now, and it need not be: it uses {target} from its next message on.": "池「{pool}」：对话「{title}」这次没有重启，也不需要重启：从下一条消息起它就用 {target}。",   // B-4b27: a restart that waits, of a process that reads its moved link by itself
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the terminal “{window}” runs this conversation too, or may. Terminate that terminal.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：终端「{window}」也在或可能在运行这个会话。请终止那个终端。",   // row B-0848
+  "The terminal “{window}” runs this conversation too, or may, so nothing is moved. Terminate that terminal first.": "终端“{window}”也在或可能在运行这个会话，所以没有移动。请先终止那个终端。",
   "Pool \"{pool}\": conversation \"{title}\" could not be restarted on {target}. It was not resumed by itself — resume it from its window.": "池「{pool}」：对话「{title}」未能在 {target} 上重启。它没有自行恢复 — 请在它的窗口里恢复。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "a reply to this item is still being sent — read it again in a moment; nothing more was sent": "对这一项的回复仍在发送中 — 稍后再读一遍；没有再发送任何内容",   // B-3dc8 U1 cure (r6440 (2), lane card-door-in-chat): the For-you reply route's reply_in_flight — the app's card says it in the person's language
   "This machine cannot hold {cli}'s command sandbox: a nested process namespace cannot mount its own /proc ({why}).": "此机器无法运行 {cli} 的命令沙盒：嵌套的进程命名空间无法挂载自己的 /proc（{why}）。",   // lane lg-providers (主开发 r5751): a machine that cannot hold a harness's command sandbox
@@ -19686,6 +19716,7 @@ export default {
   "{name}: the account of the conversation it was forked from was removed, so the fork was started without asking for that conversation’s model, {picked}.": "{name}：它的来源对话所用的账号已被删除，所以启动这个分叉时没有指定那个对话的模型 {picked}。",
   "VibeSpace could not work out what this fork may start with, so nothing was started. Try again in a moment.": "VibeSpace 没能判断这个分叉可以用什么权限启动，所以什么都没有启动。请稍后再试。",
   "This cannot be saved with a terminal on another machine, so its next Resume takes your defaults.": "另一台机器上的终端无法保存这一点，所以它下次继续时会用你的默认设置。",
+  "The settings this conversation is to start with cannot be read right now, so nothing was started. Try again in a moment.": "现在读不到这个对话启动时要用的设置，所以什么都没有启动。请稍后再试。",
   "The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.": "现在读不到你要分叉的这个对话保存的设置，所以什么都没有启动。请稍后再试。",
   "The conversation you are forking keeps a permission mode that this agent program cannot be started in as a terminal, so nothing was started. Open it as a chat and fork it there.": "你要分叉的这个对话保存了自己的权限模式，而这个 agent 程序以终端启动时无法设为该模式，所以什么都没有启动。请以聊天方式打开它，再在那里分叉。",
   "Permission mode of the fork, taken from this conversation: {mode}.": "分叉的权限模式沿用这个对话的：{mode}。",

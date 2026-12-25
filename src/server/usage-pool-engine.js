@@ -4813,6 +4813,7 @@ const restartLineKeys = () => ({   // lazy: create()'s i18nKey marker is declare
   waitsEnd: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: its program could not be ended now.'),
   waitsTerminal: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: it runs in a terminal window, and no page has it open.'),
   waitsFork: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: its fork “{fork}” still waits for its first message. Send the fork one, or end it.'),   // row B-34bd (主开发 r16098 (d))
+  waitsOpenTerminal: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: the terminal “{window}” runs this conversation too, or may. Terminate that terminal.'),   // row B-0848
   waitsTurn: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: it was in the middle of a turn.'),   // B-4b27 (1): it gave way to a turn a second time
   waitsPageGone: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: the page that was asked to restart it did not.'),   // B-4b27 (2)
   notNeeded: i18nKey('Pool "{pool}": conversation "{title}" was not restarted now, and it need not be: it uses {target} from its next message on.'),   // B-4b27 (3): any wait of a plain restart whose process is with that account already (thereAlready)
@@ -5118,6 +5119,7 @@ function terminalMovePlan(key, now = Date.now()) {
   if (!(s.claudeSessionId || s.backendSessionId)) return { ok: false, code: 'no-id', status: 409, ...base };   // r9719 (c): no resume id, nothing a restart could resume
   const fork = require('../claude-lock-capture.js').forkWaitingOn(activeSessions, s.claudeSessionId || s.backendSessionId, sid);
   if (fork) return { ok: false, code: 'fork-waits', status: 409, ...base, fork: fork.name || '' };   // row B-34bd: said before a move is offered
+  { const may = !s.host && require('../window-standing.js').windowMayRun(activeSessions, s.claudeSessionId || s.backendSessionId, { but: sid }); if (may) return { ok: false, code: 'in-terminal', status: 409, ...base, window: may[1].name || '' }; }   // row B-0848
   if (!memberPaysOverage(member)) return { ok: false, code: 'not-paying', status: 409, ...base };
   const w = _terminalWanted.get(sid);
   if (w && w.poolId === poolId && w.cross) return { ok: false, code: 'cross-move', status: 409, ...base };   // a provider change: its own ask carries it
@@ -5152,7 +5154,7 @@ function pressTerminalMove(key, { expectTo = null, expectPays, pressed = null } 
     return { ...p, ok: true, restart: JSON.parse(msg) };
   }
   const at = Number(s._heldRestartAskedAt) || 0, w = (out && out.waits[0]) || { why: 'in-flight', until: at ? at + HELD_RESTART_GAP_MS : 0 };   // r9776 (6): its time, when known
-  return { ...p, ok: false, code: w.why, status: 409, ...(w.limits ? { retryAfter: w.retryAfter, limits: w.limits } : {}), ...(w.why === 'in-flight' ? { until: Number(w.until) || 0 } : {}), ...(w.why === 'fork-waits' ? { fork: w.fork } : {}) };
+  return { ...p, ok: false, code: w.why, status: 409, ...(w.limits ? { retryAfter: w.retryAfter, limits: w.limits } : {}), ...(w.why === 'in-flight' ? { until: Number(w.until) || 0 } : {}), ...(w.why === 'fork-waits' ? { fork: w.fork } : {}), ...(w.why === 'in-terminal' ? { window: w.window } : {}) };
 }
 function restartRoadNow() { try { return getRestartRoad(); } catch { return null; } }
 /** THE LAST RESTART ASKED OF EACH CONVERSATION (主开发 r16801): server id → { at: its stamp, to: where it lands, own: that place is the move's own (else the link's member of
@@ -5207,6 +5209,8 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     // beside it (resume-fork-waits). Asked before the page's road and the hub's part: nothing asked, ended or counted
     { const FK = require('../claude-lock-capture.js'); if (FK.liveForkPending(s)) { out.waits.push({ serverId: t.serverId, why: 'no-id' }); console.log(`[pool] restart ${poolId}/${t.serverId}: a fork that waits for its first message has no conversation id of its own yet — nothing asked`); continue; }
       const f = FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId); if (f) { out.waits.push({ serverId: t.serverId, why: 'fork-waits', fork: f.name || '' }); restartWait(poolId, t, s, 'waitsFork', 'fork-waits', { fork: f.name || '?' }); if (landsOn && !isPress(pressed) && (s.mode === 'chat' || (!openPageOf(s) && hubRoadWhyNot(restartRoadNow(), s, t.host) === 'terminal'))) terminalPayingItem(poolId, t, s); continue; } }   // …and a terminal one no page has open is told For you while it pays, as below; a chat one too (主开发 r16098 (d)), page or no page: that page could not restart it either
+    // row B-0848: …nor where an open terminal runs it, or may: its start again would be refused (`resume-in-terminal`), so it is not ended
+    { const may = !t.host && require('../window-standing.js').windowMayRun(activeSessions, t.backendSessionId, { but: t.serverId }); if (may) { out.waits.push({ serverId: t.serverId, why: 'in-terminal', window: may[1].name || '' }); restartWait(poolId, t, s, 'waitsOpenTerminal', 'in-terminal', { window: may[1].name || '?' }); continue; } }
     // r6742 (1) — WHEN NOTHING LANDS, NOTHING IS ASKED, NOTHING IS ENDED, NOTHING IS COUNTED: a wait by name BEFORE the guard, on both roads
     // (the hub's road reads its member again at its place: hubStart). A process still HELD on a member that exists (its stamp) while its
     // link is gone would answer the guard through that held member — the guard could allow, and the restart would end the person's live
@@ -5277,6 +5281,9 @@ async function hubStart(poolId, t, road, identity, place = null, pinless = false
   // row B-34bd: a fork of it that waits for its first message came while this place waited (sendColdRestart asks the same): nothing is ended
   const waitsOn = require('../claude-lock-capture.js').forkWaitingOn(activeSessions, t.backendSessionId, t.serverId);
   if (waitsOn) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsFork', 'fork-waits', { fork: waitsOn.name || '?' }); waited('fork-waits'); return { ok: false, why: 'a fork of it waits for its first message' }; }
+  // row B-0848: …or an open terminal runs it, or may (sendColdRestart asks the same)
+  const mayRun = !t.host && t.backendSessionId ? require('../window-standing.js').windowMayRun(activeSessions, t.backendSessionId, { but: t.serverId }) : null;
+  if (mayRun) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsOpenTerminal', 'in-terminal', { window: mayRun[1].name || '?' }); waited('in-terminal'); return { ok: false, why: 'an open terminal runs it, or may' }; }
   if (t.backendSessionId && require('../claude-lock-capture.js').addressableId(s) !== t.backendSessionId) { try { s._heldRestartAskedAt = 0; } catch { } waited('its window holds another conversation'); return { ok: false, why: 'its window now holds another conversation (a clear or a fork)' }; }   // (r5961 (a)) never the person's CURRENT conversation
   const pin = pinless ? null : pinLands(poolId, { ...t, to: null }, s);   // B-3fc9: a pin made, or taken back, since its place was taken is read here, and beside its link of NOW: `t` may name the pin already, from the door
   // B-b189 (r16772 (C2)): …and where its link does not say who that is, nobody is put in its place — not even the member decided before the wait

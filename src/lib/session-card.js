@@ -95,7 +95,7 @@ export function registerSessionCardMenu() {
   // one-click Terminate+Resume (owner UX 2.369.8 — the entry used to
   // support only terminate-then-hunt-then-resume); also 'Resume session' on a
   // dead window's title menu (dead sessions skip straight to resume)
-  registerCommand({ id: 'session.restart', title: () => tr('Restart (Terminate + Resume)'), run: (c) => c.app.restartConversationInPlace(c.s) });
+  registerCommand({ id: 'session.restart', title: (c) => (c?.s?.standing ? tr('Restart (begins a new conversation)') : tr('Restart (Terminate + Resume)')), run: (c) => c.app.restartConversationInPlace(c.s) });
   registerCommand({ id: 'session.viewTmux', title: () => tr('View (tmux)'), run: (c) => c.app.attachTmuxSession(c.s.tmuxTarget, c.displayName, c.s.cwd) });
   registerCommand({ id: 'session.resumeChat', title: () => tr('Resume in Chat'), run: (c) => resumeWith(c, 'chat') });
   registerCommand({ id: 'session.resumeTerminal', title: () => tr('Resume in Terminal'), run: (c) => resumeWith(c, 'terminal') });
@@ -281,6 +281,7 @@ function renderDetailGroups(container, sessionRef, clickToCopy, state) {
  * @param {function} opts.onExpandToggle - callback(sessionId) when expand toggled
  * @param {function} opts.onRename - callback(session, originalName) for rename
  * @param {object|null} opts.startLine - row B-16eb: { kind, text, tip?, add? }, how the conversation's start stands in the group it is drawn under; opts.onStartAdd: that press
+ * @param {object|null} opts.standLine - row B-0848: the same shape: a terminal whose program went on, the conversation it runs or the one it left (window-standing-view.js rowWords); opts.onStandPress: its press
  * @returns {HTMLElement}
  */
 /** r11177 K1: the conversation's row as the list holds it NOW (a card's `s` is the row of its last render) */
@@ -294,7 +295,7 @@ function heldAccountOfRow(app, s) {
   return accountBound(be) && !s.host ? keptAccountOf(app?.sidebar?._allSessions, be, s.backendSessionId || s.sessionId) : undefined;
 }
 
-export function renderSessionCard(s, { state, app, settings, expandedCardId, onExpandToggle, onRename, showCwd, startLine = null, onStartAdd = null }) {
+export function renderSessionCard(s, { state, app, settings, expandedCardId, onExpandToggle, onRename, showCwd, startLine = null, onStartAdd = null, standLine = null, onStandPress = null }) {
   const card = document.createElement('div'); card.className = 'session-item-card';
   card._sessionId = s.sessionId; // Store for highlight lookup
   card._forkName = s.early?.fork ? `webui:${s.webuiId}` : null;   // row B-34bd: what Locate looks for on a waiting fork's card
@@ -397,15 +398,15 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   </div>`;
   const row = card.querySelector('.session-card-row');
   // row B-16eb: HOW ITS START IN THE GROUP IT IS DRAWN UNDER STANDS (sidebar-tasks _startLineOf) — one line; where it was not added, the one press that adds it
-  if (startLine) {
+  for (const [says, press] of [[startLine, onStartAdd], [standLine, onStandPress]]) if (says) {
     const line = document.createElement('div'), words = document.createElement('span');
-    line.className = 'session-card-sub session-card-start'; line.dataset.start = startLine.kind;
-    words.className = 'session-card-start-words'; words.textContent = startLine.text; if (startLine.tip) words.dataset.tip = startLine.tip;
+    line.className = 'session-card-sub session-card-start'; line.dataset.start = says.kind;
+    words.className = 'session-card-start-words'; words.textContent = says.text; if (says.tip) words.dataset.tip = says.tip;
     line.appendChild(words);
-    if (startLine.add) {
+    if (says.add) {
       const add = document.createElement('button');
-      add.type = 'button'; add.className = 'session-card-start-add'; add.textContent = startLine.add;
-      add.onclick = (e) => { e.stopPropagation(); onStartAdd?.(); };
+      add.type = 'button'; add.className = 'session-card-start-add'; add.textContent = says.add;
+      add.onclick = (e) => { e.stopPropagation(); press?.(); };
       add.ondblclick = (e) => e.stopPropagation();   // two quick presses never open the card's window
       line.appendChild(add);
     }

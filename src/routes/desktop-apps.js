@@ -218,12 +218,13 @@ function bodyOf(req) { const b = { ...(req.body || {}) }; delete b.host; delete 
 /** Lane E: a share is the USER's act — an agent's session / job token is refused (the reset-credit / inbox-reply rule). */
 const isAgentBearer = (req) => /^Bearer\s+(vsst_|jbt_)/i.test(String((req.headers && req.headers.authorization) || ''));
 const { pressBearer, pressOf, ownerPageWhy } = require('../write-origin.js');   // lane owner-press-attended: an ATTENDED door (a press that wakes an agent) refuses every bearer
+const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
 const PRESS_IS_USERS = 'a press that wakes an agent is the user\'s — a bearer token (an agent, a job, an automation key) cannot make one';
 /** lane app-launch-singleton: WHO a launch request comes from — an agent's session token names its session (the window
  *  engine's token table), a job token an unnamed agent; anything else is the person's own door. */
 function launchedByOfReq(req) {
   if (!isAgentBearer(req)) return { kind: 'person' };
-  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const token = agentTokenOf(req, { body: false });
   let f = null;
   try { f = ctx && ctx.windowEngine && typeof ctx.windowEngine.factsForToken === 'function' ? ctx.windowEngine.factsForToken(token) : null; } catch { f = null; }
   return f ? { kind: 'agent', sessionId: f.sessionId, name: f.name || null } : { kind: 'agent' };

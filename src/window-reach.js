@@ -317,7 +317,7 @@ function reachFor(record, ctx = {}) {
   // the caller's keys in the ONE spelling (a pre-unify `<backend>:<cid>` key mapped; a bare `sessionId` is one more key)
   const keys = [...(Array.isArray(ctx.conversationKeys) ? ctx.conversationKeys : (Array.isArray(ctx.sessionKeys) ? ctx.sessionKeys : []).map(sessionKeyNow)), ...(ctx.sessionId ? [sessionKeyNow(ctx.sessionId) || String(ctx.sessionId)] : [])].filter(Boolean);
   // THE ONE ADMISSION (src/grant-model.js admits) — the most SPECIFIC admitting entry decides which row is named
-  const v = GM.admits([rowOfRecord(rec)], { conversationKeys: keys, groupIds: Array.isArray(ctx.groupIds) ? ctx.groupIds : [], inheritedGroupIds: Array.isArray(ctx.inheritedGroupIds) ? ctx.inheritedGroupIds : [], groupsUnreadable: !!ctx.unreadable });   // lane lg-group-parents U3a: + the lineage
+  const v = GM.admits([rowOfRecord(rec)], { conversationKeys: keys, groupIds: Array.isArray(ctx.groupIds) ? ctx.groupIds : [], inheritedGroupIds: Array.isArray(ctx.inheritedGroupIds) ? ctx.inheritedGroupIds : [], groupsUnreadable: !!ctx.unreadable, nobody: !!ctx.nobody });   // lane lg-group-parents U3a: + the lineage · row B-0848: + a window that is nobody
   if (!v.ok) {
     if (v.code === 'groups_unreadable') return { level: 'hidden', via: null, row: null, unreadable: true, ...(v.entry ? { why: GM.unreadWhy(v) } : {}) };   // row B-96a4: one group still being read says so
     if (v.code === 'excepted') return { level: 'hidden', via: null, row: null, excepted: true, except: v.entry ? fromGrantPrincipal(v.entry) : null, ...(v.inherited ? { inherited: true } : {}), ...(v.archived ? { archived: true } : {}) };   // row B-96a4: + an archived group's exception

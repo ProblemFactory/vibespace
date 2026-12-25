@@ -354,7 +354,7 @@ async function preTool(input, api, token) {
     if (!n) return process.exit(0);
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 3000);
-    const r = await fetch(api + '/api/agent/sign-in-notice', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ tool: String(input.tool_name || ''), kind: n.kind, file: n.file, act: n.act === 'read' || n.act === 'print' ? n.act : 'name' }), signal: ctl.signal });
+    const r = await fetch(api + '/api/agent/sign-in-notice', { method: 'POST', headers: { ...(await whose(input)), Authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ tool: String(input.tool_name || ''), kind: n.kind, file: n.file, act: n.act === 'read' || n.act === 'print' ? n.act : 'name' }), signal: ctl.signal });
     clearTimeout(timer);
     if (!r.ok) return process.exit(0);
     const d = await r.json();
@@ -391,7 +391,7 @@ async function run(input) {
       if (input.stop_hook_active) return process.exit(0);
       const c2 = new AbortController();
       const t2 = setTimeout(() => c2.abort(), 2500);
-      const r = await fetch(api + '/api/agent/stop-check', { headers: { Authorization: 'Bearer ' + token }, signal: c2.signal });
+      const r = await fetch(api + '/api/agent/stop-check', { headers: { ...(await whose(input)), Authorization: 'Bearer ' + token }, signal: c2.signal });
       clearTimeout(t2);
       if (r.ok) {
         const d = await r.json();
@@ -407,7 +407,7 @@ async function run(input) {
     // app-server) gets an empty one and nothing is drained or consumed for it — the wrapper's own call is its delivery.
     // It says it will CONFIRM (lane report-mark-on-ack) and when it asked (the hub's journal names an answer it was too late for).
     let res;
-    try { res = await fetch(api + path, { headers: { Authorization: 'Bearer ' + token, 'X-VibeSpace-Hook-Event': event, 'X-VibeSpace-Confirm': '1', 'X-VibeSpace-Hook-Sent': String(Date.now()) }, signal: ctl.signal }); }
+    try { res = await fetch(api + path, { headers: { ...(await whose(input)), Authorization: 'Bearer ' + token, 'X-VibeSpace-Hook-Event': event, 'X-VibeSpace-Confirm': '1', 'X-VibeSpace-Hook-Sent': String(Date.now()) }, signal: ctl.signal }); }
     catch (e) { say(ctl.signal.aborted ? 'the hub did not answer within 3 s' : 'the hub is unreachable (' + ((e && e.cause && e.cause.code) || (e && e.message) || e) + ')'); return process.exit(0); }
     clearTimeout(timer);
     if (!res.ok) say('the hub answered HTTP ' + res.status);
@@ -431,6 +431,28 @@ async function run(input) {
     }
   } catch (e) { say('the hook failed (' + ((e && e.message) || e) + ')'); }
   process.exit(0);
+}
+/** row B-0848: WHICH CONVERSATION THIS CALL SPEAKS FOR, and the processes above it. A person can clear, branch or bring back a conversation inside a terminal, and its program goes on with another one while
+ *  this session's token stays: so each call hands on the id the CLI gave the hook, why a session started, and its parents, the nearest first (number, start, and which program file each runs: a device and
+ *  a number in hex, never a path; '.' at the end = the list reached the top). A claim: the hub reads the program's own lock before anything moves. Whatever cannot be read is left out */
+async function whose(input) {
+  const out = {}, id = input.session_id;
+  if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{5,79}$/.test(id)) return out;
+  out['X-VibeSpace-Conversation'] = id;
+  if (typeof input.source === 'string' && /^[a-z]{1,20}$/.test(input.source)) out['X-VibeSpace-Source'] = input.source;
+  if (process.platform !== 'linux') return out;
+  try {
+    const { readFileSync, statSync } = await import('node:fs'), list = [];
+    let pid = process.ppid;
+    for (; pid > 0 && list.length < 8; ) {
+      const t = readFileSync('/proc/' + pid + '/stat', 'utf8'), f = t.slice(t.lastIndexOf(')') + 2).split(' ');
+      let exe = ''; try { const st = statSync('/proc/' + pid + '/exe', { bigint: true }); exe = (st.dev.toString(16).padStart(8, '0') + st.ino.toString(16)).slice(-40); } catch { }
+      list.push(pid + ':' + f[19] + ':' + exe);
+      pid = Number(f[1]) || 0;
+    }
+    if (list.length) out['X-VibeSpace-Parents'] = list.join(',') + (pid > 0 ? '' : '.');
+  } catch { }
+  return out;
 }
 /** why this turn has no hub context — stderr only (never the model's context), one line */
 function say(why) { try { console.error('vibespace-hook: no hub context this turn — ' + String(why).slice(0, 200)); } catch { } }

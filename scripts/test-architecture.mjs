@@ -293,6 +293,8 @@ const PURE = new Set(['src/view-list.js' /* E8 cut (ii) unit 11 (主开发 r1630
   // THE STATED PICKS (主开发 r15027 / r15029): what a create stated, what lands with the conversation, what a later hand change replaces — one rule
   // for the create, the session list's notify, the store's writer and the page's words
   'src/stated-picks.js',
+  // WHICH CONVERSATION A CLAUDE TERMINAL RUNS NOW, OR NOBODY (row B-0848): what a hook's call, a program's lock and a transcript's head mean, the closed lists of a window that is nobody
+  'src/window-standing.js',
   // WHOSE NUMBERS ARE THESE (inc-mts8a8mr-ulmm): the lag shadow + the window
   // identity guard. PURE because the shipped statusline tool carries a VERBATIM
   // mirror of its core block (a checkout-less host cannot require src/), and a

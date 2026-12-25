@@ -64,6 +64,7 @@ const lineageIn = (x) => (x == null ? [] : Array.isArray(x) ? x.map(String) : x)
 const groupIdsOfAsk = (q) => GM.livingOf((q.groups || []).map((x) => String(x).slice('group:'.length)));
 const { addressableId, begunIdOf } = require('../claude-lock-capture.js');   // THE predicate of a conversation's own id (a waiting fork carrying its source's is nobody's address); and of the one a window's own start began
 const { conversationOf } = require('../task-membership.js');   // the bare id of a session key
+const { goneOn } = require('../window-standing.js');   // row B-0848: a terminal whose program went on with another conversation
 const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // r5716 (1): the store's read again OFF the loop, on its ladder, one read out at a time   // B-f276 (主开发 r5680): the store-read law's answer — missing, unreadable, corrupt (torn or another shape), data
 const GS = require('./grants-store.js');   // lane grants-unify: a grant's WHO and REACH are rows of the ONE grants store
@@ -546,7 +547,8 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (!openedReady()) return null;
     const named = openedNamed ? null : openedNames(db.opened), idOf = new Map(), runsIn = new Map(), toAsk = new Set(); let n = 0;
     for (const [wid, s] of openedSeen || []) { const cid = s ? addressableId(s) : null; if (cid) { idOf.set(wid, cid); if (!runsIn.has(cid)) runsIn.set(cid, wid); } }
-    const begunIn = (wid) => { const own = idOf.has(wid) ? begunIdOf(openedSeen.get(wid)) : null; if (own === undefined) toAsk.add(wid); return own || null; };
+    const begunIn = (wid) => { const own = idOf.has(wid) && !goneOn(openedSeen.get(wid)) ? begunIdOf(openedSeen.get(wid)) : null;   // (row B-0848: the next conversation of the window a key opened is not the one it opened)
+      if (own === undefined) toAsk.add(wid); return own || null; };
     const landed = openedPut((was) => {
       const next = (named ? named(was) : was).map((o) => {
         if (!o.conversationId) { const own = begunIn(o.webuiId); return own ? follows(o, { conversationId: own }) : o; }

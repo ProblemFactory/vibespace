@@ -162,7 +162,7 @@ const parentShellFn = () => `vs_up() { sed -n 's/^.*) [^ ]* \\([0-9]*\\) .*/\\1/
 
 /** THE writer sweep's harness-neutral pieces. The per-harness HOLDER legs
  *  (which fds / lock files / argv name a writer of THIS conversation) are the
- *  descriptor's `store.writerSweep(rid, shq, {protectSids, otherSids})` — claude and
+ *  descriptor's `store.writerSweep(rid, shq, {protectSids, otherSids, protectPids})` — claude and
  *  codex each compose their script from these pieces in their own file
  *  (src/harnesses/claude.js, codex.js); this module never branches on a
  *  harness id. `sweepSharedLegs()` = the daemon pipe-session-meta and keeper
@@ -240,9 +240,9 @@ done`;
  *  whose start this is, the two words the look before it is handed (src/hosts.js
  *  findKeeperFor): a person's press is that person's act and passes the machine's
  *  Hub automation list, a start nobody pressed asks as the hub (B-0577). */
-async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], onOther = null, rc = null, press = false, by = '' } = {}) {
+async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], protectPids = [], onOther = null, rc = null, press = false, by = '' } = {}) {
   if (typeof sweep !== 'function') throw new Error('sweepWriters: no store.writerSweep hook for this harness');
-  const lists = { protectSids, otherSids: typeof onOther === 'function' ? onOther(rid) : [] };
+  const lists = { protectSids, protectPids, otherSids: typeof onOther === 'function' ? onOther(rid) : [] };
   const script = sweep(rid, shq, lists);
   try {
     const dm = await hosts.deviceBounded(hostId, connectMs);
@@ -295,7 +295,7 @@ function parseRefused(stdout) {
   }
   return { refused, unproven };
 }
-/** B-0bd4 U1 (主开发 r6722 (i)): THE RESUME IS REFUSED, answerable where it appears, while a process the sweep could not prove may
+/** B-0bd4 U1 (主开发 r6722 (i)): THE RESUME IS REFUSED, answerable where it appears, while a process the sweep could not prove (or, row B-0848, could not tell from an open terminal's own program) may
  *  still write this conversation there — a birthless record whose pid answers, or a birth not read now (`unknown`). → null, or
  *  { code, message, i18n } naming the machine, the pid and what to do. Nothing is signalled; a later Resume sweeps again. */
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
@@ -305,7 +305,7 @@ const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 // «press Resume again» (the may-run row says the same tail: src/lib/stopped-why.js)
 const SWEEP_BLOCK_KEY = i18nKey("Not resumed: pid {pid} on {machine} may still be writing this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again. If it is another program, leave it: Resume is admitted once that pid is gone.");
 function sweepBlock(r, machine) {
-  const pid = (r && (r.unproven || [])[0]) || ((r && r.refused) || []).find((x) => x.why === 'unknown')?.pid;
+  const pid = (r && (r.unproven || [])[0]) || ((r && r.refused) || []).find((x) => x.why === 'unknown' || x.why === 'terminals-unread')?.pid;
   if (!pid) return null;
   const params = { pid: String(pid), machine: String(machine || 'this machine') };
   return { code: 'resume-writer-unproven', message: SWEEP_BLOCK_KEY.replace(/\{(\w+)\}/g, (m, k) => params[k]), i18n: { key: SWEEP_BLOCK_KEY, params } };
@@ -316,6 +316,8 @@ function sayRefused(stdout, hostId) {
   for (const x of r.refused) {
     if (_refusedSaid.has(`${where}:${x.pid}`)) continue;
     _refusedSaid.add(`${where}:${x.pid}`);
+    if (x.why === 'in-terminal') { console.warn(`[writer-sweep] ${where}: pid ${x.pid} — the program of an open terminal runs this conversation: not signalled, the resume refused`); _refusedSaid.delete(`${where}:${x.pid}`); continue; }
+    if (x.why === 'terminals-unread') { console.warn(`[writer-sweep] ${where}: pid ${x.pid} — runs this conversation, and which programs the open terminals run could not be read: not signalled, the resume refused`); _refusedSaid.delete(`${where}:${x.pid}`); continue; }
     console.warn(`[writer-sweep] ${where}: pid ${x.pid} — the daemon meta's recorded birth no longer names it (${x.why}), not signalled`);
   }
   for (const pid of r.unproven) console.warn(`[writer-sweep] ${where}: pid ${pid} — a daemon meta with no recorded birth names this conversation and the pid answers: not signalled, the resume refused`);

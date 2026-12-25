@@ -100,10 +100,10 @@ const RECORD_TEXT = ['src/server/session-stdout.js', 'src/server/boot-restore.js
   ok(J(r.stray) === '["handedName","plantedName"]' && J(r.apart) === '["begunId / _accountId"]' && !p.names.has('aComment'), 'RED, a planted writer: a new name in a patch handed on by its name, one handed to a function, and an old name given another field, are each named; a comment is no writer', { names: [...p.names.keys()], r });
 }
 
-console.log('— ④ THE ID A START BEGAN HAS ONE WRITER');
+console.log('— ④ WHO WRITES THE ID A START BEGAN');
 {
   const listedFiles = hubFiles(REPO), w = (root, files) => [...new Set([...((sessionWrites(root, files).writes.get('_begunId')) || []), ...((writesElsewhere(root, files).writes.get('_begunId')) || [])])];
-  ok(J(w(REPO, listedFiles)) === '["src/server/conversation-ops.js"]', 'src/server/conversation-ops.js alone assigns `_begunId` (a create and a restore bear it)', w(REPO, listedFiles));
+  ok(J(w(REPO, listedFiles)) === '["src/server/conversation-ops.js","src/server/window-standing.js"]', 'src/server/conversation-ops.js assigns `_begunId`, and src/server/window-standing.js alone beside it: emptied as the conversation is let go, back with it (a create and a restore bear it)', w(REPO, listedFiles));
   const root = plant('begun', { 'src/server/conversation-ops.js': 's._begunId = cid;\n', 'src/window.js': 'session._begunId ||= cid;\n' });
   ok(J(w(root, ['src/server/conversation-ops.js'])) === '["src/server/conversation-ops.js","src/window.js"]', 'RED: a second one, in a file no list holds, is found', w(root, ['src/server/conversation-ops.js']));
 }

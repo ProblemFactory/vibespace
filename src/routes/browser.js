@@ -125,6 +125,7 @@
  */
 const express = require('express');
 const { sameToken } = require('../pairing-token.js'); // B-8dda
+const { agentTokenOf, windowNames } = require('../window-standing.js');   // the one reader of the token a window's agent hands · what carries the window's name
 const router = express.Router();
 // row B-0e4a (主开发 r4319, L2): THE MARK LEAVES THE HUB IN NO VIEW — EVERY JSON reply of this router (an agent's status, a verb's
 // answer and its notes, the takeover requests, the trace, the replay, the kept tabs) passes the ONE door (browser-tabs markOut);
@@ -439,7 +440,7 @@ function sessionFacts(id) {
   // lane grants-unify: the keys the grants store names this conversation by (its id — a borrowed one is nobody's —, its
   // webui key, its browser key: the keeper's keysOfKey set)
   const cid = require('../claude-lock-capture.js').addressableId(s);
-  const conversationKeys = [...new Set([...(cid ? [String(cid)] : []), `webui:${id}`, ...(s._browserKey ? [String(s._browserKey)] : [])])];
+  const conversationKeys = [...new Set([...(cid ? [String(cid)] : []), ...windowNames(s, id)])];
   // lane lg-group-parents U3b: the ancestors of those groups (the routes' own judgements — the keeper derives its own); a throw ⇒ unreadable. Row B-96a4: a list still being read is asked for them too, as the keeper asks
   let inheritedTaskIds = [];
   if ((!groupsUnreadable || taskIds.length) && typeof ctx.lineageOf === 'function') { try { inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }
@@ -1752,7 +1753,7 @@ function healDanglingPins() {
  *  `agentFacts` share this ONE resolution; the facts are stashed on the request for the belt). */
 function askerOf(req) {
   if (req._agentFacts !== undefined) return req._agentFacts;
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || req.body?.token;
+  const token = agentTokenOf(req);
   let f = null;
   if (token && token.startsWith('vsst_')) for (const [id, s] of (ctx?.activeSessions || new Map())) if (s && sameToken(token, s.agentToken)) { f = sessionFacts(id); break; }
   if (token && token.startsWith('jbt_')) { const jf = jobFactsOf(token, { mint: false }); f = jf && !jf.refusal ? jf : null; }
@@ -1868,7 +1869,7 @@ function agentBelt(req, res, next) {
 }
 router.use(AGENT_PREFIX, agentBelt);
 function agentFacts(req, res) {
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || req.body?.token;
+  const token = agentTokenOf(req);
   if (token && token.startsWith('jbt_')) return jobAgentFacts(req, res, token); // lane jobs-browser: as its owner conversation
   if (!token || !token.startsWith('vsst_')) { res.status(401).json({ error: 'missing session token', code: 'unauthorized' }); return null; }
   const f = askerOf(req);
@@ -1893,7 +1894,7 @@ router.get('/api/agent/browser/profiles', async (req, res) => {
   // row B-98ea lane B: a linked VibeSpace's profiles as POINTER rows — asked only at this verb, and only for a conversation's own
   // token (a job's or an automation's never makes this side ask the other one)
   let linked = null;
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || '';
+  const token = agentTokenOf(req, { body: false });
   const asker = peerClient && !require('../server/browser-peer-client.js').askerRefusal(token) ? askerOf(req) : null;
   if (asker && asker.session) { try { linked = await peerClient.linkedProfiles(peerConversationOf(asker)); } catch { linked = null; } }
   try { res.json({ ...agentDigest(k, f), me: k.statusFor(f.browserKey), ...(linked && linked.length ? { linked } : {}) }); } catch (e) { fail(res, e); }
@@ -2026,7 +2027,7 @@ const PEER_STATUS = Object.freeze({ no_such_link: 404, vault_locked: 409, peer_a
 const CF = require('../copied-from.js');
 const peerConversationOf = (f) => { const key = String((f.conversationKeys || [])[0] || ''); const from = CF.copiedFromOf(f.session, key); return { key, name: String((f.session && (f.session.title || f.session.name)) || ''), ...(from.length ? { from } : {}) }; };
 router.post('/api/agent/browser/peer-run', async (req, res) => {
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || '';
+  const token = agentTokenOf(req, { body: false });
   { const no = require('../server/browser-peer-client.js').askerRefusal(token); if (no) return res.status(403).json(no); }   // r7199 (3): the one verdict
   const f = askerOf(req);
   if (!f || !f.session) return res.status(401).json({ ok: false, code: 'unauthorized', error: 'unknown session token' });
@@ -3097,7 +3098,7 @@ router.post('/api/agent/browser/new', (req, res) => {
 /** lane e2a: the desktop-app door's launch — the engine's facts from the SAME session token the belt admitted. */
 async function openDesktopAppBrowser(req, res, dv) {
   if (!windowEngine) return res.status(503).json({ error: 'the desktop-app rung is not available in this process (no window-targets engine)', code: 'no_window_engine' });
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const token = agentTokenOf(req, { body: false });
   const wf = windowEngine.factsForToken(token);
   if (!wf) return res.status(401).json({ error: 'unknown session token', code: 'unauthorized' });
   try {

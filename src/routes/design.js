@@ -58,6 +58,7 @@ const { STATUS } = require('../server/design-engine.js');
 const { addressableId } = require('../claude-lock-capture.js');
 const { pressOfReq } = require('./vault.js');   // the person's own press, or nobody (row B-0577): a read of the folder's machine as much as a write
 const { sameToken } = require('../pairing-token.js'); // B-8dda (lane agent-cli-fixes): a raw secret is compared in constant time
+const { agentTokenOf, windowScope } = require('../window-standing.js');   // the one reader of the token a window's agent hands · the name of a window for what it runs now
 const { CSP: PAGE_CSP, injectShim } = require('../server/published-pages.js'); // lane design-ask: the preview is sandboxed exactly like a published page
 const { contentDisposition } = require('../file-disposition.js'); // lane design-present: the download's name, both forms
 
@@ -72,7 +73,7 @@ function registerDesignRoutes(app, { design, activeSessions, getJobs = () => nul
   };
   /** The agent caller: {sessionId, session, conversationId, host} | null (answered). */
   const agentCaller = (req, res) => {
-    const token = String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
+    const token = agentTokenOf(req, { body: false });
     if (token.startsWith('jbt_')) {
       const jm = getJobs && getJobs();
       const job = jm && jm.ready !== false && typeof jm.jobByToken === 'function' ? jm.jobByToken(token) : null;
@@ -80,10 +81,10 @@ function registerDesignRoutes(app, { design, activeSessions, getJobs = () => nul
       let sid = null, s = null; const now = require('../server/groups-hold.js').ownerNow(job), lost = require('../server/groups-hold.js').ownerUnread(job);   // row B-34bd: whose live session the job is lent, and whose designs are its own, by what its conversation is called now
       if (lost) { res.status(lost.status).json({ error: lost.error, code: lost.code }); return null; }
       if (now) for (const [id, x] of activeSessions) if (x && addressableId(x) === now) { sid = id; s = x; break; }
-      return { sessionId: sid, session: s, conversationId: now, host: job.hostId || null };
+      return { sessionId: sid, scope: sid && windowScope(s, sid), session: s, conversationId: now, host: job.hostId || null };
     }
     if (!token.startsWith('vsst_')) { res.status(401).json({ error: 'missing session token', code: 'unauthorized' }); return null; }
-    for (const [id, s] of activeSessions) if (s && sameToken(token, s.agentToken)) return { sessionId: id, session: s, conversationId: addressableId(s), host: s.host || null };
+    for (const [id, s] of activeSessions) if (s && sameToken(token, s.agentToken)) return { sessionId: id, scope: windowScope(s, id), session: s, conversationId: addressableId(s), host: s.host || null };
     res.status(401).json({ error: 'unknown session token', code: 'unauthorized' });
     return null;
   };
@@ -98,7 +99,7 @@ function registerDesignRoutes(app, { design, activeSessions, getJobs = () => nul
   app.get('/api/designs', (req, res) => {
     if (!ownerOnly(req, res)) return;
     // sessionId and / or conversationId (a resume mints a new session id; the chip passes both — /api/pages' rule): either matches
-    const sid = req.query.sessionId ? String(req.query.sessionId) : null;
+    const sid = req.query.sessionId ? require('../server/window-standing.js').current().scopeOf(String(req.query.sessionId)) : null;
     const cid = req.query.conversationId ? String(req.query.conversationId) : null;
     res.json({ designs: design.list({ sessionId: sid, conversationId: cid }).map((d) => ({ ...d, page: design.pageOf(d.host, d.dir) })), ...(design.pagesHeldWords && design.pagesHeldWords() ? { pagesUnread: 'pages_unread' } : {}), ...(design.heldWords && design.heldWords() ? { unread: design.heldWords(), code: 'designs_unread' } : {}) });   // r3107: «not published» is unread while the pages list is held — said   // r3005: held — an empty list says why
   });
@@ -157,7 +158,7 @@ function registerDesignRoutes(app, { design, activeSessions, getJobs = () => nul
   app.post('/api/agent/design/register', async (req, res) => {
     const a = agentCaller(req, res); if (!a) return;
     const b = body(req);
-    const r = design.register({ host: a.host, dir: b.dir, title: b.title, sessionId: a.sessionId, conversationId: a.conversationId, kind: b.kind === 'system' || b.kind === 'design' ? b.kind : null });
+    const r = design.register({ host: a.host, dir: b.dir, title: b.title, sessionId: a.scope, conversationId: a.conversationId, kind: b.kind === 'system' || b.kind === 'design' ? b.kind : null });
     if (!r.ok) return answer(res, r);
     // the window opens (or comes to the front) on the owning session's clients — the openSpec rides the push
     let asked = false;
@@ -187,7 +188,7 @@ function registerDesignRoutes(app, { design, activeSessions, getJobs = () => nul
     const a = agentCaller(req, res); if (!a) return;
     const b = body(req);
     // NO req: an agent has no browser — the page answers with its relative /p/<id> path (the 2.366.1 URL law)
-    try { answer(res, await design.publish({ host: a.host, dir: b.dir, makePublic: b.public === undefined ? undefined : !!b.public, sessionId: a.sessionId, conversationId: a.conversationId, pageId: b.page ? String(b.page) : null })); }
+    try { answer(res, await design.publish({ host: a.host, dir: b.dir, makePublic: b.public === undefined ? undefined : !!b.public, sessionId: a.scope, conversationId: a.conversationId, pageId: b.page ? String(b.page) : null })); }
     catch (e) { res.status(500).json({ error: e.message, code: 'publish_failed' }); }
   });
   // ── lane design-ask: ask first + the visual check ──
@@ -222,7 +223,7 @@ function registerDesignRoutes(app, { design, activeSessions, getJobs = () => nul
   app.post('/api/agent/design/ask', (req, res) => {
     const a = agentCaller(req, res); if (!a) return;
     const b = body(req);
-    const r = design.ask({ host: a.host, dir: b.dir, sessionId: a.sessionId, conversationId: a.conversationId, questions: b.questions });
+    const r = design.ask({ host: a.host, dir: b.dir, sessionId: a.scope, conversationId: a.conversationId, questions: b.questions });
     if (!r.ok) return answer(res, r);
     let opened = false;
     if (a.session && a.sessionId) { try { design.openOn(a.session, a.sessionId, r.design); opened = true; } catch { opened = false; } }
@@ -267,7 +268,7 @@ function registerDesignRoutes(app, { design, activeSessions, getJobs = () => nul
     const a = agentCaller(req, res); if (!a) return;
     if (!a.sessionId && !a.conversationId) return res.json({ designs: [] });   // a caller with no scope sees nothing (no all-designs oracle); neither does a scope that is absent widen the other: a job whose conversation is not running asked the list for everything
     if (design.heldWords && design.heldWords()) return res.status(503).json({ error: design.heldWords(), code: 'designs_unread', unread: design.heldWords(), designs: [] });   // r3193 MUST (3): never «no designs in this conversation yet» from a held list
-    const rows = [...(a.sessionId ? design.list({ sessionId: a.sessionId }) : []), ...(a.conversationId ? design.list({ conversationId: a.conversationId }) : [])];
+    const rows = [...(a.scope ? design.list({ sessionId: a.scope }) : []), ...(a.conversationId ? design.list({ conversationId: a.conversationId }) : [])];
     const seen = new Set();
     res.json({ designs: rows.filter((d) => (seen.has(d.id) ? false : seen.add(d.id))).map((d) => ({ ...design.agentRow(d), page: design.pageOf(d.host, d.dir) })), ...(design.pagesHeldWords && design.pagesHeldWords() ? { pagesUnread: 'pages_unread' } : {}) });   // r3139 MUST 2: a design shown with no page is UNREAD while the list is held — the mark the home's has
   });

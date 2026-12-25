@@ -21,6 +21,7 @@ const { cardUrlOf } = require('../card-address.js');   // B-3dc8 U3: the paste c
 const { ownOriginOf, pageVerdict } = require('../write-origin.js');   // THE origin rule (its strict form: a person on this page)
 const VU = require('../vault-use.js');   // PURE: the use's shape and the entry words (lane vault-use-law)
 const { sameToken } = require('../pairing-token.js');
+const { agentTokenOf, windowScope } = require('../window-standing.js');   // the one reader of the token a window's agent hands · the name the vault keeps a window's approvals by
 const CN = require('../foryou-actions.js'); // PURE (lane chat-needs-you-card): THE For-you action registry — the agent's ONE line after a filing (the card in its chat + the tray)
 const OF = require('../server/owner-facts.js'); // lane agent-context-owner-facts (B-7960): the agent's state answer carries the lock time + the tray in the hub's words
 const VB = require('../vault-blocked.js');   // PURE: THE words toward an agent on a LOCKED refusal (lane vault-locked-refusal-notice)
@@ -211,7 +212,7 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
     res.once('finish', () => { const ms = Number(process.hrtime.bigint() - t0) / 1e6; if (ms > slowMs) { try { log(slowLineOf(req, ms)); } catch { /* the answer went out */ } } });
     // B-f276 family unit 2, the reader table (r3230): a job's token while jobs.json is HELD names no job (its hashes live in the unread
     // records) — every vault door that reads a jbt_ bearer is answered the hold by name here (503), never as a caller nobody holds
-    { const token = String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '') || String((req.body && req.body.token) || '');
+    { const token = agentTokenOf(req);
       const jm = token.startsWith('jbt_') && getJobs ? getJobs() : null;
       const h = jm && typeof jm.tokenHeldAnswer === 'function' ? jm.tokenHeldAnswer(token) : null;
       if (h) return res.status(h.status).json({ ...vault.facts(), ok: false, code: h.code, error: h.error }); }
@@ -232,10 +233,10 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
   /** lane vault-use-law: the BEARER behind a request — { by: 'agent', conv, name } for a live session's vsst_, { by: 'job',
    *  conv: 'job-<id>', name } for a live job's jbt_ — else null (none, or a token nobody holds: it names no actor). */
   const bearerOf = (req) => {
-    const token = String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '') || String((req.body && req.body.token) || '');
+    const token = agentTokenOf(req);
     if (token.startsWith('jbt_')) { const jm = getJobs && getJobs(); const j = jm && jm.ready !== false && typeof jm.jobByToken === 'function' ? jm.jobByToken(token) : null; return j ? { by: 'job', conv: `job-${j.id}`, name: require('../job-model.js').labelVia(jm)(j) || null } : null; }   // r5: the NAME through the engine's ONE accessor
     if (!token.startsWith('vsst_')) return null;
-    for (const [k, s] of activeSessions) if (s && sameToken(token, s.agentToken)) return { by: 'agent', conv: String(s._webuiId || k), name: s.name || s.webuiName || null };
+    for (const [k, s] of activeSessions) if (s && sameToken(token, s.agentToken)) return { by: 'agent', conv: windowScope(s, String(s._webuiId || k)), name: s.name || s.webuiName || null };
     return null;
   };
   /** A person's door a BEARER knocked on: the entry it would have opened and what for (the door's name is the path's tail). */
@@ -256,7 +257,7 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
   };
   /** An AGENT (vsst_ session / jbt_ job token) — it may read the state and lock, nothing else. */
   const agentOk = (req) => {
-    const token = String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
+    const token = agentTokenOf(req, { body: false });
     if (token.startsWith('jbt_')) { const jm = getJobs && getJobs(); return !!(jm && jm.ready !== false && typeof jm.jobByToken === 'function' && jm.jobByToken(token)); }
     if (!token.startsWith('vsst_')) return false;
     for (const s of activeSessions.values()) if (s && sameToken(token, s.agentToken)) return true;
@@ -321,7 +322,7 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
     // conversation (its run = the token's digest); a job token, an unknown token ⇒ 401; every answer audited (vault-totp-use)
     app.get('/api/agent/vault/totp/:name', (req, res) => {
       res.set('Cache-Control', 'no-store');
-      const token = String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
+      const token = agentTokenOf(req, { body: false });
       let caller = null;
       try { caller = token.startsWith('vsst_') ? callerOf(token) : null; } catch { caller = null; }
       if (!caller) return answer(res, { ok: false, code: 'unauthorized' });
@@ -335,7 +336,7 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
     app.post('/api/agent/vault/totp', (req, res) => {
       res.set('Cache-Control', 'no-store');
       const [uri, seed] = take(req, 'uri', 'seed');
-      const token = String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
+      const token = agentTokenOf(req, { body: false });
       let caller = null;
       try { caller = token.startsWith('vsst_') ? callerOf(token) : null; } catch { caller = null; }
       if (!caller) return answer(res, { ok: false, code: 'unauthorized' });
@@ -399,7 +400,7 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
     app.post('/api/agent/vault/login', (req, res) => {
       res.set('Cache-Control', 'no-store');
       const [pw] = take(req, 'loginPassword');
-      const token = String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
+      const token = agentTokenOf(req, { body: false });
       let caller = null;
       try { caller = token.startsWith('vsst_') ? callerOf(token) : null; } catch { caller = null; }
       if (!caller) return answer(res, { ok: false, code: 'unauthorized' });
@@ -426,11 +427,11 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
    *  a live jbt_ job: `job-<id>`. lane vault-agent-own: `owner` = the conversation's DURABLE id (its CLI session id, kept across
    *  a resume — a pending fork borrows its parent's and so names none here) — the scope a NEW entry is named by; else `scope`. */
   function agentPrincipal(req) {
-    const token = String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
+    const token = agentTokenOf(req, { body: false });
     if (token.startsWith('jbt_')) { const jm = getJobs && getJobs(); const j = jm && jm.ready !== false && typeof jm.jobByToken === 'function' ? jm.jobByToken(token) : null; return j ? { scope: `job-${j.id}`, owner: `job-${j.id}`, actor: require('../job-model.js').labelVia(jm)(j) || `job ${j.id}` } : null; }   // r5: the NAME through the engine's ONE accessor
     if (!token.startsWith('vsst_')) return null;
     const { addressableId } = require('../claude-lock-capture.js');
-    for (const [k, s] of activeSessions) if (s && sameToken(token, s.agentToken)) return { scope: String(s._webuiId || k), owner: String(addressableId(s) || s._webuiId || k), actor: s.name || s.webuiName || String(s._webuiId || k) };
+    for (const [k, s] of activeSessions) if (s && sameToken(token, s.agentToken)) return { scope: windowScope(s, String(s._webuiId || k)), owner: String(addressableId(s) || s._webuiId || k), actor: s.name || s.webuiName || String(s._webuiId || k) };
     return null;
   }
   app.post('/api/agent/vault/mint', (req, res) => {
@@ -498,7 +499,7 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
   //    session: refused). The private key never leaves the hub. ──
   app.post('/api/agent/vault/link-sign', (req, res) => {
     res.set('Cache-Control', 'no-store');
-    const token = String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
+    const token = agentTokenOf(req, { body: false });
     let s = null;
     if (token.startsWith('vsst_')) for (const [, x] of activeSessions) if (x && sameToken(token, x.agentToken)) { s = x; break; }
     const hostKey = s ? (s._dialDeviceId ? 'dial-' + s._dialDeviceId : s.host) : null;
@@ -519,7 +520,7 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
   //    Never logged, never cached by a proxy. ──
   app.get('/api/agent/vault/link-token', (req, res) => {
     res.set('Cache-Control', 'no-store');
-    const token = String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
+    const token = agentTokenOf(req, { body: false });
     let s = null, sid = null;
     if (token.startsWith('vsst_')) for (const [k, x] of activeSessions) if (x && sameToken(token, x.agentToken)) { s = x; sid = k; break; }
     const hostKey = s ? (s._dialDeviceId ? 'dial-' + s._dialDeviceId : s.host) : null;
@@ -562,13 +563,13 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
  *  FORK-SAFE durable one (addressableId: null for a pending fork, which the door then refuses unauthorized). */
 function pasteCallerIn(activeSessions, req) {
   const { addressableId } = require('../claude-lock-capture.js');
-  const token = String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
+  const token = agentTokenOf(req, { body: false });
   if (token.startsWith('jbt_')) return { job: true };
   if (!token.startsWith('vsst_')) return null;
   for (const [k, s] of activeSessions) {
     if (!s || !sameToken(token, s.agentToken)) continue;
     const cid = addressableId(s);
-    return { conversationId: cid, sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, scope: String(s._webuiId || k), name: s.name || s.webuiName || null };   // the paste door's caller
+    return { conversationId: cid, sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, scope: windowScope(s, String(s._webuiId || k)), name: s.name || s.webuiName || null };   // the paste door's caller
   }
   return null;
 }
@@ -690,7 +691,7 @@ function registerPasteRoutes(app, { paste, vault = null, jobAsks = null, content
  */
 function registerRunRoutes(app, { run, activeSessions, getJobs, contents, who, person, take, paste = null, jobAsks = null, wordsBelt = () => null }) {   // wordsBelt: B-ab6c
   const DOOR = require('../server/vault-run-door.js');
-  const tokenOf = (req) => String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');   // lane vault-manual-and-lock seam (int331): renamed from bearerOf so test-record-clear-census keeps use-law's bearerOf (the person doors' jobs-stash reads)
+  const tokenOf = (req) => agentTokenOf(req, { body: false });   // lane vault-manual-and-lock seam (int331): renamed from bearerOf so test-record-clear-census keeps use-law's bearerOf (the person doors' jobs-stash reads)
   /** The vsst_'s conversation, as the door reads a caller — or { job } / null. */
   function runCallerOf(req) {
     const token = tokenOf(req);
@@ -701,7 +702,7 @@ function registerRunRoutes(app, { run, activeSessions, getJobs, contents, who, p
       const cid = s.backendSessionId || s.claudeSessionId || null;
       return { conversationId: cid, sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, name: s.name || s.webuiName || null, cwd: typeof s.cwd === 'string' ? s.cwd : null,
         remote: require('../session-schema.js').onAnotherMachine(s), live: !s.isTmuxView,   // r14130: the tree's one reading of «another machine»
-        scope: String(s._webuiId || k),   // lane vault-manual-and-lock: THIS conversation as the use law and a mint spell it (its vault-use `conv`, an agent entry's scope)
+        scope: windowScope(s, String(s._webuiId || k)),   // lane vault-manual-and-lock: THIS conversation as the use law and a mint spell it (its vault-use `conv`, an agent entry's scope)
         conv: require('../claude-lock-capture.js').addressableId(s) };   // lane vault-agent-own: its DURABLE id, fork-safe (a pending fork's is null) — what a new agent entry is named by
     }
     return null;

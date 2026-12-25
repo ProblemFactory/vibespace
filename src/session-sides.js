@@ -37,7 +37,7 @@ const FIELDS = {
     _pendingEditor _inputAt _reattachAttempts _ladder _droppedLines _cwdRecreated _resumeSwept _resumeWarning _remoteState _metaUnread _vaultWait _remotePort _noticeThere _agentdSession
     _agentdCfgFile _dialDeviceId _dialReversePort _bridgePort _bareRemote _sizeOwnerWs _childPid _childIdentity _restoreAgentTasks _sbSeen _codexThreadBaseline _captureReservedThreadId
     _codexPicking _codexCaptureEnded _ownWrapper _codexWitness _startAskedAt _openedThere _letGoThreads _letGoOlder _letGoAt _begunId _begunNot _birthBind _initialGroupId _initialGroupIds
-    _startedByKey _purpose _picks _resumeSpawn _sawFirstId _recordClock _lateBurst _heldLate _peekStamp _streamingLabel _streamingKind
+    _nobody _startGave _nextWaits _startAs _startedByKey _purpose _picks _resumeSpawn _sawFirstId _recordClock _lateBurst _heldLate _peekStamp _streamingLabel _streamingKind
   `),
   run: words(`
     _accountId _authAtSpawn _billingHow _oatRoad _oatGen _oatFileGen _heldPoolMember _heldPoolOrigin _heldRestartAskedAt _heldLinkSaid _poolPick _poolFallback _poolFallbackDwell _apiKeySource _markProofStart
@@ -83,7 +83,9 @@ const SIDE_NEXT = { window: 'stays', run: 'stays', turn: 'ended', conversation: 
 /** The fields that differ from their side, each with its reason. */
 const NEXT = {
   // the window's: what its start gave is owed again, what is known of whose conversation it shows is written anew
-  _picks: ['owed-again', 'the account and the name its form stated are owed to the conversation the window goes on with, as they were to the first; nothing is left in this field once they have landed, so whoever writes that keeps them apart (step one)'],
+  _picks: ['owed-again', 'the name the start stated, kept in `_startGave`, is owed to the conversation the window goes on with, as it was to the first; an account, a model, an effort or a mode is the run\'s and goes on with it'],
+  _nobody: ['anew', 'null: the window is a conversation again'],
+  _nextWaits: ['anew', 'yes until somebody speaks to it: what the start gives is settled at that first prompt'],
   _birthBind: ['owed-again', "the groups the window was opened into (task-membership birthBindOwed)"],
   _begunId: ['anew', 'the new id: proven begun here. ONE writer assigns it (src/server/conversation-ops.js)'],
   _begunNot: ['empty', 'it was said of the conversation that was left'],
@@ -127,7 +129,7 @@ const RECORD = {
   begunNot: '_begunNot', begunId: '_begunId', openedThere: '_openedThere', toolPick: '_toolPick', accountId: '_accountId', billingHow: '_billingHow', oatRoad: '_oatRoad', oatGen: '_oatGen',
   poolMark: '_poolMark', heldPoolMember: '_heldPoolMember', heldPoolOrigin: '_heldPoolOrigin', poolFallback: '_poolFallback', poolFallbackDwell: '_poolFallbackDwell', poolPin: '_poolPin',
   authAtSpawn: '_authAtSpawn', createdAt: 'createdAt', webuiSessionId: '_webuiId', mode: 'mode', letGoThreads: '_letGoThreads', letGoAt: '_letGoAt', letGoOlder: '_letGoOlder',
-  msgReachability: '_msgReachability', pendingEditor: '_pendingEditor', artifacts: '_artifacts', channelTouches: '_channelTouches', groupCards: '_groupCards', taskRecords: '_taskRecords',
+  nobody: '_nobody', startGave: '_startGave', nextWaits: '_nextWaits', startAs: '_startAs', msgReachability: '_msgReachability', pendingEditor: '_pendingEditor', artifacts: '_artifacts', channelTouches: '_channelTouches', groupCards: '_groupCards', taskRecords: '_taskRecords',
   helperAskedAt: '_helperAskedAt', apiKeySource: '_apiKeySource', pickedModel: '_pickedModel', pickedModelAt: '_pickedModelAt', modelSeq: '_modelSeq', servedViaFallback: '_servedViaFallback',
   prevGoal: '_prevGoal', stoppedBy: '_stoppedBy', vcs: '_vcs', prLinks: '_prLinks', cliTitle: '_cliTitle', cacheFact: '_cacheFact', compactedAt: '_compactedAt', lastRequestAt: '_lastRequestAt',
   lastRequestMember: '_lastRequestMember', forkedFrom: 'forkedFrom', copiedFrom: 'copiedFrom', askSeq: '_askSeq', askRefused: '_askRefused', askReport: '_askReport', reportSeq: '_reportSeq',

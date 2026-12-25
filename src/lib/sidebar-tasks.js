@@ -393,6 +393,7 @@ export function installSidebarTasks(SidebarClass) {
         // engineer reading the report — NOTHING. Always name the status, and
         // leave a telemetry breadcrumb so it is diagnosable after the fact.
         if (data && data.code === 'TASK_GROUPS_UNREAD') { showToast(tr("Task Groups cannot be read right now — nothing was recorded. For you says why and what to do."), { type: 'error' }); if (!this._tasksUnread) this._fetchTasks(); return null; }   // THE STORE HELD UNREAD: worded HERE, in the person's language (主开发 00:41Z (c)); the mirror learns the hold
+        if (data && data.code === 'window_nobody') { showToast(tr('This terminal runs another conversation than its own, so the Task Group was not changed. The terminal itself says how to go on.'), { type: 'error' }); return null; }   // row B-0848
         if (data && data.code === 'row_ended') { showToast(tr('This fork ended before its first message — the Task Group was not changed.'), { type: 'error' }); return null; }   // row B-34bd: its row still showed its source's name
         if (data && data.code === 'EVSARCHIVEBUSY') { showToast(tr('The Activity log is still being written to its storage — nothing was changed. Try again in a moment.'), { type: 'error' }); return null; }   // B-0248 step 3 (c) (r2104): a delete refused while an Activity-log append is on its way
         if (data && data.code === 'EVSIMPORTSTOPPED' && Array.isArray(data.applied) && data.applied.length) { showToast(tr('VibeSpace was stopping before this import finished. Already applied: {applied}. Import the same file again once VibeSpace is back.', { applied: data.applied.join(', ') }), { type: 'error' }); return null; }   // 主开发 r13320 (3): applied when the exit began
@@ -577,7 +578,7 @@ export function installSidebarTasks(SidebarClass) {
   proto._cwdsOf = (s) => membershipCwds({ cwd: stripCwdHostLabel(s.cwd), realCwd: s.realCwd, hostRealCwd: s.hostRealCwd, host: s.host });
   /** HOW `s` is of `task`: 'listed' (the list holds it, or it was started here and has no id a list could hold), 'folder', or '' — it is not */
   proto._membership = function(task, s, g = this._groupFacts(task), ask = this._askOf(s), cwds = s ? this._cwdsOf(s) : []) {
-    if (!s || !isMemberOf(g, { ...ask, cwds, hostId: s.host })) return '';
+    if (!s || s.standing || !isMemberOf(g, { ...ask, cwds, hostId: s.host })) return '';   // row B-0848: a terminal that is nobody is in no group, by its folder neither
     return (ask.started && ask.started.has(g.id)) || askedAs(g, ask.keys, ask.own).names.some((k) => g.sessions.has(k)) ? 'listed' : 'folder';
   };
   proto._takenOutOf = function(task, s) { const g = this._groupFacts(task), a = this._askOf(s); return g.left.size > 0 && askedAs(g, a.keys, a.own).marks.some((k) => g.left.has(k)); };

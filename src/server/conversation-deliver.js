@@ -121,6 +121,12 @@ const RETRY_CAP = STASH_CAP;   // the hand-over's sender (src/notification-sende
 // applies to it, and the name says what we do not know.
 function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null, clearLandMs = 20000, stampLandMs = 3000 }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
   const stashFile = path.join(dataDir, 'msg-stash.json');
+  // ROW B-0848: every lookup of a program's inbox in this file passes over a terminal whose program has gone on (src/server/window-standing.js inboxes): the registry names what a program runs NOW, and nothing
+  // is posted into a window that is nobody. `inTerminal`: an open terminal may be running it and no window holds it as its own; its words wait and its wake stays owed, asked again each minute, until that
+  // terminal ends or goes on
+  peerMsg = require('./window-standing.js').inboxes(peerMsg, { sessions: activeSessions, holds: (cid) => !!localSessionFor(cid) });
+  const inTerminal = (cid) => !!cid && !localSessionFor(cid) && !!require('../window-standing.js').windowMayRun(activeSessions, cid);
+  const TERMINAL_WHY = 'an open terminal may be running this conversation: nothing is sent into that terminal and no second copy is started; it waits until that terminal ends or goes on';
   // B-f276 family (主开发 r3003 (a), lane hub-loop-stalls): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure of
   // this file — a failed read, torn bytes — as an EMPTY stash, and the next write (the hub's own stop, any stash or drain) wrote it
   // over: every message, job result and receipt waiting for a conversation's next turn gone, said nowhere. HELD: nothing is written
@@ -1918,6 +1924,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (isEnded(e) && !resumed && require('./groups-hold.js').held()) return { why: 'what its conversation is called now is not known: the Task Group list, which keeps the earlier ids of a conversation, could not be read', by: null, names: true };
     // …and so of any that is older than what runs under its id now (keepsFor), for whatever reason the names are not known: never posted to whoever has that id (a wake owed to an ended one: attemptEnded)
     if (!isEnded(e) && !follows.known() && keepsFor(e.cid)(e)) return { why: 'what its conversation is called now is not known yet: the Task Group list keeps the earlier ids of a conversation', by: null, names: true };
+    if (inTerminal(e.cid)) return { why: TERMINAL_WHY, by: null, terminal: true };
     const ps = producersOf(e);
     let first = null, every = ps.length > 0;
     for (const p of ps) {
@@ -1971,7 +1978,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const e of q) {
       if (!e || e.inflight || e.ho || !(isOwed(e) || isEnded(e) || e.waitsHeld || !follows.known())) continue;   // (a plain one is held for the names alone)
       const h = heldWhy(e);
-      if (h) { if (setAside(e, h.why, at, h.by ? { by: h.by } : h.pace ? { pace: true } : h.stash ? { stash: true } : h.names ? { names: true } : {})) marked.push(e); continue; }
+      if (h) { if (setAside(e, h.why, at, h.by ? { by: h.by } : h.pace ? { pace: true } : h.stash ? { stash: true } : h.names ? { names: true } : h.terminal ? { terminal: true } : {})) marked.push(e); continue; }
       if (!e.waitsHeld) continue;
       // the producer that said held is not registered yet (the boot's window): unknown is held — the mark stays until it registers
       // B-f276 1c (主开发 r809 (2)): a mark the PACE said (its file held) stays until the pacer registers — unknown is held, never a wake
@@ -2199,7 +2206,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // not settled — the wake STAYS OWED (kept on disk, marked), runs ONCE at the settle (readoptSettled), never on a timer; the row says so
         // B-f276 1a: the line found NOTHING BUT KEPT entries (their reach cannot be judged now): the wake stays owed, set aside, and goes
         // when the stash keeps none (or a new delivery brings words) — never ended «nothing is waiting» over entries that wait
-        if (r && r.outcome === 'held') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); const hh = r.code === 'kept' ? null : heldWhy(e); if (r.code === 'not-started' && producersOf(e).some((p) => notStarted.has(p))) startAsked.add(e.id); /* it waits for that start, in memory */ else setAside(e, r.why || 'every entry waiting for it is kept (its reach cannot be judged now)', clock.now(), r.code === 'kept' ? { kept: true } : hh && hh.by ? { by: hh.by } : hh && hh.stash ? { stash: true } : {}); endedAnswers.delete(e.cid); handRetry();   /* no refusal: the row keeps «{n} notices are waiting for it» — true */ stashChanged(e.cid); scheduleRetry(); return; }
+        if (r && r.outcome === 'held') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); const hh = r.code === 'kept' ? null : heldWhy(e); if (r.code === 'not-started' && producersOf(e).some((p) => notStarted.has(p))) startAsked.add(e.id); /* it waits for that start, in memory */ else setAside(e, r.why || 'every entry waiting for it is kept (its reach cannot be judged now)', clock.now(), r.code === 'kept' ? { kept: true } : hh && hh.by ? { by: hh.by } : hh && hh.stash ? { stash: true } : hh && hh.terminal ? { terminal: true } : {}); endedAnswers.delete(e.cid); handRetry();   /* no refusal: the row keeps «{n} notices are waiting for it» — true */ stashChanged(e.cid); scheduleRetry(); return; }
         // B-574d: …and refused at its hand-over's own door, AFTER its reopen and its posting mark: NOTHING was posted — the mark comes off (a hard
         // kill during the wait reads an owed wake, never «it may have landed»), and the lift hands the frame, rendered anew, to THAT session
         if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy) && r.sessionId) { delete e.posting; markResumed(e, r); }
@@ -3523,6 +3530,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         jumpServed = String(opts.jump);
       }
     }
+    if (inTerminal(cid)) return { ok: false, lane: 'message', kind, reason: TERMINAL_WHY, notRunning: true, inTerminal: true };   // nothing posted, nothing charged: the caller keeps the words as for a conversation that does not run
     // THE CEILING (see the header). `spendReason` types the producer for the
     // budget's journal/inbox; jobs pass 'job-notification', agent messaging
     // 'peer-message'. An unknown/absent reason is 'peer-message', the same
@@ -3891,6 +3899,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       if (peerReachable(cid)) return null;
       const live = liveStateOf(cid);
       if (live) return live;
+      if (inTerminal(cid)) return { cause: 'not-running', why: TERMINAL_WHY };
       const s = localSessionFor(cid);
       // B-cd4b (主开发 r587): a restored survivor whose batched attach still waits (`_attachPending`, src/server/boot-restore.js) is
       // RUNNING — counted live here, never «not running»; the send the wake leads to attaches it (or names why it could not)

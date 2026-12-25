@@ -58,6 +58,7 @@ export const STORES = [
   ['src/normalizers.js', 'ASIDE', 'chat', "a chat's cards kept aside"],
   ['src/session-store.js', '_bufRecsOf', 'chat', "a chat's ring, parsed"],
   ['src/turn-carry.js', 'ownerIds', 'released', "whose a staged delivery is: the live object's own number, the same after a going-on, so the staged ones go back first (the session's `_carry`)"],
+  ['src/server/window-standing.js', 'KEPT', 'window', 'the window itself: its program, when it was last heard, its chain of looks, and the start call told on two facts: kept across a going-on, for it is what judges one'],
   ['src/ws-handler.js', 'endedConvs', 'window', 'an ended session, by its own id'],
   ['src/ws-handler.js', 'attachedSessions', 'window', 'what one page shows'],
   ['server.js', 'activeSessions', 'window', 'the list of the live sessions itself'],
@@ -72,6 +73,7 @@ export const STORES = [
   ['src/exit-proxy.js', 'users bySession', 'window', "who dials through a machine's exit, and by which word: the window's own, its program keeps them"],
   ['src/server/boot-restore.js', 'metas alive remoteAlive programs unanswered reads late', 'window', "one start of VibeSpace: what its look at each window's socket found, and whose files are still being read"],
   ['src/server/browser-bindings.js', 'bySid', 'run', "the key of the browser the window's program was started with, as its record says it"],
+  ['src/server/browser-keeper.js', 'inputs', 'run', "a person's hand on the browser, by the browser's key: the browser stays with the program, and so does the hand on it", 'by hand'],
   ['src/server/usage-pool-engine.js', 'ids', 'released', "which windows wait for the reading of an account's limit: each of them is an armed continue", 'by hand'],
   ['src/server/usage-pool-engine.js', 'followers', 'chat', "a chat's press for a limit's early reset, waiting on another's"],
   ['src/server/usage-pool-engine.js', 'sids', 'run', "which runs an account's question is asked for"],
@@ -96,7 +98,7 @@ export const STORES = [
 /** GIVEN BACK BEFORE THE WINDOW GOES ON, kept under another key than the window's name, so by hand: [file, a word that stands there, what]. */
 export const RELEASED = [
   ['src/server/conversation-deliver.js', 'const unsettled = new Map()', 'deliveries nobody confirmed yet, by the conversation'],
-  ['src/server/conversation-ops.js', 'const endedPicks = new WeakMap()', "what an ended run of the window still owed: one entry a window, a second one takes the first one's place"],
+  ['src/server/conversation-ops.js', 'const endedPicks = new WeakMap()', 'what an ended run of the window, or a conversation it has left, still owed: one entry a conversation'],
   ['src/server/window-targets-engine.js', 'const leases = new Map()', 'the application windows it drives, by their handle'],
   ['src/server/vault-run-door.js', 'const requests = new Map()', "the vault's open questions, by their number, each with the window's name"],
   ['src/server/vault-paste-door.js', 'const open = new Map()', "the vault's open paste boxes, the same"],

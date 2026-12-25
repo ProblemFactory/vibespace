@@ -1089,6 +1089,7 @@ function registerWsHandler(wss, ctx) {
       // what the session held goes with it, then its row — after the answer (B-318f: a conversation NOT PROVEN GONE runs this at its later look)
       const finish = () => {
         try { if (session._accountId && accounts?.get?.(session._accountId)?.type === 'pooled') accounts.dropSessionPoolLink(session._accountId, data.sessionId, (f) => removeOffLoop(f, `${data.sessionId}: its pool link`)); } catch { }   // 主开发 r15881: its file off the loop too, the start's sweep takes one that stays
+        try { require('./server/window-standing.js').current().ended(data.sessionId, session); } catch { }   // row B-0848: a conversation it was not proven to have left is let go first
         try { require('./server/helper-asks').forget(session); } catch { } // lane S1 verify r1: a killed parent's helper asks wait for nobody — timers cleared, For-you items resolved
         try { require('./server/main-asks').forget(session); } catch { } // lane parked-ask-inbox: a killed conversation's own asks — items resolved
         // lane queued-is-not-woke round 3: the kill road removes the session BEFORE its pty exits (session-stdout's teardown never

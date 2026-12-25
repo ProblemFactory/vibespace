@@ -524,6 +524,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
     try { deliverRef?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
     noteRun(activeSessions, id, session, { stands: { sockName: session.sockName } });   // 主开发 r15027: what this run had, for the restart that names it (row B-89ee: its record stands, and the next start of the hub retires it once more)
+    try { require('./window-standing.js').current().ended(id, session); } catch { }   // row B-0848: a conversation this window was not proven to have left is let go (behind the note: what its start still owed it is that one's)
     broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: 'process_gone', ...(unsent ? { unsent } : {}) });
     try { require('./helper-asks').forget(session); } catch { }
     try { require('./main-asks').forget(session); } catch { }
@@ -672,6 +673,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
     try { deliverRef?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
     noteRun(activeSessions, id, session);   // 主开发 r15027: what this run had, for the respawn (or the restart) that names it
+    try { require('./window-standing.js').current().ended(id, session); } catch { }   // row B-0848: a conversation this window was not proven to have left is let go (behind the note, as above)
     broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}), ...(byItself ? { ended: byItself } : {}), ...(over ? { over } : {}), ...(mayRunMark ? { mayRun: { pid: Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0 ? mayRunMark.pid : null, why: mayRunMark.why === 'unread' ? 'unread' : 'no-birth', machine: session.hostName || session.host || null } } : {}) });
     try { require('./helper-asks').forget(session); } catch { } // lane S1 verify r1: a dead parent's helper asks wait for nobody — timers cleared, For-you items resolved
     try { require('./main-asks').forget(session); } catch { } // lane parked-ask-inbox: a dead conversation's own asks wait for nobody
@@ -1140,7 +1142,7 @@ function liveExtrasOf(sockName) {
   if (!s) return {};
   const pick = { host: s.host, hostName: s.hostName, keeperSid: s.keeperSid, dialDeviceId: s._dialDeviceId, bridgePort: s._bridgePort, dialReversePort: s._dialReversePort,
     modelLocked: s._modelLocked || undefined, lockedModel: s._lockedModel, lockedContext: s._lockedContext, spawnContext: s._spawnContext, agentToken: s.agentToken,
-    taskId: s._initialGroupId, taskIds: s._initialGroupIds && s._initialGroupIds.length ? s._initialGroupIds : undefined, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder || undefined, startOwes: s._birthBind, begunNot: s._begunNot, begunId: s._begunId, openedThere: s._openedThere, accountId: s._accountId,
+    taskId: s._initialGroupId, taskIds: s._initialGroupIds && s._initialGroupIds.length ? s._initialGroupIds : undefined, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder || undefined, startOwes: s._birthBind, begunNot: s._begunNot, begunId: s._begunId, openedThere: s._openedThere, nobody: s._nobody, nextWaits: s._nextWaits || undefined, startGave: s._startGave, startAs: s._startAs, accountId: s._accountId,
     billingHow: s._billingHow, oatRoad: s._oatRoad, oatGen: s._oatGen, heldPoolMember: s._heldPoolMember, poolPin: s._poolPin, worktree: s._worktree, worktreePath: s._worktreePath,
     valuesNotKnown: s._valuesNotKnown || undefined, argsLeftOut: s._argsLeftOut, startedByKey: s._startedByKey, savedAtStart: s._savedAtStart };   // r16359 / B-4492 / r15096 / B-a69b: what a restart of it reads
   return Object.fromEntries(Object.entries(pick).filter(([, v]) => v !== undefined && v !== null && v !== ''));

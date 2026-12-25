@@ -363,6 +363,9 @@ const NEEDS = Object.freeze([
   { id: 'start-tool-failed', need: 'a tool of the conversation (an MCP server, a plugin) failed to start or waits for a sign-in — said by what it is, beside the protocol row',
     match: /^The \{name\} plugin isn’t working: it failed to load when this conversation started\.$|^The \{name\} tool needs you to sign in before the agent can use it\.$|^The \{name\} tool isn’t connected: it failed when this conversation started, so the agent can’t use it\.$/,
     door: { none: 'the act is the agent CLI\'s own (its MCP / plugin configuration and its sign-in, which the CLI runs); VibeSpace starts none of these tools, so no door here could do it — the words name WHICH tool, the row beside them the CLI\'s own record' } },
+  { id: 'terminal-went-on', need: 'a terminal whose program runs a conversation that is not its own: groups, messages and the tools are off there (row B-0848) — the bar in that terminal says so, with its presses beside the words («Terminate and open», «Go to», «Restart»)',
+    match: /^This terminal now runs “\{name\}”, not the conversation it was opened for\.|^VibeSpace could not confirm that this new conversation began here\.|^VibeSpace cannot tell which conversation this terminal runs now/,
+    door: { present: { marker: /b\.dataset\.press = press; b\.textContent = labels\(press\);/, surfaces: ['src/lib/window-standing-view.js'], shape: { element: true, words: 'words.text' } } } },
 ]);
 /** The net's catches that state no need with a missing door — each with its reason. */
 const NOT_NEEDS = Object.freeze([

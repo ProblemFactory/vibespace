@@ -513,7 +513,10 @@ if (fs.existsSync('/proc/self')) {
   fs.mkdirSync(sessDir, { recursive: true });
   const lockWriter = spawn(nativeBin, ['-e', 'setTimeout(()=>{},60000)'], { cwd: os.tmpdir(), stdio: 'ignore' });
   const lockStale = spawn(process.execPath, ['-e', 'setTimeout(()=>{},60000)'], { cwd: os.tmpdir(), stdio: 'ignore' });
-  for (const p of [lockWriter, lockStale]) fs.writeFileSync(path.join(sessDir, `${p.pid}.json`), JSON.stringify({ pid: p.pid, sessionId: 'rid-live', cwd: dir, version: '2.1.226' }) + '\n');
+  // row B-0848: two more, both handed as programs of open terminals: one by its own number AND start, one by its number with another start
+  const lockOpen = spawn(nativeBin, ['-e', 'setTimeout(()=>{},60000)'], { cwd: os.tmpdir(), stdio: 'ignore' });
+  const lockReborn = spawn(nativeBin, ['-e', 'setTimeout(()=>{},60000)'], { cwd: os.tmpdir(), stdio: 'ignore' });
+  for (const p of [lockWriter, lockStale, lockOpen, lockReborn]) fs.writeFileSync(path.join(sessDir, `${p.pid}.json`), JSON.stringify({ pid: p.pid, sessionId: 'rid-live', cwd: dir, version: '2.1.226' }) + '\n');
 
   // A negative control is only meaningful once the scan can actually SEE the
   // holder: wait until every fixture really has the transcript open.
@@ -740,7 +743,9 @@ if (fs.existsSync('/proc/self')) {
   // BEHAVIOUR and a load-dependent timeout would make the release gate a coin
   // flip. (The batched scan itself measures ~3s at 3678 processes.)
   const scanStart = Date.now();
-  const out = execFileSync('sh', ['-c', writerSweepScript('rid-live', shq)], { encoding: 'utf8', timeout: 90000, env: { ...process.env, HOME: dir } });
+  const ticksOf = (pid) => require('../src/proc-identity.js').starttimeOf(pid);
+  const protectPids = [{ pid: lockOpen.pid, start: String(ticksOf(lockOpen.pid)) }, { pid: lockReborn.pid, start: String(Number(ticksOf(lockReborn.pid)) + 1) }];
+  const out = execFileSync('sh', ['-c', writerSweepScript('rid-live', shq, { protectPids })], { encoding: 'utf8', timeout: 90000, env: { ...process.env, HOME: dir } });
   const scanMs = Date.now() - scanStart;
   await new Promise((r) => setTimeout(r, 300));
   const alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
@@ -777,10 +782,20 @@ if (fs.existsSync('/proc/self')) {
   }
   ok(gateOf(swept.includes(lockWriter.pid)) && !alive(lockWriter.pid), 'LOCK-FILE leg: a claude named by its own ~/.claude/sessions/<pid>.json is swept even though it holds no fd (the leg that reaches a REAL live claude)', { swept });
   ok(!swept.includes(lockStale.pid) && verdictOf(alive(lockStale.pid)), 'LOCK-FILE leg: a STALE lock file whose pid was reused by something that is not claude kills nothing', { swept });
+  // row B-0848: no start of any kind ends a program that lives and whose end nobody asked for
+  ok(gateOf(alive(lockOpen.pid)) && !swept.includes(lockOpen.pid) && new RegExp(`^REFUSED:${lockOpen.pid}:in-terminal$`, 'm').test(out),
+    'OPEN TERMINAL: the program of an open terminal that runs this conversation is not signalled, and is said by its number', { swept, out: out.slice(0, 600) });
+  ok(gateOf(swept.includes(lockReborn.pid)) && !alive(lockReborn.pid),
+    'OPEN TERMINAL: the same number with ANOTHER start is not that program, and is swept as before (the control: the list is read by number and start)', { swept });
+  // …and where the programs of the open terminals could not be read (null), the same sweep signals none it finds: each is said, and the start is refused by it (scripts/test-window-goes-on.mjs ⑨)
+  const blind = execFileSync('sh', ['-c', writerSweepScript('rid-live', shq, { protectPids: null })], { encoding: 'utf8', timeout: 90000, env: { ...process.env, HOME: dir } });
+  await new Promise((r) => setTimeout(r, 300));
+  ok(gateOf(alive(lockOpen.pid)) && parseSwept(blind).length === 0 && new RegExp(`^REFUSED:${lockOpen.pid}:terminals-unread$`, 'm').test(blind),
+    'OPEN TERMINALS UNREAD: the program that runs this conversation is not signalled, whichever it is, and is said by its number', { out: blind.slice(0, 600) });
   console.log(`  · fd scan + sweep wall time: ${scanMs}ms over ${execFileSync('sh', ['-c', 'ls -d /proc/[0-9]* 2>/dev/null | wc -l'], { encoding: 'utf8' }).trim()} processes`);
   fs.closeSync(selfFd);
   process.off('SIGTERM', onTerm);
-  for (const h of [...holders.map((h) => h.p), rTail, lockWriter, lockStale, ...versFixtures.map(([, p]) => p), ...delFixtures.map(([, p]) => p), ...nlFixtures.map(([, p]) => p), ...capFixtures.map(([, p]) => p)]) { try { h.kill('SIGKILL'); } catch {} }
+  for (const h of [...holders.map((h) => h.p), rTail, lockWriter, lockStale, lockOpen, lockReborn, ...versFixtures.map(([, p]) => p), ...delFixtures.map(([, p]) => p), ...nlFixtures.map(([, p]) => p), ...capFixtures.map(([, p]) => p)]) { try { h.kill('SIGKILL'); } catch {} }
   fs.rmSync(dir, { recursive: true, force: true });
 } else { console.log('  · SKIP the live fd-scan leg: /proc absent'); }
 
@@ -1116,7 +1131,7 @@ if (fs.existsSync('/proc/self')) {
   const sites = src.split('\n').filter((l) => /await sweepWriters\(/.test(l));
   ok(sites.length >= 3 && verdictOf(sites.every((l) => /\.\.\.sweepOpts\(/.test(l))), `every sweep call site passes the backend + protect list via sweepOpts (${sites.length})`);
   const rstore = fs.readFileSync(new URL('../src/resume-store.js', import.meta.url), 'utf8');
-  ok(gateOf(/const sweepOpts = \(hostId\) => writerSweepOpts\(backend, activeSessions, hostId, \{ ends: data\.endHeld \}\);/.test(src)) && verdictOf(/\(es\.backend \|\| 'claude'\) === backend && \(es\.host \|\| null\) === \(hostId \|\| null\)/.test(rstore)), 'protect list = live sessions of the SAME harness on the TARGET machine (resume-store.writerSweepOpts)');
+  ok(gateOf(/const sweepOpts = \(hostId\) => \(\{ \.\.\.writerSweepOpts\(backend, activeSessions, hostId, \{ ends: data\.endHeld \}\), \.\.\.\(hostId \? \{\} : \{ protectPids: STANDING\.current\(\)\.witnesses\(\) \}\) \}\);/.test(src)) && verdictOf(/\(es\.backend \|\| 'claude'\) === backend && \(es\.host \|\| null\) === \(hostId \|\| null\)/.test(rstore)), 'protect list = live sessions of the SAME harness on the TARGET machine (resume-store.writerSweepOpts), and on this machine the programs of the open Claude terminals (row B-0848)');
   ok(!/backend === '(claude|codex)'/.test(fs.readFileSync(new URL('../src/writer-sweep.js', import.meta.url), 'utf8')) && !/=== '(claude|codex)'/.test(rstore), 'writer-sweep.js / resume-store.js carry no harness id branch (dc-harness-store)');
   ok(verdictOf(/&& hasWriterSweep\(backend\) && \/\^\[\\w-\]\+\$\/\.test\(data\.resumeId\) && hosts\)/.test(src)), 'the LOCAL sweep gate admits every harness that declares store.writerSweep (codex included)');
   const client = fs.readFileSync(new URL('../src/lib/session-lifecycle.js', import.meta.url), 'utf8');

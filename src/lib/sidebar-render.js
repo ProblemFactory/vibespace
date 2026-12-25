@@ -217,6 +217,7 @@ export function installSidebarRender(SidebarClass) {
       showCwd: !!opts.showCwd, // task board: show each session's cwd on row 2
       startLine: opts.group ? this._startLineOf(this._taskById(opts.group), s) : null, // row B-16eb: how its start in this group stands, where there is something to say
       onStartAdd: () => this._taskBind(opts.group, s),
+      ...((line) => ({ standLine: line, onStandPress: () => this.app._standPress?.(s, line) }))(this.app._standLineOf?.(s) || null),   // row B-0848: a terminal whose program went on, the conversation it runs, and the one it left
     });
     // lane foryou-honest (P2-4 — the owner's B): «needs you · N · <the newest question>» when the conversation holds open
     // For-you items (user-todos-panel.js app.sessionAsks — the row marks, the For-you window answers)

@@ -40,6 +40,7 @@ import { MENU_EMPTY } from '../model-providers.js'; // PURE: the one line an emp
 import { installPluginsUI } from './plugins-ui.js';
 import { installUsageMeter } from './usage-meter.js';
 import { installSessionLifecycle } from './session-lifecycle.js';
+import { installWindowStanding } from './window-standing-view.js'; // row B-0848: a terminal whose program went on with another conversation
 import { installSetupFlows } from './setup-flows.js';
 import { MobileNav } from './mobile-nav.js';
 import { installMobileBack } from './mobile-back.js'; // lane mobile-back-guard: the phone's back gesture closes the open panel first
@@ -3451,6 +3452,7 @@ installPluginsUI(App);
 
 installUsageMeter(App);
 installSessionLifecycle(App);
+installWindowStanding(App);
 installSetupFlows(App);
 installBrowserProfilePicker(App);
 installBrowserTakeovers(App);

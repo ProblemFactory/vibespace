@@ -47,9 +47,9 @@ const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4
 const crypto = require('crypto');
 const { capsOf } = require('../backend-caps');
 const SPEC = require('../conversation-spec.js');
-const { birthBindVerdict, birthBindWithout, sameConversation, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
+const { birthBindVerdict, birthBindOwed, birthBindWithout, sameConversation, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
 const { liveForkPending, waitingForkOf, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, transcriptBegan } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
-const { runValuesOf, paidBy, savedByHub, savedMoved } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
+const { runValuesOf, keptRunValues, leftPicksOf, paidBy, savedByHub, savedMoved } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 /** An error in a journal line: its CODE, else its class NAME, else «error» — never its message (a store's error names its file). Bound to a name before the line is written: a caught error handed on inside a journal call counts as printed (test-journal-names, r14812). */
 const errWord = (e) => (e && (e.code || e.name)) || 'error';
@@ -422,10 +422,10 @@ function opsOver(getDeps) {
     const active = D().activeSessions, save = D().savePicks;
     if (!active || typeof active.entries !== 'function' || typeof save !== 'function') return 0;
     const rows = [], due = [], ended = endedOwing(active);
-    const lost = [], take = (id, s, whose) => { const pays = PICKS.paysOf(s, whose), v = PICKS.landingOf(s, pays), key = v ? ownKeyOf(s) : null; if (key && (!only || key === only)) { due.push(s); lost.push([id, s.endedRun ? 'ended' : whose === 'older' ? whose : 'cannot-tell', PICKS.droppedOf(s, pays)]); rows.push({ key, ...v }); } };
+    const lost = [], take = (id, s, whose) => { const pays = PICKS.paysOf(s, whose), v = PICKS.landingOf(s, pays), key = v ? ownKeyOf(s) : null; if (key && (!only || key === only)) { due.push(s); lost.push([id, s.endedRun && !/\|start$/.test(id) ? 'ended' : whose === 'older' ? whose : 'cannot-tell', PICKS.droppedOf(s, pays)]); rows.push({ key, ...v, ...(s.noted ? { noted: s.noted } : {}) }); } };
     for (const s of [...ended.values()]) { if (s.letGo) { ended.delete(s.endedRun); keepPicks(s, { ...PICKS.SAVED }); } else take(s.endedRun, s, s.whose); }   // (let go and said as it ended: its record, where one stands, says so too)
     for (const [id, s] of active.entries()) {
-      if (!s || s._metaUnread || !PICKS.owes(s)) continue;   // (a record the hub could not read yet says nothing: its own read brings it)
+      if (!s || s._metaUnread || s._nobody || s._nextWaits || !PICKS.owes(s)) continue;   // (row B-0848: a window that is nobody pays nothing, nor does an own next conversation nobody has spoken to yet · a record the hub could not read yet says nothing: its own read brings it)
       if (only && ownKeyOf(s) !== only) continue;
       const whose = begunWord(s);
       if (PICKS.paysOf(s, whose) === 'nothing') { saidDropped(id, 'older', PICKS.droppedOf(s, 'nothing')); keepPicks(s, { ...PICKS.SAVED }); continue; }
@@ -456,16 +456,17 @@ function opsOver(getDeps) {
     Promise.resolve().then(landed).then((ok) => ok !== false, () => false).then((ok) => { asking = false; if (ok) { mark(); askLanded(); } });
   }
   /** WHAT A PERSON SAVED WITH IT GOES ON WITH A CONVERSATION THAT GOES ON UNDER ANOTHER ID (row B-ea64; the rule is PURE src/stated-picks.js savedInto): `from`, `to` = its two ids. What is already
-   *  saved with the new one stands, so this comes AFTER what the old one still owes and BEFORE what the new one does: a start's own pick fills what is empty then, a change by hand goes over it. A list that takes
+   *  saved with the new one stands, so this comes AFTER what the old one still owes and BEFORE what the new one does: a start's own pick fills what is empty then, a change by hand goes over it. `next`: the next conversation
+   *  of a terminal, whose pinned pool account is the window's own (firstPrompt), never what is saved with the one before. A list that takes
    *  nothing now: owed in this hub's memory, in order, whoever holds the new id by then, and carried in the turn its hold lifts (settlePicks), dated by the change (`at`): what a
    *  page pressed for the new one meanwhile is the newer act → {n, config}, or null: owed. `pays`: the account this run was started on, as it stood at the change: no other one goes along (savedInto) */
   const carries = [], paysNow = (s) => { const v = runValuesOf(s); return !v ? null : v.accountId || (v.accountOnly ? null : 'subscription'); };
-  function savedGoesOn(s, from, to, { settingsOnly = false, late = false, at = Date.now(), pays = paysNow(s) } = {}) {
+  function savedGoesOn(s, from, to, { settingsOnly = false, next = false, late = false, at = Date.now(), pays = paysNow(s) } = {}) {
     const carry = D().carrySaved, keyed = (id) => `${s.backend || 'claude'}:${id}`, none = { n: null, config: {} }; if (!from || !to || from === to || typeof carry !== 'function') return none;
     const shows = (o) => [o.claudeSessionId, o.backendSessionId].includes(to), active = D().activeSessions;
     if (!late) for (const o of active?.values?.() || []) if (o && o !== s && !liveForkPending(o) && shows(o)) return none;   // (another window's conversation: its own settings are its own. A fork that has not sent its first message shows its source's id, and is none: as the hook's verdict has it, row B-3a0a)
     landPicks(keyed(from));
-    const how = { settingsOnly, at, pays }, r = carry(keyed(from), keyed(to), how);
+    const how = { settingsOnly, next, at, pays }, r = carry(keyed(from), keyed(to), { ...how, ...(next ? { without: ['poolPin'] } : {}) });
     if (!r) {
       if (!late) { carries.push([s, from, to, how]); if (carries.length > RUNS_KEPT) { const [o, was, is] = carries.shift(); console.warn(`[picks] ${o.backend || 'claude'}:${is}: what was saved with it under its earlier id ${was} is not carried — too_many_waiting`); } }
       return null;
@@ -568,7 +569,7 @@ function opsOver(getDeps) {
     try { settleTakenOut(active); } catch (err) { console.warn(`[tasks] who was taken out of a Task Group before it had an id did not follow yet (${(err && err.code) || 'an error'})`); }
     for (const [id, s] of active.entries()) {
       if (s && !s._birthBind) firstShown(id, s);
-      if (!s || !s._birthBind) continue;
+      if (!s || !s._birthBind || s._nobody || s._nextWaits) continue;   // (row B-0848: a window that is nobody is paid nothing and spends nothing of what is owed; an own next conversation is paid at its first prompt)
       const v = birthBindVerdict(s, { forkPending: require('../claude-lock-capture.js').liveForkPending(s) });   // 主开发 r15201: a Codex fork keeps the raw flag for life — its adoption is read, never the flag
       if (!v.bind) continue;
       // row B-16eb: ONLY WHAT THIS START BEGAN JOINS. Not known now: the add waits, the start counts meanwhile, and it is asked on a clock of its own. An older one a person brought back in the
@@ -641,7 +642,7 @@ function opsOver(getDeps) {
     }
     for (const [id, s] of active.entries()) {
       const gone = Array.isArray(s._letGoThreads) ? s._letGoThreads[s._letGoThreads.length - 1] : null;
-      if (!gone || liveForkPending(s)) continue;
+      if (!gone || liveForkPending(s) || s._nobody || s._nextWaits) continue;   // (row B-0848: a window that is nobody carries nothing on, nor does a next conversation before its first prompt)
       const own = s.backendSessionId || s.claudeSessionId, key = own ? `${s.backend || 'claude'}:${own}` : `webui:${id}`;
       if (LEFT_FOLLOWED.get(s) === key) continue;
       if (own !== gone) tasks.leftFollows(`${s.backend || 'claude'}:${gone}`, key, s._letGoAt, { byPress: s._letGoOlder === true });   // …of a thread that was older than the window: what somebody pressed, never the mark that says it was older
@@ -899,9 +900,54 @@ function opsOver(getDeps) {
     const p = settleBegun(id, s, { now: true }), ask = BEGUN_ASKS.get(s);
     return ask && !ask.again ? p : null;
   }
+  // ── A TERMINAL'S OWN PROGRAM GOES ON WITH ANOTHER CONVERSATION (row B-0848, step one; src/server/window-standing.js is the one caller of the three below) ──
+  /** …WHAT THE ONE THAT IS LEFT RAN ON GOES INTO ITS OWN SAVED SETTINGS, the empty fields alone (its account, and a name that was given to it): what a kept record hands a resume (resume-continuity
+   *  leftPicksOf, the one function of both), written now, since the window's record goes on with the window. What a person saved stands. A list that takes nothing now leaves it owed, in this hub's memory
+   *  alone, as for an ended run (settlePicks lands those first) → true: written, or nothing to write */
+  function savePicksLeft(id, s, cid) {
+    const row = leftPicksOf(s), key = `${s.backend || 'claude'}:${cid}`, noted = s._savedAtStart && s._savedAtStart.id === cid ? s._savedAtStart : null; if (!cid || !row) return true;   // (`noted`: an account taken away from it since stays that, row B-ea64)
+    const save = D().savePicks; let n = null;
+    try { n = typeof save === 'function' ? save([{ key, ...row, ...(noted ? { noted } : {}) }]) : null; } catch (e) { const cause = errWord(e); console.warn(`[picks] ${id}: what the conversation it left ran on was not saved, it stays owed: ${cause}`); }
+    if (n !== null) return true;
+    let owing = endedPicks.get(D().activeSessions); if (!owing) endedPicks.set(D().activeSessions, owing = new Map());
+    const of = `${id}|${cid}`, { config, name } = row; owing.set(of, { endedRun: of, whose: 'own', mode: s.mode, backend: s.backend, claudeSessionId: cid, backendSessionId: cid, noted, _effort: '', _picks: { ...config, ...(name ? { name } : {}) } });
+    if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value);
+    return false;
+  }
+  /** …and what its start still owes it goes to it before that, as of a run that ended (a branch's mode and what narrows its tools, where the list took nothing yet or whose conversation it is was still asked): the window owes the next one what its start gave, anew */
+  function owedLeft(id, s, cid) {
+    const p = s._picks || {}; if (!p.permission && !p.tools && !Array.isArray(p.over)) return;   // (its account and the name its start gave: savePicksLeft)
+    const note = noteOwed(D().activeSessions, `${id}|${cid}|start`, s); if (!note) return;
+    const lands = PICKS.landingOf(note, PICKS.paysOf(note, note.whose)); if (lands && lands.config.permission) s._savedAtStart = savedByHub(s._savedAtStart, cid, { permission: lands.config.permission });   // (…written by the hub, no pick made since this run began, whenever it lands: its program may come back to it, and a Restart compares then. This window shows no id now, so the landing does not find it: noteSaved)
+    landPicks(`${s.backend || 'claude'}:${cid}`);
+  }
+  /** …AND ONE THAT BEGAN IN THIS WINDOW IS ITS OWN (THE ONE WRITER of `_begunId` stays this file): proven by who calls, so nobody is asked again. What the start gave, its Task Groups and what was stated in its
+   *  form, is owed to it as it was to the first, and paid at its first prompt (firstPrompt): one that is left empty is in no group and has no name. → the fields its record takes */
+  function beginsHere(s, cid) {
+    const owed = birthBindOwed(s);   // (asked while the window has no id: the groups of its start, and whose place in them it takes)
+    s.claudeSessionId = cid; s.backendSessionId = cid;
+    require('./sent-record.js').adoptFor(s);
+    s._begunId = cid; s._begunNot = null; s._birthBind = owed; s._nextWaits = true;
+    s._picks = s._startGave && Object.keys(s._startGave).length ? { ...s._startGave } : { ...PICKS.SAVED };
+    return { claudeSessionId: cid, backendSessionId: cid, begunId: cid, begunNot: null, startOwes: owed, picks: s._picks, nextWaits: true };
+  }
+  /** row B-ea64: …and what a person saved for how the one before it runs is saved with it (`from`: window-standing `gives`, in the next one's note as `takes` since it began): at its first prompt, or where one
+   *  nobody had spoken to yet is started again (src/ws-create.js, whoever asks): that start pays the groups at once too */
+  function takesSaved(id, s, from) { try { savedGoesOn(s, from, ownIdOf(s), { settingsOnly: true, next: true }); } catch (err) { console.warn(`[picks] ${id}: the saved settings did not go on with its next conversation (${(err && err.code) || 'an error'})`); } }
+  /** …paid: the first prompt of an own next conversation was heard → true once */
+  function firstPrompt(id, s) {
+    if (!s || !s._nextWaits) return false;
+    s._nextWaits = false;
+    const { takes = null, ...note } = s._savedAtStart || {}, from = takes && note.id === ownIdOf(s) ? takes : null; if (takes) s._savedAtStart = note;   // (named once: what is left there is what is saved with it)
+    try { if (s.sockName && typeof D().keepStart === 'function') D().keepStart(s, { nextWaits: false, ...(takes ? { savedAtStart: note } : {}) }, id); } catch (err) { console.warn(`[tasks] ${id}: that its next conversation was spoken to is not in its record (${(err && err.code) || 'an error'}); a restart waits for the next prompt`); }
+    try { const key = s._poolPin && s._poolPin.memberId ? ownKeyOf(s) : null; if (key && typeof D().savePicks === 'function') D().savePicks([{ key, config: {}, pin: s._poolPin }]); } catch (err) { console.warn(`[picks] ${id}: its pinned pool account is not in the settings of its next conversation (${(err && err.code) || 'an error'}); this run keeps it`); }
+    if (from) takesSaved(id, s, from);
+    try { settleBirthGroups(); } catch (err) { console.warn(`[tasks] ${id}: what its start gave was not settled at its first prompt (${(err && err.code) || 'an error'}); the next change of the session list settles it`); }
+    return true;
+  }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { savedGoesOn, beforePlan, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, savedWith, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { savedGoesOn, beforePlan, takesSaved, savePicksLeft, owedLeft, beginsHere, firstPrompt, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, savedWith, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */
@@ -1281,7 +1327,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const ran = q.joined ? { joined: true } : mode.mode ? { permission: mode.mode } : {};   // (joined to a start another asker put in the line: that one's mode, not told here — and said so)
       if (q.position > 0) return { ok: true, queued: true, position: q.position, next: `conversations status ${d.sessionKey} answers once it runs; asking again keeps its place`, ...ran, ...base };
       const r = await q.result;
-      if (!r || !r.ok) return { ok: false, code: r && ['permission_not_allowed', require('../resume-line.js').STILL_RUNS].includes(r.code) ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
+      if (!r || !r.ok) return { ok: false, code: r && ['permission_not_allowed', 'resume-in-terminal', require('../resume-line.js').STILL_RUNS].includes(r.code) ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
       return { ok: true, sessionId: r.sessionId, ...(r.already ? { already: true, ...(q.joined ? { joined: true } : {}) } : q.joined || !r.permission ? ran : { permission: r.permission }), ...base };   // (already: a page's start, or a person's in flight — the mode is that one's, not told here)
     },
     // B-2083 unit A (主开发 r5167 / r5180): set or clear the target's POOL PIN through the person's pin road's ONE writer (the `pin` its
@@ -1368,7 +1414,7 @@ const endedRuns = new WeakMap();   // activeSessions → Map(webui id → runVal
 const endedPicks = new WeakMap();   // activeSessions → Map(webui id → the few facts settlePicks reads)
 const endedOwing = (activeSessions) => (activeSessions && endedPicks.get(activeSessions)) || new Map();
 /** a start's pick that is let go is said (主开发 r16791): one journal line a window, by its code, the kinds of pick alone and never a value */
-function saidDropped(id, code, kinds) { if (kinds.length) console.warn(PICKS.droppedLine(id, code, kinds)); }
+function saidDropped(id, code, kinds) { if (kinds.length) console.warn(PICKS.droppedLine(String(id).split('|')[0], code, kinds)); }   // (`window|conversation`: what a conversation that was left is owed, owedLeft: the window is named)
 const keepsConversations = (backend) => { try { return !!require('../harnesses').harnessOf(backend || 'claude').store; } catch { return false; } };
 /** what it had, as a restart is handed it. A fork that still waits for its first message shows its SOURCE's id: a restart that names both would be the source's, and what the fork's start owes its Task Groups is no debt of that one */
 const valuesOf = (session) => { const v = runValuesOf(session); return v && v.owes && liveForkPending(session) ? { ...v, owes: null } : v; };
@@ -1400,23 +1446,27 @@ function noteRun(activeSessions, id, session, { stands = null } = {}) {   // sta
   const v = valuesOf(session); if (!v) return;
   let runs = endedRuns.get(activeSessions);
   if (!runs) endedRuns.set(activeSessions, runs = new Map());
-  runs.delete(id); runs.set(id, v);
+  runs.delete(id); runs.set(id, session._startAs ? { ...v, startAs: session._startAs } : v);
   if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value);
   noteOwed(activeSessions, id, session, { stands });
 }
+/** A TERMINAL THAT IS NOBODY (row B-0848) owes what its start gave to the conversation it held, until that one is proven left: it is read as the terminal of that one, whose beginning is judged as ever */
+const heldAs = (s) => { const n = s._nobody; return n && !n.left && n.was ? { ...s, claudeSessionId: n.was, backendSessionId: n.was, _nobody: null } : s; };
 /** …and what it owed, alone: asked at each end above, and of a run found dead at the hub's start. `sure` = only where the whole of it is known to be for the conversation it showed: anything else stays with its record,
  *  whose window may still come back. `stands` = where a record of that run stands after this end, which a later start of the hub reads again ({sockName} | {orphan}, src/server/boot-restore.js `keepPicks`): it says that
  *  nothing is owed any more once that is so, or that start would lay the same picks again, over one a person made since. → the note of what was taken over here (it lands with the next settlePicks), or, with `stands`, of what was
  *  let go and said; else null */
+
 function noteOwed(activeSessions, id, session, { sure = false, stands = null } = {}) {
-  if (!PICKS.owes(session) || (sure && !(addressableId(session) && PICKS.paysOf(session, begunWord(session)) === 'all'))) return null;
+  if (session._nextWaits) { session._picks = { ...PICKS.SAVED }; return null; }   // (row B-0848: its window ended before anybody spoke to this next conversation: it is left empty, under no name)
+  const held = heldAs(session); if (!PICKS.owes(session) || (sure && !(addressableId(held) && PICKS.paysOf(held, begunWord(held)) === 'all'))) return null;
   let owing = endedPicks.get(activeSessions);
   if (!owing) endedPicks.set(activeSessions, owing = new Map());
-  const take = (more) => { const note = { endedRun: id, claudeSessionId: session.claudeSessionId || null, backendSessionId: session.backendSessionId || null, _savedAtStart: session._savedAtStart || null, _webuiId: id, ...stands, ...more }; owing.delete(id); owing.set(id, note); session._picks = { ...PICKS.SAVED }; if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value); return note; };   // (its end is noted by more than one body: owed once)
+  const take = (more) => { const note = { endedRun: id, claudeSessionId: held.claudeSessionId || null, backendSessionId: held.backendSessionId || null, _savedAtStart: session._savedAtStart || null, _webuiId: id, ...stands, ...more }; owing.delete(id); owing.set(id, note); session._picks = { ...PICKS.SAVED }; if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value); return note; };   // (its end is noted by more than one body: owed once)
   const letGo = (code) => { saidDropped(id, code, PICKS.droppedOf(session, 'nothing')); if (stands) return take({ letGo: true }); session._picks = { ...PICKS.SAVED }; return null; };
   // (a terminal whose id the hub never read, as on a machine whose session files it does not watch for one, may have had a conversation all the same: what was picked for it is gone, and said. A chat names its id with its first turn: none, no conversation; a plain shell never has one)
-  if (!(session.claudeSessionId || session.backendSessionId) || require('../claude-lock-capture.js').liveForkPending(session)) return session.mode === 'terminal' && keepsConversations(session.backend) ? letGo('no-id') : null;
-  const word = begunWord(session), whose = word === 'asking' ? 'cannot' : word;
+  if (!(held.claudeSessionId || held.backendSessionId) || require('../claude-lock-capture.js').liveForkPending(session)) return session.mode === 'terminal' && keepsConversations(session.backend) ? letGo('no-id') : null;
+  const word = begunWord(held), whose = word === 'asking' ? 'cannot' : word;
   return PICKS.paysOf(session, whose) === 'nothing' ? letGo('older') : take({ whose, mode: session.mode, backend: session.backend, _effort: session._effort, _picks: session._picks });
 }
 /** …AND GIVEN BACK where that run's window comes back (row B-89ee): what is not laid yet is its session's to owe again, as its record says, and the note ends. Owed by the note alone, a change by hand would take the place of what
@@ -1427,6 +1477,13 @@ function runOf(activeSessions, id) {
   if (!activeSessions || typeof id !== 'string' || !id) return null;
   const live = activeSessions.get(id);
   return (live && valuesOf(live)) || endedRuns.get(activeSessions)?.get(id) || null;
+}
+/** WHOSE SETTINGS A CONVERSATION WAS TO TAKE that nobody had spoken to when its last run ended (rows B-ea64, B-0848; window-standing `gives`): by the newest run of it this hub noted, else by its kept
+ *  record → {from: that conversation's id, paid: the account that run was on, 'subscription' = this machine's own login, '' = not known}, or null: none, or it was spoken to since */
+async function takesOf(activeSessions, backend, cid) {
+  let run = [...(endedRuns.get(activeSessions)?.values() || [])].filter((v) => v.backend === backend && v.ids.includes(cid)).pop() || null, note = run ? run.saved : null;
+  if (!run) try { const m = (await require('./boot-restore.js').keptRecordOf(`${backend}:${cid}`))?.meta || null; note = (m && m.savedAtStart) || null; run = note ? keptRunValues(m, { id: m.webuiSessionId, at: Number(m.createdAt) || 0 }).run : null; } catch (e) { const cause = errWord(e); console.warn(`[session] ${backend}:${cid}: whose settings it was to take is not known, its record could not be read — ${cause}`); }
+  return note && note.id === cid && typeof note.takes === 'string' && note.takes ? { from: note.takes, paid: run ? run.accountId || 'subscription' : '' } : null;
 }
 /** WHOSE ACCOUNT A RUN IS ON THAT STILL STANDS ON ANOTHER MACHINE while no window of this hub shows it (row B-8604, 主开发 r16968): this hub's own word for THAT run by its id, the note
  *  above, its kept record, or the one a start of the hub kept as an orphan (boot-restore keptRunOf, leftRunOf) → an account's id, 'subscription' = that machine's own login, '' = not known (src/resume-continuity.js paidBy). Never what is
@@ -1453,6 +1510,9 @@ async function startLeft(activeSessions, id, { backend, conversationId }) {
   return says(kept) || (!kept.run && says(await BOOT.leftRunOf(id)));
 }
 
+/** …and how the window `id` was started, as its create asked it (row B-0848; src/window-standing.js startAs), or null: not known */
+function startAsOf(activeSessions, id) { const live = activeSessions && activeSessions.get(id); return (live && live._startAs) || endedRuns.get(activeSessions)?.get(id)?.startAs || null; }
+
 /** DID A KEY OPEN IT (主开发 r16359): the run `id`, or the conversation it ran: the automation engine's own rows, asked by a restart whose run's note does not say → true | false |
  *  null: they cannot be read (or nobody answers for them yet) */
 function keyOpened(id, conversationId) {
@@ -1461,6 +1521,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, noteOwed, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, keyOpened,
+  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, noteOwed, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, keyOpened,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

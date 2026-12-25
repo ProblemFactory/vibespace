@@ -20,8 +20,15 @@ const { CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG } = require('./claude-transport');
 // this machine a window's program stands in no record; the mark is read from /proc).
 // A program that came to this conversation by itself was started on another one, or
 // on none: that is its writer, whatever window it is in.
-function claudeWriterSweep(rid, shq, { otherSids = [] } = {}) {
+// `protectPids` (row B-0848): the programs of this machine's open Claude terminals, by number and start. A person may have brought this very conversation back INSIDE one
+// of them: its program lives and nobody asked for its end, so it is never signalled. It is said (REFUSED:<pid>:in-terminal), and the start is refused by name. Asked before
+// the fork's arguments: a terminal that waits as a fork of it was met before the sweep (`resume-fork-waits`), so one found here has come back to it. A copy is passed over first.
+// null = which programs those are could not be read: none found by the file or the lock is signalled, each that runs this conversation is said (REFUSED:<pid>:terminals-unread), and the start is refused.
+function claudeWriterSweep(rid, shq, { otherSids = [], protectPids = [] } = {}) {
   const others = otherSids.map((s) => String(s)).filter((s) => /^[\w-]+$/.test(s)).join(' ');
+  const held = (protectPids || []).filter((p) => p && Number.isSafeInteger(p.pid) && p.pid > 1 && /^\d{1,20}$/.test(String(p.start))).map((p) => `${p.pid}:${p.start}`).join(' ');
+  const COPY = '  case $(vs_args_say "$1") in resume) vs_marked_other "$1" && return 0;; esac\n';
+  const guard = protectPids === null ? `${COPY}  echo "REFUSED:$1:terminals-unread"; return 0\n` : held ? `${COPY}  at=$(sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20)\n  case " ${held} " in *" $1:$at "*) echo "REFUSED:$1:in-terminal"; return 0;; esac\n` : '';
   return `RID=${shq(rid)}
 OTHERS=${shq(others)}
 # writer sweep (VS_WRITER_SWEEP), portable: /proc fd scan on Linux; lsof on
@@ -63,7 +70,7 @@ vs_spared() { vs_rec_forks "$1" "$RID" || { vs_others_run "$1" && vs_rec_names "
 vs_claude_kill() {
   vs_is_cli "$1" claude || return 0
   vs_spared_run "$1" claude && return 0
-  case $(vs_args_say "$1") in fork) return 0;; resume) vs_marked_other "$1" && return 0;; esac
+${guard}  case $(vs_args_say "$1") in fork) return 0;; resume) vs_marked_other "$1" && return 0;; esac
   kill -TERM "$1" 2>/dev/null && echo "SWEPT:$1"
 }
 if [ -d /proc/1 ] || [ -d /proc/self ]; then

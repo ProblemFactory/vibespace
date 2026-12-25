@@ -15,6 +15,7 @@ const MANAGED = require('./managed-claude-settings.js'); // lane lg-providers (�
 const BILLPICK = require('./billing-pick.js'); // unit «billing pick alive»: a subscription pick sets the machine's key helper aside (PURE)
 const { ensureGitIdentity } = require('./server/git-identity.js');   // lane door-day-one-landing: git's name / email default from the sign-in's account
 const { MessageManager } = require('./message-manager');
+const WINDOWS = require('./window-standing.js'), STANDING = require('./server/window-standing.js');   // row B-0848: which conversation an open Claude terminal runs now (PURE; and the hub's one that asks)
 const { capsOf, worktreeRefusal, worktreeSpawnArgs, toolAllowlistArgs, forkMinterOfSession } = require('./backend-caps');
 const { spawnGroupIds } = require('./new-session-spec'); // PURE (lane new-session-form): the Task Groups a new session joins, in selection order
 const { get: harnessOf, rewindFilesRoad } = require('./harnesses'); // S9: store-side fork (opencode serve) before the spawn · B-437e U1: the files road
@@ -37,6 +38,9 @@ const { lockCaptureWanted, captureLockId, captureForkProof, armLockCapture, adop
 const { readPpid } = require('./cli-identity');
 const { resumeSpawnPick, applyOriginHint, continuityLogLine } = require('./resume-continuity');
 const { restartCarry, restartLine, savedAtStart } = require('./resume-continuity');   // 主开发 r15027: what a restart carries of the run it ended (r15096: what was saved with the conversation as a run began)
+const { takenStart } = require('./resume-continuity');   // rows B-ea64 / B-0848: how a conversation nobody had spoken to yet starts, below
+/** …what it lays goes through this create's own door for a frame's: a model that is no model's id is dropped, and the default spawns */
+const onlyModels = (d) => { for (const k of ['model', 'lockModel']) if (d[k]) d[k] = require('./model-providers.js').namedModel(d[k]) || undefined; return d; };
 const { startGoesOn } = require('./task-membership.js');   // PURE: what a start still owes its Task Groups goes on with a restart (row B-16eb)
 const STATED = require('./stated-picks.js');   // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 const { openOpencodePty } = require('./server/opencode-pty-bridge'); // S9 remainder (c): a serve-owned pty as a normal terminal session
@@ -299,6 +303,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: `Unknown backend "${backend}".` })); // the request named (r4 N2)
             break;
           }
+          // row B-0848: A PERSON'S RESTART OF A TERMINAL THAT IS NOBODY (`startsOver`: the window it ended) begins a NEW conversation there: what that window was started with goes over what the page filled in; a hub
+          // that holds no note of it (restarted in between) takes the page's
+          let overLeft = false;   // (…and started without the instance's arguments that name a mode, as that window was: row B-4492)
+          if (data.startsOver && !data.resume && !data.fork && !data.keeperSid) { const as = require('./server/conversation-ops.js').startAsOf(activeSessions, String(data.startsOver)); if (as) { Object.assign(data, WINDOWS.startOver(as)); overLeft = as.argsLeft === true; } console.log(`[create] a restart of ${String(data.startsOver).slice(0, 60)} begins a new conversation ${as ? 'with what that window was started with' : 'with the page\'s own values (how that window was started is not known)'}`); }
           // THE SAME DOOR as set-model (lane fable-52-cli-321 r6, model-providers namedModel), ONE behavior with the client's road
           // (round 14): a saved model or lock target that is no model id is DROPPED — the conversation starts on its default (the client
           // says so in one line before it sends; an older bundle's frame starts the same way) — never a resume on the model a door refused
@@ -317,7 +325,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // session's app-server (the 2.284.4 class). Live sessions are the
           // resume-already-live guard's business; the sweep reaches
           // external/orphaned writers only.
-          const sweepOpts = (hostId) => writerSweepOpts(backend, activeSessions, hostId, { ends: data.endHeld });
+          // …and, on this machine, the programs of the open Claude terminals (row B-0848): one of them that runs this conversation is never signalled, the start is refused
+          const sweepOpts = (hostId) => ({ ...writerSweepOpts(backend, activeSessions, hostId, { ends: data.endHeld }), ...(hostId ? {} : { protectPids: STANDING.current().witnesses() }) });
           // Resume guard (2.179.0, userW's duplicate-session incident): a
           // plain claude --resume REUSES the conversation id — spawning it
           // while the original session is still LIVE puts TWO claude
@@ -383,6 +392,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (nameless) findHome();
           // ...and the guard below waves a request through only for a fork that something MINTS, never for the word alone
           if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMinter) {
+            // row B-0848: a terminal that is nobody and may still run this conversation is asked once more, first of all (it may be that conversation's again, or proven to have left it); a Resume that named no machine meets it too, wherever the search above placed the conversation
+            const mayRunIt = () => (data.hostId && !nameless ? null : WINDOWS.windowMayRun(activeSessions, data.resumeId));
+            { const may = mayRunIt(); if (may) { try { await STANDING.current().askNow(...may); } catch { } } }
             // B-f698 verify r1: TWO resumes of one conversation in flight at once BOTH passed this guard — a create
             // registers its session only after its awaits (knob reads, the writer sweep), so the respawn after an
             // unexpected exit racing the user's own Resume click spawned two CLIs on one transcript (B-4058). A resume
@@ -425,6 +437,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               }));
               break;
             }
+            // …AND NEVER BESIDE A TERMINAL WHOSE PROGRAM RUNS IT, or may (row B-0848): the sweep before a start would end that program, and nobody asked for its end
+            { const may = mayRunIt(); if (may) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...WINDOWS.refusedBy(may, data.resumeId, data.sessionName) })); break; } }
             { let release; const way = new Promise((r) => { release = r; }), mine = words(); for (const k of mine) resumesInFlight.set(k, way); held.release = () => { for (const k of mine) resumesInFlight.delete(k); release(); }; }
           }
           // Unresumable-conversation circuit breaker (2.207.1, real bootloop:
@@ -520,9 +534,20 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               if (pays.saved) data.spawnOriginHint = { ...(data.spawnOriginHint || {}), account: 'chosen' };
             }
           }
+          // rows B-ea64 / B-0848: A CONVERSATION NOBODY HAD SPOKEN TO YET, begun in a terminal after another one, has nothing saved with it: how the one before it was saved to run is saved with it from its first word on. Started
+          // again before one (a Restart, a Resume by any door, after this hub or its computer was started again too) it starts so, and has it saved then (below). Where that list cannot be read nothing is started: it might start wider
+          const due = data.resume && data.resumeId && !data.fork && !data.keeperSid ? (carry && carry.takes ? { from: carry.takes, paid: '' } : await OPS.takesOf(activeSessions, backend, String(data.resumeId))) : null, takes = due && due.from;
+          let from = null;
+          if (takes) {
+            try { from = OPS.savedWith(`${backend}:${takes}`); }
+            catch (e) { const words = i18nKey('The settings this conversation is to start with cannot be read right now, so nothing was started. Try again in a moment.'); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: (e && e.code) || 'store_unread', resumeId: data.resumeId, i18n: { key: words }, message: words })); break; }
+            Object.assign(data, onlyModels(takenStart(data, from, { restarts: !!carry, keyed: !!ws && ws._byKey === true, paid: due.paid })));
+          }
           data._loginSaid = !!(carry && carry.loginSaid);   // r16410: this machine's own login, laid by the rule above and stated by nobody: the two looks for a process that still runs on a paired machine go on (src/spawn/ssh.js, dial.js); never a frame's word
           data._runLeftArgs = (carry && carry.argsLeft) || false;   // row B-4492: this hub's record says that the run this restart goes on from was started without the instance's arguments that name a mode, or (of a program nobody here can speak for) the mode it named; never a frame's word either
           data._modeNotKnown = !!(carry && carry.argsLeft === true && carry.from.permission === 'strictest');   // …and where that word is all that is known of it, the mode this restart names is the rule's stand-in, not that run's: the notice says so (主开发 r17225)
+          if (overLeft) data._runLeftArgs = true;   // …or its record of the window that is started anew (row B-0848)
+          const startAsked = WINDOWS.startAs(data);   // row B-0848: how it is started, as asked (a restart: as the run it names had it)
           const startedByKey = carry ? carry.byKey : ws && ws._byKey === true ? true : data.keeperSid ? null : false;   // r16359: …an automation key's own open or resume says so on its creator (this side's object, never the frame); a restart goes on as the run it names; one attached to a process that runs already: not known (found only as it is spawned: src/spawn/ssh.js, dial.js say so there)
           // 主开发 r15027 (the name's roads): A RESUME THAT NAMES NOTHING takes the name its own kept record holds — a conversation is never
           // renamed «Session N» by its resume; a name nobody gave stays nobody's word
@@ -851,13 +876,15 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (data.fork && data.resumeId) {
             const b = await require('./server/fork-start.js').branchOf({ ...data, cwd }, { activeSessions, adapter, harness, accounts });
             if (!b.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: b.code, resumeId: data.resumeId, message: b.message, i18n: b.i18n })); break; }
+            if (b.gives) Object.assign(data, onlyModels(takenStart(data, b.gives, { branch: true })));   // row B-0848: a source nobody had spoken to yet: how the one before it was saved to run
             Object.assign(data, { _branch: b, permissionMode: b.mode || undefined, tools: b.tools || undefined, ...(b.args ? { extraArgs: b.args, _argsLeft: b.argsLeft || null } : {}), ...(b.keep ? { spawnOriginHint: { ...(data.spawnOriginHint || {}), permission: 'chosen' } } : {}) });
             console.log(`[session] a fork of ${backend} ${String(data.resumeId).slice(0, 8)}: permission=${b.runs || '∅'}(${b.from})${b.keeps ? ' and what of its tools narrows' : ''}`);
           }
           // ROW B-4492 (主开发 r16952 / r16957): A STRICTER MODE A PERSON PICKED BY HAND WINS OVER THE INSTANCE'S «Default extra args», at every road that starts a conversation or starts it again: they end here
-          else Object.assign(data, require('./server/hand-mode.js').atStart(data, { person: ws._personPage === true, strictest: SP.strictestPermission || '', adapter, ownArgs: () => {
+          else Object.assign(data, require('./server/hand-mode.js').atStart(data, { before: from, person: ws._personPage === true, strictest: SP.strictestPermission || '', adapter, ownArgs: () => {
             try { return settingsHeldNow() ? null : harnessDeclares(backend, 'defaultExtraArgs') ? String(harnessSetting(backend, 'defaultExtraArgs') ?? '') : ''; } catch { return null; }
           } }));
+          const startRan = WINDOWS.startAsRan(startAsked, data);   // row B-0848: …and as these rules left it
           if (data._argsLeft) console.log(`[session] a start of ${backend} leaves out the default extra arguments that name another permission mode than ${data.permissionMode || '∅'}`);
           // Shell-style tokenization: quoted segments stay one argument (plain split broke e.g. --append-system-prompt "two words") —
           // THE ONE SPLIT (src/spawn/line.js), shared with the start's failure card (B-3972 (ii-c), r11890 M2)
@@ -1624,6 +1651,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               stated: data._stated, reads: { model: typeof harness?.store?.lastTurnModel === 'function', effort: typeof harness?.store?.lastTurnEffort === 'function' } }),
             sockName, socketPath, buffer: '',
           };
+          session._startGave = sessionMode === 'terminal' && !session._picks.saved ? STATED.startGaveOf(session._picks) : null; session._nobody = null; session._nextWaits = false;   // row B-0848: what a next conversation of this window is owed too; it is «before its first id», never nobody
+          session._startAs = WINDOWS.standsFor(session) ? { ...WINDOWS.startAsNew(startRan, !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs)), ...(data._pickNotServed || (startRan.model && !data._pickedAs) ? { model: '' } : {}), ...(session._argsLeftOut ? { argsLeft: true } : {}) } : null;   // …and how this window was started: a Restart of it, once it is nobody, begins the next conversation so ('': a picked model that this start left behind, or that its provider does not serve, is not asked for again: the account's own default, as it ran)
           // row B-16eb: the OTHER groups a fork joins (src/lib/fork-groups.js) come with its create, in a field of their own (`taskIds` says besides that a form judged the browser profile): owed by its start as the first is,
           // and added by the one writer once the fork has its own id. They came later, from the page that opened it, and were lost with it
           if (data.fork && Array.isArray(data.joinIds)) { const all = [...new Set([...spawnGroups, ...spawnGroupIds({ taskIds: data.joinIds })])]; if (all.length) session._birthBind = { groupId: all[0], groupIds: all, by: null }; }
@@ -2283,6 +2312,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           } else setupSessionPty(session, id, createPty, { newWrapper: true });   // (f) r6410: each spawn is a NEW wrapper process
 
           activeSessions.set(id, session);
+          if (takes) OPS.takesSaved(id, session, takes);   // row B-ea64: nobody had spoken to it yet: how the one before it was saved to run is saved with it now
           held.unstarted = null;
           // row B-cf46 (主开发 r17167): WHAT A PERSON HAD TYPED GOES ON WITH ITS CONVERSATION — the box of its last ended chat, before any page hears of this run
           if (goesOnHere()) {
@@ -2502,6 +2532,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined, // r16359: …and whether a key started it
             argsLeftOut: session._argsLeftOut || undefined, // row B-4492: …or left the instance's mode arguments out
             savedAtStart: session._savedAtStart || null, // r15096: …kept in the record, so a hub restart in between knows it (boot-restore)
+            startGave: session._startGave || undefined,   // row B-0848: what the start stated, for the next conversation that begins in this window
+            startAs: session._startAs || undefined,   // row B-0848: how this window was started
             picks: session._picks,   // 主开发 r15027: what the conversation still owes of its stated picks, or that none are owed (a restart of the hub asks again)
             outputStyle: session._outputStyle || null, // 2.369.58: the EFFECTIVE response style survives a server restart (the chip otherwise reported "default" for a session really running one)
             fileCheckpoints: session._fileCheckpointsFacts || null, // B-437e U1: the files switch as this start set it (a hub restart restores it: boot-restore)

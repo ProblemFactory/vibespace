@@ -84,6 +84,9 @@ function birthPicks({ continues = false, broughtBack = false, dropped = null, br
   return { over: [] };
 }
 
+/** WHAT A START GAVE THAT ITS WINDOW'S NEXT CONVERSATION IS OWED TOO (row B-0848): a terminal's name as stated, kept beside what is owed (`_startGave`, the record's `startGave`), because that is gone once it has landed; not its account, which was picked for the first one (row B-8604). `raw` = the birth's picks, or a record's own → { name } or null */
+function startGaveOf(raw) { const p = raw && typeof raw === 'object' && raw.saved !== true && !Array.isArray(raw.over) ? raw : {}; return word(p.name) ? { name: boundName(p.name) } : null; }
+
 /** the kinds of pick somebody owes, never a value */
 const kindsOf = (p) => [...KNOBS, 'account', 'tools', 'name'].filter((k) => (k === 'tools' ? !!(p && p.tools) : word(p && p[k])));
 const owes = (s) => !!(s && s._picks && typeof s._picks === 'object' && s._picks.saved !== true);
@@ -156,15 +159,16 @@ function ofKey(map, key) {
 }
 /** THE WRITE, PURE: what of `config` and `name` goes into the state. A field that already holds a value stands, except those `over`
  *  names (a later hand change; an empty one takes the field away); `leaving` = the saved permission this one REPLACES, and no other (a plan
- *  the person approved: the CLI left «plan»). → the two maps' changed copies, or null (nothing to write). */
-function picksInto(state, key, { config = {}, name = '', over = [], leaving = '' } = {}) {
+ *  the person approved: the CLI left «plan»). `noted` = what was saved with this conversation as its run began (src/resume-continuity.js savedByHub): one of those that is empty now was TAKEN AWAY by the
+ *  person, who said «as the instance does» of it, so nothing the run ran on comes in its place (row B-ea64). → the two maps' changed copies, or null (nothing to write). */
+function picksInto(state, key, { config = {}, name = '', over = [], leaving = '', pin = null, noted = null } = {}) {
   const st = state && typeof state === 'object' ? state : {}, out = {};
   const have = ofKey(st.sessionConfigs, key) || {}, next = { ...have }, named = word(ofKey(st.customNames, key));
   let moved = false;
   for (const k of [...KNOBS, 'account']) {
     if (!config || !(k in config)) continue;
     const v = word(config[k]), was = word(have[k]), may = k === 'permission' && leaving ? was === leaving : !was || over.includes(k);
-    if (!may) continue;
+    if (!may || (!was && !over.includes(k) && noted && word(noted[k]))) continue;
     // (⑪: the mark goes with the mode it names; the same mode saved again by somebody else takes no mark away, and one pressed by hand gets it)
     if (k === 'permission') { const by = handMark(v, config.permissionByHand).permissionByHand; if (by ? next.permissionByHand !== by : was !== v && 'permissionByHand' in next) { delete next.permissionByHand; if (by) next.permissionByHand = by; moved = true; } }
     if (was === v) continue;
@@ -172,6 +176,7 @@ function picksInto(state, key, { config = {}, name = '', over = [], leaving = ''
     moved = true;
   }
   if (config && config.tools && !have.tools) { next.tools = config.tools; moved = true; }   // (⑩)
+  if (pin && word(pin.memberId) && !have.poolPin) { next.poolPin = { memberId: word(pin.memberId), at: Number(pin.at) || null, ...(word(pin.poolId) ? { poolId: word(pin.poolId) } : {}) }; moved = true; }   // row B-0848: a person's pin goes on with the window's own next conversation, in the settings where Session Properties keeps it
   if (moved) out.sessionConfigs = { ...(st.sessionConfigs || {}), [key]: next };
   if (word(name) && word(name) !== named && (!named || over.includes('name'))) out.customNames = { ...(st.customNames || {}), [key]: word(name) };
   return Object.keys(out).length ? out : null;
@@ -193,8 +198,9 @@ function handsKept(cur, next, person) {
 }
 
 // ═══ WHAT A PERSON SAVED WITH A CONVERSATION GOES ON WITH IT (row B-ea64, lane lg-providers) ═══
-// A conversation can go on under another id: a resume whose conversation another program holds is a copy (src/copied-from.js). What was saved by hand
-// stood under the old id alone, and a resume of the new one ran on the defaults instead. Every key of the conversation list says here what becomes of it:
+// A conversation can go on under another id: a resume whose conversation another program holds is a copy (src/copied-from.js), and a terminal's own
+// program begins the next one (src/window-standing.js). What was saved by hand stood under the old id alone, and a resume of the new one ran on the defaults
+// instead. Every key of the conversation list says here what becomes of it:
 //   copied   both have it: the old conversation is still there, can be resumed by itself, and must not come back wider than it was saved
 //   moved    it is the going-on conversation's now, as its Task Groups and its grants are
 //   stays    it is no word about the conversation that goes on
@@ -204,15 +210,22 @@ const SAVED_POWERS = Object.freeze(['groupManager']);
 /** …A SETTING THAT MEANS SOMETHING ONLY BESIDE ANOTHER ONE'S VALUE goes with that one, or not at all (主开发 r17336): `permissionByHand` (⑪) names the mode that was picked, and says of no other one that it was. So it goes
  *  where the mode it names goes, in the place of whatever mark stood there alone; where the new one has a mode of its own the old one's mark stays, and so does one that no longer names the mode beside it */
 const SAVED_BESIDE = Object.freeze({ permissionByHand: 'permission' });
+/** …and so at the START of a conversation that is to begin by another one's settings, before it has them itself (rows B-ea64, B-0848: a terminal's next one that nobody had spoken to): `own` = what is saved with it by now, `before` = the
+ *  other one's, for what is empty there. Who pays is no part of it: that start goes on the account its last run was on (src/resume-continuity.js takenStart) → the settings it starts by */
+function startsBy(own, before) {
+  const { account: _pays, ...rest } = before || {}, mine = own || {}, out = { ...rest, ...mine };
+  for (const [mark, of] of Object.entries(SAVED_BESIDE)) if (Object.hasOwn(mine, of)) { delete out[mark]; if (Object.hasOwn(mine, mark)) out[mark] = mine[mark]; }
+  return out;
+}
 
 /** …and what a line calls it, counted (a key without a word here is counted under its own name) */
 const SAVED_WORDS = Object.freeze({ sessionConfigs: 'settings', customNames: 'name', sessionModes: 'view', starredSessions: 'star', sessionGroups: 'groups' });
 
 /** THE CARRY, PURE: what stands under `from` goes to `to`, key by key as SAVED_GOES says it, into EMPTY fields alone (what was saved with the new one itself stands). `settingsOnly` = how it runs and nothing
- *  else (a copy whose original still runs here): no name, no star, no group, no power, and nothing leaves the old one. `pays` = the account the run that goes on was started on ('subscription' = that machine's
+ *  else (the next conversation of a terminal, a copy whose original still runs here): no name, no star, no group, no power, and nothing leaves the old one; `without` = settings the window itself answers for. `pays` = the account the run that goes on was started on ('subscription' = that machine's
  *  own login; null = not known): WHO PAYS goes along only where that is the one saved (主开发 r17298). A page saves an account picked at a Resume once that start is confirmed, under the id it knew: an
  *  earlier one still saved there is not what this run pays by, and carried it would read as a pick made since. → {state: the changed keys, n: {settings, name, view, star, groups}, config: the settings it took} or null (nothing to carry) */
-function savedInto(state, from, to, { settingsOnly = false, pays = null } = {}) {
+function savedInto(state, from, to, { settingsOnly = false, pays = null, without = [] } = {}) {
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), bare = (key) => String(key).slice(String(key).indexOf(':') + 1);
   const st = obj(state), out = {}, n = { settings: 0, name: 0, view: 0, star: 0, groups: 0 }, config = {};
   if (!from || !to || from === to || !bare(from) || !bare(to)) return null;
@@ -227,7 +240,7 @@ function savedInto(state, from, to, { settingsOnly = false, pays = null } = {}) 
     else if (was && typeof was === 'object' && !Array.isArray(was)) {                                   // a conversation's settings
       const have = obj(there), next = { ...have }, left = moves ? {} : { ...was };
       for (const k of Object.keys(was)) {
-        const power = SAVED_POWERS.includes(k); if ((power && settingsOnly) || (k === 'account' && word(was[k]) !== pays)) continue;
+        const power = SAVED_POWERS.includes(k); if ((power && settingsOnly) || without.includes(k) || (k === 'account' && word(was[k]) !== pays)) continue;
         if (power) delete left[k];
         if (Object.hasOwn(have, k) || Object.hasOwn(SAVED_BESIDE, k)) continue;
         next[k] = config[k] = was[k]; went++;
@@ -280,4 +293,4 @@ const LEFT_UNKNOWN = '{name}: {picked}, the model picked for the conversation th
 /** …and of a Codex fork whose source ran on a provider, by an account that nobody had picked and that was removed (that provider, or a pool that held it): its model was picked, or is read back from the conversation */
 const LEFT_GONE = '{name}: the account of the conversation it was forked from was removed, so the fork was started without asking for that conversation’s model, {picked}.';
 
-module.exports = { ofKey, handMark, byHandOf, knobsIn, handsKept, pressedMode, statedOf, birthPicks, lateChange, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, SAVED };
+module.exports = { ofKey, handMark, byHandOf, knobsIn, handsKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, startsBy, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, SAVED };
