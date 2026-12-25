@@ -697,8 +697,9 @@ async function reach4h(ENGM, name, { wake = true } = {}) {
   const PAGE = { 'Sec-Fetch-Site': 'same-origin' }, VSST = { Authorization: 'Bearer vsst_0123456789abcdef' };
   try {
     out.enableBare = await call('PUT', `/api/channels/adapters/${A}`, { enabled: true }, {});   // turning an account that stores a wake back on
-    out.acctBare = await call('PUT', `/api/channels/adapters/${A}/access`, { access: [acc(AGENT), acc(OTHER)] }, {});
-    out.acctVsst = await call('PUT', `/api/channels/adapters/${A}/access`, { access: [acc(AGENT), acc(OTHER)] }, VSST);
+    out.acctUnread = await call('PUT', `/api/channels/adapters/${A}/access`, { access: [acc(AGENT), acc(OTHER)] }, {});   // a whole list that gives somebody and does not say which one it was read from (row B-708a)
+    out.acctBare = await call('PUT', `/api/channels/adapters/${A}/access`, { access: [acc(AGENT), acc(OTHER)], base: asRead(eng, { kind: 'account' }) }, {});
+    out.acctVsst = await call('PUT', `/api/channels/adapters/${A}/access`, { access: [acc(AGENT), acc(OTHER)], base: asRead(eng, { kind: 'account' }) }, VSST);
     out.afterAcct = fires4h(eng);
     if (out.acctBare.status === 200 || out.acctVsst.status === 200) await call('PUT', `/api/channels/adapters/${A}/access`, { access: [acc(OTHER)] }, PAGE);   // the base let one through: undo it for the next door
     out.ruleBare = await call('POST', `/api/channels/adapters/${A}/patterns`, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Ops' }] }, access: [acc(AGENT)] }, {});
@@ -721,7 +722,7 @@ try {
   const said = (r.page.wakes && r.page.wakes.reactivated) || [];
   ok(r.page.status === 200 && r.afterPage === 'conversation:wake' && said.length >= 1 && verdictOf(/re-activated/.test((r.page.wakes && r.page.wakes.said) || '')), `the owner's own re-grant from the page ⇒ 200, the wake live — and SAID in the answer: «${(r.page.wakes && r.page.wakes.said) || ''}»`, J2s({ status: r.page.status, after: r.afterPage, wakes: r.page.wakes }));
   const c0 = await reach4h(ENG, 'e4h-reach-free', { wake: false });
-  ok(c0.acctBare.status === 200 && c0.ruleBare.status === 200 && c0.enableBare.status === 200, 'CONTROL: the same bare account write, new rule and «enabled: true» on an account holding NO wake ⇒ 200 each (the agent\'s to edit, as before)', J2s({ acct: c0.acctBare.status, rule: c0.ruleBare.status, enable: c0.enableBare.status }));
+  ok(c0.acctBare.status === 200 && c0.ruleBare.status === 200 && c0.enableBare.status === 200 && c0.acctUnread.status === 409 && c0.acctUnread.code === 'base_needed', 'CONTROL: the same bare account write, new rule and «enabled: true» on an account holding NO wake ⇒ 200 each (the agent\'s to edit, as before); the account write that does not say which list it read gives nobody anything (409, row B-708a)', J2s({ acct: c0.acctBare.status, unread: c0.acctUnread, rule: c0.ruleBare.status, enable: c0.enableBare.status }));
   ok(r.enableBare.status === 403 && r.enableBare.code === 'cross_site', 'a bare `PUT …/adapters/A {enabled: true}` on an account that stores a wake ⇒ 403 (turning it on makes every wake on it live — a wake write)', J2s(r.enableBare));
 } catch (e) { ok(false, '④h (2) threw on this tree: ' + ((e && e.stack) || e)); }
 // (3) a held delivery says its age or asks: a rule digest held for a while, then a boot
