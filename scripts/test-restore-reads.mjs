@@ -163,8 +163,8 @@ const settleFifo = async (file, text) => {
 };
 console.log('③ past the cap: listed, registered when its own read lands; a restart while listed loses nothing');
 {
-  const cap0 = process.env.VIBESPACE_PROBE_CAP_MS;
-  process.env.VIBESPACE_PROBE_CAP_MS = '200';
+  const cap0 = process.env.VIBESPACE_PROBE_CAP_MS, more0 = process.env.VIBESPACE_PROBE_MORE_MS;
+  process.env.VIBESPACE_PROBE_CAP_MS = '200'; process.env.VIBESPACE_PROBE_MORE_MS = '50';   // B-6bb9: the pass closes 50 ms past its cap
   const SLOW_MS = 700;   // the FIFO's hold, past the cap
   try {
     const sv = [{ fifo: true, buf: 'the slow one\n' }, { side: { pid: NP(501), childPid: NP(502) }, buf: 'a fast one\n' }];
@@ -201,13 +201,13 @@ console.log('③ past the cap: listed, registered when its own read lands; a res
     ok(regTwo && kept(), 'A RESTART WHILE IT WAS LISTED LOSES NOTHING: the second start registers it in full (its files all there)', [...two.active.keys()]);
     w.postMessage('stop');
     await settleFifo(fifo, JSON.stringify({ pid: NP(601), childPid: NP(602) }));
-  } finally { if (cap0 === undefined) delete process.env.VIBESPACE_PROBE_CAP_MS; else process.env.VIBESPACE_PROBE_CAP_MS = cap0; }
+  } finally { for (const [k, v] of [['VIBESPACE_PROBE_CAP_MS', cap0], ['VIBESPACE_PROBE_MORE_MS', more0]]) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 }
 
 console.log('③b a Stop while listed; a read that never lands; a read landing between the cap and its batch; the late registration on the running loop');
 {
-  const cap0 = process.env.VIBESPACE_PROBE_CAP_MS;
-  process.env.VIBESPACE_PROBE_CAP_MS = '200';
+  const cap0 = process.env.VIBESPACE_PROBE_CAP_MS, more0 = process.env.VIBESPACE_PROBE_MORE_MS;
+  process.env.VIBESPACE_PROBE_CAP_MS = '200'; process.env.VIBESPACE_PROBE_MORE_MS = '50';   // B-6bb9: the pass closes 50 ms past its cap
   const servedBy = (w) => { const st = { n: 0 }; w.on('message', (n) => { st.n = n; }); return st; };
   const LR = '    if (activeSessions.get(sockFile) !== listed || listed._exitAsked) return;';
   // a scene of ONE survivor whose read no writer serves before its restore returns: out at ANY cap, so its cap is 100 ms (the time)
@@ -283,7 +283,7 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
     // A READ LANDING BETWEEN THE CAP AND ITS BATCH: out at the cap, in hand at its registration — registered from it, never listed
     {
       const sc = sceneOf('between', [{ fifo: true, buf: 'landed after the cap\n' }]);
-      const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: path.join(sc.BUF, sc.ids[0].id + '.json'), D: 300, text: JSON.stringify({ pid: NP(831), childPid: NP(832) }) } });
+      const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: path.join(sc.BUF, sc.ids[0].id + '.json'), D: 700, text: JSON.stringify({ pid: NP(831), childPid: NP(832) }) } });
       const p0 = process.env.PATH, l0 = console.log, w0 = console.warn;
       process.env.PATH = sc.bin + ':' + p0;
       try {
@@ -363,7 +363,7 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
     // same scene makes EXACTLY two — one a write, so a later change that drops either is red above
     const l2 = await late('late-two-red', M.write(BR_REL, anchored(anchored(BR_SRC, 'writeSessionMeta: (s, m) => writeSessionMeta(s, m, { prev: { ...inHand.meta, ...inHand.patch } })', 'writeSessionMeta: (s, m) => writeSessionMeta(s, m)', 'the held-start write with no earlier record'), 'writeSessionMeta(late.sockName, { ...inHand.meta, ...inHand.patch, apiKeySource: src }, { prev: { ...inHand.meta, ...inHand.patch } })', 'writeSessionMeta(late.sockName, { ...inHand.meta, ...inHand.patch, apiKeySource: src })', 'the billing write with no earlier record'), 'late-two-red'));   // stale-pins: kept — the follow's two late writes with no earlier record, planted back as the RED
     ok(l2.reg && l2.wrote && l2.calls === 2 && l2.worst >= REC_MS * 0.85, `RED (the held-start write and the billing write handed no earlier record): the writer's owner check read the record on the slow disk ${l2.calls} times — once a write — the loop held ${l2.worst} ms`, l2);
-  } finally { if (cap0 === undefined) delete process.env.VIBESPACE_PROBE_CAP_MS; else process.env.VIBESPACE_PROBE_CAP_MS = cap0; }
+  } finally { for (const [k, v] of [['VIBESPACE_PROBE_CAP_MS', cap0], ['VIBESPACE_PROBE_MORE_MS', more0]]) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 }
 
 console.log('④ the seed: the finish folds the pids in hand, no second read');

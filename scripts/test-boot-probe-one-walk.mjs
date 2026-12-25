@@ -195,7 +195,7 @@ grep -qxF "P $(basename "$last")" "$T" && { echo 4344; exit 0; }; exit 1
         fs.rmSync(PF, { force: true });
         const X = instance(BRm, path.join(ROOT, 'ceil-' + tag)); for (let n = 1; n <= 3; n++) X.add(n);
         const t0 = Date.now();
-        const { r: out } = await withEnv({ bin: slowBin, env: { VIBESPACE_ONE_WALK_MS: '60000', VIBESPACE_PROBE_CAP_MS: '900' } }, () => X.api.probeSockets());
+        const { r: out } = await withEnv({ bin: slowBin, env: { VIBESPACE_ONE_WALK_MS: '60000', VIBESPACE_PROBE_CAP_MS: '900', VIBESPACE_PROBE_MORE_MS: '200' } }, () => X.api.probeSockets());
         const ms = Date.now() - t0;
         await until(() => !!walker(), 1000);
         const w = walker(); if (w) walkers.push(w);

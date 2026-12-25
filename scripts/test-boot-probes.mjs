@@ -27,8 +27,8 @@
 //     for as long as the pass runs (a placement, never a load) so the walk's bounded ask ends the pass: «capped», and the
 //     boot trace's facts say it. RED this tip's copy (only the timer says it): capped false with twelve unanswered.
 //   ⑦ B-6bb9: A CAP THAT COMES LATE READS WHAT LIES THERE FIRST — this process stands over the cap while the walk's answer already lies in its
-//     pipe: the running one is heard, and the ended one's second question is asked in the time the pass gets then, once. REDs: the cap that spoke at
-//     once hears neither; one that only reads what lies there never asks the second question, and the ended one comes back as running.
+//     pipe: the running one is heard, and the ended one's second question is asked in the wait the pass has then, once. REDs: a pass that closes at the
+//     cap's moment hears neither; a question bounded by what is left to the cap alone is never asked, and the ended one comes back as running.
 // The fakes: `fuser` / `pgrep` read a mode file per (tool,) socket basename (r10686: the boot's ONE walk answered through WALK_FORM,
 // scripts/lib/probe-walk-fakes.mjs — each name asked of the fake in its single form; one that hangs hangs the walk) (hang = TERM ignored, never answers — the
 // D-state stand-in; alive; dead) (B-b2d3 step 2: no fd scan is asked any more — its fake `cut` left with it). The legs that wait run side by
@@ -80,8 +80,8 @@ fs.copyFileSync(path.join(ROOT, 'bin', 'fuser'), path.join(ROOT, 'bin', 'pgrep')
 const mode = (name, m) => fs.writeFileSync(path.join(ROOT, name ? `mode-${name}` : 'mode'), m); // name = '<socket>' or '<tool>-<socket>' or 'cut'
 mode(null, 'hang');
 process.env.PATH = path.join(ROOT, 'bin') + ':' + process.env.PATH;
-process.env.VIBESPACE_PROBE_CAP_MS = '1500';
-const CAP = 1500;
+process.env.VIBESPACE_PROBE_CAP_MS = '1500'; process.env.VIBESPACE_PROBE_MORE_MS = '600';   // B-6bb9: this suite's own two numbers (the hub's: 25 s, and once 2 s more)
+const CAP = 1500, MORE = 600;
 const victim = spawn('sh', ['-c', 'sleep 60 & exec sleep 61'], { stdio: 'ignore' }); kids.push(victim); // the "dtach husk" a duplicate's retire SIGTERMs (the fake pgrep names it) — its wrapper's PARENT (r5523: only that master is signalled)
 fs.writeFileSync(path.join(ROOT, 'alive-pid'), String(victim.pid));
 
@@ -217,6 +217,7 @@ try {
     const facts = A.api.probeFacts(aOut);
     ok(!!facts && facts.unanswered === 12 && verdictOf(/^12 unanswered \(fuser cw-\d+-\d+, fuser cw-\d+-\d+, fuser cw-\d+-\d+, \+9\)$/.test(facts.note)), `the boot trace's restore-probes facts: ${facts && facts.note}`, facts);
     ok(verdictOf(RACE.test(brSrc)), 'CONTROL setup: the cap\'s race is where the no-cap copy cuts it');
+    ok(aOut.closesMs === CAP + MORE && brSrc.includes("(past the probes' ${P.closesMs || PROBE_CAP_MS + PROBE_MORE_MS} ms)"), `B-6bb9: the pass says when it closes at the latest, ${aOut.closesMs} ms here, and the journal's line about files still being read names that number`, { closesMs: aOut.closesMs });
   }
 
   console.log('③ restoreSessions adopts what did not answer; the re-probe settles it');
@@ -654,7 +655,7 @@ try {
     // held 250 ms between the two starts, the walk's answer due that much before the timer. A loop that then went 250 ms without a turn
     // had both due at once, and under twelve lanes the timer said «capped» in the red copy.) A walk that never ends the pass would
     // hang here: the timer comes after 30 s, and `came` tells it
-    const CAP6 = 250;
+    const CAP6 = 400;   // past half of the pass's last wait (MORE), the least a question is given: the walk's bound is the cap's remainder
     const scene = async (BRm, tag) => {
       const X = instance(BRm, dataDir('capword-' + tag)); for (let i = 501; i <= 512; i++) X.add(i);
       const real = globalThis.setTimeout; let taken = 0, came = false;
@@ -684,39 +685,34 @@ try {
     // THE STAND, by no load: the scene takes the cap's timer as the pass sets it (the walk's one fuser is started by then, in the same turn) and
     // keeps this thread, in the check phase, until that child has ended — its answer lies in the pipe, unread. The clock then reads 4 s past
     // the cap, and the timer's function is due as the loop goes on: its clocks first, its pipes after them, as after any stand. (Where the
-    // child's end was read before the scene came to it, or its stand-in could not answer, nothing was placed: the scene is laid again)
-    // `told`: in which turn after the stand this loop told the child's exit and its close, and with what code — a full machine may hand an end on
-    // a moment late, so the copy that has its turns alone is judged on a scene whose close was told within them (the close comes at the end of the
-    // second turn; a copy with two turns heard nothing, six scenes of six)
-    const CAP7 = 25000, LATE7 = 4000, SOON7 = 300;
+    // child's end was read before the scene came to it, or its stand-in could not answer, nothing was placed: the scene is laid again.)
+    // The wait handed in is ten seconds, so that the second question has five on a full machine too; the last answer closes the pass
+    const CAP7 = 25000, MORE7 = 10000, LATE7 = 4000;
     let laid = 0;
-    const once = async (BRm, tag, late) => {
+    const once = async (BRm, tag) => {
       const X = instance(BRm, dataDir(`late-${tag}-${++laid}`)), up = X.add(521), over = X.add(522); mode(up.sock, 'alive'); mode(over.sock, 'dead');
-      const timer = globalThis.setTimeout, clock = Date.now, CPm = require('child_process'), spawn0 = CPm.ChildProcess.prototype.spawn, made = [], told = {}, began = clock(); let taken = 0, lay = false, asked = 0, turn = 0;
+      const timer = globalThis.setTimeout, clock = Date.now, CPm = require('child_process'), spawn0 = CPm.ChildProcess.prototype.spawn, made = [], began = clock(); let taken = 0, lay = false, asked = 0, code = null;
       const stateOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); return s.slice(s.lastIndexOf(')') + 2, s.lastIndexOf(')') + 3); } catch { return ''; } };
-      const tick = () => { if (++turn < 50) setImmediate(tick); };
       const stand = (fire) => {
         const cell = new Int32Array(new SharedArrayBuffer(4)), c = made[0]; asked = made.length;
         for (let i = 0, s = ''; c && i < 4000 && (s = stateOf(c.pid)) && !(lay = s === 'Z'); i++) Atomics.wait(cell, 0, 0, 5);
-        if (c) { c.once('exit', (code) => { told.exit = turn; told.code = code; }); c.once('close', () => { told.close = turn; }); }
-        const off = CAP7 + late - (clock() - began); Date.now = () => clock() + off; timer(fire, 0); setImmediate(tick); Atomics.wait(cell, 0, 0, 5);
+        if (c) c.once('exit', (n) => { code = n; });
+        const off = CAP7 + LATE7 - (clock() - began); Date.now = () => clock() + off; timer(fire, 0); Atomics.wait(cell, 0, 0, 5);
       };
       CPm.ChildProcess.prototype.spawn = function (...a) { made.push(this); return spawn0.apply(this, a); };
       globalThis.setTimeout = function (fn, ms, ...a) { if (typeof fn !== 'function' || !String(fn).includes('out.capped = true') || taken++) return timer.call(this, fn, ms, ...a); setImmediate(stand, fn); return timer.call(this, () => { }, 0); };
-      const cap0 = process.env.VIBESPACE_PROBE_CAP_MS; process.env.VIBESPACE_PROBE_CAP_MS = String(CAP7);
-      try { const out = await X.api.probeSockets(); return { placed: taken >= 1 && asked === 1 && lay && !told.code, told: { ...told }, up: out.alive.get(up.sock), over: out.alive.get(over.sock), capped: out.capped, unanswered: [...out.unanswered.values()] }; }
-      finally { globalThis.setTimeout = timer; Date.now = clock; CPm.ChildProcess.prototype.spawn = spawn0; process.env.VIBESPACE_PROBE_CAP_MS = cap0; }
+      const cap0 = process.env.VIBESPACE_PROBE_CAP_MS, more0 = process.env.VIBESPACE_PROBE_MORE_MS; process.env.VIBESPACE_PROBE_CAP_MS = String(CAP7); process.env.VIBESPACE_PROBE_MORE_MS = String(MORE7);
+      try { const out = await X.api.probeSockets(); return { placed: taken >= 1 && asked === 1 && lay && !code, up: out.alive.get(up.sock), over: out.alive.get(over.sock), capped: out.capped, unanswered: [...out.unanswered.values()] }; }
+      finally { globalThis.setTimeout = timer; Date.now = clock; CPm.ChildProcess.prototype.spawn = spawn0; process.env.VIBESPACE_PROBE_CAP_MS = cap0; process.env.VIBESPACE_PROBE_MORE_MS = more0; }
     };
-    const scene = async (BRm, tag, { late = LATE7, within = 0 } = {}) => { let r = null; for (let k = 1; k <= 6; k++) { r = { ...await once(BRm, tag, late), laid: k }; if (within && !(r.told.close <= within)) r.placed = false; if (r.placed) break; } return r; };
-    const TURNS = '        let turns = CAP_TURNS; const speak = () => { if (closed) return; if (--turns > 0) setImmediate(speak); else { out.capped = true; r(); } };\n        setImmediate(speak);\n', AGAIN = '        if (!more) { const late = Math.max(0, Date.now() - until); more = late + Math.min(CAP_HEAR_MS, capMs / 10) + Math.min(CAP_STOOD_MS, late); cap = setTimeout(due, more - late); return; }\n';
-    const ATONCE = require(M.write('src/server/boot-restore.js', editAnchor(editAnchor(brSrc, TURNS, '        out.capped = true; r();\n', 'src/server/boot-restore.js'), AGAIN, '', 'src/server/boot-restore.js'), 'cap-at-once'));
-    const ONCEONLY = require(M.write('src/server/boot-restore.js', editAnchor(brSrc, AGAIN, '', 'src/server/boot-restore.js'), 'cap-turns-only'));
-    const cure = await scene(BR, 'cure'), atOnce = await scene(ATONCE, 'at-once'), turns = await scene(ONCEONLY, 'turns', { within: 3 }), soon = await scene(BR, 'soon', { late: SOON7 });
-    console.log(`  · the scenes, laid and told: ${JSON.stringify([cure, atOnce, turns, soon].map((r) => [r.laid, r.told]))}`);
+    const scene = async (BRm, tag) => { let r = null; for (let k = 1; k <= 6; k++) { r = { ...await once(BRm, tag), laid: k }; if (r.placed) break; } return r; };
+    const WAIT = 'cap = setTimeout(() => { cap = setTimeout(() => { out.capped = true; r(); }, moreMs); }, capMs);', LEAST = 'Math.max(moreMs / 2, until - Date.now())';
+    const ATONCE = require(M.write('src/server/boot-restore.js', editAnchor(brSrc, WAIT, 'cap = setTimeout(() => { out.capped = true; r(); }, capMs);', 'src/server/boot-restore.js'), 'cap-at-once'));
+    const NOLEAST = require(M.write('src/server/boot-restore.js', editAnchor(brSrc, LEAST, 'until - Date.now()', 'src/server/boot-restore.js'), 'cap-no-least-time'));
+    const cure = await scene(BR, 'cure'), atOnce = await scene(ATONCE, 'at-once'), noLeast = await scene(NOLEAST, 'no-least');
     ok(cure.placed && cure.up === true && cure.over === false && cure.capped === false && cure.unanswered.length === 0, "a cap that comes 4 s late over an answer that lies in its pipe: the running one is heard, the ended one is asked its second question and found ended, nothing is «capped»", cure);
-    ok(atOnce.placed && atOnce.up == null && atOnce.over == null && atOnce.capped === true && atOnce.unanswered.length === 2, 'RED (the release: the cap speaks at once): neither is heard, though the answer lay there', atOnce);
-    ok(turns.placed && turns.up === true && turns.over == null && turns.capped === true && turns.unanswered.join() === 'pgrep', 'RED (what lies there is read, no time is given): the running one is heard, the ended one has no second question — it would come back as running', turns);
-    ok(soon.placed && soon.up === true && soon.over !== true && !soon.unanswered.includes('fuser'), 'a cap 0.3 s late: what lies there is heard all the same (its second question has a second, and is not judged here)', soon);
+    ok(atOnce.placed && atOnce.up == null && atOnce.over == null && atOnce.capped === true && atOnce.unanswered.length === 2, 'RED (the release: the pass closes at the cap\'s moment): neither is heard, though the answer lay there', atOnce);
+    ok(noLeast.placed && noLeast.up === true && noLeast.over == null && noLeast.capped === true && noLeast.unanswered.join() === 'pgrep', 'RED (a question bounded by what is left to the cap alone): the running one is heard, the ended one has no second question — it would come back as running', noLeast);
   }
 } catch (e) { fail++; console.error('  ✗ threw: ' + (e && e.stack || e)); }
 { const rest = await endRest(heldNow()); ok(rest.held > 0 && rest.ok, `nothing this suite started runs on past it: ${rest.held} held by handle or birth, ${rest.stood.length} still ran and were ended there`, rest.left); }
