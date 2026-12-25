@@ -125,7 +125,7 @@
  */
 const express = require('express');
 const { sameToken } = require('../pairing-token.js'); // B-8dda
-const { agentTokenOf, windowNames } = require('../window-standing.js');   // the one reader of the token a window's agent hands · what carries the window's name
+const { agentTokenOf, windowNames, goneOn } = require('../window-standing.js');   // the one reader of the token a window's agent hands · what carries the window's name
 const router = express.Router();
 // row B-0e4a (主开发 r4319, L2): THE MARK LEAVES THE HUB IN NO VIEW — EVERY JSON reply of this router (an agent's status, a verb's
 // answer and its notes, the takeover requests, the trace, the replay, the kept tabs) passes the ONE door (browser-tabs markOut);
@@ -1813,7 +1813,7 @@ function jobFactsOf(token, { mint = true } = {}) {
   const label = J.jobLabelOf(job, nameOf);
   // a job whose conversation is not running has no live session: the facts carry a stub (a name for the browser's
   // session label; no spawn pairs — a job never starts the conversation's own temporary browser)
-  const conversationKeys = [...new Set([...(cid ? [String(cid)] : []), ...(id ? [`webui:${id}`] : []), ...(ownerKey ? [String(ownerKey)] : [])])];   // lane grants-unify: as its owner conversation
+  const conversationKeys = [...new Set([...(cid ? [String(cid)] : []), ...(s ? windowNames(s, id, { browser: false }) : []), ...(ownerKey && !(s && goneOn(s)) ? [String(ownerKey)] : [])])];   // lane grants-unify: as its owner conversation (row B-0848: a window that has gone on lends it none of its own names)
   return { session: s || { name: label, webuiName: label }, sessionId: id, browserKey: handle || ownerKey, ownerKey, taskIds, inheritedTaskIds, groupsUnreadable, remote: false, job: { id: String(job.id), cid }, conversationKeys, nameOf: ctx.groupNameOf || null };
 }
 /** The /api/agent/browser/<route> a request names (the job's route lists judge it). */

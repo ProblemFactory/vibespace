@@ -137,8 +137,8 @@ const birthLine = (wsCreate.match(/^\s*_birthBind: (.+),\s*$/m) || [])[1] || nul
 // ws-create's `spawnGroups`, handed to its OWN expression beside the frame
 const SPEC = (() => { try { return require(path.join(ROOT, 'src/new-session-spec.js')); } catch { return null; } })();
 const spawnOf = (data) => (SPEC ? SPEC.spawnGroupIds(data) : []);
-const birthFn = birthLine ? new Function('data', 'spawnGroups', `return ${birthLine};`) : null;   // ws-create's OWN expression, evaluated over the frame
-const birthOf = (data) => (birthFn ? birthFn(data, spawnOf(data)) : undefined);
+const birthFn = birthLine ? new Function('data', 'spawnGroups', 'over', `return ${birthLine};`) : null;   // ws-create's OWN expression, evaluated over the frame (`over`: a restart of a terminal that is nobody; none here)
+const birthOf = (data) => (birthFn ? birthFn(data, spawnOf(data), null) : undefined);
 ok(!!birthLine && gateOf(same(birthOf({ taskId: 'T-261002-vibespace' }), { groupId: 'T-261002-vibespace', groupIds: ['T-261002-vibespace'], by: null })) && birthOf({ taskId: 'T-1; rm' }) === null && birthOf({}) === null,
   'ws-create marks `_birthBind` from the create\'s taskId under the SAME id shape as _initialGroupId (a junk id marks nothing)', birthLine);
 ok(!!birthLine && verdictOf(same(birthOf({ taskId: 'T-a', taskIds: ['T-a', 'T-b', 'T-a', 'T-1; rm'] }), { groupId: 'T-a', groupIds: ['T-a', 'T-b'], by: null })),

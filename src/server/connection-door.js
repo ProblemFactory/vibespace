@@ -28,7 +28,7 @@ const R = require('../window-reach.js');
 const PRINCIPAL = require('../browser-job-principal.js');
 const { addressableId, liveForkPending, waitingForkOf } = require('../claude-lock-capture.js');
 const { sameToken } = require('../pairing-token.js');
-const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
+const { agentTokenOf, windowNames } = require('../window-standing.js');   // the one reader of the token a window's agent hands · what carries the window's name
 
 const DOOR = 'connection';
 const STATUS = Object.freeze({ connections_off: 409, store_unreadable: 503, grants_unreadable: 503, no_such_connection: 404, connection_hub_only: 409,
@@ -83,7 +83,7 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
   }
   /** the caller's facts NOW for the grant model: its keys, its Task Groups and their parents (a throw ⇒ unreadable, never «none») */
   function factsOf(s, id) {
-    const keys = addressableId(s) ? R.callerKeys(s, id) : [`webui:${id}`];
+    const keys = addressableId(s) ? R.callerKeys(s, id) : windowNames(s, id, { browser: false });   // (row B-0848: a terminal that is nobody answers to none)
     let groupIds = [], inheritedGroupIds = [], groupsUnreadable = false;
     if (typeof groupsOf === 'function') {
       try { const gs = groupsOf(s, id) || []; groupIds = gs.map((g) => String(g && typeof g === 'object' ? g.id : g)); if (gs.unread) groupsUnreadable = true; } catch { groupsUnreadable = true; }

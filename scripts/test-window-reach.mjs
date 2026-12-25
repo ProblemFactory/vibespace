@@ -548,7 +548,7 @@ console.log('§10 A PENDING FORK\'S KEY IS ITS PLACEHOLDER, NEVER ITS PARENT\'S 
   // NEGATIVE CONTROL: the engine keying through R.sessionKeyOf / R.callerKeys raw — the parent gets the fork's grant and the fork loses it at adoption
   const esrc = fs.readFileSync(path.join(REPO, 'src/server/window-targets-engine.js'), 'utf8');
   const K1 = "const keyOf = (s, id) => (addressableId(s) ? R.sessionKeyOf(s, id) : `webui:${id}`);";
-  const K2 = "const keysOf = (s, id) => (addressableId(s) ? R.callerKeys(s, id) : [`webui:${id}`]);";
+  const K2 = "const keysOf = (s, id) => (addressableId(s) ? R.callerKeys(s, id) : windowNames(s, id, { browser: false }));";   // (a fork that waits: its placeholder; a terminal that is nobody: none, row B-0848)
   ok(esrc.split(K1).length === 2 && esrc.split(K2).length === 2 && !/R\.sessionKeyOf\(s0?, /.test(esrc.replace(K1, '')) && !/R\.callerKeys\(s, /.test(esrc.replace(K2, '')), 'the engine spells every session key through the two fork-aware helpers (no raw R.sessionKeyOf / R.callerKeys call remains)');
   const Ec = MUT.load('src/server/window-targets-engine.js', editAnchor(editAnchor(esrc, K1, "const keyOf = (s, id) => R.sessionKeyOf(s, id);", "src/server/window-targets-engine.js"), K2, "const keysOf = (s, id) => R.callerKeys(s, id);", "src/server/window-targets-engine.js"), 'rawkey');
   const rc = await run(Ec, 'ctl');

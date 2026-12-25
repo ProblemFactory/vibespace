@@ -146,9 +146,10 @@ const WA = require('./window-audit.js'); // B-574d U1 (主开发 r6673): the win
 // moment it adopted its own id. A borrowed id is never a key: the fork's key is its `webui:<id>` placeholder (the same
 // rule as the For-you item and the status record), which it answers to for life.
 const { addressableId } = require('../claude-lock-capture.js');
+const { windowNames } = require('../window-standing.js');   // row B-0848: what carries a window's name
 const { capsOf } = require('../backend-caps.js'); // PURE: caps.terminalOnly (a plain shell is never a reach target)
 const keyOf = (s, id) => (addressableId(s) ? R.sessionKeyOf(s, id) : `webui:${id}`);
-const keysOf = (s, id) => (addressableId(s) ? R.callerKeys(s, id) : [`webui:${id}`]);
+const keysOf = (s, id) => (addressableId(s) ? R.callerKeys(s, id) : windowNames(s, id, { browser: false }));   // (row B-0848: a terminal that is nobody answers to none)
 
 const AUDIT_FILE = 'window-audit.jsonl';
 const SHOT_DIR = 'window-shots';

@@ -688,6 +688,8 @@ const I_RECV = {
   'src/server/spend-guard.js|a': ['session', 'the conversation whose turn waits for the spend ledger\'s write — its own name in the one For-you item of the episode, as every other refusal of the guard names it'],
   'src/server/spend-guard.js|identity': ['account', 'a billing identity'], 'src/server/spend-guard.js|b': ['session', 'a conversation\'s name — one that waiting frames wait behind (B-0a33: the refusal notice names it)'], 'src/server/stash-handover.js|r': ['delivery', 'the ladder\'s refusal reason'],
   'src/ws-create.js|spawnAccount.pool': ['account', 'B-4373 unit B: the member-bound pool a start nobody pressed is refused into (every account at its limit) — its name in the refusal sentence'],
+  'src/ws-create.js|params': ['session', 'row B-0848: a restarted terminal of which nobody knows how it was opened — its own name in the one notice that says what it starts with instead'],
+  'src/window-standing.js|params': ['session', 'row B-0848: a conversation begun in a terminal and not opened yet, for what a person left the one before it out of is not saved for it — its own name in that refusal (leftOutRefusal)'],
   'src/ws-create.js|waits': ['session', 'row B-34bd: a fork that waits for its first message, by its own name in the refusal of a resume of its source'],
   'src/ws-create.js|fp': ['account', 'B-4373 unit B cure (主开发 r7105 B3 (b)): the member-bound pool a FORK states — its name in the fork\'s refusal sentence'],
   'src/ws-create.js|a': ['account', 'B-4373 unit B cure (主开发 r7105 B3 (a)): an account whose store holds a copy of the conversation — its name in the two-holders refusal sentence'],

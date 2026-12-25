@@ -34,6 +34,7 @@ const DA = require('../device-acts.js'); // int315: the act's `by` = the agent h
 const SM = require('../stream-model.js'); // STREAM_LIMITS.handoverEventsMax — the daemon's cap on one desktop-input op (fix r2)
 const R = require('../window-reach.js');
 const { addressableId } = require('../claude-lock-capture.js');
+const { windowNames } = require('../window-standing.js');   // row B-0848: what carries a window's name
 const { capsOf } = require('../backend-caps.js');
 const WA = require('./window-audit.js'); // B-574d U1 (主开发 r6673): the windows' audit through the one appender (the same file, the same journal)
 
@@ -43,7 +44,7 @@ const TICK_MS = 5000;
 const NOTICE_MS = 60000; // how long the page still hears why a lease ended
 const named = (code, message, extra = {}) => Object.assign(new Error(message), { code }, extra);
 const crypto = require('crypto'); // B-cef0 U2: a still ask's id
-const keysOf = (s, id) => (addressableId(s) ? R.callerKeys(s, id) : [`webui:${id}`]);
+const keysOf = (s, id) => (addressableId(s) ? R.callerKeys(s, id) : windowNames(s, id, { browser: false }));   // (row B-0848: a terminal that is nobody answers to none)
 
 function create({ dataDir, activeSessions, log = console, now = Date.now, tickMs = TICK_MS, holderGraceMs = DH.LIMITS.holderGraceMs, stillAskMs = DH.WINDOW_STILL.askMs } = {}) {
   const sessionsMap = () => (typeof activeSessions === 'function' ? activeSessions() : activeSessions) || new Map();

@@ -780,7 +780,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const keysOfKey = (browserKey) => keysReadOf(browserKey).keys;
   /** row B-a64a (r9250 (5)): the keys read WITH its own fact — a read that THREW is `unread` (the own key alone is no answer: a tick's
    *  re-judge on it would end a lease a conversation key admits); so is one whose reader says so (row B-34bd: the name it has now not known) */
-  const keysReadOf = (browserKey) => { const K = B.parentKeyOf(String(browserKey || '')); const own = B.isBrowserKey(K) ? [K] : []; if (typeof conversationKeysForKey !== 'function') return { keys: own, unread: false }; try { const r = conversationKeysForKey(K) || {}; return { keys: [...new Set([...(Array.isArray(r.keys) ? r.keys.map(String) : []), ...own])], unread: r.unread === true }; } catch { return { keys: own, unread: true }; } };
+  const keysReadOf = (browserKey) => { const K = B.parentKeyOf(String(browserKey || '')); const own = B.isBrowserKey(K) ? [K] : []; if (typeof conversationKeysForKey !== 'function') return { keys: own, unread: false }; try { const r = conversationKeysForKey(K) || {}; return { keys: [...new Set([...(Array.isArray(r.keys) ? r.keys.map(String) : []), ...(r.gone === true ? [] : own)])], unread: r.unread === true }; } catch { return { keys: own, unread: true }; } };
   const groupsOfKey = (browserKey) => {
     // lane grants-unify: + `keys` — the conversation keys the caller answers to (the ONE spelling the store names it by)
     const kr = keysReadOf(browserKey), keys = kr.keys, keysUnread = kr.unread;   // row B-a64a (r9250 (5))

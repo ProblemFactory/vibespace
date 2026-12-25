@@ -16,7 +16,7 @@
 //                                    may use): the conversation leaves the door's grants row (the store's one writer); its next key
 //                                    read is asked again. The person's alone, as the answer.
 const { sameToken } = require('../pairing-token.js');
-const { agentTokenOf, windowScope, goneOn } = require('../window-standing.js');   // the one reader of the token a window's agent hands, and what the window's name stands for (row B-0848)
+const { agentTokenOf, windowScope, windowKeys } = require('../window-standing.js');   // the one reader of the token a window's agent hands, and what the window's name stands for (row B-0848)
 const { personOnlyDoor } = require('./account-tails.js');
 
 const BODY_MAX = 4096;   // {tool, kind, file, act} is a few hundred bytes: the door's own bound, under the app's parser
@@ -53,7 +53,7 @@ function register(app, { engine, activeSessions, machineOf = () => null, log = (
       if (!s || !sameToken(token, s.agentToken)) continue;
       const cid = s.backendSessionId || s.claudeSessionId || null;
       const wid = s._webuiId || id;
-      const keys = GM.conversationKeysOf(s, wid).filter((k) => !goneOn(s) || !/^webui:/.test(k)), at = `webui:${windowScope(s, wid)}`;   // row B-0848: a window that went on with another conversation is not known by its name; one that is nobody files its card under this going-on of it, and only this one's
+      const keys = windowKeys(s, wid), at = `webui:${windowScope(s, wid)}`;   // row B-0848: a window that went on with another conversation is not known by its name; one that is nobody files its card under this going-on of it, and only this one's
       const remote = !!(s._dialDeviceId || (s.host && s.host !== 'local'));
       let machine = null;
       if (remote) { try { const m = machineOf(s); machine = typeof m === 'string' && m.trim() && !CONTROL.test(m) ? m.trim().slice(0, 60) : null; } catch { machine = null; } }
@@ -67,7 +67,7 @@ function register(app, { engine, activeSessions, machineOf = () => null, log = (
     if (!c || c.length > 200 || CONTROL.test(c)) return [];
     for (const [id, s] of activeSessions) {
       if (!s) continue;
-      const keys = GM.conversationKeysOf(s, s._webuiId || id);
+      const keys = windowKeys(s, s._webuiId || id);
       if (keys.includes(c)) return keys;
     }
     return [c];

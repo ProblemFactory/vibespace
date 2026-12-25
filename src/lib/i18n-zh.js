@@ -4901,6 +4901,15 @@ export default {
   "This terminal has just begun a new conversation. Press again to act on that one.": "这个终端刚刚开始了一个新会话。如果要对新会话操作，请再按一次。",
   "The terminal “{window}” was not terminated, so “{name}” was not opened.": "终端“{window}”没有终止，所以没有打开“{name}”。",
   "The terminal was not terminated, so nothing was started.": "这个终端没有终止，所以什么都没有启动。",
+  "The terminal “{window}” has not confirmed yet that it ended, so “{name}” was not opened. Look at that terminal before you try again.": "终端“{window}”还没有确认已经结束，所以没有打开“{name}”。请先看看那个终端，再重试。",
+  "The terminal has not confirmed yet that it ended, so nothing was started. Look at it before you try again.": "这个终端还没有确认已经结束，所以什么都没有启动。请先看看它，再重试。",
+  "This terminal now runs “{name}”. You left the conversation before it out of a stored secret, and VibeSpace can save that for this one only while the vault is unlocked. Until it is saved, groups, messages and VibeSpace's tools are off here. Unlock the vault (Unlock… at the top of the page): VibeSpace saves it then.": "这个终端现在运行的是“{name}”。你曾把上一个会话排除在一项保存的密钥之外，保险库解锁时，VibeSpace 才能为这个会话保存同样的排除。保存好之前，这里不能使用任务组、消息和 VibeSpace 的工具。请解锁保险库（页面顶部的「解锁…」），解锁后 VibeSpace 就会保存。",
+  "This terminal now runs “{name}”. VibeSpace cannot read right now what the conversation before it is left out of. Until it can, groups, messages and VibeSpace's tools are off here. VibeSpace tries again at your next message.": "这个终端现在运行的是“{name}”。VibeSpace 现在读不到上一个会话被排除在哪些权限之外。读到之前，这里不能使用任务组、消息和 VibeSpace 的工具。你发下一条消息时，VibeSpace 会再试一次。",
+  "“{name}” cannot be opened yet. You left the conversation before it out of a stored secret, and VibeSpace can save that for this one only while the vault is unlocked. Unlock the vault (Unlock… at the top of the page), then open it again.": "还不能打开“{name}”。你曾把它之前的会话排除在一项保存的密钥之外，保险库解锁时，VibeSpace 才能为这个会话保存同样的排除。请解锁保险库（页面顶部的「解锁…」），然后再打开它。",
+  "“{name}” cannot be opened yet: VibeSpace cannot read right now what the conversation before it is left out of. Try again in a moment.": "还不能打开“{name}”：VibeSpace 现在读不到它之前的会话被排除在哪些权限之外。请稍后再试。",
+  "“{name}” cannot be opened yet: you left the conversation before it out of a permission, and VibeSpace could not save that for this one.": "还不能打开“{name}”：你曾把它之前的会话排除在一项权限之外，VibeSpace 没能为这个会话保存同样的排除。",
+  "VibeSpace does not know how the terminal before “{name}” was opened. So “{name}” asks before it acts and does not go on by itself after a limit; its account, tools and Task Groups are those of any new session.": "VibeSpace 不知道“{name}”之前的终端是怎样打开的。所以“{name}”在操作前会先询问，遇到限额后也不会自动继续；它的账号、工具和任务组与普通新会话相同。",
+  "a permission of the conversation before it is not settled for it yet": "它之前的会话有一项权限排除还没有为它保存",
   "This terminal runs another conversation than its own, so the Task Group was not changed. The terminal itself says how to go on.": "这个终端运行的不是它自己的会话，所以任务组没有改动。终端里写明了可以怎么做。",
   "it runs, or may run, in an open terminal": "它正在或可能正在一个打开的终端里运行",
   "This terminal runs another conversation than its own: nothing is granted to it now. The terminal itself says how to go on.": "这个终端运行的不是它自己的会话，所以现在没有给它任何权限。终端里写明了可以怎么做。",
@@ -18133,7 +18142,7 @@ export default {
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it was in the middle of a turn.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：它正在一个回合当中。",   // B-4b27: a restart's wait, and who asks again
   "“{name}” was not restarted: VibeSpace did not answer, so nothing was ended.": "“{name}”没有重启：VibeSpace 没有回应，所以什么都没有结束。",   // B-4b27: a press whose restart could not be asked about
   "Pool \"{pool}\": conversation \"{title}\" was not restarted now, and it need not be: it uses {target} from its next message on.": "池「{pool}」：对话「{title}」这次没有重启，也不需要重启：从下一条消息起它就用 {target}。",   // B-4b27: a restart that waits, of a process that reads its moved link by itself
-  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the terminal “{window}” runs this conversation too, or may. Terminate that terminal.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：终端「{window}」也在或可能在运行这个会话。请终止那个终端。",   // row B-0848
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the terminal “{window}” runs this conversation too, or may. Terminate that terminal.": "池「{pool}」：会话「{title}」暂时留在 {from} — 没有移到 {target}：终端「{window}」也在或可能在运行这个会话。请终止那个终端。",   // row B-0848
   "The terminal “{window}” runs this conversation too, or may, so nothing is moved. Terminate that terminal first.": "终端“{window}”也在或可能在运行这个会话，所以没有移动。请先终止那个终端。",
   "Pool \"{pool}\": conversation \"{title}\" could not be restarted on {target}. It was not resumed by itself — resume it from its window.": "池「{pool}」：对话「{title}」未能在 {target} 上重启。它没有自行恢复 — 请在它的窗口里恢复。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "a reply to this item is still being sent — read it again in a moment; nothing more was sent": "对这一项的回复仍在发送中 — 稍后再读一遍；没有再发送任何内容",   // B-3dc8 U1 cure (r6440 (2), lane card-door-in-chat): the For-you reply route's reply_in_flight — the app's card says it in the person's language
@@ -19717,8 +19726,8 @@ export default {
   "{name}: the account of the conversation it was forked from was removed, so the fork was started without asking for that conversation’s model, {picked}.": "{name}：它的来源对话所用的账号已被删除，所以启动这个分叉时没有指定那个对话的模型 {picked}。",
   "VibeSpace could not work out what this fork may start with, so nothing was started. Try again in a moment.": "VibeSpace 没能判断这个分叉可以用什么权限启动，所以什么都没有启动。请稍后再试。",
   "This cannot be saved with a terminal on another machine, so its next Resume takes your defaults.": "另一台机器上的终端无法保存这一点，所以它下次继续时会用你的默认设置。",
-  "The settings this conversation is to start with cannot be read right now, so nothing was started. Try again in a moment.": "现在读不到这个对话启动时要用的设置，所以什么都没有启动。请稍后再试。",
-  "The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.": "现在读不到你要分叉的这个对话保存的设置，所以什么都没有启动。请稍后再试。",
+  "The settings this conversation is to start with cannot be read right now, so nothing was started. Try again in a moment.": "现在读不到这个会话启动时要用的设置，所以什么都没有启动。请稍后再试。",
+  "The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.": "现在读不到你要分叉的这个会话保存的设置，所以什么都没有启动。请稍后再试。",
   "The conversation you are forking keeps a permission mode that this agent program cannot be started in as a terminal, so nothing was started. Open it as a chat and fork it there.": "你要分叉的这个对话保存了自己的权限模式，而这个 agent 程序以终端启动时无法设为该模式，所以什么都没有启动。请以聊天方式打开它，再在那里分叉。",
   "Permission mode of the fork, taken from this conversation: {mode}.": "分叉的权限模式沿用这个对话的：{mode}。",
   "Permission mode of the fork: {mode}. How this conversation’s own mode compares with your default is not known, so the fork takes the one that asks more.": "分叉的权限模式：{mode}。无法判断这个对话自己的模式与你的默认模式哪个更严，所以分叉取询问更多的那个。",

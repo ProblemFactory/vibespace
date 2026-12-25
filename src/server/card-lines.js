@@ -385,6 +385,7 @@ const SESSION_NO_CARD = [
   ["_startGave", "the stated name of the start"],
   ["_nextWaits", "a yes or no"],
   ["_startAs", "how the terminal was started"],
+  ["_outOwed", "conversation ids and a cause word"],
   ["_begunId", "the conversation own id"],
   ["_begunNot", "the conversation own id, words and Task Group ids"],
   ["_letGoOlder", "a yes or no"],

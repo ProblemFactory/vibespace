@@ -9871,7 +9871,13 @@ class ChatView {
   _resendHeld() {
     if (this.app?._isWaitingFork?.(this.sessionId)) { showToast(t('Session id not known yet — try again after the first reply'), { type: 'error' }); return true; }
     const ids = this._getSessionIds();
-    return !!this.app?._forkHolds?.({ backend: ids.backend || 'claude', id: ids.backendSessionId || this.winInfo?.backendSessionId || null, hostId: ids.host, except: this.sessionId, mode: 'chat' });
+    // row B-0848: …or an open terminal runs it: asked, and once that one has ended this same press goes on, with the message (`_standAsked`, until the start that it goes into)
+    return !!this.app?._forkHolds?.({ backend: ids.backend || 'claude', id: ids.backendSessionId || this.winInfo?.backendSessionId || null, hostId: ids.host, except: this.sessionId, mode: 'chat', terminals: !this._standAsked, go: (m) => { this._standAsked = true; this._resendWaiting(m && m.openAt); } });
+  }
+
+  /** a disposed view never acts: the message it still held is handed back to the person */
+  _handBack() {
+    const words = this._waitingText; this._waitingText = null; if (words) this.app?._wordsUnsent?.(null, words);
   }
 
   // ONE press: resume this conversation with the waiting message as its first
@@ -9879,9 +9885,10 @@ class ChatView {
   // lane signin-card-real-screen: a LIVE wall's CLI is stopped first (resuming beside it = two writers).
   _resendWaiting(at) {   // B-c87d r671: `at` = the start of the press that asked (a sign-in landing presses nothing: unhanded)
     if (at === undefined) at = this.app?._openStartNow?.();
+    if (this._disposed) return this._handBack();   // after a wait (r3 N4)
     if (this._endedFork || this._forkHold) return;   // r13471 / r13614 L2
     if (this._resendHeld()) return;
-    if (this._signinLive) { this._signinLive = false; this._afterLiveCli(() => { if (!this._disposed) this._resendWaiting(at); }); return; } // after the wait: a disposed view never acts (r3 N4)
+    if (this._signinLive) { this._signinLive = false; this._afterLiveCli(() => { this._resendWaiting(at); }); return; }
     const ids = this._getSessionIds();
     const backend = ids.backend || 'claude';
     const backendSessionId = ids.backendSessionId || this.winInfo?.backendSessionId || null;
@@ -9890,6 +9897,7 @@ class ChatView {
     if (!backendSessionId || !cwd) { showToast(t('Cannot resume from this window — use the session card in the sidebar instead.'), { type: 'error' }); return; }
     this._waitingText = ''; // sent once: a later re-render offers it no more (lane door-signin-fixes)
     const ended = this._endedRun; this._endedRun = null;   // r15027: the run _afterLiveCli ended, named once — the new run carries what it had
+    const asked = this._standAsked; this._standAsked = false;
     const customName = this.app.sidebar?.getCustomName?.(backendSessionId);
     const name = customName || this.winInfo?.name || this.winInfo?.titleMeta?.name || 'Session';
     this.app.resumeSession(backendSessionId, cwd, name, {
@@ -9898,6 +9906,7 @@ class ChatView {
       agentNickname: this.winInfo?.titleMeta?.agentNickname, sourceKind: this.winInfo?.titleMeta?.sourceKind,
       ...(text ? { initialMessage: text } : {}), openAt: at,
       ...(ended ? { excludeWebuiId: ended, statesAccount: true } : {}),   // r15131: that run ended because its login could not serve — the login signed in now is the account, never the ended run's
+      ...(asked ? { standingAsked: true } : {}),
     });
   }
 

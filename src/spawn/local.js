@@ -105,7 +105,7 @@ async function prepare(c) {
               // is what every release before this one did — warn, never block.
               console.warn('[session] local pre-resume sweep skipped:', e.message);
             }
-            if (sweepRefused) { console.warn(`[session] resume of ${data.resumeId} refused: ${sweepRefused.message}`); c.ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: c.id, ...sweepRefused })); return null; }   // the socket answered: no spawn line
+            if (sweepRefused) { console.warn(`[session] resume of ${data.resumeId} refused: ${sweepRefused.unnamed || sweepRefused.message}`); c.ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: c.id, ...sweepRefused })); return null; }   // the socket answered: no spawn line
           }
   return answer();
 }

@@ -595,9 +595,10 @@ export function installSessionLifecycle(App, ctx = {}) {
         }
         const ledBack = !!heldSid && createArgs.instead?.mode === 'chat';   // B-fb3d: a chat's resume that this page led back into a terminal: refused, its window is that conversation's history again
         // row B-0848: an open terminal runs this conversation, or may, and the page had not heard of it: said with its way on, where a person pressed (one of many is named by that act's closing line)
-        const inTerminal = msg.code === 'resume-in-terminal' && msg.inId && resumeId && !quiet && !amongMany && this.askOpenInstead;
+        const inTerminal = msg.code === 'resume-in-terminal' && msg.inId && resumeId && !(quiet || amongMany || restartOf?.alone) && this.askOpenInstead;
         if (inTerminal) this.askOpenInstead({ terminal: msg.inId, window: (msg.i18n && msg.i18n.params && msg.i18n.params.window) || '', maybe: msg.maybe === true, text, id: resumeId, name: sessionName || '', cwd, go: (more) => this.resumeSession(resumeId, cwd, sessionName, {
-          mode: sessionMode, model, permission, effort, accountId, backend, backendSessionId, hostId, initialMessage: createArgs.initialMessage, onCreateResult, ...more, ...(this._winIs(winInfo) ? { fromWin: winInfo.id } : {}) }) });
+          mode: sessionMode, model, permission, effort, accountId, backend, backendSessionId, hostId, initialMessage: createArgs.initialMessage, onCreateResult, ...(restartOf ? { excludeWebuiId: restartOf.run, restartAs: restartOf, landed: (restartOf.states || []).includes('account') } : {}),   // (a restart goes on as the very restart it was: the run it names, what its press stated and no more, the continue it owes; the account it stated is settled already)
+          ...more, ...(this._winIs(winInfo) ? { fromWin: winInfo.id } : {}) }) });
         // lane cli-shell-truth: a CLI the person's login shell cannot find is said in a DIALOG (what was asked, where it
         // looked, the two doors) — never a toast alone; the failed-RESUME rescue below stays exactly as it is
         // B-9f45: another account's sign-in is kept there for this account — the ONE act that ends it, on the refusal itself
@@ -1644,16 +1645,16 @@ export function installSessionLifecycle(App, ctx = {}) {
    *  hub starts nothing beside that fork (`resume-fork-waits`, src/ws-create.js). Asked BEFORE a window is closed or a session ended for a resume of the
    *  conversation: refused after it, the conversation stayed stopped, and the fork's own window went as its old one. `except`: the session that is to end
    *  for the resume. Said in a toast unless `quiet` → the words, '' where nothing holds */
-  _forkHolds({ backend = 'claude', id, hostId = null, except = null, quiet = false, terminals = true, ask = true, mode } = {}) {
+  _forkHolds({ backend = 'claude', id, hostId = null, except = null, quiet = false, terminals = true, ask = true, mode, name, cwd, go, no } = {}) {
     const under = (this.sidebar?._allSessions || []).filter((s) => s && s.webuiId && s.webuiId !== except && (s.backend || 'claude') === (backend || 'claude') && (s.backendSessionId || s.sessionId) === id && (s.host || null) === (hostId || null));
-    if (!under.length || !under.every((s) => s.early?.fork)) return (terminals && this._terminalHolds?.({ backend, id, hostId, except, quiet, ask, mode })) || '';   // row B-0848: …or an open terminal runs it, or may: a start of it would end that program
+    if (!under.length || !under.every((s) => s.early?.fork)) return (terminals && this._terminalHolds?.({ backend, id, hostId, except, quiet, ask, mode, name, cwd, go, no })) || '';   // row B-0848: …or an open terminal runs it, or may: a start of it would end that program
     const words = t('“{name}” was forked from this conversation and still waits for its first message — send it one, or end it, then resume this conversation.', { name: under[0].webuiName || under[0].name || String(id).slice(0, 8) });
     if (!quiet) showToast(words, { type: 'error' });
     return words;
   },
   /** is session `webuiId` a fork that waits for its first message (it names its source's id until then)? row B-34bd */
   _isWaitingFork(webuiId) { return !!webuiId && (this.sidebar?._allSessions || []).some((s) => s.early?.fork && s.webuiId === webuiId); },
-  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, chatSid, endHeld, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null, standingAsked = false } = {}) {
+  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, chatSid, endHeld, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null, standingAsked = false, restartAs = null } = {}) {
     const shown = this.wm.activeWindowId; // the window the person is in, before anything here moves the focus (r4 N3)
     this._closeSidebarOnMobile();
     const targetBackendId = backendSessionId || sessionId;
@@ -1825,8 +1826,8 @@ export function installSessionLifecycle(App, ctx = {}) {
       // account and name over the saved ones above; `states` = what this door's press itself chose, which stands (the pool's own restart is no press: the account it names is the run's pool)
       // r15131: `statesAccount` = the account is this door's own word whoever restarts it: a move the person pressed for this conversation, or the sign-in card (its run's login could not serve; no account named = the one it signed in as, the default).
       // `alone` = nobody pressed; `modelOf` = the model is the choice of the account this door names (a pool's move), with what is saved beside it; a move BACK from the fallback names the conversation's own (`modelKept`, with what is saved now beside it: r15186): no `modelOf`
-      restartOf: excludeWebuiId ? { run: excludeWebuiId, states: [permission !== undefined && 'permission', effort !== undefined && 'effort', ((accountId !== undefined && !unattended) || statesAccount) && 'account'].filter(Boolean),
-        ...(goOn ? { goOn } : {}), ...(unattended && !statesAccount ? { alone: true } : {}), ...(modelKept ? { modelKept: true, modelSaved: savedCfg.model || '' } : {}), ...(unattended && !modelKept && accountId && model !== undefined ? { modelOf: { account: accountId, saved: savedCfg.model || '' } } : {}) } : undefined,   // goOn: a landed move's one automatic continue (r15151)
+      restartOf: restartAs || (excludeWebuiId ? { run: excludeWebuiId, states: [permission !== undefined && 'permission', effort !== undefined && 'effort', ((accountId !== undefined && !unattended) || statesAccount) && 'account'].filter(Boolean),
+        ...(goOn ? { goOn } : {}), ...(unattended && !statesAccount ? { alone: true } : {}), ...(modelKept ? { modelKept: true, modelSaved: savedCfg.model || '' } : {}), ...(unattended && !modelKept && accountId && model !== undefined ? { modelOf: { account: accountId, saved: savedCfg.model || '' } } : {}) } : undefined),   // `restartAs`: one that was refused and is asked again. goOn: a landed move's one automatic continue (r15151)
       // r15096: …and what is saved with it now, as saved (an account a press names is saved once the start is confirmed — _persistAccountOnCreate — so that one is said)
       endHeld: (endHeld ?? (!!excludeWebuiId && !unattended)) || undefined,   // B-fb3d, B-a69b: a Restart and a person's move to another account ask for the end of the run they replace (a door that says so itself is taken at its word); every other resume meets one that stands and is told
       savedPicks: { permission: savedCfg.permission || '', effort: savedCfg.effort || '', account: (accountId !== undefined && !unattended ? accountId : savedCfg.account) || '' },

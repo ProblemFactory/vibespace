@@ -31,8 +31,8 @@ const tip = createBy('  const moved = () => false;', 'no-compare');
 const stays = ruleBy("  if (pools && pools.account !== lands) {", '  if (false) {', 'model-stays');   // daa03e563: the pool's model wherever it lands
 
 say('— ① THE PAGE\'S DOORS: a run on «plan» under an instance default of bypassPermissions comes back on «plan»');
-const NAMED = '      restartOf: excludeWebuiId ? { run: excludeWebuiId, states: ';
-const unnamed = await load(anchored(SL, NAMED, '      restartOf: false && excludeWebuiId ? { run: excludeWebuiId, states: ', 'the release: the frame names no run'));
+const NAMED = '      restartOf: restartAs || (excludeWebuiId ? { run: excludeWebuiId, states: ';
+const unnamed = await load(anchored(SL, NAMED, '      restartOf: restartAs || (false && excludeWebuiId ? { run: excludeWebuiId, states: ', 'the release: the frame names no run'));
 ok(!!switchTail, 'setup: the billing switch\'s own tail is found in src/lib/session-lifecycle.js (it is run as written)');
 {
   const names = Object.keys(DOORS);
@@ -82,6 +82,30 @@ ok(!!switchTail, 'setup: the billing switch\'s own tail is found in src/lib/sess
   const src = read(SS_REL), LINE = '    noteRun(activeSessions, id, session);';
   const r = await respawn(M.load(SS_REL, anchored(src, LINE, '    void 0;', 'an exit that notes nothing'), 'exit-no-note'));
   ok(!!r.gone && !!r.out && r.out.permission === 'default', 'RED, a teardown that notes nothing: the run\'s «plan» is lost', r);
+}
+{
+  // THE HUB REFUSES THE RESTART, for an open terminal runs that conversation by now (row B-0848): the person agrees to end that one, and the restart goes on as the same restart
+  const refused = async (inst, cfg = {}, press = (P, run) => P.app.restartConversationInPlace({ webuiId: run.id })) => {   // `cfg` = what is saved with that conversation, as it was when this run began
+    const active = new Map(), H = creator(active), door = wsDoor(active), cid = CID(), run = await H.create(frameOf(cid, cfg.permission ? { savedPicks: { ...cfg, account: '' } } : {})), asks = [], answers = []; if (!run.session) return { none: startOf(run).none };
+    const P = page(inst, door, [{ status: 'live', webuiId: run.id, sessionId: cid, backendSessionId: cid, backend: 'claude', cwd: CWD, name: run.session.name, webuiMode: 'chat' }], cfg); let threw = null;
+    P.app.askOpenInstead = (x) => { asks.push(x); }; P.app.ws.request = (m, cb) => { if (m && m.type === 'create') { P.creates.push(JSON.parse(J(m))); answers.push(cb); } return () => { }; };
+    await press(P, run, cid, door); await until(() => P.creates.length > 0 && !active.has(run.id)); P.app.sidebar._allSessions.length = 0;   // (its run has ended)
+    const first = P.creates[0] || {}; try { answers[0]({ type: 'error', reqId: first.reqId, code: 'resume-in-terminal', message: 'it runs there', inId: 'sess-77', i18n: { key: 'x', params: { window: 'Pier window' } } }); } catch (e) { threw = String(e && e.message); }
+    if (asks[0]) asks[0].go({ openAt: null, standingAsked: true }); await until(() => P.creates.length > 1, 2000);
+    const then = P.creates[1] || null; return { owes: (first.restartOf || {}).goOn || null, asked: asks.map((x) => [x.terminal, x.window]), threw, names: [first.restartOf && first.restartOf.run === run.id, !!then && same(then.restartOf, first.restartOf)], out: startOf(then ? await H.create(then) : null) };
+  };
+  const g = await refused(install), r = await refused(await load(anchored(SL, "...(restartOf ? { excludeWebuiId: restartOf.run, restartAs: restartOf, landed: (restartOf.states || []).includes('account') } : {}),", '', 'the ordinary resume'))), MADE = await load(anchored(SL, 'restartAs: restartOf, ', '', 'a restart made anew'));
+  ok(same(g.asked, [['sess-77', 'Pier window']]) && same(g.names, [true, true]) && same(g.out, wantOf()), 'a restart that an open terminal holds up, and the person agrees to end that one: the same restart, with its run\'s permission, effort, account and name', g);
+  ok(same(r.names, [true, false]) && !!r.out && r.out.permission !== RUN.permission, 'RED, gone on as an ordinary resume: the run\'s «plan» is lost', r);
+  const WIDER = { permission: 'acceptEdits', effort: 'high' }, sv = await refused(install, WIDER), svR = await refused(MADE, WIDER);
+  ok(same(sv.names, [true, true]) && same(sv.out, wantOf()) && same(svR.names, [true, false]) && !!svR.out && svR.out.permission === 'acceptEdits', '…with a wider mode saved with that conversation: it goes on with what its press stated and no more, so the run\'s own still stand (RED, the page\'s filled-in values go along as if they had been pressed: the saved «acceptEdits» takes the place of the run\'s «plan»)', { sv, red: svR });
+  const MOVE = async (P, run, cid, door) => { await quiet(() => door.send({ type: 'kill', sessionId: run.id })); P.app._poolBoundRestart({ backend: 'claude', backendSessionId: cid, webuiId: run.id, restartOn: 'sub-b2', goesOn: 'key-1' }); }, mv = await refused(install, {}, MOVE), mvR = await refused(MADE, {}, MOVE);
+  ok(same([mv.owes, mv.names, mv.out], ['key-1', [true, true], wantOf({ account: 'sub-b2' })]) && same([mvR.owes, mvR.names], ['key-1', [true, false]]), '…and a move that has ended the run and owes that conversation its one continue: the restart that is asked again still names it (RED, made anew by the page: the key is gone, and nothing goes on)', { mv, red: mvR });
+  // …A NEW START WHOSE OWN TYPED ARGUMENTS BRING A CONVERSATION BACK, while a person's narrower word is still owed to one: refused by the hub's door, and started once none is
+  const WC_REL = 'src/ws-create.js', STAND = require(path.join(REPO, 'src/server/window-standing.js')), was = STAND.current(), owed = require(path.join(REPO, 'src/window-standing.js')).leftOutRefusal({ id: CID(), why: 'list' });
+  const typed = async (args, held, mod) => { STAND.install({ ...was, typedHeld: () => held }); try { const run = await creator(new Map(), mod).create(frameOf(CID(), { resume: undefined, resumeId: undefined, sessionName: 'Typed', extraArgs: args })); return startOf(run).none || 'started'; } finally { STAND.install(was); } };
+  const ways = [await typed('--resume one', owed), await typed('--continue', owed), await typed('--model opus', owed), await typed('--resume one', null)], deaf = await typed('--resume one', owed, M.load(WC_REL, anchored(read(WC_REL), 'adapter?.bringsBack?.(extraArgs) ? STANDING.current().typedHeld() : null', 'false ? null : null', 'the arguments unread'), 'typed-unread'));
+  ok(same(ways, [owed.message, owed.message, 'started', 'started']) && deaf === 'started', 'a start whose typed arguments bring a conversation back waits while one is owed what a person left the one before it out of; other arguments, or nothing owed: it starts (RED, the arguments are not read)', { ways, deaf });
 }
 
 say('— ② THE HUB\'S OWN RESTART of a pool\'s conversation no page can restart');

@@ -21,7 +21,7 @@ const { BUF, CWD, ACCOUNTS, SUB, POOL, DEFAULTS, creator, flag, startOf, wsDoor,
 const CV = read('src/lib/chat-view.js'), MA = read('src/lib/manage-agents.js'), SL = read('src/lib/session-lifecycle.js');
 const methodText = (src, head) => { const i = src.indexOf('\n  ' + head), j = src.indexOf('\n  }', i); if (i < 0 || j < 0) throw new Error('no method «' + head + '»'); return src.slice(i + 1, j + 4); };
 const methods = (src, heads) => new Function('showToast', 't', `return ({\n${heads.map((h) => methodText(src, h)).join(',\n')}\n})`)(() => { }, (s) => s);
-const CHAT = methods(CV, ['_restartWithPermission(mode) {', '_afterLiveCli(then) {', '_resendHeld() {', '_resendWaiting(at) {']);   // _resendHeld (row B-34bd): the re-send asks it first; no fork waits here, so it holds nothing
+const CHAT = methods(CV, ['_restartWithPermission(mode) {', '_afterLiveCli(then) {', '_resendHeld() {', '_handBack() {', '_resendWaiting(at) {']);   // _resendHeld (row B-34bd): the re-send asks it first; no fork waits here, so it holds nothing
 const AGENTS = methods(MA, ['_poolColdRestart(sess, poolId) {']);
 const page = (install, door, rows, cfg = {}) => pageIn(install, door, rows, { cfg, app: { _poolColdRestart: AGENTS._poolColdRestart } });
 const switchLine = (SL.match(/^\s+(const finish = \(\) => this\.resumeSession\(backendSessionId, cwd, name, \{ mode, backend, backendSessionId, accountId: acctVal, [^\n]*\}\);)$/m) || [])[1] || null;   // the billing switch's own tail, run as written

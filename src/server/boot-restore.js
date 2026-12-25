@@ -1650,7 +1650,7 @@ function keptHolds(x) {
     const m = (e && e.meta) || {}, n = m.nobody || {};
     if ([e && e.id, m.claudeSessionId, m.backendSessionId, m.begunId, n.was, n.named, ...(Array.isArray(m.letGoThreads) ? m.letGoThreads : [])].includes(x)) return true;
   }
-  if (!keptWhole) { if (!keptLoaded) loadKept(); return null; }
+  if (!keptWhole) { loadKept(); return null; }
   return false;
 }
 async function keptRecordOf(key) {

@@ -67,7 +67,7 @@ function handedTo(word) {
 }
 /** the hub's readers over THIS group store and THESE conversations */
 const hubOver = (tasks, activeSessions, routes = ROUTES) => new Function('tasks', 'activeSessions', 'require', 'sameToken', `
-  const getTasks = () => tasks, grantBindings = null, { windowNames } = require('../window-standing.js');
+  const getTasks = () => tasks, grantBindings = null, { windowNames, windowKeys, goneOn } = require('../window-standing.js');
   ${cut(SERVER, 'function sessionStatusKey(session, id) {\n', '\n}\n', 'the key a conversation has in the group store')}
   ${cut(WIRING, 'const grantMemberIds = (tasks, a, reader) =>', '\n', 'the one membership reader of the wiring')}
   ${cut(WIRING, 'const conversationKeysIn = (activeSessions, bindings) =>', '\n};\n', 'how a browser key finds its conversation')}

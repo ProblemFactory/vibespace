@@ -26,9 +26,9 @@ export function clock(start = 1_800_000_000_000) {
   return { now: () => t, later, drop, pass, waiting: () => due.size };
 }
 
-/** the files → { fsp, reads, put, gone, lock, talk, torn }. `births: false`: a home that keeps none */
+/** the files → { fsp, reads, put, gone, lock, tear, talk, torn, isClaude }. `births: false`: a home that keeps none · `isClaude`: is the program of that number a Claude: the one that wrote a lock here, till another has its number */
 export function machine(clk, { births = true } = {}) {
-  const files = new Map(), reads = [], no = (fp) => Object.assign(new Error('not there: ' + fp), { code: 'ENOENT' });
+  const files = new Map(), reads = [], claudes = new Set(), no = (fp) => Object.assign(new Error('not there: ' + fp), { code: 'ENOENT' });
   const at = (fp) => { const f = files.get(fp); if (!f) throw no(fp); if (f.refuse) throw Object.assign(new Error('refused'), { code: f.refuse }); return f; };
   const fsp = {
     async readFile(fp) { reads.push(fp); return at(fp).text; },
@@ -39,12 +39,14 @@ export function machine(clk, { births = true } = {}) {
   const write = (fp, text, { born = null, changed = clk.now() } = {}) => { const f = files.get(fp); files.set(fp, { text, born: born ?? (f ? f.born : clk.now()), changed }); };
   const proc = (pid) => `${HOME}/proc/${pid}/stat`, lockFile = (pid) => `${HOME}/sessions/${pid}.json`, fileOf = (id) => path.join(PROJECT, `${id}.jsonl`);
   return {
-    fsp, reads, files, write, proc, lockFile, fileOf,
+    fsp, reads, files, write, proc, lockFile, fileOf, isClaude: (pid) => claudes.has(Number(pid)),
     /** a process: its number, its parent, and the moment it started, as the process table spells it */
-    put: (pid, ppid, { start = String(pid) + '00', state = 'S', name = 'a (b) c' } = {}) => { write(proc(pid), `${pid} (${name}) ${state} ${ppid} ${Array(17).fill(0).join(' ')} ${start} 0 0\n`); return { pid, start }; },
-    gone: (pid) => { files.delete(proc(pid)); files.delete(lockFile(pid)); },
-    /** the lock program `pid` keeps of itself: the conversation it runs, and since when (absent for the first of a start) */
-    lock: (pid, id, { since = 0, start = String(pid) + '00', cwd = CWD, version = '9.9.1', startedAt = clk.now() } = {}) => write(lockFile(pid), JSON.stringify({ pid, sessionId: id, procStart: start, startedAt, ...(since ? { sessionSince: since } : {}), cwd, version, kind: 'interactive' })),
+    put: (pid, ppid, { start = String(pid) + '00', state = 'S', name = 'a (b) c' } = {}) => { claudes.delete(pid); write(proc(pid), `${pid} (${name}) ${state} ${ppid} ${Array(17).fill(0).join(' ')} ${start} 0 0\n`); return { pid, start }; },
+    gone: (pid) => { claudes.delete(pid); files.delete(proc(pid)); files.delete(lockFile(pid)); },
+    /** the lock program `pid` keeps of itself: the conversation it runs, and since when (absent for the first of a start); `stamp: false`: of a build that does not write down when its program started */
+    lock: (pid, id, { since = 0, start = String(pid) + '00', cwd = CWD, version = '9.9.1', startedAt = clk.now(), stamp = true } = {}) => { claudes.add(pid); write(lockFile(pid), JSON.stringify({ pid, sessionId: id, ...(stamp ? { procStart: start } : {}), startedAt, ...(since ? { sessionSince: since } : {}), cwd, version, kind: 'interactive' })); },
+    /** …as it stands while its program writes it */
+    tear: (pid) => { claudes.add(pid); write(lockFile(pid), '{"pid":'); },
     /** a conversation's file: its first dated record at `at`, of `parent` where it was made from one */
     talk: (id, { at = clk.now(), parent = null, born = null, changed = clk.now(), more = '' } = {}) => write(fileOf(id), `${JSON.stringify({ type: 'mode', sessionId: id })}\n${JSON.stringify({ type: 'user', sessionId: id, timestamp: new Date(at).toISOString(), ...(parent ? { forkedFrom: { sessionId: parent, messageUuid: 'x' } } : {}) })}\n${more}`, { born: born ?? at, changed }),
     torn: (id) => write(fileOf(id), '{"type":"user","timest'),

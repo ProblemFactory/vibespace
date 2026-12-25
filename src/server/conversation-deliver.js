@@ -1951,8 +1951,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     }
     // the line found nothing but KEPT entries for an ended wake (`kept`): it waits while the stash still keeps one
     if (e.waitsHeld && e.waitsHeld.kept && stashKeptCount(e.cid, { lifts: true }) > 0) return { why: e.waitsHeld.why, by: null };
+    const w = e.waitsHeld && e.waitsHeld.start; if (w && clock.now() < w.until && !(w.inId && activeSessions && !activeSessions.has(w.inId))) return { why: e.waitsHeld.why, by: null };
     return null;
   }
+  /** row B-0848: ITS START WAS REFUSED FOR A TERMINAL (its program runs that conversation, which no window here shows; or a person's word on it is not written yet). To know that again is a whole start, with a look at
+   *  every program of this computer: not each minute, but after five, fifteen, then thirty, and at once where that terminal has ended. How often it was refused is kept in the entry → the mark's own fields */
+  const START_AGAIN_MS = [300_000, 900_000, 1_800_000];
+  function tookByStart(e, r) { e.startRefused = (Number(e.startRefused) || 0) + 1; return { start: { until: clock.now() + START_AGAIN_MS[Math.min(e.startRefused, START_AGAIN_MS.length) - 1], ...(r.inId ? { inId: String(r.inId) } : {}) } }; }
   /** the deliverer's answer for one wake, asked by the resume line's start just before its claim (src/server/delivery-wake.js) */
   function heldWhyOf(e) { const h = e && typeof e === 'object' ? heldWhy(e) : null; return h ? h.why : null; }
   /** the ONE writer of the mark → true when it was set now (the caller writes the file once) */
@@ -2206,7 +2211,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // not settled — the wake STAYS OWED (kept on disk, marked), runs ONCE at the settle (readoptSettled), never on a timer; the row says so
         // B-f276 1a: the line found NOTHING BUT KEPT entries (their reach cannot be judged now): the wake stays owed, set aside, and goes
         // when the stash keeps none (or a new delivery brings words) — never ended «nothing is waiting» over entries that wait
-        if (r && r.outcome === 'held') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); const hh = r.code === 'kept' ? null : heldWhy(e); if (r.code === 'not-started' && producersOf(e).some((p) => notStarted.has(p))) startAsked.add(e.id); /* it waits for that start, in memory */ else setAside(e, r.why || 'every entry waiting for it is kept (its reach cannot be judged now)', clock.now(), r.code === 'kept' ? { kept: true } : hh && hh.by ? { by: hh.by } : hh && hh.stash ? { stash: true } : hh && hh.terminal ? { terminal: true } : {}); endedAnswers.delete(e.cid); handRetry();   /* no refusal: the row keeps «{n} notices are waiting for it» — true */ stashChanged(e.cid); scheduleRetry(); return; }
+        if (r && r.outcome === 'held') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); const hh = r.code === 'kept' ? null : heldWhy(e); if (r.code === 'not-started' && producersOf(e).some((p) => notStarted.has(p))) startAsked.add(e.id); /* it waits for that start, in memory */ else setAside(e, r.why || 'every entry waiting for it is kept (its reach cannot be judged now)', clock.now(), r.code === 'kept' ? { kept: true } : hh && hh.by ? { by: hh.by } : hh && hh.stash ? { stash: true } : hh && hh.terminal ? { terminal: true } : r.code === 'in-terminal' ? tookByStart(e, r) : {}); endedAnswers.delete(e.cid); handRetry();   /* no refusal: the row keeps «{n} notices are waiting for it» — true */ stashChanged(e.cid); scheduleRetry(); return; }
         // B-574d: …and refused at its hand-over's own door, AFTER its reopen and its posting mark: NOTHING was posted — the mark comes off (a hard
         // kill during the wait reads an owed wake, never «it may have landed»), and the lift hands the frame, rendered anew, to THAT session
         if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy) && r.sessionId) { delete e.posting; markResumed(e, r); }

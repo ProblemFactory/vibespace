@@ -59,6 +59,7 @@ const XS = require('./exit-shell.js');
 const SLOW = require('./slow-reader.js');   // row B-54e3: an exit takes no more from the far side while its near side is full
 const R = require('./window-reach.js');
 const { addressableId, liveForkPending, waitingForkOf } = require('./claude-lock-capture.js');
+const { windowNames } = require('./window-standing.js');   // row B-0848: what carries a window's name
 const GM = require('./grant-model.js');
 const GS = require('./server/grants-store.js');
 
@@ -180,7 +181,7 @@ class ExitProxyManager {
    *  `webui:<id>` — and the Task Groups it belongs to RIGHT NOW (a throw ⇒ `unreadable`, never "no groups"). */
   ctxFor(session, sessionId, { groups = true } = {}) {   // B-48a4 (B): `groups: false` = the session's own facts only, no Task Group walk
     const s = session || {};
-    const keys = addressableId(s) ? R.callerKeys(s, sessionId) : [`webui:${sessionId}`];
+    const keys = addressableId(s) ? R.callerKeys(s, sessionId) : windowNames(s, sessionId, { browser: false });   // (row B-0848: a terminal that is nobody answers to none)
     let groupIds = [], unreadable = false, unread = false;
     if (groups && typeof this.groupsOf === 'function') {
       try { const gs = this.groupsOf(s, sessionId) || []; groupIds = gs.map((g) => String(g && typeof g === 'object' ? g.id : g)); if (gs.unread) { unreadable = true; unread = true; } else if (GM.stillReading(groupIds)) unread = true;   /* row B-96a4: only a row that leaves out THAT group, a living one or an archived one, is not judged yet: its holder is kept as below */ }

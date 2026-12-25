@@ -146,10 +146,16 @@ function sessionKeyOf(s, webuiId) {
   const bsid = s && (s.backendSessionId || s.claudeSessionId);
   return bsid ? `${(s && s.backend) || 'claude'}:${bsid}` : `webui:${webuiId}`;
 }
-/** Every key a caller answers to (its conversation key AND its webui key — a grant written before the conversation had an id). */
+/** Row B-0848 (the rule and its words: src/window-standing.js, which hands these on). A terminal of this computer whose program can go on with another conversation by itself, and says which one by its own lock (its caps row: Claude)… */
+const standsFor = (s) => !!s && !s.host && s.mode === 'terminal' && capsOf(s.backend).terminalGoesOn === true && !s.isTmuxView;
+/** …the fact that such a window is nobody now, or null; whether its program has gone on, or may have; and the names it carries beside the conversation's own id: none from then on */
+const nobodyOf = (s) => (s && s._nobody && typeof s._nobody === 'object' ? s._nobody : null);
+const goneOn = (s) => standsFor(s) && (!!nobodyOf(s) || (Array.isArray(s._letGoThreads) && s._letGoThreads.length > 0));
+const windowNames = (s, id, { browser = true } = {}) => (goneOn(s) ? [] : [`webui:${id}`, browser && s && s._browserKey ? String(s._browserKey) : null].filter(Boolean));
+/** Every key a caller answers to (its conversation key AND its webui key — a grant written before the conversation had an id; row B-0848: none that a terminal's program wrote for the conversation it has left). */
 function callerKeys(s, webuiId) {
-  const out = [sessionKeyOf(s, webuiId)];
-  if (webuiId != null && webuiId !== '') { const w = `webui:${webuiId}`; if (!out.includes(w)) out.push(w); }
+  const out = goneOn(s) && !(s.backendSessionId || s.claudeSessionId) ? [] : [sessionKeyOf(s, webuiId)];
+  if (webuiId != null && webuiId !== '') for (const w of windowNames(s, webuiId, { browser: false })) if (!out.includes(w)) out.push(w);
   return out;
 }
 /** A session's key in the grant model's ONE spelling: the conversation id, or `webui:<id>` — a pre-unify
@@ -664,6 +670,7 @@ module.exports = {
   pointOnDisplay,
   unshownFrames, windowOfNode, // lane window-dialog-member
   LEVELS, RANK, PRINCIPAL_KINDS, EVERYONE_ID, GRANT_ORIGINS, MODES, RESOLVED_MODES, REFUSALS, refuse, PIXELS_SENTENCE, NOT_EXPOSED_SENTENCE, REACH_UNREADABLE_SENTENCE, REACH_UNREAD_BOUND_SENTENCE, EXCEPTED_SENTENCE, NOTE_MAX, CONTAINER_ROLES, TREE_VERBS,
+  standsFor, nobodyOf, goneOn, windowNames, // row B-0848: src/window-standing.js hands them on
   sessionKeyOf, callerKeys, normPrincipal, principalKey, sessionKeyNow,
   emptyRecord, normRecord, recordOfRows, rowOfRecord, setExcept, setOnly, grant, revoke, setMode, openerGrant, reachFor, lineageOfReach, isExposed,
   usableNodes, resolveMode, REASON_MAX, verbGate, launchModeVerdict,

@@ -1406,6 +1406,7 @@ app.get('/api/agent/stop-check', async function stopCheckRoute(req, res) {
     // r12010 F3: a conversation a MOVE's press holds (src/server/conversation-move.js: its doors held, session._moveHold) is never nudged — the
     // wrapper's own turn opens no pty write, so neither the hold nor the stamp would see it (an answer already on its way stays: the kb)
     if (standing().answers(req, hit[0]) !== 'own') return res.json({ block: false, why: 'not-this-window' });   // row B-0848: a program inside it, or a window that is nobody: its status tool is off
+    if (hit[0]._nextWaits) require('./server/conversation-ops.js').firstPrompt(hit[1], hit[0]);   // …and the program itself says that a turn has ended there: this next conversation has been spoken to, though no prompt was heard
     if (hit[0] && hit[0]._moveHold) return res.json({ block: false, why: 'moving' });
     if (!integrationOnMaster() || !stopNudgeEnabled()) return res.json({ block: false });
     // The arbiter is keyed on STATUS staleness — with vibespace-status

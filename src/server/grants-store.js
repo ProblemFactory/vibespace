@@ -66,6 +66,8 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   let standingLinksOf = null;   // row B-98ea lane A (主开发 r7041): the link engine's getter of the standing link ids (none: closed)
   const rows = new Map();          // door\0resource → the normalized row
   const bad = [];                  // rows on disk this release cannot read (kept, reported, never matched)
+  const waits = new Map();         // row B-0848: conversation → { to, from: [names], by, at }: what `from` is left out of could not be written for it yet (leaveOutAlong), kept over a start of the hub (`outWaits`)
+  let waitsDue = false;            // …and one of them changed and is not in the file yet (saveWaits)
   let syncVersion = 0, unreadable = null;
   if (file) try {
     const raw = JSON.parse(fs.readFileSync(file, 'utf-8'));
@@ -77,6 +79,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
       else if (r && typeof r === 'object' && GM.DOORS.includes(r.door) && typeof r.resource === 'string') rows.set(keyOf(r.door, r.resource), r);   // judged as it is: admits refuses it by name
       else bad.push(r);
     }
+    for (const w of Array.isArray(raw.outWaits) ? raw.outWaits : []) if (w && typeof w.to === 'string' && Array.isArray(w.from)) waits.set(w.to, { to: w.to, from: w.from.filter((f) => typeof f === 'string'), by: String(w.by || 'window-went-on'), at: Number(w.at) || 0 });
   } catch (e) {
     if (!(e && e.code === 'ENOENT')) { unreadable = `${path.basename(file)} could not be read (${e && e.code ? e.code : 'unparsable'}: ${e && e.message})`; log(`[grants] ${unreadable} — every grant is refused by name until it is repaired`); }
   }
@@ -86,7 +89,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   for (const [k, r] of rows) sync.data[k] = GM.publicRow(r);
   const listeners = new Set();
 
-  const docOf = (version) => ({ v: 1, rows: [...rows.values(), ...bad], syncVersion: version });
+  const docOf = (version) => ({ v: 1, rows: [...rows.values(), ...bad], ...(waits.size ? { outWaits: [...waits.values()] } : {}), syncVersion: version });
   const audit = (line) => {
     if (!auditFile) return;
     try {
@@ -155,6 +158,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
       changes.forEach((c, i) => { if (was[i]) rows.set(c.k, was[i]); else rows.delete(c.k); });
       return { ok: false, code: 'not_written', error: `the grant could not be saved (${e && e.code ? e.code : 'write failed'}) — nothing changed; try again` };
     }
+    waitsDue = false;
     changes.forEach((c, i) => {
       if (c.next) sync.set(c.k, GM.publicRow(c.next)); else if (c.k in sync.data) sync.delete(c.k); else sync.version++;
       audit(c.line);
@@ -313,7 +317,8 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
       if (m.left) left.push({ door: r.door, resource: r.resource });   // r11397 a: K5 left it as it is — the follower says so once
       if (m.moved) changes.push({ k, next: m.row, line: { at, by: String(by), op: 'move', door: r.door, resource: r.resource, from: redactSecrets(String(from)).text, to: redactSecrets(String(to)).text, entries: m.moved, ...(m.stays ? { alsoLeftOut: redactSecrets(String(from)).text } : {}) } });
     }
-    if (!changes.length) return { ok: true, moved: [], left };
+    for (const w of waits.values()) if (w.from.includes(String(from)) && !w.from.includes(String(to))) { w.from.push(String(to)); waitsDue = true; }   // (what is still owed to another goes by whichever name a row has now)
+    if (!changes.length) { if (waitsDue) saveWaits(); return { ok: true, moved: [], left }; }
     const w = land(changes);
     return w.ok ? { ok: true, moved: changes.map((c) => ({ door: c.line.door, resource: c.line.resource })), left } : w;
   };
@@ -321,10 +326,31 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
    *  left out wherever `from` (one name or several) is, by the PURE rule GM.leaveOutAlong; no grant goes with it. Asked BEFORE `to` answers at any
    *  door (src/server/window-standing.js adopt), so a refusal keeps that window nobody. The rows in ONE landed write; one whose members the vault
    *  marks is written by the vault's own writer (`markedBy`), after them. Asked again it adds what is still wanting, and nothing twice.
+   *  One that is refused WAITS IN THIS FILE under the name it is owed to (`waits`), for the window it was begun in may be gone and the hub started
+   *  again before it can be written: a start of that conversation asks (`leftOutWaits`), and the write that lands takes it out.
    *  → {ok:true, added:[{door, resource}]} | a refusal */
-  const markers = new Map();
+  const markers = new Map(), WAITS_MAX = 2000;
   api.markedBy = (door, write) => { markers.set(door, write); };
+  /** (a file that could not be read is never written over, and one that is not there is not made: whether it is missing is asked by a step of every start, server/migrations.js grantsStoreBoot. What waits
+   *  is in memory then, and goes into the file with the next row that lands or the next call here: `waitsDue`) */
+  function saveWaits() {
+    waitsDue = true; if (unreadable || owed || !api.onDisk()) return;
+    try { writeJsonAtomic(file, docOf(sync.version)); waitsDue = false; } catch (e) { log(`[grants] what waits to be left out is not saved yet: ${(e && e.code) || 'write failed'}`); }
+  }
+  api.leftOutWaits = (to) => { const w = waits.get(String(to)); return w ? { from: w.from.slice(), by: w.by } : null; };
+  /** every conversation something is still owed to */
+  api.leftOutOwed = () => [...waits.keys()];
   api.leaveOutAlong = (from, to, by = 'window-went-on') => {
+    const was = waits.get(String(to)), names = [...new Set([...(Array.isArray(from) ? from : [from]).map(String), ...(was ? was.from : [])])], r = leaveOutNow(names, to, by);
+    const news = r.ok ? !!was : !was || was.from.length !== names.length;
+    if (news) {
+      if (r.ok) waits.delete(String(to)); else waits.set(String(to), { to: String(to), from: names, by: String(by), at: now() });
+      if (waits.size > WAITS_MAX) { const [first] = waits.keys(); waits.delete(first); log(`[grants] more than ${WAITS_MAX} conversations wait to be left out: the oldest is let go`); }
+    }
+    if (news || waitsDue) saveWaits();
+    return r;
+  };
+  const leaveOutNow = (from, to, by) => {
     if (owed) return owedRefusal();
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — nothing was written` };
     const at = now(), changes = [], marked = [];

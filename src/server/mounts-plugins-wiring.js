@@ -8,7 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { sameToken } = require('../pairing-token.js'); // B-8dda
-const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
+const { agentTokenOf, windowKeys } = require('../window-standing.js');   // the one reader of the token a window's agent hands · the keys a window answers to
 const { fileReader } = require('./file-reply.js');   // 主开发 r10528 (small): the file reply's helper loaded with this module — never read from disk on the hub's loop at a first request
 const http = require('http');
 const { spawn, execFile, execFileSync } = require('child_process');
@@ -103,7 +103,7 @@ const stoppedOwnerTasks = (tasks, cid, owner = null) => {
  *  change: judged by the old id, the browser a stopped conversation left open was let go. The time of the binding tells it from the old id opened again (groups-hold ownerNow).
  *  While the Task Groups are held unread that name is not known: the kept id is asked, and `unread` says that a «no» by it is no answer. → { keys, live, unread? } */
 const conversationKeysIn = (activeSessions, bindings) => (bk) => {
-  for (const [id, x] of activeSessions) if (x && x._browserKey === bk) { const cid = require('../claude-lock-capture.js').addressableId(x); return { keys: [...(cid ? [String(cid)] : []), ...require('../window-standing.js').windowNames(x, id, { browser: false })], live: true }; }
+  for (const [id, x] of activeSessions) if (x && x._browserKey === bk) { const cid = require('../claude-lock-capture.js').addressableId(x); const WS = require('../window-standing.js'); return { keys: [...(cid ? [String(cid)] : []), ...WS.windowNames(x, id, { browser: false })], live: true, ...(WS.goneOn(x) ? { gone: true } : {}) }; }
   let b = null; try { b = bindings ? bindings.bindingOf(bk) : null; } catch { b = null; }
   if (!b) return { keys: [], live: false };
   const now = require('./groups-hold.js').ownerNow({ owner: { conversation: { id: b.conversationId }, madeAt: b.at } });
@@ -376,6 +376,7 @@ const vaultUseGrants = require('./vault-use-grants.js').create({ grants: () => r
   // filed by the run door (a vault producer: `noteGrantStale`), late-bound (vaultRun is constructed just below).
   onStale: (resource) => { try { vaultRun.noteGrantStale(resource); } catch (e) { console.log(`[vault-use] the grant-stale notice could not be filed (${e.message})`); } } });
 require('./grants-store.js').store().markedBy('vault-use', (id, except, o) => vaultUseGrants.leaveOutMore(id, except, o));   // row B-0848: a row whose members the vault marks is written by the vault alone (grants-store leaveOutAlong)
+vault.onUnlock(() => { try { require('./window-standing.js').current().payAll(); } catch (e) { console.error(`[standing] what waited for the vault was not asked for: ${(e && e.code) || 'an error'}`); } });   // …and what waited for it is asked for at once
 const vaultUseFacts = (caller) => {
   for (const [id, s] of activeSessions) {
     if (!s || s.isTmuxView || !caller || require('../claude-lock-capture.js').addressableId(s) !== caller.conversationId) continue;   // fork-safe: a pending fork shares its parent's id and is never picked
@@ -384,14 +385,14 @@ const vaultUseFacts = (caller) => {
     // lane lg-group-parents U3a: own groups + their ancestors from the ONE reader (tasks.grantGroupsOf)
     if (tasks && sessionStatusKey) { try { const ids = grantMemberIds(tasks, { sessionKey: sessionStatusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }); const gg = tasks.grantGroupsOf(ids); groupIds = gg.ids; inheritedGroupIds = gg.inherited; if (ids.unread) groupsUnreadable = true; /* B-55dc: still being read */ } catch { groupsUnreadable = true; } }   // a HELD store throws: UNREADABLE, never «in no group» (lane bl-windows)
     const tb = s._turnBy && typeof s._turnBy === 'object' ? s._turnBy : null;   // B-d868: who started the turn now running (claude-stream-json's kept fact)
-    return { conversationKeys: require('../grant-model.js').conversationKeysOf(s, s._webuiId || id), groupIds, inheritedGroupIds, groupsUnreadable, turnBy: tb ? require('../message-manager.js').turnByForAsk({ ...tb, by: String(tb.by || 'unrecorded') }, s._turnByBackground) : null };   // B-d868: background work of another turn ⇒ «not recorded»
+    return { conversationKeys: windowKeys(s, s._webuiId || id), groupIds, inheritedGroupIds, groupsUnreadable, turnBy: tb ? require('../message-manager.js').turnByForAsk({ ...tb, by: String(tb.by || 'unrecorded') }, s._turnByBackground) : null };   // B-d868: background work of another turn ⇒ «not recorded»
   }
   return { conversationKeys: caller && caller.conversationId ? [caller.conversationId] : [] };
 };
 // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the SIGN-IN NOTICE — the PreToolUse hook's verdict (a kind and a path word) and the
 // owner's card (once / always / deny; «always» is a grants row) — src/server/sign-in-notice.js, its doors src/routes/sign-in-notice.js
 const signInNotice = require('./sign-in-notice.js').create({ userTodos, grants: () => require('./grants-store.js').store(), log: (m) => console.log(m),
-  keyNow: (k) => { const GMk = require('../grant-model.js'); for (const [id, s] of activeSessions) { if (s && GMk.conversationKeysOf(s, s._webuiId || id).includes(k)) return GMk.conversationKeyOf(s, s._webuiId || id); } return null; } });
+  keyNow: (k) => { const GMk = require('../grant-model.js'); for (const [id, s] of activeSessions) { if (s && windowKeys(s, s._webuiId || id).includes(k)) return GMk.conversationKeyOf(s, s._webuiId || id); } return null; } });
 require('../routes/sign-in-notice.js').register(app, { engine: signInNotice, activeSessions, log: (m) => console.log(m),
   machineOf: (s) => require('./sign-in-notice.js').machineNameOf(vaultHostOf(s && s.host) || (s && s._dialDeviceId ? vaultHostOf('dial-' + s._dialDeviceId) : null)) });   // B-1bdf unit 2a: a paired conversation's machine, by its NAME (never its address: r9243 (6))
 const vaultRun = require('./vault-run-door.js').create({ dataDir: path.join(rootDir, 'data'), vault, sources: vaultSources, userTodos, log: (m) => console.log(`[vault-run] ${m}`),
@@ -1795,7 +1796,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       // stopped: the id its binding holds), and a conversation → its browser key (the panel speaks keys)
       conversationKeysForKey: conversationKeysIn(activeSessions, grantBindings),
       browserKeyForConversation: (cid) => {
-        for (const [id, x] of activeSessions) { if (!x || !x._browserKey) continue; const own = require('../claude-lock-capture.js').addressableId(x); if ((own && String(own) === cid) || `webui:${id}` === cid) return x._browserKey; }
+        for (const [id, x] of activeSessions) { if (!x || !x._browserKey) continue; const own = require('../claude-lock-capture.js').addressableId(x); if ((own && String(own) === cid) || require('../window-standing.js').windowNames(x, id, { browser: false }).includes(cid)) return x._browserKey; }
         try { return grantBindings ? grantBindings.lookup(cid) || null : null; } catch { return null; }
       },
       // one Task Group's facts (null = the store no longer lists it) — the write's unknown_task and the panel's words

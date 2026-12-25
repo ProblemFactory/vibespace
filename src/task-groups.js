@@ -3739,8 +3739,15 @@ class TaskGroupManager {
   }
   /** row B-16eb: is the conversation `name` on the list of group `id` (by any spelling) */
   lists(id, name) { const t = this._state.tasks[id]; return !!t && Array.isArray(t.sessions) && t.sessions.some((k) => sameConversation(k, String(name || ''))); }
-  /** row B-0848: …the living groups whose own list names the conversation `name` (by any spelling), never one it is in by a folder → [{ id, title }]; [] while the store is held unread */
-  listing(name) { return this._unread ? [] : Object.values(this._state.tasks).filter((t) => t && !t.archived && Array.isArray(t.sessions) && t.sessions.some((k) => sameConversation(k, String(name || '')))).map((t) => ({ id: t.id, title: String(t.title || t.id) })); }
+  /** row B-0848: …the living groups whose own list names the conversation `name` (by any spelling), never one it is in by a folder → [{ id, title }]; [] while the store is held unread. Walked once a revision for each name
+   *  asked for (every page's list asks it for each terminal that went on, at each broadcast) */
+  listing(name) {
+    if (this._unread) return [];
+    const k = String(name || ''), rev = this.rev(); if (!this._listing || this._listing.rev !== rev || this._listing.of.size >= 512) this._listing = { rev, of: new Map() };
+    let hit = this._listing.of.get(k);
+    if (!hit) this._listing.of.set(k, hit = Object.values(this._state.tasks).filter((t) => t && !t.archived && Array.isArray(t.sessions) && t.sessions.some((x) => sameConversation(x, k))).map((t) => ({ id: t.id, title: String(t.title || t.id) })));
+    return hit.map((g) => ({ ...g }));
+  }
   /** …the groups whose list holds the window `name` (`webui:<id>`) itself: an entry made before it had an id */
   earlyGroups(name) { return this.earlyKeys().has(name) ? Object.values(this._state.tasks).filter((t) => t && Array.isArray(t.sessions) && t.sessions.includes(name)).map((t) => t.id) : []; }
   /** …and has somebody taken it out of group `id`, or is that group gone or set aside: then nothing is said of its start there */

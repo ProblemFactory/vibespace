@@ -303,10 +303,15 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: `Unknown backend "${backend}".` })); // the request named (r4 N2)
             break;
           }
-          // row B-0848: A PERSON'S RESTART OF A TERMINAL THAT IS NOBODY (`startsOver`: the window it ended) begins a NEW conversation there: what that window was started with goes over what the page filled in; a hub
-          // that holds no note of it (restarted in between) takes the page's
-          let overLeft = false;   // (…and started without the instance's arguments that name a mode, as that window was: row B-4492)
-          if (data.startsOver && !data.resume && !data.fork && !data.keeperSid) { const as = require('./server/conversation-ops.js').startAsOf(activeSessions, String(data.startsOver)); if (as) { Object.assign(data, WINDOWS.startOver(as)); overLeft = as.argsLeft === true; } console.log(`[create] a restart of ${String(data.startsOver).slice(0, 60)} begins a new conversation ${as ? 'with what that window was started with' : 'with the page\'s own values (how that window was started is not known)'}`); }
+          // row B-0848: A PERSON'S RESTART OF A TERMINAL THAT IS NOBODY (`startsOver`: the window it ended) begins a NEW conversation there: what that window was started with goes over what the page filled in. Of one
+          // that an earlier release opened the note is made of what its run is known to have; what nobody knows takes the narrower road, as a restart's carry does (WINDOWS.startOver), and is said (below)
+          let over = null;   // { left: started without the instance's arguments that name a mode, as that window was (row B-4492), byKey, after: the conversation this one comes after, unknown }
+          if (data.startsOver && !data.resume && !data.fork && !data.keeperSid) {
+            const O = require('./server/conversation-ops.js'), of = String(data.startsOver), as = O.startAsOf(activeSessions, of) || WINDOWS.START_NOT_KNOWN, byKey = typeof as.byKey === 'boolean' ? as.byKey : O.keyOpened(of, ''), unknown = as.run === 'not-known';
+            Object.assign(data, WINDOWS.startOver(as, { page: { ...data }, strictest: SP.strictestPermission || '', byPerson: byKey === false }));
+            over = { left: as.argsLeft === true || unknown, byKey, after: as.after || null, unknown };
+            console.log(`[create] a restart of ${of.slice(0, 60)} begins a new conversation ${unknown ? 'in the strictest mode (how that window was started is not known)' : `with what that window ${as.run ? 'is known to have run with' : 'was started with'}`}`);
+          }
           // THE SAME DOOR as set-model (lane fable-52-cli-321 r6, model-providers namedModel), ONE behavior with the client's road
           // (round 14): a saved model or lock target that is no model id is DROPPED — the conversation starts on its default (the client
           // says so in one line before it sends; an older bundle's frame starts the same way) — never a resume on the model a door refused
@@ -438,7 +443,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               break;
             }
             // …AND NEVER BESIDE A TERMINAL WHOSE PROGRAM RUNS IT, or may (row B-0848): the sweep before a start would end that program, and nobody asked for its end
-            { const may = mayRunIt(); if (may) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...WINDOWS.refusedBy(may, data.resumeId, data.sessionName) })); break; } }
+            // (first: one that began in a terminal, and for which a person's narrower word on the one before it is not written yet, opens nowhere: WINDOWS.leftOutRefusal)
+            { const out = data.hostId && !nameless ? null : STANDING.current().startHeld(String(data.resumeId), data.sessionName), may = out ? null : mayRunIt(); if (out || may) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...(out || WINDOWS.refusedBy(may, data.resumeId, data.sessionName)) })); break; } }
             { let release; const way = new Promise((r) => { release = r; }), mine = words(); for (const k of mine) resumesInFlight.set(k, way); held.release = () => { for (const k of mine) resumesInFlight.delete(k); release(); }; }
           }
           // Unresumable-conversation circuit breaker (2.207.1, real bootloop:
@@ -546,9 +552,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           data._loginSaid = !!(carry && carry.loginSaid);   // r16410: this machine's own login, laid by the rule above and stated by nobody: the two looks for a process that still runs on a paired machine go on (src/spawn/ssh.js, dial.js); never a frame's word
           data._runLeftArgs = (carry && carry.argsLeft) || false;   // row B-4492: this hub's record says that the run this restart goes on from was started without the instance's arguments that name a mode, or (of a program nobody here can speak for) the mode it named; never a frame's word either
           data._modeNotKnown = !!(carry && carry.argsLeft === true && carry.from.permission === 'strictest');   // …and where that word is all that is known of it, the mode this restart names is the rule's stand-in, not that run's: the notice says so (主开发 r17225)
-          if (overLeft) data._runLeftArgs = true;   // …or its record of the window that is started anew (row B-0848)
+          if (over && over.left) { data._runLeftArgs = true; data._modeNotKnown = over.unknown; }   // …or its record of the window that is started anew (row B-0848)
           const startAsked = WINDOWS.startAs(data);   // row B-0848: how it is started, as asked (a restart: as the run it names had it)
-          const startedByKey = carry ? carry.byKey : ws && ws._byKey === true ? true : data.keeperSid ? null : false;   // r16359: …an automation key's own open or resume says so on its creator (this side's object, never the frame); a restart goes on as the run it names; one attached to a process that runs already: not known (found only as it is spawned: src/spawn/ssh.js, dial.js say so there)
+          const startedByKey = carry ? carry.byKey : over ? over.byKey : ws && ws._byKey === true ? true : data.keeperSid ? null : false;   // r16359: …an automation key's own open or resume says so on its creator (this side's object, never the frame); a restart goes on as the run it names; one attached to a process that runs already: not known (found only as it is spawned: src/spawn/ssh.js, dial.js say so there)
           // 主开发 r15027 (the name's roads): A RESUME THAT NAMES NOTHING takes the name its own kept record holds — a conversation is never
           // renamed «Session N» by its resume; a name nobody gave stays nobody's word
           let keptGiven = null;
@@ -889,6 +895,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // Shell-style tokenization: quoted segments stay one argument (plain split broke e.g. --append-system-prompt "two words") —
           // THE ONE SPLIT (src/spawn/line.js), shared with the start's failure card (B-3972 (ii-c), r11890 M2)
           const extraArgs = splitExtraArgs(data.extraArgs);
+          // …arguments that bring a conversation back name none the hub knows: not while a person's narrower word is owed to one (row B-0848; a Resume was asked by its id above)
+          { const out = !data.hostId && !data.fork && !data.resumeId && capsOf(backend).terminalGoesOn === true && adapter?.bringsBack?.(extraArgs) ? STANDING.current().typedHeld() : null; if (out) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...out })); break; } }
           // S9 (B-03f2): a harness whose STORE forks server-side (opencode:
           // POST /session/:id/fork on the serve API) mints the NEW conversation
           // id BEFORE the spawn — the session then resumes THAT id (the wrapper's
@@ -1556,7 +1564,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // conversation has its own id (PURE src/task-membership.js birthBindVerdict); an automation's open adds `by`
             // int346 (new-session-form × open-task-binds): EVERY group the create names (`taskIds`, in the order picked) is
             // bound through that ONE writer — a New Session ticked into two groups is a member of both
-            _birthBind: spawnGroups.length ? { groupId: spawnGroups[0], groupIds: spawnGroups.slice(), by: null } : null,
+            _birthBind: spawnGroups.length ? { groupId: spawnGroups[0], groupIds: spawnGroups.slice(), by: null, ...(over && over.after ? { follows: over.after } : {}) } : null,
             // row B-16eb: a resume shows a conversation that was there before this window: its start began none of it, known here and asked of nobody (claude-lock-capture begunWord). A fork a store minted
             // for this very create is its own, whatever time its id carries
             _begunNot: data.fork ? null : data.resume && data.resumeId ? { id: String(data.resumeId), is: 'older', why: 'resumed', groups: [] } : typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs) ? { id: null, is: 'older', why: 'typed', groups: [] } : null,
@@ -2363,6 +2371,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const { RAN_GONE } = require('./resume-continuity.js'), params = { name: String(session.name || '').slice(0, 80) || 'This conversation' };
             try { serverNotice?.(`resume-acct-gone-${id}`, RAN_GONE.replace(/\{(name)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: RAN_GONE, params } }); } catch { }
           }
+          // a Restart of a terminal of which nobody knows how it was opened (row B-0848): what it starts with instead, said once
+          if (over && over.unknown) { const params = { name: String(session.name || '').slice(0, 80) || 'This conversation' }; try { serverNotice?.(`start-not-known-${id}`, WINDOWS.START_NOT_KNOWN_SAID.split('{name}').join(params.name), { level: 1, i18n: { key: WINDOWS.START_NOT_KNOWN_SAID, params } }); } catch { } }
           // B-6c55 (c): the CLI's own catalog gives the locked model no 1M form — SAID here, after the start's refusals (batch 21's cure);
           // an adopted process keeps the context it started with
           if (data._contextRefused && !data.keeperSid) {
