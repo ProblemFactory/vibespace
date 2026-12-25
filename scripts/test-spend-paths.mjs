@@ -3197,7 +3197,7 @@ console.log('\n§5b a steered notification opens no turn, so it spends no budget
       dataDir, activeSessions: sessions,
       peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: false }), postChannelEvent: async () => ({ ok: false }) },
       getHosts: () => null, getConvIndex: () => null, serverSetting: () => undefined, emitPeerCard: () => { },
-      authorizeSpend: (req) => guard.authorize(req), noteSpend: (rec) => guard.note(rec), log: () => { },
+      authorizeSpend: (req) => guard.authorize(req), noteSpend: (rec) => guard.note(rec), releaseSpend: (rec) => guard.release(rec), log: () => { },
     });
     const charged = () => (guard.snapshot().budget.identities['slot-A'] || []).length;
     return { deliver, guard, S, frames, charged };
@@ -3609,8 +3609,8 @@ console.log('\n§5b a steered notification opens no turn, so it spends no budget
     // clock forward rather than sleeping through it. (It was dropped here, and its turn ran uncounted)
     const past = { ok: true, now: Date.now() + 121 * 1000 }, waits = L.deliver.settleRpcDelivery('cid-1', { ...past, mode: 'queued' }), whileItWaits = L.charged();
     L.deliver.noteQueueItems('cid-1', [{ id: 'q1' }]); L.deliver.noteTurnEnded('cid-1'); L.deliver.noteQueueItems('cid-1', []); L.deliver.noteTurnStarted('cid-1');
-    ok('§5b a late «queued»: its hold went back, so nothing is counted while it waits, and its turn is as it runs',
-      waits === 'queued' && whileItWaits === 0 && L.charged() === 1, JSON.stringify({ waits, whileItWaits, after: L.charged() }));
+    ok('§5b a late «queued»: its hold went back, and who pays is known still: it is counted from there on, and its turn is that same unit',
+      waits === 'charged' && whileItWaits === 1 && L.charged() === 1, JSON.stringify({ waits, whileItWaits, after: L.charged() }));
     const verdict = async (mode) => { const M = mkLadder(); await M.deliver.deliverToConversation('cid-1', 'job', { kind: 'notification', spendReason: 'job-notification' }); return [M.deliver.settleRpcDelivery('cid-1', { ...past, mode }), M.charged()].join(' '); };
     const asTurn = await verdict('turn'), asSteer = await verdict('steered');
     ok('§5b …a late «turn» is counted at once, a late «steered» is free', asTurn === 'charged 1' && asSteer === 'free 0', JSON.stringify({ asTurn, asSteer }));
@@ -4729,11 +4729,18 @@ console.log('\n§5g B-0a33\'s remainders: an empty cap is said as itself; a lowe
     W.q.ageOut();
     ok('§5g (1) an UNBOUND frame aged out is COUNTED where the hub stopped waiting (its 7-day stamp counted in no window) — it may still run',
       before === 0 && W.counts().hour === 1 && W.q.goneFor('c1').length === 0, JSON.stringify({ before, after: W.counts().hour }));
-    const COUNTS = "      if (!live(e) || !(e.reserved || e.owes)) continue;\n      // idempotent by its id", m = mutantModule('src/server/queued-wakes.js', [[COUNTS, "      continue;\n      // idempotent by its id"]]);
-    // B-698b: a notice that nobody answered in time: its hold went back, so nothing was taken for it, and who pays is kept
-    const unansweredFor7Days = (qMod) => { const V = mkWorld({ 'spend.unattendedPerIdentityHour': 2 }, { qMod }), t = V.now(), e = V.q.noteWritten('c1', { owes: { reason: 'job-notification', identity: IDg }, text: 'n', kind: 'notification', holder: '4242', into: true }); V.q.unanswered(e.id); const written = V.counts().hour; V.setClock(t + 7 * DAY + SEC); V.q.ageOut(); return `${written}, then ${V.counts().hour}`; };
-    const mo = mutantModule('src/server/queued-wakes.js', [[COUNTS, COUNTS.replace('!(e.reserved || e.owes)', '!e.reserved')]]), u = unansweredFor7Days(QWm), uR = mo.err ? mo.err : unansweredFor7Days(mo.mod);
-    ok('§5g (1) …and so is one that nobody answered in time, for which nothing is taken as long as it waits; RED CONTROL: counted nowhere', mo.hits === 1 && u === '0, then 1' && uR === '0, then 0', JSON.stringify({ u, uR, hits: mo.hits }));
+    const COUNTS = "      if (!live(e) || !e.reserved || e.ended) continue;   // (`ended`: counted already, as its process ended)\n      // idempotent by its id", m = mutantModule('src/server/queued-wakes.js', [[COUNTS, "      continue;\n      // idempotent by its id"]]);
+    // B-698b: ONE IN ITS PROGRAM'S OWN QUEUE, whose process ends: nobody runs it now, so it is counted in that hour and holds no later one. It waits again where the next process lists it
+    const LEDGER_FILE = 'src/server/queued-wakes.js', twoHoursApart = (qMod, { sevenDays = false } = {}) => {
+      const V = mkWorld({ 'spend.unattendedPerIdentityHour': 2 }, { qMod }), t = V.now(), out = [], lists = (items, holder) => V.q.noteQueue('c1', items, holder, { fresh: true, keeps: true, home: '|machine' }), its = { id: 'i', kind: 'peer' }, hour = (h) => { if (h !== undefined) V.setClock(t + h * HOUR); out.push(V.counts().hour); };
+      const e = V.q.noteWritten('c1', { charged: { reason: 'peer-message', identity: IDg }, text: 'w', holder: '1', home: '|machine' }); V.q.answer(e.id, { mode: 'queued' }); lists([its], '1');
+      hour(2); V.q.handBackGone('c1', () => { }); hour(); if (sevenDays) { V.setClock(t + 7 * DAY + SEC); V.q.ageOut(); hour(); return out.join(); }
+      hour(4); V.q.noteHolder('c1', '2', () => { }); lists([its], '2'); hour(); hour(6); V.q.noteTurnEnded('c1'); V.q.noteTurnStarted('c1'); lists([], '2'); hour(); hour(8); return out.join();
+    };
+    const copy = (a, b) => { const r = mutantModule(LEDGER_FILE, [[a, b]]); return r.err || r.hits !== 1 ? null : r.mod; }, noEnd = copy('    if (!next) { endUnit(e); e.ended = true; }', '    '), noAgain = copy('delete e.pulled; waitsAgain(e);', 'delete e.pulled;'), twice = copy(COUNTS, COUNTS.replace(' || e.ended', ''));
+    const u = twoHoursApart(QWm), u7 = twoHoursApart(QWm, { sevenDays: true }), uE = noEnd && twoHoursApart(noEnd), uA = noAgain && twoHoursApart(noAgain), u7R = twice && twoHoursApart(twice, { sevenDays: true });
+    ok('§5g (1) one in its program\'s own queue: counted in every hour while its process may run it, in the hour that process ends and in no later one, in every one again once the next process lists it, and then where it ran; after seven days it is not counted a second time; RED CONTROLS: an ended conversation holds a unit in every hour; it waits in the next process and no limit holds it; counted twice',
+      u === '1,1,0,1,1,1,0' && uE === '1,1,1,1,1,1,0' && uA === '1,1,0,0,0,1,0' && u7 === '1,1,0' && u7R === '1,1,1', JSON.stringify({ u, uE, uA, u7, u7R }));
     ok('§5g (1) CONTROL: the count at the give-up removed from a copy (the patch hit)', !m.err && m.hits === 1, m.err || '');
     if (!m.err) {
       const Wm = mkWorld({ 'spend.unattendedPerIdentityHour': 2 }, { qMod: m.mod });

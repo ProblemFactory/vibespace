@@ -43,13 +43,13 @@ const verbs = (file) => scene(file, { mode: 'read-only' }, async (s) => { await 
 
 /** what is typed once the goal's next turn may have been begun and is not said yet (LATE), in a narrower mode than that turn has: it waits for its begin, and has a turn of its own */
 const LATE = { LATE: '1500' }, wide = (play, env = {}) => (file) => scene(file, { mode: 'yolo', env }, async (s) => { await s.piece({ type: 'set-goal', goal: 'g' }); await s.begins(1); return (await play(s)) || {}; });
-const behindIt = async (s) => {
+const behindIt = async (s, pauses = false) => {   // `pauses`: the goal is active, so it is paused for the message that waits; ended before that, the turn is followed by one more of the goal
   const into = () => s.ran().some((l) => l.startsWith('INTO')); await s.piece(mode('read-only'), m2); await s.orNever(() => into() || (s.events('task_started').length > 1 && s.rows().length === 1), 6000);
-  if (!into()) { await s.turnEnds(); await s.until(() => s.ran().length === 3); }
+  if (!into()) { if (pauses) await s.until(() => s.asked('thread/goal/set').some((p) => p.status === 'paused'), 'the goal\'s pause'); await s.turnEnds(); await s.until(() => s.ran().length === 3); }
 };
 /** a goal's turn that failed, and the program's word on the goal behind it, `before` the two and `behind` them */
 const failed = (before = async () => { }, env = {}, behind = () => { }) => wide(async (s) => { await before(s); await s.its('fails'); await s.its('word'); behind(s); await s.piece(mode('read-only'), m2); await s.orNever(() => s.ran().length > 1, 2500); }, env);
-const stop = async (s) => { await s.piece({ type: 'interrupt' }); await s.until(() => s.ran().length === 2); }, othersWord = (it) => wide(async (s) => { await stop(s); if (it) await s.its(it); await behindIt(s); }, LATE);
+const stop = async (s) => { await s.piece({ type: 'interrupt' }); await s.until(() => s.ran().length === 2); }, othersWord = (it) => wide(async (s) => { await stop(s); if (it) await s.its(it); await behindIt(s, !it); }, LATE);
 const theirRow = wide(async (s) => { await s.its('row'); await s.until(() => s.rows().length === 1); await s.its('fails'); await s.until(() => s.ran().length === 2 && !s.rows().length); await s.its('word'); await behindIt(s); }, LATE);
 /** the program answers the question for its queue no more: nobody knows whether a row waits there */
 const notRead = async (s) => { const n = s.asked('thread/queue/list').length; s.unread(true); await s.its('row'); await s.until(() => s.asked('thread/queue/list').length > n); };

@@ -975,7 +975,7 @@ const { setupAgentRoutes } = require('./src/agent-routes');
 const deliver = require('./src/server/conversation-deliver.js').create({
   dataDir: path.join(__dirname, 'data'),
   peerMsg: require('./src/peer-messaging.js'),
-  getHosts: () => hosts,
+  getHosts: () => hosts, getAccounts: () => accounts,   // getAccounts (B-698b): under whose home a Codex process keeps its queue
   getConvIndex: () => hosts && hosts.convIndex,
   serverSetting, activeSessions, onStashChange: () => { try { stashView.changed(); } catch { } }, authorizeSpend: (req) => spendGuard.authorize(req), noteSpend: (rec) => spendGuard.note(rec), releaseSpend: (rec) => spendGuard.release(rec), keepSpendHolds: (fn) => spendGuard.keepHoldsWhile(fn), reservationState: (rid) => spendGuard.reservationState(rid), waitingReservations: () => spendGuard.waitingReservations(), // THE SPEND CEILING (design §4.4c): every rung can open a BILLED turn on an idle session; a refusal is not a dropped message (the caller stashes and it rides the next injection)
   // 2.363.0: render the peer card at delivery time — server-posted injections

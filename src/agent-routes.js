@@ -328,8 +328,10 @@ function waitsLine(n, ahead, room) {
   const said = `(${n} message${n === 1 ? ' waits' : 's wait'} for this conversation — read ${n === 1 ? 'it' : 'them'} now, in this turn: vibespace-msg stash)`;
   return Buffer.byteLength(said, 'utf-8') + (ahead > 0 ? 2 : 0) <= room ? said : '';
 }
+/** …and B-698b, first of all: a conversation that is open in a terminal window is handed what its last chat process left in its program's own queue (the ladder judges which one that is) */
 function drainStashUnderCap(deliver, cid, ahead, log = console.log, carry = null) {
   if (!deliver || !cid || typeof deliver.stashEntries !== 'function') return '';
+  deliver.handOutUnlisted?.(cid);
   const parked = parkedOf(deliver, cid, false);   // a parked delivery of any producer but the jobs engine (whose own digest carries its)
   const waiting = [...parked, ...deliver.stashEntries(cid).filter((e) => e && typeof e === 'object' && !e.ho)];   // a claimed entry is a hand-over's, never this drain's
   if (!waiting.length) return '';

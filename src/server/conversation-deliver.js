@@ -120,7 +120,7 @@ const RETRY_CAP = STASH_CAP;   // the hand-over's sender (src/notification-sende
 // cannot name. It is charged to a NAMED bucket (`host:<id>` / `unattributed`)
 // rather than guessed at or waved through — the instance/day ceiling still
 // applies to it, and the name says what we do not know.
-function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null, clearLandMs = 20000, stampLandMs = 3000 }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
+function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null, getAccounts = null, clearLandMs = 20000, stampLandMs = 3000 }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
   const stashFile = path.join(dataDir, 'msg-stash.json');
   // ROW B-0848: every lookup of a program's inbox in this file passes over a terminal whose program has gone on (src/server/window-standing.js inboxes): the registry names what a program runs NOW, and nothing
   // is posted into a window that is nobody. `inTerminal`: an open terminal may be running it and no window holds it as its own; its words wait and its wake stays owed, asked again each minute, until that
@@ -3277,6 +3277,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const rec = entry && entry.withheld;
     if (!rec || !rec.hold || !releaseSpend) return;
     try { releaseSpend(rec); } catch (e) { log('[deliver] releasing the spend hold failed:', e.message); }
+    entry.withheld = { ...rec, hold: null };   // B-698b: given back once; who pays is known still, should its answer come after all
   }
   /** r12958's named cure (lane lg-providers; r13019, r13025): A FRAME A LOAD HELD COUNTS ITS SETTLE BOUND FROM THE LANDING. The Codex
    *  wrapper answers no frame while its resume loads (every input waits on its ready gate) and says «loaded» BEFORE the gate opens —
@@ -3320,7 +3321,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** B-6b6b: A NOTICE THAT IS TO GO INTO THE RUNNING TURN HAS NO ENTRY IN THE LEDGER (`notice`: what one needs, its words among it) UNTIL ITS WRAPPER SAYS THAT IT WAITS. From there on it is a
    *  frame like any other that waits: its hold becomes the reservation, and where its process ends its words come back. So it is where nobody can say what became of it: no answer in time
    *  (its hold went back, or lapses), its process gone → the entry's id */
-  function waitsAfterAll(cid, e, charged = null) { const n = e.notice; e.notice = null; return queued.noteWritten(cid, { ...n, charged, owes: charged ? null : e.withheld, into: true }).id; }   // `owes` (B-698b): its hold is no more, who pays for it is kept
+  function waitsAfterAll(cid, e) { const n = e.notice; e.notice = null; return queued.noteWritten(cid, { ...n, charged: e.withheld, into: true }).id; }   // (its hold may be no more: its unit is taken all the same, by who pays)
   /** …and one that a conversation's load held never ran: no turn is asked for before the load is over (its hold goes back, its words ride the next turn, unmarked) */
   function neverRan(cid, e) { giveBack(e); const own = e.notice; e.notice = null; if (own) backAsItWas(cid, own); }
   const backAsItWas = (cid, e, maybe = false) => heldBackStash(cid)(null, { text: e.text, frame: e.text, kind: e.kind, fromName: e.fromName, over: e.over, maybe });
@@ -3363,7 +3364,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  place here any more takes none.
    *  AN ANSWER THAT COMES AFTER THE TIME (B-698b; the link to its machine was
    *  down): with nothing younger out it is the oldest one's. Its hold went back,
-   *  who pays is known still: «turn» is counted now, one that waits as it runs.
+   *  who pays is known still: «turn» is counted now, and so is one that waits.
    *
    *  Called from src/server/stdout/codex-events.js, which already consumes this
    *  record — PROPERTY ACCESS on the lazy ref, never a call (the mk() Proxy
@@ -3379,12 +3380,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (own !== null) [e] = q.splice(own, 1);   // (however late: a start is waited for as long as this line waits)
     else while (q.length) { const c = q.shift(); if (liveEntry(c, now)) { e = c; break; } if (!c.qid) giveBack(c); late.push(c); }
     if (!q.length) unsettled.delete(cid);
-    const past = !e && late.length > 0;
-    if (past) { e = late.shift(); if (e.withheld) e.withheld = { ...e.withheld, hold: null }; }
+    if (!e && late.length) e = late.shift();
     for (const c of late) noAnswer(cid, c);
     if (!e) return null;
     if (e.qid) { const v = queued.answer(e.qid, { ok, mode, did }); return v === 'carried' ? 'charged' : v === 'queued' ? 'queued' : v === 'back' ? 'undelivered' : null; }
-    if (e.notice && ok !== false && mode === 'queued') { queued.answer(waitsAfterAll(cid, e, past ? null : e.withheld), { ok, mode }); return past ? 'queued' : e.withheld ? 'charged' : 'already-charged'; }
+    if (e.notice && ok !== false && mode === 'queued') { queued.answer(waitsAfterAll(cid, e), { ok, mode }); return e.withheld ? 'charged' : 'already-charged'; }
     if (!e.withheld) return 'already-charged';
     if ((ok === false ? maybe : mode !== 'steered') && noteSpend) {
       // it did NOT steer: the notification became its own turn after all — or may have (`maybe`: the program never answered): not known is counted
@@ -3422,6 +3422,21 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       return wc && wc.pid ? String(wc.pid) : undefined;
     } catch { return undefined; }
   }
+  /** B-698b: WHOSE QUEUE THAT IS. What a program keeps for a thread is a file of the HOME it runs under, and each account has one of its own: the machine, and the account its process really holds (a pool's: the member
+   *  it was started on). null: it cannot be named (the account is gone, no member was noted, or its window went back into a run whose account nobody has read) */
+  function homeOf(s) {
+    if (!s) return null;
+    const id = s._accountId;
+    let key = null;
+    if (!id || id === 'subscription' || id === 'machine') key = !id && s._valuesNotKnown === true ? null : 'machine';
+    else { let a = null; try { a = getAccounts ? getAccounts().get(id) : null; } catch { a = null; } key = !a ? null : a.type === 'pooled' ? s._heldPoolMember || null : a.id; }
+    return key ? `${s.host || ''}|${key}` : null;
+  }
+  /** …and a conversation that is open in a terminal window: nobody lists that queue there, so what waits in it is handed out with what else waits, as a prompt of it asks for that (agent-routes drainStashUnderCap) */
+  function handOutUnlisted(cid) {
+    const s = localSessionFor(cid);
+    return s && s.mode !== 'chat' ? queued.handOut(cid, heldBackStash(cid), 'its conversation is open in a terminal window, which does not say what waits there') : 0;
+  }
   function checkHolder(cid) {
     const back = queued.noteHolder(cid, holderOf(cid), heldBackStash(cid));
     if (back.length) log(`[deliver] ${cid}: ${back.length} queued frame(s) handed back by the hub — the process that held them is gone or replaced; they ride the next turn`);
@@ -3441,7 +3456,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!cid) return [];
     // B-6b6b: nobody answers any more what was written to it, so none of it may take an answer of the next process for its own. A notice may have gone in; the ledger judges its own frames; else the hold goes back
     const out = unsettled.get(cid) || [], left = out.filter((e) => !stillLoading(e.load));   // (what a load holds: noteLoadGone, on each of these roads)
-    if (left.length) { const rest = out.filter((e) => !left.includes(e)); if (rest.length) unsettled.set(cid, rest); else unsettled.delete(cid); for (const e of left) if (e.notice) waitsAfterAll(cid, e, e.withheld); else if (!e.qid) giveBack(e); }
+    if (left.length) { const rest = out.filter((e) => !left.includes(e)); if (rest.length) unsettled.set(cid, rest); else unsettled.delete(cid); for (const e of left) if (e.notice) waitsAfterAll(cid, e); else if (!e.qid) giveBack(e); }
     const back = queued.handBackGone(cid, heldBackStash(cid), why);
     if (back.length) log(`[deliver] ${cid}: ${back.length} queued frame(s) handed back by the hub (${why}) — they ride the next turn`);
     return back;
@@ -3821,13 +3836,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           // the settle queue now owns this hold: it is charged when the wrapper
           // says the frame opened a turn after all, and released when it confirms
           // the steer — so the money is NOT settled here, it is handed on
-          if (steersIntoRunningTurn) { machineTurn(); money.settled = true; afterWrite('settle note', () => noteFrameWritten(cid, charged, null, { text, digest: queued.digestOf(text), kind, fromName: opts.fromName || null, since: Number.isFinite(rpc.s._turnOpenedAt) ? rpc.s._turnOpenedAt : null, peerName: rpc.s.name || null, holder: rpc.wc && rpc.wc.pid ? String(rpc.wc.pid) : null, waitKey: `${rpc.s.backend || 'claude'}:${cid}`, parts: opts.parts || null, idsAtWrite: queued.idsNow(cid) }, text)); }
+          if (steersIntoRunningTurn) { machineTurn(); money.settled = true; afterWrite('settle note', () => noteFrameWritten(cid, charged, null, { text, digest: queued.digestOf(text), kind, fromName: opts.fromName || null, since: Number.isFinite(rpc.s._turnOpenedAt) ? rpc.s._turnOpenedAt : null, peerName: rpc.s.name || null, holder: rpc.wc && rpc.wc.pid ? String(rpc.wc.pid) : null, home: homeOf(rpc.s), waitKey: `${rpc.s.backend || 'claude'}:${cid}`, parts: opts.parts || null, idsAtWrite: queued.idsNow(cid) }, text)); }
           else if (rpc.s._isStreaming === true) {
             // IN A TURN (lane queued-is-not-woke, law 1): the wrapper QUEUES this frame behind the running turn — said as
             // waiting, the group's mark held, the charge OWED until a turn carries it (or released when it is handed back)
             machineTurn(); lastPostAt.set(cid, clock.now()); money.settled = true;
             const since = Number.isFinite(rpc.s._turnOpenedAt) ? rpc.s._turnOpenedAt : null;   // the turn it waits behind (acp-events / codex-events stamp it)
-            const qe = afterWrite('queued note', () => queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: rpc.s.name || null, holder: rpc.wc && rpc.wc.pid ? String(rpc.wc.pid) : null, waitKey: `${rpc.s.backend || 'claude'}:${cid}`, ...(jumpServed ? { jump: { level: jumpServed, sender: opts.fromName ? String(opts.fromName).slice(0, 200) : 'another session' } } : {}) }));   // the hold becomes the RESERVATION; the holder = the wrapper process that took it (round 2)
+            const qe = afterWrite('queued note', () => queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: rpc.s.name || null, holder: rpc.wc && rpc.wc.pid ? String(rpc.wc.pid) : null, home: homeOf(rpc.s), waitKey: `${rpc.s.backend || 'claude'}:${cid}`, ...(jumpServed ? { jump: { level: jumpServed, sender: opts.fromName ? String(opts.fromName).slice(0, 200) : 'another session' } } : {}) }));   // the hold becomes the RESERVATION; the holder = the wrapper process that took it (round 2)
             afterWrite('settle note', () => noteFrameWritten(cid, null, qe ? qe.id : undefined, null, text));
             return { ok: true, lane: 'rpc-queue', kind, steered: false, queued: true, since, peerName: rpc.s.name || null, ...(jumpServed ? { jumpHanded: jumpServed } : {}) };
           }
@@ -4019,14 +4034,14 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     settleRpcDelivery,   // the wrapper's own peer_message_result settles a predicted-free steer
     // lane queued-is-not-woke (law 1): the wrapper's queue and turn edges, and a queued frame handed back — read off its records
     // fresh: the wrapper's own dated listing (round 4) — the only queue listing that can prove a frame did not run
-    noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh), read: !!(opts && opts.read), keeps: !!(opts && opts.keeps), stash: heldBackStash(cid) }); }, noteTurnStarted: (cid) => { checkHolder(cid); queued.noteTurnStarted(cid); clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
+    noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh), read: !!(opts && opts.read), keeps: !!(opts && opts.keeps), home: homeOf((opts && opts.session) || localSessionFor(cid)), stash: heldBackStash(cid) }); }, noteTurnStarted: (cid) => { checkHolder(cid); queued.noteTurnStarted(cid); clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
     onTurnStarted: (fn) => { turnStartListeners.add(fn); return () => turnStartListeners.delete(fn); }, noteConversationEnded: (cid, why) => { lateStarts.delete(cid); return queued.dropConversation(cid, why); }, onQueuedDropped: (fn) => queued.onDropped(fn), noteTurnEnded: (cid) => queued.noteTurnEnded(cid),
     noteHandedBack: (cid, text, reason, maybe, first) => queued.noteHandedBack(cid, text, reason, heldBackStash(cid), maybe, first) || noticeCame(cid, text, maybe), onCarried: (fn) => queued.onCarried(fn), onHandedBack: (fn) => queued.onHandedBack(fn),
     // B-0ec4: a frame its sender takes back (queued-wakes takeBack), what the wrapper answered to a queue edit, and the parked wakes of a message taken back
     takeQueued: (cid, mark, how) => { checkHolder(cid); return queued.takeBack(cid, mark, how); }, onQueuedTaken: (fn) => queued.onTaken(fn), queuedTakenLanded: (id) => queued.takenLanded(id), noteQueueOp: (cid, r) => queued.noteQueueOp(cid, r), withdrawOwed,
     queuedEntries: (cid) => queued.entriesFor(cid),
     queuedFileState: () => queued.fileState(), onQueuedFileState: (fn) => queued.onFileState(fn), queuedSetAside: () => queued.setAside(),   // B-e3fe follow-up: an unread msg-queued.json is said in For you, with the person's «set it aside»
-    noteProcessGone, noteAttached, sweepQueued,   // round 2: the wrapper gone ⇒ the HUB hands back; a (re)attach ⇒ the hub ASKS for the queue
+    noteProcessGone, noteAttached, sweepQueued, handOutUnlisted,   // round 2: the wrapper gone ⇒ the HUB hands back; a (re)attach ⇒ the hub ASKS for the queue
     // row B-8893: the move itself (src/server/waiting-follow.js) with what else stands under a conversation's id (`followWith`: the hand-over's marks), and what an id is called now
     setNames: (n) => follows.setNames(n), followNames: (o) => follows.follow(o), followSoon: () => follows.followSoon(), followWith: (k) => follows.add(k), nameNow: (cid, at) => follows.nameNow(cid, at), stamp: (cid, now) => follows.stamp(cid, now),
     parkOwedWake, registerOwedWake, registerWakePacer, owedEntries, wakeBlock, fellOwed, fellOwedPart,
