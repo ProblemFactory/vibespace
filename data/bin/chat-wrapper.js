@@ -145,12 +145,15 @@ if (!bufferFile || !cmd) {
   process.exit(1);
 }
 
+// What a person typed behind the program's own separator (a bare `--`) is text for it, and so would be every flag behind that (row B-4b24)
+const typedText = args.splice(require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'claude-transport.js')).flagsEnd(args));
 // Ensure stream-json flags are in args — the claude harness's ONE spelling
 // (src/harnesses/claude-transport.js; the remote spawn reads the same list via
 // the adapter's chatTransportArgs())
 for (const fl of require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'claude-transport.js')).CHAT_TRANSPORT_ARGS) {
   if (!args.includes(fl[0])) args.push(...fl);
 }
+args.push(...typedText);
 
 // Write initial metadata
 try { fs.mkdirSync(path.dirname(metaFile), { recursive: true }); } catch {}
@@ -1010,7 +1013,7 @@ function isProductHook(command) {
 function argSettings(argv, flag) {
   const out = [];
   for (let i = 0; i < argv.length; i++) {
-    const a = String(argv[i]);
+    const a = String(argv[i]); if (a === '--') break;   // (text from here on)
     const v = a === flag ? argv[++i] : (a.startsWith(flag + '=') ? a.slice(flag.length + 1) : null);
     if (v != null) out.push(String(v));
   }

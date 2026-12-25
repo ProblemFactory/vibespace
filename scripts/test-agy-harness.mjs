@@ -165,6 +165,8 @@ console.log('— ① the descriptor, re-derived from what agy 1.4.3 measured');
   const term = ad.buildSessionArgs({ mode: 'terminal', model: 'gemini-4-argon-high', effort: 'high', permissionMode: 'auto', resumeId: 'c-9' });
   ok('terminal = agy\'s TUI: --model / --effort / --mode / --conversation', term.cmd === '/opt/agy' && JSON.stringify(term.args) === JSON.stringify(['--model', 'gemini-4-argon-high', '--effort', 'high', '--mode', 'auto', '--conversation', 'c-9']) && term.wrapper === '/w/pty', term);
   // Gemini 4 Carbon (agy 1.5.5, 2026-11-10) rides both roads as typed
+  const asked = ad.buildSessionArgs({ mode: 'terminal', permissionMode: 'auto', initialPrompt: 'look at the tide', extraArgs: ['--verbose', '--', 'a text'] }).args;
+  ok('row B-4b24: the first prompt\'s flag stands in front of a bare «--» typed into the extra arguments (behind it, it would be text)', asked.slice(-5).join('|') === '--verbose|--prompt-interactive|look at the tide|--|a text', asked);
   const carbC = ad.buildSessionArgs({ mode: 'chat', model: 'gemini-4-carbon-medium', permissionMode: 'auto' }), carbT = ad.buildSessionArgs({ mode: 'terminal', model: 'gemini-4-carbon-high', permissionMode: 'auto' });
   ok('Gemini 4 Carbon: the wrapper env (chat) and --model (terminal), as typed', carbC.env.AGY_WEBUI_MODEL === 'gemini-4-carbon-medium' && verdictOf(carbT.args.join(' ').includes('--model gemini-4-carbon-high')));
   // A SLUG AGY OFFERS THAT IS NOT GEMINI is typeable through Custom… TODAY (the question of 2026-11-10): no provider record

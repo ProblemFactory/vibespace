@@ -11,6 +11,18 @@ const CHAT_TRANSPORT_ARGS = Object.freeze([
   ['--verbose'],
   ['--permission-prompt-tool', 'stdio'],
 ]);
+/** THE FLAGS KNOWN TO TAKE A VALUE. It holds ONLY such flags: one in it that takes none would hide what stands right behind it (a resume typed there, src/adapters/claude-code.js). It is written from knowledge and compared with no
+ *  installed copy yet: to be checked against the program's own help (row B-0848) */
+const VALUE_FLAGS = new Set([...CHAT_TRANSPORT_ARGS.filter((a) => a.length > 1).map((a) => a[0]), '--model', '--fallback-model', '--effort', '--agent', '--agents', '--settings', '--setting-sources', '--system-prompt', '--system-prompt-file', '--append-system-prompt', '--append-system-prompt-file', '--permission-mode',
+  '--mcp-config', '--add-dir', '--allowedTools', '--allowed-tools', '--disallowedTools', '--disallowed-tools', '--tools', '--betas', '--plugin-dir', '--session-id', '--json-schema', '--max-budget-usd', '--max-turns', '--name', '-n', '--debug-file']);
+/** WHERE A LINE'S FLAGS END (row B-4b24). Behind a bare `--` every word is text for the program, no flag, whatever it looks like; and a flag typed last without its value takes the next word laid behind it for that value. A person may type
+ *  either into the extra arguments, so what VibeSpace adds to a line goes in FRONT of this place, and whoever reads a line's flags reads the words in front of it alone. A `--` that is the value of a flag ends nothing. PURE */
+function flagsEnd(argv) {
+  for (let i = 0; i < argv.length; i++) { if (argv[i] === '--') return i; if (VALUE_FLAGS.has(argv[i]) && ++i >= argv.length) return i - 1; }
+  return argv.length;
+}
+/** …the line cut there → { flags, text } (a copy; no text: []) */
+function flagWords(argv) { const a = Array.isArray(argv) ? argv : [], end = flagsEnd(a); return { flags: a.slice(0, end), text: a.slice(end) }; }
 // B-60a0 U3 (主开发 r13948 / r13950 (1)): THE CONVERSATION FLAGS the adapter's builder (src/adapters/claude-code.js buildSessionArgs,
 // claudeForkArgs) spells from HERE — and THE IN-WRAPPER RESTART's LIST made from them, ONE function: a jump's «kill» ends the CLI a chat
 // wrapper holds and starts a NEW one on the SAME conversation inside that wrapper (data/bin/chat-wrapper.js), from the START's list (the
@@ -39,8 +51,9 @@ const CONV_ID_RE = /^[0-9a-f][0-9a-f-]{7,63}$/i;
  *  it the FIRST mode candidate, ahead of --permission-mode), else the LAST `--permission-mode <v>` / `--permission-mode=<v>` (commander
  *  keeps the last value), else null — no flag: the CLI's own setting decides, unknown here. ONE spelling (src/agent-tool-rules.js
  *  spawnPermissionMode reads it from here). PURE */
-function claudeSpawnMode(argv) {
-  if (!Array.isArray(argv)) return null;
+function claudeSpawnMode(line) {
+  if (!Array.isArray(line)) return null;
+  const argv = flagWords(line).flags;
   if (argv.includes(CLAUDE_SKIP_PERMISSIONS_FLAG)) return 'bypassPermissions';
   let mode = null;
   for (let i = 0; i < argv.length; i++) {
@@ -75,7 +88,9 @@ function placeAskRules(out, asks) {
   return out;
 }
 const asksOk = (a) => !!a && typeof a === 'object' && ['rules', 'modes', 'allow'].every((k) => Array.isArray(a[k]) && a[k].length <= 512 && a[k].every((x) => typeof x === 'string' && x.length <= 200 && !/[\r\n]/.test(x)));
-function claudeRestartArgs(startArgs, convId, now = {}, asks = null) {
+/** (row B-4b24: what stood behind the start's flags goes on behind the restart's, as it was typed) */
+function claudeRestartArgs(startArgs, convId, now = {}, asks = null) { const { flags, text } = flagWords(startArgs), list = Array.isArray(startArgs) ? restartFlags(flags, convId, now, asks) : null; return list && [...list, ...text]; }
+function restartFlags(startArgs, convId, now, asks) {
   if (typeof convId !== 'string' || !CONV_ID_RE.test(convId) || !Array.isArray(startArgs)) return null;
   const out = [CLAUDE_RESUME_FLAG, convId];
   for (let i = 0; i < startArgs.length; i++) {
@@ -115,8 +130,9 @@ function claudeRestartArgs(startArgs, convId, now = {}, asks = null) {
 /** r13983 N7: WHAT DID NOT COME BACK AS THE PERSON HAD IT — the restart's mode is not the one the person last had (`personMode`: the mode
  *  the CLI started in by the person's start, else as its first word said it; then the last one the person set that the CLI accepted),
  *  or the restart drops the skip flag (the wider mode is then no longer offered). PURE → true when the notice must name «the mode» */
-function claudeModeLost(startArgs, list, personMode = null) {
-  if (!Array.isArray(startArgs) || !Array.isArray(list)) return false;
+function claudeModeLost(start, now, personMode = null) {
+  if (!Array.isArray(start) || !Array.isArray(now)) return false;
+  const startArgs = flagWords(start).flags, list = flagWords(now).flags;
   if (startArgs.includes(CLAUDE_SKIP_PERMISSIONS_FLAG) && !list.includes(CLAUDE_SKIP_PERMISSIONS_FLAG)) return true;
   return typeof personMode === 'string' && !!personMode && claudeSpawnMode(list) !== personMode;
 }
@@ -124,8 +140,9 @@ function claudeModeLost(startArgs, list, personMode = null) {
  *  restarted in the folder its CLI named (its newest main init's `cwd`, the one the hub's own record of the tree follows — src/server/stdout/
  *  claude-stream-json.js `_worktreePath`), and with none named yet: null (the wrapper refuses «kill» by name); ANY OTHER start in the
  *  folder the wrapper was started in (the launch folder — never a folder the agent moved into). PURE */
-function claudeRestartCwd({ startArgs = [], announced = null, launch = null } = {}) {
+function claudeRestartCwd({ startArgs: line = [], announced = null, launch = null } = {}) {
+  const startArgs = flagWords(line).flags;
   if (Array.isArray(startArgs) && startArgs.some((x) => String(x).split('=')[0] === CLAUDE_WORKTREE_FLAG)) return typeof announced === 'string' && announced ? announced : null;
   return typeof launch === 'string' && launch ? launch : null;
 }
-module.exports = { CHAT_TRANSPORT_ARGS, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, CLAUDE_SESSION_ID_FLAG, CLAUDE_WORKTREE_FLAG, CLAUDE_SKIP_PERMISSIONS_FLAG, claudeSpawnMode, claudeRestartArgs, claudeRestartCwd, claudeModeLost };
+module.exports = { CHAT_TRANSPORT_ARGS, VALUE_FLAGS, flagsEnd, flagWords, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, CLAUDE_SESSION_ID_FLAG, CLAUDE_WORKTREE_FLAG, CLAUDE_SKIP_PERMISSIONS_FLAG, claudeSpawnMode, claudeRestartArgs, claudeRestartCwd, claudeModeLost };

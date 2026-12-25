@@ -13,7 +13,7 @@
  */
 
 const { BackendAdapter } = require('./base');
-const { CHAT_TRANSPORT_ARGS, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, claudeSpawnMode, claudeRestartArgs } = require('../harnesses/claude-transport'); // the ONE spelling (chat-wrapper reads it too) — B-60a0 U3: the fork / resume flags and the in-wrapper restart's list (claudeRestartArgs) with it
+const { CHAT_TRANSPORT_ARGS, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, claudeSpawnMode, claudeRestartArgs, VALUE_FLAGS, flagsEnd, flagWords } = require('../harnesses/claude-transport'); // the ONE spelling (chat-wrapper reads it too) — B-60a0 U3: the fork / resume flags and the in-wrapper restart's list (claudeRestartArgs) with it
 const { worktreeSpawnArgs, toolAllowlistArgs } = require('../backend-caps');
 const { claudeAllowRules, claudeAskRulesFor, spawnPermissionMode } = require('../agent-tool-rules.js'); // lane L: VibeSpace's own agent tools never ask per command (publish asks in a mode that asks anyway)
 // PURE (imports nothing): `parseGetUsageResponse` marks whether its own parse
@@ -91,12 +91,10 @@ function normalizeExtraArgs(extraArgs = []) {
 }
 /** PURE (row B-16eb): do these extra args BRING AN EARLIER CONVERSATION BACK — a flag of the CLI's own a person typed into a start (`--resume`, `--continue`, a pull request's, a web one's; in
  *  short form too, with its value on it or beside `-p`)? The hub's own resume never comes this way (`resumeId`), and a chat's id alone tells nobody that it is an old one.
- *  A word that is the VALUE of another flag is none, however it begins. VALUE_FLAGS holds ONLY flags known to take one: one in it that takes none would hide a resume right behind it. It is written from knowledge
- *  and compared with no installed copy yet: to be checked against the program's own help (row B-0848). Behind a flag that is not in it the word is read, the safe side: not added, one press adds it */
+ *  A word that is the VALUE of another flag is none, however it begins (VALUE_FLAGS, src/harnesses/claude-transport.js). Behind a flag that is not in it the word is read, the safe side: not added, one press adds it */
 const BACK_FLAGS = new Set([CLAUDE_RESUME_FLAG, '--continue', '--from-pr', '--teleport']);
-const VALUE_FLAGS = new Set([...CHAT_TRANSPORT_ARGS.filter((a) => a.length > 1).map((a) => a[0]), '--model', '--fallback-model', '--effort', '--agent', '--agents', '--settings', '--setting-sources', '--system-prompt', '--system-prompt-file', '--append-system-prompt', '--append-system-prompt-file', '--permission-mode',
-  '--mcp-config', '--add-dir', '--allowedTools', '--allowed-tools', '--disallowedTools', '--disallowed-tools', '--tools', '--betas', '--plugin-dir', '--session-id', '--json-schema', '--max-budget-usd', '--max-turns', '--name', '-n', '--debug-file']);
-const bringsBackIn = (xa) => {
+const bringsBackIn = (words) => {
+  const xa = flagWords(words).flags;
   for (let i = 0; i < xa.length; i++) { const a = xa[i]; if (typeof a !== 'string') continue; if (BACK_FLAGS.has(a.split('=')[0]) || /^-p*[cr]/.test(a)) return true; if (VALUE_FLAGS.has(a)) i++; }
   return false;
 };
@@ -116,8 +114,8 @@ const typedResumeIn = (words) => {
 };
 /** PURE: the person's own settings FILE in normalized extra args (`--settings <v>` whose value is not an inline JSON object), or
  *  null — the start whose defaults stand down, and the one a subscription pick may set aside (unit «billing pick alive») */
-function settingsFileIn(xa) {
-  const i = Array.isArray(xa) ? xa.indexOf('--settings') : -1;
+function settingsFileIn(words) {
+  const xa = flagWords(words).flags, i = xa.indexOf('--settings');
   if (i < 0) return null;
   const v = xa[i + 1];
   try { const o = JSON.parse(v); if (o && typeof o === 'object' && !Array.isArray(o)) return null; } catch { }
@@ -162,8 +160,10 @@ class ClaudeCodeAdapter extends BackendAdapter {
   bringsBack(extraArgs) { return bringsBackIn(normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []).xa); }
   /** …the one conversation they name, for the create to take as a Resume of it (row B-eccc) */
   typedResume(extraArgs) { return typedResumeIn(Array.isArray(extraArgs) ? extraArgs : []); }
+  /** WHERE A LINE'S FLAGS END (row B-4b24): what the create adds to a line that is built goes in front of it */
+  flagsEnd(line) { return flagsEnd(line); }
   /** WHICH PERMISSION MODE THEY LAY over the one a start names (row B-a545: a fork's dialog says the one it runs in) → { mode: null = they name none, settings: they hand the program settings of their own, which may name one too } */
-  modeOfArgs(extraArgs) { const { xa } = normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []); return { mode: claudeSpawnMode(xa), settings: xa.includes('--settings') }; }
+  modeOfArgs(extraArgs) { const xa = flagWords(normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []).xa).flags; return { mode: claudeSpawnMode(xa), settings: xa.includes('--settings') }; }
   /** IS THIS MODEL A WORD OF CLAUDE CODE'S OWN, which a login may be commanded with (row B-a545)? Asked of a pick only where its conversation ran, or may have run, on a provider. The rule (src/model-family.js loginWord)
    *  is handed in by the caller: only the hub asks this, and this file is an input of the signed device agent, which that module is not. No rule handed in ⇒ no. */
   loginTakesModel(model, loginWord) { return typeof loginWord === 'function' && loginWord(model) === true; }
@@ -193,7 +193,8 @@ class ClaudeCodeAdapter extends BackendAdapter {
     // inline JSON object) makes every default this spawn would ADD stand down
     // — the user's file governs (`notes` says so; the server logs it).
     const notes = [];
-    const { xa, dropped } = normalizeExtraArgs(extraArgs);
+    // row B-4b24: what a person typed behind the program's own separator (a bare `--`) is text for it, and goes LAST, behind every flag of this line. Left where it was typed it made text of the hub's own flags too: who pays, its rules, the settings
+    const { xa: typed, dropped } = normalizeExtraArgs(extraArgs), { flags: xa, text } = flagWords(typed);
     for (const flag of dropped) notes.push(`extraArgs ${flag} dropped: the fork flags derive from the fork fact${options.fork ? '' : ' (this create is not a fork)'}`);
     let userSettingsMergeable = settingsFileIn(xa) === null;
     // B-8dcf item two (ruled 2026-11-18 01:19Z — src/settings-file-words.js): the person's own settings FILE meets the values this
@@ -475,7 +476,7 @@ class ClaudeCodeAdapter extends BackendAdapter {
     const aside = ownFileMerged ? this.buildSessionArgs({ ...options, ownSettings: null, _aside: true }) : null;
     return {
       cmd: this.config.claudeCmd,
-      args,
+      args: [...args, ...text],
       env,
       wrapper: mode === 'chat' ? this.config.chatWrapper : this.config.ptyWrapper,
       cwd: cwd || os.homedir(),

@@ -2099,13 +2099,14 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 ws.send(JSON.stringify(remoteRefusal(e, data.reqId))); return;
               }
             }
-            const rargs = [...spawnArgs];
+            const rargs = [...spawnArgs], typedText = adapter && typeof adapter.flagsEnd === 'function' ? rargs.splice(adapter.flagsEnd(rargs)) : [];   // row B-4b24: what a person typed behind the program's own separator is text for it, and so would be every flag behind that
             // The harness's chat transport flags (adapter.chatTransportArgs —
             // claude's stream-json set; the local chat-wrapper appends the same
             // list): only a harness that DECLARES the hook gets any (the P4
             // hazard: a blanket append once reached every future backend).
             const ta = adapter && typeof adapter.chatTransportArgs === 'function' ? adapter.chatTransportArgs() : [];
             for (const fl of ta) { if (!rargs.includes(fl[0])) rargs.push(...fl); }
+            rargs.push(...typedText);
             const sp = await spawnFor(h).chat(ladderCtx({ h, shq, rcmd: rcmdR, rargs }));
             if (!sp) return; // the ladder answered the socket
             // B-a69b: back in a run that stood there on its own (`_wentInto`: by the way back, by a resume that named no account and met it, or by one that named the very account it is on; `keeperSid` alone: its card named it, and nobody looked) — nobody read what THAT

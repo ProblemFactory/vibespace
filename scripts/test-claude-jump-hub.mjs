@@ -38,7 +38,7 @@ const CT = require(path.join(REPO, 'src/harnesses/claude-transport.js'));
 const AD = require(path.join(REPO, 'src/adapters/claude-code.js'));
 const TRANSPORT = 'src/harnesses/claude-transport.js', TSRC = read(TRANSPORT);
 const X = 'a9b8c7d6-0000-4000-8000-0000000000aa', P0 = 'f2b9c1d0-1111-4222-8333-944455556666', AT = 'a1b2c3d4-0000-4000-8000-000000000001';
-const withTransport = (a) => { const out = a.slice(); for (const fl of CT.CHAT_TRANSPORT_ARGS) if (!out.includes(fl[0])) out.push(...fl); return out; };   // as the wrapper's start appends them
+const withTransport = (a) => { const { flags: out, text } = CT.flagWords(a); for (const fl of CT.CHAT_TRANSPORT_ARGS) if (!out.includes(fl[0])) out.push(...fl); return [...out, ...text]; };   // as the wrapper's start adds them, in front of a text typed behind the program's own separator (row B-4b24)
 const ATR = require(path.join(REPO, 'src/agent-tool-rules.js'));
 const ASKS = { rules: ATR.claudeAskRules(), modes: [...ATR.ASK_RULE_MODES], allow: ATR.claudeAllowRules() };   // r13987 road (a): what the hub's kill frame carries
 
@@ -47,7 +47,7 @@ console.log('P — the restart\'s list and folder: ONE pure builder, equal to th
   ok(typeof CT.claudeRestartArgs === 'function' && typeof CT.claudeRestartCwd === 'function' && AD.claudeRestartArgs === CT.claudeRestartArgs, 'claudeRestartArgs and claudeRestartCwd live in the claude harness\'s one spelling of its arguments (src/harnesses/claude-transport.js); the adapter exports THE SAME list function beside claudeForkArgs');
   const SHAPES = [];
   for (const mode of ['default', 'acceptEdits', 'plan', 'bypassPermissions', '']) for (const kind of ['new', 'resumed', 'forked', 'forked-at', 'new-worktree', 'forked-worktree']) {
-    const base = { cwd: '/w', mode: 'chat', sessionName: 'n-' + kind, model: kind === 'resumed' ? '' : 'model-a', permissionMode: mode || undefined, effort: kind === 'forked' ? 'ultracode' : 'high', extraArgs: kind === 'new' ? ['--verbose', '--settings', '{"x":1}'] : [] };
+    const base = { cwd: '/w', mode: 'chat', sessionName: 'n-' + kind, model: kind === 'resumed' ? '' : 'model-a', permissionMode: mode || undefined, effort: kind === 'forked' ? 'ultracode' : 'high', extraArgs: kind === 'new' ? ['--verbose', '--settings', '{"x":1}'] : kind === 'resumed' ? ['--verbose', '--', 'go on', '--permission-mode', 'acceptEdits', '--model', 'typed'] : [] };
     const o = kind === 'new' ? base : kind === 'resumed' ? { ...base, resumeId: P0 } : kind === 'forked' ? { ...base, resumeId: P0, fork: true } : kind === 'forked-at' ? { ...base, resumeId: P0, fork: true, forkAt: AT }
       : kind === 'new-worktree' ? { ...base, worktree: true } : { ...base, resumeId: P0, fork: true, worktree: true };
     SHAPES.push({ name: `${kind}/${mode || 'no mode'}`, o, tree: kind.endsWith('worktree') });
@@ -81,6 +81,10 @@ console.log('P — the restart\'s list and folder: ONE pure builder, equal to th
   };
   const real = parity(AD);
   ok(real.length === 0 && SHAPES.length === 30, `PARITY: over ${SHAPES.length} start shapes (new, resumed, forked, forked at a message, new and forked in a worktree — each permission mode and none), the restart's list equals the builder's resume of that conversation flag for flag — its settings' ask rule placed by the restart's own mode (r13987 road (a)): again with a model and an asking mode relayed, and with a mode that does not ask (its start's settings kept as they were: never removed, r14000 P4 (b) — NOT MEASURED whether such a mode honours an ask rule) — and its FOLDER the hub's own (r13983 N2); a worktree start with no named folder: none`, real.slice(0, 2).map((m) => ({ name: m.name, restart: JSON.stringify(m.restart).slice(0, 300), resume: JSON.stringify(m.resume).slice(0, 300) })));
+  // row B-4b24: what a person typed behind the program's own separator is text: it goes on behind the restart's flags, and names no model, mode or folder
+  const T0 = M.load(TRANSPORT, editAnchor(TSRC, 'const { flags, text } = flagWords(startArgs), list =', 'const { flags, text } = { flags: startArgs, text: [] }, list =', TRANSPORT), 'text-read'), t0 = parity(AD, T0);
+  ok(t0.length > 0 && t0.every((m) => m.name.startsWith('resumed/')), 'RED CONTROL (the text behind the separator read as flags, in a copy): red on the shapes that hold one — its words are taken for the mode and the model, and what was relayed is laid among them', t0.length);
+  ok(CT.claudeRestartCwd({ startArgs: ['--', '--worktree'], announced: '/w/moved-into', launch: '/w' }) === '/w' && CT.claudeModeLost(['--', '--dangerously-skip-permissions'], ['--resume', X], null) === false && CT.claudeSpawnMode(['--', '--permission-mode', 'plan']) === null, 'nor does that text make a start in a tree of its own, or in a mode');
   const ADSRC = read('src/adapters/claude-code.js');
   const gained = M.load('src/adapters/claude-code.js', editAnchor(ADSRC, "      args.push(CLAUDE_RESUME_FLAG, resumeId);", "      args.push(CLAUDE_RESUME_FLAG, resumeId); if (!options.fork) args.push('--resume-only-flag');", 'src/adapters/claude-code.js'), 'gains');
   const g = parity(gained);

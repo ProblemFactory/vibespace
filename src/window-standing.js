@@ -229,8 +229,9 @@ function leftOutRefusal({ id, name, why = 'list', full = null }) {
 const WHOLE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 function typedBack(args) {
   const ids = []; let last = false, any = false;
-  (args || []).map(String).forEach((a, i, all) => {
-    const m = /^(?:--resume|-r)(?:=?(.+))?$/.exec(a), v = m && (m[1] || all[i + 1] || ''); if (m && WHOLE_ID.test(v)) ids.push(v);
+  const words = (args || []).map(String), end = words.indexOf('--');   // (behind the program's own separator every word is text)
+  (end < 0 ? words : words.slice(0, end)).forEach((a, i, all) => {
+    const m = /^(?:--resume|-r)(?:=?(.+))?$/.exec(a), v = m && (m[1] || all[i + 1] || ''); if (m && WHOLE_ID.test(v)) ids.push(v.toLowerCase());
     else if (/^(?:--continue(?:=.*)?|-p*c)$/.test(a)) last = true;
     else if (m || /^(?:--(?:from-pr|teleport)(?:=|$)|-p*[cr])/.test(a)) any = true;
   });

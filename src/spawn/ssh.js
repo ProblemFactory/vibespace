@@ -73,10 +73,12 @@ function tooLongCard({ data, h, bytes, base, lengthOf }) {
   const read = {}, pointsOf = (k) => read[k] || (read[k] = k === 'extraArgs' && Array.isArray(data.extraArgs) ? data.extraArgs.map((e) => [...String(e)]) : [...typed[k]]);   // each piece's characters, ONCE
   const charsOf = (k) => (k === 'extraArgs' && Array.isArray(data.extraArgs) ? pointsOf(k).reduce((a, cs) => a + cs.length, 0) + Math.max(0, pointsOf(k).length - 1) : pointsOf(k).length);
   // r11981 (B): the extra arguments split ONCE by the hub's one split, and the run's place in the line found ONCE; each cut splices there
-  const xaRun = typed.extraArgs ? splitExtraArgs(data.extraArgs) : [];
-  const xaAt = (() => { for (let i = base.args.length - xaRun.length; xaRun.length && i >= 0; i--) { let m = true; for (let j = 0; m && j < xaRun.length; j++) m = base.args[i + j] === xaRun[j]; if (m) return i; } return -1; })();
+  // (row B-4b24: Claude Code's line has the words typed behind its separator at its end, `xaLast` of them, and those in front where they were typed; the length is one either way)
+  const xaRun = typed.extraArgs ? splitExtraArgs(data.extraArgs) : [], xaEnd = base.args.length; let xaLast = 0;
+  while (xaLast < Math.min(xaRun.length, xaEnd) && base.args[xaEnd - 1 - xaLast] === xaRun[xaRun.length - 1 - xaLast]) xaLast++;
+  const xaHead = xaRun.length - xaLast, xaAt = (() => { for (let i = xaEnd - xaRun.length; xaRun.length && i >= 0; i--) { let m = true; for (let j = 0; m && j < xaHead; j++) m = base.args[i + j] === xaRun[j]; if (m) return i; } return -1; })();
   const cutOf = (k, n) => {
-    if (k === 'extraArgs') return xaAt < 0 ? { ...base } : { ...base, args: [...base.args.slice(0, xaAt), ...(n > 0 ? cutExtraArgs(data.extraArgs, n, pointsOf(k)) : []), ...base.args.slice(xaAt + xaRun.length)] };
+    if (k === 'extraArgs') return xaAt < 0 ? { ...base } : { ...base, args: [...base.args.slice(0, xaAt), ...(n > 0 ? cutExtraArgs(data.extraArgs, n, pointsOf(k)) : []), ...base.args.slice(xaAt + xaHead, xaEnd - xaLast)] };
     const to = pointsOf(k).slice(0, n).join('');
     return k === 'cwd' ? { cwd: to, args: swap(base.args, typed.cwd, to), envPairs: swapPairs(base.envPairs, typed.cwd, to) }
       : { ...base, args: swap(base.args, typed[k], to), envPairs: swapPairs(base.envPairs, typed[k], to) };

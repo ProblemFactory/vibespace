@@ -313,6 +313,15 @@ section('6 + r13973 J6 — ONE billed turn, a slot given back, ONE card a messag
   await m3.w.end();
 });
 
-await runSections(SECTIONS, [[0, 1, 2, 3], [4, 5, 6, 7]], ok);
+// ── the wrapper's own start: the flags it speaks by, in front of a text typed behind the program's own separator ──
+section('row B-4b24 — a bare «--» typed into the extra arguments: the wrapper\'s own flags stand in front of it', async (ok) => {
+  const TYPED = ['--', 'explain', 'this folder'], PIPED = require(path.join(REPO, 'src/harnesses/claude-transport.js')).CHAT_TRANSPORT_ARGS.flat();
+  const lineOf = async (tag, o = {}) => { const w = start(tag, { ...o, args: [...START, ...TYPED] }); await until(() => w.starts().length >= 1 && (recOf(w.meta) || {}).childPid > 1, 8000); w.holdChild(); const argv = (w.starts()[0] || {}).argv || []; await w.end(); return argv; };
+  const [now, red] = await Promise.all([lineOf('typed-text'), lineOf('typed-text-red', { script: mut("const typedText = args.splice(require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'claude-transport.js')).flagsEnd(args));", 'const typedText = [];', 'typed-uncut') })]);
+  ok(JSON.stringify(now) === JSON.stringify([...START, ...PIPED, ...TYPED]), 'the program is started with every flag in front of the typed text, which stands last as it was typed', now);
+  ok(JSON.stringify(red) === JSON.stringify([...START, ...TYPED, ...PIPED]), 'RED CONTROL (the flags laid behind the typed words, in a copy): the program takes them for text, and answers nothing the chat can read', red);
+});
+
+await runSections(SECTIONS, [[0, 1, 2, 3], [4, 5, 6, 7, 8]], ok);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

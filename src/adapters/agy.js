@@ -44,7 +44,7 @@ class AgyAdapter extends AcpAdapter {
   /** ws-create asks before it spawns: a refused effort answers the create by name (code effort_not_supported). */
   effortRefusal(effort) { return agyEffortRefusal(effort); }
   /** row B-16eb: do these extra args BRING AN EARLIER CONVERSATION BACK (the wrapper hands them to every agy start)? Such a start began nothing that a Task Group of its window takes */
-  bringsBack(extraArgs) { return (Array.isArray(extraArgs) ? extraArgs : []).some((a) => typeof a === 'string' && ['--conversation', '--continue', '-c'].includes(a.split('=')[0])); }
+  bringsBack(extraArgs) { const words = Array.isArray(extraArgs) ? extraArgs : [], end = words.indexOf('--'); return (end < 0 ? words : words.slice(0, end)).some((a) => typeof a === 'string' && ['--conversation', '--continue', '-c'].includes(a.split('=')[0])); }
   /** …the one conversation they name by its id, for the create to take as a Resume of it (row B-eccc) */
   typedResume(extraArgs) { return AcpAdapter.typedIdOf(Array.isArray(extraArgs) ? extraArgs : [], { flags: ['--conversation'], isId: (v) => /^\w[\w-]{7,}$/.test(v), last: ['--continue', '-c'] }); }
   /** row B-4492: a press that a person made says so: the wrapper starts agy anew at it, and a stricter mode picked by hand holds over the instance's own arguments there too */
@@ -94,8 +94,8 @@ class AgyAdapter extends AcpAdapter {
         },
       };
     }
-    const args = [...agyFlags({ model, effort, permissionMode, resumeId }), ...extraArgs];
-    if (initialPrompt) args.push('--prompt-interactive', initialPrompt);
+    const end = extraArgs.includes('--') ? extraArgs.indexOf('--') : extraArgs.length;   // (row B-4b24: the first prompt's flag stands in front of the program's own separator)
+    const args = [...agyFlags({ model, effort, permissionMode, resumeId }), ...extraArgs.slice(0, end), ...(initialPrompt ? ['--prompt-interactive', initialPrompt] : []), ...extraArgs.slice(end)];
     return { cmd: command, args, wrapper: this.config.ptyWrapper, cwd: cwd || os.homedir(), mode, env };
   }
 }

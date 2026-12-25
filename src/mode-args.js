@@ -38,13 +38,15 @@ function orderOf(row) {
 
 /** a start's words → { found: the ones that name a mode, as they were typed · rest: all the others · skips · values: [[flag, value]] } (a skip word counts wherever it stands, as the adapter reads it) */
 function readArgs(row, words) {
-  const out = { found: [], rest: [], skips: words.map(String).filter((w) => row.skip.includes(w)), values: [] };
-  for (let i = 0; i < words.length; i++) {
+  const out = { found: [], rest: [], skips: [], values: [] }; let i = 0;
+  for (; i < words.length; i++) {
     const w = String(words[i]), short = /^-[a-z]./i.test(w) && row.flags.includes(w.slice(0, 2)), at = short ? (w[2] === '=' ? 2 : 1) : w.indexOf('='), name = short ? w.slice(0, 2) : at > 0 ? w.slice(0, at) : w;
+    if (w === '--') break;   // the program's own separator: every word from here on is text for it (row B-4b24)
     if (row.skip.includes(w)) out.found.push(w);
     else if (!row.flags.includes(name) || (at <= 0 && i + 1 >= words.length)) out.rest.push(words[i]);
     else if (at > 0) { out.values.push([name, w.slice(at + 1)]); out.found.push(w); } else { out.values.push([name, String(words[++i])]); out.found.push(`${w} ${words[i]}`); }
   }
+  out.skips.push(...words.slice(0, i).map(String).filter((w) => row.skip.includes(w))); out.rest.push(...words.slice(i));
   return out;
 }
 const skipMode = (row, w) => (typeof row.skipIs === 'string' ? row.skipIs : (row.skipIs && row.skipIs[w]) || '');

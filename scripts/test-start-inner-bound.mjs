@@ -77,7 +77,7 @@ const claudeSpec = (mode, extraArgs = []) => {
   let args = [...spec.args];
   const envPairs = Object.entries(spec.env || {}).map(([k, v]) => `${k}=${v == null ? '' : String(v)}`);
   if (mode === 'terminal') { args = CLAUDE.spawn.statusline(args, '"$HOME"/.vibespace/bin/vibespace-usage'); envPairs.push(`VIBESPACE_ACCOUNT_KEY=${ACCOUNT.id}`); }   // ws-create's remote-terminal lines
-  if (mode === 'chat') for (const fl of A.chatTransportArgs()) { if (!args.includes(fl[0])) args.push(...fl); }   // ws-create's own words: each pair's flag and value, flat (r11915 S5: a spread of the pairs handed the road «--output-format,stream-json»)
+  if (mode === 'chat') { const text = args.splice(A.flagsEnd(args)); for (const fl of A.chatTransportArgs()) { if (!args.includes(fl[0])) args.push(...fl); } args.push(...text); }   // ws-create's own words: each pair's flag and value, flat (r11915 S5: a spread of the pairs handed the road «--output-format,stream-json»)
   return { args, envPairs: [...envPairs, ...BROWSER_PAIRS] };
 };
 const codexSpec = (mode, sandboxSupported, initialPrompt = '', sessionName = TYPED.sessionName) => {
@@ -296,6 +296,12 @@ const qZh = await quotedScene(quoted('这一段很长的说明完全在一个带
 const qOpen = await quotedScene(`--append-system-prompt "${EN_BODY}`);   // its quote NEVER closed (a typo)
 ok([qEn, qZh, qOpen].every((q) => q.piece === 'the extra arguments' && q.chars === String(q.n0) && q.fit > 0 && q.fitStarts && q.moreRefused) && qEn.oldWrong && qZh.oldWrong && qEn.closeRefused && qOpen.closeRefused,
   `a QUOTED extra argument (English ${qEn.n0} characters, Chinese ${qZh.n0}) and one whose quote was never closed (${qOpen.n0}): the card names «the extra arguments» with the characters as typed and its first ${qEn.fit} / ${qZh.fit} / ${qOpen.fit} fit — exactly those first characters AS TYPED (an open quote left open) START, two more do not — RED (the unit's card, a copy): its figure untrue; RED (the cut that closed the quote, a copy): its figure ${qEn.closeFit} / ${qOpen.closeFit}, kept as typed, REFUSED`, { qEn, qZh, qOpen });
+// (row B-4b24) …typed on both sides of the program's own separator: Claude Code's line has the text at its end, with flags of the hub's own between: the card finds both pieces — RED (they are looked for in one place, a copy): nothing is named
+const ONE_PLACE = MC.load(SSH_REL, anchored(SSH_SRC, 'while (xaLast < Math.min(xaRun.length, xaEnd) && base.args[xaEnd - 1 - xaLast] === xaRun[xaRun.length - 1 - xaLast]) xaLast++;', '', 'the typed words looked for in one place'), 'card-one-place');
+TYPED_XA = `--verbose -- "${EN_BODY}"`;
+const apart = cardOf(await xaStart(SL)([...TYPED_XA].length)), apartFit = apart && apart.i18n.params ? Number(apart.i18n.params.fit) : NaN, onePlace = cardOf(await xaStart(ONE_PLACE)([...TYPED_XA].length));
+ok(!!apart && apart.i18n.params.piece === 'the extra arguments' && apart.i18n.params.chars === String([...TYPED_XA].length) && (await startsWith(xaStart(SL), apartFit)) && !(await startsWith(xaStart(SL), apartFit + 2)) && !!onePlace && !(onePlace.i18n.params || {}).piece,
+  `extra arguments with a text behind a bare «--» (${[...TYPED_XA].length} characters): the card names them, and their first ${apartFit} start — RED (looked for in one place, a copy): a start that is too long, and no word of what to cut`, { now: apart && apart.i18n.params, red: onePlace && onePlace.i18n.params });
 // (b) a one-letter name beside a long prompt OF THAT LETTER: the prompt is named; the name (not in this start's line) is never blamed.
 // The unit's card counted the name's letter wherever it stood in the inner — the prompt's every «e» and the line's own — more than the
 // prompt's own cost, so it blamed the name (a prompt of other characters, under the overflow, never formed that red)

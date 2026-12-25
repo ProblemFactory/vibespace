@@ -110,10 +110,12 @@ console.log('— ② the REAL ws-create on the local dtach road');
 const W = (f) => '/w/' + f;
 const EXE = '/opt/bin/claude';
 const { createAdapterRegistry } = require(path.join(REPO, 'src/adapters/index.js'));
-const registry = () => createAdapterRegistry({
+const SPAWNS_BY = {
   claudeCmd: EXE, codexCmd: '/opt/bin/codex', chatWrapper: W('chat-wrapper.js'), codexChatWrapper: W('codex-chat-wrapper.js'),
   acpWrapper: W('acp-wrapper.js'), acpCommands: { opencode: '/opt/bin/opencode', antigravity: '/opt/bin/agy' }, ptyWrapper: W('pty-wrapper.js'), buffersDir: '/b',
-});
+};
+/** …`Claude`: a copy of Claude Code's adapter in the place of the real one */
+const registry = (Claude = null) => { const real = createAdapterRegistry(SPAWNS_BY), copy = Claude && new Claude(require(path.join(REPO, 'src/harnesses')).HARNESSES.claude.adapterConfig(SPAWNS_BY)); return copy ? { get: (id) => (id === 'claude' ? copy : real.get(id)) } : real; };
 // the account store's answers, by what the create asks (accounts.resolveForSpawn's shapes, src/accounts.js)
 const ACCOUNTS = {
   'sub-a1': { rec: { id: 'sub-a1', name: 'Work Max', type: 'subscription' }, spawn: { id: 'sub-a1', name: 'Work Max', kind: 'subscription', localEnv: { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/stub/subs/sub-a1' }, secret: null } },
@@ -155,14 +157,14 @@ function factSpy({ hangOpen = false } = {}) {
 }
 const within = (p, ms = 5000) => Promise.race([p.then(() => true), new Promise((r) => setTimeout(() => r(false), ms))]);
 /** ONE create handler (its own said-once memo, as one hub run) — `create` runs one create through it */
-function makeCreate(mod, { accounts = accountsStub(), pipe = false, hosts: hostsIn = null, env = {}, helperFactMs = undefined, hangOpen = false, failSpawn = false } = {}) {
+function makeCreate(mod, { accounts = accountsStub(), pipe = false, hosts: hostsIn = null, env = {}, helperFactMs = undefined, hangOpen = false, failSpawn = false, Claude = null } = {}) {
   const active = new Map(), noop = () => undefined, pipes = [];
   let st = null;   // the current create's record
   const hosts = hostsIn || (pipe ? { device: async () => ({ openPipeSession: async (spec) => { pipes.push(spec); return { pid: noProcessPid(4343), write() { }, kill() { } }; } }) } : null);
   let spy = factSpy({ hangOpen });
   const fsOf = new Proxy({}, { get: (t, k) => spy.fs[k] });
   const ctx = new Proxy({
-    activeSessions: active, WS_OPEN: 1, sessionCounterRef: { value: 0 }, adapterRegistry: registry(), hosts, accounts, os, fs: fsOf, path,
+    activeSessions: active, WS_OPEN: 1, sessionCounterRef: { value: 0 }, adapterRegistry: registry(Claude), hosts, accounts, os, fs: fsOf, path,
     execFileSync: require('child_process').execFileSync, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
     SOCKETS_DIR: SOCK, BUFFERS_DIR: BUF, PTY_WRAPPER: W('pty-wrapper.js'), CHAT_WRAPPER: W('chat-wrapper.js'),
     NODE_CMD: '/n/node', DTACH_CMD: '/stub/dtach', ENV_CMD: '/usr/bin/env', CLAUDE_CMD: EXE, EDITOR_CMD: '/stub/editor/code', AGENT_BIN_DIR: '/stub/bin', PORT: 1, X_ENV: {},
@@ -258,6 +260,17 @@ for (const [what, data] of BARE) {
   ok(carriesNone(now), `${what}: the line carries no apiKeyHelper`, now.why || now.settings);
   if (release) { const rel = lineOf(await drive(release, data)); ok(sameLine(now, rel), `${what}: the line is the release create's, byte for byte`, [now.line, rel.line]); }
   else skip(`${what}: the line against the release create's`);
+}
+// WHAT A PERSON TYPES INTO THE EXTRA ARGUMENTS NEVER MAKES TEXT OF THE HUB'S OWN FLAGS (row B-4b24): behind a bare `--` every word is text for the program, and a flag typed last without its value takes the next word for it. The one
+// --settings that sets the machine's helper aside stood behind both: the window showed the subscription that was picked, and the helper's key was billed.
+const TYPED_LAST = [['text behind the program\'s own separator', '--verbose -- explain this folder', ['--', 'explain', 'this', 'folder']], ['…that looks like the flag itself', '-- --settings {}', ['--', '--settings', '{}']], ['a flag typed last without its value', '--verbose --append-system-prompt', ['--append-system-prompt']]];
+const PIPED = ['--output-format', '--input-format', '--verbose', '--permission-prompt-tool'];
+/** the helper is set aside by a flag the program reads as one, what was typed stands last, and every one of `flags` is in front of it */
+const inFront = (l, last, flags = []) => { if (l.why) return false; const end = l.line.length - last.length, at = l.line.indexOf('--settings'); return neutralized(l) && at < end && JSON.stringify(l.line.slice(end)) === JSON.stringify(last) && flags.every((f) => { const i = l.line.indexOf(f); return i >= 0 && i < end; }); };
+const AD_SRC = read('src/adapters/claude-code.js'), UNCUT = M.load('src/adapters/claude-code.js', anchored(AD_SRC, '{ flags: xa, text } = flagWords(typed);', '{ flags: xa, text } = { flags: typed, text: [] };', 'the typed words stay where they stood'), 'typed-uncut').ClaudeCodeAdapter;
+for (const mode of ['chat', 'terminal']) for (const [what, extraArgs, last] of TYPED_LAST) {
+  const now = lineOf(await drive(wsCreate, { mode, accountId: 'sub-a1', extraArgs })), red = lineOf(await drive(wsCreate, { mode, accountId: 'sub-a1', extraArgs }, { Claude: UNCUT }));
+  ok(inFront(now, last) && (mode === 'chat' || !!now.settings.statusLine) && !red.why && !inFront(red, last), `a ${mode} of a named subscription, ${what}: every flag of the hub's own stands in front of it, the one that sets the helper aside among them — RED (the adapter lays its own behind the typed words, a copy)`, { now: now.why || now.line.slice(-9), red: red.why || red.line.slice(-9) });
 }
 // a person's own --settings FILE (B-8dcf part two, alive from this unit): under a pick the file is set aside for that start — ONLY WHEN
 // THAT IS NEEDED (the cure, 主开发 09:09Z): the machine's settings name a helper (said «billing»), or that fact cannot be read (billing
@@ -595,6 +608,10 @@ const helperSaid = (x) => x.notices.filter((n) => n.key.startsWith('billing-pick
   ok(!l.why && neutralized(l) && l.line.includes('/stub/ssh'), 'a pick on the paired machine: the remote line (the create\'s argv through the ladder) sets the helper aside', l.why || l.settings);
   ok(said.length === 1 && said[0].key === 'billing-pick-helper-sub-a1-h-2' && said[0].i18n.key === BP.HELPER_SET_ASIDE.remote && said[0].i18n.params.host === 'build-box' && said[0].text.includes('on build-box') && said[0].text.includes('«CLI login @ build-box»') && !said[0].text.includes('h-2') && hs.asked.join() === 'h-2',
     'the paired machine whose settings name a helper: asked once (its backend status), said by the machine\'s NAME — never its id — with its door «CLI login @ build-box»', { said, asked: hs.asked });
+  // (row B-4b24: that machine's chat has no wrapper of the hub's, so the create itself lays the flags it speaks by)
+  const uncut = withLadder(anchored(SRC, "typeof adapter.flagsEnd === 'function' ? rargs.splice(adapter.flagsEnd(rargs)) : [];", '[];', 'the flags of the pipe behind the typed words'), 'remote-uncut');
+  for (const [what, extraArgs, last] of TYPED_LAST) { const by = async (mod) => lineOf(await makeCreate(mod, { hosts: hostsStub({ helper: true }) }).create(R({ accountId: 'sub-a1', extraArgs }), { wait: 5000 })), now = await by(remoteCreate), red = await by(uncut);
+    ok(inFront(now, last, PIPED) && !red.why && !inFront(red, last, PIPED), `a pick on the paired machine, ${what}: the flags the chat speaks by stand in front of it too — RED (laid behind the typed words, a copy of the create): the program takes them for text and answers nothing the chat can read`, { now: now.why || now.line.slice(-14), red: red.why || red.line.slice(-14) }); }
   const none = hostsStub({ helper: false }), y = await makeCreate(remoteCreate, { hosts: none }).create(R({ accountId: 'sub-a1' }));
   const settled = await within(y.factDone);
   ok(settled && none.asked.length === 1 && helperSaid(y).length === 0 && neutralized(lineOf(y)), 'the paired machine names NO helper: the answer settled, nothing said', { settled, asked: none.asked });
