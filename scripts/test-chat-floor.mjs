@@ -78,13 +78,15 @@ try {
     /** the page had learned, from a hub that cut without saying it, that «its list begins at line 60»; and three cards wear the rewind's button */
     const rise = async (Of) => {
       const w = await world(), p = await opened(Of, w, { newest: 140 }), v = p.v; v._gapBounds = { ...v._gapBounds, tailStartLine: 60 };
-      const wears = [30, 60, 90].map((line) => p.list.children.find((el) => el._rawMsg?.srcLine === line)); for (const el of wears) el.appendChild(new El('button', 0, 'chat-rewind-btn'));
-      const n = hub.asks.length, cards = p.list.children.length; w.floor(60);
-      return { start: v._gapBounds.tailStartLine, buttons: wears.map((el) => el.children.length), room: wears.map((el) => el.classList.contains('chat-rewind-room')), asked: hub.asks.length - n, gone: cards - p.list.children.length };
+      const wears = [30, 60, 90].map((line) => p.list.children.find((el) => el._rawMsg?.srcLine === line)); for (const el of wears) { el.appendChild(new El('div', 0, 'chat-text')); el.appendChild(new El('button', 0, 'chat-rewind-btn')); }
+      const n = hub.asks.length, cards = p.list.children.length, had = globalThis.getComputedStyle, btn = (el) => el.children.filter((c) => c.classList.contains('chat-rewind-btn')).length;
+      globalThis.getComputedStyle = (el) => ({ paddingRight: btn(el.parentNode) ? '56px' : '0px' });   // the sheet's rule: the room is there while the button is
+      try { w.floor(60); } finally { globalThis.getComputedStyle = had; }
+      return { start: v._gapBounds.tailStartLine, buttons: wears.map(btn), room: wears.map((el) => el.children.find((c) => c.classList.contains('chat-text')).style.paddingRight || ''), asked: hub.asks.length - n, gone: cards - p.list.children.length };
     };
-    const got = await rise(Page), start = await rise(await floorWithout('start-kept', [['if (this._gapBounds && this._gapBounds.tailStartLine === floor.line)', 'if (false)']])), door = await rise(await floorWithout('door-kept', [["if (msg && this._belowFloor(msg, card.classList.contains('chat-gap-msg'))) { btn.remove();", 'if (false) {']])), bare = await rise(await floorWithout('room-gone', [[" card.classList.add('chat-rewind-room'); }", ' }']]));
-    ok(J(got) === J({ start: null, buttons: [0, 1, 1], room: [true, false, false], asked: 0, gone: 0 }), 'a start that was the floor\'s own is forgotten, a message older than it loses its «Rewind to here»; nothing is asked for and no card goes', got);
-    ok(read('public/chat.css').includes('.chat-msg:is(:has(> .chat-rewind-btn), .chat-rewind-room) > :is(.chat-compact-msg, .chat-bubble) .chat-text { padding-right: 56px; }') && J(bare.room) === '[false,false,false]', 'the button\'s room beside the words stays, so no line wraps anew and no card moves (hosted run of 2.369.459: 25 questions lost a line each); RED: without it', { bare: bare.room });
+    const got = await rise(Page), start = await rise(await floorWithout('start-kept', [['if (this._gapBounds && this._gapBounds.tailStartLine === floor.line)', 'if (false)']])), door = await rise(await floorWithout('door-kept', [["return !!msg && this._belowFloor(msg, card.classList.contains('chat-gap-msg')); });", 'return false; });']])), bare = await rise(await floorWithout('room-gone', [['el.style.paddingRight = room;', 'void [el, room];']]));
+    ok(J(got) === J({ start: null, buttons: [0, 1, 1], room: ['56px', '', ''], asked: 0, gone: 0 }), 'a start that was the floor\'s own is forgotten, a message older than it loses its «Rewind to here»; nothing is asked for and no card goes', got);
+    ok(read('public/chat.css').includes('.chat-msg:has(> .chat-rewind-btn) > :is(.chat-compact-msg, .chat-bubble) .chat-text { padding-right: 56px; }') && J(bare.room) === '["","",""]' && J(bare.buttons) === '[0,1,1]', 'the button\'s room beside the words stays, so no line wraps anew and no card moves (hosted run of 2.369.459: 25 questions lost a line each); RED: without it', { bare: bare.room });
     ok(start.start === 60 && J(door.buttons) === '[1,1,1]', 'RED: the floor\'s line stands for the line of place 0; a button that the press refuses', { start: start.start, door: door.buttons });
   });
 

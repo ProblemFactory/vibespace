@@ -32,10 +32,11 @@ export function installChatFloor(ChatView) {
      *  the page keeps the line of POSITION 0), and the «Rewind to here» of the messages the list let go of */
     _floorStands(floor) {
       if (this._gapBounds && this._gapBounds.tailStartLine === floor.line) this._gapBounds = { ...this._gapBounds, tailStartLine: null };
-      for (const btn of this._messageList?.querySelectorAll?.('.chat-rewind-btn') || []) {
-        const card = btn.parentNode, msg = card && this._recordOf(card);
-        if (msg && this._belowFloor(msg, card.classList.contains('chat-gap-msg'))) { btn.remove(); card.classList.add('chat-rewind-room'); }   // its room beside the words stays: a line that wraps anew moves every card (r17653)
-      }
+      const gone = [...(this._messageList?.querySelectorAll?.('.chat-rewind-btn') || [])].filter((btn) => { const card = btn.parentNode, msg = card && this._recordOf(card); return !!msg && this._belowFloor(msg, card.classList.contains('chat-gap-msg')); });
+      // the button's room beside the words stays, as wide as the page has it now: a line that wraps anew moves every card (r17653)
+      const rooms = gone.flatMap((btn) => [...btn.parentNode.querySelectorAll('.chat-text')].map((el) => [el, getComputedStyle(el).paddingRight]));
+      for (const btn of gone) btn.remove();
+      for (const [el, room] of rooms) el.style.paddingRight = room;
     },
     /** …and the start an answer says while a floor stands is the floor's: what the page keeps */
     _ownStart(said) { return this._historyFloor ? this._gapBounds?.tailStartLine ?? null : said; },

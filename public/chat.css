@@ -1615,7 +1615,7 @@ pre.chat-pre-wrapped { white-space: pre-wrap; word-break: break-all; }
    no hover buttons (the … button) */
 .chat-msg:has(> .chat-open-editor-btn) > :is(.chat-compact-msg, .chat-bubble) .chat-text { padding-right: 28px; }
 .chat-msg:has(> .chat-fork-btn) > :is(.chat-compact-msg, .chat-bubble) .chat-text { padding-right: 56px; }
-.chat-msg:is(:has(> .chat-rewind-btn), .chat-rewind-room) > :is(.chat-compact-msg, .chat-bubble) .chat-text { padding-right: 56px; }   /* -room: the button went under a page that stands (chat-floor.js) */
+.chat-msg:has(> .chat-rewind-btn) > :is(.chat-compact-msg, .chat-bubble) .chat-text { padding-right: 56px; }
 @media (hover: none) and (pointer: coarse) { .chat-msg:has(> .chat-open-editor-btn) > :is(.chat-compact-msg, .chat-bubble) .chat-text { padding-right: 0; } }
 /* THE MESSAGE'S … BUTTON (touch only — created when app.isTouch; lane mobile-select). A long press on the words is
    the platform's selection, so the message menu opens from here. FLOATED as the content's first child: the first

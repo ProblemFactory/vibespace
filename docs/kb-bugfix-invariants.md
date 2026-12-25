@@ -14139,7 +14139,7 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 
 ## THE WORDS BESIDE A BUTTON THAT GOES KEEP ITS ROOM (主开发 r17653, 2026-12-25 — found by the same run, on its fonts alone; nobody can meet it before unit 14 sets a floor)
 - When a window learns that the hub let go of its older cards, their «Rewind to here» goes (src/lib/chat-floor.js `_floorStands`). With the button went 28 px of room beside the words, and each question that just wrapped lost a line: 25 cards of 17 px, under a person who was reading.
-- The card wears `chat-rewind-room` from then on: the room stays (public/chat.css). 不变量: what a page takes off a card that stands changes no width of its words. Gate: test-chat-floor (fast), test-chat-floor-chrome.
+- The room stays: its width is read off the page before any button goes and written at the words themselves (the rule of public/chat.css holds while the button is there). 不变量: what a page takes off a card that stands changes no width of its words. Gate: test-chat-floor (fast), test-chat-floor-chrome.
 
 ## A FOLD'S HEAD IS A ROW OF THE BAND (主开发 r17659, lane lg-vault-file, 2026-12-25 — found by the hosted run of .459, test-ax-budget; no report)
 - WHAT IT COSTS A PERSON: the tree a screen reader (or a Windows helper that reads the screen) is given grew with every older page read, and that tree is what once held a browser for 40 seconds («THE WINDOWS FREEZE WAS CHROME'S ACCESSIBILITY TREE»).
