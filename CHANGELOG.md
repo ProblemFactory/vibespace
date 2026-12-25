@@ -2,6 +2,46 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.459 — 2026-12-25
+
+### Added
+- An SSH machine's row now says what its Hub automation holds back, such as installing VibeSpace's agent; an older agent there has "Update it now" beside it.
+
+### Changed
+- Claude terminals on VibeSpace's own Linux machine go by the conversation they run now; resume an older one inside and a bar says why VibeSpace tools are off.
+- Codex: a waiting message marked "runs as sent" runs in the mode its row names, even if you pick a stricter one meanwhile; remove it if you no longer want that.
+- SSH machines: Hub automation now also covers VibeSpace's upkeep there, not shared folders or reading chats; on a cluster instance it waits until you allow it.
+
+### Fixed
+- Chats: when a window is drawn again without a page reload, as after a VibeSpace restart, you stay at the message you were reading, not at the newest.
+- Long chats: after VibeSpace restarted with the page open, scrolling up no longer leaves out some of the older messages without a word.
+- Claude chats (and terminals on VibeSpace's own Linux machine): after /clear, a later resume keeps the permission mode, model, effort and tools you picked.
+- Claude chats: after /clear, the new conversation shows as running in the session list, and opening it goes to its window instead of starting it a second time.
+- Claude on VibeSpace's own Linux machine: resuming a conversation that an open terminal is running now asks first, instead of ending that terminal's program.
+- Account pools: after /clear in a Claude chat, a pool no longer restarts it and brings the cleared conversation back; the chat says how to move it yourself.
+- Switch billing… for a program in a terminal outside VibeSpace, on VibeSpace's own machine, now says first that it ends there and the conversation goes on here.
+- An account you pick in the Resume bar or with "Switch & restart" now stays with that conversation, even if the page loses its connection while it starts.
+- Claude and Codex: if a conversation's last account was removed and none is picked, your default is used; on VibeSpace's machine the Resume bar asks first.
+- Codex chats opened or resumed after this update: a message sent during a turn runs with the model and effort picked then, never in a looser permission mode.
+- Codex: another agent's message or a job's notice still waiting when a chat ends or changes account now reaches it once, or is marked as a possible repeat.
+- A chat resumed under a new id keeps its settings, name, star and groups, even if VibeSpace could not read its saved lists at that moment and restarted.
+- A chat that a resume gave a new id is no longer started a second time under its old one by its account pool, or after it ended unexpectedly.
+- Chats: long XML outside a code block, in an answer or another agent's message, no longer freezes the page.
+- On a phone, an item opened in the "waiting for you" strip now shows its answers higher up, and the pop-up notices of what the strip holds go away.
+- In the "waiting for you" strip, a vault command that does not fit now says that it is cut and that its card holds the whole.
+- Chat status bar: when space is short, as on a phone, the model button now shortens the effort at its end instead of losing its first letters.
+- Channels: an agent its Task Group no longer covers now shows as "gets nothing now" in the list, the window and the account's card too, not only in Notify….
+- Channels: Lark and Slack messages that earlier versions missed while VibeSpace was off are now looked for and fetched slowly; the account's card says so.
+- Channels: after a stop of over an hour, missed replies in Lark threads are now fetched too; a long thread being fetched no longer wakes an agent per batch.
+- A program stuck on VibeSpace's own machine no longer freezes VibeSpace when a conversation ends, a vault command finishes, or VibeSpace starts.
+- Shortly after a start, VibeSpace no longer stands still while it clears browser files that ended conversations left behind.
+- Chats: a chat that stands at its end stays there when the message box grows as you type or VibeSpace adds a line; if you are reading above, nothing moves.
+- Chats: as older messages load in while you scroll up with the wheel or trackpad, the page no longer jumps by up to one extra step; the same when scrolling down.
+
+### Security
+- Claude terminals on VibeSpace's own Linux machine: where "Except" leaves out a conversation, the one you begin after it by /clear is now left out too.
+- A background job can use the browser profile of its ended conversation only if that one last ran on VibeSpace's own machine; otherwise it is refused at once.
+
 ## 2.369.458 — 2026-12-24
 
 ### Added
