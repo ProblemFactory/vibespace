@@ -1595,19 +1595,22 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     for (const f of Object.keys(config)) { const a = factOn(facts, from, f), act = a.t > 0 && !(a.t > when) ? { t: a.t, page: a.page, counter: a.counter, digest: a.digest || null } : { t: 0, page: null, counter: 0 }; writers.set(slot(to, f), act); UO.decideBy(facts, slot(to, f), act); }
     return writers;
   };
-  /** WHAT IS SAVED WITH A CONVERSATION BY NOW, for the note of a run of it → {is: {permission, effort, account}, hand: its mode's mark, at: {each: when it was said, in the list's clock; 0 = older than any act; null = none is remembered}, now: that clock, from: an act since then would be remembered, file: {each: by a settings file, which speaks of every conversation}, leads(from): do the
+  /** WHAT IS SAVED WITH A CONVERSATION BY NOW, for the note of a run of it → {is: {permission, effort, account}, hand: its mode's mark, at: {each: when it was said, in the list's clock; 0 = older than any act; null = none is remembered}, now: that clock, from: an act since then would be remembered, file: {each: by a settings file, which speaks of every conversation; the account goes by the act that gave it, and a file that only says it once more gave nothing}, came(): did that account come along from an earlier id, by the act that gave it, or, where none is remembered of one of the two, by what they say (row B-4e07), leads(from): do the
    *  changes of ids that this list has followed lead from that id to THIS one (one id may have gone on as two); null: not known just now} · null: the list is held unread */
   router.savedNote = (program, id) => {
     let st; try { st = readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }
     const { ofKey, byHandOf } = require('../stated-picks.js'), key = `${program}:${id}`, c = ofKey(st.sessionConfigs, key) || {}, said = (f) => !!UO.factAt(_userStateFacts, UO.slotOf({ key: 'sessionConfigs', item: key, field: f }, false)) || !!_userStateFacts.get(UO.keySlotOf('sessionConfigs'));
-    const each = (fn) => Object.fromEntries(['permission', 'effort', 'account'].map((f) => [f, fn(f)])), act = each((f) => (f === 'permission' ? actOn(_userStateFacts, key) : factOn(_userStateFacts, key, f)));
-    return { is: each((f) => (typeof c[f] === 'string' ? c[f] : '')), hand: byHandOf(c), at: each((f) => ((f === 'permission' ? MODE : [f]).some(said) ? act[f].t : null)), now: userStateNow(), from: userStateNow() - UO.MAX_ACT_AGE_MS, file: each((f) => act[f].all === true), leads: (from) => {
+    const each = (fn) => Object.fromEntries(['permission', 'effort', 'account'].map((f) => [f, fn(f)])), gave = (k) => UO.factAt(_userStateFacts, UO.slotOf({ key: 'sessionConfigs', item: k, field: 'account' }, false)) || NEVER, act = each((f) => (f === 'permission' ? actOn(_userStateFacts, key) : f === 'account' ? gave(key) : factOn(_userStateFacts, key, f)));
+    return { is: each((f) => (typeof c[f] === 'string' ? c[f] : '')), hand: byHandOf(c), at: each((f) => ((f === 'permission' ? MODE : [f]).some(said) ? act[f].t : null)), now: userStateNow(), from: userStateNow() - UO.MAX_ACT_AGE_MS, file: each((f) => act[f].all === true), came: () => {   // (the carry gives it the time of the file where one was brought in behind that act: cameBy)
+      if (!_savedIds) return false; const back = new Set([String(id)]), its = act.account; for (const x of [..._savedIds.all().changes].reverse()) if (x.program === program && x.n <= _savedAt.followed && back.has(x.to)) back.add(x.from);
+      return [...back].slice(1).some((x) => { const from = `${program}:${x}`, theirs = gave(from); return its.t > 0 && theirs.t > 0 ? sameAct(its, theirs) || sameAct(its, { ...factOn(_userStateFacts, from, 'account'), all: false }) : !!c.account && (ofKey(st.sessionConfigs, from) || {}).account === c.account; });
+    }, leads: (from) => {
       if (!_savedIds) return false; const { changes, short } = _savedIds.all(), led = new Set([from]); for (const x of changes) if (x.program === program && x.n <= _savedAt.followed && led.has(x.from)) led.add(x.to);
       return led.has(id) || (short || !Number.isInteger(_savedAt.followed) ? null : false);
     } };
   };
   /** …which writing of the list that is; null: held unread · the list's own clock, for that note: now, or a moment told by the machine's (`at`) → null: the list is held unread, and its clock is in the file */
-  router.savedRev = () => (_userStateCache ? UO.revOf(_userStateCache) : null);
+  router.savedRev = () => (_userStateCache ? `${UO.revOf(_userStateCache)} ${_userFactsAlone}` : null);   // (…and how often an act alone was written: somebody picked once more what stood there, and the list has no new number for it)
   router.savedClock = (at = null) => { try { readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; } return at === null ? userStateNow() : onList(at, Date.now(), userStateNow()); };
   function followSaved(st, { upTo = Infinity, own = null } = {}) {
     const { savedInto } = require('../stated-picks.js'), { keysOf } = require('../id-changes.js'), facts = _userStateFacts.draft(), writers = new Map(); let gave = null, moved = false;
@@ -1827,12 +1830,13 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
 
   /** the facts alone (a request whose applied ops decided slots without changing a value): no new rev, no broadcast, no hook — a
    *  restart must still know which act decided them */
+  let _userFactsAlone = 0;   // how often this hub wrote an act that changed nothing in the list (savedRev)
   function writeUserFacts(draft, now) {
     const next = { ...readUserState(), [UO.CLOCK_KEY]: now };
     _userStateFacts.sweep(draft, now);
     const plans = plansAfter(next, next, draft);
     writeUserStateFile(next, draft);   // (the cache and the facts move in its `accepted`)
-    planOver = plans;   // (row B-560b)
+    planOver = plans; _userFactsAlone++;   // (row B-560b)
   }
 
   let _userStateTurnedAtRead = 0;   // the rename U1's follow (F2): how many old-form folder keys the last whole read turned

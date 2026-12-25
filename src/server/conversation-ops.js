@@ -514,7 +514,8 @@ function opsOver(getDeps) {
   /** WAS WHAT IS SAVED NOW PICKED SINCE THIS RUN BEGAN (row B-f2a0, 主开发 r17555)? Each of the three keeps, under whatever id its conversation goes by, the act it was saved by (persistence.js savedNote), and the note says until when its run knew of them
    *  (`at`). So whatever the hub carried, at a start, late, in a hold, with the hub ended in between, is asked of those two alone. THE FACTS go into the note, at each settle, for an act is remembered for a week and the record longer (noteFollows):
    *  · THE ID of a run whose conversation went on: this one, where the changes of ids lead here. One brought back or begun inside a terminal is another conversation, with a note that says nothing of it, as ever. WHO PAYS goes by that change alone: the account
-   *    this run pays by came along, any other one was picked
+   *    this run pays by came along, any other one was picked. In a run that was begun under this id already, one that came along later by an act from before that start is no pick either (row B-4e07: `came`); any that was picked since the start is, the very one of
+   *    the note too where the run pays by another, and the note says so (`since`), for the act is remembered for a week and the run may go on for longer
    *  · `told` {mode, as}: that this mode was said 'before' the run began, which its start did not know (of a run that began while acts are still remembered, also one that nobody remembers); or that the very one it knew was picked 'again' since (not by a
    *    settings file, which speaks of every conversation, nor for a run whose start says no time: one from before)
    *  AND A RESTART JUDGES, by the mode the run is in then, never before: an agent that plans is in «plan» for a while (judged; the note as src/resume-continuity.js restartCarry compares it, where another value = a pick made since):
@@ -529,7 +530,12 @@ function opsOver(getDeps) {
     const was = inClock(note, s), goes = !!was.id && was.id !== own, led = goes ? s.leads(was.id) : true, { is, at, file } = s, knew = (was.at || {}).permission, t = at.permission;
     if (led === false || (led === null && !Object.keys(is).some((k) => is[k] || at[k] !== null))) return was;   // (null: the list of the changes cannot be read, or lets older ones go)
     const { told: had = null, ...next } = was, since = t > (knew || 0), other = is.permission !== was.permission, as = t === null ? (had && had.mode === is.permission ? had.as : other && knew > s.from ? 'before' : '') : other ? (since ? '' : 'before') : since && is.permission && knew !== undefined && !file.permission ? 'again' : '';
-    if (goes) { next.id = own; next.account = is.account === pays ? pays : is.account ? '' : at.account > ((was.at || {}).account || 0) ? was.account : ''; }
+    if (goes) { next.id = own; delete next.since; delete next.off; next.account = is.account === pays ? pays : is.account ? '' : at.account > ((was.at || {}).account || 0) ? was.account : ''; }
+    else if (!was.since) {
+      const known = (was.at || {}).account, other = is.account !== was.account;
+      if (at.account > (known ?? (other ? -1 : Infinity))) { if (other || (is.account && pays && is.account !== pays)) next.since = true; }   // (picked since. By the act that gave it: a settings file that says it once more is none)
+      else if (other && is.account !== was.off && typeof s.came === 'function' && s.came()) next.account = is.account;   // (it came along from an earlier id behind this start: nobody picked it since, and the run pays by what it was started on. Not one that this start put off, `off`: a later restart is still to land on it)
+    }
     return { ...next, ...(as ? { told: { mode: is.permission, as } } : {}) };
   }
   function judged(note, program, mode) {

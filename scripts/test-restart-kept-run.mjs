@@ -271,12 +271,15 @@ say('— ③ WHO STARTED IT: a key\'s run goes on without the instance\'s extra 
   // r16410 C3: AN ACCOUNT SAVED BETWEEN THE GATE'S READ AND THE REOPEN'S: the start stays on the login the gate judged; the pick is put off, not lost (the next restart lands on it)
   const PICK = { account: 'sub-b2' }, READS = "(it.accountJudged === true ? '' : str(c.account))", readsAgain = M.write('src/inbox-reopen.js', anchored(read('src/inbox-reopen.js'), READS, 'str(c.account)', 'the saved pick is read again'), 'pick-read-again');
   const reopenerRed = M.load('src/server/inbox-reopen.js', anchored(read('src/server/inbox-reopen.js'), "require('../inbox-reopen.js')", `require(${J(readsAgain)})`, 'the reopen over it'), 'pick-read-again');
-  const NOTES = " if (loginSaid && now && now.account) out.savedPicks = { ...now, account: then ? then.account : '' };", lost = ruled(NOTES, '', 'pick-lost');
-  const between = async (o = {}) => { const w = await wake({ accountId: 'subscription' }, { since: PICK, ...o }), next = await over({ ...w.d, cid: w.x.cid }, w.h, w.h, { cfg: PICK }); return { judged: w.d.judged, on: w.d.out.account, next: next.out.account }; };
+  const NOTES = ' if (passed) out.savedPicks = { ...now, account: before };', lost = ruled(NOTES, '', 'pick-lost');
+  const between = async (o = {}, login = 'subscription') => { const w = await wake({ accountId: login }, { since: PICK, ...o }), next = await over({ ...w.d, cid: w.x.cid }, w.h, w.h, { cfg: PICK }); return { judged: w.d.judged, on: w.d.out.account, next: next.out.account }; };
   const late = await between(), lateRed = await between({ reopener: reopenerRed }), lostRed = await between({ creatorMod: lost });
   ok(same(late, { judged: [null], on: null, next: 'sub-b2' }), 'an account saved a moment after the gate judged this machine\'s own login: the start is on that login, the next restart on the pick', late);
   ok(same(lateRed.judged, [null]) && lateRed.on === 'sub-b2', 'RED, a reopen that reads the saved pick again: the start bills an account nobody judged', lateRed);
   ok(lostRed.on === null && lostRed.next === null, 'RED, a start that notes the pick as one it knew: every later restart stays on the login, the pick is lost', lostRed);
+  // row B-4e07: …and so where the gate judged an account by its name
+  const seat = await between({}, 'sub-a1'), seatRed = await between({ creatorMod: ruled("(loginSaid || (payer && now.account !== data.accountId))", 'loginSaid', 'a named one is not asked') }, 'sub-a1');
+  ok(same(seat, { judged: ['sub-a1'], on: 'sub-a1', next: 'sub-b2' }) && seatRed.on === 'sub-a1' && seatRed.next === 'sub-a1', 'an account saved a moment after the gate judged another one by its name: the start is on the judged one, the next restart on the pick (RED, that start notes the pick as one it knew: it is lost)', { seat, seatRed });
 
   say('— ④b ITS RUN STILL STANDS ON ANOTHER MACHINE, every window of it gone with this hub\'s restart (row B-8604, 主开发 r16968): a start that names the very account that run\'s own record says goes into it');
   // the REAL create and its two roads to a machine, the hub's REAL look there (src/hosts.js, its script run by sh over a scratch home: the run's record names a program that lives, this one), the REAL kept record. Only the machine's link and the accounts are stand-ins

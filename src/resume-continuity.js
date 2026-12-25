@@ -197,7 +197,7 @@ const timesOf = (note) => ({ ...(note.at ? { at: note.at } : {}), ...(note.wall 
 function savedByHub(note, id, config, at = {}) {
   if (!note || !id) return note || null;
   const next = note.id === String(id) ? { ...note } : { ...NONE_SAVED, ...timesOf(note), id: String(id) };
-  for (const k of RESTART_STATES) if (config && typeof config[k] === 'string') { next[k] = config[k].trim().slice(0, 128); if (k in at) next.at = { ...next.at, [k]: at[k] }; if (k === 'permission') delete next.told; }   // ('' = a pick taken away)
+  for (const k of RESTART_STATES) if (config && typeof config[k] === 'string') { next[k] = config[k].trim().slice(0, 128); if (k in at) next.at = { ...next.at, [k]: at[k] }; if (k === 'permission') delete next.told; if (k === 'account') { delete next.since; delete next.off; } }   // ('' = a pick taken away)
   return next;
 }
 
@@ -208,7 +208,8 @@ function savedByHub(note, id, config, at = {}) {
 function savedMoved(note, from, to, config = {}) {
   if (!note || !to) return note || null;
   if (note.id === String(to)) return savedByHub(note, to, config);
-  return note.id === String(from) ? { ...note, id: String(to), account: (savedPicksOf(config) || NONE_SAVED).account } : { ...NONE_SAVED, ...timesOf(note), id: String(to) };
+  const { since, off, ...own } = note;   // (of an account picked since, or put off, r17298 carries nothing: the note says nothing of it either)
+  return note.id === String(from) ? { ...own, id: String(to), account: (savedPicksOf(config) || NONE_SAVED).account } : { ...NONE_SAVED, ...timesOf(note), id: String(to) };
 }
 
 /** WHAT MODEL A RUN IS ON, by its session or its record: the one picked in it last, else the one it was started with → {model: '' = it was started with none and none was picked in it, pickedIn: the one picked in it, modelLeft: whose word the model was that its start asked for or left behind
@@ -294,7 +295,7 @@ const paidBy = (run, { backend, conversationId }) => (!(run && run.accountOnly !
  *                        still runs; whether it has accounts at all; whether this conversation lives in one account's own store (no saved
  *                        account decides there); whether an account can start one now (asked of a picked one alone, for a restart nobody pressed, with the model that start is held to: '' = none); whether an account can be commanded with a model; whether a key opened that run or its conversation, asked where the run's note does not say (null: that cannot be read); argsLeft: what a record that cannot be matched with the run says of its arguments (keptRunValues); noted: the account saved with the conversation where VibeSpace noted it there itself
  * @returns null (no restart) | {data: the fields to lay over the create, effortOrigin (the run's effort was laid, else null), nameExplicit,
- *                        from: {knob → 'stated'|'picked'|'run'|'stands-in'|'saved'|'strictest'|'none'}, byKey: a key's run goes on (null: not known), loginSaid: the account is this machine's own login, laid by this rule and stated by nobody, putOff: the picked account that could not start it, or '', opened: what that run's conversation was opened with, null: not known, owes: what its start still owes its Task Groups, or null, takes: whose saved settings the conversation was to have from its first word on, or null (row B-ea64),
+ *                        from: {knob → 'stated'|'picked'|'run'|'stands-in'|'saved'|'strictest'|'none'}, byKey: a key's run goes on (null: not known), loginSaid: the account is this machine's own login, laid by this rule and stated by nobody, putOff: the picked account that could not start it, or '', off: the picked account that this start leaves for the next one, whatever the cause, or '' (row B-4e07), opened: what that run's conversation was opened with, null: not known, owes: what its start still owes its Task Groups, or null, takes: whose saved settings the conversation was to have from its first word on, or null (row B-ea64),
  *                        argsLeft (row B-4492, src/server/hand-mode.js; 主开发 r17192): the instance's arguments that name a mode give way at a restart ON A FACT ALONE. true = this hub's record says that the run was started without them, and the
  *                        restart goes on in that run's own mode (a pick made or taken away since then decides for itself, as at a Resume); a mode = the one that a program which nobody here can speak for has named of itself (while this hub ran:
  *                        its kept record does not say who named the mode in it): they stay out where they name a wider one. Absent = nothing says so, and they stand}
@@ -311,7 +312,10 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   // (`own`, row B-a2bc: the saved account is VibeSpace's own word, src/stated-picks.js ⑫: no pick, so none made since that run began either, and none to put off)
   const says = savedPicksOf(data.savedPicks), then = !r || !r.saved ? null : r.saved.id === data.resumeId ? r.saved : NONE_SAVED, unheard = !states.has('account') && !!says && !!then && typeof then.was === 'string' && says.account === then.was && listed === then.account && listed !== then.was, now = says && (unheard || (own && says.account === own)) ? { ...says, account: then ? then.account : '' } : says;
   // (`unheard`, row B-a2bc: the page still says what stood there before the hub itself saved, or took off, the account as this run began, `was`; what is saved there now, `listed`, is the run's own. Taken for no pick made since: a page hears of a save once it is on disk)
+  // (`again`, row B-4e07: the note says that an account was picked since that run began, `since`, and the list, which reads now, has the very one it had then, while the run pays by another: picked again. A sender's word alone is none: it may be older than that pick)
+  const again = !!then && then.since === true && !!now && !!now.account && now.account === listed && now.account !== (r.accountId || 'subscription');
   const moved = (k) => !!r && !!now && (then ? now[k] !== then[k] : k !== 'permission' && !!now[k]);
+  const payer = moved('account') || again;
   if (states.has('permission')) from.permission = 'stated';
   else if (r && !moved('permission')) { out.permissionMode = r.permission || undefined; from.permission = 'run'; }
   else if (data.permissionMode) from.permission = r ? 'picked' : 'saved';
@@ -321,7 +325,7 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   else from.effort = data.effort ? (moved('effort') ? 'picked' : 'saved') : 'none';   // none ⇒ the ladder reads the conversation's own, never the instance default
   const pools = ask.modelOf && typeof ask.modelOf === 'object' ? ask.modelOf : null;   // r15131: the door's model is that account's own choice
   // a run not known: the account saved with the conversation is the person's word there too, over the pool a restart nobody pressed names
-  const picked = !!now && !!now.account && (r ? moved('account') : ask.alone === true && accounts && !bound);
+  const picked = !!now && !!now.account && (r ? payer : ask.alone === true && accounts && !bound);
   // r15186: a move BACK names the model from before the fallback; one saved with the conversation SINCE it began (another than was saved then) is the newer act: it stands, where the account this lands on serves it
   const since = ask.modelKept === true && r && typeof r.savedAtFallback === 'string' && typeof ask.modelSaved === 'string' && ask.modelSaved.trim() !== r.savedAtFallback ? ask.modelSaved.trim() : '';
   const newest = (acct) => (since && typeof serves === 'function' && serves(acct, since) ? since : data.model);
@@ -330,14 +334,15 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   const standsIn = ask.alone === true && accounts && !bound && picked && typeof canStart === 'function' && !canStart(now.account, held);   // r15131: nobody pressed, and the picked account cannot start
   // nobody pressed, and no account is named: this machine's own login, SAID (r16359: a delivery's gate judged that one). r16410: a mark says that it is this rule's word and no person's
   // (a look for a process that still runs there is not switched off by it), and a pick saved since the gate read is put off, not lost: the next restart lands on it
-  const loginSaid = states.has('account') && ask.alone === true && accounts && !bound && !data.accountId;
-  if (states.has('account')) { from.account = 'stated'; if (loginSaid) out.accountId = 'subscription'; if (loginSaid && now && now.account) out.savedPicks = { ...now, account: then ? then.account : '' }; }
-  else if (r && accounts && (bound || standsIn || !moved('account'))) { out.accountId = r.accountId || 'subscription'; from.account = standsIn ? 'stands-in' : 'run'; }   // no account = this machine's own login, SAID (silence means the instance's default account)
+  const gated = states.has('account') && ask.alone === true && accounts && !bound, loginSaid = gated && !data.accountId, before = then && !again ? then.account : '';
+  const passed = gated && !!now && !!now.account && (loginSaid || (payer && now.account !== data.accountId));   // (row B-4e07: so it is where that gate judged an account by its name)
+  if (states.has('account')) { from.account = 'stated'; if (loginSaid) out.accountId = 'subscription'; if (passed) out.savedPicks = { ...now, account: before }; }
+  else if (r && accounts && (bound || standsIn || !payer)) { out.accountId = r.accountId || 'subscription'; from.account = standsIn ? 'stands-in' : 'run'; }   // no account = this machine's own login, SAID (silence means the instance's default account)
   else if (accounts && picked && !standsIn) { out.accountId = now.account; from.account = r ? 'picked' : 'saved'; }   // …over the account a restart nobody pressed names (the pool's own)
   else if (paid && accounts && !data.accountId) { out.accountId = paid; from.account = 'run'; }   // B-fb3d: nobody named another
   else from.account = standsIn ? 'stands-in' : data.accountId ? 'saved' : 'none';
   if (unheard) out.savedPicks = now;   // (…and the new run's note hands `was` on: that page may not have heard by the next Restart either)
-  if (from.account === 'stands-in') out.savedPicks = { ...now, account: then ? then.account : '' };   // r15159: the pick was not applied, only put off: the new run notes what was saved BEFORE it, so the next restart after its login is signed in lands on it
+  if (from.account === 'stands-in') out.savedPicks = { ...now, account: before };   // r15159: the pick was not applied, only put off: the new run notes what was saved BEFORE it, so the next restart after its login is signed in lands on it
   const lands = ('accountId' in out ? out.accountId : data.accountId) || '';
   if (pools && pools.account !== lands) { out.model = (typeof pools.saved === 'string' && pools.saved.trim()) || undefined; from.model = 'saved'; }
   else if (newest(lands) !== data.model) { out.model = since; from.model = 'picked'; }
@@ -349,7 +354,7 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   const noted = r && typeof r.byKey === 'boolean' ? r.byKey : null, asked = noted === null && typeof keyOpened === 'function' ? keyOpened() : null, byKey = noted !== null ? noted : typeof asked === 'boolean' ? asked : null;
   if (data.extraArgs && byKey !== false) { out.extraArgs = undefined; from.args = byKey ? 'key' : 'not-known'; }
   const left = r ? r.argsLeft === true && from.permission === 'run' : (met && (met.saysMode || met.argsLeft)) || argsLeft === true;
-  return { data: out, effortOrigin, nameExplicit, from, byKey, loginSaid, putOff: from.account === 'stands-in' ? now.account : '', opened: r ? r.opened || null : null, owes: r ? r.owes || null : null, takes: (then && then.takes) || null, stood: (then && then.takes && then.stood) || null, unheard: unheard ? { was: then.was } : null, ...(left ? { argsLeft: left } : {}) };
+  return { data: out, effortOrigin, nameExplicit, from, byKey, loginSaid, putOff: from.account === 'stands-in' ? now.account : '', off: from.account === 'stands-in' || passed ? now.account : '', opened: r ? r.opened || null : null, owes: r ? r.owes || null : null, takes: (then && then.takes) || null, stood: (then && then.takes && then.stood) || null, unheard: unheard ? { was: then.was } : null, ...(left ? { argsLeft: left } : {}) };
 }
 
 /** A START OF A CONVERSATION NOBODY HAD SPOKEN TO YET (rows B-ea64, B-0848: its run's note names whose settings it was to take, `takes`): `saved` = what is saved with that one, laid under the create, for its own

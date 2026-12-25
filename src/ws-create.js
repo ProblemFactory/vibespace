@@ -2397,7 +2397,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // (one it went into that ran already: as far as is known of that one, `_valuesNotKnown`; a pool of one-account conversations: the account of it that holds this one); on another one nothing is saved, by nobody (''). null: not asked, or the list takes nothing now, and the page saves it alone, as before
           const paysNow = session._accountId || (session._valuesNotKnown === true ? '' : 'subscription'), keptOn = asks && paysNow && (paysNow === asks.account || (session._poolMark && session._poolMark.pool === asks.account)) ? paysNow : '';
           const kept = !asks || (keptOn && !OPS.keepAccount(session, itsKey, keptOn, asks.at)) ? null : (keptOn && OPS.accountWith(itsKey)) || keptOn;   // (what stands there now: an account picked since that press, where one was)
-          if (carry && carry.unheard && session._savedAtStart) session._savedAtStart = { ...session._savedAtStart, was: carry.unheard.was };
+          if (carry && (carry.unheard || carry.off) && session._savedAtStart) session._savedAtStart = { ...session._savedAtStart, ...(carry.unheard ? { was: carry.unheard.was } : {}), ...(carry.off ? { off: carry.off } : {}) };   // (`off`, row B-4e07: a picked account that this start put off is news to the next restart still)
           if (takes) OPS.takesSaved(id, session, takes, { stood: due.stood });   // row B-ea64: nobody had spoken to it yet: how the one before it was saved to run is saved with it now
           held.unstarted = null;
           // row B-cf46 (主开发 r17167): WHAT A PERSON HAD TYPED GOES ON WITH ITS CONVERSATION — the box of its last ended chat, before any page hears of this run
