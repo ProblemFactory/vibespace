@@ -200,7 +200,7 @@ process.stdin.on('end', () => process.exit(0));
   const gt = KEY && coord && await req('POST', `/api/automation/keys/${KEY}/grants`, { subjects: [`session:${coord.sid}`] });
   const list = (await req('GET', '/api/automation/keys')).json;
   const grant = list && KEY && list.keys.find((k) => k.id === KEY).grants.find((g) => coord && g.subject === `session:${coord.sid}`);
-  const widen = grant && await req('POST', `/api/automation/grants/${grant.id}/reach`, { reach: 'instance' });
+  const widen = grant && await req('POST', `/api/automation/grants/${grant.id}/reach`, { reach: 'instance', base: grant.stamp });
   if (!ok(!!coord && su.status === 200 && /^ak-/.test(String(KEY)) && !!gt && gt.status === 200 && !!widen && widen.status === 200, 'the coordinator is live with its own token; the vault set up; a key with conversations.resume + end granted to it, reach: this instance', { coord: !!coord, su: su.status, KEY, gt: gt && gt.status, widen: widen && widen.status })) return;
 
   // ── headless chrome over raw CDP ──

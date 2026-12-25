@@ -158,7 +158,7 @@ globalThis.__hx = {
   api: (u, o) => PAGE.cur.fetch(String(u), o || {}),
   showToast: (m) => { PAGE.cur.toasts.push(String(m)); },
   grantHalfWords: (half) => GS.NOT_SAVED[half] || null,   // (the page's own sentences: test-grants-doors)
-  createModalShell: (o) => { const P = PAGE.cur; const dialog = new FakeEl('div'), body = new FakeEl('div'); dialog.appendChild(body); P.shell = { dialog, body, opts: o }; const close = () => { P.closed++; try { o && o.onClose && o.onClose(); } catch { } }; return { dialog, body, overlay: dialog, close, dismiss: () => { if (o && o.unsaved && typeof o.unsaved.isDirty === 'function' && o.unsaved.isDirty()) { P.asks++; return; } close(); }, raised: false, ready: Promise.resolve(true) }; },   // B-f212: `dismiss` = the shell's guard (a dirty dialog asks — counted —, a clean one closes)
+  createModalShell: (o) => { const P = PAGE.cur; const dialog = new FakeEl('div'), body = new FakeEl('div'); dialog.appendChild(body); P.shell = { dialog, body, opts: o }; const close = () => { P.closed++; try { o && o.onClose && o.onClose(); } catch { } }; return { dialog, body, overlay: dialog, close, live: () => P.live !== false, dismiss: () => { if (o && o.unsaved && typeof o.unsaved.isDirty === 'function' && o.unsaved.isDirty()) { P.asks++; return; } close(); }, raised: false, ready: Promise.resolve(true) }; },   // B-f212: `dismiss` = the shell's guard (a dirty dialog asks — counted —, a clean one closes)
   picker: (o) => PAGE.cur.picker(o),
   roster: (app, opts = {}) => PAGE.cur.rosterRows.filter((r) => opts.groups !== false || r.kind !== 'group'),
 };
@@ -1028,7 +1028,7 @@ console.log('⑰ r4 MINOR 3: automation key «授权给…» — G1 (除了 Cee)
   st.set('automation-key-use', G2, { to: [OPS] }, 'user');
   const key = () => ({ id: KID, name: 'deploy', grants: [[G1, 'group:g-team'], [G2, 'group:g-two']].map(([g, subject]) => ({ id: g, subject, mode: 'always', reach: 'opened', except: [...((st.rowsFor('automation-key-use', g)[0] || {}).except || [])] })) });
   const data = { subjects: { groups: [{ subject: 'group:g-team', name: 'Team' }, { subject: 'group:g-two', name: 'Two' }, { subject: G3S, name: 'Ops' }], sessions: [['cid-ada', 'Ada', ['g-team']], ['cid-cee', 'Cee', ['g-team', 'g-two']]].map(([id, name, groupIds]) => ({ subject: `session:${id}`, name, groupIds })) } };
-  const routes = async (url, method, body) => (method !== 'GET' ? { ok: true, ...(url.endsWith('/grants') ? { grants: [] } : {}) } : undefined);
+  const routes = async (url, method, body) => (method !== 'GET' ? { ok: true, ...(url.endsWith('/grants') ? { added: body.subjects.map((subject) => ({ subject })) } : {}) } : undefined);   // (row B-acf4: the page reads which of them the hub made)
   const open = () => { const P = newPage({ routes }); D.VA.showGrantPicker(key(), data, { refresh: () => { } }); return { P, pp: ppOf(P.shell && P.shell.body), save: async () => { await saved(P, P.shell.opts.unsaved.save()); } }; };
   { const { P, save } = open();
     const note = byCls(P.shell.body, 'vw-ak-except-of');
@@ -1040,7 +1040,7 @@ console.log('⑰ r4 MINOR 3: automation key «授权给…» — G1 (除了 Cee)
     const g3 = ppRow(pp, G3S); if (g3) g3.click();
     await save();
     const add = P.posts.find((q) => /\/keys\/[^/]+\/grants$/.test(q.url));
-    ok(!!g3 && !!add && J(add.body.subjects) === J([G3S]) && J((add.body.except || []).map((x) => x.key)) === J(['cid-cee']) && !P.posts.some((q) => /\/except$/.test(q.url)), '(c) adding Ops: its grant takes the «除了» SHOWN (r5 — what the person sees is what is saved; r4 posted except []), and no other grant is written', P.posts.map((q) => `${q.method} ${q.url} ${J(q.body)}`)); }
+    ok(!!g3 && !!add && J(add.body.subjects) === J([G3S]) && J((add.body.except || []).map((x) => x.key)) === J(['cid-cee']) && !P.posts.some((q) => /\/except$/.test(q.url)) && J(P.toasts) === J(['Saved']), '(c) adding Ops: its grant takes the «除了» SHOWN (r5 — what the person sees is what is saved; r4 posted except []), and no other grant is written', P.posts.map((q) => `${q.method} ${q.url} ${J(q.body)}`)); }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -1055,7 +1055,7 @@ console.log('⑱ r5 MAJOR: automation key «授权给…» — a grant the Save 
   const TWO = { kind: 'group', id: 'g-two' };
   const data = { subjects: { groups: [{ subject: 'group:g-team', name: 'Team' }, { subject: 'group:g-two', name: 'Two' }, { subject: 'group:g-ops', name: 'Ops' }], sessions: [['cid-ada', 'Ada', ['g-team']], ['cid-cee', 'Cee', ['g-team', 'g-two']]].map(([id, name, groupIds]) => ({ subject: `session:${id}`, name, groupIds })) } };
   const keyOf = (grants) => ({ id: KID, name: 'deploy', grants: grants.map(([id, subject, except]) => ({ id, subject, mode: 'always', reach: 'opened', except })) });
-  const routes = async (url, method) => (method !== 'GET' ? { ok: true, ...(url.endsWith('/grants') ? { grants: [] } : {}) } : undefined);
+  const routes = async (url, method, body) => (method !== 'GET' ? { ok: true, ...(url.endsWith('/grants') ? { added: body.subjects.map((subject) => ({ subject })) } : {}) } : undefined);
   const open = (k) => { const P = newPage({ routes }); D.VA.showGrantPicker(k, data, { refresh: () => { } }); const pp = ppOf(P.shell && P.shell.body); const line = (cls) => { const n = byCls(P.shell.body, cls); return shown(n) ? textOf(n) : ''; }; return { P, pp, said: () => line('vw-ak-unexcept'), only: () => line('vw-ak-except-of'), save: async () => { await saved(P, P.shell.opts.unsaved.save()); } }; };
   const reqs = (P) => P.posts.map((q) => `${q.method} ${q.url.replace(/^\/api\/automation/, '')} ${J(q.body)}`);
   const exOf = (q) => ((q && q.body && q.body.except) || []).map((x) => `${x.kind}:${x.key || x.id}`);
@@ -1087,6 +1087,102 @@ console.log('⑱ r5 MAJOR: automation key «授权给…» — a grant the Save 
     ok(!P.posts.length, '(d) CONTROL: an untouched Save posts nothing (no grant narrowed, none widened)', reqs(P)); }
 }
 
+// ═══ ⑱b row B-acf4 — the key's forms over a key that was changed on another device while they stood open: what the person reads, and what the next Save sends. The REAL forms; each law has a
+// switch in the bundle (globalThis.__acf4red), and with it on the law is gone ═══
+console.log('⑱b row B-acf4: «授权给…», the key\'s form and the reach\'s, over a key that was changed elsewhere meanwhile');
+{
+  const lib = path.join(REPO, 'src/lib'), file = path.join(lib, 'vault-automation.js'), out = path.join(SCR, 'va-acf4.bundle.mjs'), AK = require(path.join(REPO, 'src/automation-keys.js'));
+  const PLANTS = [
+    ["if (!l || (k && k.grants.some((g) => g.subject === s && g.mode === 'always'))) stayed.add(s); else went++;", "if (globalThis.__acf4red !== 'again' && (!l || (k && k.grants.some((g) => g.subject === s && g.mode === 'always')))) stayed.add(s); else went++;"],
+    ['(openSeen ? ed.value() : { ...at.limits,', "(globalThis.__acf4red === 'hidden' || (openSeen && !(globalThis.__acf4red === 'dropped' && !ticked().includes(OPEN_VERB))) ? ed.value() : { ...at.limits,"],
+    ["|| r.code === 'except_unnamed')", "|| (r.code === 'except_unnamed' && globalThis.__acf4red !== 'unnamed'))"],
+    ['for (const g of exceptOn) if (!stayed.has(g.subject)) {', "for (const g of exceptOn) if (globalThis.__acf4red === 'after' || !stayed.has(g.subject)) {"],
+    ['?.click(); node.focus(); } };', "?.click(); if (globalThis.__acf4red !== 'focus') node.focus(); } };"],
+    ['beside.scopes = beside.scopes || saysNow(\'scopes\');', "beside.scopes = beside.scopes || (globalThis.__acf4red === 'unsaid' ? undefined : saysNow('scopes'));"],
+    [': v.map((p) => normPath(p) || p));', ": globalThis.__acf4red === 'folder' ? v : v.map((p) => normPath(p) || p));"],
+    ['left() { if (live()) return false;', "left() { if (globalThis.__acf4red === 'left' || live()) return false;"],
+    ['if (!(e && e.detail > 1)) act();', "if (globalThis.__acf4red === 'press' || !(e && e.detail > 1)) act();"],
+  ];
+  const stubs = { name: 'page-edge-va', setup(b) {
+    b.onResolve({ filter: /^\.\/(utils|i18n|principal-picker|build-version)\.js$/ }, (a) => (a.importer.startsWith(lib + path.sep) ? { path: path.join(lib, a.path.slice(2)), namespace: 'stub' } : undefined));
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: stubOf(a.path), loader: 'js' }));
+    b.onResolve({ filter: /^hx-real:/ }, (a) => ({ path: a.path.slice('hx-real:'.length) }));
+    b.onLoad({ filter: /vault-automation\.js$/ }, (a) => (a.path === file ? { contents: PLANTS.reduce((src, [from, to]) => anchored(src, from, to, 'B-acf4 ⑱b RED'), fs.readFileSync(file, 'utf8')), loader: 'js', resolveDir: lib } : undefined));
+  } };
+  await esbuild.build({ stdin: { contents: `export { showGrantPicker, showEditDialog, showReachDialog } from ${J(file)};`, resolveDir: lib, loader: 'js' }, bundle: true, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], outfile: out, plugins: [stubs], logLevel: 'silent' });
+  const VA = await import(pathToFileURL(out).href), red = async (name, f) => { globalThis.__acf4red = name; try { return await f(); } finally { delete globalThis.__acf4red; } };
+  const NOTHING = 'This was changed somewhere else while this window was open, so nothing was saved.', KID = 'ak-0000acf40001';
+  const data = { subjects: { groups: [['group:g-team', 'Team'], ['group:g-two', 'Two'], ['group:g-ops', 'Ops'], ['group:g-dev', 'Dev']].map(([subject, name]) => ({ subject, name })), sessions: [] }, limitChoices: { accounts: [], permissionModes: [{ backend: 'claude', value: 'default', label: 'Default' }, { backend: 'claude', value: 'plan', label: 'Plan' }], models: [] } };
+  const G = (id, subject) => ({ id: `ag-0000acf4000${id}`, subject, mode: 'always', reach: 'opened', except: [], stamp: `g${id}` });
+  // «授权给…»: `held` the grants the form was opened with, `pick` the rows pressed; at the hub `now` stands, `gone` was taken back there, `there` was given there meanwhile
+  const grants = async ({ held = [], pick, now = [], gone = [], there = [] }) => {
+    const P = newPage({ routes: async (url, method, body) => (url === '/api/automation/keys' ? { ok: true, ...data, keys: [{ id: KID, name: 'deploy', grants: now }] } : method === 'DELETE' ? (gone.some((id) => url.endsWith(id)) ? { ok: false, code: 'not_found', error: 'not found' } : { ok: true }) : method === 'POST' && url.endsWith('/grants') ? { ok: true, added: body.subjects.filter((s) => !there.includes(s)).map((subject) => ({ subject })) } : undefined) });
+    VA.showGrantPicker({ id: KID, name: 'deploy', grants: held }, data, { refresh: () => { } }); const pp = ppOf(P.shell && P.shell.body); let formed = true;
+    for (const s of pick) { const r = ppRow(pp, s); if (r) r.click(); else formed = false; }
+    await saved(P, P.shell.opts.unsaved.save()); return formed && P.closed === 1 ? P.toasts : ['NOT FORMED', formed, P.closed, ...P.toasts];
+  };
+  const T1 = G(1, 'group:g-team'), W1 = G(2, 'group:g-two'), AGAIN = { held: [T1], pick: ['group:g-team'], now: [G(9, 'group:g-team')], gone: [T1.id] };
+  const again = await grants(AGAIN), notAgain = await grants({ ...AGAIN, now: [] }), unseen = await red('again', () => grants(AGAIN));
+  ok(J(again) === J([NOTHING]) && J(notAgain) === J(['Saved']), '(a) a grant taken back elsewhere and given there again: un-picked here, its Save does not say «Saved» while that one still has the key; one that was only taken back is gone as asked', { again, notAgain });
+  ok(J(unseen) === J(['Saved']), '(a) RED (nobody looks whether it was given again): «Saved», and it still has the key', unseen);
+  const part = await grants({ held: [T1, W1], pick: ['group:g-team', 'group:g-two'], now: [G(9, 'group:g-team')], gone: [T1.id] }), many = await grants({ pick: ['group:g-team', 'group:g-two', 'group:g-ops', 'group:g-dev'], there: ['group:g-team', 'group:g-two', 'group:g-ops'] }), none = await grants({ pick: ['group:g-team'], there: ['group:g-team'] });
+  const NOT_FOR = (names) => `Saved, but not for ${names}: that was changed somewhere else meanwhile and stays as it is.`;
+  ok(J(part) === J([NOT_FOR('Team')]) && J(many) === J([NOT_FOR('Team, Two and 1 more')]) && J(none) === J([NOTHING]), '(b) what was changed elsewhere is named, two names at most, beside what did go in; where nothing went in, it is no «Saved»', { part, many, none });
+  // …and a grant that stood here all along: its switch or its «除了» changed elsewhere (the picker's stand-in, its hands the test's)
+  const stood = async ({ answers = {}, pick = [], flip = false, lift = false }) => {
+    const real = globalThis.__hx.real; globalThis.__hx.real = false;
+    try {
+      const P = newPage({ routes: async (url, method, body) => (method === 'GET' ? undefined : answers[url.split('/').pop()] || (url.endsWith('/grants') ? { ok: true, added: body.subjects.map((subject) => ({ subject })) } : { ok: true })) });
+      VA.showGrantPicker({ id: KID, name: 'deploy', grants: [{ ...T1, except: [CEE] }] }, data, { refresh: () => { } }); const pk = P.pickers[0];
+      if (pick.length) pk.pick(['group:g-team', ...pick]); if (flip) pk.flipOnly('group:g-team'); if (lift) pk.unexcept(pk.st.ex[0]);
+      await saved(P, P.shell.opts.unsaved.save()); return { says: P.toasts, sent: P.posts.map((q) => q.url.split('/').pop()) };
+    } finally { globalThis.__hx.real = real; }
+  };
+  const UNNAMED = { ok: false, code: 'except_unnamed', error: 'left out elsewhere' }, OTHER = { ok: false, code: 'list_changed', error: 'changed' }, OUT = { answers: { except: UNNAMED }, pick: ['group:g-ops'], lift: true };
+  const outs = [await stood(OUT), await stood({ ...OUT, pick: [] })], outRed = await red('unnamed', () => stood(OUT));
+  ok(J(outs[0]) === J({ says: [NOT_FOR('Team')], sent: ['grants', 'except'] }) && J(outs[1]) === J({ says: [NOTHING], sent: ['except'] }) && J(outRed.says) === J(['Not done — left out elsewhere']), '(b) somebody was left out of a grant elsewhere: its Save says it stays as it is, beside the one that went in; RED (taken for another failure): «Not done» alone, while the new one has the key', { outs, outRed });
+  const FLIP = { answers: { only: OTHER }, flip: true, lift: true }, fl = await stood(FLIP), flRed = await red('after', () => stood(FLIP));
+  ok(J(fl) === J({ says: [NOTHING], sent: ['only'] }) && J(flRed) === J({ says: [NOT_FOR('Team')], sent: ['only', 'except'] }), '(b) «this group only» refused because the grant was changed elsewhere: it stays so whole, and what else was changed of it here is not sent; RED: it is, and the person reads that it stays as it is', { fl, flRed });
+  const both = await stood({ answers: { only: OTHER, grants: { ok: false, code: 'failed', error: 'the disk' } }, pick: ['group:g-ops'], flip: true });
+  ok(J(both.says) === J(['Not done — the disk']), '(b) a failure of another kind beside it is what is said', both);
+  // the key's own form: `now` stands at the hub under the stamp «s2»; a Save over «s1» is refused, and the form reads again
+  const LIM = { cwdRoots: ['/w/a'], accounts: ['subscription'], permissionModes: ['default'], models: ['default'], modes: ['chat'] }, OPENS = ['conversations.open', 'conversations.resume'];
+  const keyForm = async ({ own = {}, limits = {}, now, lose = 0, over = 's2' }) => {
+    const key = { id: KID, name: 'deploy', scopes: OPENS, limits: { ...LIM, ...own }, stamp: 's1', grants: [] }, stands = { ...key, ...now, limits: { ...key.limits, ...limits }, stamp: 's2' }; let lost = lose;
+    const P = newPage({ routes: async (url, method, body) => (url === '/api/automation/keys' ? { ok: true, ...data, keys: [stands] } : url.startsWith('/api/files') ? { path: '/w', items: [] } : method === 'POST' ? (lost-- > 0 ? undefined : body.base === over ? { ok: true } : { ok: false, code: 'list_changed', error: 'changed' }) : undefined) });
+    VA.showEditDialog(key, data, { refresh: () => { } }); await settledOf(P);
+    const body = P.shell.body, box = (cls) => findDeep(byCls(body, cls), (n) => n.tagName === 'INPUT');
+    return { P, body, tickAny: () => { const b = box('vw-ak-acct-any'); b.checked = true; b.onchange(); }, addFolder: (p) => { byCls(body, 'vw-ak-path').value = p; byCls(body, 'vw-ak-add-root').click(); }, press: async (detail) => { const b = byCls(P.shell.dialog, 'vw-ak-edit-save'); b.onclick(detail === undefined ? undefined : { detail }); await settledOf(P); }, save: () => saved(P, P.shell.opts.unsaved.save()), under: () => byCls(body, 'vw-ak-form').children[1] };
+  };
+  // the verb that opens is taken away elsewhere while an account is widened here: the limits it judged are not on the form any more
+  const veiled = async () => { const f = await keyForm({ now: { scopes: ['conversations.resume'] } }); f.tickAny(); const r1 = await f.save(), line = f.under(), hidden = byCls(f.body, 'vw-ak-limwrap')._cls.includes('vw-ak-modes-only'); await f.save(); const b = (f.P.posts[1] || {}).body || {}; return { r1, hidden, says: line._cls.includes('vw-ak-nowline') ? textOf(line) : '', scopes: b.scopes, accounts: (b.limits || {}).accounts, base: b.base, end: f.P.toasts[f.P.toasts.length - 1] }; };
+  const RESUME = AK.scopeOf('conversations.resume').label, v = await veiled(), vRed = await red('hidden', veiled), uRed = await red('unsaid', veiled);
+  ok(v.r1 === false && v.hidden && v.says === `Now: ${RESUME}` && J(v.scopes) === J(['conversations.resume']) && J(v.accounts) === J(['subscription']) && v.base === 's2' && v.end === 'Saved', '(c) an account widened here, the verb that opens taken away elsewhere: the form says under the verbs what stands, and its next Save sends no limit it does not show', v);
+  ok(vRed.accounts === 'any' && uRed.says === '', '(c) RED: every limit is sent, seen or not: the wider account is written unseen · RED: nothing under the verbs says why the limits are gone', { sent: vRed.accounts, says: uRed.says });
+  // the other way round: narrowed in sight, then the verb un-ticked
+  const narrowed = async () => { const f = await keyForm({ own: { cwdRoots: ['/w/a', '/w/b'] }, over: 's1' }), chip = findDeep(f.body, (n) => n.dataset.root === '/w/b'), opens = findDeep(f.body, (n) => n.tagName === 'INPUT' && n.value === 'conversations.open'); byCls(chip, 'vw-ak-x').click(); opens.checked = false; opens.fire('change'); await f.save(); const b = (f.P.posts[0] || {}).body || {}; return [b.scopes, (b.limits || {}).cwdRoots, f.P.toasts]; };
+  const nr = await narrowed(), nrRed = await red('dropped', narrowed);
+  ok(J(nr) === J([['conversations.resume'], ['/w/a'], ['Saved']]) && J(nrRed[1]) === J(['/w/a', '/w/b']), '(c) a folder taken out here, then the verb that opens un-ticked: the folder goes too; RED: «Saved», and it is back the day that verb is ticked again', { nr, nrRed });
+  // the answer of the first Save is lost; the folder was typed with a slash behind it, and the hub keeps it without
+  const slash = async () => { const f = await keyForm({ limits: { cwdRoots: ['/w/a', '/w/b'] }, lose: 1 }); f.addFolder('/w/b/'); await f.save(); await f.save(); return { sent: f.P.posts.map((p) => p.body.limits.cwdRoots), end: f.P.toasts[f.P.toasts.length - 1], closed: f.P.closed }; };
+  const sl = await slash(), slRed = await red('folder', slash);
+  ok(J(sl.sent[0]) === J(['/w/a', '/w/b/']) && sl.end === 'Saved' && sl.closed === 1 && slRed.closed === 0 && /changed somewhere else/.test(slRed.end), '(d) a Save whose answer was lost, a folder in it typed with a slash behind it: pressed again it is done; RED (compared as typed): «changed somewhere else», of the person\'s own Save', { sl, slRed });
+  // closed before the refusal came; the second click of a double one
+  const left = async () => { const f = await keyForm({ now: { scopes: ['conversations.open'] } }); f.P.live = false; await f.save(); return f.P.toasts; };
+  const lf = await left(), lfRed = await red('left', left);
+  ok(J(lf) === J([NOTHING]) && lfRed.length === 1 && /The form now shows/.test(lfRed[0]), '(e) the form was closed before its Save was refused: it is said that nothing was saved, and no word of a form that is gone; RED: it speaks of what the form now shows', { lf, lfRed });
+  const twice = async () => { const f = await keyForm({ now: { scopes: ['conversations.open'] } }); f.tickAny(); await f.press(1); await f.press(2); const n = f.P.posts.length; await f.press(1); return [n, f.P.posts.length]; };
+  const tw = await twice(), twRed = await red('press', twice);
+  ok(J(tw) === J([1, 2]) && twRed[0] === 2, '(f) a double click whose first press is refused and read again before the second: the second one saves nothing, the next press does; RED: what the form had just drawn is saved unread', { tw, twRed });
+  // the keyboard's second press goes to what has the focus (a click by Enter counts none): the sentence, not Save
+  const focused = async () => { const plain = FakeEl.prototype.focus, seen = []; FakeEl.prototype.focus = function () { seen.push(this.className); }; try { const f = await keyForm({ now: { scopes: ['conversations.open'] } }); seen.length = 0; await f.press(0); return seen; } finally { FakeEl.prototype.focus = plain; } };
+  const fo = await focused(), foRed = await red('focus', focused);
+  ok(J(fo) === J(['vw-ak-changed']) && !foRed.length, '(f) after a refusal the sentence has the focus: an Enter still held does not save what nobody has read; RED: it stays on Save', { fo, foRed });
+  // the reach of a grant that was taken back
+  const P = newPage({ routes: async (url, method) => (method === 'POST' ? { ok: false, code: 'not_found', error: 'not found' } : undefined) }); VA.showReachDialog({ id: KID, name: 'deploy' }, T1, data, { refresh: () => { } }); await saved(P, P.shell.opts.unsaved.save());
+  ok(J(P.toasts) === J(['This grant was taken back while the dialog was open, so nothing was saved.']) && P.closed === 0, '(g) the reach of a grant that was taken back elsewhere: the Save says so', P.toasts);
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 // r6 — 主开发's acceptance of ddd6a46c2 (held-except-doors/accept-r5-verdict.json): the automation key — NOTHING THE PERSON DID
 // NOT DO IS A CHANGE. A chip leaves the row with its last carrier (said) and a chip added after that is new; an exception the
@@ -1099,7 +1195,7 @@ console.log('⑲ r6: automation key — a chip leaves with its last carrier; re-
   const GROUP_TEAM = { kind: 'group', id: 'g-team' }, GROUP_OPS = { kind: 'group', id: 'g-ops' };
   const data = { subjects: { groups: [{ subject: 'group:g-team', name: 'Team' }, { subject: 'group:g-two', name: 'Two' }, { subject: 'group:g-ops', name: 'Ops' }], sessions: [['cid-ada', 'Ada', ['g-team']], ['cid-cee', 'Cee', ['g-team', 'g-two']]].map(([id, name, groupIds]) => ({ subject: `session:${id}`, name, groupIds })) } };
   const keyOf = (grants) => ({ id: KID, name: 'deploy', grants: grants.map(([id, subject, except]) => ({ id, subject, mode: 'always', reach: 'opened', except })) });
-  const routes = async (url, method) => (method !== 'GET' ? { ok: true, ...(url.endsWith('/grants') ? { grants: [] } : {}) } : undefined);
+  const routes = async (url, method, body) => (method !== 'GET' ? { ok: true, ...(url.endsWith('/grants') ? { added: body.subjects.map((subject) => ({ subject })) } : {}) } : undefined);
   const open = (k) => { const P = newPage({ routes }); D.VA.showGrantPicker(k, data, { refresh: () => { } }); const pp = ppOf(P.shell && P.shell.body); const line = (cls) => { const n = byCls(P.shell.body, cls); return shown(n) ? textOf(n) : ''; }; return { P, pp, line, said: () => line('vw-ak-unexcept'), dirty: () => P.shell.opts.unsaved.isDirty(), save: async () => { await saved(P, P.shell.opts.unsaved.save()); } }; };
   const reqs = (P) => P.posts.map((q) => `${q.method} ${q.url.replace(/^\/api\/automation/, '')} ${J(q.body)}`);
   const innerRow = (pp, key) => { const w = kidOf(pp, 'pp-except'); const tg = w && kidOf(w, 'pp-except-toggle'); const inner = w && w.all.find((n) => n._cls.includes('pp-except-picker')); if (inner && !shown(inner) && tg) tg.click(); const l = inner && kidOf(inner, 'pp-list'); return l ? l.children.find((n) => n.dataset.key === key) || null : null; };
@@ -1192,8 +1288,8 @@ const R7 = (() => {
       if (method === 'GET') return undefined;
       let m;
       if (method === 'POST' && /\/api\/automation\/keys\/[^/]+\/grants$/.test(url)) {
-        for (const s of body.subjects || []) { if (grants.some((g) => g.subject === s)) continue; const w = add(s, body.except || []); if (!w.ok) return { error: w.error, code: w.code }; }
-        return { ok: true, grants: [] };
+        const made = []; for (const s of body.subjects || []) { if (grants.some((g) => g.subject === s)) continue; const w = add(s, body.except || []); if (!w.ok) return { error: w.error, code: w.code }; made.push({ subject: s }); }
+        return { ok: true, added: made };
       }
       if (method === 'DELETE' && (m = /\/api\/automation\/grants\/([^/]+)$/.exec(url))) {   // dropRows: the grant's exceptions go with it, named
         const id = decodeURIComponent(m[1]), r = rowOf(id), at = grants.findIndex((g) => g.id === id);

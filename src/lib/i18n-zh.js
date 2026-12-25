@@ -7782,6 +7782,10 @@ export default {
   "Link not opened: {scheme} links are blocked in documents": "链接未打开：文档中的 {scheme} 链接已被拦截",
   "The list changed while this dialog was open (another window, or an agent) — here it is as it is now; nothing was saved": "这个列表在对话框打开期间被改动了（另一个窗口或某个 agent）—— 这里显示的是它现在的样子；刚才没有保存任何内容",
   "The list changed since this dialog opened — open it again to see it as it is now; nothing was saved": "这个列表在对话框打开后被改动了 —— 请重新打开以查看它现在的样子；刚才没有保存任何内容",
+  "This was changed somewhere else while this window was open, so nothing was saved.": "这个窗口打开期间，这项内容在别处被改动过，所以刚才没有保存。",   // row B-acf4: the first sentence of the next one, alone
+  "This grant was taken back while the dialog was open, so nothing was saved.": "这个授权在对话框打开期间被收回了，所以没有保存。",   // row B-acf4 (主开发 r17698)
+  "Saved, but not for {names}: that was changed somewhere else meanwhile and stays as it is.": "已保存，但不包括 {names}：它同时在别处被改动过，保持现状。",   // row B-acf4 (主开发 r17698)
+  "This was changed somewhere else while this window was open, so nothing was saved. The form now shows the current values. What you changed here is kept, with the current value next to it. Check it, then press Save again.": "这个窗口打开期间，这项内容在别处被改动过，所以刚才没有保存。现在显示的是最新内容；你在这里改过的地方保留了你的选择，旁边写着目前的内容。请再看一遍，然后重新按保存。",   // row B-acf4 (主开发 r16986)
   "[cleared at the user's request]": "已按用户要求清除",
   "Clear content…": "清除内容…",
   "Clear content?": "清除这条内容？",

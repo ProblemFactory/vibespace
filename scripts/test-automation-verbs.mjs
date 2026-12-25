@@ -372,7 +372,7 @@ try {
   const list = (await req('GET', '/api/automation/keys')).json;
   const grant = list && list.keys.find((k) => k.id === KEY).grants.find((g) => g.subject === `session:${C.sid}`);
   check('the grant row carries reach: opened (GET /api/automation/keys)', !!grant && grant.reach === 'opened', grant);
-  const widen = grant && await req('POST', `/api/automation/grants/${grant.id}/reach`, { reach: 'instance' });
+  const widen = grant && await req('POST', `/api/automation/grants/${grant.id}/reach`, { reach: 'instance', base: grant.stamp });
   const bad = grant && await req('POST', `/api/automation/grants/${grant.id}/reach`, { reach: 'everything' });
   const agentDoor = grant && await req('POST', `/api/automation/grants/${grant.id}/reach`, { reach: 'instance' }, { bearer: C.token });
   check('the owner widens it to instance (POST …/grants/:id/reach — the key row\'s chip); an unknown reach ⇒ 400 bad_args; an agent\'s bearer ⇒ 403 human_only', gateOf(widen) && widen.status === 200 && widen.json.grant.reach === 'instance' && gateOf(bad) && bad.status === 400 && bad.json.code === 'bad_args' && gateOf(agentDoor) && agentDoor.status === 403 && agentDoor.json.code === 'human_only', { widen: widen && widen.json, bad: bad && bad.status, agentDoor: agentDoor && agentDoor.status });

@@ -610,7 +610,7 @@ console.log('③ the scenes — a migration waits for the read, a clear is refus
     ['src/server/queued-file-for-you.js', "    if (heldFy(t)) { if (!settledAtRead) { settledAtRead = true; t.whenRead(() => { settledAtRead = false; const st = stateNow(); if (!st || !st.unread) settled(how); }, \"the queued-messages file's item\"); } return 0; }"],
     ['src/server/conversation-ops.js', "catch (e) { if (e && e.code === 'todos-unread') return { ok: false, code: 'todos-unread', why: e.message }; throw e; }"],
     ['src/agent-routes.js', "  if (r && r.code === 'todos-unread') return { status: 503, body: { error: r.why, code: 'todos-unread' } };"],
-    ['src/routes/automation.js', "except_unnamed: 409, 'todos-unread': 503 });"],
+    ['src/routes/automation.js', "except_unnamed: 409, list_changed: 409, base_needed: 409, 'todos-unread': 503 });"],
     ['src/server/helper-asks.js', "!syncAtRead.has(session)) { syncAtRead.add(session); ut.whenRead(() => { syncAtRead.delete(session); sync(session); }, \"a helper's ask\"); }"],
     ['src/server/migrations.js', "    const waiting = canWait ? results.filter((r) => r.status === 'failed' && r.code === 'todos-unread').map((r) => r.id) : [];"],
     // 主开发 03:57Z (round wf_9022f713-55b): the money law's filing debt, the pool's read-back and lapse close, the ledger notice's close

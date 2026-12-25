@@ -51,6 +51,7 @@ const WORDS = Object.freeze({
   mode_not_allowed: 'that mode is not one of this key\'s',
   ask_unknown: 'that question is gone', ask_settled: 'already answered',
   except_unnamed: GM.EXCEPT_UNNAMED_WORDS,   // lane held-except-doors: a Save that leaves a 除了 out without naming it
+  ...require('../list-stamp.js').WORDS,   // list_changed, base_needed (row B-acf4)
   write_failed: 'the change could not be written on the server — nothing changed; try again in a minute',   // lane feedback-handled-verb
   maintainer_key_scope: 'the maintainer key opens the two feedback verbs only (feedback.list, feedback.handled)',   // lane fleet-feedback-marks
   maintainer_key_unknown: 'this instance does not know that maintainer key',
@@ -70,7 +71,7 @@ const WORDS = Object.freeze({
   automation_unread: 'the automation keys could not be read',   // r3285 (9): the list's hold by its own code (the family's 503)
   unauthorized: 'missing or unknown session token', not_found: 'not found', not_ready: 'the server is still starting — try again in a moment', failed: 'it failed',
 });
-const STATUS = Object.freeze({ ...A.CODES, automation_unread: 503, feedback_unread: 503, vault_not_set_up: 409, ask_unknown: 404, ask_settled: 409, human_only: 403, cross_site: 403, not_ready: 503, except_unnamed: 409, 'todos-unread': 503 });
+const STATUS = Object.freeze({ ...A.CODES, automation_unread: 503, feedback_unread: 503, vault_not_set_up: 409, ask_unknown: 404, ask_settled: 409, human_only: 403, cross_site: 403, not_ready: 503, except_unnamed: 409, list_changed: 409, base_needed: 409, 'todos-unread': 503 });
 
 /**
  * @param {object} o
@@ -119,15 +120,15 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
     return { ...l, verbs: A.SCOPES.map((s) => ({ verb: s.verb, label: s.label, billed: s.billed })), subjects: subj, limitChoices: { ...limitChoices(), permissionNow: await nowOf(null) } };
   }));
   app.post('/api/automation/keys', person((req) => engine.mint({ name: body(req).name, scopes: body(req).scopes, limits: body(req).limits, by: byOf(req) })));
-  app.post('/api/automation/keys/:id/edit', person((req) => engine.edit(String(req.params.id), { scopes: body(req).scopes, limits: body(req).limits }, { by: byOf(req) })));
-  app.post('/api/automation/keys/:id/limits', person((req) => engine.setLimits(String(req.params.id), body(req).limits, { by: byOf(req) })));
+  app.post('/api/automation/keys/:id/edit', person((req) => engine.save(String(req.params.id), { scopes: body(req).scopes, limits: body(req).limits }, { by: byOf(req), base: body(req).base })));
+  app.post('/api/automation/keys/:id/limits', person((req) => engine.save(String(req.params.id), { limits: body(req).limits === undefined ? null : body(req).limits }, { by: byOf(req), base: body(req).base })));
   app.get('/api/automation/keys/:id/audit', person((req) => engine.auditOfKey(String(req.params.id), { limit: req.query && req.query.limit })));
   app.post('/api/automation/keys/:id/revoke', person((req) => engine.revoke(String(req.params.id), { by: byOf(req) })));
   app.post('/api/automation/keys/:id/grants', person((req) => engine.grant(String(req.params.id), body(req).subjects, { by: byOf(req), ...(Array.isArray(body(req).only) ? { only: body(req).only } : {}), ...(body(req).reach !== undefined ? { reach: body(req).reach } : {}), ...(body(req).except !== undefined ? { except: body(req).except } : {}) })));
   app.delete('/api/automation/grants/:grantId', person((req) => engine.ungrant(String(req.params.grantId), { by: byOf(req) })));
   app.post('/api/automation/keys/:id/prune-ended', person((req) => engine.pruneEnded(String(req.params.id), liveOf(subjects()), { by: byOf(req) })));   // lane vault-key-row-compact: 清理已结束的授权
-  app.post('/api/automation/grants/:grantId/reach', person((req) => engine.setReach(String(req.params.grantId), body(req).reach, { by: byOf(req) })));   // lane key-instance-scope: the key row's reach chip
-  app.post('/api/automation/grants/:grantId/only', person((req) => engine.setOnly(String(req.params.grantId), body(req).only, { by: byOf(req) })));   // the chain's cure (C, U5c): «仅本组» on a Task Group grant
+  app.post('/api/automation/grants/:grantId/reach', person((req) => engine.setReach(String(req.params.grantId), body(req).reach, { by: byOf(req), base: body(req).base })));   // lane key-instance-scope: the key row's reach chip
+  app.post('/api/automation/grants/:grantId/only', person((req) => engine.setOnly(String(req.params.grantId), body(req).only, { by: byOf(req), base: body(req).base })));   // the chain's cure (C, U5c): «仅本组» on a Task Group grant
   app.post('/api/automation/grants/:grantId/except', person((req) => engine.setExcept(String(req.params.grantId), { except: body(req).except, reachExcept: body(req).reachExcept, removeExcept: body(req).removeExcept, reachRemoveExcept: body(req).reachRemoveExcept }, { by: byOf(req) })));   // lane grants-unify: «除了» — a Task Group grant's members / its reach's conversations left out
   app.post('/api/automation/asks/:askId', person((req) => engine.answer(String(req.params.askId), { answer: body(req).answer, answeredBy: byOf(req), ...(body(req).reach !== undefined ? { reach: body(req).reach } : {}) })));
 

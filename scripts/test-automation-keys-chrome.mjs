@@ -593,8 +593,9 @@ try {
     const UK = '#vault-ak-edit';
     const ust = `(() => { const o = document.querySelector('${UK}'); const sh = o && o.querySelector('.dialog-unsaved'); const cb = o && o.querySelector('${UK} input[value="feedback.list"]'); return { open: !!o, sheet: !!sh, words: sh ? sh.querySelector('.dialog-unsaved-words').textContent : null, buttons: sh ? [...sh.querySelectorAll('button')].map((b) => b.textContent.trim()) : [], on: cb ? cb.checked : null }; })()`;
     const uact = async (js) => { await evalJs(`(() => { ${js}; return true; })()`); await sleep(250); return evalJs(ust); };
-    const uopen = async () => { await evalJs(`(() => { const r = ${FROW}; if (r) r.querySelector('.vw-ak-edit').click(); return true; })()`); return until(`(() => { const s = ${ust}; return s.open && s.on !== null ? s : null; })()`, 8000); };
     const fleetHas = async (v) => ((await keysNow()).find((x) => x.id === FLEET) || { scopes: [] }).scopes.includes(v);
+    // (row B-acf4: opened from the row as the hub's key is now, else its Save is one over a former key)
+    const uopen = async () => { for (let i = 0; i < 20; i++) { await evalJs(`(() => { const r = ${FROW}; if (r) r.querySelector('.vw-ak-edit').click(); return true; })()`); const s = await until(`(() => { const s = ${ust}; return s.open && s.on !== null ? s : null; })()`, 8000); if (!s || s.on === (await fleetHas('feedback.list'))) return s; await evalJs(`document.querySelector('${UK} .dialog-close').click()`); await sleep(150); } return null; };
     const UX = `document.querySelector('${UK} .dialog-close').click()`;
     const UB = (w) => `[...document.querySelectorAll('${UK} .dialog-unsaved button')].find((b) => b.textContent.trim() === ${JSON.stringify(w)}).click()`;
     const UESC = (sel) => `document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`;
@@ -858,6 +859,62 @@ try {
   const resumer = await api('POST', '/api/automation/keys', { name: 'Resumer', scopes: ['conversations.resume'], limits: { cwdRoots: [], accounts: [], permissionModes: ['default', 'plan'], models: 'any', modes: ['chat'] } });
   const resumerLine = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Resumer'); return r && r.querySelector('.vw-ak-limits-line') ? { fields: [...r.querySelectorAll('.vw-ak-limits-line .vw-ak-lim')].map((e) => e.dataset.field).join(), text: r.querySelector('.vw-ak-limits-line').textContent } : null; })()`, 10000);
   check('a key that only resumes: its row shows the permission modes it is judged by, alone', gateOf(resumer) && resumer.status < 300 && !!resumerLine && resumerLine.fields === 'permissionModes' && resumerLine.text.startsWith('权限模式: CLI 自己的设置, '), { status: resumer && resumer.status, resumerLine });
+
+  console.log('⑨e a form left open while its key is changed on another device (row B-acf4)');
+  {
+    const two = await api('POST', '/api/automation/keys', { name: 'Two devices', scopes: ['conversations.open', 'conversations.rename', 'conversations.end'], limits: { cwdRoots: [CWD], accounts: 'any', permissionModes: ['default', 'bypassPermissions'], models: 'any', modes: ['chat'] } });
+    const now = async () => (await keysNow()).find((k) => k.name === 'Two devices'), form = (f) => evalJs(`(() => { const d = document.querySelector('#vault-ak-edit'); if (!d) return null; const on = (s) => { const i = d.querySelector(s); return i ? i.checked : null; }; const said = d.querySelector('.vw-ak-changed'); return (${f})(d, on, said); })()`);
+    const inRow = (what) => until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Two devices'); if (!r) return null; return (${what})(r); })()`, 10000);
+    check('a key made elsewhere stands in the open window by itself', gateOf(two) && two.status < 300 && !!(await inRow('(r) => { const b = r.querySelector(".vw-ak-edit"); if (!b) return false; b.click(); return true; }')));
+    await until(visible('#vault-ak-edit .vw-ak-perms input[value="plan"]'), 5000);
+    // the person ticks one mode here; on the other device a verb and a permission mode are taken away meanwhile
+    await click('#vault-ak-edit .vw-ak-perms input[value="plan"]');
+    const was = await now(), less = await api('POST', `/api/automation/keys/${was.id}/edit`, { scopes: ['conversations.open', 'conversations.rename'], limits: { ...was.limits, permissionModes: ['default'] }, base: was.stamp });
+    const rowSays = await inRow('(r) => { const m = r.querySelector(\'.vw-ak-limits-line .vw-ak-lim[data-field="permissionModes"]\'); return m && !/跳过确认/.test(m.textContent) ? m.textContent : null; }');
+    const still = await form('(d, on, said) => ({ end: on(\'input[value="conversations.end"]\'), bypass: on(\'.vw-ak-perms input[value="bypassPermissions"]\'), said: !!said && !said.hidden })');
+    check('the other device takes a verb and a permission mode away: the row behind the form says it by itself, the open form is not redrawn under the person', less.status === 200 && !!rowSays && gateOf(still) && still.end === true && still.bypass === true && still.said === false, { less: less.status, rowSays, still });
+    await clickWait('.vw-ak-edit-save');
+    const said = await until(`(() => { const e = document.querySelector('#vault-ak-edit .vw-ak-changed'); return e && !e.hidden ? e.textContent : null; })()`, 10000), mid = await now();
+    const after = await form('(d, on, said) => ({ focus: document.activeElement === said, end: on(\'input[value="conversations.end"]\'), rename: on(\'input[value="conversations.rename"]\'), bypass: on(\'.vw-ak-perms input[value="bypassPermissions"]\'), plan: on(\'.vw-ak-perms input[value="plan"]\'), beside: [...d.querySelectorAll(".vw-ak-nowline")].map((e) => [e.previousElementSibling.textContent, e.textContent]) })');
+    check('its Save is refused and says so at the head of the form, in the person\'s language; the hub holds what stood', !!said && said.startsWith('这个窗口打开期间，这项内容在别处被改动过，所以刚才没有保存。') && !!mid && mid.scopes.join() === 'conversations.open,conversations.rename' && mid.limits.permissionModes.join() === 'default', { said, mid: mid && [mid.scopes, mid.limits.permissionModes] });
+    check('the form shows what stands: the verb and the mode taken away are not ticked, the mode ticked here is, and what stands now is said beside that one alone; the sentence has the focus, not Save', gateOf(after) && after.focus === true && after.end === false && after.rename === true && after.bypass === false && after.plan === true && after.beside.length === 1 && after.beside[0][0] === '权限模式' && after.beside[0][1] === '现在：CLI 自己的设置', after);
+    await shot('ak-13-changed-elsewhere.png');
+    await clickWait('.vw-ak-edit-save');
+    const closed = await until(`!document.querySelector('#vault-ak-edit')`, 10000), end = await now();
+    check('Save pressed again: over what it had just shown; the verb and the mode taken away on the other device stay away', !!closed && !!end && end.scopes.join() === 'conversations.open,conversations.rename' && [...end.limits.permissionModes].sort().join() === 'default,plan', end && [end.scopes, end.limits.permissionModes]);
+    // one Save pressed twice, a Save whose answer was lost, the Save of «You have unsaved changes»; then the reach's form
+    // …opened from a row that is as the hub's key is now: one pressed before the page had read the last change again shows the former key, and is opened anew
+    const openForm = async () => {
+      for (let i = 0; i < 20; i++) {
+        if (!(await inRow('(r) => { const b = r.querySelector(".vw-ak-edit"); if (!b || document.querySelector("#vault-ak-edit")) return false; b.click(); return true; }')) || !(await until(visible('#vault-ak-edit input[value="conversations.status"]'), 5000))) return false;
+        const has = await form('(d) => [...d.querySelectorAll(".vw-ak-verbs input:checked")].map((b) => b.value).sort().join()'), k = await now(); if (k && has === k.scopes.slice().sort().join()) return true;
+        await click('#vault-ak-edit .dialog-close'); await until(`!document.querySelector('#vault-ak-edit')`, 5000); await sleep(150);
+      }
+      return false;
+    };
+    const shut = (id) => until(`!document.querySelector('${id}')`, 10000), shown = (id) => until(`(() => { const e = document.querySelector('${id} .vw-ak-changed'); return e && !e.hidden ? e.textContent : null; })()`, 10000), STATUS = '#vault-ak-edit input[value="conversations.status"]';
+    await evalJs(`(() => { const go = window.fetch; window.__saves = 0; window.__lose = false; window.fetch = async (u, o) => { const save = /\\/api\\/automation\\/(keys|grants)\\/[^/]+\\/(edit|reach)$/.test(String(u)); if (save) window.__saves++; const r = await go(u, o); if (save && window.__lose) { window.__lose = false; throw new TypeError('the answer was lost'); } return r; }; return true; })()`);
+    const open2 = await openForm(); await click(STATUS); await evalJs(`(() => { window.__saves = 0; const b = document.querySelector('.vw-ak-edit-save'); b.click(); b.click(); return true; })()`);
+    const twice = { closed: !!(await shut('#vault-ak-edit')), sent: await evalJs('window.__saves'), has: (await now()).scopes.includes('conversations.status') };
+    check('Save pressed twice in one moment is one Save: sent once, the form closes, the verb stands', open2 && twice.closed && twice.sent === 1 && twice.has, twice);
+    await openForm(); await click(STATUS); await evalJs(`(() => { window.__lose = true; document.querySelector('.vw-ak-edit-save').click(); return true; })()`);
+    const lost = { sent: !!(await until('window.__lose === false', 10000)), stood: !(await now()).scopes.includes('conversations.status'), open: await evalJs(`!!document.querySelector('#vault-ak-edit')`) };
+    await clickWait('.vw-ak-edit-save'); lost.closed = !!(await shut('#vault-ak-edit')); lost.after = !(await now()).scopes.includes('conversations.status');
+    check('a Save whose answer was lost, pressed again: what stands is what the form holds, so it is done, and nobody is told that somebody changed the key', lost.sent && lost.stood && lost.open && lost.closed && lost.after, lost);
+    await openForm(); await click(STATUS); const k1 = await now(), took = await api('POST', `/api/automation/keys/${k1.id}/edit`, { scopes: ['conversations.open'], base: k1.stamp });
+    await click('#vault-ak-edit .dialog-close'); const sheet = !!(await until(visible('#vault-ak-edit .dialog-unsaved-save'), 5000)); await click('#vault-ak-edit .dialog-unsaved-save');
+    const said3 = await shown('#vault-ak-edit'), over = await form('(d, on) => ({ sheet: !!d.querySelector(".dialog-unsaved"), status: on(\'input[value="conversations.status"]\'), rename: on(\'input[value="conversations.rename"]\') })');
+    check('✕, then Save out of «You have unsaved changes», over a key changed elsewhere: that sheet goes, the form stands with its sentence and what stands now', took.status === 200 && sheet && !!said3 && gateOf(over) && over.sheet === false && over.status === true && over.rename === false, { took: took.status, sheet, said3, over });
+    await clickWait('.vw-ak-edit-save'); await shut('#vault-ak-edit');
+    // the reach: the form was opened on «this whole VibeSpace», the other device narrows it, the Save of the form does not widen it again
+    await api('POST', `/api/automation/keys/${k1.id}/grants`, { subjects: [`session:${LIVE_SID}`], reach: 'instance' });
+    const reachForm = !!(await inRow('(r) => { const c = r.querySelector(".vw-ak-reach-instance"); if (!c) return false; c.click(); return true; }')) && !!(await until(`!!document.querySelector('#vault-ak-reach input[value="instance"]:checked')`, 5000));
+    const g1 = ((await now()).grants || []).find((g) => g.subject === `session:${LIVE_SID}`) || {}, less2 = await api('POST', `/api/automation/grants/${g1.id}/reach`, { reach: 'opened', base: g1.stamp });
+    await clickWait('.vw-ak-reach-save'); const said4 = await shown('#vault-ak-reach'), picked = await evalJs(`(document.querySelector('#vault-ak-reach .vw-ak-reach-row input:checked') || {}).value || null`), held = (((await now()).grants || [])[0] || {}).reach;
+    await clickWait('.vw-ak-reach-save'); const closed4 = !!(await shut('#vault-ak-reach')), end4 = (((await now()).grants || [])[0] || {}).reach;
+    check('a reach narrowed elsewhere: the Save of the form that still showed the wider one is refused and says so, the form then shows what stands, and saved again it stays narrow', reachForm && less2.status === 200 && !!said4 && picked === 'opened' && held === 'opened' && closed4 && end4 === 'opened', { reachForm, less2: less2.status, said4, picked, held, closed4, end4 });
+    await api('POST', `/api/automation/keys/${was.id}/revoke`, {});
+  }
 
   console.log('⑩ the words in Japanese');
   await evalJs(`(() => { localStorage.setItem('vibespace.lang', 'ja'); return true; })()`);

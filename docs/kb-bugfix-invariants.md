@@ -1247,6 +1247,7 @@
 - (2026-12-24) A READER WAS THROWN TO THE END WHEN THEIR WINDOW WAS DRAWN AGAIN (主开发 r16897, row B-54e3): a hub begun again, a list made anew, a file replaced. 不变量 = who draws a window again writes the reader's own card first and lands on it, or says once that it could not ⇒ «KEEPS THEIR PLACE»
 - (2026-12-24) THE NEWEST MESSAGES CAME WHILE THE PAGE A PERSON READ WAS STILL TO BE HAD (主开发 r16897 / r16940, row B-54e3). 不变量 = a window drawn anew under a reader shows its old cards until their page is home; both are laid in one task ⇒ «THE OLD CARDS STAY»
 - (2026-12-24) A CHAT AT ITS END LOST ITS LAST LINES WHILE THE PERSON TYPED (B-7b3d) — 不变量 = who stands at the end stands there when the list's box shrinks or a line of the page's own comes, in the same frame; who reads or scrolls is not moved (kb-bugfix-invariants)
+- (2026-12-25) A FORM LEFT OPEN SAVED WHAT IT HAD READ (row B-acf4, by reading): a key's form saves the whole value, so what was changed on another device meanwhile was undone unseen. 不变量 = a list saved whole says which list it was read from; else it may only take away ⇒ «WHAT IT HAD READ»
 
 ## A MESSAGE TYPED TO CODEX WHILE ANOTHER MACHINE'S LINK WAS DOWN WAS TAKEN AND LOST (row B-a134, 主开发 r16545 / r17246, lane card-door-in-chat, 2026-12-23)
 
@@ -14273,3 +14274,10 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - ANOTHER PICTURE. A card whose record does not answer draws the file as it is now, which may be another picture: at its load (`_lookLoaded`) the mark goes where the sides are not those that came, and that picture is drawn by its own size.
 - WHAT STAYS AS IT WAS. A picture whose sides are not known: an older hub, a live Codex look by its path (no bytes come with it), a picture it generated, an SVG. A picture that fails for good gives its room back: the words that say why stand there, one line.
 - GATES. test-image-cards (the sides of each kind and what is not known, spoiled bytes with every read counted, the two lifts, the cards, the load; red: the turn not read, no guard on the walk, the mark kept for another picture). test-chat-attachments-chrome ⑤ (the pictures held at their address, the page measured before and after in a wide window, a narrow one and on a phone, against the box of the same picture without its mark, and while a card says that it still looks; red: the marks away, the room given back meanwhile).
+
+## A FORM LEFT OPEN SAVED WHAT IT HAD READ (row B-acf4, lane bl-design; by reading, 2026-12-25)
+
+- THE SHAPE: a form that shows «what may it do» or «who may» and saves all of it at once writes back whatever it was opened with. The last Save wins, and nobody is asked whether the value it was drawn from still stands.
+- THE CURE: the page sends the stamp of the list it read; the door holds it against what stands in the same turn as the write and refuses by name; the form reads again and keeps what the person changed there, nothing else (src/list-stamp.js; the essay «A SAVE IS OVER WHAT ITS PAGE READ» under src/automation-keys.js).
+- 不变量: a list saved whole says which list it was read from. One that does not may only take away. Whether it gives is asked of the judge of the right, not read off the list.
+- GATE: test-key-save-over.

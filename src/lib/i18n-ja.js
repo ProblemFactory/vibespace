@@ -7781,6 +7781,10 @@ export default {
   "Link not opened: {scheme} links are blocked in documents": "リンクを開きませんでした：文書内の {scheme} リンクはブロックされます",
   "The list changed while this dialog was open (another window, or an agent) — here it is as it is now; nothing was saved": "このダイアログを開いている間にリストが変更されました（別のウィンドウ、またはエージェント）—— 現在の内容を表示しています；何も保存されていません",
   "The list changed since this dialog opened — open it again to see it as it is now; nothing was saved": "このダイアログを開いた後にリストが変更されました —— もう一度開くと現在の内容が表示されます；何も保存されていません",
+  "This was changed somewhere else while this window was open, so nothing was saved.": "このウィンドウを開いている間に別の場所で変更されたため、保存されませんでした。",   // row B-acf4: the first sentence of the next one, alone
+  "This grant was taken back while the dialog was open, so nothing was saved.": "このダイアログを開いている間にこの許可は取り消されたため、保存していません。",   // row B-acf4 (主开发 r17698)
+  "Saved, but not for {names}: that was changed somewhere else meanwhile and stays as it is.": "保存しました。ただし {names} は、その間に別の場所で変更されたため、そのままです。",   // row B-acf4 (主开发 r17698)
+  "This was changed somewhere else while this window was open, so nothing was saved. The form now shows the current values. What you changed here is kept, with the current value next to it. Check it, then press Save again.": "このウィンドウを開いている間に別の場所で変更されたため、保存されませんでした。現在の内容を表示しています。ここで変更した項目はそのまま残り、その横に現在の内容を示しています。確認してから、もう一度保存を押してください。",   // row B-acf4 (主开发 r16986)
   "[cleared at the user's request]": "ユーザーの要請により消去済み",
   "Clear content…": "内容を消去…",
   "Clear content?": "この内容を消去しますか？",

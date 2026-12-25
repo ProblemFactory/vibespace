@@ -34,7 +34,8 @@ import GM from '../grant-model.js'; // PURE — row B-96a4: livingOf
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { valueWord, modelLabelWords } from './value-words.js'; // lane ui-language: an owner's act (key.mint …) in words (the walk's vault-grants-1)
 import { fetchJson, showToast, showConfirmDialog, createModalShell, createPopover } from './utils.js';
-import { SCOPES, ALL_PATHS, limitSetView, verbFamilies, grantOrder, EVERYONE_SUBJECT } from '../automation-keys.js'; // PURE: the closed table of verbs (their words); `/` = 「所有路径」; lane vault-key-row-compact: a limit's set in words, the verbs' families, the grants' order
+import { SCOPES, ALL_PATHS, normPath, limitSetView, verbFamilies, grantOrder, EVERYONE_SUBJECT } from '../automation-keys.js'; // PURE: the closed table of verbs (their words); `/` = 「所有路径」; lane vault-key-row-compact: a limit's set in words, the verbs' families, the grants' order
+import { laidOver, sameField, LIST_CHANGED } from '../list-stamp.js'; // PURE (row B-acf4): a form read again after a Save that was refused because its list was changed elsewhere
 import { BACKEND_META } from './agent-meta.js';
 import { enterSubmits } from './chat-enter-keys.js'; // an Enter that ends an IME composition never submits
 import { vaultWaitLine } from './vault-unlock.js'; // lane vault-slow-load: the audit says it is reading
@@ -47,6 +48,23 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const verbWord = (verb) => { const s = SCOPES.find((x) => x.verb === verb); return s ? t(s.label) : verb; };
 const whenText = (ms) => when(ms, { seconds: true });
 const failWords = (r) => (r && r.grantHalf ? r.error : t('Not done — {reason}', { reason: (r && (r.error || r.code)) || t('server unreachable') }));   // B-574d: which half stands is a sentence of its own (utils.js grantHalfWords)
+/** …of a Save of a form whose key or grant is not there any more, or stands otherwise and could not be read again (row B-acf4): in the person's language */
+const NOT_SAVED = () => t('This was changed somewhere else while this window was open, so nothing was saved.');
+const goneWords = (r) => (r && r.code === 'key_revoked' ? t('The key was revoked — mint a new one in the Vault window and grant it') : r && r.code === 'not_found' ? t('This grant was taken back while the dialog was open, so nothing was saved.') : r && r.code === LIST_CHANGED ? NOT_SAVED() : failWords(r));
+const CHANGED_WORDS = () => t('This was changed somewhere else while this window was open, so nothing was saved. The form now shows the current values. What you changed here is kept, with the current value next to it. Check it, then press Save again.');
+/** the line under a field's heading: what stands now, where the person's pick is another (主开发 r16986) */
+const nowLine = (words) => el('div', 'vw-ak-hint vw-ak-nowline', t('Now: {value}', { value: words }));
+/** ONE SAVE AT A TIME: pressed again while it is on its way (its answer, and the reading after a refusal), it is the same Save: two would carry one stamp, and the second be told that somebody changed the list */
+const oneSave = (act) => { let on = null; return () => (on = on || act().finally(() => { on = null; })); };
+/** The Save button's press. The second click of a double one is none: the form may have been drawn anew between the two, and nobody has read it yet */
+const pressed = (act) => (e) => { if (!(e && e.detail > 1)) act(); };
+/** the sentence at the form's head (hidden until a Save was refused) → { node, left(), say() }. `left`: the person closed the form before the refusal came (`live`: the shell's own word): said that nothing
+ *  was saved, and nothing is drawn. Said after a Save out of «You have unsaved changes», that sheet goes: it lies over the form that is to be read. The sentence takes the focus: an Enter still held, or
+ *  pressed twice, does not press Save again over what nobody has read */
+function changedLine(body, live) {
+  const node = el('div', 'vw-ak-changed'); node.setAttribute('role', 'alert'); node.tabIndex = -1; node.hidden = true;
+  return { node, left() { if (live()) return false; showToast(NOT_SAVED(), { type: 'error' }); return true; }, say() { node.textContent = CHANGED_WORDS(); node.hidden = false; body.scrollTop = 0; showToast(node.textContent, { type: 'error' }); body.parentNode?.querySelector('.dialog-unsaved-keep')?.click(); node.focus(); } };
+}
 const post = (url, body = {}) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const OPEN_VERB = 'conversations.open', RESUME_VERB = 'conversations.resume';
 /** The verbs a key's limits judge: an opening by all of them, a resume by its permission modes. */
@@ -82,13 +100,17 @@ const choiceWord = (r) => (r.value === 'default' ? t("The CLI's own setting") : 
 const modeWord = (mode, ch) => { if (mode === 'default') return t('its built-in default'); const r = choiceRows((ch && ch.permissionModes) || [], []).find((x) => x.value === mode); return r ? t(r.label) : mode; };
 const pickWord = (r, now, ch) => (r.value !== 'default' ? t(r.label) : now && now.mode ? t("The CLI's own setting (now {mode})", { mode: modeWord(now.mode, ch) }) : t("The CLI's own setting"));
 const nowTitle = (now) => (now.layer && now.layer.file ? t('Set in {file}', { file: now.layer.file }) : t('No settings file sets a permission mode — the CLI runs its built-in default'));
+/** one value of a limit, in words: the row's line and a form's «Now» line */
+const limitWords = (ch) => ({
+  accounts: (id) => (id === SUBSCRIPTION ? t("The CLI's own login") : ((ch.accounts || []).find((a) => a.id === id) || {}).name || id),
+  permissionModes: (v) => { const r = choiceRows(ch.permissionModes, [v]).find((x) => x.value === v); return r ? choiceWord(r) : v; },
+  models: (x) => (x === 'default' ? t("The CLI's own setting") : x), modes: (m) => (MODE_WORDS[m] ? MODE_WORDS[m]() : m), scopes: verbWord,
+});
 /** A key's limits in words (the row's ONE line), one part per field — names only: folders, account names, the table's
  *  words. Lane vault-key-row-compact: a set equal to everything the tables offer now says 任何 (PURE limitSetView — its
  *  names in the title), more than three picks say 「N 种」 (the names in the title); never the full enumeration. → [<span>]. */
 function limitsParts(limits, data) {
-  const ch = (data && data.limitChoices) || {};
-  const acct = (id) => (id === SUBSCRIPTION ? t("The CLI's own login") : ((ch.accounts || []).find((a) => a.id === id) || {}).name || id);
-  const perm = (v) => { const r = choiceRows(ch.permissionModes, [v]).find((x) => x.value === v); return r ? choiceWord(r) : v; };
+  const ch = (data && data.limitChoices) || {}, { accounts: acct, permissionModes: perm } = limitWords(ch);
   const tables = { accounts: [SUBSCRIPTION, ...(ch.accounts || []).map((a) => a.id)], permissionModes: choiceRows(ch.permissionModes, []).map((r) => r.value), models: choiceRows(ch.models, []).map((r) => r.value) };
   const part = (field, label, v, table, word) => {
     const w = limitSetView(v, table);
@@ -102,13 +124,14 @@ function limitsParts(limits, data) {
   folders.dataset.field = 'cwdRoots';
   return [
     folders, part('accounts', t('Accounts'), limits.accounts, tables.accounts, acct), part('permissionModes', t('Permission modes'), limits.permissionModes, tables.permissionModes, perm),
-    part('models', t('Models'), limits.models, tables.models, (x) => (x === 'default' ? t("The CLI's own setting") : x)), part('modes', t('Modes'), limits.modes, ['chat', 'terminal'], (m) => (MODE_WORDS[m] ? MODE_WORDS[m]() : m)),
+    part('models', t('Models'), limits.models, tables.models, limitWords(ch).models), part('modes', t('Modes'), limits.modes, ['chat', 'terminal'], limitWords(ch).modes),
   ];
 }
 
 /** THE LIMITS EDITOR (铸造… and 编辑…) → { node, value() }. `initial` null = a fresh mint: the editor starts from a fresh
  *  key's limits and NOTHING changes until the owner saves (a pre-limits key now reads as those same folderless limits). */
-function limitsEditor(initial, data, now = null) {
+function limitsEditor(initial, data, now = null, beside = {}) {   // beside: a field → its «Now» line (a form read again)
+  const sec = (field, words) => [el('div', 'vw-ak-sec', words), ...(beside[field] ? [beside[field]] : [])];
   const ch = (data && data.limitChoices) || { accounts: [], permissionModes: [], models: [] };
   const L = initial || FRESH_LIMITS;
   const box = el('div', 'vw-ak-limits');
@@ -175,7 +198,7 @@ function limitsEditor(initial, data, now = null) {
   };
   some.append(chips, here, dirs);
   syncSeg();
-  box.append(el('div', 'vw-ak-sec', t('Folders')), seg, some);
+  box.append(...sec('cwdRoots', t('Folders')), seg, some);
   go(roots[0] || '');
   // ACCOUNTS — any, or a multi-select of the roster (+ the CLI's own login); a fresh key has none until the owner picks
   const acctAny = limitPick('any', t('Any account'), L.accounts === 'any', 'vw-ak-pick vw-ak-acct-any');
@@ -186,7 +209,7 @@ function limitsEditor(initial, data, now = null) {
   const acctBoxes = acctRows.map((a) => { const p = limitPick(a.id, a.words, held.includes(a.id)); acctList.append(p.node); return p.cb; });
   const syncAcct = () => { acctList.hidden = acctAny.cb.checked; };
   acctAny.cb.onchange = syncAcct; syncAcct();
-  box.append(el('div', 'vw-ak-sec', t('Accounts')), acctAny.node, acctList);
+  box.append(...sec('accounts', t('Accounts')), acctAny.node, acctList);
   // PERMISSION MODES — checkboxes from the harness tables (default = the harness's own: the open names none)
   // a mode only some harnesses offer says whose it is (Codex's 只读 beside Claude's 规划模式); one every harness offers says nothing
   const permList = el('div', 'vw-ak-perms');
@@ -194,7 +217,7 @@ function limitsEditor(initial, data, now = null) {
   const whose = (r) => (r.backends.length && r.backends.length < permHarnesses.length ? ` · ${r.backends.map((b) => (BACKEND_META[b] && BACKEND_META[b].label) || b).join(', ')}` : '');
   const permBoxes = choiceRows(ch.permissionModes, L.permissionModes).map((r) => { const p = limitPick(r.value, pickWord(r, now, ch) + whose(r), (L.permissionModes || []).includes(r.value)); if (r.value === 'default' && now) { p.node.title = nowTitle(now); p.node.dataset.now = now.mode; } permList.append(p.node); return p.cb; });
   const permPart = el('div', 'vw-ak-permpart');   // (alone on the page while the key resumes and does not open: limitsFollowOpen)
-  permPart.append(el('div', 'vw-ak-sec', t('Permission modes')), permList,
+  permPart.append(...sec('permissionModes', t('Permission modes')), permList,
     el('div', 'vw-ak-hint', t("A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode you saved for it, else in the one it ran in, if that mode is ticked here.")));
   box.append(permPart);
   // MODELS — any, or chips: the harness tables' models + another id typed in
@@ -214,11 +237,11 @@ function limitsEditor(initial, data, now = null) {
   for (const r of choiceRows(ch.models, Array.isArray(L.models) ? L.models : [])) addModel(r, Array.isArray(L.models) && L.models.includes(r.value));
   const syncModel = () => { modelList.hidden = modelAny.cb.checked; };
   modelAny.cb.onchange = syncModel; syncModel();
-  box.append(el('div', 'vw-ak-sec', t('Models')), modelAny.node, modelList);
+  box.append(...sec('models', t('Models')), modelAny.node, modelList);
   // MODES — chat (a fresh key's) / terminal only when listed
   const modeList = el('div', 'vw-ak-modes');
-  const modeBoxes = ['chat', 'terminal'].map((m) => { const p = limitPick(m, MODE_WORDS[m](), (L.modes || []).includes(m)); modeList.append(p.node); return p.cb; });
-  box.append(el('div', 'vw-ak-sec', t('Modes')), modeList);
+  const modeBoxes = [...new Set(['chat', 'terminal', ...(L.modes || [])])].map((m) => { const p = limitPick(m, MODE_WORDS[m] ? MODE_WORDS[m]() : m, (L.modes || []).includes(m)); modeList.append(p.node); return p.cb; });
+  box.append(...sec('modes', t('Modes')), modeList);
   const checked = (list) => list.filter((b) => b.checked).map((b) => b.value);
   return {
     node: box,
@@ -231,7 +254,8 @@ function limitsEditor(initial, data, now = null) {
 function verbPicks(held = []) {
   const verbs = el('div', 'vw-ak-verbs');
   const boxes = [];
-  for (const s of SCOPES) {
+  // a verb the key holds that this page's table does not name (the page is older than the hub) has a box too: without one, a Save would take it away unsaid
+  for (const s of [...SCOPES, ...held.filter((v) => !SCOPES.some((x) => x.verb === v)).map((verb) => ({ verb, label: verb }))]) {
     const lab = el('label', 'vw-ak-pick');
     const cb = el('input');
     cb.type = 'checkbox'; cb.value = s.verb; cb.checked = held.includes(s.verb);
@@ -256,35 +280,67 @@ function limitsFollowOpen(boxes, limWrap) {
 export function showEditDialog(key, data, { refresh } = {}) {
   // lane dialog-unsaved-guard: a verb or a limit changed and not saved ⇒ ✕ / Esc / the backdrop asks
   // not the subject: data — the vault's catalog (the subjects and choices it offers), the same for every key
-  const { body, close, raised } = createModalShell({ id: 'vault-ak-edit', key: key.id, title: t('Edit "{name}"', { name: key.name }), dialogClass: 'vault-dialog-box vw-ak-dialog', escapeToClose: true,
+  const { body, close, raised, live } = createModalShell({ id: 'vault-ak-edit', key: key.id, title: t('Edit "{name}"', { name: key.name }), dialogClass: 'vault-dialog-box vw-ak-dialog', escapeToClose: true,
     unsaved: { isDirty: () => drawn() !== base, save: () => doSave() }, kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was
-  const vp = verbPicks(key.scopes);
-  body.append(el('div', 'vw-ak-sec', t('What it may do')), vp.node,
-    el('div', 'vw-ak-hint vw-ak-grant-hint', t('A verb you add works at once wherever this key is granted — a grant is for the key and a conversation, not for each verb; a verb you take away is refused from its next call.')));
-  const limWrap = el('div', 'vw-ak-limwrap');
-  if (!key.limits.cwdRoots.length) limWrap.append(el('div', 'vw-ak-hint vw-ak-first', t('This key has no folders yet — what you save here becomes its bounds. Until you set at least one folder, every conversation it would open is refused.')));
-  const ed = limitsEditor(key.limits, data, key.permissionNow === undefined ? ((data && data.limitChoices) || {}).permissionNow || null : key.permissionNow);   // q-049 M2: resolved for the key's first folder (null: not known there, and never the hub's own folder's in its place)
-  limWrap.append(el('div', 'vw-ak-sec', t('What the conversations it opens may use')), ed.node);
-  body.append(limWrap);
-  limitsFollowOpen(vp.boxes, limWrap);
-  const drawn = () => JSON.stringify([vp.boxes.filter((b) => b.checked).map((b) => b.value), ed.value()]);
-  const base = drawn();
+  const changed = changedLine(body, live), form = el('div', 'vw-ak-form');
+  body.append(changed.node, form);
+  // row B-acf4: the form is of the key AS IT WAS READ (`at`); a Save sends that key's stamp, and one the hub refuses because the key was changed elsewhere reads it again and draws anew
+  let at = key, vp = null, ed = null, base = '', openSeen = false;
+  const shape = (scopes, lim) => JSON.stringify([scopes.slice().sort(), Object.keys(lim).sort().map((f) => [f, !Array.isArray(lim[f]) ? lim[f] : f === 'cwdRoots' && lim[f].includes(ALL_PATHS) ? [ALL_PATHS] : lim[f].slice().sort()])]);
+  const ticked = () => vp.boxes.filter((b) => b.checked).map((b) => b.value), drawn = () => shape(ticked(), ed.value());
+  /** the limits a Save sends: those the person has had in sight since the form was drawn. Where the verb that opens was not ticked in it, that is the permission modes alone (limitsFollowOpen), and the
+   *  others go as they were read */
+  const limitsShown = () => (openSeen ? ed.value() : { ...at.limits, permissionModes: ed.value().permissionModes });
+  const draw = (scopes, limits, beside = {}) => {
+    vp = verbPicks(scopes);
+    form.replaceChildren(el('div', 'vw-ak-sec', t('What it may do')), ...(beside.scopes ? [beside.scopes] : []), vp.node,
+      el('div', 'vw-ak-hint vw-ak-grant-hint', t('A verb you add works at once wherever this key is granted — a grant is for the key and a conversation, not for each verb; a verb you take away is refused from its next call.')));
+    const limWrap = el('div', 'vw-ak-limwrap');
+    if (!at.limits.cwdRoots.length) limWrap.append(el('div', 'vw-ak-hint vw-ak-first', t('This key has no folders yet — what you save here becomes its bounds. Until you set at least one folder, every conversation it would open is refused.')));
+    ed = limitsEditor(limits, data, at.permissionNow === undefined ? ((data && data.limitChoices) || {}).permissionNow || null : at.permissionNow, beside);   // q-049 M2: resolved for the key's first folder (null: not known there, and never the hub's own folder's in its place)
+    limWrap.append(el('div', 'vw-ak-sec', t('What the conversations it opens may use')), ed.node);
+    form.append(limWrap);
+    limitsFollowOpen(vp.boxes, limWrap);
+    const opens = vp.boxes.find((b) => b.value === OPEN_VERB); openSeen = opens.checked; opens.addEventListener('change', () => { openSeen = openSeen || opens.checked; });
+  };
+  draw(key.scopes, key.limits); base = drawn();
+  /** Changed elsewhere → 'drawn': what stands, with the person's picks over it, tick by tick (PURE laidOver) · 'stands': what this form holds is what stands · null: the key is not there to be read */
+  const readAgain = async () => {
+    const l = await loadAutomation(), now = l && l.keys.find((k) => k.id === key.id && !k.revokedAt); if (!now) return null;
+    data = l;   // the names of what is new since
+    const one = (f, v) => (f !== 'cwdRoots' || !Array.isArray(v) ? v : v.includes(ALL_PATHS) ? ALL_PATHS : v.map((p) => normPath(p) || p));   // (a folder as the hub keeps it: typed with a `/` behind it, it is the same one)
+    const scopes = ticked(), sent = { scopes, ...(limited(scopes) ? limitsShown() : {}) }, read = { ...at.limits, scopes: at.scopes }, mine = { ...ed.value(), scopes }, stands = { ...now.limits, scopes: now.scopes };
+    if (Object.keys(sent).every((f) => sameField(one(f, sent[f]), one(f, stands[f])))) return 'stands';
+    if (changed.left()) return 'drawn';
+    const over = {}, beside = {}, words = limitWords((data && data.limitChoices) || {});
+    const saysNow = (f) => nowLine(f === 'cwdRoots' ? folderWords(stands[f]) : stands[f] === 'any' ? t('any') : stands[f].map(words[f]).join(', ') || t('none'));
+    for (const f of Object.keys(mine)) {
+      const o = laidOver(one(f, read[f]), one(f, mine[f]), one(f, stands[f])); over[f] = o.value === ALL_PATHS ? [ALL_PATHS] : o.value;
+      if (o.beside) beside[f] = saysNow(f);
+    }
+    // a limit changed here that the form does not show any more (its verb was taken away elsewhere): the verbs say what stands, so the person sees why. It stands here again when they tick that verb
+    if (!over.scopes.includes(OPEN_VERB) && Object.keys(beside).some((f) => f !== 'scopes' && !(f === 'permissionModes' && over.scopes.includes(RESUME_VERB)))) beside.scopes = beside.scopes || saysNow('scopes');
+    at = now; base = shape(now.scopes, now.limits); draw(over.scopes, { ...now.limits, ...over }, beside); changed.say();
+    return 'drawn';
+  };
   const f = el('div', 'dialog-footer');
   const cancel = el('button', 'btn-cancel', t('Cancel'));
   const save = el('button', 'btn-create vw-ak-edit-save', t('Save'));
   cancel.type = save.type = 'button';
   cancel.onclick = () => close();
-  const doSave = async () => {
-    const scopes = vp.boxes.filter((b) => b.checked).map((b) => b.value);
-    const r = await post(`/api/automation/keys/${encodeURIComponent(key.id)}/edit`, { scopes, ...(limited(scopes) ? { limits: ed.value() } : {}) });
-    if (!r || !r.ok) { showToast(failWords(r), { type: 'error' }); return false; }
+  const doSave = oneSave(async () => {
+    const scopes = ticked();
+    const r = await post(`/api/automation/keys/${encodeURIComponent(key.id)}/edit`, { scopes, ...(limited(scopes) ? { limits: limitsShown() } : {}), base: at.stamp });
+    const again = r && r.code === LIST_CHANGED ? await readAgain() : null;
+    if (again === 'drawn') return false;
+    if (again !== 'stands' && (!r || !r.ok)) { showToast(goneWords(r), { type: 'error' }); return false; }
     showToast(t('Saved'));
     close();
     refresh?.();
     return true;
-  };
-  save.onclick = () => { doSave(); };
+  });
+  save.onclick = pressed(doSave);
   f.append(cancel, save);
   body.parentNode.append(f);
 }
@@ -565,29 +621,43 @@ function reachRows(initial, data, { id }) {
 export function showReachDialog(key, g, data, { refresh } = {}) {
   // lane dialog-unsaved-guard: the reach changed and not saved ⇒ ✕ / Esc / the backdrop asks
   // not the subject: data — the vault's catalog (the subjects and choices it offers), the same for every key
-  const { body, close, raised } = createModalShell({ id: 'vault-ak-reach', key: `${key.id}:${g.subject}`, title: t('Reach of "{name}" for {subject}', { name: key.name, subject: subjectName(g.subject, data) }), dialogClass: 'vault-dialog-box vw-ak-dialog', escapeToClose: true,
+  const { body, close, raised, live } = createModalShell({ id: 'vault-ak-reach', key: `${key.id}:${g.subject}`, title: t('Reach of "{name}" for {subject}', { name: key.name, subject: subjectName(g.subject, data) }), dialogClass: 'vault-dialog-box vw-ak-dialog', escapeToClose: true,
     unsaved: { isDirty: () => JSON.stringify(rows.value()) !== base, save: () => doSave() }, kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was
   body.append(el('div', 'vw-ak-hint', t('Which other conversations that conversation may rename, end or archive with this key. What it opened and itself are always within reach.')));
-  const rows = reachRows(g.reach, data, { id: g.id });
-  body.append(rows.node);
-  const base = JSON.stringify(rows.value());
+  const changed = changedLine(body, live), form = el('div', 'vw-ak-form');
+  body.prepend(changed.node); body.append(form);
+  let at = g, rows = null, base = '';   // row B-acf4: the grant as this form read it
+  const draw = (reach, beside = null) => { rows = reachRows(reach, data, { id: g.id }); form.replaceChildren(...(beside ? [beside] : []), rows.node); };
+  draw(g.reach); base = JSON.stringify(rows.value());
+  const readAgain = async () => {
+    const l = await loadAutomation(), k = l && l.keys.find((x) => x.id === key.id && !x.revokedAt), now = k && k.grants.find((x) => x.id === g.id); if (!now) return null;
+    data = l;
+    const one = (r) => (kindOf(r) === 'groups' ? groupsOf(r) : kindOf(r)), mine = rows.value(), o = laidOver(one(at.reach), mine === null ? [] : one(mine), one(now.reach)), whole = (v) => (Array.isArray(v) ? { taskGroups: v } : v);
+    if (mine !== null && sameField(one(mine), one(now.reach))) return 'stands';
+    if (changed.left()) return 'drawn';
+    at = now; draw(now.reach); base = JSON.stringify(rows.value());
+    draw(whole(o.value), o.beside ? nowLine(kindOf(now.reach) === 'groups' ? groupsOf(now.reach).map((id) => subjectName(`group:${id}`, data)).join(', ') : reachWord(kindOf(now.reach))) : null); changed.say();
+    return 'drawn';
+  };
   const f = el('div', 'dialog-footer');
   const cancel = el('button', 'btn-cancel', t('Cancel'));
   const save = el('button', 'btn-create vw-ak-reach-save', t('Save'));
   cancel.type = save.type = 'button';
   cancel.onclick = () => close();
-  const doSave = async () => {
+  const doSave = oneSave(async () => {
     const v = rows.value();
     if (v === null) { showToast(t('Pick at least one Task Group'), { type: 'error' }); return false; }
-    const r = await post(`/api/automation/grants/${encodeURIComponent(g.id)}/reach`, { reach: v });
-    if (!r || !r.ok) { showToast(failWords(r), { type: 'error' }); return false; }
+    const r = await post(`/api/automation/grants/${encodeURIComponent(g.id)}/reach`, { reach: v, base: at.stamp });
+    const again = r && r.code === LIST_CHANGED ? await readAgain() : null;
+    if (again === 'drawn') return false;
+    if (again !== 'stands' && (!r || !r.ok)) { showToast(goneWords(r), { type: 'error' }); return false; }
     showToast(t('Saved'));
     close();
     refresh?.();
     return true;
-  };
-  save.onclick = () => { doSave(); };
+  });
+  save.onclick = pressed(doSave);
   f.append(cancel, save);
   body.parentNode.append(f);
 }
@@ -753,7 +823,7 @@ export function showGrantPicker(key, data, { refresh } = {}) {
   const save = el('button', 'btn-create vw-ak-save', t('Save'));
   cancel.type = save.type = 'button';
   cancel.onclick = () => close();
-  const doSave = async () => {
+  const doSave = oneSave(async () => {
     const sel = new Set(picker.selected());
     const add = canon([...sel].filter((k) => !had.has(k)));
     const drop = [...had.keys()].filter((k) => !sel.has(k)).map((k) => had.get(k));
@@ -773,21 +843,32 @@ export function showGrantPicker(key, data, { refresh } = {}) {
     // r2: only when the save changes NOTHING but the reach; a removal or a «除了» edit goes through and says the reach was not used
     const reachUnused = !add.length && JSON.stringify(reach) !== JSON.stringify('opened');
     if (reachUnused && !drop.length && !exceptOn.length) { showToast(t('This reach is for the grants you add — pick whom to grant the key to (All agents is the first row), or change an existing grant\'s reach on its chip'), { type: 'error' }); return false; }
-    let bad = null;
+    let bad = null, went = 0;
+    // row B-acf4: a grant that was changed elsewhere meanwhile stands as it was made there. It is named, beside what did go in; anything else that failed is said before it. (`except_unnamed`: somebody was
+    // left out of it there. This form names each one it lets in again, so the hub can only miss the name of one it never read)
+    const stayed = new Set(), elsewhere = (r) => !!r && (r.code === LIST_CHANGED || r.code === 'not_found' || r.code === 'except_unnamed'), say = (r, subject) => { if (r && r.ok) went++; else if (elsewhere(r)) stayed.add(subject); else bad = r || {}; };
     // the chain's cure (C): a grant this Save adds carries «仅本组» (its subjects); a kept grant's flip is ONE call
     const swK = typeof picker.onlyKeys === 'function' ? picker.onlyKeys() : null, onlyNow = new Set(Array.isArray(swK) ? swK : []);   // a switch it cannot read says nothing (kept)
-    if (add.length) for (const l of lists) { const r = await post(`/api/automation/keys/${encodeURIComponent(key.id)}/grants`, { subjects: l.subjects, reach, except: l.except, ...(Array.isArray(swK) ? { only: l.subjects.filter((s) => onlyNow.has(s)) } : {}) }); if (!r || !r.ok) bad = r || {}; }
-    if (Array.isArray(swK)) for (const g of always) if (/^group:/.test(g.subject) && !drop.includes(g.id) && (g.only === true) !== onlyNow.has(g.subject)) { const r = await post(`/api/automation/grants/${encodeURIComponent(g.id)}/only`, { only: onlyNow.has(g.subject) }); if (!r || !r.ok) bad = r || {}; }
-    for (const gid of drop) { const r = await fetchJson(`/api/automation/grants/${encodeURIComponent(gid)}`, { method: 'DELETE' }); if (!r || !r.ok) bad = r || {}; }
-    for (const g of exceptOn) {   // lane held-except-doors: this grant's 除了 — what it loses NAMED (r4: per grant)
-      const r = await post(`/api/automation/grants/${encodeURIComponent(g.id)}/except`, { except: g.next, ...(g.removeExcept.length ? { removeExcept: g.removeExcept } : {}) }); if (!r || !r.ok) bad = r || {};
+    if (add.length) for (const l of lists) { const r = await post(`/api/automation/keys/${encodeURIComponent(key.id)}/grants`, { subjects: l.subjects, reach, except: l.except, ...(Array.isArray(swK) ? { only: l.subjects.filter((s) => onlyNow.has(s)) } : {}) }); if (!r || !r.ok) { bad = r || {}; continue; } const made = new Set((r.added || []).map((g) => g.subject)); went += made.size; for (const s of l.subjects) if (!made.has(s)) stayed.add(s); }   // one of them was granted elsewhere meanwhile: that grant stands as it was made there, not with this reach and this «except»
+    if (Array.isArray(swK)) for (const g of always) if (/^group:/.test(g.subject) && !drop.includes(g.id) && (g.only === true) !== onlyNow.has(g.subject)) { const r = await post(`/api/automation/grants/${encodeURIComponent(g.id)}/only`, { only: onlyNow.has(g.subject), base: g.stamp }); say(r, g.subject); }
+    const gone = [];
+    for (const g of always) if (drop.includes(g.id)) { const r = await fetchJson(`/api/automation/grants/${encodeURIComponent(g.id)}`, { method: 'DELETE' }); if (r && r.code === 'not_found') gone.push(g.subject); else say(r, g.subject); }
+    if (gone.length) {   // taken back elsewhere meanwhile: gone, as asked, unless it was given there again since, which is another grant
+      const l = await loadAutomation(), k = l && l.keys.find((x) => x.id === key.id);
+      for (const s of gone) if (!l || (k && k.grants.some((g) => g.subject === s && g.mode === 'always'))) stayed.add(s); else went++;
     }
-    if (bad) showToast(failWords(bad), { type: 'error' }); else showToast(reachUnused ? t('Saved — the reach you picked was not used: it is for the grants a save adds; change an existing grant\'s reach on its chip') : t('Saved'));
+    for (const g of exceptOn) if (!stayed.has(g.subject)) {   // lane held-except-doors: this grant's 除了 — what it loses NAMED (r4: per grant); one that is told to stay as it is stays so whole
+      const r = await post(`/api/automation/grants/${encodeURIComponent(g.id)}/except`, { except: g.next, ...(g.removeExcept.length ? { removeExcept: g.removeExcept } : {}) }); say(r, g.subject);
+    }
+    const names = [...stayed].map((s) => subjectName(s, data)), two = names.slice(0, 2).join(', ');
+    if (bad) showToast(goneWords(bad), { type: 'error' });
+    else if (names.length) showToast(went ? t('Saved, but not for {names}: that was changed somewhere else meanwhile and stays as it is.', { names: names.length > 2 ? t('{shown} and {n} more', { shown: two, n: names.length - 2 }) : two }) : NOT_SAVED(), { type: 'error' });
+    else showToast(reachUnused ? t('Saved — the reach you picked was not used: it is for the grants a save adds; change an existing grant\'s reach on its chip') : t('Saved'));
     close();
     refresh?.();
     return true;
-  };
-  save.onclick = () => { doSave(); };
+  });
+  save.onclick = pressed(doSave);
   f.append(cancel, save);
   body.parentNode.append(f);
 }

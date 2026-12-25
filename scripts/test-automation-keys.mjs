@@ -216,7 +216,7 @@ console.log('⑤ mintPlan — a value for the vault, a digest for the record, ne
   ok(p2.value !== p.value && p2.record.id !== p.record.id, 'two keys never share a value or an id');
   ok(A.mintPlan({ name: '', scopes: ['conversations.rename'], randomBytes: crypto.randomBytes, sha256 }).code === 'bad_args' && A.mintPlan({ name: 'x', scopes: [], randomBytes: crypto.randomBytes, sha256 }).code === 'bad_args' && A.mintPlan({ name: 'x', scopes: ['files.delete'], randomBytes: crypto.randomBytes, sha256 }).code === 'bad_args', 'no name, no verb, a verb outside the table: refused by name');
   let threw = false; try { A.mintPlan({ name: 'x', scopes: ['conversations.rename'] }); } catch { threw = true; }
-  ok(gateOf(threw) && !/require\((?!'\.\/(?:grant-model|model-providers|task-membership)\.js'\))/.test(SRC), 'the randomness and the hash are INJECTED — the module imports only the PURE grant model (lane grants-unify), the PURE model-providers.js, the one rule for a model\'s name (r15085), and the PURE reader of a session\'s key (task-membership conversationOf); the Vault window bundles the four');
+  ok(gateOf(threw) && !/require\((?!'\.\/(?:grant-model|model-providers|task-membership|list-stamp)\.js'\))/.test(SRC), 'the randomness and the hash are INJECTED — the module imports only the PURE grant model (lane grants-unify), the PURE model-providers.js, the one rule for a model\'s name (r15085), the PURE reader of a session\'s key (task-membership conversationOf) and the PURE stamp of a list (list-stamp, row B-acf4); the Vault window bundles the five');
   void logs;
 }
 
@@ -236,6 +236,8 @@ const { PW, CHEAP, mkWorld, caller } = keysWorld({ dir: TMP, now: NOW });
 const cards = (w) => (w.userTodos.snapshot().open || []).filter((i) => i.action && i.action.type === 'automation-ask');
 const cardSoon = async (w, max = 100) => { for (let i = 0; i < max && !cards(w).length; i++) await new Promise((r) => setTimeout(r, 10)); return cards(w); };   // 2.369.359: an open's pre-judge reads the folder's real path OFF the thread; its card lands after that I/O — a leg waits for the card it reads, bounded
 const auditOf = (w) => { try { return fs.readFileSync(path.join(w.dir, A.AUDIT_FILE), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+// what a page read, handed back with its Save (row B-acf4): of a key, of a grant
+const keyRead = (e, id) => ({ base: (e.list().keys.find((k) => k.id === id) || {}).stamp }), grantRead = (e, id) => ({ base: (e.list().keys.flatMap((k) => k.grants).find((g) => g.id === id) || {}).stamp });
 const hitsIn = (dir, needles) => { const out = []; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else { const b = fs.readFileSync(p); const s = b.toString('latin1'); for (const n of needles) for (const form of [n, Buffer.from(n).toString('hex'), Buffer.from(n).toString('base64')]) if (s.includes(form)) out.push(path.relative(dir, p)); } } }; walk(dir); return [...new Set(out)]; };
 {
   const w = await mkWorld('engine');
@@ -684,7 +686,7 @@ const grantsOf = (w) => JSON.parse(fs.readFileSync(path.join(w.dir, A.STORE_FILE
   // the limits edited while a card waits ⇒ judged again after the answer
   const p6 = e.use({ caller: caller({ conversationId: 'conv-6', sessionKey: 'claude:conv-6' }), verb: 'conversations.open', args: { cwd: IN }, want: k.key.id });
   const c6 = await cardSoon(w);
-  const narrowed = e.setLimits(k.key.id, { ...LIM_OPEN, cwdRoots: [LOUT] }, { by: 'user' });
+  const narrowed = e.setLimits(k.key.id, { ...LIM_OPEN, cwdRoots: [LOUT] }, { by: 'user', ...keyRead(e, k.key.id) });
   if (c6.length) e.answer(c6[0].action.askId, { answer: 'always' });
   const r6 = await p6;
   ok(c6.length === 1 && gateOf(narrowed.ok) && r6.code === 'cwd_outside_roots' && rig.calls.length === before, 'the owner narrows the folders WHILE the card waits, then answers Always ⇒ the open is judged by the limits as they stand now: refused, nothing spawned', { cards: c6.length, narrowed: narrowed.ok, r6 });
@@ -734,7 +736,7 @@ const grantsOf = (w) => JSON.parse(fs.readFileSync(path.join(w.dir, A.STORE_FILE
   ok(gateOf(freshLimits) && freshLimits.cwdRoots.length === 0 && freshLimits.permissionModes[0] === 'default' && freshLimits.models === 'any', 'q-049 M1: a record with no `limits` field reads as a FRESH key — no folders (the window flags it 「Limits not set」), not null', freshLimits);
   const r = await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: '/', permission: 'bypassPermissions', mode: 'terminal' } });
   ok(r.code === 'cwd_outside_roots' && !rig.calls.some((c) => c[0] === 'spawn'), 'q-049 M1 (fail CLOSED): a key minted before limits now REFUSES `/` — no folders set, nothing spawned (2.369.323 opened it)', { r: r.ok || r.code, calls: rig.calls.map((c) => c[0]) });
-  const set = e.setLimits(m.key.id, LIM_OPEN);
+  const set = e.setLimits(m.key.id, LIM_OPEN, keyRead(e, m.key.id));
   const r2in = await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN } });
   const r2out = await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: '/' } });
   ok(gateOf(set.ok) && gateOf(set.key.limits) && gateOf(r2in.ok) && r2out.code === 'cwd_outside_roots', 'the owner\'s first edit sets them ⇒ from then on judged: inside the folder opens, `/` still refused', { r2in: r2in.ok || r2in.code, r2out: r2out.code });
@@ -1146,7 +1148,7 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     e.mint({ name: 'second', scopes: ['conversations.rename'] }); look('mint');
     const u = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' }, want: K.key.id }); look('use');
     const ed = e.edit(K.key.id, { scopes: ['conversations.rename'] }); look('edit');
-    const sl = e.setLimits(K.key.id, LIM_OPEN); look('limits');
+    const sl = e.setLimits(K.key.id, LIM_OPEN, keyRead(e, K.key.id)); look('limits');
     e.grant(K.key.id, ['session:conv-2']); look('grant');
     const keptEvery = steps.every(({ d }) => JSON.stringify(d.keys[0]) === planted.badKey && d.grants.some((g) => JSON.stringify(g) === planted.badGrant) && d.grants.some((g) => JSON.stringify(g) === planted.badKeysGrant)
       && JSON.stringify(d.opened[0]) === planted.badOpened && d.opened.some((o) => o.webuiId === 'w-later' && o.laterNote === 'kept') && d.later && d.later.form === 2
@@ -1671,7 +1673,7 @@ console.log('⑬ THE DOORS — mint with limits, 边界… (a person\'s), 审计
   const asAgent = await go('POST', `/api/automation/keys/${id}/limits`, { headers: { ...page, Authorization: 'Bearer vsst_lim' }, body: { limits: { ...LIM_OPEN, cwdRoots: ['/'] } } });
   const auditAgent = await go('GET', `/api/automation/keys/${id}/audit`, { headers: { Authorization: 'Bearer vsst_lim' } });
   ok(asAgent.status === 403 && asAgent.body.code === 'human_only' && auditAgent.body.code === 'human_only', '边界… and 审计… refuse an agent\'s token (human_only) — an agent never widens its own key');
-  const edit = await go('POST', `/api/automation/keys/${id}/limits`, { headers: page, body: { limits: { ...LIM_OPEN, cwdRoots: [LROOT, LOUT] } } });
+  const edit = await go('POST', `/api/automation/keys/${id}/limits`, { headers: page, body: { limits: { ...LIM_OPEN, cwdRoots: [LROOT, LOUT] }, ...keyRead(w.engine, id) } });
   ok(edit.status === 200 && edit.body.key.limits.cwdRoots.length === 2, 'a person edits them (边界…)', edit.body);
   const au = await go('GET', `/api/automation/keys/${id}/audit`, { headers: page });
   const refusedLine = au.body.lines && au.body.lines.find((l) => l.verb === 'conversations.open');
@@ -1685,9 +1687,9 @@ console.log('⑭ THE WINDOW + THE CLI (text pins) — the 「未设边界」 chi
   const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const va = read('src/lib/vault-automation.js');
   ok(verdictOf(/if \(!key\.limits\.cwdRoots\.length\) \{\n\s+const chip = el\('span', 'vw-ak-unbounded', t\('Limits not set'\)\);/.test(va)), 'THE CHIP (q-049 M1): an open key with no folders draws 「Limits not set」 (vw-ak-unbounded) — a pre-limits key reads as folderless and refuses every open');
-  ok(gateOf(/const editB = el\('button', 'vw-btn vw-ak-edit', t\('Edit…'\)\);/.test(va)) && gateOf(/const syncLim = \(\) => \{ limWrap\.hidden = !on\(OPEN_VERB\) && !on\(RESUME_VERB\); limWrap\.classList\.toggle\('vw-ak-modes-only', !on\(OPEN_VERB\)\); \};/.test(va)) && gateOf(/\.vw-ak-modes-only \.vw-ak-limits > :not\(\.vw-ak-permpart\) \{ display: none; \}/.test(read('public/style.css'))) && gateOf(/const \{ node: verbs, boxes \} = verbPicks\(\[\]\);/.test(va)) && gateOf(/const vp = verbPicks\(key\.scopes\);/.test(va)) && gateOf(/limitsFollowOpen\(boxes, limWrap\);/.test(va)) && verdictOf(/limitsFollowOpen\(vp\.boxes, limWrap\);/.test(va)),
+  ok(gateOf(/const editB = el\('button', 'vw-btn vw-ak-edit', t\('Edit…'\)\);/.test(va)) && gateOf(/const syncLim = \(\) => \{ limWrap\.hidden = !on\(OPEN_VERB\) && !on\(RESUME_VERB\); limWrap\.classList\.toggle\('vw-ak-modes-only', !on\(OPEN_VERB\)\); \};/.test(va)) && gateOf(/\.vw-ak-modes-only \.vw-ak-limits > :not\(\.vw-ak-permpart\) \{ display: none; \}/.test(read('public/style.css'))) && gateOf(/const \{ node: verbs, boxes \} = verbPicks\(\[\]\);/.test(va)) && gateOf(/\n    vp = verbPicks\(scopes\);/.test(va)) && gateOf(/\n  draw\(key\.scopes, key\.limits\); base = drawn\(\);/.test(va)) && gateOf(/limitsFollowOpen\(boxes, limWrap\);/.test(va)) && verdictOf(/limitsFollowOpen\(vp\.boxes, limWrap\);/.test(va)),
     'lane key-folder-picker-all: 编辑… on EVERY key; 铸造… and 编辑… draw the SAME verb checkboxes (verbPicks — the key\'s own ticked) and show the limits only while 开一个对话 is ticked (absent, never greyed), the permission modes alone while only 恢复一个对话 is (r16199: a resume is judged by them)');
-  ok(gateOf(/const r = await post\(`\/api\/automation\/keys\/\$\{encodeURIComponent\(key\.id\)\}\/edit`, \{ scopes, \.\.\.\(limited\(scopes\) \? \{ limits: ed\.value\(\) \} : \{\}\) \}\);/.test(va)) && gateOf(/const limited = \(scopes\) => scopes\.includes\(OPEN_VERB\) \|\| scopes\.includes\(RESUME_VERB\);/.test(va)) && gateOf(/value: \(\) => \(\{ cwdRoots: allPick\.rb\.checked \? \[ALL_PATHS\] : roots\.slice\(\),/.test(va)) && verdictOf(/if \(\/\^\\\/\+\$\/\.test\(p\)\) \{ allPick\.rb\.checked = true; syncSeg\(\); return; \}/.test(va)),
+  ok(gateOf(/const r = await post\(`\/api\/automation\/keys\/\$\{encodeURIComponent\(key\.id\)\}\/edit`, \{ scopes, \.\.\.\(limited\(scopes\) \? \{ limits: limitsShown\(\) \} : \{\}\), base: at\.stamp \}\);/.test(va)) && gateOf(/const limitsShown = \(\) => \(openSeen \? ed\.value\(\) : \{ \.\.\.at\.limits, permissionModes: ed\.value\(\)\.permissionModes \}\);/.test(va)) && gateOf(/const limited = \(scopes\) => scopes\.includes\(OPEN_VERB\) \|\| scopes\.includes\(RESUME_VERB\);/.test(va)) && gateOf(/value: \(\) => \(\{ cwdRoots: allPick\.rb\.checked \? \[ALL_PATHS\] : roots\.slice\(\),/.test(va)) && verdictOf(/if \(\/\^\\\/\+\$\/\.test\(p\)\) \{ allPick\.rb\.checked = true; syncSeg\(\); return; \}/.test(va)),
     '编辑… saves the verbs (+ the limits while it opens) through the edit door; 「所有路径」 writes exactly [\'/\'] — and adding `/` in the browser IS 「所有路径」, never a bare-slash chip');
   ok(!/\.disabled\s*=|setAttribute\('disabled'/.test(va), 'no control in the automation section is ever disabled (the owner\'s rule: no greyed controls)');
   const zhSrc = read('src/lib/i18n-zh.js'), jaSrc = read('src/lib/i18n-ja.js');
@@ -1696,7 +1698,7 @@ console.log('⑭ THE WINDOW + THE CLI (text pins) — the 「未设边界」 chi
     && gateOf(jaSrc.includes('"All paths": "すべてのパス"')) && gateOf(jaSrc.includes('"Add this folder and its subfolders": "このフォルダーとそのサブフォルダーを追加"')) && gateOf(jaSrc.includes('"and its subfolders": "とそのサブフォルダー"')) && verdictOf(zhSrc.includes('"The key\'s folders: all paths — any folder on this VibeSpace.": "这把 key 的文件夹：所有路径——这台 VibeSpace 上的任何文件夹。"')),
     'zh 「所有路径」 / 「只有这些文件夹（含子文件夹）」 / 「加入这个文件夹及其子文件夹」 / 「及子文件夹」 (its title: 这台 VibeSpace 上的任何文件夹，包括你的主目录), the card\'s 「所有路径」 line · ja the same');
   // lane automation-open-permission-resolve (q-049 M2): the picker's `default` row says what the CLI's own setting IS now
-  ok(gateOf(/const pickWord = \(r, now, ch\) => \(r\.value !== 'default' \? t\(r\.label\) : now && now\.mode \? t\("The CLI's own setting \(now \{mode\}\)", \{ mode: modeWord\(now\.mode, ch\) \}\) : t\("The CLI's own setting"\)\);/.test(va)) && gateOf(/limitsEditor\(key\.limits, data, key\.permissionNow === undefined \? \(\(data && data\.limitChoices\) \|\| \{\}\)\.permissionNow \|\| null : key\.permissionNow\)/.test(va)) && verdictOf(/limitsEditor\(null, data, \(\(data && data\.limitChoices\) \|\| \{\}\)\.permissionNow \|\| null\)/.test(va)),
+  ok(gateOf(/const pickWord = \(r, now, ch\) => \(r\.value !== 'default' \? t\(r\.label\) : now && now\.mode \? t\("The CLI's own setting \(now \{mode\}\)", \{ mode: modeWord\(now\.mode, ch\) \}\) : t\("The CLI's own setting"\)\);/.test(va)) && gateOf(/limitsEditor\(limits, data, at\.permissionNow === undefined \? \(\(data && data\.limitChoices\) \|\| \{\}\)\.permissionNow \|\| null : at\.permissionNow, beside\)/.test(va)) && verdictOf(/limitsEditor\(null, data, \(\(data && data\.limitChoices\) \|\| \{\}\)\.permissionNow \|\| null\)/.test(va)),
     'THE PICKER (q-049 M2): its `default` row says 「CLI 自己的设置（现在是 X）」 — 边界… from the key\'s own resolution, 铸造… from the hub\'s folder; the plain words when the hub cannot say');
   ok(gateOf(zhSrc.includes('"The CLI\'s own setting (now {mode})": "CLI 自己的设置（现在是 {mode}）"')) && gateOf(jaSrc.includes('"The CLI\'s own setting (now {mode})": "CLI 自身の設定（現在は {mode}）"')) && gateOf(zhSrc.includes('"its built-in default": "内置默认"')) && gateOf(jaSrc.includes('"its built-in default": "組み込みの既定"')) && gateOf(zhSrc.includes('"This call would open \\"{name}\\" in {cwd}.": "这次调用会在 {cwd} 开一个叫「{name}」的对话。"')) && gateOf(jaSrc.includes('"This call would open \\"{name}\\" in {cwd}.": "この呼び出しは {cwd} に「{name}」という対話を開きます。"')) && gateOf(zhSrc.includes('"This call would open a conversation in {cwd}."')) && verdictOf(jaSrc.includes('"This call would open a conversation in {cwd}."')),
     'zh / ja: 「CLI 自己的设置（现在是 X）」, 「内置默认」, the card\'s open line (named and unnamed)');
@@ -1844,7 +1846,7 @@ console.log('⑰ THE OPENER\'S LIFECYCLE on the real engine — the store\'s ope
   const g5 = engine2.list().keys.find((k) => k.id === m2.key.id).grants[0];
   ok(gateOf(g5) && g5.reach === 'opened', 'a grant row carries its reach (opened by default — the list says so)');
   ok(engine2.setReach(g5.id, 'everything').code === 'bad_args' && engine2.setReach('ag-000000000000', 'instance').code === 'not_found', 'setReach refuses an unknown reach by name (bad_args) and an unknown grant (not_found)');
-  const sr = engine2.setReach(g5.id, 'instance', { by: 'user' });
+  const sr = engine2.setReach(g5.id, 'instance', { by: 'user', ...grantRead(engine2, g5.id) });
   ok(gateOf(sr.ok) && sr.grant.reach === 'instance' && storeOf(w.dir).rowsFor('automation-key-reach', g5.id)[0].to[0].kind === 'everyone', 'the window\'s reach chip: the grant row\'s reach written to the store (lane grants-unify: its reach row of the ONE grants store — the same write the card makes)');
   sessions.set('sess-5-9', { name: 'old road', backend: 'claude', backendSessionId: 'stranger-5', mode: 'chat' });   // a conversation the OLD road opened: nobody's opened row, no grant
   const y = await engine2.use({ caller: C5(), verb: 'conversations.status', args: { target: 'stranger-5' }, want: 'other5' });
@@ -1905,12 +1907,12 @@ console.log('⑩ wiring pins');
   ok(gateOf(/rename: \(data\) => ConversationOps\.renameSession\(\{ activeSessions, setCustomName, writeSessionMeta, readSessionMeta, broadcastActiveSessions, getSessionKey \}, data\),/.test(ws)) && gateOf(/convOps\.renameConversation\(data, data\.name, byOfWs\(ws\)\);[^\n]*\n\s+break;/.test(ws)) && gateOf(/ConversationOps\.provide\(convOpsOwn\);/.test(ws)) && !/const trimmedName/.test(ws), 'the ws rename case calls THE function (its body lives in conversation-ops.js only — lane automation-verbs: through the renameConversation seam) and hands it to the automation door');
   ok(gateOf(/openFacts: \{ defaults: \(backend\) => require\('\.\/conversation-ops\.js'\)\.openDefaults\(backend, \{ accounts: getAccounts\(\), \.\.\.automationSettings \}\),\n[^\n]*\n\s+permissionDefault: \(cwd, backend\) => require\('\.\/permission-rules\.js'\)\.resolveDefaultMode\(\{ backend, cwd \}\),\n[^\n]*\n\s+permissionReally: [^\n]*,\n[^\n]*\n\s+realpathAsync: async \(p\) => \{ const sf = app\.locals && app\.locals\.safeFs; if \(!sf\) throw Object\.assign\(new Error\('the SafeFs pool is not up'\), \{ code: 'safefs_down' \}\); const r = await sf\.call\('realpath', \{ path: p \}, \{ timeoutMs: 8000 \}\);[^\n]*\} \}\);/.test(wire)) && gateOf(/limitChoices: \(\) => require\('\.\/conversation-ops\.js'\)\.limitChoices\(\{ accounts: getAccounts\(\) \}\)/.test(wire)) && verdictOf(/permissionNow: \(cwd\) => require\('\.\/permission-rules\.js'\)\.resolveDefaultMode\(\{ backend: 'claude', cwd: cwd \|\| process\.cwd\(\) \}\)/.test(wire)),
     'lane automation-open-limits wiring: the engine judges over the account store\'s default + the instance\'s default model; the doors hand the pickers\' choices; q-049 M2: the engine resolves the CLI\'s own permission mode through src/server/permission-rules.js (the PURE module requires nothing); 2.369.359: the folder judge\'s real paths come from the SafeFs worker (realpathAsync, 8 s), never a sync realpath on the loop, the list door the picker\'s 「现在是 X」');
-  ok(!/require\((?!'\.\/(?:grant-model|model-providers|task-membership)\.js'\))/.test(fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8')) && !/permission-rules/.test(fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8').replace(/src\/server\/permission-rules\.js resolveDefaultMode|src\/permission-rules\.js claudeDefaultMode/g, '')), 'the resolver is PASSED IN: src/automation-keys.js requires no resolver (its three imports are the PURE grant model, the PURE model-providers.js, r15085, and the PURE task-membership.js) and names permission-rules only in its comments');
+  ok(!/require\((?!'\.\/(?:grant-model|model-providers|task-membership|list-stamp)\.js'\))/.test(fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8')) && !/permission-rules/.test(fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8').replace(/src\/server\/permission-rules\.js resolveDefaultMode|src\/permission-rules\.js claudeDefaultMode/g, '')), 'the resolver is PASSED IN: src/automation-keys.js requires no resolver (its four imports are the PURE grant model, the PURE model-providers.js, r15085, the PURE task-membership.js and the PURE list-stamp.js) and names permission-rules only in its comments');
   ok(gateOf(/require\('\.\/automation-engine\.js'\)\.create\(\{ dataDir: path\.join\(rootDir, 'data'\), vault, userTodos,/.test(wire)) && gateOf(/registerAutomationRoutes\(app, \{ engine: automation,/.test(wire)) && verdictOf(/automation: \(\) => automation,/.test(wire)), 'the hub wires the engine (the vault, For you), its doors, and its rows in the Vault window');
   ok(gateOf(VE.isSecretName('apikey:ak-000000000001')) && gateOf(R('src/vault.js').SECRETS_AT_REST.some((r) => r.entry === 'apikey:<key id>')) && gateOf(R('src/vault-inventory.js').GROUP_IDS.includes('automation')) && verdictOf(R('src/vault-inventory.js').revealableOf('automation', 'apikey:ak-000000000001')),
     'the vault: apikey:<id> is a secret entry, SECRETS_AT_REST names it, the window lists «Automation keys» (revealable — only to hand to an outside party)');
   const routes = read('src/routes/automation.js');
-  ok(!/app\.(post|delete|put|patch)\('\/api\/agent\/automation\/[^']*grant/.test(routes) && (routes.match(/app\.(get|post|delete)\('\/api\/automation\//g) || []).length === 13 && (routes.match(/person\(/g) || []).length >= 13 && gateOf(/app\.post\('\/api\/automation\/grants\/:grantId\/except', person\(/.test(routes)) && gateOf(/app\.post\('\/api\/automation\/grants\/:grantId\/only', person\(/.test(routes)) && gateOf(/app\.post\('\/api\/automation\/keys\/:id\/prune-ended', person\(\(req\) => engine\.pruneEnded\(String\(req\.params\.id\), liveOf\(subjects\(\)\), \{ by: byOf\(req\) \}\)\)\);/.test(routes)) && gateOf(/app\.post\('\/api\/automation\/grants\/:grantId\/reach', person\(/.test(routes)) && verdictOf(/app\.post\('\/api\/automation\/keys\/:id\/edit', person\(\(req\) => engine\.edit\(String\(req\.params\.id\), \{ scopes: body\(req\)\.scopes, limits: body\(req\)\.limits \}, \{ by: byOf\(req\) \}\)\)\);/.test(routes)),
+  ok(!/app\.(post|delete|put|patch)\('\/api\/agent\/automation\/[^']*grant/.test(routes) && (routes.match(/app\.(get|post|delete)\('\/api\/automation\//g) || []).length === 13 && (routes.match(/person\(/g) || []).length >= 13 && gateOf(/app\.post\('\/api\/automation\/grants\/:grantId\/except', person\(/.test(routes)) && gateOf(/app\.post\('\/api\/automation\/grants\/:grantId\/only', person\(/.test(routes)) && gateOf(/app\.post\('\/api\/automation\/keys\/:id\/prune-ended', person\(\(req\) => engine\.pruneEnded\(String\(req\.params\.id\), liveOf\(subjects\(\)\), \{ by: byOf\(req\) \}\)\)\);/.test(routes)) && gateOf(/app\.post\('\/api\/automation\/grants\/:grantId\/reach', person\(/.test(routes)) && verdictOf(/app\.post\('\/api\/automation\/keys\/:id\/edit', person\(\(req\) => engine\.save\(String\(req\.params\.id\), \{ scopes: body\(req\)\.scopes, limits: body\(req\)\.limits \}, \{ by: byOf\(req\), base: body\(req\)\.base \}\)\)\);/.test(routes)),
     'NO agent route writes a grant; the thirteen owner doors (+ 边界…, 审计… — lane automation-open-limits; + a grant\'s reach — lane key-instance-scope; + 编辑… — lane key-folder-picker-all; + 清理已结束的授权 — lane vault-key-row-compact; + a Task Group grant\'s «除了» — lane grants-unify; + a Task Group grant\'s «仅本组» — lane lg-group-parents) are person-only');
   ok(verdictOf(/name: 'test-automation-keys', tier: 'fast'/.test(read('scripts/ci.mjs'))), 'this suite has its tier row');
 }
@@ -2072,7 +2074,7 @@ console.log('⑰ 编辑… — a minted key\'s verbs and limits after minting (l
   w.engine.grant(m.key.id, ['session:conv-1'], { by: 'user' });
   const before = await w.engine.use({ caller: caller(), verb: 'feedback.list', args: {} });
   ok(before.code === 'verb_not_in_scope' && gateOf(/"?maintainer"?\) does not hold feedback\.list — the owner adds it with Edit… in the Vault window/.test(before.why)) && !listed.length && !cards(w).length, 'BEFORE: the key granted to this conversation lacks feedback.list ⇒ verb_not_in_scope naming the key and the door (no card — nothing to grant)', before);
-  const ed = w.engine.edit(m.key.id, { scopes: ['conversations.rename', 'feedback.handled', 'feedback.list'] }, { by: 'user' });
+  const ed = w.engine.edit(m.key.id, { scopes: ['conversations.rename', 'feedback.handled', 'feedback.list'] }, { by: 'user', ...keyRead(w.engine, m.key.id) });
   const st = JSON.parse(fs.readFileSync(STORE, 'utf8'));
   ok(gateOf(ed.ok) && ed.key.scopes.join() === 'conversations.rename,feedback.handled,feedback.list' && st.keys[0].scopes.join() === ed.key.scopes.join() && st.keys[0].digest === digest0 && w.vault.secretGet(`apikey:${m.key.id}`).value.toString() === value0 && st.grants.length === 1 && (fs.statSync(STORE).mode & 0o777) === 0o600,
     'edit: the record holds the new verbs (0600, the same store write as the mint); its digest, its vault VALUE and its grant unchanged', { ed, keys: st.keys });
@@ -2091,7 +2093,7 @@ console.log('⑰ 编辑… — a minted key\'s verbs and limits after minting (l
   ok(w.engine.edit(m.key.id, { scopes: [] }).code === 'bad_args' && w.engine.edit(m.key.id, { scopes: ['files.delete'] }).code === 'bad_args' && w.engine.edit('ak-ffffffffffff', { scopes: ['conversations.rename'] }).code === 'not_found' && fs.readFileSync(STORE, 'utf8') === disk,
     'an edit to no verb / an unknown verb ⇒ bad_args by name (the store untouched); an unknown key ⇒ not_found');
   const noLim = w.engine.edit(m.key.id, { scopes: ['conversations.rename', 'conversations.open'] });
-  const allLim = w.engine.edit(m.key.id, { scopes: ['conversations.rename', 'conversations.open'], limits: { ...LIM_OPEN, cwdRoots: ['/'] } });
+  const allLim = w.engine.edit(m.key.id, { scopes: ['conversations.rename', 'conversations.open'], limits: { ...LIM_OPEN, cwdRoots: ['/'] } }, keyRead(w.engine, m.key.id));
   ok(noLim.code === 'bad_args' && gateOf(/at least one folder/.test(noLim.why)) && gateOf(allLim.ok) && JSON.stringify(allLim.key.limits.cwdRoots) === '["/"]' && auditOf(w).slice(-2).map((l) => l.verb).join() === 'key.scopes,key.limits',
     'opening added: refused without a folder; with 「所有路径」 ⇒ stored exactly ["/"], audited key.scopes + key.limits', { noLim, roots: allLim.key && allLim.key.limits.cwdRoots });
   // THE DOOR — a person's (POST /api/automation/keys/:id/edit); an agent's token never edits a key
@@ -2103,7 +2105,7 @@ console.log('⑰ 编辑… — a minted key\'s verbs and limits after minting (l
   const page = { 'Content-Type': 'application/json', origin: base, 'sec-fetch-site': 'same-origin' };
   const go = async (method, u, { headers = {}, body } = {}) => { const r = await fetch(base + u, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) }; };
   const asAgent = await go('POST', `/api/automation/keys/${m.key.id}/edit`, { headers: { ...page, Authorization: 'Bearer vsst_ed' }, body: { scopes: ['conversations.rename', 'feedback.list'] } });
-  const asPerson = await go('POST', `/api/automation/keys/${m.key.id}/edit`, { headers: page, body: { scopes: ['conversations.rename', 'feedback.list'] } });
+  const asPerson = await go('POST', `/api/automation/keys/${m.key.id}/edit`, { headers: page, body: { scopes: ['conversations.rename', 'feedback.list'], ...keyRead(w.engine, m.key.id) } });
   const badPick = await go('POST', `/api/automation/keys/${m.key.id}/edit`, { headers: page, body: { scopes: [] } });
   ok(asAgent.status === 403 && asAgent.body.code === 'human_only' && asPerson.status === 200 && asPerson.body.key.scopes.join() === 'conversations.rename,feedback.list' && JSON.stringify(asPerson.body.key.limits.cwdRoots) === '["/"]' && badPick.status === 400 && verdictOf(/at least one verb/.test(badPick.body.error)),
     '编辑…\'s door: an agent\'s token ⇒ 403 human_only; a person\'s edit ⇒ 200 (no limits sent ⇒ the key\'s own kept); no verb ⇒ 400 naming it', { asAgent: asAgent.body, asPerson: asPerson.body, badPick: badPick.body });
@@ -2450,7 +2452,7 @@ console.log('㉑ ALL AGENTS — a key granted to every conversation (lane key-gr
   const lines = auditOf(w);
   ok(gateOf(lines.some((l) => l.verb === 'key.grant' && l.subject === ALL && l.ok)) && verdictOf(lines.some((l) => l.verb === 'conversations.rename' && l.subject === 'session:conv-stranger' && l.ok)), 'the audit: key.grant names everyone:*; the stranger\'s use names its own conversation');
   // R3 on the engine: the reach 整个 VibeSpace (POST …/reach {reach:'instance'} = setReach) ⇒ a conversation of another Task Group is reached
-  const sr = gid ? w.engine.setReach(gid, 'instance', { by: 'user' }) : { ok: false };
+  const sr = gid ? w.engine.setReach(gid, 'instance', { by: 'user', ...grantRead(w.engine, gid) }) : { ok: false };
   const reachRows = (() => { try { R('src/server/grants-store.js').forDir(w.dir).landNow(); return JSON.parse(fs.readFileSync(path.join(w.dir, 'grants.json'), 'utf8')).rows.filter((r) => r.door === 'automation-key-reach' && r.resource === gid); } catch { return []; } })();
   const rs2 = await w.engine.use({ caller: CA('conv-stranger-2', { groups: ['T-new'] }), verb: 'conversations.rename', args: { name: 's2' } });
   ok(gateOf(sr.ok) && reachRows.length === 1 && JSON.stringify(reachRows[0].to) === '[{"kind":"everyone"}]' && gateOf(rs2.ok) && seen.at(-1).other.ok === true && seen.at(-1).other.by === 'instance' && w.engine.list().keys.find((k) => k.name === 'all').grants[0].reach === 'instance',
@@ -2494,7 +2496,7 @@ console.log('㉑ ALL AGENTS — a key granted to every conversation (lane key-gr
   const mr = w.engine.mint({ name: 'reacher', scopes: ['conversations.rename'], by: 'user' });
   const gr = w.engine.grant(mr.key.id, ['session:conv-r'], { by: 'user' });
   const grid = gr.ok && gr.added && gr.added[0] ? gr.added[0].id : null;
-  const srr = grid ? w.engine.setReach(grid, 'instance', { by: 'user' }) : { ok: false };
+  const srr = grid ? w.engine.setReach(grid, 'instance', { by: 'user', ...grantRead(w.engine, grid) }) : { ok: false };
   const rr = await w.engine.use({ caller: CA('conv-r', { groups: ['T-mine'] }), verb: 'conversations.rename', args: { name: 'r' }, want: 'reacher' });
   const rrow = (() => { try { R('src/server/grants-store.js').forDir(w.dir).landNow(); return JSON.parse(fs.readFileSync(path.join(w.dir, 'grants.json'), 'utf8')).rows.find((r) => r.door === 'automation-key-reach' && r.resource === grid) || null; } catch { return null; } })();
   ok(gateOf(srr.ok) && gateOf(rr.ok) && seen.at(-1).caller === 'conv-r' && seen.at(-1).other.ok === true && seen.at(-1).other.by === 'instance' && !!rrow && JSON.stringify(rrow.to) === '[{"kind":"everyone"}]' && w.engine.list().keys.find((k) => k.name === 'reacher').grants[0].reach === 'instance',
@@ -2719,7 +2721,7 @@ console.log('㉒ B-3190 — a key reaches what ITS grant says; the most specific
   const ea = await w.engine.use({ caller: C6(), verb: 'conversations.end', args: { target: 'lane-a6' } });
   ok(gateOf(ea.ok) && ends.join() === 'sess-6-2' && !sessions.has('sess-6-2'), 'rule (a) does not move: the coordinator ENDS the lane it opened (the store\'s opened row)', { ea: ea.ok, code: ea.code, ends });
   const own = w.engine.list().keys.find((k) => k.id === m.key.id).grants.find((g) => g.subject === 'session:coord-6');
-  const wide = own ? w.engine.setReach(own.id, { taskGroups: ['T-6'] }, { by: 'user' }) : null;
+  const wide = own ? w.engine.setReach(own.id, { taskGroups: ['T-6'] }, { by: 'user', ...grantRead(w.engine, own.id) }) : null;
   const ec2 = await w.engine.use({ caller: C6(), verb: 'conversations.end', args: { target: 'lane-c6' } });
   const eb2 = await w.engine.use({ caller: C6(), verb: 'conversations.end', args: { target: 'lane-b6' } });
   ok(!!(wide && wide.ok && ec2.ok && ends.includes('sess-6-4') && eb2.code === 'not_granted' && eb2.reach === 'groups' && sessions.has('sess-6-3')),
@@ -2894,7 +2896,7 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
   const r0 = await use({ target: 'worker-p', member: 'sub-000000000113' });
   ok(r0.ok === false && r0.code === 'not_granted' && !writes.length && !asked.length, 'the target is REACHED first, as every verb\'s: a worker this key did not open ⇒ not_granted (the grant\'s reach: opened) — no money read, nothing written', r0);
   const g0 = w.engine.list().keys.find((k) => k.id === m.key.id).grants[0];
-  ok(verdictOf(w.engine.setReach(g0.id, 'instance', { by: 'user' }).ok), 'the owner widens the pinner\'s grant to the instance (the window\'s reach chip)');
+  ok(verdictOf(w.engine.setReach(g0.id, 'instance', { by: 'user', ...grantRead(w.engine, g0.id) }).ok), 'the owner widens the pinner\'s grant to the instance (the window\'s reach chip)');
   const r1 = await use({ target: 'worker-p', member: 'sub-000000000113' });
   const s2 = sessions.get('sess-p-2');
   ok(gateOf(r1.ok) && r1.result.target === 'worker-p' && r1.result.member === 'sub-000000000113' && r1.result.placed === false && r1.result.reason === 'applies-at-restart' && r1.result.note === 'cold_pool' && r1.result.current === 'sub-000000000113'
@@ -2944,7 +2946,7 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
     const wx = await mkWorld(tag, { verbs: OPSX.automationVerbs({ activeSessions: sessions, groupsOf: () => [] }) });
     const mx = wx.engine.mint({ name: 'pinner', scopes: [PIN], limits: OPEN_LIMITS, by: 'user' });
     wx.engine.grant(mx.key.id, ['session:coord-p'], { by: 'user' });
-    wx.engine.setReach(wx.engine.list().keys[0].grants[0].id, 'instance', { by: 'user' });
+    { const g = wx.engine.list().keys[0].grants[0]; wx.engine.setReach(g.id, 'instance', { by: 'user', base: g.stamp }); }
     return wx;
   };
   const wPass = await bodyCopy("const r = O().pinConversation(t.id, member, { by: `automation:${ctx.keyId}`, guard: () => ({ ok: true }) });", 'pin-no-money');
@@ -2991,7 +2993,7 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
   const opened = [], paid = [];
   for (let i = 0; i < 3; i++) opened.push(await nw.en.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-000000000113' } }));   // the grant's reach (opened) does not reach it: not_granted
   const afterReach = notices(nw.wn);
-  nw.en.setReach(nw.en.list().keys[0].grants[0].id, 'instance', { by: 'user' });
+  { const g = nw.en.list().keys[0].grants[0]; nw.en.setReach(g.id, 'instance', { by: 'user', base: g.stamp }); }
   for (let i = 0; i < 3; i++) paid.push(await nw.en.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-00000000010d' } }));
   const afterPaid = notices(nw.wn);
   ok(gateOf(opened.every((r) => r.code === 'not_granted')) && afterReach.length === 1 && gateOf(paid.every((r) => r.code === 'paid_member')) && afterPaid.length === 1 && afterPaid[0].id === afterReach[0].id,
@@ -3001,7 +3003,7 @@ console.log('㉓ B-2083 unit A — conversations.pin: the person\'s pin road for
   const VHSRC = fs.readFileSync(path.join(ROOT, 'src/server/vault-hooks.js'), 'utf8');
   const VHX = M.load('src/server/vault-hooks.js', editAnchor(VHSRC, "const VI = require('../vault-inventory.js');", `const VI = require(${JSON.stringify(viMut)});`, 'src/server/vault-hooks.js'), 'pin-paid-counted');
   const nx2 = await noticeWorld('pin-notice-x', (wn) => VHX.createVaultAttention({ userTodos: wn.userTodos, now: wn.now }));
-  nx2.en.setReach(nx2.en.list().keys[0].grants[0].id, 'instance', { by: 'user' });
+  { const g = nx2.en.list().keys[0].grants[0]; nx2.en.setReach(g.id, 'instance', { by: 'user', base: g.stamp }); }
   const px = [];
   for (let i = 0; i < 3; i++) px.push(await nx2.en.use({ caller: CP(), verb: PIN, args: { target: 'worker-p', member: 'sub-00000000010d' } }));
   ok(gateOf(px.every((r) => r.code === 'paid_member')) && notices(nx2.wn).length === 1, 'RED CONTROL (paid_member counted as a cause — in a copy of the rule): the money refusals file an owner notice — the «none more» leg above tells the two apart', { n: notices(nx2.wn).length, codes: px.map((r) => r.code) });

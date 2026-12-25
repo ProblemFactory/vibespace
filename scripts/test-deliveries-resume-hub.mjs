@@ -194,7 +194,7 @@ try {
   const KEY = mk.json && mk.json.key && mk.json.key.id;
   await req('POST', `/api/automation/keys/${KEY}/grants`, { subjects: [`session:${C.sid}`] });
   const kg = ((await req('GET', '/api/automation/keys')).json.keys.find((k) => k.id === KEY) || { grants: [] }).grants.find((g) => g.subject === `session:${C.sid}`);
-  const widen = kg && await req('POST', `/api/automation/grants/${kg.id}/reach`, { reach: 'instance' });
+  const widen = kg && await req('POST', `/api/automation/grants/${kg.id}/reach`, { reach: 'instance', base: kg.stamp });
   const mk2 = await req('POST', '/api/automation/keys', { name: 'reader', scopes: ['conversations.status'], limits: { cwdRoots: [CWD], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] } });
   await req('POST', `/api/automation/keys/${mk2.json.key.id}/grants`, { subjects: [`session:${E.sid}`] });
   const viaKey = await cli(['call', 'jobs.wakeGrant', '--job', J['k-remind'].id, '--grant', 'on'], C.token);

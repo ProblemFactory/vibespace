@@ -246,6 +246,7 @@ const scopeOf = (verb) => SCOPES.find((s) => s.verb === verb) || null;
 // `subject` / `reach` — the migration's and the suites' shape) is read through the model's mappers.
 const GM = require('./grant-model.js');
 const { namedModel, MODEL_NAME_MAX } = require('./model-providers.js');   // PURE → PURE: the one rule for a model's name (主开发 r15085)
+const { stampOf } = require('./list-stamp.js');   // PURE → PURE (row B-acf4)
 const { conversationOf } = require('./task-membership.js');   // the bare id of a session key
 
 /** THE CODES a use answers, and their HTTP status (the door's table — src/routes/automation.js). */
@@ -312,10 +313,10 @@ function keyOf(raw) {
     limits: limitsOf(raw.limits) || limitsOf(DEFAULT_LIMITS),
   };
 }
-/** What a page or an agent may see of a key: everything but the digest (never a value — the record holds none). */
+/** What a page may see of a key: everything but the digest (never a value — the record holds none). `stamp` (row B-acf4): what a save of it hands back as the list it read. */
 function publicKey(k) {
   const r = keyOf(k);
-  return r ? { id: r.id, name: r.name, scopes: r.scopes.slice(), createdAt: r.createdAt, createdBy: r.createdBy, revokedAt: r.revokedAt, lastUsedAt: r.lastUsedAt, limits: r.limits } : null;
+  return r ? { id: r.id, name: r.name, scopes: r.scopes.slice(), createdAt: r.createdAt, createdBy: r.createdBy, revokedAt: r.revokedAt, lastUsedAt: r.lastUsedAt, limits: r.limits, stamp: keyStamp(r) } : null;
 }
 /** A grant's REACH (lane key-instance-scope) → 'opened' | 'instance' | { taskGroups: [ids] } | null (not a reach). Absent /
  *  null ⇒ 'opened', the narrowest (a missing field never widens a grant — q-049 M1's law); anything else unknown ⇒ null. */
@@ -725,6 +726,49 @@ function limitsPlan(raw, scopes = []) {
   } else if ((Array.isArray(scopes) ? scopes : []).includes('conversations.resume') && !lim.permissionModes.length) return bad('a key that resumes conversations names at least one permission mode');
   return { ok: true, limits: lim };
 }
+// ── A KEY SAVED OVER THE LISTS ITS PAGE READ (row B-acf4; the law: src/list-stamp.js) ──
+/** The facts a key's stamp is made of: its verbs and each limit (a list by its members; «any» and an empty list each by a line of its own kind). */
+function keyFacts(key) {
+  const k = keyOf(key); if (!k) return [];
+  const ofLimit = (f) => { const v = k.limits[f]; return !Array.isArray(v) ? [[f, null, String(v)]] : v.length ? v.map((x) => [f, x]) : [[f]]; };
+  return [...k.scopes.map((v) => ['verb', v]), ...LIMIT_FIELDS.flatMap(ofLimit)];
+}
+const keyStamp = (key) => stampOf(keyFacts(key));
+const ANY_LIMITS = Object.freeze({ cwdRoots: Object.freeze([ALL_PATHS]), accounts: 'any', permissionModes: Object.freeze([HARNESS_DEFAULT]), models: 'any', modes: OPEN_MODES });
+const ASKED_AS = Object.freeze({ accounts: 'accountId', permissionModes: 'permissionMode', models: 'model', modes: 'mode' });   // a limit → what an open says of it
+const ONE_MORE = 'one-that-no-list-names';
+/**
+ * WHAT WOULD `next` LET THROUGH THAT THE STANDING KEY REFUSES (主开发 r16933) → by name, [] = nothing: such a save only takes away. Each limit is asked of the judge of the opens itself
+ * (openLimitsVerdict), one at a time beside limits that refuse nothing: for every value the new list names, and where it names none because it bounds nothing, for one
+ * that no list names. So what an empty list or «any» means is the judge's word, not read here. Judged whatever verbs the key holds: a wider list stays with
+ * the key and counts the day the verb comes. A permission mode the standing list does not name is given, a narrower one too: the judge knows no order of them.
+ * `realpath` (injected, as the judge's): a folder below a standing one is no more than that one only by its REAL path; not known (none injected, a folder that is not there) it is given.
+ */
+function keyGives(standing, next, { realpath = null } = {}) {
+  const was = keyOf(standing), to = keyOf(next); if (!was || !to) return ['key'];
+  const out = to.scopes.filter((v) => !was.scopes.includes(v)).map((v) => `verb ${v}`), L = was.limits, N = to.limits;
+  const passes = (lim, f, say, how) => openLimitsVerdict({ ...ANY_LIMITS, [f]: lim[f] }, { cwd: ALL_PATHS, ...say }, how).ok;
+  for (const r of N.cwdRoots) if (!L.cwdRoots.includes(r) && !L.cwdRoots.includes(ALL_PATHS) && !(typeof realpath === 'function' && passes(L, 'cwdRoots', { cwd: r }, { realpath }))) out.push(`cwdRoots ${r}`);
+  for (const [f, says] of Object.entries(ASKED_AS)) for (const v of Array.isArray(N[f]) ? N[f] : [ONE_MORE]) if (passes(N, f, { [says]: v }) && !passes(L, f, { [says]: v })) out.push(`${f} ${v === ONE_MORE ? 'any' : v}`);
+  return out;
+}
+/** …and OF A GRANT: whom it is given to, whom it leaves out, and its reach with whom that leaves out (the rows as they stand). */
+function grantFacts(g) {
+  const read = (row) => { const n = row ? GM.normRow(row) : null; return n && n.ok ? n.row : null; }, use = read(g.use), reach = read(g.reachRow);
+  const of = (tag, row) => [...row.to.map((e) => [tag, GM.principalKey(e), ...(e.only === true ? ['only'] : [])]), ...row.except.map((e) => [`${tag}-not`, GM.principalKey(e)])];
+  return [...(use ? of('who', use) : [['who', null, str(g.subject)]]), ...(reach ? of('reach', reach) : [['reach', null, reachKind(g.reach)]])];
+}
+const grantStamp = (g) => stampOf(grantFacts(g));
+/** What another reach would let through that the standing one refuses → by name, [] = nothing. What the key opened is within every reach (reachVerdict), so back to that gives nothing. Another
+ *  KIND of reach carries no exception over (the engine's setReach): whom the standing one leaves out would be within it. */
+function reachGives(g, next) {
+  const was = reachOf(g.reach) || 'opened', kind = reachKind(next), n = g.reachRow ? GM.normRow(g.reachRow) : null;
+  if (kind === 'opened') return [];
+  if (kind === 'instance') return was === 'instance' ? [] : ['reach instance'];
+  if (was === 'instance') return n && n.ok && !n.row.except.length ? [] : ['reach except'];
+  const had = was === 'opened' ? [] : was.taskGroups;
+  return next.taskGroups.filter((id) => !had.includes(id)).map((id) => `reach ${id}`);
+}
 /**
  * ONE LIMIT'S SET IN WORDS (lane vault-key-row-compact — the owner 2026-10-21 05:4xZ on the key row: 「授权很多的时候，这个界面需
  * 要优化一下」; its 权限模式 line named all eleven modes while 账号 / 模型 said 任何 for the same situation). `value` = the stored
@@ -916,6 +960,7 @@ module.exports = {
   SCOPES, VERBS, scopeOf, CODES, pinMoneyVerdict, keyOf, publicKey, grantOf, reachOf, reachKind, widestReach, viaRank, isSubject, callerSubjects, openedOf, asideIds, reachVerdict, reachUnread,
   subjectOfRow, reachOfRow, useRowOf, reachRowOf, useRowForSubject, reachRowFor,   // lane grants-unify
   listedUseRow,   // r5746 unit two: the form's key ticks
+  keyFacts, keyStamp, keyGives, grantFacts, grantStamp, reachGives,   // row B-acf4
   useVerdict, pickKey, mintPlan, scopesPlan, editPlan, scopesChangeWords, entryOf, keyIdOfEntry, identityOf, argsSummary, auditLine,
   LIMIT_FIELDS, LIMIT_CODES, OPEN_MODES, HARNESS_DEFAULT, SUBSCRIPTION, DEFAULT_LIMITS, ALL_PATHS, allPaths, normPath, limitsOf, limitsPlan, limitIdOk, limitModelOk, limitsWords, openLimitsVerdict, permissionResolvedVerdict,
   NAMED_MAX, limitSetView, FAMILIES, familyOf, verbFamilies, grantEnded, grantOrder, pruneWords,   // lane vault-key-row-compact
