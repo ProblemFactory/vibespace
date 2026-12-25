@@ -18,7 +18,7 @@
 //     own words in place of the rows, no press. A press that fails — said on its row (kept across redraws) and as a toast: never silent.
 // Every string a person or a tool wrote (a label, a command, a name, a field) is drawn as TEXT (textContent), never markup.
 import { t } from './i18n.js';
-import { fetchJson, showToast, createModalShell, getStateSync, showConfirmDialog } from './utils.js';
+import { fetchJson, showToast, createModalShell, getStateSync, showConfirmDialog, halfStands } from './utils.js';
 import { btn, el, icon } from './channel-chrome.js';
 import { stampAt } from './page-time.js';   // the ONE formatter of a time a person reads
 import { principalPicker, rosterFromApp } from './principal-picker.js';
@@ -119,12 +119,13 @@ function whoDialog(app, row, stored, done) {
       label: t('Who may use it'), everyone: { key: EVERYONE_KEY }, except: { selected: p.except, held: drawn.except, extra: drawn.extra } });
     who.replaceChildren(...(mine && p.beside ? [nowLine(whoNow(drawn, (k) => (k === EVERYONE_KEY ? t('All agents') : picker.nameOf(k))))] : []), picker.el);
   };
-  /** another row than the one that was read, and `now` stands → 'stands': what stands is what this form holds, so its Save is done (its first answer was lost on its way) · 'changed': by somebody
-   *  else, drawn again and said · 'own': by a Save of this form alone whose answer was lost, and something was changed in it since: drawn over what stands, to be sent over that */
-  const readAgain = (now, since) => {
-    const mine = picks(), before = picker, seen = seenAgain(drawn, sent, mine, rowToPick(now, rosterFromApp(app), pickWords(app))), theirs = !sent.length || seen.theirs;
-    sent = [];
-    if (seen.same) return 'stands';
+  /** another row than the one that was read, and `now` stands → 'stands': what stands is what this form holds (its first answer was lost on its way): sent once more over that, for only an answer says
+   *  that it is on the disk (B-574d) · 'changed': by somebody else, drawn again and said · 'own': by a Save of this form alone whose answer was lost, and something was changed in it since: drawn over what
+   *  stands, to be sent over that. `half`: a Save of this form did not reach the disk and a half of it stands: drawn on that, and the words are that half's */
+  const readAgain = (now, since, half = false) => {
+    const mine = picks(), before = picker, seen = seenAgain(drawn, sent, mine, rowToPick(now, rosterFromApp(app), pickWords(app))), theirs = !half && (!sent.length || seen.theirs);
+    sent = []; if (half) changed.node.hidden = true;
+    if (seen.same) { at = now; return 'stands'; }
     if (theirs && changed.left()) return 'changed';
     at = now; draw(); start = stateOf(); draw(seen.read, mine, before); refusal.hidden = true; if (theirs) changed.say(since);
     return theirs ? 'changed' : 'own';
@@ -146,13 +147,13 @@ function whoDialog(app, row, stored, done) {
   const doSave = oneSave(async (since) => {
     save.disabled = true;
     try {
-      let a, again;
-      do {   // …once more where only its own work stood in the way (`sent` is empty by then: a second refusal is somebody else's)
-        const mine = picks(); a = await send(); if (!a || (!a.ok && !a.code)) sent.push(mine);
+      let a, again, more = 1;
+      do {   // …once more, and no oftener, where only its own work stood in the way (`sent` is empty by then: a second refusal is somebody else's)
+        const mine = picks(); a = await send(); if (!a || (!a.ok && !a.code) || halfStands(a)) sent.push(mine);
         again = a && a.code === LIST_CHANGED && 'row' in a ? readAgain(a.row, since) : null;
-      } while (again === 'own');
+      } while ((again === 'own' || again === 'stands') && more-- > 0);
       if (again === 'changed') return false;
-      if (again === 'stands') a = { ok: true };
+      if (halfStands(a)) { const s = await fetchJson('/api/sync/grants'); if (s && s.data) readAgain(s.data[grantKey(row.id)] || null, since, true); }   // the row as it stands, from the store the page's own copy is of
       if (!a || !a.ok) { refusal.textContent = grantRefusalWords(a); refusal.hidden = false; if (!open) showToast(refusal.textContent, { type: 'error' }); return false; }   // T3: ONE place
       start = stateOf();
       shell.close();

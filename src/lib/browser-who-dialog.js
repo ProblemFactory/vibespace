@@ -20,7 +20,8 @@ import { stampAt } from './page-time.js';
 import { fetchJson, showToast, createModalShell, copyText, halfStands } from './utils.js';
 import { btn, el, noteLine, noteText } from './channel-chrome.js';
 import { principalPicker } from './principal-picker.js';
-import { folderTail, exceptRemoved } from './principal-picker-model.js';
+import { folderTail, exceptRemoved, seenAgain } from './principal-picker-model.js';
+import { nowLine, whoNow } from './save-over.js';   // B-574d: a Save of which a half stands
 import { pickerRows, draftWho, draftUse, loseCount, saveWords, refusalWords, EVERYONE_KEY, draftExcept, allAgentsSentence, peerChoicesOf, peerRowsOf, withPeerChoices, peerExceptRemoved, peerHandOverSentence, mintRefusalWords } from './browser-who-model.js';
 
 const DIALOG_ID = 'browser-who-dialog';
@@ -47,9 +48,10 @@ export function nameHelpers(app) {
 
 /**
  * Open the dialog for one profile. `{onSaved(answer)}` runs after a write the server accepted. Returns a promise of the
- * dialog handle (null when the fresh read failed — said to the user).
+ * dialog handle (null when the fresh read failed — said to the user). `over` (B-574d): the form before this one, a Save of which a half stands: { read, mine } = whom it had read and whom it held, { peersRead, peers }
+ * its linked choices the same; what was changed there is kept, over what stands now.
  */
-export async function openWhoDialog(app, profileId, { onSaved = null, label = '' } = {}) {
+export async function openWhoDialog(app, profileId, { onSaved = null, label = '', over = null } = {}) {
   const id = String(profileId || '');
   const view = await fetchJson(`/api/browser/profiles/${encodeURIComponent(id)}/use`);
   if (!view || view.error) {
@@ -61,10 +63,11 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   const sb = (app && app.sidebar) || {};
   let closed = false;
   // lane dialog-unsaved-guard: a pick changed and not saved ⇒ ✕ / Esc / the backdrop asks (the picker is drawn right below)
+  // not the subject: over — the form before this one, of the same profile, a Save of which a half stands: it is closed by then, and what was changed in it is laid over what stands
   const shell = createModalShell({ id: DIALOG_ID, key: profileId, title: t('Who can use {label}?', { label: title }), dialogClass: 'bwho-dialog', bodyClass: 'bwho-body', escapeToClose: true,
     onClose: () => { closed = true; try { picker.close(); } catch { /* none */ } },
     // lane lg-group-parents (the U5b read, 4): a «仅本组» press is a change too (unsaved: isDirty below)
-    unsaved: { isDirty: () => peerDigest(peerChoicesNow()) !== peerDigest(new Map([...peerAtOpen].map(([id, c]) => [id, peerArrays(c)]))) || picker.selected().slice().sort().join('\n') !== initial.slice().sort().join('\n') || picker.except({ held: initialExcept }).slice().sort().join('\n') !== initialExcept.slice().sort().join('\n') || ((typeof picker.onlyKeys === 'function' ? picker.onlyKeys() : null) || []).slice().sort().join('\n') !== onlyAtOpen.filter((k) => picker.selected().includes(k)).slice().sort().join('\n'), save: () => doSave() }, kind: 'form' });
+    unsaved: { isDirty: () => peerDigest(peerChoicesNow()) !== peerDigest(peersRead()) || picker.selected().slice().sort().join('\n') !== initial.slice().sort().join('\n') || picker.except({ held: initialExcept }).slice().sort().join('\n') !== initialExcept.slice().sort().join('\n') || ((typeof picker.onlyKeys === 'function' ? picker.onlyKeys() : null) || []).slice().sort().join('\n') !== onlyAtOpen.filter((k) => picker.selected().includes(k)).slice().sort().join('\n'), save: () => doSave() }, kind: 'form' });
   if (shell.raised) return null;   // raised: the same subject's form, as it was
   shell.dialog.dataset.profileId = id;
   const body = shell.body;
@@ -95,18 +98,18 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   const keptWire = new Map(initialExcept.filter((k) => model.exceptWire.has(k)).map((k) => [k, model.exceptWire.get(k)]));
   const keptPk = new Map(initialExcept.filter((k) => model.exceptPk.has(k)).map((k) => [k, model.exceptPk.get(k)]));
   const exceptModel = () => ({ ...model, exceptWire: new Map([...model.exceptWire, ...keptWire]), exceptPk: new Map([...model.exceptPk, ...keptPk]) });
-  const pickWrap = el('div', 'bwho-pick');
   // lane lg-group-parents U5b: the picker keys of the groups the stored list holds «仅本组» (the panel's `who` entries carry it)
   const onlyAtOpen = [...(model.wire || new Map())].filter(([, w]) => w && w.kind === 'task' && w.only === true).map(([k]) => k);
+  const pickWrap = el('div', 'bwho-pick'), readNow = { selected: initial, except: initialExcept, only: onlyAtOpen }, seen = over ? seenAgain(over.read, [over.mine], over.mine, readNow) : null;
   const picker = principalPicker({
-    items: () => rowsNow(), app, multi: true, selected: initial,
+    items: () => rowsNow(), app, multi: true, selected: seen ? seen.selected.filter((k) => k === EVERYONE_KEY || model.wire.has(k)) : initial,   // (whoever cannot be picked any more goes)
     placeholder: t('Add a conversation or Task Group…'), label: t('Who can use it'),
     emptyText: t('No conversation is running and there is no Task Group to pick'),
     // ALL AGENTS = "every conversation of yours, now and later" — the profile's `all` (lane everyone-principal)
     everyone: { key: EVERYONE_KEY },
     onChange: () => refresh(),
-    except: { selected: initialExcept, extra: () => model.exceptExtra },   // «除了» — members left out of a picked Task Group / All agents
-    only: { keys: onlyAtOpen },   // lane lg-group-parents U5b: «仅本组» on a picked Task Group (the stored ones drawn on)
+    except: { selected: seen ? seen.except : initialExcept, extra: () => model.exceptExtra },   // «除了» — members left out of a picked Task Group / All agents
+    only: { keys: seen ? seen.only : onlyAtOpen },   // lane lg-group-parents U5b: «仅本组» on a picked Task Group (the stored ones drawn on)
   });
   pickWrap.appendChild(picker.el);
   const remoteLine = el('div', 'bwho-remote chat-status-dim', t('Conversations on other machines are not listed — the Agent browser runs on this machine only.'));
@@ -119,6 +122,9 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   // row B-98ea unit 3 (主开发 r11081): THE LINKED CHOICES as stored — «All conversations of ‹B›», the conversations of ‹B› allowed BY NAME
   // (without All), the ones LEFT OUT (under All); each conversation by the key and the name THAT instance gave (its own words, drawn as text)
   const peerAtOpen = peerChoicesOf(view);
+  const peersRead = () => new Map([...peerAtOpen].map(([id, c]) => [id, peerArrays(c)])), peerOne = (m, id) => (m.has(id) ? peerDigest(new Map([[id, m.get(id)]])) : ''), mapOf = (l) => new Map(l.map((x) => [x.key, x.name]));
+  /** a link's choices as its box is drawn: the ones that stand, or what the form before this one had changed there */
+  const peerDrawn = (id) => { const m = over && over.peers.get(id); return m && peerOne(over.peers, id) !== peerOne(over.peersRead, id) ? { all: m.all, allow: mapOf(m.allow), leave: mapOf(m.leave) } : peerAtOpen.get(id) || { all: false, allow: new Map(), leave: new Map() }; };
   const peerBoxes = new Map();   // link id → { box, name, allow: Map(key → name), leave: Map(key → name) }
   // 主开发 r7319 M2: the Save carries ONLY the choices of links that STAND (the list read: an ended link has no box, so its old choices are
   // left out — End link drops them from the row anyway); only while the list could not be read are the unseen ones kept as they were
@@ -175,7 +181,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
     if (linksRead) for (const l of lr.links) {
       const head = el('div', 'bwho-peer-head chat-status-dim', t('{name}, a linked VibeSpace · added from {from} at {time} · the name is its own', { name: String(l.name || ''), from: String(l.from || '?'), time: stampAt(Number(l.at) || 0, { words: true }) }));
       const label = document.createElement('label'); label.className = 'bwho-peer-row';
-      const at = peerAtOpen.get(String(l.id)) || { all: false, allow: new Map(), leave: new Map() };
+      const at = peerDrawn(String(l.id));
       const box = document.createElement('input'); box.type = 'checkbox'; box.checked = !!at.all;
       const x = { box, name: String(l.name || ''), allow: new Map(at.allow), leave: new Map(at.leave) };
       // row B-98ea unit 3: each conversation of ‹B› that ASKED (the link's asked list) and each one the list names — under All a
@@ -257,6 +263,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   }
   /** A member's name as this dialog drew it (a 除了 one not running now is a row of the exception list only). */
   const nameOfPick = (k) => { const r = [...model.rows, ...model.exceptExtra].find((x) => x.key === k); return (r && r.name) || picker.nameOf(k); };
+  if (seen && seen.beside) pickWrap.prepend(nowLine(whoNow(readNow, (k) => (k === EVERYONE_KEY ? t('All agents') : nameOfPick(k)))));
   function refresh() {
     const d = draft();
     const n = loseCount(view.usedBy, { mode: mode(), keys: d.keys, taskIds: d.taskIds, exceptKeys: d.exceptKeys, peerChoices: peerChoicesNow() });   // unit 3 R4: the linked holders the draft detaches, counted whole
@@ -310,7 +317,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
       if (half || (r && r.code === 'list-changed')) {
         showToast(half ? r.error : words, { type: half ? 'error' : 'warn', duration: half ? 12000 : 9000 });
         shell.close();
-        openWhoDialog(app, id, { onSaved, label: title });
+        openWhoDialog(app, id, { onSaved, label: title, over: half ? { read: readNow, mine: { selected: d.sel, except: d.exceptPicks, only: [...onNow] }, peersRead: peersRead(), peers: peerNow } : null });
         return;
       }
       if (r && r.code === 'empty_list') { noteText(refusal, words); refusal.style.display = ''; syncNotes(); return words; }

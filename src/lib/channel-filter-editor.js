@@ -45,7 +45,8 @@ import { routeErrorText, wakeWhyText, principalKindText, groupTitle, principalTe
 // the ONE principal picker (search + list, keyed, recent picks) — never a <select> of the whole roster
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { goneGroupWords, archivedNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
-import { rowToPick, principalOfRow, exceptRemoved } from './principal-picker-model.js';   // lane grants-unify: «除了» — a stored row drawn, a pick written
+import { nowLine, whoNow } from './save-over.js';   // B-574d: a Save of which a half stands
+import { rowToPick, principalOfRow, exceptRemoved, seenAgain } from './principal-picker-model.js';   // lane grants-unify: «除了» — a stored row drawn, a pick written
 /** lane held-except-doors: a grant-model principal's key (what a Save that takes an exception away names — `removeExcept`). */
 const pkOfPrincipal = (p) => (p.kind === 'group' ? `group:${p.id}` : p.kind === 'conversation' ? `conversation:${p.key}` : 'everyone');
 import { budgetText } from './webhook-view.js';   // lane webhook-l2-ui: a path's wake budget line
@@ -240,13 +241,14 @@ async function readGrain(target) {
 }
 /** `onChanged` (mirror-193): a whole-list write refused `grain-changed` — the lists moved since the dialog read
  *  them — is not an error to read and dismiss: the caller re-opens the dialog on the lists as they are now.
- *  So is a Save of which a half stands while the disk did not take it (B-574d, utils.js grantHalfWords): the lists have moved by this very Save, and the next one would be refused over the old stamp. */
+ *  So is a Save of which a half stands while the disk did not take it (B-574d, utils.js grantHalfWords): the lists have moved by this very Save, and the next one would be refused over the old stamp;
+ *  what the person changed is kept over them (`onChanged(true)`). */
 async function put(url, body, method = 'PUT', { onChanged = null } = {}) {
   const r = await fetchJson(url, { method, headers: JSON_HDR, body: JSON.stringify(body) });
   if (r && r.code === 'grain-changed' && onChanged) { showToast(t('The list changed while this dialog was open (another window, or an agent) — here it is as it is now; nothing was saved'), { type: 'error' }); onChanged(); return null; }
   // lane held-except-doors: the hub holds a 除了 this dialog never drew — nothing written; it re-opens on the lists as they are
   if (r && r.code === 'except_unnamed' && onChanged) { showToast(t('This grant changed while the dialog was open — close it and open it again'), { type: 'error' }); onChanged(); return null; }
-  if (halfStands(r) && onChanged) { showToast(routeErrorText(r), { type: 'error', duration: 12000 }); onChanged(); return null; }
+  if (halfStands(r) && onChanged) { showToast(routeErrorText(r), { type: 'error', duration: 12000 }); onChanged(true); return null; }
   if (!r || r.error) { showToast(routeErrorText(r, { ruleLabel: (k, which) => (which === 'pattern' ? PATTERN_LABELS()[k] : RULE_LABELS()[k]) || k }), { type: 'error' }); return null; }
   return r;
 }
@@ -317,25 +319,28 @@ function refocus(btn) {
 /** a grain's SUBJECT (lane dialog-yield r3 — a form's identity is its key): a conversation, an account, one rule of it — the
  *  grant dialog re-opened for another target is another form (a GRANT edited on the wrong conversation, measured on c3ed5f0a) */
 const grainKeyOf = (target) => !target ? '' : target.kind === 'conversation' ? `conversation:${target.conv && target.conv.adapterId}/${target.conv && target.conv.id}` : `${target.kind}:${target.adapter && target.adapter.id}:${target.id || ''}`;
-export async function showGrantAccessDialog(app, target) {
+export async function showGrantAccessDialog(app, target, { over = null } = {}) {
   const st = await grainState(target);
   if (!st) return;
   // plain words (channel-polish, 2026-09-27): the dialog ASKS its question; the grain is said under it
   // the picker's roster listener ends WITH the dialog (verify round 2: it used to live until the next broadcast)
   let part = null;
   // lane dialog-unsaved-guard: ✕ / Esc / the backdrop with a row changed asks (grantAccessBody says what changed)
+  // not the subject: over — the form before this one, of the same grain, a Save of which a half stands: it is closed by then, and what was changed in it is laid over what stands
   const { body, close, raised } = createModalShell({ id: 'chan-access-dialog', key: grainKeyOf(target), title: t('Who may read and act here?'), dialogClass: 'chan-dialog chan-assign chan-access', escapeToClose: true, onClose: () => { if (part) part.picker.close(); },
     unsaved: { isDirty: () => !!part && part.isDirty(), save: () => part && part.save() }, kind: 'form' });
   if (raised) return;   // raised: the same subject's form, as it was
-  part = grantAccessBody(app, st, body, { close, target });
+  part = grantAccessBody(app, st, body, { close, target, over });
 }
 /** THE GRANT ACCESS BODY (lane account-policy-door): the ONE renderer of a grain's access rows — Grant access… draws
  *  it, and so does the account's Reach & policy… (its section 2, `notify: false` — section 3 is its Notify door).
  *  `setCaps(caps)` re-draws the authority choices IN PLACE: the section-1 policy just turned direct ⇒ `send` is
- *  offered without a reopen; turned review ⇒ every row reads draft again. `reopen` = what a `grain-changed` re-opens.
+ *  offered without a reopen; turned review ⇒ every row reads draft again. `reopen` = what a `grain-changed` re-opens; it is
+ *  handed `over` (B-574d): the form after whose Save a half stands, { read, mine } = the lists as it had read them and as it
+ *  held them: what was changed in it is kept, over what stands now.
  *  `isDirty()` / `save()` (lane dialog-unsaved-guard) = the rows (and a rule's conditions) against what it drew, and its
  *  Save as a function — the dialog that hosts it hands both to createModalShell's `unsaved`. */
-export function grantAccessBody(app, st, body, { close, target, notify = true, reopen = null, policyAbove = false } = {}) {
+export function grantAccessBody(app, st, body, { close, target, notify = true, reopen = null, policyAbove = false, over = null } = {}) {
   let picker = null;
   body.appendChild(el('div', 'chan-dialog-sub', st.kind === 'conversation' ? st.name : st.kind === 'account' ? t('The whole account — {label}', { label: st.name }) : t('The conversations matching a rule — {label}', { label: st.name })));
   body.appendChild(noteEl(st.kind === 'account'
@@ -343,6 +348,7 @@ export function grantAccessBody(app, st, body, { close, target, notify = true, r
     : st.kind === 'pattern'
       ? t('Who may see the conversations that match the rule — now and later — and act on them. Access alone never wakes anyone.')
       : t('Who may see this conversation and act on it: read, search, refresh and reply. Access alone never wakes anyone.')));
+  const ruleNow = st.kind === 'pattern' ? JSON.stringify(st.pattern) : ''; if (over && over.mine.rule !== over.read.rule) st.pattern = JSON.parse(over.mine.rule);
   if (st.kind === 'pattern') patternEditor(body, st.pattern, () => {});
   let cap = F.authorityCapCode(st.caps);
   // Slack «send directly» (主开发 r11359 (b)): while who would see it is not known, a send grant is still offered and KEPT (it reads
@@ -352,7 +358,8 @@ export function grantAccessBody(app, st, body, { close, target, notify = true, r
   const rows = st.access.map((r) => ({ key: pkOf(r.principal), authority: r.authority === 'send' && !refusesSend() ? 'send' : 'draft' }));
   const onlyWas = new Set(st.access.filter((r) => r.principal && r.principal.kind === 'group' && r.principal.only === true).map((r) => pkOf(r.principal)));   // the chain's cure (C)
   // ALL AGENTS's row first (the chips put it first; the rows follow)
-  rows.sort((a, b) => (b.key === EVERYONE_KEY) - (a.key === EVERYONE_KEY));
+  const allFirst = () => rows.sort((a, b) => (b.key === EVERYONE_KEY) - (a.key === EVERYONE_KEY));
+  allFirst();
   // WHO (the ONE picker, multi-select — chips, the box focused on open): the live roster + every principal
   // that already holds access here but is not live now (said on its row); a pick adds its authority row
   const pickRows = () => {
@@ -365,9 +372,11 @@ export function grantAccessBody(app, st, body, { close, target, notify = true, r
   // «除了» (lane grants-unify): with a Task Group or All agents picked, the folded exception row leaves members OUT of
   // this grain's access (they read nothing here through that row — their own row elsewhere still counts)
   const exPick = rowToPick({ to: [], except: st.except || [] }, pickRows(), { everyoneKey: EVERYONE_KEY, notRunning: t('not live now'), ...goneGroupWords(app) });
+  const read = { rows: rows.map((r) => ({ ...r })), selected: rows.map((r) => r.key), except: exPick.except, only: [...onlyWas], rule: ruleNow }, seen = over ? seenAgain(over.read, [over.mine], over.mine, read) : null, at = (l, k) => (l.find((r) => r.key === k) || {}).authority;
+  if (seen) { rows.splice(0, rows.length, ...seen.selected.map((k) => { const m = at(over.mine.rows, k), n = at(read.rows, k); return { key: k, authority: (m && (!n || at(over.read.rows, k) !== m) ? m : n) === 'send' && !refusesSend() ? 'send' : 'draft' }; })); allFirst(); }
   picker = principalPicker({
     items: pickRows, app, multi: true, selected: rows.map((r) => r.key), autofocus: true,
-    except: { selected: exPick.except, extra: exPick.extra }, only: { keys: [...onlyWas] },   // the chain's cure (C): the «仅本组» switch
+    except: { selected: seen ? seen.except : exPick.except, extra: exPick.extra }, only: { keys: seen ? seen.only : [...onlyWas] },   // the chain's cure (C): the «仅本组» switch
     placeholder: t('Add an agent or group…'), label: t('Add an agent or group'),
     // ALL AGENTS (lane everyone-principal): the first row — every conversation may see and act here, now and later
     everyone: { key: EVERYONE_KEY },
@@ -378,6 +387,8 @@ export function grantAccessBody(app, st, body, { close, target, notify = true, r
     },
   });
   picker.el.classList.add('chan-access-pick');
+  const other = seen ? rows.filter((r) => at(read.rows, r.key) && at(read.rows, r.key) !== r.authority).map((r) => r.key) : [];   // whose tier the form before this one had changed
+  if (seen && (seen.beside || other.length)) body.appendChild(nowLine(whoNow(read, (k) => { const n = k === EVERYONE_KEY ? t('All agents') : picker.nameOf(k); return other.includes(k) ? `${n} (${at(read.rows, k) === 'send' ? t('May reply directly') : t('May draft replies (you approve)')})` : n; })));
   body.appendChild(picker.el);
   // lane held-except-doors: the stored 除了 (`held`) rides while its row is not offered; each one this Save takes away is SAID
   // here and NAMED on the wire (`removeExcept` — the ONE writer refuses an unnamed drop)
@@ -459,8 +470,9 @@ export function grantAccessBody(app, st, body, { close, target, notify = true, r
     syncUnexcept();
   };
   draw();
-  const drawn = () => JSON.stringify({ rows: rows.map((r) => [r.key, r.authority]), pattern: st.kind === 'pattern' ? st.pattern : null, except: exceptPicks(), only: picker && picker.onlyKeys ? (picker.onlyKeys() || []).slice().sort() : [] });
-  let base = drawn();
+  const asItIs = () => ({ rows: rows.map((r) => ({ ...r })), selected: rows.map((r) => r.key), except: exceptPicks(), only: (picker && picker.onlyKeys && picker.onlyKeys()) || [], rule: st.kind === 'pattern' ? JSON.stringify(st.pattern) : '' });
+  const sig = (p) => JSON.stringify([p.rows.map((r) => [r.key, r.authority]), p.rule, p.except, p.only.slice().sort()]), drawn = () => sig(asItIs());
+  let base = over ? sig(read) : drawn();
   const actions = el('div', 'chan-flow-actions');
   if (st.kind === 'pattern' && st.id) {
     const rmRule = btn(t('Remove the rule'), async () => { rmRule.disabled = true; const r = await put(`/api/channels/adapters/${encodeURIComponent(st.adapter.id)}/patterns/${encodeURIComponent(st.id)}`, {}, 'DELETE'); rmRule.disabled = false; if (r) { showToast(t('The rule is removed — its access and notifications with it')); close(); } });
@@ -497,7 +509,7 @@ export function grantAccessBody(app, st, body, { close, target, notify = true, r
     try {
       // the STAMP of the lists this dialog drew rides with the whole list (mirror-193): a grain that moved since is
       // refused by name and the dialog re-opens on it — never written over
-      const again = { onChanged: () => { close(); if (reopen) reopen(); else showGrantAccessDialog(app, target); } };
+      const again = { onChanged: (half) => { const o = half ? { read, mine: asItIs() } : null; close(); if (reopen) reopen(o); else showGrantAccessDialog(app, target, { over: o }); } };
       const r = st.kind === 'pattern'
         ? (st.id ? await put(st.accessUrl, { access, except, ...rx, pattern: st.pattern, base: st.stamp }, 'PUT', again) : await put(st.accessUrl, { pattern: st.pattern, access, except }, 'POST'))
         : await put(st.accessUrl, { access, except, ...rx, base: st.stamp }, 'PUT', again);
@@ -1082,13 +1094,15 @@ function rulePreview(st, rule, row) {
   return { el: box };
 }
 
-export async function showNotifyDialog(app, target) {
+/** `over` (B-574d): the form after whose Save a half stands: { own: [{key, w}] = the notifications it had changed or added, gone: [keys it had removed], read, mine = whom it left out }. They are kept, over what stands now */
+export async function showNotifyDialog(app, target, { over = null } = {}) {
   const st = await grainState(target);
   if (!st) return;
   // lane dialog-unsaved-guard (B-bc31 — the owner ticked «Also judge plain replies» and closed with ✕: the tick vanished
   // without a word): ✕ / Esc / the backdrop with a notification changed asks Save / Discard / Keep editing
   let dirtyNow = () => false;
   let saveNow = async () => true;
+  // not the subject: over — the form before this one, of the same grain, a Save of which a half stands: it is closed by then, and what was changed in it is laid over what stands
   const { body, close, raised } = createModalShell({ id: 'chan-notify-dialog', key: grainKeyOf(target), title: grainTitle(st, 'notify'), dialogClass: 'chan-dialog chan-assign chan-notify', escapeToClose: true,
     unsaved: { isDirty: () => dirtyNow(), save: () => saveNow() }, kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was
@@ -1144,8 +1158,9 @@ export async function showNotifyDialog(app, target) {
   // this grain's notifications — never woken (never billed) through that row; THE picker's own row over the notified
   // principals (its main list hidden — the rows above pick them)
   const exPick = rowToPick({ to: [], except: st.watchExcept || [] }, rosterFromApp(app), { everyoneKey: EVERYONE_KEY, notRunning: t('not live now'), ...goneGroupWords(app) });
+  const outNow = { selected: st.watchers.map((w) => pkOf(w.principal)), except: exPick.except, only: [] }, outs = over ? seenAgain(over.read, [over.mine], over.mine, outNow) : null;
   const exPicker = principalPicker({ items: () => rosterFromApp(app), app, multi: true, selected: [], cls: 'pp-except-only', label: t('Who gets woken?'), everyone: { key: EVERYONE_KEY },
-    except: { selected: exPick.except, extra: exPick.extra }, onChange: () => syncUnexcept() });
+    except: { selected: outs ? outs.except : exPick.except, extra: exPick.extra }, onChange: () => syncUnexcept() });
   exPicker.el.classList.add('chan-watch-except');
   // lane held-except-doors: the stored 除了 (`held`) rides while no Task Group / All agents is notified; each one this Save
   // takes away is SAID (this line) and NAMED on the wire (`removeExcept`)
@@ -1181,8 +1196,16 @@ export async function showNotifyDialog(app, target) {
   };
   for (const w of st.watchers) addRow(w);
   if (!st.watchers.length) addRow(null);
-  const drawn = () => JSON.stringify([rows.map((r) => r.sig()), exceptPicks()]);
-  let base = drawn();
+  const sigs = () => rows.map((r) => r.sig()), drawn = () => JSON.stringify([sigs(), exceptPicks()]), readSig = new Map(st.watchers.map((w, i) => [pkOf(w.principal), rows[i].sig()]));
+  let base = over ? JSON.stringify([sigs(), exPick.except]) : drawn();
+  if (over) {
+    const mine = new Map(over.own.map((x) => [x.key, x.w])), stands = new Set(outNow.selected), nowSays = st.watchers.map((w) => `${principalText(w.principal)} ${watcherHowText(w)}`).join(', ') || t('Nobody');
+    const laid = [...st.watchers.filter((w) => !over.gone.includes(pkOf(w.principal))).map((w) => mine.get(pkOf(w.principal)) || w), ...over.own.filter((x) => !stands.has(x.key)).map((x) => x.w)];
+    for (const r of rows.splice(0)) r.box.remove();
+    for (const w of laid) addRow(w);
+    if (!laid.length) { addRow(null); }
+    if (drawn() !== base) list.before(nowLine(exPick.except.length ? t('{who} — except {except}', { who: nowSays, except: exPick.except.map((k) => exPicker.nameOf(k)).join(', ') }) : nowSays));
+  }
   dirtyNow = () => drawn() !== base;
   addB.onclick = () => { addRow(null); };
   body.append(addB, exPicker.el, unexcept, total, needLine({ words: t('This is only a rate limit — spending is capped by the account budget.'), tone: 'info', cls: 'chan-flow-note', doors: [settingsDoor(app, 'spend.unattendedPerIdentityDay', { label: t('Set the budget…'), kind: 'secondary', section: true })] }));
@@ -1204,7 +1227,11 @@ export async function showNotifyDialog(app, target) {
       if (!st.watchersUrl) { showToast(t('Save the rule\'s access first'), { type: 'error' }); return; }
       const except = exceptPicks().map((k) => principalOfRow(exRowOf(k))).filter(Boolean);   // «除了» (lane held-except-doors: the stored ones kept unless shown as removed)
       const removeExcept = exceptRemoved(exPick.except, exceptPicks()).map((k) => principalOfRow(exRowOf(k))).filter(Boolean).map(pkOfPrincipal);
-      const r = await put(st.watchersUrl, { watchers, except, ...(removeExcept.length ? { removeExcept } : {}), base: st.stamp }, 'PUT', { onChanged: () => { close(); showNotifyDialog(app, target); } });
+      const r = await put(st.watchersUrl, { watchers, except, ...(removeExcept.length ? { removeExcept } : {}), base: st.stamp }, 'PUT', { onChanged: (half) => {
+        const now = rows.map((r, i) => ({ key: r.key(), w: watchers[i], sig: r.sig() })), keys = now.map((x) => x.key);
+        const o = half ? { own: now.filter((x) => readSig.get(x.key) !== x.sig), gone: [...readSig.keys()].filter((k) => !keys.includes(k)), read: outNow, mine: { selected: keys, except: exceptPicks(), only: [] } } : null;
+        close(); showNotifyDialog(app, target, { over: o });
+      } });
       if (!r) return;
       showToast(watchers.length ? t('Notifications saved: {list}', { list: watchers.map((w) => `${principalText(w.principal)} ${watcherHowText(w)}`).join(', ') }) + (clamped ? ' · ' + t('numbers past their bounds were kept at the bound') : '') : t('Nobody is notified here any more'));
       base = drawn();

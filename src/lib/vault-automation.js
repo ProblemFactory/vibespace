@@ -33,7 +33,7 @@ import { t } from './i18n.js';
 import GM from '../grant-model.js'; // PURE — row B-96a4: livingOf
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { valueWord, modelLabelWords } from './value-words.js'; // lane ui-language: an owner's act (key.mint …) in words (the walk's vault-grants-1)
-import { fetchJson, showToast, showConfirmDialog, createModalShell, createPopover } from './utils.js';
+import { fetchJson, showToast, showConfirmDialog, createModalShell, createPopover, halfStands } from './utils.js';
 import { SCOPES, ALL_PATHS, normPath, limitSetView, verbFamilies, grantOrder, EVERYONE_SUBJECT } from '../automation-keys.js'; // PURE: the closed table of verbs (their words); `/` = 「所有路径」; lane vault-key-row-compact: a limit's set in words, the verbs' families, the grants' order
 import { NOT_SAVED, nowLine, oneSave, onePress, changedLine } from './save-over.js'; // rows B-acf4, B-708a: the words of a form whose list was changed elsewhere, and its one Save at a time
 import { laidOver, sameField, LIST_CHANGED } from '../list-stamp.js'; // PURE (row B-acf4): a form read again after a Save that was refused because its list was changed elsewhere
@@ -613,17 +613,19 @@ export function showReachDialog(key, g, data, { refresh } = {}) {
   body.append(el('div', 'vw-ak-hint', t('Which other conversations that conversation may rename, end or archive with this key. What it opened and itself are always within reach.')));
   const changed = changedLine(body, live), form = el('div', 'vw-ak-form');
   body.prepend(changed.node); body.append(form);
-  let at = g, rows = null, base = '';   // row B-acf4: the grant as this form read it
+  let at = g, stamp = g.stamp, rows = null, base = '';   // row B-acf4: the grant as this form read it, and the one its next Save goes over
   const draw = (reach, beside = null) => { rows = reachRows(reach, data, { id: g.id }); form.replaceChildren(...(beside ? [beside] : []), rows.node); };
   draw(g.reach); base = JSON.stringify(rows.value());
-  const readAgain = async (since) => {
+  /** …`half`: a Save of this form did not reach the disk and a half of it stands (B-574d): drawn on that, the pick kept, and the words are that half's */
+  const readAgain = async (since, half = false) => {
     const l = await loadAutomation(), k = l && l.keys.find((x) => x.id === key.id && !x.revokedAt), now = k && k.grants.find((x) => x.id === g.id); if (!now) return null;
     data = l;
     const one = (r) => (kindOf(r) === 'groups' ? groupsOf(r) : kindOf(r)), mine = rows.value(), o = laidOver(one(at.reach), mine === null ? [] : one(mine), one(now.reach)), whole = (v) => (Array.isArray(v) ? { taskGroups: v } : v);
-    if (mine !== null && sameField(one(mine), one(now.reach))) return 'stands';
-    if (changed.left()) return 'drawn';
-    at = now; draw(now.reach); base = JSON.stringify(rows.value());
-    draw(whole(o.value), o.beside ? nowLine(kindOf(now.reach) === 'groups' ? groupsOf(now.reach).map((id) => subjectName(`group:${id}`, data)).join(', ') : reachWord(kindOf(now.reach))) : null); changed.say(since);
+    if (half) changed.node.hidden = true;
+    if (mine !== null && sameField(one(mine), one(now.reach))) { stamp = now.stamp; return 'stands'; }
+    if (!half && changed.left()) return 'drawn';
+    at = now; stamp = now.stamp; draw(now.reach); base = JSON.stringify(rows.value());
+    draw(whole(o.value), o.beside ? nowLine(kindOf(now.reach) === 'groups' ? groupsOf(now.reach).map((id) => subjectName(`group:${id}`, data)).join(', ') : reachWord(kindOf(now.reach))) : null); if (!half) changed.say(since);
     return 'drawn';
   };
   const f = el('div', 'dialog-footer');
@@ -634,10 +636,12 @@ export function showReachDialog(key, g, data, { refresh } = {}) {
   const doSave = oneSave(async (since) => {
     const v = rows.value();
     if (v === null) { showToast(t('Pick at least one Task Group'), { type: 'error' }); return false; }
-    const r = await post(`/api/automation/grants/${encodeURIComponent(g.id)}/reach`, { reach: v, base: at.stamp });
+    const send = () => post(`/api/automation/grants/${encodeURIComponent(g.id)}/reach`, { reach: v, base: stamp }); let r = await send();
     const again = r && r.code === LIST_CHANGED ? await readAgain(since) : null;
     if (again === 'drawn') return false;
-    if (again !== 'stands' && (!r || !r.ok)) { showToast(goneWords(r), { type: 'error' }); return false; }
+    if (again === 'stands') r = await send();   // its first answer was lost on its way: this one says whether it is on the disk (B-574d)
+    if (halfStands(r)) await readAgain(since, true);
+    if (!r || !r.ok) { showToast(goneWords(r), { type: 'error' }); return false; }
     showToast(t('Saved'));
     close();
     refresh?.();

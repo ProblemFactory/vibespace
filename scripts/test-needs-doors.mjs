@@ -2028,7 +2028,7 @@ console.log('⑥ WINDOWS, DIALOGS AND MACHINE ROWS (lane ui-needs-a-button pick 
   const d1 = typeof CP.policyDoorOf === 'function' ? CP.policyDoorOf({ grain: 'conversation', source: 'conversation' }) : null, d2 = d1 ? CP.policyDoorOf({ grain: 'conversation', source: 'account' }) : null;
   const FE = src('src/lib/channel-filter-editor.js');
   ok(d1 && d1.grain === 'conversation' && d2.grain === 'account' && d1.label === 'Change the sending policy…' && /cap\.code === 'policy-review' && policyAbove\) capNote\.textContent/.test(FE) && /door: 'policy', run \}/.test(FE)
-    && /policyAbove: true \}\);/.test(src('src/lib/channel-reach-editor.js')) && /if \(opts\.length === 1\) auth\.appendChild\(el\('span', 'chan-radio-words chan-auth-only', t\('Can only draft \(you approve\)'\)\)\)/.test(FE),
+    && /policyAbove: true, over \}\);/.test(src('src/lib/channel-reach-editor.js')) && /if \(opts\.length === 1\) auth\.appendChild\(el\('span', 'chan-radio-words chan-auth-only', t\('Can only draft \(you approve\)'\)\)\)/.test(FE),
     'channels-policy-7 / -1: a review policy\'s refusal opens WHERE it is set (the conversation\'s or the account\'s Reach & policy); inside Reach & policy it names the row above; one possible answer is said, not a lone radio');
   // browser-profiles-19 / browser-live-13
   const SWm = require(path.join(REPO, 'src/browser-switch.js'));

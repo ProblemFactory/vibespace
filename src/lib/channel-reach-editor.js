@@ -160,7 +160,7 @@ export function policyRowEl(app, { grain, policy, onPick }) {
  *  SAME row as a conversation's; a pick PUTs `{policy, base}` — moved since ⇒ 409 `policy-changed`, re-read), ② who
  *  may read and act = the Grant access body itself (imported, never a copy — a `send` pick is offered the moment ①
  *  reads direct, in place, no reopen), ③ who is woken = a line + the Notify… door (not a second copy). */
-export async function showAccountReachDialog(app, adapter) {
+export async function showAccountReachDialog(app, adapter, { over = null } = {}) {
   const target = { kind: 'account', adapter };
   const st = await grainState(target);
   if (!st) return;
@@ -190,7 +190,7 @@ export async function showAccountReachDialog(app, adapter) {
   body.appendChild(polHost);
   const sec2 = el('div', 'chan-account-access');
   body.appendChild(sec2);
-  part = grantAccessBody(app, st, sec2, { close, target, notify: false, reopen: () => showAccountReachDialog(app, adapter), policyAbove: true });
+  part = grantAccessBody(app, st, sec2, { close, target, notify: false, reopen: (o) => showAccountReachDialog(app, adapter, { over: o }), policyAbove: true, over });
   const n = (st.watchers || []).length;
   body.appendChild(el('div', 'chan-opt-label', t('Who is woken')));
   const wk = el('div', 'chan-flow-actions chan-account-woken');

@@ -4,7 +4,7 @@
 // vendor's sensitive list (always asks), the call shapes the user always allowed (revocable, D2), the calls waiting for
 // the user (the proposal card: what you approve is what runs) and the API log (never blank: «Loading…», the lines, «No
 // calls yet» or ONE line saying why it could not be read — lane channel-api-log-blank). Every row keyed; words zh/ja.
-import { fetchJson, api, createModalShell, showToast } from './utils.js';
+import { fetchJson, api, createModalShell, showToast, halfStands } from './utils.js';
 import { t } from './i18n.js';
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { techFold } from './plain-words.js';
@@ -284,14 +284,15 @@ export async function showApiAccessDialog(app, cred) {
     if (over && over.theirs) changed.say(over.since);
   };
   /** another list than the one that was read → 'drawn': changed by somebody else, drawn again and said · 'own': by a Save of this form alone whose answer was lost, and something was changed in it
-   *  since: drawn over what stands, to be sent over that · 'stands': what stands is what this form holds, so its Save is done (its answer was lost on its way) · null: credential `id` could not be
-   *  read, or the form shows another by now */
-  const readAgain = async (id, since) => {
-    const over = held(), own = sent; let v = null; try { v = await fetchJson('/api/channels/api'); } catch { v = null; }
+   *  since: drawn over what stands, to be sent over that · 'stands': what stands is what this form holds (its answer was lost on its way): sent once more over that, for only an answer says that it is
+   *  on the disk (B-574d) · null: credential `id` could not be read, or the form shows another by now. `half` = the form as it stood at the press of a Save that did not reach the disk and of which a
+   *  half stands: drawn on that, and the words are that half's */
+  const readAgain = async (id, since, half = null) => {
+    const over = half || held(), own = sent; let v = null; try { v = await fetchJson('/api/channels/api'); } catch { v = null; }
     const now = v && cur.id === id && (v.creds || []).find((x) => x.id === id); if (!now) return null;
     view = v; cur = now; creds.splice(0, creds.length, ...v.creds);
     draw(); const s = held().read;   // what stands, drawn: the form's own start from here on
-    const seen = seenAgain(over.read, own, over.mine, s), rows = rowsKnown(over.read.rows, own.map((x) => x.rows), over.mine.rows), theirs = !own.length || ![over.read, ...own].some((p) => seen.as(p) && !otherwise(p.rows, s.rows));
+    const seen = seenAgain(over.read, own, over.mine, s), rows = rowsKnown(over.read.rows, own.map((x) => x.rows), over.mine.rows), theirs = !half && (!own.length || ![over.read, ...own].some((p) => seen.as(p) && !otherwise(p.rows, s.rows)));
     if (seen.same && !otherwise(s.rows, over.mine.rows)) return 'stands';
     if (theirs && changedLine(body, live).left()) return 'drawn';
     draw({ ...over, read: { ...seen.read, rows }, theirs, since });
@@ -300,13 +301,13 @@ export async function showApiAccessDialog(app, cred) {
   // a refused write is SAID and the dialog stays (fetchJson never throws — its answer's error was read as a success)
   const endedName = (id) => { const x = rosterFromApp(app).find((r0) => r0.kind === 'agent' && String(r0.id) === String(id)); return x ? x.name : t('a conversation not open here'); };
   saveGrants = oneSave(async (since) => {
-    const id = cur.id; let r, again;   // the credential this Save is of
-    do {   // …once more where only its own work stood in the way (`sent` is empty by then: a second refusal is somebody else's)
-      const mine = held().mine; r = await send(id); if (cur.id === id && (!r || r.notOnDisk || (r.error && !r.code))) sent.push(mine);   // (kept and not on the disk yet: it stands)
+    const id = cur.id, from = held(); let r, again, more = 1;   // the credential this Save is of, and the form as it is saved
+    do {   // …once more, and no oftener, where only its own work stood in the way (`sent` is empty by then: a second refusal is somebody else's)
+      const mine = held().mine; r = await send(id); if (cur.id === id && (!r || r.notOnDisk || (r.error && !r.code) || halfStands(r))) sent.push(mine);   // (kept and not on the disk yet: it stands)
       again = r && r.code === LIST_CHANGED ? await readAgain(id, since) : null;
-    } while (again === 'own');
+    } while ((again === 'own' || again === 'stands') && more-- > 0);
     if (again === 'drawn') return false;
-    if (again === 'stands') r = {};
+    if (halfStands(r)) await readAgain(id, since, from);
     if (!r || r.error) { const why = r && (r.code === 'except_unnamed' || r.code === LIST_CHANGED) ? t('This grant changed while the dialog was open — close it and open it again') : (r && r.error) || t('server unreachable'); showToast(why, { type: 'error' }); return why; }
     // r5982 (b): a save that ENDED a standing hour says so (taking access away ends the hour)
     for (const w of (r && Array.isArray(r.endedWindows) ? r.endedWindows : [])) showToast(t('This save ended the hour for {class} from {conversation} — taking access away ends it', { class: w.cls === 'large-body' ? t('large requests') : t('uploads'), conversation: endedName(w.conv) }), { type: 'warn' });

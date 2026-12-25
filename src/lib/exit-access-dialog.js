@@ -24,7 +24,9 @@ import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { agoText } from './user-todos-row.js';
 import { accessOfView, summaryOf, grantedOf, spawnFailureText } from '../exit-reach.js';
-import { rowToPick, exceptRemoved } from './principal-picker-model.js';
+import { rowToPick, exceptRemoved, seenAgain } from './principal-picker-model.js';
+import { nowLine, whoNow } from './save-over.js';   // B-574d: a Save of which a half stands
+import { laidOver } from '../list-stamp.js';   // PURE
 import { AGENT_UPDATE_PRESS_WORDS } from '../foryou-actions.js';
 import { openExitRunsDialog, runWho } from './exit-runs-dialog.js'; // lane-exit-run-output E4: the machine's command list · B-36d1: whose run
 
@@ -193,7 +195,7 @@ async function fetchView(hostId) {
  */
 export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
   // lane dialog-unsaved-guard: who / commands / the hub's answer changed and not saved ⇒ ✕ / Esc / the backdrop asks
-  let dirtyNow = () => false; let saveNow = async () => true;
+  let dirtyNow = () => false; let saveNow = async () => true; let stateNow = () => '';
   const { body, close, dialog, raised, ready } = createModalShell({ id: 'exit-access-dialog', key: hostId, title: t('Who can use {machine}?', { machine: name || hostId }), dialogClass: 'exit-access-dialog', bodyClass: 'exit-access-body', escapeToClose: true,
     unsaved: { isDirty: () => dirtyNow(), save: () => saveNow() }, kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was
@@ -206,7 +208,8 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
   const hdr = dialog.querySelector('.dialog-header h3'); if (hdr) hdr.textContent = t('Who can use {machine}?', { machine });
   draw(data);
 
-  function draw(d) {
+  /** `over` (B-574d): this form before a Save of which a half stands, what was changed in it kept over `d`, which stands now: { use, run: a section as it was read and as it stood, hub: its pick or null, base: `d` drawn alone } */
+  function draw(d, over = null) {
     body.textContent = '';
     const access = d.access || {};
     const unknown = access.mode === 'unknown';
@@ -225,7 +228,8 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
       radios.setAttribute('role', 'radiogroup');
       radios.setAttribute('aria-label', grant === 'use' ? t('Borrow its network') : t('Run commands on it'));
       // the stored `everyone` mode is the "Agents you pick" answer with ALL AGENTS picked (its kept rows beside it)
-      let mode = g.mode === 'everyone' ? 'only' : g.mode;
+      const was = over && over[grant], one = (f, now) => (was ? laidOver(was.read[f], was.mine[f], now).value : now), modeNow = g.mode === 'everyone' ? 'only' : g.mode;
+      let mode = one('mode', modeNow);
       const radioEls = {};
       for (const m of ['nobody', 'only']) {
         const lab = el('label', 'exit-access-mode');
@@ -243,15 +247,16 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
       const pick = rowToPick({ to: [...(g.mode === 'everyone' ? [{ kind: 'everyone' }] : []), ...(g.mode === 'nobody' ? [] : g.who || [])], except: g.except || [] },
         roster(), { everyoneKey: EVERYONE_KEY, notRunning: t('not running now'), ...goneGroupWords(app) });
       const extra = pick.extra;
-      const selected = pick.selected;
       const held = pick.except;
+      const read = { mode: modeNow, ask: !!g.ask, selected: pick.selected, except: held, only: (pick.only || []).slice() }, p = was ? seenAgain(was.read, [was.mine], was.mine, read) : read, ask = one('ask', read.ask), selected = p.selected;
       const items = () => [...roster(), ...extra.filter((x) => !roster().some((r) => r.key === x.key))];
       const pickerWrap = el('div', 'exit-access-picker');
       const pickNote = el('p', 'agents-note', t('Pick All agents, or conversations and Task Groups. A Task Group means every conversation in it and in its child groups — now or later; switch a group to «this group only» to leave its child groups out.'));   // the chain's cure (C)
       pickerWrap.appendChild(pickNote);
       const picker = principalPicker({ items, app, multi: true, selected, placeholder: t('Search sessions and groups…'), label: grant === 'use' ? t('Borrow its network') : t('Run commands on it'), emptyText: t('No agent session is running'), everyone: { key: EVERYONE_KEY }, onChange: () => { refuseLine.textContent = ''; syncCount(); },
-        except: { selected: pick.except, extra }, only: { keys: pick.only || [] } });   // «除了» — members left out of a picked Task Group / All agents · the chain's cure (C): the «仅本组» switch
+        except: { selected: p.except, extra }, only: { keys: p.only } });   // «除了» — members left out of a picked Task Group / All agents · the chain's cure (C): the «仅本组» switch
       pickerWrap.appendChild(picker.el);
+      if (was && (mode !== modeNow || (mode === 'only' && (p.beside || ask !== read.ask)))) sec.appendChild(nowLine(modeNow === 'nobody' ? t('Nobody') : `${whoNow(read, (k) => (k === EVERYONE_KEY ? t('All agents') : picker.nameOf(k)))}${read.ask ? ` · ${t('Ask me each time')}` : ''}`));
       // verify r1 T2 ④: with ALL AGENTS picked the sentence says what that IS — every conversation, the ones started
       // later included, as you — per grant; the run sentence follows "Ask me each time"
       const allLine = el('p', 'agents-note exit-access-all');
@@ -261,7 +266,7 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
       if (grant === 'run') {
         askLab = el('label', 'exit-access-ask');
         askBox = document.createElement('input');
-        askBox.type = 'checkbox'; askBox.checked = !!g.ask;
+        askBox.type = 'checkbox'; askBox.checked = ask;
         askLab.append(askBox, el('span', null, t('Ask me each time')));
         sec.appendChild(askLab);
         askNote = el('p', 'agents-note exit-access-ask-note', t('Every command waits for your Allow in "For you" (60 s, then it is refused).'));
@@ -319,12 +324,14 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
         allLine.style.display = allOn ? '' : 'none';
       };
       if (askBox) askBox.onchange = () => syncCount();
-      sections[grant] = { get mode() { return mode; }, picker, askBox, syncSec, radioEls, held, extra, storedKey: pick.storedKey, onlyWas: (pick.only || []).slice() };
+      sections[grant] = { get mode() { return mode; }, picker, askBox, syncSec, radioEls, held, extra, storedKey: pick.storedKey, onlyWas: read.only,
+        asItIs: () => ({ read, mine: { mode, ask: !!(askBox && askBox.checked), selected: picker.selected(), except: picker.except({ held, nobody: mode === 'nobody' }), only: (typeof picker.onlyKeys === 'function' && picker.onlyKeys()) || read.only } }) };
     }
     // lane hub-act-ask: THE THIRD LIST — never vibespace-exit (the two lists above decide it), never your own clicks
     const hubInfo = d.hub || null;
     const hubStored = !unknown && access.hub && access.hub.mode !== 'default' ? access.hub.mode : null;
-    let hubMode = hubStored || (hubInfo && hubInfo.policy) || 'ask', hubTouched = false;
+    let hubMode = hubStored || (hubInfo && hubInfo.policy) || 'ask', hubTouched = false; const hubNow = hubMode;
+    if (over && over.hub && over.hub !== hubStored) { hubMode = over.hub; hubTouched = true; }
     const hubSec = el('section', 'exit-access-sec exit-access-hub');
     hubSec.dataset.grant = 'hub';
     hubSec.appendChild(el('h4', 'exit-access-title', t('Hub automation')));
@@ -345,7 +352,7 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
       hubRadios.appendChild(lab);
     }
     hubSec.appendChild(hubRadios);
-    hubSec.appendChild(hubDefault);
+    hubSec.appendChild(hubDefault); if (hubTouched) { hubDefault.textContent = ''; if (hubMode !== hubNow) hubSec.appendChild(nowLine(HUB_WORDS[hubNow]())); }
     if (overSsh) { syncOverSsh(); hubSec.appendChild(overSsh); }
     const waiting = hubInfo && Array.isArray(hubInfo.asks) ? hubInfo.asks.length : 0;
     if (waiting) hubSec.appendChild(el('p', 'agents-note exit-access-hub-waiting', t('{n} act(s) wait for your answer in "For you"', { n: waiting })));
@@ -434,7 +441,8 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
         // the list moved under us: say so, and draw it AS IT IS NOW (a fresh GET) — nothing was written (or which half stands)
         const moved = half ? grantHalfWords(j.grantHalf) : codeWords('list_changed');
         showToast(moved, { type: 'error', ...(half ? { duration: 12000 } : {}) });
-        try { const fresh = await fetchView(hostId); draw(fresh); } catch { }
+        const mine = half ? { use: sections.use.asItIs(), run: sections.run.asItIs(), hub: hubTouched ? hubMode : null } : null;
+        try { const fresh = await fetchView(hostId); draw(fresh); if (mine) draw(fresh, { ...mine, base: stateNow() }); } catch { }
         const again = body.querySelector('.exit-access-refuse'); if (again) again.textContent = moved;
         return;
       }
@@ -444,7 +452,7 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
     };
     // what the person changed, against what this draw showed (a fresh draw — the list moved — starts a new base)
     const drawn = () => JSON.stringify({ sec: ['use', 'run'].map((g) => { const s = sections[g]; return [s.mode, s.picker && typeof s.picker.selected === 'function' ? s.picker.selected().slice().sort() : null, !!(s.askBox && s.askBox.checked), s.picker && typeof s.picker.onlyKeys === 'function' ? (s.picker.onlyKeys() || []).slice().sort() : null]; }), hub: hubTouched ? hubMode : null });   // the chain's cure (C, its read): a switch press is a change
-    const base = drawn();
+    const base = over ? over.base : drawn(); stateNow = drawn;
     dirtyNow = () => drawn() !== base;
     saveNow = async () => { await save.onclick(); return body.querySelector('.exit-access-refuse')?.textContent || undefined; };
   }
