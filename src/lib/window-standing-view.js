@@ -88,11 +88,12 @@ export function installWindowStanding(App) {
   Object.assign(App.prototype, {
     _rowOfWindow(webuiId) { return (webuiId && (this.sidebar?._allSessions || []).find((s) => s.webuiId === webuiId)) || null; },
     _winOfSession(webuiId) { for (const [winId, term] of this.sessions || []) if (term && term.sessionId === webuiId) return winId; return null; },
-    /** what the list knows of conversation `id`: { name, cwd, at: another open window that holds it } */
+    /** what the list knows of conversation `id`: { name, cwd, at: another open window that holds it, or a chat's that went on in it (row B-8c35), win: that window's own row } */
     _knownOf(id, terminal) {
       const all = this.sidebar?._allSessions || [], row = all.find((s) => goesOnHere(s) && idOf(s) === id && !s.early?.fork) || null;
+      const win = (row && !row.webuiId && row.runsIn && all.find((s) => s.webuiId === row.runsIn)) || row;
       const name = row ? this.sidebar?.getCustomName?.(row) || row.name || row.cliTitle || short(id) : '';
-      return { row, name, cwd: row ? row.cwd : '', at: row && row.webuiId && row.webuiId !== terminal ? { id: row.webuiId, name: row.webuiName || name } : null };
+      return { row, win, name, cwd: row ? row.cwd : '', at: win && win.webuiId && win.webuiId !== terminal ? { id: win.webuiId, name: win.webuiName || name } : null };
     },
     /** a card's line, by the rows that have something to say (sidebar-render) */
     _standLineOf(s) {
@@ -121,7 +122,7 @@ export function installWindowStanding(App) {
       const s = this._rowOfWindow(webuiId), st = s && s.standing; if (!st) return undefined;
       if (press === 'restart') return this.restartAnew(webuiId);
       const x = this._knownOf(st.named, webuiId);
-      if (press === 'go') return x.at ? this.attachSession(x.at.id, x.at.name, x.row.cwd, { mode: x.row.webuiMode, backend: 'claude', backendSessionId: st.named }) : undefined;   // its window here is raised, else one is opened on it
+      if (press === 'go') return x.at ? this.attachSession(x.at.id, x.at.name, x.win.cwd, { mode: x.win.webuiMode, backend: 'claude', backendSessionId: idOf(x.win) }) : undefined;   // its window here is raised, else one is opened on it
       return this.openInsteadOf({ terminal: webuiId, window: s.webuiName || s.name || 'Session', id: st.named, name: x.name, cwd: x.cwd || s.cwd });
     },
 

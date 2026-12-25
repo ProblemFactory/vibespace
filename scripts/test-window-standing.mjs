@@ -165,6 +165,10 @@ console.log('— ③ ONE BROUGHT BACK, AND BACK AGAIN');
   // one that another window holds
   const o = world(), a = o.open('sess-1'), H = o.open('sess-2', { shows: cid('h') }).claudeSessionId; await o.says('sess-1', a.claudeSessionId, ''); o.pc.lock(a.program, H, { since: o.clk.now() }); await o.says('sess-1', H, 'resume');
   ok(a._nobody.why === 'held' && o.active.get('sess-2').claudeSessionId === H, 'one that another window holds: that window keeps it, this one says where it is');
+  // …or that a chat runs after its own /clear (row B-8c35): the chat goes by the one before it, and the new one has just begun, so its date alone would prove it this window's
+  const beside8 = async (HUBS) => { const z = world({ HUBS }), a = z.open('sess-1'), N = cid('n'); z.open('sess-2', { more: { mode: 'chat', _cliSaidId: N } }); await z.says('sess-1', a.claudeSessionId, ''); z.pc.talk(N, { at: z.clk.now() }); await z.clk.pass(9000); z.pc.lock(a.program, N, { since: z.clk.now() }); await z.says('sess-1', N, 'resume'); return [a.claudeSessionId === N, a._nobody && a._nobody.why]; };
+  const runs8 = await beside8(), taken8 = await beside8(hubWith('o.backendSessionId, wentOnIn(o)].includes(x)', 'o.backendSessionId].includes(x)', 'goes-by-what-is-held'));
+  ok(same(runs8, [false, 'held']) && same(taken8, [true, null]), 'one that a chat went on in by its own /clear, seconds ago: it runs there, so this window is nobody and says where it is. RED beside it: a hub that goes by what a window holds gives it to the terminal, and one conversation has two windows', { runs8, taken8 });
   // the way back as a computer does it: at the call that names it, the lock still names the older one
   const homeward = async (HUBS) => {
     const z = world({ HUBS }), t = z.open('sess-1'), K = t.claudeSessionId; await z.says('sess-1', K, ''); z.pc.talk(X, { at: 5 }); z.pc.lock(t.program, X, { since: z.clk.now() }); await z.says('sess-1', X, 'resume'); await z.clk.pass(5000);

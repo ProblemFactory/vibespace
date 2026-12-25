@@ -29,6 +29,7 @@ const W = require('../window-standing.js');
 const SIDES = require('../session-sides.js');
 const { sameToken } = require('../pairing-token.js');
 const { readExact } = require('../read-exact.js');
+const { wentOnIn } = require('../window-conversation.js');   // row B-8c35: a chat runs another conversation than it holds after its own /clear
 
 const LOCK_BYTES = 64 * 1024, HEAD_BYTES = 256 * 1024;   // a lock is some 400 bytes; the first dated record of a cleared conversation stands in the first few lines
 const LOOK_MS = 5000;                                     // a look of the chain that got no answer by then is one with none
@@ -127,12 +128,12 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   }
 
   // ── who else has it ──
-  /** did the hub ever hold `x`: another window, one that let it go, or a kept record → true · false · null: the kept records are not read yet */
+  /** did the hub ever hold `x`: another window (a chat that went on in it too: it runs there, under the id before it), one that let it go, or a kept record → true · false · null: the kept records are not read yet */
   function heldBefore(id, x) {
     for (const [wid, o] of activeSessions) {
       if (!o) continue;
       if ((o._letGoThreads || []).includes(x)) return true;
-      if (wid !== id && ([o.claudeSessionId, o.backendSessionId].includes(x) || (W.nobodyOf(o) && W.mayRunIds(o).includes(x)))) return true;
+      if (wid !== id && ([o.claudeSessionId, o.backendSessionId, wentOnIn(o)].includes(x) || (W.nobodyOf(o) && W.mayRunIds(o).includes(x)))) return true;
     }
     return kept(x);
   }
