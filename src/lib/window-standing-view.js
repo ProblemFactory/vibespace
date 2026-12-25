@@ -91,7 +91,8 @@ export function installWindowStanding(App) {
     /** what the list knows of conversation `id`: { name, cwd, at: another open window that holds it, or a chat's that went on in it (row B-8c35), win: that window's own row } */
     _knownOf(id, terminal) {
       const all = this.sidebar?._allSessions || [], row = all.find((s) => goesOnHere(s) && idOf(s) === id && !s.early?.fork) || null;
-      const win = (row && !row.webuiId && row.runsIn && all.find((s) => s.webuiId === row.runsIn)) || row;
+      const live = (this.sidebar?._webuiSessions || []).find((w) => w.runs === id && goesOnHere(w) && !w.early?.fork);   // the hub names it beside the terminal's own standing, some seconds before the list has a row for it
+      const win = row && row.webuiId ? row : this._rowOfWindow((row && row.runsIn) || (live && live.id)) || row;
       const name = row ? this.sidebar?.getCustomName?.(row) || row.name || row.cliTitle || short(id) : '';
       return { row, win, name, cwd: row ? row.cwd : '', at: win && win.webuiId && win.webuiId !== terminal ? { id: win.webuiId, name: win.webuiName || name } : null };
     },
