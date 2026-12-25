@@ -237,7 +237,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     const wrote = (config) => { const note = s._savedAtStart; marked(id, s, x, 'saved', W.owedMarks({ saved: { ...(note && note.id === x ? note : {}), ...config } }).saved); }; let took = {};   // (`note`: what owedLeft wrote for a first one)
     if (n.first) { ops.owedLeft(id, s, x, { all: true }); delete n.first; n.gives = x; }
     else if (gives) took = ops.takesSaved(id, s, gives, { to: x, wrote });
-    if (ops.savePicksLeft(id, s, x, { next: true, from: gives }) && took) wrote(took);
+    if (ops.savePicksLeft(id, s, x, { next: true }) && took) wrote(took);
   };
   /** THE VAULT WAS UNLOCKED: what waited for it is written now, in the act of the unlock, whichever window runs that conversation or none, and whichever its window went on with; and a window that was nobody for it alone is its next conversation's at once */
   const payAll = () => { owedYet(); for (const [id, s] of [...activeSessions]) if (s && s._outOwed) (W.nobodyOf(s) ? askNow(id, s) : Promise.resolve()).then(() => { if (stands(id, s)) payOut(id, s); }).catch((e) => log.warn(`[standing] ${id}: what it owes was not paid at the unlock (${(e && e.code) || 'an error'})`)); };

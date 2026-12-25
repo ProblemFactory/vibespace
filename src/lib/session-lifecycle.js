@@ -2023,7 +2023,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       // billing.accountId null = the CLI/host's own login = the sentinel.
       const ago = since(), resolved = createdMsg?.accountKept || (createdMsg?.billing ? (createdMsg.billing.accountId || 'subscription') : acctVal);
       this.sidebar?.setSessionConfig?.(key, { ...(this.sidebar?.getSessionConfig?.(key) || {}), account: resolved }, { ago });
-    }, { keepAccount: () => { const by = hubAt || byHub(); return { age: since(), ...(by ? { at: by } : {}) }; } });
+    }, { keepAccount: () => { const by = Math.max(hubAt, byHub()); return { age: since(), ...(by ? { at: by } : {}) }; } });
   },
 
   _snapshotWinBounds(win) {
