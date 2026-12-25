@@ -146,8 +146,10 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
    *  does not show it. In both what the owner typed is stored and the right is nobody's, but for one: the eight hours, where the very window it asked from still runs and shows that id (windowFor) */
   const filedAs = (q) => ({ id: q.conv, at: q.at }), askerNow = (q) => (q.conv ? SB.doersNow(namesNow, [filedAs(q)])[0] : { unshown: true });
   /** …and which of `list` the conversation `conv` asked for itself (the list not to be asked just now: by the ids alone). One the list does not show counts for whoever has the very id it was asked under, for its
-   *  receipt goes there too; for a door that reads its words, in the very window it was asked from alone (`inWindow`) */
-  const itsOwn = (conv, all, inWindow = null) => { const list = all.filter((q) => q.conv); if (!list.length) return []; const w = SB.doneBy(namesNow, conv, now(), list, filedAs); return w.unread ? list.filter((q) => q.conv === conv) : [...w.own, ...w.unshown.filter((q) => q.conv === conv && (inWindow === null || q.scope === inWindow))]; };
+   *  receipt goes there too (a door that reads its words out goes by its window as well: openFor) */
+  const itsOwn = (conv, all) => SB.ownOf(namesNow, conv, now(), all.filter((q) => q.conv), filedAs);
+  /** …and the PERSON hears it at the press: the card had promised those eight hours (one fact in the answer; the page has the sentence) */
+  const promisedNot = (hours) => (grantsAsker() && !hours ? { notGiven: true } : {});
   const notGiven = (q, who) => { const code = who.id ? 'asker_not_running' : who.unread ? SB.REFUSED.unread : SB.REFUSED.unshown; log(`${q.requestId}: the permission was given to nobody (${code}): ${who.id ? 'the conversation that asked runs in no window now' : `which conversation asked is ${who.unread ? 'not known just now' : 'not shown'}`}`); return code; };
   /** the window whose runs the 8-hour right is for ('' : none, and it is given to nobody): the one it asked from, as long as that one runs and shows the conversation; else the one that conversation runs in now, where
    *  that is known. A right for a window that is closed would be nobody's: it opens again under another name, and the receipt would promise eight hours to no one */
@@ -433,7 +435,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     mark();
     if (grantFact) q.fact = { ...(q.fact || {}), ...grantFact };   // B-a14b's last remainder (r1823): the record keeps the PASTED grant's facts — whose (the asker's scope), which entry (the run door's id), when and until when, the request's words; never a value — a start ends it «restart» from them
     settle(q, 'stored', { ref, grantHours, receipt });
-    return { ok: true, outcome: 'stored', ...(q.target.kind === 'field' ? { into: P.intoOf(q.target) } : { entry, ref }) };
+    return { ok: true, outcome: 'stored', ...(q.target.kind === 'field' ? { into: P.intoOf(q.target) } : { entry, ref, ...promisedNot(grantHours) }) };
   }
 
   /** lane lg-vault-file (B-0830, design q-058 §1): THE OWNER CHOOSES A FILE on the card → the engine's filePut as the owner's
@@ -467,7 +469,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     mark();
     if (grantFact) q.fact = { ...(q.fact || {}), ...grantFact };   // r5813 (4) — B-a14b r1823's record: a start ends it «restart» from these facts, as for a pasted text entry
     settle(q, 'stored', { ref, grantHours, receipt, encrypted: r.file.encrypted === true });
-    return { ok: true, outcome: 'stored', entry, ref, file: r.file, ...(r.file.encrypted ? { encrypted: VF.WORDS.encrypted_kept } : {}) };
+    return { ok: true, outcome: 'stored', entry, ref, file: r.file, ...promisedNot(grantHours), ...(r.file.encrypted ? { encrypted: VF.WORDS.encrypted_kept } : {}) };
   }
   /** lane login-request-card: THE OWNER TYPES A WEBSITE LOGIN on the card → THE web-login door's ONE writer and validator
    *  (logins.addOwn — the site from the REQUEST, never the body; the add door's own refusals by name). First, here: the vault's
@@ -867,8 +869,9 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   /** The open proposals (the Vault window's pending marker — ids and entries; the words are the items'). */
   function proposalsOpen() { index(); return [...wopen.values()].map((w) => ({ proposalId: w.proposalId, entry: w.entry, todoId: w.todoId })); }
 
-  /** The open requests of ONE conversation (`vibespace-vault uses` — words, places, times; never a value). `conv` (row B-0b2c): its own alone, whatever its window showed before */
-  function openFor(scope, conv = null) { index(); const all = [...open.values()], by = String(scope || ''), me = conv ? String(conv) : null, own = new Set(me ? itsOwn(me, all, by) : []); return all.filter((q) => own.has(q) || (!me && (q.conv === by || q.scope === by))).map((q) => ({ requestId: q.requestId, words: q.words, purpose: q.purpose, place: q.target ? (q.target.kind === 'field' ? P.intoOf(q.target) : q.target.kind === P.LOGIN_KIND ? `a website login on ${q.target.origin}` : q.target.kind === P.DECRYPT_KIND ? `the decrypt of ${q.target.ref}` : `a new ${q.target.entryKind} entry «${q.target.label}»`) : null })); }   // decrypt: B-0830 U3b r6252 (3)
+  /** The open requests of ONE conversation (`vibespace-vault uses` — words, places, times; never a value). `conv` (row B-0b2c): its own alone, whatever its window showed before. Whose one is cannot be asked just now, or is not
+   *  shown: it is read out to the id it was asked under, in the very window it was asked from alone */
+  function openFor(scope, conv = null) { index(); const all = [...open.values()], by = String(scope || ''), me = conv ? String(conv) : null, asked = me ? all.filter((q) => q.conv) : [], w = asked.length ? SB.doneBy(namesNow, me, now(), asked, filedAs) : { own: [], unshown: [] }, own = new Set(w.own), may = new Set(w.unread ? asked : w.unshown); return all.filter((q) => own.has(q) || (may.has(q) && q.conv === me && q.scope === by) || (!me && (q.conv === by || q.scope === by))).map((q) => ({ requestId: q.requestId, words: q.words, purpose: q.purpose, place: q.target ? (q.target.kind === 'field' ? P.intoOf(q.target) : q.target.kind === P.LOGIN_KIND ? `a website login on ${q.target.origin}` : q.target.kind === P.DECRYPT_KIND ? `the decrypt of ${q.target.ref}` : `a new ${q.target.entryKind} entry «${q.target.label}»`) : null })); }   // decrypt: B-0830 U3b r6252 (3)
 
   return { request, answer, decryptedElsewhere, addEntry, dropEntry, dropAgentEntry, addFile, replaceFile, dropFile, openFor, statusOf, words: (code) => MORE_WORDS[code] || P.WORDS[code] || code, propose, answerWords, ownerWords, proposalsOpen, setLoginChannel };
 }

@@ -1970,12 +1970,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** row B-0848: ITS START WAS REFUSED FOR A TERMINAL (its program runs that conversation, which no window here shows; or a person's word on it is not written yet). To know that again is a whole start, with a look at
    *  every program of this computer: not each minute, but after five, fifteen, then thirty, and at the next minute where what it waits for is over: that terminal has ended, or went on to another conversation; what was
-   *  owed is written (the vault was unlocked). How often it was refused is kept in the entry → the mark's own fields */
+   *  owed is written (the vault was unlocked); a conversation that might run still on a paired machine is back here, resumed by a person, or known to run there no longer (row B-0b2c, `away`). How often it was refused is kept in the entry → the mark's own fields */
   const START_AGAIN_MS = [300_000, 900_000, 1_800_000];
-  function tookByStart(e, r) { e.startRefused = (Number(e.startRefused) || 0) + 1; return { start: { until: clock.now() + START_AGAIN_MS[Math.min(e.startRefused, START_AGAIN_MS.length) - 1], ...(r.inId ? { inId: String(r.inId), ids: runsAt(r.inId) } : r.out ? { out: true } : {}) } }; }
+  function tookByStart(e, r) { e.startRefused = (Number(e.startRefused) || 0) + 1; return { start: { until: clock.now() + START_AGAIN_MS[Math.min(e.startRefused, START_AGAIN_MS.length) - 1], ...(r.inId ? { inId: String(r.inId), ids: runsAt(r.inId) } : r.out ? { out: true } : r.code === require('../resume-line.js').STILL_RUNS ? { away: true } : {}) } }; }
   /** what the window may run, as one word (`ids` of the mark: as it stood when the start was refused, for a start can meet a terminal of which its own window does not know yet what it runs) · null: it has ended */
   const runsAt = (id) => { const s = activeSessions && activeSessions.get(String(id)); return s ? require('../window-standing.js').mayRunIds(s).join() : null; };
-  const startStillHeld = (cid, w) => { if (!w.inId) return w.out ? require('./window-standing.js').current().owesYet(cid) : true; const now = runsAt(w.inId); return !activeSessions || (now !== null && (now === w.ids || now.split(',').includes(cid))); };
+  const awayStill = (cid) => { if (localSessionFor(cid)) return false; try { return typeof endedHook?.awayYet !== 'function' || endedHook.awayYet(cid) === true; } catch { return true; } };
+  const startStillHeld = (cid, w) => { if (w.away) return awayStill(cid); if (!w.inId) return w.out ? require('./window-standing.js').current().owesYet(cid) : true; const now = runsAt(w.inId); return !activeSessions || (now !== null && (now === w.ids || now.split(',').includes(cid))); };
   /** the deliverer's answer for one wake, asked by the resume line's start just before its claim (src/server/delivery-wake.js) */
   function heldWhyOf(e) { const h = e && typeof e === 'object' ? heldWhy(e) : null; return h ? h.why : null; }
   /** the ONE writer of the mark → true when it was set now (the caller writes the file once) */
@@ -2026,7 +2027,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function registerWakePacer(fn) { if (typeof fn === 'function') { wakePacer = fn; scheduleRetry(); } }
   // ── THE WAKE OWED TO AN ENDED CONVERSATION (piece 7; see isEnded) ──────────────────────────────────────────────────────
   let endedHook = null;   // (cid, entry) → Promise<{outcome: 'delivered' | 'refused' | 'failed', why?, code?, until?}> — the hub's resume line (server.js)
-  /** The hub wires its ONE LINE here; an entry parked before it (the boot) waits for it. */
+  /** The hub wires its ONE LINE here; an entry parked before it (the boot) waits for it. `fn.awayYet(cid)` (optional): may it run still on a paired machine that has not answered? */
   function registerEndedWake(fn) { if (typeof fn === 'function') { endedHook = fn; scheduleRetry(); } }
   /** the stores chain's two roads (主开发 02:59Z): the boot's re-adoption of the machines' left-running conversations SETTLED (the wiring's
    *  adoptedRemote) — every wake that waited for it runs now, ONCE (a later refusal is that attempt's own answer) */

@@ -128,8 +128,9 @@ function lastPlaceOf(cid, record = null) {
   else if (kept && !kept.unread && when <= (kept.stoppedAt || 0)) two = true;
   return { at, kept, init, two };
 }
-/** …did this hub itself see it end, since its own start? Then it came back and stopped, whatever is still awaited of a run before that start (a machine that never answers) */
-const endSeen = (cid) => { try { const p = keptPlaceIn(cid); return !!p && p.sure === true; } catch { return false; } };
+/** …HAS IT ENDED SINCE THE RUN THAT IS STILL AWAITED? Then it came back and stopped, whatever a machine that never answers would say of that older run: an end this hub saw since its own start; or the kept record of
+ *  one that surely was later than the record that is awaited (boot-restore `awaitedSince`, `ranAt`): at each start of the hub that record is awaited anew. One that says no date holds the conversation back */
+const endSeen = (cid) => { try { const p = keptPlaceIn(cid); if (!p || p.unread) return false; if (p.sure === true) return true; const since = require('./boot-restore.js').awaitedSince(cid); return since > 0 && p.ranAt > since; } catch { return false; } };
 /** …and is that end the later word over the row the list holds of it: one this hub saw itself, or one the list is older than (a list as new as it may say what came after) */
 const endedPastList = (at) => !!at.endedAt && (at.sure === true || require('../routes/sessions').listHolds(at.endedAt) !== true);
 /** row B-96a4: AN ENDED CONVERSATION'S GROUPS, for every door that judges one (a key's verbs, its lists and proposals, a stopped job's channels, the browser it asks for: jobOwnerTasks): the one
@@ -621,7 +622,7 @@ const deliveryWakeSeams = { namesNow: (list) => openedNamesNow.owners(list), /* 
 const deliveryWake = require('./delivery-wake.js').create({ resumeLine, seams: deliveryWakeSeams, ...deliveryWakeDeps(), spendGuard: deliveryWakeDeps().spendGuard,   // the guard NAMED at its site (test-spend-paths §2c: a spread hands nothing it can read)
   isPoolScope: (id) => { try { const a = getAccounts() && getAccounts().get(id); return !!(a && a.type === 'pooled'); } catch { return false; } },
   log: (m) => console.log(m) });
-if (deliver && typeof deliver.registerEndedWake === 'function') deliver.registerEndedWake((cid, entry) => deliveryWake.onEndedWake(cid, entry));
+if (deliver && typeof deliver.registerEndedWake === 'function') deliver.registerEndedWake(Object.assign((cid, entry) => deliveryWake.onEndedWake(cid, entry), { awayYet: (cid) => deliveryWakeSeams.runsAway(cid, null) }));
 const endedGoesOn = require('./delivery-wake.js').wentOnOver(deliveryWakeSeams, (m) => console.log(m));
 require('./conversation-ops.js').provide({ endedGoesOn });   // row B-f271: the same question, for the pool's own start (server.js getRestartRoad)
 // lane conversation-facts (majordomo piece 2): conversations.list's ONE builder — hoisted (lane login-request-card, majordomo piece
@@ -1968,7 +1969,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
         if (digestTimer.unref) digestTimer.unref();
       });
     } catch (e) { browserDialogs = null; console.warn('[browser-dialog] the dialog watch is unavailable — ' + (e && e.message)); }
-    const roadOpenFor = (key) => { if (typeof openRoads !== 'function') return false; try { const r = openRoads(); return !r.done || r.keys.has(String(key)); } catch { return true; } };
+    const roadOpenFor = (key) => { if (typeof openRoads !== 'function') return false; try { return openRoads().keys.has(String(key)); } catch { return true; } };   // (roads that are not known yet: the judge asks that itself, by the conversation: mayRunYet)
     // lane jobs-browser: a job's facts — the engine, the owner conversation's recorded key (a stopped one), its Task Groups
     let jobBindings = null; try { jobBindings = require('./browser-bindings').create({ dataDir: path.join(rootDir, 'data') }); } catch (e) { console.warn('[browser] the job → conversation key reader is unavailable — a job of a stopped conversation is refused no_browser_key: ' + (e && e.message)); }
     setupBrowserRoutes({

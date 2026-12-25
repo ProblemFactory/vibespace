@@ -5,7 +5,7 @@
 //   ② a restart after an unexpected end (src/server/unexpected-exit.js): whoever carries the conversation on is seen, its item goes by the key it has now, and it is restarted once, whatever it is called
 //   ③ a comment for a document whose owner stopped (src/server/doc-engine.js): it goes to the conversation that was noted, by what that one is called now
 //   ④ the design window (src/server/design-engine.js): a comment, a batch, a request, an answer, whose design it is, what the page says where it is nobody's; nothing is typed into a session that has the earlier id and began since
-//   ⑤ an app proposal (src/server/apps-engine.js): its outcome, its one open request, its wait, the copy that is taken back, the mark of a receipt that is not on disk
+//   ⑤ an app proposal (src/server/apps-engine.js, src/routes/apps.js): its outcome, its one open request, its wait, the copy that is taken back, the mark of a receipt that is not on disk
 //   ⑥ the end card (src/server/end-proposals.js): the person's answer
 // Elsewhere: the pool's own start of one it moved, scripts/test-bound-move-doors.mjs ⑥; a run's card, test-vault-ask-goes-on ⑨; an automation key's resume, test-conversation-resume ⑨; the hub's own restart, test-restart-carry ②.
 import { scratch, anchored } from './scratch.mjs';
@@ -394,6 +394,14 @@ part('⑤ an app proposal the owner answers after its conversation went on');
   ok(rd === 'rejected; X 0, Y 0' && rdRed === 'rejected; X 0, Y 1', 'it reads the outcome in its own wait: the copy that waits for its next turn is taken back (RED, looked for under the earlier id: it is told twice)', { rd, rdRed });
   const early = async (o) => { const w = shop({ ...o, knows: false }); w.mine(); w.E.reject(ID); const p = await w.E.wait(ID, { conversation: X, ms: 0 }).then((x) => x.state, (e) => e.code); await w.asked(); return `${p}; ${w.waits()}`; }, ea = await early(), eaRed = await early({ mod: cut(AE, 'app-taken-back-unknown', [' && !askerNow(filedAs(q)).unread) takeBack(q);', ') takeBack(q);']) });
   ok(ea === 'rejected; X 0, Y 1' && eaRed === 'rejected; X 0, Y 0', 'nobody can say yet whose it is, and the earlier id, opened again, reads the outcome: the copy stays, and goes on to the one that proposed (RED, taken back: that one never hears it)', { ea, eaRed });
+  // …and the agent's own door to one proposal, asked with the token of a window (src/routes/apps.js)
+  const RA = 'src/routes/apps.js', door = async (R) => {
+    const T = ['vsst', 'a-window'].join('_'), L = R.router.stack.find((l) => l.route && l.route.path === '/api/agent/apps/proposals/:id' && l.route.methods.get), out = []; if (!L) throw new Error('NOT FORMED: the agent\'s door');
+    for (const id of [Y, X]) { const w = shop(); R.setup({ engine: w.E, activeSessions: () => new Map([['w2', { agentToken: T, claudeSessionId: id, backendSessionId: id }]]) }); let code = 200, said = {}; const res = { status(c) { code = c; return res; }, json(j) { said = j; return res; } };
+      await L.route.stack[0].handle({ method: 'GET', headers: { authorization: `Bearer ${T}` }, params: { id: ID }, query: {} }, res); out.push(`${nameOf(id)} ${code} ${said.code || (said.proposal || said).state}`); } return out.join(', ');
+  };
+  const ro = await door(require(at(RA))), roRed = await door(cut(RA, 'app-door-by-the-id', ['!g.engine.isBy(p, g.who.conversation)', 'p.by.conversation !== g.who.conversation']));
+  ok(ro === 'Y 200 proposed, X 403 not-yours' && roRed === 'Y 403 not-yours, X 403 not-yours', '`vibespace-app status` of it is answered to the conversation that went on, and to no other (RED, by the id it was filed under: that one is refused its own proposal)', { ro, roRed });
   // «the agent has not been told yet» stands on a card, and the hub starts: the words may have landed under the id it went on under, which nobody can say before the names are known
   const mark = async (o, { landed = Y, sooner = false } = {}) => {
     const w = shop({ ...o, knows: false, more: { state: 'rejected', finishedAt: T0 + 5 * MIN, receipt: 'not-on-disk', receiptText: 'the words' }, deliver: (b) => ({ stashHeld: () => false, stashOnDisk: (c, ref, txt) => c === landed && ref === ID && txt === 'the words', onStashLift() { }, onStash() { }, onStashLanded: (fn) => { b.landing = fn; } }) });
@@ -416,5 +424,5 @@ part('⑥ a card that proposes to end conversations, answered after its proposer
   const p = [await press(), await press({ knows: false })], pRed = [await press({ mod: cut(PE, 'end-told-as-filed', ['to = SB.leftFor(SB.doersNow(namesNow, [filed])[0], filed, now());', 'to = { conv: cid, stands: {} };']) }), await press({ knows: false, mod: cut(PE, 'end-filed-as-of-now', ['{ ...to.stands, source:', '{ source:']) })];
   ok(J(p) === J(['told: X 0, Y 1', 'told: X 1, Y 0 then X 0, Y 1']) && J(pRed) === J(['told: X 1, Y 0', 'told: X 1, Y 0 then X 1, Y 0']), 'the person answers the card: the conversation that proposed hears it at its next turn, under the id it has now, also where that can be said only later (RED, as it was filed, and RED, filed as of now: whoever has the earlier id hears it)', { p, pRed });
 }
-for (const r of copiesCensus(MC.files, MC.dir, ROOT, { minCopies: 70, label: 'went-on-doors ' })) ok(r.pass, r.name, r.detail);
+for (const r of copiesCensus(MC.files, MC.dir, ROOT, { minCopies: 71, label: 'went-on-doors ' })) ok(r.pass, r.name, r.detail);
 report();

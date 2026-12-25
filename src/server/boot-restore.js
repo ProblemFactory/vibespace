@@ -294,7 +294,7 @@ const programMissing = (r) => !!r && r.code === 'ENOENT';
 let liveKeepExitedAfterError = null;
 let liveMarkAfterErrorStart = null;
 let bootMetaReadsOnLoop = 0;   // r10118: records the last restore read on the loop (none in hand) — said in its line   // r7701 (2): the live instance's start mark (the wake road reaches it here)
-let liveFollowHolder = null, liveKeptRecordOf = null, liveKeptUnreadOf = null, liveKeptPlaceOf = null, liveMayRunYet = null, liveMayRunAt = null;   // B-4373 slice 1a (r10995 (b)): the live instance's kept-record follow (the move's judge reaches it here)
+let liveFollowHolder = null, liveKeptRecordOf = null, liveKeptUnreadOf = null, liveKeptPlaceOf = null, liveMayRunYet = null, liveMayRunAt = null, liveAwaitedSince = null;   // B-4373 slice 1a (r10995 (b)): the live instance's kept-record follow (the move's judge reaches it here)
 let liveLeftRecordOf = null;   // row B-8604: the live instance's read of a record its start kept as an orphan (leftRunOf)
 /** r12958's named cure (lane lg-providers): a Codex resume still loading when the hub went down, from the wrapper's META (its
  *  `resumeLoading`, kept there while the load stands) → the session's `_resumeLoad` fact, or null. PURE.
@@ -1064,7 +1064,7 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
       writeSessionMeta(sockFile.replace(/\.orphan$/, ''), { ...dm, orphanedAt: Date.now() }, { sync: true });
       const op = path.join(META_DIR, sockFile + '.json');
       fs.renameSync(op, op + '.orphan');
-      lateOrphanRoad(sockFile + '.json.orphan', dm);   // r11153 F3: made an orphan after the listing (the re-probe) — its road, while the re-adoption has not read its records
+      lateOrphanRoad(sockFile + '.json.orphan', { ...dm, orphanedAt: Date.now() });   // r11153 F3: made an orphan after the listing (the re-probe) — its road, while the re-adoption has not read its records
       console.log(`    ↳ remote session meta preserved as orphan (${dm.keeperSid || dm.dialDeviceId || dm.host})`);
       return;
     }
@@ -1698,12 +1698,13 @@ async function keptRecordOf(key) {
 }
 /** …WHERE ITS LAST RUN WORKED, from MEMORY ALONE (row B-11fa: a judge that waits for nothing): the last end this hub saw since its own start (conversation-ops `endedPlaceOf`: every one, whatever machine it
  *  was on), `sure`: no later run of it on this hub's roads ended; else the record kept of it, which says nothing of a run after it (one that ends by itself on a paired machine keeps none).
- *  → { cwd, hostId, stoppedAt, sure? } | null: none is kept | { unread: true }: the earlier boots' records are not in memory yet, and none is there under this key (the ask starts that read, nothing awaited) */
+ *  `ranAt` = the latest moment at which that run surely was: its end, but where a start of the hub only FOUND it ended, its beginning; 0 = not known, or it may run there still (the may-run mark).
+ *  → { cwd, hostId, stoppedAt, ranAt, sure? } | null: none is kept | { unread: true }: the earlier boots' records are not in memory yet, and none is there under this key (the ask starts that read, nothing awaited) */
 const SAME_END_MS = 60000;   // a record is written, and dated, within this of the end it is of
 function keptPlaceOf(key) {
   const e = keptStopped.get(String(key || '')), f = e ? require('./resume-line.js').keptFacts(e) : null, n = require('./conversation-ops.js').endedPlaceOf(activeSessions, key);
-  if (n && (!f || (f.stoppedAt || 0) <= n.at + SAME_END_MS)) return { cwd: n.cwd, hostId: n.hostId, stoppedAt: n.at, sure: true };
-  if (f) return { cwd: f.cwd, hostId: f.hostId, stoppedAt: f.stoppedAt };
+  if (n && (!f || (f.stoppedAt || 0) <= n.at + SAME_END_MS)) return { cwd: n.cwd, hostId: n.hostId, stoppedAt: n.at, ranAt: n.at, sure: true };
+  if (f) { const found = (f.stopReason || STOP_DEAD_SOCKET) === STOP_DEAD_SOCKET ? !(f.endedBy && f.endedBy.kind === 'restart') : !!(f.afterError && f.afterError.dead); return { cwd: f.cwd, hostId: f.hostId, stoppedAt: f.stoppedAt, ranAt: f.stopReason === STOP_MAY_RUN ? 0 : Math.max((f.run && f.run.at) || 0, found ? 0 : f.stoppedAt || 0) }; }
   if (keptWhole) return null;
   if (!keptLoaded) loadKept();
   return { unread: true };
@@ -2267,8 +2268,8 @@ const restoreFenceOf = (rb0, cu) => (rb0 && rb0.fence && !(cu && cu.skipped) && 
 // out, unknown, a dial machine's, past the re-adoption's cap, hosts.json held) keeps ONLY its own conversations open, for the life of
 // this process: the next start asks again. So does a Resume that was on its way as that pass met its record, and was refused (row B-89ee). Not known (the restore did not reach its last batch, the orphan records not listed): every
 // road open — the removers remove nothing.
-const roads = { done: false, listed: false, bound: null, late: new Map(), orphans: new Map(), convs: new Map(), orphanSock: new Map(), hear: [], listing: null, unlisted: null, notKnown: null, readoptRead: false };   // late / orphans: conversation id → its browser key (or null); convs: → the id its agent gave it, as its record names it, and the machine it ran on ('' = here); listed: every record was read, also after the bound of that read (`bound` = its words, once it passed)
-const openRoad = (road, id, m) => { road.set(id, (m && typeof m.browserKey === 'string' && m.browserKey) || null); const conv = m && !restoredForkPending(m) ? m.claudeSessionId || m.backendSessionId : null; if (conv) roads.convs.set(id, { conv: String(conv), host: String(m.host || '') }); };
+const roads = { done: false, listed: false, bound: null, late: new Map(), orphans: new Map(), convs: new Map(), orphanSock: new Map(), closed: new Set(), hear: [], listing: null, unlisted: null, notKnown: null, readoptRead: false };   // late / orphans: conversation id → its browser key (or null); convs: → the id its agent gave it, as its record names it, the machine it ran on ('' = here), and when a start of this hub laid that record by, its window gone (0 = it does not say); closed: whose road was closed while that read was still out; listed: every record was read, also after the bound of that read (`bound` = its words, once it passed)
+const openRoad = (road, id, m) => { road.set(id, (m && typeof m.browserKey === 'string' && m.browserKey) || null); const conv = m && !restoredForkPending(m) ? m.claudeSessionId || m.backendSessionId : null; if (conv) roads.convs.set(id, { conv: String(conv), host: String(m.host || ''), since: Number(m.orphanedAt) || 0 }); };
 /** the road of conversation `id` into the live set: null = closed (a remover may judge it) | 'restore' | 'files' | 'machine' */
 function roadOf(id) { return !roads.done ? 'restore' : roads.late.has(id) ? 'files' : roads.orphans.has(id) ? 'machine' : null; }
 /** → {done, ids, keys}: the conversations (and their browser keys) whose road is open; done false = not known yet (every road open) */
@@ -2280,10 +2281,13 @@ const roadsRead = () => roads.done || (roads.listed && !!roads.bound && roads.no
 function mayRunYet(cid) { return !roadsRead() || [...roads.convs.values()].some((r) => r.conv === String(cid)); }
 /** …and on which paired machine, by its own record alone: for a start of its own that would be on another one → its name | null: on none that is still to answer */
 function mayRunAt(cid) { const r = [...roads.convs.values()].find((x) => x.host && x.conv === String(cid)); return r ? r.host : null; }
+/** …and since when that is awaited, by the date of the record: an end of a run from after it is a later word than the record is (the wiring's endSeen). Several name it: the latest → ms | 0: not known (one of them says no date: a
+ *  survivor here whose files are still read, a record from before they were dated), or nothing awaits it */
+function awaitedSince(cid) { const at = roadsRead() ? [...roads.convs.values()].filter((r) => r.conv === String(cid)).map((r) => r.since) : []; return at.length && at.every((n) => n > 0) ? Math.max(...at) : 0; }
 /** fn(ids): roads closed — `ids` the conversations, null = the restore's own (every road but the open ones) */
 function onRoadClosed(fn) { if (typeof fn === 'function') roads.hear.push(fn); }
 const tellClosed = (ids) => { for (const fn of roads.hear) { try { fn(ids); } catch (e) { console.warn(`[boot-restore] a remover waiting on a road failed: ${(e && e.message) || e}`); } } };
-function closeRoad(id) { if (!id) return; roads.convs.delete(id); const a = roads.late.delete(id), b = roads.orphans.delete(id); if ((a || b) && roads.done) tellClosed([id]); }
+function closeRoad(id) { if (!id) return; if (roads.notKnown) roads.closed.add(id); roads.convs.delete(id); const a = roads.late.delete(id), b = roads.orphans.delete(id); if ((a || b) && roads.done) tellClosed([id]); }
 /** → a promise of {done, why}: the roads known (the restore's last batch ran and the orphan records were listed), or why not */
 let roadsKnownSettle = null;
 const roadsKnown = new Promise((r) => { roadsKnownSettle = r; });
@@ -2303,7 +2307,7 @@ function restoreRoadsDone() {
       const sock = f.slice(0, -'.json.orphan'.length); let m = null;
       try { m = JSON.parse(await fs.promises.readFile(path.join(META_DIR, f), 'utf-8')); } catch (e) { if (e && e.code === 'ENOENT') continue; m = null; }   // gone since the listing: no road; unreadable: its road stays open
       const id = (m && typeof m.webuiSessionId === 'string' && m.webuiSessionId) || (sock.startsWith('cw-') ? 'sess-' + sock.slice(3) : sock);
-      openRoad(roads.orphans, id, m); roads.orphanSock.set(f, id);
+      if (!roads.closed.has(id)) { openRoad(roads.orphans, id, m); roads.orphanSock.set(f, id); }   // (behind its bound the re-adoption has gone on without this read: what it settled stays settled)
     }
     roads.listed = read;
   })().catch((e) => { roads.unlisted = (e && e.message) || 'an error'; })]).then(() => {
@@ -3073,7 +3077,7 @@ async function readoptOrphanKeeperSessions() {
   liveKeepExitedAfterError = keepExitedAfterError;   // B-882d: this hub's instance (session-stdout's teardown reaches it through the module)
   liveMarkAfterErrorStart = markAfterErrorStart;   // r7701 (2): the wake road's start mark, the same way
   liveKeptUnreadOf = (sock) => keptUnread.get(sock) || keepsUnsettled.has(sock);   // 主开发 r16359: a record that stands and could not be read is said as that, never as none
-  liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf; liveKeptPlaceOf = keptPlaceOf; liveMayRunYet = mayRunYet; liveMayRunAt = mayRunAt;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
+  liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf; liveKeptPlaceOf = keptPlaceOf; liveMayRunYet = mayRunYet; liveMayRunAt = mayRunAt; liveAwaitedSince = awaitedSince;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
   liveLeftRecordOf = async (sock) => JSON.parse(await fs.promises.readFile(path.join(META_DIR, sock + '.json.orphan'), 'utf-8'));   // row B-8604: one file, by its name, off the loop
   liveKept = { keepMayRun, dropMayRunOf, holds: keptHolds, ready: loadKept };   // row B-0848: + what the kept records name · B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions, reopenPipeSession,
@@ -3194,6 +3198,7 @@ module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, la
   followHolder: (...a) => (liveFollowHolder ? liveFollowHolder(...a) : Promise.resolve(false)),
   keptPlaceOf: (key) => (liveKeptPlaceOf ? liveKeptPlaceOf(key) : null),   // row B-11fa: where a stopped conversation last worked, for the wiring's one judge of its groups (no hub's instance yet: nothing is kept)
   mayRunAt: (cid) => (liveMayRunAt ? liveMayRunAt(cid) : null),
+  awaitedSince: (cid) => (liveAwaitedSince ? liveAwaitedSince(cid) : 0),
   mayRunYet: (cid) => (liveMayRunYet ? liveMayRunYet(cid) : false),   // row B-0b2c: …and may it run still, for the same judge
   keptRecordOf: (...a) => (liveKeptRecordOf ? liveKeptRecordOf(...a) : Promise.resolve(null)) };   // B-4373 slice 1a: the move's judge reads the last wrapper's id from it // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)
 // B-0bd4 U2: the may-run reason, its PURE record, and the running hub's writer of it (null before a create, or when none ran)

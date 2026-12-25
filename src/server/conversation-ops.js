@@ -1481,8 +1481,12 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const backend = d.sessionKey.slice(0, d.sessionKey.indexOf(':')) || 'claude';
       let facts = null; try { facts = (await resumeFactsOf(d.sessionKey)) || null; } catch { facts = null; }
       // row B-0b2c: a person may have resumed it since, and it goes on under another id: the one this key names is not started beside it. Asked here, and once more by the reopen itself (`still`): it waits in the line
-      const called = () => (typeof wentOn === 'function' ? wentOn(d.conversationId, d.sessionKey, facts && facts.kept ? facts : { kept: true }) : null);   // (no end of it on record, for one that ended long ago or whose record went as another window showed its id: then any change since counts)
-      { const no = called(); if (no) return { ok: false, code: no.code, why: renamedWords(no), noticeName: label }; }
+      // No end of it on record (it ended long ago, its record went as another window showed its id, or it ended by itself on a paired machine): any change of that id counts, but for one that is older than what was
+      // written LAST in it, by the list's row: written to after it had gone on, that id was opened again as a conversation of its own, and it is that one
+      let wrote = 0; const called = () => (typeof wentOn === 'function' ? wentOn(d.conversationId, d.sessionKey, facts && facts.kept ? facts : { kept: true, stoppedAt: wrote }) : null);
+      let no = called();
+      if (no && !no.away && RENAMED[no.code] && !(facts && facts.kept)) { try { const l = await askList(); wrote = Number(l && l.row && l.row.startedAt) || 0; } catch { wrote = 0; } if (wrote) no = called(); }
+      if (no) return { ok: false, code: no.code, why: renamedWords(no), noticeName: label };
       let archived = null; try { archived = isArchived(d.sessionKey); } catch { archived = null; }
       if (archived === null) return { ok: false, code: 'store_unread', why: 'the conversation list could not be read — whether that conversation is archived is not known; ask again once it is read', noticeName: label };   // B-225b R3
       archived = !!archived;

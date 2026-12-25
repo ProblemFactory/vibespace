@@ -14143,6 +14143,7 @@ export default {
   "If you save the file, the conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": "ファイルを保存すると、依頼した会話はこれを使えますが、コマンドごとにカードが表示されます（ホストが指定されていません）。保管庫をロックすると終了します。カードなしで使わせるには、保管庫ウィンドウのその行で「エージェントの実行で使用可」をオンにしてください。",
   "Wrong name, or not yours to give? Refuse — the agent can ask again.": "名前が違う、またはあなたが渡すものではない？ 拒否してください — エージェントはもう一度依頼できます。",
   "Saved to the vault — the agent is told it is there, never its contents": "保管庫に保存しました — エージェントには保存されたことだけが伝わり、内容は伝わりません",
+  "Saved to the vault, but the permission for 8 hours could not be given — the agent is told to ask you for it": "保管庫に保存しましたが、8 時間の使用許可は出せませんでした — エージェントには、使うにはあなたに依頼するよう伝えます",   // row B-0b2c
   "Saved to the vault — it needs its passphrase, which a command run with it must have (VibeSpace never types it)": "保管庫に保存しました — パスフレーズが必要です。これを使って実行するコマンドにはそのパスフレーズが必要です（VibeSpace が入力することはありません）",
   // lane grants-unify: the picker's «除了» row
   "Except (optional)": "除外（任意）",

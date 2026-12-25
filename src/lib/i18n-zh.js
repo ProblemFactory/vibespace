@@ -14144,6 +14144,7 @@ export default {
   "If you save the file, the conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": "保存文件后，发起请求的对话可以使用它，但每条命令仍会给你看卡片（它没有指明主机）；锁定保险库会结束授权。要不经卡片就能使用，请在保险库窗口中打开它那一行的「可供 agent 运行使用」。",
   "Wrong name, or not yours to give? Refuse — the agent can ask again.": "名字不对，或者不该由你提供？请拒绝——agent 可以重新请求。",
   "Saved to the vault — the agent is told it is there, never its contents": "已存入保险库——agent 只知道它在那里，看不到内容",
+  "Saved to the vault, but the permission for 8 hours could not be given — the agent is told to ask you for it": "已存入保险库，但 8 小时的使用许可没能给出 — agent 会被告知需要向你请求",   // row B-0b2c
   "Saved to the vault — it needs its passphrase, which a command run with it must have (VibeSpace never types it)": "已存入保险库——它需要口令，用它运行的命令必须有这个口令（VibeSpace 从不替你输入）",
   // lane grants-unify: the picker's «除了» row
   "Except (optional)": "除了（可选）",

@@ -18,7 +18,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), require = createRequire(import.meta.url), R = (rel) => require(path.join(REPO, rel));
 let pass = 0, fail = 0;
 const ok = (c, name, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}`); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.error(`  ✗ ${name}${extra === undefined ? '' : ` — ${JSON.stringify(extra)}`}`); } };
-const M = mutantCopies('ask-goes-on', REPO), read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8'), PF = 'src/server/vault-paste-door.js', RF = 'src/routes/vault.js', WF = 'src/server/mounts-plugins-wiring.js', VF = 'src/vault-paste.js';
+const M = mutantCopies('ask-goes-on', REPO), read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8'), PF = 'src/server/vault-paste-door.js', RF = 'src/routes/vault.js', WF = 'src/server/mounts-plugins-wiring.js', VF = 'src/vault-paste.js', BOX_F = 'src/lib/vault-paste-box.js';
 /** a copy of the paste door with some places changed, each there once */
 const copyOf = (tag, ...cuts) => M.load(PF, cuts.reduce((t, [from, to]) => anchored(t, from, to, tag), read(PF)), tag);
 const DOOR = R(PF), VE = R('src/server/vault-engine.js'), VT = R('src/server/vault-totp.js'), LG = R('src/server/browser-logins.js'), GS = R('src/server/grants-store.js'), RUN = R('src/server/vault-run-door.js'), VC = R('src/server/vault-contents.js'), HOLD = R('src/server/groups-hold.js'), WAITS = R('src/server/waiting-follow.js');
@@ -61,6 +61,8 @@ async function hub(PD = DOOR, { names = moved, live = [['w-2', 'conv-2'], ['w-3'
 const end = (H, said) => { H.v.close(); return said; };
 const formed = (r, what) => { if (!r || !r.ok) throw new Error(`NOT FORMED: ${what}: ${(r && r.code) || 'no answer'}`); return r; };
 const ask = (H, body, by = who('conv-1'), D = H.door) => D.request({ caller: by, words: 'something the suite made up', purpose: 'a leg of the suite', ...body });
+/** new words for an entry of conv-1's own, proposed at the door `D` */
+const OWN = 'agent:conv-1/deploy', proposes = (H, by = who('conv-1'), D = H.door, name = 'A better name') => { if (!H.v.secretNames().some((x) => x.name === OWN) && !H.v.agentMint(OWN, { length: 24 }).ok) throw new Error('NOT FORMED: a value of conv-1'); return D.propose({ caller: by, entry: OWN, ref: `vault://${OWN}`, seen: true, name }); };
 const LOGIN = { kind: 'login', hosts: SITE }, CODE = { kind: 'totp', name: 'build-box' }, KEY = { kind: 'apikey', name: 'Payments', hosts: HOST }, FILE = { kind: 'file', name: 'Deploy file', hosts: HOST };
 const store = (more) => ({ answer: 'store', person: true, ...more }), DENY = { answer: 'deny', person: true };
 const ANN = store({ login: { username: 'ann', password: PW1, allow: true } }), BOX = store({ totp: { seed: SEED, name: 'build-box', allow: true } });
@@ -119,28 +121,42 @@ console.log('③ THE EIGHT HOURS, AND WHOSE LINE THE USE IS');
   const SAVED = Object.values(P.SAVED_OF), says = (H, Q = P) => Q.cardLinesOf(H.todos.resolvedOf(P.ACTION_TYPE)[0], { end: 'stored' }).some((l) => SAVED.includes(l.key || l));
   /** → for each row: the windows whose runs may use it, whether the receipt, the closed card and the journal say so, and the windows that read the line of the use */
   const each = async (PD, body, given, rows = ROWS, Q = P) => { const out = []; for (const [, names, live] of rows) {
-    const H = await hub(PD, { names, live }), q = formed(ask(H, body), 'the ask'); H.at(LATE); formed(await H.door.answer(q.requestId, given), 'the answer');
+    const H = await hub(PD, { names, live }), q = formed(ask(H, body), 'the ask'); H.at(LATE); const hears = formed(await H.door.answer(q.requestId, given), 'the answer').notGiven === true;
     const may = WINDOWS.filter((scope) => H.run.runnableFor({ scope, conversationId: `of-${scope}`, conv: null }).entries.length), said = /for 8 hours/.test(H.stash[0].text), uses = WINDOWS.filter((scope) => H.v.usesOf(scope).some((u) => u.door === 'paste'));
-    const has = may.length > 0, wrong = [said !== has && 'the receipt', says(H, Q) !== has && 'the card', /given to nobody/.test(H.logs.join('\n')) === has && 'the journal'].filter(Boolean);
+    const has = may.length > 0, wrong = [said !== has && 'the receipt', says(H, Q) !== has && 'the card', /given to nobody/.test(H.logs.join('\n')) === has && 'the journal', hears === has && 'the answer'].filter(Boolean);
     out.push(end(H, `${may.join('+')}${wrong.length ? `, and ${wrong.join(', ')} says another thing` : ''}; ${uses.join('+')}`));
   } return out; };
   const TEXT = [KEY, store({ value: VALUE })], BYTES = [FILE, store({ file: { bytes: Buffer.from('a file the suite made up\n'), filename: 'notes.txt' } })], want = ROWS.map(([, , , w]) => `${w}; ${w}`);
   const t = await each(DOOR, ...TEXT), f = await each(DOOR, ...BYTES);
-  ROWS.forEach(([name, , , w], i) => ok(t[i] === want[i] && f[i] === want[i], `${name}: ${w || 'no window, and the receipt, the closed card and the journal say so'}, a value and a file alike; the use is told ${w ? 'there' : 'to none'}`, { value: t[i], file: f[i] }));
+  ROWS.forEach(([name, , , w], i) => ok(t[i] === want[i] && f[i] === want[i], `${name}: ${w || 'no window, and the answer, the receipt, the closed card and the journal say so'}, a value and a file alike; the use is told ${w ? 'there' : 'to none'}`, { value: t[i], file: f[i] }));
   const W1 = copyOf('window-asked-from', ["if (typeof windows !== 'function') return q.scope;", 'return q.scope;']), r = [await each(W1, ...TEXT), await each(W1, ...BYTES)];
   ok(r.every((x) => x.every((y) => y === 'w-1; w-1')), 'RED, the window the card was asked from (the release): w-1 each time, also where it shows another conversation, or is closed and the eight hours are promised to no one', r);
-  const r2 = await each(copyOf('window-else-asked-from', ["return at ? String(at.scope) : '';", 'return at ? String(at.scope) : q.scope;']), ...TEXT, [ROWS[2], ROWS[3], ROWS[4]]), r3 = await each(copyOf('window-by-the-id-alone', ['|| (who.id && shows[0]);', '|| shows[0];']), ...TEXT, [ROWS[7]]), r4 = await each(copyOf('use-asked-from', ['const usedIn = (q) => windowFor(q, askerNow(q)) || q.conv;', 'const usedIn = (q) => q.scope;']), ...TEXT, [ROWS[1], ROWS[3]]);
+  const r2 = await each(copyOf('window-else-asked-from', ["return at ? String(at.scope) : '';", 'return at ? String(at.scope) : q.scope;']), ...TEXT, [ROWS[2], ROWS[3], ROWS[4]]), r3 = await each(copyOf('window-by-the-id-alone', ['|| (who.id && shows[0]);', '|| shows[0];']), ...TEXT, [ROWS[7]]), USED = copyOf('use-asked-from', ['const usedIn = (q) => windowFor(q, askerNow(q)) || q.conv;', 'const usedIn = (q) => q.scope;']), r4 = await each(USED, ...TEXT, [ROWS[1], ROWS[3]]);
   ok(r2.join() === 'w-1; w-1,w-1; w-1,w-1; w-1' && r3.join() === 'w-3; w-3', 'RED: where it runs nowhere, the window it asked from: a closed one, or one that shows another conversation; the id alone looked for while the list is held, and whoever opened it again has the eight hours', { r2, r3 });
   const CARD = M.load(VF, anchored(read(VF), "(end !== 'stored' || (!given && keyOf(l) !== GRANT_NOT))", "end !== 'stored'", 'card-by-its-end'), 'card-by-its-end'), r5 = await each(DOOR, ...TEXT, [ROWS[0], ROWS[2]], CARD);
   ok(r5.join() === 'w-1; w-1,, and the card says another thing; ', 'RED, the closed card goes by its end alone: it says that the conversation may use it for eight hours, and none may', r5);
+  const UNSAID = copyOf('eight-hours-unsaid', ['(grantsAsker() && !hours ? { notGiven: true } : {})', '({})']), r6 = [...await each(UNSAID, ...TEXT, [ROWS[0], ROWS[2]]), ...await each(UNSAID, ...BYTES, [ROWS[2]])];
+  ok(r6.join() === 'w-1; w-1,, and the answer says another thing; ,, and the answer says another thing; ', 'RED, the answer says nothing of it: the person who gave eight hours hears «saved», and the agent alone is told that it has none', r6);
+  // …and the page says it at the press, for a value and a file; the release's words where the conversation has them
+  const press = async (answer, more = {}, src = read(BOX_F)) => { const at = src.indexOf('export async function postSecretAnswer('), end = src.indexOf('\n}\n', at), out = []; if (at < 0 || end < 0) throw new Error('NOT FORMED: the page\'s press'); await new Function('fetchJson', 'showToast', 't', `return ${src.slice(at + 'export '.length, end + 2)}`)(async () => answer, (words, o) => out.push(`${o ? o.type : 'plain'}: ${words}`), (k) => k)({ action: { requestId: 'q-1' } }, 'store', { value: 'x', ...more }); return out.join(' + '); };
+  const FILE1 = { file: { name: 'a', size: 1, b64: 'AA==' } }, STORED = { ok: true, outcome: 'stored' }, pr = [await press({ ...STORED, notGiven: true }), await press({ ...STORED, notGiven: true }, FILE1), await press(STORED), await press(STORED, FILE1)], prR = await press({ ...STORED, notGiven: true }, {}, anchored(read(BOX_F), 'r.notGiven) {', 'false) {', 'page-says-saved'));
+  ok(pr.slice(0, 2).every((x) => /^warn: Saved to the vault, but the permission for 8 hours could not be given/.test(x)) && pr.slice(2).every((x) => /^plain: Saved to the vault — the agent is told it is there/.test(x)) && prR === pr[2], 'the page says it at the press: saved, and the eight hours could not be given (RED, that fact not read: «saved» alone)', { pr, prR });
   ok(r4.join() === 'w-2; w-1,; w-1', 'RED, the line of the use where the card was asked: conv-2 looks for the receipt\'s number and has none, and another conversation reads what was pasted for it', r4);
+  // …a value for a field of an Integrations row: no right, and the line of its use goes the same way. And who asked stands on a stored entry by the id it has now
+  const field = async (PD, [, names, live]) => { const H = await hub(DOOR, { names, live, quiet: true }), D = H.open(PD, { integrations: { setIntegration() { }, publicView: () => ({ source: 'none', set: {} }) } }), q = formed(ask(H, { into: 'llm.apiKey' }, who('conv-1'), D), 'the ask'); H.at(LATE); formed(D.answer(q.requestId, store({ value: VALUE })), 'the answer'); return end(H, WINDOWS.filter((scope) => H.v.usesOf(scope).some((u) => u.door === 'paste')).join('+') || 'none'); };
+  const fi = [await field(DOOR, ROWS[1]), await field(DOOR, ROWS[3])], fiR = [await field(USED, ROWS[1]), await field(USED, ROWS[3])];
+  ok(fi.join() === 'w-2,none' && fiR.join() === 'w-1,w-1', 'a value for an Integrations field: the line of its use stands where the conversation runs now, or nowhere (RED, where the card was asked)', { fi, fiR });
+  const asked = async (PD, body, given) => { const H = await hub(PD), q = formed(ask(H, body), 'the ask'); H.at(LATE); formed(await H.door.answer(q.requestId, given), 'the answer'); return end(H, H.v.secretNames().filter((x) => x.askedBy).map((x) => x.askedBy.conv).join('+') || 'nobody'); };
+  const by = [await asked(DOOR, ...TEXT), await asked(DOOR, ...BYTES)], byR = [await asked(copyOf('value-asked-by-as-filed', ['askerNow(q).id || q.conv, name: who } });\n', 'q.conv, name: who } });\n']), ...TEXT), await asked(copyOf('file-asked-by-as-filed', ['askerNow(q).id || q.conv, name: who } }); }', 'q.conv, name: who } }); }']), ...BYTES)];
+  ok(by.join() === 'conv-2,conv-2' && byR.join() === 'conv-1,conv-1', 'a stored value and a stored file name conv-2 as the one that asked (RED each, as the card was filed: conv-1, another one by now)', { by, byR });
 }
 
 console.log('④ NOT KNOWN JUST NOW, NOT SHOWN');
 {
+  const timeOf = ({ stands: st }) => (st ? `as of ${st.filedAt === T0 ? 'the ask' : '?'}, or ${st.orAt === LATE ? 'the answer' : '?'}, kept ${WAITS.standsOf(st).filedAt === T0}` : 'as of now');
   const scene = async (PD, names, body, given, by) => {
-    const H = await hub(PD, { names }), q = formed(ask(H, body), 'the ask'); H.at(LATE); const r = formed(H.door.answer(q.requestId, given), 'the answer'), e = H.stash[0], st = e.stands;
-    const say = /could not be written/.test(e.text) && !/\bann\b/.test(e.text) ? 'says it could not' : 'says nothing', time = st ? `as of ${st.filedAt === T0 ? 'the ask' : '?'}, or ${st.orAt === LATE ? 'the answer' : '?'}, kept ${WAITS.standsOf(st).filedAt === T0}` : 'as of now';
+    const H = await hub(PD, { names }), q = formed(ask(H, body), 'the ask'); H.at(LATE); const r = formed(H.door.answer(q.requestId, given), 'the answer'), e = H.stash[0], time = timeOf(e);
+    const say = /could not be written/.test(e.text) && !/\bann\b/.test(e.text) ? 'says it could not' : 'says nothing';
     return end(H, `${r.outcome} ${r.allowed}${r.whyNot ? ` ${r.whyNot}` : ''}: ${by(H)}, ${H.stash.length} to ${e.cid} ${time}, ${say}; ${(H.logs.join('\n').match(/given to nobody \((\w+)\)/) || [])[1]}`);
   };
   const pair = async (PD, names) => [await scene(PD, names, LOGIN, ANN, signs), await scene(PD, names, CODE, BOX, reads)], u = await pair(DOOR, held), s = await pair(DOOR, learned);
@@ -151,30 +167,34 @@ console.log('④ NOT KNOWN JUST NOW, NOT SHOWN');
   ok(gr.every((x) => /^stored true: conv-1, 1 to conv-1/.test(x)), 'RED, in doubt the id it asked under: conv-1 has every one of them', gr);
   const undated = await scene(copyOf('undated', ['SB.leftFor(askerNow(q), filedAs(q), now())', 'SB.leftFor(askerNow(q), { id: q.conv }, now())']), held, LOGIN, ANN, signs);
   ok(/1 to conv-1 as of now/.test(undated), 'RED, the receipt with no word of its time: it is dated by the answer, and is the earlier id\'s for good', undated);
+  const words = async (PD) => { const H = await hub(PD, { names: held }), q = formed(proposes(H), 'the words proposed'); H.at(LATE); formed(H.door.answerWords(q.proposalId, DENY), 'the refusal'); return end(H, `${H.stash.length} to ${H.stash[0].cid} ${timeOf(H.stash[0])}`); };
+  const wo = await words(DOOR), woR = await words(copyOf('words-undated', ['to = toldAs(w), st =', 'to = { conv: w.conv, stands: {} }, st =']));
+  ok(wo === '1 to conv-1 as of the ask, or the answer, kept true' && woR === '1 to conv-1 as of now', '…and the receipt of new words for an entry has both its times too (RED, as of now)', { wo, woR });
 }
 
 console.log('⑤ ITS OPEN ASKS');
 {
-  const nth = (i) => ({ kind: 'apikey', name: `Key ${i}` }), OWN = 'agent:conv-1/deploy';
+  const nth = (i) => ({ kind: 'apikey', name: `Key ${i}` });
   const scene = async (PD, names = moved) => {
     const H = await hub(PD, { names }), first = [0, 1, 2, 3].map((i) => formed(ask(H, nth(i)), `the ask ${i}`).requestId); H.at(LATE);
     const say = (r) => (!r.ok ? r.code : r.already ? `open${first.includes(r.requestId) ? '' : ', another'}` : 'filed'), out = [say(ask(H, nth(0), who('conv-2'))), say(ask(H, nth(5), who('conv-2'))), say(ask(H, nth(0), AGAIN())), say(ask(H, nth(6), AGAIN()))];
     out.push(['w-2 conv-2', 'w-3 conv-1', 'w-7 conv-7', 'w-1 conv-1'].map((x) => H.door.openFor(...x.split(' ')).length).join('+')); return end(H, out.join(' / '));
   };
-  const WHOSE = 'return w.unread ? list.filter((q) => q.conv === conv) :', BYID = copyOf('asks-by-id', [WHOSE, 'return true ? list.filter((q) => q.conv === conv) :']), g = await scene(DOOR), r = await scene(BYID);
+  const WHOSE = "=> SB.ownOf(namesNow, conv, now(), all.filter((q) => q.conv), filedAs);", READ = 'own = new Set(w.own), may = new Set(w.unread ? asked : w.unshown);', BYID = copyOf('asks-by-id', [WHOSE, '=> all.filter((q) => q.conv === conv);'], [READ, 'own = new Set(asked.filter((q) => q.conv === me)), may = new Set();']), g = await scene(DOOR), r = await scene(BYID);
   ok(g === 'open / too_many_requests / filed / filed / 4+2+0+2', 'conv-2 is told that its card waits already, has its four, and reads them; conv-1, opened again, asks for the same thing anew, and has its own two, also in the very window the others were asked from', g);
   ok(r === 'filed / filed / open / too_many_requests / 2+4+0+4', 'RED, by the id alone (the release): conv-2 files a second card beside its own, and conv-1 is told that another conversation\'s card is its own', r);
-  const h = await scene(DOOR, held), hr = await scene(copyOf('asks-held-none', [WHOSE, 'return']), held);
-  ok(h === 'filed / filed / open / too_many_requests / 2+4+0+4' && hr === 'filed / filed / filed / filed / 0+0+0+0', 'the list held: by the id alone, so that nobody files a card twice under one id (RED, nothing is its own then: it does)', { h, hr });
-  const ls = await scene(DOOR, learned), lsr = await scene(copyOf('asks-not-shown-none', ['[...w.own, ...w.unshown.filter((q) => q.conv === conv && (inWindow === null || q.scope === inWindow))]', 'w.own']), learned), win = await scene(copyOf('reads-by-window', ['(!me && (q.conv === by || q.scope === by))', 'q.conv === by || q.scope === by']));
-  ok(ls === 'filed / filed / open / too_many_requests / 2+0+0+4' && lsr === 'filed / filed / filed / filed / 2+2+0+2', 'the list does not show whose they are: each counts for whoever has the very id it was asked under, where its receipt goes too, and is read out in the window it was asked from alone (RED, nobody\'s: the same card is filed twice)', { ls, lsr });
+  const h = await scene(DOOR, held), NONE = copyOf('asks-none', [WHOSE, '=> { const list = all.filter((q) => q.conv); return list.length ? SB.doneBy(namesNow, conv, now(), list, filedAs).own : []; };']), hr = await scene(NONE, held), ANYWHERE = copyOf('reads-in-any-window', [' && q.conv === me && q.scope === by) ||', ' && q.conv === me) ||']), hw = await scene(ANYWHERE, held);
+  ok(h === 'filed / filed / open / too_many_requests / 2+0+0+4' && hr === 'filed / filed / filed / filed / 2+2+0+4', 'the list held: by the id alone, so that nobody files a card twice under one id (RED, nothing is its own then: it does), and each is read out in the window it was asked from alone', { h, hr });
+  ok(hw === 'filed / filed / open / too_many_requests / 2+4+0+4', 'RED, the list held and the window not asked: conv-1, opened again in w-3, reads what was asked for in w-1, which may be another conversation\'s by now', hw);
+  const ls = await scene(DOOR, learned), lsr = await scene(NONE, learned), lsw = await scene(ANYWHERE, learned), win = await scene(copyOf('reads-by-window', ['(!me && (q.conv === by || q.scope === by))', 'q.conv === by || q.scope === by']));
+  ok(ls === 'filed / filed / open / too_many_requests / 2+0+0+4' && lsr === 'filed / filed / filed / filed / 2+2+0+6' && lsw === 'filed / filed / open / too_many_requests / 2+4+0+4', 'the list does not show whose they are: each counts for whoever has the very id it was asked under, where its receipt goes too, and is read out in the window it was asked from alone (RED twice: nobody\'s, and the same card is filed twice; the window not asked, and that id opened again reads them)', { ls, lsr, lsw });
   ok(win === 'open / too_many_requests / filed / filed / 4+2+0+6', 'RED, read out by the window: the earlier id, opened again in w-1, reads what conv-2 asks for', win);
   // a key to decrypt is asked for once, whoever asks; an entry's words too: only the one that asked is told that it is its own card
   const once = async (PD) => {
     const H = await hub(PD), ref = 'vault://secrets/keyfile:0a1b2c3d4e/file', caller = (by) => ({ caller: by, words: 'the deploy key', purpose: 'a leg of the suite', kind: 'decrypt', entry: ref });
     const vault = new Proxy(H.v, { get: (v, k) => (k === 'fileOf' ? () => ({ name: 'id_deploy', encrypted: true, derived: { publicKey: 'made up' } }) : k === 'fileDecryptReady' ? async () => ({ ok: true }) : v[k]) }), D = H.open(PD, { vault, contents: { decryptFile() { } }, vaultRun: { runnableFor: () => ({ entries: [{ ref }] }) } });
-    formed(await D.request(caller(who('conv-1'))), 'the ask to decrypt'); if (!H.v.agentMint(OWN, { length: 24 }).ok) throw new Error('NOT FORMED: a value of conv-1');
-    const words = (by, name) => H.door.propose({ caller: by, entry: OWN, ref: `vault://${OWN}`, seen: true, name }); formed(words(who('conv-1'), 'A better name'), 'the words proposed'); H.at(LATE);
+    formed(await D.request(caller(who('conv-1'))), 'the ask to decrypt');
+    const words = (by, name) => proposes(H, by, H.door, name); formed(words(who('conv-1'), 'A better name'), 'the words proposed'); H.at(LATE);
     const say = (x) => (x.ok ? x.already || 'filed' : x.code), out = [who('conv-2'), AGAIN()].map(async (by) => `${say(await D.request(caller(by)))}, ${say(words(by, 'Another name'))}`), got = (await Promise.all(out)).join(' / '); return end(H, got);
   };
   const o = await once(DOOR), or = await once(BYID);
@@ -183,13 +203,11 @@ console.log('⑤ ITS OPEN ASKS');
 
 console.log('⑥ ITS TEN QUIET MINUTES');
 {
-  const OWN = 'agent:conv-1/deploy';
-  /** the person refuses at `no`, the list as `names` has it then; a minute later, with the change in the list, conv-2 and conv-1 opened again ask for the same thing → who is told to be quiet */
-  const scene = async (PD, { askAt = T0, by = who('conv-1'), no = LATE, names = moved, after = moved, then = null, words = false } = {}) => {
-    const H = await hub(PD, { names }); if (words && !H.v.agentMint(OWN, { length: 24 }).ok) throw new Error('NOT FORMED: a value of conv-1');
-    const go = (who1) => (words ? H.door.propose({ caller: who1, entry: OWN, ref: `vault://${OWN}`, seen: true, name: 'A better name' }) : ask(H, KEY, who1));
-    H.at(askAt); const q = formed(go(by), 'the ask'); H.at(no); formed(words ? H.door.answerWords(q.proposalId, DENY) : H.door.answer(q.requestId, DENY), 'the refusal'); H.names = after; H.at(then || Math.max(no, T1) + MIN);
-    const out = []; for (const c of [who('conv-2'), AGAIN()]) { const r = go(c); if (!r.ok) out.push(r.code === 'request_quiet' ? c.conv : `${c.conv} ${r.code}`); else H.door[words ? 'answerWords' : 'answer'](r.proposalId || r.requestId, DENY); } return end(H, `${out.join('+') || 'nobody'}, told ${H.stash[0].cid}`);
+  /** the person refuses at `no`, the list as `names` has it then; a minute later, with the change in the list, conv-2 and conv-1 opened again ask for the same thing → who is told to be quiet. `again`: the hub starts between the ask and the refusal */
+  const scene = async (PD, { askAt = T0, by = who('conv-1'), no = LATE, names = moved, after = moved, then = null, words = false, again = false } = {}) => {
+    const H = await hub(PD, { names, quiet: again }); let D = H.door; const go = (who1) => (words ? proposes(H, who1, D) : ask(H, KEY, who1, D));
+    H.at(askAt); const q = formed(go(by), 'the ask'); if (again) D = H.open(PD); H.at(no); formed(words ? D.answerWords(q.proposalId, DENY) : D.answer(q.requestId, DENY), 'the refusal'); H.names = after; H.at(then || Math.max(no, T1) + MIN);
+    const out = []; for (const c of [who('conv-2'), AGAIN()]) { const r = go(c); if (!r.ok) out.push(r.code === 'request_quiet' ? c.conv : `${c.conv} ${r.code}`); else D[words ? 'answerWords' : 'answer'](r.proposalId || r.requestId, DENY); } return end(H, `${out.join('+') || 'nobody'}, told ${H.stash[0].cid}`);
   };
   const SCENES = [{}, { words: true }, { no: T1 - MIN, names: stays }, { names: held }, { askAt: T1 + 5000, by: AGAIN() }, { then: LATE + 10 * MIN + 1 }, { names: learned, after: learned }], all = async (PD) => { const out = []; for (const s of SCENES) out.push(await scene(PD, s)); return out; };
   const g = await all(DOOR), Q2 = 'conv-2, told conv-2', Q1 = 'conv-1, told conv-1';
@@ -199,15 +217,17 @@ console.log('⑥ ITS TEN QUIET MINUTES');
   const r = await all(copyOf('quiet-by-id', ['...(who.id ? { conv: who.id, at: t } : { conv: q.conv, at: q.at })', 'conv: q.conv, at: t'])), z = await scene(copyOf('quiet-no-time', ['{ conv: who.id, at: t }', '{ conv: who.id, at: 0 }']), SCENES[4]);
   ok(r[0] === 'conv-1, told conv-2' && r[1] === 'conv-1, told conv-2' && r[3] === 'conv-1, told conv-1', 'RED, the id the card kept, as of the refusal: conv-2 asks again at once, and conv-1 is quiet for what it never asked', r);
   ok(z === 'conv-2, told conv-1', 'RED, the quiet with no word of its time: conv-1\'s own refusal keeps conv-2 quiet', z);
+  const AW = { ...SCENES[4], words: true, again: true }, wa = [await scene(DOOR, { words: true, again: true }), await scene(DOOR, AW)], waR = await scene(copyOf('words-start-no-time', ["proposalId: a.askId, todoId: it.id, conv: String(a.conv || ''), at: Number(it.createdAt) || 0", "proposalId: a.askId, todoId: it.id, conv: String(a.conv || ''), at: 0"]), AW);
+  ok(wa.join(' / ') === `${Q2} / ${Q1}` && waR === Q2, 'a start between new words for an entry and the refusal: its card says when they were proposed, and the quiet and the word of it go by that (RED, that not read back: conv-2 is told of what conv-1, opened again, proposed)', { wa, waR });
 }
 
 console.log('⑦ THE MARKS OF A RECEIPT');
 {
   // the receipt was taken in memory only; the person's record says so until it is on disk, and by then it stands under the id the conversation has
-  const scene = async (PD, { start = false, names = moved, lost = false, both = false, after = null } = {}) => {
-    const H = await hub(PD, { names: stays, quiet: start }), q = formed(ask(H, KEY), 'the ask'); H.disk = new Set(); H.at(T0 + MIN); formed(H.door.answer(q.requestId, DENY), 'the refusal'); await tick();
-    const mark = () => { const it = H.todos.resolvedOf(P.ACTION_TYPE).find((i) => i.action.requestId === q.requestId); return (it && it.resolvedFact && it.resolvedFact.receipt) || 'none'; }, out = [`${H.stash[0].cid} ${mark()}`];
-    H.at(LATE); if (!lost) H.disk.add(`conv-2 ${q.requestId}`); H.names = names; H.unread = both; if (start) { H.lifts.length = H.heard.length = 0; H.open(PD); } else for (const fn of H.lifts) fn(); await tick(); out.push(mark());
+  const scene = async (PD, { start = false, names = moved, lost = false, both = false, after = null, askAt = T0, by = who('conv-1'), words = false, under = 'conv-2' } = {}) => {
+    const H = (await hub(PD, { names: stays, quiet: start })).at(askAt), q = formed(words ? proposes(H, by) : ask(H, KEY, by), 'the ask'), id = q.requestId || q.proposalId; H.disk = new Set(); H.at(askAt + 10e3); formed(words ? H.door.answerWords(id, DENY) : H.door.answer(id, DENY), 'the refusal'); await tick();
+    const mark = () => { const it = H.todos.resolvedOf(words ? P.WORDS_TYPE : P.ACTION_TYPE).find((i) => (i.action.requestId || i.action.askId) === id); return (it && it.resolvedFact && it.resolvedFact.receipt) || 'none'; }, out = [`${H.stash[0].cid} ${mark()}`];
+    H.at(LATE); if (!lost) H.disk.add(`${under} ${id}`); H.names = names; H.unread = both; if (start) { H.lifts.length = H.heard.length = 0; H.open(PD); } else for (const fn of H.lifts) fn(); await tick(); out.push(mark());
     if (both) { H.unread = false; for (const fn of H.lifts) fn(); await tick(); out.push(mark()); }   // the stash reads first
     if (after) { H.names = after; for (const fn of H.heard) fn(); await tick(); out.push(mark()); } return end(H, out.join(' / '));   // the names are known: the one word that comes then
   };
@@ -221,6 +241,9 @@ console.log('⑦ THE MARKS OF A RECEIPT');
   ok(lo === 'conv-1 not-on-disk / not-on-disk / not-queued' && loR === 'conv-1 not-on-disk / not-on-disk / not-on-disk', 'it never reached the disk and is under no id: once the names are known the person reads that the agent was not told (RED, that word not heard: «not on disk yet» for good, for a start asks before anybody knows the names)', { lo, loR });
   const bo = await scene(DOOR, BOTH), boR = await scene(copyOf('mark-lifted-lost', [' && !askerNow(o).unread) due(', ') due(']), BOTH);
   ok(bo === 'conv-1 not-on-disk / not-on-disk / not-on-disk / none' && boR === 'conv-1 not-on-disk / not-on-disk / not-queued / not-queued', 'the stash and the names both unread at the start, and the stash reads first: nothing is said to be lost before the names are known (RED, at the stash\'s word: «the agent was not told» of a receipt that waits for it)', { bo, boR });
+  // …new words for an entry have a mark of their own, dated as they were proposed: by conv-1 opened again, which went on as conv-9
+  const WM = { words: true, askAt: T1 + 5000, by: AGAIN(), names: namesOf(['conv-1', 'conv-2', T1], ['conv-1', 'conv-9', T1 + 30e3]), under: 'conv-9' }, wm = [await scene(DOOR, WM), await scene(DOOR, { ...WM, start: true })], wmR = await scene(copyOf('words-mark-no-time', ['owedReceipts.set(w.proposalId, { conv: w.conv, at: w.at,', 'owedReceipts.set(w.proposalId, { conv: w.conv, at: 0,']), WM);
+  ok(wm.every((x) => x === 'conv-1 not-on-disk / none') && wmR === 'conv-1 not-on-disk / not-on-disk', 'the mark of new words goes once they are on disk under conv-9, at the stash\'s word and at a start (RED, not dated: it is looked for under conv-2, and stays for good)', { wm, wmR });
 }
 
 console.log('⑧ THE ROUTE AND THE WIRING');
@@ -271,7 +294,7 @@ console.log('⑨ THE RUN DOOR\'S OWN CARDS: a request to use an entry, a standin
   const VR = R('src/vault-run.js'), UG = R('src/server/vault-use-grants.js'), DF = 'src/server/vault-run-door.js', cut = (tag, ...cuts) => M.load(DF, cuts.reduce((t, [from, to]) => anchored(t, from, to, tag), read(DF)), tag);
   const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN); fs.writeFileSync(path.join(BIN, 'curl'), '#!/bin/sh\nexit 7\n', { mode: 0o555 });   // named on a card, started by one leg alone
   /** a run door of its own on a vault of its own, over an entry of the person's; `H.live` = the windows that run */
-  const desk = async (Mod = RUN, { names = moved, live = [['w-1', 'conv-1']], kind = 'cluster', rights = true } = {}) => {
+  const desk = async (Mod = RUN, { names = moved, live = [['w-1', 'conv-1']], kind = 'cluster', rights = true, judge = false } = {}) => {
     const dir = path.join(ROOT, 'd' + (++n)), work = path.join(ROOT, 'work' + n);   // (beside the vault's own folder: no run starts in that one)
     fs.mkdirSync(work, { recursive: true }); fs.mkdirSync(dir, { recursive: true });
     const H = { clock: T0, live, timers: [], work, names, run: path.join(dir, 'run') }, now = () => H.clock, log = () => { };
@@ -279,7 +302,7 @@ console.log('⑨ THE RUN DOOR\'S OWN CARDS: a request to use an entry, a standin
     H.todos = new UserTodoManager({ dataDir: dir, expirySweepMs: 0, now }); H.grants = GS.create({ memory: true }); H.at = (t) => { H.clock = t; return H; };
     const name = 'secret:' + String(n).padStart(10, '0'); formed(H.v.secretPut(name, VALUE, { prov: 'owner', label: 'Payments', kind: 'api-key', hosts: [] }), 'the entry'); H.id = `secrets:${name}#secret`; H.ref = `vault://secrets/${name}/secret`;
     H.door = Mod.create({ dataDir: dir, vault: H.v, sources: { secrets: () => VC.secretSource({ vault: H.v }) }, userTodos: H.todos, log, now, namesNow: (asks) => H.names(asks), windows: () => H.live.map(([scope, conv, program = 'claude']) => ({ scope, conv, program })), liveOf: (id) => H.live.some(([, c]) => c === id),
-      useGrants: rights ? UG.create({ grants: () => H.grants, vault: H.v, dataDir: dir, now, log }) : null, useFacts: (c) => ({ conversationKeys: [c.conversationId], groupIds: [] }), instanceKind: () => kind, runRoot: () => H.run, agentEnv: () => ({ ...process.env, PATH: `${BIN}:${process.env.PATH}` }), isRootOwned: (p) => String(p).startsWith(BIN),
+      useGrants: rights ? UG.create({ grants: () => H.grants, vault: H.v, dataDir: dir, now, log }) : null, useFacts: (c) => ({ conversationKeys: [c.conversationId], groupIds: [] }), instanceKind: () => kind, runRoot: () => H.run, agentEnv: () => ({ ...process.env, PATH: `${BIN}:${process.env.PATH}` }), isRootOwned: (p) => String(p).startsWith(BIN), ...(judge ? { policyJudge: async () => ({ ok: true, answers: [{ name: 'within_policy', probability: 0.95 }] }), policyOn: () => true } : {}),
       timers: { set: (fn, ms) => { const t = { fn, ms }; H.timers.push(t); return t; }, clear: (t) => { if (t) t.fn = null; } } });
     return H;
   };
@@ -328,8 +351,9 @@ console.log('⑨ THE RUN DOOR\'S OWN CARDS: a request to use an entry, a standin
   const o = [await one(RUN), await one(cut('run-second-card', ['askersRun([...requests.values()]);   // row B-0b2c: what it asked before', '// row B-0b2c: what it asked before'], ['askersRun([...requests.values()]);   // row B-0b2c: its open requests', '// row B-0b2c: its open requests']))];
   ok(o[0] === '1,0, then request_pending' && o[1] === '0,0, then a second card', 'its open request is told to conv-2, not to the earlier id, and it is not asked twice (RED, neither looked for: a second card of one conversation for one entry)', o);
   // a run card nobody answered in its minute stands for a day; its «allow once» lets ONE run of this command pass
+  const comes = async (fact, what) => { for (const last = Date.now() + 10e3; !fact(); await new Promise((f) => setTimeout(f, 5))) if (Date.now() > last) throw new Error(`NOT FORMED in ten seconds: ${what}`); };   // (a slow machine starts the script, and the scrubber beside it, late)
   const runCards = (H) => { H.door.setRunnable({ id: H.id, on: true, reauthed: true }); const cards = () => H.todos.snapshot().open.filter((i) => i.action && i.action.type === 'vault-run-ask').map((i) => i.action.askId);
-    return { cards, run9: async (by, before = cards()) => { let r9 = null; H.door.run({ caller: { ...by, cwd: H.work }, args: ['--env', `T=${H.ref}`, '--', 'curl', '-s', `https://${HOST}/v1`], cwd: H.work }).then((x) => { r9 = x; }, (e) => { r9 = { code: e.message }; }); for (let i = 0; i < 400 && !r9 && cards().length === before.length; i++) await new Promise((f) => setTimeout(f, 5)); const id = cards().find((x) => !before.includes(x)); return { r: () => r9, id }; } }; };
+    return { cards, run9: async (by, before = cards(), cmd = ['curl', '-s', `https://${HOST}/v1`]) => { let r9 = null; H.door.run({ caller: { ...by, cwd: H.work }, args: ['--env', `T=${H.ref}`, '--', ...cmd], cwd: H.work }).then((x) => { r9 = x; }, (e) => { r9 = { code: e.message }; }); await comes(() => r9 || cards().length !== before.length, 'the run ends, or draws its card'); const id = cards().find((x) => !before.includes(x)); return { r: () => r9, id }; } }; };
   const late = async (Mod, { live = BOTH, by = who('conv-2'), first: asks = who('conv-1'), names = moved, keyed = false } = {}) => {
     const H = await desk(Mod, { names }), { run9 } = runCards(H);
     const first = await run9(asks); if (!first.id) throw new Error(`NOT FORMED: the run card: ${(first.r() || {}).code}`);
@@ -353,7 +377,7 @@ console.log('⑨ THE RUN DOOR\'S OWN CARDS: a request to use an entry, a standin
   const before = async (Mod, how, { kind = 'local', rights = true, late: isLate = false } = {}) => {
     const H = await desk(Mod, { names: stays, kind, rights }), { run9 } = runCards(H); fs.mkdirSync(H.run); const said = (x) => (x.id ? 'a card' : x.r().by || x.r().code), out = [], first = await run9(who('conv-1')); if (!first.id) throw new Error(`NOT FORMED: the run card: ${(first.r() || {}).code}`);
     if (isLate) { H.at(T0 + VR.ASK_TTL_MS); for (const t of H.timers.filter((x) => x.fn && x.ms === VR.ASK_TTL_MS)) t.fn(); await tick(); }
-    formed(H.door.answer(first.id, { person: true, reauthed: true, ...how }), 'the answer'); for (let i = 0; i < 400 && !first.r(); i++) await new Promise((f) => setTimeout(f, 5));
+    formed(H.door.answer(first.id, { person: true, reauthed: true, ...how }), 'the answer'); await comes(() => first.r(), 'the run that was allowed ends');
     const next = async (by) => { const x = await run9(by); out.push(said(x)); if (x.id) H.door.answer(x.id, { answer: 'deny' }); };
     if (!isLate) { H.at(T0 + 2 * MIN); await next(who('conv-1')); } H.at(LATE); H.names = moved; H.live = BOTH; await next(AGAIN()); await next(who('conv-2')); return over(H, out.join());
   };
@@ -365,6 +389,23 @@ console.log('⑨ THE RUN DOOR\'S OWN CARDS: a request to use an entry, a standin
   const soon = async (Mod) => { const H = await desk(Mod), { run9 } = runCards(H); H.at(T1 - 5e3); const first = await run9(who('conv-1')); if (!first.id) throw new Error(`NOT FORMED: the run card: ${(first.r() || {}).code}`); H.at(T1 + 5e3); H.live = BOTH; const next = await run9(who('conv-2')), its = next.id ? 'a second card' : next.r().code; for (const id of [first.id, next.id]) if (id) H.door.answer(id, { answer: 'deny' }); return over(H, its); };
   const so = [await soon(RUN), await soon(cut('run-asked-in-its-minute', ['if (asks.size) askersRun([...asks.values()]);', '']))];
   ok(so[0] === 'ask_pending' && so[1] === 'a second card', 'its id changed while its card stood open: asked for the same command once more it is told of that one (RED: a second card)', so);
+  // …and the person's own Allow on that card, in its minute: «Always», «Allow for 1 hour» (a command whose host nobody can read), and «Allow» where the one that asked runs nowhere
+  const pressed = async (Mod, how, { live = BOTH, cmd = undefined } = {}) => { const H = await desk(Mod), { run9 } = runCards(H); fs.mkdirSync(H.run); H.at(T1 - 5e3); const first = await run9(who('conv-1'), undefined, cmd); if (!first.id) throw new Error(`NOT FORMED: the run card: ${(first.r() || {}).code}`); H.at(T1 + 5e3); H.live = live; const a = H.door.answer(first.id, { person: true, reauthed: true, ...how }), to = given(H); await comes(() => first.r(), 'the run that was answered ends'); return over(H, `${a.outcome || a.code} to ${to}`); };
+  const GONE9 = "if (!askerRuns(q)) { settle(q, 'denied', 'gone'); return { ok: false, code: 'conversation_gone' }; }\n", BYID9 = GONE9.replace('askerRuns(q)', 'liveOf(q.conv)'), ALLOWR = cut('run-allow-by-the-id', [`${GONE9}    let held = null;`, `${BYID9}    let held = null;`]), HOURR = cut('run-hour-by-the-id', [`${GONE9}    const until = now() + VUG.WINDOW_MS;`, `${BYID9}    const until = now() + VUG.WINDOW_MS;`]);
+  const PRESS = [[{ answer: 'always', ttl: '8h' }], [{ answer: 'window' }, { cmd: ['sh', '-c', `curl -s https://${HOST}/v1`] }], [{ answer: 'once' }, ALONE]], pr9 = [], pr9R = []; for (const x of PRESS) { pr9.push(await pressed(RUN, ...x)); pr9R.push(await pressed(x[0].answer === 'window' ? HOURR : ALLOWR, ...x)); }
+  ok(pr9.join(' / ') === 'always to conv-2 / window to conv-2 / conversation_gone to nobody' && pr9R.join(' / ') === 'always to conv-1 / window to conv-1 / allowed to nobody', 'its id changed while its card stood open, and the person allows it: always, and for one hour, is conv-2\'s; where the one that asked runs nowhere, the command does not run (RED each, by the id of the card: the earlier id, opened again, has the right, and the command of a conversation that is gone runs)', { pr9, pr9R });
+  // THE OWNER'S REVOKE of what the policy judge approves, by both its times, and the look for a fork's own id at the press (at length: test-vault-use-grants ⑱)
+  const taken = async (Mod, asks, { askAt = T0, by = who('conv-1'), live = [['w-1', 'conv-1']], then = BOTH, after = then, names = moved } = {}) => {
+    const H = await desk(Mod, { live, judge: true }), { run9 } = runCards(H); fs.mkdirSync(H.run); formed(H.door.setPolicy({ id: H.id, text: 'read-only status', reauthed: true }), 'the policy');
+    const says = async (c) => { const x = await run9(c); if (x.id) H.door.answer(x.id, { answer: 'deny' }); return x.id ? 'a card' : x.r().by || x.r().code; };
+    H.at(askAt); const first = await says(by); if (first !== 'policy') throw new Error(`NOT FORMED: the judge approves: ${first}`); H.at(LATE); H.live = then; if (!H.door.revokeApprovals({ id: H.id }).revoked) throw new Error('NOT FORMED: nothing was revoked');
+    H.live = after; H.names = names; H.at(T1 + 3 * 3600e3); const out = []; for (const c of asks) out.push(await says(c)); return over(H, out.join());
+  };
+  const TIMES = '[...new Set([Number(x.from) || 0, Number(x.at) || 0])]', AFTER = [[who('conv-2'), AGAIN(), who('conv-7')]], ONCEMORE = [[who('conv-2'), who('conv-9')], { askAt: T1 + 5000, by: AGAIN(), names: namesOf(['conv-1', 'conv-2', T1], ['conv-1', 'conv-9', T1 + 2 * 3600e3]) }], BORN9 = [[PARENT, who('conv-7', 'w-8')], { by: FORK, live: WAITS2, then: [['w-1', 'conv-1'], ['w-6', 'conv-7']], after: [['w-1', 'conv-1']] }];
+  const tk = [await taken(RUN, ...AFTER), await taken(RUN, ...ONCEMORE), await taken(RUN, ...BORN9)], tkR = [await taken(cut('revoke-by-the-act', [TIMES, '[Number(x.at) || 0]']), ...AFTER), await taken(cut('revoke-by-the-beginning', [TIMES, '[0]']), ...ONCEMORE), await taken(cut('revoke-no-look', ['    revokesNow();\n    if (userTodos)', '    if (userTodos)']), ...BORN9)];
+  ok(tk[0] === 'a card,a card,policy' && tkR[0] === 'policy,a card,policy', 'approved before the change and revoked after it: conv-2 is asked, and so is that id, opened again; another one is not (RED, by the moment of the Revoke alone: conv-2 is approved again with no card)', { tk, tkR });
+  ok(tk[1] === 'policy,a card' && tkR[1] === 'a card,policy', 'approved and revoked for the earlier id, opened again, which goes on as conv-9: that one is asked, and conv-2, of which nothing was revoked, is not (RED, as of the beginning: the other way round)', { tk, tkR });
+  ok(tk[2] === 'policy,a card' && tkR[2] === 'a card,a card', 'a fork\'s, taken back once it has an id: written under that id at the press, so it is nobody else\'s when its window closes (RED, not looked at there: everybody is asked)', { tk, tkR });
   // two conversations that went on and are closed, each with a request for one entry: each finds its own when it is opened again. And one whose window shows another by now, for its chat was cleared
   const TWO = namesOf(['conv-1', 'conv-2', T1], ['conv-7', 'conv-8', T1]), shut = async (Mod) => { const H = await desk(Mod, { names: TWO, live: [['w-1', 'conv-1'], ['w-7', 'conv-7']] }); for (const by of [who('conv-1'), who('conv-7')]) formed(await want(H, by), 'the request'); H.at(LATE); H.live = []; H.door.usesFor(who('conv-9')); H.live = [['w-2', 'conv-2'], ['w-8', 'conv-8']]; const out = []; for (const by of [who('conv-2'), who('conv-8')]) { const x = await want(H, by); out.push(x.ok ? 'a second card' : x.code); } return over(H, out.join()); };
   const st = [await shut(RUN), await shut(cut('run-closed-in-one', ['at ? String(at.scope) : `gone:${id}`', "at ? String(at.scope) : ''"]))];
@@ -374,6 +415,6 @@ console.log('⑨ THE RUN DOOR\'S OWN CARDS: a request to use an entry, a standin
   ok(cl[0] === '0 a card' && cl[1] === '1 request_pending', 'its window shows another conversation by now, and it runs nowhere: that one is not told of the request and asks by itself (RED, the request left with the window)', cl);
 }
 
-for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 38 })) ok(c.pass, c.name, c.detail);
+for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 49 })) ok(c.pass, c.name, c.detail);
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass})`);
 process.exit(fail ? 1 : 0);
