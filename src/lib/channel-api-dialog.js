@@ -4,14 +4,14 @@
 // vendor's sensitive list (always asks), the call shapes the user always allowed (revocable, D2), the calls waiting for
 // the user (the proposal card: what you approve is what runs) and the API log (never blank: «Loading…», the lines, «No
 // calls yet» or ONE line saying why it could not be read — lane channel-api-log-blank). Every row keyed; words zh/ja.
-import { fetchJson, api, createModalShell, showToast, halfStands } from './utils.js';
+import { fetchJson, api, createModalShell, showToast } from './utils.js';
 import { t } from './i18n.js';
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { techFold } from './plain-words.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, principalOfRow, exceptRemoved, picksOver, seenAgain } from './principal-picker-model.js';   // lane grants-unify: «除了» — a stored row drawn, a pick written
-import { nowLine, whoNow, rowsAgain, oneSave, onePress, changedLine } from './save-over.js';   // row B-708a: a form whose list was changed elsewhere
+import { nowLine, whoNow, rowsAgain, oneSave, onePress, changedLine, savesOver } from './save-over.js';   // row B-708a: a form whose list was changed elsewhere
 import { laidOver, sameField, LIST_CHANGED } from '../list-stamp.js';   // PURE
 import { placeApiGroups, onApiCards, sayLogOwed } from './channel-api-card-view.js';
 import * as G from '../channel-api-group.js';   // r5931 (d): a press refused whole, in the person's words by its code   // B-2198 part 2: the ONE card (chat · Outbox · For you · here)
@@ -142,29 +142,32 @@ export async function showApiAccessDialog(app, cred) {
     });
   };
   // row B-708a: a Save says which list this form read (`cur.stamp`); where it was changed elsewhere nothing is written: the credential is read again and drawn with the person's picks over what
-  // stands. `over` = { read, mine, before, theirs }: the form that was refused, as it was read and as it stood, and its picker; theirs: somebody else changed the list. `sent`: the picks of this
-  // form's own Saves whose answer did not come, till the credential is drawn as it was read again. `form`: what a Save reads, one node for the dialog's life: it takes no press while one is on its way
-  let held = null, send = null, sent = []; const form = el('div', 'chan-api-form');
+  // stands (save-over.js savesOver). `over` = { read, mine, before, since }: the picks' ground and the form as it stood, and its picker; since: somebody else changed the list. `form`: what a Save
+  // reads, one node for the dialog's life: it takes no press while one is on its way
+  let held = null, send = null, changed = null; const form = el('div', 'chan-api-form');
+  /** a credential's row as the form reads it: whom, at which tier, whom not */
+  const readOf = (c) => {
+    const stands = (c.grants || []).map((g) => ({ key: `${g.principal.kind}:${g.principal.id}`, principal: g.principal, tier: g.tier, perDay: g.perDay, allWrite: g.principal.kind === 'everyone' && g.tier !== 'read', onlyWas: g.principal.kind === 'group' && g.principal.only === true }));
+    const exPick = rowToPick({ to: [], except: c.except || [] }, rosterFromApp(app), { everyoneKey: 'everyone:*', notRunning: t('not running now'), ...goneGroupWords(app) });
+    return { rows: stands, selected: stands.map((r) => r.key), except: exPick.except, only: stands.filter((r) => r.onlyWas).map((r) => r.key), exPick };
+  };
   const draw = (over = null) => {
-    if (!over) sent = [];
     body.textContent = form.textContent = '';
-    const changed = changedLine(body, live); body.append(changed.node, form);
+    changed = changedLine(body, live); body.append(changed.node, form);
     // THE CREDENTIAL — one picker, labelled by source
     const pick = el('select', 'chan-api-cred');
     pick.setAttribute('aria-label', t('Credential'));
     for (const c of creds) { const o = el('option', '', `${c.source === 'mount' ? t('Storage mount') : t('Channels')} · ${c.label}`); o.value = c.id; if (c.id === cur.id) o.selected = true; pick.appendChild(o); }
-    pick.addEventListener('change', () => { cur = creds.find((c) => c.id === pick.value) || cur; draw(); });
+    pick.addEventListener('change', () => { cur = creds.find((c) => c.id === pick.value) || cur; saves.forget(); draw(); });
     form.append(el('div', 'dialog-label', t('Credential')), pick);
     // B-1e09 (主开发 r14128 §2): ON A STORAGE ONLY, one sentence — what a grant here lets an agent do (the said limits live in the agent manual)
     if (Array.isArray(cur.roads) && cur.roads.includes('rclone')) form.appendChild(el('div', 'chan-api-direct chat-status-dim', t('An agent you add here can run rclone on this storage directly, without the mounted folder; VibeSpace supplies the saved sign-in. It can reach whatever that sign-in can reach. A file it downloads is saved on the VibeSpace machine.')));
     // WHO, AT WHICH TIER
-    const stands = (cur.grants || []).map((g) => ({ key: `${g.principal.kind}:${g.principal.id}`, principal: g.principal, tier: g.tier, perDay: g.perDay, allWrite: g.principal.kind === 'everyone' && g.tier !== 'read', onlyWas: g.principal.kind === 'group' && g.principal.only === true }));
+    const read = readOf(cur), stands = read.rows, exPick = read.exPick;
     // the chain's cure (C): a Task Group row's «仅本组» rides its principal — true, or false for one stored on and switched off
     const onlyWire = (r) => { if (!r.principal || r.principal.kind !== 'group') return r.principal; const { only: _o, ...b } = r.principal; const on = picker && picker.onlyKeys ? (picker.onlyKeys() || []).includes(r.key) : r.onlyWas; return on ? { ...b, only: true } : r.onlyWas ? { ...b, only: false } : b; };
     const wire = () => rows.map((r) => ({ principal: onlyWire(r), tier: r.tier, perDay: r.perDay, allWrite: !!r.allWrite }));
     // «除了» (lane grants-unify): with a Task Group or All agents granted, the members left OUT of this credential's tier
-    const exPick = rowToPick({ to: [], except: cur.except || [] }, rosterFromApp(app), { everyoneKey: 'everyone:*', notRunning: t('not running now'), ...goneGroupWords(app) });
-    const read = { rows: stands, selected: stands.map((r) => r.key), except: exPick.except, only: stands.filter((r) => r.onlyWas).map((r) => r.key) };
     const p = over ? picksOver(over.read, over.mine, read) : { ...read, beside: false }, rows = over ? rowsOver(p.selected, over.read.rows, over.mine.rows, stands) : stands.map((r) => ({ ...r }));
     let picker = null;
     // lane held-except-doors: the stored 除了 (`held`) rides while its row is not offered; every one a Save takes away is SAID
@@ -176,7 +179,7 @@ export async function showApiAccessDialog(app, cred) {
     const pkOf = (p) => (p.kind === 'group' ? `group:${p.id}` : p.kind === 'conversation' ? `conversation:${p.key}` : 'everyone');
     const unexcept = el('div', 'chan-api-unexcept chat-status-dim');
     const syncUnexcept = () => { const r = removedPicks(); unexcept.textContent = r.map((k) => t('{name} will no longer be excluded', { name: (exRowOf(k) || {}).name || (picker ? picker.nameOf(k) : k) })).join(' · '); unexcept.style.display = r.length ? '' : 'none'; };
-    grantsNow = () => JSON.stringify([wire(), exceptWire()]); if (!over) grantsBase = grantsNow();   // drawn over what stands: `grantsBase` is what stands (readAgain draws that first)
+    grantsNow = () => JSON.stringify([wire(), exceptWire()]); if (!over) grantsBase = grantsNow();   // drawn over what stands: `grantsBase` is what stands (drawn first)
     held = () => ({ read, mine: { rows: rows.map((r) => ({ ...r })), selected: rows.map((r) => r.key), except: exceptPicks(), only: (picker && picker.onlyKeys && picker.onlyKeys()) || read.only }, before: picker });
     const nameOf = (k) => (k === 'everyone:*' ? t('All agents') : (exRowOf(k) || {}).name || (stands.find((r) => r.key === k) || { principal: {} }).principal.name || String(k).slice(String(k).indexOf(':') + 1));
     if (!rows.length) form.appendChild(el('div', 'chan-api-none chat-status-dim', t('Agents cannot call this API until you grant it')));
@@ -238,7 +241,7 @@ export async function showApiAccessDialog(app, cred) {
       const r = el('div', 'chan-api-shape'); r.dataset.key = s.id;
       r.append(el('code', '', s.shape), el('span', 'chat-status-dim', ` · ${s.principalName || s.principal}`), button(t('Revoke'), async () => {   // its own row alone: the form above it holds what the person has not saved yet (row B-708a)
         const c = cur, a = await fetchJson(`/api/channels/api/shapes/${encodeURIComponent(s.id)}`, { method: 'DELETE' });
-        if (!a || (a.error && !a.notOnDisk)) { showToast((a && a.error) || t('server unreachable'), { type: 'error' }); return; }   // (kept and not on the disk yet: fetchJson has said so)
+        if (!a || (a.error && !a.notOnDisk && a.code !== 'not-found')) { showToast((a && a.error) || t('server unreachable'), { type: 'error' }); return; }   // (kept and not on the disk yet: fetchJson has said so)
         c.shapes = (c.shapes || []).filter((x) => x.id !== s.id);
         if (!c.shapes.length && r.parentNode) r.parentNode.insertBefore(el('div', 'chat-status-dim', t('No call shapes are always allowed')), r);
         r.remove();
@@ -281,33 +284,18 @@ export async function showApiAccessDialog(app, cred) {
     };
     foot.append(button(t('Cancel'), () => close()), button(t('Save'), onePress(saveGrants), 'mounts-btn mounts-btn-primary'));
     body.appendChild(foot);
-    if (over && over.theirs) changed.say(over.since);
+    if (over && over.since) changed.say(over.since);
   };
-  /** another list than the one that was read → 'drawn': changed by somebody else, drawn again and said · 'own': by a Save of this form alone whose answer was lost, and something was changed in it
-   *  since: drawn over what stands, to be sent over that · 'stands': what stands is what this form holds (its answer was lost on its way): sent once more over that, for only an answer says that it is
-   *  on the disk (B-574d) · null: credential `id` could not be read, or the form shows another by now. `half` = the form as it stood at the press of a Save that did not reach the disk and of which a
-   *  half stands: drawn on that, and the words are that half's */
-  const readAgain = async (id, since, half = null) => {
-    const over = half || held(), own = sent; let v = null; try { v = await fetchJson('/api/channels/api'); } catch { v = null; }
-    const now = v && cur.id === id && (v.creds || []).find((x) => x.id === id); if (!now) return null;
-    view = v; cur = now; creds.splice(0, creds.length, ...v.creds);
-    draw(); const s = held().read;   // what stands, drawn: the form's own start from here on
-    const seen = seenAgain(over.read, own, over.mine, s), rows = rowsKnown(over.read.rows, own.map((x) => x.rows), over.mine.rows), theirs = !half && (!own.length || ![over.read, ...own].some((p) => seen.as(p) && !otherwise(p.rows, s.rows)));
-    if (seen.same && !otherwise(s.rows, over.mine.rows)) return 'stands';
-    if (theirs && changedLine(body, live).left()) return 'drawn';
-    draw({ ...over, read: { ...seen.read, rows }, theirs, since });
-    return theirs ? 'drawn' : 'own';
-  };
+  let of = null;   // the credential a Save is of: were another one looked at by its end, nothing is drawn over that
+  const saves = savesOver({ read: () => held().read, picks: () => held().mine, ok: (r) => !!r && !r.error, left: () => changed.left(), hush: () => { changed.node.hidden = true; }, send: () => send(of = cur.id),
+    stands: async () => { let v = null; try { v = await fetchJson('/api/channels/api'); } catch { v = null; } const now = v && cur.id === of && (v.creds || []).find((x) => x.id === of); return now ? { ...readOf(now), now, v } : null; },
+    see: (read, air, mine, s) => { const seen = seenAgain(read, air, mine, s); return { ...seen, same: seen.same && !otherwise(s.rows, mine.rows), as: (p) => seen.as(p) && !otherwise(p.rows, s.rows), read: { ...seen.read, rows: rowsKnown(read.rows, air.map((x) => x.rows), mine.rows) } }; },
+    move: (s) => { view = s.v; cur = s.now; creds.splice(0, creds.length, ...s.v.creds); }, draw: (s, seen, mine, since) => { const before = held().before; view = s.v; cur = s.now; creds.splice(0, creds.length, ...s.v.creds); draw(); draw({ read: seen.read, mine, before, since }); } });
   // a refused write is SAID and the dialog stays (fetchJson never throws — its answer's error was read as a success)
   const endedName = (id) => { const x = rosterFromApp(app).find((r0) => r0.kind === 'agent' && String(r0.id) === String(id)); return x ? x.name : t('a conversation not open here'); };
   saveGrants = oneSave(async (since) => {
-    const id = cur.id, from = held(); let r, again, more = 1;   // the credential this Save is of, and the form as it is saved
-    do {   // …once more, and no oftener, where only its own work stood in the way (`sent` is empty by then: a second refusal is somebody else's)
-      const mine = held().mine; r = await send(id); if (cur.id === id && (!r || r.notOnDisk || (r.error && !r.code) || halfStands(r))) sent.push(mine);   // (kept and not on the disk yet: it stands)
-      again = r && r.code === LIST_CHANGED ? await readAgain(id, since) : null;
-    } while ((again === 'own' || again === 'stands') && more-- > 0);
-    if (again === 'drawn') return false;
-    if (halfStands(r)) await readAgain(id, since, from);
+    const { r, got } = await saves.press(since);
+    if (got === 'theirs' || got === 'left') return false;
     if (!r || r.error) { const why = r && (r.code === 'except_unnamed' || r.code === LIST_CHANGED) ? t('This grant changed while the dialog was open — close it and open it again') : (r && r.error) || t('server unreachable'); showToast(why, { type: 'error' }); return why; }
     // r5982 (b): a save that ENDED a standing hour says so (taking access away ends the hour)
     for (const w of (r && Array.isArray(r.endedWindows) ? r.endedWindows : [])) showToast(t('This save ended the hour for {class} from {conversation} — taking access away ends it', { class: w.cls === 'large-body' ? t('large requests') : t('uploads'), conversation: endedName(w.conv) }), { type: 'warn' });

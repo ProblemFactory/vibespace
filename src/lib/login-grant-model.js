@@ -151,6 +151,12 @@ export function savePlan(stored = { to: [], except: [] }, picked = { to: [], exc
   const ungrant = [...had].filter((k) => !want.has(k));
   return { grant, ungrant };
 }
+/** …over SEVERAL rows at once (row B-708a, round 807): what the form was drawn on, and what stands by its own earlier Saves. Whoever is picked otherwise than in ANY of them is written: planned over the first alone, one
+ *  given by such a Save and un-ticked since would be no difference, and keep the login under «Saved»; over the last alone, what the hub has not on its disk yet would never be asked again */
+export function savePlanOver(rows, picked) {
+  const plans = rows.map((r) => savePlan(r, picked));
+  return { grant: [...new Map(plans.flatMap((p) => p.grant).map((g) => [g.subject, g])).values()], ungrant: [...new Set(plans.flatMap((p) => p.ungrant))] };
+}
 
 /** …AND THE LIST AS ONE OF THOSE WRITES LEAVES IT (row B-708a): `pick` = { selected, except, only } in picker keys (principal-picker-model.js rowToPick), `write` = one of `grant`, or { principal } for
  *  one of `ungrant`; the hub's own rule (src/server/browser-logins.js grant / ungrant). A Save is several writes: after a lost answer what stands is the list before that one, or after it. */

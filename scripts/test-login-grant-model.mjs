@@ -84,6 +84,9 @@ console.log('② THE DIALOGS\' MODEL — one dialog, one resource; the wider row
   ok(JSON.stringify(plan.grant) === JSON.stringify([{ subject: 'group:g1', except: ['session:conv-c'] }, { subject: 'session:conv-d' }, { subject: 'everyone', except: ['session:conv-c'] }]) && JSON.stringify(plan.ungrant) === '["conversation:conv-a"]',
     'Save sends the difference through the SAME two routes: a new conversation, Everyone and an existing group whose «除了» changed carry the exceptions; a removed one is ungranted by its key', plan);
   ok(M.savePlan({ to: [conv('conv-a')], except: [] }, { to: [conv('conv-a')], except: [] }).grant.length === 0, 'an unchanged pick sends nothing');
+  { const AB = { to: [conv('conv-a'), conv('conv-b')], except: [] }, ABC = { to: [...AB.to, conv('conv-c')], except: [] }, over = (rows, pick) => JSON.stringify(M.savePlanOver(rows, pick));
+    ok(over([AB, ABC], AB) === JSON.stringify({ grant: [], ungrant: ['conversation:conv-c'] }) && over([AB, ABC], ABC) === JSON.stringify({ grant: [{ subject: 'session:conv-c' }], ungrant: [] }) && over([AB, AB], ABC) === JSON.stringify(M.savePlan(AB, ABC)) && M.savePlan(AB, AB).ungrant.length === 0,
+      'over the row a form was drawn on and the one that stands by its own earlier Save: one given by that Save and un-ticked since is taken away, one still picked is asked again, once; over the first row alone (savePlan) the un-ticked one is no difference', [over([AB, ABC], AB), over([AB, ABC], ABC)]); }
   const entries = [{ origin: ORIGIN, user: 'alice', grants }, { origin: ORIGIN, user: 'bob', grants: [{ resource: `${ORIGIN}#*`, scope: 'any-account', to: [group('g1')], except: [] }] }, { origin: 'https://mail.example.test', user: 'x', grants: [] }];
   const sum = M.wideSummary(entries);
   ok(M.sitesOf(entries).join() === 'https://mail.example.test,https://shop.example.test' && sum.anySite.length === 1 && sum.anySite[0].key === 'conv-b' && sum.anyAccountSites.join() === ORIGIN,

@@ -1228,7 +1228,7 @@ export async function showNotifyDialog(app, target, { over = null } = {}) {
       const except = exceptPicks().map((k) => principalOfRow(exRowOf(k))).filter(Boolean);   // «除了» (lane held-except-doors: the stored ones kept unless shown as removed)
       const removeExcept = exceptRemoved(exPick.except, exceptPicks()).map((k) => principalOfRow(exRowOf(k))).filter(Boolean).map(pkOfPrincipal);
       const r = await put(st.watchersUrl, { watchers, except, ...(removeExcept.length ? { removeExcept } : {}), base: st.stamp }, 'PUT', { onChanged: (half) => {
-        const now = rows.map((r, i) => ({ key: r.key(), w: watchers[i], sig: r.sig() })), keys = now.map((x) => x.key);
+        const sent = new Map(watchers.map((w) => [pkOf(w.principal), w])), now = rows.map((r) => ({ key: r.key(), w: r.read().watcher || sent.get(r.key()), sig: r.sig() })).filter((x) => x.w), keys = now.map((x) => x.key);   // by who, not by place: a row may have gone while the Save was on its way
         const o = half ? { own: now.filter((x) => readSig.get(x.key) !== x.sig), gone: [...readSig.keys()].filter((k) => !keys.includes(k)), read: outNow, mine: { selected: keys, except: exceptPicks(), only: [] } } : null;
         close(); showNotifyDialog(app, target, { over: o });
       } });

@@ -10,16 +10,16 @@
 //   · WHAT THE LOGIN HOLDS (主开发 20:28Z) — on its row and at the top of its dialog: the bound two-step code FIRST, by name or «none»,
 //     with its door (POST /api/vault/web-logins/totp — change or unbind), then the slots it keeps, with when. Names and times only.
 import { t } from './i18n.js';
-import { fetchJson, showToast, createModalShell, agoText, halfStands } from './utils.js';
+import { fetchJson, showToast, createModalShell, agoText } from './utils.js';
 import { principalPicker } from './principal-picker.js';
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, pickToRow, picksOver, seenAgain } from './principal-picker-model.js';
-import { nowLine, whoNow, rowsAgain, oneSave, onePress, changedLine } from './save-over.js';   // row B-708a: a form whose list was changed elsewhere
+import { nowLine, whoNow, rowsAgain, oneSave, onePress, changedLine, savesOver } from './save-over.js';   // row B-708a: a form whose list was changed elsewhere
 import { LIST_CHANGED } from '../list-stamp.js';   // PURE
 import { showUnlock } from './vault-unlock.js';
 import { loadTotp } from './vault-totp-row.js';
 import { ownRowOf } from './use-login-words.js';   // lane login-request-card: one login, several sites — a login's OWN row per scope (its first site)
-import { SCOPES, EVERYONE_KEY, rosterFromSubjects, drawPlan, rowAt, savePlan, writtenOn, sitesOf, wideSummary, principalKeyOf, pickKeyOf, heldFacts } from './login-grant-model.js';
+import { SCOPES, EVERYONE_KEY, rosterFromSubjects, drawPlan, rowAt, savePlanOver, writtenOn, sitesOf, wideSummary, principalKeyOf, pickKeyOf, heldFacts } from './login-grant-model.js';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const post = (url, body = {}) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -46,8 +46,8 @@ function refusalOf(r) {
 function grantDialog({ id, scope, resource, name, title, head = null, consequence, data, byWhat, openWider, refresh }) {
   // row B-708a: the form is of the row AS IT WAS READ (`stored`, in the catalog `data`); a Save says which one (`base`, its stamp), and where that was changed elsewhere nothing is written:
   // the catalog is read again, what stands is drawn with the person's own picks over it, and the form stays open
-  let stored = null, base = '', drawn = null, picker = null, start = null, nameNow = (k) => k, sent = [], could = [], elsewhere = false, last = null, unread = null;   // last: the last write of a Save, to be sent once more (landed); sent: the picks of a Save, till the catalog is read again; unread: …and it could not be (its answer): what stands is not known; could, elsewhere: readAgain, below
-  const picks = () => ({ selected: picker.selected(), except: picker.except({ held: drawn.except }), only: drawn.only });
+  let stored = null, landed = null, base = '', drawn = null, picker = null, start = null, nameNow = (k) => k, could = [], last = null, unread = null;   // landed: the row as it was last read, where the form stays as it was drawn (`stored`) · could: the lists that stand by a Save's writes alone (the one before the write that failed, and that one written); last: its last write, to be sent once more; unread: why what stands could not be read
+  const picks = () => ({ selected: picker.selected(), except: picker.except({ held: drawn.except }), only: drawn.only.filter((k) => picker.selected().includes(k)) });
   const stateOf = () => { if (!picker) return ''; const p = picks(); return JSON.stringify([p.selected.slice().sort(), p.except.slice().sort()]); };
   const wordsOf = (d) => ({ everyoneKey: EVERYONE_KEY, notRunning: t('not running now'), ...goneGroupWords(d && d.subjects) });
   /** the row of this resource in a catalog → what the picker draws of it */
@@ -69,7 +69,7 @@ function grantDialog({ id, scope, resource, name, title, head = null, consequenc
   /** the row of `data`, and over it `mine` (what the person changed in the form that read `read`, its picker `before`) */
   const draw = (read = null, mine = null, before = null) => {
     const now = readOf(data), roster = now.roster, words = wordsOf(data);
-    stored = now.row; base = (stored && stored.stamp) || ''; drawn = now.pick;
+    stored = now.row; landed = now; base = (stored && stored.stamp) || ''; drawn = now.pick;
     const extra = drawn.extra || [], p = mine ? picksOver(read, mine, drawn) : drawn;
     // THE ONE DRAWING (主开发 00:28Z — login-grant-model drawPlan): from «by what» and THIS login's own rows, nothing else. The rows at
     // this scope and wider only (a narrower row is another dialog's); no fallback to other logins' rows (another site's origin#* row).
@@ -110,24 +110,25 @@ function grantDialog({ id, scope, resource, name, title, head = null, consequenc
       ...(locked.length ? [el('div', 'vw-ak-hint vw-login-locked-note', t('Ticked and locked: a wider grant already lets them — change it at its own door.'))] : []));
   };
   draw();
-  /** Read after a Save of this form's own that did not go through: `could` = the lists that stand by its writes alone (the one before the write that failed, and that one written); `elsewhere`: it was
-   *  refused as changed elsewhere, which holds till what stands has been read → 'changed': by somebody else (said, the Save ends) · 'drawn': by this form alone, on what stands now · 'stands': what stands is what this form holds (an answer was lost on its way; `landed` says whether it is on the disk) · null: the row could not be read (`unread`
-   *  says why). A locked vault lists no login: that is not «nobody may», and neither is a login that is gone, nor a row the hub could not read. `half`: one of its own writes did not reach the disk and a half of it stands
-   *  (B-574d): the words are that half's */
-  const readAgain = async (since, half = false) => {
+  /** The catalog read again after a Save of this form's own that did not go through → what stands, or null (`unread` says why). A locked vault lists no login: that is not «nobody may», and neither is a login that is
+   *  gone, nor a row the hub could not read */
+  const readNow = async () => {
     const d = await fetchJson('/api/vault/web-logins'), here = !!d && !d.error && Array.isArray(d.entries), e = here ? d.entries.find((x) => x.name === name) : null, dark = here && d.entries.some((x) => (x.grants || []).some((g) => g.resource === resource && g.unknown));
     if (!here || d.state === 'locked' || (!e && !(scope !== 'this-account' && d.entries.some((x) => (x.grants || []).some((g) => g.resource === resource)))) || dark) { unread = !here ? d || {} : { code: d.state === 'locked' ? 'vault_locked' : dark ? 'unknown_shape' : 'not_found' }; return null; }
-    const now = readOf(d), mine = picks(), before = picker, seen = seenAgain(drawn, sent, mine, now.pick);
-    if (half) could.push(now.pick);   // (what a half of its own write left)
-    const theirs = elsewhere || !could.some(seen.as);
-    unread = null; elsewhere = false; sent = []; could = []; data = d; if (e && scope !== 'any-site') byWhat = e.byWhat || {};
-    if (half) changed.node.hidden = true;
-    if (seen.same) { base = now.row.stamp || ''; return 'stands'; }
-    if (!theirs && (now.row.stamp || '') === (stored.stamp || '')) return 'drawn';   // nothing of it went in: the form is of what stands as it is
-    if (theirs && changed.left()) return 'changed';   // (its own is drawn though the form was closed: the plan of a Save still on its way is made against what stands)
-    draw(); start = stateOf(); draw(seen.read, mine, before); refusal.hidden = doorB.hidden = true; if (theirs) changed.say(since);
-    return theirs ? 'changed' : 'drawn';
+    unread = null; return { ...readOf(d).pick, d, e };
   };
+  /** ONE SAVE IS SEVERAL WRITES: each answer brings the stamp the next one is written over; the first one that fails ends it → its answer */
+  const write = async () => {
+    const exNow = picker.except({ held: drawn.except }), plan = savePlanOver([stored, landed.row], pickToRow(picker.knownRows(), picker.selected(), exNow, { held: exNow }));
+    let stood = landed.pick; const took = (r, w) => { const next = writtenOn(stood, w); could = r && r.ok ? [stood = next] : [stood, next]; return !!(r && r.ok); };
+    for (const g of plan.grant) { last = () => post('/api/vault/web-logins/grants', { name, scope, subject: g.subject, ...(g.except ? { except: g.except } : {}), base }); const r = await last(); if (!took(r, g)) return r; if (typeof r.stamp === 'string') base = r.stamp; }
+    for (const k of plan.ungrant) { last = () => post('/api/vault/web-logins/ungrant', { resource, principal: k }); const r = await last(); if (!took(r, { principal: k })) return r; }
+    return { ok: true };
+  };
+  // round 807: save-over.js savesOver. What stands is what the form holds: its last write once more over that (a write that finds nothing to change is held for the row that is on its way: B-574d)
+  const saves = savesOver({ looks: true, read: () => drawn, picks, lists: () => could, see: seenAgain, left: () => changed.left(), hush: () => { changed.node.hidden = true; }, ok: (r) => !!r && !!r.ok, stands: readNow, send: (more) => (more && last ? last() : write()),
+    move: (s) => { adopt(s); landed = readOf(data); base = (landed.row && landed.row.stamp) || ''; }, draw: (s, seen, mine, since) => { const before = picker; adopt(s); draw(); start = stateOf(); draw(seen.read, mine, before); refusal.hidden = doorB.hidden = true; if (since) changed.say(since); } });
+  const adopt = (s) => { data = s.d; if (s.e && scope !== 'any-site') byWhat = s.e.byWhat || {}; };
   const refusal = el('div', 'vw-ak-hint vw-login-refusal'); refusal.hidden = true;
   const doorB = el('button', 'vw-btn vw-login-refusal-door'); doorB.type = 'button'; doorB.hidden = true;
   body.append(refusal, doorB);
@@ -136,23 +137,12 @@ function grantDialog({ id, scope, resource, name, title, head = null, consequenc
   const save = el('button', 'btn-create vw-login-save', t('Save'));
   cancel.type = save.type = 'button';
   cancel.onclick = () => close();
-  /** what stands is what the form holds: its last write once more over that, for only an answer says that it is on the disk (B-574d: a write that finds nothing to change is held for the row that is on its way) → null, or why not */
-  const landed = async () => { const r = last ? await last() : { ok: true }; return r && r.ok ? null : r || {}; };
   const doSave = oneSave(async (since) => {
     save.disabled = true;
     try {
-      const again = unread ? await readAgain(since) : null; let bad = unread;   // what stands first: this Save's plan is made against it
-      if (again === 'changed') { refresh?.(); return false; }
-      if (again === 'stands') bad = await landed();
-      const exNow = picker.except({ held: drawn.except });
-      const picked = pickToRow(picker.knownRows(), picker.selected(), exNow, { held: exNow });
-      const plan = bad || again === 'stands' ? { grant: [], ungrant: [] } : savePlan(stored, picked);
-      if (plan.grant.length || plan.ungrant.length) sent = [picks()];
-      let stood = drawn; const took = (r, write) => { const next = writtenOn(stood, write); if (r && r.ok) { could = [stood = next]; return r; } bad = r || {}; could = [stood, next]; return null; };
-      for (const g of plan.grant) { last = () => post('/api/vault/web-logins/grants', { name, scope, subject: g.subject, ...(g.except ? { except: g.except } : {}), base }); const r = took(await last(), g); if (!r) break; if (typeof r.stamp === 'string') base = r.stamp; }   // each answer brings the stamp the next one is written over
-      if (!bad) for (const k of plan.ungrant) { last = () => post('/api/vault/web-logins/ungrant', { resource, principal: k }); if (!took(await last(), { principal: k })) break; }
-      // a part of it may have gone in, or all of it and its answer was lost: what stands is read, and the next Save is over that
-      if (bad && !unread) { elsewhere = bad.code === LIST_CHANGED; const then = await readAgain(since, halfStands(bad)); if (then === 'changed') { refresh?.(); return false; } if (then === 'stands') bad = await landed(); else if (unread && unread.code) bad = unread; }   // (locked by now: that is what the person can do something about)
+      const { r: answer, got } = await saves.press(since);
+      if (got === 'theirs' || got === 'left') { refresh?.(); return false; }
+      const bad = unread && unread.code && !(answer && answer.grantHalf) ? unread : answer && answer.ok ? null : answer || {};   // (locked by now: that is what the person can do something about)
       if (bad) { const w = refusalOf(bad); if (!live()) showToast(w.text, { type: 'error' }); refusal.textContent = w.text; refusal.hidden = false; doorB.hidden = !w.door; if (w.door) { doorB.textContent = w.door.label; doorB.onclick = w.door.run; } refresh?.(); return false; }
       start = stateOf();
       showToast(t('Saved'));

@@ -33,16 +33,16 @@ import { t } from './i18n.js';
 import GM from '../grant-model.js'; // PURE — row B-96a4: livingOf
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { valueWord, modelLabelWords } from './value-words.js'; // lane ui-language: an owner's act (key.mint …) in words (the walk's vault-grants-1)
-import { fetchJson, showToast, showConfirmDialog, createModalShell, createPopover, halfStands } from './utils.js';
+import { fetchJson, showToast, showConfirmDialog, createModalShell, createPopover } from './utils.js';
 import { SCOPES, ALL_PATHS, normPath, limitSetView, verbFamilies, grantOrder, EVERYONE_SUBJECT } from '../automation-keys.js'; // PURE: the closed table of verbs (their words); `/` = 「所有路径」; lane vault-key-row-compact: a limit's set in words, the verbs' families, the grants' order
-import { NOT_SAVED, nowLine, oneSave, onePress, changedLine } from './save-over.js'; // rows B-acf4, B-708a: the words of a form whose list was changed elsewhere, and its one Save at a time
+import { NOT_SAVED, nowLine, oneSave, onePress, changedLine, savesOver } from './save-over.js'; // rows B-acf4, B-708a: the words of a form whose list was changed elsewhere, and its one Save at a time
 import { laidOver, sameField, LIST_CHANGED } from '../list-stamp.js'; // PURE (row B-acf4): a form read again after a Save that was refused because its list was changed elsewhere
 import { BACKEND_META } from './agent-meta.js';
 import { enterSubmits } from './chat-enter-keys.js'; // an Enter that ends an IME composition never submits
 import { vaultWaitLine } from './vault-unlock.js'; // lane vault-slow-load: the audit says it is reading
 import { principalPicker } from './principal-picker.js'; // lane grants-unify: 授权给… is THE picker (with its «除了» row)
 import { goneGroupWords, subjectsNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
-import { rowToPick, principalOfRow, exceptRemoved } from './principal-picker-model.js'; // lane grants-unify: a stored exception drawn, a pick written
+import { rowToPick, principalOfRow, exceptRemoved, seenAgain } from './principal-picker-model.js'; // lane grants-unify: a stored exception drawn, a pick written
 import { REACH_CHOICES, reachWord, reachTitle, kindOf, groupsOf } from './automation-reach.js'; // lane key-instance-scope: ONE spelling of the reach's words
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -616,31 +616,25 @@ export function showReachDialog(key, g, data, { refresh } = {}) {
   let at = g, stamp = g.stamp, rows = null, base = '';   // row B-acf4: the grant as this form read it, and the one its next Save goes over
   const draw = (reach, beside = null) => { rows = reachRows(reach, data, { id: g.id }); form.replaceChildren(...(beside ? [beside] : []), rows.node); };
   draw(g.reach); base = JSON.stringify(rows.value());
-  /** …`half`: a Save of this form did not reach the disk and a half of it stands (B-574d): drawn on that, the pick kept, and the words are that half's */
-  const readAgain = async (since, half = false) => {
-    const l = await loadAutomation(), k = l && l.keys.find((x) => x.id === key.id && !x.revokedAt), now = k && k.grants.find((x) => x.id === g.id); if (!now) return null;
-    data = l;
-    const one = (r) => (kindOf(r) === 'groups' ? groupsOf(r) : kindOf(r)), mine = rows.value(), o = laidOver(one(at.reach), mine === null ? [] : one(mine), one(now.reach)), whole = (v) => (Array.isArray(v) ? { taskGroups: v } : v);
-    if (half) changed.node.hidden = true;
-    if (mine !== null && sameField(one(mine), one(now.reach))) { stamp = now.stamp; return 'stands'; }
-    if (!half && changed.left()) return 'drawn';
-    at = now; stamp = now.stamp; draw(now.reach); base = JSON.stringify(rows.value());
-    draw(whole(o.value), o.beside ? nowLine(kindOf(now.reach) === 'groups' ? groupsOf(now.reach).map((id) => subjectName(`group:${id}`, data)).join(', ') : reachWord(kindOf(now.reach))) : null); if (!half) changed.say(since);
-    return 'drawn';
+  // row B-708a, round 807: its Saves (save-over.js savesOver). A reach is a list of Task Groups, taken tick by tick, or one word, taken whole
+  const one = (r) => (kindOf(r) === 'groups' ? groupsOf(r) : kindOf(r)), pick = (v) => ({ selected: v, except: [], only: [] });
+  const see = (read, air, mine, s) => {
+    const own = [read, ...air], now = one(s.reach), ticks = [...own, mine, now].every(Array.isArray), got = ticks ? seenAgain(pick(read), air.map(pick), pick(mine), pick(now)).selected : own.some((p) => !sameField(p, mine)) ? mine : now;
+    return { same: sameField(mine, now), as: (p) => sameField(p, now), value: Array.isArray(got) ? { taskGroups: got } : got, beside: !sameField(got, now) };
   };
+  const saves = savesOver({ read: () => one(at.reach), picks: () => one(rows.value()), see, left: () => changed.left(), hush: () => { changed.node.hidden = true; }, ok: (r) => !!r && !!r.ok, send: () => post(`/api/automation/grants/${encodeURIComponent(g.id)}/reach`, { reach: rows.value(), base: stamp }),
+    stands: async () => { const l = await loadAutomation(), k = l && l.keys.find((x) => x.id === key.id && !x.revokedAt), now = k && k.grants.find((x) => x.id === g.id); if (now) data = l; return now || null; }, move: (s) => { stamp = s.stamp; },
+    draw: (s, seen, mine, since) => { at = s; stamp = s.stamp; draw(s.reach); base = JSON.stringify(rows.value());
+      draw(seen.value, seen.beside ? nowLine(kindOf(s.reach) === 'groups' ? groupsOf(s.reach).map((id) => subjectName(`group:${id}`, data)).join(', ') : reachWord(kindOf(s.reach))) : null); if (since) changed.say(since); } });
   const f = el('div', 'dialog-footer');
   const cancel = el('button', 'btn-cancel', t('Cancel'));
   const save = el('button', 'btn-create vw-ak-reach-save', t('Save'));
   cancel.type = save.type = 'button';
   cancel.onclick = () => close();
   const doSave = oneSave(async (since) => {
-    const v = rows.value();
-    if (v === null) { showToast(t('Pick at least one Task Group'), { type: 'error' }); return false; }
-    const send = () => post(`/api/automation/grants/${encodeURIComponent(g.id)}/reach`, { reach: v, base: stamp }); let r = await send();
-    const again = r && r.code === LIST_CHANGED ? await readAgain(since) : null;
-    if (again === 'drawn') return false;
-    if (again === 'stands') r = await send();   // its first answer was lost on its way: this one says whether it is on the disk (B-574d)
-    if (halfStands(r)) await readAgain(since, true);
+    if (rows.value() === null) { showToast(t('Pick at least one Task Group'), { type: 'error' }); return false; }
+    const { r, got } = await saves.press(since);
+    if (got === 'theirs' || got === 'left') return false;
     if (!r || !r.ok) { showToast(goneWords(r), { type: 'error' }); return false; }
     showToast(t('Saved'));
     close();
