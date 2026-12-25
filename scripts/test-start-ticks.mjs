@@ -5,7 +5,8 @@
 //   ① what a create may say · ② begun here: each kind given once, beside what others have · ③ older, or nobody can tell: offered; not known yet: waits · ④ what a person did since stands
 //   ⑤ the hub ended at any moment of a giving · ⑥ a store that says no, not now, or cannot be read · ⑦ the window ends, or goes on, first · ⑧ a restart of the program goes on with it
 //   ⑨ a person's Give and No, and nobody else's · ⑩ what is offered is the hub's word · ⑪ what a page says and does
-//   ⑫ what was ticked is the window's: each conversation its own program begins there has it, less what a person took back from any that had it
+//   ⑫ what was ticked is the window's: each conversation its own program begins there has it, less what a person took back from any that had it · ⑬ what the form knows before the tick
+//   ⑭ given means on the disk (row B-574d): what its write did not get there was not given, and nobody took it back
 // The real stores (the channels' engine, the automation keys', the one store of the grants), the real rule of the conversations' settings, the real payer; no program is started. Beside a
 // rule, a copy of the product without it, red for it.
 // Run: node scripts/test-start-ticks.mjs
@@ -36,16 +37,16 @@ const LIMITS = { cwdRoots: ['/tmp'], accounts: 'any', permissionModes: ['default
 const PERSON = { _personPage: true };
 
 /** One hub: the three stores over a folder of its own, the payer over them, windows as a create leaves them, and a clock that a leg moves. `store` = 'channel' | 'key' laid over the real one (`shut`: it cannot be read, `fails`: it cannot be written, `during`: called once as the store has written and nobody has its answer yet) */
-async function hub(tag, { PAYER = PAY, WIRE = PAYER, torn = false } = {}) {   // `torn`: its file of the grants cannot be read
+async function hub(tag, { PAYER = PAY, WIRE = PAYER, torn = false, writer = null, KEYS = AE } = {}) {   // `torn`: its file of the grants cannot be read · `writer`: that file is written, by this one
   const dir = path.join(ROOT, tag); fs.mkdirSync(dir, { recursive: true }); if (torn) fs.writeFileSync(path.join(dir, 'grants.json'), '{"rows": [');
-  const grants = GS.create(torn ? { dataDir: dir } : { memory: true }), automation = AE.create({ dataDir: dir, vault: VAULT, grants, verbs: { 'conversations.status': () => ({ ok: true, state: 'idle' }) } });
+  const grants = GS.create(torn || writer ? { dataDir: dir, ...(writer ? { writer } : {}) } : { memory: true }), automation = KEYS.create({ dataDir: dir, vault: VAULT, grants, verbs: { 'conversations.status': () => ({ ok: true, state: 'idle' }) } });
   const channels = CE.create({ dataDir: path.join(dir, 'channels'), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast() { }, log: quiet, grants, serverSetting: () => undefined, liveSessions: () => [] }); ends.push(() => channels.stop()); await channels.pass(FEED, { force: true });
   const active = new Map(), records = new Map(), windows = new Map(), trace = [], lines = [], told = [], timers = [], laid = { channel: {}, key: {}, settings: {} }, flying = new Set(); let state = { sessionConfigs: {}, customNames: {} }, landed = true;
   const log = { log: (m) => lines.push(m), warn: (m) => lines.push(m) }, keyOf = (s) => { const c = LOCK.addressableId(s); return c ? `${s.backend}:${c}` : ''; };
   const savePicks = (rows) => { if (laid.settings.shut) { laid.settings.asked = rows.flatMap((x) => (x.offers ? [...x.offers.add, ...x.offers.drop] : [])).length; return null; } let n = 0; for (const { key, ...row } of rows) { const next = STATED.picksInto(state, key, row); if (next) { state = { ...state, ...next }; n++; } } return n; };
   const real = WIRE.storesOver({ automation: () => ({ ...automation, ...(laid.key.shut ? { keyStands: () => null, grant: () => ({ ok: false, code: 'automation_unread' }) } : laid.key.fails ? { grant: () => ({ ok: false, code: 'failed' }) } : {}) }),
     channels: () => ({ accountsBrief: channels.accountsBrief, accountStands: laid.channel.shut ? () => { throw Object.assign(new Error('blocked'), { code: 'store-blocked' }); } : channels.accountStands, giveAccount: laid.channel.shut ? async () => ({ ok: false, code: 'store-blocked' }) : laid.channel.fails ? async () => ({ ok: false, code: 'not_written' }) : async (...x) => { const r = await channels.giveAccount(...x), fn = laid.channel.during; laid.channel.during = null; if (fn) fn(); return r; } }),
-    savePicks, configOf: (key) => { if (laid.settings.shut) throw Object.assign(new Error('held'), { code: 'store_unread' }); return state.sessionConfigs[key]; } });
+    savePicks, configOf: (key) => { if (laid.settings.shut) throw Object.assign(new Error('held'), { code: 'store_unread' }); return state.sessionConfigs[key]; }, answering: (fn) => grants.answering(fn) });
   const fly = (p) => { const q = Promise.resolve(p).catch(() => { }).finally(() => flying.delete(q)); flying.add(q); return p; };
   const stores = Object.fromEntries(Object.entries(real).map(([k, st]) => [k, { ...st, give: (row, at) => { trace.push(`${k} is asked`); return fly(st.give(row, at)); } }]));
   const keep = async (s, ticked, id, own) => { if (own !== undefined) windows.set(s.sockName || s._webuiId, J(own)); const kept = ticked ? J(ticked) : null; records.set(s.sockName || s._webuiId, kept); trace.push(ticked ? `kept: ${ticked.rows.map((r) => `${r.kind} ${r.state}`).join(', ')}` : 'kept: nothing'); return at.keeps; };
@@ -140,9 +141,9 @@ console.log('— ④ WHAT A PERSON DID SINCE STANDS');
     else { const g = h.automation.grant(k, [`session:${c}`], { by: 'user', reach: 'opened' }); if (!g.ok) throw new Error(`NOT FORMED: the key is given by hand (${g.code})`); await h.rest(); h.automation.ungrant(h.automation.list().keys.find((x) => x.id === k).grants[0].id, { by: 'user' }); }
     await h.rest(); const owes = T.owes(s); s._begunId = c; await h.settle(); return [owes, h.has(c, k)[kind === 'channel' ? 'account' : 'key']];
   };
-  const DEAF = { WIRE: cutOf(HUB, "  return store.onChange(({ door, resource, row, was, by }) => {", '  return (() => { })(({ door, resource, row, was, by }) => {', 'deaf'), PAYER: PAY };
+  const DEAF = { WIRE: cutOf(HUB, "  return store.onChange(({ door, resource, row, was, by, why = '' }) => {", "  return (() => { })(({ door, resource, row, was, by, why = '' }) => {", 'deaf'), PAYER: PAY };
   for (const kind of ['channel', 'key']) { const now = await back(`back-${kind}`, kind), red = await back(`back-${kind}-red`, kind, DEAF); ok(same(now, [false, false]) && same(red, [true, true]), `a person gives the ${kind} by hand and takes it back before the start has given it: owed no more, and not given (RED, the store is not heard: it is given over their act)`, { now, red }); }
-  const PROG = cutOf(HUB, "person = /^user\\b/.test(String(by));", 'person = true;', 'anybodys-act'), notMine = async (tag, WIRE) => { const h = await hub(tag, { WIRE, PAYER: PAY }), s = h.open('sess-1', { channels: [FEED], backend: 'claude' }), c = h.shows(s, untimed()); for (const access of [[{ principal: { kind: 'agent', id: c }, authority: 'draft' }], []]) await h.channels.setGrain(FEED, { kind: 'account' }, { access }, { by: 'sweep' }); await h.rest(); return T.owes(s); };
+  const PROG = cutOf(HUB, "person = /^user\\b/.test(String(by)) && why !== 'not-landed';", 'person = true;', 'anybodys-act'), notMine = async (tag, WIRE) => { const h = await hub(tag, { WIRE, PAYER: PAY }), s = h.open('sess-1', { channels: [FEED], backend: 'claude' }), c = h.shows(s, untimed()); for (const access of [[{ principal: { kind: 'agent', id: c }, authority: 'draft' }], []]) await h.channels.setGrain(FEED, { kind: 'account' }, { access }, { by: 'sweep' }); await h.rest(); return T.owes(s); };
   ok(await notMine('swept', PAY) === true && await notMine('swept-red', PROG) === false, 'what the hub itself moves in that list is no person\'s word: it stays owed (RED: every change ends it)');
   // left out of it before the start could give it
   const h = await hub('left-out'), s = h.open('sess-1', { channels: [FEED], backend: 'claude' }), c = h.shows(s, untimed()), out = await h.channels.setGrain(FEED, { kind: 'account' }, { access: [{ principal: { kind: 'everyone', id: '*' }, authority: 'draft' }], except: [{ kind: 'conversation', key: c }] }, { by: 'user' });
@@ -314,7 +315,7 @@ console.log('— ⑫ WHAT WAS TICKED IS THE WINDOW\'S');
 
   // …the file of the grants itself, torn: a start of the hub reads no row, and no row is no word that somebody took it back
   const unread = async (tag, WIRE = PAY) => { const h = await hub(tag, { PAYER: PAY, WIRE, torn: true }), a = untimed(), s = h.open('sess-1', { channels: [FEED], backend: 'claude' }), b = h.shows(s, untimed()), r = { kind: 'channel', id: FEED }; s._ticksHere = T.hereHad(s._ticksHere, r, a); s._letGoThreads = [a]; s._begunId = b; await h.settle(); return [h.channels.accountStands(FEED, a), (await h.channels.giveAccount(FEED, b)).code, h.ticks.shown({ s }).owed.map((x) => x.waits), !!T.hereRow(s._ticksHere, r)]; };
-  const tornNow = await unread('window-torn'), CH = 'const is = stands(row.id, cid); return ', tornRed = await unread('window-torn-red', MC.load(HUB, anchored(anchored(read(HUB), CH + 'is ? is.given : null;', CH + '!!(is && is.given);', 'unread-is-not-given'), CH + 'is ? is.left : null;', CH + '!!(is && is.left);', 'unread-is-not-left-out'), 'unread-is-not-given'));
+  const tornNow = await unread('window-torn'), CH = 'const is = stands(row.id, cid); return ', tornRed = await unread('window-torn-red', MC.load(HUB, anchored(anchored(read(HUB), 'if (!a || !a.given) return a ? false : null;', 'if (!a || !a.given) return false;', 'unread-is-not-given'), CH + 'is ? is.left : null;', CH + '!!(is && is.left);', 'unread-is-not-left-out'), 'unread-is-not-given'));
   ok(same(tornNow, [null, 'store_unreadable', ['unread'], true]), 'the file of the grants is torn: whether it stands there is not known, nothing is written, the next one is owed it still and the window keeps it', tornNow); ok(same(tornRed.slice(2), [[], false]), 'RED (not known, taken for not there): the window has lost it, by nobody\'s act', tornRed);
 
   // ④ ONE THAT DID NOT BEGIN THERE, AND A BRANCH OF ONE THAT IS LEFT OUT
@@ -333,7 +334,7 @@ console.log('— ⑫ WHAT WAS TICKED IS THE WINDOW\'S');
   const no = await window1('window-no'); no.h.laid.channel.fails = true; const d = await begins(no); for (let i = 0; i < 4; i++) await no.h.tick(); const said = offers(no, d); no.h.laid.channel.fails = false; const pressed = await no.h.ticks.act({ id: 'sess-1', s: no.s, key: 'claude:' + d, cid: d, kind: 'channel', tid: FEED, act: 'no' }), e = await begins(no);
   ok(same(said, ['channel failed']) && pressed.ok && same([no.got(d), no.got(e)], [[false, true], [false, true]]), 'one that could not be saved is offered with that conversation; a No there is a word about the tick: no next one gets it', { said, d: no.got(d), e: no.got(e) });
   const clears = async (tag, WIRE = PAY) => { const x = await window1(tag, { WIRE, PAYER: PAY }), y = await begins(x), gone = x.h.automation.pruneEnded(x.k, new Set([`session:${y}`])); await x.h.rest(); if (!gone.ok || gone.removed.length !== 1) throw new Error(`NOT FORMED: the ended one's grant is cleared away (${J(gone)})`); const z = await begins(x); return [x.got(x.a)[1], x.got(z)[1]]; };
-  const swept = await clears('window-pruned'), red7 = await clears('window-pruned-red', cutOf(HUB, 'person = /^user\\b/.test(String(by));', 'person = true;', 'anybody-takes')); ok(same(swept, [false, true]) && same(red7, [false, false]), 'the key\'s ended grants are cleared away: nobody took it back, so the next one has it (RED: every removal is a taking back)', { swept, red7 });
+  const swept = await clears('window-pruned'), red7 = await clears('window-pruned-red', cutOf(HUB, "person = /^user\\b/.test(String(by)) && why !== 'not-landed';", 'person = true;', 'anybody-takes')); ok(same(swept, [false, true]) && same(red7, [false, false]), 'the key\'s ended grants are cleared away: nobody took it back, so the next one has it (RED: every removal is a taking back)', { swept, red7 });
   const rev = await window1('window-revoked'); rev.h.automation.revoke(rev.k, { by: 'user' }); await rev.h.rest(); const f = await begins(rev); ok(same(rev.got(f), [true, false]) && same(offers(rev, f), []) && !T.hereRow(rev.s._ticksHere, { kind: 'key', id: rev.k }), 'the key is revoked: it leaves the window, and nothing is offered in its place', { got: rev.got(f), offers: offers(rev, f) });
   const tl = await hub('window-tools'), ts = tl.open('sess-1', { channels: [FEED], tools: TOOLS, shows: here() }); await tl.settle(); ok(same(T.nextOf(ts._ticksHere).rows.map((r) => r.kind), ['channel']) && same(tl.has(ts.backendSessionId).tools, TOOLS), 'the tools are spent with the first that has them: a next one takes how the one before it is saved to run, narrowed or cleared as that is by then', ts._ticksHere);
 
@@ -381,5 +382,40 @@ console.log('— ⑬ BEFORE THE TICK, AND A PAGE FROM BEFORE');
   ok(unmarked === null && first && first.code === 'old_page' && second === null, 'its write to a conversation that did not begin there is refused, once, by a word that says to reload; the next press is a person\'s', { unmarked, first, second });
   const o2 = await hub('old-page-own'), k2 = o2.key('Night report'), s3 = o2.open('sess-1', { shows: here() }); o2.ticks.oldForm(s3); ok(await o2.ticks.refuses('key', k2, [s3.backendSessionId]) === null, '…and to the one that window began: taken, as before');
   ok(/person\(async \(req\) => await formOf\(req\) \|\| engine\.grant\(/.test(read('src/routes/automation.js')) && /oldPageGives\('channel', req\.params\.id, /.test(read('src/routes/channels.js')) && /if \(!ticks\.said && Array\.isArray\(data\.taskIds\) && !\(data\.resume && data\.resumeId\)\) OPS\.oldForm\(session\);/.test(read('src/ws-create.js')), 'both doors that give one ask, and the create marks such a form');
+}
+
+console.log('— ⑭ GIVEN MEANS ON THE DISK');
+{
+  const SW = require('../src/store-writer.js'), STAND = require('./fixtures/store-stand-writer.cjs'), alive = setInterval(() => { }, 1000), FILE = 'grants.json';   // (the writer's thread keeps no process up)
+  const until = async (fact, what) => { for (const t0 = Date.now(); !fact();) { if (Date.now() - t0 > 8000) throw new Error(`the harness waited for ${what}: it never came`); await new Promise((r) => setTimeout(r, 5)); } };
+  /** a hub whose grants go to a file of its own, by the real store writer; the suite refuses that file's writes at its thread, and lets them through again */
+  const onFile = async (tag, o = {}) => {
+    const S = STAND.make(path.join(ROOT, tag + '-stand')), W = SW.create({ log: quiet, workerPath: S.path, durableMs: 6000 }), h = await hub(tag, { ...o, writer: W }), F = path.join(ROOT, tag, FILE); ends.push(() => W.stop());
+    const k = h.key('Night report'), s = h.open('sess-1', { channels: [FEED], keys: [k], backend: 'claude' }), c = h.shows(s, untimed()), got = () => { const x = h.has(c, k); return [x.account, x.key]; };
+    const refuse = (on) => { S.clearApplied(FILE); S.failOn(FILE, on); }, refused = async () => { await until(() => S.applied(FILE).includes('fail') && (W.whyNotDurable(F) || {}).code === 'EIO', 'a write that the disk refuses'); await h.rest(); };
+    const lands = async () => { refuse(false); if (!h.grants.landNow('test-start-ticks')) throw new Error('NOT FORMED: what is owed lands'); await h.rest(); }, disk = () => { try { return JSON.parse(fs.readFileSync(F, 'utf8')).rows.filter((r) => J(r.to).includes(c)).map((r) => r.door).sort(); } catch { return []; } };
+    return { h, k, s, c, got, refuse, refused, lands, disk, stop: () => W.stop() };
+  };
+  // the start gives, and the disk refuses it
+  const starts = async (tag, o) => {
+    const x = await onFile(tag, o), { h, s } = x; x.refuse(true); s._begunId = x.c; h.ticks.settle(); await x.refused(); await until(() => !T.owes(s) || h.timers.some((t) => t.fn), 'the end of that try'); await h.rest();
+    const none = [T.owes(s), x.got()]; await x.lands(); for (let n = 0; n < 4 && T.owes(s); n++) { await h.tick(); await until(() => !T.owes(s) || h.timers.some((t) => t.fn), 'the end of the next try'); }
+    await h.rest(); const then = [T.owes(s), x.got(), x.disk()]; x.stop(); return [...none, ...then];
+  };
+  // a person gives it by hand before the start does, and the disk refuses that
+  const byHand = async (tag, o) => {
+    const x = await onFile(tag, o), { h, s } = x; x.refuse(true); const g = await h.channels.giveAccount(FEED, x.c, { by: 'user', over: true }), g2 = h.automation.grant(x.k, [`session:${x.c}`], { by: 'user', reach: 'opened' }); if (!g.ok || !g2.ok) throw new Error('NOT FORMED: a person gives both by hand');
+    await new Promise((r) => setImmediate(r)); await x.refused(); await until(() => same(x.got(), [false, false]) || !T.owes(s), 'what stands after it'); await h.rest(); const owes = s._ticked ? s._ticked.rows.map((r) => r.kind).sort() : [], here = s._ticksHere ? s._ticksHere.rows.length : 0; await x.lands(); x.stop(); return [owes, here];
+  };
+  // (side by side: a write that the disk refuses is tried again a second later, and each of these waits for that by itself)
+  const DISK = ['automation-key-use', 'channel-reach'], [tries, unheard, stale, pressed, redNow, redWhy] = await Promise.all([
+    starts('disk-refuses'), starts('disk-refuses-red', { WIRE: cutOf(HUB, 'return l.ok ? r : { ok: false,', 'return true ? r : { ok: false,', 'memory-is-given'), PAYER: PAY }),
+    // (a key's own record outlives a row that was taken back: it is asked by the rows of that moment)
+    starts('disk-key-red', { KEYS: cutOf('src/server/automation-engine.js', '    db = read(); if (db.bad) return null;\n    const its =', '    if (db.bad) db = read(); if (db.bad) return null;\n    const its =', 'the-record-alone') }),
+    byHand('disk-by-hand'), byHand('disk-by-hand-red', { WIRE: cutOf(HUB, 'const l = await answering(() => ({ ok: true })).landed(), b = is();', 'const l = { ok: true }, b = is();', 'asked-of-memory'), PAYER: PAY }), byHand('disk-by-hand-red-2', { WIRE: cutOf(HUB, " && why !== 'not-landed'", '', 'the-hub-took-it-back'), PAYER: PAY })]);
+  ok(same(tries, [true, [false, false], false, [true, true], DISK]), 'the disk refuses the write: it was not given, the start owes it still, and gives it once the disk takes it', tries); ok(unheard[0] === false && same(unheard[3], [false, false]), 'RED (what stands in memory counts as given): owed no more, and nobody has it', unheard);
+  ok(same(pressed, [['channel', 'key'], 2]), 'a person gives both by hand and the disk refuses it: not saved, so the start owes both still, and both are the window\'s still', pressed);
+  ok(same(redNow[0], []), 'RED (asked of memory alone): owed no more, for a grant that nobody has', redNow); ok(redWhy[1] < 2, 'RED (what the store took back itself is a person\'s word): it has left the window for good', redWhy);
+  ok(stale[2] === false && same(stale[4], ['channel-reach']), 'RED (a key\'s grant by its record alone): one whose row was taken back counts as given, and the disk has none', stale); clearInterval(alive);
 }
 report();

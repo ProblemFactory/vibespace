@@ -6,6 +6,7 @@
  *  · THE PASS ONLY LOOKS. The giving runs beside it, one window at a time and one tick after another, on a clock of its own (`STEPS_MS`), never at the pace of the list.
  *  · «giving» IS ON DISK BEFORE THE STORE IS ASKED. A hub that ended in between asks the store what it has: there, or offered. Never given a second time.
  *  · EACH STORE KEEPS ITS OWN LAW (`storesOver`, below): it adds ONE grant, to that conversation, and touches no other row.
+ *  · GIVEN MEANS ON THE DISK (row B-574d): the grants stand in memory at once, and one that its write did not get there is taken back by their store. So a giving ends, and `has` answers yes, behind the landing.
  *  · WHAT IS NOT GIVEN IS OFFERED WITH THE CONVERSATION (`offered` in its settings, by their one writer): it outlives the window, and reaches every open page by itself. The record lets go of it once that is on disk.
  *  · A PERSON'S ACT ENDS THE DEBT: given by hand, taken back, or let go (`touched`, `act`).
  *  · WHAT WAS TICKED IS THE WINDOW'S (`_ticksHere`): each conversation its program begins there is owed it anew (`owesNext`), and has it at its first prompt, as long as every one that had it by the tick has it still.
@@ -19,33 +20,39 @@ const { begunWord, addressableId } = require('../claude-lock-capture.js');
 const errWord = (e) => (e && e.code) || 'an error';
 const OPEN_FAMILY = /^(store-blocked|store_unread|store_unreadable|automation_unread)$/;   // a list that is held unread: neither a no nor a failed write
 
-/** THE THREE STORES, each { nameOf(id), has(row, at) → true | false | null (cannot be read now), left?(row, at) → did a person leave that one out of it, beside what it has, give(row, at) → { ok } | { ok: false, code, error, gone? | refused? | held? } }; `at` = { cid, key, by, over } */
-function storesOver({ automation = () => null, channels = () => null, savePicks = () => null, configOf = () => null } = {}) {
+/** THE THREE STORES, each { nameOf(id), has(row, at) → true | false | null (cannot be read now), left?(row, at) → did a person leave that one out of it, beside what it has, give(row, at) → { ok } | { ok: false, code, error, gone? | refused? | held? } }; `at` = { cid, key, by, over }.
+ *  `answering` = the grants store's own (src/server/grants-store.js): a step that changes grants, and whether that is on the disk */
+function storesOver({ automation = () => null, channels = () => null, savePicks = () => null, configOf = () => null, answering = (fn) => ({ value: fn(), landed: async () => ({ ok: true }) }) } = {}) {
   const no = (r, extra) => ({ ok: false, code: (r && r.code) || 'failed', error: (r && r.error) || '', ...extra });
   const LEFT = Object.freeze({ code: 'left_out', error: 'a person left this conversation out of it' });
   /** …of one channel account → null: not to be told now. A list of the grants that is held unread refuses its doors by throwing */
   const stands = (id, cid) => { const c = channels(); try { return (c && c.accountStands(id, cid)) || null; } catch (e) { if (errWord(e) === 'store-blocked') return null; throw e; } };
+  const ofKey = (id, cid) => { const a = automation(); return (a && a.keyStands(id, cid)) || null; };
+  /** `is()` = how it stands in memory. A yes waits for the disk, and is asked again: what did not get there stands no more; what is on its way still is not to be told now */
+  const onDisk = async (is) => { const a = is(); if (!a || !a.given) return a ? false : null; const l = await answering(() => ({ ok: true })).landed(), b = is(); return !b ? null : !b.given ? false : l.ok ? true : null; };
+  /** `fn` gives it → its answer, once that is on the disk; else a write that failed */
+  const given = async (fn) => { const a = answering(fn), r = await a.value; if (!r || !r.ok) return r; const l = await a.landed(); return l.ok ? r : { ok: false, code: 'not_written', error: 'not saved: the storage did not write it. Try again' }; };
   return {
     channel: {
       nameOf: (id) => { const a = (channels().accountsBrief() || []).find((x) => x.id === id); return a ? a.label : ''; },
-      has: (row, { cid }) => { const is = stands(row.id, cid); return is ? is.given : null; },
+      has: (row, { cid }) => onDisk(() => stands(row.id, cid)),
       left: (row, { cid }) => { const is = stands(row.id, cid); return is ? is.left : null; },
       give: async (row, { cid, by, over = false }) => {
         const c = channels(); if (!c) return no({ code: 'store-blocked' }, { held: true });
-        let r; try { r = await c.giveAccount(row.id, cid, { by, over }); } catch (e) { if (errWord(e) !== 'store-blocked') throw e; r = { code: 'store-blocked' }; }
+        let r; try { r = await given(() => c.giveAccount(row.id, cid, { by, over })); } catch (e) { if (errWord(e) !== 'store-blocked') throw e; r = { code: 'store-blocked' }; }
         if (r && r.ok) return { ok: true };
         return no(r, OPEN_FAMILY.test((r && r.code) || '') ? { held: true } : r && r.code === 'not-found' ? { gone: true } : r && r.code === 'not_written' ? {} : { refused: true });
       },
     },
     key: {
       nameOf: (id) => { const a = automation(); return (a && a.keyNameOf(id)) || ''; },
-      has: (row, { cid }) => { const a = automation(), is = a && a.keyStands(row.id, cid); return is ? is.given : null; },
-      left: (row, { cid }) => { const a = automation(), is = a && a.keyStands(row.id, cid); return is ? is.left : null; },
-      give: (row, { cid, by, over = false }) => {
-        const a = automation(), is = a && a.keyStands(row.id, cid); if (!is) return no({ code: 'automation_unread' }, { held: true });
+      has: (row, { cid }) => onDisk(() => ofKey(row.id, cid)),
+      left: (row, { cid }) => { const is = ofKey(row.id, cid); return is ? is.left : null; },
+      give: async (row, { cid, by, over = false }) => {
+        const a = automation(), is = ofKey(row.id, cid); if (!is) return no({ code: 'automation_unread' }, { held: true });
         if ((is.left || is.denied) && !over) return no(LEFT, { refused: true });   // (`denied`: a person said No to this one's own ask to use it)
-        const r = a.grant(row.id, [`session:${cid}`], { by, reach: 'opened' }); if (r && r.ok) return { ok: true };   // (the narrowest reach, as the form's own words have it: what that key opened)
-        return no(r, a.keyStands(row.id, cid) === null ? { held: true } : r && /^(not_found|key_revoked)$/.test(r.code) ? { gone: true } : r && r.code === 'failed' ? {} : { refused: true });
+        const r = await given(() => a.grant(row.id, [`session:${cid}`], { by, reach: 'opened' })); if (r && r.ok) return { ok: true };   // (the narrowest reach, as the form's own words have it: what that key opened)
+        return no(r, a.keyStands(row.id, cid) === null ? { held: true } : r && /^(not_found|key_revoked)$/.test(r.code) ? { gone: true } : r && /^(failed|not_written)$/.test(r.code) ? {} : { refused: true });
       },
     },
     /** …the tools: a setting of the conversation, which its next start hands the program again. Where one stands it stays, but for a person's own press on this one (`over`) */
@@ -264,12 +271,12 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
 }
 
 /** WHAT THE GRANTS STORE SAYS OF EACH CHANGE (its `onChange`), as `touched(kind, id, conversation, { person, taken })`: `person` by the name it was written under, `taken`: its entry went, or it was left out. Of a conversation named by
- *  itself alone. A grant of a key is a row by the grant's own id (`keyOfGrant`): a new one's record is written a moment after its row */
+ *  itself alone. A grant of a key is a row by the grant's own id (`keyOfGrant`): a new one's record is written a moment after its row. What the store takes back itself, for it did not reach the disk (`why`), is nobody's word */
 function hears(store, { keyOfGrant, touched }) {
   const names = (row) => ['to', 'except'].flatMap((side) => ((row && row[side]) || []).filter((p) => p && p.kind === 'conversation').map((p) => `${side} ${p.key}`));
-  return store.onChange(({ door, resource, row, was, by }) => {
+  return store.onChange(({ door, resource, row, was, by, why = '' }) => {
     if (!['channel-reach', 'automation-key-use'].includes(door)) return;
-    const a = names(was), b = names(row), gone = a.filter((x) => !b.includes(x)), came = b.filter((x) => !a.includes(x)), who = (x) => x.slice(x.indexOf(' ') + 1), res = String(resource), person = /^user\b/.test(String(by));
+    const a = names(was), b = names(row), gone = a.filter((x) => !b.includes(x)), came = b.filter((x) => !a.includes(x)), who = (x) => x.slice(x.indexOf(' ') + 1), res = String(resource), person = /^user\b/.test(String(by)) && why !== 'not-landed';
     const taken = new Set([...gone.filter((x) => x.startsWith('to ')), ...came.filter((x) => x.startsWith('except '))].map(who)), moved = [...new Set([...gone, ...came].map(who))];
     if (!moved.length) return; const moves = (kind, tid) => { for (const cid of moved) touched(kind, tid, cid, { person, taken: taken.has(cid) }); };
     if (door === 'channel-reach') { const m = /^account:([^#]+)$/.exec(res); if (m) moves('channel', m[1]); return; }

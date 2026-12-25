@@ -720,7 +720,7 @@ const startTicks = (() => {
   const TK = require('./start-ticks.js'), OPS = require('./conversation-ops.js'), cidOf = require('../claude-lock-capture.js').addressableId, parts = () => OPS.provide({});   // (read at each call: more of them are provided later)
   const saved = () => ((persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() || {}).sessionConfigs || {};   // (a list that is held unread throws: asked again)
   const made = TK.create({ activeSessions: () => activeSessions, keyOf: (s) => { const c = cidOf(s); return c ? `${s.backend || 'claude'}:${c}` : ''; },
-    stores: TK.storesOver({ automation: () => automation, channels: () => (mayUseDoors ? mayUseDoors() || {} : {}).channels || null, savePicks: (rows) => parts().savePicks(rows), configOf: (key) => saved()[key] }),
+    stores: TK.storesOver({ automation: () => automation, channels: () => (mayUseDoors ? mayUseDoors() || {} : {}).channels || null, savePicks: (rows) => parts().savePicks(rows), configOf: (key) => saved()[key], answering: (fn) => require('./grants-store.js').store().answering(fn) }),
     keepRecord: (s, ticked, id, here) => parts().keepTicked(s, ticked, id, here), saveOffers: (key, offers) => parts().savePicks([{ key, config: {}, over: [], offers, past: true }]), offersOf: (key) => (saved()[key] || {}).offered,
     keysOf: (cid) => Object.keys(saved()).filter((k) => k.slice(k.indexOf(':') + 1) === cid), offersLanded: () => parts().picksLanded(), ask: (id, s) => OPS.settleBegun(id, s),
     tell: ({ id, key }) => bcastAll({ type: 'start-ticks', sessionId: id, key }) });   // (which conversation alone: the page asks /api/may-use)

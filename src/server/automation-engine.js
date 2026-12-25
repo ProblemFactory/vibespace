@@ -1328,10 +1328,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
 
   /** a key's name from the store this engine holds in memory (no file read — the end record names the key that ended a conversation) */
   const keyNameOf = (id) => { const k = db && Array.isArray(db.keys) ? db.keys.find((x) => x && x.id === id) : null; return k && typeof k.name === 'string' ? k.name : null; };
-  /** row B-604a (src/server/start-ticks.js): HOW ONE CONVERSATION STANDS WITH A KEY, by the key's id → { given: it has a grant of its own, left: a grant to more than itself leaves it out } · null while the record is marked bad; and the key a grant's id is of, or null */
+  /** row B-604a (src/server/start-ticks.js): HOW ONE CONVERSATION STANDS WITH A KEY, by the key's id → { given: it has a grant of its own, left: a grant to more than itself leaves it out } · null while the record is marked bad; and the key a grant's id is of, or null. By the rows as they stand NOW (row B-574d: one that did not reach the disk is taken back, and its record alone lets nobody in) */
   const keyStands = (id, cid) => {
-    if (db.bad) db = read();
-    if (db.bad) return null;
+    db = read(); if (db.bad) return null;
     const its = db.grants.filter((g) => g.keyId === id && g.subject !== 'external');
     return { given: its.some((g) => g.mode === 'always' && g.subject === `session:${cid}`), left: its.some((g) => ((A.useRowOf(g) || {}).except || []).some((p) => p && p.kind === 'conversation' && p.key === String(cid))), denied: saidNo.has(`${id} session:${cid}`) };
   };
