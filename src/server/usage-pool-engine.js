@@ -5435,7 +5435,7 @@ function claimColdRestarts(affected, now = Date.now()) {
     restartWait(s._accountId, { ...t, to: t.to || accounts.poolCurrent(s._accountId) || null }, s, 'waitsOpenTerminal', 'in-terminal', { window: may[1].name || '?' }); return false;
   });
   let nth = 0;
-  return fresh.map((t) => { const s3 = activeSessions.get(t.serverId); if (s3 && !FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId)) s3._heldRestartAskedAt = now;
+  return fresh.map((t) => { const s3 = activeSessions.get(t.serverId); if (s3 && t.backendSessionId && !FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId)) s3._heldRestartAskedAt = now;
     if (!s3 || s3._heldRestartAskedAt !== now || !t.backendSessionId) return t;   // none was asked: a page restarts no conversation without an id
     _restartSaid.delete(t.serverId);   // a new ask: what comes of it is said again
     const to = t.to || accounts.poolCurrent(s3._accountId) || null;   // its new start lands on the pool's default the person moved, whatever its own link names (a pool that restarts sweeps none)

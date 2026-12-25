@@ -13,6 +13,8 @@ import { capsOf } from '../backend-caps.js';   // which programs can go on with 
 
 /** how long a press waits for the hub's word that the program ended */
 const END_MS = 30000;
+/** how long the hub's word that a terminal ended, or left a conversation, stands over this page's list, which hears of it a moment later */
+const FREE_MS = 15000;
 
 const REASON = Object.freeze({
   'no-answer': () => t('its program has not answered'),
@@ -144,7 +146,7 @@ export function installWindowStanding(App) {
     _terminalHolds({ backend = 'claude', id, hostId = null, except = null, quiet = false, ask = true, mode = 'terminal', name = '', cwd = '', fromWin = null, go = null, no = null } = {}) {
       if (!goesOnHere({ backend, host: hostId }) || !(this.sidebar?._standRows || []).length) return '';
       const x = this._knownOf(id, null); if (x.at && x.at.id !== except) return '';
-      const inside = insideOf(this.sidebar._standRows, { id, name: name || x.name, except }); if (!inside) return '';
+      const inside = insideOf(this.sidebar._standRows.filter((r) => !(this._standFree?.get(`${r.webuiId} ${id}`) > Date.now() - FREE_MS)), { id, name: name || x.name, except }); if (!inside) return '';
       if (!quiet && !ask) { showToast(inside.text, { type: 'error', ...(inside.out ? { duration: 12000 } : {}) }); if (inside.out) this.askStanding(inside.terminal); }   // (the hub's look saves it where it can now: the next press finds it so)
       else if (!quiet && inside.out) this.openInsteadOf({ ...inside, id, name: name || x.name, cwd: cwd || x.cwd, mode, fromWin, go, no });   // (nothing to ask yet: no end of that terminal opens the way)
       else if (!quiet) this.askOpenInstead({ ...inside, id, name: name || x.name, cwd: cwd || x.cwd, mode, fromWin, go, no });
@@ -165,7 +167,7 @@ export function installWindowStanding(App) {
     async openInsteadOf({ terminal, window = '', id, name = '', cwd = '', maybe = false, out = false, text = '', mode = 'terminal', fromWin = null, go = null, no = null }) {
       const busy = this._standOnce(terminal, window); if (busy) { if (no) no(busy); return; }
       const openAt = this._openStartNow?.(), start = go || ((more) => this.resumeSession(id, stripCwdHostLabel(cwd || ''), name, { mode, backend: 'claude', backendSessionId: id, ...more }));
-      const open = (from) => start({ openAt, standingAsked: true, ...(from ? { fromWin: from } : {}) });
+      const open = (from) => { (this._standFree ||= new Map()).set(`${terminal} ${id}`, Date.now()); start({ openAt, standingAsked: true, ...(from ? { fromWin: from } : {}) }); };   // (what goes on asks again, and finds this terminal in its way no more)
       if (maybe || out) {   // one look first: by now that terminal may be known to have left it, or to run it as its own (then its window is shown)
         const now = await this.askStanding(terminal), st = now.standing;
         if (now.is === 'own' || (st && st.was !== id && st.named !== id)) { this._standActs.delete(terminal); open(fromWin); return; }

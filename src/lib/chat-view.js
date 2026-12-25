@@ -6928,7 +6928,7 @@ class ChatView {
     const backendSessionId = ids.backendSessionId || this.winInfo?._openSpec?.backendSessionId;
     const cwd = ids.cwd || this.winInfo?._openSpec?.cwd || '';
     if (!backendSessionId || !cwd || this.app._isWaitingFork?.(this.sessionId)) { showToast(t('Session id not known yet — try again after the first reply'), { type: 'error' }); return; }   // row B-34bd: a waiting fork shows its source's
-    if (this.app._forkHolds?.({ backend: ids.backend, id: backendSessionId, hostId: ids.host, except: this.sessionId, mode: 'chat' })) return;
+    if (this.app._forkHolds?.({ backend: ids.backend, id: backendSessionId, hostId: ids.host, except: this.sessionId, mode: 'chat', go: () => { if (!this._disposed) this._restartWithPermission(mode); } })) return;
     this._persistSessionConfig({ permission: mode, permissionByHand: mode });   // row B-4492: a person said yes to it
     const backend = ids.backend || 'claude';
     const name = this.app.sidebar?.getCustomName?.({ backend, backendSessionId }) || this.winInfo?.name || t('Session');

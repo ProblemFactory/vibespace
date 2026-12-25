@@ -1028,7 +1028,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     if (live.standing) { this.restartAnew?.(live.webuiId); return; }   // row B-0848: this terminal runs a conversation that is not its own: Restart begins a new one there
     const cid = (sessLike.asked && sessLike.sessionId) || live.sessionId || live.backendSessionId;
     if (!cid || live.early?.fork) { showToast(t('Nothing to restart — this session has no conversation id yet'), { type: 'error' }); return; }
-    if (this._forkHolds?.({ backend: live.backend, id: cid, hostId: live.host, except: live.webuiId || sessLike.webuiId, mode: live.webuiMode })) return;
+    if (this._forkHolds?.({ backend: live.backend, id: cid, hostId: live.host, except: live.webuiId || sessLike.webuiId, mode: live.webuiMode, go: (m) => this.restartConversationInPlace({ ...sessLike, webuiId: live.webuiId || sessLike.webuiId, at: m && m.openAt }) })) return;   // (`go`, row B-0848: an open terminal runs it too, and the person has it ended: then what was pressed is done, never the conversation just shown)
     if (!sessLike.asked && this._goesOnByItself?.(live)) {   // row B-0848: one look first: its program may have gone on, and this page not have heard
       const at = this._openStartNow();
       this._restartId(live, cid).then((id) => { if (id) this.restartConversationInPlace({ webuiId: live.webuiId, sessionId: id, asked: true, at }); });
@@ -2181,7 +2181,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         showToast(t('Nothing to resume yet — send a message first, or pick the account in the New Session dialog'), { type: 'error' });
         return;
       }
-      const held = () => !!this._forkHolds?.({ backend, id: backendSessionId, hostId: hostOfSwitch, except: live?.webuiId, mode: live?.webuiMode || (win && win.type !== 'terminal' ? 'chat' : undefined) });   // row B-34bd: before anything is ended or moved, and again once the person has answered
+      const held = () => !!this._forkHolds?.({ backend, id: backendSessionId, hostId: hostOfSwitch, except: live?.webuiId, mode: live?.webuiMode || (win && win.type !== 'terminal' ? 'chat' : undefined), go: () => doSwitch(acctVal, label) });   // row B-34bd: before anything is ended or moved, and again once the person has answered
       if (held()) return;
       // B-4373 slice 1a (主开发 r10992 Q4): an ACCOUNT-BOUND harness keeps a conversation in its account's own store — the switch IS A MOVE of
       // its files (POST /api/accounts/conversation-move), never a restart on an account whose store does not hold it. A RUNNING one is refused
