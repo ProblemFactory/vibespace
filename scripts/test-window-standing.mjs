@@ -234,7 +234,11 @@ console.log('— ⑥ THE SIX ENDS OF A QUESTION THAT IS STILL OPEN');
   { const { w, s, A } = await asked(); w.one.ended('sess-1', s); ok(s._nobody.left && same(s._letGoThreads, [A]) && w.saved.some((r) => r.key === `claude:${A}`) && w.clk.waiting() === 0, 'the window ends: the one not proven left is let go first, with what it ran on'); }
   { const { w, s } = await asked(); w.active.delete('sess-1'); await w.clk.pass(60000); ok(s.claudeSessionId === null && s._letGoThreads === null, 'the window is off the list: the looks stop and write nothing'); }
   { const { w, s, A, X } = await asked(); const b = W.standingBack(s, { ...w.meta('sess-1') }); ok(b._nobody.was === A && b._nobody.named === X && b._nobody.gives === A && b._nobody.left === false, 'a restart of the hub in between: the record holds it, and the start asks by the same chain');
-    const lost = W.standingBack({ ...s, claudeSessionId: null, backendSessionId: null, _nobody: null }, { begunId: A }); ok(lost._nobody && lost._nobody.why === 'record' && W.standingBack({ ...s, _nobody: null }, {})._nobody === null, 'a record that lost it fails closed: a window that once held a conversation is never «before its first»', lost); }
+    const lost = W.standingBack({ ...s, claudeSessionId: null, backendSessionId: null, _nobody: null }, { begunId: A }); ok(lost._nobody && lost._nobody.why === 'record' && W.standingBack({ ...s, _nobody: null }, {})._nobody === null, 'a record that lost it fails closed: a window that once held a conversation is never «before its first»', lost);
+    // what its program ran on the way (what a person left one of them out of goes along: test-window-goes-on ⑪)
+    const [O, P] = [cid('o'), cid('p')], n = { was: A, named: null }, ran = () => W.leftWith(n); for (const x of [O, O, A, P, X]) W.runsNow(n, x); const many = { was: A, named: null }; for (let i = 0; i < 40; i++) W.runsNow(many, cid('m'));
+    const kept = W.standingBack({ backend: 'claude', mode: 'terminal' }, { nobody: { ...n, left: true, why: 'left-out', ran: [...n.ran, 'x', 7] } })._nobody;
+    ok(same(ran(), [A, O, P]) && n.named === X && same(kept.ran, [O, P]) && kept.why === 'left-out' && W.leftWith(many).length === 17, 'every one its program ran on the way is kept with it, once each and never its own, sixteen at the most; the record holds them', { ran: ran(), kept }); }
 }
 
 console.log('— ⑦ A START OF THE HUB ASKS EVERY OPEN TERMINAL ONCE');
@@ -312,6 +316,8 @@ console.log('— ⑬ WHAT THE PAGE SAYS');
   const o = V.standingWords(st(), { name: 'Pier' }), h = V.standingWords(st({ why: 'held' }), { name: 'Pier', at: { id: 'sess-2', name: 'Pier window' } }), f = V.standingWords(st({ fresh: true })), u = V.standingWords(st({ is: 'unknown', why: 'no-program', was: A }));
   ok(same([o.kind, h.kind, f.kind, u.kind], ['other', 'held', 'fresh', 'unknown']) && same(o.presses, ['open', 'restart']) && same(h.presses, ['go', 'restart']) && same(f.presses, ['restart']) && same(u.presses, ['restart']) && /terminated for that, and what its program is doing now ends/.test(o.text) && /program was not found/.test(u.text),
     'four kinds, each with its ways on, and the act is said before the press', [o, h, f, u]);
+  const left = V.standingWords(st({ why: 'left-out' }), { name: 'Pier' });
+  ok(left.kind === 'left-out' && same(left.presses, ['restart']) && /“Pier”/.test(left.text) && /tries again at your next message/.test(left.text), 'what a person left the one before out of could not be saved for this one: said so, and no press opens it in a window of its own, where it would be left out of nothing', left);
   const term = row({ webuiId: 'sess-1', webuiName: 'Harbour', backendSessionId: 'sess-1', standing: st() }), maybe = row({ webuiId: 'sess-3', webuiName: 'Quay', standing: st({ is: 'unknown', named: null, was: A }) }), rows = [term, maybe];
   ok(V.insideOf(rows, { id: X, name: 'Pier' }).terminal === 'sess-1' && V.insideOf(rows, { id: X }).maybe === false && V.insideOf(rows, { id: A }).maybe === true && V.insideOf(rows, { id: A, except: 'sess-3' }) === null && V.insideOf(rows, { id: cid('z') }) === null, 'where a conversation runs, or may, by what the rows say');
   const stopped = (id) => ({ backend: 'claude', status: 'stopped', backendSessionId: id }), L = row({ webuiId: 'sess-4', wentOn: { was: A, hand: ['Lighthouse'] }, letGo: [cid('e'), A] });

@@ -39,7 +39,7 @@ let installed = NONE;
 const install = (one) => { installed = one || NONE; return installed; };
 const current = () => installed;
 
-function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => { }, notice = () => { }, kept = () => false, keptReady = async () => { }, startsNow = () => false, moves = () => true, forgets = () => { }, cut = () => { }, sessionsDir = path.join(os.homedir(), '.claude', 'sessions'), projectsDir = path.join(os.homedir(), '.claude', 'projects'),
+function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => { }, notice = () => { }, kept = () => false, keptReady = async () => { }, startsNow = () => false, moves = () => true, along = () => true, forgets = () => { }, cut = () => { }, sessionsDir = path.join(os.homedir(), '.claude', 'sessions'), projectsDir = path.join(os.homedir(), '.claude', 'projects'),
   procDir = '/proc', fsp = fs.promises, hung = (fp) => require('../adapters/codex').fileStorageHung(fp), sidecar = (id) => require('./wrapper-files.js').readSidecarFacts(buffersDir, id, null), now = Date.now, later = setTimeout, drop = clearTimeout, log = console } = {}) {
   /** what is known of a window beside its fact: its program { pid, start }, when it was last heard to run what it holds, its chain, and what was told on the way */
   const KEPT = new WeakMap();
@@ -201,7 +201,8 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     log.log(`[standing] ${id}: its program runs conversation ${was}: the window is that one's again`);
   }
   function adopt(id, s, x, kind) {
-    const k = of(s), { was, gives } = W.nobodyOf(s), parent = kind === 'branch' ? was : null;
+    const k = of(s), n = W.nobodyOf(s), { was, gives } = n, parent = kind === 'branch' ? was : null;
+    if (!along(id, W.leftWith(n), x)) return false;   // WHAT A PERSON LEFT THE ONE BEFORE OUT OF is written for this one BEFORE its id answers anywhere; where it cannot be written now the window stays nobody, and is asked again at its next call
     if (k.told && k.told !== x) untell(id, s);
     k.told = null; s._nobody = null;
     s._bornHere = !parent; s._forkSourceId = parent; s.forkedFrom = parent ? [parent] : null;   // (before its id is reported: the report links it to its parent)
@@ -212,6 +213,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     keepMeta(id, s, { ...patch, nobody: null, name: s.name, nameExplicit: s._nameExplicit === true, forkSourceId: parent, forkedFrom: s.forkedFrom, savedAtStart: s._savedAtStart });
     finish(id, s);
     log.log(`[standing] ${id}: its program went on with conversation ${x}, begun here by a ${kind}: the window is that one's now`);
+    return true;
   }
   /** it stays nobody, and why */
   function settle(id, s, why) {
@@ -246,12 +248,12 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     if (act.to === 'stay') return { is: 'wait', why: 'no-answer' };
     const early = !last && !!n.heard && n.heard !== says.id;
     if (act.to === 'back') { if (early) return { is: 'wait', why: 'no-answer' }; back(id, s); return { is: 'back' }; }
-    k.version = says.version; const news = !n.left || n.named !== says.id; n.named = says.id;
+    k.version = says.version; const news = !n.left || n.named !== says.id; W.runsNow(n, says.id);
     if (!n.left) letGo(id, s); else if (news) keepMeta(id, s, { nobody: n });
     if (early) return { is: 'wait', why: 'no-answer' };
     const f = await factsOf(says.id, says, n.was); if ((no = ends())) return no;
     const held = heldBefore(id, says.id), v = W.beganHere({ held, head: f.head, moment: says.at, was: n.was, born: f.born, heardAt: k.heardAt });
-    if (v.own) { adopt(id, s, says.id, v.own); return { is: 'own' }; }
+    if (v.own) return adopt(id, s, says.id, v.own) ? { is: 'own' } : { is: 'wait', why: 'left-out' };
     if (v.not) { settle(id, s, v.not); return { is: 'nobody' }; }
     return { is: 'wait', why: v.wait, id: says.id, fresh: f.gone && held === false };   // `fresh`: the hub never held it and it has no file: what a start call may be told on
   }
@@ -291,7 +293,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     const held = W.heldIdOf(s); if (held === call.id) { k.heardAt = now(); return; }
     const n = W.nobodyOf(s);
     if (!n) { if (!held) return; enter(id, s, call.id); } else if (n.left && n.named === call.id && !n.heard && call.id !== n.was && (n.why === 'held' || n.why === 'older' || n.why === 'branch')) return;   // (judged for good: nothing a later look reads would change it)
-    else if (!n.left) n.named = call.id;
+    else if (!n.left) W.runsNow(n, call.id);
     ring(id, s, call.id);
     const r = await within(look(id, s), W.CALL_MS); if (!r || !stands(id, s)) return;
     // the next one's own start call, answered on the two facts alone: its head cannot be read before its file is there. Nothing but these words hangs on it, and they are taken back where it is not proven
@@ -367,7 +369,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     }
     return { all: all.length, same, went: went.length, left: left.length, none };
   }
-  function ended(id, s) { if (!s) return; const k = KEPT.get(s); if (k) { drop(k.timer); drop(k.late); k.timer = null; k.late = null; } const n = W.nobodyOf(s); if (n && !n.left) letGo(id, s, { ending: true }); if (k) for (const f of k.ends.splice(0)) f(); }
+  function ended(id, s) { if (!s) return; const k = KEPT.get(s); if (k) { drop(k.timer); drop(k.late); k.timer = null; k.late = null; } const n = W.nobodyOf(s); if (n && !n.left) letGo(id, s, { ending: true }); else if (n && n.why === 'left-out' && n.named) along(id, W.leftWith(n), n.named); if (k) for (const f of k.ends.splice(0)) f(); }
   /** BEFORE A START'S SWEEP (src/spawn/local.js): the program of every open terminal of this computer is looked for that is not known, or not alive any more: one whose hooks are off, or that rang never, has told
    *  none, and its program lives as well. One that keeps no lock is found by no sweep either (it goes by the locks, and by who holds the file open) → true · false: it could not be read, and no sweep may run on that */
   async function askPrograms() {
@@ -402,6 +404,18 @@ function inboxes(raw, { sessions, holds }) {
   return Object.create(raw, { findPeer: { value: ask('findPeer', null) }, lookupPeer: { get: () => (typeof raw.lookupPeer === 'function' ? ask('lookupPeer', NONE_HERE) : undefined) } });
 }
 
+/** A PERSON'S NARROWER WORD GOES ALONG, A GRANT DOES NOT (grants-store leaveOutAlong), as the one above asks it: `left` = the conversations the next one was begun after, and what still stands under the
+ *  window's own name counts as theirs → true: written, or nothing to write · false: it cannot be now, said once a conversation */
+function alongIn(grants) {
+  const unsaid = new Set();
+  return (id, left, x) => {
+    let r; try { r = grants().leaveOutAlong([...left, `webui:${id}`], x, 'window-went-on'); } catch (e) { r = { ok: false, code: (e && e.code) || 'an error' }; }
+    if (r.ok) { unsaid.delete(x); return true; }
+    if (!unsaid.has(x)) { unsaid.add(x); console.warn(`[standing] ${id}: what conversation ${left[0] || 'before'} is left out of could not be written for ${x} (${r.code}): the window is nobody until it is`); }
+    return false;
+  };
+}
+
 /** THE HUB'S OWN ONE (server.js, once its stores and engines stand): what a let-go moves and ends beside the fields of the window.
  *  MOVED to the conversation that is left, since the window's name answers for nothing made before the going-on: what still stands under that name, its status, its cards and its grants. A store that is
  *  held unread keeps its row, and gives it up before the window's next act there (`early`: src/agent-routes/status.js).
@@ -417,6 +431,7 @@ function wire({ app = null, activeSessions, sessionStatus, userTodos, grants, wi
     one('the grants', () => grants().moveConversation(from, was, 'window-went-on').ok);
     return whole;
   };
+
   const forgets = (id, s) => { for (const fn of [() => windows().dropSession(id), () => autoResume.forget(id), () => exitProxy.onSessionEnd(s, id)]) { try { fn(); } catch (e) { console.warn(`[standing] ${id}: something it borrowed did not end (${(e && e.code) || 'an error'})`); } } };
   const waiting = [];
   const notice = (key, text, opts) => {
@@ -428,8 +443,8 @@ function wire({ app = null, activeSessions, sessionStatus, userTodos, grants, wi
     const id = String(req.params.id), s = activeSessions.get(id); if (!s) return res.status(404).json({ error: 'no such active session' });
     try { const is = await current().askNow(id, s), page = !require('../write-origin.js').pressBearer(req.headers || {}); res.json({ is, ...(page ? { id: W.heldIdOf(s), standing: W.standingShown(s) } : {}) }); } catch (e) { res.status(500).json({ error: 'VibeSpace could not ask which conversation this terminal runs' }); }
   });
-  return install(create({ activeSessions, ...deps, moves, forgets, notice, cut: () => exitProxy.rejudgeAll('window-standing'), kept: boot.keptHoldsNow, keptReady: boot.keptReadyNow, startsNow: (x) => require('../ws-create.js').resumeInFlight('claude', x) }));
+  return install(create({ activeSessions, ...deps, moves, along: alongIn(grants), forgets, notice, cut: () => exitProxy.rejudgeAll('window-standing'), kept: boot.keptHoldsNow, keptReady: boot.keptReadyNow, startsNow: (x) => require('../ws-create.js').resumeInFlight('claude', x) }));
 }
 
 
-module.exports = { create, wire, inboxes, install, current, NONE, LOOK_MS, LOCK_BYTES, HEAD_BYTES };
+module.exports = { create, wire, alongIn, inboxes, install, current, NONE, LOOK_MS, LOCK_BYTES, HEAD_BYTES };

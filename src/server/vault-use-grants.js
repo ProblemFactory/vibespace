@@ -456,6 +456,18 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     if (w && w.ok) commitGen(id, gen);
     return landed(w, { swept: sw.swept.length });
   }
+  /** row B-0848 (主开发 r17371): THE 除了 LIST WITH ONE NAME MORE, as the grants store hands it (grants-store leaveOutAlong: a conversation this
+   *  row leaves out went on with a next one). A narrowing, so no second word of the owner; every member is marked anew over it, at a NEW
+   *  generation. A locked vault, and marks that are held, refuse it by name: the row stands as it was. → { ok } | a named refusal */
+  function leaveOutMore(id, except, { by = 'system' } = {}) {
+    if (!okId(id)) return named('bad_resource');
+    if (!unlocked()) return named('vault_locked');
+    { const refused = marksRefused(id); if (refused) return refused; }
+    const was = verifiedRow(rowOf(id)); if (!was) return { ok: true };
+    const gen = nextGen(), w = store().set(U.DOOR, String(id), { to: stamp(id, was.to || [], except, gen), except }, by);
+    if (w && w.ok) commitGen(id, gen);
+    return landed(w);
+  }
   /** r8: the end of the LIVE window `principalKey` holds on entry `id` (a verified member) — null when none. */
   function windowOf(id, principalKey) {
     const r = verifiedRow(rowOf(id));
@@ -576,7 +588,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   }
   /** r3104 (a): the hold's words while the marks are held (a second road's lookup — the agent's list — says it), else null */
   const marksUnread = () => { if (!unlocked()) return null; loadGen(); return marksHeld() ? marksHold.words() : null; };
-  return { _marksHold: marksHold, marksUnread, undecidedFor, rowsOf, verdictFor, heldBy, mayUseFor, setRow, addMember, judgeMember, snapshotRow, restoreRow, revoke, revokeWindow, pruneWindows, windowOf, drop, carry, carryWildcards, publicFor, statusOf: (code) => STATUS[code] || 400, words: (code) => WORDS[code] || code };
+  return { _marksHold: marksHold, marksUnread, undecidedFor, rowsOf, verdictFor, heldBy, mayUseFor, setRow, addMember, judgeMember, snapshotRow, restoreRow, revoke, revokeWindow, pruneWindows, leaveOutMore, windowOf, drop, carry, carryWildcards, publicFor, statusOf: (code) => STATUS[code] || 400, words: (code) => WORDS[code] || code };
 }
 
 module.exports = { create, widens, STATUS, WORDS };

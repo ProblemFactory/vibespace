@@ -1624,6 +1624,24 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
   ok(!ru.ok && ru.code === 'not_written' && logs.length === logsBefore + 1 && logs[logs.length - 1].includes(X) && logs[logs.length - 1].includes(Y) && verdicts(u.g, X).browser && !verdicts(u.g, Y).browser,
     'J6: a move that cannot be written moves NOTHING (the old id keeps its grant, the copy holds none) and is said ONCE in the journal by ids', { ru, log: logs[logs.length - 1] });
   fs.rmSync(u.g.file, { recursive: true, force: true });
+  // row B-0848 (主开发 r17371): the next conversation of a clear or a branch — LEFT OUT where the one before is, GIVEN nothing of it (the window's side: test-window-goes-on ⑪)
+  {
+    const c = (key, o = {}) => ({ kind: 'conversation', key, ...o }), W1 = 'webui:sess-9', wide = { door: BP[0], resource: BP[1], to: [{ kind: 'everyone' }], except: [c(X, { name: 'Ada' }), { kind: 'group', id: 'tg-b9' }] };
+    const a1 = GM.leaveOutAlong(wide, [X, W1], Y), a2 = GM.leaveOutAlong(a1.row, [X, W1], Y), a3 = GM.leaveOutAlong(a1.row, Y, Z), byWindow = GM.leaveOutAlong({ ...wide, except: [c(W1)] }, [X, W1], Y);
+    const news = { door: 'channel-watch', resource: 'conversation:a1/c1', to: [], except: [], blocks: [{ key: `agent:${X}`, at: 5, by: 'user' }] }, b1 = GM.leaveOutAlong(news, X, Y), many = { ...wide, except: Array.from({ length: 256 }, (_, i) => c(i ? `conv-many-${i}` : X)) };
+    ok(a1.added === 1 && J(a1.row.except) === J([...wide.except, c(Y)]) && J(a1.row.to) === J(wide.to) && a2.added === 0 && a2.row === a1.row && a3.row.except.length === 4 && byWindow.added === 1 && J(b1.row.blocks) === J([...news.blocks, { key: `agent:${Y}`, at: 5, by: 'user' }]) && !a1.full && GM.leaveOutAlong(many, X, Y).full === true,
+      'left out beside the one before, by whichever of its names it is left out, with no name of the other\'s, once; a notice taken off it stays off; a list that is full says so', { a1, a2, a3, b1 });
+    const mine = { ...wide, to: [{ kind: 'everyone' }, c(Y)] }, vaulted = { door: 'vault-use', resource: 'apikey:k9#main', to: [c('conv-other-9', { mac: 'b'.repeat(64) })], except: [c(X)] };
+    ok([row0, mine, { ...wide, except: [c(Z)] }].every((r) => GM.leaveOutAlong(r, X, Y).added === 0) && GM.leaveOutAlong(wide, X, 'webui:r-1').added === 0 && GM.leaveOutAlong(wide, X, X).added === 0 && GM.leaveOutAlong(vaulted, X, Y).marked === true && GM.leaveOutAlong({ ...vaulted, to: [] }, X, Y).marked === undefined,
+      'a grant TO the one before is no matter of this; a right given to the next one by its own name stands; a row the vault marks is said to be the vault\'s');
+    const st = seeded('along'), before = J(st.g.rowsFor(...BP)), w1 = st.g.leaveOutAlong([X, W1], Y), vv = verdicts(st.g, Y), w2 = st.g.leaveOutAlong([X, W1], Y), lines = fs.readFileSync(st.g.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.op === 'leave-out-along');
+    ok(w1.ok && J(w1.added) === J([{ door: EX[0], resource: EX[1] }]) && !vv.exit && !vv.browser && !vv.key && J(st.g.rowsFor(...BP)) === before && verdicts(st.g, X).browser && w2.ok && w2.added.length === 0 && lines.length === 1 && lines[0].to === Y,
+      'the store: only the row that leaves it out is written, in one landed write with one line of the audit; asked again, nothing', { w1, vv, w2, lines });
+    const torn = seeded('along-unwritable'); fs.rmSync(torn.g.file); fs.mkdirSync(torn.g.file); const no = torn.g.leaveOutAlong(X, Y), kept = J(torn.g.rowsFor(...EX)); fs.rmSync(torn.g.file, { recursive: true, force: true });
+    torn.g.owe('its own step is owed'); const owes = torn.g.leaveOutAlong(X, Y); torn.g.settle(); const nobodyMarks = seeded('along-unmarked'); nobodyMarks.g.setMany([vaulted], 'user');
+    ok(!no.ok && no.code === 'not_written' && !kept.includes(Y) && owes.code === 'store_owed' && ug.leaveOutAlong(X, Y).code === 'store_unreadable' && nobodyMarks.g.leaveOutAlong(X, Y).code === 'not_written' && J(nobodyMarks.g.rowsFor('vault-use', 'apikey:k9#main')).includes('b'.repeat(64)),
+      'where it cannot be written, or read, it is refused by name and nothing is changed; so is a row the vault marks where nobody here can mark it, and that one stands as it was', { no, owes });
+  }
   // THE REDS, each a copy with one piece taken out
   const MB = mutantCopies('grants-b9bf6', REPO);
   try {

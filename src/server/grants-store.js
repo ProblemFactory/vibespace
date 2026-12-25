@@ -317,6 +317,31 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     const w = land(changes);
     return w.ok ? { ok: true, moved: changes.map((c) => ({ door: c.line.door, resource: c.line.resource })), left } : w;
   };
+  /** row B-0848 (主开发 r17371): A PERSON'S NARROWER WORD GOES ALONG with the next conversation of a clear or of a branch made in a window: `to` is
+   *  left out wherever `from` (one name or several) is, by the PURE rule GM.leaveOutAlong; no grant goes with it. Asked BEFORE `to` answers at any
+   *  door (src/server/window-standing.js adopt), so a refusal keeps that window nobody. The rows in ONE landed write; one whose members the vault
+   *  marks is written by the vault's own writer (`markedBy`), after them. Asked again it adds what is still wanting, and nothing twice.
+   *  → {ok:true, added:[{door, resource}]} | a refusal */
+  const markers = new Map();
+  api.markedBy = (door, write) => { markers.set(door, write); };
+  api.leaveOutAlong = (from, to, by = 'window-went-on') => {
+    if (owed) return owedRefusal();
+    if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — nothing was written` };
+    const at = now(), changes = [], marked = [];
+    for (const [k, r] of rows) {
+      if (!GM.normRow(r).ok) continue;   // (it lets nobody in as it stands)
+      const m = GM.leaveOutAlong(r, from, to); if (!m.added) continue;
+      if (m.full) return { ok: false, code: 'too_many', error: `the row ${r.door} ${redactSecrets(String(r.resource)).text} takes no further entry — nothing was written` };
+      if (m.marked) marked.push({ door: r.door, resource: r.resource, except: m.row.except });
+      else changes.push({ k, next: m.row, line: { at, by: String(by), op: 'leave-out-along', door: r.door, resource: r.resource, to: redactSecrets(String(to)).text, entries: m.added } });
+    }
+    const w = changes.length ? land(changes) : { ok: true }; if (!w.ok) return w;
+    for (const { door, resource, except } of marked) {
+      const write = markers.get(door), v = write ? write(resource, except, { by }) : null;
+      if (!v || !v.ok) return { ok: false, code: (v && v.code) || 'not_written', error: (v && v.error) || `nobody here marks a row of ${door} — it was not written` };
+    }
+    return { ok: true, added: [...changes.map((c) => c.line), ...marked].map((x) => ({ door: x.door, resource: x.resource })) };
+  };
   /** row B-96a4 (主开发 r15843 / r15860): what names this Task Group — `to` = the rows it was given (its own visibility row, keyed by it, is
    *  no right of its own and is not among them; `only: true` = its entry says «this group only»: no child group has it from here), `except` =
    *  the rows that leave it out. → {ok:true, to:[{door, resource, only?}], except:[{door, resource}]} | a refusal */

@@ -32,7 +32,7 @@ const GRACE_MS = 60000;
 const SAID_MS = 1000;
 
 /** WHY A WINDOW IS NOBODY, a closed list: what the page and the agent's sentence say of it (src/lib/window-standing-view.js has the words) */
-const WHY = Object.freeze(['held', 'older', 'branch', 'no-answer', 'no-file', 'no-program', 'record']);
+const WHY = Object.freeze(['held', 'older', 'branch', 'no-answer', 'no-file', 'no-program', 'record', 'left-out']);
 
 const idOk = (v) => typeof v === 'string' && /^[A-Za-z0-9][\w-]{5,79}$/.test(v);
 
@@ -46,7 +46,7 @@ const heldIdOf = (s) => (s && (s.claudeSessionId || s.backendSessionId)) || null
 function nobodyKept(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = (v) => (idOk(v) ? v : null);
-  return { was: id(raw.was), named: id(raw.named), begun: raw.begun === true, older: raw.older === true, gives: id(raw.gives), waits: raw.waits === true, since: Number(raw.since) > 0 ? Number(raw.since) : 0, left: raw.left === true, why: WHY.includes(raw.why) ? raw.why : null, ...(raw.fresh === true ? { fresh: true } : {}) };
+  return { was: id(raw.was), named: id(raw.named), begun: raw.begun === true, older: raw.older === true, gives: id(raw.gives), waits: raw.waits === true, since: Number(raw.since) > 0 ? Number(raw.since) : 0, left: raw.left === true, why: WHY.includes(raw.why) ? raw.why : null, ...(raw.fresh === true ? { fresh: true } : {}), ...(Array.isArray(raw.ran) && raw.ran.some(idOk) ? { ran: raw.ran.filter(idOk).slice(-RAN_MAX) } : {}) };
 }
 /** …A RECORD THAT LOST IT FAILS CLOSED: the ids of a Claude terminal are empty and it shows that it once held one, so it is no window «before its first id» */
 function nobodyBack(s, meta) {
@@ -91,6 +91,12 @@ const windowNames = (s, id, { browser = true } = {}) => (goneOn(s) ? [] : [`webu
 /** MAY A LIVE WINDOW RUN CONVERSATION `id`? Every id its program may be running: the held one; the last one until it is proven left; the one its program was
  *  last heard to name, by its lock or by a call of its own. It only ever closes a door: what is held is asked of the id fields. `but` = a window that does not count */
 const mayRunIds = (s) => { const n = nobodyOf(s); return n ? [...new Set([n.left ? null : n.was, n.named, n.heard])].filter(Boolean) : [heldIdOf(s)].filter(Boolean); };
+const RAN_MAX = 16;
+/** the program of a window that is nobody runs `x` now. `ran` = what it ran on the way, an older one brought back or one of another window: none is ever the window's own, but what a person left one of
+ *  them out of, the next one begun there is left out of too */
+function runsNow(n, x) { if (n.named && n.named !== x && n.named !== n.was) n.ran = [...(n.ran || []).filter((y) => y !== n.named), n.named].slice(-RAN_MAX); n.named = x; }
+/** the names that one is left out with: the conversation the window was left with, and what ran in between */
+const leftWith = (n) => [...new Set([n.was, ...(n.ran || [])])].filter(Boolean);
 function windowMayRun(sessions, id, { but = null } = {}) {
   if (id) for (const [wid, s] of sessions || []) if (wid !== but && nobodyOf(s) && mayRunIds(s).includes(id)) return [wid, s];
   return null;
@@ -217,4 +223,4 @@ function wentOn(s, listing = () => []) {
   return { was, hand };
 }
 
-module.exports = { LOOKS_MS, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, goneOn, windowSince, windowScope, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SENTENCE, standsAt, standsFor, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };
+module.exports = { LOOKS_MS, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, goneOn, windowSince, windowScope, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SENTENCE, standsAt, standsFor, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };

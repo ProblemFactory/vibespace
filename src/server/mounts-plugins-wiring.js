@@ -375,6 +375,7 @@ const vaultUseGrants = require('./vault-use-grants.js').create({ grants: () => r
   // deleted `except`, or an older row replayed after an owner write bumped the generation) is named ONCE in the For-you tray —
   // filed by the run door (a vault producer: `noteGrantStale`), late-bound (vaultRun is constructed just below).
   onStale: (resource) => { try { vaultRun.noteGrantStale(resource); } catch (e) { console.log(`[vault-use] the grant-stale notice could not be filed (${e.message})`); } } });
+require('./grants-store.js').store().markedBy('vault-use', (id, except, o) => vaultUseGrants.leaveOutMore(id, except, o));   // row B-0848: a row whose members the vault marks is written by the vault alone (grants-store leaveOutAlong)
 const vaultUseFacts = (caller) => {
   for (const [id, s] of activeSessions) {
     if (!s || s.isTmuxView || !caller || require('../claude-lock-capture.js').addressableId(s) !== caller.conversationId) continue;   // fork-safe: a pending fork shares its parent's id and is never picked

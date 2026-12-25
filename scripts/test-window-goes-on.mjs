@@ -4,7 +4,8 @@
 // its real routes, the real conversation ops and the real routes of an agent's hook; no program is started and no file of anybody is read:
 //   ① a clear in a window started into two groups: told at its start what the window's start gave, a member at its first prompt, and told once that a group its forerunner was put in by hand is
 //   not its own · ② cleared again before a word · ③ what the one that is left comes back on · ④ a start hook of over a second · ⑤ a branch · ⑥ an older one brought back, and the way home ·
-//   ⑦ a program inside the window's own · ⑧ what holds with no token · ⑨ a start of a conversation that an open terminal runs, one road a line · ⑩ over a restart of the hub
+//   ⑦ a program inside the window's own · ⑧ what holds with no token · ⑨ a start of a conversation that an open terminal runs, one road a line · ⑩ over a restart of the hub ·
+//   ⑪ what a person left one out of, in the real store of the grants
 // Beside a rule, a copy of the product without it, red for it.
 // Run: node scripts/test-window-goes-on.mjs
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -31,7 +32,7 @@ const idOf = (s) => s.claudeSessionId || s.backendSessionId || null, keyOf = (s,
 const GROUPS = ['Harbour', 'Lighthouse', 'Quay'], objective = (g) => `the standing words of ${g}`;
 
 /** One hub over one computer: the store and its routes, the ops, the hook's routes, and the one that asks which conversation a window runs. One world at a time: the ops and `current()` are the hub's own */
-function world(tag, { AR = setupAgentRoutes, HUBS = SW, WIRE = TGW, settings = {}, carries = false } = {}) {
+function world(tag, { AR = setupAgentRoutes, HUBS = SW, WIRE = TGW, settings = {}, carries = false, along } = {}) {
   const dataDir = path.join(ROOT, tag, 'data'), cwd = path.join(ROOT, tag, 'folder'); fs.mkdirSync(dataDir, { recursive: true }); fs.mkdirSync(cwd, { recursive: true });
   const clk = clock(Date.now()), pc = machine(clk), active = new Map(), records = new Map(), routes = {}, asks = []; let state = { sessionConfigs: {}, customNames: {} }, pid = 1000;
   const put = (m) => (p, h) => { routes[`${m} ${p}`] = h; }, app = { get: put('GET'), post: put('POST'), patch: put('PATCH'), delete: put('DELETE'), put() { }, use() { } };
@@ -41,7 +42,7 @@ function world(tag, { AR = setupAgentRoutes, HUBS = SW, WIRE = TGW, settings = {
   const savePicks = (rows) => { let n = 0; for (const { key, ...row } of rows) { const next = STATED.picksInto(state, key, row); if (next) { state = { ...state, ...next }; n++; } } return n; };
   const carrySaved = (from, to, how) => { const r = STATED.savedInto(state, from, to, how); if (r) state = { ...state, ...r.state }; return r ? { n: r.n, config: r.config } : { n: null, config: {} }; };
   const parts = { carrySaved: carries ? carrySaved : null, tasks: tg, activeSessions: active, getSessionKey: (s) => (idOf(s) ? keyOf(s) : null), membersLanded() { }, listChanged() { }, deviceOf: () => null, keepBegun: (s) => keep(s, { begunId: s._begunId }), keepStart: keep, keepPicks: (s, picks) => keep(s, { picks }), savePicks, picksLanded: async () => true }; convOps.provide(parts);
-  const hubOn = () => SW.install(HUBS.create({ activeSessions: active, buffersDir: HOME, ops: convOps, patchMeta: keepAt, moves: () => true, kept: () => false, sessionsDir: `${HOME}/sessions`, projectsDir: `${HOME}/projects`, procDir: `${HOME}/proc`, fsp: pc.fsp, hung: () => false,
+  const hubOn = () => SW.install(HUBS.create({ activeSessions: active, buffersDir: HOME, ops: convOps, patchMeta: keepAt, moves: () => true, along, kept: () => false, sessionsDir: `${HOME}/sessions`, projectsDir: `${HOME}/projects`, procDir: `${HOME}/proc`, fsp: pc.fsp, hung: () => false,
     sidecar: async (id) => ({ pid: active.get(id)?.wrapper }), now: clk.now, later: clk.later, drop: clk.drop, log: quiet }));
   const deliver = { stashEntries: (c) => { asks.push(c); return []; } };
   AR({ app, activeSessions: active, tasks: tg, deliver, sessionStatusKey: keyOf, serverSetting: (k) => settings[k], scheduleCtxSync() { }, remoteCtxBaseFor: () => null,
@@ -317,6 +318,56 @@ console.log('— ⑩ OVER A RESTART OF THE HUB');
   ok(same(before, [true, true, 0]) && same(w.listed(X), ['Harbour', 'Lighthouse']) && same(w.saved(X), [null, 'The pier']), 'between a clear and the first word: what is owed waits for that word still, and is paid at it', { before, listed: w.listed(X), saved: w.saved(X) });
   const n = await nobody('restart-nobody'), u = again(n.w, 'sess-1'), p = await n.w.prompt('sess-1', n.O); await turn();
   ok(W.standsAt(u) === 'went-on' && u._nobody.named === n.O && p.includes(W.SENTENCE['went-on'].text) && same(n.w.tg.groupsForSession(n.w.ofWindow('sess-1')), []) && W.windowMayRun(n.w.active, n.O) !== null, 'a window that was nobody is nobody still: in no group, its agent told why, and the conversation it runs is not started beside it', { at: W.standsAt(u), p });
+}
+
+console.log('— ⑪ WHAT A PERSON LEFT ONE OUT OF GOES ALONG, A GRANT DOES NOT');
+{
+  // the hub's own store of the grants over a folder of its own: a profile for everybody but one, a profile for that one alone, a channel's notice taken off it, and an entry of the vault for everybody but it
+  const GS = require('../src/server/grants-store.js'), GM = require('../src/grant-model.js'), VU = require('../src/server/vault-use-grants.js'), crypto = require('node:crypto');
+  const WIDE = ['browser-profile', 'bp-wide'], OWN = ['browser-profile', 'bp-own'], NEWS = ['channel-watch', 'conversation:mail-1/c-1'], ENTRY = 'apikey:k9#main', conv = (key) => ({ kind: 'conversation', key }), ALL = { kind: 'everyone' };
+  const book = (tag, A, { G = GS, vault = false } = {}) => {
+    const dataDir = path.join(ROOT, tag, 'grants'), file = path.join(dataDir, 'grants.json'), v = { open: true, state: () => (v.open ? 'unlocked' : 'locked'), macOf: (label, body) => (v.open ? crypto.createHmac('sha256', 'a key of this suite').update(`${label}\n${body}`).digest('hex') : null) };
+    fs.mkdirSync(dataDir, { recursive: true }); const b = { v, file, dataDir, log: [], now: null, open() { b.now = G.create({ dataDir, log: (l) => b.log.push(l) }); b.uses = VU.create({ grants: () => b.now, vault: v, dataDir }); b.now.markedBy?.('vault-use', b.uses.leaveOutMore); } }; b.open();
+    b.laid = b.now.setMany([{ door: WIDE[0], resource: WIDE[1], to: [ALL], except: [conv(A)] }, { door: OWN[0], resource: OWN[1], to: [conv(A)], except: [] }, { door: NEWS[0], resource: NEWS[1], to: [], except: [], blocks: [{ key: `agent:${A}`, at: 5, by: 'user' }] }], 'user').ok && (!vault || b.uses.setRow(ENTRY, { to: [{ ...ALL, hosts: ['api.example.com'] }], except: [conv(A)] }, { reauthed: true }).ok);
+    /** what conversation `c` has: the wide profile · the one of A alone · may it take that notice up again · the vault's entry */
+    b.has = (c) => { const f = { conversationKeys: [c] }, at = (d) => { const r = GM.admits(b.now.rowsFor(...d), f); return r.ok ? 'in' : r.code; }; return [at(WIDE), at(OWN), !(b.now.rowsFor(...NEWS)[0]?.blocks || []).some((x) => x.key === `agent:${c}`), ...(vault ? [(b.uses.verdictFor(ENTRY, f, { hosts: ['api.example.com'], destinationKnown: true }) || {}).code || 'in'] : [])]; };
+    b.onDisk = (c) => { try { return fs.readFileSync(file, 'utf8').includes(c); } catch { return false; } };
+    return b;
+  };
+  const OUT = ['excepted', 'not_granted', false], STANDING = 'src/server/window-standing.js';
+  /** a window whose first conversation is in that book, `how` its program goes on, and what stood when its next one's id was given out */
+  const goes = async (tag, how, { HUBS, G, vault = false, before = null } = {}) => {
+    let w = null, s = null, b = null; const moments = []; const along = (id, left, x) => { const r = SW.alongIn(() => b.now)(id, left, x); moments.push([idOf(s), W.nobodyOf(s) !== null, b.onDisk(x)]); return r; };
+    w = world(tag, { along, ...(HUBS ? { HUBS } : {}) }); s = w.open('sess-1'); const A = idOf(s); b = book(tag, A, { G, vault }); await w.start('sess-1', A, 'startup'); await w.clk.pass(60000); await w.prompt('sess-1', A); if (before) await before(b, w, A);
+    const next = async (mode = how) => { const c = idOf(s), x = cid('next'); if (mode === 'branch') { w.pc.talk(x, { at: w.clk.now(), parent: c }); await w.start('sess-1', x, 'fork'); await w.clk.pass(14); w.pc.lock(s.program, x, { since: w.clk.now() }); await w.clk.pass(40); } else { w.pc.lock(s.program, x, { since: w.clk.now() }); await w.start('sess-1', x, 'clear'); w.pc.talk(x, { at: w.clk.now() + 20 }); await w.clk.pass(3000); } return x; };
+    const X = await quietly(() => next()); return { w, s, b, A, X, next, moments, own: idOf(s) === X };
+  };
+  for (const how of ['clear', 'branch']) {
+    const g = await goes(`out-${how}`, how), r = await goes(`out-${how}-red`, how, { HUBS: cutOf(STANDING, '    if (!along(id, W.leftWith(n), x)) return false;', '', 'asked-of-nobody-' + how) });
+    ok(g.b.laid && g.own && same(g.b.has(g.X), OUT) && same(g.moments, [[null, true, true]]), `a ${how}: the next one is left out of what everybody else may use, has none of the grants of the one before, and may not take up the notice a person took off that one; written on the disk while the window showed no id yet`, { has: g.b.has(g.X), moments: g.moments });
+    ok(same(g.b.has(g.A), ['excepted', 'in', false]) && g.b.now.whoMayUse(...OWN).to.length === 1, `…and the one before keeps all it had, a ${how} later`, g.b.has(g.A));
+    ok(r.own && same(r.b.has(r.X), ['in', 'not_granted', true]), `RED (the store is not asked at a ${how}): it may use what a person had left it out of`, r.b.has(r.X));
+    const Y = await quietly(() => g.next('clear')); ok(idOf(g.s) === Y && same(g.b.has(Y), OUT), '…and so on: the one after that is left out as well', g.b.has(Y));
+  }
+  // an older one, left out itself, was brought back in between: what is begun after it is left out where that one was
+  const via = await goes('out-via', 'clear', { before: async (b, w, A) => { const O = cid('old'); b.now.set(WIDE[0], WIDE[1], { to: [ALL], except: [conv(O)], removeExcept: [`conversation:${A}`] }, 'user'); w.pc.talk(O, { at: w.clk.now() - 9 * 86400000 }); await w.start('sess-1', O, 'resume'); await w.clk.pass(20); w.pc.lock(w.active.get('sess-1').program, O, { since: w.clk.now() }); await w.clk.pass(9000); await w.prompt('sess-1', O); } });
+  ok(via.own && same(via.b.has(via.A)[0], 'in') && same(via.b.has(via.X), OUT), 'begun after an older one that a person had left out: left out as that one is, though the window\'s own one was not', { A: via.b.has(via.A), X: via.b.has(via.X) });
+  // THE LIST HELD: it cannot be written, or not be read. The window is nobody until it can, whatever its program says; then the next call makes it the window's own, left out from its first moment
+  const HOLDS = { 'not written': [(b) => { fs.renameSync(b.dataDir, b.dataDir + '-away'); fs.writeFileSync(b.dataDir, 'a file where the folder was'); }, (b) => { fs.rmSync(b.dataDir); fs.renameSync(b.dataDir + '-away', b.dataDir); }], 'not read': [(b) => { b.kept = fs.readFileSync(b.file); fs.writeFileSync(b.file, '{ torn'); b.open(); }, (b) => { fs.writeFileSync(b.file, b.kept); b.open(); }] };
+  for (const [name, [holds, lifts]] of Object.entries(HOLDS)) {
+    const g = await goes('held-' + name.replace(' ', '-'), 'clear', { before: holds }), said = await quietly(() => g.w.prompt('sess-1', g.X)); await quietly(() => g.w.clk.pass(61000)); const at = [idOf(g.s), W.standsAt(g.s), (W.nobodyOf(g.s) || {}).why, W.standingShown(g.s, g.w.clk.now()).is];
+    lifts(g.b); await g.w.prompt('sess-1', g.X); const has = g.b.has(g.X);
+    ok(!g.own && same(at, [null, 'went-on', 'left-out', 'other']) && told(said).length === 0 && idOf(g.s) === g.X && same(has, OUT), `the list could ${name}: the window is nobody, and no door opens to its program; at the first prompt after it can, it is the window's own, and left out`, { at, has, own: g.own });
+  }
+  const loose = await goes('held-red', 'clear', { before: HOLDS['not written'][0], HUBS: cutOf(STANDING, 'if (!along(id, W.leftWith(n), x)) return false;', 'along(id, W.leftWith(n), x);', 'goes-on-unwritten') }); HOLDS['not written'][1](loose.b);
+  ok(loose.own && same(loose.b.has(loose.X), ['in', 'not_granted', true]), 'RED (the answer is not heard): it is the window\'s own all the same, and may use what a person had left it out of', loose.b.has(loose.X));
+  // THE VAULT'S OWN ROWS carry its mark over every member and over who is left out: the vault writes them, marks them anew, and while it is locked nothing is written and the window waits
+  const vk = await goes('vault', 'clear', { vault: true }), other = cid('other');
+  ok(vk.b.laid && vk.own && same([vk.b.has(vk.X)[3], vk.b.has(vk.A)[3], vk.b.has(other)[3]], ['excepted', 'excepted', 'in']), 'an entry of the vault for everybody but that one: the next one is left out too, and the entry is everybody else\'s as before', { X: vk.b.has(vk.X), other: vk.b.has(other) });
+  const lk = await goes('vault-locked', 'clear', { vault: true, before: (b) => { b.v.open = false; } }), shut = [idOf(lk.s), lk.b.now.rowsFor('vault-use', ENTRY)[0].except.length]; lk.b.v.open = true; await lk.w.prompt('sess-1', lk.X);
+  ok(same(shut, [null, 1]) && idOf(lk.s) === lk.X && same([lk.b.has(lk.X)[3], lk.b.has(other)[3]], ['excepted', 'in']), '…a locked vault: nobody until it is unlocked, and left out then', { shut, X: lk.b.has(lk.X) });
+  const plain = await goes('vault-red', 'clear', { vault: true, G: cutOf('src/server/grants-store.js', "      if (m.marked) marked.push({ door: r.door, resource: r.resource, except: m.row.except });\n      else changes.push(", '      changes.push(', 'over-the-marks') });
+  ok(plain.own && plain.b.has(other)[3] !== 'in', 'RED (written past the vault): its marks no longer hold, and the entry is nobody\'s any more', plain.b.has(other));
 }
 SW.install(null); delete globalThis.vsGoesOnPage;
 report();

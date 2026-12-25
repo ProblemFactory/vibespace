@@ -878,6 +878,22 @@ function moveConversationKey(row, from, to, { forkWaits = false } = {}) {
   if (stays.length) next.except.push(...stays);
   return moved ? { row: next, moved, ...(stays.length ? { stays: true } : {}) } : { row, moved: 0 };
 }
+/** row B-0848 (主开发 r17371): A PERSON'S NARROWER WORD GOES ALONG, A GRANT DOES NOT. `to` is the next conversation of a clear or of a branch made
+ *  in a window, `from` the one it was made in (a list: every name that one has here). A row that leaves `from` out leaves `to` out as well,
+ *  and a channel whose notice a person took off `from` is not taken up again by `to` (`blocks`). ADDED beside, never moved: the one that was
+ *  left keeps what it had, and no `to` list is touched. A list that gives `to` a right of its own by name is a person's later word: left as it is.
+ *  → { row, added } (added 0 ⇒ the same row) + `full` where a list would be longer than a write may make it (LIST_MAX), + `marked` where the row's members carry the vault's mark over this very list (as above: `mac`):
+ *  the row is not to be written by anybody but the one that marks them */
+function leaveOutAlong(row, from, to) {
+  const t = str(to), left = (Array.isArray(from) ? from : [from]).map(str).filter((f) => f !== t && CONVERSATION_KEY_RE.test(f));
+  if (!row || typeof row !== 'object' || !left.length || !CONVERSATION_KEY_RE.test(t) || /^webui:/.test(t)) return { row, added: 0 };
+  const is = (k) => (e) => !!e && e.kind === 'conversation' && (Array.isArray(k) ? k.includes(e.key) : e.key === k), some = (list, k) => Array.isArray(list) && list.some(is(k));
+  const out = some(row.except, left) && !some(row.except, t) && !some(row.to, t);
+  const off = Array.isArray(row.blocks) && !row.blocks.some((b) => b && b.key === `agent:${t}`) ? row.blocks.find((b) => b && left.some((f) => b.key === `agent:${f}`)) : null;
+  if (!out && !off) return { row, added: 0 };
+  const next = { ...row, ...(out ? { except: [...row.except, { kind: 'conversation', key: t }] } : {}), ...(off ? { blocks: [...row.blocks, { ...off, key: `agent:${t}` }] } : {}) };
+  return { row: next, added: (out ? 1 : 0) + (off ? 1 : 0), ...([next.except, next.blocks].some((l) => (l || []).length > LIST_MAX) ? { full: true } : {}), ...(Object.values(ENTRY_FIELDS[row.door] || {}).includes('mac') && (row.to || []).length ? { marked: true } : {}) };
+}
 /** row B-96a4 (主开发 r15843 / r15860): A DELETED TASK GROUP'S RIGHTS END WITH IT — `row` without the entries that name the group, on ONE
  *  side at a time ('to': given to it · 'except': leaving it out), since the delete takes the two in two writes, in an order in which a
  *  stop between them leaves nobody a right (src/task-groups.js _removeNow). Every other entry stands as it is. The group's own
@@ -1221,7 +1237,7 @@ module.exports = {
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry
   principalKey, bareOf, normEntry, normExcept, normRow, validateWrite, exceptUnnamed, EXCEPT_UNNAMED_WORDS, onlyCarried, ONLY_UNNAMED_WORDS, factsOf, admits, prepareRow, prepareFacts, hitsOf, sharesGroup, names, namesNow, specificityOf,
-  publicRow, rowKey, conversationKeyOf, conversationKeysOf, keyFromSessionKey, keyFromSubject, moveConversationKey, withoutGroup,
+  publicRow, rowKey, conversationKeyOf, conversationKeysOf, keyFromSessionKey, keyFromSubject, moveConversationKey, leaveOutAlong, withoutGroup,
   fromSessionPrincipal, fromExitGrant, fromHostExit, browserKeyResolver, fromBrowserOwner, fromWindowRecord, fromSubject, fromAutomationGrant,
   fromAutomationReach, fromChannelPrincipal, toChannelPrincipal, fromChannelAccess, fromChannelRows, fromChannelApiRows,
   fromChannelWatchers, fromGroupVisibility, rowsOfHosts, rowsOfBrowserProfiles, rowsOfAutomationGrants, LEGACY, OLD_HUB_MODES,
