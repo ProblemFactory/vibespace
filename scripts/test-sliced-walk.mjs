@@ -86,7 +86,7 @@ async function until(what, cond, ms = 8000) {
   while (!cond()) { if (Date.now() - a > ms) throw new Error(`waited ${ms} ms for ${what} — it never happened`); await new Promise((r) => setTimeout(r, 2)); }
 }
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const copyOf = (tpl, name) => { const d = path.join(ROOT, name); fs.cpSync(tpl, d, { recursive: true }); return d; };
+const copyOf = (tpl, name) => { require(path.join(REPO, 'src/server/grants-store.js')).forDir(tpl).landNow(); const d = path.join(ROOT, name); fs.cpSync(tpl, d, { recursive: true }); return d; };   // (its grants are written off the loop: on the disk before the copy)
 
 // ═══ (a) THE HELPER ═══
 console.log('(a) the helper: every item once, in order; the loop answers between two slices; alive() stops it');

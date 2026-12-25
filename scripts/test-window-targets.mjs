@@ -834,6 +834,7 @@ console.log('§4 the engine over a fake keeper + the routes');
     engine.grantReach('da-one', { kind: 'session', id: 's2' });
     ok(g.rows.length === 1 && g.rows[0].principal.id === 'webui:s1' && g.rows[0].by === 'user' && g.granted.changed === true, 'the user shares it with a live session BY ITS ID — stored under its durable key (webui:<id> before a conversation exists)');
     // lane grants-unify: the share's ROWS are the ONE grants store's (data/grants.json, door `window`), its mode window-reach.json's
+    require(path.join(repo, 'src/server/grants-store.js')).forDir(dir).landNow();   // (written off the loop: as it is on the disk)
     const stored = JSON.parse(fs.readFileSync(path.join(dir, 'grants.json'), 'utf8'));
     const srow = stored.rows.find((r) => r.door === 'window' && r.resource === 'da-one');
     ok(stored.v === 1 && gateOf(srow) && srow.to.length === 2 && gateOf(srow.to.every((e) => e.kind === 'conversation' && e.origin === 'user')) && (fs.statSync(path.join(dir, 'grants.json')).mode & 0o777) === 0o600, 'the share is PERSISTED (data/grants.json — one row, door window, each entry its origin — v1, 0600)');

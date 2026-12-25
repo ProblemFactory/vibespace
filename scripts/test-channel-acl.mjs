@@ -227,7 +227,8 @@ const A = 'fake-poll', C = 'fake-poll-ops', KEY = `${A}/${C}`;
 console.log('§2-log an audit log that takes no line (B-574d, 主开发 r15483 (4)): what takes access away goes on, what hands it out needs its own record');
 {
   const dataDir = path.join(ROOT, 'e-log'), said = [], W = { kind: 'agent', id: 'agent-1', name: 'Worker' };
-  const eng = ENG.create({ dataDir, grants: require(path.join(REPO, 'src/server/grants-store.js')).create({ dataDir }), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: { log() {}, warn: (...a) => said.push(a.join(' ')), error() {} }, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: ['g1'] }] });
+  const kept = require(path.join(REPO, 'src/server/grants-store.js')).create({ dataDir });
+  const eng = ENG.create({ dataDir, grants: kept, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: { log() {}, warn: (...a) => said.push(a.join(' ')), error() {} }, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: ['g1'] }] });
   await eng.pass(A, { force: true });
   const sees = async () => (await eng.readForAsync(AG, A, C, {})).ok === true, file = eng.store.auditFile;
   const ops = () => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.kind === 'acl').map((l) => l.op).join();
@@ -236,12 +237,13 @@ console.log('§2-log an audit log that takes no line (B-574d, 主开发 r15483 (
   const rv = await eng.setReach(A, C, { principal: W, level: null }), after = await sees();
   ok(g0.ok && had && first === 'grant' && rv.ok === true && after === false, 'the log refuses its line: the revoke goes on and is answered — the agent sees the conversation no more', { g0: g0.ok, had, first, rv, after });
   const grants = path.join(dataDir, 'grants.json');
+  await kept.landing(() => ({ ok: true }));   // the revoke's row is on disk before its file goes
   fs.rmSync(grants); fs.mkdirSync(path.join(grants, 'x'), { recursive: true });
   const no = await eng.setReach(A, C, { principal: W, level: 'visible' });
   ok(no.ok === false && no.code === 'not_written' && (await sees()) === false, 'a grant whose own record cannot be written is refused by name: nothing handed out, nothing in memory', no);
   ok(said.filter((l) => l.includes('audit.ndjson not written')).length === 1, '…and the log\'s refusal is said once', { said: said.filter((l) => l.includes('audit')) });
   fs.rmdirSync(file); eng.stop();
-  ok(ops() === 'revoke', 'the revoke\'s owed line is written when the disk takes it (here at the stop) — and none of the refused grant', { ops: ops() });
+  ok(ops() === 'revoke,not-saved', 'the revoke\'s owed line is written when the disk takes it (here at the stop) — and of the refused grant only that it was not saved', { ops: ops() });
 }
 
 console.log('§2b account + pattern grants through the REAL engine');

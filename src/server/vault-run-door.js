@@ -158,6 +158,7 @@ const DOOR = require('../mount-door.js');   // B-afc4: a blocked storage path is
 const PI = require('../proc-identity.js');   // a run folder's hub: its identity, never a bare pid (the boot sweep)
 const MC = require('../mark-carriers.js');   // row B-6bb9: what a run left behind is looked for in its own process, never on this loop
 MC.useStarter(require('./child-starter.js').childStarter());   // … which the starter starts, never a fork of the hub
+const { landing } = require('./grants-store.js');   // B-574d: a step behind the grants' landing
 const VUG = require('../vault-use-grant.js');   // lane vault-use-grants: PURE — a standing approval's verdict and the card's words
 const SB = require('./stored-by.js');   // row B-f2ad: the one ask of the ids conversations have had, for all that an agent stores
 const PW = require('../vault-paste.js');   // lane vault-entry-description: PURE — an entry's words toward an agent (agentEntryWords: the belt)
@@ -1017,15 +1018,21 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // r3130 (a) + r3205 (round wg20wcxhh, its readers): ONE carry of the list (one read of the marks). While the marks are HELD nothing
     // was carried, so every row STAYS whole for the next read; else a row keeps ONLY the entries that waited (an UNDECIDED row) — an
     // entry already carried is never carried again, so the owner's ✕ or 除了 on it since stands
-    let c = null;
-    try { c = useGrants.carry(db.always, { toolOfWild: VR.wildcardToolOf }); } catch (e) { log(`the «always» rows could not be carried (${e.message}) — they stay in data/${STORE_FILE}`); return; }
-    c = c || {};
+    // B-574d: they leave this file once the grants they became are ON DISK (grants-store.js landing); where those did not land, they stay and are carried again at the next read
+    let c = null; const old = db.always;
+    const carry = () => { try { c = useGrants.carry(old, { toolOfWild: VR.wildcardToolOf }); } catch (e) { log(`the «always» rows could not be carried (${e.message}) — they stay in data/${STORE_FILE}`); return { ok: false }; } return { ok: true }; };
+    const r = landing(useGrants, carry, () => carriedAlways(c || {}, old));
+    if (r && typeof r.then === 'function') r.then((x) => { if (x && x.half) { carryOwed = true; log(`the «always» rows carried into the vault-use grants are not on disk yet — they stay in data/${STORE_FILE}`); } }, (e) => log(`the «always» rows could not leave data/${STORE_FILE} (${(e && (e.code || e.name)) || 'error'})`));
+  }
+  function carriedAlways(c, old) {
+    if (!db || db.refused) return { ok: true };   // (locked or read again meanwhile: the next read carries them)
     const waited = new Set((Array.isArray(c.waitedFor) ? c.waitedFor : []).map((x) => `${x.row}\n${x.resource}\n${x.conv}`));   // r3275 (6): by ROW as well as entry × conversation
-    const keep = c.held || (!Array.isArray(c.waitedFor) && c.waits) ? db.always.slice() : db.always.map((a, i) => ({ ...a, entries: (Array.isArray(a.entries) ? a.entries : []).filter((id) => waited.has(`${i}\n${id}\n${a.conv}`)) })).filter((a) => a.entries.length);   // r3275 (6): an answer that waits but names nothing keeps EVERY row (fail closed)
+    const keep = c.held || (!Array.isArray(c.waitedFor) && c.waits) ? old.slice() : old.map((a, i) => ({ ...a, entries: (Array.isArray(a.entries) ? a.entries : []).filter((id) => waited.has(`${i}\n${id}\n${a.conv}`)) })).filter((a) => a.entries.length);   // r3275 (6): an answer that waits but names nothing keeps EVERY row (fail closed)
     for (const k of ['carried', 'expired', 'hostless', 'failed', 'legacy', 'waits']) c[k] = Number(c[k]) || 0;
     const r = save({ runnable: db.runnable, always: keep });
     audit('vault-run-always-carried', { carried: c.carried, expired: c.expired, hostless: c.hostless, failed: c.failed, legacy: c.legacy, waits: c.waits, rows: c.carried + c.expired + c.hostless + c.failed + c.waits, saved: !!r.ok });   // r3205: the rows that wait are counted
     log(`data/${STORE_FILE}: ${c.carried} «always» member(s) carried into the vault-use grants (${c.expired} expired, ${c.hostless} with no host)${r.ok ? '' : ' — the store could not be rewritten; carried again at the next read'}`);
+    return { ok: true };
   }
   /** r3 (MAJOR 1 — the acceptance: the 2.369.363/.364 carry wrote legacy aws «always» members as `*.amazonaws.com` with NO tool;
    *  r2's row rules then refused every other conversation's write on the entry): THE WILDCARD CARRY, once per unlock — each such

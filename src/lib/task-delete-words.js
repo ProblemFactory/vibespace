@@ -38,6 +38,7 @@ export function deleteAsker({ rightsOf, sure, remove, boundMs = 2000 }) {
 /** a delete the hub refused over what the group was allowed, or its archived log → its sentence, null for any other refusal */
 const REFUSED = {
   TASK_RIGHTS_PART: (why) => t('This Task Group was not deleted. It has lost what it was allowed, except its two-step codes. Delete it again to finish. ({why})', { why }),
+  TASK_RIGHTS_UNSAVED: (why) => t('This Task Group was not deleted yet. What it was allowed is taken back, but that is not saved yet. Delete it again to finish. ({why})', { why }),
   TASK_ARCHIVE_KEPT: (why) => t('This Task Group was not deleted: its old Activity log could not be removed. What the group was allowed has been taken back already. Delete it again to finish. ({why})', { why }),
   TASK_RIGHTS_KEPT: (why, cause) => (cause === 'store_unreadable'
     ? t('This Task Group was not deleted and nothing has changed: the file that holds what agents may use cannot be read. Repair it, restart VibeSpace, then delete the group. ({why})', { why })

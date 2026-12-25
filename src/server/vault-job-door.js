@@ -54,6 +54,7 @@ const fs = require('fs');
 const path = require('path');
 const VJ = require('../vault-job.js');
 const { ownerSince } = require('../task-membership.js');
+const { landing } = require('./grants-store.js');   // B-574d: a step behind the grants' landing
 const VB = require('../vault-blocked.js');   // B-627b: the lock's KINDS OF WAIT (PURE)
 const VR = require('../vault-run.js');
 const VK = require('../vault-kinds.js');   // B-0b6d: maskedOf(kind) — a user name is never masked
@@ -309,7 +310,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     if (typeof fn === 'function') changeFns.push(fn);
     try { vault.onUnlock(() => fn('vault-unlocked')); } catch { }
     const g = store();
-    try { if (g && typeof g.onChange === 'function') g.onChange((c) => { if (c && c.door === VJ.DOOR && !narrowing) fn('vault-approved'); }); } catch { }
+    try { if (g && typeof g.onChange === 'function') g.onChange((c) => { if (c && c.door === VJ.DOOR && !narrowing && c.why !== 'not-landed') fn('vault-approved'); }); } catch { }   // (B-574d: what the store takes back of a write that failed is a narrowing too)
   }
 
   // ── THE APPROVAL CARD (lane vault-job-approval) ───────────────────────────────────────────────────────────────────────────
@@ -532,7 +533,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     if (a !== 'allow' && a !== 'deny') return named('bad_job_answer');
     if (Number(rev) !== q.rev && !(q.legacy && rev == null)) return named('job_card_changed', { rev: q.rev });   // row B-ae8c r13035: the job card's own code; 主开发 r2528 (e): the card drawn again since — nothing written (a legacy card carries no revision: it was never drawn again)
     const job = jm ? jm.jobs.get(q.jobId) : null;
-    const lines = (op, extra = {}) => { for (const e of q.entries) audit({ op, job: q.jobId, entry: refOf(q.jobId, e).ref, ...extra, askId: id }); };   // ONE line an entry, the card's one askId
+    const drawn = q.entries, lines = (op, extra = {}) => { for (const e of drawn) audit({ op, job: q.jobId, entry: refOf(q.jobId, e).ref, ...extra, askId: id }); };   // ONE line an entry, the card's one askId
     const over = (code) => { const keys = keysOf(q); settle(q, 'ask-over'); lines('over'); return named(code, keys ? { key: keys } : {}); };
     if (!job && jm && typeof jm.lockHeldWords === 'function' && jm.lockHeldWords()) return { ok: false, code: 'records-unread', words: jm.lockHeldWords() };   // B-f276 (s1126, r5017): the lock HELD — the engine could not look for the job: the hold by name, the card stays open, nothing settled or written
     // B-f276 family unit 2 (the census's J2): jobs.json HELD — its memory is EMPTY because it is unread, never «the job is over»: the
@@ -570,8 +571,10 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
       if (!next) { const label = entryLabelOf(refOf(q.jobId, e).entry); return { ok: false, code: 'too_many_jobs', words: VJ.fullRowWords(label), entry: label }; }
       plan.push({ e, row0, next });
     }
+    // B-574d: the job starts on an approval that is ON DISK (grants-store.js landing): the re-judge, the card's close and the answer come behind the landing; not on disk ⇒ the store took it back, the card stays open to press again
+    if (answering.has(id)) return named('ask_settled');   // a second press while the first one's rows are on their way
     answering.add(id);   // the ONE re-judge after the writes starts the job synchronously: its start closes the job's OTHER cards, never this one
-    try {
+    const rev0 = q.rev, put = () => {
       const done = [];
       for (const x of plan) {
         if (x.next.same) continue;
@@ -585,13 +588,19 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
         }
         done.push(x);
       }
-      if (done.length) for (const fn of changeFns) { try { fn('vault-approved'); } catch (e) { log(`[vault-job] ${q.jobId}: the re-judge after its approval failed (${(e && e.message) || e})`); } }
-      settle(q, 'allowed', fact);
-    } finally { answering.delete(id); }
-    lines('allow', { conv: convOf(q), by: who });
-    // what the press did, said (the adversarial read: «starts» for a job whose start was refused): the job's state after the
-    // row's change — running, still waiting (another entry's approval, the unlock) or refused at its start (its card says why)
-    return { ok: true, outcome: 'allowed', job: q.jobId, state: String(job.state || ''), waitFor: job.state === 'waiting' ? job.waitFor || null : null };
+      return { ok: true, wrote: done.length > 0 };
+    };
+    const then = ({ wrote }) => {
+      if (wrote) for (const fn of changeFns) { try { fn('vault-approved'); } catch (e) { log(`[vault-job] ${q.jobId}: the re-judge after its approval failed (${(e && e.message) || e})`); } }
+      if (q.rev === rev0) settle(q, 'allowed', fact);   // (drawn again meanwhile: it asks for what this press did not show, and stays open)
+      lines('allow', { conv: convOf(q), by: who });
+      // what the press did, said (the adversarial read: «starts» for a job whose start was refused): the job's state after the
+      // row's change — running, still waiting (another entry's approval, the unlock) or refused at its start (its card says why)
+      return { ok: true, outcome: 'allowed', job: q.jobId, state: String(job.state || ''), waitFor: job.state === 'waiting' ? job.waitFor || null : null };
+    };
+    let out = null;
+    try { out = landing(g, put, then); } finally { if (!(out && typeof out.then === 'function')) answering.delete(id); }
+    return out && typeof out.then === 'function' ? out.finally(() => answering.delete(id)) : out;
   }
 
   /** the job removed or stopped (the engine): its open cards close `ask-over` — a later start asks again */
@@ -755,8 +764,8 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     const id = String(entry || '');
     const row = rowsFor(id)[0] || null;
     const jobs = [...new Set((Array.isArray(row && row.to) ? row.to : []).flatMap((m) => (m && Array.isArray(m.jobs) ? m.jobs.map(String) : [])))];
-    if (!row) return { ok: true, jobs };
     const g = store();
+    if (!row) { g?.asItStands?.(VJ.DOOR, id); return { ok: true, jobs }; }   // (B-574d: as above, its going may be on its way yet)
     if (!g || typeof g.remove !== 'function') return named('not_written');
     let w = null;
     try { w = narrow(() => g.remove(VJ.DOOR, id, String(by || 'user').slice(0, 40))); } catch (e) { w = { ok: false, code: 'not_written', error: (e && e.message) || 'write failed' }; }
@@ -812,8 +821,8 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     if (!ids.length || !g || typeof g.rowsOfDoor !== 'function') return 0;
     let rows = [];
     try { rows = g.rowsOfDoor(VJ.DOOR) || []; } catch { rows = []; }
-    // every row the ids leave, in ONE landed write (the second adversarial read: one write per row per id was a storm of
-    // synchronous grants.json writes for a clear of many jobs)
+    // every row the ids leave, in ONE write (the second adversarial read: one write per row per id was a storm of
+    // grants.json writes for a clear of many jobs)
     const changes = [];
     for (const row of rows) {
       let cur = row, changed = false;

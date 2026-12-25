@@ -2300,7 +2300,17 @@ export function usageDoorWords(code) {
   if (code === 'refresh-no-reader') return t('Usage could not be read — nothing was started.');
   return null;
 }
+/** B-574d (主开发 r17398): A CHANGE OF WHO MAY USE WHAT THAT DID NOT REACH THE DISK (src/server/grants-store.js answerAfterLanding) — which half of it stands: what was
+ *  taken away does, and is written by itself; what was given does not. → the sentence, or null */
+export function grantHalfWords(half) {
+  if (half === 'given') return t('Not saved: the storage did not write it (it is slow or failing). What you allowed is not allowed. Try again.');
+  if (half === 'taken') return t('Done here, but not on disk yet: the storage did not write it (it is slow or failing). It stays in effect and is written when the storage can. If VibeSpace restarts before then, it is undone.');
+  if (half === 'both') return t('Only half of it holds: the storage did not write it (it is slow or failing). What you took away stays taken away and is written when the storage can (a restart of VibeSpace before then undoes that). What you allowed is not allowed: try that part again.');
+  return null;
+}
 function refusalWords(body) {
+  const gw = body && typeof body === 'object' && body.code === 'not_written' ? grantHalfWords(body.grantHalf) : null;
+  if (gw) return { ...body, said: body.error, error: gw };
   if (body && typeof body === 'object' && body.code === 'store_unread') return { ...body, said: body.error, error: storeHeldWords(body.held) };   // B-225b: a held store, in the page's words
   if (body && typeof body === 'object' && body.code === 'store_unsaved') return { ...body, said: body.error, error: storeRestoreUnsavedWords(body.unsaved && body.unsaved.code) };   // B-225b's second half: a restore whose write the storage refused
   if (body && typeof body === 'object' && body.code === 'store_appeared') return { ...body, said: body.error, error: t('A saved file appeared since VibeSpace started — it was read and kept; this change was not made. Make it again.') };

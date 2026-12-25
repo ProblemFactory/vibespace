@@ -540,7 +540,7 @@ console.log('the stand-ins answer in the real shape, both ways (主开发 r7813 
 {
   const TW = [
     { what: 'keeper.leasesFor (the lease the attach made)', file: 'src/browser-profiles.js', at: 'function decideAttach({ profile, leases,', answer: leaseOf('bp-0000b001', 'bk-5eed0001', 'pl-0a1b2c3d'), required: ['profileId', 'browserKey', 'sessionId', 'targetId', 'since', 'input', 'viewers', 'carrierLostAt', 'peer'] },
-    { what: 'grants.setMany', file: 'src/server/grants-store.js', at: "  api.setMany = (list, by = 'user') => {", answer: setManyAnswer(), required: ['ok', 'changed'] },
+    { what: 'grants.setMany', file: 'src/server/grants-store.js', at: "  function many(list, by, { carried = false } = {}) {", answer: setManyAnswer(), required: ['ok', 'changed'] },
     { what: 'engine.end', file: 'src/server/peer-link-engine.js', at: '  function end(id) {', answer: endAnswer(), required: ['ok', 'holders', 'name', 'landed'] },
   ];
   const p = standInTwins(REPO, TW);

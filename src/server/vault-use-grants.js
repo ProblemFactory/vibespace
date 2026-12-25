@@ -140,6 +140,12 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   const MARKS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   let marksStarted = false, tornLift = null;
   let undecided = new Set();            // resources whose generation is unknown (torn marks)
+  // B-574d (主开发 r17625): WHAT THE SIDECAR HAS, beside what memory has (genByRes, undecided). The grants file is written off the loop: a generation moves in memory with the row it was made for, and goes into the
+  // sidecar as that row LANDS, for the rows in the bytes that landed alone. Written ahead of the row, a hub that ends in between would find every member at a generation that is not its row's, drop them all and
+  // file a false «could not be trusted». Behind it, between the row's landing and the sidecar's write, the same is left, as before: it fails closed, with that notice, and a Save decides it
+  let onFile = { res: Object.create(null), undecided: new Set() };
+  const due = new Map();                // …and what it is owed: a row on disk whose generation is not in it yet (resource → { gen, undecided })
+  let dueAgain = 0;                     // …written at the next look while the vault is open, and where the disk refused it at the first one after this moment
   let undecidedAside = null;            // r3104: WHERE the torn marks' bytes are kept (the hold's copy, by base name) — said beside each undecided row
   const marksHold = MARK_FILE ? HOLD.create({
     file: MARK_FILE, valid: MARKS_SHAPE, code: 'vault_use_marks_unread', aside: (mk) => `${MARK_FILE}.corrupt-${mk}`,
@@ -163,17 +169,20 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     const g = Number(raw.gen) || 0;
     const macOk = (label, body, got) => { let want = null; try { want = vault.macOf(label, body); } catch { want = null; } const h = typeof got === 'string' && /^[0-9a-f]{64}$/.test(got) ? got : null; return !!(want && h && crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(want, 'hex'))); };
     if (!(g >= markGen && macOk(GEN_LABEL, genBody(g, res), raw.mark))) return false;
-    genSeq = Math.max(genSeq, g); markGen = g; genByRes = Object.assign(Object.create(null), res);
+    // (the file is read again at each look; what memory has and the file has not yet, stays: it goes there as its row lands)
+    const ahead = [...new Set([...Object.keys(genByRes), ...Object.keys(onFile.res)])].filter((k) => genByRes[k] !== onFile.res[k]).map((k) => [k, genByRes[k]]), decided = [...onFile.undecided].filter((k) => !undecided.has(k)), waitsAgain = [...undecided].filter((k) => !onFile.undecided.has(k));
+    genSeq = Math.max(genSeq, g); markGen = g; genByRes = Object.assign(Object.create(null), res); for (const [k, v] of ahead) if (v === undefined) delete genByRes[k]; else genByRes[k] = v;
     const undOk = und.length && macOk(UND_LABEL, undecidedBody(g, und, asideRead), raw.undecidedMark);
     undecided = undOk ? new Set(und) : new Set(); undecidedAside = undOk ? asideRead : null;   // r3130 MUST 1: only under its OWN mark
+    onFile = { res: Object.assign(Object.create(null), res), undecided: new Set(undecided) }; for (const k of decided) undecided.delete(k); for (const k of waitsAgain) undecided.add(k);
     return true;
   };
   /** torn marks say nothing of the rows that exist: each whose members do not all verify at generation 0 is UNDECIDED, written under the mark */
   const settleSilence = (why) => {
     let rows = [];
-    try { rows = store().rowsOfDoor(U.DOOR).filter((r) => r && okId(r.resource) && (r.to || []).length && !(String(r.resource) in genByRes) && (r.to || []).some((e) => !verifyMember(r.resource, e, exceptCanon(r.except), 0))).map((r) => String(r.resource)); } catch { rows = []; }
+    try { rows = store().rowsOfDoor(U.DOOR).filter((r) => r && okId(r.resource) && Array.isArray(r.to) && r.to.length && !(String(r.resource) in genByRes) && (r.to || []).some((e) => !verifyMember(r.resource, e, exceptCanon(r.except), 0))).map((r) => String(r.resource)); } catch { rows = []; }
     if (!rows.length) return;
-    for (const id of rows) undecided.add(id);
+    for (const id of rows) { undecided.add(id); onFile.undecided.add(id); }
     log(`[vault-use] vault-use-marks.json ${why}: ${rows.length} row(s) of «used with no card by» grants wait UNDECIDED — kept, unverified (a run asks its card), never rewritten by a machine write — until the owner saves each row again`);
     saveGen();
   };
@@ -191,16 +200,26 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
       applyMarks(raw);   // a mark that does not verify changes nothing (an unverifiable sidecar never lowers a generation — fail closed)
       return;
     }
-    genLoaded = true;
+    genLoaded = true; if (due.size && now() >= dueAgain) { saveGen(); return; }
     if (read.error) return;   // read once in this life: memory holds the generations (a later failed read never lowers them)
     let raw = null; try { raw = JSON.parse(read.text); } catch { return; }
     applyMarks(raw);
   };
-  const saveGen = () => { if (!MARK_FILE || !marksHold.writable('a vault-use generation')) return; try { const body = genBody(genSeq, genByRes); const mark = vault.macOf(GEN_LABEL, body); if (!mark) return; const doc = { ...JSON.parse(body), mark }; if (undecided.size) { const umark = vault.macOf(UND_LABEL, undecidedBody(genSeq, undecided, undecidedAside)); if (!umark) return; doc.undecided = [...undecided].sort(); if (undecidedAside) doc.aside = String(undecidedAside); doc.undecidedMark = umark; } writeJsonAtomic(MARK_FILE, doc); markGen = genSeq; } catch (e) { log(`[vault-use] the mark generation could not be written (${(e && (e.code || e.name)) || 'error'})`); } };
-  // lane vault-use-grants round 5 (MINOR, item 6): the generation moves in TWO steps — `nextGen` computes the generation a
-  // write WILL take (it does NOT persist), and `commitGen` records it only AFTER the grants write landed. r4 bumped+persisted
-  // BEFORE the write, so a refused 257th member (too_many) or a failed grants.json write invalidated every existing member of
-  // the entry (their macs were made at the old generation, which no longer verified) ⇒ a false «forged» alarm.
+  /** the sidecar with these numbers, marked now (null: the vault is locked). One is made AS A GENERATION MOVES too (`signAhead`: all that memory has then), for the vault may be locked by the time that row lands: its file goes
+   *  behind it all the same. Without it a hub that ends before the next unlock would leave the row ahead of its number, every member of it dropped and a forgery told of */
+  const textOf = (res, und) => JSON.stringify([genBody(0, res), [...und].sort()]);
+  const signed = (res, und) => {
+    const body = genBody(genSeq, res); const mark = vault.macOf(GEN_LABEL, body); if (!mark) return null; const doc = { ...JSON.parse(body), mark };
+    if (und.size) { const umark = vault.macOf(UND_LABEL, undecidedBody(genSeq, und, undecidedAside)); if (!umark) return null; doc.undecided = [...und].sort(); if (undecidedAside) doc.aside = String(undecidedAside); doc.undecidedMark = umark; }
+    return { gen: genSeq, text: textOf(res, und), doc };
+  };
+  const AHEAD_MAX = 32; let ahead = [];
+  const signAhead = () => { if (!MARK_FILE) return; let d = null; try { d = signed(genByRes, undecided); } catch { } if (d) ahead = [...ahead.slice(1 - AHEAD_MAX), d]; };
+  const saveGen = () => { if (!MARK_FILE || !marksHold.writable('a vault-use generation')) return; try { const res = Object.assign(Object.create(null), onFile.res), und = new Set(onFile.undecided); for (const [k, d] of due) { if (d.gen) res[k] = d.gen; else delete res[k]; if (d.undecided) und.add(k); else und.delete(k); } dueAgain = 0; const text = textOf(res, und), s = ahead.find((x) => x.text === text && x.gen > markGen) || signed(res, und); if (!s) return; writeJsonAtomic(MARK_FILE, s.doc); markGen = s.gen; ahead = ahead.filter((x) => x.gen > markGen); onFile = { res, undecided: und }; due.clear(); } catch (e) { dueAgain = now() + 5000; log(`[vault-use] the mark generation could not be written (${(e && (e.code || e.name)) || 'error'})`); } };
+  // lane vault-use-grants round 5 (MINOR, item 6): the generation moves in STEPS — `nextGen` computes the generation a
+  // write WILL take (it does NOT persist), `commitGen` records it in memory only once the grants store TOOK the write (r4 bumped+persisted
+  // BEFORE it, so a refused 257th member (too_many) invalidated every existing member of the entry: their macs were made at the old
+  // generation, which no longer verified ⇒ a false «forged» alarm), and B-574d: `landedMarks` writes it down as that row's bytes are on disk.
   const nextGen = () => { loadGen(); if (marksHeld()) return null; return Math.max(genSeq, markGen) + 1; };   // r3002 (a): null while the marks are held (the callers refuse first: marksRefused)
   /** r3002 (a): a write refused BEFORE the grants store is touched — the marks held (every write), or this row UNDECIDED and the
    *  write not the owner's own decision (only a whole Save — setRow — and an entry's drop decide) → a named refusal | null */
@@ -218,7 +237,33 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   const revNow = (id) => Number(genByRes[String(id)]) || 0;
   const revOf = (id) => { loadGen(); return revNow(id); };
   const revSeen = (id) => { if (!genLoaded) loadGen(); return revNow(id); };
-  const commitGen = (id, gen) => { const g = Number(gen) || 0; genSeq = Math.max(genSeq, g); genByRes[String(id)] = g; undecided.delete(String(id)); staleNoted.delete(String(id)); saveGen(); return g; };   // a fresh owner write clears the stale notice for this resource
+  /** `w` = the grants store's answer to that write: one that changed no byte of a row that is on the disk has no landing of its own (and one of a store that has no word for a landing had it already); of a row that is
+   *  still on its way (`waits`) it goes with that one */
+  const commitGen = (id, gen, w = null) => { const g = Number(gen) || 0; genSeq = Math.max(genSeq, g); genByRes[String(id)] = g; undecided.delete(String(id)); staleNoted.delete(String(id)); if (!tiedTo || !w || (w.changed === false && !w.waits)) landedMarks([{ resource: String(id), note: { gen: g } }]); else signAhead(); return g; };   // a fresh owner write clears the stale notice for this resource
+  /** these rows are on disk, each made at its `note.gen`: the sidecar says so, once for all of them */
+  const landedMarks = (list) => {
+    for (const { resource, note } of list) if (note) { due.set(resource, { gen: note.gen || 0, undecided: !!note.undecided }); genSeq = Math.max(genSeq, note.gen || 0); }
+    for (const [k, d] of [...due]) if ((onFile.res[k] || 0) === d.gen && onFile.undecided.has(k) === d.undecided) due.delete(k);   // (the sidecar says so already: a row that went back to what the disk has)
+    if (due.size) { if (genSeq <= markGen) genSeq = markGen + 1; saveGen(); }   // (two of them never have one number: the earlier could be laid back over the later)
+  };
+  /** the number of the row as the disk has it (`due`: that row landed, and the sidecar was not written yet), and whether nobody has decided it */
+  const fileHas = (id) => due.get(id) || { gen: onFile.res[id] || 0, undecided: onFile.undecided.has(id) };
+  /** a write of row `id` did not reach the disk, and the row is the disk's again, with its marks: so is its generation → the note it goes to the disk with (the bytes that were on their way may land after
+   *  all, and the sidecar follow them: the write behind them brings it back, by a document that is signed here, for the vault may be locked by then) */
+  const backToFile = (id) => { const d = fileHas(id); if (d.gen) genByRes[id] = d.gen; else delete genByRes[id]; if (d.undecided) undecided.add(id); genSeq = Math.max(genSeq, markGen) + 1; signAhead(); said(); return { ...d, back: true }; };
+  /** a row by its members whose mark holds, by memory's numbers or by the ones the disk has (grants-store `vouched`): what is not among them gave nobody anything. Of a row that nobody has decided that is known while the
+   *  vault is locked too */
+  const vouched = (id, row, disk = false) => {
+    const open = unlocked(); if (open) loadGen();
+    const d = disk ? fileHas(id) : { gen: revNow(id), undecided: undecided.has(id) }, xc = exceptCanon(row.except);
+    if (!d.undecided && (!open || marksHeld())) return undefined;
+    const to = d.undecided || !Array.isArray(row.to) ? [] : row.to.filter((e) => verifyMember(id, e, xc, d.gen)); return to.length || xc.length ? { ...row, to } : null;
+  };
+  /** …and one that is narrower than both (GM.narrower) is marked anew → { row, note } | null while the vault is locked or its marks are held (the store then keeps no member in it) */
+  const markAnew = (id, row) => { if (!unlocked()) return null; const gen = nextGen(); if (gen === null) return null; const to = stamp(id, row.to, row.except, gen); if (!to.every((e) => e.mac)) return null; commitGen(id, gen, { changed: true }); said(); return { row: { ...row, to }, note: { gen } }; };
+  /** the store every write goes to, told once how a row of this door is marked (grants-store marksOf) */
+  let tiedTo = null;
+  const writing = () => { const g = store(); if (g !== tiedTo) { tiedTo = null; if (typeof g.marksOf === 'function') { g.marksOf(U.DOOR, { entry: U.meetMember, says: U.saysMember, mark: markAnew, back: backToFile, lost: (id) => fileHas(id).undecided, vouched, landed: landedMarks }); tiedTo = g; } } return g; };
 
   // lane vault-standing-request: a member's COMMANDS and its SOURCE (+ its `at`) are under the mac too — appended ONLY when the
   // member has them, so every member written before keeps the very canon (and mac) it was stamped with.
@@ -244,8 +289,8 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     if (marksHeld()) return { ...row, to: [], unverifiedMarks: 'marks_unread' };
     if (undecided.has(String(row.resource))) return { ...row, to: [], unverifiedMarks: 'marks_undecided' };
     const xc = exceptCanon(row.except), gen = genByRes[row.resource] || 0;
-    const to = (row.to || []).filter((e) => verifyMember(row.resource, e, xc, gen));
-    if ((row.to || []).length && to.length < (row.to || []).length && typeof onStale === 'function' && !staleNoted.has(row.resource)) { staleNoted.add(row.resource); try { onStale(row.resource); } catch { } }   // a member dropped (forged / `except` widened / an older row replayed) ⇒ name it ONCE (round 4 item 4)
+    const lies = Array.isArray(row.to) ? row.to : [], to = lies.filter((e) => verifyMember(row.resource, e, xc, gen));   // (a `to` that is no list: this release cannot read the row, and it lets nobody in)
+    if (to.length < lies.length && typeof onStale === 'function' && !staleNoted.has(row.resource)) { staleNoted.add(row.resource); try { onStale(row.resource); } catch { } }   // a member dropped (forged / `except` widened / an older row replayed) ⇒ name it ONCE (round 4 item 4)
     return { ...row, to };
   };
   const verifiedRows = (rows) => (Array.isArray(rows) ? rows.map(verifiedRow) : []);
@@ -346,10 +391,10 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     // here (`windowsGone`), so the door tells the press's record as both ✕ roads do
     const keptW = new Set(rowTo.filter((e) => U.scopesOf(e).some((s) => s.kind === 'window' && s.until > t0)).map((e) => GM.principalKey(e)));
     const windowsGone = [...heldW].flatMap(([pk, ws]) => (keptW.has(pk) ? [] : ws.filter((h) => h.until > t0).map((h) => ({ principal: pk, until: h.until }))));
-    const g = store();
+    const g = writing();
     const gen = nextGen();
-    const w = rowTo.length || v.row.except.length ? g.set(U.DOOR, String(id), { to: stamp(id, rowTo, v.row.except, gen), except: v.row.except, removeExcept: [...named0] }, by) : g.remove(U.DOOR, String(id), by);   // lane held-except-doors: the ONE writer hears the names this Save gave (THE SEAM: it refuses an unnamed drop too)
-    const lost = undecided.has(String(id)); if (w && w.ok) { commitGen(id, gen); if (lost) g.payLeftOut?.(); }   // row B-0848: what was owed to a next conversation while this row handed nothing out is written in the act that decides it
+    const w = rowTo.length || v.row.except.length ? g.set(U.DOOR, String(id), { to: stamp(id, rowTo, v.row.except, gen), except: v.row.except, removeExcept: [...named0] }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });   // lane held-except-doors: the ONE writer hears the names this Save gave (THE SEAM: it refuses an unnamed drop too)
+    const lost = undecided.has(String(id)); if (w && w.ok) { commitGen(id, gen, w); if (lost) g.payLeftOut?.(); }   // row B-0848: what was owed to a next conversation while this row handed nothing out is written in the act that decides it
     return landed(w, { id: String(id), members: v.row.to.length, ...(windowsGone.length ? { windowsGone } : {}), ...(swept.length ? { swept } : {}), ...(w && w.ok ? { use: landedUse(id) } : {}) });   // r11 (MINOR 3): the row as it landed
   }
   /** ONE member added or widened (the card's «Always», the request default, the carry, an agent's standing request the owner
@@ -363,10 +408,10 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     if (!plan.ok) return named(plan.code);
     const v = rowRules(id, { to: plan.to, except: plan.except }, { was, legacy: legacy && by === 'migration' });   // round 5 (MINOR): validate the plan BEFORE any generation move (a bad plan never bumps the gen); r2 (MAJOR 1): the SAME rules the owner's Save reads; r3: judged on what THIS write brings
     if (!v.ok) return v;
-    const g = store();
+    const g = writing();
     const gen = nextGen();
-    const w = g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except, removeExcept: [GM.principalKey(GM.bareOf(principal))] }, by);   // lane held-except-doors: a member added by name is no longer left out — named
-    if (w && w.ok) commitGen(id, gen);
+    const w = g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except, removeExcept: [GM.principalKey(GM.bareOf(principal))] }, by, { note: { gen } });   // lane held-except-doors: a member added by name is no longer left out — named
+    if (w && w.ok) commitGen(id, gen, w);
     return landed(w, { id: String(id), grant: U.grantIdOf(String(id), GM.principalKey(GM.bareOf(principal))), widened: plan.widened, added: plan.added, changes: plan.changes });
   }
   /** r2 (MAJOR 1): THE QUESTION BEFORE A STANDING REQUEST'S CARD — would addMember write this member? (the plan + the row
@@ -399,25 +444,27 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     { const refused = marksRefused(id); if (refused) return refused; }   // r3002 (a): the marks held / this row undecided — refused before the grants store is touched
     const row = snap && snap.row ? snap.row : null;
     const to = row && Array.isArray(row.to) ? row.to : [], except = row && Array.isArray(row.except) ? row.except : [];
-    const g = store();
+    const g = writing();
     const gen = nextGen();
-    const w = to.length || except.length ? g.set(U.DOOR, String(id), { to: stamp(id, to, except, gen), except, removeExcept: ((rowOf(id) || {}).except || []) }, by) : rowOf(id) ? g.remove(U.DOOR, String(id), by) : { ok: true };   // lane held-except-doors: the restore replaces the row whole — it names what it replaces
-    if (w && w.ok) commitGen(id, gen);
+    const w = to.length || except.length ? g.set(U.DOOR, String(id), { to: stamp(id, to, except, gen), except, removeExcept: ((rowOf(id) || {}).except || []) }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });   // lane held-except-doors: the restore replaces the row whole — it names what it replaces
+    if (w && w.ok) commitGen(id, gen, w);
     return landed(w, { restored: true });
   }
+  /** nothing of it is left in memory: the row that says so may be on its way to the disk yet, and whoever asks hears of that (B-574d) */
+  const goneHere = (id, extra = {}) => { const g = store(); g.asItStands?.(U.DOOR, String(id)); return { ok: true, removed: false, ...extra }; };
   /** ONE member out (a click: a narrowing). */
   function revoke(id, principalKey, { by = 'user' } = {}) {
     if (!okId(id)) return named('bad_resource');
     if (!unlocked()) return named('vault_locked');
     { const refused = marksRefused(id); if (refused) return refused; }   // r3002 (a): the marks held / this row undecided — refused before the grants store is touched
     const was = verifiedRow(rowOf(id));
-    if (!was) return { ok: true, removed: false };
+    if (!was) return goneHere(id);
     const plan = U.withoutMember(was, principalKey, { now: now() });   // r8: the row's ended windows pruned with it
     if (!plan.ok) return named(plan.code);
-    const g = store();
+    const g = writing();
     const gen = nextGen();
-    const w = plan.to.length || plan.except.length ? g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except }, by) : g.remove(U.DOOR, String(id), by);
-    if (w && w.ok) commitGen(id, gen);
+    const w = plan.to.length || plan.except.length ? g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });
+    if (w && w.ok) commitGen(id, gen, w);
     return landed(w, { removed: plan.removed, window: plan.window });   // r8: the end of the live window it took (the door tells its record)
   }
   /** r8 (the r7 acceptance MINOR 4 — «nothing ends just the window early»): ONE member's WINDOW out (its chip's ✕, a click: a
@@ -428,14 +475,14 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     if (!unlocked()) return named('vault_locked');
     { const refused = marksRefused(id); if (refused) return refused; }   // r3002 (a): the marks held / this row undecided — refused before the grants store is touched
     const was = verifiedRow(rowOf(id));
-    if (!was) return { ok: true, removed: false, until: null };
+    if (!was) return goneHere(id, { until: null });
     const plan = U.withoutWindow(was, principalKey, { now: now() });
     if (!plan.ok) return named(plan.code);
-    if (!plan.removed) return { ok: true, removed: false, until: null };
-    const g = store();
+    if (!plan.removed) return goneHere(id, { until: null });
+    const g = writing();
     const gen = nextGen();
-    const w = plan.to.length || plan.except.length ? g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except }, by) : g.remove(U.DOOR, String(id), by);
-    if (w && w.ok) commitGen(id, gen);
+    const w = plan.to.length || plan.except.length ? g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });
+    if (w && w.ok) commitGen(id, gen, w);
     return landed(w, { removed: true, until: plan.until, memberGone: plan.memberGone, grant: U.grantIdOf(String(id), String(principalKey || '')) });
   }
   /** r8 (the r7 acceptance MINOR 5): THE HOUR-END PRUNE (the run door arms it at a window's end): the row's ENDED windows out —
@@ -450,10 +497,10 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     const sw = U.withoutEndedWindows(was.to || [], now());
     if (!sw.swept.length) return { ok: true, swept: 0 };
     const except = was.except || [];   // r9 (MAJOR A): the 除了 list is never pruned with the last window — an except-only row is kept
-    const g = store();
+    const g = writing();
     const gen = nextGen();
-    const w = sw.to.length || except.length ? g.set(U.DOOR, String(id), { to: stamp(id, sw.to, except, gen), except }, by) : g.remove(U.DOOR, String(id), by);
-    if (w && w.ok) commitGen(id, gen);
+    const w = sw.to.length || except.length ? g.set(U.DOOR, String(id), { to: stamp(id, sw.to, except, gen), except }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });
+    if (w && w.ok) commitGen(id, gen, w);
     return landed(w, { swept: sw.swept.length });
   }
   /** row B-0848 (主开发 r17371): THE 除了 LIST WITH ONE NAME MORE, as the grants store hands it (grants-store leaveOutAlong: a conversation this
@@ -464,8 +511,8 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     if (!unlocked()) return named('vault_locked');
     { const refused = marksRefused(id); if (refused) return refused; }
     const was = verifiedRow(rowOf(id)); if (!was) return { ok: true };
-    const gen = nextGen(), w = store().set(U.DOOR, String(id), { to: stamp(id, was.to || [], except, gen), except }, by);
-    if (w && w.ok) commitGen(id, gen);
+    const g = writing(), gen = nextGen(), w = g.set(U.DOOR, String(id), { to: stamp(id, was.to || [], except, gen), except }, by, { note: { gen } });
+    if (w && w.ok) commitGen(id, gen, w);
     return landed(w);
   }
   /** r8: the end of the LIVE window `principalKey` holds on entry `id` (a verified member) — null when none. */
@@ -477,13 +524,14 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   }
   /** The entry is gone: its row goes too. */
   function drop(id, { by = 'user' } = {}) {
-    if (!okId(id) || !rowOf(id)) return { ok: true, removed: false };
+    if (!okId(id)) return { ok: true, removed: false };
+    if (!rowOf(id)) return goneHere(id);
     if (!unlocked()) return named('vault_locked');
     { const refused = marksRefused(id, { decides: true }); if (refused) return refused; }   // r3002 (a): the marks held / this row undecided — refused before the grants store is touched
-    const g = store();
+    const g = writing();
     const gen = nextGen();
-    const w = g.remove(U.DOOR, String(id), by);
-    if (w && w.ok) commitGen(id, gen);   // a dropped row cannot be replayed back: the generation moves on — but only once the removal landed
+    const w = g.remove(U.DOOR, String(id), by, { note: { gen } });
+    if (w && w.ok) commitGen(id, gen, w);   // a dropped row cannot be replayed back: the generation moves on — but only once the removal landed
     return landed(w, { removed: true });
   }
   /** THE CARRY: data/vault-run.json's «always» rows (read by the run door, its mark verified) → members, through the ONE
@@ -520,10 +568,10 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
       if (!plan.healed.length) continue;
       const v = rowRules(id, { to: plan.to, except: plan.except }, { was });
       if (!v.ok) { failed++; log(`[vault-use] a legacy wildcard could not be given its tool (${id}: ${v.code})`); continue; }
-      const g = store();
+      const g = writing();
       const gen = nextGen();
-      const w = g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except }, by);
-      if (w && w.ok) { commitGen(id, gen); for (const h of plan.healed) healed.push({ resource: String(id), ...h }); } else { failed++; log(`[vault-use] a legacy wildcard could not be given its tool (${id}: ${(w && w.code) || 'not_written'})`); }
+      const w = g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except }, by, { note: { gen } });
+      if (w && w.ok) { commitGen(id, gen, w); for (const h of plan.healed) healed.push({ resource: String(id), ...h }); } else { failed++; log(`[vault-use] a legacy wildcard could not be given its tool (${id}: ${(w && w.code) || 'not_written'})`); }
     }
     if (healed.length) said();
     return { ok: true, healed, legacy, failed };
@@ -588,7 +636,8 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   }
   /** r3104 (a): the hold's words while the marks are held (a second road's lookup — the agent's list — says it), else null */
   const marksUnread = () => { if (!unlocked()) return null; loadGen(); return marksHeld() ? marksHold.words() : null; };
-  return { _marksHold: marksHold, marksUnread, undecidedFor, rowsOf, verdictFor, heldBy, mayUseFor, setRow, addMember, judgeMember, snapshotRow, restoreRow, revoke, revokeWindow, pruneWindows, leaveOutMore, windowOf, drop, carry, carryWildcards, publicFor, statusOf: (code) => STATUS[code] || 400, words: (code) => WORDS[code] || code };
+  try { writing(); } catch { }   // a row of this door may change before the first write here (a Task Group that is deleted), and fail
+  return { landing: (fn, then) => GS.landing(store(), fn, then), _marksHold: marksHold, marksUnread, undecidedFor, rowsOf, verdictFor, heldBy, mayUseFor, setRow, addMember, judgeMember, snapshotRow, restoreRow, revoke, revokeWindow, pruneWindows, leaveOutMore, windowOf, drop, carry, carryWildcards, publicFor, statusOf: (code) => STATUS[code] || 400, words: (code) => WORDS[code] || code };
 }
 
 module.exports = { create, widens, STATUS, WORDS };

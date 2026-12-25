@@ -206,6 +206,7 @@ registerWebdav(app, { tokens: mountTokens });
 const jsonBody = express.json({ limit: '50mb' }), OWN_BODY_RE = /^\/(?:proxy\/|sealed\/|svc\/|hook\/|api\/channels\/webhook\/[^/]+\/pair$|api\/feedback\/forward$|api\/peer-link\/(?:pair|ask)$|api\/frontend\/pair$|api\/frontend\/v1\/[a-z]{2,16}(?:\.[a-z]{2,16})?$)/; // lane feedback-forward: the hub's forward door reads ≤ 64 KB AFTER its token
 app.use((req, res, next) => (OWN_BODY_RE.test(req.path) || (persistenceRouter.ownsBody && persistenceRouter.ownsBody(req.path)) ? next() : jsonBody(req, res, next)));   // lane sidebar-echo-order r13 (law C): the ops door reads its own body — skipped here by its parser's OWN match (the router's), never a second expression
 app.use((req, res, next) => require('./src/server/window-standing.js').current().gate(req, res, next));   // row B-0848: THE ONE GATE — a terminal whose program runs a conversation that is not its own has none of our tools, by its token (header or body: behind the body's reader), whichever path is asked
+app.use('/api', require('./src/server/grants-store.js').answerAfterLanding); // B-574d (主开发 r17398): the reply of a request that changed who may use what goes out behind the landing of data/grants.json, or says «not saved» and which half stands
 
 app.get('/xterm.css', (req, res) => {
   res.sendFile(path.join(__dirname, 'node_modules/@xterm/xterm/css/xterm.css'));

@@ -37,6 +37,7 @@ function writeJsonAtomic(file, obj, say) {
 }
 const SR = require('../store-read.js');   // B-f276 (lane hub-loop-stalls, r4719): browser-login-reminders.json under the store-read law…
 const HOLD = require('../store-read-hold.js');   // …and its hold: a ledger that could not be read is HELD, never «nobody reminded yet»
+const { landing } = require('./grants-store.js');   // B-574d: a step behind the grants' landing
 const SB = require('./stored-by.js');   // row B-f2ad: whose a login an agent stored is, by what its conversation is called now
 
 const CARDS_MAX = 4;
@@ -1022,6 +1023,9 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     return { ok: true, name: n, origin: o, user };
   }
 
+  /** B-574d: THE ROWS FIRST means off the DISK first: a name signs in again under the very words of one that went, so the entry (or the site) goes behind the landing of its rows
+   *  (`step`; at once where nothing waits for the disk, else a promise). Not on disk: the rows stay taken away, and are written by themselves; the login is as it was, `said` words it */
+  const behindRows = (rows, step, said) => { const word = (w) => (w && w.half ? named('not_written', said) : w), r = landing(store(), rows, step); return r && typeof r.then === 'function' ? r.then(word) : word(r); };
   function drop(name, { who = null } = {}) {
     const p = BL.parseName(name);
     if (!p) return named('not_found', 'no such web login');
@@ -1029,22 +1033,26 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     // refused by name (a later login for one of those pairs must never inherit a row)
     if (vstate() !== 'unlocked') return named('vault_locked', 'the vault is locked — unlock it, then remove the login (its sites\' own grant rows go with it)');
     const ex = open(name);
-    const prevPendingItemId = ex && ex.ok && ex.rec && ex.rec.pending ? ex.rec.pending.itemId : null;
-    // THE ROWS FIRST, each answer read (the store never throws on a failed write): a stop between loses a grant, never leaves one behind
+    // THE ROWS FIRST, each answer read (the store never throws on a refused write): a stop between loses a grant, never leaves one behind
     const own = [`${p.origin}#${p.user}`, ...(ex && ex.ok && ex.rec ? BL.sitesOf(ex.rec).slice(1).map((x) => `${x.origin}#${BL.userOf(x.user)}`) : [])];   // + its added sites' own rows (one login, several sites)
     const gone = [];   // the rows already removed — a refusal after them says so (lost permissions are named)
     const goneWords = () => (gone.length ? `; its grant row${gone.length === 1 ? '' : 's'} ${gone.join(', ')} ${gone.length === 1 ? 'was' : 'were'} removed already` : '');
-    for (const res of own) {
-      let rr = null;
-      try { const g = store(); if (g && g.rowsFor(BL.DOOR, res).length) rr = g.remove(BL.DOOR, res, 'user'); } catch (e) { rr = { ok: false, error: e && e.message }; }
-      if (rr && rr.ok === false) return named(rr.code || 'not_written', `the login's grant row ${res} could not be removed (${rr.error || 'not written'}) — the login was not removed${goneWords()}`);
-      if (rr && rr.ok) gone.push(res);
-    }
-    const r = vault.secretDrop(name);
-    if (r && r.ok === false) return named(r.code || 'not_written', `${r.error || 'not removed'} — the login was not removed${goneWords()}`);
-    resolvePendingItemsForName(name, prevPendingItemId);
-    try { vault.audit?.('vault-web-login-removed', { why: name, by: 'human', who: who ? str(who).slice(0, 40) : null }); } catch { /* */ }
-    return { ok: true, name };
+    return behindRows(() => {
+      for (const res of own) {
+        let rr = null;
+        try { const g = store(); if (g && g.rowsFor(BL.DOOR, res).length) rr = g.remove(BL.DOOR, res, 'user'); } catch (e) { rr = { ok: false, error: e && e.message }; }
+        if (rr && rr.ok === false) return named(rr.code || 'not_written', `the login's grant row ${res} could not be removed (${rr.error || 'not written'}) — the login was not removed${goneWords()}`);
+        if (rr && rr.ok) gone.push(res);
+      }
+      return { ok: true };
+    }, () => {
+      const now0 = open(name), itemId = now0 && now0.ok && now0.rec && now0.rec.pending ? now0.rec.pending.itemId : ex && ex.ok && ex.rec && ex.rec.pending ? ex.rec.pending.itemId : null;
+      const r = vault.secretDrop(name);
+      if (r && r.ok === false) return named(r.code || 'not_written', `${r.error || 'not removed'} — the login was not removed${goneWords()}`);
+      resolvePendingItemsForName(name, itemId);
+      try { vault.audit?.('vault-web-login-removed', { why: name, by: 'human', who: who ? str(who).slice(0, 40) : null }); } catch { /* */ }
+      return { ok: true, name };
+    }, 'the login\'s grant rows are taken away, and not on disk yet (the storage is slow or failing) — the login was not removed: try again');
   }
 
   // ── ONE LOGIN, SEVERAL SITES (lane login-request-card, the owner 2026-11-17; 主开发 20:05Z): the person's add and remove at the
@@ -1102,30 +1110,32 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
   function removeSite(name, site, { who = null } = {}) {
     if (!BL.parseName(name)) return named('not_found', 'no such web login');
     if (vstate() !== 'unlocked') return named('vault_locked', 'the vault is locked — unlock it, then remove the site');
-    const o = open(name);
-    if (!o.ok) return o;
-    if (!o.rec) return named('not_found', 'no such web login');
-    const there = BL.userOnSite(o.rec, BL.originOf(site));
-    const v = BL.removeSiteVerdict(o.rec, site);
-    if (!v.ok) return v;
+    const read = () => { const o = open(name); if (!o.ok) return o; if (!o.rec) return named('not_found', 'no such web login'); const v = BL.removeSiteVerdict(o.rec, site); return v.ok ? { ok: true, v, there: BL.userOnSite(o.rec, BL.originOf(site)) } : v; };
+    const at = read(); if (!at.ok) return at;
+    const { v, there } = at;
     // the site's own row (a merged login's grants named it) goes with the site — a later login holding that pair must not inherit it.
     // The ROW FIRST (主开发 23:01Z (b)): a stop between the two writes then leaves a site without its own row (a grant lost, said),
     // never a row a later login inherits
     const res = `${v.origin}#${BL.userOf(there)}`;
     let rowGone = false;
-    try {
-      const g = store();
-      if (g && g.rowsFor(BL.DOOR, res).length) {
-        // the grants store answers a failed write as {ok:false} (the row put back) — it never throws: read its answer
-        const rr = g.remove(BL.DOOR, res, 'user');
-        if (!rr || rr.ok === false) return named((rr && rr.code) || 'not_written', `the site's own grant row ${res} could not be removed (${(rr && rr.error) || 'not written'}) — nothing was changed`);
-        rowGone = true;
-      }
-    } catch (e) { return named('not_written', `the site's own grant row ${res} could not be removed (${e && e.message}) — nothing was changed`); }
-    const w = writeEntry(name, { ...v.record, rev: v.record.rev + 1 });
-    if (!w.ok) return rowGone ? { ...w, error: `${w.error || w.code} — the site's own grant row ${res} was removed already; the site stays on the login` } : w;
-    try { vault.audit?.('vault-web-login-site-removed', { why: name, site: v.origin, by: 'human', who: who ? str(who).slice(0, 40) : null }); } catch { /* */ }
-    return { ok: true, name, site: v.origin, ...(rowGone ? { grantRemoved: res } : {}) };
+    return behindRows(() => {
+      try {
+        const g = store();
+        if (g && g.rowsFor(BL.DOOR, res).length) {
+          // the grants store answers a refused write as {ok:false} — it never throws: read its answer
+          const rr = g.remove(BL.DOOR, res, 'user');
+          if (!rr || rr.ok === false) return named((rr && rr.code) || 'not_written', `the site's own grant row ${res} could not be removed (${(rr && rr.error) || 'not written'}) — nothing was changed`);
+          rowGone = true;
+        }
+      } catch (e) { return named('not_written', `the site's own grant row ${res} could not be removed (${e && e.message}) — nothing was changed`); }
+      return { ok: true };
+    }, () => {
+      const is = vstate() === 'unlocked' ? read() : named('vault_locked', 'the vault was locked meanwhile — unlock it, then remove the site');   // the login as it is NOW: somebody may have changed it while the row's write was on its way
+      const w = is.ok ? writeEntry(name, { ...is.v.record, rev: is.v.record.rev + 1 }) : is;
+      if (!w.ok) return rowGone ? { ...w, error: `${w.error || w.code} — the site's own grant row ${res} was removed already; the site stays on the login` } : w;
+      try { vault.audit?.('vault-web-login-site-removed', { why: name, site: v.origin, by: 'human', who: who ? str(who).slice(0, 40) : null }); } catch { /* */ }
+      return { ok: true, name, site: v.origin, ...(rowGone ? { grantRemoved: res } : {}) };
+    }, `the site's own grant row ${res} is taken away, and not on disk yet (the storage is slow or failing) — the site stays on the login: try again`);
   }
   /** THE MERGE'S PLAN (主开发 23:01Z, must 2): the verdict, and what it CHANGES — said before the press (mergeWordsFor) and in its answer:
    *  the sites that join, the other's two-step code dropped when both have one (by name), the other login's own conversation that loses
@@ -1217,7 +1227,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     if (!BL.resourceOk(resource)) return named('bad_resource', 'not a web-login grant');
     const g = store();
     const [row] = g.rowsFor(BL.DOOR, resource);
-    if (!row) return { ok: true, removed: false };
+    if (!row) { g.asItStands?.(BL.DOOR, resource); return { ok: true, removed: false }; }   // (B-574d: its going may be on its way to the disk yet: whoever asks hears of that)
     const cur = GM.publicRow(row);
     if (cur.unknown) return named('unknown_shape', cur.why || 'that grant row could not be read');
     const to = (cur.to || []).filter((e) => GM.principalKey(e) !== str(principalKey));

@@ -134,7 +134,9 @@ const PAGE = { cur: null };
 // owned by the page current when it was set; the next page's creation clears every one still pending (a page never receives a
 // request from another leg's dialog).
 const realSetTimeout = globalThis.setTimeout, realClearTimeout = globalThis.clearTimeout, realSetInterval = globalThis.setInterval, realClearInterval = globalThis.clearInterval;
-globalThis.setTimeout = (fn, ms, ...a) => { const P = PAGE.cur; const id = realSetTimeout((...x) => { if (P) P.timers.delete(id); fn(...x); }, ms, ...a); if (P) P.timers.add(id); return id; };
+// (the store writer is the hub's, in this process beside the page: its next step, dropped with a page, would leave every file of the hub unwritten for good — the grants are written by it, B-574d)
+const ofTheWriter = () => /[\\/]store-writer\.js:/.test(String(new Error().stack));
+globalThis.setTimeout = (fn, ms, ...a) => { const P = ofTheWriter() ? null : PAGE.cur; const id = realSetTimeout((...x) => { if (P) P.timers.delete(id); fn(...x); }, ms, ...a); if (P) P.timers.add(id); return id; };
 globalThis.setInterval = (fn, ms, ...a) => { const P = PAGE.cur; const id = realSetInterval(fn, ms, ...a); if (P) P.timers.add(id); return id; };
 const disposePage = (P) => { if (!P) return; for (const id of P.timers) { realClearTimeout(id); realClearInterval(id); } P.timers.clear(); P.gone = true; };
 /** r11: a Save is looked at once IT has settled — every request its page made has answered and the continuations ran (a
@@ -586,9 +588,9 @@ async function engWorld({ ids = ['hxe'], convs = ['ops'] } = {}) {
   const e = ENG.create({ dataDir, env: {}, registry, broadcast: () => { }, log: { log() { }, warn() { }, error() { } }, deliver: { async deliverToConversation() { return { ok: true, lane: 'message' }; }, stashFor() { } }, userTodos, serverSetting: () => undefined, liveSessions: () => E_LIVE, now: () => Date.now() });
   ENGINES.push(e);
   for (const id of ids) await e.pass(id, { force: true });
-  const rows = () => { const f = filesUnder(dataDir, 'grants.json')[0]; return f ? JSON.parse(fs.readFileSync(f, 'utf8')).rows : []; };
+  const rows = () => { GS.forDir(dataDir).landNow(); const f = filesUnder(dataDir, 'grants.json')[0]; return f ? JSON.parse(fs.readFileSync(f, 'utf8')).rows : []; };
   const rowOf = (door, res) => rows().find((r) => r.door === door && r.resource === res) || null;
-  const audit = () => { const f = filesUnder(dataDir, 'grants-audit.jsonl')[0]; return f ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []; };
+  const audit = () => { GS.forDir(dataDir).landNow(); const f = filesUnder(dataDir, 'grants-audit.jsonl')[0]; return f ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []; };
   const at = (A, OPS = convs[0]) => ({ e, A, OPS, todos, view: () => JSON.parse(J(e.adapterView(e.adapterRecords().adapters.find((r) => r.id === A)))), rowOf, audit, ACCT: { kind: 'account' }, OPSC: { kind: 'conversation', convId: OPS }, RA: `account:${A}`, RC: `conversation:${A}/${OPS}` });
   return { e, at };
 }

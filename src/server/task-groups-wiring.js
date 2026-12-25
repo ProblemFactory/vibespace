@@ -224,7 +224,7 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
     const w = waits(true); if (!w) notMoved.push('waiting messages and owed wakes (what conversations are called now is not known yet: they are kept, and follow then)'); else { if (w.messages) n.messages = w.messages; if (w.wakes) n.wakes = w.wakes; }
     try {
       const r = require('./grants-store.js').followConversation(e, { store: grants || require('./grants-store.js').store(), log, verdict: v, forkWaits, change: c && { list: changes, of: c } });
-      n.grantRows = r && Array.isArray(r.moved) ? r.moved.length : 0; if (!r || !r.ok) notMoved.push(`grants (${(r && r.code) || 'error'}${n.grantRows ? ', right in memory' : ''})`);
+      n.grantRows = r && Array.isArray(r.moved) ? r.moved.length : 0; if (!r || !r.ok) notMoved.push(`grants (${(r && r.code) || 'error'})`);
     } catch (err) { notMoved.push(`grants (${codeOf(err)})`); }
     if (g) { try { g.tell(); } catch { /* a listener's own throw — the store's _notify keeps its own */ } }
     if (sessionStatus && from && to) { try { const held = typeof sessionStatus.isHeldUnread === 'function' && sessionStatus.isHeldUnread(), m = held ? null : followed('the status record', sessionStatus, () => sessionStatus.rekey(from, to)); if (m === null) notMoved.push(`status (held${c ? ', moves when it reads' : ''})`); else n.status = m || 0; } catch (err) { notMoved.push(`status (${codeOf(err)})`); } }

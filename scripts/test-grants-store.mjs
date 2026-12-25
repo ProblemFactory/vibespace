@@ -3,9 +3,9 @@
 // lives in, and THE one writer; then every door reading it:
 //   ① the writer — atomic (tmp + rename, 0600), read back by a new store; an empty row removes; setMany all or nothing;
 //     seed adds only absent rows; every refusal by name (the model's WRITE_REFUSALS + the store's STORE_REFUSALS:
-//     not_written — memory unchanged —, store_unreadable — every row refused by name, nothing written over the file);
-//   ② the audit — one line per landed write (who, when, which row, the principal KEYS added / removed — no names), rotated;
-//   ③ live — onChange after a landed write only; the server-owned StateSync mirror (`grants`, client writes refused);
+//     not_written — the narrower of before and after stands (the way to the disk itself: test-grants-landing) —, store_unreadable — every row refused by name, nothing written over the file);
+//   ② the audit — one line per write, as it lands (who, when, which row, the principal KEYS added / removed — no names), rotated;
+//   ③ live — onChange after a change in memory only; the server-owned StateSync mirror (`grants`, client writes refused);
 //   ④ the read API (stable — the permissions window builds on it): rowsFor / rowsOfDoor / rowsForPrincipal / whoMayUse /
 //     health, forDir (the installed store for its dir), a memory store keeps nothing;
 //   ⑤ the channel rows (src/server/channels-grants.js): an exception rides only a Task Group / All agents entry;
@@ -54,38 +54,38 @@ console.log('① the ONE writer: atomic, all or nothing, every refusal by name')
 {
   const d = dirOf('w');
   const st = GS.create({ dataDir: d, now: () => 1000 });
-  const r1 = st.set('exit', 'h1:use', { to: [G1], except: [M1] }, 'user');
+  const r1 = st.set('exit', 'h1:use', { to: [G1], except: [M1] }, 'user'), at1 = J(st.rowsFor('exit', 'h1:use')[0].except); st.landNow();
   const disk = JSON.parse(fs.readFileSync(path.join(d, 'grants.json'), 'utf-8'));
-  ok(gateOf(r1.ok) && gateOf(r1.changed) && disk.rows.length === 1 && J(disk.rows[0].except) === J([M1]) && (fs.statSync(path.join(d, 'grants.json')).mode & 0o777) === 0o600 && !fs.readdirSync(d).some((f) => /\.tmp/.test(f)), 'a write lands on disk BEFORE it answers (tmp + rename, 0600, no temp left)', disk);
+  ok(gateOf(r1.ok) && gateOf(r1.changed) && at1 === J([M1]) && disk.rows.length === 1 && J(disk.rows[0].except) === J([M1]) && (fs.statSync(path.join(d, 'grants.json')).mode & 0o777) === 0o600 && !fs.readdirSync(d).some((f) => /\.tmp/.test(f)), 'a write stands in memory at once and lands whole (tmp + rename, 0600, no temp left)', disk);
   const back = GS.create({ dataDir: d });
   ok(J(back.rowsFor('exit', 'h1:use')) === J(st.rowsFor('exit', 'h1:use')) && back.sync.version === st.sync.version, 'a new store over the same dir reads it back (rows and the mirror\'s version)');
   ok(st.set('exit', 'h1:use', { to: [G1], except: [M1] }).changed === false, 'the same row again changes nothing (no write, no line)');
   // lane held-except-doors: the row holds an exception (M1) — an empty write that does not NAME it is refused (⑧ is the law)
   ok(st.set('exit', 'h1:use', { to: [], except: [] }).code === 'except_unnamed' && st.rowsFor('exit', 'h1:use').length === 1, 'an empty write that leaves the row\'s exception out UNNAMED is refused except_unnamed (the row stays)');
   ok(st.set('exit', 'h1:use', { to: [], except: [], removeExcept: [M1] }).changed === true && st.rowsFor('exit', 'h1:use').length === 0, 'an empty `to` and `except` REMOVES the row (nobody — one shape)');
-  st.set('window', 'w1', { to: [{ kind: 'everyone' }] });
+  st.set('window', 'w1', { to: [{ kind: 'everyone' }] }); st.landNow();
   const before = fs.readFileSync(path.join(d, 'grants.json'), 'utf-8');
-  const bad = st.setMany([{ door: 'window', resource: 'w2', to: [G1] }, { door: 'window', resource: 'w3', to: [{ kind: 'session', id: 'x' }] }]);
+  const bad = st.setMany([{ door: 'window', resource: 'w2', to: [G1] }, { door: 'window', resource: 'w3', to: [{ kind: 'session', id: 'x' }] }]); st.landNow();
   ok(!bad.ok && bad.code === 'bad_principal' && bad.resource === 'w3' && fs.readFileSync(path.join(d, 'grants.json'), 'utf-8') === before && !st.rowsFor('window', 'w2').length, 'setMany is all or nothing: one bad row ⇒ refused naming it, the file byte-identical, no row written');
   const sd = st.seed([{ door: 'window', resource: 'w1', to: [G1] }, { door: 'window', resource: 'w4', to: [G1] }]);
   ok(sd.added === 1 && sd.kept === 1 && st.rowsFor('window', 'w1')[0].to[0].kind === 'everyone', 'seed adds only ABSENT rows (a row the owner already wrote wins)', sd);
   const codes = new Set();
   for (const [door, res, lists] of [['nope', 'x', {}], ['exit', 'x', { to: [{ kind: 'session', id: 'x' }] }], ['exit', 'x', { to: [G1], except: [{ kind: 'everyone' }] }], ['exit', 'x', { to: [M1], except: [M1] }], ['exit', '', {}]]) { const v = st.set(door, res, lists); if (!v.ok) codes.add(v.code); }
   ok(gateOf(['unknown_door', 'bad_principal', 'bad_except', 'except_conflicts', 'bad_resource'].every((c) => codes.has(c))) && verdictOf([...codes].every((c) => GM.WRITE_REFUSALS.includes(c))), `the model's refusals reach the writer by name (${[...codes].sort().join(', ')})`);
-  // not_written: the file cannot be replaced (a directory sits where it goes) ⇒ refused, memory unchanged
+  // not_written: the file cannot be replaced (a directory sits where it goes) ⇒ whoever asks hears it, and the narrower of before and after stands
   const d2 = dirOf('nw');
   const s2 = GS.create({ dataDir: d2 });
-  s2.set('exit', 'h:use', { to: [G1] });
+  s2.set('exit', 'h:use', { to: [G1] }); s2.set('exit', 'h:run', { to: [G1] }); s2.landNow();
   fs.rmSync(path.join(d2, 'grants.json')); fs.mkdirSync(path.join(d2, 'grants.json', 'x'), { recursive: true });
-  const nw = s2.set('exit', 'h:use', { to: [M1] });
-  ok(!nw.ok && nw.code === 'not_written' && s2.rowsFor('exit', 'h:use')[0].to[0].kind === 'group', 'a write that cannot land ⇒ not_written by name, memory UNCHANGED (never «saved» in memory only)', nw);
+  const nw = [['h:use', [M1]], ['h:run', [G1, M1]]].map(([res, to]) => s2.landing(() => s2.set('exit', res, { to }))); s2.landNow(); const said = await Promise.all(nw);
+  ok(said.every((r) => !r.ok && r.code === 'not_written') && said[0].half === 'both' && said[1].half === 'given' && s2.rowsFor('exit', 'h:use').length === 0 && J(s2.rowsFor('exit', 'h:run')[0].to) === J([G1]), 'a write that cannot land ⇒ not_written by name, and what it gave is given to nobody: a right that went from one to another is nobody\'s, one that was added is as before', { said, use: s2.rowsFor('exit', 'h:use'), run: s2.rowsFor('exit', 'h:run') });
   // store_unreadable: a torn grants.json ⇒ every row refused by name, every write refused, the file never written over
   const d3 = dirOf('torn');
   fs.writeFileSync(path.join(d3, 'grants.json'), '{"v":1,"rows":[{"door":"exit"');
   const s3 = GS.create({ dataDir: d3 });
   const rr = s3.rowsFor('exit', 'h:use');
   ok(!s3.health().readable && rr.length === 1 && GM.admits(rr, { conversationKey: 'x' }).code === 'unknown_shape' && s3.set('exit', 'h:use', { to: [G1] }).code === 'store_unreadable' && fs.readFileSync(path.join(d3, 'grants.json'), 'utf-8') === '{"v":1,"rows":[{"door":"exit"', 'an unreadable grants.json: every row is refused BY NAME (unknown_shape — never «nothing granted» silently, never everyone), every write store_unreadable, the file untouched');
-  ok(J([...GS.STORE_REFUSALS].sort()) === J(['except_unnamed', 'not_written', 'only_unnamed', 'store_owed', 'store_unreadable']), 'STORE_REFUSALS names the store\'s own five (lane held-except-doors: + except_unnamed; lane lg-group-parents: + only_unnamed; r12339: + store_owed — its boot step owed while the channels index is read after the start)');
+  ok(J([...GS.STORE_REFUSALS].sort()) === J(['except_unnamed', 'not_landed', 'not_written', 'only_unnamed', 'store_owed', 'store_unreadable']), 'STORE_REFUSALS names the store\'s own six (lane held-except-doors: + except_unnamed; lane lg-group-parents: + only_unnamed; r12339: + store_owed — its boot step owed while the channels index is read after the start)');
 }
 
 // ═══ ② the audit ═══════════════════════════════════════════════════════════
@@ -96,13 +96,13 @@ console.log('② the audit: one line per landed write — who, when, which row, 
   st.set('browser-profile', 'p1', { to: [{ ...G1, name: 'Ops team' }], except: [{ ...M1, name: 'Mo' }] }, 'user');
   st.set('browser-profile', 'p1', { to: [G1, { kind: 'conversation', key: 'c2' }], removeExcept: ['conversation:m1'] }, 'user');   // lane held-except-doors: the exception taken away BY NAME
   st.set('browser-profile', 'p1', { to: [G1, { kind: 'conversation', key: 'c2' }] }, 'user');   // no change ⇒ no line
-  st.remove('browser-profile', 'p1', 'user');
+  st.remove('browser-profile', 'p1', 'user'); st.landNow();
   const lines = fs.readFileSync(st.auditFile, 'utf-8').trim().split('\n').map((l) => JSON.parse(l));
   ok(lines.length === 3 && lines[0].at === 42 && lines[0].by === 'user' && lines[0].door === 'browser-profile' && lines[0].resource === 'p1' && J(lines[0].to.added) === J(['group:g1']) && J(lines[0].except.added) === J(['conversation:m1']), 'a line per landed write: when, who, the row, the principal keys added', lines[0]);
   ok(J(lines[1].except.removed) === J(['conversation:m1']) && J(lines[1].to.added) === J(['conversation:c2']) && lines[2].op === 'remove', '…removed ones too; a removal is its own line', lines.slice(1));
   ok(!/Ops team|"Mo"|"name"/.test(fs.readFileSync(st.auditFile, 'utf-8')), 'no names in the audit — keys only');
   fs.writeFileSync(st.auditFile, 'x'.repeat(GS.AUDIT_ROTATE_BYTES + 1));
-  st.set('window', 'w', { to: [G1] });
+  st.set('window', 'w', { to: [G1] }); st.landNow();
   ok(gateOf(fs.existsSync(`${st.auditFile}.1`)) && fs.statSync(`${st.auditFile}.1`).size > GS.AUDIT_ROTATE_BYTES && fs.readFileSync(st.auditFile, 'utf-8').trim().split('\n').length === 1, `rotated past ${GS.AUDIT_ROTATE_BYTES} bytes (one .1 kept)`);
 }
 
@@ -116,12 +116,13 @@ console.log('③ live: the change hook and the server-owned mirror');
   st.set('exit', 'h:use', { to: [G1] }, 'user');
   st.set('exit', 'h:use', { to: [{ kind: 'session', id: 'x' }] }, 'user');
   st.setMany([{ door: 'exit', resource: 'h:run', to: [G1] }, { door: 'window', resource: 'w', to: [M1] }], 'user');
-  ok(seen.length === 3 && seen[0].door === 'exit' && seen[0].row.to[0].id === 'g1' && seen[0].was === null && seen[0].by === 'user', 'onChange fires once per LANDED row change (never for a no-op or a refusal), with the row, what it was and who', seen.map((s) => [s.door, s.resource]));
+  ok(seen.length === 3 && seen[0].door === 'exit' && seen[0].row.to[0].id === 'g1' && seen[0].was === null && seen[0].by === 'user', 'onChange fires once per row change (never for a no-op or a refusal), with the row, what it was and who', seen.map((s) => [s.door, s.resource]));
   off(); st.remove('exit', 'h:use');
   ok(seen.length === 3, 'an unsubscribed listener hears nothing more');
   const k = GM.rowKey('window', 'w');
   ok(st.sync.name === 'grants' && st.sync.clientWrites === false && gateOf(st.sync.data[k]) && st.sync.data[k].to[0].key === 'm1' && !(GM.rowKey('exit', 'h:use') in st.sync.data), 'the `grants` StateSync mirror: the public rows (a removal leaves it), a SERVER-OWNED store (client writes refused)');
-  ok(typeof st.flush === 'function' && typeof st.sync.flush === 'function', 'flush exists for the shutdown belt (nothing is ever pending — a write lands before it answers)');
+  const owing = fs.existsSync(st.file); st.sync.flush();
+  ok(!owing && fs.existsSync(st.file), 'the mirror\'s flush writes what is owed (at a stop the writer\'s own exit pass does)');
 }
 
 // ═══ ④ the read API ═════════════════════════════════════════════════════════
@@ -355,7 +356,7 @@ console.log('⑧ «除了» leaves by name only (lane held-except-doors): the ON
   const d = dirOf('named');
   const st = GS.create({ dataDir: d, now: () => 7 });
   st.set('exit', 'h:use', { to: [G1], except: [M1, M2] });
-  const disk = () => fs.readFileSync(path.join(d, 'grants.json'), 'utf-8'), audit = () => fs.readFileSync(st.auditFile, 'utf-8');
+  const disk = () => { st.landNow(); return fs.readFileSync(path.join(d, 'grants.json'), 'utf-8'); }, audit = () => { st.landNow(); return fs.readFileSync(st.auditFile, 'utf-8'); };
   const d0 = disk(), a0 = audit(), r0 = J(st.rowsFor('exit', 'h:use'));
   const un = st.set('exit', 'h:use', { to: [G1], except: [M2] });
   ok(!un.ok && un.code === 'except_unnamed' && un.principal === 'conversation:m1' && un.error === GM.EXCEPT_UNNAMED_WORDS && disk() === d0 && audit() === a0 && J(st.rowsFor('exit', 'h:use')) === r0, 'a write that leaves a stored exception out UNNAMED is refused except_unnamed (its principal, the sentence) — the file, the audit and memory unchanged', un);
@@ -444,7 +445,7 @@ console.log('⑨ a Save over a row this release cannot read is a REPAIR (lane he
   ];
   fs.writeFileSync(path.join(d, 'grants.json'), J({ v: 1, rows: RAW, syncVersion: 1 }));
   const st = GS.create({ dataDir: d, now: () => 9 });
-  const lines = () => { try { return fs.readFileSync(st.auditFile, 'utf-8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const lines = () => { st.landNow(); try { return fs.readFileSync(st.auditFile, 'utf-8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   const lastFor = (res) => lines().filter((l) => l.resource === res).pop() || null;
   ok(gateOf(RAW.every((r) => GM.normRow(r).ok === false)) && verdictOf(RAW.every((r) => st.rowsFor('exit', r.resource).length === 1 && GM.publicRow(st.rowsFor('exit', r.resource)[0]).unknown === true)), 'setup: the exit rows this release cannot read — kept as they are, published as unknown (no exception any door could show)');
   const s1 = st.set('exit', 'h1:use', { to: [G1], except: [] });
@@ -1435,7 +1436,7 @@ console.log('⑩ lane lg-group-parents: «仅本组» (only:true) leaves by name
   const rn = st.set('browser-profile', 'p9', { to: [{ ...G1, only: null }, M1] }, 'user');
   ok(gateOf(rn.ok) && st.rowsFor('browser-profile', 'p9')[0].to.find((e) => e.id === 'g1').only === true, 'the U1 verdict: a write that sends only:null is SILENT on the flag — it keeps «仅本组»');
   const r3 = st.set('browser-profile', 'p9', { to: [{ ...G1, only: false }, M1] }, 'user');
-  ok(gateOf(r3.ok) && st.rowsFor('browser-profile', 'p9')[0].to.find((e) => e.id === 'g1').only === undefined, 'only an explicit only:false widens it');
+  ok(gateOf(r3.ok) && st.rowsFor('browser-profile', 'p9')[0].to.find((e) => e.id === 'g1').only === undefined, 'only an explicit only:false widens it'); st.landNow();
   const lines = fs.readFileSync(st.auditFile, 'utf-8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.resource === 'p9');
   ok(lines.length === 3 && J(lines[0].to.added) === J(['group:g1 (only)']) && J(lines[2].to.removed) === J(['group:g1 (only)']) && J(lines[2].to.added) === J(['group:g1']), 'the audit names the flag: «group:g1 (only)» added, then removed for «group:g1» (a widening is never a silent line)', lines.map((l) => l.to));
   const MAC = 'a'.repeat(64), RES = 'pw:e1#password';
@@ -1471,9 +1472,9 @@ console.log('\nrow B-98ea — the ONE writer, handed no standing link, stores no
   ok(verdictOf(GM.DOORS.every((d) => resOf(d) !== null)), `every door (${GM.DOORS.length}) has a sample resource its own shape reads — a new door's shape adds its sample to RES_SAMPLES`, GM.DOORS.filter((d) => resOf(d) === null));
   const answers = GM.DOORS.map((door) => [door, st.set(door, resOf(door), { to: [P] }, 'user')]);
   ok(gateOf(answers.every(([door, r]) => r && r.ok === false && r.code === 'bad_principal' && (door === 'browser-profile' ? /is not linked now/ : /browser-profile door only/).test(r.error))) && !fs.existsSync(path.join(d, 'grants.json')), `every door (${GM.DOORS.length}) refuses a peer entry by name — no link stands at this store, nothing is written`, answers.map(([door, r]) => [door, r && r.code]));
-  ok(st.set('browser-profile', 'bp-0000000a', { to: [{ kind: 'everyone' }] }, 'user').changed === true, 'the same profile\'s row without it is written');
+  ok(st.set('browser-profile', 'bp-0000000a', { to: [{ kind: 'everyone' }] }, 'user').changed === true, 'the same profile\'s row without it is written'); st.landNow();
   const before = fs.readFileSync(path.join(d, 'grants.json'), 'utf-8');
-  const r = st.set('browser-profile', 'bp-0000000a', { to: [{ kind: 'everyone' }, P] }, 'user');
+  const r = st.set('browser-profile', 'bp-0000000a', { to: [{ kind: 'everyone' }, P] }, 'user'); st.landNow();
   ok(r.ok === false && r.code === 'bad_principal' && fs.readFileSync(path.join(d, 'grants.json'), 'utf-8') === before && st.rowsFor('browser-profile', 'bp-0000000a')[0].to.length === 1, 'a write that adds a peer entry to a standing row is refused whole — the file and the row unchanged', r);
   ok(verdictOf(/const n = GM\.normRow\(r\);/.test(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src/server/grants-store.js'), 'utf-8'))), 'the store reads its rows through THE model\'s normRow (the read legs live on it, in test-grant-model)');
 }
@@ -1485,9 +1486,9 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
   const TGW = require('../src/server/task-groups-wiring.js');   // row B-9bf6's group half: THE one id-change hook (followIdChange)
   const X = 'conv-old-1', Y = 'conv-new-1', Z = 'conv-new-2', F = 'conv-fork-1';
   const BP = ['browser-profile', 'bp-0000b9f6'], EX = ['exit', 'h9:use'], AK = ['automation-key-use', 'ak-b9f6'];
-  const seeded = (tag) => {
+  const seeded = (tag, more = {}) => {
     const dir = path.join(ROOT, 'b9bf6-' + tag); fs.mkdirSync(dir, { recursive: true });
-    const g = GS.create({ dataDir: dir });
+    const g = GS.create({ dataDir: dir, ...more });
     const w = g.setMany([
       { door: BP[0], resource: BP[1], to: [{ kind: 'conversation', key: X, name: 'Ada' }, { kind: 'group', id: 'tg-b9' }], except: [] },
       { door: EX[0], resource: EX[1], to: [{ kind: 'everyone' }], except: [{ kind: 'conversation', key: X }] },
@@ -1515,7 +1516,7 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
     'J1 (pure): every conversation entry naming the old id names the new one, in `to` and `except`, its fields kept, the count unchanged; a list that already names the new id is left as it is; never onto a «webui» key', { m1, named });
   // THE STORE: one door-neutral act, one landed write, three doors of three spellings
   const s1 = seeded('store'), before1 = count(s1.g);
-  const mv = s1.g.moveConversation(X, Y, 'id-change'), vY = verdicts(s1.g, Y), vX = verdicts(s1.g, X);
+  const mv = s1.g.moveConversation(X, Y, 'id-change'), vY = verdicts(s1.g, Y), vX = verdicts(s1.g, X); s1.g.landNow();
   const moves = fs.readFileSync(s1.g.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.op === 'move');
   ok(s1.w.ok && mv.ok && mv.moved.length === 3 && count(s1.g) === before1 && vY.browser && !vX.browser && !vY.exit && vX.exit && vY.key && !vX.key && moves.length === 3 && moves.every((l) => l.from === X && l.to === Y),
     'J1/J6 (the store): ONE act moves the allow at the browser door, the LEAVE-OUT at the exit, the allow at the key — each read in its own spelling — the principal counts unchanged, one audit line a row', { mv, vY, vX, count: count(s1.g), before1 });
@@ -1618,13 +1619,13 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
   const allLines = [...logs, ...k4, ...k6];
   ok(!r6.ok && r6.code === 'store_unreadable' && k6.length === 1 && k6[0].includes(X) && allLines.every((l) => !l.includes('/') && !l.includes('Ada') && !l.includes('b9-')),
     'r11365 K6: an UNREADABLE store moves nothing and is said once; no journal line of this unit holds a conversation\'s name or a path', { r6, k6 });
-  // A STORE THAT CANNOT BE WRITTEN: nothing moves, said once in the journal by ids; the next ask is judged by what the disk holds
-  const u = seeded('unwritable'); fs.rmSync(u.g.file); fs.mkdirSync(u.g.file);
-  const logsBefore = logs.length;
+  // A STORE THAT CANNOT BE WRITTEN (B-574d): an id has changed whatever the disk says, so the grants go along in memory, are owed, and the journal says once that they are
+  const uSaid = [], u = seeded('unwritable', { log: (l) => uSaid.push(l) }); u.g.landNow(); fs.rmSync(u.g.file); fs.mkdirSync(u.g.file);
   const ru = GS.followConversation({ session: {}, oldId: X, newId: Y, copy: true }, { activeSessions: new Map(), store: u.g, log: (l) => logs.push(l) });
-  ok(!ru.ok && ru.code === 'not_written' && logs.length === logsBefore + 1 && logs[logs.length - 1].includes(X) && logs[logs.length - 1].includes(Y) && verdicts(u.g, X).browser && !verdicts(u.g, Y).browser,
-    'J6: a move that cannot be written moves NOTHING (the old id keeps its grant, the copy holds none) and is said ONCE in the journal by ids', { ru, log: logs[logs.length - 1] });
-  fs.rmSync(u.g.file, { recursive: true, force: true });
+  const uLand = [u.g.landNow(), u.g.landNow()], uAt = [verdicts(u.g, X).browser, verdicts(u.g, Y).browser], uLines = uSaid.filter((l) => l.includes("go by a conversation's new id in memory"));
+  fs.rmSync(u.g.file, { recursive: true, force: true }); const uThen = u.g.landNow(), uDisk = fs.readFileSync(u.g.file, 'utf8');
+  ok(ru.ok && J(uLand) === J([false, false]) && J(uAt) === J([false, true]) && uLines.length === 1 && !uLines[0].includes('/') && !uLines[0].includes('Ada') && uThen && uDisk.includes(Y) && !uDisk.includes(X),
+    'J6: a move that cannot be written is right in memory at once (no grant that somebody asked for: nothing is taken back), is said ONCE in the journal, and is on the disk as soon as that takes it', { ru, uLand, uAt, uSaid });
   // row B-0848 (主开发 r17371): the next conversation of a clear or a branch — LEFT OUT where the one before is, GIVEN nothing of it (the window's side: test-window-goes-on ⑪)
   {
     const c = (key, o = {}) => ({ kind: 'conversation', key, ...o }), W1 = 'webui:sess-9', wide = { door: BP[0], resource: BP[1], to: [{ kind: 'everyone' }], except: [c(X, { name: 'Ada' }), { kind: 'group', id: 'tg-b9' }] };
@@ -1635,30 +1636,30 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
     const mine = { ...wide, to: [{ kind: 'everyone' }, c(Y)] }, vaulted = { door: 'vault-use', resource: 'apikey:k9#main', to: [c('conv-other-9', { mac: 'b'.repeat(64) })], except: [c(X)] };
     ok([row0, mine, { ...wide, except: [c(Z)] }].every((r) => GM.leaveOutAlong(r, X, Y).added === 0) && GM.leaveOutAlong(wide, X, 'webui:r-1').added === 0 && GM.leaveOutAlong(wide, X, X).added === 0 && GM.leaveOutAlong(vaulted, X, Y).marked === true && GM.leaveOutAlong({ ...vaulted, to: [] }, X, Y).marked === undefined,
       'a grant TO the one before is no matter of this; a right given to the next one by its own name stands; a row the vault marks is said to be the vault\'s');
-    const st = seeded('along'), before = J(st.g.rowsFor(...BP)), w1 = st.g.leaveOutAlong([X, W1], Y), vv = verdicts(st.g, Y), w2 = st.g.leaveOutAlong([X, W1], Y), lines = fs.readFileSync(st.g.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.op === 'leave-out-along');
-    ok(w1.ok && J(w1.added) === J([{ door: EX[0], resource: EX[1] }]) && !vv.exit && !vv.browser && !vv.key && J(st.g.rowsFor(...BP)) === before && verdicts(st.g, X).browser && w2.ok && w2.added.length === 0 && lines.length === 1 && lines[0].to === Y,
-      'the store: only the row that leaves it out is written, in one landed write with one line of the audit; asked again, nothing', { w1, vv, w2, lines });
-    const torn = seeded('along-unwritable'); fs.rmSync(torn.g.file); fs.mkdirSync(torn.g.file); const no = torn.g.leaveOutAlong(X, Y), kept = J(torn.g.rowsFor(...EX)); fs.rmSync(torn.g.file, { recursive: true, force: true });
+    const st = seeded('along'), before = J(st.g.rowsFor(...BP)), w1 = st.g.leaveOutAlong([X, W1], Y), vv = verdicts(st.g, Y), down = st.g.landNow(), w2 = st.g.leaveOutAlong([X, W1], Y), lines = fs.readFileSync(st.g.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.op === 'leave-out-along');
+    ok(w1.code === 'not_landed' && down && J(w1.added) === J([{ door: EX[0], resource: EX[1] }]) && !vv.exit && !vv.browser && !vv.key && J(st.g.rowsFor(...BP)) === before && verdicts(st.g, X).browser && w2.ok && w2.added.length === 0 && lines.length === 1 && lines[0].to === Y,
+      'the store: only the row that leaves it out is written, in one write with one line of the audit, said to be done as it is on the disk; asked again, nothing', { w1, vv, w2, lines });
+    const torn = seeded('along-unwritable'); torn.g.landNow(); fs.rmSync(torn.g.file); fs.mkdirSync(torn.g.file); const no = torn.g.leaveOutAlong(X, Y), fails = !torn.g.landNow(), still = torn.g.leaveOutAlong(X, Y), kept = J(torn.g.rowsFor(...EX)); fs.rmSync(torn.g.file, { recursive: true, force: true }); const paid = torn.g.landNow() && torn.g.leftOutWaits(Y) === null;
     torn.g.owe('its own step is owed'); const owes = torn.g.leaveOutAlong(X, Y); torn.g.settle(); const nobodyMarks = seeded('along-unmarked'); nobodyMarks.g.setMany([vaulted], 'user');
-    ok(!no.ok && no.code === 'not_written' && !kept.includes(Y) && owes.code === 'store_owed' && ug.leaveOutAlong(X, Y).code === 'store_unreadable' && nobodyMarks.g.leaveOutAlong(X, Y).code === 'not_written' && J(nobodyMarks.g.rowsFor('vault-use', 'apikey:k9#main')).includes('b'.repeat(64)),
-      'where it cannot be written, or read, it is refused by name and nothing is changed; so is a row the vault marks where nobody here can mark it, and that one stands as it was', { no, owes });
+    ok(no.code === 'not_landed' && fails && still.code === 'not_landed' && kept.includes(Y) && paid && owes.code === 'store_owed' && ug.leaveOutAlong(X, Y).code === 'store_unreadable' && nobodyMarks.g.leaveOutAlong(X, Y).code === 'not_written' && J(nobodyMarks.g.rowsFor('vault-use', 'apikey:k9#main')).includes('b'.repeat(64)),
+      'where the disk refuses it, it stands in memory and is not said to be done till it lands; where the store cannot be read it is refused by name; so is a row the vault marks where nobody here can mark it, and that one stands as it was', { no, still, kept, paid, owes });
     // …AND WAITS IN THE FILE by the one it is owed to: a new start of the hub knows it, by whichever name the one before it has by then, until a write lands
-    const wt = nobodyMarks.g, onDisk = () => JSON.parse(fs.readFileSync(wt.file, 'utf8')).outWaits || null, first = [J(wt.leftOutWaits(Y)), J((onDisk() || []).map((w) => [w.to, w.from, w.by]))]; wt.leaveOutAlong(W1, Y);
+    const wt = nobodyMarks.g, onDisk = () => wt.landNow() && JSON.parse(fs.readFileSync(wt.file, 'utf8')).outWaits || null, first = [J(wt.leftOutWaits(Y)), J((onDisk() || []).map((w) => [w.to, w.from, w.by]))]; wt.leaveOutAlong(W1, Y);
     const g2 = GS.create({ dataDir: path.dirname(wt.file) }), marks = [], back = g2.leftOutWaits(Y); g2.moveConversation(X, Z); const renamed = g2.leftOutWaits(Y).from, shut = g2.leaveOutAlong(X, Y); let opens = false; g2.markedBy('vault-use', (id, except) => { marks.push([id, except.map((e) => e.key)]); return opens ? { ok: true } : { ok: false, code: 'vault_locked' }; });
     const locked = [g2.leaveOutAlong(back.from, Y).code, onDisk() !== null]; opens = true; const lands = g2.leaveOutAlong(Z, Y), after = [g2.leftOutWaits(Y), onDisk(), g2.leftOutWaits('conv-none')];
     ok(J(first) === J([J({ from: [X], by: 'window-went-on', code: 'not_written' }), J([[Y, [X], 'window-went-on']])]) && J(back.from) === J([W1, X]) && J(renamed) === J([W1, X, Z]) && !shut.ok && J(locked) === J(['vault_locked', true]) && lands.ok && J(marks[marks.length - 1]) === J(['apikey:k9#main', [X, Y]]) && J(after) === J([null, null, null]),
       'what could not be written waits in the file, named by the one it is owed to, with every name of the ones before; a new start of the hub reads it back; the write that lands takes it out', { first, back, renamed, locked, marks, after });
     const tornBytes = fs.readFileSync(ug.file, 'utf8'); ug.leaveOutAlong(X, Z); ok(ug.leftOutWaits(Z) !== null && fs.readFileSync(ug.file, 'utf8') === tornBytes, 'a file that could not be read is never written over for it: it waits in memory');
-    // …a note the disk refused is written at the next call, though nothing about it changed since; and a file that is not there is not made for one: whether it is missing is asked by a step of every start, which has to find it missing
-    const LEAVE = "    if (news || waitsDue) saveWaits();", DISK = 'if (unreadable || owed || !api.onDisk()) return;', gsText = fs.readFileSync(path.join(REPO, 'src/server/grants-store.js'), 'utf8'), MN = mutantCopies('grants-notes', REPO);
+    // …a note made while the store waits for its own step is written as that is done; and a file that is not there is not made for one: whether it is missing is asked by a step of every start, which has to find it missing
+    const LATER = ' if (waitsDue) hand(); };', NONE = 'if (absent && !wanted && !rows.size', gsText = fs.readFileSync(path.join(REPO, 'src/server/grants-store.js'), 'utf8'), MN = mutantCopies('grants-notes', REPO);
     const roomOf = (tag) => { const dataDir = path.join(ROOT, tag); fs.mkdirSync(dataDir, { recursive: true }); return { dataDir, log: () => {} }; };
-    const full = (tag, G = GS) => { const g = G.create(roomOf(tag)); g.setMany([vaulted], 'user'); g.markedBy('vault-use', () => ({ ok: false, code: 'vault_locked' })); const bytes = fs.readFileSync(g.file); fs.rmSync(g.file); fs.mkdirSync(g.file); g.leaveOutAlong(X, Y); fs.rmSync(g.file, { recursive: true }); fs.writeFileSync(g.file, bytes); g.leaveOutAlong(X, Y); return (JSON.parse(fs.readFileSync(g.file, 'utf8')).outWaits || []).map((w) => w.to); };
-    const absent = (tag, G = GS) => { const g = G.create(roomOf(tag)); g.owe('its step of this start is still to come'); const code = g.leaveOutAlong(X, Y).code, waits = g.leftOutOwed(); g.settle(); const at = g.onDisk(), then = g.leaveOutAlong(X, Y).ok; return [code, waits, at, then, g.onDisk(), g.leftOutOwed()]; };
-    const notes = [full('note-late'), absent('note-absent')], nR = [full('note-late-red', MN.load('src/server/grants-store.js', anchored(gsText, LEAVE, '    if (news) saveWaits();', 'a change alone is saved'), 'saved-once')), absent('note-absent-red', MN.load('src/server/grants-store.js', anchored(gsText, DISK, 'if (!file || unreadable || owed) return;', 'the file is made'), 'made-by-a-note'))];
-    ok(J(notes) === J([[Y], ['store_owed', [Y], false, true, false, []]]) && J(nR[0]) === J([]) && nR[1][4] === true, 'a note the disk refused is in the file at the next call; a store whose file is missing stays missing, so the step that looks for it says so and carries the old lists (RED twice: the note is lost at the next start of the hub; an empty list stands where one was missing)', { notes, red: nR });
+    const full = (tag, G = GS) => { const g = G.create(roomOf(tag)); g.setMany([vaulted], 'user'); g.landNow(); g.owe('its step of this start is still to come'); g.leaveOutAlong(X, Y); g.settle(); g.landNow(); return (JSON.parse(fs.readFileSync(g.file, 'utf8')).outWaits || []).map((w) => w.to); };
+    const absent = (tag, G = GS) => { const g = G.create(roomOf(tag)); g.owe('its step of this start is still to come'); const code = g.leaveOutAlong(X, Y).code, waits = g.leftOutOwed(); g.settle(); const at = g.onDisk(), then = g.leaveOutAlong(X, Y).ok; g.landNow(); return [code, waits, at, then, g.onDisk(), g.leftOutOwed()]; };
+    const notes = [full('note-late'), absent('note-absent')], nR = [full('note-late-red', MN.load('src/server/grants-store.js', anchored(gsText, LATER, ' };', 'the end of that step asks nothing'), 'not-asked')), absent('note-absent-red', MN.load('src/server/grants-store.js', anchored(gsText, NONE, 'if (false && !rows.size', 'the file is made'), 'made-by-a-note'))];
+    ok(J(notes) === J([[Y], ['store_owed', [Y], false, true, false, []]]) && J(nR[0]) === J([]) && nR[1][4] === true, 'a note made before the store\'s own step was done is in the file behind it; a store whose file is missing stays missing, so the step that looks for it says so and carries the old lists (RED twice: the note is lost at the next start of the hub; an empty list stands where one was missing)', { notes, red: nR });
     // ONE ROW THAT IS FULL, or whose marks were lost, keeps none of the others back; what is owed there alone waits, by its reason, and is paid in the act that decides it
     const EVERY = [{ kind: 'everyone' }], two = { door: BP[0], resource: 'bp-two', to: EVERY, except: [c(X)] }, big = { door: BP[0], resource: 'bp-full', to: EVERY, except: many.except }, less = { to: EVERY, except: [c(X)], removeExcept: many.except.slice(1).map((e) => `conversation:${e.key}`) }, holds = (g, r, who) => J(g.rowsFor(r.door, r.resource)).includes(who);
-    const mixed = (tag, G = GS) => { const g = G.create(roomOf(tag)); let mark = { ok: false, code: 'marks_undecided' }; g.setMany([big, two, vaulted], 'user'); g.markedBy('vault-use', () => mark); const r = g.leaveOutAlong([W1, X], Y), at = [r.code, r.full, holds(g, two, Y), g.leftOutWaits(Y).code]; g.set(big.door, big.resource, less, 'user'); const r2 = g.leaveOutAlong(X, Y), then = [r2.code, holds(g, big, Y), g.leftOutWaits(Y).code]; mark = { ok: true }; g.payLeftOut(); return [at, then, g.leftOutOwed()]; };
+    const mixed = (tag, G = GS) => { const g = G.create(roomOf(tag)); let mark = { ok: false, code: 'marks_undecided' }; g.setMany([big, two, vaulted], 'user'); g.markedBy('vault-use', () => mark); const r = g.leaveOutAlong([W1, X], Y), at = [r.code, r.full, holds(g, two, Y), g.leftOutWaits(Y).code]; g.set(big.door, big.resource, less, 'user'); g.leaveOutAlong(X, Y); g.landNow(); const r2 = g.leaveOutAlong(X, Y), then = [r2.code, holds(g, big, Y), g.leftOutWaits(Y).code]; mark = { ok: true }; g.payLeftOut(); g.landNow(); return [at, then, g.leftOutOwed()]; };
     const mx = mixed('mixed'), mxRed = mixed('mixed-red', MN.load('src/server/grants-store.js', anchored(gsText, "no ||= { ok: false, code: 'too_many', full:", "return { ok: false, code: 'too_many', full:", 'the first full one ends it'), 'full-ends-it'));
     ok(J(mx) === J([['too_many', { door: big.door, resource: big.resource, left: X }, true, 'too_many'], ['marks_undecided', true, 'marks_undecided'], []]) && mxRed[0][2] === false, 'one full list, named by its door, its resource and who of the ones before stands on it, and one whose marks were lost: every other row is written at once; room made in the first, and the second decided, nothing is owed (RED, the first full one ends it: the one before is left out there, the next one is not)', { mx, red: mxRed });
     // IS ANYBODY OF THESE LEFT OUT OF ANYTHING (a Restart asks before its window answers anywhere), and what is owed to one counts for whoever comes after it

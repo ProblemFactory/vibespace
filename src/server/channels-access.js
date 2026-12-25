@@ -1328,8 +1328,8 @@ function create(engineCtx) {
     }
     const v = ACL.validateGrant({ principal, scope, level, origin: 'user', at: t, by });
     if (!v.ok) return { ok: false, code: 'bad-grant', error: v.error };
-    const w = CG.setLevel(CG.RES.user(key), v.grant.principal, v.grant.level === 'hidden' ? null : v.grant.level, { at: t, by });
-    if (!w.ok) return { ok: false, code: w.code, error: w.error };
+    const w = await CG.landing(() => CG.setLevel(CG.RES.user(key), v.grant.principal, v.grant.level === 'hidden' ? null : v.grant.level, { at: t, by }));   // (B-574d: its line says «grant» of one that is on disk; a revoke stands at once, and its reply waits: answerAfterLanding)
+    if (!w.ok) return { ok: false, code: w.code, error: w.error, ...(w.half ? { grantHalf: w.half } : {}) };
     const told = store.audit({ kind: 'acl', op: 'grant', principal: v.grant.principal, scope, level, origin: 'user', at: t, by });
     notify([convId]);
     const wakes = wakeReachDiff(adapterId, reach0);
@@ -1437,6 +1437,7 @@ function create(engineCtx) {
     const lines = it && it.i18n && it.i18n.text ? { text: it.i18n.text, detail: Array.isArray(it.i18n.detail) ? it.i18n.detail : [] } : null;
     return { kind: 'watch', id: w.id, status: w.status, principal: principal(w.principal), why: w.why || '', at: w.at || null, expiresAt: askEndOf(w), decidedAt: w.decidedAt || null, decidedBy: w.decidedBy || null, todoId: w.todoId || null, where: whereOf(w.adapterId, convId), watch: w.watch ? { ...w.watch } : null, lines };
   }
+  const approving = new Set();   // B-574d: the requests whose approval is on its way to the disk
   async function decideRequest(requestId, approve, by = 'user', { person = false } = {}) {
     // B-f32b: the scan reads the live rows; only the row holding the request is copied
     const live = store.index.live();
@@ -1448,7 +1449,19 @@ function create(engineCtx) {
     const req = en.reachRequests.find((r) => r.id === requestId);
     if (req.status !== 'open') { settleItems([req.todoId], req.status === 'approved' ? 'allowed' : 'denied'); return { ok: false, code: 'bad-state', error: `request already ${req.status}` }; }   // r8831 (3): decided elsewhere — its item takes that decision and leaves
     const t = now();
-    let grant = null, applied = false, refused = null;
+    let grant = null, applied = false, given = false;
+    // lane grants-unify: the approval is ONE `visible` entry in the conversation's `#request` row of the grants store, written by its ONE
+    // writer. B-574d: it is on disk BEFORE the request says «approved» (refused, or not on disk ⇒ the request stays open, to be answered
+    // again); a second answer to the same request that comes meanwhile is told so (`approving`)
+    if (approving.has(requestId)) return { ok: false, code: 'bad-state', error: 'request is being decided (in another window, a moment ago)' };
+    approving.add(requestId);
+    try {
+    if (approve) {
+      const v = ACL.validateGrant({ principal: req.principal, scope: req.scope, level: 'visible', origin: 'request', at: t, by });
+      const w = v.ok ? await CG.landing(() => CG.setLevel(CG.RES.request(en.key), v.grant.principal, 'visible', { at: t, by })) : { ok: false, code: 'bad-grant', error: v.error };
+      if (!w.ok) return { ok: false, code: w.code, error: w.error };
+      grant = v.grant; given = w.changed === true;
+    }
     await store.index.update(() => {
       const e2 = store.index.entry(en.adapterId, en.id, { create: false });
       if (!e2) return;
@@ -1458,19 +1471,14 @@ function create(engineCtx) {
       // window) both passed the check above the await, and the later one overwrote the earlier: a card read "denied"
       // while the grant stood (a guard asked before an await is re-asked after it)
       if (!r2 || r2.status !== 'open') return;
-      // lane grants-unify: the approval is ONE `visible` entry in the conversation's `#request` row of the grants store,
-      // written by its ONE writer inside this serialized update (synchronous) — refused ⇒ the request stays open
-      if (approve) {
-        const v = ACL.validateGrant({ principal: r2.principal, scope: r2.scope, level: 'visible', origin: 'request', at: t, by });
-        const w = v.ok ? CG.setLevel(CG.RES.request(e2.key), v.grant.principal, 'visible', { at: t, by }) : { ok: false, code: 'bad-grant', error: v.error };
-        if (!w.ok) { refused = w; return; }
-        grant = v.grant;
-      }
       applied = true;
       r2.status = approve ? 'approved' : 'denied'; r2.decidedAt = t; r2.decidedBy = person ? 'person' : by;
     }, { durable: true });
-    if (refused) return { ok: false, code: refused.code, error: refused.error };
-    if (!applied) return { ok: false, code: 'bad-state', error: 'request already decided (in another window, a moment ago)' };
+    } finally { approving.delete(requestId); }
+    if (!applied) {   // it went meanwhile (its conversation did, or it ran out): what this answer gave goes back
+      if (given) CG.setLevel(CG.RES.request(en.key), grant.principal, null, { by });
+      return { ok: false, code: 'bad-state', error: 'request already decided (in another window, a moment ago)' };
+    }
     const told = store.audit({ kind: 'acl', op: approve ? 'grant' : 'deny', principal: req.principal, scope: req.scope, level: approve ? 'visible' : null, origin: 'request', requestId, at: t, by });
     if (req.todoId && userTodos && typeof userTodos.get === 'function') {
       // r3: a pointer the owner HID takes the decision too (the record then says what was decided, never «hidden»)
@@ -3464,8 +3472,8 @@ function create(engineCtx) {
    * windows of the watchers that changed, prunes pending hits nobody waits
    * for any more, broadcasts.
    * lane lg-group-parents (B-526c): THE ACT IS APPLIED WHEN ITS GRANTS ROWS LAND — they carry what the index's copy holds (each
-   * watcher's settings and its inline filter's body, a rule's account and pattern, the agents' blocks), written synchronously
-   * before the answer; the index's copy is applied in memory and written at the index's pace (a stop inside that pace: the
+   * watcher's settings and its inline filter's body, a rule's account and pattern, the agents' blocks), on disk
+   * before the answer (grants-store.js answerAfterLanding: not on disk ⇒ «not saved», and which half stands); the index's copy is applied in memory and written at the index's pace (a stop inside that pace: the
    * boot completes it from the rows — completeGrainActs). A value past the record's bounds is not carried: that act alone
    * waits for the index's disk, as every act did before.
    */
@@ -3674,7 +3682,7 @@ function create(engineCtx) {
      body, which only a grain write writes, is judged by content. */
   /**
    * lane lg-group-parents (B-526c) — THE BOOT COMPLETES A GRAIN WRITE THE STOP CUT SHORT. setGrain's durable half is the grants
-   * rows (synchronous, before the answer); its index copy is written at the index's pace — a stop inside it leaves the rows
+   * rows (on disk before the answer); its index copy is written at the index's pace — a stop inside it leaves the rows
    * ahead of the index. Once both are read and before the first pass, every row that CARRIES (a watch entry's settings, a rule's
    * record, the agents' blocks, a `cleared` mark) is read against the index — by each row's MONOTONIC stamp (r937 (b) / r1040: one stamp an act, setGrain `stamp`):
    * a watcher it lacks or holds older, a rule record it lacks or holds with an older pattern; an inline filter it lacks or holds
@@ -3936,6 +3944,8 @@ function create(engineCtx) {
     if (out.healed.length) notify([], { full: true });
     return out;
   }
+  // B-574d: an act's lines stand here as it is pressed; where the grants store could not put its rows on disk it took back what they gave (grants-store.js takeBack), and the log says that too
+  CG?.onNotSaved?.(({ door, resource, by }) => { notify([], { full: true }); return store.audit({ kind: 'acl', op: 'not-saved', door, resource, at: now(), by }); });
   function auditGrant(op, principal, site, t, by) {
     return store.audit({ kind: 'acl', op, principal, scope: site.scope, level: op === 'grant' ? 'visible' : null, origin: 'access', at: t, by });
   }
@@ -4156,7 +4166,7 @@ function create(engineCtx) {
     const t = now();
     const r0 = readGrainHolder(adapterId, 'pattern', pa);   // r5: every row stored on the rule (the one reader), active or inert
     const g = { access: r0.access, watchers: r0.stored };
-    const wr = CG.removeRule(id, { by });   // lane grants-unify: its access row and its watch row, through the ONE writer
+    const wr = await CG.landing(() => CG.removeRule(id, { by }));   // lane grants-unify: its access row and its watch row, through the ONE writer (B-574d: off the disk before the rule goes)
     if (!wr.ok) return { ok: false, code: wr.code, error: wr.error };
     await store.index.update((ix) => { const tb = ix.patternAssignments || {}; const fids = g.watchers.map((w) => w.filterId).filter(Boolean); delete tb[id]; for (const fid of fids) if (/^f-pattern-/.test(fid) && !filterReferenced(ix, fid)) delete filtersOf(ix)[fid]; }, { durable: true });
     for (const w of g.watchers) clearWakeTimer(`scope:pat:${id}|${pkOf(w.principal)}`);

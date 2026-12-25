@@ -350,7 +350,7 @@ const archivableId = (id) => typeof id === 'string' && /^[\w-]{1,80}$/.test(id);
 const ARCHIVE_BUSY = (why) => Object.assign(new Error(`the Activity log's storage is still writing (${why}) — nothing was changed; try again in a moment`), { code: 'EVSARCHIVEBUSY' });
 /** row B-96a4: a delete that did not happen, by how far it came — nothing moved (KEPT); the codes alone are left (PART); all it was allowed is
  *  gone and its archived Activity log could not be removed (ARCHIVE). `cause` = the store's own code, for the page's advice */
-const RIGHTS_REFUSALS = Object.freeze({ TASK_RIGHTS_KEPT: 'this Task Group was not deleted and nothing has changed: what it was allowed could not be taken back', TASK_RIGHTS_PART: 'this Task Group was not deleted: it has lost what it was allowed, except its two-step codes — delete it again to finish', TASK_ARCHIVE_KEPT: 'this Task Group was not deleted: its archived Activity log could not be removed; what it was allowed has been taken back already — delete it again to finish' });
+const RIGHTS_REFUSALS = Object.freeze({ TASK_RIGHTS_KEPT: 'this Task Group was not deleted and nothing has changed: what it was allowed could not be taken back', TASK_RIGHTS_PART: 'this Task Group was not deleted: it has lost what it was allowed, except its two-step codes — delete it again to finish', TASK_RIGHTS_UNSAVED: 'this Task Group was not deleted yet: what it was allowed is taken back, and that is not saved yet — delete it again to finish', TASK_ARCHIVE_KEPT: 'this Task Group was not deleted: its archived Activity log could not be removed; what it was allowed has been taken back already — delete it again to finish' });
 const rightsError = (code, why, cause = null) => Object.assign(new Error(`${RIGHTS_REFUSALS[code]} (${why})`), { code, why: String(why), ...(cause ? { cause: String(cause) } : {}) });
 // r2292: an IMPORT whose owed archive months could not be written first (the storage keeps failing) — refused by name, nothing imported
 // B-574d, S-groups' import doors (主开发 r13005 (1)): an import still WAITING its turn when the hub stops — nothing of it applied, answered
@@ -3437,13 +3437,15 @@ class TaskGroupManager {
     const due = archivableId(id) ? [...this._archQ].filter(([, q]) => q.gid === id && q.flying).map(([f]) => f) : [];
     const ears = answer ? [answer] : [];
     this._removing.set(id, ears);
-    const r = this._whenArchiveSettled(due, () => this._removeNow(id, by), (err, v) => {
+    const end = (err, v) => {
       this._removing.delete(id);
       // refused (nothing removed): what the group still owes its archive is asked again — its producer gave nothing while the removal waited
       if (err) for (const [f, q] of this._archQ) if (q.gid === id && q.ids.size && !q.flying) this._archiveAsk(f);
       for (const ear of ears.splice(0)) { try { ear(err || null, v); } catch { } }
-    });
-    if (r.pending || answer) return r.pending ? { pending: true } : r.value;
+    };
+    let behind = false;   // B-574d: what it was allowed is on its way off the disk, and the record goes behind that (_removeNow)
+    const r = this._whenArchiveSettled(due, () => this._removeNow(id, by), (err, v) => { if (!err && v && typeof v.then === 'function') { behind = true; v.then((x) => end(null, x), end); } else end(err, v); });
+    if (r.pending || behind || answer) return r.pending || behind ? { pending: true } : r.value;
     if (r.err) throw r.err;   // answered at once (nothing on its way, or a refusal at once): as before
     return r.value;
   }
@@ -3455,12 +3457,25 @@ class TaskGroupManager {
     if (!this._state.tasks[id]) return;
     // row B-96a4 (主开发 r15843 / r15860): WHAT IT WAS ALLOWED GOES WITH IT, in an order in which a stop between two steps may take a right
     // away and never hands one out: (0) both stores that hold it answer, and no append of its archive is on its way, else the delete is
-    // refused by name and nothing has moved; (1) every row it was GIVEN, its visibility row among them, in one landed write; (2) the
+    // refused by name and nothing has moved; (1) every row it was GIVEN, its visibility row among them, in one write; (2) the
     // two-step codes it was given; (3) its archive and its record; (4) the rows that LEAVE IT OUT, once the record's removal is on disk —
-    // taken earlier, a stop would let its conversations in at each of those places while the group still stands.
-    const mine = this.rightsOf(id); if (!mine.ok) throw rightsError('TASK_RIGHTS_KEPT', mine.error, mine.code);
+    // taken earlier, a stop would let its conversations in at each of those places while the group still stands. B-574d: the rows are written off the loop, so
+    // (3) waits for the landing of (1) (grants-store.js landing): a record gone first would leave them to the group that a backup brings back under its id. Not on disk ⇒ the group stands, without them, and says so
+    const held = () => this.rightsOf(id), mine = held(); if (!mine.ok) throw rightsError('TASK_RIGHTS_KEPT', mine.error, mine.code);
     this._archiveIdle(id);
-    this._takeRights(id, mine, by);
+    const g = this._grants(), take = () => { this._takeRights(id, mine, by); return { ok: true }; };
+    if (!g || typeof g.landing !== 'function') { take(); return this._dropRecord(id, held()); }
+    let waited = false; const r = g.landing(take, () => {
+      if (waited) try { this._refuseUnread('deleting a Task Group'); } catch (e) { throw rightsError('TASK_RIGHTS_UNSAVED', e.message, e.code); }
+      if (!this._state.tasks[id]) return undefined;
+      const now = held();   // what it was given while that was on its way goes too, before its record
+      return waited && now.ok && (now.to.length || now.codes.length) ? this._removeNow(id, by) : this._dropRecord(id, now);
+    });
+    if (!r || typeof r.then !== 'function') return r;
+    waited = true; return r.then((x) => { if (x && x.half) throw rightsError('TASK_RIGHTS_UNSAVED', 'the storage is slow or failing', x.why); });
+  }
+  /** …and its archive with its record: steps 3 and 4 (`mine`: what still names it, rightsOf) */
+  _dropRecord(id, mine) {
     // THE BASE'S ORDER (the release is the oracle — the census cure, 主开发 2026-11-19 08:56Z, the hunt's finding 4): the cleanup in
     // the other stores FIRST, then the record. A kill before the record lands brings the group back WITHOUT its visibility row (the
     // safe side: it admits nobody new).
@@ -3474,7 +3489,7 @@ class TaskGroupManager {
     const saved = this._save();
     // step 4 rides the landing (src/store-writer.js ride): a write that fails or waits keeps it, and it runs when the removal lands,
     // however late; a hub that stops before then never ran it — the group is back on disk, and still left out
-    if (mine.except.length && saved && saved.ok) require('./store-writer.js').ride(this._writer(), this._file, () => this._dropLeftOut(id), { what: 'a deleted Task Group leaves the lists that left it out', timeoutMs: null });
+    if ((!mine.ok || mine.except.length) && saved && saved.ok) require('./store-writer.js').ride(this._writer(), this._file, () => this._dropLeftOut(id), { what: 'a deleted Task Group leaves the lists that left it out', timeoutMs: null });
     this._notify(touched.length ? [id, ...touched] : id);
   }
   /** row B-96a4: the two-step codes' list (src/server/vault-totp.js, built later than this store) — a store or a getter. Until it is handed
@@ -3515,7 +3530,7 @@ class TaskGroupManager {
     const leaves = above.except.length || mine.except.length, gives = above.to.length || (t && !t.archived && mine.to.some((x) => !x.only));   // what an archived group was given reaches nobody under it
     return { ...mine, above, children: leaves ? under.length : gives ? kids : 0 };
   }
-  /** steps 1 and 2 of a delete: what it was given goes, one landed write a store. A write that fails keeps the group and says what it lost. */
+  /** steps 1 and 2 of a delete: what it was given goes, one write a store. A refusal keeps the group and says what it lost. */
   _takeRights(id, mine, by = {}) {
     const g = this._grants(), c = this._codes ? this._codes() : null;
     const w = g ? g.dropGroup(String(id), 'to', 'user') : { ok: true };

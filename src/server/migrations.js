@@ -937,10 +937,11 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
           if (!plan.ok) { rep.unreadable++; continue; }
           rep.members += plan.to.length; rep.kept += plan.unmapped.length;
           if (!plan.mapped) continue;
-          const w = g.set('vault-use', raw.resource, { to: plan.to, except: plan.except }, 'migration');
+          const w = g.set('vault-use', raw.resource, { to: plan.to, except: plan.except }, 'migration', { carried: true });   // B-574d: the same grants in another form: a write that fails takes none of them back
           if (!(w && w.ok)) throw new Error(`a grant row could not be written (${(w && w.code) || 'not_written'}) — retried on the next boot`);
           rep.reshaped += plan.mapped;
         }
+        if (rep.reshaped && typeof g.landNow === 'function' && !g.landNow('grants.json, each scope with its own end')) throw new Error('the grant rows are in memory and not on disk yet — retried on the next boot');
         if (rep.kept || rep.unreadable) serverNotice?.('vault-use-per-scope-kept', `Vault grants: ${rep.kept} grant(s) could not be given per-host ends${rep.unreadable ? ` and ${rep.unreadable} grant row(s) could not be read` : ''} — they are kept as they were and still work as before (one end for all their hosts). To give each host its own end, take the grant back (✕) in the Vault window and grant it again.`, { level: 'warn' });
         console.log('[migrate] vault-use-per-scope-ends:', JSON.stringify(rep));
         return rep;

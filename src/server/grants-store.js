@@ -7,9 +7,14 @@
  * `admits`; none keeps a who-list of its own any more (their old fields stay on disk for one release, unread — the
  * migration `2026-10-grants-unify` carried them over).
  *
- *  · ATOMIC + SAID: a write lands on disk (tmp + rename, mode 0600) BEFORE `set` answers; a write that fails changes
- *    nothing in memory and is refused BY NAME (`not_written`) — the route says so to the person. `flush()` exists for
- *    the shutdown belt (server.js calls every StateSync store's flush on SIGINT / SIGTERM); nothing is ever pending.
+ *  · OFF THE LOOP (B-574d, 主开发 r17398 / r17625): the file is written by the store writer (src/store-writer.js: its thread, a temp and a
+ *    rename, mode 0600, every byte or nothing). Memory holds a change AT ONCE, every door judges by it, and `set` answers `ok` for that;
+ *    WHETHER IT IS ON THE DISK is asked behind it: `answerAfterLanding` (below) holds the reply of every request that changed a grant
+ *    until its write has landed, a caller whose next step must not go before it asks `answering`, and `onLanded` hears each landing.
+ *  · WHAT DID NOT REACH THE DISK: at a write that failed, and at the bound of whoever waits, THE NARROWER OF BEFORE AND AFTER stands in
+ *    memory and stays owed (GM.narrower: what was given goes back, what was taken away stays taken): nobody keeps a right by a write
+ *    that is on no disk. The reply then is «not saved», and which half stands. A change of a conversation's id, and what waits to be left
+ *    out, are nobody's giving: they stay in memory, and owed.
  *  · LIVE: every change is mirrored into the server-owned `grants` StateSync store (key = door + NUL + resource, value
  *    = the public row) so every open client redraws at once (the multi-client law); a client's state-set into it is
  *    refused (`clientWrites:false`); its version persists here so a client never sees a rollback.
@@ -30,23 +35,21 @@
  *      rowsForPrincipal(facts)       → [{door, resource, ok, via, code, entry}] — every row that ADMITS the principal
  *                                      or EXCEPTS it («what may conversation X reach»; `facts` = admits' facts)
  *      whoMayUse(door, resource)     → {to, except} — «who may use resource Y» (the public row's two lists)
- *    `onChange(fn)` → fn({door, resource, row, was, by}) after each landed write (a door's live re-judge hook).
+ *    `onChange(fn)` → fn({door, resource, row, was, by}) at each change of a row in memory (a door's live re-judge hook), what a failed
+ *    write takes back among them (`why: 'not-landed'`).
  */
 const fs = require('fs');
 const path = require('path');
 const GM = require('../grant-model.js');
+const { AsyncLocalStorage } = require('async_hooks');
 const { redactSecrets, secretName, REDACTED } = require('../secret-shapes.js');   // lane held-except-doors r6: a repaired row's raw `except` is named masked
 const { SyncStore } = require('../sync-store.js');
 
 const AUDIT_ROTATE_BYTES = 4 * 1024 * 1024;
-const STORE_REFUSALS = Object.freeze(['not_written', 'store_unreadable', 'except_unnamed', 'only_unnamed', 'store_owed']);   // r12339: + store_owed (its own boot step still owed)   // lane lg-group-parents: + only_unnamed (a marked «仅本组» entry written silent on the flag)
+const STORE_REFUSALS = Object.freeze(['not_written', 'store_unreadable', 'except_unnamed', 'only_unnamed', 'store_owed', 'not_landed']);   // r12339: + store_owed (its own boot step still owed)   // lane lg-group-parents: + only_unnamed (a marked «仅本组» entry written silent on the flag)
 
-function writeJsonAtomic(file, obj) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 1), { mode: 0o600 });
-  fs.renameSync(tmp, file);
-}
+/** B-574d: THE CHANGES OF ONE REQUEST, or of one step that asks (`answering`): each change of a grant made in its async chain is noted here, till it is `over` */
+const ACTS = new AsyncLocalStorage();
 
 /** The server-owned mirror: no file of its own (the store persists), refuses client writes, flushes its owner. */
 class GrantsSync extends SyncStore {
@@ -59,17 +62,20 @@ const keyOf = (door, resource) => GM.rowKey(door, resource);
 const keysOf = (list) => (Array.isArray(list) ? list.map((e) => { const k = GM.principalKey(e); return k && e && e.only === true ? `${k} (only)` : k; }).filter(Boolean) : []);
 const diff = (was, now) => ({ added: now.filter((k) => !was.includes(k)), removed: was.filter((k) => !now.includes(k)) });
 
-function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(), log = () => { }, memory = false, idChanges = null } = {}) {
+function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(), log = () => { }, memory = false, idChanges = null, writer = null } = {}) {
   if (!dataDir && !memory) throw new Error('grants-store: dataDir is required (or memory: true — a store that keeps nothing on disk)');
   const file = memory ? null : path.join(dataDir, 'grants.json');
   const auditFile = memory ? null : path.join(dataDir, 'grants-audit.jsonl');
   let standingLinksOf = null;   // row B-98ea lane A (主开发 r7041): the link engine's getter of the standing link ids (none: closed)
   const rows = new Map();          // door\0resource → the normalized row
   const bad = [];                  // rows on disk this release cannot read (kept, reported, never matched)
+  const laidFor = new Map();       // conversation that leaveOutAlong was asked for → Map(row key → the lists it was taken off there since): a person's later word (takenOff)
   const waits = new Map();         // row B-0848: conversation → { to, from: [names], by, at }: what `from` is left out of could not be written for it yet (leaveOutAlong), kept over a start of the hub (`outWaits`)
   let waitsDue = false;            // …and one of them changed and is not in the file yet (saveWaits)
   const place = {};                // row B-f2a0: `followed`, the last change of a conversation's id these rows follow (src/id-changes.js), written with them
-  let syncVersion = 0, unreadable = null;
+  let syncVersion = 0, unreadable = null, absent = false;   // `absent`: there was no file at the read of this life, and none of ours has landed since
+  const W = () => writer || require('../store-writer.js').storeWriter();
+  if (file && W().pending(file)) W().flushSync([file], { waitedBy: 'grants.json, a store made again in this process' });   // (never in a hub: it makes this store once)
   if (file) try {
     const raw = JSON.parse(fs.readFileSync(file, 'utf-8'));
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.rows)) throw new Error('not a grants document');
@@ -83,7 +89,8 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     }
     for (const w of Array.isArray(raw.outWaits) ? raw.outWaits : []) if (w && typeof w.to === 'string' && Array.isArray(w.from)) waits.set(w.to, { to: w.to, from: w.from.filter((f) => typeof f === 'string'), by: String(w.by || 'window-went-on'), at: Number(w.at) || 0, code: typeof w.code === 'string' ? w.code : null });
   } catch (e) {
-    if (!(e && e.code === 'ENOENT')) { unreadable = `${path.basename(file)} could not be read (${e && e.code ? e.code : 'unparsable'}: ${e && e.message})`; log(`[grants] ${unreadable} — every grant is refused by name until it is repaired`); }
+    if (e && e.code === 'ENOENT') absent = true;
+    else { unreadable = `${path.basename(file)} could not be read (${e && e.code ? e.code : 'unparsable'}: ${e && e.message})`; log(`[grants] ${unreadable} — every grant is refused by name until it is repaired`); }
   }
   const api = {};
   const sync = new GrantsSync(wss, api);
@@ -109,7 +116,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   const OWED_ROW = (door, resource) => ({ door, resource, to: null, owed });
   const owedRefusal = () => ({ ok: false, code: 'store_owed', error: `${owed} — nothing was written` });
   api.owe = (why) => { owed = String(why || 'data/grants.json waits for its boot step'); };
-  api.settle = () => { owed = null; if (ids) followAndSay(); };   // row B-f2a0: an id may have changed meanwhile; what that step carries in follows for itself (seed)
+  api.settle = () => { owed = null; if (ids) followAndSay(); if (waitsDue) hand(); };   // row B-f2a0: an id may have changed meanwhile; what that step carries in follows for itself (seed)
   api.owedNow = () => owed;
 
   /** The rows of ONE resource. */
@@ -149,27 +156,175 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   /** row B-98ea lane A (主开发 r7041): the getter of the link ids that stand (the link engine's), handed once at the hub's start */
   api.setStandingLinks = (fn) => { standingLinksOf = typeof fn === 'function' ? fn : null; };
 
-  /** ONE landed write of one or more row changes `[{k, next, line}]`: memory, then the file (all or nothing — a failed
-   *  write restores memory), then the mirror, the audit lines and the listeners. */
-  function land(changes) {
-    const was = changes.map((c) => rows.get(c.k));
-    changes.forEach((c) => { if (c.next) rows.set(c.k, c.next); else rows.delete(c.k); });
-    // the version the file records is the one the last broadcast below carries (SyncStore.set / delete bump it by one)
-    try { if (file) writeJsonAtomic(file, docOf(sync.version + changes.length)); }
-    catch (e) {
-      changes.forEach((c, i) => { if (was[i]) rows.set(c.k, was[i]); else rows.delete(c.k); });
-      return { ok: false, code: 'not_written', error: `the grant could not be saved (${e && e.code ? e.code : 'write failed'}) — nothing changed; try again` };
+  // ── the way to the disk (B-574d, 主开发 r17398 / r17625) ───────────────────────────────────────────────────────────────────
+  // WHAT IS NOT ON THE DISK AS MEMORY HAS IT: row key → { was: the row the DISK has (null: none), seq: its last change, note: what its marker keeps beside it }
+  const open = new Map();
+  // ONE SNAPSHOT for whoever writes this file (a change of a row, of an id, of what waits to be left out): the bytes with the open rows in them, the number of the ids they follow, the audit lines and the
+  // waiting names that go with them. Landed, all of it is told; failed, all of it is owed again, in front of what came since
+  let seq = 0, landedSeq = 0, flying = null, wanted = false;   // `wanted`: an empty document too (ensureFile)
+  let movesSaid = 0;                 // rows gone by a new id that are owed, as the journal has said it (once, not at each try)
+  const doubt = new Map(), aside = new Map();   // rows of the writes whose thread was lost with them, every one of them (key → [row]), till the next one lands; and the rows that differ from the disk's by no act of anybody (a new id, the lists from before this store): key → seq
+  let owedLines = [];                // { k, line, move? }: what the audit has not been told, for the bytes that hold it are not on disk
+  const asked = new Set();           // the changes somebody waits for (hear)
+  const markers = new Map();         // door → the one that marks its members (markedBy, marksOf)
+  const landings = new Set(), noteWaits = new Set();
+  const put = (k, row) => { if (row) rows.set(k, row); else rows.delete(k); };
+  const markerOf = (door) => markers.get(door) || {};
+  const narrow = (door, was, next) => { const m = markerOf(door); return GM.narrower(was, next, m.entry ? { entry: m.entry, says: m.says } : {}); };
+  const ofKey = (k) => { const i = k.indexOf('\u0000'); return { door: k.slice(0, i), resource: k.slice(i + 1) }; };
+  /** a marked door's row by the members whose mark holds: nobody has a right by another one, so one is no «before» and is not marked anew by a change that never named it. A row set with a mark made for it (`note`) is
+   *  vouched for whole → the row | null (nothing of it is left) | undefined: it cannot be told now (a locked vault), and the rows are judged as they lie */
+  const vouched = (k, row, note, disk = false) => { const { door, resource } = ofKey(k), { vouched: ask } = markerOf(door); return !row || !ask || (note && !note.back) ? row || null : ask(resource, row, disk); };
+  /** what a change of row `k` does (GM.narrower): from `o` = { was, had: the vouched view of it } to `row`, set with `note` */
+  const judged = (k, o, row, note) => between(k, o, { was: row, had: vouched(k, row, note) });
+  const between = (k, a, b) => (a.had === undefined || b.had === undefined ? narrow(ofKey(k).door, a.was, b.was) : narrow(ofKey(k).door, a.had, b.had));
+  /** every row that the disk may have for `k`: the one that landed last, the one on its way (`air`: these bytes may land yet), and those whose write ended with its thread, in place or not (`doubt`). Where it could not
+   *  be told who is vouched for in one as it was noted (the vault was locked), it is asked again here, by the numbers the disk has */
+  const lying = (k, o, air = null) => [o, ...(doubt.get(k) || []), ...(air && air.rows.has(k) ? [air.rows.get(k)] : [])];
+  const mayLie = (k, o, air) => lying(k, o, air).map((x) => { if (x.had === undefined) x.had = vouched(k, x.was, null, true); return x; });
+  /** …and the narrower of them all: `o` itself where none of them has less */
+  const least = (k, o, air) => mayLie(k, o, air).reduce((a, b) => { const v = between(k, a, b); return !v.takes ? a : !v.gives ? b : { was: v.row, had: v.row }; });
+  function bytesNow() {
+    flying = { seq, rows: new Map([...open].map(([k, o]) => [k, { was: rows.get(k) || null, had: vouched(k, rows.get(k) || null, o.note), note: o.note }])), number: place.followed ?? null, lines: owedLines, waits: waitsDue };
+    owedLines = []; waitsDue = false;
+    // where there was no file, and there is nothing to put in one, none is made: the boot reads from that whether the store was deleted (server/migrations.js grantsStoreBoot)
+    if (absent && !wanted && !rows.size && !bad.length && !doubt.size) { const due = flying.waits; wentOut(true); waitsDue = waitsDue || due; return null; }
+    return JSON.stringify(docOf(sync.version), null, 1);
+  }
+  function hand() {
+    if (!file || unreadable) return;
+    try { W().dirty(file, { name: 'grants.write', memory: true, mode: 0o600, makeDir: true, rank: 0, urgent: true, answers: true, ...(absent && !flying ? { exclusive: true } : {}), produce: bytesNow, onWritten: (ok, e) => (ok ? wentOut() : stayed(e)) }); }
+    catch (e) { log(`[grants] not handed to the store writer (${(e && (e.code || e.name)) || 'error'}) — kept in memory`); }
+  }
+  /** the bytes of `flying` are on the disk (`none`: there was nothing to write) */
+  function wentOut(none = false) {
+    const f = flying; flying = null; if (!f) return;
+    landedSeq = f.seq; movesSaid = 0; if (!none) absent = false;
+    const went = []; doubt.clear(); for (const [k, n] of aside) if (n <= f.seq) aside.delete(k);
+    for (const [k, x] of f.rows) { const o = open.get(k); if (o && o.seq <= f.seq) open.delete(k); else if (o) Object.assign(o, { was: x.was, had: x.had }); went.push({ ...ofKey(k), note: x.note }); }
+    for (const a of asked) if (a.seq <= f.seq) asked.delete(a);
+    for (const l of f.lines) audit(l.line);
+    if (ids) ids.landed(place, f.number);
+    for (const [door, m] of markers) { const its = m.landed ? went.filter((x) => x.door === door) : []; if (its.length) m.landed(its); }
+    for (const w of [...waits.values()]) if (w.code === 'not_landed') api.leaveOutAlong(w.from, w.to, w.by);
+    noteSettled(); for (const fn of landings) { try { fn(went); } catch (e) { log(`[grants] a landing's listener threw: ${e && e.message}`); } }
+  }
+  const noteSettled = (all = false) => { for (const w of [...noteWaits]) if (all || (waits.get(w.to) || {}).code !== 'not_landed') { noteWaits.delete(w); w.done(); } };
+  /** they are not: the writer keeps the file owed and tries again by itself */
+  function stayed(err) {
+    const f = flying, code = (err && err.code) || 'write failed'; flying = null;
+    if (f) { owedLines = [...f.lines, ...owedLines]; waitsDue = waitsDue || f.waits; }
+    if (code === 'EDROPPED') { if (f && err.posted) for (const [k, x] of f.rows) { const l = doubt.get(k) || []; if (!l.some((y) => JSON.stringify(y.was) === JSON.stringify(x.was))) doubt.set(k, [...l, x]); } return; }   // nothing failed, the same is made again (its thread was lost with it: it may have landed)
+    if (code === 'EEXIST' && absent) { unreadable = `${path.basename(file)} was not there when this start read it, and is there now`; log(`[grants] ${unreadable} — nothing is written over it; every grant is refused by name until the next start reads it`); noteSettled(true); return; }
+    const moves = owedLines.filter((l) => l.move).length;
+    if (moves > movesSaid) log(`[grants] ${moves} row(s) go by a conversation's new id in memory and are not on disk yet (${code}) — written with the next write that lands, else followed again at the next start`);
+    movesSaid = Math.max(moves, movesSaid);
+    takeBack([...open.keys()]); noteSettled(true);
+  }
+  /** THE NARROWER OF BEFORE AND AFTER stands for these rows, and is owed: at a failed write for every open one (the writer tells everybody who waits «no», whoever came after it was made among them), at a
+   *  bound for the rows of the one who waited. A row whose members carry a mark goes back with the marks the disk has, or is marked anew by the one that marks; where that cannot be now, it holds no member */
+  function takeBack(keys, air = null) {
+    const changes = [];
+    for (const k of keys) {
+      const o = open.get(k); if (!o) continue;
+      const { door, resource } = ofKey(k), m = markerOf(door), was = rows.get(k) || null, disk = least(k, o, air), v = judged(k, disk, was, o.note), back = () => (m.back && m.back(resource)) || null;
+      if (!v.gives || (!v.takes && disk.was === was)) continue;
+      // (of a row on its way, or lost on it, the members it is vouched for alone: any other one would be marked anew with them. One that no member is left in takes the number that memory has: it stands in the file of them, and no other row's landing waits for it)
+      let next = v.takes ? v.row : disk === o || disk.had === undefined ? disk.was : disk.had, note = o.note || null, had = v.takes ? undefined : disk.had;
+      if (!v.takes && disk === o) note = back();   // (the disk's own row again, and its number with it: the bytes on their way may hold the other one, and land)
+      else if (o.was && m.lost && m.lost(resource)) { next = { ...o.was, except: (next || o.was).except }; note = back(); had = undefined; }   // (nobody is vouched for in the row the disk has: its members let nobody in, and stay there for the Save that decides them)
+      else if (m.mark && next && next.to.length) { const r = m.mark(resource, next) || asMarked(o, next, m, back); next = r.row; note = r.note; had = o.had ? next : undefined; }
+      changes.push({ k, door, resource, was, next, note, had });
     }
-    waitsDue = false;
-    settleLines(); if (ids) ids.landed(place);
+    if (!changes.length) return;
+    const n = ++seq, at = now();
+    for (const c of changes) {
+      put(c.k, c.next); Object.assign(open.get(c.k), { seq: n, note: c.note });
+      const left = { was: c.next, had: c.had === undefined ? vouched(c.k, c.next, c.note) : c.had };
+      for (const a of asked) if (a.keys.has(c.k) && between(c.k, left, a.keys.get(c.k)).gives) a.back = true;   // (whoever asked for more than stands now, also one whose act took something from what was given a moment before)
+      const mine = [...(flying ? flying.lines : []), ...owedLines].filter((l) => l.k === c.k && !l.move).pop(), by = mine ? mine.line.by : 'user';
+      const side = (f) => { const d = diff(keysOf(c.was && c.was[f]), keysOf(c.next && c.next[f])), safe = (l) => l.map((x) => redactSecrets(String(x)).text); return { added: safe(d.added), removed: safe(d.removed) }; };
+      c.line = { at, by, op: c.next ? 'set' : 'remove', door: c.door, resource: c.resource, to: side('to'), except: side('except'), note: 'a write did not reach the disk: what it gave was taken back', why: 'not-landed' };
+      owedLines.push({ k: c.k, line: c.line });   // behind the line of what it takes back: the audit tells both, once the bytes that hold neither are on disk
+    }
+    log(`[grants] ${changes.length} row(s) of who may use what were not saved: what was given is taken back, what was taken away stays so and is written by itself`);
+    hand(); changes.forEach((c) => tellOf(c, c.was));
+  }
+  /** …and while the vault marks nothing (it was locked since): the members that stand as the disk has them keep the marks they have there, where nobody else is left out now (a mark is made over that list too); the others go */
+  function asMarked(o, next, m, back) {
+    const from = o.had || o.was, names = (l) => JSON.stringify(keysOf(l).sort()), as = new Set(next.to.map(m.says)), to = from && names(from.except) === names(next.except) ? from.to.filter((e) => as.has(m.says(e))) : [];
+    return to.length ? { row: { ...next, to }, note: back() } : { row: next.except.length ? { ...next, to: [] } : null, note: o.note || null };
+  }
+  /** ONE write of one or more row changes `[{k, next, line, note?}]`: memory, the mirror and the listeners at once, the file by the store writer, the audit lines as it lands. `carried`: rows from the lists of
+   *  before this store (seed), nobody's giving here: they stay in memory and owed, and a next start carries them again. */
+  function land(changes, { carried = false } = {}) {
+    const was = changes.map((c) => rows.get(c.k) || null), had = changes.map((c, i) => (file ? vouched(c.k, was[i], (open.get(c.k) || {}).note) : null)), act = { seq: ++seq, keys: new Map(), back: false, hear };   // (keys: each row as this act left it)
     changes.forEach((c, i) => {
-      if (c.next) sync.set(c.k, GM.publicRow(c.next)); else if (c.k in sync.data) sync.delete(c.k); else sync.version++;
-      audit(c.line); tell(c, was[i]);
+      put(c.k, c.next); takenOff(c.k, was[i], c.next); if (!file) return;
+      owedLines.push({ k: c.k, line: c.line });
+      const o = open.get(c.k); if (carried && !o) { aside.set(c.k, act.seq); return; }
+      const note = c.note || (o && o.note) || null;   // (a change with no mark of its own, a Task Group that is deleted: the members it leaves are the ones marked before it, and their number is not on disk yet)
+      open.set(c.k, { was: o ? o.was : was[i], had: o ? o.had : had[i], seq: act.seq, note });
+      act.keys.set(c.k, { was: c.next, had: vouched(c.k, c.next, note) });
     });
+    if (!file) for (const c of changes) { const m = markerOf(c.line.door); if (m.landed) m.landed([{ door: c.line.door, resource: c.line.resource, note: c.note || null }]); }
+    hand();
+    if (file && !carried) noted(act);
+    changes.forEach((c, i) => tellOf(c, was[i]));
     return { ok: true };
   }
+  /** WHAT A PERSON TOOK ONE OFF, IT IS NOT PUT BACK ON by the next ask of leaveOutAlong: while what it is left out of is on its way that is asked for more than once, and in between the person may have taken it off a list again. Set there anew, or
+   *  the row gone, it is as any other. (Kept as long as the hub runs: after a start the ask goes by the rows alone, the narrower) */
+  const listOf = (r, f) => (r && Array.isArray(r[f]) ? r[f] : []), OFF = { except: (r) => listOf(r, 'except').filter((e) => e && e.kind === 'conversation').map((e) => e.key), blocks: (r) => listOf(r, 'blocks').map((x) => String(x && x.key).replace(/^agent:/, '')) };   // (a row that is repaired by this act may hold anything in their place)
+  function takenOff(k, was, next) {
+    if (!next) { for (const m of laidFor.values()) m.delete(k); return; }
+    for (const list of Object.keys(OFF)) { const on = OFF[list](next); for (const x of new Set([...OFF[list](was), ...on])) { const m = laidFor.get(x); if (!m) continue; const off = (m.get(k) || []).filter((l) => l !== list); if (!on.includes(x)) off.push(list); if (off.length) m.set(k, off); else m.delete(k); } }
+  }
+  function noted(act) { const ctx = ACTS.getStore(); if (ctx && !ctx.over) { ctx.acts.push(act); asked.add(act); } }
+  /** a change that finds memory as it asks, of a row that is not on the disk like that: «nothing to change» is not «landed» (主开发 r17625), so whoever asks hears of that landing. `note`: the number its marker gives the row with this
+   *  ask goes to the disk behind it, not before it → what the answer says of it */
+  function sameInTheAir(k, note = null) {
+    const o = open.get(k); if (!o) { if (aside.has(k)) noted({ seq: aside.get(k), keys: new Map(), back: false, hear }); return {}; }
+    if (note) { Object.assign(o, { note, seq: ++seq }); hand(); }
+    noted({ seq: o.seq, keys: new Map([[k, { was: rows.get(k) || null, had: vouched(k, rows.get(k) || null, o.note) }]]), back: false, hear }); return { waits: true };
+  }
+  /** a door that looked into memory and finds nothing left to take away says so through this: whoever asks hears of that row's landing all the same */
+  api.asItStands = (door, resource) => ({ ok: true, changed: false, ...sameInTheAir(keyOf(door, String(resource))) });
+  function tellOf(c, was) { if (c.next) sync.set(c.k, GM.publicRow(c.next)); else if (c.k in sync.data) sync.delete(c.k); else sync.version++; tell(c, was); }
+  /** WHOEVER ASKED FOR `acts` HEARS WHAT STANDS OF THEM, once, inside the writer's own settle: `answer({ ok })`, or `{ ok: false, half, why }`: 'given' (what was given is not saved, nothing else was asked),
+   *  'taken' (what was taken away stands and is written by itself), 'both'. The wait is the writer's own bound for a person (durable) */
+  function hear(acts, answer) {
+    let over = false;
+    const end = (ok) => {
+      if (over) return; over = true;
+      const on = ok ? flying : null;   // (it is answered in front of `wentOut`: what these bytes hold is on the disk)
+      const lost = acts.filter((a) => a.back || (!ok && a.seq > landedSeq)), w = lost.length ? W().whyNotDurable(file) : null, air = w && w.why === 'queued' ? flying : null;   // (past the bound the bytes on their way may land yet; the ones of a failed write do not)
+      for (const a of lost) if (!a.back && inIt(a, air, (k, y, x) => between(k, y, x).gives)) takeBack([...a.keys.keys()], air);
+      for (const a of acts) asked.delete(a);
+      const gives = lost.some((a) => a.back) || (!!unreadable && lost.length > 0), takes = !unreadable && lost.some((a) => !a.keys.size || inIt(a, air, (k, y, x, m) => between(k, y, x).takes && between(k, y, m).takes, on));
+      answer(gives || takes ? { ok: false, half: gives && takes ? 'both' : gives ? 'given' : 'taken', why: (w && (w.code || w.why)) || null } : { ok: true });
+    };
+    if (unreadable) return end(false);
+    try { W().durable(file, { answer: end }); } catch { end(false); }
+  }
+  /** does `test(k, y, x, m)` hold in a row of `a` that is not on the disk: `y` = a row the disk may have there, `x` = as the act left it, `m` = as memory has it now (a right taken away and given again before either was
+   *  written is as the disk has it: there is nothing to tell of) */
+  const inIt = (a, air, test, on = null) => [...a.keys].some(([k, x]) => { const o = open.get(k), its = on && on.rows.get(k); if (!o || (its && o.seq <= on.seq)) return false; const m = { was: rows.get(k) || null, had: vouched(k, rows.get(k) || null, o.note) }; return (its ? [its] : mayLie(k, o, air)).some((y) => test(k, y, x, m)); });
+  api.hear = hear;
+  /** a step that must not go before the grants are on disk: `fn` changes them → { value: what it answered, landed(): a promise of { ok, half?, why? } } (a request that runs it answers for itself, not `answerAfterLanding`) */
+  api.answering = (fn) => { const ctx = { acts: [], over: false }, value = ACTS.run(ctx, fn); ctx.over = true; return { value, none: !ctx.acts.length && !open.size && !aside.size, landed: () => new Promise((r) => hearActs(ctx.acts.length || !(open.size || aside.size) ? ctx.acts : [{ seq, keys: new Map(), back: false, hear }], r)) }; };   // (nothing to change, and a row is still on its way: whatever was asked before)
+  /** the same, with the step itself: `fn` changes the grants and answers as this store does, `then(its answer)` is the step. A refusal is answered at once. Where nothing is on its way to the disk the step goes at once too,
+   *  and its answer is answered as it is; else a promise: of the step's answer once all of it has landed, or of `not_written` with the words of what stands (`half`), and no step */
+  api.landing = (fn, then = (v) => v) => {
+    const a = api.answering(fn), v = a.value; if (!v || !v.ok) return v;
+    return a.none ? then(v) : a.landed().then((r) => (r.ok ? then(v) : { ...v, ok: false, code: 'not_written', error: NOT_SAVED[r.half], half: r.half, why: r.why }));
+  };
+  /** `fn([{door, resource, note}])` after each write that landed: the rows that it carried */
+  api.onLanded = (fn) => { landings.add(fn); return () => landings.delete(fn); };
+  /** at a start, and in a suite: what is owed lands now, within the writer's bound → whether it is on disk */
+  api.landNow = (waitedBy = 'grants.json') => { if (!file) return true; if (unreadable) return false; if (!W().pending(file)) return true; const r = W().flushSync([file], { waitedBy }); return !r.deferred && !unreadable && !(r.left || []).some((x) => x.file === file); };
   function tell(c, was) {
-    for (const fn of listeners) { try { fn({ door: c.line.door, resource: c.line.resource, row: c.next ? copy(c.next) : null, was: was ? copy(was) : null, by: c.line.by, ...(c.line.why ? { why: c.line.why, group: c.line.group } : {}) }); } catch (e) { log(`[grants] a change listener threw: ${e && e.message}`); } }
+    for (const fn of listeners) { try { fn({ door: c.line.door, resource: c.line.resource, row: c.next ? copy(c.next) : null, was: was ? copy(was) : null, by: c.line.by, ...(c.line.why ? { why: c.line.why, ...(c.line.group ? { group: c.line.group } : {}) } : {}) }); } catch (e) { log(`[grants] a change listener threw: ${e && e.message}`); } }
   }
   /** The change one `{door, resource, to, except, removeExcept?}` asks for → `{ok:true, change|null (nothing to do), row, was}` |
    *  a refusal (lane held-except-doors: an exception `was` holds that `except` leaves out unnamed ⇒ `except_unnamed`). */
@@ -208,7 +363,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     // lists); a change of what it carries alone is a change
     const carried = (r) => (r ? { rule: r.rule, blocks: r.blocks, cleared: r.cleared } : {});
     const removing = !v.row.to.length && !v.row.except.length && !v.row.rule && !(v.row.blocks && v.row.blocks.length) && !v.row.cleared;   // r937 MUST 2: a row a removal emptied is KEPT (`cleared`)
-    if (removing ? !was : (was && JSON.stringify({ to: was.to, except: was.except, ...carried(was) }) === JSON.stringify({ to: v.row.to, except: v.row.except, ...carried(v.row) }))) return { ok: true, change: null, row: was, was };
+    if (removing ? !was : (was && JSON.stringify({ to: was.to, except: was.except, ...carried(was) }) === JSON.stringify({ to: v.row.to, except: v.row.except, ...carried(v.row) }))) return { ok: true, change: null, k, row: was, was };
     // r9: the audit's own key lists pass the masker too, by value (a token-shaped conversation key is never written in clear)
     const byValue = (dd) => ({ added: dd.added.map((x) => redactSecrets(String(x)).text), removed: dd.removed.map((x) => redactSecrets(String(x)).text) });
     const d = { to: byValue(diff(keysOf(was && was.to), removing ? [] : keysOf(v.row.to))), except: byValue(diff(keysOf(was && was.except), removing ? [] : keysOf(v.row.except))) };
@@ -252,56 +407,56 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
    * 'migration', or an agent's conversation key for a door an agent may write, e.g. a window it opened itself).
    * → `{ok:true, row, changed, was}` | `{ok:false, code, error}`.
    */
-  api.set = (door, resource, lists = {}, by = 'user', { windowDoor = false } = {}) => {   // windowDoor: the hour window's own door alone (r5809)
+  api.set = (door, resource, lists = {}, by = 'user', { windowDoor = false, note = null, carried = false } = {}) => {   // windowDoor: the hour window's own door alone (r5809); note: what the marker of this door keeps beside the row (marksOf); carried: a start's step that writes a row in another form, nobody's giving (as `seed`): never taken back, the step asks `landNow` before it says done
     if (owed) return owedRefusal();   // r12339
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
     const p = plan(door, resource, lists, String(by || 'user'), now(), { windowDoor: windowDoor === true });
     if (!p.ok) return p;
-    if (!p.change) return { ok: true, row: p.row ? copy(p.row) : null, changed: false, was: p.was ? copy(p.was) : null };
+    if (!p.change) return { ok: true, row: p.row ? copy(p.row) : null, changed: false, was: p.was ? copy(p.was) : null, ...sameInTheAir(p.k, note) };   // `waits`: that row is not on the disk yet
     const ended = door === 'channel-api' ? endedWindows(p.was, p.row, now()) : [];   // r5982 (b): a write that ENDS a standing hour names it
-    const r = land([p.change]);
-    if (!r.ok) return r;
+    land([{ ...p.change, note }], { carried });
     return { ok: true, row: p.row ? copy(p.row) : null, changed: true, was: p.was ? copy(p.was) : null, ...(ended.length ? { endedWindows: ended } : {}) };
   };
-  /** Several rows in ONE landed write (all or nothing — a machine's two lists, a channel grain's access + watch): each
+  /** Several rows in ONE write (all or nothing — a machine's two lists, a channel grain's access + watch): each
    *  `{door, resource, to, except, removeExcept?}`. → `{ok:true, changed:[{door, resource}]}` | the first refusal (nothing written). */
-  api.setMany = (list, by = 'user') => {
+  api.setMany = (list, by = 'user') => many(list, by);
+  function many(list, by, { carried = false } = {}) {
     if (owed) return owedRefusal();   // r12339
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
     const at = now(), changes = [], seen = new Set();
     for (const it of Array.isArray(list) ? list : []) {
       const p = plan(it && it.door, it && it.resource, it || {}, String(by || 'user'), at);
       if (!p.ok) return { ...p, door: it && it.door, resource: it && it.resource };
-      if (!p.change) continue;
+      if (!p.change) { sameInTheAir(p.k); continue; }
       if (seen.has(p.change.k)) return { ok: false, code: 'bad_row', error: `${it.door} ${String(it.resource).slice(0, 80)} is written twice in one change` };
       seen.add(p.change.k); changes.push(p.change);
     }
     if (!changes.length) return { ok: true, changed: [] };
-    const r = land(changes);
-    if (!r.ok) return r;
+    land(changes, { carried });
     return { ok: true, changed: changes.map((c) => ({ door: c.line.door, resource: c.line.resource })) };
-  };
+  }
   /** Remove the row of (door, resource) — nobody. → `{ok:true, changed, was}` | a refusal. */
-  api.remove = (door, resource, by = 'user') => {
+  api.remove = (door, resource, by = 'user', { note = null } = {}) => {
     if (owed) return owedRefusal();   // r12339
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
     if (!GM.DOORS.includes(door)) return { ok: false, code: 'unknown_door', error: `no door "${String(door).slice(0, 40)}"` };
     const p = plan(door, resource, { to: [], except: [] }, String(by || 'user'), now(), { named: false });   // the resource is gone: the call names the whole row
     if (!p.ok) return p;
-    if (!p.change) return { ok: true, changed: false, was: null };
-    const r = land([p.change]);
-    if (!r.ok) return r;
+    if (!p.change) return { ok: true, changed: false, was: null, ...sameInTheAir(p.k, note) };
+    land([{ ...p.change, note }]);
     return { ok: true, changed: true, was: p.was ? copy(p.was) : null };
   };
   /** Rows the MIGRATION carries over: only resources that hold no row yet (a row the owner already wrote wins). Row B-f2a0: the lists they come from name a conversation by the id it had
-   *  before any change that stands in the list of them, whatever this store has followed by now (that step may have failed at the starts before this one): each row follows all of them here */
+   *  before any change that stands in the list of them, whatever this store has followed by now (that step may have failed at the starts before this one): each row follows all of them here.
+   *  They are ON DISK when this answers (a start's step, stamped as done behind it): where they are not, it throws, the rows stay in memory and owed, and the step runs again at the next start */
   api.seed = (list, by = 'migration') => {
     const since = ids ? ids.all() : { changes: [], short: null }, asNow = (r) => since.changes.reduce((row, c) => GM.moveConversationKey(row, c.from, c.to, { forkWaits: c.forkWaits }).row, r);
     const all = (Array.isArray(list) ? list : []).map(asNow);
     const fresh = all.filter((r) => r && !rows.has(keyOf(r.door, String(r.resource))));
     if (fresh.length && since.short) log(`[grants] ${fresh.length} row(s) carried in go by the changes of a conversation's id that are known now, and those are not all there were: a row that names an id of before one of the others stays as it is — ${since.short}`);
-    const w = api.setMany(fresh.map((r) => ({ door: r.door, resource: r.resource, to: r.to || [], except: r.except || [] })), by);
+    const w = many(fresh.map((r) => ({ door: r.door, resource: r.resource, to: r.to || [], except: r.except || [] })), by, { carried: true });
     if (!w.ok) throw new Error(`${w.door || ''} ${String(w.resource || '').slice(0, 80)}: ${w.error}`.trim());
+    if (w.changed.length && !api.landNow('grants.json, the lists from before this store')) throw new Error(`the ${w.changed.length} grant row(s) carried over are in memory and not on disk yet`);
     return { added: w.changed.length, kept: all.length - fresh.length };
   };
   /** Is data/grants.json on disk? (The boot's rollback check — verify F2: a store deleted after the migration ran.) */
@@ -311,19 +466,28 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
    *  store is readable; never a row, never an audit line. → whether it wrote. */
   api.ensureFile = () => {
     if (!file || unreadable || api.onDisk()) return false;
-    try { writeJsonAtomic(file, docOf(sync.version)); if (ids) ids.landed(place); return true; } catch (e) { log(`[grants] grants.json not created: ${e && e.message}`); return false; }
+    wanted = true; hand(); if (api.landNow('grants.json, made at the first start') && api.onDisk()) return true;
+    log('[grants] grants.json not created: it is not on disk yet'); return false;
   };
   /** row B-9bf6 (主开发 r11333 J1, J6): a conversation's grants go with it when THIS hub changed its id — every entry of every row
-   *  that names `from` names `to`, at every door, in ONE landed write (all or nothing). → {ok:true, moved:[{door, resource}]} | a
+   *  that names `from` names `to`, at every door, in ONE write (all or nothing). → {ok:true, moved:[{door, resource}]} | a
    *  refusal (nothing moved). A row this release cannot read is never touched. `forkWaits`: grant-model moveConversationKey's */
   api.moveConversation = (from, to, by = 'id-change', { forkWaits = false } = {}) => {
     if (owed) return owedRefusal();
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — nothing was moved` };
-    const { changes, left } = movesOf(from, to, by, forkWaits); if (owedGoesOn(from, to)) waitsDue = true;
-    if (!changes.length) { if (waitsDue) saveWaits(); return { ok: true, moved: [], left }; }
-    const w = land(changes);
-    return w.ok ? { ok: true, moved: changes.map(rowOf), left } : w;
+    const m = moveAll(from, to, by, forkWaits); if (owedGoesOn(from, to)) waitsDue = true;
+    if (m.changes.length || waitsDue) hand();
+    for (const [c, was] of m.told) tellOf(c, was);
+    return { ok: true, moved: m.changes.map(rowOf), left: m.left };
   };
+  /** the rows go by the new id in memory, and with them every row that is kept aside till a write lands (what the disk has, what is on its way): the disk's own bytes and the list of the changes say the same */
+  function moveAll(from, to, by, forkWaits) {
+    const m = movesOf(from, to, by, forkWaits), told = m.changes.map((c) => [c, rows.get(c.k)]), n = ++seq, on = (r) => (r && GM.normRow(r).ok ? GM.moveConversationKey(r, from, to, { forkWaits }).row : r);
+    for (const c of m.changes) { rows.set(c.k, c.next); if (file) { aside.set(c.k, n); owedLines.push({ k: c.k, line: c.line, move: true }); } }
+    for (const o of open.values()) Object.assign(o, { was: on(o.was), had: on(o.had) });
+    for (const x of [...(flying ? flying.rows.values() : []), ...[...doubt.values()].flat(), ...[...asked].flatMap((a) => [...a.keys.values()])]) Object.assign(x, { was: on(x.was), had: on(x.had) });
+    return { ...m, told };
+  }
   const rowOf = (c) => ({ door: c.line.door, resource: c.line.resource });
   /** row B-0848: what is still owed to another (`waits`) goes by whichever name a row has now → did one change */
   function owedGoesOn(from, to) { let any = false; for (const w of waits.values()) if (w.from.includes(String(from)) && !w.from.includes(String(to))) { w.from.push(String(to)); any = true; } return any; }
@@ -338,31 +502,27 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     return { changes, left };
   }
   /** row B-f2a0 (主开发 r17366): THE ROWS FOLLOW EVERY CHANGE OF A CONVERSATION'S ID that they have not followed yet (src/server/id-changes-store.js), here behind the one read of a life and at each change.
-   *  An id has changed whatever the disk says, so the rows are right in memory at once: a move is no grant that somebody asks for and could be refused. They go to disk with their number, in this
-   *  write or in the next one (docOf writes every row; a write the disk refuses takes back its own rows alone). A hub that ends before that follows again at its next start.
-   *  → { ok: true } | { ok: false, code }: `not_written` (right in memory), or not followed yet (`store_unreadable`: this store reads once a life, the next start follows; `store_owed`: as that settles) */
-  const followAndSay = () => { const r = api.followIds(); if (r.code === 'not_written') log(`[grants] ${r.error}`); };   // (at the change itself the hook's line says it)
+   *  An id has changed whatever the disk says, so the rows are right in memory at once: a move is no grant that somebody asks for and could be refused. They go to disk with their number (one snapshot:
+   *  bytesNow), in this write or in the next one. A hub that ends before that follows again at its next start.
+   *  → { ok: true } (right in memory; a write that failed is said as it fails) | { ok: false, code }: not followed yet (`store_unreadable`: this store reads once a life, the next start follows; `store_owed`: as that settles) */
+  const followAndSay = () => { api.followIds(); };
   const ids = idChanges && file ? idChanges.keeper('the grants', followAndSay, { loses: true }) : null;
-  let owedLines = [];   // what the audit has not been told: moves that are not on disk yet
-  const settleLines = () => { const l = owedLines; owedLines = []; for (const x of l) audit(x); };
   api.followIds = () => {
     if (!ids) return { ok: false, code: 'no_list' };
     if (owed) return owedRefusal();
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — nothing was moved` };
     const told = [];
     const r = ids.follow(place, (c) => {
-      const m = movesOf(c.from, c.to, 'id-change', c.forkWaits), owes = owedGoesOn(c.from, c.to); if (owes) waitsDue = true;
-      for (const x of m.changes) { told.push([x, rows.get(x.k)]); rows.set(x.k, x.next); owedLines.push(x.line); }
+      const m = moveAll(c.from, c.to, 'id-change', c.forkWaits), owes = owedGoesOn(c.from, c.to); if (owes) waitsDue = true;
+      told.push(...m.told);
       return { ok: true, moved: m.changes.map(rowOf), left: m.left, some: m.changes.length > 0 || owes };
     });
-    let failed = null;
-    // the number is written at every change, as in the other stores, also where no grant names the conversation (it is on the loop, a small write on a rare day). Where there is no file, and nothing to put in
-    // one, none is made: the boot reads from that whether the store was deleted. What the disk refuses goes with the next write; till then the list remembers them where their file stands, for the next start.
+    // the number is written at every change, as in the other stores, also where no grant names the conversation. Where there is no file, and nothing to put in one, none is made (bytesNow).
+    // What the disk refuses goes with the next write; till then the list remembers them where their file stands, for the next start.
     // (No file is a store that has followed all there is: remembered further back, it would have a grant that an older version makes there go along with a change of long before it)
-    if (r.save && !rows.size && !api.onDisk()) ids.landed(place);
-    if (r.save && (rows.size || api.onDisk())) try { writeJsonAtomic(file, docOf(sync.version + told.length)); waitsDue = false; settleLines(); ids.landed(place); } catch (e) { failed = String((e && e.code) || 'write failed'); }
-    for (const [x, was] of told) { sync.set(x.k, GM.publicRow(x.next)); tell(x, was); }
-    return failed ? { ok: false, code: 'not_written', error: `the rows are right in memory and go to disk with the next change of a grant (${failed})` } : { ok: true };
+    if (r.save && !rows.size && !api.onDisk()) ids.landed(place); else if (r.save) hand();
+    for (const [x, was] of told) tellOf(x, was);
+    return { ok: true };
   };
   /** row B-0848 (主开发 r17371): A PERSON'S NARROWER WORD GOES ALONG with the next conversation of a clear or of a branch made in a window: `to` is
    *  left out wherever `from` (one name or several) is, by the PURE rule GM.leaveOutAlong; no grant goes with it. Asked BEFORE `to` answers at any
@@ -371,51 +531,61 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
    *  One that is refused WAITS IN THIS FILE under the name it is owed to (`waits`), for the window it was begun in may be gone and the hub started
    *  again before it can be written: a start of that conversation asks (`leftOutWaits`), and the write that lands takes it out.
    *  Where a name of `from` is itself owed something, what it is owed for counts too. A row that takes no more, or that its marker refuses, keeps none of the others back.
-   *  → {ok:true, added:[{door, resource}]} | a refusal (`full`, of a full list: which one, {door, resource, left: the one of `from` who stands on it}) */
-  const markers = new Map(), WAITS_MAX = 2000;
-  api.markedBy = (door, write) => { markers.set(door, write); };
+   *  TRUE IS SAID FOR WHAT IS ON THE DISK (主开发 r17625): «nothing to change» in memory is not that, so while a row that holds such a no is on its way (this ask's own, an earlier ask's, a person's act of a moment
+   *  ago) the answer is `not_landed`: whoever asks holds nobody till then, it waits in `waits` as a refused one does, and the landing asks again by itself (wentOut, then `onLanded`).
+   *  → {ok:true, added:[{door, resource}]} | a refusal (`full`, of a full list: which one, {door, resource, left: the one of `from` who stands on it}; `added` beside `not_landed`) */
+  const WAITS_MAX = 2000;
+  const marker = (door, more) => markers.set(door, { ...markerOf(door), ...more });
+  /** who writes a row of `door` when a name is left out along (its members carry a mark): `write(resource, except, {by})` */
+  api.markedBy = (door, write) => { marker(door, { write }); };
+  /** the same one's words for what a write did not carry to the disk (src/server/vault-use-grants.js): `entry` / `says` (GM.narrower), `mark(resource, row)` → { row, note } | null (it cannot now), `back(resource)` → the row's note (`back: true`):
+   *  the row is the disk's again, with its marks, `lost(resource)` → the row on the disk is one whose marks were lost: it holds nobody till a Save decides it, `vouched(resource, row, disk)` → the row by its members whose mark holds (`disk`: by the numbers the disk has) | null | undefined (it cannot tell now), `landed([{resource, note}])`: these rows are on disk, each with the `note` it was set with */
+  api.marksOf = (door, words) => { marker(door, words); };
   /** (a file that could not be read is never written over, and one that is not there is not made: whether it is missing is asked by a step of every start, server/migrations.js grantsStoreBoot. What waits
-   *  is in memory then, and goes into the file with the next row that lands or the next call here: `waitsDue`) */
-  function saveWaits() {
-    waitsDue = true; if (unreadable || owed || !api.onDisk()) return;
-    try { writeJsonAtomic(file, docOf(sync.version)); waitsDue = false; } catch (e) { log(`[grants] what waits to be left out is not saved yet: ${(e && e.code) || 'write failed'}`); }
-  }
+   *  is in memory then, and goes into the file as that step is done, or with the next row that is written: `waitsDue`) */
+  function saveWaits() { waitsDue = true; if (!unreadable && !owed) hand(); }
+  /** does a row that leaves one of `names` out, as memory has it, as the disk has it, or as it is on its way between them, wait for the disk */
+  const inTheAir = (names) => [...open].some(([k, o]) => [rows.get(k), ...lying(k, o, flying).map((x) => x.was)].some((r) => !!r && GM.normRow(r).ok && GM.leaveOutAlong(r, names, 'the-next-one').added > 0));
   api.leftOutWaits = (to) => { const w = waits.get(String(to)); return w ? { from: w.from.slice(), by: w.by, code: w.code || null } : null; };
+  /** settles as soon as `leaveOutAlong` answers something else for `to` than «not landed», or the write failed (at once where nothing is on its way): ask it again then */
+  api.leftOutLanding = (to) => new Promise((done) => { noteWaits.add({ to: String(to), done }); noteSettled(!open.size); });
   /** every conversation something is still owed to */
   api.leftOutOwed = () => [...waits.keys()];
   /** …written now where it can be (src/server/vault-use-grants.js setRow) */
   api.payLeftOut = () => { for (const w of [...waits.values()]) api.leaveOutAlong(w.from, w.to, w.by); };
   /** is one of `names` left out of anything, or owed it → true also where nobody can read that now (a Restart asks: src/server/window-standing.js begins) */
-  api.leavesOut = (names) => !!(owed || unreadable) || names.some((n) => waits.has(String(n))) || [...rows.values()].some((r) => GM.normRow(r).ok && GM.leaveOutAlong(r, names, 'the-next-one').added > 0);
+  api.leavesOut = (names) => !!(owed || unreadable) || names.some((n) => waits.has(String(n))) || inTheAir(names) || [...rows.values()].some((r) => GM.normRow(r).ok && GM.leaveOutAlong(r, names, 'the-next-one').added > 0);
   api.leaveOutAlong = (from, to, by = 'window-went-on') => {
+    if (!laidFor.has(String(to))) { laidFor.set(String(to), new Map()); if (laidFor.size > WAITS_MAX) laidFor.delete(laidFor.keys().next().value); }
     const was = waits.get(String(to)), own = (Array.isArray(from) ? from : [from]).map(String), names = [...new Set([...own, ...own.flatMap((n) => (waits.get(n) || { from: [] }).from), ...(was ? was.from : [])])], r = leaveOutNow(names, to, by);
     const news = r.ok ? !!was : !was || was.from.length !== names.length || was.code !== r.code;
     if (news) {
       if (r.ok) waits.delete(String(to)); else waits.set(String(to), { to: String(to), from: names, by: String(by), at: was ? was.at : now(), code: r.code });
       if (waits.size > WAITS_MAX) { const [first] = waits.keys(); waits.delete(first); log(`[grants] more than ${WAITS_MAX} conversations wait to be left out: the oldest is let go`); }
     }
-    if (news || waitsDue) saveWaits();
+    if (news) saveWaits();
     return r;
   };
   const leaveOutNow = (from, to, by) => {
     if (owed) return owedRefusal();
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — nothing was written` };
-    const at = now(), changes = [], marked = []; let no = null, undecided = null;
+    const at = now(), changes = [], marked = [], taken = laidFor.get(String(to)) || new Map(); let no = null, undecided = null;
     for (const [k, r] of rows) {
       if (!GM.normRow(r).ok) continue;   // (it lets nobody in as it stands)
-      const m = GM.leaveOutAlong(r, from, to); if (!m.added) continue;
+      const m = GM.leaveOutAlong(r, from, to, taken.get(k)); if (!m.added) continue;
       if (m.full) { const row = redactSecrets(String(r.resource)).text; no ||= { ok: false, code: 'too_many', full: { door: r.door, resource: r.resource, left: m.left }, error: `the row ${r.door} ${row} takes no further entry — it was not written` }; continue; }
       if (m.marked) marked.push({ door: r.door, resource: r.resource, except: m.row.except });
       else changes.push({ k, next: m.row, line: { at, by: String(by), op: 'leave-out-along', door: r.door, resource: r.resource, to: redactSecrets(String(to)).text, entries: m.added } });
     }
-    const w = changes.length ? land(changes) : { ok: true }; if (!w.ok) return w;
+    if (changes.length) land(changes);
     for (const { door, resource, except } of marked) {
-      const write = markers.get(door), v = write ? write(resource, except, { by }) : null;
+      const { write } = markerOf(door), v = write ? write(resource, except, { by }) : null;
       if (v && v.ok) continue;
       const r = { ok: false, code: (v && v.code) || 'not_written', error: (v && v.error) || `nobody here marks a row of ${door} — it was not written` }; if (r.code === 'marks_undecided') undecided ||= r; else no ||= r;
     }
-    if (no || undecided) return no || undecided;   // (undecided: a vault row whose marks were lost hands nothing out until a person's Save decides it: whoever asks holds nobody for that one alone, and the Save pays it)
-    return { ok: true, added: [...changes.map((c) => c.line), ...marked].map((x) => ({ door: x.door, resource: x.resource })) };
+    if (no) return no;   // (undecided, below: a vault row whose marks were lost hands nothing out until a person's Save decides it: whoever asks holds nobody for that one alone, and the Save pays it)
+    const added = [...changes.map((c) => c.line), ...marked].map((x) => ({ door: x.door, resource: x.resource }));
+    return inTheAir([...from, String(to)]) ? { ok: false, code: 'not_landed', added, error: 'what it is left out of is on its way to the disk: asked again as it lands' } : undecided || { ok: true, added };
   };
   /** row B-96a4 (主开发 r15843 / r15860): what names this Task Group — `to` = the rows it was given (its own visibility row, keyed by it, is
    *  no right of its own and is not among them; `only: true` = its entry says «this group only»: no child group has it from here), `except` =
@@ -432,7 +602,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     return out;
   };
   /** row B-96a4: A DELETED TASK GROUP LEAVES THE ROWS, one `side` a call ('to' with its own visibility row, then 'except' — the order is the
-   *  delete's: src/task-groups.js _removeNow), every door in ONE landed write (all or nothing), by the PURE rule GM.withoutGroup. Each row
+   *  delete's: src/task-groups.js _removeNow), every door in ONE write (all or nothing), by the PURE rule GM.withoutGroup. Each row
    *  that changed has its broadcast, its audit line and its listeners' call, both marked `why: 'group-deleted'`. A row this release cannot
    *  read is never touched: it admits nobody. → {ok:true, changed:[{door, resource}], kept:[{door, resource}]} | a refusal (nothing written) */
   api.dropGroup = (id, side, by = 'user') => {
@@ -449,13 +619,12 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
       const left = (f) => { const d = diff(keysOf(r[f]), keysOf(w.row && w.row[f])); return { added: [], removed: masked(d.removed) }; };
       changes.push({ k, next: w.row, line: { at, by: String(by || 'user'), op: w.row ? 'set' : 'remove', door: r.door, resource: r.resource, to: left('to'), except: left('except'), why: WHY, group: String(id) } });
     }
-    const w = changes.length ? land(changes) : { ok: true };
-    if (!w.ok) return w;
-    for (const x of kept) audit({ at, by: String(by || 'user'), op: 'kept', ...x, except: { added: [], removed: [] }, note: `it leaves group:${String(id)} out and is marked by the vault: left as it is`, why: WHY });
+    if (changes.length) land(changes);
+    for (const x of kept) (changes.length && file ? (line) => owedLines.push({ line }) : audit)({ at, by: String(by || 'user'), op: 'kept', ...x, except: { added: [], removed: [] }, note: `it leaves group:${String(id)} out and is marked by the vault: left as it is`, why: WHY });
     return { ok: true, changed: changes.map((c) => ({ door: c.line.door, resource: c.line.resource })), kept };
   };
   api.onChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
-  api.flush = () => { /* every write lands before `set` answers — nothing is ever pending */ };
+  api.flush = () => { api.landNow('grants.json, a flush'); };   // (at a stop the writer's own exit pass writes it: rank 0)
   api.sync = sync;
   api.dataDir = dataDir ? path.resolve(dataDir) : null;
   api.file = file;
@@ -490,6 +659,38 @@ function forDir(dataDir) {
   return byDir.get(d);
 }
 
+/** `landing` of the store a door has (one with no disk of its own, a suite's stand-in: the step goes at once) */
+const landing = (g, fn, then = (v) => v) => { if (g && typeof g.landing === 'function') return g.landing(fn, then); const v = fn(); return v && v.ok ? then(v) : v; };
+/** what stands of `acts` (each says which store it changed) → `answer` once, as `hear` gives it */
+function hearActs(acts, answer) {
+  const by = new Map(); for (const a of acts) by.set(a.hear, [...(by.get(a.hear) || []), a]);
+  let left = by.size, no = null; if (!left) return answer({ ok: true });
+  for (const [hear, its] of by) hear(its, (r) => { if (!r.ok) no = no && no.half !== r.half ? { ...no, half: 'both' } : no || r; if (--left === 0) answer(no || { ok: true }); });
+}
+/** WHAT A PERSON IS TOLD where a change of who may use what did not reach the disk (主开发 r17398: after the landing, in its own words, and which half stands); the page says it in the person's language (src/lib/utils.js grantHalfWords) */
+const NOT_SAVED = Object.freeze({
+  given: 'not saved: the storage did not write it (it is slow or failing). What this would have allowed is not allowed; try again',
+  taken: 'in effect here, but not on disk yet: the storage did not write it (it is slow or failing). It stays so and is written by itself; a restart of VibeSpace before then undoes it',
+  both: 'only half of it stands: the storage did not write it (it is slow or failing). What was taken away stays taken away and is written by itself (a restart of VibeSpace before then undoes that); what this would have allowed is not allowed, try that again',
+});
+/** B-574d (主开发 r17398): THE REPLY OF A REQUEST THAT CHANGED A GRANT GOES OUT BEHIND THE LANDING, as the release's did (its write was synchronous): one door before every /api route (server.js), counted by the
+ *  request's own async chain. A request that changed none is not held, nor one that failed by itself. Not on disk ⇒ 503 `not_written` with the act's own answer beside it (an id it made), and `grantHalf` */
+function answerAfterLanding(req, res, next) {
+  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  const ctx = { acts: [], over: false }, json = res.json.bind(res);
+  res.json = (body) => {
+    ctx.over = true; if (!ctx.acts.length || res.statusCode >= 400) return json(body);
+    hearActs(ctx.acts, (r) => {
+      try { require('../store-writer.js').identityAtExit(res); } catch { }   // an answer on the landing's road may be made inside the exit's flush
+      if (r.ok) return json(body);
+      const { notOnDisk, ...said } = body && typeof body === 'object' && !Array.isArray(body) ? body : {};   // (`notOnDisk`: another store's word for the same act, a sentence of its own on the page)
+      res.status(503); json({ ...said, ...('success' in said ? { success: false } : {}), ok: false, code: 'not_written', error: NOT_SAVED[r.half], grantHalf: r.half });
+    });
+    return res;
+  };
+  return ACTS.run(ctx, next);
+}
+
 /** row B-9bf6 (主开发 r11333): the hub's own id change of one conversation (src/copied-from.js onIdChange) — its grants MOVE with it
  *  (J1), unless the change is a fork (J3), another live conversation of this hub still holds the old id (J2: a copy beside a living
  *  original is a new conversation — the grant stays with the original, the copy holds nothing) or already holds the new one (K3). Those
@@ -505,11 +706,10 @@ function followConversation({ session, oldId, newId, copy } = {}, { activeSessio
   // r11397 a: a row the move left as it is (it would give AND leave out the conversation) — said ONCE, by its door and resource ids
   for (const x of (r && r.left) || []) log(`[grants] the grant row ${x.door} ${redactSecrets(String(x.resource)).text} names both ${redactSecrets(String(oldId)).text} and ${redactSecrets(String(newId)).text} — left as it is (it would give and leave out one conversation)`);
   const [was, is] = [oldId, newId].map((id) => redactSecrets(String(id)).text);
-  if (!r.ok && change && r.code === 'not_written') log(`[grants] the grants of ${was} go by its new id ${is} and are not on disk yet (${r.code}) — written with the next change of a grant, else followed again at the next start`);
-  else if (!r.ok) log(`[grants] the grants of ${was} did not move to its new id ${is} (${r.code}) — ${change && !r.passed ? 'they follow once this store reads, at the latest at a next start' : 'they name the old id until set again'}`);
+  if (!r.ok) log(`[grants] the grants of ${was} did not move to its new id ${is} (${r.code}) — ${change && !r.passed ? 'they follow once this store reads, at the latest at a next start' : 'they name the old id until set again'}`);
   return r;
 }
-/** the store's word of its write, and its step's of this change: one that threw is passed for good; one that moved nothing owes nothing, whatever an earlier move waits for */
-const followed = (r, went) => (went && went.failed ? { ok: false, code: went.failed, passed: true } : r.code === 'not_written' && went && !went.some ? went : r.ok && !went && !Array.isArray(r.moved) ? { ok: false, code: 'not_followed', passed: true } : { ...went, ...r });
+/** the store's word, and its step's of this change: one that threw is passed for good */
+const followed = (r, went) => (went && went.failed ? { ok: false, code: went.failed, passed: true } : r.ok && !went && !Array.isArray(r.moved) ? { ok: false, code: 'not_followed', passed: true } : { ...went, ...r });
 
-module.exports = { create, install, installGeneration, store, forDir, followConversation, STORE_REFUSALS, AUDIT_ROTATE_BYTES };
+module.exports = { create, install, installGeneration, store, forDir, followConversation, answerAfterLanding, landing, NOT_SAVED, STORE_REFUSALS, AUDIT_ROTATE_BYTES };

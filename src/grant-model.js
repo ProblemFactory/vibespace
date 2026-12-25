@@ -883,13 +883,13 @@ function moveConversationKey(row, from, to, { forkWaits = false } = {}) {
  *  and a channel whose notice a person took off `from` is not taken up again by `to` (`blocks`). ADDED beside, never moved: the one that was
  *  left keeps what it had, and no `to` list is touched. A list that gives `to` a right of its own by name is a person's later word: left as it is.
  *  → { row, added } (added 0 ⇒ the same row) + `full` where a list would be longer than a write may make it (LIST_MAX), with `left`: which of `from` stands on it, + `marked` where the row's members carry the vault's mark over this very list (as above: `mac`):
- *  the row is not to be written by anybody but the one that marks them */
-function leaveOutAlong(row, from, to) {
+ *  the row is not to be written by anybody but the one that marks them. `taken`: the lists of this row ('except', 'blocks') that a person took `to` off since it was left out along: it stays off them */
+function leaveOutAlong(row, from, to, taken = []) {
   const t = str(to), left = (Array.isArray(from) ? from : [from]).map(str).filter((f) => f !== t && CONVERSATION_KEY_RE.test(f));
   if (!row || typeof row !== 'object' || !left.length || !CONVERSATION_KEY_RE.test(t) || /^webui:/.test(t)) return { row, added: 0 };
   const is = (k) => (e) => !!e && e.kind === 'conversation' && (Array.isArray(k) ? k.includes(e.key) : e.key === k), some = (list, k) => Array.isArray(list) && list.some(is(k));
-  const out = some(row.except, left) && !some(row.except, t) && !some(row.to, t);
-  const off = Array.isArray(row.blocks) && !row.blocks.some((b) => b && b.key === `agent:${t}`) ? row.blocks.find((b) => b && left.some((f) => b.key === `agent:${f}`)) : null;
+  const out = !taken.includes('except') && some(row.except, left) && !some(row.except, t) && !some(row.to, t);
+  const off = !taken.includes('blocks') && Array.isArray(row.blocks) && !row.blocks.some((b) => b && b.key === `agent:${t}`) ? row.blocks.find((b) => b && left.some((f) => b.key === `agent:${f}`)) : null;
   if (!out && !off) return { row, added: 0 };
   const next = { ...row, ...(out ? { except: [...row.except, { kind: 'conversation', key: t }] } : {}), ...(off ? { blocks: [...row.blocks, { ...off, key: `agent:${t}` }] } : {}) };
   return { row: next, added: (out ? 1 : 0) + (off ? 1 : 0), ...([next.except, next.blocks].some((l) => (l || []).length > LIST_MAX) ? { full: true, left: left.find((f) => some(row.except, f)) || left[0] } : {}), ...(Object.values(ENTRY_FIELDS[row.door] || {}).includes('mac') && (row.to || []).length ? { marked: true } : {}) };
@@ -916,6 +916,75 @@ function withoutGroup(row, id, side, { at = 0 } = {}) {
   if (side === 'to' && row.door === 'automation-key-use' && !next.to.length) return { row: null, gone, kept: 0 };
   const holds = next.to.length || (next.except || []).length || next.rule || (next.blocks && next.blocks.length) || next.cleared;
   return { row: holds ? next : null, gone, kept: 0 };
+}
+// ── a write that did not reach the disk ──────────────────────────────────────
+/** B-574d (主开发 r17398): HOW TWO SETTINGS OF ONE ENTRY MEET — every field of ENTRY_FIELDS, by what it lets the member do. `order`: from
+ *  the narrowest up (`absent`: what no word means at its door) · `least`: the smaller number · 'both': what stands in both lists ·
+ *  'windows': the hours in both, each to its earlier end · 'stays': no right in it (a watcher's pace, who opened a window): the later
+ *  word stays, as in every other store. A door whose members carry a mark (`mac`) hands its own meeting (src/vault-use-grant.js
+ *  meetMember); asked without it, none of its members stands */
+const MEET = Object.freeze({
+  'channel-reach': Object.freeze({ authority: { order: ['draft', 'send'], absent: 'draft' }, level: { order: ['requestable', 'visible'], absent: 'visible' } }),
+  'channel-api': Object.freeze({ tier: { order: ENTRY_FIELDS['channel-api'].tier, absent: 'none' }, perDay: { least: 1000 }, windows: 'windows' }),   // (1000: src/channel-api.js BUDGET_DEFAULT.perDay)
+  window: Object.freeze({ origin: 'stays' }),
+  'group-visibility': Object.freeze({ level: { order: ['none', 'visible', 'messageable'], absent: 'none' } }),
+  'vault-job': Object.freeze({ jobs: 'both', since: 'stays' }),   // (a time of a job that goes, goes with it: normEntry)
+  'channel-watch': Object.freeze(Object.fromEntries(Object.keys(ENTRY_FIELDS['channel-watch'] || {}).map((f) => [f, 'stays']))),
+});
+/** does `x` name everyone that `y` names, and more (what the model alone can know: who is in a group is not in it) */
+const wholeOf = (x, y) => (x.kind === 'everyone' ? y.kind === 'group' || y.kind === 'conversation' : x.kind === 'peer' && x.of === 'everyone' && y.kind === 'peer' && y.of === 'conversation' && x.peer === y.peer);
+/** ONE member as both sides have it: `e` = the entry of the narrower principal, `x` = the other side's → the entry with the narrower of
+ *  each setting | null (nothing of it is in both) */
+function meetEntry(door, e, x) {
+  const out = { ...e }, put = (f, v) => { if (v === undefined) delete out[f]; else out[f] = v; };
+  if (e.kind === 'group' && x.kind === 'group' && x.only === true) out.only = true;
+  for (const [f, how] of Object.entries(MEET[door] || {})) {
+    if (how === 'stays') continue;
+    if (how.order) { const at = (v) => how.order.indexOf(v === undefined ? how.absent : v); if (at(x[f]) < at(out[f])) put(f, x[f]); }
+    else if (how.least) { if ((x[f] === undefined ? how.least : x[f]) < (out[f] === undefined ? how.least : out[f])) put(f, x[f]); }
+    else if (how === 'both') { const l = (out[f] || []).filter((v) => (x[f] || []).includes(v)); if (!l.length) return null; out[f] = l; }
+    else if (how === 'windows') { const l = (out[f] || []).map((w) => { const o = (x[f] || []).find((v) => v.cls === w.cls); return !o ? null : o.until < w.until ? o : w; }).filter(Boolean); put(f, l.length ? l : undefined); }
+  }
+  if (door === 'channel-api' && !out.windows && (out.tier === undefined || (out.tier === 'none' && e.tier !== 'none'))) return null;
+  return normEntry(out, door);
+}
+const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+/** what an entry lets its member do, as one text (who wrote it, when, and its display name aside) */
+const saysOf = ({ at, by, name, mac, ...e }) => JSON.stringify(sorted(e));
+/**
+ * THE NARROWER OF BEFORE AND AFTER (主开发 r17398): what stands in memory where a write of a row did not reach the disk — `was` = the row the
+ * disk has, `next` = the row as it was to become (null: no row). JUDGED BY WHAT THE CHANGE DOES: nobody has more than BOTH give, and
+ * whoever EITHER leaves out stays left out. So a right that was being given is not given, a right that was being taken away is gone, and
+ * a change that did both keeps its taking half. «Everyone» changed to one group is a taking: the group stands. Where only the ids could
+ * tell (one group changed to another), neither stands. A row that comes or goes WHOLE is given or taken whole, its exceptions with it: where there is none nobody is in. A row that nobody can read admits nobody: it is left as it lies.
+ * Asked again over its own answer it answers the same. `entry(e, x)` / `says(e)`: a marked door's own meeting of two members and its own
+ * text of one. → { row (the very `next` or `was` where it equals one of them), gives: something of `next` does not stand,
+ * takes: something of `was` does not stand }
+ */
+function narrower(was, next, { entry = null, says = saysOf } = {}) {
+  const a = was ? normRow(was) : null, b = next ? normRow(next) : null;
+  if (!was && !next) return { row: null, gives: false, takes: false };
+  if (!next && !(a.ok && (a.row.blocks || []).length)) return { row: null, gives: false, takes: true };   // a row that goes whole: nobody is in, and an exception of it has nothing left to be an exception of
+  if (a && !a.ok) return { row: was, gives: true, takes: false };
+  if (b && !b.ok) return { row: next, gives: false, takes: true };
+  if (!was && b.row.to.length && !(b.row.blocks || []).length) return { row: null, gives: true, takes: false };   // …and one that was not there: the same
+  const none = { to: [], except: [] }, A = a ? a.row : none, B = b ? b.row : none, { door, resource } = (b || a).row;
+  const meet = entry || (Object.values(ENTRY_FIELDS[door] || {}).includes('mac') ? () => null : (e, x) => meetEntry(door, e, x)), keyed = (l) => new Map(l.map((e) => [principalKey(e), e])), inA = keyed(A.to), inB = keyed(B.to);
+  const except = [...B.except], out = new Set(except.map(principalKey));
+  for (const x of A.except) if (!out.has(principalKey(x))) { out.add(principalKey(x)); except.push(x); }
+  const oneRule = !(A.rule && B.rule) || JSON.stringify(sorted([A.rule.adapterId, A.rule.pattern])) === JSON.stringify(sorted([B.rule.adapterId, B.rule.pattern]));   // a rule that covers other conversations now: who has it in both has not the same in both
+  const to = [];
+  if (oneRule) {
+    for (const [k, e] of inB) { const x = inA.get(k) || A.to.find((y) => wholeOf(y, e)), m = x && !out.has(k) ? meet(e, x) : null; if (m) to.push(m); }
+    for (const [k, e] of inA) { const x = inB.has(k) ? null : B.to.find((y) => wholeOf(y, e)), m = x && !out.has(k) ? meet(e, x) : null; if (m) to.push(m); }
+  }
+  const blocks = [...(B.blocks || [])]; for (const x of A.blocks || []) if (!blocks.some((y) => y.key === x.key)) blocks.push(x);
+  const cleared = to.length ? 0 : Math.max(Number(A.cleared) || 0, Number(B.cleared) || 0), own = b && next ? B : A;
+  const N = { door, resource, to, except, ...(own.at !== undefined ? { at: own.at } : {}), ...(own.by ? { by: own.by } : {}), ...(B.rule ? { rule: B.rule } : {}), ...(blocks.length || A.blocks ? { blocks } : {}), ...(cleared ? { cleared } : {}) };
+  const holds = to.length || except.length || blocks.length || cleared || (a && b && N.rule);
+  const text = (r) => JSON.stringify([r.to.map(says).sort(), r.except.map(principalKey).sort(), (r.blocks || []).map((x) => x.key).sort(), !!r.cleared, r.rule ? sorted([r.rule.adapterId, r.rule.pattern]) : null]);
+  const is = text(holds ? N : none), gives = is !== text(B), takes = is !== text(A);
+  return { row: !gives ? next : !takes ? was : holds ? N : null, gives, takes };
 }
 // ── the one spelling ────────────────────────────────────────────────────────
 /** A live session's conversation key — its conversation id, else `webui:<id>`. */
@@ -1237,7 +1306,7 @@ module.exports = {
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry
   principalKey, bareOf, normEntry, normExcept, normRow, validateWrite, exceptUnnamed, EXCEPT_UNNAMED_WORDS, onlyCarried, ONLY_UNNAMED_WORDS, factsOf, admits, prepareRow, prepareFacts, hitsOf, sharesGroup, names, namesNow, specificityOf,
-  publicRow, rowKey, conversationKeyOf, conversationKeysOf, keyFromSessionKey, keyFromSubject, moveConversationKey, leaveOutAlong, withoutGroup,
+  publicRow, rowKey, conversationKeyOf, conversationKeysOf, keyFromSessionKey, keyFromSubject, moveConversationKey, leaveOutAlong, withoutGroup, narrower, MEET,
   fromSessionPrincipal, fromExitGrant, fromHostExit, browserKeyResolver, fromBrowserOwner, fromWindowRecord, fromSubject, fromAutomationGrant,
   fromAutomationReach, fromChannelPrincipal, toChannelPrincipal, fromChannelAccess, fromChannelRows, fromChannelApiRows,
   fromChannelWatchers, fromGroupVisibility, rowsOfHosts, rowsOfBrowserProfiles, rowsOfAutomationGrants, LEGACY, OLD_HUB_MODES,

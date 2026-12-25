@@ -368,6 +368,7 @@ const settle = async (p) => { try { return { v: await p }; } catch (e) { return 
   eq([stale.e && stale.e.code, w.mgr.access('host-dial-Macbook').use.mode], ['list_changed', 'only'], 'a second writer with the OLD base ⇒ list_changed, nothing written (attack 4)');
   eq(w.grants.rowsFor('exit', 'host-dial-Macbook:run').map((r) => r.to), [[{ kind: 'conversation', key: 'A' }, { kind: 'group', id: 'G' }]], 'the lists are rows of the ONE grants store (the model\'s spelling)');
   ok(w.recs[0].exit.ask === true && w.recs[0].exit.use.mode === 'nobody', 'the host record keeps the ask; its pre-unify lists are untouched (unread)');
+  w.grants.landNow();   // (a line is written as the bytes that hold its row are on disk)
   ok(verdictOf(/"op":"set","door":"exit","resource":"host-dial-Macbook:run"/.test(fs.readFileSync(w.grants.auditFile, 'utf8'))), 'one audit line per row written (grants-audit.jsonl)');
   eq(w.mgr.listFor(A, 'wa').map((m) => [m.name, m.grants]), [['Macbook', { use: true, run: true, runAsk: true }]], 'A lists the machine with network yes · commands ask');
   eq(w.mgr.listFor(B, 'wb').map((m) => m.grants), [{ use: false, run: true, runAsk: true }], 'B (in G) lists commands only');

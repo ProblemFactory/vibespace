@@ -2439,7 +2439,7 @@ console.log('㉑ ALL AGENTS — a key granted to every conversation (lane key-gr
   const rz = await Promise.race([pz, new Promise((r) => setTimeout(() => r({ code: 'still waiting' }), 2000))]);
   const gid = g && g.added && g.added[0] ? g.added[0].id : null;
   ok(gateOf(g.ok) && !!gid && g.added[0].subject === ALL && gateOf(rz.ok) && !cards(w).length, 'engine.grant(key, [everyone:*]) lands (RED on the base: bad_args); the waiting card settles — the owner granted every conversation — and conv-z\'s call runs', { g, rz });
-  const rows = (() => { try { return JSON.parse(fs.readFileSync(path.join(w.dir, 'grants.json'), 'utf8')).rows.filter((r) => r.door === 'automation-key-use' && r.resource === gid); } catch { return []; } })();
+  const rows = (() => { try { R('src/server/grants-store.js').forDir(w.dir).landNow(); return JSON.parse(fs.readFileSync(path.join(w.dir, 'grants.json'), 'utf8')).rows.filter((r) => r.door === 'automation-key-use' && r.resource === gid); } catch { return []; } })();
   ok(rows.length === 1 && JSON.stringify(rows[0].to) === '[{"kind":"everyone"}]' && JSON.stringify(rows[0].except) === '[]', 'the ONE grants store (data/grants.json) holds its use row {to:[{kind:everyone}], except:[]}', rows);
   if (!gid) ok(false, 'THE ENGINE LEGS BELOW need the grant to All agents — not run (the base refuses everyone:* with bad_args)');
   else {
@@ -2451,7 +2451,7 @@ console.log('㉑ ALL AGENTS — a key granted to every conversation (lane key-gr
   ok(gateOf(lines.some((l) => l.verb === 'key.grant' && l.subject === ALL && l.ok)) && verdictOf(lines.some((l) => l.verb === 'conversations.rename' && l.subject === 'session:conv-stranger' && l.ok)), 'the audit: key.grant names everyone:*; the stranger\'s use names its own conversation');
   // R3 on the engine: the reach 整个 VibeSpace (POST …/reach {reach:'instance'} = setReach) ⇒ a conversation of another Task Group is reached
   const sr = gid ? w.engine.setReach(gid, 'instance', { by: 'user' }) : { ok: false };
-  const reachRows = (() => { try { return JSON.parse(fs.readFileSync(path.join(w.dir, 'grants.json'), 'utf8')).rows.filter((r) => r.door === 'automation-key-reach' && r.resource === gid); } catch { return []; } })();
+  const reachRows = (() => { try { R('src/server/grants-store.js').forDir(w.dir).landNow(); return JSON.parse(fs.readFileSync(path.join(w.dir, 'grants.json'), 'utf8')).rows.filter((r) => r.door === 'automation-key-reach' && r.resource === gid); } catch { return []; } })();
   const rs2 = await w.engine.use({ caller: CA('conv-stranger-2', { groups: ['T-new'] }), verb: 'conversations.rename', args: { name: 's2' } });
   ok(gateOf(sr.ok) && reachRows.length === 1 && JSON.stringify(reachRows[0].to) === '[{"kind":"everyone"}]' && gateOf(rs2.ok) && seen.at(-1).other.ok === true && seen.at(-1).other.by === 'instance' && w.engine.list().keys.find((k) => k.name === 'all').grants[0].reach === 'instance',
     'the reach 整个 VibeSpace saves: the reach row {to:[{kind:everyone}]} in the store, the list says instance, and a caller now reaches conv-target of ANOTHER Task Group (by: instance)', { sr, reachRows, last: seen.at(-1) });
@@ -2496,7 +2496,7 @@ console.log('㉑ ALL AGENTS — a key granted to every conversation (lane key-gr
   const grid = gr.ok && gr.added && gr.added[0] ? gr.added[0].id : null;
   const srr = grid ? w.engine.setReach(grid, 'instance', { by: 'user' }) : { ok: false };
   const rr = await w.engine.use({ caller: CA('conv-r', { groups: ['T-mine'] }), verb: 'conversations.rename', args: { name: 'r' }, want: 'reacher' });
-  const rrow = (() => { try { return JSON.parse(fs.readFileSync(path.join(w.dir, 'grants.json'), 'utf8')).rows.find((r) => r.door === 'automation-key-reach' && r.resource === grid) || null; } catch { return null; } })();
+  const rrow = (() => { try { R('src/server/grants-store.js').forDir(w.dir).landNow(); return JSON.parse(fs.readFileSync(path.join(w.dir, 'grants.json'), 'utf8')).rows.find((r) => r.door === 'automation-key-reach' && r.resource === grid) || null; } catch { return null; } })();
   ok(gateOf(srr.ok) && gateOf(rr.ok) && seen.at(-1).caller === 'conv-r' && seen.at(-1).other.ok === true && seen.at(-1).other.by === 'instance' && !!rrow && JSON.stringify(rrow.to) === '[{"kind":"everyone"}]' && w.engine.list().keys.find((k) => k.name === 'reacher').grants[0].reach === 'instance',
     'PIN (R3, 91bf7e18 passes it): a conversation\'s grant set to 整个 VibeSpace keeps its reach row {to:[{kind:everyone}]} in the store, the list says instance, and its use reaches a conversation of ANOTHER Task Group', { srr, rrow, last: seen.at(-1) });
 }

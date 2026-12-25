@@ -66,17 +66,20 @@ async function marksWorld(ugMod = UG) {
   const vault = mkEngine(dataDir); await vault.setup(PW);
   const grants = GS.create({ dataDir });
   const stale = [];
-  const mk = () => ugMod.create({ grants: () => grants, vault, dataDir, log: () => { }, onStale: (r) => stale.push(r) });
+  // B-574d: a mark's generation goes into its sidecar behind the landing of the row it was made for, so another life of the hub (and a read of the file) begins where the last one's rows are on disk
+  const landed = async () => { if (!grants.landNow()) throw new Error('the grants did not land'); await sleep(5); };
+  const mk = () => { grants.landNow(); return ugMod.create({ grants: () => grants, vault, dataDir, log: () => { }, onStale: (r) => stale.push(r) }); };
   const entry = () => { const name = 'secret:' + crypto.randomBytes(5).toString('hex'); const r = vault.secretPut(name, 'made-up-' + crypto.randomBytes(8).toString('hex'), { prov: 'owner', label: 'Made-up entry', kind: 'password', hosts: [] }); if (!r.ok) throw new Error('secretPut ' + r.code); return `secrets:${name}#secret`; };
   const e1 = entry(), e2 = entry();
   const m1 = { kind: 'conversation', key: 'cid-made-up-1', hosts: ['192.168.1.1'] }, m2 = { kind: 'conversation', key: 'cid-made-up-2', hosts: ['192.168.1.1'] };
   const ug0 = mk();
   const w = [ug0.setRow(e1, { to: [m1] }, { reauthed: true }), ug0.setRow(e2, { to: [m2] }, { reauthed: true })];
   if (!w.every((x) => x && x.ok)) throw new Error('the world\'s saves: ' + w.map((x) => x && x.code).join(','));
+  await landed();
   const MARKS = path.join(dataDir, 'vault-use-marks.json');
   const onDisk = (id) => (((grants.rowsFor ? grants.rowsFor('vault-use', id) : []) || [])[0] || {}).to || [];
   const verified = (ug, id) => (((ug.rowsOf(id) || [])[0] || {}).to || []).length;
-  return { dataDir, vault, grants, stale, mk, e1, e2, m1, m2, MARKS, onDisk, verified };
+  return { dataDir, vault, grants, stale, mk, landed, e1, e2, m1, m2, MARKS, onDisk, verified };
 }
 
 async function main() {
@@ -145,9 +148,9 @@ async function main() {
   {
     const M = mutantCopies('vault-side-stores', REPO);
     const SRC = fs.readFileSync(path.join(REPO, 'src/server/vault-use-grants.js'), 'utf8');
-    const cut = "    if (!rows.length) return;\n    for (const id of rows) undecided.add(id);";
+    const cut = "    if (!rows.length) return;\n    for (const id of rows) { undecided.add(id); onFile.undecided.add(id); }";
     ok(SRC.split(cut).length === 2, '(a) the undecided rule is there once (the control below takes it out)');
-    const noUndecided = M.load('src/server/vault-use-grants.js', anchored(SRC, cut, '    return;\n    for (const id of rows) undecided.add(id);', 'no-undecided'), 'no-undecided');
+    const noUndecided = M.load('src/server/vault-use-grants.js', anchored(SRC, cut, '    return;', 'no-undecided'), 'no-undecided');
     const r = await silenceScene(noUndecided, 'torn');
     ok(!!r.add && r.add.ok && !r.kept, '(a) CONTROL (a copy whose torn marks lift as «no generations»): the card\'s «Always» rewrites the row WITHOUT its old member — red', { add: r.add && (r.add.ok ? 'written' : r.add.code), kept: r.kept });
   }
@@ -166,6 +169,7 @@ async function main() {
     const textOf = () => { try { return fs.readFileSync(w.MARKS, 'utf8'); } catch { return ''; } };
     await until(() => textOf() !== '' && !textOf().startsWith('{"v":1,"gen":2,"res":{"secrets:secr'), 3000); await sleep(30); ug.publicFor(w.e1);
     const save = ug.setRow(w.e1, { to: [w.m1] }, { reauthed: true });   // the owner decides e1; e2 stays undecided
+    await w.landed();
     const f = jsonOr(w.MARKS) || {};
     return { save, hasUndecided: Array.isArray(f.undecided) && f.undecided.includes(w.e2), release: releaseVerifies(w.vault, w.MARKS), e2still: w.mk().publicFor(w.e2).unverifiedWhy };
   }
@@ -174,7 +178,7 @@ async function main() {
     ok(!!r.save && r.save.ok && r.hasUndecided && r.release && r.e2still === 'marks_undecided', '(a) MUST 1 THE WAY BACK: with a row still undecided, the release\'s own reader verifies the sidecar (its mark over {v, gen, res}, byte for byte) — the rows decided here keep their members under the release; the list rides under its own mark', r);
     const M = mutantCopies('vault-side-stores-wayback', REPO);
     const SRC = fs.readFileSync(path.join(REPO, 'src/server/vault-use-grants.js'), 'utf8');
-    const folded = anchored(SRC, 'const body = genBody(genSeq, genByRes); const mark = vault.macOf(GEN_LABEL, body);', 'const body = JSON.stringify({ ...JSON.parse(genBody(genSeq, genByRes)), ...(undecided.size ? { undecided: [...undecided].sort() } : {}) }); const mark = vault.macOf(GEN_LABEL, body);', 'folded-list');
+    const folded = anchored(SRC, 'body = genBody(genSeq, res); const mark = vault.macOf(GEN_LABEL, body);', 'body = JSON.stringify({ ...JSON.parse(genBody(genSeq, res)), ...(und.size ? { undecided: [...und].sort() } : {}) }); const mark = vault.macOf(GEN_LABEL, body);', 'folded-list');
     const r2 = await wayBackScene(M.load('src/server/vault-use-grants.js', folded, 'folded-list'));
     ok(!r2.release, '(a) CONTROL (the list folded back into the first body): the release cannot verify the sidecar — red', { release: r2.release });
   }
@@ -245,13 +249,14 @@ async function main() {
       try { const ug = w.mk(); door(ug).rowFacts(row); heldAnswer = ug.carry([], {}); } finally { pr.lift(); }
       const keptWhileHeld = ((jsonOr(STORE) || {}).always || []).length;
       door(w.mk()).rowFacts(row);   // the next life: the marks read
+      await w.landed();   // (the old rows leave data/vault-run.json once the grants they became are on disk)
       return { held: !!(heldAnswer && heldAnswer.held), kept: keptWhileHeld, carried: JSON.stringify(w.onDisk(w.e2)).includes('cid-made-up-9'), left: ((jsonOr(STORE) || {}).always || []).length };
     }
     const r = await alwaysScene(RUNA);
     ok(r.held && r.kept === 1 && r.carried && r.left === 0, '(a) THE RUN DOOR\'s carry of an old «always» row while the marks are HELD: the row STAYS in data/vault-run.json for the next read — and the next life, the marks read, carries it (the list then empty)', r);
     const M = mutantCopies('vault-side-stores-carry', REPO);
     const SRC = fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8');
-    const r2 = await alwaysScene(M.load('src/server/vault-run-door.js', anchored(SRC, 'const keep = c.held || (!Array.isArray(c.waitedFor) && c.waits) ? db.always.slice() : ', 'const keep = false ? db.always.slice() : ', 'carry-keeps-nothing'), 'carry-keeps-nothing'));
+    const r2 = await alwaysScene(M.load('src/server/vault-run-door.js', anchored(SRC, 'const keep = c.held || (!Array.isArray(c.waitedFor) && c.waits) ? old.slice() : ', 'const keep = false ? old.slice() : ', 'carry-keeps-nothing'), 'carry-keeps-nothing'));
     ok(r2.kept === 0 && !r2.carried, '(a) CONTROL (a door whose carry keeps nothing): the held read empties the list and the row is never carried — red', r2);
   }
   // ── r3205 (round wg20wcxhh on line 669): the round's SMALLS and its readers' shoulds ──
@@ -357,13 +362,14 @@ async function main() {
       fs.writeFileSync(STORE, JSON.stringify({ ...JSON.parse(body), mark: w.vault.macOf(RUNR.MARK_LABEL, body) }));
       const older = new Proxy(ug, { get: (o, k) => (k === 'carry' ? (...a) => { const c = o.carry(...a); if (c) delete c.waitedFor; return c; } : o[k]) });   // an answer with no waited list
       runMod.create({ dataDir: w.dataDir, vault: w.vault, userTodos: null, sources: {}, log: () => { }, useGrants: older }).rowFacts({ id: old, store: 'secrets', entry: nameOfId(old), field: 'secret' });
+      await w.landed();
       return { kept: ((jsonOr(STORE) || {}).always || []).length };
     }
     const r = await guardScene(RUNR);
     ok(r.kept === 1, '(a) r3325: a carry answer that waits but names nothing keeps EVERY old «always» row (fail closed)', r);
     const M = mutantCopies('vault-side-stores-guard', REPO);
     const SRC = fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8');
-    const r2 = await guardScene(M.load('src/server/vault-run-door.js', anchored(SRC, 'const keep = c.held || (!Array.isArray(c.waitedFor) && c.waits) ? db.always.slice() : ', 'const keep = c.held ? db.always.slice() : ', 'no-guard'), 'no-guard'));
+    const r2 = await guardScene(M.load('src/server/vault-run-door.js', anchored(SRC, 'const keep = c.held || (!Array.isArray(c.waitedFor) && c.waits) ? old.slice() : ', 'const keep = c.held ? old.slice() : ', 'no-guard'), 'no-guard'));
     ok(r2.kept === 0, '(a) CONTROL (a door without the guard): the row is dropped while nothing was carried — red', r2);
   }
   {
@@ -380,11 +386,12 @@ async function main() {
       fs.writeFileSync(STORE, JSON.stringify({ ...JSON.parse(body), mark: w.vault.macOf(RUNR.MARK_LABEL, body) }));
       const door = (u) => runMod.create({ dataDir: w.dataDir, vault: w.vault, userTodos: null, sources: {}, log: () => { }, useGrants: u });
       const row = { id: w.e1, store: 'secrets', entry: nameOfId(w.e1), field: 'secret' };
-      door(ug).rowFacts(row);
+      door(ug).rowFacts(row); await w.landed();
       const on = () => JSON.stringify(w.onDisk(w.e1)).includes('cid-made-up-9');
       const carried = on();
       const rv = ug.revoke(w.e1, 'conversation:cid-made-up-9');   // the owner's ✕ on the carried member
       door(w.mk()).rowFacts(row);   // the next read (a new life)
+      await w.landed();
       return { carried, revoked: !!(rv && rv.ok), back: on(), kept: ((jsonOr(STORE) || {}).always || []).map((a) => (a.entries || []).length) };
     }
     const r = await twoScene(RUNR);

@@ -17,7 +17,7 @@
  *                                                               index keeps its own copy + the pace ledgers, keyed by
  *                                                               principal; an older record's entry is the bare principal)
  *   + a rule's two rows carry `rule` {adapterId, pattern}, the watch row `blocks` (the agents whose own watch the person
- *     removed there) — B-526c: a grain write's DURABLE half is these rows (synchronous, before the answer); the index's
+ *     removed there) — B-526c: a grain write's DURABLE half is these rows (before the answer: grants-store.js answerAfterLanding); the index's
  *     copy follows at its pace and the boot completes an act the stop cut short (channels-access completeGrainActs)
  *   channel-api     <credential>  (an account id | mount:<id>)  the raw-API `tier` (+ `perDay`)
  *
@@ -38,7 +38,7 @@ const DOORS = Object.freeze({ reach: 'channel-reach', watch: 'channel-watch', ap
 const API_TIER_ORDER = Object.freeze(['none', 'read', 'write-ask', 'write-auto', 'write-all']);   // r5931 M5: a tier LOWERED ends the conversation's hour (the grant model's own order)
 /** lane lg-group-parents (B-526c r937 (d)): the inline filter bodies the record carries, ALL watch rows together — past it a write
  *  carries none of its own and waits for the index's disk. The record's worst size: this + each entry's settings (~0.3 KB × the
- *  entries) — the grants file is written whole and synchronously at every grant write of every door. */
+ *  entries) — the grants file is written whole at every grant write of every door. */
 const CARRY_BODIES_MAX = 256 * 1024;
 const CHANNEL_DOORS = Object.freeze(Object.values(DOORS));
 /** The resource grammar (one place). */
@@ -75,7 +75,7 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
     resolved = dataDir ? GS.forDir(dataDir) : GS.store(); resolvedAt = g;
     return resolved;
   };
-  let bound = null, unsub = null, gen = 0;
+  let bound = null, unsub = null, gen = 0, notSaved = null;   // `notSaved`: who hears that a write of these doors did not reach the disk (onNotSaved)
   const cache = new Map();          // door → {unreadable, rows: Map(resource → {to, except, unknown?})}
   const views = new WeakMap();      // a cached row → its channel-spelling views (built once per row per change)
   const S = () => {
@@ -83,7 +83,7 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
     if (s !== bound) {
       if (unsub) { try { unsub(); } catch { } }
       cache.clear(); bound = s; gen++;
-      unsub = s && typeof s.onChange === 'function' ? s.onChange(({ door }) => { if (CHANNEL_DOORS.includes(door)) { cache.delete(door); gen++; } }) : null;
+      unsub = s && typeof s.onChange === 'function' ? s.onChange(({ door, resource, by, why }) => { if (!CHANNEL_DOORS.includes(door)) return; cache.delete(door); gen++; if (why === 'not-landed' && notSaved) notSaved({ door, resource, by }); }) : null;
     }
     return s;
   };
@@ -578,7 +578,8 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
 
   return {
     DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, watchOf,
-    watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, groupsGiven, groupsLeftOut, accessAfter, grainChanges, setGrainRows, setLevel, setApiRows, setApiWindow, apiWindows, apiEntryOf, removeAccount, removeRule, store: S,
+    watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, groupsGiven, groupsLeftOut, accessAfter, grainChanges, setGrainRows, setLevel, setApiRows, setApiWindow, apiWindows, apiEntryOf, removeAccount, removeRule, store: S, landing: (fn, then) => GS.landing(S(), fn, then), onNotSaved: (fn) => { notSaved = fn; },
+    close: () => { if (bound && typeof bound.landNow === 'function') bound.landNow('grants.json, the channels engine stops'); },   // B-574d: a stopped engine leaves no row of its doors in the air (its own files land in its store's close)
     entryOfWatch, watcherOfEntry, rowsCarrying, CARRY_BODIES_MAX,   // lane lg-group-parents B-526c
     rowsShort, healRows, carriedOf,   // r2541 (a) / r2933 / r3020: the heal at a start, by the save's own bounds, in one write
     unread,   // r3059: the grants unread — the wall every remover asks

@@ -1661,7 +1661,7 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   const ar = await scene(mkEng(REL, 'b5ab4-release'));
   ok(ar.again !== ar.first && !ar.line && ar.takenFrom === null && !ar.keptBack, `RED (the release: no take-back, in a copy): the same address added back gets a NEW id (${ar.again}), its earlier archive stays dark and its kept attachment is not reachable`, ar);
   // RED K1 (b): the tip WITHOUT the clear at a link (both roads, placed changes in a copy) — the row an older removal left comes back with the id
-  const NOCLEAR = patchedEngine([['    clearIdGrants(rec, mod, avoid0, !tb0.unread);', '   '], ['    clearIdGrants(rec, mod, avoid, !tb.unread);', '   ']]);
+  const NOCLEAR = patchedEngine([['    await clearIdGrants(rec, mod, avoid0, !tb0.unread);', '   '], ['    await clearIdGrants(rec, mod, avoid, !tb.unread);', '   ']]);
   const an = await scene(mkEng(NOCLEAR, 'b5ab4-noclear'));
   ok(an.stale && an.tierNow === 1 && an.bare.staleBare && an.bare.tier === 1, 'RED K1 (b) (the tip without the clear at a link, in a copy): the taken-back id and the reused bare id each carry the tier row an older removal left', { tierNow: an.tierNow, bare: an.bare });
 
@@ -1725,8 +1725,8 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   const t2 = await twoScene(mkEng(ENG, 'b5ab4-two'));
   if (t2.openedBy !== 'both') ok(false, 'NOT FORMED: K7 two links at one step — both connects did not list inside the ceiling (12 s); nothing judged', JSON.stringify(t2));
   else ok(t2.staleBare && t2.met === 2 && !t2.threw && once(t2) && t2.ids.includes('gmail') && t2.tiers.every((n) => n === 0),
-    'K7 two links at one step: two mailboxes, two ids (the second re-minted inside the write), each held once, neither with the tier row an older removal left on the bare id', JSON.stringify(t2));
-  const REMINT = patchedEngine([['await store.adapters.update((a) => { if (a.adapters.some((r) => r.id === rec.id)) {', 'await store.adapters.update((a) => { if (rec.coldTakenBack && a.adapters.some((r) => r.id === rec.id)) {']]);
+    'K7 two links at one step: two mailboxes, two ids (the second re-minted as its write finds the first), each held once, neither with the tier row an older removal left on the bare id', JSON.stringify(t2));
+  const REMINT = patchedEngine([['await store.adapters.update((a) => { taken = a.adapters.some((r) => r.id === rec.id);', 'await store.adapters.update((a) => { taken = !!rec.coldTakenBack && a.adapters.some((r) => r.id === rec.id);']]);
   const t2r = await twoScene(mkEng(REMINT, 'b5ab4-two-red'));
   if (t2r.openedBy !== 'both') ok(false, 'NOT FORMED: the K7 red (two links at one step, in a copy) — both connects did not list inside the ceiling; nothing judged', JSON.stringify(t2r));
   else ok(t2r.met === 2 && !once(t2r), 'RED (the re-mint only for a take-back, the release\'s condition, in a copy): the two links at one step share one id', JSON.stringify(t2r));

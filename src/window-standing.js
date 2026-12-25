@@ -209,7 +209,7 @@ const fullBack = (f) => (f && typeof f.kind === 'string' && f.kind ? { kind: f.k
  *  the note its window compares with at a Restart, once it has taken it (resume-continuity savedPicksOf) */
 const owedMarks = (o) => { const saved = savedPicksOf(o && o.saved), stood = o && idOk(o.gives) ? stoodBack(o.stood) : null; return { ...(o && idOk(o.gives) ? { gives: o.gives } : {}), ...(stood ? { stood } : {}), ...(o && o.spoken === true ? { spoken: true } : {}), ...(saved ? { saved } : {}) }; };
 /** …as its record takes it: that how it runs is saved, once that list is on disk (`landing`: not yet, one hub's memory) */
-const outOwedKept = (list) => list && list.map(({ landing = false, saved, ...o }) => ({ ...o, ...(saved && !landing ? { saved } : {}) }));
+const outOwedKept = (list) => list && list.map(({ landing = false, quiet, saved, ...o }) => ({ ...o, ...(saved && !landing ? { saved } : {}) }));
 const outOwedBack = (raw) => { const l = (Array.isArray(raw) ? raw : []).filter((o) => o && idOk(o.id)).slice(-RAN_MAX).map((o) => ({ id: o.id, kind: ['branch', UNPROVEN].includes(o.kind) ? o.kind : 'clear', after: (Array.isArray(o.after) ? o.after : []).filter(ranOk).slice(-RAN_MAX - 1), why: ['locked', 'unread', 'full'].includes(o.why) ? o.why : 'list', ...(fullBack(o.full) ? { full: fullBack(o.full) } : {}), ...owedMarks(o) })); return l.length ? l : null; };
 const OUT_LOCKED = i18nKey('“{name}” cannot be opened yet. You left the conversation before it out of a stored secret, and VibeSpace can save that for this one only while the vault is unlocked. Unlock the vault (Unlock… at the top of the page), then open it again.');
 const OUT_UNREAD = i18nKey('“{name}” cannot be opened yet: VibeSpace cannot read right now what the conversation before it is left out of. Try again in a moment.');
@@ -310,10 +310,10 @@ function lookSays(n, says, { mine = () => true } = {}) {
 }
 
 /** WHAT A PAGE IS TOLD of a window that is nobody, or null → { is: 'asking' | 'other' | 'unknown', named, why, since, was, fresh, late, out } (`other`: its program runs a conversation this window is not; `out`: that one is not
- *  written yet where the one before it is left out, and why (OUT_WHY): no press opens it elsewhere; `unproven`: nor is it the window's once that is written) */
+ *  written yet where the one before it is left out, and why (OUT_WHY): no press opens it elsewhere; `unproven`: nor is it the window's once that is written; not while a look waits for that write, a moment: `quiet`) */
 function standingShown(s, now = Date.now()) {
   const n = nobodyOf(s); if (!n) return null;
-  const out = (s._outOwed || []).find((o) => o.id === n.named) || null;
+  const out = (s._outOwed || []).find((o) => o.id === n.named && !o.quiet) || null;
   return { ...(out ? { out: out.why, ...(out.full ? { full: out.full } : {}), ...(out.kind === UNPROVEN ? { unproven: true } : {}) } : {}), is: !n.why ? 'asking' : n.named && n.left ? 'other' : 'unknown', named: n.named, why: n.why, since: n.since, was: n.left ? null : n.was, ...(n.fresh ? { fresh: true } : {}), late: now - n.since >= SAID_MS };
 }
 /** …and of one that has let a conversation go, or null → { was, hand }: the last one, and the Task Groups somebody put that one in by hand (`listing` = the groups whose list names a conversation): what the window's

@@ -54,6 +54,7 @@
  *     are the ones of the conversation that goes on, never of the earlier id opened again. Not known just now, or not shown: what the owner typed is stored and a standing right is given to nobody.
  */
 const crypto = require('crypto');
+const { landing } = require('./grants-store.js');   // B-574d: a step behind the grants' landing
 const P = require('../vault-paste.js');   // PURE: the ask's rules, the card's words, the receipt, a free entry's facts
 const VK = require('../vault-kinds.js');   // PURE (lane vault-entry-description): which kinds carry words (the `words` surface)
 const VI = require('../vault-inventory.js');   // PURE: an entry's row (the name the window shows, its description)
@@ -718,17 +719,24 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   function dropAgentEntry(entry, { by = 'user', who = null, ip = null } = {}) {
     const e = String(entry || '');
     if (!V.AGENT_NS_RE.test(e)) return named('entry_unknown_id');
+    // B-574d: ITS NAME CAN COME AGAIN (the conversation may store another value under it), so its rows are off the DISK before the entry goes (grants-store.js landing; at once where nothing waits for the
+    // disk, else a promise). Not on disk: the rows stay taken away and are written by themselves, the entry stays. A free entry's and a file's name are drawn, never twice: theirs go as before
+    const id = `secrets:${e}#${P.ENTRY_FIELD}`;
+    let label = e.slice(e.lastIndexOf('/') + 1);
+    const rows = () => {
     // an agent row's field is 'secret' too (src/vault-inventory.js secretRowOf) — the grant row's id is the row's id
     if (useGrants) { let dr = null; try { dr = useGrants.drop(`secrets:${e}#${P.ENTRY_FIELD}`, { by }); } catch (x) { log(`${e}: its vault-use grant row could not be removed — ${x.message}`); return named('store_failed'); } if (dr && !dr.ok) return dr.code === 'vault_use_marks_unread' ? named('vault_use_marks_unread', { words: dr.error || MORE_WORDS.vault_use_marks_unread }) : named(dr.code === 'vault_locked' ? 'vault_locked' : 'store_failed'); }   // r3130 (b): held — its own code and words
     // lane vault-job-approval (decision ④, the agent's entry as the free one): the Background jobs approved to use it (a value
     // the hub minted asks the owner) — their vault-job row goes FIRST or the delete is refused by name; after the drop every job
     // that names it stops, its own put ones too (its value is gone: a waiting one is refused, a running one stopped and told once)
-    const id = `secrets:${e}#${P.ENTRY_FIELD}`;
-    let label = e.slice(e.lastIndexOf('/') + 1);
     try { const s = (vault.secretNames() || []).find((x) => x && x.name === e); const row = s ? VI.secretRowOf(s) : null; if (row && row.label) label = String(row.label); } catch { }
     if (vaultJob) { let jd = null; try { jd = vaultJob.dropRow(id, { by }); } catch (x) { log(`${e}: its Background-job approvals could not be removed — ${x.message}`); return rowTold(id, named('store_failed')); } if (jd && !jd.ok) return rowTold(id, named('store_failed')); }
+    return { ok: true };
+    };
+    const kept = () => { if (vaultJob) { try { vaultJob.entryGone(id, { label, why: 'revoked' }); } catch { } } return rowTold(id, named('store_failed')); };   // its approvals are gone already — its jobs stop (taken back)
+    const step = () => {
     const r = vault.secretDrop(e);
-    if (!r || !r.ok) { if (vaultJob) { try { vaultJob.entryGone(id, { label, why: 'revoked' }); } catch { } } return rowTold(id, named('store_failed')); }   // its approvals are gone already — its jobs stop (taken back)
+    if (!r || !r.ok) return kept();
     if (r.already) return rowTold(id, named('entry_unknown_id'));
     if (vaultRun && typeof vaultRun.forgetEntry === 'function') { try { vaultRun.forgetEntry(id); } catch (x) { log(`${e}: the run door could not forget it — ${x.message}`); } }
     index(); for (const w of [...wopen.values()]) if (w.entry === e) wsettle(w, 'gone');   // its words card answers nothing now
@@ -736,6 +744,9 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     audit('vault-agent-secret-deleted', { who: who ? String(who).slice(0, 80) : null, ip, by: String(by).slice(0, 40), entry: e, why: e, ...(rf ? { ref: rf.ref } : {}) });
     if (vaultJob) { try { vaultJob.entryGone(id, { label }); } catch (x) { log(`${e}: its Background jobs could not be stopped — ${x.message}`); } }   // every job that names it stops (after the delete's own line, as a free entry's)   // the name and who — never a value (`why`: the engine's own line names it, as mint / put do)
     return { ok: true, entry: e };
+    };
+    const out = landing(useGrants, rows, step);
+    return out && typeof out.then === 'function' ? out.then((r) => (r && r.half ? kept() : r)) : out;
   }
   // ── THE WORDS OF AN ENTRY (lane vault-entry-description) ──
   const wopen = new Map();   // proposalId → { proposalId, todoId, conv, at, scope, sessionKey, who, entry, ref, from, to }

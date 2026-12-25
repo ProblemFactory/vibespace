@@ -236,7 +236,7 @@ async function runAnswered(w, args, { answer = 'deny', reauthed = false, door = 
 }
 const auditOf = (w) => { try { return fs.readFileSync(path.join(w.dataDir, 'vault-audit.jsonl'), 'utf8'); } catch { return ''; } };
 const linesOf = (w, ev) => auditOf(w).split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.event === ev);
-const grantAudit = (w) => { try { return fs.readFileSync(path.join(w.dataDir, 'grants-audit.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+const grantAudit = (w) => { w.grants.landNow(); try { return fs.readFileSync(path.join(w.dataDir, 'grants-audit.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 /** A free entry the owner stored (the engine's ONE writer), its row id and its reference. */
 function entryOf(w, { label = LABEL, hosts = [] } = {}) {
   const name = 'secret:' + crypto.randomBytes(5).toString('hex');
@@ -370,6 +370,7 @@ console.log('⑥ THE CARRY — the old «always» rows become members at the fir
   const m = ROW(w, e) && ROW(w, e).to.find((x) => x.key === 'cid-asker-1');
   ok(f.open === true && gateOf(m) && m.hosts.join() === 'api.router.lan' && !('until' in m), 'the first verified read CARRIES the «always» row: this conversation × the shape key\'s host, no end — the switch stays', { m, open: f.open });
   ok(verdictOf(grantAudit(w).some((l) => l.door === 'vault-use' && l.by === 'migration')), 'through the ONE writer, by: migration');
+  await new Promise((r) => setImmediate(r));   // (row B-574d: the «always» rows leave their file once the members they became are on disk: a step behind that landing)
   const st = JSON.parse(fs.readFileSync(path.join(w.dataDir, DOOR.STORE_FILE), 'utf8'));
   ok(st.always.length === 0 && verdictOf(st.runnable.includes(e.id)), 'the store keeps NO «always» row after the carry (re-marked) — ONE mechanism');
   const cl = linesOf(w, 'vault-run-always-carried').pop();
@@ -891,6 +892,7 @@ console.log('㉓ ROUND 4 (MAJOR item 4) — the mark covers the WHOLE ROW, the v
   const w = await world();
   const e = entryOf(w);
   w.useGrants.addMember(e.id, { kind: 'conversation', key: 'cid-asker-1' }, { hosts: ['192.168.1.1'] });   // a standing grant
+  w.grants.landNow();   // (row B-574d: the grants are written off the loop, and the sidecar as they land)
   const marks = JSON.parse(fs.readFileSync(path.join(w.dataDir, 'vault-use-marks.json'), 'utf8'));
   ok(gateOf(/^[0-9a-f]{64}$/.test(marks.mark)) && Number(marks.gen) > 0 && marks.res[e.id] > 0, 'the generation lives in a VAULT-MARKED sidecar (data/vault-use-marks.json), per resource — an agent cannot mint the mark', marks);
   w.vault.lock();

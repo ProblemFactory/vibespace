@@ -247,13 +247,14 @@ function create(engineCtx) {
   /** 主开发 r13977 K1 (b) (round 316): THE ID A LINK IS ABOUT TO CARRY CARRIES NO GRANT — every row still keyed by it (what an older
    *  removal left: reach, watch, the raw-API tiers, their exceptions) is cleared before the record is made. A refused write means
    *  that id is NOT taken: a fresh id (an archive stays held), cleared in turn; a second refusal refuses the link by name. The
-   *  journal names the id and a code word only. Mutates `rec` (its id; a take-back's archive dropped) */
-  function clearIdGrants(rec, mod, recs, bare = true) {
-    let cl = CG.removeAccount(rec.id, { by: 'link' });
+   *  journal names the id and a code word only. Mutates `rec` (its id; a take-back's archive dropped). B-574d: cleared = off the DISK
+   *  too, before a record stands under the id (grants-store.js landing) */
+  async function clearIdGrants(rec, mod, recs, bare = true) {
+    let cl = await CG.landing(() => CG.removeAccount(rec.id, { by: 'link' }));
     if (cl && cl.ok) return;
     log.warn(`[channels] ${rec.id}: its id's grant rows could not be cleared at a link (grants-not-cleared) — a fresh id is taken`);
     rec.id = mintAdapterId(mod.kind, { adapters: [...recs.adapters, { id: rec.id }] }, { bare }); delete rec.archive; delete rec.coldTakenBack;   // r14065 V1: never the bare kind on an unread listing
-    cl = CG.removeAccount(rec.id, { by: 'link' });
+    cl = await CG.landing(() => CG.removeAccount(rec.id, { by: 'link' }));
     if (!(cl && cl.ok)) throw httpErr(503, cl && /^store_(owed|unreadable)$/.test(String(cl.code)) ? cl.code : 'grants-not-cleared', 'the grants store could not be written — nothing was connected (a new account never carries grants an earlier one left)');   // r14105 W4: by the store's own name, never a 500
   }
   /** 主开发 r14105 W4: THE GRANTS STORE JUDGED BEFORE A LINK SPENDS ANYTHING — while it is owed (its boot step at a start) or unreadable,
@@ -955,7 +956,7 @@ function create(engineCtx) {
     const tb0 = await takeBackOf(mod, null);   // r13977 K2: no identity yet on this road — only the ids whose folder holds an archive, avoided
     const avoid0 = { adapters: [...adapterRecords().adapters, ...tb0.avoid.map((id) => ({ id }))] };
     const rec = newRecord(mod, { id: mintAdapterId(kind, avoid0, { bare: !tb0.unread }), credentialKey: choice.credentialKey });   // r14065 V1: an unread listing never hands out the bare kind
-    clearIdGrants(rec, mod, avoid0, !tb0.unread);   // r13977 K1 (b): the id carries no grant an earlier account left
+    await clearIdGrants(rec, mod, avoid0, !tb0.unread);   // r13977 K1 (b): the id carries no grant an earlier account left
     freshPeople(rec);   // B-c756: …and no people memo an earlier account left (dropped BEFORE the live adapter below reads it)
     if (choice.credential) rec.credential = choice.credential;
     rec.options = normalizeOptions(mod, b.options, rec.options);
@@ -1021,7 +1022,7 @@ function create(engineCtx) {
     const rec = newRecord(mod, { id: backOk ? back.acct : mintAdapterId(mod.kind, avoid, { bare: !tb.unread }), credentialKey: p.choice.credentialKey });   // r14065 V1: an unread listing never hands out the bare kind (the orphan there stays an orphan)
     if (tb.unread) rec.coldTakeBackUnread = { at: now() };   // r13977 K5: an earlier archive may stand and was not read now — said on the card
     if (backOk) { rec.linkedAt = now(); rec.archive = { next: back.next, bytes: back.bytes, takenFrom: back.linkedAt }; rec.coldTakenBack = { at: rec.linkedAt, bytes: back.bytes, threads: back.threads, heldOthers: back.others.map((o) => ({ bytes: o.bytes, threads: o.threads })) }; }
-    clearIdGrants(rec, mod, avoid, !tb.unread);   // r13977 K1 (b): the id carries no grant an earlier account left (a refusal: a fresh id, nothing taken back)
+    await clearIdGrants(rec, mod, avoid, !tb.unread);   // r13977 K1 (b): the id carries no grant an earlier account left (a refusal: a fresh id, nothing taken back)
     freshPeople(rec);   // B-c756: …and no people memo an earlier account left — unless this is the same mailbox's take-back (kept)
     const peopleAt = rec.id;   // B-c756: an id re-minted at the save below drops its memo too
     if (p.choice.credential) rec.credential = p.choice.credential;
@@ -1033,7 +1034,11 @@ function create(engineCtx) {
     // lane lark-consent-chain: a later page still walking — in the SAME synchronous step the account is made, it takes the
     // pending's newest token and becomes where the later pages write (memTokens forwards to the account's own door)
     const chained = [...chainPending.values()].includes(p);
-    await store.adapters.update((a) => { if (a.adapters.some((r) => r.id === rec.id)) { rec.id = mintAdapterId(mod.kind, { adapters: [...a.adapters, ...tb.avoid.map((id) => ({ id }))] }, { bare: !tb.unread }); delete rec.archive; delete rec.coldTakenBack; const c2 = CG.removeAccount(rec.id, { by: 'link' }); if (!(c2 && c2.ok)) throw httpErr(500, 'grants-not-cleared', 'the grants store could not be written — nothing was connected'); } if (chained) { Object.assign(rec.auth, { tokenEnc: p.tokenEnc, expiresAt: p.tokenMeta.expiresAt, scopes: p.tokenMeta.scopes, morePending: p.tokenMeta.morePending || 0, morePendingScopes: p.tokenMeta.morePendingScopes || [], nextPageCount: p.tokenMeta.nextPageCount || 0, morePendingPages: p.tokenMeta.morePendingPages || 0 }); p.connectedId = rec.id; } a.adapters.push(rec); });   // int349: the newest page's counts too (channel-row-notices' row)
+    // B-574d: another record took the id meanwhile ⇒ a fresh one, its rows off the disk too (clearIdGrants), and the save is made again: never two waits inside this one
+    for (let n = 0, taken = true; taken; n++) {
+    if (n) { if (n > 16) throw httpErr(500, 'grants-not-cleared', `no free id was found for ${mod.kind} — nothing was connected`); const all = { adapters: [...adapterRecords().adapters, ...tb.avoid.map((id) => ({ id }))] }; rec.id = mintAdapterId(mod.kind, all, { bare: !tb.unread }); delete rec.archive; delete rec.coldTakenBack; await clearIdGrants(rec, mod, all, !tb.unread); }
+    await store.adapters.update((a) => { taken = a.adapters.some((r) => r.id === rec.id); if (taken) return; if (chained) { Object.assign(rec.auth, { tokenEnc: p.tokenEnc, expiresAt: p.tokenMeta.expiresAt, scopes: p.tokenMeta.scopes, morePending: p.tokenMeta.morePending || 0, morePendingScopes: p.tokenMeta.morePendingScopes || [], nextPageCount: p.tokenMeta.nextPageCount || 0, morePendingPages: p.tokenMeta.morePendingPages || 0 }); p.connectedId = rec.id; } a.adapters.push(rec); });   // int349: the newest page's counts too (channel-row-notices' row)
+    }
     if (rec.id !== peopleAt) freshPeople(rec);   // B-c756: the id re-minted at the save (another record took it meanwhile) — its memo dropped too
     if (rec.coldTakeBackUnread) log.warn(`[channels] ${rec.id}: the earlier archives were not read in time at its link (take-back-unread) — nothing taken back, any stays held`);   // r13977 K5: the id and a code word
     if (rec.coldTakenBack) log.log(`[channels] ${rec.id}: an earlier link's archive is taken back (take-back${rec.coldTakenBack.heldOthers.length ? `; ${rec.coldTakenBack.heldOthers.length} more held` : ''})`);   // r13975 (C): the account by its id, the verdict by a code word
@@ -1309,8 +1314,8 @@ function create(engineCtx) {
   async function removeRecord(rec) {
     // lane grants-unify: its rows in THE grants store first (its grains, its conversations', its rules') — a refused write
     // stops the removal before anything else is touched (a re-added account must never inherit the old grants)
-    const wr = CG.removeAccount(rec.id, { patternIds: patternsOf(rec.id).map((pa) => pa.id), by: 'user' });
-    if (!wr.ok) throw httpErr(500, wr.code || 'not_written', `the grants of ${rec.label || rec.id} could not be removed (${wr.error}) — nothing was removed`);
+    const wr = await CG.landing(() => CG.removeAccount(rec.id, { patternIds: patternsOf(rec.id).map((pa) => pa.id), by: 'user' }));   // B-574d: …and off the disk
+    if (!wr.ok) throw httpErr(500, wr.code || 'not_written', wr.half ? `the grants of ${rec.label || rec.id} are taken away, and not on disk yet (the storage is slow or failing) — the account was not removed: try again` : `the grants of ${rec.label || rec.id} could not be removed (${wr.error}) — nothing was removed`);
     // B-f37d C3 (r8418 must 1): the cold doors told the removal BEGINS — before its rows are deleted: no promote births a row of it
     try { if (engineCtx.coldDoors) engineCtx.coldDoors.removing(rec.id); } catch { }
     // …and told again if the removal FAILS half way with the record still standing: the mark is lifted (its doors read again)

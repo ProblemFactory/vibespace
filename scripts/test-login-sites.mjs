@@ -266,7 +266,7 @@ console.log('④ THE STORE over a REAL vault engine — the add, the fill on the
     ok(inh.ok === false && inh.code === 'login_not_granted' && inhR.ok === true, 'A REMOVED SITE\'S ROW IS GONE: a NEW login saved later for that pair inherits nothing (the conversation the merged row named is refused) — RED CONTROL: a remove that keeps the row hands the new login\'s secret to it', { inh: inh.ok ? 'ok' : inh.code, inhR: inhR.ok });
     const src = read('src/server/browser-logins.js');
     const rmBody = src.slice(src.indexOf('  function removeSite('), src.indexOf('  function mergePlan('));
-    ok(rmBody.indexOf("g.remove(BL.DOOR, res, 'user')") > 0 && rmBody.indexOf("g.remove(BL.DOOR, res, 'user')") < rmBody.indexOf('const w = writeEntry(name,'), '(b) the remove takes the grant row FIRST, then writes the record — a stop between the two can lose a grant, never leave a row a later login inherits');
+    ok(rmBody.indexOf("g.remove(BL.DOOR, res, 'user')") > 0 && rmBody.indexOf("g.remove(BL.DOOR, res, 'user')") < rmBody.indexOf('writeEntry(name,'), '(b) the remove takes the grant row FIRST, then writes the record — a stop between the two can lose a grant, never leave a row a later login inherits');
   }
 
   // (d) a dropped login's ADDED-site rows go with it — a new login for that pair inherits nothing

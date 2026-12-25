@@ -180,7 +180,7 @@ console.log('\n④ EVERY DOOR BY WHICH ONE MODULE LETS ANOTHER LISTEN');
     },
     'the person\'s own settings and the grants: loaded with the accounts store, asked by no measured road': {
       'src/routes/persistence.js': 7,
-      'src/server/grants-store.js': 1,
+      'src/server/grants-store.js': 2,
     },
     'a page\'s window of messages and a window\'s stamp: the hub\'s own answer to a page': {
       'src/window-stamp.js': 1,

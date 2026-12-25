@@ -14934,6 +14934,7 @@ function create(deps = {}) {
     }
     if (!oauth) { try { flows.stopAll(); } catch {} }   // ours to stop; an injected machine is its owner's
     store.close();
+    CG.close?.();   // B-574d: the grant rows its doors wrote, on the disk like the engine's own files
   }
 
   try { stampIdentities(); } catch (err) { log.warn(`[channels] identity stamp failed: ${(err && err.message) || err}`); }   // verify r6: legacy records bound to their holder at boot
@@ -14968,7 +14969,7 @@ function create(deps = {}) {
   // row B-96a4: its OWN recorded groups are decided anew too (one archived since only leaves out, a gone one is dropped)
   const lineageNowOf = (ctx) => { if (!ownNow) return ctx; const at = GM.groupsAsNow(ownNow, ctx.groups, [], ctx.id); return { ...ctx, groups: at.ids, inheritedGroups: at.unreadable ? null : at.inherited, ...(at.again ? { again: true } : {}) }; };   // a read that throws is UNKNOWN (null ⇒ unreadable), never «no parents» (主开发 07:59Z, the seventh site)
   /** r5809 (lane bl-proposals): the hour window's one door, its list, a conversation's own entry (src/server/channels-grants.js). */
-  async function setApiWindow(cred, principal, fn, { by = 'user' } = {}) { if (/^agent:/.test(String(by))) return { ok: false, code: 'not-yours', error: 'an hour window is the user\'s to allow' }; return CG.setApiWindow(cred, principal, fn, { by }); }
+  async function setApiWindow(cred, principal, fn, { by = 'user' } = {}) { if (/^agent:/.test(String(by))) return { ok: false, code: 'not-yours', error: 'an hour window is the user\'s to allow' }; return CG.landing(() => CG.setApiWindow(cred, principal, fn, { by })); }   // (B-574d: what runs on the hour runs once it is on disk)
   function apiWindows() { return CG.apiWindows(); }
   function apiEntryOf(cred, principal) { return CG.apiEntryOf(cred, principal); }
   // B-a64a's third part (主开发 r9269 (i)): the answer says `unknown` when the principal it judged has groups or a lineage that could not be

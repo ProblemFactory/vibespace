@@ -19,7 +19,7 @@
 // store, the view arrives in the model's spelling (`{kind:'conversation', key}` / `{kind:'group', id}`), drawn and
 // saved through the picker model's `rowToPick` / the live-session resolution below.
 import { t } from './i18n.js';
-import { createModalShell, showToast, hostsHeldWords, pressSays } from './utils.js';
+import { createModalShell, showToast, hostsHeldWords, pressSays, grantHalfWords } from './utils.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { agoText } from './user-todos-row.js';
@@ -436,7 +436,7 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
         const again = body.querySelector('.exit-access-refuse'); if (again) again.textContent = codeWords('list_changed');
         return;
       }
-      const w = codeWords(j.code, { error: j.error });
+      const w = grantHalfWords(j.grantHalf) || codeWords(j.code, { error: j.error });   // B-574d: not on disk: which half of it stands
       refuseLine.textContent = w;
       showToast(t('Could not change who can use it') + (j.code ? ` — ${w}` : ''), { type: 'error' });
     };

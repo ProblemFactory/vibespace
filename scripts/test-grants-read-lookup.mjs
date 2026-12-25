@@ -170,9 +170,9 @@ const OENG = ORACLE.load('src/server/channels-engine.js');
 const OGS = ORACLE.load('src/server/grants-store.js');
 ok(gateOf(SIX.every((rel) => ORACLE.frozen(path.join(REPO, rel)))) && OACL !== ACL && OENG !== ENG && ORACLE.size() > 20, `the oracle: the old engine's graph (${ORACLE.size()} modules) holds all six frozen files of 70efb5e10 and shares no module with the tree's`);
 let oseq = 0;
-/** The old engine over a COPY of a world's data dir as it stands now (the index flushed first). */
+/** The old engine over a COPY of a world's data dir as it stands now (the index and the grants flushed first). */
 function oracleOf(Wx) {
-  Wx.ix.flush();
+  Wx.ix.flush(); GS.forDir(Wx.dataDir).landNow();
   const dir = path.join(ROOT, `${path.basename(Wx.dataDir)}-oracle-${++oseq}`);
   fs.cpSync(Wx.dataDir, dir, { recursive: true });
   const realSetInterval = globalThis.setInterval;

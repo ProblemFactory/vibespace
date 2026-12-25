@@ -155,7 +155,8 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       rows.set(row.id, row); sync.set(row.id, mirror(row));
       return answer(row);
     },
-    /** A removal: the grants FIRST (their own writer), then the row — a grants failure leaves the row standing, said. */
+    /** A removal: the grants FIRST (their own writer), then the row — a grants refusal leaves the row standing, said. (B-574d: the grants' write lands by itself, and the person's reply waits for both; an id is
+     *  never drawn twice, mintId, so a grant that a stop leaves on disk names nothing) */
     remove(id) {
       if (!hold.writable('a removal')) return Promise.resolve(heldRefusal());
       const was = rows.get(String(id));

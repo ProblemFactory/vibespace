@@ -50,6 +50,7 @@ export const GRANT_REFUSAL_KINDS = Object.freeze({
  *  group» refusal, `only_unnamed`, has its own kind — said in the page's own words in the reader's language, never «the list changed» */
 export function grantRefusalKind(a) {
   const c = a && typeof a.code === 'string' ? a.code : '';
+  if (c === 'not_written' && (a.grantHalf === 'taken' || a.grantHalf === 'both')) return 'server';   // B-574d: a half of it stands: said by which (utils.js grantHalfWords)
   return Object.prototype.hasOwnProperty.call(GRANT_REFUSAL_KINDS, c) ? GRANT_REFUSAL_KINDS[c] : 'server';
 }
 

@@ -201,6 +201,22 @@ const live = (e, now) => scopesOf(e).some((s) => liveScope(s, now));
  *  never what a run's card or an agent's request allowed: those are drawn for a value that was the asker's own, so on an entry that is another's by now (the asker goes on under
  *  another id, and the old id opened again stored one of its own there) they were said of the value before it. */
 const sharedScope = (s) => !!s && s.source !== 'card' && s.source !== 'request';
+/** B-574d (主开发 r17398, GM.narrower): ONE member as both sides of a change have it → the narrower of each scope both hold (the earlier end, the tool
+ *  one of them names), its writer the one that opens less (sharedScope); a host or a command that only one of them holds goes. `e` = the
+ *  entry of the narrower principal, `x` = the other side's. The mark is not made here: the vault makes it → a member with none | null */
+function meetMember(e, x) {
+  const at = (s) => `${s.kind}\n${s.key}`, theirs = new Map(scopesOf(x).map((s) => [at(s), s])), out = [];
+  for (const s of scopesOf(e)) {
+    const o = theirs.get(at(s)); if (!o || (s.tool && o.tool && s.tool !== o.tool)) continue;
+    const w = sharedScope(s) && !sharedScope(o) ? o : s;
+    out.push({ ...s, until: s.until == null ? o.until : o.until == null ? s.until : Math.min(s.until, o.until), tool: s.tool || o.tool || null, source: w.source, at: w.at });
+  }
+  if (!out.length) return null;
+  const { mac, ...m } = scopedMember({ ...e, ...(x && x.only === true && e.kind === 'group' && x.kind === 'group' ? { only: true } : {}) }, out);
+  return m;
+}
+/** what a member may do, as one text: its scopes with their ends and tools, and whether each opens another conversation's entry */
+const saysMember = (e) => JSON.stringify([GM.principalKey(GM.bareOf(e)), e.only === true, scopesOf(e).map((s) => JSON.stringify([s.kind, s.key, s.until, s.tool, sharedScope(s)])).sort()]);
 /** lane vault-standing-request: do these scopes hold the run's EXACT command token? (null token ⇒ never) */
 const commandIn = (list, command) => { if (!command) return false; const c = GM.commandListOf([command]); if (!c) return false; const k = GM.commandKeyOf(c[0]); return list.some((s) => s.kind === 'command' && s.key === k); };
 const commandHeld = (e, command) => commandIn(scopesOf(e), command);
@@ -500,4 +516,4 @@ function standingLines(verdicts, { always = false, nameOf = null } = {}) {
 const baseOf = (p) => String(p == null ? '' : p).replace(/\/+$/, '').split('/').pop();
 const commandWords = (c) => (c && c.program ? [baseOf(c.program), ...(Array.isArray(c.pre) ? c.pre : []), c.arg == null ? '' : String(c.arg)[0] === '/' ? baseOf(c.arg) : String(c.arg)].filter(Boolean).join(' ') : '');   // r2: + the options it pins before the script
 
-module.exports = { DOOR, ENTRY_HOSTS, ID_RE, CODES, SOURCES, WINDOW_MS, WINDOW_READ_MAX, commandWords, grantIdOf, hostCovers, sharedScope, toolOfHost, legacyWildOf, runHostsOf, effectiveHosts, useVerdict, holds, withMember, withoutMember, withoutWindow, withoutEndedWindows, withWildTools, alwaysCarry, publicGrants, standingLines, scopesOf, scopedMember, scopedRowOf, canonOf, spanOf };
+module.exports = { DOOR, ENTRY_HOSTS, ID_RE, CODES, SOURCES, WINDOW_MS, WINDOW_READ_MAX, commandWords, grantIdOf, hostCovers, sharedScope, toolOfHost, legacyWildOf, runHostsOf, effectiveHosts, useVerdict, holds, withMember, withoutMember, withoutWindow, withoutEndedWindows, withWildTools, alwaysCarry, publicGrants, standingLines, scopesOf, scopedMember, scopedRowOf, canonOf, spanOf, meetMember, saysMember };

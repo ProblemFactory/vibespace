@@ -147,7 +147,7 @@ for (const [no, out, archive, what] of [['①', 'C', 'C', 'its own group left ou
   if (!kept || !kept.archived) throw new Error('NOT FORMED: the archived group is on the disk, and is read again as archived');
   ok(then.leftOut() === DOORS.length && then.letIn(true).length === 0, '⑧ after a start: left out at each door, and nothing of what the group was given', { leftOut: then.leftOut(), given: then.letIn(true) });
   tg.setCodes({ groupHolds: () => ({ ok: true, names: [] }) });   // a codes' list that is open and holds nothing for the group
-  tg.remove(w.C); const landed = await tg.persisted(); for (let i = 0; i < 4; i++) await tick();
+  await new Promise((done) => { try { tg.remove(w.C, { answer: done }); } catch (e) { done(e); } }); const landed = await tg.persisted(); for (let i = 0; i < 4; i++) await tick();
   if (landed !== true || tg.list().some((t) => t.id === w.C)) throw new Error('NOT FORMED: the archived group is deleted, on the disk too');
   ok(then.letIn().length === DOORS.length && then.letIn(true).length === 0, '⑧ the archived group is deleted: its conversation is let in where the group alone was left out, and has nothing of what the group was given', { letIn: then.letIn().length, given: then.letIn(true) });
   // what the question before a delete counts: an archived group's own rights reach no group under it

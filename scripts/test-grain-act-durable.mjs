@@ -71,8 +71,8 @@ if (process.argv[2] === '--child') {
   // `index` mode (r937 legs): only the index FILE's paced writes are held — an act's journal line lands (a durable act is on disk)
   const onlyIndex = holdMode === 'index';
   // B-574d: the audit log goes through the writer too, in the append lane — its line is written before the act is said, as the release's was
-  // on the loop: held here is the INDEX's disk, never the log's
-  const writes = (file) => /audit\.ndjson$/.test(String(file)) || (onlyIndex && !/index\.json$/.test(String(file)));
+  // on the loop: held here is the INDEX's disk, never the log's, nor the grants record's (written by the writer too: that it is on disk at the answer is what this suite judges)
+  const writes = (file) => /(?:audit\.ndjson|\/grants\.json)$/.test(String(file)) || (onlyIndex && !/index\.json$/.test(String(file)));
   const stand = new Proxy(real, { get(t, k) {
     if (held && k === 'dirty') return (file, o) => (writes(file) ? t.dirty(file, o) : undefined);
     if (held && k === 'durable' && !onlyIndex) return (file, o) => (writes(file) ? t.durable(file, o) : new Promise(() => {}));
@@ -93,11 +93,14 @@ if (process.argv[2] === '--child') {
   const lines = [], delivered = [];
   const log = { log: (x) => lines.push(String(x)), warn: (x) => lines.push(String(x)), error: (x) => lines.push(String(x)) };
   const deliver = { deliverToConversation: async (cid, text) => { delivered.push({ cid, text }); return { ok: true }; }, stashFor: () => ({ stored: true }) };
-  // r3020: THE GRANTS FILE's WRITES of this process — every rename onto data/grants.json (the store's one write: tmp + rename)
-  let grantsWrites = 0;
-  { const ren = fs.renameSync, gf = path.resolve(dataDir, 'grants.json'); fs.renameSync = function (a, b, ...x) { if (path.resolve(String(b)) === gf) grantsWrites++; return ren.call(this, a, b, ...x); }; }
+  // r3020: THE GRANTS FILE's WRITES of this process, by the writer's own count: how often the store asked it for one (`version`; several asked in one go are written once), all of them landed
+  const GF = path.join(dataDir, 'grants.json'), GSM = require(path.join(REPO, 'src/server/grants-store.js')), grantsLand = () => { try { real.flushSync([GF]); } catch { } };
+  const grantsAsked = () => { grantsLand(); const s = real.stats().find((x) => x.file === GF); return s ? s.version : 0; };
+  process.on('exit', grantsLand);   // (a clean stop writes what is owed, as the hub's does; a kill runs none of it)
   const eng = ENG.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, registry, broadcast: () => {}, userTodos: new UserTodoManager({ dataDir, now: clock }), deliver, now: clock, log, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: [] }, { cid: 'agent-2', name: 'Other', groups: [] }] });
-  const bound = (p, ms) => Promise.race([p.then((v) => ({ answered: true, v })), new Promise((r) => { setTimeout(() => r({ answered: false }), ms); })]);   // the bound keeps the process up (an answer that never comes is the RED's fact, never an exit)
+  /** an act as its route runs it: answered once what it changed of the grants is on the disk (src/server/grants-store.js answerAfterLanding, before every /api route) */
+  const routed = (fn) => new Promise((resolve, reject) => { const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(v) { resolve(v); return this; } }; GSM.answerAfterLanding({ method: 'POST' }, res, () => { Promise.resolve().then(fn).then((v) => res.json(v), reject); }); });
+  const bound = (fn, ms) => Promise.race([routed(fn).then((v) => ({ answered: true, v })), new Promise((r) => { setTimeout(() => r({ answered: false }), ms); })]);   // the bound keeps the process up (an answer that never comes is the RED's fact, never an exit)
   const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
   const grantsRows = () => { try { return JSON.parse(read(path.join(dataDir, 'grants.json'))).rows || []; } catch { return []; } };
   const indexText = () => read(path.join(dataDir, 'channels', 'index.json')) + read(path.join(dataDir, 'channels', 'index-acts.ndjson'));
@@ -109,10 +112,10 @@ if (process.argv[2] === '--child') {
     held = true;
     const ms = Number(boundMs) || 5000;
     const a0 = Date.now();
-    const r1 = await bound(eng.setGrain(A, { kind: 'pattern' }, { pattern: RULE, access: [acc(OTHER)], watchers: [{ principal: AGENT, delivery: 'wake', notify: 'digest', digestMinutes: 45, dailyWakeCap: 7, mode: 'filtered', filter: FILTER }] }, { by: 'user' }), ms);
+    const r1 = await bound(() => eng.setGrain(A, { kind: 'pattern' }, { pattern: RULE, access: [acc(OTHER)], watchers: [{ principal: AGENT, delivery: 'wake', notify: 'digest', digestMinutes: 45, dailyWakeCap: 7, mode: 'filtered', filter: FILTER }] }, { by: 'user' }), ms);
     const r1ms = Date.now() - a0;
     const pid = r1.answered && r1.v && r1.v.grain ? r1.v.grain.id : null;
-    const r2 = r1.answered ? await bound(eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [] }, { by: 'user' }), ms) : { answered: false, skipped: true };
+    const r2 = r1.answered ? await bound(() => eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [] }, { by: 'user' }), ms) : { answered: false, skipped: true };
     const rows = grantsRows();
     const ruleRows = rows.filter((r) => pid && r.resource === `rule:${pid}`);
     const watchRule = ruleRows.find((r) => r.door === 'channel-watch') || null, roomWatch = rows.find((r) => r.door === 'channel-watch' && r.resource === `conversation:${KEY}`) || null;
@@ -130,7 +133,7 @@ if (process.argv[2] === '--child') {
     await seed(); eng.store.index.flush(); held = true;
     await eng.store.index.update(() => { const e = eng.store.index.entry(A, NEW); e.title = 'Fresh room'; e.kind = 'group'; });   // a row born, only queued
     const landedBefore = typeof eng.store.index.landed === 'function' ? eng.store.index.landed(KEY_NEW) : null;
-    const r = await bound(eng.agentWatch(AG, KEY_NEW, { delivery: 'next-turn' }), ms);
+    const r = await bound(() => eng.agentWatch(AG, KEY_NEW, { delivery: 'next-turn' }), ms);
     const ix = read(path.join(dataDir, 'channels', 'index.json')), acts = read(path.join(dataDir, 'channels', 'index-acts.ndjson'));
     say({ role, landedBefore, watch: { answered: r.answered, ok: !!(r.v && r.v.ok), code: r.v && r.v.code }, inIndexFile: ix.includes(NEW), inJournal: acts.includes(NEW), recordCount: recordCount() });
     process.kill(process.pid, 'SIGKILL');
@@ -139,7 +142,7 @@ if (process.argv[2] === '--child') {
     await seed();
     const own = await eng.agentWatch(AG, KEY, { delivery: 'next-turn' });
     eng.store.index.flush(); held = true;
-    const r = await bound(eng.agentUnwatch(AG, KEY), ms);
+    const r = await bound(() => eng.agentUnwatch(AG, KEY), ms);
     const row = grantsRows().find((x) => x.door === 'channel-watch' && x.resource === `conversation:${KEY}`) || null;
     say({ role, own: !!own.ok, unwatch: { answered: r.answered, ok: !!(r.v && r.v.ok), removed: !!(r.v && r.v.removed) }, row: row ? { to: row.to.length, cleared: !!row.cleared } : null, recordCount: recordCount(), countNow: eng.agentWatchCount ? eng.agentWatchCount('agent:agent-1') : null });
     process.kill(process.pid, 'SIGKILL');
@@ -149,14 +152,14 @@ if (process.argv[2] === '--child') {
     await eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: AGENT, delivery: 'wake', notify: 'wake', dailyWakeCap: 7 }] }, { by: 'user' });
     eng.store.index.flush(); held = true;
     skew = -3600e3;
-    const r = await bound(eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: AGENT, delivery: 'next-turn', notify: 'digest', digestMinutes: 30, dailyWakeCap: 1 }] }, { by: 'user' }), ms);
+    const r = await bound(() => eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: AGENT, delivery: 'next-turn', notify: 'digest', digestMinutes: 30, dailyWakeCap: 1 }] }, { by: 'user' }), ms);
     say({ role, edit: { answered: r.answered, ok: !!(r.v && r.v.ok) } });
     process.kill(process.pid, 'SIGKILL');
   }
   if (role === 'write-big') {   // a body over its bound is not carried: that save waits for the index's disk, as before
     await seed(); eng.store.index.flush(); held = true;
     const big = { match: 'any', rules: Array.from({ length: 40 }, (_, i) => ({ kind: 'keyword', value: `w${i}-` + 'x'.repeat(480) })) };
-    const r = await bound(eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: AGENT, delivery: 'wake', mode: 'filtered', filter: big }] }, { by: 'user' }), ms);
+    const r = await bound(() => eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: AGENT, delivery: 'wake', mode: 'filtered', filter: big }] }, { by: 'user' }), ms);
     say({ role, bodyBytes: Buffer.byteLength(JSON.stringify(big)), big: { answered: r.answered } });
     process.kill(process.pid, 'SIGKILL');
   }
@@ -173,7 +176,7 @@ if (process.argv[2] === '--child') {
     await eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [] }, { by: 'user' });   // the person removes the agent's own row: its block
     await eng.store.index.update((ix) => { ix.agentWatchBlocks[`conversation:${KEY}|not a key`] = { at: clock(), by: 'user' }; });   // a key the record cannot read
     eng.store.index.flush(); held = true;
-    const r = await bound(eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: OTHER, delivery: 'next-turn' }] }, { by: 'user' }), ms);
+    const r = await bound(() => eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: OTHER, delivery: 'next-turn' }] }, { by: 'user' }), ms);
     const row = grantsRows().find((x) => x.door === 'channel-watch' && x.resource === `conversation:${KEY}`) || null;
     say({ role, save: { answered: r.answered, ok: !!(r.v && r.v.ok) }, rowBlocks: row ? ('blocks' in row ? row.blocks : 'absent') : null });
     process.kill(process.pid, 'SIGKILL');
@@ -182,9 +185,9 @@ if (process.argv[2] === '--child') {
     await seed();
     await eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: AGENT, delivery: 'wake', notify: 'wake', dailyWakeCap: 7 }] }, { by: 'user' });
     eng.store.index.flush(); held = true;
-    const r1 = await bound(eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [] }, { by: 'user' }), ms);
+    const r1 = await bound(() => eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [] }, { by: 'user' }), ms);
     skew = -3600e3;
-    const r2 = await bound(eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: AGENT, delivery: 'next-turn', notify: 'digest', digestMinutes: 30, dailyWakeCap: 1 }] }, { by: 'user' }), ms);
+    const r2 = await bound(() => eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: AGENT, delivery: 'next-turn', notify: 'digest', digestMinutes: 30, dailyWakeCap: 1 }] }, { by: 'user' }), ms);
     say({ role, removed: !!(r1.v && r1.v.ok), set: !!(r2.v && r2.v.ok) });
     process.kill(process.pid, 'SIGKILL');
   }
@@ -256,7 +259,7 @@ if (process.argv[2] === '--child') {
     eng.start();
     await eng.store.index.update(() => {}); await eng.store.index.update(() => {});   // behind the boot's own queued completion
     if (eng.settleWakes) await eng.settleWakes();   // r3020: the start's tracked work (the completion, the heal) settled
-    const startWrites = grantsWrites;   // r3020: the grants file's writes OF THE START (this role's own acts below write it too)
+    const startWrites = grantsAsked();   // r3020: the grants file's writes OF THE START (this role's own acts below write it too)
     const pas = eng.store.index.table('patternAssignments') || {};
     const pid = Object.keys(pas).find((k) => pas[k] && pas[k].adapterId === A) || null;
     const pa = pid ? pas[pid] : null;
@@ -684,7 +687,7 @@ console.log('⑥ r2541 (a) / r2933 — THE HEAL AT A START: the train writes, th
     const jx = HMX.b.facts ? HMX.b.facts.journal : null;
     ok(!!(HMX.b.facts && HMX.b.facts.grantsWrites === 1 && said(jx, CANNOT).length === 1 && /planted-refusal/.test(said(jx, CANNOT)[0]) && carried(HMX) === 5),
       '(7) ONE ROW REFUSED AMONG THEM: still ONE write (the refusal is the store\'s check, before anything is written — within one per refusal plus one), that row said once, the five others healed', { writes: HMX.b.facts && HMX.b.facts.grantsWrites, cannot: said(jx, CANNOT), carried: carried(HMX) });
-    ok(!!(HMR.b.facts && HMR.b.facts.grantsWrites === 6 && carried(HMR) === 6), 'RED tonight\'s one-write-a-row loop (43d45f484): the start writes the whole grants file SIX times, one a row', HMR.b.facts && HMR.b.facts.grantsWrites);
+    ok(!!(HMR.b.facts && HMR.b.facts.grantsWrites === 6 && carried(HMR) === 6), 'RED tonight\'s one-write-a-row loop (43d45f484): the start asks for a write of the whole grants file SIX times, one a row', HMR.b.facts && HMR.b.facts.grantsWrites);
   }
   // (8) r3020 (small) — A RULE NEVER CARRIED AT ALL (the six-row world's third rule: its index record in the PRE-SPLIT shape, lifted by
   //     a pure read): its watcher is healed onto the row — never said «none». The next start writes no grants; its completion writes

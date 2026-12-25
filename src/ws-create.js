@@ -406,6 +406,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // row B-0848: a terminal that is nobody and may still run this conversation is asked once more, first of all (it may be that conversation's again, or proven to have left it); a Resume that named no machine meets it too, wherever the search above placed the conversation
             const mayRunIt = () => (data.hostId && !nameless ? null : WINDOWS.windowMayRun(activeSessions, data.resumeId));
             { const may = mayRunIt(); if (may) { try { await STANDING.current().askNow(...may); } catch { } } }
+            if (!data.hostId || nameless) { try { const due = STANDING.current().paid(String(data.resumeId)); if (due) await due; } catch { } }   // B-574d: what is still owed to it is on disk before the guard below judges it (nothing owed: no turn goes by, for two Resumes of one moment are told apart by their order)
             // B-f698 verify r1: TWO resumes of one conversation in flight at once BOTH passed this guard — a create
             // registers its session only after its awaits (knob reads, the writer sweep), so the respawn after an
             // unexpected exit racing the user's own Resume click spawned two CLIs on one transcript (B-4058). A resume

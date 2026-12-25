@@ -1,4 +1,4 @@
-import { escHtml, createPopover, showContextMenu, showInputDialog, showConfirmDialog, showToast, taskGroupColor, seqTaskColor, stripCwdHostLabel, fetchJson, sayNotOnDisk, heldWordsOf } from './utils.js';
+import { escHtml, createPopover, showContextMenu, showInputDialog, showConfirmDialog, showToast, taskGroupColor, seqTaskColor, stripCwdHostLabel, fetchJson, sayNotOnDisk, grantHalfWords, heldWordsOf } from './utils.js';
 import { UI_ICONS } from './icons.js';
 import { track } from './telemetry-client.js';
 import { t as tr } from './i18n.js';
@@ -393,6 +393,7 @@ export function installSidebarTasks(SidebarClass) {
         // engineer reading the report — NOTHING. Always name the status, and
         // leave a telemetry breadcrumb so it is diagnosable after the fact.
         if (data && data.code === 'TASK_GROUPS_UNREAD') { showToast(tr("Task Groups cannot be read right now — nothing was recorded. For you says why and what to do."), { type: 'error' }); if (!this._tasksUnread) this._fetchTasks(); return null; }   // THE STORE HELD UNREAD: worded HERE, in the person's language (主开发 00:41Z (c)); the mirror learns the hold
+        if (data && grantHalfWords(data.grantHalf)) { showToast(grantHalfWords(data.grantHalf), { type: 'error', duration: 12000 }); return null; }   // B-574d: who may see it, not on disk
         if (data && data.code === 'window_nobody') { showToast(tr('This terminal runs another conversation than its own, so the Task Group was not changed. The terminal itself says how to go on.'), { type: 'error' }); return null; }   // row B-0848
         if (data && data.code === 'row_ended') { showToast(tr('This fork ended before its first message — the Task Group was not changed.'), { type: 'error' }); return null; }   // row B-34bd: its row still showed its source's name
         if (data && data.code === 'EVSARCHIVEBUSY') { showToast(tr('The Activity log is still being written to its storage — nothing was changed. Try again in a moment.'), { type: 'error' }); return null; }   // B-0248 step 3 (c) (r2104): a delete refused while an Activity-log append is on its way

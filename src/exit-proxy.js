@@ -27,7 +27,7 @@
  *
  * ONE GRANT STORE (lane grants-unify, 2026-10-23): the two lists are rows of the grants store (`grants` — door `exit`,
  * resources `<hostId>:use` / `<hostId>:run`); `accessOf` reads them (+ the record's `ask` / hub / lastRun) and the save
- * (`setAccess`) writes them through the ONE writer (`grants.setMany`, both lists in one landed write) — the host record
+ * (`setAccess`) writes them through the ONE writer (`grants.setMany`, both lists in one write) — the host record
  * keeps only `ask`, the hub list and the stamp.
  */
 'use strict';
@@ -328,7 +328,7 @@ class ExitProxyManager {
   }
   /** CONFIG IMPORT: every imported machine's two lists become the bundle's rows — `bundle.grants`, or (a bundle from
    *  before the unify) its records' own lists mapped as the migration maps them; a machine with no row gets nobody.
-   *  ONE landed write through the ONE writer. → the store's answer (`{ok, changed}` | a refusal). */
+   *  ONE write through the ONE writer. → the store's answer (`{ok, changed}` | a refusal). */
   importLists(bundle, { by = 'import' } = {}) {
     const g = this._grants();
     if (!g) return { ok: false, code: 'not_written', error: 'the grants store is not available — the lists were not imported' };
@@ -551,7 +551,7 @@ class ExitProxyManager {
     const liveBefore = this._live.get(hostId);
     const heldBefore = liveBefore ? [...new Set([...liveBefore.users, ...(liveBefore.bySession ? liveBefore.bySession.keys() : [])])] : [];
     const asksBefore = [...this._asks.values()].filter((k) => k.hostId === hostId).map((k) => k.askId);
-    // THE ONE WRITER (lane grants-unify): both lists in one landed write, then the record's own fields (ask, hub, stamp)
+    // THE ONE WRITER (lane grants-unify): both lists in one write, then the record's own fields (ask, hub, stamp)
     const w = store.setMany(E.exitRows(v.access, hostId, v.removeExcept), by);
     if (!w.ok) throw namedError(w.code, w.error || w.code);
     this.hosts.setExitAccess(hostId, E.storedExit(v.access));
