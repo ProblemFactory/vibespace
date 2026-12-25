@@ -77,6 +77,7 @@ function normalizeExtraArgs(extraArgs = []) {
   const xa = [], dropped = [];
   for (let i = 0; i < extraArgs.length; i++) {
     const a = extraArgs[i];
+    if (a === '--') { xa.push(...extraArgs.slice(i)); break; }   // the program's own separator: what stands behind it is text, no flag
     const flag = typeof a === 'string' ? a.split('=')[0] : '';
     if (FORK_FLAGS.has(flag)) { // the fork fact owns these (claudeForkArgs) — never a second spelling
       if (flag === '--resume-session-at' && !a.includes('=')) i++;
@@ -99,17 +100,19 @@ const bringsBackIn = (xa) => {
   for (let i = 0; i < xa.length; i++) { const a = xa[i]; if (typeof a !== 'string') continue; if (BACK_FLAGS.has(a.split('=')[0]) || /^-p*[cr]/.test(a)) return true; if (VALUE_FLAGS.has(a)) i++; }
   return false;
 };
-/** …AND WHICH ONE, where they name it by its whole id and nothing beside it brings another back (row B-eccc): the hub takes such a start as the Resume it is (src/ws-create.js) → { id, copy: the program's own flag of a copy stands there too, which only a fork of the hub's hands on, args: the others } or null */
+/** …AND WHICH ONE, where they name it by its whole id (row B-eccc): the hub takes such a start as the Resume it is (src/ws-create.js) → { id, two: another way to bring one back stands beside it (a second id, a title, the last one), copy: so does a flag that only a fork of the hub's hands on (the
+ *  program's own of a copy, or of a message to go back to), args: the others } or null: no whole id. What stands behind the program's own separator (`--`) is text */
 const WHOLE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const typedResumeIn = (words) => {
-  const { xa, dropped } = normalizeExtraArgs(words), args = []; let id = '';
+  const { xa, dropped } = normalizeExtraArgs(words), args = []; let id = '', two = false;
   for (let i = 0; i < xa.length; i++) {
-    const a = String(xa[i]), named = a === CLAUDE_RESUME_FLAG || a === '-r' ? String(xa[++i] ?? '') : a.startsWith(`${CLAUDE_RESUME_FLAG}=`) ? a.slice(CLAUDE_RESUME_FLAG.length + 1) : /^-r./.test(a) ? a.slice(2).replace(/^=/, '') : null;
-    if (named !== null) { if (id || !WHOLE_ID.test(named)) return null; id = named; continue; }
-    if (BACK_FLAGS.has(a.split('=')[0]) || /^-p*[cr]/.test(a)) return null;
+    const a = String(xa[i]); if (a === '--') { args.push(...xa.slice(i)); break; }
+    const named = a === CLAUDE_RESUME_FLAG || a === '-r' ? String(xa[++i] ?? '') : a.startsWith(`${CLAUDE_RESUME_FLAG}=`) ? a.slice(CLAUDE_RESUME_FLAG.length + 1) : /^-r./.test(a) ? a.slice(2).replace(/^=/, '') : null;
+    if (named !== null) { const at = BackendAdapter.wholeId(named); if (!WHOLE_ID.test(at) || (id && id !== at)) two = true; else id = at; continue; }
+    if (BACK_FLAGS.has(a.split('=')[0]) || /^-p*[cr]/.test(a)) two = true;
     args.push(xa[i]); if (VALUE_FLAGS.has(a) && i + 1 < xa.length) args.push(xa[++i]);
   }
-  return id ? { id, copy: dropped.includes(CLAUDE_FORK_FLAG), args } : null;
+  return id ? { id, two, copy: dropped.length > 0, args } : null;
 };
 /** PURE: the person's own settings FILE in normalized extra args (`--settings <v>` whose value is not an inline JSON object), or
  *  null — the start whose defaults stand down, and the one a subscription pick may set aside (unit «billing pick alive») */

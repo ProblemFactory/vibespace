@@ -20,17 +20,21 @@ class BackendAdapter {
  * backend-specific JSON payloads. Eliminates if/else branching.
  */
 BackendAdapter.prototype.formatChatInput = function(text, msgId) { throw new Error('not implemented'); };
-/** PURE (row B-eccc): WHICH CONVERSATION A PERSON'S OWN TYPED ARGUMENTS BRING BACK, for a program one of whose `flags` takes its id (`isId`) → { id, args: the others } or null: none, or not by its id alone (one of `beside` stands there too:
- *  the last one, a copy) */
-BackendAdapter.typedIdOf = function(words, { flags = [], isId = () => true, beside = [] } = {}) {
-  const args = []; let id = '';
+/** PURE (row B-eccc): WHICH CONVERSATION A PERSON'S OWN TYPED ARGUMENTS BRING BACK, for a program one of whose `flags` takes its id (`isId`; none begins with a dash: that is the next flag) → { id, two: another way to bring one back stands beside it (a second id, the last one: `last`), args: the others }
+ *  or null: none is named by its id, or the program makes a copy by itself (`copies`). What stands behind the program's own separator (`--`) is text */
+BackendAdapter.typedIdOf = function(words, { flags = [], isId = () => true, last = [], copies = [] } = {}) {
+  const args = []; let id = '', two = false;
   for (let i = 0; i < (words || []).length; i++) {
-    const w = String(words[i]), flag = flags.find((f) => w === f || w.startsWith(`${f}=`)), at = !flag ? null : w === flag ? String(words[i + 1] ?? '') : w.slice(flag.length + 1);
-    if (beside.includes(w.split('=')[0]) || (at !== null && (id || !isId(at)))) return null;
-    if (at === null) args.push(words[i]); else { id = at; if (w === flag) i++; }
+    const w = String(words[i]), flag = flags.find((f) => w === f || w.startsWith(`${f}=`)); if (w === '--') { args.push(...words.slice(i)); break; }
+    if (copies.includes(w.split('=')[0])) return null;
+    if (!flag) { if (last.includes(w.split('=')[0])) two = true; args.push(words[i]); continue; }
+    const at = BackendAdapter.wholeId(w === flag ? String(words[i + 1] ?? '') : w.slice(flag.length + 1)); if (w === flag && !at.startsWith('-')) i++;
+    if (at.startsWith('-') || !isId(at) || (id && id !== at)) two = true; else id = at;
   }
-  return id ? { id, args } : null;
+  return id ? { id, ...(two ? { two } : {}), args } : null;
 };
+/** a whole id in the spelling that every guard, look and record goes by: small letters, however it was typed; anything else as it stands */
+BackendAdapter.wholeId = (v) => (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v) ? v.toLowerCase() : v);
 BackendAdapter.prototype.formatInterrupt = function(session) { throw new Error('not implemented'); };
 BackendAdapter.prototype.formatPermissionResponse = function(data) { throw new Error('not implemented'); };
 BackendAdapter.prototype.formatSetPermissionMode = function(mode) { throw new Error('not implemented'); };

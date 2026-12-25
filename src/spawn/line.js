@@ -217,7 +217,7 @@ async function terminalStands(t, { data, h, rowOf }) {
   if (!t) return null;
   const sid = t.live[0] || t.lost[0]; if (sid) return { type: 'error', reqId: data.reqId, hostId: h && h.id, ...heldElsewhere(h, rowOf ? await rowOf(sid) : undefined) };   // no records to read here: nothing is said of a row, never that there is none
   const dim = t.unread[0]; if (!dim) return null;
-  const at = placeOf(h), m = t.pids[dim] ? sweepBlock({ unproven: [t.pids[dim]] }, at.machine) : null;   // it may write this conversation, and could not be judged
+  const at = placeOf(h), m = t.pids[dim] ? sweepBlock({ unproven: [t.pids[dim]], look: data._typedHere }, at.machine) : null;   // it may write this conversation, and could not be judged
   return { type: 'error', reqId: data.reqId, hostId: h && h.id, ...(!m ? heldMute(h) : at.words ? { ...m, i18n: { ...m.i18n, words: at.words } } : m) };
 }
 /** THE SWEEP BEFORE A START BROKE, so nobody knows whether it ended anything. Where the look just saw alive the run whose end was asked for (`_endsRun`), nothing is started beside it → the

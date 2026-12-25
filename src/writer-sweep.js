@@ -296,7 +296,7 @@ done`;
 const LOOK_ONLY = `kill() { [ "$1" = -0 ] || set -- -0 "$2"; command kill "$@"; }
 node() { vs_kf="$HOME/.vibespace/run/$3.json"; vs_kp=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$vs_kf" 2>/dev/null | head -1); [ -n "$vs_kp" ] && vs_rec_lives "$vs_kf" "$vs_kp" && echo "UNPROVEN:$vs_kp"; }`;
 /** how a run of that script is written and heard: a sweep, or a look, whose «swept» live on */
-const wayOf = (look, hostId) => ({ said: (text) => (look ? `${LOOK_ONLY}\n${text}` : text), heard: (out, via) => { const swept = parseSwept(out), r = sayRefused(out, hostId); return look ? { swept: [], ...r, unproven: [...r.unproven, ...swept], via } : { swept, ...r, via }; } });
+const wayOf = (look, hostId) => ({ said: (text) => (look ? `${LOOK_ONLY}\n${text}` : text), heard: (out, via) => { const swept = parseSwept(out), r = sayRefused(out, hostId); return look ? { swept: [], ...r, unproven: [...r.unproven, ...swept], look, via } : { swept, ...r, via }; } });
 /** `look` = nobody is ended: a start whose sender did not ask for a Resume in so many words (a flag typed among the extra arguments). What the sweep would have ended comes back as `unproven`, by which sweepBlock refuses that start and names it */
 async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], protectPids = [], onOther = null, rc = null, press = false, by = '', look = false } = {}) {
   if (typeof sweep !== 'function') throw new Error('sweepWriters: no store.writerSweep hook for this harness');
@@ -363,11 +363,14 @@ const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 // B-0bd4 U2 (主开发 r7640 (1)): the refusal TEACHES THE WAY — the machine, the pid, what a person runs there to see it and end it, then
 // «press Resume again» (the may-run row says the same tail: src/lib/stopped-why.js)
 const SWEEP_BLOCK_KEY = i18nKey("Not resumed: pid {pid} on {machine} may still be writing this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again. If it is another program, leave it: Resume is admitted once that pid is gone.");
+// …and of a LOOK (row B-eccc: a flag typed among the extra arguments): that person stands in New Session, where no Resume is to be pressed
+const LOOK_BLOCK_KEY = i18nKey("Not started: pid {pid} on {machine} may still be writing this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Create Session again. If it is another program, leave it: the start is admitted once that pid is gone.");
 function sweepBlock(r, machine) {
   const pid = (r && (r.unproven || [])[0]) || ((r && r.refused) || []).find((x) => x.why === 'unknown' || x.why === 'terminals-unread')?.pid;
   if (!pid) return null;
   const params = { pid: String(pid), machine: String(machine || 'this machine') };
-  return { code: 'resume-writer-unproven', message: SWEEP_BLOCK_KEY.replace(/\{(\w+)\}/g, (m, k) => params[k]), i18n: { key: SWEEP_BLOCK_KEY, params } };
+  const key = r && r.look === true ? LOOK_BLOCK_KEY : SWEEP_BLOCK_KEY;
+  return { code: 'resume-writer-unproven', message: key.replace(/\{(\w+)\}/g, (m, k) => params[k]), i18n: { key, params } };
 }
 const _refusedSaid = new Set();
 function sayRefused(stdout, hostId) {

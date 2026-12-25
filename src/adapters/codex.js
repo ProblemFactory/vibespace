@@ -3000,9 +3000,10 @@ class CodexAdapter extends BackendAdapter {
   /** row B-eccc: THE ONE CONVERSATION A PERSON'S OWN TYPED ARGUMENTS BRING BACK (`resume <id>`, a word of Codex's own terminal; a chat is no such line; flags may stand before the word and between the two): the create takes such a start as the Resume it is → { id, args: the others } or null: none, or not by its id
    *  (`--last`, a list to pick from), or another word of Codex's before it (`exec resume`), which this start is not */
   typedResume(extraArgs, { terminal = false } = {}) {
-    const w = (Array.isArray(extraArgs) ? extraArgs : []).map(String), flags = (l) => l.every((x, k) => x.startsWith('-') || (k > 0 && l[k - 1].startsWith('-') && !['exec', 'e'].includes(x)));   // (a word behind a flag may be its value)
-    const at = w.indexOf('resume'), to = at < 0 ? -1 : w.findIndex((x, k) => k > at && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x)), between = to < 0 ? [] : w.slice(at + 1, to);
-    return terminal && to > 0 && flags(w.slice(0, at)) && flags(between) && !between.includes('--last') ? { id: w[to], args: [...w.slice(0, at), ...between, ...w.slice(to + 1)] } : null;
+    const all = (Array.isArray(extraArgs) ? extraArgs : []).map(String), sep = all.indexOf('--'), w = sep < 0 ? all : all.slice(0, sep), flags = (l) => l.every((x, k) => x.startsWith('-') || (k > 0 && l[k - 1].startsWith('-') && !['exec', 'e'].includes(x)));   // (a word behind a flag may be its value)
+    const isId = (x) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x), at = w.indexOf('resume'), near = at < 0 ? -1 : w.findIndex((x, k) => k > at && isId(x)), past = at >= 0 && near < 0 && sep >= 0 && isId(all[sep + 1] || ''), to = past ? sep + 1 : near, between = to < 0 ? [] : w.slice(at + 1, to);
+    const rest = past ? (all.length > to + 1 ? ['--', ...all.slice(to + 1)] : []) : [...w.slice(to + 1), ...all.slice(w.length)];   // (behind the program's own separator no word is a flag: the first one, where `resume` has none yet, is its id, and what follows is text)
+    return terminal && to > 0 && flags(w.slice(0, at)) && flags(between) && !between.includes('--last') ? { id: all[to].toLowerCase(), args: [...w.slice(0, at), ...between, ...rest] } : null;
   }
 
   // ── Protocol formatting (called by ws-handler) ──

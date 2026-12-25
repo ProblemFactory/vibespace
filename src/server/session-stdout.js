@@ -664,8 +664,9 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // Tested INDEPENDENTLY of the classifier's first-match precedence (review
     // finding: another pattern winning must not skip arming the breaker).
     // …and not by a run that a TYPED flag began (row B-eccc, conversation-ops `typedRun`): it states its folder itself. Where nothing says that its program had that conversation, its end is kept as nobody's last run either (`neverHad`, below), or the next Resume would go by that folder and that account
-    const { typedRun } = require('./conversation-ops.js'), neverHad = typedRun.unproven(session);
-    if ((exitReason === 'no_conversation' || /No conversation found with session ID/.test((session.buffer || '').slice(-4096))) && !typedRun.is(session)) {
+    const { typedRun } = require('./conversation-ops.js'), saysNone = exitReason === 'no_conversation' || /No conversation found with session ID/.test((session.buffer || '').slice(-4096));
+    const lost = saysNone && typedRun.lost(session), neverHad = lost || typedRun.unproven(session);   // (`lost`: its program knows no such conversation; what its start had to note goes)
+    if (saysNone && !lost && !typedRun.is(session)) {
       const cid = session.claudeSessionId || session.backendSessionId;
       if (cid) {
         noConvoRef.map.set(cid, Date.now());
@@ -750,6 +751,8 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       try { require('./boot-restore.js').keepExitedAfterError(session.sockName, session, id, afterError, byItself).then(settled, (e) => { console.warn(`[exit] ${id}: its record of how it ended was not kept — ${e && e.message}; its live record is left as it is`); }); }
       catch (e) { console.warn(`[exit] ${id}: its record of how it ended was not kept — ${e && e.message}; its live record is left as it is`); }
     }
+    // row B-eccc: …nobody's last run (`neverHad`), but where its program did not say that it knows no such conversation, no waiting message starts that one behind it either
+    if (neverHad && byItself && !saysNone) require('./boot-restore.js').keepEndOnOlderNow(`${session.backend || 'claude'}:${session.claudeSessionId || session.backendSessionId}`, afterError, byItself).then((kept) => { if (kept) broadcastActiveSessions(); }, (e) => console.warn(`[exit] ${id}: its end was not written on the record that stands of its conversation (${(e && e.code) || 'an error'})`));
     // B-f698: an UNEXPECTED exit while working is resumed ONCE by itself (no continue, no bill) + one For-you item;
     // a second one only notifies. The rule is PURE (exit-facts unexpectedExitVerdict) over the facts the line printed.
     if (!mayRunMark) try { require('./unexpected-exit').onExit(session, id, facts, { midTurn }); } catch (e) { console.warn(`[unexpected-exit] ${id}: not judged — ${e.message}`); }

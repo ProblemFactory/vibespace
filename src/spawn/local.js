@@ -99,7 +99,7 @@ async function prepare(c) {
               sweepRefused = sweepBlock(r, 'this machine');   // B-0bd4 U1 (r6722 (i)): an unproven writer here ⇒ the resume refused by name
               if (inside) sweepRefused = inTerminalRefusal({ id: data.resumeId, name: data.sessionName, window: own && own.name, inId: own ? w.id : null });
               // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)
-              if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId).catch(() => { });
+              if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId, data._typedHere).catch(() => { });
             } catch (e) {
               // Local device daemon down ⇒ legacy behaviour (no sweep), which
               // is what every release before this one did — warn, never block.

@@ -1476,12 +1476,12 @@ function keepBegins(sockFile) { if (sockFile) keepsUnsettled.set(String(sockFile
 /** …and its end where no keep followed: nothing ended (the session lives) or nothing to keep */
 function keepSettles(sockFile) { if (sockFile && keepsUnsettled.get(String(sockFile)) === 'pending') keepsUnsettled.delete(String(sockFile)); }
 function keepExitedAfterError(sockFile, session, id, afterError, byItself = null) { return keepHeld(sockFile, keepExitedAfterErrorNow(sockFile, session, id, afterError, byItself), (k) => !(k && k.unwritten)); }
-async function keepExitedAfterErrorNow(sockFile, session, id, afterError, byItself = null) {   // byItself: B-882d's wider gap — exit-facts endedByItselfOf, or null
-  const meta = keptMetaOfSession(session || {}, id);
+async function keepExitedAfterErrorNow(sockFile, session, id, afterError, byItself = null, over = null) {   // byItself: B-882d's wider gap — exit-facts endedByItselfOf, or null · over: keepEndOnOlder's
+  const meta = over ? over.kept : keptMetaOfSession(session || {}, id);
   const rid = resumeIdOf(meta);
   if (!sockFile || !rid) return null;
   await loadKept();
-  const was = keptStopped.get(keptKey(sockFile, meta, rid));   // r13621: a fork whose own id never came reads ITS record (its socket's), never its source's count or end
+  const was = over || keptStopped.get(keptKey(sockFile, meta, rid));   // r13621: a fork whose own id never came reads ITS record (its socket's), never its source's count or end
   const prior = was && was.meta && was.meta.stopReason === STOP_EXITED_AFTER_ERROR ? (was.meta.afterError && typeof was.meta.afterError === 'object' ? was.meta.afterError : {}) : null;
   const priorUnread = !!(was && was.meta && was.meta.deadFacts === 'unread');   // r7847 (b): the record of a dead run whose own facts were not read — what it counted is not known
   const fact = afterError && typeof afterError === 'object' ? afterError : null;
@@ -1500,6 +1500,15 @@ async function keepExitedAfterErrorNow(sockFile, session, id, afterError, byItse
   if (keepStopped(sockFile, keptOnDisk.get(file) || kept, rid) === sockFile) { const st = keptStopped.get(keptKey(sockFile, meta, rid)); console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its exit after the vendor's error (${standsAs(st && st.meta)}) — that one stands`); return null; }
   return kept;
 }
+/** row B-eccc: THE END BY ITSELF OF A RUN THAT A TYPED FLAG BEGAN, where nothing had said yet that its program found the conversation (its person left it from inside, it crashed), is kept as nobody's last run. Where the record that stands of that conversation would let a waiting delivery start it (a
+ *  restart's; the one start after its vendor's error), this end is written on THAT one, which keeps its folder, its machine and its account, as a window's close is (conversation-ops beforeOf): nothing starts what a person has just left. In memory before anything else is awaited: a delivery that asks
+ *  meanwhile reads it. → the record, or null */
+async function keepEndOnOlder(key, afterError, byItself) {
+  await loadKept();
+  const DW = require('../delivery-wake.js'), e = keptStopped.get(String(key || '')); if (!e || !e.meta || !DW.endedRule(DW.endedHow(e.meta)).ok) return null;
+  const { endedBy, ...kept } = e.meta, over = { meta: e.meta, kept }; e.meta = exitedByItselfRecordOf(kept, byItself);   // (`endedBy`: a restart's word, true of the end before this one)
+  return keepHeld(e.sockFile, keepExitedAfterErrorNow(e.sockFile, null, null, afterError, byItself, over), (k) => !(k && k.unwritten));
+}
 /** B-882d's wider gap (主开发 r9145 line 4, r9147 (6) / (9)) — THE KEPT RECORD OF HOW A PROCESS ENDED BY ITSELF, from the teardown (the session
  *  already out of the live map) through keepExitedAfterError (ONE function decides: a fact of the vendor's error keeps ITS richer record, which
  *  carries the code too). An earlier record that outranks it (an end on purpose, a may-run mark) stands — nothing written, said. THE ONE
@@ -1514,7 +1523,7 @@ async function keepByItself(sockFile, meta, rid, byItself, was) {
   const notKnown = exitedByItselfRecordOf(meta, { by: 'itself', at: kept.byItself.at, notKnown: 'unwritten' });
   notKnown.unwritten = true;
   keepStopped(sockFile, notKnown, rid);
-  console.warn(`[exit] ${sockFile}: how it ended is NOT KNOWN to its row (its record is not on disk) — its live record is left as it is, never deleted`);
+  console.warn(`[exit] ${sockFile}: how it ended is NOT KNOWN to its row (its record is not on disk)${was && was.kept ? '' : ' — its live record is left as it is, never deleted'}`);
   return notKnown;
 }
 /** B-882d (主开发 r7701 (2)) — AT MOST ONCE, WHATEVER HAPPENS TO THE HUB: the wake road MARKS the kept record of an exit after the vendor's
@@ -1625,7 +1634,7 @@ async function dropMayRunOf(backend, id) {
   if (!e || !e.meta || e.meta.stopReason !== STOP_MAY_RUN) return null;
   keptStopped.delete(k);   // the may-run record leaves (consumeKeptOf's take stays spelled once: its controls plant there)
   unlinkKept(e.sockFile, keptFile(e.sockFile));
-  console.log(`[may-run] ${e.sockFile}: its record dropped — a Resume was admitted (the pid read gone on its machine)`);
+  console.log(`[may-run] ${e.sockFile}: its record dropped — its conversation was brought back (a Resume was admitted, the pid read gone on its machine; or a run of it is known to have found it)`);
   return e.sockFile;
 }
 /**
@@ -1714,6 +1723,7 @@ async function stoppedSessions() {
   await loadKept();
   const live = new Set(), typed = new Set(), { typedRun } = require('./conversation-ops.js'); // the conversations live sessions ADDRESS (addressableId: a pending fork addresses none — r2)
   for (const s of activeSessions.values()) { const id = pairedSession(s) ? null : addressableId(s); if (id) (typedRun.unproven(s) ? typed : live).add(`${(s && s.backend) || 'claude'}:${id}`); } // a paired machine's session addresses no copy of this machine's
+  for (const s of [...activeSessions.values()]) if (pairedSession(s) && typedRun.is(s) && !typedRun.unproven(s)) await dropMayRunOf(s.backend, addressableId(s));   // …but the mark that another program may still run goes once a typed run there is known to have found it (row B-eccc; consumeKeptOf: at a turn that ended well)
   const rows = [];
   for (const [k, e] of [...keptStopped]) {
     if (live.has(k) && e.meta && e.meta.stopReason === STOP_EXITED_AFTER_ERROR) continue;   // B-882d: its COUNT stays until a turn of the live run ends well (consumeKeptOf) — not listed while it runs
@@ -1742,7 +1752,8 @@ async function stoppedSessions() {
  *  sockFile | null */
 async function consumeKeptOf(session, rec = null) {
   if (!turnRan(rec, session)) return null;
-  require('./conversation-ops.js').typedRun.found(session);   // row B-eccc: a flag typed into the extra arguments began it, and its program has that conversation
+  const { typedRun } = require('./conversation-ops.js'), typed = typedRun.is(session); typedRun.found(session);   // row B-eccc: a flag typed into the extra arguments began it, and its program has that conversation
+  if (typed && pairedSession(session)) await dropMayRunOf(session.backend, addressableId(session));   // …so the mark that another program may still run goes, as at the look of a pressed Resume
   if (pairedSession(session)) return null;   // a kept copy is THIS machine's socket; the address names no machine
   const id = session ? addressableId(session) : null;
   if (!id) return null;
@@ -3094,7 +3105,7 @@ async function readoptOrphanKeeperSessions() {
   liveKeptUnreadOf = (sock) => keptUnread.get(sock) || keepsUnsettled.has(sock);   // 主开发 r16359: a record that stands and could not be read is said as that, never as none
   liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf; liveKeptPlaceOf = keptPlaceOf; liveMayRunYet = mayRunYet; liveMayRunAt = mayRunAt; liveAwaitedSince = awaitedSince;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
   liveLeftRecordOf = async (sock) => JSON.parse(await fs.promises.readFile(path.join(META_DIR, sock + '.json.orphan'), 'utf-8'));   // row B-8604: one file, by its name, off the loop
-  liveKept = { keepMayRun, dropMayRunOf, holds: keptHolds, ready: loadKept };   // row B-0848: + what the kept records name · B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
+  liveKept = { keepMayRun, dropMayRunOf, keepEndOnOlder, holds: keptHolds, ready: loadKept };   // row B-0848: + what the kept records name · B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions, reopenPipeSession,
     roadOf, openRoads, onRoadClosed, whenRoadsKnown, dialProgramOpened,   // 主开发 r10918: the roads into the live set (each remover's fact) · r15077: the dial bridge's word of a new program
     orphansSettled: () => orphanTurn,   // a test's wait: no act on a paired run's record is still out
@@ -3220,6 +3231,8 @@ module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, la
 // B-0bd4 U2: the may-run reason, its PURE record, and the running hub's writer of it (null before a create, or when none ran)
 Object.assign(module.exports, { oneWalk: { ONE_WALK_MS, WALK_ARGS_BYTES, walkCalls, fuserBlocks, pgrepHeld, ereQuote, programMissing } });   // r10686: the one walk's PURE reads (test-boot-probe-one-walk)
 Object.assign(module.exports, { STOP_MAY_RUN, mayRunRecordOf, keepMayRunNow: (sockFile, meta, mark) => (liveKept ? liveKept.keepMayRun(sockFile, meta, mark) : Promise.resolve(null)),
-  dropMayRunNow: (backend, id) => (liveKept ? liveKept.dropMayRunOf(backend, id) : Promise.resolve(null)) });   // r7941 (4): the spawn's road at an admitted Resume
+  keepEndOnOlderNow: (key, afterError, byItself) => (liveKept ? liveKept.keepEndOnOlder(key, afterError, byItself) : Promise.resolve(null)),   // row B-eccc
+  // r7941 (4): the spawn's road at an admitted Resume. `typed` (row B-eccc): a typed flag's start is no word of that conversation yet, and the machine the mark is about may not be the one that was asked: its mark goes once the run is proven (stoppedSessions, consumeKeptOf)
+  dropMayRunNow: (backend, id, typed = false) => (liveKept && typed !== true ? liveKept.dropMayRunOf(backend, id) : Promise.resolve(null)) });
 // row B-0848: a window that lets its conversation go (src/server/window-standing.js) keeps the same list of what it let go, and asks the kept records whether the hub ever held the next one
 Object.assign(module.exports, { letGoThreadsOf, keptHoldsNow: (x) => (liveKept ? liveKept.holds(x) : null), keptReadyNow: () => (liveKept ? liveKept.ready() : Promise.resolve()) });

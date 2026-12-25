@@ -116,13 +116,24 @@ function create({ dataDir, writer = null, readFile = null, log = () => { } } = {
     save();
     return true;
   }
+  /** row B-eccc: A START THAT MAY PROVE TO BE NONE OF THIS CONVERSATION'S (a resume flag typed beside a folder that may be mistyped) is noted as any other, and → what takes it back: the chain stands again as it was before. Only while that start is the last one noted, and only where the file had been
+   *  read by then; else, as after a restart of the hub in between, the chain stays ended: the narrower side */
+  function noteOpen(o) {
+    const at = Number(o.at), read = chains !== null, before = read ? chains.get(o.key) || null : null, last = () => (chains && chains.get(o.key)) || null; noteStart(o);
+    return () => {
+      const i = pending.findIndex((n) => n.key === o.key && n.at === at && !n.end); if (i >= 0) { pending.splice(i, 1); return true; }
+      if (!read || !last() || Number(last().lastAt) !== at) return false;
+      if (before) chains.set(o.key, before); else chains.delete(o.key);
+      save(); return true;
+    };
+  }
   const has = (key) => !!(chains && chains.has(key));
-  return { noteStart, endRun, has, read, state: () => ({ read: chains !== null, held, size: chains ? chains.size : 0, pending: pending.length }) };
+  return { noteStart, noteOpen, endRun, has, read, state: () => ({ read: chains !== null, held, size: chains ? chains.size : 0, pending: pending.length }) };
 }
 
 let installed = null;
 function install(opts) { installed = opts ? create(opts) : null; return installed; }
-const noteStart = (o) => (installed ? installed.noteStart(o) : null);
+const noteStart = (o) => (installed ? installed.noteStart(o) : null), noteOpen = (o) => (installed ? installed.noteOpen(o) : null);
 /** r6294 (1): the stream parser adopted an IMPLICIT FORK at this resume (src/server/stdout/claude-stream-json.js) — called BEFORE the
  *  session takes the new id: the parent's note for this run's start (its facts' `at`) is made «off» */
 function forkTookRun(session) {
@@ -135,4 +146,4 @@ const isInstalled = () => !!installed;
 /** the boot read answered (data or missing): until then a resume's start — even one without copies — is queued (r6228 (a)) */
 const isRead = () => !!(installed && installed.state().read);
 
-module.exports = { create, install, isInstalled, isRead, noteStart, forkTookRun, has, nextChain, FILE, STORE_NAME, CONV_MAX, PENDING_MAX };
+module.exports = { create, install, isInstalled, isRead, noteStart, noteOpen, forkTookRun, has, nextChain, FILE, STORE_NAME, CONV_MAX, PENDING_MAX };

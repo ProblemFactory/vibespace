@@ -57,7 +57,8 @@ const ACCT_REMOVED_FORK = i18nKey('The account picked for this fork was removed,
 // row B-22bb: …the one picked for the conversation it comes from · another one would pay than its dialog named · its run's, which nobody had picked: gone as the fork starts · gone before: the default pays, or no account of VibeSpace's does
 const ACCT_REMOVED_SOURCE = i18nKey('The account picked for the conversation you are forking was removed, so the fork can’t start. Pick another one in that conversation’s Session Properties.');
 // row B-eccc: typed or ticked beside a resume flag in the extra arguments, and no Resume does it
-const TYPED_COPY = i18nKey('Nothing was started. The extra arguments ask for a copy of a conversation: use “Fork…” in that conversation’s menu instead.');
+const TYPED_COPY = i18nKey('Nothing was started. The extra arguments ask for a copy of a conversation, or go back to an earlier message of it: use “Fork…” in its menu, or “Fork from here” at that message, instead.');
+const TYPED_TWO = i18nKey('Nothing was started. The extra arguments name more than one conversation to bring back: leave only the one you want.');
 const TYPED_TREE = i18nKey('Nothing was started. A conversation that is brought back keeps its own folder: untick “Run in a git worktree”, or take the resume flag out of the extra arguments.');
 const FORK_PAYS_ANOTHER = i18nKey('Nothing was started: the account this fork would run on now is not the one its dialog named. Open the fork again: it says who pays now.');
 const ACCT_GONE_NOW = i18nKey('Nothing was started: the account this fork was to run on was removed a moment ago. Fork the conversation again.');
@@ -323,14 +324,16 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // row B-eccc: A RESUME FLAG TYPED INTO THE EXTRA ARGUMENTS (New Session's row, or the default ones in the settings) BRINGS A CONVERSATION BACK AS A RESUME DOES, and nothing that keeps one program to a conversation was asked: two could write it. Where it names one by its whole
           // id (the adapter's `typedResume`), this start IS a Resume of it from here on: every guard below, and the look for another program before the start, goes by `resumeId`. It stays on the machine its sender named, what else was typed stays that person's word (`_typedHere`), and it ends
           // nobody's program: one that writes this conversation refuses it by name (`look`, src/writer-sweep.js), for the person did not press Resume on a row that says it is stopped. A start that names its conversation itself, or that begins a new one in the place of a window that is nobody (`over`),
-          // takes no second one: the flag alone goes. One that names none by its id (the last one, a list to pick from) stands: which it is, is not known before it runs. Two things typed or ticked beside it no Resume can do, and doing without them in silence would write the wrong conversation, or in the wrong folder: refused, by what to press
+          // takes no second one: the flag alone goes. One that names none by its id (the last one, a list to pick from) stands: which it is, is not known before it runs. What a Resume cannot do, typed or ticked beside it (a copy, a message to go back to, a second conversation, a folder of its own), is refused, by what to press: without it, in silence, the wrong conversation would be written, or in the wrong folder
           const typed = typeof adapter.typedResume === 'function' ? adapter.typedResume(splitExtraArgs(data.extraArgs), { terminal: data.mode !== 'chat' }) : null, typedHere = data._typedHere = !!typed && !(data.resumeId || data.keeperSid || data.heldSid || over);
-          let formPays = typedHere;   // …and who pays is what New Session's form says, in the words of a new session
-          if (typedHere && (typed.copy || data.worktree)) { const key = typed.copy ? TYPED_COPY : TYPED_TREE; ws.send(JSON.stringify({ type: 'error', code: 'typed-resume-beside', reqId: data.reqId, i18n: { key }, message: key })); break; }
+          let nameFilled = false, chainOpen = null, formPays = typedHere;   // …and who pays is what New Session's form says, in the words of a new session
+          if (typedHere && (typed.two || typed.copy || data.worktree)) { const key = typed.two ? TYPED_TWO : typed.copy ? TYPED_COPY : TYPED_TREE; ws.send(JSON.stringify({ type: 'error', code: 'typed-resume-beside', reqId: data.reqId, i18n: { key }, message: key })); break; }
           if (typed) {
             data.extraArgs = typed.args.length ? typed.args : undefined; if (typedHere) Object.assign(data, { resume: true, resumeId: typed.id });
             // …and a browser profile that the form only filled in as the default is no pick for a conversation that may have its own: said as one, it was pinned to it for good. One picked by hand is
             if (typedHere && ['task-group', 'instance'].includes((data.spawnOriginHint || {}).browserProfile)) data.browserProfileId = undefined;
+            // …nor is the folder's name, which the form sends for a blank row, a name that anybody gave: a Resume that names nothing (below) keeps the one its record holds
+            nameFilled = typedHere && Array.isArray((data.spawnOriginHint || {}).untouched) && data.spawnOriginHint.untouched.includes('name'); if (nameFilled) data.sessionName = undefined;
             console.log(`[create] a resume flag in the extra arguments names ${backend} ${typed.id.slice(0, 8)}: ${typedHere ? 'a Resume of it' : 'left out, this start has a conversation of its own'}`);
           }
           data._savedAsked = require('./server/conversation-ops.js').savedAsked(data, { hub: !!ws && ws._headless === true });   // row B-f2a0: what its sender knows of what is saved, before anything is waited for (this side's own word, never a frame's)
@@ -1780,7 +1783,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const CH = require('./server/file-checkpoint-chains.js'), key = `${backend}:${data.resumeId}`;
             if (ckptWant || CH.has(key) || !CH.isRead()) {
               const f0 = data._ckptFacts, on = !data.hostId && sessionMode === 'chat' && !!(f0 && f0.on === true);
-              const ch = CH.noteStart({ key, on, at: on ? f0.at : Date.now(), keeps: on && f0.resume === 'RESUME-KEEPS', build: on ? f0.build : null });
+              const start = { key, on, at: on ? f0.at : Date.now(), keeps: on && f0.resume === 'RESUME-KEEPS', build: on ? f0.build : null };
+              if (typedHere) chainOpen = () => CH.noteOpen(start);   // row B-eccc: a start that a look refuses, or whose program finds no such conversation, ends no chain: noted where nothing refuses it any more, and taken back where the program says so (session-stdout; conversation-ops `typedRun`)
+              const ch = typedHere ? null : CH.noteStart(start);
               if (ch && on && Number(ch.firstAt) > 0 && Number(ch.firstAt) < Number(f0.at)) data._ckptFacts = { ...f0, firstAt: Number(ch.firstAt), chainOf: data.resumeId };
               else if (ch && on && ch.cut) data._ckptFacts = { ...f0, cut: true };
             }
@@ -2371,7 +2376,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             setupSessionPty(session, id, pipePtyShim(r6Handle), { newWrapper: true });
           } else setupSessionPty(session, id, createPty, { newWrapper: true });   // (f) r6410: each spawn is a NEW wrapper process
 
-          if (typedHere) require('./server/conversation-ops.js').typedRun.begins(session);   // row B-eccc: where a folder was mistyped beside the flag, this run says nothing of that conversation's last one
+          if (typedHere) require('./server/conversation-ops.js').typedRun.begins(session, chainOpen && chainOpen());   // row B-eccc: where a folder was mistyped beside the flag, this run says nothing of that conversation's last one
           activeSessions.set(id, session);
           require('./server/boot-restore.js').windowStands(session);   // row B-1137: a window of this conversation that a silent machine kept from coming back at this hub's start comes back no more: what it held is judged now
           // row B-a2bc: THE ACCOUNT A PERSON NAMED FOR THIS START IS SAVED HERE, by the hub, and the answer says so: the page saved it only where it heard that the start stands, and a socket that drops for two seconds was enough to lose it. Only where this run is on that very account
@@ -2834,7 +2839,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
 
           ws.send(JSON.stringify({
             type: 'created', sessionId: id, name: session.name, cwd, mode: sessionMode, reqId: data.reqId || undefined,
-            ...(typedHere && Array.isArray(data.spawnOriginHint?.untouched) && data.spawnOriginHint.untouched.includes('name') ? { nameFilled: true } : {}),   // row B-eccc: a conversation that a typed flag brought back is not named after the folder the form sent for a blank name
+            ...(nameFilled ? { nameFilled } : {}),   // row B-eccc: a conversation that a typed flag brought back is not named after the folder the form sent for a blank name
             ...(sessionMode === 'chat' ? { shownWord: true } : {}),   // C2 (stage C): this hub reads the page's view-shown frames
             // POST-FACTO billing truth (B-f531): what the spawn ACTUALLY
             // resolved to — the client persists/labels from this, never from

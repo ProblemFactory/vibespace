@@ -19843,6 +19843,8 @@ export default {
   "The next start uses the default model of {account}, which does not have {model}. Your pick stays saved.": "下次启动会用 {account} 的默认模型：那里没有 {model}。你选的模型仍然保存着。",
   "The next start uses the default model of {account}, which does not have {model}, the model this conversation last ran on.": "下次启动会用 {account} 的默认模型：那里没有 {model}（这个对话上次运行时用的模型）。",
   "The next start uses the default model of {account}, because the account that had {model} was removed.": "下次启动会用 {account} 的默认模型，因为提供 {model} 的那个账号已被删除。",
-  "Nothing was started. The extra arguments ask for a copy of a conversation: use “Fork…” in that conversation’s menu instead.": "没有启动任何程序。附加参数要求复制一个对话：请改用那个对话菜单里的“分叉…”。",
+  "Nothing was started. The extra arguments ask for a copy of a conversation, or go back to an earlier message of it: use “Fork…” in its menu, or “Fork from here” at that message, instead.": "没有启动任何程序。附加参数要求复制一个对话，或回到它较早的一条消息：请改用那个对话菜单里的“分叉…”，或那条消息上的“从此处分叉”。",
+  "Nothing was started. The extra arguments name more than one conversation to bring back: leave only the one you want.": "没有启动任何程序。附加参数指定了不止一个要恢复的对话：请只留下你要的那一个。",
+  "Not started: pid {pid} on {machine} may still be writing this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Create Session again. If it is another program, leave it: the start is admitted once that pid is gone.": "未启动：{machine} 上的进程 {pid} 可能仍在写入这个对话——在 {machine} 上，«ps -p {pid} -o args» 会显示它是什么；如果它是这个对话的智能体 CLI，«kill {pid}» 会结束它。然后再按“创建会话”。如果是别的程序，请不要动它：那个进程不在了以后，就可以启动。",
   "Nothing was started. A conversation that is brought back keeps its own folder: untick “Run in a git worktree”, or take the resume flag out of the extra arguments.": "没有启动任何程序。接着进行的对话留在它自己的文件夹里：请取消勾选“在独立的 git worktree 中运行”，或者从附加参数里去掉恢复对话的那个参数。",
 };

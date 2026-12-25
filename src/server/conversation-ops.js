@@ -836,7 +836,8 @@ function opsOver(getDeps) {
     if (!s || !s.sockName) return null;
     // (row B-eccc: a run that a typed flag began, closed while nothing says yet that it found that conversation, leaves no record of its own. Where the one that stands of it would let a waiting delivery start it (a restart's), this end is written on that one, which keeps its folder and its account)
     let stands = null; if (typedRun.unproven(s)) { const DW = require('../delivery-wake.js'); try { stands = await require('./boot-restore.js').keptRecordOf(endKey(s.backend, s.backendSessionId || s.claudeSessionId)); } catch { stands = null; } if (!stands || !DW.endedRule(DW.endedHow(stands.meta)).ok) return null; }
-    let facts = null; try { facts = typeof D().endFactsBefore === 'function' ? await D().endFactsBefore(s, id) : null; } catch { facts = null; }
+    const of = stands ? stands.meta : s;   // (…its machine and its mode too: what is read of the run before its end is read of the one that record is of)
+    let facts = (stands && of.endFacts) || null; if (!facts) try { facts = typeof D().endFactsBefore === 'function' ? await D().endFactsBefore(of, stands ? of.webuiSessionId : id) : null; } catch { facts = null; }
     return stands ? { id, sock: stands.sockFile, meta: stands.meta, facts } : { id, sock: s.sockName, meta: keptMetaOf(s, id), facts };
   };
   // 主开发 r16687 (d): AN END THAT WAS REFUSED — the conversation's machine sent no stop, or did not confirm one (or could not be asked) and that it is
@@ -1617,8 +1618,10 @@ const endKey = (backend, id) => `${backend || 'claude'}:${id}`;
 // A RUN THAT A FLAG TYPED INTO THE EXTRA ARGUMENTS BEGAN (row B-eccc, src/ws-create.js) has the id a person wrote, beside a folder that a person may have mistyped. Until a turn of it ends well, or it has written more than a program does that finds none, nobody knows that its
 // program FOUND that conversation: what is kept of that one's last run (its record, where it worked) stands as it was, and an end leaves nothing in its place. In memory alone: a hub that ends in those moments forgets it, and the run is that conversation's like any other
 const typedRuns = new WeakMap(), FINDS_NONE = 32768;   // characters of output: such a program ends at once, or asks first whether this folder is trusted; one that works draws its screen anew many times a minute, one that waits to be read may stay below it for long
-const typedRun = { begins: (s) => { typedRuns.set(s, s.backendSessionId || s.claudeSessionId); }, found: (s) => { typedRuns.delete(s); },
-  is: (s) => { const id = typedRuns.get(s); return !!id && (s.backendSessionId === id || s.claudeSessionId === id); }, unproven: (s) => typedRun.is(s) && String(s.buffer || '').length <= FINDS_NONE };   // (a window that shows another conversation by now is that one's)
+// `undo`: what takes back a note that its start had to make (the chain of its file copies: src/server/file-checkpoint-chains.js noteOpen), asked where the program says that it knows no such conversation, and nowhere else: a quiet run may have changed files
+const typedRun = { begins: (s, undo = null) => { typedRuns.set(s, { id: s.backendSessionId || s.claudeSessionId, undo }); }, found: (s) => { typedRuns.delete(s); },
+  lost: (s) => { const t = typedRuns.get(s), it = !!t && String(s.buffer || '').length <= FINDS_NONE, undo = it && t.undo; if (undo) { t.undo = null; undo(); } return it; },   // → was it such a run, whatever id its window goes by now (the line that says so may carry one of its own, which the hub adopts)
+  is: (s) => { const id = (typedRuns.get(s) || {}).id; return !!id && (s.backendSessionId === id || s.claudeSessionId === id); }, unproven: (s) => typedRun.is(s) && String(s.buffer || '').length <= FINDS_NONE };   // (a window that shows another conversation by now is that one's)
 function noteEnd(activeSessions, id, session) {
   const unread = session ? session._metaUnread : null, own = session && activeSessions.get(id) === session ? (unread ? unread.conv : addressableId(session)) : null; if (!own) return;
   let ends = lastEnds.get(activeSessions);

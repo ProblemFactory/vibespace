@@ -683,6 +683,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           } catch { }
         }
         metric('session-create-roundtrip-ms', performance.now() - _createT0);
+        const shownName = msg.nameFilled === true && msg.name ? msg.name : sessionName;   // row B-eccc: an older conversation, brought back by a typed flag, is not called after the folder that a blank name row was sent with
         // Set openSpec now that we have the server session ID (for cross-client sync)
         winInfo._openSpec = {
           action: 'attachSession',
@@ -696,7 +697,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           agentNickname: agentNickname || '',
           sourceKind: sourceKind || '',
           parentThreadId: parentThreadId || null,
-          name: sessionName,
+          name: shownName,
           cwd: msg.cwd || cwd || '',
           mode: sessionMode,
         };
@@ -819,7 +820,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           }
           if (!quiet || this.wm.activeWindowId === winInfo.id) lateFocus(term, { win: winInfo, since: openAt }); // a QUIET window (r4 — an unattended resume) never takes the keys; B-c87d: nor one the person left
         }
-        this.wm.setTitle(winInfo.id, `${sessionName} — ${msg.cwd||cwd||'~'}`);
+        this.wm.setTitle(winInfo.id, `${shownName} — ${msg.cwd||cwd||'~'}`);
         return true;
       }
       return false;
