@@ -418,7 +418,7 @@ ok(S9.first.state === 'signed in' && !S9.first.calls.includes('conv-a') && S9.fi
   '⑨ the reader leaves the waiters with no delivery (it has the answer inside its turn); the other waiter is woken by the gated twin', S9.first);
 ok(S9.kept.state === 'signed in' && S9.kept.calls === S9.first.calls.length && J(S9.kept.waiters) === J(['conv-b']),
   '⑨ …and where its read is answered by the kept reading (inside the minute), the reader leaves too and nobody is woken (no reading was made)', S9.kept);
-const S9red = await reader9(mutant('  const answered = async (id, c, readers) => { if (!readers || !readers.has(c)) return false;', '  const answered = async (id, c, readers) => { if (true) return false;', 'reader-woken'));
+const S9red = await reader9(mutant('  const answered = async (id, c, readers) => { if (!readers || !readers.some(([who, mark]) => isNow(who, mark) === c)) return false;', '  const answered = async (id, c, readers) => { if (true) return false;', 'reader-woken'));
 ok(S9red.first.calls.includes('conv-a'), 'RED CONTROL (a class whose reading does not know its reader): the conversation is woken for the answer it just read', S9red.first);
 
 console.log('⑩ r11422 (A1) — A CALLER THE READING REFUSED WAITS, AND THE PRESS THAT COUNTS IT WAKES IT (the money unmoved: attended only by that press)');

@@ -11,6 +11,7 @@
  * go yet (the list not readable, a thing in somebody's hands) goes at the next ask.
  * A MOVE IS NO EVENT: it wakes nobody, posts nothing, counts nothing, and drops nothing at a bound.
  * WHERE NOBODY CAN SAY WHOSE A THING IS it stays where it is and is kept (`keeps`): no road gives it to whoever has that id now.
+ * But for what its producer DATED BACK (`orAt`): where it may have that id still, it stands there as whatever is filed under it now does.
  */
 const { heldFor, standsSince } = require('../task-membership.js');
 const HOLD = require('./groups-hold.js');
@@ -57,6 +58,17 @@ function create({ log = () => {}, closed = () => false, soon = (fn) => { const t
       for (const name of due) for (const q of [...keepers]) if (q[name]) { try { q[name](); } catch (e) { log(`[deliver] what waits for conversations could not be looked at again after ${name === 'after' ? 'a move' : 'the Task Group list was read'} (${(e && (e.code || e.name)) || 'an error'}); the rest goes on`); } }
     });
   }
+  /** A THING DATED BACK carries both times (row B-f271, 主开发 r17515; a comment filed while the names could not be asked: doc-engine standsAs): `filedAt`, when its conversation was on record under this id, and `orAt`,
+   *  when its words came. By the first nobody can say whose it is (`now`, the answer for it). WHERE IT MAY HAVE THAT ID STILL it stands by the second from here on: kept by the first, no turn would ever have it
+   *  → true: it is asked for once more. Behind what the list knows of that id (stamp), as whatever is filed there now: a change learned at the update may have come as late as the repair that learned it, behind
+   *  the words, and by their own time alone it would be in doubt again. It may have had that id still AT THE WORDS and have left it since, by a change the list shows: by their own time it goes along with that one.
+   *  Where the list shows that the one it was for has LEFT that id, and not whose it is, it stays kept and is said: whoever has that id now is another */
+  const byItsWords = (cid, e, now) => {
+    const at = Number(e.orAt) || 0, id = String(cid), maybe = (at && now && now.maybe) || []; if (!maybe.length) return false;
+    if (maybe.includes(id)) e.filedAt = stamp(cid, at);
+    else { const then = (ask([{ id, at, kept: true }]) || [])[0]; if (!then || then.maybe || then.id === id || !maybe.includes(then.id)) return false; e.filedAt = at; }
+    delete e.orAt; return true;
+  };
   /** ONE PASS over everything that waits → { messages, wakes, other } (how many went), or null: nothing could be asked now (owed). A pass that throws is owed too, and said once until one goes well: most are asked for by a timer or a list, where nobody would catch it. Until then nothing is handed out on a guess (known) */
   function follow(o) { try { const r = pass(o); if (r) failed = false; return r; } catch (e) { owed = true; if (!failed) log(`[deliver] what waits for conversations could not be asked whether it goes on under another id (${(e && (e.code || e.name)) || 'an error'}); it is asked again`); failed = true; return null; } }
   function pass({ say = false, change = null } = {}) {
@@ -64,8 +76,9 @@ function create({ log = () => {}, closed = () => false, soon = (fn) => { const t
     const all = keepers.flatMap((k) => k.waiting().map((w) => ({ k, w, ...heldFor(w.cid, w.e, { shown: w.shown !== false }) }))), out = { messages: 0, wakes: 0 };
     const now = ask(all.flatMap((x) => asked(x, change)));
     if (!now) { owed = true; return null; }
+    const goes = []; let k = 0; for (const x of all) { const its = now.slice(k, k += asked(x, change).length); goes.push([x, goesTo(x, its, led), its[x.asks.length - 1]]); }
+    if (goes.filter(([x, to, its]) => !to && byItsWords(x.w.cid, x.w.e, its)).length) return pass({ say, change });   // (each once: the time is gone with it)
     const lifts = owed; owed = false; placed = new WeakSet();
-    const goes = []; let k = 0; for (const x of all) goes.push([x, goesTo(x, now.slice(k, k += asked(x, change).length), led)]);
     const touched = new Map(keepers.map((q) => [q, { cids: new Set(), kept: new Set() }]));
     for (const [{ k: q, w }, to] of goes) {
       const t = touched.get(q), key = w.key || w.e;
@@ -92,14 +105,15 @@ function create({ log = () => {}, closed = () => false, soon = (fn) => { const t
   function keeps(cid, began = null) {
     const own = (e) => began !== null && !(standsSince(e) < began);
     if (!known()) return (e) => { if (own(e)) return false; owed = true; return true; };
-    return (e) => {
+    const kept = (e) => {
       if (own(e) || placed.has(e)) return false;
       if (unplaced.has(e)) return true;
       const f = heldFor(cid, e), now = ask(f.asks), to = now && f.whose(now);
       if (to && to.id === String(cid)) { placed.add(e); return false; }
-      if (now && !to) { unplaced.add(e); cannotSay(1); } else followSoon();
+      if (now && !to) { if (byItsWords(cid, e, now[f.asks.length - 1])) return kept(e); unplaced.add(e); cannotSay(1); } else followSoon();
       return true;
     };
+    return kept;
   }
   /** the hub's wiring (mounts-plugins-wiring, groups-hold namesOver), as the jobs' records have it: asked once that list is known at this start, again at each change of it while an ask is owed, and by
    *  the hook of an id change (`waitingFollow`, provided to conversation-ops) */
@@ -115,7 +129,7 @@ function create({ log = () => {}, closed = () => false, soon = (fn) => { const t
 /** what a thing says of the id it stands under, for the copy that goes on in its place (a parked delivery that falls to the list, a frame's originals) */
 function standsOf(e) {
   const at = Number(e && e.filedAt) || standsSince({ ...e, namedAt: 0 });
-  return { ...(at ? { filedAt: at } : {}), ...(e && Number(e.namedAt) > 0 ? { namedAt: Number(e.namedAt) } : {}), ...(e && e.filedFor ? { filedFor: String(e.filedFor) } : {}) };
+  return { ...(at ? { filedAt: at } : {}), ...(e && Number(e.orAt) > 0 ? { orAt: Number(e.orAt) } : {}), ...(e && Number(e.namedAt) > 0 ? { namedAt: Number(e.namedAt) } : {}), ...(e && e.filedFor ? { filedFor: String(e.filedFor) } : {}) };
 }
 /** `e` goes on under another id: since when, and the FIRST id it was filed under (its producer asks for it by that one). Its own times stay as they are */
 function wentOn(e, from, at) { if (Number(at) > 0) e.namedAt = Number(at); if (!e.filedFor) e.filedFor = String(from); return e; }

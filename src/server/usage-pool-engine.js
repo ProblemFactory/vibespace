@@ -12294,7 +12294,9 @@ async function personEndSince(session, sid, since, o) {
  *  owes a continue: with nothing owed it stays stopped, as before. The move is counted already; its end and its files are the mover's. A
  *  person's end of it meanwhile is honoured (as hubStart's), and a run that stands already is left alone. Round 425: a person's press on the card
  *  from a page that cannot start it (boundMoveAnswered) comes here too: the page was told «Moved to …» by then, so a start that is refused is said
- *  (`lost`, the hub's restart's own notice, r15289 (f)). → true (its start is in line) | false (dropped, said by its reason) */
+ *  (`lost`, the hub's restart's own notice, r15289 (f)). ROW B-f271: a person may have resumed it meanwhile and it goes on under another id: the wake's own question (the road's `wentOn`: delivery-wake
+ *  wentOnOver) is asked at its turn, and right before the create, by when that run began, as for a wake (a change learned with no exact time that may lie in the run is not shown: refused, though it still had that id
+ *  at its end). Another id's: dropped; not known just now: not started, and said (`lost`). → true (its start is in line) | false (dropped, said by its reason) */
 function goOnByHub({ backend, conv, to, sid, poolId, session, key, since }) {
   const drop = (why) => {
     const k = boundKeyOf(backend, conv), g = _goOnOwed.get(k);
@@ -12307,11 +12309,15 @@ function goOnByHub({ backend, conv, to, sid, poolId, session, key, since }) {
   if (no) { drop(no); return false; }
   const target = boundKeyOf(backend, conv), cwd = session.cwd || '';
   const personEnd = (o) => personEndSince(session, sid, since, o);
+  const named = () => (typeof road.wentOn === 'function' ? road.wentOn(conv, target, { kept: true, run: { at: session.createdAt }, stoppedAt: since }) : null);   // → null: still called so
+  const renamed = (no) => (no.code === 'id_changed' ? drop('it goes on under another id') : lost(no.code));
   const run = async () => {
     if (await personEnd()) return drop('a person ended it');
     for (const [id, x] of activeSessions) if (x && id !== sid && (x.backend || 'claude') === backend && x.backendSessionId === conv) return drop('it runs again already');
+    { const no = named(); if (no) return renamed(no); }
     let res = null;
-    try { res = await road.reopen({ sessionKey: target, cwd, sessionName: session.name || '', restartOf: sid, goOn: key }, { by: 'pool-restart', accountId: String(to) }); } catch (e) { res = { ok: false, why: (e && e.message) || 'threw' }; }
+    try { res = await road.reopen({ sessionKey: target, cwd, sessionName: session.name || '', restartOf: sid, goOn: key }, { by: 'pool-restart', accountId: String(to), still: named }); } catch (e) { res = { ok: false, why: (e && e.message) || 'threw' }; }
+    if (res && res.code === 'id_changed') return renamed(res);
     if (!res || res.ok === false) return lost(String((res && (res.code || res.why)) || 'resume refused').slice(0, 200));
     const late = res.sessionId && !res.already ? await personEnd({ keep: false }) : null;
     if (late) {

@@ -942,6 +942,7 @@ function registerWsHandler(wss, ctx) {
       // half before its signal — no wait stands between that signal and the row's end
       const putback = require('./server/queue-putback.js'), waitedNow = () => putback.leftOnFile(BUFFERS_DIR, (session._metaUnread && session._metaUnread.id) || data.sessionId);
       const gaveBack = (waited) => { const putBack = putback.create({ getSyncStore, activeSessions }).atEnd(session, (session._metaUnread && session._metaUnread.id) || data.sessionId, waited); return putBack ? { putBack } : {}; };   // → for the `exited` frame
+      try { require('./server/unexpected-exit.js').endedByHand(session, data.sessionId); } catch { }   // row B-f271
       session._exitAsked = { by: 'terminate', at: Date.now() }; // B-f698: the record names the actor (this case deletes the session before onExit — the belt)
       endTraces(data.sessionId); // r5 N: the conversation's end — its copies leave every desktop's dedup trace
       // Cancel any pending delayed-SIGINT from a recent interrupt — after

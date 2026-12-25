@@ -20,6 +20,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 const { ok, report } = checker({ log: say, err: cry });
+const WAKE = need('src/server/delivery-wake.js');
 const M = mutantCopies('move-doors', REPO);
 const SP = need('src/sent-provenance.js'), IR_REL = 'src/server/inbox-reopen.js', PURE_IR = 'src/inbox-reopen.js', MM_REL = 'src/acp-message-manager.js', IR = need(IR_REL);
 const engText = read(ENG_REL);
@@ -69,11 +70,16 @@ say('— ⑥ NO PAGE OPEN: THE HUB STARTS IT');
   // WHAT KEEPS THE HUB FROM STARTING IT: nothing is sent, what the move owed is forgotten, and whoever opens it next is told «nothing was sent»
   const PERSON = { by: { kind: 'human' } }, ENDED = { personEnded: async () => PERSON }, LATE = { personEnded: async (s, id, at, x) => (x && x.keep === false ? PERSON : null), reopen: async () => ({ ok: true, sessionId: 'sg-late' }) };
   const AGAIN = (w, c, o) => ({ line: { submit: ({ payload }) => { w.conv({ cid: c.cid, account: w.LAND }); o.runs.push(payload.run()); return { ok: true }; } } });
+  // …and by what it is called now (row B-f271): a person may have resumed it meanwhile, and it goes on under another id. The road asks the wake's own question (src/server/delivery-wake.js wentOnOver); `says` = what the list of those changes answers at the nth ask
+  const NEW = CID(), CALLED = (says) => () => { let n = 0; return { wentOn: WAKE.wentOnOver({ namesNow: (l) => says(l, ++n) }, () => { }) }; }, ITSELF = (l) => l.map((q) => ({ id: q.id, at: q.at })), OTHER = (l) => l.map((q) => ({ id: NEW, at: q.at + 1 }));
+  const GONE_ON = CALLED(OTHER), UNREAD = CALLED(() => null), MAYBE = CALLED((l) => l.map((q) => ({ id: q.id, at: q.at, maybe: [q.id, NEW] }))), GOES_LATE = CALLED((l, n) => (n > 1 ? OTHER : ITSELF)(l));
   const NOT = [['the hub has no road to start it by', { road: null }, 'no-road', 0], ['it runs on another machine', { first: { host: 'h-1' } }, 'remote', 0], ['a person ended it meanwhile', { road: ENDED }, 'a person ended it', 0], ['it runs again already', { road: AGAIN }, 'it runs again already', 0],
     ['the start is refused', { road: { reopen: async () => ({ ok: false, code: 'not-here' }) } }, 'not-here', 1], ['the start throws', { road: { reopen: async () => { throw new Error('no such folder'); } } }, 'no such folder', 1],
     ['the line of starts refuses it', { road: { line: { submit: () => ({ ok: false, code: 'line-full' }) } } }, 'line-full', 0], ['another start of it is in that line', { road: { line: { submit: () => ({ ok: true, joined: true }) } } }, 'another resume of it is in line', 0],
-    ['a person ended it while it was being started', { road: LATE }, 'a person ended it while it was being started', 1]];
-  const TOLD = NOT.filter((x) => ['not-here', 'no such folder'].includes(x[2])).map((x) => x[1]);
+    ['a person ended it while it was being started', { road: LATE }, 'a person ended it while it was being started', 1],
+    ['it goes on under another id', { road: GONE_ON }, 'it goes on under another id', 0], ['it gets another id between its turn and the create', { road: GOES_LATE }, 'it goes on under another id', 1],
+    ['what it is called now cannot be asked just then', { road: UNREAD }, 'names_unread', 0], ['the list does not show what it is called now', { road: MAYBE }, 'id_not_shown', 0], ['the hub has not finished its start, so nobody can be asked', { road: { wentOn: (...a) => need('src/server/conversation-ops.js').callOp('no such question yet', ...a) } }, 'not_ready', 0]];
+  const TOLD = NOT.filter((x) => ['not-here', 'no such folder', 'names_unread', 'id_not_shown', 'not_ready'].includes(x[2])).map((x) => x[1]);
   for (const [name, o, why, asks] of NOT) {
     const x = await byHub(o);
     if (!x.s) { const p = x.w.conv({ cid: x.c.cid, account: x.w.LAND, _goOnKey: 'a key of no move' }); x.w.eng.feedOwedLine(p.s); await x.w.answered(); }
@@ -88,6 +94,14 @@ say('— ⑥ NO PAGE OPEN: THE HUB STARTS IT');
   const asksOf = async (road, from, tag) => { const x = await byHub({ road, eng: engBy(from, '', tag) }); return x.asks.length; };
   ok(await asksOf(ENDED, "    if (await personEnd()) return drop('a person ended it');\n", 'end-unseen') === 1, 'RED, a hub road that does not ask: a conversation its person ended is started again');
   ok(await asksOf(AGAIN, "    for (const [id, x] of activeSessions) if (x && id !== sid && (x.backend || 'claude') === backend && x.backendSessionId === conv) return drop('it runs again already');\n", 'run-unseen') === 1, 'RED, a hub road that does not look: a second run of a conversation that runs');
+  ok(await asksOf(GONE_ON, "    { const no = named(); if (no) return renamed(no); }\n", 'name-unasked') === 1, 'RED, a hub road that does not ask what it is called now: the earlier id is on its way to a start');
+  const beside = await byHub({ road: GOES_LATE, eng: engBy(", accountId: String(to), still: named });", ", accountId: String(to) });", 'no-last-word') });
+  ok(beside.account === 'Home' && beside.asks.length === 1 && beside.w.sent.length === 1, 'RED, a hub road that asks at its turn alone: the earlier id is started, and goes on, beside the one that carries the conversation', seen(beside));
+  // …and the one that carries it on is seen where it runs, also where the list has not heard of it: it says itself whom it was copied from
+  const RUNS = (at) => (w, c, o) => ({ wentOn: WAKE.wentOnOver({ namesNow: ITSELF, goesOnHere: WAKE.goesOnHereOver({ activeSessions: w.sessions }) }, () => { }), line: { submit: ({ payload }) => { w.conv({ cid: NEW, account: w.LAND, _goOnKey: 'a key of no move', copiedFrom: [c.cid], createdAt: at() }); o.runs.push(payload.run()); return { ok: true }; } } });
+  const here = await byHub({ road: RUNS(() => Date.now()) }), older = await byHub({ road: RUNS(() => 5) });
+  ok(here.w.why('it goes on under another id') && here.asks.length === 0 && here.w.notices.length === 0 && older.asks.length === 1, 'a session that carries it on under another id runs here: the hub starts nothing; one that was opened before it ended does not carry it on', { here: here.w.journal.slice(-3), older: older.asks.length });
+  ok(read('server.js').includes("wentOn: (conv, key, facts) => require('./src/server/conversation-ops.js').callOp('endedGoesOn', conv, key, facts) }") && read('src/server/mounts-plugins-wiring.js').includes("provide({ endedGoesOn: require('./delivery-wake.js').wentOnOver(deliveryWakeSeams,"), 'the hub\'s road asks by the very seams the wakes ask by');
   const blind = await byHub({ road: LATE, eng: engBy('const late = res.sessionId && !res.already ? await personEnd({ keep: false }) : null;', 'const late = null;', 'late-end-unseen') });
   ok(blind.ended.length === 0, 'RED, a hub road that does not ask again after the start: the run a person had ended stays up', seen(blind));
 }

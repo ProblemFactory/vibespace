@@ -660,7 +660,7 @@ function ownerOf({ host, path, prefer = null } = {}) { return AF.ownerOfIn(regis
 /** Every live conversation whose registry holds {host, path} → [sessionId] (the doc engine remembers them — B-b0e3's remainder). */
 function holdersOf({ host, path } = {}) { return AF.holdersIn(registries(), { host, path }); }
 /** THE CONTRACT (doc-window): ONE next-turn note to the conversation through the stash — free, never a billed wake. */
-function noteEdit({ sessionId, conversationId = null, host, path, summary } = {}) {
+function noteEdit({ sessionId, conversationId = null, host, path, summary, stands = null } = {}) {
   require('./search-index.js').noteArtifact({ sessionId, host, path }); // lane global-search: the saved file is re-read into the index
   const session = sessions().get(sessionId);
   // a STOPPED owner (lane doc-comments-stopped-owner): no live session, but the conversation the doc engine remembers — the note waits in its stash
@@ -669,7 +669,8 @@ function noteEdit({ sessionId, conversationId = null, host, path, summary } = {}
   try { cid = session ? require('../claude-lock-capture.js').addressableId(session) : null; } catch { cid = null; }
   cid = cid || (conversationId ? String(conversationId) : null);
   if (!cid) return false;
-  const st = deps.deliver.stashFor(cid, { source: 'doc-edit', kind: 'peer', fromName: DOC_EDIT_FROM, ref: 'artifact:' + AF.keyOf(host, path), text: agentText(AF.editNoteText({ path, summary }), { kind: 'block', max: 1200 }) }); // the Doc window's summary names the FILE's section headings ⇒ the belt
+  // `stands` (row B-f271): since when a stopped owner is on record under that id
+  const st = deps.deliver.stashFor(cid, { source: 'doc-edit', kind: 'peer', fromName: DOC_EDIT_FROM, ref: 'artifact:' + AF.keyOf(host, path), text: agentText(AF.editNoteText({ path, summary }), { kind: 'block', max: 1200 }), ...(stands && !session ? { stands } : {}) }); // the Doc window's summary names the FILE's section headings ⇒ the belt
   return !(st && st.stored === false && st.queued === false);
 }
 /** The user's own save (ws `artifact-touch`): the row gets by:user edits+1, the card is patched, the agent hears it. */

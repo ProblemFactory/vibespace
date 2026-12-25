@@ -135,7 +135,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
   // in the same key form (G7). The two getters are read at the change (server.js builds those stores later than this one).
   const live = (get) => { try { return get(); } catch { return null; } };
   require('../copied-from.js').onIdChange((ev) => followIdChange(ev, { activeSessions, grants: grants || require('./grants-store.js').store(), tasks,
-    sessionStatus: live(sessionStatus), userTodos: live(userTodos), opened: (from, to) => require('./conversation-ops.js').callOp('openedMoved', from, to), changes: require('./id-changes-store.js').installed(), jobs: (late) => require('./conversation-ops.js').callOp('jobsFollow', late), waiting: (change) => require('./conversation-ops.js').callOp('waitingFollow', change), messageGroups: (from, to) => require('./conversation-ops.js').callOp('groupsFollow', from, to),
+    sessionStatus: live(sessionStatus), userTodos: live(userTodos), opened: (from, to) => require('./conversation-ops.js').callOp('openedMoved', from, to), signIns: () => require('./conversation-ops.js').callOp('signInWaiters'), changes: require('./id-changes-store.js').installed(), jobs: (late) => require('./conversation-ops.js').callOp('jobsFollow', late), waiting: (change) => require('./conversation-ops.js').callOp('waitingFollow', change), messageGroups: (from, to) => require('./conversation-ops.js').callOp('groupsFollow', from, to),
     saved: (s, from, to, how) => require('./conversation-ops.js').savedGoesOn(s, from, to, how),   // row B-ea64
     keyOf: typeof sessionStatusKey === 'function' ? (s, id) => sessionStatusKey({ backend: s && s.backend, backendSessionId: id }, '') : null }));
   askLate(require('./id-changes-store.js').installed());
@@ -165,11 +165,11 @@ function tellBrowserEnded(detached, { activeSessions = new Map(), sessionStatus 
  *  move judges the jobs that wait for an approval again, by the conversation that owns them; (1c) the message groups (row B-3a0a: src/server/groups-engine.js conversationMoved); then, asked of the same list, the messages that wait for a conversation, the
  *  deliveries tried again and the wakes it is owed (src/server/waiting-follow.js);
  *  (2) the grants' move — its landing tells the grants' listeners, which judge the conversation through groups that already name its new
- *  key; (3) the Task Groups' listeners told (the board's broadcast and the re-judges); (4) the status record; (5) the To-do items; (6) the opened rows of the automation keys; (7) what a person saved with it (row B-ea64; the one step a copy beside a living original has too: how the original was saved to run). Then
+ *  key; (3) the Task Groups' listeners told (the board's broadcast and the re-judges); (4) the status record; (5) the To-do items; (6) the opened rows of the automation keys; (7) what a person saved with it (row B-ea64; the one step a copy beside a living original has too: how the original was saved to run); (8) who waits for a sign-in (row B-f271: src/server/connections-store.js, one more keeper of the list of changes). Then
  *  ONE journal line at EVERY change the hook hears (r11407, so that the next ruling rests on a count): the old id, the new id, copy or
  *  fork, what moved as counts, and each store that did not move by its code — never a name or a path.
  *  row B-f2a0 (主开发 r17366 / r17367): (0) THE CHANGE GOES INTO THE LIST OF THEM FIRST (`changes`, src/server/id-changes-store.js), and each keeper follows that list: the Task Groups, the
- *  message groups, the grants, the status record, the To-do items. One that is HELD follows where its file becomes its memory, at its lift or at any later start, before anything writes it; what
+ *  message groups, the grants, the status record, the To-do items, who waits for a sign-in. One that is HELD follows where its file becomes its memory, at its lift or at any later start, before anything writes it; what
  *  hangs on it here is only to ask the jobs and what waits once more, and one more line. THE VERDICT IS ASKED ONCE, for all of them: what a held file has under the old id is of before the change, and
  *  whoever opened that id since is another conversation. With no list (a store built alone, an id the list does not take) each moves by itself now, and one that is held moves nothing */
 const FOLLOW_SKIP_WORDS = { 'not a copy': 'a fork is a new conversation', 'original lives': 'the original still runs on this hub', 'new id held': 'another live conversation holds its new id', 'no change': 'the id did not change' };
@@ -177,7 +177,7 @@ const jobWords = (j) => (j && (j.jobs || j.notices) ? `, ${j.jobs || 0} backgrou
 const waitWords = (w) => (w && (w.messages || w.wakes) ? `, ${w.messages || 0} waiting messages, ${w.wakes || 0} deliveries and wakes owed` : '');   // row B-8893: said when there is one
 const msgGroups = (n) => `${n} message group${n === 1 ? '' : 's'}`, groupWords = (n) => (n > 0 ? `, ${msgGroups(n)}` : '');   // row B-3a0a: said when there is one
 const leftWords = (n) => (n > 0 ? `, ${n} mark${n === 1 ? '' : 's'} of who was taken out of a group` : '');   // row B-34bd: said when there is one
-function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, opened = null, jobs = null, waiting = null, messageGroups = null, saved = null, keyOf = null, changes = null, log = (l) => console.warn(l) } = {}) {
+function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, opened = null, jobs = null, waiting = null, messageGroups = null, signIns = null, saved = null, keyOf = null, changes = null, log = (l) => console.warn(l) } = {}) {
   const e = ev || {};
   const mask = (x) => { try { return require('../secret-shapes.js').redactSecrets(String(x)).text; } catch { return '(an id)'; } };
   const codeOf = (err) => String((err && err.code) || 'error').slice(0, 40);
@@ -248,9 +248,11 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
     try { const r = saved(e.session, e.oldId, e.newId, { settingsOnly: !v.go }); if (r) kept = r.n; else notMoved.push('what was saved with it (held unread, goes with it when it reads)'); }
     catch (err) { notMoved.push(`what was saved with it (${codeOf(err)})`); }
   }
+  // (8) who waits for a sign-in, by the bare ids; held: with the lift, by the list of changes. A hub that has not built them yet has nobody waiting in its memory: they follow as they read
+  if (c && signIns) { try { const w = signIns(); if (w && typeof w.followIds === 'function') { if (w.held()) notMoved.push('who waits for a sign-in (held, moves when it reads)'); else n.signIns = followed('the connections', w); } } catch (err) { notMoved.push(`who waits for a sign-in (${codeOf(err)})`); } }
   const savedWords = kept ? [kept.settings && `${kept.settings} saved settings`, kept.name && 'its name', kept.view && 'its view', kept.star && 'its star', kept.groups && `${kept.groups} places in the sidebar's groups`].filter(Boolean).join(', ') : '';
   const words = !v.go ? `nothing moved: ${FOLLOW_SKIP_WORDS[v.why] || v.why}${savedWords ? `; copied ${savedWords}` : ''}${notMoved.length ? `; not copied: ${notMoved.join(', ')}` : ''}`
-    : `moved ${n.memberships} group memberships${leftWords(n.left)}, ${n.backlog} backlog rows, ${n.log} log lines, ${n.grantRows} grant rows, ${n.status} status records, ${n.todo} To-do items${n.opened ? `, ${n.opened} opened rows` : ''}${jobWords(n)}${waitWords(n)}${groupWords(n.groups)}${savedWords ? `, ${savedWords}` : ''}${notMoved.length ? `; not moved: ${notMoved.join(', ')}` : ''}`;
+    : `moved ${n.memberships} group memberships${leftWords(n.left)}, ${n.backlog} backlog rows, ${n.log} log lines, ${n.grantRows} grant rows, ${n.status} status records, ${n.todo} To-do items${n.opened ? `, ${n.opened} opened rows` : ''}${n.signIns ? `, ${n.signIns} waits for a sign-in` : ''}${jobWords(n)}${waitWords(n)}${groupWords(n.groups)}${savedWords ? `, ${savedWords}` : ''}${notMoved.length ? `; not moved: ${notMoved.join(', ')}` : ''}`;
   try { log(`${head}: ${words}`); } catch { /* said nowhere */ }
   return { verdict: v, moved: n, notMoved };
 }

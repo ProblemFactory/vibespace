@@ -13,7 +13,7 @@
  * ITS registry holds the file, else the newest holder: B-b0e3, two writers) else the window's `from` chat (a live session),
  * else (lane doc-comments-stopped-owner, B-b51a) the conversation either of those named while it lived — a STOPPED
  * owner is an addressee: its comments wait in its stash and land at its next turn (ownerMemo below);
- * none ⇒ `no_owner` by name, which now means no conversation at all (the strip says so) — never a silent drop.
+ * none ⇒ `no_owner` by name, which now means no conversation at all, or one that has left the id it was noted under (the strip says so) — never a silent drop.
  * Gate: scripts/test-doc-model.mjs §6 (the engine over stub senders) + scripts/test-doc-stopped-owner.mjs (a stopped
  * owner, the memo on disk, the drain) + scripts/test-doc-window.mjs (heavy).
  */
@@ -94,9 +94,9 @@ function ownerMemo({ dataDir = null, log = () => { }, writer = null } = {}) {
   function of({ from = '', docKey = null } = {}) {
     load();
     const d = docKey && m.d[docKey];
-    if (d && d.cid) return { sessionId: d.sid || null, conversationId: d.cid };
+    if (d && d.cid) return { sessionId: d.sid || null, conversationId: d.cid, at: d.at };
     const s = from && m.s[from];
-    return s && s.cid ? { sessionId: String(from), conversationId: s.cid } : null;
+    return s && s.cid ? { sessionId: String(from), conversationId: s.cid, at: s.at } : null;
   }
   /** B-b0e3's remainder: every conversation SEEN holding a document while it lived (docKey → {at, c: {cid: at}}), so a window whose
    *  own conversation stopped still reaches it when that conversation held the file. Bounded: MEMO_CAP documents, HOLDERS_CAP each. */
@@ -113,6 +113,8 @@ function ownerMemo({ dataDir = null, log = () => { }, writer = null } = {}) {
   }
   /** The conversation a session id named while it lived (a window's `from`), if this memo saw it. */
   const convOf = (sid) => { load(); const s = sid && m.s[sid]; return s && s.cid ? s.cid : null; };
+  /** …and since when it is on record under that id (a session that takes another one is noted anew) */
+  const convSince = (sid) => { load(); const s = sid && m.s[sid]; return (s && Number(s.at)) || 0; };
   const held = (docKey, cid) => { load(); const e = docKey && m.h[docKey]; return !!(e && cid && e.c[cid]); };
   /** THE HOLD where a person looks (r3332): null while the memo reads; held ⇒ { code, words, i18n }; after a torn lift ⇒ { torn, copy, i18n } */
   function hold_() {
@@ -120,15 +122,27 @@ function ownerMemo({ dataDir = null, log = () => { }, writer = null } = {}) {
     const tn = hold && typeof hold.torn === 'function' ? hold.torn() : null;
     return tn && tn.copy ? { torn: true, copy: nodePath.basename(String(tn.copy)), i18n: { key: OWNERS_TORN_KEY, params: { name: nodePath.basename(String(tn.copy)) } } } : null;
   }
-  return { note, of, noteHolders, convOf, held, file, hold: hold_, stop: () => { if (hold && typeof hold.stop === 'function') hold.stop(); } };
+  return { note, of, noteHolders, convOf, convSince, held, file, hold: hold_, stop: () => { if (hold && typeof hold.stop === 'function') hold.stop(); } };
 }
 
-function create({ activeSessions = new Map(), getDeliver = () => null, sendUserInput = null, artifacts = null, dataDir = null, now = () => Date.now(), log = () => { }, writer = null } = {}) {
+function create({ activeSessions = new Map(), getDeliver = () => null, sendUserInput = null, artifacts = null, dataDir = null, now = () => Date.now(), log = () => { }, writer = null, namesNow = (list) => require('./groups-hold.js').namesNow(list) } = {}) {
   const memo = ownerMemo({ dataDir, log, writer });
   const docKeyOf = (host, path) => (hostOf(host) || 'local') + '\u0001' + String(path || '');
   /** The conversation that owns the file: the registry's row, else the window's `from` chat, else (stopped) the one
-   *  either of those named while it lived. → {sessionId, conversationId, via: 'registry'|'from'|'stopped'} | null */
-  function ownerOf({ host = null, path, from = '' } = {}) {
+   *  either of those named while it lived. → {sessionId, conversationId, via: 'registry'|'from'|'stopped'} | null.
+   *  ROW B-f271: A STOPPED ONE BY WHAT IT IS CALLED NOW. The memo has the id it was seen under; a resume may have given it another one since, and the earlier id may be a conversation of its own by now. The
+   *  Task Groups' list of those changes is asked by when it was noted (stored-by doersNow). Where that is not known just now, or the list does not show it, the id stays and `since` goes along: what waits in the
+   *  stash under it is filed as of then (standsAs), and nothing is TYPED into a session that has that id and began since: it may be somebody else's by now, and a line there is a turn (liveSessionFor).
+   *  A list past its bound that names no other id beside this one says nothing of a change: still called so, as what waits is judged (task-membership heldFor).
+   *  Where the list shows that it has LEFT that id, and not whose it is by now, nobody here is its owner: null, and the window says so and keeps the notes. Under the earlier id they would wait for whoever opens it */
+  function ownerOf(o = {}) {
+    const seen = ownerSeen(o); if (!seen || seen.via !== 'stopped') return seen;
+    const { at, ...owner } = seen, since = Number(at) || memo.convSince(String(o.from || '')), called = require('./stored-by.js').doersNow(namesNow, [{ id: owner.conversationId, at: since }])[0];
+    if (called && called.id) return { ...owner, conversationId: called.id };
+    if (called && called.unshown && !called.may.includes(owner.conversationId)) return null;
+    return called && called.unshown && called.may.every((id) => id === owner.conversationId) ? owner : { ...owner, since };
+  }
+  function ownerSeen({ host = null, path, from = '' } = {}) {
     const docKey = docKeyOf(host, path);
     // B-b0e3's remainder: every LIVE holder of the document is remembered by its conversation, so a window whose own conversation
     // STOPPED reaches it (its stash, or its resumed session) when that conversation held the file — before the newest live holder
@@ -160,11 +174,14 @@ function create({ activeSessions = new Map(), getDeliver = () => null, sendUserI
     if (h && h.torn) return fail('no_owner', `${NO_OWNER} (the list of who owns each document window was damaged; its damaged bytes are kept as ${h.copy})`, { i18n: h.i18n });
     return fail('no_owner', NO_OWNER);
   }
-  /** The session to type into: the owner's while it lives, else (a resume mints a new id) the conversation's live one, a chat first. */
+  /** what waits for an owner whose name of now is not known: filed as of when it was noted under this one, so it goes on with the conversation once the list can say (conversation-deliver, row B-8893). Where the
+   *  list cannot say, then or at any later look, whether it has that id still, it stands there by its words (`orAt`; waiting-follow byItsWords), and that id's next turn has it */
+  const standsAs = (owner) => (owner.since ? { stands: { filedAt: owner.since, orAt: now() } } : {});
+  /** The session to type into: the owner's while it lives, else (a resume mints a new id) the conversation's live one, a chat first; whose id is not known to be its own still (`since`): one that began before it was noted. */
   function liveSessionFor(owner) {
     if (owner.sessionId && activeSessions.has(owner.sessionId)) return owner.sessionId;
     let any = null;
-    if (owner.conversationId) for (const [id, s] of activeSessions) if (s && addressableId(s) === owner.conversationId) { if (s.mode === 'chat') return id; any = any || id; }
+    if (owner.conversationId) for (const [id, s] of activeSessions) if (s && addressableId(s) === owner.conversationId && !(owner.since && !(Number(s.createdAt) <= owner.since))) { if (s.mode === 'chat') return id; any = any || id; }
     return any || owner.sessionId;
   }
   /** The strip's notes → the fewest messages (M.commentsBatches), IN ORDER through ONE door: THE typing sender (one call
@@ -197,7 +214,7 @@ function create({ activeSessions = new Map(), getDeliver = () => null, sendUserI
     let stored = true;
     for (let k = 0; k < lines.length; k++) {
       let st;
-      try { st = deliver.stashFor(cid, { source: 'doc-comment', kind: 'peer', fromName: DOC_COMMENT_FROM, text: lines[k] }); }
+      try { st = deliver.stashFor(cid, { source: 'doc-comment', kind: 'peer', fromName: DOC_COMMENT_FROM, text: lines[k], ...standsAs(owner) }); }
       catch (e) { return fail('send_failed', e.message, { sent }); }
       if (st && st.stored === false) stored = false;
       sent += v.batches[k].count;
@@ -213,7 +230,7 @@ function create({ activeSessions = new Map(), getDeliver = () => null, sendUserI
     if (!owner) return noOwner();
     if (!artifacts || typeof artifacts.noteEdit !== 'function') return fail('send_failed', 'the edit note is unavailable');
     try {
-      const a = { sessionId: liveSessionFor(owner), conversationId: owner.conversationId, host: hostOf(host), path, summary: sum }; // conversationId: a stopped owner's note goes to its stash
+      const a = { sessionId: liveSessionFor(owner), conversationId: owner.conversationId, host: hostOf(host), path, summary: sum, ...standsAs(owner) }; // conversationId: a stopped owner's note goes to its stash
       // the registry owns the row ⇒ its user save (by: user, edits+1, the card patched in place) carries the note; else the note alone
       const t = owner.via === 'registry' && typeof artifacts.touch === 'function' ? artifacts.touch(a) : null;
       const noted = t && t.ok ? t.noted : artifacts.noteEdit(a);

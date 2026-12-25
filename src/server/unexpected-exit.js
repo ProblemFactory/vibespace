@@ -100,6 +100,21 @@ function liveCarrier(entry) {
   }
   return null;
 }
+/** row B-f271: …OR IT WAS STARTED AGAIN AND GOES ON UNDER ANOTHER ID: that session says itself whom it carries on (src/copied-from.js). Not seen, a page was asked to start the earlier one beside
+ *  it, or For you said that starting it again did not work → [its webui id, the session] | null */
+function goesOnAs(entry) {
+  return require('./delivery-wake.js').carrierOver({ activeSessions: deps.activeSessions })(`${entry.target.backend}:${entry.cid}`, entry.exitedAt);
+}
+/** …and the key its item goes by: the one it has NOW, where the pass that takes such an item away looks (healResumed) */
+function keyOfNow([sid, s], entry) { try { return deps.sessionKeyFor(s, sid) || entry.key; } catch { return entry.key; } }
+/** the ids a session's conversation had before this run of it (src/copied-from.js) */
+const earlierIds = (session) => (Array.isArray(session.copiedFrom) ? session.copiedFrom.map((x) => { const s = String(x); return s.slice(s.lastIndexOf(':') + 1); }) : []);
+/** row B-f271: when VibeSpace last asked for a restart of this conversation: under the id it has, or, before this run of it began, under one it was copied from. («It restarts by itself once» goes by the
+ *  conversation; an ask of after its beginning was for whoever has that earlier id by now) */
+function lastRespawn(session, cid) {
+  const began = Number(session.createdAt) || 0, earlier = earlierIds(session).map((id) => respawnedAt.get(id) || 0).filter((at) => at <= began);
+  return Math.max(respawnedAt.get(cid) || 0, ...earlier) || null;
+}
 const isOpen = (ws) => !!ws && ws.readyState === WS_OPEN && typeof ws.send === 'function';
 function pickClient(entry) {
   for (const ws of entry.preferred) if (isOpen(ws)) return ws;
@@ -115,7 +130,9 @@ function tick() {
   const t = deps.now();
   const listHeld = accountsHeld();
   for (const [cid, entry] of [...pending]) {
+    { const on = goesOnAs(entry); if (on) { pending.delete(cid); file({ ...entry, key: keyOfNow(on, entry) }, 'respawned'); continue; } }   // first: where the earlier id was opened again too, that is another one
     if (liveCarrier(entry)) { pending.delete(cid); file(entry, 'respawned'); continue; }
+    if (entry.handAt) { if (t - entry.handAt >= deps.landMs) pending.delete(cid); continue; }   // somebody ended it since: no page is asked, and where no run follows there is nothing to say
     if (listHeld && !entry.askedAt) { if (!entry.heldSaid) { entry.heldSaid = true; deps.log?.log?.(`[unexpected-exit] ${entry.deadId} "${entry.name}": its resume waits — the accounts list could not be read; asked once it reads`); } entry.waitFrom = t; continue; }
     if (entry.askedAt) {
       if (t - entry.askedAt >= deps.landMs) { pending.delete(cid); const held = heldByFork(entry); file(entry, held ? 'fork-waits' : 'failed', held); }
@@ -188,6 +205,20 @@ function markAskedByPid(pid, by, { refreshOnly = false } = {}) {
   return marked;
 }
 
+/** row B-f271: IT WAS STARTED AGAIN, went on under another id or its own, AND HAS ENDED BEFORE THE LOOK. Where this end is unexpected too, one item says so (`told`), and the entry of the earlier one goes: a minute later it
+ *  would say that starting it again did not work. Else the entry waits on under the id this run ended under (its item is looked for there: healResumed), and goes by what comes: an end that says nothing by itself leaves
+ *  it to say that, for it is the truth; after one that somebody asked for (`hand`) it says that it was restarted where a run follows, as behind a Restart, and nothing where none does (tick). (An end of after this run began
+ *  is of whoever opened that id again: it stays) */
+function startedAndEnded(session, id, cid, { told = false, hand = false } = {}) {
+  for (const c of [cid, ...earlierIds(session)]) {
+    const was = pending.get(c); if (!was || was.exitedAt > (Number(session.createdAt) || 0)) continue;
+    pending.delete(c); if (told || pending.has(cid)) continue;
+    pending.set(cid, { ...was, cid, deadId: id, key: keyOfNow([id, session], was), target: { ...was.target, serverId: id, backendSessionId: cid }, handAt: hand ? deps.now() : was.handAt || 0 });
+  }
+}
+/** …and Terminate says it itself: its door takes the session off the list before any teardown asks here (src/ws-handler.js) */
+function endedByHand(session, id) { const cid = deps && session && !liveForkPending(session) ? session.claudeSessionId || session.backendSessionId : null; if (cid) startedAndEnded(session, id, cid, { hand: true }); }
+
 /** The teardown's call (src/server/session-stdout.js), after the exit line:
  *  judge the exit and, when it is unexpected, respawn once or notify. */
 function onExit(session, id, facts, { midTurn = false } = {}) {
@@ -195,7 +226,8 @@ function onExit(session, id, facts, { midTurn = false } = {}) {
   const t = deps.now();
   const cid = liveForkPending(session) ? null : session.claudeSessionId || session.backendSessionId || null;   // row B-34bd: a fork that waits for its first message shows its SOURCE's id: a page was asked to restart that one
   const v = unexpectedExitVerdict({ mode: session.mode, backend: session.backend || 'claude', midTurn, facts, remote: !!session.host, conversationId: cid,
-    respawnedAt: cid ? respawnedAt.get(cid) : null, askedBy: facts && facts.askedBy, now: t });
+    respawnedAt: cid ? lastRespawn(session, cid) : null, askedBy: facts && facts.askedBy, now: t });
+  if (cid) startedAndEnded(session, id, cid, { told: v.unexpected, hand: !!(facts && facts.askedBy) });
   if (!v.unexpected) return v;
   let key = null;
   try { key = deps.sessionKeyFor ? memberNameOf(session, id, deps.sessionKeyFor) : null; } catch { }   // a waiting fork's item is its own (`webui:<id>`), never its source's
@@ -213,4 +245,4 @@ function onExit(session, id, facts, { midTurn = false } = {}) {
   return v;
 }
 
-module.exports = { install, onExit, tick, markAskedByPid, healResumed, TEXTS, HEALS };
+module.exports = { install, onExit, endedByHand, tick, markAskedByPid, healResumed, TEXTS, HEALS };

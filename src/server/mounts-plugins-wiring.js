@@ -609,6 +609,7 @@ const deliveryWake = require('./delivery-wake.js').create({ resumeLine, seams: d
   isPoolScope: (id) => { try { const a = getAccounts() && getAccounts().get(id); return !!(a && a.type === 'pooled'); } catch { return false; } },
   log: (m) => console.log(m) });
 if (deliver && typeof deliver.registerEndedWake === 'function') deliver.registerEndedWake((cid, entry) => deliveryWake.onEndedWake(cid, entry));
+require('./conversation-ops.js').provide({ endedGoesOn: require('./delivery-wake.js').wentOnOver(deliveryWakeSeams, (m) => console.log(m)) });   // row B-f271: the same question, for the pool's own start (server.js getRestartRoad)
 // lane conversation-facts (majordomo piece 2): conversations.list's ONE builder — hoisted (lane login-request-card, majordomo piece
 // 3b): the proposal card's rows come from the SAME builder as the list
 const listFacts = (() => { const CFX = require('./conversation-facts.js'); const src = () => listSources() || {}; return CFX.create({ activeSessions, groupsOf: automationGroupsStrict /* restack 416 (r311 (a)): a membership still being read THROWS — the row says so */, ...CFX.sourcesFrom({

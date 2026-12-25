@@ -1,6 +1,6 @@
 'use strict';
 // THE LIST OF THE IDS THAT CHANGED (row B-f2a0, 主开发 r17366) — PURE. A resume may bring a conversation back under another id (src/copied-from.js), and whoever keeps something by a
-// conversation's id follows it: the Task Groups, the message groups, For you, the grants, the status record. Each of them has a file of its own, which may be unreadable at that moment; a
+// conversation's id follows it: the Task Groups, the message groups, For you, the grants, the status record, who waits for a sign-in (row B-f271). Each of them has a file of its own, which may be unreadable at that moment; a
 // hub that ended before it read again had forgotten the change. So each change stands in one small list (src/server/id-changes-store.js), and EACH KEEPER HAS IN ITS OWN FILE THE NUMBER
 // OF THE LAST CHANGE IT FOLLOWED (`followed`), in the very write that holds the move: the two never disagree. A mark «done» in the list itself would: the move on disk, the mark not yet,
 // the earlier id opened again as a conversation of its own, and the next start would take what THAT one has got.

@@ -18,6 +18,10 @@
 //     wakes them). They live in the row (U1's runtime fact `waiters`, bounded by LIMITS.waiters): ONE writer (noteWaiter /
 //     noteArchived here), on the file through the store writer, the oldest leaving when it is full, and a conversation the person
 //     archived leaving every list (the sidebar's archive list, handed in at each user-state write — server.js onUserStateWrite).
+//   · ROW B-f271 — A WAITER GOES ON WITH ITS CONVERSATION: a resume may give that one another id, and the approval then woke nobody, or the earlier one, opened again as a conversation of its own. This
+//     file is a KEEPER of the list of those changes (src/server/id-changes-store.js): it has the number of the last one it followed (`followed`), in the write that holds the move, and follows where the file
+//     becomes the memory (`load`: the start, a lift) and at each change (the hook of an id change, `followIds`). Whoever took a name out of here and waits meanwhile (the engine) takes a `mark()` with it, and
+//     asks `calledNow(id, mark)` before it uses the name: an order, never a time.
 //   · r10800 / r10802 — THE HELD-BACK NAMES: the declared names whose value the door's hand-out held back (the value reads as a
 //     secret), and why — NEVER the value. ONE writer (noteHeldBack), once a name, through the store writer; an edit of the
 //     declaration clears it, and so does a hand-out whose values no longer read so. Served with the row (publicRow); no page draws it
@@ -34,6 +38,7 @@ const CM = require('../connection-model.js');
 
 const SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && (v.connections === undefined || Array.isArray(v.connections));
 const DOOR = 'connection';
+const WENT_MAX = 500;
 
 /** The server-owned mirror: no file of its own (the store persists through the writer), refuses client writes. */
 class ConnectionsSync extends SyncStore {
@@ -41,13 +46,15 @@ class ConnectionsSync extends SyncStore {
   flush() { /* the store writer owns the file: nothing is pending here */ }
 }
 
-function create({ dataDir, wss = { clients: new Set() }, grants = null, writer = null, rand = () => crypto.randomBytes(6), log = console, now = () => Date.now() } = {}) {
+function create({ dataDir, wss = { clients: new Set() }, grants = null, writer = null, rand = () => crypto.randomBytes(6), log = console, now = () => Date.now(), idChanges = null } = {}) {
   if (!dataDir) throw new Error('connections-store: dataDir is required');
   const FILE = path.join(dataDir, 'connections.json');
   const lifted = [];          // r7123: who is told after the store's load at a lift (the engine's skipped start pass)
   const rows = new Map();     // id → the row (its declared fields + id + lastReading + waiters)
   const live = new Map();     // id → the engine's live sign-in part (U2): IN MEMORY ONLY, on the mirror, never in the file
   const mirror = (row) => ({ ...CM.publicRow(row), signIn: live.get(row.id) || null });
+  let place = {};             // row B-f271: `followed`, the last change of a conversation's id these waiters follow (src/id-changes.js), written with them
+  const went = []; let wentOff = 0;   // …and those followed in this life, in their order: [from, to] (the newest WENT_MAX; wentOff = how many left)
   const kept = [];            // rows on disk this release cannot read: kept as they are, written back, never served
   const sync = new ConnectionsSync(wss);
   const W = () => writer || require('../store-writer.js').storeWriter();
@@ -58,6 +65,17 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
     onLift: (v) => { load(v); for (const f of lifted) { try { f(); } catch (e) { try { log.warn(`[connections] a lift's listener failed: ${e && e.message}`); } catch { } } } },   // r7123: the ONE hook — after the load at a lift
   });
 
+  /** row B-f271: every waiter by the id its conversation has now → how many places changed (one that waits under both ids waits once) */
+  function goesOn({ n, from, to }) {
+    if (!went.some((w) => w[2] === n)) { went.push([from, to, n]); if (went.length > WENT_MAX) { went.shift(); wentOff++; } }   // (once: a file that appeared behind the start is followed from its own number, and may be behind what was followed)
+    const on = (r) => { if (!Array.isArray(r.waiters) || !r.waiters.includes(from)) return 0; r.waiters = [...new Set(r.waiters.map((c) => (c === from ? to : c)))]; return 1; };
+    let k = 0; for (const r of rows.values()) if (on(r)) { k++; sync.set(r.id, mirror(r)); }
+    for (const r of kept) if (r && typeof r === 'object') k += on(r);   // a row this release cannot read goes back as it stands but for this: the number beside it says that it followed
+    return k;
+  }
+  const ids = idChanges ? idChanges.keeper('the connections', () => { if (!(hold.held && hold.held())) followIds(); }, { loses: true }) : null;   // (an older version writes this file without the number)
+  /** what it has not followed yet, saved with its number, also where no connection is declared: whoever waits in one declared later is of after the change */
+  function followIds() { if (ids.follow(place, goesOn).save) land({ wait: false }); }
   /** One row from the file: its declared fields read again by the model; a row the model refuses is kept aside, never dropped. */
   function fromDisk(r) {
     if (!r || typeof r !== 'object' || !CM.ID_RE.test(String(r.id || ''))) return null;
@@ -78,6 +96,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
     for (const r of (doc && Array.isArray(doc.connections) ? doc.connections : [])) { const row = fromDisk(r); if (row) rows.set(row.id, row); else kept.push(r); }
     for (const row of rows.values()) sync.set(row.id, mirror(row));
     if (doc && Number(doc.syncVersion) > sync.version) sync.version = Number(doc.syncVersion);   // U1's round: the mirror's version kept across boots
+    if (ids && !hold.held()) { place = { followed: doc ? doc.followed : undefined }; followIds(); }   // row B-f271: here the file has become the memory; nobody has read a waiter or written yet
     if (kept.length) { try { log.warn(`[connections] ${kept.length} row(s) of ${FILE} this release cannot read — kept as they are, never served`); } catch { } }
   }
   function readStore() {
@@ -85,9 +104,9 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
     const a0 = SR.storeAnswer(read, { valid: SHAPE });
     return hold.start(a0) === 'data' ? a0.value : null;
   }
+  const docOf = () => JSON.stringify({ v: 1, connections: [...rows.values(), ...kept], syncVersion: sync.version, ...place }, null, 1);
   load(readStore());
 
-  const docOf = () => JSON.stringify({ v: 1, connections: [...rows.values(), ...kept], syncVersion: sync.version }, null, 1);
   /** Hand the store to its writer and wait for its landing: true when on disk; false when the write failed or passed its bound
    *  (the change stays in memory and owed: the writer writes it again).
    *  `wait: false` (主开发 r12624 / r12712): an act NOBODY waits on — the writer's road for it, the hand-over alone with `urgent` (the
@@ -95,10 +114,11 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
    *  landing whose promise nothing reads takes it: noteWaiter, takeWaiter's put-back, noteWake, noteArchived, the held-back names,
    *  noteReading; the acts that answer from the landing (answer, the removal, takeWaiter's leaving) wait as before. */
   function land({ wait = true } = {}) {
+    let number = null;   // the one in the bytes of this landing: a change that came while they were on their way is not on the disk with them (`memory`: the producer notes it, so nobody but the writer runs it)
     try {
       // the first landing after a «not there» start is exclusive (the hold's mark): a file that appeared meanwhile is never written over
       // U1's round: a file that APPEARED since this start read it «not there» (EEXIST at the exclusive landing) holds the store
-      W().dirty(FILE, { name: 'connections.write', mode: 0o600, makeDir: true, ...hold.firstLanding(), ...(wait ? {} : { urgent: true }), produce: docOf, onWritten: (ok, e) => { if (!ok && e && e.code === 'EEXIST') hold.appeared(); } });
+      W().dirty(FILE, { name: 'connections.write', memory: true, mode: 0o600, makeDir: true, ...hold.firstLanding(), ...(wait ? {} : { urgent: true }), produce: () => { number = place.followed ?? null; return docOf(); }, onWritten: (ok, e) => { if (!ok && e && e.code === 'EEXIST') hold.appeared(); if (ok && ids) ids.landed(place, number); } });
       if (!wait) return Promise.resolve(true);
       return Promise.resolve(W().durable(FILE)).then((ok) => ok !== false, () => false);
     } catch (e) { try { log.warn(`[connections] not handed to the store writer (${e && e.message}) — kept in memory`); } catch { } return Promise.resolve(false); }
@@ -169,16 +189,22 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       const r = rows.get(String(id)), c = String(conversation || '');
       if (!r || !c || !r.waiters.includes(c)) return Promise.resolve({ ok: false, why: 'not_waiting' });
       if (!hold.writable('a woken conversation')) return Promise.resolve({ ok: false, why: 'not_written' });
-      const at = r.waiters.indexOf(c);
+      const at = r.waiters.indexOf(c), m = api.mark();
       r.waiters = r.waiters.filter((x) => x !== c);
       sync.set(r.id, mirror(r));
       return land().then((landed) => {
         if (landed) return { ok: true };
-        const now0 = rows.get(r.id);
-        if (now0 && !now0.waiters.includes(c)) { now0.waiters.splice(Math.min(at, now0.waiters.length), 0, c); while (now0.waiters.length > CM.LIMITS.waiters) now0.waiters.shift(); sync.set(now0.id, mirror(now0)); land({ wait: false }); }
+        const now0 = rows.get(r.id), is = api.calledNow(c, m);
+        if (now0 && !now0.waiters.includes(is)) { now0.waiters.splice(Math.min(at, now0.waiters.length), 0, is); while (now0.waiters.length > CM.LIMITS.waiters) now0.waiters.shift(); sync.set(now0.id, mirror(now0)); land({ wait: false }); }
         return { ok: false, why: 'not_written' };
       });
     },
+    /** row B-f271: the hook's ask at a change of a conversation's id (task-groups-wiring followIdChange); held: `held()` says so, and the lift follows */
+    followIds() { if (ids && !hold.held()) followIds(); },
+    held: () => hold.held(),
+    /** …and for whoever holds a name taken from here over a wait: `mark()` with the name, `calledNow(id, mark)` before it is used → the id that conversation has by the changes since then */
+    mark: () => wentOff + went.length,
+    calledNow(id, mark = 0) { let c = String(id); for (const [from, to] of went.slice(Math.max(0, mark - wentOff))) if (c === from) c = to; return c; },
     /** U5 (r11266 (d)): THE LAST WAKE's RESULT stands on the row (counts and when — never a conversation's name) → true when kept */
     noteWake(id, res) {
       const r = rows.get(String(id));

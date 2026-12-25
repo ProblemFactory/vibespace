@@ -484,6 +484,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // row B-8893 (主开发 r17058): `ts` is the time of the WORDS. Where the producer gave one, when the entry was FILED is said beside it (`filedAt`), or what a copy that goes on brings along (`stands`)
     if (envelope.stands) Object.assign(entry, standsOf(envelope.stands)); else { const now = Date.now(), its = follows.stamp(cid, now); if (Number(envelope.ts) > 0 || its > now) entry.filedAt = its; }
     const tried = envelope.stands ? null : missOf(cid, 'list', (x) => x.text.endsWith(String(envelope.text || ''))); if (tried && !follows.stays(cid, tried.wall)) { entry.filedAt = tried.wall; follows.followSoon(); }   // …and what a first try did not deliver waits since that try began
+    if (envelope.stands && !envelope.parkId && !follows.stays(cid, entry.filedAt)) follows.followSoon();   // row B-f271: …so does what its producer files as of a time before a change of that id (a comment for a stopped owner: doc-engine)
     // "Clear content…" (verify r4): the stores judge the entry BEFORE it is written — a frame handed back after the clear
     // (see judgeEntry) is held as the sentence, never as the words the clear already took
     // ONE MESSAGE, ONE DELIVERY (主开发 r9915): a copy that falls from the park keeps the PARK entry's own id as its acceptance id, so a hub

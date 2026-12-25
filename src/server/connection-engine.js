@@ -142,6 +142,9 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     return Promise.resolve().then(() => starter().run(file, argv, opts));
   }
   const refused = (code, why) => ({ ok: false, code, error: why });
+  // row B-f271: A NAME HELD OVER A WAIT IS ASKED ANEW BEFORE IT IS USED — a resume may give a waiting conversation another id meanwhile, and the store's row has that one from then on. `markNow()` goes
+  // with the name, `isNow(name, mark)` is what that one is called by the changes since (connections-store mark / calledNow)
+  const markNow = () => (typeof store.mark === 'function' ? store.mark() : 0), isNow = (c, mark) => (typeof store.calledNow === 'function' ? store.calledNow(c, mark) : c);
 
   // r7075 — THE LAW (said once, held at every site below): NOTHING OF A ROW IS ENDED, CLOSED, DROPPED OR FILED BECAUSE THE ROW IS
   // GONE OR CHANGED UNTIL THE STORE ITSELF SAYS SO; AND A STORE THAT COULD NOT BE READ SAYS NOTHING ABOUT ANY ROW. Its sites: the
@@ -173,12 +176,12 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     if (!on()) return Promise.resolve(refused('connections_off', 'Connections are off'));
     const row = store.get(id);
     if (!row) return Promise.resolve(refused('no_such_connection', 'no connection by that id'));
-    if (why === 'agent' && reader && reads.has(row.id) && !fresh) { const s = readerSets.get(reads.get(row.id)); if (s) s.add(String(reader)); }   // r11274 (h) / r11354 S3: a reader joins THAT reading's set
+    if (why === 'agent' && reader && reads.has(row.id) && !fresh) { const s = readerSets.get(reads.get(row.id)); if (s) joins(s, reader); }   // r11274 (h) / r11354 S3: a reader joins THAT reading's set
     if (why === 'agent') { const t = agentAt.get(row.id) || 0; if (now() - t < AGENT_READ_MS && reads.has(row.id)) return reads.get(row.id); if (now() - t < AGENT_READ_MS) return Promise.resolve({ ok: true, reading: row.lastReading, kept: true }); agentAt.set(row.id, now()); }
     if (reads.has(row.id) && !fresh) return reads.get(row.id);
     const before = reads.has(row.id) ? reads.get(row.id).catch(() => null) : Promise.resolve();   // a reading that began BEFORE never counts as this one
     const changed = () => refused('connection_changed', 'the connection changed or was removed while VibeSpace read it: nothing was kept');
-    const mine = new Set(why === 'agent' && reader ? [String(reader)] : []);   // r11354 S3: this reading's own readers (an agent read that begins it)
+    const mine = why === 'agent' && reader ? joins([], reader) : [];   // r11354 S3: this reading's own readers (an agent read that begins it)
     const p = before.then(() => locate(row)).then(async (at) => {
       if (!sameRow(row)) return changed();
       if (at.refusal) { notFound(row, at); card(row, at.refusal === 'tool_not_found' ? 'missing' : 'shell', {}, { agent: why === 'agent' }); return refused(at.refusal, at.why); }
@@ -198,6 +201,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   }
   // r11274 (h): A CONVERSATION WHOSE OWN READ SAYS «SIGNED IN» IS NOT WOKEN FOR WHAT IT JUST READ — an agent's read names its reader;
   // the reading it joins or begins answers it inside its own turn, so it leaves the waiters with no delivery (the others: the gated twin)
+  const joins = (l, who) => { const id = String(who), mark = markNow(); if (!l.some(([w, m]) => w === id && m === mark)) l.push([id, mark]); return l; };   // row B-f271: by the id it has, as of then (two conversations may have had one id inside one reading)
   const readerSets = new WeakMap(), endSets = new Map();   // r11354 S3: a reading → the readers it answers (kept with the reading, never with the connection); a close's own reading's set
 
   // ── THE SIGN-IN CHILD (the person's press) ──
@@ -214,7 +218,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     // U5 (r11263 (1), r11266 (a)): THE SET IS FIXED BY THE HUB AT THE PRESS — of the ids the page posts (what its button counted),
     // those that wait on THIS connection now; any other id is dropped and counted for the card
     const posted = Array.isArray(shown) ? [...new Set(shown.map((c) => String(c)).filter(Boolean))].slice(0, CM.LIMITS.waiters) : [];
-    l.wakeSet = posted.filter((c) => row.waiters.includes(c)); l.droppedAtPress = posted.length - l.wakeSet.length;
+    l.wakeSet = posted.filter((c) => row.waiters.includes(c)); l.droppedAtPress = posted.length - l.wakeSet.length; l.wakeMark = markNow();
     live.set(row.id, l); show(row.id);
     const at = await locate(row);
     if (!still(row.id, l)) {   // r6944: a remove or an edit landed while the login shell answered — nothing starts
@@ -373,7 +377,8 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   async function agentReport(id, { kind = 'failed', conversation = null, conversationName = null } = {}) {
     const row = store.get(String(id));
     if (!row) return refused('no_such_connection', 'no connection by that id');
-    const r = await read(row.id, 'agent', { reader: conversation });
+    const mark = markNow(), r = await read(row.id, 'agent', { reader: conversation });
+    if (conversation) conversation = isNow(String(conversation), mark);   // row B-f271
     const now0 = store.get(row.id);
     if (!now0) return refused('no_such_connection', 'no connection by that id');
     const reading = r && r.ok && r.reading ? r.reading : now0.lastReading;
@@ -414,10 +419,12 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   const wakeText = (row) => `The connection «${row.label}» is signed in again: the person approved its sign-in. A command through it that could not run before can run now.`;
   /** ONE waiter, ONE delivery; the grant read again NOW (r11263 (4)) → { done: 'woken' | 'next-turn' | 'stays', why } */
   async function wakeOne(row, conversation, pressed) {
+    const called = conversation, mark = markNow(), again = () => { conversation = isNow(called, mark); };   // row B-f271: by its name of now behind each wait
     // B-574d (主开发 r16329): the gated twin waits for the spend ledger's landing HERE, its waiter still on the list on disk — once taken,
     // its words are in memory alone until they are sent or stashed, and a hub that ended in a wait THERE lost the wake for good. A hub that
     // stops takes nobody off the list (the first reading after its start wakes them)
     if (!isPress(pressed)) { const SG = require('./spend-guard.js'); await SG.whenLedgerHasRoom(); if (SG.hubEnds()) return { done: 'stays', why: 'not_running' }; }
+    again();
     let admitted = null;
     try { const a = getAdmits(); admitted = typeof a === 'function' ? a(row.id, conversation) : null; } catch { admitted = null; }
     if (admitted !== true) return { done: 'stays', why: admitted === false ? 'not_granted' : 'not_running' };
@@ -428,12 +435,14 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     // Where the leaving cannot be written, nothing is delivered: it stays, counted with that cause.
     const left = typeof store.takeWaiter === 'function' ? await store.takeWaiter(row.id, conversation) : null;
     if (!left || left.ok !== true) return left && left.why === 'not_waiting' ? { done: 'gone' } : { done: 'stays', why: 'not_written' };
+    again();   // its leaving was on its way to the disk
     const text = wakeText(row);
     // THE ONE BILLED SITE of this feature (the literals are what the spend census reads): attended only on the person's press
     const paid = isPress(pressed) ? { spendReason: 'connection-approved' } : { spendReason: 'connection-approved-auto', atLanding: false };   // no landing left to wait for: a refusal goes to the stash at once, as at every hold
     let r = null;
     try { r = await deliver.deliverToConversation(conversation, text, { kind: 'notification', ...paid, fromName: WAKE_FROM, cardText: text }); } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
     if (r && r.ok) return { done: 'woken' };
+    again();   // (what the delivery took along follows by itself, row B-8893; what is kept from here on is not its)
     // a refusal loses nothing: the words ride that conversation's next turn (r11263 (5)); told nothing and kept nowhere, it waits again
     let st = null;
     try { st = typeof deliver.stashFor === 'function' ? deliver.stashFor(conversation, { source: 'connection-wake', kind: 'notification', fromName: WAKE_FROM, text }) : null; } catch { st = null; }
@@ -450,20 +459,20 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
   const tally = (res, r) => { if (r.done === 'gone') return; if (r.done === 'woken') res.woken++; else if (r.done === 'next-turn') res.nextTurn++; else if (r.done === 'unlisted') res.unwritten++; else { res.stays++; if (r.why === 'not_written') res.unwritten++; } if (r.why && !res.why) res.why = r.why; };
   const freshResult = (gated) => ({ at: now(), gated, woken: 0, nextTurn: 0, stays: 0, later: 0, dropped: 0, unwritten: 0, why: null });
   /** r11274 (h): a waiter whose own read this reading answered leaves with no delivery → true when it was one */
-  const answered = async (id, c, readers) => { if (!readers || !readers.has(c)) return false; try { await store.takeWaiter(id, c); } catch { } return true; };
+  const answered = async (id, c, readers) => { if (!readers || !readers.some(([who, mark]) => isNow(who, mark) === c)) return false; try { await store.takeWaiter(id, c); } catch { } return true; };
   /** the press's own wake: its set (fixed at the press) as it stands now, attended; the rest of the waiters by the gated twin */
   async function wakeAfter(id, l, pressed, readers = null) {
     const row = store.get(id);
     if (!row) return null;
-    const res = freshResult(false);
+    const res = freshResult(false), asNow = () => { l.wakeSet = [...new Set((l.wakeSet || []).map((c) => isNow(c, l.wakeMark)))]; l.wakeMark = markNow(); return l.wakeMark; }, m0 = asNow();   // row B-f271: the set is one of conversations, not of ids
     const set = (l.wakeSet || []).filter((c) => row.waiters.includes(c));   // r11266 (a): at the delivery, those of them still waiting
     res.dropped = l.droppedAtPress || 0;
-    for (const c of set) if (!(await answered(id, c, readers))) tally(res, await wakeOne(row, c, pressed));
+    for (const was of set) { const c = isNow(was, m0); if (!(await answered(id, c, readers))) tally(res, await wakeOne(row, c, pressed)); }
     // r11263 (1): a conversation that began to wait after the press (or one the button did not show) is never woken as attended
-    const now0 = store.get(id);
+    const now0 = store.get(id), m1 = asNow();
     const later = now0 ? now0.waiters.filter((c) => !(l.wakeSet || []).includes(c)) : [];
     res.later = later.length;
-    for (const c of later) if (!(await answered(id, c, readers))) tally(res, await wakeOne(now0, c, null));
+    for (const was of later) { const c = isNow(was, m1); if (!(await answered(id, c, readers))) tally(res, await wakeOne(now0, c, null)); }
     try { store.noteWake(id, res); } catch (e) { log.warn(`[connections] the wake's result could not be kept: ${e && e.message}`); }
     return res;
   }
@@ -478,8 +487,8 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
       if (!row || !row.waiters.length) return null;
       const l = live.get(id);
       if (l && (l.child || l.phase === 'starting' || ALIVE.includes(l.phase))) return null;
-      const res = freshResult(true);
-      for (const c of row.waiters) if (!(await answered(id, c, readers))) tally(res, await wakeOne(row, c, null));
+      const res = freshResult(true), m0 = markNow();
+      for (const was of row.waiters) { const c = isNow(was, m0); if (!(await answered(id, c, readers))) tally(res, await wakeOne(row, c, null)); }
       if (res.woken || res.nextTurn || res.stays || res.unwritten) { try { store.noteWake(id, res); } catch (e) { log.warn(`[connections] the wake's result could not be kept: ${e && e.message}`); } }
       return res;
     } catch (e) { log.warn(`[connections] the waiters could not be woken: ${e && e.message}`); return null; }

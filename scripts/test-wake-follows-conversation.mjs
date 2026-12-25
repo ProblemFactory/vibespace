@@ -113,7 +113,7 @@ async function world({ wake = DWO, deliver: DEL = DELIVER, hand = SH, road = IR,
   return W;
 }
 const NOTHING = 'starts: none · frames: none · old refused id_changed · owed 0', STARTED = 'starts: old · frames: old · old delivered · owed 0', OWED = 'starts: none · frames: none · no end · owed 1', AGAIN = NOTHING.replace(' · owed', ', old refused id_changed · owed');
-const WHEN = 'at: since, kept: true', ASKED = '    { const went = wentOn(cid, key, facts); if (went) return went; }', LAST = ', still: () => (went = wentOn(cid, key, facts))', byNow = (() => { let copy = null; return () => (copy = copy || red('by-the-hour-of-the-ask', [WHEN, 'at: now(), kept: true'])); })();
+const WHEN = 'at: since, kept: true', ASKED = '    { const went = wentOn(cid, key, facts); if (went) return went; }', LAST = ', still: () => (went = wentOn(cid, key, facts))', byNow = (() => { let copy = null; return () => (copy = copy || red('by-the-hour-of-the-ask', [WHEN, 'at: Number.MAX_SAFE_INTEGER, kept: true'])); })();
 
 console.log('① the id changes while the wake waits');
 {
@@ -245,7 +245,7 @@ console.log('⑥ a copy the list never heard of');
   /** a person opens the ended conversation again and, before its first message, makes a fork of it: until ITS first message the fork shows the id of what it was made from. In between the window's own
    *  first message gives it another id. Until row B-3a0a the one verdict (`THEN`) took the fork for the living original, and no store heard of the copy: such a window may run on over the update. Then the
    *  fork has its own id */
-  const THEN = M.load('src/server/task-groups-wiring.js', anchored(text('src/server/task-groups-wiring.js'), "{ waits: require('../claude-lock-capture.js').liveForkPending }), v = judged();", '{ }), v = judged();', 'the-verdict-of-then'), 'the-verdict-of-then');
+  const THEN = M.load('src/server/task-groups-wiring.js', anchored(text('src/server/task-groups-wiring.js'), "activeSessions, { waits: require('../claude-lock-capture.js').liveForkPending });", 'activeSessions, { });', 'the-verdict-of-then'), 'the-verdict-of-then');
   const unheard = async (o, by = THEN) => { const W = await world(o); await W.at(MIN); const sid = W.opens(W.B), fork = W.opens(W.B); Object.assign(W.sessions.get(fork), { _forkRequested: true, _forkSourceId: W.B, forkedFrom: [W.B] });
     const v = W.turnsInto(sid, W.NEW, { by }).verdict; W.turnsInto(fork, cidOf(), { copy: false }); await W.at(2 * MIN); await W.first(); await W.at(3 * MIN); return { W, v, sid }; };
   const HERE = "    if (typeof seams.goesOnHere === 'function' && seams.goesOnHere(key, ended)) return another;\n", alone = { wake: red('the-list-alone', [HERE, '']) }, g = await unheard(), r = await unheard(alone), h = await unheard(alone, WIRE);
@@ -306,7 +306,7 @@ console.log('⑨ a message group\'s own wake, which two roads take along');
   // the move of what waits (row B-8893) takes it at the change, once its group says that the conversation goes on; where the list of changed ids cannot say whose it is, the group's own word brings it there when it comes due (row B-3a0a)
   const GSRC = text('src/server/groups-engine.js'), TSRC = text('src/server/task-groups-wiring.js'), GE_REL = 'src/server/groups-engine.js', PACED = { mayWake: () => ({ reason: 'one a minute', rule: 'floor', why: 'the scene holds it back', retryInMs: MIN }) };
   const engine = (tag, ...edits) => ({ ge: M.load(GE_REL, edits.reduce((t, [a, b]) => anchored(t, a, b, tag), GSRC), tag) });
-  const LEAVING = ['G.memberOf(g, leaving && leaving.to === to && leaving.from === e.cid ? leaving.from : to)', 'G.memberOf(g, to)'], ASKED_ANEW = ['its && cid !== parkedAs ? askedUnder(gid, cid, e, extra) : null;', 'null;'], UNPLACED = ["['not-running', 'not-reachable', ...G.LIVE_FALLS]", "['not-running', ...G.LIVE_FALLS]"];
+  const LEAVING = ['(was.slice(1).includes(e.cid) ? was.slice(1) : [to]).some((id) => !!G.memberOf(g, id))', '!!G.memberOf(g, to)'], ASKED_ANEW = ['its && cid !== parkedAs ? askedUnder(gid, cid, e, extra) : null;', 'null;'], UNPLACED = ["['not-running', 'not-reachable', ...G.LIVE_FALLS]", "['not-running', ...G.LIVE_FALLS]"];
   const under = (W) => [W.B, W.NEW].map((id) => W.deliver.owedEntries(id, 'groups').length).join('/'), frames = (W) => W.frames.map((f) => `${f.id === W.B ? 'old' : f.id === W.NEW ? 'new' : f.id}${f.words.includes('please pick up the review') ? '' : ' (without the words)'}`).join() || 'none';
   /** a message with a wake waits for the pace; the conversation it is for goes on under another id, and somebody opens the earlier one again at once; then the minute is over, and four more pass. `before`: what else the list knows by then; `held`: the list cannot be read at the change, nor for three minutes after it */
   const scene = async (o = {}, { before = null, held = false } = {}) => {
