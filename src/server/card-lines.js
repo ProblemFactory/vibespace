@@ -253,6 +253,7 @@ const SESSION_NO_CARD = [
   ["_beforePlan", "permission mode words and a time in ms, or none"],
   ["_billingHow", "a billing road word"],
   ["_birthBind", "Task Group ids and an automation caller"],
+  ["_ticked", "ids and names of what a person ticked for this conversation"],
   ["_bookkeptAt", "a time in ms"],
   ["_bornHere", "a yes or no"],
   ["_boundWall", "two times, a reset time and a limit id"],

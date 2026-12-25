@@ -715,6 +715,18 @@ require('./groups-hold.js').setNames(openedNamesNow);   // row B-8e40: …for wh
 if (jobsWiring && typeof jobsWiring.setNames === 'function') jobsWiring.setNames(openedNamesNow);   // …and the background jobs' records: whose they are, who subscribed, whose notices wait
 if (deliver && typeof deliver.setNames === 'function') deliver.setNames(openedNamesNow);   // …and what waits for a conversation: its messages, the deliveries tried again, the wakes it is owed (row B-8893)
 require('./conversation-ops.js').provide({ keyNameOf: (id) => automation.keyNameOf(id), openedMoved: (from, to) => automation.openedMoved(from, to), keyOpened: (q) => automation.keyOpened(q) }); // lane end-obeys-verdict: the end record names the key that ended it; an adopted id change moves the opened rows (task-groups-wiring followIdChange); 主开发 r16359: a restart asks whether a key opened the run it names, where that run's note does not say
+// row B-604a: WHAT A PERSON TICKED IN THE NEW SESSION FORM is owed by the hub and paid here, where both stores of its grants stand (src/server/start-ticks.js); a person's act in either store's own window ends that debt
+const startTicks = (() => {
+  const TK = require('./start-ticks.js'), OPS = require('./conversation-ops.js'), cidOf = require('../claude-lock-capture.js').addressableId, parts = () => OPS.provide({});   // (read at each call: more of them are provided later)
+  const saved = () => ((persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() || {}).sessionConfigs || {};   // (a list that is held unread throws: asked again)
+  const made = TK.create({ activeSessions: () => activeSessions, keyOf: (s) => { const c = cidOf(s); return c ? `${s.backend || 'claude'}:${c}` : ''; },
+    stores: TK.storesOver({ automation: () => automation, channels: () => (mayUseDoors ? mayUseDoors() || {} : {}).channels || null, savePicks: (rows) => parts().savePicks(rows), configOf: (key) => saved()[key] }),
+    keepRecord: (s, ticked, id) => parts().keepTicked(s, ticked, id), saveOffers: (key, offers) => parts().savePicks([{ key, config: {}, over: [], offers, past: true }]), offersOf: (key) => (saved()[key] || {}).offered,
+    keysOf: (cid) => Object.keys(saved()).filter((k) => k.slice(k.indexOf(':') + 1) === cid), offersLanded: () => parts().picksLanded(), ask: (id, s) => OPS.settleBegun(id, s),
+    tell: ({ id, key }) => bcastAll({ type: 'start-ticks', sessionId: id, key }) });   // (which conversation alone: the page asks /api/may-use)
+  TK.hears(require('./grants-store.js').store(), { keyOfGrant: (grant) => automation.keyOfGrant(grant), touched: made.touched });
+  OPS.provide({ ticks: made }); return made;
+})();
 require('../routes/automation.js').registerAutomationRoutes(app, { engine: automation, who: (req) => require('../auth.js').Auth.signInHandle(req),
   limitChoices: () => require('./conversation-ops.js').limitChoices({ accounts: getAccounts() }),   // lane automation-open-limits: the limit pickers
   permissionNow: (cwd) => require('./permission-rules.js').resolveDefaultMode({ backend: 'claude', cwd: cwd || process.cwd() }),   // q-049 M2: the picker's 「CLI 自己的设置（现在是 X）」 — the key's first folder, else the hub's own
@@ -2292,6 +2304,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       lineageOf: (ids) => { const tasks = getTasks ? getTasks() : null; if (!tasks) throw new Error('the Task Group store is not ready'); return tasks.grantGroupsOf(ids).inherited; }, noAgentOf: (b) => !!require('../backend-caps.js').capsOf(b).terminalOnly,   // lane lg-group-parents: + the ONE lineage reader
       browserKeyOf: (cid) => { bindingsMemo = bindingsMemo || require('./browser-bindings.js').create({ dataDir: path.join(rootDir, 'data'), log: console }); return bindingsMemo.lookup(String(cid)) || ''; },
       grants: () => require('./grants-store.js').store(), groupTitleOf: (id) => { const tasks = getTasks ? getTasks() : null; return tasks ? tasks.lineageNameOf(id) : null; },
+      ticks: startTicks,   // row B-604a: what its start owes it still, and what is only offered with it
       doors: { channels: () => later().channels, browser: () => browserKeeper, logins: browserLogins, vaultUse: vaultRun, automation, exits: () => later().exitProxy, windows: () => later().windows, jobs: () => (getJobs ? getJobs() : null) },
       log: (m) => console.log(m),
     });

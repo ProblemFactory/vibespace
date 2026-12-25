@@ -237,7 +237,7 @@ console.log('— ⑦ THE ROUTE: an agent\'s bearer refused human_only (THE perso
   const { personVerdict } = require(path.join(REPO, 'src/routes/vault.js'));
   const R = rig({ sessions: [{ id: 'sess-1', backend: 'codex', backendSessionId: 'c1', cwd: '/x' }] });
   let handler = null;
-  R.mu.mount({ get: (p, h) => { if (p === '/api/may-use') handler = h; } }, { personVerdict });
+  R.mu.mount({ get: (p, h) => { if (p === '/api/may-use') handler = h; }, post() { } }, { personVerdict });
   const call = async (headers, query) => { let out = null; const res = { status(c) { this.c = c; return this; }, json(b) { out = { code: this.c || 200, body: b }; return this; } }; await handler({ headers, query, socket: {} }, res); return out; };
   const agent = await call({ authorization: 'Bearer vsst_' + 'x'.repeat(20), host: 'h:1' }, { key: 'codex:c1' });
   const job = await call({ authorization: 'Bearer jbt_' + 'y'.repeat(20), host: 'h:1' }, { key: 'codex:c1' });

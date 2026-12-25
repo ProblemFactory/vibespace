@@ -1,7 +1,7 @@
 'use strict';
 /**
  * TASK GROUP MEMBERSHIP RULES (lane open-task-binds, the owner 2026-10-23 05:4x: «你最近建立的车道都不在 VibeSpace 车道
- * 这个组里») — PURE, imports nothing; the server (src/task-groups.js, src/server/conversation-ops.js) and the bundle
+ * 这个组里») — PURE, imports the PURE src/start-ticks.js alone; the server (src/task-groups.js, src/server/conversation-ops.js) and the bundle
  * (src/lib/sidebar-tasks.js, src/lib/app.js) share it, so the owner's panel and the agent's `groupsForSession` read ONE rule.
  *
  *   folderOf(raw)              an auto-include folder record {path, recursive} | null. A legacy bare string is recursive. A
@@ -49,6 +49,8 @@
  *   earlyFact(s, fork)         what the hub tells a page of a live conversation that has no id of its own yet: is it a fork that still shows its
  *                              source's, and the groups it was started in (no list can hold it by its name) — so the page can ask the same.
  */
+
+const { tickedBack } = require('./start-ticks.js');   // row B-604a: what was ticked for the conversation of a start, as a record holds it
 
 const GLOB_TAIL = /(?:\/\*{1,2})+\/*$/;
 
@@ -142,20 +144,21 @@ function begunNotKept(raw) {
  *  either: such a start owes while the session has no id of its own (birthBindOwed); one that has its id was bound, or taken out, long ago */
 function startBack(s, meta) {
   const m = meta || {}, older = m.letGoOlder === true;
-  return { _letGoOlder: older, _begunNot: begunNotKept(m.begunNot), _openedThere: Number(m.openedThere) > 0 ? Number(m.openedThere) : null, _birthBind: 'startOwes' in m ? birthBindKept(m.startOwes) : birthBindOwed({ ...s, _letGoOlder: older }) };
+  return { _ticked: tickedBack(m.ticked), _letGoOlder: older, _begunNot: begunNotKept(m.begunNot), _openedThere: Number(m.openedThere) > 0 ? Number(m.openedThere) : null, _birthBind: 'startOwes' in m ? birthBindKept(m.startOwes) : birthBindOwed({ ...s, _letGoOlder: older }) };
 }
 /** WHAT A START STILL OWES GOES ON WITH A RESTART (row B-16eb). The new run resumes the ended one's conversation, and names at most a group that lists it already, so the debt ended with the window that had it: a restart pressed while it was still
  *  asked whose conversation this is, or while the groups' store could not be read, left it out of them for good. `s` = the run that ends, or what its kept record holds of it. The mark takes that start's own
  *  times along (`start`): `asked`, who was taken out since, `began`, by the clock that made the conversation's id or its file, whose it is, whether it was a chat's, and when the thread its debt follows was let go. Where neither that time nor an answer is known (a
- *  terminal of a paired machine that never said when it was opened) nothing could tell it later: nothing goes on, as before. → { mark, begunNot, begunId, groups }, or null: nothing is owed */
+ *  terminal of a paired machine that never said when it was opened) nothing could tell it later: nothing goes on, as before. What was ticked for that conversation and is not given yet goes the same way (`ticked`, row B-604a), beside the groups or alone (`mark` null).
+ *  → { mark, begunNot, begunId, groups, ticked? }, or null: nothing is owed */
 function startCarried(s) {
-  const mark = s ? birthBindKept(s._birthBind) : null; if (!mark) return null;
-  const start = mark.start || startKept({ asked: startAskedAt(s), began: s.host ? s._openedThere : s.createdAt, chat: s.mode === 'chat', letGo: s._letGoAt }), begunNot = begunNotKept(s._begunNot), begunId = typeof s._begunId === 'string' && s._begunId ? s._begunId : null;
+  const mark = s ? birthBindKept(s._birthBind) : null, ticked = s ? tickedBack(s._ticked) : null; if (!mark && !ticked) return null;
+  const start = (mark && mark.start) || (ticked && ticked.start && startKept(ticked.start)) || startKept({ asked: startAskedAt(s), began: s.host ? s._openedThere : s.createdAt, chat: s.mode === 'chat', letGo: s._letGoAt }), begunNot = begunNotKept(s._begunNot), begunId = typeof s._begunId === 'string' && s._begunId ? s._begunId : null;
   const groups = startGroupsOf(s);
-  return start.began || begunNot || begunId || start.chat ? { mark: { ...mark, start }, begunNot, begunId, groups: groups.length ? groups : mark.groupIds } : null;
+  return start.began || begunNot || begunId || start.chat ? { mark: mark && { ...mark, start }, begunNot, begunId, groups: groups.length || !mark ? groups : mark.groupIds, ...(ticked ? { ticked: { rows: ticked.rows, start } } : {}) } : null;
 }
 /** …as the session it starts holds it: the start it goes on with, in the place of a plain resume's «older, nothing owed» */
-const startGoesOn = ({ mark, begunNot, begunId, groups }) => ({ _birthBind: { ...mark }, _begunNot: begunNot, _begunId: begunId, _initialGroupId: groups[0], _initialGroupIds: [...groups] });
+const startGoesOn = ({ mark, begunNot, begunId, groups, ticked = null }) => ({ ...(mark ? { _birthBind: { ...mark }, _initialGroupId: groups[0], _initialGroupIds: [...groups] } : {}), _begunNot: begunNot, _begunId: begunId, ...(ticked ? { _ticked: ticked } : {}) });
 /** WHAT A PAGE IS TOLD of a live conversation that has its id, or is known to be older before it shows one (a flag of its start) → { is, groups, put?, why?, late? }, or null: nothing to say. `groups`: the ones it was started in that this is about, `put`: the ones somebody
  *  had put its window in before it had an id (`early`: whose lists hold it so still); `keep(g)`: is there something to say of that one. `late`: the asking takes long enough to be said */
 function startFact(s, word, { early = [], keep = () => true, late = false } = {}) {

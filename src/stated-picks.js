@@ -50,6 +50,7 @@
  * run that owes none (a resume, a restart, a record from before this rule).
  */
 const { boundName } = require('./conversation-spec.js');
+const { offeredAfter } = require('./start-ticks.js');   // PURE (row B-604a): what a person ticked for a conversation and was not given by itself, offered with it
 const word = (v) => (typeof v === 'string' ? v.trim() : '');
 const SAVED = Object.freeze({ saved: true });
 const KNOBS = Object.freeze(['model', 'effort', 'permission']);
@@ -188,8 +189,8 @@ function ofKey(map, key) {
 /** THE WRITE, PURE: what of `config` and `name` goes into the state. A field that already holds a value stands, except those `over`
  *  names (a later hand change; an empty one takes the field away) and an account that VibeSpace noted there itself (⑫: a newer word than that one, its own too, goes over it); `leaving` = the saved permission this one REPLACES, and no other (a plan
  *  the person approved: the CLI left «plan»). `noted` = what was saved with this conversation as its run began (src/resume-continuity.js savedByHub): one of those that is empty now was TAKEN AWAY by the
- *  person, who said «as the instance does» of it, so nothing the run ran on comes in its place (row B-ea64). → the two maps' changed copies, or null (nothing to write). */
-function picksInto(state, key, { config = {}, name = '', over = [], leaving = '', pin = null, noted = null } = {}) {
+ *  person, who said «as the instance does» of it, so nothing the run ran on comes in its place (row B-ea64). `offers` = { add, drop }: what is offered with it now (row B-604a). → the two maps' changed copies, or null (nothing to write). */
+function picksInto(state, key, { config = {}, name = '', over = [], leaving = '', pin = null, noted = null, offers = null } = {}) {
   const st = state && typeof state === 'object' ? state : {}, out = {};
   const have = ofKey(st.sessionConfigs, key) || {}, next = { ...have }, named = word(ofKey(st.customNames, key));
   let moved = false;
@@ -205,7 +206,8 @@ function picksInto(state, key, { config = {}, name = '', over = [], leaving = ''
     if (k === 'account') { delete next.accountRan; Object.assign(next, ranMark(v, config.accountRan)); }   // (⑫)
     moved = true;
   }
-  if (config && config.tools && !have.tools) { next.tools = config.tools; moved = true; }   // (⑩)
+  if (config && config.tools && (!have.tools || over.includes('tools'))) { next.tools = config.tools; moved = true; }   // (⑩; over the saved ones by a person's own press alone, row B-604a)
+  const offered = offers ? offeredAfter(have.offered, offers) : null; if (offered) { if (offered.length) next.offered = offered; else delete next.offered; moved = true; }
   if (pin && word(pin.memberId) && !have.poolPin) { next.poolPin = { memberId: word(pin.memberId), at: Number(pin.at) || null, ...(word(pin.poolId) ? { poolId: word(pin.poolId) } : {}) }; moved = true; }   // row B-0848: a person's pin goes on with the window's own next conversation, in the settings where Session Properties keeps it
   if (moved) out.sessionConfigs = { ...(st.sessionConfigs || {}), [key]: next };
   if (word(name) && word(name) !== named && (!named || over.includes('name'))) out.customNames = { ...(st.customNames || {}), [key]: word(name) };
@@ -214,12 +216,17 @@ function picksInto(state, key, { config = {}, name = '', over = [], leaving = ''
 
 /** ⑪ AT A DOOR THAT TAKES THE WHOLE STATE, OR A PAGE'S CHANGES OF IT (src/routes/persistence.js): what of `next` may stand beside what is saved now. A mark is written by a person's page alone (`person`, the proof its
  *  socket has at a press), it stands only beside the mode it names, and it leaves only with that mode: a page from before the mark sends a conversation's settings back without it. ⑫'s is the hub's own: no page writes one, and one that stands
- *  leaves with the account it names. → `next`, or a copy with those settings put right */
+ *  leaves with the account it names. What is OFFERED with a conversation (row B-604a) is the hub's word too: none is written, changed or taken off here (src/server/start-ticks.js). → `next`, or a copy with those settings put right */
 function handsKept(cur, next, person) {
   const was = (cur && cur.sessionConfigs) || {}, now = (next && next.sessionConfigs) || {}; let out = null;
   if (was === now || typeof now !== 'object') return next;
-  for (const k of Object.keys(now)) {
-    const c = now[k], had = was[k]; if (!c || typeof c !== 'object' || c === had || !['permissionByHand', 'accountRan'].some((m) => c[m] || (had && had[m]))) continue;
+  for (const k of new Set([...Object.keys(was).filter((x) => (was[x] || {}).offered), ...Object.keys(now)])) {
+    const had = (was[k] || {}).offered, c = now[k]; if (c === was[k] || JSON.stringify(((c && typeof c === 'object' && c) || {}).offered) === JSON.stringify(had)) continue;
+    const { offered: _said, ...rest } = (c && typeof c === 'object' && c) || {}; (out ||= { ...now })[k] = { ...rest, ...(had ? { offered: had } : {}) };
+  }
+  const put = out || now;
+  for (const k of Object.keys(put)) {
+    const c = put[k], had = was[k]; if (!c || typeof c !== 'object' || c === had || !['permissionByHand', 'accountRan'].some((m) => c[m] || (had && had[m]))) continue;
     const held = byHandOf(had), mode = word(c.permission), hand = (person && byHandOf(c)) || (held && held === mode ? held : ''), ran = ranMark(c.account, ranAccountOf(had));
     if ((c.permissionByHand || '') === hand && (c.accountRan || '') === (ran.accountRan || '')) continue;
     const { permissionByHand: _gone, accountRan: _ran, ...rest } = c;
@@ -252,8 +259,8 @@ function placesKept(cur, next, serves) {
 //   moved    it is the going-on conversation's now, as its Task Groups and its grants are
 //   stays    it is no word about the conversation that goes on
 const SAVED_GOES = Object.freeze({ sessionConfigs: 'copied', customNames: 'copied', sessionModes: 'copied', starredSessions: 'moved', sessionGroups: 'moved', archivedSessions: 'stays', archivedFolders: 'stays', groupFolders: 'stays' });
-/** …and inside the settings: a power is one conversation's, as a grant is (the rest is how it runs: copied) */
-const SAVED_POWERS = Object.freeze(['groupManager']);
+/** …and inside the settings: a power is one conversation's, as a grant is, and so is one that is only offered to it (`offered`, row B-604a); the rest is how it runs: copied */
+const SAVED_POWERS = Object.freeze(['groupManager', 'offered']);
 /** …A SETTING THAT MEANS SOMETHING ONLY BESIDE ANOTHER ONE'S VALUE goes with that one, or not at all (主开发 r17336): `permissionByHand` (⑪) names the mode that was picked, and says of no other one that it was, and `accountRan` (⑫) the account nobody picked, `modelThere` (⑬) the model picked on another account. So it goes
  *  where the mode it names goes, in the place of whatever mark stood there alone; where the new one has a mode of its own the old one's mark stays, and so does one that no longer names the mode beside it */
 const SAVED_BESIDE = Object.freeze({ permissionByHand: 'permission', accountRan: 'account', modelThere: 'model' });

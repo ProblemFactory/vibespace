@@ -88,7 +88,8 @@ console.log('① PURE src/task-membership.js — the folder rule and the birth b
   // r15201: the raw fork flag stays set for life on a Codex or an ACP fork — whether the id is still its source's is the CALLER's answer
   const forked = { _birthBind: { groupId: 'T-1' }, backendSessionId: 'th-2', _forkRequested: true };
   ok(same(bv(forked, { forkPending: false }), { bind: true, groupId: 'T-1', groupIds: ['T-1'] }) && same(bv(forked, { forkPending: true }), { wait: true, why: 'fork-source-id' }) && same(bv(forked), { wait: true, why: 'fork-source-id' }), 'birthBindVerdict: a fork whose caller says «its own id by now» is bound, whatever the raw flag says; still on its source\'s, or not said ⇒ it waits');
-  ok(!!read('src/task-membership.js') && !/require\(|\bimport\b/.test(read('src/task-membership.js').replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, '')), 'task-membership.js imports nothing (PURE — the test-architecture PURE row)');
+  const asks = (f) => [...read(f).replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, '').matchAll(/require\(([^)]*)\)|\bimport\b/g)].map((m) => m[1] || m[0]);
+  ok(same(asks('src/task-membership.js'), ["'./start-ticks.js'"]) && !!read('src/start-ticks.js') && same(asks('src/start-ticks.js'), []), 'task-membership.js imports the rule of a start\'s ticks alone (row B-604a), and that one imports nothing (PURE — the test-architecture PURE rows)', [asks('src/task-membership.js'), asks('src/start-ticks.js')]);
 }
 
 const { TaskGroupManager } = require(path.join(ROOT, 'src/task-groups.js'));

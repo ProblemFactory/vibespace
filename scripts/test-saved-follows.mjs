@@ -160,7 +160,7 @@ say('— ③ WHO GETS LESS, OR NOTHING');
 
 say('— ④ A LIST THAT TAKES NOTHING NOW');
 {
-  const LIFT = 'function settlePicks() { if (carries.length) carriesNow(); const n = landPicks(); notesFollow(); return n; }', AFTER = 'function settlePicks() { const n = landPicks(); if (carries.length) carriesNow(); return n; }';
+  const LIFT = 'function settlePicks() { if (carries.length) carriesNow(); const n = landPicks(); notesFollow(); D().ticks?.settle(); return n; }', AFTER = 'function settlePicks() { const n = landPicks(); if (carries.length) carriesNow(); return n; }';
   /** the list is held as the new id comes; `then` = what happens before the hold lifts */
   const held = async (o = {}, meanwhile = null) => { const w = hub(o), r = await resume(w, B, { before: () => { w.held = true; } }), then = { at: w.at(B), line: w.lines[0] || '' }; if (meanwhile) await quiet(async () => meanwhile(w, r));
     w.held = false; await quiet(async () => w.ops.settlePicks()); await quiet(async () => { w.ops.settlePicks(); await tick(5); }); return { then, at: w.at(B), name: w.nameOf(key(B)), note: r.s && r.s._savedAtStart }; };

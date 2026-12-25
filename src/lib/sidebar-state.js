@@ -623,6 +623,7 @@ export function installSidebarState(SidebarClass) {
     if (config?.poolPin && typeof config.poolPin === 'object' && typeof config.poolPin.memberId === 'string' && config.poolPin.memberId) {
       clean.poolPin = { memberId: config.poolPin.memberId, at: Number(config.poolPin.at) || null, ...(typeof config.poolPin.poolId === 'string' && config.poolPin.poolId ? { poolId: config.poolPin.poolId } : {}) }; // poolId = the pool the pin was MADE on (a resume onto another pool carries no pin)
     }
+    if (Array.isArray(config?.offered) && config.offered.length) clean.offered = config.offered;   // row B-604a: what is offered with it is the hub's own word (it keeps that over any page's save); here it stays on this page's row meanwhile
     if ((this._sessionConfigs[stateKey]?.account || '') !== (clean.account || '')) (this._accountActs || (this._accountActs = new Map())).set(stateKey, this.accountActs(stateKey) + 1);
     if (Object.keys(clean).length) this._sessionConfigs[stateKey] = clean;
     else delete this._sessionConfigs[stateKey];

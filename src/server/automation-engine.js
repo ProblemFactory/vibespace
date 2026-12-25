@@ -1326,11 +1326,19 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
 
   /** a key's name from the store this engine holds in memory (no file read — the end record names the key that ended a conversation) */
   const keyNameOf = (id) => { const k = db && Array.isArray(db.keys) ? db.keys.find((x) => x && x.id === id) : null; return k && typeof k.name === 'string' ? k.name : null; };
+  /** row B-604a (src/server/start-ticks.js): HOW ONE CONVERSATION STANDS WITH A KEY, by the key's id → { given: it has a grant of its own, left: a grant to more than itself leaves it out } · null while the record is marked bad; and the key a grant's id is of, or null */
+  const keyStands = (id, cid) => {
+    if (db.bad) db = read();
+    if (db.bad) return null;
+    const its = db.grants.filter((g) => g.keyId === id && g.subject !== 'external');
+    return { given: its.some((g) => g.mode === 'always' && g.subject === `session:${cid}`), left: its.some((g) => ((A.useRowOf(g) || {}).except || []).some((p) => p && p.kind === 'conversation' && p.key === String(cid))) };
+  };
+  const keyOfGrant = (grantId) => { const g = db && !db.bad ? db.grants.find((x) => x.id === grantId) : null; return g ? g.keyId : null; };
   /** the store's hold (r3104 (a)): { code, why, file } while the record is marked bad, else null — for a road that reads the
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
   db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
-  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyOpened, mint, revoke, grant, ungrant, pruneEnded, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyStands, keyOfGrant, keyOpened, mint, revoke, grant, ungrant, pruneEnded, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };

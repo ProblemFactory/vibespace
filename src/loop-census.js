@@ -150,6 +150,7 @@ const OWNERS = Object.freeze([
       name('mode-args|hand-mode'),   // row B-4492 (主开发 r16952, lane bl-accounts): a stricter permission mode picked by hand over the instance's own arguments, the rule (PURE) and the one place that asks it at a start
       name('waits-as-typed'),   // row B-b79a (主开发 r17620, lane card-door-in-chat): what waits with a chat wrapper runs as it was typed — the one rule of every wrapper and the hub's press (PURE)
       name('session-sides'),   // row B-0848 (lane lg-providers): whose each fact kept about a session is, the window's or its conversation's (PURE: a table, asked by whoever changes what a window shows)
+      name('start-ticks'),   // row B-604a (lane lg-providers): what a person ticked in the New Session form for the conversation of that start: its rule (PURE) and the hub's half, which gives each once through the store that keeps it, or offers it
       name('window-standing'),   // row B-0848 (lane lg-providers): which conversation an open Claude terminal runs now, or nobody — its rule (PURE) and the hub's half (its looks at the program's own lock, the doors it answers at)
       name('chat-ring'),   // B-5a4d remainder: THE one trim of a claude chat's ring (PURE; its five writers: the stream parser, three appenders, the automatic resume's send)
       name('history-seam'),   // E1 (主开发 r7068): THE SEAM's RUN RULE — every cut of the history seam lands on a run start (PURE; the session store, the transcript service)

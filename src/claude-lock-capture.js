@@ -384,8 +384,8 @@ function begunSince(id, since) {
   const at = require('./usage-walker.js').uuid7Ms(id);
   return at === null || !(Number(since) > 0) ? null : at >= Number(since);
 }
-/** a restart goes on with what the start it names still owes its Task Groups: that start itself, its window's kind and its own times, or null (task-membership startCarried). `began` is by the clock that made the conversation's id, or its file */
-const firstStart = (session) => (session._birthBind && session._birthBind.start) || null;
+/** a restart goes on with what the start it names still owes its Task Groups, or of what was ticked for its conversation (row B-604a): that start itself, its window's kind and its own times, or null (task-membership startCarried). `began` is by the clock that made the conversation's id, or its file */
+const firstStart = (session) => (session._birthBind && session._birthBind.start) || (session._ticked && session._ticked.start) || null;
 /** WHAT IS KEPT OF THE CONVERSATION THIS WINDOW SHOWS where it is not known to be its start's own (row B-16eb; the record's `begunNot`: task-membership begunNotKept) → { is: 'older' | 'cannot', … },
  *  or null. A window opened as a resume began none of what it was opened with: known by the create, asked of nobody (what it shows after that, a cleared chat's next one, is its own as before). So is a start with a flag of the program's own that brings one back, typed into its extra arguments (`why: 'typed'`): its id is null until the window shows one, and that first one is meant (conversation-ops writes it in) */
 const begunNotOf = (session) => { const n = session && session._begunNot; if (!n || n.id === null) return n || null; const cid = addressableId(session); return cid && n.id === cid ? n : null; };

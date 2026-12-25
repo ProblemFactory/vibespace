@@ -1818,7 +1818,7 @@ await section('§A2 (record 4332\'s follow — also cured): A FORK\'s REFUSED CR
     for (const k of ['createSession', '_windowPending', '_placeCarried', '_reopenWin', '_reopenedAs', '_attachInRow', '_closeSecondView', '_markResume', '_closeFenced', '_fenceSays', '_winIs', '_pendingResumeWin']) if (proto[k]) W.app[k] = proto[k].bind(W.app);
     W.app.ws.request = (msg, h) => { req = msg; answer = h; return () => {}; };
     W.app.sidebar.getSessionConfig = () => ({}); W.app.sidebar._getSessionTasks = () => [];
-    W.app.createSession({ cwd: CWD(4), name: 'Fork of ' + NAMES[4], resumeId: CID(4), backendSessionId: CID(4), backend: 'codex', mode: 'chat', fork: true, forkTitle: 'Fork of ' + NAMES[4] });
+    W.app.createSession({ cwd: CWD(4), name: 'Fork of ' + NAMES[4], resumeId: CID(4), backendSessionId: CID(4), backend: 'codex', mode: 'chat', fork: true });
     const E = [...W.wins.values()].find((w) => w.type === 'chat');
     if (answer && req) answer({ type: 'error', reqId: req.reqId, message: 'Fork failed: the store made no conversation' });
     return { E, viewed, req };

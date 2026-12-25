@@ -5,10 +5,8 @@
 //   ① the PURE plan (src/lib/fork-groups.js): two groups ⇒ spawned into the
 //      first, the second named beside it; none ⇒ no taskId; archived /
 //      duplicate / malformed ids dropped.
-//   ② the PURE verdict of what a page keeps for a conversation by its id (the
-//      New Session form's ticks): a fork waits PAST its source's id (the live
-//      row carries the parent's id until the harness announces the fork's
-//      own); a new conversation's is written on the first id.
+//   ② went with row B-604a: a page keeps nothing for a conversation by its id
+//      any more (the hub owes a start's ticks: scripts/test-start-ticks.mjs).
 //   ③ DRIVEN: the REAL `_doForkSession` body (extracted from
 //      src/lib/session-lifecycle.js, its imports injected) run for the card
 //      fork, the terminal-mode fork (forkSession's non-chat branch) and a
@@ -101,13 +99,13 @@ const ok = (cond, name, detail = '') => { if (typeof cond !== 'boolean') throw n
 
 const FG_PATH = path.join(REPO, 'src/lib/fork-groups.js');
 const FG = await import(pathToFileURL(FG_PATH).href);
-const { forkGroupPlan, pendingBindVerdict } = FG;
+const { forkGroupPlan } = FG;
 
 const PARENT = fixtureSid('f0a1');
 const FORK = fixtureSid('f0a2');
 const G = (id, extra = {}) => ({ id, name: `Group ${id}`, sessions: [`claude:${PARENT}`], ...extra });
 
-console.log('① forkGroupPlan');
+console.log('① which groups a fork is spawned into');
 {
   const p = forkGroupPlan([G('T-alice'), G('T-bob')]);
   ok(p.taskId === 'T-alice' && JSON.stringify(p.joinIds) === '["T-bob"]', 'source in two groups ⇒ spawned into the first, the second named with the same create', JSON.stringify(p));
@@ -120,21 +118,7 @@ console.log('① forkGroupPlan');
   ok(d.taskId === 'T-x' && JSON.stringify(d.joinIds) === '["T-y"]', 'duplicates / malformed / null dropped; bare ids accepted', JSON.stringify(d));
 }
 
-console.log('② pendingBindVerdict (what a page keeps for a conversation by its id: the New Session form\'s ticks)');
-{
-  const e = { notId: PARENT };
-  const w = pendingBindVerdict(e, { id: 'w1', backend: 'claude', backendSessionId: PARENT });
-  ok(gateOf(w.wait) && w.why === 'fork-source-id', 'the live row still carries the PARENT id ⇒ wait (written now, it would be the parent\'s)', JSON.stringify(w));
-  ok(gateOf(pendingBindVerdict(e, undefined).wait) && verdictOf(pendingBindVerdict(e, { id: 'w1' }).wait), 'not listed / no id yet ⇒ wait');
-  const b = pendingBindVerdict(e, { id: 'w1', backend: 'claude', backendSessionId: FORK });
-  ok(!b.wait && b.sessionKey === `claude:${FORK}`, 'the fork\'s own id appears ⇒ its key', JSON.stringify(b));
-  const cx = pendingBindVerdict(e, { id: 'w2', backend: 'codex', backendSessionId: FORK });
-  ok(!cx.wait && cx.sessionKey === `codex:${FORK}`, 'the key names the live row\'s backend (codex fork)');
-  ok(!pendingBindVerdict({ notId: null }, { id: 'w3', backend: 'claude', claudeSessionId: FORK }).wait, 'a new conversation\'s entry is written on the FIRST id');
-  const gone = pendingBindVerdict({ ...e, seen: true }, undefined);
-  ok(gone.drop === true && gone.why === 'gone', 'an entry LISTED once and now gone from the live list (it died before its own id) ⇒ dropped at once', JSON.stringify(gone));
-  ok(pendingBindVerdict(e, undefined).why === 'not-listed' && !pendingBindVerdict(e, undefined).drop, 'never listed yet (created ⇢ first broadcast) ⇒ still waits');
-}
+
 
 // ── source extraction: a method body by brace depth (strings in these bodies
 // are balanced; the same reader test-codex-effort-meta uses) ──

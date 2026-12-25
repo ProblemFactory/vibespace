@@ -22,6 +22,9 @@
  *  · A PERSON'S VIEW: the route answers the owner's cookie only — an agent's (or a job's, or a key's) bearer is refused
  *    `human_only` by THE person verdict (src/routes/vault.js personVerdict), names and purposes only, never a value.
  *
+ * WHAT ITS START STILL OWES IT stands over those answers (row B-604a): what a person ticked in the form and is not given yet, or is only offered (`ticks`: src/server/start-ticks.js). The view carries it (`ticked`), and a
+ * person's Give or No on one of them is the one act of this route: POST /api/may-use/ticked { key, webuiId?, kind, id, act }.
+ *
  * create({...}) → { factsOf(key, {webuiId}), viewFor(key, {webuiId}), mount(app) }; GET /api/may-use?key=<sessionKey>[&webuiId=]
  */
 const M = require('../may-use-model.js');
@@ -60,6 +63,7 @@ function create({
   groupName = (g) => (g && (g.title || g.name)) || str(g && g.id), noAgentOf = () => false, browserKeyOf = () => '', grants = null,
   doors = {}, log = () => { }, lineageOf = null,   // lane lg-group-parents: the Task Group store's ONE lineage reader (ids → ancestors)
   groupTitleOf = () => null,   // row B-0848: a Task Group's title by its id (rowName)
+  ticks = null,   // row B-604a: the payer of what was ticked (src/server/start-ticks.js): shown, act
   signInNoticeOf = harnessSignInNotice,   // B-5b8a: backend → can its conversations meet the sign-in notice here (the harness's own declaration)
 } = {}) {
   /** A live session for this key (its webui id when the page gave it, else the one whose status key it is). */
@@ -179,6 +183,21 @@ function create({
     const at = accounts.find((a) => `account:${a.id}` === id), hit = at ? { name: at.label } : answers.find((a) => M.placeOf(a).id === id || (a.door === 'browser-login' && a.detail && `${a.detail.origin}#${a.detail.user}` === res));
     const name = str(hit && hit.name); return { kind: word, name: !name || id.endsWith(name) || (hit.detail || {}).keyId === name ? '' : name.slice(0, 200) };
   }
+  /** what was ticked for it and is not given: { ticked: { owed, offered, unread? } }, or nothing to say. By its live window, and by its own settings where it has an id */
+  function tickedOf(f) {
+    if (!ticks) return {};
+    const t = ticks.shown({ s: f.webuiId ? activeSessions.get(f.webuiId) || null : null, key: f.cid ? `${f.backend}:${f.cid}` : '' });
+    return t.owed.length || t.offered.length || t.unread ? { ticked: t } : {};
+  }
+  /** A PERSON'S PRESS on one of them → { ok, ticked? } | a refusal by name (`status`: the route's own) */
+  async function pressTicked({ key, webuiId = '', kind, id, act } = {}) {
+    const no = (status, code, error) => ({ ok: false, status, code, error });
+    if (!ticks) return no(503, 'not_ready', 'the server is still starting; try again in a moment');
+    if (![key, kind, id, act].every((v) => typeof v === 'string' && v && v.length <= 300) || typeof webuiId !== 'string') return no(400, 'bad_request', 'which conversation, and which of what was ticked for it?');
+    const fr = await factsOf(key, { webuiId }); if (!fr.ok) return { ...fr, status: fr.code === 'not_found' ? 404 : 409 };
+    const f = fr.facts, r = await ticks.act({ id: f.webuiId || '', s: f.webuiId ? activeSessions.get(f.webuiId) || null : null, key: f.cid ? `${f.backend}:${f.cid}` : '', cid: f.cid, kind, tid: id, act });
+    return r.ok ? { ok: true, ticked: { owed: [], offered: [], ...tickedOf(f).ticked } } : { ...r, status: r.code === 'bad_request' ? 400 : 409 };
+  }
   async function viewFor(key, opts = {}) {
     const fr = await factsOf(key, opts);
     if (!fr.ok) return fr;
@@ -188,7 +207,7 @@ function create({
     // the loop's hold = the facts' own lookup (a sweep's wait is the sessions route's, not this answer's) + every part
     const total = ms(t0) + (fr.ms || 0);
     if (total > BUDGET_MS) log(`[may-use] ${key}: the answer held the loop ${total.toFixed(1)} ms (budget ${BUDGET_MS}) — ${Object.entries(parts).map(([k, v]) => `${k} ${v.ms.toFixed(1)}`).join(', ')}`);
-    return { ok: true, view, ms: { total, facts: fr.ms == null ? null : Math.round(fr.ms * 10) / 10, swept: fr.swept, parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, Math.round(v.ms * 10) / 10])) } };
+    return { ok: true, view, ...tickedOf(fr.facts), ms: { total, facts: fr.ms == null ? null : Math.round(fr.ms * 10) / 10, swept: fr.swept, parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, Math.round(v.ms * 10) / 10])) } };
   }
   function mount(app, { personVerdict }) {
     app.get('/api/may-use', async (req, res) => {
@@ -200,8 +219,14 @@ function create({
         res.json(r);
       } catch (e) { log(`[may-use] failed: ${e && e.message}`); res.status(500).json({ ok: false, code: 'failed', error: 'what it may use could not be read — try again' }); }
     });
+    app.post('/api/may-use/ticked', async (req, res) => {
+      const pv = personVerdict(req);
+      if (!pv.ok) return res.status(403).json({ ok: false, code: pv.code, error: pv.code === 'human_only' ? 'only a person gives a conversation what was ticked for it, or lets it go' : 'this answers this instance\'s own page only' });
+      try { const { status = 200, ...r } = await pressTicked(req.body || {}); res.status(status).json(r); }
+      catch (e) { log(`[may-use] a press on what was ticked failed: ${(e && e.code) || 'an error'}`); res.status(500).json({ ok: false, code: 'failed', error: 'that could not be done; try again' }); }
+    });
   }
-  return { factsOf, answersOf, rowName, viewFor, mount };
+  return { factsOf, answersOf, rowName, viewFor, pressTicked, mount };
 }
 
 module.exports = { create, BUDGET_MS };

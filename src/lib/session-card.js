@@ -282,6 +282,7 @@ function renderDetailGroups(container, sessionRef, clickToCopy, state) {
  * @param {function} opts.onRename - callback(session, originalName) for rename
  * @param {object|null} opts.startLine - row B-16eb: { kind, text, tip?, add? }, how the conversation's start stands in the group it is drawn under; opts.onStartAdd: that press
  * @param {object|null} opts.standLine - row B-0848: the same shape: a terminal whose program went on, the conversation it runs or the one it left (window-standing-view.js rowWords); opts.onStandPress: its press
+ * @param {object|null} opts.ticksLine - row B-604a: the same shape: what was ticked at its start and is not given (start-ticks-ui.js offeredLine); opts.onTicksPress: its press
  * @returns {HTMLElement}
  */
 /** r11177 K1: the conversation's row as the list holds it NOW (a card's `s` is the row of its last render) */
@@ -295,7 +296,7 @@ function heldAccountOfRow(app, s) {
   return accountBound(be) && !s.host ? keptAccountOf(app?.sidebar?._allSessions, be, s.backendSessionId || s.sessionId) : undefined;
 }
 
-export function renderSessionCard(s, { state, app, settings, expandedCardId, onExpandToggle, onRename, showCwd, startLine = null, onStartAdd = null, standLine = null, onStandPress = null }) {
+export function renderSessionCard(s, { state, app, settings, expandedCardId, onExpandToggle, onRename, showCwd, startLine = null, onStartAdd = null, standLine = null, onStandPress = null, ticksLine = null, onTicksPress = null }) {
   const card = document.createElement('div'); card.className = 'session-item-card';
   card._sessionId = s.sessionId; // Store for highlight lookup
   card._forkName = s.early?.fork ? `webui:${s.webuiId}` : null;   // row B-34bd: what Locate looks for on a waiting fork's card
@@ -398,7 +399,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   </div>`;
   const row = card.querySelector('.session-card-row');
   // row B-16eb: HOW ITS START IN THE GROUP IT IS DRAWN UNDER STANDS (sidebar-tasks _startLineOf) — one line; where it was not added, the one press that adds it
-  for (const [says, press] of [[startLine, onStartAdd], [standLine, onStandPress]]) if (says) {
+  for (const [says, press] of [[startLine, onStartAdd], [standLine, onStandPress], [ticksLine, onTicksPress]]) if (says) {
     const line = document.createElement('div'), words = document.createElement('span');
     line.className = 'session-card-sub session-card-start'; line.dataset.start = says.kind;
     words.className = 'session-card-start-words'; words.textContent = says.text; if (says.tip) words.dataset.tip = says.tip;

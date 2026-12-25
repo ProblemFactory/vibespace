@@ -1824,8 +1824,9 @@ class App {
       // lane new-session-layout-v3-build: WHAT CREATE SENDS is PURE (new-session-model createPlan — the v2 payload, meaning
       // unchanged): the header's Terminal = a login shell (openShellTerminal handles host + defaults); Agent = the harness,
       // in its own terminal UI when the fold's tick says so (mode terminal — ws-create's pty-wrapper road), else the chat.
-      // The groups (several, in the order picked), the 「可用工具」 pick, the accounts ticked for THIS conversation (written
-      // once its id exists — _nsCreated / _nsGrantPending); an empty name is the folder's own.
+      // The groups (several, in the order picked), the 「可用工具」 pick, the channel accounts and automation keys ticked for THIS
+      // conversation (`ticked`, their ids alone: the hub gives them once it knows that the conversation began there, row B-604a); an
+      // empty name is the folder's own.
       const val = (id) => document.getElementById(id)?.value;
       const plan = createPlan({
         noAgent: terminalOnly(backend), backend, hostId, cwd, tui: !!document.getElementById('input-tui')?.checked,
@@ -1852,10 +1853,9 @@ class App {
         : rowsOf === 'unread' ? t('This account’s models could not be read — reading them again; press Create again in a moment') : t('This account’s models are still being read — press Create again in a moment'), { type: 'error' }); return; }
       // q-053 §3: the account's provider serves no model — the row says so with its door; Create says it too, never spawns
       if (document.querySelector('#row-model .ns-models-none:not(.hidden)')) { showToast(t('This account’s provider has no models — set them up first'), { type: 'error' }); return; }
-      const channels = this._nsChannelTicks?.() || [];
-      const keys = this._nsKeyTicks?.() || [];   // r5746 unit two: the ticked automation keys — granted once its id exists
+      const ticked = { channels: (this._nsChannelTicks?.() || []).map((a) => a.id), keys: (this._nsKeyTicks?.() || []).map((k) => k.id) };   // (sent with none ticked too: the hub then keeps the tools' pick itself, and knows this page for one that writes nothing later)
       const named = this._nsNamedThere?.(); if (named) plan.payload.defaultTold = named;   // …as it reads now: the start runs on the login the line names, or is refused by name
-      this.createSession({ ...plan.payload, onCreateResult: (ok, msg) => { if (ok) this._nsCreated?.(msg, { channels, keys }); }, openAt });
+      this.createSession({ ...plan.payload, ticked, openAt });
       this.hideDialogs();
     });
 
@@ -3251,25 +3251,9 @@ class App {
         match = byKey.get(specKey) || null;
       }
       if (!match) continue;
-      // Persist a fork's chosen title as a custom name once its NEW backend id
-      // is adopted (after the first turn) — before that, match.backendSessionId
-      // is still the parent's, and renaming then would clobber the parent.
-      const pendingFork = this._pendingForkTitles?.get(session.sessionId);
-      if (pendingFork && match.backendSessionId && match.backendSessionId !== pendingFork.parentId) {
-        this.sidebar.setCustomName?.(match.sessionKey || getSessionKey(match), pendingFork.name);
-        this._pendingForkTitles.delete(session.sessionId);
-      }
-      // A user-typed New Session name becomes the custom name once the backend
-      // id exists (before that there is no stable key to attach it to). A
-      // manual rename in the meantime wins — don't clobber it.
-      this._nsGrantPending?.(session.sessionId); // lane new-session-form: the ticked accounts' access rows + the tools pick, once the session's own id exists
-      const pendingName = this._pendingCreateNames?.get(session.sessionId);
-      if (pendingName && match.backendSessionId) {
-        if (!this.sidebar.getCustomName?.(match)) {
-          this.sidebar.setCustomName?.(match.sessionKey || getSessionKey(match), pendingName);
-        }
-        this._pendingCreateNames.delete(session.sessionId);
-      }
+      // What a start states for the conversation it begins (its name, a fork's title, the tools, what was ticked for it) is THE HUB's to
+      // keep, once that conversation has an id of its own (rows B-4480, B-604a): this page keeps no list of its own and writes none of it
+      // later. An older conversation that a person brought back in the window got them.
       this.wm.setTitleMeta(winId, this._buildTitleMeta(match));
       this.wm.setAuthBadge?.(winId, match.auth || null); // billing key in the title bar
       // Mobile has no window title bars → no badge; the chat status bar hosts

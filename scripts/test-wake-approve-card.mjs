@@ -651,11 +651,13 @@ const GRAIN_PRIMITIVE = /CG\.(setGrainRows|removeRule|setLevel)\(|filtersOf\(ix\
 const ENGINE_ROADS = {   // the enclosing function → why it may call a grain writer without the gate (it is never a route)
   agentWatch: 'the agent\'s own road: next-turn only — a wake returns fileWatchRequest (its ASK) before this write; the user\'s row is never replaced',
   agentUnwatch: 'a removal of the agent\'s OWN row — never another\'s, never a wake it did not ask for',
+  giveAccount: 'what a person ticked in the New Session form (row B-604a): one account, for that one conversation, at the form\'s own level (never a wake), where it has none; the payer (src/server/start-ticks.js) and its door are a person\'s alone',
   decideRequest: 'THE decision: behind the decide route\'s person verdict (⑤)', decideWatchRequest: 'THE decision: behind the decide route\'s person verdict (⑤)', decideOpenWatch: 'THE decision\'s body (lane bl-msg B-ae13 cure: decideWatchRequest releases its mark around it) — its write, and the take-back when the request ended withdrawn',
   setAccess: 'a route\'s writer (the gate is the route\'s)', setWatchers: 'a route\'s writer (the gate is the route\'s)', setAssignment: 'a route\'s writer (the gate is the route\'s)', setScopeAssignment: 'a route\'s writer (the gate is the route\'s)',
 };
 /** writers a route may call without the gate — each answers to its own road */
-const ROUTE_EXEMPT = { decideRequest: 'the decide route — its own person verdict, pinned in ⑤', agentWatch: 'the agent\'s own watch (next-turn; a wake is an ASK the owner approves)', agentUnwatch: 'the agent\'s own row removed' };
+const ROUTE_EXEMPT = { decideRequest: 'the decide route — its own person verdict, pinned in ⑤', agentWatch: 'the agent\'s own watch (next-turn; a wake is an ASK the owner approves)', agentUnwatch: 'the agent\'s own row removed',
+  giveAccount: 'what a person ticked for a conversation in the New Session form (row B-604a): it writes no level that wakes, so there is no wake to ask a person for; the form\'s create and the press POST /api/may-use/ticked are a person\'s alone (scripts/test-start-ticks.mjs)' };
 /** routes whose AUTHORITY is another door: that door must carry the gate */
 const AUTHORITY_DOORS = { 'POST /api/channels/webhook/:slug/pair': { door: 'POST /api/channels/webhook/paths/:slug/pair-code', alsoAsks: 'heldAtCompletion', why: 'the pairing\'s completion (cookie-free) writes the caller the owner\'s code was minted for — the code is its authority; r6: it asks the path AS IT IS at completion too (a code a person did not mint is refused on a held path)' } };
 /** names a writer shares with another engine (an exit's setAccess, an automation key's setReach): counted on a channels engine only */

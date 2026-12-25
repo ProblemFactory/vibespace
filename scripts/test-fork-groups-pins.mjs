@@ -56,8 +56,7 @@ console.log('④ WIRING + census');
     'the ws create message carries `taskId` (+ the form\'s `taskIds`) and ws-create turns it into `_initialGroupId` — the same id shape, judged in src/new-session-spec.js (the task context from the first turn — no spawn ENV carries it)');
   ok(!/VIBESPACE_TASK_ID/.test(fs.readFileSync(FG_PATH, 'utf8').replace(/VIBESPACE_TASK_ID[\s/]+has had no producer/, '')) && !/spawns VIBESPACE_TASK_ID/.test(lifeSrc),
     'no text claims a VIBESPACE_TASK_ID spawn env (its producer left in the Task refactor P2)');
-  ok(/import \{ pendingBindVerdict \} from '\.\/fork-groups\.js';/.test(rd('src/lib/new-session-form.js'))
-    && /import \{ forkGroupPlan \} from '\.\/fork-groups\.js';/.test(lifeSrc), 'both consumers import the ONE pure module');
+  ok(/import \{ forkGroupPlan \} from '\.\/fork-groups\.js';/.test(lifeSrc), 'its consumer imports the ONE pure module');
   ok(!/^import|require\(/m.test(fs.readFileSync(FG_PATH, 'utf8')), 'fork-groups.js imports nothing (PURE)');
   ok(/if \(back\) \{\n[\s\S]{0,360}this\._notify\(id\);/.test(rd('src/task-groups.js')),   // lane task-group-fanout: it names the group (the delta's)
     'multi-client: a bind goes through the store\'s bind(), which notifies (tasks-updated broadcast) — nothing new needed');

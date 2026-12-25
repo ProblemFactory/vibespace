@@ -3748,6 +3748,15 @@ html[data-sidecol] #global-toasts > .global-toast { max-width: min(560px, calc(v
 .mu-section .mu-line b { font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
 .mu-section .mu-line, .mu-section .mu-more, .mu-section .mu-none { overflow-wrap: anywhere; }
 .mu-section .ns-pv-sub { min-width: 0; }
+/* row B-604a — what was ticked at its start and is not given: a sentence and its presses, the presses under it where both do not fit */
+.mu-ticks { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mu-tick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; font-size: 11.5px; line-height: 1.5; color: var(--text); }
+.mu-tick-words { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.mu-tick-btn { font: inherit; max-width: 100%; padding: 1px 8px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: transparent; color: var(--accent); cursor: pointer; overflow-wrap: anywhere; text-align: start; }
+.mu-tick-btn.secondary { border-color: var(--border); color: var(--text-secondary); }
+.mu-tick-btn:hover { background: var(--bg-hover); }
+.mu-tick-btn:disabled { opacity: .5; cursor: default; }
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .mu-tick { font-size: 13px; } .mu-tick-btn { min-height: 44px; padding: 0 12px; } }
 .ns-res-body .ns-pv-subrow select { width: 100%; }
 /* the group picker as a BOTTOM SHEET on the phone (full-width rows under the thumb, ✓, 完成 — not a 220 px popover) */
 .ns-tg-scrim { position: fixed; inset: 0; background: rgba(0,0,0,.38); z-index: 99999; }

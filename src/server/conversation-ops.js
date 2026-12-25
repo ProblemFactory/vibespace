@@ -52,6 +52,7 @@ const { liveForkPending, waitingForkOf, addressableId, begunSince, begunIdOf, be
 const { runValuesOf, keptRunValues, leftPicksOf, paidBy, savedByHub, savedMoved, savedPicksOf } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 const { wentOnIn } = require('../window-conversation.js'); // row B-8c35: the conversation a window's program runs, where it is another than the window holds
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
+const TICKS = require('../start-ticks.js'); // PURE (row B-604a): what a person ticked for the conversation of a start; its payer is `D().ticks` (src/server/start-ticks.js, provided where the two stores stand)
 /** An error in a journal line: its CODE, else its class NAME, else «error» — never its message (a store's error names its file). Bound to a name before the line is written: a caught error handed on inside a journal call counts as printed (test-journal-names, r14812). */
 const errWord = (e) => (e && (e.code || e.name)) || 'error';
 const LEFT_FOLLOWED = new WeakMap();   // row B-34bd: live session → the name its terminal's earlier thread's marks were carried on to (settleTakenOut: once a name)
@@ -417,7 +418,7 @@ function opsOver(getDeps) {
    *  fields only — by the store's one writer (`savePicks`). A list that cannot be read or written now leaves them owed (kept in the
    *  session's record: a restart asks again); a hand change it could not take lands with them, over the pick before. What a run that ENDED
    *  still owes (`noteRun`) lands first: a later run's own change goes over it. The record says «landed» once the list is on disk. */
-  function settlePicks() { if (carries.length) carriesNow(); const n = landPicks(); notesFollow(); return n; }   // (row B-ea64: what is still to be carried goes in before what its new id owes, each after what its old one does: savedGoesOn)
+  function settlePicks() { if (carries.length) carriesNow(); const n = landPicks(); notesFollow(); D().ticks?.settle(); return n; }   // (row B-604a: what was ticked for it, last · row B-ea64: what is still to be carried goes in before what its new id owes, each after what its old one does: savedGoesOn)
   /** `only` = that one conversation's, by its key; `to` = the carry this comes before (savedGoesOn) → {s, at, owed?, effort?}: a run begun after that change (`at`) says nothing of what is carried, and a window that went on
    *  once more since pays what it owed as it did, `owed`, with the effort it ran at. What is left out is owed still: the window's own lands with its last carry, another run's behind them all */
   function landPicks(only = null, to = null) {
@@ -987,8 +988,8 @@ function opsOver(getDeps) {
   const groupWaits = (id, s) => { try { return !!s._birthBind || putEarly(id); } catch { return !!s._birthBind; } };
   /** …the second of the two alone: somebody put the window in a group before it showed an id (a restart carries no such entry on) */
   const putEarly = (id) => !!(D().tasks && D().tasks.earlyKeys?.().has(`webui:${id}`));
-  /** …or a pick the start stated (row B-4480) */
-  const waited = (id, s) => PICKS.asksWhose(s) || groupWaits(id, s);
+  /** …or a pick the start stated (row B-4480), or what was ticked for its conversation (row B-604a) */
+  const waited = (id, s) => PICKS.asksWhose(s) || TICKS.owes(s) || groupWaits(id, s);
   /** DID THIS WINDOW'S START BEGIN THE CONVERSATION IT SHOWS (round 572), where begunIdOf cannot tell: asked where the facts live, one ask at a time for an id. A paired machine's own agent says it for a
    *  terminal there, the transcript for an id its lock told. FOUR OUTCOMES (row B-16eb, 主开发 r16470 S3), each heard by the birth pass:
    *    its own           kept with the record (`begunId`), so a restart knows it
@@ -1014,7 +1015,7 @@ function opsOver(getDeps) {
       if (own === null && kind === null) {
         ask.tries++; ask.again = ask.at + BEGUN_AGAIN_MS;
         if (!ask.said) {   // (each clause where it is so: a window may wait for its name alone, and no key opened it; 主开发 r16791)
-          const picks = PICKS.droppedOf(s, 'nothing'), till = [waits && 'the Task Groups it was started in, or put in before it showed its id, count it meanwhile', picks.length > 0 && `what was stated for this window (${picks.join(', ')}) is not saved until it is`, s._startedByKey !== false && 'a key that opened it, if one did, does not reach it until it is'].filter(Boolean);
+          const picks = PICKS.droppedOf(s, 'nothing'), till = [waits && 'the Task Groups it was started in, or put in before it showed its id, count it meanwhile', picks.length > 0 && `what was stated for this window (${picks.join(', ')}) is not saved until it is`, TICKS.owes(s) && `what was ticked for it (${TICKS.countsOf(s._ticked.rows)}) is not given until it is`, s._startedByKey !== false && 'a key that opened it, if one did, does not reach it until it is'].filter(Boolean);
           ask.said = true; console.warn(`[conversations] ${id}: whether its conversation began in it is not known now${till.length ? `; ${till.join(', and ')}` : ''}`);
         }
         if (waited(id, s)) later(id, s, ask);
@@ -1084,6 +1085,7 @@ function opsOver(getDeps) {
   }
   /** …and what its start still owes it goes to it before that, as of a run that ended (a branch's mode and what narrows its tools, where the list took nothing yet or whose conversation it is was still asked): the window owes the next one what its start gave, anew */
   function owedLeft(id, s, cid, { all = false } = {}) {   // `all`: the first one of a window that a Restart began and that never took it has all its create stated (window-standing owedGoes)
+    D().ticks?.wentOn(id, s, cid);
     const p = s._picks || {}; if (!all && !p.permission && !p.tools && !Array.isArray(p.over)) return;   // (its account and the name its start gave: savePicksLeft)
     const note = noteOwed(D().activeSessions, `${id}|${cid}|start`, s); if (!note) return;
     const lands = PICKS.landingOf(note, PICKS.paysOf(note, note.whose)); if (lands && lands.config.permission) s._savedAtStart = savedByHub(s._savedAtStart, cid, { permission: lands.config.permission });   // (…written by the hub, no pick made since this run began, whenever it lands: its program may come back to it, and a Restart compares then. This window shows no id now, so the landing does not find it: noteSaved)
@@ -1647,8 +1649,17 @@ function noteRun(activeSessions, id, session, { stands = null } = {}) {   // sta
   if (!runs) endedRuns.set(activeSessions, runs = new Map());
   runs.delete(id); const as = require('../window-standing.js').startAsNow(session); runs.set(id, as ? { ...v, startAs: as } : v);
   if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value);
+  noteTicks(id, session, stands);
   noteOwed(activeSessions, id, session, { stands });
 }
+/** …AND WHAT WAS TICKED FOR ITS CONVERSATION AND IS NOT GIVEN YET (row B-604a): offered with it. `stands`: as noteOwed's. A run that a start of the hub finds dead is asked the same (src/server/boot-restore.js owedByDead) */
+function noteTicks(id, session, stands = null) { try { shared.ticks?.ended(id, session, { shows: heldAs(session), stands }); } catch (e) { const cause = errWord(e); console.warn(`[ticks] ${id}: what was ticked for it was not offered with its conversation: ${cause}`); } }
+/** …and where a window goes on with another conversation before it was given (a paired machine's terminal that opened a new program: src/server/boot-restore.js letGoThread) */
+function ticksLeft(id, session, cid) { try { shared.ticks?.wentOn(id, session, cid); } catch (e) { const cause = errWord(e); console.warn(`[ticks] ${id}: what was ticked for the conversation it left was not offered with it: ${cause}`); } }
+/** …what a restart goes on with of what the run it names still owed (`owes`: that run's note, or its kept record's; task-membership startCarried): its groups, and of the ticks those that stand offered still → the same, or null: nothing */
+function stillOwed(key, owes) { const { ticked = null, ...rest } = owes || {}, on = (ticked && shared.ticks && shared.ticks.goesOn(key, ticked)) || null; return rest.mark || on ? { ...rest, ...(on ? { ticked: on } : {}) } : null; }
+/** …and a create's own ticks, judged once as it is heard (PURE askedOf): `ws._personPage`, the proof its socket has, for a grant is a person's → { ok, said, rows } | a refusal by name */
+const ticksAsked = (raw, ws) => TICKS.askedOf(raw, { person: !!ws && ws._personPage === true, nameOf: (kind, id) => (shared.ticks ? shared.ticks.nameOf(kind, id) : '') });
 /** A TERMINAL THAT IS NOBODY (row B-0848) owes what its start gave to the conversation it held, until that one is proven left: it is read as the terminal of that one, whose beginning is judged as ever. One that a Restart began owes it to
  *  its first, proven begun there and not taken yet (`_outOwed`: what a person left the one before out of waits to be written for it) */
 const heldAs = (s) => {
@@ -1724,6 +1735,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, typedRun, noteRun, noteOwed, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, keyOpened,
+  OPEN_REASON, OPEN_TIMEOUT_MS, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, stillOwed, ticksAsked, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, keyOpened,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

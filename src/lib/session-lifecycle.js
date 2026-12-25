@@ -142,7 +142,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null, ranBefore = null }) {
+  createSession({ cwd, name, ticked = null, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null, ranBefore = null }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -318,6 +318,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       // terminal path; the serve's port never reaches this browser.
       opencodePty: opencodePty || undefined,
       purpose: purpose === SIGN_IN ? SIGN_IN : undefined, // lane door-day-one-landing: a sign-in terminal — not a session row
+      ticked: (!resumeId && ticked) || undefined, // row B-604a: the channel accounts and automation keys a person ticked in the form ({ channels, keys }: ids), given by the hub to the conversation this start begins
       startsOver: (!resumeId && startsOver) || undefined, // row B-0848: Restart of a terminal that is nobody: a new conversation, started as window <id> was (the hub lays what that create was asked with)
       ranBefore: (!resumeId && startsOver && ranBefore) || undefined, // …and what this page saw it run: the new one is left out wherever one of those was, also where the hub was started again since
     };
@@ -702,22 +703,10 @@ export function installSessionLifecycle(App, ctx = {}) {
           mode: sessionMode,
         };
         if (this.layoutManager.noteOwnRecipe) this.layoutManager.noteOwnRecipe(winInfo.id); else this.layoutManager.scheduleAutoSave(); // re-broadcast with openSpec — owed until a save carries it (r3)
-        // Persist a fork's chosen title as a custom name once the fork's NEW
-        // backend id is adopted (after its first turn). Keyed by webui id; the
-        // parent id is remembered so we don't rename the parent before divergence.
-        if (forkTitle && resumeId) {
-          (this._pendingForkTitles ??= new Map()).set(msg.sessionId, { name: forkTitle, parentId: backendSessionId || resumeId });
-        }
-        // Same for a USER-TYPED name on a brand-new session (New Session dialog):
-        // the window title carried it, but the sidebar names sessions from the
-        // first user message unless a CUSTOM NAME exists — so the typed name
-        // silently lost to the first message once the transcript appeared.
-        // Persist it as the custom name when the backend id is adopted.
-        else if (name && name.trim() && !resumeId && msg.nameFilled !== true && !terminalOnly(backend) && !ephemeral) {   // (`nameFilled`: an older conversation, brought back by a typed flag; row B-eccc)
-          (this._pendingCreateNames ??= new Map()).set(msg.sessionId, name.trim());
-        }
         // The groups it was started in are THE HUB's to add (row B-16eb): it knows when the conversation's own id is known, and whether
         // that conversation began in this window. This page kept a list of its own and added by it: an older one brought back joined.
+        // …AND SO ARE ITS TYPED NAME AND A FORK'S TITLE (row B-4480: the hub keeps them as the conversation's own name, over the one its
+        // first message would give it), and what was ticked for it in the form (`ticked`, row B-604a).
         if (msg.mode === 'chat' || sessionMode === 'chat') {
           const chatView = new ChatView(winInfo, this.ws, msg.sessionId, this);
           // …the message this start was to send. Back in a run that stood there (`heldSid`, B-a69b) nobody asked for a turn of THAT one: the words stand in the box, unsent
@@ -753,10 +742,6 @@ export function installSessionLifecycle(App, ctx = {}) {
           winInfo.onClose = () => {
             const shouldKill = (this.settings.get('window.closeBehavior') ?? 'terminate') === 'terminate';
             if (shouldKill) this.endConversation(msg.sessionId, undefined, { endTree: this._personClose() });   // B-70f9 ②: a person's end — its running jobs are named · B-c134: a close IS their Terminate, never a resume's or a record's close
-            // pending name/fork-title entries otherwise only clear on identity
-            // adoption — a window closed before that leaked them forever
-            this._pendingForkTitles?.delete(msg.sessionId);
-            this._pendingCreateNames?.delete(msg.sessionId);
             chatView.dispose(); this.sessions.delete(winInfo.id); this._checkWelcome();
           };
           winInfo._notifyChanged = () => this.updateTaskbar();
@@ -2748,7 +2733,6 @@ export function installSessionLifecycle(App, ctx = {}) {
       initialMessage,
       forkAtUuid: resumeAt || undefined,
       byAgent: sessionInfo.byAgent || undefined,   // B-1309 step A: the message stands on a page that machine's agent drew (chat-view _forkFromMessage)
-      forkTitle: forkName,
       taskId: forkGroups.taskId || undefined,
       joinIds: forkGroups.joinIds,
     });

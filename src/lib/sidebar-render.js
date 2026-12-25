@@ -11,6 +11,7 @@ import { track } from './telemetry-client.js';
 import { t as tr } from './i18n.js';
 import { createBackendIcon, getBackendMeta, getSessionKey } from './agent-meta.js';
 import { renderSessionCard } from './session-card.js';
+import { offeredLine } from './start-ticks-ui.js'; // row B-604a: the row's line on what was ticked at its start and is not given
 import { paintSessionCard } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): a phone row's prompt-cache band
 
 export function installSidebarRender(SidebarClass) {
@@ -218,6 +219,7 @@ export function installSidebarRender(SidebarClass) {
       startLine: opts.group ? this._startLineOf(this._taskById(opts.group), s) : null, // row B-16eb: how its start in this group stands, where there is something to say
       onStartAdd: () => this._taskBind(opts.group, s),
       ...((line) => ({ standLine: line, onStandPress: () => this.app._standPress?.(s, line) }))(this.app._standLineOf?.(s) || null),   // row B-0848: a terminal whose program went on, the conversation it runs, and the one it left
+      ticksLine: s.early?.fork ? null : offeredLine(this.getSessionConfig?.(s)), onTicksPress: () => this.app.openSessionProps?.(s, { section: 'may-use' }), // row B-604a: what was ticked at its start and is not given
     });
     // lane foryou-honest (P2-4 — the owner's B): «needs you · N · <the newest question>» when the conversation holds open
     // For-you items (user-todos-panel.js app.sessionAsks — the row marks, the For-you window answers)

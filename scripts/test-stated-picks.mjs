@@ -450,6 +450,6 @@ say('— ⑩ THE CENSUS: who may change a saved pick');
   ok(sorted(got) === sorted(want), 'every door that changes a saved pick is a hand\'s: the model and effort presses, a confirmed permission (three harnesses; one that is refused after it gives way to the pick before), an approved plan, a typed `/model`', got);
   ok(sorted(count({ ...texts, 'src/server/usage-pool-engine.js': texts['src/server/usage-pool-engine.js'] + '\nX.handPick(s, { model });' })) !== sorted(want), 'CONTROL, the count: one more call of it anywhere is a new row here');
   const writers = files.filter((f) => /\bsavePicks\(/.test(read(f)) && f !== PREL);
-  ok(same(writers, ['src/server/conversation-ops.js', 'src/server/mounts-plugins-wiring.js']), 'ONE road to the store: conversation-ops (the pinned account of a next conversation too, at its first prompt), through the one seam', writers);
+  ok(same(writers, ['src/server/conversation-ops.js', 'src/server/mounts-plugins-wiring.js', 'src/server/start-ticks.js']), 'ONE road to the store: conversation-ops (the pinned account of a next conversation too, at its first prompt), through the one seam; the tools and the offers of a start\'s ticks (row B-604a) are handed that seam', writers);
 }
 report();

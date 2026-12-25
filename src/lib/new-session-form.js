@@ -27,9 +27,9 @@
 //            + what is left), the group picker a bottom sheet, the backend a native select;
 //   FOOTER — why Create cannot run yet, in words; otherwise the run's values as chips (each opens its row; dashed while
 //            its row is folded).
-// The right column writes only EXISTING stores through their EXISTING verdicts: a ticked account becomes ONE access row
-// {principal: this conversation, authority: draft} through PUT /api/channels/adapters/:id/access once the conversation's
-// id exists (src/new-session-spec.js withCreateAccess); the profile list is the server's mayAttach (GET /api/browser/admits).
+// The right column writes nothing itself: what a person ticked goes with the create (`ticked`, row B-604a), and the hub gives it to the
+// conversation that start begins, by the stores' own verdicts (src/server/start-ticks.js): an account ONE access row {principal: this
+// conversation, authority: draft}, a key ONE grant. The profile list is the server's mayAttach (GET /api/browser/admits).
 import { escHtml, fetchJson, showToast, getStateSync } from './utils.js';
 import { metaChanged } from '../task-delta.js'; // B-a858: a Task Group delta that moves only an Activity line re-reads nothing
 import { t, tc, resolveLang } from './i18n.js';
@@ -46,7 +46,7 @@ import { openVaultWindow } from './vault-window.js';
 import { withCreateAccess } from '../new-session-spec.js';
 import { codexPermissionOf, codexFenceSays } from '../codex-permission-table.js'; // PURE: what each Codex mode is, as the adapter and the chat wrapper read it
 import { formArgsSay } from './mode-args-said.js'; // row B-4492: the additional arguments name a permission mode too
-import { pendingBindVerdict } from './fork-groups.js'; // PURE: the task binds' rule — the session's OWN id, once announced
+
 import { defaultOnHost, machineLoginWords, machineLoginKey } from '../resume-account.js'; // PURE (B-a69b): what «Default» means on another machine, the start's own rule
 import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, toolChipText, accountRows, unknownSplit, chanCardShape, keyRows, keyTicksToWrite, lineageOf, liveGroupIds, vanishedTicks, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
@@ -816,36 +816,12 @@ export function installNewSessionForm(App) {
     if (bprof) { if (slot) slot.appendChild(bprof); else { const hold = document.createElement('div'); hold.hidden = true; hold.appendChild(bprof); box.appendChild(hold); } }
   };
 
-  /** Create answered (createSession's onCreateResult): the grants that wait for the conversation's own id. */
-  App.prototype._nsCreated = function (msg, { channels = [], keys = [] } = {}) {
-    if (!msg || !msg.sessionId) return;
-    if (!channels.length && !keys.length && !msg.toolPick) return;
-    (this._nsPendingGrants ??= new Map()).set(msg.sessionId, { channels, keys, toolPick: msg.toolPick || null, at: Date.now() });
-  };
-  /** The id exists now — THE TASK BINDS' OWN RULE (src/lib/fork-groups.js pendingBindVerdict over the live list: the
-   *  session's OWN id, once the harness announced it; listed-then-gone drops it): the 「可用工具」 pick becomes the
-   *  conversation's own config (its resume re-passes it), each ticked account ONE access row through the access route.
-   *  Asked from syncSessionIdentity (the moment a typed name becomes the custom name). */
-  App.prototype._nsGrantPending = function (webuiId) {
-    const p = this._nsPendingGrants?.get(webuiId);
-    if (!p) return;
-    const live = (this.sidebar?._webuiSessions || []).find((s) => s.id === webuiId);
-    const v = pendingBindVerdict(p, live);
-    if (v.drop) { this._nsPendingGrants.delete(webuiId); return; }
-    if (live && !p.seen) p.seen = true;
-    if (v.wait) return;
-    this._nsPendingGrants.delete(webuiId);
-    const cid = v.sessionKey.slice(v.sessionKey.indexOf(':') + 1);
-    const key = { backend: live.backend || 'claude', backendSessionId: cid };
-    if (p.toolPick) { try { this.sidebar?.setSessionConfig?.(key, { ...(this.sidebar?.getSessionConfig?.(key) || {}), tools: p.toolPick }); } catch { } }
-    for (const acc of p.channels) this._nsWriteAccess(acc, cid);
-    for (const k of p.keys || []) this._nsWriteKeyGrant(k, cid);   // r5746 unit two: each ticked key, the store's own grant
-  };
+  // (What the form ticked is given by THE HUB, row B-604a: it goes with the create, and a page keeps none of it for later. The two
+  // writers below are a tick's in Session Properties, of a conversation that has its id: may-use-section.js.)
   /** r5746 unit two — A TICKED KEY BECOMES THAT STORE's OWN GRANT for the conversation: POST /api/automation/keys/:id/grants
    *  {subjects: ['session:<its id>'], reach: 'opened'} → the engine's grant() and the tree's one grant model (its use row in the
    *  grants store) — the narrowest reach (the key's openings only); a person's door (the page's sign-in: an agent's token is
-   *  refused human_only). Written once the conversation's id exists, from the person's Create press (the form) or their tick
-   *  (Properties). A refusal is said ONCE by name (a key revoked meanwhile, the store unreadable) — the conversation stays.
+   *  refused human_only). A refusal is said ONCE by name (a key revoked meanwhile, the store unreadable) — the conversation stays.
    *  → true when the grant landed. */
   App.prototype._nsWriteKeyGrant = async function (key, cid) {
     const r = await fetchJson(`/api/automation/keys/${encodeURIComponent(key.id)}/grants`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subjects: [`session:${cid}`], reach: 'opened' }) });

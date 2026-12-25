@@ -44,6 +44,7 @@ const { takenStart } = require('./resume-continuity');   // rows B-ea64 / B-0848
 const onlyModels = (d) => { for (const k of ['model', 'lockModel']) if (d[k]) d[k] = require('./model-providers.js').namedModel(d[k]) || undefined; return d; };
 const { startGoesOn } = require('./task-membership.js');   // PURE: what a start still owes its Task Groups goes on with a restart (row B-16eb)
 const STATED = require('./stated-picks.js');   // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
+const TICKS = require('./start-ticks.js');   // PURE (row B-604a): what a person ticked in the form for the conversation of a start
 const { openOpencodePty } = require('./server/opencode-pty-bridge'); // S9 remainder (c): a serve-owned pty as a normal terminal session
 /** B-460d's remainder: a serve terminal runs at the SERVE's priority — the fact its start got (src/opencode-serve.js snapshot cpuNice:
  *  a serve this process started below the hub), or null (a serve adopted from another life claims nothing) */
@@ -312,6 +313,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: `Unknown backend "${backend}".` })); // the request named (r4 N2)
             break;
           }
+          // row B-604a: WHAT A PERSON TICKED IN THE FORM FOR THIS ONE CONVERSATION (channel accounts, automation keys) is owed by the hub: judged once, before anything starts, for a grant is a person's
+          const ticks = require('./server/conversation-ops.js').ticksAsked(data.ticked, ws);
+          if (!ticks.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: ticks.code, message: ticks.message, i18n: ticks.i18n })); break; }
           // row B-0848: A PERSON'S RESTART OF A TERMINAL THAT IS NOBODY (`startsOver`: the window it ended) begins a NEW conversation there: what that window was started with goes over what the page filled in. Of one
           // that an earlier release opened the note is made of what its run is known to have; what nobody knows takes the narrower road, as a restart's carry does (WINDOWS.startOver), and is said (below)
           let over = null;   // { left: started without the instance's arguments that name a mode, as that window was (row B-4492), byKey, after: the conversation this one comes after, ran: what it is left out with, unknown }
@@ -559,6 +563,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const carry = restarts
             ? restartCarry(data, ended, { noted, listed: OPS.accountWith(itsKey), keyOpened: () => OPS.keyOpened(data.restartOf.run, data.resumeId), strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
               canStart: data.hostId ? null : canStart, serves, argsLeft }) : null;
+          if (carry) carry.owes = OPS.stillOwed(itsKey, carry.owes);   // row B-604a: …and of what was ticked for it, only what is offered with it still: a person may have given it, or let it go, since
           let savedSaid = data.savedPicks;   // row B-8604: what the sender says is saved NOW: a pick put off is laid over below as what was saved before it
           if (carry) { Object.assign(data, carry.data); if (carry.unheard) savedSaid = data.savedPicks; data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry, known)); }
           // row B-22bb: WHO PAYS A FORK IS THIS HUB'S ANSWER (src/server/fork-start.js payerOf), whoever asked for it: one that names no account goes where a Resume of its source would. Its dialog showed that answer, and says so here
@@ -1720,6 +1725,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // and added by the one writer once the fork has its own id. They came later, from the page that opened it, and were lost with it
           if (data.fork && Array.isArray(data.joinIds)) { const all = [...new Set([...spawnGroups, ...spawnGroupIds({ taskIds: data.joinIds })])]; if (all.length) session._birthBind = { groupId: all[0], groupIds: all, by: null }; }
           if (carry && carry.owes) Object.assign(session, startGoesOn({ ...carry.owes, groups: [...new Set([...carry.owes.groups, ...spawnGroups])] }));   // row B-16eb: what the start of the run a restart names still owes its groups goes on with it (asked by that start's own time). A page's restart may name a group that lists the conversation already: it stands among the start's, and takes the place of nothing that is owed
+          if (ticks.rows) session._ticked = { rows: ticks.rows };   // row B-604a: owed to the conversation this start begins (src/server/start-ticks.js pays it)
           { const c0 = session.clients.get(ws); if (c0) c0.caps = clientCaps(data); }   // C3 (r8894): the creating page's entry keeps its create's caps words (history-let-go: its window may be let go)
           if ((carry && carry.nameExplicit === false) || keptGiven === false) session._nameExplicit = false;   // r15027: a carried «Session N» stays nobody's word
           if (convIdField) session[convIdField] = data.resumeId || null;
@@ -2143,6 +2149,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (data._ckptFacts) { session._fileCheckpointsFacts = data._ckptFacts; session._fileCheckpoints = data._ckptFacts.on === true; }   // B-437e U1: the files switch as this start set it
           if (data.worktree) session._worktree = true;   // owner ruling 9: the tick is a per-session fact (badge + Session Properties + resume carry)
           { const tp = toolAllowlistArgs({ backend, pick: data.tools }); if (tp.dirty) session._toolPick = tp.pick; }   // lane new-session-form: the 「可用工具」 pick as the spawn judged it (meta + resume carry)
+          { const tools = ticks.said ? TICKS.toolsRow(session._toolPick) : null; if (tools) session._ticked = TICKS.withRow(session._ticked, tools); }   // row B-604a: …and saved with the conversation that this start begins, and with no other: the form's word (`said`), as the accounts and the keys are
           if (data.autoResume !== undefined && data.autoResume !== null) session._autoResume = !!data.autoResume;
           session._cwdRecreated = cwdRecreated; // B-7812: prompt-context tells the agent once
           // THE RECORD LANDS BEFORE ANYTHING STARTS (主开发 r15710 (3), the hub that stood still with its disk): the record
@@ -2647,6 +2654,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             taskId: session._initialGroupId || null, // group spawned into (meta key kept for back-compat)
             taskIds: session._initialGroupIds && session._initialGroupIds.length ? session._initialGroupIds : undefined, // lane new-session-form: every group, in selection order
             startOwes: session._birthBind || null, begunNot: session._begunNot || undefined, begunId: session._begunId || undefined, openedThere: session._openedThere || undefined,   // row B-16eb: what the start still owes its groups, and what is known of whose conversation it shows (boot-restore reads them back; conversation-ops keepStart writes them after)
+            ticked: session._ticked || undefined,   // row B-604a: …and what a person ticked for its conversation and is not given yet (src/server/start-ticks.js keeps it after)
             toolPick: session._toolPick || undefined, // lane new-session-form: the 「可用工具」 pick survives a restart (Session Properties / a resume re-passes it)
             accountId: session._accountId || null, // billing identity (badge restore across server restarts)
             // THE READING'S ROAD IS A FACT OF THE SESSION (lane oat-identity-fix-r3, verify r3 F-R1): HOW it billed, WHICH road

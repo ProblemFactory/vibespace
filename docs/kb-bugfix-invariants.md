@@ -1249,6 +1249,7 @@
 - (2026-12-24) A CHAT AT ITS END LOST ITS LAST LINES WHILE THE PERSON TYPED (B-7b3d) — 不变量 = who stands at the end stands there when the list's box shrinks or a line of the page's own comes, in the same frame; who reads or scrolls is not moved (kb-bugfix-invariants)
 - (2026-12-25) A FORM LEFT OPEN SAVED WHAT IT HAD READ (row B-acf4, by reading): a key's form saves the whole value, so what was changed on another device meanwhile was undone unseen. 不变量 = a list saved whole says which list it was read from; else it may only take away ⇒ «WHAT IT HAD READ»
 - (2026-12-25) …AND SO DID «WHO MAY USE IT» (row B-708a, by reading): a list of who may use a thing, saved from an older page, gave back what was taken away. 不变量 = no stamp takes away only; what gives is asked of the grant model, never read off the lists ⇒ «WHAT IT HAD READ»
+- (2026-12-25) WHAT WAS TICKED AT NEW SESSION WENT TO WHATEVER CONVERSATION ITS WINDOW SHOWED FIRST (row B-604a, by reading). 不变量 = a grant is given by the hub, once, to the conversation that start is known to have begun; else it is offered, with why ⇒ «WHAT WAS TICKED AT NEW SESSION»
 
 ## A MESSAGE TYPED TO CODEX WHILE ANOTHER MACHINE'S LINK WAS DOWN WAS TAKEN AND LOST (row B-a134, 主开发 r16545 / r17246, lane card-door-in-chat, 2026-12-23)
 
@@ -14287,3 +14288,26 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - 不变量 (round 802): a form whose Save lost its answer knows its own work by what it SENT, WHOLE. Held against its reading alone, its own write comes back as somebody else's, and a tick taken out since stands again under «Saved»; explained name by name, whoever was taken away again elsewhere is given back without a word (`seenAgain`, one helper for the three forms).
 - 不变量 (the join of B-708a and B-574d): what a form reads after a lost answer is the hub's MEMORY. That it holds what stands is no «Saved»: it sends once more, and the answer says whether it is on the disk. Every answer that carries a half, the one that stands for nothing too, is the form's own work: said as that half, read again, the picks kept. The picks are held against the reading of before the first Save whose answer is not known, never against a row in between (`savesOver`, one helper for the four forms: each copy of that loop forgot it in its own way). A form that writes differences (a login) plans every send from what is picked NOW; a write kept from an earlier press gives a right to somebody un-ticked since.
 - GATE: test-key-save-over, test-who-lists-save-over.
+
+## WHAT WAS TICKED AT NEW SESSION WENT TO WHATEVER CONVERSATION ITS WINDOW SHOWED FIRST (row B-604a, 主开发 r16792 / r17635, lane lg-providers, 2026-12-25; found by reading, no case of it was looked for on an instance)
+
+**What was there.** A person ticks channel accounts and automation keys in the New Session form for the one conversation it opens. Each is a grant to a conversation's id, and in a terminal that id comes after the start. The page kept the list in its own memory and wrote each grant to the first id its window showed.
+
+- An older conversation that a person brought back in that window (a flag of the program's own, or its list of earlier ones) had them, and kept them.
+- A page that was closed or reloaded before the id was known lost them, and nothing said so.
+- A person who took one back between the create and the write got it again: the page wrote the account's whole list as it had read it.
+- The page wrote a typed name and a fork's title a second time in the same way, though the hub has paid both since row B-4480.
+
+**What stands now.** The create carries the ids, and the hub owes them in the session's record («### src/start-ticks.js» in kb-file-structure). It gives each once, through the store that keeps it, when the conversation is known to have begun by that start; else it offers it with the conversation, with the reason, for a person to give or to let go.
+
+- «It is being given» is on disk before the store is asked. A hub that ends in between asks the store what it has, and gives nothing a second time.
+- A person's own act in either store's window, or here, ends the debt: given, taken back, let go.
+- A retry has a last step, a list that cannot be read is no refusal, and each end has its row and its journal line (kinds and how many, never a name).
+
+不变量:
+- A grant is given by the hub, once, to the conversation a start is KNOWN to have begun. Where that cannot be known it is offered, never given.
+- A page keeps nothing to write later from its own memory. What a create states goes with the create.
+- Nothing is given over what a person did since. Where that cannot be known, a person is asked.
+- One entry more is one entry more: a list that others share is never written back whole from an earlier reading.
+
+GATE: scripts/test-start-ticks.mjs, a red copy beside each rule; test-new-session-form ④ (no page keeps such a list); the heavy test-new-session-dialog ⓛ (the real form, the real start).

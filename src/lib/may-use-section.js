@@ -26,6 +26,7 @@ import { openBrowserProfilesWindow } from './browser-trace-view.js';
 import { metaChanged } from '../task-delta.js';
 import { grainState } from './channel-filter-editor.js';
 import { withoutCreateAccess } from '../new-session-spec.js';
+import { ticksHtml, pressTick } from './start-ticks-ui.js'; // row B-604a: what was ticked at its start and is not given, over these rows
 
 export const MAY_USE_NARROW_PX = 400;
 const ic = (k) => UI_ICONS[k] || '';
@@ -42,7 +43,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
   const el = document.createElement('div');
   el.className = 'mu-section';
   el.innerHTML = `<div class="ns-pv-via dim">${escHtml(t('Reading what it may use…'))}</div>`;
-  const st = { data: null, error: null, open: {}, seq: 0, narrow: null, timer: null, alive: true, keys: null, keyRows: [], keyBusy: new Set() };
+  const st = { data: null, ticked: null, tickBusy: new Set(), error: null, open: {}, seq: 0, narrow: null, timer: null, alive: true, keys: null, keyRows: [], keyBusy: new Set() };
 
   async function refresh() {
     const ref = getRef(); if (!ref || !ref.sessionKey) return;
@@ -51,6 +52,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     // r5746 unit two: the store's own list beside the hub's verdict — the keys row draws EVERY key as the form's tick
     const [r, kl] = await Promise.all([fetchJson(`/api/may-use?${q}`), fetchJson('/api/automation/keys')]);
     if (!st.alive || seq !== st.seq) return;
+    st.ticked = (r && r.ok && r.ticked) || null;
     if (r && r.ok && r.view) { st.data = r.view; st.error = null; } else st.error = r && r.code === 'window_nobody' ? t('This terminal runs another conversation than its own: nothing is granted to it now. The terminal itself says how to go on.') : (r && (r.error || r.code)) || t('server unreachable');   // row B-0848
     st.keys = kl && kl.ok && !kl.held ? { ok: true, state: String(kl.state || ''), list: Array.isArray(kl.keys) ? kl.keys : [] }
       : { ok: false, why: (kl && kl.held && kl.held.why) || (kl && (kl.error || kl.code)) || t('server unreachable') };
@@ -95,7 +97,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     // sentence written into it was wrapped around itself at the second paint («Reads your Reads your AWS credentials … credentials …»)
     const kinds = Object.fromEntries(v.kinds.map((k) => [k.kind, Array.isArray(k.rows) ? { ...k, rows: k.rows.map((r) => ({ ...r })) } : k]));
     const on = `<span class="ns-on">${escHtml(t('On'))}</span>`;
-    const head = `<div class="ns-col-h"><span>${escHtml(t('VibeSpace’s own records — grants by resource; what its Task Groups grant is already ticked'))}</span></div>`
+    const head = ticksHtml(st.ticked, { busy: (x) => st.tickBusy.has(`${x.kind} ${x.id}`) }) + `<div class="ns-col-h"><span>${escHtml(t('VibeSpace’s own records — grants by resource; what its Task Groups grant is already ticked'))}</span></div>`
       + (f.live ? '' : `<div class="ns-pv-via dim mu-stored">${escHtml(t('Not running now — judged by what is stored for it'))}</div>`);
     // 会话 — its Task Groups (the form's words) and the sessions it reaches through them
     const groups = f.groups;
@@ -210,6 +212,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
   el.addEventListener('click', (e) => {
     const tog = e.target.closest('[data-res-tog]');
     if (tog) { const k = tog.dataset.resTog; st.open[k] = !st.open[k]; paint(); return; }
+    const tk = e.target.closest('[data-tick-act]'); if (tk) { giveOrNot(tk.dataset); return; }
     const d = e.target.closest('[data-door]'); if (!d) return;
     e.preventDefault();
     const ds = d.dataset;
@@ -258,6 +261,15 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     }
     return true;
   }
+  /** row B-604a: a person's press on one of the rows of what was ticked at its start. The hub gives it, or lets it go, and its answer is what stands then */
+  async function giveOrNot({ kind, id, tickAct }) {
+    const ref = getRef(), busy = `${kind} ${id}`; if (!ref || !ref.sessionKey || st.tickBusy.has(busy)) return;
+    st.tickBusy.add(busy); paint();
+    const r = await pressTick(ref, { kind, id, act: tickAct });
+    st.tickBusy.delete(busy);
+    if (!r.ok) showToast(t('That could not be done: {why}', { why: r.why }), { type: 'error', duration: 9000 });
+    if (st.alive) refresh();
+  }
   /** The tick taken back: the account's access list without this conversation's own row, through the same PUT (the list's
    *  stamp; read again once when it moved). */
   /** B-1bdf (cure r6943): take back the owner's «Always» on a sign-in notice — DELETE /api/sign-in-notices/always/:kind (the person's
@@ -286,7 +298,8 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
   const sync = getStateSync();
   const onGrant = () => later();
   if (sync) { try { sync.init('grants'); sync.on('grants', '*', onGrant); } catch { } }
-  const onMsg = (msg) => { if (msg && msg.type === 'tasks-updated' && metaChanged(msg)) later(); };   // a delta that moves only an Activity line repaints nothing (session-props' rule)
+  const ofThis = (msg) => { const ref = getRef(); return !!ref && ((!!msg.key && msg.key === ref.sessionKey) || (!!msg.sessionId && msg.sessionId === ref.webuiId)); };   // row B-604a: what was ticked at its start is given by now, or offered
+  const onMsg = (msg) => { if (msg && ((msg.type === 'tasks-updated' && metaChanged(msg)) || (msg.type === 'start-ticks' && ofThis(msg)))) later(); };   // a delta that moves only an Activity line repaints nothing (session-props' rule)
   app.ws?.onGlobal?.(onMsg);
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const n = (el.getBoundingClientRect().width || 0) < MAY_USE_NARROW_PX; if (st.data && n !== st.narrow) paint(); }) : null;
   ro?.observe(el);

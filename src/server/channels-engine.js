@@ -14396,7 +14396,7 @@ function create(deps = {}) {
     accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, accountFactsOf, fanTargets, wakeEffOf,
     storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherViews, roomReader, goneHere, goneNow, goneAt, rulesOver, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf, convFor,
     stillSees, effectiveForAccount, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest, directoryLists,
-    setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, setWatchers, removePattern,
+    setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, giveAccount, accountGiven, setWatchers, removePattern,
     setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
     previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, groupDeleted, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
   } = Object.assign(engineCtx, ChannelsAccess.create(engineCtx));
@@ -15089,6 +15089,8 @@ function create(deps = {}) {
     migrateAggregated: ['refused', 'sync', 'migration: already throws on an index read channels-access.js:2811-2812; migrations.js:546 needs a THROW to fail + retry — a paused object would break it'],
     setGrain: ['refused', 'async', 'CG.setGrainRows lands channels-access.js:2408 BEFORE the refused index.update channels-access.js:2412 ⇒ half-applied today; owner/agent routes'],
     setAccess: ['refused', 'async', 'plain function returning setGrains Promise channels-access.js:2657'],
+    giveAccount: ['refused', 'async', 'row B-604a: reads one account’s access rows and lands one more by setGrain; the hub that owes a start’s tick (src/server/start-ticks.js) asks again once the channels run'],
+    accountGiven: ['refused', 'sync', 'row B-604a: one account’s access rows; refused is «not known now» to the hub that owes a start’s tick, never «not given»'],
     setWatchers: ['refused', 'async', 'plain function returning setGrains Promise channels-access.js:2660'],
     removePattern: ['refused', 'async', 'CG.removeRule channels-access.js:2668 then index.update channels-access.js:2670'],
     accessFor: ['refused', 'sync', 'refused while paused (no allow row): accountGrainOf, patternsOf, rowsOf channels-access.js:2730-2752'],
@@ -15338,7 +15340,7 @@ function create(deps = {}) {
     healSelfAt,   // R3 (§23): the one-shot derivation of the owner's newest message for rows that predate the field
     setScopeAssignment, estimateScope, effectiveFor: (adapterId, convId) => effectiveFor(store.index.peek(`${adapterId}/${convId}`)), migrateAggregated,
     // R4 (2026-09-27): access and notification — two operations, access first; the compose verb; the agent's search
-    setGrain, setAccess, setWatchers, removePattern, accessFor, accessForStats, migrateGrants, compose, searchFor, setAccountPolicy, effectiveForAccount,   // accessForStats: B-dfa4 r5450 hold (i) — the rows and the grains accessFor read (test-channel-acl's parity census)
+    setGrain, setAccess, giveAccount, accountGiven, setWatchers, removePattern, accessFor, accessForStats, migrateGrants, compose, searchFor, setAccountPolicy, effectiveForAccount,   // accessForStats: B-dfa4 r5450 hold (i) — the rows and the grains accessFor read (test-channel-acl's parity census)
     // lane channel-feed-authority: the scheduler's due rows of one account (the census legs) and the due index's counters
     dueListOf: (adapterId, { all = false, sync = true, turnMax = Infinity } = {}) => { const rec = adapterRecords().adapters.find((r) => r.id === adapterId); const e = rec && live.get(rec.id); return rec ? dueList(rec, e || { dueNow: new Set() }, now(), { all, sync, turnMax }) : null; },   // B-dfa4 cut 3: a census reads every due row, built in its turn (sync: false = the tick's reading)
     dueIndexStats: () => ({ ...dueStats, merging: dueMerging.size }),

@@ -23,6 +23,7 @@ const { toAgentText: agentText } = require('../peer-text.js');
 const { searchRowOf } = require('../channels/index.js');
 const SR = require('../channel-search.js');
 const Stretch = require('../channel-stretch.js');   // B-7169: what is missing between two messages, said at its spot
+const { createAccessRow } = require('../new-session-spec.js');   // PURE: the ONE access row a tick of New Session writes
 const { draftsOf, accountOfKey } = require('../channel-record.js');   // lane gmail-draft-not-a-message: the agent reads a draft apart, never as a message
 
 /** THE FAMILY'S FACTORY — `engineCtx` is the engine's ONE context object (channels-engine.js, the composition root): every
@@ -4162,6 +4163,16 @@ function create(engineCtx) {
     return { grain: { kind: site.kind, id: site.id }, access: v ? v.access : [], watchers: v ? v.watchers : [], except: v ? v.except : [], watchExcept: v ? v.watchExcept : [], assignment: v };
   }
   /** GRANT ACCESS — the first operation: a grain's whole ACCESS list. */
+  /** row B-604a: ONE CONVERSATION'S OWN ROW AMONG AN ACCOUNT'S, as its start ticked it (src/server/start-ticks.js), read here and written in this very turn: what the list holds of anybody else stands as it is, and nobody's list
+   *  from before comes back with it. One that a person left out of that account stays left out, but where a person gives it now (`over`) → { ok, already? } | a refusal by its code. `accountGiven`: does it stand there */
+  const ownRowOf = (adapterId, cid) => { const site = grainSite(adapterId, { kind: 'account' }); if (!site.ok) return site; const rd = readGrainHolder(adapterId, 'account', site.holder), of = (p) => !!p && p.kind === 'agent' && String(p.id) === String(cid); return { ok: true, access: rd ? rd.access : [], given: !!rd && rd.access.some((r) => of(r.principal)), left: !!rd && (rd.except || []).some((e) => of(e) || (e && e.kind === 'conversation' && String(e.key) === String(cid))) }; };
+  const accountGiven = (adapterId, cid) => ownRowOf(adapterId, cid).given === true;
+  async function giveAccount(adapterId, cid, { by = 'user', over = false } = {}) {
+    const at = ownRowOf(adapterId, cid); if (!at.ok) return at;
+    if (at.given) return { ok: true, already: true };
+    if (at.left && !over) return { ok: false, code: 'left_out', error: 'a person left this conversation out of that account' };
+    return setGrain(adapterId, { kind: 'account' }, { access: [...at.access.map(({ principal, authority }) => ({ principal, authority })), createAccessRow(cid)] }, { by });   // (each principal whole, a group's «this group only» with it)
+  }
   function setAccess(adapterId, grain, list, opts = {}) { return setGrain(adapterId, grain, { access: list, ...(opts && opts.base !== undefined ? { base: opts.base } : {}), ...(opts && opts.except !== undefined ? { except: opts.except } : {}), ...(opts && Array.isArray(opts.removeExcept) ? { removeExcept: opts.removeExcept } : {}) }, opts); }   // lane grants-unify: + «除了» (the access row's members left out)
   /** NOTIFY — the second operation: a grain's whole WATCHERS list; every
    *  principal must already hold access there. */
@@ -4629,7 +4640,7 @@ function create(engineCtx) {
     statsView, wakeLatencyFor, accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, accountFactsOf, fanTargets,
     wakeEffOf, storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherViews, roomReader, goneHere, goneNow, goneAt, rulesOver, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf,
     convFor, stillSees, effectiveForAccount, accountScopeGrants, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest,
-    directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, setWatchers,
+    directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, giveAccount, accountGiven, setWatchers,
     removePattern, setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
     previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, groupDeleted, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
   };
