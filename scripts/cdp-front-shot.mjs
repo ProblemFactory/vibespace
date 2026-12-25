@@ -9,6 +9,9 @@
 //   pageClosed(st, key)                                     a tab the suite CLOSED: the front is not known (Chrome hands it to a NEIGHBOUR tab)
 //   bringTab(cdpPort, targetId) → bring                     a tab brought through the browser's own door (/json/activate): no page socket
 //   frontShot(st, key, bring, capture, { name, ms, say })   → capture()'s answer; key = the picture's page, bring() fronts it
+// A PICTURE THAT DOES NOT COME IS SAID HERE, before it is thrown (主开发 r17704, lane bl-scratch): thirteen of the seventeen suites that
+// take their pictures through frontShot hand the throw to an empty catch, for a picture is no leg of theirs. On the hosted runner a
+// page stopped answering at a picture; the log showed the first miss and nothing of the second, and the suite's next ask waited 13 minutes.
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const bounded = (p, ms, what) => new Promise((res, rej) => {
   const t = setTimeout(() => rej(new Error(`${what}: no answer in ${ms} ms`)), ms);   // kept REF'D: the bound must fire even when nothing else holds the loop (cleared once the call settles)
@@ -28,15 +31,19 @@ export const bringTab = (cdpPort, targetId, { fetchFn = fetch } = {}) => () => f
 
 export async function frontShot(st, key, bring, capture, { name = 'a picture', ms = 10000, settleMs = 150, say = (m) => console.log(m), sleep = realSleep } = {}) {
   const was = st && st.front;
+  const lost = (words) => { say(`    (${words})`); return new Error(words); };
   let shot;
   for (let i = 0; i < 2; i++) {
-    if (!st || !st.front || st.front.key !== key) { await bounded(bring(), ms, `${name}: bringing its page to the front`); becameFront(st, key, bring); await sleep(settleMs); }
+    if (!st || !st.front || st.front.key !== key) {
+      try { await bounded(bring(), ms, `${name}: bringing its page to the front`); } catch (e) { throw lost(`${name} did not come${i ? ' twice' : ''}: its page could not be brought to the front — ${e && e.message}`); }
+      becameFront(st, key, bring); await sleep(settleMs);
+    }
     try {
       shot = await bounded(capture(), ms, name);
       if (i) say(`    (${name} came on its one retry, its page brought to the front again)`);
       break;
     } catch (e) {
-      if (i) throw new Error(`${name} did not come twice, its page brought to the front each time — ${e && e.message}`);
+      if (i) throw lost(`${name} did not come twice, its page brought to the front each time — ${e && e.message}`);
       say(`    (${name}: ${e && e.message} — once more, its page brought to the front again)`);
       if (st) st.front = null;
     }

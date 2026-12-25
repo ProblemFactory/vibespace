@@ -2010,6 +2010,18 @@ console.log('\n§2o a picture is of the page in front: every script that opens a
     const okRetry = r3 === 'late' && said.some((x) => /the picture x\.png: the picture x\.png: no answer in 50 ms — once more/.test(x)) && said.some((x) => /came on its one retry/.test(x)) && st.front.key === 'B';
     let threw = ''; try { await FS.frontShot(st, 'A', mk('A'), () => new Promise(() => {}), q); } catch (e) { threw = String(e.message); }
     ok(okBack && okNoBring && okRetry && /^the picture x\.png did not come twice, its page brought to the front each time — /.test(threw), `the ONE helper (cdp-front-shot.mjs) over stand-ins: a picture of a page behind brings it to the front and hands the front back («${'front A > capture A > front B'}»); a picture of the page in front brings nothing; a capture that never answers is retried ONCE, said; two misses are red by name («${threw.slice(0, 80)}»)`, { okBack, okNoBring, okRetry, said, threw });
+    // THE LAST MISS IS SAID BY THE HELPER ITSELF (主开发 r17704): most callers hand its throw to an empty catch, so a picture that did not come
+    // twice, or a page that could not be brought, stood in no log at all and the reader was left with «once more»
+    const missesOf = async (H) => {
+      const out = [], w = { ...q, say: (m) => out.push(m) }, mute = () => new Promise(() => {});
+      for (const [bring, take] of [[async () => true, mute], [mute, async () => 'png'], [() => Promise.reject(new Error('the tab is gone')), async () => 'png']]) { out.push('|'); try { await H.frontShot(H.frontState(), 'A', bring, take, w); } catch { /* as the callers do */ } }
+      return out.join('\n').split('|').slice(1).map((x) => x.trim().split('\n').pop().trim());
+    };
+    const HS = fs.readFileSync(path.join(REPO, 'scripts', 'cdp-front-shot.mjs'), 'utf-8'), SAY_LINE = 'say(`    (${words})`); ';
+    const silent = HS.includes(SAY_LINE) ? await import('data:text/javascript;base64,' + Buffer.from(HS.replace(SAY_LINE, '')).toString('base64')) : null;
+    const told = await missesOf(FS), untold = silent ? await missesOf(silent) : ['the anchor is gone'];
+    ok(/did not come twice/.test(told[0]) && /could not be brought to the front — .*no answer in 50 ms/.test(told[1]) && /could not be brought to the front — the tab is gone/.test(told[2]), `…and the last miss is SAID, whatever the caller does with the throw: «${told.map((x) => x.slice(0, 90)).join('» · «')}»`, told);
+    ok(untold.length === 3 && /once more/.test(untold[0]) && untold[1] === '' && untold[2] === '', `RED CONTROL (the helper as it was, throwing in silence): the log ends at «once more», and says nothing at all of a page that could not be brought`, untold);
     // pageClosed (r1354): a tab the suite CLOSED leaves the front unknown (Chrome hands it to a NEIGHBOUR tab), so the next picture
     // brings its own page and hands nothing back to a page that is gone; closing a page NOT in front keeps the front
     const sc = FS.frontState(), clog = [], mc = (k) => () => { clog.push('front ' + k); return Promise.resolve(true); };

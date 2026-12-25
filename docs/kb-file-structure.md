@@ -3,6 +3,7 @@
 Moved VERBATIM out of CLAUDE.md (tier-2 pass). Each `### path` section is that file's full operating essay — invariants, incidents, gotchas. **READ the entry BEFORE modifying the file; UPDATE it in the same commit when behavior changes.**
 
 ## INDEX (one line per file; the essay is below)
+scripts/cdp-front-shot.mjs `lost` (r17704) — a picture that failed for good is said on the screen by the helper itself: 13 of the 17 suites that take one swallow its error ⇒ kb-bugfix-invariants «THE ASKS' CLOCK»
 src/server/hub-act-ask.js askFirst / agentWay / heldThere (row B-0577) — a machine reached by SSH: its Hub automation list is asked before the hub's own ssh command goes out; the way to its device agent; what its row says is held ⇒ «AN SSH MACHINE's LIST IS ASKED FIRST»
 src/routes/desktop-apps.js PRESS_DOORS / STAYS + src/server/input-road.js linkStateOf + src/port-forward.js notLet (row B-0577) — which doors open a machine for a press; `agent-held`, a held conversation's own word; a held port's row ⇒ «AN SSH MACHINE's LIST IS ASKED FIRST»
 src/remote-shell.js AGENT_LOOK / AGENT_REACH / AGENT_STDIO (row B-0577) — the ways to the device agent of an ssh machine: a look that changes nothing, one that goes to the agent that runs and starts none, and the agent's own bridge, which starts it ⇒ «AN SSH MACHINE's LIST IS ASKED FIRST»
