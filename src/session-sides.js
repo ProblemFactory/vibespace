@@ -37,7 +37,7 @@ const FIELDS = {
     _pendingEditor _inputAt _reattachAttempts _ladder _droppedLines _cwdRecreated _resumeSwept _resumeWarning _remoteState _metaUnread _vaultWait _remotePort _noticeThere _agentdSession
     _agentdCfgFile _dialDeviceId _dialReversePort _bridgePort _bareRemote _sizeOwnerWs _childPid _childIdentity _restoreAgentTasks _sbSeen _codexThreadBaseline _captureReservedThreadId
     _codexPicking _codexCaptureEnded _ownWrapper _codexWitness _startAskedAt _openedThere _letGoThreads _letGoOlder _letGoAt _begunId _begunNot _birthBind _initialGroupId _initialGroupIds
-    _nobody _startGave _nextWaits _startAs _outOwed _startedByKey _purpose _picks _resumeSpawn _sawFirstId _recordClock _lateBurst _heldLate _peekStamp _streamingLabel _streamingKind
+    _nobody _startGave _nextWaits _startAs _outOwed _startedByKey _pressedBy _purpose _picks _resumeSpawn _sawFirstId _recordClock _lateBurst _heldLate _peekStamp _streamingLabel _streamingKind
   `),
   run: words(`
     _accountId _authAtSpawn _billingHow _oatRoad _oatGen _oatFileGen _heldPoolMember _heldPoolOrigin _heldRestartAskedAt _heldLinkSaid _poolPick _poolFallback _poolFallbackDwell _apiKeySource _markProofStart

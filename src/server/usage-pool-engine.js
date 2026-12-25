@@ -5397,14 +5397,17 @@ function askedOfPage(poolId, t, s, place, { carried = null, nth = 0, byPerson = 
     if (!plain) { try { t.waited('turn-began'); } catch { } }
     placeLeft(poolId, t.serverId, place);
   };
-  place.drop = () => {   // its window holds another conversation now: that one is not this restart's to end
-    clearTimeout(timer); place.settle(false); takenBack(); s._heldRestartAskedAt = 0;
-    console.log(`[pool] restart ${poolId}/${t.serverId}: its window holds another conversation now — its page is told no, nothing ended`);
-    if (!plain) { try { t.waited('its window holds another conversation'); } catch { } }
+  place.drop = (window = '') => {   // its window holds another conversation now, or an open terminal runs this very one since, or may (row B-0848, `window`): neither is this restart's to end
+    clearTimeout(timer); place.settle(false); takenBack(); s._heldRestartAskedAt = 0; const why = window ? 'in-terminal' : 'its window holds another conversation';
+    if (window) restartWait(poolId, t, s, 'waitsOpenTerminal', why, { window });
+    else console.log(`[pool] restart ${poolId}/${t.serverId}: its window holds another conversation now — its page is told no, nothing ended`);
+    if (!plain) { try { t.waited(why); } catch { } }
     placeLeft(poolId, t.serverId, place);
   };
   place.within(waits);
 }
+/** row B-0848: the open terminal of this computer that runs that conversation, or may → [its id, it], or null (src/window-standing.js) */
+const inOpenTerminal = (id, s, sid) => (!id || !s || s.host ? null : require('../window-standing.js').windowMayRun(activeSessions, id, { but: sid }));
 /** …THE PAGE's OWN QUESTION, at the instant before it ends the conversation: is the restart it was asked for at `asked` still wanted? Not one given up above, not one
  *  asked anew since, not one of a hub that started again meanwhile (what its resume would have read went with it). → true: it is the page's now */
 function takeRestartAsk(sid, asked) {
@@ -5413,6 +5416,7 @@ function takeRestartAsk(sid, asked) {
   pageWoke(String(sid || ''), Number(asked));   // …asked for late, one that was given up: the answer is no, and its page rests no more
   if (!r || r.hub || r.over || r.at !== Number(asked) || !s || s._heldRestartAskedAt !== r.at || !poolStands(s._accountId)) return false;   // …nor one whose conversation has ended: its page would open it again
   if (r.conv && r.conv !== convHeld(s)) { if (r.drop) r.drop(); return false; }   // the page would end whatever the window holds
+  { const may = inOpenTerminal(convHeld(s), s, String(sid)); if (may) { if (r.drop) r.drop(may[1].name || '?'); return false; } }   // row B-0848: brought back inside a terminal since the page was asked: its new start would be refused, so it is not ended
   if (r.turn !== null && inTurnOf(s) && turnMark(s) !== r.turn) { if (r.giveWay) r.giveWay(); return false; }   // a turn began since the page was asked: its end would cut that one
   r.yes = true; if (r.settle) r.settle(true);   // its end comes now: counted
   if (r.within) r.within(Math.min(PAGE_RESTART_MS, fallbackLandingMs));
@@ -5422,12 +5426,12 @@ function takeRestartAsk(sid, asked) {
  *  client that asked, which restarts them itself: the same rule — a conversation
  *  already being restarted is left out — and the ones handed over are stamped.
  *  row B-34bd: a fork that waits for its first message is left out (it has no id to be resumed by). Its source is handed over and NOT stamped:
- *  the page refuses it by the fork's name and ends nothing, and the pool may ask again at its next pass. */
+ *  the page refuses it by the fork's name and ends nothing, and the pool may ask again at its next pass. So with one an open terminal runs, or may (row B-0848). */
 function claimColdRestarts(affected, now = Date.now()) {
   const FK = require('../claude-lock-capture.js');
   const fresh = (Array.isArray(affected) ? affected : []).filter((t) => !restartInFlight(activeSessions.get(t.serverId), now) && !FK.liveForkPending(activeSessions.get(t.serverId)));
   let nth = 0;
-  return fresh.map((t) => { const s3 = activeSessions.get(t.serverId); if (s3 && !FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId)) s3._heldRestartAskedAt = now;
+  return fresh.map((t) => { const s3 = activeSessions.get(t.serverId); if (s3 && !FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId) && !inOpenTerminal(t.backendSessionId, s3, t.serverId)) s3._heldRestartAskedAt = now;
     if (!s3 || s3._heldRestartAskedAt !== now || !t.backendSessionId) return t;   // none was asked: a page restarts no conversation without an id
     _restartSaid.delete(t.serverId);   // a new ask: what comes of it is said again
     const to = t.to || accounts.poolCurrent(s3._accountId) || null;   // its new start lands on the pool's default the person moved, whatever its own link names (a pool that restarts sweeps none)
