@@ -2,6 +2,7 @@
 // A PERSON'S PRESS («Move to», «Move back» of one conversation) WITH THE POOL's OWN PLAIN RESTART AHEAD OF IT (主开发 r16801 (S1) (S4); lane lg-store-writes): the
 // conversation's member is at the wall, another took it, and its restart stands in the hub's line. The door says «already on its way to …» with the place THAT one goes to;
 // where it is not made after all (refused at its turn, or a page made it first) the press is asked again, judged from the top, or its conversation says that nothing moved.
+// Ahead too: a resume somebody else asked for, which answers for no press; the pool's own move to the SAME place, refused by the provider (a press's words, never the pool's).
 // Beside it: a second page that has not heard of the press; the For-you item's Allow once for all; a restart's stamp with nothing on its way behind it.
 // The world: scripts/lib/pool-press-world.mjs. Cut from test-pool-fallback-press-ahead, which stood over ten seconds. Each red copy is LOADED and RUN.
 // Run: node scripts/test-pool-fallback-press-plain.mjs
@@ -9,11 +10,13 @@ import './scratch.mjs';
 import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
-import { REPO, ENG, eq, ds, world, cacheOf, onFbRec, NOT_MADE, hubRoad, alreadyTo, placeUnsaid, NOBODY, nextSid, pressAt } from './lib/pool-press-world.mjs';
+import { REPO, ENG, eq, ds, world, cacheOf, onFbRec, NOT_MADE, hubRoad, alreadyTo, placeUnsaid, NOBODY, nextSid, pressAt, pressHeld, failed } from './lib/pool-press-world.mjs';
 
+const require = createRequire(import.meta.url), MAN = require(path.join(REPO, 'src/managed-claude-settings.js'));
 const { ok, report } = checker();
 const M = mutantCopies('pool-press-plain', REPO);
 const engX = (from, to, why, name) => M.load('src/server/usage-pool-engine.js', anchored(ENG, from, to, why), name);
@@ -95,5 +98,36 @@ const plA = await plain({ all: true, walled: false }), plQ = await plain({ walle
 const plW = await plain({ all: true, walled: false, engM: engX('const under = sids.filter((sid) => wayNow(sid, activeSessions.get(sid), now)).length;', 'const under = 0;', 'a whole answer that counts all as queued', 'engine-press-whole-answer-queued') });
 ok(plA.door.queued === 0 && plA.door.already === 1 && plA.door.state === 'allowed' && plA.notMade === 1, '(r16801) the For-you item\'s own Allow once, for every conversation that waits: one on its way already is counted apart, never as queued', plA.door);
 ok(plQ.door.queued === 1 && !plQ.door.already && plW.door.queued === 1 && !plW.door.already, 'CONTROL (loaded, run): engine copies whose door does not look, at one conversation or at all that wait, say «queued» of one that goes elsewhere ⇒ the legs go RED', { one: plQ.door, all: plW.door });
+
+// (主开发 r16801 (S2) (S3)) A RESUME SOMEBODY ELSE ASKED FOR stands in the line (a delivery's wake, a person's): the press's restart joins it, and nothing of that
+// resume answers for a press. The wait's own line is its word the first time (once an episode), the press's own from then on; the strip is told at that instant
+const joins = (engM = null) => { const at = { lines: [], told: [] }; return pressHeld({ engM, none: true, back: true, hub: true, end: async (H, { w, sid, until, road }) => {
+  await failed(H, w, sid, until); const open = road.shut(), lines = () => w.cards.filter((c) => c.sid === sid).length;
+  road.line.submit({ target: 'claude:cid-' + sid, by: 'person', payload: { run: async () => ({ ok: true }) } });
+  for (let i = 0; i < 2; i++) { const l = lines(), r = w.mute(() => w.eng.fallbackMoveBack(w.P, [sid])); if (r.queued !== 1) throw new Error('NOT FORMED: nothing of the pool\'s is on its way'); await until(() => lines() > l, 400); await w.settle(); at.lines.push(lines() - l); at.told.push(w.mute(() => w.eng.tellFallbackFacts(w.P)) === false); }
+  open();
+} }).then((r) => ({ ...r, ...at })); };
+const jn = await joins(), jnX = await joins(engX("  if (why === 'joined' && ahead) {", "  if (why === 'joined') {", 'a press behind nobody\'s stamp', 'engine-press-joined-another')), jnS = await joins(engX("  tellFallbackFacts(e.poolId, Date.now());   // at once: the strip no longer says «on its way»\n", '', 'a strip told by the next pass', 'engine-press-strip-late'));
+ok(eq(jn.lines, [1, 1]) && jn.notMade === 1 && jn.gone === 0, '(r16801) another asker\'s resume of the conversation stands in the line: each press ends with one word, the wait\'s own line the first time, the press\'s own once that was said', jn);
+ok(eq(jn.told, [true, true]) && eq(jnS.told, [false, false]), '(r16801) …and the strip hears it at that instant, never «on its way» until the next pass — CONTROL (loaded, run): an engine copy that leaves it to the pass ⇒ RED', { now: jn.told, copy: jnS.told });
+ok(eq(jnX.lines, [1, 0]) && jnX.notMade === 0, 'CONTROL (loaded, run): an engine copy that keeps such a press behind a stamp nobody answers for loses the second one in silence ⇒ the leg goes RED', jnX);
+
+// (主开发 r16801 (S5)) THE POOL's OWN MOVE AHEAD, TO THE SAME PLACE, IS REFUSED BY THE PROVIDER: the press rides it, and its words are a press's — under «never» nothing asks again
+const refusedAhead = async (engM = null) => {
+  const real = MAN.managedHelperFact, at = {}; let go = null; const gate = new Promise((r) => { go = r; });
+  try {
+    await pressHeld({ engM, none: true, end: async (H, { w, sid, until }) => {
+      MAN.managedHelperFact = () => gate.then(() => { throw new Error('a placed throw'); }); const flying = () => [...w.eng._fbInFlight.values()][0];
+      w.am.updatePool(w.P, { crossProvider: 'allow' }); await w.pass(); if (!(await until(() => flying() && flying().by === 'pool'))) throw new Error('NOT FORMED: the pool\'s own move of it is being checked');
+      H.land(); if (!(await until(() => flying().press && flying().press.to === ds.id && !w.eng._fbQueue.size))) throw new Error('NOT FORMED: the press rides the pool\'s own move');
+      go(); const words = () => w.cards.filter((c) => c.sid === sid).map((c) => c.text); await until(() => words().length); await w.settle(); at.words = words();
+    } });
+  } finally { MAN.managedHelperFact = real; }
+  return at.words;
+};
+const UNREAD = 'DeepSeek cannot take this conversation now: its refusals could not be checked — nothing moved';
+const rf = await refusedAhead(), rfX = await refusedAhead(engX("const byPress = underPress(e)", "const byPress = e.by === 'person'", 'the pool\'s words for a press', 'engine-press-the-pools-words'));
+ok(eq(rf, [UNREAD]), '(r16801) the pool\'s own move to the place pressed is refused by the provider\'s check: the conversation is told once, in a press\'s words, that nothing moved', rf);
+ok(eq(rfX, [UNREAD + '; the pool asks again later']), 'CONTROL (loaded, run): an engine copy that hands the press the pool\'s wording promises that the pool asks again ⇒ the leg goes RED', rfX);
 
 report();
