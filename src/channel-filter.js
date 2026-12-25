@@ -1612,10 +1612,10 @@ function grainAsFired(kind, rec, { accountKeys = [], account = null, above = [] 
 function grainStamp(g) {
   const r0 = g && typeof g === 'object' ? g : {};
   const at = (x) => Number(x && (x.updatedAt || x.createdAt)) || 0;
-  const pk = (x) => principalKey(x && x.principal) || '?';
+  const pk = (x) => principalKey(x && x.principal) || '?', only = (x) => (x && x.principal && x.principal.only === true ? ['only'] : []);   // «this group only» is of a line: switched off, that line lets in more
   // one JSON line per row: a principal id is free text (a `|` or a newline in it can never re-cut a line)
-  const a = (Array.isArray(r0.access) ? r0.access : []).map((x) => JSON.stringify(['a', pk(x), (x && (x.authorityStored || x.authority)) || '', at(x)])).sort();
-  const w = (Array.isArray(r0.watchers) ? r0.watchers : []).map((x) => JSON.stringify(['w', pk(x), at(x)])).sort();
+  const a = (Array.isArray(r0.access) ? r0.access : []).map((x) => JSON.stringify(['a', pk(x), (x && (x.authorityStored || x.authority)) || '', at(x), ...only(x)])).sort();
+  const w = (Array.isArray(r0.watchers) ? r0.watchers : []).map((x) => JSON.stringify(['w', pk(x), at(x), ...only(x)])).sort();
   // lane grants-unify: the members LEFT OUT («除了») of the access row (`except`) and of the watch row (`watchExcept`) are
   // facts of the lists too — a line each, only when there are some (a grain with none stamps exactly as before)
   const xk = (p) => GM.principalKey(GM.bareOf(p)) || '?';
@@ -1634,15 +1634,16 @@ const RULE_LINE = 'p', saysRule = (stamp) => stamp.split('\n').some((l) => l.sta
  * (`grain-changed`) — the writer re-reads and shows the user the list as it
  * is, never overwrites it. The refusal names the principals that differ, so
  * the words can say who arrived or left. `unsaid`: the stamp of a page from
- * before a rule's own line was of it — it does not say which rule it read, so
- * it is judged as a body that says none.
+ * before a rule's own line was of it, whose LISTS are the ones that stand — it
+ * does not say which rule it read, so it is judged as a body that says none
+ * (round 802: with other lists it is refused, as any stamp of before is).
  */
 function grainBaseVerdict(current, base) {
   if (base === undefined || base === null) return { ok: true };
   if (typeof base !== 'string') return refuse('bad-request', 'base must be the grain stamp the reader was given (a string)');
   const now = grainStamp(current);
   if (now === base) return { ok: true };
-  if (saysRule(now) && !saysRule(base)) return { ok: true, unsaid: true };
+  if (saysRule(now) && base === now.split('\n').filter((l) => !saysRule(l)).join('\n')) return { ok: true, unsaid: true };
   const keysOf = (stamp) => new Set(String(stamp).split('\n').map((l) => { try { const v = JSON.parse(l); return Array.isArray(v) && v[0] !== RULE_LINE ? v[1] : null; } catch { return null; } }).filter(Boolean));
   const was = keysOf(base), is = keysOf(now);
   return {

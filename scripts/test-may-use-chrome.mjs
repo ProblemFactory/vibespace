@@ -450,7 +450,7 @@ console.log('— ㉕ B-96a4: a Task Group that is archived still leaves its conv
 {
   const made = await j('POST', '/api/tasks', { title: 'Night crew' }), NIGHT = made.json && (made.json.id || (made.json.task && made.json.task.id));
   const bound = NIGHT ? await j('POST', `/api/tasks/${encodeURIComponent(NIGHT)}/bind`, { sessionKey: KEY }) : { status: 0 };
-  const chan = await j('PUT', `/api/channels/adapters/${encodeURIComponent(A2.id)}/access`, { access: [{ principal: { kind: 'everyone', id: '*' }, authority: 'draft' }], except: [{ kind: 'group', id: NIGHT }] });
+  const chan = await j('PUT', `/api/channels/adapters/${encodeURIComponent(A2.id)}/access`, { base: await baseOf(`/api/channels/adapters/${encodeURIComponent(A2.id)}/access`), access: [{ principal: { kind: 'everyone', id: '*' }, authority: 'draft' }], except: [{ kind: 'group', id: NIGHT }] });
   const prof = await j('POST', '/api/browser/profiles', { label: 'Team browser', use: { mode: 'all', except: [{ kind: 'task', id: NIGHT }] } }), PID = prof.json && (prof.json.id || (prof.json.profile && prof.json.profile.id));
   check('㉕ a Task Group holds the conversation; an account and an agent browser are shared with all agents but that group, each through its own route', !!NIGHT && bound.status === 200 && chan.status === 200 && !!PID, { NIGHT, bound: bound.status, chan, prof });
   const WORDS = { en: { left: 'left out through the archived Task Group “Night crew”', living: 'left out — Except: Night crew', chip: 'Night crew (archived)' }, zh: { left: '经已归档的任务组「Night crew」被排除', chip: 'Night crew （已归档）' }, ja: { left: 'アーカイブ済みのタスクグループ「Night crew」により除外', chip: 'Night crew （アーカイブ済み）' } };

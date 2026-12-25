@@ -61,7 +61,7 @@ try {
   ok(!!paired.root && await (async () => { for (let i = 0; i < 80; i++) { const r = await W.hostRow('exmac'); if (r && r.online !== false) return true; await sleep(250); } return false; })(), 'a paired machine');
   const EX = (await W.hostRow('exmac')).id, add = await W.api('POST', '/api/hosts', { name: 'gbox', user: 'u', host: 'gbox.invalid' }), id = add.j.id;
   ok(add.status === 200 && typeof id === 'string', 'a machine reached by SSH', add);
-  const ask = await W.api('PATCH', `/api/hosts/${id}/exit-access`, { hub: { mode: 'ask' } }), before = calls().length;
+  const ask = await W.api('PATCH', `/api/hosts/${id}/exit-access`, { base: (await W.api('GET', `/api/hosts/${id}/exit-access`)).j.base, hub: { mode: 'ask' } }), before = calls().length;
   ok(ask.status === 200, 'its Hub automation: Ask me each time', ask);
   const row = async () => (await W.api('GET', '/api/hosts')).j.hosts.find((h) => h.id === id), notices = async () => ((await W.api('GET', '/api/user-todos')).j.todos.open || []).filter((i) => i.action && String(i.action.type).startsWith('hub-act'));
 

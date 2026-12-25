@@ -168,7 +168,7 @@ const sessionId = created && created.sessionId;
 const sid = await until(() => { try { return fs.readFileSync(path.join(FAKE, 'sid'), 'utf-8'); } catch { return null; } }, 20000);
 ok(gateOf(sessionId) && verdictOf(sid), 'a chat session runs on the fake agent', srvLog.join('').slice(-800));
 // a list saved whole names the list it was read as (the hub refuses one that gives and does not say)
-const tiersBase = async () => { const r = await api('GET', '/api/channels/api'); return (((r.json || {}).creds || []).find((c) => c.id === credId) || {}).stamp; };
+const tiersBase = async (id = credId) => { const r = await api('GET', '/api/channels/api'); return (((r.json || {}).creds || []).find((c) => c.id === id) || {}).stamp; };
 const grant = await api('PUT', `/api/channels/api/${encodeURIComponent(credId)}/grants`, { grants: [{ principal: { kind: 'agent', id: sid, name: 'api-agent' }, tier: 'write-ask' }], base: await tiersBase() });
 ok(grant.status === 200, 'the agent is granted "Read + write, ask each" on the account', grant);
 
@@ -512,7 +512,7 @@ console.log('⑩ the API log is never blank: the hub\'s shape under a full roste
 console.log('⑪ a storage\'s long command on a phone: its For-you item says what it does not show, its card in the chat holds the whole and stays on the screen, on a desktop too');
 {
   const cred = `mount:${STORE.id}`, N = 100, last = `draft-${N}.txt`;
-  const given = await api('PUT', `/api/channels/api/${encodeURIComponent(cred)}/grants`, { grants: [{ principal: { kind: 'agent', id: sid, name: 'api-agent' }, tier: 'write-ask' }] });
+  const given = await api('PUT', `/api/channels/api/${encodeURIComponent(cred)}/grants`, { grants: [{ principal: { kind: 'agent', id: sid, name: 'api-agent' }, tier: 'write-ask' }], base: await tiersBase(cred) });
   // a download to a folder that is not the conversation's: three technical lines (the command, where it runs, where it lands). Asked, never approved
   const words = ['copy', 'VS:reports/2026', '/srv/reports-archive', ...Array.from({ length: N }, (_, i) => ['--exclude', `quarter-${1 + (i % 4)}/draft-${String(i + 1).padStart(3, '0')}.txt`]).flat()], whole = `rclone ${words.join(' ')}`;
   const asked = await agentAsks(`vibespace-channels api ${cred} ${whole}`, { cred, rclone: words, cwd: ROOT });
@@ -559,7 +559,7 @@ console.log('⑪ a storage\'s long command on a phone: its For-you item says wha
 // ⑫ A LONG BODY ON A PHONE (row B-46db): the item's fold draws what the call's card draws, and the whole body stands in a fold of its own in both
 console.log('⑫ a call with a long body on a phone: what can be approved in For you is read there, whole, and on the card in the chat the same');
 {
-  const given = await api('PUT', `/api/channels/api/${encodeURIComponent(credId)}/grants`, { grants: [{ principal: { kind: 'agent', id: sid, name: 'api-agent' }, tier: 'write-ask' }] });
+  const given = await api('PUT', `/api/channels/api/${encodeURIComponent(credId)}/grants`, { grants: [{ principal: { kind: 'agent', id: sid, name: 'api-agent' }, tier: 'write-ask' }], base: await tiersBase() });
   const text = `${Array.from({ length: 700 }, (_, i) => `line ${i + 1}`).join(' ')} the-last-word`, asked = await agentCalls('POST', '/api/chat.postMessage', { channel: 'C0VIBE', text }), pid = asked.json && asked.json.proposal && asked.json.proposal.id;
   const bytes = Buffer.byteLength(JSON.stringify({ channel: 'C0VIBE', text }));
   ok(given.status === 200 && asked.status === 202 && gateOf(pid) && bytes > 4096, `a call with a body of ${bytes} bytes waits for the person`, { given: given.status, asked: String(asked.raw).slice(0, 400) });

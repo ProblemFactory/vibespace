@@ -8770,6 +8770,7 @@ label.chan-cap-row { cursor: default; }
 .chan-api-orow .chan-api-orow-count { font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .chan-api-orow .chan-api-orow-count[hidden] { display: none; }
 .chan-api-orow .chan-api-orow-out { margin-left: auto; white-space: nowrap; }
+.chan-api-form { display: flex; flex-direction: column; gap: 10px; }
 .chan-api-dialog .chan-api-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; }
 .chan-api-dialog .chan-api-row .chan-api-who { flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; }
 .chan-api-dialog .chan-api-row .chan-api-tier { flex: 1 1 12em; min-width: 0; }
@@ -10403,7 +10404,7 @@ button.vw-chip { cursor: pointer; }
 .vw-ak-sec { margin-top: 6px; font-weight: 600; color: var(--text); }
 .vw-ak-hint { color: var(--text-dim); font-size: 11px; }
 /* row B-acf4: a form read again after its Save was refused (its key was changed elsewhere): the sentence at its head, and what stands now under a heading whose pick is the person's */
-.vw-ak-form { display: flex; flex-direction: column; gap: 6px; }
+.vw-ak-form, .vw-login-who { display: flex; flex-direction: column; gap: 6px; }
 .vw-ak-changed { padding: 6px 8px; border: 1px solid var(--warn-text); border-radius: var(--radius-sm); color: var(--text); overflow-wrap: anywhere; }
 .vw-ak-changed[hidden] { display: none; }
 .vw-ak-hint.vw-ak-nowline { color: var(--warn-text); overflow-wrap: anywhere; }

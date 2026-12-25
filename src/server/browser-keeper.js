@@ -3828,7 +3828,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const known = knownKeysOf(p, opts.knownKeys);
       const v = B.usePatchVerdict({ profile: p, use: patch.use, knownTask: knownTaskOrHeld, knownKey: (bk) => known.has(bk), conversationOf: conversationOfKey });
       if (!v.ok) throw namedError(v.code, v.error);
-      if (patch.base === null) { const at = { door: 'browser-profile', resource: p.id }, stands = p.grantUse && Array.isArray(p.grantUse.to) ? { ...at, to: p.grantUse.to, except: p.grantUse.except || [] } : null, over = saveVerdict({ base: null, was: stands, next: { ...at, to: GM.onlyCarried(stands, v.row.to).to || v.row.to, except: v.row.except } }); if (!over.ok) throw namedError(over.code, OVER_WORDS[over.code], { gives: over.gives }); }   // row B-708a: a body that says no `base` may take away and gives nothing
+      if (patch.base === null) {   // row B-708a: a body that says no `base` may take away and gives nothing
+        const stands = B.grantRowOf(p), over = saveVerdict({ base: null, was: stands, next: { door: 'browser-profile', resource: p.id, to: GM.onlyCarried(stands, v.row.to).to || v.row.to, except: v.row.except } });
+        if (!over.ok) throw namedError(over.code, OVER_WORDS[over.code], { gives: over.gives });
+      }
       const wasStamp = B.useStamp(p), was = B.useDigestOf(p);
       const next = { ...p, grantUse: { to: v.row.to, except: v.row.except } };
       if (B.useStamp(next) !== wasStamp) {

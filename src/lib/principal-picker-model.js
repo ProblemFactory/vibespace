@@ -256,6 +256,17 @@ export function picksOver(read, mine, now) {
   const selected = over.selected.filter((k) => !out.includes(k)), got = { selected, except: over.except.filter((k) => !selected.includes(k)), only: over.only.filter((k) => selected.includes(k)) };
   return { ...got, same: F.every((f) => sameField(m[f], n[f])), beside: !F.every((f) => sameField(got[f], n[f])) };
 }
+/** row B-708a, round 802: …BY A FORM WITH A SAVE OF ITS OWN BEHIND IT that may have gone in, its answer lost. `sent` = the picks of each such Save, as they were sent ([]: none). A Save writes a list
+ *  WHOLE: what stands is this form's own work only where it is, whole, what was read or what one of them sent (`as(picks)`). Where it is a part of that, somebody else changed it since. An exception
+ *  nobody carries any more (no Task Group and not All agents stand) is no word of anybody. Whoever the form holds otherwise than its reading did, or than one of its Saves, was changed in it: the
+ *  person's. → `read`: the picks to lay the form's over (picksOver's own answers beside it) · `theirs`: somebody else changed it · `as` */
+export function seenAgain(read, sent, mine, now) {
+  const own = [read, ...sent], has = (p, f, k) => p[f].includes(k), of = (f) => [...new Set([...own, mine, now].flatMap((p) => p[f]))], wide = now.selected.some((k) => !k.startsWith('agent:'));
+  const off = (p, f) => of(f).filter((k) => has(p, f, k) !== has(now, f, k)), changed = (f, k) => own.some((p) => has(p, f, k) !== has(mine, f, k)), was = (f) => of(f).filter((k) => has(mine, f, k) !== changed(f, k));
+  const as = (p) => !off(p, 'selected').length && !off(p, 'except').some((k) => wide || has(now, 'except', k)) && !off(p, 'only').some((k) => has(now, 'selected', k));
+  const known = { ...read, selected: was('selected'), except: was('except'), only: was('only') };
+  return { ...picksOver(known, mine, now), read: known, theirs: !own.some(as), as };
+}
 /** 主开发 r11396 (lane bl-vault): does a leave-out list — what a Save writes, in the grant model's spelling (pickToRow's `except`) —
  *  hold a CONVERSATION? The vault-use door's «Who may use it…» draws its one true sentence only then (src/lib/vault-use-row.js):
  *  on that door a grant names the id it was given to. No other door asks it: there the grant goes with the conversation (row B-9bf6). */

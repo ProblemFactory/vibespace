@@ -507,6 +507,8 @@ console.log('⑪ mirror-193: the grain stamp — what a dialog read, so its whol
   const view = { access: [{ ...row(ag('B'), 'draft', 200), authorityStored: 'send', authorityClamped: true }, row(ag('A'))], watchers: [{ ...wrow(ag('A'), 300), filter: null, estimateAtSet: null }] };
   ok(F.grainStamp(view) === s0, 'a VIEW row the caps clamp to draft stamps by its STORED authority (authorityStored) — the view the dialog draws and the lists the engine judges stamp alike');
   ok(F.grainStamp({ access: [{ principal: { kind: 'agent', id: 'x|y' }, authority: 'draft', updatedAt: 1 }], watchers: [] }) !== F.grainStamp({ access: [{ principal: { kind: 'agent', id: 'x' }, authority: 'y', updatedAt: 1 }], watchers: [] }), 'a principal id is free text: one JSON line per row, a `|` in an id never re-cuts a line');
+  const grp = (only) => ({ kind: 'group', id: 'g', name: 'G', ...(only ? { only: true } : {}) }), marks = [[(p) => ({ access: [row(p)], watchers: [] }), '["a","group:g","draft",100]'], [(p) => ({ access: [], watchers: [wrow(p)] }), '["w","group:g",100]']].map(([g, plain]) => [F.grainStamp(g(grp(false))) === plain, F.grainStamp(g(grp(true))) !== plain]);
+  ok(JSON.stringify(marks) === '[[true,true],[true,true]]', 'row B-708a: «this group only» is of the stamp, of who may and of who is notified, for a line without it lets in more; a line that never had it stamps as before', JSON.stringify(marks));
   const V = [
     ['no base (an agent route, a script) = unconditional', g0, undefined, true, null],
     ['base null = unconditional', g0, null, true, null],
@@ -522,8 +524,9 @@ console.log('⑪ mirror-193: the grain stamp — what a dialog read, so its whol
   // row B-708a: a RULE's grain says which conversations it takes in too: its form saves that with the lists
   const cond = (value, kind = 'title') => ({ kind, value }), rule = (match, ...rules) => ({ ...g0, pattern: { match, rules } }), AB = rule('any', cond('A'), cond('B')), ab = F.grainStamp(AB), other = [rule('any', cond('A')), rule('every', cond('A'), cond('B')), rule('any', cond('A'), cond('B', 'from-address')), rule('any', cond('A'), cond('b'))].map((g) => F.grainStamp(g));
   ok(!other.includes(ab) && new Set(other).size === 4 && F.grainStamp(rule('any', cond('B'), cond('A'))) === ab && F.grainStamp({ ...g0, holder: { pattern: AB.pattern } }) === ab, 'row B-708a: a rule narrowed, joined otherwise or changed by a letter has another stamp, the order of its conditions is no change, and the engine\'s own reading stamps like the view', JSON.stringify([ab, ...other]));
-  const older = F.grainBaseVerdict(AB, s0), moved = F.grainBaseVerdict(rule('any', cond('A')), ab);
+  const older = F.grainBaseVerdict(AB, s0), moved = F.grainBaseVerdict(rule('any', cond('A')), ab), both = F.grainBaseVerdict({ ...AB, access: [...AB.access, row(ag('C'))] }, s0);
   ok(JSON.stringify(older) === JSON.stringify({ ok: true, unsaid: true }) && moved.code === 'grain-changed' && moved.added.length + moved.removed.length === 0, '…a stamp of before the rule was part of it does not say which rule was read (the writer judges it as a body that says none); one of another rule is refused, and names nobody', JSON.stringify([older, moved]));
+  ok(both.code === 'grain-changed' && both.added.join() === 'agent:C' && !both.removed.length, '…and where the LISTS are others than such a stamp says, it is refused as before: somebody who was given the rule meanwhile is not taken off it without a word', JSON.stringify(both));
 }
 // ── ⑫ channel-polish (2026-09-27, the owner: "那个通知配置项目本身就有点 confusing"): THE NOTIFY DIALOG
 //    SAYS BACK WHAT IT WILL DO — PURE `notifySentence(watcher, t, {scope})` (src/lib/channel-words.js) over the

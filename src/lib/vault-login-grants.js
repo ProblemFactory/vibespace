@@ -13,13 +13,13 @@ import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell, agoText } from './utils.js';
 import { principalPicker } from './principal-picker.js';
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
-import { rowToPick, pickToRow, picksOver } from './principal-picker-model.js';
+import { rowToPick, pickToRow, picksOver, seenAgain } from './principal-picker-model.js';
 import { nowLine, whoNow, rowsAgain, oneSave, onePress, changedLine } from './save-over.js';   // row B-708a: a form whose list was changed elsewhere
 import { LIST_CHANGED } from '../list-stamp.js';   // PURE
 import { showUnlock } from './vault-unlock.js';
 import { loadTotp } from './vault-totp-row.js';
 import { ownRowOf } from './use-login-words.js';   // lane login-request-card: one login, several sites — a login's OWN row per scope (its first site)
-import { SCOPES, EVERYONE_KEY, rosterFromSubjects, drawPlan, rowAt, readSince, changedSince, savePlan, sitesOf, wideSummary, principalKeyOf, pickKeyOf, heldFacts } from './login-grant-model.js';
+import { SCOPES, EVERYONE_KEY, rosterFromSubjects, drawPlan, rowAt, savePlan, writtenOn, sitesOf, wideSummary, principalKeyOf, pickKeyOf, heldFacts } from './login-grant-model.js';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const post = (url, body = {}) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -46,7 +46,7 @@ function refusalOf(r) {
 function grantDialog({ id, scope, resource, name, title, head = null, consequence, data, byWhat, openWider, refresh }) {
   // row B-708a: the form is of the row AS IT WAS READ (`stored`, in the catalog `data`); a Save says which one (`base`, its stamp), and where that was changed elsewhere nothing is written:
   // the catalog is read again, what stands is drawn with the person's own picks over it, and the form stays open
-  let stored = null, base = '', drawn = null, picker = null, start = null, nameNow = (k) => k, sent = null, unread = null;   // sent: the picks of a Save, till the catalog is read again; unread: …and it could not be (its answer): what stands is not known
+  let stored = null, base = '', drawn = null, picker = null, start = null, nameNow = (k) => k, sent = [], could = [], elsewhere = false, unread = null;   // sent: the picks of a Save, till the catalog is read again; unread: …and it could not be (its answer): what stands is not known; could, elsewhere: readAgain, below
   const picks = () => ({ selected: picker.selected(), except: picker.except({ held: drawn.except }), only: drawn.only });
   const stateOf = () => { if (!picker) return ''; const p = picks(); return JSON.stringify([p.selected.slice().sort(), p.except.slice().sort()]); };
   const wordsOf = (d) => ({ everyoneKey: EVERYONE_KEY, notRunning: t('not running now'), ...goneGroupWords(d && d.subjects) });
@@ -110,19 +110,19 @@ function grantDialog({ id, scope, resource, name, title, head = null, consequenc
       ...(locked.length ? [el('div', 'vw-ak-hint vw-login-locked-note', t('Ticked and locked: a wider grant already lets them — change it at its own door.'))] : []));
   };
   draw();
-  /** `ours`: read after this form's own Save, of which a part may have gone in, and not after a refusal «changed elsewhere» → 'changed': by somebody else (that one's words said, the Save ends) ·
-   *  'drawn': by this form alone, on what stands now · 'stands': what stands is what this form holds, so its Save is done (an answer was lost on its way) · null: the row could not be read (`unread`
-   *  says why). A locked vault lists no login: that is not «nobody may», and neither is a login that is gone */
-  const readAgain = async (since, ours = false) => {
-    const d = await fetchJson('/api/vault/web-logins'), here = !!d && !d.error && Array.isArray(d.entries), e = here ? d.entries.find((x) => x.name === name) : null;
-    if (!here || d.state === 'locked' || (!e && !(scope !== 'this-account' && d.entries.some((x) => (x.grants || []).some((g) => g.resource === resource))))) { unread = !here ? d || {} : { code: d.state === 'locked' ? 'vault_locked' : 'not_found' }; return null; }
-    const now = readOf(d), read = sent ? readSince(drawn, sent, now.pick) : drawn, mine = picks(), before = picker, same = picksOver(read, mine, now.pick).same;
-    const theirs = !ours || changedSince(drawn, sent || drawn, now.pick);   // …and where the reading after a refusal had failed, this is the first word of it
-    unread = sent = null; data = d; if (scope === 'this-account') byWhat = e.byWhat || {};
-    if (same) return 'stands';
+  /** Read after a Save of this form's own that did not go through: `could` = the lists that stand by its writes alone (the one before the write that failed, and that one written); `elsewhere`: it was
+   *  refused as changed elsewhere, which holds till what stands has been read → 'changed': by somebody else (said, the Save ends) · 'drawn': by this form alone, on what stands now · 'stands': what stands is what this form holds, so its Save is done (an answer was lost on its way) · null: the row could not be read (`unread`
+   *  says why). A locked vault lists no login: that is not «nobody may», and neither is a login that is gone, nor a row the hub could not read */
+  const readAgain = async (since) => {
+    const d = await fetchJson('/api/vault/web-logins'), here = !!d && !d.error && Array.isArray(d.entries), e = here ? d.entries.find((x) => x.name === name) : null, dark = here && d.entries.some((x) => (x.grants || []).some((g) => g.resource === resource && g.unknown));
+    if (!here || d.state === 'locked' || (!e && !(scope !== 'this-account' && d.entries.some((x) => (x.grants || []).some((g) => g.resource === resource)))) || dark) { unread = !here ? d || {} : { code: d.state === 'locked' ? 'vault_locked' : dark ? 'unknown_shape' : 'not_found' }; return null; }
+    const now = readOf(d), mine = picks(), before = picker, seen = seenAgain(drawn, sent, mine, now.pick);
+    const theirs = elsewhere || !could.some(seen.as);
+    unread = null; elsewhere = false; sent = []; could = []; data = d; if (e && scope !== 'any-site') byWhat = e.byWhat || {};
+    if (seen.same) return 'stands';
     if (!theirs && (now.row.stamp || '') === (stored.stamp || '')) return 'drawn';   // nothing of it went in: the form is of what stands as it is
     if (theirs && changed.left()) return 'changed';   // (its own is drawn though the form was closed: the plan of a Save still on its way is made against what stands)
-    draw(); start = stateOf(); draw(read, mine, before); refusal.hidden = doorB.hidden = true; if (theirs) changed.say(since);
+    draw(); start = stateOf(); draw(seen.read, mine, before); refusal.hidden = doorB.hidden = true; if (theirs) changed.say(since);
     return theirs ? 'changed' : 'drawn';
   };
   const refusal = el('div', 'vw-ak-hint vw-login-refusal'); refusal.hidden = true;
@@ -136,16 +136,17 @@ function grantDialog({ id, scope, resource, name, title, head = null, consequenc
   const doSave = oneSave(async (since) => {
     save.disabled = true;
     try {
-      const again = unread ? await readAgain(since, true) : null; let bad = unread;   // what stands first: this Save's plan is made against it
+      const again = unread ? await readAgain(since) : null; let bad = unread;   // what stands first: this Save's plan is made against it
       if (again === 'changed') { refresh?.(); return false; }
       const exNow = picker.except({ held: drawn.except });
       const picked = pickToRow(picker.knownRows(), picker.selected(), exNow, { held: exNow });
       const plan = bad || again === 'stands' ? { grant: [], ungrant: [] } : savePlan(stored, picked);
-      if (plan.grant.length || plan.ungrant.length) sent = picks();
-      for (const g of plan.grant) { const r = await post('/api/vault/web-logins/grants', { name, scope, subject: g.subject, ...(g.except ? { except: g.except } : {}), base }); if (!r || !r.ok) { bad = r || {}; break; } if (typeof r.stamp === 'string') base = r.stamp; }   // each answer brings the stamp the next one is written over
-      if (!bad) for (const k of plan.ungrant) { const r = await post('/api/vault/web-logins/ungrant', { resource, principal: k }); if (!r || !r.ok) { bad = r || {}; break; } }
+      if (plan.grant.length || plan.ungrant.length) sent = [picks()];
+      let stood = drawn; const took = (r, write) => { const next = writtenOn(stood, write); if (r && r.ok) { could = [stood = next]; return r; } bad = r || {}; could = [stood, next]; return null; };
+      for (const g of plan.grant) { const r = took(await post('/api/vault/web-logins/grants', { name, scope, subject: g.subject, ...(g.except ? { except: g.except } : {}), base }), g); if (!r) break; if (typeof r.stamp === 'string') base = r.stamp; }   // each answer brings the stamp the next one is written over
+      if (!bad) for (const k of plan.ungrant) if (!took(await post('/api/vault/web-logins/ungrant', { resource, principal: k }), { principal: k })) break;
       // a part of it may have gone in, or all of it and its answer was lost: what stands is read, and the next Save is over that
-      if (bad && !unread) { const then = await readAgain(since, bad.code !== LIST_CHANGED); if (then === 'changed') { refresh?.(); return false; } if (then === 'stands') bad = null; else if (unread && unread.code) bad = unread; }   // (locked by now: that is what the person can do something about)
+      if (bad && !unread) { elsewhere = bad.code === LIST_CHANGED; const then = await readAgain(since); if (then === 'changed') { refresh?.(); return false; } if (then === 'stands') bad = null; else if (unread && unread.code) bad = unread; }   // (locked by now: that is what the person can do something about)
       if (bad) { const w = refusalOf(bad); if (!live()) showToast(w.text, { type: 'error' }); refusal.textContent = w.text; refusal.hidden = false; doorB.hidden = !w.door; if (w.door) { doorB.textContent = w.door.label; doorB.onclick = w.door.run; } refresh?.(); return false; }
       start = stateOf();
       showToast(t('Saved'));

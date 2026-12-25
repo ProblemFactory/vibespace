@@ -23,8 +23,8 @@ import { btn, el, icon } from './channel-chrome.js';
 import { stampAt } from './page-time.js';   // the ONE formatter of a time a person reads
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
-import { rowToPick, pickToRow, exceptRemoved, picksOver } from './principal-picker-model.js';
-import { nowLine, rowsAgain, oneSave, onePress, changedLine } from './save-over.js';   // row B-708a: a form whose list was changed elsewhere
+import { rowToPick, pickToRow, exceptRemoved, picksOver, seenAgain } from './principal-picker-model.js';
+import { nowLine, whoNow, rowsAgain, oneSave, onePress, changedLine } from './save-over.js';   // row B-708a: a form whose list was changed elsewhere
 import { rowStamp } from '../grant-save.js';   // PURE
 import { LIST_CHANGED } from '../list-stamp.js';   // PURE
 import { enterSubmits } from './chat-enter-keys.js';
@@ -102,7 +102,7 @@ function whoSentence(stored, app) {
  *  Row B-708a: the form is of the row AS IT WAS READ (`at`); a Save says which one (its stamp), and where that was changed elsewhere
  *  nothing is written: the form draws what stands, with the person's own picks over it, and stays open. */
 function whoDialog(app, row, stored, done) {
-  let at = stored, drawn = null, picker = null, start = null, open = true;   // open: r11052 T3 — a refusal is said in this dialog's own line while it stands
+  let at = stored, drawn = null, picker = null, start = null, sent = [], open = true;   // sent: the picks of its own Saves whose answer did not come, till the row is read again; open: r11052 T3 — a refusal is said in this dialog's own line while it stands
   const picks = () => ({ selected: picker.selected(), except: picker.except({ held: drawn.except }), only: drawn.only });
   const stateOf = () => { if (!picker) return ''; const p = picks(); return JSON.stringify([p.selected.slice().sort(), p.except.slice().sort()]); };
   // not the subject: stored — the grant row the mirror holds at the open (ONE «who may use it» form a connection: asked again it is raised, what was chosen kept)
@@ -117,15 +117,17 @@ function whoDialog(app, row, stored, done) {
     const p = mine ? picksOver(read, mine, drawn) : drawn;
     picker = principalPicker({ items: rowsAgain(roster, drawn.extra, before, p), app, multi: true, selected: p.selected, placeholder: t('Search conversations and Task Groups…'),
       label: t('Who may use it'), everyone: { key: EVERYONE_KEY }, except: { selected: p.except, held: drawn.except, extra: drawn.extra } });
-    who.replaceChildren(...(mine && p.beside ? [nowLine(whoSentence(at, app))] : []), picker.el);
+    who.replaceChildren(...(mine && p.beside ? [nowLine(whoNow(drawn, (k) => (k === EVERYONE_KEY ? t('All agents') : picker.nameOf(k))))] : []), picker.el);
   };
-  /** changed elsewhere, and `now` stands → true: drawn again · false: what stands is what this form holds, so its Save is done (its first answer was lost on its way) */
+  /** another row than the one that was read, and `now` stands → 'stands': what stands is what this form holds, so its Save is done (its first answer was lost on its way) · 'changed': by somebody
+   *  else, drawn again and said · 'own': by a Save of this form alone whose answer was lost, and something was changed in it since: drawn over what stands, to be sent over that */
   const readAgain = (now, since) => {
-    const read = drawn, mine = picks(), before = picker;
-    if (picksOver(read, mine, rowToPick(now, rosterFromApp(app), pickWords(app))).same) return false;
-    if (changed.left()) return true;
-    at = now; draw(); start = stateOf(); draw(read, mine, before); refusal.hidden = true; changed.say(since);
-    return true;
+    const mine = picks(), before = picker, seen = seenAgain(drawn, sent, mine, rowToPick(now, rosterFromApp(app), pickWords(app))), theirs = !sent.length || seen.theirs;
+    sent = [];
+    if (seen.same) return 'stands';
+    if (theirs && changed.left()) return 'changed';
+    at = now; draw(); start = stateOf(); draw(seen.read, mine, before); refusal.hidden = true; if (theirs) changed.say(since);
+    return theirs ? 'changed' : 'own';
   };
   draw();
   const note = el('div', 'bnew-hint connection-who-note', t('A plain command also works here; this choice does not decide it.'));
@@ -135,14 +137,22 @@ function whoDialog(app, row, stored, done) {
   const cancel = el('button', 'btn-cancel', t('Cancel')), save = el('button', 'btn-create connection-who-save', t('Save'));
   cancel.type = save.type = 'button';
   cancel.onclick = () => shell.close();
+  const send = () => {
+    const held = drawn.except, exNow = picker.except({ held });
+    const picked = pickToRow(picker.knownRows(), picker.selected(), exNow, { held: exNow });
+    const removeExcept = exceptRemoved(held, exNow).map((k) => principalKeyOf(k, drawn)).filter(Boolean);
+    return call('PUT', `/api/connections/${encodeURIComponent(row.id)}/grant`, { to: picked.to, except: picked.except, ...(removeExcept.length ? { removeExcept } : {}), base: rowStamp(at) });
+  };
   const doSave = oneSave(async (since) => {
     save.disabled = true;
     try {
-      const held = drawn.except, exNow = picker.except({ held });
-      const picked = pickToRow(picker.knownRows(), picker.selected(), exNow, { held: exNow });
-      const removeExcept = exceptRemoved(held, exNow).map((k) => principalKeyOf(k, drawn)).filter(Boolean);
-      let a = await call('PUT', `/api/connections/${encodeURIComponent(row.id)}/grant`, { to: picked.to, except: picked.except, ...(removeExcept.length ? { removeExcept } : {}), base: rowStamp(at) });
-      if (a && a.code === LIST_CHANGED && 'row' in a) { if (readAgain(a.row, since)) return false; a = { ok: true }; }
+      let a, again;
+      do {   // …once more where only its own work stood in the way (`sent` is empty by then: a second refusal is somebody else's)
+        const mine = picks(); a = await send(); if (!a || (!a.ok && !a.code)) sent.push(mine);
+        again = a && a.code === LIST_CHANGED && 'row' in a ? readAgain(a.row, since) : null;
+      } while (again === 'own');
+      if (again === 'changed') return false;
+      if (again === 'stands') a = { ok: true };
       if (!a || !a.ok) { refusal.textContent = grantRefusalWords(a); refusal.hidden = false; if (!open) showToast(refusal.textContent, { type: 'error' }); return false; }   // T3: ONE place
       start = stateOf();
       shell.close();

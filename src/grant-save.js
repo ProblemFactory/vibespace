@@ -5,10 +5,12 @@
  *    and it ends by the clock);
  *  · what a save would GIVE: asked of the model's own verdict, never read off the lists. For each entry of the new row, the smallest asker it names (that conversation, a member of that
  *    group and of no other, a member of a group below it, a conversation nobody names) is judged under both rows; and where an exception goes, that asker is judged once more as one of
- *    those who were left out.
+ *    those who were left out. A conversation the new row names by itself is judged as a member of every Task Group the standing row leaves out, too: whether it is one, a list cannot tell.
  * A door whose entries carry a setting that is more or less (the raw API: a tier, a number of calls) hands its own judge: (row) → (asker's facts) → numbers, each «more» the higher
  * (`ranked`: one rank an entry; `unlike`: settings that have no order, where any the standing row does not hold for that very one is more).
- * LIMIT: a row that goes can uncover another of the same asker with a larger number of calls. Taking a row away is not called giving.
+ * LIMITS. Taking a line away is not called giving, though a wider one can show through: another line of the same asker with a larger number of calls; and where the finest place with a line of
+ * the same one decides (a channel's conversation, before its rule, before its account), a conversation's «draft» that goes over that one's «send» of the account, or its way of being told over the
+ * account's. Of two raw API lines of one tier the FIRST one's number of calls counts: their order is of neither the stamp nor the judge.
  */
 const GM = require('./grant-model.js');
 const { stampOf, baseVerdict } = require('./list-stamp.js');
@@ -39,15 +41,19 @@ function leftOutToo(a, e, gone) {
   const left = e.kind === 'peer' ? [] : gone.filter((x) => x.kind === 'group').map((x) => x.id);
   return one || left.length ? { ...a, ...(one ? { conversationKey: one.key } : {}), ...(left.length ? { groupIds: [...(a.groupIds || []), ...left] } : {}) } : null;
 }
-/** The model's own verdict and nothing of the settings: let in, or not */
-const admission = (row) => { const rows = row ? [row] : []; return (f) => [GM.admits(rows, f).ok ? 1 : 0]; };
-/** Which entries of a row let this asker in, each asked alone beside the row's exceptions */
-const letIn = (row, f) => (row ? row.to.filter((e) => GM.admits([{ ...row, to: [e] }], f).ok) : []);
-const ranked = (rank) => (row) => (f) => [Math.max(0, ...letIn(row, f).map(rank))];
+/** The model's own verdict and nothing of the settings: let in, or not (a row prepared once, for all its askers) */
+const admission = (row) => { const rows = row ? [GM.prepareRow(row)] : []; return (f) => [GM.admits(rows, f).ok ? 1 : 0]; };
+/** Which entries of a row let an asker in, each asked alone, AS A CHANNEL'S DOORS READ IT (src/server/channels-grants.js exceptFor): an exception is of its Task Group and All agents entries;
+ *  a conversation's own line counts beside it, whichever group is left out */
+const letIn = (row) => {
+  const ones = row ? row.to.map((e) => [e, GM.prepareRow({ ...row, to: [e], except: e.kind === 'group' || e.kind === 'everyone' ? row.except : [] })]) : [];
+  return (f) => { const asker = GM.prepareFacts(f); return ones.filter(([, one]) => GM.admits([one], asker).ok).map(([e]) => e); };
+};
+const ranked = (rank) => (row) => { const by = letIn(row); return (f) => [Math.max(0, ...by(f).map(rank))]; };
 /** `was`: the standing row, its entries written by the same writer as the new one's */
 function unlike(was) {
   const line = (e) => JSON.stringify([GM.principalKey(e), settingsOf(was.door, e)]), held = new Set(was.to.map(line));
-  return (row) => (f) => { const es = letIn(row, f); return [es.length ? 1 : 0, es.some((e) => !held.has(line(e))) ? 1 : 0]; };
+  return (row) => { const by = letIn(row); return (f) => { const es = by(f); return [es.length ? 1 : 0, es.some((e) => !held.has(line(e))) ? 1 : 0]; }; };
 }
 /** What `next` lets through that the row `was` (null: none) refuses → whom, by name; [] = nothing: such a save only takes away */
 function rowGives(was, next, judge = admission) {
@@ -56,11 +62,12 @@ function rowGives(was, next, judge = admission) {
   const stands = w && w.ok ? w.row : null, before = judge(stands), after = judge(n.row);
   const more = (facts) => { const b = before(facts); return after(facts).some((x, i) => x > (b[i] || 0)); };
   const keeps = new Set(n.row.except.map(GM.principalKey)), gone = stands ? stands.except.filter((x) => !keeps.has(GM.principalKey(x))) : [];
+  const groups = stands ? stands.except.filter((x) => x.kind === 'group') : [];   // each Task Group the standing row leaves out, the ones that stay among them
   const out = [];
   for (const e of n.row.to) {
-    const asked = askersOf(e);
+    const asked = askersOf(e), leftOut = [gone, ...(e.kind === 'conversation' ? [groups] : [])];
     if (asked.some(more)) out.push(GM.principalKey(e));
-    else if (asked.map((a) => leftOutToo(a, e, gone)).filter(Boolean).some(more)) out.push(`${GM.principalKey(e)} (whom it left out)`);
+    else if (leftOut.some((x) => asked.map((a) => leftOutToo(a, e, x)).filter(Boolean).some(more))) out.push(`${GM.principalKey(e)} (whom it left out)`);
   }
   return out;
 }

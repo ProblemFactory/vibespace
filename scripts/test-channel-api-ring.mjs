@@ -664,7 +664,7 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     ok(!owedCensus({ ...routeTexts.out, [UTA]: routeTexts.out[UTA].replace(/ sayLogOwed\(r\);/g, '') }).ok, 'RED CONTROL: the For-you door without the owed word (the lined follow\'s door) reads red');
     ok(!owedCensus({ ...routeTexts.out, [UTA]: routeTexts.out[UTA].replace(' sayLogOwed(r); return true; }', ' return true; }') }).ok, 'RED CONTROL: the For-you door saying it on its refusal only (not on the ok answer) reads red');
     ok(!owedCensus({ ...routeTexts.out, 'src/lib/a-new-press-door.js': "export const press = () => fetchJson('/api/channels/api/cards/deny', { method: 'POST' });\n" }).ok, 'RED CONTROL: a new page file that asks a press route and says nothing (no row) reads red by name');
-    ok(!owedCensus({ ...routeTexts.out, [DLGF]: mutate(routeTexts.out[DLGF], '      sayLogOwed(r);   // the follow, G1', '') }).ok, 'RED CONTROL: a dialog whose Save does not read the owed word reads red');
+    ok(!owedCensus({ ...routeTexts.out, [DLGF]: mutate(routeTexts.out[DLGF], '    sayLogOwed(r);   // the follow, G1', '') }).ok, 'RED CONTROL: a dialog whose Save does not read the owed word reads red');
     // r11877 S6: the lines-dropped note keeps a class OF ITS OWN — the log's wait / error note (its query `.chan-api-lognote`) never takes
     // it, so a paint neither rewrites nor removes it; another account's count leaves with that account's rows
     const lostOwn = (dlg) => dlg.includes("if (!n) { n = el('div', 'chan-api-loglost'); }") && !/chan-api-lognote chan-api-loglost/.test(dlg) && dlg.includes(".chan-api-logrow, .chan-api-loglost')]) r.remove(); logOf = cred; }");

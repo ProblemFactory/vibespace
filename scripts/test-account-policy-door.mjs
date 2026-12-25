@@ -76,7 +76,7 @@ const registry = CH.createChannelRegistry();
 registry.register(mod);
 const dataDir = path.join(ROOT, 'eng');
 fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
-fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: 'acc', kind: 'apd-send', label: 'Team Lark', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false }, scan: null }] }));
+const ADAPTERS = JSON.stringify({ v: 1, adapters: [{ id: 'acc', kind: 'apd-send', label: 'Team Lark', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false }, scan: null }] }); fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), ADAPTERS);
 let clock = Date.parse('2026-10-07T10:00:00Z');
 const eng = ENG.create({ dataDir, registry, env: {}, now: () => clock, broadcast: () => {}, serverSetting: () => undefined, liveSessions: () => [], log: quiet });
 await eng.pass('acc', { force: true });
@@ -174,6 +174,35 @@ try {
   }
   const back = await call('PUT', '/api/channels/adapters/acc', { policy: null, base: 'direct' });
   ok(back.status === 200 && eng.conversationView('acc', C1).policy.mode === 'review' && eng.conversationView('acc', C2).policy.source === 'conversation', '"The vendor\'s default" (PUT null) ⇒ the inheriting conversation reads review again; the one with its own keeps its own');
+  // row B-708a: WHAT A PAGE READ REACHES THE WRITER, through each door in between, and a body that says nothing gives nothing: the account's policy, the raw API's tiers, the older whole assignment
+  {
+    const { mutantCopies } = await import('./mutant-copy.mjs'), { anchored } = await import('./scratch.mjs'), { engineSource } = await import('./channels-engine-src.mjs'), { apiGrant } = require(path.join(REPO, 'src/channel-api.js'));
+    const story = async (Mod, name) => {
+      const dir = path.join(ROOT, name); fs.mkdirSync(path.join(dir, 'channels'), { recursive: true }); fs.writeFileSync(path.join(dir, 'channels', 'adapters.json'), ADAPTERS);
+      const e = Mod.create({ dataDir: dir, registry, env: {}, now: () => clock, broadcast: () => {}, serverSetting: () => undefined, liveSessions: () => [], log: quiet }); await e.pass('acc', { force: true }); routes.setup({ getEngine: () => e });
+      const says = (r) => (r && r.ok ? 'saved' : r && r.code), own = async () => { const p = (await call('GET', '/api/channels/adapters/acc/view')).j.adapter.policy; return p.source === 'account' ? p.mode : 'none'; }, out = {}, put = async (policy) => { const r = await call('PUT', '/api/channels/adapters/acc', { policy }); return `${r.status === 200 ? 'saved' : r.j.code}, ${await own()}`; };
+      out.policy = [await put('direct'), await put('review'), await put(null)]; await e.setAccountPolicy('acc', 'direct'); out.again = await put('direct');
+      const tier = (t) => [apiGrant({ principal: AG, cred: 'acc', tier: t, by: 'user' })], read0 = e.apiStampOf('acc');
+      out.tiers = [says(await e.setApiGrants('acc', tier('read'), { base: null })), says(await e.setApiGrants('acc', tier('read'), { base: read0 })), says(await e.setApiGrants('acc', tier('write-ask'), { base: read0 })), e.apiGrants().map((g) => g.api).join()];
+      const one = { principal: AG, mode: 'all', authority: 'draft' }, none = F.grainStamp({ access: [], watchers: [] });
+      for (const [what, set] of [['conversation', (v, b) => e.setAssignment('acc', C1, v, { base: b })], ['account', (v, b) => e.setScopeAssignment('acc', { kind: 'account' }, v, { base: b })]]) out[what] = [says(await set(one, null)), says(await set(one, none)), says(await set(null, none)), says(await set(null, null))];
+      // an exception that goes from «All agents»: a list that names it and says none it was read from
+      const ALL = [{ principal: { kind: 'everyone', id: '*' }, authority: 'draft' }], without = (extra) => e.setAccess('acc', { kind: 'account' }, ALL, extra); out.except = [says(await without({ except: [AG] })), says(await without({ except: [], removeExcept: ['conversation:cid-apd'], base: null })), ((await call('GET', '/api/channels/adapters/acc/view')).j.adapter.accountGrain.except || []).length];
+      return out;
+    };
+    const real = await story(ENG, 'stamps');
+    ok(JSON.stringify(real.policy) === JSON.stringify(['base_needed, none', 'saved, review', 'base_needed, review']), 'row B-708a: the sending policy with no word of what was read: «direct» is refused and nothing is written, «review» goes in, and it does not leave «review» again', JSON.stringify(real.policy));
+    ok(JSON.stringify(real.tiers) === JSON.stringify(['base_needed', 'saved', 'list_changed', 'read']), '…the raw API\'s tiers: none said and the stamp of before each reach the one writer', JSON.stringify(real.tiers));
+    ok(['conversation', 'account'].every((k) => JSON.stringify(real[k]) === JSON.stringify(['base_needed', 'saved', 'grain-changed', 'saved'])), '…the older whole assignment, of a conversation and of the account: one that gives, one over the stamp that was read, one that clears over a list that is another by now, one that clears and says none', JSON.stringify(real));
+    ok(real.again === 'saved, direct', '…the policy that stands already, said again with no word of what was read, gives nothing and goes in', real.again);
+    ok(JSON.stringify(real.except) === JSON.stringify(['saved', 'base_needed', 1]), '…somebody left out of «All agents» is not let in again by a list that says none it was read from', JSON.stringify(real.except));
+    const cuts = [["if (opts && opts.noBase && mode !== 'review'", "if (false && mode !== 'review'", 1], ['{ except: except === null ? [] : except, removeExcept, by, base });', '{ except: except === null ? [] : except, removeExcept, by });', 1], ['{ access: [], watchers: [], clear: true, base })', '{ access: [], watchers: [], clear: true })', 2], ["estimateAtSet: b.estimateAtSet || null }], base });", "estimateAtSet: b.estimateAtSet || null }] });", 1], ["estimateAtSet: b.estimateAtSet || null }], base, ...(kind", "estimateAtSet: b.estimateAtSet || null }], ...(kind", 1]];
+    const lax = await story(mutantCopies('account-door-stamps', REPO).load('src/server/channels-engine.js', cuts.reduce((s, [from, to, count]) => anchored(s, from, to, 'a stamp dropped on its way', { count }), engineSource(REPO)), 'stamps-dropped'), 'stamps-red');
+    ok(lax.policy[0] === 'saved, direct' && lax.tiers.slice(0, 3).every((x) => x === 'saved') && lax.tiers[3] === 'write-ask' && ['conversation', 'account'].every((k) => lax[k].every((x) => x === 'saved')), 'RED (each of the five hands nothing on): the account is direct, the later tier stands, each assignment is given and cleared over whatever stands', JSON.stringify(lax));
+    const blunt = await story(mutantCopies('account-door-judge', REPO).load('src/server/channels-engine.js', [[" && mode !== (rec.policy && rec.policy.mode ? rec.policy.mode : null) && P.POLICY_MODES", ' && P.POLICY_MODES'], [", except: after('except'), watchExcept: after('watchExcept') }", ' }']].reduce((s, [from, to]) => anchored(s, from, to, 'the judge is asked less'), engineSource(REPO)), 'judge-asked-less'), 'judge-red');
+    ok(blunt.again === 'base_needed, direct' && JSON.stringify(blunt.except) === JSON.stringify(['saved', 'saved', 0]), 'RED (the policy that stands is not looked at · the judge is not told which exceptions are left): the same «direct» is refused; whoever was left out is let in', JSON.stringify([blunt.again, blunt.except]));
+    routes.setup({ getEngine: () => eng });
+  }
   // the CLI's words (the same function the CLI prints with)
   const cli = SRC('data/bin/vibespace-channels');
   const pw = cli.match(/const policyWords = (\(p\) => `[^\n]+`;)/);

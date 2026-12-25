@@ -4190,7 +4190,7 @@ function create(engineCtx) {
    *  and refusals are unchanged). `base`: setGrain's own. */
   async function setAssignment(adapterId, convId, input, { base = undefined } = {}) {
     if (!known(adapterId, convId)) return { ok: false, code: 'not-found', error: 'No such conversation' };
-    if (input === null) return setGrain(adapterId, { kind: 'conversation', convId }, { access: [], watchers: [], clear: true });   // r5: every row, an inert one too
+    if (input === null) return setGrain(adapterId, { kind: 'conversation', convId }, { access: [], watchers: [], clear: true, base });   // r5: every row, an inert one too
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
     const t = now();
     const key = `${adapterId}/${convId}`;
@@ -4216,7 +4216,7 @@ function create(engineCtx) {
     if (!rec) return { ok: false, code: 'not-found', error: `no such account '${adapterId}'` };
     const kind = scope && scope.kind;
     if (kind !== 'account' && kind !== 'pattern') return { ok: false, code: 'bad-assignment', error: 'scope.kind must be account|pattern (a conversation is assigned on its own route)' };
-    if (input === null) return kind === 'account' ? setGrain(adapterId, { kind: 'account' }, { access: [], watchers: [], clear: true }) : (scope.id ? removePattern(adapterId, scope.id) : { ok: false, code: 'not-found', error: 'no such rule' });
+    if (input === null) return kind === 'account' ? setGrain(adapterId, { kind: 'account' }, { access: [], watchers: [], clear: true, base }) : (scope.id ? removePattern(adapterId, scope.id) : { ok: false, code: 'not-found', error: 'no such rule' });
     const b = input && typeof input === 'object' ? input : {};
     const t = now();
     const site = grainSite(adapterId, kind === 'account' ? { kind } : { kind, id: scope.id || null }, t);

@@ -1788,7 +1788,7 @@ ok(!pd.fail && pd.before.mode === 'review' && !pd.before.radios.includes('send')
     p3.close();
     ok(!!restored, 'GUARDS teardown: the switches are back on (every guard asks)');
   }
-  const back = await api('PUT', '/api/channels/adapters/fake-poll', { policy: null });
+  const back = await api('PUT', '/api/channels/adapters/fake-poll', { policy: null, base: 'direct' });
   const back2 = await api('PUT', '/api/channels/adapters/fake-poll/access', { base: await baseOf('/api/channels/adapters/fake-poll/access'), access: acc0 });
   ok(back.status === 200 && back2.status === 200, 'POLICY DOOR teardown: the account back on the vendor\'s default');
 }

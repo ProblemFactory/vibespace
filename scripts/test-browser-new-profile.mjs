@@ -143,6 +143,15 @@ function mkKeeper(dataDir, extra = {}) {
     '…and a refusal writes NOTHING: nothing handed to the store writer for the registry, the file byte-identical once landed, no record, no directory minted');
   const all = k.createProfile({ label: 'Everyone' }, { owner: { kind: 'instance', id: null }, use: { mode: 'all' } });
   ok(B.whoMayUse(all).mode === 'all', '{mode:"all"} ⇒ every conversation (owner ruling A)');
+  // row B-708a: the list saved whole by a body that does not say which one it was read from (`base` null: a page of before the update, a script): it may take away and gives nothing, by the keeper's own question
+  const bare = (kk) => {
+    const T1 = { kind: 'task', id: 'T-1' }, one = (key) => ({ kind: 'session', key }), made = kk.createProfile({ label: 'Held' }, { owner: { kind: 'instance', id: null }, use: { mode: 'only', who: [T1, one(KEY_A)] }, knownKeys: [KEY_A] });
+    const save = (use) => { const e = thr(() => kk.updateProfile(made.id, { use, base: null }, { knownKeys: [KEY_A, KEY_B] })), U2 = B.whoMayUse(kk.profile(made.id)); return `${e ? e.code : 'saved'} ${e ? (e.gives || []).length : ''} ${U2.mode} ${(U2.who || []).length}`; };
+    return [save({ mode: 'all' }), save({ mode: 'only', who: [T1, one(KEY_A), one(KEY_B)] }), save({ mode: 'only', who: [T1] })];
+  };
+  const asks = '      if (patch.base === null) {   // row B-708a', unasked = mutantCopies('badm-nobase', REPO).load('src/server/browser-keeper.js', anchored(read('src/server/browser-keeper.js'), asks, '      if (false) {   // row B-708a', 'a list saved with no stamp, unasked'), 'nobase');
+  const kept = bare(k), let2 = bare(unasked.create({ dataDir: path.join(ROOT, 'data-nobase'), homeDir: HOME, env: () => ({ PATH: '/usr/bin:/bin', HOME }), broadcast: () => { }, serverSetting: () => undefined, liveKeys: () => new Set([KEY_A, KEY_B]), install: false, tickMs: 3600e3, log: quiet, taskInfo: (id) => (id === 'T-1' ? { title: 'Ops', archived: false } : null), hostKnown: () => false }));
+  ok(JSON.stringify(kept) === JSON.stringify(['base_needed 1 only 2', 'base_needed 1 only 2', 'saved  only 1']) && verdictOf(let2[0].startsWith('saved  all')), 'row B-708a: with no stamp, all agents or one conversation more is refused base_needed with nothing written, and one taken away goes in; RED (the keeper does not ask): the profile is open to all agents', { kept, let2 });
 }
 
 /** verify r1 (F7): the adopt door over a rung-D conversation that kept its own directory (`R` = the routes module, or a
