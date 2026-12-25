@@ -29,6 +29,8 @@
 //      close at all; RED F1 this tip's bare continue; F2 a pass asked before the listing waits for the roads, RED this tip's wait —
 //      BY CONSTRUCTION (主开发 r14359): the listing is held by the suite's own hand until the early pass is read (the cure's can never
 //      end before it; the red copy's is awaited to its end, so its closes fall on a listing not begun), «not formed» said by name.
+//      …AND A SILENT MACHINE's ROAD (row B-1137) closes as that conversation's new window enters the live set: told once, the app window its old one held is free then; REDs without that word, with another browser key, a fork
+//      taken for its source, a window that came while its machine was asked, a pass that ended early.
 //   ⑥ THE KEEPER (F7, F6): its wiring's live keys carry the open roads' keys (RED the release's); the kept browsers' sweep on the same
 //      fact, throwing while not known (RED this tip's); the keeper's reconcile keeps a lease nobody carries while the holders are not
 //      known (RED without its rule).
@@ -66,12 +68,12 @@ function editAnchor(text, from, to, file, mode = 'one') {
 }
 const quietly = async (fn) => { const l0 = console.log, w0 = console.warn; console.log = console.warn = () => { }; try { return await fn(); } finally { console.log = l0; console.warn = w0; } };
 
-// ── a restore's folders: two local survivors, one paired machine's conversation kept as `.json.orphan`; its fuser held a second ──
+// ── a restore's folders: two local survivors, one paired machine's conversation kept as `.json.orphan`; its fuser held by the scene's own hand ──
 const ORPHAN = { sock: 'cw-9-1793300009000', id: 'sess-9-1793300009000', key: 'bk-0000abcd' }, GONE = 'sess-77-1793300077000';
 function sceneOf(tag) {
   const d = path.join(DIR, tag), bin = path.join(d, 'bin'), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
   for (const x of [bin, SOCK, META, BUF]) fs.mkdirSync(x, { recursive: true });
-  fs.writeFileSync(path.join(bin, 'fuser'), '#!/bin/sh\nsleep 1\necho 4242\nexit 0\n', { mode: 0o755 });   // THE HELD PASS: each ask answers after a second
+  fs.writeFileSync(path.join(bin, 'fuser'), `#!/bin/sh\nn=0; while [ ! -e "${path.join(d, 'go')}" ] && [ $n -lt 250 ]; do n=$((n+1)); sleep 0.02; done\necho 4242\nexit 0\n`, { mode: 0o755 });   // THE HELD PASS: each ask answers once the scene lets it (`go`; by itself after five seconds)
   fs.writeFileSync(path.join(bin, 'pgrep'), '#!/bin/sh\necho 4242\nexit 0\n', { mode: 0o755 });
   const ids = [1, 2].map((n) => {
     const sock = `cw-${n}-${1793300000000 + n}`, id = 'sess-' + sock.slice(3);
@@ -86,7 +88,7 @@ function sceneOf(tag) {
     activeSessions: active, sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { },
     readSessionMeta: (s) => { try { return JSON.parse(fs.readFileSync(path.join(META, s + '.json'), 'utf8')); } catch { return {}; } }, writeSessionMeta: (s, m) => fs.writeFileSync(path.join(META, s + '.json'), JSON.stringify(m)), deleteSessionMeta: () => { },
     broadcastToSession: () => { }, broadcastActiveSessions: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { }, refreshWebuiPids: () => { } });
-  return { d, bin, api, active, ids, all: [...ids, ORPHAN.id, GONE] };
+  return { d, bin, api, active, ids, go: () => fs.writeFileSync(path.join(d, 'go'), ''), all: [...ids, ORPHAN.id, GONE] };
 }
 // ── the per-session pool links of every conversation of a scene (a member, a pool, one link each) ──
 function linksOf(d, ids) {
@@ -129,7 +131,7 @@ try {
   const holders = [sc.ids[0], ORPHAN.id, GONE];
   const wCure = bootOf(leasesOf(path.join(sc.d, 'wc'), holders), sc.active, (id) => sc.api.roadOf(id)), wRed = bootOf(leasesOf(path.join(sc.d, 'wr'), holders), sc.active, null);
   const held = { live: sc.active.size, ...heldRoads };
-  await probe; process.env.PATH = p0;
+  sc.go(); await probe; process.env.PATH = p0;
   ok(held.live === 0 && held.road === 'restore' && held.done === false, `while the pass is held the live set is empty and the roads are NOT KNOWN (a survivor's road «${held.road}»)`, held);
   ok(heldAny === true, '…and any conversation may run still, asked by the id its agent gave it (row B-0b2c: a judge of a stopped one asks that first)', { heldAny });
   ok(nCure === 0 && linksCure.left().length === 4, `the pool links' sweep on the roads removes NOTHING while they are not known (${linksCure.left().length} of 4 links kept)`, { nCure, left: linksCure.left() });
@@ -159,7 +161,7 @@ try {
   fs.writeFileSync(path.join(FAST, 'fuser'), '#!/bin/sh\necho 4242\nexit 0\n', { mode: 0o755 });   // every survivor answered at once: alive
   fs.writeFileSync(path.join(FAST, 'pgrep'), '#!/bin/sh\necho 4242\nexit 0\n', { mode: 0o755 });
   // each paired machine's own answer to the re-adoption's probe, by its name (the hosts' stand-in hands `h=<id>` as ssh's first word)
-  fs.writeFileSync(path.join(FAST, 'ssh'), '#!/bin/sh\ncase "$1" in\n  h=exit3) exit 3;;\n  h=exit4) exit 4;;\n  h=live) echo "PID=4242"; exit 0;;\n  h=slow) n=0; while [ ! -e "$VS_SLOW_GATE" ] && [ $n -lt 240 ]; do n=$((n+1)); sleep 0.05; done; echo "PID=4242"; exit 0;;\n  *) exit 255;;\nesac\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(FAST, 'ssh'), '#!/bin/sh\ncase "$1" in\n  h=exit3) exit 3;;\n  h=exit4) exit 4;;\n  h=live) echo "PID=4242"; exit 0;;\n  h=slow) n=0; while [ ! -e "$VS_SLOW_GATE" ] && [ $n -lt 240 ]; do n=$((n+1)); sleep 0.05; done; echo "PID=4242"; exit 0;;\n  h=mute) n=0; while [ ! -e "$VS_SLOW_GATE" ] && [ $n -lt 240 ]; do n=$((n+1)); sleep 0.05; done; exit 255;;\n  *) exit 255;;\nesac\n', { mode: 0o755 });
   fs.writeFileSync(path.join(FAST, 'dtach-stand-in'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const withPath = async (fn) => { const p0 = process.env.PATH; process.env.PATH = FAST + ':' + p0; try { return await fn(); } finally { process.env.PATH = p0; } };
   const HOSTS = { exit3: { id: 'exit3' }, exit4: { id: 'exit4' }, down: { id: 'down' }, live: { id: 'live' }, dial: { id: 'dial', transport: 'dial' } };
@@ -190,7 +192,9 @@ try {
       activeSessions: act, sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { },
       readSessionMeta: (s) => { try { return JSON.parse(fs.readFileSync(path.join(META, s + '.json'), 'utf8')); } catch { return {}; } }, writeSessionMeta: (s, m) => fs.writeFileSync(path.join(META, s + '.json'), JSON.stringify(m)), deleteSessionMeta: () => { },
       broadcastToSession: () => { }, broadcastActiveSessions: () => { }, sbNoteServerOp: () => { }, getHosts: () => hostsStub, getDialBridge: () => null, getExitProxy: () => null, note: () => { }, refreshWebuiPids: () => { }, agentEnv: () => ({}), readoptGapMs: 0, ...extra });   // (no pause behind a window brought back: nothing here is about it)
-    return { d, META, BUF, SOCK, api, active: act, ids, O };
+    // …and a window of this hub enters the live set as a create puts it there (src/ws-create.js: that line, then the word of it)
+    const enter = (id, s) => { act.set(id, s); BRm.windowStands(s); };
+    return { d, META, BUF, SOCK, api, active: act, ids, O, enter };
   }
   const restoreOf = (sc, { probe = true } = {}) => withPath(() => quietly(async () => { if (probe) await sc.api.probeSockets(); return sc.api.restoreSessions(); }));
   const nRoads = (sc) => Object.fromEntries(Object.entries(sc.O).map(([k, o]) => [k, sc.api.roadOf(o.id)]));
@@ -310,17 +314,23 @@ try {
     const tn = (await readoptScene(BR, 'readopt-torn', { orph: TORN, mend })).may, tnR = (await readoptScene(brCopy('torn-stays-nameless', [['if (roads.orphans.has(id) && !roads.convs.has(id)) openRoad(roads.orphans, id, meta);', '']]), 'readopt-torn-red', { orph: TORN, mend })).may;
     ok(tn.was === '' && tn.now === 'down' && tnR.now === '', 'a record that could not be read at the listing and can be at the pass: its conversation may run still (RED: it is judged as stopped, its machine not having answered)', { tn, tnR });
     // …A LISTING THAT COMES BEHIND ITS BOUND: the pass has gone on without it. What the pass settled stays settled; the one whose machine did not answer is awaited from then on
-    const behind = async (BRm, tag) => {
-      const orph = ORPH.filter((o) => !['marked', 'dup'].includes(o.name)), sc = roadsScene(tag, { BRm, orphans: orph, survivors: 0, extra: { roadsListingMs: 50 } }), h = holdReaddir(sc.META, { first: true }), open = () => orph.filter((o) => sc.api.openRoads().ids.has(sc.O[o.name].id)).map((o) => o.name).join();
+    const behind = async (BRm, tag, enters = '') => {   // (enters: a window of the one whose machine did not answer, before that listing lands or after)
+      const orph = ORPH.filter((o) => (enters ? o.name === 'down' : !['marked', 'dup'].includes(o.name))), sc = roadsScene(tag, { BRm, orphans: orph, survivors: 0, extra: { roadsListingMs: 50 } }), h = holdReaddir(sc.META, { first: true }), open = () => orph.filter((o) => sc.api.openRoads().ids.has(sc.O[o.name].id)).map((o) => o.name).join();
       try {
         await restoreOf(sc); const known = await within(sc.api.whenRoadsKnown(), 1500); await withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions()));
-        const was = open(); h.release(); for (let i = 0; i < 500 && BRm.mayRunYet('conv-anyone'); i++) await new Promise((r) => setTimeout(r, 2));
+        const was = open(), n = ORPH.find((o) => o.name === 'down').n, cid = `c0ffee00-0000-4000-8000-${String(n).padStart(12, '0')}`, come = (when) => { if (enters === when) sc.enter('sess-in', { claudeSessionId: cid, backendSessionId: cid, backend: 'claude', name: 'brought back', _browserKey: 'bk-' + n }); };
+        come('before'); h.release(); for (let i = 0; i < 500 && BRm.mayRunYet('conv-anyone'); i++) await new Promise((r) => setTimeout(r, 2)); come('after');
         return { formed: h.asked() && known !== 'late' && known.done === false && !BRm.mayRunYet('conv-anyone'), was, now: open(), may: orph.filter((o) => BRm.mayRunYet(`c0ffee00-0000-4000-8000-${String(o.n).padStart(12, '0')}`)).map((o) => o.name).join() };
       } finally { h.release(); h.restore(); for (const s of sc.active.values()) { try { s.pty.kill(); } catch { } } }
     };
     const bh = await behind(BR, 'behind'), bhR = await behind(brCopy('listing-opens-again', [['      if (!roads.closed.has(id)) { openRoad(', '      { openRoad(']]), 'behind-red');
     ok(bh.formed && bh.was === '' && bh.now === 'down' && bh.may === 'down', 'the listing lands behind its bound, and behind the re-adoption, which went on without it: it opens the road of the one whose machine did not answer, and none that the pass has closed', bh);
     ok(bhR.formed && bhR.may.split(',').length > 1 && bhR.may.split(',').includes('exit3') && bhR.may.split(',').includes('noroad'), 'RED (it opens every record it read): one whose machine said it is gone «may still run» for the hub\'s life', bhR);
+    // …and one that a person brought back here, before that listing landed or after it, has its old window's road closed as any other (row B-1137)
+    const LATE5 = [[' if (roads.readoptRead) leftOpen(id); }', ' }']], inOf = async (BRm, tag) => { const r = []; for (const when of ['before', 'after']) { const x = await behind(BRm, `${tag}-${when}`, when); r.push(x.formed ? `${when}: ${x.now || 'none'}, ${x.may || 'none'}` : 'NOT FORMED'); } return r.join(' · '); };
+    const in5 = await inOf(BR, 'behind-in'), in5R = await inOf(brCopy('behind-unasked', LATE5), 'behind-in-red');
+    ok(in5 === 'before: none, none · after: none, none', 'a window of that conversation stands here as the listing lands behind its bound, or comes after it: its old road is closed, and it may run nowhere else', in5);
+    ok(in5R === 'before: down, down · after: down, down', 'RED (what that listing opens is told to no window): both stay open for the hub\'s life', in5R);
     // …HAS IT ENDED SINCE? Each start of the hub awaits that old record anew; a kept end of a run that surely was later than the record lets the conversation go. By the records on disk, and the wiring's one question as it stands
     const LAID = 1793400500000, AWAY5 = (n, cid, more = {}) => ({ name: `a${n}`, n: 200 + n, host: 'down', cid, more: { orphanedAt: LAID, ...more } }), seenOf = (() => { const t = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8'), m = /\nconst endSeen = (.+);\n/.exec(t); if (!m) throw new Error('NOT FORMED: the wiring\'s question'); return (BRm) => new Function('keptPlaceIn', 'require', `return ${m[1]};`)((cid) => BRm.keptPlaceOf(`claude:${cid}`), () => BRm); })();
     const ENDS5 = { later: { at: 60e3, from: 1e3 }, sameRun: { at: 60e3, from: -5e3 }, earlier: { at: -60e3, from: -90e3 }, found: { at: 90e3, from: -5e3, stopReason: 'dead-socket-at-boot' }, foundLater: { at: 90e3, from: 1e3, stopReason: 'dead-socket-at-boot' }, failed: { at: 90e3, from: -5e3, stopReason: 'exited-after-error', afterError: { count: 1, dead: true, at: 1 } },
@@ -338,7 +348,7 @@ try {
     ok(e5U.held && e5U.seen === '', 'RED (the date does not go with the road, as it was): none of them is let go, at any start', e5U);
     ok(e5R.held && ['found', 'failed', 'marked', 'twice', 'mixed'].every((k) => e5R.seen.split(',').includes(k)) && !e5R.seen.split(',').includes('earlier'), 'RED (the moment a start found it taken for its end; the mark for an end; the earliest of the dates that are there): each of those five is judged as stopped, though that machine may run it', e5R);
     ok(r.words.begun && r.words.back === WORDS && r.words.was === null && r.words.away === WORDS, 'a run that is brought back has a new id, and what stood in its box goes on with it, once; the box of one whose machine did not answer stays', r.words);
-    const rR = await readoptScene(brCopy('no-readopt-closes', [['closeRoad(orphanIdOf(f, ', 'void (orphanIdOf(f, ', 'all'], ["require('./queue-putback.js').create({ getSyncStore, activeSessions }).goesOn(id, orphanIdOf(f, meta));", '']]), 'readopt-red');
+    const rR = await readoptScene(brCopy('no-readopt-closes', [['closeRoad(orphanIdOf(f, ', 'void (orphanIdOf(f, ', 'all'], ["require('./queue-putback.js').create({ getSyncStore, activeSessions }).goesOn(id, orphanIdOf(f, meta));", ''], ['function leftOpen(id) { ', 'function leftOpen(id) { return; ']]), 'readopt-red');
     ok(closed.every((k) => rR.after[k] === 'machine'), 'RED (no close at the re-adoption): every road stays open for the hub\'s life — each one\'s link, files, attach config and try held', rR.after);
     ok(rR.words.begun && rR.words.back === null && rR.words.was === WORDS, 'RED (nobody asks for its box, the same copy): the words stand under a run nobody shows', rR.words);
     const FIND = '  for (const f of marked) closeRoad(orphanIdOf(f, null));\n', SKIP = '    if (marked.has(f)) continue;';
@@ -383,24 +393,24 @@ try {
     ok(m5.waits === true, 'row B-89ee: a fork brought back before its first message still waits for its own id: what was picked for it, the account too, does not go to the conversation it comes from', m5);
     ok(m5R.beside && m5R.left === true && m5R.says === OWED5 && m5R.waits === false, 'RED: the mark written beside the pass makes that record again, and the new one owes for good; a fork that reads as its source\'s conversation', m5R);
     // the machine takes its time (its answer is held by the suite's own hand): the mark is written meanwhile; and a person who resumes that conversation meanwhile has the one window
-    const WC5 = require(path.join(REPO, 'src/ws-create.js')), flight0 = WC5.resumeEnds, lateWindow = (sc) => sc.active.set('sess-late', { claudeSessionId: SRC5, backendSessionId: SRC5, name: 'resumed meanwhile' });
-    // a Resume on its way: `on` = the machine it names; its end is the suite's to give, with a window or (`refused`) with none; `both`: one that names the machine, refused first, and one that names none
-    const whoseWindow = (sc, how) => { if (how === 'open') { lateWindow(sc); return; } const end = new Promise((r) => { how.end = r; }), first = how.both ? new Promise((r) => { how.first = r; }) : null; WC5.resumeEnds = (b, id, h = '') => (b !== 'claude' || id !== SRC5 ? null : h === how.on ? end : first && h === 'slow' ? first : null); };
+    const WC5 = require(path.join(REPO, 'src/ws-create.js')), flight0 = WC5.resumeInFlight, lateWindow = (sc) => { const s = { claudeSessionId: SRC5, backendSessionId: SRC5, _browserKey: 'bk-81', name: 'resumed meanwhile' }; sc.enter('sess-late', s); return s; };
+    // a Resume on its way: `on` = the machine it names; its end is the suite's to give, with a window or (`refused`) with none
+    const whoseWindow = (sc, how) => { if (how === 'open') return lateWindow(sc); let ends = false; how.end = () => { ends = true; }; WC5.resumeInFlight = (b, id, h = '') => b === 'claude' && id === SRC5 && !ends && h === how.on; };
     // `held`: the mark's last step begins while the machine is asked and is still held as it answers; the pass is watched for that long (0.4 s; a copy's, until its window is back)
     const askScene = async (BRm, tag, { ms = 5000, resumed = null, held = 0 } = {}) => {
-      const answers = path.join(DIR, tag + '-answers'), rename0 = FD5.renameSyncedAsync; let asked = false, open = null, begun = false, beside = null; const gate = new Promise((r) => { open = r; });
+      const answers = path.join(DIR, tag + '-answers'), rename0 = FD5.renameSyncedAsync; let asked = false, open = null, begun = false, beside = null, late = null; const gate = new Promise((r) => { open = r; });
       const hosts5 = { ...hostsStub, get: (id) => (id === 'slow' ? { id } : hostsStub.get(id)), sshArgs: (h) => { asked = asked || h.id === 'slow'; return hostsStub.sshArgs(h); }, sshEnv: () => ({ ...process.env, VS_SLOW_GATE: answers }) };
       const sc = roadsScene(tag, { BRm, orphans: [resumed ? { name: 'rec', n: 81, host: 'slow', cid: SRC5 } : forkOn('slow')], extra: { getHosts: () => hosts5 } }), f = sc.O.rec.sock + '.json.orphan', file = path.join(sc.META, f), says = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).picks.saved === true; } catch { return false; } };
       await restoreOf(sc); if (held) FD5.renameSyncedAsync = async (...a) => { if (a[1] === file) { begun = true; await gate; } return rename0(...a); };
       const pass = withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions())); let mid = null;
       try {
-        try { await until5(() => asked, 5000); if (resumed) whoseWindow(sc, resumed); else { OPS5.provide({}).keepPicks({ orphan: f }, { saved: true }); mid = await until5(held ? () => begun : says, ms); } } finally { fs.writeFileSync(answers, ''); }
+        try { await until5(() => asked, 5000); if (resumed) late = whoseWindow(sc, resumed); else { OPS5.provide({}).keepPicks({ orphan: f }, { saved: true }); mid = await until5(held ? () => begun : says, ms); } } finally { fs.writeFileSync(answers, ''); }
         if (held) { beside = await until5(() => onRun(sc, 'k81').length > 0, held); open(); }
         const ended = await within(pass.then(() => 'ended'), 20000); await sc.api.orphansSettled(); const on = onRun(sc, 'k81');
         const out = { asked, mid, ...(held ? { beside } : {}), ended, windows: on.length, left: fs.existsSync(file), says: on[0] ? picksIn(sc, on[0]) : null, road: sc.api.roadOf(sc.O.rec.id) };
-        if (resumed && resumed.end) { const told = []; sc.api.onRoadClosed((ids) => told.push(...(ids || []))); if (resumed.first) { resumed.first(); await new Promise((r) => setImmediate(r)); } if (!resumed.refused) lateWindow(sc); resumed.end(); await new Promise((r) => setImmediate(r)); out.then = sc.api.roadOf(sc.O.rec.id); out.told = told.filter((x) => x === sc.O.rec.id).length; }
+        if (resumed && resumed.end) { const told = []; sc.api.onRoadClosed((ids) => told.push(...(ids || []))); if (!resumed.refused) lateWindow(sc); resumed.end(); out.then = sc.api.roadOf(sc.O.rec.id); out.told = told.filter((x) => x === sc.O.rec.id).length; }
         return out;
-      } finally { open(); FD5.renameSyncedAsync = rename0; WC5.resumeEnds = flight0; endRuns(sc); }
+      } finally { open(); FD5.renameSyncedAsync = rename0; WC5.resumeInFlight = flight0; endRuns(sc); }
     };
     const TURN5 = '    leave = await orphanPass();\n    try { meta = JSON.parse(await fs.promises.readFile(path.join(META_DIR, f), \'utf-8\')); }', ASK5 = '    const said = await sshOut(h, RC.ARGV_SCRIPT, probe)';
     const a5 = await askScene(BR, 'mark-asked'), a5R = await askScene(brCopy('mark-waits-the-machine', [[TURN5, TURN5.slice(TURN5.indexOf('\n') + 1)], [ASK5, '    leave = await orphanPass();\n' + ASK5]]), 'mark-asked-red', { ms: 400 }), a5O = await askScene(brCopy('record-not-read-anew', [[TURN5, TURN5.replace('try { meta = JSON.parse(', 'try { JSON.parse(')]]), 'mark-asked-old');
@@ -410,20 +420,59 @@ try {
     const w5 = await askScene(BR, 'mark-held', { held: 400 }), w5R = await askScene(brCopy('record-no-turn', [[TURN5, TURN5.slice(TURN5.indexOf('\n') + 1)]]), 'mark-held-red', { held: F2_RED_END_MS });
     ok(w5.asked && w5.mid === true && w5.beside === false && w5.ended === 'ended' && w5.windows === 1 && !w5.left && w5.says === SAVED5, 'row B-89ee: that word still on its way into the record as the machine answers: the pass waits for it before it writes that record anew', w5);
     ok(w5R.asked && w5R.mid === true && w5R.beside === true && w5R.left === true && w5R.says === OWED5, 'RED (no turn for that step): the old record stands again behind the pass, and the new one owes for good', w5R);
-    const LIVE5 = '    if (isLive()) { closeRoad(orphanIdOf(f, meta)); continue; }\n', l5 = await askScene(BR, 'resumed-meanwhile', { resumed: 'open' }), l5R = await askScene(brCopy('live-asked-once', [[LIVE5, '']]), 'resumed-meanwhile-red', { resumed: 'open' });
+    const LIVE5 = '    if (lives()) continue;\n', l5 = await askScene(BR, 'resumed-meanwhile', { resumed: 'open' }), l5R = await askScene(brCopy('live-asked-once', [[LIVE5, '']]), 'resumed-meanwhile-red', { resumed: 'open' });
     ok(l5.asked && l5.ended === 'ended' && l5.windows === 0 && l5.road === null, 'a conversation that a person resumed while its machine was asked gets no second window', l5);
     ok(l5R.windows === 1, 'RED (asked before the machine alone): two windows on one conversation', l5R);
-    const WAY5 = 'if (ways.length) { for (const way of ways) way.then(closeIfLive); continue; }', g5 = await askScene(BR, 'resume-on-its-way', { resumed: { on: 'slow' } }), g5N = await askScene(BR, 'resume-names-none', { resumed: { on: '' } }), g5R = await askScene(brCopy('flight-not-asked', [[WAY5, '']]), 'resume-on-its-way-red', { resumed: { on: 'slow' } }), g5M = await askScene(brCopy('flight-of-that-machine', [["[meta.host, ''].map(", '[meta.host].map(']]), 'resume-names-none-red', { resumed: { on: '' } });
+    const WAY5 = '    if (onItsWay()) continue;', g5 = await askScene(BR, 'resume-on-its-way', { resumed: { on: 'slow' } }), g5N = await askScene(BR, 'resume-names-none', { resumed: { on: '' } }), g5R = await askScene(brCopy('flight-not-asked', [[WAY5, '']]), 'resume-on-its-way-red', { resumed: { on: 'slow' } }), g5M = await askScene(brCopy('flight-of-that-machine', [["[meta.host, ''].some(", '[meta.host].some(']]), 'resume-names-none-red', { resumed: { on: '' } });
     ok([g5, g5N].every((x) => x.asked && x.ended === 'ended' && x.windows === 0 && x.left && x.road === 'machine'), '…nor one whose Resume is still on its way, its window not open yet, whether that Resume names the machine or not (that it is on its way is a stand-in\'s word here); its record stays, and its road while that Resume is on its way', { g5, g5N });
     // …and what the pass asks is the create's own fact: the hold a Resume takes there, by the key it is taken under, given back behind the line that puts its window into the live set
-    { const WS5 = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8'), at5 = WS5.indexOf('function resumeEnds('), fn5 = WS5.slice(at5, WS5.indexOf('\n', at5)), ends5 = (map) => new Function('liveInFlight', `${fn5}\nreturn resumeEnds;`)(map), P5 = Promise.resolve(), on5 = ends5(new Map([['claude|slow|c-1', P5], ['claude||c-2', P5]]));
-      ok(at5 > 0 && on5('claude', 'c-1', 'slow') === P5 && on5('claude', 'c-2') === P5 && on5('claude', 'c-1') === null && on5('claude', 'c-2', 'slow') === null && ends5(null)('claude', 'c-1', 'slow') === null && WS5.includes('mine = words(); for (const k of mine) resumesInFlight.set(k, way);') && /\n  liveInFlight = resumesInFlight;/.test(WS5) && WS5.split('activeSessions.set(id, session)').length === 2 && WS5.indexOf('activeSessions.set(id, session)') < WS5.indexOf('finally { try { held.release?.(); }') && /const flightKey = \(h\) => `\$\{backend\}\|\$\{h \|\| ''\}\|\$\{data\.resumeId\}`;/.test(WS5), 'whether a Resume is on its way is read from the create\'s own hold, by the key it is taken under, for the machine it names or for none; that hold ends behind its window (the lines read)'); }
-    const g5F = await askScene(BR, 'resume-refused', { resumed: { on: 'slow', refused: true } }), g5E = await askScene(brCopy('flight-end-unheard', [['for (const way of ways) way.then(closeIfLive); ', '']]), 'resume-end-red', { resumed: { on: 'slow' } });
-    ok([g5, g5N].every((x) => x.then === null && x.told === 1) && g5F.windows === 0 && g5F.left && g5F.then === 'machine' && g5F.told === 0, 'that Resume ends with its window: the old record\'s road is closed and its removers are told, once; refused, it stays open, as that of a machine that does not answer', { g5, g5N, g5F });
-    ok(g5E.then === 'machine' && g5E.told === 0, 'RED (its end not heard): the road stays open beside the window for as long as the hub runs', g5E);
-    const g5B = await askScene(BR, 'resume-two', { resumed: { on: '', both: true } }), g5BR = await askScene(brCopy('flight-first-alone', [[".filter(Boolean) : []), closeIfLive", ".filter(Boolean).slice(0, 1) : []), closeIfLive"]]), 'resume-two-red', { resumed: { on: '', both: true } });
-    ok(g5B.windows === 0 && g5B.road === 'machine' && g5B.then === null && g5B.told === 1 && g5BR.then === 'machine', 'two of them on their way, the one that names the machine refused: the other one\'s end counts too. RED (the first one alone heard): the road stays open', { g5B, g5BR });
+    { const WS5 = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8'), at5 = WS5.indexOf('function resumeInFlight('), fn5 = WS5.slice(at5, WS5.indexOf('\n', at5)), ends5 = (map) => new Function('liveInFlight', `${fn5}\nreturn resumeInFlight;`)(map), P5 = Promise.resolve(), on5 = ends5(new Map([['claude|slow|c-1', P5], ['claude||c-2', P5]]));
+      ok(at5 > 0 && on5('claude', 'c-1', 'slow') === true && on5('claude', 'c-2') === true && on5('claude', 'c-1') === false && on5('claude', 'c-2', 'slow') === false && ends5(null)('claude', 'c-1', 'slow') === false && WS5.includes('mine = words(); for (const k of mine) resumesInFlight.set(k, way);') && /\n  liveInFlight = resumesInFlight;/.test(WS5) && WS5.split('activeSessions.set(id, session)').length === 2 && WS5.indexOf('activeSessions.set(id, session)') < WS5.indexOf('finally { try { held.release?.(); }') && /const flightKey = \(h\) => `\$\{backend\}\|\$\{h \|\| ''\}\|\$\{data\.resumeId\}`;/.test(WS5), 'whether a Resume is on its way is read from the create\'s own hold, by the key it is taken under, for the machine it names or for none; that hold ends behind its window (the lines read)'); }
+    const NOWORD5 = [['function windowStands(s) { for (const id of roads.left) closeIfHeir(id, s); }', 'function windowStands() { }']], g5F = await askScene(BR, 'resume-refused', { resumed: { on: 'slow', refused: true } }), g5E = await askScene(brCopy('window-unheard', NOWORD5), 'resume-end-red', { resumed: { on: 'slow' } });
+    ok([g5, g5N].every((x) => x.then === null && x.told === 1) && g5F.windows === 0 && g5F.left && g5F.then === 'machine' && g5F.told === 0, 'its window enters the live set: the old record\'s road is closed and its removers are told, once; that Resume refused, it stays open, as that of a machine that did not answer', { g5, g5N, g5F });
+    ok(g5E.then === 'machine' && g5E.told === 0, 'RED (its window not told): the road stays open beside the window for as long as the hub runs', g5E);
     ok(g5R.windows === 1 && g5M.windows === 1, 'RED (the open windows alone asked, or a Resume that names that machine alone): the pass opens one beside the one that Resume will open', { g5R, g5M });
+    // ROW B-1137: A MACHINE THAT DOES NOT ANSWER KEEPS ITS CONVERSATIONS' ROADS OPEN, AND ONE OF THEM IS BROUGHT BACK HERE. Its new window stands in the live set now: the old one comes back no more in this process, and what it held (an app window) is judged from then on
+    const cid5 = (n) => `c0ffee00-0000-4000-8000-${String(n).padStart(12, '0')}`, winOf = (id, more = {}) => ({ claudeSessionId: id, backendSessionId: id, name: 'brought back', backend: 'claude', ...more });
+    const QUIET = [{ name: 'back', n: 101, host: 'down' }, { name: 'key', n: 102, host: 'down' }, { name: 'bare', n: 103, host: 'down', more: { browserKey: undefined } }, { name: 'fork', n: 104, host: 'down', cid: SRC5, more: { forkRequested: true, forkSourceId: SRC5 } },
+      { name: 'waits', n: 105, host: 'down' }, { name: 'run', n: 106, host: 'down', cid: '-', more: { claudeSessionId: null, backendSessionId: null } }, { name: 'other', n: 107, host: 'down' }];
+    const standScene = async (BRm, tag) => {
+      const sc = roadsScene(tag, { BRm, orphans: QUIET }), told = []; await restoreOf(sc); await within(sc.api.whenRoadsKnown(), 3000); sc.api.onRoadClosed((ids) => told.push(...(ids || [])));
+      // the app window that the old window of `back` holds, and the new one of that conversation asking for it
+      const asker = { agentToken: 'vsst_n', claudeSessionId: cid5(101), backendSessionId: cid5(101), backend: 'claude', name: 'brought back', mode: 'chat' }, e = windowsOf(leasesOf(path.join(sc.d, 'held'), [sc.O.back.id]), new Map([['sess-new', asker]]), sc.api.roadOf);
+      const ask = () => { try { e.attach('w-1', e.factsForToken('vsst_n')); return 'taken'; } catch (er) { return (er && er.code) || 'threw'; } };
+      try {
+        e.boot(); e.grantReach('w-1', { kind: 'session', id: 'sess-new', name: 'brought back' });
+        await withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions())); const before = nRoads(sc), app = [ask()];
+        sc.enter('sess-1', winOf(cid5(101), { _browserKey: 'bk-101' })); app.push(ask()); sc.enter('sess-1b', winOf(cid5(101), { _browserKey: 'bk-101' }));
+        sc.enter('sess-2', winOf(cid5(102), { _browserKey: 'bk-999' })); sc.enter('sess-3', winOf(cid5(103))); sc.enter('sess-4', winOf(SRC5, { _browserKey: 'bk-104' }));
+        sc.enter('sess-5', winOf(cid5(105), { _browserKey: 'bk-105', _forkRequested: true, _forkSourceId: cid5(105) })); const there = { keeperSid: 'k106', host: 'down', _browserKey: 'bk-106', name: 'on that run' }; sc.enter('sess-6', there);
+        const name = Object.fromEntries(Object.entries(sc.O).map(([k, o]) => [o.id, k])); return { before, after: nRoads(sc), told: told.map((id) => name[id] || id).join(), app };
+      } finally { e.shutdown(); }
+    };
+    const STILL = (r, open) => Object.entries(r.after).every(([k, v]) => v === (open.includes(k) ? 'machine' : null)), s5 = await standScene(BR, 'stands'), s5N = await standScene(brCopy('stands-unheard', NOWORD5), 'stands-red');
+    ok(Object.values(s5.before).every((v) => v === 'machine') && STILL(s5, ['key', 'fork', 'waits', 'other']) && s5.told === 'back,bare,run', 'row B-1137: a machine did not answer, and one of its conversations is brought back here: the old window\'s road closes as the new one enters the live set, its removers told once; so too where a window is on that very run', s5);
+    ok(s5.app.join() === 'window_leased,taken', '…and the app window its old window held is its own from then on', s5.app);
+    ok(STILL(s5N, Object.keys(s5N.after)) && s5N.told === '' && s5N.app.join() === 'window_leased,window_leased', 'RED (its window not told): the road stays open as long as the hub runs, and the app window is refused to the very conversation that held it', s5N);
+    // (three rules taken out of one copy: each is read off a record that no other of them touches)
+    const s5L = await standScene(brCopy('stands-loose', [[' && (!key || s._browserKey === key)', ''], ['claudeSessionId: ownsItsId(m) ? m.claudeSessionId : null }', 'claudeSessionId: m.claudeSessionId }'], ['(ownsItsId(meta) && !liveForkPending(s) && (', '(ownsItsId(meta) && (']]), 'stands-loose-red');
+    ok(s5L.after.key === null && s5L.after.other === 'machine', 'one whose new window has another browser key keeps its road: the next start may bring the old key back. RED (the key not asked): closed, and that key\'s browser is ended', s5L.after);
+    ok(s5L.after.fork === null && s5L.after.waits === null, 'a fork that never had a message is not brought back by its source\'s window, nor its source by a window that is such a fork. RED (the ids alone compared): each closes the other\'s road', s5L.after);
+    // …a window that came WHILE the machine was asked: its record is in the re-adoption's hands until that is done with it; and a pass that ended before it met the record
+    const muteScene = async (BRm, tag) => {
+      const answers = path.join(DIR, tag + '-answers'); let asked = false; const hostsM = { ...hostsStub, get: (id) => (id === 'mute' ? { id } : hostsStub.get(id)), sshArgs: (h) => { asked = asked || h.id === 'mute'; return hostsStub.sshArgs(h); }, sshEnv: () => ({ ...process.env, VS_SLOW_GATE: answers }) };
+      const sc = roadsScene(tag, { BRm, orphans: [{ name: 'rec', n: 111, host: 'mute' }], extra: { getHosts: () => hostsM } }), told = []; await restoreOf(sc); await within(sc.api.whenRoadsKnown(), 3000); sc.api.onRoadClosed((ids) => told.push(...(ids || [])));
+      const pass = withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions())); let mid = null; try { await until5(() => asked, 5000); sc.enter('sess-m', winOf(cid5(111), { _browserKey: 'bk-111' })); mid = sc.api.roadOf(sc.O.rec.id); } finally { fs.writeFileSync(answers, ''); }
+      await within(pass, 20000); return { asked, mid, after: sc.api.roadOf(sc.O.rec.id), told: told.length };
+    };
+    const u5 = await muteScene(BR, 'mute'), u5R = await muteScene(brCopy('mute-not-looked', [['      if (lives()) continue;', '      '], ['roads.left.add(id); for (const s of activeSessions.values()) closeIfHeir(id, s); }', 'roads.left.add(id); }']]), 'mute-red');
+    ok(u5.asked && u5.mid === 'machine' && u5.after === null && u5.told === 1, 'row B-1137: brought back while its machine is being asked: the road stays the re-adoption\'s until that machine did not answer, and closes then', u5);
+    ok(u5R.asked && u5R.after === 'machine' && u5R.told === 0, 'RED (the windows not looked over at that moment): that road stays open beside the window', u5R);
+    const AL5 = require(path.join(REPO, 'src/server/agent-listener.js')), earlyScene = async (BRm, tag) => { const sc = roadsScene(tag, { BRm, orphans: [{ name: 'rec', n: 112, host: 'down' }] }), ready0 = AL5.ready; let threw = false; await restoreOf(sc); await within(sc.api.whenRoadsKnown(), 3000);
+      AL5.ready = () => Promise.reject(new Error('planted: the agent listener did not start')); try { await withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions())); } catch { threw = true; } finally { AL5.ready = ready0; } const before = sc.api.roadOf(sc.O.rec.id); sc.enter('sess-e', winOf(cid5(112), { _browserKey: 'bk-112' })); return { threw, before, after: sc.api.roadOf(sc.O.rec.id) }; };
+    const v5 = await earlyScene(BR, 'early-end'), v5R = await earlyScene(brCopy('early-end-forgotten', [[' for (const id of [...roads.orphans.keys()]) leftOpen(id); }   // r11273 G3 (a)', ' }   // r11273 G3 (a)']]), 'early-end-red');
+    ok(v5.threw && v5.before === 'machine' && v5.after === null, 'row B-1137: a record that pass never met (it ended early; one behind its cap of eight goes the same way): its road closes too as that conversation is brought back', v5);
+    ok(v5R.threw && v5R.after === 'machine', 'RED (such a record not noted): its road stays open', v5R);
     // …AND WHAT THIS HUB TOOK OVER OF SUCH A RUN IS LAID ONCE: found dead at this start (no process holds its socket), its picks go into the list; its window comes back before that list is on disk (the disk
     // answers by the suite's own hand), or while the list is still held unread
     const DEAD5 = path.join(DIR, 'dead-bin'); fs.mkdirSync(DEAD5, { recursive: true }); for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(DEAD5, b), NONE_FAKE, { mode: 0o755 });
@@ -465,7 +514,7 @@ try {
       await restoreOf(sc); await within(sc.api.whenRoadsKnown(), 3000); await withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions()));
       const on = (k) => [...sc.active.values()].filter((x) => x && x.keeperSid === k), out = { fork: on('k82').length, same: on('k83').length }; for (const x of sc.active.values()) { try { x.pty.kill(); } catch { } } return out;
     };
-    const t5 = await twoScene(BR, 'two'), t5R = await twoScene(brCopy('ids-alone', [['        if (s.keeperSid && s.keeperSid === meta.keeperSid && s.host === meta.host) return true;', '        '], ['        if (its && !liveForkPending(s) && (', '        if (meta.claudeSessionId && (']]), 'two-red');
+    const t5 = await twoScene(BR, 'two'), t5R = await twoScene(brCopy('ids-alone', [['onThatRun(meta, s) || (ownsItsId(meta) && !liveForkPending(s) && (', '!!(meta.claudeSessionId && (']]), 'two-red');
     ok(t5.fork === 1 && t5.same === 1, 'a branch with no message yet comes back while the conversation it comes from runs here; a run that a window is on gets no second window', t5);
     ok(t5R.fork === 0 && t5R.same === 2, 'RED (the ids alone compared): the branch stays out for that start, and the run gets a second window', t5R);
   }
@@ -642,7 +691,7 @@ try {
       const id = orphanOf(sc, 85);
       return { threw, road: sc.api.roadOf(id), listed: sc.api.roadOf(sc.O.down.id) };
     };
-    const g3a = await endedEarly(BRh, 'g3a'), g3aR = await endedEarly(brCopy('g3a-no-finally', [HAND, ['  try {   // r11273 G3 (a)', '  {   // r11273 G3 (a)'], ['  } finally { roads.readoptRead = true; leave(); }   // r11273 G3 (a)', '  }   // r11273 G3 (a)']]), 'g3a-red');
+    const g3a = await endedEarly(BRh, 'g3a'), g3aR = await endedEarly(brCopy('g3a-no-finally', [HAND, ['  try {   // r11273 G3 (a)', '  {   // r11273 G3 (a)'], ['  } finally { roads.readoptRead = true; leave(); for (const id of [...roads.orphans.keys()]) leftOpen(id); }   // r11273 G3 (a)', '  }   // r11273 G3 (a)']]), 'g3a-red');
     ok(/planted/.test(String(g3a.threw)) && g3a.road === null && g3a.listed === 'machine', `r11273 G3 (a): a re-adoption pass that ends on a throw («${g3a.threw}») still marks its records read — a record made an orphan after it gets no road (the listed one stays open: its machine not asked)`, g3a);
     ok(/planted/.test(String(g3aR.threw)) && g3aR.road === 'machine', 'RED G3 (a) (the finally taken out): the pass that ended early never says it read its records — every later orphan gets a road nothing of this process closes', g3aR);
     // G6: the kept browsers while the roads are not known (the wiring's throw, code «roads-not-known»), then another failure of the read

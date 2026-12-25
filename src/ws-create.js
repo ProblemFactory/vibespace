@@ -2352,6 +2352,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           } else setupSessionPty(session, id, createPty, { newWrapper: true });   // (f) r6410: each spawn is a NEW wrapper process
 
           activeSessions.set(id, session);
+          require('./server/boot-restore.js').windowStands(session);   // row B-1137: a window of this conversation that a silent machine kept from coming back at this hub's start comes back no more: what it held is judged now
           // row B-a2bc: THE ACCOUNT A PERSON NAMED FOR THIS START IS SAVED HERE, by the hub, and the answer says so: the page saved it only where it heard that the start stands, and a socket that drops for two seconds was enough to lose it. Only where this run is on that very account
           // (one it went into that ran already: as far as is known of that one, `_valuesNotKnown`; a pool of one-account conversations: the account of it that holds this one); on another one nothing is saved, by nobody (''). null: not asked, or the list takes nothing now, and the page saves it alone, as before
           const paysNow = session._accountId || (session._valuesNotKnown === true ? '' : 'subscription'), keptOn = asks && paysNow && (paysNow === asks.account || (session._poolMark && session._poolMark.pool === asks.account)) ? paysNow : '';
@@ -2926,8 +2927,6 @@ function sandboxFactNow(hosts, hostId) {
 // durable (a resume that starts later reads that row at the account seam and is refused by name), so no resume and no move overlap
 let liveInFlight = null;
 function resumeInFlight(backend, id, hostId = '') { return !!liveInFlight && liveInFlight.has(`${backend}|${hostId || ''}|${id}`); }
-/** …and the end of it, a window or a refusal: a promise, or null where none is on its way (row B-89ee, src/server/boot-restore.js) */
-function resumeEnds(backend, id, hostId = '') { return (liveInFlight && liveInFlight.get(`${backend}|${hostId || ''}|${id}`)) || null; }
 /** WHAT THE CONVERSATION A START RESUMES OR FORKS WAS OPENED WITH (r16227 (4), src/resume-line.js openedAs): its live session's fact (a fork's source may run), else its kept
  *  record's (it stands until the resumed one ended a turn well); null = not known */
 async function openedModeOf({ backend, id, activeSessions }) {
@@ -2994,4 +2993,4 @@ function forkRefusalOf(data, backend, machine = null) {
   return said(i18nKey('This {agent} conversation cannot be forked here.'), { agent });
 }
 
-module.exports = { createWsCreateHandler, pressedBy, resumePoolPin, sandboxFactNow, resumeInFlight, resumeEnds, homeOf, forkRefusalOf, forkMinterHere, openedModeOf };
+module.exports = { createWsCreateHandler, pressedBy, resumePoolPin, sandboxFactNow, resumeInFlight, homeOf, forkRefusalOf, forkMinterHere, openedModeOf };
