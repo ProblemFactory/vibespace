@@ -872,7 +872,7 @@ console.log('⑥ WIRING — both capture sites use the ONE module');
   ok(verdictOf(/const adopted = adoptCapturedId\(session, lockId\);/.test(wc)), 'ws-create: adopts through adoptCapturedId');
   ok(gateOf(/attempt: \(\) => captureLockId\(\{ session: s, id, activeSessions, sessionsDir: SESSIONS_DIR, sidecarPath, readPpid \}\),/.test(br))
     && gateOf(/restoredSidecars\.set\(id, wrapperFiles\.sidecar\);/.test(br))
-    && gateOf(/setTimeout\(\(\) => \{ for \(const \[id, s\] of activeSessions\) armRestoredCapture\(id, s\); lookAtRestoredLocks\(\[\.\.\.activeSessions\]\); \}, 2000\);/.test(br))
+    && gateOf(/setTimeout\(\(\) => \{ for \(const \[id, s\] of activeSessions\) armRestoredCapture\(id, s\); \}, 2000\);/.test(br))
     && verdictOf(/armRestoredCapture\(id, session\);/.test(br)),
     'boot-restore: every restored session (dtach AND R6 pipe) arms the same capture, witnessed by its resolved sidecar');
   ok((br.match(/_forkRequested: restoredForkPending\(meta\),/g) || []).length === 3, 'boot-restore: the fork flag is restored only while the record still names its source — dtach AND R6 pipe restores, and the way back of a paired machine\'s chat (row B-89ee)');

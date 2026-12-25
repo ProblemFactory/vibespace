@@ -491,7 +491,7 @@ function migrateLegacyHomeProjects() {
 const restoredSidecars = new Map();
 const sidecarOfRestored = (id) => restoredSidecars.get(id) || path.join(BUFFERS_DIR, id + '.json');
 /** row B-8c35: a chat a person cleared before this start runs a conversation that nobody has told this hub of: its lock says which */
-const lookAtRestoredLocks = (sessions) => { lookAtLocks(sessions, { sessionsDir: require('../session-store').SESSIONS_DIR, sidecarOf: sidecarOfRestored, readPpid }).then((n) => { if (n) broadcastActiveSessions(); }).catch(() => { }); };
+const lookAtRestoredLocks = (sessions) => { return lookAtLocks(sessions, { sessionsDir: require('../session-store').SESSIONS_DIR, sidecarOf: sidecarOfRestored, readPpid }).then((n) => { if (n) broadcastActiveSessions(); }).catch(() => { }); };
 function armRestoredCapture(id, s) {
   if (!s || s.host || s.backend !== 'claude' || !lockCaptureWanted(s)) return;
   const { SESSIONS_DIR } = require('../session-store');
@@ -2597,7 +2597,7 @@ function restoreSessionsBody() {
   deadFactsNow = null;   // r7934 (6): the boot's map of the dead runs' facts ends with its retires (every one ran in the batches above) — no later retire reads a past boot's answer
   runKeptNow = null;   // B-882d's wider gap: the same for their kept copies
   finished = true;   // r6695 (5): a survivor registered after this takes the arms below on its own (lateArms)
-  askStanding();
+  Promise.race([lookAtRestoredLocks([...activeSessions]), new Promise((r) => setTimeout(r, 2000))]).then(() => askStanding());   // row B-8c35 first: a terminal that brought back the conversation a chat went on in is judged by what that chat runs, and the chat has said nothing yet. No answer in time: the terminals are asked all the same
   restoreRoadsDone();   // r10918: the restore's last batch ran — its roads closed but a late survivor's own and a paired machine's (listed off the loop)
   drainSurvivorAttaches(attachQueue, { tRestore, tBuilt: performance.now(), regTurns });
   sayDead();
@@ -2675,7 +2675,7 @@ function restoreSessionsBody() {
   // session by armRestoredCapture (above restoreSessions) — 2 s after the loop,
   // where the old recaptureIds first ran at +4 s; R6 pipe sessions arm from
   // their own re-open.
-  setTimeout(() => { for (const [id, s] of activeSessions) armRestoredCapture(id, s); lookAtRestoredLocks([...activeSessions]); }, 2000);
+  setTimeout(() => { for (const [id, s] of activeSessions) armRestoredCapture(id, s); }, 2000);
   // CODEX: no lock file to witness — the thread candidate pick keeps its own
   // bounded re-arm.
   setTimeout(() => recaptureIds(5), 4000);

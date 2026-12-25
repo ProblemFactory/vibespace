@@ -63,7 +63,7 @@ export function insideOf(rows, { id, name = '', except = null } = {}) {
 export function rowWords(s, rows, { name = '', named = null, at = null } = {}) {
   if (!goesOnHere(s)) return null;
   if (s.standing) { const w = standingWords(s.standing, { name: named || '', at }); return w ? { kind: w.kind, text: w.text, press: w.presses[0] || null, add: w.presses[0] ? pressLabel(w.presses[0], { name: named || short(s.standing.named), window: at ? at.name : '' }) : '' } : null; }
-  if (s.webuiId || !(rows || []).length) return null;
+  if (s.webuiId || s.runsIn || !(rows || []).length) return null;   // (it has a window, or runs in one that goes by another conversation, row B-8c35: no terminal is ended for it)
   const id = idOf(s), inside = insideOf(rows, { id, name });
   if (inside && inside.out) return { kind: 'left-out', text: inside.text };
   if (inside) return { kind: inside.maybe ? 'may-run' : 'runs', text: inside.text, press: 'open', add: t('Terminate and open'), inside };
