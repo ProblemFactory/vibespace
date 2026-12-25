@@ -256,22 +256,37 @@ const recipeOf = (f, up) => up[0] && up[0].type === 'ReturnStatement' && up.some
 /** is one of `names` called in it — by its name; a reader of the press also as a member (`require('./vault.js').pressOfReq(req)`) */
 const calls = (node, names) => { let yes = false; walk(node, (n) => { if (n.type !== 'CallExpression') return; const name = nameOfCall(n.callee); if (names.has(name) && (n.callee.type === 'Identifier' || READS_A_PRESS.has(name))) yes = true; }); return yes; };
 
+/** what `read` finds in one file, kept a process (as KEPT above); a file that a scene changes is read anew */
+const onceIn = (kept, root, f, override, read) => {
+  if (own(override, f)) return read(override[f]);
+  const k = path.join(root, f); if (!kept.has(k)) kept.set(k, read(fs.readFileSync(k, 'utf8')));
+  return kept.get(k);
+};
+const DOORS_IN = new Map(), ASKS_IN = new Map(), PAGE = new Map();
+
+/** one file's part of the hub's doors → { http: [[path, method]…], frames: [a frame's type…] } */
+function doorsIn(text) {
+  const http = [], frames = [];
+  if (!/\b(?:pressOfReq|mountBy|actByOfReq|pressedBy)\(/.test(text)) return { http, frames };
+  const ast = parseEither(text), names = new Set(PRESS_READERS), fns = [];
+  walk(ast, (n) => { if (n.type === 'FunctionDeclaration' && n.id) fns.push([n.id.name, n]); if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && isFn(n.init)) fns.push([n.id.name, n.init]); });
+  for (let grew = true; grew;) { grew = false; for (const [name, fn] of fns) if (!names.has(name) && calls(fn, names)) { names.add(name); grew = true; } }
+  walk(ast, (n) => {
+    if (n.type === 'SwitchCase' && n.test && typeof n.test.value === 'string' && calls({ type: 'BlockStatement', body: n.consequent }, new Set(['pressedBy']))) frames.push(n.test.value);
+    if (n.type !== 'CallExpression' || n.callee.type !== 'MemberExpression' || n.callee.computed || !/^(?:get|post|put|patch|delete)$/.test(n.callee.property.name) || !n.arguments.length) return;
+    const at = n.arguments[0], paths = (at.type === 'ArrayExpression' ? at.elements : [at]).filter((x) => x && typeof x.value === 'string' && x.value.startsWith('/api/'));
+    if (!paths.length || !n.arguments.slice(1).some((a) => calls(a, names))) return;
+    for (const p of paths) http.push([p.value.replace(/:\w+/g, ':'), n.callee.property.name.toUpperCase()]);
+  });
+  return { http, frames };
+}
 /** The hub's doors that read the press → { http: Map(path → methods), frames: [a frame's type] } */
 export function pressDoors({ root, override = {} } = {}) {
   const http = new Map(), frames = new Set();
   for (const f of [...new Set([...censusFiles(root), ...Object.keys(override).filter((x) => !x.startsWith('src/lib/'))])]) {
-    const text = Object.prototype.hasOwnProperty.call(override, f) ? override[f] : fs.readFileSync(path.join(root, f), 'utf8');
-    if (!/\b(?:pressOfReq|mountBy|actByOfReq|pressedBy)\(/.test(text)) continue;
-    const ast = parseEither(text), names = new Set(PRESS_READERS), fns = [];
-    walk(ast, (n) => { if (n.type === 'FunctionDeclaration' && n.id) fns.push([n.id.name, n]); if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && isFn(n.init)) fns.push([n.id.name, n.init]); });
-    for (let grew = true; grew;) { grew = false; for (const [name, fn] of fns) if (!names.has(name) && calls(fn, names)) { names.add(name); grew = true; } }
-    walk(ast, (n) => {
-      if (n.type === 'SwitchCase' && n.test && typeof n.test.value === 'string' && calls({ type: 'BlockStatement', body: n.consequent }, new Set(['pressedBy']))) frames.add(n.test.value);
-      if (n.type !== 'CallExpression' || n.callee.type !== 'MemberExpression' || n.callee.computed || !/^(?:get|post|put|patch|delete)$/.test(n.callee.property.name) || !n.arguments.length) return;
-      const at = n.arguments[0], paths = (at.type === 'ArrayExpression' ? at.elements : [at]).filter((x) => x && typeof x.value === 'string' && x.value.startsWith('/api/'));
-      if (!paths.length || !n.arguments.slice(1).some((a) => calls(a, names))) return;
-      for (const p of paths) { const k = p.value.replace(/:\w+/g, ':'); http.set(k, new Set([...(http.get(k) || []), n.callee.property.name.toUpperCase()])); }
-    });
+    const part = onceIn(DOORS_IN, root, f, override, doorsIn);
+    for (const t of part.frames) frames.add(t);
+    for (const [k, method] of part.http) http.set(k, new Set([...(http.get(k) || []), method]));
   }
   return { http, frames: [...frames, 'create'].sort() };   // `create` is a function of its own (src/ws-create.js), no case of the switch
 }
@@ -324,11 +339,13 @@ function ranByItself(ast) {
 export function censusPageAsks({ root, override = {} } = {}) {
   const { http, frames } = pressDoors({ root, override }), asks = [];
   const doors = [...http].map(([p, methods]) => ({ door: p, methods, at: new RegExp('^' + p.split('/').map((s) => (s === ':' ? '[^/?]+' : s.replace(/[^\w-]/g, '\\$&'))).join('/') + `(?=$|[?${HOLE}])`) }));
-  const page = execFileSync('git', ['-C', root, 'ls-files', '-co', '--exclude-standard', 'src/lib', 'src/client.js'], { encoding: 'utf8' }).split('\n').filter((f) => f.endsWith('.js') && fs.existsSync(path.join(root, f)));
+  if (!PAGE.has(root)) PAGE.set(root, execFileSync('git', ['-C', root, 'ls-files', '-co', '--exclude-standard', 'src/lib', 'src/client.js'], { encoding: 'utf8' }).split('\n').filter((f) => f.endsWith('.js') && fs.existsSync(path.join(root, f))));
   const frameText = new RegExp(`\\btype:\\s*['"](?:${frames.join('|')})['"]`);
-  for (const f of [...new Set([...page, ...Object.keys(override).filter((x) => x.startsWith('src/lib/'))])]) {
-    const text = Object.prototype.hasOwnProperty.call(override, f) ? override[f] : fs.readFileSync(path.join(root, f), 'utf8');
-    if (!doors.some((d) => text.includes(d.door.split(':')[0])) && !frameText.test(text)) continue;
+  // what a page file asks is kept for one list of doors: a scene that adds a door reads every file anew
+  const list = JSON.stringify([doors.map((d) => [d.door, ...d.methods]), frames]); if (!ASKS_IN.has(list)) ASKS_IN.set(list, new Map());
+  const asksIn = (f, text) => {
+    const asks = [];
+    if (!doors.some((d) => text.includes(d.door.split(':')[0])) && !frameText.test(text)) return asks;
     const ast = parseEither(text), ran = ranByItself(ast);
     const word = (o) => o.properties.some((p) => (p.type === 'Property' ? (p.key.name || p.key.value) === 'byItself' && p.value.value !== false : p.argument.type === 'CallExpression' && Object.prototype.hasOwnProperty.call(LAYS_THE_WORD, nameOfCall(p.argument.callee))));
     walkIn(ast, (n, up) => {
@@ -349,7 +366,9 @@ export function censusPageAsks({ root, override = {} } = {}) {
       if (method && !d.methods.has(method)) return;
       add(d.door, says);
     });
-  }
+    return asks;
+  };
+  for (const f of [...new Set([...PAGE.get(root), ...Object.keys(override).filter((x) => x.startsWith('src/lib/'))])]) asks.push(...onceIn(ASKS_IN.get(list), root, f, override, (text) => asksIn(f, text)));
   return { doors: doors.map((d) => d.door).sort(), frames, asks };
 }
 
