@@ -20,7 +20,7 @@
 const { loginUsable, oatDeadFor, oatExpiredBy } = require('./login-expiry.js');
 
 /** Every reason a pinned account cannot serve a resume — each has a sentence below. */
-const RESUME_ACCOUNT_WHYS = Object.freeze(['wiped', 'never-logged-in', 'expired', 'oat-expired', 'missing-account', 'remote-cannot-ship', 'pool-no-target', 'default-not-there']);
+const RESUME_ACCOUNT_WHYS = Object.freeze(['wiped', 'never-logged-in', 'expired', 'oat-expired', 'missing-account', 'remote-cannot-ship', 'pool-no-target', 'default-not-there', 'run-gone']);
 /** The per-session config's word for the machine's (or host's) own CLI login — session-props / the billing switcher. */
 const MACHINE_LOGIN = 'subscription';
 
@@ -126,8 +126,11 @@ function machineLoginWords(login, { t = fill, hostName = '' } = {}) {
 
 /**
  * resumeAccountVerdict({ pinned, accounts, loginStates, poolAvailable, defaults })
- *   pinned       { account, backend, host } — `account` = the conversation's per-session config ('' = the default account,
+ *   pinned       { account, backend, host, ran } — `account` = the conversation's per-session config ('' = the default account,
  *                MACHINE_LOGIN = the CLI's own login, else an account id); `host` = the machine it resumes on (null = here)
+ *                `ran` = the hub's word on an ended conversation of this machine with nothing picked (row B-a2bc: `resume-pays`, src/server/fork-start.js payerOf) { id, gone }: the account
+ *                its last run was on, which its Resume goes on: THAT one is judged, not the default; `gone`: it was removed since, so the person is asked ONCE what it runs on now. One that `accounts` does not hold
+ *                and the hub does not call removed is nobody's to judge here (its list cannot be read, or it is no longer for that program): the start says it by name
  *   accounts     the accounts list's rows (GET /api/accounts / accounts-updated)
  *   loginStates  the usage route's `logins` map: id → { state, usable, since } (src/login-state.js)
  *   poolAvailable false ⇒ no pool is offered (default: a pool may serve a conversation on this machine)
@@ -144,14 +147,17 @@ function resumeAccountVerdict({ pinned = {}, accounts = [], loginStates = null, 
   const host = pinned.host || null;
   const rows = (Array.isArray(accounts) ? accounts : []).filter((a) => a && (a.backend || 'claude') === backend);
   const facts = { host, verdicts: defaults.hostVerdicts || null, logins: loginStates || null };
-  const raw = typeof pinned.account === 'string' ? pinned.account : '';
+  const picked = typeof pinned.account === 'string' ? pinned.account : '', ran = !picked && !host && pinned.ran && typeof pinned.ran === 'object' ? pinned.ran : null, gone = !!ran && ran.gone === true;
+  const raw = picked || (ran && !gone && typeof ran.id === 'string' ? ran.id : '');
   const viaDefault = !raw;
   const id = raw || defaults.defaultAccountId || null;
-  if (!id || id === MACHINE_LOGIN) return { ok: true }; // the CLI's own login: nothing here can read it
+  if (!gone && (!id || id === MACHINE_LOGIN)) return { ok: true }; // the CLI's own login: nothing here can read it
   const row = rows.find((a) => a.id === id) || null; // a pinned (or default) id no row carries: the create throws "unknown account"
+  if (raw && !picked && !row) return { ok: true, unjudged: true };   // its last run's, which this list does not hold and the hub calls nobody removed
   const byDefault = viaDefault && !!host;
   let judged, unheard = false;   // `unheard` = its own login was the default when it last spoke, and it did not answer now
-  if (byDefault) {
+  if (gone) judged = { why: 'run-gone', since: null };
+  else if (byDefault) {
     const d = defaultOnHost(row, { verdict: (facts.verdicts && facts.verdicts[id]) || null, ships: !!defaults.ships, paired: !!defaults.paired, logins: facts.logins, login: defaults.hostLogin || null });
     unheard = !!(d.there && defaults.unheard);
     if (d.on === 'itself' && !unheard) return d.there ? { ok: true, there: true } : { ok: true };
@@ -175,31 +181,36 @@ function resumeAccountVerdict({ pinned = {}, accounts = [], loginStates = null, 
   // offered only that account — the server refuses every other (resume-account-bound): a door that always refuses is no door
   const heldBy = typeof pinned.heldBy === 'string' && pinned.heldBy ? pinned.heldBy : null;
   const add = (a, kind) => {
-    if (!a || (a.id === id && !byDefault) || (heldBy && a.id !== heldBy) || to.some((x) => x.id === a.id) || (isPool(a) && !pools) || !canTake(a)) return;
+    if (!a || (a.id === id && !byDefault && !gone) || (heldBy && a.id !== heldBy) || to.some((x) => x.id === a.id) || (isPool(a) && !pools) || !canTake(a)) return;
     const v = host && facts.verdicts ? facts.verdicts[a.id] : null;
     to.push({ id: a.id, name: a.name || a.id, kind, ...(v && v.how === 'host-held' && v.dirEmail && (!defaults.ships || defaults.paired) ? { as: v.dirEmail } : {}) });   // `as`: its login here names nobody, the one kept there does — said before a press, where nothing is sent over it
   };
   // that machine's own login FIRST, named as far as the page knows it — LAST where no sign-in was found there
   const own = byDefault ? { id: MACHINE_LOGIN, name: null, kind: 'machine', login: defaults.hostLogin || null } : null, unseen = !!own && noneFound(own.login);
   if (own && !unseen) to.push(own);
+  // …where its account was removed, what a New Session takes today comes first: the default, or with none set this machine's own login, of every program (last where its sign-in is known to be gone)
+  // (a default whose facts are not read yet too: a New Session takes it, and the start judges)
+  const out = !!defaults.machineLogin && defaults.machineLogin.loggedIn === false, mine = { id: MACHINE_LOGIN, name: null, kind: 'machine', ...(gone && out ? { out } : {}) };
+  if (gone && id) { if (row && rowServes(row, facts).ok && (pools || !isPool(row))) to.push({ id: row.id, name: row.name || row.id, kind: 'default' }); } else if (gone && !out) to.push(mine);
   for (const a of rows.filter(isPool).sort(byRoster)) add(a, 'pool');
   add(rows.find((a) => a.id === defaults.defaultAccountId), 'default');
   for (const a of rows.filter((x) => !isPool(x)).sort(byRoster)) add(a, 'account');
   if (unseen) to.push(own);
-  if (!host && defaults.machineLogin && defaults.machineLogin.loggedIn && (!heldBy || heldBy === MACHINE_LOGIN)) to.push({ id: MACHINE_LOGIN, name: null, kind: 'machine' });
+  if (!host && ((defaults.machineLogin && defaults.machineLogin.loggedIn) || (gone && !id)) && (!heldBy || heldBy === MACHINE_LOGIN) && !to.some((x) => x.id === MACHINE_LOGIN)) to.push(mine);
   // an account that never leaves this machine: the one that runs THERE is that machine's own login (nothing in Manage agents would help, so no such door)
   const away = !!(host && !byDefault && row && row.hereOnly);
   if (away) to.push({ id: MACHINE_LOGIN, name: null, kind: 'machine' });
   const doors = [];
   if (judged.why === 'default-not-there') { if (unseen) doors.push({ kind: 'relogin', accountId: row.id, via: 'manage' }); }   // where a sign-in there is made; logging the default in again would change nothing
+  else if (row && gone) { if (!rowServes(row, facts).ok) doors.push({ kind: 'relogin', accountId: row.id, name: row.name || row.id, via: isPool(row) ? 'manage' : 'login' }); }   // the default, which would pay but cannot serve now: its own door, by its name
   else if (row && !away) doors.push({ kind: 'relogin', accountId: row.id, via: isPool(row) || judged.why === 'remote-cannot-ship' ? 'manage' : 'login' });
   doors.push({ kind: 'switch', to });
-  return { ok: false, why: judged.why, account: { id, name: row ? row.name || id : null }, since: judged.since ?? null, viaDefault, ...(unheard ? { unheard } : {}), ...(host ? { host } : {}), ...(heldBy && heldBy === id ? { held: true } : {}), doors };   // cure 3: held = the pinned account IS the holder (a stale pick is not)
+  return { ok: false, why: judged.why, account: gone ? { id: null, name: null } : { id, name: row ? row.name || id : null }, since: judged.since ?? null, viaDefault, ...(unheard ? { unheard } : {}), ...(host ? { host } : {}), ...(heldBy && heldBy === id ? { held: true } : {}), doors };   // cure 3: held = the pinned account IS the holder (a stale pick is not)
 }
 
 /** THE WAY ON THAT IS A BUTTON OF ITS OWN (row B-a69b): the first one offered — none where all there is is a machine on which no sign-in was found (its door
  *  is Manage agents; the way itself stands behind «Use another account») → a candidate | null */
-const firstWay = (v) => { const sw = v && v.why === 'default-not-there' && (v.doors || []).find((d) => d.kind === 'switch'), c = sw ? sw.to[0] : null; return c && !noneFound(c.login) ? c : null; };
+const firstWay = (v) => { const sw = v && /^(default-not-there|run-gone)$/.test(v.why) && (v.doors || []).find((d) => d.kind === 'switch'), c = sw ? sw.to[0] : null; return c && !noneFound(c.login) && !c.out ? c : null; };
 
 const fill = (s, p) => (p ? String(s).replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? String(p[k]) : m)) : String(s));
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -232,6 +243,7 @@ function resumeAccountWords(v, { t = fill, date = isoDay, hostName = '' } = {}) 
     case 'remote-cannot-ship': sentence = t('“{name}” can’t run on {host}, so this conversation can’t resume there.', { name, host: hostName || t('this machine') }); break;
     case 'default-not-there': sentence = v.unheard ? t('{host} has not answered just now, so whose login is there is not known. Choose what this conversation runs on there.', { host: hostName || t('that machine') })
       : t('Your default, “{name}”, is not used on {host}. Choose what this conversation runs on there.', { name, host: hostName || t('that machine') }); break;
+    case 'run-gone': sentence = t('The account this conversation last ran on was removed. Choose what it runs on now.'); break;
     case 'pool-no-target': sentence = t('The pool “{name}” has no member that can serve right now, so this conversation can’t resume on it.', { name }); break;
     default: sentence = t('“{name}” can’t serve right now, so this conversation can’t resume on it.', { name });
   }
@@ -240,16 +252,16 @@ function resumeAccountWords(v, { t = fill, date = isoDay, hostName = '' } = {}) 
   const empty = !(sw && sw.to.length);
   const said = {
     sentence,
-    relogin: re ? (v.why === 'default-not-there' ? t('Open Manage agents') : re.via === 'login' ? t('Log in to {name} again', { name }) : t('Open {name} in Manage agents', { name })) : null,
+    relogin: re ? (v.why === 'default-not-there' ? t('Open Manage agents') : re.via === 'login' ? t('Log in to {name} again', { name: re.name || name }) : t('Open {name} in Manage agents', { name: re.name || name })) : null,
     switch: t('Use another account'),
     // cure 2: a conversation that lives in ONE account's own store — another account cannot help, only that account's login
-    none: v.why === 'default-not-there' ? (!(empty || sw.to.every((c) => noneFound(c.login))) ? null : !empty && sw.to[0].login.unfound   // ChatGPT: no API key is kept here for it
+    none: v.why === 'run-gone' && !empty && sw.to.every((c) => c.out) ? t('No other account can run it right now — add one in Manage agents.') : v.why === 'default-not-there' ? (!(empty || sw.to.every((c) => noneFound(c.login))) ? null : !empty && sw.to[0].login.unfound   // ChatGPT: no API key is kept here for it
       ? t('No sign-in was found on {host}, and no account here goes there. Sign in there in Manage agents.', { host: hostName || t('that machine') })
       : t('No sign-in was found on {host}, and no account here goes there. Sign in there in Manage agents, or add an API key.', { host: hostName || t('that machine') })) : !empty ? null : v.held ? (v.why === 'missing-account' ? null : t('This conversation lives in this account’s own store — no other account can run it.')) : t('No other account can run it right now — add one in Manage agents.'),
     // cure 3: is the «Use another account» door DRAWN — never for a held conversation with nothing to offer (a door that always refuses)
     switchDoor: !(v.held && empty),
   };
-  if (v.why === 'default-not-there') said.switchDoor = !empty && sw.to.length > (firstWay(v) ? 1 : 0);   // B-a69b: the first way on has its own button — this one is for the others
+  if (/^(default-not-there|run-gone)$/.test(v.why)) said.switchDoor = !empty && sw.to.length > (firstWay(v) ? 1 : 0);   // B-a69b: the first way on has its own button — this one is for the others
   return said;
 }
 

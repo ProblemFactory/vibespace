@@ -4205,6 +4205,9 @@ export default {
   "checking…": "检查中…",
   "{name}: {account}, the account picked for this conversation, cannot start it now — it was restarted where it ran before. The pick is kept: once that account can start it, the next restart goes there.": "「{name}」：为这个对话选定的账号 {account} 现在无法启动它——已在原来的账号上重启。所选账号仍然保留：等它可以启动后，下一次重启就会转过去。",
   "{name}: the account picked for this conversation was removed — it was restarted where it ran before. Pick another account for it.": "「{name}」：为这个对话选定的账号已被删除——已在原来的账号上重启。请为它换一个账号。",
+  "{name}: the account this conversation last ran on was removed — it started on “{account}”. To use another one, pick it in its Session Properties.": "「{name}」：这个对话上次使用的账号已被删除，已用「{account}」启动。想换别的账号，请在它的「会话属性」里选。",
+  "{name}: an account used earlier in this conversation was removed, so it was started without asking for that account’s model, {picked}. To use another one, pick it for this conversation.": "「{name}」：这个对话早先用过的一个账号已被删除，所以启动时没有指定那个账号的模型 {picked}。想换别的模型，请为这个对话另选一个。",
+  "The account this conversation last ran on was removed. Choose what it runs on now.": "这个对话上次使用的账号已被删除。请选择它现在用哪个账号运行。",
   "{name}: the account this conversation ran on was removed — it started on its machine’s own login. Pick another account for it.": "「{name}」：这个对话上次使用的账号已被删除——已用它所在机器自己的登录启动。请为它另选一个账号。",
   "click “List shared drives” or paste an id": "点击“列出共享云端硬盘”或粘贴 id",
   "couldn’t reach {host} — account availability unknown": "无法连上 {host} — 账号可用性未知",
@@ -19747,7 +19750,7 @@ export default {
   // row B-a545 (lane bl-accounts): what a fork starts in — no more leave than the conversation it comes from
   "{name}: the account this fork starts on does not serve {picked}, the model picked for the conversation it comes from. It started on that account’s default model; the pick stays with that conversation.": "「{name}」：这个分叉启动所用的账号不提供 {picked}（为它所来自的对话选定的模型），所以已用该账号的默认模型启动；那个选择仍留在原来的对话里。",
   "{name}: {picked}, the model picked for the conversation this fork comes from, is no name Claude Code is known to take, and it may be a provider’s own. The fork started on its account’s default model; the pick stays with that conversation.": "「{name}」：{picked}（为这个分叉所来自的对话选定的模型）不是 Claude Code 已知的模型名，可能是某个供应商自己的。分叉已用所用账号的默认模型启动；那个选择仍留在原来的对话里。",
-  "{name}: the account of the conversation it was forked from was removed, so the fork was started without asking for that conversation’s model, {picked}.": "{name}：它的来源对话所用的账号已被删除，所以启动这个分叉时没有指定那个对话的模型 {picked}。",
+  "{name}: an account that the conversation it was forked from ran on was removed, so the fork was started without asking for that conversation’s model, {picked}.": "{name}：它的来源对话用过的一个账号已被删除，所以启动这个分叉时没有指定那个对话的模型 {picked}。",
   "VibeSpace could not work out what this fork may start with, so nothing was started. Try again in a moment.": "VibeSpace 没能判断这个分叉可以用什么权限启动，所以什么都没有启动。请稍后再试。",
   "This cannot be saved with a terminal on another machine, so its next Resume takes your defaults.": "另一台机器上的终端无法保存这一点，所以它下次继续时会用你的默认设置。",
   "The settings this conversation is to start with cannot be read right now, so nothing was started. Try again in a moment.": "现在读不到这个会话启动时要用的设置，所以什么都没有启动。请稍后再试。",

@@ -96,8 +96,8 @@ const loginsOf = (rows) => Object.fromEntries(rows.filter((a) => a.type === 'sub
 const L = list();
 const LOGINS = loginsOf(L.accounts);
 const nameOf = (id) => L.accounts.find((a) => a.id === id)?.name;
-const verdict = (account, { host = null, hostVerdicts = null, poolAvailable, defaultAccountId = L.defaultAccountId, machineLogin = { loggedIn: true }, fn = RA.resumeAccountVerdict } = {}) =>
-  fn({ pinned: { account, backend: 'claude', host }, accounts: L.accounts, loginStates: LOGINS, poolAvailable, defaults: { defaultAccountId, machineLogin, hostVerdicts } });
+const verdict = (account, { host = null, hostVerdicts = null, ran = null, poolAvailable, defaultAccountId = L.defaultAccountId, machineLogin = { loggedIn: true }, fn = RA.resumeAccountVerdict } = {}) =>
+  fn({ pinned: { account, backend: 'claude', host, ran }, accounts: L.accounts, loginStates: LOGINS, poolAvailable, defaults: { defaultAccountId, machineLogin, hostVerdicts } });
 
 console.log('── ① the verdict table (a real AccountManager, its list() rows, the usage route\'s logins) ──');
 ok('fixtures read as the real readers read them: B wiped (login-state) / logged-out (login-expiry), E expired, T\'s token ended, O\'s lives',
@@ -115,6 +115,7 @@ const TABLE = [
   ['remote: a pool never runs on a host', P, { host: HOST, hostVerdicts: {} }, { why: 'remote-cannot-ship', name: 'Pool P' }],
   ['pool with no member that can serve', Q, {}, { why: 'pool-no-target', name: 'Pool Q' }],
   ['remote, nothing picked: the default is not used there', '', { host: HOST, hostVerdicts: {}, defaultAccountId: P }, { why: 'default-not-there', name: 'Pool P' }],
+  ['nothing picked, the account of its last run was removed (row B-a2bc)', '', { ran: { id: '', gone: true } }, { why: 'run-gone', name: null, since: null }],
 ];
 for (const [label, id, o, want] of TABLE) {
   const v = verdict(id, o);
@@ -183,8 +184,9 @@ console.log('── ③b on ANOTHER machine: the page\'s verdict and the create\
   const cut = (src, a, b, what) => { const i = src.indexOf(a), j = i < 0 ? -1 : src.indexOf(b, i); if (i < 0 || j < 0 || src.indexOf(a, i + 1) >= 0) throw new Error(`the product's own text is not found once: ${what}`); return src.slice(i, j); };
   const WSC = textOf('src/ws-create.js'), LOOK = cut(WSC, '            if (data.hostId && spawnAccount && (spawnAccount.pooled ||', '\n          }\n          // THE LOGIN NAMED IS THE LOGIN USED', 'the create\'s look at the account');
   const NAMED = cut(WSC, '          const named = data.hostId && ', '\n          if (!data.heldSid && harness', 'the word of the page about a login'), COMPARE = cut(WSC, '          if (named) {\n', "\n\n          // A SUBSCRIPTION PICK SETS THE MACHINE'S KEY HELPER ASIDE", 'the login named, compared with the one that is there');
-  const LIFE = textOf('src/lib/session-lifecycle.js'), ASK = cut(LIFE, "  _resumeAccountVerdict({ backend = 'claude', backendSessionId, hostId, account } = {}) {", '\n  },\n  /** WHO PAYS A FORK', 'the page\'s question');
-  const SENDS = cut(LIFE, '  _hostSends(hostId) {', "\n  },\n  /** The Resume press's question", 'may a login be sent there'), CHECK = cut(LIFE, '  async resumeAccountCheck(ids = {}) {', '\n  },\n  /** THE TWO WAYS ON WHERE', 'the press\'s question on fresh facts');
+  const LIFE = textOf('src/lib/session-lifecycle.js'), ASK = cut(LIFE, "  _resumeAccountVerdict({ backend = 'claude', backendSessionId, hostId, account, ran = null } = {}) {", '\n  },\n  /** WHO PAYS A FORK', 'the page\'s question');
+  const SENDS = cut(LIFE, '  _hostSends(hostId) {', '\n  },\n  /** WHOSE ACCOUNT AN ENDED CONVERSATION', 'may a login be sent there'), CHECK = cut(LIFE, '  async resumeAccountCheck(ids = {}) {', '\n  },\n  /** THE TWO WAYS ON WHERE', 'the press\'s question on fresh facts');
+  const PAYS = cut(LIFE, '  async _resumePays(', "\n  },\n  /** The Resume press's question", 'whose account it goes on, asked of the hub');
   const WHOSE = cut(LIFE, '  _hostOwnLogin(hostId, backend) {', '\n  },\n  /** …ASKED ANEW', 'whose that machine\'s own login is'), ANEW = cut(LIFE, '  async _askHostLogin(hostId, ms = 3000) {', '\n  },\n  /** MAY A LOGIN BE SENT TO THAT MACHINE', 'that machine asked anew');
   const methods = (...texts) => new Function(`return { ${texts.map((x) => x + '\n}').join(',\n')} };`)();
   const KEEP = cut(LIFE, '  _persistAccountOnCreate(key, acctVal) {', '\n  },\n', 'where a pick is kept');
@@ -336,7 +338,7 @@ console.log('── ③b on ANOTHER machine: the page\'s verdict and the create\
   // (5) THE PRESS ASKS THAT MACHINE TOO, bounded, only where the bar would ask the person: its answer may be that its own login IS the default
   let pressed1 = null;
   const press = async (dflt, { answer = true, stale = false, text = CHECK, anew = ANEW } = {}) => {
-    const o = { own: 'f@example.invalid' }, app = Object.assign(pageOf('', o, { dflt }), methods(anew)), full = app._hostVerdicts, asked = [];
+    const o = { own: 'f@example.invalid' }, app = Object.assign(pageOf('', o, { dflt }), methods(anew, PAYS)), full = app._hostVerdicts, asked = [];
     if (!stale) app._hostVerdicts = {}; app._hostAcctWarmAt = { [HOST]: 5 }; app.refreshAccounts = async () => { asked.push('accounts'); };
     app._hostAcctWarmErrAt = { [HOST]: 7 }; app._warmHostAccountCache = async (h) => { asked.push(app._hostAcctWarmAt[h] || app._hostAcctWarmErrAt[h] ? 'kept word' : 'machine'); if (answer) app._hostAcctWarmAt[h] = 9; if (answer) app._hostVerdicts = stale ? { [HOST]: verdictsOn({}) } : full; };
     const v = await new Function(`return { ${text}\n} };`)().resumeAccountCheck.call(app, app.ids); pressed1 = { v, app }; return [v.ok ? 'goes' : v.why, ...asked].join();
@@ -386,17 +388,22 @@ console.log('── ③b on ANOTHER machine: the page\'s verdict and the create\
     await new Promise((r) => setImmediate(r)); return { app, term, went, shown, hears };
   };
   const asksV = pageSays('', {}), e1 = await ended(asksV), before = [e1.went.length, e1.shown.length]; e1.shown[0]?.o.resume('subscription'); e1.app.now = pageSays('', { own: 'n@example.invalid' }); e1.term._reaskAccount('another'); e1.term._reaskAccount(HOST); const heard1 = e1.hears.size; e1.app.now = { ok: true }; for (const f of [...e1.hears]) f({ type: 'accounts-updated' }); const heard0 = e1.hears.size, e5 = await ended({ ok: true }, { left: true });
-  const e2 = [await ended({ ok: true }), await ended(null), await ended(pageSays(C, {}))].map((e) => [e.went.join(), e.shown.length]), e3 = await ended(asksV, { gone: true }), e4 = await ended(asksV, { text: editAnchor(TERM, "v.why === 'default-not-there') ask(v); else go();", "false) ask(v); else go();", 'src/lib/session-lifecycle.js') });
+  const e2 = [await ended({ ok: true }), await ended(null), await ended(pageSays(C, {}))].map((e) => [e.went.join(), e.shown.length]), e3 = await ended(asksV, { gone: true }), e4 = await ended(asksV, { text: editAnchor(TERM, "/^(default-not-there|run-gone)$/.test(v.why)) ask(v); else go();", "false) ask(v); else go();", 'src/lib/session-lifecycle.js') });
   ok('a terminal window\'s Resume on another machine, nothing picked: the same bar in its overlay and nothing started; a press resumes on that login; that machine\'s answer draws it anew, and gives the button back once nothing is to be asked (an account added on another page too), with nothing left listening; dismissed while that machine is asked: nothing starts; an answer that serves, none, or a pick\'s own refusal starts as before; closed meanwhile: nothing; RED (not asked): it went to that machine\'s own login in silence',
     J(before) === J([0, 1]) && J(e1.went) === J(['subscription']) && e1.shown.length === 3 && e1.shown[1].x.doors.at(-1).to[0].login.email === 'n@example.invalid' && e1.shown[2] === null && heard1 === 1 && heard0 === 0 && !e5.went.length && !e5.shown.length && J(e2) === J(Array(3).fill(['as before', 0])) && !e3.went.length && !e3.shown.length && J(e4.went) === J(['as before']), { before, went: e1.went, shown: e1.shown.length, e2, e3: e3.went, e4: e4.went, heard: [heard1, heard0], e5: e5.went });
-  // …and the ended window's own Resume is wired to it: with a machine set the question is asked first, on this machine the start goes as before
-  const WIRE = cut(LIFE, '      term.onSessionExited = () => {\n', '\n      };\n', 'the ended window\'s Resume'), wired = (host, text = WIRE) => {
+  // …and of a conversation whose last account was removed (row B-a2bc): the same bar there, in place of a start on the default with nobody asked
+  const goneV = (dflt) => RA.resumeAccountVerdict({ pinned: { account: '', ran: { id: '', gone: true } }, accounts: rowsNow.accounts, defaults: { defaultAccountId: dflt } }), e6 = await ended(goneV(C)), shown6 = [e6.went.length, e6.shown.length, e6.shown[0]?.x.why]; e6.app.now = goneV(K); for (const f of [...e6.hears]) f({ type: 'accounts-updated' }); e6.shown[1]?.o.resume(C);
+  const e7 = await ended(goneV(C), { text: editAnchor(TERM, "/^(default-not-there|run-gone)$/.test(v.why)) ask(v)", "/^default-not-there$/.test(v.why)) ask(v)", 'src/lib/session-lifecycle.js') });
+  ok('a terminal window\'s Resume whose conversation last ran on an account that was removed: the bar in its overlay, nothing started; another default draws it anew; a press resumes on that account; RED (that reason not known there): the start went with nobody asked',
+    J(shown6) === J([0, 1, 'run-gone']) && e6.shown.length === 2 && J([0, 1].map((i) => RA.firstWay(e6.shown[i].x).id)) === J([C, K]) && J(e6.went) === J([C]) && J(e7.went) === J(['as before']) && !e7.shown.length, { shown6, went: e6.went, shown: e6.shown.length, e7: e7.went });
+  // …and the ended window's own Resume is wired to it: on another machine and on this one the question is asked first
+  const WIRE = cut(LIFE, '      term.onSessionExited = () => {\n', '\n      };\n', 'the ended window\'s Resume'), wired = (host, text = WIRE, be = 'claude') => {
     const did = [], term = {}, spec = { backendSessionId: 'conv-1', cwd: '/w', name: 'N', ...(host ? { host } : {}) };
     const app = { sidebar: null, _terminalResume: (_t, ids, go) => { did.push('asked ' + J(ids)); go('subscription'); }, _persistAccountOnCreate: (k, a) => `keeps ${a} for ${k}`, resumeSession: (id, _c, _n, o) => did.push(['resumed', id, o.hostId || 'here', o.accountId || 'no account', o.onCreateResult || 'keeps nothing', o.mode, o.fromWin].join()) };
-    new Function('term', 'winInfo', 'backend', 'showToast', 't', `${text}\n      };`).call(app, term, { id: 'w1', _openSpec: spec }, 'claude', () => { }, (x) => x); term.onSessionExited(); return did; };
-  const wires = [wired(HOST), wired(null), wired(HOST, editAnchor(WIRE, 'if (hostId) this._terminalResume(term, { backend, backendSessionId, hostId }, go); else go();', 'go();', 'src/lib/session-lifecycle.js'))];
-  ok('the ended terminal\'s Resume button: on another machine the question comes first, and the answer pressed is the account the start carries and keeps; on this machine it starts as before; RED (the start put straight back): nobody is asked',
-    J(wires) === J([['asked ' + J({ backend: 'claude', backendSessionId: 'conv-1', hostId: HOST }), `resumed,conv-1,${HOST},subscription,keeps subscription for claude:conv-1,terminal,w1`], ['resumed,conv-1,here,no account,keeps nothing,terminal,w1'], [`resumed,conv-1,${HOST},no account,keeps nothing,terminal,w1`]]), wires);
+    new Function('term', 'winInfo', 'backend', 'showToast', 't', 'backendFeatureCaps', `${text}\n      };`).call(app, term, { id: 'w1', _openSpec: spec }, be, () => { }, (x) => x, AMETA.backendFeatureCaps); term.onSessionExited(); return did; };
+  const wires = [wired(HOST), wired(null), wired(null, WIRE, 'opencode'), wired(HOST, editAnchor(WIRE, 'if (hostId || backendFeatureCaps(backend).accounts) this._terminalResume(term, { backend, backendSessionId, hostId }, go); else go();', 'go();', 'src/lib/session-lifecycle.js'))];
+  ok('the ended terminal\'s Resume button: the question comes first, on another machine and on this one (row B-a2bc), and the answer pressed is the account the start carries and keeps; a program with no accounts here starts as before; RED (the start put straight back): nobody is asked',
+    J(wires) === J([['asked ' + J({ backend: 'claude', backendSessionId: 'conv-1', hostId: HOST }), `resumed,conv-1,${HOST},subscription,keeps subscription for claude:conv-1,terminal,w1`], ['asked ' + J({ backend: 'claude', backendSessionId: 'conv-1' }), 'resumed,conv-1,here,subscription,keeps subscription for claude:conv-1,terminal,w1'], ['resumed,conv-1,here,no account,keeps nothing,terminal,w1'], [`resumed,conv-1,${HOST},no account,keeps nothing,terminal,w1`]]), wires);
   // (10c) THE PAGE'S REAL ASK OF A MACHINE: one at a time; answered, whose login is there is known and every open form and bar is told; failed, the address of before is never said again until it speaks
   const WARM = cut(LIFE, '  _warmHostAccountCache(hostId, { byItself = false } = {}) {', '\n  },\n', 'the ask of a machine'), warmApp = () => {
     const calls = [], told = []; const app = { ...new Function('api', 't', `return { ${WARM}\n}, ${WHOSE}\n}, ${ANEW}\n} };`)(() => new Promise((yes, no) => calls.push({ yes, no })), (x) => x), _hostOwnLogins: undefined, _nsFollowAccounts: () => told.push('form'), sessions: new Map([['w1', { _reaskAccount: (h) => told.push('bar ' + h) }]]) }; return { app, calls, told }; };

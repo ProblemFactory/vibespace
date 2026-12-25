@@ -113,7 +113,7 @@ say('— ⑫ …WHO PAYS IT: the dialog names whose account the fork runs on, an
     ok(same(k1, [1, 1, 1, 1, 2]) && same(k2, [1, 2, 3, 1, 4]), 'which machine holds the conversation is looked for once, as the dialog opens; its presses go by that answer, and the dialog opened again looks anew; RED, looked for at each press', { k1, k2 });
     { const was = WCM.homeOf; let n = 0; WCM.homeOf = (...a) => { n++; return was(...a); }; let e = null; try { e = await ended(START); } finally { WCM.homeOf = was; } ok(n === 1 && e.goes[0] === 'box', '…a conversation of another machine too: its press names that machine', { n, e }); }
     // the verdict's reasons, each in words of its own
-    const say1 = (why, more = {}) => D.forkAccountRefusal({ ok: false, why, account: { id: 'a', name: 'Work Max' }, doors: [], ...more }, 'box'), WHYS = require(path.join(REPO, 'src/resume-account.js')).RESUME_ACCOUNT_WHYS.filter((x) => x !== 'default-not-there'), words = WHYS.map((x) => say1(x));
+    const say1 = (why, more = {}) => D.forkAccountRefusal({ ok: false, why, account: { id: 'a', name: 'Work Max' }, doors: [], ...more }, 'box'), WHYS = require(path.join(REPO, 'src/resume-account.js')).RESUME_ACCOUNT_WHYS.filter((x) => !/^(default-not-there|run-gone)$/.test(x)) /* (a Resume's own two: a fork's verdict is told of neither) */, words = WHYS.map((x) => say1(x));
     ok(words.every((x) => /the fork can’t start/.test(x) && !/resume|\{\w+\}/i.test(x)) && WHYS.filter((x) => /can’t serve right now/.test(say1(x))).length === 0 && /can’t run on box/.test(say1('remote-cannot-ship')), 'every reason that verdict knows has a sentence that speaks of the fork, never of a resume', words); }
 }
 report();

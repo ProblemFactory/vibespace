@@ -146,7 +146,10 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     let held = null;
     if (!stated && !(meta && meta.accountId)) { try { held = typeof seams.heldAccountOf === 'function' ? seams.heldAccountOf(key) : null; } catch { held = null; } }
     if (held && held.refuse) return { ok: false, outcome: 'refused', code: 'account_unknown', why: String(held.refuse).slice(0, 300) };
-    const payer = payerOf(meta, backend, stated || (held && held.accountId) || null);
+    // ROW B-a2bc (主开发 r17186, Q1): nothing picked for it and the account it last ran on was removed since: it starts on what a New Session takes today (`seams.goneRun`: the default, else this machine's own login). THAT one is judged and
+    // handed to the reopen, with the word that the other gave way (`ranGone`: the create says it, in For you too). On another machine the default may not be used: nobody is named there, judged and started as any conversation of it that has no account
+    const was = payerOf(meta, backend, stated || (held && held.accountId) || null), left = !stated && was._accountId && typeof seams.goneRun === 'function' ? seams.goneRun(was._accountId, backend, was.host) : null;
+    const payer = left ? { ...was, _accountId: left.on, accountId: left.on } : was;
     // WHO IS JUDGED TO PAY (row B-8604): «this machine's login», picked for the conversation, is that login: a running conversation on it names no account, and its limit and its budget stand under the machine's own name. The reopen is
     // handed the pick as it stands (nothing named there would start it on the instance's default account)
     const bills = payer._accountId === 'subscription' ? { ...payer, _accountId: null, accountId: null } : payer;
@@ -213,7 +216,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // 主开发 r16359: …named as what it is, a restart of the run that ended: it comes back with what that run had, never wider (the page's own restarts, src/ws-create.js).
     // Its id and its start are read from the very record the create reads again: that check proves here only that the record did not change in between
     const ran = facts && facts.run && facts.run.id ? { restartOf: facts.run.id, restartAt: facts.run.at || 0, accountJudged: true } : {};
-    try { r = await seams.reopen({ sessionKey: key, cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || undefined, ...ran }, { by: BY, accountId: payer._accountId || null, still: () => (went = wentOn(cid, key, facts)) }); }   // VibeSpace by itself — never a person's press; on the judged account. `still` (row B-8893): asked once more by the reopen, with nothing left to wait for before the create (the start's mark, the conversation list, the record: seconds, in which a person may resume it)
+    try { r = await seams.reopen({ sessionKey: key, cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || undefined, ...ran, ...(left ? { ranGone: was._accountId } : {}) }, { by: BY, accountId: payer._accountId || null, still: () => (went = wentOn(cid, key, facts)) }); }   // VibeSpace by itself — never a person's press; on the judged account. `still` (row B-8893): asked once more by the reopen, with nothing left to wait for before the create (the start's mark, the conversation list, the record: seconds, in which a person may resume it)
     catch (e) { r = { ok: false, why: (e && e.message) || String(e) }; }
     if (went) { await unmark(r); sh.releaseWake(cid, claim); return went; }   // …its id changed meanwhile: no create was asked, the mark is taken back, the claim given back
     // the stores chain's two roads (主开发 02:59Z): a wake refused ONLY because the re-adoption of the machines' left-running conversations

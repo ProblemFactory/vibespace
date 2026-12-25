@@ -206,6 +206,10 @@ function savedMoved(note, from, to, config = {}) {
   return note.id === String(from) ? { ...note, id: String(to), account: (savedPicksOf(config) || NONE_SAVED).account } : { ...NONE_SAVED, id: String(to) };
 }
 
+/** WHAT MODEL A RUN IS ON, by its session or its record: the one picked in it last, else the one it was started with → {model: '' = it was started with none and none was picked in it, modelLeft: the word of a removed provider that its start left behind
+ *  (row B-a2bc: src/server/fork-start.js modelGone)}, each only where it is said */
+const ranOnModel = (x) => { const at = (k) => (x[`_${k}`] !== undefined ? x[`_${k}`] : x[k]), left = at('modelLeft'); return { ...(at('spawnModel') === undefined ? {} : { model: at('pickedModel') || at('spawnModel') || '' }), ...(typeof left === 'string' && left ? { modelLeft: left } : {}) }; };
+
 /** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read; a run whose values nobody has read, `_valuesNotKnown`: B-fb3d, B-a69b,
  *  of which neither who pays it, nor the mode it has named, nor that its start left arguments out is known: else the note says those alone). */
 function runValuesOf(s) {
@@ -224,6 +228,7 @@ function runValuesOf(s) {
     savedAtFallback: s._poolFallback && typeof s._poolFallback.savedModel === 'string' ? s._poolFallback.savedModel : null,   // r15186: the model saved with it as the pool moved it onto its fallback; null = not there, or not known
     byKey: typeof s._startedByKey === 'boolean' ? s._startedByKey : null,   // r16359: did an automation key start it; null = not known
     ...(s._argsLeftOut === true ? { argsLeft: true } : {}),   // row B-4492: it was started without the instance's arguments that name a mode
+    ...ranOnModel(s),   // row B-a2bc
     opened: s._openedMode && typeof s._openedMode === 'object' ? s._openedMode : null,   // what its conversation was OPENED with (src/resume-line.js openedAs); null = not known
     owes: startCarried(s),   // row B-16eb: what its start still owes its Task Groups, with that start's own times; null = nothing
   };
@@ -249,7 +254,7 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
   if (meta.valuesNotKnown) { const run = runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _accountId: meta.accountId, _valuesNotKnown: meta.valuesNotKnown, _argsLeftOut: meta.argsLeftOut }); return run ? { run } : no('it had gone back into a program that ran already, and nobody read what that one ran with'); }   // B-fb3d
   if (!('permissionMode' in meta)) return no('its record does not say what it ran with');   // (an older one, or of a run whose own record could not be read)
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
-    _accountId: meta.accountId, _billingHow: meta.billingHow, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _argsLeftOut: meta.argsLeftOut, _openedMode: meta.openedMode,
+    _accountId: meta.accountId, _billingHow: meta.billingHow, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _argsLeftOut: meta.argsLeftOut, _openedMode: meta.openedMode, _spawnModel: meta.spawnModel, _pickedModel: meta.pickedModel, _modelLeft: meta.modelLeft,
     mode: meta.mode, host: meta.host, createdAt: meta.createdAt, _birthBind: meta.startOwes, _begunNot: meta.begunNot, _begunId: meta.begunId, _openedThere: meta.openedThere, _letGoAt: meta.letGoAt, _initialGroupId: meta.taskId, _initialGroupIds: meta.taskIds }) };
 }
 /** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record; of a run that went back
@@ -364,7 +369,8 @@ function restartLine(backend, resumeId, carry, known = '') {
 /** SAID after such a stand-in (from.account «stands-in»): nobody pressed, so nobody was there to see where the conversation went (src/ws-create.js) */
 const PUT_OFF = '{name}: {account}, the account picked for this conversation, cannot start it now — it was restarted where it ran before. The pick is kept: once that account can start it, the next restart goes there.';
 const PUT_OFF_GONE = '{name}: the account picked for this conversation was removed — it was restarted where it ran before. Pick another account for it.';   // (row B-8604: …or was removed since)
-/** SAID of a start whose conversation has no account saved and last ran on one that was removed since: it runs on its machine's own login, this one's or a paired one's (src/ws-create.js) */
+/** SAID of a start whose conversation has no account saved and last ran on one that was removed since: it runs on the default account, named (row B-a2bc), or, with none or where that one is not used, on its machine's own login, this one's or a paired one's (src/ws-create.js) */
+const RAN_GONE_ON = '{name}: the account this conversation last ran on was removed — it started on “{account}”. To use another one, pick it in its Session Properties.';
 const RAN_GONE = '{name}: the account this conversation ran on was removed — it started on its machine’s own login. Pick another account for it.';
 
-module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, leftPicksOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, takenStart, TAKEN_KEYS, restartLine, savedPicksOf, savedAtStart, savedByHub, savedMoved, PUT_OFF, PUT_OFF_GONE, RAN_GONE };
+module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, ranOnModel, leftPicksOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, takenStart, TAKEN_KEYS, restartLine, savedPicksOf, savedAtStart, savedByHub, savedMoved, PUT_OFF, PUT_OFF_GONE, RAN_GONE, RAN_GONE_ON };

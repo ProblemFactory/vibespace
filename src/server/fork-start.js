@@ -65,6 +65,23 @@ function paysOf(saved, live, accounts, last = '') {
   let pool = false; try { pool = ((accounts && typeof accounts.get === 'function' && accounts.get(at)) || {}).type === 'pooled'; } catch { pool = true; }
   return at && !pool ? 'login' : '';
 }
+/** WAS THAT ACCOUNT REMOVED → a clean list's word alone (a provider's: `provider-unknown`): one that is unread or damaged calls nobody removed. One answer for a fork and for a Resume (row B-a2bc: src/ws-create.js, src/server/delivery-wake.js) */
+function removedNow(id, backend, accounts) {
+  if (!id || id === 'subscription' || !accounts || (typeof accounts.held === 'function' && accounts.held())) return false;
+  try { return isThirdPartyAccount(id) ? (accounts.providerModelFor(id, backend, '') || {}).code === 'provider-unknown' : !/^pv-/.test(id) && !accounts.get(id); } catch { return false; }
+}
+/** THE MODEL OF A PROVIDER'S ACCOUNT THAT WAS REMOVED STAYS BEHIND (row B-a2bc): would this start of conversation `id` ask a login for the word its last run was on there, or for the one a start before this one left behind (`modelLeft`, kept with its
+ *  run; a fork of it goes by the same)? `gone` = the account that gave way at this start; `named` = its sender names another one: the last run's is what its own record says, else looked up (lastOf); `run` = the run a restart names; `read` = the word was read back from the conversation, so it is
+ *  its last run's own. A MODEL PICKED SINCE is asked for: another word than that run's in every spelling, or that very word, picked in the run that had left it behind; where no record says what that run was on (one from before), the word is taken for its own. Nothing saved is touched */
+async function modelGone({ backend, id, model, read = false, gone = '', named = false, fork = false, run = null }, { activeSessions = null, harness = null, accounts = null } = {}) {
+  const RC = require('../resume-continuity.js'), { sameModel } = require('../model-providers.js'), mine = run && Array.isArray(run.ids) && run.ids.includes(id) ? run : null, live = mine ? null : runningOf(activeSessions, backend, id).live; let was = mine || (live && RC.ranOnModel(live)), on = '';
+  if (!was) try { const k = await require('./boot-restore.js').keptRecordOf(`${backend}:${id}`); if (k && k.meta) { was = RC.ranOnModel(k.meta); on = word(k.meta.accountId); } } catch { was = null; }   // (one that cannot be read says nothing)
+  const its = !!was && sameModel(was.model || '', model);
+  if (was && was.modelLeft && !its && sameModel(was.modelLeft, model)) return true;
+  if (fork || !(its || read || !was || typeof was.model !== 'string')) return false;   // (picked since: nobody is asked whose account that run's was, a look at every kept record)
+  const at = gone || (mine ? word(mine.accountId) : named ? on || await lastOf(backend, id, {}, { harness, accounts }) : '');
+  return isThirdPartyAccount(at) && removedNow(at, backend, accounts);
+}
 /** an account as a page names it → {name: an account's or a third-party provider's, '' = not known here, pool} */
 const whoIs = (id, accounts) => { let r = null; try { r = !id ? null : isThirdPartyAccount(id) ? accounts.providerRecordOf(id) : accounts.get(id); } catch { r = null; } return { name: word(r && (r.name || r.label)), pool: !!r && r.type === 'pooled' }; };
 /**
@@ -74,8 +91,8 @@ const whoIs = (id, accounts) => { let r = null; try { r = !id ? null : isThirdPa
  * who pays, for a run is listed whose record is still being read and that may be the source: never the default on a guess (the dialog asks which account, the create refuses one that names none), `lost`: the name that run is listed under where its record could not be read, so asking again tells no more }, or null: that program's
  * accounts are not VibeSpace's to choose, or the saved settings cannot be read (branchOf refuses that one).
  * The order: what is saved with the source · the run it is in now, whose record naming none says the machine's own login, but where its window went back into it and nobody has read it (`_valuesNotKnown`) · ended, on this
- * machine: the account its next Resume finds (lastOf). ONE EXCEPTION (r17147, r17192): an account nobody picked that was removed since, a third-party provider too, which a Resume is refused on. A branch is a new conversation, and
- * takes what one takes today. REMOVED is a clean list's word alone (a provider's: `provider-unknown`): one that is unread or damaged calls nobody removed
+ * machine: the account its next Resume finds (lastOf). AN ACCOUNT NOBODY PICKED THAT WAS REMOVED SINCE (r17147, r17192; `removedNow`), a third-party provider too, is nobody's: a branch takes
+ * what a new conversation takes today, and so does the source's own Resume (row B-a2bc), whose bar asks this very answer first (`resumePays`)
  */
 async function payerOf({ backend = 'claude', resumeId, hostId = null } = {}, { activeSessions, harness = null, accounts = null } = {}) {
   if (!accounts || !harness || !harness.creds) return null;
@@ -83,8 +100,7 @@ async function payerOf({ backend = 'claude', resumeId, hostId = null } = {}, { a
   const is = runningOf(activeSessions, backend, cid), { live } = is; if (!saved && !live && is.unread) return { id: '', saved: false, gone: false, on: null, name: '', pool: false, unread: true, ...(is.lost ? { lost: is.lost } : {}) };
   let id = saved || (live ? word(live._accountId) || (live._valuesNotKnown === true ? '' : 'subscription') : await lastOf(backend, cid, is, { hostId, harness, accounts, due: await OPS.takesOf(activeSessions, backend, cid) }));
   // (an accounts list that cannot be read calls nobody removed, and names no default)
-  const unread = typeof accounts.held === 'function' && !!accounts.held(); let gone = false;
-  try { gone = !saved && !unread && !!id && id !== 'subscription' && (isThirdPartyAccount(id) ? (accounts.providerModelFor(id, backend, '') || {}).code === 'provider-unknown' : !/^pv-/.test(id) && !accounts.get(id)); } catch { gone = false; }
+  const unread = typeof accounts.held === 'function' && !!accounts.held(), gone = !saved && removedNow(id, backend, accounts);
   if (gone) id = '';
   let on = ''; try { on = id === 'subscription' ? '' : id || (unread ? null : OPS.openDefaults(backend, { accounts }).accountId || ''); } catch { on = ''; }
   return { id, saved: !!saved, gone, on, ...whoIs(on, accounts) };
@@ -167,4 +183,12 @@ async function answer(ws, data, { activeSessions, adapterRegistry, hosts, accoun
   } catch (e) { reply({ ok: false, code: (e && e.code) || 'error', message: NOT_JUDGED, i18n: { key: NOT_JUDGED } }); }
 }
 
-module.exports = { branchOf, paysOf, payerOf, paidBy, whoIs, paysAnother, answer, UNREAD, PAYER_UNREAD, PAYER_LOST, NO_MODE_THERE, NOT_JUDGED };
+/** THE RESUME BAR ASKS WHO PAYS (row B-a2bc, 主开发 r17147 / r17186; the socket's `resume-pays`: src/ws-handler.js), before its press starts anything → the frame of the same name, by its `reqId`: `account` = payerOf's answer for that
+ *  conversation of this machine, or {live: true}: it runs by now, and the create opens that window, or null: nothing to say (a program whose conversations each live in one account's own store, one whose accounts are not VibeSpace's to choose, or an answer that failed: the start stays the judge) */
+async function resumePays(ws, data, { activeSessions, accounts = null } = {}) {
+  const backend = data.backend || 'claude'; let account = null;
+  try { const harness = require('../harnesses').harnessOf(backend); if (!(harness.store && harness.store.accountBound === true)) account = runningOf(activeSessions, backend, String(data.resumeId || '')).live ? { live: true } : await payerOf({ backend, resumeId: data.resumeId }, { activeSessions, harness, accounts }); } catch { account = null; }
+  try { ws.send(JSON.stringify({ type: 'resume-pays', reqId: data.reqId, account })); } catch { /* the page that asked is gone */ }
+}
+
+module.exports = { branchOf, paysOf, payerOf, paidBy, whoIs, removedNow, modelGone, paysAnother, answer, resumePays, UNREAD, PAYER_UNREAD, PAYER_LOST, NO_MODE_THERE, NOT_JUDGED };

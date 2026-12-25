@@ -885,13 +885,13 @@ export function installSessionLifecycle(App, ctx = {}) {
           mode: 'terminal', backend, backendSessionId, hostId, fromWin: winInfo.id,
           ...(accountId ? { accountId, onCreateResult: this._persistAccountOnCreate(`${backend}:${backendSessionId}`, accountId) } : {}),
         });
-        if (hostId) this._terminalResume(term, { backend, backendSessionId, hostId }, go); else go();
+        if (hostId || backendFeatureCaps(backend).accounts) this._terminalResume(term, { backend, backendSessionId, hostId }, go); else go();
       };
     }
   },
 
-  /** A TERMINAL WINDOW'S OWN RESUME ON ANOTHER MACHINE (row B-a69b, 主开发 r16701 (A)): nothing picked and the default not used there ⇒ the same question as
-   *  the chat's bar asks, in the ended window's overlay — never that machine's own login in silence. Every other answer starts as before (the create judges). */
+  /** A TERMINAL WINDOW'S OWN RESUME: nothing picked, and on another machine the default is not used there (row B-a69b, 主开发 r16701 (A)), or the account its last run was on
+   *  was removed (row B-a2bc) ⇒ the same question as the chat's bar asks, in the ended window's overlay — never another login in silence. Every other answer starts as before (the create judges). */
   _terminalResume(term, ids, go) {
     const ask = (v) => {
       const bar = resumeAccountBar(v, { backend: ids.backend, hostName: this._hostLabel(ids.hostId), relogin: (door) => this.openResumeAccountDoor(door), resume: (id) => go(id), closed: () => again() });
@@ -901,13 +901,13 @@ export function installSessionLifecycle(App, ctx = {}) {
         if (!bar.isConnected) { off(); return; }
         if ((host && host !== ids.hostId) || barStands(bar)) return;
         const n = this._resumeAccountVerdict(ids);
-        if (n.ok) { off(); term.exitAsks(null); } else if (n.why === 'default-not-there' && JSON.stringify(n) !== JSON.stringify(v)) { off(); redrawBar(bar, () => ask(n)); }
+        if (n.ok) { off(); term.exitAsks(null); } else if (/^(default-not-there|run-gone)$/.test(n.why) && JSON.stringify(n) !== JSON.stringify(v)) { off(); redrawBar(bar, () => ask(n)); }
       };
       this.ws?.onGlobal?.(onAccounts);   // an account added, or another default, on this page or another
       return bar;
     };
     const lives = term.exitWaits?.();
-    this.resumeAccountCheck(ids).catch(() => null).then((v) => { if (this.wm.windows.get(term.winInfo?.id) !== term.winInfo) return; /* closed meanwhile: nothing to resume here */ if (lives?.() === false) return; /* dismissed meanwhile: the person's later word */ if (v && !v.ok && v.why === 'default-not-there') ask(v); else go(); });
+    this.resumeAccountCheck(ids).catch(() => null).then((v) => { if (this.wm.windows.get(term.winInfo?.id) !== term.winInfo) return; /* closed meanwhile: nothing to resume here */ if (lives?.() === false) return; /* dismissed meanwhile: the person's later word */ if (v && !v.ok && /^(default-not-there|run-gone)$/.test(v.why)) ask(v); else go(); });
   },
 
   // RELIABLE KILL (2.369.16, userW inc-mtndq0vb "没法 terminate"): a kill
@@ -1865,21 +1865,21 @@ export function installSessionLifecycle(App, ctx = {}) {
   // verdict FIRST (src/resume-account.js) over facts the page already holds — the conversation's on-resume account, the
   // accounts list (login-expiry's loginState), the usage route's logins (login-state's `since`), the host's verdicts — so
   // a pinned account that cannot serve is said IN THE RESUME BAR with its two doors, not by a create failing into a toast.
-  _resumeAccountVerdict({ backend = 'claude', backendSessionId, hostId, account } = {}) {
+  _resumeAccountVerdict({ backend = 'claude', backendSessionId, hostId, account, ran = null } = {}) {
     const its = account !== undefined;   // row B-22bb: that very account is asked about (a fork's), whatever the conversation would resume on
     if (!its && hostId && ['heldSid', 'chatSid'].some((of) => wayBackOn(this.sidebar?._remoteHostState?.(hostId), backend, backendSessionId, of))) return { ok: true };   // B-fb3d: the press goes back into a running program, which no account is chosen for
     const acc = this._accounts || {};
-    if (!backendFeatureCaps(backend).accounts || !backendSessionId) return { ok: true };
+    if (!backendFeatureCaps(backend).accounts || !backendSessionId || (!its && ran && ran.live)) return { ok: true };   // (`live`: it runs by now, and the create opens that window: no account is chosen)
     const saved = its ? { account } : this.sidebar?.getSessionConfig?.({ backend, backendSessionId }) || {};
-    // no list yet (a fresh page) or a harness with no roster: no claim — the create stays the judge. A list that ANSWERED empty is an answer for an account saved with the conversation (row B-8604: the removed one was the last); one its row alone names gives way at the create, as before
-    if (!(acc.accounts || []).length && (acc.answered !== true || acc.held || !saved.account)) return { ok: true };
+    // no list yet (a fresh page) or a harness with no roster: no claim — the create stays the judge. A list that ANSWERED empty is an answer for an account saved with the conversation (row B-8604: the removed one was the last), and for the account of its last run that the hub says was removed (row B-a2bc: it was the only one); one its row alone names gives way at the create, as before
+    if (!(acc.accounts || []).length && (acc.answered !== true || acc.held || !(saved.account || (ran && ran.gone)))) return { ok: true };
     const bill = billingRow(backend);
     return resumeAccountVerdict({
       // the account the create WILL use (resumeAccountOf — r2: the row's own account is judged, not the default it never runs on)
       pinned: { account: (its ? account : resumeAccountOf(saved.account, this.sidebar?._allSessions, backend, backendSessionId, { bound: accountBound(backend) && !hostId })) || '', backend, host: hostId || null,
         // B-a5a4 follow-up: a conversation that lives in ONE account's own store is offered that account alone (the server refuses
         // every other; a host's resume is not judged there — ws-create's seam skips it)
-        heldBy: accountBound(backend) && !hostId ? keptAccountOf(this.sidebar?._allSessions, backend, backendSessionId) : undefined },
+        ran: its ? null : ran, heldBy: accountBound(backend) && !hostId ? keptAccountOf(this.sidebar?._allSessions, backend, backendSessionId) : undefined },
       accounts: acc.accounts,
       loginStates: this._usageLogins || null,
       defaults: {
@@ -1953,6 +1953,15 @@ export function installSessionLifecycle(App, ctx = {}) {
   _hostSends(hostId) {
     return { ships: !!hostId && !!this.settings?.get?.('accounts.shipSubscriptionToRemote'), paired: !!hostId && (!!this._hostPaired?.[hostId] || [this._nsHosts, this.sidebar?._hostsData?.hosts].some((l) => (l || []).some((h) => h.id === hostId && h.transport === 'dial'))) };
   },
+  /** WHOSE ACCOUNT AN ENDED CONVERSATION OF THIS MACHINE GOES ON WHERE NOTHING IS PICKED FOR IT (row B-a2bc, 主开发 r17147): no page holds it, so the hub is asked (`resume-pays`), as the Fork dialog asks → {id, gone}, or null: nothing to ask, no
+   *  answer in 3 s, or nobody knows (`unread`): the default is judged, as before, and the start stays the judge. {live: true}: it runs by now */
+  async _resumePays({ backend = 'claude', backendSessionId, hostId, account } = {}) {
+    if (account !== undefined || hostId || !backendSessionId || !this.ws?.request || !backendFeatureCaps(backend).accounts || accountBound(backend)) return null;
+    if (this.sidebar?.getSessionConfig?.({ backend, backendSessionId })?.account) return null;
+    const ask = { type: 'resume-pays', reqId: `resume-pays-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, backend, resumeId: backendSessionId };
+    const a = await new Promise((done) => { const stop = this.ws.request(ask, (m) => { if (m.type !== 'resume-pays' || m.reqId !== ask.reqId) return false; done(m.account || null); return true; }, { timeoutMs: 3000, onTimeout: () => { stop(); done(null); } }); });
+    return a && !a.unread ? { id: a.id || '', gone: a.gone === true, ...(a.live === true ? { live: true } : {}) } : null;
+  },
   /** The Resume press's question, on FRESH facts: a login the CLI wiped broadcasts nothing, so a page loaded before the
    *  wipe still holds "serves" (the incident's page) — and a re-login may have landed since the last broadcast. One
    *  GET /api/accounts (list() re-reads every credential file), bounded; the cache when the server does not answer.
@@ -1961,7 +1970,7 @@ export function installSessionLifecycle(App, ctx = {}) {
    *  as long as it is new (`there`): somebody may have signed in there since, so such a start is asked anew before it goes, and where that machine does not answer the person is. */
   async resumeAccountCheck(ids = {}) {
     const bounded = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 3000))]);
-    await bounded(this.refreshAccounts?.());
+    [, ids.ran] = await Promise.all([bounded(this.refreshAccounts?.()), this._resumePays(ids)]);   // (both at once: one wait of 3 s at most; `ran` is kept with the question: a bar asked again later says the same)
     const v = this._resumeAccountVerdict(ids);
     if (!(v.ok ? v.there : v.viaDefault) || !ids.hostId) return v;
     await this._askHostLogin(ids.hostId);   // no answer in that time: whose login is there is not said — the person is asked, until it speaks

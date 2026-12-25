@@ -160,6 +160,7 @@ function keptMetaOfSession(s, id) {
     claudeSessionId: s.claudeSessionId || null, name: s.name || '', cwd: s.cwd || '', mode: s.mode || 'terminal', accountId: s._accountId || null,
     openedMode: s._openedMode || null,   // …beside what it was opened with (r16227 (4): src/resume-line.js openedAs)
     createdAt: s.createdAt || null, host: s.host || null, ...(s._nameExplicit === true ? { nameExplicit: true } : {}),   // THE NAME LADDER: the record says whether its name was GIVEN
+    ...(s._spawnModel === undefined ? {} : { spawnModel: s._spawnModel || null, pickedModel: s._pickedModel || null }), ...(s._modelLeft ? { modelLeft: s._modelLeft } : {}),   // row B-a2bc: what model it was on, by the names its live record has them, and the one its start left behind
     ...require('../resume-continuity.js').keptRunFacts(s),   // 主开发 r16359: what a restart of this very run reads, where this hub is gone by then
     ...forkFactsOf(s) };
 }
@@ -427,6 +428,7 @@ function sessionFromMeta(meta, transportFacts) {
     _startedByKey: typeof meta.startedByKey === 'boolean' ? meta.startedByKey : null, // 主开发 r16359: did an automation key start this run (a record from before: not known)
     _valuesNotKnown: meta.valuesNotKnown || false, // B-fb3d, B-a69b: this window went back into a program that ran already: what it runs with is not known, but whose account it is may be (src/resume-continuity.js)
     _argsLeftOut: meta.argsLeftOut === true || null, // row B-4492: was it started without the instance's arguments that name a permission mode (its restart is too)
+    _modelLeft: typeof meta.modelLeft === 'string' && meta.modelLeft ? meta.modelLeft : null, // row B-a2bc: the model of a removed provider that this run's start left behind (the next start does too)
     _picks: meta.picks && typeof meta.picks === 'object' ? meta.picks : { saved: true }, // 主开发 r15027: the stated picks it still owes, or that none are owed; a record from before that rule owes nothing (r15159: what it was born with may be a default, and a default is never saved)
     _outputStyle: meta.outputStyle || null, // 2.369.58: the chip must not report "default" for a session really running a style
     // B-437e U1: the files switch AS THE RUNNING CLI STARTED WITH IT (its start's facts, kept in the meta) — kept as stored and read

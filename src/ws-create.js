@@ -606,6 +606,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             }
           }
           const openedBefore = data.resume && data.resumeId ? (carry && carry.opened) || await openedModeOf({ backend, id: data.resumeId, activeSessions }) : null;   // …a restart: as the run it names has it, whose record may be on its way to the disk still
+          const saysWho = !!data.accountId;   // (by its sender, or by the restart's rule above; else the look below names it)
           if (data.resume && data.resumeId && !data.hostId && !data.accountId && !data.fork) {
             let held = null;
             try { held = await require('./routes/sessions').heldAccountOfNow(backend, data.resumeId, { accounts }); } catch { held = null; }   // B-a5a4 (3): before the first sweep too
@@ -620,6 +621,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // B-a5a4 follow-up: the account that holds it, named (the sentence filled; its key + params for the page's words)
             if (wrong && wrong.refuse) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: wrong.code || 'resume-account-bound', resumeId: data.resumeId, accountId: wrong.accountId, message: wrong.message || wrong.refuse, ...(wrong.params ? { i18n: { key: wrong.refuse, params: wrong.params, ...(wrong.words ? { words: wrong.words } : {}), ...(wrong.names ? { names: wrong.names } : {}) } } : {}) })); break; }
           }
+          // ROW B-a2bc (主开发 r17147 / r17186): …AND ONE THAT NOBODY PICKED AND THAT WAS REMOVED SINCE IS NOBODY'S: this start takes what a New Session takes today, the default by the default's own rules, on another machine too, and with none set its machine's own login.
+          // A person's press was asked first (src/resume-account.js `run-gone`) and names the account; every other start says it once its program runs (`ranGone`, below). One picked for the conversation is refused by its name further down
+          let ranGone = ws && typeof ws._ranGone === 'string' ? ws._ranGone : '';   // (a wake: judged on the account that pays instead, and named so: src/server/delivery-wake.js; this side's object, never a frame's word)
+          if (data.resume && data.resumeId && !data.fork && data.accountId && !boundResume && (savedSaid ? !savedSaid.account : !saysWho || /^(run|stands-in)$/.test((carry && carry.from.account) || '')) && require('./server/fork-start.js').removedNow(data.accountId, backend, accounts) && !(harness && harness.store && harness.store.accountBound === true)) { ranGone = String(data.accountId); data.accountId = null; }
           // ONE counter value for BOTH the id and the socket name (a fleet user's
           // 2026-08-11 incident, proven in production data): sockName re-read
           // `sessionCounterRef.value` ~100 lines and several AWAITS later
@@ -988,10 +993,14 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (carry && picks.effort.origin === 'instance' && !carry.effortOrigin) picks.effort = { value: '', origin: 'harness' };   // …and a restart never takes the instance's effort
             // row B-a545 (rounds 718 / 724): A FORK DOES NOT ALWAYS START ON THE ACCOUNT ITS SOURCE'S MODEL WAS PICKED ON (row B-22bb: that one was removed, or nobody knows it). A pick made on a login goes along, however it is spelled. One made on a provider's account, or on one nobody knows, goes to a
             // login only as a word of Claude Code's own (the adapter's `loginTakesModel`; a provider answers for its own rows below): else the fork starts on that login's default, nothing of the pick is saved with it, and that is said once it runs
-            if (data._branch && data._branch.pays !== 'login' && !data.modelLock && picks.model.origin === 'chosen' && typeof adapter.loginTakesModel === 'function' && !(accounts && typeof accounts.providerModelFor === 'function' && accounts.providerModelFor(data.accountId, backend, '')) && !adapter.loginTakesModel(picks.model.value, require('./model-family.js').loginWord)) { data._pickLeft = picks.model.value; picks.model = { value: '', origin: 'harness' }; }
+            // (…and so does a Resume whose last run was on a provider's account that was removed since (row B-a2bc), whether nobody named another one (`ranGone`) or somebody did, in the bar or before; that run's own word alone, never a model picked since. A start after that one leaves the same word behind again,
+            // and so does a fork (`_modelLeft`), and says so again. Looked up only for a word that is none of the login's own)
+            const FS = require('./server/fork-start.js'), own = typeof adapter.loginTakesModel === 'function' && adapter.loginTakesModel(picks.model.value, require('./model-family.js').loginWord), strange = isResume && !data.hostId && !data.modelLock && !!picks.model.value && /^(chosen|conversation)$/.test(picks.model.origin) && !own && !require('./provider-ids.js').isThirdPartyAccount(data.accountId);
+            const lostPv = strange ? await FS.modelGone({ backend, id: String(data.resumeId), model: picks.model.value, read: picks.model.origin === 'conversation', gone: ranGone, named: saysWho, fork: !!data.fork, run: ended }, { activeSessions, harness, accounts }) : false;
+            if (((data._branch && data._branch.pays !== 'login') || lostPv) && !data.modelLock && picks.model.origin === 'chosen' && typeof adapter.loginTakesModel === 'function' && !(accounts && typeof accounts.providerModelFor === 'function' && accounts.providerModelFor(data.accountId, backend, '')) && !adapter.loginTakesModel(picks.model.value, require('./model-family.js').loginWord)) { data._pickLeft = picks.model.value; picks.model = { value: '', origin: 'harness' }; }
             // …and a program with no such words of its own (Codex, whose model is read back from the conversation where none is picked): the account nobody had picked for its source was removed, its run was a provider's, and the fork starts on the
             // default (`_forkPays.gone`): that provider's model stays behind too, but where the default is a provider that serves it (主开发 r17225)
-            else if (data._forkPays && data._forkPays.gone && data._branch && data._branch.pays === 'provider' && !data.modelLock && picks.model.value && /^(chosen|conversation)$/.test(picks.model.origin) && typeof adapter.loginTakesModel !== 'function' && (accounts.providerModelFor(data.accountId || data._forkPays.on, backend, picks.model.value) || {}).ok !== true) { data._pickLeft = picks.model.value; data._leftGone = true; picks.model = { value: '', origin: 'harness' }; }
+            else if (((data._forkPays && data._forkPays.gone && data._branch && data._branch.pays === 'provider') || lostPv) && !data.modelLock && picks.model.value && /^(chosen|conversation)$/.test(picks.model.origin) && typeof adapter.loginTakesModel !== 'function' && (accounts.providerModelFor(data.accountId || (data._forkPays ? data._forkPays.on : OPS.openDefaults(backend, { accounts }).accountId), backend, picks.model.value) || {}).ok !== true) { data._pickLeft = picks.model.value; data._leftGone = true; picks.model = { value: '', origin: 'harness' }; }
             // Every downstream reader (the spawn, the pool chooser's declared
             // model, _spawnModel, the lock's implicit target, session._effort)
             // must see the value this session ACTUALLY starts with — one
@@ -1102,7 +1111,6 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // and the billing switcher's ✓ degrade to "CLI login @ host" and a
           // successful switch reads as failed (2.241.0, userN's report).
           let linkedAccountId = null;
-          let acctGone = false;   // …and the account it last ran on was removed: said once its program runs (below, RAN_GONE)
           // ADOPT vs explicit billing pick (B-b87b): an adopted session keeps
           // the SURVIVING child's original billing — the requested account
           // would be stamped on the badge but never take effect (billing lie,
@@ -1186,7 +1194,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 const gone = (() => { try { return require('./routes/sessions').acctGoneOf(backend); } catch { return null; } })();
                 if (gone && gone.refuse) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-account-gone', resumeId: data.resumeId, message: gone.refuse })); return; }
                 if (data.accountId && (data.fork || (savedSaid ? !!savedSaid.account : !(carry && /^(run|stands-in)$/.test(carry.from.account || ''))))) { const key = data.fork ? (!savedSaid ? ACCT_REMOVED_FORK : savedSaid.account ? ACCT_REMOVED_SOURCE : ACCT_GONE_NOW) : savedSaid && savedSaid.account !== data.accountId ? ACCT_REMOVED_RUN : ACCT_REMOVED; ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-account-gone', resumeId: data.resumeId, i18n: { key }, message: key })); return; }
-                acctGone = true;
+                ranGone = String(data.accountId || 'default');   // (removed in this very moment: this start alone goes on its machine's own login)
                 console.warn(`[session] resume ${id}: stored account ${String(data.accountId).slice(0, 16)} no longer exists — degrading to global login`);
                 rescued = { id: null, kind: null, _acctGone: true };
                 data.accountId = null; // the dead id must not hold the keeper-adopt gates closed downstream
@@ -1634,6 +1642,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             _modelOrigin: data._modelOrigin || null,
             _effortOrigin: data._effortOrigin || null,
             _startedByKey: startedByKey,   // 主开发 r16359: its restart lays none of the instance's extra arguments (null: not known)
+            _modelLeft: (!data.keeperSid && (!data._branch || data._leftGone) && data._pickLeft) || null,   // row B-a2bc: …and this start left the model of a removed provider behind (the next one does too; a fork's only where that word is read back from its conversation)
             _argsLeftOut: (data._branch ? data._branch.args : data._argsLeft) ? true : null,   // row B-4492: …and this start left those of them out that name a mode, a branch of a key's run all of them (a restart of it does the first too)
             _savedAtStart: savedAtStart(data),   // 主开发 r15096: the permission, effort and account SAVED with the conversation as this run begins — its restart compares
             _modelLocked: !!data.modelLock,  // #6 lock v2: re-pin the target model after any fallback (turn-end)
@@ -2370,12 +2379,20 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // a later one in the same spell is not (r1407 / r3064: the person is told the config is late once, not once a conversation)
             try { serverNotice?.(`cli-config-late-${cliLate.spell || 0}-${causeKey}`, w.replace('{name}', () => name).replace('{why}', () => why), { level: 1, i18n: { key: w, params: { name, why } }, journal: require('./account-pool-auto.js').journalTextOf(why, 200) }); } catch { }   // B-ae8c step two (W5)
           }
-          // The account it last ran on was removed, none is saved for it: this start is on its machine's own login. Said HERE, of a program this start began: before the start it was said of one that was refused
-          // further down too, and of one that went into a run still standing on that machine, whoever pays for that one
-          if (acctGone && !data.keeperSid) {
-            const { RAN_GONE } = require('./resume-continuity.js'), params = { name: String(session.name || '').slice(0, 80) || 'This conversation' };
-            try { serverNotice?.(`resume-acct-gone-${id}`, RAN_GONE.replace(/\{(name)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: RAN_GONE, params } }); } catch { }
+          // …and the model this start left behind: a fork its source's pick (row B-a545, round 718), a conversation a removed provider's, at each start (row B-a2bc). Said below; where nobody pressed, in the item of For you too that says which account gave way (one item for a start that left a model behind, one for one that did not: a filing with no detail leaves the old one standing in the store)
+          const leftSaid = data._pickLeft && !data.keeperSid ? (() => {
+            const params = { name: String(session.name || '').slice(0, 80) || 'This conversation', picked: String(data._pickLeft).slice(0, 80) }, key = !data._branch ? STATED.LEFT_HERE : data._leftGone ? STATED.LEFT_GONE : data._branch.pays === 'provider' ? STATED.LEFT_BY_FORK : STATED.LEFT_UNKNOWN;
+            return { key, params, text: key.replace(/\{(name|picked)\}/g, (m, k) => params[k]) };
+          })() : null;
+          // The account it last ran on was removed, none is saved for it: this start is on the default, named, or with none on its machine's own login. Said HERE, of a program this start began: before the start it was said of one that was refused
+          // further down too, and of one that went into a run still standing on that machine, whoever pays for that one. Where nobody pressed no page may be open to hear it: it stands in For you too (主开发 r17186, Q1)
+          if (ranGone && !data.keeperSid) {
+            const RCY = require('./resume-continuity.js'), at = session._accountId || '', rec = (() => { try { return (at && (accounts?.get?.(at) || accounts?.providerRecordOf?.(at))) || null; } catch { return null; } })(), words = rec ? RCY.RAN_GONE_ON : RCY.RAN_GONE;
+            const params = { name: String(session.name || '').slice(0, 80) || 'This conversation', ...(rec ? { account: String(rec.name || rec.label || at).slice(0, 80) } : {}) }, said = words.replace(/\{(name|account)\}/g, (m, k) => params[k]);
+            try { serverNotice?.(`resume-acct-gone-${id}`, said, { level: 1, i18n: { key: words, params }, journal: `account ${ranGone}` }); } catch { }
+            if (ws && ws._headless === true) try { require('./server/conversation-ops.js').callOp('forYou', `${backend}:${data.resumeId}`, { kind: 'notice', urgency: 'normal', by: 'system', sessionName: params.name, itemKey: `acct-gone-${leftSaid ? 'model' : 'alone'}`, text: said, ...(leftSaid ? { detail: leftSaid.text } : {}), i18n: { text: { key: words, params }, ...(leftSaid ? { detail: [{ key: leftSaid.key, params: leftSaid.params }] } : {}) } }); } catch { }
           }
+          if (leftSaid) { try { serverNotice?.(`fork-pick-left-${id}`, leftSaid.text, { level: 1, i18n: { key: leftSaid.key, params: leftSaid.params }, journal: `model ${leftSaid.params.picked}` }); } catch { } }
           // a Restart of a terminal of which nobody knows how it was opened (row B-0848): what it starts with instead, said once
           if (over && over.unknown) { const params = { name: String(session.name || '').slice(0, 80) || 'This conversation' }; try { serverNotice?.(`start-not-known-${id}`, WINDOWS.START_NOT_KNOWN_SAID.split('{name}').join(params.name), { level: 1, i18n: { key: WINDOWS.START_NOT_KNOWN_SAID, params } }); } catch { } }
           // B-6c55 (c): the CLI's own catalog gives the locked model no 1M form — SAID here, after the start's refusals (batch 21's cure);
@@ -2394,11 +2411,6 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (data._pickNotServed && !data.keeperSid) {
             const pn = data._pickNotServed, params = { name: String(session.name || '').slice(0, 80) || 'This conversation', provider: String((() => { try { return accounts?.providerRecordOf?.(pn.id)?.label; } catch { return null; } })() || pn.id).slice(0, 80), picked: pn.picked.slice(0, 80), model: pn.runs.slice(0, 80) };
             try { serverNotice?.(`pick-not-served-${backend}:${data.resumeId}:${pn.id}:${pn.picked}`, STATED.NOT_SERVED.replace(/\{(name|provider|picked|model)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: STATED.NOT_SERVED, params }, journal: `model ${params.picked}` }); } catch { }
-          }
-          // …and the fork that left its source's pick behind (row B-a545, round 718)
-          if (data._pickLeft) {
-            const params = { name: String(session.name || '').slice(0, 80) || 'This conversation', picked: String(data._pickLeft).slice(0, 80) }, left = data._leftGone ? STATED.LEFT_GONE : data._branch.pays === 'provider' ? STATED.LEFT_BY_FORK : STATED.LEFT_UNKNOWN;
-            try { serverNotice?.(`fork-pick-left-${id}`, left.replace(/\{(name|picked)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: left, params }, journal: `model ${params.picked}` }); } catch { }
           }
           if (data._forkGone) {
             const on = require('./server/fork-start.js').whoIs(session._accountId, accounts).name.slice(0, 80);
@@ -2546,6 +2558,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             valuesNotKnown: session._valuesNotKnown || undefined, // B-fb3d, B-a69b: …or that nobody has read what it runs with (the way back into a running program)
             startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined, // r16359: …and whether a key started it
             argsLeftOut: session._argsLeftOut || undefined, // row B-4492: …or left the instance's mode arguments out
+            modelLeft: session._modelLeft || undefined, // row B-a2bc: …or a removed provider's model
             savedAtStart: session._savedAtStart || null, // r15096: …kept in the record, so a hub restart in between knows it (boot-restore)
             startGave: session._startGave || undefined,   // row B-0848: what the start stated, for the next conversation that begins in this window
             startAs: session._startAs || undefined, nobody: session._nobody || undefined,   // row B-0848: how this window was started, and that it is nobody yet
@@ -2707,6 +2720,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 effortOrigin: session._effortOrigin || null,
                 valuesNotKnown: session._valuesNotKnown || undefined,
                 argsLeftOut: session._argsLeftOut || undefined,
+                modelLeft: session._modelLeft || undefined,
                 startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined,
                 savedAtStart: session._savedAtStart || null,
                 outputStyle: session._outputStyle || null,

@@ -4205,6 +4205,9 @@ export default {
   "checking…": "確認中…",
   "{name}: {account}, the account picked for this conversation, cannot start it now — it was restarted where it ran before. The pick is kept: once that account can start it, the next restart goes there.": "「{name}」：この会話に選ばれたアカウント {account} では今は開始できません——これまでのアカウントで再起動しました。選択はそのまま残り、そのアカウントで開始できるようになると、次の再起動でそちらに移ります。",
   "{name}: the account picked for this conversation was removed — it was restarted where it ran before. Pick another account for it.": "「{name}」：この会話に選ばれたアカウントは削除されています——これまでのアカウントで再起動しました。別のアカウントを選んでください。",
+  "{name}: the account this conversation last ran on was removed — it started on “{account}”. To use another one, pick it in its Session Properties.": "「{name}」：この会話が前回使ったアカウントは削除されています。「{account}」で開始しました。別のアカウントにするには、この会話の「セッションのプロパティ」で選んでください。",
+  "{name}: an account used earlier in this conversation was removed, so it was started without asking for that account’s model, {picked}. To use another one, pick it for this conversation.": "「{name}」：この会話で以前使われていたアカウントは削除されているため、そのアカウントのモデル {picked} を指定せずに開始しました。別のモデルにするには、この会話のモデルを選び直してください。",
+  "The account this conversation last ran on was removed. Choose what it runs on now.": "この会話が前回使ったアカウントは削除されています。これから使うアカウントを選んでください。",
   "{name}: the account this conversation ran on was removed — it started on its machine’s own login. Pick another account for it.": "「{name}」：この会話が前回使ったアカウントは削除されています——実行先のマシン自身のログインで開始しました。別のアカウントを選んでください。",
   "click “List shared drives” or paste an id": "「共有ドライブを一覧」をクリック、または id を貼り付け",
   "couldn’t reach {host} — account availability unknown": "{host} に到達できません — アカウントの利用可否は不明です",
@@ -19746,7 +19749,7 @@ export default {
   // row B-a545 (lane bl-accounts): what a fork starts in — no more leave than the conversation it comes from
   "{name}: the account this fork starts on does not serve {picked}, the model picked for the conversation it comes from. It started on that account’s default model; the pick stays with that conversation.": "「{name}」：このフォークを開始したアカウントは、元の会話に選ばれたモデル {picked} を提供していません。そのアカウントの既定モデルで開始しました。選択は元の会話に残ります。",
   "{name}: {picked}, the model picked for the conversation this fork comes from, is no name Claude Code is known to take, and it may be a provider’s own. The fork started on its account’s default model; the pick stays with that conversation.": "「{name}」：元の会話に選ばれたモデル {picked} は、Claude Code が受け付けると分かっている名前ではなく、プロバイダー独自のものかもしれません。フォークはそのアカウントの既定モデルで開始しました。選択は元の会話に残ります。",
-  "{name}: the account of the conversation it was forked from was removed, so the fork was started without asking for that conversation’s model, {picked}.": "{name}：フォーク元の会話が使っていたアカウントは削除されているため、このフォークはその会話のモデル {picked} を指定せずに開始しました。",
+  "{name}: an account that the conversation it was forked from ran on was removed, so the fork was started without asking for that conversation’s model, {picked}.": "{name}：フォーク元の会話が使っていたアカウントの一つは削除されているため、このフォークはその会話のモデル {picked} を指定せずに開始しました。",
   "VibeSpace could not work out what this fork may start with, so nothing was started. Try again in a moment.": "このフォークを何の権限で開始できるか VibeSpace が判断できなかったため、何も開始していません。しばらくしてからもう一度お試しください。",
   "This cannot be saved with a terminal on another machine, so its next Resume takes your defaults.": "別のマシンのターミナルには保存できないため、次に再開するときは既定の設定になります。",
   "The settings this conversation is to start with cannot be read right now, so nothing was started. Try again in a moment.": "この会話の開始に使う設定を今は読み取れないため、何も開始していません。しばらくしてからもう一度お試しください。",

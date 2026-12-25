@@ -22,10 +22,10 @@ const { HELD_RUNS, HELD_LOST } = require('../spawn/dial-hold.js');
 const WS_OPEN = 1;
 
 /** A creator socket nobody holds: the create's frames land in `frames`; `open` false once it answered. */
-function headlessCreator(by = null, byKey = false) {
+function headlessCreator(by = null, byKey = false, ranGone = '') {
   const frames = [];
   const sock = {
-    readyState: WS_OPEN, _actBy: by, _headless: true, ...(byKey ? { _byKey: true } : {}), frames,   // `_byKey`: an automation key's resume (主开发 r16359: ws-create)
+    readyState: WS_OPEN, _actBy: by, _headless: true, ...(byKey ? { _byKey: true } : {}), ...(ranGone ? { _ranGone: String(ranGone) } : {}), frames,   // `_byKey`: an automation key's resume (主开发 r16359: ws-create) · `_ranGone`: a wake was judged on another account than the conversation's last, which was removed (row B-a2bc: ws-create says it)
     send(s) { try { frames.push(typeof s === 'string' ? JSON.parse(s) : s); } catch { } },
     on() { }, once() { }, ping() { }, terminate() { }, close() { },
   };
@@ -109,7 +109,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       spec.data.permissionMode = mode || undefined; spec.data.extraArgs = undefined; startsIn = mode;
     }
     { const no = typeof still === 'function' ? still() : null; if (no) return { ...no, ofAsker: true }; }   // row B-8893: its asker's last word, with nothing left to wait for before the create (what was waited for above took seconds). That asker's alone: whoever joined asks for itself (`reopen` below)
-    const sock = headlessCreator(by, byKey);
+    const sock = headlessCreator(by, byKey, item && item.ranGone);
     // THE SEAM (src/server/conversation-ops.js openConversation): with a socket it runs the ws create case itself,
     // byte-identical — a person's reopen, so no spend gate and no spec judging (those are an automation's)
     try { await open(spec.data, { kind: 'human', actBy: typeof by === 'string' ? by : null }, { ws: sock, attachedSessions: new Set() }); }
