@@ -316,8 +316,13 @@ section('6 + r13973 J6 — ONE billed turn, a slot given back, ONE card a messag
 // ── the wrapper's own start: the flags it speaks by, in front of a text typed behind the program's own separator ──
 section('row B-4b24 — a bare «--» typed into the extra arguments: the wrapper\'s own flags stand in front of it', async (ok) => {
   const TYPED = ['--', 'explain', 'this folder'], PIPED = require(path.join(REPO, 'src/harnesses/claude-transport.js')).CHAT_TRANSPORT_ARGS.flat();
-  const lineOf = async (tag, o = {}) => { const w = start(tag, { ...o, args: [...START, ...TYPED] }); await until(() => w.starts().length >= 1 && (recOf(w.meta) || {}).childPid > 1, 8000); w.holdChild(); const argv = (w.starts()[0] || {}).argv || []; await w.end(); return argv; };
-  const [now, red] = await Promise.all([lineOf('typed-text'), lineOf('typed-text-red', { script: mut("const typedText = args.splice(require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'claude-transport.js')).flagsEnd(args));", 'const typedText = [];', 'typed-uncut') })]);
+  const lineOf = async (tag, { args = [...START, ...TYPED], ...o } = {}) => { const w = start(tag, { ...o, args }); await until(() => w.starts().length >= 1 && (recOf(w.meta) || {}).childPid > 1, 8000); w.holdChild(); const argv = (w.starts()[0] || {}).argv || []; await w.end(); return argv; };
+  // …and a line that is the TRANSPORT'S (an ssh machine's chat by its keeper): the separator there is ssh's, and what stands behind it is the script that holds the program's own line
+  const SSH = ['-o', 'BatchMode=yes', 'u@h', '-T', '--', 'a script'], far = { args: SSH, env: { VIBESPACE_REMOTE_SID: 'sess-1-1' } };
+  const [now, red, farNow, farRed] = await Promise.all([lineOf('typed-text'), lineOf('typed-text-red', { script: mut("const typedText = OFFSET_MODE ? [] : args.splice(require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'claude-transport.js')).flagsEnd(args));", 'const typedText = [];', 'typed-uncut') }),
+    lineOf('typed-far', far), lineOf('typed-far-red', { ...far, script: mut('const typedText = OFFSET_MODE ? [] : args.splice(', 'const typedText = args.splice(', 'far-cut') })]);
+  ok(JSON.stringify(farNow) === JSON.stringify([...SSH, ...PIPED]), 'a remote chat\'s line keeps ssh\'s own words together, in the order they were built, with nothing of the wrapper\'s in front of the separator', farNow);
+  ok(JSON.stringify(farRed) === JSON.stringify([...SSH.slice(0, 4), ...PIPED, ...SSH.slice(4)]), 'RED CONTROL (that separator taken for a person\'s, in a copy): ssh is handed the program\'s flags as its own, and ends', farRed);
   ok(JSON.stringify(now) === JSON.stringify([...START, ...PIPED, ...TYPED]), 'the program is started with every flag in front of the typed text, which stands last as it was typed', now);
   ok(JSON.stringify(red) === JSON.stringify([...START, ...TYPED, ...PIPED]), 'RED CONTROL (the flags laid behind the typed words, in a copy): the program takes them for text, and answers nothing the chat can read', red);
 });

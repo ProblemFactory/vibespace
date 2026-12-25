@@ -272,6 +272,11 @@ for (const mode of ['chat', 'terminal']) for (const [what, extraArgs, last] of T
   const now = lineOf(await drive(wsCreate, { mode, accountId: 'sub-a1', extraArgs })), red = lineOf(await drive(wsCreate, { mode, accountId: 'sub-a1', extraArgs }, { Claude: UNCUT }));
   ok(inFront(now, last) && (mode === 'chat' || !!now.settings.statusLine) && !red.why && !inFront(red, last), `a ${mode} of a named subscription, ${what}: every flag of the hub's own stands in front of it, the one that sets the helper aside among them — RED (the adapter lays its own behind the typed words, a copy)`, { now: now.why || now.line.slice(-9), red: red.why || red.line.slice(-9) });
 }
+{ // …and a `--` that is the VALUE of a flag ends nothing: the person's own settings behind it are the one --settings, with the hub's in them
+  const by = async (Claude) => lineOf(await drive(wsCreate, { accountId: 'sub-a1', extraArgs: '--append-system-prompt -- --settings={"person":1} -- so' }, { Claude })), now = await by(null);
+  const red = await by(M.load('src/adapters/claude-code.js', anchored(AD_SRC, 'if (i >= end) {', "if (a === '--') {", 'the first separator ends the flags whatever it is'), 'typed-first-dash').ClaudeCodeAdapter), one = (l) => inFront(l, ['--', 'so']) && l.settings.person === 1 && l.line.filter((w) => w === '--settings').length === 1;
+  ok(one(now) && !red.why && !one(red), 'a separator that is the value of a flag ends nothing: the settings typed behind it are read, and the hub\'s own go into them — RED (the first one ends the flags, a copy): they are left out of the one flag', { now: now.why || now.line.slice(-7), red: red.why || red.line.slice(-7) });
+}
 // a person's own --settings FILE (B-8dcf part two, alive from this unit): under a pick the file is set aside for that start — ONLY WHEN
 // THAT IS NEEDED (the cure, 主开发 09:09Z): the machine's settings name a helper (said «billing»), or that fact cannot be read (billing
 // wins, said «billingUnread»); a machine naming none: the file applies WHOLE, as on the release. With no account the file governs.
@@ -608,7 +613,7 @@ const helperSaid = (x) => x.notices.filter((n) => n.key.startsWith('billing-pick
   ok(!l.why && neutralized(l) && l.line.includes('/stub/ssh'), 'a pick on the paired machine: the remote line (the create\'s argv through the ladder) sets the helper aside', l.why || l.settings);
   ok(said.length === 1 && said[0].key === 'billing-pick-helper-sub-a1-h-2' && said[0].i18n.key === BP.HELPER_SET_ASIDE.remote && said[0].i18n.params.host === 'build-box' && said[0].text.includes('on build-box') && said[0].text.includes('«CLI login @ build-box»') && !said[0].text.includes('h-2') && hs.asked.join() === 'h-2',
     'the paired machine whose settings name a helper: asked once (its backend status), said by the machine\'s NAME — never its id — with its door «CLI login @ build-box»', { said, asked: hs.asked });
-  // (row B-4b24: that machine's chat has no wrapper of the hub's, so the create itself lays the flags it speaks by)
+  // (row B-4b24: the flags that machine's chat speaks by are laid by the create itself, inside the line the ladder carries there)
   const uncut = withLadder(anchored(SRC, "typeof adapter.flagsEnd === 'function' ? rargs.splice(adapter.flagsEnd(rargs)) : [];", '[];', 'the flags of the pipe behind the typed words'), 'remote-uncut');
   for (const [what, extraArgs, last] of TYPED_LAST) { const by = async (mod) => lineOf(await makeCreate(mod, { hosts: hostsStub({ helper: true }) }).create(R({ accountId: 'sub-a1', extraArgs }), { wait: 5000 })), now = await by(remoteCreate), red = await by(uncut);
     ok(inFront(now, last, PIPED) && !red.why && !inFront(red, last, PIPED), `a pick on the paired machine, ${what}: the flags the chat speaks by stand in front of it too — RED (laid behind the typed words, a copy of the create): the program takes them for text and answers nothing the chat can read`, { now: now.why || now.line.slice(-14), red: red.why || red.line.slice(-14) }); }

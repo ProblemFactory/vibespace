@@ -145,8 +145,9 @@ if (!bufferFile || !cmd) {
   process.exit(1);
 }
 
-// What a person typed behind the program's own separator (a bare `--`) is text for it, and so would be every flag behind that (row B-4b24)
-const typedText = args.splice(require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'claude-transport.js')).flagsEnd(args));
+// What a person typed behind the program's own separator (a bare `--`) is text for it, and so would be every flag behind that (row B-4b24). Only where this line is Claude Code's own: a remote one is the transport's
+// (`ssh … -- <script>`), its `--` belongs to that, and a flag of ours in front of it would be read by ssh; the program's flags ride inside the script
+const typedText = OFFSET_MODE ? [] : args.splice(require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'claude-transport.js')).flagsEnd(args));
 // Ensure stream-json flags are in args — the claude harness's ONE spelling
 // (src/harnesses/claude-transport.js; the remote spawn reads the same list via
 // the adapter's chatTransportArgs())
@@ -277,7 +278,7 @@ const DEAD_TAIL_MAX = 4 * 1024 * 1024;   // the transcript's tail read
 const DEAD_READ_MS = 2000;               // that read's bound, from before its stat: past it nothing is settled, said once
 const RANK = { handed: 0, undelivered: 1, landed: 2, 'own-turn': 2, kept: 2, resent: 2, dismissed: 2 };   // r3282: what the CLI or the person said (landed / own-turn / kept) beats a proven absence
 const FINISHED = new Set(['landed', 'own-turn', 'kept', 'resent', 'dismissed']);   // unit 3: the person's two acts end a record too
-const IS_FORK = args.includes('--fork-session');   // a requested fork: a new conversation — it takes none of its parent's records
+const IS_FORK = args.slice(0, args.length - typedText.length).includes('--fork-session');   // a requested fork: a new conversation — it takes none of its parent's records
 let convId = IS_FORK ? null : (argSettings(args, '--resume')[0] || null);   // the conversation's id (the CLI's); the CLI's init may move it
 let HR = new Map();                      // THIS wrapper's records: msgId → { msgId, cliUuid, copy, cli: {pid, start, boot} | null, state, at, settledAt, via }
 const hrSaid = new Set();

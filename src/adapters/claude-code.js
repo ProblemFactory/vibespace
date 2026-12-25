@@ -74,10 +74,10 @@ function claudeForkArgs({ resumeId, fork, forkAt } = {}) {
 /** PURE: the person's extra args as the spawn reads them — a fork flag dropped (the fork fact owns it), `--settings=<v>` split
  *  into the two-word form so it IS the one flag. → { xa, dropped } */
 function normalizeExtraArgs(extraArgs = []) {
-  const xa = [], dropped = [];
+  const xa = [], dropped = [], end = flagsEnd(extraArgs);
   for (let i = 0; i < extraArgs.length; i++) {
     const a = extraArgs[i];
-    if (a === '--') { xa.push(...extraArgs.slice(i)); break; }   // the program's own separator: what stands behind it is text, no flag
+    if (i >= end) { xa.push(...extraArgs.slice(i)); break; }   // what stands behind the program's own separator is text, no flag
     const flag = typeof a === 'string' ? a.split('=')[0] : '';
     if (FORK_FLAGS.has(flag)) { // the fork fact owns these (claudeForkArgs) — never a second spelling
       if (flag === '--resume-session-at' && !a.includes('=')) i++;

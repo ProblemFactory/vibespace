@@ -14,7 +14,7 @@ const CHAT_TRANSPORT_ARGS = Object.freeze([
 /** THE FLAGS KNOWN TO TAKE A VALUE. It holds ONLY such flags: one in it that takes none would hide what stands right behind it (a resume typed there, src/adapters/claude-code.js). It is written from knowledge and compared with no
  *  installed copy yet: to be checked against the program's own help (row B-0848) */
 const VALUE_FLAGS = new Set([...CHAT_TRANSPORT_ARGS.filter((a) => a.length > 1).map((a) => a[0]), '--model', '--fallback-model', '--effort', '--agent', '--agents', '--settings', '--setting-sources', '--system-prompt', '--system-prompt-file', '--append-system-prompt', '--append-system-prompt-file', '--permission-mode',
-  '--mcp-config', '--add-dir', '--allowedTools', '--allowed-tools', '--disallowedTools', '--disallowed-tools', '--tools', '--betas', '--plugin-dir', '--session-id', '--json-schema', '--max-budget-usd', '--max-turns', '--name', '-n', '--debug-file']);
+  '--mcp-config', '--add-dir', '--allowedTools', '--allowed-tools', '--disallowedTools', '--disallowed-tools', '--tools', '--betas', '--plugin-dir', '--session-id', '--json-schema', '--max-budget-usd', '--max-turns', '--name', '-n', '--debug-file', '--autocompact', '--system-prompt-snapshot', '--managed-settings']);
 /** WHERE A LINE'S FLAGS END (row B-4b24). Behind a bare `--` every word is text for the program, no flag, whatever it looks like; and a flag typed last without its value takes the next word laid behind it for that value. A person may type
  *  either into the extra arguments, so what VibeSpace adds to a line goes in FRONT of this place, and whoever reads a line's flags reads the words in front of it alone. A `--` that is the value of a flag ends nothing. PURE */
 function flagsEnd(argv) {

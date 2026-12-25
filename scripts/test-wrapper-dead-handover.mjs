@@ -289,7 +289,7 @@ const RED_WARM = ssRed('nowarm', 'HANDED.warm([claudeSessionId], opts && opts.ha
 // r3282 (round w7fd2q32u): the cure's REDs
 const LC = require(path.join(ROOT, 'src/claude-lock-capture.js'));
 const RED_PENDING = ssRed('pending', '    if (forkSource && historySessionId === forkSource) return;\n', '');
-const R_NOFORK = redWrapper('nofork', [["const IS_FORK = args.includes('--fork-session');", 'const IS_FORK = false;   // MUTANT: the fork flag never read']]);
+const R_NOFORK = redWrapper('nofork', [["const IS_FORK = args.slice(0, args.length - typedText.length).includes('--fork-session');", 'const IS_FORK = false;   // MUTANT: the fork flag never read']]);
 const R_INPROC = redWrapper('inproc', [['  const { tail, from } = await tailViaChild(file);', "  const { tail, from } = await (async () => { const st = await fs.promises.stat(file); return { tail: await fs.promises.readFile(file, 'utf8'), from: Math.max(0, st.size - DEAD_TAIL_MAX) }; })();   // MUTANT: read in this process"]]);
 const R_NOCOMPACT = redWrapper('nocompact', [['        else if (compactAt && !(d.at && compactAt < d.at)) { left.push(d.msgId); compacted++; }\n', '']]);
 const R_NOHEAD = redWrapper('nohead', [['    if (!r.copy || Buffer.byteLength(JSON.stringify({ v: 1, conv: recordsName(), frames: [r] })) <= HANDED_FILE_MAX) continue;', '    continue;   // MUTANT: no head kept']]);
