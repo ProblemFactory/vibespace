@@ -2977,13 +2977,14 @@ async function readoptOrphanKeeperSessions() {
     // a person's Resume of it on its way: its window stands in the live set only at its end (one that names no machine holds that word, beside the one of the machine it was found on: src/ws-create.js)
     const onItsWay = () => (its ? [meta.host, ''].map((h) => require('../ws-create.js').resumeEnds('claude', meta.claudeSessionId, h)).filter(Boolean) : []), closeIfLive = () => { if (isLive()) closeRoad(orphanIdOf(f, meta)); };
     if (isLive()) { closeRoad(orphanIdOf(f, meta)); continue; }   // r10918: it is live already
-    // Liveness probe: keeper meta → childPid alive → baked VIBESPACE_API port
-    const probe = `${RC.decodeArg('k', 1)}; K="$HOME/.vibespace/run/$k.json"; [ -e "$K" ] || exit 3; `
-      + `P=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$K" | head -1); `
-      + `[ -n "$P" ] && kill -0 "$P" 2>/dev/null || exit 4; echo "PID=$P"; `
-      + `tr '\\0' '\\n' < /proc/$P/environ 2>/dev/null | grep '^VIBESPACE_API=' | head -1`;
-    const said = await sshOut(h, probe, [meta.keeperSid]), out = said.out;
-    if (!out || !out.includes('PID=')) { if (said.code === 3 || said.code === 4) closeRoad(orphanIdOf(f, meta)); continue; } // host down or claude gone — leave the orphan for a later boot; r10918: only the machine's own «gone» (3, 4) closes its road
+    // DOES IT STILL RUN? By the run's own id, in both places where that machine keeps its runs (row B-7c5e: the old keeper's folder alone was read, and every run that the machine's agent keeps was taken for ended): src/writer-sweep.js runStandsScript
+    const probe = ['sh', '-c', require('../writer-sweep').runStandsScript(), 'sh', meta.keeperSid];
+    const said = await sshOut(h, RC.ARGV_SCRIPT, probe), out = said.out, kept = (/^AGENT=(own|apart)$/m.exec(out || '') || [])[1];   // (whole lines: a login shell may say something of its own before them)
+    if (kept || !/^PID=\d+$/m.test(out || '')) {   // r10918: only the machine's own «gone» (3, 4) closes its road; one that is down, or could not read a place, says nothing: left for a later boot
+      if (said.code === 3 || said.code === 4) closeRoad(orphanIdOf(f, meta));
+      else if (kept || said.code === 5) console.log(`[readopt] ${meta.keeperSid} (${(meta.claudeSessionId || '').slice(0, 8)}) ${kept ? `still runs on ${meta.host}, kept by ${kept === 'own' ? 'the agent there: no window comes back by itself, a Resume goes into that run' : 'the agent of another hub there: no window comes back'}` : `may still run on ${meta.host}: a place where that machine keeps its runs could not be read, or is not there`}. It counts as running`);
+      continue;
+    }
     const rport = Number((/VIBESPACE_API=http:\/\/127\.0\.0\.1:(\d+)/.exec(out) || [])[1]) || null;
     // the machine took its time: what was written into the record meanwhile is read, and a person may have resumed that conversation. From that second question to the old record's end nothing else runs
     leave = await orphanPass();

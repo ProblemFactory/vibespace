@@ -402,7 +402,7 @@ try {
         return out;
       } finally { open(); FD5.renameSyncedAsync = rename0; WC5.resumeEnds = flight0; endRuns(sc); }
     };
-    const TURN5 = '    leave = await orphanPass();\n    try { meta = JSON.parse(await fs.promises.readFile(path.join(META_DIR, f), \'utf-8\')); }', ASK5 = '    const said = await sshOut(h, probe, [meta.keeperSid])';
+    const TURN5 = '    leave = await orphanPass();\n    try { meta = JSON.parse(await fs.promises.readFile(path.join(META_DIR, f), \'utf-8\')); }', ASK5 = '    const said = await sshOut(h, RC.ARGV_SCRIPT, probe)';
     const a5 = await askScene(BR, 'mark-asked'), a5R = await askScene(brCopy('mark-waits-the-machine', [[TURN5, TURN5.slice(TURN5.indexOf('\n') + 1)], [ASK5, '    leave = await orphanPass();\n' + ASK5]]), 'mark-asked-red', { ms: 400 }), a5O = await askScene(brCopy('record-not-read-anew', [[TURN5, TURN5.replace('try { meta = JSON.parse(', 'try { JSON.parse(')]]), 'mark-asked-old');
     ok(a5.asked && a5.mid === true && a5.ended === 'ended' && a5.windows === 1 && !a5.left && a5.says === SAVED5, 'row B-89ee: while the pass waits for a machine\'s answer that word is written at once, and the window that comes back has it', a5);
     ok(a5R.asked && a5R.mid === false && a5R.windows === 1 && a5R.says === OWED5, 'RED (the pass keeps its turn while it asks): the word waits as long as the machine does, and a hub that ends then lays those picks again; here it is lost with the old record', a5R);

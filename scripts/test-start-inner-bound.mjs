@@ -231,7 +231,7 @@ ok(wrappersHold && kChat.last.includes('__VS_OFFSET__') && !!kAfter && / 4096 --
 
 console.log('— N4 (r11876 (4)): a restore whose keeper id is in no alphabet of the hub\'s is probed and ATTACHED');
 const BR_REL = 'src/server/boot-restore.js';
-const BR_RED = MC.load(BR_REL, anchored(BR, "const probe = `${RC.decodeArg('k', 1)}; K=\"$HOME/.vibespace/run/$k.json\"; [ -e \"$K\" ] || exit 3; `", "const probe = `K=\"$HOME/.vibespace/run/${meta.keeperSid}.json\"; [ -e \"$K\" ] || exit 3; `", 'the release\'s probe'), 'release-probe');
+const BR_RED = MC.load(BR_REL, anchored(BR, "    const said = await sshOut(h, RC.ARGV_SCRIPT, probe), out = said.out,", "    const said = await sshOut(h, `K=\"$HOME/.vibespace/run/${meta.keeperSid}.json\"; [ -e \"$K\" ] || exit 3; echo PID=1`, []), out = said.out,", 'the release\'s probe'), 'release-probe');
 const readopt = async (BRm, sid) => {
   const d = scratchDir(`n4-${BRm === BR_RED ? 'red' : 'tip'}`), meta = path.join(d, 'meta'), bufs = path.join(d, 'bufs'), socks = path.join(d, 'socks'), home = path.join(d, 'home'), bin = path.join(d, 'bin'), got = path.join(d, 'dtach-argv');
   for (const x of [meta, bufs, socks, path.join(home, '.vibespace', 'run'), bin]) fs.mkdirSync(x, { recursive: true });

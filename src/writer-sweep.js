@@ -157,6 +157,55 @@ ${holder}
 fi
 echo ${RUN_LOOK_END}`;
 
+/** DOES THE RUN OF ONE RECORD STILL STAND ON ITS MACHINE (row B-7c5e; src/server/boot-restore.js readoptOrphanKeeperSessions), sh text, `$1` = the run's own id. A machine keeps its runs in two places, the old keeper's folder and the one of each
+ *  agent there, and a run is in one of them: «no such record» is an answer only where both were read. Living is asked as the look above asks it: by the birth its record names. It only reads. Its answers: `PID=<n>` (and the hub's address it was given) = it
+ *  lives, kept by the old keeper · `AGENT=own` = it lives, kept by the agent that answers this road, `AGENT=apart` = by another one there (`vs_own_agent`) · else by its exit: 3 = every place there was read, and none has a record of it · 4 = its record says that it has ended, or names a process that is gone · 5 = NOT KNOWN: a folder or a record
+ *  could not be read, a record names no process, or that home has no such place at all (a run was started there: another login, or a disk that is not there). «Not there» is taken of the listing of the folder it would stand in, never of a look at it that failed: a link to a disk that is not there, or a place behind a dead mount, is named in that listing and cannot be looked at */
+const runStandsScript = () => `k=$1; V="$HOME/.vibespace"; no=; over=; saw=
+[ -n "$k" ] && [ -d "$HOME" ] && [ -r "$HOME" ] && [ -x "$HOME" ] || exit 5
+${procIdentityShellFns()}
+${recordShellFns()}
+${ownAgentFn()}
+its=$(vs_own_agent)
+vs_none() {
+  vs_ls=$(ls -a "\${1%/*}" 2>/dev/null) || { no=1; return 1; }
+  printf '%s\\n' "$vs_ls" | grep -q -x -F -e "\${1##*/}" && no=1
+  return 1
+}
+vs_in() {
+  [ -e "$1" ] || { vs_none "$1"; return 1; }
+  [ -d "$1" ] && [ -x "$1" ] && ls -a "$1" >/dev/null 2>&1 || { no=1; return 1; }
+}
+vs_run() {
+  [ -e "$1" ] || { vs_none "$1"; return 1; }
+  grep -q . "$1" 2>/dev/null || { no=1; return 1; }
+  grep -q '"exited":' "$1" 2>/dev/null && { over=1; return 1; }
+  P=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$1" 2>/dev/null | head -1)
+  [ -n "$P" ] || { no=1; return 1; }
+  [ -r /proc/self/stat ] && [ ! -e "/proc/$P" ] && { over=1; return 1; }
+  vs_rec_lives "$1" "$P" || { over=1; return 1; }
+}
+vs_in "$V" || exit 5
+if vs_in "$V/run"; then
+  saw=1
+  if vs_run "$V/run/$k.json"; then
+    echo "PID=$P"
+    tr '\\0' '\\n' < "/proc/$P/environ" 2>/dev/null | grep '^VIBESPACE_API=' | head -1
+    exit 0
+  fi
+fi
+for d in "$V"/*; do
+  [ -d "$d" ] || { [ -e "$d" ] || vs_none "$d"; continue; }
+  [ -x "$d" ] || { no=1; continue; }
+  vs_in "$d/state" && vs_in "$d/state/sessions" || continue
+  saw=1
+  vs_run "$d/state/sessions/$k.json" && { case "$d" in "$V/$its") echo AGENT=own;; *) echo AGENT=apart;; esac; exit 0; }
+done
+[ -n "$no" ] && exit 5
+[ -n "$over" ] && exit 4
+[ -n "$saw" ] && exit 3
+exit 5`;
+
 /** `vs_up <pid>`: the program that started this one, sh text (the look for a run and the sweep walk up by it) */
 const parentShellFn = () => `vs_up() { sed -n 's/^.*) [^ ]* \\([0-9]*\\) .*/\\1/p' "/proc/$1/stat" 2>/dev/null | grep . || ps -p "$1" -o ppid= 2>/dev/null | tr -d ' '; }`;
 
@@ -333,4 +382,4 @@ function parseSwept(stdout) {
   return out;
 }
 
-module.exports = { sweepSharedLegs, sweepSharedFns, sweepSharedRun, parentShellFn, ownAgentFn, runLookScript, RUN_LOOK_END, sweepWriters, parseSwept, parseRefused, sweepBlock, SWEEP_BLOCK_KEY, fdScanShellFns, cliIdentityShellFns, procIdentityShellFns };
+module.exports = { sweepSharedLegs, sweepSharedFns, sweepSharedRun, parentShellFn, ownAgentFn, runLookScript, RUN_LOOK_END, runStandsScript, sweepWriters, parseSwept, parseRefused, sweepBlock, SWEEP_BLOCK_KEY, fdScanShellFns, cliIdentityShellFns, procIdentityShellFns };

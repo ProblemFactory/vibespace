@@ -101,7 +101,6 @@ const TABLE = [
   ['src/proc-listen.js', 'fd', 2, 'one', 'pool', "the ports of a conversation's own processes"],
   ['src/routes/sessions.js', 'ask', 2, 'one', 'loop', 'the process a person asks to end: is it a coding agent at all'],
   ['src/server/boot-restore.js', 'read', 2, 'own', 'loop', "a conversation's own child: which key it was started with, and one mark of an older release"],
-  ['src/server/boot-restore.js', 'read', 1, 'one', 'shell', "one session's own environment, in the text of a command"],
   ['src/server/bridge-watch.js', 'read', 1, 'named', 'loop', "a dtach by its short name first, then its command line"],
   ['src/server/browser-keeper.js', 'ask', 2, 'one', 'loop', 'the browser a record names, by its number and its start'],
   ['src/server/engine-distribution.js', 'read', 1, 'named', 'pool', "this user's process whose program could not be read: is an engine's folder in use"],
@@ -117,6 +116,7 @@ const TABLE = [
   ['src/server/wrapper-files.js', 'read', 1, 'one', 'pool', "the wrapper a session's own file names, by its number and its start"],
   ['src/session-store.js', 'ask', 1, 'one', 'loop', "the process one of Claude Code's own lock files names"],
   ['src/sysinfo.js', 'read', 1, 'one', 'pool', "the head of one process's command line"],
+  ['src/writer-sweep.js', 'read', 1, 'one', 'shell', "one session's own environment, once its birth agrees: the question about the run of an old record (row B-7c5e)"],
   ['src/writer-sweep.js', 'fd', 2, 'every', 'shell', 'who still writes a transcript, on the machine it lies on'],
   ['src/ws-handler.js', 'ask', 1, 'named', 'loop', 'a dtach the scan has just read: its whole command line, at the end of a conversation'],
 ];

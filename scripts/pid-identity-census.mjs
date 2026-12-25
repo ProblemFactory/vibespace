@@ -113,7 +113,6 @@ export const ROWS = [
   // src/port-forward.js: a bare number and the kind of what holds it) LEFT — both end through src/server/page-end.js → signalIdentity
   // B-b2d3 step 2 (主开发 r5028 / r5032, lane nl-starts): the duplicate retire's row of kind `scan` (a `pgrep -f <socket path>`, SIGTERM to every
   // pid it named) LEFT WITH THE SEARCH — the retire now signals only its held records through proc-identity's signalIdentity (its own row)
-  ['src/server/boot-restore.js', '[ -n "$P" ] && kill -0 "$P" 2>/dev/null || exit 4', 'probe', 'a remote liveness read', 'nothing'],
   // B-fb3d (lane bl-paired-term, 主开发 r15172): a paired machine's held terminal — texts run by THAT machine's sh over the mark the held program's own first sh wrote
   ['src/spawn/dial-hold.js', 'unknown-identity) if kill -0 "$P" 2>/dev/null; then ST=nobirth; else ST=dead; fi;;', 'probe', 'a mark with no birth to compare: does its number still answer? (it is LEFT then and said, «no birth», never signalled)', 'nothing'],
   ['src/spawn/dial-hold.js', 'kill -$g "$P" 2>/dev/null', 'identity', 'vs_same_proc "\\$P" "\\$T" "\\$B" \\|\\| break', 'STOP: the held program by its recorded start and boot, proven again on the line above each of its three signals (hangup, stop, force)', 1],
