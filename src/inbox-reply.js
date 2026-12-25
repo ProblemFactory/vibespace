@@ -167,7 +167,7 @@ function replyVerdict({ item, session } = {}) {
   if (!key || SERVER_KEYS.includes(key) || !key.includes(':')) return no('no_session');
   if (!session || session.live === false) return no('no_live_session');
   if (session.mode !== 'chat') return no('not_chat');
-  if (session.remoteState) return no('host_unreachable');
+  if (session.remoteState && session.remoteState !== 'agent-held') return no('host_unreachable');   // row B-0577: held back by that machine's list, its agent is started by this very reply
   return { ok: true };
 }
 

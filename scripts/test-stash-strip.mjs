@@ -623,7 +623,7 @@ function rig2({ dir = null, deferPost = false, backend = 'claude', streaming = f
   ok(!rq.ok && rq.code === 'unreachable' && Q.deliver.claimedCount(Q.CID) === 0 && !Q.deliver.stashEntries(Q.CID)[0].ho && Q.diskMsg().length === 1 && !Q.diskMsg()[0].ho && Q.releases.length === 1 && Q.deliver.drainStash(Q.CID).length === 1,
     'killed and the post FAILED: the claim is released (memory + disk), the hold given back, the entry waits for the conversation\'s next resume', rq);
   const pm = read('src/peer-messaging.js'), ac = read('src/agentd/client.js');
-  ok(gateOf(/function postToPeer\(peer, text, \{ timeoutMs = POST_TIMEOUT_MS \}/.test(pm)) && gateOf(/const POST_TIMEOUT_MS = 5000;/.test(pm)) && gateOf(/const POST_BOUND_MS = POST_TIMEOUT_MS \+ WRITE_GRACE_MS \+ FLUSH_GRACE_MS;/.test(pm)) && gateOf(/op: 'peer-post', cid, text, timeoutMs: 15000/.test(ac)) && verdictOf(/deviceBounded \? hosts\.deviceBounded\(hid, 6000\)/.test(read('src/server/conversation-deliver.js'))),
+  ok(gateOf(/function postToPeer\(peer, text, \{ timeoutMs = POST_TIMEOUT_MS \}/.test(pm)) && gateOf(/const POST_TIMEOUT_MS = 5000;/.test(pm)) && gateOf(/const POST_BOUND_MS = POST_TIMEOUT_MS \+ WRITE_GRACE_MS \+ FLUSH_GRACE_MS;/.test(pm)) && gateOf(/op: 'peer-post', cid, text, timeoutMs: 15000/.test(ac)) && verdictOf(/deviceBounded \? hosts\.deviceBounded\(hid, 6000, \{ by: as \}\)/.test(read('src/server/conversation-deliver.js'))),
     'PIN: every rung the hand-over can await is bounded (a claim can never be stranded by a post that never answers)');
 }
 {

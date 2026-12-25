@@ -9,6 +9,8 @@
 //   ⑥ A START: without tools and said so, refused by its name where a key has to go there; the sweep; the older keeper
 //   ⑦ the two exceptions never ask; what the row, the window and the usage say of a no
 //   ⑧ the ways to the agent, run by sh in scratch homes: the look changes nothing, the way to one that runs starts none
+//   ⑩ AT THE EDGES: every line that asks for a way to an agent says in whose name (the census of ①); what is read before a press goes in its name; a door opens a machine for a press alone; a no
+//      has a word of its own on the card, the chip and the reply; an Allow once is not spent by a notice; a list that cannot be read is nobody's no
 //   ⑨ WHOSE PRESS OPENS A WAY: a person's forward, app, start or message may have the agent started there; a forward put up again, a file a page asks for, a message of an agent may not
 import { scratchDir } from './scratch.mjs';
 import fs from 'node:fs';
@@ -48,6 +50,14 @@ console.log('— ① the census');
   ok(dead.length === 0, `RED: each of the ${CENSUS.LAW.reduce((s, a) => s + a.asks.length, 0)} asks taken out of a copy is missed by name`, dead);
   const ensure = ['src/hosts.js', 'src/spawn/ssh.js'].map((f) => read(f).split('\n').filter((l) => /\bensureAgentdOnHost\(/.test(l) && !/^\s*(?:\*|\/\/)/.test(l)));
   ok(ensure.every((l) => l.length === 1 && /agentWay\(/.test(l[0])), 'the agent is laid from two places, each through the one way that asks', ensure.map((l) => l.length));
+  // …and who asks for each way to an agent
+  const walk = (d) => fs.readdirSync(path.join(REPO, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (`${d}/${e.name}` === 'src/lib' ? [] : walk(`${d}/${e.name}`)) : e.name.endsWith('.js') ? [`${d}/${e.name}`] : [])), kept = new Map(), text = (f) => { if (!kept.has(f)) kept.set(f, read(f)); return kept.get(f); };
+  const files = [...walk('src'), 'server.js'], wrong = CENSUS.judgeConnects(files, text), ways = CENSUS.connectsOf(files, text), named = ways.filter((s) => s.named).length;
+  ok(wrong.length === 0 && ways.length > 100 && named > 60, `every line that asks for a way to an agent says who asks (${ways.length} lines, ${named} hand a name on), and every door of the desktop's routes opens a machine or is listed as one that does not`, wrong.slice(0, 6));
+  const RT = 'src/routes/browser.js', DR = 'src/routes/desktop-apps.js', own = files.filter((f) => ways.some((s) => s.file === f)), copy = (file, from, to) => { const t = text(file); if (t.split(from).length !== 2) throw new Error(`not found once in ${file}: ${from}`); const made = t.replace(from, to); return CENSUS.judgeConnects(own, (f) => (f === file ? made : text(f))); };
+  const REDS = [['a press that is not handed on', copy(RT, 'await k.quitHuman(key, { act: pressOfReq(req) })', 'await k.quitHuman(key)'), 'nobody is named'], ['a door with no word', copy(DR, "'POST /apps/:id/pin', ", ''), 'in neither list'], ['a door taken out of those that open', copy(DR, "'GET /install-plan', ", ''), 'its door opens nothing'],
+    ['a new way in nobody\'s name', copy('src/ctx-sync.js', 'async function syncGroupCtxOverDevice(', 'async function other(hosts) { return hosts.deviceBounded(1); }\nasync function syncGroupCtxOverDevice('), 'nobody is named'], ['a row whose line is gone', copy('src/remote-fs.js', 'this.hosts.deviceBounded(id, 5000)', 'null'), 'a row without its line']];
+  ok(REDS.every(([, got, word]) => got.some((x) => x.includes(word))), `RED: ${REDS.map(([n]) => n).join(', ')}`, REDS.map(([n, got]) => [n, got.slice(0, 2)]));
 }
 
 // ── the world: the real machines' store, the real asker, the real For-you store; `ssh` is a program of the suite that writes down what it is given (its standard input where
@@ -62,6 +72,7 @@ fs.mkdirSync(path.dirname(SIGNED)); fs.writeFileSync(SIGNED, `module.exports = {
 fs.writeFileSync(SIGNED.replace(/\.js$/, '') + '.manifest.json', JSON.stringify(SIG.sign(SIG.generateKeyPair({ crypto }).privateKeyPem, fs.readFileSync(SIGNED), VERSION, { crypto })));
 /** the device agent's link, stood in for at its connect: which way in it took; `linkVersion` = the version of the agent that answers */
 let linkVersion = VERSION, linkOpens = null;
+const REAL = { connect: DeviceManager.prototype.connect, status: DeviceManager.prototype.status, isLinked: DeviceManager.prototype.isLinked };   // for the one part that runs the link itself
 DeviceManager.prototype.connect = async function () { this._way = this._transport.remoteCmd; if (linkOpens) await linkOpens(this); this._up = { daemonVersion: linkVersion, capabilities: [] }; this._conn = { info: this._up }; if (linkVersion === VERSION) this._onVersionMatch?.(linkVersion); return { info: this._up }; };
 DeviceManager.prototype.status = function () { return { connected: !!this._up, info: this._up || null }; };
 DeviceManager.prototype.isLinked = function () { return !!this._up; };
@@ -199,7 +210,7 @@ function mover(w, { url = 'https://hub.invalid' } = {}) {
   ok(twice(c, /stays on SSH/) && m.moves.length === 0, `ten whose agent runs and is this hub's, with an address to move to: ${c.length} notices, two a machine and no third: its usage records, asked there before this unit too, and the move`, c.map((x) => x.text).slice(0, 4));
   // an older agent runs there, and this hub has the signed one: its update is asked over its link (src/agentd/client.js _askUpgrade), and the move waits behind that question
   const v = world({ mode: 'ask', n: 10, there: 'runs', bundle: SIGNED }), n = mover(v); linkVersion = '9.9.8';
-  linkOpens = async (dm) => { dm._actGate.check({ op: 'upgrade', version: VERSION, from: '9.9.8', by: P.BY_AGENT }).catch(() => { }); };
+  linkOpens = async (dm) => { dm._mayPush('9.9.8', VERSION);   /* as its hello looks at what this hub would send */ dm._actGate.check({ op: 'upgrade', version: VERSION, from: '9.9.8', by: P.BY_AGENT }).catch(() => { }); };
   await hubLives(v, { onUp: n.up }); await n.settle(); v.fire(); await n.settle(); sent();
   const d = v.notices();
   ok(twice(d, /^The device agent on/) && n.moves.length === 0 && J(v.held()) === J(['agent-old', 'usage']), `ten with an older agent and an address to move to: ${d.length} notices, two a machine: its usage records and the update; the move is asked once that is answered`, d.map((x) => x.text).slice(0, 4));
@@ -234,9 +245,12 @@ const started = async (w, p) => { let end = null; p.then((r) => { end = { r }; }
 {
   // the agent's own road of a chat: laid nowhere, one that runs taken, the keeper where that lies, else the no by its name
   const acct = W.claudeAcct(), laid = [], agentd = { ensureAgentdOnHost: async (id) => { laid.push(id); }, agentdDir: TMP, attachBundle: '/n/attach.js', lockedWhy: () => null };
-  const go = async (there, keeper, mode, o = {}) => { const w = world({ mode, there, keeper }); laid.length = 0; const p = W.start(acct, W.machine(), { hostId: w.id, mode: 'chat', nobody: true, headless: true, agentd, extra: { hubActs: w.hosts.hubActs, dataPlaneOn: () => true, _ssh: async () => `AGENT:${there}\n${keeper ? 'KEEPER:lies\n' : ''}` }, ...o }); const r = await started(w, p); return { started: r.started, laid: laid.length, code: r.refused && r.refused.code, said: r.refused && r.refused.message, keeper: r.line.includes('remote-keeper'), attach: J(r.args).includes('attach.js') }; };
+  const go = async (there, keeper, mode, o = {}, look = async () => `AGENT:${there}\n${keeper ? 'KEEPER:lies\n' : ''}`) => { const w = world({ mode, there, keeper }); laid.length = 0; const p = W.start(acct, W.machine(), { hostId: w.id, mode: 'chat', nobody: true, headless: true, agentd, extra: { hubActs: w.hosts.hubActs, dataPlaneOn: () => true, _ssh: look }, ...o }); const r = await started(w, p); return { started: r.started, pressAt: r.pressAt, laid: laid.length, code: r.refused && r.refused.code, said: r.refused && r.refused.message, keeper: r.line.includes('remote-keeper'), attach: J(r.args).includes('attach.js') }; };
   const runs = await go('runs', false, 'nobody'), lies = await go('lies', true, 'nobody'), none = await go('none', false, 'nobody'), always = await go('none', false, 'everyone'), press = await go('none', false, 'nobody', { headless: false });
   ok(always.started && always.laid === 1 && press.started && press.laid === 1, 'the agent is laid for a start at Always and for a person\'s', { always, press });
+  ok(press.pressAt > Date.now() - 60e3 && always.pressAt === 0, '…and a person\'s start is noted as a press for its own way in, one nobody pressed is not', { press: press.pressAt, always: always.pressAt });
+  const mute = await go('none', false, 'nobody', {}, async () => { throw new Error('ssh: connect to host box port 22: Connection timed out'); });
+  ok(!mute.started && mute.laid === 0 && /^Not started on the box: .*Connection timed out/.test(mute.said || '') && !/Hub automation/.test(mute.said || '') && mute.code === undefined, 'a machine that does not answer is told as that, not as its list\'s no', mute);
   ok(runs.started && runs.laid === 0 && runs.attach, 'at Never an agent that runs there carries the start', runs);
   ok(lies.started && lies.laid === 0 && lies.keeper, '…with none running, the older keeper that lies there does', lies);
   ok(!none.started && none.laid === 0 && none.code === 'hub_act_denied' && /^Not started on the box: /.test(none.said || ''), '…with neither, nothing starts, and that is said by its name', none);
@@ -248,6 +262,9 @@ console.log('— ⑦ the two exceptions, and what is said');
   const w = world({ mode: 'nobody', there: 'none' }), looked = []; spy(w); w.hosts._ssh = async (_h, cmd) => { looked.push(cmd); return ''; };
   const c = await codeOf(w.hosts.fetchTranscript(w.id, 'claude', 'c0ffee00-0000-4000-8000-000000000002'));
   ok(asked.length === 0 && looked.length >= 1 && looked.every((x) => String(x).includes('c0ffee00-0000-4000-8000-000000000002')), 'the file of a conversation is looked for by ssh at Never, and nobody is asked', { asked, c, looked: looked.length });
+  // …where the hub would go by an agent and none runs there: the way in is refused, and the file is looked for by ssh all the same
+  const z = world({ mode: 'ask', there: 'none' }), went = []; z.hosts.dataPlaneOn = () => true; z.hosts._ssh = async (_h, cmd) => { went.push(String(cmd)); return String(cmd).includes('AGENT:runs') ? 'AGENT:none\n' : ''; }; const warn = console.warn; console.warn = () => { };
+  await codeOf(z.hosts.fetchTranscript(z.id, 'claude', 'c0ffee00-0000-4000-8000-000000000004')); console.warn = warn; ok(went.filter((x) => x.includes('AGENT:runs')).length === 1 && went.some((x) => x.includes('c0ffee00-0000-4000-8000-000000000004')) && z.laid.length === 0, '…also where the hub goes by the agent and none runs there: none is laid, the file is looked for by ssh', { went: went.map((x) => x.slice(0, 80)), laid: z.laid.length });
   // …and over the link of an agent that runs there: the look for it goes as let; a paired machine's list is asked for it as before
   const over = async (transport) => { const x = world({ mode: 'nobody', there: 'runs' }), acts = []; x.hosts.dataPlaneOn = () => true; x.hosts._ssh = async () => ''; if (transport) { const get = x.hosts.get.bind(x.hosts); x.hosts.get = (id) => ({ ...get(id), transport }); } x.hosts.deviceBounded = async () => ({ runCmd: async (_c, _a, o) => { acts.push(o && o.consent === true); return { stdout: '', code: 0 }; } }); await codeOf(x.hosts.fetchTranscript(x.id, 'claude', 'c0ffee00-0000-4000-8000-000000000003')); return [...new Set(acts)].join() || 'none'; };
   const far = [await over(null), await over('dial')]; ok(J(far) === J(['true', 'false']), '…over an agent\'s link too: as let on a machine reached by SSH, asked for on a paired one', far);
@@ -263,7 +280,7 @@ console.log('— ⑦ the two exceptions, and what is said');
   const dlg = read('src/lib/exit-access-dialog.js');
   ok(/d\.machine && d\.machine\.transport !== 'dial' \? el\('p', 'agents-note exit-access-hub-ssh'/.test(dlg) && /overSsh\.style\.display = hubMode === 'everyone' \? 'none' : ''/.test(dlg) && /hubTouched = true; hubDefault\.textContent = ''; syncOverSsh\(\);/.test(dlg), 'the sentence about the two stands in the dialog beside Never and Ask on a machine reached by SSH, and goes with the pick');
   const zh = read('src/lib/i18n-zh.js'); ok(zh.includes('任务组的共享文件夹仍在同步'), '…in Chinese as decided');
-  const line = (/log\('(no device agent runs there now, [^']*(?:\\'[^']*)*)'\)/.exec(read('src/agentd/attach-cli.js')) || [])[1], held = (/AGENT_HELD = (\/[^\n]*?\/);/.exec(read('src/lib/chat-status-bar.js')) || [])[1];
+  const line = (/log\('(no device agent runs there now, [^']*(?:\\'[^']*)*)'\)/.exec(read('src/agentd/attach-cli.js')) || [])[1], held = (/AGENT_HELD = (\/[^\n]*?\/);/.exec(read('src/server/input-road.js')) || [])[1];
   ok(!!line && !!held && new RegExp(held.slice(1, -1)).test(line.replace(/\\'/g, "'")), 'what a conversation\'s way in says of it is what its status line knows it by', { line, held });
 }
 
@@ -312,8 +329,74 @@ console.log('— ⑨ whose press opens a way there');
   // a conversation's own way in: two minutes after its person's start or message it may have the agent started, else as the list says
   const goesLine = /agentGoesFor: (\(hostKey, s\) => .*?\)),   \/\/ row B-0577/.exec(read('src/server/mounts-plugins-wiring.js')), goes = (w, s) => new Function('require', 'hosts', 'return ' + goesLine[1])(() => ASK, w.hosts)(w.id, s), no = world({ mode: 'nobody' }), let_ = world({ mode: 'everyone' });
   const cells = [goes(no, {}), goes(no, { _agentPressAt: Date.now() }), goes(no, { _agentPressAt: Date.now() - 110e3 }), goes(no, { _agentPressAt: Date.now() - 130e3 }), goes(let_, {})]; ok(J(cells) === J([false, true, true, false, true]), 'a conversation\'s way in, at Never: nobody pressed no, just pressed yes, 110 s ago yes, 130 s ago no; at Always yes', cells);
-  const stamp = async (s, origin) => { const ses = { mode: 'chat', backend: 'claude', pty: { write() { } }, _normalizer: null, ...s }, send = createUserInputSender({ activeSessions: new Map([['w', ses]]), adapterRegistry: { get: () => null }, BUFFERS_DIR: TMP, broadcastToSession() { }, feedLive() { }, autoResume: null, reattachLocalPty: () => false, ptyQuietSince: () => null, log() { } }); let r = null; try { r = await send.send('w', 'x', origin ? { origin } : {}); } catch (e) { r = { threw: e.message }; } return [!!ses._agentPressAt, !!ses._userInputAt, !!ses._machineInputAt, r && (r.code || r.threw)]; };
+  const stamp = async (s, origin) => { const ses = { mode: 'chat', backend: 'claude', pty: { write() { } }, _normalizer: null, ...s }, send = createUserInputSender({ activeSessions: new Map([['w', ses]]), adapterRegistry: { get: () => null }, BUFFERS_DIR: path.join(TMP, 'data', 'buffers'), broadcastToSession() { }, feedLive() { }, autoResume: null, reattachLocalPty: () => false, ptyQuietSince: () => null, log() { } }); let r = null; try { r = await send.send('w', 'x', origin ? { origin } : {}); } catch (e) { r = { threw: e.message }; } return [!!ses._agentPressAt, !!ses._userInputAt, !!ses._machineInputAt, r && (r.code || r.threw)]; };
   const marks = [await stamp({ _agentdSession: true, host: 'h1' }), await stamp({ _agentdSession: true, host: 'h1', _dialDeviceId: 'd1' }), await stamp({}), await stamp({ _agentdSession: true, host: 'h1' }, 'dispatch')].map((x) => x.slice(0, 3));
   ok(J(marks) === J([[true, true, false], [false, true, false], [false, true, false], [false, false, true]]), 'a person\'s message counts as a press for a conversation reached by SSH, not on a paired machine or here, and is never taken for a machine\'s; an agent\'s is no press', marks);
+  // a kept port whose machine holds the way there back says so on its row, and no more once the way stands again
+  let stop = null; const gate = { list: () => [], get: () => ({ id: 'h1' }), isLocal: () => false, deviceBounded: async () => { if (stop) throw stop; return { tcpForward: async () => ({ close() { } }) }; } }, pdir = path.join(TMP, 'pf2'); fs.mkdirSync(pdir);
+  const pn = new PortForwardManager({ hosts: gate, dataDir: pdir, plugins: {}, broadcast() { }, log() { } }), says = () => pn.list()[0].notLet; pn._state.forwards.push({ id: 'pf-1', hostId: 'h1', remotePort: 8080, by: HUMAN });
+  stop = Object.assign(new Error('held'), { code: 'hub_act_denied' }); await pn._healSweep(); const told = says(); stop = new Error('gone'); pn._healRetryAt.clear(); await pn._healSweep(); const gone = says(); stop = Object.assign(new Error('held'), { code: 'ask_standing' }); pn._healRetryAt.clear(); await pn._healSweep(); const wait = says(); stop = null; await pn.onMachineLinked('h1'); const back = says(); await pn.unforward('pf-1').catch(() => { });
+  ok(J([told, gone, wait, back]) === J([true, false, true, false]), 'a kept port says that its machine\'s list holds it, at Never and at Ask; a machine that is gone, and a way that stands again, are not told as that', { told, gone, wait, back });
+}
+
+console.log('— ⑩ at the edges');
+process.env.PATH = `${BIN}:${PATH0}`; sent();
+{
+  // the agent browser's road to a machine (what its keeper asks before and at a press: test-remote-profile-start)
+  const BA = require('../src/server/browser-access.js');
+  const w = world({ mode: 'nobody', there: 'none' }), ba = BA.create({ hosts: w.hosts, install: false, log: { log() { }, warn() { } } }), hub = await ba.call(w.id, 'status', {}).catch((e) => e), mid = w.laid.length; await ba.call(w.id, 'status', {}, { by: HUMAN }).catch(() => { });
+  ok(hub.code === 'host_unavailable' && hub.unasked === true && mid === 0 && w.laid.length === 1, 'the agent browser: the hub\'s own ask is refused as one nobody pressed, by its mark (so a press that comes meanwhile asks for itself), a person\'s has the agent laid', { code: hub.code, unasked: hub.unasked, mid, laid: w.laid.length }); sent();
+}
+{
+  // the desktop's doors: which open the machine, in whose name
+  const DESK = require('../src/routes/desktop-apps.js'), opened = []; DESK.setup({ access: { openFor: async (h, by) => { opened.push(`${h} ${/^human:/.test(String(by))}`); } }, keeper: { get: (id) => (id === 'far1' ? { id, hostId: 'h2' } : id === 'near' ? { id, hostId: 'local' } : null) } });
+  const mw = DESK.router.stack.find((l) => !l.route && l.regexp.test('/api/desktop/apps')).handle, own = { host: 'hub.example', 'sec-fetch-site': 'same-origin' };
+  const asks = async (method, p, q = {}, headers = {}) => { opened.length = 0; await new Promise((r) => mw({ method, path: p, query: method === 'GET' ? q : {}, body: method === 'GET' ? {} : q, socket: {}, headers: { ...own, ...headers } }, {}, r)); return opened.join(); };
+  const at = { host: 'h1' }, yes = [await asks('GET', '/apps', at), await asks('POST', '/apps', at), await asks('GET', '/open-with', at), await asks('GET', '/machine-desktop/stream/facts', { ...at, machine: '1' }), await asks('GET', '/install-plan/', at)], byId = [await asks('POST', '/apps/far1/relaunch'), await asks('POST', '/apps/far1/stop')];
+  const none = [await asks('GET', '/open-with', { ...at, peek: '1' }), await asks('GET', '/apps', { ...at, records: '1' }), await asks('GET', '/machines', at), await asks('GET', '/machine-desktop/stream/facts', at), await asks('GET', '/machine-desktop/link', at), await asks('GET', '/machine-desktop/signins', at), await asks('GET', '/apps/far1'), await asks('POST', '/apps/near/relaunch'), await asks('POST', '/apps/unknown/stop'), await asks('POST', '/apps', { host: 'local' })];
+  const itself = await asks('GET', '/apps', at, { 'x-vibespace-by-itself': '1' });
+  ok(yes.every((x) => x === 'h1 true') && byId.every((x) => x === 'h2 true') && none.every((x) => x === '') && itself !== 'h1 true', 'a door that goes to the machine because somebody pressed it opens it in that person\'s name, one that names an app the machine of its record; a menu that is only drawn, the list of machines, this hub\'s own records and what an open window reads open nothing', { yes, byId, none, itself });
+  const cell = async (mode, by, there = 'none') => { const w = world({ mode, there }); await w.hosts.openFor(w.id, by); const first = w.laid.length; await w.hosts.openFor(w.id, by); return [first, w.laid.length, w.notices().length].join(); };
+  const cells = [await cell('nobody', HUMAN), await cell('ask', HUMAN), await cell('nobody', 'system:apps'), await cell('nobody', undefined), await cell('everyone', HUMAN)]; sent();
+  ok(J(cells) === J(['1,1,0', '1,1,0', '0,0,0', '0,0,0', '0,0,0']), '…and what opens it: a person\'s press where the list holds the hub back, once; for nobody nothing; at Always nothing is opened ahead, the door\'s own connect is as ever', cells);
+}
+{
+  // the link itself: the real connect, whose ssh ends as the way in does where no agent runs
+  const w = world({ mode: 'ask', there: 'runs' }), ssh = path.join(BIN, 'ssh'), was = fs.readFileSync(ssh, 'utf8'), STOOD = Object.fromEntries(Object.keys(REAL).map((k) => [k, DeviceManager.prototype[k]])); Object.assign(DeviceManager.prototype, REAL); fs.writeFileSync(ssh, was.replace(/exit 0\n$/, `case $l in *AGENT:runs*) exit 0;; esac\nexit ${RS.AGENT_NONE}\n`));
+  const e = await w.hosts.device(w.id).catch((x) => x); await tick(); const tries = sent().filter((l) => !isLook(l)).length; fs.writeFileSync(ssh, was); Object.assign(DeviceManager.prototype, STOOD);
+  ok(e && e.code === 'ask_standing' && /^no device agent runs there now, /.test(e.message) && tries === 1 && w.notices().length === 1 && w.laid.length === 0, 'the real link: its ssh ends with no agent there, and the connect ends at once with the list\'s no, after one try', { code: e && e.code, said: e && e.message, tries, notices: w.notices().length });
+}
+{
+  // a held conversation has a word of its own, everywhere it is drawn or judged
+  const IR = require('../src/server/input-road.js'), { replyVerdict } = require('../src/inbox-reply.js'), LX = require('../src/local-index.js'), { liveDotState, LIVE_DOT_WHY } = await import('../src/lib/user-todos-layout.js');
+  const line = '[agentd-attach] ' + (/log\('(no device agent runs there now, [^']*(?:\\'[^']*)*)'\)/.exec(read('src/agentd/attach-cli.js')) || [])[1].replace(/\\'/g, "'"), st = [IR.linkStateOf('reconnecting', line), IR.linkStateOf('reconnecting', 'ssh: connect to host box port 22: Connection timed out'), IR.linkStateOf('may-run', line), IR.linkStateOf('reconnecting', null)];
+  const s = (state, age) => ({ _remoteState: { state, at: Date.now() - age } }), words = [IR.linkDownWord(s('agent-held', 1000)), IR.linkDownWord(s('agent-held', IR.LINK_WORD_MS + 1000)), IR.linkDownWord(s('reconnecting', 1000))];
+  const item = { id: 'ut-1', sessionKey: 'claude:c1', text: 'q' }, live = (remoteState) => ({ live: true, mode: 'chat', remoteState, turn: 'idle' }), reply = ['agent-held', 'reconnecting'].map((x) => replyVerdict({ item, session: live(x) }).code || 'ok');
+  ok(J(st) === J(['agent-held', 'reconnecting', 'may-run', 'reconnecting']) && J(words) === J(['agent-held', null, 'reconnecting']) && J(reply) === J(['ok', 'host_unreachable']) && liveDotState(live('agent-held')) === 'held' && !!LIVE_DOT_WHY.held && liveDotState(live('reconnecting')) === 'unreachable' && LX.inputHeldOf(s('agent-held', 0)) === 'host-agent-held', 'a conversation whose agent its machine\'s list holds back has a word of its own, never a dead link\'s; it grows old as that does; a reply goes through, for it is what starts that agent', { st, words, reply });
+  const RED = ['src/server/stdout/claude-stream-json.js', 'src/server/stdout/codex-events.js', 'src/server/boot-restore.js'].map((f) => (read(f).match(/linkStateOf\((?:msg|payload|wrapperMeta\.remote)\.state, (?:msg|payload|wrapperMeta\.remote)\.lastError\)/g) || []).length);
+  const card = read('src/lib/session-card.js'), bar = read('src/lib/chat-status-bar.js'), KEY = 'A message you send in this conversation starts it.'; ok(J(RED) === J([1, 1, 1]) && card.includes("s.remoteState === 'agent-held'") && card.includes(KEY) && bar.includes("this._remoteState.state === 'agent-held'") && bar.includes(KEY) && read('src/lib/chat-view.js').includes("if ('remoteState' in meta) this._statusBar?.setRemoteState?.(meta.remoteState || null);") && read('data/bin/vibespace').includes("'host-agent-held':"), 'both harnesses\' streams and the restart give it, the card and the chat\'s chip say the same sentence, a window opened meanwhile is told it with its first answer, the command line has its words', RED);
+}
+{
+  // an Allow once stands for the next start, whatever is told meanwhile; a list of machines that cannot be read is nobody's no
+  const w = world({ mode: 'ask', there: 'none' }); await codeOf(w.hosts.device(w.id)); const st = w.acts.standingList()[0]; await w.acts.answer(st.askId, { answer: 'once', by: 'user', answeredBy: 'owner', person: true });
+  ASK.agentGone(w.hosts, w.id, VERSION); await tick(); const left = w.acts.standingList().map((x) => x.state), next = await codeOf(w.hosts.device(w.id)); sent();
+  ok(J(left) === J(['once']) && next === 'done' && w.laid.length === 1, 'an Allow once that stands is not spent by a notice; the next start takes it', { left, next, laid: w.laid.length });
+  const u = world({ mode: null, kind: 'local', there: 'none' }); u.hosts.held = () => true; const e = ASK.agentGone(u.hosts, u.id, VERSION), goes = [ASK.agentGoes(u.hosts, u.id), ASK.agentGoes(u.hosts, u.id, { by: HUMAN })]; await tick();
+  ok(e.code === 'hosts-unread' && !/Hub automation/.test(e.message) && J(goes) === J([false, true]) && u.notices().length === 0, 'with the list of machines unread nothing is started by itself, nobody is asked, and it is not told as that machine\'s no; a person\'s press goes', { code: e.code, said: e.message, goes });
+  // the row of an older agent: the files are looked at once in some seconds, the list each time
+  linkVersion = '9.9.8'; linkOpens = async (dm) => { dm._mayPush('9.9.8', VERSION); }; const v = world({ mode: 'nobody', there: 'runs', bundle: SIGNED }), dm = await v.hosts.device(v.id); let files = 0; const due = dm._updateDueTo.bind(dm); dm._updateDueTo = (...a) => { files++; return due(...a); };
+  const held = [1, 2, 3].map(() => J(v.held())); v.pick(v.id, 'everyone'); const free = v.held(); dm._releaseCache = null; dm._heldLook = null; v.pick(v.id, 'nobody'); const cold = v.held(); linkVersion = VERSION; linkOpens = null; sent();
+  ok(held.every((x) => x === J(['agent-old'])) && files === 2 && free === null && cold === null && dm._releaseCache === null, 'the row\'s look at an older agent reads this hub\'s files once in some seconds and never makes their digest, and asks the list each time', { held, files, free, cold });
+}
+{
+  // the machine in «New profile»: held back is no offline, and picking it is the press
+  const M = await import('../src/lib/browser-new-profile-model.js'), DA2 = require('../src/server/desktop-access.js'), w = world({ mode: 'nobody', there: 'none' }), z = world({ mode: 'everyone', there: 'none' });
+  const rows = async (x, dataDir = null) => { const a = DA2.create({ hosts: x.hosts, ...(dataDir ? { dataDir } : {}), install: false, log: { log() { }, warn() { } } }); const r = (await a.machinesNow({})).machines.find((m) => m.hostId === x.id); a.shutdown?.(); return r; }, a = await rows(w), b = await rows(z), t = (s) => s;
+  const pick = [a, b].map((m) => M.machineChoices({ machines: [{ hostId: 'local' }, m], t })[1]); sent();
+  ok(a.agentHeld === true && b.agentHeld === undefined && pick[0].state === 'agent-held' && pick[0].pickable === true && /Picking it starts it\.$/.test(pick[0].note) && pick[1].state === 'offline' && pick[1].pickable === false, 'a machine whose list holds its agent back can be picked in «New profile», which says why; one that is only not linked reads as before', { a: a.agentHeld, b: b.agentHeld, pick });
+  // …off the link as it stands: the row kept from a link that has fallen since says «connected» still
+  const kept = async (x) => { fs.writeFileSync(path.join(x.dir, 'desktop-machines.json'), J({ version: 1, rows: { [x.id]: { row: { hostId: x.id, transport: 'ssh', connected: true, capabilities: ['browser-serve'], code: 'ok' }, at: Date.now(), ms: 1 } } })); const r = await rows(x, x.dir); return [r.connected, !!r.agentHeld, M.machineChoices({ machines: [{ hostId: 'local' }, r], t })[1].state]; };
+  const fell = [await kept(w), await kept(z)]; sent();
+  ok(J(fell) === J([[true, true, 'agent-held'], [true, false, 'ready']]), '…and a row kept from a link that has fallen since is told by the link as it stands; at Always it reads as before', fell);
 }
 report();

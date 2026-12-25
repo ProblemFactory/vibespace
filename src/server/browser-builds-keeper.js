@@ -430,12 +430,12 @@ function create(ctx, slot) {
   }
   /** What Change build… shows: the machine's builds, the profile's choice, the build its browser RUNS (its own answer),
    *  who would be told. Never a write. Row B-4112 unit 2: `named` = the reader is the person (engineRowsView's rule). */
-  async function buildsView(profileId, { named = false } = {}) {
+  async function buildsView(profileId, { named = false, act = null } = {}) {
     ensureLoaded();
     const p = profile(profileId);
     if (!p || isEph(p)) throw namedError('not-found', `no profile ${profileId}`);
     const rec = ctx.reg.browsers[p.id] || null;
-    const listing = { ...(await buildsFor(p.host || null)), engines: await engineRowsView({ host: p.host || null, named }) }; // lane engine-plugin: + the engines (the «自研内核» card — each one's probe FACT, its version, never a path)
+    const listing = { ...(await buildsFor(p.host || null, { act })), engines: await engineRowsView({ host: p.host || null, named }) }; // lane engine-plugin: + the engines (the «自研内核» card — each one's probe FACT, its version, never a path)
     return {
       profileId: p.id, label: p.label, provider: p.provider, buildChoice: !!(B.providerRow(p.provider) || {}).buildChoice, host: p.host || null, choice: BB.choiceView(p.browser), missing: p.buildMissing ? { ...p.buildMissing } : null,
       listing, live: B.isLiveBrowser(rec), running: rec ? BB.runningBuildOf(rec.cdpBrowser) : null, holders: ctx.reg.leases.filter((l) => l.profileId === p.id).length,
@@ -458,7 +458,7 @@ function create(ctx, slot) {
   /** The New profile… dialog's build section: a machine's builds before any profile exists. */
   // lane remote-profile-start: + `ready` — can a browser run on that machine at all (its CLI, a Chrome), with the ONE step for
   // ITS platform; null for this computer (its own CLI flows) and for an agent that predates the fact (never claimed missing)
-  async function machineBuilds(hostId = null, { named = false } = {}) { const listing = { ...(await buildsFor(hostId || null)), engines: await engineRowsView({ host: hostId || null, named }) }; return { host: hostId || null, listing, installCommand: installCommandFor(hostId || null), download: downloadOffer(hostId || null), ready: hostId && listing && listing.ready ? listing.ready : null }; } // lane engine-plugin: the listing carries the engines (New profile…)
+  async function machineBuilds(hostId = null, { named = false, act = null } = {}) { const listing = { ...(await buildsFor(hostId || null, { act })), engines: await engineRowsView({ host: hostId || null, named }) }; return { host: hostId || null, listing, installCommand: installCommandFor(hostId || null), download: downloadOffer(hostId || null), ready: hostId && listing && listing.ready ? listing.ready : null }; } // lane engine-plugin: the listing carries the engines (New profile…)
   /**
    * CHANGE BUILD… (lane browser-admin 2a). THE verdict (well-formed · the user's · chromium · on that machine's list /
    * a runnable file · the §7.4 version ladder when the directory was ever written — a downgrade refused by name, an
@@ -470,7 +470,7 @@ function create(ctx, slot) {
    * The user browsing it himself is refused by name (his tab would close under him — the Restart rule); so is a browser
    * the user DRIVES from a live view (`browser_driven`, verify r1 — the switch's `driving` rule: never under his hands).
    */
-  async function setBrowserChoice({ profileId, choice, confirmed = false, by = 'user', act } = {}) {   // `act` (row B-1bcc): the person whose press it is, for the two starts below
+  async function setBrowserChoice({ profileId, choice, confirmed = false, by = 'user', act } = {}) {   // `act` (row B-1bcc): the person whose press it is, for the list, the stop and the two starts below
     ensureLoaded();
     const p = profile(profileId);
     if (!p || isEph(p)) throw namedError('not-found', `no profile ${profileId}`);
@@ -486,7 +486,7 @@ function create(ctx, slot) {
     const c = BB.normalizeBrowserChoice(choice);
     if (!c) throw namedError('browser_choice_invalid', 'a browser build is {kind:"default"} | {kind:"build", version} | {kind:"path", path} | {kind:"plugin", id}');
     if (BB.sameChoice(c, p.browser)) throw namedError('build_noop', `"${p.label}" already runs ${BB.buildWords(c)}`);
-    const builds = c.kind === 'build' ? await buildsFor(p.host || null) : null;
+    const builds = c.kind === 'build' ? await buildsFor(p.host || null, { act }) : null;
     const engine = c.kind === 'plugin' ? await engineFactOf(c.id, { host: p.host || null }) : null; // lane engine-plugin: the engine's probe, a fact like the list
     const dirMajor = p.host ? null : readDirMajor(p.dir);
     const v = BB.browserChoiceVerdict({ choice: c, provider: p.provider, by, builds, pathFact: c.kind === 'path' && !p.host ? BB.fileFact(c.path) : null, engine, machine: p.host || 'this computer', label: p.label,
@@ -510,7 +510,7 @@ function create(ctx, slot) {
         return { ok: true, profile: pview(p), from, to, restarted: false, told: [], reopened: [] };
       }
       const pre = leases.map((l) => interruptForRelaunch(p, l, { from, to })); // what each holder had in flight is cut NOW, before the stop
-      await stop(p.id, { why: 'switch' });
+      await stop(p.id, { why: 'switch', act });
       setChoice(c); commit();
       let browser;
       try { browser = await start(p.id, { why: `build ${BB.buildWords(from)} → ${BB.buildWords(to)}`, act }); }

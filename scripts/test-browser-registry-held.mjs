@@ -711,7 +711,7 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     let agentWords = null; try { const l = ((k.statusFor(LKEY) || {}).leases || []).find((x) => x.profileId === PID); agentWords = l && l.browser && l.browser.held ? l.browser.held.words || null : null; } catch (e) { agentWords = `threw: ${e && e.message}`; }   // r12474 (2): what the leasing agent reads of the row
     const tr = TS.create({ dataDir: d, homeDir: H, keeper: k, log: quiet });
     RB.setup({ keeper: k, activeSessions: new Map(), browserEnv: () => null });
-    RT.setup({ keeper: k, trace: tr, activeSessions: new Map(), releaseProfile: (id) => RB.releaseProfile(id), unpinProfile: (id) => RB.unpinProfile(id), pinGuard: (id, unpin) => RB.pinGuardFor(id, unpin) });
+    RT.setup({ keeper: k, trace: tr, activeSessions: new Map(), releaseProfile: (id, o) => RB.releaseProfile(id, o), unpinProfile: (id) => RB.unpinProfile(id), pinGuard: (id, unpin) => RB.pinGuardFor(id, unpin) });
     const app = express(); app.use(express.json()); app.use(RT.router);
     const srv = await new Promise((res) => { const s0 = app.listen(0, '127.0.0.1', () => res(s0)); });
     // 主开发 r12565 M4: THE PRESS STARTS WHERE A PERSON STARTS — the row built from the keeper's real view of that record, its menu read,
@@ -757,7 +757,7 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
   {
     const accLines = KSRC.split('\n').filter((l) => /acc\(\)\.(call|forwardCdp)\(/.test(l));
     const sites = (KSRC.match(/\bmachine(Call|Forward)\(/g) || []).length - 2;   // the two definitions are not call sites
-    const persons = (KSRC.match(/\{ person: true \}/g) || []).length;   // row B-456e U2: the ONE ask about a held record — the person's press «Use it here» looks at the machine first
+    const persons = (KSRC.match(/\{ person: true, act \}/g) || []).length;   // row B-456e U2: the ONE ask about a held record — the person's press «Use it here» looks at the machine first
     ok(accLines.length === 2 && accLines.every((l) => /return (opts === undefined \? )?acc\(\)\.(call|forwardCdp)\(/.test(l)) && sites === 20 && persons === 1,
       `r12565 M2 (the census): every ask of a paired machine goes through the one road — only its own two lines call the access layer; ${sites} call sites go through it, ONE of them a person's press on a held record`, { accLines: accLines.map((l) => l.trim().slice(0, 120)), sites });
     const roads = async (Mod, name) => {

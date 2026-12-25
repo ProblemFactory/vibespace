@@ -71,7 +71,7 @@ const start = async (acct, home, { Lm = SL, mode = 'terminal', pick = true, data
     p.stdin.on('error', () => { }); p.stdin.end(input != null ? input : undefined);
   });
   const hosts = new Proxy({ get: () => ({ id: hostId, name: 'the box' }), connectedDevice: () => null, findKeeperFor: async (...a) => { runs++; return typeof keeper === 'function' ? keeper(...a) : keeper; }, invalidateDiscovery: () => { }, ...(device ? { deviceBounded: async () => device } : {}), ...extra },
-    { get: (t, k) => (k in t ? t[k] : k === 'sshArgs' ? () => ['u@box'] : k === 'sshEnv' ? () => ({}) : typeof k === 'string' ? async () => null : undefined) });
+    { get: (t, k) => (k in t ? t[k] : k === 'sshArgs' ? () => ['u@box'] : k === 'sshEnv' ? () => ({}) : k === 'held' ? () => false : typeof k === 'string' ? async () => null : undefined) });
   if (!pick) am.setDefault(acct.id, acct.backend);
   const account = nobody ? null : spawnAccount || am.resolveForSpawn(pick ? acct.id : null, acct.backend, { remote: true });
   if (!pick) am.setDefault(null, acct.backend);
@@ -81,7 +81,7 @@ const start = async (acct, home, { Lm = SL, mode = 'terminal', pick = true, data
   const ans = await Lm[mode]({ ctx, execFileAsync, ws: { send: (m) => said.push(JSON.parse(m)), _actBy: by === undefined ? (headless ? null : PRESSER) : by, ...(headless ? { _headless: true } : {}) }, data: { reqId: 7, hostId, ...(pick ? { accountId: acct.id } : {}), ...data }, id: 'sess-1-1', backend: acct.backend, SP: {}, sessionMode: mode, session,
     cwd: '/home/u/p', spawnAccount: account, integrationOn: integration, spawnBrowserPre: '', needsClaudeLoginHelper: false, sweepOpts: sweepOpts || (() => ({ sweep: (rid, q) => { const word = q(rid); if (/^"\$\d+"$/.test(word)) swept.push(rid); return `: ${word}`; } })), runPays, h, shq, rcmd: prog, rargs: words, spawnCmd: prog, spawnArgs: [], spawnEnvPairs: pairs, spawnCwd: '/home/u/p', laid: (f) => { back = f; } });
   const looks = calls.filter((c) => c.look);
-  return { refused: said.find((m) => m.type === 'error') || null, started: !!ans, args: (ans && ans.spawnArgs) || [], line: ans ? String((ans.spawnArgs || []).slice(-1)[0] || '') : '', calls, looks, swept: swept.length, runs, said, back, warned: (session._resumeWarning || {}).text || null, notice: (session._noticeThere || {}).why || null,
+  return { refused: said.find((m) => m.type === 'error') || null, started: !!ans, args: (ans && ans.spawnArgs) || [], line: ans ? String((ans.spawnArgs || []).slice(-1)[0] || '') : '', calls, looks, swept: swept.length, runs, said, back, warned: (session._resumeWarning || {}).text || null, notice: (session._noticeThere || {}).why || null, pressAt: Number(session._agentPressAt) || 0,
     sentLogin: calls.some((c) => (c.prog === 'tar' && c.args.includes(acct.dir)) || (c.script !== null && c.input && c.script.includes('tar -x --keep-newer-files'))) };   // the account's folder packed, or its ship: the chat's own tools go the same way and are no login
 };
 const isHeld = (r, name, who) => !!r.refused && r.refused.code === 'held_login_other' && !r.started && !r.sentLogin && r.refused.reqId === 7

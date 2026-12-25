@@ -2202,7 +2202,7 @@ function wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none = false) {
     // pipe and one network wobble kills the conversation. Surface it.
     if (meta.host && sessionMode === 'chat' && !wrapperMeta.remote) bareRemote = true;
     if (wrapperMeta.remote && wrapperMeta.remote.state && wrapperMeta.remote.state !== 'connected') {
-      restoredRemote = { state: wrapperMeta.remote.state, attempts: wrapperMeta.remote.attempts || 0, at: wrapperMeta.remote.at || Date.now() };
+      restoredRemote = { state: require('./input-road.js').linkStateOf(wrapperMeta.remote.state, wrapperMeta.remote.lastError), attempts: wrapperMeta.remote.attempts || 0, at: wrapperMeta.remote.at || Date.now(), lastError: wrapperMeta.remote.lastError || null };
     }
   } catch {}
 

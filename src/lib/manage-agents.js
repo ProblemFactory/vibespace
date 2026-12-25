@@ -4362,9 +4362,8 @@ export function installManageAgents(App, ctx = {}) {
       // row B-0577: …and two rows of one account which that machine's Hub automation list kept the hub from joining there say that (`foldHeld`, pairs of ids on the host's accounts answer)
       const heldWith = selectedHost && !racct?.error ? (racct?.foldHeld || []).filter((p) => p.includes(a.id)).map((p) => p.find((x) => x !== a.id)) : [];
       const heldNames = heldWith.map((id) => ((accts.accounts || []).find((x) => x.id === id) || {}).name || id).join(', ');
-      const sameTag = heldNames
-        ? ` <span class="acct-linked-hint acct-same-account">${escHtml(t('· the same account as {names}, in two rows: {host}’s Hub automation did not let VibeSpace join them', { names: heldNames, host: hostLabel }))}</span>`
-        : sameNames.length
+      const heldLine = heldNames ? `<span class="acct-key-foreign acct-same-held">${escHtml(t('The same account as {names}, in two rows: {host}’s Hub automation did not let VibeSpace join them', { names: heldNames, host: hostLabel }))}</span>` : '';   // a line of its own, wrapped: the tags below share one line that is cut
+      const sameTag = !heldNames && sameNames.length
         ? ` <span class="acct-linked-hint acct-same-account" title="${escHtml(t('VibeSpace reads these rows as ONE account: their sign-ins say so, so they share one usage reading.'))}">${escHtml(t('· the same account as {names}', { names: sameNames.join(', ') }))}</span>` : '';
       const extrasTag = acctExtrasHtml({ login: loginTag, oat: oatTag, oatWarn: !!oatTag && (a.oatDaysLeft <= 30 || oatForeign(a) || oatIdentityAsk(a)), prov: sameTag + provTag, note: noteTag });
       const isPool = !!a.pooled;
@@ -4416,7 +4415,7 @@ export function installManageAgents(App, ctx = {}) {
       // modal AND panel; real screenshot report). Star stays direct: most-used.
       return `<div class="acct-key-row${isDef ? ' is-default' : ''}${blocked ? ' acct-row-blocked' : ''}" data-id="${escHtml(a.id)}" data-sub="${isSub ? '1' : ''}"${blocked ? ' data-blocked="1"' : ''}${hostSub ? ' data-hostsub="1"' : ''}${linked ? ' data-linked="1"' : ''}${isPool ? ' data-pooled="1"' : ''}>
         <span class="acct-type-icon" title="${iconTitle}">${isPool ? POOL : isSub ? CROWN : KEY}</span>
-        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${ident}${hint}</span>${creditsTag}${isPool ? fallbackRowHtml(a, t, escHtml) : ''}${resetTag ? `<span class="acct-reset-slot">${resetTag}</span>` : ''}</span>${extrasTag}${rowSnap && rowSnap.u && rowSnap.u.windowUnknown ? windowUnknownHtml(rowSnap.u.windowUnknown) : ''}${rowSnap && rowSnap.u ? heldFiveHourHtml(rowSnap.u, (k) => (rosterAccts.find((x) => x && x.id === k) || {}).name) : ''}${rowSnap && rowSnap.u ? markTryHtml(rowSnap.u, a.name, a.id) : ''}</span>
+        <span class="acct-key-main"><span class="acct-key-line"><span class="acct-key-name" title="${escHtml(a.name)}">${escHtml(a.name)}</span><span class="acct-key-tail">${ident}${hint}</span>${creditsTag}${isPool ? fallbackRowHtml(a, t, escHtml) : ''}${resetTag ? `<span class="acct-reset-slot">${resetTag}</span>` : ''}</span>${heldLine}${extrasTag}${rowSnap && rowSnap.u && rowSnap.u.windowUnknown ? windowUnknownHtml(rowSnap.u.windowUnknown) : ''}${rowSnap && rowSnap.u ? heldFiveHourHtml(rowSnap.u, (k) => (rosterAccts.find((x) => x && x.id === k) || {}).name) : ''}${rowSnap && rowSnap.u ? markTryHtml(rowSnap.u, a.name, a.id) : ''}</span>
         <span class="acct-usage-cell"${usageStampAttrs}>${rowSnap ? usageHtml(rowSnap.u, rowSnap.est, probeNote) : isSub && !isPool && usageStamp && usageStamp.src === 'accounts' ? unreadUsageHtml() : ''}</span>
         <span class="acct-key-actions">
           <button class="acct-icon acct-def ${isDef ? 'on' : ''}" title="${isDef ? t('Default for new sessions — click to clear') : t('Set as default for new sessions')}">${isDef ? STAR_F : STAR_O}</button>

@@ -86,7 +86,7 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
     if (!hostKnown(hostId)) throw named('unsupported-host', `${JSON.stringify(hostId)} is not a paired machine on this instance`);
     let dm;
     try { dm = await hosts.deviceBounded(hostId, connectMs, { by }); }
-    catch (e) { throw Object.assign(named('host_unavailable', `${hostId}: ${e && e.message}`), { unanswered: true }); }
+    catch (e) { throw Object.assign(named('host_unavailable', `${hostId}: ${e && e.message}`), { unanswered: true }, refusedByName(e) ? { unasked: true } : {}); }
     if (typeof dm.browserServe !== 'function') throw named('host_needs_daemon', `${hostId}: this machine's agent cannot serve a browser (no daemon, or one that predates browser-serve) — upgrade the agent on it`);
     return dm;
   }
@@ -128,7 +128,7 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
    * that dropped: which one is the caller's question) — said for each, never judged here; nothing is said for one this side ended, nor for
    * one that carried a short question alone (`GET /json…`): a browser closes that one when it has answered.
    */
-  async function forwardCdp(hostId, remotePort, { remoteUrl = null, onBreak = null, onEnded = null } = {}) {
+  async function forwardCdp(hostId, remotePort, { remoteUrl = null, onBreak = null, onEnded = null, by = undefined } = {}) {   // by: whose press opens it (row B-0577); a connection through it later is the hub's
     const rp = Number(remotePort);
     if (!Number.isInteger(rp) || rp < 1 || rp > 65535) throw named('bad-request', `bad CDP port ${JSON.stringify(remotePort)}`);
     if (isLocal(hostId)) return { localPort: rp, url: B.forwardedCdpUrl(remoteUrl || rp, rp), close: () => false, local: true };
@@ -137,9 +137,9 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
     if (have) { have.refs++; if (typeof onBreak === 'function') have.onBreak = onBreak; if (typeof onEnded === 'function') have.ended.add(onEnded); return { localPort: have.localPort, url: B.forwardedCdpUrl(remoteUrl || rp, have.localPort), close: () => closeForward(key) }; }
     // two records starting at once on the same key share ONE listen (the
     // second joins the first's promise instead of minting a second server)
-    if (opening.has(key)) { await opening.get(key); return forwardCdp(hostId, rp, { remoteUrl, onBreak, onEnded }); }
+    if (opening.has(key)) { await opening.get(key); return forwardCdp(hostId, rp, { remoteUrl, onBreak, onEnded, by }); }
     const p = (async () => {
-      await deviceOf(hostId); // fail loud NOW so the caller can say "device offline"
+      await deviceOf(hostId, by); // fail loud NOW so the caller can say "device offline"
       const sockets = new Set(), ended = new Set(typeof onEnded === 'function' ? [onEnded] : []);
       const broke = () => { const f = forwards.get(key); if (f && f.server === server && f.onBreak) { try { f.onBreak(); } catch (err) { log.warn?.(`[browser] cdp forward ${key}: its watcher failed — ${(err && (err.code || err.name)) || 'an error'}`); } } };
       const server = net.createServer({ allowHalfOpen: true }, async (sock) => {

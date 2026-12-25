@@ -73,6 +73,7 @@ const NONWEB_PORTS = new Set([22, 25, 53, 111, 631]);
 // r3009 (B-f276 family, lane bl-machines-a): port-forwards.json under THE STORE-READ LAW (src/store-read-hold.js, one helper for
 // every store of the family) — see the constructor's read
 const HOLD = require('./store-read-hold.js');
+const { refusedByName } = require('./device-acts.js');   // PURE
 const SR = require('./store-read.js');
 const PF_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v);   // { forwards: [...], names?: {...} }
 
@@ -136,6 +137,7 @@ class PortForwardManager {
     // machine-mounts pull-retry lesson, review finding).
     this._published = new Set(); // rec.id with a LIVE relay proxy from THIS process
     this._healRetryAt = new Map(); // rec.id → next attempt ts (5-min backoff)
+    this._notLet = new Set();   // row B-0577: rec.id → that machine's Hub automation held the last way there back
     this._watch = setInterval(() => { this._healSweep().catch(() => {}); this._watchSweep().catch(() => {}); }, 30000);
     if (this._watch.unref) this._watch.unref();
   }
@@ -370,7 +372,7 @@ class PortForwardManager {
       targetHost: r.targetHost || null, // set = a LAN machine reached via this device (jump host)
       localPort: this._live.get(r.id)?.rec?.localPort || null,
       url: this._live.get(r.id)?.rec?.localPort ? `http://127.0.0.1:${this._live.get(r.id).rec.localPort}/` : null,
-      active: this._live.has(r.id), error: r.error || null,
+      active: this._live.has(r.id), error: r.error || null, notLet: this._notLet.has(r.id),
       // protocol: what the backend was DETECTED to speak + the user's override
       // (effective = override || detected) — drives the publish mode + UI chip
       proto: r.protoOverride || r.proto || null,
@@ -728,11 +730,14 @@ class PortForwardManager {
         up.on('error', (e) => { over(); reject(e); });
       });
     } else {
-      await this.hosts.deviceBounded(rec.hostId, 8000, { by }); // remote: fail loud so the UI can say "device offline"
+      // row B-0577: that machine's Hub automation held the way there back: the row says that, as a mounted folder's does (`notLet`), till a way there stands again
+      const met = (e) => { const no = !!e && refusedByName(e); if (no === this._notLet.has(rec.id)) return; if (no) this._notLet.add(rec.id); else this._notLet.delete(rec.id); this._emit(); };
+      const way = async (o) => { try { const dm = await this.hosts.deviceBounded(rec.hostId, 8000, o); met(null); return dm; } catch (e) { met(e); throw e; } };
+      await way({ by }); // remote: fail loud so the UI can say "device offline"
       // resolve the device PER CONNECTION, never capture it: a dial re-dial
       // stop()s the old DeviceManager (review finding, high). Steady-state
       // hosts.device() returns the cached live dm, so this costs nothing.
-      openUpstream = async () => { const dm = await this.hosts.deviceBounded(rec.hostId, 8000); return dm.tcpForward(rec.remotePort, rec.targetHost || undefined, { by: rec.by || BY_FORWARD }); };
+      openUpstream = async () => { const dm = await way(); return dm.tcpForward(rec.remotePort, rec.targetHost || undefined, { by: rec.by || BY_FORWARD }); };
     }
     const sockets = new Set(), unmet = new Map();   // unmet: callers' ports whose connection stands and has not come to this listener yet (`followCaller`) → null, or how its close was said meanwhile
     const server = net.createServer({ allowHalfOpen: true }, async (sock) => {
@@ -789,7 +794,7 @@ class PortForwardManager {
       this._live.delete(id);
     }
     this._published.delete(id);
-    this._healRetryAt.delete(id);
+    this._healRetryAt.delete(id); this._notLet.delete(id);
     this._pubGen.delete(id); this._relayUnanswered.delete(id);   // r3327: the row leaves — its marks with it
     // B-73c4: its public address is still up (the relay's removal not confirmed): the forward is gone, its ROW stays (owed: a Ports row
     // with its reason and «Try again»), retried on the pace; it leaves only on a confirmed removal
@@ -1040,6 +1045,7 @@ class PortForwardManager {
    *  forward at a NEW localPort while the relay proxy kept the stale one). */
   async onMachineLinked(hostId) {
     for (const rec of this._state.forwards) {
+      if (rec.hostId === hostId) this._notLet.delete(rec.id);
       if (rec.hostId !== hostId || this._live.has(rec.id)) continue;
       if (rec.forwardGone || rec.orphan) continue;   // B-73c4: a row that is only an owed removal, never a forward
       try {

@@ -379,6 +379,7 @@ export const LIVE_DOT_WHY = Object.freeze({
   live: 'running (a terminal — its turns are not tracked)',
   waiting: 'waiting for you',
   unreachable: 'host unreachable',
+  held: 'not reached · Hub automation',
   off: 'not running',
 });
 
@@ -391,7 +392,7 @@ export const LIVE_DOT_WHY = Object.freeze({
  *  is `live` — running, its turns not tracked (B-3f5d ④), never "idle". */
 export function liveDotState(fact) {
   if (!fact || fact.live === false) return 'off';
-  if (fact.remoteState) return 'unreachable';
+  if (fact.remoteState) return fact.remoteState === 'agent-held' ? 'held' : 'unreachable';   // row B-0577: held back by that machine's list, no host that is gone
   // B-3f5d ④: a TERMINAL session never publishes a turn (src/server/turn-facts.js turnKnown) — it read "running, idle"
   // whatever it was doing; its dot says it runs and that its turns are not tracked
   if (fact.mode && fact.mode !== 'chat') return 'live';

@@ -62,7 +62,7 @@ function askLinkToken() {
       res.on('data', (d) => { if (b.length < 65536) b += d; });
       res.on('end', () => {
         let j = null; try { j = JSON.parse(b); } catch { }
-        if (res.statusCode === 200 && j && typeof j.token === 'string' && j.token) resolve({ ok: true, token: j.token, hubPub: typeof j.hubPub === 'string' ? j.hubPub : null, reach: j.reach === true });
+        if (res.statusCode === 200 && j && typeof j.token === 'string' && j.token) resolve({ ok: true, token: j.token, hubPub: typeof j.hubPub === 'string' ? j.hubPub : null, reach: j.reach === true, unread: j.unread === true });
         else resolve({ ok: false, status: res.statusCode, code: (j && j.code) || `http-${res.statusCode}`, why: (j && j.error) || `the hub answered ${res.statusCode}` });
       });
     });
@@ -99,10 +99,10 @@ else askLinkToken().then((r) => {
   // own sign-in is 6, which its wrapper counts. A chat's wrapper counts neither: its code stays 5
   const refusedHere = !!cfg.pty && !r.ok && (r.code === 'no-hub' || (r.status >= 400 && r.status < 500));   // by the hub's status, never by the word in its answer (a 5xx names a code too)
   if (!r.ok) { (r.code === 'hub-unreachable' ? waitLog : log)(`no link token (${r.code}): ${r.why}`); process.exit(r.code === 'vault_locked' || r.code === 'link_token_unread' ? 7 : refusedHere ? PTY_EXIT.HUB_REFUSED : 5); }
-  main(r.token, r.hubPub, r.reach);
+  main(r.token, r.hubPub, r.reach, r.unread);
 });
 
-function main(hostToken, hubPub = null, reach = false) {
+function main(hostToken, hubPub = null, reach = false, unread = false) {
 // lane lg-remote-hardening (B-7f0b — design q-042 D3 half b): THIS child holds no hub key. Its hello names the hub's PUBLIC key
 // (the link-token door's answer) with a fresh nonce; a device that pins this hub answers with its own nonce, and the hub's
 // SIGNING DOOR (POST /api/agent/vault/link-sign, this child's session token) signs THE ONE SHAPE over that device's key and
@@ -166,8 +166,9 @@ if (cfg.tcp && cfg.tcp.port) {
     write: (d) => { try { return child.stdin.write(d); } catch { return false; } },
     on: (ev, fn) => {
       if (ev === 'data') child.stdout.on('data', fn);
-      // row B-0577: none runs there, and that machine's Hub automation does not let the hub start one: said as that, for it is no broken link (src/lib/chat-status-bar.js AGENT_HELD)
-      else if (ev === 'close' && reach) child.on('close', (exit) => { if (exit === AGENT_NONE) { log('no device agent runs there now, and that machine\'s Hub automation does not let VibeSpace start one by itself'); process.exit(5); } fn(exit); });
+      // row B-0577: none runs there, and that machine's Hub automation does not let the hub start one: said as that, for it is no broken link (src/server/input-road.js AGENT_HELD). With the hub's own
+      // list of machines unread that no is nobody's: told as what it is, and tried again
+      else if (ev === 'close' && reach) child.on('close', (exit) => { if (exit === AGENT_NONE) { if (unread) log('no device agent runs there now; the hub cannot read its list of machines, so it starts none by itself until it reads'); else log('no device agent runs there now, and that machine\'s Hub automation does not let VibeSpace start one by itself'); process.exit(5); } fn(exit); });
       else if (ev === 'close') { child.on('close', fn); child.stdout.on('close', fn); }
       else if (ev === 'error') child.on('error', fn);
     },

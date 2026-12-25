@@ -1877,7 +1877,7 @@ html:not(.voice-absent) .voice-field-grip > textarea { padding-right: 44px; }
 .sp-owned-job[data-state="failed"], .sp-owned-job[data-state="missed"] { color: var(--red, #f85149); }
 .sp-owned-job[data-state="awaiting-user"] { color: var(--yellow, #e5c07b); }
 .ut-live-dot[data-state="waiting"] { border-color: var(--yellow, #e5c07b); background: transparent; }
-.ut-live-dot[data-state="unreachable"] { border-style: dashed; background: transparent; }
+.ut-live-dot[data-state="unreachable"], .ut-live-dot[data-state="held"] { border-style: dashed; background: transparent; }
 .ut-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* design-user-inbox-reply chunk 4: "Mark all seen", the board chip (the For-you window), the fold's expander (lane foryou-folds: a band's) */
 .ut-seen-all, .ut-read-all {
@@ -9686,7 +9686,7 @@ button.mounts-exit-door.mounts-exit-door-open { border-color: var(--accent); }
   .ut-ep-answer .ut-action-endprop, .ut-act.ut-action-endprop { min-height: 36px; min-width: 72px; }   /* lane login-request-card: the proposal card's buttons — a finger's target (the cure's law 13) */
   .ut-ep-answer { flex-wrap: wrap; }
   /* r600 (3): the exit dialog's own copies of the picker's phone targets are gone — the picker's rules hold them on every surface */
-  .exit-access-actions { position: sticky; bottom: 0; background: var(--bg-dialog); padding-top: 6px; }
+  .exit-access-actions { position: sticky; bottom: -14px; margin-bottom: -14px; padding: 6px 0 14px; background: var(--bg-dialog); }   /* down to the edge of .dialog-body, its 14 px of padding too: what scrolls behind it showed under it */
 }
 /* lane trace-fits (2026-10-01): the live view's own page-size changes fold into ONE dim row (the toggle expands them); the replay keeps a thin tick between steps */
 .browser-live-trace-head { display: flex; align-items: center; gap: 8px; }

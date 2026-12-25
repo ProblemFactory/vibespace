@@ -64,3 +64,81 @@ export function judge(rows, read) {
   for (const s of sites) if (s.word === 'read' && CHANGES.test(s.at)) out.push(`called a look, and it changes something: ${at(s)}`);
   return out;
 }
+
+// ── IN WHOSE NAME EACH WAY TO ANOTHER MACHINE's AGENT IS ASKED FOR (主开发 r17605). A connect is the other half of a start: over SSH it may lay and start the agent there, so
+//    each line of the hub that asks for one says who asks. A line that hands a name on (`by`, `act`, `who`, or a consent) says it by its form: what a person pressed goes under that person's name,
+//    also what the hub has to read there before it. A line that names nobody is asked for in the hub's own, so it is told the list's no; it has a row here, by its file and the
+//    function it stands in, with a word of CONNECT_WORDS. A line without one is red, and so is a row whose line is gone. ──
+export const CONNECT_WORDS = {
+  hub: 'the hub\'s own, or a page\'s that asks by itself: that machine\'s list is asked, and nothing is laid or started past its no',
+  agent: 'an agent\'s own verb, which is nobody\'s press: as the hub\'s',
+  door: 'behind a door of src/routes/desktop-apps.js that opened the machine first, in the name of who pressed (PRESS_DOORS): its row names the door',
+  paired: 'only ever a paired machine, whose own agent dials in: its row names what stands in that file for it',
+  linked: 'a machine that is linked now, never a connect: its row names what stands in that file for it',
+  carries: 'hands on what its caller gives it',
+};
+const DIAL = "transport === 'dial'";
+export const CONNECTS = {
+  'src/codex-session-store.js': { counted: ['linked', 'let dm = null; try { dm = deviceOf(); }'] },
+  'src/ctx-sync.js': { offline: 'hub' },
+  'src/exit-proxy.js': { stop: 'hub' },
+  'src/hosts.js': { _hostShell: ['paired', DIAL], homeDir: ['paired', DIAL], test: ['paired', DIAL], copyIsOfAnother: 'hub', opencodeOp: 'hub', discoverSessions: 'hub' },
+  'src/machine-mounts.js': { _releaseTunnel: 'hub', _healLinked: 'hub', _healthSweep: 'hub' },
+  'src/port-forward.js': { _start: 'carries' },
+  'src/remote-fs.js': { _dev: 'hub' },
+  'src/routes/browser.js': { '/api/agent/browser/providers': 'agent' },
+  'src/server/browser-access.js': { forwardCdp: 'hub' },
+  'src/server/browser-keeper.js': { askAfterSilence: 'hub', remoteOrphans: 'hub', askAfterBreak: 'hub', keptForward: 'hub', adoptRemote: 'hub' },
+  'src/server/conversation-deliver.js': { judgeAway: 'hub' },
+  'src/server/conversation-ops.js': { settleBegun: ['linked', 'D().deviceOf(s.host)'], later: ['linked', 'D().deviceOf(s.host)'] },
+  'src/server/desktop-access.js': { forwardPort: 'hub', readFile: 'hub', displayFacts: 'hub', linkPing: 'hub', handleIfConnected: ['paired', DIAL], probeDesktop: ['door', 'POST /machine-desktop/connect'], openMachineDesktop: ['door', 'POST /machine-desktop/connect'],
+    installPlan: ['door', 'GET /install-plan'], launchRemoteApp: ['door', 'POST /machine-desktop/remoteapp'], installedApps: ['door', 'GET /machine-desktop/apps'], streamFacts: ['door', 'GET /machine-desktop/stream/facts'],
+    streamRung: ['door', 'POST /machine-desktop/stream/start'], streamWindows: ['door', 'GET /machine-desktop/stream/windows'], remoteappFacts: ['door', 'GET /machine-desktop/remoteapp/facts'], trustRemoteApp: ['door', 'POST /machine-desktop/remoteapp/trust'] },
+  'src/server/dial-holds.js': { askStop: ['paired', 'dial'], lookAt: ['paired', 'dial'] },
+  'src/server/left-behind-door.js': { ageOf: 'hub' },
+  'src/server/machine-app.js': { track: ['door', 'POST /machine-app/track'] },
+  'src/spawn/dial.js': { takeBack: ['paired', "id: 'dial'"], deviceHello: ['paired', "id: 'dial'"] },
+  'src/writer-sweep.js': { sweepWriters: 'hub' },
+  'src/ws-handler.js': { endSessionBody: ['paired', DIAL] },
+};
+const ASKS_WAY = /\b(?:deviceBounded|deviceOf)\(|\b(?:hosts|this|hostManager|getHosts\(\))\.device\((?!null\))/;
+const HANDS_ON = /\b(?:machineCall|machineForward|buildsFor|ownerFactsOf|ownerOnMachine|machineBuilds|setBrowserChoice|useHere|quitHuman|releaseAll)\(|\bk\.(?:start|stop)\(/, HANDS_IN = /^src\/(?:routes|server)\/browser(?:-builds)?(?:-keeper)?\.js$/;   // the agent browser's: they hand a press down to a connect
+const NAMED = /[{,]\s*(?:by|act|who|consent)\b\s*(?::|[,})])|\.\.\.\(act \? /, ITS_HEAD = /(?:function (?:deviceOf|machineCall|machineForward|buildsFor|ownerFactsOf|machineBuilds|setBrowserChoice|useHere|quitHuman|releaseAll)\(|^ {2}(?:async )?(?:deviceBounded|device)\()/;
+const HEAD = /^ {0,2}(?:static )?(?:async )?(?:function\*? )?([\w$]+)\s*\([^;]*\)?.*\{|^ {0,2}(?:const|let) ([\w$]+) = (?:async )?(?:\(|function|[\w$]+ =>)/, NO_HEAD = /^(?:if|for|while|switch|catch|return|else)$/;
+/** the lines of `files` that ask for a way → [{ file, line, fn, text, named }] */
+export function connectsOf(files, read) {
+  const out = [];
+  for (const file of files) {
+    if (file === 'src/tailnet-reach.js') continue;   // its deviceOf looks a name up in a list
+    const text = read(file); if (!ASKS_WAY.test(text) && !(HANDS_IN.test(file) && HANDS_ON.test(text))) continue;
+    const lines = text.split('\n');
+    lines.forEach((l, i) => {
+      if (!(ASKS_WAY.test(l) || (HANDS_IN.test(file) && HANDS_ON.test(l))) || /^\s*(?:\/\/|\*|\/\*)/.test(l) || ITS_HEAD.test(l)) return;
+      let fn = null; for (let j = i; j >= 0 && !fn; j--) { const m = HEAD.exec(lines[j]), n = m && (m[1] || m[2]); if (n && !NO_HEAD.test(n)) fn = n; else if (/^router\.|^ {0,2}app\./.test(lines[j])) fn = (/'([^']+)'/.exec(lines[j]) || [])[1] || null; }
+      out.push({ file, line: i + 1, fn, text: l.trim(), named: NAMED.test(l) });
+    });
+  }
+  return out;
+}
+/** the two lists of doors of src/routes/desktop-apps.js against its routes, → [what is wrong] */
+export function judgeDoors(text) {
+  const out = [], quoted = (from, to) => { const i = text.indexOf(from), j = text.indexOf(to, i); return i < 0 || j < 0 ? [] : text.slice(i, j).match(/'(?:GET|POST|PUT|DELETE) \/[^']*'/g).map((x) => x.slice(1, -1)); };
+  const opens = new Set(quoted('const PRESS_DOORS = ', '\n});')), stays = new Set(quoted('const STAYS = ', ']);')), routes = new Set([...text.matchAll(/^router\.(get|post|put|delete)\('\/api\/desktop(\/[^']*)'/gm)].map((m) => `${m[1].toUpperCase()} ${m[2]}`));
+  for (const r of routes) if (opens.has(r) === stays.has(r)) out.push(`${opens.has(r) ? 'in both lists' : 'in neither list'} of doors: ${r}`);
+  for (const d of [...opens, ...stays]) if (!routes.has(d)) out.push(`a door that is no route: ${d}`);
+  return { out, opens, stays };
+}
+/** → [what is wrong, a line each] */
+export function judgeConnects(files, read) {
+  const { out, opens } = judgeDoors(read('src/routes/desktop-apps.js')), sites = connectsOf(files, read), used = new Set();
+  for (const s of sites) {
+    if (s.named) continue;
+    const row = (CONNECTS[s.file] || {})[s.fn], [word, proof] = Array.isArray(row) ? row : [row];
+    if (!Object.prototype.hasOwnProperty.call(CONNECT_WORDS, String(word))) { out.push(`nobody is named, and it has no word: ${s.file}:${s.line} (${s.fn}) «${s.text.slice(0, 90)}»`); continue; }
+    used.add(`${s.file} ${s.fn}`);
+    if (word === 'door' && !opens.has(proof)) out.push(`its door opens nothing: ${s.file} ${s.fn} «${proof}»`);
+    if ((word === 'paired' || word === 'linked') && !(proof && read(s.file).includes(proof))) out.push(`nothing stands for its word: ${s.file} ${s.fn}`);
+  }
+  for (const [file, fns] of Object.entries(CONNECTS)) for (const fn of Object.keys(fns)) if (!used.has(`${file} ${fn}`)) out.push(`a row without its line: ${file} ${fn}`);
+  return out;
+}

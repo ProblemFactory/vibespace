@@ -485,8 +485,11 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       rchip.innerHTML = `<span class="chip-icon">${UI_ICONS.alert || ''}</span><span class="chip-text">${escHtml(tr('its record could not be read'))}</span>`;
       rchip.dataset.tip = tr('This conversation keeps running, but its record could not be read when VibeSpace started, so it is not opened here. It opens after the next start once its record reads. Stop ends it.');
     } else {
-      rchip.innerHTML = `<span class="chip-icon">⟳</span><span class="chip-text">${escHtml(tr('host unreachable'))}</span>`;
-      rchip.dataset.tip = tr('The machine this session runs on is unreachable — the connection retries automatically; messages you send are queued and delivered when it returns.');
+      // row B-0577: `agent-held` = that machine's Hub automation list holds its agent's start back: no dropped link, and a message starts it (the chat's chip says the same: src/lib/chat-status-bar.js)
+      const held = s.remoteState === 'agent-held';
+      rchip.innerHTML = `<span class="chip-icon">${held ? UI_ICONS.alert || '' : '⟳'}</span><span class="chip-text">${escHtml(held ? tr('not reached · Hub automation') : tr('host unreachable'))}</span>`;
+      rchip.dataset.tip = held ? tr('This conversation is not reached: VibeSpace’s agent does not run on that machine now, and the machine’s Hub automation does not let VibeSpace start it by itself. A message you send in this conversation starts it.')
+        : tr('The machine this session runs on is unreachable — the connection retries automatically; messages you send are queued and delivered when it returns.');
     }
     stateChip.after(rchip);
   }

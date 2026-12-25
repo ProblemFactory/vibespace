@@ -221,6 +221,9 @@
 .chat-status-bar > .chat-status-readsoff.chat-status-readsoff[data-chip] { flex: 0 0 auto; max-width: 100%; overflow: visible; }
 .chat-status-bar.chat-status-two-rows > .chat-status-readsoff.chat-status-readsoff[data-chip] { flex: 1 1 100%; justify-content: flex-start; }
 .chat-status-bar > .chat-status-readsoff.chat-status-readsoff[data-chip] > span.chat-status-words { white-space: normal; overflow: visible; text-overflow: clip; min-width: 0; flex: 0 1 auto; }
+/* row B-0577: WHY A CONVERSATION IS NOT REACHED (its machine's list holds the agent back) is read whole too: it never gives way, and on the TWO rows it stands on a row of its own (chat-status-bar.js _arranged) */
+.chat-status-bar > .chat-status-agent-held.chat-status-agent-held[data-chip] { flex: 0 0 auto; max-width: 100%; overflow: visible; }
+.chat-status-bar > .chat-status-agent-held.chat-status-agent-held[data-chip] > span.chat-status-words { white-space: normal; overflow: visible; text-overflow: clip; min-width: 0; flex: 0 1 auto; }
 /* a dim chip on the strip takes no extra margin (.chat-status-dim's 1 px is for dim words inside a line — on the strip it read as
    a 9 px gap; below the short forms' push to the row's end, which outranks it) */
 .chat-status-bar > .chat-status-dim[data-chip] { margin-left: 0; }

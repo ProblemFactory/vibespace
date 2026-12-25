@@ -52,6 +52,7 @@ process.on('exit', () => { for (const s of HELLO_FOLDS.values()) for (const f of
 /** lane hub-act-ask: the ask's facts an act's audit line carries (`ask`, `answeredBy`) — none when nothing was asked. */
 const askFacts = (g) => (g && g.ask ? { ask: g.ask, ...(g.answeredBy ? { answeredBy: g.answeredBy } : {}) } : {});
 const BY_UPGRADE = 'system:device-upgrade'; // the hub's version-drift rule pushes a new agent (no person, no agent asked)
+const HELD_LOOK_MS = 5000;   // the machines list asks each time it is drawn; what this hub has to send that machine is read from disk once in this long
 const BY_UNIT_CURE = 'system:unit-cure'; // B-43ba road (i): the hub reads (and cures) a paired machine's unit before that update
 // THE UPDATE's BOUNDS (device-update unit 1, 主开发 r14718 / r14724): a push is judged by its PROGRESS, never by one wall clock over
 // the transfer and the landing together (the release's single 30 s timer ended a push that was still moving — the hub's own held loop
@@ -343,7 +344,8 @@ class DeviceManager {
    *  manifest beside it (data/bin/vibespace-agentd.manifest.json — written by the build only when the bytes ARE the signed
    *  release, scripts/agentd-release.mjs) names these exact bytes and this version; else `{signed: false, code:
    *  'unsigned-local-build', why}`. Cached by the bundle's and the manifest's mtime+size (the digest reads 5 MB). */
-  _releaseState(bytes = null) {
+  _releaseState(bytes = null, { kept = false } = {}) {
+    if (kept) return this._releaseCache ? this._releaseCache.v : { signed: false, code: 'unsigned-local-build', why: 'not looked at yet' };   // as a hello left it: never a digest on this road
     const mf = this._bundlePath ? this._bundlePath.replace(/\.js$/, '') + '.manifest.json' : null;
     try {
       const st = fs.statSync(this._bundlePath);
@@ -590,12 +592,17 @@ class DeviceManager {
   /** row B-0577: an older agent runs there, this hub WOULD push it its update now, and that machine's Hub automation list alone holds it back: what the machine's row says, with the press beside it. Every
    *  other thing that keeps an update back (no newer build, not the signed release, the machine's own allow list, a refused signature, a version given up) has words of its own */
   _updateHeldByList() {
-    const info = this._conn && this._conn.info, from = info && info.daemonVersion;
-    if (!from || !this._bundlePath || !fs.existsSync(this._bundlePath)) return false;
+    const info = this._conn && this._conn.info, from = info && info.daemonVersion; if (!from) return false;
+    // the list of machines asks this of every machine, for every page: what the files say is kept some seconds, the list's own word is asked each time
+    const at = Date.now(), was = this._heldLook, to = (was && was.info === info && Math.abs(at - was.at) < HELD_LOOK_MS ? was : (this._heldLook = { info, at, to: this._updateDueTo(info, from) })).to;
+    const v = to ? this._upgradeVerdict(to, from) : null; return !!v && v.verdict !== 'allow';
+  }
+  /** …the version this hub would push there now, by its files alone, or null */
+  _updateDueTo(info, from) {
+    if (!this._bundlePath || !fs.existsSync(this._bundlePath)) return null;
     const to = this._expectedVersion(), led = this._ledgerRead(to);
-    if (from === to || SIG.compareVersions(to, from) < 0 || SIG.REFUSALS.includes(led.code) || !this._tryDue(led)) return false;
-    if (!(this._transport.kind === 'local' || this._releaseState().signed) || !DP.allows(DP.reportOf(info.policy), 'upgrade')) return false;
-    const v = this._upgradeVerdict(to, from); return !!v && v.verdict !== 'allow';
+    if (from === to || SIG.compareVersions(to, from) < 0 || SIG.REFUSALS.includes(led.code) || !this._tryDue(led)) return null;
+    return (this._transport.kind === 'local' || this._releaseState(null, { kept: true }).signed) && DP.allows(DP.reportOf(info.policy), 'upgrade') ? to : null;
   }
   /** device-update unit 3 (主开发 r14890): THE OWNER's PRESS — ONE try now of this machine's agent update over its OPEN link, by a
    *  mark's own road (the hold, the hello's ceiling, the drop and the dial that follows). Refused BEFORE anything is sent, by a closed

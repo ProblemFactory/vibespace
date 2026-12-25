@@ -105,7 +105,7 @@ function userGate(req, res) {
  *  /api/desktop, src/routes/desktop-apps.js), for the steps below hand no name on. Nothing is done where the machine is linked, or where nobody pressed */
 router.use('/api/apps', (req, res, next) => {
   const by = pressOfReq(req), open = ctx && ctx.access && ctx.access.openFor;
-  if (!by || typeof open !== 'function' || !(req.method === 'POST' || req.path === '/search')) return next();
+  if (!by || typeof open !== 'function' || !(req.method === 'POST' ? !/^\/helpers\b|\/reject\/?$/.test(req.path) : req.path === '/search')) return next();   // those two write this hub's own record alone
   const b = req.body || {}, id = b.proposalId || (/^\/proposals\/([^/]+)\/approve$/.exec(req.path) || [])[1];
   let h = ''; try { h = String((id ? (ctx.engine.get(String(id)) || {}).host : req.method === 'POST' ? b.host : req.query.host) || ''); } catch { }
   if (LOCAL.has(h) || !HOST_RE.test(h)) return next();

@@ -126,8 +126,9 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
    * (it was asked and allowed) | {ok: false, code, error, ask, answeredBy?} (refused — never sent).
    * `wait: false` (row B-0577): a background act whose caller cannot wait for an answer (a connect is bounded at 6 s, an ask at 60). It is refused at once and its
    * standing notice is filed all the same, and no act of a held one's is joined; an answer goes to that subject's next act.
+   * `tells` (row B-0577): nothing starts behind this one, it only tells that something waits: an Allow once that stands is left for the act it was given for.
    */
-  function check(hostId, payload, { consent = false, wait = true } = {}) {
+  function check(hostId, payload, { consent = false, wait = true, tells = false } = {}) {
     const v = verdict(hostId, payload, { consent });
     if (v.verdict === 'allow') {
       // r2: the subject's act is allowed by a road of its own (the machine's list, the setting, consent) — its standing item ends
@@ -138,6 +139,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
     // lane ledger-dedup-law F3: a BACKGROUND subject on an asking machine × kind is its ONE standing item — no card per act
     if (userTodos && P.background(P.byKindOf(payload && payload.by)) && (v.verdict === 'ask' || v.reason === 'quiet')) {
       const st = standing.get(v.dk) || storedSubject(v.dk); // r5: no entry ⇒ the store's decision for this subject, if any
+      if (st && st.state === 'once' && tells) return Promise.resolve(null);
       if (st && st.state === 'once') { standing.delete(v.dk); log(`${st.hostId}: ${payload.by}'s ${st.kind} act goes — the user allowed it once`); return Promise.resolve({ ok: true, ask: 'allowed', ...(st.answeredBy ? { answeredBy: st.answeredBy } : {}) }); }
       if (st && (!v.join || !wait)) { bump(st, payload); return Promise.resolve(st.state === 'denied' ? refusal('hub_act_denied', { ...v, reason: '' }, hostId, { ask: 'denied' }) : refusal('ask_standing', v, hostId, { ask: 'standing' })); }
     }
@@ -535,11 +537,11 @@ function wire({ hosts, userTodos, exitProxy, settingOf, activeSessions, env = pr
  * What was asked is one line of that machine's Activity, a repeat of the same refusal none. The two acts that never ask are named in scripts/ssh-starts-census.mjs
  */
 const sshSaid = new WeakMap();   // the machines' store → machine, kind and asker → the refusal last said of it
-async function askFirst(hosts, hostId, payload, { consent = false, wait = true } = {}) {
+async function askFirst(hosts, hostId, payload, { consent = false, wait = true, tells = false } = {}) {
   const asker = hosts && hosts.hubActs;
   if (!asker || typeof asker.check !== 'function') return null;
   let g = null;
-  try { g = await asker.check(hostId, payload, { consent, wait }); }
+  try { g = await asker.check(hostId, payload, { consent, wait, ...(tells ? { tells } : {}) }); }
   catch (e) { g = { ok: false, code: 'hub_act_denied', error: `this act could not be judged (${String((e && e.code) || 'no code')}) — nothing was done`, ask: 'error' }; }
   let said = sshSaid.get(hosts); if (!said) sshSaid.set(hosts, said = new Map());
   const k = P.subjectKey(hostId, P.kindOf(DA.keyOf(payload)), payload.by), was = said.get(k) || null;
@@ -570,8 +572,10 @@ function actGoes(hosts, hostId, payload, { consent = false } = {}) {
   const asker = hosts && hosts.hubActs; if (!asker || typeof asker.verdict !== 'function') return true;
   try { return asker.verdict(hostId, payload, { consent }).verdict === 'allow'; } catch { return false; }
 }
+/** is the list of machines itself unread now (src/hosts.js held)? Then no machine's list is known, and none is taken for Always, nor told as a no */
+const machinesUnread = (hosts) => { try { return !!(hosts && typeof hosts.held === 'function' && hosts.held()); } catch { return false; } };
 /** may the hub lay and start the agent there now */
-const agentGoes = (hosts, hostId, who = {}) => actGoes(hosts, hostId, agentAct(''), { consent: pressedBy(who) });
+const agentGoes = (hosts, hostId, who = {}) => (pressedBy(who) || !machinesUnread(hosts)) && actGoes(hosts, hostId, agentAct(''), { consent: pressedBy(who) });
 const NO_AGENT_MS = 60e3;   // a machine just seen without one is not looked at again by the hub itself this long
 const noAgent = new WeakMap();   // the machines' store → machine → { at, seen }
 async function agentWay(hosts, hostId, { by = null, consent = false, ensure, version = '', now = Date.now } = {}) {
@@ -595,7 +599,8 @@ async function agentWay(hosts, hostId, { by = null, consent = false, ensure, ver
 /** the same no for a link that was held up and finds no agent there any more, or one that does not take this VibeSpace (`strange`: its key or its language is another), src/hosts.js: said at once, its ask filed beside it */
 function agentGone(hosts, hostId, version, { strange = false } = {}) {
   noAgent.get(hosts)?.delete(hostId);
-  askFirst(hosts, hostId, agentAct(version, strange ? P.SAYS.layAgent : P.SAYS.startAgent), { wait: false }).catch(() => { });
+  if (machinesUnread(hosts)) return Object.assign(new Error('no device agent runs there now, and the list of machines cannot be read, so VibeSpace starts none by itself until it reads'), { code: 'hosts-unread' });
+  askFirst(hosts, hostId, agentAct(version, strange ? P.SAYS.layAgent : P.SAYS.startAgent), { wait: false, tells: true }).catch(() => { });
   let never = false; try { never = hosts.hubActs.policyFor(hostId).policy === 'nobody'; } catch { }
   const what = strange ? ['the device agent there does not take this VibeSpace any more (its key or its language is another)', 'lay this one there'] : ['no device agent runs there now', 'start one'];
   return Object.assign(new Error(`${what[0]}, and that machine's Hub automation list ${never ? `does not let VibeSpace ${what[1]}` : 'asks first'} — nothing was done`), never ? { code: 'hub_act_denied', ask: 'never' } : { code: 'ask_standing', ask: 'standing' });
@@ -620,4 +625,4 @@ function heldThere(hosts, hostId) {
   return out.length ? out : null;
 }
 
-module.exports = { create, wire, askFirst, actGoes, agentWay, agentGoes, agentGone, agentStands, moved, heldThere, ACTION_TYPE, STANDING_TYPE, INBOX_KEY, STANDING_WRITE_MS, STANDING_REMIND_MS, STANDING_SILENT_MS, STANDING_SWEEP_MS, standingIdOf };
+module.exports = { create, wire, askFirst, actGoes, agentWay, agentGoes, machinesUnread, agentGone, agentStands, moved, heldThere, ACTION_TYPE, STANDING_TYPE, INBOX_KEY, STANDING_WRITE_MS, STANDING_REMIND_MS, STANDING_SILENT_MS, STANDING_SWEEP_MS, standingIdOf };

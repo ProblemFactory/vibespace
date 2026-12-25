@@ -253,11 +253,34 @@ const ID_RE = /^[A-Za-z0-9._-]{1,80}$/;
  *  held (no agent verb runs while they are, so no agent holds it now; the person's act never waited on them) */
 const leaseAfterAct = (engine, id) => { try { return engine.leaseOf(id); } catch (e) { if (e && e.code === 'window_leases_unread') return null; throw e; } };
 
-/** row B-0577: a press for a machine reached by SSH may have to lay or start the device agent there first. Most doors below hand no name on, so the machine they name is opened here, in the name of
- *  who pressed; nothing is done where that machine is linked, or where nobody pressed */
+/** row B-0577: a press for a machine reached by SSH may have to lay or start the device agent there first. Most doors below hand no name on, so the machine is opened here, in the name of who
+ *  pressed; nothing is done where that machine is linked, or where nobody pressed. ONLY FOR A DOOR THAT GOES TO THE MACHINE BECAUSE SOMEBODY PRESSED IT: `host` = the request names the machine
+ *  (`unless` = this form of it is answered without going there), `app` = it names an app, whose record names its machine. EVERY OTHER DOOR IS IN `STAYS`, AND OPENS NOTHING: what this hub answers from
+ *  its own records, a menu that is only drawn, the list of machines, what an open window reads or sends over the link it was opened on. A door in neither list is red (scripts/ssh-starts-census.mjs) */
+const PRESS_DOORS = Object.freeze({
+  host: ['GET /apps', 'POST /apps', 'GET /apps/adopt-prefill', 'POST /apps/adopt', 'POST /apps/:id/remove', 'POST /apps/:id/forget', 'GET /install-plan', 'POST /install-xpra', 'POST /install', 'GET /open-with',
+    'POST /machine-desktop/connect', 'POST /machine-desktop/run', 'POST /machine-desktop/remoteapp', 'GET /machine-desktop/remoteapp/facts', 'POST /machine-desktop/remoteapp/trust', 'POST /machine-app/track',
+    'GET /machine-desktop/mic', 'POST /machine-desktop/mic/default', 'POST /machine-desktop/stream/start', 'GET /machine-desktop/stream/windows', 'POST /machine-desktop/stream/restore',
+    'GET /machine-desktop/stream/facts', 'POST /machine-desktop/settings-open', 'GET /machine-desktop/apps'],
+  unless: { 'GET /apps': (q) => q.records === '1', 'GET /open-with': (q) => q.peek === '1', 'GET /machine-desktop/stream/facts': (q) => !q.machine },
+  app: ['POST /apps/:id/stop', 'POST /apps/:id/close-asked', 'POST /apps/:id/keep-alive', 'POST /apps/:id/pin', 'POST /apps/:id/relaunch', 'POST /apps/:id/fill/press'],
+});
+const STAYS = Object.freeze(['GET /machines', 'GET /apps/:id', 'GET /apps/:id/windows', 'GET /apps/:id/lease', 'POST /apps/:id/takeover', 'POST /apps/:id/handback', 'GET /apps/:id/secrets', 'POST /apps/:id/secrets/forget',
+  'GET /apps/:id/browser-seat', 'POST /apps/:id/browser-seat', 'GET /apps/:id/viewers', 'POST /apps/:id/viewers/takeover', 'GET /apps/:id/notifications', 'POST /apps/:id/notifications/seen',
+  'GET /apps/:id/fill', 'POST /apps/:id/fill/rows', 'POST /apps/:id/fill/done', 'GET /apps/:id/reach', 'POST /apps/:id/reach', 'DELETE /apps/:id/reach', 'PUT /apps/:id/reach/except', 'PUT /apps/:id/reach/only',
+  'PUT /apps/:id/reach/mode', 'POST /apps/:id/reach/request', 'GET /machine-desktop/remoteapp/setup', 'POST /machine-desktop/remoteapp/setup', 'GET /machine-desktop/signins', 'POST /machine-desktop/signin',
+  'POST /machine-desktop/signin/forget', 'GET /machine-app/watch', 'POST /machine-app/on-top', 'POST /machine-app/untrack', 'POST /machine-desktop/stream/answer', 'POST /machine-desktop/stream/candidate',
+  'POST /machine-desktop/stream/sound', 'POST /machine-desktop/stream/restart', 'GET /machine-desktop/stream/watch', 'POST /machine-desktop/stream/stop', 'POST /machine-desktop/handover', 'POST /machine-desktop/handover/pause',
+  'POST /machine-desktop/handover/resume', 'POST /machine-desktop/handover/revoke', 'POST /machine-desktop/handover/still', 'GET /machine-desktop/displays', 'GET /machine-desktop/link', 'GET /machine-desktop/last-close']);
+/** the machine a request under /api/desktop is a press for, '' = none */
+function pressedMachine(req) {
+  const door = `${req.method} ${String(req.path).replace(/\/+$/, '').replace(/^\/apps\/[^/]+\//, '/apps/:id/')}`;
+  if (PRESS_DOORS.app.includes(door)) { const r = ctx.keeper && ctx.keeper.get(String(req.path).split('/')[2]); return (r && r.hostId) || ''; }
+  return PRESS_DOORS.host.includes(door) && !(PRESS_DOORS.unless[door] && PRESS_DOORS.unless[door](req.query || {})) ? hostOf(req) : '';
+}
 router.use('/api/desktop', (req, res, next) => {
-  const h = hostOf(req);
-  if (LOCAL.has(h) || !HOST_RE.test(h) || !ctx || !ctx.access || typeof ctx.access.openFor !== 'function') return next();
+  let h = ''; try { h = ctx && ctx.access && typeof ctx.access.openFor === 'function' ? String(pressedMachine(req)) : ''; } catch { }   // its route says what is wrong with it
+  if (LOCAL.has(h) || !HOST_RE.test(h)) return next();
   ctx.access.openFor(h, actByOfReq(req)).then(() => next(), () => next());
 });
 router.get('/api/desktop/apps', async (req, res) => {

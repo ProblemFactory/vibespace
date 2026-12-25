@@ -541,7 +541,7 @@ function msgText(m, agentName) {
   if (m.who === 'turn') return dim(`  — ${t}`);
   return dim(`  (${t})`);
 }
-const HELD_WORDS = { 'vault-locked': 'the hub\'s vault is locked and the session waits for it — Unlock… at the top of the hub\'s page (For you names what is waiting on it)' };
+const HELD_WORDS = { 'vault-locked': 'the hub\'s vault is locked and the session waits for it — Unlock… at the top of the hub\'s page (For you names what is waiting on it)', 'host-agent-held': 'VibeSpace\'s agent does not run on its machine, and that machine\'s Hub automation holds its start back — a message sent on the hub\'s page starts it' };
 
 /** The wrapper's buffer, FOLLOWED in a child (a stalled mount holds the child, never this process): each record new since
  *  the baseline as it lands, plus a pulse every tick. ROUND 4 — A FOLLOWER KEYS ON RECORD IDENTITY, NEVER ON A TEXT

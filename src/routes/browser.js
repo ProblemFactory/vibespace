@@ -639,7 +639,7 @@ router.get('/api/browser/profiles/:id/owner', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (typeof k.ownerOnMachine !== 'function') return res.status(503).json({ error: 'this keeper cannot ask whose a profile is', code: 'unavailable' });
-  try { res.json({ owner: await k.ownerOnMachine(req.params.id) }); } catch (e) { fail(res, e); }
+  try { res.json({ owner: await k.ownerOnMachine(req.params.id, { act: pressOfReq(req) }) }); } catch (e) { fail(res, e); }
 });
 router.post('/api/browser/profiles/:id/use-here', async (req, res) => {
   if (refuseHost(req, res)) return;
@@ -713,7 +713,7 @@ router.post('/api/browser/profiles', async (req, res) => {
     const B0 = require('../browser-builds.js');
     const ch = B0.normalizeBrowserChoice(input.browser);
     const remoteHost = input.host && input.host !== 'local' ? String(input.host) : null;
-    const builds = ch && ch.kind === 'build' && remoteHost && typeof k.buildsFor === 'function' ? await k.buildsFor(remoteHost) : null;
+    const builds = ch && ch.kind === 'build' && remoteHost && typeof k.buildsFor === 'function' ? await k.buildsFor(remoteHost, { act: pressOfReq(req) }) : null;
     // lane engine-plugin: a browser ENGINE's probe is asked here (I/O) and handed to the create as a FACT, like a paired machine's list
     const engine = ch && ch.kind === 'plugin' && typeof k.engineFactOf === 'function' ? await k.engineFactOf(ch.id, { host: remoteHost }) : null;
     // owner ruling A: a named profile is usable by ALL of the owner's conversations by default (the dialog / the row's
@@ -794,7 +794,7 @@ router.post('/api/browser/profiles/:id/stop', async (req, res) => {
   // BROWSE YOURSELF verify r2 (KILL CLASS): while the USER browses it, only HIS Stop (the panel row, his cookie) ends it — an
   // agent's session / job token on this cookie route (an auth-off instance answers it) is refused like on his own routes
   if (typeof k.humanOf === 'function' && k.humanOf(req.params.id) && refuseAgentBearer(req, res)) return;
-  try { res.json({ browser: browserFor(req, await k.stop(req.params.id, { why: 'user' })) }); } catch (e) { fail(res, e); }
+  try { res.json({ browser: browserFor(req, await k.stop(req.params.id, { why: 'user', act: pressOfReq(req) })) }); } catch (e) { fail(res, e); }
 });
 // B-5f2e (r5723 MUST 1 — the person's Stop): the person's Clear on the live view's line of a frame's sign-in — what was typed in the
 // frame wiped, the fill ended. The person's act alone: an agent's token is refused by name
@@ -896,7 +896,7 @@ router.post('/api/browser/browse/:key/quit', async (req, res) => {
   if (refuseAgentBearer(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
   const key = humanKeyOr400(req, res); if (!key) return;
-  try { const r = await k.quitHuman(key); res.json({ ok: true, stopped: !!r.stopped, conversations: r.conversations.length, browser: browserFor(req, r.browser) || null }); } catch (e) { fail(res, e); }
+  try { const r = await k.quitHuman(key, { act: pressOfReq(req) }); res.json({ ok: true, stopped: !!r.stopped, conversations: r.conversations.length, browser: browserFor(req, r.browser) || null }); } catch (e) { fail(res, e); }
 });
 /** verify r2 (r1's held #3, lane browser-stuck): a Restart is the USER's act (keepers report, never kill a used session) —
  *  an agent's own session / job token is refused BY NAME on the two human Restart routes through THE guard above
@@ -919,7 +919,7 @@ router.post('/api/browser/profiles/:id/restart', async (req, res) => {
     let cold = false;
     // lane browser-unresponsive: this computer's browser restarts through THE recovery (holders told, the For-you item resolved)
     if (!remote && typeof k.restartProfile === 'function') return res.json({ browser: await k.restartProfile(req.params.id, { by: 'user' }) });
-    try { await k.stop(req.params.id, { why: 'user' }); } catch (e) { if (!(remote && e && e.code === 'not-found')) throw e; cold = true; }
+    try { await k.stop(req.params.id, { why: 'user', act: pressOfReq(req) }); } catch (e) { if (!(remote && e && e.code === 'not-found')) throw e; cold = true; }
     const browser = await k.start(req.params.id, { why: cold ? 'started by the user' : 'restarted by the user (the page was not responding)', act: pressOfReq(req) });
     res.json(remote ? { browser, cold } : { browser });
   } catch (e) { fail(res, e); }
@@ -934,14 +934,14 @@ router.get('/api/browser/builds', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const h = hostOf(req);
   if (typeof k.machineBuilds !== 'function') return res.status(503).json({ error: 'this keeper cannot list Chrome builds', code: 'unavailable' });
-  try { res.json(await k.machineBuilds(LOCAL.has(h) ? null : h, namedTo(req))); } catch (e) { fail(res, e); }
+  try { res.json(await k.machineBuilds(LOCAL.has(h) ? null : h, { ...namedTo(req), act: pressOfReq(req) })); } catch (e) { fail(res, e); }
 });
 router.get('/api/browser/profiles/:id/builds', async (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (typeof k.buildsView !== 'function') return res.status(503).json({ error: 'this keeper cannot choose a Chrome build', code: 'unavailable' });
-  try { res.json(await k.buildsView(req.params.id, namedTo(req))); } catch (e) { fail(res, e); }
+  try { res.json(await k.buildsView(req.params.id, { ...namedTo(req), act: pressOfReq(req) })); } catch (e) { fail(res, e); }
 });
 router.post('/api/browser/profiles/:id/build', async (req, res) => {
   if (refuseHost(req, res)) return;
@@ -1273,7 +1273,7 @@ router.post('/api/browser/session/:sessionId/stop', async (req, res) => {
     // page (reproduced: this route stopped the browser under his window, naming nobody); only Quit in his own window or the
     // panel row's Stop end it, both naming him. Refused by name, like `shared`
     if (row.profileId && typeof k.humanOf === 'function' && k.humanOf(row.profileId)) return res.status(409).json({ error: require('../browser-human.js').humanRefusalText('browsing_yourself', { label: row.label, act: 'stop' }), code: 'browsing_yourself' });
-    res.json({ ref, browser: browserFor(req, await k.stop(row.profileId, { why: 'user' })) });
+    res.json({ ref, browser: browserFor(req, await k.stop(row.profileId, { why: 'user', act: pressOfReq(req) })) });
   } catch (e) { fail(res, e); }
 });
 /** lane browser-stuck (the brief's step 4): the user's RESTART of a page that does not respond (the live view's banner, the
@@ -1299,7 +1299,7 @@ router.post('/api/browser/session/:sessionId/restart', async (req, res) => {
     // the .197 integration (browse-yourself × browser-stuck): never a stop under HIS page (the Stop route's own rule)
     if (typeof k.humanOf === 'function' && k.humanOf(row.profileId)) return res.status(409).json({ error: require('../browser-human.js').humanRefusalText('browsing_yourself', { label: row.label, act: 'restart' }), code: 'browsing_yourself' });
     const p = k.profile(row.profileId);
-    await k.stop(row.profileId, { why: 'user' });
+    await k.stop(row.profileId, { why: 'user', act: pressOfReq(req) });
     let browser = null;
     if (p && !p.ephemeral) browser = await k.start(row.profileId, { why: 'restarted by the user (the page was not responding)', act: pressOfReq(req) });
     res.json({ ref, restarted: !!browser, browser, note: browser ? 'started again — its tabs open fresh; a login in the profile stays' : 'stopped — the agent\'s next browser command starts it fresh' });
@@ -1654,11 +1654,11 @@ async function attachPin(k, f, v, verb = null) {
 }
 /** Owner ruling A (6): Delete… releases the profile first — every conversation's lease detached BY THE USER (each live
  *  one hears it on its next message: layer ②'s zero-billed notice) and its browser stopped. */
-async function releaseProfile(profileId) {
+async function releaseProfile(profileId, { act = null } = {}) {
   const k = ctx && ctx.keeper;
   if (!k || typeof k.releaseAll !== 'function') return { detached: [], stopped: false };
   const p = k.profile(profileId);
-  const r = await k.releaseAll(profileId);
+  const r = await k.releaseAll(profileId, { act });
   for (const d of r.detached) {
     const s = d.sessionId ? ctx.activeSessions?.get?.(d.sessionId) : null;
     if (!s) continue;

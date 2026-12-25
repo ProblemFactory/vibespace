@@ -2560,6 +2560,7 @@ class ChatView {
     // Carries-the-key guards, and `null` is a real value here: "this session
     // has never reported one" — the chip stays off rather than claiming idle.
     if ('turnState' in meta) this._statusBar?.setTurnState?.(meta.turnState || null);
+    if ('remoteState' in meta) this._statusBar?.setRemoteState?.(meta.remoteState || null);   // row B-0577: the way to its machine as it stands: a window opened while it is down says so at once, not at the next word of it
     if ('turnState' in meta) this._noteTurnState(meta.turnState || null);
     if ('inProgressTools' in meta) this._onToolsInProgress(meta.inProgressTools || []);
     if ('backgroundTasks' in meta && Array.isArray(meta.backgroundTasks)) this._statusBar?.setBackgroundTasks?.(meta.backgroundTasks); // the harness's level set (design-unknown-records); absent/null = never published, the card-derived set stands

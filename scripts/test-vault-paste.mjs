@@ -145,6 +145,7 @@ const STAND_INS = {
   who: (req) => Auth.signInHandle(req),   // the real one (src/auth.js — the cookie's handle)
   runOf: () => null, grantLive: () => true, subjects: () => ({ sessions: [], groups: [] }),   // no live run, every grant live, no subjects
   agentGoesFor: () => true,   // row B-0577: no world session's machine holds the hub back
+  machinesUnread: () => false,   // …and the list of machines reads
   linkTokenFor: () => 'link-token-stand-in',   // a function, as the hub's (a road gated on it mounts); no world session has a link
   linkSignFor: () => ({ sigH: 'link-sign-stand-in' }), hubPubFor: () => null,   // lane lg-remote-hardening: the attach child's hub signature (no world session has a link)
   onVaultWait: () => {}, auditLink: () => {},

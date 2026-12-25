@@ -473,7 +473,7 @@ router.post('/api/browser/profiles/:id/forget', async (req, res) => {
     // 主开发 r11585 (c): the set-aside renames the folder — a living holder of it is read FIRST, before any lease is released or pin cleared
     { const fd = ctx.keeper && typeof ctx.keeper.folderDoor === 'function' ? ctx.keeper.folderDoor(req.params.id) : { ok: true }; if (!fd.ok) return res.status(STATUS[fd.code] || 409).json({ error: fd.error, code: fd.code, ...(fd.endable ? { endable: true } : {}) }); }
     { const dc = ctx.keeper && typeof ctx.keeper.deleteChanged === 'function' ? ctx.keeper.deleteChanged(req.params.id, keeps) : null; if (dc) return res.status(409).json(dc); }   // before anything is released
-    if (release && typeof ctx?.releaseProfile === 'function') released = await ctx.releaseProfile(req.params.id);
+    if (release && typeof ctx?.releaseProfile === 'function') released = await ctx.releaseProfile(req.params.id, { act: require('./vault.js').pressOfReq(req) });
     const kv = ctx.keeper && typeof ctx.keeper.removeVerdict === 'function' ? ctx.keeper.removeVerdict(req.params.id) : { ok: true };
     if (!kv.ok) return res.status(STATUS[kv.code] || 409).json({ error: kv.error, code: kv.code });
     const g = typeof ctx.pinGuard === 'function' ? ctx.pinGuard(req.params.id, unpin) : null;

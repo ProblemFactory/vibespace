@@ -478,6 +478,7 @@ require('../routes/vault.js').registerVaultRoutes(app, { vault, activeSessions, 
   jobAsks: vaultJob,   // lane vault-job-approval: a Background job's approval card's answer and its ✕ (a person's doors)
   linkTokenFor: (hostKey, who) => hostTokens.tokenFor(hostKey, who),
   agentGoesFor: (hostKey, s) => require('./hub-act-ask.js').agentGoes(hosts, hostKey, { consent: Date.now() - (Number(s._agentPressAt) || 0) < 120e3 }),   // row B-0577: a press for this conversation, its start or a message, counts for two minutes of tries
+  machinesUnread: () => require('./hub-act-ask.js').machinesUnread(hosts),   // …and whether a no is that list's at all
   // lane lg-remote-hardening (D3 half b): the attach child's hub signature — laws 1 + 2 in host-tokens.js signForMachine
   linkSignFor: (hostKey, devPub, nonceD) => { const h = vaultHostOf(hostKey); const r = hostTokens.signForMachine(h, devPub, nonceD); try { if (h && hosts.noteDeviceKey(h.id, 'hub-pinned', {})) bcastAll({ type: 'hosts-updated' }); } catch { } return r; }, // this signature is what pins the hub on that device (law 3: recorded at once)
   hubPubFor: () => hostTokens.identity().publicKey,
@@ -2237,7 +2238,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       // ONE implementation, in routes/browser.js beside the pin route), then set aside. Lane S2 (naive study 2, T7): "Set
       // aside" of a PINNED profile is refused `pinned` unless the user unpins (`pinGuard`)
       setupTraceRoutes({ keeper: browserKeeper, trace: browserTrace, activeSessions, bindings,
-        releaseProfile: (id) => require('../routes/browser').releaseProfile(id), unpinProfile: (id) => require('../routes/browser').unpinProfile(id),
+        releaseProfile: (id, o) => require('../routes/browser').releaseProfile(id, o), unpinProfile: (id) => require('../routes/browser').unpinProfile(id),
         // "Who can use it": a picked live session → its conversation's browser key (routes/browser.js's ONE resolver)
         keyForPickedSession: (webuiId) => require('../routes/browser').keyForPickedSession(webuiId),
         exceptKeyForPicked: (webuiId) => require('../routes/browser').exceptKeyForPicked(webuiId),   // lane grants-unify: «除了» by conversation

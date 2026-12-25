@@ -668,9 +668,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   /** 主开发 r15943 (a): A REFUSAL NAMES THE MACHINE THAT REFUSED, or that gave no answer. «Not available» for another cause (this side cannot
    *  read its list of machines, the way to a started browser did not open) names none: the page then says the server's own sentence. */
   const ofMachine = (e, host) => (e && e.code === 'host_unavailable' && e.unanswered !== true ? {} : { host });
-  async function machineForward(profileId, host, port, opts) {
+  const unaskedOf = (e) => (e && e.unasked ? { unasked: true } : {});   // the machine's Hub automation list refused it, no person: whoever pressed meanwhile asks in their own name (start)
+  async function machineForward(profileId, host, port, opts, act = null) {   // `act`: whose press opens it (row B-0577)
     if (heldOnMachine(profileId)) throw remoteHeldAsk('a forward');
-    return acc().forwardCdp(host, port, { ...(opts || {}), onEnded: rawClientEnded }); // row B-54e3: a client that dialed the forward itself, and was ended
+    return acc().forwardCdp(host, port, { ...(opts || {}), ...(act ? { by: act } : {}), onEnded: rawClientEnded }); // row B-54e3: a client that dialed the forward itself, and was ended
   }
   const knownHost = (h) => (typeof hostKnown === 'function' ? !!hostKnown(h) : acc().hostKnown(h));
   // the B-f276 remainder's cure (主开发 23:20Z): a profile kept on a paired machine while the machines cannot be read is UNAVAILABLE by name —
@@ -3061,10 +3062,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   function buildsHere() { return BB.listBuilds({ homeDir }); }
   /** A machine's builds: this one in-process, a paired machine through the `browser-serve` op's `builds` action (the
    *  client refuses an agent without the `browser-builds` capability BY NAME — never asked, never a hang). */
-  async function buildsFor(hostId = null) {
+  async function buildsFor(hostId = null, { act = null } = {}) {   // `act` (row B-0577): the person whose press reads it
     if (!hostId) return BB.buildsView(buildsHere());
-    try { const r = await machineCall(hostId, 'builds', {}); return r && r.listing ? (r.ready ? { ...r.listing, ready: r.ready } : r.listing) : { ok: false, code: 'builds_unreadable', error: `${hostId} answered no build list` }; } // lane remote-profile-start: + the machine's `ready`
-    catch (e) { return { ok: false, code: e && e.code === 'builds_unsupported' ? 'builds_unsupported' : (e && e.code) || 'host_unavailable', error: String(e && e.message) }; }
+    try { const r = await machineCall(hostId, 'builds', {}, { act }); return r && r.listing ? (r.ready ? { ...r.listing, ready: r.ready } : r.listing) : { ok: false, code: 'builds_unreadable', error: `${hostId} answered no build list` }; } // lane remote-profile-start: + the machine's `ready`
+    catch (e) { return { ok: false, code: e && e.code === 'builds_unsupported' ? 'builds_unsupported' : (e && e.code) || 'host_unavailable', error: String(e && e.message), ...unaskedOf(e) }; }
   }
   /** The verdict at a CREATE: a choice that is not the default is the user's, chromium's, and on that machine's list
    *  (`builds` for a paired machine comes from the route; this machine's is read now). Throws by name. */
@@ -5282,7 +5283,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const who = by === 'user' ? 'the user' : `the conversation ${sessionName ? '"' + sessionName + '"' : browserKey || 'an agent'}`;
     const byIds = by === 'user' ? 'the user' : `the conversation ${browserKey || 'an agent'}`;   // B-ae8c: the journal's and the record's words name the conversation by its key (the card below keeps the person's words)
     const others = reg.leases.filter((l) => l.profileId === profileId && l.browserKey !== browserKey).map((l) => ({ browserKey: l.browserKey, sessionId: l.sessionId || null }));
-    const sv = await stop(profileId, { why: 'user' });
+    const sv = await stop(profileId, { why: 'user', act });
     // 主开发 r11584 R4: A «RESTARTED» CARD ONLY FOR A RESTART THAT HAPPENED — a Stop that answered a held row's view acted on nothing (a
     // hold that landed during its waits, r11584 R8): the restart is refused by the held refusal, no start, no card, no line of «restarted»
     // 主开发 r11627: BOTH stay in the refusal — the Stop's own reply (a held row's view: nothing was stopped, whatever the judge says now) AND
@@ -7834,9 +7835,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    *  and no browser came up on (`owner.made`: a copy's first start of a profile of its own that failed), goes on. A profile its machine called
    *  another's (`elsewhere`): the machine that keeps whose it is judges the start itself; an agent that keeps none now (an older one put back)
    *  would hand over the other's browser, so it is not asked. An older agent answers whether the folder is there too. */
-  async function asksFirst(p) {
+  async function asksFirst(p, act = null) {
     const copy = unprovenCopy(reg.browsers[p.id]);
-    let st; try { st = await machineCall(p.host, 'status', { profileId: p.id }); } catch (e) { throw namedError((e && e.code) || 'host_unavailable', `${p.host}: ${(e && e.message) || 'the machine could not be asked'}`, ofMachine(e, p.host)); }
+    let st; try { st = await machineCall(p.host, 'status', { profileId: p.id }, { act }); } catch (e) { throw namedError((e && e.code) || 'host_unavailable', `${p.host}: ${(e && e.message) || 'the machine could not be asked'}`, { ...ofMachine(e, p.host), ...unaskedOf(e) }); }
     if (st.exists === false || (st.owner && (st.owner.state === 'mine' || st.owner.made === true))) { copyRefused.delete(p.id); return; }
     if (!copy && st.owner) return;
     if (!copy) throw namedError('another_hub', `${p.host} said before that this browser profile is not this VibeSpace's there, and its agent does not keep whose a profile is now — nothing was started; VibeSpace updates it by itself when the machine next connects, and after that ${USE_HERE}`);
@@ -7848,7 +7849,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   /** What the machine says of the profile NOW → {view: {state: mine|another|none|unreadable, name, at, running, exists, machine, shown},
    *  take: what the press sends}. `shown` = a digest of the owner and the browser that runs: the page sends it back with the press, so the
    *  press acts on what the person read (no id and no process number leaves this hub). The owner's cookie door asks it; refused by name. */
-  async function ownerFactsOf(profileId) {
+  async function ownerFactsOf(profileId, { act = null } = {}) {
     ensureLoaded();
     await pathsReady;
     const p = profile(profileId);
@@ -7857,7 +7858,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (unsettledPaired(p)) throw namedError('browser_held', unsettledWords(p, 'taken over'));
     const cur = reg.browsers[profileId];
     if (cur && cur.held && !takeable(cur)) throw namedError('browser_held', B.heldRefusalText(p.label, 'taken over', heldWordsOf(cur)));
-    let st; try { st = await machineCall(p.host, 'status', { profileId }, { person: true }); } catch (e) { throw namedError((e && e.code) || 'host_unavailable', `${p.host}: ${(e && e.message) || 'the machine could not be asked'}`, ofMachine(e, p.host)); }
+    let st; try { st = await machineCall(p.host, 'status', { profileId }, { person: true, act }); } catch (e) { throw namedError((e && e.code) || 'host_unavailable', `${p.host}: ${(e && e.message) || 'the machine could not be asked'}`, ofMachine(e, p.host)); }
     if (!st.owner) throw namedError('owner_unsupported', `${p.host}'s agent does not keep whose a browser profile is yet: VibeSpace updates it by itself when the machine next connects — press again after that`);
     if (st.unread && st.step) throw Object.assign(namedError(String(st.step.code), `${p.host}: ${require('../browser-serve.js').NO_TOOL}`), { step: { ...st.step, machine: p.host } });   // no browser tool there: nobody can answer, now or in a moment — the words and the one command its start has
     if (st.unread) throw namedError('browser_unread', `${p.host}: whether a browser runs on this profile could not be read — nothing was done; ask again in a moment`);
@@ -7869,7 +7870,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    *  another owner or another browser: `owner_changed`, nothing done, the facts of now beside it — then ONE start that carries it. The machine
    *  closes the running browser first and compares again itself. Already this hub's: a plain start. */
   async function useHere(profileId, { shown = null, act = null } = {}) {
-    const f = await ownerFactsOf(profileId);
+    const f = await ownerFactsOf(profileId, { act });
     if (f.view.state !== 'mine') {
       if (String(shown || '') !== f.view.shown) throw Object.assign(namedError('owner_changed', 'what runs on this profile changed since you were asked — nothing was done'), { owner: f.view });
       const cur = reg.browsers[profileId];
@@ -7878,7 +7879,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     log.log?.(`[browser] ${profileId}: the person uses it here (on ${f.view.machine} it is ${f.view.state === 'mine' ? 'this VibeSpace\'s' : f.view.state === 'another' ? 'another VibeSpace\'s' : f.view.state}${f.view.running ? ', a browser runs there' : ''})`);
     try { return { browser: await start(profileId, { why: 'used here by the user', take: f.take, act }), was: f.view.state }; }
     catch (e) {
-      if (e && e.code === 'owner_changed') { const again = await ownerFactsOf(profileId).catch(() => null); if (again) e.owner = again.view; }
+      if (e && e.code === 'owner_changed') { const again = await ownerFactsOf(profileId, { act }).catch(() => null); if (again) e.owner = again.view; }
       throw e;
     }
   }
@@ -8020,7 +8021,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // row B-456e U2: A KNOWN COPY ASKS FIRST — before any record is made (a refused start leaves none: a record stamped here would
       // make the original's folder read as this hub's own, and its Delete would remove it)
       if (p.host && prow.starts && !take && ['copy', 'elsewhere'].includes(keepsFolderOf(profileId, p))) {
-        await asksFirst(p);
+        await asksFirst(p, act);
         if (!profile(profileId)) throw namedError('not-found', `no profile ${profileId}`);   // deleted while its machine was asked: nothing is started for a row that is gone
       }
       // B-ae3c (主开发 r9530 (2), r9635, r9636 (1)): THE SOCKET ROOT FIRST — on the local driver road, before the proxy, the engine,
@@ -8128,7 +8129,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // the endpoint is asked /json/version so a dead port is a NAMED
         // refusal now rather than a session that launches a local browser
         let fwd;
-        try { fwd = await machineForward(p.id, p.host, p.cdpPort); } catch (e) { throw failed(e.code || 'host_unavailable', `cannot reach ${p.host || 'this machine'}: ${e.message}`); }
+        try { fwd = await machineForward(p.id, p.host, p.cdpPort, {}, act); } catch (e) { throw Object.assign(failed(e.code || 'host_unavailable', `cannot reach ${p.host || 'this machine'}: ${e.message}`), unaskedOf(e)); }
         const probe = await probeCdp(fwd.url);
         if (!probe.ok) { try { fwd.close(); } catch { /* none */ } throw failed('cdp_unreachable', `no browser answers CDP at ${p.host ? p.host + ':' : '127.0.0.1:'}${p.cdpPort} (${probe.error}) — start one with --remote-debugging-port=${p.cdpPort} on a NON-default --user-data-dir (Chrome ≥ 136 refuses the default one, §7.3)`); }
         rec.cdpUrl = fwd.url; rec.forward = p.host ? { remotePort: p.cdpPort, localPort: fwd.localPort } : null; rec.cdpBrowser = probe.browser || null;
@@ -8150,8 +8151,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         const remoteChoice = BB.normalizeBrowserChoice(p.browser);
         if (remoteChoice && remoteChoice.kind === 'plugin') { const off = engineOffMachine(p.host); throw failed(off.code, off.error); } // lane engine-plugin: never asked of a machine
         if (remoteChoice && remoteChoice.kind !== 'default') {
-          const bl = await buildsFor(p.host);
-          if (!bl || bl.ok === false) throw failed((bl && bl.code) || 'builds_unsupported', `${p.host}: ${(bl && bl.error) || 'its Chrome builds could not be listed'}`);
+          const bl = await buildsFor(p.host, { act });
+          if (!bl || bl.ok === false) throw Object.assign(failed((bl && bl.code) || 'builds_unsupported', `${p.host}: ${(bl && bl.error) || 'its Chrome builds could not be listed'}`), unaskedOf(bl));
         }
         // row B-456e U2: whose the profile is there, in the machine's own answer — the record says it (its row offers «Use it here»); a press
         // whose profile is this hub's by now although the browser did not start is a start that failed, not a press refused
@@ -8163,7 +8164,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         if (r.joined) rec.driverIdle = Number.isInteger(r.idleMs) ? r.idleMs : null; else { delete rec.driverIdle; delete rec.adoptedAt; }   // r15305
         if (!r.cdpPort) throw failed('launch_failed', `${p.host} started the browser but reported no CDP url — the hub cannot reach it`);
         let fwd;
-        try { fwd = await machineForward(profileId, p.host, r.cdpPort, { remoteUrl: r.cdpUrl, onBreak: () => connectionBroke(profileId) }); } catch (e) { throw Object.assign(failed(e.code || 'host_unavailable', `${p.host}: ${e.message}`), ofMachine(e, p.host)); }
+        try { fwd = await machineForward(profileId, p.host, r.cdpPort, { remoteUrl: r.cdpUrl, onBreak: () => connectionBroke(profileId) }, act); } catch (e) { throw Object.assign(failed(e.code || 'host_unavailable', `${p.host}: ${e.message}`), ofMachine(e, p.host), unaskedOf(e)); }
         if (rec.runWas && rec.runWas.id !== browserPathOf(r.cdpUrl)) delete rec.runWas;   // r15357: another browser than the one before
         rec.socketDir = r.socketDir; rec.dir = r.dir || null; rec.remoteCdpUrl = r.cdpUrl; rec.cdpUrl = fwd.url; rec.forward = { remotePort: r.cdpPort, localPort: fwd.localPort };
         if (mediator) mediator.repoint(profileId, rec.cdpUrl); // B-19a9 (r1846 (c)): a paired machine's scope leases follow its forward, as the local starts do (P6)
@@ -8977,7 +8978,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     log.log?.(`[browser] ${rec.profileId}: ${site} finished what an interrupted stop owed (${[(o.xvfb || []).length ? `${o.xvfb.length} display server(s)` : '', o.egress ? 'its egress' : '', o.word ? 'the stopped word' : ''].filter(Boolean).join(', ') || 'nothing'})`);
     commit();
   }
-  async function stop(profileId, { why = 'user', unused = null } = {}) {   // r15006 M1: `unused` = the owner's rule's facts when the stop is its own ({ hours, boundHours })
+  async function stop(profileId, { why = 'user', unused = null, act = null } = {}) {   // `act` (row B-0577): the person whose press it is; r15006 M1: `unused` = the owner's rule's facts when the stop is its own ({ hours, boundHours })
     ensureLoaded();
     // 主开发 r11524 K8 / r11540 A1: EVERY STOP WAITS THE SAME BOUNDED READS, THEN ASKS THE JUDGE — the person's own too (the row, the
     // chip's route, Quit) and every reason of the hub's own: a record whose proof at this start is still being read is acted on by
@@ -9014,7 +9015,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const waits = why !== 'manager' && !isLocalRec(rec) && stopsIn.has(profileId), through = waits ? stopJoins(profileId) : () => { };
       try {
         const broke = waits ? await stopsIn.get(profileId) : null;
-        if (broke) return await stop(profileId, { why, unused });
+        if (broke) return await stop(profileId, { why, unused, act });
         return browserView(reg.browsers[profileId] || rec);
       } finally { through(); }   // …and a start that waits goes on after whoever pressed this one (a Delete, a change of backend)
     };
@@ -9042,9 +9043,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
           // starts, and this press is the one way out of it
           if (!rec.joinRefused) {
             if (!hubOwnAlone()) no = namedError('hub_unnamed', unsettledWords(p0, 'stopped'));   // its asks name nobody, so no machine can say whose it is for: the cause is this side's, said as a live record's Stop says it
-            else try { silentOn = !(await machineCall(rec.hostId, 'status', { profileId })).owner; } catch (e) { left = notAsked(e); }
+            else try { silentOn = !(await machineCall(rec.hostId, 'status', { profileId }, { act })).owner; } catch (e) { left = notAsked(e); }
           }
-          if (!silentOn && !left && !no) try { r = await machineCall(rec.hostId, 'stop', { profileId }); if (r && r.left) left = `${rec.hostId}: ${r.left}`; }
+          if (!silentOn && !left && !no) try { r = await machineCall(rec.hostId, 'stop', { profileId }, { act }); if (r && r.left) left = `${rec.hostId}: ${r.left}`; }
           catch (e) {   // row B-456e U2: its answers as the live branch reads them — another's there: written on the record, its state as it was; a refusal by name goes back as one, so no start follows it
             if (elsewhereOf(e)) { theirs = elsewhereOf(e); left = `${rec.hostId}: ${e.message}`; }
             else if (e && STOP_REFUSED.includes(e.code)) no = e;
@@ -9133,7 +9134,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         if (!rec.external) {
           const facts = why === 'manager';   // B-e799: the manager's stop (and only it) asks for the STRUCTURED outcome — its call stays `stop(id, { why })`
           let r = null, silent = false; const askedAt = now();
-          try { r = await machineCall(rec.hostId, 'stop', { profileId, ...(facts ? { facts: true } : {}) }); }
+          try { r = await machineCall(rec.hostId, 'stop', { profileId, ...(facts ? { facts: true } : {}) }, { act }); }
           catch (e) {
             if (e && e.code === 'stop_failed') r = { outcome: 'failed', error: String(e.message || ''), survivors: [], holder: null };   // the machine ANSWERED: its close failed (an ok:false answer reaches us thrown)
             // row B-456e U2: the machine ANSWERED that the browser is not this hub's — nothing was closed there, and this record ends here with
@@ -9142,6 +9143,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
             else if (elsewhereOf(e)) { theirs = true; rec.elsewhere = elsewhereOf(e); forgetOpen(rec); left = `${rec.hostId}: ${e.message}`; stopOutcomes.set(profileId, { outcome: 'elsewhere', survivors: [], holder: null, why: left }); }
             else if (!facts && e && STOP_REFUSED.includes(e.code)) throw refusedThere(e);
             else if (facts) throw namedError(e && e.code === 'stop_facts_unsupported' ? 'stop_facts_unsupported' : 'host_unavailable', `${rec.hostId}: ${(e && e.message) || 'the machine could not be asked'}`);
+            else if (e && e.unasked && stopJoined.has(profileId)) throw refusedThere(e);   // row B-0577: that machine's list refused the hub's own stop, and somebody pressed meanwhile: this one breaks, and the press asks in their name
             else { left = notAsked(e); silent = !!unused && machineSilent(e); }   // r15362: this rule's stop alone
           }
           if (heldNow()) return heldStop(LIVE_OWED);   // r11584 R8
@@ -9615,7 +9617,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    * directory, which the set-aside then moves beside itself). The pins are lane S2's seam (`unpinProfile`), asked by the
    * route after this. → `{detached:[{browserKey, sessionId}], stopped}`.
    */
-  async function releaseAll(profileId) {
+  async function releaseAll(profileId, { act = null } = {}) {
     ensureLoaded();
     const p = profile(profileId);
     if (!p) throw namedError('not-found', `no profile ${profileId}`);
@@ -9636,14 +9638,14 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // released, so a Delete that cannot happen takes the browser from no conversation
     let stopped = false;
     const keeps = keepsFolderOf(profileId, p);
-    if (p.host && B.isLiveBrowser(reg.browsers[profileId])) { await stop(profileId, { why: 'user' }); stopped = true; }
+    if (p.host && B.isLiveBrowser(reg.browsers[profileId])) { await stop(profileId, { why: 'user', act }); stopped = true; }
     { const dc = deleteChanged(profileId, keeps); if (dc) throw namedError(dc.code, dc.error); }   // that stop learned whose the profile is by now: this Delete would do another thing than the person was told — judged before any lease goes, not after
     const detached = [];
     for (const l of reg.leases.filter((x) => x.profileId === profileId)) {
       try { detach({ profileId, browserKey: l.browserKey, by: 'user' }); detached.push({ browserKey: l.browserKey, sessionId: l.sessionId || null }); }
       catch (e) { log.warn?.(`[browser] ${profileId}: release could not detach ${l.browserKey} — ${e && e.message}`); }
     }
-    if (B.isLiveBrowser(reg.browsers[profileId])) { await stop(profileId, { why: 'user' }); stopped = true; } // the user's Delete… — a user act
+    if (B.isLiveBrowser(reg.browsers[profileId])) { await stop(profileId, { why: 'user', act }); stopped = true; } // the user's Delete… — a user act
     log.log?.(`[browser] ${profileId} released by the user: ${detached.length} lease(s) detached${stopped ? ', its browser stopped' : ''}`);
     return { detached, stopped };
   }
@@ -9961,12 +9963,12 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   /** Close (the user's button): his browsing ends `released` — the browser stays. */
   function closeHuman(key) { const h = humanByKey(key); if (!h) return Promise.reject(namedError('not_browsing', 'you are not browsing this browser any more')); return endHuman(h.profileId, 'released'); }
   /** Quit the whole browser (the user's button): the profile's browser stops for everyone (today's Stop). */
-  async function quitHuman(key) {
+  async function quitHuman(key, { act = null } = {}) {
     const h = humanByKey(key);
     const pid = h ? h.profileId : HM.profileOfHumanKey(key);
     if (!pid || !profile(pid)) throw namedError('not-found', 'that profile no longer exists');
     const conversations = reg.leases.filter((l) => l.profileId === pid).map((l) => l.browserKey);
-    const b = reg.browsers[pid] ? await stop(pid, { why: 'user' }) : null;
+    const b = reg.browsers[pid] ? await stop(pid, { why: 'user', act }) : null;
     if (humans.has(pid)) await endHuman(pid, 'stopped', { closeTab: false });
     // 主开发 r11584 R5: the answer is the Stop's own — a held row's view is a Stop that acted on nothing: never «stopped»
     if (b && b.held) return { stopped: false, held: true, browser: b, conversations };
@@ -11997,7 +11999,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     try {
       const rec0 = reg.browsers[p.id];
       const wasLive = B.isLiveBrowser(rec0);
-      if (wasLive) await stop(p.id, { why: 'switch' });
+      if (wasLive) await stop(p.id, { why: 'switch', act });
       p.provider = to;
       if (makeDefault) p.defaultBackend = to;
       p.lastSwitchAt = now();
@@ -13437,7 +13439,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     notePending, resolvePending, pendingFor, pendingAllFor, answerConfirmation, onConfirmation,
     // P1 second half (§3.7/§3.8): the set, handles, the one-time refusal, children, the audit, adopt
     setFor, tell, resolveFor, newChild, dropChild, endHelper, jobHandleFor, findJobHandle, jobOf, releaseJob, audit, auditWritten, adoptScratch, auditFile: path.join(dataDir, AUDIT_FILE),
-    ownerOnMachine: async (id) => (await ownerFactsOf(id)).view, useHere, folderOwner, elsewhereFact, deleteChanged, _connectionBroke: connectionBroke, _breakLooks: () => breakAsks.size, // row B-456e U2: whose a paired machine's profile is; the person's press; the suite's seam
+    ownerOnMachine: async (id, who) => (await ownerFactsOf(id, who)).view, useHere, folderOwner, elsewhereFact, deleteChanged, _connectionBroke: connectionBroke, _breakLooks: () => breakAsks.size, // row B-456e U2: whose a paired machine's profile is; the person's press; the suite's seam
     reconcile, adoptAll, boot, tick, startTimer, shutdown, orphanCensus, egressRefusedOf /* row B-ae8c: the row's refused sites */, _tellRefused: tellRefused /* r12523 (a): the suite's seam for the tell's pace */, _machineForward: machineForward /* r12690 (3): the suite's seam — the one road's forward, driven once with a held record */, _machineCall: machineCall /* r12694 (e): the one road's call, past the doors */, _egressUrlFor: egressUrlFor /* r12722: the suite's seam — a profile's proxy made as a launch makes it */, keepsFolderOf /* 主开发 r12474 (1): the Forget road's folder door asks it */,
     recorderRuns: () => [...aliveRuns.keys()], // B-346d's recorder (r1311 (3)): the runs it holds — a run no longer live is forgotten
     // P4 (§7.3): the paired-machine question the routes ask before a create is judged

@@ -25,7 +25,7 @@ const PHONE_MQ = typeof window !== 'undefined' && window.matchMedia ? window.mat
  *  this starts its composer at one line. The NARROW one is the strip's arrangement now (src/lib/strip-table.js — lane
  *  mask-value-shape): the SAME two rows below ONE_ROW_PX, the short forms at SHORT_FORM_PX; nothing behind ⋯ / ﹀. */
 export const SHORT_WINDOW_PX = 300;
-const INPUT_SHUT = /no longer takes what is sent to it/, INPUT_LATE = /did not read in time what was sent to it/, AGENT_HELD = /that machine's Hub automation does not let VibeSpace start one by itself/;   // B-4f35: src/agentd/attach-cli.js's lines for a program that lives and has closed its input, or was given more than its machine holds for it
+const INPUT_SHUT = /no longer takes what is sent to it/, INPUT_LATE = /did not read in time what was sent to it/;   // B-4f35: src/agentd/attach-cli.js's lines for a program that lives and has closed its input, or was given more than its machine holds for it
 import { waitingChip } from '../helper-ask.js'; // PURE (lane S1): the waiting chip names who waits
 import { billingAuthKey, placementNote, fallbackStripOf, fallbackPressToasts, notMadeWords } from './pool-priority-model.js'; // PURE: THE ONE billing re-render key + the placement note (the title chip's twin)
 import { chipText as channelChipText, rowName as channelRowName, rowWords as channelRowWords, glyphFor as channelGlyphFor } from '../channel-touch.js'; // PURE (§26, B-099e): the channels chip's words
@@ -261,8 +261,8 @@ export class ChatStatusBar {
       is reconnecting — the REMOTE session itself is fine, nothing is lost.
       Amber chip while reconnecting; cleared when the link stands again (its attach's own word, or the program's next byte). */
   setRemoteState(rs) {
-    const key = rs && rs.state === 'reconnecting' ? `r${rs.attempts || 0}` : (rs && rs.state === 'unprotected' ? 'u' : '');
-    if (key === this._remoteKey) return;
+    const key = rs && rs.state === 'reconnecting' ? `r${rs.attempts || 0}` : (rs && rs.state === 'unprotected' ? 'u' : rs && rs.state === 'agent-held' ? 'h' : '');
+    if (key === (this._remoteKey || '')) return;
     this._remoteKey = key;
     this._remoteState = key ? rs : null;
     this.render();
@@ -1252,9 +1252,9 @@ export class ChatStatusBar {
     } else if (this._remoteState && (this._remoteState.state === 'vault-locked' || /\(vault_locked\)|the vault is locked/.test(String(this._remoteState.lastError || '')))) {
       // lane vault-e2e-password-fix-r2 (verify RED-2): the link waits for the VAULT — a state, not a failure; the chip is its door
       chip('remote', 'chat-status-remote chat-status-vault-wait chat-status-clickable', t('This session waits for the vault — unlock it with the second password (Unlock… at the top of the page; For you names what is waiting on it); it reconnects by itself and nothing is lost.'), `${UI_ICONS.lock || ''} ${escHtml(t('waiting for the vault to be unlocked'))}`);
-    } else if (this._remoteState && AGENT_HELD.test(String(this._remoteState.lastError || ''))) {
+    } else if (this._remoteState && this._remoteState.state === 'agent-held') {
       // row B-0577: that machine's list said no, so this is no dropped connection: said as it is, on the chip itself; a press says the whole of it (a phone shows no hover)
-      chip('remote', 'chat-status-remote chat-status-held chat-status-clickable', t('This conversation is not reached: VibeSpace’s agent does not run on that machine now, and the machine’s Hub automation does not let VibeSpace start it by itself. A message you send here starts it.'), escHtml(t('not reached · Hub automation')));
+      chip('remote', 'chat-status-remote chat-status-agent-held chat-status-clickable', t('This conversation is not reached: VibeSpace’s agent does not run on that machine now, and the machine’s Hub automation does not let VibeSpace start it by itself. A message you send in this conversation starts it.'), `<span class="chat-status-words">${escHtml(t('not reached · Hub automation'))}</span>`);
     } else if (this._remoteState) {
       const n = this._remoteState.attempts || 0;
       // Name the concrete failure (2.228.1): "reconnecting (9)…" alone is
@@ -1481,6 +1481,8 @@ export class ChatStatusBar {
     // conversation waits for a person — is read whole like the fallback line: on the two rows a ROW OF ITS OWN, the strip's first
     // (its own statement AFTER the fallback's if / else-if chain — between them it took that chain's else)
     if (!one) { const iRo = ordered.findIndex((c) => c.key === 'readsoff'); if (iRo >= 0) { const [ro] = ordered.splice(iRo, 1); ordered.unshift(ro, mark('row-break-readsoff', 'chat-status-rowbreak')); } }
+    // row B-0577: …and why this conversation is not reached, the same: beside the other marks a phone showed a piece of it
+    if (!one) { const iHd = ordered.findIndex((c) => c.key === 'remote' && /\bchat-status-agent-held\b/.test(c.cls || '')); if (iHd >= 0) { const [hd] = ordered.splice(iHd, 1); ordered.unshift(hd, mark('row-break-held', 'chat-status-rowbreak')); } }
     const lay = { 'chat-status-one-row': one, 'chat-status-two-rows': !one, 'chat-status-short': short };
     if (bar.classList) for (const [c, on] of Object.entries(lay)) if (bar.classList.contains(c) !== on) bar.classList[on ? 'add' : 'remove'](c);   // (a host with no classList — a fake DOM — draws the same order)
     this._layoutKey = `${one ? 1 : 2}${lay['chat-status-short'] ? 's' : ''}`;
@@ -1707,7 +1709,7 @@ export class ChatStatusBar {
     const roDoor = e.target.closest('[data-reads-off-door]');
     if (roDoor) { e.stopPropagation(); const d = settingsDoor(this._app, 'accounts.onDemandQuotaRefresh'); if (d) d.run(); return; }
     if (e.target.closest('.chat-status-fb-press')) { e.stopPropagation(); this._fbPress(); return; }   // (B-d578 r3918) the conversation's own press — the BUTTON, never its words
-    { const held = e.target.closest('.chat-status-held'); if (held) { e.stopPropagation(); showToast(held.title, { duration: 12000 }); return; } }   // row B-0577
+    { const held = e.target.closest('.chat-status-agent-held'); if (held) { e.stopPropagation(); showToast(held.title, { duration: 12000 }); return; } }   // row B-0577
     if (e.target.closest('.chat-status-vault-wait')) { e.stopPropagation(); window.dispatchEvent(new CustomEvent('vs-vault-door')); return; }   // r2: the vault's door
     if (e.target.closest('.chat-status-turnstate.chat-status-clickable')) { e.stopPropagation(); this._onJumpToAsk?.(); return; } // lane S1: go to the card that waits
     const bChip = e.target.closest('.chat-status-billing');

@@ -183,7 +183,7 @@ const R = require('../src/routes/browser.js');
 R.setup(ctxFor(k));
 const TR = require('../src/routes/browser-trace.js');
 const trace = require('../src/server/browser-trace.js').create({ dataDir: DATA, homeDir: HOME, keeper: k, bridge: null, serverSetting: () => undefined, broadcast: () => { }, log: { log() { }, warn() { }, error() { } } });
-TR.setup({ keeper: k, trace, activeSessions: active, bindings, releaseProfile: (id) => R.releaseProfile(id), unpinProfile: (id) => R.unpinProfile(id), notice: (sid, s, n) => notices.push({ sid, n }), keyForPickedSession: (id) => R.keyForPickedSession(id) });
+TR.setup({ keeper: k, trace, activeSessions: active, bindings, releaseProfile: (id, o) => R.releaseProfile(id, o), unpinProfile: (id) => R.unpinProfile(id), notice: (sid, s, n) => notices.push({ sid, n }), keyForPickedSession: (id) => R.keyForPickedSession(id) });
 const serve = async (router, router2 = null) => { const app = express(); app.use(express.json()); app.use(router); if (router2) app.use(router2); return new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); }); };
 const srv = await serve(R.router, TR.router);
 const API = `http://127.0.0.1:${srv.address().port}`;
@@ -1203,7 +1203,7 @@ console.log('— the list\'s controls: each rule removed in a patched copy turns
   const kH = mkKeeper(K, { dataDir: dH, remoteKeys: () => new Set() });
   const pH = kH.createProfile({ label: 'Ctl H' }, { owner: { kind: 'only', who: [{ kind: 'session', id: KA }] } });
   const TRreal = M.load('src/routes/browser-trace.js', tsrcH, 'remote-key-row-real', { same: true }); // the real module beside its patched twin, on purpose (B-0d3e)
-  for (const [mod, tag] of [[TRreal, 'real'], [TRh, 'mut']]) mod.setup({ keeper: kH, trace, activeSessions: active, bindings, releaseProfile: (id) => R.releaseProfile(id), unpinProfile: (id) => R.unpinProfile(id), notice: () => { }, keyForPickedSession: (id) => R.keyForPickedSession(id), tag });
+  for (const [mod, tag] of [[TRreal, 'real'], [TRh, 'mut']]) mod.setup({ keeper: kH, trace, activeSessions: active, bindings, releaseProfile: (id, o) => R.releaseProfile(id, o), unpinProfile: (id) => R.unpinProfile(id), notice: () => { }, keyForPickedSession: (id) => R.keyForPickedSession(id), tag });
   const srvHr = await serve(TRreal.router), srvH = await serve(TRh.router);
   const jHr = jAt(`http://127.0.0.1:${srvHr.address().port}`), jH = jAt(`http://127.0.0.1:${srvH.address().port}`);
   const sRh = mkSession('sess-9', 'bk-0000dead', 'Remote chat'); sRh.hostId = 'h1'; active.set('sess-9', sRh); live.add('bk-0000dead');

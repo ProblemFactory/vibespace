@@ -14692,7 +14692,8 @@ export default {
   "A message that held only attachments did not reach the agent": "添付だけのメッセージ 1 件がエージェントに届きませんでした",
   "{n} answer(s) or command(s) did not reach the agent: it had ended": "回答またはコマンド {n} 件がエージェントに届きませんでした：エージェントはすでに終了していました",
   "The agent there was busy and more was sent to it than its machine keeps waiting. It still runs. What it did not take in comes back into the input box.": "向こうのエージェントは処理中で、送られた量がそのマシンで待たせておける量を超えました。まだ動いています。受け取られなかった内容は入力欄に戻ります。",
-  "This conversation is not reached: VibeSpace’s agent does not run on that machine now, and the machine’s Hub automation does not let VibeSpace start it by itself. A message you send here starts it.": "この会話には今つながりません：そのマシンで VibeSpace のエージェントが動いておらず、マシンの「Hub 自動化」が VibeSpace による自動の起動を許可していません。ここでメッセージを送ると起動します。", // row B-0577
+  "This conversation is not reached: VibeSpace’s agent does not run on that machine now, and the machine’s Hub automation does not let VibeSpace start it by itself. A message you send in this conversation starts it.": "この会話には今つながりません：そのマシンで VibeSpace のエージェントが動いておらず、マシンの「Hub 自動化」が VibeSpace による自動の起動を許可していません。この会話でメッセージを送ると起動します。", // row B-0577
+  "VibeSpace’s agent does not run there now, and this machine’s Hub automation does not let VibeSpace start it by itself. Picking it starts it.": "そこでは今 VibeSpace のエージェントが動いておらず、このマシンの「Hub 自動化」が VibeSpace による自動の起動を許可していません。このマシンを選ぶと起動します。", // row B-0577
   "not reached · Hub automation": "未接続 · Hub 自動化が止めています", // row B-0577
   "The agent there no longer takes what is sent to it. It still runs, and what it says still arrives here. To go on, end the conversation and resume it.": "向こうのエージェントは、送られたものをもう受け取りません。まだ動いていて、その発言は引き続きここに届きます。続けるには、会話を終了してから再開してください。",
   ", {n} had already started and was stopped — put back too": "（うち {n} 件はすでに実行が始まっていて停止されました —— それも戻しました）",
@@ -18146,7 +18147,7 @@ export default {
   "Tried at the reset; the account is still limited. Next try at {t}, the time its limit states.": "リセット時に試しました。アカウントはまだ制限中です。次の試行は {t}（上限が示す時刻）です。",   // r5879 (bl-windows): the refused try of an account that cannot bill — its chip
   "VibeSpace reads these rows as ONE account: their sign-ins say so, so they share one usage reading.": "VibeSpace はこれらの行を一つのアカウントとして扱います。サインインがそれを示しているので、使用量の読み取りを共有します。",   // lane bl-accounts B-87fd identity (d): the rows one account holds
   "· the same account as {names}": "· {names} と同じアカウント",   // lane bl-accounts B-87fd identity (d)
-  "· the same account as {names}, in two rows: {host}’s Hub automation did not let VibeSpace join them": "· {names} と同じアカウントですが 2 行のままです：{host} の「Hub 自動化」が VibeSpace による統合を許可していません",   // row B-0577
+  "The same account as {names}, in two rows: {host}’s Hub automation did not let VibeSpace join them": "{names} と同じアカウントですが 2 行のままです：{host} の「Hub 自動化」が VibeSpace による統合を許可していません",   // row B-0577
   "Its process record is torn: Stop it to end that run": "プロセス記録が壊れています：停止してその実行を終わらせてください",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card
   "Its process record is torn: VibeSpace cannot tell whether that run still runs — Stop it to end that run": "プロセス記録が壊れています：VibeSpace はその実行がまだ続いているか判断できません — 停止してその実行を終わらせてください",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card (plain words: no flag, no file name — the event says them)
   "Pool \"{pool}\": conversation \"{title}\" was restarted on {target} — what it had running goes on there": "プール「{pool}」：会話「{title}」は {target} で再起動されました — 実行中だった内容はそこで続きます",   // lane bl-accounts B-87fd: the server-side restart's own line (r5804)

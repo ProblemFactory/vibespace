@@ -5374,7 +5374,7 @@ function takeChildLine(buf) {
  *  word has to decide again. */
 const ATTACH_STANDS = /^\[(?:agentd-attach|keeper)\] attached\b/m;
 const LINK_AGAIN_MS = 60000, LINK_AGAIN_MAX = 15;
-let attachSaid = false, linkAgain = null;
+let attachSaid = false, linkAgain = null, lastChildError = null;   // the last line a transport that does not stand said on stderr, handed on with the word (data/bin/chat-wrapper.js the same)
 function linkStands(from) {
   if (from !== child || childExit) return false;
   linkHeard = true; unheard = [];
@@ -5387,9 +5387,9 @@ function linkStands(from) {
 }
 
 function sayLinkDown(again = LINK_AGAIN_MAX) {
-  meta.remote = { state: 'reconnecting', attempts: reconnectAttempts, at: Date.now() };
+  meta.remote = { state: 'reconnecting', attempts: reconnectAttempts, at: Date.now(), lastError: lastChildError };
   scheduleMeta();
-  record('event_msg', { type: '_remote_state', state: 'reconnecting', attempts: reconnectAttempts });
+  record('event_msg', { type: '_remote_state', state: 'reconnecting', attempts: reconnectAttempts, lastError: lastChildError });
   clearTimeout(linkAgain);
   if (again > 0) linkAgain = setTimeout(() => { if (attachSaid && meta.remote?.state === 'reconnecting' && !shuttingDown) sayLinkDown(again - 1); }, LINK_AGAIN_MS);
 }
@@ -5471,7 +5471,8 @@ function startChild() {
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', (chunk) => {
     const text = chunk.trim();
-    if (REMOTE_SID && ATTACH_STANDS.test(chunk)) { attachSaid = true; linkStands(me); if (!ATTACHED_ENDED.test(chunk)) linkOpens(me); }
+    if (REMOTE_SID && ATTACH_STANDS.test(chunk)) { attachSaid = true; lastChildError = null; linkStands(me); if (!ATTACHED_ENDED.test(chunk)) linkOpens(me); }
+    { const last = REMOTE_SID ? text.split('\n').pop() : ''; if (last && !ATTACH_STANDS.test(last)) lastChildError = last.slice(0, 200); }
     if (text) log(`[stderr] ${text}`);
   });
 
@@ -5484,7 +5485,8 @@ function startChild() {
     if (jumpRestart && jumpRestart.old === me) { jumpRestartExited(me); return; }   // B-60a0 U4: a jump's kill owns this exit — one new process follows
     // remote + no sentinel + not told to die = TRANSPORT death → reconnect
     if (REMOTE_SID && remoteExited === null && !shuttingDown) {
-      meta.remote = { state: 'reconnecting', attempts: reconnectAttempts + 1, at: Date.now() };
+      if (!lastChildError && code) lastChildError = `transport exited with code ${code}`;
+      meta.remote = { state: 'reconnecting', attempts: reconnectAttempts + 1, at: Date.now(), lastError: lastChildError };
       linkShuts();
       scheduleMeta();
       scheduleReconnect();
@@ -5499,7 +5501,7 @@ function startChild() {
 
   child.on('error', (err) => {
     log(`child error: ${err.message}`);
-    if (REMOTE_SID && remoteExited === null && !shuttingDown) { linkShuts(); scheduleReconnect(); return; }
+    if (REMOTE_SID && remoteExited === null && !shuttingDown) { lastChildError = String(err.message || err).slice(0, 200); linkShuts(); scheduleReconnect(); return; }
     record('event_msg', { type: 'task_failed', error: err.message });
   });
 

@@ -325,18 +325,21 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
     drawClones();
   }
   /** the chosen machine's builds (asked again when the machine changes; a paired machine's through its agent) */
-  async function loadBuilds() {
+  async function loadBuilds({ byItself = false } = {}) {
     if (adopt === 'keep') return;
     const h = st.host || null;
     if (st.buildsFor === h) { drawBuilds(); return; }
     st.buildsFor = h;
     st.builds = { pending: true }; st.buildHint = null; st.buildDownload = null; drawBuilds(); // never the last machine's list while this one's is asked
-    const r = await fetchJson('/api/browser/builds' + (h ? `?host=${encodeURIComponent(h)}` : ''));
+    const r = await fetchJson('/api/browser/builds' + (h ? `?host=${encodeURIComponent(h)}` : ''), { byItself });   // a pick is a press; the facts read again are the page's own
+    if (h && r && !r.error && r.ready) st.ready = { ...st.ready, [h]: r.ready };   // …and what the pick itself read there
     if (st.closed || st.buildsFor !== h) return;
     st.builds = r && !r.error ? r.listing : (r && r.code ? { ok: false, code: r.code, error: r.error } : null);
     st.buildHint = r && !r.error ? r.installCommand : null;
     st.buildDownload = r && !r.error ? r.download || null : null;
     drawBuilds();
+    // row B-0577: the pick opened a machine whose own list had held it back: its row is read again
+    if (h && (st.machines || []).some((m) => m && m.hostId === h && m.agentHeld)) { const mv = await fetchJson(`/api/desktop/machines?fresh=1&host=${encodeURIComponent(h)}`); if (st.closed || st.host !== h) return; if (mv && Array.isArray(mv.machines)) { st.machines = mv.machines; drawMachines(); } }
   }
   async function loadFacts() {
     const [pv, mv] = await Promise.all([fetchJson('/api/browser/providers'), fetchJson('/api/desktop/machines')]);
@@ -351,11 +354,11 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
     const remote = st.machines.find((m) => m && m.hostId && m.hostId !== 'local');
     if (remote) { const hv = await fetchJson(`/api/browser/providers?host=${encodeURIComponent(remote.hostId)}`); if (st.closed) return; st.hostRoad = hv && hv.road ? hv.road : 'remote'; st.hostRoads = hv && hv.roads && typeof hv.roads === 'object' ? hv.roads : null; st.hostRows = hv && Array.isArray(hv.providers) ? hv.providers : null; }
     // lane remote-profile-start: can a browser run on each paired machine at all (its CLI, a Chrome) — its own answer, asked once per open
-    const serving = st.machines.filter((m) => m && m.hostId && m.hostId !== 'local' && m.connected && Array.isArray(m.capabilities) && m.capabilities.includes('browser-serve'));
-    if (serving.length) { const rs = await Promise.all(serving.map((m) => fetchJson(`/api/browser/builds?host=${encodeURIComponent(m.hostId)}`))); if (st.closed) return; st.ready = {}; serving.forEach((m, i) => { const r = rs[i]; if (r && !r.error && r.ready) st.ready[m.hostId] = r.ready; }); }
+    const serving = st.machines.filter((m) => m && m.hostId && m.hostId !== 'local' && m.connected && !m.agentHeld && Array.isArray(m.capabilities) && m.capabilities.includes('browser-serve'));
+    if (serving.length) { const rs = await Promise.all(serving.map((m) => fetchJson(`/api/browser/builds?host=${encodeURIComponent(m.hostId)}`, { byItself: true }))); if (st.closed) return; st.ready = {};   /* row B-0577: nobody picked these machines yet: a look of the page's own opens none that its list holds */ serving.forEach((m, i) => { const r = rs[i]; if (r && !r.error && r.ready) st.ready[m.hostId] = r.ready; }); }
     if (!st.providers.length && !(pv && pv.error)) st.providers = [{ id: 'chromium', buildChoice: true, control: { ok: true } }];
     if (pv && pv.error) say(t('Could not read which browsers this VibeSpace offers — {reason}', { reason: String(pv.error) }));
-    drawProviders(); drawMachines(); loadBuilds(); loadClones();
+    drawProviders(); drawMachines(); loadBuilds({ byItself: true }); loadClones();
   }
   const onGlobal = (m) => { if (!st.closed && m && m.type === 'browser-profiles-updated') loadFacts(); };
   app.ws?.onGlobal?.(onGlobal);

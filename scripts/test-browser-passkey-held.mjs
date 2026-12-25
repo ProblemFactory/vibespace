@@ -236,7 +236,7 @@ else {
     await new Promise((r) => srv.close(r));
     // (3) the housekeeping Forget ROUTE asks the hold before its release and its stop (src/routes/browser-trace.js — pinned: its world is the page's)
     const rt = fs.readFileSync(new URL('../src/routes/browser-trace.js', import.meta.url), 'utf8');
-    const iHold = rt.indexOf('ctx.keeper.passkeyHeldNow()'), iRel = rt.indexOf('released = await ctx.releaseProfile(req.params.id)');
+    const iHold = rt.indexOf('ctx.keeper.passkeyHeldNow()'), iRel = rt.indexOf('released = await ctx.releaseProfile(req.params.id,');
     ok(iHold > 0 && iRel > iHold, 'MUST 1 (the housekeeping Forget route): the hold is asked BEFORE «release every lease + stop the browser» — nothing is released or stopped for a removal that cannot happen');
     held = null; k.shutdown?.();
   }

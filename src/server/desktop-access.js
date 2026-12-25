@@ -242,7 +242,9 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     return { hostId: h.id, label: String(h.name || h.id), transport: h.transport === 'dial' ? 'dial' : 'ssh', link: info ? 'online' : linkOf(h), connected: !!info, platform: info ? info.platform || null : null };
   };
   /** THE ROWS NOW — this machine first, then every paired machine's last known row (no history: 「检查中…」). */
-  const rowsNow = () => [{ hostId: 'local', label: null, transport: 'local', link: 'online', connected: true, platform: process.platform, ...M.machinePickRow({ hostId: 'local' }) }].concat(MC.answerRows(hostList().map(recOf), known, Date.now()));
+  const rowsNow = () => [{ hostId: 'local', label: null, transport: 'local', link: 'online', connected: true, platform: process.platform, ...M.machinePickRow({ hostId: 'local' }) }].concat(MC.answerRows(hostList().map(recOf), known, Date.now()).map(heldRow));
+  /** row B-0577: `agentHeld` = reached by SSH, not linked, and its Hub automation list holds the hub's own connect back: a person's pick of it is what opens it (src/lib/browser-new-profile-model.js) */
+  const heldRow = (r) => { let h = null; try { h = hosts.get(r.hostId); } catch { } return h && h.transport !== 'dial' && !require('./hub-act-ask.js').agentGoes(hosts, r.hostId) && !recOf(h).connected ? { ...r, agentHeld: true } : r; };   // by the link as it stands: a kept row says «connected» of a link that fell
   /** ONE machine's row asked LIVE (what machines() awaited per machine before this lane), timed by step: the handle without a
    *  connect ladder (`dial`), then — a connected Windows / macOS machine — its own VNC server (`forward` + `greeting`). Logs
    *  ONE line; a probe over 2 s logs a second naming its slowest step. The label is a DISPLAY string (the host record's

@@ -16,9 +16,9 @@ const i18nKey = (s) => s;
 /** The states a person may pick. */
 export const PICKABLE = Object.freeze(['ready', 'needs-port', 'needs-key']);
 /** The closed set of a machine row's states. */
-export const MACHINE_STATES = Object.freeze(['ready', 'offline', 'no-browser', 'provider-here-only', 'needs-browser']); // lane remote-profile-start: + needs-browser (pickable — the step is said)
+export const MACHINE_STATES = Object.freeze(['ready', 'offline', 'no-browser', 'provider-here-only', 'needs-browser', 'agent-held']); // lane remote-profile-start: + needs-browser (pickable — the step is said)
 /** The states a machine row may be picked in (a machine that needs its one step can still keep a profile; its start says the step). */
-export const MACHINE_PICKABLE = Object.freeze(['ready', 'needs-browser']);
+export const MACHINE_PICKABLE = Object.freeze(['ready', 'needs-browser', 'agent-held']);   // agent-held (row B-0577): the pick is the press that starts its agent
 
 const isCloud = (id) => /^cloud:[a-z0-9-]+$/.test(String(id || ''));
 
@@ -94,7 +94,8 @@ export function machineChoices({ machines = [], providerOnHost = null, ready = n
     const name = local ? t(i18nKey('This computer')) : String(m.label || m.hostId);
     let state = 'ready', note = null, step = null;
     if (!local) {
-      if (!m.connected) { state = 'offline'; note = t(i18nKey('Not connected right now.')); }
+      if (m.agentHeld && !(providerOnHost && providerOnHost.ok === false)) { state = 'agent-held'; note = t(i18nKey('VibeSpace’s agent does not run there now, and this machine’s Hub automation does not let VibeSpace start it by itself. Picking it starts it.')); }
+      else if (!m.connected) { state = 'offline'; note = t(i18nKey('Not connected right now.')); }
       else if (!(Array.isArray(m.capabilities) && m.capabilities.includes('browser-serve'))) { state = 'no-browser'; note = t(i18nKey("Its VibeSpace agent is too old to run a browser — update the agent on it.")); }
       else if (providerOnHost && providerOnHost.ok === false) { state = 'provider-here-only'; note = t(i18nKey('This browser runs only on the computer VibeSpace runs on.')); }
       // lane remote-profile-start: the machine's own `ready` fact (GET /api/browser/builds?host=) — no CLI / no Chrome there, BY NAME + the step

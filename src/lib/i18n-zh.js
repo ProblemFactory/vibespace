@@ -14693,7 +14693,8 @@ export default {
   "A message that held only attachments did not reach the agent": "一条只有附件的消息没有送到 agent",
   "{n} answer(s) or command(s) did not reach the agent: it had ended": "有 {n} 个回答或指令没有送到 agent：它已经结束了",
   "The agent there was busy and more was sent to it than its machine keeps waiting. It still runs. What it did not take in comes back into the input box.": "那边的 agent 正忙，发给它的内容超出了那台机器能替它留着的量。它还在运行。它没有收下的内容会回到输入框。",
-  "This conversation is not reached: VibeSpace’s agent does not run on that machine now, and the machine’s Hub automation does not let VibeSpace start it by itself. A message you send here starts it.": "现在连不到这个对话：那台机器上的 VibeSpace 代理没有在运行，而那台机器的「Hub 自动化」不让 VibeSpace 自己启动它。你在这里发一条消息就会启动它。", // row B-0577
+  "This conversation is not reached: VibeSpace’s agent does not run on that machine now, and the machine’s Hub automation does not let VibeSpace start it by itself. A message you send in this conversation starts it.": "现在连不到这个对话：那台机器上的 VibeSpace 代理没有在运行，而那台机器的「Hub 自动化」不让 VibeSpace 自己启动它。在这个对话里发一条消息就会启动它。", // row B-0577
+  "VibeSpace’s agent does not run there now, and this machine’s Hub automation does not let VibeSpace start it by itself. Picking it starts it.": "那里的 VibeSpace 代理现在没有运行，而这台机器的「Hub 自动化」没有让 VibeSpace 自行启动它。选中这台机器就会启动。", // row B-0577
   "not reached · Hub automation": "未连接 · Hub 自动化未放行", // row B-0577
   "The agent there no longer takes what is sent to it. It still runs, and what it says still arrives here. To go on, end the conversation and resume it.": "那边的 agent 不再接收发给它的内容。它还在运行，它说的话仍会到这里。要继续，请结束这个对话再恢复它。",
   ", {n} had already started and was stopped — put back too": "，{n} 条已开始运行、被停止，也放回了",
@@ -18147,7 +18148,7 @@ export default {
   "Tried at the reset; the account is still limited. Next try at {t}, the time its limit states.": "已在重置时尝试；该账号仍受限。下次尝试在 {t}，即其上限所写的时间。",   // r5879 (bl-windows): the refused try of an account that cannot bill — its chip
   "VibeSpace reads these rows as ONE account: their sign-ins say so, so they share one usage reading.": "VibeSpace 把这些行看作同一个账号：它们的登录这样表明，所以共用一份用量读数。",   // lane bl-accounts B-87fd identity (d): the rows one account holds
   "· the same account as {names}": "· 与 {names} 是同一个账号",   // lane bl-accounts B-87fd identity (d)
-  "· the same account as {names}, in two rows: {host}’s Hub automation did not let VibeSpace join them": "· 与 {names} 是同一个账号，却占两行：{host} 的「Hub 自动化」没有让 VibeSpace 合并它们",   // row B-0577
+  "The same account as {names}, in two rows: {host}’s Hub automation did not let VibeSpace join them": "与 {names} 是同一个账号，却占两行：{host} 的「Hub 自动化」没有让 VibeSpace 合并它们",   // row B-0577
   "Its process record is torn: Stop it to end that run": "它的进程记录已损坏：停止它来结束那次运行",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card
   "Its process record is torn: VibeSpace cannot tell whether that run still runs — Stop it to end that run": "它的进程记录已损坏：VibeSpace 无法判断那次运行是否还在继续——停止它来结束那次运行",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card (plain words: no flag, no file name — the event says them)
   "Pool \"{pool}\": conversation \"{title}\" was restarted on {target} — what it had running goes on there": "池「{pool}」：对话「{title}」已在 {target} 上重启 — 它原来在跑的内容在那里继续",   // lane bl-accounts B-87fd: the server-side restart's own line (r5804)

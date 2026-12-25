@@ -17,7 +17,7 @@ import { dialRowState, pairNameVerdict, pairNameShown, deviceIdOf, commandOsOf, 
  *  the one row state read where a surface would otherwise call it live. */
 const dialLinkRefused = (h) => { const r = dialRowState(h); return !!(r && /^(?:auth-fail|greeting-refused|key-refused)$/.test(r.state)); };
 import { dialAddressPicker, dialStateText, dialHistoryText, dialStateShort, generateConsequenceText } from './dial-address-picker.js'; // lane-pairing ①③: the address choice + the state's words
-import { openExitAccessDialog, exitSummaryText, exitGranted, lastRunText, agentUpgradeText, agentUpdateNow, unitCureSteps } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
+import { openExitAccessDialog, exitSummaryText, exitGranted, lastRunText, agentUpgradeText, agentUpdateNow, unitCureSteps, hubHeldText } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
 import { openExitRunsDialog } from './exit-runs-dialog.js'; // lane exit-see-whole: the machine's command list, ONE click from its row (the icon + the last-run line)
 import { UI_ICONS } from './icons.js';
 import { pushRowState, driveFateText, awayTerminalsText, terminalsEndText, askingText, unpairedText, remountToastText, remountRefusalText } from './mount-page-verdicts.js'; // B-1754's follow (r5954 (a)): a push row's state, PURE
@@ -1873,7 +1873,8 @@ export function installSidebarMounts(Sidebar) {
           for (const f of active) {
             const r = document.createElement('div'); r.className = 'mounts-row'; r.style.padding = '4px 0'; r.style.flexWrap = 'wrap';
             const info = document.createElement('span'); info.style.flex = '1'; info.style.minWidth = '160px';
-            info.innerHTML = `<b>${f.targetHost ? escHtml(f.targetHost) + ':' : ':'}${f.remotePort}</b> → <span class="mounts-name" style="color:var(--accent)">127.0.0.1:${f.localPort || '?'}</span> ${protoChip(f.proto, { over: !!f.protoOverride })}${f.error ? ` <span style="color:var(--red,#e55)">(${escHtml(f.error)})</span>` : ''}`;
+            info.innerHTML = `<b>${f.targetHost ? escHtml(f.targetHost) + ':' : ':'}${f.remotePort}</b> → <span class="mounts-name" style="color:var(--accent)">127.0.0.1:${f.localPort || '?'}</span> ${protoChip(f.proto, { over: !!f.protoOverride })}${f.error && !f.notLet ? ` <span style="color:var(--red,#e55)">(${escHtml(f.error)})</span>` : ''}`;
+            if (f.notLet) { const held = document.createElement('div'); held.className = 'mounts-errline ports-held'; held.textContent = hubHeldText('agent'); info.append(held); }   // row B-0577: no fault: that machine's list holds the way there back
             const chip = info.querySelector('.ports-proto');
             if (chip) chip.onclick = (ev) => this._portProtoMenu(ev, f, render);
             const open = document.createElement('button'); open.className = 'btn-create'; open.textContent = tr('Open'); open.disabled = !f.url;

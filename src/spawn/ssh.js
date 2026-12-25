@@ -626,8 +626,9 @@ function sshLadder(c) {
               } catch (e) {
                 if (e && e.code === 'vault_locked') { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, code: 'vault_locked', message: e.message })); return; }   // r2: locked mid-spawn — by name, never the keeper road
                 // row B-0577: that machine's list lets nobody lay or start its agent now. The older keeper carries the start where it lies there; else nothing starts, and that is said by its name
-                const no = refusedByName(e) ? e : toolsNo && !toolsNo.quiet ? toolsNo : null;
-                if (no && (agentdAttach || !(keeperLaid || (e && e.keeper)))) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, code: no.code, message: `Not started on ${h.name}: ${no.message}` })); return; }
+                // A machine that did not answer is told as that: with nothing laid nothing can carry the start either, and what stopped it is the way there, no list
+                const no = refusedByName(e), said = no || (toolsNo && !toolsNo.quiet);
+                if (said && (agentdAttach || !(keeperLaid || (e && e.keeper)))) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...(no ? { code: e.code } : {}), message: `Not started on ${h.name}: ${(e && e.message) || 'it did not answer'}` })); return; }
                 console.warn('[device] remote provisioning failed — keeper fallback:', e.message);
                 agentdMode = false;
               }

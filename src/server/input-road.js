@@ -106,7 +106,12 @@ const connected = (session, { ptyQuietSince }) => !!session.pty && !session._lad
  *  one, and what a restart could not read). A reply from the For you tray goes by the same answer (`linkDownWord`: src/inbox-reply.js
  *  replyVerdict, at its route and in the list of live conversations its box is drawn from). */
 const LINK_WORD_MS = 300000;
-const linkDown = (session, now = Date.now()) => { const r = session._remoteState, age = r ? now - Number(r.at) : 0; return !!r && (r.state !== 'reconnecting' || !(Math.abs(age) >= LINK_WORD_MS)); };
+/** row B-0577: A LINK THAT IS NOT UP BECAUSE THAT MACHINE'S HUB AUTOMATION LIST HOLDS ITS AGENT'S START BACK IS NO LINK THAT FELL. Its attach says so (src/agentd/attach-cli.js) and the wrapper hands that
+ *  line on with its «reconnecting»; the hub gives it a word of its own, `agent-held`, for whoever draws it or judges by it: the card, the chip, the For you tray. What a person sends is the press that
+ *  starts that agent, so a reply is not turned away for it (src/inbox-reply.js). The wrapper tries on as ever, and the word grows old as «reconnecting» does */
+const AGENT_HELD = /that machine's Hub automation does not let VibeSpace start one by itself/;
+const linkStateOf = (state, lastError) => (state === 'reconnecting' && AGENT_HELD.test(String(lastError || '')) ? 'agent-held' : state);
+const linkDown = (session, now = Date.now()) => { const r = session._remoteState, age = r ? now - Number(r.at) : 0; return !!r && (!['reconnecting', 'agent-held'].includes(r.state) || !(Math.abs(age) >= LINK_WORD_MS)); };
 /** …as the word itself, for whoever says it → its state, or null: the link stands, as far as is known */
 const linkDownWord = (session, now = Date.now()) => (linkDown(session, now) ? session._remoteState.state : null);
 /** …and of all conversations: the word that grows old says nothing by itself, so the one timer that sends the list anew (server.js, beside the
@@ -309,4 +314,4 @@ function giveUp(session, why) {
   for (const a of l) tell(a.lost, why);
 }
 
-module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, LINK_WORD_MS, linkDownWord, linkDigest, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, sendPress, dropPress, acked, heard, giveUp };
+module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, LINK_WORD_MS, linkStateOf, linkDownWord, linkDigest, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, sendPress, dropPress, acked, heard, giveUp };

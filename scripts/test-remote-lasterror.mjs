@@ -106,6 +106,24 @@ else check('codex wrapper: the same — ends (0) after ONE transport run, remote
 check('RED: a chat wrapper without its may-run end reconnects (the transport runs again) — the legs above are not blind', cwR.runs >= 2, JSON.stringify({ code: cwR.code, runs: cwR.runs, state: cwR.meta.remote?.state }));
 check('RED: a codex wrapper that does not read the sentinel reconnects too', xwR.runs >= 2, JSON.stringify({ code: xwR.code, runs: xwR.runs, state: xwR.meta.remote?.state }));
 
+// ── CODEX'S WRAPPER SAYS WHY TOO: the reason goes with the word, in its meta and on its stream (a machine whose Hub automation list holds its agent back is known by it: src/server/input-road.js)
+const reasonOf = async (file, tag) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lastword-')), w = spawn(process.execPath, [file, path.join(d, 'w.buf'), path.join(d, 'w.json'), 'sh', '-c', 'echo "ssh: connect to host 203.0.113.9 port 22: Connection timed out" >&2; sleep 1; exit 255'],
+    { env: { ...process.env, VIBESPACE_REMOTE_SID: 'sess-lastword-' + tag }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const gone = new Promise((r) => w.on('exit', r)); w.stderr.on('data', () => { });
+  const word = await new Promise((r) => {
+    let rest = ''; const t = setTimeout(() => r(null), 10000);
+    w.stdout.on('data', (x) => { const lines = (rest + x).split('\n'); rest = lines.pop(); for (const l of lines) { let j = null; try { j = JSON.parse(l); } catch { } if (j && j.payload && j.payload.type === '_remote_state' && j.payload.state === 'reconnecting') { clearTimeout(t); r(j.payload); } } });
+  });
+  let meta = {}; for (let i = 0; i < 50 && !(meta.remote && meta.remote.lastError); i++) { try { meta = JSON.parse(fs.readFileSync(path.join(d, 'w.json'), 'utf8')); } catch { } await new Promise((r) => setTimeout(r, 100)); }   // its meta is written a moment after the word
+  w.kill('SIGKILL'); await gone; fs.rmSync(d, { recursive: true, force: true });
+  return { line: word && word.lastError, meta: meta.remote && meta.remote.lastError };
+};
+const [xl, xlR] = await Promise.all([reasonOf('data/bin/codex-chat-wrapper.js', 'xw'),
+  reasonOf(M.write('data/bin/codex-chat-wrapper.js', anchored(xwSrc, 'if (last && !ATTACH_STANDS.test(last)) lastChildError = last.slice(0, 200);', '', 'codex wrapper that does not keep what its transport said'), 'no-last-word'), 'xw-red')]);
+check('codex wrapper: its «reconnecting» carries what the transport said last, on its stream and in its meta', [xl.line, xl.meta].every((x) => /Connection timed out/.test(x || '')), JSON.stringify(xl));
+check('RED: a codex wrapper that does not keep it has the exit code alone', /exited with code 255/.test(xlR.line || '') && !/timed out/.test(xlR.line || ''), JSON.stringify(xlR));
+
 // ── THE LINK'S WORDS: [«connected@transport», «reconnecting attempts», …] until `end` of them stand, or the word `end` does (or the bound); each transport leaves a line in `runs`, so «connected» says which one stood
 const BYTES = JSON.stringify({ type: 'stand-in' });
 const linkWords = async (file, tag, transport, end) => {
@@ -141,7 +159,7 @@ const deafTo = (rel, src, from) => M.write(rel, anchored(src, from, '', `${rel} 
 const credulous = (rel, src, guard) => M.write(rel, anchored(anchored(src, guard, '', `${rel} that believes a dead transport`), 'const delay = [1000,', 'const delay = [4000,', `${rel} with a longer wait`), 'late-bytes');
 const [cwTries, xwTries, cwIdle, xwIdle, cwDeaf, xwDeaf, cwLate, xwLate] = await Promise.all([linkWords(CW, 'cw-t', fails, 3), linkWords(XW, 'xw-t', fails, 3), linkWords(CW, 'cw-i', idle(AGENT), 4), linkWords(XW, 'xw-i', idle(KEEPER), 4),
   linkWords(deafTo(CW, cwSrc, '    if (OFFSET_MODE && ATTACH_STANDS.test(chunk)) { attachSaid = true; lastChildError = null; linkStands(me); }   // what the last try said is over\n'), 'cw-d', idle(AGENT), 3),
-  linkWords(deafTo(XW, xwSrc, '    if (REMOTE_SID && ATTACH_STANDS.test(chunk)) { attachSaid = true; linkStands(me); if (!ATTACHED_ENDED.test(chunk)) linkOpens(me); }\n'), 'xw-d', idle(KEEPER), 3),
+  linkWords(deafTo(XW, xwSrc, '    if (REMOTE_SID && ATTACH_STANDS.test(chunk)) { attachSaid = true; lastChildError = null; linkStands(me); if (!ATTACHED_ENDED.test(chunk)) linkOpens(me); }\n'), 'xw-d', idle(KEEPER), 3),
   linkWords(credulous(CW, cwSrc, '  if (from !== child || childDead) return false;\n'), 'cw-l', idle(AGENT, 3, 2), 3), linkWords(credulous(XW, xwSrc, '  if (from !== child || childExit) return false;\n'), 'xw-l', idle(KEEPER, 3, 2), 3)]);
 // …the word said again, at a minute of a second: both wrappers, each over its own road's line. Where the next transport stands before it is due, four
 // seconds, and that transport stands for six: three seconds on either side, for a slow machine
