@@ -265,7 +265,14 @@ const VIEW = `(() => { for (const v of app.sessions?.values?.() || []) if (v && 
 // lane phone-dock-restore: the phone's strip is ONE row until tapped — a phone leg that reads the item's answers opens it first
 // (a tap on its «View»), then waits the press arm (what the open moved under the finger answers nothing for ARM_MS)
 const OPENSTRIP = `(() => { const d = [...document.querySelectorAll('.chat-attn-dock:not([hidden])')].find((x) => x.getClientRects().length), b = d && d.querySelector(':scope > .cad-look'); if (!b || !b.getClientRects().length) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`;
-const openStrip = async (P) => { const at = await P.evalJs(OPENSTRIP); if (at) { await P.tapAt(at.x, at.y); await sleep(800); } return !!at; };
+const openStrip = async (P) => { const at = await P.evalJs(SPOT("[...document.querySelectorAll('.chat-attn-dock:not([hidden]) > .cad-look')].find((x) => x.getClientRects().length)")); if (at && at.over) console.log(`  · over the middle of «View» lies ${at.over}: the tap goes to ${at.x == null ? 'nothing' : 'a point of its own'}`); if (at && at.x != null) { await P.tapAt(at.x, at.y); await sleep(800); } return !!at && at.x != null; };
+/** WHERE A FINGER CAN PRESS `el` (an expression for it): its middle, or the point of its own nearest to that (3 px clear above and below) where something lies over the middle (`over` = what does);
+ *  `free` of `of` = the points asked that are its own, x null = none is. A tap goes where this says, never blind to a middle: an arrival's notice can lie over it, and the tap is the notice's then. */
+const SPOT = (el) => `(() => { const e = ${el}; if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(), mx = r.left + r.width / 2, my = r.top + r.height / 2;
+  const lies = (x, y) => { const h = document.elementFromPoint(x, y); return h && (h === e || e.contains(h)) ? null : h ? (h.getAttribute('class') || h.tagName).slice(0, 40) : 'nothing'; };
+  const pts = [[mx, my]]; for (const fx of [0.5, 0.25, 0.1]) for (let k = 0; k < 22; k++) pts.push([r.left + r.width * fx, r.top + r.height * (k + 0.5) / 22]);
+  const free = pts.filter(([x, y]) => [-3, 0, 3].every((d) => lies(x, y + d) === null)).sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my));
+  return { x: free.length ? free[0][0] : null, y: free.length ? free[0][1] : null, over: lies(mx, my), free: free.length, of: pts.length, top: Math.round(r.top), bottom: Math.round(r.bottom) }; })()`;
 /** lane needs-card-tail r10: THE ATTENTION DOCK's count (the strip above the message box — the bar's chip is gone) */
 const CHIP = `(() => { const c = document.querySelector('.chat-attn-dock:not([hidden]) .cad-count'); if (!c || !c.offsetParent) return null; return { text: c.textContent.trim(), title: c.title, clickable: !!c.closest('.chat-attn-dock').querySelector('.cad-rows .ut-text[role="button"]') }; })()`;
 /** THE PERSON'S PRESS AFTER A SCROLL: the transcript moves the card's Approve (the row pass stamped it before), rests 1.5 s
@@ -337,7 +344,13 @@ try {
     const onScreen = (x) => !!x && !!x.comp && x.comp.bottom <= x.vh + 1 && x.comp.top >= x.dock.bottom - 1;
     const foldedOk = (x, words) => !!x && !x.open && x.dock.h <= 56 && !!x.q && (words == null || x.q === words) && x.qOne && x.look && x.answers === 0 && !!x.all && /3/.test(x.num || '') && onScreen(x) && !x.small.length && x.expanded === 'false';
     const noToasts23 = `(() => { for (const t of document.querySelectorAll('#global-toasts > *')) t.remove(); return 1; })()`;
-    const HEAD23 = `(() => { const h = ${CHAT(s23)}.element.querySelector('.chat-attn-dock > .cad-head'), r = h.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`;
+    const STRIP23 = `${CHAT(s23)}.element.querySelector('.chat-attn-dock')`;
+    /** A person shuts the opened strip: a tap on its head where the head is its own, else on the item's question (the same press); says which and where. */
+    const shutStrip = async () => {
+      const head = await A.evalJs(SPOT(`${STRIP23}.querySelector(':scope > .cad-head')`)), q = head && head.x != null ? null : await A.evalJs(SPOT(`${STRIP23}.querySelector(':scope > .cad-rows > .ut-item > .ut-body > .ut-text')`));
+      const at = head && head.x != null ? head : q && q.x != null ? q : null; if (at) { await A.tapAt(at.x, at.y); await sleep(500); }
+      return { door: !at ? null : at === head ? 'its head' : 'its question', y: at && Math.round(at.y), head };
+    };
     const show = async (it) => { await A.evalJs(PUSH23('[]')); await sleep(500); await A.evalJs(PUSH23(J([it, ...more23]))); await A.waitFor(`(() => { const x = ${S23}; return !!x && x.id === ${J(it.id)}; })()`, 8000); await sleep(900); await A.evalJs(noToasts23); await sleep(200); };
     for (const [name, S] of Object.entries(SHAPES23)) {
       await show(S.item);
@@ -349,9 +362,9 @@ try {
       await A.shot(`phone-390-strip-${name}-open.png`);
       check(`㉓ ${name}: «View» OPENS that item in place — its ${o && o.answers} answers (${S.answers}), ${o && o.dock.h} px ≤ 45 % of ${o && o.vh}, the composer on screen, the head says it is open (aria-expanded ${o && o.expanded})`,
         !!o && gateOf(o.open) && o.id === S.item.id && o.answers === S.answers && o.dock.h <= Math.round(0.45 * o.vh) + 1 && gateOf(onScreen(o)) && o.expanded === 'true' && !o.small.length, o);
-      const hp = await A.evalJs(HEAD23); await A.tapAt(hp.x, hp.y); await sleep(500);
+      const hp = await shutStrip();
       const c = await A.evalJs(S23);
-      check(`㉓ ${name}: a tap on the head FOLDS it again (${c && c.dock.h} px)`, verdictOf(foldedOk(c, S.words)), c);
+      check(`㉓ ${name}: a tap on the head FOLDS it again (${c && c.dock.h} px; the tap on ${hp.door}${hp.head && hp.head.over ? `, over its middle «${hp.head.over}»` : ''})`, hp.door === 'its head' && verdictOf(foldedOk(c, S.words)), { c, hp });
     }
     // a newer item while it is open: IT STAYS OPEN on the item the person opened (主开发 2026-11-13, the owner's case — law 7: «the
     // open state survives a redraw of the strip: a new item arriving, a count change»; it was: the row folded to the newer one),
@@ -377,9 +390,9 @@ try {
     const long23 = (id, facts, action) => ({ ...SHAPES23.run.item, id, createdAt: Date.now() - 19e3, expiresAt: Date.now() + 3500e3, action: { ...SHAPES23.run.item.action, askId: id.slice(-4).repeat(8), tool: 'rclone', ...action },
       facts: { ...SHAPES23.run.item.facts, cmd: CMD3, tool: { name: 'rclone', path: '~/workspace/ops/bin/rclone', writable: false }, hosts: { known: true, list: [HOST3], why: null }, reason: null, window: null, ...facts } });
     const LONG23 = {
-      warn: { answers: 'once,deny', cut: ['360x800', '390x664'], doors: ['390x664'], item: long23('ut-r23longwarn', { tool: { name: 'rclone', path: '~/workspace/ops/bin/rclone', writable: true }, always: { offered: false, why: 'program-writable', directive: null } }, { always: false, window: false }) },
-      always: { answers: 'once,always,deny', cut: ['360x800', '390x664'], doors: [], item: long23('ut-r23longalws', { always: { offered: true, why: null, directive: null } }, { always: true, window: false }) },
-      again: { answers: 'once,deny', cut: ['390x844'], doors: [], only: '390x844', item: long23('ut-r23longagin', { tool: { name: 'rclone', path: '~/workspace/ops/bin/rclone', writable: true }, always: { offered: false, why: 'program-writable', directive: null }, whyAgain: { code: 'folder' } }, { always: false, window: false }) },
+      warn: { answers: 'once,deny', cut: ['360x800', '390x664'], item: long23('ut-r23longwarn', { tool: { name: 'rclone', path: '~/workspace/ops/bin/rclone', writable: true }, always: { offered: false, why: 'program-writable', directive: null } }, { always: false, window: false }) },
+      always: { answers: 'once,always,deny', cut: ['360x800', '390x664'], item: long23('ut-r23longalws', { always: { offered: true, why: null, directive: null } }, { always: true, window: false }) },
+      again: { answers: 'once,deny', cut: ['390x844'], only: '390x844', item: long23('ut-r23longagin', { tool: { name: 'rclone', path: '~/workspace/ops/bin/rclone', writable: true }, always: { offered: false, why: 'program-writable', directive: null }, whyAgain: { code: 'folder' } }, { always: false, window: false }) },
     };
     const IN23 = `(() => { const w = ${CHAT(s23)}, d = w && w.element.querySelector('.chat-attn-dock'), row = d && d.querySelector('.cad-rows > .ut-item'); if (!row) return null;
       const dr = d.getBoundingClientRect(), top = dr.top + d.clientTop, bottom = top + d.clientHeight, head = d.querySelector(':scope > .cad-head').getBoundingClientRect(), on = (e) => !!e && e.getClientRects().length > 0, at = (e) => { const r = e.getBoundingClientRect(); return { t: Math.round(r.top - top), b: Math.round(r.bottom - top), whole: r.top >= head.bottom - 1 && r.bottom <= bottom + 0.5 }; };
@@ -418,7 +431,7 @@ try {
         const doff = await A.evalJs(OWN23(false, DOORS23)); await sleep(300); const dr = await A.evalJs(IN23);
         await A.shot(`phone-${tag}-strip-long-${name}-doors-above.png`);
         const dback = await A.evalJs(OWN23(true)); await sleep(300); const db = await A.evalJs(IN23);
-        check(`CONTROL (㉓ B-60d4 ${name} at ${vw} × ${vh}): the doors' one rule taken off (${doff}) ⇒ they stand above the item and every answer a line lower${S.doors.includes(size) ? ', one under the box\'s edge' : ''} — ${saysOf(dr)}; given back (${dback}) ⇒ under the answers`, doff === 1 && dback === 1 && !!dr && !!dr.doors && !under23(dr) && dr.doors.all.b <= dr.rowsAt + 1 && dr.ans.every((a, k) => a.t - o.ans[k].t >= 40) && wholeAll(dr, S.answers) === !S.doors.includes(size) && under23(db) && wholeAll(db, S.answers), { doff, dback, dr, db });
+        check(`CONTROL (㉓ B-60d4 ${name} at ${vw} × ${vh}): the doors' one rule taken off (${doff}) ⇒ they stand above the item and every answer a line lower (${wholeAll(dr, S.answers) ? 'whole in the box there' : 'one of them not whole in the box'}: a figure of this font, no verdict) — ${saysOf(dr)}; given back (${dback}) ⇒ under the answers`, doff === 1 && dback === 1 && !!dr && !!dr.doors && !under23(dr) && dr.doors.all.b <= dr.rowsAt + 1 && dr.ans.map((a) => a.k).join() === S.answers && dr.ans.every((a, k) => a.t - o.ans[k].t >= 40) && under23(db) && wholeAll(db, S.answers), { doff, dback, dr, db });
       }
     }
     // what is not whole says so: a command longer than its three lines ends in «…» there, and the strip says that it is cut (its card holds the whole)
@@ -444,7 +457,7 @@ try {
     const NOTES23 = `(() => { const b = document.getElementById('mobile-nav-todos'), d = ${CHAT(s23)}.element.querySelector('.chat-attn-dock'), h = d.querySelector(':scope > .cad-head').getBoundingClientRect();
       const cards = [...document.querySelectorAll('.ut-announce > .uta-card')], shown = cards.filter((c) => c.getClientRects().length > 0).map((c) => c.getBoundingClientRect()), low = shown.length ? Math.round(Math.max(...shown.map((r) => r.bottom))) : 0;
       return { ids: cards.map((c) => c.dataset.id).sort(), low, headAt: Math.round(h.top), over: low > h.top + 1, badge: b ? b.textContent.trim() : null, open: d.classList.contains('cad-open'), id: d.querySelector('.cad-rows > .ut-item')?.dataset.id }; })()`;
-    const notes23 = async (vw, vh, shot) => {
+    const notes23 = async (vw, vh, shot, reach = false) => {
       await toConv(A, s23, [], vw, vh, true);
       const it = { ...LONG23.warn.item, id: 'ut-r23note' + vh, createdAt: Date.now() - 19e3, expiresAt: Date.now() + 3500e3 }, own = [it.id, ...waits23.map((w) => w.id)].sort();
       await A.evalJs(PUSH23('[]')); await sleep(500); await A.evalJs(PUSH23(J([it, OTHER23, ...waits23]))); await A.waitFor(`(() => { const x = ${S23}; return !!x && x.id === ${J(it.id)}; })()`, 8000); await sleep(1300); await A.evalJs(noToasts23);
@@ -452,18 +465,25 @@ try {
       await openStrip(A); const opened = await A.evalJs(NOTES23); await A.shot(`phone-${vw}x${vh}-notices-open${shot}.png`);
       const later = { ...LONG23.always.item, id: 'ut-r23later' + vh, createdAt: Date.now(), expiresAt: Date.now() + 3500e3 };
       await A.evalJs(PUSH23(J([later, it, OTHER23, ...waits23]))); await A.waitFor(`!!document.querySelector('.ut-announce > .uta-card[data-id="${later.id}"]')`, 8000); await sleep(500); await A.evalJs(noToasts23);
+      // `reach`: the two notices drawn as tall as brings the lower one's edge 8 px past the middle of the strip's head (a wider font does it on a short phone: the hosted runner's, two of 97 px each)
+      if (reach) await A.evalJs(`(() => { const h = ${STRIP23}.querySelector(':scope > .cad-head').getBoundingClientRect(), cards = [...document.querySelectorAll('.ut-announce > .uta-card')].filter((c) => c.getClientRects().length > 0), px = Math.ceil((h.top + h.height / 2 + 8 - Math.min(...cards.map((c) => c.getBoundingClientRect().top)) - 6 * (cards.length - 1)) / cards.length); for (const c of cards) { c.style.boxSizing = 'border-box'; c.style.minHeight = px + 'px'; } return px; })()`);
       const arrived = await A.evalJs(NOTES23); await A.shot(`phone-${vw}x${vh}-notices-later${shot}.png`);
-      const hp = await A.evalJs(HEAD23); await A.tapAt(hp.x, hp.y); await sleep(500); const shut = await A.evalJs(NOTES23); await openStrip(A); const again = await A.evalJs(NOTES23);
-      return { own, it: it.id, later: later.id, folded, opened, arrived, shut, again };
+      const tap = await shutStrip(), shut = await A.evalJs(NOTES23); await openStrip(A); const again = await A.evalJs(NOTES23);
+      return { own, it: it.id, later: later.id, folded, opened, arrived, tap, shut, again };
     };
     const OTH = OTHER23.id, idsOf = (x) => (x ? x.ids.join() : null);
     const kept23 = (n) => idsOf(n.folded) === [...n.own, OTH].sort().join() && !n.folded.open;
     const gone23 = (n) => n.opened.open && n.opened.id === n.it && idsOf(n.opened) === OTH && n.opened.badge === n.folded.badge && /4/.test(n.opened.badge || '');
+    const laterOk = (n) => n.arrived.open && n.arrived.id === n.it && idsOf(n.arrived) === [OTH, n.later].sort().join() && !!n.tap.door && !n.shut.open && idsOf(n.shut) === idsOf(n.arrived) && n.again.open && idsOf(n.again) === OTH;
+    const laterSays = (n) => `one that arrives while the strip is open comes (${idsOf(n.arrived)}, down to ${n.arrived.low} px); a tap on ${n.tap.door || 'NOTHING: neither its head nor its question has a free point'} (at ${n.tap.y}; the head ${n.tap.head && n.tap.head.top}–${n.tap.head && n.tap.head.bottom}, ${n.tap.head && n.tap.head.free} of ${n.tap.head && n.tap.head.of} points its own, over its middle ${n.tap.head && n.tap.head.over ? `«${n.tap.head.over}»` : 'nothing'}) shuts the strip (open: ${n.shut.open}) and it stays (${idsOf(n.shut)}); the next opening (open: ${n.again.open}) takes it (${idsOf(n.again)})`;
     for (const [vw, vh] of [[390, 664], [390, 844], [360, 800]]) {
       const n = await notes23(vw, vh, '');
       check(`㉓ B-60d4 the notices at ${vw} × ${vh}: the FOLDED strip's showing takes none (${idsOf(n.folded)}); OPENED by a person it takes those of all ${n.own.length} items it holds, another conversation's stays (${idsOf(n.opened)}, down to ${n.opened.low} px, the strip's head at ${n.opened.headAt}), the badge as it was («${n.folded.badge}» → «${n.opened.badge}»)`, kept23(n) && gone23(n) && !n.opened.over, n);
-      check(`㉓ B-60d4 …one that arrives while the strip is open comes (${idsOf(n.arrived)}) and stays while the strip is shut (${idsOf(n.shut)}); the next opening takes it (${idsOf(n.again)})`, n.arrived.open && n.arrived.id === n.it && idsOf(n.arrived) === [OTH, n.later].sort().join() && !n.shut.open && idsOf(n.shut) === idsOf(n.arrived) && n.again.open && idsOf(n.again) === OTH, n);
+      check(`㉓ B-60d4 …${laterSays(n)}`, laterOk(n), n);
     }
+    // …and where the notices reach over the middle of the strip's head: a tap there is a notice's; the strip shuts by the rest of its head (or its question), and the next opening takes the notice
+    const nr = await notes23(390, 664, '-over-the-head', true);
+    check(`㉓ B-60d4 …the notices lie over the middle of the strip's head (${nr.tap.head && nr.tap.head.over}): ${laterSays(nr)}`, laterOk(nr) && !!nr.tap.head && nr.tap.head.over !== null && nr.arrived.over, nr);
     await toConv(A, s23, [], 390, 844, true);
     // ── round 2 (the acceptance of 6aed457b7). P1: «View» put a chip / ✕ under the finger and a second tap 150 ms later
     //    answered (only the Allows were armed) — EVERY button of the opened item answers nothing for ARM_MS (700 ms) after the
@@ -574,7 +594,7 @@ try {
         check(`CONTROL (㉓ B-60d4): a run's command that no strip calls cut ⇒ three lines, «…» and no word (${J(cm && cm.cut)}) — «says that it is cut» goes red`, !!cm && !!cm.cmd && cm.cmd.clipH > 8 && cm.cut === null, cm);
         for (const [vw, vh] of [[390, 664], [390, 844], [360, 800]]) {
           const nm = await notes23(vw, vh, '-red-control');
-          check(`CONTROL (㉓ B-60d4): an open that lets no notice go, at ${vw} × ${vh} ⇒ all ${nm.own.length + 1} still there (${idsOf(nm.opened)}), down to ${nm.opened.low} px over the strip's head at ${nm.opened.headAt} — «takes those of all» goes red`, kept23(nm) && nm.opened.open && idsOf(nm.opened) === idsOf(nm.folded) && !gone23(nm), nm);
+          check(`CONTROL (㉓ B-60d4): an open that lets no notice go, at ${vw} × ${vh} ⇒ all ${nm.own.length + 1} still there (${idsOf(nm.opened)}), down to ${nm.opened.low} px over the strip's head at ${nm.opened.headAt} (what a finger shuts that strip by with one more come, a figure: ${nm.tap.door || 'nothing, its head and its question lie under them'}; ${nm.tap.head && nm.tap.head.free} of ${nm.tap.head && nm.tap.head.of} points of the head free) — «takes those of all» goes red`, kept23(nm) && nm.opened.open && idsOf(nm.opened) === idsOf(nm.folded) && !gone23(nm), nm);
         }
       } finally { mutant = null; }
     }
