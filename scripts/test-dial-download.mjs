@@ -8,7 +8,8 @@
 // that sends only while its 256 KiB window is open (as the agent pauses its child's output) and the link routes each piece as
 // client.js connect() does (credited at once unless the session credits itself); the reply is a REAL http reply read by a real
 // client. Each leg has its red: a copy of the product with ONE named edit (scripts/mutant-copy.mjs). The bounds are shortened by
-// the instance's _dialBounds seam (400 ms of silence, 1.5 s untaken), never a real wait of minutes. The real agent, a file larger
+// the instance's _dialBounds seam (400 ms of silence, 1.5 s untaken), never a real wait of minutes. A leg that counts what the hub
+// HOLDS has no system socket under its reply (inMemory: how much such a socket takes is the machine's own). The real agent, a file larger
 // than several windows through the real door: scripts/test-dial-download-real.mjs (heavy).
 // r10878 (3) (主开发 r11240, r11443): ONLY THE ZIP HANDS AN END — asked at the reply's close and at the client's bounds, its answer said
 // once in the journal; N1 «not found» only where the program found nothing; N3 the Windows road's drain bounded by the taker's clock;
@@ -16,10 +17,11 @@
 // Run: node scripts/test-dial-download.mjs
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { PassThrough } from 'node:stream';
+import { Duplex, PassThrough } from 'node:stream';
 import { createRequire } from 'node:module';
 import { anchored, scratch } from './scratch.mjs';   // FIRST after node's own (§113)
 import { checker } from './lib/check.mjs';
@@ -150,34 +152,61 @@ function isOwn(req, res, mine, { open = false, seen = null } = {}) {
   res.statusCode = 404; res.end();
   return false;
 }
+// A REPLY WITH NO SYSTEM SOCKET UNDER IT (主开发 r17586): the two ends of a connection in this process's own memory, given to the real http
+// server as its connection and to the real client as its own. What a system socket takes is the machine's own, and the hub holds the rest:
+// 12-25, from one hour on, the red copy's hub held 16 or 17 pieces on one test machine, at every load, where it had held 140 and more, and
+// ③ was red there and nowhere else (that its sockets took the others fits the counts; its settings were not read). Here a write is taken
+// once the OTHER end asks for more, so all that its reader has not taken stays counted on the hub's side.
+const MARK = 16384;   // each end's mark, on every machine
+class End extends Duplex {
+  constructor() { super({ readableHighWaterMark: MARK, writableHighWaterMark: MARK }); this.other = null; this.owed = null; }
+  _read() { const taken = this.owed; this.owed = null; taken?.(); }
+  _write(b, enc, taken) { if (!b.length || this.other.destroyed) { process.nextTick(taken); return; } this.other.owed = taken; this.other.push(b); }
+  _final(done) { if (!this.other.destroyed) this.other.push(null); done(); }
+  _destroy(e, done) { done(e); setImmediate(() => this.other.destroy()); }   // an end that is gone ends the other, as a cut connection does
+}
+const connection = () => { const hub = new End(), reader = new End(); hub.other = reader; reader.other = hub; return { hub, reader }; };
+// ③'s TWO READERS BEGIN AT ONE FACT, never at a time: the copy's hub holds over four bounds, or its machine has sent all; AND the product's
+// machine stands, its window shut, or its hub holds as much as that (a product that credits on arrival), or it has sent all. One outer
+// limit, which says by name what did not come
+const ALL = 16 * 1048576, HELD = WINDOW + MARK + 1024;   // HELD: what a hub may hold: the window, the reply's mark, the chunk frames (a few bytes a piece)
+function oneBegin(limitMs) {
+  const came = new Set(), names = { product: 'its machine never stood', copy: `its hub never held over ${4 * HELD} bytes and not all ${ALL} were sent` };
+  let go; const begun = new Promise((r) => { go = r; }), limit = setTimeout(() => go(), limitMs);
+  const much = (seen, st) => seen.maxOut > 4 * HELD || st.sent >= ALL, stands = (seen, st) => st.sent - st.credited >= WINDOW;
+  const watch = (who, fact) => (seen, st) => { if (!fact(seen, st)) return; came.add(who); if (came.size === 2) { clearTimeout(limit); go(); } };
+  return { begun, product: watch('product', (...a) => stands(...a) || much(...a)), copy: watch('copy', much), missing: () => Object.keys(names).filter((k) => !came.has(k)).map((k) => `the ${k}: ${names[k]}`) };
+}
 // ── one door, one transfer: a real http server, the REAL RemoteFs over the stand-in, a real client ──
-async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, door = 'download', steps, pauseMs = 0, abortAfter = 0, waitMs = 6000, machine = 'm1', bounds = BOUNDS, caps = [], zipPath = '/home/u/folder', stranger = false, open = false }) {
+async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, door = 'download', steps, pauseMs = 0, abortAfter = 0, waitMs = 6000, machine = 'm1', bounds = BOUNDS, caps = [], zipPath = '/home/u/folder', stranger = false, open = false, inMemory = false, begin = null, watch = null }) {
   const m = standIn(DM, steps, { caps });
   const hosts = { get: (id) => ({ id, name: `the name of ${id}`, transport: 'dial' }), deviceBounded: async () => m.dm, dataPlaneOn: () => false };   // B-ae8c: the journal names a machine by its id (machine), never its name
   const rfs = new RemoteFs(hosts);
   rfs._dialBounds = bounds;
-  const seen = { maxOut: 0, writesAfterClose: 0, closed: false, reply: null, strangers: 0 };
+  const seen = { maxOut: 0, writesAfterClose: 0, closed: false, reply: null, strangers: 0, system: null, atBegin: null };
   const mine = ownPath();
   const server = http.createServer((req, res) => {
     if (!isOwn(req, res, mine, { open, seen })) return;
     res.status = (c) => { res.statusCode = c; return res; };
     res.json = (o) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); return res; };
-    seen.reply = res;
+    seen.reply = res; seen.system = res.socket instanceof net.Socket;
     res.once('close', () => { seen.closed = true; });
     res.on('error', () => { });   // a red copy's write into a closed reply is counted, never an uncaught error
     const w = res.write.bind(res);
-    res.write = (...a) => { if (seen.closed) seen.writesAfterClose++; const r = w(...a); seen.maxOut = Math.max(seen.maxOut, res.writableLength); return r; };
+    res.write = (...a) => { if (seen.closed) seen.writesAfterClose++; const r = w(...a); seen.maxOut = Math.max(seen.maxOut, res.writableLength); watch?.(seen, m.st); return r; };
     if (door === 'zip') rfs.downloadZipTo(machine, zipPath, res);
     else rfs.downloadTo(machine, '/home/u/f.bin', res, door === 'download' ? { attachment: true } : {});
   });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const pair = inMemory ? connection() : null;
+  if (pair) server.emit('connection', pair.hub); else await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const got = await new Promise((resolve) => {
     let settled = false; const done = (v) => { if (!settled) { settled = true; resolve(v); } };
     const timer = setTimeout(() => done({ status: 0, body: Buffer.alloc(0), complete: null, timedOut: true }), waitMs);
-    const req = http.get({ host: '127.0.0.1', port: server.address().port, path: mine }, (res) => {
+    const req = http.get({ host: '127.0.0.1', path: mine, ...(pair ? { createConnection: () => pair.reader } : { port: server.address().port }) }, (res) => {
       const chunks = []; let n = 0;
       if (stranger) res.once('data', () => { http.get({ host: '127.0.0.1', port: server.address().port, path: STRANGE }, (r) => { r.on('error', () => { }); r.resume(); }).on('error', () => { }); });   // the leg's own second caller
       if (pauseMs) { res.pause(); setTimeout(() => res.resume(), pauseMs); }
+      if (begin) { res.pause(); begin.then(() => { seen.atBegin = { sent: m.st.sent, owed: m.st.sent - m.st.credited }; res.resume(); }); }   // it takes nothing until that fact
       res.on('data', (b) => { chunks.push(b); n += b.length; if (abortAfter && n >= abortAfter) req.destroy(); });
       res.on('error', () => { });
       res.on('close', () => { clearTimeout(timer); done({ status: res.statusCode, body: Buffer.concat(chunks), complete: res.complete }); });
@@ -185,7 +214,7 @@ async function transfer({ RemoteFs = REAL.RemoteFs, DM = REAL.DeviceManager, doo
     req.on('error', () => { clearTimeout(timer); done({ status: 0, body: Buffer.alloc(0), complete: false }); });
   });
   if (abortAfter) await sleep(BOUNDS.silenceMs * 2);   // L3: what still arrives after the leave
-  server.close(); server.closeAllConnections?.();
+  if (pair) pair.hub.destroy(); else { server.close(); server.closeAllConnections?.(); }
   return { ...got, m, seen, whole: got.body.length === m.st.sent && sha(got.body) === sha(Buffer.concat(m.st.bytes)) };
 }
 
@@ -262,12 +291,13 @@ const CUTS = {
 // ALL THE TRANSFERS AT ONCE (each its own server, link and machine), judged below in order — the journal heard for the whole run
 const said = [], warnWas = console.warn;
 console.warn = (...a) => { said.push(a.join(' ')); };
-const STEPS16 = [SEND(16 * 1048576), EXIT({ code: 0 })], STEPS2 = [SEND(2 * 1048576), EXIT({ code: 0 })];
+const STEPS16 = [SEND(ALL), EXIT({ code: 0 })], STEPS2 = [SEND(2 * 1048576), EXIT({ code: 0 })];
 // r11122 T3: EACH LEG's BOUNDS IN A RATIO A LOADED RUNNER CANNOT FLIP (every pair ≥ 4×): the moving leg a piece every 50 ms against 2 s of
 // silence (40×), its ~3 s run against the red copy's 1 s clock (3×); the paused leg 1.25 s against 0.25 s of silence (5×) and 5 s of taker
 // (4×); the past leg 2.5 s against 0.5 s of taker (5×); the owed leg (T2) 1.5 s against 0.3 s of silence (5×) and 8 s of taker (5.3×)
 const MOVING = [SEND(60 * 16384, { gapMs: 50, piece: 16384 }), EXIT({ code: 0 })];
 const B_MOVE = { silenceMs: 2000, takerMs: 30000 }, B_PAUSE = { silenceMs: 250, takerMs: 5000 }, B_PAST = { silenceMs: 250, takerMs: 500 }, B_OWED = { silenceMs: 300, takerMs: 8000 }, B_SLOW = { silenceMs: 400, takerMs: 30000 };
+const BEGIN = oneBegin(15000);   // ③'s two readers
 const L1ROWS = [];
 for (const door of DOORS) for (const [cut, steps] of Object.entries(CUTS)) L1ROWS.push({ door, cut, steps });
 const RUN = {
@@ -278,14 +308,14 @@ const RUN = {
   none: transfer({ door: 'download', steps: [EXIT({ code: 1 })] }),
   emptyShort: transfer({ door: 'download', steps: [EXIT({ sent: 4096 })] }), emptyShortRed: transfer({ RemoteFs: RED_EMPTY, door: 'download', steps: [EXIT({ sent: 4096 })] }),
   moving: transfer({ steps: MOVING, bounds: B_MOVE }), movingRed: transfer({ DM: RED_L4, steps: MOVING, bounds: B_MOVE }),
-  slow: transfer({ steps: STEPS16, pauseMs: 700, waitMs: 20000, bounds: B_SLOW }), slowRed: transfer({ RemoteFs: RED_L2, steps: STEPS16, pauseMs: 700, waitMs: 20000, bounds: B_SLOW }),
+  slow: transfer({ steps: STEPS16, inMemory: true, begin: BEGIN.begun, watch: BEGIN.product, waitMs: 20000, bounds: B_SLOW }), slowRed: transfer({ RemoteFs: RED_L2, steps: STEPS16, inMemory: true, begin: BEGIN.begun, watch: BEGIN.copy, waitMs: 20000, bounds: B_SLOW }),
   left: transfer({ steps: STEPS2, abortAfter: 2 * PIECE }), leftRed: transfer({ RemoteFs: RED_L3, steps: STEPS2, abortAfter: 2 * PIECE }),
-  paused: transfer({ steps: STEPS16, pauseMs: 1250, waitMs: 20000, bounds: B_PAUSE }), pausedRed: transfer({ DM: RED_L5A, steps: STEPS16, pauseMs: 1250, waitMs: 20000, bounds: B_PAUSE }),
-  past: transfer({ steps: STEPS16, pauseMs: 2500, waitMs: 20000, machine: 'm-past', bounds: B_PAST }), pastRed: transfer({ DM: RED_L5B, steps: STEPS16, pauseMs: 2500, waitMs: 20000, bounds: B_PAST }),
+  paused: transfer({ inMemory: true, steps: STEPS16, pauseMs: 1250, waitMs: 20000, bounds: B_PAUSE }), pausedRed: transfer({ DM: RED_L5A, inMemory: true, steps: STEPS16, pauseMs: 1250, waitMs: 20000, bounds: B_PAUSE }),
+  past: transfer({ inMemory: true, steps: STEPS16, pauseMs: 2500, waitMs: 20000, machine: 'm-past', bounds: B_PAST }), pastRed: transfer({ DM: RED_L5B, inMemory: true, steps: STEPS16, pauseMs: 2500, waitMs: 20000, bounds: B_PAST }),
   // r11122 T2: the exit told with 16 MiB still owed while the reader is paused 1.5 s — RED: the stall armed while the hub holds
-  owed: transfer({ steps: [OWED(16 * 1048576)], pauseMs: 1500, waitMs: 20000, bounds: B_OWED }), owedRed: transfer({ DM: RED_T2, steps: [OWED(16 * 1048576)], pauseMs: 1500, waitMs: 20000, bounds: B_OWED }),
+  owed: transfer({ inMemory: true, steps: [OWED(ALL)], pauseMs: 1500, waitMs: 20000, bounds: B_OWED }), owedRed: transfer({ DM: RED_T2, inMemory: true, steps: [OWED(ALL)], pauseMs: 1500, waitMs: 20000, bounds: B_OWED }),
   // r11122 T5: an exit with NO count (an agent older than the count), every byte sent, the reader paused: what the paced form does today
-  noCount: transfer({ steps: [SEND(3 * PIECE), EXIT({ sent: undefined })], pauseMs: 600, waitMs: 20000, bounds: B_PAUSE }),
+  noCount: transfer({ inMemory: true, steps: [SEND(3 * PIECE), EXIT({ sent: undefined })], pauseMs: 600, waitMs: 20000, bounds: B_PAUSE }),
   // r10878 (3) N1: the link lost before the first byte — RED: the release's line (any such end «not found»)
   lostFirst: transfer({ door: 'download', steps: [LOSE()] }), lostFirstRed: transfer({ RemoteFs: RED_N1, door: 'download', steps: [LOSE()] }),
   // r10878 (3) P1 / P2: the person leaves a zip — its end asked at the reply's close; a file's download hands none; an older agent is
@@ -306,8 +336,8 @@ const RUN = {
   // r10878 (3) (a): the paired machine's zip command for that folder (run below with a real zip)
   zipLaw: transfer({ door: 'zip', zipPath: path.join(ZROOT, ZNAME), steps: [EXIT({ code: 0 })] }),
   // r11638 Z7: the taker's bound asks the end (a reader paused 2.5 s against a 0.5 s taker bound) — RED: a client whose bound settles only
-  zipPast: transfer({ door: 'zip', caps: ['run-stream-end'], steps: STEPS16, pauseMs: 2500, waitMs: 20000, bounds: B_PAST, machine: 'm-zippast' }),
-  zipPastRed: transfer({ DM: RED_TAKER_END, door: 'zip', caps: ['run-stream-end'], steps: STEPS16, pauseMs: 2500, waitMs: 20000, bounds: B_PAST, machine: 'm-zippast-red' }),
+  zipPast: transfer({ inMemory: true, door: 'zip', caps: ['run-stream-end'], steps: STEPS16, pauseMs: 2500, waitMs: 20000, bounds: B_PAST, machine: 'm-zippast' }),
+  zipPastRed: transfer({ DM: RED_TAKER_END, inMemory: true, door: 'zip', caps: ['run-stream-end'], steps: STEPS16, pauseMs: 2500, waitMs: 20000, bounds: B_PAST, machine: 'm-zippast-red' }),
   // r11638 Z2: a file system's root and a path ending in «..» — refused, nothing asked of the machine; RED: the refusal cut
   rootDial: transfer({ door: 'zip', zipPath: '/', steps: [EXIT({ code: 0 })] }),
   rootDotDot: transfer({ door: 'zip', zipPath: '/home/u/..', steps: [EXIT({ code: 0 })] }),
@@ -341,11 +371,12 @@ ok(R.movingRed.complete === false, 'RED: the clock from the start cuts it at 1 s
 
 console.log('③ L2 — A SLOW TAKER: THE HUB HOLDS AT MOST ONE WINDOW (counted at every write; RED: today\'s road, credited on arrival)');
 {
-  const bound = WINDOW + (R.slow.seen.reply?.writableHighWaterMark || 65536) + 1024;   // + the chunk frames (a few bytes a piece)
-  ok(R.slow.whole && R.slow.complete === true, '16 MiB to a reader that takes nothing for 0.7 s, then reads: whole, in order, ended clean', { whole: R.slow.whole, complete: R.slow.complete });
-  ok(R.slow.seen.maxOut <= bound, `the bytes the hub held for it (handed to the reply, not yet taken) never passed the window + the reply's mark: ${R.slow.seen.maxOut} ≤ ${bound}`);
-  ok(R.slow.m.st.maxHeld > 0 && R.slow.m.st.maxHeld <= WINDOW, `the hub REALLY held (r11122 T3): arrived and not yet credited ${R.slow.m.st.maxHeld} — above nought, never past the window ${WINDOW}`);
-  ok(R.slowRed.seen.maxOut > 4 * bound, `RED: credited on arrival, the hub held ${R.slowRed.seen.maxOut} bytes (over four times the bound)`);
+  const s = R.slow, c = R.slowRed, missing = BEGIN.missing();
+  ok(!missing.length && s.seen.system === false && c.seen.system === false, `the scene: neither reply has a system socket under it, and both readers took nothing until the copy's hub held over four bounds (${4 * HELD})${missing.length ? ` — NOT FORMED in 15 s: ${missing.join('; ')}` : ''}`, { missing, system: [s.seen.system, c.seen.system], product: s.seen.atBegin, copy: c.seen.atBegin });
+  ok(s.whole && s.complete === true, '16 MiB to that reader, which then reads: whole, in order, ended clean', { whole: s.whole, complete: s.complete });
+  ok(s.seen.maxOut <= HELD, `the bytes the hub held for it (handed to the reply, not yet taken) never passed the window + the reply's mark: ${s.seen.maxOut} ≤ ${HELD}`);
+  ok(s.m.st.maxHeld === WINDOW && s.seen.atBegin?.owed === WINDOW && s.seen.atBegin.sent < ALL, `the hub REALLY held (r11122 T3), and its machine stood: arrived and not yet credited ${s.m.st.maxHeld}, the window and no more; ${s.seen.atBegin?.sent} of ${ALL} bytes sent as the reader began`, { maxHeld: s.m.st.maxHeld, ...s.seen.atBegin });
+  ok(c.seen.maxOut > 4 * HELD, `RED: credited on arrival, by the same measure the hub held ${c.seen.maxOut} bytes (over four times the bound)`, { held: c.seen.maxOut, ...c.seen.atBegin });
 }
 
 console.log('④ L3 — A REPLY THAT HAS CLOSED HOLDS NOTHING (RED: a copy that writes after the close)');
@@ -367,7 +398,7 @@ console.log('⑤ L5 — THE BROWSER\'S PAUSE IS NOT THE MACHINE\'S SILENCE; a re
 console.log('⑤b r11122 T2 — THE TAIL\'s STALL IS NOT ARMED WHILE THE HUB HOLDS; T5 — AN EXIT WITH NO COUNT');
 ok(R.owed.whole && R.owed.complete === true && R.owed.m.st.maxHeld > 0, `the exit told with bytes still owed while the reader was paused 1.5 s (5× the 0.3 s silence the tail waits at most): not cut; the reader went on — whole, ended clean (${R.owed.body.length} bytes)`, { complete: R.owed.complete, got: R.owed.body.length, sent: R.owed.m.st.sent });
 ok(R.owedRed.complete === false, 'RED (the stall armed while the hub holds, a copy): «its tail never came» after 0.3 s — a reader paused near the end would be cut', { complete: R.owedRed.complete, got: R.owedRed.body.length });
-ok(R.noCount.complete === true && R.noCount.whole, 'T5 with r10878 (3) N2: an exit with NO count (an agent older than the count), the reader paused: the paced form waits for the hub\'s own credit, then a quiet spell, and ends clean — whole (its tail legs: scripts/test-run-stream-end.mjs ③)', { complete: R.noCount.complete, whole: R.noCount.whole });
+ok(R.noCount.complete === true && R.noCount.whole && R.noCount.m.st.maxHeld > PIECE, 'T5 with r10878 (3) N2: an exit with NO count (an agent older than the count), the reader paused: the paced form waits for the hub\'s own credit, then a quiet spell, and ends clean — whole (its tail legs: scripts/test-run-stream-end.mjs ③)', { complete: R.noCount.complete, whole: R.noCount.whole, held: R.noCount.m.st.maxHeld });
 
 console.log('⑤c r11122 T4 — AFTER A BYTE ON THE ssh ROAD: a child that fails is a cut (RED: the release\'s clean end, a copy)');
 {
