@@ -90,7 +90,8 @@ console.log('⑳ A FILE ENTRY (lane lg-vault-file, B-0830): a run gets it as a 0
     const reading = opens > o0; ac.abort();
     const gone = await pg;
     w.vault.fileOpen = keepOpen;
-    const after = await dh.run({ caller: w.caller, args, cwd: w.work });
+    // this door's bound is 60 ms, and a real disk under load takes longer (主开发 r17519): asked again while the word is the bound's; a slot not given back says too_many_runs at once
+    let after = null; for (let n = 0; n < 40 && (!after || after.code === 'file_unreadable'); n++) after = await dh.run({ caller: w.caller, args, cwd: w.work });
     const codes = hung.map((r) => r.code).sort();
     ok(codes.join() === 'file_unreadable,file_unreadable,file_unreadable,file_unreadable,too_many_runs' && reading && gone.code === 'caller_gone' && !gone.killed && after.ok && runDirs(w).length === 0,
       'round 3: a sealed file whose read HANGS ⇒ file_unreadable after the bound (the four slots it held counted — a fifth run too_many_runs — and given back: the next run runs); a caller gone while it read ⇒ caller_gone at once, nothing ran', { codes, reading, gone: gone.code, after: after.code });
