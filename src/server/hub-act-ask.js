@@ -5,7 +5,7 @@
  *
  * Every remote machine's device client (src/hosts.js ssh, src/server/dial-pairing.js dial — never this machine's own daemon:
  * that is the hub itself) hands each act it is about to send to `check(hostId, payload)` at THE ONE SEND POINT
- * (src/agentd/client.js), BEFORE the send:
+ * (src/agentd/client.js), BEFORE the send; what the hub does there by ssh itself comes through `askFirst` below (row B-0577):
  *   · allow ⇒ it goes (its audit line unchanged);
  *   · deny  ⇒ it is refused by name (`hub_act_denied` / `ask_expired`), never sent, ONE audit line saying so;
  *   · ask   ⇒ it is HELD (≤ 60 s) while ONE URGENT For-you card per subject is up — exit-proxy's ask, its rules:
@@ -54,6 +54,8 @@ const crypto = require('crypto');
 const P = require('../hub-act-policy.js');
 const E = require('../exit-reach.js');
 const DA = require('../device-acts.js');
+const RS = require('../remote-shell.js');   // PURE
+const RC = require('../remote-command.js');   // PURE
 
 const ACTION_TYPE = 'hub-act-ask';
 const STANDING_TYPE = 'hub-act-standing'; // r8: a background subject's ONE standing item (never a card — no decision row)
@@ -88,6 +90,10 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
   /** …and its subject's notice says that an end waits: said once it stays until `nothingWaits`, whatever that asker's next act is; the terminal's name goes with an act of another kind */
   const noteLeft = (st, payload) => { st.left = left(payload) || (st.left ? { name: null } : null); };
   const rawOf = (hostId) => { try { return hosts.get(hostId); } catch { return null; } };
+  /** row B-0577: is this machine reached by SSH → the hub lays, starts and updates its agent there, and the words say so */
+  const bySsh = (hostId) => { const h = rawOf(hostId); return !!h && h.transport !== 'dial'; };
+  /** what the act was, for its card: an act that goes by SSH says it itself (`says`: askFirst below), any other by device-acts */
+  const saysOf = (payload) => (payload && typeof payload.says === 'string' ? payload.says : ''), sumOf = (payload) => saysOf(payload) || DA.summaryOf(payload);
   const machineOf = (hostId) => { const h = rawOf(hostId); return (h && (h.name || h.id)) || String(hostId); };   // the For-you items' and refusals' words — the JOURNAL names the machine by its registry id, hostId (B-ae8c, 主开发 r11948 W2)
   /** The machine's stored 「Hub 自动化」 list: a mode, null (not set — the default applies) or 'unknown' (unreadable). */
   function machinePolicyOf(hostId) {
@@ -112,14 +118,16 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
     const dk = P.subjectKey(hostId, kind, by);
     return { ...P.askVerdict({ instanceKind: kindNow(), by: payload && payload.by, layer: DA.layerOf(payload), key, machinePolicy: machinePolicyOf(hostId), setting: settingNow(), consent: !!consent, pending: byKey.has(dk), recent: recent.get(dk) || null, now: now() }), dk };
   }
-  const refusal = (code, v, hostId, extra = {}) => ({ ok: false, code, error: P.refusalText(code, { machine: machineOf(hostId), kind: v.kind, reason: v.reason, until: v.until, error: extra.error }), ...extra });
+  const refusal = (code, v, hostId, extra = {}) => ({ ok: false, code, error: P.refusalText(code, { machine: machineOf(hostId), kind: v.kind, reason: v.reason, until: v.until, error: extra.error, ssh: bySsh(hostId) }), ...extra });
   const AUDIT_OF = { nobody: 'never', quiet: 'quiet' };
 
   /**
    * THE GATE of one act (the client awaits it before the send) → null (it goes, nothing asked) | {ok: true, ask, answeredBy}
    * (it was asked and allowed) | {ok: false, code, error, ask, answeredBy?} (refused — never sent).
+   * `wait: false` (row B-0577): a background act whose caller cannot wait for an answer (a connect is bounded at 6 s, an ask at 60). It is refused at once and its
+   * standing notice is filed all the same, and no act of a held one's is joined; an answer goes to that subject's next act.
    */
-  function check(hostId, payload, { consent = false } = {}) {
+  function check(hostId, payload, { consent = false, wait = true } = {}) {
     const v = verdict(hostId, payload, { consent });
     if (v.verdict === 'allow') {
       // r2: the subject's act is allowed by a road of its own (the machine's list, the setting, consent) — its standing item ends
@@ -131,16 +139,16 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
     if (userTodos && P.background(P.byKindOf(payload && payload.by)) && (v.verdict === 'ask' || v.reason === 'quiet')) {
       const st = standing.get(v.dk) || storedSubject(v.dk); // r5: no entry ⇒ the store's decision for this subject, if any
       if (st && st.state === 'once') { standing.delete(v.dk); log(`${st.hostId}: ${payload.by}'s ${st.kind} act goes — the user allowed it once`); return Promise.resolve({ ok: true, ask: 'allowed', ...(st.answeredBy ? { answeredBy: st.answeredBy } : {}) }); }
-      if (st && !v.join) { bump(st, payload); return Promise.resolve(st.state === 'denied' ? refusal('hub_act_denied', { ...v, reason: '' }, hostId, { ask: 'denied' }) : refusal('ask_standing', v, hostId, { ask: 'standing' })); }
+      if (st && (!v.join || !wait)) { bump(st, payload); return Promise.resolve(st.state === 'denied' ? refusal('hub_act_denied', { ...v, reason: '' }, hostId, { ask: 'denied' }) : refusal('ask_standing', v, hostId, { ask: 'standing' })); }
     }
     if (v.verdict === 'deny') return Promise.resolve(refusal(v.code, v, hostId, { ask: AUDIT_OF[v.reason] || 'denied' }));
     return new Promise((resolve) => {
       const waiter = { resolve, payload };
       if (v.join) { const k = asks.get(byKey.get(v.dk)); if (k) { k.waiters.push(waiter); log(`${k.hostId}: another ${k.kind} act by ${payload.by} joins its ask that is up (${k.waiters.length} waiting)`); return; } }
-      open(hostId, v, payload, waiter);
+      open(hostId, v, payload, waiter, { wait });
     });
   }
-  function open(hostId, v, payload, waiter) {
+  function open(hostId, v, payload, waiter, { wait = true } = {}) {
     const askId = crypto.randomBytes(16).toString('hex');
     const machine = machineOf(hostId);
     const by = String(payload.by);
@@ -148,14 +156,23 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
     // lane wake-approve-card r3 (the owner: «这个索要通知在聊天框里完全没有»): an AGENT's act is a card in the conversation that asked —
     // the item names it (`about`: its For-you key), filed under Machines as before (the tray's group)
     let about = null; try { about = P.byKindOf(by) === 'agent' ? aboutOf(by) : null; } catch { }
-    const summary = DA.summaryOf(payload);
+    const summary = sumOf(payload);
     const askedAt = now();
     const k = { askId, key: v.dk, hostId, machine, kind: v.kind, by, name, summary, askedAt, waiters: [waiter], todoId: null, timer: null, standing: null };
     if (userTodos && P.background(P.byKindOf(by))) {
       // lane ledger-dedup-law F3: the subject's ONE standing item — filed now (no end), the act held the usual 60 s
       let st = standing.get(v.dk);
-      if (!st) { st = { askId: standingIdOf(v.dk), dk: v.dk, hostId, machine, kind: v.kind, by, consequence: P.consequenceOf(by, v.kind), cure: !!(payload && payload.cure), count: 0, firstAt: askedAt, lastAt: askedAt, todoId: null, state: 'open', seenAt: 0, answeredBy: null, writtenAt: 0, timer: null, summary }; standing.set(v.dk, st); }
-      st.state = 'open'; st.summary = summary; noteLeft(st, payload);
+      if (!st) { st = { askId: standingIdOf(v.dk), dk: v.dk, hostId, machine, kind: v.kind, by, consequence: P.consequenceOf(by, v.kind, { ssh: bySsh(hostId) }), cure: !!(payload && payload.cure), count: 0, firstAt: askedAt, lastAt: askedAt, todoId: null, state: 'open', seenAt: 0, answeredBy: null, writtenAt: 0, timer: null, summary }; standing.set(v.dk, st); }
+      st.state = 'open'; st.summary = summary; st.says = saysOf(payload); noteLeft(st, payload);
+      if (!wait) {   // nobody waits for it: the notice stands from its first refusal on, and nothing is held
+        st.count++;
+        const filed = writeStanding(st, { force: true });
+        if (filed === 'decided') { st.state = 'denied'; waiter.resolve(refusal('hub_act_denied', { ...v, reason: '' }, hostId, { ask: 'denied', ...(st.answeredBy ? { answeredBy: st.answeredBy } : {}) })); return; }
+        if (!filed) { standing.delete(v.dk); waiter.resolve(refusal('ask_unfiled', v, hostId, { ask: 'unfiled', error: st.fileError || 'For you refused it' })); return; }
+        log(`${hostId}: ${by} asks to ${P.KIND_WORDS[v.kind]} (${summary}) — refused until the user allows it; its standing item counts every later refusal`);
+        waiter.resolve(refusal('ask_standing', v, hostId, { ask: 'standing' }));
+        return;
+      }
       k.askId = st.askId; k.standing = st;
       asks.set(k.askId, k); byKey.set(v.dk, k.askId);
       const wrote = writeStanding(st, { force: true, held: true });
@@ -404,6 +421,8 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
     if (by === P.BY_LEFT) endStanding(st, 'ask-over', 'nothing waits on it any more'); else { st.left = null; writeStanding(st, { force: true }); }
     return true;
   }
+  /** row B-0577: what this subject asked for is done, by whatever road → its notice goes (a Deny holds, a hold in flight settles first) */
+  function over(hostId, kind, by) { const st = standing.get(P.subjectKey(hostId, kind, by)); if (st && st.state !== 'denied' && !byKey.has(st.dk)) endStanding(st, 'ask-over', 'nothing waits on it any more'); }
   function selfClose(id, outcome) { selfClosing = true; try { userTodos.setStatus(id, 'done', outcome); } catch { } finally { selfClosing = false; } }
   /** A machine unpaired: its cards settle (nothing left to act on). */
   function onMachineGone(hostId) {
@@ -425,7 +444,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
    *  an item the owner closed with its ✓ comes back after STANDING_REMIND_MS; a denied subject is only counted. */
   function bump(st, payload) {
     st.count++; st.lastAt = now();
-    try { st.summary = DA.summaryOf(payload); } catch { }
+    try { st.summary = sumOf(payload); st.says = saysOf(payload); } catch { }
     noteLeft(st, payload);
     if (payload && payload.cure) st.cure = true;   // B-43ba road (i): a Linux agent's update — its card says the hub fixes the setting first
     if (st.state === 'seen' && now() - st.seenAt >= STANDING_REMIND_MS) { st.state = 'open'; writeStanding(st, { force: true }); return; }
@@ -441,7 +460,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
       return true;
     }
     if (st.timer) { try { timers.clear(st.timer); } catch { } st.timer = null; }
-    const w = P.standingOf({ by: st.by, machine: st.machine, kind: st.kind, count: held ? Math.max(1, st.count + 1) : Math.max(1, st.count), lastAt: st.lastAt, consequence: st.consequence, summary: st.summary || '', cure: !!st.cure, left: st.left || null });
+    const w = P.standingOf({ by: st.by, machine: st.machine, kind: st.kind, count: held ? Math.max(1, st.count + 1) : Math.max(1, st.count), lastAt: st.lastAt, consequence: st.consequence, summary: st.summary || '', says: st.says || '', cure: !!st.cure, left: st.left || null });
     st.consequence = w.consequence;
     try {
       const it = userTodos.add(INBOX_KEY, {
@@ -472,7 +491,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
   function list() { return [...asks.values()].map((k) => ({ askId: k.askId, hostId: k.hostId, machine: k.machine, kind: k.kind, by: k.by, summary: k.summary, waiting: k.waiters.length, askedAt: k.askedAt, expiresAt: k.askedAt + P.ASK_TTL_MS })); }
   // r5: the stored decisions are readable BEFORE the first act — never only 3 s later, at the boot reconcile
   try { restoreStanding(); } catch (e) { log(`hub-act asks could not read the stored decisions: ${e.message}`); }
-  return { check, verdict, answer, reconcile, reevaluate, endsSaid, nothingWaits, onMachineGone, onPolicyChanged, policyFor, list, standingList, get instanceKind() { return kindNow(); }, ACTION_TYPE, STANDING_TYPE, INBOX_KEY };
+  return { check, verdict, answer, reconcile, reevaluate, endsSaid, nothingWaits, over, onMachineGone, onPolicyChanged, policyFor, list, standingList, get instanceKind() { return kindNow(); }, ACTION_TYPE, STANDING_TYPE, INBOX_KEY };
 }
 
 /**
@@ -508,4 +527,97 @@ function wire({ hosts, userTodos, exitProxy, settingOf, activeSessions, env = pr
   return asker;
 }
 
-module.exports = { create, wire, ACTION_TYPE, STANDING_TYPE, INBOX_KEY, STANDING_WRITE_MS, STANDING_REMIND_MS, STANDING_SILENT_MS, STANDING_SWEEP_MS, standingIdOf };
+/**
+ * row B-0577 (主开发 r17552): THE ASK OF AN ACT THAT GOES BY SSH. A machine reached by SSH has no send point that judges what the hub does there by itself, so
+ * the hub's own act asks here, before its ssh command goes out: the same list, the same notice, the same refusal as over an agent's link (src/agentd/client.js _gate).
+ * → null (it goes, nothing was asked) | {ok: true, ask, answeredBy} (asked and allowed); THROWS the refusal by its name (src/device-acts.js refusedByName).
+ * A person's own name goes (`by`), so does what a person's press carries (`consent`). No asker wired (a suite, a tool) ⇒ it goes. A judge that throws refuses, as there.
+ * What was asked is one line of that machine's Activity, a repeat of the same refusal none. The two acts that never ask are named in scripts/ssh-starts-census.mjs
+ */
+const sshSaid = new WeakMap();   // the machines' store → machine, kind and asker → the refusal last said of it
+async function askFirst(hosts, hostId, payload, { consent = false, wait = true } = {}) {
+  const asker = hosts && hosts.hubActs;
+  if (!asker || typeof asker.check !== 'function') return null;
+  let g = null;
+  try { g = await asker.check(hostId, payload, { consent, wait }); }
+  catch (e) { g = { ok: false, code: 'hub_act_denied', error: `this act could not be judged (${String((e && e.code) || 'no code')}) — nothing was done`, ask: 'error' }; }
+  let said = sshSaid.get(hosts); if (!said) sshSaid.set(hosts, said = new Map());
+  const k = P.subjectKey(hostId, P.kindOf(DA.keyOf(payload)), payload.by), was = said.get(k) || null;
+  if (!g || g.ok) { if (said.delete(k)) rowAgain(hosts, hostId); if (!g) return null; }
+  if (g.ok || was !== g.code) { try { hosts.noteAct?.(hostId, { ...DA.lineOf({ at: Date.now(), payload, by: payload.by, ok: !!g.ok, code: g.code, ask: g.ask, answeredBy: g.answeredBy }), ...(payload.says ? { summary: payload.says } : {}) }); } catch { } }
+  if (g.ok) return g;
+  said.set(k, g.code); if (said.size > 500) said.delete(said.keys().next().value); if (!was) rowAgain(hosts, hostId);
+  throw Object.assign(new Error(g.error), { code: g.code, ask: g.ask });
+}
+
+/**
+ * THE WAY TO THE DEVICE AGENT OF A MACHINE REACHED BY SSH, for the link's connect (src/hosts.js) and a conversation's start (src/spawn/ssh.js). To lay it there, to start it
+ * and to update it are the hub's own acts, one subject of that machine's list (P.BY_AGENT, the one its link asks the update in). Where the list lets them, or a person asked:
+ * as ever, `ensure` lays this hub's version and the way in starts it. Else nothing is laid and nothing started: an agent that runs is gone to as it is, and none there is the
+ * list's no by its name, never a dead link; at once, for a connect cannot wait for an answer. That error says whether the older keeper lies there (`keeper`)
+ */
+const agentAct = (version, says = null) => ({ op: 'upgrade', version, by: P.BY_AGENT, ...(says ? { says } : {}) });
+/** nothing of that subject waits on that machine any more: its notice goes, and its row is no longer told of it → was one told? */
+function settled(hosts, hostId, kind, by) {
+  const had = !!sshSaid.get(hosts)?.delete(P.subjectKey(hostId, kind, by));
+  try { hosts.hubActs?.over?.(hostId, kind, by); } catch { }
+  return had;
+}
+const rowAgain = (hosts, hostId) => { try { hosts.onHubHeld?.(hostId); } catch { } };   // the machine's row is drawn again (heldThere)
+const pressedBy = ({ by = null, consent = false } = {}) => consent === true || P.byKindOf(by) === 'human';
+/** would this act go now, with no ask made and nobody told? */
+function actGoes(hosts, hostId, payload, { consent = false } = {}) {
+  const asker = hosts && hosts.hubActs; if (!asker || typeof asker.verdict !== 'function') return true;
+  try { return asker.verdict(hostId, payload, { consent }).verdict === 'allow'; } catch { return false; }
+}
+/** may the hub lay and start the agent there now */
+const agentGoes = (hosts, hostId, who = {}) => actGoes(hosts, hostId, agentAct(''), { consent: pressedBy(who) });
+const NO_AGENT_MS = 60e3;   // a machine just seen without one is not looked at again by the hub itself this long
+const noAgent = new WeakMap();   // the machines' store → machine → { at, seen }
+async function agentWay(hosts, hostId, { by = null, consent = false, ensure, version = '', now = Date.now } = {}) {
+  let none = noAgent.get(hosts); if (!none) noAgent.set(hosts, none = new Map());
+  const lay = async () => {
+    none.delete(hostId); await ensure(hostId);
+    let up = null; try { up = hosts.connectedDevice(hostId); } catch { }
+    if (!up && settled(hosts, hostId, 'upgrade', P.BY_AGENT)) rowAgain(hosts, hostId);   // laid: nobody is asked for it any more. (Over a link that is up the agent there speaks for itself: agentStands)
+    return { remoteCmd: RS.AGENT_STDIO, reach: false };
+  };
+  if (agentGoes(hosts, hostId, { by, consent })) return lay();
+  const kept = none.get(hostId), late = !kept || now() - kept.at >= NO_AGENT_MS;
+  const seen = late ? RS.agentLookOf(await hosts._ssh(hosts.get(hostId), RC.remoteCommand(RS.AGENT_LOOK, [RS.AGENT_ASK]), { timeoutMs: 15000 })) : kept.seen;
+  if (!seen) throw new Error('the look at the device agent there gave no answer');
+  if (seen.agent === 'runs') { none.delete(hostId); return { remoteCmd: RS.AGENT_REACH, reach: true }; }
+  if (late) none.set(hostId, { at: now(), seen });
+  try { await askFirst(hosts, hostId, agentAct(version, seen.agent === 'lies' ? P.SAYS.startAgent : P.SAYS.layAgent), { wait: false }); }
+  catch (e) { throw Object.assign(e, { keeper: seen.keeper }); }
+  return lay();   // the list lets it now
+}
+/** the same no for a link that was held up and finds no agent there any more, or one that does not take this VibeSpace (`strange`: its key or its language is another), src/hosts.js: said at once, its ask filed beside it */
+function agentGone(hosts, hostId, version, { strange = false } = {}) {
+  noAgent.get(hosts)?.delete(hostId);
+  askFirst(hosts, hostId, agentAct(version, strange ? P.SAYS.layAgent : P.SAYS.startAgent), { wait: false }).catch(() => { });
+  let never = false; try { never = hosts.hubActs.policyFor(hostId).policy === 'nobody'; } catch { }
+  const what = strange ? ['the device agent there does not take this VibeSpace any more (its key or its language is another)', 'lay this one there'] : ['no device agent runs there now', 'start one'];
+  return Object.assign(new Error(`${what[0]}, and that machine's Hub automation list ${never ? `does not let VibeSpace ${what[1]}` : 'asks first'} — nothing was done`), never ? { code: 'hub_act_denied', ask: 'never' } : { code: 'ask_standing', ask: 'standing' });
+}
+/** the agent there is this hub's version: nothing of that subject waits any more */
+function agentStands(hosts, hostId) { if (settled(hosts, hostId, 'upgrade', P.BY_AGENT) || !agentGoes(hosts, hostId)) rowAgain(hosts, hostId); }
+/** the machine has a link of its own now, whoever moved it: neither that move nor the agent by ssh is asked for any more */
+function moved(hosts, hostId) { settled(hosts, hostId, 'run', P.BY_MOVE); settled(hosts, hostId, 'upgrade', P.BY_AGENT); }
+/** WHAT A MACHINE's ROW SAYS while its list holds the hub back → words, what a person would miss first in front, or null. Reached by SSH: 'agent' (none of VibeSpace's is at work there),
+ *  'agent-old' (one runs, and this list alone keeps its update back: src/agentd/client.js _updateHeldByList), 'move' (it stays on SSH, where the hub would move it). Any machine: 'usage' (its
+ *  usage records are not read). It is the list as it stands now: a list that lets the act go says nothing, before that act was done too */
+function heldThere(hosts, hostId) {
+  let h = null; try { h = hosts.get(hostId); } catch { }
+  if (!h || !hosts.hubActs) return null;
+  const said = sshSaid.get(hosts), no = (kind, by) => !!said && said.has(P.subjectKey(hostId, kind, by)), ssh = h.transport !== 'dial', out = [];
+  if (ssh && !agentGoes(hosts, hostId)) {
+    let dm = null; try { dm = hosts.connectedDevice(hostId); } catch { }
+    if (dm ? !!dm._updateHeldByList && dm._updateHeldByList() : no('upgrade', P.BY_AGENT)) out.push(dm ? 'agent-old' : 'agent');
+  }
+  if (hosts.usageHeld?.(hostId) && !actGoes(hosts, hostId, { op: 'run-cmd', by: P.BY_USAGE })) out.push('usage');
+  if (ssh && !h.deviceId && h.autoGraduate !== false && hosts.movesByItself?.() !== false && no('run', P.BY_MOVE) && !actGoes(hosts, hostId, { op: 'run-cmd', by: P.BY_MOVE })) out.push('move');
+  return out.length ? out : null;
+}
+
+module.exports = { create, wire, askFirst, actGoes, agentWay, agentGoes, agentGone, agentStands, moved, heldThere, ACTION_TYPE, STANDING_TYPE, INBOX_KEY, STANDING_WRITE_MS, STANDING_REMIND_MS, STANDING_SILENT_MS, STANDING_SWEEP_MS, standingIdOf };

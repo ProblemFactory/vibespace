@@ -354,10 +354,6 @@
    "ender": "endDaemonsAndWait",
    "start": "const d = spawn(nodeBin, [W.bundle, '--dial', p.dialUrl, '--dial-token', p.dialToken], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: W.home, VIBESPACE_AGENTD_ROOT: p.root, VIBESPACE_DEVICE_ROOT: p.root, NODE_OPTIONS: `--require ${PRE}`, VS_FAKE_NODE_VERSION: version } });"
   },
-  "scripts/test-hosts-held-census.mjs": {
-   "kind": "not-a-start",
-   "why": "text only (:253)."
-  },
   "scripts/test-hub-act-ask.mjs": {
    "kind": "not-a-start",
    "why": "local DMs whose connect is stubbed (:143 with :159; :556)."

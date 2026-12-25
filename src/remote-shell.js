@@ -289,4 +289,27 @@ function saveScriptOf({ syncFile } = {}) {
   return script;
 }
 
-module.exports = { REMOTE_PRELUDE, shqSh, saveScriptOf, saveArgsOf, TOOLS_ON_PATH, nodeFinder, agentNodeOf, buildRemoteShellPrelude, buildRemoteExec, remoteWrittenNames, acctFolderAssign, acctSecretAssign, RUN_ACCOUNT_FN, keeperRunTail, AMBIENT_OAT_UNSET, sessionCwdExport };
+/** THE WAYS TO THE DEVICE AGENT OF A MACHINE REACHED BY SSH (row B-0577). AGENT_STDIO is the agent's own bridge (src/agentd/agentd.js `--stdio`), which STARTS the agent where none
+ *  runs. AGENT_REACH goes to the one that runs and starts nothing: with none there it ends with AGENT_NONE. AGENT_LOOK reads what is there and changes nothing: an agent that answers
+ *  (`runs`), one that only lies there (`lies`), none; and whether the older keeper lies there. The socket is where the agent says it listens (src/sock-path.js WITNESS_NAME), else the
+ *  natural place. Both ride the one builder, their program (AGENT_ASK) its argument; on a machine without node none runs. The program's home is that machine's own, read there.
+ *  The way in tries for REACH_WAIT_MS: an agent that was just updated is not listening for a moment, and that is no machine without one */
+const AGENT_AT = '$HOME/.vibespace/agentd/current/agentd.js', AGENT_NONE = 69, REACH_WAIT_MS = 3000;
+const AGENT_ASK = `const f = require('fs'), look = process.argv[1] === 'look', t0 = Date.now(),
+  d = process.env.HOME + '/.vibespace/agentd/state/';
+(function go() {
+  let s = d + 'agentd.sock', up = false, over = false;
+  try { const w = f.readFileSync(d + 'socket-path', 'utf8').split('\\n')[0].trim(); if (w[0] === '/' && f.statSync(w).isSocket()) s = w; } catch (e) {}
+  const c = require('net').connect(s), end = () => { if (over) return; over = true; if (up || look || Date.now() - t0 >= ${REACH_WAIT_MS}) process.exit(up ? 0 : ${AGENT_NONE}); setTimeout(go, 200); };
+  c.on('connect', () => { up = true; if (look) process.exit(0); process.stdin.pipe(c); c.pipe(process.stdout); });
+  c.on('error', end); c.on('close', end);
+})();`;
+const AGENT_STDIO = REMOTE_PRELUDE + `exec node "${AGENT_AT}" --stdio`;
+const REACH_SCRIPT = `${RC.decodeArg('p', 1)}; ${buildRemoteShellPrelude({ withNodeFinder: true })}`;
+const AGENT_REACH = RC.remoteCommand(REACH_SCRIPT + `[ -n "$VS_NODE" ] || exit ${AGENT_NONE}; exec "$VS_NODE" -e "$p"`, [AGENT_ASK]);
+const AGENT_LOOK = REACH_SCRIPT + `if [ -n "$VS_NODE" ] && "$VS_NODE" -e "$p" look </dev/null 2>/dev/null; then echo AGENT:runs; elif [ -e "${AGENT_AT}" ]; then echo AGENT:lies; else echo AGENT:none; fi; `
+  + '[ -e "$HOME/.vibespace/bin/vibespace-remote-keeper" ] && echo KEEPER:lies; true';
+/** what the look said → { agent: 'runs' | 'lies' | 'none', keeper }, or null: it did not run to its end */
+const agentLookOf = (out) => { const m = /^AGENT:(runs|lies|none)$/m.exec(String(out || '')); return m ? { agent: m[1], keeper: /^KEEPER:lies$/m.test(String(out)) } : null; };
+
+module.exports = { REMOTE_PRELUDE, AGENT_STDIO, AGENT_REACH, AGENT_LOOK, AGENT_ASK, AGENT_NONE, agentLookOf, shqSh, saveScriptOf, saveArgsOf, TOOLS_ON_PATH, nodeFinder, agentNodeOf, buildRemoteShellPrelude, buildRemoteExec, remoteWrittenNames, acctFolderAssign, acctSecretAssign, RUN_ACCOUNT_FN, keeperRunTail, AMBIENT_OAT_UNSET, sessionCwdExport };

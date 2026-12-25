@@ -3899,14 +3899,15 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           // BOUNDED connect (review-caught): plain device() rides the full
           // ~2.7min retry ladder on a down host — a send request must fall to
           // the stash rung honestly instead (the background connect still heals).
-          const dm = await (hosts.deviceBounded ? hosts.deviceBounded(hid, 6000) : hosts.device(hid));
+          const as = require('../device-acts.js').validBy(opts.by) ? opts.by : isAttended(spendReason) ? 'human:owner' : require('../device-acts.js').bySystem(spendReason);
+          const dm = await (hosts.deviceBounded ? hosts.deviceBounded(hid, 6000, { by: as }) : hosts.device(hid, { by: as }));   // row B-0577: the way there in the same name as the message
           undo2 = armTurn();
           // lane device-act-audit: the sender when the caller names it (vibespace-msg: agent:<cid>), else the delivery's own reason — a reason only a
           // person's press selects (`attended`) is the person's act there (row B-1bcc)
           // B-95fc U2: a hand-over to a conversation just resumed THERE (opts.inboxWaitMs) — the machine waits for its own inbox, then
           // posts once; one authorization and one charge either way, and a wait that ran out charges nothing (undo2, the ladder's finally)
           const waitMs = Number.isFinite(opts.inboxWaitMs) && opts.inboxWaitMs > 0 ? opts.inboxWaitMs : 0;
-          const r = await dm.peerPost({ cid, text, by: require('../device-acts.js').validBy(opts.by) ? opts.by : isAttended(spendReason) ? 'human:owner' : require('../device-acts.js').bySystem(spendReason), ...(waitMs ? { waitMs } : {}) });
+          const r = await dm.peerPost({ cid, text, by: as, ...(waitMs ? { waitMs } : {}) });
           if (r && r.ok) { remoteEnded.delete(cid); unreachable.delete(hid); clearAway(cid); }   // B-95fc U1: it runs there again (B-2566: its machine answered for it — the held wake's word)
           if (r && r.ok) { spent(); cardOk(); return { ok: true, lane: 'remote-message', kind, peerName: r.peerName || null, hostId: hid, ...(Number.isFinite(r.waited) ? { waited: r.waited } : {}) }; }
           undo2();

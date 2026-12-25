@@ -80,12 +80,12 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
     if (!hosts || typeof hosts.get !== 'function') return false;
     try { return !!hosts.get(hostId); } catch { return false; }
   }
-  async function deviceOf(hostId) {
+  async function deviceOf(hostId, by) {   // by: whose press its connect is (row B-0577)
     if (!hosts || typeof hosts.deviceBounded !== 'function') throw named('host_unavailable', 'remote machines are not configured on this instance');
     if (typeof hosts.unreadWords === 'function' && hosts.unreadWords()) throw named('host_unavailable', `the paired machines cannot be read right now — ${hosts.unreadWords()}`);   // also (the B-f276 remainder's read r3, Y6): never «not paired any more» for a held list
     if (!hostKnown(hostId)) throw named('unsupported-host', `${JSON.stringify(hostId)} is not a paired machine on this instance`);
     let dm;
-    try { dm = await hosts.deviceBounded(hostId, connectMs); }
+    try { dm = await hosts.deviceBounded(hostId, connectMs, { by }); }
     catch (e) { throw Object.assign(named('host_unavailable', `${hostId}: ${e && e.message}`), { unanswered: true }); }
     if (typeof dm.browserServe !== 'function') throw named('host_needs_daemon', `${hostId}: this machine's agent cannot serve a browser (no daemon, or one that predates browser-serve) — upgrade the agent on it`);
     return dm;
@@ -102,7 +102,7 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
     let r;
     if (isLocal(hostId)) r = await S.runBrowserServeOp(localOf(), action, params);
     else {
-      const dm = await deviceOf(hostId);
+      const dm = await deviceOf(hostId, by);
       try { r = await dm.browserServe(action, params, { by }); }
       // `mayRun` (主开发 r15909 (c)): the ask went out and no answer came — the machine may still be at it (whatever was asked; a removal alone
       // reads it: src/server/browser-keeper.js removeOnMachine). `unanswered` (r15943 (a)): it is this MACHINE that gave no answer, never this side's list of them

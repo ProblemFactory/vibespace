@@ -419,7 +419,7 @@ try {
     // B-3972 unit (ii-c) (主开发 r11876) moved THREE onto the builder — the terminal, the chat's keeper road, the restore: BUILT rows now; the
     // other three stay in the debt
     const SIX = [['src/spawn/ssh.js', "try { spawnArgs = [...hosts.sshArgs(h, { tty: true, reverse: ra.reverse }), '--', RC.remoteCommand(TERMINAL_SCRIPT(", 'built'], ['src/spawn/ssh.js', "try { spawnArgs = [...hosts.sshArgs(h, { reverse: ra.reverse }), '-T', '--', RC.remoteCommand(KEEPER_SCRIPT, [inner])]; }", 'built'],
-      ['src/spawn/ssh.js', 'sshArgs: hosts.sshArgs(h, { reverse: ra.reverse }),', 'debt'], ['src/server/boot-restore.js', 'try { sshArgs = [...hosts.sshArgs(h, rport ?', 'built'], ['src/hosts.js', "sshBin: 'ssh', sshArgs: this.sshArgs(h, { multiplex: true }), remoteCmd", 'debt'], ['src/ctx-sync.js', "execFile('rsync', args,", 'debt']];
+      ['src/spawn/ssh.js', 'sshArgs: hosts.sshArgs(h, { reverse: ra.reverse }),', 'debt'], ['src/server/boot-restore.js', 'try { sshArgs = [...hosts.sshArgs(h, rport ?', 'built'], ['src/hosts.js', "sshBin: 'ssh', sshArgs: this.sshArgs(h, { multiplex: true }), get remoteCmd()", 'debt'], ['src/ctx-sync.js', "execFile('rsync', args,", 'debt']];
     const sixSeen = SIX.every(([f, needle, cls]) => FIX.rows.some((r) => r.file === f && r.at.includes(needle) && r.cls === cls));
     // RED (r11657): one more start whose program is held in a VARIABLE, planted in a copy of src/spawn/ssh.js's text — unseen
     const planted = texts.map(([f, t]) => (f === 'src/spawn/ssh.js' ? [f, `${t}\nconst __prog = 'ssh'; require('child_process').spawn(__prog, ['-T', __host, __cmd]);\n`] : [f, t]));

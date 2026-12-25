@@ -56,7 +56,7 @@ import { deviceLocale } from './i18n.js';
 import { overageState, spendControlState } from '../spend-authorizer.js'; // the ONE overage / spend-control verdict (PURE)
 import { dialRowState } from '../dial-facts.js'; // lane-pairing ③: THE one dial state (the machine row, this card, the pairing sheet)
 import { dialStateText, dialHistoryLine, dialHistoryText } from './dial-address-picker.js';
-import { openExitAccessDialog, exitSummaryText, exitCodeWords, agentUpgradeText, unitCureSteps } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
+import { openExitAccessDialog, exitSummaryText, exitCodeWords, agentUpgradeText, agentUpdateNow, unitCureSteps } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
 import { signinChipHtml } from './machine-signin-chip.js'; // lane desktop-vnc-remember: the Machines card's 「登录已记住」
 import { runtimeLineEl, runtimeFixEl } from './machine-runtime-line.js'; // lane device-node-version: the node its agent runs on + 「运行时过旧」
 import { openExitRunsDialog } from './exit-runs-dialog.js'; // lane-exit-run-output E4: the machine's command list
@@ -3924,6 +3924,7 @@ export function installManageAgents(App, ctx = {}) {
             who.type = 'button'; who.className = 'btn-cancel agents-mach-who'; who.textContent = t('Who can use it…');
             who.onclick = (e) => { e.preventDefault(); openExitAccessDialog(this, { hostId: h.id, name: h.name }); };
             tools.appendChild(who);
+            { const now = agentUpdateNow(h); if (now) tools.appendChild(now); }   // row B-0577: its agent's update, held back by its Hub automation (the summary's line says so)
             // lane-exit-run-output E4: the last 50 commands agents ran there, with their output (human-triggered, a fresh GET)
             const runs = document.createElement('button');
             runs.type = 'button'; runs.className = 'btn-cancel agents-mach-runs'; runs.textContent = t('Commands…');
@@ -4358,7 +4359,12 @@ export function installManageAgents(App, ctx = {}) {
       // `sameAccount` (the engine's own groups, src/routes/account-tails.js sameAccountRowsOf), never a comparison of the page's
       const sameIds = (accts.sameAccount && accts.sameAccount[a.id]) || [];
       const sameNames = sameIds.map((id) => ((accts.accounts || []).find((x) => x.id === id) || {}).name || id);
-      const sameTag = sameNames.length
+      // row B-0577: …and two rows of one account which that machine's Hub automation list kept the hub from joining there say that (`foldHeld`, pairs of ids on the host's accounts answer)
+      const heldWith = selectedHost && !racct?.error ? (racct?.foldHeld || []).filter((p) => p.includes(a.id)).map((p) => p.find((x) => x !== a.id)) : [];
+      const heldNames = heldWith.map((id) => ((accts.accounts || []).find((x) => x.id === id) || {}).name || id).join(', ');
+      const sameTag = heldNames
+        ? ` <span class="acct-linked-hint acct-same-account">${escHtml(t('· the same account as {names}, in two rows: {host}’s Hub automation did not let VibeSpace join them', { names: heldNames, host: hostLabel }))}</span>`
+        : sameNames.length
         ? ` <span class="acct-linked-hint acct-same-account" title="${escHtml(t('VibeSpace reads these rows as ONE account: their sign-ins say so, so they share one usage reading.'))}">${escHtml(t('· the same account as {names}', { names: sameNames.join(', ') }))}</span>` : '';
       const extrasTag = acctExtrasHtml({ login: loginTag, oat: oatTag, oatWarn: !!oatTag && (a.oatDaysLeft <= 30 || oatForeign(a) || oatIdentityAsk(a)), prov: sameTag + provTag, note: noteTag });
       const isPool = !!a.pooled;

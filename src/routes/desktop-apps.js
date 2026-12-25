@@ -253,6 +253,13 @@ const ID_RE = /^[A-Za-z0-9._-]{1,80}$/;
  *  held (no agent verb runs while they are, so no agent holds it now; the person's act never waited on them) */
 const leaseAfterAct = (engine, id) => { try { return engine.leaseOf(id); } catch (e) { if (e && e.code === 'window_leases_unread') return null; throw e; } };
 
+/** row B-0577: a press for a machine reached by SSH may have to lay or start the device agent there first. Most doors below hand no name on, so the machine they name is opened here, in the name of
+ *  who pressed; nothing is done where that machine is linked, or where nobody pressed */
+router.use('/api/desktop', (req, res, next) => {
+  const h = hostOf(req);
+  if (LOCAL.has(h) || !HOST_RE.test(h) || !ctx || !ctx.access || typeof ctx.access.openFor !== 'function') return next();
+  ctx.access.openFor(h, actByOfReq(req)).then(() => next(), () => next());
+});
 router.get('/api/desktop/apps', async (req, res) => {
   // lane app-launch-singleton: `?records=1` = the records alone (every machine's), no catalog read — the Desktop list's
   // "Running apps" (an agent-started app included) asks it each time it opens

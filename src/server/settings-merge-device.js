@@ -21,7 +21,7 @@ async function askDeviceMerge({ hosts, hostId, id, args, cwd = null, ownFile = n
   let timer = null;
   const late = new Promise((r) => { timer = setTimeout(() => r({ refused: 'late' }), boundMs); if (timer.unref) timer.unref(); });
   const ask = (async () => {
-    const dm = hosts && typeof hosts.deviceBounded === 'function' ? await hosts.deviceBounded(hostId, boundMs) : null;
+    const dm = hosts && typeof hosts.deviceBounded === 'function' ? await hosts.deviceBounded(hostId, boundMs, { by }) : null;
     if (!dm || typeof dm.settingsMerge !== 'function') return { refused: 'no-agent' };
     const r = await dm.settingsMerge({ sid: id, cwd, ownFile, layer, by, timeoutMs: boundMs });
     const p = r && r.ok === true && typeof r.path === 'string' ? r.path : '';

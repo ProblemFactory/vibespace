@@ -26,7 +26,7 @@ const HOSTS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v);   
 const READ_WAITS_MAX = 256;   // 主开发 01:20Z (4): the waits for a held hosts.json's read are BOUNDED (keyed ones replace: one a key)
 const crypto = require('crypto');
 const SOCK = require('./sock-path.js');   // B-3767 unit 2: THE folder verdict (ensureSocketDir) for the ssh control folder
-const { REMOTE_PRELUDE, nodeFinder, agentNodeOf, RUN_ACCOUNT_FN } = require('./remote-shell.js');
+const { REMOTE_PRELUDE, AGENT_STDIO, AGENT_REACH, AGENT_NONE, nodeFinder, agentNodeOf, RUN_ACCOUNT_FN } = require('./remote-shell.js');
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies that stand still, this hub's own note
 const RC = require('./remote-command.js');   // B-3972: the one road a command takes to another machine's login shell
 // 主开发 r14059 F1 (B-3972 S1): THE FOLDER FIELD's ASK NEVER DIES OF ITS LENGTH on the ssh road — its paths ride the one builder, whose bound
@@ -1326,6 +1326,7 @@ class HostManager {
     this._refuseIfUnread('removing a machine');   // remainder of B-f276: a held hosts.json takes no change
     try { if (this._realCwds) this._realCwds.delete(id); } catch { }   // B-16d7: a removed machine's real folders go with it
     if (this._usageLeftOf) this._usageLeftOf.delete(id);
+    this._usageNoSaid?.delete(id);
     const h = this.get(id);
     // uploaded per-host key files are ours to clean up
     const uploadedKey = h.keyPath && h.keyPath.startsWith(this._sshDir) && h.keyPath.endsWith(`${id}.key`) ? h.keyPath : null;   // (not a key STORE's file: test-key-file-law names those by `keyFile`)
@@ -1717,7 +1718,7 @@ class HostManager {
     // stays as the fallback for daemon-less hosts and pre-R1 daemons (whose
     // unknown-op silence times the bounded request out).
     try {
-      const dm = await this.deviceBounded(id, 6000);
+      const dm = await this.deviceBounded(id, 6000, { by });
       const r = await dm.probeCreds();
       if (r?.facts && r.facts.subscription) return r.facts;
     } catch { }
@@ -1804,6 +1805,7 @@ class HostManager {
   async renameHostSubDir(id, fromAcct, toAcct, { by } = {}) {
     if (!/^sub-[\w-]{1,40}$/.test(fromAcct) || !/^sub-[\w-]{1,40}$/.test(toAcct)) throw new Error('bad account id');
     const h = this.get(id);
+    if (h.transport !== 'dial') await require('./server/hub-act-ask.js').askFirst(this, id, { op: 'run-cmd', by: by || 'system:hosts', says: require('./hub-act-policy.js').SAYS.folder }, { wait: false });   // row B-0577: as over an agent's link, and at once, for a person's look at that machine's accounts waits behind it. A no is thrown, and both records stay
     const out = await this._hostShell(h,
       `if [ -e "$HOME/.vibespace/subs/${toAcct}" ]; then echo EXISTS; elif [ -d "$HOME/.vibespace/subs/${fromAcct}" ]; then mv "$HOME/.vibespace/subs/${fromAcct}" "$HOME/.vibespace/subs/${toAcct}" && echo MOVED; else echo ABSENT; fi`, { by });
     return /MOVED/.test(out);
@@ -1926,14 +1928,14 @@ class HostManager {
     const machine = h.name || h.id;
     let asked; try { asked = PE.askedEnd(pid, start, { machine }); }
     catch (e) {   // a row with no start (主开发 r16325): that machine's agent is too old to say one, or the row is old: its list is read again
-      if (e.code === 'end_no_start') { if (await this._startUntold(id, pid)) throw PE.endRefusal('end_no_start', { pid, machine, agentOld: true }); this.invalidateDiscovery(id); }
+      if (e.code === 'end_no_start') { if (await this._startUntold(id, pid, { by })) throw PE.endRefusal('end_no_start', { pid, machine, agentOld: true }); this.invalidateDiscovery(id); }
       throw e;
     }
     const { pid: p, start: at } = asked;
     const cmd = killPidShell(p, at);
     let out = '';
     if (h.transport === 'dial' || this.dataPlaneOn?.()) {
-      try { const dm = await this.deviceBounded(id); out = String((await dm.runCmd('sh', ['-c', cmd], { timeoutMs: 10000, by })).stdout || '').trim(); }
+      try { const dm = await this.deviceBounded(id, undefined, { by }); out = String((await dm.runCmd('sh', ['-c', cmd], { timeoutMs: 10000, by })).stdout || '').trim(); }
       catch (e) { if (require('./device-acts.js').refusedByName(e)) throw e; if (h.transport === 'dial') throw new Error('device unreachable: ' + e.message); }   // row B-0577: judged and not let through ⇒ said as that
     }
     if (!out) out = String(await this._ssh(h, cmd));
@@ -1958,11 +1960,11 @@ class HostManager {
   /** B-55ac: does this process's row carry no start BECAUSE that machine's agent is too old to say one? Only the list THIS run of the hub
    *  read answers it (a row of the list kept on disk may be an earlier release's: false, it is read again). And the agent is asked NOW: it
    *  may have been updated since that list, as this very refusal says to do; then the row is old too. */
-  async _startUntold(id, pid, ms = 6000) {
+  async _startUntold(id, pid, { by, ms = 6000 } = {}) {
     const read = this._discoveryCache.get(id);
     if (!(read && read.agentOld && (read.sessions || []).some((s) => s && Number(s.pid) === Number(pid) && !s.pidStart))) return false;
     // one bound over the WHOLE question: while an update is being put on that machine its agent's connection answers when it is done, in minutes
-    const asked = (async () => (await (await this.deviceBounded(id, ms)).connect?.())?.info?.capabilities)();
+    const asked = (async () => (await (await this.deviceBounded(id, ms, { by })).connect?.())?.info?.capabilities)();
     const caps = await Promise.race([asked, new Promise((done) => setTimeout(done, ms).unref())]).catch(() => null);   // it cannot be asked now: as the list was read
     return !(Array.isArray(caps) && caps.includes('discovery-pid-start')); }
 
@@ -2006,7 +2008,7 @@ class HostManager {
     const prefix = slash >= 0 ? raw.slice(slash + 1) : raw;
     if (h.transport === 'dial' || this.dataPlaneOn?.()) {
       try {
-        const dm = await this.deviceBounded(id, 4000);
+        const dm = await this.deviceBounded(id, 4000, { by });
         let base = parent;
         if (base === '' || base === '~') base = String((await dm.runCmd('sh', ['-c', 'echo "$HOME"'], { timeoutMs: 5000, by })).stdout || '').trim() || '/';
         else if (base.startsWith('~/')) base = String((await dm.runCmd('sh', ['-c', 'echo "$HOME"'], { timeoutMs: 5000, by })).stdout || '').trim() + base.slice(1);
@@ -2094,7 +2096,7 @@ class HostManager {
     // road hands them to `sh -c` after the text, the ssh road to the one builder's `sh -s` with the text on its standard input
     const run = async (args) => {
       if (h.transport === 'dial' || this.dataPlaneOn?.()) {
-        try { const dm = await this.deviceBounded(id, 4000); const r = await ownBound(dm.runCmd('sh', ['-c', DS.SLICE_TEXT, 'sh', ...args], { timeoutMs: RUN_MS, waitMs: RUN_MS * 1.5, by }), RUN_MS * 1.25); if (r && r.timedOut) throw hangOf('stopped at the run\'s bound there'); if (r && r.truncated) throw new Error('its answer was over the bound and cut'); return String((r && r.stdout) || ''); }   // a cut answer is no hang: said, nothing marked
+        try { const dm = await this.deviceBounded(id, 4000, { by }); const r = await ownBound(dm.runCmd('sh', ['-c', DS.SLICE_TEXT, 'sh', ...args], { timeoutMs: RUN_MS, waitMs: RUN_MS * 1.5, by }), RUN_MS * 1.25); if (r && r.timedOut) throw hangOf('stopped at the run\'s bound there'); if (r && r.truncated) throw new Error('its answer was over the bound and cut'); return String((r && r.stdout) || ''); }   // a cut answer is no hang: said, nothing marked
         catch (e) { if (h.transport === 'dial' || isHang(e)) throw e; /* an ssh host's refused device road falls through — never a run that hung there */ }
       }
       // B-99b9: plain sh there, NOT the login shell's prelude (the prelude itself stats the home)
@@ -2305,7 +2307,7 @@ class HostManager {
     const h = this.get(id);
     // R1: op-first (shared machine-probes via probe-cli); ssh script fallback.
     try {
-      const dm = await this.deviceBounded(id, 6000);
+      const dm = await this.deviceBounded(id, 6000, { by });
       const r = await dm.probeCli(helper);
       const f = r?.facts;
       if (f?.claude && (!helper || typeof f.claude.startHelper === 'string')) {   // B-77ed: an agent older than the start's answer falls to the shell rung below
@@ -2535,9 +2537,9 @@ class HostManager {
    *  BEFORE reaching its own ssh fallback / error UI. The race never cancels
    *  the underlying connect — a later success still heals the cached link
    *  for everyone. Session-ESTABLISHING paths keep calling device() directly:
-   *  they want the full ladder. */
-  deviceBounded(id, connectMs = 6000) {
-    const p = this.device(id);
+   *  they want the full ladder. `who` = { by, consent }: whose press this connect is (device() below). */
+  deviceBounded(id, connectMs = 6000, who = {}) {
+    const p = this.device(id, who);
     // Observe the LOSER: after the deadline wins, the underlying connect keeps
     // running (deliberate — a late success heals the cached link), but a late
     // ladder-exhausted REJECTION with no remaining handler is an
@@ -2562,6 +2564,14 @@ class HostManager {
    *  remote bug (and vice versa: the remote twin is the one that silently
    *  lags). Passing a falsy id now yields device #0, so a consumer can be
    *  written ONCE and run on any machine including this one. */
+  /** row B-0577: a person's press whose way to the machine leads through doors that carry no name (its desktop's): the link is opened first, in that person's name, and what the
+   *  press asks for then finds it open. Only where there is something to pass: a machine reached by SSH, not linked, whose Hub automation list would hold the hub's own connect */
+  async openFor(id, by) {
+    if (this.isLocal(id) || require('./device-acts.js').kindOf(by) !== 'human') return;
+    let h = null; try { h = this.get(id); } catch { }
+    if (!h || h.transport === 'dial' || this.connectedDevice(id) || require('./server/hub-act-ask.js').agentGoes(this, id)) return;
+    try { await this.deviceBounded(id, 15000, { by }); } catch { }   // what the press asks for meets the same end, and says it
+  }
   /** The cached machine handle ONLY when it is connected right now — never a connect ladder (lane C2: the desktop
    *  launch dialog's machine picker draws a row per machine and must not bootstrap an ssh host to do it). */
   connectedDevice(id) {
@@ -2582,7 +2592,9 @@ class HostManager {
   setLocalDevice(dm) { this._localDevice = dm; }
   isLocal(id) { return !id || id === 'local'; }
 
-  async device(id) {
+  /** `who` (row B-0577) = { by, consent }: whose press it is. A machine reached by SSH may have no agent, or an older one, and the hub lays and starts it: at a person's press as
+   *  ever, by itself only as that machine's Hub automation list lets it (src/server/hub-act-ask.js agentWay). Nobody named = the hub by itself. */
+  async device(id, who = {}) {
     if (this.isLocal(id)) {
       if (!this._localDevice) throw new Error('local device daemon is not available');
       return this._localDevice;
@@ -2594,12 +2606,14 @@ class HostManager {
     // so without this every timed-out probe stacked ANOTHER full connect
     // ladder (fresh DeviceManager + ensureAgentdOnHost ssh + up to ~13 ssh
     // spawns) — a 5s-polling sidebar against a flapping host multiplied them.
+    // …and a connect its machine's list holds back is one of its own: a press never joins it and never gets its no
     if (!this._deviceInflight) this._deviceInflight = new Map();
-    const inflight = this._deviceInflight.get(id);
+    const goes = require('./server/hub-act-ask.js').agentGoes(this, id, who), slot = goes ? id : `${id}\nheld`;
+    const inflight = this._deviceInflight.get(id) || this._deviceInflight.get(slot);
     if (inflight) return inflight;
-    const p = this._deviceConnect(id);
-    this._deviceInflight.set(id, p);
-    p.finally(() => this._deviceInflight.delete(id)).catch(() => { });
+    const p = this._deviceConnect(id, who);
+    this._deviceInflight.set(slot, p);
+    p.finally(() => this._deviceInflight.delete(slot)).catch(() => { });
     return p;
   }
 
@@ -2653,9 +2667,9 @@ class HostManager {
     } catch { }
   }
 
-  async _deviceConnect(id) {
+  async _deviceConnect(id, who = {}) {
     if (!this.agentdDeps) throw new Error('agentd deps not wired');
-    const h = this.get(id);
+    const h = this.get(id), before = this._devices?.get(id);
     // dial hosts have no ssh — the daemon is already dialed IN; drive it
     // over that live stream (deviceForDial caches per device id)
     if (h.transport === 'dial') {
@@ -2677,19 +2691,25 @@ class HostManager {
         return dm;
       } catch { /* ssh fallback below */ }
     }
-    await this.agentdDeps.ensureAgentdOnHost(id);
-    const remoteCmd = REMOTE_PRELUDE + `exec node "$HOME/.vibespace/agentd/current/agentd.js" --stdio`;
+    // the way in: this connect's own first, and at every later one of this link, which nobody presses, as the machine's list says then
+    const HA = require('./server/hub-act-ask.js'), version = this.agentdDeps.version;
+    let way = await HA.agentWay(this, id, { ...who, version, ensure: (x) => this.agentdDeps.ensureAgentdOnHost(x) }), first = way;
+    const nextWay = () => (way = first || (HA.agentGoes(this, id) ? { remoteCmd: AGENT_STDIO, reach: false } : { remoteCmd: AGENT_REACH, reach: true })).remoteCmd;
+    // …where it only goes to the agent that runs: none runs there any more, or that one knows this hub's word or its language no longer, is the list's no and no dead link
+    const refusedByName = require('./device-acts.js').refusedByName;
+    const strange = (error) => !!error && (error.code === 'proto_mismatch' || /agentd auth failed/.test(String(error.message)));
+    const reachEnd = ({ exit, error }) => (exit === AGENT_NONE || strange(error) ? HA.agentGone(this, id, version, { strange: strange(error) }) : error && refusedByName(error) ? error : null);
     const { DeviceManager } = require('./agentd/client.js');
     const dm = new DeviceManager({
       dataDir: this.dataDir,
       bundlePath: this.agentdDeps.bundlePath,
       version: this.agentdDeps.version,
-      transport: { kind: 'ssh', hostToken: () => this.agentdDeps.agentdHostToken(id), sshBin: 'ssh', sshArgs: this.sshArgs(h, { multiplex: true }), remoteCmd },   // asked at every connect (lane vault-e2e-password-fix-r2: LOCKED ⇒ vault_locked by name)
+      transport: { kind: 'ssh', hostToken: () => this.agentdDeps.agentdHostToken(id), sshBin: 'ssh', sshArgs: this.sshArgs(h, { multiplex: true }), get remoteCmd() { return nextWay(); }, get endSays() { return way.reach ? reachEnd : null; } },   // asked at every connect (lane vault-e2e-password-fix-r2: LOCKED ⇒ vault_locked by name)
       log: () => {},
       // lane device-upgrade-stuck: the same door as a dial device (src/server/device-upgrade-watch.js)
       onUpgradeStuck: (from, to, info) => this.onAgentUpgrade?.('stuck', { ...(info || {}), road: 'host:' + id, deviceId: h.deviceId || null, hostKey: id, machine: h.name || id, from, to }),   // round 398 W4: this road's OWN record (below), never the hello key it shares with a dial road
       helloKey: h.deviceId ? 'dev:' + h.deviceId : 'host:' + id,   // B-0194: the update refused at each reconnect folds across these instances — ONE store with the dial road for a graduated host; host ids and device ids never share a name
-      onVersionMatch: (v) => this.onAgentUpgrade?.('matched', { hostKey: id, version: v }),
+      onVersionMatch: (v) => { HA.agentStands(this, id); return this.onAgentUpgrade?.('matched', { hostKey: id, version: v }); },
       // device-update unit 1 (主开发 r14752 (A)): ONE TRY RECORD A ROAD — this road's own, keyed by its row id ('host:<id>'), a
       // graduated host's too: its ssh road reaches the STANDING agent behind the stdio bridge, its dial road the dial agent — two
       // processes that can stand at different versions, so one road's tries never judge the other's (the release kept them apart).
@@ -2709,7 +2729,8 @@ class HostManager {
       devicePin: () => { try { const k = this.get(id).deviceKey; return k == null ? null : (k && typeof k.pub === 'string' ? k.pub : ''); } catch { return null; } }, onDeviceKey: (ev, f) => this.noteDeviceKey(id, ev, { ...(f || {}), road: 'ssh' }), deviceProofRequired: () => { try { return !!this.get(id).deviceKeyForgotAt; } catch { return false; } }, deviceJudged: () => { try { return require('./dial-facts.js').pairingDoorOf(this.get(id)) !== 'dial-out'; } catch { return true; } }, // unit 3's cure: a machine upgraded to dial-out is judged on its dial road only // lane lg-remote-hardening (D3)
       hubIdentity: this.agentdDeps.hubIdentity || null, // D3 half b: this hub's identity (the vault's entry; a lost one said by name)
     });
-    await dm.connect();
+    await dm.connect(); first = null;
+    { const now = this._devices.get(id); if (now && now !== before && now !== dm && now.status().connected) { try { dm.stop?.(); } catch { } return now; } }   // a press and a held connect came home both: one link stands
     this._devices.set(id, dm);
     this._armDirtyPush(id, dm);
     // We are now talking to this machine's daemon — but over an ssh child
@@ -4012,14 +4033,14 @@ class HostManager {
     let answered = 0, fault = null;   // B-437e unit 1 B3: when the agent's link answered this fetch's find · why its rung gave no copy all the same
     if (this.dataPlaneOn?.() || h.transport === 'dial') {
       try {
-        const dm = await this.deviceBounded(id);
+        const dm = await this.deviceBounded(id, undefined, { by: asker.by });
         // locate via the discovery snapshot (cached-ish) or a targeted find —
         // `sort` makes the pick DETERMINISTIC and prefers the plain twin
         // (".jsonl" sorts before ".jsonl.zst"), so a codex thread whose
         // rollout exists in both forms doesn't flap between them per poll
         // THE ONE ACT of this fetch, and whose it is (row B-1bcc): the person's who opened the conversation, else the hub's. A person who comes while the hub's own waits for that
         // machine's Hub automation list asks again, in that person's name (a read: twice is once): one flight a slot, one writer, whoever asked first
-        const look = () => dm.runCmd('sh', ['-c', `find ${root} ${findExpr} 2>/dev/null | sort${later ? '' : ' | head -1'}`], { by: asker.by || 'system:transcript-fetch' });
+        const look = () => dm.runCmd('sh', ['-c', `find ${root} ${findExpr} 2>/dev/null | sort${later ? '' : ' | head -1'}`], { by: asker.by || 'system:transcript-fetch', ...(h.transport === 'dial' ? {} : { consent: true }) });   // reached by SSH, the conversation's file is read whatever the list says: decided (row B-0577), and said where the list is picked
         const find = await (asker.by ? look() : new Promise((found, not) => { asker.joined = () => { asker.joined = null; look().then(found, not); }; look().then((r) => { asker.joined = null; found(r); }, (e) => { if (!asker.by) { asker.joined = null; not(e); } }); }));
         answered = Date.now(); this._hostDownUntil?.delete(id);   // reachable again, by this road too
         if (later) said.names = find.stdout.split('\n').map((p) => p.trim()).filter(Boolean);
@@ -4507,7 +4528,11 @@ class HostManager {
     this._usageHarvestFail.set(id, { n, until: Date.now() + Math.min(HARVEST_BACKOFF_MAX_MS, HARVEST_BACKOFF_MS * 2 ** (n - 1)) });
     this._usageHarvestAt.set(id, 0); // the throttle never counts a failed run; the backoff above is the pause
   }
-  _harvestLanded(id) { if (this._usageHarvestFail) this._usageHarvestFail.delete(id); }
+  _harvestLanded(id) { if (this._usageHarvestFail) this._usageHarvestFail.delete(id); if (this._usageNoSaid?.delete(id)) this.onHubHeld?.(id); }
+  /** row B-0577: that machine's list did not let the hub read its usage records: a person's look right after is not told to wait for this one, and the machine's row says it
+   *  (src/server/hub-act-ask.js heldThere) until a read lands */
+  _usageNotLet(id) { (this._usageHarvestHeld ||= new Set()).add(id); const said = (this._usageNoSaid ||= new Set()); if (said.has(id)) return; said.add(id); this.onHubHeld?.(id); }
+  usageHeld(id) { return !!this._usageNoSaid && this._usageNoSaid.has(id); }
   /** B-41bc unit 3 (主开发 r16491): WHAT A MACHINE's LAST WALK LEFT UNREAD, as its agent told it (`said`: { n, code, place?, more?, over? }; false: it read
    *  everything; null: an agent that does not say, so nothing is known of it) — kept with since when, for the owner's page (`usageLeftOf`); the journal
    *  says the code alone, once until a walk reads everything */
@@ -4557,7 +4582,7 @@ class HostManager {
       // cursor: the machine's rows stay on the machine until the cursor reads
       if (ledger && typeof ledger.hostCursorOf === 'function') { try { ledger.hostCursorOf(id); } catch (e) { if (e && e.code === 'host-cursor-unread') { this._harvestFailed(id); const code = e.readCode || 'EREAD'; return { added: 0, appended: 0, duplicates: 0, cursorUnread: code, error: `the hub's kept usage cursor of this machine could not be read (${code}): its harvest waits; its rows stay on the machine` }; } } }
       try {
-        const dm = await this.deviceBounded(id);
+        const dm = await this.deviceBounded(id, undefined, { by });
         // R4 `usage.scan`: the walker is BUNDLED in the daemon (≥2.286.0) —
         // no per-harvest script ship. TWO-PHASE, THE HUB'S SIDE (lane
         // ledger-dedup-law F2): the cursor moves only after the count-gated
@@ -4600,7 +4625,7 @@ class HostManager {
         // transport-absent one (2.271.0 T3-6). Rethrow the real error and
         // reset the throttle so the next kick retries instead of a silent
         // 15-min block on a misleading message.
-        const refused = require('./device-acts.js').refusedByName(e2); if (refused) (this._usageHarvestHeld ||= new Set()).add(id); else this._usageHarvestHeld?.delete(id);
+        const refused = require('./device-acts.js').refusedByName(e2); if (refused) this._usageNotLet(id); else this._usageHarvestHeld?.delete(id);
         if (refused || h.transport === 'dial') { this._harvestFailed(id); throw e2; }   // row B-1bcc: a refusal by name is that machine's answer, an ssh machine's too: its notice says the usage is not recorded, and it is not
         /* ssh host: fall through to the legacy ssh path below */
       }
@@ -4608,6 +4633,10 @@ class HostManager {
       if (got) { this._harvestLanded(id); return ingest(got.text, got); }
     }
     const L = this.usageHarvestLimits || USAGE_HARVEST_LIMITS, B = usageScanBound(L);
+    // row B-0577: over ssh too that machine's list is asked before the scanner is laid there and run
+    const own = require('./device-acts.js').kindOf(by) !== 'human'; if (own) { (this._usageHarvestHeld ||= new Set()).add(id); }   // as above: it may wait for that list
+    try { await require('./server/hub-act-ask.js').askFirst(this, id, { op: 'run-cmd', cmd: 'vibespace-usage-scan', by }); } catch (e) { this._usageNotLet(id); this._harvestFailed(id); throw e; }
+    if (own) this._usageHarvestHeld.delete(id);
     this._usageLeft(id, null);   // …nor does it here
     return new Promise((resolve, reject) => {
       const child = execFile('ssh', [...this.sshArgs(h, { multiplex: true }), '--',

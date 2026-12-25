@@ -587,6 +587,16 @@ class DeviceManager {
     if (!this._actGate || typeof this._actGate.verdict !== 'function') return null;
     try { return this._actGate.verdict({ op: 'upgrade', version: expected, from, by }); } catch { return { verdict: 'deny' }; }
   }
+  /** row B-0577: an older agent runs there, this hub WOULD push it its update now, and that machine's Hub automation list alone holds it back: what the machine's row says, with the press beside it. Every
+   *  other thing that keeps an update back (no newer build, not the signed release, the machine's own allow list, a refused signature, a version given up) has words of its own */
+  _updateHeldByList() {
+    const info = this._conn && this._conn.info, from = info && info.daemonVersion;
+    if (!from || !this._bundlePath || !fs.existsSync(this._bundlePath)) return false;
+    const to = this._expectedVersion(), led = this._ledgerRead(to);
+    if (from === to || SIG.compareVersions(to, from) < 0 || SIG.REFUSALS.includes(led.code) || !this._tryDue(led)) return false;
+    if (!(this._transport.kind === 'local' || this._releaseState().signed) || !DP.allows(DP.reportOf(info.policy), 'upgrade')) return false;
+    const v = this._upgradeVerdict(to, from); return !!v && v.verdict !== 'allow';
+  }
   /** device-update unit 3 (主开发 r14890): THE OWNER's PRESS — ONE try now of this machine's agent update over its OPEN link, by a
    *  mark's own road (the hold, the hello's ceiling, the drop and the dial that follows). Refused BEFORE anything is sent, by a closed
    *  code said in one journal line (UPDATE_PRESS_REFUSALS): not-connected; at-version (nothing to push); in-flight (a try of this
@@ -726,6 +736,8 @@ class DeviceManager {
       // lane lg-remote-hardening: a refusal BY NAME of what the device said is not helped by a retry on any road — said now (a
       // retry over the dead stream waited out the handshake timer 14 times and lost the name: «cannot reach the local daemon»)
       if (lastErr && TERMINAL_REFUSALS.has(lastErr.code)) throw lastErr;
+      // row B-0577: nor is a machine reached by SSH whose Hub automation list lets nobody lay or start its agent now: the way in tells what this end means there (src/hosts.js)
+      const held = lastErr && this._transport.endSays ? this._transport.endSays({ error: lastErr }) : null; if (held) throw held;
       if (attempt === 0 && this._transport.kind === 'local') this._spawnLocal(); // local: bring the daemon up (ssh bridge self-spawns the remote one)
       const delay = backoffs[Math.min(attempt, backoffs.length - 1)];
       await new Promise((r) => setTimeout(r, delay));
@@ -747,7 +759,7 @@ class DeviceManager {
     }
     if (this._transport.kind === 'ssh') {
       const t = this._transport;
-      const remoteCmd = t.remoteCmd || `node ${JSON.stringify(t.remoteAgentd)} --stdio`;
+      const remoteCmd = t.remoteCmd || `node ${JSON.stringify(t.remoteAgentd)} --stdio`, endSays = t.endSays || null; let ended;   // endSays: row B-0577, for a way in that starts nothing
       // a service's env (lane spawn-env-census): ssh runs on an EMPTY env with a key file and needs SSH_AUTH_SOCK for an
       // agent-held key (measured, a private sshd on loopback) — never the hub's secrets (the remote side's env is its sshd's)
       const child = spawn(t.sshBin || 'ssh', [...t.sshArgs, '--', remoteCmd], {
@@ -770,8 +782,8 @@ class DeviceManager {
         write: (d) => { try { return child.stdin ? child.stdin.write(d) : false; } catch { return false; } },
         on: (ev, fn) => {
           if (ev === 'data') child.stdout?.on('data', fn);
-          else if (ev === 'close') { child.on('close', fn); child.stdout?.on('close', fn); }
-          else if (ev === 'error') child.on('error', fn);
+          else if (ev === 'close') { child.on('close', fn); if (!endSays) child.stdout?.on('close', fn); }
+          else if (ev === 'error') { child.on('error', fn); if (endSays) child.on('close', (exit) => { if (ended === undefined) ended = endSays({ exit }) || null; if (ended) fn(ended); }); }   // row B-0577: heard before the close, so the end keeps its name; asked once, however many hear it
         },
         destroy: () => { try { child.kill(); } catch {} },
       };
@@ -1623,7 +1635,7 @@ class DeviceManager {
   fsStat(p) { return this._request({ op: 'fs-op', action: 'stat', path: p }); }
   fsList(p) { return this._request({ op: 'fs-op', action: 'list', path: p }); }
   // lane device-act-audit: every write / rename / mkdir / rm names who asked (`{by}` — the ONE send point refuses it without)
-  fsWrite(p, buf, { by, save = false } = {}) {
+  fsWrite(p, buf, { by, save = false, consent = false } = {}) {
     // B-7f0b D8: a file whose request would be over the device link's line is refused BEFORE it is encoded (its base64 alone
     // is 4/3 of the file in memory, and past ~384 MiB that string cannot be made at all) — the file's size and the largest
     // one this request may carry, by name (control-line-too-large, as the Mux's own refusal)
@@ -1634,10 +1646,10 @@ class DeviceManager {
     const room = AC.LINE_MAX - Buffer.byteLength(JSON.stringify({ op: 'fs-op', action: 'write', path: p, data64: '', by, ...extra, id: 2 ** 31 }) + '\n');
     const most = Math.max(0, Math.floor(room / 4) * 3);
     if (b.length > most) return Promise.reject(Object.assign(new Error(`${this._machineName() || 'the machine'}: a write of ${AC.sizeOf(b.length)} is over the ${AC.sizeOf(most)} one request to it may carry — not sent (control-line-too-large)`), { code: 'control-line-too-large', op: 'fs-op', bytes: b.length, cap: most, params: { op: 'fs-op', size: AC.sizeOf(b.length), cap: AC.sizeOf(most) } }));
-    return this._request({ op: 'fs-op', action: 'write', path: p, data64: b.toString('base64'), by, ...extra });   // B-bcb8's save unit: a PERSON's save asks the device's safe road (an older agent ignores the word: its write as before)
+    return this._request({ op: 'fs-op', action: 'write', path: p, data64: b.toString('base64'), by, ...extra }, { consent });   // B-bcb8's save unit: a PERSON's save asks the device's safe road (an older agent ignores the word: its write as before)
   }
   fsRename(p, to, { by } = {}) { return this._request({ op: 'fs-op', action: 'rename', path: p, to, by }); }
-  fsMkdir(p, { by } = {}) { return this._request({ op: 'fs-op', action: 'mkdir', path: p, by }); }
+  fsMkdir(p, { by, consent = false } = {}) { return this._request({ op: 'fs-op', action: 'mkdir', path: p, by }, { consent }); }
   fsRm(p, recursive = false, { by } = {}) { return this._request({ op: 'fs-op', action: 'rm', path: p, recursive, by }); }
   /** lane windows-device-fs: the Files view's ops WITHOUT a shell (`fs-portable`; `~` expanded by the device) — what a
    *  Windows agent does with its own fs. Capability-gated: an older agent is never asked an op it lacks (it would hang). */

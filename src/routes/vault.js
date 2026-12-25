@@ -205,7 +205,7 @@ function slowLineOf(req, ms) {
   return `[vault] ${req.method} ${route} answered in ${Math.round(ms)} ms`;
 }
 
-function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs = () => null, contents = null, who = () => null, linkTokenFor = null, linkSignFor = null, hubPubFor = null, onVaultWait = () => {}, auditLink = () => {}, run = null, paste = null, jobAsks = null, jobSecrets = null, loginMayUse = null,
+function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs = () => null, contents = null, who = () => null, linkTokenFor = null, agentGoesFor = null /* row B-0577 */, linkSignFor = null, hubPubFor = null, onVaultWait = () => {}, auditLink = () => {}, run = null, paste = null, jobAsks = null, jobSecrets = null, loginMayUse = null,
   totp = null, callerOf = () => null, runOf = () => null, grantLive = () => true, subjects = () => ({ sessions: [], groups: [] }), logins = null, proxyLogins = null /* B-8b87: src/server/browser-proxy-logins.js */, proxyMove = null /* B-8b87: the keeper's moveProxyPassword(profileId) */, log = (line) => console.log(line), slowMs = VAULT_SLOW_MS }) {
   app.use(['/api/vault', '/api/agent/vault'], (req, res, next) => {
     const t0 = process.hrtime.bigint();
@@ -535,7 +535,10 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
     // lane lg-remote-hardening (D3 half b): + this hub's PUBLIC key (the attach child names it in its hello; a lost / locked
     // identity simply leaves it out — the device then says, by name, what it pins)
     let hubPub = null; try { hubPub = typeof hubPubFor === 'function' ? hubPubFor() : null; } catch { hubPub = null; }
-    try { const token = linkTokenFor(hostKey, { actor: s.name || s.webuiName || null }); waiting(false); return answerLink(200, { ok: true, token, ...(hubPub ? { hubPub } : {}) }); }
+    // row B-0577: a machine reached by SSH. This answer comes before every way in of that conversation, and only the first of them follows a press: `reach` = go to the device agent that runs
+    // there and start none, for its Hub automation list does not let the hub start it by itself now
+    let reach = false; try { reach = !s._dialDeviceId && typeof agentGoesFor === 'function' && agentGoesFor(hostKey, s) === false; } catch { reach = true; }
+    try { const token = linkTokenFor(hostKey, { actor: s.name || s.webuiName || null }); waiting(false); return answerLink(200, { ok: true, token, ...(hubPub ? { hubPub } : {}), ...(reach ? { reach } : {}) }); }
     catch (e) {
       const code = e && e.code === 'vault_locked' ? 'vault_locked' : e && e.code === 'link_token_unread' ? 'link_token_unread' : 'error';   // B-f276 (r4721's round): a held token answers its own wait, never a 500
       const again = code === 'vault_locked' && !!s._vaultWait;

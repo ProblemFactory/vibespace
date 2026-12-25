@@ -128,12 +128,12 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     if (!ds) throw named('host_unavailable', 'this machine\'s desktop keeper is not wired on this instance');
     return ds;
   }
-  async function deviceOf(hostId) {
+  async function deviceOf(hostId, by) {   // `by`: whose press this connect is, where it is known (row B-0577)
     if (!hosts || typeof hosts.deviceBounded !== 'function') throw named('host_unavailable', 'remote machines are not configured on this instance');
     notHeld();
     if (!hostKnown(hostId)) throw namedByCopy(hostId) ? named('host_unavailable', 'this machine is no longer listed (the machines list was damaged and a kept copy still names it) — its records are kept, nothing is removed') : named('unsupported-host', `${JSON.stringify(hostId)} is not a paired machine on this instance`);
     let dm;
-    try { dm = await hosts.deviceBounded(hostId, connectMs); }
+    try { dm = await hosts.deviceBounded(hostId, connectMs, { by }); }
     catch (e) { throw named(e && e.code === 'host_needs_daemon' ? 'host_needs_daemon' : 'host_unavailable', `${hostId}: ${e && e.message}`); }
     if (!dm || typeof dm.desktopServe !== 'function') throw named('host_needs_daemon', `${hostId}: this machine has no VibeSpace agent that can run desktop apps (its agent handle has no desktop-serve) — install or upgrade the agent on it`);
     return dm;
@@ -148,8 +148,8 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     let r;
     if (isLocal(hostId)) r = await S.runDesktopServeOp(localOf(), action, params);
     else {
-      const dm = await deviceOf(hostId);
-      try { r = await dm.desktopServe(action, params, { by: DA.validBy(by) ? by : DA.byOfWho(params && params.by, 'system:desktop-access') }); }
+      const who = DA.validBy(by) ? by : DA.byOfWho(params && params.by, 'system:desktop-access'), dm = await deviceOf(hostId, who);
+      try { r = await dm.desktopServe(action, params, { by: who }); }
       catch (e) { throw named(e && e.code === 'host_needs_daemon' ? 'host_needs_daemon' : 'host_unavailable', `${hostId}: ${e && e.message}`); }
     }
     if (!r || r.ok === false) throw named((r && r.code) || 'op_failed', (r && r.error) || `desktop-serve ${action} failed on ${hostId || 'this machine'}`);
@@ -391,7 +391,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
         });
         return await Promise.race([run, deadline]);
       }
-      const dm = await deviceOf(hostId);
+      const dm = await deviceOf(hostId, by);
       if (typeof dm.runStream !== 'function') throw named('host_needs_daemon', `${hostId}: its agent cannot stream a command`);
       // the launcher folds its own stderr into stdout (run-stream relays stdout only); the stream's belt outlives the
       // install deadline (the 120 s default abandoned a long apt as "exit 1")
@@ -630,7 +630,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
   };
   async function runOnDesktop(hostId, line, { report = false, by = 'system:desktop-access' } = {}) {
     if (isLocal(hostId)) throw named('not_desktop_machine', 'this machine runs apps through the Apps launcher');
-    const dm = await deviceOf(hostId);
+    const dm = await deviceOf(hostId, by);
     const platform = platformOfHandle(dm);
     const plan = M.desktopRunPlan(platform, line, { report }); // lane machine-app-crop: `report` = "show it as its own window" (the launch report)
     if (!plan.ok) { auditRun(hostId, line, { ok: false, refusal: plan.code, ...(platform ? { platform } : {}) }); throw named(plan.code, plan.error); }
@@ -708,7 +708,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     // pick 3d (the reader): the fetch's words never carry the hub's id for the machine — the page names it ONE way (the sheet
     // title's name); the machine's own lines go through as they came
     if (expectDigest != null && planDigest(plan) !== String(expectDigest)) { const e = named('plan_changed', 'what would run there changed after it was shown — nothing ran'); e.plan = plan; throw e; }
-    const dm = await deviceOf(hostId);
+    const dm = await deviceOf(hostId, by);
     if (typeof dm.runStream !== 'function') throw named('host_needs_daemon', 'its agent cannot stream a command — it updates itself');
     log.log?.(`[desktop] fetching ${what || 'an installable'} on ${hostId} from ${plan.source} (unelevated, into ${plan.folder || 'its folder'})`);
     // reader 4: the run's LAST line is its reason (the plan names each build's — «not the pinned file» apart from «no network»):
@@ -726,7 +726,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
   async function runUacInstall(hostId, plan, { onData = () => { }, expectDigest = null, by = 'system:desktop-access', what = null } = {}) {   // B-ae8c: `what` — its catalog id
     if (!plan.ok) { const e = named(plan.code, plan.error); e.plan = plan; throw e; }
     if (expectDigest != null && planDigest(plan) !== String(expectDigest)) { const e = named('plan_changed', `what would run on ${hostId} changed after it was shown — nothing ran; read the new commands, then press Install again`); e.plan = plan; e.digest = planDigest(plan); throw e; }
-    const dm = await deviceOf(hostId);
+    const dm = await deviceOf(hostId, by);
     if (typeof dm.runStream !== 'function') throw named('host_needs_daemon', `${hostId}: its agent cannot stream a command`);
     log.log?.(`[desktop] installing ${what || 'an installable'} on ${hostId}: ${plan.adminDialog ? 'the Mac asks for an administrator password' : 'Windows asks for administrator rights'} on that machine's screen`);
     const r = await dm.runStream(plan.argv[0], plan.argv.slice(1), { onData, timeoutMs: installMs, by, ...(plan.env ? { env: plan.env } : {}) }); // lane stream-mic-road: every name rides the env
@@ -761,7 +761,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
    *  viewer's voice goes), the 「设为默认麦克风」 / 「改回」 doors. An agent that predates the op is never asked (host_needs_daemon). */
   async function micFacts(hostId, { force = false, by = 'system:desktop-access' } = {}) {
     if (isLocal(hostId)) throw named('not_desktop_machine', 'the microphone reaches a paired Windows or macOS machine — never this one');
-    const dm = await deviceOf(hostId);
+    const dm = await deviceOf(hostId, by);
     if (typeof dm.streamMic !== 'function') throw named('host_needs_daemon', `${hostId}: its agent cannot read its microphone facts — upgrade the agent on it`);
     const f = await dm.streamMic({ force, by });
     const state = f && f.state ? f.state : MIC.micStateOf(f);
@@ -771,7 +771,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
   async function micDefault(hostId, to, { by = 'system:desktop-access' } = {}) {
     if (to !== 'virtual' && to !== 'restore') throw named('bad-request', 'to = virtual | restore');
     if (isLocal(hostId)) throw named('not_desktop_machine', 'the microphone reaches a paired Windows or macOS machine — never this one');
-    const dm = await deviceOf(hostId);
+    const dm = await deviceOf(hostId, by);
     if (typeof dm.streamMic !== 'function') throw named('host_needs_daemon', `${hostId}: its agent cannot change its default microphone — upgrade the agent on it`);
     const r = await dm.streamMic({ action: 'default', to, by });
     if (!r || !r.ok) throw named((r && r.code) || 'set_failed', (r && r.error) || 'the default microphone was not changed');
@@ -906,7 +906,7 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
    *  is asked for the pane alone (the client's gate) and the answer says so (`reveal: agent_too_old`). */
   async function settingsOpen(hostId, pane, { by = 'system:desktop-access', reveal = null } = {}) {
     if (isLocal(hostId)) throw named('not_desktop_machine', 'this machine\'s own Settings are its own');
-    const dm = await deviceOf(hostId);
+    const dm = await deviceOf(hostId, by);
     const platform = platformOfHandle(dm);
     if (platform !== 'darwin' && platform !== 'win32') return { ok: false, code: 'not_mac', platform, error: `${hostName(hostId)} is neither a Mac nor a Windows machine` }; // lane machine-needs-at-pairing pick 2: a Windows machine's Settings pages too
     const tooOld = (have) => ({ ok: false, code: 'agent_too_old', platform, have: have || null, need: AGENT_VERSION, error: `${hostName(hostId)}'s agent ${have ? `(${have}) ` : ''}cannot open its Settings — it needs version ${AGENT_VERSION} or later` });
@@ -1247,12 +1247,14 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     const okPing = typeof dm.ping === 'function' ? await dm.ping(1500) : false;
     return { ms: okPing ? Date.now() - t0 : null };
   }
+  /** row B-0577: a person's press that comes to this machine through doors which carry no name (src/routes/desktop-apps.js): its link is opened first, in that person's name */
+  async function openFor(hostId, by) { if (!isLocal(hostId) && hosts && typeof hosts.openFor === 'function') await hosts.openFor(hostId, by); }
   function connectedNow(hostId) {
     if (isLocal(hostId)) return true;
     try { return !!(hosts && typeof hosts.connectedDevice === 'function' && hosts.connectedDevice(hostId)); } catch { return false; }
   }
 
-  const layer = { call, forwardPort, closeForward, forwards: listForwards, hostKnown, isLocal, shutdown, machines, installPlan, installXpra, installPackage, installBusy, runArgv, readFile, connectedNow, setAppPlanner, planDigest, probeDesktop, machinesNow, openMachineDesktop, streamRung, machineDesktopTarget, machineDesktopGone, runOnDesktop, installedApps, installedNow, deviceOf, displayFacts, streamFacts, streamWindows, settingsOpen, linkPing, remoteappSetup, remoteappForward, setRdpSetup, launchRemoteApp, remoteappSignin, remoteappFacts, remoteappSetupView, saveRemoteappSetup, trustRemoteApp, signinsView, signinMarksState: () => ({ state: marks.state, why: marks.answer ? marks.answer.why : null }), marksRead: () => marks.reading || Promise.resolve(), rememberSignin, forgetSignin, micFacts, micDefault };
+  const layer = { call, openFor, forwardPort, closeForward, forwards: listForwards, hostKnown, isLocal, shutdown, machines, installPlan, installXpra, installPackage, installBusy, runArgv, readFile, connectedNow, setAppPlanner, planDigest, probeDesktop, machinesNow, openMachineDesktop, streamRung, machineDesktopTarget, machineDesktopGone, runOnDesktop, installedApps, installedNow, deviceOf, displayFacts, streamFacts, streamWindows, settingsOpen, linkPing, remoteappSetup, remoteappForward, setRdpSetup, launchRemoteApp, remoteappSignin, remoteappFacts, remoteappSetupView, saveRemoteappSetup, trustRemoteApp, signinsView, signinMarksState: () => ({ state: marks.state, why: marks.answer ? marks.answer.why : null }), marksRead: () => marks.reading || Promise.resolve(), rememberSignin, forgetSignin, micFacts, micDefault };
   if (install) installed = layer;
   return layer;
 }

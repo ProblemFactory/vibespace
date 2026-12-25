@@ -1132,6 +1132,7 @@ hosts.onUsageEvents = (hostId, text) => {
   // operator has to choose. The machine is still asked whether it can reach
   // that URL BEFORE anything is installed, and any failure leaves it on ssh.
   const gradTried = new Map();
+  hosts.movesByItself = () => serverSetting('agentd.autoGraduate') !== false && !!instanceUrl.operatorUrl();   // row B-0577: does the hub want that move at all? (what a machine's row says of it: hub-act-ask.js heldThere)
   hosts.onSshConnected = (hostId) => {
     try {
       if (!hostId || serverSetting('agentd.autoGraduate') === false) return;
@@ -1142,6 +1143,11 @@ hosts.onUsageEvents = (hostId, text) => {
       if (Date.now() - last < 6 * 60 * 60 * 1000) return;               // one attempt per machine per 6h
       gradTried.set(hostId, Date.now());
       setTimeout(async () => {
+        // row B-0577: the hub's own act on that machine, by ssh, so its Hub automation list is asked first. A no is no attempt: the six hours do not count for it. ONE question a
+        // machine: while its agent, or that agent's update, waits for the same list, the move is not asked
+        const HA = require('./src/server/hub-act-ask.js');
+        try { if ((HA.heldThere(hosts, hostId) || []).some((w) => w.startsWith('agent'))) { gradTried.delete(hostId); return; } await HA.askFirst(hosts, hostId, { op: 'run-cmd', cmd: 'vibespace-agentd-install.sh', by: 'system:graduate', says: require('./src/hub-act-policy.js').SAYS.move }); }
+        catch { gradTried.delete(hostId); return; }
         try {
           const base = instanceUrl.operatorUrl(); if (!base) return; const out = await graduateHostToDial(hosts.get(hostId), { by: 'system:graduate', serverUrl: base }); // the address judged as it dials (never url()'s fallback)
           serverNotice('grad-' + hostId, `"${h.name}" now talks to VibeSpace over its own ws link${out.dialedIn ? '' : ' (dialing in shortly)'} — ssh stays as the rescue channel.`, { journal: `ws link: ${out.dialedIn ? 'dialed-in' : 'dialing-in'}` });   // B-ae8c step two (S7)

@@ -309,6 +309,8 @@ setTimeout(() => { Promise.resolve().then(() => hosts.sweepJsonlCache()).catch((
 setTimeout(() => { try { hosts.sweepKeyFiles(); } catch {} }, 60000);   // 主开发 r15780 (ii): a private key a stop left behind (src/ssh-key-files.js; it never rejects)
 // …and a key file goes only while no STORAGE row names it (an SFTP storage made from a machine takes its key path); null = cannot tell: it stays
 hosts.keyNamedElsewhere = (file) => { const M = getMounts?.(); return M && typeof M.namesKeyFile === 'function' ? M.namesKeyFile(file) : null; };
+const { heldThere } = require('./hub-act-ask.js');
+hosts.onHubHeld = () => bcastAll({ type: 'hosts-updated' });   // row B-0577: what a machine's Hub automation list holds back is said on its row
 hosts.onReadAgain = () => bcastAll({ type: 'hosts-updated' });   // the B-f276 remainder (its read r1, S1): a held hosts.json read again — every page draws its machines again
 const sshKey = require('../ssh-key'); // passphrase-protected private-key import
 const { RemoteFs } = require('../remote-fs');
@@ -317,7 +319,7 @@ app.get('/api/hosts', (req, res) => {
   const k = hosts.keyInfo();
   // lane grants-unify: a machine's `exit` as the page reads it — its two lists from the ONE grants store (the record's
   // own `exit` keeps only ask / hub / lastRun; its pre-unify lists are never served)
-  const list = hosts.list().map((h) => { if (!h || typeof h !== 'object') return h; let exit; try { exit = exitProxy.publicExit(h); } catch { exit = { mode: 'unknown' }; } return { ...h, exit }; });
+  const list = hosts.list().map((h) => { if (!h || typeof h !== 'object') return h; let exit; try { exit = exitProxy.publicExit(h); } catch { exit = { mode: 'unknown' }; } const hubHeld = heldThere(hosts, h.id); return { ...h, exit, ...(hubHeld ? { hubHeld } : {}) }; });   // row B-0577: hubHeld
   res.json({ hosts: list, key: { exists: k.exists, path: k.path, publicKey: k.publicKey }, ...(hosts.unreadWords && hosts.unreadWords() ? { unread: hosts.unreadWords() } : {}), ...(typeof hosts.tornCopy === 'function' && hosts.tornCopy() ? { torn: hosts.tornCopy() } : {}) });   // remainder of B-f276: why the list is empty while hosts.json is held; the MOVE: its torn lift's copy
 });
 app.post('/api/hosts', async (req, res) => {

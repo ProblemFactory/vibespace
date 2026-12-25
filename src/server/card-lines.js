@@ -231,6 +231,7 @@ const REKEY_HOLDERS = [
 const SESSION_NO_CARD = [
   ["_accountId", "the billing account or pool id of the spawn"],
   ["_acpLate", "a function, the late road for agy subagent records"],
+  ["_agentPressAt", "a time in ms"],
   ["_agentdCfgFile", "a cfg file path"],
   ["_agentdSession", "a yes or no, the daemon pipe-session marker"],
   ["_agyCards", "agy subagent records keyed by raw toolCallId, before any mint"],

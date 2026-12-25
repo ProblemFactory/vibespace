@@ -495,19 +495,19 @@ class MachineMounts {
   /** How the remote reaches OUR /dav: device-agent tunnel first (NAT-proof —
    *  bytes ride the device link; the ONLY path for dial machines),
    *  agentd.publicUrl second. wantPort pins a previous tunnel port. */
-  async _davBase(hostId, { wantPort = 0, publicUrlFallback = null } = {}) {
+  async _davBase(hostId, { wantPort = 0, publicUrlFallback = null, by = null } = {}) {
     const lp = this.localPort();
     const dial = (() => { try { return this.hosts.get(hostId).transport === 'dial'; } catch { return false; } })();
     if ((dial || this.hosts.dataPlaneOn?.()) && lp) {
       let door = null;
       try {
-        const dm = await this.hosts.deviceBounded(hostId, 10000);
+        const dm = await this.hosts.deviceBounded(hostId, 10000, { by });
         const net = require('net');
         // B-7f0b (r1220): the tunnel ends at a door of this mount's own — /dav for its own pass, nothing else (no sign-in page)
         door = await MD.open({ tokens: this.mountTokens, log: this.log });
         const { port } = await dm.reverseForward({ port: wantPort || 0, connectLocal: () => net.connect(door.port, '127.0.0.1') });
         return { base: `http://127.0.0.1:${port}`, tunnelPort: port, door };
-      } catch (e) { if (door) await door.close(); if (e && e.code === 'mount_door_unavailable') throw MW.refusal('mount_door_unavailable'); /* r1317 (5): words a page can show */ if (dial) throw MW.refusal('device_unreachable'); /* ssh → public fallback below */ }
+      } catch (e) { if (door) await door.close(); if (e && e.code === 'mount_door_unavailable') throw MW.refusal('mount_door_unavailable'); /* r1317 (5): words a page can show */ if (refusedByName(e)) throw e; /* row B-0577 */ if (dial) throw MW.refusal('device_unreachable'); /* ssh → public fallback below */ }
     }
     const pub = this.publicUrl() || publicUrlFallback;
     if (pub) return { base: String(pub).replace(/\/$/, ''), tunnelPort: null };
@@ -526,7 +526,7 @@ class MachineMounts {
     if (h.transport === 'dial' || this.hosts.dataPlaneOn?.()) {
       let linked = false;
       try {
-        const dm = await this.hosts.deviceBounded(hostId, 10000);
+        const dm = await this.hosts.deviceBounded(hostId, 10000, { by });
         linked = true;
         const r = await dm.runCmd(cmd, args, { stdin: input, ...(env ? { env } : {}), timeoutMs: 60000, by: by || AS_HUB }); // lane device-act-audit (B-1754: an env is never in the act line)
         return { code: r.code, stdout: r.stdout, stderr: r.stderr, ...(r.timedOut ? { ended: 'no-code' } : {}) };   // r5954 (c): a run the device killed at its cap ended with no code of its own
@@ -552,6 +552,7 @@ class MachineMounts {
     // ARGV_SCRIPT: each decoded, then `exec "$@"`) — the release quoted them for sh alone, so under a fish login a name holding a
     // backslash before a quote closed its quote early and the rest ran. A command past the builder's bound is refused by name
     const sshArgs = [...this.hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(RC.ARGV_SCRIPT, [cmd, ...args])];
+    await require('./server/hub-act-ask.js').askFirst(this.hosts, hostId, { op: 'run-cmd', cmd, args, by: by || AS_HUB });   // row B-0577: over ssh too that machine's list is asked first
     const { feedStdin, sshRefusal } = require('./hosts.js'); // THE ONE STDIN FEED (lane hub-dies-dead-ssh-host): a dead machine's EPIPE is an answer, never the hub's death
     return await new Promise((resolve) => {
       const child = execFile('ssh', sshArgs, { env: this.hosts.sshEnv(), timeout: sshMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
@@ -594,10 +595,10 @@ class MachineMounts {
   /** B-1754 follow (r5828): a Windows push mount's ONE road is the device link (net use takes the pass from cmd's env) → null when
    *  it answers, else the refusal that says why not: a machine reached by ssh alone (pair it — its door on the page), or a PAIRED
    *  one whose link did not answer just now (try again: pairing it again would do nothing) */
-  async _windowsRoadRefusal(hostId) {
+  async _windowsRoadRefusal(hostId, by = null) {
     const hw = this.hosts.get(hostId);   // a held list throws hosts-unread by name: the push / its re-mount is refused, nothing undone
     if (!(hw && (hw.transport === 'dial' || hw.deviceId))) return MW.refusal('push_windows_needs_device');
-    try { await this.hosts.deviceBounded(hostId, 10000); return null; } catch { return MW.refusal('push_device_silent'); }
+    try { await this.hosts.deviceBounded(hostId, 10000, { by }); return null; } catch { return MW.refusal('push_device_silent'); }
   }
   /** B-1754 follow: a push row's own words by code (a refused re-mount, an unconfirmed net use) — memory only, cleared by the next
    *  re-mount or the unmount */
@@ -608,7 +609,7 @@ class MachineMounts {
     try { await this._pushFolderChecks(rec.hostId, rec.folder); } catch (e) { return e; }   // r5954 (d): what costs nothing to ask there
     let osNow;
     try { osNow = await this.detectOS(rec.hostId, by); } catch (e) { return e; }
-    if (osNow === 'windows' || rec.os === 'windows' || rec.method === 'net-use') return this._windowsRoadRefusal(rec.hostId);
+    if (osNow === 'windows' || rec.os === 'windows' || rec.method === 'net-use') return this._windowsRoadRefusal(rec.hostId, by);
     return null;
   }
 
@@ -727,7 +728,7 @@ class MachineMounts {
     const h = this.hosts.get(hostId);
     if (h.transport === 'dial' || this.hosts.dataPlaneOn?.()) {
       try {
-        const dm = await this.hosts.deviceBounded(hostId, 10000);
+        const dm = await this.hosts.deviceBounded(hostId, 10000, { by });
         const chunks = [];
         const r = await dm.runStream('sh', ['-c', script], { onData: (b) => chunks.push(b), timeoutMs: RCLONE_PIN_MOD.MACHINE_INSTALL_MAX_MS, by: by || AS_HUB });
         out = Buffer.concat(chunks).toString('utf8');
@@ -865,7 +866,7 @@ class MachineMounts {
     const abs = path.resolve(expanded);
     await this._pushFolderChecks(hostId, abs);   // B-1754's follow (r5954 (d)): the loop guard and the folder probe — a re-mount asks them before its undo
     const rootRead = await this.mountTokens.readRoot(abs);   // 主开发 r12428: the pass's root read OFF THE LOOP, bounded, before anything is opened (r12434: the reader always stands — a suite's stand-in carries one)
-    const { base, tunnelPort, door } = await this._davBase(hostId, { publicUrlFallback });
+    const { base, tunnelPort, door } = await this._davBase(hostId, { publicUrlFallback, by });
     console.log(`[machine-mounts] push: dav base ready (${tunnelPort ? 'tunnel:' + tunnelPort : 'public'})`);
     let share;
     try { share = this.mountTokens.mint({ name: 'host:' + hostId, kind: 'reverse-mount', owner: hostId, root: abs, mode: mode === 'rw' ? 'rw' : 'ro', real: rootRead.real }); }
@@ -902,7 +903,7 @@ class MachineMounts {
       // its refusal is said as it is: an ssh-only machine (pair it), a paired one whose link did not answer (try again); a link
       // that dropped AFTER net use was asked may have mapped the drive: the pass is KEPT and the row says so (never a revoke
       // under a mapped drive)
-      { const pre = await this._windowsRoadRefusal(hostId); if (pre) throw pre; }
+      { const pre = await this._windowsRoadRefusal(hostId, by); if (pre) throw pre; }
       let r = null;
       // B-dfaf's cure round (its fresh read's S4): while net use is out and its row not yet written, an Unmount of a row with the SAME
       // address on that machine cannot tell whose drive a letter is — it is counted (_netUseFlight) and said there (drive-shared)
@@ -912,7 +913,7 @@ class MachineMounts {
       try { r = await this._run(hostId, 'cmd', ['/c', `net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken, by }); }
       catch (e) {
         if (e && e.code === 'device_silent' && e.asked) pushSaid = { code: 'push_unconfirmed', params: {} };
-        else if (e && (e.code === 'device_silent' || e.code === 'env_needs_device')) throw (await this._windowsRoadRefusal(hostId)) || MW.refusal('push_device_silent');
+        else if (e && (e.code === 'device_silent' || e.code === 'env_needs_device')) throw (await this._windowsRoadRefusal(hostId, by)) || MW.refusal('push_device_silent');
         else throw e;
       }
       } finally { const n = (flight.get(fk) || 1) - 1; if (n > 0) flight.set(fk, n); else flight.delete(fk); }   // its row is written with no wait after this
@@ -1094,7 +1095,7 @@ class MachineMounts {
     try { this.mountTokens.revoke?.(rec.tokenId); } catch { }
     { const opening = this._doors && this._doors.get(rec.id); if (opening) { this._doors.delete(rec.id); try { await (await opening).close(); } catch { } } }   // B-7f0b: its door goes with it (its connections too)
     if (rec.tunnelPort) { // release the device-side listener (best-effort)
-      try { const dm = await this.hosts.deviceBounded(rec.hostId); await dm.reverseUnforward(rec.tunnelPort); } catch { }
+      try { const dm = await this.hosts.deviceBounded(rec.hostId, undefined, { by }); await dm.reverseUnforward(rec.tunnelPort); } catch { }
     }
     return side;
   }
@@ -1129,7 +1130,7 @@ class MachineMounts {
     // against the MACHINE's home (review finding: suggest-then-reject)
     let rp = String(remotePath || '');
     if (rp === '~' || rp.startsWith('~/')) {
-      const dm = await this.hosts.deviceBounded(hostId, 8000);
+      const dm = await this.hosts.deviceBounded(hostId, 8000, { by });
       const home = String((await dm.runCmd('sh', ['-c', 'echo "$HOME"'], { timeoutMs: 8000, by: by || AS_HUB })).stdout || '').trim();
       if (!home.startsWith('/')) throw MW.refusal('home_unresolved');
       rp = home + rp.slice(1);
@@ -1244,7 +1245,7 @@ class MachineMounts {
       // entry for the next try five minutes on
       await DM.releaseStale(rec.mountpoint, { log: this._logOf(rec), held: heldChild });   // B-323e: a stuck unmount child's end, asked of /proc
       if (this._pullErrors && this._pullErrors.delete(rec.id)) this._notify();   // cure 2: the folder IS released now — its words go, whatever the mount does next
-      const device = await this.hosts.deviceBounded(rec.hostId, 10000); // ssh: daemon over --stdio; dial: the dialed-in link
+      const device = await this.hosts.deviceBounded(rec.hostId, 10000, { by }); // ssh: daemon over --stdio; dial: the dialed-in link
       // normalize a stored trailing slash so an EXISTING record (minted before
       // the mountPull fix) works without a daemon update (the serve-folder
       // confinement double-slash 403 — userW's real bug)

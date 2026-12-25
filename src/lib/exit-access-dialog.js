@@ -19,12 +19,13 @@
 // store, the view arrives in the model's spelling (`{kind:'conversation', key}` / `{kind:'group', id}`), drawn and
 // saved through the picker model's `rowToPick` / the live-session resolution below.
 import { t } from './i18n.js';
-import { createModalShell, showToast, hostsHeldWords } from './utils.js';
+import { createModalShell, showToast, hostsHeldWords, pressSays } from './utils.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { agoText } from './user-todos-row.js';
 import { accessOfView, summaryOf, grantedOf, spawnFailureText } from '../exit-reach.js';
 import { rowToPick, exceptRemoved } from './principal-picker-model.js';
+import { AGENT_UPDATE_PRESS_WORDS } from '../foryou-actions.js';
 import { openExitRunsDialog, runWho } from './exit-runs-dialog.js'; // lane-exit-run-output E4: the machine's command list · B-36d1: whose run
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -37,7 +38,7 @@ const HUB_WORDS = { nobody: () => t('Never'), ask: () => t('Ask me each time'), 
 /** Why the radios show what they show when the machine never set its list (the GET's `hub`: source, instance kind). */
 function hubDefaultText(info) {
   if (!info || info.stored) return '';
-  if (info.source === 'setting') return t('Not set — the default in Settings applies (Integration → Hub automation on paired machines).');
+  if (info.source === 'setting') return t('Not set — the default in Settings applies (Integration → Hub automation on paired and SSH machines).');
   if (info.source === 'instance') return info.instanceKind === 'cluster' ? t('Not set — this cluster instance asks by default.') : t('Not set — this local instance allows by default.');
   return '';
 }
@@ -76,7 +77,30 @@ export function lastRunText(lr) {
  *  row, src/server/device-upgrade-watch.js), until the device reports the version; '' otherwise. */
 export function agentUpgradeText(h) {
   const u = h && h.agentUpgrade;
-  return [upgradeLineOf(u), unitCureText(u && u.cure)].filter(Boolean).join(' · ');
+  return [upgradeLineOf(u), unitCureText(u && u.cure), ...((h && h.hubHeld) || []).map(hubHeldText)].filter(Boolean).join(' · ');
+}
+/** row B-0577: what a machine's Hub automation list holds back there now, a word each (`hubHeld` on the /api/hosts row, src/server/hub-act-ask.js heldThere). 'agent-old' has its press beside it
+ *  (agentUpdateNow) */
+const hubHeldText = (k) => (k === 'agent' ? t('VibeSpace’s agent is not at work there: this machine’s Hub automation holds back installing and starting it. A chat you start there does it.') : k === 'agent-old' ? t('VibeSpace’s agent there stays at an older version: this machine’s Hub automation holds its update back.') : k === 'usage' ? t('Token usage there is not recorded: this machine’s Hub automation holds back reading it.') : k === 'move' ? t('Stays on SSH: this machine’s Hub automation holds back the move to a link of its own.') : '');
+/** …THE PRESS BESIDE 'agent-old': ONE try now of that agent's update, by the door that «Try once more» takes (src/server/exit-routes.js agent-update). → the button with its answer beside it, a refusal in
+ *  that door's own sentence; null where nothing of the kind waits. The row is drawn again when the machine says its new version, and at any other news of the machines: within a minute it still says
+ *  what the press was answered */
+const pressSaid = new Map();   // machine → { at, text, on: its update is under way }
+export function agentUpdateNow(h, { cls = 'btn-cancel agent-update-door' } = {}) {
+  if (!h || !(h.hubHeld || []).includes('agent-old')) return null;
+  const box = document.createElement('span'), b = document.createElement('button'), said = document.createElement('span');
+  box.className = 'agent-update-now'; b.type = 'button'; b.className = cls; b.textContent = t('Update it now'); said.setAttribute('role', 'status');
+  const heard = () => { const was = pressSaid.get(h.id); return was && Date.now() - was.at < 60e3 ? was : null; };
+  said.textContent = heard()?.text || '';
+  pressSays(b, () => (heard()?.on ? heard().text : null), { line: said });   // its update is under way: the button stays live and says that (kb §17)
+  b.onclick = async (e) => {
+    e.preventDefault(); e.stopPropagation(); b.disabled = true; said.textContent = '';
+    const r = await fetch(`/api/hosts/${encodeURIComponent(h.id)}/agent-update`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((x) => x.json()).catch(() => null);
+    const on = !!(r && r.ok), now = { at: Date.now(), on, text: on ? t('Its update is on the way.') : t(AGENT_UPDATE_PRESS_WORDS[(r && r.code) || 'failed'] || AGENT_UPDATE_PRESS_WORDS.failed) };
+    pressSaid.set(h.id, now); said.textContent = now.text; b.disabled = false;
+  };
+  box.append(b, ' ', said);
+  return box;
 }
 /** B-43ba road (i) (主开发 r10402 (C) R7, R8; r10421 (5)): the machine's ONE short sentence for the hub's read of its agent's unit before
  *  an update (`agentUpgrade.cure`, src/server/device-upgrade-watch.js): the update that WAITS and why — or what the hub did, for a
@@ -304,21 +328,25 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
     const hubSec = el('section', 'exit-access-sec exit-access-hub');
     hubSec.dataset.grant = 'hub';
     hubSec.appendChild(el('h4', 'exit-access-title', t('Hub automation')));
-    hubSec.appendChild(el('p', 'agents-note', t('What VibeSpace does on {machine} when no person clicked: its own upkeep, background jobs, and agents\' tools other than the two lists above. Ask me each time = an urgent card in "For you" (one per kind, 60 s, then refused). Your own clicks never ask.', { machine })));
+    hubSec.appendChild(el('p', 'agents-note', t('What VibeSpace does on {machine} when no person clicked: its own upkeep, background jobs, and agents\' tools other than the two lists above. Ask me each time = an agent’s tool asks you with an urgent card (60 s, then refused); VibeSpace’s own acts and background jobs leave one notice in "For you" per kind and are refused until you choose Always allow. Your own clicks never ask.', { machine })));
     const hubRadios = el('div', 'exit-access-modes');
     hubRadios.setAttribute('role', 'radiogroup');
     hubRadios.setAttribute('aria-label', t('Hub automation'));
     const hubDefault = el('p', 'agents-note exit-access-hub-default', hubDefaultText(hubInfo));
+    // row B-0577: on a machine reached by SSH two acts go on whatever is picked (src/ctx-sync.js, src/hosts.js fetchTranscript): said beside Never and Ask, it comes and goes with the pick
+    const overSsh = d.machine && d.machine.transport !== 'dial' ? el('p', 'agents-note exit-access-hub-ssh', t('This machine is reached by SSH: the shared folders of your Task Groups are still kept in step with it, and conversations there are still read.')) : null;
+    const syncOverSsh = () => { if (overSsh) overSsh.style.display = hubMode === 'everyone' ? 'none' : ''; };
     for (const m of ['nobody', 'ask', 'everyone']) {
       const lab = el('label', 'exit-access-mode');
       const r = document.createElement('input');
       r.type = 'radio'; r.name = 'exit-hub-mode'; r.value = m; r.checked = hubMode === m;
-      r.onchange = () => { hubMode = m; hubTouched = true; hubDefault.textContent = ''; };
+      r.onchange = () => { hubMode = m; hubTouched = true; hubDefault.textContent = ''; syncOverSsh(); };
       lab.append(r, el('span', null, HUB_WORDS[m]()));
       hubRadios.appendChild(lab);
     }
     hubSec.appendChild(hubRadios);
     hubSec.appendChild(hubDefault);
+    if (overSsh) { syncOverSsh(); hubSec.appendChild(overSsh); }
     const waiting = hubInfo && Array.isArray(hubInfo.asks) ? hubInfo.asks.length : 0;
     if (waiting) hubSec.appendChild(el('p', 'agents-note exit-access-hub-waiting', t('{n} act(s) wait for your answer in "For you"', { n: waiting })));
     body.appendChild(hubSec);

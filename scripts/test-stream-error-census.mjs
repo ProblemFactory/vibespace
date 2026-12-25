@@ -110,6 +110,7 @@ const ALIAS_ROWS = [
 ];
 // ④ [file, pipes, what holds both ends]
 const PIPE_ROWS = [
+  ['src/remote-shell.js', 2, 'stdin → c and c → stdout inside AGENT_ASK, a program of its own that runs on a machine reached by SSH and is nothing but that bridge (row B-0577): c holds its error (the program ends); a standard input or output that breaks is its ssh gone, and the program ends with it'],
   ['src/server/mounts-plugins-wiring.js', 1, 'its reader → res: THE FILE REPLY (src/server/file-reply.js fileReader, 主开发 r10134 (e)) — the reader holds its error (a status before any header, destroy after it); the client that leaves ends the reader'],
   ['src/server/plugin-loader.js', 3, 'its reader → res ×3: THE FILE REPLY (src/server/file-reply.js fileReader, r10134 (e)) — each reader holds its error; the client that leaves ends it'],
   ['src/server/published-pages.js', 1, 'its reader → res: THE FILE REPLY (src/server/file-reply.js fileReader, r10134 (e)) — a public route'],

@@ -15,9 +15,10 @@
  */
 const { buildRemoteExec, nodeFinder, agentNodeOf, buildRemoteShellPrelude, acctFolderAssign, acctSecretAssign } = require('../remote-shell');
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
+const { refusedByName } = require('../device-acts.js');   // PURE
 const { S0_SH } = require('../login-shell'); // the login-shell ladder, spelled once (lane cli-shell-truth)
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder: a paired machine's start, the hub's SAME verdict
-const { withPriority, pairedLoginCard, asksRun, goesInto, paysThere, runVerdict, endUnheard, sweepUnrun, startedBy, pressed, lookBroke, endWaitOf, endWaited } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
+const { withPriority, pairedLoginCard, asksRun, goesInto, paysThere, runVerdict, endUnheard, sweepUnrun, toolsUnlaid, warnStart, startedBy, pressed, lookBroke, endWaitOf, endWaited } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
 const HOLD = require('./dial-hold.js'); // B-fb3d: dtach on the machine holds a terminal's program; its start line runs once
 const { hasWriterSweep } = require('../resume-store'); // B-fb3d: a terminal's harness may declare no sweep of its own
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
@@ -215,7 +216,7 @@ function dialLadder(c) {
                     sweepRefused ||= endUnheard(data, h, e);
                     if (!sweepRefused) {
                       console.warn('[dial] pre-resume cleanup failed (continuing):', (e && (e.code || e.name)) || 'error');   // its code: a refusal's sentence holds the machine's name
-                      session._resumeWarning = sweepUnrun(h, e);
+                      warnStart(session, sweepUnrun(h, e));
                     }
                   }
                   if (sweepRefused) { console.warn(`[dial] resume of ${data.resumeId} refused: ${sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return null; }
@@ -318,7 +319,7 @@ function dialLadder(c) {
                 // Skipped whole where a held program is met again: it keeps the environment it started with (as a chat's pipe-ATTACH)
                 const da = heldSid ? { envPairs: [], tokenAssign: '' } : await deviceAgentSetup(h, id).catch((e) => {
                   if ((spawnAccount?.secret && !spawnAccount._hostSubReady) || needsClaudeLoginHelper) throw e; // held billing rides dialAcctAssign — only a real key placement failure (or the required login helper, PR #23) is fatal
-                  console.warn('[dial] agent setup degraded:', e.message); return { envPairs: [], tokenAssign: '' };
+                  console.warn('[dial] agent setup degraded:', e.message); if (integrationOn && refusedByName(e)) toolsUnlaid(session, h); return { envPairs: [], tokenAssign: '' };
                 });
                 // B-460d's remainder: it starts below ITS machine's agent — the hub's SAME verdict with that machine's own nice
                 // program (its hello's nicePath); an older agent, none there, the setting off ⇒ the release's spec and today's fact
@@ -443,7 +444,7 @@ function dialLadder(c) {
                 // an unused device port per attach.
                 const da = dialKeeperSid ? { envPairs: [], tokenAssign: '' } : await deviceAgentSetup(h, id).catch((e) => {
                   if ((spawnAccount?.secret && !spawnAccount._hostSubReady) || needsClaudeLoginHelper) throw e; // wrong billing / a required login helper must fail, not silently degrade (held rides dialAcctAssign — placement can't fail)
-                  console.warn('[dial] agent setup degraded:', e.message); return { envPairs: [], tokenAssign: '' };
+                  console.warn('[dial] agent setup degraded:', e.message); if (integrationOn && refusedByName(e)) toolsUnlaid(session, h); return { envPairs: [], tokenAssign: '' };
                 });
                 // B-460d's remainder: it starts below ITS machine's agent — the hub's SAME verdict with that machine's own nice
                 // program (its hello's nicePath); an older agent, none there, the setting off ⇒ the release's spec and today's fact

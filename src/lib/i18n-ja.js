@@ -3379,6 +3379,7 @@ export default {
   "this machine’s Hub automation did not let VibeSpace mount this folder by itself — press Remount now to mount it, or change that list (“Who can use it” on the machine’s row)": "このマシンの「Hub 自動化」は、VibeSpace がこのフォルダーを自分でマウントすることを許可していません——「今すぐ再マウント」を押すとマウントされます。またはその設定を変更してください（マシンの行の「使える会話」）",
   "Couldn’t verify no other process is writing this conversation on {machine} — if it was still running there, the transcript may double-write. Watch for duplicated messages.": "{machine} で別のプログラムがこの会話に書き込んでいないか確認できませんでした——まだそこで動いている場合、会話の記録が二重に書き込まれる可能性があります。重複したメッセージに注意してください。",
   "Couldn’t verify no other process is writing this conversation on {machine} (its Hub automation did not let VibeSpace look: “Who can use it” on the machine’s row changes that) — if it was still running there, the transcript may double-write. Watch for duplicated messages.": "{machine} で別のプログラムがこの会話に書き込んでいないか確認できませんでした（このマシンの「Hub 自動化」が VibeSpace の確認を許可していません。マシンの行の「使える会話」で変更できます）——まだそこで動いている場合、会話の記録が二重に書き込まれる可能性があります。重複したメッセージに注意してください。",
+  "This conversation has no VibeSpace tools on {machine}: its Hub automation did not let VibeSpace put them there (“Who can use it” on the machine’s row changes that).": "この会話は {machine} で VibeSpace のツールを使えません：このマシンの「Hub 自動化」が、VibeSpace がツールを置くことを許可しませんでした（マシンの行の「使える会話」で変更できます）。", // row B-0577
   "this folder is not empty, so the machine’s folder cannot be mounted over it — move its files out, then press Remount now": "このフォルダーは空ではないため、マシンのフォルダーをその上にマウントできません——中のファイルを移動してから「今すぐ再マウント」を押してください",
   "Gmail needs an OAuth client — pick a preset or provide a custom client id/secret (there is no built-in fallback client for Gmail)": "Gmail には OAuth クライアントが必要です — プリセットを選ぶか、カスタムの client id/secret を指定してください（Gmail には組み込みの代替クライアントはありません）",
   "state mismatch — restart the flow": "state が一致しません — 手順をやり直してください",
@@ -12942,14 +12943,21 @@ export default {
   "background job «{job}» of {who}": "{who} のバックグラウンドジョブ「{job}」", // B-36d1
   "{n} background job(s) using it now will lose it too": "いま使っている {n} 件のバックグラウンドジョブも使えなくなります。", // B-36d1
   "The background jobs of {names} can use this too.": "{names} のバックグラウンドジョブもこれを使えます。", // B-36d1
-  "What VibeSpace does on {machine} when no person clicked: its own upkeep, background jobs, and agents' tools other than the two lists above. Ask me each time = an urgent card in \"For you\" (one per kind, 60 s, then refused). Your own clicks never ask.": "誰もクリックしていないときに VibeSpace が {machine} で行うこと：VibeSpace 自身の保守、バックグラウンドジョブ、上の 2 つのリスト以外のエージェントのツール。「毎回確認する」=「あなた宛て」に緊急カード（種類ごとに 1 枚、60 秒で拒否）。あなた自身のクリックは確認しません。", // lane hub-act-ask
-  "Not set — the default in Settings applies (Integration → Hub automation on paired machines).": "未設定 — 設定の既定値に従います（連携 → ペアリング済みマシンの Hub 自動化）。", // lane hub-act-ask
+  "What VibeSpace does on {machine} when no person clicked: its own upkeep, background jobs, and agents' tools other than the two lists above. Ask me each time = an agent’s tool asks you with an urgent card (60 s, then refused); VibeSpace’s own acts and background jobs leave one notice in \"For you\" per kind and are refused until you choose Always allow. Your own clicks never ask.": "誰もクリックしていないときに VibeSpace が {machine} で行うこと：VibeSpace 自身の保守、バックグラウンドジョブ、上の 2 つのリスト以外のエージェントのツール。「毎回確認する」= エージェントのツールは緊急カードで確認します（60 秒で拒否）。VibeSpace 自身の操作とバックグラウンドジョブは、種類ごとに 1 件の通知を「あなた宛て」に残し、「常に許可」を選ぶまで拒否されます。あなた自身のクリックは確認しません。", // lane hub-act-ask
+  "Not set — the default in Settings applies (Integration → Hub automation on paired and SSH machines).": "未設定 — 設定の既定値に従います（連携 → ペアリング済みマシンと SSH のマシンの Hub 自動化）。", // lane hub-act-ask
+  "This machine is reached by SSH: the shared folders of your Task Groups are still kept in step with it, and conversations there are still read.": "このマシンには SSH で接続しています。タスクグループの共有フォルダーは引き続き同期され、そこの会話も引き続き読み取られます。", // row B-0577
+  "VibeSpace’s agent is not at work there: this machine’s Hub automation holds back installing and starting it. A chat you start there does it.": "VibeSpace のエージェントはそこで動いていません：このマシンの「Hub 自動化」がインストールと起動を止めています。そこでチャットを始めると一緒に行われます。", // row B-0577
+  "VibeSpace’s agent there stays at an older version: this machine’s Hub automation holds its update back.": "そこの VibeSpace エージェントは古いバージョンのままです：このマシンの「Hub 自動化」が更新を止めています。", // row B-0577
+  "Token usage there is not recorded: this machine’s Hub automation holds back reading it.": "そこのトークン使用量は記録されていません：このマシンの「Hub 自動化」が読み取りを止めています。", // row B-0577
+  "Update it now": "今すぐ更新する", // row B-0577
+  "Its update is on the way.": "更新しています。", // row B-0577
+  "Stays on SSH: this machine’s Hub automation holds back the move to a link of its own.": "SSH のままです：このマシンの「Hub 自動化」が専用の接続への切り替えを止めています。", // row B-0577
   "Not set — this cluster instance asks by default.": "未設定 — クラスターインスタンスでは既定で毎回確認します。", // lane hub-act-ask
   "Not set — this local instance allows by default.": "未設定 — ローカルインスタンスでは既定で許可します。", // lane hub-act-ask
   "{n} act(s) wait for your answer in \"For you\"": "{n} 件の操作が「あなた宛て」で応答を待っています", // lane hub-act-ask
   "Auto (a cluster instance asks, a local one does not)": "自動（クラスターインスタンスは毎回確認、ローカルは確認しない）", // lane hub-act-ask
-  "Hub automation on paired machines (default)": "ペアリング済みマシンの Hub 自動化（既定）", // lane hub-act-ask
-  "What VibeSpace itself, its background jobs and agents' tools may do on a paired machine without your click (run a command, change files, use its keyboard, install an app, update its agent …), for every machine whose \"Who can use it\" dialog does not set Hub automation. Ask me each time = an urgent card in For you, one per machine and kind, refused after 60 s. Your own clicks never ask; vibespace-exit follows its own two lists.": "VibeSpace 自身、そのバックグラウンドジョブ、エージェントのツールが、あなたのクリックなしにペアリング済みマシンで行えること（コマンドの実行、ファイルの変更、キーボードの操作、アプリのインストール、エージェントの更新 …）。「使える会話」ダイアログで「Hub 自動化」を設定していないすべてのマシンに適用されます。「毎回確認する」=「あなた宛て」に緊急カード（マシンと種類ごとに 1 枚、60 秒で拒否）。あなた自身のクリックは確認しません。vibespace-exit は独自の 2 つのリストに従います。", // lane hub-act-ask
+  "Hub automation on paired and SSH machines (default)": "ペアリング済みマシンと SSH のマシンの Hub 自動化（既定）", // lane hub-act-ask
+  "What VibeSpace itself, its background jobs and agents' tools may do on a paired machine, or on one reached by SSH, without your click (run a command, change files, use its keyboard, install an app, install or update its agent …), for every machine whose \"Who can use it\" dialog does not set Hub automation. Ask me each time = an agent’s tool asks you with an urgent card and is refused after 60 s; VibeSpace’s own acts and background jobs leave one notice in For you per machine and kind and are refused until you choose Always allow. On a machine reached by SSH the shared folders are still kept in step and conversations are still read. Your own clicks never ask; vibespace-exit follows its own two lists.": "VibeSpace 自身、そのバックグラウンドジョブ、エージェントのツールが、あなたのクリックなしにペアリング済みマシンや SSH で接続するマシンで行えること（コマンドの実行、ファイルの変更、キーボードの操作、アプリのインストール、エージェントのインストールや更新 …）。「使える会話」ダイアログで「Hub 自動化」を設定していないすべてのマシンに適用されます。「毎回確認する」= エージェントのツールは緊急カードで確認し、60 秒で拒否されます。VibeSpace 自身の操作とバックグラウンドジョブは、マシンと種類ごとに 1 件の通知を「あなた宛て」に残し、「常に許可」を選ぶまで拒否されます。SSH で接続するマシンでは、共有フォルダーの同期と会話の読み取りは引き続き行われます。あなた自身のクリックは確認しません。vibespace-exit は独自の 2 つのリストに従います。", // lane hub-act-ask
   "HDR passthrough": "HDR パススルー", // lane stream-hdr-passthrough
   "Show this machine’s HDR as it is — AV1 10-bit PQ at its own brightness (this screen is HDR and this browser decodes it in hardware)": "マシンの HDR をそのまま表示 — AV1 10 ビット PQ、マシンの画面と同じ明るさ（この画面は HDR で、ブラウザーがハードウェアでデコードできます）", // lane stream-hdr-passthrough
   "HDR passthrough fell back: this browser cannot decode it": "HDR パススルーを解除しました：このブラウザーではデコードできません", // lane stream-hdr-passthrough
@@ -14684,6 +14692,8 @@ export default {
   "A message that held only attachments did not reach the agent": "添付だけのメッセージ 1 件がエージェントに届きませんでした",
   "{n} answer(s) or command(s) did not reach the agent: it had ended": "回答またはコマンド {n} 件がエージェントに届きませんでした：エージェントはすでに終了していました",
   "The agent there was busy and more was sent to it than its machine keeps waiting. It still runs. What it did not take in comes back into the input box.": "向こうのエージェントは処理中で、送られた量がそのマシンで待たせておける量を超えました。まだ動いています。受け取られなかった内容は入力欄に戻ります。",
+  "This conversation is not reached: VibeSpace’s agent does not run on that machine now, and the machine’s Hub automation does not let VibeSpace start it by itself. A message you send here starts it.": "この会話には今つながりません：そのマシンで VibeSpace のエージェントが動いておらず、マシンの「Hub 自動化」が VibeSpace による自動の起動を許可していません。ここでメッセージを送ると起動します。", // row B-0577
+  "not reached · Hub automation": "未接続 · Hub 自動化が止めています", // row B-0577
   "The agent there no longer takes what is sent to it. It still runs, and what it says still arrives here. To go on, end the conversation and resume it.": "向こうのエージェントは、送られたものをもう受け取りません。まだ動いていて、その発言は引き続きここに届きます。続けるには、会話を終了してから再開してください。",
   ", {n} had already started and was stopped — put back too": "（うち {n} 件はすでに実行が始まっていて停止されました —— それも戻しました）",
   "{k} attached image(s) were not put back — attach them again": "添付画像 {k} 件は戻せません — もう一度添付してください",
@@ -15538,6 +15548,15 @@ export default {
   // lane ledger-dedup-law (B-7f9e): the standing hub-act item, the growth alarm, the stranger in the memory notice
   "Usage of {machine} is not being recorded — its Hub automation asks first": "{machine} の使用量は記録されていません — Hub 自動化が先に確認を求めています",
   "The device agent on {machine} waits for an update — its Hub automation asks first": "{machine} のデバイスエージェントは更新を待っています — Hub 自動化が先に確認を求めています",
+  "The device agent on {machine} waits to be installed, started or updated — its Hub automation asks first": "{machine} のデバイスエージェントは、インストール、起動、または更新を待っています — Hub 自動化が先に確認を求めています", // row B-0577
+  "start its device agent": "そこのデバイスエージェントを起動する", // row B-0577
+  "install its device agent and start it": "そこにデバイスエージェントをインストールして起動する", // row B-0577
+  "install its device agent as a service that dials in by itself": "デバイスエージェントを、自動で接続してくるサービスとしてインストールする", // row B-0577
+  "lay the tools of VibeSpace there for a conversation that starts": "始まる会話のために VibeSpace のツールを置く", // row B-0577
+  "lay the tools of VibeSpace and an account’s sign-in there for a conversation that starts": "始まる会話のために VibeSpace のツールとアカウントのサインインを置く", // row B-0577
+  "look for another program that still writes a conversation there, and end it": "会話にまだ書き込んでいる別のプログラムを探して終了する", // row B-0577
+  "give an account’s folder there the name of the account it is merged into": "アカウントのフォルダーを、統合先のアカウントの名前に変える", // row B-0577
+  "{machine} stays on SSH: VibeSpace wants to give it a link of its own, and its Hub automation asks first": "{machine} は SSH のままです：VibeSpace は専用の接続に切り替えようとしていますが、Hub 自動化が先に確認を求めています", // row B-0577
   "The shared folders of Task Groups do not reach {machine} — its Hub automation asks first": "タスクグループの共有フォルダーは {machine} に届いていません — Hub 自動化が先に確認を求めています",
   "The shared folder of {group} does not reach {machine}": "「{group}」の共有フォルダーは {machine} に届いていません",
   "{machine} lets VibeSpace do nothing there by itself, so the files of this Task Group are not copied there: a conversation of the group on that machine finds none, or an old copy.": "{machine} では VibeSpace が自分から操作できないため、このタスクグループのファイルはコピーされていません。そのマシンにあるグループの会話には、ファイルが見つからないか、古いコピーしかありません。",
@@ -18127,6 +18146,7 @@ export default {
   "Tried at the reset; the account is still limited. Next try at {t}, the time its limit states.": "リセット時に試しました。アカウントはまだ制限中です。次の試行は {t}（上限が示す時刻）です。",   // r5879 (bl-windows): the refused try of an account that cannot bill — its chip
   "VibeSpace reads these rows as ONE account: their sign-ins say so, so they share one usage reading.": "VibeSpace はこれらの行を一つのアカウントとして扱います。サインインがそれを示しているので、使用量の読み取りを共有します。",   // lane bl-accounts B-87fd identity (d): the rows one account holds
   "· the same account as {names}": "· {names} と同じアカウント",   // lane bl-accounts B-87fd identity (d)
+  "· the same account as {names}, in two rows: {host}’s Hub automation did not let VibeSpace join them": "· {names} と同じアカウントですが 2 行のままです：{host} の「Hub 自動化」が VibeSpace による統合を許可していません",   // row B-0577
   "Its process record is torn: Stop it to end that run": "プロセス記録が壊れています：停止してその実行を終わらせてください",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card
   "Its process record is torn: VibeSpace cannot tell whether that run still runs — Stop it to end that run": "プロセス記録が壊れています：VibeSpace はその実行がまだ続いているか判断できません — 停止してその実行を終わらせてください",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card (plain words: no flag, no file name — the event says them)
   "Pool \"{pool}\": conversation \"{title}\" was restarted on {target} — what it had running goes on there": "プール「{pool}」：会話「{title}」は {target} で再起動されました — 実行中だった内容はそこで続きます",   // lane bl-accounts B-87fd: the server-side restart's own line (r5804)

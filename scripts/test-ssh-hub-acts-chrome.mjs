@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+// test-ssh-hub-acts-chrome — WHAT A PERSON SEES where VibeSpace does nothing by itself on a machine reached by SSH (heavy, chrome; the fast
+// twin is test-ssh-hub-acts, which judges the acts). A throwaway hub (scripts/pairing-ui-harness.mjs) with one machine reached by SSH and one paired
+// machine; `ssh` is a program of this suite, first on the hub's PATH: it answers the look at the agent with «none there», everything else
+// with nothing, and writes each call down. The page's own polls make the hub go to the machine: nothing is planted in the store of asks.
+//   ① the machine at «Ask me each time»: one notice in For you, the machine's row says what is held back; nothing was laid there
+//   ② its window «Who can use it»: the sentence on what still goes on over SSH stands at Never and Ask, goes at Always, comes back, all
+//      before Save; the paired machine's window has no such sentence at any of the three
+//   ③ on the phone the same three: the window, the row, the notice — inside the screen, nothing cut
+//   ④ an older agent whose update that list holds back: the row says it with «Update it now» beside it; its refusal is said there and stands over a redraw, a second press starts the update
+//      (the page's reads of the machines are answered with that word, the two presses by the door's own two answers: the door itself is test-agentd-update-press's)
+//   ⑤ Always, saved: the row's line and the notice are gone, and the agent is laid at the hub's next look
+// English and Chinese at desk width, Chinese on the phone; a picture each (VS_UI_SHOTS_DIR).
+// Requires google-chrome (SKIP without). Run: node scripts/test-ssh-hub-acts-chrome.mjs
+import { scratchDir } from './scratch.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { bootWorld, CHROME, sleep, rectCensusJs } from './pairing-ui-harness.mjs';
+import { checker } from './lib/check.mjs';
+if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
+const { ok, report } = checker();
+const TMP = scratchDir('ssh-hub-acts-ui'), BIN = path.join(TMP, 'bin'), LOG = path.join(TMP, 'log'), J = JSON.stringify;
+const SHOTS = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-ssh-hub-acts-chrome') : path.join(TMP, 'shots');
+fs.mkdirSync(BIN); fs.mkdirSync(SHOTS, { recursive: true });
+// the last word of an ssh start is the command there; its input is read only where that command reads one
+fs.writeFileSync(path.join(BIN, 'ssh'), `#!/bin/sh\nfor l; do :; done\ncase $l in *'cat >'*|*'tar '*) cat > /dev/null;; esac\nprintf '%s' "$l" | tr '\\n' ' ' >> '${LOG}'; echo >> '${LOG}'\ncase $l in *AGENT:runs*) echo AGENT:none;; esac\nexit 0\n`, { mode: 0o755 });
+const calls = () => { try { return fs.readFileSync(LOG, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+/** what lays or starts the agent there: any command that names its folder and is not the look */
+const laid = () => calls().filter((l) => l.includes('.vibespace/agentd') && !l.includes('AGENT:runs')), looks = () => calls().filter((l) => l.includes('AGENT:runs'));
+
+const W = await bootWorld('sshhubacts', { env: { PATH: `${BIN}:${process.env.PATH}` } });
+const WORDS = {
+  en: { held: 'VibeSpace’s agent is not at work there: this machine’s Hub automation holds back installing and starting it. A chat you start there does it.', notice: 'The device agent on gbox waits to be installed, started or updated — its Hub automation asks first',
+    still: 'This machine is reached by SSH: the shared folders of your Task Groups are still kept in step with it, and conversations there are still read.' },
+  zh: { held: 'VibeSpace 的代理没有在那里工作：这台机器的「Hub 自动化」没有放行安装和启动。你在那里开始一个对话时会一并做好。', notice: 'gbox 上的设备代理在等待安装、启动或更新——它的 Hub 自动化要求先询问', still: '仍在同步' },
+};
+const settled = (P) => P.waitFor(`document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming?.().iterations === Infinity)`, 3000);
+const shot = async (P, name) => { await settled(P); const r = await P.cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, name + '.png'), Buffer.from(r.data, 'base64')); console.log(`    (picture ${name}.png)`); };
+/** an element is SEEN: laid out, inside the screen, itself or a piece of it at its own middle */
+const seen = (P, expr) => P.evalJs(`(() => { const e = ${expr}; if (!e || !e.checkVisibility()) return false; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, at = document.elementFromPoint(x, y); return r.width > 0 && r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1 && !!at && (e === at || e.contains(at) || at.contains(e)); })()`).then((v) => v === true);
+const rowOf = (id) => `([...document.querySelectorAll('.mounts-row')].find((r) => r._hostId === ${J(id)}) || null)`;
+const openRemote = async (P) => { await P.evalJs(`(() => { const s = app.sidebar; s.toggle?.(true); if (s._railEl) { if (s._activeTab !== 'mounts') s._railGo('mounts'); else s._render(); } else { s._activeTab = 'mounts'; s._updateTabs?.(); s._render(); } return true; })()`); return P.waitFor(`!!document.querySelector('.mounts-panel')?.offsetParent`, 15000); };
+const door = (id) => `(${rowOf(id)}?.querySelector('button.mounts-exit-door') || null)`, HUB = '#exit-access-dialog .exit-access-sec[data-grant="hub"]', STILL = `${HUB} .exit-access-hub-ssh`;
+const heldLine = (id) => `(${rowOf(id)}?.querySelector('.mounts-agent-stuck') || null)`;
+const pick = (P, m) => P.realClick(`${HUB} input[value="${m}"]`);
+const still = (P) => P.evalJs(`(() => { const e = document.querySelector(${J(STILL)}); return e ? (e.checkVisibility() ? e.textContent : '') : null; })()`);
+/** Cancel: what was picked is dropped, and nothing asks */
+const closeDialog = async (P) => { await P.realClick('#exit-access-dialog .exit-access-actions > .btn-cancel:not(.exit-access-runs)'); return P.waitFor(`!document.querySelector('#exit-access-dialog')`, 5000); };
+const ITEM = (words) => `([...document.querySelectorAll('.ut-item')].find((r) => r.checkVisibility() && r.textContent.includes(${J(words)})) || null)`;
+const openTray = async (P, id) => { await P.evalJs(`document.getElementById(${J(id)}).click(); true`); await sleep(400); };
+
+try {
+  const paired = await W.pairDevice('exmac');
+  ok(!!paired.root && await (async () => { for (let i = 0; i < 80; i++) { const r = await W.hostRow('exmac'); if (r && r.online !== false) return true; await sleep(250); } return false; })(), 'a paired machine');
+  const EX = (await W.hostRow('exmac')).id, add = await W.api('POST', '/api/hosts', { name: 'gbox', user: 'u', host: 'gbox.invalid' }), id = add.j.id;
+  ok(add.status === 200 && typeof id === 'string', 'a machine reached by SSH', add);
+  const ask = await W.api('PATCH', `/api/hosts/${id}/exit-access`, { hub: { mode: 'ask' } }), before = calls().length;
+  ok(ask.status === 200, 'its Hub automation: Ask me each time', ask);
+  const row = async () => (await W.api('GET', '/api/hosts')).j.hosts.find((h) => h.id === id), notices = async () => ((await W.api('GET', '/api/user-todos')).j.todos.open || []).filter((i) => i.action && String(i.action.type).startsWith('hub-act'));
+
+  for (const lang of ['en', 'zh']) {
+    const T = WORDS[lang], P = await W.openPage({ width: 1280, height: 860, lang, first: lang === 'en' });
+    console.log(`— ${lang}, desk width: ① the row and the notice —`);
+    ok(await openRemote(P) === true, 'the Remote panel');
+    // the page's own polls send the hub to the machine; asked once more by name, so that the leg waits for the act and not for a clock
+    await W.api('GET', `/api/hosts/${id}/sessions?fresh=1`);
+    ok(await P.waitFor(`(${heldLine(id)}?.textContent || '').includes(${J(T.held)})`, 20000) === true && await seen(P, heldLine(id)), 'the machine\'s row says what is held back there, and by what', await P.evalJs(`${rowOf(id)}?.textContent || null`));
+    await shot(P, `row-desk-${lang}`);
+    const n = await notices();
+    ok(n.length === 1 && n[0].action.type === 'hub-act-standing' && ((await row()).hubHeld || []).includes('agent'), 'one notice for the machine, whatever asks', n.map((i) => i.text));
+    await openTray(P, 'taskbar-user-todos');
+    ok(await P.waitFor(`!!${ITEM(T.notice)}`, 8000) === true && await seen(P, ITEM(T.notice)), 'the notice stands in For you', await P.evalJs(`[...document.querySelectorAll('.ut-item')].map((r) => r.textContent.slice(0, 160))`));
+    await shot(P, `card-desk-${lang}`);
+    await openTray(P, 'taskbar-user-todos');
+    console.log(`— ${lang}, desk width: ② the window —`);
+    ok(await P.realClick(door(id)) === true && await P.waitFor(`!!document.querySelector(${J(HUB)})`, 8000) === true, 'a press on the row opens «Who can use it»');
+    const atAsk = await still(P), sAsk = await seen(P, `document.querySelector(${J(STILL)})`);
+    ok(typeof atAsk === 'string' && atAsk.includes(T.still) && sAsk, 'at Ask the sentence on what still goes on over SSH stands', atAsk);
+    await shot(P, `window-ask-desk-${lang}`);
+    ok(await pick(P, 'everyone') === true && await still(P) === '', 'at Always it goes, before Save');
+    ok(await pick(P, 'nobody') === true && await still(P) === atAsk, 'at Never it is back, before Save');
+    ok(await closeDialog(P) === true && ((await row()).exit.hub || {}).mode === 'ask', 'closed by Cancel: nothing is stored');
+    ok(await P.realClick(door(EX)) === true && await P.waitFor(`!!document.querySelector(${J(HUB)})`, 8000) === true, 'the paired machine\'s window');
+    const dial = []; for (const m of ['nobody', 'ask', 'everyone']) { await pick(P, m); dial.push(await still(P)); }
+    ok(dial.length === 3 && dial.every((x) => x === null), 'CONTROL: a paired machine has no such sentence, at none of the three', dial);
+    await closeDialog(P);
+    ok(P.errors.length === 0, 'no page exception', P.errors.slice(0, 2));
+  }
+  ok(looks().length >= 1 && calls().length > before && laid().length === 0, 'nothing was laid and nothing started there: the look alone went out', { looks: looks().length, laid: laid().slice(0, 2) });
+
+  console.log('— ③ the phone —');
+  {
+    const T = WORDS.zh, P = await W.openPage({ width: 390, height: 844, lang: 'zh', mobile: true });
+    ok(await openRemote(P) === true && await P.waitFor(`!!${heldLine(id)}`, 20000) === true && await seen(P, heldLine(id)), 'the row\'s line is on the screen');
+    const cut = await P.evalJs(`(() => { const e = ${heldLine(id)}; return e.scrollWidth - e.clientWidth; })()`);
+    ok(cut <= 1, 'and is not cut', cut);
+    await shot(P, 'row-phone-zh');
+    ok(await P.realClick(door(id)) === true && await P.waitFor(`!!document.querySelector(${J(HUB)})`, 8000) === true, 'the window');
+    ok(await seen(P, `document.querySelector(${J(STILL)})`) && String(await still(P)).includes(T.still), 'the sentence is on the screen');
+    const fit = await P.evalJs(rectCensusJs('#exit-access-dialog', '.exit-access-hub .exit-access-mode', 40));
+    ok(!!fit && fit.ok === true, 'the window fits the phone, its three answers a finger high', fit);
+    await shot(P, 'window-ask-phone-zh');
+    await closeDialog(P);
+    await P.evalJs(`app.sidebar.toggle?.(false); true`); await sleep(400);
+    await openTray(P, 'mobile-nav-todos');
+    ok(await P.waitFor(`!!${ITEM(T.notice)}`, 8000) === true && await seen(P, ITEM(T.notice)), 'the notice stands in For you', await P.evalJs(`[...document.querySelectorAll('.ut-item')].map((r) => r.textContent.slice(0, 160))`));
+    await shot(P, 'card-phone-zh');
+    ok(P.errors.length === 0, 'no page exception', P.errors.slice(0, 2));
+  }
+
+  console.log('— ④ an older agent, and the press beside it —');
+  for (const [lang, size, T] of [['en', { width: 1280, height: 860 }, { old: 'VibeSpace’s agent there stays at an older version: this machine’s Hub automation holds its update back.', no: 'In use — try again once the machine is free', yes: 'Its update is on the way.' }], ['zh', { width: 390, height: 844, mobile: true }, { old: '那里的 VibeSpace 代理停在旧版本：这台机器的「Hub 自动化」没有放行更新。', no: null, yes: '正在更新。' }]]) {
+    const P = await W.openPage({ lang, ...size }), at = size.mobile ? 'phone' : 'desk', now = `(${rowOf(id)}?.querySelector('.agent-update-now') || null)`, press = `(${now}?.querySelector('button') || null)`, said = () => P.evalJs(`${now}?.querySelector('[role="status"]')?.textContent ?? null`);
+    await P.evalJs(`(() => { const f = window.fetch.bind(window); window.__presses = []; const J = (j, status) => new Response(JSON.stringify(j), { status, headers: { 'Content-Type': 'application/json' } });
+      window.fetch = async (u, o) => { const s = String((u && u.url) || u); if (s.endsWith('/agent-update')) { window.__presses.push([s, (o && o.method) || '']); return window.__presses.length === 1 ? J({ ok: false, code: 'in-use' }, 409) : J({ ok: true, code: 'started' }, 202); }
+        const r = await f(u, o); if (!/\/api\/hosts$/.test(s) || (o && o.method && o.method !== 'GET')) return r; const j = await r.json(); for (const h of j.hosts || []) if (h.id === ${J(id)}) h.hubHeld = ['agent-old']; return J(j, r.status); }; return true; })()`);
+    ok(await openRemote(P) === true && await P.waitFor(`(${heldLine(id)}?.textContent || '').includes(${J(T.old)}) && !!${press}`, 20000) === true && await seen(P, press), `${at}, ${lang}: the row says that the agent there stays older, with the press beside it`, await P.evalJs(`${rowOf(id)}?.textContent || null`));
+    await shot(P, `row-older-${at}-${lang}`);
+    ok(await P.realClick(press) === true && await P.waitFor(`!!${now}?.querySelector('[role="status"]')?.textContent`, 8000) === true, 'pressed once');
+    const first = await said(), free = await P.evalJs(`${press}.disabled === false`); ok(typeof first === 'string' && first.length > 4 && (T.no === null || first === T.no) && first !== T.yes && free === true, 'the refusal is said beside it, and it can be pressed again', { first, free });
+    await openRemote(P); await sleep(600); ok(await said() === first, 'drawn again, the row still says it', await said());
+    ok(await P.realClick(press) === true && await P.waitFor(`${now}?.querySelector('[role="status"]')?.textContent === ${J(T.yes)}`, 8000) === true, 'pressed again, its update is on the way', await said());
+    ok(await P.realClick(press) === true && await P.waitFor(`!!${now}?.querySelector('[role="status"].press-says-again')`, 8000) === true && await said() === T.yes && await P.evalJs(`${press}.disabled === false`) === true, 'pressed while it is under way, the button is no grey one and says that again; nothing more is asked', await said());
+    const went = await P.evalJs('window.__presses'); ok(Array.isArray(went) && went.length === 2 && went.every(([u, m]) => u === `/api/hosts/${id}/agent-update` && m === 'POST'), 'two presses, two requests for that machine', went);
+    await shot(P, `row-older-pressed-${at}-${lang}`);
+    ok(P.errors.length === 0, 'no page exception', P.errors.slice(0, 2));
+  }
+
+  console.log('— ⑤ Always, saved —');
+  {
+    const P = await W.openPage({ width: 1280, height: 860, lang: 'zh' });
+    await openRemote(P); await P.waitFor(`!!${door(id)}`, 15000);
+    ok(await P.realClick(door(id)) === true && await P.waitFor(`!!document.querySelector(${J(HUB)})`, 8000) === true && await pick(P, 'everyone') === true, 'the window, at Always');
+    ok(await P.realClick('#exit-access-dialog .exit-access-save') === true && await P.waitFor(`!document.querySelector('#exit-access-dialog')`, 8000) === true, 'saved');
+    ok(await P.waitFor(`!!${rowOf(id)} && !(${heldLine(id)}?.textContent || '').includes(${J(WORDS.zh.held)})`, 15000) === true && (await notices()).length === 0 && !(await row()).hubHeld, 'the row\'s line and the notice are gone', { row: await P.evalJs(`${rowOf(id)}?.textContent || null`), notices: (await notices()).length });
+    await W.api('GET', `/api/hosts/${id}/sessions?fresh=1`);
+    ok(laid().length >= 1, 'and the hub\'s next look at the machine lays the agent there, as ever', calls().slice(-3).map((l) => l.slice(0, 120)));
+    await shot(P, 'row-always-desk-zh');
+  }
+} catch (e) { ok(false, 'threw', String((e && e.stack) || e).slice(0, 600)); }
+report();

@@ -850,7 +850,7 @@ console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and a
     `the words: what was not done, why, the one thing to do — and its zh / ja rows (${nb.text} | ${zh} | ${ja})`);
   // (7) THE HUB'S DOOR reads that outcome: no-birth → the named words; anything not stopped → the unconfirmed words
   const WSH = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
-  const dialOf = (w) => w.slice(w.indexOf("hosts.deviceBounded(session.host, 8000).then(async (dm) => {"), w.indexOf("}).catch((e) => { console.warn('[dial] terminate teardown unreachable:'"));
+  const dialOf = (w) => w.slice(w.indexOf("hosts.deviceBounded(session.host, 8000, { by: actBy }).then(async (dm) => {"), w.indexOf("}).catch((e) => { console.warn('[dial] terminate teardown unreachable:'"));
   const doorPin = (w) => { const dial = dialOf(w); return dial.includes('outcome = PI.killAnswerOutcome(session._killAnswered || await dm.killPipeSession(sidSafe));') && /if \(outcome === 'no-birth'\) \{[^\n]*notifyKillNoBirth\(session\.name \|\| sidSafe, h\.name, \{ host: session\.host, conv: data\.sessionId \}\); \}\n\s*else if \(outcome !== 'stopped'\) notifyKillUnconfirmed\(h\.name, \{ host: session\.host, outcome \}\);/.test(dial)
     && /const notifyKillNoBirth = \(name, hostName, ids = \{\}\) => \{[^\n]*\n\s*const w = PI\.noBirthWords\(name, hostName\);/.test(w); };
   ok(verdictOf(doorPin(WSH)), 'the dial Terminate reads the answer: no-birth → «no stop was sent … if it still runs there, end it on that machine» by name; not stopped → the unconfirmed words');

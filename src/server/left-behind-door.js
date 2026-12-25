@@ -126,7 +126,7 @@ async function endLeft(session, { by = null, at = null, end = null /* endListed'
       // anything else, a link lost mid-press included (press-failed: it may have ended some). END_ROWS rows a press; the rest stay listed
       const sid = typeof session.keeperSid === 'string' && /^[\w-]+$/.test(session.keeperSid) ? session.keeperSid : null;
       let dm = null, held = null;
-      try { dm = hosts && typeof hosts.deviceBounded === 'function' ? await hosts.deviceBounded(session.host, LB.PRESS_MS * 2) : null; } catch (e) { dm = null; held = e && e.code === 'hosts-unread' ? 'hosts-unread' : null; }
+      try { dm = hosts && typeof hosts.deviceBounded === 'function' ? await hosts.deviceBounded(session.host, LB.PRESS_MS * 2, { by: by.actBy }) : null; } catch (e) { dm = null; held = e && e.code === 'hosts-unread' ? 'hosts-unread' : null; }
       if (!dm) { setList(lb.rows); return { ok: false, reason: held || 'unreachable' }; }
       if (typeof dm.leftBehindEnd !== 'function') { setList([]); return { ok: false, reason: 'paired-machine' }; }
       const ask = lb.rows.slice(0, LB.END_ROWS), rest = lb.rows.slice(LB.END_ROWS);

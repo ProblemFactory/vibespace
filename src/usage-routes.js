@@ -1236,7 +1236,7 @@ app.post('/api/usage/refresh', async (req, res) => {
       // it and the token-from-a-foreign-IP signal is gone. Old daemons /
       // failures fall through to the legacy token-peek path unchanged.
       const deviceLeg = async () => {
-        const dm = await hosts.device(hid);
+        const dm = await hosts.device(hid, { by: pressOfReq(req) });
         // B-5e0d: an agent older than THE USAGE BEARER LAW would send a long-lived token itself — `lawFirst` (the hub's own peek
         // of the same login file: refused by name, its token unused) runs before such an agent is asked (src/agentd/client.js)
         const r = await dm.quotaRefresh({ subDir: aid, humanGated: true, lawFirst: () => _firstLook(hosts.readRemoteSubOAuth(hid, aid, { by: pressOfReq(req) })) });
@@ -1284,7 +1284,7 @@ app.post('/api/usage/refresh', async (req, res) => {
     if (Date.now() - (_onDemandUsageAt['host:' + hid] || 0) < 60000) return res.json({ throttled: true });
     let hMeta; try { hMeta = hosts.get(hid); } catch (e) { return e && e.code === 'hosts-unread' ? res.status(503).json({ error: e.message, code: e.code }) : res.status(404).json({ error: 'unknown host', code: 'unknown-host' }); }   // the B-f276 remainder (H20): unknown, never «unknown host»
     const deviceLegG = async () => {
-      const dm = await hosts.device(hid);
+      const dm = await hosts.device(hid, { by: pressOfReq(req) });
       // B-5e0d: as the held account's leg above. An agent older than the law, refused by the hub's own first look, is never
       // asked — its PASSIVE cache is read through the shell instead (file reads only): the person keeps the reading that cost
       // nothing, and the refusal still answers by name

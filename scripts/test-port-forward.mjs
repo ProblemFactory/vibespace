@@ -604,9 +604,9 @@ try {
         // publish met meanwhile says so (r3327's 409, the same words), never a silent success. (c) an Unpublish of a row removed
         // meanwhile answers after what is owed has landed
         // its red is the naive cure: each write site awaits its own landing, a press that wrote nothing waits for nothing
-        const FWD_WAIT = "    try { await this._start(rec); } finally { if (now) await this._landing(now); }\n";
+        const FWD_WAIT = "    try { await this._start(rec, by); } finally { if (now) await this._landing(now); }\n";
         const FWD_PUSH = "      this._state.forwards.push(rec); this._persist({ now });\n";
-        const naive = anchU(anchU(PFS, FWD_WAIT, '    await this._start(rec);\n', 'sports-wait-where-written'), FWD_PUSH, '      this._state.forwards.push(rec); this._persist({ now }); if (now) await this._landing(now);\n', 'sports-wait-where-written');
+        const naive = anchU(anchU(PFS, FWD_WAIT, '    await this._start(rec, by);\n', 'sports-wait-where-written'), FWD_PUSH, '      this._state.forwards.push(rec); this._persist({ now }); if (now) await this._landing(now);\n', 'sports-wait-where-written');
         const r3a = await S3(MU.load('src/port-forward.js', naive, 'sports-wait-where-written').PortForwardManager, W2, DOORS[0]);
         check('RED CONTROL S-ports R2 (a): the wait only where a press wrote (in a copy) — the second page\'s Forward, which wrote nothing, answers before the landing', gateOf(r3a.formed && r3a.applied.includes('hold')) && verdictOf(r3a.before.n[0] + r3a.before.n[1] === 1), JSON.stringify(r3a));
         const republishScene = async (PFM) => {

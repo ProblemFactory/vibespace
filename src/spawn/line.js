@@ -228,6 +228,13 @@ const endUnheard = (data, h, e) => (data && data._endsRun === true ? { ...unhear
 const SWEEP_UNREAD = i18nKey('Couldn’t verify no other process is writing this conversation on {machine} — if it was still running there, the transcript may double-write. Watch for duplicated messages.');
 const SWEEP_NOT_LET = i18nKey('Couldn’t verify no other process is writing this conversation on {machine} (its Hub automation did not let VibeSpace look: “Who can use it” on the machine’s row changes that) — if it was still running there, the transcript may double-write. Watch for duplicated messages.');
 const sweepUnrun = (h, e) => { const key = refusedByName(e) ? SWEEP_NOT_LET : SWEEP_UNREAD, machine = String(h.name || ''); return { text: key.replace('{machine}', () => machine), i18n: { key, params: { machine } } }; };
+/** …and of the TOOLS and the sign-in card a start nobody pressed could not lay there (row B-0577): the conversation runs, and a person who looks for them is told why they are not there */
+const TOOLS_NOT_THERE = 'the Hub automation of that machine did not let VibeSpace put its tools there';   // …and in «What it may use» (src/server/may-use.js signInNoticeWhy)
+const TOOLS_NOT_LET = i18nKey('This conversation has no VibeSpace tools on {machine}: its Hub automation did not let VibeSpace put them there (“Who can use it” on the machine’s row changes that).');
+/** both may be so of one start: the second is said behind the first (src/lib/notice-words.js `then`) */
+const warnStart = (session, w) => { const was = session._resumeWarning; session._resumeWarning = was ? { text: `${was.text} ${w.text}`, i18n: { ...was.i18n, then: [...(was.i18n.then || []), w.i18n] } } : w; };
+const toolsNotLet = (machine) => TOOLS_NOT_LET.replace('{machine}', () => machine);
+const toolsUnlaid = (session, h) => { const machine = String(h.name || ''); session._noticeThere = { on: false, why: TOOLS_NOT_THERE }; warnStart(session, { text: toolsNotLet(machine), i18n: { key: TOOLS_NOT_LET, params: { machine } } }); };
 /** …told ONCE, to the first page that is there: the one that pressed, else the first window opened on a start nobody pressed (a restore, an automation's). A page whose
  *  socket has closed meanwhile is not there: the next one is told. → that frame's fields */
 const startWarning = (session, ws) => { const w = session && session._resumeWarning; if (!w || (ws && ws.readyState > 1)) return {}; session._resumeWarning = null; return { warning: w.text, warningI18n: w.i18n }; };
@@ -252,4 +259,4 @@ const endWaitOf = (data, ws, machine) => ({
 /** …did this create wait for one? What it had asked its machine before is then as old as that wait (src/spawn/dial.js chat()) */
 const endWaited = (data) => endsBy.has(data);
 
-module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, onThatLogin, paysThere, runVerdict, endUnheard, sweepUnrun, startWarning, pressedBy, startedBy, pressed, terminalStands, lookBroke, endWaitOf, endWaited };
+module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, onThatLogin, paysThere, runVerdict, endUnheard, sweepUnrun, TOOLS_NOT_THERE, toolsNotLet, toolsUnlaid, warnStart, startWarning, pressedBy, startedBy, pressed, terminalStands, lookBroke, endWaitOf, endWaited };

@@ -1018,8 +1018,8 @@ const SETTINGS_SCHEMA = {
       { value: 'ask', label: t('Ask me each time') },
       { value: 'everyone', label: t('Always allow') },
       { value: 'nobody', label: t('Never') },
-    ], label: t('Hub automation on paired machines (default)'),
-    description: t('What VibeSpace itself, its background jobs and agents\' tools may do on a paired machine without your click (run a command, change files, use its keyboard, install an app, update its agent …), for every machine whose "Who can use it" dialog does not set Hub automation. Ask me each time = an urgent card in For you, one per machine and kind, refused after 60 s. Your own clicks never ask; vibespace-exit follows its own two lists.'),
+    ], label: t('Hub automation on paired and SSH machines (default)'),
+    description: t('What VibeSpace itself, its background jobs and agents\' tools may do on a paired machine, or on one reached by SSH, without your click (run a command, change files, use its keyboard, install an app, install or update its agent …), for every machine whose "Who can use it" dialog does not set Hub automation. Ask me each time = an agent’s tool asks you with an urgent card and is refused after 60 s; VibeSpace’s own acts and background jobs leave one notice in For you per machine and kind and are refused until you choose Always allow. On a machine reached by SSH the shared folders are still kept in step and conversations are still read. Your own clicks never ask; vibespace-exit follows its own two lists.'),
     category: t('Integration'), liveApply: true,
   },
   'agents.jobNotify': {

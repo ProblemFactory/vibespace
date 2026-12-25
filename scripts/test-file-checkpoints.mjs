@@ -276,7 +276,7 @@ console.log('⑤ before-switch — judged by the hub before anything is asked of
     'a message older than the start ⇒ before-switch (cannot); at or after it ⇒ judged by the CLI as before; a message with no time ⇒ the CLI\'s own dry run decides');
   const D = fs.readFileSync(path.join(REPO, 'src/server/rewind-files-door.js'), 'utf8');
   const conf = D.slice(D.indexOf('async function filesConfirmOf('), D.indexOf('async function pressFiles('));
-  const iB = conf.indexOf("const ff = FC.factsHeldOf(session); if (F.beforeSwitch(f.msg, ff)) return { ...plain, said: F.spansRestarts(ff) ? 'before-chain' : 'before-switch', from: F.filesFrom(ff) };"), iJ = conf.indexOf('const j = await judgeOf(session, f, { hosts, stat, dryMs });');
+  const iB = conf.indexOf("const ff = FC.factsHeldOf(session); if (F.beforeSwitch(f.msg, ff)) return { ...plain, said: F.spansRestarts(ff) ? 'before-chain' : 'before-switch', from: F.filesFrom(ff) };"), iJ = conf.indexOf('const j = await judgeOf(session, f, { hosts, by, stat, dryMs });');
   const press = D.slice(D.indexOf('async function pressFiles('));
   const pB = press.indexOf("const ff = FC.factsHeldOf(session); if (F.beforeSwitch(f.msg, ff)) { const why = F.spansRestarts(ff) ? 'before-chain' : 'before-switch'; return { ok: false, reason: why"), pK = press.indexOf('await KD.') , pA = press.indexOf('askCli(');
   ok(iB > 0 && iJ > iB && pB > 0 && (pK < 0 || pK > pB) && (pA < 0 || pA > pB), 'the confirm says before-switch (U1b: or before-chain, by filesFrom) BEFORE its dry run asks the CLI, and the press refuses it BEFORE anything is kept or asked', { iB, iJ, pB, pK, pA });

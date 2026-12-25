@@ -101,6 +101,17 @@ function userGate(req, res) {
   return ctx.engine;
 }
 
+/** row B-0577: a press that plans, looks for or installs an app on a machine reached by SSH may have to give it its device agent first: that machine is opened here, in the name of who presses (as at
+ *  /api/desktop, src/routes/desktop-apps.js), for the steps below hand no name on. Nothing is done where the machine is linked, or where nobody pressed */
+router.use('/api/apps', (req, res, next) => {
+  const by = pressOfReq(req), open = ctx && ctx.access && ctx.access.openFor;
+  if (!by || typeof open !== 'function' || !(req.method === 'POST' || req.path === '/search')) return next();
+  const b = req.body || {}, id = b.proposalId || (/^\/proposals\/([^/]+)\/approve$/.exec(req.path) || [])[1];
+  let h = ''; try { h = String((id ? (ctx.engine.get(String(id)) || {}).host : req.method === 'POST' ? b.host : req.query.host) || ''); } catch { }
+  if (LOCAL.has(h) || !HOST_RE.test(h)) return next();
+  open(h, by).then(() => next(), () => next());
+});
+
 router.get('/api/apps', async (req, res) => {
   const engine = userGate(req, res); if (!engine) return;
   const host = hostParam(req, res); if (!host) return;

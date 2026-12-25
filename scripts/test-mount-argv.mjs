@@ -497,7 +497,7 @@ try {
       ["const r = await this._run(hostId, 'sh', ['-c', line], passIn);", "const r = await this._run(hostId, 'sh', ['-c', line]);"],   // stale-pins: kept — the release's line, planted back as ⑬'s red
       ["const r = await this._run(hostId, 'sh', ['-c', `${READ_PASS} exec mount_webdav -S \"$1$VS_PASS$2\" \"$3\"`, 'sh', davUrl.slice(0, at) + 'vibespace:', '@' + davUrl.slice(at), mp], passIn);",
         "const r = await this._run(hostId, 'mount_webdav', ['-S', davUrl.replace('://', `://vibespace:${shareToken}@`), mp]);"],
-      ["      { const pre = await this._windowsRoadRefusal(hostId); if (pre) throw pre; }\n", ''],
+      ["      { const pre = await this._windowsRoadRefusal(hostId, by); if (pre) throw pre; }\n", ''],
       ["/user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken, by });", "/user:vibespace ${shareToken} /persistent:no`]);"],   // stale-pins: kept — the release's line, planted back as ⑬'s red
       ["throw new Error('mount_webdav failed: ' + scrub(r.stderr || r.stdout).slice(0, 200));", "throw new Error('mount_webdav failed: ' + (r.stderr || r.stdout).slice(0, 200));"],   // stale-pins: kept — the release's failure words
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8'));

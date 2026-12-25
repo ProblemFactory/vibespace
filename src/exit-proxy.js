@@ -512,7 +512,7 @@ class ExitProxyManager {
     const sm = this.sessionsMap();
     const nameOf = (sid) => { const s = sm.get(sid); return s ? (s.name || s.webuiName || sid) : sid; };
     return {
-      machine: { id: h.id, name: h.name || h.id, online: this._online(listed) },
+      machine: { id: h.id, name: h.name || h.id, transport: h.transport || 'ssh', online: this._online(listed) },
       access, base: E.exitStamp(a),
       usedBy: {
         use: live ? [...live.users].map((sid) => {
@@ -818,7 +818,7 @@ class ExitProxyManager {
   async _forward(h, { by } = {}) {
     const existing = this._live.get(h.id);
     if (existing && existing.server.listening) return { machine: h.name || h.id, hostId: h.id, localPort: existing.localPort, url: `socks5h://127.0.0.1:${existing.localPort}` };
-    const dm = await this.hosts.deviceBounded(h.id, 8000); // throws if offline
+    const dm = await this.hosts.deviceBounded(h.id, 8000, { by, consent: true }); // throws if offline · judged by the machine's own two lists, so its connect is too (row B-0577)
     const { port: socksPort } = await dm.serveSocks({ by, consent: true }).catch((e) => { throw e && e.code === 'op-not-allowed' ? Object.assign(e, { code: 'op_not_allowed' }) : e; }); // lane device-act-audit: the conversation whose `use` opened it; lane hub-act-ask: `use` judged it — never asked twice; lane device-allow-flags: `socks` off is a 403 by name
     const sockets = new Set();
     const server = net.createServer({ allowHalfOpen: true }, async (sock) => {
@@ -834,7 +834,7 @@ class ExitProxyManager {
       let ch;
       try {
         // resolve the device PER CONNECTION (a dial re-dial stop()s the old DeviceManager — port-forward's lesson)
-        const d = await this.hosts.deviceBounded(h.id, 8000);
+        const d = await this.hosts.deviceBounded(h.id, 8000, { by, consent: true });
         ch = await d.tcpForward(socksPort);
       } catch { try { sock.destroy(); } catch {} return; }
       if (sock.destroyed) { try { ch.close(); } catch {} return; }
@@ -927,7 +927,7 @@ class ExitProxyManager {
     const t0 = this.now();
     let r, interpreter = XS.POSIX_SHELL, platform = null, outdated = null;
     try {
-      const dm = await this.hosts.deviceBounded(h.id, 8000);
+      const dm = await this.hosts.deviceBounded(h.id, 8000, { consent: true });
       // lane-exit-run-output E1: THE SHELL IS THE DEVICE'S FACT. A daemon that advertises `run-shell` is handed the LINE
       // and picks its own interpreter (cmd.exe on Windows, sh elsewhere — PURE src/exit-shell.js, run where it lives);
       // an older daemon is never asked an op it lacks (the three-touch rule): it gets the `sh -lc` form it always ran,
@@ -1127,7 +1127,7 @@ class ExitProxyManager {
     const named = (e) => e && e.code === 'not_granted' ? fail('not_granted', {}, 'not_granted') : e && e.code === 'conversation_gone' ? this._refused(session, sessionId, { as, code: 'conversation_gone', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } }) : null;
     let dm, caps = [], platform = null, info = {};
     try {
-      dm = await this.hosts.deviceBounded(h.id, 8000);
+      dm = await this.hosts.deviceBounded(h.id, 8000, { consent: true });
       info = this._daemonInfo(dm);
       caps = Array.isArray(info.capabilities) ? info.capabilities : [];
       platform = typeof info.platform === 'string' ? info.platform.replace(/[^a-z0-9]/gi, '').slice(0, 16) || null : null;

@@ -739,7 +739,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (r.since !== null && !r.end) return undefined;   // step A3: …the copy it was drawn from, whether that stands still or not; what is new at its end stays the agent's (every 2 s, no look of the hub's)
     let named = false;
     try {
-      const dm = await hosts.deviceBounded(r.host, 6000);
+      const dm = await hosts.deviceBounded(r.host, 6000, { by: r.by });
       if (!dm?.transcriptOp) return undefined;
       const hello = (await dm.connect?.())?.info, caps = hello?.capabilities;
       met.node = hello?.nodeVersion || null;
@@ -2015,7 +2015,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (r.host) {
       if (!hosts?.deviceBounded) return { unavailable: true };
       try {
-        const dm = await hosts.deviceBounded(r.host, 6000);
+        const dm = await hosts.deviceBounded(r.host, 6000, { by: r.by });
         const caps = (await dm?.connect?.())?.info?.capabilities;
         if (!dm?.transcriptOp || !Array.isArray(caps) || !caps.includes('transcript-picture')) return { oldAgent: true };
         return await dm.transcriptOp('picture', { backend: r.backend, sessionId: r.sessionId, cwd: r.cwd }, { agent: q.agent, key: q.key, n: q.n });
@@ -2045,7 +2045,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   async function agentNames(r, word) {
     if (!r.host || !hosts?.deviceBounded) return 'unreachable';
     // r7846 (b): a hello READ with no list of capabilities is an OLDER agent (never asked), not an unreachable one
-    try { const dm = await hosts.deviceBounded(r.host, 6000); const hello = await dm?.connect?.(); if (!hello || typeof hello !== 'object') return 'unreachable'; const caps = hello.info && hello.info.capabilities; if (!caps || typeof caps.includes !== 'function') return 'older'; return caps.includes(word) ? 'yes' : 'older'; }
+    try { const dm = await hosts.deviceBounded(r.host, 6000, { by: r.by }); const hello = await dm?.connect?.(); if (!hello || typeof hello !== 'object') return 'unreachable'; const caps = hello.info && hello.info.capabilities; if (!caps || typeof caps.includes !== 'function') return 'older'; return caps.includes(word) ? 'yes' : 'older'; }
     catch { return 'unreachable'; }
   }
   async function folds(ref, q = {}) {

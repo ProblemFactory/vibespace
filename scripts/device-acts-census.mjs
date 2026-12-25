@@ -149,7 +149,7 @@ export function censusHubNamed({ root, override = {} } = {}) {
 
 /** [file, what, how many, CAN A PERSON'S PRESS COME THIS WAY UNNAMED?, why] */
 export const HUB_NAMED = [
-  ['server.js', 'system:graduate', 1, 'no', 'a machine moved over by the hub itself, by ssh: the name stands in a notice'],
+  ['server.js', 'system:graduate', 2, 'no', 'a machine moved over by the hub itself, by ssh: that machine\'s list is asked first, then the act; a pressed move is its person\'s'],
   ['src/agentd/client.js', 'system:device-upgrade', 1, 'no', 'an update by itself; a pressed «Update now» is its person\'s'],
   ['src/agentd/client.js', 'system:unit-cure', 1, 'no', 'a pressed update carries its consent'],
   ['src/agentd/client.js', 'system:window-track', 1, 'no', 'a window watched again after a break: whoever pinned it first'],
@@ -159,8 +159,11 @@ export const HUB_NAMED = [
   ['server.js', 'harvestUsage()', 1, 'no', 'a timer; the Usage window\'s own request names its person'],
   ['src/hosts.js', 'fetchTranscript()', 2, 'no', 'hand on what their caller gave: the next line\'s'],
   ['src/hosts.js', 'system:device-upgrade', 2, 'no', 'the name stands in a notice'],
+  ['src/hosts.js', 'system:hosts', 1, 'no', 'an account\'s folder renamed on a machine reached by ssh: whoever its caller names first (no caller does: the next file\'s fold)'],
   ['src/hosts.js', 'system:transcript-fetch', 1, 'no', 'the opener first, one who meets the hub\'s own fetch too'],
   ['src/hub-act-policy.js', 'system:ctx-sync', 1, 'no', 'the name read, for a notice\'s words'],
+  ['src/hub-act-policy.js', 'system:device-upgrade', 1, 'no', 'the agent of a machine reached by ssh laid, started or updated by itself; a press goes by its person\'s own name or its consent'],
+  ['src/hub-act-policy.js', 'system:graduate', 1, 'no', 'the name read, for a notice\'s words'],
   ['src/hub-act-policy.js', 'system:terminal-end', 1, 'no', 'the end nobody asked for, by its definition'],
   ['src/hub-act-policy.js', 'system:usage-harvest', 1, 'no', 'the name read, for a notice\'s words'],
   ['src/machine-mounts.js', 'system:machine-mounts', 3, 'no', 'the presser first; the other two are the timer\'s look at each mount'],
@@ -189,6 +192,7 @@ export const HUB_NAMED = [
   ['src/spawn/dial.js', 'system:session-end', 1, 'no', 'a start that failed clears up after itself'],
   ['src/spawn/local.js', 'sweepWriters()', 1, 'no', 'this computer\'s own programs, asked about nowhere'],
   ['src/spawn/line.js', 'system:spawn', 1, 'no', 'whoever is behind the socket first; the hub\'s where nobody is, or where the page says that it asks by itself'],
+  ['src/spawn/ssh.js', 'system:writer-sweep', 1, 'no', 'the presser first; a start nobody pressed looks in the sweep\'s own name, as over an agent\'s link'],
   ['src/writer-sweep.js', 'system:writer-sweep', 1, 'no', 'the presser first'],
   ['src/ws-handler.js', 'system:session-end', 1, 'no', 'the presser first'],
   ['server.js', 'agentdMintDialPair()', 1, 'no', 'hands on what its caller gave; the name stands in a notice'],

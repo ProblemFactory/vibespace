@@ -1,881 +1,1042 @@
 {
- "about": "B-3972 (主开发 r11648, r11657): THE CENSUS of every line in src/ that hands a command toward another machine's login shell or could. ITS REACH (r11657 (1): the argument builder and the program word, not one spelling of the call): a call into one of the seven runners (hosts _ssh and _hostShell; remote-fs _run, _spawn and runScript; machine-mounts _run), a line that calls the hub's ssh argument builder (sshArgs(, its definition aside), and a line that names ssh or rsync as a PROGRAM in any spelling: the first word of a spawn-family call (a fallback «x || 'ssh'» included), a field or variable holding it (any key but a label's: kind, transport, via, id, name, type, label, scheme, road), or the head of an argv array. A row is one LINE's own text, trimmed, 200 characters at most, matched EXACTLY; n = the lines with that text. A LINE IN THE REACH WITH NO ROW IS UNSEEN AND RED, never passed by silence. cls: built (the command comes from src/remote-command.js remoteCommand), argv (machine-mounts' calls: its runner builds every command, ARGV_SCRIPT), none (an ssh that carries no remote command: -G, -O exit, a jump host's ProxyCommand), debt (everything else). THE DEBT ONLY FALLS: a unit that brings a site to the builder lowers its row and scripts/test-remote-command.mjs's DEBT_SITES. Excluded by name: src/jobs.js _spawn (its own LOCAL job spawner, not a remote runner). r11683 F3: a runner under another name is in the reach (called bare, taken as a value, destructured; its definition and a comment line aside); the debt falls by a LEDGER (the suite's FOUNDING, a count a file).",
+ "about": "B-3972 (主开发 r11648, r11657): THE CENSUS of every line in src/ that hands a command toward another machine's login shell or could. ITS REACH (r11657 (1): the argument builder and the program word, not one spelling of the call): a call into one of the seven runners (hosts _ssh and _hostShell; remote-fs _run, _spawn and runScript; machine-mounts _run), a line that calls the hub's ssh argument builder (sshArgs(, its definition aside), and a line that names ssh or rsync as a PROGRAM in any spelling: the first word of a spawn-family call (a fallback «x || 'ssh'» included), a field or variable holding it (any key but a label's: kind, transport, via, id, name, type, label, scheme, road), or the head of an argv array. A row is one LINE's own text, trimmed, 200 characters at most, matched EXACTLY; n = the lines with that text. A LINE IN THE REACH WITH NO ROW IS UNSEEN AND RED, never passed by silence. cls: built (the command comes from src/remote-command.js remoteCommand), argv (machine-mounts' calls: its runner builds every command, ARGV_SCRIPT), none (an ssh that carries no remote command: -G, -O exit, a jump host's ProxyCommand), debt (everything else). THE DEBT ONLY FALLS: a unit that brings a site to the builder lowers its row and scripts/test-remote-command.mjs's DEBT_SITES. Excluded by name: src/jobs.js _spawn (its own LOCAL job spawner, not a remote runner). r11683 F3: a runner under another name is in the reach (called bare, taken as a value, destructured; its definition and a comment line aside); the debt falls by a LEDGER (the suite's FOUNDING, a count a file). asks (row B-0577): under whose word that line runs on a machine reached by SSH, one of the words scripts/ssh-starts-census.mjs WORDS names and explains; a list = the row's lines in the order of the file. A row without it is red (scripts/test-ssh-hub-acts.mjs).",
  "rows": [
   {
    "file": "src/agentd/attach-cli.js",
-   "at": "const child = spawn(cfg.sshBin || 'ssh', [...(cfg.sshArgs || []), '--', cfg.remoteCmd], {",
+   "at": "const child = spawn(cfg.sshBin || 'ssh', [...(cfg.sshArgs || []), '--', reach ? AGENT_REACH : cfg.remoteCmd], {",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "list"
   },
   {
    "file": "src/agentd/client.js",
    "at": "const child = spawn(t.sshBin || 'ssh', [...t.sshArgs, '--', remoteCmd], {",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "list"
   },
   {
    "file": "src/ctx-sync.js",
    "at": "try { await hosts._ssh(host, RC.remoteCommand(`${RC.decodeArg('d', 1)}; mkdir -p -- \"$d\"`, [remoteDir])); }",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "apart"
   },
   {
    "file": "src/ctx-sync.js",
    "at": "try { out = String(await hosts._ssh(host, RC.remoteCommand(FAR_RSYNC_PROBE), { timeoutMs: PROBE_MS })); } catch (e) { out = ''; cause = causeOf(e); }",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "apart"
   },
   {
    "file": "src/ctx-sync.js",
    "at": "execFile('rsync', args, { env: hosts.sshEnv(), timeout: 60000 }, (err, so, se) => resolve({ err, so: String(so || ''), se: String(se || '') }));",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "apart"
   },
   {
    "file": "src/hosts.js",
    "at": "return ['-o', 'ProxyCommand=' + ['ssh', ...SSH_BASE_OPTS, ...HK.hopKeyOpts(sshDir, h), ...(p.user ? ['-l', p.user] : []), ...(p.port ? ['-p', p.port] : []), '-W', \"'[%h]:%p'\", p.host].join(' ')];",
    "n": 1,
-   "cls": "none"
+   "cls": "none",
+   "asks": "here"
   },
   {
    "file": "src/hosts.js",
    "at": "cp = execFile('ssh', ['-G', name], { env: this.sshEnv(), timeout: ms, killSignal: 'SIGKILL' }, (err, out) => {",
    "n": 1,
-   "cls": "none"
+   "cls": "none",
+   "asks": "here"
   },
   {
    "file": "src/hosts.js",
    "at": "return String(await this._ssh(h, script, { timeoutMs }));",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "carries"
   },
   {
    "file": "src/hosts.js",
    "at": "const out = await this._hostShell(h,",
    "n": 3,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": [
+    "read",
+    "list",
+    "read"
+   ]
   },
   {
    "file": "src/hosts.js",
    "at": "out = String(await this._ssh(h, 'echo \"$HOME\"')).trim().split('\\n').pop().trim();",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "const child = execFile('ssh', [...(connectTimeoutS ? ['-o', `ConnectTimeout=${connectTimeoutS}`] : []), ...this.sshArgs(h, { multiplex: !fresh }), '--', remoteCmd], { env: this.sshEnv(), timeout: time",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "carries"
   },
   {
    "file": "src/hosts.js",
    "at": "out = await this._ssh(h, probe, { timeoutMs: 10000, fresh: true });",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "if (cmUsable(this)) { try { muxAlive = String(await this._ssh(h, 'echo VS-MUX', { timeoutMs: 6000 })).includes('VS-MUX'); } catch {} }",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "if (!out) out = String(await this._ssh(h, cmd));",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "person"
   },
   {
    "file": "src/hosts.js",
    "at": "const p = this._ssh(h, 'true', { timeoutMs: 5000, connectTimeoutS: 3 })",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "const out = await Promise.resolve().then(() => this._ssh(h, RC.remoteCommand(`${RC.decodeArg('d', 1)}; case $d in \"\"|\"~\") d=$HOME;; \"~/\"*) d=$HOME/\\${d#\"~/\"};; esac; cd -- \"$d\" 2>/dev/null && ls -1ap ",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "return String(await this._ssh(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-s', '--', ...sliceFit(args)]), { timeoutMs: RUN_MS, connectTimeoutS: 3, input: DS.SLICE_TEXT }));   // 主开发 r14059 F1: fitted ",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "const out = await this._hostShell(h, probe, { timeoutMs: 10000, by });",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "const out = await this._hostShell(h, probe, { timeoutMs: 12000, by, ...(agentNode ? { env: { VS_AGENT_NODE: agentNode } } : {}) });",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "const child = execFile('ssh', [...this.sshArgs(h, { multiplex: true }), '--',",
    "n": 3,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": [
+    "person",
+    "list",
+    "person"
+   ]
   },
   {
    "file": "src/hosts.js",
-   "at": "transport: { kind: 'ssh', hostToken: () => this.agentdDeps.agentdHostToken(id), sshBin: 'ssh', sshArgs: this.sshArgs(h, { multiplex: true }), remoteCmd },   // asked at every connect (lane vault-e2e-p",
+   "at": "transport: { kind: 'ssh', hostToken: () => this.agentdDeps.agentdHostToken(id), sshBin: 'ssh', sshArgs: this.sshArgs(h, { multiplex: true }), get remoteCmd() { return nextWay(); }, get endSays() { ret",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "list"
   },
   {
    "file": "src/hosts.js",
    "at": "const child = execFile('ssh', [...this.sshArgs(h, { multiplex: true }), '--', remote],",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "list"
   },
   {
    "file": "src/hosts.js",
    "at": "try { out = String(await this._ssh(h, REMOTE_PRELUDE + HostManager.hookLeftProbe(clis), { timeoutMs: 15000 })); }",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "person"
   },
   {
    "file": "src/hosts.js",
    "at": "const sOut = String(await this._ssh(h, REMOTE_PRELUDE + nodeFinder() + 'if [ -n \"$VS_NODE\" ] && [ -f \"$HOME/.vibespace/bin/vibespace-hook-register.mjs\" ]; then echo VS-HELPER-RAN; \"$VS_NODE\" \"$HOME/.v",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "person"
   },
   {
    "file": "src/hosts.js",
    "at": "const out = String(await this._ssh(h, cmd, { timeoutMs: 15000 }));",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "person"
   },
   {
    "file": "src/hosts.js",
    "at": "const said = await new Promise((resolve) => { execFile('ssh', args, { env: this.sshEnv(), timeout: timeoutMs }, (err, _out, stderr) => resolve(String(stderr || (err && err.message) || ''))); });",
    "n": 2,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "try { const a = this.sshArgs(h, { multiplex: true }); execFile('ssh', [...a.slice(0, -1), '-O', 'exit', a[a.length - 1]], { env: this.sshEnv(), timeout: 5000 }, () => { }); } catch { }",
    "n": 1,
-   "cls": "none"
+   "cls": "none",
+   "asks": "here"
   },
   {
    "file": "src/hosts.js",
    "at": "const out = String(await this._hostShell(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', held ? `${look}\\n${held[1]}` : look, 'sh', conversationId, ...(held ? held.slice(4) : [])]), { timeoutMs: hold",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "out = (await this._ssh(h, probe, { timeoutMs: 15000 })).toString().trim();",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "apart"
   },
   {
    "file": "src/hosts.js",
    "at": "const rangeSsh = async (off, len) => this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; tail -c +\"$2\" \"$f\" | head -c \"$3\"`, [remotePath, String(off + 1), String(len)]), { timeoutMs: 120000, maxBu",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "apart"
   },
   {
    "file": "src/hosts.js",
    "at": "const delta = await this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; tail -c +\"$2\" \"$f\"`, [remotePath, String(from + 1)]), { timeoutMs: 120000, maxBuffer: maxBytes + SEAM_BYTES + 1024, encoding",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "apart"
   },
   {
    "file": "src/hosts.js",
    "at": "const buf = await this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; cat \"$f\"`, [remotePath]), { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' });   // B-3972 (ii-a)",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "apart"
   },
   {
    "file": "src/hosts.js",
    "at": "const out = await this._hostShell(h, RC.remoteCommand(script, [projDir, sidOk ? claudeSessionId : '', runId, nonce]), { timeoutMs: 20000, by });   // B-3972: the one builder",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "try { raw = await this._hostShell(h, 'cat \"$HOME/.claude/.credentials.json\" 2>/dev/null || true', { timeoutMs: 10000, by }); }",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "try { raw = await this._hostShell(h, `cat \"$HOME/.vibespace/subs/${subId}/.credentials.json\" 2>/dev/null || true`, { timeoutMs: 10000, by }); }",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "const raw = await this._hostShell(h, PASSIVE_PEEK_SH, { timeoutMs: 10000, by }), left = passiveLeftOfPeek(raw);",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "if (out == null) out = await this._ssh(h, script, { timeoutMs: 20000 });",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/hosts.js",
    "at": "const child = spawn('ssh', [...this.sshArgs(h), 'bash -s'], { env: this.sshEnv(), stdio: ['pipe', 'pipe', 'pipe'] });",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "person"
   },
   {
    "file": "src/incident.js",
    "at": "const text = await hosts._hostShell(h, REMOTE_SCRIPT(safeCids), { timeoutMs: 25000, by });",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "const sshArgs = [...this.hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(RC.ARGV_SCRIPT, [cmd, ...args])];",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "const child = execFile('ssh', sshArgs, { env: this.hosts.sshEnv(), timeout: sshMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "const r = await this._run(hostId, 'uname', ['-s'], { by });",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "const r = await this._run(hostId, 'sh', ['-c', 'echo \"$HOME\"'], { by });",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "const r = await this._run(hostId, 'sh', ['-c', `command -v ${name} >/dev/null 2>&1 && echo yes || echo no`], { by });",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "const has = await this._run(hostId, 'sh', ['-c', `[ -x \"${remoteBin}\" ] && \"${remoteBin}\" version >/dev/null 2>&1 && echo yes || echo no`], { by });",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "const arch = (await this._run(hostId, 'uname', ['-m'], { by })).stdout.trim();",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "const fetch = await this._run(hostId, 'sh', ['-c', install], { sshMs: RCLONE_PIN_MOD.MACHINE_INSTALL_MAX_MS, by });",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "try { r = await this._run(hostId, 'cmd', ['/c', `net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken, by }); ",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "await this._run(hostId, 'mkdir', ['-p', mp], { by });",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "const r = await this._run(hostId, 'sh', ['-c', line], passIn);",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "const tail = await this._run(hostId, 'sh', ['-c', `tail -c 500 '${logf}' 2>/dev/null`], { by }).catch(() => ({ stdout: '' }));",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "let nfsOk = (await this._run(hostId, 'sh', ['-c', `\"${rclone}\" nfsmount --help >/dev/null 2>&1 && echo yes || echo no`], { by })).stdout.includes('yes');",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "try { await this._ensureRclone(hostId, osKind, { force: true, by }); nfsOk = (await this._run(hostId, 'sh', ['-c', `\"${rclone}\" nfsmount --help >/dev/null 2>&1 && echo yes || echo no`], { by })).stdou",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "const fuse = await this._run(hostId, 'sh', ['-c', 'if [ -d /Library/Filesystems/macfuse.fs ] || [ -d /Library/Filesystems/osxfuse.fs ]; then echo yes; else echo no; fi'], { by });",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "const r = await this._run(hostId, 'sh', ['-c', `${READ_PASS} exec mount_webdav -S \"$1$VS_PASS$2\" \"$3\"`, 'sh', davUrl.slice(0, at) + 'vibespace:', '@' + davUrl.slice(at), mp], passIn);",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "const r = await this._run(rec.hostId, 'sh', ['-c', 'fusermount -u \"$1\" 2>/dev/null || umount \"$1\" 2>/dev/null || true', 'sh', String(rec.mountpoint)], { by });",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "const q = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive}`], { by });",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/machine-mounts.js",
    "at": "else { const r = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive} /delete /y`], { by }); side = this._notReached(r) ? 'not-reached' : r.code !== 0 ? 'drive-left' : null; }   // (b): a delet",
    "n": 1,
-   "cls": "argv"
+   "cls": "argv",
+   "asks": "list"
   },
   {
    "file": "src/remote-fs.js",
    "at": "if (!this._homes.has(id)) { const h = homeFromOutput(await this._run(id, RC.remoteCommand('echo \"$HOME\"'), { timeoutMs: 15000 })); if (h) this._homes.set(id, h); }",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "execFile('ssh', [...this.hosts.sshArgs(h, { multiplex: true }), '--', cmd], { env: this.hosts.sshEnv(), timeout: timeoutMs, maxBuffer, encoding: 'buffer' },",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "carries"
   },
   {
    "file": "src/remote-fs.js",
    "at": "async runScript(id, script, { timeoutMs = 30000, maxBuffer = 40 * 1024 * 1024 } = {}) { return this._run(id, String(script), { timeoutMs, maxBuffer, unbuilt: true }); }   // B-3972: the design engine'",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "carries"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const c = spawn('ssh', [...this.hosts.sshArgs(h, { multiplex: true }), '--', cmd], { env: this.hosts.sshEnv() });",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "carries"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const out = await this._run(id, RC.remoteCommand('printf %s \"$HOME\"'));",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const out = (await this._run(id, cmd)).toString();",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const ask = async () => { if (!part.length) return; const out = (await this._run(id, RC.remoteCommand(LINKS_SH, [realPath, ...part])).catch(() => Buffer.from(''))).toString(); for (const l of out.spli",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const out = (await this._run(id, cmd)).toString().trim().split('\\n');",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const out = (await this._run(id, RC.remoteCommand(`${dec('f', 1)}; ${rel('f')}; if [ -e \"$f\" ] || [ -L \"$f\" ]; then echo there; else echo not-there; fi`, [filePath]))).toString().trim();",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const buf = await this._run(id, RC.remoteCommand(`${dec('f', 1)}; ${rel('f')}; cat \"$f\"`, [filePath]), { maxBuffer: maxBytes + 1024 });",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "return this._run(id, cmd, { maxBuffer: len + 4096 });",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "try { child = spawn('ssh', [...this.hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(saveScriptOf({ syncFile: SYNC_FILE }), saveArgsOf({ file: filePath, bytes: bytes.length, rnd: require(",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "await this._run(id, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; mkdir -p \"$d\"`, [dirPath])); return { success: true };",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "async rename(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "await this._run(id, RC.remoteCommand(`${dec('t', 1)}; ${rel('t')}; rm -rf \"$t\"`, [target])); return { success: true };",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const out = (await this._run(id, cmd, { timeoutMs: 30000 })).toString().trim().split('\\n');",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${atHome('a')}; ${rel('a')}; ${dec('b', 2)}; ${atHome('b')}; ${rel('b')}; cp -rn \"$a\" \"$b\"`, [from, to]), { timeoutMs: 120000 }); return { success",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "async move(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${at",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const out = String(await this._run(id, RC.remoteCommand(probe, besides == null ? [p] : [p, besides]))).trim().split('\\n').pop().trim();",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const lines = String(await this._run(id, RC.remoteCommand(probe, part))).split('\\n').map((l) => l.trim());",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "this._streamChild(this._spawn(id, RC.remoteCommand(`${dec('f', 1)}; ${rel('f')}; cat \"$f\"`, [filePath])), res, { beforeBody: nameIt });",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const out = (await this._run(id, cmd, { timeoutMs: 30000, maxBuffer: 32 * 1024 * 1024 })).toString();",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const names = (await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${rel('a')}; tar -tf \"$a\" 2>/dev/null | head -20000`, [archivePath]), { timeoutMs: 30000, maxBuffer: 32 * 1024 * 1024 })).toString(",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const child = this._spawn(id, cmd);   // built above (F4): the cap INSIDE the script, the login shell sees no pipe",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "await this._run(id, cmd, { timeoutMs: 300000 });",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "if (!kind) { await this._run(id, RC.remoteCommand(CD, [parentDir])); return { success: true }; }",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const drop = () => this._run(id, RC.remoteCommand(`${CD}; ${dec('a', 2)}; ${rel('a')}; ${dec('b', 3)}; ${rel('b')}; rm -f \"$a\" \"$b\"`, [parentDir, tmp, listF]), { timeoutMs: 60000 }).catch(() => { });",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "try { hear(await this._run(id, one, { timeoutMs: 300000 })); } catch (e) { await drop(); throw said('its one step', e); }",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "const first = await this._run(id, RC.remoteCommand(kind === 'zip'",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "try { hear(await this._run(id, RC.remoteCommand(PART, [parentDir, side, ...parts[k]]), { timeoutMs: 300000 })); }",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/remote-fs.js",
    "at": "hear(await this._run(id, RC.remoteCommand(`${CD}; ${dec('t', 2)}; ${rel('t')}; ${dec('d', 3)}; ${rel('d')}; ${dec('l', 4)}; ${rel('l')}; ${BUILD}; ${SYNC_FILE}; sync_file \"$t\" && mv -f \"$t\" \"$d\"`, [pa",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "rfsInst._run(host, RC.remoteCommand('find ~/.vibespace/paste -type f -mtime +0 -exec rm -f -- {} + 2>/dev/null || true')).catch(() => {});",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "return inst._run(host, RC.remoteCommand(DU_REMOTE, [p])).then((r) => parseInt(r.stdout ?? r, 10) || 0).catch(() => 0);",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "if (srcHost) { const r = await inst._run(srcHost, RC.remoteCommand(SOCKETS_REMOTE, [path.posix.dirname(src.replace(/\\/+$/, '')), base]), { timeoutMs, maxBuffer: 64 * 1024 }); return socketsOf(r && r.s",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "let out = ''; try { out = String(await inst._run(srcHost, RC.remoteCommand(`${dec('p', 1)}; ${atHome('p')}; ${rel('p')}; if [ -L \"$p\" ]; then printf \"%s\\\\n\" VS-LINK; readlink -- \"$p\"; else printf \"%s\\",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "await inst._run(destHost, RC.remoteCommand(`${dec('l', 1)}; ${dec('t', 2)}; ${atHome('t')}; ${dec('P', 3)}; ${atHome('P')}; ${dec('D', 4)}; ${dec('B', 5)}; said() { printf \"%s\\\\n\" \"$*\" >&2; }; if [ -L",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "try { child = R.fs._spawn(R.host, RC.remoteCommand(script, [path.posix.dirname(from.replace(/\\/+$/, '')), base, parent, to, to])); }   // one sh whatever the login shell (M-2)",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "if (op) { op.holdsCancel = true; op.cancel = () => { R.fs._run(R.host, RC.remoteCommand(`${dec('k', 1)}; ${atHome('k')}; [ -d \"$k\" ] && : > \"$k/stop\"`, [book])).catch(endChild); const t = setTimeout(e",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "if (host) { const out = String(await inst._run(host, RC.remoteCommand(`${dec('q', 1)}; ${atHome('q')}; ${dec('w', 2)}; set -- \"$q\" \"$w\" ${chain ? 'chain' : 'one'}; ${PROBE}`, [p, salt]))); return { id",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "const make = () => (destHost ? inst._run(destHost, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; mkdir -- \"$m\"`, [mark])) : fs.promises.mkdir(safePath(mark)));",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "const drop = () => (destHost ? inst._run(destHost, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; rmdir -- \"$m\"`, [mark])) : fs.promises.rmdir(safePath(mark))).catch(() => { });",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "const there = srcHost ? /^seen$/m.test(String(await inst._run(srcHost, RC.remoteCommand(`${dec('s', 1)}; ${atHome('s')}; if [ -d \"$s\" ]; then echo seen; else echo not-seen; fi`, [seen])))) : await fs.",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('xB', 1)}; ${dec('xP', 2)}; ${atHome('xP')}; ${dec('xT', 3)}; ${atHome('xT')}; ${dec('xD', 4)}; ${SYNC_TREE}; ${merge}",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('g', 1)}; ${atHome('g')}; ${dec('b', 2)}; ${dec('t', 3)}; ${atHome('t')}; ${dec('D', 4)}; ${SYNC_TREE}; inode_of() { l",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "if (srcHost) srcChild = inst._spawn(srcHost, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; ${dec('b', 2)}; ${PACK_INSIDE}`, [srcParent, base]));",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "srcSaid = String(await inst._run(srcHost, RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; num() { case $1 in \"\") return 1 ;; esac; [ -z \"$(printf %s \"$1\" | tr -d '0123456789')\" ]; }; if [ -e \"$f\" ];",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "const rc = inst._spawn(srcHost, RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; ${rel('f')}; cat \"$f\"`, [src]));   // r11685: never an option — a path that is not absolute rides behind «./» (the hou",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "const w = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('t', 1)}; ${atHome('t')}; ${dec('p', 2)}; ${atHome('p')}; ${dec('w', 3)}; ${SYNC_FILE}; if [ -d \"$t\" ]; then if [ -L \"$t",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/server/account-usage-routes.js",
    "at": "const sweep = () => { for (const h of hosts.list() || []) { try { execFile('ssh', [...hosts.sshArgs(hosts.get(h.id)), '--', rm], { env: hosts.sshEnv(), timeout: 15000 }, () => {}); } catch { } } };",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "person"
   },
   {
    "file": "src/server/account-usage-routes.js",
    "at": "const sweep = () => { for (const h of hosts.list() || []) { try { execFile('ssh', [...hosts.sshArgs(hosts.get(h.id)), '--', `rm -f \"$HOME/.vibespace/${rid}.key\"`], { env: hosts.sshEnv(), timeout: 1500",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "person"
   },
   {
    "file": "src/server/boot-restore.js",
    "at": "execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(script, args)],",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "talk"
   },
   {
    "file": "src/server/boot-restore.js",
    "at": "try { sshArgs = [...hosts.sshArgs(h, rport ? { reverse: `${rport}:127.0.0.1:${require('./agent-listener.js').tunnelPort(PORT, id)}` } : {}), '-T', '--', RC.remoteCommand(restoreScript(), [meta.keeperS",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "talk"
   },
   {
    "file": "src/server/boot-restore.js",
    "at": "const { argv } = sessionSpawnLine({ node: NODE_CMD, wrapper: CHAT_WRAPPER, bufFile, metaFile: metaFileW, exe: 'ssh', args: sshArgs });",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "talk"
   },
   {
    "file": "src/server/design-engine.js",
    "at": "try { out = await rfs._run(host, RC.remoteCommand(remoteReadScript(), [dir]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: REMOTE_MAX_BUFFER }); }   // B-3972 slice 2: built (a refusal of the builder: t",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/server/design-engine.js",
    "at": "try { out = await rfs._run(h, RC.remoteCommand(remoteMetaScript(), [d]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 8 * MiB }); }",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/server/design-engine.js",
    "at": "try { out = await rfs._run(h, RC.remoteCommand(remoteUserWriteScript(), [d, userBytesArg(text)]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 64 * 1024 }); }",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
+  },
+  {
+   "file": "src/server/hub-act-ask.js",
+   "at": "const seen = late ? RS.agentLookOf(await hosts._ssh(hosts.get(hostId), RC.remoteCommand(RS.AGENT_LOOK, [RS.AGENT_ASK]), { timeoutMs: 15000 })) : kept.seen;",
+   "n": 1,
+   "cls": "built",
+   "asks": "read"
   },
   {
    "file": "src/server/mounts-plugins-wiring.js",
    "at": "try { await hosts._ssh(h, hubPinRm(h), { timeoutMs: 15000, fresh: true }); }",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "person"
   },
   {
    "file": "src/server/mounts-plugins-wiring.js",
    "at": "if (h.transport !== 'dial') { const again = () => { try { hosts.invalidateDevice(h.id); } catch { } }; try { hosts._ssh(h, hubPinRm(h), { timeoutMs: 15000, fresh: true }).then(again, again); sshCleare",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "person"
   },
   {
    "file": "src/server/mounts-plugins-wiring.js",
    "at": "execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "list"
   },
   {
    "file": "src/server/mounts-plugins-wiring.js",
    "at": "const child = execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', inv.remote],",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "list"
   },
   {
    "file": "src/server/mounts-plugins-wiring.js",
    "at": "const child = execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "person"
   },
   {
    "file": "src/server/remote-cli.js",
    "at": "if (!rc) { rc = createRemoteCli({ hostShell: (h, script, o) => hosts._hostShell(h, script, o) }); INSTANCES.set(hosts, rc); }",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/server/remote-cli.js",
    "at": "const shell = (script) => Promise.race([hostShell(h, underSh(script), { timeoutMs: askMs, by: 'system:cli-where', consent: true }),",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/server/stdout/claude-stream-json.js",
    "at": "Promise.resolve().then(() => hosts._hostShell(h, RCP.remoteCommand(script, [dir]), { timeoutMs: 8000, by: session._pressedBy || undefined })),",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "read"
   },
   {
    "file": "src/server/sysinfo-wiring.js",
    "at": "const out = await hosts._hostShell(h, REMOTE_SYSINFO_SCRIPT, { timeoutMs: 8000, by });",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/server/sysinfo-wiring.js",
    "at": "const out = await hosts._hostShell(h, RC.remoteCommand(sysinfo.TABLE_SCRIPT), { timeoutMs: 10000, by });",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "read"
   },
   {
    "file": "src/server/sysinfo-wiring.js",
    "at": "} else out = String(await hosts._hostShell(h, script, { timeoutMs: 10000, by }));",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "read"
   },
   {
    "file": "src/spawn/ssh.js",
    "at": "await execFileAsync('ssh', [...hosts.sshArgs(h2, { multiplex: true }), '--', 'umask 077; mkdir -p \"$HOME/.vibespace/bin\" \"$HOME/.vibespace/editor\"; tar -x -C \"$HOME/.vibespace/bin\"; chmod +x \"$HOME/.v",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "list"
   },
   {
    "file": "src/spawn/ssh.js",
    "at": "const said = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(`${RC.decodeArg('d', 1)}; d=\"$HOME/.vibespace/$d\"; ${rc.look.script}`, [rc.dirName])], { env: ",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "list"
   },
   {
    "file": "src/spawn/ssh.js",
    "at": "if (!dry) await execFileAsync('ssh', [...hosts.sshArgs(h), '--', `umask 077; mkdir -p \"$HOME/.vibespace\"; cat > \"${kf}\"`],",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "list"
   },
   {
    "file": "src/spawn/ssh.js",
    "at": "await execFileAsync('ssh', [...hosts.sshArgs(h), '--', script], { env: hosts.sshEnv(), input: tar, timeout: 20000 });",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "list"
   },
   {
    "file": "src/spawn/ssh.js",
    "at": "try { await execFileAsync('ssh', [...hosts.sshArgs(at, { multiplex: true }), '--', RC.remoteCommand(`${RC.decodeArg('t', 1)}; rm -f \"$HOME/.vibespace/bin/$t\"`, [tokLaid])], { env: hosts.sshEnv(), time",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "list"
   },
   {
    "file": "src/spawn/ssh.js",
    "at": "try { spawnArgs = [...hosts.sshArgs(h, { tty: true, reverse: ra.reverse }), '--', RC.remoteCommand(TERMINAL_SCRIPT(id, tPri.priority), [innerT])]; }",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "talk"
   },
   {
    "file": "src/spawn/ssh.js",
    "at": "spawnCmd = 'ssh';",
    "n": 2,
-   "cls": "built"
+   "cls": "built",
+   "asks": "talk"
   },
   {
    "file": "src/spawn/ssh.js",
    "at": "sshBin: 'ssh',",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "talk"
   },
   {
    "file": "src/spawn/ssh.js",
    "at": "sshArgs: hosts.sshArgs(h, { reverse: ra.reverse }),",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "talk"
   },
   {
    "file": "src/spawn/ssh.js",
    "at": "try { spawnArgs = [...hosts.sshArgs(h, { reverse: ra.reverse }), '-T', '--', RC.remoteCommand(KEEPER_SCRIPT, [inner])]; }",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "talk"
   },
   {
    "file": "src/spawn/ssh.js",
    "at": "? await require('../server/sign-in-notice.js').registerBounded(() => execFileAsync('ssh', [...hosts.sshArgs(h2, { multiplex: true }), '--', REMOTE_PRELUDE + nodeFinder() + `[ -n \"$VS_NODE\" ] && VIBESP",
    "n": 1,
-   "cls": "debt"
+   "cls": "debt",
+   "asks": "list"
   },
   {
    "file": "src/sysinfo.js",
    "at": "if (_run) return _run(bin, args, { timeout, maxBuffer });",
    "n": 1,
-   "cls": "none"
+   "cls": "none",
+   "asks": "here"
   },
   {
    "file": "src/writer-sweep.js",
    "at": "const out = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', rc.remoteCommand(rc.ARGV_SCRIPT, ['sh', '-s', '--', ...args])], { env: hosts.sshEnv(), timeout: timeoutMs, encod",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "list"
   },
   {
    "file": "src/ws-create.js",
    "at": "hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; [ -d \"$d\" ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, [cwd]), { timeoutMs: 5000, by: pressedBy(ws, data) }),   // row B-0577:",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "read"
   },
   {
    "file": "src/ws-create.js",
    "at": "const out = hh ? await hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; mkdir -p -- \"$d\" && echo __VS_MKDIR_OK__`, [cwd]), { timeoutMs: 8000, by: pressedBy(ws, data) }) : '';",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/ws-create.js",
    "at": "hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; cd -- \"$d\" 2>/dev/null && git rev-parse --is-inside-work-tree 2>/dev/null && echo __VS_GIT_OK__ || echo __VS_GIT_NO__; `",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "read"
   },
   {
    "file": "src/ws-handler.js",
    "at": "const termChild = execFile('ssh', [...hosts.sshArgs(h), '--', RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', '--', sshSidSafe, convSafe])],",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "talk"
   },
   {
    "file": "src/remote-fs.js",
    "at": "this._streamChild(this._spawn(id, RC.remoteCommand(`${dec('p', 1)}; ${rel('p')}; ${dec('b', 2)}; cd \"$p\" && exec zip -r -nw - \"./$b\"`, [parent, base])), res, { zip: { base: base || 'archive', notice }",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "try { child = R.fs._spawn(R.host, RC.remoteCommand(stagedCopyLine(built), stagedCopyArgs(built))); } catch (e) { return { status: 400, body: { ...fsErrorBody(e), error: lastWords(e && e.message) || St",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "child.once('close', () => { closed = true; if (markSent) markSent.finally(() => promised(() => R.fs._run(R.host, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; rm -f -- \"$m\"`, [mark]))).catch(() =>",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   },
   {
    "file": "src/routes/files.js",
    "at": "if (op) { op.holdsCancel = true; op.cancel = () => { if (closed || markSent) return; if (naming) { op.cancelRoad = 'landed'; return; } markSent = promised(() => R.fs._run(R.host, RC.remoteCommand(`${d",
    "n": 1,
-   "cls": "built"
+   "cls": "built",
+   "asks": "person"
   }
  ]
 }

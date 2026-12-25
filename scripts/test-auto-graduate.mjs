@@ -47,7 +47,7 @@ ok(verdictOf(fn.includes("require('../hosts.js').dialRootOf(base)")), 'dialRoot 
 // ssh must remain reachable as the rescue channel
 const hostsSrc = readFileSync(new URL('../src/hosts.js', import.meta.url), 'utf-8');
 ok(verdictOf(/onSshConnected\?\.\(id\)/.test(hostsSrc)), 'the ssh connect path fires the hook');
-const dc = hostsSrc.slice(hostsSrc.indexOf('async _deviceConnect(id)'), hostsSrc.indexOf('/** M2 remote install'));
+const dc = hostsSrc.slice(hostsSrc.indexOf('async _deviceConnect(id, who = {})'), hostsSrc.indexOf('/** M2 remote install'));
 ok(verdictOf(/dialOnline\?\.\(h\.deviceId\)[\s\S]{0,400}catch \{ \/\* ssh fallback below \*\//.test(dc)), 'a dead ws link still falls back to ssh');
 
 // a throwing consumer must not break connects

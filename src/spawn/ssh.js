@@ -13,11 +13,13 @@
  * ended the create — ws-create returns on it). No `break;` crosses the seam (a stray one would be a
  * SyntaxError here, not a silent change of the do{}while(0) exit).
  */
-const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec, buildRemoteShellPrelude, acctFolderAssign, keeperRunTail } = require('../remote-shell');
+const { REMOTE_PRELUDE, AGENT_STDIO, nodeFinder, buildRemoteExec, buildRemoteShellPrelude, acctFolderAssign, keeperRunTail } = require('../remote-shell');
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
+const { askFirst, actGoes, agentWay } = require('../server/hub-act-ask.js'), { SAYS } = require('../hub-act-policy.js'); // row B-0577: what the hub does on that machine by itself asks the machine's own list first
+const { refusedByName } = require('../device-acts.js');   // PURE
 const { locksOf, hasWriterSweep } = require('../resume-store'); // B-fb3d: where a harness's own locks name a conversation (a held terminal's look), and whether it declares a sweep
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
-const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, paysThere, runVerdict, terminalStands, endAskedOf, endUnheard, sweepUnrun, startedBy, pressed, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
+const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, paysThere, runVerdict, terminalStands, endAskedOf, endUnheard, sweepUnrun, toolsUnlaid, warnStart, startedBy, pressed, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
 
 // B-3972 unit (ii-c) (主开发 r11806 (B), r11876): THE THREE STARTS RIDE THE ONE BUILDER (src/remote-command.js). The terminal's line and
 // the chat keeper road's line are each a FIXED script run by sh, holding only the hub's own session id and its own priority prefix (from
@@ -120,6 +122,16 @@ function sshLadder(c) {
           // PATH. Returns pieces spliced into the ssh inner command. Node's
           // base64 is unwrapped (no newlines) so the blob is a single safe word.
           let presentOnce = null, credFilesOnce = null;   // r11890 S1: the tools and the account's files, statted ONCE a start
+          // ROW B-0577: WHAT A START LAYS THERE (the tools and their hook, an account's key or sign-in) IS ONE ASK OF THAT MACHINE'S HUB AUTOMATION LIST, before the first of it goes out,
+          // as over an agent's link (src/spawn/dial.js). A person's press goes as ever. → null, or the list's no, by its name; asked once a start, whoever asks first here. A start that goes into a
+          // run which stands there needs none of it, for that program keeps what it began with: where the list does not let it, nothing is laid, nobody is asked and nothing is missed (`quiet`)
+          let layAsk = null;
+          const layNo = () => (layAsk ||= (async () => {
+            const act = { op: 'run-cmd', by: startedBy(ws, data), says: spawnAccount && !(spawnAccount._hostSubReady && spawnAccount.remoteCreds) ? SAYS.toolsSignIn : SAYS.tools };
+            if (data.keeperSid && /^[\w-]+$/.test(data.keeperSid) && !actGoes(hosts, h.id, act, { consent: press })) return { quiet: true };
+            try { await askFirst(hosts, h.id, act, { consent: press }); return null; } catch (e) { return e; }
+          })());
+          let toolsNo = null, keeperLaid = false;   // the no that left this start without tools · its keeper was laid there now
           const remoteAgentSetup = async ({ dry = false } = {}) => {   // B-3972 (ii-c) dry: the text a LANDED ship makes, nothing sent, no state touched
             // Base PATH/nvm exports — the terminal branch relies on the prelude
             // alone to find node/claude on the host (chat branches re-export
@@ -173,6 +185,11 @@ function sshLadder(c) {
 
             if (present.length && dry) {   // (ii-c) the ship's own text, as if it landed (the longest the start can be), nothing sent
               if (integrationOn) tokenAssign = tokenAssignOf(`.tok-${id}`);   // the train's landed start carries no register (B-1bdf unit 2a: its own bounded call): the dry text neither
+            } else if (present.length && (toolsNo = await layNo())) {   // its list said no: nothing goes there, no hook is registered and no way back is opened; the conversation starts without them, and its window says so
+              if (needsClaudeLoginHelper) throw toolsNo;
+              if (!toolsNo.quiet) console.warn(`[remote] ${id}: its tools were not laid on its machine, whose Hub automation did not let them (${toolsNo.code})`);
+              if (integrationOn && !toolsNo.quiet) toolsUnlaid(session, h);
+              return { prelude, envPairs: [], tokenAssign: '', reverse: null };
             } else if (present.length) {
               try {
                 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-tok-'));
@@ -190,6 +207,7 @@ function sshLadder(c) {
                   if (integrationOn) { tokLaid = tokName; if (typeof laid === 'function') laid(takeBack); }   // from here the file may lie there, whatever the ship answers (and also where it did not answer in time)
                   await execFileAsync('ssh', [...hosts.sshArgs(h2, { multiplex: true }), '--', 'umask 077; mkdir -p "$HOME/.vibespace/bin" "$HOME/.vibespace/editor"; tar -x -C "$HOME/.vibespace/bin"; chmod +x "$HOME/.vibespace/bin"/vibespace-* "$HOME/.vibespace/bin/agent-browser" 2>/dev/null; [ -f "$HOME/.vibespace/bin/code" ] && { mv -f "$HOME/.vibespace/bin/code" "$HOME/.vibespace/editor/code"; chmod +x "$HOME/.vibespace/editor/code"; } || true'],
                     { env: hosts.sshEnv(), input: tar, timeout: 20000 });
+                  keeperLaid = present.includes('vibespace-remote-keeper');
                   // B-1bdf unit 2a (主开发 r9179) + its follow (r9243 (1)): THE REGISTER IN A CALL OF ITS OWN, WITH A BOUND OF ITS OWN, after the
                   // tools landed (the host Install's composition: REMOTE_PRELUDE, the POSIX node finder, the register), its CFG| and LOCALHOOKS
                   // lines KEPT: «What it may use» says the sign-in notice is on there only from them. A slow node or a slow home costs the
@@ -292,6 +310,7 @@ function sshLadder(c) {
             // keys are the SANCTIONED programmatic path — always shippable.
             if (spawnAccount.secret) {
               const kf = `$HOME/.vibespace/${spawnAccount.id}.key`; // id shape acct-/sub-<hex>, metachar-free
+              if (!dry) { const no = await layNo(); if (no) { if (no.quiet) return ''; throw no; } }   // row B-0577: without its key this start would run on whatever sign-in lies there
               if (!dry) await execFileAsync('ssh', [...hosts.sshArgs(h), '--', `umask 077; mkdir -p "$HOME/.vibespace"; cat > "${kf}"`],
                 { env: hosts.sshEnv(), input: spawnAccount.secret.value, timeout: 15000 });
               return `${spawnAccount.secret.var}="$(cat "${kf}")" `;
@@ -328,6 +347,7 @@ function sshLadder(c) {
             const files = credFilesOnce || (credFilesOnce = (rc.files || []).filter(f => { try { return fs.statSync(path.join(rc.srcDir, f)).isFile(); } catch { return false; } }));   // r11890 S1: once a start
             if (!files.length) throw new Error('account creds unreadable');
             if (dry) return acctFolderAssign(rc.envVar, `$HOME/.vibespace/${rc.dirName}`);   // (ii-c) the same text, nothing shipped
+            { const no = await layNo(); if (no) { if (no.quiet) return ''; throw no; } }   // row B-0577
             const other = await otherLoginThere(h, rc);
             if (other) throw Object.assign(new Error('another account’s sign-in is kept there'), { code: 'held_login_other', other });
             const tar = await execFileAsync('tar', ['-c', '-C', rc.srcDir, ...files], { timeout: 15000 });
@@ -384,6 +404,14 @@ function sshLadder(c) {
   const refuseHeld = (e) => ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h, account: spawnAccount, backend, other: e.other, ws })));   // B-9f45
   const refuseLate = (e, script, again, base, inner0) => { if (!e || e.code !== 'remote_command_too_long') throw e; sayTooLong(e.bytes, script, again, base, inner0); };
   const press = pressed(ws, data);
+  const unplaced = (e) => ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...(refusedByName(e) ? { code: e.code } : {}), message: 'Failed to place the account key on ' + h.name + ': ' + e.message }));
+  // row B-0577: THE SWEEP's two roads there. Its connect carries whose start it is; its ssh road, which no agent there judges, asks that machine's list itself, in the sweep's own name as over the
+  // link (src/writer-sweep.js: the signed agent bundles that file, so its caller hands it both). A no is thrown on, and the start goes on with the word that nobody could look
+  const sweepRoads = () => {
+    const by = startedBy(ws, data), asked = { op: 'run-cmd', by: /^human:/.test(by) ? by : 'system:writer-sweep', says: SAYS.sweep };
+    return [{ get: (x) => hosts.get(x), sshArgs: hosts.sshArgs?.bind(hosts), sshEnv: hosts.sshEnv?.bind(hosts), deviceBounded: (x, ms) => hosts.deviceBounded(x, ms, { by, consent: press }) },
+      async (...a) => { await askFirst(hosts, h.id, asked, { consent: press }); return execFileAsync(...a); }];
+  };
   // a start the look refuses is one line in the journal, with the run or the holder that stands there, as on a paired machine (src/spawn/dial.js); never the sentence, which names the machine
   const refusedBy = (card, sid) => { console.log(`[remote] the look refused the start of ${String(data.resumeId).slice(0, 8)}: ${card.code}${sid ? `, ${sid} stands there` : ''} — nothing is started or ended`); return { card }; };
   /** WHAT STANDS THERE OF THIS CONVERSATION, asked before anything is laid there, for a chat's start and a terminal's (B-a69b, 主开发 r16767 / r16770; r16834): one call to the machine. A run VibeSpace
@@ -401,7 +429,8 @@ function sshLadder(c) {
     if (!(data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId))) return false;   // asked here, whoever calls: a fork only reads its parent's conversation, so its parent is never swept (2.284.4)
     let sweepRefused = null;
     try {
-      const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, rc: RC, ...sweepOpts(h.id), press, by: startedBy(ws, data) });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
+      const [roads, bySsh] = sweepRoads();
+      const r = await sweepWriters(roads, h.id, data.resumeId, { shq, execFileAsync: bySsh, rc: RC, ...sweepOpts(h.id), press, by: startedBy(ws, data) });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
       if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
       sweepRefused = sweepBlock(r, h.name);
       // 主开发 r7941 (4): ADMITTED (the sweep refused nothing: a may-run pid read gone) — a kept may-run record of this conversation goes now
@@ -418,7 +447,7 @@ function sshLadder(c) {
       sweepRefused ||= endUnheard(data, h, e);
       if (!sweepRefused) {
         console.warn('[remote] pre-resume cleanup failed (continuing):', (e && (e.code || e.name)) || 'error');   // its code: a refusal's sentence holds the machine's name
-        session._resumeWarning = sweepUnrun(h, e);
+        warnStart(session, sweepUnrun(h, e));
       }
     }
     if (sweepRefused) { console.warn(`[remote] resume of ${data.resumeId} refused: ${sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return true; }
@@ -443,7 +472,7 @@ function sshLadder(c) {
             const ra = await remoteAgentSetup();
             let acctEnv = '';
             try { acctEnv = await remoteAccountEnv(h); }
-            catch (e) { if (e && e.code === 'held_login_other') { refuseHeld(e); return; } ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: 'Failed to place the account key on ' + h.name + ': ' + e.message })); return; }
+            catch (e) { if (e && e.code === 'held_login_other') refuseHeld(e); else unplaced(e); return; }
             if (ends && await sweepFirst()) return;   // the last thing before the start, as a chat's: an account that cannot be laid there refused it above, and nothing had ended
             // acctEnv rides as a SHELL PREFIX ASSIGNMENT before exec — the shell
             // setenvs it internally, so the VALUE never appears in any argv
@@ -496,7 +525,7 @@ function sshLadder(c) {
             const ra = await remoteAgentSetup();
             let acctEnv = '', heldBy = null;   // B-9f45: another account's sign-in is kept there — judged once it is known whether this START is an attach
             if (!data._wentInto) try { acctEnv = await remoteAccountEnv(h); }   // (a run that was met starts nothing: no sign-in is laid there for it, B-a69b)
-            catch (e) { if (e && e.code === 'held_login_other') heldBy = e; else { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: 'Failed to place the account key on ' + h.name + ': ' + e.message })); return; } }
+            catch (e) { if (e && e.code === 'held_login_other') heldBy = e; else { unplaced(e); return; } }
             // acctEnv = shell prefix assignment (see the terminal branch note)
             // 2.124.0: claude no longer hangs directly off the ssh pipe — it
             // runs DETACHED on the host under vibespace-remote-keeper (buffer
@@ -560,7 +589,9 @@ function sshLadder(c) {
             const agentdAttach = !!(agentdMode && keeperSid && data.keeperKind === 'agentd');
             if (agentdMode && (!keeperSid || agentdAttach)) {
               try {
-                await agentdRemote.ensureAgentdOnHost(h.id);
+                // row B-0577: laid and started as ever where a person pressed or that machine's list lets it; else the start goes to the agent that runs there, as it is
+                const version = require('../../package.json').version;
+                await agentWay(hosts, h.id, { by: startedBy(ws, data), consent: press, version, ensure: (x) => agentdRemote.ensureAgentdOnHost(x) });
                 // the child claude runs under `sh -lc` on the host so the
                 // existing shell-expanded prefixes (token file reads, $HOME
                 // account paths) keep their exact semantics
@@ -568,14 +599,13 @@ function sshLadder(c) {
                   cwd, shq, pre: ra.prelude, browser: spawnBrowserPre, tokenAssign: ra.tokenAssign, acctEnv,
                   parts: [...ra.envPairs.map(shq), ...spawnEnvPairs.map(shq), rcmd, ...rargs.map(shq)],
                 });
-                const remoteCmd = REMOTE_PRELUDE + 'exec node "$HOME/.vibespace/agentd/current/agentd.js" --stdio';
                 const cfg = {   // NO TOKEN (lane vault-e2e-password-fix-r2) — the attach asks the hub (`hub`) at every (re)start
                   sshBin: 'ssh',
                   sshArgs: hosts.sshArgs(h, { reverse: ra.reverse }),
-                  remoteCmd,
+                  remoteCmd: AGENT_STDIO,   // …for its whole life: whether a way in may start the agent is the hub's word at each of them (src/routes/vault.js link-token `reach`)
                   hub: { port: PORT },
                   sid: agentdAttach ? keeperSid : id,
-                  version: require('../../package.json').version,
+                  version,
                   // adopt (agentdAttach) sends NO spawn spec — the daemon
                   // attach-pipe-sessions the surviving claude from offset 0
                   ...(agentdAttach ? {} : { spawn: { ...withPriority({ cmd: 'sh', args: ['-lc', shellCmd] }, cPri && cPri.priority), cwd: os.homedir() } }),
@@ -592,8 +622,12 @@ function sshLadder(c) {
                 session._agentdSession = true;
                 session._cpuNice = agentdAttach ? null : (cPri ? cPri.fact : null);
                 session._agentdCfgFile = cfgFile;
+                if (press || /^human:/.test(startedBy(ws, data))) session._agentPressAt = Date.now();   // its attach may start that agent for this press; a later one is nobody's press (src/routes/vault.js link-token)
               } catch (e) {
                 if (e && e.code === 'vault_locked') { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, code: 'vault_locked', message: e.message })); return; }   // r2: locked mid-spawn — by name, never the keeper road
+                // row B-0577: that machine's list lets nobody lay or start its agent now. The older keeper carries the start where it lies there; else nothing starts, and that is said by its name
+                const no = refusedByName(e) ? e : toolsNo && !toolsNo.quiet ? toolsNo : null;
+                if (no && (agentdAttach || !(keeperLaid || (e && e.keeper)))) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, code: no.code, message: `Not started on ${h.name}: ${no.message}` })); return; }
                 console.warn('[device] remote provisioning failed — keeper fallback:', e.message);
                 agentdMode = false;
               }

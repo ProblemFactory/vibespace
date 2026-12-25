@@ -119,7 +119,7 @@ await section('§ 2 a paired machine', async () => {
   const still = await press(hm2, 'VS_OK\n', null);
   ok(still.agentOld === true && still.anew === 0, 'RED (a copy that asks its kept list alone): the updated agent is still called too old, at every press', still);
   // …and while that update is being put on it, its connection answers only when it is done, in minutes: the question has one bound, over the whole of it
-  const inUpdate = async (Mod, name) => { const m = managed(Mod, name); caps = ['discovery-claims']; await m.discoverSessions('h1', { ttlMs: 0 }); m.deviceBounded = async () => ({ connect: () => new Promise(() => { }) }); return Promise.race([m._startUntold('h1', 41, 40), new Promise((done) => setTimeout(done, 600, 'still waiting'))]); };
+  const inUpdate = async (Mod, name) => { const m = managed(Mod, name); caps = ['discovery-claims']; await m.discoverSessions('h1', { ttlMs: 0 }); m.deviceBounded = async () => ({ connect: () => new Promise(() => { }) }); return Promise.race([m._startUntold('h1', 41, { ms: 40 }), new Promise((done) => setTimeout(done, 600, 'still waiting'))]); };
   const unbound = M.load(HOSTS, anchored(read(HOSTS), 'await Promise.race([asked, new Promise((done) => setTimeout(done, ms).unref())])', 'await asked', 'no bound'), 'no-bound');
   const bound = await inUpdate(require(`../${HOSTS}`), 'hm-update'), waits = await inUpdate(unbound, 'hm-unbound');
   ok(bound === true, 'an agent whose update is still running: the press is answered, by what its list said', bound);

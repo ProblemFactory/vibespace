@@ -211,6 +211,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     const human = origin !== 'dispatch' && !handing;   // lane worker-dispatch: an agent's dispatch typing `/compact` is not the owner
     if (human) session._userInputAt = Date.now();   // the owner's own turn (§22 D2: the next-turn reports ride it as they ride any turn)
     else session._machineInputAt = Date.now();      // a machine turn: the next-turn group reports ride it under the echo guard's words
+    if (human && session._agentdSession && !session._dialDeviceId) session._agentPressAt = Date.now();   // row B-0577: …and a press for its own way to a machine reached by SSH, whose agent may have to be started for it
     const adapter = adapterRegistry.get(session.backend);
     if (!adapter) return { ok: false, code: 'send_failed', error: `no adapter for backend "${session.backend}"` };
     // A PERSON'S WORDS REACH A RUNNING TURN THE SAME WAY WHATEVER DOOR THEY CAME THROUGH: `steer` = the composer's own

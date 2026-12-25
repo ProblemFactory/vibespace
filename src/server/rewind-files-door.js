@@ -107,12 +107,12 @@ async function askCli(session, body, { timeoutMs = DRY_MS, id = null, onLate = n
 }
 
 /** each listed file's time, off the loop and bounded: {path: ms | null} (null = could not be read in its bound) */
-async function timesOf(session, files, { hosts = null, statMs = STAT_MS, judgeMs = JUDGE_MS, stat = null } = {}) {
+async function timesOf(session, files, { hosts = null, by = null, statMs = STAT_MS, judgeMs = JUDGE_MS, stat = null } = {}) {
   const list = (Array.isArray(files) ? files : []).slice(0, F.MAX_FILES), out = {};
   let one = stat;
   if (!one && session && session.host) {
     let dm = null;
-    try { dm = hosts && typeof hosts.deviceBounded === 'function' ? await hosts.deviceBounded(session.host, statMs) : null; } catch { dm = null; }
+    try { dm = hosts && typeof hosts.deviceBounded === 'function' ? await hosts.deviceBounded(session.host, statMs, { by }) : null; } catch { dm = null; }
     if (!dm || typeof dm.fsStat !== 'function') { for (const p of list) out[p] = null; return out; }
     one = async (p) => { const r = await dm.fsStat(p); const m = r && r.stat ? Number(r.stat.mtimeMs) : NaN; return Number.isFinite(m) && m > 0 ? m : null; };
   }
@@ -161,12 +161,12 @@ const skillsOf = (session) => { const n = session && session._normalizer, fr = n
 const drawnOk = (d) => !!d && Array.isArray(d.files) && d.files.every((x) => typeof x === 'string') && Array.isArray(d.judged) && d.judged.every((x) => !!x && typeof x.path === 'string' && typeof x.state === 'string');
 
 /** THE DRY RUN + THE JUDGE → {dry, judged} | {ok: false, reason, cls} */
-async function judgeOf(session, f, { hosts = null, stat = null, dryMs = DRY_MS } = {}) {
+async function judgeOf(session, f, { hosts = null, by = null, stat = null, dryMs = DRY_MS } = {}) {
   const ask = await askCli(session, F.filesRequestOf(f.msg.uuid, { dryRun: true }), { timeoutMs: dryMs });
   if (!ask.answer) { const why = ask.why || 'no-answer'; return { ok: false, reason: why, cls: F.FILES_REFUSALS[why] || REWIND_REFUSALS[why] || 'failed' }; }
   const dry = F.filesAnswerOf(ask.answer, { dryRun: true });
   if (!dry.ok || !dry.filesKnown || !dry.files.length) return { dry, judged: [] };
-  const mtimes = await timesOf(session, dry.files, { hosts, stat });
+  const mtimes = await timesOf(session, dry.files, { hosts, by, stat });
   const judged = F.changedAfterOf(dry.files, { mtimes, edits: F.editsFromMessages(f.messages, { targetId: f.msg.id, whole: wholeOf(session), cli: cliOf(session), skills: skillsOf(session) }) });   // r1307: the table read only for its program; r1332 (6): its own skills
   return { dry, judged };
 }
@@ -183,7 +183,7 @@ async function filesConfirmOf({ session, msgId, by, hosts = null, stat = null, d
   const out = outWhy(session, now); if (out) return { ok: false, reason: out, cls: REWIND_REFUSALS[out] };   // a rewind of either kind out
   // B-437e U1 (r5725): a message sent BEFORE the CLI started with file checkpoints — the conversation only, said by name, the CLI not asked
   const ff = FC.factsHeldOf(session); if (F.beforeSwitch(f.msg, ff)) return { ...plain, said: F.spansRestarts(ff) ? 'before-chain' : 'before-switch', from: F.filesFrom(ff) };   // U1b: the span is filesFrom's, never wider
-  const j = await judgeOf(session, f, { hosts, stat, dryMs });
+  const j = await judgeOf(session, f, { hosts, by, stat, dryMs });
   if (j.ok === false) return { ...plain, said: j.reason };   // the dry run did not answer: the conversation only, and why
   const choices = F.choicesOf({ checkpoints: true, dry: j.dry });
   if (choices.length === 1) return { ...plain, said: j.dry.ok ? (j.dry.filesKnown ? null : 'files-unknown') : j.dry.reason };
@@ -219,7 +219,7 @@ async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUu
   const release = () => { if (filesOutOf(session) === mark) setFilesOut(session, null); };
   try {
     const turn = Number(session._turnOpenedAt) || 0;   // read BEFORE the judge: a turn that begins and ends while it runs wrote files the judge may not have seen
-    const j = await judgeOf(session, f, { hosts, stat, dryMs });
+    const j = await judgeOf(session, f, { hosts, by, stat, dryMs });
     if (j.ok === false) return { ok: false, reason: j.reason, cls: j.cls };
     const closed = rewindClosed(session);   // the judge took its seconds: a link that went meanwhile refuses here, by its own name, before a copy is made
     if (closed) return { ok: false, reason: closed, cls: REWIND_REFUSALS[closed] || 'cannot' };

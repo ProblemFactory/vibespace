@@ -17,7 +17,7 @@ import { dialRowState, pairNameVerdict, pairNameShown, deviceIdOf, commandOsOf, 
  *  the one row state read where a surface would otherwise call it live. */
 const dialLinkRefused = (h) => { const r = dialRowState(h); return !!(r && /^(?:auth-fail|greeting-refused|key-refused)$/.test(r.state)); };
 import { dialAddressPicker, dialStateText, dialHistoryText, dialStateShort, generateConsequenceText } from './dial-address-picker.js'; // lane-pairing ①③: the address choice + the state's words
-import { openExitAccessDialog, exitSummaryText, exitGranted, lastRunText, agentUpgradeText, unitCureSteps } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
+import { openExitAccessDialog, exitSummaryText, exitGranted, lastRunText, agentUpgradeText, agentUpdateNow, unitCureSteps } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
 import { openExitRunsDialog } from './exit-runs-dialog.js'; // lane exit-see-whole: the machine's command list, ONE click from its row (the icon + the last-run line)
 import { UI_ICONS } from './icons.js';
 import { pushRowState, driveFateText, awayTerminalsText, terminalsEndText, askingText, unpairedText, remountToastText, remountRefusalText } from './mount-page-verdicts.js'; // B-1754's follow (r5954 (a)): a push row's state, PURE
@@ -1607,6 +1607,7 @@ export function installSidebarMounts(Sidebar) {
         // lane device-upgrade-stuck: the agent's failed update stays on the row until the device reports the version
         const up = agentUpgradeText(h);
         if (up) { const ul = document.createElement('div'); ul.className = 'mounts-path mounts-exit-line mounts-agent-stuck'; ul.textContent = up; row.appendChild(ul); }
+        { const now = agentUpdateNow(h, { cls: 'mounts-btn agent-update-door' }); if (now) { const nl = document.createElement('div'); nl.className = 'mounts-path mounts-exit-line'; nl.appendChild(now); row.appendChild(nl); } }   // row B-0577
         // B-43ba road (i) (r10421 (5)(a)): the unit's steps one press away, in the house fold (plain-words techFold, «Details»)
         { const cs = unitCureSteps(h); const more = cs ? techFold(cs.split('\n'), { summary: 'details', mono: true }) : null; if (more) row.appendChild(more); }
         if (h.dialHealth) row.appendChild(secondDialerLine(h.dialHealth)); // lane host-stale-dialer (B-6136)

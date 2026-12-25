@@ -3379,6 +3379,7 @@ export default {
   "this machine’s Hub automation did not let VibeSpace mount this folder by itself — press Remount now to mount it, or change that list (“Who can use it” on the machine’s row)": "这台机器的「Hub 自动化」没有让 VibeSpace 自行挂载这个文件夹——按“立即重挂”即可挂载，或更改那个列表（机器那一行的「谁能使用」）",
   "Couldn’t verify no other process is writing this conversation on {machine} — if it was still running there, the transcript may double-write. Watch for duplicated messages.": "没能确认 {machine} 上有没有别的程序正在写入这个对话——如果它还在那里运行，对话记录可能会被同时写入。请留意有没有重复的消息。",
   "Couldn’t verify no other process is writing this conversation on {machine} (its Hub automation did not let VibeSpace look: “Who can use it” on the machine’s row changes that) — if it was still running there, the transcript may double-write. Watch for duplicated messages.": "没能确认 {machine} 上有没有别的程序正在写入这个对话（它的「Hub 自动化」没有让 VibeSpace 查看，可以在机器那一行的「谁能使用」里更改）——如果它还在那里运行，对话记录可能会被同时写入。请留意有没有重复的消息。",
+  "This conversation has no VibeSpace tools on {machine}: its Hub automation did not let VibeSpace put them there (“Who can use it” on the machine’s row changes that).": "这个对话在 {machine} 上没有 VibeSpace 工具：它的「Hub 自动化」没有让 VibeSpace 把工具放上去（可以在机器那一行的「谁能使用」里更改）。", // row B-0577
   "this folder is not empty, so the machine’s folder cannot be mounted over it — move its files out, then press Remount now": "此文件夹不是空的，所以机器的文件夹不能挂载在它上面——把里面的文件移走，再按“立即重挂”",
   "Gmail needs an OAuth client — pick a preset or provide a custom client id/secret (there is no built-in fallback client for Gmail)": "Gmail 需要一个 OAuth 客户端——请选一个预设或提供自定义的 client id/secret（Gmail 没有内置的备用客户端）",
   "state mismatch — restart the flow": "state 不一致——请重新开始这个流程",
@@ -12943,14 +12944,21 @@ export default {
   "background job «{job}» of {who}": "{who} 的后台任务「{job}」", // B-36d1
   "{n} background job(s) using it now will lose it too": "正在使用它的 {n} 个后台任务也会失去它。", // B-36d1
   "The background jobs of {names} can use this too.": "{names} 的后台任务也能使用它。", // B-36d1
-  "What VibeSpace does on {machine} when no person clicked: its own upkeep, background jobs, and agents' tools other than the two lists above. Ask me each time = an urgent card in \"For you\" (one per kind, 60 s, then refused). Your own clicks never ask.": "没有人点击时 VibeSpace 在 {machine} 上做的事：它自己的维护、后台任务，以及上面两张名单之外的 agent 工具。「每次都问我」= 在「待你处理」里出一张紧急卡片（每类一张，60 秒后拒绝）。你自己的点击永远不问。", // lane hub-act-ask
-  "Not set — the default in Settings applies (Integration → Hub automation on paired machines).": "未设置——按设置里的默认（集成 → 已配对机器上的 Hub 自动化）。", // lane hub-act-ask
+  "What VibeSpace does on {machine} when no person clicked: its own upkeep, background jobs, and agents' tools other than the two lists above. Ask me each time = an agent’s tool asks you with an urgent card (60 s, then refused); VibeSpace’s own acts and background jobs leave one notice in \"For you\" per kind and are refused until you choose Always allow. Your own clicks never ask.": "没有人点击时 VibeSpace 在 {machine} 上做的事：它自己的维护、后台任务，以及上面两张名单之外的 agent 工具。「每次都问我」= agent 的工具用一张紧急卡片问你（60 秒后拒绝）；VibeSpace 自身的操作和后台任务每类在「待你处理」里留一条通知，在你选「一直允许」之前都会被拒绝。你自己的点击永远不问。", // lane hub-act-ask
+  "Not set — the default in Settings applies (Integration → Hub automation on paired and SSH machines).": "未设置——按设置里的默认（集成 → 已配对机器和 SSH 机器上的 Hub 自动化）。", // lane hub-act-ask
+  "This machine is reached by SSH: the shared folders of your Task Groups are still kept in step with it, and conversations there are still read.": "这台机器通过 SSH 连接：任务组的共享文件夹仍在同步，那里的对话也仍会被读取。", // row B-0577
+  "VibeSpace’s agent is not at work there: this machine’s Hub automation holds back installing and starting it. A chat you start there does it.": "VibeSpace 的代理没有在那里工作：这台机器的「Hub 自动化」没有放行安装和启动。你在那里开始一个对话时会一并做好。", // row B-0577
+  "VibeSpace’s agent there stays at an older version: this machine’s Hub automation holds its update back.": "那里的 VibeSpace 代理停在旧版本：这台机器的「Hub 自动化」没有放行更新。", // row B-0577
+  "Token usage there is not recorded: this machine’s Hub automation holds back reading it.": "那里的用量没有记录：这台机器的「Hub 自动化」没有放行读取。", // row B-0577
+  "Update it now": "现在更新", // row B-0577
+  "Its update is on the way.": "正在更新。", // row B-0577
+  "Stays on SSH: this machine’s Hub automation holds back the move to a link of its own.": "仍走 SSH：这台机器的「Hub 自动化」没有放行改用自己的连接。", // row B-0577
   "Not set — this cluster instance asks by default.": "未设置——集群实例默认每次都问。", // lane hub-act-ask
   "Not set — this local instance allows by default.": "未设置——本地实例默认允许。", // lane hub-act-ask
   "{n} act(s) wait for your answer in \"For you\"": "{n} 个动作在「待你处理」里等你回答", // lane hub-act-ask
   "Auto (a cluster instance asks, a local one does not)": "自动（集群实例每次都问，本地实例不问）", // lane hub-act-ask
-  "Hub automation on paired machines (default)": "已配对机器上的 Hub 自动化（默认）", // lane hub-act-ask
-  "What VibeSpace itself, its background jobs and agents' tools may do on a paired machine without your click (run a command, change files, use its keyboard, install an app, update its agent …), for every machine whose \"Who can use it\" dialog does not set Hub automation. Ask me each time = an urgent card in For you, one per machine and kind, refused after 60 s. Your own clicks never ask; vibespace-exit follows its own two lists.": "VibeSpace 自身、它的后台任务以及 agent 的工具在没有你点击时可以在已配对机器上做什么（运行命令、改文件、用它的键盘、安装应用、更新它的代理 …），适用于「谁能使用」对话框里没有设置「Hub 自动化」的每台机器。「每次都问我」= 在「待你处理」里出一张紧急卡片，每台机器每类一张，60 秒后拒绝。你自己的点击永远不问；vibespace-exit 按它自己的两张名单。", // lane hub-act-ask
+  "Hub automation on paired and SSH machines (default)": "已配对机器和 SSH 机器上的 Hub 自动化（默认）", // lane hub-act-ask
+  "What VibeSpace itself, its background jobs and agents' tools may do on a paired machine, or on one reached by SSH, without your click (run a command, change files, use its keyboard, install an app, install or update its agent …), for every machine whose \"Who can use it\" dialog does not set Hub automation. Ask me each time = an agent’s tool asks you with an urgent card and is refused after 60 s; VibeSpace’s own acts and background jobs leave one notice in For you per machine and kind and are refused until you choose Always allow. On a machine reached by SSH the shared folders are still kept in step and conversations are still read. Your own clicks never ask; vibespace-exit follows its own two lists.": "VibeSpace 自身、它的后台任务以及 agent 的工具在没有你点击时可以在已配对的机器或通过 SSH 连接的机器上做什么（运行命令、改文件、用它的键盘、安装应用、安装或更新它的代理 …），适用于「谁能使用」对话框里没有设置「Hub 自动化」的每台机器。「每次都问我」= agent 的工具用一张紧急卡片问你，60 秒后拒绝；VibeSpace 自身的操作和后台任务在「待你处理」里每台机器每类留一条通知，在你选「一直允许」之前都会被拒绝。通过 SSH 连接的机器上，共享文件夹仍在同步，对话仍会被读取。你自己的点击永远不问；vibespace-exit 按它自己的两张名单。", // lane hub-act-ask
   "HDR passthrough": "HDR 直通", // lane stream-hdr-passthrough
   "Show this machine’s HDR as it is — AV1 10-bit PQ at its own brightness (this screen is HDR and this browser decodes it in hardware)": "按机器的 HDR 原样显示——AV1 10 位 PQ，亮度与机器屏幕一致（这块屏是 HDR，且浏览器能硬解）", // lane stream-hdr-passthrough
   "HDR passthrough fell back: this browser cannot decode it": "HDR 直通已回退：浏览器无法解码", // lane stream-hdr-passthrough
@@ -14685,6 +14693,8 @@ export default {
   "A message that held only attachments did not reach the agent": "一条只有附件的消息没有送到 agent",
   "{n} answer(s) or command(s) did not reach the agent: it had ended": "有 {n} 个回答或指令没有送到 agent：它已经结束了",
   "The agent there was busy and more was sent to it than its machine keeps waiting. It still runs. What it did not take in comes back into the input box.": "那边的 agent 正忙，发给它的内容超出了那台机器能替它留着的量。它还在运行。它没有收下的内容会回到输入框。",
+  "This conversation is not reached: VibeSpace’s agent does not run on that machine now, and the machine’s Hub automation does not let VibeSpace start it by itself. A message you send here starts it.": "现在连不到这个对话：那台机器上的 VibeSpace 代理没有在运行，而那台机器的「Hub 自动化」不让 VibeSpace 自己启动它。你在这里发一条消息就会启动它。", // row B-0577
+  "not reached · Hub automation": "未连接 · Hub 自动化未放行", // row B-0577
   "The agent there no longer takes what is sent to it. It still runs, and what it says still arrives here. To go on, end the conversation and resume it.": "那边的 agent 不再接收发给它的内容。它还在运行，它说的话仍会到这里。要继续，请结束这个对话再恢复它。",
   ", {n} had already started and was stopped — put back too": "，{n} 条已开始运行、被停止，也放回了",
   "{k} attached image(s) were not put back — attach them again": "{k} 张附带的图片没有放回 — 请重新附加",
@@ -15539,6 +15549,15 @@ export default {
   // lane ledger-dedup-law (B-7f9e): the standing hub-act item, the growth alarm, the stranger in the memory notice
   "Usage of {machine} is not being recorded — its Hub automation asks first": "{machine} 的用量没有被记录——它的 Hub 自动化要求先询问",
   "The device agent on {machine} waits for an update — its Hub automation asks first": "{machine} 上的设备代理在等待更新——它的 Hub 自动化要求先询问",
+  "The device agent on {machine} waits to be installed, started or updated — its Hub automation asks first": "{machine} 上的设备代理在等待安装、启动或更新——它的 Hub 自动化要求先询问", // row B-0577
+  "start its device agent": "启动那里的设备代理", // row B-0577
+  "install its device agent and start it": "安装并启动那里的设备代理", // row B-0577
+  "install its device agent as a service that dials in by itself": "把设备代理装成会自动连回的服务", // row B-0577
+  "lay the tools of VibeSpace there for a conversation that starts": "为一个开始的对话放置 VibeSpace 的工具", // row B-0577
+  "lay the tools of VibeSpace and an account’s sign-in there for a conversation that starts": "为一个开始的对话放置 VibeSpace 的工具和账号的登录", // row B-0577
+  "look for another program that still writes a conversation there, and end it": "查找仍在写入某个对话的另一个程序，并结束它", // row B-0577
+  "give an account’s folder there the name of the account it is merged into": "把一个账号的文件夹改成它并入的账号的名字", // row B-0577
+  "{machine} stays on SSH: VibeSpace wants to give it a link of its own, and its Hub automation asks first": "{machine} 仍走 SSH：VibeSpace 想给它一条自己的连接，它的 Hub 自动化要求先询问", // row B-0577
   "The shared folders of Task Groups do not reach {machine} — its Hub automation asks first": "任务组的共享文件夹没有到达 {machine}——它的 Hub 自动化要求先询问",
   "The shared folder of {group} does not reach {machine}": "「{group}」的共享文件夹没有到达 {machine}",
   "{machine} lets VibeSpace do nothing there by itself, so the files of this Task Group are not copied there: a conversation of the group on that machine finds none, or an old copy.": "{machine} 不让 VibeSpace 自己在上面做任何事，所以这个任务组的文件没有复制过去：任务组在那台机器上的会话找不到这些文件，或者只有旧的一份。",
@@ -18128,6 +18147,7 @@ export default {
   "Tried at the reset; the account is still limited. Next try at {t}, the time its limit states.": "已在重置时尝试；该账号仍受限。下次尝试在 {t}，即其上限所写的时间。",   // r5879 (bl-windows): the refused try of an account that cannot bill — its chip
   "VibeSpace reads these rows as ONE account: their sign-ins say so, so they share one usage reading.": "VibeSpace 把这些行看作同一个账号：它们的登录这样表明，所以共用一份用量读数。",   // lane bl-accounts B-87fd identity (d): the rows one account holds
   "· the same account as {names}": "· 与 {names} 是同一个账号",   // lane bl-accounts B-87fd identity (d)
+  "· the same account as {names}, in two rows: {host}’s Hub automation did not let VibeSpace join them": "· 与 {names} 是同一个账号，却占两行：{host} 的「Hub 自动化」没有让 VibeSpace 合并它们",   // row B-0577
   "Its process record is torn: Stop it to end that run": "它的进程记录已损坏：停止它来结束那次运行",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card
   "Its process record is torn: VibeSpace cannot tell whether that run still runs — Stop it to end that run": "它的进程记录已损坏：VibeSpace 无法判断那次运行是否还在继续——停止它来结束那次运行",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card (plain words: no flag, no file name — the event says them)
   "Pool \"{pool}\": conversation \"{title}\" was restarted on {target} — what it had running goes on there": "池「{pool}」：对话「{title}」已在 {target} 上重启 — 它原来在跑的内容在那里继续",   // lane bl-accounts B-87fd: the server-side restart's own line (r5804)

@@ -75,8 +75,10 @@ function kindOf(e, words = '') {
  * @param {string} o.remoteDir   <remoteHome>/.vibespace/ctx/<groupId>
  * @param {function} [o.onSkip]  (rel, why:'size'|'count', size) — REQUIRED honesty channel
  * @param {number} [o.connectMs]
+ * @param {boolean} [o.consent]  the machine's Hub automation list is not asked: a machine reached by SSH, whose shared folders are kept in step whatever
+ *                               the list says (decided, row B-0577; the dialog where the list is picked says so)
  */
-async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip = () => { }, connectMs = 15000 }) {
+async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip = () => { }, connectMs = 15000, consent = false }) {
   const local = group.contextDir.replace(/\/+$/, '');
   const blockedMp = DOOR.blocked(local);   // B-afc4: a context folder on a storage that is not answering — never walked
   if (blockedMp) throw DOOR.refusal(blockedMp);
@@ -84,14 +86,14 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
   const offline = (e) => { const kind = kindOf(e); return Object.assign(new Error('device offline'), { code: 'device_offline', ...(kind === 'other' ? {} : { copyKind: kind }) }); };
   let dm; try { dm = await hosts.deviceBounded(hostId, connectMs); } catch (e) { throw e && e.code ? e : offline(e); }
   if (!dm) throw offline(null);
-  const BY = 'system:ctx-sync'; // lane device-act-audit: the Task Group context folder's two-way sync
+  const BY = 'system:ctx-sync', LET = consent ? { consent: true } : {}; // lane device-act-audit: the Task Group context folder's two-way sync
   const inv = await dm.runCmd('sh', ['-c',
     // 主开发 r6759 (the stat forms): each form asked ON ITS OWN and only digits taken (0 when neither gives them, as before) — on GNU `-f`
     // is the FILE SYSTEM's form: a `-c` that failed put its text in the time's column
     `vsmt(){ vs_v=$(stat -c %Y -- "$1" 2>/dev/null); case $vs_v in ""|*[!0-9]*) vs_v=$(stat -f %m -- "$1" 2>/dev/null) ;; esac; case $vs_v in ""|*[!0-9]*) vs_v=0 ;; esac; printf '%s' "$vs_v"; }; ` +
     `mkdir -p ${shq(remoteDir)}; cd ${shq(remoteDir)} && find . -type f ! -path './.vibespace/*' 2>/dev/null | while IFS= read -r f; do ` +
     `printf '%s\\t%s\\t%s\\n' "$(vsmt "$f")" ` +
-    `"$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f" 2>/dev/null) | cut -d' ' -f1)" "$f"; done`], { timeoutMs: 25000, by: BY });
+    `"$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f" 2>/dev/null) | cut -d' ' -f1)" "$f"; done`], { timeoutMs: 25000, by: BY, ...LET });
   const remote = new Map(); // rel → {mt, sha}
   for (const line of String(inv?.stdout || '').split('\n')) {
     const parts = line.split('\t');
@@ -134,16 +136,16 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
     if (rm && rm.sha === f.sha) continue;      // identical — nothing to move either way
     if (rm && rm.mt > f.mt + 1) continue;      // remote strictly newer — the pull pass owns it
     const dir = path.posix.dirname(`${remoteDir}/${f.r}`);
-    if (dir !== remoteDir && !mkdirs.has(dir)) { try { await dm.fsMkdir(dir, { by: BY }); } catch { } mkdirs.add(dir); }
+    if (dir !== remoteDir && !mkdirs.has(dir)) { try { await dm.fsMkdir(dir, { by: BY, ...LET }); } catch { } mkdirs.add(dir); }
     try {
       const buf = await fsp.readFile(f.p);
       if (buf.length > LINE_FILE_MAX && typeof dm.fsWriteStream === 'function') {
         let streamed = false;
-        try { await dm.fsWriteStream(`${remoteDir}/${f.r}`, { source: require('stream').Readable.from([buf]), size: buf.length, overwrite: true, by: BY }); streamed = true; }
+        try { await dm.fsWriteStream(`${remoteDir}/${f.r}`, { source: require('stream').Readable.from([buf]), size: buf.length, overwrite: true, by: BY, ...LET }); streamed = true; }
         catch (e) { if (!e || e.code !== 'host_needs_daemon') throw e; }   // no stream on that agent: the one line below; any other refusal skips it, as before
         if (streamed) { pushed++; continue; }
       }
-      await dm.fsWrite(`${remoteDir}/${f.r}`, buf, { by: BY }); pushed++;
+      await dm.fsWrite(`${remoteDir}/${f.r}`, buf, { by: BY, ...LET }); pushed++;
     } catch (e) { lost('ctx_sync_push_failed', e); }
   }
   for (const [rel, rm] of remote) {
@@ -247,7 +249,7 @@ async function syncGroupCtxOverRsync({ hosts, host, group, remoteDir }) {
  *  ssh degrades to rsync, dial/others surface the device error. */
 async function syncGroupCtx({ hosts, host, group, remoteDir, onSkip }) {
   try {
-    return await syncGroupCtxOverDevice({ hosts, hostId: host.id, group, remoteDir, onSkip });
+    return await syncGroupCtxOverDevice({ hosts, hostId: host.id, group, remoteDir, onSkip, consent: host.transport !== 'dial' });
   } catch (e) {
     if (host.transport === 'dial') throw e;
     return await syncGroupCtxOverRsync({ hosts, host, group, remoteDir });

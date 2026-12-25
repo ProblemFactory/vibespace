@@ -164,6 +164,8 @@ class RemoteFs {
     let dial = false;
     try { dial = this.hosts.get(id)?.transport === 'dial'; } catch { }
     if (!dial && !this.hosts.dataPlaneOn?.()) return null;
+    // row B-0577: in nobody's name. A page asks for files by itself too (a window its layout opened again, a picture in a chat), so no request says that somebody pressed; where that
+    // machine's list lets the hub lay no agent there, what was asked goes by ssh, as ever without one
     try { return await this.hosts.deviceBounded(id, 5000); } catch { return null; }
   }
   async _devHome(id, dm) {

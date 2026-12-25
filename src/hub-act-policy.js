@@ -2,7 +2,7 @@
 /**
  * PURE (imports nothing; CJS — the hub's asker, its routes, src/exit-reach.js and the browser bundle share one copy) — ON A
  * CLUSTER INSTANCE, A HUB ACT NOBODY CLICKED ASKS THE OWNER FIRST (lane hub-act-ask, design q-042 §3 D4 the asking half, owner
- * decision ② 2026-10-19).
+ * decision ② 2026-10-19). A machine reached by SSH is under the same law (row B-0577), with two exceptions: scripts/ssh-starts-census.mjs.
  *
  * Lane device-act-audit made every hub act on a paired machine name WHO asked (`by` — human / agent / job / system) at the ONE
  * send point (src/agentd/client.js), and audited it on both ends. This module decides, per act, whether it may go:
@@ -155,6 +155,9 @@ function cardOf({ by, name = null, machine = '', kind = 'run', summary = '' } = 
 const STANDING_TITLE = Object.freeze({
   usage: i18nKey('Usage of {machine} is not being recorded — its Hub automation asks first'),
   upgrade: i18nKey('The device agent on {machine} waits for an update — its Hub automation asks first'),
+  // row B-0577, a machine reached by SSH: the hub lays that machine's agent, starts it and updates it, and one subject asks for all three; and the move to a link of its own
+  agent: i18nKey('The device agent on {machine} waits to be installed, started or updated — its Hub automation asks first'),
+  move: i18nKey('{machine} stays on SSH: VibeSpace wants to give it a link of its own, and its Hub automation asks first'),
   // B-fb3d (主开发 r15471): the hub asks before it can look, so the words are «may»: a program that ended meanwhile, or on a machine that held none, reads the same
   left: i18nKey("A program from a closed terminal may still be running on {machine}. VibeSpace wants to end it; this machine's Hub automation asks first."),
   // row B-907c: the copy of a Task Group's folder to a machine
@@ -166,6 +169,20 @@ const STANDING_TITLE = Object.freeze({
 const BY_LEFT = 'system:terminal-end';
 /** WHO copies a Task Group's shared folder to a machine (src/ctx-sync.js, its 60 s timer; row B-907c) */
 const BY_FOLDER = 'system:ctx-sync';
+/** WHO keeps a machine's device agent (src/agentd/client.js BY_UPGRADE, the same word: test-hub-act-ask holds the two equal), and WHO moves a machine reached by SSH to a link of its own (server.js) */
+const BY_AGENT = 'system:device-upgrade', BY_MOVE = 'system:graduate';
+/** WHO reads a machine's usage records (src/hosts.js harvestUsage's own default) */
+const BY_USAGE = 'system:usage-harvest';
+/** WHAT AN ACT BY SSH IS CALLED on its notice and in that machine's Activity (row B-0577; src/server/hub-act-ask.js askFirst `says`), where its command would say little */
+const SAYS = Object.freeze({
+  startAgent: i18nKey('start its device agent'),
+  layAgent: i18nKey('install its device agent and start it'),
+  move: i18nKey('install its device agent as a service that dials in by itself'),
+  tools: i18nKey('lay the tools of VibeSpace there for a conversation that starts'),
+  toolsSignIn: i18nKey('lay the tools of VibeSpace and an account’s sign-in there for a conversation that starts'),
+  sweep: i18nKey('look for another program that still writes a conversation there, and end it'),
+  folder: i18nKey('give an account’s folder there the name of the account it is merged into'),
+});
 const STANDING_DETAIL_WHO = i18nKey('Asked by {by} — its last act: {summary}. Refused {count} time(s), the last at {last}. Nothing waits on it — each later act is refused at once and counted here, never a new card.');
 // B-fb3d: that program's end WAITS where it was refused (src/server/dial-holds.js), and is asked again as soon as the machine's list changes
 const STANDING_DETAIL_LEFT = i18nKey("Asked by {by} — its last act: {summary}. Refused {count} time(s), the last at {last}. The program's end waits for your answer — each later act is refused at once and counted here, never a new card.");
@@ -177,12 +194,13 @@ const STANDING_DETAIL_HOW = i18nKey('To let {by} act on {machine}, set its Hub a
 // service setting first, and its Allow covers the read, the cure and the push (src/agentd/client.js _askUpgrade)
 const STANDING_DETAIL_CURE = i18nKey("Before it updates, the hub checks and fixes the agent's service setting so that the update does not end the machine's conversations.");
 /** Which consequence a standing subject names: VibeSpace's usage harvest ⇒ `usage`; a device-agent update ⇒ `upgrade`; the end of a closed
- *  terminal's program ⇒ `left`; the copy of a Task Group's folder ⇒ `folder`. */
-const CONSEQUENCES = Object.freeze(['usage', 'upgrade', 'left', 'folder', 'other']);
-const consequenceOf = (by, kind) => (String(by || '').startsWith('system:usage-harvest') ? 'usage' : kind === 'upgrade' ? 'upgrade' : by === BY_LEFT && kind === 'run' ? 'left' : by === BY_FOLDER && kind === 'run' ? 'folder' : 'other');
+ *  terminal's program ⇒ `left`; the copy of a Task Group's folder ⇒ `folder`. On a machine reached by SSH (`ssh`) the hub lays and starts the agent too ⇒ `agent`; its move to
+ *  a link of its own ⇒ `move`. */
+const CONSEQUENCES = Object.freeze(['usage', 'upgrade', 'left', 'folder', 'agent', 'move', 'other']);
+const consequenceOf = (by, kind, { ssh = false } = {}) => (String(by || '').startsWith(BY_USAGE) ? 'usage' : by === BY_MOVE ? 'move' : kind === 'upgrade' ? (ssh ? 'agent' : 'upgrade') : by === BY_LEFT && kind === 'run' ? 'left' : by === BY_FOLDER && kind === 'run' ? 'folder' : 'other');
 /** THE STANDING ITEM's words → {text, detail, i18n}. `count` = refusals so far, `lastAt` = the last one (ms); `left` = its last act ends a program a
  *  closed terminal left ({ name: that terminal's, where the hub knows it }): that end WAITS, whoever asked for it (an automation's Terminate too). */
-function standingOf({ by, machine = '', kind = 'run', count = 1, lastAt = 0, consequence = null, summary = '', cure = false, left = null } = {}) {
+function standingOf({ by, machine = '', kind = 'run', count = 1, lastAt = 0, consequence = null, summary = '', says = '', cure = false, left = null } = {}) {
   const k = KINDS.includes(kind) ? kind : 'run';
   const c = CONSEQUENCES.includes(consequence) ? consequence : consequenceOf(by, k);
   const p = { machine: fold(machine, 80) || 'a machine', who: whoOf(by), by: byKindOf(by) ? String(by).slice(0, 120) : 'nobody named', summary: fold(summary, 240) || k, count: Math.max(1, Math.floor(Number(count) || 1)), last: hhmm(lastAt) };
@@ -190,16 +208,16 @@ function standingOf({ by, machine = '', kind = 'run', count = 1, lastAt = 0, con
   return {
     consequence: c,
     text: fill(title, p),
-    detail: [...(called ? [fill(STANDING_DETAIL_LEFT_NAME, { name: called })] : []), fill(whoLine, p), ...(cure && c === 'upgrade' ? [STANDING_DETAIL_CURE] : []), fill(STANDING_DETAIL_HOW, p)].join('\n'),
-    i18n: { text: { key: title, params: { machine: p.machine, who: p.who } }, detail: [...(called ? [{ key: STANDING_DETAIL_LEFT_NAME, params: { name: called } }] : []), { key: whoLine, params: { by: p.by, summary: p.summary, count: p.count, last: p.last } }, ...(cure && c === 'upgrade' ? [{ key: STANDING_DETAIL_CURE, params: {} }] : []), { key: STANDING_DETAIL_HOW, params: { machine: p.machine, by: p.by } }] },
+    detail: [...(called ? [fill(STANDING_DETAIL_LEFT_NAME, { name: called })] : []), fill(whoLine, p), ...(cure && (c === 'upgrade' || c === 'agent') ? [STANDING_DETAIL_CURE] : []), fill(STANDING_DETAIL_HOW, p)].join('\n'),
+    i18n: { text: { key: title, params: { machine: p.machine, who: p.who } }, detail: [...(called ? [{ key: STANDING_DETAIL_LEFT_NAME, params: { name: called } }] : []), { key: whoLine, params: { by: p.by, summary: says ? { key: says } : p.summary, count: p.count, last: p.last } }, ...(cure && (c === 'upgrade' || c === 'agent') ? [{ key: STANDING_DETAIL_CURE, params: {} }] : []), { key: STANDING_DETAIL_HOW, params: { machine: p.machine, by: p.by } }] },
   };
 }
 const hhmm = (t) => { const d = new Date(Number(t) || 0); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`; };
 /** The refusal's sentence — what the agent's CLI, the route and the journal say (exit-proxy's grammar: what, that nothing
  *  was done, the way on — and never "retry"). */
-function refusalText(code, { machine = '', kind = 'run', reason = '', until = null, error = '' } = {}) {
+function refusalText(code, { machine = '', kind = 'run', reason = '', until = null, error = '', ssh = false } = {}) {
   const M = `"${fold(machine, 60) || 'the machine'}"`;
-  const what = KIND_WORDS[KINDS.includes(kind) ? kind : 'run'];
+  const what = ssh && kind === 'upgrade' ? 'install, start or update its device agent' : KIND_WORDS[KINDS.includes(kind) ? kind : 'run'];
   switch (code) {
     case 'hub_act_denied':
       if (reason === 'nobody') return `${M} does not let VibeSpace's automation ${what} there (its Hub automation list is Never) — nothing was done; do not retry: ${WAY_OUT}`;
@@ -217,6 +235,6 @@ function refusalText(code, { machine = '', kind = 'run', reason = '', until = nu
 
 module.exports = {
   KINDS, POLICIES, SETTING_KEY, SETTING_VALUES, INSTANCE_KINDS, ASK_TTL_MS, QUIET_MS, ANSWERS, REFUSALS, KIND_OF, KIND_WORDS, TITLE, DETAIL_WHAT, DETAIL_HOW, WAY_OUT,
-  STANDING_TITLE, STANDING_DETAIL_WHO, STANDING_DETAIL_HOW, STANDING_DETAIL_LEFT, STANDING_DETAIL_LEFT_NAME, BY_LEFT,
+  STANDING_TITLE, STANDING_DETAIL_WHO, STANDING_DETAIL_HOW, STANDING_DETAIL_LEFT, STANDING_DETAIL_LEFT_NAME, BY_LEFT, BY_FOLDER, BY_AGENT, BY_MOVE, BY_USAGE, SAYS,
   kindOf, dedupKey, subjectKey, byKindOf, instanceKindOf, policyOf, askVerdict, answerVerdict, whoOf, cardOf, refusalText, standingOf, consequenceOf, background,
 };

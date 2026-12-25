@@ -411,7 +411,10 @@ app.get('/api/hosts/:id/accounts-status', async (req, res) => {
             // survivor = the OLDER record; rename the newer's host dir first
             const survivor = (dup.createdAt || 0) <= (rec.createdAt || 0) ? dup : rec;
             const gone = survivor === dup ? rec : dup;
-            if ((r.hostSubs || []).includes(gone.id) && await hosts.renameHostSubDir(req.params.id, gone.id, survivor.id)) {
+            let moved = false;
+            try { moved = (r.hostSubs || []).includes(gone.id) && await hosts.renameHostSubDir(req.params.id, gone.id, survivor.id); }
+            catch (e) { if (refusedByName(e)) (r.foldHeld ||= []).push([gone.id, survivor.id]); throw e; }   // row B-0577: that machine's list did not let the hub move the folder: both rows stay, and each says why (src/lib/manage-agents.js)
+            if (moved) {
               const i = r.hostSubs.indexOf(gone.id);
               if (i >= 0) r.hostSubs.splice(i, 1, survivor.id);
             }

@@ -477,6 +477,7 @@ require('../routes/vault.js').registerVaultRoutes(app, { vault, activeSessions, 
   jobSecrets: vaultJobSecrets,   // B-ef1b: the retired job-secrets notice's buttons (a person's door)
   jobAsks: vaultJob,   // lane vault-job-approval: a Background job's approval card's answer and its ✕ (a person's doors)
   linkTokenFor: (hostKey, who) => hostTokens.tokenFor(hostKey, who),
+  agentGoesFor: (hostKey, s) => require('./hub-act-ask.js').agentGoes(hosts, hostKey, { consent: Date.now() - (Number(s._agentPressAt) || 0) < 120e3 }),   // row B-0577: a press for this conversation, its start or a message, counts for two minutes of tries
   // lane lg-remote-hardening (D3 half b): the attach child's hub signature — laws 1 + 2 in host-tokens.js signForMachine
   linkSignFor: (hostKey, devPub, nonceD) => { const h = vaultHostOf(hostKey); const r = hostTokens.signForMachine(h, devPub, nonceD); try { if (h && hosts.noteDeviceKey(h.id, 'hub-pinned', {})) bcastAll({ type: 'hosts-updated' }); } catch { } return r; }, // this signature is what pins the hub on that device (law 3: recorded at once)
   hubPubFor: () => hostTokens.identity().publicKey,
@@ -930,6 +931,7 @@ async function graduateHostToDial(h, { serverUrl, viaRelay, by = 'system:graduat
     const LEFT_AS_IS = 20;
     if (!inst.ok && inst.code !== LEFT_AS_IS) { rollBack(); throw new Error('installer failed on the host — rolled back: ' + (inst.err || inst.out).slice(-600)); }
     attempt.finish(); // the attempt ends here: no later rollback of it
+    require('./hub-act-ask.js').moved(hosts, h.id);   // row B-0577: whoever moved it, neither its move nor its agent is asked for by ssh any more
     if (inst.code === LEFT_AS_IS) { bcastAll({ type: 'hosts-updated' }); const at = inst.out.lastIndexOf('→'); throw Object.assign(new Error('the pairing is written on the machine, but it kept its running agent — ' + (at >= 0 ? inst.out.slice(at + 1) : inst.out).trim().slice(-1200)), { code: 'agent-left' }); }   // thrown, never «success»: the button's dialog and the automatic road's notice both carry these words
     // wait for the dial-in (installer verifies the daemon started; the dial
     // itself can lag a few seconds)

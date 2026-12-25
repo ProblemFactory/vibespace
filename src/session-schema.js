@@ -338,6 +338,7 @@ const SESSION_FIELDS = {
   _remotePort:         { owner: 'ws',     persisted: null,      note: 'reverse-tunnel port for VIBESPACE_API' },
   _noticeThere:        { owner: 'ws',     persisted: null,      note: 'B-1bdf unit 2a: a paired machine\'s register receipt for the sign-in notice {on, why} (src/server/sign-in-notice.js landedOf) — set at each start by the dial / ssh road; none = not known' },
   _agentdSession:      { owner: 'ws',     persisted: 'meta',    note: 'daemon pipe-session marker (R6/M2)' },
+  _agentPressAt:       { owner: 'ws',     persisted: null,      note: 'row B-0577: when a person last pressed for this conversation over ssh (its start, a message), so that its next ways in may start the device agent there (src/routes/vault.js link-token)' },
   _agentdCfgFile:      { owner: 'ws',     persisted: null,      note: 'attach-cli cfg file path (cleanup)' },
   _dialDeviceId:       { owner: 'dial',   persisted: 'meta',    note: 'owning dial device id' },
   _dialReversePort:    { owner: 'dial',   persisted: null,      note: 'device-side reverse forward port' },

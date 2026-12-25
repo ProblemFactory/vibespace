@@ -167,7 +167,7 @@ async function roadOf(session, conv, { hosts = null, by = null, dataRoot = DATA_
   if (typeof conv !== 'string' || !CONV_RE.test(conv) || conv === '.' || conv === '..') return { ok: false, why: 'unreadable' };
   if (!session || !session.host) return hubRoad(conv, { dataRoot, call });
   let agent = dm;
-  try { if (!agent) agent = hosts && typeof hosts.deviceBounded === 'function' ? await hosts.deviceBounded(session.host, 2000) : null; } catch { agent = null; }
+  try { if (!agent) agent = hosts && typeof hosts.deviceBounded === 'function' ? await hosts.deviceBounded(session.host, 2000, { by }) : null; } catch { agent = null; }
   if (!agent || typeof agent.fsStat !== 'function') return { ok: false, why: 'unreadable' };
   try { return await pairedRoad(conv, agent, { by, host: session.host, callMs, allMs }); }
   catch (e) { return { ok: false, why: /fs-portable|host_needs_daemon/.test(nameOf(e)) ? 'agent-too-old' : notAllowed(e) ? 'files-not-allowed' : timedOut(e) ? 'no-time' : 'unreadable' }; }

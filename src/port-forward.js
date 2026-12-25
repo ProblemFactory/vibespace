@@ -208,7 +208,7 @@ class PortForwardManager {
    *  the device link — the same tcpForward primitive the forwards pipe over. A connection to ANOTHER address of that machine's network is an
    *  act there: `by` = who looks (row B-1bcc: the person who made or published the forward just now; none: the hub by itself, at a start, a link, a heal). */
   async _remoteSocket(hostId, port, targetHost, by) {
-    const dm = await this.hosts.deviceBounded(hostId);
+    const dm = await this.hosts.deviceBounded(hostId, undefined, { by });
     const h = await dm.tcpForward(port, targetHost || undefined, { by: by || BY_FORWARD });
     const { Duplex } = require('stream');
     const d = new Duplex({
@@ -443,7 +443,7 @@ class PortForwardManager {
       await this._enrichDocker(ports, (cmd) => starter.run('sh', ['-c', cmd], { timeoutMs: 6000, maxBuffer: 1024 * 1024, capture: true, envAdd: dockerEnv() }).then((r) => String(r.stdout || '')));
     }
     else {
-      const dm = await this.hosts.deviceBounded(hostId);
+      const dm = await this.hosts.deviceBounded(hostId, undefined, { by });
       // Linux: `ss -tlnH`; macOS/BSD: `lsof`. Try ss first, fall back to lsof.
       // -H (no header) is GNU-ss only, so parse defensively either way.
       let out = '';
@@ -675,7 +675,7 @@ class PortForwardManager {
     if (isLan && by && rec.by !== by) { rec.by = by; this._persist({ now }); }
     // S-ports: the listener opens at once (the process's own, never on disk — the window of two starts stays the device's answer, as
     // before); the answer — a refusal too — comes after the landing; a press that wrote nothing waits for what is owed (a second page's)
-    try { await this._start(rec); } finally { if (now) await this._landing(now); }
+    try { await this._start(rec, by); } finally { if (now) await this._landing(now); }
     this._probeForward(rec, by);
     this._emit();
     const out = this.list().find((r) => r.id === rec.id);
@@ -692,7 +692,9 @@ class PortForwardManager {
       .catch(() => {});
   }
 
-  async _start(rec) {
+  /** `by` = whose press starts it now (row B-0577: a machine reached by SSH may have to be given its agent for that); at a start of the hub, a link, a heal: nobody. The person a
+   *  forward is kept with (`rec.by`) is whose act each connection THROUGH it is there, and no word that somebody presses now */
+  async _start(rec, by) {
     if (this._live.has(rec.id)) return this._live.get(rec.id).rec;
     const lanTarget = (rec.targetHost && rec.targetHost !== '127.0.0.1' && rec.targetHost !== 'localhost') ? rec.targetHost : null;
     if (rec.hostId === LOCAL_ID && !lanTarget) {
@@ -726,7 +728,7 @@ class PortForwardManager {
         up.on('error', (e) => { over(); reject(e); });
       });
     } else {
-      await this.hosts.deviceBounded(rec.hostId, 8000); // remote: fail loud so the UI can say "device offline"
+      await this.hosts.deviceBounded(rec.hostId, 8000, { by }); // remote: fail loud so the UI can say "device offline"
       // resolve the device PER CONNECTION, never capture it: a dial re-dial
       // stop()s the old DeviceManager (review finding, high). Steady-state
       // hosts.device() returns the cached live dm, so this costs nothing.
@@ -813,7 +815,7 @@ class PortForwardManager {
       rec.publicSub = String(sub);
     }
     const l = this._live.get(id);
-    if (!l?.rec?.localPort) await this._start(rec); // ensure a local port exists
+    if (!l?.rec?.localPort) await this._start(rec, by); // ensure a local port exists
     const localPort = this._live.get(id)?.rec?.localPort;
     if (!localPort) throw new Error('the forward is not active (is the machine online?)');
     const d = await this._decideProto(rec, by);

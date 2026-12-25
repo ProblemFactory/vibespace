@@ -1,6 +1,6 @@
 // held-login-world.mjs — THE ONE WORLD of test-held-login's two suites (the ten-second rule of a fast row, 主开发 r14146 / r17197; lane
-// bl-paired-term, 2026-12-24): test-held-login (①–⑪) and test-held-login-runs (⑫) import it. Every line below is moved word for word from the one
-// suite they were: a machine that is a scratch home with a PATH of file tools alone, the REAL account store with sign-ins as their programs write
+// bl-paired-term, 2026-12-24): test-held-login (①–⑪) and test-held-login-runs (⑫) import it, and test-ssh-hub-acts for its starts. Every
+// line below is moved word for word from the one suite the two were: a machine that is a scratch home with a PATH of file tools alone, the REAL account store with sign-ins as their programs write
 // them, and one start on the REAL ssh ladder over a stand-in ssh that runs each command by sh in that home. NOT a test-*.mjs on purpose: the tier
 // census would demand a tier.
 import { scratchDir } from './scratch.mjs';
@@ -59,7 +59,7 @@ const cfgOf = (acct, home) => { try { return JSON.parse(fs.readFileSync(path.joi
 /** one start on the real ladder → { refused, started, line, calls, looks, sentLogin, swept: its sweeps by ssh (the same text is made for the device link before it, which stands nowhere here) }; `headless` = no page behind it, `first` = a folder ahead
  *  of the machine's PATH, `integration` = VibeSpace's tools go along, `between` = what happens there once the look has answered; `back` = the take-back the ladder handed the create */
 const PRESSER = 'human:0123456789ab';   // the person of the page's socket, where a page stands behind the start (src/ws-handler.js); a start nobody pressed carries who asked, if anybody (`by`)
-const start = async (acct, home, { Lm = SL, mode = 'terminal', pick = true, data = {}, look = 'answers', keeper = null, agentd = null, spawnAccount = null, mac = false, first = mac ? MAC : null, headless = false, integration = false, hostId = 'ssh-m', nobody = false, words = [], pairs = [], between: meanwhile = null, sweepOpts = null, runPays = null, device = null, rowOf = null, by = undefined } = {}) => {   // `rowOf` = the machines list's row a held terminal is under · `device` = the link of that machine's own agent, else none (all goes by ssh) · `nobody` = no account on the start, as the create hands the way back; `words`, `pairs` = the program's own words and marks
+const start = async (acct, home, { Lm = SL, mode = 'terminal', pick = true, data = {}, look = 'answers', keeper = null, agentd = null, spawnAccount = null, mac = false, first = mac ? MAC : null, headless = false, integration = false, hostId = 'ssh-m', nobody = false, words = [], pairs = [], between: meanwhile = null, sweepOpts = null, runPays = null, device = null, rowOf = null, by = undefined, extra = {} } = {}) => {   // `extra` = more of the machines' store (its asker of the Hub automation list, test-ssh-hub-acts) · `rowOf` = the machines list's row a held terminal is under · `device` = the link of that machine's own agent, else none (all goes by ssh) · `nobody` = no account on the start, as the create hands the way back; `words`, `pairs` = the program's own words and marks
   const calls = [], said = [], swept = [], descr = CREDS[acct.backend]; let runs = 0, back = null;
   const isLook = (s) => s.includes(descr.heldLook.script);
   const execFileAsync = (prog, args, { input, encoding = 'buffer' } = {}) => new Promise((res, rej) => {
@@ -70,7 +70,7 @@ const start = async (acct, home, { Lm = SL, mode = 'terminal', pick = true, data
       (e, out) => { call.out = String(out || ''); if (call.look && meanwhile) meanwhile(); if (e) rej(e); else res(!call.look || look === 'answers' ? out : look === 'noise' ? Buffer.from('Welcome to this machine\n') : Buffer.from(`Welcome to this machine${out}`)); });
     p.stdin.on('error', () => { }); p.stdin.end(input != null ? input : undefined);
   });
-  const hosts = new Proxy({ get: () => ({ id: hostId, name: 'the box' }), connectedDevice: () => null, findKeeperFor: async (...a) => { runs++; return typeof keeper === 'function' ? keeper(...a) : keeper; }, invalidateDiscovery: () => { }, ...(device ? { deviceBounded: async () => device } : {}) },
+  const hosts = new Proxy({ get: () => ({ id: hostId, name: 'the box' }), connectedDevice: () => null, findKeeperFor: async (...a) => { runs++; return typeof keeper === 'function' ? keeper(...a) : keeper; }, invalidateDiscovery: () => { }, ...(device ? { deviceBounded: async () => device } : {}), ...extra },
     { get: (t, k) => (k in t ? t[k] : k === 'sshArgs' ? () => ['u@box'] : k === 'sshEnv' ? () => ({}) : typeof k === 'string' ? async () => null : undefined) });
   if (!pick) am.setDefault(acct.id, acct.backend);
   const account = nobody ? null : spawnAccount || am.resolveForSpawn(pick ? acct.id : null, acct.backend, { remote: true });
@@ -81,7 +81,7 @@ const start = async (acct, home, { Lm = SL, mode = 'terminal', pick = true, data
   const ans = await Lm[mode]({ ctx, execFileAsync, ws: { send: (m) => said.push(JSON.parse(m)), _actBy: by === undefined ? (headless ? null : PRESSER) : by, ...(headless ? { _headless: true } : {}) }, data: { reqId: 7, hostId, ...(pick ? { accountId: acct.id } : {}), ...data }, id: 'sess-1-1', backend: acct.backend, SP: {}, sessionMode: mode, session,
     cwd: '/home/u/p', spawnAccount: account, integrationOn: integration, spawnBrowserPre: '', needsClaudeLoginHelper: false, sweepOpts: sweepOpts || (() => ({ sweep: (rid, q) => { const word = q(rid); if (/^"\$\d+"$/.test(word)) swept.push(rid); return `: ${word}`; } })), runPays, h, shq, rcmd: prog, rargs: words, spawnCmd: prog, spawnArgs: [], spawnEnvPairs: pairs, spawnCwd: '/home/u/p', laid: (f) => { back = f; } });
   const looks = calls.filter((c) => c.look);
-  return { refused: said.find((m) => m.type === 'error') || null, started: !!ans, args: (ans && ans.spawnArgs) || [], line: ans ? String((ans.spawnArgs || []).slice(-1)[0] || '') : '', calls, looks, swept: swept.length, runs, said, back, warned: (session._resumeWarning || {}).text || null,
+  return { refused: said.find((m) => m.type === 'error') || null, started: !!ans, args: (ans && ans.spawnArgs) || [], line: ans ? String((ans.spawnArgs || []).slice(-1)[0] || '') : '', calls, looks, swept: swept.length, runs, said, back, warned: (session._resumeWarning || {}).text || null, notice: (session._noticeThere || {}).why || null,
     sentLogin: calls.some((c) => (c.prog === 'tar' && c.args.includes(acct.dir)) || (c.script !== null && c.input && c.script.includes('tar -x --keep-newer-files'))) };   // the account's folder packed, or its ship: the chat's own tools go the same way and are no login
 };
 const isHeld = (r, name, who) => !!r.refused && r.refused.code === 'held_login_other' && !r.started && !r.sentLogin && r.refused.reqId === 7

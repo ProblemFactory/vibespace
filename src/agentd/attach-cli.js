@@ -24,6 +24,7 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 require('../loopback-share.js').install();   // B-4893: a program of its own on the hub's machine, and its connection to the hub's door of a dialled-in device stands as long as the conversation is attached: the number it is given stays open to a program that must listen there (rclone's fixed sign-in port)
 const { Mux, PROTO_VERSION } = require('./mux.js');
+const { AGENT_REACH, AGENT_NONE } = require('../remote-shell.js');   // row B-0577: the way to an agent that runs, which starts none
 const AR = require('./attach-roads.js'); // B-beaf: both roads under the link's credit (the device credited for what stdout took; stdin paused on a held link)
 
 function arg(name) {
@@ -61,7 +62,7 @@ function askLinkToken() {
       res.on('data', (d) => { if (b.length < 65536) b += d; });
       res.on('end', () => {
         let j = null; try { j = JSON.parse(b); } catch { }
-        if (res.statusCode === 200 && j && typeof j.token === 'string' && j.token) resolve({ ok: true, token: j.token, hubPub: typeof j.hubPub === 'string' ? j.hubPub : null });
+        if (res.statusCode === 200 && j && typeof j.token === 'string' && j.token) resolve({ ok: true, token: j.token, hubPub: typeof j.hubPub === 'string' ? j.hubPub : null, reach: j.reach === true });
         else resolve({ ok: false, status: res.statusCode, code: (j && j.code) || `http-${res.statusCode}`, why: (j && j.error) || `the hub answered ${res.statusCode}` });
       });
     });
@@ -98,10 +99,10 @@ else askLinkToken().then((r) => {
   // own sign-in is 6, which its wrapper counts. A chat's wrapper counts neither: its code stays 5
   const refusedHere = !!cfg.pty && !r.ok && (r.code === 'no-hub' || (r.status >= 400 && r.status < 500));   // by the hub's status, never by the word in its answer (a 5xx names a code too)
   if (!r.ok) { (r.code === 'hub-unreachable' ? waitLog : log)(`no link token (${r.code}): ${r.why}`); process.exit(r.code === 'vault_locked' || r.code === 'link_token_unread' ? 7 : refusedHere ? PTY_EXIT.HUB_REFUSED : 5); }
-  main(r.token, r.hubPub);
+  main(r.token, r.hubPub, r.reach);
 });
 
-function main(hostToken, hubPub = null) {
+function main(hostToken, hubPub = null, reach = false) {
 // lane lg-remote-hardening (B-7f0b — design q-042 D3 half b): THIS child holds no hub key. Its hello names the hub's PUBLIC key
 // (the link-token door's answer) with a fresh nonce; a device that pins this hub answers with its own nonce, and the hub's
 // SIGNING DOOR (POST /api/agent/vault/link-sign, this child's session token) signs THE ONE SHAPE over that device's key and
@@ -156,7 +157,7 @@ if (cfg.tcp && cfg.tcp.port) {
   };
   onTransportReady = (fn) => sock.on('connect', fn);
 } else {
-  const child = spawn(cfg.sshBin || 'ssh', [...(cfg.sshArgs || []), '--', cfg.remoteCmd], {
+  const child = spawn(cfg.sshBin || 'ssh', [...(cfg.sshArgs || []), '--', reach ? AGENT_REACH : cfg.remoteCmd], {
     stdio: ['pipe', 'pipe', 'inherit'], // ssh stderr → our stderr (diagnostics only)
   });
   child.on('error', (e) => { log('transport spawn failed: ' + e.message); process.exit(5); });
@@ -165,6 +166,8 @@ if (cfg.tcp && cfg.tcp.port) {
     write: (d) => { try { return child.stdin.write(d); } catch { return false; } },
     on: (ev, fn) => {
       if (ev === 'data') child.stdout.on('data', fn);
+      // row B-0577: none runs there, and that machine's Hub automation does not let the hub start one: said as that, for it is no broken link (src/lib/chat-status-bar.js AGENT_HELD)
+      else if (ev === 'close' && reach) child.on('close', (exit) => { if (exit === AGENT_NONE) { log('no device agent runs there now, and that machine\'s Hub automation does not let VibeSpace start one by itself'); process.exit(5); } fn(exit); });
       else if (ev === 'close') { child.on('close', fn); child.stdout.on('close', fn); }
       else if (ev === 'error') child.on('error', fn);
     },

@@ -133,8 +133,8 @@ console.log('— ③ the words');
     'every refusal names the machine, that nothing was done, the way on (Who can use it → Hub automation) — and says not to retry in a loop', [r1, r2, r3, r4]);
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const keys = [...Object.values(P.TITLE), P.DETAIL_WHAT, P.DETAIL_HOW, 'Always on this machine', 'Hub automation', 'Allow once', 'Always allow', 'Never', 'Ask me each time',
-    'Not set — this cluster instance asks by default.', 'Not set — this local instance allows by default.', 'Not set — the default in Settings applies (Integration → Hub automation on paired machines).',
-    'Always allowed on {machine} — its Hub automation is Always allow now', 'Hub automation on paired machines (default)', 'Auto (a cluster instance asks, a local one does not)'];
+    'Not set — this cluster instance asks by default.', 'Not set — this local instance allows by default.', 'Not set — the default in Settings applies (Integration → Hub automation on paired and SSH machines).',
+    'Always allowed on {machine} — its Hub automation is Always allow now', 'Hub automation on paired and SSH machines (default)', 'Auto (a cluster instance asks, a local one does not)'];
   const miss = keys.filter((k) => !zh.includes(JSON.stringify(k) + ':') || !ja.includes(JSON.stringify(k) + ':'));
   ok(miss.length === 0, `the card's, the dialog's and the setting's words (${keys.length} keys) are in zh and ja`, miss);
   ok(gateOf(zh.includes('"Always on this machine": "这台机器总是允许"')) && verdictOf(zh.includes('"{who} wants to run a command on {machine}": "{who} 想在 {machine} 上运行命令"')), 'the brief\'s words: 「<who> 想在 <machine> 上 <kind> … 允许一次 / 这台机器总是允许 / 拒绝」');
@@ -1146,7 +1146,8 @@ console.log('— ⑦ the census');
   ok(blocks(srv).length === 1 && !/actGate/.test(blocks(srv)[0]), 'this machine\'s own daemon has none (it is the hub itself)');
   ok(gateOf(/const facts = asked !== undefined \? asked : act && DA\.auditable\(payload\) \? await this\._gate\(payload, \{ consent \}\) : null;\n    const conn = await this\.connect\(\{ on \}\);/.test(client)) && gateOf(/const asked = DA\.auditable\(req\) \? await this\._gate\(req, \{ consent \}\) : null;/.test(client)) && gateOf(/const asked = await this\._gate\(\{ op: 'fs-op', action: 'write-stream', step: 'open'/.test(client)) && verdictOf(/await this\._request\(\{ \.\.\.req, chan \}, \{ audit: false, asked \}\)/.test(client)),
     'the gate sits at THE ONE SEND POINT (_request, before connect), before a stream\'s channel and a write-stream\'s open — and a stream\'s own request is never judged twice');
-  ok((exitSrc.match(/consent: true/g) || []).length === 3, 'vibespace-exit\'s three device acts (use / run / push) carry consent — never asked twice');
+  const exitLines = exitSrc.split('\n').filter((l) => /consent: true/.test(l)), connects = exitLines.filter((l) => /this\.hosts\.deviceBounded\(/.test(l));
+  ok(exitLines.length - connects.length === 3 && connects.length === 4 && (exitSrc.match(/this\.hosts\.deviceBounded\(/g) || []).length === 5, 'vibespace-exit\'s three device acts (use / run / push) carry consent — never asked twice — and so does each connect made for them (row B-0577): the machine\'s own two lists judged it; the fifth connect only closes what one of them opened', [exitLines.length, connects.length]);
   ok(verdictOf(/require\('\.\/src\/server\/hub-act-ask\.js'\)\.wire\(\{ hosts, userTodos, exitProxy, settingOf: \(k\) => serverSetting\(k\), activeSessions \}\)/.test(srv)), 'server.js wires the asker (one line)');
   const schema = read('src/lib/settings-schema.js');
   ok(gateOf(schema.includes(`'${P.SETTING_KEY}': {`)) && verdictOf(P.SETTING_VALUES.every((v) => schema.includes(`{ value: '${v}'`))), `the setting ${P.SETTING_KEY} (${P.SETTING_VALUES.join(' / ')})`);

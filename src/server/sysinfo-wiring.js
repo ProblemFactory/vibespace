@@ -116,7 +116,7 @@ async function remoteSysinfo(hostId, { by } = {}) {
   // script (daemon-less hosts) — the per-op fallback pattern every other
   // device op follows. Capability-gated: an old daemon is never asked.
   try {
-    const dm = await hosts.deviceBounded(hostId, 6000);
+    const dm = await hosts.deviceBounded(hostId, 6000, { by });
     const r = await dm.sysinfo();
     if (r?.mem) return { host: hostId, ...r };
   } catch { /* fall through to the ssh script */ }
@@ -147,7 +147,7 @@ async function remoteProcs(hostId, { by } = {}) {
   const h = hosts.get(hostId);
   if (!h) throw new Error('unknown machine');
   try {
-    const dm = await hosts.deviceBounded(hostId, 6000);
+    const dm = await hosts.deviceBounded(hostId, 6000, { by });
     const r = await dm.procList();
     if (r?.procs) return { host: hostId, ...r };
   } catch { /* fall through to the ssh rung */ }
@@ -192,7 +192,7 @@ async function signalProc(hostId, pidRaw, sigRaw, { start, by = 'system:sysinfo'
   // runCmd failure must NOT fall through to ssh — the signal may already have
   // landed and a blind re-send double-signals the process. Honesty over retry.
   let dm = null;
-  try { dm = await hosts.deviceBounded(hostId, 6000); } catch { }
+  try { dm = await hosts.deviceBounded(hostId, 6000, { by }); } catch { }
   if (dm) {
     try { out = String((await dm.runCmd('sh', ['-c', script], { timeoutMs: 8000, by })).stdout || ''); }
     catch (e) { throw new Error('device link failed mid-signal (it may or may not have landed) — check the table and retry: ' + e.message); }

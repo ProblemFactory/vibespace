@@ -1007,7 +1007,7 @@ function registerWsHandler(wss, ctx) {
               // double-writer precursor). Tell the user when we could not
               // confirm; the sidebar re-discovery then shows the truth.
               let heard = null; if (!session._killAnswered) askedAgain = new Promise((r) => { heard = r; });
-              const over = hosts.deviceBounded(session.host, 8000).then(async (dm) => {
+              const over = hosts.deviceBounded(session.host, 8000, { by: actBy }).then(async (dm) => {
                 // B-0bd4 U0: an agent that says 'kill-result' ANSWERS (PI.killAnswerOutcome): a refusal for a record with no birth is
                 // said by name, never «stopped»; an unread birth, no answer or a lost link: it may run on (the unconfirmed words); an
                 // older agent answers nothing — as before
