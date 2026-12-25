@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // test-agentd-input-full — A PROGRAM THAT DOES NOT READ ITS INPUT HOLDS NOBODY ELSE (row B-4f35, 主开发 r16925 / r16949). The device agent hands a
-// conversation's input to its program through a pipe; a pipe holds little (64 KiB on Linux), and the release wrote it with a write that waits, on
-// the agent's one loop: every conversation of that machine stood still with it, and what could not arrive was given back as taken.
-//  §1 THE FEED ALONE (src/agentd/attach-roads.js inputFeed) over a stand-in pipe: order, what is given back and when, its pauses, its bound, its ends.
+// conversation's input to its program through a pipe; a pipe holds little (64 KiB on Linux, 8 KiB for a user who has many open), and the release
+// wrote it with a write that waits, on the agent's one loop: every conversation of that machine stood still with it, and what could not arrive was
+// given back as taken.
+//  §1 THE FEED ALONE (src/agentd/attach-roads.js inputFeed) over a stand-in pipe: order, what is given back and when, its pauses, its bound, its ends;
+//     the frames of §2 in a pipe of each size a machine gives.
 //  §2 THE AGENT's BUILT bundle (esbuild, as test-agentd-debts): daemons of their own roots and HOME, the hub's links stand-ins on each socket,
 //     the programs sh and cat, never an agent program. In each scene a SECOND conversation is asked an echo and the agent its own ping:
 //     ① the program reads nothing · ② it has ended, one large frame · ③ it lives and has closed its input · ④ it ends while a program it
@@ -41,6 +43,13 @@ const { Mux, PROTO_VERSION, INITIAL_WINDOW } = require(path.join(REPO, 'src/agen
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms, step = 10) => { const end = Date.now() + ms; for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) return v; await sleep(step); } };
 if (process.platform === 'win32') { console.log('  – SKIPPED BY NAME: a pipe conversation needs mkfifo, which Windows has not'); process.exit(0); }
+
+// HOW MUCH A PIPE HOLDS IS THE MACHINE'S: 65536 bytes, or two pages (8192; one before Linux 5.14) for a user who has many pipes open (man 7 pipe,
+// pipe-user-pages-soft): a hub with many conversations is such a user. So no scene here leans on 64 KiB: a frame is one page, which the smallest
+// pipe takes whole, and a scene sends twice what the largest holds. (12-25: frames of 32768 were red on such a machine alone, none of them ever taken
+// whole.) §2 with the old frames is no red where pipes are large, and no pipes are opened to force it: they would be taken from everybody who runs
+// as this user. That red is §1's, over the stand-in pipe, on every machine: it reads these same numbers.
+const FRAME = 4096, PIPES = [4096, 8192, 65536], MANY = 2 * PIPES.at(-1) / FRAME, BOUND = 24 * FRAME, WINDOW = INITIAL_WINDOW / FRAME;   // frames: of a scene, of a whole window · bytes: the small agent's bound
 
 const T = scratchDir('agentd-input-full');
 const kids = [], started = [];   // the daemons; the identities of the programs their conversations started (each ended by its pid AND its birth)
@@ -83,6 +92,12 @@ console.log('§1 the feed alone, over a stand-in pipe');
   P.room = 9; P.code = 'EMFILE'; P.tick(); const full = took; P.code = null; P.tick();
   ok(slow.every((x, i) => x === AR.INPUT_WAITS[Math.min(i, AR.INPUT_WAITS.length - 1)]) && again === AR.INPUT_WAITS[0] && full === 0 && took === 1 && P.text() === 'ab',
     `it is offered again after ${AR.INPUT_WAITS.join(', ')} ms, no longer; one byte taken makes the pause short again; a full file table (EMFILE) loses nothing`, { slow, again, full, took });
+  // the scenes' bytes, cut into frames of `size`, into a pipe that holds `room` and is read empty in each pause → what is given back before the first pause, and in all; the pauses
+  const into = (room, size) => { const P = pipeOf(room), k = P.feed(AR), out = { first: 0, all: 0 }; for (let i = 0; i < MANY * FRAME / size; i++) k.put(Buffer.alloc(size, 120), (c) => { if (!c) out.all += size; }); out.first = out.all; while (P.due) { P.room = room; P.tick(); } return { ...out, came: P.text().length, waits: P.waits }; };
+  const each = PIPES.map((room) => into(room, FRAME)), old = PIPES.map((room) => into(room, 32768));
+  ok(each.every((x, i) => x.first === PIPES[i] && x.all === MANY * FRAME && x.came === x.all && x.waits.length === x.all / PIPES[i] - 1 && x.waits.every((ms) => ms === AR.INPUT_WAITS[0])),
+    `a pipe of ${PIPES.join(', ')} bytes: of the scenes' frames each takes what it holds and not all, and that much is given back; the rest goes on by one such piece a pause of ${AR.INPUT_WAITS[0]} ms`, each);
+  ok(old.map((x) => x.first).join() === '0,0,65536' && old.every((x) => x.came === MANY * FRAME), 'RED (frames of 32768, as §2 had them): a small pipe takes none of them whole, so nothing is given back, and that is right; only the large one gives back as much as ever', old);
   // an end: nobody reads that pipe any more, in the middle of the second frame
   const Q = pipeOf(5), g = Q.feed(AR), ends = [];
   for (const w of ['abc', 'defg', 'hi']) g.put(Buffer.from(w), (c, n) => ends.push([c, n]));
@@ -131,9 +146,9 @@ const bundleOf = async (name, src = null, roads = null) => {
   } }] });
   return fs.readFileSync(outfile, 'utf8');
 };
-// ⑤ the agent looks after a program it did not start every 4 s: here every 200 ms · ⑥ its bound: here three of the scene's frames
+// ⑤ the agent looks after a program it did not start every 4 s: here every 200 ms · ⑥ its bound: here BOUND, less than half of a link's window
 const WATCH = anchored(agentSrc, '    }, 4000);\n    if (t.unref) t.unref();\n    this._adoptWatch.set(sid, t);\n', '    }, 200);\n    if (t.unref) t.unref();\n    this._adoptWatch.set(sid, t);\n', 'the watch over an adopted program');
-const FRAME = 32768, SMALL = anchored(roadsSrc, 'const INPUT_MAX = 2 * 1024 * 1024;', `const INPUT_MAX = ${3 * FRAME};`, 'a small bound');
+const SMALL = anchored(roadsSrc, 'const INPUT_MAX = 2 * 1024 * 1024;', `const INPUT_MAX = ${BOUND};`, 'a small bound');
 const [SRC, SRC_RELEASE, SRC_WATCH, SRC_WATCH_NOEND, SRC_SMALL, SRC_SMALL_ATONCE, SRC_NOEND, SRC_WATCH_BACK, SRC_SMALL_KEEPS, SRC_WATCH_ZOMBIE, SRC_JOINS] = await Promise.all([bundleOf('agent'), bundleOf('agent-release', anchored(agentSrc.slice(0, w0), 'existing: true, exited: m.exited }; // drain-only', 'existing: true }; // drain-only', 'an open that says it has ended') + RELEASE_WRITE + agentSrc.slice(w1)),
   bundleOf('agent-watch', WATCH), bundleOf('agent-watch-noend', anchored(WATCH, '      this._feeds.get(sid)?.end();   // B-4f35: as at the end of a child of its own, below\n', '', "the end at an adopted program's end")),
   bundleOf('agent-small', agentSrc, SMALL), bundleOf('agent-small-atonce', anchored(agentSrc, 'if (t.full && !t.lost && !t.waits) say(', 'if (t.full && !t.lost) say(', 'the word before what waited has gone'), SMALL),
@@ -199,9 +214,9 @@ const s1 = async (d, ms = LONG) => {
   const [L, O] = await Promise.all([d.link(), d.link()]), flag = path.join(T, d.name + '.go');
   await L.open(2, 'slow', SLOW, flag); await O.open(2, 'other', 'echo up; exec cat');
   await until(() => L.text(2).includes('up') && O.text(2).includes('up'), 10000);
-  const before = await others(O, 2, 'before', LONG), F = frames(4, FRAME, 'f');
+  const before = await others(O, 2, 'before', LONG), F = frames(MANY, FRAME, 'f');
   for (const f of F) L.send(2, f);
-  await until(() => L.credited(2) >= 2 * FRAME, 10000);   // its pipe is full: the rest is at the agent
+  await until(() => L.credited(2) >= FRAME, 10000);   // its pipe takes what it holds, a page at the least: the rest is at the agent
   const during = await others(O, 2, 'during', ms), given = L.credited(2);
   const t0 = Date.now(); fs.writeFileSync(flag, '');
   const whole = 'up\n' + Buffer.concat(F).toString('latin1');
@@ -212,7 +227,8 @@ const s2 = async (d, ms = LONG) => {
   const [L, O] = await Promise.all([d.link(), d.link()]);
   await L.open(2, 'over', 'echo up'); await O.open(2, 'other', 'echo up; exec cat');
   await until(() => L.text(2).includes('_remote_exit') && O.text(2).includes('up'), 10000);
-  const small = Buffer.from('one line\n'), large = frames(1, 131072, 'g')[0]; L.send(2, small); L.send(2, large); await until(() => L.credited(2) >= small.length, 10000);
+  const small = Buffer.from('one line\n'), large = frames(1, MANY * FRAME, 'g')[0];   // no pipe holds it
+  L.send(2, small); L.send(2, large); await until(() => L.credited(2) >= small.length, 10000);
   const during = await others(O, 2, 'during', ms), sent = small.length + large.length; if (during.echo !== null) await until(() => L.credited(2) >= sent, ms); const given = L.credited(2);
   // what lies in that pipe: read by the suite, never waiting itself (a held writer goes on by it alone)
   let lay = 0; const fifo = path.join(d.state, 'sessions', 'over.in');
@@ -238,19 +254,19 @@ const s4 = async (d, ms = LONG, adopted = false, exitMs = 10000) => {
   await L.open(2, 'leaves', LEAVES, flag); await until(() => /kept \d+/.test(L.text(2)), 10000);
   const id = idOf(Number((/kept (\d+)/.exec(L.text(2)) || [])[1])); if (id) started.push(id);
   let taken = null, back = null; if (adopted) { await L.open(3, 'calm', CALM, flag); await d.again(); L = await d.link(); taken = (await L.open(2, 'leaves', LEAVES, flag))?.existing === true; back = (await L.back(3, 'calm'))?.existing === true; }
-  for (const f of frames(4, FRAME, 'k')) L.send(2, f);
-  await until(() => L.credited(2) >= 2 * FRAME, 10000); const before = L.credited(2);
+  for (const f of frames(MANY, FRAME, 'k')) L.send(2, f);
+  await until(() => L.credited(2) >= FRAME, 10000); await L.ping(LONG); const before = L.credited(2);
   fs.writeFileSync(flag, ''); await until(() => L.text(2).includes('_remote_exit'), 10000);
-  await until(() => L.credited(2) >= 4 * FRAME, ms);
+  await until(() => L.credited(2) >= MANY * FRAME, ms);
   if (adopted) await until(() => L.text(3).includes('_remote_exit'), exitMs);
   return { kept: !!id, taken, back, backEnd: L.text(3).includes('_remote_exit'), over: L.text(2).includes('_remote_exit'), before, after: L.credited(2), lost: L.lostSaid() };
 };
 const s7 = async (d, ms = LONG) => {   // the frames of ⑥, and that program ends without having read one
   const L = await d.link(), flag = path.join(T, d.name + '-7.go');
   await L.open(4, 'full-ends', 'echo up; while [ ! -e "$1" ]; do sleep 0.05; done; exit 0', flag); await until(() => L.text(4).includes('up'), 10000);
-  for (const f of frames(8, FRAME, 'e')) L.send(4, f);
-  await until(() => L.credited(4) >= 2 * FRAME, 10000); await L.ping(LONG); const before = L.credited(4);
-  fs.writeFileSync(flag, ''); await until(() => L.text(4).includes('_remote_exit'), 10000); await until(() => L.credited(4) >= 8 * FRAME, ms);
+  for (const f of frames(WINDOW, FRAME, 'e')) L.send(4, f);
+  await until(() => L.credited(4) >= FRAME, 10000); await L.ping(LONG); const before = L.credited(4);
+  fs.writeFileSync(flag, ''); await until(() => L.text(4).includes('_remote_exit'), 10000); await until(() => L.credited(4) >= INITIAL_WINDOW, ms);
   return { before, after: L.credited(4), over: L.text(4).includes('_remote_exit'), lost: L.lostSaid().filter((m) => m.chan === 4) };
 };
 
@@ -268,15 +284,15 @@ const s9 = async (d) => {   // one link goes in the middle of a line; another co
   return { back: b?.existing === true, text: M.text(6), given: M.credited(6) };
 };
 
-const s6 = async (d) => {   // as many frames as a link's window holds: two in the pipe, three wait at the agent, the sixth is past its bound
-  const L = await d.link(), flag = path.join(T, d.name + '.go'), F = frames(8, FRAME, 'q');
+const s6 = async (d) => {   // as many frames as a link's window holds: `took` = what the pipe took at once, by its size; BOUND of them wait at the agent, the next one is past its bound
+  const L = await d.link(), flag = path.join(T, d.name + '.go'), F = frames(WINDOW, FRAME, 'q');
   await L.open(2, 'full', SLOW, flag); await until(() => L.text(2).includes('up'), 10000);
   for (const f of F) L.send(2, f);
-  await until(() => L.credited(2) >= 2 * FRAME, 10000); await L.ping(LONG); const early = L.lostSaid().length;
-  fs.writeFileSync(flag, ''); await until(() => L.lostSaid().length && L.text(2).length >= 3 + 5 * FRAME, LONG);
+  await until(() => L.credited(2) >= FRAME, 10000); await L.ping(LONG); const early = L.lostSaid().length, took = L.credited(2);
+  fs.writeFileSync(flag, ''); await until(() => L.lostSaid().length && L.text(2).length >= 3 + took + BOUND, LONG);
   L.send(2, Buffer.from('after it\n')); await L.ping(LONG); await sleep(300);   // what must not come is given its time
   const text = L.text(2);
-  return { early, lost: L.lostSaid(), came: text.length - 3, whole: text === 'up\n' + Buffer.concat(F).toString('latin1').slice(0, text.length - 3), given: L.credited(2) };
+  return { early, took, lost: L.lostSaid(), came: text.length - 3, whole: text === 'up\n' + Buffer.concat(F).toString('latin1').slice(0, text.length - 3), given: L.credited(2) };
 };
 
 console.log("§2 the agent's own bundle: a second conversation and the agent's ping beside each scene");
@@ -296,17 +312,17 @@ ok(r2.ended === undefined, "RED ② (the release's open): of a conversation that
 ok(quick(m3.during) && m3.goesOn, `③ a program that lives and has closed its input: the second conversation and the ping answer (${m3.during.echo} ms, ${m3.during.pong} ms), its output goes on`, m3);
 ok(m3.given === 4 && m3.lost.length === 1 && m3.lost[0].taken === 4 && !('over' in m3.lost[0]) && m3.lost[0].code === 'ENXIO' && m3.lost[0].chan === 2, '③ what it can never be handed is not given back; one word says it, once, with the bytes it did take (4: the line it read)', m3);
 ok(r3.given > 4 && !r3.lost.length, `RED ③ (the release's write): ${r3.given} given back as taken, nothing said`, r3);
-ok(m4.kept && m4.over && m4.before < 4 * FRAME && m4.after === 4 * FRAME && m4.lost.length === 1 && m4.lost[0].over === true && m4.lost[0].taken >= m4.before && m4.lost[0].taken < 4 * FRAME, `④ a program that ends while one it left behind holds its pipe open: what waited is over with it, given back at its exit, and one word says how much its pipe had taken (${m4.lost[0]?.taken})`, m4);
-ok(r4.kept && r4.over && r4.after < 4 * FRAME, `RED ④ (nothing at the exit): it goes on waiting (${r4.after} of ${4 * FRAME} given back)`, r4);
-ok(m5.kept && m5.taken && m5.over && m5.before < 4 * FRAME && m5.after === 4 * FRAME && m5.lost.length === 1 && m5.lost[0].over === true, '⑤ the same of a program an earlier agent started: what waited is given back once this one sees its end', m5);
+ok(m4.kept && m4.over && m4.before < MANY * FRAME && m4.after === MANY * FRAME && m4.lost.length === 1 && m4.lost[0].over === true && m4.lost[0].taken >= m4.before && m4.lost[0].taken < MANY * FRAME, `④ a program that ends while one it left behind holds its pipe open: what waited is over with it, given back at its exit, and one word says how much its pipe had taken (${m4.lost[0]?.taken})`, m4);
+ok(r4.kept && r4.over && r4.after < MANY * FRAME, `RED ④ (nothing at the exit): it goes on waiting (${r4.after} of ${MANY * FRAME} given back)`, r4);
+ok(m5.kept && m5.taken && m5.over && m5.before < MANY * FRAME && m5.after === MANY * FRAME && m5.lost.length === 1 && m5.lost[0].over === true, '⑤ the same of a program an earlier agent started: what waited is given back once this one sees its end', m5);
 ok(m5.back && m5.backEnd, '⑤ …and of one that is only gone back into, no start asked for: its end is seen and said too', m5);
 ok(r5b.back && r5b.over && !r5b.backEnd, `RED ⑤ (nobody watches the one gone back into): in ${HOLD} ms nothing says that it has ended, and a message to it has no answer`, r5b);
-ok(r5.kept && r5.taken && r5.over && r5.after < 4 * FRAME, `RED ⑤ (nothing at that end): it goes on waiting (${r5.after} of ${4 * FRAME} given back)`, r5);
-ok(m6.early === 0 && m6.lost.length === 1 && m6.lost[0].code === 'input-full' && m6.lost[0].taken === m6.came && m6.whole && m6.came < 8 * FRAME,
-  `⑥ past the agent's bound: what waited before it still goes, then ONE word, with just what the program was handed (${m6.came} of ${8 * FRAME}); nothing of that channel follows`, m6);
+ok(r5.kept && r5.taken && r5.over && r5.after < MANY * FRAME, `RED ⑤ (nothing at that end): it goes on waiting (${r5.after} of ${MANY * FRAME} given back)`, r5);
+ok(m6.early === 0 && m6.lost.length === 1 && m6.lost[0].code === 'input-full' && m6.lost[0].taken === m6.came && m6.whole && m6.came === m6.took + BOUND && m6.came < INITIAL_WINDOW,
+  `⑥ past the agent's bound: what waited before it still goes, then ONE word, with just what the program was handed (${m6.came} of ${INITIAL_WINDOW}: ${m6.took} its pipe took at once, and the bound); nothing of that channel follows`, m6);
 ok(r6.lost.length === 1 && r6.lost[0].taken < r6.came, `RED ⑥ (said at once): the word says ${r6.lost[0]?.taken}, the program was handed ${r6.came}: the difference would come back into the box and be there twice`, r6);
-ok(m7.before < 8 * FRAME && m7.over && m7.after === 8 * FRAME && m7.lost.length === 1 && m7.lost[0].over === true, `⑦ the same, and that program ends: what was refused is given back with what waited, so the channel can end (${m7.after} of ${8 * FRAME})`, m7);
-ok(r7.over && r7.after < 8 * FRAME, `RED ⑦ (what was refused never given back): ${r7.after} of ${8 * FRAME}`, r7);
+ok(m7.before < INITIAL_WINDOW && m7.over && m7.after === INITIAL_WINDOW && m7.lost.length === 1 && m7.lost[0].over === true, `⑦ the same, and that program ends: what was refused is given back with what waited, so the channel can end (${m7.after} of ${INITIAL_WINDOW})`, m7);
+ok(r7.over && r7.after < INITIAL_WINDOW, `RED ⑦ (what was refused never given back): ${r7.after} of ${INITIAL_WINDOW}`, r7);
 ok(m8.back && m8.left && m8.over, '⑧ a program that has ended and that nobody collects (the agent that started it stands still) is over: its last line comes', m8);
 ok(r8.back && r8.left && r8.still && !r8.over, `RED ⑧ (its pid still answers, so it is taken as alive): in ${HOLD} ms no last line`, r8);
 ok(m9.back && m9.text === 'up\nhalf a li\nwhole\n' && m9.given === 6, "⑨ a link that went in the middle of a line: the next link's first line is a line of its own, and its count is its own", m9);
@@ -370,10 +386,10 @@ console.log("§3 the hub's own road: client, bridge, attach, that agent");
     said.goesOn = !!(await until(() => on.out.includes('on\n'), 10000));
     return said;
   };
-  // a program that ends with words still on the way to it: more than its pipe holds
+  // a program that ends with words still on the way to it: more than any pipe holds
   const ends0 = async (sid, file, Bridge) => {
     const { flag, attach, stands, dm } = await roadOf(sid, DeviceManager, file, Bridge, 'echo up; while [ ! -e "$1" ]; do sleep 0.05; done; exit 0'), one = attach(0); await stands(one);
-    for (const f of frames(4, FRAME, 'v')) one.c.stdin.write(f);
+    for (const f of frames(MANY, FRAME, 'v')) one.c.stdin.write(f);
     const waits = () => [...dm._conn.sessions.keys()].some((ch) => (dm._conn.mux._sendWin.get(ch) ?? INITIAL_WINDOW) < INITIAL_WINDOW);
     const formed = !!(await until(waits, LONG)); fs.writeFileSync(flag, ''); await Promise.race([one.closed, sleep(LONG)]);
     return { formed, exit: one.c.exitCode, last: one.out.includes('_remote_exit'), err: one.err.trim().split('\n').slice(-4) };

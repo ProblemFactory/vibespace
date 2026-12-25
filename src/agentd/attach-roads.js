@@ -107,10 +107,11 @@ function heldPump({ pos = 0, stat, read, send, chunk = 65536 }) {
 
 /**
  * A PROGRAM THAT DOES NOT READ ITS INPUT HOLDS NOBODY ELSE (row B-4f35, 主开发 r16925 / r16949). The agent hands a conversation's input to its
- * program through a pipe, and a pipe holds little (64 KiB on Linux). It was written by a write that WAITS, on the agent's one loop: a program
- * that was stopped, or busy, held every conversation of that machine until it read. Here the pipe is opened for writing only and without
- * waiting: it takes what it has room for, the rest stays here in its order and is offered again after a pause (INPUT_WAITS: longer while not
- * one byte goes, short again as one does). Where the machine can open no more files just now the wait is the same.
+ * program through a pipe, and a pipe holds little (64 KiB on Linux; 8 KiB for a user who has many pipes open, as one with many conversations: man 7
+ * pipe, pipe-user-pages-soft). It was written by a write that WAITS, on the agent's one loop: a program that was stopped, or busy, held every
+ * conversation of that machine until it read. Here the pipe is opened for writing only and without waiting: it takes what it has room for, the rest
+ * stays here in its order and is offered again after a pause (INPUT_WAITS: longer while not one byte goes, short again as one does: what waits goes
+ * on by one pipe's worth a pause, a ms at the least). Where the machine can open no more files just now the wait is the same.
  *   put(buf, done, from) — `done()` once the program's pipe has ALL of it: the sender is given back that much then, not before; `done(code, n)`: the
  *                    rest of it never will, `n` bytes of it went. Nobody reads that pipe (ENXIO, EPIPE), its name is gone (ENOENT), or
  *                    `max` bytes wait here already (`input-full`). `from`: whose frame it is (a channel). A sender that went in the middle of a
