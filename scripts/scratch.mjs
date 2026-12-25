@@ -2102,3 +2102,19 @@ export async function drawnFace(cdp, selector) {
     return null;
   } catch { return null; }
 }
+
+const askClockModule = () => { try { return require('./cdp-ask-clock.cjs'); } catch { return null; } };   // null: a scratch tree that copies this file alone. At the line's head, where the gate's reader of a bare import finds what this file loads (ci.mjs bareLoads)
+/** THE ASKS' CLOCK (主开发 r17704 / r17707, scripts/cdp-ask-clock.cjs — its laws stand there): a suite that asks a browser something, gets no answer and
+ *  then does nothing more for four minutes is looked at. Its page answers a small ask ⇒ one line, nothing is red. It does not ⇒ the suite ends red, and
+ *  its last line says who stood still, the page or the browser. Laid here because this is every suite's first import: 251 suites waited for their
+ *  browser's answers with no end. A suite that speaks of no browser, and whose twin (the suite it takes its legs from) speaks of none, gets no clock
+ *  and does not load the ws package. VS_ASK_LOOK_MS (a leg's own) shortens the four minutes. */
+export const ASK_CLOCK = (() => {
+  if (!IS_SUITE) return null;
+  const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+  const C = askClockModule(); if (!C) return null;
+  if (!C.underClock(read(process.argv[1]), (name) => read(path.join(path.dirname(process.argv[1]), name)))) return null;
+  let WS = null; try { WS = require('ws'); } catch { /* a tree without its packages: node's own socket alone */ }
+  const look = Number(process.env.VS_ASK_LOOK_MS) || 0;
+  return C.installAskClock({ WS, ...(look > 0 ? { lookMs: look, ownMs: Math.min(C.OWN_MS, look) } : {}) });
+})();

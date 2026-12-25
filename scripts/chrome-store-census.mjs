@@ -516,6 +516,7 @@ export const ROWS = Object.freeze({
   'scripts/test-browser-rejudge.mjs': 'a FAKE Chrome: a node process (process.execPath -e FAKE_CHROME_SRC) carrying Chrome-like argv inside a fake daemon\'s SOURCE STRING',
   'scripts/test-browser-switch.mjs': 'a fake engine plugin\'s SOURCE STRING (FAKE_FILE) whose launchArgs name the debugging port — a fixture, never run as Chrome',
   'scripts/test-browser-verbs.mjs': 'the sanitizer under test: sanitizeArgs / sanctionedConfig inputs that name the debugging port, judged as data',
+  'scripts/test-cdp-ask-clock.mjs': 'a planted process TABLE whose argv names a Chrome, read by the asks\' clock (scripts/cdp-ask-clock.cjs browserProcs); the suite starts no browser',
   'scripts/test-ci-gate-reaper.mjs': 'process-table FIXTURES for the scratch reaper (mk / mk3 rows whose argv or raw command names a headless Chrome)',
   'scripts/test-ci-gate-tiers.mjs': 'a tier census\'s own REGEX table and a planted suite TEXT (a string) that holds the markers',
   'scripts/test-ci-gate.mjs': 'a sentence naming the headless switch, and markers BUILT by concatenation for the gate\'s own census controls',
