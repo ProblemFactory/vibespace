@@ -301,7 +301,7 @@ let BORN;
     // …the same once the job's own record names it by its new id (src/jobs.js followNames), and keeps the one it had
     const went = (o) => ({ ...o, conversation: { ...o.conversation, id: NOW }, was: ['conv-userW-1'] }), follows = await seen(R, went), whose = askedNow(), byNow = await seen(MB.load('src/routes/browser.js', anchored(BRS, '[cid, ...ids].map(', '[cid].map(', 'the present id alone'), 'the-present-id-alone'), went);
     ok(follows === '200 bank' && byNow === '409 no_browser_key', 'a job whose record has followed its conversation has the browser that one was bound to before (RED, looked for under the present id alone: it has none)', { follows, byNow });
-    await seen(MB.load('src/routes/browser.js', anchored(BRS, 'ctx.tasksForConversation(ids[0] || null,', 'ctx.tasksForConversation(noSuchName,', 'a name that is not there'), 'a-name-that-is-not-there'), went); const swallowed = askedNow();
+    await seen(MB.load('src/routes/browser.js', anchored(BRS, 'ctx.tasksForConversation(cid, job.owner', 'ctx.tasksForConversation(noSuchName, job.owner', 'a name that is not there'), 'a-name-that-is-not-there'), went); const swallowed = askedNow();
     ok(whose === `groups ${NOW},where ${NOW}` && swallowed === `where ${NOW}`, '…and which groups that stopped conversation is in, and on which machine it was, are asked by the id its record has now (RED: a reader that throws is swallowed there, and the job is in no group)', { whose, swallowed });
     const silent = await seen(MB.load('src/routes/browser.js', anchored(BRS, '  if (unread) return { refusal: unread };\n', '', 'a door that says nothing'), 'a-door-that-says-nothing'));
     ok(isNow === '409 no_browser_key in use | 409 no_browser_key in use | 200 bank | 200 bank | 503 unavailable' && red === '200 bank | 200 bank | 200 bank | 200 bank | 503 unavailable', 'row B-34bd: a stopped owner\'s bound browser is lent to its job only while no other conversation runs with it (RED, the binding taken as it is: the job browses in another conversation\'s browser)', { isNow, red });
@@ -356,7 +356,7 @@ let BORN;
   ok(r3.status === 200 && gateOf(r3.j) && verdictOf(r3.j.ok), '…and it still resolves (the owner\'s recorded key + its pin) — it keeps browsing until the job ends', r3);
   // 主开发 r12505 (lane nl-mounts) — THE STOPPED ROAD RUN TO ITS ANSWER through the job's MAIN door (`resolve`: every browser command of a
   // job; `use`, `pin`, `resume`, `blocked` and `backend` are refused to a job by its route list before any fact is read). The route's ctx
-  // is handed the REAL wiring (stoppedOwnerWhere / stoppedOwnerTasks over a real Task Group store); the kept rows are seeded through the
+  // is handed the REAL wiring (jobOwnerWhere / jobOwnerTasks over a real Task Group store); the kept rows are seeded through the
   // real sweep and the route's own reply handling.
   //  M2 / M3 (c): a stopped owner whose RECORD names another machine, the hub's own row of a shared home (no machine) listed beside it:
   //   refused remote_session by RUNNING the route; RED (the kept row first — the machine lowered): judged as a hub conversation, the hub's
@@ -377,7 +377,7 @@ let BORN;
     const MACH5 = 'host-made-up-0005', JOB5 = 'jb-0000dddd';
     const setOwner = (owner) => { jobs.set(JOB5, { id: JOB5, name: 'a stopped owner\'s job', state: 'up', owner }); tokens.set('jbt_dddd', JOB5); };
     const ctx0 = { ownerWhereOf: RCTX.ownerWhereOf, tasksForConversation: RCTX.tasksForConversation };
-    RCTX.ownerWhereOf = (cid, o) => MPW.stoppedOwnerWhere(cid, o); RCTX.tasksForConversation = (cid, o) => MPW.stoppedOwnerTasks(tg5, cid, o);
+    RCTX.ownerWhereOf = (cid, o) => MPW.jobOwnerWhere(cid, o); RCTX.tasksForConversation = (cid, o) => MPW.jobOwnerTasks(tg5, cid, o);   // row B-6596: the two the hub hands this road
     const bank = () => k._reg().profiles.find((x) => x.id === pBank.id);
     const M5 = mutantCopies('jobs-browser-r12505', REPO);
     try {
@@ -392,11 +392,11 @@ let BORN;
         'r12505 M2 / M3 (c), RUN through the route: a stopped owner whose RECORD names another machine, beside the hub\'s own row of a shared home (no machine) — the job is refused remote_session by name, as the live road refuses it', rm);
       // r12518 A4: the RED RUN THROUGH THE ROUTE — the lowered wiring handed to the route, the job's MAIN door asked: it ADMITS (the job
       // takes Bank through the hub's folder group of that shared home), where the cure refuses remote_session
-      RCTX.ownerWhereOf = (cid, o) => LOWER.stoppedOwnerWhere(cid, o); RCTX.tasksForConversation = (cid, o) => LOWER.stoppedOwnerTasks(tg5, cid, o);
+      RCTX.ownerWhereOf = (cid, o) => LOWER.stoppedOwnerWhere(cid, o); RCTX.tasksForConversation = (cid, o) => LOWER.stoppedOwnerTasks(tg5, cid, o);   // the readers under the one judge, asked straight: over them the judge would say «two machines»
       const rl = await call('/api/agent/browser/resolve', 'jbt_dddd', { argv: ['snapshot'] });
       const hl = J.jobHandleOf(k._reg().children, JOB5, KA), leasedL = !!hl && leasesOf(hl).includes(pBank.id);
       try { k.releaseJob(JOB5, 'r12518 red cleanup'); } catch { }
-      RCTX.ownerWhereOf = (cid, o) => MPW.stoppedOwnerWhere(cid, o); RCTX.tasksForConversation = (cid, o) => MPW.stoppedOwnerTasks(tg5, cid, o);
+      RCTX.ownerWhereOf = (cid, o) => MPW.jobOwnerWhere(cid, o); RCTX.tasksForConversation = (cid, o) => MPW.jobOwnerTasks(tg5, cid, o);
       ok(rl.status === 200 && leasedL,
         'r12505 M2 RED, RUN through the route (r12518 A4): with the kept row first (the machine lowered) the same job is judged as a HUB conversation — the job\'s main door ADMITS it through the hub\'s folder group of that shared home', { status: rl.status, code: rl.j && rl.j.code, leasedL });
       // M1: the job's folder unknown (made before the record, its conversation in no row of a READ list) — «everyone except a group»
@@ -944,7 +944,7 @@ for (const c of CONTROLS) {
     ok(folders[0] === MOVED && folders[1] === FOLD && alone === SUB, 'row B-34bd: a stopped owner whose id changed is judged in the folder its conversation has under its present name (RED, asked by the kept id: in the folder of the old one), and where the list has no such row by the job\'s own record, never in the old one\'s', { folders, alone }); }
   const RB = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
   ok(!!wRow && wRow.hostId === MACH && wRow.cwd === MOVED && !!wRec && wRec.hostId === MACH && !!wHere && wHere.hostId === null && !!wShared && wShared.hostId === MACH && wShared.cwd === MOVED && !!wEmpty && wEmpty.hostId === MACH && wEmpty.cwd === SUB
-    && fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8').includes("      ownerWhereOf: (cid, owner = null) => stoppedOwnerWhere(cid, owner),"),
+    && fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8').includes("      ownerWhereOf: (cid, owner = null) => jobOwnerWhere(cid, owner),"),
     'UNIT B (B2) + r12505 M2: a stopped owner whose kept row — or, removed, whose job\'s record — names ANOTHER machine names that machine to the route (the wiring hands the route this reader); a kept row may correct the folder but NEVER LOWERS the record\'s machine (a hub row of a shared home, no machine, beside a record that names one: the record\'s machine stands); this hub\'s own conversation names none; r12518 A3: a row naming a machine with an EMPTY folder still gives its machine (the record\'s folder, the row\'s machine). The route\'s refusal is RUN above (r12505 M3 (c))', { wRow, wRec, wHere, wShared, wEmpty });
   // B3 THE INITIAL GROUP: the group a conversation was STARTED INTO (the live road hands it), recorded at the job's making — the stopped road
   // hands it too; RED: not handed
@@ -988,12 +988,12 @@ for (const c of CONTROLS) {
     ok(strict.length === 0 && planted, 'UNIT B (r12456 (1)): no file a job\'s facts reach compares the unreadable mark strictly with yes or no — the cause word counts as unreadable everywhere it can go (a planted strict compare is caught)', strict); }
   // THE WIRE (the census option): the wiring's line, the route's call with job.owner, the cause said AFTER the lineage, a throw read unreadable
   const WIRE = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  ok(WIRE.split('tasksForConversation: (cid, owner = null) => { const tasks = getTasks ? getTasks() : null; return tasks ? stoppedOwnerTasks(tasks, cid, owner) : []; },').length === 2 && !/keptRowOf|keptSessions/.test(WIRE)
-    && RB.split('(ctx.tasksForConversation(ids[0] || null, job.owner || null) || [])').length === 2 && RB.split('    if (raw.partial) partial = true;').length === 2
+  ok(WIRE.split("tasksForConversation: (cid, owner = null, key = '') => jobOwnerTasks(getTasks && getTasks(), cid, owner, { mayRun: roadOpenFor(key) }),").length === 2 && !/keptRowOf|keptSessions/.test(WIRE)
+    && RB.split('(ctx.tasksForConversation(cid, job.owner || null, ownerKey) || [])').length === 2 && RB.split('    if (raw.partial) partial = true;').length === 2
     && RB.split("inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }\n  if ((keptUnread || partial) && !groupsUnreadable) groupsUnreadable = keptUnread ? (keptUnread === 'paused' ? 'conversation_list_paused' : 'conversation_list_unread') : 'job_folder_unknown';").length === 2
     && RB.split("    if (raw.keptUnread) keptUnread = raw.keptPaused ? 'paused' : true;").length === 2 && RB.includes('groupsUnreadable: unreadMark(f && f.groupsUnreadable),') && RB.includes('groupsUnreadable: unreadMark(f.groupsUnreadable) };')
     && RB.split('} catch (e) { taskIds = []; groupsUnreadable = true; }').length >= 2,
-    'UNIT B THE WIRE: the wiring hands the door stoppedOwnerTasks (no reader argument anywhere), the route asks it with job.owner, the cause (the list unread, else the folder unknown) said AFTER the lineage, a throw read unreadable; r12505 M1: the seam\'s facts and the web-login facts keep the cause whole');
+    'UNIT B THE WIRE: the wiring hands the door the one judge of a stopped conversation, as jobOwnerTasks (no reader argument anywhere), the route asks it with job.owner, the cause (the list unread, else the folder unknown) said AFTER the lineage, a throw read unreadable; r12505 M1: the seam\'s facts and the web-login facts keep the cause whole');
   // A STORE THAT CANNOT BE READ ON THIS ROAD: refused as unreadable, never judged on an empty list
   const DH = scratchDir('jbrw-g9f-held'); fs.mkdirSync(path.join(DH, 'task-groups.json'), { recursive: true });   // the store's path is a folder: its read fails, the store is HELD
   const held = new TG.TaskGroupManager(opts(DH));

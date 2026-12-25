@@ -115,7 +115,21 @@ const keptPlaceIn = (cid) => {
   for (const key of ownerKeysOf(cid)) { const p = keptPlaceOf(key); if (p && !p.unread) return { ...p, key }; unread = unread || p; }
   return unread;
 };
-/** row B-96a4: AN ENDED CONVERSATION'S GROUPS, for every door that judges one (a key's verbs, its lists and proposals, a stopped job's channels): the one
+/** WHERE A STOPPED CONVERSATION LAST WORKED, by the later of two words (row B-11fa): `record` (a kept record, a row, or what a job recorded of it) and the last end this hub knows of. A job was made while its
+ *  conversation ran here, and that one went on, and ended, on another machine, of which the job and a list from before that end say nothing; or it came back here from the machine its job names. (A job from
+ *  before jobs were dated: by the start of the session it was made in.) But a kept record alone does not say that nothing ran after it: where it names another machine than the job does, it is taken only where
+ *  that end is `sure`. The groups of its start are the job's to say (`init`) → { at: {cwd, hostId, …}, kept, init, two }: `two` = a later end than the record is known, on another machine, and is not taken
+ *  for that alone: two machines are named. `cid` = the name it has today */
+function lastPlaceOf(cid, record = null) {
+  let at = record || {}, kept = null, two = false; const M = require('../task-membership.js'), there = (h) => (M.onOtherMachine(h) ? String(h) : ''), init = ownerStartGroups(at), when = Number(at.madeAt || at.endedAt || at.sessionCreatedAt) || 0;
+  try { kept = keptPlaceIn(cid); } catch { kept = { unread: true }; }
+  if (kept && !kept.unread && when <= (kept.stoppedAt || 0) && (kept.sure || !there(at.hostId) || there(kept.hostId) === there(at.hostId))) at = { cwd: kept.cwd || (there(at.hostId) === there(kept.hostId) ? at.cwd : null), hostId: kept.hostId, endedAt: kept.stoppedAt || at.endedAt, sure: kept.sure === true };
+  else if (kept && !kept.unread && when <= (kept.stoppedAt || 0)) two = true;
+  return { at, kept, init, two };
+}
+/** …and is that end the later word over the row the list holds of it: one this hub saw itself, or one the list is older than (a list as new as it may say what came after) */
+const endedPastList = (at) => !!at.endedAt && (at.sure === true || require('../routes/sessions').listHolds(at.endedAt) !== true);
+/** row B-96a4: AN ENDED CONVERSATION'S GROUPS, for every door that judges one (a key's verbs, its lists and proposals, a stopped job's channels, the browser it asks for: jobOwnerTasks): the one
  *  reader above, plus what it could NOT tell. What was found counts, the rest is said NOT KNOWN: no folder known, one still being read, the sessions list not
  *  read yet (the job's own record is then not taken as sure: the browser's job road says the same), a throw. `folderUnknown` = no read under way will tell:
  *  true = nothing here names its folder, 'paused' = the hub's discovery is paused (a storage mount does not answer), 'machines' = the list and the record name two machines for it, and neither is still being read → { groups, inherited (null = unknown), … }. `askAnew` = one that waits may
@@ -124,12 +138,7 @@ function endedGroupsOf(tasks, cid, record = null) {
   // `cid` = the name it has TODAY: a key's target and a row of the list say it so, and a JOB's doors ask it first (groups-hold ownerNow: a job keeps the id of its making, or the one it was last
   // told of). It is not followed again here: an old id opened again is a conversation of its own, never judged by the groups of the one that went on from it, nor that one by its groups (row
   // B-34bd, 主开发 r16863). `record` = a kept record, a row, or what a job recorded of it: where it worked. Of it three facts are read: its folder, for one that no list names; the groups it was started into, unless the id on record is known to be older than that start (`ownerStartGroups` asks that of the record whole: row B-16eb); and a machine other than this hub (and of a kept record or its row, when it ended)
-  // WHERE IT LAST WORKED is said by two (row B-11fa): that `record`, and the last end this hub knows of. The later one is asked: a job was made while its conversation ran here, and that one went on, and
-  // ended, on another machine, of which the job and a list from before that end say nothing; or it came back here from the machine its job names. (A job from before jobs were dated: by the start of the session
-  // it was made in.) But a kept record alone does not say that nothing ran after it: where it names another machine than the job does, it is taken only where that end is `sure`. The groups of its start are the job's to say
-  let at = record || {}, kept = null, askAnew = false; const M = require('../task-membership.js'), there = (h) => (M.onOtherMachine(h) ? String(h) : ''), init = ownerStartGroups(at), when = Number(at.madeAt || at.endedAt || at.sessionCreatedAt) || 0;
-  try { kept = keptPlaceIn(cid); } catch { kept = { unread: true }; }
-  if (kept && !kept.unread && when <= (kept.stoppedAt || 0) && (kept.sure || !there(at.hostId) || there(kept.hostId) === there(at.hostId))) at = { cwd: kept.cwd || (there(at.hostId) === there(kept.hostId) ? at.cwd : null), hostId: kept.hostId, endedAt: kept.stoppedAt || at.endedAt, sure: kept.sure === true };
+  let askAnew = false; const M = require('../task-membership.js'), there = (h) => (M.onOtherMachine(h) ? String(h) : ''), { at, kept, init } = lastPlaceOf(cid, record);
   const owner = { cwd: at.cwd, hostId: at.hostId, initialGroupIds: init, madeAt: Number.MAX_SAFE_INTEGER };
   let groups = [], inherited = null, unread = !tasks, folderUnknown = false;   // no store ready: unknown, as the hooks beside it
   try { const ids = tasks ? stoppedOwnerTasks(tasks, cid, owner) : []; groups = [...ids]; unread = unread || !!(ids.partial || ids.unread || ids.keptUnread); folderUnknown = ids.keptPaused ? 'paused' : !!ids.partial && !ids.keptUnread;
@@ -141,7 +150,7 @@ function endedGroupsOf(tasks, cid, record = null) {
     // The other way round (the row names another machine, and this hub's record of its end none) the row is later and stands, but for a list from before that end, and but for an end this hub saw itself (a
     // newer list may still say what the record of an earlier end says)
     const { listHolds } = require('../routes/sessions'), far = M.onOtherMachine(at.hostId), row = tasks && (far || at.endedAt) ? keptOwnerRow(cid, owner) : null;
-    if (row && !row.unread && there(row.host) !== there(at.hostId) && (far || at.sure || listHolds(at.endedAt) !== true)) {
+    if (row && !row.unread && there(row.host) !== there(at.hostId) && (far || endedPastList(at))) {
       const { stillReading } = require('../grant-model.js'), own = { ...owner, cwd: at.cwd || row.cwd }, others = [stoppedOwnerTasks(tasks, cid, { ...owner, hostId: null }), ...(own.cwd ? [stoppedOwnerGroupIds(tasks, cid, own, M.ownerSince(owner))] : [])], first = groups, late = ids.unread || others.some((l) => l.unread) || [first, ...others].some((l) => stillReading(l));
       unread = unread || others.some((l) => l.unread);
       if (others.some((l) => l.length !== first.length || l.some((id) => !first.includes(id)))) { groups = first.filter((id) => !stillReading([id]) && others.every((l) => l.includes(id))); unread = true;
@@ -151,6 +160,25 @@ function endedGroupsOf(tasks, cid, record = null) {
   if (kept && kept.unread) { groups = []; unread = askAnew = true; if (folderUnknown !== 'paused') folderUnknown = false; }   // where it ended is not in memory yet: what was found by «here» is no more sure than what was not, and «its folder is not known» is not the last word either
   try { inherited = tasks ? tasks.grantGroupsOf(groups).inherited : null; } catch { inherited = null; }
   return { groups, inherited, ...(unread ? { groupsUnreadable: true } : {}), ...(folderUnknown ? { folderUnknown } : {}), ...(askAnew ? { askAnew } : {}) };
+}
+/** row B-6596: A STOPPED OWNER'S GROUPS FOR THE BROWSER ITS JOB ASKS FOR: endedGroupsOf's answer, and no judge beside it, as the list the job road reads (src/routes/browser.js jobFactsOf): what was found,
+ *  and marked on it why that may not be the whole. `cid` = its name of today → [ids] + `keptUnread` (+ `keptPaused`): the hub's list of conversations is not read · `partial`: no folder of it is known ·
+ *  `twoMachines`: two are named for it · `placeUnread`: where it last worked is still being read · `unread`: its groups are. `mayRun` = this start does not know yet whether it runs, here or on a paired
+ *  machine that has not answered: no judge of a stopped one is asked then, and that is said */
+function jobOwnerTasks(tasks, cid, owner = null, { mayRun = false } = {}) {
+  const e = mayRun ? { groups: [], groupsUnreadable: true, askAnew: true } : endedGroupsOf(tasks, cid, owner), ids = [...e.groups], mark = (...names) => { for (const k of names) Object.defineProperty(ids, k, { value: true, enumerable: false }); return ids; };
+  if (!e.groupsUnreadable) return ids;
+  if (e.folderUnknown) return e.folderUnknown === 'paused' ? mark('keptUnread', 'keptPaused') : mark(e.folderUnknown === 'machines' ? 'twoMachines' : 'partial');
+  if (e.askAnew) return mark('placeUnread');
+  const row = keptOwnerRow(cid, { madeAt: Number.MAX_SAFE_INTEGER }); return !row || !row.unread ? mark('unread') : row.paused ? mark('keptUnread', 'keptPaused') : mark('keptUnread');
+}
+/** …and where it last worked, for that road's refusal of another machine's: by the same two words. A row that names another machine is not the last word over a later end here (what of its groups is known, the
+ *  list above says). `twoMachines`: its job was made on that machine and a later end is on record elsewhere, which this hub did not see itself: refused still, and never as if that machine were known to be the last */
+function jobOwnerWhere(cid, owner = null) {
+  const { onOtherMachine } = require('../task-membership.js'), { at, two } = lastPlaceOf(cid, owner), where = stoppedOwnerWhere(cid, { cwd: at.cwd, hostId: at.hostId, madeAt: Number.MAX_SAFE_INTEGER });
+  if (!where || !onOtherMachine(where.hostId)) return where;
+  if (onOtherMachine(at.hostId)) return two ? { ...where, twoMachines: true } : where;
+  return endedPastList(at) ? { ...where, hostId: null } : where;
 }
 const { personOnlyDoor } = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential doors' ONE person check (the mount config door too)
 
@@ -1915,6 +1943,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
         if (digestTimer.unref) digestTimer.unref();
       });
     } catch (e) { browserDialogs = null; console.warn('[browser-dialog] the dialog watch is unavailable — ' + (e && e.message)); }
+    const roadOpenFor = (key) => { if (typeof openRoads !== 'function') return false; try { const r = openRoads(); return !r.done || r.keys.has(String(key)); } catch { return true; } };
     // lane jobs-browser: a job's facts — the engine, the owner conversation's recorded key (a stopped one), its Task Groups
     let jobBindings = null; try { jobBindings = require('./browser-bindings').create({ dataDir: path.join(rootDir, 'data') }); } catch (e) { console.warn('[browser] the job → conversation key reader is unavailable — a job of a stopped conversation is refused no_browser_key: ' + (e && e.message)); }
     setupBrowserRoutes({
@@ -1922,8 +1951,9 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       logins: browserLogins, // lane browser-login: the owner's save-login card's door
       getJobs: () => (getJobs ? getJobs() : null),
       bindingsLookup: (cid) => (jobBindings ? jobBindings.lookup(cid) : ''),
-      tasksForConversation: (cid, owner = null) => { const tasks = getTasks ? getTasks() : null; return tasks ? stoppedOwnerTasks(tasks, cid, owner) : []; },
-      ownerWhereOf: (cid, owner = null) => stoppedOwnerWhere(cid, owner),   // UNIT B (r12441 B2): the machine a stopped owner's folder source names — another machine's is refused as the live road refuses it   // a HELD store throws: the job's caller says groupsUnreadable (lane bl-windows)
+      // row B-6596: …and one that this start has not brought back among the live ones yet is no stopped one: its road is open (boot-restore openRoads), and the browser's key, which it keeps, says so
+      tasksForConversation: (cid, owner = null, key = '') => jobOwnerTasks(getTasks && getTasks(), cid, owner, { mayRun: roadOpenFor(key) }),
+      ownerWhereOf: (cid, owner = null) => jobOwnerWhere(cid, owner),   // UNIT B (r12441 B2): the machine a stopped owner's folder source names — another machine's is refused as the live road refuses it   // (a HELD store: the list above says `unread`, lane bl-windows)
       dialogs: browserDialogs,
       // lane browser-propose step 3: the proposal runner (created below, after the handback announcer it tells through) —
       // the routes reach it through this delegate: a claim's card + item, the user's Approve / Reject, a rejection told once
@@ -2254,4 +2284,4 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }
-module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, ownerStartGroups, keptOwnerRow, stoppedOwnerGroupIds, stoppedOwnerTasks, stoppedOwnerWhere, conversationKeysIn, keptPlaceIn, endedGroupsOf, rcloneConfImport };
+module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, ownerStartGroups, keptOwnerRow, stoppedOwnerGroupIds, jobOwnerTasks, jobOwnerWhere, stoppedOwnerTasks, stoppedOwnerWhere, conversationKeysIn, keptPlaceIn, endedGroupsOf, rcloneConfImport };

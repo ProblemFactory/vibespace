@@ -1940,8 +1940,19 @@ function groupsUnreadableRefusal({ label = '', cause = null, why = 'the Task Gro
   };
   if (cause === 'conversation_list_paused') return {
     ok: false, code: 'groups_unreadable', cause,
-    error: `whether "${L}" is yours through a Task Group could not be judged — this background job's conversation is stopped, and the hub's discovery is paused because a storage mount does not answer, so its list of conversations has not been read since it started and where that conversation is now is not known; running it again will not help until that storage answers`,
+    error: `whether "${L}" is yours through a Task Group could not be judged — this background job's conversation is stopped, and the hub's discovery is paused because a storage mount does not answer, so its list of conversations has not been read since it started, or since that conversation ended, and where that conversation is now is not known; running it again will not help until that storage answers`,
     remedy: 'tell the user: a storage mount is not answering and the hub\'s discovery is paused — once it answers (or is removed), run the same command again',
+  };
+  // row B-6596: a stopped conversation is judged by where it last worked. Two machines are named for that, and no read tells which; or it is still being read
+  if (cause === 'job_two_machines') return {
+    ok: false, code: 'groups_unreadable', cause,
+    error: `whether "${L}" is yours through a Task Group could not be judged — this background job's conversation is stopped, and what the hub keeps names two machines for where it last worked, so which Task Groups it is in is not known; running it again will not change that`,
+    remedy: `ask the user to have a conversation that runs on this machine make this job again; where "${L}" is given to Task Groups and leaves none out, giving it to the job's conversation itself helps too`,
+  };
+  if (cause === 'job_place_unread') return {
+    ok: false, code: 'groups_unreadable', cause,
+    error: `whether "${L}" is yours through a Task Group could not be judged — this background job's conversation is stopped, or runs on a paired machine that has not answered yet, and the hub is still reading where it last worked; run the same command again in a moment`,
+    remedy: 'run the same command again in a moment; if it repeats, tell the user: a paired machine may not be answering',
   };
   return {
     ok: false, code: 'groups_unreadable',

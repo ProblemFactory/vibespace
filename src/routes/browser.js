@@ -1788,21 +1788,23 @@ function jobFactsOf(token, { mint = true } = {}) {
   if (!v.ok) return { refusal: { status: v.code === 'unauthorized' ? 401 : (STATUS[v.code] || 409), code: v.code, error: v.error } };
   const { onOtherMachine } = require('../task-membership.js');   // 主开发 r12505: the house's ONE «another machine» predicate, on both roads
   if (s && ([s.hostId, s.host].some(onOtherMachine) || s._browserVariant === B.VARIANTS.H)) return { refusal: { status: 409, code: 'remote_session', error: 'this job\'s conversation runs on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here' } };
-  // UNIT B (主开发 r12441 B2): a STOPPED owner whose folder source (its kept row, else the job's record) names ANOTHER machine is refused as the
+  // UNIT B (主开发 r12441 B2): a STOPPED owner whose folder source (its last end, its kept row, else the job's record) names ANOTHER machine is refused as the
   // live road refuses it — the stopped road is never more generous than the live one (it would admit through that machine's folder groups)
-  if (!s && typeof ctx.ownerWhereOf === 'function') { let w = null; try { w = ctx.ownerWhereOf(ids[0] || null, job.owner || null); } catch { w = null; } if (w && onOtherMachine(w.hostId)) return { refusal: { status: 409, code: 'remote_session', error: 'this job\'s conversation ran on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here' } }; }
+  if (!s && typeof ctx.ownerWhereOf === 'function') { let w = null; try { w = ctx.ownerWhereOf(cid, job.owner || null); } catch { w = null; } if (w && onOtherMachine(w.hostId)) return { refusal: { status: 409, code: 'remote_session', error: w.twoMachines ? 'this job\'s conversation is stopped, and what the hub keeps names two machines for where it last worked: nothing here tells which was the last, so no browser is lent from here; running it again will not change that — ask the user to have a conversation that runs on this machine make this job again' : 'this job\'s conversation ran on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here' } }; }
   if (inUse) return { refusal: { status: 409, code: 'no_browser_key', error: 'another conversation is using the browser of this job\'s conversation now — the job can use it again once that one has ended' } };
-  let taskIds = [], groupsUnreadable = false, partial = false, keptUnread = false;
+  let taskIds = [], groupsUnreadable = false, partial = false, keptUnread = false, place = null;
   try {
-    const raw = s ? (ctx.tasksForSession?.(s, id) || []) : (typeof ctx.tasksForConversation === 'function' ? (ctx.tasksForConversation(ids[0] || null, job.owner || null) || []) : []);   // G9's follow (r12393): the stopped owner's recorded folder
+    const raw = s ? (ctx.tasksForSession?.(s, id) || []) : (typeof ctx.tasksForConversation === 'function' ? (ctx.tasksForConversation(cid, job.owner || null, ownerKey) || []) : []);   // G9's follow (r12393): the stopped owner's recorded folder
     if (raw.unread) groupsUnreadable = true;   // B-55dc: an answer still being read (the keeper refuses a grant, keeps a lease)
     if (raw.partial) partial = true;   // G9's follow (r12393): no folder known for a stopped owner — said unreadable AFTER the lineage below
     if (raw.keptUnread) keptUnread = raw.keptPaused ? 'paused' : true;   // 主开发 r12505 M3 (a): the hub's list of conversations not yet read this life — said unreadable by its own cause; r12518 A1: the pause said as itself
+    place = raw.twoMachines ? 'job_two_machines' : raw.placeUnread ? 'job_place_unread' : null;   // row B-6596: where it last worked is told by two that do not agree, or is still being read
     taskIds = raw.map((t) => (typeof t === 'string' ? t : t && t.id)).filter(Boolean);
   } catch (e) { taskIds = []; groupsUnreadable = true; }
   let inheritedTaskIds = [];   // lane lg-group-parents U3b
   if ((!groupsUnreadable || taskIds.length) && typeof ctx.lineageOf === 'function') { try { inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }
   if ((keptUnread || partial) && !groupsUnreadable) groupsUnreadable = keptUnread ? (keptUnread === 'paused' ? 'conversation_list_paused' : 'conversation_list_unread') : 'job_folder_unknown';   // a PARTIAL answer: the groups it found (and their parents) still count, a verdict that needs the whole membership is unreadable — UNIT B (r12441 B4): BY ITS CAUSE, so only this road says it (mayAttach words it)
+  if (place && !groupsUnreadable) groupsUnreadable = place;   // …by its cause too
   const k = ctx.keeper;
   let handle = null;
   if (mint) { try { handle = k.jobHandleFor({ ownerKey, jobId: job.id }); } catch (e) { return { refusal: { status: STATUS[e && e.code] || 409, code: (e && e.code) || 'error', error: String((e && e.message) || e) } }; } }
