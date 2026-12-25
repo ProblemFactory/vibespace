@@ -2299,6 +2299,8 @@ class CodexMessageManager extends MessageWindow {
         return 'That message was sent by another agent — you can remove it, but not rewrite it.';
       case 'waits-own':
         return 'That message waits for its own permission mode, model or effort — it runs by itself when it is its turn.';
+      case 'on-its-way':
+        return 'That message is going into the turn that runs right now, so nothing was changed. If it still stands here in a moment, try again.';
       case 'anchor-gone':
         return 'The message it was dropped after is no longer queued — nothing was moved.';
       case 'stale-order':

@@ -2,7 +2,7 @@
 // A CODEX MESSAGE THAT WAITS RUNS AS IT WAS TYPED (row B-b79a; data/bin/codex-chat-wrapper.js, «A MESSAGE THAT WAITS RUNS AS IT WAS TYPED»). The REAL wrapper
 // over a stand-in program that keeps a queue of its own (scripts/lib/codex-waits-world.mjs); every scene is judged by what RAN. The order of what waits: test-codex-waits-line; that none is lost: test-codex-waits-left
 //   ① which messages the program's own queue takes, and which wait with the wrapper; all that is typed behind one that waits stands behind it
-//   ② the gap: the program's rows first, by hand where it begins none; a program that has no queue; a start that is refused; a goal that goes on by itself
+//   ② the gap: the program's rows first, by hand where it begins none; a program that has no queue; a start that is refused, or not answered; a goal that goes on by itself, and one that cannot be paused
 //   ③ what is picked while rows wait in the program's queue: an effort, a style   ④ another conversation's message, a notice, one that jumps
 //   ⑤ the row in the strip: edited, taken out, not moved, not steered; it names the mode it runs in; the wrapper says itself from when on a mode picked holds   ⑥ a turn that is due and does not come (row B-0f81)
 // A red copy for each part.
@@ -60,8 +60,12 @@ const listOnce = failed(async (s) => { const n = s.asked('thread/queue/list').le
 /** a command of ours was sent while that turn ran, and has not run yet */
 const command = failed(async (s) => { await s.piece(msg('c1', '/compact')); await s.until(() => s.asked('thread/compact/start').length > 0); });
 
+/** …a start of the row before it that the program does not answer (here a tenth of a second is waited for that) is no refusal */
+const MUTE = ['queuedSubmissionId: programRows[0].id }, 15000)', 'queuedSubmissionId: programRows[0].id }, 100)'];
+const muted = (file) => scene(file, { mode: 'read-only', env: { NO_DRAIN: '1' }, long: true }, async (s) => { await s.piece(m1); await s.begins(1); await s.piece(m2); await s.until(() => s.rows().length === 1); await s.piece(mode('yolo'), m3); await s.until(() => s.rows().length === 2); s.mute(true); await s.turnEnds(); await s.until(() => s.asked('thread/queue/start').length > 4); await s.readOn(); const said = s.events('wrapper_says').map((r) => r.code); s.mute(false); await s.begins(2); await s.on(); return { said }; });
+
 const NOT_PAUSED = ['    await goalWaits(row);\n', ''], NO_PLACE = ['    if (!frame.linkTurn) lineUp(frame);\n  }\n  return !(frame.steers && frame.steers()) && !gapStands(frame);', '  }\n  return !(frame.steers && frame.steers()) && !gapStands(frame);'];
-const [pl, wi, wiR, be, beR, na, naR, mo, moR, bh, bhR, nq, nqR, re, go, goR, gs, gsR, ef, efR, th, thR, ta, inn, inW, inWR, ju, juR, ve, veR, sty, styR, nam, namR, fa, faR, ll, llR, lo, loR, cm, cmR, nr, nrR, sg, sgR, pg, pgR, bg, bgR, tr, trR] = await Promise.all([
+const [pl, wi, wiR, be, beR, na, naR, mo, moR, bh, bhR, nq, nqR, re, go, goR, gs, gsR, ef, efR, th, thR, ta, inn, inW, inWR, ju, juR, ve, veR, sty, styR, nam, namR, fa, faR, ll, llR, lo, loR, cm, cmR, nr, nrR, sg, sgR, pg, pgR, bg, bgR, mu, muR, tr, trR] = await Promise.all([
   plain(), wider(REAL), wider(redOf('all-queued', NO_WAIT)), behind(REAL), behind(redOf('no-place', NO_PLACE)), narrower(REAL), narrower(redOf('told-is-had', ['toldAt === tells && !otherwise', '!otherwise'])), model(REAL, 2), model(redOf('picks-in-line', ['    if (command && !turnOfItsOwn) {', '    if (command && false) {'])),
   byHand(redOf('soon', SOON)), byHand(redOf('soon-not-by-hand', SOON, ['else if (idle() && begun === turnsBegunCount && programRows.length) await starting(', 'else if (false) await starting('])), noQueue(REAL), noQueue(redOf('no-door', ['const noQueueDoor = (e) => ', 'const noQueueDoor = (e) => false && ('], ["|method not found/i.test(String(e.message || '')));", "|method not found/i.test(String(e.message || ''))));"])), refused(),
   goal(REAL, goalGoesOn), goal(redOf('goal-runs', NOT_PAUSED), (s) => (async () => { await s.on(); await s.on(); return { goals: s.asked('thread/goal/set').map((p) => p.status) }; })()), goal(REAL, goalStops), goal(redOf('goal-again', ['  goalKept();\n  if (!rows.length) return;\n', '  if (!rows.length) return;\n'], ['if (row.stopped) goalKept(); else goalGoesOn();', 'goalGoesOn();']), goalStops),
@@ -74,6 +78,7 @@ const [pl, wi, wiR, be, beR, na, naR, mo, moR, bh, bhR, nq, nqR, re, go, goR, gs
   failed(notRead, { NO_DRAIN: '1' })(REAL), failed(notRead, { NO_DRAIN: '1' })(redOf('unread-is-empty', [' || (listRead < listsAsked && !listRefused)) return;', ') return;'])),
   othersWord('')(REAL), othersWord('')(redOf('none-behind-a-stop', ['    if (nextTurnDue()) beginDue();', "    if (status !== 'interrupted' && nextTurnDue()) beginDue();"])),
   othersWord('pauses')(REAL), othersWord('pauses')(redOf('paused-is-over', ["(status === 'failed' || status === 'error') && goalAlone();", 'goalAlone();'], ["!['blocked', 'usageLimited', 'budgetLimited'].includes(meta.goalStatus)", "meta.goalStatus === 'active'"])), othersWord('blocks')(REAL), othersWord('blocks')(redOf('any-end', ["(status === 'failed' || status === 'error') && goalAlone();", 'goalAlone();'])),
+  muted(redOf('mute', SOON, MUTE)), muted(redOf('mute-refuses', SOON, MUTE, ['if (e.rpcCode === undefined && ++unheard === 3)', 'if (false)'], ['if (e.rpcCode !== undefined && ++refused === 3)', 'if (++refused === 3)'])),
   theirRow(REAL), theirRow(redOf('queue-unheard', ['{ dueByGoal = false; refreshQueue(); return; }', '{ refreshQueue(); return; }'])),
 ]);
 over(ok);
@@ -90,6 +95,7 @@ ok((moR.rows || []).includes('/model m-c (waits with us)') && (moR.ran || [])[2]
 
 console.log('② the gap');
 ok(is(bh.ran, [`one: ${RO}`, `two: ${RO}`, `three: ${WIDE}`]) && is((bhR.ran || []).slice(0, 2), [`one: ${RO}`]), 'a program that does not begin its next row by itself: the wrapper begins it by hand, in the mode it was typed in, before the one that waits; RED (not begun): nothing goes on', show([bh, bhR]));
+ok(is(mu.said, ['waits-unanswered']) && is(mu.ran, [`one: ${RO}`, `two: ${RO}`, `three: ${WIDE}`]) && is(muR.said, ['row-refused']), 'a program that does not answer that start has refused nothing: it is asked again, and at the third time «it does not answer» is said, once; RED (taken for a refusal): «it refuses each time»', show([mu, muR]));
 ok(is(nq.ran, [`one: ${RO}`, `two: ${WIDE}`]) && is(nqR.ran, [`one: ${RO}`]), 'a program that has no queue refuses the question, and nothing waits there: the message goes on; RED (that answer not known): it waits for good', show([nq, nqR]));
 ok(is(re.ran, [`one: ${RO}`, `three: ${WIDE}`]) && is(re.left, []) && re.failed.length === 1 && re.failed[0].includes('not this one'), 'a start the program refuses is said, and the next one goes on', show(re));
 ok(is(go.ran, ['the goal: ' + RO, `two: ${WIDE}`, 'the goal: ' + WIDE]) && is(go.goals, ['active', 'paused', 'active']), 'a goal that goes on by itself is paused for as long as a message waits, and goes on behind it', show(go));

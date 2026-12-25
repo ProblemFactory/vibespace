@@ -2118,9 +2118,9 @@ function turnBefore(frame, as) {
  *  with us (goalWaits). A row still in the program's queue was typed before this one: where the program does not begin it by itself in the time it has (beginDue), it is begun by hand */
 async function gapOver(frame, row) {
   const live = () => heldRows.includes(row), until = (test, ms) => awaitJumpFact(() => test() || !live(), Date.now() + ms);
-  let unreadLists = 0, refused = 0;
+  let unreadLists = 0, refused = 0, unheard = 0;
   while (live() && !jumpNoProcess) {
-    if (frame.steers && frame.steers()) return;   // MONEY: a notification that waits, with nothing before it any more, goes into the first turn that may do no more than its own mode lets it, so ten behind a narrower pick are one turn
+    if (frame.steers && frame.steers()) return;   // MONEY: a notification that waits, with nothing before it in our own line any more, goes into the first turn that may do no more than its own mode lets it, so ten behind a narrower pick are one turn
     await goalWaits(row);
     if (!(await until(idle, 1000)) || !live()) continue;
     const want = listsAsked + 1, begun = turnsBegunCount;
@@ -2129,7 +2129,7 @@ async function gapOver(frame, row) {
     if (listRead < want && !(listRefused && !programRows.length)) { if (++unreadLists === 3) says('waits-unanswered'); await until(() => false, 1000); continue; }   // not read: asked again, and said once. A program that has no such queue refuses the question: nothing waits there
     if (listRead < want) rowsRead = queueAddsOver;
     if (!rowsWait()) frame.clear = begun;
-    else if (idle() && begun === turnsBegunCount && programRows.length) await starting(() => request('thread/queue/start', { threadId: meta.threadId, queuedSubmissionId: programRows[0].id }, 15000)).then(() => { refused = 0; }, (e) => { log(`the queued message before it could not be begun: ${codeOf(e)}`); if (++refused === 3) says('row-refused'); return until(() => turnsBegunCount !== begun, BEGIN_DUE_MS); });
+    else if (idle() && begun === turnsBegunCount && programRows.length) await starting(() => request('thread/queue/start', { threadId: meta.threadId, queuedSubmissionId: programRows[0].id }, 15000)).then(() => { refused = unheard = 0; }, (e) => { log(`the queued message before it could not be begun: ${codeOf(e)}`); if (e.rpcCode === undefined && ++unheard === 3) says('waits-unanswered'); if (e.rpcCode !== undefined && ++refused === 3) says('row-refused'); return until(() => turnsBegunCount !== begun, BEGIN_DUE_MS); });
     if (gapStands(frame)) return;
     await until(() => turnsBegunCount !== begun, 200);
   }
@@ -2168,17 +2168,20 @@ async function goalWaits(row) {
   while (goalReturns) await goalReturns.promise;
   if (!heldRows.includes(row) || goalPaused || !meta.goal || meta.goalStatus !== 'active' || goalTried === turnsBegunCount) return;
   goalTried = turnsBegunCount;
-  try { goalPaused = await jumpGoalPause('for what waits'); goalRefused = 0; if (goalPaused) { meta.goalStatus = 'paused'; writeMetaNow(); says('goal-waits'); } } catch (e) { log(`the goal could not be paused for what waits: ${codeOf(e)}`); if (++goalRefused === 3) says('goal-not-paused'); }
+  try { goalPaused = await jumpGoalPause('for what waits'); goalRefused = 0; if (goalPaused) { meta.goalStatus = 'paused'; writeMetaNow(); says('goal-waits'); } } catch (e) { log(`the goal could not be paused for what waits: ${codeOf(e)}`); if (heldRows.includes(row) && ++goalRefused === 3) says('goal-not-paused'); }
   if (goalPaused && !apartRows().length) { if (row.stopped) goalKept(); else goalGoesOn(); }   // it went back meanwhile
 }
 function goalGoesOn() {
-  if (!goalPaused || apartRows().length) return;
+  if (apartRows().length) return;
+  goalRefused = 0;   // nothing waits any more: what waits next is counted anew
+  if (!goalPaused) return;
   const entry = goalReturns = { paused: goalPaused, ...gate() }; goalPaused = null; goalTried = -1;   // …and what waits after it pauses it again, in the same turn too
   jumpGoalBack(entry).then((active) => {
     if (active) meta.goalStatus = 'active'; else if (entry.goalStuck) goalSaid('goal-not-resumed');
   }).finally(() => { goalReturns = null; writeMetaNow(); entry.open(); });
 }
 function goalKept() {
+  goalRefused = 0;
   const back = goalReturns && !goalReturns.went && !goalReturns.kept;   // it is being given back and that is not asked yet: it is not asked any more
   if (back) goalReturns.kept = true;
   if (!goalPaused && !back) return;
@@ -2291,7 +2294,7 @@ function listedRows() {
   const from = heldRows.findIndex((r) => r.frame && r.frame.apart);
   return from < 0 ? [] : heldRows.slice(from).filter((r) => r.frame).map((r) => {
     if (!r.id) { r.id = `own-${process.pid}-${r.n}`; r.frame.apart = true; if (r.peer) r.peer.listed(r); }
-    const input = encodeUserInput(r.text, r.files), kind = r.peer ? 'peer' : r.from ? 'system' : 'user', full = queuedFullText(input), under = r.as && r.as.permission;
+    const input = encodeUserInput(r.text, r.files), kind = r.peer ? 'peer' : r.from ? 'system' : 'user', full = queuedFullText(input), under = r.as ? r.as.permission : isOwnCommand(r) ? null : r.under;   // (`under`: known as the frame came, the rest of `as` once the link to its machine is read)
     return { id: r.id, msgId: r.msgId, preview: queuePreview(input), ...(kind === 'user' && full && full.length <= QUEUE_EDIT_MAX_CHARS && !isOwnCommand(r) ? { text: full } : {}), ...(r.attachments.length ? { attachments: r.attachments } : {}), ts: r.ts, kind, from: r.peer ? r.peer.fromName : null, held: 'mode', ...(under && (under.mode || under.sandbox) ? { mode: under.mode || under.sandbox } : {}), waits: !r.begins, steerable: false };
   });
 }
@@ -4537,7 +4540,7 @@ async function handleInput(msg, own = false, under = currentPermission) {   // `
     // run over it) must not write a second one.
     noteRecordedUserCid(msg.msgId);
     if (heldFull()) { heldRefused(text, attachments, msg.msgId, msg.origin); return; }
-    const row = rowOf(msg, { text, files: attachments, msgId: asString(msg.msgId), from: asString(msg.origin) }), command = !attachments.length && isWrapperSlashCommand(text), turnOfItsOwn = !attachments.length && TURN_OF_ITS_OWN.test(text.trim());
+    const row = rowOf(msg, { text, files: attachments, msgId: asString(msg.msgId), from: asString(msg.origin), under }), command = !attachments.length && isWrapperSlashCommand(text), turnOfItsOwn = !attachments.length && TURN_OF_ITS_OWN.test(text.trim());
     if (command && !turnOfItsOwn) {   // `/model`, `/effort`: a pick made by typing waits for what a pick waits for, and is taken in the order the frames came
       const pick = () => { if (row.stopped || row.removed) return; rowLeaves(row); retractUserRecord(msg.msgId, 'served by the wrapper as a slash command'); return applySlashCommand(text, msg.msgId); };
       if (linkRead) await heldByTakeBack(row, msg, null, () => readIn(pick)); else await pick();
@@ -4751,7 +4754,7 @@ async function handleInput(msg, own = false, under = currentPermission) {   // `
       // it must not lose the message: fall through to the queue/turn lane and
       // SAY SO in the result, so the delivery journal shows what happened.
       // B-b79a: it waits as a person's message does. Once it is listed its sender is told «queued», under the id its record bears; taken out, or given back by a Stop, that is said by a second word
-      const row = rowOf(msg, { text, files: [], peer: { fromName, kind: peerKind, listed: (r) => { r.cid = newPeerCid(); recordPeerMessage(false, r.cid); emitTaskEvent('peer_message_result', { ok: true, mode: 'queued', ...fell }); } } });
+      const row = rowOf(msg, { text, files: [], under: cameUnder ? cameUnder.permission : under, peer: { fromName, kind: peerKind, listed: (r) => { r.cid = newPeerCid(); recordPeerMessage(false, r.cid); emitTaskEvent('peer_message_result', { ok: true, mode: 'queued', ...fell }); } } });
       let as = null;
       const came = readIn(() => { as = row.as = cameUnder || standing(under); });
       // …but a notification goes INTO the turn that runs, past all that waits for a turn of its own: where that turn may do no more than its own mode lets it

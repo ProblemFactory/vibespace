@@ -4,6 +4,7 @@
 // the wrapper wrote down of it. The order of what waits: test-codex-waits-line
 //   ① a turn the program begins by itself, as it is written down: its mode where another client set one, its effort where a pick and a start stood behind each other, and where another client says one meanwhile
 //   ② a run that stood there already, its mode read by nobody here (B-a69b): what is typed there may wait in the program's queue, what is typed behind a pick waits with us; a goal and a review run in the mode picked before them
+//   ③ how often a goal could not be paused: counted for what waits now, not for what went
 // A red copy for each part.
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -11,7 +12,7 @@ import { checker } from './lib/check.mjs';
 import { waitsWorld } from './lib/codex-waits-world.mjs';
 
 const { ok, report } = checker();
-const { redOf, REAL, from, runs, listed, msg, m1, m2, m3, mode, effort, goal, notice, RO, WIDE, show, is, NO_WAIT, over } = await waitsWorld('codex-waits-stands');
+const { redOf, REAL, scene, op, from, runs, listed, msg, m1, m2, m3, mode, effort, goal, notice, RO, WIDE, show, is, NO_WAIT, over } = await waitsWorld('codex-waits-stands');
 const goals = (s) => s.asked('thread/goal/set').map((p) => p.status);
 /** a turn the program begins by itself, once another client of the conversation set a mode, wider or narrower than ours, and once we told it one behind that */
 const theirsThen = (from1, it, ...then) => from(from1, async (s) => { await runs(s); await s.theirs(it); await s.piece(...then, goal); await s.readOn(); await s.on(); return { noted: s.noted() }; }), theirWide = theirsThen('read-only', 'dangerFullAccess never'), theirLess = theirsThen('yolo', 'readOnly never'), oursBehind = theirsThen('yolo', 'workspaceWrite on-request', mode('read-only'));
@@ -64,9 +65,13 @@ const yesOfBefore = from('', async (s) => { const said = () => why(s).filter((w)
 const believed = redOf('believed', ['(!modesOut && modeTaken && samePolicy(modeTaken, threadPolicy) && noWider(modeTaken, picked))', 'tells > 0']);
 const rowFirst = from('', async (s) => { await runs(s); await s.piece(m2, mode('default')); await listed(s, 1); await s.piece(goal); await s.until(() => why(s).length > 0 || sent(s) > 0); return { said: why(s), sent: sent(s) }; }, { CODEX_WEBUI_AS_IT_RUNS: '1' });
 
+/** a goal that could not be paused, twice, for a message that was then taken out: the next one that waits is counted anew. `late`: …and the second refusal came only after that (the goal is read slowly) */
+const codes = (s) => s.events('wrapper_says').map((r) => r.code), counted = (file, late = false) => scene(file, { mode: 'read-only', env: { NO_PAUSE: '1', ...(late ? { SLOW: '500' } : {}) }, long: true }, async (s) => { const asks = () => s.asked('thread/goal/set').filter((p) => p.status === 'paused').length, reads = () => s.asked('thread/goal/get').length; await s.piece({ type: 'set-goal', goal: 'g' }); await s.begins(1); await s.piece(mode('yolo'), m2); await s.until(() => asks() === 1); const had = reads(); await s.on(); await s.until(() => (late ? reads() === had + 2 : asks() === 2)); if (!late) await s.readOn();
+  await s.piece(op('remove', s.list()[0].id)); await s.until(() => !s.rows().length); const early = asks(); await s.until(() => asks() === 2); await s.piece(m3); await s.until(() => s.rows().length === 1); await s.on(); await s.until(() => asks() === 3); if (late) { await s.on(); await s.until(() => asks() === 4); } await s.orNever(() => codes(s).length > 0, 500); return { said: codes(s), early }; });
+
 /** copies that two scenes go by: what was heard while one of ours was out is forgotten as that is refused; each answer is heard a step after its line */
 const forgets = redOf('a-no-forgets', ['if (heard) stood = told.last; else if (at < 0', 'if (at < 0']), stepLater = redOf('a-step-later', ['        if (over) over(null, value);\n        resolve(value);\n', '        resolve(value); if (over) Promise.resolve().then(() => over(null, value));\n']);
-const [tw, twR, tl, tlR, ob, obR, sn, snR, so, soR, nw, nwR, sa, saR, pk, pkR, la, laR, bt, btR, mw, mwR, tu, tuR, tuR2, wb, wbR, em, emR, el, elR, elR2, uh, uhR, df, dfR, sb, sbR, sw, swR, dm, dmR, sd, sdR, go, goR, gf, gl, rv, rvR, rf, sf, lr, lrR, br, brR, sr, srR, wr, wrR, wi, wiR, yb, ybR, rw, rwR] = await Promise.all([
+const [tw, twR, tl, tlR, ob, obR, sn, snR, so, soR, nw, nwR, sa, saR, pk, pkR, la, laR, bt, btR, mw, mwR, tu, tuR, tuR2, wb, wbR, em, emR, el, elR, elR2, uh, uhR, df, dfR, sb, sbR, sw, swR, dm, dmR, sd, sdR, go, goR, gf, gl, rv, rvR, rf, sf, lr, lrR, br, brR, sr, srR, wr, wrR, wi, wiR, yb, ybR, rw, rwR, co, coR, cg, cgR] = await Promise.all([
   theirWide(REAL), theirWide(redOf('by-ours-alone', ['permission: threadsMode() };', 'permission: threadUnder().permission };'])), theirLess(REAL), theirLess(redOf('wider-alone', ['theirPolicy = theirWide = wide || (threadPolicy !== NOT_READ && !samePolicy(said, threadPolicy)) ?', 'theirPolicy = theirWide = wide ?'])),
   oursBehind(REAL), oursBehind(redOf('theirs-stays', ['{ theirPolicy = null; theirWide = told.met || null; if (want', '{ theirWide = told.met || null; if (want'])),
   startNotTaken(REAL), startNotTaken(redOf('beside-the-row', ["const told = effortsTold.tell(threadEffort, v, true), starts = levelsNamed; return (how) => { const last = effortsTold.has(told) && starts === levelsNamed, now = effortsTold.over(threadEffort, told, how === 'taken' ? how : 'refused'); meta.threadEffort = threadEffort = how === 'taken' && last ? v : now; levelOver(told, how, last); };", "return (how) => { if (how === 'taken') meta.threadEffort = threadEffort = v; };"])),
@@ -86,6 +91,7 @@ const [tw, twR, tl, tlR, ob, obR, sn, snR, so, soR, nw, nwR, sa, saR, pk, pkR, l
   goalThere(REAL), goalThere(redOf('not-told', ['  if (!intoARun || picked === NOT_READ || (!modesOut && modeTaken && samePolicy(modeTaken, threadPolicy) && noWider(modeTaken, picked))) return go();', '  return go();'])), goalFirst(REAL), goalLess(REAL), review(REAL), review(redOf('the-last-pick', ['}, false, under) === false', '}, false) === false'])),
   refused(REAL), stopFirst(REAL), lessRefused(REAL), lessRefused(believed),
   bothRefused(REAL), bothRefused(believed), startRefused(REAL), startRefused(believed), wideRefused(REAL), wideRefused(believed), widened(REAL), widened(redOf('theirs-unheard', ['      if (wide) { tells++; modeTaken = null; }', '      if (wide) tells++;'])), yesOfBefore(REAL), yesOfBefore(redOf('an-older-yes', ['(!modesOut && modeTaken && samePolicy(', '(modeTaken && samePolicy('])), rowFirst(REAL), rowFirst(redOf('goes-anyway', ["  if (rowsWait() && !noWider(picked, modeTaken || NOT_READ)) not('waits');", '  if (rowsWait()) return go();'])),
+  counted(REAL), counted(redOf('counts-on', ['  goalRefused = 0;   // nothing waits any more: what waits next is counted anew\n', ''])), counted(REAL, true), counted(redOf('counts-gone', ['heldRows.includes(row) && ++goalRefused === 3', '++goalRefused === 3']), true),
 ]);
 over(ok);
 
@@ -147,4 +153,8 @@ ok(is([wr.said, wr.sent], [['goal-unchanged: mode'], 0]) && wrR.sent === 1, `the
 ok((wi.ran || [])[1] === 'the goal: workspaceWrite m-a low' && (wiR.ran || [])[1] === `the goal: ${WIDE}`, `our start's mode was taken, and another client set a wider one since: the picked one is told again before a goal: ${wi.ran}; RED (not heard): ${wiR.ran}`, show({ wi, wiR }));
 ok(is([yb.said, yb.goals], [['goal-unchanged: mode'], 0]) && ybR.goals === 1 && ybR.ran.at(-1) === `the goal: ${WIDE}`, `the program said yes to this mode before, and a wider one asked for since is not answered: that yes does not count, and a goal does not go: ${yb.said}; RED (it counts): ${show(ybR)}`, show({ yb, ybR }));
 ok(is([rw.said, rw.sent], [['goal-unchanged: waits'], 0]) && is([rwR.said, rwR.sent], [[], 1]), `nor while a message typed before the pick stands in the program\'s queue: ${rw.said}; RED (it goes): ${show(rwR)}`, show({ rw, rwR }));
+
+console.log('③ a goal that could not be paused: how often');
+ok(is(co.said, []) && is(coR.said, ['goal-not-paused']), 'a goal that could not be paused, twice, for a message that was taken out: the next one that waits is counted anew; RED (counted on): it is told at its first time', show([co, coR]));
+ok(is([cg.said, cg.early], [[], 1]) && is([cgR.said, cgR.early], [['goal-not-paused'], 1]), '…also where the second refusal comes only after it was taken out; RED (that one counted): it is told at its second time', show([cg, cgR]));
 report();

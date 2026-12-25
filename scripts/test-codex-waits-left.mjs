@@ -11,7 +11,7 @@ import { waitsWorld } from './lib/codex-waits-world.mjs';
 
 const { ok, report } = checker();
 const REPO = path.resolve(new URL('..', import.meta.url).pathname), require = createRequire(import.meta.url);
-const { leftWaitingOf } = require(path.join(REPO, 'src/queue-putback.js')), { programRowsOf } = require(path.join(REPO, 'src/queue-chips.js'));
+const { leftWaitingOf } = require(path.join(REPO, 'src/queue-putback.js')), { programRowsOf } = require(path.join(REPO, 'src/queue-chips.js')), { CodexMessageManager } = require(path.join(REPO, 'src/codex-message-manager.js'));
 const { redOf, REAL, scene, from, runs, listed, m1, m2, m3, mode, op, goal, peer, notice, RO, show, is, over } = await waitsWorld('codex-waits-left');
 
 const waiting = (file, then, env = {}) => scene(file, { mode: 'read-only', env }, async (s) => { await s.piece(m1); await s.begins(1); await s.piece(m2); await s.until(() => s.rows().length === 1); await s.piece(mode('yolo'), m3, peer); await s.until(() => s.rows().length === 3); return then(s); });
@@ -85,6 +85,8 @@ ok(is(ts.backs, ['a job ended (may be a repeat)']) && is(tsR.backs, []) && !tsR.
 ok(is(si.ran, ['one: workspaceWrite m-a low', `two: ${RO}`]) && is(si.said, ['queued', 'back: a job ended']) && si.taken === 1, 'a Stop while one of them is on its way into the turn it ends: it goes back to its sender, and begins nothing behind the Stop', show(si));
 ok(si.first === true && siF.first === false, '…its words first, then the list without it, for a row that left the list is one that ran, to the hub; RED (the list first)', show([si, siF]));
 ok(is(si.removed, ['on-its-way']) && is(siG.removed, ['gone']), 'taken out by hand while it is on its way: that is said, for it may wait again in a moment; RED (told that it is no longer queued)', show([si, siG]));
+const saidOf = (reason) => CodexMessageManager.queueOpFailureText({ op: 'remove', reason, detail: 'its detail' });
+ok(/^That message is going into the turn that runs right now/.test(saidOf('on-its-way')) && /^Could not remove the queued message: its detail/.test(saidOf('another')), '…in a sentence of its own on the page', saidOf('on-its-way'));
 ok(is(uh.ran, ['one: workspaceWrite m-a low', `two: ${RO}`]) && is(uh.said, ['queued', 'back: a job ended']) && is(uh.maybe, [false, true]) && uh.taken === 0 && is(uh.rows, []), 'the program does not answer whether one went in: it never begins by itself, its card stands, and its sender\'s road gets the words as what may be a repeat', show(uh));
 ok((uhR.ran || [])[2] === `a job ended: ${RO}` && is(uhR.maybe, [false]), 'RED (no answer taken for a no): it runs a second time, by a start of its own', show(uhR));
 ok(is(sg.ran, ['one: workspaceWrite m-a low']) && is(sg.said, ['back, undelivered: a job ended']) && is(sg.maybe, [true]) && sg.cards === 1 && sg.steers === 1, '…the same for one that waited for nobody: it has its card, and no turn of its own', show(sg));

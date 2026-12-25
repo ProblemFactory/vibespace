@@ -581,6 +581,55 @@ console.log('§12 lane record-oracle-2-1-296 + lane drift-card-restore: claude 2
   ok('the Diagnostics words: zh + ja carry the heading, the explanation and the new column names', gateOf(['Records that grew a field', 'conversation', 'harness record', 'new fields'].every((k) => sf.includes("t('" + k + "')") && ['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes(JSON.stringify(k) + ':')))) && gateOf(['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes('"Records VibeSpace knows that arrived carrying fields it does not declare.'))) && !sf.includes('so the chat shows no card') && verdictOf(sf.includes('the sign that the CLI may have updated')));
 }
 
+console.log('§WHAT OUR OWN WRAPPER WRITES (B-b79a): the table names every field of the events the Codex chat wrapper writes, where it has a row for their type — one it does not name is counted in ⚙ Diagnostics as new in the program');
+{
+  const { unknownFields } = require(path.join(REPO, 'src/record-shape.js'));
+  // a spread that holds literals alone: `(it ? § : §)`, `(it && §)`; one with an `||` before the `&&` is told as not read
+  const LITERALS = /^\((?:[^?:]|\?\.|\?\?)*(?:&&\s*§|\?\s*§\s*:(?:(?:[^?:]|\?\.|\?\?)*\?\s*§\s*:)*\s*§)\s*\)$/;
+  /** the object literal that begins at `at` → its own names, those of a literal spread into it as well; `unread`: where a name is held in a variable, or what is spread is no literal; and where it ends */
+  const literal = (s, at) => {
+    const names = [], unread = []; let depth = 0, key = true, spread = null, said = '';
+    const over = () => { if (spread !== null && (!LITERALS.test(said.trim()) || (/&&\s*§\s*\)$/.test(said.trim()) && said.includes('||')))) unread.push(spread); spread = null; };
+    for (let i = at + 1; i < s.length; i++) {
+      const c = s[i];
+      if (c === '/' && s[i + 1] === '/') { i = s.indexOf('\n', i); continue; }
+      if (c === '/' && s[i + 1] === '*') { i = s.indexOf('*/', i + 2) + 1; if (!i) break; continue; }
+      if (/\s/.test(c)) { said += c; continue; }
+      if (key && !depth && c !== '}') {
+        key = false; if (s.startsWith('...', i)) { spread = i; said = ''; i += 2; continue; }
+        const m = /^(?:'([^']+)'|([A-Za-z_$][\w$]*))/.exec(s.slice(i, i + 80));
+        if (m) { names.push(m[1] || m[2]); i += m[0].length - 1; continue; }
+        unread.push(i);
+      }
+      if (`'"\``.includes(c)) { for (i++; i < s.length && s[i] !== c; i++) if (s[i] === '\\') i++; said += '_'; continue; }
+      if (c === '/' && /[(,=:?&|![]\s*$/.test(said)) { i += /^\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^\\/[\n])+\//.exec(s.slice(i, i + 2000))[0].length - 1; said += '_'; continue; }   // a pattern: a quote in it begins no text
+      if (c === '{' && spread !== null) { const it = literal(s, i); if (/(?:[?:]|&&)\s*$/.test(said)) { names.push(...it.names); unread.push(...it.unread); } said += '§'; i = it.end; continue; }
+      if (c === '}' && !depth) { over(); return { names, unread, end: i }; }
+      if (c === ',' && !depth) { over(); key = true; continue; }
+      if ('([{'.includes(c)) depth++; else if (')]}'.includes(c)) depth--;
+      said += c;
+    }
+    throw new Error('a literal without an end');
+  };
+  const written = (src) => {
+    const all = [], unread = [], line = (i) => src.slice(0, i).split('\n').length;
+    for (const m of src.matchAll(/(?<!function )(emitTaskEvent\(|record\('event_msg', )/g)) {
+      if (/^\s*(?:\/\/|\*)/.test(src.slice(src.lastIndexOf('\n', m.index) + 1, m.index))) continue;   // a comment's
+      const at = m.index + m[0].length, own = m[0][0] === 'e', head = (own ? /^'(\w+)'(?:, (?=\{)|(?=\)))/ : /^(?=\{\s*type: '(\w+)')/).exec(src.slice(at, at + 200));
+      if (!head) { unread.push(line(at)); continue; }
+      const it = src[at + head[0].length] === '{' ? literal(src, at + head[0].length) : { names: [], unread: [] };
+      all.push({ type: head[1], names: it.names }); unread.push(...it.unread.map(line));
+    }
+    return { all, unread };
+  };
+  const typed = (type) => !!unknownFields('codex', 'rollout', { type, one_more: 1 }, { kind: 'event' });   // the table has a row for it; what has none is judged nowhere
+  const strange = ({ all }) => [...new Set(all.flatMap(({ type, names }) => ((unknownFields('codex', 'rollout', { ...Object.fromEntries(names.map((n) => [n, 1])), type }, { kind: 'event' }) || {}).fields || []).map((f) => `${type}.${f}`)))];
+  const real = written(read('data/bin/codex-chat-wrapper.js')), more = written("emitTaskEvent('queue_changed', { items: [{ inner: 1 }, z.replace(/[/']/g, 1)], ...(x ? { one_more: 1 } : {}), 'and_one': y });\nemitTaskEvent('queue_changed', {\n  [held]: 1 });\nemitTaskEvent('queue_changed', { ...of({ a_word_for_it: 1 }) });\nemitTaskEvent('queue_changed', it);\nemitTaskEvent('queue_changed', { ...(it || on && { fresh: 1 }) /* it's */ });");
+  const rows = real.all.filter((r) => typed(r.type));
+  ok(`each field that is read here of the ${rows.length} of its ${real.all.length} events whose type has a row is known; RED CONTROL (a list with two fields more, one of them only at times): both are named, and nothing else in it`, rows.length > 25 && rows.some((r) => r.type === 'queue_changed' && r.names.includes('fresh')) && !strange(real).length && strange(more).join() === 'queue_changed.one_more,queue_changed.and_one', { strange: strange(real), more: strange(more) });
+  ok('a name held in a variable, a spread that is no literal alone, and an event that is none are told by their line, never passed over', more.unread.join() === '3,4,5,6', more.unread);
+  console.log(`  not read here, by line of data/bin/codex-chat-wrapper.js: ${real.unread.join(', ')}`);
+}
 console.log('§THE CREATE\'S FIELD (lane session-events-ends U3, 主开发 2026-11-16): the field a create carries, as the normalizer emits it (the device\'s bundle and the hub run this one normalizer) and as the hub reads it — `message`. A rename on either side is red here, in the fast tier (the parity soak read `msg` for three months and nobody saw it)');
 {
   const mm = createMessageManager('claude', 'test-create-field');

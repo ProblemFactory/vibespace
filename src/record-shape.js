@@ -613,7 +613,7 @@ Object.assign(SHAPES, {
   'codex:rollout:event/turn_aborted': sh(['type', 'turn_id', 'reason', 'started_at', 'completed_at', 'duration_ms', 'jump']),   // `jump`: the wrapper names a jump that stopped the turn (B-60a0 U4)
   'codex:rollout:event/thread_settings_applied': sh(['type', 'thread_id', 'thread_settings']),
   'codex:rollout:event/item_completed': sh(['type', 'thread_id', 'turn_id', 'item', 'started_at_ms', 'completed_at_ms']), // `item` is judged by item/<type> below
-  'codex:rollout:event/rate_limits_updated': sh(['type', 'rateLimits', 'resetCredits', 'onDemand', 'error']),
+  'codex:rollout:event/rate_limits_updated': sh(['type', 'rateLimits', 'resetCredits', 'onDemand', 'error', 'beforeReset', 'afterReset', 'idempotencyKey', 'asks']),   // the last four: the chat wrapper's own words on a reading round a usage reset (B-b79a)
   'codex:rollout:event/task_failed': sh(['type', 'turn_id', 'error', 'codexErrorInfo', 'resetsAt', 'rateLimits']),
   'codex:rollout:event/sub_agent_activity': sh(['type', 'event_id', 'occurred_at_ms', 'agent_thread_id', 'agent_path', 'kind', 'thread_id', 'detail']),
   'codex:rollout:event/web_search_end': sh(['type', 'call_id', 'query', 'action', 'results']),

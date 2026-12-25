@@ -454,9 +454,6 @@ function deriveInputModes(row) {
     // NOT deleted. The strip's ✕ on a frame's row says so (src/lib/chat-input.js queueStripHtml, its one reader). Carried only where a
     // row says so: a missing key keeps the strip's «Remove»
     ...(row && row.frameRemove === 'handed-back' ? { frameRemove: 'handed-back' } : {}),
-    // DECLARED, never derived (row B-b79a): FROM WHEN ON a permission mode that is picked holds on this harness — 'next-message': the turn that
-    // runs keeps the one it began with, and a message that waits is never run in a wider one than stood as it was sent (its wrapper holds it back
-    // for a start of its own). The mode picker says so (src/lib/chat-status-bar.js, its one reader). A missing key says nothing
   });
 }
 // sidecarFacts names which of the conversation's facts its WRAPPER keeps in its sidecar (lane conversation-facts, majordomo

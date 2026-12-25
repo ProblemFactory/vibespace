@@ -70,9 +70,9 @@ const [la, laR, mi, fu, no, noR, pi, piR, ag, agR, st, stR, wa, waR, as, asR, pl
   idle(redOf('idle-due', DUE)), idle(redOf('idle-as-theirs', DUE, ['told = startPolicy && startPolicy !== NOT_READ && noWider(startPolicy, has) ? startPolicy : has, narrower', 'told = widestTold(), narrower'])), idleSince(redOf('idle-since', DUE)), idleSince(redOf('idle-as-it-stands', DUE, ['told = startPolicy && startPolicy !== NOT_READ && noWider(startPolicy, has) ? startPolicy : has, narrower', 'told = has, narrower'])),
   fullNotice(redOf('three-wait-notice', THREE)), fullNotice(redOf('no-place-asked', THREE, ['if (!room) { asksRoom(); room = true; } ', ''])),
   unnamed(REAL), unnamed(redOf('the-one-before', ["return (how) => { effortNamed = namesTold.over(effortNamed, told, how === 'taken' ? how : 'refused'); };", "const had = now; return (how) => { if (how !== 'taken' && effortNamed === v) effortNamed = had; };"])),
-  unpaused(REAL), unpaused(redOf('unpaused-each', ['if (++goalRefused === 3)', 'if (++goalRefused >= 3)'])), unresumed(REAL), unresumed(redOf('unresumed-unsaid', ["else if (entry.goalStuck) goalSaid('goal-not-resumed');", "else if (false) goalSaid('goal-not-resumed');"])),
+  unpaused(REAL), unpaused(redOf('unpaused-each', ['++goalRefused === 3)', '++goalRefused >= 3)'])), unresumed(REAL), unresumed(redOf('unresumed-unsaid', ["else if (entry.goalStuck) goalSaid('goal-not-resumed');", "else if (false) goalSaid('goal-not-resumed');"])),
   many()(REAL), many()(redOf('each-its-own', notInto)), many({ NO_STEER: '1' })(REAL),
-  shut(redOf('soon', SOON)), shut(redOf('soon-each', SOON, ['if (++refused === 3)', 'if (++refused >= 3)'])),
+  shut(redOf('soon', SOON)), shut(redOf('soon-each', SOON, ['++refused === 3)', '++refused >= 3)'])),
   takesBack(REAL), takesBack(redOf('not-counted', ['listed.rows.length + apartRows().length', 'listed.rows.length'])),
 ]);
 over(ok);
