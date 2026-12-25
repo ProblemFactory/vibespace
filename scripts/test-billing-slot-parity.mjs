@@ -317,7 +317,7 @@ export const ROWS = Object.freeze([
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'passAsks', 'pool', 1],   // B-4b27 (主开发 r17021): does a pass decide this restart anew: is the member its process holds one the pool lists no more
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'asksAgain', 'pool', 1],   // …who asks again, for a wait's line: how long a page's misses of the place it lands on rest
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'asksAgain', 'pool', 1],   // …and whether the pool asks it again at a limit: only of a member it knows the process to hold
-  ['poolCurrent', 'src/server/usage-pool-engine.js', 'claimColdRestarts', 'pool', 1],   // B-4b27: where a restart the person's own page was handed lands: the pool's default, for the line where it was not made
+  ['poolCurrent', 'src/server/usage-pool-engine.js', 'claimColdRestarts', 'pool', 2],   // B-4b27: where a restart the person's own page was handed lands: the pool's default, for the line where it was not made; row B-0848: …and for the line of one an open terminal holds up
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'notMade', 'pool', 1],   // …and where that link goes when a page's time to restart it is over, for the line
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'askRestartsAtLanding', 'pool', 1],   // B-574d: a restart held for the spend ledger, asked again at its landing — where it lands now
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'askRestartsAtLanding', 'pool', 1],   // …and whether that still differs from the member it holds

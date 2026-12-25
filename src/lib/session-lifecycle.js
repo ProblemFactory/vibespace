@@ -140,7 +140,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null }) {
+  createSession({ cwd, name, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null, ranBefore = null }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -316,6 +316,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       opencodePty: opencodePty || undefined,
       purpose: purpose === SIGN_IN ? SIGN_IN : undefined, // lane door-day-one-landing: a sign-in terminal — not a session row
       startsOver: (!resumeId && startsOver) || undefined, // row B-0848: Restart of a terminal that is nobody: a new conversation, started as window <id> was (the hub lays what that create was asked with)
+      ranBefore: (!resumeId && startsOver && ranBefore) || undefined, // …and what this page saw it run: the new one is left out wherever one of those was, also where the hub was started again since
     };
     // agent browser P1 (§3.2.5): WHICH fact chose the browser profile rides the same
     // hint (its own statement — test-codex-effort-meta pins the model/effort line verbatim)

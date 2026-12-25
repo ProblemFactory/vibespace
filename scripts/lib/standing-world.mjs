@@ -26,20 +26,21 @@ export function clock(start = 1_800_000_000_000) {
   return { now: () => t, later, drop, pass, waiting: () => due.size };
 }
 
-/** the files → { fsp, reads, put, gone, lock, tear, talk, torn, isClaude }. `births: false`: a home that keeps none · `isClaude`: is the program of that number a Claude: the one that wrote a lock here, till another has its number */
+/** the files → { fsp, reads, put, gone, lock, tear, talk, torn, link, isClaude }. `births: false`: a home that keeps none · `isClaude`: is the program of that number a Claude: the one that wrote a lock here, till another has its number */
 export function machine(clk, { births = true } = {}) {
-  const files = new Map(), reads = [], claudes = new Set(), no = (fp) => Object.assign(new Error('not there: ' + fp), { code: 'ENOENT' });
+  const files = new Map(), reads = [], claudes = new Set(), links = new Map(), no = (fp) => Object.assign(new Error('not there: ' + fp), { code: 'ENOENT' });
   const at = (fp) => { const f = files.get(fp); if (!f) throw no(fp); if (f.refuse) throw Object.assign(new Error('refused'), { code: f.refuse }); return f; };
   const fsp = {
     async readFile(fp) { reads.push(fp); return at(fp).text; },
     async stat(fp) { reads.push(fp); const f = at(fp); return { isFile: () => true, size: Buffer.byteLength(f.text), birthtimeMs: births ? f.born : 0, ctimeMs: f.changed, mtimeMs: f.changed }; },
+    async realpath(dir) { reads.push(dir); return links.get(dir) || dir; },
     async readdir(dir) { reads.push(dir + '/'); return [...files.keys()].filter((f) => path.dirname(f) === dir).map((f) => path.basename(f)); },
     async open(fp) { reads.push(fp); const f = at(fp); return { async read(b, off, len, pos) { return { bytesRead: Buffer.from(f.text).copy(b, off, pos, pos + len) }; }, async close() { } }; },
   };
   const write = (fp, text, { born = null, changed = clk.now() } = {}) => { const f = files.get(fp); files.set(fp, { text, born: born ?? (f ? f.born : clk.now()), changed }); };
   const proc = (pid) => `${HOME}/proc/${pid}/stat`, lockFile = (pid) => `${HOME}/sessions/${pid}.json`, fileOf = (id) => path.join(PROJECT, `${id}.jsonl`);
   return {
-    fsp, reads, files, write, proc, lockFile, fileOf, isClaude: (pid) => claudes.has(Number(pid)),
+    fsp, reads, files, write, proc, lockFile, fileOf, link: (from, to) => { links.set(from, to); }, isClaude: (pid) => claudes.has(Number(pid)),
     /** a process: its number, its parent, and the moment it started, as the process table spells it */
     put: (pid, ppid, { start = String(pid) + '00', state = 'S', name = 'a (b) c' } = {}) => { claudes.delete(pid); write(proc(pid), `${pid} (${name}) ${state} ${ppid} ${Array(17).fill(0).join(' ')} ${start} 0 0\n`); return { pid, start }; },
     gone: (pid) => { claudes.delete(pid); files.delete(proc(pid)); files.delete(lockFile(pid)); },

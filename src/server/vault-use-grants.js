@@ -349,7 +349,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     const g = store();
     const gen = nextGen();
     const w = rowTo.length || v.row.except.length ? g.set(U.DOOR, String(id), { to: stamp(id, rowTo, v.row.except, gen), except: v.row.except, removeExcept: [...named0] }, by) : g.remove(U.DOOR, String(id), by);   // lane held-except-doors: the ONE writer hears the names this Save gave (THE SEAM: it refuses an unnamed drop too)
-    if (w && w.ok) commitGen(id, gen);
+    const lost = undecided.has(String(id)); if (w && w.ok) { commitGen(id, gen); if (lost) g.payLeftOut?.(); }   // row B-0848: what was owed to a next conversation while this row handed nothing out is written in the act that decides it
     return landed(w, { id: String(id), members: v.row.to.length, ...(windowsGone.length ? { windowsGone } : {}), ...(swept.length ? { swept } : {}), ...(w && w.ok ? { use: landedUse(id) } : {}) });   // r11 (MINOR 3): the row as it landed
   }
   /** ONE member added or widened (the card's «Always», the request default, the carry, an agent's standing request the owner

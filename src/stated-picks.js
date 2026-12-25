@@ -147,7 +147,7 @@ function landingOf(s, pays) {
   if (out.permission) Object.assign(out, handMark(out.permission, p.permissionByHand));
   if (pays === 'all' && p.tools) out.tools = p.tools;
   if (word(p.account) && pays === 'all') out.account = word(p.account);   // (⑨: a terminal's too)
-  return { config: out, name: word(p.name), over, leaving };
+  return { config: out, name: word(p.name), over, leaving, ...(p.poolPin && pays === 'all' ? { pin: p.poolPin } : {}) };   // (the pin of a terminal that a Restart began: src/ws-create.js, row B-0848)
 }
 
 /** a per-conversation map's value: under the state key, or (older entries) the bare conversation id */

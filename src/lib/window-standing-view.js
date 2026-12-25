@@ -28,13 +28,15 @@ const goesOnHere = (s) => !!s && capsOf(s.backend).terminalGoesOn === true && !s
  *  that conversation → { kind, text, presses: ['open' | 'go' | 'restart'] } */
 export function standingWords(st, { name = '', at = null } = {}) {
   if (!st) return null;
-  if (st.is === 'asking') return st.late ? { kind: 'asking', text: t('Checking which conversation this terminal runs now…'), presses: [] } : null;
   const who = name || short(st.named);
-  if (st.is === 'other' && at) return { kind: 'held', text: t('This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace\'s tools are off here. “{name}” is open in “{window}”: go on there.', { name: who, window: at.name }), presses: ['go', 'restart'] };
-  // (what a person left the one before it out of is not written for this one yet, and why: never «open», for in a window of its own it would be left out of nothing, and the hub refuses that start)
-  if (st.is === 'other' && st.out) return { kind: 'left-out', presses: ['restart'], text: st.out === 'locked' ? t('This terminal now runs “{name}”. You left the conversation before it out of a stored secret, and VibeSpace can save that for this one only while the vault is unlocked. Until it is saved, groups, messages and VibeSpace\'s tools are off here. Unlock the vault (Unlock… at the top of the page): VibeSpace saves it then.', { name: who })
+  // (what a person left the one before it out of is not written for this one yet, and why: said at once, for the hub knows it at its first look, and asks on. Never «open», for in a window of its own it would be left
+  // out of nothing, and the hub refuses that start)
+  if (st.out && !st.was && !at) return { kind: 'left-out', presses: ['restart'], text: st.out === 'locked' ? t('This terminal now runs “{name}”. You left the conversation before it out of a stored secret, and VibeSpace can save that for this one only while the vault is unlocked. Until it is saved, groups, messages and VibeSpace\'s tools are off here. Unlock the vault (Unlock… at the top of the page): VibeSpace saves it then.', { name: who })
     : st.out === 'unread' ? t('This terminal now runs “{name}”. VibeSpace cannot read right now what the conversation before it is left out of. Until it can, groups, messages and VibeSpace\'s tools are off here. VibeSpace tries again at your next message.', { name: who })
-      : t('This terminal now runs “{name}”. You left the conversation before it out of a permission, and VibeSpace could not save that for this one yet. Until it is saved, groups, messages and VibeSpace\'s tools are off here. VibeSpace tries again at your next message.', { name: who }) };
+      : st.out === 'full' && st.row ? t('This terminal now runs “{name}”. You left the conversation before it out of “{row}”, and the list of who is left out there is full. Until this one is on it, groups, messages and VibeSpace\'s tools are off here. Take an entry off that list: VibeSpace tries again at your next message.', { name: who, row: st.row })
+        : t('This terminal now runs “{name}”. You left the conversation before it out of a permission, and VibeSpace could not save that for this one yet. Until it is saved, groups, messages and VibeSpace\'s tools are off here. VibeSpace tries again at your next message.', { name: who }) };
+  if (st.is === 'asking') return st.late ? { kind: 'asking', text: t('Checking which conversation this terminal runs now…'), presses: [] } : null;
+  if (st.is === 'other' && at) return { kind: 'held', text: t('This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace\'s tools are off here. “{name}” is open in “{window}”: go on there.', { name: who, window: at.name }), presses: ['go', 'restart'] };
   if (st.is === 'other' && st.fresh) return { kind: 'fresh', text: t('VibeSpace could not confirm that this new conversation began here. Groups, messages and VibeSpace\'s tools are off here. Restart begins a new one in this terminal, with the groups and settings it was opened with.'), presses: name ? ['restart', 'open'] : ['restart'] };
   if (st.is === 'other') return { kind: 'other', text: t('This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace\'s tools are off here. In a window of its own “{name}” has them. This terminal is terminated for that, and what its program is doing now ends.', { name: who }), presses: ['open', 'restart'] };
   return { kind: 'unknown', text: t('VibeSpace cannot tell which conversation this terminal runs now ({reason}). Groups, messages and VibeSpace\'s tools are off here. It asks again at your next message.', { reason: (REASON[st.why] || REASON['no-answer'])() }), presses: ['restart'] };
@@ -49,7 +51,7 @@ export function insideOf(rows, { id, name = '', except = null } = {}) {
     const st = goesOnHere(w) && w.webuiId && w.webuiId !== except ? w.standing : null; if (!st) continue;
     const maybe = st.named !== id; if (maybe && st.was !== id) continue;
     const window = w.webuiName || w.name || 'Session';
-    if (st.out && !maybe) { const { i18n } = leftOutRefusal({ id, name, why: st.out }); return { terminal: w.webuiId, window, maybe, out: true, text: t(i18n.key, i18n.params) }; }
+    if (st.out && !maybe) { const { i18n } = leftOutRefusal({ id, name, why: st.out, row: st.row }); return { terminal: w.webuiId, window, maybe, out: true, text: t(i18n.key, i18n.params) }; }
     return { terminal: w.webuiId, window, maybe, text: maybe ? t(MAY_BE_IN_TERMINAL, { window }) : t(IN_TERMINAL, { name: name || short(id), window }) };
   }
   return null;
@@ -189,16 +191,18 @@ export function installWindowStanding(App) {
       const s = this._rowOfWindow(webuiId), openAt = this._openStartNow?.(), win = this._winOfSession(webuiId); if (!s || this._standOnce(webuiId, s.webuiName || s.name)) return;
       showToast(t('Restarting the session…'));
       const over = await this._endForGood(webuiId);
+      if (over === 'gone') { this._standActs.delete(webuiId); showToast(t('VibeSpace does not find this terminal any more, so nothing was started. For a new conversation, press New Session.'), { type: 'warn', duration: 12000 }); return; }   // (restarted elsewhere, or lost at a start of the hub: a second new conversation nobody asked for)
       if (!over) { this._standActs.delete(webuiId); showToast(over === null ? t('The terminal has not confirmed yet that it ended, so nothing was started. Look at it before you try again.') : t('The terminal was not terminated, so nothing was started.'), { type: 'warn', duration: 12000 }); return; }
       const re = win && this.wm.windows.has(win) ? this._reopenWin(win) : null;
-      this.createSession({ cwd: s.cwd || '', mode: 'terminal', backend: 'claude', startsOver: webuiId, openAt, ...(re ? { winBounds: re.place, syncId: re.id } : {}) });
+      const st = s.standing || {}, ranBefore = [st.was, st.named, s.wentOn && s.wentOn.was, idOf(s)].filter(Boolean);
+      this.createSession({ cwd: s.cwd || '', mode: 'terminal', backend: 'claude', startsOver: webuiId, ranBefore, openAt, ...(re ? { winBounds: re.place, syncId: re.id } : {}) });
     },
-    /** the kill of «Terminate session», and the hub's own word on it → true: the program ended · false: it did not · null: no word of it in this time (END_MS), and it may end yet */
+    /** the kill of «Terminate session», and the hub's own word on it → true: the program ended · 'gone': the hub holds no such terminal, which proves no end by this press (what is opened next, the hub's own doors judge) · false: it did not · null: no word of it in this time (END_MS), and it may end yet */
     _endForGood(webuiId) {
       return new Promise((resolve) => {
         let timer = null;
         const done = (ok) => { clearTimeout(timer); this.ws.offGlobal(on); setTimeout(() => resolve(ok), ok ? 400 : 0); };   // (its program writes the last of its file as it ends)
-        const on = (m) => { if (m && m.type === 'killed' && m.sessionId === webuiId) done(m.ok !== false || m.reason === 'not-found'); };   // (the hub answers whoever asked; one it does not hold any more has ended)
+        const on = (m) => { if (m && m.type === 'killed' && m.sessionId === webuiId) done(m.ok !== false || (m.reason === 'not-found' && 'gone')); };   // (the hub answers whoever asked)
         this.ws.onGlobal(on); timer = setTimeout(() => done(null), END_MS);
         this.endConversation(webuiId, undefined, { endTree: true });
       });

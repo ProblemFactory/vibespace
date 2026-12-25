@@ -1951,13 +1951,17 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     }
     // the line found nothing but KEPT entries for an ended wake (`kept`): it waits while the stash still keeps one
     if (e.waitsHeld && e.waitsHeld.kept && stashKeptCount(e.cid, { lifts: true }) > 0) return { why: e.waitsHeld.why, by: null };
-    const w = e.waitsHeld && e.waitsHeld.start; if (w && clock.now() < w.until && !(w.inId && activeSessions && !activeSessions.has(w.inId))) return { why: e.waitsHeld.why, by: null };
+    const w = e.waitsHeld && e.waitsHeld.start; if (w && clock.now() < w.until && startStillHeld(e.cid, w)) return { why: e.waitsHeld.why, by: null };
     return null;
   }
   /** row B-0848: ITS START WAS REFUSED FOR A TERMINAL (its program runs that conversation, which no window here shows; or a person's word on it is not written yet). To know that again is a whole start, with a look at
-   *  every program of this computer: not each minute, but after five, fifteen, then thirty, and at once where that terminal has ended. How often it was refused is kept in the entry → the mark's own fields */
+   *  every program of this computer: not each minute, but after five, fifteen, then thirty, and at the next minute where what it waits for is over: that terminal has ended, or went on to another conversation; what was
+   *  owed is written (the vault was unlocked). How often it was refused is kept in the entry → the mark's own fields */
   const START_AGAIN_MS = [300_000, 900_000, 1_800_000];
-  function tookByStart(e, r) { e.startRefused = (Number(e.startRefused) || 0) + 1; return { start: { until: clock.now() + START_AGAIN_MS[Math.min(e.startRefused, START_AGAIN_MS.length) - 1], ...(r.inId ? { inId: String(r.inId) } : {}) } }; }
+  function tookByStart(e, r) { e.startRefused = (Number(e.startRefused) || 0) + 1; return { start: { until: clock.now() + START_AGAIN_MS[Math.min(e.startRefused, START_AGAIN_MS.length) - 1], ...(r.inId ? { inId: String(r.inId), ids: runsAt(r.inId) } : r.out ? { out: true } : {}) } }; }
+  /** what the window may run, as one word (`ids` of the mark: as it stood when the start was refused, for a start can meet a terminal of which its own window does not know yet what it runs) · null: it has ended */
+  const runsAt = (id) => { const s = activeSessions && activeSessions.get(String(id)); return s ? require('../window-standing.js').mayRunIds(s).join() : null; };
+  const startStillHeld = (cid, w) => { if (!w.inId) return w.out ? require('./window-standing.js').current().owesYet(cid) : true; const now = runsAt(w.inId); return !activeSessions || (now !== null && (now === w.ids || now.split(',').includes(cid))); };
   /** the deliverer's answer for one wake, asked by the resume line's start just before its claim (src/server/delivery-wake.js) */
   function heldWhyOf(e) { const h = e && typeof e === 'object' ? heldWhy(e) : null; return h ? h.why : null; }
   /** the ONE writer of the mark → true when it was set now (the caller writes the file once) */

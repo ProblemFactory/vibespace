@@ -922,14 +922,15 @@ function opsOver(getDeps) {
     landPicks(`${s.backend || 'claude'}:${cid}`);
   }
   /** …AND ONE THAT BEGAN IN THIS WINDOW IS ITS OWN (THE ONE WRITER of `_begunId` stays this file): proven by who calls, so nobody is asked again. What the start gave, its Task Groups and what was stated in its
-   *  form, is owed to it as it was to the first, and paid at its first prompt (firstPrompt): one that is left empty is in no group and has no name. → the fields its record takes */
-  function beginsHere(s, cid) {
+   *  form, is owed to it as it was to the first, and paid at its first prompt (firstPrompt): one that is left empty is in no group and has no name. `first`: it is the first of a window that a Restart began, and
+   *  has what its own create stated, at once, as any new one → the fields its record takes */
+  function beginsHere(s, cid, { first = false } = {}) {
     const owed = birthBindOwed(s);   // (asked while the window has no id: the groups of its start, and whose place in them it takes)
     s.claudeSessionId = cid; s.backendSessionId = cid;
     require('./sent-record.js').adoptFor(s);
-    s._begunId = cid; s._begunNot = null; s._birthBind = owed; s._nextWaits = true;
-    s._picks = s._startGave && Object.keys(s._startGave).length ? { ...s._startGave } : { ...PICKS.SAVED };
-    return { claudeSessionId: cid, backendSessionId: cid, begunId: cid, begunNot: null, startOwes: owed, picks: s._picks, nextWaits: true };
+    s._begunId = cid; s._begunNot = null; s._birthBind = owed; s._nextWaits = !first;
+    if (!first) s._picks = s._startGave && Object.keys(s._startGave).length ? { ...s._startGave } : { ...PICKS.SAVED };
+    return { claudeSessionId: cid, backendSessionId: cid, begunId: cid, begunNot: null, startOwes: owed, picks: s._picks, nextWaits: !first };
   }
   /** row B-ea64: …and what a person saved for how the one before it runs is saved with it (`from`: window-standing `gives`, in the next one's note as `takes` since it began): at its first prompt, or where one
    *  nobody had spoken to yet is started again (src/ws-create.js, whoever asks): that start pays the groups at once too */

@@ -160,7 +160,7 @@ console.log('① the census');
   ok(verdictOf(c.some((x) => /broadcastActiveSessions does not call/.test(x))), 'CONTROL C4b: broadcastActiveSessions without the re-judge is caught', c);
   c = plant('src/server/window-standing.js', '    try { cut(); } catch { }', '    ;');
   ok(verdictOf(c.some((x) => /window-standing\.js:\d+ moves a live session's reach fact/.test(x))), 'CONTROL C4c: a terminal that stops being its conversation without the re-judge is caught', c);
-  c = plant('src/server/window-standing.js', '    const patch = ops.beginsHere(s, x);', '    ops.beginsHere(s, x); return;\n  }\n  function never() {\n    const patch = {};');
+  c = plant('src/server/window-standing.js', '    const patch = ops.beginsHere(s, x, { first: n.first === true });', '    ops.beginsHere(s, x); return;\n  }\n  function never() {\n    const patch = {};');
   ok(verdictOf(c.some((x) => /conversation-ops\.js:\d+ moves a live session's reach fact/.test(x))), 'CONTROL C4c: …and one that goes on with its own next conversation without it', c);
   c = plant('exit', "    await this.rejudgeAll('access-changed').done;", "    for (const k of [...this._asks.values()]) { if (k.hostId === hostId) this._settleAsk(k, 'denied', 'revoked'); }");
   ok(gateOf(c.some((x) => /setAccess\(\) does not end in this\.rejudgeAll/.test(x))) && verdictOf(c.some((x) => /setAccess\(\) runs a second ask re-judge loop/.test(x))), 'CONTROL C5: a setAccess with its own loop instead of THE ONE re-judge is caught', c);

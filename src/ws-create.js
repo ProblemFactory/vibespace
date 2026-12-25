@@ -305,11 +305,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           }
           // row B-0848: A PERSON'S RESTART OF A TERMINAL THAT IS NOBODY (`startsOver`: the window it ended) begins a NEW conversation there: what that window was started with goes over what the page filled in. Of one
           // that an earlier release opened the note is made of what its run is known to have; what nobody knows takes the narrower road, as a restart's carry does (WINDOWS.startOver), and is said (below)
-          let over = null;   // { left: started without the instance's arguments that name a mode, as that window was (row B-4492), byKey, after: the conversation this one comes after, unknown }
+          let over = null;   // { left: started without the instance's arguments that name a mode, as that window was (row B-4492), byKey, after: the conversation this one comes after, ran: what it is left out with, unknown }
           if (data.startsOver && !data.resume && !data.fork && !data.keeperSid) {
             const O = require('./server/conversation-ops.js'), of = String(data.startsOver), as = O.startAsOf(activeSessions, of) || WINDOWS.START_NOT_KNOWN, byKey = typeof as.byKey === 'boolean' ? as.byKey : O.keyOpened(of, ''), unknown = as.run === 'not-known';
             Object.assign(data, WINDOWS.startOver(as, { page: { ...data }, strictest: SP.strictestPermission || '', byPerson: byKey === false }));
-            over = { left: as.argsLeft === true || unknown, byKey, after: as.after || null, unknown };
+            over = { left: as.argsLeft === true || unknown, byKey, after: as.after || null, ran: [...(Array.isArray(data.ranBefore) ? data.ranBefore.slice(0, 4).map(String) : []), ...(as.ran || []), `webui:${of}`], unknown };   // (`ranBefore`: what the page saw there, for a hub that was started again since. A name too many leaves it out of more, never of less)
             console.log(`[create] a restart of ${of.slice(0, 60)} begins a new conversation ${unknown ? 'in the strictest mode (how that window was started is not known)' : `with what that window ${as.run ? 'is known to have run with' : 'was started with'}`}`);
           }
           // THE SAME DOOR as set-model (lane fable-52-cli-321 r6, model-providers namedModel), ONE behavior with the client's road
@@ -895,8 +895,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // Shell-style tokenization: quoted segments stay one argument (plain split broke e.g. --append-system-prompt "two words") —
           // THE ONE SPLIT (src/spawn/line.js), shared with the start's failure card (B-3972 (ii-c), r11890 M2)
           const extraArgs = splitExtraArgs(data.extraArgs);
-          // …arguments that bring a conversation back name none the hub knows: not while a person's narrower word is owed to one (row B-0848; a Resume was asked by its id above)
-          { const out = !data.hostId && !data.fork && !data.resumeId && capsOf(backend).terminalGoesOn === true && adapter?.bringsBack?.(extraArgs) ? STANDING.current().typedHeld() : null; if (out) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...out })); break; } }
+          // …arguments that bring a conversation back: not one that a person's narrower word is owed to (row B-0848; a Resume was asked by its id above)
+          { const out = !data.hostId && !data.fork && !data.resumeId && capsOf(backend).terminalGoesOn === true && adapter?.bringsBack?.(extraArgs) ? await STANDING.current().typedHeld(extraArgs, cwd) : null; if (out) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...out })); break; } }
           // S9 (B-03f2): a harness whose STORE forks server-side (opencode:
           // POST /session/:id/fork on the serve API) mints the NEW conversation
           // id BEFORE the spawn — the session then resumes THAT id (the wrapper's
@@ -1659,7 +1659,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               stated: data._stated, reads: { model: typeof harness?.store?.lastTurnModel === 'function', effort: typeof harness?.store?.lastTurnEffort === 'function' } }),
             sockName, socketPath, buffer: '',
           };
-          session._startGave = sessionMode === 'terminal' && !session._picks.saved ? STATED.startGaveOf(session._picks) : null; session._nobody = null; session._nextWaits = false;   // row B-0848: what a next conversation of this window is owed too; it is «before its first id», never nobody
+          session._startGave = sessionMode === 'terminal' && !session._picks.saved ? STATED.startGaveOf(session._picks) : null; session._nextWaits = false;   // row B-0848: what a next conversation of this window is owed too; it is «before its first id», never nobody
+          const anew = over && WINDOWS.standsFor(session) && !session._begunNot; session._nobody = anew ? STANDING.current().begins(over.ran) : null;   // …but where a Restart began it and what ran before is left out of something: nobody until its first conversation is left out there too
+          if (anew && session._poolPin) session._picks = { ...session._picks, poolPin: { ...session._poolPin, poolId: data._poolPinPool } };   // …and the member a person pinned that window to is saved with the new one, as at a clear
           session._startAs = WINDOWS.standsFor(session) ? { ...WINDOWS.startAsNew(startRan, !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs)), ...(data._pickNotServed || (startRan.model && !data._pickedAs) ? { model: '' } : {}), ...(session._argsLeftOut ? { argsLeft: true } : {}) } : null;   // …and how this window was started: a Restart of it, once it is nobody, begins the next conversation so ('': a picked model that this start left behind, or that its provider does not serve, is not asked for again: the account's own default, as it ran)
           // row B-16eb: the OTHER groups a fork joins (src/lib/fork-groups.js) come with its create, in a field of their own (`taskIds` says besides that a form judged the browser profile): owed by its start as the first is,
           // and added by the one writer once the fork has its own id. They came later, from the page that opened it, and were lost with it
@@ -2543,7 +2545,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             argsLeftOut: session._argsLeftOut || undefined, // row B-4492: …or left the instance's mode arguments out
             savedAtStart: session._savedAtStart || null, // r15096: …kept in the record, so a hub restart in between knows it (boot-restore)
             startGave: session._startGave || undefined,   // row B-0848: what the start stated, for the next conversation that begins in this window
-            startAs: session._startAs || undefined,   // row B-0848: how this window was started
+            startAs: session._startAs || undefined, nobody: session._nobody || undefined,   // row B-0848: how this window was started, and that it is nobody yet
             picks: session._picks,   // 主开发 r15027: what the conversation still owes of its stated picks, or that none are owed (a restart of the hub asks again)
             outputStyle: session._outputStyle || null, // 2.369.58: the EFFECTIVE response style survives a server restart (the chip otherwise reported "default" for a session really running one)
             fileCheckpoints: session._fileCheckpointsFacts || null, // B-437e U1: the files switch as this start set it (a hub restart restores it: boot-restore)
@@ -2610,6 +2612,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // (re-asked on every attempt: a stream parser that won the race ends
           // the chain, so a seeded fork can never make its parent adopt the
           // fork's lock).
+          STANDING.current().rings(id, session);   // row B-0848: (one that is nobody from its start on is asked by the standing's own chain, and `lockCaptureWanted` says no)
           if (lockCaptureWanted(session)) {
             const { SESSIONS_DIR } = require('./session-store');
             // THE WITNESS IS THE PID (src/claude-lock-capture.js): a lock is

@@ -5426,12 +5426,16 @@ function takeRestartAsk(sid, asked) {
  *  client that asked, which restarts them itself: the same rule — a conversation
  *  already being restarted is left out — and the ones handed over are stamped.
  *  row B-34bd: a fork that waits for its first message is left out (it has no id to be resumed by). Its source is handed over and NOT stamped:
- *  the page refuses it by the fork's name and ends nothing, and the pool may ask again at its next pass. So with one an open terminal runs, or may (row B-0848). */
+ *  the page refuses it by the fork's name and ends nothing, and the pool may ask again at its next pass. One that an open terminal runs, or may, is not handed over at all (row B-0848): with no stamp the page would ask no
+ *  last question, and its own list is a moment behind. That it waits is said here, as the pool's own restart says it. */
 function claimColdRestarts(affected, now = Date.now()) {
   const FK = require('../claude-lock-capture.js');
-  const fresh = (Array.isArray(affected) ? affected : []).filter((t) => !restartInFlight(activeSessions.get(t.serverId), now) && !FK.liveForkPending(activeSessions.get(t.serverId)));
+  const fresh = (Array.isArray(affected) ? affected : []).filter((t) => !restartInFlight(activeSessions.get(t.serverId), now) && !FK.liveForkPending(activeSessions.get(t.serverId))).filter((t) => {
+    const s = activeSessions.get(t.serverId), may = inOpenTerminal(t.backendSessionId, s, t.serverId); if (!may) return true;
+    restartWait(s._accountId, { ...t, to: t.to || accounts.poolCurrent(s._accountId) || null }, s, 'waitsOpenTerminal', 'in-terminal', { window: may[1].name || '?' }); return false;
+  });
   let nth = 0;
-  return fresh.map((t) => { const s3 = activeSessions.get(t.serverId); if (s3 && !FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId) && !inOpenTerminal(t.backendSessionId, s3, t.serverId)) s3._heldRestartAskedAt = now;
+  return fresh.map((t) => { const s3 = activeSessions.get(t.serverId); if (s3 && !FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId)) s3._heldRestartAskedAt = now;
     if (!s3 || s3._heldRestartAskedAt !== now || !t.backendSessionId) return t;   // none was asked: a page restarts no conversation without an id
     _restartSaid.delete(t.serverId);   // a new ask: what comes of it is said again
     const to = t.to || accounts.poolCurrent(s3._accountId) || null;   // its new start lands on the pool's default the person moved, whatever its own link names (a pool that restarts sweeps none)

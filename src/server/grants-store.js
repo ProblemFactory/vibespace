@@ -79,7 +79,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
       else if (r && typeof r === 'object' && GM.DOORS.includes(r.door) && typeof r.resource === 'string') rows.set(keyOf(r.door, r.resource), r);   // judged as it is: admits refuses it by name
       else bad.push(r);
     }
-    for (const w of Array.isArray(raw.outWaits) ? raw.outWaits : []) if (w && typeof w.to === 'string' && Array.isArray(w.from)) waits.set(w.to, { to: w.to, from: w.from.filter((f) => typeof f === 'string'), by: String(w.by || 'window-went-on'), at: Number(w.at) || 0 });
+    for (const w of Array.isArray(raw.outWaits) ? raw.outWaits : []) if (w && typeof w.to === 'string' && Array.isArray(w.from)) waits.set(w.to, { to: w.to, from: w.from.filter((f) => typeof f === 'string'), by: String(w.by || 'window-went-on'), at: Number(w.at) || 0, code: typeof w.code === 'string' ? w.code : null });
   } catch (e) {
     if (!(e && e.code === 'ENOENT')) { unreadable = `${path.basename(file)} could not be read (${e && e.code ? e.code : 'unparsable'}: ${e && e.message})`; log(`[grants] ${unreadable} — every grant is refused by name until it is repaired`); }
   }
@@ -328,7 +328,8 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
    *  marks is written by the vault's own writer (`markedBy`), after them. Asked again it adds what is still wanting, and nothing twice.
    *  One that is refused WAITS IN THIS FILE under the name it is owed to (`waits`), for the window it was begun in may be gone and the hub started
    *  again before it can be written: a start of that conversation asks (`leftOutWaits`), and the write that lands takes it out.
-   *  → {ok:true, added:[{door, resource}]} | a refusal */
+   *  Where a name of `from` is itself owed something, what it is owed for counts too. A row that takes no more, or that its marker refuses, keeps none of the others back.
+   *  → {ok:true, added:[{door, resource}]} | a refusal (of a full list: its `row`) */
   const markers = new Map(), WAITS_MAX = 2000;
   api.markedBy = (door, write) => { markers.set(door, write); };
   /** (a file that could not be read is never written over, and one that is not there is not made: whether it is missing is asked by a step of every start, server/migrations.js grantsStoreBoot. What waits
@@ -337,14 +338,18 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     waitsDue = true; if (unreadable || owed || !api.onDisk()) return;
     try { writeJsonAtomic(file, docOf(sync.version)); waitsDue = false; } catch (e) { log(`[grants] what waits to be left out is not saved yet: ${(e && e.code) || 'write failed'}`); }
   }
-  api.leftOutWaits = (to) => { const w = waits.get(String(to)); return w ? { from: w.from.slice(), by: w.by } : null; };
+  api.leftOutWaits = (to) => { const w = waits.get(String(to)); return w ? { from: w.from.slice(), by: w.by, code: w.code || null } : null; };
   /** every conversation something is still owed to */
   api.leftOutOwed = () => [...waits.keys()];
+  /** …written now where it can be (src/server/vault-use-grants.js setRow) */
+  api.payLeftOut = () => { for (const w of [...waits.values()]) api.leaveOutAlong(w.from, w.to, w.by); };
+  /** is one of `names` left out of anything, or owed it → true also where nobody can read that now (a Restart asks: src/server/window-standing.js begins) */
+  api.leavesOut = (names) => !!(owed || unreadable) || names.some((n) => waits.has(String(n))) || [...rows.values()].some((r) => GM.normRow(r).ok && GM.leaveOutAlong(r, names, 'the-next-one').added > 0);
   api.leaveOutAlong = (from, to, by = 'window-went-on') => {
-    const was = waits.get(String(to)), names = [...new Set([...(Array.isArray(from) ? from : [from]).map(String), ...(was ? was.from : [])])], r = leaveOutNow(names, to, by);
-    const news = r.ok ? !!was : !was || was.from.length !== names.length;
+    const was = waits.get(String(to)), own = (Array.isArray(from) ? from : [from]).map(String), names = [...new Set([...own, ...own.flatMap((n) => (waits.get(n) || { from: [] }).from), ...(was ? was.from : [])])], r = leaveOutNow(names, to, by);
+    const news = r.ok ? !!was : !was || was.from.length !== names.length || was.code !== r.code;
     if (news) {
-      if (r.ok) waits.delete(String(to)); else waits.set(String(to), { to: String(to), from: names, by: String(by), at: now() });
+      if (r.ok) waits.delete(String(to)); else waits.set(String(to), { to: String(to), from: names, by: String(by), at: was ? was.at : now(), code: r.code });
       if (waits.size > WAITS_MAX) { const [first] = waits.keys(); waits.delete(first); log(`[grants] more than ${WAITS_MAX} conversations wait to be left out: the oldest is let go`); }
     }
     if (news || waitsDue) saveWaits();
@@ -353,19 +358,21 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   const leaveOutNow = (from, to, by) => {
     if (owed) return owedRefusal();
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — nothing was written` };
-    const at = now(), changes = [], marked = [];
+    const at = now(), changes = [], marked = []; let no = null, undecided = null;
     for (const [k, r] of rows) {
       if (!GM.normRow(r).ok) continue;   // (it lets nobody in as it stands)
       const m = GM.leaveOutAlong(r, from, to); if (!m.added) continue;
-      if (m.full) return { ok: false, code: 'too_many', error: `the row ${r.door} ${redactSecrets(String(r.resource)).text} takes no further entry — nothing was written` };
+      if (m.full) { const row = redactSecrets(String(r.resource)).text; no ||= { ok: false, code: 'too_many', row, error: `the row ${r.door} ${row} takes no further entry — it was not written` }; continue; }
       if (m.marked) marked.push({ door: r.door, resource: r.resource, except: m.row.except });
       else changes.push({ k, next: m.row, line: { at, by: String(by), op: 'leave-out-along', door: r.door, resource: r.resource, to: redactSecrets(String(to)).text, entries: m.added } });
     }
     const w = changes.length ? land(changes) : { ok: true }; if (!w.ok) return w;
     for (const { door, resource, except } of marked) {
       const write = markers.get(door), v = write ? write(resource, except, { by }) : null;
-      if (!v || !v.ok) return { ok: false, code: (v && v.code) || 'not_written', error: (v && v.error) || `nobody here marks a row of ${door} — it was not written` };
+      if (v && v.ok) continue;
+      const r = { ok: false, code: (v && v.code) || 'not_written', error: (v && v.error) || `nobody here marks a row of ${door} — it was not written` }; if (r.code === 'marks_undecided') undecided ||= r; else no ||= r;
     }
+    if (no || undecided) return no || undecided;   // (undecided: a vault row whose marks were lost hands nothing out until a person's Save decides it: whoever asks holds nobody for that one alone, and the Save pays it)
     return { ok: true, added: [...changes.map((c) => c.line), ...marked].map((x) => ({ door: x.door, resource: x.resource })) };
   };
   /** row B-96a4 (主开发 r15843 / r15860): what names this Task Group — `to` = the rows it was given (its own visibility row, keyed by it, is
