@@ -1626,7 +1626,7 @@ function noteRun(activeSessions, id, session, { stands = null } = {}) {   // sta
 /** A TERMINAL THAT IS NOBODY (row B-0848) owes what its start gave to the conversation it held, until that one is proven left: it is read as the terminal of that one, whose beginning is judged as ever. One that a Restart began owes it to
  *  its first, proven begun there and not taken yet (`_outOwed`: what a person left the one before out of waits to be written for it) */
 const heldAs = (s) => {
-  const n = s._nobody, first = n && n.first && (s._outOwed || []).some((o) => o.id === n.named) ? n.named : null;
+  const n = s._nobody, first = n && n.first && (s._outOwed || []).some((o) => o.id === n.named && o.kind !== require('../window-standing.js').UNPROVEN) ? n.named : null;
   return first ? { ...s, claudeSessionId: first, backendSessionId: first, _begunId: first, _begunNot: null, _nobody: null } : n && !n.left && n.was ? { ...s, claudeSessionId: n.was, backendSessionId: n.was, _nobody: null } : s;
 };
 /** …and what it owed, alone: asked at each end above, and of a run found dead at the hub's start. `sure` = only where the whole of it is known to be for the conversation it showed: anything else stays with its record,

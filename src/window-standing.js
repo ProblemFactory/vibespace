@@ -53,7 +53,7 @@ function nobodyKept(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = (v) => (idOk(v) ? v : null), stood = id(raw.gives) ? stoodBack(raw.stood) : null;
   const resumed = raw.resumed === true || (raw.older === true && id(raw.gives) !== null && raw.gives === raw.was);   // (a record from before that word stood beside the giver says it so: nothing moved the giver then)
-  return { was: id(raw.was), named: id(raw.named), begun: raw.begun === true, older: raw.older === true, gives: id(raw.gives), ...(resumed ? { resumed } : {}), ...(stood ? { stood } : {}), waits: raw.waits === true, since: Number(raw.since) > 0 ? Number(raw.since) : 0, left: raw.left === true, why: WHY.includes(raw.why) ? raw.why : null, ...(raw.before && typeof raw.before === 'object' ? { before: { at: Number(raw.before.at) || null, older: raw.before.older === true } } : {}), ...(raw.fresh === true ? { fresh: true } : {}), ...(raw.first === true ? { first: true } : {}), ...(Array.isArray(raw.ran) && raw.ran.some(ranOk) ? { ran: raw.ran.filter(ranOk).slice(-RAN_MAX) } : {}) };
+  return { was: id(raw.was), named: id(raw.named), begun: raw.begun === true, older: raw.older === true, gives: id(raw.gives), ...(resumed ? { resumed } : {}), ...(stood ? { stood } : {}), waits: raw.waits === true, since: Number(raw.since) > 0 ? Number(raw.since) : 0, left: raw.left === true, why: WHY.includes(raw.why) ? raw.why : null, ...(raw.before && typeof raw.before === 'object' ? { before: { at: Number(raw.before.at) || null, older: raw.before.older === true } } : {}), ...(raw.fresh === true ? { fresh: true } : {}), ...(raw.first === true ? { first: true } : {}), ...(Array.isArray(raw.ran) && raw.ran.some(ranOk) ? { ran: raw.ran.filter(ranOk).slice(-RAN_MAX) } : {}), ...(Array.isArray(raw.kin) && raw.kin.some(idOk) ? { kin: raw.kin.filter(idOk).slice(-RAN_MAX) } : {}) };
 }
 /** what a window may have run, or was known by (`webui:<its id>`): a name a person's exception may stand under */
 const ranOk = (v) => typeof v === 'string' && idOk(v.replace(/^webui:/, ''));
@@ -136,6 +136,14 @@ const RAN_MAX = 16;
 function runsNow(n, x) { if (n.named && n.named !== x && n.named !== n.was) n.ran = [...(n.ran || []).filter((y) => y !== n.named), n.named].slice(-RAN_MAX); n.named = x; }
 /** the names that one is left out with: the conversation the window was left with, and what ran in between */
 const leftWith = (n) => [...new Set([n.was, ...(n.ran || [])])].filter(Boolean);
+/** …AND ONE THAT IS NOT TAKEN AS THE WINDOW'S OWN, though it comes from one its program ran (row B-1222): its head names as its parent a conversation of leftWith, or one that waits here (`owed`), or the call of the
+ *  window's own program said that a clear began it (`cleared`). The proof may only be missing (a home that keeps no births, a hub started again in between). Leaving out too much is the safe side, so it is left out of
+ *  what those are; nothing else of the window's goes to it, for it may have been made elsewhere. Never one the hub has held. Once (`n.kin`): an entry a person takes off while the window stands so stays off → those names, or null */
+const UNPROVEN = 'unproven';
+function leftWithToo(n, x, { held, from = null, cleared = false, owed = [] }) {
+  const ours = from ? from !== x && (leftWith(n).includes(from) || owed.includes(from)) : cleared;
+  return held === false && ours && !(n.kin || []).includes(x) ? [...new Set([...leftWith(n), from])].filter((y) => y && y !== x) : null;
+}
 function windowMayRun(sessions, id, { but = null } = {}) {
   if (id) for (const [wid, s] of sessions || []) if (wid !== but && nobodyOf(s) && mayRunIds(s).includes(id)) return [wid, s];
   return null;
@@ -194,7 +202,7 @@ const fullBack = (f) => (f && typeof f.kind === 'string' && f.kind ? { kind: f.k
 const owedMarks = (o) => { const saved = savedPicksOf(o && o.saved), stood = o && idOk(o.gives) ? stoodBack(o.stood) : null; return { ...(o && idOk(o.gives) ? { gives: o.gives } : {}), ...(stood ? { stood } : {}), ...(o && o.spoken === true ? { spoken: true } : {}), ...(saved ? { saved } : {}) }; };
 /** …as its record takes it: that how it runs is saved, once that list is on disk (`landing`: not yet, one hub's memory) */
 const outOwedKept = (list) => list && list.map(({ landing = false, saved, ...o }) => ({ ...o, ...(saved && !landing ? { saved } : {}) }));
-const outOwedBack = (raw) => { const l = (Array.isArray(raw) ? raw : []).filter((o) => o && idOk(o.id)).slice(-RAN_MAX).map((o) => ({ id: o.id, kind: o.kind === 'branch' ? 'branch' : 'clear', after: (Array.isArray(o.after) ? o.after : []).filter(ranOk).slice(-RAN_MAX - 1), why: ['locked', 'unread', 'full'].includes(o.why) ? o.why : 'list', ...(fullBack(o.full) ? { full: fullBack(o.full) } : {}), ...owedMarks(o) })); return l.length ? l : null; };
+const outOwedBack = (raw) => { const l = (Array.isArray(raw) ? raw : []).filter((o) => o && idOk(o.id)).slice(-RAN_MAX).map((o) => ({ id: o.id, kind: ['branch', UNPROVEN].includes(o.kind) ? o.kind : 'clear', after: (Array.isArray(o.after) ? o.after : []).filter(ranOk).slice(-RAN_MAX - 1), why: ['locked', 'unread', 'full'].includes(o.why) ? o.why : 'list', ...(fullBack(o.full) ? { full: fullBack(o.full) } : {}), ...owedMarks(o) })); return l.length ? l : null; };
 const OUT_LOCKED = i18nKey('“{name}” cannot be opened yet. You left the conversation before it out of a stored secret, and VibeSpace can save that for this one only while the vault is unlocked. Unlock the vault (Unlock… at the top of the page), then open it again.');
 const OUT_UNREAD = i18nKey('“{name}” cannot be opened yet: VibeSpace cannot read right now what the conversation before it is left out of. Try again in a moment.');
 const OUT_LIST = i18nKey('“{name}” cannot be opened yet: you left the conversation before it out of a permission, and VibeSpace could not save that for this one.');
@@ -294,11 +302,11 @@ function lookSays(n, says, { mine = () => true } = {}) {
 }
 
 /** WHAT A PAGE IS TOLD of a window that is nobody, or null → { is: 'asking' | 'other' | 'unknown', named, why, since, was, fresh, late, out } (`other`: its program runs a conversation this window is not; `out`: that one is not
- *  written yet where the one before it is left out, and why (OUT_WHY): no press opens it elsewhere) */
+ *  written yet where the one before it is left out, and why (OUT_WHY): no press opens it elsewhere; `unproven`: nor is it the window's once that is written) */
 function standingShown(s, now = Date.now()) {
   const n = nobodyOf(s); if (!n) return null;
   const out = (s._outOwed || []).find((o) => o.id === n.named) || null;
-  return { ...(out ? { out: out.why, ...(out.full ? { full: out.full } : {}) } : {}), is: !n.why ? 'asking' : n.named && n.left ? 'other' : 'unknown', named: n.named, why: n.why, since: n.since, was: n.left ? null : n.was, ...(n.fresh ? { fresh: true } : {}), late: now - n.since >= SAID_MS };
+  return { ...(out ? { out: out.why, ...(out.full ? { full: out.full } : {}), ...(out.kind === UNPROVEN ? { unproven: true } : {}) } : {}), is: !n.why ? 'asking' : n.named && n.left ? 'other' : 'unknown', named: n.named, why: n.why, since: n.since, was: n.left ? null : n.was, ...(n.fresh ? { fresh: true } : {}), late: now - n.since >= SAID_MS };
 }
 /** …and of one that has let a conversation go, or null → { was, hand }: the last one, and the Task Groups somebody put that one in by hand (`listing` = the groups whose list names a conversation): what the window's
  *  start gave is owed to the next one too, those are not */
@@ -308,4 +316,4 @@ function wentOn(s, listing = () => []) {
   return { was, hand };
 }
 
-module.exports = { LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, typedBack, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, windowSince, windowScope, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };
+module.exports = { LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, typedBack, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, windowSince, windowScope, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, leftWithToo, UNPROVEN, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };
