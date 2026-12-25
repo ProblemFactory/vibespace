@@ -233,9 +233,11 @@ try {
   };
   /** back at the live end, the box empty, still: by the scroll alone where the window holds the tail (a jump there draws the cards anew and follows for a while). THEN
    *  9 px UP AND DOWN AGAIN: a scroll the browser cut when the box got taller (the window drawn large, the lines just deleted) it puts back by itself when the box is smaller
-   *  again (Chrome 159: all of it, 60 of 60 and 240 of 240 px), and neither page would have anything to answer. A scroll in between ends that */
+   *  again (Chrome 159: all of it, 60 of 60 and 240 of 240 px), and neither page would have anything to answer. A scroll in between ends that.
+   *  THE WAY DOWN IS THE PERSON'S, stamped as a wheel or a finger stamps it: ⑥ leaves readers whom a taller box brought to the end, the keeper takes them for readers until
+   *  an act of theirs, and a bare write of scrollTop is none. Their hand is off the list again when this answers */
   const toEnd = async () => { await evalJs(`(() => { const v = window.__ce.view(), t = v._chatInput._textarea; if (t.value) { t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); } if (v._windowEnd >= v._total) { v._messageList.scrollTop = 1e9; v._setPinned(true, 'suite'); return true; } return Promise.resolve(v.jumpToBottom()).then(() => true); })()`); const there = () => waitFor('window.__ce.geo().pin && window.__ce.geo().gap < 1 && window.__ce.landed()', TURN_MS);
-    await there(); await evalJs('(async () => { const l = window.__ce.view()._messageList; l.scrollTop -= 9; await window.__ce.frames(3); l.scrollTop = 1e9; return window.__ce.frames(3); })()'); await there(); return still(); };
+    await there(); await evalJs('(async () => { const l = window.__ce.view()._messageList; l.scrollTop -= 9; await window.__ce.frames(3); window.__ce.view()._notePositioning("suite"); l.scrollTop = 1e9; return window.__ce.frames(3); })()'); await there(); await waitFor('!window.__ce.view()._handOnList()', 5000); return still(); };
   const enter = async (mod) => { const k = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, modifiers: mod }; await cdp('Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', ...k }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k }); };
   /** `n` lines typed: each a few words, then Shift+Enter; two frames after every key, as a person's keys leave */
   const type = async (n) => { await evalJs('(window.__ce.view()._chatInput._textarea.focus({ preventScroll: true }), true)');
@@ -356,17 +358,18 @@ try {
     const k0 = await board(0), k30 = await board(30);
     check(`${size}: a keyboard gone and back over eight frames (the list ${k0.g0.ch} → ${k0.mid.ch} → ${k0.o.now.ch} px) — at its end in every frame painted (the most ${k0.o.worst} px; kept ${k0.o.kept} times)`, k0.mid.ch - k0.g0.ch > 200 && k0.o.now.ch === k0.g0.ch && k0.o.worst < AT_END && k0.o.now.gap < AT_END, k0);
     check(`${size} ⑥: a reader ${k30.g0.gap} px above the end through the same (${k30.mid.gap} px when it was gone) — no further down than they stood (${k30.o.now.gap} px)`, k30.g0.gap > 20 && k30.mid.gap < AT_END && k30.o.now.ch === k30.g0.ch && k30.o.now.st <= k30.g0.st + 1 && k30.o.now.gap >= k30.g0.gap - 1 && k30.o.kept === 0, k30);
-    // …a scroll of the browser's own is told a frame late: beside a box 60 px smaller since then, the view's handler reads 61 px to the end, and nobody left it
+    // …a scroll of the browser's own is told a frame late: beside a box 60 px smaller since then, the view's handler reads 61 px to the end, and nobody left it. `first` = the
+    // keeper's own word before the act: the view stands at its end, and no reader of the scene before is left in it
     const told = async (blind) => {
       await evalJs("(() => { const e = window.__ce.foot = document.createElement('div'); e.style.cssText = 'flex: none; height: 0px'; window.__ce.view()._container.appendChild(e); return window.__ce.frames(3); })()");
       await toEnd(); await START();
-      await evalJs(`(async () => { const v = window.__ce.view(), l = v._messageList, k = v._endKeeper, was = k.stays, frame = () => new Promise((r) => requestAnimationFrame(r)); ${blind ? 'k.stays = () => false;' : ''}
-        await frame(); l.scrollTop -= 1; await frame(); window.__ce.foot.style.height = '60px'; await window.__ce.frames(8); k.stays = was; return true; })()`);
-      const o = await STOP(); await evalJs('(window.__ce.foot.remove(), window.__ce.frames(3))'); return o;
+      const first = await evalJs(`(async () => { const v = window.__ce.view(), l = v._messageList, k = v._endKeeper, was = k.stays, frame = () => new Promise((r) => requestAnimationFrame(r)), first = k.stays(v._geomSeen.sh); ${blind ? 'k.stays = () => false;' : ''}
+        await frame(); l.scrollTop -= 1; await frame(); window.__ce.foot.style.height = '60px'; await window.__ce.frames(8); k.stays = was; return first; })()`);
+      const o = await STOP(); await evalJs('(window.__ce.foot.remove(), window.__ce.frames(3))'); return { first, ...o };
     };
     const tr = await told(true), tc = await told(false);
-    check(`RED ${size} ⑤: without the keeper's word the view's handler takes the pin off, ${tr.now.gap} px short`, tr.now.pin === false && tr.now.gap > SHORT, tr);
-    check(`${size} ⑤: 60 px less in the very frame a scroll is told — at its end in every frame painted (the most ${tc.worst} px; kept ${tc.kept} times), the pin on`, tc.from.ch - tc.now.ch === 60 && tc.kept > 0 && tc.worst < AT_END && tc.now.gap < AT_END && tc.now.pin === true, tc);
+    check(`RED ${size} ⑤: without the keeper's word the view's handler takes the pin off, ${tr.now.gap} px short`, tr.first === true && tr.now.pin === false && tr.now.gap > SHORT, tr);
+    check(`${size} ⑤: 60 px less in the very frame a scroll is told — at its end in every frame painted (the most ${tc.worst} px; kept ${tc.kept} times), the pin on`, tc.first === true && tc.from.ch - tc.now.ch === 60 && tc.kept > 0 && tc.worst < AT_END && tc.now.gap < AT_END && tc.now.pin === true, tc);
     // …one whom a TALLER box brought to the end: five lines typed, 30 px up, the lines deleted, five typed again
     await toEnd(); await type(5); await up(30)(); const b0 = await still(); await evalJs(`(() => { const t = window.__ce.view()._chatInput._textarea; t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`); const b1 = await still();
     await START(); await type(5); const b2 = await STOP();
