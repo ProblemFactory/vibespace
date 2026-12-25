@@ -48,7 +48,7 @@ const chromeDir = scratch('phone-dock-chrome');
 const stubDir = path.join(root, 'stub');
 const MUT6 = scratch('phone-dock-mut6');
 const WORK = path.join(stubDir, 'work', 'ops');
-const SHOTS = process.argv.includes('--shots') ? path.resolve(process.argv[process.argv.indexOf('--shots') + 1]) : scratch('phone-dock-shots');
+const SHOTS = process.argv.includes('--shots') ? path.resolve(process.argv[process.argv.indexOf('--shots') + 1]) : process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-phone-dock-chrome') : scratch('phone-dock-shots');
 for (const d of [stubDir, WORK, SHOTS]) fs.mkdirSync(d, { recursive: true });
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 let pass = 0, fail = 0, skipped = 0;
