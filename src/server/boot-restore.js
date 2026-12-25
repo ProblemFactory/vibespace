@@ -661,6 +661,13 @@ function dialProgramOpened(id, program) {
 // the gate): what is still open at the cap — or ran out both bounds — is `unanswered` (sockFile → the open question),
 // named by the boot trace's restore-probes span (probeFacts). A non-answer is never evidence (the keeper law).
 const PROBE_CAP_MS = 25000;
+// THE CAP COUNTS WHAT THE TOOLS TOOK, NEVER A STAND OF THIS PROCESS (B-6bb9): after a loop that stood, Node runs its clocks before it reads its pipes, so
+// a cap that decides at its moment says «no answer» over answers that lie there. It asks instead: from that moment the pass has, ONCE, a time of its own —
+// CAP_HEAR_MS, and as much more as the loop stood past the cap, CAP_STOOD_MS at most — for what lies there, and for the second question of an ended
+// conversation, which nobody could put meanwhile (without it that one came back as a running one). The last answer ends the pass at once; what is open when
+// that time is out is a silence. CAP_TURNS is no measure of time: it keeps THIS clock from speaking before the pipes too, should the loop stand once more
+// (Node tells a child's answer with the close of its pipes, at the end of the second turn after it: measured, node 24)
+const CAP_HEAR_MS = 1000, CAP_STOOD_MS = 5000, CAP_TURNS = 4;
 // B-b2d3 STEP 2 (主开发 r5028 / r5032, lane nl-starts): A LOCAL DUPLICATE PAIR IS DECIDED BY EACH SOCKET'S OWN PROGRAM — its wrapper's
 // CLI child, read from the wrapper's side file — never by the live-conversation fd scan (it cannot see a living claude, which appends
 // and closes; it is no longer asked, and its seconds at a start went with it). programOf(id, socketPath) → 'alive' | 'dead' | 'unknown':
@@ -787,10 +794,10 @@ const ownedP = async (sp, rung2, ask = () => { }, own = new Set(), run = runChil
 // answer (its bound, a failed start, an exit that is neither found nor none, an output past the buffer) answers NOTHING for its names
 const oneWalkMs = () => Number(process.env.VIBESPACE_ONE_WALK_MS) || ONE_WALK_MS;
 /** ONE fuser -a -v a call over every name: Map name → true | false for the names an answer printed; a name not in it is unanswered */
-async function oneWalkFuser(names, until, run = runChildP) {
+async function oneWalkFuser(names, until, run = runChildP) {   // `until`: () → the moment the pass's cap stands at (it moves once: CAP_HEAR_MS)
   const got = new Map();
   for (const call of walkCalls(names, (n) => Buffer.byteLength(n) + 1).calls) {
-    const ms = Math.min(oneWalkMs(), until - Date.now());
+    const ms = Math.min(oneWalkMs(), until() - Date.now());
     if (!(ms > 0)) { got.capCut = true; break; }   // the pass's cap: the rest unanswered — cut by the cap (r11131)
     const r = await run('fuser', ['-a', '-v', ...call], ms);
     if (r.code === 'TIMEOUT' && ms < oneWalkMs()) got.capCut = true;   // r11131: its bound was the cap's remainder — an ask the cap cut
@@ -804,7 +811,7 @@ async function oneWalkFuser(names, until, run = runChildP) {
 async function oneWalkPgrep(names, until, own = new Set(), run = runChildP) {
   const got = new Map();
   for (const call of walkCalls(names, (n) => Buffer.byteLength(ereQuote(n)) + 1).calls) {
-    const ms = Math.min(oneWalkMs(), until - Date.now());
+    const ms = Math.min(oneWalkMs(), until() - Date.now());
     if (!(ms > 0)) { got.capCut = true; break; }   // the pass's cap — cut by it (r11131)
     const g = await run('pgrep', ['-a', '-f', call.map(ereQuote).join('|')], ms);
     if (g.code === 'TIMEOUT' && ms < oneWalkMs()) got.capCut = true;   // r11131: as the first rung's
@@ -923,6 +930,7 @@ function probeSockets() {
     // it, off the loop — its «dead» answered only WITH them (a read the cap cut: unanswered, the re-probe reads them), as before
     const remote = new Set(metas.filter(({ m }) => m.host).map(({ sockFile }) => sockFile));
     const until = Date.now() + capMs;   // the pass's cap (its timer starts below): no walk outlives it
+    let more = 0; const capAt = () => until + more;   // `more`: the time of its own the pass gets at the cap's moment, once (CAP_HEAR_MS)
     // r11131 (主开发): WHAT THE PASS SAYS OF ITS CAP IS TRUE WHICHEVER OF ITS TWO CLOCKS ENDS IT. The walk's asks are bounded by `until`,
     // set BEFORE the cap's timer starts: at load the walk's bounded ask ends at the cap's moment first, the race settles by the walk, and
     // the timer never fires — so an ask the cap cut (the walk's own mark, capCut) says «capped» too; the walk's own bound (ONE_WALK_MS)
@@ -933,7 +941,7 @@ function probeSockets() {
       for (const sf of sockets) asking.set(sf, 'fuser');
       const left = walkCalls(sockets.map(pathOf), (n) => Buffer.byteLength(n) + 1).left;
       if (left.length) console.warn(`[boot] ${left.length} socket(s) no walk can carry (a name outside printable ASCII, or one past a call's ${WALK_ARGS_BYTES} bytes): unanswered, asked one at a time after the listen (${left.slice(0, 3).map((n) => path.basename(n)).join(', ')}${left.length > 3 ? ', …' : ''})`);
-      const fu = await oneWalkFuser(sockets.map(pathOf), until);
+      const fu = await oneWalkFuser(sockets.map(pathOf), capAt);
       if (fu.capCut) capCut = true;
       if (closed) return;
       const none = [];
@@ -945,7 +953,7 @@ function probeSockets() {
       }
       if (!none.length) return;
       for (const sf of none) asking.set(sf, 'pgrep');
-      const pg = await oneWalkPgrep(none.map(pathOf), until);
+      const pg = await oneWalkPgrep(none.map(pathOf), capAt);
       if (pg.capCut) capCut = true;
       if (closed) return;
       const dead = [];
@@ -960,7 +968,15 @@ function probeSockets() {
     for (const g of pairs.values()) if (g.length > 1) for (const { sockFile, m } of g) asks.unshift(async () => answer(out.programs, sockFile, await programOf(m.webuiSessionId, path.join(SOCKETS_DIR, sockFile))));
     const drain = async () => { for (let a; !closed && (a = asks.shift());) { try { await a(); } catch { } await askTurn(); } };   // r10424: a turn between two asks (askTurn)
     let cap = null;
-    await Promise.race([Promise.all([drain(), drain(), drain(), drain(), readsDone, walked]), new Promise((r) => { cap = setTimeout(() => { out.capped = true; r(); }, capMs); })]);
+    const capOver = new Promise((r) => {
+      const due = () => {
+        if (!more) { const late = Math.max(0, Date.now() - until); more = late + Math.min(CAP_HEAR_MS, capMs / 10) + Math.min(CAP_STOOD_MS, late); cap = setTimeout(due, more - late); return; }
+        let turns = CAP_TURNS; const speak = () => { if (closed) return; if (--turns > 0) setImmediate(speak); else { out.capped = true; r(); } };
+        setImmediate(speak);
+      };
+      cap = setTimeout(due, capMs);
+    });
+    await Promise.race([Promise.all([drain(), drain(), drain(), drain(), readsDone, walked]), capOver]);
     clearTimeout(cap); closed = true;
     if (capCut) out.capped = true;   // r11131: the walk's clock ended the pass at the cap's moment — capped, as the timer's would say
     for (const sockFile of sockets) if (out.alive.get(sockFile) == null) out.unanswered.set(sockFile, asking.get(sockFile) || 'not asked');

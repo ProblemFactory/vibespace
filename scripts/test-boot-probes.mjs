@@ -26,6 +26,9 @@
 //   ⑥ r11131: WHAT THE PASS SAYS OF ITS CAP IS TRUE WHICHEVER OF ITS TWO CLOCKS ENDS IT — the cap's own timer held back by the scene
 //     for as long as the pass runs (a placement, never a load) so the walk's bounded ask ends the pass: «capped», and the
 //     boot trace's facts say it. RED this tip's copy (only the timer says it): capped false with twelve unanswered.
+//   ⑦ B-6bb9: A CAP THAT COMES LATE READS WHAT LIES THERE FIRST — this process stands over the cap while the walk's answer already lies in its
+//     pipe: the running one is heard, and the ended one's second question is asked in the time the pass gets then, once. REDs: the cap that spoke at
+//     once hears neither; one that only reads what lies there never asks the second question, and the ended one comes back as running.
 // The fakes: `fuser` / `pgrep` read a mode file per (tool,) socket basename (r10686: the boot's ONE walk answered through WALK_FORM,
 // scripts/lib/probe-walk-fakes.mjs — each name asked of the fake in its single form; one that hangs hangs the walk) (hang = TERM ignored, never answers — the
 // D-state stand-in; alive; dead) (B-b2d3 step 2: no fd scan is asked any more — its fake `cut` left with it). The legs that wait run side by
@@ -151,7 +154,7 @@ try {
   // ── what waits starts first and runs beside the rest: the two controls (each must still be PENDING at its mark) and three probe passes ──
   const oldK = ignorer('old'), oldP = OLD.runChild('sh', oldK.args, 600), oldT0 = Date.now();
   const brSrc = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
-  const RACE = /await Promise\.race\(\[Promise\.all\(\[drain\(\), drain\(\), drain\(\), drain\(\), readsDone, walked\]\), new Promise\(\(r\) => \{ cap = setTimeout\(\(\) => \{ out\.capped = true; r\(\); \}, capMs\); \}\)\]\);/;   // unit 2 of (g): the reads ride the same race
+  const RACE = /await Promise\.race\(\[Promise\.all\(\[drain\(\), drain\(\), drain\(\), drain\(\), readsDone, walked\]\), capOver\]\);/;   // unit 2 of (g): the reads ride the same race
   const NOCAP = require(M.write('src/server/boot-restore.js', editAnchor(editAnchor(brSrc, RACE, 'await Promise.all([drain(), drain(), drain(), drain(), readsDone, walked]);', "src/server/boot-restore.js"), 'const until = Date.now() + capMs;', 'const until = Infinity;', 'src/server/boot-restore.js'), 'no-cap'));   // r10686: the one walk's bound stops at the cap's moment — the copy takes that away too (the walk's own 20 s is past the mark)
   const B = instance(NOCAP, dataDir('nocap')); for (let i = 31; i <= 42; i++) B.add(i);
   const bP = B.api.probeSockets(), bT0 = Date.now();
@@ -674,6 +677,46 @@ try {
     const red = await scene(TIMERONLY, 'red');
     ok(red.placed && allFuser(red.out) && red.out.capped === false,
       `RED (this tip: only the cap's timer says it): the same placement — twelve unanswered at ${red.ms} ms, the pass ended at the cap's moment by the walk's clock, and «capped» is ${red.out.capped}`, { placed: red.placed, ms: red.ms, capped: red.out.capped });
+  }
+
+  console.log('⑦ B-6bb9: A CAP THAT COMES LATE — what lies in the pipes is read first, and the second question is still asked');
+  {
+    // THE STAND, by no load: the scene takes the cap's timer as the pass sets it (the walk's one fuser is started by then, in the same turn) and
+    // keeps this thread, in the check phase, until that child has ended — its answer lies in the pipe, unread. The clock then reads 4 s past
+    // the cap, and the timer's function is due as the loop goes on: its clocks first, its pipes after them, as after any stand. (Where the
+    // child's end was read before the scene came to it, or its stand-in could not answer, nothing was placed: the scene is laid again)
+    // `told`: in which turn after the stand this loop told the child's exit and its close, and with what code — a full machine may hand an end on
+    // a moment late, so the copy that has its turns alone is judged on a scene whose close was told within them (the close comes at the end of the
+    // second turn; a copy with two turns heard nothing, six scenes of six)
+    const CAP7 = 25000, LATE7 = 4000, SOON7 = 300;
+    let laid = 0;
+    const once = async (BRm, tag, late) => {
+      const X = instance(BRm, dataDir(`late-${tag}-${++laid}`)), up = X.add(521), over = X.add(522); mode(up.sock, 'alive'); mode(over.sock, 'dead');
+      const timer = globalThis.setTimeout, clock = Date.now, CPm = require('child_process'), spawn0 = CPm.ChildProcess.prototype.spawn, made = [], told = {}, began = clock(); let taken = 0, lay = false, asked = 0, turn = 0;
+      const stateOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); return s.slice(s.lastIndexOf(')') + 2, s.lastIndexOf(')') + 3); } catch { return ''; } };
+      const tick = () => { if (++turn < 50) setImmediate(tick); };
+      const stand = (fire) => {
+        const cell = new Int32Array(new SharedArrayBuffer(4)), c = made[0]; asked = made.length;
+        for (let i = 0, s = ''; c && i < 4000 && (s = stateOf(c.pid)) && !(lay = s === 'Z'); i++) Atomics.wait(cell, 0, 0, 5);
+        if (c) { c.once('exit', (code) => { told.exit = turn; told.code = code; }); c.once('close', () => { told.close = turn; }); }
+        const off = CAP7 + late - (clock() - began); Date.now = () => clock() + off; timer(fire, 0); setImmediate(tick); Atomics.wait(cell, 0, 0, 5);
+      };
+      CPm.ChildProcess.prototype.spawn = function (...a) { made.push(this); return spawn0.apply(this, a); };
+      globalThis.setTimeout = function (fn, ms, ...a) { if (typeof fn !== 'function' || !String(fn).includes('out.capped = true') || taken++) return timer.call(this, fn, ms, ...a); setImmediate(stand, fn); return timer.call(this, () => { }, 0); };
+      const cap0 = process.env.VIBESPACE_PROBE_CAP_MS; process.env.VIBESPACE_PROBE_CAP_MS = String(CAP7);
+      try { const out = await X.api.probeSockets(); return { placed: taken >= 1 && asked === 1 && lay && !told.code, told: { ...told }, up: out.alive.get(up.sock), over: out.alive.get(over.sock), capped: out.capped, unanswered: [...out.unanswered.values()] }; }
+      finally { globalThis.setTimeout = timer; Date.now = clock; CPm.ChildProcess.prototype.spawn = spawn0; process.env.VIBESPACE_PROBE_CAP_MS = cap0; }
+    };
+    const scene = async (BRm, tag, { late = LATE7, within = 0 } = {}) => { let r = null; for (let k = 1; k <= 6; k++) { r = { ...await once(BRm, tag, late), laid: k }; if (within && !(r.told.close <= within)) r.placed = false; if (r.placed) break; } return r; };
+    const TURNS = '        let turns = CAP_TURNS; const speak = () => { if (closed) return; if (--turns > 0) setImmediate(speak); else { out.capped = true; r(); } };\n        setImmediate(speak);\n', AGAIN = '        if (!more) { const late = Math.max(0, Date.now() - until); more = late + Math.min(CAP_HEAR_MS, capMs / 10) + Math.min(CAP_STOOD_MS, late); cap = setTimeout(due, more - late); return; }\n';
+    const ATONCE = require(M.write('src/server/boot-restore.js', editAnchor(editAnchor(brSrc, TURNS, '        out.capped = true; r();\n', 'src/server/boot-restore.js'), AGAIN, '', 'src/server/boot-restore.js'), 'cap-at-once'));
+    const ONCEONLY = require(M.write('src/server/boot-restore.js', editAnchor(brSrc, AGAIN, '', 'src/server/boot-restore.js'), 'cap-turns-only'));
+    const cure = await scene(BR, 'cure'), atOnce = await scene(ATONCE, 'at-once'), turns = await scene(ONCEONLY, 'turns', { within: 3 }), soon = await scene(BR, 'soon', { late: SOON7 });
+    console.log(`  · the scenes, laid and told: ${JSON.stringify([cure, atOnce, turns, soon].map((r) => [r.laid, r.told]))}`);
+    ok(cure.placed && cure.up === true && cure.over === false && cure.capped === false && cure.unanswered.length === 0, "a cap that comes 4 s late over an answer that lies in its pipe: the running one is heard, the ended one is asked its second question and found ended, nothing is «capped»", cure);
+    ok(atOnce.placed && atOnce.up == null && atOnce.over == null && atOnce.capped === true && atOnce.unanswered.length === 2, 'RED (the release: the cap speaks at once): neither is heard, though the answer lay there', atOnce);
+    ok(turns.placed && turns.up === true && turns.over == null && turns.capped === true && turns.unanswered.join() === 'pgrep', 'RED (what lies there is read, no time is given): the running one is heard, the ended one has no second question — it would come back as running', turns);
+    ok(soon.placed && soon.up === true && soon.over !== true && !soon.unanswered.includes('fuser'), 'a cap 0.3 s late: what lies there is heard all the same (its second question has a second, and is not judged here)', soon);
   }
 } catch (e) { fail++; console.error('  ✗ threw: ' + (e && e.stack || e)); }
 { const rest = await endRest(heldNow()); ok(rest.held > 0 && rest.ok, `nothing this suite started runs on past it: ${rest.held} held by handle or birth, ${rest.stood.length} still ran and were ended there`, rest.left); }
