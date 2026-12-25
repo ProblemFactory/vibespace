@@ -4869,14 +4869,14 @@ const refusesAccount = (av) => !!av && av.why !== 'instance-cap' && !!RESTART_WA
 // THE DOOR's OWN LINE (主开发 r5810 / r5913): a wait put into the live conversation (its card, held for a page that opens it later) and the
 // hub's notice in the page's language — ONCE per episode (a new episode is a new key); a restart OWED to the resumed conversation (said
 // only by the process the restart started, with its notice then: feedOwedCrossLine); nothing goes to For you.
-const _restartSaid = new Map();   // server id → { kind, noNeed, named, ep } what was said this episode: `kind` the wait that stands, `noNeed` the member of the last line that nothing need be done (it says nothing of a move that waits, and a wait met after it is said anew: row B-8c35), `named` where the last of either was to go. Cleared when a restart goes out or the session is gone
+const _restartSaid = new Map();   // server id → { kind, noNeed, named, ep, run, away } what was said this episode: `kind` the wait that stands, `noNeed` the member of the last line that nothing need be done (it says nothing of a move that waits, and a wait met after it is said anew: row B-8c35), `named` where the last of either was to go, `run` the synchronous run that said it (a person's press is one), `away` of a move to another provider (its wait ends with what asks for it: awayWaitOver). Cleared when a restart goes out or the session is gone
 let _restartEp = 0;
 const waitSaidSince = (sid, ep) => ((_restartSaid.get(sid) || {}).ep || 0) > ep;   // a wait's line was written for it after `ep` (said once an episode: the same wait met again writes none)
 function restartLine(poolId, t, s, kind, more = null) {   // → true: its line stands already
   try {
     const there = kind.startsWith('waits') && kind !== 'waitsLeft' && thereAlready(poolId, t, s), key = restartLineKeys()[there ? 'notNeeded' : kind]; if (!key) return;
     const link = linkMemberOf(s), to = t.to || link, was = _restartSaid.get(t.serverId) || {};
-    if (kind.startsWith('waits')) { if (there ? was.noNeed === to : was.kind === kind && (kind !== 'waitsFork' || holdsStill(was.fork, s, t.serverId))) return true; _restartSaid.set(t.serverId, { ...was, ...(there ? { kind: null, noNeed: to } : { kind, fork: kind === 'waitsFork' ? (forkOnIt(s, t.serverId) || {})._webuiId : undefined }), named: to, ep: ++_restartEp }); }
+    if (kind.startsWith('waits')) { if (there ? was.noNeed === to : was.kind === kind && (kind !== 'waitsFork' || holdsStill(was.fork, s, t.serverId))) return true; _restartSaid.set(t.serverId, { ...was, ...(there ? { kind: null, noNeed: to } : { kind, fork: kind === 'waitsFork' ? (forkOnIt(s, t.serverId) || {})._webuiId : undefined }), named: to, run: runNow(), away: !plainRestart(t), ep: ++_restartEp }); }
     else _restartSaid.delete(t.serverId);
     const on = heldPoolMemberFor(s, poolId) || ((s && s.host) || heldPoolUnknown(s) ? null : link !== to ? link : typeof t.stays === 'function' ? t.stays() : null);   // where it stays: the member it holds, else the link it reads, which a cross move that is about to be undone puts back (`stays`; a paired machine's, an unknown one: nobody can say)
     const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s, t.serverId), target: nameOf(to) || '?', from: nameOf(on) || '?', ...(more || {}) };
@@ -4890,8 +4890,11 @@ function restartLine(poolId, t, s, kind, more = null) {   // → true: its line 
 const _sweptOff = new Map();   // server id → the member that the members' sweep last asked to take a window that went on off (row B-8c35): its lines too are written once
 const wentOnSaid = (sid, to = null) => { const was = _restartSaid.get(sid); return !!was && (was.kind === 'waitsWentOn' || (!!to && was.noNeed === to)); };   // row B-8c35: that its move waits was said, or that none is needed to `to`: nothing ends that wait by itself, so the journal has it once, as the conversation does, and not at every pass
 const wentOnTold = (sid, to = null) => wentOnSaid(sid, to) && !!wentOnIn(activeSessions.get(sid));   // …and it still runs the other one: a pass does not decide that move anew (applyCrossMove, queueFallbackMove: with no `to`, for «it need not be» says nothing of a move to another provider)
-/** A PERSON's OWN CHOICE in the pool's row, of one that is not handed to the page (claimColdRestarts): said again where it goes to another member than the last line named; the pool's own restart at the same press may have said this one */
-const sayAnew = (sid, to) => { const was = _restartSaid.get(sid); if (was && was.named !== to) was.kind = was.noNeed = null; };
+/** A PERSON's OWN CHOICE in the pool's row, of one that is not handed to the page (claimColdRestarts): said again where it goes to another member than the last line named, and where a move there was said to wait at a press before this one: the row's own answer speaks of every conversation, so silence would deny it. The pool's own restart at the same press may have said this one (`run`) */
+const sayAnew = (sid, to) => { const was = _restartSaid.get(sid); if (was && (was.named !== to || (was.kind && was.run !== runNow()))) was.kind = was.noNeed = null; };
+/** THE WAIT OF A MOVE TO ANOTHER PROVIDER ENDS WITH WHAT ASKED FOR IT (row B-8c35): a member of its own can take the conversation, or the one it came from can take it back no more. A pool that re-points it writes no line of its own that would end it, and the next time every member is spent nobody would be told */
+const awayWaitOver = (sid) => { const was = _restartSaid.get(sid); if (was && was.away) was.kind = null; };
+const OWN_SERVES = new Set(['healthy', 'no-better', 'warm-cache', 'pin']);   // the verdicts that say its own member serves it. No other one ends that wait: with nobody to take it, or a reading at the bar, it is the same wait at the next pass
 function restartWait(poolId, t, s, kind, why, more = null) {
   if (why === 'ledger-unwritten') { holdRestartForLedger(poolId, t); return; }
   const stood = restartLine(poolId, t, s, kind, more);
@@ -11652,7 +11655,7 @@ function judgeFallbackReturns(poolId, a, only = null, now = Date.now()) {
     if (v.why === 'default-lapsed') sayOnce(s2, sid, 'cannot-yet:lapsed', fillWith(FB_CANNOT_YET_LAPSED, { provider: nameOf(held) }));   // (r3338 (2)) never a silent stay on the metered provider
     else if (v.why === 'family-unknown') sayOnce(s2, sid, 'cannot-yet:family', fillWith(FB_CANNOT_YET_FAMILY, { provider: nameOf(held), model: rec.fromModel }));
     if (to) { endFallbackEpisode(sid, 'cannot-yet:lapsed'); endFallbackEpisode(sid, 'cannot-yet:family'); }
-    if (!to) { endFallbackEpisode(sid, 'can-return'); endFallbackEpisode(sid, 'gone-return'); if (removed) sayOnce(s2, sid, 'gone-stuck', fillWith(FB_GONE_STUCK_LINE, { provider: nameOf(held) })); continue; }   // (the next episode says itself again)
+    if (!to) { awayWaitOver(sid); endFallbackEpisode(sid, 'can-return'); endFallbackEpisode(sid, 'gone-return'); if (removed) sayOnce(s2, sid, 'gone-stuck', fillWith(FB_GONE_STUCK_LINE, { provider: nameOf(held) })); continue; }   // (the next episode says itself again)
     endFallbackEpisode(sid, 'gone-stuck');
     const memberProvider = providerLabel(poolProviderOf(a)(to));
     if (removed && mode !== 'allow') { sayOnce(s2, sid, 'gone-return', fillWith(FB_GONE_RETURN_LINE, { provider: nameOf(held), member: nameOf(to), memberProvider })); continue; }
@@ -13876,6 +13879,8 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
       // moved onto a member that bills nothing, it is pinned, the pool reads «allow») takes the words away; no gate reads them
       const stillNowhere = !!ds && !ds.to && !ds.holdTo && (ds.reason === 'pool-waits' || (ds.reason === 'removed-hold' && !!ds.waitsBySetting));
       if (s2._stoppedBy && s2._stoppedBy.kind === 'pool-waits' && !stillNowhere) clearStoppedBy(s2, 'the pool no longer waits');
+      const pinAway = !!pinRec && !sameProvider(poolProviderOf(a)(curFor), poolProviderOf(a)(pinRec.memberId));   // a pin to another provider asks for that move as long as it stands, in a turn and behind a low reading too
+      if (ds && !ds.cross && (ds.to || OWN_SERVES.has(ds.reason)) && !pinAway) awayWaitOver(sid);   // row B-8c35 (one that a fallback holds has no link of its own and is not decided here: judgeFallbackReturns ends its wait to come back)
       { const t = _poolDecisions.get(poolId) || { session: 0, pool: 0 }; t.session++; _poolDecisions.set(poolId, t); }   // B-f4a1: counted
       if (!ds || !ds.to) {
         // (q-053 P0b, decision ①) only ANOTHER provider could take it and the pool's setting is 'never': ONE For-you card asks
