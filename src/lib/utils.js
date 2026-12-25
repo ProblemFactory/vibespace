@@ -791,7 +791,8 @@ export function chromeAvoidRects(x0, x1, over = () => false) {
     if (!seenAt(Math.max(r.left, x0), r.top, Math.min(r.right, x1), r.bottom, fronts.get(win))) continue;
     // a title bar's buttons are SOFT: they give way first when there is no room clear of everything (toastDeskSpot); B-9a64: so
     // is a transcript's press point (the transcript scrolls — never the composer or the strip given up for it)
-    out.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, soft: !!el.classList?.contains('window-controls') || !!list });
+    // `openStrip`: a strip a person opened — on a phone the announce makes itself smaller for it (user-todos-panel annTuck, row B-5525)
+    out.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, soft: !!el.classList?.contains('window-controls') || !!list, openStrip: !!el.classList?.contains('cad-open') });
   }
   return out;
 }

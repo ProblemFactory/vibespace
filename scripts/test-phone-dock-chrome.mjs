@@ -227,6 +227,7 @@ try {
     ['src/lib/chat-needs-card.js', '    if (clock && !line && !clock.hidden) {', '    if (!entry) return;\n    if (clock && !line && !clock.hidden) {'],
     ['src/lib/chat-needs-card.js', " button, .cad-jump, .cad-all')", " button')"],
     ['src/lib/chat-needs-card.js', '    if (open && !was) this.app.foryouRows?.letGo?.(this._dockIds || []);\n', ''],
+    ['src/lib/user-todos-panel.js', '({ left, top } = annTuck(pr.width, pr.height, vw, vh));', '({ left, top } = annFree(pr.width, pr.height, vw, vh, null));'],
     ['src/foryou-actions.js', 'stripCut: cmd.length > RUN_STRIP_SEG', 'stripCut: false']]) {
     const f = path.join(MUT6, rel), s = fs.readFileSync(f, 'utf8');
     if (s.split(from).length !== 2) throw new Error(`mutant anchor ${rel}: ` + from.trim().slice(0, 50));
@@ -455,9 +456,9 @@ try {
     //    arrives while the strip is open comes; the next opening takes that one too. RED CONTROL: with the bundle below.
     const OTHER23 = { ...SHAPES23.hub.item, id: 'ut-r23other', sessionKey: 'claude:another-conversation', createdAt: Date.now() - 30e3, expiresAt: Date.now() + 3500e3, action: { ...SHAPES23.hub.item.action, askId: 'z'.repeat(32) } };
     const NOTES23 = `(() => { const b = document.getElementById('mobile-nav-todos'), d = ${CHAT(s23)}.element.querySelector('.chat-attn-dock'), h = d.querySelector(':scope > .cad-head').getBoundingClientRect();
-      const cards = [...document.querySelectorAll('.ut-announce > .uta-card')], shown = cards.filter((c) => c.getClientRects().length > 0).map((c) => c.getBoundingClientRect()), low = shown.length ? Math.round(Math.max(...shown.map((r) => r.bottom))) : 0;
-      return { ids: cards.map((c) => c.dataset.id).sort(), low, headAt: Math.round(h.top), over: low > h.top + 1, badge: b ? b.textContent.trim() : null, open: d.classList.contains('cad-open'), id: d.querySelector('.cad-rows > .ut-item')?.dataset.id }; })()`;
-    const notes23 = async (vw, vh, shot, reach = false) => {
+      const on = (e) => !!e && e.getClientRects().length > 0, cards = [...document.querySelectorAll('.ut-announce > .uta-card')], shown = cards.filter(on), line = document.querySelector('.ut-announce > .uta-more'), all = [...shown, ...(on(line) ? [line] : [])], low = all.length ? Math.round(Math.max(...all.map((e) => e.getBoundingClientRect().bottom))) : 0;
+      return { ids: cards.map((c) => c.dataset.id).sort(), shown: shown.map((c) => c.dataset.id), folded: cards.length - shown.length, line: on(line) ? line.textContent : null, low, headAt: Math.round(h.top), over: low > h.top + 1, badge: b ? b.textContent.trim() : null, open: d.classList.contains('cad-open'), id: d.querySelector('.cad-rows > .ut-item')?.dataset.id }; })()`;
+    const notes23 = async (vw, vh, shot) => {
       await toConv(A, s23, [], vw, vh, true);
       const it = { ...LONG23.warn.item, id: 'ut-r23note' + vh, createdAt: Date.now() - 19e3, expiresAt: Date.now() + 3500e3 }, own = [it.id, ...waits23.map((w) => w.id)].sort();
       await A.evalJs(PUSH23('[]')); await sleep(500); await A.evalJs(PUSH23(J([it, OTHER23, ...waits23]))); await A.waitFor(`(() => { const x = ${S23}; return !!x && x.id === ${J(it.id)}; })()`, 8000); await sleep(1300); await A.evalJs(noToasts23);
@@ -465,8 +466,6 @@ try {
       await openStrip(A); const opened = await A.evalJs(NOTES23); await A.shot(`phone-${vw}x${vh}-notices-open${shot}.png`);
       const later = { ...LONG23.always.item, id: 'ut-r23later' + vh, createdAt: Date.now(), expiresAt: Date.now() + 3500e3 };
       await A.evalJs(PUSH23(J([later, it, OTHER23, ...waits23]))); await A.waitFor(`!!document.querySelector('.ut-announce > .uta-card[data-id="${later.id}"]')`, 8000); await sleep(500); await A.evalJs(noToasts23);
-      // `reach`: the two notices drawn as tall as brings the lower one's edge 8 px past the middle of the strip's head (a wider font does it on a short phone: the hosted runner's, two of 97 px each)
-      if (reach) await A.evalJs(`(() => { const h = ${STRIP23}.querySelector(':scope > .cad-head').getBoundingClientRect(), cards = [...document.querySelectorAll('.ut-announce > .uta-card')].filter((c) => c.getClientRects().length > 0), px = Math.ceil((h.top + h.height / 2 + 8 - Math.min(...cards.map((c) => c.getBoundingClientRect().top)) - 6 * (cards.length - 1)) / cards.length); for (const c of cards) { c.style.boxSizing = 'border-box'; c.style.minHeight = px + 'px'; } return px; })()`);
       const arrived = await A.evalJs(NOTES23); await A.shot(`phone-${vw}x${vh}-notices-later${shot}.png`);
       const tap = await shutStrip(), shut = await A.evalJs(NOTES23); await openStrip(A); const again = await A.evalJs(NOTES23);
       return { own, it: it.id, later: later.id, folded, opened, arrived, tap, shut, again };
@@ -474,22 +473,55 @@ try {
     const OTH = OTHER23.id, idsOf = (x) => (x ? x.ids.join() : null);
     const kept23 = (n) => idsOf(n.folded) === [...n.own, OTH].sort().join() && !n.folded.open;
     const gone23 = (n) => n.opened.open && n.opened.id === n.it && idsOf(n.opened) === OTH && n.opened.badge === n.folded.badge && /4/.test(n.opened.badge || '');
-    const laterOk = (n) => n.arrived.open && n.arrived.id === n.it && idsOf(n.arrived) === [OTH, n.later].sort().join() && !!n.tap.door && !n.shut.open && idsOf(n.shut) === idsOf(n.arrived) && n.again.open && idsOf(n.again) === OTH;
-    const laterSays = (n) => `one that arrives while the strip is open comes (${idsOf(n.arrived)}, down to ${n.arrived.low} px); a tap on ${n.tap.door || 'NOTHING: neither its head nor its question has a free point'} (at ${n.tap.y}; the head ${n.tap.head && n.tap.head.top}–${n.tap.head && n.tap.head.bottom}, ${n.tap.head && n.tap.head.free} of ${n.tap.head && n.tap.head.of} points its own, over its middle ${n.tap.head && n.tap.head.over ? `«${n.tap.head.over}»` : 'nothing'}) shuts the strip (open: ${n.shut.open}) and it stays (${idsOf(n.shut)}); the next opening (open: ${n.again.open}) takes it (${idsOf(n.again)})`;
+    // row B-5525: while the strip stands open nothing of the stack reaches its head, and what is folded for it is counted on the stack's own line
+    const counted = (x) => (x.folded ? gateOf(String(x.line).startsWith(`${x.folded} more waiting`)) : x.line === null);
+    const headFree = (x, h) => !!h && !x.over && h.over === null && h.y != null && counted(x);
+    const laterOk = (n) => n.arrived.open && n.arrived.id === n.it && idsOf(n.arrived) === [OTH, n.later].sort().join() && headFree(n.arrived, n.tap.head) && n.tap.door === 'its head' && !n.shut.open && idsOf(n.shut) === idsOf(n.arrived) && n.again.open && idsOf(n.again) === OTH;
+    const laterSays = (n) => `one that arrives while the strip is open comes (${idsOf(n.arrived)}; drawn: ${n.arrived.shown.join()}${n.arrived.line ? ` and «${n.arrived.line}»` : ''}, down to ${n.arrived.low} px); a tap on ${n.tap.door || 'NOTHING: neither its head nor its question has a free point'} (at ${n.tap.y}; the head ${n.tap.head && n.tap.head.top}–${n.tap.head && n.tap.head.bottom}, ${n.tap.head && n.tap.head.free} of ${n.tap.head && n.tap.head.of} points its own, over its middle ${n.tap.head && n.tap.head.over ? `«${n.tap.head.over}»` : 'nothing'}) shuts the strip (open: ${n.shut.open}) and it stays (${idsOf(n.shut)}); the next opening (open: ${n.again.open}) takes it (${idsOf(n.again)})`;
     for (const [vw, vh] of [[390, 664], [390, 844], [360, 800]]) {
       const n = await notes23(vw, vh, '');
       check(`㉓ B-60d4 the notices at ${vw} × ${vh}: the FOLDED strip's showing takes none (${idsOf(n.folded)}); OPENED by a person it takes those of all ${n.own.length} items it holds, another conversation's stays (${idsOf(n.opened)}, down to ${n.opened.low} px, the strip's head at ${n.opened.headAt}), the badge as it was («${n.folded.badge}» → «${n.opened.badge}»)`, kept23(n) && gone23(n) && !n.opened.over, n);
       check(`㉓ B-60d4 …${laterSays(n)}`, laterOk(n), n);
     }
-    // …and where the notices reach over the middle of the strip's head: a tap there is a notice's; the strip shuts by the rest of its head (or its question), and the next opening takes the notice
-    const nr = await notes23(390, 664, '-over-the-head', true);
-    check(`㉓ B-60d4 …the notices lie over the middle of the strip's head (${nr.tap.head && nr.tap.head.over}): ${laterSays(nr)}`, laterOk(nr) && !!nr.tap.head && nr.tap.head.over !== null && nr.arrived.over, nr);
+    // ── row B-5525: FOUR NOTICES COME WHILE THE STRIP STANDS OPEN (three cards and a line reached 377 px down over a head at 227 on a phone
+    //    664 px high: neither the head nor the question had a free point, the strip could not be shut). The cards that would reach it fold
+    //    into the stack's line, the newest stay; the strip shuts by its head, and they come back with the room. The third (or the
+    //    line they push down) comes back under the very finger: a tap on it answers nothing for ARM_MS, at 760 ms the card opens. RED
+    //    CONTROLS: the bundle below (nothing folds); the stamp taken back ⇒ the early tap opens the card, the line's empties the stack.
+    const HEAD23 = `${STRIP23}.querySelector(':scope > .cad-head')`, CARD23 = (id) => `document.querySelector('.ut-announce > .uta-card[data-id="${id}"]')`, AGE23 = (id) => `(() => { const c = ${CARD23(id)}; return c && c._backAt != null ? Math.round(performance.now() - c._backAt) : null; })()`;
+    const tap23 = async (p) => { await A.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); await sleep(30); await A.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }; // (a finger, 30 ms down: both arms' taps)
+    const come23 = async (vw, vh, shot, { red = null } = {}) => {
+      await toConv(A, s23, [], vw, vh, true);
+      const now = Date.now(), it = { ...LONG23.warn.item, id: 'ut-r23held' + vh, createdAt: now - 19e3, expiresAt: now + 3500e3 }, more = (k) => ({ ...LONG23.always.item, id: `ut-r23come${k}`, createdAt: now + k, expiresAt: now + 3500e3 }), third = { ...OTHER23, id: 'ut-r23third', sessionKey: 'claude:a-third-conversation', createdAt: now + 9 };
+      await A.evalJs(PUSH23('[]')); await sleep(500); await A.evalJs(PUSH23(J([it, ...waits23]))); await A.waitFor(`(() => { const x = ${S23}; return !!x && x.id === ${J(it.id)}; })()`, 8000); await sleep(900); await A.evalJs(noToasts23); await openStrip(A);
+      await A.evalJs(PUSH23(J([third, more(2), more(1), OTHER23, it, ...waits23]))); await A.waitFor(`!!${CARD23(third.id)}`, 8000); await sleep(500); await A.evalJs(noToasts23);
+      const up = await A.evalJs(NOTES23), head = await A.evalJs(SPOT(HEAD23)); await A.shot(`phone-${vw}x${vh}-notices-four${shot}.png`);
+      const r = { all: [third.id, more(2).id, more(1).id, OTHER23.id], up, head }; if (!head || head.x == null) return r;
+      await tap23(head); await A.waitFor(`!${STRIP23}.classList.contains('cad-open') && ${CARD23(more(1).id)}?._backAt != null`, 600).catch(() => {});
+      r.back = await A.evalJs(NOTES23); if (red) await A.evalJs(`(() => { for (const c of document.querySelectorAll('.ut-announce > *')) c._backAt = null; return 1; })()`);
+      const p = await A.evalJs(SPOT(`${CARD23(more(1).id)}.querySelector('.uta-go')`)); r.ageEarly = await A.evalJs(AGE23(more(1).id)); r.card = p && { top: p.top, bottom: p.bottom, over: p.over }; if (!p || p.x == null) return r;
+      const LINE = `document.querySelector('.ut-announce > .uta-more')`, l = await A.evalJs(SPOT(LINE)); r.line = l && { top: l.top, bottom: l.bottom, over: l.over }; if (!l || l.x == null) return r;
+      if (red !== 'line') await tap23(p); if (red !== 'card') { r.ageLine = await A.evalJs(`Math.round(performance.now() - (${LINE}._backAt ?? performance.now()))`); await tap23(l); }
+      await sleep(120); r.early = await A.evalJs(NOTES23); await A.shot(`phone-${vw}x${vh}-notices-back${shot}.png`); if (red) return r;
+      await A.evalJs(noToasts23); await sleep(Math.max(0, 760 - (await A.evalJs(AGE23(more(1).id)) ?? 0))); r.ageLate = await A.evalJs(AGE23(more(1).id)); await tap23(p); await sleep(300); r.late = await A.evalJs(NOTES23);
+      return r;
+    };
+    const COME = 'ut-r23come1', upOk = (r) => r.up.open && idsOf(r.up) === [...r.all].sort().join() && headFree(r.up, r.head) && r.up.shown.join() === r.all.slice(0, r.up.shown.length).join() && r.up.shown.length >= 1;
+    const upSays = (r) => `drawn ${r.up.shown.join()}${r.up.line ? ` and «${r.up.line}»` : ''}, down to ${r.up.low} px; the strip's head ${r.head && r.head.top}–${r.head && r.head.bottom}, ${r.head && r.head.free} of ${r.head && r.head.of} points its own, over its middle ${r.head && r.head.over ? `«${r.head.over}»` : 'nothing'}`;
+    for (const [vw, vh] of [[390, 664], [390, 844], [360, 800]]) {
+      const r = await come23(vw, vh, '');
+      check(`㉓ B-5525 four notices come at ${vw} × ${vh} while the strip stands open: none reaches its head, the newest stay and the rest are counted — ${upSays(r)}`, upOk(r), r);
+      check(`㉓ B-5525 …a tap on the head shuts the strip (open: ${r.back && r.back.open}) and they come back with the room (${r.back && r.back.shown.join()} and «${r.back && r.back.line}»)`, !!r.back && !r.back.open && r.back.shown.join() === r.all.slice(0, 3).join() && counted(r.back) && idsOf(r.back) === idsOf(r.up), r);
+      if (r.up.shown.includes(COME)) continue; // (it had the room beside the open strip: it never went)
+      check(`㉓ B-5525 …the card that came back (${J(r.card)}) answers no tap ${r.ageEarly} ms after it came, nor does the line under them (${J(r.line)}) at ${r.ageLine} ms (${r.early && r.early.shown.join()}); at ${r.ageLate} ms the same tap opens it (${r.late && idsOf(r.late)})`, r.ageEarly != null && r.ageEarly < 650 && r.ageLine > 0 && r.ageLine < 650 && !!r.early && idsOf(r.early) === idsOf(r.up) && r.ageLate >= 700 && !!r.late && !r.late.ids.includes(COME), r);
+    }
+    const nb = await come23(390, 664, '-red-control-arm', { red: 'card' }), nl = await come23(390, 844, '-red-control-line', { red: 'line' });
+    check(`CONTROL (㉓ B-5525): the stamp of a card that came back taken away ⇒ the early tap opens it (${nb.early && idsOf(nb.early)}); the line's (${J(nl.line)}, where the strip's head was tapped at ${nl.head && nl.head.y}) ⇒ the early tap empties the stack for the For-you page (${nl.early && idsOf(nl.early)}) — «answers no tap» goes red`, !!nb.early && !nb.early.ids.includes(COME) && nb.early.ids.length > 0 && !!nl.early && nl.back.ids.length === 4 && !nl.early.ids.length, { nb, nl });
     await toConv(A, s23, [], 390, 844, true);
     // ── round 2 (the acceptance of 6aed457b7). P1: «View» put a chip / ✕ under the finger and a second tap 150 ms later
     //    answered (only the Allows were armed) — EVERY button of the opened item answers nothing for ARM_MS (700 ms) after the
     //    open; at 820 ms the same tap answers. Three shapes. RED CONTROL: the open's stamp taken back (round 1's arm — the
     //    Allows only) ⇒ the leg red by name.
-    const tap23 = async (p) => { await A.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); await sleep(30); await A.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
     const SPY23 = `(() => { window.__p23 = []; if (!window.__spy23) { window.__spy23 = 1; const f = window.fetch; window.fetch = function (u, o) { const m = String((o && o.method) || 'GET').toUpperCase(); if (m !== 'GET') window.__p23.push(m + ' ' + String(u).replace(location.origin, '') + ' ' + String((o && o.body) || '').slice(0, 60)); return f.apply(this, arguments); }; } return 1; })()`;
     const UNDER23 = (p) => `(() => { const e = document.elementFromPoint(${p.x}, ${p.y}), b = e && e.closest('button'); return b ? b.className.split(' ').slice(0, 3).join('.') + ' «' + (b.textContent || '').trim().slice(0, 30) + '»' : (e ? String(e.className) : null); })()`;
     const plain23 = { id: 'ut-r23plain1', sessionKey: KEY23, status: 'open', kind: 'action', by: 'agent', urgency: 'normal', createdAt: T23 - 60e3, text: 'Did the nightly backup finish on mac1?', detail: '' };
@@ -592,6 +624,8 @@ try {
         check(`CONTROL (㉓ B-60d4): the arm without the two doors ⇒ the ${dm.at[0]} ms tap on ${dm.under} lands (${J(dm.early)}) — «does NOTHING» goes red`, dm.early.length >= 1 && gateOf(String(dm.under).includes('cad-jump')), dm);
         await showLong({ ...LONG23.warn.item, id: 'ut-r23cutred', facts: { ...LONG23.warn.item.facts, cmd: LONGCMD23 } }); const cm = await A.evalJs(IN23);
         check(`CONTROL (㉓ B-60d4): a run's command that no strip calls cut ⇒ three lines, «…» and no word (${J(cm && cm.cut)}) — «says that it is cut» goes red`, !!cm && !!cm.cmd && cm.cmd.clipH > 8 && cm.cut === null, cm);
+        const nf = await come23(390, 664, '-red-control');
+        check(`CONTROL (㉓ B-5525): a stack that makes no room for an open strip, at 390 × 664 ⇒ ${upSays(nf)} — «none reaches its head» goes red`, nf.up.open && nf.up.shown.length === 3 && nf.up.over && !!nf.head && nf.head.over !== null && !upOk(nf), nf);
         for (const [vw, vh] of [[390, 664], [390, 844], [360, 800]]) {
           const nm = await notes23(vw, vh, '-red-control');
           check(`CONTROL (㉓ B-60d4): an open that lets no notice go, at ${vw} × ${vh} ⇒ all ${nm.own.length + 1} still there (${idsOf(nm.opened)}), down to ${nm.opened.low} px over the strip's head at ${nm.opened.headAt} (what a finger shuts that strip by with one more come, a figure: ${nm.tap.door || 'nothing, its head and its question lie under them'}; ${nm.tap.head && nm.tap.head.free} of ${nm.tap.head && nm.tap.head.of} points of the head free) — «takes those of all» goes red`, kept23(nm) && nm.opened.open && idsOf(nm.opened) === idsOf(nm.folded) && !gone23(nm), nm);

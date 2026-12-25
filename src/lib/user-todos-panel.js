@@ -1496,18 +1496,42 @@ export function installUserTodos(app) {
    *  chromeAvoidRects: a composer, an attention strip, a title bar's buttons — a covered window's are none): risen above what
    *  it meets (sunk below it, under a top bar's button); no room ⇒ its own place. → { left, top, chrome, lv } — `lv` what that
    *  place stands clear of: 0 everything, 1 all but a title bar's buttons (the soft gave way), 2 not a composer / a strip
-   *  either (no room) */
-  const annFree = (w, h, vw, vh) => {
+   *  either (no room); `strip`: under a top bar's button, it stands over a strip a person opened. `seen`: the chrome an earlier
+   *  ask of the same column read */
+  const annFree = (w, h, vw, vh, seen = null) => {
     const a = annAnchor(), r = a ? a.getBoundingClientRect() : null, up = !!r && r.top > vh / 2; // the taskbar at the bottom: above it; the phone's top bar: below it
     let left = r ? r.right - w : (vw - w) / 2, top = r ? (up ? r.top - h - 6 : r.bottom + 6) : 8;
     top = Math.max(4, Math.min(vh - h - 4, top)); left = Math.max(4, Math.min(vw - w - 4, left));
     const tb = document.getElementById('toolbar'), tr = tb ? tb.getBoundingClientRect() : null;
-    const chrome = chromeAvoidRects(left, left + w, (e) => annStack.contains(e) || !!e.closest?.('#global-toasts'));
+    const chrome = seen || chromeAvoidRects(left, left + w, (e) => annStack.contains(e) || !!e.closest?.('#global-toasts'));
     const spot = toastDeskSpot({ rect: { left, right: left + w, top, bottom: top + h, height: h }, avoid: chrome, down: !up,
       topY: tr && tr.height && tr.bottom < vh / 2 ? tr.bottom : 4, bottomY: vh - 4, vh, scale: 1 });
     if (spot) top = spot.top != null ? spot.top : vh - spot.bottom - h;
     const meets = (list) => list.some((x) => x.left < left + w && x.right > left && x.top < top + h && x.bottom > top);
-    return { left, top, chrome, lv: !meets(chrome) ? 0 : !meets(chrome.filter((x) => !x.soft)) ? 1 : 2 };
+    return { left, top, chrome, lv: !meets(chrome) ? 0 : !meets(chrome.filter((x) => !x.soft)) ? 1 : 2, strip: !!r && !up && meets(chrome.filter((x) => x.openStrip)) };
+  };
+  /** row B-5525: A STRIP A PERSON OPENED KEEPS ITS HEAD. On a phone the stack hangs under the top bar, and on a short one two or three
+   *  cards that came while a strip stood open reached over its head and its question, the presses that shut it. While the free place stands
+   *  over an open strip, a card more folds into «N more waiting»: the oldest shown first, the newest as long as it has the room. Asked
+   *  anew at every placement, so they come back with the room (the strip shut, a card gone); one that comes back, or the line they push
+   *  down, may stand under the finger that shut the strip: its press answers nothing for ARM_MS (`_backAt`, annSettled). → the free place
+   *  of what still shows */
+  let annTucked = []; // the cards the last placement folded for an open strip
+  const annTuck = (w, h, vw, vh) => {
+    const cards = () => [...annStack.querySelectorAll(':scope > .uta-card')], high = () => annStack.getBoundingClientRect().height, was = annTucked;
+    if (was.length) { cards().forEach((e, k) => { e.hidden = k >= ANN_SHOWN; }); annMore(false, false); h = high(); }
+    annTucked = [];
+    let at = annFree(w, h, vw, vh);
+    while (at.strip) {
+      const last = cards().filter((e) => !e.hidden).pop();
+      if (!last) break; // (the line alone: as small as the stack gets)
+      last.hidden = true; annTucked.push(last); annMore(false, false);
+      at = annFree(w, high(), vw, vh, at.chrome);
+    }
+    if (was.length || annTucked.length) annMore(); // (the count said once, when it is known: the stack is a live region, a reader hears each change)
+    const back = was.filter((e) => !e.hidden);
+    if (back.length) for (const e of [...back, annStack.querySelector(':scope > .uta-more')]) e._backAt = performance.now();
+    return at;
   };
   const annPlace = (fresh = []) => {
     if (!annStack || !annStack.isConnected) return;
@@ -1519,7 +1543,7 @@ export function installUserTodos(app) {
       const f = annFree(pr.width, pr.height, vw, vh); // (r17: what the free rule would do in this geometry — the held stack's ladder)
       top = annFold(el, left, top, pr.width, vh, f.lv, Math.abs(f.left - left) < 1 ? f.chrome : chromeAvoidRects(left, left + pr.width, (e) => annStack.contains(e) || !!e.closest?.('#global-toasts')), fresh);
     } else {
-      ({ left, top } = annFree(pr.width, pr.height, vw, vh));
+      ({ left, top } = annTuck(pr.width, pr.height, vw, vh));
     }
     const ph = annStack.getBoundingClientRect().height; // (r16: a held stack folded since `pr` — its own height now)
     top = Math.max(4, Math.min(vh - ph - 4, top)); left = Math.max(4, Math.min(vw - pr.width - 4, left)); // THE CLAMP: nothing off the screen, held or not
@@ -1601,7 +1625,7 @@ export function installUserTodos(app) {
     const kids = [...annStack.querySelectorAll(':scope > .uta-card')]; // moved only when the order changed (a card under the pointer stays put)
     for (const c of order) if (c.el.parentNode !== annStack) c.until = Math.max(c.until, Date.now() + ANN_MS); // (a card that waited: its time from when it shows)
     if (kids.length !== order.length || kids.some((e, k) => e !== order[k].el)) for (const c of order) annStack.insertBefore(c.el, more);
-    annMore();
+    annMore(false, held || !annTucked.length); // (row B-5525: over an open strip annTuck says the count)
     annPlace(fresh);
   };
   /** THE «N more waiting» LINE: the cards the stack folds (r16: what a held stack folded too). r17 (the r16 acceptance's break
@@ -1613,14 +1637,14 @@ export function installUserTodos(app) {
   // it, Chrome's next hover pass left the stack and the free placement put the oldest card there: a press opened it): A HELD
   // LINE NEVER HIDES — with nothing folded it reads «Open For you» (its press does just that) in the rectangle it was read in
   // (its size kept: `_zero`), until the pointer leaves
-  const annMore = (off = false) => {
+  const annMore = (off = false, say = true) => {
     const more = annStack.querySelector(':scope > .uta-more'), cards = [...annStack.querySelectorAll(':scope > .uta-card')], n = cards.filter((e) => e.hidden).length;
     const zero = !off && n <= 0 && !more.hidden && annHeld() && annPin.el === more;
     if (zero && !more._zero) { const r = more.getBoundingClientRect(), Z = uiScale(); more._zero = true; more.style.minWidth = (r.width / Z) + 'px'; more.style.minHeight = (r.height / Z) + 'px'; }
     else if (!zero && more._zero) { more._zero = false; more.style.minWidth = ''; more.style.minHeight = ''; }
     if (zero) { const w = t('Open For you'); if (more.textContent !== w) more.textContent = w; }
     more.hidden = !zero && (n <= 0 || off);
-    if (n > 0) { const w = t('{n} more waiting — open For you', { n }); if (more.textContent !== w) more.textContent = w; }
+    if (n > 0 && say) { const w = t('{n} more waiting — open For you', { n }); if (more.textContent !== w) more.textContent = w; }
     const on = off && n > 0 && annPin && annPin.el.parentNode === annStack ? annPin.el : null;
     for (const e of cards) {
       const c = e.querySelector?.('.uta-more-in');
@@ -1689,6 +1713,8 @@ export function installUserTodos(app) {
       w._notifyChanged?.(); // the taskbar button, a tab group's tab, a hidden desktop's tab
     }
   };
+  /** row B-5525: may a press of `el` (a card, the line) answer? Not for ARM_MS after annTuck brought it under a finger (the press arm) */
+  const annSettled = (el) => el._backAt == null || pressVerdict({ since: el._backAt, now: performance.now() }).ok || (showToast(t('That button moved under the pointer just now — read it, then press it again')), false);
   const annCard = (it) => {
     if (annCards.has(it.id)) return; // one card per item
     if (!annStack || !annStack.isConnected) {
@@ -1699,7 +1725,7 @@ export function installUserTodos(app) {
       annWatch(true);
       annStack.setAttribute('role', 'status'); annStack.setAttribute('aria-live', 'polite'); annStack.setAttribute('aria-label', t('Waiting for you'));
       const more = mk('button', 'uta-more'); more.type = 'button'; more.hidden = true;
-      more.onclick = () => { const a2 = annAnchor(); annCards.clear(); annLayout(); if (a2 && popup.classList.contains('hidden')) togglePopup(a2); };
+      more.onclick = () => { if (!annSettled(more)) return; const a2 = annAnchor(); annCards.clear(); annLayout(); if (a2 && popup.classList.contains('hidden')) togglePopup(a2); };
       annStack.append(more);
       // r15: the hold's pointer — a mouse or a pen resting on a card pins it (annPlace keeps it there); leaving lets the cards
       // that waited in (annLayout); a finger holds nothing
@@ -1718,8 +1744,8 @@ export function installUserTodos(app) {
     el.append(go, x);
     // the press keeps the item's ID, never the item (the arrival toast's rule): it opens the LIVE record through THE door
     const id = it.id;
-    go.onclick = () => { const live = byId(id); annDrop(id); annLayout(); if (live) jump(live.sessionKey, live); };
-    x.onclick = () => { annDrop(id); annLayout(); };
+    go.onclick = () => { if (!annSettled(el)) return; const live = byId(id); annDrop(id); annLayout(); if (live) jump(live.sessionKey, live); };
+    x.onclick = () => { if (!annSettled(el)) return; annDrop(id); annLayout(); };
     const c = { el, key: { id, createdAt: Number(it.createdAt) || Date.now() }, at: Date.now(), until: Date.now() + ANN_MS, expiredAt: 0 };
     if (Number(it.expiresAt) > c.at) c.until = Math.max(c.until, Number(it.expiresAt) + ANN_MS);
     annCards.set(id, c);
