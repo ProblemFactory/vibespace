@@ -111,7 +111,7 @@ const tab = async (lang, width, height, mobile) => {
     /** the mode's menu: opened, what stands under its rows; then a mode picked in it, or none */
     menu: async () => { await p.front(); const at = await press(`(${VIEW}._container.querySelector('.chat-status-perm'))`); const note = await until(() => ev(`(() => { const items = [...document.querySelectorAll('.chat-status-perm-item')], n = items.length ? items[0].parentElement.querySelector('.chat-status-dropdown-note') : null; if (!n) return null; const r = n.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { text: n.textContent, seen: !!hit && n.contains(hit), inside: r.right <= innerWidth && r.left >= 0 }; })()`), 6000); return { at, miss: press.lastMiss, note }; },
     pick: async (mode) => { const at = await press(`([...document.querySelectorAll('.chat-status-perm-item')].find((e) => e.querySelector('.chat-status-perm-value')?.textContent === ${JSON.stringify(mode)}))`); return at === true; },
-    /** …closed again, nothing picked */
+    /** …closed again by a second press on the chip, nothing picked */
     shut: async () => { await press(`(${VIEW}._container.querySelector('.chat-status-perm'))`); return !!(await until(() => ev(`!document.querySelector('.chat-status-perm-item')`), 6000)); },
     toasts: () => ev(`[...document.querySelectorAll('.global-toast')].map((e) => e.textContent).join(' | ')`),
     shot: async (name) => { if (!SHOTS) return; await p.front(); await sleep(450); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `${name}-${lang}-${width}.png`), Buffer.from(r.data, 'base64')); shots.push(`${name}-${lang}-${width}.png`); },
@@ -196,6 +196,7 @@ try {
     const zh = await phone.menu(); await phone.shot(`mode-menu-${backend}`); const shut = await phone.shut();
     const en = await desk.menu(); await desk.shot(`mode-menu-${backend}`); const picked = await desk.pick(wide);
     ok(there && on && [[en, desk], [zh, phone]].every(([m, p]) => !!m.note && m.note.text === modeFromWords(says, p.t) && m.note.seen && m.note.inside) && en.note?.text !== zh.note?.text && picked, `${backend}: the mode\'s menu says from when on a pick holds, on the desk and on the phone`, { there, on, en, zh, picked, frames: there ? undefined : frames.slice(-3).map((f) => JSON.stringify(f).slice(0, 300)) });
+    ok(!!zh.note && shut, `${backend}: a second press on the chip, on its words, closes the menu`, { zh, shut });
     const marked = []; for (const p of both) marked.push(await until(async () => { const s = await p.strip(); return s.length === 1 && s[0].says === p.t('runs as sent, in {mode}', { mode: 'plan' }) ? s[0] : null; }, 10000));
     ok(!!before && before[0].says === '' && marked.every((r) => !!r && r.words === SIGN && r.offers === [...row].filter((v) => v !== 'reorder').sort().join('|')), `${backend}: it waits in the strip of both pages, and once a wider mode is picked it says there that it runs as sent, and in which mode`, { before, marked, now: await Promise.all(both.map((p) => p.strip())) });
     await desk.shot(`strip-${backend}`); await phone.shot(`strip-${backend}`); await desk.send(LIST); await desk.shows([SIGN, LIST]);

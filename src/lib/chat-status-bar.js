@@ -1792,9 +1792,9 @@ export class ChatStatusBar {
       const navR = nav && typeof nav.getClientRects === 'function' && nav.getClientRects().length && nav.getBoundingClientRect().width >= nav.getBoundingClientRect().height ? nav.getBoundingClientRect() : null;
       if (typeof dropdown.style.setProperty === 'function') dropdown.style.setProperty('--dd-room', dropdownRoom({ anchorTop: rect.top, containerTop: containerRect.top, barBottom: navR ? navR.bottom : 0, scale }) + 'px');
       // an outside press closes it — THE ONE closer (utils.js onOutsidePress: capture-phase pointerdown, so a press
-      // into an app's picture counts too); its own rule kept: a press ON the anchor element is the toggle's, and a
+      // into an app's picture counts too); its own rule kept: a press on the chip, its icon and its words too, is the toggle's, and a
       // press in another [data-popover] still closes it (it never honoured the chained-popover rule)
-      onOutsidePress(dropdown, () => dropdown.remove(), { ignore: (t) => t === anchor, nested: false });
+      onOutsidePress(dropdown, () => dropdown.remove(), { ignore: (t) => t === anchor || !!anchor.contains?.(t), nested: false });
       // A PANEL KEEPS ITS NATURAL WIDTH AND SLIDES (lane ui-controls-and-bugs — the width sweep's rule 4: the health panel,
       // filled AFTER the clamp above ran, was squeezed to a 130 px strip at the right edge of a 320 px window). Once the caller
       // has filled it — and again whenever its content changes — it is measured as wide as its content wants (up to the
