@@ -345,7 +345,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     const n = W.nobodyOf(s), says = st && st.start === wit.start && st.state !== 'Z' ? W.lockSays(lock, wit) : null, asks = () => W.lookSays(n, says, { mine: mine(id) });
     if (asks().to === 'stay') return { is: 'wait', why: 'no-answer' };
     const early = !last && !!n.heard && n.heard !== says.id, on = n.named !== says.id, goes = on ? (s._outOwed || []).find((o) => o.id === n.named) : null;
-    if (goes && !ranBefore(goes)) { const f = await fileOf(goes.id, k.cwd || s.cwd), h = f && f.st ? await headIn(f.fp, f.st.size) : null; if ((no = ends())) return no; if (h && h.answered) marked(id, s, goes.id, 'spoken'); }   // (row B-69d0: somebody may have spoken to it since the last look: its own file says so)
+    if (goes && !ranBefore(goes)) { const f = await fileOf(goes.id, says.cwd || k.cwd || s.cwd), h = f && f.st ? await headIn(f.fp, f.st.size) : null; if ((no = ends())) return no; if (h && h.answered) marked(id, s, goes.id, 'spoken'); }   // (row B-69d0: somebody may have spoken to it since the last look: its own file says so)
     const act = asks();   // (may this window take the older one back: asked behind the last read, in the turn it is acted in, for a start of that one may have come meanwhile)
     if (goes && owedGoes(id, s)) unnamed(id, s);
     const by = on && n.left ? (goes && ranBefore(goes) ? goes.id : n.gives) : null; if (by && by !== says.id) givesNow(s, n, by, goes && goes.id === by ? goes : null);   // (…and the next one is as after a clear or a branch of that one, not of the one before them both; of an older one that was only brought back, the one before it, as that stands by now)
