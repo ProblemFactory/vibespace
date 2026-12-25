@@ -814,10 +814,10 @@ console.log('— ⑫ AS THE HUB WIRES IT, over its own stores');
   // src/server/window-standing.js wire, as server.js calls it: the status, the cards and the grants are the real stores in a folder of their own; what a window borrows and the notices are counted
   const HUB = 'src/server/window-standing.js', { SessionStatusManager } = require('../src/session-status.js'), { UserTodoManager } = require('../src/user-todos.js'), GS = require('../src/server/grants-store.js'), TC = require('../src/turn-carry.js');
   const ears = [];   // (one hub at a time: a landing in the store of a world before this one would ask the window of this one, through `current()`)
-  const wired = async (tag, { HUBS = SW, writer = null } = {}) => {
+  const wired = async (tag, { HUBS = SW, writer = null, G = GS } = {}) => {
     for (const off of ears.splice(0)) off();
     const w = world(tag), s = w.open('sess-1'), A = idOf(s), dataDir = path.join(ROOT, tag, 'stores'), over = [], told = [], met = [], at = { cardsHeld: false, pages: 0 }; fs.mkdirSync(dataDir, { recursive: true });
-    const status = new SessionStatusManager({ dataDir }), cards = new UserTodoManager({ dataDir, expirySweepMs: 0 }), grants = GS.create({ dataDir, log() { }, ...(writer ? { writer } : {}) }), hears = grants.onLanded; grants.onLanded = (fn) => { const off = hears(fn); ears.push(off); return off; };
+    const status = new SessionStatusManager({ dataDir }), cards = new UserTodoManager({ dataDir, expirySweepMs: 0 }), grants = G.create({ dataDir, log() { }, ...(writer ? { writer } : {}) }), hears = grants.onLanded; grants.onLanded = (fn) => { const off = hears(fn); ears.push(off); return off; };
     const held = { rekey: (from, to) => { if (at.cardsHeld) throw Object.assign(new Error('held unread'), { code: 'store_unread' }); return cards.rekey(from, to); } };
     await quietly(async () => SW.install(HUBS.wire({ app: w.app, ...w.reads(), broadcast() { }, sessionStatus: status, userTodos: held, grants: () => grants, windows: () => ({ dropSession: (id) => { over.push('windows ' + id); } }), autoResume: { forget: (id) => { over.push('continue ' + id); } },
       exitProxy: { onSessionEnd: (x, id) => { over.push('asks ' + id); }, rejudgeAll: (why) => { over.push('rejudged ' + why); } }, serverNotice: (key) => { told.push(key); return at.pages; }, wss: { once: (what, f) => { if (what === 'connection') met.push(f); } } })));
@@ -866,6 +866,24 @@ console.log('— ⑫ AS THE HUB WIRES IT, over its own stores');
   const heard = await lands('wired-landing'), deaf = await lands('wired-landing-red', { HUBS: cutOf(HUB, ' grants().onLanded?.(() => current().grantsLanded?.());', '', 'nobody-listens') }), idle = await lands('wired-landing-red-2', { HUBS: cutOf(HUB, "paying(id, s, 'at the landing');", ';', 'hears-and-does-nothing') });
   const HELD = [null, [[true, 'list']], 'not_landed', false];
   ok(same(heard, [HELD, true, true, 0]) && same(deaf, [HELD, false, true, 1]) && same(idle, [HELD, false, true, 1]), 'the disk holds the write: nobody, and noted; as it lands the store\'s own word asks the window, which takes that conversation by itself (RED, the wiring does not listen, or the window does nothing with it: it is on the disk and the window stays nobody)', { heard, deaf, idle });
+  // …AND IT IS NO ACT OF THE REQUEST THAT BROUGHT THE LOOK (主开发 r17708): the disk refuses what the window's own look writes, or what an unlock pays, and whoever asked is answered for what they asked. Three roads, each through the guard of the
+  // replies (src/server/grants-store.js answerAfterLanding): the page's look before a Restart, the unlock of the vault, a hook's POST. RED: each is told «not saved», and acts on that (the page restarts the running program, the unlock shows an error, the program gets no word)
+  const { asked } = await import('./lib/held-grants.mjs');
+  const roads = async (tag, road, G = GS) => {
+    const S = STAND.make(path.join(ROOT, tag, 'stand')), writer = STW.create({ log: quiet, workerPath: S.path, durableMs: 6000 }); BOOT.keptHoldsNow = () => false; const c = await wired(tag, { writer, G }).finally(() => { BOOT.keptHoldsNow = keptHolds; }), { clk, pc } = c.w;
+    require('../src/routes/sign-in-notice.js').register(c.w.app, { engine: { verdict: () => ({ decision: 'pass' }) }, activeSessions: c.w.active });
+    try {
+      c.grants.set(...WIDE, { to: [{ kind: 'everyone' }], except: [{ kind: 'conversation', key: c.A }] }, 'user'); if (!c.grants.landNow()) throw new Error('the harness: the first rows did not land');
+      await quietly(async () => { await c.w.start('sess-1', c.A, 'startup'); await clk.pass(60000); await c.w.prompt('sess-1', c.A); }); const X = c.w.clears('sess-1'); pc.talk(X, { at: clk.now() + 20 }); S.failOn('grants.json', true);
+      if (road === 'unlock') { await quietly(async () => { await c.w.start('sess-1', X, 'clear'); await clk.pass(10000); }); await soon(() => S.applied('grants.json').includes('fail'), 'the write to fail'); }
+      const act = { page: () => c.w.press('POST /api/sessions/:id/standing', { params: { id: 'sess-1' } }), hook: () => c.w.press('POST /api/agent/sign-in-notice', { headers: { authorization: 'Bearer ' + c.s.agentToken, ...headersOf(X, '', c.s.chain) }, body: { tool: 'Bash', kind: 'ssh', file: '~/.ssh/id_x', act: 'name' } }), unlock: () => { SW.current().payAll(); return { out: { ok: true } }; } }[road];
+      if (road === 'unlock') c.grants.set(WIDE[0], 'bp-late', { to: [{ kind: 'everyone' }], except: [{ kind: 'conversation', key: c.A }] }, 'user');   // (what the vault kept back is written in the act of the unlock: here a row that leaves the one before out, and not the next one yet)
+      return await quietly(async () => { let r = null; const p = asked(async () => (await act()).out, G).then((x) => { r = x; }); for (let i = 0; i < 400 && !r; i++) { await clk.pass(50); await new Promise((n) => setTimeout(n, 2)); } await p; return [r.status, r.body.is || r.body.decision || r.body.ok, r.body.code || null, !!c.grants.leftOutWaits(X)]; });
+    } finally { S.failOn('grants.json', false); writer.stop(); }
+  };
+  const NOTED = cutOf('src/server/grants-store.js', 'r = ACTS.run(null, () => leaveOutNow(names, to, by));', 'r = leaveOutNow(names, to, by);', 'an-act-of-whoever-asks'), said = {}, red = {};
+  for (const r of ['page', 'unlock', 'hook']) { said[r] = await roads(`road-${r}`, r); red[r] = await roads(`road-${r}-red`, r, NOTED); }
+  ok(same(said, { page: [200, 'nobody', null, true], unlock: [200, true, null, true], hook: [200, 'pass', null, true] }) && ['page', 'unlock', 'hook'].every((r) => red[r][0] === 503 && red[r][2] === 'not_written'), 'the disk refuses it, and it is owed: the page hears what the terminal runs, the unlock that the vault is open, the hook its own word (RED on each of the three: «not saved»)', { said, red });
 }
 SW.install(null); delete globalThis.vsGoesOnPage;
 report();

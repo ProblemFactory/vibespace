@@ -62,7 +62,7 @@ const STATUS = Object.freeze({
   bad_grant_answer: 400, // lane vault-manual-and-lock: the answer to an agent's request
   bad_job_answer: 400, ask_over: 410, too_many_jobs: 409, bad_revoke: 400, not_approved: 404, card_not_whole: 409 /* row B-60d4 */, job_card_changed: 409 /* row B-ae8c r13035: the job card's own code (ask_changed is the run card's) */, // lane vault-job-approval: the answer to a Background job's approval card · its ✕ · stage L3's F1: a press of the card's earlier set
   // lane vault-paste-request: a paste request's answer / a free entry (src/server/vault-paste-door.js)
-  invalid_value: 400, store_failed: 500, value_too_long: 400, unfiled: 503, request_quiet: 429, too_many_requests: 429, value_in_request: 400, job_no_use: 403,
+  invalid_value: 400, store_failed: 500, entry_not_deleted: 503, value_too_long: 400, unfiled: 503, request_quiet: 429, too_many_requests: 429, value_in_request: 400, job_no_use: 403,
   name_required: 400, name_too_long: 400, note_too_long: 400, bad_kind: 400, hidden_chars: 400, entry_unknown_id: 404,
   kind_not_here: 409,   // row B-0b6d: the turn of an entry that is not a plain stored value
   login_exists: 409, login_bad_origin: 400, login_bad_user: 400, bad_totp: 400,   // lane vault-agent-own: `vibespace-vault login add`
@@ -145,6 +145,7 @@ const WORDS = Object.freeze({
   // lane vault-paste-request
   invalid_value: 'that value is not accepted by the field — nothing was saved',
   store_failed: 'the value could not be saved — nothing changed',
+  entry_not_deleted: 'the entry was not deleted: the storage did not write it (it is slow or failing). What others were allowed of it is taken back here, and the Background jobs that use it were stopped — delete it again to finish',   // B-574d (the page: src/lib/utils.js grantHalfWords)
   value_too_long: 'that value is too long (at most 8192 characters)',
   unfiled: 'the request could not be filed in the user\'s tray — nothing was asked',
   request_quiet: 'the user refused that a moment ago — do not ask again for 10 minutes; carry on without it',
@@ -380,7 +381,7 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
     app.post('/api/vault/web-logins/totp', noStoreL(person((req) => { const b = bodyL(req); return logins.bindTotp(String(b.name || ''), b.totpName == null ? null : String(b.totpName), { who: whoL(req) }); })));   // the owner 2026-11-17: a login's two-step code bound / unbound by name (the row's door) — never a code
     app.post('/api/vault/web-logins/confirm', noStoreL(person((req) => { const b = bodyL(req); return logins.confirmOwn(String(b.name || ''), { rev: b.rev, who: whoL(req) }); })));
     app.post('/api/vault/web-logins/discard', noStoreL(person((req) => { const b = bodyL(req); return logins.discardPending(String(b.name || ''), { rev: b.rev, who: whoL(req) }); })));
-    app.delete('/api/vault/web-logins/:name', noStoreL(person((req) => logins.drop(String(req.params.name || ''), { who: whoL(req) }))));
+    app.delete('/api/vault/web-logins/:name', noStoreL(person(async (req) => whyL(await logins.drop(String(req.params.name || ''), { who: whoL(req) })))));
     app.post('/api/vault/web-logins/grants', noStoreL(person((req) => { const b = bodyL(req); return logins.grant(String(b.name || ''), String(b.scope || ''), String(b.subject || ''), { by: `user:${whoL(req).slice(0, 24)}`, ...(Array.isArray(b.except) ? { except: b.except.map(String) } : {}) }); })));   // + «除了» for a group / Everyone
     app.post('/api/vault/web-logins/ungrant', noStoreL(person((req) => { const b = bodyL(req); return logins.ungrant(String(b.resource || ''), String(b.principal || ''), { by: `user:${whoL(req).slice(0, 24)}` }); })));
     // lane login-request-card — ONE LOGIN, SEVERAL SITES (the owner 2026-11-17; 主开发 20:05Z): the person adds a site to a login (exactly

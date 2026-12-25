@@ -1024,8 +1024,8 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
   }
 
   /** B-574d: THE ROWS FIRST means off the DISK first: a name signs in again under the very words of one that went, so the entry (or the site) goes behind the landing of its rows
-   *  (`step`; at once where nothing waits for the disk, else a promise). Not on disk: the rows stay taken away, and are written by themselves; the login is as it was, `said` words it */
-  const behindRows = (rows, step, said) => { const word = (w) => (w && w.half ? named('not_written', said) : w), r = landing(store(), rows, step); return r && typeof r.then === 'function' ? r.then(word) : word(r); };
+   *  (`step`; at once where none of these rows waits for the disk, one that went a moment ago included, else a promise). Not on disk: the rows stay taken away, and are written by themselves; the login is as it was, `said` words it */
+  const behindRows = (rows, step, said) => { const word = (w) => (w && w.half ? named('not_written', said, { grantHalf: w.half, grantKept: 'login' }) : w), r = landing(store(), rows, step, { own: true, again: true }); return r && typeof r.then === 'function' ? r.then(word) : word(r); };
   function drop(name, { who = null } = {}) {
     const p = BL.parseName(name);
     if (!p) return named('not_found', 'no such web login');
@@ -1040,9 +1040,9 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     return behindRows(() => {
       for (const res of own) {
         let rr = null;
-        try { const g = store(); if (g && g.rowsFor(BL.DOOR, res).length) rr = g.remove(BL.DOOR, res, 'user'); } catch (e) { rr = { ok: false, error: e && e.message }; }
+        try { const g = store(); if (g && g.rowsFor(BL.DOOR, res).length) rr = g.remove(BL.DOOR, res, 'user'); else g?.asItStands?.(BL.DOOR, res); } catch (e) { rr = { ok: false, error: e && e.message }; }
         if (rr && rr.ok === false) return named(rr.code || 'not_written', `the login's grant row ${res} could not be removed (${rr.error || 'not written'}) — the login was not removed${goneWords()}`);
-        if (rr && rr.ok) gone.push(res);
+        if (rr && rr.ok && !gone.includes(res)) gone.push(res);
       }
       return { ok: true };
     }, () => {
@@ -1126,7 +1126,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
           const rr = g.remove(BL.DOOR, res, 'user');
           if (!rr || rr.ok === false) return named((rr && rr.code) || 'not_written', `the site's own grant row ${res} could not be removed (${(rr && rr.error) || 'not written'}) — nothing was changed`);
           rowGone = true;
-        }
+        } else g?.asItStands?.(BL.DOOR, res);
       } catch (e) { return named('not_written', `the site's own grant row ${res} could not be removed (${e && e.message}) — nothing was changed`); }
       return { ok: true };
     }, () => {
@@ -1214,7 +1214,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     if (cur.unknown) return named('unknown_shape', cur.why || 'that grant row could not be read');
     const key = GM.principalKey(p);
     const has = (cur.to || []).some((e) => GM.principalKey(e) === key);
-    if (has && !exceptList) return { ok: true, resource, already: true };
+    if (has && !exceptList) { g.asItStands?.(BL.DOOR, resource); return { ok: true, resource, already: true }; }   // (B-574d: its coming may be on its way to the disk yet: whoever asks hears of that)
     const nextExcept = exceptList ? exceptList.filter((e) => GM.principalKey(e) !== key) : (cur.except || []).filter((e) => GM.principalKey(e) !== key);
     // the store MERGES `except` on a write: what leaves the list is named (`removeExcept`) — the new principal itself, and every exception
     // the person took out of «除了»

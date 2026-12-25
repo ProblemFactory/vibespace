@@ -1790,7 +1790,8 @@ try {
     // record keeps the rest): its use row names this conversation, and the narrowest reach («opened») is NO reach row at all
     const GRANTS = path.join(wt, 'data', 'grants.json');
     const rowsOf = (id) => { try { return (JSON.parse(fs.readFileSync(GRANTS, 'utf8')).rows || []).filter((r) => r && r.resource === id); } catch { return null; } };
-    const st0 = dep.length ? rowsOf(dep[0].id) : null, sid = dep.length ? dep[0].subject.slice(8) : '';
+    let st0 = null; for (const t1 = Date.now(); dep.length && !(st0 = rowsOf(dep[0].id) || [])[0] && Date.now() - t1 < 15000;) await sleep(100);   // (the page hears of a grant from memory; its row is in the file as its write lands)
+    const sid = dep.length ? dep[0].subject.slice(8) : '';
     check(`ⓛ Create: «Deploy bot» became the store's OWN grant for the new conversation — ONE grant (${dep.map((g) => g.subject).join(', ')}), the narrowest reach by its STORED shape (listed «opened»; in the grants store its use row names this conversation and there is NO reach row)`,
       dep.length === 1 && dep[0].reach === 'opened' && gateOf(Array.isArray(st0)) && gateOf(st0.some((r) => r.door === 'automation-key-use' && (r.to || []).some((e) => e && e.kind === 'conversation' && String(e.key || '').endsWith(sid)))) && !st0.some((r) => r.door === 'automation-key-reach'), { dep, st0 });
     check('ⓛ nothing else was written: the unticked keys have no grant; «Fleet notices» (reached through its group) got NO second grant', gOf(kNightly.id).length === 0 && gOf(kLate.id).length === 0 && gOf(kFleet.id).length === 1 && gOf(kFleet.id)[0].subject === `group:${gOps}`, { nightly: gOf(kNightly.id), late: gOf(kLate.id), fleet: gOf(kFleet.id) });

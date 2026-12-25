@@ -364,6 +364,7 @@ function failText(r, fallback) {
   if (c === 'fork_pending') return t('That agent is a fork that has not announced its own conversation yet — try again in a moment');
   if (c === 'not_live') return t('That agent session is not running any more');
   if (c === 'except_conflicts') return t('That agent is shared with by name — remove it from the list before leaving it out');   // lane grants-unify
+  if (c === 'share_taken_back') return t('The window is not shared with that agent any more — nothing was sent');   // B-574d: a request whose share was taken back before it was on the disk
   return (r && r.error) || fallback;
 }
 

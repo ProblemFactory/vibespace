@@ -1459,7 +1459,7 @@ function create(engineCtx) {
     if (approve) {
       const v = ACL.validateGrant({ principal: req.principal, scope: req.scope, level: 'visible', origin: 'request', at: t, by });
       const w = v.ok ? await CG.landing(() => CG.setLevel(CG.RES.request(en.key), v.grant.principal, 'visible', { at: t, by })) : { ok: false, code: 'bad-grant', error: v.error };
-      if (!w.ok) return { ok: false, code: w.code, error: w.error };
+      if (!w.ok) return { ok: false, code: w.code, error: w.error, ...(w.half ? { grantHalf: w.half } : {}) };
       grant = v.grant; given = w.changed === true;
     }
     await store.index.update(() => {
@@ -4167,7 +4167,7 @@ function create(engineCtx) {
     const r0 = readGrainHolder(adapterId, 'pattern', pa);   // r5: every row stored on the rule (the one reader), active or inert
     const g = { access: r0.access, watchers: r0.stored };
     const wr = await CG.landing(() => CG.removeRule(id, { by }));   // lane grants-unify: its access row and its watch row, through the ONE writer (B-574d: off the disk before the rule goes)
-    if (!wr.ok) return { ok: false, code: wr.code, error: wr.error };
+    if (!wr.ok) return { ok: false, code: wr.code, error: wr.half ? 'the rule was not removed: the storage did not write it (it is slow or failing). Its access and its notifications are taken away here already — remove the rule again to finish' : wr.error, ...(wr.half ? { grantHalf: wr.half, grantKept: 'rule' } : {}) };
     await store.index.update((ix) => { const tb = ix.patternAssignments || {}; const fids = g.watchers.map((w) => w.filterId).filter(Boolean); delete tb[id]; for (const fid of fids) if (/^f-pattern-/.test(fid) && !filterReferenced(ix, fid)) delete filtersOf(ix)[fid]; }, { durable: true });
     for (const w of g.watchers) clearWakeTimer(`scope:pat:${id}|${pkOf(w.principal)}`);
     await prunePending(adapterId);

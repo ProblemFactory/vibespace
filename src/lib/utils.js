@@ -2301,15 +2301,19 @@ export function usageDoorWords(code) {
   return null;
 }
 /** B-574d (主开发 r17398): A CHANGE OF WHO MAY USE WHAT THAT DID NOT REACH THE DISK (src/server/grants-store.js answerAfterLanding) — which half of it stands: what was
- *  taken away does, and is written by itself; what was given does not. → the sentence, or null */
-export function grantHalfWords(half) {
-  if (half === 'given') return t('Not saved: the storage did not write it (it is slow or failing). What you allowed is not allowed. Try again.');
+ *  taken away does, and is written by itself; what was given does not. `kept` (grantKept): something that was to go with its rows still stands, and is to be removed again: an 'entry' of the vault, a channel 'rule', a
+ *  web 'login'. → the sentence, or null */
+export function grantHalfWords(half, kept = null) {
+  if (half && kept === 'entry') return t('The storage did not write it (it is slow or failing). What others were allowed of it has been taken back already, and the Background jobs that use it were stopped. Delete it again to finish.');
+  if (half && kept === 'rule') return t('The rule was not removed: the storage did not write it (it is slow or failing). Its access and its notifications have been taken away already. Remove the rule again to finish.');
+  if (half && kept === 'login') return t('The storage did not write it (it is slow or failing). What others were allowed of it has been taken back already. Remove it again to finish.');
+  if (half === 'given') return t('Not saved: the storage did not write it (it is slow or failing). It is as it was before. Try again.');
   if (half === 'taken') return t('Done here, but not on disk yet: the storage did not write it (it is slow or failing). It stays in effect and is written when the storage can. If VibeSpace restarts before then, it is undone.');
-  if (half === 'both') return t('Only half of it holds: the storage did not write it (it is slow or failing). What you took away stays taken away and is written when the storage can (a restart of VibeSpace before then undoes that). What you allowed is not allowed: try that part again.');
+  if (half === 'both') return t('Only half of it holds: the storage did not write it (it is slow or failing). What you took away stays taken away and is written when the storage can (a restart of VibeSpace before then undoes that). The rest is not saved: try that part again.');
   return null;
 }
 function refusalWords(body) {
-  const gw = body && typeof body === 'object' && body.code === 'not_written' ? grantHalfWords(body.grantHalf) : null;
+  const gw = body && typeof body === 'object' && (body.code === 'not_written' || body.grantKept) ? grantHalfWords(body.grantHalf, body.grantKept) : null;
   if (gw) return { ...body, said: body.error, error: gw };
   if (body && typeof body === 'object' && body.code === 'store_unread') return { ...body, said: body.error, error: storeHeldWords(body.held) };   // B-225b: a held store, in the page's words
   if (body && typeof body === 'object' && body.code === 'store_unsaved') return { ...body, said: body.error, error: storeRestoreUnsavedWords(body.unsaved && body.unsaved.code) };   // B-225b's second half: a restore whose write the storage refused

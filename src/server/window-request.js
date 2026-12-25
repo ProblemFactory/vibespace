@@ -57,8 +57,8 @@ function create({ engine, deliver = null, activeSessions = null, now = Date.now,
     // B-f276 slice window-targets (the cure round): a request that ends another agent's hold reads the leases first — held, it is
     // refused by name before the grant (never a grant made and the hold's end silently skipped)
     if (endHold && typeof engine.storesReadable === 'function') engine.storesReadable({ leases: true });
-    // 1. the grant (the request exposes the window to the asked agent)
-    const g = engine.grantReach(view.handle, { kind: 'session', id: String(sessionId), name }, { by: 'request' });
+    // 1. the grant (the request exposes the window to the asked agent) — B-574d: on the disk before a hold is ended or a turn is woken for it
+    const g = await (engine.grantReachLanded || engine.grantReach)(view.handle, { kind: 'session', id: String(sessionId), name }, { by: 'request' });
     // 2. another agent's hold ends when the user asked for it
     let endedHold = false;
     const lease = g.lease;

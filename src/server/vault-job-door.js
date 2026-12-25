@@ -259,7 +259,8 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
   const refusal = (code, key) => ({ ok: false, code, words: VJ.WORDS[code] || code, ...(key ? { key } : {}) });   // key = the --vault NAME
   let narrowing = 0;   // lane vault-job-approval: >0 while THIS door writes a narrowing (no re-judge — see `narrow`)
 
-  function gate(job) { return VJ.verdictOf(job, { state: stateOf(), entryOf, rowsFor }); }
+  // B-574d: an approval that is still on its way to the disk starts nothing, whoever judges the job meanwhile (an unlock, another job's approval): its landing does (answer)
+  function gate(job) { const v = VJ.verdictOf(job, { state: stateOf(), entryOf, rowsFor }); return v.go && v.refs.length && [...answering.values()].some((a) => !a.goes && a.jobId === VJ.askJobIdOf(job)) ? { wait: 'approval', missing: [] } : v; }
 
   function payload(v) {
     if (stateOf() !== 'unlocked') return { wait: 'vault' };
@@ -315,7 +316,9 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
 
   // ── THE APPROVAL CARD (lane vault-job-approval) ───────────────────────────────────────────────────────────────────────────
   const asks = new Map();        // askId → { askId, todoId, jobId, conv (the member key), rev (the card's revision), entries: [entry ids] } — ONE card a job (stage L3's F1)
-  const answering = new Set();   // askIds whose answer is being written (the row's write starts the job synchronously — its start must not close the card under its own answer)
+  // askId → an Allow whose rows are on their way to the disk: { jobId, wrote: [entry ids], goes (it landed and starts its job now: that start must not close the card under its own answer), off, undo }. B-574d (主开发 r17708): A
+  // PERSON'S LATER WORD COUNTS: the card denied meanwhile, or closed by another door, takes back what that press wrote (`undo`, in `forget`: every close goes through there), and its landing finds that and starts nothing
+  const answering = new Map();
   const settled = new Set();     // ids answered or over (a second answer ⇒ ask_settled), bounded
   const quiet = new Map();       // `${conv}\n${entry}` → { conv, entry, until, at: as of when `conv` names it } — a Deny's ten minutes (memory only: a restart forgets it)
   const settling = new Set();    // the item ids THIS door is closing (its own status events are never «closed elsewhere»)
@@ -351,7 +354,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     for (const it of open) { const q = recordOf(it); if (!q) continue; live.add(q.askId); if (!asks.has(q.askId) && !settled.has(q.askId)) asks.set(q.askId, q); }
     for (const id of [...asks.keys()]) if (!live.has(id)) asks.delete(id);
   }
-  const forget = (q) => { asks.delete(q.askId); settled.add(q.askId); while (settled.size > 256) settled.delete(settled.values().next().value); };
+  const forget = (q) => { const air = answering.get(q.askId); if (air && !air.goes) air.undo(); asks.delete(q.askId); settled.add(q.askId); while (settled.size > 256) settled.delete(settled.values().next().value); };
   /** close a card by THIS door (`end` = one of its row's ends: allowed | denied | ask-over | vault_locked), the person's mark on a decision */
   function settle(q, end, fact = null) {
     forget(q);
@@ -573,7 +576,11 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     }
     // B-574d: the job starts on an approval that is ON DISK (grants-store.js landing): the re-judge, the card's close and the answer come behind the landing; not on disk ⇒ the store took it back, the card stays open to press again
     if (answering.has(id)) return named('ask_settled');   // a second press while the first one's rows are on their way
-    answering.add(id);   // the ONE re-judge after the writes starts the job synchronously: its start closes the job's OTHER cards, never this one
+    const air = { jobId: q.jobId, wrote: [], goes: false, off: false, undo: () => {
+      if (air.off) return; air.off = true;
+      for (const e of air.wrote) { const next = VJ.memberWithout(rowsFor(e)[0] || null, q.jobId), w = next.changed ? write(e, next, who) : { ok: true }; if (!w.ok) log(`[vault-job] ${q.jobId}: an approval that was denied before it was on the disk could not be taken back (${w.code})`); }
+    } };
+    answering.set(id, air);
     const rev0 = q.rev, put = () => {
       const done = [];
       for (const x of plan) {
@@ -588,9 +595,13 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
         }
         done.push(x);
       }
+      air.wrote = done.map((x) => x.e);
       return { ok: true, wrote: done.length > 0 };
     };
     const then = ({ wrote }) => {
+      const it1 = userTodos.isHeldUnread?.() ? it : userTodos.get(q.todoId); if (!it1 || it1.status !== 'open') air.undo();   // (closed, and nobody said so here)
+      if (air.off) return null;
+      air.goes = true;   // the ONE re-judge starts the job synchronously: its start closes the job's OTHER cards, never this one
       if (wrote) for (const fn of changeFns) { try { fn('vault-approved'); } catch (e) { log(`[vault-job] ${q.jobId}: the re-judge after its approval failed (${(e && e.message) || e})`); } }
       if (q.rev === rev0) settle(q, 'allowed', fact);   // (drawn again meanwhile: it asks for what this press did not show, and stays open)
       lines('allow', { conv: convOf(q), by: who });
@@ -600,7 +611,8 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     };
     let out = null;
     try { out = landing(g, put, then); } finally { if (!(out && typeof out.then === 'function')) answering.delete(id); }
-    return out && typeof out.then === 'function' ? out.finally(() => answering.delete(id)) : out;
+    const word = (r) => (air.off ? named('ask_settled') : r);
+    return out && typeof out.then === 'function' ? out.finally(() => answering.delete(id)).then(word) : word(out);
   }
 
   /** the job removed or stopped (the engine): its open cards close `ask-over` — a later start asks again */
@@ -609,7 +621,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     if (!j) return 0;
     index();
     let n = 0;
-    for (const q of [...asks.values()]) if (q.jobId === j && !answering.has(q.askId)) { settle(q, 'ask-over'); for (const e of q.entries) audit({ op: 'over', job: j, entry: refOf(j, e).ref, askId: q.askId }); n++; }
+    for (const q of [...asks.values()]) if (q.jobId === j && !(answering.get(q.askId) || {}).goes) { settle(q, 'ask-over'); for (const e of q.entries) audit({ op: 'over', job: j, entry: refOf(j, e).ref, askId: q.askId }); n++; }
     return n;
   }
 
@@ -654,7 +666,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     const g = store();
     if (!g || typeof g.set !== 'function') return named('not_written');
     let w = null;
-    try { w = narrow(() => g.set(VJ.DOOR, id, { to: next.to, except: next.except }, by)); } catch (e) { w = { ok: false, code: 'not_written', error: (e && e.message) || 'write failed' }; }
+    try { w = narrow(() => g.set(VJ.DOOR, id, { to: next.to, except: next.except }, by, { taking: true })); } catch (e) { w = { ok: false, code: 'not_written', error: (e && e.message) || 'write failed' }; }
     return w && w.ok ? { ok: true } : { ok: false, code: (w && w.code) || 'not_written', error: (w && w.error) || 'the approval could not be changed — nothing changed' };
   };
   // row B-1ec1 slice B follow (主开发 r14450 R3 a, r14455 form 2): THE TAKING-BACK GOES BY A PRESS's ROAD — before the engine's vaultRevoked (as

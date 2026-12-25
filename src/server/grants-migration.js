@@ -292,7 +292,8 @@ function migrate({ dataDir, store = null, hosts = null, channelIndex = null, res
     err.report = report;
     throw err;
   }
-  if (ensure && typeof st.ensureFile === 'function') st.ensureFile();   // verify F2: a run that carried nothing still leaves a store — a later boot without one knows it was deleted
+  // verify F2: a run that carried nothing still leaves a store — a later boot without one knows it was deleted. Not on the disk: no «done» for this step, it runs again at the next start (as the seed's)
+  if (ensure && typeof st.ensureFile === 'function') { st.ensureFile(); if (st.file && !st.onDisk()) throw new Error('grants.json is not on disk yet'); }
   return report;
 }
 

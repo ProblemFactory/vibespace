@@ -653,7 +653,10 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const grants = db.grants.slice();
     const rows = [];
     for (const s of list) {
-      if (mode === 'always' && grants.some((g) => g.keyId === k.id && g.subject === s && g.mode === 'always')) continue;
+      // (B-574d: one that is there already may be on its way to the disk yet, and whoever asks hears of that; one whose rows were taken back since, for the disk refused them, is given anew)
+      const there = mode === 'always' && grants.filter((g) => g.keyId === k.id && g.subject === s && g.mode === 'always').find((g) => { const st = grantsOf(); return !st || st.rowsFor('automation-key-use', g.id).length > 0; });
+      if (there) { for (const door of ['automation-key-use', 'automation-key-reach']) grantsOf()?.asItStands?.(door, there.id); continue; }
+      if (mode === 'always') for (const g of grants.filter((x) => x.keyId === k.id && x.subject === s && x.mode === 'always')) grants.splice(grants.indexOf(g), 1);
       const id = newId('ag');
       // lane grants-unify: the grant's WHO and REACH are rows of the ONE store (the record keeps the rest)
       // «除了»: a Task Group grant — or one to All agents (lane key-grant-everyone) — may leave members out (a conversation

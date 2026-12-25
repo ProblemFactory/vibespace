@@ -7716,12 +7716,12 @@ await section(async () => {
     ['src/server/vault-job-door.js', 'function revoke(', /\bwrite\(/], ['src/server/vault-job-door.js', 'function dropRow(', /\bg\.remove\(/], ['src/server/vault-job-door.js', 'function jobGone(', /\.setMany\(/], // …its ✕, an entry deleted, a job removed / cleared (write = the door's one g.set; jobGone: ONE setMany for every row a clear touches)
     ['src/server/sign-in-notice.js', 'function answer(', /\bg\.set\(/], // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's «Always» (the conversation joins its door's row)
     ['src/server/sign-in-notice.js', 'function revoke(', /\bg\.set\(/], // B-1bdf (cure r6943): the owner's TAKE BACK of that «Always» (What it may use) — the conversation leaves the row
-    ['src/server/sign-in-notice.js', 'function rekey(', /\bg\.set\(/], // B-1bdf (r7031 (3)): an «Always» written under a webui key follows the conversation's lasting id
+    ['src/server/sign-in-notice.js', 'function rekey(', /\bg\.moveConversation\(/], // B-1bdf (r7031 (3)): an «Always» written under a webui key follows the conversation's lasting id
   ];
   const judgeC = (getSrc) => WRITERS97.filter(([f, head, re]) => !re.test(bodyOf(strip97(getSrc(f)), head))).map(([f, head]) => `${f} ${head} does not call the ONE writer`);
   const badC = judgeC(read);
   const otherWriters = srcFiles.filter((f) => f !== 'src/server/grants-store.js').filter((f) => /(?:writeJsonAtomic|writeFileSync)\([^)\n]*grants\.json/.test(strip97(read(f))));
-  ok(!badC.length && !otherWriters.length, `§97 (c) ${WRITERS97.length} door write sites call the ONE writer (grants.set / setMany / remove / dropGroup / seed); nothing else writes data/grants.json${badC.length || otherWriters.length ? ' — ' + [...badC, ...otherWriters].slice(0, 6).join(' · ') : ''}`);
+  ok(!badC.length && !otherWriters.length, `§97 (c) ${WRITERS97.length} door write sites call the ONE writer (grants.set / setMany / remove / dropGroup / moveConversation / seed); nothing else writes data/grants.json${badC.length || otherWriters.length ? ' — ' + [...badC, ...otherWriters].slice(0, 6).join(' · ') : ''}`);
   const TG97 = read('src/task-groups.js');
   const plantC = TG97.replace("const w = g.set('group-visibility', String(id),", "const w = ({ ok: true }); void ('group-visibility', String(id),");
   ok(plantC !== TG97 && judgeC((f) => (f === 'src/task-groups.js' ? plantC : read(f))).length === 1, '§97 (c) CONTROL: a Task Group visibility write that skips the store is RED');

@@ -560,7 +560,7 @@ function scopeAnswer(res, r) {
   if (r && r.ok) return res.json(r);
   const code = (r && r.code) || 'error';
   const status = code === 'not-found' ? 404 : code === 'authority-capped' || code === 'grain-changed' || code === 'policy-changed' || code === 'except_unnamed' || code === 'except_conflicts' ? 409 : GRAIN_400.includes(code) ? 400 : 500;   // lane held-except-doors r2: a member both given and left out is a conflict by name, never a 500
-  return res.status(status).json({ error: (r && r.error) || 'refused', code, ...(r && r.why ? { why: r.why } : {}), ...(r && r.rule ? { rule: r.rule } : {}), ...(r && r.principal ? { principal: r.principal } : {}), ...(r && r.index !== undefined ? { index: r.index } : {}) });
+  return res.status(status).json({ error: (r && r.error) || 'refused', code, ...(r && r.why ? { why: r.why } : {}), ...(r && r.rule ? { rule: r.rule } : {}), ...(r && r.principal ? { principal: r.principal } : {}), ...(r && r.index !== undefined ? { index: r.index } : {}), ...(r && r.grantHalf ? { grantHalf: r.grantHalf, ...(r.grantKept ? { grantKept: r.grantKept } : {}) } : {}) });   // B-574d: which half stands
 }
 // ── R4 (2026-09-27): TWO OPERATIONS PER GRAIN, ACCESS FIRST ─────────────
 // `PUT …/access {access:[{principal, authority}]}` — GRANT ACCESS (who may

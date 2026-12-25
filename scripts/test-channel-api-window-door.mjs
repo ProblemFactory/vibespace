@@ -130,6 +130,15 @@ console.log('⑥ red controls (patched copies)');
   const NoCarry = M.load('src/server/channels-grants.js', anchored(fs.readFileSync(CGP, 'utf8'), "    for (const w of kept.values()) if (w.windows.length) to.push({ ...GM.bareOf(w.e), windows: w.windows });\n", '', 'the carry of window-only entries cut'), 'no-carry');
   { const { CG } = fresh(NoCarry), now = Date.now(); CG.setApiWindow('lark-1', B, (e) => WIN.open(e, 'upload', { now, by: 'user' }), { by: 'user' }); const r = CG.setApiRows('lark-1', [F.apiGrant({ principal: A, cred: 'lark-1', tier: 'write-auto', by: 'user' })], { by: 'user' });
     ok(!!(r.ok === false && r.code === 'window_one_door') || CG.apiWindows().length === 0, 'RED ③ the tier save\'s carry cut: the save would DROP the window-only entry (refused by the store, or lost)'); }
+  // B-574d (主开发 r17708): the hour's write that the disk did not take: nothing runs, and which half of it stands goes on to the page (src/lib/utils.js grantHalfWords)
+  const halves = async (Orch) => { const Wd = await hubWorld(Orch), no = (half) => { Wd.e.setApiWindow = async () => ({ ok: false, code: 'not_written', error: 'the storage did not write it', half }); };
+    no('given'); const o = await Wd.api.openWindow({ conv: 'conv-A', cred: 'lark-1', cls: 'upload', items: [], seen: [], until: Date.now() + 30 * 60e3 });
+    no('taken'); const c = await Wd.api.closeWindow('lark-1', 'conv-A', 'upload'); return [o.code, o.grantHalf || null, !!o.window, c.ok, c.code, c.grantHalf || null, Wd.sent.length]; };
+  const said = await halves(ORCH), HALF = ', ...(w && w.half ? { grantHalf: w.half } : {}) };';
+  const Mute = M.load('src/server/channel-api.js', anchored(anchored(fs.readFileSync(path.join(ROOT, 'src/server/channel-api.js'), 'utf8'), "'the hour was not opened — nothing ran'" + HALF, "'the hour was not opened — nothing ran' };", 'the opening says no half'),
+    "'the window could not be taken away'" + HALF, "'the window could not be taken away' };", 'the end says no half'), 'mute');
+  const red = await halves(Mute);
+  ok(JSON.stringify(said) === JSON.stringify(['not_written', 'given', false, false, 'not_written', 'taken', 0]) && red[1] === null && red[5] === null, '⑤ an hour whose write the disk did not take: nothing runs, and the page hears which half stands, of the opening and of the end · RED: it hears a code alone', { said, red });
 }
 
 console.log('⑦ r5931 M5 / (f): taking access away ends the hour');

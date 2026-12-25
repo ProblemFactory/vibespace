@@ -251,6 +251,8 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   /** a write of row `id` did not reach the disk, and the row is the disk's again, with its marks: so is its generation → the note it goes to the disk with (the bytes that were on their way may land after
    *  all, and the sidecar follow them: the write behind them brings it back, by a document that is signed here, for the vault may be locked by then) */
   const backToFile = (id) => { const d = fileHas(id); if (d.gen) genByRes[id] = d.gen; else delete genByRes[id]; if (d.undecided) undecided.add(id); genSeq = Math.max(genSeq, markGen) + 1; signAhead(); said(); return { ...d, back: true }; };
+  /** …and one whose members can neither keep the marks the disk has nor be marked anew (the vault is locked since): nobody has decided it, and they wait in it for the Save that does (its file is marked as the vault is open again) */
+  const undecide = (id) => { undecided.add(id); said(); return { gen: revNow(id), undecided: true, back: true }; };
   /** a row by its members whose mark holds, by memory's numbers or by the ones the disk has (grants-store `vouched`): what is not among them gave nobody anything. Of a row that nobody has decided that is known while the
    *  vault is locked too */
   const vouched = (id, row, disk = false) => {
@@ -259,11 +261,11 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     if (!d.undecided && (!open || marksHeld())) return undefined;
     const to = d.undecided || !Array.isArray(row.to) ? [] : row.to.filter((e) => verifyMember(id, e, xc, d.gen)); return to.length || xc.length ? { ...row, to } : null;
   };
-  /** …and one that is narrower than both (GM.narrower) is marked anew → { row, note } | null while the vault is locked or its marks are held (the store then keeps no member in it) */
+  /** …and one that is narrower than both (GM.narrower) is marked anew → { row, note } | null while the vault is locked or its marks are held (the store then keeps the marks the disk has, or leaves the row undecided) */
   const markAnew = (id, row) => { if (!unlocked()) return null; const gen = nextGen(); if (gen === null) return null; const to = stamp(id, row.to, row.except, gen); if (!to.every((e) => e.mac)) return null; commitGen(id, gen, { changed: true }); said(); return { row: { ...row, to }, note: { gen } }; };
   /** the store every write goes to, told once how a row of this door is marked (grants-store marksOf) */
   let tiedTo = null;
-  const writing = () => { const g = store(); if (g !== tiedTo) { tiedTo = null; if (typeof g.marksOf === 'function') { g.marksOf(U.DOOR, { entry: U.meetMember, says: U.saysMember, mark: markAnew, back: backToFile, lost: (id) => fileHas(id).undecided, vouched, landed: landedMarks }); tiedTo = g; } } return g; };
+  const writing = () => { const g = store(); if (g !== tiedTo) { tiedTo = null; if (typeof g.marksOf === 'function') { g.marksOf(U.DOOR, { entry: U.meetMember, says: U.saysMember, mark: markAnew, back: backToFile, undecide, lost: (id) => fileHas(id).undecided, vouched, landed: landedMarks }); tiedTo = g; } } return g; };
 
   // lane vault-standing-request: a member's COMMANDS and its SOURCE (+ its `at`) are under the mac too — appended ONLY when the
   // member has them, so every member written before keeps the very canon (and mac) it was stamped with.
@@ -637,7 +639,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   /** r3104 (a): the hold's words while the marks are held (a second road's lookup — the agent's list — says it), else null */
   const marksUnread = () => { if (!unlocked()) return null; loadGen(); return marksHeld() ? marksHold.words() : null; };
   try { writing(); } catch { }   // a row of this door may change before the first write here (a Task Group that is deleted), and fail
-  return { landing: (fn, then) => GS.landing(store(), fn, then), _marksHold: marksHold, marksUnread, undecidedFor, rowsOf, verdictFor, heldBy, mayUseFor, setRow, addMember, judgeMember, snapshotRow, restoreRow, revoke, revokeWindow, pruneWindows, leaveOutMore, windowOf, drop, carry, carryWildcards, publicFor, statusOf: (code) => STATUS[code] || 400, words: (code) => WORDS[code] || code };
+  return { landing: (fn, then, how) => GS.landing(store(), fn, then, how), _marksHold: marksHold, marksUnread, undecidedFor, rowsOf, verdictFor, heldBy, mayUseFor, setRow, addMember, judgeMember, snapshotRow, restoreRow, revoke, revokeWindow, pruneWindows, leaveOutMore, windowOf, drop, carry, carryWildcards, publicFor, statusOf: (code) => STATUS[code] || 400, words: (code) => WORDS[code] || code };
 }
 
 module.exports = { create, widens, STATUS, WORDS };

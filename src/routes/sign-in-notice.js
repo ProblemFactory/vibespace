@@ -94,9 +94,9 @@ function register(app, { engine, activeSessions, machineOf = () => null, log = (
     } catch (e) { log(`[sign-in] the verdict failed (${(e && e.message) || e}) — the step passes`); v = { decision: 'pass' }; }
     res.json(v);
   });
-  app.post('/api/sign-in-notices/asks/:askId', (req, res) => {
+  app.post('/api/sign-in-notices/asks/:askId', async (req, res) => {
     if (!personOnlyDoor(req, res)) return;
-    const r = engine.answer(req.params.askId, String((req.body && req.body.answer) || ''), { by: 'owner' });
+    let r; try { r = await engine.answer(req.params.askId, String((req.body && req.body.answer) || ''), { by: 'owner' }); } catch (e) { r = { ok: false, code: 'grant_not_written', error: (e && e.message) || 'the answer could not be saved' }; }
     res.status(r.ok ? 200 : (r.code === 'ask_unknown' || r.code === 'ask_restarted') ? 404 : r.code === 'bad_answer' ? 400 : 503).json(r);
   });
   app.delete('/api/sign-in-notices/always/:kind', (req, res) => {

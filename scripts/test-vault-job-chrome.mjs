@@ -81,7 +81,7 @@ const R = (p) => require(path.join(tree, p));
   const j1 = mk('telegram-bot', 'TG_TOKEN=' + e1.ref), j2 = mk('weather-poller', 'WEATHER_KEY=' + e2.ref), j3 = mk('mail-bot', 'MAIL_KEY=' + e3.ref);
   if (!j1 || !j2 || !j3) throw new Error('jobs not created');
   const g = GS.set('vault-job', 'secrets:' + e2.entry + '#secret', { to: [{ kind: 'conversation', key: 'conv-vjc', jobs: [j2.id] }] }, 'seed');
-  if (!g.ok) throw new Error('grant: ' + JSON.stringify(g));
+  if (!g.ok || !GS.landNow('the seed')) throw new Error('grant: ' + JSON.stringify(g));   // on the disk before this child goes: its store writes behind the answer
   try { jm.shutdown(); } catch { }
   try { v.close && v.close(); } catch { }
   process.stdout.write(JSON.stringify({ e1: e1.entry, e2: e2.entry, e3: e3.entry, j1: j1.id, j2: j2.id, j3: j3.id }) + '\\n');

@@ -773,12 +773,12 @@ try {
     const U = require(path.join(wt, 'src/vault-use-grant.js'));
     const marked = (e) => ({ ...e, mac: hv.macOf('vault-use', U.canonOf(lid, e, [], 0)) });   // the writer's canon (a one-end member's is the 2.369.363/.364 bytes verbatim)
     const T = Date.now();
-    const w = GS.create({ dataDir }).set('vault-use', lid, { to: [
+    const grants = GS.create({ dataDir }), w = grants.set('vault-use', lid, { to: [
       marked({ kind: 'conversation', key: 'cid-older-1', name: 'Deployer', hosts: ['*.amazonaws.com'] }),
       marked({ kind: 'conversation', key: 'cid-older-2', name: 'Publisher', hosts: ['*.legacy.example'], until: T + 20 * 86400e3 }),   // r4: a carried legacy wildcard with an end — 20 days
       marked({ kind: 'conversation', key: 'cid-older-3', name: 'Mixer', scopes: [{ host: 'a.example', until: T + 30 * 86400e3, source: 'card', at: T }, { host: 'b.example', source: 'owner', at: T }] }),   // r4: two hosts, EACH its own end
     ], except: [] }, 'migration');
-    check('(the setup) two members as the 2.369.363/.364 carry stored them — a wildcard host, no tool (one with 20 days) — and r4: a member whose two hosts carry their OWN ends (a.example 30 days, b.example none)', !!(w && w.ok), w);
+    check('(the setup) two members as the 2.369.363/.364 carry stored them — a wildcard host, no tool (one with 20 days) — and r4: a member whose two hosts carry their OWN ends (a.example 30 days, b.example none)', !!(w && w.ok) && grants.landNow('the setup') === true, w);   // (on the disk: the server that starts next reads the file)
     globalThis.__LID = lid;
     hv.lock('test');
   }

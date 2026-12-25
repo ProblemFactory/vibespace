@@ -450,7 +450,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   function moveShare(from, to) {
     const g = grantsOf();
     const [r] = rowsOf(from);
-    if (g && r) { g.setMany([{ door: 'window', resource: String(to), to: r.to, except: r.except || [] }, { door: 'window', resource: String(from), to: [], except: [], removeExcept: r.except || [] }], 'keeper'); }   // lane held-except-doors: they move with the share — named
+    if (g && r) g.goesOn('window', from, to, 'keeper');   // (its exceptions with it; one bad write does not lose it: src/server/grants-store.js)
     const m = reach.get(String(from));
     reach.delete(String(from));
     if (m) reach.set(String(to), { ...m, windowId: String(to) });
@@ -1419,7 +1419,8 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
       if (liveRecord(h)) continue;
       if (storeHeld) continue;   // r3085: unknown while desktop-apps.json is held — the share kept
       const next = successorOf(h);
-      if (next && liveRecord(next) && !hasShare(next)) { moveShare(h, next); audit({ handle: next, verb: 'reach-carried', by: 'keeper', ok: true, from: h }); }
+      // (B-574d: a hub that ended between the two files left the mode under the new name and the rows, the only copy, under the old one: carried too)
+      if (next && liveRecord(next) && (!hasShare(next) || (!rowsOf(next).length && rowsOf(h).length))) { moveShare(h, next); audit({ handle: next, verb: 'reach-carried', by: 'keeper', ok: true, from: h }); }
       else dropShare(h);
       resolutions.delete(h); pruned++;
     }
@@ -2086,6 +2087,15 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     audit({ handle: rec.id, verb: 'reach-grant', by: 'user', ok: true, principal: { kind: p.kind, id: p.id }, grantOrigin: by, changed: g.changed }); // `origin` stays the WINDOW class (§6.6)
     return { ...reachOf(rec.id), granted: { principal: g.row.principal, by: g.row.by, changed: g.changed } };
   }
+  /** B-574d: …the same, answered once the share is ON THE DISK: for a request, whose next steps cannot be undone (src/server/window-request.js: another one's hold ended, a turn woken). Not on disk: the store took it back, and
+   *  it throws `not_written` with the half that stands. The window as it is then, and only where that share still stands: the person may have taken it back meanwhile */
+  async function grantReachLanded(handle, principal, how) {
+    const r = await GS.landing(grantsOf(), () => ({ ok: true, was: grantReach(handle, principal, how) }), undefined, { own: true });   // (its own row alone: putReach asks for it also where nothing changes)
+    if (!r.ok) throw Object.assign(namedError('not_written', r.error), { grantHalf: r.half });
+    const { granted } = r.was, is = reachOf(handle), p = granted.principal; if (!is) throw namedError('not-found', notFoundMsg(handle));
+    if (!is.rows.some((x) => x.principal && x.principal.kind === p.kind && x.principal.id === p.id)) throw namedError('share_taken_back', 'the window is not shared with it any more: that was taken back a moment ago — nothing was asked of it');
+    return { ...is, granted };
+  }
   /** the chain's cure (C, U5c): the «仅本组» switch of a shared Task Group (the Share dialog's chip) — on narrows at once (a child
    *  conversation's lease goes), off includes the child groups again. */
   function setReachOnly(handle, principal, on) {
@@ -2224,7 +2234,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   }
   return { fillInfoOf, fillReach, fillSpanStart, fillSpanEnd, fillOpen, typeForPerson, factsForToken, mayUseFor, list, open, openAgentBrowser, agentBrowserFor, stopOwn, setSize, setLaunchMode, setViewerCount, attach, attachWithMode, isHumanBrowser, detach, dropSession, reconcile, boot, tick, shutdown, snapshot, act: actKept, screenshot, watch,
     // lane E: reach + the share mode (the user's side)
-    reachOf, reachViews, groupDeleted, grantReach, revokeReach, setReachOnly, setReachExcept, setShareMode, shareAtLaunch, endHold, addressable, modeInfo, reachFile, resolvePrincipal, shareAct, [Symbol.for('vibespace:window targets:handed')]: (which) => HANDED.get(which === 'lease' ? leaseFile : reachFile), storesLanded: () => storesLandedNow([leaseFile, reachFile]),   // 5/8 (+ follow 1, suites only — a Symbol key: a file's record, the writer's states staged on it)
+    reachOf, reachViews, groupDeleted, grantReach, grantReachLanded, revokeReach, setReachOnly, setReachExcept, setShareMode, shareAtLaunch, endHold, addressable, modeInfo, reachFile, resolvePrincipal, shareAct, [Symbol.for('vibespace:window targets:handed')]: (which) => HANDED.get(which === 'lease' ? leaseFile : reachFile), storesLanded: () => storesLandedNow([leaseFile, reachFile]),   // 5/8 (+ follow 1, suites only — a Symbol key: a file's record, the writer's states staged on it)
     takeover, handback, noteUserInput, inputPolicy, leaseInput, viewerLeft, sweepIdleTakeovers, onInput, setViewerProbe, inputStateFor, inputSummaryFor, takeoverIdleMs, leaseOf,
     leases: () => allViews(), auditFile: path.join(dataDir, AUDIT_FILE), auditWritten: () => (auditJournal ? auditJournal.whenWritten() : Promise.resolve(true)), leaseFile, ORIGIN, storesReadable,
     // P10: the other class

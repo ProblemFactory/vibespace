@@ -250,11 +250,11 @@ function create(engineCtx) {
    *  journal names the id and a code word only. Mutates `rec` (its id; a take-back's archive dropped). B-574d: cleared = off the DISK
    *  too, before a record stands under the id (grants-store.js landing) */
   async function clearIdGrants(rec, mod, recs, bare = true) {
-    let cl = await CG.landing(() => CG.removeAccount(rec.id, { by: 'link' }));
+    let cl = await CG.landing(() => CG.removeAccount(rec.id, { by: 'link' }), undefined, { again: true });
     if (cl && cl.ok) return;
     log.warn(`[channels] ${rec.id}: its id's grant rows could not be cleared at a link (grants-not-cleared) — a fresh id is taken`);
     rec.id = mintAdapterId(mod.kind, { adapters: [...recs.adapters, { id: rec.id }] }, { bare }); delete rec.archive; delete rec.coldTakenBack;   // r14065 V1: never the bare kind on an unread listing
-    cl = await CG.landing(() => CG.removeAccount(rec.id, { by: 'link' }));
+    cl = await CG.landing(() => CG.removeAccount(rec.id, { by: 'link' }), undefined, { again: true });
     if (!(cl && cl.ok)) throw httpErr(503, cl && /^store_(owed|unreadable)$/.test(String(cl.code)) ? cl.code : 'grants-not-cleared', 'the grants store could not be written — nothing was connected (a new account never carries grants an earlier one left)');   // r14105 W4: by the store's own name, never a 500
   }
   /** 主开发 r14105 W4: THE GRANTS STORE JUDGED BEFORE A LINK SPENDS ANYTHING — while it is owed (its boot step at a start) or unreadable,
@@ -1314,7 +1314,7 @@ function create(engineCtx) {
   async function removeRecord(rec) {
     // lane grants-unify: its rows in THE grants store first (its grains, its conversations', its rules') — a refused write
     // stops the removal before anything else is touched (a re-added account must never inherit the old grants)
-    const wr = await CG.landing(() => CG.removeAccount(rec.id, { patternIds: patternsOf(rec.id).map((pa) => pa.id), by: 'user' }));   // B-574d: …and off the disk
+    const wr = await CG.landing(() => CG.removeAccount(rec.id, { patternIds: patternsOf(rec.id).map((pa) => pa.id), by: 'user' }), undefined, { again: true });   // B-574d: …and off the disk
     if (!wr.ok) throw httpErr(500, wr.code || 'not_written', wr.half ? `the grants of ${rec.label || rec.id} are taken away, and not on disk yet (the storage is slow or failing) — the account was not removed: try again` : `the grants of ${rec.label || rec.id} could not be removed (${wr.error}) — nothing was removed`);
     // B-f37d C3 (r8418 must 1): the cold doors told the removal BEGINS — before its rows are deleted: no promote births a row of it
     try { if (engineCtx.coldDoors) engineCtx.coldDoors.removing(rec.id); } catch { }

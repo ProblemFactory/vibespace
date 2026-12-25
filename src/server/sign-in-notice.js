@@ -23,6 +23,7 @@
 // doors answer device_road_later, src/vault-run.js), so a paired conversation's deny words are its OWN: held, your user is asked,
 // do not read the key, wait for the reply — no vault verb. Allow once and Always pass the step as on this machine.
 const crypto = require('crypto');
+const { landing } = require('./grants-store.js');   // B-574d: a card closed behind its grant's landing
 
 const ACTION_TYPE = 'sign-in-ask';
 const DOOR = 'sign-in-place';
@@ -205,8 +206,10 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
     try {
       const was = typeof g.whoMayUse === 'function' ? g.whoMayUse(DOOR, kind) : null;
       if (!was || !Array.isArray(was.to)) return;
-      const list = was.to.filter((p) => !(p && p.kind === 'conversation' && (String(p.key) === from || String(p.key) === to)));
-      const r = g.set(DOOR, kind, { to: [...list, { kind: 'conversation', key: to }], except: was.except || [] }, 'sign-in-notice');
+      const named = (p, key) => !!p && p.kind === 'conversation' && String(p.key) === key;
+      // nobody's giving, and no act of the request it runs in: the row goes by the id as at a changed one, so one bad write does not lose it (src/server/grants-store.js moveConversation). An id that has an «Always» of its own keeps that one
+      const r = was.to.some((p) => named(p, to)) ? g.answering(() => g.set(DOOR, kind, { to: was.to.filter((p) => !named(p, from)), except: was.except || [] }, 'sign-in-notice')).value : g.moveConversation(from, to, 'sign-in-notice', { only: { door: DOOR, resource: kind } });
+      for (const q of byAsk.values()) if (q.going && q.kind === kind && q.going.keys.has(from)) q.going.keys.add(to);   // (one that is on its way under the earlier name: a «no» meanwhile takes it back under this one)
       if (r && r.ok) log(`[sign-in] an «Always» written before its conversation had its id now follows the id (${kind})`);
       else if (!rekeyRefused.has(`${kind}\n${from}`)) { rekeyRefused.add(`${kind}\n${from}`); log(`[sign-in] an «Always» written before its conversation had its id could not follow the id (${(r && r.code) || 'refused'}) — tried again at its next call`); }
     } catch { }
@@ -280,23 +283,40 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
     }
     if (!['once', 'always', 'deny'].includes(choice)) return { ok: false, code: 'bad_answer' };
     const pair = pairOf(rec.conversationKey, rec.kind);
+    // B-574d: AN «ALWAYS» CLOSES ITS CARD ONCE IT IS ON THE DISK (src/server/grants-store.js landing; at once where nothing waits for the disk, else a promise). Not on disk: the store took it back, and the card stays open to press
+    // again. While it is on its way the same press hears of the same landing, and a later word counts: «once» or «no» takes back what it wrote, and its landing finds the card closed
+    if (rec.going && choice === 'always') return rec.going.answer;
+    if (rec.going) rec.going.undo();
     if (choice === 'always') {
       const g = G();
       if (!g || typeof g.set !== 'function') return { ok: false, code: 'grants_unavailable' };
       // the resource's ONE row grows by this conversation, in the grant model's one spelling — never written over
-      let r;
-      try {
-        const was = typeof g.whoMayUse === 'function' ? g.whoMayUse(DOOR, rec.kind) : { to: [], except: [] };
-        let lasting = rec.conversationKey;
-        try { const k = typeof keyNow === 'function' ? keyNow(rec.conversationKey) : null; if (typeof k === 'string' && k) lasting = k; } catch { }
-        const me = { kind: 'conversation', key: lasting }, mine = GM.principalKey(me);
-        const to = [...(was.to || []).filter((p) => GM.principalKey(p) !== mine), me];
-        r = g.set(DOOR, rec.kind, { to, except: was.except || [] }, by);
-      } catch (e) { r = { ok: false, code: (e && e.code) || 'grant_not_written', error: (e && e.message) || String(e) }; }
-      if (!r || r.ok !== true) return { ok: false, code: (r && r.code) || 'grant_not_written', error: (r && r.error) || 'the grant could not be saved' };
-    } else if (choice === 'once') once.set(pair, rec.at + CARD_TTL_MS);
+      let lasting = rec.conversationKey;
+      try { const k = typeof keyNow === 'function' ? keyNow(rec.conversationKey) : null; if (typeof k === 'string' && k) lasting = k; } catch { }
+      const going = { off: false, keys: new Set([lasting, rec.conversationKey]), undo: () => { if (going.off) return; going.off = true; const r = revoke(rec.kind, [...going.keys], { by }); if (!r.ok) log(`[sign-in] an «Always» that was answered anew before it was on the disk could not be taken back (${r.code})`); } };
+      const put = () => {
+        try {
+          const was = typeof g.whoMayUse === 'function' ? g.whoMayUse(DOOR, rec.kind) : { to: [], except: [] };
+          const me = { kind: 'conversation', key: lasting }, mine = GM.principalKey(me);
+          const to = [...(was.to || []).filter((p) => GM.principalKey(p) !== mine), me];
+          return g.set(DOOR, rec.kind, { to, except: was.except || [] }, by);
+        } catch (e) { return { ok: false, code: (e && e.code) || 'grant_not_written', error: (e && e.message) || String(e) }; }
+      };
+      const then = () => { if (!going.off && (byAsk.get(rec.askId) !== rec || !stillOpen(rec))) going.undo(); return going.off ? { ok: false, code: 'ask_unknown' } : closed(rec, choice); };
+      const word = (r) => (going.off ? { ok: false, code: 'ask_unknown' } : r && r.ok === true ? r : { ok: false, code: (r && r.code) || 'grant_not_written', error: (r && r.error) || 'the grant could not be saved', ...(r && r.half ? { grantHalf: r.half } : {}) });
+      const out = landing(g, put, then);
+      if (!out || typeof out.then !== 'function') return word(out);
+      rec.going = going; going.answer = out.then(word).finally(() => { rec.going = null; }); return going.answer;
+    }
+    if (choice === 'once') once.set(pair, rec.at + CARD_TTL_MS);
     else saidNo.set(pair, { until: now() + SAID_NO_MS, noticeId: rec.noticeId });
-    open.delete(pair); byAsk.delete(rec.askId);
+    return closed(rec, choice);
+  }
+  /** is the card's item open yet, as far as For you can say */
+  const stillOpen = (rec) => { if (!rec.todoId || !userTodos || typeof userTodos.get !== 'function' || userTodos.isHeldUnread?.()) return true; const it = userTodos.get(rec.todoId); return !!it && it.status === 'open'; };
+  /** an answer that stands closes its card → what the person hears */
+  function closed(rec, choice) {
+    open.delete(pairOf(rec.conversationKey, rec.kind)); byAsk.delete(rec.askId);
     // the item's end in its registry row's words (src/foryou-actions.js ends — a held ask's: allowed / always / denied)
     if (rec.todoId && userTodos && typeof userTodos.setStatus === 'function') { try { const it = userTodos.get?.(rec.todoId); if (it && it.status === 'open') userTodos.setStatus(rec.todoId, 'done', { once: 'allowed', always: 'always', deny: 'denied' }[choice]); } catch { } }
     log(`[sign-in] ${rec.conversationKey}: the owner answered ${choice} (${rec.noticeId})`);
@@ -316,8 +336,8 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
       const was = g.whoMayUse(DOOR, kind) || { to: [], except: [] };
       const to = (was.to || []).filter((p) => !(p && p.kind === 'conversation' && ks.has(String(p.key))));
       removed = (was.to || []).length - to.length;
-      if (!removed) return { ok: true, removed: 0 };
-      r = g.set(DOOR, kind, { to, except: was.except || [] }, by);
+      if (!removed) { g.asItStands?.(DOOR, kind, { taking: true }); return { ok: true, removed: 0 }; }   // (B-574d: its going may be on its way to the disk yet: whoever asks hears of that)
+      r = g.set(DOOR, kind, { to, except: was.except || [] }, by, { taking: true });
     } catch (e) { r = { ok: false, code: (e && e.code) || 'grant_not_written', error: (e && e.message) || String(e) }; }
     if (!r || r.ok !== true) return { ok: false, code: (r && r.code) || 'grant_not_written', error: (r && r.error) || 'the grant could not be saved' };
     log(`[sign-in] the owner took back «Always» for a conversation (${kind})`);

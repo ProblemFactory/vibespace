@@ -3567,7 +3567,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     return uv.row;
   }
   /** lane grants-unify: a NEW record's row in the ONE store (written right after the record lands; a refused write takes
-   *  the record back out — nobody may use a profile whose list was never written). */
+   *  the record back out — nobody may use a profile whose list was never written. One the disk did not take, B-574d: the
+   *  profile stays, with nobody in its list). */
   function bornWithRow(rec, row, by) {
     try { writeUseRow(rec, row, by === 'agent' ? 'agent' : 'user'); }
     catch (e) { const i = reg.profiles.indexOf(rec); if (i >= 0) reg.profiles.splice(i, 1); throw e; }

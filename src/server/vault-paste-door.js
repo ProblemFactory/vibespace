@@ -84,6 +84,7 @@ const MORE_WORDS = Object.freeze({
   vault_not_set_up: 'the vault is not set up yet — set the second password first (⚙ System ▸ Vault…), then save it',
   invalid_value: 'that value is not accepted by the field',
   store_failed: 'the value could not be saved — nothing changed',
+  entry_not_deleted: 'the entry was not deleted: the storage did not write it (it is slow or failing). What others were allowed of it is taken back here, and the Background jobs that use it were stopped — delete it again to finish',   // B-574d
   vault_use_marks_unread: 'the vault-use marks could not be read — nothing was deleted; VibeSpace reads them again by itself, then delete again',   // r3130 (b)
   entry_unknown_id: 'that stored value is not there any more',
   entry_unknown: 'no entry this conversation may use has that reference — `vibespace-vault list` names them',   // lane vault-entry-description
@@ -105,7 +106,7 @@ const MORE_WORDS = Object.freeze({
 const STATUS = Object.freeze({
   unauthorized: 401, job_no_use: 403, 'todos-unread': 503, request_quiet: 429, too_many_requests: 429, unfiled: 503, ask_unknown: 404, ask_settled: 409, login_update_open: 409,
   use_not_granted: 403, owner_unread: 503, owner_not_shown: 409, not_a_file: 409, decrypt_asked: 409, decrypt_no_door: 409, not_encrypted: 409, decrypt_unsupported: 400, decrypt_no_tool: 501, decrypt_no_memory_place: 501, decrypt_reference: 400,   // B-0830 U3b
-  bad_answer: 400, vault_use_marks_unread: 503, vault_grants_unread: 503, vault_locked: 423, vault_not_set_up: 409, invalid_value: 400, store_failed: 500, value_required: 400, value_too_long: 400, entry_unknown_id: 404,
+  bad_answer: 400, vault_use_marks_unread: 503, vault_grants_unread: 503, vault_locked: 423, vault_not_set_up: 409, invalid_value: 400, store_failed: 500, entry_not_deleted: 503, value_required: 400, value_too_long: 400, entry_unknown_id: 404,
   entry_unknown: 404, words_not_here: 400, words_same: 409, words_pending: 409,   // lane vault-entry-description
   totp_no_door: 409, file_in_flight: 409, totp_bad_name: 400, totp_words: 400, totp_host: 400, exists: 409, bad_uri: 400, hotp_unsupported: 400, bad_seed: 400, seed_too_short: 400, bad_digits: 400, bad_period: 400, bad_algorithm: 400, bad_text: 400, bad_name: 400, name_required: 400, bad_way: 400,   // lane totp-request-card (the two-step add door's own codes)
   login_no_door: 409, login_channel_unmediated: 409, login_totp_unknown: 400, login_site_required: 400, login_one_site: 400, login_bad_origin: 400, login_words: 400, login_password_lines: 400, login_bad_user: 400, bad_totp: 400, not_written: 500, unreadable: 500,   // lane login-request-card (+ the add door's own codes + r29 channel law)
@@ -733,7 +734,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (vaultJob) { let jd = null; try { jd = vaultJob.dropRow(id, { by }); } catch (x) { log(`${e}: its Background-job approvals could not be removed — ${x.message}`); return rowTold(id, named('store_failed')); } if (jd && !jd.ok) return rowTold(id, named('store_failed')); }
     return { ok: true };
     };
-    const kept = () => { if (vaultJob) { try { vaultJob.entryGone(id, { label, why: 'revoked' }); } catch { } } return rowTold(id, named('store_failed')); };   // its approvals are gone already — its jobs stop (taken back)
+    const kept = () => { if (vaultJob) { try { vaultJob.entryGone(id, { label, why: 'revoked' }); } catch { } } return rowTold(id, named('entry_not_deleted', { grantHalf: 'taken', grantKept: 'entry' })); };   // its approvals are gone already — its jobs stop (taken back), and the person hears both
     const step = () => {
     const r = vault.secretDrop(e);
     if (!r || !r.ok) return kept();
@@ -745,7 +746,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (vaultJob) { try { vaultJob.entryGone(id, { label }); } catch (x) { log(`${e}: its Background jobs could not be stopped — ${x.message}`); } }   // every job that names it stops (after the delete's own line, as a free entry's)   // the name and who — never a value (`why`: the engine's own line names it, as mint / put do)
     return { ok: true, entry: e };
     };
-    const out = landing(useGrants, rows, step);
+    const out = landing(useGrants, rows, step, { own: true, again: true });   // (both rows say it themselves where their going is on its way; another row's is nothing to this entry)
     return out && typeof out.then === 'function' ? out.then((r) => (r && r.half ? kept() : r)) : out;
   }
   // ── THE WORDS OF AN ENTRY (lane vault-entry-description) ──
