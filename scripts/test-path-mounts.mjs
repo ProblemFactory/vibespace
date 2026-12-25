@@ -178,7 +178,7 @@ authed = true;
     if (u.pathname === '/cut') { res.writeHead(200, { 'content-type': 'text/plain', 'content-length': 4000 }); res.write('0123456789', () => req.socket.end()); return; }
     if (u.pathname === '/torn') { res.writeHead(200, { 'content-type': 'text/plain', 'content-length': 4000 }); res.write('0123456789', () => turns(5, () => req.socket.resetAndDestroy())); return; }
     if (u.pathname === '/quits') { res.writeHead(200, { 'content-length': 2 }); res.end('no', () => turns(5, () => req.socket.resetAndDestroy())); return; }   // answered whole in the middle of an upload, and gone
-    if (u.pathname === '/pours') { res.writeHead(200, { 'content-type': 'text/plain' }); res.write('pours'); holds.set(k, { pours: () => res.write(MUCH), takes: () => takesAll(req, k) }); return; }   // takes its upload behind its own answer, which it never ends
+    if (u.pathname === '/pours') { res.writeHead(200, { 'content-type': 'text/plain' }); res.write('pours'); holds.set(k, { pours: () => { res.write(MUCH); const t = setInterval(() => (req.socket.destroyed ? clearInterval(t) : res.write('.')), 20); }, takes: () => takesAll(req, k) }); return; }   // takes its upload behind its own answer, which it never ends: a word more each 20 ms
     if (u.pathname === '/hold') { holds.set(k, res); return; }
     if (u.pathname === '/much') { res.writeHead(200, { 'content-length': MUCH.length }); res.end(MUCH); return; }
     takesAll(req, k, () => res.end('taken'));
@@ -270,7 +270,8 @@ authed = true;
       const closed = await until(() => link.closed, ms), ended = closed && await until(() => !held.has(k)); return { all, behind, closed, ended, ...(await closes), came: cameWhole(k, n), went: link.took - link.head };
     },
     // its page reads no more behind the first word: what the hub writes to it stands in that connection's own memory, so the hub stops reading the answer, and the service
-    // takes the upload only once the hub has READ all of it. (That the machine took the answer says nothing: with room for 32 MB at one connection it may hold all of it unread.)
+    // takes the upload only once the hub has READ all of it. (That the machine took the answer says nothing: with room for 32 MB at one connection it may hold all of it unread.
+    // So the service goes on with a word at a time: one that does not read and has nothing left to write is told of no end, however long ago its connection was closed)
     pours: async (mod, link, ms = WAIT, n = 300000) => {
       let asked = null; const k = key(); link.owes = () => took.get(k) !== n; const c = posts(await door(mod, link.port, { leftMs: 60, before: [(req, res, next) => { asked = req; next(); }] }), `/pours?k=${k}`, n);
       const word = await until(() => c.got.includes('pours') && asked.readableEnded && holds.has(k)), up = mine(link.port)[0]; if (!word || !up) { c.sock.destroy(); return { got: false }; }
