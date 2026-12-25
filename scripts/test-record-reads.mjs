@@ -87,6 +87,7 @@ const CLAUDE = [
   { name: 'the program published a change', before: midTurn, line: (c) => C.sys(c, 'code_change_published', { url: 'https://example.com/pull/1', action: 'created', provider: 'github', repo: 'made/up', identifier: '1' }) },
   { name: 'the conversation has a new title', before: midTurn, line: (c) => C.sys(c, 'session_title_changed', { title: 'a made-up title' }) },
   { name: 'the program lost writes', before: midTurn, line: (c) => C.sys(c, 'session_writes_lost', { error_code: 'ENOSPC', lost: 3, transcript_session_ids: [c.cid] }) },
+  { name: 'the conversation is cleared, and another begins', before: atRest, line: (c) => C.rec(c, { type: 'conversation_reset', new_conversation_id: uu(), trigger: 'clear', user_message_uuid: uu(), timestamp: iso() }) },   // row B-8c35: the clear's own line
   { name: 'a goal is judged', before: (c) => { c.s._goal = 'a made-up goal'; return midTurn(c); }, line: (c) => C.rec(c, { type: 'attachment', attachment: { type: 'goal_status', condition: 'a made-up goal', met: false, reason: 'not yet' } }) },
   { name: 'a hook of the program starts', before: midTurn, line: (c) => C.sys(c, 'hook_started', { hook_id: 'h1', hook_name: 'PreCompact:auto', hook_event: 'PreCompact' }) },
   { name: 'a handed message starts its turn', before: midTurn, line: (c) => C.rec(c, { type: 'command_lifecycle', state: 'started', command_uuid: uu() }) },
