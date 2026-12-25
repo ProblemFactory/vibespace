@@ -444,9 +444,9 @@ function opsOver(getDeps) {
     due.forEach((s, i) => {
       if (!s) return;   // (a part of it: all is owed still, and lands with the last carry)
       saidDropped(...lost[i]);
-      for (const x of rows[i].ran || []) for (const l of active.values()) if (l && ownIdOf(l) === x.id) noteSaved(l, { key: ownKeyOf(l), config: x.config, leaving: x.leaving || x.undone });   // (another window opened that one since: no pick made since it began)
+      for (const x of rows[i].ran || []) for (const l of active.values()) if (l && !liveForkPending(l) && ownIdOf(l) === x.id) noteSaved(l, { key: ownKeyOf(l), config: x.config, leaving: x.leaving || x.undone });   // (another window opened that one since: no pick made since it began. A fork that waits for its first message shows that id and is none, here and below)
       if (!s.endedRun) { noteSaved(s, rows[i]); keepLanded(s); return; }
-      ended.delete(s.endedRun); for (const l of active.values()) if (l && ownIdOf(l) === ownIdOf(s)) noteSaved(l, rows[i]);   // (the run that came after it: no pick made since it began)
+      ended.delete(s.endedRun); for (const l of active.values()) if (l && !liveForkPending(l) && ownIdOf(l) === ownIdOf(s)) noteSaved(l, rows[i]);   // (the run that came after it: no pick made since it began)
       if (s.sockName || s.orphan) { noteSaved(s, rows[i]); keepLanded(s); }   // (row B-89ee: its record stands, and is read once more: it says «landed» as a live one's does, once the list is on disk)
     });
     askLanded();
