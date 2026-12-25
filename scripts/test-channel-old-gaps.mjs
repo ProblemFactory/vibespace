@@ -17,12 +17,14 @@
 //   ⑧ what the service refused for good is asked for again when the right to read comes back, and once a sign-in (RED: never); a sign-in that failed is none (RED: it is asked for nothing)
 //   ⑨ THE MARK ON THE ROW (B-321f): a busy chat is opened, and so marked read, before the rest of the night lands. Those that name the person stand on the chat's row, each on its own day, until the
 //      line that tells of them was seen and marked read (RED: nowhere), also of a stretch that never comes to its end (RED: for good)
+//   ⑩ A ROW THAT CARRIED NOTHING LEAVES (主开发 r17654): the built-in Agents account has a row for each session the hub starts, and takes it out again with the session where nothing was ever said.
+//      What a walk by itself writes on it says nothing of that (RED: the look's mark counts as carried; and so would any field that a walk writes tomorrow)
 // Who hears of it, which comes first, and what goes wrong on the way: test-channel-old-gaps-told; the topics of a long stop: test-channel-stop-topics.
 // The REAL engine and store over a folder; a scripted service (scripts/channel-old-gaps-world.mjs). In process; no vendor.
 import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import { checker } from './lib/check.mjs';
-import { require, REPO, CH, M, ENG, ST_SRC, ST_REL, J, MIN, T0, NOW, A, ROOM, msg, talk, byLine, world, until, engineWith } from './channel-files-world.mjs';
+import { require, REPO, CH, M, ENG, ROOT, ST_SRC, ST_REL, J, MIN, T0, NOW, A, ROOM, msg, talk, byLine, world, until, engineWith } from './channel-files-world.mjs';
 import { S, PURE, OWN_SRC, PURE_SRC, inOrder, withOwn, withRules, scene as nightScene, NIGHT as MISSED } from './channel-stretch-world.mjs';
 import { over, sixADay, said, walked, HELD, NIGHT, ALL, WAS, id, scene } from './channel-old-gaps-world.mjs';
 
@@ -268,5 +270,25 @@ console.log('⑨ the mark on the row');
   const full9 = S.bounded([one(0, { state: 'done', you: 1, named: [20] }), one(1, { state: 'done' }), ...Array.from({ length: 7 }, (_, i) => one(i + 2, {}))]).map((s) => s.to.id).join();
   ok(full9 === 'b0,b2,b3,b4,b5,b6,b7,b8', 'past eight a finished one that names nobody goes before an older one that does', full9);
   ok(two.you === 2 && both === '[20,120]' && !('stretches' in en) && !('atYouLate' in en), 'two that become one keep the days of both; no stretch, no mark', { two, both, en });
+}
+
+console.log('⑩ a session in which nothing was said takes its row with it');
+{
+  /** two sessions of the hub's own begin, their rows are walked twice as a hub's tick does, and both end; in one of them something had been said */
+  const ended = async (E, tag) => {
+    const live = [{ cid: 'c-brief', name: 'Brief', groups: ['T-a'] }, { cid: 'c-said', name: 'Said', groups: ['T-a'] }], dir = `${ROOT}/${tag}`; fs.mkdirSync(dir, { recursive: true });
+    const eng = E.create({ dataDir: dir, env: {}, broadcast: () => {}, log: { log() {}, warn() {}, error() {} }, liveSessions: () => live }), row = (c) => eng.store.index.peek(`agents/${c}`), moved = async () => { eng.membershipChanged(); await eng.rosterPass(); };
+    await moved(); const born = Object.keys(row('c-brief') || {});
+    for (let i = 0; i < 2; i++) await eng.pass('agents', { force: true });
+    const r = row('c-brief') || {}, out = { born: born.length > 0, walked: Number(r.walkedAt) > 0, wrote: Object.keys(r).filter((k) => !born.includes(k)) };
+    await eng.store.index.update(() => { const s = eng.store.index.entry('agents', 'c-said'); s.lastAt = NOW; s.unread = 1; });
+    live.length = 0; await moved();
+    out.brief = row('c-brief') === null ? 'gone' : 'stays'; out.said = Number((row('c-said') || {}).unlistedAt) > 0 ? 'marked' : 'gone'; await eng.stop(); return out;
+  };
+  const e = await ended(ENG, 'bare-row'), word = await ended(engineWith('bare-row-look', "'walkedAt', 'looked', ...Object.keys(ROSTER_BIRTH)", "'walkedAt', ...Object.keys(ROSTER_BIRTH)"), 'bare-row-look-red');
+  const any = await ended(engineWith('bare-row-any', 'if (firstWalk) en.looked = 1;', 'if (firstWalk) en.looked = en.tomorrow = 1;'), 'bare-row-any-red');
+  ok(e.born && e.walked && e.wrote.includes('looked') && e.brief === 'gone' && e.said === 'marked', 'its row was walked, with all that a walk writes, and leaves the index when it ends; one that carried a message is marked and stays', e);
+  ok(word.walked && word.brief === 'stays', "RED, the look's mark taken for something it carried: the row stays for good, and so does that of every session", word);
+  ok(any.wrote.includes('tomorrow') && any.brief === 'stays', 'RED, a walk that writes a field the list does not name: this leg says so, whatever its name', any);
 }
 report();

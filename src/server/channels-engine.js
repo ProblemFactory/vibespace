@@ -2049,8 +2049,9 @@ function create(deps = {}) {
   // returns is born again. Any other row is marked `unlistedAt`, as before.
   const ROSTER_BIRTH = Object.freeze({ lastAt: null, unread: 0, anchor: null, access: [], watchers: [], filterId: null, policy: null, pendingTodoId: null, reachEntries: [], stats: { hits7d: 0, msgs7d: 0 } });
   // `walkedAt` (the read's MUST 2): a walk over the account's empty history stamps it within a tick of the birth — the walk's own
-  // bookkeeping, carried by nobody (with `lane` and `convCaps`, the pass's own facts)
-  const ROSTER_OWN = new Set(['key', 'id', 'adapterId', 'vendorId', 'title', 'kind', 'participants', 'lane', 'readAt', 'createdAt', 'listedAt', 'unlistedAt', 'convCaps', 'named', 'app', 'tracked', 'walkedAt', ...Object.keys(ROSTER_BIRTH)]);
+  // bookkeeping, carried by nobody (with `lane` and `convCaps`, the pass's own facts); so is `looked` (B-7169), which its first walk writes. WHATEVER A WALK BY
+  // ITSELF WRITES ON A ROW STANDS HERE, or no row leaves any more and the index only grows (主开发 r17654; test-channel-old-gaps ⑩ holds it, for any field)
+  const ROSTER_OWN = new Set(['key', 'id', 'adapterId', 'vendorId', 'title', 'kind', 'participants', 'lane', 'readAt', 'createdAt', 'listedAt', 'unlistedAt', 'convCaps', 'named', 'app', 'tracked', 'walkedAt', 'looked', ...Object.keys(ROSTER_BIRTH)]);
   function rosterBare(rec, key, en) {
     if (indexHeld()) return false;   // the read's MUST 1: a channel family not read (outbox.json above all — its drafts unseen) keeps every row
     for (const k of Object.keys(en)) {
