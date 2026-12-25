@@ -2355,7 +2355,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // row B-a2bc: THE ACCOUNT A PERSON NAMED FOR THIS START IS SAVED HERE, by the hub, and the answer says so: the page saved it only where it heard that the start stands, and a socket that drops for two seconds was enough to lose it. Only where this run is on that very account
           // (one it went into that ran already: as far as is known of that one, `_valuesNotKnown`; a pool of one-account conversations: the account of it that holds this one); on another one nothing is saved, by nobody (''). null: not asked, or the list takes nothing now, and the page saves it alone, as before
           const paysNow = session._accountId || (session._valuesNotKnown === true ? '' : 'subscription'), keptOn = asks && paysNow && (paysNow === asks.account || (session._poolMark && session._poolMark.pool === asks.account)) ? paysNow : '';
-          const kept = !asks || (keptOn && !OPS.keepAccount(session, itsKey, keptOn, asks.at)) ? null : keptOn;
+          const kept = !asks || (keptOn && !OPS.keepAccount(session, itsKey, keptOn, asks.at)) ? null : (keptOn && OPS.accountWith(itsKey)) || keptOn;   // (what stands there now: an account picked since that press, where one was)
           if (carry && carry.unheard && session._savedAtStart) session._savedAtStart = { ...session._savedAtStart, was: carry.unheard.was };
           if (takes) OPS.takesSaved(id, session, takes, { stood: due.stood });   // row B-ea64: nobody had spoken to it yet: how the one before it was saved to run is saved with it now
           held.unstarted = null;
@@ -2833,7 +2833,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // built for). Always present (null = CLI default) so the client's
             // carries-the-key guard fires.
             outputStyle: session._outputStyle || null,
-            ...(kept === null ? {} : { accountKept: kept }),   // row B-a2bc: the account this press named, which the run is on: saved by the hub unless one was picked since the press; '' = the run is on another one, and nobody saves it
+            ...(kept === null ? {} : { accountKept: kept }),   // row B-a2bc: the account the conversation is saved with now: the one this press named, which the run is on, or one picked since the press; '' = the run is on another one, and nobody saves it
             backInRun: !!(data._wentInto && data.endHeld),   // a person's yes was about another run of this conversation (its terminal, or a chat's; ended first, or over by then), and this start then went into the chat's run that still stood: the window says so, with how to end it
             permissionNotKnown: require('./resume-continuity').modeNotRead(session),   // B-a69b: it went into a run whose mode nobody has read: the strip says so, never «Default» (always present: a yes or a no)
             // …and so must the effort this spawn RESOLVED to (B-6b6d). The
