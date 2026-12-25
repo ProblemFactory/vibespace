@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // test-model-goes.mjs — A MODEL GOES WITH ITS PROVIDER (row B-206b; lane bl-accounts; 主开发 r17638). A model somebody picked goes along to the account that will pay, unless it is a word of the provider it was picked on and the one that will
 // pay has no such word. «Not known» is not «has none». A person's pick is never exchanged in silence, and never wiped: moving back brings it back. The REAL create, store of saved settings, ws handler and page functions; a stand-in accounts store.
-//   ① the rule and the mark, PURE · ② the start: moved to a login, started again, moved back · ③ whose word it is, each way of telling it, and an account whose list is read, lacks it, or was never read · ④ the page: known before the press, said by it, and saved at once
+//   ① the rule and the mark, PURE · ② the start: moved to a login, started again, moved back · ③ whose word it is, each way of telling it, and an account whose list is read, lacks it, or was never read · ④ the page: known before the press, said by it, and saved at once · ⑤ a fork asks the same (row B-fc32)
 //   RED beside the legs: the same scene over a copy of the product with that one step taken out. (A provider that was REMOVED: test-gone-run ③.)
 // Run: node scripts/test-model-goes.mjs
 import { anchored, scratchDir } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
 import { quiet } from './live-run-world.mjs';
 import { require, say, cry, read, M, W, CWD, flag, startOf, OPS, WC_REL, PREL, PAGESRC, NAME, same, CID, world, store, ruleWith } from './stated-picks-world.mjs';
-import { START, SESS, H, create, start, sourceOf, withProvider, REMOVED } from './fork-world.mjs';
+import { START, SESS, H, create, start, sourceOf, forked, withProvider, REMOVED } from './fork-world.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { REPO, loadLifecycle } from './layout-dup-world.mjs';
@@ -147,5 +147,20 @@ say('— ④ THE PAGE: the hub is asked before the press; the press says it and 
   const d = [draws(rows, M1), draws(rows, 'opus'), draws(rows, '')], dRed = draws(anchored(rows, "curVal === defaultVal && key !== 'model' && ", 'curVal === defaultVal && ', 'drawn as the default'), M1);
   ok(same(d, [[M1, true, false], ['opus', true, false], ['', false, true]]) && dRed[0] === '', 'the settings of a stopped card, drawn: what is saved with it stays, also where it is the default model too (RED, drawn as the default: it is wiped, and the press on an account saves that)', { d, dRed });
   document.createElement = wasMake;
+}
+
+say('— ⑤ A FORK ASKS THE SAME (row B-fc32): what a Resume of its source would keep goes along');
+{
+  const told = (x) => ((x.w || {}).notices || []).filter((n) => /^fork-pick-left-/.test(n[0])).map((n) => [n[2].i18n.key, n[2].i18n.params.picked]), of = (x) => [x.started ? x.model : x.said, told(x), (x.own || {}).model || null, (x.src || {}).model || null], RAN = (on, model) => ({ live: { _accountId: on, _spawnModel: model } }), IS = STATED.LEFT_GONE, BY = STATED.LEFT_BY_FORK;
+  const ASWAS = create('(!data._branch.pays || !strange) && ', '', 'every word of it stays behind'), gone = (model, more = {}) => withProvider(REMOVED, () => forked({ model }, { ...RAN('pv-gone', 'mirror-9'), ...more }));
+  const g = [of(await gone('typed-x')), of(await gone('mirror-9')), of(await gone('opus'))], gRed = of(await gone('typed-x', { hub: { create: ASWAS } }));
+  ok(same(g, [['typed-x', [], 'typed-x', 'typed-x'], [null, [[IS, 'mirror-9']], null, 'mirror-9'], ['opus', [], 'opus', 'opus']]), 'its source ran on a provider that was removed: a model picked since goes along, as at a Resume, and is saved with the fork; that provider\'s own stays behind and is said once', g);
+  ok(gRed[0] === null && gRed[1].length === 1, 'RED, as it was: every word of such a source is left behind, one picked since too', gRed);
+  const L = { ask: { accountId: 'sub-a1' } }, p = [of(await forked({ model: 'typed-x' }, { ...RAN(PV, M1), ...L })), of(await forked({ model: M1 }, { ...RAN(PV, M1), ...L })), of(await forked({ model: M1, account: PV }, L))];
+  ok(same(p, [['typed-x', [], 'typed-x', 'typed-x'], [null, [[BY, M1]], null, M1], [null, [[BY, M1]], null, M1]]), 'the provider stands and the fork starts on a login: its model stays behind, by the run it was on or the account it is saved with; a word it does not have goes along', p);
+  // CODEX reads the model back from the conversation, and that is copied into the fork: its own next start would find it there again, so its run keeps whose word it is
+  const CX = H.get('codex'), was = [CX.store.lastTurnModel, CX.modelHomes.ready, CX.modelHomes.listFor], cx = async (list, on = PV) => { CX.store.lastTurnModel = async () => M1; CX.modelHomes.ready = async () => { }; CX.modelHomes.listFor = () => list && list.map((id) => ({ id })); try { const x = await forked(null, { info: { backend: 'codex' }, live: { _accountId: on }, ask: { accountId: 'sub-b2' }, hub: { accounts: { ...W.accounts, cliHomes: () => ({ key: 'home-1' }) } } }); return x.started ? [x.run.sp.env.CODEX_WEBUI_MODEL || '', told(x).map((n) => n[0] === BY), x.run.session._modelLeft || null] : x.said; } finally { [CX.store.lastTurnModel, CX.modelHomes.ready, CX.modelHomes.listFor] = was; } };
+  const c = [await cx(['gpt-x']), await cx(['gpt-x', M1]), await cx(null), await cx(['gpt-x'], 'sub-a1')], own = (await forked({ model: M1 }, { ...RAN(PV, M1), ...L })).run.session._modelLeft || null;
+  ok(same(c, [['', [true], OF], [M1, [], null], [M1, [], OF], [M1, [], null]]) && own === null, 'Codex: left behind where the login\'s own list lacks it; asked for where the list has it, was never read (its run notes whose word it is), or the source ran on a login. A fork of Claude Code\'s keeps no such word: nothing of it is saved there', { c, own });
 }
 report();
