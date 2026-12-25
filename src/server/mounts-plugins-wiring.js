@@ -129,9 +129,9 @@ function lastPlaceOf(cid, record = null) {
   else if (kept && !kept.unread && when <= (kept.stoppedAt || 0)) two = true;
   return { at, kept, init, two };
 }
-/** …HAS IT ENDED SINCE THE RUN THAT IS STILL AWAITED? Then it came back and stopped, whatever a machine that never answers would say of that older run: an end this hub saw since its own start; or the kept record of
+/** …HAS IT ENDED SINCE THE RUN THAT IS STILL AWAITED? Then it came back and stopped, whatever a machine that never answers would say of that older run: an end this hub saw since its own start, but for a run that a later record tells of (its window there was given up behind that end); or the kept record of
  *  one that surely was later than the record that is awaited (boot-restore `awaitedSince`, `ranAt`): at each start of the hub that record is awaited anew. One that says no date holds the conversation back */
-const endSeen = (cid) => { try { const p = keptPlaceIn(cid); if (!p || p.unread) return false; if (p.sure === true) return true; const since = require('./boot-restore.js').awaitedSince(cid); return since > 0 && p.ranAt > since; } catch { return false; } };
+const endSeen = (cid) => { try { const p = keptPlaceIn(cid); if (!p || p.unread) return false; const { awaitedSince } = require('./boot-restore.js'); if (p.sure === true) return !(awaitedSince(cid, { dated: true }) >= p.stoppedAt); const since = awaitedSince(cid); return since > 0 && p.ranAt > since; } catch { return false; } };
 /** …and is that end the later word over the row the list holds of it: one this hub saw itself, or one the list is older than (a list as new as it may say what came after; a start that never found the conversation, closed on that record since, wants a list as new as its close) */
 const endedPastList = (at) => !!at.endedAt && (at.sure === true || require('../routes/sessions').listHolds(at.closedAt || at.endedAt) !== true);
 /** row B-96a4: AN ENDED CONVERSATION'S GROUPS, for every door that judges one (a key's verbs, its lists and proposals, a stopped job's channels, the browser it asks for: jobOwnerTasks): the one
@@ -171,8 +171,10 @@ function endedGroupsOf(tasks, cid, record = null) {
  *  and marked on it why that may not be the whole. `cid` = its name of today → [ids] + `keptUnread` (+ `keptPaused`): the hub's list of conversations is not read · `partial`: no folder of it is known ·
  *  `twoMachines`: two are named for it · `placeUnread`: where it last worked is still being read · `unread`: its groups are. `mayRun` = this start does not know yet whether it runs, here or on a paired
  *  machine that has not answered: no judge of a stopped one is asked then, and that is said */
+const askedNow = (cid) => { Promise.resolve(require('./boot-restore.js').askAwaited(cid)).catch(() => null); };   // (row B-7c5e: …and the machine it may run on is asked beside this answer, so the next ask may be told: nobody else may want that conversation)
 function jobOwnerTasks(tasks, cid, owner = null, { mayRun = false } = {}) {
-  const e = mayRun && !endSeen(cid) ? { groups: [], groupsUnreadable: true, askAnew: true } : endedGroupsOf(tasks, cid, owner), ids = [...e.groups], mark = (...names) => { for (const k of names) Object.defineProperty(ids, k, { value: true, enumerable: false }); return ids; };
+  const e = mayRun && !endSeen(cid) ? { groups: [], groupsUnreadable: true, askAnew: true } : endedGroupsOf(tasks, cid, owner); if (e.folderUnknown === 'running') askedNow(cid);
+  const ids = [...e.groups], mark = (...names) => { for (const k of names) Object.defineProperty(ids, k, { value: true, enumerable: false }); return ids; };
   if (!e.groupsUnreadable) return ids;
   if (e.folderUnknown) return e.folderUnknown === 'paused' ? mark('keptUnread', 'keptPaused') : mark(e.folderUnknown === 'machines' ? 'twoMachines' : e.folderUnknown === 'running' ? 'placeUnread' : 'partial');
   if (e.askAnew) return mark('placeUnread');
@@ -609,7 +611,8 @@ const deliveryWakeSeams = { namesNow: (list) => openedNamesNow.owners(list), /* 
   // B-882d (r7847 (a)): does a session stand for this conversation now — the one start's mark is taken back ONLY when none does
   sessionStands: require('./delivery-wake.js').sessionStandsOver({ activeSessions }),   // the conversation a session ADDRESSES (a pending fork addresses none — the stopped list's own rule); r7934 (3): its ONE body, driven by its leg
   goesOnHere: require('./delivery-wake.js').goesOnHereOver({ activeSessions }),   // row B-8893: a session that runs here carries it on under another id
-  runsAway: (cid, hostId) => { const at = require('./boot-restore.js').mayRunAt(cid); return !!at && at !== String(hostId || '') && !endSeen(cid); },   // row B-0b2c: …or it may run still on another machine than the one this start is on, which has not answered since the hub began
+  runsAway: (cid, hostId) => { const at = require('./boot-restore.js').mayRunAt(cid, hostId); return at && !endSeen(cid) ? at : null; },   // row B-0b2c: …or it may run still on another machine than the one this start is on: it said so, or nobody has heard
+  askAway: async (cid, o) => { if (deliveryWakeSeams.runsAway(cid, o && o.hostId)) await require('./boot-restore.js').askAwaited(cid, o); },   // row B-7c5e: …and that machine is asked, now that somebody wants the conversation
   // place-8 follow-up: a start that answered after the line's bound records its own end (the record says what happened)
   noteLateWake: (cid, entry, answer) => (deliver && typeof deliver.noteLateWake === 'function' ? deliver.noteLateWake(cid, entry, answer) : false),
   forgetLateStart: (cid, entry) => { if (deliver && typeof deliver.forgetLateStart === 'function') deliver.forgetLateStart(cid, entry); },   // B-0ec4: a late start with no hand-over to run
@@ -623,9 +626,9 @@ const deliveryWakeSeams = { namesNow: (list) => openedNamesNow.owners(list), /* 
 const deliveryWake = require('./delivery-wake.js').create({ resumeLine, seams: deliveryWakeSeams, ...deliveryWakeDeps(), spendGuard: deliveryWakeDeps().spendGuard,   // the guard NAMED at its site (test-spend-paths §2c: a spread hands nothing it can read)
   isPoolScope: (id) => { try { const a = getAccounts() && getAccounts().get(id); return !!(a && a.type === 'pooled'); } catch { return false; } },
   log: (m) => console.log(m) });
-if (deliver && typeof deliver.registerEndedWake === 'function') deliver.registerEndedWake(Object.assign((cid, entry) => deliveryWake.onEndedWake(cid, entry), { awayYet: (cid) => deliveryWakeSeams.runsAway(cid, null) }));
+if (deliver && typeof deliver.registerEndedWake === 'function') deliver.registerEndedWake(Object.assign((cid, entry) => deliveryWake.onEndedWake(cid, entry), { awayYet: (cid) => !!deliveryWakeSeams.runsAway(cid, null) }));
 const endedGoesOn = require('./delivery-wake.js').wentOnOver(deliveryWakeSeams, (m) => console.log(m));
-require('./conversation-ops.js').provide({ endedGoesOn });   // row B-f271: the same question, for the pool's own start (server.js getRestartRoad)
+require('./conversation-ops.js').provide({ endedGoesOn, runsAway: deliveryWakeSeams.runsAway, askAway: deliveryWakeSeams.askAway });   // (row B-7c5e: the last two for a person's press, src/ws-create.js) row B-f271: the same question, for the pool's own start (server.js getRestartRoad)
 // lane conversation-facts (majordomo piece 2): conversations.list's ONE builder — hoisted (lane login-request-card, majordomo piece
 // 3b): the proposal card's rows come from the SAME builder as the list
 const listFacts = (() => { const CFX = require('./conversation-facts.js'); const src = () => listSources() || {}; return CFX.create({ activeSessions, groupsOf: automationGroupsStrict /* restack 416 (r311 (a)): a membership still being read THROWS — the row says so */, ...CFX.sourcesFrom({
@@ -690,7 +693,7 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
     asksOf: (key) => { if (userTodos.isHeldUnread?.()) throw Object.assign(new Error(userTodos.unreadRefusal('archiving a conversation (its open asks are unread)')), { code: 'todos-unread' }); try { return userTodos.forSession([key]).filter((i) => i && i.by === 'agent' && i.kind !== 'notice' && i.kind !== 'page'); } catch { return []; } },   // B-44f3: held ⇒ refused by name (never «no open asks»)
     resolveAsks: (ids, by) => userTodos.setStatusMany(ids, 'dismissed', by),
     turnOf: require('./turn-facts.js').turnOf,
-    resumeLine, resumeFactsOf, wentOn: endedGoesOn,   // row B-0b2c: …and for a resume by an automation key
+    resumeLine, resumeFactsOf, askAway: (cid, o) => deliveryWakeSeams.askAway(cid, o), wentOn: endedGoesOn,   // row B-0b2c: …and for a resume by an automation key
     listedRow: (key) => require('../routes/sessions').sessionRowAsked(key),   // the reopen's own `discover` (server.js): one row, asked of the sweep's worker
     savedModeOf,
     isArchived: isArchivedKey, unarchiveOwed: unarchiveOwedOf,

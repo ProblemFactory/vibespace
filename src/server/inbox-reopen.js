@@ -108,7 +108,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       if (tp.kind === 'sandbox' && tp.dirty && !require('../codex-permission-table.js').codexPickWithin(mode, tp)) return { ok: false, code: 'permission_not_allowed', why: `its sandbox or its approvals were picked by hand (${[tp.sandbox, tp.approval].filter(Boolean).join(', ')}), and that may be looser than the permission mode ${mode || 'default'} it would come back in` };
       spec.data.permissionMode = mode || undefined; spec.data.extraArgs = undefined; startsIn = mode;
     }
-    { const no = typeof still === 'function' ? still() : null; if (no) return { ...no, ofAsker: true }; }   // row B-8893: its asker's last word, with nothing left to wait for before the create (what was waited for above took seconds). That asker's alone: whoever joined asks for itself (`reopen` below)
+    { const no = typeof still === 'function' ? still({ hostId: spec.data.hostId || null }) : null; if (no) return { ...no, ofAsker: true }; }   // row B-8893: its asker's last word, with nothing left to wait for before the create (what was waited for above took seconds). It is told on which machine this start will be, by the conversation's own row: the record it judged by may name another (row B-7c5e). That asker's alone: whoever joined asks for itself (`reopen` below)
     const sock = headlessCreator(by, byKey, item && item.ranGone);
     // THE SEAM (src/server/conversation-ops.js openConversation): with a socket it runs the ws create case itself,
     // byte-identical — a person's reopen, so no spend gate and no spec judging (those are an automation's)

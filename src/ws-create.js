@@ -61,6 +61,9 @@ const ACCT_REMOVED_SOURCE = i18nKey('The account picked for the conversation you
 const TYPED_COPY = i18nKey('Nothing was started. The extra arguments ask for a copy of a conversation, or go back to an earlier message of it: use “Fork…” in its menu, or “Fork from here” at that message, instead.');
 const TYPED_TWO = i18nKey('Nothing was started. The extra arguments name more than one conversation to bring back: leave only the one you want.');
 const TYPED_TREE = i18nKey('Nothing was started. A conversation that is brought back keeps its own folder: untick “Run in a git worktree”, or take the resume flag out of the extra arguments.');
+// row B-7c5e: a conversation that may run still on another machine than the one its Resume would start it on: the person who pressed is asked, by the one that fits
+const MAY_RUN_THERE = i18nKey('This conversation may still be running on “{machine}”, which does not answer now. Resume it here anyway?'), RUNS_THERE = i18nKey('This conversation is still running on “{machine}”. Resume it here anyway?');
+const MAY_RUN_GONE = i18nKey('This conversation may still be running on a machine that was removed from VibeSpace. Resume it here anyway?');
 const FORK_PAYS_ANOTHER = i18nKey('Nothing was started: the account this fork would run on now is not the one its dialog named. Open the fork again: it says who pays now.');
 const ACCT_GONE_NOW = i18nKey('Nothing was started: the account this fork was to run on was removed a moment ago. Fork the conversation again.');
 const ACCT_GONE_FORK = i18nKey('{name}: the account of the conversation it was forked from was removed, so the fork started on your default account, {account}.');
@@ -297,7 +300,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   }, 20000).unref?.();
 
   // B-f698 verify r1: conversation → the promise its in-flight resume settles (see the resume guard)
-  const resumesInFlight = new Map();
+  const resumesInFlight = new Map(), beside = new Set();   // `beside` (row B-7c5e): the runs that a person started though theirs may run on another machine: a restart of one asks them no more, nor does that restart's own
   liveInFlight = resumesInFlight;   // B-4373 slice 1a: the move's judge asks it (resumeInFlight below) — a resume past this guard holds the conversation
   async function createBody(ws, data, attachedSessions, held) {
     do {
@@ -425,6 +428,26 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             data.hostId = owners[0]; data._hostFound = true;   // (row B-22bb: a fork's dialog had taken it for a conversation of this machine)
           };
           if (nameless) findHome();
+          // THE WINDOW IN WHICH THIS CONVERSATION STANDS on the machine of this start, or on another one where `anywhere(its id, it)` says that it counts → { existing: [its id, the session] | null, waits: a fork of it that waits for its first message | null }
+          const standing = (anywhere) => {
+            let existing = null, ran = null, waits = null;
+            for (const [eid, es] of activeSessions) {
+              if ((es.backend || 'claude') !== backend) continue;
+              const liveId = (convIdField && es[convIdField]) || es.backendSessionId; // the harness's own conversation-id field (spawn.conversationIdField), else the generic one
+              if (liveId !== data.resumeId && runsNow(es).id !== data.resumeId) continue;
+              if ((es.host || null) !== (data.hostId || null) && !(owners.length && !es.host) && !anywhere(eid, es)) continue;   // (where the frame named none: one that stands on this machine is met beside one on the machine found)
+              if (liveId !== data.resumeId) { ran = ran || [eid, es]; continue; }   // row B-8c35: after a /clear its program writes THIS conversation, under a window that goes by the one before it
+              if (liveForkPending(es)) { waits = waits || es; continue; }   // row B-34bd: it shows this conversation's id and is another one
+              existing = [eid, es]; break;
+            }
+            return { existing: existing || ran, waits };
+          };
+          const opensThat = ([id, es]) => ws.send(JSON.stringify({
+            type: 'error', code: 'resume-already-live', reqId: data.reqId,
+            existingId: id, existingName: es.name || '',
+            existingCwd: es.cwd || '', existingMode: es.mode || 'chat', existingHostId: es.host || undefined,   // (the page may not know that machine)
+            message: 'This conversation is already running in a live session — opening that instead of starting a second copy.',
+          }));
           // ...and the guard below waves a request through only for a fork that something MINTS, never for the word alone
           if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMinter) {
             // row B-0848: a terminal that is nobody and may still run this conversation is asked once more, first of all (it may be that conversation's again, or proven to have left it); a Resume that named no machine meets it too, wherever the search above placed the conversation
@@ -437,25 +460,16 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // in flight HOLDS the conversation until it settles; a second one waits for it, then meets the guard.
             const flightKey = (h) => `${backend}|${h || ''}|${data.resumeId}`;
             // …ONE THAT NAMED NO MACHINE takes the word of none and that of each other machine that may hold the conversation (row B-8dd4): another such, on its way since before anything told the machine, is waited for, and who asks by that word (boot-restore) hears of this one.
-            // Where it is not sure which machine that is (`unsure`), one on its way to ANY machine is waited for, as a window on any is met below
-            const words = () => (nameless ? ['', ...owners] : [data.hostId]).map(flightKey), onWay = () => { const mine = words(); for (const [k, way] of resumesInFlight) if (mine.includes(k) || (unsure && k.startsWith(`${backend}|`) && k.endsWith(`|${data.resumeId}`))) return way; return null; };
+            // One on its way to ANY machine is waited for, as a window on any is met below (row B-7c5e: over ssh it takes its time, and until its window stands nothing else tells of it)
+            const words = () => (nameless ? ['', ...owners] : [data.hostId]).map(flightKey), onWay = () => { for (const [k, way] of resumesInFlight) if (k.startsWith(`${backend}|`) && k.endsWith(`|${data.resumeId}`)) return way; return null; };
             // (behind a wait the machine is asked for again: the one waited for, or a machines list that reads again, may have told it meanwhile)
             for (const t0 = Date.now(); onWay() && Date.now() - t0 < 60000;) { await Promise.race([onWay(), new Promise((r) => setTimeout(r, 1000))]); if (nameless && !onWay()) findHome(); }
             if (onWay()) {
               ws.send(JSON.stringify({ type: 'error', code: 'resume-in-flight', reqId: data.reqId, message: 'This conversation is already being resumed — its window opens when that finishes.' }));
               break;
             }
-            let existing = null, ran = null, waits = null;
-            for (const [eid, es] of activeSessions) {
-              if ((es.backend || 'claude') !== backend) continue;
-              const liveId = (convIdField && es[convIdField]) || es.backendSessionId; // the harness's own conversation-id field (spawn.conversationIdField), else the generic one
-              if (liveId !== data.resumeId && runsNow(es).id !== data.resumeId) continue;
-              if ((es.host || null) !== (data.hostId || null) && !unsure && !(owners.length && !es.host)) continue;   // (where the frame named none: one that stands on this machine is met beside one on the machine found, and where none was found for sure, one on any)
-              if (liveId !== data.resumeId) { ran = ran || [eid, es]; continue; }   // row B-8c35: after a /clear its program writes THIS conversation, under a window that goes by the one before it
-              if (liveForkPending(es)) { waits = waits || es; continue; }   // row B-34bd: it shows this conversation's id and is another one
-              existing = [eid, es]; break;
-            }
-            existing = existing || ran;
+            // (one on another machine counts too, row B-7c5e: it is this conversation, and a person who pressed is shown it, never a second program beside it; a fork there that waits for its first message is another one, and counts only where no machine was found for sure)
+            const { existing, waits } = standing((id, es) => unsure || !liveForkPending(es));
             // A FORK OF IT THAT WAITS FOR ITS FIRST MESSAGE is never opened in its name (it was handed back as «already running», and a reply or a
             // wake meant for this conversation went to the fork). Nor is this one started beside it: the program's own lock may name the fork by
             // this id until then, and the sweep before a start ends whoever holds the id. Refused, with the one act that opens the way
@@ -467,13 +481,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               break;
             }
             if (existing) {
-              ws.send(JSON.stringify({
-                type: 'error', code: 'resume-already-live', reqId: data.reqId,
-                existingId: existing[0], existingName: existing[1].name || '',
-                existingCwd: existing[1].cwd || '', existingMode: existing[1].mode || 'chat', existingHostId: existing[1].host || undefined,   // (the page may not know that machine)
-                message: 'This conversation is already running in a live session — opening that instead of starting a second copy.',
-              }));
-              break;
+              opensThat(existing); break;
             }
             // …AND NEVER BESIDE A TERMINAL WHOSE PROGRAM RUNS IT, or may (row B-0848): the sweep before a start would end that program, and nobody asked for its end
             // (first: one that began in a terminal, and for which a person's narrower word on the one before it is not written yet, opens nowhere: WINDOWS.leftOutRefusal)
@@ -524,6 +532,17 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // writer onto the same JSONL.
           // (WHICH machine that is, is found above, before the guard: `_hostFound`; here, whether the conversation still runs there)
           if (homeless) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...homeless })); return; }
+          // row B-7c5e: IT MAY RUN STILL ON ANOTHER MACHINE THAN THIS START WOULD BE ON: no window of it came back since this hub began, and that machine says that it runs there, does not answer, or is in VibeSpace no more. It is asked now, once; then the
+          // person who pressed is, and their yes (`startsBeside`) starts it here, and holds for a restart of that very run (`beside`): from then on the record of that older run holds nobody back (src/server/mounts-plugins-wiring.js endSeen). A key and a wake are refused before they come here, and a page's own resume, which nobody pressed, is here, by the same words. A start on that very machine asks for itself, below
+          if (data.resume && data.resumeId && !data.fork && !data.heldSid && !data.keeperSid && data.startsBeside !== true && !beside.has((data.restartOf || {}).run) && (pressed(ws, data) || (data.byItself === true && !ws._headless))) {
+            const { runsElsewhere } = require('./server/conversation-ops.js'), start = { hostId: data.hostId || null, by: startedBy(ws, data), press: pressed(ws, data) }, before = new Set(activeSessions.keys()); let at = await runsElsewhere(String(data.resumeId), start), named = null;
+            if (at) { named = await endNamedSoon(); at = await runsElsewhere(String(data.resumeId), { ...start, ask: false }); }   // (seconds: that machine may have said meanwhile that it has ended)
+            { const { existing } = standing((id) => !before.has(id)); if (existing) { opensThat(existing); return; } }   // …or its window has come back while that machine was asked, on whichever one: that window, never a second program beside it
+            if (at) {
+              const key = at.why === 'gone' ? MAY_RUN_GONE : at.why === 'runs' ? RUNS_THERE : MAY_RUN_THERE, machine = at.why === 'gone' ? '' : machineNameOf(at.host);
+              ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'may-run-elsewhere', resumeId: data.resumeId, ...named, i18n: { key, ...(machine ? { params: { machine } } : {}) }, message: key.replace('{machine}', () => machine) })); return;
+            }
+          }
           if (data._hostFound) {
             // the same rule as with the machine named (asksRun): a CHAT alone goes into a run there. A terminal's start asks for itself (src/spawn/dial.js: this look handed it the run as
             // one to go into, its own look was passed over, and its sweep ENDED that chat); a press that asked for the end goes into nothing
@@ -2417,6 +2436,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // its end record leave only at a turn that RAN well (src/server/boot-restore.js consumeKeptOf, server.js noteTurnEnd) or by
           // the stopped list's live check; never at registration: a resume that fails keeps both (B-a5a4's first round lost them)
           session._webuiId = id;
+          if (data.startsBeside === true || beside.has((data.restartOf || {}).run)) { beside.add(id); if (beside.size > 200) beside.delete(beside.values().next().value); }
           // B-87fd (3) (B), 主开发 r6417 / r6418: THE RECORD CARRIES THE HOLD — the member this local process holds (its stamp, above) is
           // written to the slot ledger as this conversation's own row by the accounts' one writer, in the turn after this create (the
           // ledger's append is synchronous: nothing of it runs inside the create's own turn); a refused or failed write changes nothing

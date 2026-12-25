@@ -102,8 +102,9 @@ const { procIdentityShellFns } = PI;
  *  The old keeper writes the id behind `--resume` once more beside the line (`resumeId`, a fork's too): the line alone is asked.
  *  A FORK is known by its flag standing right behind the id it resumes, as the adapter writes it (src/adapters/claude-code.js): one inside a title makes none.
  *  `vs_rec_forks <record> <id>` (主开发 r16850): its start line is a FORK of that conversation. Claude's own lock file can name a fork's source until the fork's first
- *  message, so such a record's lock is no word on it. `vs_rec_lives <record> <pid>`: the birth it recorded still names that process (one not read now counts as alive). */
+ *  message, so such a record's lock is no word on it. `vs_rec_lives <record> <pid>`: the birth it recorded still names that process (one not read now counts as alive, but where the machine names its processes and has none of that number: a Linux without `ps` kept every run that was over). */
 const recordShellFns = () => `vs_rec_lives() {
+  [ -r /proc/self/stat ] && [ ! -e "/proc/$2" ] && return 1
   cst=$(sed -n -e 's/.*"startTime":"\\([^"]*\\)".*/\\1/p' -e 's/.*"childStart":"\\([^"]*\\)".*/\\1/p' "$1" 2>/dev/null | head -1)
   cbt=$(sed -n 's/.*"bootId":"\\([^"]*\\)".*/\\1/p' "$1" 2>/dev/null | head -1)
   if [ -n "$cst" ]; then vs_same_proc "$2" "$cst" "$cbt" || [ "$VS_SAME_WHY" = unknown ]
@@ -117,6 +118,18 @@ vs_rec_names() {
  *  agent attaches only to the runs of its own folder (src/agentd/agentd.js ROOT), and a machine may have several: one reached by ssh (`agentd`), and one for each hub it is
  *  paired with (`device@<hub>`). An agent's child is born with its folder in the environment; an ssh login has none, and that road's agent is `agentd` */
 const ownAgentFn = () => `vs_own_agent() { vs_ar=\${VIBESPACE_DEVICE_ROOT:-\${VIBESPACE_AGENTD_ROOT:-agentd}}; vs_ar=\${vs_ar%[/\\\\]}; vs_ar=\${vs_ar##*[/\\\\]}; echo "\${vs_ar:-agentd}"; }`;
+/** IS A PLACE THERE, AND CAN IT BE READ (row B-7c5e), sh text for the look and for the question below: `vs_in <folder>` = it can be gone through; else `no=1` where it could not be read. «Not there» is taken of the listing of the folder it would stand in (`vs_none`), never of a look at it that failed.
+ *  `vs_agent <folder> <this agent's name>` = by its name it is an agent's folder. A link that leads nowhere, or a closed folder, under any other name in that home says nothing of runs: counted, one of them stopped every start that nobody pressed on that machine, for good */
+const placeFns = () => `vs_agent() { case "\${1##*/}" in "$2"|agentd*|device*) return 0;; esac; return 1; }
+vs_none() {
+  vs_ls=$(ls -a "\${1%/*}" 2>/dev/null) || { no=1; return 1; }
+  printf '%s\\n' "$vs_ls" | grep -q -x -F -e "\${1##*/}" && no=1
+  return 1
+}
+vs_in() {
+  [ -e "$1" ] || { vs_none "$1"; return 1; }
+  [ -d "$1" ] && [ -x "$1" ] && ls -a "$1" >/dev/null 2>&1 || { no=1; return 1; }
+}`;
 /** THE LOOK FOR A RUN THAT STILL STANDS (B-a69b; src/hosts.js findKeeperFor), sh text, `$1` = the conversation: one line a run of it, `<transport>|<sid>`, then the end
  *  mark (without it the look did not run to its end). A run lives while its recorded birth still names its process: a pid that belongs to another program since is no
  *  run. Claude's own lock file of that process names its conversation (not a waiting fork's: vs_rec_forks): that line ends `|lock`, the conversation that program is in now,
@@ -125,8 +138,9 @@ const ownAgentFn = () => `vs_own_agent() { vs_ar=\${VIBESPACE_DEVICE_ROOT:-\${VI
  *  Every line ends `|@<account>`, WHOSE LOGIN THAT RUN IS ON, by its own record (row B-fb3d, 主开发 r16850): `acct` = the text that defines `vs_rec_acct <record>` (src/remote-shell.js
  *  RUN_ACCOUNT_FN, handed in by the hub), one word: an account's id, `-` the machine's own login, `?` not known, which is every run's where none is handed in.
  *  The transport is `agentd`, `keeper` (the old keeper's record), or `apart`: a run that ANOTHER agent of that machine keeps (`vs_own_agent`): it lives, and this road has no way into it.
+ *  A line `__VS_RUNS_UNREAD__` before the end (row B-7c5e): a folder of runs, or a record, stands there and could not be read (a link to a disk that is gone, a place behind a dead mount): «none named» is no «none runs» then.
  *  Its first line is empty (row B-7c5e; so is that of the question below): each answer is read as a whole line, and a login shell's own text may end without a newline: a run that lives read as none, and the start that asked ended it */
-const RUN_LOOK_END = '__VS_RUNS_END__';
+const RUN_LOOK_END = '__VS_RUNS_END__', RUN_LOOK_UNREAD = '__VS_RUNS_UNREAD__';
 const runLookScript = (holder = '', acct = '') => `echo
 RID=$1
 [ -n "$RID" ] || exit 3
@@ -134,11 +148,13 @@ ${procIdentityShellFns()}
 ${recordShellFns()}
 ${acct || "vs_rec_acct() { echo '?'; }"}
 ${ownAgentFn()}
+${placeFns()}
 own=$(vs_own_agent)
 named=; runs=
 vs_look() {
   [ -f "$1" ] || return 0
-  grep -q '"exited"' "$1" 2>/dev/null && return 0
+  [ -r "$1" ] || { no=1; return 0; }
+  grep -q '"exited":' "$1" 2>/dev/null && return 0
   cpid=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$1" 2>/dev/null | head -1)
   [ -n "$cpid" ] || return 0
   vs_rec_lives "$1" "$cpid" || return 0
@@ -149,20 +165,27 @@ $cpid $2 $sid $1"
   elif vs_rec_names "$1" "$RID"; then echo "$2|$sid|@$(vs_rec_acct "$1")"; named=1; fi
   return 0
 }
-for f in "$HOME"/.vibespace/*/state/sessions/*.json; do
-  case "$f" in "$HOME/.vibespace/$own/state/"*) vs_look "$f" agentd;; *) vs_look "$f" apart;; esac
-done
-for f in "$HOME"/.vibespace/run/*.json; do vs_look "$f" keeper; done
+V="$HOME/.vibespace"; no=
+if vs_in "$V"; then
+  for d in "$V"/*; do
+    [ -d "$d" ] || { [ -e "$d" ] || [ "$d" = "$V/*" ] || ! vs_agent "$d" "$own" || vs_none "$d"; continue; }
+    was=$no; vs_in "$d/state" && vs_in "$d/state/sessions" || { vs_agent "$d" "$own" || [ -e "$d/state" ] || no=$was; continue; }
+    case "$d" in "$V/$own") vs_t=agentd;; *) vs_t=apart;; esac
+    for f in "$d"/state/sessions/*.json; do vs_look "$f" "$vs_t"; done
+  done
+  if vs_in "$V/run"; then for f in "$V"/run/*.json; do vs_look "$f" keeper; done; fi
+fi
 if [ -z "$named" ] && [ -n "$runs" ]; then
 :
 ${holder}
 fi
+[ -n "$no" ] && echo ${RUN_LOOK_UNREAD}
 echo ${RUN_LOOK_END}`;
 
 /** DOES THE RUN OF ONE RECORD STILL STAND ON ITS MACHINE (row B-7c5e; src/server/boot-restore.js readoptOrphanKeeperSessions), sh text, `$1` = the run's own id. A machine keeps its runs in two places, the old keeper's folder and the one of each
  *  agent there, and a run is in one of them: «no such record» is an answer only where both were read. Living is asked as the look above asks it: by the birth its record names. It only reads. Its answers: `PID=<n>` (and the hub's address it was given) = it
  *  lives, kept by the old keeper · `AGENT=own` = it lives, kept by the agent that answers this road, `AGENT=apart` = by another one there (`vs_own_agent`) · else by its exit: 3 = every place there was read, and none has a record of it · 4 = its record says that it has ended, or names a process that is gone · 5 = NOT KNOWN: a folder or a record
- *  could not be read, a record names no process (or its number cannot be read: a title in another encoding behind it stops the «.» of that machine's sed), or that home has no such place at all (a run was started there: another login, or a disk that is not there). «Not there» is taken of the listing of the folder it would stand in, never of a look at it that failed: a link to a disk that is not there, or a place behind a dead mount, is named in that listing and cannot be looked at */
+ *  could not be read, a record is of a Windows program (`w`: the sh that answers there lists its own processes alone, and has none of that number), a record names no process (or its number cannot be read: a title in another encoding behind it stops the «.» of that machine's sed), or that home has no such place at all (a run was started there: another login, or a disk that is not there). «Not there» is taken of the listing of the folder it would stand in, never of a look at it that failed: a link to a disk that is not there, or a place behind a dead mount, is named in that listing and cannot be looked at */
 const runStandsScript = () => `echo
 k=$1; V="$HOME/.vibespace"; no=; over=; saw=
 [ -n "$k" ] && [ -d "$HOME" ] && [ -r "$HOME" ] && [ -x "$HOME" ] || exit 5
@@ -170,22 +193,14 @@ ${procIdentityShellFns()}
 ${recordShellFns()}
 ${ownAgentFn()}
 its=$(vs_own_agent)
-vs_none() {
-  vs_ls=$(ls -a "\${1%/*}" 2>/dev/null) || { no=1; return 1; }
-  printf '%s\\n' "$vs_ls" | grep -q -x -F -e "\${1##*/}" && no=1
-  return 1
-}
-vs_in() {
-  [ -e "$1" ] || { vs_none "$1"; return 1; }
-  [ -d "$1" ] && [ -x "$1" ] && ls -a "$1" >/dev/null 2>&1 || { no=1; return 1; }
-}
+${placeFns()}
 vs_run() {
   [ -e "$1" ] || { vs_none "$1"; return 1; }
   grep -q . "$1" 2>/dev/null || { no=1; return 1; }
   grep -q '"exited":' "$1" 2>/dev/null && { over=1; return 1; }
   P=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$1" 2>/dev/null | head -1)
   case "$P" in ''|*[!0-9]*) no=1; return 1;; esac
-  [ -r /proc/self/stat ] && [ ! -e "/proc/$P" ] && { over=1; return 1; }
+  grep -q '"startTime":"w' "$1" 2>/dev/null && { no=1; return 1; }
   vs_rec_lives "$1" "$P" || { over=1; return 1; }
 }
 vs_in "$V" || exit 5
@@ -198,8 +213,8 @@ if vs_in "$V/run"; then
   fi
 fi
 for d in "$V"/*; do
-  [ -d "$d" ] || { [ -e "$d" ] || vs_none "$d"; continue; }
-  vs_in "$d/state" && vs_in "$d/state/sessions" || continue
+  [ -d "$d" ] || { [ -e "$d" ] || ! vs_agent "$d" "$its" || vs_none "$d"; continue; }
+  was=$no; vs_in "$d/state" && vs_in "$d/state/sessions" || { vs_agent "$d" "$its" || [ -e "$d/state" ] || no=$was; continue; }
   saw=1
   vs_run "$d/state/sessions/$k.json" && { case "$d" in "$V/$its") echo AGENT=own;; *) echo AGENT=apart;; esac; exit 0; }
 done
@@ -207,6 +222,19 @@ done
 [ -n "$over" ] && exit 4
 [ -n "$saw" ] && exit 3
 exit 5`;
+
+/** …THE SAME QUESTION WHERE THE ROAD HANDS NO EXIT ON (a machine on a dial link; src/hosts.js runStands): the script in a shell of its own, and its end said as the last line. `standsSaid(out)` (PURE) → 'own' | 'apart' | 'keeper' = it lives, and who keeps it · 'ended' · null = not known, and so is an answer without that line */
+const RUN_STANDS_END = '__VS_STANDS_END__';
+const runStandsSaying = () => `(
+${runStandsScript()}
+)
+echo "${RUN_STANDS_END}$?"`;
+function standsSaid(out) {
+  const lines = String(out || '').split('\n').map((l) => l.trim()), end = lines.map((l) => (l.startsWith(RUN_STANDS_END) ? l.slice(RUN_STANDS_END.length) : null)).filter((x) => x !== null).pop();
+  if (end === '3' || end === '4') return 'ended';
+  if (end !== '0') return null;
+  const agent = lines.find((l) => l === 'AGENT=own' || l === 'AGENT=apart'); return agent ? agent.slice(6) : lines.some((l) => /^PID=\d+$/.test(l)) ? 'keeper' : null;
+}
 
 /** `vs_up <pid>`: the program that started this one, sh text (the look for a run and the sweep walk up by it) */
 const parentShellFn = () => `vs_up() { sed -n 's/^.*) [^ ]* \\([0-9]*\\) .*/\\1/p' "/proc/$1/stat" 2>/dev/null | grep . || ps -p "$1" -o ppid= 2>/dev/null | tr -d ' '; }`;
@@ -395,4 +423,4 @@ function parseSwept(stdout) {
   return out;
 }
 
-module.exports = { sweepSharedLegs, sweepSharedFns, sweepSharedRun, parentShellFn, ownAgentFn, runLookScript, RUN_LOOK_END, runStandsScript, sweepWriters, parseSwept, parseRefused, sweepBlock, SWEEP_BLOCK_KEY, fdScanShellFns, cliIdentityShellFns, procIdentityShellFns };
+module.exports = { sweepSharedLegs, sweepSharedFns, sweepSharedRun, parentShellFn, ownAgentFn, runLookScript, RUN_LOOK_END, RUN_LOOK_UNREAD, runStandsScript, runStandsSaying, standsSaid, RUN_STANDS_END, sweepWriters, parseSwept, parseRefused, sweepBlock, SWEEP_BLOCK_KEY, fdScanShellFns, cliIdentityShellFns, procIdentityShellFns };

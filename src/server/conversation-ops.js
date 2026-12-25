@@ -724,6 +724,13 @@ function opsOver(getDeps) {
     return n === 1;
   }
 
+  /** row B-7c5e: MAY A CONVERSATION RUN STILL ON ANOTHER MACHINE than the one a start of it would be on (src/server/boot-restore.js mayRunAt)? For a person's press: that machine is asked first, and waited for `ms` at most (`ask` false: what is known by now) → null | { host, why } */
+  async function runsElsewhere(cid, { hostId = null, by = '', press = false, ms = 8000, ask = true } = {}) {
+    const at = () => { try { return (typeof D().runsAway === 'function' && D().runsAway(cid, hostId)) || null; } catch { return null; } };
+    if (!at()) return null;
+    if (ask && typeof D().askAway === 'function') await soon(Promise.resolve().then(() => D().askAway(cid, { hostId, by, press })).catch(() => null), ms);
+    const x = at(); return x && x.host ? x : null;   // (one that names no machine: a survivor of this hub whose files are read, or records not read yet. The start itself looks here)
+  }
   /** THE BIRTH GROUP IS A MEMBERSHIP (lane open-task-binds — the owner 2026-10-23: the lanes an automation opened with --task
    *  were in no group's panel, while the agent's own groupsForSession counted the group: two truths). Every live conversation
    *  carrying `_birthBind` is bound through bindConversation once it has its OWN id (a fork waits past its source's: liveForkPending) and is known to have begun by that start (row B-16eb), then
@@ -1143,7 +1150,7 @@ function opsOver(getDeps) {
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { savedGoesOn, savedPays: paysNow, savedNoted, savedWentOn, beforePlan, takesSaved, savePicksLeft, owedLeft, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, savedAsked, handPick, savedWith, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { runsElsewhere, savedGoesOn, savedPays: paysNow, savedNoted, savedWentOn, beforePlan, takesSaved, savePicksLeft, owedLeft, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, savedAsked, handPick, savedWith, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */
@@ -1187,11 +1194,13 @@ const soon = (p, ms) => { let t = null; return Promise.race([p, new Promise((r) 
 const OPEN_ID_WAIT_MS = 20 * 1000;     // a claude CLI reports its conversation id within seconds of the spawn
 /** B-2083 unit A (主开发 r5180): how long a key's pin holds, said in conversations.pin's own reply (and the kb's API page). */
 const PIN_HOLDS = 'while the conversation lives and across a hub restart; a person\'s resume after it ends follows the pin saved by that person\'s own page';
+const AWAY_WAIT_MS = 35 * 1000;        // row B-7c5e: how long a key's resume waits for another machine's word on it (as a wake does, delivery-wake.js ASK_WAIT_MS)
 const BUSY_TURNS = ['running', 'waiting'];   // turn-facts' non-idle states: mid-turn, or paused on the user (requires_action)
 /** row B-0b2c: a key's resume of a conversation that is, or may be, called otherwise by now (delivery-wake wentOnOver's codes) → what the agent does next, behind that answer's own words */
 const RENAMED = Object.freeze({ id_changed: 'conversations list names it by the id it has now', id_not_shown: 'a person can resume it from its window', names_unread: 'ask again in a few minutes' });
-const AWAY = 'ask again in a few minutes; if it repeats, tell the user: that machine may not be answering, and the user can resume the conversation from its card in the sidebar';   // …of one that may run on a machine nobody has heard yet (`away`); a create that MET its program running says so in its own words
-const renamedWords = (no) => `${no.why}; ${no.away ? AWAY : RENAMED[no.code] || 'nothing was started'}`;
+const AWAY = 'tell the user, who can resume it from its card in the sidebar; asking again helps only once that machine says that it has ended there';   // …of one that may run on a paired machine (`away`): that machine has said that it does, or has not answered. A create that MET its program running says so in its own words
+const AWAYS = { gone: 'tell the user, who can resume it from its card in the sidebar: that machine can be asked no more, so asking again does not help', here: 'tell the user, who can stop that window in VibeSpace, or look at it; asking again helps only once it has ended' };   // …on a machine that was removed; in a window of this hub whose socket cannot be looked at
+const renamedWords = (no) => `${no.why}; ${no.away ? AWAYS[no.away] || AWAY : RENAMED[no.code] || 'nothing was started'}`;
 function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null, ops = null, waitMs = OPEN_ID_WAIT_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   archive = null, nameLanded = null, asksOf = () => [], resolveAsks = () => ({ changed: [], unknown: [] }), turnOf = () => 'idle', deadOf = () => null, listFacts = null, endedGroups = null,
   // the manager design's piece 4 (conversations.resume): the hub's one line of resumes nobody pressed (src/server/resume-line.js), an
@@ -1200,7 +1209,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   // conversation list ({ answered, row: {cwd, host} | null }, the one the reopen starts it from), asked where no kept record names its folder;
   // `savedModeOf(key)` = the permission mode a person saved for its next start, or null
   resumeLine = null, resumeFactsOf = () => null, listedRow = async () => ({ answered: true, row: null }), savedModeOf = () => null, isArchived = () => false, unarchiveOwed = () => false, resumeRowOf = () => ({ resumeContinues: 'unread', headless: false }), rowDesktopOf = () => null, proposals = null, browsers = null,
-  wentOn = null } = {}) {   // row B-0b2c: (conversation id, key, its kept facts) → null: an ended conversation is still called so | the answer that starts nothing (src/server/delivery-wake.js wentOnOver, the wakes' and the pool's own question)
+  askAway = null, wentOn = null } = {}) {   // row B-0b2c: (conversation id, key, its kept facts) → null: an ended conversation is still called so | the answer that starts nothing (src/server/delivery-wake.js wentOnOver, the wakes' and the pool's own question)
   const O = () => ops || sharedOps;
   const idOf = (s) => (s && !liveForkPending(s) && (s.backendSessionId || s.claudeSessionId)) || null;   // row B-34bd: a fork that waits for its first message shows its source's id: it has none, and by that id the source is meant
   const keyOf = (s) => { const cid = idOf(s); return cid ? `${(s && s.backend) || 'claude'}:${cid}` : null; };
@@ -1491,6 +1500,9 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const label = d.name || args.target;
       const judged = () => reach(targetOf({ conversationId: d.conversationId, webuiId: null, groups: Array.isArray(d.groups) ? d.groups : [], ...unknownOf(d), ...require('./groups-hold.js').fact() }, d.inherited !== undefined ? d.inherited : lineageOfIds(Array.isArray(d.groups) ? d.groups : [])));   // the hold's fact: an ended record's groups are read from the held store too   // lane lg-group-parents (restack 415): + the lineage the wiring read with the record (endedKeyOf — as the archive's)
       let v = judged(), inList = seen.list || null;
+      // row B-7c5e: WHERE A GROUP DECIDES, one that may run still is held before its reach is known: whichever machine it may run on is asked first, and what it says is judged
+      const hears = (hostId) => soon(Promise.resolve().then(() => askAway(d.conversationId, { hostId })).catch(() => null), AWAY_WAIT_MS);
+      if (v && !v.ok && v.code === 'groups_unreadable' && d.folderUnknown === 'running' && typeof askAway === 'function') { await hears(null); d = (await endedOf(args.target, seen)) || d; v = judged(); }
       const askList = async () => inList || (inList = (await listedRow(d.sessionKey)) || { answered: false, row: null });
       // WHERE A GROUP DECIDES and neither the last list nor its kept record names its folder, the list is asked for its row BEFORE the refusal (what the mode asks for further
       // down, asked once: at most one fresh sweep), and it is judged by the folder that names: refused first, such a key never came to that ask, and on a hub no page polls nothing
@@ -1508,9 +1520,12 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       // row B-0b2c: a person may have resumed it since, and it goes on under another id: the one this key names is not started beside it. Asked here, and once more by the reopen itself (`still`): it waits in the line
       // No end of it on record (it ended long ago, its record went as another window showed its id, or it ended by itself on a paired machine): any change of that id counts, but for one that is older than what was
       // written LAST in it, by the list's row: written to after it had gone on, that id was opened again as a conversation of its own, and it is that one
-      let wrote = 0; const called = () => (typeof wentOn === 'function' ? wentOn(d.conversationId, d.sessionKey, facts && facts.kept ? facts : { kept: true, stoppedAt: wrote }) : null);
+      // …and nothing says yet which machine it would start on (row B-7c5e): one that may run on ANY machine is held till the list's row names this start's, which asks its own machine itself
+      let wrote = 0, where = null, unlisted = false; const called = (at = null) => (typeof wentOn === 'function' ? wentOn(d.conversationId, d.sessionKey, { ...(facts && facts.kept ? facts : { kept: true, stoppedAt: wrote, hostId: where }), ...(at ? { hostId: at.hostId } : {}) }) : null);
       let no = called();
-      if (no && !no.away && RENAMED[no.code] && !(facts && facts.kept)) { try { const l = await askList(); wrote = Number(l && l.row && l.row.startedAt) || 0; } catch { wrote = 0; } if (wrote) no = called(); }
+      if (no && (no.away || RENAMED[no.code]) && !(facts && facts.kept)) { try { const l = await askList(), r = (l && l.row) || {}; unlisted = !l || l.answered !== true; wrote = Number(r.startedAt) || 0; where = r.hostId || r.host || null; } catch { unlisted = true; wrote = 0; where = null; } if (wrote || where) no = called(); }
+      if (no && no.away && typeof askAway === 'function') { await hears((facts && facts.kept ? facts.hostId : where) || null); no = called(); }   // (row B-7c5e: that machine is asked now that somebody wants the conversation, and may say that it has ended there)
+      if (no && no.away === true && unlisted) return { ok: false, code: 'store_unread', why: 'it may still run on a paired machine, and the conversation list, which says where it would start, could not be read — ask again once it is read', noticeName: label };
       if (no) return { ok: false, code: no.code, why: renamedWords(no), noticeName: label };
       let archived = null; try { archived = isArchived(d.sessionKey); } catch { archived = null; }
       if (archived === null) return { ok: false, code: 'store_unread', why: 'the conversation list could not be read — whether that conversation is archived is not known; ask again once it is read', noticeName: label };   // B-225b R3
@@ -1529,7 +1544,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const own = specTables().byBackend[backend] || {};
       const mode = typeof ctx.reopenMode === 'function' ? await ctx.reopenMode({ backend, ranIn: facts && typeof facts.permission === 'string' ? facts.permission : null, openedIn: (facts && facts.openedIn) || '', saved, builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, offered: (m) => modeLabelOf(m) !== null, folderLate, ...at }) : { ok: false, code: 'not_ready', why: 'this key\'s limits cannot be judged here' };
       if (!mode || !mode.ok) return { ok: false, code: (mode && mode.code) || 'permission_not_allowed', why: (mode && mode.why) || 'its permission mode could not be judged', ...(mode && mode.field ? { field: mode.field } : {}), ...(mode && mode.missing ? { missing: { mode: mode.missing, label: modeLabelOf(mode.missing) } } : {}), noticeName: label };
-      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf({ kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null }, byKey: true, still: called } });
+      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf({ kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null }, byKey: true, still: (at) => { const n = called(at); if (n && n.away && typeof askAway === 'function') void hears(at ? at.hostId : null); return n; } } });   // (row B-7c5e: …on the machine this start will be on; the one that may run it is asked meanwhile, for the next time)
       if (!q.ok) return { ok: false, code: q.code, why: `${q.count} of this key's resumes wait their turn — ask again once one of them has started (conversations status names it live)`, count: q.count, noticeName: label };
       const base = { target: d.conversationId, sessionKey: d.sessionKey, link: `vibespace://conversation/${d.sessionKey}`, desktop: (() => { try { return rowDesktopOf(d.sessionKey) || null; } catch { return null; } })(), note };
       const ran = q.joined ? { joined: true } : mode.mode ? { permission: mode.mode } : {};   // (joined to a start another asker put in the line: that one's mode, not told here — and said so)

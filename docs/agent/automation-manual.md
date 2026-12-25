@@ -181,8 +181,11 @@ answer's `note` says so).
     An Antigravity conversation says its mode only once a turn of it starts. Opened with no mode named, ended, brought back
     and ended again before it took a turn, it is refused when it is asked for once more: its record does not say what it was
     opened with. A person can resume it.
-  - `still_runs_there`: its program still runs on a paired machine, in a permission mode nobody has read. Nothing was started
-    and nothing attached. A person can resume it from its window, and goes on with that program.
+  - `still_runs_there`: its program still runs on a paired machine, in a permission mode nobody has read, or it may still run
+    on one and nothing has said yet that it ended there. Nothing was started and nothing attached. Tell the user, who can
+    resume it from its card in the sidebar; where the program still runs, that goes on with it. The answer says so where that
+    machine was removed from VibeSpace (asking again does not help then), and where it may still run on this very machine, in
+    a window that cannot be looked at now (the user can stop that window).
   - A resume that waited in the line (`queued: true`) and was refused at its turn is not live afterwards, and nobody keeps the
     reason. Asking again tries again, and answers with the reason if it is refused then.
   - `store_unread`: the conversation list, or the settings saved for it, did not answer. Ask again in a moment.

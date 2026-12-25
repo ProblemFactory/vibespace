@@ -1424,10 +1424,8 @@ try {
     const CID = 'b3972_cid-14', SID = 'agentd-sid-14';
     const drive = async (HM, argv, withStore) => {
       const home = freshDir('kp14');
-      if (withStore) {
-        const d = path.join(home, '.vibespace', 'agentd', 'state', 'sessions'); fs.mkdirSync(d, { recursive: true });
-        fs.writeFileSync(path.join(d, `${SID}.json`), JSON.stringify({ sid: SID, args: ['--resume', CID], childPid: process.pid }));
-      }
+      const d = path.join(home, '.vibespace', 'agentd', 'state', 'sessions'); fs.mkdirSync(d, { recursive: true });   // (an agent's store with no run in it: a pattern that names no file ends the text of a login shell that is zsh)
+      if (withStore) fs.writeFileSync(path.join(d, `${SID}.json`), JSON.stringify({ sid: SID, args: ['--resume', CID], childPid: process.pid }));
       let sent = null;
       const fake = { get: (id) => ({ id, name: id }), _hostShell: async (h, cmd) => { sent = cmd; const r = runIn(argv, cmd, [], { cwd: home, home }); if (r.status !== 0) throw new Error(String(r.stderr || '').trim().slice(0, 120) || `status ${r.status}`); return String(r.stdout || ''); } };
       let val; try { val = await HM.prototype.findKeeperFor.call(fake, 'h14', CID); } catch (e) { val = { threw: String((e && e.message) || e) }; }
@@ -1448,8 +1446,8 @@ try {
       const z = rows.find((x) => x.sname === 'zsh');
       if (!z) notFormed('⑭ its red under zsh', 'zsh is not on this machine: the release\'s road NOT MEASURED under it');
       const others = rows.filter((x) => x.sname !== 'zsh').map((x) => `${x.sname}: ${said(x.rLive)} / ${said(x.rNone)}`).join('; ');
-      ok(right && modelsOne && (!z || (!!(z.rLive && z.rLive.error) && !!(z.rNone && z.rNone.error))),
-        `under ${rows.map((x) => x.sname).join(', ')}, the probe built (the id its encoded argument): an agent store holding the conversation's live session and no old keeper folder answers agentd|${SID}; a home with no store answers none, never the failure; its command reads as one under the fish and csh MODELS — RED (the builder cut, a copy: the script as text to the login shell)${z ? `: under zsh ${said(z.rLive)} / ${said(z.rNone)} (the Resume refused as the machine not responding)` : ' under zsh: NOT FORMED'}; under the others, as read: ${others || 'none'}`,
+      ok(right && modelsOne && (!z || !!(z.rNone && z.rNone.error)),
+        `under ${rows.map((x) => x.sname).join(', ')}, the probe built (the id its encoded argument): an agent store holding the conversation's live session and no old keeper folder answers agentd|${SID}; a store with no run in it answers none, never the failure; its command reads as one under the fish and csh MODELS — RED (the builder cut, a copy: the script as text to the login shell)${z ? `: under zsh ${said(z.rLive)} / ${said(z.rNone)} (the Resume refused as the machine not responding)` : ' under zsh: NOT FORMED'}; under the others, as read: ${others || 'none'}`,
         rows.map((x) => ({ sname: x.sname, live: said(x.live), none: said(x.none), built: RC.isBuilt(x.sent) })));
     }
   }

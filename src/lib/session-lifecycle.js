@@ -143,7 +143,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, ticked = null, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null, ranBefore = null }) {
+  createSession({ cwd, name, ticked = null, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, startsBeside, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null, ranBefore = null }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -314,6 +314,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       // B-fb3d (r16746), B-a69b (r16770): no start ends a program that still runs on another machine unless a person asked for that end — `heldSid` = back into that very one as
       // it runs, no account; `endHeld` = its end, asked for: the one the person was told of, or (true) whatever a restart or a move to another account meets
       heldSid: (hostId && resumeId && !fork && heldSid) || undefined, endHeld: (hostId && resumeId && !fork && !heldSid && endHeld) || undefined,
+      startsBeside: (!fork && startsBeside) || undefined,   // row B-7c5e: it may run still on another machine, and the person said to start it here all the same (a resume typed into the extra arguments too, whose conversation this page does not name)
       // S9 remainder (c): this terminal is a pty the OpenCode SERVE owns, not
       // a local shell. The server bridges its websocket onto the normal
       // terminal path; the serve's port never reaches this browser.
@@ -444,18 +445,19 @@ export function installSessionLifecycle(App, ctx = {}) {
         // the layout (userL lost "Mega Fish 训练" this way). Flip the shell
         // into the view-only pipeline with a REAL viewSession openSpec so the
         // window shows history + Resume and persists/syncs like any other.
+        const itsConv = resumeId || (msg.code === 'may-run-elsewhere' && !fork && msg.resumeId) || '';   // rows B-7c5e, B-eccc: a resume typed into the extra arguments names its conversation to the hub alone, and this refusal says which one it is
         const keepWindow = () => {   // …and before each dialog below, which may stand for hours: a page reloaded meanwhile opens this window again, as that history
           winInfo._openSpec = {
-            action: 'viewSession', sessionId: resumeId, backend,
-            backendSessionId: resumeId, sessionKey: `${backend}:${resumeId}`,
+            action: 'viewSession', sessionId: itsConv, backend,
+            backendSessionId: itsConv, sessionKey: `${backend}:${itsConv}`,
             hostId: hostId || msg.hostId || undefined, cwd: cwd || '', name: sessionName || '',   // the machine is the hub's word where this window named none
           };
-          this.wm.setTitle(winInfo.id, `${sessionName || resumeId.slice(0, 8)} — ${cwd || ''}`);
+          this.wm.setTitle(winInfo.id, `${sessionName || itsConv.slice(0, 8)} — ${cwd || ''}`);
           this.layoutManager?.scheduleAutoSave?.();
         };
         const rescueViewOnly = () => {
           keepWindow();
-          this._viewIntoWindow(winInfo, { backend, backendSessionId: resumeId, cwd, name: sessionName, hostId: hostId || msg.hostId });
+          this._viewIntoWindow(winInfo, { backend, backendSessionId: itsConv, cwd, name: sessionName, hostId: hostId || msg.hostId });
           this.sessions.get(winInfo.id)?._renderers?.appendSystem(text);
           // …and the message this resume carried stands there, for nobody was sent it: not where it waits for the vault, nor where the bar says it (`standsBar`)
           if (createArgs.initialMessage && !msg.resumesAtUnlock && !(msg.code === 'held-running' && msg.heldSid)) this.sessions.get(winInfo.id)?._renderers?.appendSystem(`${t('Your message was not sent:')}\n${createArgs.initialMessage}`);
@@ -498,7 +500,7 @@ export function installSessionLifecycle(App, ctx = {}) {
                 const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
                 this.createSession({
                   cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
-                  backend, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
+                  backend, startsBeside, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
                   sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, ignoreNoConvo: true, initialMessage,
                 });
                 return;
@@ -558,7 +560,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
             this.createSession({
               cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
-              backend, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
+              backend, startsBeside, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
               sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, recreateCwd: true, initialMessage,
             });
           });
@@ -580,6 +582,18 @@ export function installSessionLifecycle(App, ctx = {}) {
             const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
             const { heldSid: _h, instead, onCreateEnd: _e, syncId: _s, winBounds: _w, ...asked } = createArgs;
             this.createSession({ ...asked, ...(instead || {}), hostId: hostId || msg.hostId, endHeld: String(msg.heldSid), quiet: undefined, byItself: undefined, bulk: undefined, amongMany: undefined, winBounds: winBounds || re?.place, syncId: re?.id });   // the yes is a person's own press, whatever it joined
+          });
+          return true;
+        }
+        // row B-7c5e: …OR IT MAY RUN STILL ON ANOTHER MACHINE than this start is on. The person who pressed is asked by the hub's own sentence; their yes starts it here. A resume nobody pressed, or one of many, asks nobody
+        if (msg.code === 'may-run-elsewhere' && itsConv && !fork && (winInfo._joinedByPress || !(quiet || amongMany || restartOf?.alone))) {
+          keepWindow();
+          showConfirmDialog({ title: t('Resume session'), message: text, confirmText: t('Resume here'), cancelDefault: true }).then((ok) => {
+            if (!this._winIs(winInfo)) return; // the answer came after the window was re-made / closed (r3 N4)
+            if (!ok) { rescueViewOnly(); return; }
+            const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
+            const { onCreateEnd: _e, syncId: _s, winBounds: _w, ...asked } = createArgs;
+            this.createSession({ ...asked, endHeld: endNamed, startsBeside: true, quiet: undefined, byItself: undefined, bulk: undefined, amongMany: undefined, winBounds: winBounds || re?.place, syncId: re?.id });   // the yes is a person's own press, whatever it joined
           });
           return true;
         }
@@ -618,7 +632,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // pressed (`quiet`). A chat RESUME a person pressed has none of these — its window turns into the conversation's history — so each one
         // is said: the one replayed at the vault's unlock too, and the one a press JOINED while it was in flight
         if (inTerminal) { }   // (its question is open)
-        else if (msg.code === 'tools-landing' || msg.code === 'tools-held' || msg.code === 'record-not-saved' || msg.code === 'held-running') {
+        else if (msg.code === 'tools-landing' || msg.code === 'tools-held' || msg.code === 'record-not-saved' || msg.code === 'held-running' || msg.code === 'may-run-elsewhere') {
           const now = Date.now(), at = (this._burstToastAt ??= {}), last = at[msg.code], pressed = (sessionMode === 'chat' || ledBack) && !!resumeId && !fork && (!!winInfo?._joinedByPress || !(quiet || amongMany));
           if (pressed || last === undefined || now - last > 30000) { at[msg.code] = now; showToast(text, { type: 'error' }); }
         }

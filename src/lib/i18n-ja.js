@@ -19803,6 +19803,9 @@ export default {
   "No program on {machine} runs this conversation any more; nothing was started. Resume it again to start it.": "{machine} でこの会話を動かしているプログラムはもうありません。何も起動していません。もう一度再開すると起動します。",   // row B-fb3d (主开发 r16717): the way back from the card, refused (src/spawn/dial-hold.js)
   "“{name}” runs on {machine}, as VibeSpace last read it. Nothing was started.": "VibeSpace が最後に読み取った時点で、「{name}」は {machine} で動いています。何も起動していません。",
   "“{name}” may still run on {machine}, and VibeSpace cannot end it": "「{name}」は {machine} でまだ動いている可能性がありますが、VibeSpace からは終了できません",   // …and a program nobody can judge, said in For you (src/server/dial-holds.js)
+  "This conversation may still be running on “{machine}”, which does not answer now. Resume it here anyway?": "この会話は「{machine}」でまだ動いている可能性がありますが、そのマシンは今応答していません。それでもここで再開しますか？",   // row B-7c5e
+  "This conversation is still running on “{machine}”. Resume it here anyway?": "この会話は「{machine}」でまだ動いています。それでもここで再開しますか？",
+  "This conversation may still be running on a machine that was removed from VibeSpace. Resume it here anyway?": "この会話は、VibeSpace から削除されたマシンでまだ動いている可能性があります。それでもここで再開しますか？",
   "The program of a closed terminal may still run on {machine}, and VibeSpace cannot end it": "閉じたターミナルのプログラムが {machine} でまだ動いている可能性がありますが、VibeSpace からは終了できません",
   "VibeSpace cannot make sure which process it is, so it does not end it. Only you can end it there.": "どのプロセスか確かめられないため、VibeSpace は終了させません。そのマシン上で終了できるのはあなただけです。",
   "It was started as process {pid}; check that this is still that program before you end it.": "起動時のプロセス番号は {pid} です。終了する前に、その番号が今もそのプログラムのものか確かめてください。",

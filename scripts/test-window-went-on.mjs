@@ -198,7 +198,7 @@ console.log('the create door');
     unsure: await door(WC, [['w-1', win('c-old', 'c-new', { host: 'h1' })]], 'c-new', {}, { held: () => true, unreadWords: () => 'the list is not read' }), away: await door(WC, [['w-1', win('c-old', 'c-new', { host: 'h1' })]], 'c-new') });
   const r = await quietDoor(() => roads(require(path.join(REPO, REL)))), x = await quietDoor(() => roads(M.load(REL, anchored(text, 'if (liveId !== data.resumeId && runsNow(es).id !== data.resumeId) continue;', 'if (liveId !== data.resumeId) continue;', 'the held id alone'), 'went-on-create-held-alone')));
   ck('a press on the newer conversation hands back the window that runs it, and so does one on the older, whose name the window carries', r.newer === 'w-1' && r.older === 'w-1' && r.lock === 'w-1', r);
-  ck('…a window that holds the id itself goes first; a third conversation, and the same id on another machine, pass the door', r.own === 'w-2' && r.other === null && r.there === null && r.away === null, r);
+  ck('…a window that holds the id itself goes first, and a third conversation passes the door; one that runs it on another machine is met too, whichever of the two the start names (row B-7c5e)', r.own === 'w-2' && r.other === null && r.there === 'w-1' && r.away === 'w-1', r);
   ck('…and where nobody can say which machine a conversation is on, the window on another one that runs it is met, as one that holds it is (row B-8dd4)', r.unsure === 'w-1', r);
   ck('RED (a create door that knows the held id alone; loaded, run): the newer conversation passes, and a second program would write it', x.newer === null && x.lock === null && x.older === 'w-1', x); }
 { // A RESUME THAT NO PAGE SENT (a reply, a job's result, an automation): the hub's own reopen, through the same door

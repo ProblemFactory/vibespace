@@ -302,7 +302,7 @@ let liveKeepExitedAfterError = null;
 let liveWindowStands = null;   // row B-1137
 let liveMarkAfterErrorStart = null;
 let bootMetaReadsOnLoop = 0;   // r10118: records the last restore read on the loop (none in hand) — said in its line   // r7701 (2): the live instance's start mark (the wake road reaches it here)
-let liveFollowHolder = null, liveKeptRecordOf = null, liveKeptUnreadOf = null, liveKeptPlaceOf = null, liveMayRunYet = null, liveMayRunAt = null, liveAwaitedSince = null;   // B-4373 slice 1a (r10995 (b)): the live instance's kept-record follow (the move's judge reaches it here)
+let liveFollowHolder = null, liveKeptRecordOf = null, liveKeptUnreadOf = null, liveKeptPlaceOf = null, liveMayRunYet = null, liveMayRunAt = null, liveAskAwaited = null, liveAwaitedSince = null;   // B-4373 slice 1a (r10995 (b)): the live instance's kept-record follow (the move's judge reaches it here)
 let liveLeftRecordOf = null;   // row B-8604: the live instance's read of a record its start kept as an orphan (leftRunOf)
 /** r12958's named cure (lane lg-providers): a Codex resume still loading when the hub went down, from the wrapper's META (its
  *  `resumeLoading`, kept there while the load stands) → the session's `_resumeLoad` fact, or null. PURE.
@@ -1023,7 +1023,9 @@ function owedByDead(sockFile, dm, o) {
 /** …AND OF A RUN ON ANOTHER MACHINE WHOSE WINDOW DOES NOT COME BACK AFTER ALL (row B-604a): what was ticked for it stood in its record (`f`) for that window to ask for. Where the pass below learns that none comes, it is offered with the conversation, as at every end, and the record lets go of it: once in this hub's life (`ticksSaid`), for that waits for the disk, and a person may have let it go by then */
 const ticksSaid = new Set(), ticksStay = (f, meta) => { if (meta && meta.ticked && !ticksSaid.has(f)) owedByDead(f.replace(/\.json\.orphan$/, ''), { ...meta, picks: null }, { stands: { orphan: f } }); };
 /** the runs the pass below (readoptOrphanKeeperSessions) may bring a window back to: chats that a keeper on another machine holds, of the one program it has a line for … */
-const keeperChat = (m) => !!m && !!m.host && !!m.keeperSid && m.mode === 'chat' && (m.backend || 'claude') === 'claude';
+const keeperChat = (m) => keptChat(m) && (m.backend || 'claude') === 'claude';
+/** … and every chat that an agent or a keeper of another machine holds, of whichever program: no window of the others comes back by itself, and their runs stand there as well (row B-7c5e) */
+const keptChat = (m) => !!m && !!m.host && !!m.keeperSid && m.mode === 'chat';
 /** … on a machine it can dial itself: its row, or null where the list, read, holds none of that id (a machine removed: hosts.get says so by its code). A list held unread throws, as ever */
 const machineOf = (m) => { try { return hosts.get?.(m.host) || null; } catch (e) { if (e && e.code === 'host_not_found') return null; throw e; } };
 /** may that window come back, whose record then asks for itself? By what the pass goes by of the record and its machine; where the machine's row cannot be read now, it may */
@@ -1036,11 +1038,12 @@ const mayComeBack = (m) => { if (!keeperChat(m)) return false; try { const h = m
 const tookOver = new Map();
 let orphanTurn = Promise.resolve();
 const orphanPass = () => { let leave = null; const held = new Promise((r) => { leave = r; }), before = orphanTurn; orphanTurn = before.then(() => held); return before.then(() => leave); };
+/** …`endedThere` in such a record (row B-7c5e) = ITS MACHINE SAID THAT THIS RUN HAS ENDED, when: a later start that meets that machine silent awaits it no more. Another program's record is not asked for again; one that may bring a window back is, as ever: a machine whose home was not whole at that answer says better later, and that word takes this one out of the record */
 const orphanSays = (note, facts) => { orphanTurn = orphanTurn.then(async () => {
   if (!note.orphan) { if (patchSessionMeta) patchSessionMeta(note.sockName, facts, { owner: note._webuiId || null, durable: true }).catch(() => { }); return; }   // (its window is back since this was asked: the record that one has)
   const f = note.orphan, file = path.join(META_DIR, f);
   try { const m = JSON.parse(await fs.promises.readFile(file, 'utf-8')); await require('../fd-close.js').renameSyncedAsync(`${file}.${process.pid}.tmp`, file, JSON.stringify({ ...m, ...facts }), { where: 'a paired machine\'s record', say: (l) => console.warn(`[picks] ${l}`) }); }
-  catch (e) { if (!(e && e.code === 'ENOENT')) { console.warn(`[picks] ${f}: its record does not say what landed — ${(e && e.code) || 'an error'}`); return false; } }
+  catch (e) { if (!(e && e.code === 'ENOENT')) { console.warn(`[picks] ${f}: its record does not say ${Object.keys(facts).join(', ')} — ${(e && e.code) || 'an error'}`); return false; } }
   return true;
 }); return orphanTurn; };
 /** A dead dtach socket: the socket goes; a REMOTE session's meta is kept as an orphan for the re-adopt; a LOCAL one that names a
@@ -2311,9 +2314,15 @@ const restoreFenceOf = (rb0, cu) => (rb0 && rb0.fence && !(cu && cu.skipped) && 
 // old window comes back no more in this process (the re-adoption, too, closes on that fact and asks no machine): its road closes as the new one enters the live set (`windowStands`), once the re-adoption is done with its record. Not where the old window has a browser key that
 // the new one does not carry: that word does not end that key's browser (the re-adoption itself does not ask the key: where it finds the conversation live, in this start or the next, it closes the road whichever it is; a Resume on its way as that pass met its record closed it whichever key, too, until this row: its window is asked for the key now, like any other). Not known (the restore did not reach its last batch, the orphan records not listed): every
 // road open — the removers remove nothing.
-const roads = { done: false, listed: false, bound: null, late: new Map(), orphans: new Map(), convs: new Map(), orphanSock: new Map(), closed: new Set(), hear: [], listing: null, unlisted: null, notKnown: null, readoptRead: false,
-  whose: new Map(), left: new Set() };   // whose: of which conversation and run its record is (what `windowOn` asks, row B-1137); left: those of a paired machine that the re-adoption is done with and left open; late / orphans: conversation id → its browser key (or null); convs: → the id its agent gave it, as its record names it, the machine it ran on ('' = here), and when a start of this hub laid that record by, its window gone (0 = it does not say); closed: whose road was closed while that read was still out; listed: every record was read, also after the bound of that read (`bound` = its words, once it passed)
-const openRoad = (road, id, m) => { road.set(id, (m && typeof m.browserKey === 'string' && m.browserKey) || null); const conv = m && !restoredForkPending(m) ? m.claudeSessionId || m.backendSessionId : null; if (conv) roads.convs.set(id, { conv: String(conv), host: String(m.host || ''), since: Number(m.orphanedAt) || 0 }); roads.whose.set(id, whoseOf(m)); };
+const roads = { done: false, listed: false, bound: null, late: new Map(), orphans: new Map(), convs: new Map(), orphanSock: new Map(), closed: new Set(), hear: [], listing: null, unlisted: null, notKnown: null, readoptRead: false, passed: false, at: null, over: new Map(), stays: new Set(), unkept: new Set(),
+  whose: new Map(), left: new Set(), mute: new Map() };   // whose: of which conversation and run its record is (what `windowOn` asks, row B-1137); left: those of a paired machine that the re-adoption is done with and left open; mute: a machine that did not answer the last ask of a run → when that was given up; late / orphans: conversation id → its browser key (or null); convs: → the id its agent gave it, as its record names it, the machine it ran on ('' = here), and when a start of this hub laid that record by, its window gone (0 = it does not say); closed: whose road was closed while that read was still out; listed: every record was read, also after the bound of that read (`bound` = its words, once it passed); over (row B-7c5e): → when the ask was sent whose answer said that this run has ended; stays: of `late`, whose files were read and whose socket could not be looked at (it stays listed until a person stops it or this hub starts again); unkept: of `orphans`, a terminal's records, which no road brings back
+/** the run a record tells of, for the JUDGES (row B-0b2c): the conversation by the id its agent gave it, its machine ('' = here), the run's own id there and its program, and when a start of this hub laid that record by, its window gone (0 = it does not say) → that | null: it names nobody.
+ *  `why` (row B-7c5e) = its road is closed, no window of it comes back by itself, AND NOBODY HAS SAID THAT IT ENDED: 'runs' (its machine says that it lives) · 'silent' (it did not answer, or could not tell) · 'dial' (a machine on a dial link: asked once somebody wants the conversation) · 'gone' (a machine that is
+ *  no longer in VibeSpace: nobody can be asked) · 'late' (made an orphan behind the pass that asks). Two facts, and one word stood for both: for the removers the road is closed, for a judge the conversation may run still */
+const awaited = (m, why = null) => { const conv = m && !m.endedThere && !restoredForkPending(m) ? m.claudeSessionId || m.backendSessionId : null; return conv ? { conv: String(conv), host: String(m.host || ''), run: keptChat(m) ? String(m.keeperSid) : '', backend: String(m.backend || 'claude'), since: Number(m.orphanedAt) || 0, why } : null; };   // (`run` of a chat alone: whether a terminal's program lives is asked by src/server/dial-holds.js, in its own way)
+/** …one that is awaited, met again, by the start's pass or by a listing that came late: what its machine has said since stands, and an ask on its way answers for it */
+const await1 = (id, a) => { const r = roads.convs.get(id), same = !!r && r.run === a.run && r.host === a.host; roads.convs.set(id, same ? Object.assign(r, a, { why: r.why === 'runs' && a.why !== 'gone' ? 'runs' : a.why || r.why }) : a); };
+const openRoad = (road, id, m) => { road.set(id, (m && typeof m.browserKey === 'string' && m.browserKey) || null); if (m && road === roads.orphans && !keptChat(m)) roads.unkept.add(id); const a = awaited(m); if (a) await1(id, a); roads.whose.set(id, whoseOf(m)); };
 /** the road of conversation `id` into the live set: null = closed (a remover may judge it) | 'restore' | 'files' | 'machine' */
 function roadOf(id) { return !roads.done ? 'restore' : roads.late.has(id) ? 'files' : roads.orphans.has(id) ? 'machine' : null; }
 /** → {done, ids, keys}: the conversations (and their browser keys) whose road is open; done false = not known yet (every road open) */
@@ -2323,19 +2332,49 @@ function openRoads() { return { done: roads.done, ids: new Set([...roads.late.ke
  *  nobody, nor does a fork that waits for its first message.) The records read only after their bound: a remover stays off for this hub's life, and a judge goes by them from then on */
 const roadsRead = () => roads.done || (roads.listed && !!roads.bound && roads.notKnown === roads.bound);   // (never where the restore itself failed)
 function mayRunYet(cid) { return !roadsRead() || [...roads.convs.values()].some((r) => r.conv === String(cid)); }
-/** …and on which paired machine, by its own record alone: for a start of its own that would be on another one → its name | null: on none that is still to answer */
-function mayRunAt(cid) { const r = [...roads.convs.values()].find((x) => x.host && x.conv === String(cid)); return r ? r.host : null; }
+/** …and on another machine than the one a start of it would be on (`hostId`; none = here)? Any that its records name: one of two that are awaited may be that very machine (row B-7c5e) → { host ('' = here), why } | null: on none that is still to answer; where one names a machine, that one. While this start is still reading its records nobody knows (`unread`); where they were never read, for this
+ *  hub's life, a start goes on as ever. The start's own machine is asked by that start */
+function mayRunAt(cid, hostId = null) {
+  if (!roadsRead() && !roads.notKnown) return { host: '', why: 'unread' };
+  const on = hostId && hostId !== 'local' ? String(hostId) : '', all = [...roads.convs.values()].filter((x) => x.conv === String(cid) && x.host !== on), r = all.find((x) => x.why === 'runs') || all.find((x) => x.host && x.why !== 'gone') || all.find((x) => x.host) || all[0];   // (of several: one that is known to live, one that may be asked, one that cannot)
+  const here = !!r && [...roads.late.keys()].some((id) => roads.convs.get(id) === r && !roads.stays.has(id));   // (its window stands on this hub, and its files are still read: a matter of seconds or minutes, and no word on that machine)
+  return r ? { host: r.host, why: r.why === 'runs' && Date.now() - r.askedAt < ASK_AGAIN_MS ? 'runs' : r.why === 'gone' ? 'gone' : here ? 'unread' : r.why === 'runs' ? 'silent' : r.why } : null;   // (what it said counts for as long as below: behind that it is a machine that has not answered yet)
+}
+/** …AND ITS MACHINE IS ASKED ONCE SOMEBODY WANTS THAT CONVERSATION (row B-7c5e: a key's resume, a wake, a person's press on another machine). A machine on a dial link is not asked at the start: its Hub automation list may show a person a notice that nobody needed; one that was silent then may answer now. Behind the
+ *  start's own pass where that is at this very machine (`at`: one that is off keeps it there for minutes, and the others answer), by the run's own id (src/hosts.js runStands); one ask at a time for each run, and what came of it, a silence too, counts for ASK_AGAIN_MS. A run that has ended goes: its road with it, where one stood open, and its record says so.
+ *  A PERSON WHO PRESSES waits for nobody else's ask, nor for the start's pass: an ask that nobody pressed may be held back by that list (`heldAt`: nothing was sent, so nothing was answered), or stand there as a card */
+const RESUME_WAIT_MS = 30e3, MUTE_MS = 60e3;   // how long that pass waits for a person's Resume that is on its way · how long a machine's silence to one ask answers for its other runs
+const ASK_AGAIN_MS = 5 * 60e3 - 10e3;   // (a wake that is held asks again after five minutes, and its ask is then a new one)
+/** …what `r`'s machine said to an ask that was SENT at `at` ('runs' | 'gone' | null = a silence). Of two asks the one sent later is the later word: an earlier one takes nothing back from it, and a silence never does */
+const heard = (r, at, said) => { if (r.askedAt >= at && (!said || r.why === 'runs')) return; r.askedAt = Math.max(r.askedAt || 0, at); if (said) r.why = said; else if (r.why === 'runs' || r.why === 'late') r.why = 'silent'; };
+async function askAwaited(cid, { hostId = null, by = '', press = false } = {}) {
+  if (typeof hosts.runStands !== 'function') return;
+  if (press) await roadsKnown; else if (!roads.readoptRead) return;
+  const on = hostId && hostId !== 'local' ? String(hostId) : '';
+  await Promise.all([...roads.convs].filter(([id, r]) => r.conv === String(cid) && r.host && r.host !== on && r.run && r.why !== 'gone' && (press || ((roads.passed || r.host !== roads.at) && (!roads.late.has(id) || roads.stays.has(id))))).map(([id, r]) => {
+    const now = Date.now(), fresh = (t) => !!t && now - t < ASK_AGAIN_MS; if (r.asking && (r.asking.press || !press)) return r.asking.way; if (fresh(r.askedAt) || (!press && fresh(r.heldAt))) return null;
+    const mute = roads.mute.get(r.host); if (mute && Math.abs(now - mute) < MUTE_MS) return null;   // (it has just not answered for another run of its: «Resume all» would wait for it once a conversation)
+    const mine = r.asking = { press, way: null }; return (mine.way = Promise.resolve().then(() => hosts.runStands(r.host, r.run, { by, press })).catch(() => null).then((said) => {
+      if (r.asking === mine) r.asking = null; if (!said) roads.mute.set(r.host, Date.now()); else if (said !== 'held') roads.mute.delete(r.host);
+      if (said === 'held') { r.heldAt = Date.now(); return; } if (roads.convs.get(id) !== r) return;   // (told since by another road)
+      if (said === 'ended') { if (r.askedAt >= now && r.why === 'runs') return; if (roads.late.has(id)) roads.convs.delete(id); else { closeRoad(id); endedThere(id, now); } console.log(`[readopt] ${r.run} (${r.conv.slice(0, 8)}) has ended on ${r.host}: that machine says so`); return; }
+      heard(r, now, said === 'gone' ? 'gone' : said ? 'runs' : null);
+    }));
+  }));
+}
+/** …and its record says so (above, orphanSays); the start's pass, which may come to that record behind this, goes by it too (`over`: by the ask that was sent at `at`) */
+const endedThere = (id, at) => { roads.over.set(id, at); for (const [f, x] of roads.orphanSock) if (x === id) orphanSays({ orphan: f }, { endedThere: Date.now() }); };
 /** …and since when that is awaited, by the date of the record: an end of a run from after it is a later word than the record is (the wiring's endSeen). Several name it: the latest → ms | 0: not known (one of them says no date: a
- *  survivor here whose files are still read, a record from before they were dated), or nothing awaits it */
-function awaitedSince(cid) { const at = roadsRead() ? [...roads.convs.values()].filter((r) => r.conv === String(cid)).map((r) => r.since) : []; return at.length && at.every((n) => n > 0) ? Math.max(...at) : 0; }
-/** fn(ids): roads closed — `ids` the conversations, null = the restore's own (every road but the open ones) */
+ *  survivor here whose files are still read, a record from before they were dated; `dated`: the latest that is known), or nothing awaits it */
+function awaitedSince(cid, { dated = false } = {}) { const at = roadsRead() ? [...roads.convs.values()].filter((r) => r.conv === String(cid)).map((r) => r.since) : []; return at.length && (dated || at.every((n) => n > 0)) ? Math.max(...at) : 0; }
+/** (`may`: it may run still, `awaited` above: closed for the removers alone) · fn(ids): roads closed — `ids` the conversations, null = the restore's own (every road but the open ones) */
 function onRoadClosed(fn) { if (typeof fn === 'function') roads.hear.push(fn); }
 const tellClosed = (ids) => { for (const fn of roads.hear) { try { fn(ids); } catch (e) { console.warn(`[boot-restore] a remover waiting on a road failed: ${(e && e.message) || e}`); } } };
-function closeRoad(id) { if (!id) return; if (roads.notKnown) roads.closed.add(id); roads.convs.delete(id); roads.whose.delete(id); const a = roads.late.delete(id), b = roads.orphans.delete(id); if ((a || b) && roads.done) tellClosed([id]); }
+function closeRoad(id, may = null) { if (!id) return; if (roads.notKnown) roads.closed.add(id); if (may && !roads.over.has(id)) await1(id, may); else roads.convs.delete(id); roads.whose.delete(id); const a = roads.late.delete(id), b = roads.orphans.delete(id); if ((a || b) && roads.done) tellClosed([id]); }
 /** is window `s` on the very run that record `meta` is of? */
 const onThatRun = (meta, s) => !!(s.keeperSid && s.keeperSid === meta.keeperSid && s.host === meta.host);
 /** …on that run, or on its conversation? (row B-89ee: a fork that never had a message still has the id of the conversation it comes from: neither of the two is the other) */
-const windowOn = (meta, s) => onThatRun(meta, s) || (ownsItsId(meta) && !liveForkPending(s) && (s.claudeSessionId === meta.claudeSessionId || s.backendSessionId === meta.claudeSessionId));
+const windowOn = (meta, s) => onThatRun(meta, s) || (ownsItsId(meta) && !liveForkPending(s) && (s.claudeSessionId === meta.claudeSessionId || s.backendSessionId === meta.claudeSessionId) && (s.backend || 'claude') === (meta.backend || 'claude'));
 /** …and has it taken that one's place? One that a typed flag began on the conversation alone has not, until something says that its program found it (row B-eccc) */
 const tookPlace = (meta, s) => windowOn(meta, s) && (onThatRun(meta, s) || !require('./conversation-ops.js').typedRun.unproven(s));
 /** row B-1137: road `id` closes where window `s` has taken the place of the one its record is of, and carries that one's browser key, if it had one */
@@ -2363,6 +2402,7 @@ function restoreRoadsDone() {
       const sock = f.slice(0, -'.json.orphan'.length); let m = null;
       try { m = JSON.parse(await fs.promises.readFile(path.join(META_DIR, f), 'utf-8')); } catch (e) { if (e && e.code === 'ENOENT') continue; m = null; }   // gone since the listing: no road; unreadable: its road stays open
       const id = (m && typeof m.webuiSessionId === 'string' && m.webuiSessionId) || (sock.startsWith('cw-') ? 'sess-' + sock.slice(3) : sock);
+      if (m && (keptChat(m) ? m.endedThere && !keeperChat(m) : roads.passed)) continue;   // (row B-7c5e: its machine said that it has ended, and no window comes back of it: no road. Nor has a terminal's one, read behind the pass that closes them)
       if (!roads.closed.has(id)) { openRoad(roads.orphans, id, m); roads.orphanSock.set(f, id); if (roads.readoptRead) leftOpen(id); }   // (behind its bound the re-adoption has gone on without this read: what it settled stays settled, and a window of that conversation may stand by now)
     }
     roads.listed = read;
@@ -2376,8 +2416,8 @@ function restoreRoadsDone() {
 // r11153 F3 / r11273 G2: A RECORD MADE AN ORPHAN AFTER THE LISTING BEGAN (a remote socket the re-probe settles dead): its road opens here
 // while the re-adoption has not read its records, the listing done or not (it may bring the conversation back); once it has, nothing of this hub brings it back before the
 // next start — no road (its removers judge it as the release did; the next start lists it and asks its machine)
-function lateOrphanRoad(f, m) { if (roads.readoptRead) return; const id = orphanIdOf(f, m); openRoad(roads.orphans, id, m); roads.orphanSock.set(f, id); }   // r11273 G2: the listing done or not
-const whoseOf = (m) => (m && typeof m === 'object' ? { keeperSid: m.keeperSid || null, host: m.host || null, claudeSessionId: ownsItsId(m) ? m.claudeSessionId : null } : null);   // (one that cannot be read is nobody's: its road stays open)
+function lateOrphanRoad(f, m) { const id = orphanIdOf(f, m), may = keptChat(m) && awaited(m, 'late'); if (roads.readoptRead) { if (may) { roads.convs.set(id, may); roads.orphanSock.set(f, id); } return; }   /* (row B-7c5e: …and its run may stand there all the same) */ openRoad(roads.orphans, id, m); roads.orphanSock.set(f, id); }   // r11273 G2: the listing done or not
+const whoseOf = (m) => (m && typeof m === 'object' ? { keeperSid: m.keeperSid || null, host: m.host || null, backend: m.backend || null, claudeSessionId: ownsItsId(m) ? m.claudeSessionId : null } : null);   // (one that cannot be read is nobody's: its road stays open)
 const orphanIdOf = (f, meta) => roads.orphanSock.get(f) || (meta && typeof meta.webuiSessionId === 'string' && meta.webuiSessionId) || (f.startsWith('cw-') ? 'sess-' + f.slice(3).replace(/\.json\.orphan$/, '') : f.replace(/\.json\.orphan$/, ''));
 function restoreSessions() {
   try { return restoreSessionsBody(); } catch (e) { roadsNotKnown(`the restore threw: ${(e && e.message) || e}`); throw e; }
@@ -2649,13 +2689,13 @@ function restoreSessionsBody() {
   // r10918: ITS ROAD CLOSES when its late registration ends any way but «stays listed» (registered under its id, ended, stopped, replaced)
   function lateRegister(sockFile, listed, meta, pre) {
     const roadId = (listed._metaUnread && listed._metaUnread.id) || sockFile;
-    try { lateRegisterNow(sockFile, listed, meta, pre); } finally { if (activeSessions.get(sockFile) !== listed || listed._exitAsked) closeRoad(roadId); }
+    try { lateRegisterNow(sockFile, listed, meta, pre); } finally { if (activeSessions.get(sockFile) !== listed || listed._exitAsked) closeRoad(roadId, pre && pre.sockOk === false && !listed._exitAsked && meta.host && keptChat(meta) ? awaited({ ...meta, orphanedAt: Date.now() }, 'late') : null); }   // (row B-7c5e: its socket here is gone, and that machine has said nothing of its run: awaited since now)
   }
   function lateRegisterNow(sockFile, listed, meta, pre) {
     if (activeSessions.get(sockFile) !== listed || listed._exitAsked) return;   // stopped (or replaced) while its files were read — a Stop in flight too (its end awaits the process reader before the listing leaves): nothing to register
     // r6829 / r6937 (3): a socket whose look failed with another error than «not there» (an input-output error of a flaky mount) STAYS
     // LISTED — nothing ended, nothing removed — said ONCE here; what ends that listing is a person's Stop or the next start
-    if (pre && pre.sockOk === null) { console.log(`  ⏳ ${sockFile}: its files were read, but its socket could not be looked at (${pre.sockErr}) — it STAYS LISTED, nothing of it removed, until a person stops it or VibeSpace starts again`); return; }
+    if (pre && pre.sockOk === null) { roads.stays.add((listed._metaUnread && listed._metaUnread.id) || sockFile); console.log(`  ⏳ ${sockFile}: its files were read, but its socket could not be looked at (${pre.sockErr}) — it STAYS LISTED, nothing of it removed, until a person stops it or VibeSpace starts again`); return; }
     try { require('./journal-head.js').endLife(listed); } catch { }   // B-54e3 round 395 R7: the listing's kept head's life ends with it
     try { exitProxyRef.onSessionEnd?.(listed, sockFile); } catch { }   // the LISTING's id leaves the live map (the exit path's rule: THE ONE re-judge told first); the survivor comes back under its own id
     if (!pre || !pre.sockOk) { try { require('./conversation-ops.js').noteRun(activeSessions, sockFile, listed); } catch { } }   // it ended while it was listed (below): noted while it still is (r17296)
@@ -3011,7 +3051,7 @@ async function readoptOrphanKeeperSessions() {
           { env: hosts.sshEnv(), timeout: 15000, maxBuffer: 256 * 1024 }, (err, out) => resolve(err ? { out: null, code: err.killed ? null : err.code } : { out: String(out || ''), code: 0 }));   // r10918: the probe's own exit (3 / 4: the machine says its keeper is gone)
       } catch (e) { console.warn(`[boot] an orphan's probe could not be built (${(e && e.code) || e}) — left for a later boot`); resolve({ out: null, code: null }); }
   });
-  let adopted = 0, met = null;
+  let adopted = 0, met = null; const behind = new Set(), dark = new Set();   // (row B-7c5e: the records no window comes back of are asked for behind the others, and a machine that did not answer is asked about them no more in this pass)
   for (const f of files) {
     if (met) leftOpen(orphanIdOf(met, null)); met = f;   // row B-1137: done with the record before this one, whichever way
     if (adopted >= 8) break; // per-boot cap — a huge orphan pile shouldn't storm hosts
@@ -3022,25 +3062,34 @@ async function readoptOrphanKeeperSessions() {
     try { meta = JSON.parse(rawMeta); } catch { closeRoad(orphanIdOf(f, null)); continue; }   // r11273 G3 (b): bytes that do not parse — no road brings it back this process
     { const id = orphanIdOf(f, meta); if (roads.orphans.has(id) && !roads.convs.has(id)) openRoad(roads.orphans, id, meta); }   // row B-0b2c: a record that could not be read at the listing names its conversation now
     if (!mayComeBack(meta)) ticksStay(f, meta);
-    if (!keeperChat(meta)) { closeRoad(orphanIdOf(f, meta)); continue; }   // r10918: no road brings it back
+    if (!keptChat(meta)) { closeRoad(orphanIdOf(f, meta)); continue; }   // r10918: no road brings it back (a terminal's program is src/server/dial-holds.js's to know; a chat that no keeper holds went with its line)
     const h = machineOf(meta);   // (a machine removed is this record's matter alone: the real list THROWS for it, which ended the pass, and every record behind this one stayed where it was)
-    if (!h || h.transport === 'dial') { closeRoad(orphanIdOf(f, meta)); continue; } // dial pipe re-adopt is a separate path — r11153 F1: a machine no longer among the hosts, or on a dial link (no road of this hub reads its keeper record): no road brings it back
+    if (!h || h.transport === 'dial') { closeRoad(orphanIdOf(f, meta), awaited(meta, h ? 'dial' : 'gone')); continue; } // dial pipe re-adopt is a separate path — r11153 F1: a machine no longer among the hosts, or on a dial link (no road of this hub reads its keeper record): no road brings it back. Its run may stand there all the same (row B-7c5e)
     // A live session already tracking this conversation wins — never double up
     const its = ownsItsId(meta), lives = () => { const on = [...activeSessions.values()].filter((s) => windowOn(meta, s)); if (on.some((s) => tookPlace(meta, s))) { closeRoad(orphanIdOf(f, meta)); ticksStay(f, meta); } return on.length > 0; };
     // a person's Resume of it on its way: its window enters the live set only at its end (one that names no machine holds that word, beside the one of the machine it was found on: src/ws-create.js)
-    const onItsWay = () => its && [meta.host, ''].some((h) => require('../ws-create.js').resumeInFlight('claude', meta.claudeSessionId, h));
+    const onItsWay = () => its && [meta.host, ''].some((h) => require('../ws-create.js').resumeInFlight(meta.backend || 'claude', meta.claudeSessionId, h));
     if (lives()) continue;   // r10918: it is live already
+    if (!keeperChat(meta)) { if (!behind.has(f)) { closeRoad(orphanIdOf(f, meta), awaited(meta, 'silent')); if (!meta.endedThere) { behind.add(f); files.push(f); } continue; } if (dark.has(meta.host)) continue; }   // (row B-7c5e: no line of this hub goes into it: closed for the removers; its machine is asked below as any other's)
     // DOES IT STILL RUN? By the run's own id, in both places where that machine keeps its runs (row B-7c5e: the old keeper's folder alone was read, and every run that the machine's agent keeps was taken for ended): src/writer-sweep.js runStandsScript
-    const probe = ['sh', '-c', require('../writer-sweep').runStandsScript(), 'sh', meta.keeperSid];
-    const said = await sshOut(h, RC.ARGV_SCRIPT, probe), out = said.out, kept = (/^AGENT=(own|apart)$/m.exec(out || '') || [])[1];   // (whole lines: a login shell may say something of its own before them)
-    if (kept || !/^PID=\d+$/m.test(out || '')) {   // r10918: only the machine's own «gone» (3, 4) closes its road; one that is down, or could not read a place, says nothing: left for a later boot
-      if (said.code === 3 || said.code === 4) { closeRoad(orphanIdOf(f, meta)); ticksStay(f, meta); continue; }
-      if (lives()) continue;   // …or a person has resumed it while that machine was asked (one whose Resume is on its way: as its window enters the live set, `windowStands`)
+    const probe = ['sh', '-c', require('../writer-sweep').runStandsScript(), 'sh', meta.keeperSid], itsId = orphanIdOf(f, meta), sent = Date.now(); roads.at = meta.host;
+    const said = await sshOut(h, RC.ARGV_SCRIPT, probe), out = said.out, old = /^PID=\d+$/m.test(out || ''), kept = (/^AGENT=(own|apart)$/m.exec(out || '') || [])[1] || (old && !keeperChat(meta) ? 'keeper' : '');   // (whole lines: a login shell may say something of its own before them)
+    if (said.code === null || said.code === 255) dark.add(meta.host);
+    // (asked for somebody who wanted it, too: of the two asks the one sent later is the later word, and a silence takes nothing back)
+    const stands = !!(kept || old), past = roads.over.get(itsId), told = roads.convs.get(itsId); if (past !== undefined && (past >= sent || !stands)) { ticksStay(f, meta); continue; }
+    // r10918: only the machine's own «gone» (3, 4) closes its road; one that is down, or could not read a place, says nothing: left for a later boot
+    if (!stands && (said.code === 3 || said.code === 4)) { if (told && told.why === 'runs' && told.askedAt >= sent) continue; closeRoad(itsId); ticksStay(f, meta); if (keptChat(meta) && !meta.endedThere) orphanSays({ orphan: f }, { endedThere: Date.now() }); continue; }
+    if (lives()) continue;   // …or a person has resumed it while that machine was asked (one whose Resume is on its way: as its window enters the live set, `windowStands`)
+    // whoever wants it in the next minutes goes by this answer (askAwaited). It lives: that is laid down first, whether a window comes back or not, also where the listing did not reach that record, or an earlier answer said that it had ended
+    { const r = told || (stands ? awaited({ ...meta, endedThere: null }) : null); if (r) { heard(r, sent, stands ? 'runs' : null); roads.convs.set(itsId, r); } if (stands && (roads.over.delete(itsId) || meta.endedThere)) orphanSays({ orphan: f }, { endedThere: undefined }); }
+    if (kept || !old) {
       if (kept) ticksStay(f, meta);
-      if (kept || said.code === 5 || said.code === 0) console.log(`[readopt] ${meta.keeperSid} (${(meta.claudeSessionId || '').slice(0, 8)}) ${kept ? `still runs on ${meta.host}, kept by ${kept === 'own' ? 'the agent there: no window comes back by itself, a Resume goes into that run' : 'the agent of another hub there: no window comes back'}` : `may still run on ${meta.host}: ${said.code === 5 ? 'a place where that machine keeps its runs could not be read, or is not there' : 'what it answered could not be read'}`}. It counts as running`);
+      if (kept || said.code === 5 || said.code === 0) console.log(`[readopt] ${meta.keeperSid} (${(meta.claudeSessionId || '').slice(0, 8)}) ${kept ? `still runs on ${meta.host}, kept by ${kept === 'apart' ? 'the agent of another hub there: no window comes back' : `${kept === 'own' ? 'the agent' : 'the old keeper'} there: no window comes back by itself, a Resume goes into that run`}` : `may still run on ${meta.host}: ${said.code === 5 ? 'a place where that machine keeps its runs could not be read, or is not there' : 'what it answered could not be read'}`}. It counts as running`);
       continue;
     }
     const rport = Number((/VIBESPACE_API=http:\/\/127\.0\.0\.1:(\d+)/.exec(out) || [])[1]) || null;
+    // …a Resume that is on its way may start nothing: its person is asked first, for this very machine says that it runs there (row B-7c5e). So it is waited for, not longer than such an ask may take, and this window comes back where that one came to nothing
+    for (const t0 = Date.now(); onItsWay() && Date.now() - t0 < RESUME_WAIT_MS;) await new Promise((r) => setTimeout(r, 200));
     // the machine took its time: what was written into the record meanwhile is read, and a person may have resumed that conversation. From that second question to the old record's end nothing else runs
     leave = await orphanPass();
     try { meta = JSON.parse(await fs.promises.readFile(path.join(META_DIR, f), 'utf-8')); } catch (e) { if (e && e.code === 'ENOENT') closeRoad(orphanIdOf(f, meta)); continue; }
@@ -3120,21 +3169,23 @@ async function readoptOrphanKeeperSessions() {
     session._artifacts = (meta.artifacts && typeof meta.artifacts === 'object') ? meta.artifacts : null; // lane artifacts-model: the deliverable rows (the user's saves live only here) survive the restart
     session._helperAskedAt = (meta.helperAskedAt && typeof meta.helperAskedAt === 'object') ? meta.helperAskedAt : null; // verify r3: each waiting helper ask's first-seen instant — the 60 s inbox clock survives the restart
     setupSessionPty(session, id, ptyProc, { newWrapper: true });   // (f) r6428: the re-adoption STARTS a new local wrapper (its predecessor's file may still be on disk)
-    writeSessionMeta(sockName, { ...meta, orphanedAt: undefined, readoptedAt: Date.now(), webuiSessionId: id, mode: 'chat' }, { bulk: true });   // 主开发 r6559 / r6682: the boot's readopt runs in a loop of orphans — no sync a conversation on the loop (its synced copy by the store writer); one orphan alone is bulk too: its old meta is unlinked right after, and a power loss before the writer's copy loses no more than the release
+    writeSessionMeta(sockName, { ...meta, orphanedAt: undefined, endedThere: undefined, readoptedAt: Date.now(), webuiSessionId: id, mode: 'chat' }, { bulk: true });   // 主开发 r6559 / r6682: the boot's readopt runs in a loop of orphans — no sync a conversation on the loop (its synced copy by the store writer); one orphan alone is bulk too: its old meta is unlinked right after, and a power loss before the writer's copy loses no more than the release
     try { fs.unlinkSync(path.join(META_DIR, f)); } catch { }
     leave(); adopted++;
     console.log(`[readopt] re-adopted orphan keeper session ${meta.keeperSid} (${(meta.claudeSessionId || '').slice(0, 8)}) on ${meta.host} → ${id}${rport ? ` (tools tunnel :${rport} revived)` : ''}`);
     await new Promise((r) => setTimeout(r, readoptGapMs));
   }
   if (adopted) { refreshWebuiPids(); broadcastActiveSessions(); }
-  } finally { roads.readoptRead = true; leave(); for (const id of [...roads.orphans.keys()]) leftOpen(id); }   // r11273 G3 (a): a pass that ended before its listener was ready (or on any throw) brings no record back either · row B-1137: …nor those behind its cap
+  } finally {   // r11273 G3 (a): a pass that ended before its listener was ready (or on any throw) brings no record back either · row B-1137: …nor those behind its cap
+    roads.readoptRead = roads.passed = true; for (const id of roads.unkept) if (roads.orphans.has(id)) closeRoad(id); leave(); for (const id of [...roads.orphans.keys()]) leftOpen(id);   // (row B-7c5e: a terminal's record that this pass did not reach, its cap met or ended early: no road brings it back either, and no machine is needed to say so)
+  }
 }
 
   liveWindowStands = windowStands;   // row B-1137: the create's word that a window entered the live set
   liveKeepExitedAfterError = keepExitedAfterError;   // B-882d: this hub's instance (session-stdout's teardown reaches it through the module)
   liveMarkAfterErrorStart = markAfterErrorStart;   // r7701 (2): the wake road's start mark, the same way
   liveKeptUnreadOf = (sock) => keptUnread.get(sock) || keepsUnsettled.has(sock);   // 主开发 r16359: a record that stands and could not be read is said as that, never as none
-  liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf; liveKeptPlaceOf = keptPlaceOf; liveMayRunYet = mayRunYet; liveMayRunAt = mayRunAt; liveAwaitedSince = awaitedSince;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
+  liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf; liveKeptPlaceOf = keptPlaceOf; liveMayRunYet = mayRunYet; liveMayRunAt = mayRunAt; liveAskAwaited = askAwaited; liveAwaitedSince = awaitedSince;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
   liveLeftRecordOf = async (sock) => JSON.parse(await fs.promises.readFile(path.join(META_DIR, sock + '.json.orphan'), 'utf-8'));   // row B-8604: one file, by its name, off the loop
   liveKept = { keepMayRun, dropMayRunOf, keepEndOnOlder, holds: keptHolds, ready: loadKept };   // row B-0848: + what the kept records name · B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions, reopenPipeSession,
@@ -3254,7 +3305,8 @@ module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, la
   markAfterErrorStart: (...a) => (liveMarkAfterErrorStart ? liveMarkAfterErrorStart(...a) : Promise.resolve(false)),
   followHolder: (...a) => (liveFollowHolder ? liveFollowHolder(...a) : Promise.resolve(false)),
   keptPlaceOf: (key) => (liveKeptPlaceOf ? liveKeptPlaceOf(key) : null),   // row B-11fa: where a stopped conversation last worked, for the wiring's one judge of its groups (no hub's instance yet: nothing is kept)
-  mayRunAt: (cid) => (liveMayRunAt ? liveMayRunAt(cid) : null),
+  mayRunAt: (cid, hostId) => (liveMayRunAt ? liveMayRunAt(cid, hostId) : null),
+  askAwaited: (cid, o) => (liveAskAwaited ? liveAskAwaited(cid, o) : Promise.resolve()),   // row B-7c5e: …and its machine asked, once somebody wants it
   awaitedSince: (cid) => (liveAwaitedSince ? liveAwaitedSince(cid) : 0),
   mayRunYet: (cid) => (liveMayRunYet ? liveMayRunYet(cid) : false),   // row B-0b2c: …and may it run still, for the same judge
   windowStands: (s) => { if (liveWindowStands) liveWindowStands(s); },   // row B-1137: a window entered the live set (src/ws-create.js): the road of the one it takes the place of closes

@@ -207,6 +207,13 @@
   },
   {
    "file": "src/hosts.js",
+   "at": "try { return standsSaid(await this._hostShell(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', runStandsSaying(), 'sh', String(sid)]), { timeoutMs: 15000, consent: press === true, by: /^human:/.test(b",
+   "n": 1,
+   "cls": "built",
+   "asks": "read"
+  },
+  {
+   "file": "src/hosts.js",
    "at": "out = (await this._ssh(h, probe, { timeoutMs: 15000 })).toString().trim();",
    "n": 1,
    "cls": "debt",

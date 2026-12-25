@@ -3214,7 +3214,7 @@ class HostManager {
     // the first glob that matched nothing (a store holding no file — the old keeper folder usually), _ssh rejected on that status, and the
     // Resume was refused as the machine not responding, every time. The text is src/writer-sweep.js runLookScript, beside the sweep it comes before
     try {
-      const { runLookScript, RUN_LOOK_END } = require('./writer-sweep');
+      const { runLookScript, RUN_LOOK_END, RUN_LOOK_UNREAD } = require('./writer-sweep');
       const holder = (backend && require('./harnesses').get(backend).store?.runHolder) || '', look = runLookScript(holder, RUN_ACCOUNT_FN);
       const DH = terminals === null || h.transport === 'dial' ? null : require('./spawn/dial-hold'), held = DH && DH.findSpec({ conversationId, locks: terminals }).args;
       // SESSION-ESTABLISHING (review catch, do not re-bound BELOW 15s): this
@@ -3244,6 +3244,11 @@ class HostManager {
         if (!over) throw Object.assign(new Error('the end asked for the run of this conversation is not answered yet'), { code: 'end-out' });   // the machine did answer the look: said as that (dial-holds.js lookRefused)
         return await this.findKeeperFor(id, conversationId, { backend, protectSids, press, by, onWait, bound, settled: true, terminals });
       }
+      // …NONE NAMED, AND A PLACE THERE COULD NOT BE READ (row B-7c5e): no «none runs». A start nobody pressed goes no further; a person's goes on, as ever: the sweep before it asks the running programs themselves
+      if (!hits.length && out.split('\n').some((l) => l.trim() === RUN_LOOK_UNREAD)) {
+        if (!press) throw new Error('a place where that machine keeps its runs could not be read');
+        console.warn(`[session] ${conversationId.slice(0, 8)} on ${id}: a place where that machine keeps its runs could not be read; a person's start goes on`);
+      }
       return hits.length || inTerm ? { ...hits[0], all: hits, ...(inTerm ? { terminals: inTerm } : {}) } : null;
     } catch (e) {
       // CRITICAL DISTINCTION (2.271.0, the sweep-kills-healthy-claude class):
@@ -3253,6 +3258,14 @@ class HostManager {
       // distinct sentinel so every consumer can refuse-and-retry instead.
       return { error: true, reason: String(e?.message || e), ...require('./spawn/dial-hold').faultOf(e) };   // its code: one refused by name for good is said as that (src/server/dial-holds.js lookRefused)
     }
+  }
+  /** DOES THE RUN OF ONE RECORD STILL STAND THERE (row B-7c5e), by the run's own id, over either road: src/writer-sweep.js runStandsScript, which only reads. → 'own' | 'apart' | 'keeper' = it lives, and who keeps it · 'ended' · 'gone' = the machines list, read, holds none of that id · 'held' = that machine's
+   *  automation list let nobody ask: nothing was sent · null = not known: it does not answer (one on a dial link that is not there now is not waited for), or a place it could not read. `press`, `by`: as the look above */
+  async runStands(id, sid, { by = '', press = false } = {}) {
+    let h = null; try { h = this.get(id); } catch (e) { if (e && e.code === 'host_not_found') return 'gone'; }
+    if (!h || !sid || (h.transport === 'dial' && !this.connectedDevice(h.id))) return null;
+    const { runStandsSaying, standsSaid } = require('./writer-sweep');
+    try { return standsSaid(await this._hostShell(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', runStandsSaying(), 'sh', String(sid)]), { timeoutMs: 15000, consent: press === true, by: /^human:/.test(by || '') ? by : undefined })); } catch (e) { return e && e.stage === 'gate' ? 'held' : null; }
   }
   // Remote SUBAGENT transcript (2.191.0, remote workflow viewer's View Log):
   // agent-<id>.jsonl lives under <projDir>/<sid>/subagents/ (plain agents) or

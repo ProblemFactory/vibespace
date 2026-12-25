@@ -113,7 +113,7 @@ async function world({ wake = DWO, deliver: DEL = DELIVER, hand = SH, road = IR,
   return W;
 }
 const NOTHING = 'starts: none · frames: none · old refused id_changed · owed 0', STARTED = 'starts: old · frames: old · old delivered · owed 0', OWED = 'starts: none · frames: none · no end · owed 1', AGAIN = NOTHING.replace(' · owed', ', old refused id_changed · owed');
-const WHEN = 'at: since, kept: true', ASKED = '    { const went = wentOn(cid, key, facts); if (went) return went; }', LAST = ', still: () => (went = wentOn(cid, key, facts))', byNow = (() => { let copy = null; return () => (copy = copy || red('by-the-hour-of-the-ask', [WHEN, 'at: Number.MAX_SAFE_INTEGER, kept: true'])); })();
+const WHEN = 'at: since, kept: true', ASKED = '    { const went = wentOn(cid, key, facts); if (went) return went; }', LAST = ', still: (at) => { went = wentOn(cid, key, at && facts ? { ...facts, hostId: at.hostId } : facts);', UNSAID = ', still: (at) => { went = null;', byNow = (() => { let copy = null; return () => (copy = copy || red('by-the-hour-of-the-ask', [WHEN, 'at: Number.MAX_SAFE_INTEGER, kept: true'])); })();
 
 console.log('① the id changes while the wake waits');
 {
@@ -124,7 +124,7 @@ console.log('① the id changes while the wake waits');
     '① (the scene) the wake is owed and waits for the spend gate; a resume gave its conversation another id, and a good turn of it took no record with it: how the OLD id ended is on record still', { sent: g.told, waits: g.waits, v: g.v, took: g.took });
   ok(g.W.told() === NOTHING && g.asked === 0, '① at its turn nothing starts and nobody is asked to pay: the earlier one is not started beside the one that goes on', { told: g.W.told(), asked: g.asked });
   ok(g.W.row() === '0 id_changed' && String(g.told.reason).startsWith('the conversation was ended — if it was resumed under another id since, nothing is started for this: write to the one that goes on; '), '① the ended row says why, with nothing waiting under its id (the words are in the message group); the sender was told of that case', { row: g.W.row(), reason: g.told.reason });
-  const r = await scene({ wake: red('never-asked', [ASKED, '    '], [LAST, '']) }), n = await scene({ wake: byNow() });
+  const r = await scene({ wake: red('never-asked', [ASKED, '    '], [LAST, UNSAID]) }), n = await scene({ wake: byNow() });
   ok(r.W.told() === STARTED && r.W.sessions.size === 3, '① RED, nobody asks (the release): the record under the old id lets it start, the create\'s guard sees no session of that id, and a second program runs and is handed the words', { told: r.W.told(), sessions: r.W.sessions.size });
   ok(n.W.told() === STARTED, '① RED, asked by the hour of the ask: no change since then, so the old one starts', n.W.told());
   const HSRC = text('src/server/stash-handover.js'), q = await scene({ hand: M.load('src/server/stash-handover.js', anchored(HSRC, 'if (!n && !(a && SAID_ALONE.has(a.code))) continue;', 'if (!n) continue;', 'row-by-count'), 'row-by-count') });
@@ -143,7 +143,7 @@ console.log('② after the change');
   ok(r.before === STARTED, '② RED, asked by the hour of the ask: the old one starts, and hears the second message as well', { before: r.before, told: r.W.told() });
   // …and a wake that waited: each lift of a hold moves its first time forward by the wait, past the change; another delivery rides it
   const waited = async (o) => { const W = await world(o); W.gate = GATE; W.result(); await W.at(10); W.resumed(); await W.at(MIN); await W.first(); const one = W.owed(); await W.lift(30 * MIN); return { W, one }; };
-  const { W, one } = await waited(), own = ', { ...facts, run: null, stoppedAt: Number(entry.firstAt) })', wr = await waited({ wake: red('by-the-wakes-own-time', [ASKED, ASKED.replace(', facts)', own)], [LAST, LAST.replace(', facts)', own)]) });
+  const { W, one } = await waited(), own = ', { ...facts, run: null, stoppedAt: Number(entry.firstAt) })', wr = await waited({ wake: red('by-the-wakes-own-time', [ASKED, ASKED.replace(', facts)', own)], [LAST, `, still: (at) => { went = wentOn(cid, key${own};`]) });
   ok(wr.one === 1 && wr.W.told() === STARTED, '② RED, asked by the wake\'s own first time, which the lift moved past the change: the old one starts', { one: wr.one, told: wr.W.told() });
   ok(one === 1 && W.told() === NOTHING && W.waits() === '1 waiting, 0 claimed' && W.row() === '1 id_changed', '② a job\'s wake from before the change, and a message from after it on the same wake, half an hour behind the spend gate: nothing starts, and what waited under the old id waits there', { one, told: W.told(), waits: W.waits(), row: W.row() });
 }
@@ -217,19 +217,19 @@ console.log('⑤ between the ask and the create');
   const g = await scene(), AFTER = '    if (went) { await unmark(r); sh.releaseWake(cid, claim); return went; }';
   ok(g.W.crossed === true && g.W.told() === NOTHING, '⑤ the id changes while the start\'s own reopen looks the conversation up: no create is asked, and nothing starts', g.W.told());
   ok(g.W.waits() === '1 waiting, 0 claimed' && g.marked === false, '⑤ what waited is given back, and the mark of its one start is taken back: nothing was started', { waits: g.W.waits(), marked: g.marked });
-  const once = await scene({ wake: red('asked-once', [LAST, '']) }), claimed = await scene({ wake: red('claim-kept', [AFTER, AFTER.replace(' sh.releaseWake(cid, claim);', '')]) }), marked = await scene({ wake: red('mark-kept', [AFTER, AFTER.replace(' await unmark(r);', '')]) });
+  const once = await scene({ wake: red('asked-once', [LAST, UNSAID]) }), claimed = await scene({ wake: red('claim-kept', [AFTER, AFTER.replace(' sh.releaseWake(cid, claim);', '')]) }), marked = await scene({ wake: red('mark-kept', [AFTER, AFTER.replace(' await unmark(r);', '')]) });
   ok(once.W.crossed === true && once.W.told() === STARTED, '⑤ RED, asked at its turn alone: the old one starts', once.W.told());
   ok(claimed.W.waits() === '1 waiting, 1 claimed', '⑤ RED, the claim kept: what waited is held for a hand-over that never comes', claimed.W.waits());
   ok(marked.marked === true, '⑤ RED, the mark kept: its one start is spent on nothing', marked.marked);
   // …the list becomes unreadable in those seconds: nobody can say any more, so nothing starts, what was taken for the start is given back, and the wake is owed still
   const unread = async (o) => { const W = await world({ ended: 'error', ...o }); W.looking = () => { W.crossed = true; W.unread = true; }; W.result(); await W.at(10); const first = `${W.told()} · ${W.waits()} · ${await W.marked()}`; W.unread = false; await W.at(3 * MIN); return { W, first }; };
-  const u = await unread(), ur = await unread({ wake: red('not-known-is-a-go', [LAST, ', still: () => { went = wentOn(cid, key, facts); if (went && went.code === \'names_unread\') went = null; return went; }']) });
+  const u = await unread(), ur = await unread({ wake: red('not-known-is-a-go', [LAST, `${LAST} if (went && went.code === 'names_unread') went = null;`]) });
   ok(u.W.crossed === true && u.first === `${OWED} · 1 waiting, 0 claimed · false` && u.W.told() === STARTED, '⑤ the list is held while the reopen looks the conversation up: not known is no go, the claim and the mark are given back and the wake stays owed; read again, it starts it', { first: u.first, told: u.W.told() });
   ok(ur.W.crossed === true && ur.first.startsWith(STARTED), '⑤ RED, not known taken for a go at the last ask: it starts while nobody can say whose the id is', ur.first);
   // …and the last thing the reopen waits for is the record of how it ended: a change in that very wait is seen as well
-  const STILL = "    { const no = typeof still === 'function' ? still() : null; if (no) return { ...no, ofAsker: true }; }", BEFORE = '    let kept = null; try { kept = ((await keptOf(key)) || {}).meta || null; }', RSRC = text('src/server/inbox-reopen.js');
+  const STILL = "    { const no = typeof still === 'function' ? still({ hostId: spec.data.hostId || null }) : null; if (no) return { ...no, ofAsker: true }; }", EARLY = STILL.replace('{ hostId: spec.data.hostId || null }', ''), BEFORE = '    let kept = null; try { kept = ((await keptOf(key)) || {}).meta || null; }', RSRC = text('src/server/inbox-reopen.js');
   const last = async (o) => { const W = await world(o); W.keeping = () => { W.crossed = true; W.resumed(); }; await W.first(); await W.at(10); return W; };
-  const z = await last(), zr = await last({ road: M.load('src/server/inbox-reopen.js', anchored(anchored(RSRC, STILL, '', 'asked-too-early'), BEFORE, `${STILL}\n${BEFORE}`, 'asked-too-early'), 'asked-too-early') });
+  const z = await last(), zr = await last({ road: M.load('src/server/inbox-reopen.js', anchored(anchored(RSRC, STILL, '', 'asked-too-early'), BEFORE, `${EARLY}\n${BEFORE}`, 'asked-too-early'), 'asked-too-early') });
   ok(z.crossed === true && z.told() === NOTHING && zr.crossed === true && zr.told() === STARTED, '⑤ the id changes in the last wait before the create: nothing starts (RED, asked before that wait: the old one starts)', { told: z.told(), red: zr.told() });
   // a person answers an item of the earlier conversation in those very seconds: that joins the start on its way, whose refusal is the delivery's alone
   const reply = async (o, press = 'reply') => { const W = await world(o); let said = null; W.looking = () => { said = W[press](); W.resumed(); }; await W.first(); await W.at(10); const r = await said; return { W, r }; };

@@ -97,7 +97,9 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (m0 && Number(m0.reopens) >= WAKE_REOPENS_MAX) return { ok: false, outcome: 'failed', code: 'resume-bound', why: `it was resumed ${Number(m0.reopens)} times by this wake and each resumed session ended before its words were handed over — it is not resumed again; the message waits for its next turn` };
     let facts = null;
     try { facts = await seams.factsOf(key); } catch (e) { facts = null; log(`[delivery-wake] ${cid}: its kept record could not be read — ${(e && e.message) || e}`); }
-    // B-f276 1a: the park's door is asked AGAIN here — after the start's only await, before every refusal, with nothing async left before
+    // row B-7c5e: …and where it may run on another machine than this start's, that machine is asked first (within a bound of its own: a wake that has no answer is held, as before)
+    if (facts && facts.kept && typeof seams.askAway === 'function') { try { await within(seams.askAway(cid, { hostId: facts.hostId || null }), ASK_WAIT_MS); } catch { } }
+    // B-f276 1a: the park's door is asked AGAIN here — after the start's only awaits, before every refusal, with nothing async left before
     // the claim: a producer whose file became held while this wake waited in the line answers «held» — nothing is claimed, nothing
     // resumes, the park sets the wake aside until the lift. (A start that answers after the line's bound is the bound's own: ended «failed».)
     let heldNow = null;
@@ -195,7 +197,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // 主开发 r16359: …named as what it is, a restart of the run that ended: it comes back with what that run had, never wider (the page's own restarts, src/ws-create.js).
     // Its id and its start are read from the very record the create reads again: that check proves here only that the record did not change in between
     const ran = facts && facts.run && facts.run.id ? { restartOf: facts.run.id, restartAt: facts.run.at || 0, accountJudged: true } : {};
-    try { r = await seams.reopen({ sessionKey: key, cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || undefined, ...ran, ...(left ? { ranGone: was._accountId } : {}) }, { by: BY, accountId: payer._accountId || null, still: () => (went = wentOn(cid, key, facts)) }); }   // VibeSpace by itself — never a person's press; on the judged account. `still` (row B-8893): asked once more by the reopen, with nothing left to wait for before the create (the start's mark, the conversation list, the record: seconds, in which a person may resume it)
+    try { r = await seams.reopen({ sessionKey: key, cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || undefined, ...ran, ...(left ? { ranGone: was._accountId } : {}) }, { by: BY, accountId: payer._accountId || null, still: (at) => { went = wentOn(cid, key, at && facts ? { ...facts, hostId: at.hostId } : facts); if (went && went.away && typeof seams.askAway === 'function') Promise.resolve(seams.askAway(cid, { hostId: at ? at.hostId : null })).catch(() => { }); return went; } }); }   // VibeSpace by itself — never a person's press; on the judged account. `still` (row B-8893): asked once more by the reopen, with nothing left to wait for before the create (the start's mark, the conversation list, the record: seconds, in which a person may resume it)
     catch (e) { r = { ok: false, why: (e && e.message) || String(e) }; }
     if (went) { await unmark(r); sh.releaseWake(cid, claim); return went; }   // …its id changed meanwhile: no create was asked, the mark is taken back, the claim given back
     // the stores chain's two roads (主开发 02:59Z): a wake refused ONLY because the re-adoption of the machines' left-running conversations
@@ -394,7 +396,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
 /** How long a resumed session's inbox is waited for (place-8): a CLI that has not started in a minute is not starting. */
 const INBOX_WAIT_MS = 60_000;
 /** row B-11fa: how long a wake waits for the record that names its conversation's program, before it has a place in the line */
-const RECORD_WAIT_MS = 20_000, NO_ANSWER = 'NO_ANSWER';
+const RECORD_WAIT_MS = 20_000, ASK_WAIT_MS = 35_000, NO_ANSWER = 'NO_ANSWER';
 const within = (p, ms) => new Promise((res, rej) => { const t = setTimeout(() => rej(Object.assign(new Error('no answer in time'), { code: NO_ANSWER })), ms); if (t && t.unref) t.unref(); Promise.resolve(p).then(res, rej).finally(() => clearTimeout(t)); });
 /** r10993 T2: the reopens a wake may make of one conversation before its end is said (the line's own «the third ends it», as a joined resume) */
 const WAKE_REOPENS_MAX = 3;
@@ -528,8 +530,10 @@ function wentOnOver(seams, log) {
     const id = String(cid), began = Number(facts.run && facts.run.at) || 0, ended = Number(facts.stoppedAt) || 0;
     const another = { ok: false, outcome: 'refused', code: 'id_changed', why: 'it was resumed under another id since: the earlier one is not started again' };
     if (typeof seams.goesOnHere === 'function' && seams.goesOnHere(key, ended)) return another;
-    // row B-0b2c: …OR IT MAY RUN STILL, on a paired machine that has not answered since this hub began: a home that several machines share has its transcript here too, and a start from an older end's record was a second program on it. Not asked where nothing says which machine the start would be on
-    if (typeof seams.runsAway === 'function' && facts.hostId !== undefined && seams.runsAway(id, facts.hostId)) return { ok: false, outcome: 'held', code: STILL_RUNS, away: true, why: 'it may still run on a paired machine that has not answered since VibeSpace started' };
+    // row B-0b2c, B-7c5e: …OR IT MAY RUN STILL, on a paired machine that said so, or that has not answered since this hub began: a home that several machines share has its transcript here too, and a start from an older end's record was a second program on it. Not asked where nothing says which machine the start would be on
+    const away = typeof seams.runsAway === 'function' && facts.hostId !== undefined ? seams.runsAway(id, facts.hostId) : null;
+    if (away && away.why === 'unread') return { ok: false, outcome: 'held', code: 'names_unread', why: 'VibeSpace is still reading which conversations ran when it last started, and this one may be among them' };
+    if (away) return { ok: false, outcome: 'held', code: STILL_RUNS, away: away.why === 'gone' ? 'gone' : away.host ? true : 'here', why: away.why === 'gone' ? 'it may still run on a machine that was removed from VibeSpace' : away.host ? 'it may still run on a paired machine: nothing has said yet that it ended there' : 'it may still run here: its window stands, and VibeSpace cannot look at it now' };
     const since = began && !(ended && ended < began) ? began + 1 : ended;
     let l = null; try { l = seams.namesNow([{ id, at: since, kept: true }]); namesFailed = false; }
     catch (e) { l = null; if (!namesFailed) log(`[delivery-wake] what an ended conversation is called now could not be asked (${(e && (e.code || e.name)) || 'error'}): until it can, none is started by itself`); namesFailed = true; }
