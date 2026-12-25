@@ -23,7 +23,7 @@ const SAME_MS = 2000, CLOCKS_MS = 5 * 60000, TURNS = 8, IN_TURN = 15;
 
 /** the facts of an answer that are not of the list: they are laid at once, and not again with the cards, for they have moved on since
  *  (chat-view _applyLiveMeta's own keys, and the bar's; a leg reads that method against this list) */
-export const LIVE_KEYS = ['permissionNotKnown', 'chatStatus', 'goal', 'goalStatus', 'goalElapsed', 'rewindOff', 'fileCheckpoints', 'queueSupported', 'queueVerbs', 'queueNotifSteer', 'queue', 'queueKnown', 'queueHeld', 'responseStyleLive', 'undeliveredActs', 'turnState', 'inProgressTools', 'backgroundTasks', 'pendingAsks', 'recordKinds', 'autoResume', 'spawnOrigin', 'outputStyle', 'worktree'];
+export const LIVE_KEYS = ['permissionNotKnown', 'chatStatus', 'goal', 'goalStatus', 'goalElapsed', 'rewindOff', 'fileCheckpoints', 'queueSupported', 'queueVerbs', 'queueNotifSteer', 'queue', 'queueKnown', 'queueHeld', 'queueModeFrom', 'remoteState', 'responseStyleLive', 'undeliveredActs', 'turnState', 'inProgressTools', 'backgroundTasks', 'pendingAsks', 'recordKinds', 'autoResume', 'spawnOrigin', 'outputStyle', 'worktree'];
 /** …and the operations that are not: each runs the moment it comes, and never again. WHAT STAYS IN ITS ORDER, for the cards have a part in it: the program's
  *  commands (a card that names them is drawn with the new list), the task list (it reads the newest cards), a goal (it writes its line among them), a rewind */
 export const OUTSIDE = ['pending-asks', 'queue', 'queue-result', 'queue-putback', 'model-answer', 'model-facts', 'model-lock', 'served-model', 'effort', 'usage', 'background-tasks', 'record-kinds', 'left-behind', 'rewind-kept-line', 'rewind-kept-lines'];

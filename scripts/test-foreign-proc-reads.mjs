@@ -113,7 +113,7 @@ const TABLE = [
   ['src/server/mount-health-watch.js', 'read', 1, 'every', 'child', 'who holds a storage that does not answer: a child of its own, ended at its bound'],
   ['src/server/mount-health-watch.js', 'fd', 2, 'every', 'child', 'the same'],
   ['src/server/session-stdout.js', 'read', 1, 'own', 'loop', "a conversation's own wrapper: is it still that one"],
-  ['src/server/window-standing.js', 'ask', 1, 'one', 'loop', "a conversation's own process, once: is it still the coding agent it was", 'not here yet'],
+  ['src/server/window-standing.js', 'ask', 1, 'one', 'loop', "a conversation's own process, once: is it still the coding agent it was"],
   ['src/server/wrapper-files.js', 'read', 1, 'one', 'pool', "the wrapper a session's own file names, by its number and its start"],
   ['src/session-store.js', 'ask', 1, 'one', 'loop', "the process one of Claude Code's own lock files names"],
   ['src/sysinfo.js', 'read', 1, 'one', 'pool', "the head of one process's command line"],
