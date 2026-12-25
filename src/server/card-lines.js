@@ -535,6 +535,7 @@ const SESSION_NO_CARD = [
   ["_vcs", "a vcs kind, branch, path and time"],
   ["_wallProbeTimer", "a timer handle"],
   ["_webuiId", "the webui session id alone, no record key"],
+  ["_wentOn", "the conversation id its program went on in, and a yes or no"],
   ["_wfRuns", "workflow run ids, dirs and times"],
   ["_wfToolIds", "tool_use ids"],
   ["_wholeReads", "a count of whole reads waiting for their fold"],

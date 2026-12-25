@@ -333,7 +333,7 @@ console.log('⑭ r3245 (2) / r3749 — a torn record the person removed is resta
   const scene = async (SSx, s) => {
     const f = path.join(META_DIR, s + '.json');
     fs.writeFileSync(f, '{"name":"a torn conversation with a live session","cwd":"/made/up');
-    ACTIVE.set('sess-' + s, { sockName: s, name: 'the live one', _accountId: 'acct-' + s, host: 'machine-' + s, _initialGroupId: 'g-' + s, _startedByKey: false, _savedAtStart: { id: 'c-' + s, permission: '', effort: 'low', account: '' }, ...WHOSE });
+    ACTIVE.set('sess-' + s, { sockName: s, name: 'the live one', _accountId: 'acct-' + s, host: 'machine-' + s, _initialGroupId: 'g-' + s, _startedByKey: false, _savedAtStart: { id: 'c-' + s, permission: '', effort: 'low', account: '' }, _wentOn: { id: 'c-next', saved: true }, ...WHOSE });
     SSx.readSessionMeta(s); await copied(s);
     fs.unlinkSync(f);
     const gone = SSx.readSessionMeta(s); ACTIVE.delete('sess-' + s);
@@ -354,6 +354,14 @@ console.log('⑭ r3245 (2) / r3749 — a torn record the person removed is resta
   const V = await scene(mk14(M14.load('src/server/session-stdout.js', anchored(SSsrc, NAMES, '', 'the live extras without whose it is'), 'whose-unsaid')), 'vs-smheld-removed-live-whose');
   ok(!!g && JSON.stringify(whoseOf(g)) === JSON.stringify(WHOSE), 'a torn record restated after its removal says what its start still owes its Task Groups, and what is known of whose conversation it shows (five facts)', g && whoseOf(g));
   ok(!!V && V.accountId === 'acct-vs-smheld-removed-live-whose' && V.startedByKey === false && Object.values(whoseOf(V)).every((x) => x === undefined), 'RED, a restatement that names none of the five: the account and who started it are there, the five are gone', V && whoseOf(V));
+  // row B-560b: the conversation its program went on in (a /clear): without it a start of the hub goes by the held id until the program's next line, and a mode pressed in between is saved with that one alone
+  const WENT = 'wentOn: s._wentOn || undefined, ', Z = await scene(mk14(M14.load('src/server/session-stdout.js', anchored(SSsrc, WENT, '', 'the live extras without where it went on'), 'went-unsaid')), 'vs-smheld-removed-live-went');
+  ok(!!g && !!g.wentOn && g.wentOn.id === 'c-next' && g.wentOn.saved === true && !!Z && Z.accountId === 'acct-vs-smheld-removed-live-went' && !('wentOn' in Z), 'a torn record restated after its removal says which conversation its program went on in (RED, a restatement that does not name it: all but that is there)', { g: g && g.wentOn, Z: Z && Z.wentOn });
+  // …and the record's real writer, as the hub hands it (src/ws-handler.js keepStart): on disk when it is heard, when it went along, and when the program is back in the held one
+  const went = 'vs-smheld-went-on', wentAt = () => { const r = onDisk(went); return r && typeof r === 'object' ? r.wentOn || null : r; }, saysOn = async (wentOn) => { await SS.patchSessionMeta(went, { wentOn }, { owner: 'sess-' + went, durable: true }); for (let i = 0; i < 300 && JSON.stringify(wentAt()) !== JSON.stringify(wentOn); i++) await new Promise((r) => setTimeout(r, 10)); return JSON.stringify(wentAt()); };
+  fs.writeFileSync(path.join(META_DIR, went + '.json'), JSON.stringify({ name: 'a chat that was cleared', webuiSessionId: 'sess-' + went })); ACTIVE.set('sess-' + went, { sockName: went, name: 'a chat that was cleared' });
+  const heard = [await saysOn({ id: 'c-next', saved: false }), await saysOn({ id: 'c-next', saved: true }), await saysOn(null)], kept = onDisk(went); ACTIVE.delete('sess-' + went); fs.rmSync(path.join(META_DIR, went + '.json'), { force: true });
+  ok(JSON.stringify(heard) === JSON.stringify(['{"id":"c-next","saved":false}', '{"id":"c-next","saved":true}', 'null']) && kept.name === 'a chat that was cleared', 'the record on disk names the conversation as soon as it is heard, says when its settings went along, and names none once the program is back; the rest of it stays', { heard, kept });
 }
 
 console.log('⑮ r3245 (3) / r3749 — a torn record restated whole is marked ONCE: no second read, no second helper, no second «did not parse»');

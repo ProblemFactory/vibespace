@@ -26,6 +26,7 @@ const SH = require('../store-hold.js'); // B-225b (lane lg-store-writes): a stor
 // plugin's config verb carries it for good, so a settings write from there is unsynced too; it began as the machine's call. A
 // person's press arrives on its own request chain and is never inside it)
 const MACHINE_CALL = new (require('async_hooks').AsyncLocalStorage)();
+const { wentOnIn } = require('../window-conversation.js'), { liveForkPending } = require('../claude-lock-capture.js'); // row B-560b: does a window's program run another conversation than it holds
 const UO = require('../user-state-ops.js'); // PURE (lane sidebar-echo-order, inc-mwbn2xp8-ks0b): user state by item, in the server's order (stateRev within a life, stateEpoch)
 const { handsKept } = require('../stated-picks.js');   // PURE (row B-4492): the mark of a permission mode picked by hand, at the three doors below
 const personAsks = (req) => { try { return require('../server/rewind-requests.js').personOfUpgrade(req) === true; } catch { return false; } };   // …which a person's own page alone may write: the proof its socket has at the handshake
@@ -1185,22 +1186,66 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   // the model, the effort, the permission mode, the account, the name — into the conversation's own settings, through the same store and broadcast as a
   // press of the gear. THE HUB's ONE WRITER of them (src/server/conversation-ops.js settlePicks at the conversation's own id, handPick at
   // a later hand change); the rule is PURE src/stated-picks.js picksInto: an empty field only, but for the fields `over` names. `rows` =
-  // [{key, config, name, over, leaving}]: however many conversations land at once, ONE write.
+  // [{key, config, name, over, leaving, at, undone, ran}] (landingOf's): however many conversations land at once, ONE write.
   // → how many were written (0: nothing to write) · null (the list is HELD unread: ask again)
+  const onList = (at, wall, now) => now - Math.max(0, wall - (Number(at) || wall));   // a moment told by the machine's clock, in the list's own: as long ago as it is, as a page tells it (the list's runs on ahead where the machine's was set back)
   router.savePicks = (rows) => {
     let cur; try { cur = readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }
-    const { picksInto } = require('../stated-picks.js');
-    let next = cur, n = 0;
-    for (const r of rows || []) { const k = String((r && r.key) || ''), add = k.includes(':') ? picksInto(next, k, r) : null; if (add) { next = { ...next, ...add }; n++; } }
-    if (n) writeUserState(next);
+    const { picksInto } = require('../stated-picks.js'), went = new Map(wentPairs());
+    let next = cur, n = 0; const wall = Date.now(), facts = _userStateFacts.draft(), decided = new Set(), now = userStateNow();
+    const aged = (r) => (r && r.at ? { ...r, at: Object.fromEntries(Object.entries(r.at).map(([f, t]) => [f, onList(t, wall, now)])) } : r);
+    for (const r of (rows || []).map(aged)) {
+      const k = String((r && r.key) || ''), runs = went.get(k), its = lastWord(facts, k, r), add = k.includes(':') ? picksInto(next, k, its) : null; if (add) { next = { ...next, ...add }; n++; }
+      // row B-560b: …and for the conversation its window's program runs now, by the same rule: an empty field, those `over` names, and the one mode `leaving` names; and what was pressed while it ran another one, for that one (`ran`: the window has gone on once more since, or has ended)
+      const ran = ((r && r.ran) || []).map((x) => [`${k.slice(0, k.indexOf(':'))}:${x.id}`, aged(x)]).filter(([to]) => to !== k && to !== runs), theirs = [];
+      for (const [to, x] of runs ? [[runs, r], ...ran] : ran) { const mine = lastWord(facts, to, alsoFor(facts, decided, to, x)), also = picksInto(next, to, { ...mine, name: '' }); if (also) next = { ...next, ...also }; theirs.push([to, mine]); }
+      if (theirs.length || (r && r.at)) for (const [item, row] of [[k, its], ...theirs]) for (const f of row.over || []) if (f in (row.config || {}) && !(row.leaving && f === 'permission')) decide(facts, decided, item, f, { t: Math.min(Number((row.at || {})[f]) || now, now), page: null, counter: 0 });   // …where it finds the value there too, and as old as the press (one that waited for the list keeps its time): an older press heard later does not go over it, a later one does (of an allowed plan the mode alone is not said here: it goes only where the plan stood)
+    }
+    if (next !== cur) writeUserState(next, { facts, decided, along: false }); else if (decided.size) writeUserFacts(facts, now);
     return n;
   };
+  // row B-560b, A «plan» GOES OVER BOTH, AND BACK FOR EACH (主开发 r17392: the new one never starts wider than what was picked for it by hand): [the running one's key] → {own, act}, only while the «plan» there is the window's: `own` = the
+  // permission and its mark that it had of its own before that, and their act, or null: it had what the window had. Kept by every write (writeUserState), in this hub's memory
+  let planOver = new Map();
+  const MODE = ['permission', 'permissionByHand'], NEVER = Object.freeze({ t: 0, page: null, counter: 0 });
+  const factOn = (facts, item, field) => { const f = UO.factAt(facts, UO.slotOf({ key: 'sessionConfigs', item, field }, false)) || NEVER, all = facts.get(UO.keySlotOf('sessionConfigs')); return all && all.t >= f.t ? { t: all.t, page: null, counter: 0, all: true } : f; };   // (`all`: a settings file brought in since is each one's own word)
+  const actOn = (facts, item) => MODE.map((f) => factOn(facts, item, f)).reduce((a, b) => (b.t >= a.t ? b : a));   // (a press of the mark alone is a press of the mode)
+  const sameAct = (a, b) => !a.all && !b.all && a.t === b.t && (a.page || '') === (b.page || '') && (a.counter || 0) === (b.counter || 0);
+  const decide = (facts, decided, item, f, act) => { for (const field of f === 'permission' ? MODE : [f]) { const slot = UO.slotOf({ key: 'sessionConfigs', item, field }, false); UO.decideBy(facts, slot, act); decided.add(slot); } };   // (a mode and its mark are one)
+  /** did the mode that stands for the running one come with the window's, by the times the list keeps of its acts? */
+  const cameAlong = (facts, held, runs) => MODE.some((f) => sameAct(actOn(facts, runs), factOn(facts, held, f)));
+  /** a press that waited for the list (`at`), as it stands for one conversation now: a field somebody set there since keeps that */
+  const lastWord = (facts, item, r) => { if (!r || !r.at) return r; const config = { ...r.config }; for (const f of Object.keys(r.at)) if ((f === 'permission' ? actOn(facts, item) : factOn(facts, item, f)).t > r.at[f]) for (const x of f === 'permission' ? MODE : [f]) delete config[x]; return { ...r, config }; };
+  /** …the notes as a write leaves them. A «plan» picked for the running one itself has none, and an act of its own on one that has ends it */
+  function plansAfter(prev, next, after) {
+    const { ofKey } = require('../stated-picks.js'), of = (st, key) => ofKey(st.sessionConfigs, key) || {}, out = new Map();
+    for (const [held, runs, carried] of wentPairs()) {
+      if (of(next, runs).permission !== 'plan') continue;
+      const before = _userStateFacts.draft(), act = actOn(before, runs), now = actOn(after, runs), its = of(prev, held).permission || '', { permission: mode = '', permissionByHand = '' } = of(prev, runs);
+      if (mode === 'plan') { if (planOver.has(runs) && (!now.t || sameAct(act, now) || cameAlong(after, held, runs))) out.set(runs, planOver.get(runs)); continue; }   // (no time: past the week that an act is remembered)
+      if (!cameAlong(after, held, runs) && !(!carried && now.all)) continue;   // (what a settings file brought for the window, on its way at the change)
+      const same = mode ? mode === its && act.t > 0 && cameAlong(before, held, runs) : !carried || (!its && (!act.t || act.all || cameAlong(before, held, runs)));   // (what was saved is still on its way to it: what it has then is the window's; and so is a mode that one act took off both)
+      out.set(runs, same ? { own: null } : { own: { permission: mode, permissionByHand }, act });
+    }
+    return out;
+  }
+  /** a pick of the hub's as the running one takes it: no account (who pays goes along at the change alone: savedInto), and of an allowed plan what stood there before it, as old as it was, or nothing: its «plan» is a word of its own, or this
+   *  hub does not know what it went over (it began since) — it stays, the strict side. A plan pressed and allowed before the list took either (`undone`) never came to it */
+  function alsoFor(facts, decided, runs, r) {
+    const { account, permission, permissionByHand, ...rest } = r.config || {}, as = (mode) => ({ ...r, config: { ...rest, ...mode } }), note = planOver.get(runs);
+    if (permission === undefined || r.undone || (r.leaving && !note)) return as(null);
+    if (r.leaving && note.own) { decide(facts, decided, runs, 'permission', note.act); return as(note.own); }
+    return as({ permission, permissionByHand });
+  }
   /** row B-ea64: WHAT A PERSON SAVED WITH A CONVERSATION GOES ON WITH IT, through the same store and broadcast (PURE src/stated-picks.js savedInto). `from`, `to` = the two keys,
-   *  `at` = when the id changed: the act's time, so a page's press for the new one made after it stands, though the list was held then and is written later. → {n: what went, as counts, config: the settings it took} · null (the list is HELD unread: ask again) */
+   *  `at` = when the id changed: the act's time, so a page's press for the new one made after it stands, though the list was held then and is written later. `stays` (row B-560b: the window keeps `from`): each setting is as old
+   *  there as it is here, for the carry is nobody's act: a press made for either of the two and heard after it, late, is the newer word. → {n: what went, as counts, config: the settings it took} · null (the list is HELD unread: ask again) */
   router.carrySaved = (from, to, opts = {}) => {
     let cur; try { cur = readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }
     const r = require('../stated-picks.js').savedInto(cur, String(from || ''), String(to || ''), opts);
-    if (r) writeUserState({ ...cur, ...r.state }, Number.isFinite(opts.at) ? { writer: { page: null, counter: 0, t: opts.at } } : {});
+    const wall = Date.now(), how = Number.isFinite(opts.at) ? { writer: { page: null, counter: 0, t: onList(opts.at, wall, userStateNow()) } } : {};
+    if (r && opts.stays) { const facts = _userStateFacts.draft(), slot = (item, field) => UO.slotOf({ key: 'sessionConfigs', item: String(item), field }, false); how.writers = new Map(Object.keys(r.config).map((f) => [slot(to, f), UO.factAt(facts, slot(from, f)) || { page: null, counter: 0, t: 0 }])); }   // (no act on it is remembered: older than any)
+    if (r) writeUserState({ ...cur, ...r.state }, how);
     return r ? { n: r.n, config: r.config } : { n: null, config: {} };
   };
   /** …ON DISK (r15159: a session's record says its picks landed only then) → a promise: true once what the list owes now is written, false
@@ -1693,7 +1738,9 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   function writeUserFacts(draft, now) {
     const next = { ...readUserState(), [UO.CLOCK_KEY]: now };
     _userStateFacts.sweep(draft, now);
+    const plans = plansAfter(next, next, draft);
     writeUserStateFile(next, draft);   // (the cache and the facts move in its `accepted`)
+    planOver = plans;   // (row B-560b)
   }
 
   let _userStateTurnedAtRead = 0;   // the rename U1's follow (F2): how many old-form folder keys the last whole read turned
@@ -1706,6 +1753,8 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // and the next write persisted it)
     // B-225b: THROUGH THE HOLD — read once at the start; a HELD list answers the refusal by name (store_unread) and nothing else (R2:
     // never the defaults under its name — the release served them and the next write saved them over the person's list)
+    // row B-560b: THE LIST'S CLOCK RUNS WHILE THE LIST IS HELD — its mark is in the file, so it is known at the lift alone; the monotonic time counts from here, else what was pressed in the hold stood before the last word in the file
+    if (!_userStateRead && _userStateMarkMono == null) { try { const m = Number(userStateMono()); if (Number.isFinite(m)) _userStateMarkMono = m; } catch { /* no such clock: the mark alone */ } }
     if (!_userStateRead) { userStateHold.readAtStart(); _userStateRead = true; }
     const parsed = userStateHold.answer();
     const rawText = userStateHold.takeText();
@@ -1790,8 +1839,30 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     return on(pending) || on(landed);
   }
   try { require('../kept-seed.js').reachBy(keptOutOfReach); } catch { }
-  function writeUserState(data, { facts = null, decided = null, writer = null, omits = false, whole = false, maxMoves = Infinity } = {}) {
+  /** row B-560b: A WINDOW WHOSE PROGRAM WENT ON IN ANOTHER CONVERSATION (a /clear in a chat) keeps the id it had, and every road saves under that one → [[the key it holds, the key it runs]…]. One that another window holds has
+   *  its own settings and is not here (a fork that waits for its first message shows its source's id and holds nothing) */
+  function wentPairs() {
+    const live = [...((activeSessions && activeSessions.values()) || [])], own = (s) => s && (s.claudeSessionId || s.backendSessionId), pairs = [];
+    for (const s of live) { const runs = wentOnIn(s), of = s && `${s.backend || 'claude'}:`; if (runs && !live.some((o) => o !== s && own(o) === runs && !liveForkPending(o))) pairs.push([of + own(s), of + runs, !!(s._wentOn && s._wentOn.id === runs && (s._wentOn.asked || s._wentOn.saved))]); }
+    return pairs;
+  }
+  /** …what a write changes for the one it changes for the other too, as the same act and of the same time (the rule: src/stated-picks.js savedAlong). `j` = a page's request as it was judged (UO.judgeRequest): its acts have times of their
+   *  own, and the later one stands, whoever made it; each act that goes along decides the field there as it does here. Without it (an older page's whole key): what is changed, at the time of the write → `data`, or a copy with that in it */
+  function alongside(prev, data, j = null) {
+    if (!data || data.sessionConfigs === prev.sessionConfigs) return data;
+    const pairs = wentPairs(); if (!pairs.length) return data;
+    const slot = (item, field) => UO.slotOf({ key: 'sessionConfigs', item, field }, false), here = (item, field) => !!j && j.writers.has(slot(item, field));
+    const last = (item, fields) => fields.map((f) => { const x = j && UO.factAt(j.facts, slot(item, f)); return x && { ...x, here: here(item, f) }; }).filter(Boolean).sort((x, y) => y.t - x.t || y.counter - x.counter);   // the acts on them, the newest first
+    const mine = (held, changed) => last(held, changed).find((x) => x.here);   // …and the one this request brings
+    const later = !j ? null : (held, runs, changed, all) => { const a = mine(held, changed), b = last(runs, all)[0]; return !!(a && b && (b.t > a.t || (b.t === a.t && b.here && b.counter >= a.counter))); };
+    const before = _userStateFacts.draft(), picked = (held, runs) => { const own = factOn(before, runs, 'account'); return own.all || !(own.t > 0) ? null : !sameAct(own, factOn(before, held, 'account')); };   // whose the running one's account is, by the acts from before this write (what came with the window's has the window's act; a settings file is nobody's pick)
+    const more = require('../stated-picks.js').savedAlong(prev, data, pairs, { later, acted: here, picked }); if (!more) return data;
+    if (j) for (const [held, runs, field, changed] of more.went) { const a = mine(held, changed); if (a) { UO.decideBy(j.facts, slot(runs, field), a); j.decided.add(slot(runs, field)); } }
+    return more.sessionConfigs === data.sessionConfigs ? data : { ...data, sessionConfigs: more.sessionConfigs };
+  }
+  function writeUserState(data, { facts = null, decided = null, writer = null, writers = undefined, omits = false, whole = false, maxMoves = Infinity, along = true } = {}) {
     const prev = _userStateCache || readUserState();
+    if (along && !whole && !facts) data = alongside(prev, data);   // (row B-560b: a page's request brings it with it, the hub's own save of a pick too; an import is nobody's pick in a window)
     // lane sidebar-echo-order («once» is on disk before it is said): the next state and its FACTS are ONE write; a write REFUSED (held,
     // a file that appeared, a full disk at the exclusive create) changes nothing here, and its caller says so. B-0248 (c): the change
     // is the PENDING state once handed to the writer — the next write builds on it (one queue a store) — and the door answers after
@@ -1814,11 +1885,13 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (turned.length) UO.moveFolderFacts(draft, turned);   // (G8: before the diff — the turned keys are no act of «now»)
     // (round 10, MUST 3: `omits` = an old page's whole key — what it lacks is its ignorance; every other writer is an act at its time)
     const seen = {};
-    UO.moveFacts(draft, prevT, after, now, decided || new Set(), writer, undefined, omits, whole ? UO.KEYS : null, maxMoves, seen);   // (an import decides every key whole, at its time)
+    UO.moveFacts(draft, prevT, after, now, decided || new Set(), writer, writers, omits, whole ? UO.KEYS : null, maxMoves, seen);   // (an import decides every key whole, at its time)
     keptDropArchived(seen.moves);   // r11114: the kept seed's drop from the road's own change (asked first whether it is active)
     _userStateFacts.sweep(draft, now);   // a fact older than a week is dropped HERE, at most hourly (no op old enough to need it is applied)
+    const plans = whole ? new Map() : plansAfter(prev, next, draft);   // (an import is nobody's pick in a window: a «plan» it brings is the conversation's own)
     writeUserStateFile(next, draft);   // a refusal by name throws here, nothing moved; else the cache (THE PENDING STATE) and the facts
     // move in its `accepted` — and every page is told the state, and the write hook runs, at the LANDING (userStateLanded)
+    planOver = plans;   // (row B-560b)
   }
 
   // round 9: THE HUB'S CLOCK MARK IS TAKEN AT BOOT — the state (and its mark) read and the clock taken once, before the routes serve
@@ -1900,7 +1973,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const now = userStateNow();
     // round 7: THE LATER ACT WINS — each op judged against its slot's fact by the act's age (UO.judgeRequest)
     const j = UO.judgeRequest(_userStateFacts.draft(), r.page, r.list, cur, now);
-    const next = j.ops.length ? handsKept(cur, UO.applyOps(cur, j.ops), personAsks(req)) : cur;
+    const next = j.ops.length ? alongside(cur, handsKept(cur, UO.applyOps(cur, j.ops), personAsks(req)), j) : cur;   // (row B-560b: …and what it changes in a window whose program went on in another conversation)
     // the state and its facts ONE write, answered after it — a write that fails moves neither, and is said by name
     const lastB = r.list[r.list.length - 1];
     const last = lastB ? { page: r.page, counter: lastB.seq, t: Math.floor(Math.min(now - lastB.age, now)) } : null;   // (round 8: the act's time)

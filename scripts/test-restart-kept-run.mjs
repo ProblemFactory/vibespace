@@ -45,11 +45,13 @@ function hubOn(F, { creatorMod, opened = false, BRm = BR, over = {}, records = {
   return { F, active, metas, asked, api, H, door };
 }
 const keyOf = (cid) => 'claude:' + cid;
+/** A scene's own setting-up, waited for as long as a full machine may take (an end looks its processes over on timers, and at load 65 one took more than the six seconds of `until`); else it says what was not there */
+const formed = async (facts) => { const t0 = Date.now(); if (!(await until(() => Object.values(facts()).every(Boolean), 30000))) throw new Error(`the scene does not form in ${Date.now() - t0} ms: ${J(facts())}`); };
 /** a person's Terminate (or a restart's own end) of a run, and its kept record on disk */
 const endOf = async (hub, x) => {
   fs.writeFileSync(path.join(hub.F.buf, x.id + '.json'), J({ mode: 'chat', goal: null }));   // its wrapper's own file: no goal is stated
   await quiet(() => hub.door.send({ type: 'kill', sessionId: x.id }));
-  if (!(await until(() => !hub.active.has(x.id) && fs.existsSync(fileOf(hub, x))))) throw new Error('the scene does not form: the run did not end, or its end kept no record');
+  await formed(() => ({ ended: !hub.active.has(x.id), record: fs.existsSync(fileOf(hub, x)) }));
 };
 const fileOf = (hub, x) => path.join(hub.F.meta, x.session.sockName + '.json.stopped');
 const start = async (hub, o = {}, cid = CID()) => { const x = await hub.H.create(frameOf(cid, o)); if (!x.session) throw new Error('the scene does not form: ' + x.errs.join(' | ')); return { ...x, cid }; };
@@ -60,8 +62,7 @@ async function restarted(hub, x, next, { cfg = {}, args = '', lists = [] } = {})
   if (args) P.app._getBackendSessionDefaults = () => ({ ...DEFAULTS, extraArgs: args });
   if (lists.length) P.app.sidebar._getSessionTasks = () => lists.map((g) => ({ id: g }));   // the groups the page's list has it in
   await DOORS['a restart in place'].press(P, x, x.cid);
-  if (!(await until(() => P.creates.length > 0 && !hub.active.has(x.id)))) throw new Error('the scene does not form: no restart was asked');
-  const landed = hub === next || (await until(() => fs.existsSync(fileOf(hub, x)))); if (!landed) throw new Error('the scene does not form: its end kept no record');
+  await formed(() => ({ asked: P.creates.length > 0, ended: !hub.active.has(x.id), record: hub === next || fs.existsSync(fileOf(hub, x)) }));
   return { frame: P.creates[0], go: async (h = typeof next === 'function' ? next() : next) => { const y = await h.H.create(P.creates[0]); return { ...y, cid: x.cid, out: startOf(y), args: (y.sp && y.sp.args) || [], line: lastLine() }; } };
 }
 const over = async (x, hub, next, o) => (await restarted(hub, x, next, o)).go();

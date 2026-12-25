@@ -27,6 +27,8 @@ export const STORES = [
   ['src/server/channel-touches.js', 'timers pendingBc', 'begun-again', 'the one write and the one broadcast on their way', 'by hand'],
   ['src/server/compaction-watch.js', 'waiters', 'chat', 'who waits for a pressed compaction to end'],
   ['src/server/conversation-ops.js', 'LEFT_FOLLOWED BEGUN_ASKS', 'begun-again', "whose start began it, and whose marks were carried on: both compare the conversation's name"],
+  ['src/server/conversation-ops.js', 'unkept', 'window', 'the «landed» its record is owed for the picks of its start, themselves the window\'s (`_picks`)', 'by hand'],
+  ['src/server/conversation-ops.js', 'toMove', 'begun-again', "where its note of what was saved goes once the list is on disk: it compares the conversation's id", 'by hand'],
   ['src/server/dial-holds.js', 'ranOn called owedNow spared taken leftOver unjudged', 'window', "a paired machine's program, by the window that holds it"],
   ['src/server/dial-holds.js', 'asking', 'window', 'its end, asked for by a Terminate and not settled yet'],
   ['src/server/dial-holds.js', 'onWay going', 'window', 'its owed end on its way to the disk and off it', 'by hand'],

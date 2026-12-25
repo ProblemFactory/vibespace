@@ -987,6 +987,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           if (idTaken || wentOnIn(session) !== ranOn) {   // …or (row B-8c35) its program went on in another conversation (a /clear, say): the list tells it now
             broadcastActiveSessions();
           }
+          if (session._cliSaidId && (session._wentOn || session._cliSaidId !== session.backendSessionId) && !recordIsLate?.(session, msg)) { try { require('../conversation-ops.js').savedWentOn(session); } catch { } }   // row B-560b: a /clear: the new conversation runs as the one before it was saved to
           // B-9a2e part 2: an id report — the line names the id this session writes into (adopted just above, or the same): the
           // sends made before the first one follow it (a vetoed different id reports nothing)
           if (typeof msg.session_id === 'string' && msg.session_id && msg.session_id === session.backendSessionId) require('../sent-record.js').adoptFor(session);

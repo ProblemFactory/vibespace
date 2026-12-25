@@ -313,7 +313,7 @@ say('— ⑤ ONCE, INTO EMPTY FIELDS; a store that cannot be read keeps it owed'
   const l1 = await late(), l2 = await late({}, () => { throw new Error('no space left'); }), l3 = await late({}, undefined, (w, c) => { w.R.savePicks([{ key: c.key, config: { permission: 'bypassPermissions' }, over: ['permission'] }]); });
   ok([l1, l2].every((x) => same(x.mid, PICK) && x.owed.model === 'haiku' && same(x.saved, { ...PICK, model: 'haiku', permission: 'acceptEdits' }) && same(x.last, { saved: true })), 'a model pressed and a plan left while the store takes nothing: owed in the record, then saved over the picks before', { l1, l2 });
   ok(l3.saved.permission === 'bypassPermissions' && l3.saved.model === 'haiku', '…a plan left replaces a saved «plan» alone: another mode saved in between stands', l3.saved);
-  const lr = await late({ ops: M.load(OPS_REL, anchored(read(OPS_REL), '    if (n === null) { keepPicks(s, PICKS.lateChange(config, { leaving })); return false; }', '    if (n === null) return false;', 'a change the store refused is dropped'), 'late-dropped') });
+  const lr = await late({ ops: M.load(OPS_REL, anchored(read(OPS_REL), '    if (n === null) { keepPicks(s, PICKS.lateChange(config, late)); return false; }', '    if (n === null) return false;', 'a change the store refused is dropped'), 'late-dropped') });
   ok(lr.saved.model === PICK.model, 'RED, a change the store could not take is dropped: the pick before it comes back', lr.saved);
   // r15210: WHAT IS OWED IS SETTLED IN THE LIFT'S OWN TURN — a save the person makes after the lift is the later act, and stands
   let lifts = 0; const lifted = async (o = {}) => { const dir = scratchDir(`spicks-lift-${++lifts}`), F = path.join(dir, 'user-state.json'), cid = CID(), key = 'claude:' + cid; fs.mkdirSync(F);
@@ -325,7 +325,7 @@ say('— ⑤ ONCE, INTO EMPTY FIELDS; a store that cannot be read keeps it owed'
     await quiet(async () => { w.put({ sessionConfigs: { [key]: { model: 'sonnet' } } }); await tick(5); w.notify(); w.notify(); }); return `${owed} ${first} ${at()}`; };
   const f1 = await lifted(), f2 = await lifted({ lift: false });
   ok(f1 === 'haiku haiku sonnet', 'a model pressed while the list was held unread lands as the list is read, before anything else is saved; the model saved after that stands', f1);
-  ok(f2 === 'haiku opus haiku', 'RED, a lift that settles nothing: at the next notify the older press goes over the later save', f2);
+  ok(f2 === 'haiku opus sonnet', 'RED, a lift that settles nothing: the list is read without the model that was pressed, and the one saved later stands at the next notify too (row B-560b: an older press does not go over it)', f2);
   // r15210: A CONVERSATION WHOSE OWN RECORD THE HUB COULD NOT READ YET: nothing of it lands and its record is not written, until that record is read
   const unread = async (o = {}) => { const w = world(o), cid = CID(), key = 'claude:' + cid, s = w.live('unread-1', 'claude', { claudeSessionId: cid, backendSessionId: cid, _metaUnread: { sock: 'cw-1' }, _effort: 'high', _picks: { model: 'opus', over: ['model'] } });
     await quiet(async () => { w.R.savePicks([{ key, config: { model: 'sonnet' } }]); w.notify(); w.ops.handPick(s, { effort: 'high' }); await tick(0); }); const mid = `${w.saved(key).model} ${w.kept.length}`;

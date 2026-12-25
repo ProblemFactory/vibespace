@@ -1,5 +1,5 @@
 // stated-picks-world.mjs — THE ONE WORLD of test-stated-picks's two suites (the ten-second rule of a fast row, 主开发 r14146 / r16791 S4 /
-// r16813; lane lg-providers, 2026-12-23): test-stated-picks (①–⑧, ⑩) and test-stated-picks-whose (⑨) import it (test-saved-follows too, row B-ea64). Every line below is
+// r16813; lane lg-providers, 2026-12-23): test-stated-picks (①–⑧, ⑩) and test-stated-picks-whose (⑨) import it (test-saved-follows too, row B-ea64; test-cleared-picks, row B-560b). Every line below is
 // test-stated-picks's own setup, moved word for word: the real page's create and resume, the real create, ws handler, parser,
 // conversation-ops and hub reopen, the real persistence router over a scratch folder, and the instance's defaults, none of them a pick.
 // The rig under it is scripts/live-run-world.mjs. Each suite builds its own scratch folders and copies at its load, in its own process.
@@ -39,15 +39,16 @@ export const PREL = 'src/routes/persistence.js';
 const landing = () => { const put = (f, o) => { const b = o.produce(), parts = Array.isArray(b) ? b : [b]; fs.writeFileSync(f + '.t', parts.map((x) => (Buffer.isBuffer(x) ? x : Buffer.from(String(x)))).reduce((a, x) => Buffer.concat([a, x]), Buffer.alloc(0))); fs.renameSync(f + '.t', f); if (o.onWritten) o.onWritten(true, null); };
   return { dirty: put, durable(f, o) { if (o && typeof o.produce === 'function') put(f, o); if (o && typeof o.answer === 'function') o.answer(true); return Promise.resolve(true); }, flush: () => Promise.resolve(true), flushSync() { }, stop() { } }; };
 export const LIFT = (read('src/server/mounts-plugins-wiring.js').match(/^if \(typeof persistenceRouter\.onUserStateLift === 'function'\).*$/m) || [''])[0];   // the hub's own line, run as written: what is settled as the held list lifts
-export function store(dir = scratchDir('spicks-state')) {
+/** `active` = the hub's one map of live windows, `changed` = a changed copy of the router, made for this one store */
+export function store(dir = scratchDir('spicks-state'), active = new Map(), changed = null) {
   delete require.cache[require.resolve(path.join(REPO, PREL))];
-  const P = require(path.join(REPO, PREL));
-  P.setup({ writer: landing(), dataDir: dir, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
+  const P = changed || require(path.join(REPO, PREL));
+  P.setup({ writer: landing(), dataDir: dir, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: active, auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
   return P.router;
 }
-/** ONE HUB: the create, the ws door, the parser and the store over one map. `w.extraArgs` = the instance's «Default extra args», as the page and the hub's own reopen send them (none unless a suite sets it). `over` = a changed copy of one of them, `accounts` a stand-in's, `held` = the settings' readers while they cannot be read */
-export function world({ create, handler, parser, ops = OPS, reopen, rule = null, accounts = null, save = null, page: pageOf = install, dir, lift = true, held = null } = {}) {
-  const active = new Map(), R = store(dir), notices = [], kept = [];
+/** ONE HUB: the create, the ws door, the parser and the store over one map. `w.extraArgs` = the instance's «Default extra args», as the page and the hub's own reopen send them (none unless a suite sets it). `over` = a changed copy of one of them, `accounts` a stand-in's, `held` = the settings' readers while they cannot be read, `persistence` a copy of the store's router, `late` = is this record from before the hub was there */
+export function world({ create, handler, parser, ops = OPS, reopen, rule = null, accounts = null, save = null, page: pageOf = install, dir, lift = true, held = null, persistence = null, late = null } = {}) {
+  const active = new Map(), R = store(dir, active, persistence), notices = [], kept = [];
   const settings = { harnessDeclares: (b, k) => ['defaultModel', 'defaultEffort'].includes(k), harnessSetting: (b, k) => ({ defaultModel: INST.model, defaultEffort: INST.effort })[k] };
   const H = creator(active, create, { ...(held || settings), serverNotice: (...a) => { notices.push(a); return 1; }, ...(accounts ? { accounts } : {}) });
   const door = wsDoor(active, handler);
@@ -63,7 +64,7 @@ export function world({ create, handler, parser, ops = OPS, reopen, rule = null,
   w.nameOf = (key) => (w.state().customNames || {})[key] || null;
   const stub = () => { };
   const CL = (parser || require(path.join(REPO, CL_REL))).create({ activeSessions: active, CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_response']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: '/nonexistent', checkClaudeGoalStatus: stub,
-    noteModelSeen: stub, sbSeenFirst: () => true, hosts: null, usageHistory: null, engine: new Proxy({ _vsuPending: new Map(), modelsMatch: () => false, resolveUsageKey: () => '__g__', usageEstimator: { noteLive: stub } }, { get: (t, k) => (k in t ? t[k] : typeof k === 'string' ? stub : undefined) }) });
+    noteModelSeen: stub, sbSeenFirst: () => true, hosts: null, usageHistory: null, engine: new Proxy({ _vsuPending: new Map(), modelsMatch: () => false, resolveUsageKey: () => '__g__', usageEstimator: { noteLive: stub }, ...(late ? { recordIsLate: late } : {}) }, { get: (t, k) => (k in t ? t[k] : typeof k === 'string' ? stub : undefined) }) });
   /** the CLI's side of a run: its records go through the real parser; what the hub writes to it is kept */
   w.cli = (run) => {
     const wrote = [], pty = { data: null, onData(cb) { pty.data = cb; }, onExit: stub, write: (t) => { wrote.push(String(t)); }, kill: stub, resize: stub, pid: noProcessPid(8) };

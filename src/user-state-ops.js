@@ -809,6 +809,9 @@ function judgeRequest(facts, page, list, state, now) {
   }
   return { verdicts, ops, writers, decided, facts };
 }
+/** AN ACT THAT DECIDES ANOTHER SLOT TOO (row B-560b: what is changed in a window whose program went on in another conversation, src/routes/persistence.js alongside): that slot's fact as the act leaves its own, by its page and of its time, also
+ *  where the value was already so, and with what it went over remembered. A write that follows takes the slot as decided */
+function decideBy(facts, slot, act) { const old = factAt(facts, slot) || null; facts.set(slot, { t: act.t, page: act.page, counter: act.counter, digest: act.digest || null, prev: old ? addPrev(old.prev, old.page, old.counter, act.page, old.digest) : [] }); }
 /** the facts after a write (the ONE place every writer moves them): every slot whose value changed from `before` to `after` and no
  *  op of this write already decided (`decided`) gets {t: the act's time (`writers` / `fallback` carry it; now for a whole-key
  *  writer), `fallback` (the request's page and last act — a group made by a member added; null for a whole-key writer: an old
@@ -1273,4 +1276,4 @@ function rekeyFolderFacts(facts, pairs) {
   return out || facts;
 }
 
-module.exports = { lifeStart, pastLife, KEYS, SET_KEYS, HOST_LABEL_RE, bareFolder, hasHostLabel, folderKeyOf, folderGroupOf, recentFolderOf, folderSetKey, legacyFolderKey, turnFoldKeys, rekeyFolderFacts, folderTurnsOf, moveFolderFacts, VALUE_KEYS, MEMBER_KEYS, FIELD_KEYS, REV_KEY, EPOCH_KEY, FACTS_KEY, CLOCK_KEY, MAX_VALUE_DEPTH, SERVER_KEYS, WIRE_KEYS, MAX_OPS_PER_BATCH, MAX_OPS_PER_REQUEST, FACT_MAX, MAX_VALUE_CHARS, ITEM_MAX, SLOT_MAX, MAX_GROUP_MEMBERS, MAX_WHOLE_MOVES, MAX_REQUEST_VALUE_CHARS, digestOf, tombSlotOf, MAX_BODY_BYTES, MAX_BATCH_BYTES, MAX_ACT_AGE_MS, PREV_MAX, SEND_TIMEOUT_MS, RETRY_MS, PROBES_MAX, NOT_TAKEN_WAIT_MS, IN_FLIGHT_MAX, kindOf, revOf, epochOf, utf8Length, viewOf, personKeys, opProblem, parseBatch, diffOps, applyOps, changedKeys, slotOf, keySlotOf, factOut, factIn, factStore, parseRequest, judgeOp, judgeRequest, moveFacts, keySetSlotOf, factAt, slotLanes, lanes, laneOf, createSync };
+module.exports = { lifeStart, pastLife, KEYS, SET_KEYS, HOST_LABEL_RE, bareFolder, hasHostLabel, folderKeyOf, folderGroupOf, recentFolderOf, folderSetKey, legacyFolderKey, turnFoldKeys, rekeyFolderFacts, folderTurnsOf, moveFolderFacts, VALUE_KEYS, MEMBER_KEYS, FIELD_KEYS, REV_KEY, EPOCH_KEY, FACTS_KEY, CLOCK_KEY, MAX_VALUE_DEPTH, SERVER_KEYS, WIRE_KEYS, MAX_OPS_PER_BATCH, MAX_OPS_PER_REQUEST, FACT_MAX, MAX_VALUE_CHARS, ITEM_MAX, SLOT_MAX, MAX_GROUP_MEMBERS, MAX_WHOLE_MOVES, MAX_REQUEST_VALUE_CHARS, digestOf, tombSlotOf, MAX_BODY_BYTES, MAX_BATCH_BYTES, MAX_ACT_AGE_MS, PREV_MAX, SEND_TIMEOUT_MS, RETRY_MS, PROBES_MAX, NOT_TAKEN_WAIT_MS, IN_FLIGHT_MAX, kindOf, revOf, epochOf, utf8Length, viewOf, personKeys, opProblem, parseBatch, diffOps, applyOps, changedKeys, slotOf, keySlotOf, factOut, factIn, factStore, parseRequest, judgeOp, judgeRequest, decideBy, moveFacts, keySetSlotOf, factAt, slotLanes, lanes, laneOf, createSync };

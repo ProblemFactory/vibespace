@@ -423,6 +423,7 @@ function sessionFromMeta(meta, transportFacts) {
     _effort: meta.effort || null,
     _modelOrigin: meta.modelOrigin || null, _effortOrigin: meta.effortOrigin || null, // B-6b6d: the spawn's model/effort ORIGIN survives a restart (else the panel's honest row degrades to a guess)
     _savedAtStart: meta.savedAtStart && typeof meta.savedAtStart === 'object' ? meta.savedAtStart : null, // 主开发 r15096: what was saved with the conversation as this run began (its restart compares; a record from before: not known)
+    _wentOn: meta.wentOn && typeof meta.wentOn.id === 'string' && meta.wentOn.id ? { id: meta.wentOn.id, saved: meta.wentOn.saved === true } : null, // row B-560b: the conversation its program went on in (a /clear), and did the settings go along
     _startedByKey: typeof meta.startedByKey === 'boolean' ? meta.startedByKey : null, // 主开发 r16359: did an automation key start this run (a record from before: not known)
     _valuesNotKnown: meta.valuesNotKnown || false, // B-fb3d, B-a69b: this window went back into a program that ran already: what it runs with is not known, but whose account it is may be (src/resume-continuity.js)
     _argsLeftOut: meta.argsLeftOut === true || null, // row B-4492: was it started without the instance's arguments that name a permission mode (its restart is too)
@@ -1656,12 +1657,12 @@ function sessionWordOf(id) {
   }
   return { of, is: 'none' };
 }
-/** row B-0848: DOES A KEPT RECORD NAME CONVERSATION `x`, as its own, as one its window let go or as one it may have run → true | false | null: they are not whole in memory yet (the ask
+/** row B-0848: DOES A KEPT RECORD NAME CONVERSATION `x`, as its own, as one its window let go, as one it may have run or as the one a chat went on in (`wentOn`, row B-560b) → true | false | null: they are not whole in memory yet (the ask
  *  starts the load). MEMORY ALONE, for a look at a terminal's program; a single record that could not be read says nothing here: a conversation that began a moment ago is told by the head of its own file */
 function keptHolds(x) {
   for (const e of keptStopped.values()) {
     const m = (e && e.meta) || {}, n = m.nobody || {};
-    if ([e && e.id, m.claudeSessionId, m.backendSessionId, m.begunId, n.was, n.named, ...(Array.isArray(m.letGoThreads) ? m.letGoThreads : [])].includes(x)) return true;
+    if ([e && e.id, m.claudeSessionId, m.backendSessionId, m.begunId, m.wentOn && m.wentOn.id, n.was, n.named, ...(Array.isArray(m.letGoThreads) ? m.letGoThreads : [])].includes(x)) return true;
   }
   if (!keptWhole) { loadKept(); return null; }
   return false;
