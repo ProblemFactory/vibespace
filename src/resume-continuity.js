@@ -170,6 +170,7 @@ function continuityLogLine(backend, resumeId, picks) {
 // The model keeps its own ladder above (the door names it, the saved pick, the conversation's own).
 const { isThirdPartyAccount } = require('./provider-ids.js');
 const { startCarried } = require('./task-membership.js');   // PURE: what a start still owes its Task Groups goes on with a restart (row B-16eb)
+const { endsHere } = require('./start-ticks.js');   // PURE: …and what was ticked for its window (row B-604a)
 const RESTART_STATES = Object.freeze(['permission', 'effort', 'account']);
 const NONE_SAVED = Object.freeze({ id: '', permission: '', effort: '', account: '' });
 
@@ -224,6 +225,7 @@ function runValuesOf(s) {
   // …and `saysMode`, the mode that program has named of itself since: heard for one question alone, whether the instance's arguments lay a wider one over it (row B-4492, restartCarry `argsLeft`)
   // …and `argsLeft`, this hub's own word of that program: it was started from here without those of them that name a mode (a held terminal: src/server/dial-holds.js find; a chat's run: src/server/conversation-ops.js runPays)
   if (s._valuesNotKnown) { const on = word(s._accountId) || (s._valuesNotKnown === 'own-login' ? 'subscription' : null), says = word(s._permissionMode), left = s._argsLeftOut === true; return on || says || left ? { backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)), accountId: on, accountOnly: true, ...(says ? { saysMode: says } : {}), ...(left ? { argsLeft: true } : {}) } : null; }
+  const ticksHere = endsHere(s, s.claudeSessionId || s.backendSessionId);
   return {
     backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)),
     permission: word(s._permissionMode), effort: word(s._effort), effortOrigin: word(s._effortOrigin),
@@ -235,6 +237,7 @@ function runValuesOf(s) {
     ...ranOnModel(s),   // row B-a2bc
     opened: s._openedMode && typeof s._openedMode === 'object' ? s._openedMode : null,   // what its conversation was OPENED with (src/resume-line.js openedAs); null = not known
     owes: startCarried(s),   // row B-16eb: what its start still owes its Task Groups, or its conversation of what was ticked for it (row B-604a), with that start's own times; null = nothing
+    ...(ticksHere ? { ticksHere } : {}),   // row B-604a: …and what was ticked for its window: a restart is that window, whichever number it has
   };
 }
 
@@ -259,14 +262,14 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
   if (!('permissionMode' in meta)) return no('its record does not say what it ran with');   // (an older one, or of a run whose own record could not be read)
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
     _accountId: meta.accountId, _billingHow: meta.billingHow, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _argsLeftOut: meta.argsLeftOut, _openedMode: meta.openedMode, _spawnModel: meta.spawnModel, _pickedModel: meta.pickedModel, _modelLeft: meta.modelLeft, _heldPoolMember: meta.heldPoolMember,
-    mode: meta.mode, host: meta.host, createdAt: meta.createdAt, _birthBind: meta.startOwes, _ticked: meta.ticked, _begunNot: meta.begunNot, _begunId: meta.begunId, _openedThere: meta.openedThere, _letGoAt: meta.letGoAt, _initialGroupId: meta.taskId, _initialGroupIds: meta.taskIds }) };
+    mode: meta.mode, host: meta.host, createdAt: meta.createdAt, _birthBind: meta.startOwes, _ticked: meta.ticked, _ticksHere: meta.ticksHere, _nextWaits: meta.nextWaits === true, _begunNot: meta.begunNot, _begunId: meta.begunId, _openedThere: meta.openedThere, _letGoAt: meta.letGoAt, _initialGroupId: meta.taskId, _initialGroupIds: meta.taskIds }) };
 }
 /** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record; of a run that went back
  *  into a running program, that word alone (B-fb3d), and that program's own of its arguments where this hub has it: with none, a restart after this hub's own would find nothing paid and take this hub's default */
 function keptRunFacts(s) {
   if (s && s._valuesNotKnown && !s._metaUnread) return { valuesNotKnown: s._valuesNotKnown, ...(s._argsLeftOut === true ? { argsLeftOut: true } : {}) };
   const v = runValuesOf(s); if (!v) return {};
-  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.argsLeft ? { argsLeftOut: true } : {}), ...(v.billingHow === null ? {} : { billingHow: v.billingHow }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId, ...(v.owes.ticked ? { ticked: v.owes.ticked } : {}) } : {}) };
+  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.argsLeft ? { argsLeftOut: true } : {}), ...(v.billingHow === null ? {} : { billingHow: v.billingHow }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId, ...(v.owes.ticked ? { ticked: v.owes.ticked } : {}) } : {}), ...(v.ticksHere ? { ticksHere: v.ticksHere } : {}) };
 }
 
 /** Has nobody read which permission mode such a window's run is in? Neither that run's own word (its init, a pick it confirmed) stands on the record nor a start's: the page

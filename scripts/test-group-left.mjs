@@ -567,7 +567,7 @@ async function early(tag, OPS) {
 const bootSrc = text('src/server/boot-restore.js'), piece = (from, to) => { const i = bootSrc.indexOf(from), j = i < 0 ? -1 : bootSrc.indexOf(to, i); if (j < 0) throw new Error('boot-restore has no ' + from); return bootSrc.slice(i, j + to.length); };
 const letGoOver = (active, records) => new Function('activeSessions', 'birthBindOwed', 'begunNotOf', 'spawnOf', 'patchSessionMeta', 'recaptureIds', 'require', 'console',
   `${piece('const LET_GO_KEPT', ';')}\n${piece('const letGoPatchOf = ', '});')}\n${piece('function letGoThreadsOf(', '\n}\n')}\n${piece('function letGoThread(id, s, program) {', '\n}\n')}\nreturn letGoThread;`)(
-  active, PURE.birthBindOwed, require('../src/claude-lock-capture.js').begunNotOf, () => ({ threadBaseline: () => null }), (sock, patch) => { records.push({ sock, patch }); return Promise.resolve(true); }, () => { }, () => ({ letGo() { } }), { log() { } });
+  active, PURE.birthBindOwed, require('../src/claude-lock-capture.js').begunNotOf, () => ({ threadBaseline: () => null }), (sock, patch) => { records.push({ sock, patch }); return Promise.resolve(true); }, () => { }, () => ({ letGo() { }, ticksLeft() { }, ticksKept: () => null }), { log() { } });
 /** the time of it, as the session's record is written (src/server/session-stdout.js) and as the next start of VibeSpace reads it: their own words */
 const written = new Function('s', `return ${/\bletGoAt: ([^,\n]+),/.exec(text('src/server/session-stdout.js'))[1]};`), readBack = new Function('meta', `return ${/_letGoAt: ([^\n]*?), \/\//.exec(bootSrc)[1]};`);
 const NEW_PROGRAM = { cmd: 'a-stand-in', args: ['resume'] }, NEXT_LEGS = {

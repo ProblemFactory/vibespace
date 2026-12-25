@@ -4164,10 +4164,12 @@ function create(engineCtx) {
   }
   /** GRANT ACCESS — the first operation: a grain's whole ACCESS list. */
   /** row B-604a: ONE CONVERSATION'S OWN ROW AMONG AN ACCOUNT'S, as its start ticked it (src/server/start-ticks.js), read here and written in this very turn: what the list holds of anybody else stands as it is, and nobody's list
-   *  from before comes back with it. One that a person left out of that account stays left out, but where a person gives it now (`over`) → { ok, already? } | a refusal by its code. `accountGiven`: does it stand there */
+   *  from before comes back with it. One that a person left out of that account stays left out, but where a person gives it now (`over`) → { ok, already? } | a refusal by its code. `accountStands` → { given, left }: does it stand there, and did a person leave this one out; null: the grants, or that account's own row, cannot be read now (no row is read then, which is no word that somebody took it back) */
   const ownRowOf = (adapterId, cid) => { const site = grainSite(adapterId, { kind: 'account' }); if (!site.ok) return site; const rd = readGrainHolder(adapterId, 'account', site.holder), of = (p) => !!p && p.kind === 'agent' && String(p.id) === String(cid); return { ok: true, access: rd ? rd.access : [], given: !!rd && rd.access.some((r) => of(r.principal)), left: !!rd && (rd.except || []).some((e) => of(e) || (e && e.kind === 'conversation' && String(e.key) === String(cid))) }; };
-  const accountGiven = (adapterId, cid) => ownRowOf(adapterId, cid).given === true;
+  const accessUnread = (adapterId) => { if (CG.unread()) return true; const r = CG.rowOf(CG.DOORS.reach, CG.RES.account(adapterId)); return !!(r.unreadable || r.unknown); };
+  const accountStands = (adapterId, cid) => { if (accessUnread(adapterId)) return null; const at = ownRowOf(adapterId, cid); return { given: at.given === true, left: at.left === true }; };
   async function giveAccount(adapterId, cid, { by = 'user', over = false } = {}) {
+    if (accessUnread(adapterId)) return { ok: false, code: 'store_unreadable', error: 'who may use that account cannot be read now; nothing was written' };
     const at = ownRowOf(adapterId, cid); if (!at.ok) return at;
     if (at.given) return { ok: true, already: true };
     if (at.left && !over) return { ok: false, code: 'left_out', error: 'a person left this conversation out of that account' };
@@ -4640,7 +4642,7 @@ function create(engineCtx) {
     statsView, wakeLatencyFor, accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, accountFactsOf, fanTargets,
     wakeEffOf, storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherViews, roomReader, goneHere, goneNow, goneAt, rulesOver, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf,
     convFor, stillSees, effectiveForAccount, accountScopeGrants, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest,
-    directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, giveAccount, accountGiven, setWatchers,
+    directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, giveAccount, accountStands, setWatchers,
     removePattern, setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
     previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, groupDeleted, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
   };

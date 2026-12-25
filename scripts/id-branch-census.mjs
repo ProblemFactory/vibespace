@@ -82,6 +82,7 @@ export const EXEMPT = [
   // lane harness-add-census (2026-10-20): the family's id list is itself a FENCE scripts/harness-fences.mjs derives — antigravity joined it, and the two client
   // tables its rows had never counted are declared here (the ratchet's baseline fell to 0 for both: `--lower`)
   { family: 'harness', file: 'src/lib/app.js', table: /^const BACKEND_SESSION_OPTIONS\s*=/m, reason: 'the per-harness session options (models / effort) the New Session dialog offers — one declared row per chat harness' },
+  { family: 'harness', file: 'src/start-ticks.js', table: /^const BRINGS_BACK\s*=/m, reason: 'row B-604a: the words that bring an older conversation back, for the New Session form alone, one row per program that has such words; the start asks the adapter itself, and test-start-ticks holds this table to every registered adapter\'s own answer' },
   { family: 'harness', file: 'src/lib/permission-mode-labels.js', reason: 'the permission-mode WORDS per harness (the values a CLI takes, in plain words) — each harness\'s vocabulary is declared here, not branched on' },
 ];
 

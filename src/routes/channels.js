@@ -660,6 +660,7 @@ router.put('/api/channels/adapters/:id/access', async (req, res) => {
     if (list === undefined) return bad(res, 400, 'access is required (a list of {principal, authority}; [] removes everyone)', { code: 'bad-request' });
     if (grantsSend(list) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
     if (wakeRefused(req, res, { ...accountGrain(req), proposed: { access: list, leaves: leavesOf(req), ...exceptOf(req.body) } })) return;   // r8: the write's whole new list — a row whose reach it cannot change is not held by it
+    const old = await require('../server/conversation-ops.js').oldPageGives('channel', req.params.id, (Array.isArray(list) ? list : []).map((x) => String((x && x.principal && x.principal.id) || ''))); if (old) return bad(res, 409, old.why, { code: old.code });   // row B-604a: a page from before that change writes its form's ticks by itself
     scopeAnswer(res, await engine().setAccess(req.params.id, { kind: 'account' }, list, { base: baseOf(req.body), ...exceptOf(req.body) }));
   } catch (e) { fail(res, e); }
 });

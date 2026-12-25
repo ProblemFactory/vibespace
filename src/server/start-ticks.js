@@ -8,25 +8,28 @@
  *  · EACH STORE KEEPS ITS OWN LAW (`storesOver`, below): it adds ONE grant, to that conversation, and touches no other row.
  *  · WHAT IS NOT GIVEN IS OFFERED WITH THE CONVERSATION (`offered` in its settings, by their one writer): it outlives the window, and reaches every open page by itself. The record lets go of it once that is on disk.
  *  · A PERSON'S ACT ENDS THE DEBT: given by hand, taken back, or let go (`touched`, `act`).
+ *  · WHAT WAS TICKED IS THE WINDOW'S (`_ticksHere`): each conversation its program begins there is owed it anew (`owesNext`), and has it at its first prompt, as long as every one that had it by the tick has it still.
+ *    One taken back from any of them leaves the window for good. Those are asked before each giving, so an act nobody here heard of (while the window was closed, or no hub ran) counts too.
  *  · EVERY OPEN PAGE HEARS OF A CHANGE (`tell`) and asks again: what is shown is read from here, never carried by that message.
  *
- * create({...}) → { nameOf, settle, ended, wentOn, goesOn, touched, shown, act }
+ * create({...}) → { nameOf, settle, ended, wentOn, owesNext, unspoken, kept, goesOn, touched, shown, act, oldForm, refuses }
  */
 const T = require('../start-ticks.js');
 const { begunWord, addressableId } = require('../claude-lock-capture.js');
 const errWord = (e) => (e && e.code) || 'an error';
 const OPEN_FAMILY = /^(store-blocked|store_unread|store_unreadable|automation_unread)$/;   // a list that is held unread: neither a no nor a failed write
 
-/** THE THREE STORES, each { nameOf(id), has(row, at) → true | false | null (cannot be read now), give(row, at) → { ok } | { ok: false, code, error, gone? | refused? | held? } }; `at` = { cid, key, by, over } */
+/** THE THREE STORES, each { nameOf(id), has(row, at) → true | false | null (cannot be read now), left?(row, at) → did a person leave that one out of it, beside what it has, give(row, at) → { ok } | { ok: false, code, error, gone? | refused? | held? } }; `at` = { cid, key, by, over } */
 function storesOver({ automation = () => null, channels = () => null, savePicks = () => null, configOf = () => null } = {}) {
   const no = (r, extra) => ({ ok: false, code: (r && r.code) || 'failed', error: (r && r.error) || '', ...extra });
   const LEFT = Object.freeze({ code: 'left_out', error: 'a person left this conversation out of it' });
-  /** …of one channel account. A list of the grants that is held unread refuses its doors by throwing */
-  const isGiven = (id, cid) => { const c = channels(); try { return c ? c.accountGiven(id, cid) : null; } catch (e) { if (errWord(e) === 'store-blocked') return null; throw e; } };
+  /** …of one channel account → null: not to be told now. A list of the grants that is held unread refuses its doors by throwing */
+  const stands = (id, cid) => { const c = channels(); try { return (c && c.accountStands(id, cid)) || null; } catch (e) { if (errWord(e) === 'store-blocked') return null; throw e; } };
   return {
     channel: {
       nameOf: (id) => { const a = (channels().accountsBrief() || []).find((x) => x.id === id); return a ? a.label : ''; },
-      has: (row, { cid }) => isGiven(row.id, cid),
+      has: (row, { cid }) => { const is = stands(row.id, cid); return is ? is.given : null; },
+      left: (row, { cid }) => { const is = stands(row.id, cid); return is ? is.left : null; },
       give: async (row, { cid, by, over = false }) => {
         const c = channels(); if (!c) return no({ code: 'store-blocked' }, { held: true });
         let r; try { r = await c.giveAccount(row.id, cid, { by, over }); } catch (e) { if (errWord(e) !== 'store-blocked') throw e; r = { code: 'store-blocked' }; }
@@ -37,9 +40,10 @@ function storesOver({ automation = () => null, channels = () => null, savePicks 
     key: {
       nameOf: (id) => { const a = automation(); return (a && a.keyNameOf(id)) || ''; },
       has: (row, { cid }) => { const a = automation(), is = a && a.keyStands(row.id, cid); return is ? is.given : null; },
+      left: (row, { cid }) => { const a = automation(), is = a && a.keyStands(row.id, cid); return is ? is.left : null; },
       give: (row, { cid, by, over = false }) => {
         const a = automation(), is = a && a.keyStands(row.id, cid); if (!is) return no({ code: 'automation_unread' }, { held: true });
-        if (is.left && !over) return no(LEFT, { refused: true });
+        if ((is.left || is.denied) && !over) return no(LEFT, { refused: true });   // (`denied`: a person said No to this one's own ask to use it)
         const r = a.grant(row.id, [`session:${cid}`], { by, reach: 'opened' }); if (r && r.ok) return { ok: true };   // (the narrowest reach, as the form's own words have it: what that key opened)
         return no(r, a.keyStands(row.id, cid) === null ? { held: true } : r && /^(not_found|key_revoked)$/.test(r.code) ? { gone: true } : r && r.code === 'failed' ? {} : { refused: true });
       },
@@ -69,11 +73,30 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
   const has = async (r, a) => { try { const v = await stores[r.kind].has(r, a); return typeof v === 'boolean' ? v : null; } catch { return null; } };
   const give1 = async (r, a) => { try { return await stores[r.kind].give(r, a); } catch (e) { return { ok: false, code: errWord(e), error: '', ...(OPEN_FAMILY.test(errWord(e)) ? { held: true } : {}) }; } };
 
-  /** the record says what is owed (a row whose offer is not on disk yet is owed there still) → true once that is on disk. (A window that has ended has none of its own any more: `ended`) */
+  /** what the record says is owed: a row whose offer is not on disk yet is owed there still */
+  const kept = (s) => (s ? clockOf(s).landing.filter((r) => !holds(s, r)).reduce((t, r) => T.withRow(t, r), s._ticked) || null : null);
+  /** …written, with what is the window's own → true once that is on disk. (A window that has ended has none of its own any more: `ended`) */
   async function keep(id, s) {
     if (typeof keepRecord !== 'function' || over.has(s)) return true;
-    const rows = clockOf(s).landing.filter((r) => !holds(s, r)), said = rows.reduce((t, r) => T.withRow(t, r), s._ticked);
-    try { return (await keepRecord(s, said || null, id)) !== false; } catch (e) { const cause = errWord(e); log.warn(`[ticks] ${id}: what its start still owes is not in its record (${cause}); it is tried again`); return false; }
+    try { return (await keepRecord(s, kept(s), id, s._ticksHere || null)) !== false; } catch (e) { const cause = errWord(e); log.warn(`[ticks] ${id}: what its start still owes is not in its record (${cause}); it is tried again`); return false; }
+  }
+  /** the first conversation of a window is offered what it does not get; a next one is not, where a person's own word is the reason, or where there is nothing left to give */
+  const next = (s) => Array.isArray(s._letGoThreads) && s._letGoThreads.length > 0;
+  /** IS IT THE WINDOW'S STILL (主开发 r17635, the first two edges)? Every conversation that had it by the tick, or was offered it, is asked, but the one it is for → true · null: one cannot be asked now · false: taken back from one of them,
+   *  or that one left out of it; or neither there nor offered any more: a person let it go, or gave it and took it back, in a window that had ended too. (Offered still: a person has not said) */
+  async function standsHere(s, r) {
+    const w = T.hereRow(s._ticksHere, r), now1 = addressableId(s); if (!w) return false; let all = true;
+    for (const c of w.had.filter((x) => x !== now1)) {
+      const a = { cid: c, key: `${s.backend || 'claude'}:${c}` }, is = await has(r, a), list = is === false ? offered(a.key) : [], out = is !== null && stores[r.kind].left ? await stores[r.kind].left(r, a) : false;
+      if (is === null || list === null || out === null) { all = null; continue; }
+      if (out || (!is && !list.some((x) => T.same(x, r)))) return false;
+    }
+    return all;
+  }
+  /** …no more, and for good */
+  function leaves(id, s, r) {
+    if (T.hereRow(s._ticksHere, r)) { s._ticksHere = T.hereWithout(s._ticksHere, r); log.log(`[ticks] ${id}: ${T.countsOf([r])} ticked for this window was taken back: no conversation begun there gets it from now on`); }
+    return strike(id, s, r);
   }
   /** what waits until the list of settings is on disk, asked one question at a time and again at the next pass */
   function askLanded() {
@@ -84,7 +107,7 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
   /** the conversation's settings take a change of what is offered; `then` once that is on disk → false: not now (kept here, and written at a later pass) */
   function offers(key, { add = [], drop = [] }, then = null) {
     const was = unsaved.get(key) || { add: [], drop: [], then: [] }, not = (l, m) => l.filter((x) => !m.some((y) => T.same(x, y)));
-    const all = { add: [...not(was.add, [...add, ...drop]), ...add], drop: [...not(was.drop, add), ...drop], then: [...was.then, ...(then ? [then] : [])] };
+    const all = { add: [...not(was.add, [...add, ...drop]), ...add], drop: [...not(was.drop, [...add, ...drop]), ...drop], then: [...was.then, ...(then ? [then] : [])] };
     let n = null; try { n = typeof saveOffers === 'function' ? saveOffers(key, { add: all.add, drop: all.drop }) : null; } catch (e) { const cause = errWord(e); log.warn(`[ticks] ${key}: what is offered to it could not be saved (${cause}); it is tried again`); }
     if (n === null) { unsaved.set(key, all); return false; }
     unsaved.delete(key); landing.push(...all.then); askLanded(); told('', key); return true;
@@ -98,8 +121,8 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
   /** NOT GIVEN: offered with the conversation, and owed no more */
   function offer(id, s, rows, why, key = keyOf(s)) {
     if (!key || !rows.length) return;
-    const c = clockOf(s); c.landing.push(...rows);
-    for (const r of rows) s._ticked = T.without(s._ticked, r);
+    const c = clockOf(s), cid = key.slice(key.indexOf(':') + 1); c.landing.push(...rows);
+    for (const r of rows) { s._ticked = T.without(s._ticked, r); s._ticksHere = T.hereHad(s._ticksHere, r, cid, 'offered'); }
     log.log(`[ticks] ${id}: ${T.countsOf(rows)} ticked for it not given (${why}); offered with the conversation`);
     if (!offers(key, { add: rows.map((r) => T.offerOf(r, why, now())) }, () => { c.landing = c.landing.filter((r) => !rows.includes(r)); keep(id, s); })) told(id, key);
   }
@@ -119,32 +142,38 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
       const word = begunWord(s), what = T.verdictOf(word), key = keyOf(s);
       const again = key && s._ticked.start ? (offered(key) || []).filter((x) => x.why === 'ended' && holds(s, x)) : []; if (again.length) offers(key, { drop: again });   // (a restart goes on with them: owed, and offered no more)
       if (what === 'give') give(id, s).catch((e) => { const cause = errWord(e); log.warn(`[ticks] ${id}: what was ticked for it is not given yet (${cause})`); });
-      else if (what === 'offer') { if (!clockOf(s).busy) offer(id, s, s._ticked.rows, word); }
+      else if (what === 'offer') { if (clockOf(s).busy) continue; if (word === 'older' && next(s)) { unspoken(s); keep(id, s); } else offer(id, s, s._ticked.rows, word); }   // (an older one brought back where another began: nothing was ever ticked for it)
       else if (word === 'asking' && typeof ask === 'function') { try { Promise.resolve(ask(id, s)).catch(() => { }); } catch { } }
     }
   }
   /** one tick after another, while the window lives and shows what its start began */
   async function give(id, s) {
     const c = clockOf(s); if (c.busy || c.timer) return;
-    c.busy = true; let wait = null; const cid = addressableId(s), sooner = (ms) => { wait = wait === null ? ms : Math.min(wait, ms); };
+    c.busy = true; let wait = null; const cid = addressableId(s), key = keyOf(s), sooner = (ms) => { wait = wait === null ? ms : Math.min(wait, ms); };
     const stands = () => live(id, s) && !s._nobody && !s._nextWaits && addressableId(s) === cid && begunWord(s) === 'own';
     try {
       for (const r0 of [...s._ticked.rows]) {
-        const there = stands() && holds(s, r0) ? await has(r0, at(s)) : undefined, r = stands() ? holds(s, r0) : null; if (!r || there === undefined) continue;
-        if (there === true) { await strike(id, s, r); continue; }   // (somebody gave it, or a hub that ended before it could say so)
-        heldNow(id, s, r, there === null); if (there === null) { sooner(T.HELD_MS); continue; }
+        const there = stands() && holds(s, r0) ? await has(r0, at(s)) : undefined; if (there === undefined || !stands() || !holds(s, r0)) continue;
+        if (there === true) { s._ticksHere = T.hereHad(s._ticksHere, r0, cid); await strike(id, s, r0); continue; }   // (somebody gave it, or a hub that ended before it could say so)
+        const ours = there === null ? null : await standsHere(s, r0), r = stands() ? holds(s, r0) : null; if (!r) continue;
+        if (ours === false) { await leaves(id, s, r); continue; }
+        heldNow(id, s, r, ours === null); if (ours === null) { sooner(T.HELD_MS); continue; }   // (the one it is for, or one that had it, cannot be asked now: given at the read, by what stands then)
         if (r.state === 'giving') { offer(id, s, [r], 'restart'); continue; }   // (found so by a start of the hub, and the store has it not: somebody may have taken it back since)
         s._ticked = T.withRow(s._ticked, r, { state: 'giving' });
         const said = await keep(id, s); if (!holds(s, r)) continue;   // (let go meanwhile)
         if (!said || !stands()) { s._ticked = T.withRow(s._ticked, r, { state: 'owed' }); if (live(id, s)) keep(id, s); if (!said) sooner(T.HELD_MS); continue; }
         const a = await give1(r, at(s)), v = T.afterTry(r, a);
-        if (v.done) { log.log(`[ticks] ${id}: ${T.countsOf([r])} ticked for it given to the conversation it began`); await strike(id, s, r); continue; }
+        if (addressableId(s) !== cid) { if (v.done) { s._ticksHere = T.hereHad(s._ticksHere, r, cid); if ((offered(key) || []).some((x) => T.same(x, r))) offers(key, { drop: [r] }); await keep(id, s); } break; }   // (the window went on as it was given: that one has it, and what is owed by now is the next one's)
+        if (v.done) { log.log(`[ticks] ${id}: ${T.countsOf([r])} ticked for it given to the conversation it began`); s._ticksHere = T.hereHad(s._ticksHere, r, cid); await strike(id, s, r); continue; }
         if (!holds(s, r)) continue;
+        if (v.offer === 'gone') s._ticksHere = T.hereWithout(s._ticksHere, r);
+        if (v.offer && next(s) && (v.offer === 'gone' || (a && a.code === 'left_out'))) { log.log(`[ticks] ${id}: ${T.countsOf([r])} ticked for its window not given to its next conversation (${v.offer === 'gone' ? 'gone' : 'a person left it out'})`); await strike(id, s, r); continue; }
         if (v.offer) { offer(id, s, [r], v.offer); continue; }
         s._ticked = T.withRow(s._ticked, r, { state: 'owed', tries: v.tries }); heldNow(id, s, r, a.held === true); if (v.tries !== r.tries) told(id, keyOf(s)); if (live(id, s)) await keep(id, s); sooner(v.again);
       }
     } finally { c.busy = false; }
     if (!T.owes(s) || !live(id, s)) return;
+    if (addressableId(s) !== cid) { settle(); return; }   // (…which was passed over while this one was in hand)
     if (wait === null) { if (begunWord(s) !== 'own') settle(); return; }   // (the word came while the last one was given)
     c.timer = timer(() => { c.timer = null; if (live(id, s)) settle(); }, wait); if (c.timer && c.timer.unref) c.timer.unref();
   }
@@ -155,21 +184,47 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
     if (!s || over.has(s) || !T.owes(s)) return;
     const c = clockOf(s), key = addressableId(shows) ? keyOf(shows) : '', rows = s._ticked.rows, word = begunWord(shows), inHand = c.busy;
     over.add(s); if (c.timer) { clear(c.timer); c.timer = null; }
-    const letGo = () => { if (stands && typeof keepRecord === 'function') Promise.resolve(keepRecord({ _webuiId: id, ...stands }, null, id)).catch(() => { }); };
-    if (!key || s._nextWaits) { log.warn(`[ticks] ${id}: it ended before ${key ? 'anybody spoke to its next conversation' : 'the hub knew its conversation'}: ${T.countsOf(rows)} ticked for it are given to nobody`); letGo(); return; }
+    const here = T.endsHere(s, addressableId(shows)), letGo = () => { if (stands && typeof keepRecord === 'function') Promise.resolve(keepRecord({ _webuiId: id, ...stands }, null, id, here)).catch(() => { }); };
+    if (s._nextWaits) { log.log(`[ticks] ${id}: it ended before anybody spoke to its next conversation: ${T.countsOf(rows)} ticked for the window are owed to that one again only by a Restart`); letGo(); return; }   // (src/start-ticks.js carriedOf)
+    if (!key) { log.warn(`[ticks] ${id}: it ended before the hub knew its conversation: ${T.countsOf(rows)} ticked for it are given to nobody`); letGo(); return; }
     offers(key, { add: rows.map((r) => T.offerOf(r, word === 'older' || word === 'cannot' ? word : 'ended', now())) }, letGo);
     log.log(`[ticks] ${id}: it ended with ${T.countsOf(rows)} still owed; offered with its conversation`);
     if (!inHand) for (const r of rows.filter((x) => x.state === 'giving')) has(r, at(shows)).then((there) => { if (there === true) offers(key, { drop: [r] }); });   // (a hub that ended as it was given: the store may have it)
   }
-  /** …A WINDOW THAT GOES ON with another conversation before that: what was owed to the one it leaves is offered to it */
-  function wentOn(id, s, cid) { if (T.owes(s) && cid) offer(id, s, [...s._ticked.rows], 'went-on', `${s.backend || 'claude'}:${cid}`); }
+  /** …A WINDOW THAT GOES ON with another conversation before that: what was owed to the one it leaves is offered to it. `begun`: one that began there and that the window never took (what it is left out of could not be written
+   *  yet: src/server/window-standing.js owedGoes) is offered what a next one is owed */
+  function wentOn(id, s, cid, { begun = false } = {}) { const rows = begun ? (T.nextOf(s._ticksHere) || { rows: [] }).rows : T.owes(s) ? [...s._ticked.rows] : []; if (rows.length && cid) offer(id, s, rows, 'went-on', `${s.backend || 'claude'}:${cid}`); }
+  /** …THE NEXT ONE, begun there by its own program: owed what was ticked, anew → the debt as its record holds it (it is given at that one's first prompt: `settle` passes one that waits for it) */
+  function owesNext(s) {
+    const c = clockOf(s); if (c.timer) { clear(c.timer); c.timer = null; } c.held = [];   // (what the one before it waited for is no wait of this one)
+    s._ticked = T.nextOf(s._ticksHere); return kept(s);
+  }
+  /** …and one that is left before anybody spoke to it is owed nothing any more → the same */
+  function unspoken(s) { s._ticked = null; return kept(s); }
   /** …AND A RESTART: of what the run it names still owed (`ticked`: that run's note, or its kept record), what stands offered still → { rows, start }, or null */
   const goesOn = (key, ticked) => (ticked && key ? T.goesOn(ticked, offered(key) || []) : null);
-  /** A PERSON GAVE IT, OR TOOK IT BACK, in the store's own window (`hears`): a start owes that no more, and nothing offers it */
-  function touched(kind, tid, cid) {
-    const r = { kind, id: String(tid) };
-    for (const [id, s] of activeSessions().entries()) if (s && addressableId(s) === cid && holds(s, r)) strike(id, s, r).catch(() => { });
-    for (const key of keysOf(cid)) if ((offered(key) || []).some((x) => T.same(x, r))) offers(key, { drop: [r] });
+  const unoffered = (r, cid) => { for (const key of keysOf(cid)) if ((offered(key) || []).some((x) => T.same(x, r))) offers(key, { drop: [r] }); };
+  /** …a person GAVE it to that one: a start owes it that no more, and nothing offers it. What the store says counts, not that a row came: a use allowed once is no giving */
+  async function byHand(r, cid) {
+    if (await has(r, { cid, key: '' }) !== true) return;
+    for (const [id, s] of activeSessions().entries()) {
+      if (!s || addressableId(s) !== cid) continue; const w = !!T.hereRow(s._ticksHere, r);
+      if (w && begunWord(s) !== 'older') s._ticksHere = T.hereHad(s._ticksHere, r, cid);
+      if (w || holds(s, r)) await strike(id, s, r);
+    }
+    unoffered(r, cid);
+  }
+  /** THE STORE'S LIST CHANGED FOR ONE CONVERSATION (`hears`). By a person: a start owes it that no more, and nothing offers it; `taken`: a window that gave or offered it by the tick, or whose own conversation it is, gives it to none
+   *  begun there from now on. By nobody's word (a key's ended grants cleared away, an entry the hub moves): that one is asked about it no more */
+  function touched(kind, tid, cid, { person = true, taken = false } = {}) {
+    const r = { kind, id: String(tid) }, quiet = (p) => p.catch(() => { }); if (person && !taken) { quiet(byHand(r, cid)); return; }
+    for (const [id, s] of activeSessions().entries()) {
+      if (!s) continue; const w = T.hereRow(s._ticksHere, r), had = !!w && w.had.includes(cid), shows = addressableId(s) === cid, its = shows && begunWord(s) !== 'older';
+      if (!person) { if (taken && had) { s._ticksHere = T.hereHad(s._ticksHere, r, cid, false); quiet(keep(id, s)); } continue; }
+      if (taken && w && (had || its)) { quiet(leaves(id, s, r)); continue; }
+      if (shows && (w || holds(s, r))) quiet(strike(id, s, r));
+    }
+    if (person) unoffered(r, cid);
   }
 
   /** what a person is shown: of a live window (`s`), of a conversation by its key, or both */
@@ -184,25 +239,41 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
     if (!owed && !off) return list === null ? no('store_unread', 'the settings of your conversations cannot be read now; try again in a moment') : no('not_found', 'that is not owed or offered to this conversation any more');
     if (owed && owed.state === 'giving' && clockOf(s).busy) return no('giving', 'it is being given at this moment; try again in a moment');
     const done = () => (owed ? strike(id, s, r) : offers(key, { drop: [r] }));
-    if (what === 'no') { await done(); return { ok: true }; }
+    if (what === 'no') {   // (a No is a word about that tick: no window that this conversation is, or was, one of gives it on)
+      for (const [wid, o] of activeSessions().entries()) if (o && T.hereRow(o._ticksHere, r) && (o === s || (cid && (addressableId(o) === cid || (o._letGoThreads || []).includes(cid))))) await leaves(wid, o, r);
+      await done(); return { ok: true };
+    }
     if (!cid || !key) return no('no_id', 'this conversation has no id of its own yet; it is given once it has');
     const a = await give1(owed || off, { cid, key, by: 'user', over: true });
     if (!a || !a.ok) return no((a && a.code) || 'failed', (a && a.error) || 'it could not be given; try again');
+    if (s && addressableId(s) === cid && begunWord(s) === 'own') s._ticksHere = T.hereHad(s._ticksHere, r, cid);   // (its window's own: taken from it later, it is taken from the window)
     await done(); return { ok: true };
   }
-  return { nameOf, settle, ended, wentOn, goesOn, touched, shown, act };
+  /** A PAGE FROM BEFORE THIS RELEASE keeps its ticks itself, and writes them the moment its window shows an id, whichever that is; its create says nothing of any (src/ws-create.js: `oldForm`). Where that conversation is not known
+   *  to have begun there, that write is refused, once for each: the next one is a person's own press → null, or the refusal */
+  const unsaid = new WeakMap();   // session → what was refused already
+  const oldForm = (s) => { unsaid.set(s, new Set()); };
+  async function refuses(kind, tid, cids) {
+    for (const s of activeSessions().values()) {
+      const c = s && unsaid.has(s) ? addressableId(s) : null, r = { kind, id: String(tid) }, k = `${kind} ${tid}`; if (!c || !cids.includes(c) || begunWord(s) === 'own' || unsaid.get(s).has(k) || await has(r, { cid: c, key: keyOf(s) }) === true) continue;
+      unsaid.get(s).add(k); return { ok: false, code: 'old_page', why: 'this page was opened before VibeSpace was updated, and it is not known that this conversation began in the window it was ticked for. Reload the page; it can be given in the conversation\'s properties' };
+    }
+    return null;
+  }
+  return { nameOf, settle, ended, wentOn, owesNext, unspoken, kept, goesOn, touched, shown, act, oldForm, refuses };
 }
 
-/** WHAT THE GRANTS STORE SAYS OF EACH CHANGE (its `onChange`), as `touched(kind, id, conversation)`: a person alone (`by`), and a conversation named by itself, given or left out. A grant of a key is a row by the grant's own id
- *  (`keyOfGrant`): a new one's record is written a moment after its row */
+/** WHAT THE GRANTS STORE SAYS OF EACH CHANGE (its `onChange`), as `touched(kind, id, conversation, { person, taken })`: `person` by the name it was written under, `taken`: its entry went, or it was left out. Of a conversation named by
+ *  itself alone. A grant of a key is a row by the grant's own id (`keyOfGrant`): a new one's record is written a moment after its row */
 function hears(store, { keyOfGrant, touched }) {
   const names = (row) => ['to', 'except'].flatMap((side) => ((row && row[side]) || []).filter((p) => p && p.kind === 'conversation').map((p) => `${side} ${p.key}`));
   return store.onChange(({ door, resource, row, was, by }) => {
-    if (!/^user\b/.test(String(by)) || !['channel-reach', 'automation-key-use'].includes(door)) return;
-    const a = names(was), b = names(row), moved = [...new Set([...a.filter((x) => !b.includes(x)), ...b.filter((x) => !a.includes(x))].map((x) => x.slice(x.indexOf(' ') + 1)))], res = String(resource);
-    if (!moved.length) return;
-    if (door === 'channel-reach') { const m = /^account:([^#]+)$/.exec(res); if (m) for (const cid of moved) touched('channel', m[1], cid); return; }
-    const tell = () => { const key = keyOfGrant(res); if (key) for (const cid of moved) touched('key', key, cid); return !!key; };
+    if (!['channel-reach', 'automation-key-use'].includes(door)) return;
+    const a = names(was), b = names(row), gone = a.filter((x) => !b.includes(x)), came = b.filter((x) => !a.includes(x)), who = (x) => x.slice(x.indexOf(' ') + 1), res = String(resource), person = /^user\b/.test(String(by));
+    const taken = new Set([...gone.filter((x) => x.startsWith('to ')), ...came.filter((x) => x.startsWith('except '))].map(who)), moved = [...new Set([...gone, ...came].map(who))];
+    if (!moved.length) return; const moves = (kind, tid) => { for (const cid of moved) touched(kind, tid, cid, { person, taken: taken.has(cid) }); };
+    if (door === 'channel-reach') { const m = /^account:([^#]+)$/.exec(res); if (m) moves('channel', m[1]); return; }
+    const tell = () => { const key = keyOfGrant(res); if (key) moves('key', key); return !!key; };
     if (!tell()) setImmediate(tell);
   });
 }

@@ -1073,6 +1073,7 @@ function opsOver(getDeps) {
   function savePicksLeft(id, s, cid, { next = false } = {}) {
     const left = leftPicksOf(s), on = left && left.config.account; if (on && (s._picks || {}).account !== on) left.config.accountRan = on;
     const pin = next && s._poolPin && s._poolPin.memberId ? s._poolPin : null, own = (next && !(left && left.name) && s._startGave && s._startGave.name) || '';
+    if (next) D().ticks?.wentOn(id, s, cid, { begun: true });   // (row B-604a: what was ticked for its window is offered with it, for nobody gives it any more)
     const row = left || own || pin ? { config: {}, ...left, ...(own ? { name: own } : {}), ...(pin ? { pin } : {}) } : null, key = `${s.backend || 'claude'}:${cid}`, noted = s._savedAtStart && s._savedAtStart.id === cid ? s._savedAtStart : null; if (!cid || !row) return true;   // (`noted`: an account taken away from it since stays that, row B-ea64)
     if (endedOwing(D().activeSessions).size) landPicks(key);   // (what an earlier window still owes it lands first: an older word never goes over this one)
     const save = D().savePicks; let n = null;
@@ -1098,10 +1099,12 @@ function opsOver(getDeps) {
     const owed = birthBindOwed(s);   // (asked while the window has no id: the groups of its start, and whose place in them it takes)
     s.claudeSessionId = cid; s.backendSessionId = cid;
     require('./sent-record.js').adoptFor(s);
-    s._begunId = cid; s._begunNot = null; s._birthBind = owed; s._nextWaits = !first;
+    s._begunId = cid; s._begunNot = null; s._birthBind = owed; s._nextWaits = !first; const ticks = D().ticks;   // (row B-604a: what was ticked at its window's start is owed to each that begins there; the first after a Restart has it owed by that create)
     const gives = { ...s._startGave, ...(s._nameExplicit === true && s.name ? { name: s.name } : {}) }; if (!first) s._picks = Object.keys(gives).length ? gives : { ...PICKS.SAVED };
-    return { claudeSessionId: cid, backendSessionId: cid, begunId: cid, begunNot: null, startOwes: owed, picks: s._picks, nextWaits: !first };
+    return { claudeSessionId: cid, backendSessionId: cid, begunId: cid, begunNot: null, startOwes: owed, picks: s._picks, nextWaits: !first, ...(ticks && !first ? { ticked: ticks.owesNext(s) } : {}) };
   }
+  /** …and one that is left before anybody spoke to it is owed nothing of what was ticked; come back to, it waits for its first word again and is owed it anew (`waits`; row B-604a) → the fields its record takes */
+  const ticksOf = (s, { waits = false } = {}) => { const ticks = D().ticks; return ticks ? { ticked: waits ? ticks.owesNext(s) : ticks.unspoken(s) } : {}; };
   /** …are settings on their way to `to`, while the list takes nothing: what is saved with it now is not all it has */
   const onWayTo = (to) => carries.some(([, , is]) => is === to);
   /** …is what the list took until now on disk → a promise: true, or false: not yet, though it was asked twice (the store writes it again) */
@@ -1123,7 +1126,7 @@ function opsOver(getDeps) {
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { savedGoesOn, savedPays: paysNow, savedWentOn, beforePlan, takesSaved, savePicksLeft, owedLeft, onDisk, onWayTo, beginsHere, firstPrompt, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, savedAsked, handPick, savedWith, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { savedGoesOn, savedPays: paysNow, savedWentOn, beforePlan, takesSaved, savePicksLeft, owedLeft, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, savedAsked, handPick, savedWith, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */
@@ -1654,8 +1657,13 @@ function noteRun(activeSessions, id, session, { stands = null } = {}) {   // sta
 }
 /** …AND WHAT WAS TICKED FOR ITS CONVERSATION AND IS NOT GIVEN YET (row B-604a): offered with it. `stands`: as noteOwed's. A run that a start of the hub finds dead is asked the same (src/server/boot-restore.js owedByDead) */
 function noteTicks(id, session, stands = null) { try { shared.ticks?.ended(id, session, { shows: heldAs(session), stands }); } catch (e) { const cause = errWord(e); console.warn(`[ticks] ${id}: what was ticked for it was not offered with its conversation: ${cause}`); } }
-/** …and where a window goes on with another conversation before it was given (a paired machine's terminal that opened a new program: src/server/boot-restore.js letGoThread) */
-function ticksLeft(id, session, cid) { try { shared.ticks?.wentOn(id, session, cid); } catch (e) { const cause = errWord(e); console.warn(`[ticks] ${id}: what was ticked for the conversation it left was not offered with it: ${cause}`); } }
+/** …and where a window goes on with another conversation (a paired machine's terminal that opened a new program: src/server/boot-restore.js letGoThread): what the one it leaves was not given yet is offered with that one, and the
+ *  next one is owed what was ticked, anew. `ticksKept`: what its record holds of the debt */
+function ticksLeft(id, session, cid) { try { const t = shared.ticks; if (!t) return; t.wentOn(id, session, cid); t.owesNext(session); } catch (e) { const cause = errWord(e); console.warn(`[ticks] ${id}: what was ticked for the conversation it left was not offered with it: ${cause}`); } }
+/** A PAGE FROM BEFORE THIS RELEASE writes what was ticked by itself (src/server/start-ticks.js refuses): its create is marked, and the two doors that give a grant ask */
+const oldForm = (session) => { shared.ticks?.oldForm(session); };
+const oldPageGives = async (kind, id, cids) => (shared.ticks ? shared.ticks.refuses(kind, id, cids) : null);
+const ticksKept = (session) => (shared.ticks ? shared.ticks.kept(session) : session._ticked || null);
 /** …what a restart goes on with of what the run it names still owed (`owes`: that run's note, or its kept record's; task-membership startCarried): its groups, and of the ticks those that stand offered still → the same, or null: nothing */
 function stillOwed(key, owes) { const { ticked = null, ...rest } = owes || {}, on = (ticked && shared.ticks && shared.ticks.goesOn(key, ticked)) || null; return rest.mark || on ? { ...rest, ...(on ? { ticked: on } : {}) } : null; }
 /** …and a create's own ticks, judged once as it is heard (PURE askedOf): `ws._personPage`, the proof its socket has, for a grant is a person's → { ok, said, rows } | a refusal by name */
@@ -1735,6 +1743,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, stillOwed, ticksAsked, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, keyOpened,
+  OPEN_REASON, OPEN_TIMEOUT_MS, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, keyOpened,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

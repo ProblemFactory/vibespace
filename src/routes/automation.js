@@ -31,6 +31,7 @@ const { agentTokenOf } = require('../window-standing.js');   // the one reader o
 const WORDS = Object.freeze({
   not_granted: 'no grant lets this conversation use that key, or the key does not reach that target — the owner grants it (or widens the grant\'s reach) in the Vault window, or answers the For-you card',
   key_revoked: 'that key was revoked',
+  old_page: 'not given',
   verb_not_in_scope: 'that key does not hold this verb',
   vault_locked: VB.agentWords('every automation waits until a person unlocks it on this instance\'s page'),   // lane vault-locked-refusal-notice: the owner was told (For you names this conversation) — the agent never asks
   vault_not_set_up: 'the vault is not set up — automation keys live in it',
@@ -71,7 +72,7 @@ const WORDS = Object.freeze({
   automation_unread: 'the automation keys could not be read',   // r3285 (9): the list's hold by its own code (the family's 503)
   unauthorized: 'missing or unknown session token', not_found: 'not found', not_ready: 'the server is still starting — try again in a moment', failed: 'it failed',
 });
-const STATUS = Object.freeze({ ...A.CODES, automation_unread: 503, feedback_unread: 503, vault_not_set_up: 409, ask_unknown: 404, ask_settled: 409, human_only: 403, cross_site: 403, not_ready: 503, except_unnamed: 409, list_changed: 409, base_needed: 409, 'todos-unread': 503 });
+const STATUS = Object.freeze({ ...A.CODES, automation_unread: 503, feedback_unread: 503, vault_not_set_up: 409, ask_unknown: 404, ask_settled: 409, human_only: 403, cross_site: 403, not_ready: 503, old_page: 409, except_unnamed: 409, list_changed: 409, base_needed: 409, 'todos-unread': 503 });
 
 /**
  * @param {object} o
@@ -124,7 +125,9 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
   app.post('/api/automation/keys/:id/limits', person((req) => engine.save(String(req.params.id), { limits: body(req).limits === undefined ? null : body(req).limits }, { by: byOf(req), base: body(req).base })));
   app.get('/api/automation/keys/:id/audit', person((req) => engine.auditOfKey(String(req.params.id), { limit: req.query && req.query.limit })));
   app.post('/api/automation/keys/:id/revoke', person((req) => engine.revoke(String(req.params.id), { by: byOf(req) })));
-  app.post('/api/automation/keys/:id/grants', person((req) => engine.grant(String(req.params.id), body(req).subjects, { by: byOf(req), ...(Array.isArray(body(req).only) ? { only: body(req).only } : {}), ...(body(req).reach !== undefined ? { reach: body(req).reach } : {}), ...(body(req).except !== undefined ? { except: body(req).except } : {}) })));
+  // (row B-604a: a page from before that change writes its form's ticks here by itself, whichever conversation its window shows: asked first)
+  const formOf = async (req) => require('../server/conversation-ops.js').oldPageGives('key', req.params.id, (Array.isArray(body(req).subjects) ? body(req).subjects : []).map((x) => String(x).replace(/^session:/, '')));
+  app.post('/api/automation/keys/:id/grants', person(async (req) => await formOf(req) || engine.grant(String(req.params.id), body(req).subjects, { by: byOf(req), ...(Array.isArray(body(req).only) ? { only: body(req).only } : {}), ...(body(req).reach !== undefined ? { reach: body(req).reach } : {}), ...(body(req).except !== undefined ? { except: body(req).except } : {}) })));
   app.delete('/api/automation/grants/:grantId', person((req) => engine.ungrant(String(req.params.grantId), { by: byOf(req) })));
   app.post('/api/automation/keys/:id/prune-ended', person((req) => engine.pruneEnded(String(req.params.id), liveOf(subjects()), { by: byOf(req) })));   // lane vault-key-row-compact: 清理已结束的授权
   app.post('/api/automation/grants/:grantId/reach', person((req) => engine.setReach(String(req.params.grantId), body(req).reach, { by: byOf(req), base: body(req).base })));   // lane key-instance-scope: the key row's reach chip

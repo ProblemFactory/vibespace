@@ -612,7 +612,7 @@ const recaptureIds = idRecapture();
 // this terminal's no more (src/lib/desktop-record.js letItGo); and the start's groups are owed the next thread (birthBindOwed).
 // WHEN is kept beside it (`_letGoAt`, in the record as `letGoAt`; row B-34bd): who took the old thread out of a Task Group BY THEN took this
 // terminal out, and a press made later is that conversation's own — asked again at every start of the hub, so the time is in the record
-const letGoPatchOf = (s) => ({ backendSessionId: null, claudeSessionId: null, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder, startOwes: s._birthBind || null, begunNot: null, openedThere: null, ticked: s._ticked || null });   // row B-16eb: what its start owes stands in the record with the rest (row B-604a: what was ticked for its conversation too)
+const letGoPatchOf = (s) => ({ backendSessionId: null, claudeSessionId: null, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder, startOwes: s._birthBind || null, begunNot: null, openedThere: null, ticked: require('./conversation-ops.js').ticksKept(s) });   // row B-16eb: what its start owes stands in the record with the rest (row B-604a: what was ticked for its conversation too)
 function letGoThread(id, s, program) {
   const threadId = s && s.mode !== 'chat' ? s.backendSessionId || s.claudeSessionId : null;
   if (!threadId || !program || typeof spawnOf(s.backend || 'claude').threadBaseline !== 'function') return false;
@@ -620,8 +620,8 @@ function letGoThread(id, s, program) {
   const not = begunNotOf(s); s._letGoOlder = !!not && not.is === 'older'; s._begunNot = null; s._openedThere = null;   // row B-16eb: a thread that was there before this window was taken by no group of its start: none is asked whether it still takes the next
   s.backendSessionId = null; s.claudeSessionId = null; delete s._codexCaptureEnded; s._codexWitness = 'waiting';
   require('./sent-record.js').letGo(s);
-  require('./conversation-ops.js').ticksLeft?.(id, s, threadId);   // row B-604a: what was ticked for that thread and is not given yet is offered to it, never paid to the next
   s._letGoThreads = letGoThreadsOf([...(s._letGoThreads || []), threadId]); s._letGoAt = Date.now();
+  require('./conversation-ops.js').ticksLeft(id, s, threadId);   // row B-604a: what was ticked for that thread and is not given yet is offered to it; the next is owed what the window's start ticked, anew
   s._birthBind = birthBindOwed(s);   // its start's groups took the thread that ended: they are owed the next one
   const lost = s.sockName && patchSessionMeta ? patchSessionMeta(s.sockName, letGoPatchOf(s), { durable: true }).catch(() => false) : Promise.resolve(false);
   lost.then(() => {
@@ -1860,10 +1860,10 @@ require('./conversation-ops.js').provide({ keepPicks: (s, picks) => {
   if (!s || !s.sockName) return;
   if (patchSessionMeta) patchSessionMeta(s.sockName, { picks, ...(s._savedAtStart ? { savedAtStart: s._savedAtStart } : {}) }, { owner: s._webuiId || null, durable: true }).catch(() => { });
 } });
-// row B-604a (src/server/start-ticks.js): …and what was ticked for its conversation and is owed still, or null → a promise: true once that is on disk
-require('./conversation-ops.js').provide({ keepTicked: (s, ticked, id) => {
+// row B-604a (src/server/start-ticks.js): …and what was ticked for its conversation and is owed still, or null, with what is the window's own of it (`here`; not said: as it stands) → a promise: true once that is on disk
+require('./conversation-ops.js').provide({ keepTicked: (s, ticked, id, here) => {
   if (s && s.orphan) { orphanSays(s, { ticked }); return Promise.resolve(true); }
-  return s && s.sockName && patchSessionMeta ? patchSessionMeta(s.sockName, { ticked }, { owner: id || s._webuiId || null, durable: true }) : Promise.resolve(true);
+  return s && s.sockName && patchSessionMeta ? patchSessionMeta(s.sockName, { ticked, ...(here === undefined ? {} : { ticksHere: here }) }, { owner: id || s._webuiId || null, durable: true }) : Promise.resolve(true);
 } });
 /** A stale duplicate of a conversation another socket owns — B-b2d3 step 2 (主开发 r5028 / r5032, lane nl-starts): NOTHING IS SIGNALLED BY
  *  A PATTERN, AND THE SOCKET LEAVES LAST (L1, L2). The release SIGTERMed every pid a `pgrep -f <socket path>` named (the hub's own attach,

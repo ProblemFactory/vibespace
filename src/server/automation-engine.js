@@ -132,6 +132,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   const asks = new Map();      // askId → {askId, keyId, keyName, subject, sessionKey, who, verb, askedAt, waiters, todoId, timer}
   const byPair = new Map();    // `${keyId}|${subject}` → askId (ONE card per pair)
   const quiet = new Map();     // pair → until (a refusal / an expiry quiets it 10 minutes)
+  const saidNo = new Set();    // `<key> <subject>`: a person refused that conversation's own ask for the key, since this start of the hub (row B-604a: what a start ticked before that is not given over it: keyStands)
   const settled = new Map();   // askId → 'settled' | 'expired' (a second answer says which)
 
   // ── THE STORE ──
@@ -815,14 +816,14 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   /** 清理已结束的授权 (lane vault-key-row-compact — the key row's ONE cleanup door): take back EVERY grant of this key whose
    *  conversation is not running (PURE grantEnded over `live`, the running conversations' subjects the route read at the
    *  press — a grant to a conversation that is gone can never be used) — ONE store write and ONE audit line naming what
-   *  went (`key.prune`, its note). → { ok, removed: [subjects] } (none ended ⇒ removed: []). */
+   *  went (`key.prune`, its note). → { ok, removed: [subjects] } (none ended ⇒ removed: []). The rows say `ended:` before who pressed: a clearing away, never a person's taking back (row B-604a: src/server/start-ticks.js hears). */
   function pruneEnded(keyId, live, { by = 'user' } = {}) {
     if (db.bad) return named('failed', unreadWords());   // r3074 (3)
     const k = keyById(keyId);
     if (!k) return named('not_found');
     const gone = db.grants.filter((g) => g.keyId === k.id && A.grantEnded(g, live));
     if (!gone.length) return { ok: true, removed: [] };
-    { const w = dropRows(gone, by); if (!w.ok) return named('failed', `the grants could not be written (${w.code}: ${w.error || ''})`); }
+    { const w = dropRows(gone, `ended:${by}`); if (!w.ok) return named('failed', `the grants could not be written (${w.code}: ${w.error || ''})`); }
     try { write({ keys: db.keys, grants: db.grants.filter((g) => !gone.includes(g)) }); } catch (e) { return named('failed', `the grants could not be written (${e.code || e.message})`); }
     audit({ keyId: k.id, subject: 'owner', verb: 'key.prune', ok: true, by, note: A.pruneWords(gone.map((g) => g.subject)) });
     return { ok: true, removed: gone.map((g) => g.subject) };
@@ -866,6 +867,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     settled.set(q.askId, outcome === 'expired' ? 'expired' : 'settled');
     while (settled.size > SETTLED_MAX) settled.delete(settled.keys().next().value);
     try { timers.clear(q.timer); } catch { }
+    if (outcome === 'denied' && ((why === 'answered' && /^user\b/.test(String(answeredBy || ''))) || /-by-user\b/.test(String(why)))) { saidNo.add(`${q.keyId} ${q.subject}`); while (saidNo.size > RECENT_MAX) saidNo.delete(saidNo.values().next().value); }
     if (outcome === 'denied' || outcome === 'expired') { quiet.set(q.pair, now() + A.ASK_QUIET_MS); while (quiet.size > RECENT_MAX) quiet.delete(quiet.keys().next().value); } else quiet.delete(q.pair);
     if (q.todoId && userTodos) { try { const it = userTodos.get?.(q.todoId); if (it && it.status === 'open') userTodos.setStatus(q.todoId, 'done', outcome === 'expired' ? 'ask-expired' : why === 'gone' ? 'ask-over' : outcome); } catch { } }
     log(`${q.sessionKey || q.askId}: the ask to use key ${q.keyId} for ${q.verb} ${outcome === 'expired' ? 'got no answer in 60 s' : outcome}${answeredBy ? ` by ${answeredBy}` : ''} (${q.waiters.length} call(s))`);
@@ -1331,7 +1333,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (db.bad) db = read();
     if (db.bad) return null;
     const its = db.grants.filter((g) => g.keyId === id && g.subject !== 'external');
-    return { given: its.some((g) => g.mode === 'always' && g.subject === `session:${cid}`), left: its.some((g) => ((A.useRowOf(g) || {}).except || []).some((p) => p && p.kind === 'conversation' && p.key === String(cid))) };
+    return { given: its.some((g) => g.mode === 'always' && g.subject === `session:${cid}`), left: its.some((g) => ((A.useRowOf(g) || {}).except || []).some((p) => p && p.kind === 'conversation' && p.key === String(cid))), denied: saidNo.has(`${id} session:${cid}`) };
   };
   const keyOfGrant = (grantId) => { const g = db && !db.bad ? db.grants.find((x) => x.id === grantId) : null; return g ? g.keyId : null; };
   /** the store's hold (r3104 (a)): { code, why, file } while the record is marked bad, else null — for a road that reads the

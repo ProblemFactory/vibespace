@@ -24,6 +24,7 @@
 // which terminals this is about, the fact itself, and what carries a window's name (the words are below, above windowSince): they stand beside a session's keys, for a machine's agent holds that file and not this one
 const { standsFor, nobodyOf, goneOn, windowNames } = require('./window-reach.js');
 const { runValuesOf, savedPicksOf } = require('./resume-continuity.js');
+const { endsHere } = require('./start-ticks.js');   // PURE (row B-604a)
 const { stoodBack } = require('./stated-picks.js');
 
 /** when its lock is looked at after a call that names another conversation, counted from that call: one chain a window */
@@ -101,12 +102,13 @@ function startAsRunning(s) {
   return Object.fromEntries(Object.entries(as).filter(([k, x]) => k === 'byKey' || (x !== null && x !== undefined && x !== '')));
 }
 /** …with the person's word on going on by itself as it stands NOW (`_autoResume`: its switch is pressed while the window runs, so the create's own words do not know it), the member of a pool the person pinned it to (`poolPin`), `ran`: what the next one is left out with (leftWith), and `after`: the conversation it comes
- *  after, by its key: a group that one was taken out of does not take the next (task-membership birthBindOwed `follows`). One nobody had spoken to was in no group yet: the one before it is asked */
+ *  after, by its key: a group that one was taken out of does not take the next (task-membership birthBindOwed `follows`). One nobody had spoken to was in no group yet: the one before it is asked. `ticksHere`: what was
+ *  ticked for each conversation of this window (row B-604a) */
 function startAsNow(s) {
   const as = s && (s._startAs || (standsFor(s) ? startAsRunning(s) : null)); if (!as) return null;
   const n = nobodyOf(s), list = Array.isArray(s._letGoThreads) ? s._letGoThreads : [], held = !!(n && !n.left && n.was && !n.waits), last = held ? (n.older ? null : n.was) : s._letGoOlder ? null : list[list.length - 1], owed = !held && !s._letGoOlder && s._birthBind;
-  const after = last ? `claude:${last}` : (owed && owed.follows) || null, pin = s._poolPin && s._poolPin.memberId ? { memberId: s._poolPin.memberId, at: s._poolPin.at, poolId: s._poolPin.poolId || s._accountId || undefined } : null, ran = [...new Set(n ? [...(n.ran || []), n.named, n.was] : [heldIdOf(s)])].filter(Boolean);
-  return { ...as, ...(typeof s._startedByKey === 'boolean' ? { byKey: s._startedByKey } : {}), ...(typeof s._autoResume === 'boolean' ? { autoResume: s._autoResume } : {}), ...(after ? { after } : {}), ...(pin ? { poolPin: pin } : {}), ran };
+  const after = last ? `claude:${last}` : (owed && owed.follows) || null, pin = s._poolPin && s._poolPin.memberId ? { memberId: s._poolPin.memberId, at: s._poolPin.at, poolId: s._poolPin.poolId || s._accountId || undefined } : null, ran = [...new Set(n ? [...(n.ran || []), n.named, n.was] : [heldIdOf(s)])].filter(Boolean), ticksHere = endsHere(s, n ? (held ? n.was : null) : heldIdOf(s));
+  return { ...as, ...(typeof s._startedByKey === 'boolean' ? { byKey: s._startedByKey } : {}), ...(typeof s._autoResume === 'boolean' ? { autoResume: s._autoResume } : {}), ...(after ? { after } : {}), ...(pin ? { poolPin: pin } : {}), ...(ticksHere ? { ticksHere } : {}), ran };
 }
 /** of a window this hub knows nothing of any more (it was started again between the end and the new start) */
 const START_NOT_KNOWN = Object.freeze({ run: 'not-known', byKey: null, autoResume: false });

@@ -52,6 +52,7 @@ export const STORES = [
   ['src/server/session-stdout.js', 'ringHolds', 'chat', "a chat's ring"],
   ['src/server/stdout/acp-events.js', 'overWaiting', 'chat', "what a chat's wider mode was picked over while it waits for the running turn: gone once no turn runs in another"],
   ['src/server/start-ticks.js', 'clocks over', 'window', "the clock its start's ticks are given by, one try at a time (each row of it is compared with what the window owes now), and that its end was heard"],
+  ['src/server/start-ticks.js', 'unsaid', 'window', "the window of a page from before row B-604a, which says nothing of its ticks: what it wrote and was refused, once for each tick, whichever conversation it shows"],
   ['src/server/stdout/claude-stream-json.js', 'watchedMarks', 'chat', "a chat's helpers"],
   ['src/server/stdout/claude-stream-json.js', 'leftBy', 'chat', 'the conversation its last clear left (row B-8c35)'],
   ['src/server/stream-wall.js', 'lastWall restarted lastModel', 'chat', "a chat's stream"],

@@ -11,10 +11,18 @@
  * A GRANT IS NEVER GIVEN TWICE, NOR OVER WHAT A PERSON DID SINCE: «giving» stands on disk before the store is asked, and is struck once the store has it. A hub that ended in between asks the store: there, or offered.
  * One that a person gave or took back meanwhile is owed no more.
  * ITS END: a refusal is final at once; a store that cannot take it now is asked again a few times (STEPS_MS), then it is offered with that reason.
+ *
+ * WHAT WAS TICKED IS THE WINDOW'S (主开发 r17635): each conversation its own program BEGINS there (a clear, a branch, a paired machine's new program) has it from its first prompt on. A grant made anywhere else is that one
+ * conversation's and stays with it. So the window keeps what was ticked beside the debt (`ticksHere`), each with the conversations that have it by the tick or are offered it (`had`), and owes it to each next one anew (`nextOf`):
+ *   taken back from one of them, or that one left out of it   it leaves the window for good, whichever its program runs by then
+ *   one of them cannot be asked now                           nothing is given: owed, and judged by what stands at the read
+ *   brought back there, or not proven to have begun there     nothing: such a one is offered nothing by a next one's debt either
+ * Both grants are ticked at the narrowest their store has (an account: drafts alone; a key: what that key opened), so «the narrower of the two» is whether it still stands. The tools are a setting: how the one before is
+ * saved to run goes along by itself (src/stated-picks.js), narrowed or cleared, so the tick is spent with the first conversation that has them.
  */
 const i18nKey = (s) => s;   // extraction marker (scripts/i18n-extract.mjs): the page words a refusal through t()
 const KINDS = Object.freeze(['channel', 'key', 'tools']);
-const TICKS_MAX = 64, ID_MAX = 200, NAME_MAX = 120, OFFERED_MAX = 64, PICK_CHARS = 4000;
+const TICKS_MAX = 64, ID_MAX = 200, NAME_MAX = 120, OFFERED_MAX = 64, PICK_CHARS = 4000, HAD_MAX = 64;
 /** after a try the store could not take: the next one, and after the last of these none */
 const STEPS_MS = Object.freeze([5000, 30000, 120000, 600000]);
 /** a store whose list is not read yet: asked at this pace, uncounted (its own reading has a pace and a word of its own) */
@@ -61,12 +69,51 @@ const owes = (s) => !!(s && s._ticked && Array.isArray(s._ticked.rows) && s._tic
 const without = (ticked, r) => { const rows = ticked ? ticked.rows.filter((x) => !same(x, r)) : []; return rows.length ? { ...ticked, rows } : null; };
 /** …with one of them changed, or put in where it is not there */
 const withRow = (ticked, r, change = {}) => { const rows = (ticked && ticked.rows) || []; return { ...ticked, rows: rows.some((x) => same(x, r)) ? rows.map((x) => (same(x, r) ? { ...x, ...change } : x)) : [...rows, { ...r, ...change }] }; };
+/** THE WINDOW'S OWN: made of what its create ticked (`ticked`) → { rows: [{ kind, id, name, pick?, had }] }, or null. `hereBack`: as a record holds it */
+const hereOf = (ticked) => hereBack(ticked);
+function hereBack(raw) {
+  const rows = [];
+  for (const r of raw && typeof raw === 'object' && Array.isArray(raw.rows) ? raw.rows : []) if (rowOk(r) && rows.length < TICKS_MAX + 1 && !rows.some((x) => same(x, r))) rows.push({ ...bareRow(r), had: [...new Set((Array.isArray(r.had) ? r.had : []).filter(isId))].slice(-HAD_MAX) });
+  return rows.length ? { rows } : null;
+}
+const hereRow = (here, r) => ((here && here.rows) || []).find((x) => same(x, r)) || null;
+/** …taken back, or spent */
+const hereWithout = (here, r) => { const rows = ((here && here.rows) || []).filter((x) => !same(x, r)); return rows.length ? { rows } : null; };
+/** …conversation `cid` has it, or is OFFERED it (`is` 'offered': a person's No there, or a taking back after a Give, is one for the window, however long after its end; false: it has it no more, and nobody took it back). The tools are spent with
+ *  the first that has them */
+function hereHad(here, r, cid, is = true) {
+  if (!hereRow(here, r) || !isId(cid)) return here || null;
+  return r.kind === 'tools' && is !== 'offered' ? hereWithout(here, r) : { rows: here.rows.map((x) => (same(x, r) ? { ...x, had: [...x.had.filter((c) => c !== cid), ...(is ? [cid] : [])].slice(-HAD_MAX) } : x)) };
+}
+/** …as its run leaves it (`s` = that run, or what its record holds; `cid`: the conversation it stands for): what is owed to that one still is offered with it from then on */
+function endsHere(s, cid) {
+  const here = hereBack(s && s._ticksHere); return here && owes(s) && s._nextWaits !== true && s._ticked.waits !== true ? s._ticked.rows.reduce((h, r) => hereHad(h, r, cid, 'offered'), here) : here;
+}
+/** …what the next conversation that begins there is owed → a debt, or null */
+const nextOf = (here) => (here && here.rows.length ? { rows: here.rows.map((r) => ({ ...bareRow(r), state: 'owed', tries: 0 })) } : null);
+/** WHAT A RUN THAT ENDS HANDS ON TO ITS RESTART (`s` = that run, or what its record holds): its debt, or null. Of a conversation nobody had spoken to yet (`waits`) all that its window owes each next one: nothing of it could be given yet, and
+ *  nothing is offered with a conversation that may never be spoken to */
+function carriedOf(s) {
+  const now = !!s && s._nextWaits === true, t = s ? tickedBack(now ? nextOf(hereBack(s._ticksHere)) : s._ticked) : null;
+  return t && (now || s._ticked.waits === true) ? { ...t, waits: true } : t;
+}
 /** A RESTART GOES ON WITH WHAT ITS RUN STILL OWED (`ticked`, src/task-membership.js startCarried): of that only what stands offered with the conversation as that run left it (`offered`: 'ended'), for a person may have given it, or let it go, since → { rows, start? } or null */
 function goesOn(ticked, offered) {
+  if (ticked && ticked.waits === true) return tickedBack(ticked);
   const list = offeredBack(offered).filter((x) => x.why === 'ended'), rows = ((tickedBack(ticked) || {}).rows || []).filter((r) => list.some((x) => same(x, r))).map((r) => ({ ...r, state: 'owed' }));
   return rows.length ? { ...ticked, rows } : null;
 }
 
+/** WHAT IS KNOWN BEFORE THE TICK, for the form's own words → { gives, next }. `gives`: 'no-id' (a program whose own terminal never shows which conversation runs in it: nothing can be ticked for one) · 'back' (the arguments
+ *  typed beside it bring an older conversation back: it is offered, not given) · 'there' (another machine, which may not be able to tell) · 'yes'. `next`: the terminal's program can begin another conversation by itself, and
+ *  that one has it too (`goesOn` = its caps row `terminalGoesOn`, handed in). The start itself asks the program's own adapter (`bringsBack`) and the harness; scripts/test-start-ticks.mjs holds the two lists here to those
+ *  answers, for every registered program. A value that looks like such a flag counts as one: the page then says too much, and nothing else goes by it */
+const SHOWN_IN_TERMINAL = Object.freeze(['claude', 'codex']);
+const BRINGS_BACK = Object.freeze({ claude: /^(--(resume|continue|from-pr|teleport)(=|$)|-p*[cr])/, antigravity: /^(--conversation|--continue|-c)(=|$)/ });
+function beforeTick({ backend = 'claude', terminal = false, goesOn = false, elsewhere = false, args = [] } = {}) {
+  const known = !terminal || SHOWN_IN_TERMINAL.includes(backend), flag = BRINGS_BACK[backend];
+  return { gives: !known ? 'no-id' : flag && args.some((a) => flag.test(String(a))) ? 'back' : elsewhere ? 'there' : 'yes', next: known && terminal && goesOn && !elsewhere };
+}
 /** what the word about the window's conversation means for them → 'give' · 'offer' · 'wait' */
 const verdictOf = (word) => (word === 'own' ? 'give' : word === 'older' || word === 'cannot' ? 'offer' : 'wait');
 /** AFTER A TRY (`a` = the store's answer: { ok } | { code, gone?, refused?, held? }) → { done } | { offer: why } | { again: ms, tries } */
@@ -104,4 +151,4 @@ function shownOf(ticked, offered, { held = () => false, toolsOn = false } = {}) 
 const WORDS = Object.freeze({ channel: 'channel account(s)', key: 'automation key(s)', tools: 'choice of tools' });
 const countsOf = (rows) => KINDS.map((k) => [k, rows.filter((r) => r.kind === k).length]).filter(([, n]) => n).map(([k, n]) => `${n} ${WORDS[k]}`).join(', ');
 
-module.exports = { KINDS, TICKS_MAX, OFFERED_MAX, STEPS_MS, HELD_MS, WHYS, same, toolsRow, askedOf, tickedBack, owes, without, withRow, goesOn, verdictOf, afterTry, offerOf, offeredBack, offeredAfter, shownOf, countsOf };
+module.exports = { KINDS, TICKS_MAX, OFFERED_MAX, HAD_MAX, STEPS_MS, HELD_MS, WHYS, same, toolsRow, askedOf, tickedBack, owes, without, withRow, hereOf, hereBack, hereRow, hereWithout, hereHad, endsHere, nextOf, carriedOf, goesOn, beforeTick, SHOWN_IN_TERMINAL, verdictOf, afterTry, offerOf, offeredBack, offeredAfter, shownOf, countsOf };

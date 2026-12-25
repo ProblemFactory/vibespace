@@ -14310,4 +14310,13 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - Nothing is given over what a person did since. Where that cannot be known, a person is asked.
 - One entry more is one entry more: a list that others share is never written back whole from an earlier reading.
 
-GATE: scripts/test-start-ticks.mjs, a red copy beside each rule; test-new-session-form ④ (no page keeps such a list); the heavy test-new-session-dialog ⓛ (the real form, the real start).
+**The next conversation of the same window (its second commit, 主开发 r17635).** With the first commit alone a clear lost what was ticked: the next conversation in that terminal had neither the accounts nor the keys, though the person had ticked them for the terminal in front of them. Giving it whatever the one before HAS would have been wrong the other way: a grant made for one conversation in its own properties would spread with each clear. So the window keeps what was ticked in its form, and nothing else, and owes it to each conversation its program begins.
+
+不变量:
+- What goes along is what was ticked for the window, never what one of its conversations has.
+- It goes along no wider than it stands: each conversation that had it is asked before the next one gets it. One that cannot be asked is a wait, never a yes and never a no: a file of the grants that cannot be read has no rows, and nobody took anything back.
+- Taken back once is taken back from the window, whichever conversation it was taken from and whichever its program runs by then. A No on what is only offered counts the same, also on a conversation whose window has ended. An entry that goes by nobody's word is no taking back.
+- A retry asks again for the same change, never for one more: what waits to be written is a set, however many passes find it waiting.
+- Being brought back is not beginning: an older conversation gets nothing by the tick and is offered nothing by a next one's debt.
+
+GATE: scripts/test-start-ticks.mjs, a red copy beside each rule; test-window-goes-on ⑬ (the real road of a clear, a clear before a word, one brought back); test-new-session-form ④ (no page keeps such a list); the heavy test-new-session-dialog ⓛ (the real form, the real start).

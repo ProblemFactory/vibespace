@@ -201,7 +201,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     s._begunId = null; s._nextWaits = false;
     s.name = plainName(id); s._nameExplicit = false;
     n.left = true;
-    if (!ending) keepMeta(id, s, { ...patch, ...((unspoken && !paid) || !s._picks ? {} : { picks: s._picks, savedAtStart: s._savedAtStart || null }), name: s.name, nameExplicit: false, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder, begunId: null, nextWaits: false, nobody: n });
+    if (!ending) keepMeta(id, s, { ...patch, ...((unspoken && !paid) || !s._picks ? {} : { picks: s._picks, savedAtStart: s._savedAtStart || null }), ...(unspoken ? ops.ticksOf(s) : {}), name: s.name, nameExplicit: false, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder, begunId: null, nextWaits: false, nobody: n });
     log.log(`[standing] ${id}: ${ending ? 'the window ends' : 'its program went on'}: conversation ${was} is let go`);
   }
   /** what a start call told on the two facts alone moved, taken back: that conversation is not this window's */
@@ -219,7 +219,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     if (n.left) {
       s._letGoThreads = require('./boot-restore.js').letGoThreadsOf((s._letGoThreads || []).filter((x) => x !== was));
       s._begunId = n.begun ? was : null; s._begunNot = n.older ? { is: 'older', why: n.resumed ? 'resumed' : 'before', id: was, groups: [] } : null;
-      s._nextWaits = n.waits === true;   // (one nobody had spoken to waits for its first word still)
+      s._nextWaits = n.waits === true; if (n.waits) Object.assign(patch, ops.ticksOf(s, { waits: true }));   // (one nobody had spoken to waits for its first word still)
       if (n.before) { s._letGoAt = n.before.at; s._letGoOlder = n.before.older; }   // …and its approvals, its pages and its jobs stand under the name they were made by (W.windowScope, W.windowSince)
       if (k.name) { s.name = k.name.name; s._nameExplicit = k.name.explicit; }
       Object.assign(patch, { nextWaits: s._nextWaits, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder, letGoThreads: s._letGoThreads, begunId: s._begunId, begunNot: s._begunNot, name: s.name, nameExplicit: s._nameExplicit });

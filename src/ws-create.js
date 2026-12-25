@@ -318,11 +318,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (!ticks.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: ticks.code, message: ticks.message, i18n: ticks.i18n })); break; }
           // row B-0848: A PERSON'S RESTART OF A TERMINAL THAT IS NOBODY (`startsOver`: the window it ended) begins a NEW conversation there: what that window was started with goes over what the page filled in. Of one
           // that an earlier release opened the note is made of what its run is known to have; what nobody knows takes the narrower road, as a restart's carry does (WINDOWS.startOver), and is said (below)
-          let over = null;   // { left: started without the instance's arguments that name a mode, as that window was (row B-4492), byKey, after: the conversation this one comes after, ran: what it is left out with, unknown }
+          let over = null;   // { left: started without the instance's arguments that name a mode, as that window was (row B-4492), byKey, after: the conversation this one comes after, ran: what it is left out with, unknown, ticksHere: what was ticked for that window (row B-604a) }
           if (data.startsOver && !data.resume && !data.fork && !data.keeperSid) {
             const O = require('./server/conversation-ops.js'), of = String(data.startsOver), as = O.startAsOf(activeSessions, of) || WINDOWS.START_NOT_KNOWN, byKey = typeof as.byKey === 'boolean' ? as.byKey : O.keyOpened(of, ''), unknown = as.run === 'not-known';
             Object.assign(data, WINDOWS.startOver(as, { page: { ...data }, strictest: SP.strictestPermission || '', byPerson: byKey === false }));
-            over = { left: as.argsLeft === true || unknown, byKey, after: as.after || null, ran: [...(Array.isArray(data.ranBefore) ? data.ranBefore.slice(0, 4).map(String) : []), ...(as.ran || []), `webui:${of}`], unknown };   // (`ranBefore`: what the page saw there, for a hub that was started again since. A name too many leaves it out of more, never of less)
+            over = { left: as.argsLeft === true || unknown, byKey, after: as.after || null, ticksHere: as.ticksHere || null, ran: [...(Array.isArray(data.ranBefore) ? data.ranBefore.slice(0, 4).map(String) : []), ...(as.ran || []), `webui:${of}`], unknown };   // (`ranBefore`: what the page saw there, for a hub that was started again since. A name too many leaves it out of more, never of less)
             console.log(`[create] a restart of ${of.slice(0, 60)} begins a new conversation ${unknown ? 'in the strictest mode (how that window was started is not known)' : `with what that window ${as.run ? 'is known to have run with' : 'was started with'}`}`);
           }
           // row B-eccc: A RESUME FLAG TYPED INTO THE EXTRA ARGUMENTS (New Session's row, or the default ones in the settings) BRINGS A CONVERSATION BACK AS A RESUME DOES, and nothing that keeps one program to a conversation was asked: two could write it. Where it names one by its whole
@@ -2149,7 +2149,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (data._ckptFacts) { session._fileCheckpointsFacts = data._ckptFacts; session._fileCheckpoints = data._ckptFacts.on === true; }   // B-437e U1: the files switch as this start set it
           if (data.worktree) session._worktree = true;   // owner ruling 9: the tick is a per-session fact (badge + Session Properties + resume carry)
           { const tp = toolAllowlistArgs({ backend, pick: data.tools }); if (tp.dirty) session._toolPick = tp.pick; }   // lane new-session-form: the 「可用工具」 pick as the spawn judged it (meta + resume carry)
-          { const tools = ticks.said ? TICKS.toolsRow(session._toolPick) : null; if (tools) session._ticked = TICKS.withRow(session._ticked, tools); }   // row B-604a: …and saved with the conversation that this start begins, and with no other: the form's word (`said`), as the accounts and the keys are
+          { const tools = ticks.said ? TICKS.toolsRow(session._toolPick) : null; if (tools) session._ticked = TICKS.withRow(session._ticked, tools); }   // row B-604a: …and saved with the conversation that this start begins: the form's word (`said`), as the accounts and the keys are
+          // …and all of it is the WINDOW'S (主开发 r17635): each conversation that its own program begins there is owed it anew. A restart is that window: of the conversation it showed (the run the restart names), or as nobody, whose new one has it from the first
+          session._ticksHere = ticks.said ? TICKS.hereOf(session._ticked) : over ? over.ticksHere : (ended && ended.ticksHere && ended.ids.includes(String(data.resumeId)) && ended.ticksHere) || null;
+          if (over && over.ticksHere) session._ticked = TICKS.nextOf(over.ticksHere);
+          if (!ticks.said && Array.isArray(data.taskIds) && !(data.resume && data.resumeId)) OPS.oldForm(session);   // (the form's create that says nothing of any tick: a page from before this release, which writes them itself)
           if (data.autoResume !== undefined && data.autoResume !== null) session._autoResume = !!data.autoResume;
           session._cwdRecreated = cwdRecreated; // B-7812: prompt-context tells the agent once
           // THE RECORD LANDS BEFORE ANYTHING STARTS (主开发 r15710 (3), the hub that stood still with its disk): the record
@@ -2654,7 +2658,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             taskId: session._initialGroupId || null, // group spawned into (meta key kept for back-compat)
             taskIds: session._initialGroupIds && session._initialGroupIds.length ? session._initialGroupIds : undefined, // lane new-session-form: every group, in selection order
             startOwes: session._birthBind || null, begunNot: session._begunNot || undefined, begunId: session._begunId || undefined, openedThere: session._openedThere || undefined,   // row B-16eb: what the start still owes its groups, and what is known of whose conversation it shows (boot-restore reads them back; conversation-ops keepStart writes them after)
-            ticked: session._ticked || undefined,   // row B-604a: …and what a person ticked for its conversation and is not given yet (src/server/start-ticks.js keeps it after)
+            ticked: session._ticked || undefined, ticksHere: session._ticksHere || undefined,   // row B-604a: …and what a person ticked for its conversation and is not given yet, and for each its window begins (src/server/start-ticks.js keeps both after)
             toolPick: session._toolPick || undefined, // lane new-session-form: the 「可用工具」 pick survives a restart (Session Properties / a resume re-passes it)
             accountId: session._accountId || null, // billing identity (badge restore across server restarts)
             // THE READING'S ROAD IS A FACT OF THE SESSION (lane oat-identity-fix-r3, verify r3 F-R1): HOW it billed, WHICH road

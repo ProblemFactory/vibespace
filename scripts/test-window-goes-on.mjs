@@ -5,7 +5,7 @@
 //   ① a clear in a window started into two groups: told at its start what the window's start gave, a member at its first prompt, and told once that a group its forerunner was put in by hand is
 //   not its own · ② cleared again before a word · ③ what the one that is left comes back on · ④ a start hook of over a second · ⑤ a branch · ⑥ an older one brought back, and the way home ·
 //   ⑦ a program inside the window's own · ⑧ what holds with no token · ⑨ a start of a conversation that an open terminal runs, one road a line · ⑩ over a restart of the hub ·
-//   ⑪ what a person left one out of, in the real store of the grants · ⑫ as the hub wires it, over its own stores
+//   ⑪ what a person left one out of, in the real store of the grants · ⑫ as the hub wires it, over its own stores · ⑬ what was ticked at its start
 // Beside a rule, a copy of the product without it, red for it.
 // Run: node scripts/test-window-goes-on.mjs
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -884,6 +884,28 @@ console.log('— ⑫ AS THE HUB WIRES IT, over its own stores');
   const NOTED = cutOf('src/server/grants-store.js', 'r = ACTS.run(null, () => leaveOutNow(names, to, by));', 'r = leaveOutNow(names, to, by);', 'an-act-of-whoever-asks'), said = {}, red = {};
   for (const r of ['page', 'unlock', 'hook']) { said[r] = await roads(`road-${r}`, r); red[r] = await roads(`road-${r}-red`, r, NOTED); }
   ok(same(said, { page: [200, 'nobody', null, true], unlock: [200, true, null, true], hook: [200, 'pass', null, true] }) && ['page', 'unlock', 'hook'].every((r) => red[r][0] === 503 && red[r][2] === 'not_written'), 'the disk refuses it, and it is owed: the page hears what the terminal runs, the unlock that the vault is open, the hook its own word (RED on each of the three: «not saved»)', { said, red });
+}
+console.log('— ⑬ WHAT WAS TICKED AT ITS START IS THE WINDOW\'S');
+{
+  const STAND = 'src/server/window-standing.js', PAY = require('../src/server/start-ticks.js'), { hereOf } = require('../src/start-ticks.js'), DEBT = { rows: [{ kind: 'channel', id: 'acc-1', name: 'Harbour', state: 'owed', tries: 0 }] };
+  /** one account ticked, over the payer itself with a store of one list: cleared once and not spoken to, cleared again and spoken to, cleared and left for an older one, and back to that one */
+  const ticked = async (tag, HUBS = SW) => {
+    const v = world(tag, { HUBS }), has = new Set(), offers = [], out = {}, calm = async () => { await turn(20); }, s = v.open('sess-1', { gave: STATED_THERE }), a = idOf(s);
+    const store = { nameOf: () => 'Harbour', has: (_r, { cid: c }) => has.has(c), give: async (_r, { cid: c }) => { has.add(c); return { ok: true }; } }, kept = (x, t, _id, own) => { v.records.set(x.sockName, { ...v.records.get(x.sockName), ticked: t, ticksHere: own }); return true; };
+    const pay = PAY.create({ activeSessions: () => v.active, keyOf: (x) => (idOf(x) ? keyOf(x) : ''), stores: { channel: store }, keepRecord: async (...x) => kept(...x), saveOffers: (key, { add = [] }) => { for (const x of add) offers.push(`${key.slice(7)} ${x.why}`); return 1; }, offersOf: () => [], log: quiet }); v.ops.provide({ ticks: pay });
+    try {
+      s._ticked = DEBT; s._ticksHere = hereOf(DEBT); await quietly(async () => { v.ops.settleBirthGroups(); await calm(); }); await v.start('sess-1', a, 'startup'); await v.clk.pass(60000); out.first = has.has(a);
+      const clear = async () => { const x = v.clears('sess-1'); await v.start('sess-1', x, 'clear'); v.pc.talk(x, { at: v.clk.now() + 20 }); await v.clk.pass(3000); await calm(); return x; }, record = () => !!(v.records.get('cw-sess-1') || {}).ticked;
+      const b = await clear(); out.owed = [idOf(s) === b, has.has(b), !!s._ticked, record()];
+      const c = await clear(); await v.prompt('sess-1', c); await calm(); out.next = [has.has(b), has.has(c), record()];
+      const d = await clear(), old = cid('old-ticked'); v.pc.talk(old, { at: v.clk.now() - 9 * 86400000 }); await v.start('sess-1', old, 'resume'); await v.clk.pass(20); v.pc.lock(s.program, old, { since: v.clk.now() }); await v.clk.pass(9000); await calm(); out.away = [!!s._nobody && s._nobody.left, !!s._ticked, record(), has.has(old), has.has(d)];
+      v.pc.lock(s.program, d, { since: v.clk.now() }); await v.start('sess-1', d, 'resume'); await v.clk.pass(9000); out.home = [idOf(s) === d, !!s._ticked, has.has(d)]; await v.prompt('sess-1', d); await calm(); out.paid = has.has(d); out.offers = offers;
+    } finally { v.ops.provide({ ticks: null }); }
+    return out;
+  };
+  const now = await ticked('ticked'); ok(same(now, { first: true, owed: [true, false, true, true], next: [false, true, false], away: [true, false, false, false, false], home: [true, true, false], paid: true, offers: [] }), 'on the real road: a next conversation is owed it, in the record too, and has it at its first prompt; one left before a word is owed nothing and offered nothing; an older one brought back has none; come back to, the empty one is owed it again', now);
+  const kept = await ticked('ticked-kept', cutOf(STAND, '...(unspoken ? ops.ticksOf(s) : {}),', '', 'an-empty-one-keeps-its-debt')), lost = await ticked('ticked-lost', cutOf(STAND, 'if (n.waits) Object.assign(patch, ops.ticksOf(s, { waits: true }));', '', 'home-owes-nothing'));
+  ok(same(kept.away.slice(1, 3), [true, true]) && lost.paid === false, 'RED, each by itself: the window that left an empty one still owes for it while an older one runs there; the empty one that is come back to never gets it', { kept, lost });
 }
 SW.install(null); delete globalThis.vsGoesOnPage;
 report();
