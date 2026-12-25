@@ -136,7 +136,7 @@ try {
     return async (key, headers, body = {}, params = {}, query = {}) => { const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } }; await h[key]({ headers, body, params, query }, res); return res; };
   };
   const call = harness(RT), callOff = harness(RT, { on: false });
-  const put = await call('PUT /api/connections/:id/grant', PAGE, { to: [{ kind: 'conversation', key: CA }], except: [] }, { id: cid });
+  const put = await call('PUT /api/connections/:id/grant', PAGE, { to: [{ kind: 'conversation', key: CA }], except: [], base: '' }, { id: cid });
   const putB = await call('PUT /api/connections/:id/grant', BEARER, { to: [{ kind: 'everyone' }], except: [] }, { id: cid });
   const putOff = await callOff('PUT /api/connections/:id/grant', PAGE, { to: [], except: [] }, { id: cid });
   const putNo = await call('PUT /api/connections/:id/grant', PAGE, { to: [], except: [] }, { id: 'cn-000000000000' });
@@ -153,9 +153,9 @@ try {
   ok(!!pHeldRed.body && pHeldRed.body.code === 'no_such_connection', 'RED CONTROL (a route with no hold check first): the page would say «no longer declared» of a connection that is', pHeldRed.body);
   // r10989 MUST 1 (the route's half) + MUST 3 (the list says whether who-may-use-what was read)
   const HELD_GRANTS = { set: () => ({ ok: false, code: 'store_unreadable', error: 'grants.json could not be read (planted)' }), whoMayUse: () => null, health: () => ({ readable: false }) };
-  const pG = await harness(RT, { gr: HELD_GRANTS })('PUT /api/connections/:id/grant', PAGE, { to: [{ kind: 'everyone' }], except: [] }, { id: cid });
+  const pG = await harness(RT, { gr: HELD_GRANTS })('PUT /api/connections/:id/grant', PAGE, { to: [{ kind: 'everyone' }], except: [], base: '' }, { id: cid });
   const RTG = M.load('src/routes/connections.js', anchored(tsrc, "    return r && r.code === 'store_unreadable' ? { ...r, code: 'grants_unreadable' } : r;", "    return r;", 'its own name'), 'grants-same-name');
-  const pGRed = await harness(RTG, { gr: HELD_GRANTS })('PUT /api/connections/:id/grant', PAGE, { to: [{ kind: 'everyone' }], except: [] }, { id: cid });
+  const pGRed = await harness(RTG, { gr: HELD_GRANTS })('PUT /api/connections/:id/grant', PAGE, { to: [{ kind: 'everyone' }], except: [], base: '' }, { id: cid });
   const lG = await harness(RT, { gr: HELD_GRANTS })('GET /api/connections', PAGE), lOk = await call('GET /api/connections', PAGE);
   ok(pG.statusCode === 503 && pG.body.code === 'grants_unreadable' && lG.body.grantsRead === false && lOk.body.grantsRead === true,
     '③ r10989 MUST 1 / MUST 3: the GRANTS store held answers under its own name (grants_unreadable — the connections store\'s hold is store_unreadable); the list says whether who-may-use-what was read', [pG.body, lG.body && lG.body.grantsRead, lOk.body && lOk.body.grantsRead]);
@@ -173,13 +173,13 @@ try {
     '③ r10989 MUST 3: a record the hub could not read answers 503 «unavailable» BY NAME — never an empty record; a hub with no record kept: the same', [gBad.statusCode, gNone.statusCode]);
   // r11052 T2 — a throw PAST the grant's landing (its read-back) answers saved, never «not written»
   const GR_RB = { set: () => ({ ok: true, changed: true }), whoMayUse: () => { throw new Error('planted read-back'); }, health: () => ({ readable: true }) };
-  const pRB = await harness(RT, { gr: GR_RB })('PUT /api/connections/:id/grant', PAGE, { to: [{ kind: 'everyone' }], except: [] }, { id: cid });
+  const pRB = await harness(RT, { gr: GR_RB })('PUT /api/connections/:id/grant', PAGE, { to: [{ kind: 'everyone' }], except: [], base: '' }, { id: cid });
   const RTB = M.load('src/routes/connections.js', anchored(tsrc, "      try { return { ok: true, who: grants.whoMayUse('connection', id), changed: !!r.changed }; }\n      catch (e) { return { ok: true, who: null, changed: !!r.changed, readBack: false, error: `saved; who may use it now could not be read back (${(e && e.message) || e})` }; }\n", "      return { ok: true, who: grants.whoMayUse('connection', id), changed: !!r.changed };\n", 'the read-back apart'), 'readback-throws');
-  const pRBRed = await harness(RTB, { gr: GR_RB })('PUT /api/connections/:id/grant', PAGE, { to: [{ kind: 'everyone' }], except: [] }, { id: cid });
+  const pRBRed = await harness(RTB, { gr: GR_RB })('PUT /api/connections/:id/grant', PAGE, { to: [{ kind: 'everyone' }], except: [], base: '' }, { id: cid });
   ok(pRB.statusCode === 200 && pRB.body.ok === true && pRB.body.readBack === false && /could not be read back/.test(pRB.body.error || ''), '③ r11052 T2: a throw PAST the grant\'s landing answers SAVED, and what could not be read back — never «not written»', pRB.body);
   ok(pRBRed.statusCode === 500 && !!pRBRed.body && pRBRed.body.code === 'not_written', 'RED CONTROL (a route where every throw is «not written»): a saved grant would be said not saved', pRBRed.body);
   const RTR = M.load('src/routes/connections.js', anchored(tsrc, "    const why = WO.ownerPageWhy(req);\n", "    const why = null;\n", 'the owner check'), 'ownerless');
-  const redPut = await harness(RTR)('PUT /api/connections/:id/grant', BEARER, { to: [{ kind: 'everyone' }], except: [] }, { id: cid });
+  const redPut = await harness(RTR)('PUT /api/connections/:id/grant', BEARER, { to: [{ kind: 'everyone' }], except: [], base: '' }, { id: cid });
   ok(!!redPut.body && redPut.body.ok === true, 'RED CONTROL (a grant route with no owner check): a token caller opens the connection to every agent');
 
   console.log('④ THE PAGE — what a person sees and presses (each pin a predicate a planted page runs too, r10989 S5)');

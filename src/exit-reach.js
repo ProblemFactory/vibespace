@@ -42,6 +42,7 @@
  */
 const R = require('./window-reach.js');
 const GM = require('./grant-model.js');   // PURE → PURE: THE grant model (lane grants-unify)
+const { rowGives } = require('./grant-save.js'), { WORDS: LS_WORDS, BASE_NEEDED } = require('./list-stamp.js');   // PURE → PURE (row B-708a)
 const MN = require('./machine-name.js');   // PURE → PURE: THE rule of a machine's name — the resolver reads a name as a person does (the rename's second follow, r11573 H5)
 const { sessionKeyOf, callerKeys, normPrincipal, principalKey, principalsNow } = R;
 
@@ -66,7 +67,7 @@ const REFUSALS = Object.freeze(['not_granted', 'groups_unreadable', 'unknown_sha
   'except_unnamed',   // lane held-except-doors: a Save that leaves a 除了 out without naming it (the ONE writer's refusal)
   'no_exits', 'offline', 'ask_pending', 'ask_denied', 'ask_changed', 'ask_expired', 'ask_settled', 'ask_unfiled', 'human_only',
   'session_token_required', 'bad_command', 'bad_grant', 'bad_mode', 'bad_principal', 'empty_list',
-  'too_many', 'list_changed', 'run_failed', 'conversation_gone', 'remote_session', 'spawn_failed', 'device_agent_outdated',
+  'too_many', 'list_changed', 'base_needed', 'run_failed', 'conversation_gone', 'remote_session', 'spawn_failed', 'device_agent_outdated',
   // lane exit-transfer (design 013 B): pull / push refusals, each by name
   'too_big', 'not_a_file', 'local_path_refused', 'exists', 'hash_mismatch', 'transfer_failed', 'bad_path',
   // fix r1: a second pull into a local file another pull is writing
@@ -303,7 +304,7 @@ function exitStamp(access) {
   if (access.hub && access.hub.mode && access.hub.mode !== 'default') lines.push(JSON.stringify(['h', 'mode', access.hub.mode])); // lane hub-act-ask
   return lines.sort().join('\n');
 }
-/** The whole-list write's verdict on its base: absent = unconditional (a script); equal = ok; else list_changed
+/** The whole-list write's verdict on its base: absent = the hub's own writer; null = a body that says none (patchVerdict asks what it would give); equal = ok; else list_changed
  *  naming the facts that differ (keys `use:<mode|principal>` / `run:…`). */
 function exitBaseVerdict(access, base) {
   if (base === undefined || base === null) return { ok: true };
@@ -317,6 +318,17 @@ function exitBaseVerdict(access, base) {
     error: 'the lists changed since they were read — read them again and save again (nothing was written)',
     added: [...is].filter((k) => !was.has(k)), removed: [...was].filter((k) => !is.has(k)),
   });
+}
+
+/** WHAT WOULD `next` LET THROUGH THAT THE STANDING ACCESS REFUSES (row B-708a) → by name, [] = nothing: such a save only takes away. The two lists by the model's own verdict; a command that
+ *  was asked about and would not be; the hub's own acts by their mode, where «default» is whatever this instance says, so it is judged as the least when it goes and as the most when it comes. */
+function accessGives(cur, next) {
+  const unread = isUnknown(cur), row = (a, g) => ({ door: 'exit', resource: `h-1:${g}`, to: [...(a[g].mode === 'everyone' ? [{ kind: 'everyone' }] : []), ...(a[g].mode === 'nobody' ? [] : a[g].who)], except: a[g].except || [] });
+  const out = GRANTS.flatMap((g) => { const was = unread ? null : row(cur, g), to = row(next, g); return rowGives(was, { ...to, to: GM.onlyCarried(was, to.to).to || to.to }).map((who) => `${g} ${who}`); });   // «this group only» that a body is silent on stays: it is judged so
+  if (!next.run.ask && next.run.mode !== 'nobody' && (unread || cur.run.ask)) out.push('run unasked');
+  const was = unread ? 'default' : (cur.hub || { mode: 'default' }).mode, to = next.hub.mode;
+  if (to !== was && to !== 'nobody' && was !== 'everyone') out.push(`hub ${to}`);
+  return out;
 }
 
 // ── the write ───────────────────────────────────────────────────────────────
@@ -407,6 +419,7 @@ function patchVerdict(current, body, { now = Date.now(), by = 'user' } = {}) {
     hub = { mode: g.mode };
   }
   const access = { use: next.use, run: next.run, hub, updatedAt: Number(now) || Date.now(), updatedBy: by, lastRun: cur.lastRun || null };
+  if (body.base === null) { const gives = accessGives(cur, access); if (gives.length) return refuse(BASE_NEEDED, { error: LS_WORDS[BASE_NEEDED], gives }); }
   return { ok: true, access, changed, removeExcept };
 }
 /** What the HOST RECORD keeps of an access now (lane grants-unify) — never a who-list: `ask`, the hub list (only when

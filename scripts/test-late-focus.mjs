@@ -559,7 +559,7 @@ const SITES = [   // [file, the words, how many, the kind]
   ['src/lib/app.js', 'if (session && since !== undefined) lateFocus(session, { win, since });', 1, 'a go-to that lands after an await'],
   ['src/lib/internal-link-ui.js', 'app.goToWinId(w, { since: at })', 1, 'the link door\'s other-desktop go-to'],
   ['src/lib/channel-thread-pane.js', '{ win: { content: pane }, since: openAt }', 1, 'the thread pane\'s composer after its render'],
-  ['src/lib/vault-automation.js', "lateFocus(node, { win: { content: root, element: root?.closest('.window') }, since });", 1, 'the sentence of a key\'s form after its Save was refused (row B-acf4)'],
+  ['src/lib/save-over.js', "lateFocus(node, { win: { content: root, element: root?.closest('.window') }, since });", 1, 'the sentence of a form after its Save was refused (rows B-acf4, B-708a)'],
 ];
 const siteCount = (files, [f, words]) => (files.get(f) || '').split(words).length - 1;
 const badSites = SITES.filter((s) => siteCount(PAGE, s) !== s[2]).map((s) => `${s[0]} «${s[1].slice(0, 60)}» ×${siteCount(PAGE, s)} (want ${s[2]})`);

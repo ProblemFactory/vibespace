@@ -14947,14 +14947,16 @@ function create(deps = {}) {
   function apiGrants() { return CG.apiGrants(); }
   /** The members left out of one credential's tier row. */
   function apiExceptOf(cred) { return [...CG.rowOf(CG.DOORS.api, String(cred || '')).except]; }
+  /** …and the stamp of that row, which a page hands back with its Save (row B-708a). */
+  function apiStampOf(cred) { return CG.apiStampOf(String(cred || '')); }
   /** The tier rows of ONE credential, replaced whole — the owner's (an agent's `by` is refused before anything is written). */
-  async function setApiGrants(cred, rows, { by = 'user', except = undefined, removeExcept = [] } = {}) {
+  async function setApiGrants(cred, rows, { by = 'user', except = undefined, removeExcept = [], base = undefined } = {}) {
     if (/^agent:/.test(String(by))) return { ok: false, code: 'not-yours', error: 'API access is the user\'s to grant' };
     const id = String(cred || '');
     if (!id) return { ok: false, code: 'bad-request', error: 'cred is required' };
     if (except !== undefined && except !== null && !Array.isArray(except)) return { ok: false, code: 'bad-request', error: 'except must be a list of the conversations / Task Groups left out' };
-    const w = CG.setApiRows(id, rows, { except: except === null ? [] : except, removeExcept, by });   // THE ONE WRITER (lane held-except-doors: + the exceptions the Save names as taken away)
-    if (!w.ok) return { ok: false, code: w.code, error: w.error };
+    const w = CG.setApiRows(id, rows, { except: except === null ? [] : except, removeExcept, by, base });   // THE ONE WRITER (lane held-except-doors: + the exceptions the Save names as taken away)
+    if (!w.ok) return w;
     const told = store.audit({ kind: 'api-acl', cred: id, rows: rows.map((g) => ({ principal: g.principal, api: g.api })), at: now(), by });
     const out = { ok: true, rows: apiGrants().filter((g) => g.scope && g.scope.id === id), ...(Array.isArray(w.endedWindows) && w.endedWindows.length ? { endedWindows: w.endedWindows } : {}) };   // r5982 (b): the hours this save ended, for the page to say
     await told;
@@ -15181,6 +15183,7 @@ function create(deps = {}) {
     previewRule: ['refused', 'async', 'refused while paused (no allow row): index peek/rowsOf + local the store’s search, no vendor channels-access.js:2944'],
     apiGrants: ['refused', 'sync', 'refused while paused (no allow row): the credential-level rows of the raw-API grants'],
     apiExceptOf: ['refused', 'sync', 'refused while paused (no allow row): one CG rows except list channels-engine.js:9497'],
+    apiStampOf: ['refused', 'sync', 'refused while paused (no allow row): the stamp of one row of the raw-API grants'],
     setApiGrants: ['refused', 'async', 'refused while paused (no allow row): the raw-API grants, their own store — reads no conversation'],
     setApiWindow: ['refused', 'async', 'refused while paused (no allow row): a conversation’s hour window on the raw-API grants, their own store — reads no conversation'],
     apiWindows: ['refused', 'sync', 'refused while paused (no allow row): the hour windows of the raw-API grants'],
@@ -15424,7 +15427,7 @@ function create(deps = {}) {
     setAssignment, setFilter, estimateFilter, settleWakes, coalesceSeconds,
     previewRule,   // lane notify-rules-r2: the Notify… dialog's local preview of ONE keyword / regex rule
     // B-2198: the raw API's engine side (src/server/channel-api.js is its orchestrator)
-    apiGrants, apiExceptOf, setApiGrants, setApiWindow, apiWindows, apiEntryOf, apiTierFor, apiCredential, apiAccounts,
+    apiGrants, apiExceptOf, apiStampOf, setApiGrants, setApiWindow, apiWindows, apiEntryOf, apiTierFor, apiCredential, apiAccounts,
     // P3: outbox / policy / reach + the agent-facing reads (§9, §8, §11)
     composeEach,   // lane webhook-l1-server: compose --caller ⇒ one proposal per caller (its own line: test-channel-outbox anchors the next)
     propose, approve: (id, o) => onProposal(id, () => approve(id, o)), reject: (id, o) => onProposal(id, () => reject(id, o)), outboxView, expireSweep, pointerSync, receipt,

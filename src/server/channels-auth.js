@@ -21,6 +21,7 @@ const { ASKED_ROADS: ROADS_ASKED } = require('../consent-road.js');   // lane gm
 const START_WAIT_MS = 20e3;
 const F = require('../channel-filter.js');
 const P = require('../channel-policy.js');
+const LS = require('../list-stamp.js');   // PURE (row B-708a)
 const ACL = require('../channel-acl.js');
 const OF = require('../channel-outbox-files.js');
 const HC = require('../hidden-chars.js');   // B-8edd cure2: a sign-in's name in a For-you row shows its hidden / direction characters
@@ -1696,6 +1697,8 @@ function create(engineCtx) {
     // lane account-policy-door: `base` = the value the door read ('direct' | 'review' | null) — a stored value that
     // moved since (the other door, another window) is refused by name, never written over
     if (opts && opts.base !== undefined && (opts.base || null) !== (rec.policy && rec.policy.mode ? rec.policy.mode : null)) return { ok: false, code: 'policy-changed', error: 'the account\'s sending policy changed since this dialog read it — here it is as it is now; nothing was saved', policy: policyFor(rec, null) };
+    // row B-708a: a body that does not say which value it read (`noBase`) may make it stricter, never looser: only «review» asks before everything
+    if (opts && opts.noBase && mode !== 'review' && mode !== (rec.policy && rec.policy.mode ? rec.policy.mode : null) && P.POLICY_MODES.includes(mode ?? 'review')) return { ok: false, code: LS.BASE_NEEDED, error: LS.WORDS[LS.BASE_NEEDED], policy: policyFor(rec, null) };
     if (mode !== null && !P.POLICY_MODES.includes(mode)) return { ok: false, code: 'bad-policy', error: `mode must be ${P.POLICY_MODES.join('|')} (or null to use the adapter's default)` };
     // Slack «send directly» (主开发 r11355 D4): the ACCOUNT's own list — on an adapter whose conversations offer direct, the refusal
     // says where it is chosen

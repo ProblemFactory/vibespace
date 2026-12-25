@@ -62,6 +62,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePort, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
+import { grainBase } from './grain-base.mjs';
 // B-1279 / B-442c (主开发 r12768, slice K1): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
 // what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
 // endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
@@ -175,6 +176,7 @@ ok(unauthed === 401, `FIXTURE: auth is ON — a cookie-less owner route answers 
 const login = await fetch(`http://127.0.0.1:${PORT}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PASSWORD }) });
 const TOKEN = ((login.headers.get('set-cookie') || '').match(/vs_token=([a-f0-9]+)/) || [])[1] || null;
 ok(login.status === 200 && !!TOKEN, 'FIXTURE: the owner logs in (the vs_token cookie)');
+const baseOf = (p) => grainBase(async (q) => (await api('GET', q)).body, p);   // row B-708a: a list that gives is saved over the one it was read from
 const api = async (method, p, body, headers = {}) => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, { method, headers: { 'Content-Type': 'application/json', Cookie: `vs_token=${TOKEN}`, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }); let j = null; try { j = await r.json(); } catch {} return { status: r.status, body: j }; };
 let roster = null;
 for (let i = 0; i < 60; i++) { roster = await api('GET', '/api/channel-groups/roster'); if (roster.body && Array.isArray(roster.body.sessions) && roster.body.sessions.length >= 2) break; await sleep(500); }
@@ -554,7 +556,7 @@ ok(watcher === false, 'CONTROL: the Message watcher section (never folded) is op
   const ids = convs.filter((c) => c.adapterId === 'fake-poll' && /-room-\d+$/.test(c.id)).map((c) => c.id).sort((a, b) => Number(a.split('-').pop()) - Number(b.split('-').pop()));
   const assigned = ids.slice(0, 5), readByBeta = ids.slice(5, 8), awaitingId = ids[8];
   // each PUT is the CONVERSATION grain (its own route) — listed on its own; a rule / account grain would list a row only once a wake was delivered or held (D4, 2026-09-27; test-channels-focus ①②⑤, test-channels-aggregate-ui ⑤)
-  for (const id of assigned) { const r = await api('PUT', `/api/channels/fake-poll/${id}/assignment`, { assignment: { principal: { kind: 'agent', id: AGENTS[0].cid, name: 'alpha' }, mode: 'all', notify: 'digest', digestMinutes: 60 } }, { 'Sec-Fetch-Site': 'same-origin' /* the owner's page — lane wake-approve-card r2 */ }); ok(r.status === 200, `FIXTURE: ${id} handed to alpha`, JSON.stringify(r.body).slice(0, 200)); }
+  for (const id of assigned) { const r = await api('PUT', `/api/channels/fake-poll/${id}/assignment`, { base: await baseOf(`/api/channels/fake-poll/${id}/assignment`), assignment: { principal: { kind: 'agent', id: AGENTS[0].cid, name: 'alpha' }, mode: 'all', notify: 'digest', digestMinutes: 60 } }, { 'Sec-Fetch-Site': 'same-origin' /* the owner's page — lane wake-approve-card r2 */ }); ok(r.status === 200, `FIXTURE: ${id} handed to alpha`, JSON.stringify(r.body).slice(0, 200)); }
   for (const id of readByBeta) {
     await api('PUT', `/api/channels/fake-poll/${id}/reach`, { principal: { kind: 'agent', id: AGENTS[1].cid, name: 'beta' }, level: 'visible' });
     const rd = await api('GET', `/api/agent/channels/read?conv=${encodeURIComponent('fake-poll/' + id)}`, undefined, { Authorization: 'Bearer ' + AGENTS[1].token });

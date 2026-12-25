@@ -1221,13 +1221,14 @@ console.log('⑩ the inline filter at the account and pattern grains (the owner\
     if (!layer) return resolve({ status: 0, body: { error: 'no such route' } });
     Promise.resolve(layer.route.stack[0].handle(req, res, () => {})).catch((e) => resolve({ status: 500, body: { error: String(e && e.message) } }));
   });
+  const asRead = (url) => F.grainStamp(eng.grainReadAt(A, url.params.pid ? { kind: 'pattern', id: url.params.pid } : { kind: 'account' }) || {});   // row B-708a: a list that gives is saved over the one it was read from
   const ACCT = { path: '/api/channels/adapters/:id/assignment', params: { id: A } };
   const PATS = { path: '/api/channels/adapters/:id/patterns', params: { id: A } };
   const PAT = (pid) => ({ path: '/api/channels/adapters/:id/patterns/:pid', params: { id: A, pid } });
   const ix = () => eng.store.index.snapshot();
 
   // (a) THE OWNER'S SAVE, at the account grain
-  const r1 = await call('PUT', ACCT, ownerBody());
+  const r1 = await call('PUT', ACCT, { ...ownerBody(), base: asRead(ACCT) });
   ok(r1.status === 200 && r1.body.ok === true, 'the owner\'s exact save (组 · 工作, filtered by two time windows, digest 9999, cap 9999, draft) is ACCEPTED at the account grain', JSON.stringify(r1.body));
   const a1 = r1.body.assignment || {};
   // R4: the compatibility write = ONE access row + ONE watcher row; the inline
@@ -1247,7 +1248,7 @@ console.log('⑩ the inline filter at the account and pattern grains (the owner\
   const acctView = (dg.adapters || []).find((x) => x.id === A);
   ok(gateOf(acctView) && gateOf(acctView.accountGrain) && acctView.accountGrain.watchers[0].filterId === FID && gateOf(acctView.accountGrain.watchers[0].filter) && acctView.accountGrain.watchers[0].filter.rules.length === 2 && gateOf(acctView.assignment) && acctView.assignment.filterId === FID, 'the digest the panel draws carries the account grain with its watcher\'s filter (what the Notify dialog prefills on the next open)', JSON.stringify(acctView && acctView.accountGrain));
   // (b) the EDIT: the dialog re-opens prefilled and re-sends the inline filter
-  const r2 = await call('PUT', ACCT, ownerBody({ filter: { match: 'every', rules: [{ kind: 'time-window', from: '10:00', to: '11:00' }] } }));
+  const r2 = await call('PUT', ACCT, { ...ownerBody({ filter: { match: 'every', rules: [{ kind: 'time-window', from: '10:00', to: '11:00' }] } }), base: asRead(ACCT) });
   const fs2 = (ix().filters || {})[FID] || {};
   ok(r2.status === 200 && r2.body.assignment.filterId === FID && fs2.match === 'every' && fs2.rules.length === 1 && fs2.createdAt === fs1.createdAt, 're-saving the account REPLACES its filter under the same id (createdAt kept)', JSON.stringify({ b: r2.body.assignment && r2.body.assignment.filterId, fs2 }));
 
@@ -1257,7 +1258,7 @@ console.log('⑩ the inline filter at the account and pattern grains (the owner\
   ok(p1.status === 200 && p1.body.ok === true && verdictOf(/^pa-/.test(pid || '')), 'the same save at the PATTERN grain is accepted', JSON.stringify(p1.body));
   const PFID = `f-pattern-${pid}|group:tg-work`;
   ok(p1.body.assignment.filterId === PFID && ((ix().filters || {})[PFID] || { rules: [] }).rules.length === 2 && ((((ix().patternAssignments || {})[pid] || {}).watchers || [])[0] || {}).filterId === PFID, `its filter is stored as f-pattern-<id>|<principal> and the stored rule's watcher carries that filterId (${pid})`, JSON.stringify(p1.body.assignment));
-  const p2 = await call('PUT', PAT(pid), ownerBody({ pattern: { match: 'any', rules: [{ kind: 'title', value: 'announce' }] }, filter: { match: 'any', rules: [{ kind: 'keyword', value: 'gpu' }] } }));
+  const p2 = await call('PUT', PAT(pid), { ...ownerBody({ pattern: { match: 'any', rules: [{ kind: 'title', value: 'announce' }] }, filter: { match: 'any', rules: [{ kind: 'keyword', value: 'gpu' }] } }), base: asRead(PAT(pid)) });
   ok(p2.status === 200 && p2.body.assignment.filterId === PFID && (ix().filters || {})[PFID].rules[0].kind === 'keyword', 'editing the rule re-sends its filter inline and replaces it under the same id');
   const pa = await call('POST', PATS, { assignment: { principal: WORK, mode: 'all', pattern: { match: 'any', rules: [{ kind: 'title', value: 'ops' }] } } });
   ok(pa.status === 200 && pa.body.assignment.filterId === null && pa.body.assignment.mode === 'all', 'POSITIVE CONTROL: an unfiltered rule still saves with no filter id');
@@ -2908,6 +2909,13 @@ console.log('⑬ mirror-193: a whole-list write from a stale copy is refused by 
   const wakeBefore = F.grainStamp(stored());
   await eng.store.index.update((ix) => { const h = ix.accountAssignments[A]; h.watchers[0].stats = { wakes: [Date.now()], hits: [Date.now()] }; });
   ok(F.grainStamp(stored()) === wakeBefore, 'a WAKE (the pace ledger moving) is not an edit: the stamp stays, an open Notify… still saves');
+  // row B-708a: A BODY THAT DOES NOT SAY WHICH LISTS IT WAS READ FROM (a page of before the update, a script) may take away and gives nothing, at every door that writes a whole list
+  const ASSIGN = { path: '/api/channels/adapters/:id/assignment', params: { id: A } }, asIs = JSON.stringify(stored()), D = 'draft', codeOf = (r) => (r.status === 200 && r.body.ok ? 'saved' : `${r.status} ${r.body.code}`);
+  const wide = [await call(eng, 'PUT', ACCESS, { access: [{ principal: XI, authority: D }, { principal: WORK, authority: D }, { principal: READER, authority: D }] }), await call(eng, 'PUT', WATCH, { watchers: [{ principal: XI, notify: 'wake' }, { principal: WORK, notify: 'wake' }] }), await call(eng, 'PUT', ASSIGN, { assignment: { principal: READER, mode: 'all', authority: D } })];
+  ok(wide.every((r) => codeOf(r) === '409 base_needed') && JSON.stringify(stored()) === asIs, 'row B-708a: a body that states no base and would give (one more who may use it, one more who is told, the former whole assignment) is refused 409 base_needed at each door and NOTHING is written', JSON.stringify(wide.map((r) => r.body)));
+  ok(wide[0].body.gives.join() === 'access conversation:a99e0001-reader' && wide[1].body.gives.join() === 'notify group:tg-work', '…and names whom it would let in', JSON.stringify(wide.map((r) => r.body.gives)));
+  const less = await call(eng, 'PUT', ACCESS, { access: [{ principal: XI, authority: D }] });
+  ok(codeOf(less) === 'saved' && names() === 'Xi' && stored().watchers.length === 1, '…while one that only takes away goes in: nobody has to read a list again to narrow it', JSON.stringify(less.body));
   const vNo = await call(eng, 'GET', { path: '/api/channels/adapters/:id/view', params: { id: 'no-such' } });
   ok(vNo.status === 404 && vNo.body.code === 'no-such-adapter', 'the view of an account that does not exist is 404 no-such-adapter (the dialog says "That account no longer exists")', JSON.stringify(vNo));
   // the conversation grain: the same rule on its own route
@@ -2919,12 +2927,24 @@ console.log('⑬ mirror-193: a whole-list write from a stale copy is refused by 
   // lane grants-unify: the stored lists = the conversation grain as the engine reads it (its access = the grants store's row)
   const convStored = () => { const e = eng.effectiveFor(A, C); const own = (x) => x.source === 'conversation'; return { access: e ? e.access.filter(own).map((x) => x.row) : [], watchers: e ? e.watchers.filter(own).map((x) => x.watcher) : [] }; };
   ok(F.grainStamp(eng.conversationView(A, C).own) === F.grainStamp(convStored()), '…and its view (rows clamped by the caps carry authorityStored) stamps like the stored lists');
+  // row B-708a: A RULE NARROWED ON ONE DEVICE: the form another still shows holds the rule as it was, and saves it with the lists
+  const RULES = { path: '/api/channels/adapters/:id/patterns', params: { id: A } }, cond = (...v) => ({ match: 'any', rules: v.map((value) => ({ kind: 'title', value })) }), may = (...p) => p.map((principal) => ({ principal, authority: D }));
+  const ruleStory = async (e, stampOf = F.grainStamp) => {
+    const made = await call(e, 'POST', RULES, { pattern: cond('Launch', 'Finance'), access: may(XI, WORK) }), pid = made.body.grain && made.body.grain.id, R = { path: '/api/channels/adapters/:id/patterns/:pid/access', params: { id: A, pid } };
+    const seen = async () => ((await call(e, 'GET', VIEW)).body.adapter.patterns || []).find((x) => x.id === pid), read = await seen(), base = stampOf(read), save = (access, pattern, over) => call(e, 'PUT', R, { access, pattern, base: over });
+    const cut = await save(may(XI, WORK), cond('Launch'), base), late = await save(may(XI), cond('Launch', 'Finance'), base), at = await seen();
+    return { seen, save, stampOf, codes: [cut, late].map(codeOf), takes: at.pattern.rules.map((x) => x.value).join(), who: at.access.length, late: late.body };
+  };
+  const rs = await ruleStory(eng), old = (x) => F.grainStamp({ ...x, pattern: null });
+  ok(JSON.stringify(rs.codes) === JSON.stringify(['saved', '409 grain-changed']) && rs.takes === 'Launch' && rs.who === 2, 'row B-708a: a rule narrowed on one device stays so: the Save of a page that still shows it as it was, though it only takes one agent off, is refused, nothing is written', JSON.stringify(rs));
+  const bare = await rs.save(may(XI), cond('Launch', 'Finance'), old(await rs.seen())), narrower = await rs.save(may(XI), cond('Launch'), old(await rs.seen())), last = await rs.seen();
+  ok(codeOf(bare) === '409 base_needed' && bare.body.gives.join() === 'another rule' && codeOf(narrower) === 'saved' && last.access.length === 1 && last.pattern.rules.length === 1, '…a page of before the update does not say which rule it read: it may take an agent off, and is told to reload where it would widen the rule', JSON.stringify([bare.body, narrower.body && narrower.body.code]));
   // NEGATIVE CONTROL: the engine without the verdict line writes the mirror's outcome
   const esrc = engineSource(REPO);
   const LINE = '    const bv = F.grainBaseVerdict(cur, p.base);\n    if (!bv.ok) return bv;\n';
   ok(esrc.split(LINE).length === 2, 'the verdict line is present once (the control removes exactly it)');
   const engCopy = patchPath('src/server', 'channels-engine');
-  writeCopy(engCopy, esrc.replace(LINE, ''));
+  writeCopy(engCopy, esrc.replace(LINE, '    const bv = { ok: true };\n'));
   const PE = require(engCopy);
   const pre = PE.create({ dataDir: path.join(ROOT, 'grain-stamp-pre'), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {} });
   engines.push(pre);
@@ -2933,6 +2953,21 @@ console.log('⑬ mirror-193: a whole-list write from a stale copy is refused by 
   const rp = await call(pre, 'PUT', ACCESS, { access: [{ principal: READER, authority: 'draft' }, { principal: WORK, authority: 'draft' }], base: STALE });
   const preNames = ((pre.effectiveForAccount(A) || { access: [] }).access || []).map((x) => x.row.principal.name).sort().join();
   ok(rp.status === 200 && preNames === 'reader,工作', `NEGATIVE CONTROL: without the verdict the stale write REPLACES Xi — the mirror's wire exactly (${preNames}) — the refusal leg above would go red`, JSON.stringify(rp.body));
+  // row B-708a, its red: the engine that does not ask a body with no base
+  const ASKS = 'if ((p.base === null || bv.unsaid) && !site.isNew) {';
+  ok(esrc.split(ASKS).length === 2, 'the question to a body with no base is present once (the control removes exactly it)');
+  const laxCopy = patchPath('src/server', 'channels-engine'); writeCopy(laxCopy, esrc.replace(ASKS, 'if (false) {'));
+  const lax = require(laxCopy).create({ dataDir: path.join(ROOT, 'grain-stamp-lax'), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {} }); engines.push(lax);
+  await lax.pass(A, { force: true }); await lax.setAccess(A, ACC, [{ principal: XI, authority: 'draft' }]);
+  const rl = await call(lax, 'PUT', ACCESS, { access: [{ principal: READER, authority: 'draft' }, { principal: WORK, authority: 'draft' }] }), laxNames = ((lax.effectiveForAccount(A) || { access: [] }).access || []).map((x) => x.row.principal.name).sort().join();
+  ok(rl.status === 200 && laxNames === 'reader,工作', `RED: without that question a body that says nothing gives the account to whom it names (${laxNames})`, JSON.stringify(rl.body));
+  // …and the engine that holds the lists alone against the stamp, as it was
+  const LISTS = "pattern: kind === 'pattern' ? site.holder.pattern : null";
+  ok(esrc.split(LISTS).length === 2, 'the rule is held against the stamp in one place (the control removes exactly it)');
+  const blindCopy = patchPath('src/server', 'channels-engine'); writeCopy(blindCopy, esrc.replace(LISTS, 'pattern: null'));
+  const blind = require(blindCopy).create({ dataDir: path.join(ROOT, 'grain-stamp-blind'), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {} }); engines.push(blind);
+  await blind.pass(A, { force: true }); const rb = await ruleStory(blind, old);
+  ok(JSON.stringify(rb.codes) === JSON.stringify(['saved', 'saved']) && rb.takes === 'Launch,Finance' && rb.who === 1, 'RED (the lists alone are held against the stamp): the later Save takes one agent off and gives the rule back what was taken out of it', JSON.stringify(rb));
   routes.setup({ getEngine: () => eng });
 }
 

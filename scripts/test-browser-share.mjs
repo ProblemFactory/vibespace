@@ -394,7 +394,7 @@ else await (async () => {
     ok(gateOf(b1.ok) && verdictOf(/WORKA/.test(titleOf(b1))), '③b setup: the user drives conversation 2\'s window from its live view — conversation 1 runs on in its own window (lane browser-windows)', b1.err);
     const mark3 = inbox3.length;
     await sleep(5);
-    r = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: { mode: 'only', who: [{ kind: 'session', key: KA }] } });
+    r = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: { mode: 'only', who: [{ kind: 'session', key: KA }] }, base: (await j('GET', `/api/browser/profiles/${work.id}/use`)).json.base });
     for (let i = 0; i < 30 && ws3.readyState === 1; i++) await sleep(100);
     const ended3 = inbox3.slice(mark3).find((m) => m.type === 'status' && m.state === 'ended');
     ok(r.status === 200 && gateOf(r.json.detached.some((d) => d.browserKey === KB)) && !!ended3 && ws3.readyState !== 1 && !inbox3.slice(mark3).some((m) => m.type === '(frame)'), `③b "Only First chat" while the user drives from conversation 2\'s view: the view ENDS with a typed status ("${ended3 && ended3.error}"), no stale picture`, { ended3, state: ws3.readyState });
@@ -404,7 +404,7 @@ else await (async () => {
     ok(!t3.ok && t3.code === 'no_lease' && gateOf(/Session properties/.test(t3.error)) && !CMDLINE_RE.test(t3.error), '③b a takeover of work by conversation 2 (no lease) is refused no_lease, naming the button — never a pause of conversation 1', t3);
     try { ws3.close(); } catch { /* closed */ }
     conv[KA].turn = 'idle';
-    r = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: { mode: 'all' } });
+    r = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: { mode: 'all' }, base: (await j('GET', `/api/browser/profiles/${work.id}/use`)).json.base });
     r = await j('POST', '/api/browser/pin', { sessionId: 'sess-2', profile: 'work' }); // the ④ leg below starts from a pinned conversation 2 on work (its pin re-made after this narrowing)
     let re2 = await run(s2, ['get', 'title']);
     if (/\[profile_changed\]/.test(re2.err)) re2 = await run(s2, ['get', 'title']);

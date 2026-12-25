@@ -38,6 +38,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, ONBOARDED_SOURCE, vncEnv, withoutVendorKeys, CHROME_QUIET, anchored } from './scratch.mjs';
+import { grainBase } from './grain-base.mjs';
 import { buildClientBundle } from './client-bundle.mjs';   // 主开发 r13965: ㉔'s RED — the release's paint, built as the product builds its own bundle
 import { mintRoot, startHub } from './hub-boot.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE ONE SCRUB of this suite's browser start
@@ -99,6 +100,7 @@ sock.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id))
 const cdp = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); sock.send(JSON.stringify({ id, method, params })); });
 const evalJs = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('page threw: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
 const until = async (expr, ms = 15000) => { const t0 = Date.now(); let v = null; while (Date.now() - t0 < ms) { try { v = await evalJs(expr); } catch { v = null; } if (v) return v; await sleep(150); } return v; };
+const baseOf = (p) => grainBase(async (q) => (await j('GET', q)).json, p);   // row B-708a: a list that gives is saved over the one it was read from
 const j = async (method, p, body, headers = {}) => { const r = await fetch(BASE + p, { method, headers: { 'Content-Type': 'application/json', ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) }); let json = null; try { json = await r.json(); } catch { } return { status: r.status, json }; };
 const shot = async (name) => { if (!SHOTS) return; const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64')); };
 // r7695 (the find): the Page domain ENABLED before the seed — a script added to every new document is evaluated only for a Page
@@ -137,9 +139,9 @@ check('a Task Group (titled with markup) holds the conversation; three fake chan
 const [A1, A2, A3] = ACC;
 // the hosted run (主开发 00:53Z): a fresh stand-in account sends under REVIEW, where a Task Group's «send» is capped (409
 // authority-capped, rightly) — the account's own policy route sets direct first, as the owner's Edit dialog would
-const pol = await j('PUT', `/api/channels/adapters/${encodeURIComponent(A1.id)}`, { policy: 'direct' });
+const pol = await j('PUT', `/api/channels/adapters/${encodeURIComponent(A1.id)}`, { policy: 'direct', base: null });
 check(`«${A1.label}»'s sending policy set to direct through the account's own route (under review a group's «send» is capped)`, pol.status === 200, pol);
-const g1 = await j('PUT', `/api/channels/adapters/${encodeURIComponent(A1.id)}/access`, { access: [{ principal: { kind: 'group', id: TID }, authority: 'send' }] });
+const g1 = await j('PUT', `/api/channels/adapters/${encodeURIComponent(A1.id)}/access`, { base: await baseOf(`/api/channels/adapters/${encodeURIComponent(A1.id)}/access`), access: [{ principal: { kind: 'group', id: TID }, authority: 'send' }] });
 check(`«${A1.label}» shared with the Task Group (can send) through the account's own access route`, g1.status === 200, g1);
 
 console.log('— ① the card menu\'s «What it may use…» opens Properties AT the section');
@@ -182,7 +184,7 @@ let gone = false; for (let i = 0; i < 40 && !gone; i++) { gone = !(await ownRow(
 check('unticking takes the row back (the same PUT)', gone);
 
 console.log('— ④ LIVE: a grant changed elsewhere redraws the section, no reopen');
-const g3 = await j('PUT', `/api/channels/adapters/${encodeURIComponent(A3.id)}/access`, { access: [{ principal: { kind: 'everyone', id: '*' }, authority: 'draft' }] });
+const g3 = await j('PUT', `/api/channels/adapters/${encodeURIComponent(A3.id)}/access`, { base: await baseOf(`/api/channels/adapters/${encodeURIComponent(A3.id)}/access`), access: [{ principal: { kind: 'everyone', id: '*' }, authority: 'draft' }] });
 const live3 = await until(`(() => { const r = document.querySelector(${JSON.stringify(SEC + ' .ns-acc.granted[data-acc-row="' + A3.id + '"]')}); return r ? r.textContent : null; })()`, 15000);
 check(`«${A3.label}» given to every agent through the API: the open section redraws it ticked and locked, «All agents»`, g3.status === 200 && !!live3 && live3.includes('All agents'), { status: g3.status, live3 });
 

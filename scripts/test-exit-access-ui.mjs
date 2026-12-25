@@ -144,6 +144,7 @@ function withoutVerbatimKind(src, kind) {
 
 const W = await bootWorld('exitui');
 const HOST = 'host-dial-exmac';
+const exitBase = async () => (await W.api('GET', `/api/hosts/${HOST}/exit-access`)).j.base;   // row B-708a: the lists as another writer read them — a whole list that gives anything is saved over the one it was read from
 const openRemote = async (P) => { await P.evalJs(`(() => { const s = app.sidebar; s.toggle?.(true); if (s._railEl) { if (s._activeTab !== 'mounts') s._railGo('mounts'); else s._render(); } else { s._activeTab = 'mounts'; s._updateTabs?.(); s._render(); } return true; })()`); return P.waitFor(`!!document.querySelector('.mounts-panel')?.offsetParent`, 15000); };
 const rowOf = `([...document.querySelectorAll('.mounts-row')].find((r) => r._hostId === ${JSON.stringify(HOST)}) || null)`;
 // B-cb72 (the owner's pick A): the door is the row's summary line itself (a button titled as the icon was), not a strip icon
@@ -175,7 +176,7 @@ try {
   ok(verdictOf(await P.evalJs(`${exitIcon}.getAttribute('aria-label') === '谁能把 "exmac" 当出口使用：出口：网络 — 没有人 · 命令 — 没有人'`)), 'B-cb72 cure: the NAME a screen reader hears says what the door opens AND its status (谁能把 "exmac" 当出口使用：出口：网络 — 没有人 · 命令 — 没有人)', await P.evalJs(`${exitIcon}.getAttribute('aria-label')`));
   // ① the row's copy HELD stale: the page stops repainting the panel, the server's list moves on
   await P.evalJs(`(() => { const s = app.sidebar; s.__realRender = s._renderMounts; s._renderMounts = async () => {}; return true; })()`);
-  const w1 = await W.api('PATCH', `/api/hosts/${HOST}/exit-access`, { use: { mode: 'everyone' } });
+  const w1 = await W.api('PATCH', `/api/hosts/${HOST}/exit-access`, { base: await exitBase(), use: { mode: 'everyone' } });
   ok(w1.status === 200 && w1.j.access.use.mode === 'everyone', 'another writer: network → everyone (the page is not repainted — its row is a frame behind)');
   ok(verdictOf(await P.evalJs(`((app.sidebar._hostsData.hosts.find((h) => h.id === ${JSON.stringify(HOST)}).exit || {}).use || { mode: 'nobody' }).mode === 'nobody'`)), '(the page\'s own copy still says nobody)');
   console.log('① the exit door opens the dialog on a FRESH GET');
@@ -335,7 +336,7 @@ try {
   await P.waitFor(`!!document.querySelector('${sec('hub')}')`, 8000);
   ok(verdictOf(await P.evalJs(`document.querySelector('${sec('hub')} input[value="ask"]').checked && (document.querySelector('${sec('hub')} .exit-access-hub-default')?.textContent || '') === ''`)), 'drawn again from the server: 每次都问我, no default line');
   await P.evalJs(`document.querySelector('#exit-access-dialog .dialog-close').click(); true`);
-  const hubClear = await W.api('PATCH', `/api/hosts/${HOST}/exit-access`, { hub: { mode: 'default' } });
+  const hubClear = await W.api('PATCH', `/api/hosts/${HOST}/exit-access`, { base: await exitBase(), hub: { mode: 'default' } });
   ok(hubClear.status === 200 && !(await W.hostRow('exmac')).exit.hub, '`default` clears it (the instance\'s default applies again)');
   // ⑥ lane held-except-doors r2: a kept 除了 rides as it is STORED (the fork's webui:<id> renamed by name; under 没有人 never a 410)
   console.log('⑥ (lane held-except-doors r2) a kept 除了 rides as stored: a pending fork\'s webui:<id> renamed by name; under 没有人 an ended conversation is no 410');
@@ -345,7 +346,7 @@ try {
     const exKeysNow = async () => ((await useNow()).except || []).map((x) => x.key);
     const heldDir = path.join(W.home, 'proj5-held-init');
     const S5 = await W.createStubSession(heldDir);
-    const pend = await W.api('PATCH', `/api/hosts/${HOST}/exit-access`, { use: { mode: 'only', who: [{ kind: 'group', id: groups[0].id }], except: [{ kind: 'session', session: S5.sid, name: 'conv5' }] } });
+    const pend = await W.api('PATCH', `/api/hosts/${HOST}/exit-access`, { base: await exitBase(), use: { mode: 'only', who: [{ kind: 'group', id: groups[0].id }], except: [{ kind: 'session', session: S5.sid, name: 'conv5' }] } });
     ok(pend.status === 200 && J(await exKeysNow()) === J(['webui:' + S5.sid]), 'MINOR 1: a conversation with no id of its own yet (a pending fork\'s shape) left out of 运维\'s network — stored under its webui:<id> key', { pend: pend.j, use: await useNow() });
     fs.writeFileSync(path.join(heldDir, 'go'), '');   // its first turn: the conversation has its OWN id now
     let own = false;
@@ -362,7 +363,7 @@ try {
     ok(gateOf(((fb.use || {}).except || []).some((x) => x.kind === 'conversation' && x.key === 'webui:' + S5.sid)) && J(await exKeysNow()) === J([S5.cid]), '…its PATCH sent the exception AS STORED (webui:<id>) and the route RENAMED it to the conversation\'s own id, by name', { sent: fb.use, use: await useNow() });
     // MINOR 2: under 没有人, a kept exception whose conversation ENDS while the dialog is open
     const S6 = await W.createStubSession(path.join(W.home, 'proj6'));
-    const seed6 = await W.api('PATCH', `/api/hosts/${HOST}/exit-access`, { use: { mode: 'only', who: [{ kind: 'group', id: groups[0].id }], except: [{ kind: 'session', session: S6.sid, name: 'conv6' }], removeExcept: ['conversation:' + S5.cid] } });
+    const seed6 = await W.api('PATCH', `/api/hosts/${HOST}/exit-access`, { base: await exitBase(), use: { mode: 'only', who: [{ kind: 'group', id: groups[0].id }], except: [{ kind: 'session', session: S6.sid, name: 'conv6' }], removeExcept: ['conversation:' + S5.cid] } });
     ok(seed6.status === 200 && J(await exKeysNow()) === J([S6.cid]), 'MINOR 2: a running conversation left out of 运维\'s network', { seed6: seed6.j, use: await useNow() });
     ok(verdictOf(await P.realClick(exitIcon)), 'the dialog again');
     await P.waitFor(`!!document.querySelector('${sec('use')} input[value="nobody"]')`, 8000);
@@ -541,7 +542,7 @@ try {
   //    row states the device's platform, the CLI's `runs` prints the same heads ──
   console.log('⑤ lane-exit-run-output: the card\'s output block + the machine\'s command list + the platform on the row');
   {
-    const w5 = await W.api('PATCH', `/api/hosts/${HOST}/exit-access`, { run: { mode: 'everyone', ask: false } });
+    const w5 = await W.api('PATCH', `/api/hosts/${HOST}/exit-access`, { base: await exitBase(), run: { mode: 'everyone', ask: false } });
     ok(w5.status === 200, 'commands → everyone, no ask (this leg\'s world)');
     // THE PAGE STATE ⑤ RUNS IN, STATED (lane bl-tests-e — the facts run of 65ba040a3 placed its five first red legs: «NOT LAID OUT (0×0) —
     // hidden by div.chat-exit-run (display: none) — in window … conversation 2 …, on show: yes»). Inside its machine's group a Machines

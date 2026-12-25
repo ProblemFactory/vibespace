@@ -1098,23 +1098,32 @@ console.log('⑱b row B-acf4: «授权给…», the key\'s form and the reach\'s
     ['(openSeen ? ed.value() : { ...at.limits,', "(globalThis.__acf4red === 'hidden' || (openSeen && !(globalThis.__acf4red === 'dropped' && !ticked().includes(OPEN_VERB))) ? ed.value() : { ...at.limits,"],
     ["|| r.code === 'except_unnamed')", "|| (r.code === 'except_unnamed' && globalThis.__acf4red !== 'unnamed'))"],
     ['for (const g of exceptOn) if (!stayed.has(g.subject)) {', "for (const g of exceptOn) if (globalThis.__acf4red === 'after' || !stayed.has(g.subject)) {"],
-    ["lateFocus(node, { win: { content: root, element: root?.closest('.window') }, since }); } };", "if (globalThis.__acf4red === 'grab') node.focus(); else if (globalThis.__acf4red !== 'focus') lateFocus(node, { win: { content: root, element: root?.closest('.window') }, since: globalThis.__acf4red === 'late' ? startNow() : since }); } };"],
     ['openSeen = opens.checked || (openSeen && ', "openSeen = opens.checked || (globalThis.__acf4red !== 'forgot' && openSeen && "],
     ['read = { ...at.limits, scopes: at.scopes }', "read = globalThis.__acf4red === 'first' ? { ...key.limits, scopes: key.scopes } : { ...at.limits, scopes: at.scopes }"],
     ['draw(whole(o.value), ', "draw(whole(globalThis.__acf4red === 'reach' ? one(mine) : o.value), "],
     ['...held.filter((v) => !SCOPES.some((x) => x.verb === v))', "...(globalThis.__acf4red === 'unknown' ? [] : held).filter((v) => !SCOPES.some((x) => x.verb === v))"],
     ['beside.scopes = beside.scopes || saysNow(\'scopes\');', "beside.scopes = beside.scopes || (globalThis.__acf4red === 'unsaid' ? undefined : saysNow('scopes'));"],
     [': [...new Set(v.map((p) => normPath(p) || p))]);', ": globalThis.__acf4red === 'folder' ? v : globalThis.__acf4red === 'double' ? v.map((p) => normPath(p) || p) : [...new Set(v.map((p) => normPath(p) || p))]);"],
+  ], SHARED = [   // …and in what the forms share (src/lib/save-over.js, row B-708a)
     ['left() { if (live()) return false;', "left() { if (globalThis.__acf4red === 'left' || live()) return false;"],
+    ["lateFocus(node, { win: { content: root, element: root?.closest('.window') }, since }); } };", "if (globalThis.__acf4red === 'grab') node.focus(); else if (globalThis.__acf4red !== 'focus') lateFocus(node, { win: { content: root, element: root?.closest('.window') }, since: globalThis.__acf4red === 'late' ? startNow() : since }); } };"],
     ['if (!(e && e.detail > 1)) act();', "if (globalThis.__acf4red === 'press' || !(e && e.detail > 1)) act();"],
-  ];
+    ['for (const n of parts) n.inert = true;', "if (globalThis.__acf4red !== 'loose') for (const n of parts) n.inert = true;"],
+  ], OTHERS = {   // row B-708a: the three forms of the other «who may use it» lists
+    'login-grant-model.js': [["...(typeof g.stamp === 'string' ? { stamp: g.stamp } : {})", "...(typeof g.stamp === 'string' && globalThis.__acf4red !== 'unstamped' ? { stamp: g.stamp } : {})"]],
+    'vault-login-grants.js': [['if (bad && !unread) {', "if (bad && !unread && (globalThis.__acf4red !== 'half' || bad.code === LIST_CHANGED)) {"], ['sent ? readSince(drawn, sent, now.pick) : drawn', "sent && globalThis.__acf4red !== 'since' ? readSince(drawn, sent, now.pick) : drawn"],
+      ["if (!here || d.state === 'locked' || (!e && ", "if (!here || (globalThis.__acf4red !== 'locked' && d.state === 'locked') || (globalThis.__acf4red !== 'locked' && !e && "], ['byWhat = e.byWhat || {};', 'byWhat = (e || {}).byWhat || {};'],
+      ['const theirs = !ours || changedSince(', "const theirs = !ours || globalThis.__acf4red !== 'mute' && changedSince("], ["if (theirs && changed.left()) return 'changed';", "if (globalThis.__acf4red === 'shut' && !theirs && !live()) return 'drawn'; if (theirs && changed.left()) return 'changed';"]],
+    'channel-api-dialog.js': [['const now = v && cur.id === id && (v.creds || []).find((x) => x.id === id);', "const now = v && (globalThis.__acf4red === 'other' || cur.id === id) && (v.creds || []).find((x) => x.id === cur.id);"]],
+    'connections-dialog.js': [],
+  };
   const stubs = { name: 'page-edge-va', setup(b) {
     b.onResolve({ filter: /^\.\/(utils|i18n|principal-picker|build-version)\.js$/ }, (a) => (a.importer.startsWith(lib + path.sep) ? { path: path.join(lib, a.path.slice(2)), namespace: 'stub' } : undefined));
     b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: stubOf(a.path), loader: 'js' }));
     b.onResolve({ filter: /^hx-real:/ }, (a) => ({ path: a.path.slice('hx-real:'.length) }));
-    b.onLoad({ filter: /vault-automation\.js$/ }, (a) => (a.path === file ? { contents: PLANTS.reduce((src, [from, to]) => anchored(src, from, to, 'B-acf4 ⑱b RED'), fs.readFileSync(file, 'utf8')), loader: 'js', resolveDir: lib } : undefined));
+    b.onLoad({ filter: /[\\/](vault-automation|save-over|login-grant-model|vault-login-grants|channel-api-dialog|connections-dialog)\.js$/ }, (a) => (path.dirname(a.path) === lib ? { contents: (a.path === file ? PLANTS : OTHERS[path.basename(a.path)] || SHARED).reduce((src, [from, to]) => anchored(src, from, to, 'B-acf4 ⑱b RED'), fs.readFileSync(a.path, 'utf8')) + (path.basename(a.path) === 'connections-dialog.js' ? '\nexport { whoDialog };' : ''), loader: 'js', resolveDir: lib } : undefined));
   } };
-  await esbuild.build({ stdin: { contents: `export { showGrantPicker, showEditDialog, showReachDialog } from ${J(file)};`, resolveDir: lib, loader: 'js' }, bundle: true, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], outfile: out, plugins: [stubs], logLevel: 'silent' });
+  await esbuild.build({ stdin: { contents: `export { showGrantPicker, showEditDialog, showReachDialog } from ${J(file)};\nexport { showLoginGrantPicker } from './vault-login-grants.js';\nexport { showApiAccessDialog } from './channel-api-dialog.js';\nexport { whoDialog } from './connections-dialog.js';`, resolveDir: lib, loader: 'js' }, bundle: true, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], outfile: out, plugins: [stubs], logLevel: 'silent' });
   const VA = await import(pathToFileURL(out).href), red = async (name, f) => { globalThis.__acf4red = name; try { return await f(); } finally { delete globalThis.__acf4red; } };
   const NOTHING = 'This was changed somewhere else while this window was open, so nothing was saved.', KID = 'ak-0000acf40001';
   const data = { subjects: { groups: [['group:g-team', 'Team'], ['group:g-two', 'Two'], ['group:g-ops', 'Ops'], ['group:g-dev', 'Dev']].map(([subject, name]) => ({ subject, name })), sessions: [] }, limitChoices: { accounts: [], permissionModes: [{ backend: 'claude', value: 'default', label: 'Default' }, { backend: 'claude', value: 'plan', label: 'Plan' }], models: [] } };
@@ -1212,6 +1221,81 @@ console.log('⑱b row B-acf4: «授权给…», the key\'s form and the reach\'s
   // the reach of a grant that was taken back
   const P = newPage({ routes: async (url, method) => (method === 'POST' ? { ok: false, code: 'not_found', error: 'not found' } : undefined) }); VA.showReachDialog({ id: KID, name: 'deploy' }, T1, data, { refresh: () => { } }); await saved(P, P.shell.opts.unsaved.save());
   ok(J(P.toasts) === J(['This grant was taken back while the dialog was open, so nothing was saved.']) && P.closed === 0, '(g) the reach of a grant that was taken back elsewhere: the Save says so', P.toasts);
+
+  // row B-708a: the other three forms, each opened over Ada and Bo: Cee is picked here, and at the hub `elsewhere` stands meanwhile (nothing: as it was read). The picker's stand-in
+  const GSV = require(path.join(REPO, 'src/grant-save.js')), at = (to, door, resource) => ({ door, resource, to, except: [] }), conv = (...ids) => ids.map((id) => ({ kind: 'conversation', key: `cid-${id}` })), keys = (l) => l.map((k) => `agent:cid-${k}`), NAMES = { ada: 'Ada', bo: 'Bo', cee: 'Cee', dan: 'Dan' }, CN = `cn-${'0'.repeat(12)}`;   // CN: an id of the shape the model asks for; a row of any other cannot be read, and all such rows stamp alike
+  const FORMS = {
+    'a website login': (w) => {
+      const origin = 'https://shop.example.test', name = `web-login:${origin}#ada`, res = `${origin}#ada`, subjects = { groups: [], sessions: Object.entries(NAMES).map(([id, n]) => ({ subject: `session:cid-${id}`, name: n, groupIds: [] })) };
+      const facts = (to, stamp) => ({ subjects, entries: [{ name, origin, user: 'ada', byWhat: {}, grants: [{ ...at(to, 'browser-login', res), scope: 'this-account', stamp }] }] });
+      return { list: '/api/vault/web-logins', reads: () => facts(w.to, w.stamp()), open: () => VA.showLoginGrantPicker(facts(w.to, w.stamp()).entries[0], facts(w.to, w.stamp()), { refresh: () => { } }), takes: (b, url) => { const k = `cid-${String(b.subject || b.principal).split('cid-')[1]}`; w.to = url.endsWith('/ungrant') ? w.to.filter((e) => e.key !== k) : [...w.to.filter((e) => e.key !== k), { kind: 'conversation', key: k }]; return { ok: true, stamp: w.stamp() }; } };
+    },
+    'a connection': (w) => ({ open: () => VA.whoDialog(CH_APP, { id: CN, label: 'One' }, at(w.to, 'connection', CN), () => { PAGE.cur.toasts.push('Saved'); }), takes: (b) => { w.to = b.to; return { ok: true }; }, no: () => ({ row: at(w.to, 'connection', CN) }) }),
+    'the raw API': (w) => {
+      const cred = (id, to, stamp) => ({ id, label: id, source: 'channels', stamp, shapes: [], sensitive: [], except: [], grants: to.map((e) => ({ principal: e.kind === 'group' ? { kind: 'group', id: e.id, name: 'Team', ...(e.only ? { only: true } : {}) } : { kind: 'agent', id: e.key, name: e.key }, tier: 'read', perDay: null })) });
+      return { list: '/api/channels/api', reads: () => ({ creds: [cred('cr-1', w.to, w.stamp()), cred('cr-2', conv('bo'), 'other')], cards: [] }), open: () => VA.showApiAccessDialog(CH_APP, 'cr-1'), takes: (b) => { w.to = b.grants.map((g) => ({ kind: 'conversation', key: g.principal.id })); return { ok: true }; } };
+    },
+  };
+  const inert = (n) => { for (let x = n; x; x = x.parentNode) if (x.inert) return true; return false; };
+  /** `during(P)`: what the person does while the first Save is on its way · `answers(n, body)`: what the hub says to the n-th write in the place of its own answer */
+  const other = async (what, { elsewhere = null, live = true, during = null, answers = () => undefined, pick = keys(['ada', 'bo', 'cee']), then = null } = {}) => {
+    const real = globalThis.__hx.real; globalThis.__hx.real = false;
+    try {
+      let held = null; const w = { to: conv('ada', 'bo'), stamp: () => (what === 'a connection' ? GSV.rowStamp(at(w.to, 'connection', CN)) : `s ${J(w.to)}`) }, form = FORMS[what](w), was = w.stamp(); let n = 0;
+      const P = newPage({ roster: CH_ROSTER, routes: async (url, method, body) => {
+        if (method === 'GET') return url === form.list ? (answers('read', url) || { ok: true, ...form.reads() }) : url.endsWith('log?n=20') ? { lines: [] } : undefined;
+        n++; if (n === 1) held = inert(pk().el); if (n === 1 && during) await during(P); const said = answers(n, body); if (said) return said.lost ? (form.takes(body, url), { error: 'lost' }) : said;
+        return url.endsWith('/ungrant') || body.base === w.stamp() ? form.takes(body, url) : { ok: false, code: 'list_changed', error: 'changed', ...(form.no ? form.no() : {}) };
+      } });
+      await form.open(); const pk = () => P.pickers[P.pickers.length - 1], save = () => saved(P, P.shell.opts.unsaved.save());
+      pk().pick(pick); if (elsewhere) w.to = elsewhere; P.live = live; await save();
+      const first = { says: P.toasts.slice(), open: P.closed === 0, drawn: P.pickers.length, sel: pk().selected(), now: textOf(byCls(P.shell.body, 'vw-ak-nowline')) };
+      if (then) { then(pk(), P); await save(); }
+      return { first, held: [held, inert(pk().el)], refused: textOf(byCls(P.shell.body, 'vw-login-refusal')), was, bases: P.posts.map((q) => q.body.base), sent: P.posts.map((q) => `${q.url.split('/').pop()} ${q.body.subject || q.body.principal || ''}`.trim()), says: P.toasts, closed: P.closed, to: w.to.map((e) => e.key || e.id), pk: pk() };
+    } finally { globalThis.__hx.real = real; }
+  };
+  const each = async (f) => { const out = []; for (const k of Object.keys(FORMS)) out.push([k, await f(k)]); return out; }, wrongOf = (rows, is) => rows.filter(([, r]) => !is(r)).map(([k, r]) => [k, { ...r, pk: undefined }]);
+  const plain = await each((k) => other(k)), plainRed = await red('unstamped', () => other('a website login', { then: () => { } }));
+  ok(!wrongOf(plain, (r) => J(r.bases) === J([r.was]) && /cid-ada/.test(r.was) && /cid-bo/.test(r.was) && r.closed === 1 && r.to.length === 3).length, '(h) the other three forms over a list nobody touched: the first Save says which one it was read from, and goes in', wrongOf(plain, () => false));
+  ok(plainRed.closed === 0 && J(plainRed.to) === J(['cid-ada', 'cid-bo']) && plainRed.bases.every((b) => b === ''), '(h) RED (a login\'s row is drawn without its stamp): its Save is refused every time, though nobody changed it', { ...plainRed, pk: undefined });
+  const changedAt = await each((k) => other(k, { elsewhere: conv('ada'), then: () => { } }));
+  ok(!wrongOf(changedAt, (r) => r.first.open && r.first.drawn === 3 && J(r.first.sel) === J(keys(['ada', 'cee'])) && r.first.now === 'Now: Ada' && r.first.says.length === 1 && /The form now shows/.test(r.first.says[0]) && r.closed === 1 && J(r.to.slice().sort()) === J(['cid-ada', 'cid-cee'])).length, '(i) Bo is taken away elsewhere: each stays open on what stands, with Cee kept and «Now: Ada» beside it, and its next Save gives Cee alone', wrongOf(changedAt, () => false));
+  const gone = await each((k) => other(k, { elsewhere: conv('ada'), live: false })), goneRed = await red('left', () => each((k) => other(k, { elsewhere: conv('ada'), live: false })));
+  ok(!wrongOf(gone, (r) => J(r.says) === J([NOTHING]) && r.first.drawn < 3).length && goneRed.every(([, r]) => r.first.drawn === 3 && /The form now shows/.test(r.says[0])), '(j) closed before the refusal came: nothing of theirs is drawn anew, and it is said that nothing was saved; RED: each draws a form that is gone and speaks of it', { gone: wrongOf(gone, () => false), goneRed: goneRed.map(([k, r]) => [k, r.says]) });
+  // a login's Save is one write a tick: a part of it may go in
+  const LOGIN = 'a website login', HALF = { pick: keys(['ada', 'bo', 'cee', 'dan']), answers: (n) => (n === 2 ? { ok: false, code: 'not_written', error: 'the disk' } : undefined), then: (pk) => pk.pick(keys(['ada', 'bo'])) };
+  const half = await other(LOGIN, HALF), halfRed = await red('half', () => other(LOGIN, HALF));
+  ok(half.first.open && half.first.now === 'Now: Ada, Bo, Cee' && J(half.sent.slice(2)) === J(['ungrant conversation:cid-cee']) && half.closed === 1 && J(half.to) === J(['cid-ada', 'cid-bo']) && J(halfRed.to) === J(['cid-ada', 'cid-bo', 'cid-cee']) && J(halfRed.says.slice(-1)) === J(['Saved']), '(k) Cee went in and the next one did not: the form shows what stands, and Cee un-ticked goes again; RED (its own reading stays): «Saved», and Cee keeps the login', { half: { ...half, pk: undefined }, halfRed: { ...halfRed, pk: undefined } });
+  const lost = await other(LOGIN, { answers: (n) => (n === 1 ? { lost: true } : undefined) }); let blind = true;
+  const LATER = { answers: (n) => (n === 1 ? { lost: true } : n === 'read' && blind ? { error: 'the network' } : undefined), then: (pk) => { blind = false; pk.pick(keys(['ada', 'bo'])); } }, later = await other(LOGIN, LATER); blind = true; const sinceRed = await red('since', () => other(LOGIN, LATER));
+  ok(lost.closed === 1 && J(lost.says) === J(['Saved']) && lost.sent.length === 1 && later.first.open && J(later.sent.slice(1)) === J(['ungrant conversation:cid-cee']) && J(later.to) === J(['cid-ada', 'cid-bo']) && later.closed === 1 && J(sinceRed.to) === J(['cid-ada', 'cid-bo', 'cid-cee']), '(k) the answer was lost and what stands is what the form holds: saved. Where that could not be read either, the next Save reads it before it plans, and Cee un-ticked since goes; RED (Cee is taken for one given elsewhere): «Saved», and Cee keeps the login', { lost: { ...lost, pk: undefined }, later: { ...later, pk: undefined }, sinceRed: { ...sinceRed, pk: undefined } });
+  // …and what is read after it says nothing of who may: a locked vault lists no login, and a login may be gone
+  const NONE = { pick: [], answers: (n) => (n === 1 ? { ok: false, code: 'vault_locked', error: 'locked' } : n === 'read' ? { ok: true, state: 'locked', subjects: { groups: [], sessions: [] }, entries: [] } : undefined) }, shut = await other(LOGIN, NONE), shutRed = await red('locked', () => other(LOGIN, NONE));
+  const missing = await other(LOGIN, { pick: [], answers: (n) => (n === 1 ? { error: 'lost' } : n === 'read' ? { ok: true, state: 'unlocked', subjects: { groups: [], sessions: [] }, entries: [] } : undefined) });
+  ok(shut.closed === 0 && !shut.says.length && /^The vault is locked/.test(shut.refused) && J(shut.to) === J(['cid-ada', 'cid-bo']) && shutRed.closed === 1 && J(shutRed.says) === J(['Saved']) && J(shutRed.to) === J(['cid-ada', 'cid-bo']) && missing.closed === 0 && missing.refused === 'Not saved (not_found).', '(k) everybody un-ticked, and the vault was locked meanwhile: the form says so and stays, as it does over a login that is gone; RED (an empty list is taken for «nobody may»): «Saved», and both keep the login', { shut: { ...shut, pk: undefined }, shutRed: { ...shutRed, pk: undefined }, missing: { ...missing, pk: undefined } });
+  const CLOSED = { ...LATER, then: (pk, P) => { LATER.then(pk); P.live = false; } }; blind = true; const cl = await other(LOGIN, CLOSED); blind = true; const clRed = await red('shut', () => other(LOGIN, CLOSED));
+  ok(J(cl.sent.slice(1)) === J(['ungrant conversation:cid-cee']) && J(cl.to) === J(['cid-ada', 'cid-bo']) && J(clRed.to) === J(['cid-ada', 'cid-bo', 'cid-cee']) && J(clRed.says.slice(-1)) === J(['Saved']), '(k) the form was closed while that second Save read again: it is still planned over what stands, and Cee goes; RED (a form that is gone is not read into): «Saved», and Cee keeps the login', { cl: { ...cl, pk: undefined }, clRed: { ...clRed, pk: undefined } });
+  const LATE = { elsewhere: conv('ada'), answers: (n) => (n === 'read' && blind ? { error: 'the network' } : undefined), then: () => { blind = false; } }; blind = true; const la = await other(LOGIN, LATE); blind = true; const laRed = await red('mute', () => other(LOGIN, LATE));
+  ok(la.first.open && la.closed === 0 && la.sent.length === 1 && /The form now shows/.test(la.says.slice(-1)[0]) && J(la.pk.selected()) === J(keys(['ada', 'cee'])) && laRed.closed === 1 && !laRed.says.some((x) => /The form now shows/.test(x)), '(k) refused because it was changed elsewhere, and what stands could not be read: the next Save reads it, says so and stops there; RED: it is saved over what nobody has been shown', { la: { ...la, pk: undefined }, laRed: { ...laRed, pk: undefined } });
+  ok(half.pk.o.except.kept === false, '(k) this form offers to take away no exception that none of its writes could', half.pk.o.except);
+  // the raw API: another credential is picked while the Save is on its way; and what stands there is «this group only»
+  const API = 'the raw API', SWITCH = { elsewhere: conv('ada'), during: (P) => { const pick = byCls(P.shell.body, 'chan-api-cred'); pick.value = 'cr-2'; pick.fire('change'); } }, sw = await other(API, SWITCH), swRed = await red('other', () => other(API, SWITCH));
+  ok(sw.closed === 0 && sw.says.length === 1 && /changed while the dialog was open/.test(sw.says[0]) && J(sw.first.sel) === J(keys(['bo'])) && swRed.closed === 1 && !swRed.says.length, '(l) another account is looked at when the refusal of the first one\'s Save comes: it is said, and the form stays on the other; RED: that one is taken for the one that was saved, and the form closes without a word', { sw: { ...sw, pk: undefined }, swRed: { ...swRed, pk: undefined } });
+  const only = await other(API, { elsewhere: [...conv('ada', 'bo'), { kind: 'group', id: 'g-team', only: true }] });
+  ok(only.first.now === 'Now: Ada, Bo, Team (this group only)', '(l) what stands is said with «this group only» where a group is marked so', only.first);
+  // while a Save is on its way its form takes no press and no key: a tick changed after they were read would go with the form, under «Saved». Six forms: [while it is on its way, after it]
+  const still = async () => {
+    const seen = [], part = (P, value) => (value ? findDeep(P.shell.body, (n) => n.tagName === 'INPUT' && n.value === value) : P.shell.body.children[0]); let at = null;
+    const f = await keyForm({ now: {}, over: 's1', meanwhile: (P0) => { at = inert(part(P0, 'conversations.open')); } }); f.tick('conversations.rename', true); await f.save(); seen.push(['the key', at, inert(part(f.P, 'conversations.open'))]);
+    for (const [what, value, open] of [['a reach', 'g-ops', () => VA.showReachDialog({ id: KID, name: 'deploy' }, { ...T1, reach: { taskGroups: ['g-team'] } }, data, { refresh: () => { } })], ['«Grant to…»', null, () => VA.showGrantPicker({ id: KID, name: 'deploy', grants: [] }, data, { refresh: () => { } })]]) {
+      at = null; const P1 = newPage({ routes: async (url, method, body) => (method === 'GET' ? undefined : (at = inert(part(P1, value)), { ok: true, added: (body.subjects || []).map((subject) => ({ subject })) })) }); open();
+      if (value) part(P1, value).checked = true; else ppRow(ppOf(P1.shell.body), 'group:g-team').click(); const el = part(P1, value); await saved(P1, P1.shell.opts.unsaved.save()); seen.push([what, at, inert(el)]);
+    }
+    for (const what of Object.keys(FORMS)) seen.push([what, ...(await other(what)).held]);
+    return seen;
+  };
+  const st6 = await still(), st6Red = await red('loose', still);
+  ok(st6.length === 6 && st6.every(([, on, after]) => on === true && after === false) && st6Red.every(([, on]) => on === false), '(m) each of the six forms takes no press while its Save is on its way, and does again after it; RED: a tick changed in between is not in what was sent, and the form closes under «Saved»', { st6, st6Red });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════

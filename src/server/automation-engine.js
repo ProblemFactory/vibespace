@@ -67,6 +67,7 @@ const { conversationOf } = require('../task-membership.js');   // the bare id of
 const { goneOn } = require('../window-standing.js');   // row B-0848: a terminal whose program went on with another conversation
 const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // r5716 (1): the store's read again OFF the loop, on its ladder, one read out at a time   // B-f276 (主开发 r5680): the store-read law's answer — missing, unreadable, corrupt (torn or another shape), data
+const { rowGives } = require('../grant-save.js');   // PURE (row B-708a): what a row saved whole would give
 const LS = require('../list-stamp.js');   // PURE (row B-acf4): a list saved whole is saved over the one its page read
 const GS = require('./grants-store.js');   // lane grants-unify: a grant's WHO and REACH are rows of the ONE grants store
 const VB = require('../vault-blocked.js');   // PURE: a refusal's actor name (lane vault-locked-refusal-notice)
@@ -762,8 +763,8 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const n = g.use ? GM.normRow(g.use) : null;
     if (!n || !n.ok) return named('failed', 'this grant\'s row cannot be read — take it back and grant it again');
     if (!n.row.to.some((e) => e.kind === 'group')) return named('bad_args', '«this group only» is a switch of a Task Group grant');
-    { const no = overWhatStands({ base, now: A.grantStamp(g), gives: () => (on === false && n.row.to.some((e) => e.kind === 'group' && e.only === true) ? ['the child groups'] : []) }); if (no) return no; }   // row B-acf4
     const to = n.row.to.map((e) => (e.kind === 'group' ? { ...e, only: on === true } : e));
+    { const no = overWhatStands({ base, now: A.grantStamp(g), gives: () => rowGives(n.row, { ...n.row, to }) }); if (no) return no; }   // rows B-acf4, B-708a
     const w = writeRows([{ door: 'automation-key-use', resource: g.id, to, except: n.row.except }], by);
     if (!w.ok) return named('failed', 'the grant could not be written — nothing changed');
     const use = { door: 'automation-key-use', resource: g.id, to: to.map((e) => (e.only === false ? GM.bareOf(e) : e)), except: n.row.except };

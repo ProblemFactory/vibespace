@@ -29,6 +29,7 @@ const { runOfToken } = require('../server/vault-totp.js');
 const V = require('../vault.js');   // PURE: the agent-secret namespace builder + mint verdict (lane vault-mint-put)
 const SS = require('../secret-shapes.js');   // B-ab6c (主开发 r5287 must 2): THE belt an ask's words go through on the card (redactSecrets), read at submit
 const PW = require('../vault-paste.js');   // PURE (lane vault-entry-description): THE words rule of an entry (wordsOf) — mint / put `--note`
+const LS = require('../list-stamp.js');   // PURE (rows B-acf4, B-708a)
 const UGC = require('../server/vault-use-grants.js');   // lane vault-standing-request r11 (MINOR 2): the «谁可以用…» writer's codes (STATUS / WORDS below)
 const VK = require('../vault-kinds.js');   // PURE (row B-0b6d): the kinds table — a user name's kind (USER_NAME_KIND)
 const VF = require('../vault-file.js');   // PURE (lane lg-vault-file, B-0830): a FILE entry's wire bytes, its cap, its words
@@ -39,6 +40,7 @@ const VF = require('../vault-file.js');   // PURE (lane lg-vault-file, B-0830): 
 // this file's words (test-vault-routes ⑮: the census + the wire)
 const STATUS = Object.freeze({
   ...UGC.STATUS,
+  [LS.LIST_CHANGED]: 409, [LS.BASE_NEEDED]: 409,   // row B-708a: a list saved whole is saved over the one its page read
   vault_grants_unread: 503,   // r3002 (c)
   record_unreadable: 503,   // r3002 (b): a read of data/vault.json that failed — held and read again, never «damaged»
   wrong_password: 403, corrupt: 500, paced: 429, code_paced: 429, vault_not_set_up: 409, already_set_up: 409, busy: 409, migration_failed: 500,
@@ -73,7 +75,7 @@ const STATUS = Object.freeze({
   job_secrets_answer: 400, job_secrets_busy: 409, job_secrets_gone: 404, job_secrets_not_a_file: 409, job_secrets_unreadable: 422, job_secrets_nothing: 409, job_secrets_leftover: 409, job_secrets_record_unreadable: 409, job_secrets_record_unwritable: 500, job_secrets_record_held: 503, job_secrets_undeletable: 500, job_secrets_value_shape: 422, job_secrets_changed: 409,   // B-ef1b (src/server/job-secrets-door.js)
 });
 const WORDS = Object.freeze({
-  ...UGC.WORDS,
+  ...UGC.WORDS, ...LS.WORDS,
   vault_grants_unread: 'the grants of the two-step codes (data/vault-grants.json) could not be read — nothing was changed; VibeSpace reads them again by itself',   // r3002 (c)
   record_unreadable: 'the vault record (data/vault.json) could not be read — nothing is lost; VibeSpace reads it again by itself, then unlock again',   // r3002 (b)
   wrong_password: 'that is not the second password',
@@ -222,7 +224,7 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
   const answer = (res, r) => {
     if (r && r.ok) return res.json({ ...r, ...vault.facts() });
     const code = (r && r.code) || 'error';
-    res.status(STATUS[code] || 400).json({ ...vault.facts(), ...r, ok: false, code, error: (code === 'code_paced' && r && r.error) || (code === 'vault_grants_unread' && r && (r.words || r.why)) || (code === 'todos-unread' && r && r.words) || (code === 'records-unread' && r && r.words) || (code === 'too_many_jobs' && r && r.words) || (code === 'store_held' && r && r.cause && r.words) || WORDS[code] || code });   // B-44f3: the held store's own sentence · stage L3's F1: a full row's recipe names its entry
+    res.status(STATUS[code] || 400).json({ ...vault.facts(), ...r, ok: false, code, error: ((code === 'code_paced' || code === LS.BASE_NEEDED) && r && r.error) || (code === 'vault_grants_unread' && r && (r.words || r.why)) || (code === 'todos-unread' && r && r.words) || (code === 'records-unread' && r && r.words) || (code === 'too_many_jobs' && r && r.words) || (code === 'store_held' && r && r.cause && r.words) || WORDS[code] || code });   // B-44f3: the held store's own sentence · stage L3's F1: a full row's recipe names its entry
   };
   /** The request's password field(s), taken OFF the request (no later reader sees them). */
   const take = (req, ...names) => {
@@ -382,7 +384,7 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
     app.post('/api/vault/web-logins/confirm', noStoreL(person((req) => { const b = bodyL(req); return logins.confirmOwn(String(b.name || ''), { rev: b.rev, who: whoL(req) }); })));
     app.post('/api/vault/web-logins/discard', noStoreL(person((req) => { const b = bodyL(req); return logins.discardPending(String(b.name || ''), { rev: b.rev, who: whoL(req) }); })));
     app.delete('/api/vault/web-logins/:name', noStoreL(person(async (req) => whyL(await logins.drop(String(req.params.name || ''), { who: whoL(req) })))));
-    app.post('/api/vault/web-logins/grants', noStoreL(person((req) => { const b = bodyL(req); return logins.grant(String(b.name || ''), String(b.scope || ''), String(b.subject || ''), { by: `user:${whoL(req).slice(0, 24)}`, ...(Array.isArray(b.except) ? { except: b.except.map(String) } : {}) }); })));   // + «除了» for a group / Everyone
+    app.post('/api/vault/web-logins/grants', noStoreL(person((req) => { const b = bodyL(req); return logins.grant(String(b.name || ''), String(b.scope || ''), String(b.subject || ''), { by: `user:${whoL(req).slice(0, 24)}`, ...(Array.isArray(b.except) ? { except: b.except.map(String) } : {}), base: b.base }); })));   // + «除了» for a group / Everyone; `base`: the stamp of the row its page read (row B-708a)
     app.post('/api/vault/web-logins/ungrant', noStoreL(person((req) => { const b = bodyL(req); return logins.ungrant(String(b.resource || ''), String(b.principal || ''), { by: `user:${whoL(req).slice(0, 24)}` }); })));
     // lane login-request-card — ONE LOGIN, SEVERAL SITES (the owner 2026-11-17; 主开发 20:05Z): the person adds a site to a login (exactly
     // the site, an optional name it signs in under there) and removes one where it shows; two logins that are one account merge in
@@ -781,7 +783,7 @@ function registerRunRoutes(app, { run, activeSessions, getJobs, contents, who, p
   app.post('/api/vault/run/asks/:askId', person((req) => { const [page] = take(req, 'page'); const b = req.body || {}; if (b.answer === 'once' && whoOf(req) === 'sign-in-off' && !reauthedOf(req, page)) return { ok: false, code: 'reveal_needs_password' }; return run.answer(String(req.params.askId), { answer: b.answer, ttl: b.ttl || undefined, reauthed: (b.answer === 'always' || b.answer === 'window') && reauthedOf(req, page), by: 'user', person: true }); }));   // r3: «allowed by you · 09:41»
   // lane vault-use-grants: «谁可以用…» — the entry's vault-use row (给谁 / 除了, each member its hosts and its end): a save that WIDENS
   // (a new member, a new host, a later end, an exception taken away) needs THIS page's 验证是你 window; a narrowing and ✕ are clicks
-  app.post('/api/vault/use-grants', person((req) => { const [page] = take(req, 'page'); const b = req.body || {}; const ug = run.useGrants; if (!ug) return { ok: false, code: 'no_use_grants' }; const row = { to: Array.isArray(b.to) ? b.to : [], except: Array.isArray(b.except) ? b.except : [], removeExcept: Array.isArray(b.removeExcept) ? b.removeExcept : [], ...('rev' in b ? { rev: b.rev } : {}) }, o = { by: 'user', reauthed: reauthedOf(req, page) }; return typeof run.saveRow === 'function' ? run.saveRow(String(b.id || ''), row, o) : ug.setRow(String(b.id || ''), row, o); }));   // r9 (MINOR D): through the door — a live 1-hour window the Save takes away tells its record
+  app.post('/api/vault/use-grants', person((req) => { const [page] = take(req, 'page'); const b = req.body || {}; const ug = run.useGrants; if (!ug) return { ok: false, code: 'no_use_grants' }; const row = { to: Array.isArray(b.to) ? b.to : [], except: Array.isArray(b.except) ? b.except : [], removeExcept: Array.isArray(b.removeExcept) ? b.removeExcept : [], rev: b.rev ?? null }, o = { by: 'user', reauthed: reauthedOf(req, page) }; return typeof run.saveRow === 'function' ? run.saveRow(String(b.id || ''), row, o) : ug.setRow(String(b.id || ''), row, o); }));   // r9 (MINOR D): through the door — a live 1-hour window the Save takes away tells its record
   // lane vault-use-grants (R4): the entry's POLICY for the decision-API judge (default off) — setting one needs 验证是你 (it lets
   // the judge approve uses); clearing it and 「Revoke」 (the judge's approvals ask again next time) are clicks
   app.post('/api/vault/use-policy', person((req) => { const [page] = take(req, 'page'); const b = req.body || {}; return run.setPolicy({ id: String(b.id || ''), text: typeof b.text === 'string' ? b.text : '', reauthed: reauthedOf(req, page), by: 'user' }); }));

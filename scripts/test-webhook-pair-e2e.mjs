@@ -14,6 +14,7 @@ import { spawn, execSync, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { freePort, scratch, scratchHome, vncEnv, endRootedProcesses } from './scratch.mjs';
+import { grainBase } from './grain-base.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { hubEnds } from './lib/hub-ends.mjs';   // B-a2fc (主开发 r16016): no end by a folder's name — a stopped hub's agent held before the stop, what still runs READ at the end
@@ -105,8 +106,9 @@ try {
   const join = await B.owner('POST', '/api/channels/webhook/join', { code: code1.j.code, slug: 'hub-a', name: 'Hub B' });
   const aRow = A.callers('ci')[0] || {}, bRow = B.callers('hub-a')[0] || {};
   ok(join.status === 200 && aRow.kind === 'peer' && aRow.name === 'Hub B' && aRow.delivery.replyUrl === `http://127.0.0.1:${B.PORT}/hook/hub-a` && bRow.kind === 'peer' && bRow.name === 'Hub A' && bRow.delivery.replyUrl === `http://127.0.0.1:${A.PORT}/hook/ci`, 'B\'s owner joins ⇒ each server holds the other as a `peer` caller (reply-url = the other\'s hook)', { join: join.t.slice(0, 200), aRow, bRow });
-  const ga = await A.owner('PUT', '/api/channels/webhook/ci/access', { access: [{ principal: { kind: 'agent', id: A.AG.cid, name: A.AG.name }, authority: 'send' }] });
-  const gb = await B.owner('PUT', '/api/channels/webhook/hub-a/access', { access: [{ principal: { kind: 'agent', id: B.AG.cid, name: B.AG.name }, authority: 'send' }] });
+  const baseOf = (X, p) => grainBase(async (q) => (await X.owner('GET', q)).j, p);   // row B-708a: a list that gives is saved over the one it was read from
+  const ga = await A.owner('PUT', '/api/channels/webhook/ci/access', { base: await baseOf(A, '/api/channels/webhook/ci/access'), access: [{ principal: { kind: 'agent', id: A.AG.cid, name: A.AG.name }, authority: 'send' }] });
+  const gb = await B.owner('PUT', '/api/channels/webhook/hub-a/access', { base: await baseOf(B, '/api/channels/webhook/hub-a/access'), access: [{ principal: { kind: 'agent', id: B.AG.cid, name: B.AG.name }, authority: 'send' }] });
   ok(ga.status === 200 && gb.status === 200, 'FIXTURE: each owner grants its agent (send) on the paired path');
   const lsA = await A.cli(['list']);
   ok(lsA.code === 0 && verdictOf(lsA.stdout.includes('webhook/ci')), 'alpha: `vibespace-channels list` names the path webhook/ci like any conversation', lsA.stdout.slice(0, 400));

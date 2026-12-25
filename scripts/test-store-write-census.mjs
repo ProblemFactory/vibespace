@@ -1631,6 +1631,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/browser-logins.js", "{ sessions: (Array.isArray(sj.sessions) ? sj.sessi", 1, "answer"],
           ["src/server/browser-trace.js", "{ groups: [{ key: pid, entries: files }], now: t }", 1, "other"],
           ["src/server/channel-api.js", "{ id: `shape-${crypto.randomBytes(5).toString('hex", 1, "record"],
+          ["src/server/channels-grants.js", "{ kind: 'agent', id: f.conversationKey, groups: f.", 1, "named"],   // row B-708a: an asker made up of one entry of a row that is saved: a group subject probed by itself
           ["src/server/channels-access.js", "{ cid: String(x.cid), name: x.name || null, groups", 1, "roster"],
           ["src/server/channels-access.js", "{ gen, id: ctx.id, groups: g, n, inh: ih, inhN: ih", 1, "record"],   // lane lg-group-parents (restack 415): the memo carries the lineage beside the groups
           ["src/server/channels-access.js", "{ cid: String(x.cid), groups: Array.isArray(x.grou", 1, "roster"],

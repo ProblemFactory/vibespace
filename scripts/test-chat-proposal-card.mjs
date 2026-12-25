@@ -51,6 +51,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, realClicker, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { grainBase } from './grain-base.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): the starts' own temp folder
@@ -245,6 +246,7 @@ const shot = async (name, sel, pad = 6) => {
     return true;
   } catch (e) { console.log(`    (screenshot ${name} failed: ${e.message})`); return false; }
 };
+const baseOf = (p) => grainBase(async (q) => (await api('GET', q)).body, p);   // row B-708a: a list that gives is saved over the one it was read from
 const api = async (method, p, body) => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) }; };
 const stubToken = () => { for (const f of fs.readdirSync(stubDir).filter((x) => x.startsWith('env-'))) { try { const e = JSON.parse(fs.readFileSync(path.join(stubDir, f), 'utf8')); if (e.VIBESPACE_SESSION_TOKEN) return e; } catch {} } return null; };
 const VIEW = (sid) => `[...app.sessions.values()].find((v) => v && v.sessionId === ${JSON.stringify(sid)})`;
@@ -299,7 +301,7 @@ try {
   check('the fake conversation is there', !!convs, convs);
   for (let i = 0; i < 40; i++) { const r = await api('GET', '/api/active-sessions').catch(() => null); if (r?.body && JSON.stringify(r.body).includes(SID)) break; await sleep(250); }
   const principal = { kind: 'agent', id: SID, name: 'proposal stub' };
-  const a1 = await api('PUT', '/api/channels/adapters/fake-poll/access', { access: [{ principal, authority: 'draft' }] });
+  const a1 = await api('PUT', '/api/channels/adapters/fake-poll/access', { base: await baseOf('/api/channels/adapters/fake-poll/access'), access: [{ principal, authority: 'draft' }] });
   check('the agent is given access to the account (the owner\'s route)', a1.status === 200, a1);
   check('the chat window attaches', verdictOf(await attach(sid)));
   await sleep(500);
@@ -405,7 +407,7 @@ try {
 
   // ── ⑦ a reaction approved (lane reaction-approve-shown) ──
   console.log('⑦ the agent proposes three reactions: one approved in the chat, one rejected there, one approved in the Outbox window');
-  const a2 = await api('PUT', '/api/channels/adapters/fake-poll/access', { access: [{ principal, authority: 'draft' }] });
+  const a2 = await api('PUT', '/api/channels/adapters/fake-poll/access', { base: await baseOf('/api/channels/adapters/fake-poll/access'), access: [{ principal, authority: 'draft' }] });
   check('the agent\'s access is given back', a2.status === 200, a2);
   // this device remembers «wake now» (the owner's did: his reaction card read «批准并立即唤醒 agent»); every toast is kept
   await evalJs(`localStorage.setItem('vibespace.channels.receiptDeliver', 'wake-now'); window.__toasts = []; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.classList.contains('global-toast')) window.__toasts.push(n); }).observe(document.body, { childList: true, subtree: true }); true`);

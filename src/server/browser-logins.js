@@ -22,6 +22,8 @@ const path = require('path');
 const crypto = require('crypto');
 const BL = require('../browser-login.js');
 const GM = require('../grant-model.js');
+const { rowStamp } = require('../grant-save.js');   // PURE (row B-708a): a list saved whole is saved over the one its page read
+const LS = require('../list-stamp.js');
 const FC = require('../fd-close.js');
 const VB = require('../vault-blocked.js');   // B-627b follow 2: the lock's KINDS OF WAIT (PURE) — a website sign-in with a stored web login
 // B-574d (主开发 r5834 — the row's next unit, a person's sign-ins first): THE REMINDERS' LEDGER IS A SYNCED REPLACE through the tree's
@@ -863,7 +865,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     if (st === 'unlocked') maybeRemindPending();
     const rowsAt = (r, site = null) => {
       const rows = g ? g.rowsFor(BL.DOOR, r) : [];
-      return rows.map((x) => ({ resource: r, scope: BL.scopeOf(r), site, ...GM.publicRow(x) }));
+      return rows.map((x) => ({ resource: r, scope: BL.scopeOf(r), site, ...GM.publicRow(x), stamp: rowStamp(x) }));
     };
     const wild = rowsAt('*');
     return {
@@ -1194,7 +1196,9 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
   }
 
   function resourceFor(name, scope) { const p = BL.parseName(name); if (scope === 'any-site') return '*'; if (!p) return null; return scope === 'any-account' ? `${p.origin}#*` : `${p.origin}#${p.user}`; }
-  function grant(name, scope, subject, { by = 'user', except = undefined } = {}) {
+  /** ONE subject given by name; `except`, where it is sent, is the row's whole list of exceptions: saved over the one its page read (row B-708a: `base`, that row's stamp; the answer's `stamp` is
+   *  the next one's base). A body that says no base may add an exception and drops none but the subject it names. */
+  function grant(name, scope, subject, { by = 'user', except = undefined, base = undefined } = {}) {
     const resource = resourceFor(name, scope);
     if (!resource || !BL.resourceOk(resource)) return named('bad_resource', 'a login and a scope: this-account, any-account or any-site');
     const p = subject === 'everyone' ? { kind: 'everyone' } : GM.fromSubject(subject);
@@ -1214,14 +1218,17 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     if (cur.unknown) return named('unknown_shape', cur.why || 'that grant row could not be read');
     const key = GM.principalKey(p);
     const has = (cur.to || []).some((e) => GM.principalKey(e) === key);
-    if (has && !exceptList) { g.asItStands?.(BL.DOOR, resource); return { ok: true, resource, already: true }; }   // (B-574d: its coming may be on its way to the disk yet: whoever asks hears of that)
+    const over = LS.baseVerdict({ base, now: rowStamp(row), gives: () => (exceptList ? (cur.except || []).map((e) => GM.principalKey(e)).filter((k) => k !== key && !exceptList.some((e) => GM.principalKey(e) === k)) : []) });
+    if (!over.ok) { const { ok, code, ...facts } = over; return named(code, LS.WORDS[code], facts); }
+    if (has && !exceptList) { g.asItStands?.(BL.DOOR, resource); return { ok: true, resource, already: true, stamp: rowStamp(row) }; }   // (B-574d: its coming may be on its way to the disk yet: whoever asks hears of that)
     const nextExcept = exceptList ? exceptList.filter((e) => GM.principalKey(e) !== key) : (cur.except || []).filter((e) => GM.principalKey(e) !== key);
+    // whoever is left out from now on has no line of their own beside it (row B-708a): «Everyone, and X» saved as «Everyone except X» is one write, and the store refuses a row that names X in both
     // the store MERGES `except` on a write: what leaves the list is named (`removeExcept`) — the new principal itself, and every exception
     // the person took out of «除了»
     const nextKeys = new Set(nextExcept.map((e) => GM.principalKey(e)));
     const removeExcept = [...new Set([...(has ? [] : [key]), ...(cur.except || []).map((e) => GM.principalKey(e)).filter((k) => !nextKeys.has(k))])];
-    const w = g.set(BL.DOOR, resource, { to: has ? (cur.to || []) : [...(cur.to || []), p], except: nextExcept, ...(removeExcept.length ? { removeExcept } : {}) }, by);
-    return w && w.ok ? { ok: true, resource } : named((w && w.code) || 'not_written', (w && w.error) || 'not written');
+    const w = g.set(BL.DOOR, resource, { to: [...(cur.to || []), ...(has ? [] : [p])].filter((e) => !nextKeys.has(GM.principalKey(e))), except: nextExcept, ...(removeExcept.length ? { removeExcept } : {}) }, by);
+    return w && w.ok ? { ok: true, resource, stamp: rowStamp(w.row) } : named((w && w.code) || 'not_written', (w && w.error) || 'not written');
   }
   function ungrant(resource, principalKey, { by = 'user' } = {}) {
     if (!BL.resourceOk(resource)) return named('bad_resource', 'not a web-login grant');

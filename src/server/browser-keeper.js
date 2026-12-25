@@ -68,6 +68,7 @@ const STH = require('../store-read-hold.js');   // r3261: the takeover requests 
 /** a registry the store-read law calls data: a plain object with its profiles list (a parse that is not one is CORRUPT — it was a silent
  *  EMPTY registry, then written over the file) */
 const REG_VALID = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.profiles);
+const { saveVerdict } = require('../grant-save.js'), { WORDS: OVER_WORDS } = require('../list-stamp.js');   // PURE (row B-708a): a list saved whole is saved over the one its page read
 const GM = require('../grant-model.js'); // PURE — row B-96a4: does a list wait on a group's folder (stillReading)
 const GS = require('./grants-store.js'); // lane grants-unify: "Who can use it" is a row of the ONE grants store
 const KEEPER_MAKE_SAY_MS = 60 * 1000; // B-e674 follow (r694 (4)): a keeper create in flight longer than this is said once in the journal
@@ -3827,6 +3828,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const known = knownKeysOf(p, opts.knownKeys);
       const v = B.usePatchVerdict({ profile: p, use: patch.use, knownTask: knownTaskOrHeld, knownKey: (bk) => known.has(bk), conversationOf: conversationOfKey });
       if (!v.ok) throw namedError(v.code, v.error);
+      if (patch.base === null) { const at = { door: 'browser-profile', resource: p.id }, stands = p.grantUse && Array.isArray(p.grantUse.to) ? { ...at, to: p.grantUse.to, except: p.grantUse.except || [] } : null, over = saveVerdict({ base: null, was: stands, next: { ...at, to: GM.onlyCarried(stands, v.row.to).to || v.row.to, except: v.row.except } }); if (!over.ok) throw namedError(over.code, OVER_WORDS[over.code], { gives: over.gives }); }   // row B-708a: a body that says no `base` may take away and gives nothing
       const wasStamp = B.useStamp(p), was = B.useDigestOf(p);
       const next = { ...p, grantUse: { to: v.row.to, except: v.row.except } };
       if (B.useStamp(next) !== wasStamp) {

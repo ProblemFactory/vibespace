@@ -45,6 +45,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, evalInBlankTab, realClicker, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
+import { grainBase } from './grain-base.mjs';
 // B-1279 / B-442c (主开发 r12768, slice K1): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
 // what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
 // endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
@@ -214,6 +215,7 @@ const shot = async (name, sel, pad = 6) => {
     console.log(`    (screenshot ${name}.png)`);
   } catch (e) { console.log(`    (screenshot ${name} failed: ${e.message})`); }
 };
+const baseOf = (p) => grainBase(async (q) => (await api('GET', q)).body, p);   // row B-708a: a list that gives is saved over the one it was read from
 const api = async (method, p, body, headers = {}) => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) }; };
 const stubToken = () => { for (const f of fs.readdirSync(stubDir).filter((x) => x.startsWith('env-'))) { try { const e = JSON.parse(fs.readFileSync(path.join(stubDir, f), 'utf8')); if (e.VIBESPACE_SESSION_TOKEN) return e; } catch {} } return null; };
 const VIEW = (sid) => `[...app.sessions.values()].find((v) => v && v.sessionId === ${JSON.stringify(sid)})`;
@@ -246,8 +248,8 @@ try {
   check('the fake adapters\' conversations are there', !!convs, convs);
   for (let i = 0; i < 40; i++) { const r = await api('GET', '/api/active-sessions').catch(() => null); if (r?.body && JSON.stringify(r.body).includes(SID)) break; await sleep(250); }
   const principal = { kind: 'agent', id: SID, name: 'jump stub' };
-  const a1 = await api('PUT', '/api/channels/adapters/fake-poll/access', { access: [{ principal, authority: 'draft' }] });
-  const a2 = await api('PUT', '/api/channels/adapters/fake-scan/access', { access: [{ principal, authority: 'draft' }] });
+  const a1 = await api('PUT', '/api/channels/adapters/fake-poll/access', { base: await baseOf('/api/channels/adapters/fake-poll/access'), access: [{ principal, authority: 'draft' }] });
+  const a2 = await api('PUT', '/api/channels/adapters/fake-scan/access', { base: await baseOf('/api/channels/adapters/fake-scan/access'), access: [{ principal, authority: 'draft' }] });
   check('the agent is given access to two accounts (the owner\'s route)', a1.status === 200 && a2.status === 200, { a1, a2 });
   await evalJs(`app.attachSession(${JSON.stringify(sid)}, 'jump stub', ${JSON.stringify(CWD)}, { mode: 'chat', backend: 'claude' }); true`);
   check('the chat window attaches', verdictOf(await waitFor(`!!(${VIEW(sid)})?._messageList`, 20000)));

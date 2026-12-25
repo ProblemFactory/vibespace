@@ -852,14 +852,14 @@ console.log('⑮ (lane vault-standing-request r11, MINOR 2) THE «谁可以用�
   const excepted = () => ((ugU.publicFor(EIDU) || {}).except || []).some((x) => x && x.key === 'cid-left-out');
   const old = await hit('/api/vault/use-grants', { port: pU, headers: pageU, body: { id: EIDU, to: [ALLX], except: [] } });
   ok(!!(suU.status === 200 && putU && putU.ok && seedU && seedU.ok && old.status === 409 && old.json.code === 'except_unnamed' && old.json.error === UGC.WORDS.except_unnamed && old.json.principal === 'conversation:cid-left-out' && excepted()), '⑮b the WIRE (the real route, the real writer): an older page\'s Save leaving the stored 除了 out unnamed ⇒ HTTP 409 except_unnamed WITH the writer\'s sentence, naming who is left out — nothing written (7e99ef689: 400 and the bare code; the page said «Could not reach the vault — except_unnamed»)', { setup: suU.status, status: old.status, json: old.json });
-  const named = await hit('/api/vault/use-grants', { port: pU, headers: pageU, body: { id: EIDU, to: [ALLX], except: [], removeExcept: ['conversation:cid-left-out'] } });
+  const named = await hit('/api/vault/use-grants', { port: pU, headers: pageU, body: { id: EIDU, to: [ALLX], except: [], removeExcept: ['conversation:cid-left-out'], rev: (ugU.publicFor(EIDU) || {}).rev } });
   ok(!!(named.status === 403 && named.json.code === 'reveal_needs_password' && excepted()), '⑮c control: the same Save NAMING the removal (removeExcept, through the route) is a widening — 403 reveal_needs_password without this page\'s 验证是你; still excepted', { status: named.status, code: named.json.code });
   // ⑯ B-f212's remainder (主开发 r1163 / r1177): THE ROW'S STAMP AT THE ONE WRITE — two clients over the REAL route, the real writer
   // and the run door. A Save over a row its page never saw is REFUSED BY NAME (409 row_changed, nothing written, the row that
   // holds answered with its stamp); ONE member added by a run card's «Always» (addMember) is not a whole-row write — never judged —
   // but it moves the stamp, so a dialog's next Save over the old one is refused with that member in the answer; a stamp that is
-  // not an integer is no stamp the row could have; a page with no stamp (from before this release) is written as before, for
-  // this one release; a Save naming members for an entry deleted meanwhile is refused entry_unknown. REDs: the writer that judges
+  // not an integer is no stamp the row could have; a page that sends no stamp may take away and gives nothing
+  // (row B-708a); a Save naming members for an entry deleted meanwhile is refused entry_unknown. REDs: the writer that judges
   // no stamp (the release: B's Save over A's lands, A's member lost; the dialog's Save drops the card's member); a stamp read as
   // a number; a Save for a deleted entry written
   const J = JSON.stringify;
@@ -899,7 +899,9 @@ console.log('⑮ (lane vault-standing-request r11, MINOR 2) THE «谁可以用�
     const afterC = keys();
     const typed = await save([mem('cid-a', 'a.example'), mem('cid-d', 'd.example'), mem('cid-e', 'e.example')], String(pageRev()));   // a stamp as a string
     const afterTyped = keys();
-    const old = await save([mem('cid-a', 'a.example'), mem('cid-d', 'd.example')]);   // a page from before this release: no stamp
+    const oldGives = await save([mem('cid-a', 'a.example'), mem('cid-d', 'd.example'), mem('cid-e', 'e.example'), mem('cid-f', 'f.example'), mem('cid-z', 'z.example')]);   // no stamp, and it would give
+    const afterOldGives = keys();
+    const old = await save([mem('cid-a', 'a.example'), mem('cid-d', 'd.example')]);   // no stamp, and it only takes away
     const afterOld = keys();
     // the read: an entry DELETED while a dialog is open (its row dropped — the stamp moves); a Save naming members for it, even
     // over the stamp it now has, is refused by name — no row is left waiting for the next entry stored under that name
@@ -920,7 +922,7 @@ console.log('⑮ (lane vault-standing-request r11, MINOR 2) THE «谁可以用�
     return { restart, setup: su.status, put: !!(put && put.ok), seed: !!(seed && seed.ok), reveal: !!(rsA.json && rsA.json.page), r0, a1: { status: a1.status, code: a1.json.code || null, rev: a1.json.use ? a1.json.use.rev : null },
       b1: { status: b1.status, code: b1.json.code || null, error: b1.json.error || null, use: keysOf(b1), rev: b1.json.use ? b1.json.use.rev : null }, afterB, b2: b2 ? { status: b2.status, code: b2.json.code || null } : null, afterB2, r2,
       card: !!(card && card.ok), afterCard, r3, c1: { status: c1.status, code: c1.json.code || null, use: keysOf(c1) }, afterC, typed: { status: typed.status, code: typed.json.code || null }, afterTyped,
-      old: { status: old.status, code: old.json.code || null }, afterOld, dropped: !!(dropped && dropped.ok !== false), dropRow: !!(dropRow && dropRow.ok), gone: { status: gone.status, code: gone.json.code || null }, afterGone };
+      oldGives: { status: oldGives.status, code: oldGives.json.code || null, error: oldGives.json.error || null }, afterOldGives, old: { status: old.status, code: old.json.code || null }, afterOld, dropped: !!(dropped && dropped.ok !== false), dropRow: !!(dropRow && dropRow.ok), gone: { status: gone.status, code: gone.json.code || null }, afterGone };
   };
   const st = await stampHub(UGC, 'real');
   const ABDE = ['cid-a', 'cid-b', 'cid-d', 'cid-e'], ADE = ['cid-a', 'cid-d', 'cid-e'], ADEF = ['cid-a', 'cid-d', 'cid-e', 'cid-f'];
@@ -930,8 +932,8 @@ console.log('⑮ (lane vault-standing-request r11, MINOR 2) THE «谁可以用�
   `⑯a B-f212's remainder — TWO CLIENTS over the real route: A's Save lands (e added; the stamp moves), B's Save over the row it read (b out — e it never saw) is REFUSED 409 row_changed by name, nothing written, A's row answered with its stamp; B again over that stamp lands (b out, e kept) — ${J(st)}`, st);
   ok(gateOf(st.card) && J(st.afterCard) === J(ADEF) && st.r3 > st.r2 && st.c1.status === 409 && st.c1.code === 'row_changed' && J(st.c1.use) === J(ADEF) && J(st.afterC) === J(ADEF),
     `⑯b a run card's «Always» (ONE member, addMember) is never judged — it lands while a dialog is open and moves the stamp; that dialog's Save over the old stamp is refused with the card's member in the row it answers (kept) — ${J({ card: st.card, afterCard: st.afterCard, r2: st.r2, r3: st.r3, c1: st.c1, afterC: st.afterC })}`, st);
-  ok(st.typed.status === 409 && st.typed.code === 'row_changed' && J(st.afterTyped) === J(ADEF) && st.old.status === 200 && J(st.afterOld) === J(['cid-a', 'cid-d']),
-    `⑯c a stamp sent as a string is no stamp the row could have (refused, nothing written); a page with NO stamp (from before this release) is written as before, for this one release — ${J({ typed: st.typed, afterTyped: st.afterTyped, old: st.old, afterOld: st.afterOld })}`, st);
+  ok(st.typed.status === 409 && st.typed.code === 'row_changed' && J(st.afterTyped) === J(ADEF) && st.oldGives.status === 409 && st.oldGives.code === 'base_needed' && st.oldGives.error === UGC.WORDS.base_needed && J(st.afterOldGives) === J(ADEF) && st.old.status === 200 && J(st.afterOld) === J(['cid-a', 'cid-d']),
+    `⑯c a stamp sent as a string is no stamp the row could have (refused, nothing written); a page that sends NO stamp may take away and gives nothing: one member more is refused by name (nothing written), two members out is written — ${J({ typed: st.typed, afterTyped: st.afterTyped, oldGives: st.oldGives.code, afterOldGives: st.afterOldGives, old: st.old, afterOld: st.afterOld })}`, st);
   ok(gateOf(st.dropped) && gateOf(st.dropRow) && st.gone.status === 404 && st.gone.code === 'entry_unknown' && J(st.afterGone) === J([]),
     `⑯e the read: an entry deleted while a dialog is open — a Save naming members for it is refused entry_unknown, no row left for it — ${J({ dropped: st.dropped, dropRow: st.dropRow, gone: st.gone, afterGone: st.afterGone })}`, st);
   ok(gateOf(st.restart.put2) && gateOf(st.restart.seed2) && gateOf(st.restart.cut2) && gateOf(Number.isSafeInteger(st.restart.knownRev)) && st.restart.knownRev > 0 && st.restart.restartRev === st.restart.knownRev && st.restart.save === 'ok',
@@ -940,10 +942,13 @@ console.log('⑮ (lane vault-standing-request r11, MINOR 2) THE «谁可以用�
   const DOOR_REL0 = 'src/server/vault-run-door.js', DOORsrc = fs.readFileSync(path.join(REPO, DOOR_REL0), 'utf8');
   const mdir = path.join(ROOT, 'stamp-mutant'); fs.mkdirSync(mdir, { recursive: true });
   const mutant = (rel, name, src) => { const f = path.join(mdir, name); fs.writeFileSync(f, at(rel)(src)); return require(f); };
-  const UGnone = mutant(UG_REL, 'vault-use-grants-none.js', anchored(UGsrc, "    if (rev !== undefined && !(Number.isSafeInteger(rev) && rev === revOf(id))) return named('row_changed', { use: landedUse(id) });\n", '', '⑯ RED the writer judges no stamp'));
+  const UGnone = mutant(UG_REL, 'vault-use-grants-none.js', anchored(UGsrc, "    if (rev !== undefined && rev !== null && !(Number.isSafeInteger(rev) && rev === revOf(id))) return named('row_changed', { use: landedUse(id) });\n", '', '⑯ RED the writer judges no stamp'));
   const sr = await stampHub(UGnone, 'red');
   ok(sr.b1.status === 200 && J(sr.afterB) === J(['cid-a', 'cid-d']) && sr.c1.status === 200 && J(sr.afterC) === J(ADE),
     `RED control: the writer that judges no stamp (the release) ⇒ B's Save over a row it never saw lands — A's member e lost — and the dialog's Save drops the card's member f — ${J({ b1: sr.b1, afterB: sr.afterB, c1: sr.c1, afterC: sr.afterC })}`, sr);
+  const UGfree = mutant(UG_REL, 'vault-use-grants-free.js', anchored(UGsrc, "    if (gives && rev === null) return named(BASE_NEEDED);", '', '⑯ RED a Save with no stamp gives'));
+  const srF = await stampHub(UGfree, 'red-free');
+  ok(srF.oldGives.status === 200 && srF.afterOldGives.includes('cid-z'), `RED control: a Save that sends no stamp written whatever it gives ⇒ a member is let in over a row nobody says was read — ${J({ oldGives: srF.oldGives, afterOldGives: srF.afterOldGives })}`, srF.oldGives);
   const UGtyped = mutant(UG_REL, 'vault-use-grants-typed.js', anchored(UGsrc, '!(Number.isSafeInteger(rev) && rev === revOf(id))', 'Number(rev) !== revOf(id)', '⑯ RED a stamp read as a number'));
   const sr2 = await stampHub(UGtyped, 'red-typed');
   ok(sr2.typed.status === 200, `RED control: a stamp read as a number ⇒ the string stamp is taken as the row's — ${J({ typed: sr2.typed })}`, sr2.typed);
@@ -959,7 +964,7 @@ console.log('⑮ (lane vault-standing-request r11, MINOR 2) THE «谁可以用�
   // stamp dropped
   const WHOLE_ROW = [
     { file: 'src/lib/vault-use-row.js', at: "post('/api/vault/use-grants', {", n: 1, stamp: '...(rev != null ? { rev } : {})', why: 'the «Who may use it…» dialog: sends the stamp of the row it last landed' },
-    { file: 'src/routes/vault.js', at: "app.post('/api/vault/use-grants', ", n: 1, stamp: "...('rev' in b ? { rev: b.rev } : {})", why: 'the route: hands the page\'s stamp to the door (a body with none — a page from before this release — is written as before for one release)' },
+    { file: 'src/routes/vault.js', at: "app.post('/api/vault/use-grants', ", n: 1, stamp: 'rev: b.rev ?? null }', why: 'the route: hands the page\'s stamp to the door (null: a body that sends none may take away and gives nothing)' },
     { file: 'src/server/vault-run-door.js', at: 'useGrants.setRow(String(id), {', n: 1, stamp: '...(rev !== undefined ? { rev } : {})', why: 'saveRow, the route\'s door: hands the stamp to the writer' },
     { file: 'src/server/vault-run-door.js', at: 'rawSetRow(id, row, opts)', n: 1, stamp: 'rawSetRow(id, row, opts)', why: 'the resume wrapper around the one writer: the row passes as it came, its stamp in it' },
     { file: 'src/server/vault-run-door.js', at: 'useGrants.restoreRow(', n: 1, stamp: null, why: 'EXCEPTION — the run door\'s all-or-nothing puts back the row it snapshotted for its OWN write a moment before (no page read that row)' },
@@ -1000,7 +1005,7 @@ console.log('⑮ (lane vault-standing-request r11, MINOR 2) THE «谁可以用�
   const DOOR_REL = 'src/server/vault-run-door.js', ROUTE_REL = 'src/routes/vault.js';
   const sneak = anchored(wrText(DOOR_REL), '  function windowTakenBack(pk, until) {', '  function sneakRow(id) { return grantsW.setRow(String(id), { to: [], except: [] }, {}); }\n  function windowTakenBack(pk, until) {', '⑯d RED an unnamed caller');
   const czR = censusOf((f) => (f === DOOR_REL ? sneak : wrText(f)));
-  const bare = anchored(wrText(ROUTE_REL), "...('rev' in b ? { rev: b.rev } : {}) }", ' }', '⑯d RED the route drops the stamp');
+  const bare = anchored(wrText(ROUTE_REL), "rev: b.rev ?? null }", ' }', '⑯d RED the route drops the stamp');
   const czR2 = censusOf((f) => (f === ROUTE_REL ? bare : wrText(f)));
   ok(czR.unnamed.length === 1 && gateOf(czR.unnamed[0].startsWith(DOOR_REL)) && czR2.noStamp.length === 1 && verdictOf(czR2.noStamp[0].startsWith(ROUTE_REL)), `RED control: one more whole-row caller planted is named unnamed; the route without the stamp is named — ${J({ unnamed: czR.unnamed, noStamp: czR2.noStamp })}`, { czR, czR2 });
   await new Promise((r) => setTimeout(r, 20));

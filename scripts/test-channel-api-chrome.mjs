@@ -167,7 +167,9 @@ const created = await until(() => msgs.find((m) => m.type === 'created' && m.req
 const sessionId = created && created.sessionId;
 const sid = await until(() => { try { return fs.readFileSync(path.join(FAKE, 'sid'), 'utf-8'); } catch { return null; } }, 20000);
 ok(gateOf(sessionId) && verdictOf(sid), 'a chat session runs on the fake agent', srvLog.join('').slice(-800));
-const grant = await api('PUT', `/api/channels/api/${encodeURIComponent(credId)}/grants`, { grants: [{ principal: { kind: 'agent', id: sid, name: 'api-agent' }, tier: 'write-ask' }] });
+// a list saved whole names the list it was read as (the hub refuses one that gives and does not say)
+const tiersBase = async () => { const r = await api('GET', '/api/channels/api'); return (((r.json || {}).creds || []).find((c) => c.id === credId) || {}).stamp; };
+const grant = await api('PUT', `/api/channels/api/${encodeURIComponent(credId)}/grants`, { grants: [{ principal: { kind: 'agent', id: sid, name: 'api-agent' }, tier: 'write-ask' }], base: await tiersBase() });
 ok(grant.status === 200, 'the agent is granted "Read + write, ask each" on the account', grant);
 
 let goN = 0;
@@ -356,7 +358,7 @@ const noAll = await api('PUT', `/api/channels/api/${encodeURIComponent(credId)}/
 ok(noAll.status >= 400 && noAll.json.code === 'write_all_named_only', 'All agents at 完全信任 is REFUSED by name, even with the "every agent writes" tick', noAll);
 const noGroup = await api('PUT', `/api/channels/api/${encodeURIComponent(credId)}/grants`, { grants: [{ principal: { kind: 'group', id: 'T-x', name: 'Team' }, tier: 'write-all' }] });
 ok(noGroup.status === 400 && noGroup.json.code === 'write_all_named_only', 'a Task Group at 完全信任 is REFUSED by name (tier-verify M1: its members join by cwd)', noGroup);
-const full = await api('PUT', `/api/channels/api/${encodeURIComponent(credId)}/grants`, { grants: [{ principal: { kind: 'agent', id: sid, name: 'api-agent' }, tier: 'write-all' }, { principal: { kind: 'everyone', id: '*' }, tier: 'read' }] });
+const full = await api('PUT', `/api/channels/api/${encodeURIComponent(credId)}/grants`, { grants: [{ principal: { kind: 'agent', id: sid, name: 'api-agent' }, tier: 'write-all' }, { principal: { kind: 'everyone', id: '*' }, tier: 'read' }], base: await tiersBase() });
 ok(full.status === 200, 'the named agent is granted 完全信任 (write-all); All agents stay at Read', full);
 const logOf = async () => ((await api('GET', `/api/channels/api/${encodeURIComponent(credId)}/log?n=50`)).json || {}).lines || [];
 const gl = (await logOf()).filter((l) => l.verdict === 'granted');
@@ -392,6 +394,24 @@ const d10 = await dialogOf(p10);
 ok(gateOf(d10) && gateOf(d10.note) && d10.noteRight <= d10.vw + 0.5, `390 px: the 完全信任 row and its note fit (note right ${d10 && Math.round(d10.noteRight)} ≤ ${d10 && d10.vw})`, d10);
 ok(verdictOf(await p10.shot('dialog-phone.png', '#chan-api-dialog .modal-content, #chan-api-dialog > *')), 'dialog-phone.png');
 p10.close();
+{ // row B-708a: ANOTHER DEVICE TAKES RIGHTS AWAY WHILE THE DIALOG STANDS OPEN — the agent goes from 完全信任 to «read + write, ask each», All agents go; the person had set a number of calls
+  const pC = await newPage({ lang: 'zh' });
+  await openChat(pC);
+  const first = await until(() => pC.evaljs(`(() => { const d = document.getElementById('chan-api-dialog'); if (!d) { const row = document.querySelector('.chat-channel-touches .chat-channel-touch'); if (row) row.click(); return null; } return d.querySelectorAll('.chan-api-row').length === 2 ? true : null; })()`), 20000);
+  const seen = () => pC.evaljs(`(() => { const d = document.getElementById('chan-api-dialog'); if (!d) return null; const s = d.querySelector('.vw-ak-changed'); return { said: s && !s.hidden ? s.textContent : '', rows: [...d.querySelectorAll('.chan-api-row')].map((r) => [r.dataset.key, r.querySelector('.chan-api-tier').value, r.querySelector('.chan-api-cap').value]), now: [...d.querySelectorAll('.vw-ak-nowline')].map((n) => n.textContent) }; })()`);
+  const pressSave = () => pC.evaljs(`(() => { const d = document.getElementById('chan-api-dialog'); const b = [...d.querySelectorAll('.mounts-btn-primary')].find((x) => x.textContent === '保存'); if (b) b.click(); return !!b; })()`);
+  await pC.evaljs(`(() => { const r = [...document.querySelectorAll('#chan-api-dialog .chan-api-row')].find((x) => x.dataset.key === 'agent:${sid}'); const c = r.querySelector('.chan-api-cap'); c.value = '50'; c.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  const less = await api('PUT', `/api/channels/api/${encodeURIComponent(credId)}/grants`, { grants: [{ principal: { kind: 'agent', id: sid, name: 'api-agent' }, tier: 'write-ask' }], base: await tiersBase() });
+  const standing = async () => ((((await api('GET', '/api/channels/api')).json || {}).creds || []).find((c) => c.id === credId) || { grants: [] }).grants.map((g) => [`${g.principal.kind}:${g.principal.id}`, g.tier, g.perDay || null]);
+  const pressed = await pressSave(), refused = await until(async () => { const v = await seen(); return v && v.said ? v : null; }, 10000), kept = await standing();
+  ok(gateOf(first) && less.status === 200 && gateOf(pressed) && gateOf(refused) && /刚才没有保存/.test(refused.said) && JSON.stringify(kept) === JSON.stringify([[`agent:${sid}`, 'write-ask', null]]), 'row B-708a: a Save over the older list is not written — 完全信任 taken away on another device is not given back, and the dialog says so', { first, less, pressed, refused, kept });
+  ok(gateOf(refused) && JSON.stringify(refused.rows) === JSON.stringify([[`agent:${sid}`, 'write-ask', '50']]) && refused.now.length === 1 && /^现在：/.test(refused.now[0]) && /1000/.test(refused.now[0]), '…the dialog stands on what is there now: the lower tier, All agents gone; the number the person set is kept, with what stands beside it', refused);
+  ok(verdictOf(await pC.shot('dialog-changed-elsewhere.png', '#chan-api-dialog .modal-content, #chan-api-dialog > *')), 'dialog-changed-elsewhere.png');
+  await pressSave();
+  const done = await until(async () => { const g = await standing(); return g.length === 1 && g[0][2] === 50 ? g : null; }, 10000);
+  ok(gateOf(done) && done[0][1] === 'write-ask', '…and the next Save is over that: the number is in, the tier is not back', done || await standing());
+  pC.close();
+}
 // 主开发 r8958 (a train cure): the hosts the stub answers for this Slack account — its Web API (slack.com) AND its files (files.slack.com:
 // the fetch of attachments by itself, B-5ab4 part B unit 2, takes the planted history's files there through the adapter, on by default
 // since that unit). Anything else is a miss, and the miss NAMES each call: its host, path, method and the product's frames that asked it

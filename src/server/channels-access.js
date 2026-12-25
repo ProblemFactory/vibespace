@@ -14,6 +14,7 @@ const CN = require('../foryou-actions.js'); // PURE (lane chat-needs-you-card): 
 const OF = require('./owner-facts.js'); // lane agent-context-owner-facts (B-7960): a time the owner or an agent reads is in the owner's zone, named
 const caps = require('../channel-caps.js');
 const F = require('../channel-filter.js');
+const LS = require('../list-stamp.js');   // PURE (row B-708a): what a list saved whole is answered
 const WS = require('../channel-watch-spec.js');   // lane agent-watch-parity: the agent's watch = the Notify dialog's grammar, judged by the same validators
 const P = require('../channel-policy.js');
 const ACL = require('../channel-acl.js');
@@ -3497,12 +3498,13 @@ function create(engineCtx) {
     const lastOf = (x) => Number(x && (x.updatedAt || x.createdAt)) || 0;
     const recordLast = Math.max(0, ...(recW.to || []).map((e) => Number(e && e.at) || 0), Number(recW.cleared) || 0, Number(recW.rule && recW.rule.at) || 0, Number(recR && recR.rule && recR.rule.at) || 0);
     const stamp = Math.max(t, Math.max(recordLast, ...(rd ? [...rd.stored, ...rd.inert] : []).map(lastOf), kind === 'pattern' ? lastOf(site.holder) : 0) + 1);
-    const cur = rd ? { access: rd.access, watchers: rd.watchers, except: rd.except || [], watchExcept: rd.watchExcept || [] } : { access: [], watchers: [], except: [], watchExcept: [] };
+    const cur = rd ? { access: rd.access, watchers: rd.watchers, except: rd.except || [], watchExcept: rd.watchExcept || [], pattern: kind === 'pattern' ? site.holder.pattern : null } : { access: [], watchers: [], except: [], watchExcept: [] };
     const p = patch && typeof patch === 'object' ? patch : {};
     for (const f of ['except', 'watchExcept']) if (p[f] !== undefined && p[f] !== null && !Array.isArray(p[f])) return { ok: false, code: 'bad-request', error: `${f} must be a list of the conversations / Task Groups left out` };
     // mirror-193: a dialog's whole-list write carries the STAMP of the lists it drew (`base`); a grain that moved
     // since — a route write its copy had not heard of, another window, an approval — is refused BY NAME and
-    // nothing is written (never a newer grant silently replaced). No base = unconditional (agents, scripts).
+    // nothing is written (never a newer grant silently replaced). No base (undefined) = the hub's own writer and an agent's watch;
+    // null = a body that says none: judged below by what it would give (row B-708a).
     const bv = F.grainBaseVerdict(cur, p.base);
     if (!bv.ok) return bv;
     // the rule itself (a NEW rule needs one; an edit may change it)
@@ -3600,6 +3602,11 @@ function create(engineCtx) {
     // lane held-except-doors: + the exceptions the person's Save NAMES as taken away (one left out unnamed ⇒ except_unnamed);
     // r2: a row this write keeps the stored list of and gives a member BY ITSELF lifts that member's own exception, named
     // (`lift` — the owner's writes always; an agent's own only where no Task Group / All agents entry makes it live)
+    if ((p.base === null || bv.unsaid) && !site.isNew) {   // row B-708a: a body that does not say which lists it was read from may take away and gives nothing (a new rule is read from none)
+      const old = [...cur.watchers, ...(rd ? rd.inert : [])], after = (f) => (byUser && p[f] !== undefined ? p[f] || [] : undefined);
+      const gives = [...(kind === 'pattern' && JSON.stringify(pattern) !== JSON.stringify((site.holder || {}).pattern) ? ['another rule'] : []), ...CG.grainGives(res, { access, watchers: stored, bodies, lift: byUser ? 'always' : 'dormant', except: after('except'), watchExcept: after('watchExcept') }, { access: cur.access, watchers: old, bodies: addCarriedBodies(new Map(), old) })];
+      if (gives.length) return { ok: false, code: LS.BASE_NEEDED, error: LS.WORDS[LS.BASE_NEEDED], gives };
+    }
     const wr = CG.setGrainRows(res, { ...carry, access, watchers: stored, lift: byUser ? 'always' : 'dormant', ...(byUser && p.except !== undefined ? { except: p.except || [] } : {}), ...(byUser && p.watchExcept !== undefined ? { watchExcept: p.watchExcept || [] } : {}), ...(byUser && Array.isArray(p.removeExcept) ? { removeExcept: p.removeExcept } : {}), ...(byUser && Array.isArray(p.watchRemoveExcept) ? { watchRemoveExcept: p.watchRemoveExcept } : {}) }, by);
     // an agent's own row where the user LEFT IT OUT (beside a Task Group / All agents entry) never lifts the user's exception — refused in the agent's words
     if (!wr.ok && !byUser && wr.code === 'except_conflicts') return { ok: false, code: 'excepted', error: 'the user left you out of this grant here (an exception on the Task Group / All agents row) — only the user can lift it, in Channels (Grant access… / Notify…)' };
@@ -4180,8 +4187,8 @@ function create(engineCtx) {
   /** THE COMPATIBILITY WRITE (conversation grain): `{…assignment}` ⇒ ONE
    *  access row + ONE watcher row for its principal, replacing both lists;
    *  `null` clears both. Validated by the pre-split validator (its defaults
-   *  and refusals are unchanged). */
-  async function setAssignment(adapterId, convId, input) {
+   *  and refusals are unchanged). `base`: setGrain's own. */
+  async function setAssignment(adapterId, convId, input, { base = undefined } = {}) {
     if (!known(adapterId, convId)) return { ok: false, code: 'not-found', error: 'No such conversation' };
     if (input === null) return setGrain(adapterId, { kind: 'conversation', convId }, { access: [], watchers: [], clear: true });   // r5: every row, an inert one too
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
@@ -4196,7 +4203,7 @@ function create(engineCtx) {
     if (!v.ok) return { ok: false, code: v.code || 'bad-assignment', error: v.error, ...(v.code ? {} : { why: v.why || null }) };
     if (v.assignment.mode === 'filtered' && !inlineFilterId && !filterFor(v.assignment.filterId)) return { ok: false, code: 'no-such-filter', error: `filter ${v.assignment.filterId} does not exist — save the filter first` };
     const sp = F.splitAssignment(v.assignment);
-    return setGrain(adapterId, { kind: 'conversation', convId }, { access: [sp.access], watchers: [{ ...sp.watcher, ...(inlineFilterId ? { filter: b.filter } : {}), estimateAtSet: b.estimateAtSet || null }] });
+    return setGrain(adapterId, { kind: 'conversation', convId }, { access: [sp.access], watchers: [{ ...sp.watcher, ...(inlineFilterId ? { filter: b.filter } : {}), estimateAtSet: b.estimateAtSet || null }], base });
   }
 
   /** THE COMPATIBILITY WRITE (account / rule grains): the pre-split single
@@ -4204,7 +4211,7 @@ function create(engineCtx) {
    *  rides along); `null` clears the account's lists / removes the rule.
    *  The inline filter's id is minted before the validator (the 2026-09-26
    *  hotfix), and a refusal carries the validator's closed code. */
-  async function setScopeAssignment(adapterId, scope, input) {
+  async function setScopeAssignment(adapterId, scope, input, { base = undefined } = {}) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
     if (!rec) return { ok: false, code: 'not-found', error: `no such account '${adapterId}'` };
     const kind = scope && scope.kind;
@@ -4221,7 +4228,7 @@ function create(engineCtx) {
     if (!v.ok) return { ok: false, code: v.code || 'bad-assignment', error: v.error, ...(v.code ? {} : { why: v.why || null }) };
     if (v.assignment.mode === 'filtered' && !inlineFilterId && !filterFor(v.assignment.filterId)) return { ok: false, code: 'no-such-filter', error: 'a filtered assignment needs its filter (send `filter` with the assignment)' };
     const sp = F.splitAssignment(v.assignment);
-    const r = await setGrain(adapterId, kind === 'account' ? { kind } : { kind, id: site.isNew ? null : site.id }, { access: [sp.access], watchers: [{ ...sp.watcher, ...(inlineFilterId ? { filter: b.filter } : {}), estimateAtSet: b.estimateAtSet || null }], ...(kind === 'pattern' ? { pattern: b.pattern } : {}) });
+    const r = await setGrain(adapterId, kind === 'account' ? { kind } : { kind, id: site.isNew ? null : site.id }, { access: [sp.access], watchers: [{ ...sp.watcher, ...(inlineFilterId ? { filter: b.filter } : {}), estimateAtSet: b.estimateAtSet || null }], base, ...(kind === 'pattern' ? { pattern: b.pattern } : {}) });
     if (r && r.ok && r.assignment && kind === 'pattern') r.assignment = { ...r.assignment, scope: { kind: 'pattern', id: r.grain.id } };
     return r;
   }

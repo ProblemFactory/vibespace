@@ -49,6 +49,7 @@ const path = require('path');
 const GM = require('../grant-model.js');
 const U = require('../vault-use-grant.js');
 const GS = require('./grants-store.js');
+const { BASE_NEEDED } = require('../list-stamp.js');   // PURE (row B-708a)
 const VI = require('../vault-inventory.js'), VR = require('../vault-run.js');   // row B-c902: is it an agent's entry
 
 function writeJsonAtomic(file, obj) {
@@ -58,10 +59,11 @@ function writeJsonAtomic(file, obj) {
   fs.renameSync(tmp, file);
 }
 
-const STATUS = Object.freeze({ vault_use_marks_unread: 503, marks_undecided: 409, row_changed: 409, except_unnamed: 409, window_end_required: 400, window_card_only: 400, window_too_long: 400, window_excepted: 409, command_unreadable: 400, too_many_commands: 400, hosts_required: 400, tool_required: 400, too_many_hosts: 400, bad_principal: 400, bad_resource: 400, bad_except: 400, except_conflicts: 400, too_many: 400, bad_row: 400, unknown_shape: 409, reveal_needs_password: 403, vault_locked: 423, not_written: 500, store_unreadable: 503, entry_unknown: 404 });
+const STATUS = Object.freeze({ vault_use_marks_unread: 503, marks_undecided: 409, row_changed: 409, [BASE_NEEDED]: 409, except_unnamed: 409, window_end_required: 400, window_card_only: 400, window_too_long: 400, window_excepted: 409, command_unreadable: 400, too_many_commands: 400, hosts_required: 400, tool_required: 400, too_many_hosts: 400, bad_principal: 400, bad_resource: 400, bad_except: 400, except_conflicts: 400, too_many: 400, bad_row: 400, unknown_shape: 409, reveal_needs_password: 403, vault_locked: 423, not_written: 500, store_unreadable: 503, entry_unknown: 404 });
 const WORDS = Object.freeze({
   marks_undecided: 'this row\'s marks were lost (vault-use-marks.json was damaged) — its members are kept, unverified; open «Who may use it» and save the row as you want it (验证是你): that decides it — a single ✕ or press cannot vouch for the members it leaves; nothing was written',   // r3002 (a); r3130 (c) (e)
   vault_use_marks_unread: 'the vault-use marks (data/vault-use-marks.json) could not be read — nothing was changed; VibeSpace reads them again by itself',   // r3104 (a): the route\'s words for the held code (a page with no row of its own reads these)
+  [BASE_NEEDED]: 'nothing was saved: this would give something that does not stand now, and it does not say which row it was read from — reload the page and save there (a script hands back the `rev` it was given with the row)',   // row B-708a
   row_changed: 'someone changed who may use it since this page read it — nothing was written; the row as it is now is answered (use): save again over it',   // B-f212's remainder
   hosts_required: 'name the hosts it may be used for — a host name or address each (or «the hosts it was stored for»), or the command it may run; never «any host»',
   command_unreadable: 'that command could not be read as a program and its script — name them as they run (the program and its first argument)',
@@ -339,9 +341,9 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     // B-f212's remainder (主开发 r1163): A SAVE OVER A ROW IT NEVER SAW IS REFUSED BY NAME — `rev` is the stamp of the row the page
     // read; another write since moved it ⇒ `row_changed`, nothing written, the row that holds answered with its stamp. Judged
     // here, before anything else this Save does, and nothing is awaited from here to the write below. A stamp is an integer (a
-    // string, a null or a boolean is no stamp the row could have: refused the same). No stamp at all (a page from before this release):
-    // written as before, for this one release
-    if (rev !== undefined && !(Number.isSafeInteger(rev) && rev === revOf(id))) return named('row_changed', { use: landedUse(id) });
+    // string or a boolean is no stamp the row could have: refused the same). null: a page or a script that names no stamp — it may take
+    // away, and is refused below where it would give (row B-708a). undefined: the hub's own writer
+    if (rev !== undefined && rev !== null && !(Number.isSafeInteger(rev) && rev === revOf(id))) return named('row_changed', { use: landedUse(id) });
     const was = rowOf(id);
     // r7: a WINDOW scope is the CARD's (its «Allow for 1 hour») — a Save never mints one or moves its end (a page naming one the
     // stored member does not hold with that end is refused `window_card_only`). r8 (the r7 acceptance MINOR 4/5): the Save
@@ -388,7 +390,9 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
       const sc = U.scopesOf(e).map((s) => { const at0 = `${s.kind}\n${s.key}`, p = o.get(at0) || narrow(lies.get(at0)); return p && ((p.until === s.until && (p.tool || null) === (s.tool || null)) || (agents && !U.sharedScope(p))) ? { ...s, source: p.source, at: p.at } : { ...s, source: 'owner', at: now() }; });
       return U.scopedMember(e, sc);
     });
-    if ((undecided.has(String(id)) || widens(wasW, { to: rowTo, except: v.row.except })) && !reauthed) return named('reveal_needs_password');   // a Save compares with the members the vault vouches for (主开发 r16826); r3130 (d): a Save that DECIDES an undecided row vouches anew for members whose mark is lost — the second word, as the window says
+    const gives = undecided.has(String(id)) || widens(wasW, { to: rowTo, except: v.row.except });
+    if (gives && rev === null) return named(BASE_NEEDED);   // row B-708a: it does not say which row it was read from, so it gives nothing
+    if (gives && !reauthed) return named('reveal_needs_password');   // a Save compares with the members the vault vouches for (主开发 r16826); r3130 (d): a Save that DECIDES an undecided row vouches anew for members whose mark is lost — the second word, as the window says
     // r9 (主开发's acceptance of r8, MINOR D): a Save that leaves out a member holding a LIVE window takes the window back — named
     // here (`windowsGone`), so the door tells the press's record as both ✕ roads do
     const keptW = new Set(rowTo.filter((e) => U.scopesOf(e).some((s) => s.kind === 'window' && s.until > t0)).map((e) => GM.principalKey(e)));

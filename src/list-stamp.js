@@ -15,7 +15,7 @@ const LIST_CHANGED = 'list_changed', BASE_NEEDED = 'base_needed';
 /** What a door answers beside the code (a script reads it; a page has words of its own). */
 const WORDS = Object.freeze({
   [LIST_CHANGED]: 'this was changed elsewhere since it was read — nothing was saved: read it again and save over what stands now',
-  [BASE_NEEDED]: 'nothing was saved: this would give something that does not stand now, and it does not say which list it was read from — reload the page and save there (a script hands back, as `base`, the `stamp` it was given with the list)',
+  [BASE_NEEDED]: 'nothing was saved: this would give something that does not stand now, and it does not say which list it was read from — reload the page and save there (a script reads the list first and hands back its stamp as `base`)',
 });
 /** `facts`: arrays of strings, one a fact → the stamp */
 const stampOf = (facts) => [...new Set(facts.map((f) => JSON.stringify(f)))].sort().join('\n');

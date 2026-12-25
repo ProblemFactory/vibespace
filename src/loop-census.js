@@ -168,6 +168,7 @@ const OWNERS = Object.freeze([
       name('hook-command'),   // B-1bdf the hooks' spelling (lane card-door-in-chat, 主开发 r9286 (b)): the hook's command per platform (PURE; the register embeds its text, the hub's hooks status and check spell through it)
       name('card-search-text'),   // E5 (主开发 r9267): THE ONE card-text extractor a search judges by — the window's own search and the transcript pool's search op read it (PURE)
       name('list-stamp'),   // row B-acf4: a list saved whole is saved over the list its page read (PURE; the page bundles it too)
+      name('grant-save'),   // row B-708a: a row of the grants store saved over what its page read, and what a save would give (PURE)
       name('effort-verdict'),   // lane lg-providers (主开发 r5749): THE model / effort verdict — the start, set-model / set-effort, the automation road (PURE; the page bundles it too)
       name('nice-program'),   // B-460d's remainder: THE nice program's look — the hub's starts and the device agent's hello (SHARED)
       name('lock-context'),   // B-6c55: the context a lock keeps (PURE; ws-create, ws-handler, the pool's repin)

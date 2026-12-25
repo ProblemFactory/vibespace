@@ -2285,7 +2285,7 @@ function useStamp(p) {
   for (const w of U.except || []) lines.push(JSON.stringify(['x', WR.whoRowAs(w, 'key')]));   // lane grants-unify: an exception is a fact of the list (its key from THE ONE MAP, r7813)
   return lines.sort().join('\n');
 }
-/** The write's verdict on its base: absent = unconditional (a script); the stamp of the list as it stands NOW = ok;
+/** The write's verdict on its base: absent = the hub's own writer, null = a body that says none (the keeper asks what it would give, src/grant-save.js); the stamp of the list as it stands NOW = ok;
  *  anything else is refused `list-changed`, naming the rows that differ (`session:<key>` / `task:<id>` / `mode:<m>`). */
 function useBaseVerdict(profile, base) {
   if (base === undefined || base === null) return { ok: true };

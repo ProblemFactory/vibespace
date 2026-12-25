@@ -165,7 +165,7 @@ function principalChoices(app, stored = []) {
 export async function grainState(target) {
   const st = await readGrain(target);
   // the STAMP of the two lists as drawn (mirror-193, PURE `grainStamp`) — every whole-list save sends it as `base`
-  if (st) st.stamp = F.grainStamp({ access: st.access, watchers: st.watchers, except: st.except, watchExcept: st.watchExcept });   // lane grants-unify: + the members left out
+  if (st) st.stamp = F.grainStamp({ access: st.access, watchers: st.watchers, except: st.except, watchExcept: st.watchExcept, pattern: st.id ? st.pattern : null });   // lane grants-unify: + the members left out; row B-708a: + which conversations the rule takes in, as it was read
   return st;
 }
 async function readGrain(target) {

@@ -125,10 +125,26 @@ export function pageSays(plan, s) {
   return { admitted: false, leftOut: plan.leftOut[k] || null };
 }
 
-/** The stored row of one resource among a login's reaching grants (`entry.grants`: {resource, scope, to, except}) → {to, except}. */
+/** The stored row of one resource among a login's reaching grants (`entry.grants`: {resource, scope, to, except, stamp}) → {to, except, stamp?}: a Save says which row it was read from (row B-708a). */
 export function rowAt(grants = [], resource) {
   const g = (Array.isArray(grants) ? grants : []).find((x) => x && !x.unknown && x.resource === resource);
-  return g ? { to: Array.isArray(g.to) ? g.to : [], except: Array.isArray(g.except) ? g.except : [] } : { to: [], except: [] };
+  return g ? { to: Array.isArray(g.to) ? g.to : [], except: Array.isArray(g.except) ? g.except : [], ...(typeof g.stamp === 'string' ? { stamp: g.stamp } : {}) } : { to: [], except: [] };
+}
+
+/** WHAT THE FORM KNOWS OF THE ROW after a Save of its own of which a part went in, or whose answer was lost (row B-708a): `read` = what it drew, `sent` = its picks as they were sent, `now` =
+ *  what stands, in picker keys. Where the last two agree on somebody the form knows it is so, and what is changed there since is the person's; anybody else is as it was read. */
+export function readSince(read, sent, now) {
+  const of = (f) => [...new Set([...read[f], ...sent[f], ...now[f]])].filter((k) => (sent[f].includes(k) === now[f].includes(k) ? now[f] : read[f]).includes(k));
+  return { ...read, selected: of('selected'), except: of('except') };
+}
+
+/** Was the row changed by somebody else between the two readings (row B-708a)? Whom this form's own Save moved is told by `read` and `sent` differing; anybody on whom they agree and what stands does
+ *  not was moved elsewhere. «This group only» is never this form's to set; an exception nobody carries any more (no Task Group and not Everyone stand) is no word of anybody. */
+export function changedSince(read, sent, now) {
+  const moved = (f, keys) => keys.some((k) => read[f].includes(k) === sent[f].includes(k) && now[f].includes(k) !== read[f].includes(k));
+  const all = (f) => [...new Set([...read[f], ...now[f]])], wide = now.selected.some((k) => !k.startsWith('agent:'));
+  return moved('selected', all('selected')) || moved('except', all('except').filter((k) => wide || now.except.includes(k)))
+    || all('only').some((k) => read.selected.includes(k) && now.selected.includes(k) && read.only.includes(k) !== now.only.includes(k));
 }
 
 /** WHAT SAVE SENDS (the same two routes as before): the stored row vs what the person picked ({to, except} in the grant model's

@@ -100,7 +100,7 @@ try {
   ok(gateOf(v0) && gateOf(v0.policy) && v0.policy.source !== 'account' && gateOf(F.authorityCapCode(capsOf(v0))) && F.authorityCapCode(capsOf(v0)).code === 'policy-review', 'account review (nothing set): the account-grain dialog\'s cap = policy-review (send NOT offered)', JSON.stringify(v0 && v0.policy));
   const own2 = await eng.setPolicy('acc', C2, 'review');
   ok(gateOf(own2.ok) && own2.policy.source === 'conversation', 'a second conversation holds its OWN review before the flip');
-  const refused = await call('PUT', '/api/channels/adapters/acc/access', { access: [{ principal: AG, authority: 'send' }] });
+  const refused = await call('PUT', '/api/channels/adapters/acc/access', { access: [{ principal: AG, authority: 'send' }], base: F.grainStamp({}) });
   ok(refused.status === 409 && refused.j.code === 'authority-capped', 'account review: the account-grain access refuses `send` (authority-capped)', JSON.stringify(refused));
   const stale = await call('PUT', '/api/channels/adapters/acc', { policy: 'direct', base: 'review' });
   ok(stale.status === 409 && stale.j.code === 'policy-changed' && (await call('GET', '/api/channels/adapters/acc/view')).j.adapter.policy.source !== 'account', 'a `base` that is not the stored value ⇒ 409 policy-changed, NOTHING written', JSON.stringify(stale));
@@ -110,6 +110,15 @@ try {
   ok(F.authorityCapCode(capsOf(v1)) === null && gateOf(v1.policy.inherits) && v1.policy.inherits.source === 'default', 'the view the SAME dialog re-reads lifts the cap ⇒ `send` offered (and says what removing it reads)', JSON.stringify(v1.policy));
   const granted = await call('PUT', '/api/channels/adapters/acc/access', { access: [{ principal: AG, authority: 'send' }], base: F.grainStamp({ access: [], watchers: [] }) });
   ok(granted.status === 200, 'account direct: the account-grain access accepts `send`', JSON.stringify(granted));
+  // row B-708a: what a script reads before it saves a whole list, and hands back as `base` (a body with none may take away and gives nothing: its words say to read the list again)
+  {
+    const BO = { kind: 'agent', id: 'cid-bo', name: 'Bo' }, rule = await call('POST', '/api/channels/adapters/acc/patterns', { pattern: { match: 'any', rules: [{ kind: 'title', value: 'launch' }] }, access: [{ principal: AG, authority: 'draft' }], watchers: [] });
+    const view = async () => (await call('GET', '/api/channels/adapters/acc/view')).j, chat = async () => (await call('GET', `/api/channels/acc/${C1}`)).j, v = await view(), c = await chat(), pid = (v.adapter.patterns[0] || {}).id;
+    const doors = [['the account', '/api/channels/adapters/acc/access', v.stamps && v.stamps.account, [{ principal: AG, authority: 'send' }]], ['a rule', `/api/channels/adapters/acc/patterns/${pid}/access`, v.stamps && v.stamps.patterns[pid], [{ principal: AG, authority: 'draft' }]], ['a conversation', `/api/channels/acc/${C1}/access`, c.stamps && c.stamps.own, []]], got = [];
+    for (const [what, url, stamp, had] of doors) { const access = [...had, { principal: BO, authority: 'draft' }], none = await call('PUT', url, { access }), over = await call('PUT', url, { access, base: stamp }), again = await call('PUT', url, { access: had, base: stamp }); got.push([what, typeof stamp, none.j.code, over.status, again.j.code]); }
+    ok(rule.status === 200 && JSON.stringify(got) === JSON.stringify(doors.map(([what]) => [what, 'string', 'base_needed', 200, 'grain-changed'])), 'row B-708a: the account, a rule and a conversation each hand out the stamp of their lists; a save that gives goes in with it, not without it, and not over it twice', JSON.stringify({ rule: rule.status, got }));
+    const cut = path.join(REPO, 'src/routes/channels.js'), src = fs.readFileSync(cut, 'utf8'); ok(!/\bstamps: \{/.test(fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8')) && (src.match(/stamps: \{/g) || []).length === 2, '…in those two answers alone: the digest every page is sent does not carry them');
+  }
   const p1 = eng.conversationView('acc', C1).policy, p2 = eng.conversationView('acc', C2).policy;
   ok(p1.mode === 'direct' && p1.source === 'account' && verdictOf(P.policyRowModel({ grain: 'conversation', policy: p1 }).sourceText.startsWith('Inherits the account: direct')), 'a conversation with no policy reads direct, source account — its door says "Inherits the account: direct"', JSON.stringify(p1));
   ok(p2.mode === 'review' && p2.source === 'conversation' && gateOf(p2.inherits) && p2.inherits.mode === 'direct', 'a conversation holding its own review KEEPS it when the account flips (and knows the account says direct)', JSON.stringify(p2));

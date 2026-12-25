@@ -119,7 +119,7 @@ const STATUS = {
   // P6 (§6.2): `sharing` edits through PATCH — refused by the verdict (no proxy / paired machine / unknown value)
   sharing_refused: 400, pinned: 409, not_editable: 409,
   // "Who can use it" is a LIST (2026-09-27): the whole-list rule + the write's refusals + the resolver's
-  'list-changed': 409, empty_list: 400, too_many: 400, unknown_task: 400, unknown_conversation: 400, no_browser_key: 409, 'session-gone': 410,
+  'list-changed': 409, base_needed: 409, empty_list: 400, too_many: 400, unknown_task: 400, unknown_conversation: 400, no_browser_key: 409, 'session-gone': 410,
   except_unnamed: 409,   // lane held-except-doors: a Save that leaves a «除了» out without naming it (the ONE writer's refusal)
   // recording (D7)
   recording_off: 409, recording_floor: 409, recording_not_ours: 400, recording_not_local: 400, record_failed: 502, not_recording: 409, dir_unwritable: 500,
@@ -128,7 +128,7 @@ function fail(res, e) {
   const code = e?.code || null;
   res.status(STATUS[code] || 500).json({ error: String(e?.message || e), code, ...(e?.why ? { why: e.why } : {}), ...(typeof e?.host === 'string' && e.host ? { host: e.host, ...(typeof e.hubState === 'string' ? { hubState: e.hubState } : {}) } : {}),
     // list-changed names the rows that differ (the dialog re-opens on the fresh list and says so)
-    ...(Array.isArray(e?.added) ? { added: e.added } : {}), ...(Array.isArray(e?.removed) ? { removed: e.removed } : {}) });
+    ...(Array.isArray(e?.added) ? { added: e.added } : {}), ...(Array.isArray(e?.removed) ? { removed: e.removed } : {}), ...(Array.isArray(e?.gives) ? { gives: e.gives } : {}) });
 }
 function traceOr503(res) {
   const tr = ctx?.trace || null;
@@ -431,6 +431,7 @@ router.patch('/api/browser/profiles/:id', async (req, res) => {
       if (!sv.ok) return res.status(STATUS[sv.code] || 400).json({ error: sv.error, code: sv.code });
       const p0 = k.profile(req.params.id);
       if (!p0) return res.status(404).json({ error: `no profile ${req.params.id}`, code: 'not-found' });
+      patch.base = patch.base ?? null;   // row B-708a: a body that does not say which list it was read from is judged by what it would give (the keeper, over the rows as they stand)
       const bv = B.useBaseVerdict(p0, patch.base);
       if (!bv.ok) return res.status(STATUS[bv.code] || 409).json({ error: bv.error, code: bv.code, added: bv.added || [], removed: bv.removed || [] });
       // 主开发 r7703: THE ONE RESOLVER (src/who-rows.js) — this door and src/routes/browser.js's walk the rows through ONE function,

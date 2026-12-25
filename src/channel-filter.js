@@ -1605,6 +1605,9 @@ function grainAsFired(kind, rec, { accountKeys = [], account = null, above = [] 
  * watcher row: principal + its `updatedAt` (every watchers write re-stamps
  * its rows; a wake never does). Sorted: the order a list is drawn in is not
  * a change. The same function reads the server's rows and the client's view.
+ * Row B-708a: a RULE's grain says which conversations it takes in too (`pattern`;
+ * the engine's own reading carries it on its `holder`): the form saves it with
+ * the lists, and an older one written back widens every one of them.
  */
 function grainStamp(g) {
   const r0 = g && typeof g === 'object' ? g : {};
@@ -1618,22 +1621,29 @@ function grainStamp(g) {
   const xk = (p) => GM.principalKey(GM.bareOf(p)) || '?';
   const x = (Array.isArray(r0.except) ? r0.except : []).map((p) => JSON.stringify(['x', xk(p)])).sort();
   const y = (Array.isArray(r0.watchExcept) ? r0.watchExcept : []).map((p) => JSON.stringify(['y', xk(p)])).sort();
-  return [...a, ...w, ...x, ...y].join('\n');
+  const rule = r0.pattern || (r0.holder && r0.holder.pattern), p = rule ? [JSON.stringify([RULE_LINE, rule.match || 'any', (Array.isArray(rule.rules) ? rule.rules : []).map((c) => JSON.stringify([c && c.kind, c && c.value])).sort()])] : [];
+  return [...a, ...w, ...x, ...y, ...p].join('\n');
 }
+const RULE_LINE = 'p', saysRule = (stamp) => stamp.split('\n').some((l) => l.startsWith(`["${RULE_LINE}",`));
 /**
- * THE WRITE'S VERDICT on its base: `base` absent (an agent route, a script,
- * a caller that predates the stamp) = unconditional, as before; `base` the
+ * THE WRITE'S VERDICT on its base: `base` absent (the hub's own writer, an
+ * agent's watch) = unconditional, as before; null (a body that says none: a
+ * script, a page from before the stamp) = the writer asks what it would give
+ * (row B-708a: it may take away and gives nothing); `base` the
  * stamp of the grain as it stands NOW = ok; anything else is refused BY NAME
  * (`grain-changed`) — the writer re-reads and shows the user the list as it
  * is, never overwrites it. The refusal names the principals that differ, so
- * the words can say who arrived or left.
+ * the words can say who arrived or left. `unsaid`: the stamp of a page from
+ * before a rule's own line was of it — it does not say which rule it read, so
+ * it is judged as a body that says none.
  */
 function grainBaseVerdict(current, base) {
   if (base === undefined || base === null) return { ok: true };
   if (typeof base !== 'string') return refuse('bad-request', 'base must be the grain stamp the reader was given (a string)');
   const now = grainStamp(current);
   if (now === base) return { ok: true };
-  const keysOf = (stamp) => new Set(String(stamp).split('\n').map((l) => { try { const v = JSON.parse(l); return Array.isArray(v) ? v[1] : null; } catch { return null; } }).filter(Boolean));
+  if (saysRule(now) && !saysRule(base)) return { ok: true, unsaid: true };
+  const keysOf = (stamp) => new Set(String(stamp).split('\n').map((l) => { try { const v = JSON.parse(l); return Array.isArray(v) && v[0] !== RULE_LINE ? v[1] : null; } catch { return null; } }).filter(Boolean));
   const was = keysOf(base), is = keysOf(now);
   return {
     ok: false, code: 'grain-changed',

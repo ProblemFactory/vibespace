@@ -125,7 +125,7 @@ console.log('④ THE HUB\'S REAL STORE — `byWhat` on the list; «除了» on t
     'the grant route takes the exceptions for a Task Group (the row keeps them: «除了» C) — and refuses them for a conversation by name (bad_except)', { siteRow, bad: bad.code });
   ok(gateOf(e.byWhat) && JSON.stringify(e.byWhat['conversation:conv-b']) === '["any-site"]' && JSON.stringify(e.byWhat['group:g1']) === '["any-account"]' && !('conversation:conv-c' in e.byWhat) && JSON.stringify(e.byWhat['conversation:conv-a']) === '["this-account"]',
     'the list answers `byWhat` per login, by the fill\'s own rule over the store: C, «除了» under its group, is admitted by NO row', e.byWhat);
-  const r4 = lg.grant(name, 'any-account', 'group:g1', { except: [] });
+  const r4 = lg.grant(name, 'any-account', 'group:g1', { except: [], base: siteRow.stamp });   // over the list as it was read (row B-708a)
   const after = ((lg.list({ subjects }).entries.find((x) => x.name === name) || {}).grants || []).find((x) => x.resource === `${ORIGIN}#*`) || {};
   ok(gateOf(r4.ok) && (after.except || []).length === 0 && (after.to || []).length === 1, 'a held group\'s «除了» changes through the same route (an empty list clears it) — no second row', after);
   ok(!('byWhat' in (lg.list().entries.find((x) => x.name === name) || {})), 'a list asked without subjects answers as before (no field)');

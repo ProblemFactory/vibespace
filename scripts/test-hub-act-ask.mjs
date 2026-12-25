@@ -738,7 +738,7 @@ console.log('— ⑤ the routes');
     const y2 = await post(`/api/hub-acts/asks/${askId}`, { answer: 'deny' }, PAGE), y3 = await post('/api/hub-acts/asks/0000', { answer: 'deny' }, PAGE);
     ok(y2.status === 409 && (await y2.json()).code === 'ask_settled' && y3.status === 404 && (await y3.json()).code === 'ask_unknown', 'answered again ⇒ 409 ask_settled; unknown ⇒ 404 ask_unknown');
     const pw = link.dm.runCmd('ls', [], { by: 'system:writer-sweep' }); await settle();
-    const ph = await fetch(`${base}/api/hosts/${hid}/exit-access`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hub: { mode: 'everyone' } }) });
+    const ph = await fetch(`${base}/api/hosts/${hid}/exit-access`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hub: { mode: 'everyone' }, base: exitProxy.view(hid).base }) });
     const phj = await ph.json();
     ok(ph.status === 200 && phj.access.hub.mode === 'everyone' && E.exitAccessOf(hosts.get(hid)).hub.mode === 'everyone' && await codeOf(pw) === 'sent', 'the PATCH writes the third list alone — and the card that was up settles by the new list (Always allow ⇒ it goes)', phj.access);
     const pb = await fetch(`${base}/api/hosts/${hid}/exit-access`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer vsst_testtoken1' }, body: JSON.stringify({ hub: { mode: 'nobody' } }) });

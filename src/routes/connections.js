@@ -24,12 +24,13 @@
 //                                       src/server/connection-record.js summary); `who` = the name as THIS hub holds it now (null: not
 //                                       running / not listed); 503 unavailable BY NAME when the files cannot be read; no word of the command
 // THE SWITCH `connections.cliLogins` (off by default; read here by serverSetting only): off ⇒ every write is `connections_off`.
+const GM = require('../grant-model.js');   // PURE
 const WO = require('../write-origin.js');
 const { pressBearer } = WO;   // U5: the sign-in door's first act, spelled as the spend census's fence reads a door (test-spend-paths §2b)
 const { addressableId } = require('../claude-lock-capture.js');
 
 const STATUS = Object.freeze({ bad_declaration: 400, runtime_fact: 400, too_many: 409, connections_off: 409, no_such_connection: 404, store_unreadable: 503, grants_not_removed: 503, not_written: 503,
-  sign_in_running: 409, no_sign_in: 409, tool_not_found: 409, shell_unanswered: 503, not_started: 503, except_unnamed: 409, only_unnamed: 409, unavailable: 503, grants_unreadable: 503 });
+  sign_in_running: 409, no_sign_in: 409, tool_not_found: 409, shell_unanswered: 503, not_started: 503, except_unnamed: 409, only_unnamed: 409, list_changed: 409, base_needed: 409, unavailable: 503, grants_unreadable: 503 });
 
 function registerConnectionRoutes(app, { store, engine = null, serverSetting = () => undefined, getGrants = () => null, getRecord = () => null, activeSessions = null, getJobs = () => null } = {}) {
   const on = () => { try { return serverSetting('connections.cliLogins') === true; } catch { return false; } };
@@ -90,12 +91,13 @@ function registerConnectionRoutes(app, { store, engine = null, serverSetting = (
     if (!grants || typeof grants.set !== 'function') return { ok: false, code: 'unavailable', error: 'who may use what cannot be written right now' };
     const b = body(req) || {};
     let r;
-    try { r = grants.set('connection', id, { to: b.to, except: b.except, ...(Array.isArray(b.removeExcept) ? { removeExcept: b.removeExcept } : {}) }, 'user'); }
+    try { r = grants.set('connection', id, { to: b.to, except: b.except, ...(Array.isArray(b.removeExcept) ? { removeExcept: b.removeExcept } : {}), base: b.base ?? null }, 'user'); }   // `base` (row B-708a): the stamp of the row its page read; a body without one may only take away
     catch (e) { return { ok: false, code: 'not_written', error: `who may use it was not written: ${(e && e.message) || e}` }; }
     if (r && r.ok) {   // r11052 T2: past the landing the answer says SAVED, and what could not be read back — never «not written»
       try { return { ok: true, who: grants.whoMayUse('connection', id), changed: !!r.changed }; }
       catch (e) { return { ok: true, who: null, changed: !!r.changed, readBack: false, error: `saved; who may use it now could not be read back (${(e && e.message) || e})` }; }
     }
+    if (r && r.code === 'list_changed') { const [now] = grants.rowsFor('connection', id); return { ...r, row: now ? GM.publicRow(now) : null }; }   // row B-708a: …and the row that stands: the page saves over that, whether or not its own copy has heard yet
     return r && r.code === 'store_unreadable' ? { ...r, code: 'grants_unreadable' } : r;   // r10989 MUST 1: the GRANTS store's hold under its own name
   }));
   // ── U4 (r10857 (8)): THE RECORD — ids and codes on disk; the names read LIVE (above: no handler's text runs over them) ──

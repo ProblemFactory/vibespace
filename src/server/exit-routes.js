@@ -158,8 +158,8 @@ app.post('/api/agent/exit/push', async (req, res) => {
   } catch (err) { agentFail(res, err); try { if (!req.readableEnded) req.resume(); } catch { } } // the unread rest is drained; the CLI stops on the answer
 });
 // ── the user's side (cookie) ──
-const COOKIE_STATUS = { 'hosts-unread': 503, 'not-found': 404, list_changed: 409, bad_mode: 400, bad_grant: 400, bad_principal: 400, empty_list: 400, too_many: 400, except_conflicts: 400, except_unnamed: 409, not_written: 500, store_unreadable: 409, 'session-gone': 410, human_only: 403, ask_unknown: 404, ask_settled: 409, ask_changed: 409, ask_expired: 410, conversation_gone: 410 };
-const cookieFail = (res, e) => res.status(COOKIE_STATUS[e && e.code] || 400).json({ error: (e && e.message) || 'failed', code: (e && e.code) || 'failed', ...(e && e.added ? { added: e.added, removed: e.removed } : {}), ...(e && e.grant ? { grant: e.grant } : {}) });
+const COOKIE_STATUS = { 'hosts-unread': 503, 'not-found': 404, list_changed: 409, base_needed: 409, bad_mode: 400, bad_grant: 400, bad_principal: 400, empty_list: 400, too_many: 400, except_conflicts: 400, except_unnamed: 409, not_written: 500, store_unreadable: 409, 'session-gone': 410, human_only: 403, ask_unknown: 404, ask_settled: 409, ask_changed: 409, ask_expired: 410, conversation_gone: 410 };
+const cookieFail = (res, e) => res.status(COOKIE_STATUS[e && e.code] || 400).json({ error: (e && e.message) || 'failed', code: (e && e.code) || 'failed', ...(e && e.added ? { added: e.added, removed: e.removed } : {}), ...(e && e.gives ? { gives: e.gives } : {}), ...(e && e.grant ? { grant: e.grant } : {}) });
 app.get('/api/exits', (req, res) => res.json({ exits: exitProxy.list() }));
 app.post('/api/hosts/:id/allow-exit', (req, res) => res.status(410).json({ error: 'use PATCH /api/hosts/:id/exit-access — exit access is two lists now', code: 'retired' }));
 /** The live roster principalsNow reads names from (the sidebar's sessions + the Task Groups). */
@@ -201,6 +201,7 @@ app.patch('/api/hosts/:id/exit-access', async (req, res) => {
       if (Array.isArray(b[g].who)) b[g] = { ...b[g], who: b[g].who.map(live) };
       if (Array.isArray(b[g].except)) b[g] = E.rekeyForkExcept({ ...b[g], except: b[g].except.map(live) }, keyOfSession);
     }
+    if (b && typeof b === 'object' && !Array.isArray(b)) b.base = b.base ?? null;   // row B-708a: a body that does not say which lists it was read from may take away and gives nothing
     const out = await exitProxy.setAccess(req.params.id, b, { by: 'user' });
     if (await notDurable(res)) return;   // B-48a4 cure
     res.json({ ...out, resolved });

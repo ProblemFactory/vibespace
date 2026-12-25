@@ -519,6 +519,11 @@ console.log('⑪ mirror-193: the grain stamp — what a dialog read, so its whol
   ok(!vFails.length, `grainBaseVerdict: unconditional without a base, ok on the current stamp, refused BY NAME otherwise (${V.length} rows)`, JSON.stringify(vFails));
   const mv = F.grainBaseVerdict({ access: [row(ag('agent-xi', 'Xi')), row(ag('B'))], watchers: [] }, F.grainStamp({ access: [row(ag('A')), row(ag('B'))], watchers: [] }));
   ok(mv.added.join() === 'agent:agent-xi' && mv.removed.join() === 'agent:A' && verdictOf(/nothing was written/.test(mv.error)), 'the refusal names who arrived (agent:agent-xi) and who left (agent:A) since the read, and says nothing was written', JSON.stringify(mv));
+  // row B-708a: a RULE's grain says which conversations it takes in too: its form saves that with the lists
+  const cond = (value, kind = 'title') => ({ kind, value }), rule = (match, ...rules) => ({ ...g0, pattern: { match, rules } }), AB = rule('any', cond('A'), cond('B')), ab = F.grainStamp(AB), other = [rule('any', cond('A')), rule('every', cond('A'), cond('B')), rule('any', cond('A'), cond('B', 'from-address')), rule('any', cond('A'), cond('b'))].map((g) => F.grainStamp(g));
+  ok(!other.includes(ab) && new Set(other).size === 4 && F.grainStamp(rule('any', cond('B'), cond('A'))) === ab && F.grainStamp({ ...g0, holder: { pattern: AB.pattern } }) === ab, 'row B-708a: a rule narrowed, joined otherwise or changed by a letter has another stamp, the order of its conditions is no change, and the engine\'s own reading stamps like the view', JSON.stringify([ab, ...other]));
+  const older = F.grainBaseVerdict(AB, s0), moved = F.grainBaseVerdict(rule('any', cond('A')), ab);
+  ok(JSON.stringify(older) === JSON.stringify({ ok: true, unsaid: true }) && moved.code === 'grain-changed' && moved.added.length + moved.removed.length === 0, '…a stamp of before the rule was part of it does not say which rule was read (the writer judges it as a body that says none); one of another rule is refused, and names nobody', JSON.stringify([older, moved]));
 }
 // ── ⑫ channel-polish (2026-09-27, the owner: "那个通知配置项目本身就有点 confusing"): THE NOTIFY DIALOG
 //    SAYS BACK WHAT IT WILL DO — PURE `notifySentence(watcher, t, {scope})` (src/lib/channel-words.js) over the

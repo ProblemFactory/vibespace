@@ -94,6 +94,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, realClicker, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { grainBase } from './grain-base.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { markTimedOut, never } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -1485,7 +1486,7 @@ try {
     const WK = path.join(fakeHome, 'k-roadshow'); fs.mkdirSync(WK, { recursive: true });
     const gA = (await api('POST', '/api/tasks', { title: 'Roadshow', folders: [WK] }))?.task?.id;
     const gB = (await api('POST', '/api/tasks', { title: 'Contracts', folders: [] }))?.task?.id;
-    const grant = await api('PUT', '/api/channels/adapters/fake-push/access', { access: [{ principal: { kind: 'group', id: gA }, authority: 'draft' }], except: [{ kind: 'conversation', key: 'claude:0e1a0000-0000-4000-8000-00000000beef', name: 'Q3 board pack' }] });
+    const grant = await api('PUT', '/api/channels/adapters/fake-push/access', { base: await grainBase((q) => api('GET', q), '/api/channels/adapters/fake-push/access'), access: [{ principal: { kind: 'group', id: gA }, authority: 'draft' }], except: [{ kind: 'conversation', key: 'claude:0e1a0000-0000-4000-8000-00000000beef', name: 'Q3 board pack' }] });
     check('K0 the fixtures: two Task Groups, the fake-push account granted to «Roadshow» with one member left out (除了)', !!gA && !!gB && grant?.ok === true, { gA, gB, grant: grant && (grant.ok || grant.error) });
     await waitFor(`!!app.sidebar._taskById(${JSON.stringify(gA)}) && !!app.sidebar._taskById(${JSON.stringify(gB)})`, 10000);
     await stubCreate();

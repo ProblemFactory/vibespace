@@ -33,6 +33,9 @@
  */
 const GM = require('../grant-model.js'); // PURE: THE grant model
 const GS = require('./grants-store.js'); // ORCH: THE store (the instance's installed one, or one per data dir)
+const ACL = require('../channel-acl.js'); // PURE: the judge of a raw-API tier
+const { BUDGET_DEFAULT } = require('../channel-api.js'); // PURE: the number of calls of a row that names none
+const GSV = require('../grant-save.js'), { rowStamp } = GSV; // PURE (row B-708a): a row saved over what its page read
 
 const DOORS = Object.freeze({ reach: 'channel-reach', watch: 'channel-watch', api: 'channel-api' });
 const API_TIER_ORDER = Object.freeze(['none', 'read', 'write-ask', 'write-auto', 'write-all']);   // r5931 M5: a tier LOWERED ends the conversation's hour (the grant model's own order)
@@ -201,15 +204,21 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
     const ix = doorIndex(DOORS.api);
     if (ix.unreadable) return [];
     const out = [];
-    for (const [cred, r] of ix.rows) {
-      out.push(...viewOf(r, `api|${cred}`, () => r.to.map((e) => {
-        const principal = GM.toChannelPrincipal(e);
-        if (!principal || !e.tier) return null;
-        return { principal: { kind: principal.kind, id: principal.id, name: principal.kind === 'everyone' ? null : (principal.name || null), ...(principal.only === true ? { only: true } : {}) }, scope: { kind: 'adapter', id: cred }, level: 'hidden', origin: 'api', api: e.tier, ...(e.perDay ? { perDay: e.perDay } : {}), at: e.at || null, by: e.by || null, except: exceptFor(e, r.except) };
-      }).filter(Boolean)));
-    }
+    for (const [cred, r] of ix.rows) out.push(...viewOf(r, `api|${cred}`, () => apiRowsOf(cred, r)));
     return out;
   }
+  const apiRowsOf = (cred, r) => r.to.map((e) => {
+    const principal = GM.toChannelPrincipal(e);
+    if (!principal || !e.tier) return null;
+    return { principal: { kind: principal.kind, id: principal.id, name: principal.kind === 'everyone' ? null : (principal.name || null), ...(principal.only === true ? { only: true } : {}) }, scope: { kind: 'adapter', id: cred }, level: 'hidden', origin: 'api', api: e.tier, ...(e.perDay ? { perDay: e.perDay } : {}), at: e.at || null, by: e.by || null, except: exceptFor(e, r.except) };
+  }).filter(Boolean);
+  /** The stamp of a credential's row as it stands: what a page that shows it hands back with its Save (row B-708a) */
+  const apiStampOf = (cred) => { const s = S(); return rowStamp((s ? s.rowsFor(DOORS.api, String(cred)) : [])[0] || null); };
+  /** What a row of the raw API lets an asker do, by the judge of the calls itself → [its tier's rank, its calls a day] */
+  const apiJudge = (row) => {
+    const rows = row ? apiRowsOf(row.resource, row) : [];
+    return (f) => { const v = ACL.effectiveApi({ kind: 'agent', id: f.conversationKey, groups: f.groupIds || [], inheritedGroups: f.inheritedGroupIds || [] }, row ? row.resource : '', rows), n = ACL.API_RANK[v.tier]; return [n, n ? v.perDay || BUDGET_DEFAULT.perDay : 0]; };
+  };
   /** The WATCH row of a grain: `{to, except}` — who its notification may wake (a watcher row of the index whose
    *  principal it does not list wakes nobody; `except` = the members of a watching Task Group / All agents left out). */
   function watchOf(res) { return rowOf(DOORS.watch, res); }
@@ -377,6 +386,14 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
     }
     return out;
   }
+  /** WHAT WOULD THIS SAVE OF A GRAIN GIVE that does not stand (row B-708a) → by name, [] = nothing. `lists`: what is saved, `was`: what stands ({ access, watchers, bodies }), both turned into
+   *  rows by the one writer. Access: whom the row lets in, «send» over «draft». Who is notified: its settings have no order here, so one that is not as it stands counts as given. */
+  function grainGives(res, lists, was) {
+    const rows = (l) => Object.fromEntries(grainChanges(res, l).map(({ door, resource, to, except }) => [door, { door, resource, to, except }])), a = rows(was), b = rows(lists);
+    const said = (door) => ({ ...b[door], to: GM.onlyCarried(a[door], b[door].to).to || b[door].to });   // «this group only» that a body is silent on stays (the one writer's rule): it is judged so
+    const more = (door, tag, judge) => (b[door] ? GSV.rowGives(a[door], said(door), judge).map((who) => `${tag} ${who}`) : []);
+    return [...more(DOORS.reach, 'access', GSV.ranked((e) => (e.authority === 'send' ? 2 : 1))), ...more(DOORS.watch, 'notify', GSV.unlike(a[DOORS.watch]))];
+  }
   /** ONE grain's rows, written together (all or nothing). → the store's answer; lane lg-group-parents B-526c: + `short` = the
    *  watchers (principal keys) and `rule` the record could not carry whole — the caller's act then waits for the index's disk. */
   /** r2933 (line 575's must) — WHAT A GRAIN's ROWS CARRY, BY THE SAVE's OWN BOUNDS: ONE rule for setGrain's write and the start's
@@ -482,7 +499,7 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
   }
   /** A credential's whole tier list (`rows` in channel-acl's api shape). lane held-except-doors: the exceptions are kept with
    *  no Task Group / All agents left (they hold again when one is given back); `removeExcept` names the ones the Save takes away. */
-  function setApiRows(cred, rows, { except = undefined, removeExcept = [], by = 'user' } = {}) {
+  function setApiRows(cred, rows, { except = undefined, removeExcept = [], by = 'user', base = undefined } = {}) {   // `base`: a page's Save (row B-708a; src/server/grants-store.js `set`)
     const s = S();
     if (!s) return { ok: false, code: 'store_unreadable', error: 'the grants store is not available — nothing was written' };
     if ((Array.isArray(rows) ? rows : []).some((g) => g && g.windows !== undefined)) return { ok: false, code: 'window_one_door', error: 'a tier save carries no hour window — it is written by its own door only' };   // r5809
@@ -504,7 +521,7 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
     const to = nextTo.map((e) => { const k = GM.principalKey(e), w = kept.get(k); if (!w) return e; kept.delete(k); return w.windows.length ? { ...e, windows: w.windows } : e; });
     for (const w of kept.values()) if (w.windows.length) to.push({ ...GM.bareOf(w.e), windows: w.windows });
     const ex = except === undefined ? [...rowOf(DOORS.api, cred).except] : exceptEntries(except);
-    return s.set(DOORS.api, String(cred), { to, except: ex, removeExcept: Array.isArray(removeExcept) ? removeExcept : [] }, by);
+    return s.set(DOORS.api, String(cred), { to, except: ex, removeExcept: Array.isArray(removeExcept) ? removeExcept : [], base }, by, { judge: apiJudge });
   }
   /** r5809 (lane bl-proposals): THE HOUR WINDOW's ONE DOOR — `fn(entry)` (src/channel-api-window.js open / close, over the
    *  conversation's OWN channel-api entry as stored, a bare one when it has none) answers {ok, entry, window?}; the entry is written back,
@@ -577,8 +594,8 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
   }
 
   return {
-    DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, watchOf,
-    watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, groupsGiven, groupsLeftOut, accessAfter, grainChanges, setGrainRows, setLevel, setApiRows, setApiWindow, apiWindows, apiEntryOf, removeAccount, removeRule, store: S, landing: (fn, then, how) => GS.landing(S(), fn, then, how), onNotSaved: (fn) => { notSaved = fn; },
+    DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, apiStampOf, watchOf,
+    watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, groupsGiven, groupsLeftOut, accessAfter, grainChanges, grainGives, setGrainRows, setLevel, setApiRows, setApiWindow, apiWindows, apiEntryOf, removeAccount, removeRule, store: S, landing: (fn, then, how) => GS.landing(S(), fn, then, how), onNotSaved: (fn) => { notSaved = fn; },
     close: () => { if (bound && typeof bound.landNow === 'function') bound.landNow('grants.json, the channels engine stops'); },   // B-574d: a stopped engine leaves no row of its doors in the air (its own files land in its store's close)
     entryOfWatch, watcherOfEntry, rowsCarrying, CARRY_BODIES_MAX,   // lane lg-group-parents B-526c
     rowsShort, healRows, carriedOf,   // r2541 (a) / r2933 / r3020: the heal at a start, by the save's own bounds, in one write

@@ -29,6 +29,7 @@
 //    ↑ / ↓ and then Enter. The caller maps it to its own model's spelling (a list model stores `{kind:'everyone',
 //    id:'*'}`; exit reach's `everyone` mode and a browser profile's `all` are the same row — never a second spelling).
 
+import { laidOver, sameField } from '../list-stamp.js';   // PURE (rows B-acf4, B-708a)
 export { initialsOf } from './channel-avatar.js';
 
 export const RECENT_MAX = 8;
@@ -245,6 +246,15 @@ export function exceptSaved(rows, selected, except, { held = null } = {}) {
 export function exceptRemoved(held, saved) {
   const s = new Set((Array.isArray(saved) ? saved : []).map(String));
   return [...new Set((Array.isArray(held) ? held : []).map(String))].filter((k) => !s.has(k));
+}
+/** row B-708a: WHO, READ AGAIN after a Save that was refused because the list was changed elsewhere (PURE src/list-stamp.js laidOver, tick by tick). `read` = what the form drew, `mine` = what
+ *  it holds, `now` = what stands, each { selected, except, only } in picker keys. One the person moved from one list to the other stands where they put it. → the three lists to draw; `same`:
+ *  what the form holds is what stands; `beside`: their picks differ from it */
+export function picksOver(read, mine, now) {
+  const F = ['selected', 'except', 'only'], of = (x) => Object.fromEntries(F.map((f) => [f, ((x && x[f]) || []).map(String)])), r = of(read), m = of(mine), n = of(now);
+  const over = Object.fromEntries(F.map((f) => [f, laidOver(r[f], m[f], n[f]).value])), out = m.except.filter((k) => !r.except.includes(k));
+  const selected = over.selected.filter((k) => !out.includes(k)), got = { selected, except: over.except.filter((k) => !selected.includes(k)), only: over.only.filter((k) => selected.includes(k)) };
+  return { ...got, same: F.every((f) => sameField(m[f], n[f])), beside: !F.every((f) => sameField(got[f], n[f])) };
 }
 /** 主开发 r11396 (lane bl-vault): does a leave-out list — what a Save writes, in the grant model's spelling (pickToRow's `except`) —
  *  hold a CONVERSATION? The vault-use door's «Who may use it…» draws its one true sentence only then (src/lib/vault-use-row.js):

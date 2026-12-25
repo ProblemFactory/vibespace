@@ -543,7 +543,7 @@ class ExitProxyManager {
     if (!h) throw namedError('not-found', 'no such machine');
     const cur = this.accessOf(h);
     const v = E.patchVerdict(cur, body, { now: this.now(), by });
-    if (!v.ok) throw namedError(v.code, v.error || v.code, v.code === 'list_changed' ? { added: v.added, removed: v.removed } : { grant: v.grant });
+    if (!v.ok) throw namedError(v.code, v.error || v.code, v.code === 'list_changed' ? { added: v.added, removed: v.removed } : v.code === 'base_needed' ? { gives: v.gives } : { grant: v.grant });
     const store = this._grants();
     if (!store) throw namedError('not_written', 'the grants store is not available — nothing was changed');
     // what this machine lends RIGHT NOW (the report is the difference, whichever re-judge did the cutting: in server.js

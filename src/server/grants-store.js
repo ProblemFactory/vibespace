@@ -26,6 +26,8 @@
  *    nothing written — never a dialog's silent drop, never a door's. Every writer inherits it: a door's code that takes an
  *    exception away (a row whose resource is gone, a config import that replaces it, a member the owner picked itself)
  *    names it; `remove` (the resource is gone) names the whole row by its call.
+ *  · A PAGE'S SAVE IS OVER THE ROW IT READ (row B-708a, PURE src/grant-save.js): a door that hands on what a page sent says `base`, the stamp that page was given with the row (`stampOf`);
+ *    null: the page says none, and such a save may only take away. Judged against the row as it stands, in the same turn as the write. A writer of the hub's own says no `base` at all.
  *  · FAIL CLOSED: an unreadable grants.json (not missing — unparsable / unreadable) makes every `rowsFor` answer ONE
  *    row the model refuses BY NAME (`unknown_shape`) — never «nothing is granted, so nothing changes» silently and
  *    never «everyone»; every write is refused `store_unreadable` (a file we could not read is never overwritten).
@@ -41,6 +43,8 @@
 const fs = require('fs');
 const path = require('path');
 const GM = require('../grant-model.js');
+const GS = require('../grant-save.js');   // PURE (row B-708a): a row saved over what its page read
+const { WORDS: OVER_WORDS } = require('../list-stamp.js');
 const { AsyncLocalStorage } = require('async_hooks');
 const { redactSecrets, secretName, REDACTED } = require('../secret-shapes.js');   // lane held-except-doors r6: a repaired row's raw `except` is named masked
 const { SyncStore } = require('../sync-store.js');
@@ -337,7 +341,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   /** r5982 (b): the STANDING windows (still live) a write leaves out — {conv, cls, until} each — so its writer's page can say the hour ended */
   const endedWindows = (was, row, t) => { const kept = new Set(windowsOfRow(row)); return ((was && Array.isArray(was.to)) ? was.to : []).flatMap((e) => (e && Array.isArray(e.windows) ? e.windows.filter((w) => Number(w.until) > t && !kept.has(JSON.stringify([GM.principalKey(e), w]))).map((w) => ({ conv: e.key, cls: w.cls, until: w.until })) : [])); };
   const addsWindow = (was, row) => { const stored = new Set(windowsOfRow(was)); return windowsOfRow(row).some((w) => !stored.has(w)); };
-  function plan(door, resource, { to = [], except = [], removeExcept = [], rule = undefined, blocks = undefined, cleared = undefined } = {}, by, at, { named = true, windowDoor = false } = {}) {   // lane lg-group-parents B-526c: + what a channel row carries (GM.rowFieldsOf)
+  function plan(door, resource, { to = [], except = [], removeExcept = [], rule = undefined, blocks = undefined, cleared = undefined, base = undefined } = {}, by, at, { named = true, windowDoor = false, judge = undefined } = {}) {   // lane lg-group-parents B-526c: + what a channel row carries (GM.rowFieldsOf)
     // row B-98ea lane A (主开发 r7041): the links that STAND, read AT THIS WRITE (never an earlier one) — CLOSED BY DEFAULT: no getter, a
     // getter that throws or answers nothing ⇒ no link stands ⇒ no peer entry is admitted (refused by name, as the release)
     const standingLinks = (() => { try { const l = typeof standingLinksOf === 'function' ? standingLinksOf() : null; return l instanceof Set || Array.isArray(l) ? l : []; } catch { return []; } })();
@@ -353,6 +357,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     const co = GM.onlyCarried(was, to);
     if (co.refused) return { ok: false, code: 'only_unnamed', error: GM.ONLY_UNNAMED_WORDS, principal: co.refused };
     if (co.to !== to) { v = GM.validateWrite(door, resource, { to: co.to, except, rule, blocks, cleared }, { at, by, standingLinks }); if (!v.ok) return v; }
+    if (base !== undefined) { const { ok, ...no } = GS.saveVerdict({ base, was, next: v.row, judge }); if (!ok) return { ok, ...no, error: OVER_WORDS[no.code] }; }   // row B-708a
     // lane held-except-doors r4 (主开发's acceptance of r3, MAJOR): a row this release cannot read (kept «judged as it is» at load)
     // holds NO exception a door could have shown (GM.publicRow publishes none for it) — so none can be named, and the Save
     // that replaces it is a REPAIR (the dialogs promise it: «save it again»). The writer accepts it and names what it drops
@@ -407,12 +412,13 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
    * (no row = nobody — the same answer, one shape on disk). `removeExcept` names each stored exception the write takes away
    * (lane held-except-doors — one left out unnamed ⇒ `except_unnamed`, nothing written). `by` = who wrote it ('user' — a cookie route — or
    * 'migration', or an agent's conversation key for a door an agent may write, e.g. a window it opened itself).
+   * `base` in the lists (row B-708a): the stamp the saving page was given with the row, null where it says none; `judge`: the door's own, where its entries carry a setting that is more or less.
    * → `{ok:true, row, changed, was}` | `{ok:false, code, error}`.
    */
-  api.set = (door, resource, lists = {}, by = 'user', { windowDoor = false, note = null, carried = false, taking = false } = {}) => {   // windowDoor: the hour window's own door alone (r5809); note: what the marker of this door keeps beside the row (marksOf); carried: a start's step that writes a row in another form, nobody's giving (as `seed`): never taken back, the step asks `landNow` before it says done; taking: a click that only takes somebody out (land)
+  api.set = (door, resource, lists = {}, by = 'user', { windowDoor = false, judge = undefined, note = null, carried = false, taking = false } = {}) => {   // windowDoor: the hour window's own door alone (r5809); note: what the marker of this door keeps beside the row (marksOf); carried: a start's step that writes a row in another form, nobody's giving (as `seed`): never taken back, the step asks `landNow` before it says done; taking: a click that only takes somebody out (land)
     if (owed) return owedRefusal();   // r12339
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
-    const p = plan(door, resource, lists, String(by || 'user'), now(), { windowDoor: windowDoor === true });
+    const p = plan(door, resource, lists, String(by || 'user'), now(), { windowDoor: windowDoor === true, judge });
     if (!p.ok) return p;
     if (!p.change) return { ok: true, row: p.row ? copy(p.row) : null, changed: false, was: p.was ? copy(p.was) : null, ...sameInTheAir(p.k, note, taking) };   // `waits`: that row is not on the disk yet
     const ended = door === 'channel-api' ? endedWindows(p.was, p.row, now()) : [];   // r5982 (b): a write that ENDS a standing hour names it

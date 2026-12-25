@@ -75,6 +75,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET } from './scratch.mjs';
+import { grainBase } from './grain-base.mjs';
 import { frontState, becameFront, frontShot } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1125)
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import * as SCR from './scratch.mjs';   // the runner's fontconfig helpers where this tree has them (2.369.358+)
@@ -450,14 +451,15 @@ try {
     if (w.rule.status === 200 && w.rule.id) await fetch(`${ORIGIN}/api/channels/adapters/fake-poll/patterns/${w.rule.id}`, { method: 'DELETE', headers: { 'Sec-Fetch-Site': 'same-origin' } });
     console.log('  (the doors answered: ' + JSON.stringify(w) + ')');
     check('a WAKE row from the agent\'s own vsst_ (its real token) on the watchers doors — a conversation, the account, a rule written with its lists, a pre-split assignment ⇒ 403 human_only; a bare write ⇒ 403 cross_site (on the base: written, a billed wake with no click)', w.conv.status === 403 && w.conv.code === 'human_only' && w.acct.code === 'human_only' && w.rule.code === 'human_only' && w.assign.code === 'human_only' && w.bare.status === 403 && w.bare.code === 'cross_site', w);
-    const nt = await send('PUT', `/api/channels/${POLL}/watchers`, { watchers: [NEXT] }, V);
+    const baseOf = () => grainBase(async (q) => (await fetch(ORIGIN + q)).json(), `/api/channels/${POLL}/watchers`);   // row B-708a: a list that gives is saved over the one it was read from
+    const nt = await send('PUT', `/api/channels/${POLL}/watchers`, { base: await baseOf(), watchers: [NEXT] }, V);
     const cleared = await send('PUT', `/api/channels/${POLL}/watchers`, { watchers: [] }, V);
     say('now do:watchnt'); await logHas(/### watchnt 0 rc=/);
     const ntOut = (cliLog().split('### watchnt 0')[1] || '').split('###')[0];
     const mine = await (await fetch(ORIGIN + '/api/agent/channels/watches', { headers: V })).json().catch(() => null);
     say('now do:unwatchnt'); await logHas(/### unwatchnt 0 rc=/);
     check(`…an agent's NON-wake write stays as it is: a next-turn row on the same door ⇒ ${nt.status} (a removal ⇒ ${cleared.status}); its own CLI road (\`watch --mode next-turn --keyword outage\`) sets it at once`, nt.status === 200 && cleared.status === 200 && gateOf(/ rc=0/.test(cliLog().split('### watchnt 0')[1] || '')) && verdictOf(/next turn|next-turn/.test(JSON.stringify(mine))), { nt, cleared, ntOut: ntOut.trim().slice(0, 200), mine: JSON.stringify(mine).slice(0, 300) });
-    const page = await A.evalJs(`(async () => { const p = '/api/channels/${POLL}/watchers'; const put = (rows) => fetch(p, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ watchers: rows }) }).then((r) => r.status); const a = await put([${JSON.stringify(WAKE)}]); const b = await put([]); return { wrote: a, cleared: b }; })()`);
+    const page = await A.evalJs(`(async () => { const p = '/api/channels/${POLL}/watchers'; const put = (rows, base) => fetch(p, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ watchers: rows, base }) }).then((r) => r.status); const a = await put([${JSON.stringify(WAKE)}], ${JSON.stringify(await baseOf())}); const b = await put([]); return { wrote: a, cleared: b }; })()`);
     check(`…this instance's own page (the owner's Notify…) writes the wake (${page.wrote}) and takes it back (${page.cleared})`, page.wrote === 200 && page.cleared === 200, page);
   } catch (e) { fail++; console.log('  ✗ ⓪b threw: ' + (e?.message || e)); }
   await lap('⓪b done');

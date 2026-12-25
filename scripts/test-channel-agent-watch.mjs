@@ -56,6 +56,8 @@ function editAnchor(text, from, to, file, mode = 'one') {
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
 const F = require(path.join(REPO, 'src/channel-filter.js'));
+/** THE LISTS AS A CALLER READ THEM (row B-708a): a whole list that gives anything is saved over the one it was read from — its stamp, as the page sends it. */
+const asRead = (eng, grain) => F.grainStamp(eng.grainReadAt(A, grain) || {});
 const ACL = require(path.join(REPO, 'src/channel-acl.js'));
 const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
 const FA = require(path.join(REPO, 'src/foryou-actions.js'));   // lane wake-approve-card r3: THE registry's words (a hide, an expiry)
@@ -498,7 +500,7 @@ async function reachLeg(ENGM, name) {
   const put = async (p, body, headers) => { const r = await fetch(base + p, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }); let j = null; try { j = await r.json(); } catch { } return { status: r.status, code: (j && j.code) || null }; };
   const MATCH_ALL = { match: 'any', rules: [{ kind: 'kind', value: 'group' }, { kind: 'kind', value: 'dm' }] };
   const WIDE = { match: 'any', rules: [{ kind: 'keyword', value: 'e' }] };
-  const curls = (rule, conv) => [['pattern', `/api/channels/adapters/${A}/patterns/${rule}`, { pattern: MATCH_ALL }], ['watchExcept', `/api/channels/adapters/${A}/patterns/${rule}`, { watchExcept: [] }], ['filter', `/api/channels/${A}/${conv}/filter`, { filter: WIDE }]];
+  const curls = (rule, conv) => [['pattern', `/api/channels/adapters/${A}/patterns/${rule}`, { pattern: MATCH_ALL, base: asRead(eng, { kind: 'pattern', id: rule }) }], ['watchExcept', `/api/channels/adapters/${A}/patterns/${rule}`, { watchExcept: [] }], ['filter', `/api/channels/${A}/${conv}/filter`, { filter: WIDE }]];
   const VSST = { Authorization: 'Bearer vsst_0123456789abcdef' };
   const out = { setup: { approved: !!approved.ok, delivery: row && F.deliveryModeOf(row), other: other && F.deliveryModeOf(other), otherMode: other && other.mode, fid: fid || null, otherFilter: other && other.filterId, P1: !!P1, P2: !!P2 }, held: {}, bare: {}, free: {} };
   try {
@@ -545,10 +547,10 @@ async function heldLeg(ENGM, name) {
     const vsst = await call('PUT', `/api/channels/adapters/${A}/patterns/${P}`, { pattern: MATCH_ALL }, VSST);
     const afterVsst = { pattern: JSON.stringify(((eng.store.index.snapshot().patternAssignments || {})[P] || {}).pattern), rows: ruleRows(), fires: firesOn() };
     // the owner's own edit of the SAME rule (this page): the rule now matches «Ops» or «Incident» — the wake must stay
-    const page = await call('PUT', `/api/channels/adapters/${A}/patterns/${P}`, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Ops' }, { kind: 'title', value: 'Incident' }] } });
+    const page = await call('PUT', `/api/channels/adapters/${A}/patterns/${P}`, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Ops' }, { kind: 'title', value: 'Incident' }] }, base: asRead(eng, { kind: 'pattern', id: P }) });
     const view = (page.watchers || []).map((w) => w.principal && w.principal.id);
     // the dialog's lists ARE the lists the writer stamps: a save carrying the stamp of what the answer drew lands
-    const based = await call('PUT', `/api/channels/adapters/${A}/patterns/${P}/access`, { access: [acc(OTHER)], base: F.grainStamp({ access: page.access || [], watchers: page.watchers || [], except: page.except || [], watchExcept: page.watchExcept || [] }) });
+    const based = await call('PUT', `/api/channels/adapters/${A}/patterns/${P}/access`, { access: [acc(OTHER)], base: F.grainStamp({ access: page.access || [], watchers: page.watchers || [], except: page.except || [], watchExcept: page.watchExcept || [], pattern: (page.assignment || {}).pattern }) });
     return { vsst: { status: vsst.status, code: vsst.code || null, wakeHeld: !!vsst.wakeHeld }, afterVsst, page: { status: page.status, view }, afterPage: { rows: ruleRows(), fires: firesOn() }, based: { status: based.status, code: based.code || null }, afterBased: { rows: ruleRows(), fires: firesOn() } };
   });
   // (b) the inert row
@@ -705,7 +707,7 @@ async function reach4h(ENGM, name, { wake = true } = {}) {
     out.ruleOther = await call('POST', `/api/channels/adapters/${A}/patterns`, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Ops' }] }, access: [acc(OTHER)] }, {});   // a new rule whose access makes nothing live
     // the owner's own re-grant, from the page — the wake live, SAID in the answer
     for (const id of Object.keys(eng.store.index.snapshot().patternAssignments || {})) if (id !== (rule.grain && rule.grain.id)) await eng.removePattern(A, id);   // the base's let-through rules out of the way
-    out.page = await call('PUT', `/api/channels/adapters/${A}/access`, { access: [acc(AGENT), acc(OTHER)] }, PAGE);
+    out.page = await call('PUT', `/api/channels/adapters/${A}/access`, { access: [acc(AGENT), acc(OTHER)], base: asRead(eng, { kind: 'account' }) }, PAGE);
     out.afterPage = fires4h(eng);
   } finally { await new Promise((r) => srv.close(r)); }
   return out;
@@ -1320,7 +1322,7 @@ async function routes8(name, title) {
   const app = express(); app.use(express.json()); app.use(CH.router);
   const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${srv.address().port}`;
-  const put = async (access) => { const r = await fetch(base + `/api/channels/adapters/${A}/access`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer vsst_0123456789abcdef' }, body: JSON.stringify({ access }) }); let j = {}; try { j = await r.json(); } catch { } return { status: r.status, j }; };
+  const put = async (access) => { const r = await fetch(base + `/api/channels/adapters/${A}/access`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer vsst_0123456789abcdef' }, body: JSON.stringify({ access, base: asRead(eng, { kind: 'account' }) }) }); let j = {}; try { j = await r.json(); } catch { } return { status: r.status, j }; };
   return { eng, put, close: async () => { await new Promise((r) => srv.close(r)); try { eng.stop(); } catch { } } };
 }
 try {
@@ -1409,7 +1411,7 @@ async function storedRowsLeg(ENGM, name) {
   const app = express(); app.use(express.json()); app.use(CH.router);
   const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${srv.address().port}`;
-  const put = async (access, headers) => { const r = await fetch(base + `/api/channels/adapters/${A}/access`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ access }) }); let j = {}; try { j = await r.json(); } catch { } return { status: r.status, j }; };
+  const put = async (access, headers) => { const r = await fetch(base + `/api/channels/adapters/${A}/access`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ access, base: asRead(eng, { kind: 'account' }) }) }); let j = {}; try { j = await r.json(); } catch { } return { status: r.status, j }; };
   const VSST = { Authorization: 'Bearer vsst_0123456789abcdef' }, PAGE = { 'Sec-Fetch-Site': 'same-origin' };
   try {
     const before = state();

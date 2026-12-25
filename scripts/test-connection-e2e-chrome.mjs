@@ -45,6 +45,7 @@ import { startChrome } from './cdp-page-target.mjs';   // §47h THE BROWSER DOOR
 import { buildClientBundleApi } from './client-bundle.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279: THE ONE SCRUB of this suite's browser start
 import { checker } from './lib/check.mjs';
+import { overWhatStands } from './grain-base.mjs';
 import * as FX from './fixtures/connection-standin.mjs';
 
 const require = createRequire(import.meta.url);
@@ -232,7 +233,7 @@ const openTray = async () => { if (await evalJs(`(${TRAY}).length > 0`)) return 
 const closeAll = async () => { await load('a fresh page between scenes'); };
 const conn = async () => { const r = await api('GET', '/api/connections'); return ((r && r.j && r.j.connections) || []).find((c) => c.id === CID) || null; };
 const card = async () => { const r = await api('GET', '/api/user-todos'); const all = [...(((r && r.j && r.j.todos) || {}).open || [])]; return all.filter((i) => i.action && i.action.type === 'connection-sign-in' && i.action.connection === CID).pop() || null; };
-const grant = (keys) => api('PUT', `/api/connections/${CID}/grant`, { to: keys.map((k) => ({ kind: 'conversation', key: 'webui:' + k })), except: [] });
+const grant = (keys) => overWhatStands((base) => api('PUT', `/api/connections/${CID}/grant`, { to: keys.map((k) => ({ kind: 'conversation', key: 'webui:' + k })), except: [], base }));   // row B-708a
 const signInDialog = async (n, name) => {
   await evalJs(`app.openConnectionSignIn(${J(CID)}); true`);
   const there = await waitFor(`!!${WAKE_BTN(n)}`, 12000);

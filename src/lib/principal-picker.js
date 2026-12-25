@@ -391,8 +391,8 @@ export function principalPicker({ items = [], app = null, multi = false, compact
   let exWrap = null, exToggle = null, exInner = null;
   // lane held-except-doors r2: the exceptions as the door drew them (its stored row — `held`), and the ones the person took
   // away on the kept line (`dropped`: each is left out of what `api.except` saves, so the door says and names it)
-  let heldAtOpen = exSel.slice();
-  const dropped = new Set();
+  let heldAtOpen = (except && except.held ? except.held.map(String) : exSel).slice();   // `except.held` (row B-708a): what stands, where `except.selected` is the person's own pick over it
+  const dropped = new Set(heldAtOpen.filter((k) => !exSel.includes(k)));
   let keptEl = null;
   // lane held-except-doors r4 (主开发's acceptance of r3, MINOR 1): «Nobody» — a door whose list is set to nobody keeps its 除了
   // (it holds again when someone is picked); the picker then shows ONLY the kept line (its chips, box, list and «除了» row hidden:

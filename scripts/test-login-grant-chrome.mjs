@@ -22,6 +22,8 @@
 //   ⑨ EVERYONE ON BOTH ROWS (主开发 00:28Z): the Everyone row's own text says «也经由：任何网站 · 除了 新对话», its chip keeps ✕, D (admitted
 //      by this row's Everyone) carries no mark.
 //   ⑩ A STOPPED CONVERSATION THE STAR ROW ADMITS (主开发 07:17Z): its locked chip and row say «当前未运行» in the lock's own words.
+//   ⑪ A RIGHT TAKEN AWAY ON ANOTHER DEVICE WHILE THE DIALOG STOOD OPEN (row B-708a): the Save is not written, the dialog reads again and
+//      keeps this page's own tick; the next Save does not give the right back.
 // LGD_SHOTS_DIR=<dir> also writes the pictures (360 and 960) for the owner's look.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -78,10 +80,16 @@ const OWN_ALL = { resource: `${ORIGIN}#alice`, scope: 'this-account', to: [{ kin
 // A STOPPED CONVERSATION THE STAR ROW ADMITS (主开发 07:17Z): drawn locked, and its lock says «not running now» in its own words
 const DATA_GONE = { ...DATA, entries: [alice([OWN, SITE, { ...STAR, to: [conv('conv-b'), conv('conv-gone')] }], { 'conversation:conv-a': ['this-account'], 'conversation:conv-b': ['any-site'], 'conversation:conv-gone': ['any-site'], 'group:g1': ['any-account'] }), ...DATA.entries.slice(1)] };
 const DATA_BOTH = { ...DATA, entries: [alice([OWN_ALL, STAR_ALL], { everyone: ['this-account', 'any-site'], 'group:g1': ['this-account', 'any-site'], 'conversation:conv-a': ['this-account', 'any-site'], 'conversation:conv-b': ['this-account', 'any-site'], 'conversation:conv-d': ['this-account'] }), ...DATA.entries.slice(1)] };
+// A LIST CHANGED ELSEWHERE WHILE THE DIALOG STOOD OPEN (row B-708a): this login's row gives A and B when the page reads it; another device takes B away. The stand-in route answers by the real
+// law (src/list-stamp.js over src/grant-save.js), and the re-read of the catalog brings the row as it stands
+const { rowStamp } = require(path.join(repo, 'src/grant-save.js')), LS = require(path.join(repo, 'src/list-stamp.js'));
+const ownRow = (keys) => { const r = { door: 'browser-login', resource: `${ORIGIN}#alice`, scope: 'this-account', to: keys.map(conv), except: [] }; return { ...r, stamp: rowStamp(r) }; };
+const dataOver = (keys) => ({ ...DATA, entries: [alice([ownRow(keys)], Object.fromEntries(keys.map((k) => [`conversation:${k}`, ['this-account']]))), ...DATA.entries.slice(1)] });
+let over = null;   // the keys that stand, while the scene is on
 const entry = `import { showLoginGrantPicker, showAnySiteDialog, showAnyAccountDialog, wideHeaderDoors, loginHeld } from ${J('src/lib/vault-login-grants.js')};
 import { loginExtras } from ${J('src/lib/vault-login-row.js')};
 const q = new URLSearchParams(location.search), mode = q.get('mode') || 'login';
-const DATA = q.get('star') === 'everyone' ? ${JSON.stringify(DATA_ALL)} : q.get('star') === 'both' ? ${JSON.stringify(DATA_BOTH)} : q.get('star') === 'gone' ? ${JSON.stringify(DATA_GONE)} : ${JSON.stringify(DATA)};
+const DATA = q.get('star') === 'everyone' ? ${JSON.stringify(DATA_ALL)} : q.get('star') === 'both' ? ${JSON.stringify(DATA_BOTH)} : q.get('star') === 'gone' ? ${JSON.stringify(DATA_GONE)} : q.get('star') === 'over' ? ${JSON.stringify(dataOver(['conv-a', 'conv-b']))} : ${JSON.stringify(DATA)};
 const doors = { held: loginHeld, grant: showLoginGrantPicker, anySite: showAnySiteDialog, anyAccount: showAnyAccountDialog };
 const rowOf = (e) => { const w = document.createElement('div'); w.className = 'vw-row'; w.style.margin = '12px'; w.dataset.login = e.name; const n = document.createElement('div'); n.className = 'vw-row-name'; n.textContent = e.user + ' · ' + e.origin.replace('https://', ''); const x = loginExtras({ entry: e.name }, DATA, { refresh: () => {}, doors }); w.append(n, x.box, ...x.doors); return w; };
 if (mode === 'login') showLoginGrantPicker(DATA.entries[0], DATA, { refresh: () => {} });
@@ -95,7 +103,15 @@ web.use(express.json());
 web.get('/style.css', (req, res) => res.type('css').send(CSS));
 web.get('/ui.js', (req, res) => res.type('js').send(fs.readFileSync(path.join(dir, 'ui.js'))));
 web.get('/api/vault/totp', (req, res) => res.json({ ok: true, state: 'unlocked', entries: [{ name: 'mail-2fa', grants: [] }, { name: 'shop-2fa', grants: [] }] }));   // names only
-web.post('/api/vault/web-logins/grants', (req, res) => { posted.push({ url: req.url, body: req.body }); res.json({ ok: true, resource: 'x' }); });
+web.get('/api/vault/web-logins', (req, res) => res.json(over ? dataOver(over) : DATA));
+web.post('/api/vault/web-logins/grants', (req, res) => {
+  posted.push({ url: req.url, body: req.body });
+  if (!over) return res.json({ ok: true, resource: 'x' });
+  const v = LS.baseVerdict({ base: req.body.base, now: ownRow(over).stamp, gives: () => [] });
+  if (!v.ok) return res.status(409).json({ ok: false, code: v.code, error: LS.WORDS[v.code] });
+  over = [...over, String(req.body.subject).replace(/^session:/, '')];
+  return res.json({ ok: true, resource: `${ORIGIN}#alice`, stamp: ownRow(over).stamp });
+});
 web.post('/api/vault/web-logins/ungrant', (req, res) => { posted.push({ url: req.url, body: req.body }); res.json({ ok: true, removed: true }); });
 web.post('/api/vault/web-logins/totp', (req, res) => { posted.push({ url: req.url, body: req.body }); res.json({ ok: true, name: req.body.name, totpName: req.body.totpName || null, changed: true }); });
 web.all(/^\/api\//, (req, res) => res.json({}));
@@ -196,8 +212,8 @@ console.log('③ Save posts THIS login\'s row only · ④ the unsaved guard asks
   await p2.ev(`(document.querySelector(${Q(ROW_D)}).click(), true)`);
   await p2.until(`document.querySelector(${Q(ROW_D)}).getAttribute('aria-selected') === 'true'`);
   await p2.ev(`(document.querySelector(${Q(LOGIN + ' .vw-login-save')}).click(), true)`);
-  await p2.until(`!document.querySelector(${Q(LOGIN)})`);
-  ok(posted.length === 1 && posted[0].url === '/api/vault/web-logins/grants' && posted[0].body.scope === 'this-account' && posted[0].body.subject === 'session:conv-d' && posted[0].body.name === `web-login:${ORIGIN}#alice`,
+  const wentIn = await p2.until(`!document.querySelector(${Q(LOGIN)})`);
+  ok(wentIn === true && posted.length === 1 && posted[0].url === '/api/vault/web-logins/grants' && posted[0].body.scope === 'this-account' && posted[0].body.subject === 'session:conv-d' && posted[0].body.name === `web-login:${ORIGIN}#alice`,
     'ticking a conversation and Save posts ONE grant — THIS login, scope this-account; nothing at a wider scope, nothing for the locked ones — and the dialog closes', posted);
   p2.close();
 }
@@ -300,6 +316,35 @@ for (const [tag, o] of [['360', { vw: 360, vh: 780, mobile: true }], ['960', { v
   ok(gateOf(/经由：任何网站/.test(r.chip)) && gateOf(/当前未运行/.test(r.chip)) && r.rowLocked === true && gateOf(/当前未运行/.test(r.rowWhy)) && r.rowHintShown === 0,
     `${tag}: a stopped conversation the star row admits: its locked chip and its locked row say «经由：任何网站 · 当前未运行» — the lock carries the words its row's hidden hint used to`, r);
   p.close();
+}
+console.log('⑪ a right taken away on another device while the dialog stood open — a Save does not give it back (row B-708a)');
+{
+  const ROW_D = LOGIN + ' .pp-row[data-key="agent:conv-d"]', chips = `[...document.querySelectorAll(${Q(LOGIN + ' .pp-chip')})].map((c) => c.dataset.key).sort()`;
+  // CONTROL: over a list nobody changed the first press goes in, and says which list it was read from
+  const p0 = await page({ vw: 960, vh: 900, query: 'mode=login&star=over', sel: ROW_D });
+  posted.length = 0; over = ['conv-a', 'conv-b'];
+  await p0.ev(`(document.querySelector(${Q(ROW_D)}).click(), true)`);
+  await p0.until(`document.querySelector(${Q(ROW_D)}).getAttribute('aria-selected') === 'true'`);
+  await p0.ev(`(document.querySelector(${Q(LOGIN + ' .vw-login-save')}).click(), true)`);
+  const done = await p0.until(`!document.querySelector(${Q(LOGIN)})`);
+  ok(done === true && posted.length === 1 && posted[0].body.base === ownRow(['conv-a', 'conv-b']).stamp && JSON.stringify(over) === JSON.stringify(['conv-a', 'conv-b', 'conv-d']), 'CONTROL: nobody changed the list: the first Save goes in, over the stamp the page was given', { done, over, posted });
+  over = null; p0.close();
+  const p = await page({ vw: 960, vh: 900, query: 'mode=login&star=over', sel: ROW_D });
+  const drawn = await p.ev(chips);
+  posted.length = 0; over = ['conv-a'];   // B goes, on another device
+  await p.ev(`(document.querySelector(${Q(ROW_D)}).click(), true)`);
+  await p.until(`document.querySelector(${Q(ROW_D)}).getAttribute('aria-selected') === 'true'`);
+  await p.ev(`(document.querySelector(${Q(LOGIN + ' .vw-login-save')}).click(), true)`);
+  const said = await p.until(`(() => { const s = document.querySelector(${Q(LOGIN + ' .vw-ak-changed')}); return s && !s.hidden ? s.textContent : null; })()`);
+  const held = await p.ev(`({ chips: ${chips}, now: (document.querySelector(${Q(LOGIN + ' .vw-ak-nowline')}) || {}).textContent || '' })`);
+  ok(JSON.stringify(drawn) === JSON.stringify(['agent:conv-a', 'agent:conv-b']) && /刚才没有保存/.test(said || '') && JSON.stringify(over) === JSON.stringify(['conv-a']), 'the Save over the older list is not written: B stays taken away, and the dialog says so', { drawn, said, over, posted });
+  ok(JSON.stringify(held.chips) === JSON.stringify(['agent:conv-a', 'agent:conv-d']) && held.now === '现在：采购助手', '…the dialog stands on what is there now, D (ticked here) kept, what stands said beside it', held);
+  ok(gateOf(fits(await p.fit(LOGIN))) && verdictOf(await p.noRefusal()), '…it fits inside and draws no second refusal');
+  await p.shot(LOGIN, 'login-changed-960-zh.png');
+  await p.ev(`(document.querySelector(${Q(LOGIN + ' .vw-login-save')}).click(), true)`);
+  const closed = await p.until(`!document.querySelector(${Q(LOGIN)})`);
+  ok(closed === true && JSON.stringify(over) === JSON.stringify(['conv-a', 'conv-d']), '…and the next Save is over that: D is in, B is not back', { closed, over, posted });
+  over = null; p.close();
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass} passed, 0 failed)`);
 process.exit(fail ? 1 : 0);

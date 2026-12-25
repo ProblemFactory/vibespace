@@ -481,7 +481,7 @@ async function pass({ lang, viewport, theme }) {
     await closeDialogs(page);
     // R3 (2026-09-26, design §23), as the first screen's split made it (e3a9329c5): one conversation handed to an agent wears its
     // tag («→ Scout», the name a data path) inside 「相关」, opened by its head as a person opens it; "All" is the whole list
-    { const r = await pageApi(page, 'PUT', '/api/channels/fake-poll/fake-poll-ops/assignment', { assignment: { principal: { kind: 'agent', id: 'cid-scout', name: 'Scout' }, mode: 'all', notify: 'digest', digestMinutes: 60 } });   // from the page, as the owner (r5727)
+    { const r = await pageApi(page, 'PUT', '/api/channels/fake-poll/fake-poll-ops/assignment', { base: '', assignment: { principal: { kind: 'agent', id: 'cid-scout', name: 'Scout' }, mode: 'all', notify: 'digest', digestMinutes: 60 } });   // from the page, as the owner (r5727)
       if (!r || r.status !== 200) log('assignment', 'HTTP', r && r.status, r && r.text.slice(0, 120));
       const rel = await openRelated(page, '.rail-panel-channels');
       const formed = await waitFor(page, `!!document.querySelector('.rail-panel-channels .chan-grow-tag[data-tag="assigned"]')`, 40);
@@ -1128,7 +1128,7 @@ async function imPass({ lang, viewport, theme }) {
   for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).some((x) => x.id === 'oc_launch') && (d.conversations || []).some((x) => x.id === 'fake-poll-ops')) break; await sleep(250); }
   const imWrites = [];
   for (const [a, c, who] of [['lark', 'oc_launch', { kind: 'agent', id: 'cid-scout', name: 'Scout' }], ['gmail', 't_q', { kind: 'agent', id: 'cid-relay', name: 'Relay' }]]) {
-    const r = await pageApi(page, 'PUT', `/api/channels/${encodeURIComponent(a)}/${encodeURIComponent(c)}/assignment`, { assignment: { principal: who, mode: 'all', notify: 'digest', digestMinutes: 60 } });   // from the page, as the owner (r5727)
+    const r = await pageApi(page, 'PUT', `/api/channels/${encodeURIComponent(a)}/${encodeURIComponent(c)}/assignment`, { base: '', assignment: { principal: who, mode: 'all', notify: 'digest', digestMinutes: 60 } });   // from the page, as the owner (r5727)
     if (!r || r.status !== 200) { log('IM assignment', a, c, 'HTTP', r && r.status, r && r.text.slice(0, 160)); imWrites.push(`${a}/${c} HTTP ${r && r.status}: ${r && r.text}`); }
   }
   // (from the PAGE, as the classic pass's PROPOSE does — the owner's own request)

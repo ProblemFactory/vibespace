@@ -17,6 +17,7 @@ import { spawn, execSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { freePort, vncEnv } from './scratch.mjs';
+import { grainBase } from './grain-base.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -78,6 +79,7 @@ const raw = (method, p, { headers = {}, body = null } = {}) => new Promise((reso
   req.on('error', (e) => resolve({ status: 0, t: String(e.code), j: null }));
   if (b !== null) req.write(b); req.end();
 });
+const baseOf = (p) => grainBase(async (q) => (await owner('GET', q)).j, p);   // row B-708a: a list that gives is saved over the one it was read from
 const owner = (method, p, body = null) => raw(method, p, { headers: { Cookie: `vs_token=${COOKIE}`, 'Sec-Fetch-Site': 'same-origin' }, body });   // the owner's page (lane wake-approve-card r2: a wake row is a person's on this page)
 const agent = (method, p, body = null) => raw(method, p, { headers: { Authorization: 'Bearer ' + AG.token }, body });
 const hmacHex = (k, t) => crypto.createHmac('sha256', k).update(t).digest('hex');
@@ -126,8 +128,8 @@ try {
   ok(diffs(ids[0], ids[2]) >= 8 && diffs(ids[1], ids[3]) >= 8 && verdictOf(rc.every(([, j]) => j && JSON.stringify(Object.keys(j)) === JSON.stringify(['ok', 'receiptId', 'path', 'reply']))), 'no monotonic counter: a caller\'s consecutive receipts differ in ≥ 8 of 16 places; the receipt is {ok, receiptId, path, reply} only');
 
   console.log('§4 the end to end: call ⇒ record ⇒ fact rule ⇒ ONE wake ⇒ reply --to ⇒ the signed POST ⇒ sent');
-  const acc = await owner('PUT', '/api/channels/webhook/ci/access', { access: [{ principal: { kind: 'agent', id: AG.cid, name: AG.name }, authority: 'send' }] });
-  const wat = await owner('PUT', '/api/channels/webhook/ci/watchers', { watchers: [{ principal: { kind: 'agent', id: AG.cid, name: AG.name }, notify: 'wake', mode: 'filtered', filter: { match: 'any', rules: [{ kind: 'fact', key: 'env', value: 'prod' }] } }] });
+  const acc = await owner('PUT', '/api/channels/webhook/ci/access', { base: await baseOf('/api/channels/webhook/ci/access'), access: [{ principal: { kind: 'agent', id: AG.cid, name: AG.name }, authority: 'send' }] });
+  const wat = await owner('PUT', '/api/channels/webhook/ci/watchers', { base: await baseOf('/api/channels/webhook/ci/watchers'), watchers: [{ principal: { kind: 'agent', id: AG.cid, name: AG.name }, notify: 'wake', mode: 'filtered', filter: { match: 'any', rules: [{ kind: 'fact', key: 'env', value: 'prod' }] } }] });
   ok(acc.status === 200 && wat.status === 200, 'the owner grants alpha (send) and a `fact env == prod` notification', [acc.status, acc.t.slice(0, 120), wat.status, wat.t.slice(0, 200)]);
   const f0 = frames().length;
   const sb = JSON.stringify({ text: 'staging deploy ok', env: 'staging' });

@@ -461,6 +461,18 @@ try {
   const u2 = await useOf();
   r = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: { mode: 'only', who: [{ kind: 'task', id: 'T-G' }, { kind: 'session', key: KA }] }, base: u2.json.base });
   ok(r.status === 200 && r.json.detached.length === 0, '…and back to [G, First chat] (Fourth chat was already gone)');
+  // row B-708a: a body that does not say which list it was read from (a page of before the update, a script) may take away and gives nothing
+  const asIs = B.useStamp(k.profile(work.id)), opened = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: { mode: 'all' } }), oneMore = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: { mode: 'only', who: [{ kind: 'task', id: 'T-G' }, { kind: 'session', key: KA }, { kind: 'task', id: 'T-H' }] } });
+  ok(opened.status === 409 && opened.json.code === 'base_needed' && oneMore.status === 409 && oneMore.json.code === 'base_needed' && (oneMore.json.gives || []).join() === 'group:T-H' && B.useStamp(k.profile(work.id)) === asIs, 'row B-708a: with no base, opening the profile to all agents or to one Task Group more is refused 409 base_needed, whom it would let in named, nothing written', [opened.json, oneMore.json]);
+  r = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: { mode: 'only', who: [{ kind: 'task', id: 'T-G' }, { kind: 'session', key: KA }] } });
+  ok(r.status === 200 && B.useStamp(k.profile(work.id)) === asIs, '…and one that gives nobody anything is written as before', r.json);
+  // …and one that is silent on «this group only» keeps it, as the one writer does: it does not count as lifting the mark
+  const task = () => k.profile(work.id).grantUse.to.find((e) => e.kind === 'group') || {}, G_AND = (g) => ({ mode: 'only', who: [{ kind: 'task', id: 'T-G', ...g }, { kind: 'session', key: KA }] });
+  const markedAt = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: G_AND({ only: true }), base: asIs }), mark = task().only, silent = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: G_AND({}) }), kept = task().only, lifts = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: G_AND({ only: false }) });
+  const stands = { door: 'browser-profile', resource: work.id, to: [{ kind: 'group', id: 'T-G', only: true }], except: [] }, bare = { ...stands, to: [{ kind: 'group', id: 'T-G' }] }, SV = require(path.join(REPO, 'src/grant-save.js')).saveVerdict;
+  ok(markedAt.status === 200 && mark === true && silent.status === 200 && kept === true && lifts.status === 409 && lifts.json.code === 'base_needed' && SV({ base: null, was: stands, next: bare }).code === 'base_needed', '…a silent save beside a group marked «this group only» goes in and the mark stays; one that lifts it by name gives, and is refused; RED (the two rows held against each other as they were sent): the silent one would be refused too', [markedAt.status, mark, silent.json, kept, lifts.json]);
+  r = await j('PATCH', `/api/browser/profiles/${work.id}`, { use: G_AND({ only: false }), base: B.useStamp(k.profile(work.id)) });
+  ok(r.status === 200 && B.useStamp(k.profile(work.id)) === asIs, '…(the list as it was)', r.json);
   // the AGENT's view: whether ITS conversation may, and through what — never the list, never another conversation's key
   const agentRow = async (s) => { const x = (await j('GET', '/api/agent/browser/profiles', undefined, as(s))).json; return { row: x.profiles.find((p) => p.id === work.id), pins: x.pins, all: x }; };
   const aA = await agentRow(sA), aB = await agentRow(sB), aD = await agentRow(sD), aC = await agentRow(sC);
@@ -1209,7 +1221,7 @@ console.log('— the list\'s controls: each rule removed in a patched copy turns
   const sRh = mkSession('sess-9', 'bk-0000dead', 'Remote chat'); sRh.hostId = 'h1'; active.set('sess-9', sRh); live.add('bk-0000dead');
   const hReal = await jHr('PATCH', `/api/browser/profiles/${pH.id}`, { use: { mode: 'only', who: [{ kind: 'session', key: KA }, { kind: 'session', key: 'bk-0000dead' }] } });
   ok(hReal.status === 409 && hReal.json.code === 'no_browser_key' && hReal.json.why === 'remote' && !B.whoMayUse(kH.profile(pH.id)).who.some((w) => w.id === 'bk-0000dead'), 'the real route (over a keeper that knows no remote key): a remote session\'s key as a `key` row is refused by name, nothing written');
-  const hMut = await jH('PATCH', `/api/browser/profiles/${pH.id}`, { use: { mode: 'only', who: [{ kind: 'session', key: KA }, { kind: 'session', key: 'bk-0000dead' }] } });
+  const hMut = await jH('PATCH', `/api/browser/profiles/${pH.id}`, { use: { mode: 'only', who: [{ kind: 'session', key: KA }, { kind: 'session', key: 'bk-0000dead' }] }, base: B.useStamp(kH.profile(pH.id)) });
   ok(hMut.status === 200 && verdictOf(B.whoMayUse(kH.profile(pH.id)).who.some((w) => w.id === 'bk-0000dead')), 'CONTROL (h): a route without the check writes a remote session into the list — the remote-key leg goes red');
   const hKeeper = await threw(() => k.updateProfile(pG.id, { use: { mode: 'only', who: [{ kind: 'session', key: KA }, { kind: 'session', key: 'bk-0000dead' }] } }));
   ok(gateOf(hKeeper) && hKeeper.code === 'unknown_conversation' && !B.whoMayUse(k.profile(pG.id)).who.some((w) => w.id === 'bk-0000dead'), 'the keeper\'s own layer (identity verify r2): a remote key written straight into updateProfile is unknown_conversation (knownKeysOf never lists it)');

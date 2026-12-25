@@ -13,11 +13,13 @@ import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell, agoText } from './utils.js';
 import { principalPicker } from './principal-picker.js';
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
-import { rowToPick, pickToRow } from './principal-picker-model.js';
+import { rowToPick, pickToRow, picksOver } from './principal-picker-model.js';
+import { nowLine, whoNow, rowsAgain, oneSave, onePress, changedLine } from './save-over.js';   // row B-708a: a form whose list was changed elsewhere
+import { LIST_CHANGED } from '../list-stamp.js';   // PURE
 import { showUnlock } from './vault-unlock.js';
 import { loadTotp } from './vault-totp-row.js';
 import { ownRowOf } from './use-login-words.js';   // lane login-request-card: one login, several sites — a login's OWN row per scope (its first site)
-import { SCOPES, EVERYONE_KEY, rosterFromSubjects, drawPlan, rowAt, savePlan, sitesOf, wideSummary, principalKeyOf, pickKeyOf, heldFacts } from './login-grant-model.js';
+import { SCOPES, EVERYONE_KEY, rosterFromSubjects, drawPlan, rowAt, readSince, changedSince, savePlan, sitesOf, wideSummary, principalKeyOf, pickKeyOf, heldFacts } from './login-grant-model.js';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const post = (url, body = {}) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -32,6 +34,7 @@ const FENCE = () => t('VibeSpace never hands them the password and types it only
 function refusalOf(r) {
   const code = r && r.code;
   if (code === 'vault_locked') return { text: t('The vault is locked — press Unlock…, then save again.'), door: { label: t('Unlock…'), run: () => { try { showUnlock(); } catch { /* the vault's own */ } } } };
+  if (code === LIST_CHANGED) return { text: t('This grant changed while the dialog was open — close it and open it again') };   // …and could not be read again
   if (code === 'bad_except') return { text: t('An exception is a running conversation, under a Task Group or Everyone.') };
   if (code === 'bad_totp') return { text: t('No two-step code of that name is in this vault any more — choose one from the list.') };
   if (r && r.grantHalf) return { text: r.error };   // B-574d: which half of it stands, a sentence of its own (utils.js grantHalfWords)
@@ -41,15 +44,14 @@ function refusalOf(r) {
 /** ONE grant dialog for ONE resource. `scope` names it; `resource` is its row; `name` = a login of its reach (what the route reads the
  *  resource from); `byWhat` = the hub's verdict for that login (who a WIDER row admits); `openWider(scope)` = the wider door. */
 function grantDialog({ id, scope, resource, name, title, head = null, consequence, data, byWhat, openWider, refresh }) {
-  const roster = rosterFromSubjects((data && data.subjects) || {});
-  const grants = ((data && data.entries) || []).flatMap((e) => e.grants || []);
-  const stored = rowAt(grants, resource);
-  const words = { everyoneKey: EVERYONE_KEY, notRunning: t('not running now'), ...goneGroupWords(data && data.subjects) };
-  const drawn = rowToPick(stored, roster, words);
-  const extra = drawn.extra || [];
-  const held = drawn.except;
-  let picker = null, start = null;
-  const stateOf = () => JSON.stringify([picker ? picker.selected().slice().sort() : [], picker ? picker.except({ held }).slice().sort() : []]);
+  // row B-708a: the form is of the row AS IT WAS READ (`stored`, in the catalog `data`); a Save says which one (`base`, its stamp), and where that was changed elsewhere nothing is written:
+  // the catalog is read again, what stands is drawn with the person's own picks over it, and the form stays open
+  let stored = null, base = '', drawn = null, picker = null, start = null, nameNow = (k) => k, sent = null, unread = null;   // sent: the picks of a Save, till the catalog is read again; unread: …and it could not be (its answer): what stands is not known
+  const picks = () => ({ selected: picker.selected(), except: picker.except({ held: drawn.except }), only: drawn.only });
+  const stateOf = () => { if (!picker) return ''; const p = picks(); return JSON.stringify([p.selected.slice().sort(), p.except.slice().sort()]); };
+  const wordsOf = (d) => ({ everyoneKey: EVERYONE_KEY, notRunning: t('not running now'), ...goneGroupWords(d && d.subjects) });
+  /** the row of this resource in a catalog → what the picker draws of it */
+  const readOf = (d) => { const roster = rosterFromSubjects((d && d.subjects) || {}), row = rowAt(((d && d.entries) || []).flatMap((e) => e.grants || []), resource); return { roster, row, pick: rowToPick(row, roster, wordsOf(d)) }; };
   // THE KEY IS THE RESOURCE — one row, one dialog (a login's `origin#user`, a site's `origin#*`, the star `*`)
   // not the subject: name — a login within the resource's reach (what the route reads the resource from)
   // not the subject: scope — the resource's own scope (the key names the resource)
@@ -57,47 +59,72 @@ function grantDialog({ id, scope, resource, name, title, head = null, consequenc
   // not the subject: data.entries — the vault's logins (where the stored row is read)
   // not the subject: data.subjects — the conversations and groups the picker offers
   // not the subject: byWhat — the hub's verdict for the resource's logins: what is drawn locked, never what the key chooses
-  const { body, close, raised } = createModalShell({ id, kind: 'form', key: resource, title, dialogClass: 'vault-dialog-box vw-ak-dialog vw-login-grant-dialog', escapeToClose: true,
+  const { body, close, raised, live } = createModalShell({ id, kind: 'form', key: resource, title, dialogClass: 'vault-dialog-box vw-ak-dialog vw-login-grant-dialog', escapeToClose: true,
     unsaved: { isDirty: () => start !== null && stateOf() !== start, save: () => doSave() } });
   if (raised) return null;
+  const changed = changedLine(body, live), who = el('div', 'vw-login-who');
+  body.append(changed.node);
   if (head) body.append(head);
-  body.append(el('div', 'vw-ak-hint vw-login-consequence', consequence));
-  // THE ONE DRAWING (主开发 00:28Z — login-grant-model drawPlan): from «by what» and THIS login's own rows, nothing else. The rows at
-  // this scope and wider only (a narrower row is another dialog's); no fallback to other logins' rows (another site's origin#* row).
-  const at = SCOPES.indexOf(scope);
-  const rowsBy = {};
-  const loginRows = (((data && data.entries) || []).find((e) => e.name === name) || {}).grants || [];
-  // one login, several sites (lane login-request-card): the list carries the rows of EVERY site of a login — a wider row is read at
-  // the login's FIRST site (ownRowOf: `<origin>#*`, `*`), never an added site's row of the same scope
-  const ownLogin = ((data && data.entries) || []).find((e) => e.name === name) || {};
-  for (const sc of SCOPES) if (SCOPES.indexOf(sc) > at) { const g = ownRowOf({ origin: ownLogin.origin, user: ownLogin.user, grants: loginRows }, sc); rowsBy[sc] = g ? { to: g.to || [], except: g.except || [] } : null; }
-  rowsBy[scope] = stored;
-  // the subjects: Everyone, the Task Groups, the running conversations — and a stopped one a row names (in its «to» or its «除了»)
-  const subjects = [{ key: 'everyone', groupIds: [] }, ...roster.map((r) => ({ key: r.kind === 'group' ? `group:${r.id}` : `conversation:${r.id}`, ...(r.kind === 'group' ? { groupIds: [] } : { groupIds: r.ownGroupIds || [], inheritedGroupIds: r.aboveGroupIds || [] }) }))];   // row B-96a4: the hub's two lists as they are (its archived groups marked): the model reads them
-  const named = new Map();
-  for (const r of Object.values(rowsBy)) for (const p of [...((r && r.to) || []), ...((r && r.except) || [])]) if (p && p.kind === 'conversation' && p.key != null && !subjects.some((x) => x.key === `conversation:${p.key}`)) { subjects.push({ key: `conversation:${p.key}`, groupIds: [] }); named.set(`conversation:${p.key}`, p.name || null); }
-  const plan = drawPlan({ byWhat: byWhat || {}, scope, rows: rowsBy, subjects });
-  const pk = (k) => pickKeyOf(k, EVERYONE_KEY);
-  const nameOfKey = (k) => { const r = roster.find((x) => x.key === pk(k)); return r ? r.name : String(named.get(k) || k.replace(/^(conversation|group):/, '')).slice(0, 12); };
-  const evWords = plan.everyone && plan.everyone.except.length ? ` · ${t('except {names}', { names: plan.everyone.except.map(nameOfKey).join(', ') })}` : '';
-  const own = [...roster, ...extra.filter((x) => !roster.some((r) => r.key === x.key))];
-  const isStopped = (k) => k.startsWith('conversation:') && !own.some((r) => r.key === pk(k));
-  // a stopped conversation's lock says so in its OWN words (a locked row hides the row's own hint, «not running now» among them)
-  const locked = plan.locked.map((l) => ({ key: pk(l.key), why: (l.still ? stillWords(l.through) : throughWords(l.through)) + (l.key === 'everyone' ? evWords : '') + (isStopped(l.key) ? ` · ${words.notRunning}` : ''), door: { label: doorWords(), run: () => openWider && openWider(l.through) } }));
-  const hintOf = new Map();
-  for (const [k, sc] of Object.entries(plan.also)) hintOf.set(pk(k), alsoWords(sc) + (k === 'everyone' ? evWords : ''));
-  for (const [k, sc] of Object.entries(plan.leftOut)) hintOf.set(pk(k), leftOutWords(sc));
-  for (const k of plan.unread) hintOf.set(pk(k), t('unknown — its Task Groups could not be read'));   // row B-96a4: the fill answers the same until the folder is read
-  // a stopped conversation the plan speaks of has its row too — «not running now» (its name as the row stored it)
-  const spoken = [...plan.locked.map((l) => l.key), ...Object.keys(plan.also), ...Object.keys(plan.leftOut)];
-  const stopped = [...new Set(spoken)].filter((k) => k.startsWith('conversation:') && !own.some((r) => r.key === pk(k)))
-    .map((k) => ({ key: pk(k), kind: 'agent', id: k.slice(13), name: nameOfKey(k), hint: words.notRunning, groupIds: [], groupNames: [] }));
-  const items = [...own, ...stopped].map((r) => (hintOf.has(r.key) ? { ...r, hint: [r.hint, hintOf.get(r.key)].filter(Boolean).join(' · ') } : r));
-  picker = principalPicker({ items: () => items, multi: true, selected: drawn.selected,
-    placeholder: t('Search conversations and groups…'), label: t('Who may have it filled'), emptyText: t('No conversation is running'),
-    everyone: { key: EVERYONE_KEY, name: t('Everyone'), hint: hintOf.get(EVERYONE_KEY) || t('every conversation on this instance, now and later') }, except: { selected: held, extra }, locked });   // the Everyone row's own text: «also through» + its wider row's exceptions
-  body.append(el('div', 'vw-ak-sec', t('Who')), picker.el);
-  if (locked.length) body.append(el('div', 'vw-ak-hint vw-login-locked-note', t('Ticked and locked: a wider grant already lets them — change it at its own door.')));
+  body.append(el('div', 'vw-ak-hint vw-login-consequence', consequence), who);
+  /** the row of `data`, and over it `mine` (what the person changed in the form that read `read`, its picker `before`) */
+  const draw = (read = null, mine = null, before = null) => {
+    const now = readOf(data), roster = now.roster, words = wordsOf(data);
+    stored = now.row; base = (stored && stored.stamp) || ''; drawn = now.pick;
+    const extra = drawn.extra || [], p = mine ? picksOver(read, mine, drawn) : drawn;
+    // THE ONE DRAWING (主开发 00:28Z — login-grant-model drawPlan): from «by what» and THIS login's own rows, nothing else. The rows at
+    // this scope and wider only (a narrower row is another dialog's); no fallback to other logins' rows (another site's origin#* row).
+    const at = SCOPES.indexOf(scope);
+    const rowsBy = {};
+    const loginRows = (((data && data.entries) || []).find((e) => e.name === name) || {}).grants || [];
+    // one login, several sites (lane login-request-card): the list carries the rows of EVERY site of a login — a wider row is read at
+    // the login's FIRST site (ownRowOf: `<origin>#*`, `*`), never an added site's row of the same scope
+    const ownLogin = ((data && data.entries) || []).find((e) => e.name === name) || {};
+    for (const sc of SCOPES) if (SCOPES.indexOf(sc) > at) { const g = ownRowOf({ origin: ownLogin.origin, user: ownLogin.user, grants: loginRows }, sc); rowsBy[sc] = g ? { to: g.to || [], except: g.except || [] } : null; }
+    rowsBy[scope] = stored;
+    // the subjects: Everyone, the Task Groups, the running conversations — and a stopped one a row names (in its «to» or its «除了»)
+    const subjects = [{ key: 'everyone', groupIds: [] }, ...roster.map((r) => ({ key: r.kind === 'group' ? `group:${r.id}` : `conversation:${r.id}`, ...(r.kind === 'group' ? { groupIds: [] } : { groupIds: r.ownGroupIds || [], inheritedGroupIds: r.aboveGroupIds || [] }) }))];   // row B-96a4: the hub's two lists as they are (its archived groups marked): the model reads them
+    const named = new Map();
+    for (const r of Object.values(rowsBy)) for (const p of [...((r && r.to) || []), ...((r && r.except) || [])]) if (p && p.kind === 'conversation' && p.key != null && !subjects.some((x) => x.key === `conversation:${p.key}`)) { subjects.push({ key: `conversation:${p.key}`, groupIds: [] }); named.set(`conversation:${p.key}`, p.name || null); }
+    const plan = drawPlan({ byWhat: byWhat || {}, scope, rows: rowsBy, subjects });
+    const pk = (k) => pickKeyOf(k, EVERYONE_KEY);
+    const nameOfKey = (k) => { const r = roster.find((x) => x.key === pk(k)); return r ? r.name : String(named.get(k) || k.replace(/^(conversation|group):/, '')).slice(0, 12); };
+    const evWords = plan.everyone && plan.everyone.except.length ? ` · ${t('except {names}', { names: plan.everyone.except.map(nameOfKey).join(', ') })}` : '';
+    const own = rowsAgain(roster, extra, before, p);
+    const isStopped = (k) => k.startsWith('conversation:') && !own.some((r) => r.key === pk(k));
+    // a stopped conversation's lock says so in its OWN words (a locked row hides the row's own hint, «not running now» among them)
+    const locked = plan.locked.map((l) => ({ key: pk(l.key), why: (l.still ? stillWords(l.through) : throughWords(l.through)) + (l.key === 'everyone' ? evWords : '') + (isStopped(l.key) ? ` · ${words.notRunning}` : ''), door: { label: doorWords(), run: () => openWider && openWider(l.through) } }));
+    const hintOf = new Map();
+    for (const [k, sc] of Object.entries(plan.also)) hintOf.set(pk(k), alsoWords(sc) + (k === 'everyone' ? evWords : ''));
+    for (const [k, sc] of Object.entries(plan.leftOut)) hintOf.set(pk(k), leftOutWords(sc));
+    for (const k of plan.unread) hintOf.set(pk(k), t('unknown — its Task Groups could not be read'));   // row B-96a4: the fill answers the same until the folder is read
+    // a stopped conversation the plan speaks of has its row too — «not running now» (its name as the row stored it)
+    const spoken = [...plan.locked.map((l) => l.key), ...Object.keys(plan.also), ...Object.keys(plan.leftOut)];
+    const stopped = [...new Set(spoken)].filter((k) => k.startsWith('conversation:') && !own.some((r) => r.key === pk(k)))
+      .map((k) => ({ key: pk(k), kind: 'agent', id: k.slice(13), name: nameOfKey(k), hint: words.notRunning, groupIds: [], groupNames: [] }));
+    const items = [...own, ...stopped].map((r) => (hintOf.has(r.key) ? { ...r, hint: [r.hint, hintOf.get(r.key)].filter(Boolean).join(' · ') } : r));
+    nameNow = (k) => (k === EVERYONE_KEY ? t('Everyone') : (items.find((x) => String(x.key) === String(k)) || {}).name || String(k).replace(/^(agent|group):/, '').slice(0, 12));
+    picker = principalPicker({ items: () => items, multi: true, selected: p.selected,
+      placeholder: t('Search conversations and groups…'), label: t('Who may have it filled'), emptyText: t('No conversation is running'),
+      everyone: { key: EVERYONE_KEY, name: t('Everyone'), hint: hintOf.get(EVERYONE_KEY) || t('every conversation on this instance, now and later') }, except: { selected: p.except, held: drawn.except, extra, kept: false }, locked });   // the Everyone row's own text: «also through» + its wider row's exceptions. `kept`: with no group picked nobody is left out by it, and no Save here takes it away: no line that offers to
+    who.replaceChildren(el('div', 'vw-ak-sec', t('Who')), ...(mine && p.beside ? [nowLine(whoNow(drawn, nameNow))] : []), picker.el,
+      ...(locked.length ? [el('div', 'vw-ak-hint vw-login-locked-note', t('Ticked and locked: a wider grant already lets them — change it at its own door.'))] : []));
+  };
+  draw();
+  /** `ours`: read after this form's own Save, of which a part may have gone in, and not after a refusal «changed elsewhere» → 'changed': by somebody else (that one's words said, the Save ends) ·
+   *  'drawn': by this form alone, on what stands now · 'stands': what stands is what this form holds, so its Save is done (an answer was lost on its way) · null: the row could not be read (`unread`
+   *  says why). A locked vault lists no login: that is not «nobody may», and neither is a login that is gone */
+  const readAgain = async (since, ours = false) => {
+    const d = await fetchJson('/api/vault/web-logins'), here = !!d && !d.error && Array.isArray(d.entries), e = here ? d.entries.find((x) => x.name === name) : null;
+    if (!here || d.state === 'locked' || (!e && !(scope !== 'this-account' && d.entries.some((x) => (x.grants || []).some((g) => g.resource === resource))))) { unread = !here ? d || {} : { code: d.state === 'locked' ? 'vault_locked' : 'not_found' }; return null; }
+    const now = readOf(d), read = sent ? readSince(drawn, sent, now.pick) : drawn, mine = picks(), before = picker, same = picksOver(read, mine, now.pick).same;
+    const theirs = !ours || changedSince(drawn, sent || drawn, now.pick);   // …and where the reading after a refusal had failed, this is the first word of it
+    unread = sent = null; data = d; if (scope === 'this-account') byWhat = e.byWhat || {};
+    if (same) return 'stands';
+    if (!theirs && (now.row.stamp || '') === (stored.stamp || '')) return 'drawn';   // nothing of it went in: the form is of what stands as it is
+    if (theirs && changed.left()) return 'changed';   // (its own is drawn though the form was closed: the plan of a Save still on its way is made against what stands)
+    draw(); start = stateOf(); draw(read, mine, before); refusal.hidden = doorB.hidden = true; if (theirs) changed.say(since);
+    return theirs ? 'changed' : 'drawn';
+  };
   const refusal = el('div', 'vw-ak-hint vw-login-refusal'); refusal.hidden = true;
   const doorB = el('button', 'vw-btn vw-login-refusal-door'); doorB.type = 'button'; doorB.hidden = true;
   body.append(refusal, doorB);
@@ -106,26 +133,28 @@ function grantDialog({ id, scope, resource, name, title, head = null, consequenc
   const save = el('button', 'btn-create vw-login-save', t('Save'));
   cancel.type = save.type = 'button';
   cancel.onclick = () => close();
-  let busy = false;
-  async function doSave() {
-    if (busy) return false;
-    busy = true; save.disabled = true;
+  const doSave = oneSave(async (since) => {
+    save.disabled = true;
     try {
-      const exNow = picker.except({ held });
+      const again = unread ? await readAgain(since, true) : null; let bad = unread;   // what stands first: this Save's plan is made against it
+      if (again === 'changed') { refresh?.(); return false; }
+      const exNow = picker.except({ held: drawn.except });
       const picked = pickToRow(picker.knownRows(), picker.selected(), exNow, { held: exNow });
-      const plan = savePlan(stored, picked);
-      let bad = null;
-      for (const g of plan.grant) { const r = await post('/api/vault/web-logins/grants', { name, scope, subject: g.subject, ...(g.except ? { except: g.except } : {}) }); if (!r || !r.ok) { bad = r || {}; break; } }
+      const plan = bad || again === 'stands' ? { grant: [], ungrant: [] } : savePlan(stored, picked);
+      if (plan.grant.length || plan.ungrant.length) sent = picks();
+      for (const g of plan.grant) { const r = await post('/api/vault/web-logins/grants', { name, scope, subject: g.subject, ...(g.except ? { except: g.except } : {}), base }); if (!r || !r.ok) { bad = r || {}; break; } if (typeof r.stamp === 'string') base = r.stamp; }   // each answer brings the stamp the next one is written over
       if (!bad) for (const k of plan.ungrant) { const r = await post('/api/vault/web-logins/ungrant', { resource, principal: k }); if (!r || !r.ok) { bad = r || {}; break; } }
-      if (bad) { const w = refusalOf(bad); refusal.textContent = w.text; refusal.hidden = false; doorB.hidden = !w.door; if (w.door) { doorB.textContent = w.door.label; doorB.onclick = w.door.run; } refresh?.(); return false; }
+      // a part of it may have gone in, or all of it and its answer was lost: what stands is read, and the next Save is over that
+      if (bad && !unread) { const then = await readAgain(since, bad.code !== LIST_CHANGED); if (then === 'changed') { refresh?.(); return false; } if (then === 'stands') bad = null; else if (unread && unread.code) bad = unread; }   // (locked by now: that is what the person can do something about)
+      if (bad) { const w = refusalOf(bad); if (!live()) showToast(w.text, { type: 'error' }); refusal.textContent = w.text; refusal.hidden = false; doorB.hidden = !w.door; if (w.door) { doorB.textContent = w.door.label; doorB.onclick = w.door.run; } refresh?.(); return false; }
       start = stateOf();
       showToast(t('Saved'));
       close();
       refresh?.();
       return true;
-    } finally { busy = false; save.disabled = false; }
-  }
-  save.onclick = () => { doSave(); };
+    } finally { save.disabled = false; }
+  }, () => [who]);
+  save.onclick = onePress(doSave);
   f.append(cancel, save);
   body.parentNode.append(f);
   start = stateOf();

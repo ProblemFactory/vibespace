@@ -1248,6 +1248,7 @@
 - (2026-12-24) THE NEWEST MESSAGES CAME WHILE THE PAGE A PERSON READ WAS STILL TO BE HAD (主开发 r16897 / r16940, row B-54e3). 不变量 = a window drawn anew under a reader shows its old cards until their page is home; both are laid in one task ⇒ «THE OLD CARDS STAY»
 - (2026-12-24) A CHAT AT ITS END LOST ITS LAST LINES WHILE THE PERSON TYPED (B-7b3d) — 不变量 = who stands at the end stands there when the list's box shrinks or a line of the page's own comes, in the same frame; who reads or scrolls is not moved (kb-bugfix-invariants)
 - (2026-12-25) A FORM LEFT OPEN SAVED WHAT IT HAD READ (row B-acf4, by reading): a key's form saves the whole value, so what was changed on another device meanwhile was undone unseen. 不变量 = a list saved whole says which list it was read from; else it may only take away ⇒ «WHAT IT HAD READ»
+- (2026-12-25) …AND SO DID «WHO MAY USE IT» (row B-708a, by reading): a list of who may use a thing, saved from an older page, gave back what was taken away. 不变量 = no stamp takes away only; what gives is asked of the grant model, never read off the lists ⇒ «WHAT IT HAD READ»
 
 ## A MESSAGE TYPED TO CODEX WHILE ANOTHER MACHINE'S LINK WAS DOWN WAS TAKEN AND LOST (row B-a134, 主开发 r16545 / r17246, lane card-door-in-chat, 2026-12-23)
 
@@ -14280,4 +14281,6 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - THE SHAPE: a form that shows «what may it do» or «who may» and saves all of it at once writes back whatever it was opened with. The last Save wins, and nobody is asked whether the value it was drawn from still stands.
 - THE CURE: the page sends the stamp of the list it read; the door holds it against what stands in the same turn as the write and refuses by name; the form reads again and keeps what the person changed there, nothing else (src/list-stamp.js; the essay «A SAVE IS OVER WHAT ITS PAGE READ» under src/automation-keys.js).
 - 不变量: a list saved whole says which list it was read from. One that does not may only take away. Whether it gives is asked of the judge of the right, not read off the list.
-- GATE: test-key-save-over.
+- THE OTHER FORMS (row B-708a): a channel account's raw API, a connection and a website login wrote without asking; a browser profile, a machine's exit, a vault entry and a channel's lists asked, but took a body with no stamp as it came. All of them hold the same law now, by one function for the rows of the grants store (src/grant-save.js).
+- 不变量: a missing stamp and the hub's own writer are two things. A route turns an absent field into «says none» (null); only code of the hub leaves it out. A census counts the calls that hand on what a page sent: it found the one door that did not.
+- GATE: test-key-save-over, test-who-lists-save-over.

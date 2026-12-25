@@ -115,6 +115,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePort, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, chromeNames, endRootedProcesses } from './scratch.mjs';
+import { grainBase } from './grain-base.mjs';
 import { frontState, becameFront, frontShot, bringTab } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1354)
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
@@ -831,7 +832,8 @@ const p2 = await newPage();
 
   // (n) Remove: refused BY NAME while referenced; an unreferenced account goes
   const conv = (await api('GET', '/api/channels')).json.conversations.find((c) => c.adapterId === A.id);
-  const asg = await api('PUT', `/api/channels/${encodeURIComponent(A.id)}/${encodeURIComponent(conv.id)}/assignment`, { assignment: { principal: { kind: 'agent', id: 'agent-7', name: 'Procurement agent' }, mode: 'all' } }, { 'Sec-Fetch-Site': 'same-origin' /* the owner's page — lane wake-approve-card r2 */ });
+  const asgAt = `/api/channels/${encodeURIComponent(A.id)}/${encodeURIComponent(conv.id)}/assignment`;
+  const asg = await api('PUT', asgAt, { base: await grainBase(async (q) => (await api('GET', q)).json, asgAt), assignment: { principal: { kind: 'agent', id: 'agent-7', name: 'Procurement agent' }, mode: 'all' } }, { 'Sec-Fetch-Site': 'same-origin' /* the owner's page — lane wake-approve-card r2 */ });
   ok(asg.status === 200, 'FIXTURE: one conversation of the first account is assigned to an agent');
   const confirmNewest = `(async () => { for (let i = 0; i < 40; i++) { const b = [...document.querySelectorAll('.dialog-overlay .dialog-footer .btn-create')].pop(); if (b) { b.click(); return true; } await new Promise((r) => setTimeout(r, 50)); } return false; })()`;
   await p1.evaljs(`(async () => { ${card(A.id)}.querySelector('.chan-sec-more').click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll('.context-menu .context-menu-item')].find((e) => e.textContent.trim() === 'Remove…').click(); return 1; })()`);

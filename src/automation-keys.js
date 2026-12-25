@@ -247,6 +247,7 @@ const scopeOf = (verb) => SCOPES.find((s) => s.verb === verb) || null;
 const GM = require('./grant-model.js');
 const { namedModel, MODEL_NAME_MAX } = require('./model-providers.js');   // PURE → PURE: the one rule for a model's name (主开发 r15085)
 const { stampOf } = require('./list-stamp.js');   // PURE → PURE (row B-acf4)
+const { rowFacts, rowGives } = require('./grant-save.js');   // PURE → PURE (row B-708a)
 const { conversationOf } = require('./task-membership.js');   // the bare id of a session key
 
 /** THE CODES a use answers, and their HTTP status (the door's table — src/routes/automation.js). */
@@ -752,22 +753,18 @@ function keyGives(standing, next, { realpath = null } = {}) {
   for (const [f, says] of Object.entries(ASKED_AS)) for (const v of Array.isArray(N[f]) ? N[f] : [ONE_MORE]) if (passes(N, f, { [says]: v }) && !passes(L, f, { [says]: v })) out.push(`${f} ${v === ONE_MORE ? 'any' : v}`);
   return out;
 }
-/** …and OF A GRANT: whom it is given to, whom it leaves out, and its reach with whom that leaves out (the rows as they stand). */
+/** …and OF A GRANT: whom it is given to, whom it leaves out, and its reach with whom that leaves out: the rows as they stand, by the one reading of a row that is saved whole (src/grant-save.js, row B-708a). */
 function grantFacts(g) {
-  const read = (row) => { const n = row ? GM.normRow(row) : null; return n && n.ok ? n.row : null; }, use = read(g.use), reach = read(g.reachRow);
-  const of = (tag, row) => [...row.to.map((e) => [tag, GM.principalKey(e), ...(e.only === true ? ['only'] : [])]), ...row.except.map((e) => [`${tag}-not`, GM.principalKey(e)])];
-  return [...(use ? of('who', use) : [['who', null, str(g.subject)]]), ...(reach ? of('reach', reach) : [['reach', null, reachKind(g.reach)]])];
+  const of = (tag, row) => rowFacts(row).map((f) => [tag, ...f]);
+  return [...(g.use ? of('who', g.use) : [['who', null, str(g.subject)]]), ...(g.reachRow ? of('reach', g.reachRow) : [['reach', null, reachKind(g.reach)]])];
 }
 const grantStamp = (g) => stampOf(grantFacts(g));
+const reachRowIn = (g, reach, except = []) => { const r = reachRowFor(reach); return r ? { door: 'automation-key-reach', resource: str(g.id), to: r.to, except } : null; };
 /** What another reach would let through that the standing one refuses → by name, [] = nothing. What the key opened is within every reach (reachVerdict), so back to that gives nothing. Another
  *  KIND of reach carries no exception over (the engine's setReach): whom the standing one leaves out would be within it. */
 function reachGives(g, next) {
-  const was = reachOf(g.reach) || 'opened', kind = reachKind(next), n = g.reachRow ? GM.normRow(g.reachRow) : null;
-  if (kind === 'opened') return [];
-  if (kind === 'instance') return was === 'instance' ? [] : ['reach instance'];
-  if (was === 'instance') return n && n.ok && !n.row.except.length ? [] : ['reach except'];
-  const had = was === 'opened' ? [] : was.taskGroups;
-  return next.taskGroups.filter((id) => !had.includes(id)).map((id) => `reach ${id}`);
+  const was = g.reachRow || reachRowIn(g, reachOf(g.reach) || 'opened');
+  return rowGives(was, reachRowIn(g, next, was && reachKind(next) === reachKind(g.reach) ? was.except : [])).map((who) => `reach ${who}`);
 }
 /**
  * ONE LIMIT'S SET IN WORDS (lane vault-key-row-compact — the owner 2026-10-21 05:4xZ on the key row: 「授权很多的时候，这个界面需

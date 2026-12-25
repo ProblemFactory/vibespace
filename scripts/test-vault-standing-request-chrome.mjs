@@ -529,9 +529,10 @@ try {
   // r8 (除了): the owner EXCEPTS this conversation from an «All agents» grant on the entry — its card offers NO «允许 1 小时» (the
   // press would have taken it out of 除了 for good) and says why
   const EID = String(REF || '').replace(/^vault:\/\/secrets\/(.+)\/secret$/, 'secrets:$1#secret');
+  const revNow = async () => { const c = (await A.api('GET', '/api/vault/contents')).json || {}, r = (c.rows || []).find((x) => x.id === EID); return r && r.run && r.run.use ? r.run.use.rev : null; };   // row B-708a: a row that gives is saved over the one its page read
   const PKEY = String((wchip && wchip.principal) || '').replace(/^conversation:/, '');
   const pageE = await reveal();
-  const ex = await A.api('POST', '/api/vault/use-grants', { id: EID, to: [{ kind: 'everyone', scopes: [{ host: 'x.example', until: Date.now() + 30 * 86400e3 }] }], except: [{ kind: 'conversation', key: PKEY }], page: pageE }, { 'X-Vault-Page': pageE || '' });
+  const ex = await A.api('POST', '/api/vault/use-grants', { id: EID, rev: await revNow(), to: [{ kind: 'everyone', scopes: [{ host: 'x.example', until: Date.now() + 30 * 86400e3 }] }], except: [{ kind: 'conversation', key: PKEY }], page: pageE }, { 'X-Vault-Page': pageE || '' });
   const exP = cli('vibespace-vault', ['run', '--env', `T=${REF}`, '--', 'bash', '-c', 'curl -s -m 2 -H "X: $T" https://except.example/v1/x || true'], TOKEN, { timeout: 70000 });
   let xc = null;
   for (let i = 0; i < 60 && !xc; i++) { xc = (await openOf('vault-run-ask')).find((x) => /except\.example/.test(String(x.detail))) || null; if (!xc) await sleep(200); }
@@ -590,7 +591,7 @@ try {
   check('(r10, MAJOR — the probe\'s P3) the except-only row: the owner opens «谁可以用…» ONLY to set the judge policy and saves — the Save posts the policy ONLY, no row (f23ddb5ad posted {to: [], except: []} first, behind the policy\'s 验证是你) — and the row keeps «除了 Transcriber»', gateOf(pOpen) && pSave === 'closed' && gateOf(Array.isArray(pRows)) && pRows.length === 0 && gateOf(Array.isArray(pPol)) && pPol.length >= 1 && gateOf(pPol.every((b) => b && b.text === 'only read-only status calls to x.example')) && !!pRow && verdictOf(pRow.ex.some((x) => /^除了 Transcriber/.test(x))), { pOpen, pIn, pSave, pRows, pPol, pRow });
   await A.api('POST', '/api/vault/use-policy', { id: EID, text: '' });   // the policy cleared (a click)
   const pageD = await reveal();
-  const addD = await A.api('POST', '/api/vault/use-grants', { id: EID, to: [{ kind: 'conversation', key: 'cid-dee-offline', name: 'Dee', scopes: [{ host: 'd.example', until: Date.now() + 30 * 86400e3 }] }], except: [{ kind: 'conversation', key: PKEY }], page: pageD }, { 'X-Vault-Page': pageD || '' });
+  const addD = await A.api('POST', '/api/vault/use-grants', { id: EID, rev: await revNow(), to: [{ kind: 'conversation', key: 'cid-dee-offline', name: 'Dee', scopes: [{ host: 'd.example', until: Date.now() + 30 * 86400e3 }] }], except: [{ kind: 'conversation', key: PKEY }], page: pageD }, { 'X-Vault-Page': pageD || '' });
   await A.until(`(() => { const f = ${rowFacts}; return f && f.chips.some((c) => /Dee/.test(c)) ? true : null; })()`, { timeout: 8000 });
   const dOpen = await openUse();
   await resetPosts();
@@ -616,7 +617,7 @@ try {
   const rRow = await A.evalJs(rowFacts);
   check('(r10, MAJOR) the owner picks Transcriber ITSELF (it cannot be both given and left out): the preview says «Transcriber 将不再被排除», the Save names it (removeExcept) behind 验证是你, and the row then has no 除了', gateOf(rOpen) && !!rPick && !!rPrev && rPrev.gone === 'Transcriber 将不再被排除' && rSave === 'closed' && !!rBody && JSON.stringify(rBody.removeExcept) === JSON.stringify([`conversation:${PKEY}`]) && !!rRow && rRow.ex.length === 0 && verdictOf(rRow.chips.some((c) => /Transcriber/.test(c))), { rPick, rPrev, rSave, rBody: rBody && { except: rBody.except, removeExcept: rBody.removeExcept }, rRow });
   const pageB = await reveal();
-  const back = await A.api('POST', '/api/vault/use-grants', { id: EID, to: [], except: [], removeExcept: [`conversation:${PKEY}`], page: pageB }, { 'X-Vault-Page': pageB || '' });   // the row as it was — an exception taken away is a WIDENING (验证是你), named (r10)
+  const back = await A.api('POST', '/api/vault/use-grants', { id: EID, rev: await revNow(), to: [], except: [], removeExcept: [`conversation:${PKEY}`], page: pageB }, { 'X-Vault-Page': pageB || '' });   // the row as it was — an exception taken away is a WIDENING (验证是你), named (r10)
   check('(r8, 除了) a conversation the owner excepted from the entry\'s «All agents» grant: its card offers 允许一次 · 拒绝 only and says «不提供「允许 1 小时」：你在保险库窗口里把这个对话排除在“TTS API key”之外了。»', !!(ex && ex.status === 200 && ex.json.ok && PKEY && xc && xc.action.window === undefined && xr && xr.buttons.join('|') === '允许一次|拒绝' && xr.off.includes('不提供「允许 1 小时」：你在保险库窗口里把这个对话排除在“TTS API key”之外了。') && back.json && back.json.ok), { ex: ex && ex.json, action: xc && xc.action, xr, back: back && back.json });
   // r9 (MAJOR B): the press writes ONLY the window — the agent's OWN value (minted for api.tts.example) sent by curl to
   // h2.example: after «允许 1 小时» the next h2.example run is a WINDOW use with its notice (r8 kept a host pass — by own, silent)
@@ -660,7 +661,7 @@ try {
   // r10 (MINOR — the probe's P1): the hub drops a window-only member while a dialog drawn before is open (the hour-end sweep —
   // here the window's ✕ from another page: the hub no longer holds Transcriber); that dialog's Save (所有 agent → 90 天) LANDS
   const pageS = await reveal();
-  const addAll = await A.api('POST', '/api/vault/use-grants', { id: EID, to: [{ kind: 'everyone', scopes: [{ host: 'x.example', until: Date.now() + 30 * 86400e3 }] }, { kind: 'conversation', key: PKEY, scopes: [] }], except: [], page: pageS }, { 'X-Vault-Page': pageS || '' });
+  const addAll = await A.api('POST', '/api/vault/use-grants', { id: EID, rev: await revNow(), to: [{ kind: 'everyone', scopes: [{ host: 'x.example', until: Date.now() + 30 * 86400e3 }] }, { kind: 'conversation', key: PKEY, scopes: [] }], except: [], page: pageS }, { 'X-Vault-Page': pageS || '' });
   await A.until(`(() => { const f = ${rowFacts}; return f && f.chips.some((c) => /^所有 agent/.test(c)) && f.chips.some((c) => /Transcriber/.test(c)) ? true : null; })()`, { timeout: 8000 });
   const sOpen = await openUse();
   const sIn = await A.evalJs(`(() => { const d = document.getElementById('vault-use-grant'); const s = d && d.querySelector('.vw-use-end'); if (!s) return null; s.value = '90d'; s.dispatchEvent(new Event('change')); const p = d.querySelector('.vw-use-preview'); return { chips: [...d.querySelectorAll('.pp-chip')].map((c) => c.textContent), preview: p ? p.textContent : null }; })()`);
@@ -683,7 +684,7 @@ try {
   const TG = tg && tg.json && tg.json.task ? tg.json.task.id : null;
   const tgLive = !!TG && !!(await A.until(`((window.app && app.sidebar && app.sidebar._tasks) || []).some((g) => g && g.id === ${JSON.stringify(TG)}) || null`, { timeout: 15000 }));
   const pageT = await reveal();
-  const seedT = await A.api('POST', '/api/vault/use-grants', { id: EID, to: [{ kind: 'group', id: TG, name: 'Team', scopes: [{ host: 'x.example', until: Date.now() + 30 * 86400e3 }] }], except: [{ kind: 'conversation', key: PKEY }], page: pageT }, { 'X-Vault-Page': pageT || '' });
+  const seedT = await A.api('POST', '/api/vault/use-grants', { id: EID, rev: await revNow(), to: [{ kind: 'group', id: TG, name: 'Team', scopes: [{ host: 'x.example', until: Date.now() + 30 * 86400e3 }] }], except: [{ kind: 'conversation', key: PKEY }], page: pageT }, { 'X-Vault-Page': pageT || '' });
   const teamChip = `(() => { const r = ${LIST_ROW(LABEL)}; const c = r && [...r.querySelectorAll('.vw-use-chip')].find((x) => !x.classList.contains('vw-use-except') && /^Team · /.test(x.textContent)); return c ? { principal: c.dataset.principal, text: c.textContent, ex: [...r.querySelectorAll('.vw-use-except')].map((x) => x.textContent) } : null; })()`;
   const tIn0 = await A.until(teamChip, { timeout: 10000 });
   await A.evalJs(`(() => { if (!window.__realNow) window.__realNow = Date.now.bind(Date); Date.now = () => window.__realNow() + 2 * 60e3; return true; })()`);   // the owner opens the dialog later (7e99ef689: a Team member it cannot find takes a NEW 30-day end — a change)
@@ -752,7 +753,7 @@ try {
   await A.api('POST', '/api/vault/use-policy', { id: EID, text: '' });
   if (TG) await A.api('POST', '/api/vault/use-grants/revoke', { id: EID, principal: `group:${TG}` });
   const pageX = await reveal();
-  await A.api('POST', '/api/vault/use-grants', { id: EID, to: [], except: [], removeExcept: [`conversation:${PKEY}`], page: pageX }, { 'X-Vault-Page': pageX || '' });
+  await A.api('POST', '/api/vault/use-grants', { id: EID, rev: await revNow(), to: [], except: [], removeExcept: [`conversation:${PKEY}`], page: pageX }, { 'X-Vault-Page': pageX || '' });
   if (TG) await A.api('DELETE', `/api/tasks/${TG}`);
   // the windows taken back (the legs below expect cards)
   const OWNID = await A.evalJs(`(() => { const r = [...document.querySelectorAll('.vw-list .vw-row')].find((x) => x.isConnected && String(x.dataset.id || '').startsWith('secrets:agent:') && String(x.dataset.id).includes('/tts-own#')); return r ? r.dataset.id : null; })()`);

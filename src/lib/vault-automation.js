@@ -35,6 +35,7 @@ import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE f
 import { valueWord, modelLabelWords } from './value-words.js'; // lane ui-language: an owner's act (key.mint …) in words (the walk's vault-grants-1)
 import { fetchJson, showToast, showConfirmDialog, createModalShell, createPopover } from './utils.js';
 import { SCOPES, ALL_PATHS, normPath, limitSetView, verbFamilies, grantOrder, EVERYONE_SUBJECT } from '../automation-keys.js'; // PURE: the closed table of verbs (their words); `/` = 「所有路径」; lane vault-key-row-compact: a limit's set in words, the verbs' families, the grants' order
+import { NOT_SAVED, nowLine, oneSave, onePress, changedLine } from './save-over.js'; // rows B-acf4, B-708a: the words of a form whose list was changed elsewhere, and its one Save at a time
 import { laidOver, sameField, LIST_CHANGED } from '../list-stamp.js'; // PURE (row B-acf4): a form read again after a Save that was refused because its list was changed elsewhere
 import { BACKEND_META } from './agent-meta.js';
 import { enterSubmits } from './chat-enter-keys.js'; // an Enter that ends an IME composition never submits
@@ -42,8 +43,6 @@ import { vaultWaitLine } from './vault-unlock.js'; // lane vault-slow-load: the 
 import { principalPicker } from './principal-picker.js'; // lane grants-unify: 授权给… is THE picker (with its «除了» row)
 import { goneGroupWords, subjectsNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, principalOfRow, exceptRemoved } from './principal-picker-model.js'; // lane grants-unify: a stored exception drawn, a pick written
-import { lateFocus, startNow } from './late-focus.js';   // B-c87d: a focus after an await
-import { personDialogOf } from './form-yield.js';
 import { REACH_CHOICES, reachWord, reachTitle, kindOf, groupsOf } from './automation-reach.js'; // lane key-instance-scope: ONE spelling of the reach's words
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -51,23 +50,7 @@ const verbWord = (verb) => { const s = SCOPES.find((x) => x.verb === verb); retu
 const whenText = (ms) => when(ms, { seconds: true });
 const failWords = (r) => (r && r.grantHalf ? r.error : t('Not done — {reason}', { reason: (r && (r.error || r.code)) || t('server unreachable') }));   // B-574d: which half stands is a sentence of its own (utils.js grantHalfWords)
 /** …of a Save of a form whose key or grant is not there any more, or stands otherwise and could not be read again (row B-acf4): in the person's language */
-const NOT_SAVED = () => t('This was changed somewhere else while this window was open, so nothing was saved.');
 const goneWords = (r) => (r && r.code === 'key_revoked' ? t('The key was revoked — mint a new one in the Vault window and grant it') : r && r.code === 'not_found' ? t('This grant was taken back while the dialog was open, so nothing was saved.') : r && r.code === LIST_CHANGED ? NOT_SAVED() : failWords(r));
-const CHANGED_WORDS = () => t('This was changed somewhere else while this window was open, so nothing was saved. The form now shows the current values. What you changed here is kept, with the current value next to it. Check it, then press Save again.');
-/** the line under a field's heading: what stands now, where the person's pick is another (主开发 r16986) */
-const nowLine = (words) => el('div', 'vw-ak-hint vw-ak-nowline', t('Now: {value}', { value: words }));
-/** ONE SAVE AT A TIME: pressed again while it is on its way (its answer, and the reading after a refusal), it is the same Save: two would carry one stamp, and the second be told that somebody changed the list. `act`
- *  is handed the press it began with (B-c87d) */
-const oneSave = (act) => { let on = null; return () => (on = on || act(startNow()).finally(() => { on = null; })); };
-/** The Save button's press. The second click of a double one is none: the form may have been drawn anew between the two, and nobody has read it yet */
-const pressed = (act) => (e) => { if (!(e && e.detail > 1)) act(); };
-/** the sentence at the form's head (hidden until a Save was refused) → { node, left(), say(since) }. `left`: the person closed the form before the refusal came (`live`: the shell's own word): said that nothing
- *  was saved, and nothing is drawn. Said after a Save out of «You have unsaved changes», that sheet goes: it lies over the form that is to be read. The sentence takes the focus: an Enter still held, or
- *  pressed twice, does not press Save again over what nobody has read. Through the late-focus door (`since`: the press of that Save): somebody who works elsewhere by then keeps the keyboard */
-function changedLine(body, live) {
-  const node = el('div', 'vw-ak-changed'); node.setAttribute('role', 'alert'); node.tabIndex = -1; node.hidden = true;
-  return { node, left() { if (live()) return false; showToast(NOT_SAVED(), { type: 'error' }); return true; }, say(since) { node.textContent = CHANGED_WORDS(); node.hidden = false; body.scrollTop = 0; showToast(node.textContent, { type: 'error' }); body.parentNode?.querySelector('.dialog-unsaved-keep')?.click(); const root = personDialogOf(body); lateFocus(node, { win: { content: root, element: root?.closest('.window') }, since }); } };
-}
 const post = (url, body = {}) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const OPEN_VERB = 'conversations.open', RESUME_VERB = 'conversations.resume';
 /** The verbs a key's limits judge: an opening by all of them, a resume by its permission modes. */
@@ -342,8 +325,8 @@ export function showEditDialog(key, data, { refresh } = {}) {
     close();
     refresh?.();
     return true;
-  });
-  save.onclick = pressed(doSave);
+  }, () => [form]);
+  save.onclick = onePress(doSave);
   f.append(cancel, save);
   body.parentNode.append(f);
 }
@@ -659,8 +642,8 @@ export function showReachDialog(key, g, data, { refresh } = {}) {
     close();
     refresh?.();
     return true;
-  });
-  save.onclick = pressed(doSave);
+  }, () => [form]);
+  save.onclick = onePress(doSave);
   f.append(cancel, save);
   body.parentNode.append(f);
 }
@@ -870,8 +853,8 @@ export function showGrantPicker(key, data, { refresh } = {}) {
     close();
     refresh?.();
     return true;
-  });
-  save.onclick = pressed(doSave);
+  }, () => [body]);
+  save.onclick = onePress(doSave);
   f.append(cancel, save);
   body.parentNode.append(f);
 }

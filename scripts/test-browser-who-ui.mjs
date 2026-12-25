@@ -935,7 +935,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           const OLD = { key: 'conv-u3-old', name: 'Copy' }, NEW = { key: 'conv-u3-new', name: 'Copy', from: 'conv-u3-old' }, GONE = { key: 'conv-u3-gone', name: 'Gone' };
           const DOT = { key: 'conv-u3-dot', name: 'Dot' }, DOT2 = { key: 'conv-u3-dot2', name: 'Dot', from: ['conv-u3-dot'] };   // M3: «from» as the list
           const one = (c) => ({ kind: 'peer', peer: pr.link, of: 'conversation', key: c.key, name: c.name });
-          const put = await p3.ev(`fetch('/api/browser/profiles/${P2}', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ use: { mode: 'only', who: [{ kind: 'peer', peer: ${J(pr.link)}, of: 'everyone' }], except: [${J(one(BEE))}, ${J(one(GONE))}, ${J(one(DOT))}] } }) }).then((r) => r.status)`);
+          const put = await p3.ev(`fetch('/api/browser/profiles/${P2}', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ use: { mode: 'only', who: [{ kind: 'peer', peer: ${J(pr.link)}, of: 'everyone' }], except: [${J(one(BEE))}, ${J(one(GONE))}, ${J(one(DOT))}] }, base: ${J(before6 && before6.base)} }) }).then((r) => r.status)`);
           const asked = [];
           for (const c of [OLD, ADA, FRESH, BEE, NEW, DOT, DOT2]) asked.push(await askAs(c));
           ok(linkedVerdict(put === 200 && asked.every((a) => a.status === 200) && asked[1].n === 1 && asked[3].n === 0 && asked[4].n === 1),
@@ -1049,7 +1049,8 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           await scrollTo(`document.querySelector(${J(ROW2)})`, 'nearest');
           await p3.frames();
           await p3.shot(`24e-${lang}-linked-chip-one-conversation`, ROW2);
-          const back = await p3.ev(`fetch('/api/browser/profiles/${P2}', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ use: ${J((before6 && before6.use) || null)} }) }).then((r) => r.status)`);
+          const now6 = await p3.ev(`fetch('/api/browser/profiles/${P2}/use').then((r) => r.json())`);   // a list saved whole names the list it was read as
+          const back = await p3.ev(`fetch('/api/browser/profiles/${P2}', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ use: ${J((before6 && before6.use) || null)}, base: ${J(now6 && now6.base)} }) }).then((r) => r.status)`);
           ok(linkedVerdict(back === 200), `⑪ S6 ${lang}: the grant put back as it stood before S6 (${back}) — S5 and the scenes after read S2b's`, { back, use: before6 && before6.use });
         }
 

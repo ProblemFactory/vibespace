@@ -43,6 +43,7 @@ export const GRANT_REFUSAL_KINDS = Object.freeze({
   connections_off: 'off',
   no_such_connection: 'gone',
   except_unnamed: 'list_changed',
+  list_changed: 'list_changed',           // row B-708a: the form draws it by itself; said where the answer brings no row
   only_unnamed: 'only_group',            // r11092 W6: «only this group» — by its code, in the page's own words (zh, ja)
   unavailable: 'unavailable',
 });

@@ -27,7 +27,7 @@ const express = require('express');
 const { contentDisposition } = require('../file-disposition.js');   // lane-raw-filename: THE Content-Disposition builder
 const { fileReader } = require('../server/file-reply.js');   // r11123: THE train's one reader of a file into a reply — a refusal carries no header of the body it did not send
 const { personVerdict } = require('./vault.js');   // lane wake-approve-card: THE person verdict (a request is decided by a click)
-const { deliveryModeOf } = require('../channel-filter.js');   // lane wake-approve-card r2: THE one reader of a watcher row's delivery
+const { deliveryModeOf, grainStamp } = require('../channel-filter.js');   // lane wake-approve-card r2: THE one reader of a watcher row's delivery
 const router = express.Router();
 
 let ctx = null;
@@ -247,7 +247,7 @@ router.post('/api/channels/api/files/orphans/remove', async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 router.put('/api/channels/api/:cred/grants', async (req, res) => {
-  try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const r = await rawApi().setTiers(String(req.params.cred), (req.body || {}).grants, { by: 'user', except: (req.body || {}).except, removeExcept: (req.body || {}).removeExcept }); res.status(r.ok ? 200 : (r.code === 'api_unread' || r.status === 503) ? 503 : r.code === 'not-found' ? 404 : r.code === 'except_unnamed' || r.code === 'except_conflicts' ? 409 : 400).json(r); } catch (e) { fail(res, e); }
+  try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const r = await rawApi().setTiers(String(req.params.cred), (req.body || {}).grants, { by: 'user', except: (req.body || {}).except, removeExcept: (req.body || {}).removeExcept, base: (req.body || {}).base ?? null }); res.status(r.ok ? 200 : (r.code === 'api_unread' || r.status === 503) ? 503 : r.code === 'not-found' ? 404 : r.code === 'except_unnamed' || r.code === 'except_conflicts' || r.code === 'list_changed' || r.code === 'base_needed' ? 409 : 400).json(r); } catch (e) { fail(res, e); }
 });
 router.get('/api/channels/api/:cred/log', (req, res) => {
   try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const ra = rawApi(); res.json({ ok: true, lines: ra.auditTail(String(req.params.cred), { n: Number(req.query.n) || 100 }), ...(typeof ra.auditLost === 'function' ? { lost: ra.auditLost(String(req.params.cred)) } : {}) }); } catch (e) { fail(res, e); }
@@ -512,6 +512,8 @@ router.post('/api/channels/purge-left/:id/retry', async (req, res) => {
 router.get('/api/channels/adapters/:id/config', (req, res) => {
   try { forHost(req); if (refuseAgentBearer(req, res)) return; res.json({ config: engine().adapterConfig(req.params.id) }); } catch (e) { fail(res, e); }
 });
+/** row B-708a: the stamp of one grain's lists as this answer draws them (none = of empty lists): what a save of a whole list hands back as `base`. A page makes its own; a script takes it from here */
+const stampOfGrain = (g) => grainStamp({ access: (g && g.access) || [], watchers: (g && g.watchers) || [], except: (g && g.except) || [], watchExcept: (g && g.watchExcept) || [], pattern: (g && g.pattern) || null });
 /** ONE ACCOUNT AS IT STANDS NOW (mirror-193): the same adapter view the digest carries, read fresh — the Grant
  *  access… / Notify… dialogs of the account and rule grains draw from THIS, never from the panel's broadcast-fed
  *  copy (a frame behind a route write, the copy made the dialog write a stale list over a newer one). */
@@ -521,7 +523,8 @@ router.get('/api/channels/adapters/:id/view', (req, res) => {
     if (pausedRefused(res)) return;   // B-f276 1b: never «no such account» over an accounts file nobody read
     const rec = engine().adapterRecords().adapters.find((r) => r.id === req.params.id);
     if (!rec) return bad(res, 404, 'no such account', { code: 'no-such-adapter' });
-    res.json({ adapter: engine().adapterView(rec) });
+    const adapter = engine().adapterView(rec);
+    res.json({ adapter, stamps: { account: stampOfGrain(adapter.accountGrain), patterns: Object.fromEntries((adapter.patterns || []).map((p) => [p.id, stampOfGrain(p)])) } });
   } catch (e) { fail(res, e); }
 });
 /** PASTE-BACK: the user pastes the redirect URL their browser landed on. */
@@ -559,8 +562,8 @@ const GRAIN_400 = ['bad-assignment', 'bad-pattern', 'bad-filter', 'no-such-filte
 function scopeAnswer(res, r) {
   if (r && r.ok) return res.json(r);
   const code = (r && r.code) || 'error';
-  const status = code === 'not-found' ? 404 : code === 'authority-capped' || code === 'grain-changed' || code === 'policy-changed' || code === 'except_unnamed' || code === 'except_conflicts' ? 409 : GRAIN_400.includes(code) ? 400 : 500;   // lane held-except-doors r2: a member both given and left out is a conflict by name, never a 500
-  return res.status(status).json({ error: (r && r.error) || 'refused', code, ...(r && r.why ? { why: r.why } : {}), ...(r && r.rule ? { rule: r.rule } : {}), ...(r && r.principal ? { principal: r.principal } : {}), ...(r && r.index !== undefined ? { index: r.index } : {}), ...(r && r.grantHalf ? { grantHalf: r.grantHalf, ...(r.grantKept ? { grantKept: r.grantKept } : {}) } : {}) });   // B-574d: which half stands
+  const status = code === 'not-found' ? 404 : code === 'authority-capped' || code === 'grain-changed' || code === 'base_needed' || code === 'policy-changed' || code === 'except_unnamed' || code === 'except_conflicts' ? 409 : GRAIN_400.includes(code) ? 400 : 500;   // lane held-except-doors r2: a member both given and left out is a conflict by name, never a 500
+  return res.status(status).json({ error: (r && r.error) || 'refused', code, ...(r && r.why ? { why: r.why } : {}), ...(r && r.rule ? { rule: r.rule } : {}), ...(r && r.principal ? { principal: r.principal } : {}), ...(r && r.index !== undefined ? { index: r.index } : {}), ...(r && r.gives ? { gives: r.gives } : {}), ...(r && r.grantHalf ? { grantHalf: r.grantHalf, ...(r.grantKept ? { grantKept: r.grantKept } : {}) } : {}) });   // B-574d: which half stands
 }
 // ── R4 (2026-09-27): TWO OPERATIONS PER GRAIN, ACCESS FIRST ─────────────
 // `PUT …/access {access:[{principal, authority}]}` — GRANT ACCESS (who may
@@ -647,6 +650,8 @@ function wakeRefused(req, res, at, rows = []) {
 }
 /** lane grants-unify — «除了»: the members of a picked Task Group / All agents LEFT OUT (`except`, a list of
  *  `{kind:'agent'|'conversation', id|key}` / `{kind:'group', id}`) — absent = keep the stored ones. */
+/** The stamp of the lists a whole-list save was read from; null: the body says none, so it may take away and gives nothing (row B-708a; undefined is the hub's own writer) */
+const baseOf = (b) => (b && b.base !== undefined ? b.base : null);
 const exceptOf = (b) => ({ ...(b && Object.prototype.hasOwnProperty.call(b, 'except') ? { except: b.except } : {}), ...(b && Array.isArray(b.removeExcept) ? { removeExcept: b.removeExcept } : {}) });   // lane held-except-doors: + the exceptions the Save NAMES as taken away
 router.put('/api/channels/adapters/:id/access', async (req, res) => {
   try {
@@ -655,7 +660,7 @@ router.put('/api/channels/adapters/:id/access', async (req, res) => {
     if (list === undefined) return bad(res, 400, 'access is required (a list of {principal, authority}; [] removes everyone)', { code: 'bad-request' });
     if (grantsSend(list) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
     if (wakeRefused(req, res, { ...accountGrain(req), proposed: { access: list, leaves: leavesOf(req), ...exceptOf(req.body) } })) return;   // r8: the write's whole new list — a row whose reach it cannot change is not held by it
-    scopeAnswer(res, await engine().setAccess(req.params.id, { kind: 'account' }, list, { base: req.body.base, ...exceptOf(req.body) }));
+    scopeAnswer(res, await engine().setAccess(req.params.id, { kind: 'account' }, list, { base: baseOf(req.body), ...exceptOf(req.body) }));
   } catch (e) { fail(res, e); }
 });
 router.put('/api/channels/adapters/:id/watchers', async (req, res) => {
@@ -664,7 +669,7 @@ router.put('/api/channels/adapters/:id/watchers', async (req, res) => {
     const list = listOf(req.body, 'watchers');
     if (list === undefined) return bad(res, 400, 'watchers is required (a list; [] notifies nobody)', { code: 'bad-request' });
     if (wakeRefused(req, res, accountGrain(req), list)) return;
-    scopeAnswer(res, await engine().setWatchers(req.params.id, { kind: 'account' }, list, { base: req.body.base, ...exceptOf(req.body) }));
+    scopeAnswer(res, await engine().setWatchers(req.params.id, { kind: 'account' }, list, { base: baseOf(req.body), ...exceptOf(req.body) }));
   } catch (e) { fail(res, e); }
 });
 router.put('/api/channels/adapters/:id/patterns/:pid/access', async (req, res) => {
@@ -674,7 +679,7 @@ router.put('/api/channels/adapters/:id/patterns/:pid/access', async (req, res) =
     if (list === undefined) return bad(res, 400, 'access is required', { code: 'bad-request' });
     if (grantsSend(list) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
     if (wakeRefused(req, res, ruleGrain(req))) return;
-    scopeAnswer(res, await engine().setGrain(req.params.id, { kind: 'pattern', id: req.params.pid }, { access: list, ...(req.body.pattern !== undefined ? { pattern: req.body.pattern } : {}), ...(req.body.base !== undefined ? { base: req.body.base } : {}), ...exceptOf(req.body) }));
+    scopeAnswer(res, await engine().setGrain(req.params.id, { kind: 'pattern', id: req.params.pid }, { access: list, ...(req.body.pattern !== undefined ? { pattern: req.body.pattern } : {}), base: baseOf(req.body), ...exceptOf(req.body) }));
   } catch (e) { fail(res, e); }
 });
 router.put('/api/channels/adapters/:id/patterns/:pid/watchers', async (req, res) => {
@@ -683,7 +688,7 @@ router.put('/api/channels/adapters/:id/patterns/:pid/watchers', async (req, res)
     const list = listOf(req.body, 'watchers');
     if (list === undefined) return bad(res, 400, 'watchers is required', { code: 'bad-request' });
     if (wakeRefused(req, res, ruleGrain(req), list)) return;
-    scopeAnswer(res, await engine().setWatchers(req.params.id, { kind: 'pattern', id: req.params.pid }, list, { base: req.body.base, ...exceptOf(req.body) }));
+    scopeAnswer(res, await engine().setWatchers(req.params.id, { kind: 'pattern', id: req.params.pid }, list, { base: baseOf(req.body), ...exceptOf(req.body) }));
   } catch (e) { fail(res, e); }
 });
 /** THE ACCOUNT GRAIN — `{assignment}` or `{assignment:null}`; the filter
@@ -695,7 +700,7 @@ router.put('/api/channels/adapters/:id/assignment', async (req, res) => {
     if (!('assignment' in b)) return bad(res, 400, 'assignment is required (an object, or null to unassign)', { code: 'bad-request' });
     if (assignsSend(b) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
     if (wakeRefused(req, res, accountGrain(req), assignmentRowsOf(b.assignment))) return;
-    scopeAnswer(res, await engine().setScopeAssignment(req.params.id, { kind: 'account' }, b.assignment === null ? null : { ...(b.assignment || {}), estimateAtSet: b.estimateAtSet || null }));
+    scopeAnswer(res, await engine().setScopeAssignment(req.params.id, { kind: 'account' }, b.assignment === null ? null : { ...(b.assignment || {}), estimateAtSet: b.estimateAtSet || null }, { base: baseOf(b) }));
   } catch (e) { fail(res, e); }
 });
 /** THE PATTERN GRAIN — create (`POST`), replace (`PUT …/:pid`), remove
@@ -720,8 +725,8 @@ router.put('/api/channels/adapters/:id/patterns/:pid', async (req, res) => {
     const b = req.body || {};
     if (assignsSend(b) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
     if (wakeRefused(req, res, ruleGrain(req), b.assignment !== undefined ? assignmentRowsOf(b.assignment) : b.watchers)) return;
-    if (b.assignment !== undefined) return scopeAnswer(res, await engine().setScopeAssignment(req.params.id, { kind: 'pattern', id: req.params.pid }, { ...(b.assignment || {}), estimateAtSet: b.estimateAtSet || null }));
-    scopeAnswer(res, await engine().setGrain(req.params.id, { kind: 'pattern', id: req.params.pid }, { ...(b.pattern !== undefined ? { pattern: b.pattern } : {}), ...(b.access !== undefined ? { access: b.access } : {}), ...(b.watchers !== undefined ? { watchers: b.watchers } : {}), ...exceptOf(b), ...(b.watchExcept !== undefined ? { watchExcept: b.watchExcept } : {}), ...(Array.isArray(b.watchRemoveExcept) ? { watchRemoveExcept: b.watchRemoveExcept } : {}), ...(b.base !== undefined ? { base: b.base } : {}) }));
+    if (b.assignment !== undefined) return scopeAnswer(res, await engine().setScopeAssignment(req.params.id, { kind: 'pattern', id: req.params.pid }, { ...(b.assignment || {}), estimateAtSet: b.estimateAtSet || null }, { base: baseOf(b) }));
+    scopeAnswer(res, await engine().setGrain(req.params.id, { kind: 'pattern', id: req.params.pid }, { ...(b.pattern !== undefined ? { pattern: b.pattern } : {}), ...(b.access !== undefined ? { access: b.access } : {}), ...(b.watchers !== undefined ? { watchers: b.watchers } : {}), ...exceptOf(b), ...(b.watchExcept !== undefined ? { watchExcept: b.watchExcept } : {}), ...(Array.isArray(b.watchRemoveExcept) ? { watchRemoveExcept: b.watchRemoveExcept } : {}), base: baseOf(b) }));
   } catch (e) { fail(res, e); }
 });
 router.delete('/api/channels/adapters/:id/patterns/:pid', async (req, res) => {
@@ -776,7 +781,7 @@ router.put('/api/channels/adapters/:id', async (req, res) => {
     // R4 (B-6acc): the ACCOUNT's sending policy — 'direct' | 'review' | null
     // (= the adapter's default); what a composed NEW message reads. Lane account-policy-door: `base` = the value the
     // door read — moved since ⇒ 409 `policy-changed` (the dialog re-reads)
-    if (b.policy !== undefined) { const pr = await engine().setAccountPolicy(req.params.id, b.policy, 'user', b.base !== undefined ? { base: b.base } : {}); if (!pr.ok) return scopeAnswer(res, pr); out = { ...out, ...pr }; }
+    if (b.policy !== undefined) { const pr = await engine().setAccountPolicy(req.params.id, b.policy, 'user', b.base !== undefined ? { base: b.base } : { noBase: true }); if (!pr.ok) return scopeAnswer(res, pr); out = { ...out, ...pr }; }
     // r4 (the Edit dialog's in-place saves): the account's name, and a custom
     // client's SECRET for the SAME id (another id / a preset = a client
     // switch = `409 client-change-needs-reauth`: use Re-authorize)
@@ -1109,7 +1114,7 @@ router.get('/api/channels/:adapterId/:convId', (req, res) => {
     const conv = eng.conversationView(req.params.adapterId, req.params.convId);
     if (!conv) return bad(res, 404, 'No such conversation');
     const rec = eng.adapterRecords().adapters.find((a) => a.id === conv.adapterId) || null;
-    res.json({ conversation: conv, adapter: rec ? eng.adapterView(rec) : null, accounts: eng.accountsBrief() });   // B-5fe1: the bar's account badge
+    res.json({ conversation: conv, adapter: rec ? eng.adapterView(rec) : null, accounts: eng.accountsBrief(), stamps: { own: stampOfGrain(conv.own) } });   // B-5fe1: the bar's account badge
   } catch (e) { fail(res, e); }
 });
 
@@ -1372,8 +1377,8 @@ router.get('/api/channels/:adapterId/:convId/attachment/:id', async (req, res) =
 function answer(res, r) {
   if (r && r.ok) return res.json(r);
   const code = (r && r.code) || 'error';
-  const status = code === 'not-found' ? 404 : code === 'authority-capped' || code === 'grain-changed' || code === 'except_unnamed' || code === 'except_conflicts' ? 409 : code === 'filter-in-use' || GRAIN_400.includes(code) ? 400 : 500;   // lane held-except-doors r2: except_conflicts by name, never a 500
-  return res.status(status).json({ error: (r && r.error) || 'refused', code, ...(r && r.why ? { why: r.why } : {}), ...(r && r.rule ? { rule: r.rule } : {}), ...(r && r.principal ? { principal: r.principal } : {}), ...(r && r.index !== undefined ? { index: r.index } : {}) });
+  const status = code === 'not-found' ? 404 : code === 'authority-capped' || code === 'grain-changed' || code === 'base_needed' || code === 'except_unnamed' || code === 'except_conflicts' ? 409 : code === 'filter-in-use' || GRAIN_400.includes(code) ? 400 : 500;   // lane held-except-doors r2: except_conflicts by name, never a 500
+  return res.status(status).json({ error: (r && r.error) || 'refused', code, ...(r && r.why ? { why: r.why } : {}), ...(r && r.rule ? { rule: r.rule } : {}), ...(r && r.principal ? { principal: r.principal } : {}), ...(r && r.index !== undefined ? { index: r.index } : {}), ...(r && r.gives ? { gives: r.gives } : {}) });
 }
 
 /** ASSIGN — `{assignment}` (§7.3) or `{assignment:null}` to unassign.
@@ -1387,7 +1392,7 @@ router.put('/api/channels/:adapterId/:convId/assignment', async (req, res) => {
     if (assignsSend(b) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
     if (wakeRefused(req, res, convGrain(req), assignmentRowsOf(b.assignment))) return;
     const input = b.assignment === null ? null : { ...(b.assignment && typeof b.assignment === 'object' ? b.assignment : {}), estimateAtSet: b.estimateAtSet || (b.assignment && b.assignment.estimateAtSet) || null };
-    answer(res, await engine().setAssignment(req.params.adapterId, req.params.convId, input));
+    answer(res, await engine().setAssignment(req.params.adapterId, req.params.convId, input, { base: baseOf(b) }));
   } catch (e) { fail(res, e); }
 });
 /** R4: GRANT ACCESS / NOTIFY on ONE conversation — the same two operations
@@ -1399,7 +1404,7 @@ router.put('/api/channels/:adapterId/:convId/access', async (req, res) => {
     if (list === undefined) return bad(res, 400, 'access is required (a list of {principal, authority}; [] removes everyone)', { code: 'bad-request' });
     if (grantsSend(list) && refuseAgentBearer(req, res, SEND_IS_OWNERS)) return;   // E1
     if (wakeRefused(req, res, convGrain(req))) return;
-    answer(res, await engine().setAccess(req.params.adapterId, { kind: 'conversation', convId: req.params.convId }, list, { base: req.body.base, ...exceptOf(req.body) }));
+    answer(res, await engine().setAccess(req.params.adapterId, { kind: 'conversation', convId: req.params.convId }, list, { base: baseOf(req.body), ...exceptOf(req.body) }));
   } catch (e) { fail(res, e); }
 });
 router.put('/api/channels/:adapterId/:convId/watchers', async (req, res) => {
@@ -1408,7 +1413,7 @@ router.put('/api/channels/:adapterId/:convId/watchers', async (req, res) => {
     const list = listOf(req.body, 'watchers');
     if (list === undefined) return bad(res, 400, 'watchers is required (a list; [] notifies nobody)', { code: 'bad-request' });
     if (wakeRefused(req, res, convGrain(req), list)) return;
-    answer(res, await engine().setWatchers(req.params.adapterId, { kind: 'conversation', convId: req.params.convId }, list, { base: req.body.base, ...exceptOf(req.body) }));
+    answer(res, await engine().setWatchers(req.params.adapterId, { kind: 'conversation', convId: req.params.convId }, list, { base: baseOf(req.body), ...exceptOf(req.body) }));
   } catch (e) { fail(res, e); }
 });
 /** FILTER — `{filter:{match, rules[]}}` or `{filter:null}`; `estimate` may

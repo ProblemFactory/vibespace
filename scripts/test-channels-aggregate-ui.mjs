@@ -70,6 +70,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { freePort, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, takeCspReports, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
+import { grainBase } from './grain-base.mjs';
 // B-1279 / B-442c (主开发 r12768, slice K1): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
 // what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
 // endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
@@ -198,6 +199,7 @@ process.on('exit', cleanup);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
 const waitServer = async () => { for (let i = 0; i < 120; i++) { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); return true; } catch { await sleep(250); } } return false; };
 ok(verdictOf(await waitServer()), 'the worktree server booted');
+const baseOf = (p) => grainBase(async (q) => (await api('GET', q)).json, p);   // row B-708a: a list that gives is saved over the one it was read from
 const api = async (method, p, body) => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, { method, headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin' /* the owner's page — lane wake-approve-card r2 */ }, body: body === undefined ? undefined : JSON.stringify(body) }); let j = {}; try { j = await r.json(); } catch {} return { status: r.status, json: j, headers: r.headers }; };
 
 const WebSocket = require('ws');
@@ -741,9 +743,9 @@ const HOLD = (on) => `(() => {
 })()`;
 const PANEL_LINE = `(() => { const l = document.querySelector('.rail-panel-channels .chan-sec[data-adapter="fake-poll"] .chan-grain-line[data-grain="account"]'); return l ? l.textContent : ''; })()`;
 ok((await p1.evaljs(HOLD(true))).held === true, 'CONSTRUCTION: page 1 holds its channels-updated frames (its panel copy will not hear of the seed)');
-const seed = await api('PUT', '/api/channels/adapters/fake-poll/access', { access: [{ principal: { kind: 'agent', id: 'agent-xi', name: 'Xi' }, authority: 'draft' }] });
+const seed = await api('PUT', '/api/channels/adapters/fake-poll/access', { base: await baseOf('/api/channels/adapters/fake-poll/access'), access: [{ principal: { kind: 'agent', id: 'agent-xi', name: 'Xi' }, authority: 'draft' }] });
 ok(seed.status === 200 && gateOf(seed.json.ok) && seed.json.watchers.length === 0, 'FIXTURE: the agent Xi holds ACCESS to the whole account (the first operation, through its route) — no notification', JSON.stringify(seed.json));
-const W_BAD = await api('PUT', '/api/channels/adapters/fake-poll/watchers', { watchers: [{ principal: { kind: 'group', id: GID, name: '工作' }, notify: 'wake' }] });
+const W_BAD = await api('PUT', '/api/channels/adapters/fake-poll/watchers', { base: await baseOf('/api/channels/adapters/fake-poll/watchers'), watchers: [{ principal: { kind: 'group', id: GID, name: '工作' }, notify: 'wake' }] });
 ok(W_BAD.status === 400 && W_BAD.json.code === 'watcher-needs-access' && gateOf(W_BAD.json.principal) && W_BAD.json.principal.id === GID, 'a notification for 工作 BEFORE it has access is refused BY NAME (watcher-needs-access) — notification needs access', JSON.stringify(W_BAD.json));
 // THE TOASTS A SAVE PRODUCED, JUDGED BY ARRIVAL (mirror-193, attempt 2: `[]` — the old judge counted the stack before
 // the click and sliced the stack after it; a toast is capped at 4 and expires 3 s after it is shown, so an OLDER
@@ -856,8 +858,8 @@ ok(!inh.fail && inh.rows.length === 5 && verdictOf(inh.rows.every((r) => r.assig
 const OVR = ((inh.rows || []).map((r) => r.conv.slice('fake-poll/'.length)).filter((c) => !/^fake-poll-room-[123]$/.test(c))[0]) || 'fake-poll-room-1';
 // a row's assignment is its LEAD watcher's grain (effectiveView): the conversation's OWN grain = its own access + its own watcher
 const XI = { kind: 'agent', id: 'agent-xi', name: 'Xi' };
-const ovAcc = await api('PUT', `/api/channels/fake-poll/${encodeURIComponent(OVR)}/access`, { access: [{ principal: XI, authority: 'draft' }] });
-const ovSet = ovAcc.status === 200 ? await api('PUT', `/api/channels/fake-poll/${encodeURIComponent(OVR)}/watchers`, { watchers: [{ principal: XI, notify: 'wake' }] }) : ovAcc;
+const ovAcc = await api('PUT', `/api/channels/fake-poll/${encodeURIComponent(OVR)}/access`, { base: await baseOf(`/api/channels/fake-poll/${encodeURIComponent(OVR)}/access`), access: [{ principal: XI, authority: 'draft' }] });
+const ovSet = ovAcc.status === 200 ? await api('PUT', `/api/channels/fake-poll/${encodeURIComponent(OVR)}/watchers`, { base: await baseOf(`/api/channels/fake-poll/${encodeURIComponent(OVR)}/watchers`), watchers: [{ principal: XI, notify: 'wake' }] }) : ovAcc;
 const ROW_OF = (conv, want) => `(async () => {
   for (let i = 0; i < 60; i++) {
     const r = document.querySelector('.rail-panel-channels .chan-row[data-conv="fake-poll/${conv}"]');
@@ -1121,7 +1123,7 @@ const SAVE_OPEN = `(async () => {
 const m8 = await p1.evaljs(MENU('授权访问…'));
 const o8 = m8.fail ? m8 : await p1.evaljs(OPEN_ROWS);
 ok(!o8.fail && o8.rows.length === 1 && o8.rows[0] === '工作', 'FIXTURE: 授权访问… is open on the account\'s one access row (工作)', JSON.stringify(o8));
-const g8 = await api('PUT', '/api/channels/adapters/fake-poll/access', { access: [{ principal: WORK_P, authority: 'draft' }, { principal: YU, authority: 'draft' }] });
+const g8 = await api('PUT', '/api/channels/adapters/fake-poll/access', { base: await baseOf('/api/channels/adapters/fake-poll/access'), access: [{ principal: WORK_P, authority: 'draft' }, { principal: YU, authority: 'draft' }] });
 ok(g8.status === 200 && (await accessNames()) === 'Yu,工作', 'WHILE IT IS OPEN, Yu is granted through the route (another window, an agent\'s approved request)', JSON.stringify(g8.json).slice(0, 200));
 const s8 = await p1.evaljs(SAVE_OPEN);
 ok(gateOf(s8.toasts.some((x) => x.error && /在对话框打开期间被改动/.test(x.text))) && !s8.toasts.some((x) => /访问权限已保存/.test(x.text)), `Save (the dialog's list [工作], drawn before Yu) is REFUSED by name — the toast says the list changed while the dialog was open and nothing was saved (${s8.ms} ms)`, JSON.stringify(s8));
@@ -1672,7 +1674,7 @@ ok(race.bars >= 3 && race.barsParsed === race.bars && race.parsed === race.start
 {
   // the account's access as the legs above left it — put back at the teardown (the ⑧ control below draws it)
   const acc0 = ((((await api('GET', '/api/channels/adapters/fake-poll/view')).json || {}).adapter || {}).accountGrain || { access: [] }).access.map((r) => ({ principal: r.principal, authority: r.authority }));
-  const g0 = await api('PUT', '/api/channels/adapters/fake-poll/access', { access: [{ principal: YU, authority: 'draft' }] });
+  const g0 = await api('PUT', '/api/channels/adapters/fake-poll/access', { base: await baseOf('/api/channels/adapters/fake-poll/access'), access: [{ principal: YU, authority: 'draft' }] });
   ok(g0.status === 200, 'POLICY DOOR setup: Yu holds draft access on the whole account (review)');
   const ma = await p1.evaljs(MENU('可见性与策略…'));
   ok(!ma.fail && ma.items.indexOf('可见性与策略…') >= 0 && ma.items.indexOf('可见性与策略…') < ma.items.indexOf('授权访问…'), 'POLICY DOOR: the account ⋯ offers 可见性与策略… (before 授权访问…)', JSON.stringify(ma));
@@ -1787,7 +1789,7 @@ ok(!pd.fail && pd.before.mode === 'review' && !pd.before.radios.includes('send')
     ok(!!restored, 'GUARDS teardown: the switches are back on (every guard asks)');
   }
   const back = await api('PUT', '/api/channels/adapters/fake-poll', { policy: null });
-  const back2 = await api('PUT', '/api/channels/adapters/fake-poll/access', { access: acc0 });
+  const back2 = await api('PUT', '/api/channels/adapters/fake-poll/access', { base: await baseOf('/api/channels/adapters/fake-poll/access'), access: acc0 });
   ok(back.status === 200 && back2.status === 200, 'POLICY DOOR teardown: the account back on the vendor\'s default');
 }
 
@@ -1802,8 +1804,8 @@ ok(!pd.fail && pd.before.mode === 'review' && !pd.before.radios.includes('send')
   const USHOTS = process.env.UNSAVED_SHOTS || wt;
   const wsOf = async () => ((((await api('GET', '/api/channels')).json.adapters || []).find((x) => x.id === 'fake-poll') || {}).accountGrain || { access: [], watchers: [] });
   const inferOn = async () => { const g = await wsOf(); const w = (g.watchers || []).find((x) => x.principal && x.principal.name === 'Yu'); return !!(w && w.filter && (w.filter.rules || []).some((r) => r.kind === 'reply-to-sent' && r.infer === true)); };
-  const a12 = await api('PUT', '/api/channels/adapters/fake-poll/access', { access: [{ principal: WORK_P, authority: 'draft' }, { principal: YU, authority: 'draft' }] });
-  const w12 = await api('PUT', '/api/channels/adapters/fake-poll/watchers', { watchers: [{ principal: YU, delivery: 'next-turn', mode: 'filtered', filter: { match: 'any', rules: [{ kind: 'reply-to-sent' }] } }] });
+  const a12 = await api('PUT', '/api/channels/adapters/fake-poll/access', { base: await baseOf('/api/channels/adapters/fake-poll/access'), access: [{ principal: WORK_P, authority: 'draft' }, { principal: YU, authority: 'draft' }] });
+  const w12 = await api('PUT', '/api/channels/adapters/fake-poll/watchers', { base: await baseOf('/api/channels/adapters/fake-poll/watchers'), watchers: [{ principal: YU, delivery: 'next-turn', mode: 'filtered', filter: { match: 'any', rules: [{ kind: 'reply-to-sent' }] } }] });
   ok(a12.status === 200 && w12.status === 200 && !(await inferOn()), 'seed: Yu holds access and a 回复了它发过的消息 notification, its judged road OFF', JSON.stringify({ a: a12.status, w: w12.status, j: w12.json }).slice(0, 300));
   // the page's view of ONE dialog: open? the sheet? its words, its buttons, the focus; the tick
   const STATE = (id) => `(() => {
@@ -1889,7 +1891,7 @@ ok(!pd.fail && pd.before.mode === 'review' && !pd.before.radios.includes('send')
   for (let i = 0; i < 100 && g4 && g4.open; i++) { await sleep(150); g4 = await p1.evaljs(STATE(A)); }
   ok(gateOf(gone) && !g4.open, 'Access… 保存 on the sheet writes the list (Yu only) and closes (once the save\'s answer came — it follows the durable write; bound 15 s)', JSON.stringify({ g4, wire: await accessNames() }));
   // teardown: the account's access back to Yu + 工作, no notification
-  const t1 = await api('PUT', '/api/channels/adapters/fake-poll/access', { access: [{ principal: WORK_P, authority: 'draft' }, { principal: YU, authority: 'draft' }] });
+  const t1 = await api('PUT', '/api/channels/adapters/fake-poll/access', { base: await baseOf('/api/channels/adapters/fake-poll/access'), access: [{ principal: WORK_P, authority: 'draft' }, { principal: YU, authority: 'draft' }] });
   const t2 = await api('PUT', '/api/channels/adapters/fake-poll/watchers', { watchers: [] });
   ok(t1.status === 200 && t2.status === 200, '⑫ teardown: Yu + 工作 hold access again, nobody is notified');
 }
@@ -1938,7 +1940,7 @@ ok(!pd.fail && pd.before.mode === 'review' && !pd.before.radios.includes('send')
   const cp = await p1.evaljs(PANEL);
   ok(verdictOf(cp.ok), 'CONTROL: the panel renders on the pre-fix bundle', JSON.stringify(cp).slice(0, 200));
   ok((await p1.evaljs(HOLD(true))).held === true, 'CONTROL: page 1 holds its channels-updated frames');
-  const gz = await api('PUT', '/api/channels/adapters/fake-poll/access', { access: [{ principal: WORK_P, authority: 'draft' }, { principal: YU, authority: 'draft' }, { principal: ZED, authority: 'draft' }] });
+  const gz = await api('PUT', '/api/channels/adapters/fake-poll/access', { base: await baseOf('/api/channels/adapters/fake-poll/access'), access: [{ principal: WORK_P, authority: 'draft' }, { principal: YU, authority: 'draft' }, { principal: ZED, authority: 'draft' }] });
   ok(gz.status === 200 && (await accessNames()) === 'Yu,Zed,工作', 'CONTROL: Zed is granted through the route while the page\'s copy cannot hear of it');
   const mc = await p1.evaljs(MENU('授权访问…'));
   const oc = mc.fail ? mc : await p1.evaljs(OPEN_ROWS);

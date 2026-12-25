@@ -10,7 +10,9 @@ import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE f
 import { techFold } from './plain-words.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
-import { rowToPick, principalOfRow, exceptRemoved } from './principal-picker-model.js';   // lane grants-unify: «除了» — a stored row drawn, a pick written
+import { rowToPick, principalOfRow, exceptRemoved, picksOver } from './principal-picker-model.js';   // lane grants-unify: «除了» — a stored row drawn, a pick written
+import { nowLine, whoNow, rowsAgain, oneSave, onePress, changedLine } from './save-over.js';   // row B-708a: a form whose list was changed elsewhere
+import { laidOver, sameField, LIST_CHANGED } from '../list-stamp.js';   // PURE
 import { placeApiGroups, onApiCards, sayLogOwed } from './channel-api-card-view.js';
 import * as G from '../channel-api-group.js';   // r5931 (d): a press refused whole, in the person's words by its code   // B-2198 part 2: the ONE card (chat · Outbox · For you · here)
 
@@ -33,6 +35,14 @@ export const logWords = (l, clock) => l.verdict === 'granted'
   ? `${clock(l.at)} · ${t('You changed the tier of {who} to {tier}', { who: (l.principal && (l.principal.name || l.principal.id)) || '', tier: (TIER_WORDS().find(([v]) => v === l.tier) || [null, t('No API access')])[1] })}`
   : `${clock(l.at)} · ${(l.principal && l.principal.name) || ''} · ${l.method} ${l.path} · ${l.status || '—'} · ${VERDICT_WORD[l.verdict] ? t(VERDICT_WORD[l.verdict]) : l.verdict}${l.code ? ` ${l.code}` : ''}${l.trust === 'write-all' ? ` · ${t('Full trust · sensitive')}` : ''}`;
 
+/** row B-708a: the rows of `keys`, each value (the tier, the number of calls, the tick for every agent) taken as fine as it is set: what the person did not touch is as it stands (`now`), what they
+ *  changed since `read` is theirs (`mine`; PURE src/list-stamp.js laidOver). The tick goes with the tier it was set for */
+export function rowsOver(keys, read, mine, now) {
+  const at = (l, k) => l.find((r) => r.key === k) || {};
+  return keys.map((k) => { const [r, m, n] = [read, mine, now].map((l) => at(l, k)), o = (f) => (n.key === undefined ? m[f] : m.key === undefined ? n[f] : laidOver(r[f], m[f], n[f]).value), tier = o('tier');
+    return { ...m, ...n, key: k, tier, perDay: o('perDay') || null, allWrite: n.key !== undefined && sameField(tier, n.tier) ? o('allWrite') : !!m.allWrite, onlyWas: !!n.onlyWas }; });
+}
+
 /** Open the dialog on one credential (`cred` = an account id or `mount:<id>`). */
 export async function showApiAccessDialog(app, cred) {
   let view;
@@ -43,7 +53,7 @@ export async function showApiAccessDialog(app, cred) {
   if (!cur) { showToast(cred ? t('This credential is not available here any more — there is nothing to grant') : t('Agents cannot call this API until you grant it')); return; }
   // lane dialog-unsaved-guard: a grant's tier / cap / tick changed and not saved ⇒ ✕ or the backdrop asks
   let grantsNow = () => ''; let grantsBase = ''; let saveGrants = async () => true;
-  const { body, dialog, close, raised } = createModalShell({ id: 'chan-api-dialog', key: cur.id, title: t('API access'), dialogClass: 'chan-api-dialog', minWidth: 'min(560px, 96vw)',
+  const { body, dialog, close, raised, live } = createModalShell({ id: 'chan-api-dialog', key: cur.id, title: t('API access'), dialogClass: 'chan-api-dialog', minWidth: 'min(560px, 96vw)',
     unsaved: { isDirty: () => grantsNow() !== grantsBase, save: () => saveGrants() }, escapeToClose: true, kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was
   // THE API LOG (lane channel-api-log-blank, the owner: 「这个 API 日志为啥一直是空的」) — ONE box for the dialog's life,
@@ -121,8 +131,12 @@ export async function showApiAccessDialog(app, cred) {
       logNote('chan-api-logerr', t('The log could not be read: {reason}', { reason: String((e && e.message) || e) }));
     });
   };
-  const draw = () => {
+  // row B-708a: a Save says which list this form read (`cur.stamp`); where it was changed elsewhere nothing is written: the credential is read again and drawn with the person's picks over what
+  // stands. `over` = { read, mine, before }: the form that was refused, as it was read and as it stood, and its picker
+  let held = null;
+  const draw = (over = null) => {
     body.textContent = '';
+    const changed = changedLine(body, live); body.appendChild(changed.node);
     // THE CREDENTIAL — one picker, labelled by source
     const pick = el('select', 'chan-api-cred');
     pick.setAttribute('aria-label', t('Credential'));
@@ -132,12 +146,14 @@ export async function showApiAccessDialog(app, cred) {
     // B-1e09 (主开发 r14128 §2): ON A STORAGE ONLY, one sentence — what a grant here lets an agent do (the said limits live in the agent manual)
     if (Array.isArray(cur.roads) && cur.roads.includes('rclone')) body.appendChild(el('div', 'chan-api-direct chat-status-dim', t('An agent you add here can run rclone on this storage directly, without the mounted folder; VibeSpace supplies the saved sign-in. It can reach whatever that sign-in can reach. A file it downloads is saved on the VibeSpace machine.')));
     // WHO, AT WHICH TIER
-    const rows = (cur.grants || []).map((g) => ({ key: `${g.principal.kind}:${g.principal.id}`, principal: g.principal, tier: g.tier, perDay: g.perDay, allWrite: g.principal.kind === 'everyone' && g.tier !== 'read', onlyWas: g.principal.kind === 'group' && g.principal.only === true }));
+    const stands = (cur.grants || []).map((g) => ({ key: `${g.principal.kind}:${g.principal.id}`, principal: g.principal, tier: g.tier, perDay: g.perDay, allWrite: g.principal.kind === 'everyone' && g.tier !== 'read', onlyWas: g.principal.kind === 'group' && g.principal.only === true }));
     // the chain's cure (C): a Task Group row's «仅本组» rides its principal — true, or false for one stored on and switched off
     const onlyWire = (r) => { if (!r.principal || r.principal.kind !== 'group') return r.principal; const { only: _o, ...b } = r.principal; const on = picker && picker.onlyKeys ? (picker.onlyKeys() || []).includes(r.key) : r.onlyWas; return on ? { ...b, only: true } : r.onlyWas ? { ...b, only: false } : b; };
     const wire = () => rows.map((r) => ({ principal: onlyWire(r), tier: r.tier, perDay: r.perDay, allWrite: !!r.allWrite }));
     // «除了» (lane grants-unify): with a Task Group or All agents granted, the members left OUT of this credential's tier
     const exPick = rowToPick({ to: [], except: cur.except || [] }, rosterFromApp(app), { everyoneKey: 'everyone:*', notRunning: t('not running now'), ...goneGroupWords(app) });
+    const read = { rows: stands, selected: stands.map((r) => r.key), except: exPick.except, only: stands.filter((r) => r.onlyWas).map((r) => r.key) };
+    const p = over ? picksOver(over.read, over.mine, read) : { ...read, beside: false }, rows = over ? rowsOver(p.selected, over.read.rows, over.mine.rows, stands) : stands.map((r) => ({ ...r }));
     let picker = null;
     // lane held-except-doors: the stored 除了 (`held`) rides while its row is not offered; every one a Save takes away is SAID
     // (the line under the picker) and NAMED (`removeExcept`) — the ONE writer refuses an unnamed drop
@@ -148,7 +164,9 @@ export async function showApiAccessDialog(app, cred) {
     const pkOf = (p) => (p.kind === 'group' ? `group:${p.id}` : p.kind === 'conversation' ? `conversation:${p.key}` : 'everyone');
     const unexcept = el('div', 'chan-api-unexcept chat-status-dim');
     const syncUnexcept = () => { const r = removedPicks(); unexcept.textContent = r.map((k) => t('{name} will no longer be excluded', { name: (exRowOf(k) || {}).name || (picker ? picker.nameOf(k) : k) })).join(' · '); unexcept.style.display = r.length ? '' : 'none'; };
-    grantsNow = () => JSON.stringify([wire(), exceptWire()]); grantsBase = grantsNow();
+    grantsNow = () => JSON.stringify([wire(), exceptWire()]); if (!over) grantsBase = grantsNow();   // drawn over what stands: `grantsBase` is what stands (readAgain draws that first)
+    held = () => ({ read, mine: { rows: rows.map((r) => ({ ...r })), selected: rows.map((r) => r.key), except: exceptPicks(), only: (picker && picker.onlyKeys && picker.onlyKeys()) || read.only }, before: picker });
+    const nameOf = (k) => (k === 'everyone:*' ? t('All agents') : (exRowOf(k) || {}).name || (stands.find((r) => r.key === k) || { principal: {} }).principal.name || String(k).slice(String(k).indexOf(':') + 1));
     if (!rows.length) body.appendChild(el('div', 'chan-api-none chat-status-dim', t('Agents cannot call this API until you grant it')));
     const list = el('div', 'chan-api-rows');
     const drawRows = () => {
@@ -169,6 +187,8 @@ export async function showApiAccessDialog(app, cred) {
         cap.addEventListener('change', () => { r.perDay = Number(cap.value) > 0 ? Number(cap.value) : null; });
         row.append(name, sel, cap);
         list.appendChild(row);
+        const s = over && stands.find((x) => x.key === r.key);   // row B-708a: the person's own tier or number over another that stands
+        if (s && (s.tier !== r.tier || (s.perDay || null) !== (r.perDay || null))) list.appendChild(nowLine([(TIER_WORDS().find(([v]) => v === s.tier) || [null, s.tier])[1], `${t('Calls a day')}: ${s.perDay || 1000}`].join(' · ')));
         if (r.tier === 'write-all') list.appendChild(el('div', 'chan-api-trust-note chan-api-trust', t('Only for an agent you fully trust; still logged, daily cap unchanged')));
         // ALL AGENTS: Read at most by default (src/channel-api.js EVERYONE_TIER) — a write tier for everyone is its own tick
         if (r.key === 'everyone:*' && r.tier !== 'read') {
@@ -180,15 +200,15 @@ export async function showApiAccessDialog(app, cred) {
       }
     };
     picker = principalPicker({
-      items: () => rosterFromApp(app), app, multi: true, selected: rows.map((r) => r.key), placeholder: t('Add an agent or group…'), label: t('Add an agent or group'), everyone: { key: 'everyone:*' },
-      except: { selected: exPick.except, extra: exPick.extra }, only: { keys: rows.filter((r) => r.onlyWas).map((r) => r.key) },   // the chain's cure (C): the «仅本组» switch
+      items: () => (over ? rowsAgain(rosterFromApp(app), exPick.extra, over.before, p) : rosterFromApp(app)), app, multi: true, selected: rows.map((r) => r.key), placeholder: t('Add an agent or group…'), label: t('Add an agent or group'), everyone: { key: 'everyone:*' },
+      except: { selected: p.except, held: exPick.except, extra: exPick.extra }, only: { keys: p.only },   // the chain's cure (C): the «仅本组» switch
       onChange: (keys) => {
         for (let i = rows.length - 1; i >= 0; i--) if (!keys.includes(rows[i].key)) rows.splice(i, 1);
         for (const k of keys) if (!rows.some((r) => r.key === k)) { const i = k.indexOf(':'); rows.push({ key: k, principal: { kind: k.slice(0, i), id: k.slice(i + 1) }, tier: 'read', perDay: null }); }   // D1: a new principal starts at Read
         drawRows(); syncUnexcept();
       },
     });
-    body.append(picker.el, unexcept, list);
+    body.append(...(over && p.beside ? [nowLine(whoNow(read, nameOf))] : []), picker.el, unexcept, list);
     drawRows(); syncUnexcept();
     // THE SENSITIVE LIST (read-only)
     // lane ui-plain-words (channels-accounts-18): the face says what happens in plain words; the vendor's raw patterns fold under «技术细节»
@@ -239,20 +259,36 @@ export async function showApiAccessDialog(app, cred) {
     const foot = el('div', 'dialog-footer');
     // a refused write is SAID and the dialog stays (fetchJson never throws — its answer's error was read as a success)
     const endedName = (id) => { const x = rosterFromApp(app).find((r0) => r0.kind === 'agent' && String(r0.id) === String(id)); return x ? x.name : t('a conversation not open here'); };
-    saveGrants = async () => {
-      let r;
+    saveGrants = oneSave(async (since) => {
+      let r; const id = cur.id;   // the credential this Save is of: another may be picked while it is on its way
       const removeExcept = removedPicks().map((k) => principalOfRow(exRowOf(k))).filter(Boolean).map(pkOf);   // lane held-except-doors: each 除了 taken away, named
-      try { r = await fetchJson(`/api/channels/api/${encodeURIComponent(cur.id)}/grants`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ grants: wire(), except: exceptWire(), ...(removeExcept.length ? { removeExcept } : {}) }) }); }
+      try { r = await fetchJson(`/api/channels/api/${encodeURIComponent(id)}/grants`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ grants: wire(), except: exceptWire(), ...(removeExcept.length ? { removeExcept } : {}), base: cur.stamp }) }); }
       catch (e) { r = { error: String((e && e.message) || e) }; }
-      if (!r || r.error) { const why = r && r.code === 'except_unnamed' ? t('This grant changed while the dialog was open — close it and open it again') : (r && r.error) || t('server unreachable'); showToast(why, { type: 'error' }); return why; }
+      const again = r && r.code === LIST_CHANGED ? await readAgain(id, since) : null;
+      if (again === 'drawn') return false;
+      if (again === 'stands') r = {};
+      if (!r || r.error) { const why = r && (r.code === 'except_unnamed' || r.code === LIST_CHANGED) ? t('This grant changed while the dialog was open — close it and open it again') : (r && r.error) || t('server unreachable'); showToast(why, { type: 'error' }); return why; }
       // r5982 (b): a save that ENDED a standing hour says so (taking access away ends the hour)
       for (const w of (r && Array.isArray(r.endedWindows) ? r.endedWindows : [])) showToast(t('This save ended the hour for {class} from {conversation} — taking access away ends it', { class: w.cls === 'large-body' ? t('large requests') : t('uploads'), conversation: endedName(w.conv) }), { type: 'warn' });
       sayLogOwed(r);   // the follow, G1 (主开发 r11562): the access changed, its «granted» / «lowered» line not on disk yet — said, never a clean save
       close();
       return true;
-    };
-    foot.append(button(t('Cancel'), () => close()), button(t('Save'), () => { saveGrants(); }, 'mounts-btn mounts-btn-primary'));
+    }, () => [picker.el, unexcept, list]);
+    foot.append(button(t('Cancel'), () => close()), button(t('Save'), onePress(saveGrants), 'mounts-btn mounts-btn-primary'));
     body.appendChild(foot);
+    if (over) changed.say(over.since);
+  };
+  /** changed elsewhere → 'drawn' · 'stands': what stands is what this form holds, so its Save is done (its answer was lost on its way) · null: credential `id` could not be read, or the form
+   *  shows another by now */
+  const readAgain = async (id, since) => {
+    let v = null; try { v = await fetchJson('/api/channels/api'); } catch { v = null; }
+    const now = v && cur.id === id && (v.creds || []).find((x) => x.id === id); if (!now) return null;
+    const over = held(); view = v; cur = now; creds.splice(0, creds.length, ...v.creds);
+    draw(); const s = held().read;   // what stands, drawn: the form's own start from here on
+    if (picksOver(over.read, over.mine, s).same && s.rows.every((x) => { const m = over.mine.rows.find((y) => y.key === x.key); return m && m.tier === x.tier && (m.perDay || null) === (x.perDay || null); })) return 'stands';
+    if (changedLine(body, live).left()) return 'drawn';
+    draw({ ...over, since });
+    return 'drawn';
   };
   const refresh = async () => { try { view = await fetchJson('/api/channels/api'); const c = (view.creds || []).find((x) => x.id === cur.id); if (c) cur = c; draw(); } catch {} };
   draw();

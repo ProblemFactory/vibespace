@@ -18,6 +18,8 @@
 //      in is left as it is
 //   ⑥ THE GRANTS MIRROR's START FAILS (r11052 THE MUST) — CDP's Fetch domain fails /api/sync/grants once: a standing grant's row says
 //      «could not be read», no «Choose…»; the next refresh asks the start again and the grant shows
+//   ⑥b A FORM LEFT OPEN WHILE ANOTHER DEVICE TAKES A RIGHT AWAY (row B-708a) — the Save is not written, the form reads again: what was
+//      taken away is not in it, what the person ticked is, «Now: …» beside it; the next Save is over that — PICTURE u4f-4-changed-elsewhere
 //   ⑦ THE SWITCH GOING OFF WHILE THE DIALOG IS OPEN (r10989 S4) — it redraws: the rows as they stand, its sentence, no Declare, no
 //      row press, no «Choose…»; the held-back note puts the value first
 // THE DOORS: the hub boots through scripts/hub-boot.mjs (ONE minted root, §57c), the browser through scripts/cdp-page-target.mjs
@@ -36,6 +38,7 @@ import { startChrome } from './cdp-page-target.mjs';   // §47h THE BROWSER DOOR
 import { buildClientBundleApi } from './client-bundle.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279: THE ONE SCRUB of this suite's browser start
 import { checker } from './lib/check.mjs';
+import { overWhatStands } from './grain-base.mjs';
 import * as FX from './fixtures/connection-standin.mjs';
 
 const require = createRequire(import.meta.url);
@@ -208,7 +211,7 @@ try {
   await evalJs(`(() => { const i = document.querySelector('.connection-form-dialog [data-field="label"] input'); i.value = 'Half typed'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   const d3 = await api('POST', '/api/connections', FX.decl('Standin third', 'vs-standin-third'));
   const third = await waitFor(`${rowsOf}.length === 3`, 10000);
-  const g3 = await api('PUT', '/api/connections/cn-0a0a0a0a0a02/grant', { to: [{ kind: 'everyone' }], except: [] });
+  const g3 = await overWhatStands((base) => api('PUT', '/api/connections/cn-0a0a0a0a0a02/grant', { to: [{ kind: 'everyone' }], except: [], base }));   // row B-708a
   const granted = await waitFor(`(((${ROW('Standin tool')}) || document.createElement('i')).querySelector('.connection-who-words') || {}).textContent === 'All agents'`, 10000);
   fs.appendFileSync(RECF, recLine({ at: Date.now(), connection: 'cn-0a0a0a0a0a01', conversation: CQ, verdict: 'requested' }));
   await evalJs(`(() => { app.ws._dispatch({ type: 'connection-record' }); return true; })()`);   // the hub's frame for a new line (no content), handed to the page's own dispatch
@@ -242,6 +245,30 @@ try {
     ok(unreadWho && noChoose, '⑥ r11052 THE MUST: the grants mirror\'s start gets no answer while a grant stands — the row says «Who may use it could not be read.» and draws no «Choose…» (no empty pick, no Save that replaces it)', { unreadWho, noChoose });
     ok(shown, '⑥ …and NO STATE IS STUCK: the next refresh asks the start again — the standing grant shows («All agents»)');
   } finally { failGrants = false; try { await cdp('Fetch.disable'); } catch { } sock.off('message', onPaused); }
+
+  // ⑥b A FORM LEFT OPEN WHILE ANOTHER DEVICE TAKES A RIGHT AWAY (row B-708a)
+  {
+    const mk = async (title) => { const r = await api('POST', '/api/tasks', { title }); return (r && r.j && (r.j.id || (r.j.task && r.j.task.id))) || ''; };
+    const [G1, G2, G3] = [await mk('Standin one'), await mk('Standin two'), await mk('Standin three')], grp = (id) => ({ kind: 'group', id }), CN = 'cn-0a0a0a0a0a01';
+    const held = async () => { const r = await api('GET', '/api/sync/grants'); return JSON.stringify((Object.values((r && r.j && r.j.data) || {}).filter((x) => x && x.door === 'connection' && x.resource === CN).flatMap((x) => (x.to || []).map((e) => e.id))).sort()); };
+    const seeded = await overWhatStands((base) => api('PUT', `/api/connections/${CN}/grant`, { to: [grp(G1), grp(G2)], except: [], base }));
+    await load(); await openDlg();
+    await press(`(${ROW('Standin gate')}).querySelector('.connection-who-choose')`, '«Choose…» on «Standin gate»');
+    const WHO = `document.querySelector('.connection-who-dialog')`, rowAt = (id) => `[...${WHO}.querySelectorAll('.pp-row')].find((r) => r.dataset.key === 'group:${id}')`;
+    const formed = await waitFor(`!!${WHO} && !!(${rowAt(G3)}) && (${rowAt(G2)}).getAttribute('aria-selected') === 'true'`, 10000);
+    await press(rowAt(G3), 'the picker\'s «Standin three»');
+    const took = await overWhatStands((base) => api('PUT', `/api/connections/${CN}/grant`, { to: [grp(G1)], except: [], base }));   // another device: «Standin two» goes
+    await press(`document.querySelector('.connection-who-save')`, '«Save» over the list the form had read');
+    const saidIt = await waitFor(`(() => { const s = document.querySelector('.connection-who-dialog .vw-ak-changed'); return !!s && !s.hidden && /nothing was saved/.test(s.textContent); })()`, 8000);
+    const look = `(() => { const d = ${WHO}; return d ? { chips: [...d.querySelectorAll('.pp-chip')].map((c) => c.dataset.key).sort(), now: ((d.querySelector('.vw-ak-nowline') || {}).textContent || '') } : null; })()`;
+    const V = await evalJs(look), after = await held();
+    ok(!!seeded && seeded.status === 200 && !!took && took.status === 200 && formed && saidIt && after === JSON.stringify([G1]), '⑥b row B-708a: a form left open while another device took a right away — its Save is NOT written: what was taken away stays taken, and the form says so', { seeded, took, formed, saidIt, after });
+    ok(!!V && JSON.stringify(V.chips) === JSON.stringify([`group:${G1}`, `group:${G3}`].sort()) && V.now === 'Now: Standin one', '⑥b …the form stands on what is there now, with the person\'s own tick kept and what stands said beside it', V);
+    await shot('u4f-4-changed-elsewhere');
+    await press(`document.querySelector('.connection-who-save')`, '«Save» again, over what the form shows');
+    const closed = await waitFor(`!${WHO}`, 8000), landed = await held();
+    ok(closed && landed === JSON.stringify([G1, G3].sort()), '⑥b …and the next Save is over that: the person\'s pick is in, the right taken away is not back', { closed, landed });
+  }
 
   // ⑦ THE SWITCH GOING OFF WHILE THE DIALOG IS OPEN — it redraws
   await load(); await openDlg();
