@@ -2,6 +2,64 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.458 — 2026-12-24
+
+### Added
+- A chat VibeSpace started on another machine that still runs there now has "Resume in Chat" on its card to go back into it, once that machine's agent is updated.
+- The Fork dialog now names the account it will run on; if that one is signed out or cannot serve, you can sign in or pick another there, and your text stays.
+- Where you pick a permission mode, VibeSpace now says if your extra arguments name another one; when you fork a terminal, a pop-up message says so too.
+- For you now says when a Task Group's shared folder does not reach a machine because of its Hub automation, and where to change that.
+
+### Changed
+- With Hub automation on "Ask me each time" or "Never" for a machine, a window may say "Not looked at" after a page reload; a click in it looks at once.
+
+### Fixed
+- Claude chats opened or resumed after this update: a message sent while another machine reconnects, or waiting when Claude ends by itself, is no longer lost.
+- Codex chats opened or resumed after this update: a message sent while another machine reconnects is no longer lost; it goes once, or Stop returns it to the box.
+- Text you had typed but not sent when a chat ended is in the input box again when you resume it in chat, on every device.
+- Chats: long source code or a log outside a code block, in an answer or another agent's message, no longer freezes the page; that part shows as plain text.
+- Claude chats: older history, the minimap and search no longer show some messages twice; on other machines, with an updated agent, only in the newest part.
+- View History of a Claude chat on VibeSpace's own machine no longer skips or repeats messages while that conversation goes on elsewhere.
+- For you: an old item in a long Claude chat on VibeSpace's own machine now opens at its message, not at the end; if it has none to show, that is said.
+- Paired machines: when a conversation's file is replaced there, a window already open on it is drawn again from the new file instead of mixing old and new.
+- Resuming a Claude conversation that is already open and running on another machine now goes to its window instead of opening a second one.
+- SSH machines: "Resume in Terminal" no longer runs a second program beside that conversation's chat still running there; you go back into it or end it first.
+- Other machines, once their agent is updated: a program that is stuck and reads no input no longer holds up every other conversation on that machine.
+- Your own click on another machine, such as opening a chat, mounting a folder or starting a browser, is no longer asked about or refused by its Hub automation.
+- Messages and notices waiting for a chat go along when a resume gives it a new id: they show above its message box, and its next turn takes them.
+- A chat resumed under a new id keeps the permission mode, model, effort, tools, name and star you gave it; a later resume no longer runs on the defaults.
+- A chat resumed under a new id stays in its agent groups: it still gets their messages and can post; if its id changed before this update, invite it again.
+- Outbox: when a resume gives a chat a new id, its agent still hears what you decide about its drafts and API calls, and its Outbox chip still counts them.
+- What you pick for a new conversation, its account included, is no longer lost when VibeSpace restarts moments later and the agent has ended by then.
+- A fork now runs on the account of the conversation it comes from, not your default; for one ended on another machine, only if an account was picked for it.
+- Account pools: while it is unclear which account a conversation bills, VibeSpace starts no turn there by itself and For you says so; your messages still go.
+- Account pools: the restart that moves a chat to another account no longer cuts off a turn that began while the restart was waiting.
+- Account pools: when a move to another account was not made, the chat now says whether the pool will try again or you need to end and resume the conversation.
+- Account pools: when a pool restarts a conversation by itself, it now goes to the account you pinned it to, if that one can serve; not on other machines.
+- Account pools: an account taken out on one device no longer comes back when you save the pool on another; if your changes clash, the dialog shows both.
+- Codex: an answer's details name the model it ran on, no longer another one you picked while it was still being written.
+- Channels: from this version on, if too many Lark or Slack messages came while VibeSpace was off, the older ones follow in the background; a line marks the gap.
+- Channels: after VibeSpace was off, agents reading Lark or Slack no longer get the oldest missed messages as the newest, and scrolling up no longer skips some.
+- Channels: a long Slack thread now loads whole instead of stopping after its first replies, and new ones in it arrive; a line says while some are still coming.
+- Channels: after you open a long Lark or Slack thread, its old replies no longer hide the conversation's own messages, whether newest or further up.
+- Channels: in Lark and Slack, messages you have read no longer come back as unread after a restart because you had opened a long thread.
+- Channels: replies to a Slack message itself sent while VibeSpace was off now reach the agents notified of that channel; waking one for them bills one turn.
+- Channels: a conversation notified through a Task Group it has left is woken again if it or All agents has access, for waiting messages too; this bills turns.
+- Channels: in Notify…, a conversation that its Task Group no longer covers is now marked as not woken, instead of being listed as if it were.
+- Channels: removing a Slack account no longer passes as complete while some of its data is still on disk; VibeSpace now says so.
+- Task Groups: while they cannot be read, an open group window now says when an edit was not saved; a tab you press opens once they are read again.
+- Storage: an agent's command that waits for your approval now has its card in the chat too, where it was asked, not only in the Outbox and For you.
+- Storage: a chat started with "Run in a git worktree" now has that worktree as its own folder, so Read access is enough to download into it.
+
+### Security
+- A stricter permission mode you pick for a chat from this version on holds at every start, even if your "Default extra args" set a looser one.
+- Codex chats opened or resumed after this update: a stricter permission mode picked during a turn now holds for all later turns, queued messages and goals too.
+- Codex chats: in a mode that writes only in its folder, a background job or a scheduled command now needs your OK before it is made.
+- Storage: in modes that ask before changes outside the chat's folder, a command that changes files there now asks you or is refused (not in temp or Downloads).
+- Approval cards for storage commands and for background jobs that use the vault now show the whole command, or say how much is cut and where to read it all.
+- Approval cards for an agent's API call now say when the text it would send is longer than shown, and let you open all of it: in the chat, Outbox and For you.
+- Where "Except" leaves out a Task Group, its stopped conversations that last ended on another machine are now left out at once, for automation keys and jobs.
+
 ## 2.369.457 — 2026-12-24
 
 ### Added
