@@ -3602,16 +3602,21 @@ console.log('\n§5b a steered notification opens no turn, so it spends no budget
     ok('§5b …and the notification keeps its own answer: steered ⇒ still free',
       L.deliver.settleRpcDelivery('cid-1', { ok: true, mode: 'steered' }) === 'free' && L.charged() === 1);
   }
-  {   // a STRANDED frame is dropped, never left to absorb a later message's answer
+  {   // AN ANSWER THAT COMES AFTER THE TIME (B-698b): with nothing younger out it is that frame's own, and its turn is counted
     const L = mkLadder();
     await L.deliver.deliverToConversation('cid-1', 'job', { kind: 'notification', spendReason: 'job-notification' });
-    // the wrapper died between our write and its reply; the suite winds the
-    // clock forward rather than sleeping through the settle window
-    ok('§5b a frame stranded past the settle window is dropped, not charged to the next message',
-      L.deliver.settleRpcDelivery('cid-1', { ok: true, mode: 'queued', now: Date.now() + 121 * 1000 }) === null && L.charged() === 0);
+    // the link to its machine was down for longer than the settle window; the suite winds the
+    // clock forward rather than sleeping through it. (It was dropped here, and its turn ran uncounted)
+    const past = { ok: true, now: Date.now() + 121 * 1000 }, waits = L.deliver.settleRpcDelivery('cid-1', { ...past, mode: 'queued' }), whileItWaits = L.charged();
+    L.deliver.noteQueueItems('cid-1', [{ id: 'q1' }]); L.deliver.noteTurnEnded('cid-1'); L.deliver.noteQueueItems('cid-1', []); L.deliver.noteTurnStarted('cid-1');
+    ok('§5b a late «queued»: its hold went back, so nothing is counted while it waits, and its turn is as it runs',
+      waits === 'queued' && whileItWaits === 0 && L.charged() === 1, JSON.stringify({ waits, whileItWaits, after: L.charged() }));
+    const verdict = async (mode) => { const M = mkLadder(); await M.deliver.deliverToConversation('cid-1', 'job', { kind: 'notification', spendReason: 'job-notification' }); return [M.deliver.settleRpcDelivery('cid-1', { ...past, mode }), M.charged()].join(' '); };
+    const asTurn = await verdict('turn'), asSteer = await verdict('steered');
+    ok('§5b …a late «turn» is counted at once, a late «steered» is free', asTurn === 'charged 1' && asSteer === 'free 0', JSON.stringify({ asTurn, asSteer }));
     const L2 = mkLadder();
     await L2.deliver.deliverToConversation('cid-1', 'job', { kind: 'notification', spendReason: 'job-notification' });
-    ok('§5b …CONTROL: the same answer INSIDE the window charges it (the drop is the age, not the answer)',
+    ok('§5b …CONTROL: the same answer INSIDE the window takes its unit at once (the wait is the age, not the answer)',
       L2.deliver.settleRpcDelivery('cid-1', { ok: true, mode: 'queued', now: Date.now() + 119 * 1000 }) === 'charged' && L2.charged() === 1);
   }
   // WIRING PIN: the settlement is reachable from the consumer that already
@@ -4724,7 +4729,11 @@ console.log('\n§5g B-0a33\'s remainders: an empty cap is said as itself; a lowe
     W.q.ageOut();
     ok('§5g (1) an UNBOUND frame aged out is COUNTED where the hub stopped waiting (its 7-day stamp counted in no window) — it may still run',
       before === 0 && W.counts().hour === 1 && W.q.goneFor('c1').length === 0, JSON.stringify({ before, after: W.counts().hour }));
-    const m = mutantModule('src/server/queued-wakes.js', [["      if (!live(e) || !e.reserved) continue;\n      // idempotent by its id", "      continue;\n      // idempotent by its id"]]);
+    const COUNTS = "      if (!live(e) || !(e.reserved || e.owes)) continue;\n      // idempotent by its id", m = mutantModule('src/server/queued-wakes.js', [[COUNTS, "      continue;\n      // idempotent by its id"]]);
+    // B-698b: a notice that nobody answered in time: its hold went back, so nothing was taken for it, and who pays is kept
+    const unansweredFor7Days = (qMod) => { const V = mkWorld({ 'spend.unattendedPerIdentityHour': 2 }, { qMod }), t = V.now(), e = V.q.noteWritten('c1', { owes: { reason: 'job-notification', identity: IDg }, text: 'n', kind: 'notification', holder: '4242', into: true }); V.q.unanswered(e.id); const written = V.counts().hour; V.setClock(t + 7 * DAY + SEC); V.q.ageOut(); return `${written}, then ${V.counts().hour}`; };
+    const mo = mutantModule('src/server/queued-wakes.js', [[COUNTS, COUNTS.replace('!(e.reserved || e.owes)', '!e.reserved')]]), u = unansweredFor7Days(QWm), uR = mo.err ? mo.err : unansweredFor7Days(mo.mod);
+    ok('§5g (1) …and so is one that nobody answered in time, for which nothing is taken as long as it waits; RED CONTROL: counted nowhere', mo.hits === 1 && u === '0, then 1' && uR === '0, then 0', JSON.stringify({ u, uR, hits: mo.hits }));
     ok('§5g (1) CONTROL: the count at the give-up removed from a copy (the patch hit)', !m.err && m.hits === 1, m.err || '');
     if (!m.err) {
       const Wm = mkWorld({ 'spend.unattendedPerIdentityHour': 2 }, { qMod: m.mod });

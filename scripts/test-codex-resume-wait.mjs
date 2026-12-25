@@ -484,13 +484,13 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
   };
   const kept = await roadOf(CD), cut = await roadOf(CDcut), ended = await roadOf(CD, { lands: false }), unheld = await roadOf(CD, { loading: false, loadsLater: true });
   ok(kept.written && kept.steered && kept.atWrite === 0 && kept.v === 'charged' && kept.note === 1 && kept.release === 0
-    && cut.written && cut.v === null && cut.note === 0 && cut.release === 1,
-    '⑨ (b) A FRAME THE LOAD HELD, THROUGH THE REAL RUNG: written while the resume loads (its hold handed to the settle queue), the load lands 300 s later and the answer «a turn» 10 s after — its entry counts the bound from the landing, so the turn is COUNTED (charged, nothing given back); RED (a copy without the landing note — the cure as first built, kept only while the load stands): the answer comes after the fact went, the entry is stranded and the hold GIVEN BACK — the turn uncounted', { kept, cut });
-  ok(ended.written && ended.v === null && ended.note === 0 && ended.release === 1 && unheld.written && unheld.v === null && unheld.release === 1 && unheld.note === 0,
-    '⑨ (b) A LOAD THAT ENDED (no landing: no turn will run) leaves the entry to the bound — its hold given back; a frame written with NO load standing is not kept by a later load', { ended, unheld });
-  const idle = await roadOf(CD, { streaming: false }), idleCut = await roadOf(CDcut, { streaming: false });
-  ok(idle.written && !idle.steered && idle.atWrite === 1 && idle.v === 'already-charged' && idle.note === 1 && idle.release === 0 && idleCut.v === null && idleCut.note === 1,
-    '⑨ (b) THE IDLE RUNG (no turn running — the road a frame written during a load takes): charged AT ITS WRITE, no hold; its entry is kept to the landing, so the answer settles ITS OWN entry («already charged»); RED (no landing note): the entry stranded, the answer meets an empty queue (a fresher frame\'s entry would take it)', { idle, idleCut });
+    && cut.written && cut.v === 'charged' && cut.note === 1 && cut.release === 1,
+    '⑨ (b) A FRAME THE LOAD HELD, THROUGH THE REAL RUNG: written while the resume loads (its hold handed to the settle queue), the load lands 300 s later and the answer «a turn» 10 s after — its entry counts the bound from the landing, so the turn is COUNTED (charged, nothing given back); RED (a copy without the landing note — the cure as first built, kept only while the load stands): the answer comes after the fact went, the entry is stranded and the hold GIVEN BACK before its turn is counted (a late answer\'s turn is: B-698b)', { kept, cut });
+  ok([ended, unheld].every((x) => x.written && x.release === 1 && x.v === 'charged' && x.note === 1),
+    '⑨ (b) A LOAD THAT ENDED (no landing: no turn will run) leaves the entry to the bound — its hold given back; a frame written with NO load standing is not kept by a later load; an answer that comes all the same counts its turn (B-698b)', { ended, unheld });
+  const idle = await roadOf(CD, { streaming: false });
+  ok(idle.written && !idle.steered && idle.atWrite === 1 && idle.v === 'already-charged' && idle.note === 1 && idle.release === 0,
+    '⑨ (b) THE IDLE RUNG (no turn running — the road a frame written during a load takes): charged AT ITS WRITE, no hold; its answer after the landing counts nothing more («already charged»)', { idle });
   // r13025 (3): THE EVENTS READER ITSELF — a stand-in session attached to the REAL codex-events reader (the delivery object as its lazy
   // ref), a frame written through the real rung 300 s before the landing; the wrapper's own «loaded» record, then its own answer
   // «a turn», both through the reader: the landing restarts the marked entry's clock and the answer charges it. RED: a copy of the
@@ -508,6 +508,17 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
     const REAL_NOW = Date.now; Date.now = () => REAL_NOW() - 300000;
     try { return await standIn(CDm, spec); } finally { Date.now = REAL_NOW; }
   };
+  // …and the ORDER that entry keeps: a second notice, written once the load is over and while the first one's turn runs, waits behind it
+  const orderOf = async (CDm) => {
+    const R = await writtenBefore(CDm, { dataDir: fs.mkdtempSync(path.join(TMP, 'order-')), active: new Map(), wid: 'w-two', cid: 'th-two', loading: true, streaming: false });
+    R.S._resumeLoad = null; R.L.noteLoadLanded(R.S); R.S._isStreaming = true;
+    const second = await R.L.deliverToConversation('th-two', 'a second notice', { kind: 'notification', spendReason: 'job-notification' });
+    const v = ['turn', 'steered'].map((mode) => String(R.L.settleRpcDelivery('th-two', { ok: true, mode }))).join();
+    return { atWrite: R.atWrite, steered: !!(second && second.steered), v, ...R.money };
+  };
+  const order = await orderOf(CD), orderCut = await orderOf(CDcut);
+  ok(order.atWrite === 1 && order.steered && order.v === 'already-charged,free' && order.note === 1 && orderCut.atWrite === 1 && orderCut.steered && orderCut.v === 'charged,null' && orderCut.note === 2,
+    '⑨ (b) …its entry is kept to the landing: so «a turn», the first one\'s answer, is not taken for the second one\'s, which went into that turn: one unit; RED (no landing note): the first is stranded, the second takes its answer, and one turn is counted twice', { order, orderCut });
   const eventsOf = async (CEm) => {
     const R = await writtenBefore(CD, { dataDir: fs.mkdtempSync(path.join(TMP, 'ev-')), active: new Map(), wid: 'w-ev', cid: 'th-ev', loading: true });
     const line = readerOf(CEm, R.L, R.S, 'w-ev');
@@ -517,8 +528,8 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
     return { steered: R.steered, landed, ...R.money };
   };
   const evReal = await eventsOf(require(path.join(REPO, CE_PATH))), evCut = await eventsOf(CEcut);
-  ok(evReal.steered && evReal.landed && evReal.note === 1 && evReal.release === 0 && evCut.landed && evCut.note === 0 && evCut.release === 1,
-    '⑨ r13025 (3): THROUGH THE EVENTS READER ITSELF — the wrapper\'s «loaded» record restarts the clock of the entry its load held (written 300 s before), and its answer «a turn», read by the same reader, CHARGES it; RED (the reader\'s landing call cut, in a copy): stranded, the hold given back', { evReal, evCut });
+  ok(evReal.steered && evReal.landed && evReal.note === 1 && evReal.release === 0 && evCut.landed && evCut.note === 1 && evCut.release === 1,
+    '⑨ r13025 (3): THROUGH THE EVENTS READER ITSELF — the wrapper\'s «loaded» record restarts the clock of the entry its load held (written 300 s before), and its answer «a turn», read by the same reader, CHARGES it; RED (the reader\'s landing call cut, in a copy): stranded, the hold given back before the turn is counted', { evReal, evCut });
   // r13025 (1): THE KEY — the landing finds the entries BY THE SESSION. A FORK carries its parent's id until after its «loaded» (the
   // thread's meta with its own id comes after that record), so a landing keyed by the id read there named the PARENT. The parent's
   // frame, written while the parent's own resume loads; the fork lands (through the reader); the parent lands 200 s later, the answer
@@ -540,8 +551,8 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
     return { forkLanded, parentStill, v, ...P.money };
   };
   const fkReal = await forkOf(CD), fkKeyed = await forkOf(CDkeyed);
-  ok(fkReal.forkLanded && fkReal.parentStill && fkReal.v === 'charged' && fkReal.note === 1 && fkReal.release === 0 && fkKeyed.forkLanded && fkKeyed.v === null && fkKeyed.release === 1,
-    '⑨ r13025 (1): A FORK LANDS WHILE ITS PARENT STILL LOADS — the landing finds entries by THE SESSION, so the parent\'s held frame keeps its mark until the PARENT lands, then is charged; RED (keyed by the id the landing session carries — a pending fork carries its parent\'s): the fork\'s landing takes the parent\'s mark and the hold is given back', { fkReal, fkKeyed });
+  ok(fkReal.forkLanded && fkReal.parentStill && fkReal.v === 'charged' && fkReal.note === 1 && fkReal.release === 0 && fkKeyed.forkLanded && fkKeyed.v === 'charged' && fkKeyed.release === 1,
+    '⑨ r13025 (1): A FORK LANDS WHILE ITS PARENT STILL LOADS — the landing finds entries by THE SESSION, so the parent\'s held frame keeps its mark until the PARENT lands, then is charged; RED (keyed by the id the landing session carries — a pending fork carries its parent\'s): the fork\'s landing takes the parent\'s mark and the hold is given back before the turn is counted', { fkReal, fkKeyed });
   ok(gateOf(CE_SRC.includes(LAND_CALL)) && verdictOf(CD_SRC.includes('    noteLoadLanded,   // r13019 / r13025:')) && !CD_SRC.includes('_noteFrameWrittenForTest'),
     '⑨ (b) the delivery object exports noteLoadLanded and NO hand export for a test (r13019 (2): the legs write through the real rung); the reader\'s landing line is the one its RED cuts');
   // r13019 (1): THE WRAPPER DIES IN THE MIDDLE OF A LOAD with no record — the REAL teardown (session-stdout's pty exit) clears the fact,
@@ -577,7 +588,7 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
   const SSnone = MK.load('src/server/session-stdout.js', anchored(anchored(SS_SRC, GONE, '', 'the teardown\'s give-back cut', { count: 2 }), CLEAR, '', 'and its clear cut', { count: 2 }), 'no-gone-no-clear');
   const real = await deathOf(require(path.join(REPO, 'src/server/session-stdout.js'))), noGone = await deathOf(SSnoGone), forGood = await deathOf(SSnone, CDfact);
   ok(real.steered && real.cleared === true && real.still === false && real.atOnce === 1 && real.v === null && real.release === 1 && real.note === 0
-    && noGone.atOnce === 0 && noGone.release === 1 && noGone.v === null
+    && noGone.atOnce === 0 && noGone.release === 1 && noGone.v === 'charged'
     && forGood.atOnce === 0 && forGood.release === 0 && forGood.v === 'charged',
     '⑨ r13019 (1) / r13238 (2): THE WRAPPER DIES MID-LOAD with no record — the frame written through the real rung while it loaded; the REAL teardown gives its hold back AT ONCE (its end note), once; RED (that note cut, in a copy): given back only later, at the bound, by the backstops (the fact cleared, the session gone from the live ones); RED (the note, the clear and the live-session read all cut): never given back', { real, noGone, forGood });
   // r13238 (1): A HOLD OUTLIVES ITS ENTRY — the REAL spend guard behind the real rung: the hourly ceiling at N-1, a frame written on the

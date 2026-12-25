@@ -1529,6 +1529,7 @@ function handleNotification(method, params) {
     // replays the buffer, and the last queue_changed may have scrolled out of
     // it during a long turn. Cheap (no RPC) and self-correcting.
     if (meta.queue?.length) publishQueue(programRows, { force: true });
+    readAtLast();
     scheduleMeta();
     return;
   }
@@ -2346,7 +2347,7 @@ function heldBack(exit = false) {
   if (exit && asked && !(begun && completedTurns.has(begun))) {
     const { q, known } = asked, cid = asString(q?.clientUserMessageId);
     if (known ? known.kind !== 'peer' : !AGENT_ROW_CID.test(cid)) heldRows.splice(out.length, 0, { id: asString(q?.id), msgId: known?.msgId || cid, ts: known?.ts || null, text: queuedFullText(q?.input), attachments: attachmentDescriptors(q?.input), ...(begun ? { started: true } : {}) });
-    else if (known?.text && !begun) emitTaskEvent('peer_message_result', { ok: false, reason: 'the agent ended while a Stop took it back', text: known.text, fromName: known.from || null, kind: known.via || null });
+    else if (known?.text && !begun) emitTaskEvent('peer_message_result', { ok: false, reason: 'the agent ended while a Stop took it back', text: known.text, fromName: known.from || null, kind: known.via || null, maybe: true });   // B-698b: nobody said that it is out, so the next process may run it
   }
   const all = heldRows.splice(0), back = (r) => !r.begins || (exit && (r.into || askedOnly(r))), rows = all.filter(back), own = rows.filter((r) => !r.from && !r.peer), others = rows.filter((r) => r.from), peers = rows.filter((r) => r.peer), listed = rows.filter((r) => r.frame && r.id);
   heldRows.push(...all.filter((r) => !back(r)));   // its start went out: the interrupt is for its turn
@@ -2695,6 +2696,9 @@ const AGENT_ROW_CID = /^(peer|notif|jump)-\d+-\d+$/;
 /** What a listed row IS: as its note says. An agent's row with no note is 'system': never the person's (no edit, no steer), and not 'peer'
  *  either — the hub binds a frame it waits for to a 'peer' row (src/server/queued-wakes.js bindNew), and this one is not a frame of ours. */
 const rowKind = (known, cid) => (known ? known.kind : AGENT_ROW_CID.test(cid) ? 'system' : 'user');
+/** What is known of a row that is taken out unrun. Another conversation's message, or a notice, that an EARLIER process put into the program's queue is not
+ *  in `queueMeta`, and its words went nowhere (B-698b): the row itself has them, and the hub knows by them whose they are */
+const knownRow = (q) => { const cid = asString(q?.clientUserMessageId); return queueMeta.get(cid) || (AGENT_ROW_CID.test(cid) ? { kind: 'peer', msgId: '', from: null, text: headOff(queuedFullText(q?.input)) } : null); }, headOff = (text) => (JK && typeof JK.jumpHeadOff === 'function' ? JK.jumpHeadOff(text) : text);   // (a jump's head line is ours)
 
 /** <=120 chars of what this queued submission will actually send. */
 function queuePreview(input) {
@@ -2944,7 +2948,7 @@ function publishQueue(items, { force = false, fresh = false } = {}) {
   // told were removed.
   if (queueSweepActive) return;
   programRows = items; items = [...items, ...listedRows()];   // B-b79a: what waits with us stands behind what the program has
-  const fp = JSON.stringify(items.map((it) => [it.id, it.msgId, it.kind]));
+  const fp = JSON.stringify([fresh || Number.isFinite(meta.queueReadAt), items.map((it) => [it.id, it.msgId, it.kind])]);   // B-698b: the first list that was READ is said also where it is the empty one this process began with
   // THE ONE END RECORD (主开发 2026-11-17 14:51Z): the sidecar's queue starts as an EMPTY list before any read — `queueReadAt` (when a
   // FRESH, complete thread/queue/list answered; an unchanged answer too — piece 4's reader's name) says the list was really read, so a
   // record never «states» a zero it merely began with. Written with the next sidecar write; the first one schedules it
@@ -2958,7 +2962,7 @@ function publishQueue(items, { force = false, fresh = false } = {}) {
   // it will ever see (a publication with no `verbs` = a pre-verb-table build).
   // `fresh` (lane queued-is-not-woke round 4): THIS listing is a real thread/queue/list read, made now — the hub may date it
   // after the turn start it saw; a re-statement of the cached list (the turn-start republish, a resync) is no such evidence
-  emitTaskEvent('queue_changed', { items, turn_id: meta.activeTurnId || null, verbs: QUEUE_VERBS_SERVED, mode_from: MODE_FROM, ...(fresh ? { fresh: true } : {}) });
+  emitTaskEvent('queue_changed', { items, turn_id: meta.activeTurnId || null, verbs: QUEUE_VERBS_SERVED, mode_from: MODE_FROM, ...(fresh ? { fresh: true } : {}), ...(Number.isFinite(meta.queueReadAt) ? { read: true } : {}) });   // `read` (B-698b): this process has read that queue, now or before; it did not merely begin with an empty list
   for (const r of heldRows) if (r.msgId) emitTaskEvent('queued_input', { msg_id: r.msgId, turn_id: null });   // B-437e unit 3b: they wait too, for a take-back
 }
 
@@ -2987,12 +2991,15 @@ function publishQueue(items, { force = false, fresh = false } = {}) {
  *  user acts on the row — `queue-op` re-lists first and answers 'gone', which
  *  REMOVES it. Trading that residual staleness for an RPC on the attach path
  *  would put a wedged app-server between the user and their own history. */
+/** B-698b: the first read failed, and nothing else asks again: the hub waits for one, for what the process before this one left in that queue */
+const readAtLast = () => { if (!Number.isFinite(meta.queueReadAt) && !listRefused) refreshQueue(); };
 function resyncQueue() {
   // The Stop sweep owns the publish while it runs (a re-statement mid-sweep
   // lists items the user has already been told were removed). Owe it instead.
   if (sweepOwns()) { queueResyncOwed = true; log('queue resync deferred: a Stop sweep owns the publish'); return; }
   queueResyncOwed = false;
   publishQueue(programRows, { force: true });
+  readAtLast();
   log(`queue resync: re-stated ${(meta.queue || []).length} queued item(s)`);
 }
 
@@ -3302,7 +3309,7 @@ async function _clearQueueForStop() {
       const q = data[i];
       const id = asString(q?.id);
       const cid = asString(q?.clientUserMessageId);
-      const known = (q === gone ? left.known : queueMeta.get(cid)) || null;
+      const known = (q === gone ? left.known : knownRow(q)) || null;
       // OUT OF BUDGET: report everything still queued (it WILL run) and let the
       // interrupt go out NOW. A Stop that waits on a dead app-server is a dead
       // button — the one failure mode this control may never have.
@@ -4031,7 +4038,7 @@ async function handleQueueOp(msg) {
     const item = data.find((q) => asString(q?.id) === id);
     // Gone = it already ran; say so instead of reporting a fake success.
     if (!item) { emitTaskEvent('queue_op_result', { op, id, ok: false, reason: 'gone' }); await refreshQueue(); return; }
-    const known = queueMeta.get(asString(item.clientUserMessageId)) || null;
+    const known = knownRow(item);
     try {
       // The SAME verdict the Stop sweep reads: {deleted:false} = the item was
       // drained between the list above and this call ⇒ it RAN. Reporting a

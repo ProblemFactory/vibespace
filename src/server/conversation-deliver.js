@@ -3319,8 +3319,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   try { if (typeof keepSpendHolds === 'function') keepSpendHolds(owedHolds); } catch { log('[deliver] the spend guard\'s hold keeper could not be named — a hold a load keeps past the guard\'s 3 minutes can lapse'); }
   /** B-6b6b: A NOTICE THAT IS TO GO INTO THE RUNNING TURN HAS NO ENTRY IN THE LEDGER (`notice`: what one needs, its words among it) UNTIL ITS WRAPPER SAYS THAT IT WAITS. From there on it is a
    *  frame like any other that waits: its hold becomes the reservation, and where its process ends its words come back. So it is where nobody can say what became of it: no answer in time
-   *  (its hold was given back), its process gone → the entry's id */
-  function waitsAfterAll(cid, e, charged = null) { const n = e.notice; e.notice = null; return queued.noteWritten(cid, { ...n, charged, into: true }).id; }
+   *  (its hold went back, or lapses), its process gone → the entry's id */
+  function waitsAfterAll(cid, e, charged = null) { const n = e.notice; e.notice = null; return queued.noteWritten(cid, { ...n, charged, owes: charged ? null : e.withheld, into: true }).id; }   // `owes` (B-698b): its hold is no more, who pays for it is kept
   /** …and one that a conversation's load held never ran: no turn is asked for before the load is over (its hold goes back, its words ride the next turn, unmarked) */
   function neverRan(cid, e) { giveBack(e); const own = e.notice; e.notice = null; if (own) backAsItWas(cid, own); }
   const backAsItWas = (cid, e, maybe = false) => heldBackStash(cid)(null, { text: e.text, frame: e.text, kind: e.kind, fromName: e.fromName, over: e.over, maybe });
@@ -3361,6 +3361,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  Its place is found by its words, not at the head of the line: a Stop gives
    *  one back while an earlier one is out and not answered yet. One that has no
    *  place here any more takes none.
+   *  AN ANSWER THAT COMES AFTER THE TIME (B-698b; the link to its machine was
+   *  down): with nothing younger out it is the oldest one's. Its hold went back,
+   *  who pays is known still: «turn» is counted now, one that waits as it runs.
    *
    *  Called from src/server/stdout/codex-events.js, which already consumes this
    *  record — PROPERTY ACCESS on the lazy ref, never a call (the mk() Proxy
@@ -3376,10 +3379,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (own !== null) [e] = q.splice(own, 1);   // (however late: a start is waited for as long as this line waits)
     else while (q.length) { const c = q.shift(); if (liveEntry(c, now)) { e = c; break; } if (!c.qid) giveBack(c); late.push(c); }
     if (!q.length) unsettled.delete(cid);
-    for (const c of late) if (c.qid || e || mode === 'queued') noAnswer(cid, c);   // (a late «steered» or «turn» with nothing else out is the notice's own)
+    const past = !e && late.length > 0;
+    if (past) { e = late.shift(); if (e.withheld) e.withheld = { ...e.withheld, hold: null }; }
+    for (const c of late) noAnswer(cid, c);
     if (!e) return null;
     if (e.qid) { const v = queued.answer(e.qid, { ok, mode, did }); return v === 'carried' ? 'charged' : v === 'queued' ? 'queued' : v === 'back' ? 'undelivered' : null; }
-    if (e.notice && ok !== false && mode === 'queued') { queued.answer(waitsAfterAll(cid, e, e.withheld), { ok, mode }); return e.withheld ? 'charged' : 'already-charged'; }
+    if (e.notice && ok !== false && mode === 'queued') { queued.answer(waitsAfterAll(cid, e, past ? null : e.withheld), { ok, mode }); return past ? 'queued' : e.withheld ? 'charged' : 'already-charged'; }
     if (!e.withheld) return 'already-charged';
     if ((ok === false ? maybe : mode !== 'steered') && noteSpend) {
       // it did NOT steer: the notification became its own turn after all — or may have (`maybe`: the program never answered): not known is counted
@@ -4014,7 +4019,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     settleRpcDelivery,   // the wrapper's own peer_message_result settles a predicted-free steer
     // lane queued-is-not-woke (law 1): the wrapper's queue and turn edges, and a queued frame handed back — read off its records
     // fresh: the wrapper's own dated listing (round 4) — the only queue listing that can prove a frame did not run
-    noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh), keeps: !!(opts && opts.keeps) }); }, noteTurnStarted: (cid) => { checkHolder(cid); queued.noteTurnStarted(cid); clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
+    noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh), read: !!(opts && opts.read), keeps: !!(opts && opts.keeps), stash: heldBackStash(cid) }); }, noteTurnStarted: (cid) => { checkHolder(cid); queued.noteTurnStarted(cid); clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
     onTurnStarted: (fn) => { turnStartListeners.add(fn); return () => turnStartListeners.delete(fn); }, noteConversationEnded: (cid, why) => { lateStarts.delete(cid); return queued.dropConversation(cid, why); }, onQueuedDropped: (fn) => queued.onDropped(fn), noteTurnEnded: (cid) => queued.noteTurnEnded(cid),
     noteHandedBack: (cid, text, reason, maybe, first) => queued.noteHandedBack(cid, text, reason, heldBackStash(cid), maybe, first) || noticeCame(cid, text, maybe), onCarried: (fn) => queued.onCarried(fn), onHandedBack: (fn) => queued.onHandedBack(fn),
     // B-0ec4: a frame its sender takes back (queued-wakes takeBack), what the wrapper answered to a queue edit, and the parked wakes of a message taken back

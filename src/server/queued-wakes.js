@@ -35,9 +35,12 @@
  * A NOTICE OF VIBESPACE'S OWN THAT WAS TO GO INTO THE RUNNING TURN AND WAITS
  * AFTER ALL (B-6b6b; codex: a narrower mode was picked since, its steer was
  * refused) has its entry from that answer on (`into`): it may still go into a
- * turn that runs, so it is carried as soon as it has left the queue. One that
- * stands in its PROGRAM's own queue is owed nothing here (`keptThere`): its
- * words stay, for a clear or a Stop, as long as that queue lists it (`there`).
+ * turn that runs, so it is carried as soon as it has left the queue.
+ *
+ * A FRAME THAT STANDS IN ITS PROGRAM's OWN QUEUE (B-698b; codex) outlives its
+ * wrapper: that queue is the thread's, and the next process runs it. So its
+ * entry waits on as well (`inThread`, `goesOn`), its unit reserved, and the next
+ * process's first real list says which it was: still there, or it ran.
  *
  * Persisted (msg-queued.json, through the store writer — the frame's words with
  * it: a frame whose wrapper is gone is handed back BY THE HUB to the next-turn
@@ -52,7 +55,7 @@ const FILE = 'msg-queued.json';
 const STORE_NAME = 'msg-queued.write';
 const PER_CONVERSATION_MAX = 50;   // a bound on a money record refuses at the send (by name) — it never forgets
 const MAX_ENTRIES = 500;
-const STATES = Object.freeze(['pending', 'queued', 'restashed', 'there']);
+const STATES = Object.freeze(['pending', 'queued', 'restashed']);
 const REF = 'queued-wake:';   // the stash ref a hand-back carries: its drain names the frame
 const RESTASHED_MAX_AGE_MS = 7 * 24 * 3600 * 1000;   // a handed-back entry whose words never drained leaves by age (round 3)
 const REPEAT_HEAD = '(This may repeat an earlier message.)\n';   // round 3: a marked repeat beats a loss — never an unmarked second copy (round 4: short, true on every road)
@@ -220,7 +223,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     // no window, so one the ledger already let go is taken again now (under its id); then ENDED there, so a run the record
     // sees later moves it to that run
     for (const e of old) {
-      if (!live(e) || !e.reserved) continue;
+      if (!live(e) || !(e.reserved || e.owes)) continue;
       // idempotent by its id while the stamp stands; the note's own prune lets a 7-day stamp go first — then it is taken again now
       try { if (noteSpend) noteSpend({ reason: e.reason || 'peer-message', identity: e.identity || null, hold: null, reservation: e.id }); } catch (err) { log('[queued] counting an aged-out frame failed:', err.message); }
       endUnit(e);
@@ -236,7 +239,8 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
    *  and cannot tell whether it ran: the unit stays counted — never returned — in the hour the hub stopped waiting, and no
    *  longer holds the hour of every later authorize (a frame that can no longer run there is no turn that may run now). */
   function endUnit(e) {
-    if (!e.reserved || !noteSpend) return;
+    if (!(e.reserved || e.owes) || !noteSpend) return;
+    if (e.owes) { try { noteSpend({ reason: e.reason || 'peer-message', identity: e.identity || null, hold: null, reservation: e.id }); } catch (err) { log('[queued] counting a frame answered too late failed:', err.message); } }   // B-698b: it was never taken; it may have run, so it is taken now
     try { noteSpend({ reason: e.reason || 'peer-message', identity: e.identity || null, hold: null, reservation: e.id, ended: true }); } catch (err) { log('[queued] settling the reservation failed:', err.message); }
   }
   /** B-0a33 round 1: A WAITING STAMP NOBODY HOLDS IS LET GO, AND SAID TRULY. The guard's waiting reservations are this ladder's
@@ -265,10 +269,10 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     if (!e || !Array.isArray(e.bind) || !e.bind.length) return;   // no queue item known: nothing to watch (said in its own log line)
     const m = mirrorOf(e.cid);
     const listed = !!m.ids && m.ids.has(e.bind[0]) && (!e.holder || !m.idsBy || m.idsBy === e.holder);
-    const g = { id: e.id, cid: e.cid, bind: [e.bind[0]], holder: e.holder || null, reason: e.reason || null, identity: e.identity || null, at: now(), why: String(why || '').slice(0, 120), digest: e.digest, text: stashed ? null : e.text, fromName: e.fromName || null, kind: e.kind, over: e.over, stashed: !!stashed, seenSeq: listed ? m.idsSeq : 0, pulledAt: 0 };
+    const g = { id: e.id, cid: e.cid, bind: [e.bind[0]], holder: (!e.inThread && e.holder) || null, reason: e.reason || null, identity: e.identity || null, at: now(), why: String(why || '').slice(0, 120), digest: e.digest, text: stashed ? null : e.text, fromName: e.fromName || null, kind: e.kind, over: e.over, stashed: !!stashed, seenSeq: listed ? m.idsSeq : 0, pulledAt: 0 };
     gone = [...gone.filter((x) => x.id !== e.id), g].slice(-MAX_ENTRIES);
     // its process's queue lists it right now: it still waits there — taken back out at once (it does not run)
-    if (listed) { g.pulledAt = now(); if (pullSafely(e.cid, g.bind[0], g.holder) === true) log(`[queued] ${e.cid}: ${e.id}, given up (${g.why}), still waits in its agent's queue — asked back out, it does not run`); }
+    if (listed) { g.pulledAt = now(); g.askedOf = m.idsBy; if (pullSafely(e.cid, g.bind[0], g.holder) === true) log(`[queued] ${e.cid}: ${e.id}, given up (${g.why}), still waits in its agent's queue — asked back out, it does not run`); }
   }
   // → true (asked) | 'no-remove' (its process is here and serves no «remove» — an older agent) | false (not asked now)
   const pullSafely = (cid, item, holder) => { if (typeof pull !== 'function' || !item) return false; try { const r = pull(cid, item, holder || null); return r === true ? true : r === 'no-remove' ? 'no-remove' : false; } catch (err) { log('[queued] taking a frame back out failed:', err.message); return false; } };
@@ -285,7 +289,8 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       if (m.ids.has(g.bind[0])) {
         // STILL WAITING where the hub gave up on it: it does not run — taken back out (its words come back: noteHandedBack)
         if (g.seenSeq !== m.idsSeq) { g.seenSeq = m.idsSeq; changed = true; }
-        if (!g.pulledAt || t - g.pulledAt >= PULL_RETRY_MS) { g.pulledAt = t; changed = true; if (pullSafely(cid, g.bind[0], g.holder) === true) log(`[queued] ${cid}: ${g.id}, given up (${g.why}), still waits in its agent's queue — asked back out, it does not run`); }
+        if (!g.pulledAt || t - g.pulledAt >= PULL_RETRY_MS || g.askedOf !== m.idsBy) { g.pulledAt = t; g.askedOf = m.idsBy; changed = true;   // B-698b: …at once, where another process lists it now: the ask went to the one that ended
+          if (pullSafely(cid, g.bind[0], g.holder) === true) log(`[queued] ${cid}: ${g.id}, given up (${g.why}), still waits in its agent's queue — asked back out, it does not run`); }
       } else if (g.seenSeq && m.startSeq > g.seenSeq && m.idsSeq > m.startSeq) {
         // it LEFT that queue after a turn started there: it ran — counted where it ran (its unit's instant moves to the run)
         gone = gone.filter((x) => x !== g); changed = true;
@@ -345,7 +350,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   const tellTake = (e, r) => { const w = takeWaiters.get(e.id); if (!w) return; takeWaiters.delete(e.id); for (const fn of w) fn(r); };
   const takeAsked = (e) => !!(e.taken && !e.taken.done);
   const askedBefore = (e) => takeAsked(e) && e.taken.boot !== boot;   // asked by the process before this one: its answer may have come while nobody listened
-  let unheard = [];   // [{cid, digest}] — settled with no hand-back seen (this process only)
+  let unheard = [];   // [{cid, digest}] — settled (or handed out as a repeat) with no hand-back seen (this process only)
   /** the ask did not hold (its turn started first, no «remove» here, not on disk): the entry goes on as if nobody had asked */
   const untake = (e, no) => { if (!takeAsked(e)) return; delete e.taken; persist(); tellTake(e, { no }); };
   /** its item asked back out of its agent's queue, the ask's own facts kept with it → pullSafely's answer */
@@ -403,6 +408,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       if (e.state === 'restashed') { takeFromStash(e); return answer || { no: 'not-now' }; }
       const asked = askBack(e);
       if (answer) return answer;   // answered inside the ask
+      if (asked !== true && e.unlisted && !e.holder) { e.taken.askedAt = 0; return { unknown: true }; }   // B-698b: no process has it now; the next one is asked at its first list (askAgain)
       if (asked !== true) return no(asked === 'no-remove' ? 'no-remove' : 'not-now');
     } else askAgain(e, mirrorOf(cid));   // asked already: its sender asks again
     if (answer) return answer;
@@ -434,19 +440,14 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       else if (e.state === 'restashed') takeFromStash(e);
     }
   }
-  // the reservation is CONVERTED in the guard (round 3: marked, on disk at once — a later return of this id returns nothing)
-  // hold: none — a carry converts the RESERVATION (its hold became the stamp at the write)
-  // a STASH DRAIN rides somebody else's turn: it converts a stamp still there and never adds one; a LIVE carry (an unattended
-  // turn ran it) whose stamp is gone (aged out, the file lost) is stamped now — counted in the window it runs in (round 4)
-  function converts(e, how = null) {
-    if (noteSpend && (e.reserved || how !== 'stash')) { try { noteSpend({ reason: e.reason || 'peer-message', identity: e.identity || null, hold: null, reservation: e.id, carried: true, drain: how === 'stash' }); } catch (err) { log('[queued] the conversion mark failed (the unit stays counted):', err.message); } }
-    e.reserved = false;
-  }
-  /** it stays where it is and runs there (`keptThere`): counted now, no process's end hands it back; it goes once that queue lists it no more */
-  function staysThere(e) { converts(e); e.state = 'there'; persist(); }
   function carry(e, how) {
     if (takeAsked(e)) tellTake(e, { no: 'started' });   // B-0ec4: its turn won — it is read
-    converts(e, how);
+    // the reservation is CONVERTED in the guard (round 3: marked, on disk at once — a later return of this id returns nothing)
+    // hold: none — a carry converts the RESERVATION (its hold became the stamp at the write)
+    // a STASH DRAIN rides somebody else's turn: it converts a stamp still there and never adds one; a LIVE carry (an unattended
+    // turn ran it) whose stamp is gone (aged out, the file lost) is stamped now — counted in the window it runs in (round 4)
+    if (noteSpend && (e.reserved || how !== 'stash')) { try { noteSpend({ reason: e.reason || 'peer-message', identity: e.identity || null, hold: null, reservation: e.id, carried: true, drain: how === 'stash' }); } catch (err) { log('[queued] the conversion mark failed (the unit stays counted):', err.message); } }
+    e.reserved = false;
     remove(e); persist();   // the unit was taken at the write (the reservation) — a carry charges nothing more
     // r13973 J6 / r13983 N1 / r14000 P1: the card rides EVERY carry but the two roads that must not draw it — a stash drain (its road draws
     // the words' card itself: src/agent-routes.js drainStashUnderCap) and a carry the guard knew of after a hub restart (the sent record
@@ -483,12 +484,13 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   /** THE HUB CANNOT TELL whether the frame ran (a restart with no queue seen and no process to ask): unknown counts as
    *  OWED — the reservation stays (it ages out of the windows), and the words ride the next turn ONCE, marked as a
    *  possible repeat. Carried (read) when that stash entry drains. */
-  function unknownBack(e, reason, stash) {
+  function unknownBack(e, reason, stash, { came = false } = {}) {   // `came`: its words are back from its wrapper, and stand in no queue
     if (ranPerGuard(e)) { carry(e, 'converted'); return; }
     if (takeAsked(e)) { settleTaken(e, { maybe: true }); giveUp(e, reason, { stashed: true }); persist(); return; }   // B-0ec4: no repeat of words its sender took back; seen in that queue again ⇒ asked back out, nothing stashed
     endUnit(e);   // B-0a33: it may have run, it will not run there now — counted in this hour, no longer in every later one
     let stashed = false;
     try { if (typeof stash === 'function' && e.text) { stash(publicOf(e), { text: REPEAT_HEAD + e.text, frame: e.text, maybe: true, fromName: e.fromName, kind: e.kind, over: e.over, ref: REF + e.id }); stashed = true; } } catch (err) { log('[queued] the hand-back stash failed:', err.message); }
+    if (stashed && !came && !e.bind.length) unheard = [...unheard, { cid: e.cid, digest: e.digest }].slice(-MAX_ENTRIES);   // B-698b: it may stand in its thread's queue all the same, unknown to us: its words, should they come out of there, wait already
     if (e.mark) { e.state = 'restashed'; e.repeat = true; e.backAt = now(); e.backWhy = String(reason || '').slice(0, 200); }
     else { e.reserved = false; remove(e); }   // nothing to mark: the unit stays in the guard (counted), the words ride the stash
     giveUp(e, reason, { stashed });   // B-0a33 (1): «gone» may be wrong — watched in its process's queue (after the entry left the live set)
@@ -509,11 +511,11 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   /** A peer frame was just written to a wrapper whose conversation is in a turn. `charged` = the ladder's authorization
    *  ({reason, identity, hold, session}) — it becomes the RESERVATION here (its hold converted into a stamp named by this
    *  entry's id). `mark` = what a group wake must move when it is carried ({gid, upTo}) or null. */
-  function noteWritten(cid, { charged = null, text = '', kind = 'peer', fromName = null, mark = null, since = null, peerName = null, holder = null, waitKey = null, card = null, jump = null, into = false, idsAtWrite = undefined, digest = null, wasFrom = null, over = null, parts = null } = {}) {   // `into` and what follows it: a notice's (above): the queue as it stood when it was written, and the sentence of a clear since then
-    const m = mirrorOf(cid);
+  function noteWritten(cid, { charged = null, text = '', kind = 'peer', fromName = null, mark = null, since = null, peerName = null, holder = null, waitKey = null, card = null, jump = null, into = false, idsAtWrite = undefined, digest = null, wasFrom = null, over = null, parts = null, owes = null } = {}) {   // `owes` (B-698b): who pays, where no unit is taken yet: nobody answered in time, and its hold went back. Its turn is counted as it runs, and so is an end that nobody can judge. `into` and what follows it: a notice's (above): the queue as it stood when it was written, and the sentence of a clear since then
+    const m = mirrorOf(cid), pays = charged || owes;
     const e = {
       id: `qw-${boot}-${++seq}`, cid, at: now(), kind, text: String(text || ''), fromName: fromName || null, digest: digest || digestOf(text), state: 'pending', reserved: false,
-      reason: charged && charged.reason ? charged.reason : null, identity: charged && charged.identity ? { key: charged.identity.key, name: charged.identity.name || charged.identity.key } : null,
+      reason: pays && pays.reason ? pays.reason : null, identity: pays && pays.identity ? { key: pays.identity.key, name: pays.identity.name || pays.identity.key } : null, ...(pays && !charged ? { owes: true } : {}),
       mark: mark && mark.gid ? { gid: mark.gid, upTo: Number(mark.upTo) } : null, since: Number.isFinite(since) ? since : null, peerName, holder: holder || null,
       idsAtWrite: idsAtWrite !== undefined ? idsAtWrite : idsNow(cid), bind: [], startsAt: m.starts, endsAt: m.ends, ...(into ? { into: true } : {}), ...(wasFrom ? { wasFrom } : {}), ...(over ? { over } : {}), ...(parts ? { parts } : {}),
       waitKey: waitKey || null,   // (r2, S3) the conversation it waits behind — the old-agent line names it even while the ledger cannot be read
@@ -542,7 +544,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       e.state = 'queued'; e.startsAt = m.starts; e.endsAt = m.ends;
       bindNew(e.cid);
       persist();
-      if (keptThere(e)) staysThere(e);
+      marksThread(e);
       return 'queued';
     }
     carry(e, mode || 'turn');   // 'turn' (or a mode this module does not know): a turn took it now — the reservation is its unit
@@ -576,40 +578,51 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       taken.add(e.bind[0]);
     }
   }
-  /** B-6b6b: a notice whose item stands in its PROGRAM's own queue (`keeps`: codex; a row that states no `waits`): that queue is the thread's and goes on with it, in this process or the next. So it runs there, and what
-   *  the hub handed back as this process ends would be a second one */
-  const keptThere = (e) => { const m = mirrorOf(e.cid); return !!(e.into && m.keeps && m.ids && e.bind.length) && e.bind.every((id) => m.ids.has(id) && (m.meta.get(id) || {}).waits === undefined); };
-  function sweep(cid) {
+  /** B-698b: its item stands in its PROGRAM's own queue (`keeps`: codex; a row that states no `waits`): that queue is the thread's and goes on with it, in this process or the next */
+  const marksThread = (e) => { const m = mirrorOf(e.cid); if (!e.inThread && m.keeps && m.ids && e.bind.length && e.bind.every((id) => m.ids.has(id) && (m.meta.get(id) || {}).waits === undefined)) { e.inThread = true; persist(); } };
+  /** …and as its process ends, or another one has it: nothing is handed back, or it would come twice, the second time uncounted. `next`: the process that has it now (none: null) */
+  function goesOn(e, next = null) {
+    if (!e.inThread) return false;
+    e.holder = next; e.unlisted = true;   // `unlisted`: no list of that process has been read yet
+    if (takeAsked(e)) { e.taken.askedAt = 0; e.taken.cut = true; }   // (its sender wants it back: that process is asked at its first list; `cut`: the one before was asked, and ended)
+    persist();
+    return true;
+  }
+  function sweep(cid, stash = null) {
     const m = mirrorOf(cid);
     let carriedFallback = false;
     for (const e of entries.slice()) {
       if (e.cid !== cid) continue;
       if (e.state === 'restashed') continue;   // carried when the stash entry holding its words is drained (noteStashDrained)
-      if (e.state === 'there') { if (m.ids && !e.bind.some((id) => m.ids.has(id))) { remove(e); persist(); } continue; }   // it began there, or its words have come back already
       if (e.state !== 'queued') continue;
-      if (keptThere(e)) { staysThere(e); continue; }
+      marksThread(e);
+      if (e.unlisted && !(m.fresh && m.wasRead)) continue;   // what its new process says before it has read that queue is no word about it
       if (e.bind.length) {
-        const gone = !!m.ids && e.bind.every((id) => !m.ids.has(id));
+        const gone = !!m.ids && e.bind.every((id) => !m.ids.has(id)), ran = gone && !!e.unlisted;   // (out of there while nobody of ours looked on: it began)
+        if (e.unlisted) { delete e.unlisted; persist(); }
+        // …unless its end cut off our own ask to take it out of there: then nobody knows which it was
+        if (ran && takeAsked(e) && e.taken.cut) { settleTaken(e, { maybe: true }); continue; }
+        if (ran && e.pulled && e.pulled.asked) { unknownBack(e, 'its process ended as it was asked back', stash); continue; }
         // B-0ec4: asked back before this process started. Still listed ⇒ asked once more (the ask may be lost). Gone, with neither its words
         // nor its turn seen here ⇒ which of the two came first is not known: its sender's take-back stands, marked so
         if (askedBefore(e) && !e.taken.listed) {
           if (!gone && m.ids && m.idsFresh) { const r = askBack(e); if (r === true && takeAsked(e)) e.taken.listed = true; else if (r === 'no-remove') untake(e, 'no-remove'); continue; }
           if (gone && m.fresh && !ranPerGuard(e)) { settleTaken(e, { maybe: true }); continue; }
         } else if (!gone) askAgain(e, m);
-        if (gone && (m.starts > e.startsAt || e.into || (e.rebooted && m.fresh))) carry(e, 'its-turn');   // (`into`: into the turn that runs; what does not run comes back by its words first)
+        if (gone && (m.starts > e.startsAt || e.into || ran || (e.rebooted && m.fresh))) carry(e, 'its-turn');   // (`into`: into the turn that runs; what does not run comes back by its words first)
       } else if (!carriedFallback && m.starts > e.startsAt && m.ends > e.endsAt) {
         carriedFallback = true;   // nothing bound: one queued frame per turn start after the running turn ended, oldest first
         carry(e, 'fifo');
       }
     }
   }
-  function noteQueue(cid, items, holder = undefined, { fresh = false, keeps = false } = {}) {
+  function noteQueue(cid, items, holder = undefined, { fresh = false, read = false, keeps = false, stash = null } = {}) {
     const m = mirrorOf(cid);
-    m.ids = new Set(idsOf(items)); m.fresh = true; m.idsSeq = ++m.seq; m.idsFresh = fresh === true; m.keeps = keeps === true; m.idsBy = holder || null;
+    m.ids = new Set(idsOf(items)); m.fresh = true; m.idsSeq = ++m.seq; m.idsFresh = fresh === true; m.wasRead = fresh === true || read === true; m.keeps = keeps === true; m.idsBy = holder || null;
     // what each listed item IS, as the wrapper states it (agy / codex: kind 'peer' | 'user' | 'system', `from` = a peer's name) —
     // what bindNew matches a frame by (follow-up 2026-11-13: never «the newest», whatever it is)
     m.meta = new Map((Array.isArray(items) ? items : []).filter((it) => it && typeof it === 'object' && typeof it.id === 'string' && it.id).map((it) => [it.id, { kind: typeof it.kind === 'string' ? it.kind : null, from: typeof it.from === 'string' && it.from ? it.from : null, waits: it.waits }]));
-    bindNew(cid); sweep(cid); watchGone(cid);
+    bindNew(cid); sweep(cid, stash); watchGone(cid);
     m.fresh = false;
     rejudge();   // B-0a33 (2): a frame bound just now may be one a lowered cap no longer holds
   }
@@ -620,7 +633,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
    *  mode «undelivered»), so it is one nobody has answered yet. → true when one was ours */
   function noteHandedBack(cid, text, reason = null, stash = null, maybe = false, first = false) {   // `maybe`: its wrapper cannot tell whether it ran (B-b79a: its program ended before it answered)
     const d = digestOf(text);
-    const same = entries.filter((x) => x.cid === cid && x.digest === d && (first ? x.state === 'pending' || (x.unsaid && x.state === 'queued' && !x.bind.length) : live(x) || x.state === 'there'));
+    const same = entries.filter((x) => x.cid === cid && x.digest === d && (first ? x.state === 'pending' || (x.unsaid && x.state === 'queued' && !x.bind.length) : live(x)));
     const e = same.find(takeAsked) || same[0];   // B-0ec4: two frames of the same words, one asked back — that one ends, the other still waits
     if (!e && first) return false;
     if (!e) {
@@ -637,8 +650,8 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       persist();
       return true;
     }
-    if (takeAsked(e)) { settleTaken(e, { words: true, maybe }); return true; }   // B-0ec4: ours, and no road stashes it
-    if (maybe) { unknownBack(e, reason, stash); return true; }
+    if (takeAsked(e)) { settleTaken(e, { words: true, maybe }); if (maybe && e.inThread) { giveUp(e, reason, { stashed: true }); persist(); } return true; }   // B-0ec4: ours, and no road stashes it; B-698b: it may stand in its thread's queue still, and is taken out of there
+    if (maybe) { unknownBack(e, reason, stash, { came: !first }); return true; }
     // B-0a33 (2): a frame taken back for a lowered cap is HELD — said as the spending ceiling's in the stash, and kept there
     // past the stash's cap (bounded by PER_CONVERSATION_MAX): never dropped
     const capHeld = !!(e.pulled && e.pulled.asked);
@@ -661,8 +674,8 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
    *  undefined = unknown (nothing is judged). → the entries handed back */
   function noteHolder(cid, holder, stash) {
     if (holder === undefined || holder === null) return [];   // round 3: «not attached yet» / a re-attach's null pty is not a fact about the process
-    const m = mirrorOf(cid);
-    const gone = entries.filter((e) => e.cid === cid && live(e) && e.holder && e.holder !== holder);
+    for (const e of entries) if (e.cid === cid && live(e) && e.unlisted && !e.holder) { e.holder = holder; persist(); }   // B-698b: the process that has it now
+    const gone = entries.filter((e) => e.cid === cid && live(e) && e.holder && e.holder !== holder && !goesOn(e, holder));
     for (const e of gone) {
       if (knownNotRun(e) && takeAsked(e)) { settleTaken(e); continue; }   // B-0ec4: it never ran, and its words go nowhere
       if (knownNotRun(e)) {   // the OLD process's last fresh queue, newer than every turn start, held it
@@ -692,8 +705,8 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     const mine = entries.filter((e) => e.cid === cid);
     for (const e of mine) {
       // its unit is returned only when KNOWN not run (the last queue its process published held it); else it stays counted
-      const watch = live(e) && !knownNotRun(e);
-      if (live(e) && knownNotRun(e)) returnUnit(e);
+      const unrun = knownNotRun(e) && !e.inThread, watch = live(e) && !unrun;   // (B-698b: one in its thread's queue would run there, should that conversation go on after all: watched)
+      if (live(e) && unrun) returnUnit(e);
       else if (live(e)) endUnit(e);   // B-0a33: unknown — counted, placed in this hour
       if (takeAsked(e)) tellTake(e, { no: 'not-known' });   // B-0ec4
       remove(e); emit('dropped', e, { why });
@@ -706,8 +719,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
    *  so the HUB hands each held frame back to the next-turn road (`stash(entry)` — delivered once, at the conversation's
    *  next turn) and returns its reservation. → the entries handed back */
   function handBackGone(cid, stash, reason = 'its process is gone') {
-    const m = mirrorOf(cid);
-    const mine = entries.filter((e) => e.cid === cid && live(e));
+    const mine = entries.filter((e) => e.cid === cid && live(e) && !goesOn(e));
     for (const e of mine) {
       if (knownNotRun(e) && takeAsked(e)) { settleTaken(e); continue; }   // B-0ec4
       if (knownNotRun(e)) {
@@ -725,6 +737,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       const a = e.holder ? alive(e.holder) : undefined;
       if (a !== false) continue;   // alive, or cannot be told: kept, the unit counted
       if (converted(e.id) === 'converted') { carry(e, 'converted'); out.push('carried'); continue; }
+      if (goesOn(e)) { out.push('waits on in its thread'); continue; }   // B-698b
       unknownBack(e, 'its process ended while VibeSpace was restarting', stash); out.push('unknown');
     }
     return out;
