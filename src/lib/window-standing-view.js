@@ -9,6 +9,7 @@
 import { t } from './i18n.js';
 import { fetchJson, showConfirmDialog, showToast, stripCwdHostLabel } from './utils.js';
 import { IN_TERMINAL, MAY_BE_IN_TERMINAL, leftOutRefusal } from '../window-standing.js';
+import { i18nParams } from './stopped-why.js';
 import { capsOf } from '../backend-caps.js';   // which programs can go on with another conversation inside a terminal: their caps row, never an id
 
 /** how long a press waits for the hub's word that the program ended */
@@ -35,7 +36,7 @@ export function standingWords(st, { name = '', at = null } = {}) {
   // out of nothing, and the hub refuses that start)
   if (st.out && !st.was && !at) return { kind: 'left-out', presses: ['restart'], text: st.out === 'locked' ? t('This terminal now runs “{name}”. You left the conversation before it out of a stored secret, and VibeSpace can save that for this one only while the vault is unlocked. Until it is saved, groups, messages and VibeSpace\'s tools are off here. Unlock the vault (Unlock… at the top of the page): VibeSpace saves it then.', { name: who })
     : st.out === 'unread' ? t('This terminal now runs “{name}”. VibeSpace cannot read right now what the conversation before it is left out of. Until it can, groups, messages and VibeSpace\'s tools are off here. VibeSpace tries again at your next message.', { name: who })
-      : st.out === 'full' && st.row ? t('This terminal now runs “{name}”. You left the conversation before it out of “{row}”, and the list of who is left out there is full. Until this one is on it, groups, messages and VibeSpace\'s tools are off here. Take an entry off that list: VibeSpace tries again at your next message.', { name: who, row: st.row })
+      : st.out === 'full' && st.full ? t('This terminal now runs “{name}”. You left the conversation before it out of “{row}”, and the list of who is left out there is full. Until this one is on it, groups, messages and VibeSpace\'s tools are off here. Take an entry off that list: VibeSpace tries again at your next message.', { name: who, row: [t(st.full.kind), st.full.name].filter(Boolean).join(' · ') })
         : t('This terminal now runs “{name}”. You left the conversation before it out of a permission, and VibeSpace could not save that for this one yet. Until it is saved, groups, messages and VibeSpace\'s tools are off here. VibeSpace tries again at your next message.', { name: who }) };
   if (st.is === 'asking') return st.late ? { kind: 'asking', text: t('Checking which conversation this terminal runs now…'), presses: [] } : null;
   if (st.is === 'other' && at) return { kind: 'held', text: t('This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace\'s tools are off here. “{name}” is open in “{window}”: go on there.', { name: who, window: at.name }), presses: ['go', 'restart'] };
@@ -53,7 +54,7 @@ export function insideOf(rows, { id, name = '', except = null } = {}) {
     const st = goesOnHere(w) && w.webuiId && w.webuiId !== except ? w.standing : null; if (!st) continue;
     const maybe = st.named !== id; if (maybe && st.was !== id) continue;
     const window = w.webuiName || w.name || 'Session';
-    if (st.out && !maybe) { const { i18n } = leftOutRefusal({ id, name, why: st.out, row: st.row }); return { terminal: w.webuiId, window, maybe, out: true, text: t(i18n.key, i18n.params) }; }
+    if (st.out && !maybe) { const { i18n } = leftOutRefusal({ id, name, why: st.out, full: st.full }); return { terminal: w.webuiId, window, maybe, out: true, text: t(i18n.key, i18nParams(i18n)) }; }
     return { terminal: w.webuiId, window, maybe, text: maybe ? t(MAY_BE_IN_TERMINAL, { window }) : t(IN_TERMINAL, { name: name || short(id), window }) };
   }
   return null;

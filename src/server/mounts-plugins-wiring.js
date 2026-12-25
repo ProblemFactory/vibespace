@@ -468,6 +468,7 @@ if (typeof persistenceRouter.onSettingsLift === 'function') persistenceRouter.on
 settingHolds.start().catch((e) => console.log('[setting-holds] start failed:', e && e.message));
 require('../routes/setting-holds.js').registerSettingHoldRoutes(app, { holds: settingHolds, userTodos });   // r10866: a For-you row's press is judged on its item first
 app.locals.settingHolds = settingHolds;   // the agent's ask route judges a lasting change against a live hold (law A)
+let rowNameFn = () => null;   // row B-0848: what a person knows one row of the grants by (server/may-use.js), once that is built below
 let loginMayUseFn = null;   // B-ab6c: set once «what it may use» is built below — an update ask names only a login its conversation may use
 require('../routes/vault.js').registerVaultRoutes(app, { vault, activeSessions, getJobs, contents: vaultContents, who: (req) => require('../auth.js').Auth.signInHandle(req), run: vaultRun, paste: vaultPaste, loginMayUse: (caller, name) => (loginMayUseFn ? loginMayUseFn(caller, name) : Promise.resolve(false)),
   totp: vaultTotp, callerOf: (token) => sessionCallerOf(token), runOf: totpRunOf, grantLive: (g) => !g.subject.startsWith('session:') || totpRunOf(g.subject.slice(8)) === g.run, subjects: () => conversationSubjects(),
@@ -2268,11 +2269,11 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       groupsOf: ({ sessionKey, cwd, hostId = null, initialGroupId, initialGroupIds } = {}) => { const tasks = getTasks ? getTasks() : null; if (!tasks) throw new Error('the Task Group store is not ready'); const a = { sessionKey, cwd, hostId, initialGroupId, initialGroupIds }; const ids = grantMemberIds(tasks, a); if (ids.unread) throw new Error('the Task Group list is still being read'); return Object.assign([...tasks.groupsForSession(a)], { ids: [...ids] }); },   // B-df5f: the conversation's machine, as every caller hands it; THE SEAM (5th block): held ⇒ throws by name, a reply still being read ⇒ unknown — the section's own «cannot be read» road, never «in no group» · row B-96a4: `ids` = the doors' list (its archived groups marked), beside the living groups it names
       lineageOf: (ids) => { const tasks = getTasks ? getTasks() : null; if (!tasks) throw new Error('the Task Group store is not ready'); return tasks.grantGroupsOf(ids).inherited; }, noAgentOf: (b) => !!require('../backend-caps.js').capsOf(b).terminalOnly,   // lane lg-group-parents: + the ONE lineage reader
       browserKeyOf: (cid) => { bindingsMemo = bindingsMemo || require('./browser-bindings.js').create({ dataDir: path.join(rootDir, 'data'), log: console }); return bindingsMemo.lookup(String(cid)) || ''; },
-      grants: () => require('./grants-store.js').store(),
+      grants: () => require('./grants-store.js').store(), groupTitleOf: (id) => { const tasks = getTasks ? getTasks() : null; return tasks ? tasks.lineageNameOf(id) : null; },
       doors: { channels: () => later().channels, browser: () => browserKeeper, logins: browserLogins, vaultUse: vaultRun, automation, exits: () => later().exitProxy, windows: () => later().windows, jobs: () => (getJobs ? getJobs() : null) },
       log: (m) => console.log(m),
     });
-    mayUse.mount(app, { personVerdict: require('../routes/vault.js').personVerdict });
+    mayUse.mount(app, { personVerdict: require('../routes/vault.js').personVerdict }); rowNameFn = mayUse.rowName;
     // B-ab6c: may THIS conversation use that login? — the logins' own lister (the fill's grant rows) over its facts; unknown ⇒ no
     loginMayUseFn = async (caller, name) => {
       if (!caller || !caller.sessionKey || !browserLogins || typeof browserLogins.mayUseFor !== 'function') return false;
@@ -2283,7 +2284,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       return browserLogins.mayUseFor(doorFacts).some((x) => x && x.ok === true && x.resource === String(name));
     };
   } catch (e) { console.warn('[may-use] the route could not be mounted — ' + (e && e.message)); }
-  return { vault, vaultTotp, resumeRoad, endProposals, resumeLine, deliveryWakeSeams, settingHolds, decisionEngine, feedback, mounts, plugins, dialBridge, graduateHostToDial, createSessionMessages, pluginLoader, browserKeeper, bootBrowserKeeper: () => { bootBrowserKeeper(bootBrowserTrace); }, browserStream, browserHandback, browserTrace, browserKeys, browserDialogs,
+  return { rowName: (at) => rowNameFn(at), vault, vaultTotp, resumeRoad, endProposals, resumeLine, deliveryWakeSeams, settingHolds, decisionEngine, feedback, mounts, plugins, dialBridge, graduateHostToDial, createSessionMessages, pluginLoader, browserKeeper, bootBrowserKeeper: () => { bootBrowserKeeper(bootBrowserTrace); }, browserStream, browserHandback, browserTrace, browserKeys, browserDialogs,
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }

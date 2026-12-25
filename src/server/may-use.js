@@ -59,6 +59,7 @@ function create({
   activeSessions = new Map(), sessionKeyOf = () => '', addressableId = () => null, storedRow = async () => null, groupsOf = () => [],
   groupName = (g) => (g && (g.title || g.name)) || str(g && g.id), noAgentOf = () => false, browserKeyOf = () => '', grants = null,
   doors = {}, log = () => { }, lineageOf = null,   // lane lg-group-parents: the Task Group store's ONE lineage reader (ids → ancestors)
+  groupTitleOf = () => null,   // row B-0848: a Task Group's title by its id (rowName)
   signInNoticeOf = harnessSignInNotice,   // B-5b8a: backend → can its conversations meet the sign-in notice here (the harness's own declaration)
 } = {}) {
   /** A live session for this key (its webui id when the page gave it, else the one whose status key it is). */
@@ -106,12 +107,13 @@ function create({
       ...noticeFactsOf(s, backend, !!live, signInNoticeOf) } };
   }
 
-  /** Every door's answer for these facts, each part timed; a door that throws answers ONE unknown row naming itself. */
-  function answersOf(f) {
+  /** Every door's answer for these facts, each part timed; a door that throws answers ONE unknown row naming itself. `only` = the doors of one kind alone (may-use-model DOOR_KIND). */
+  function answersOf(f, { only = null } = {}) {
     const answers = [], parts = {};
     let accounts = [];
     const doorFacts = { cid: f.cid, conversationKeys: f.conversationKeys, sessionKeys: f.sessionKeys, groupIds: f.groupIds, inheritedGroupIds: Array.isArray(f.inheritedGroupIds) ? f.inheritedGroupIds : [], groupsUnreadable: f.groupsUnreadable, ...(f.forkOf ? { forkOf: f.forkOf } : {}) };
     const part = (which, door, fn) => {
+      if (only && M.DOOR_KIND[door] !== only) return;
       const t0 = process.hrtime.bigint();
       try { const r = fn(); if (Array.isArray(r)) answers.push(...r); }
       catch (e) { log(`[may-use] the ${which} part failed: ${e && e.message}`); answers.push({ door, resource: '*', name: '', ok: false, code: 'unknown_shape' }); parts[which] = { ms: ms(t0), failed: true }; return; }
@@ -167,6 +169,16 @@ function create({
     }
     return out;
   }
+  /** WHAT A PERSON KNOWS ONE ROW OF THE GRANTS BY (row B-0848: the list of who is left out there is full) → { kind, name }, or null: the word its window goes by (may-use-model KIND_NAME) and the name that door's own lister gives it in its answer for the
+   *  conversation `left`, who stands on that list; an entry of the vault by the Vault window's name of it, for its lister says the reference. '' where there is none, or only the id. The id itself is never handed on */
+  function rowName({ door, resource, left = '' } = {}) {
+    const res = str(resource), { kind, id } = M.placeOf({ door, resource: res }), word = M.KIND_NAME[door === 'group-visibility' ? 'groups' : kind]; if (!word) return null;
+    if (door === 'group-visibility') return { kind: word, name: str(groupTitleOf(res)) };
+    if (door === 'vault-use') { const v = typeof doors.vaultUse === 'function' ? doors.vaultUse() : doors.vaultUse; return { kind: word, name: v && typeof v.labelOf === 'function' ? str(v.labelOf(res)).slice(0, 200) : '' }; }
+    const cid = /^webui:/.test(left) ? '' : str(left), { answers, accounts } = answersOf({ cid, browserKey: '', conversationKeys: [str(left)], sessionKeys: [cid ? `claude:${cid}` : str(left)], groupIds: [] }, { only: kind });
+    const at = accounts.find((a) => `account:${a.id}` === id), hit = at ? { name: at.label } : answers.find((a) => M.placeOf(a).id === id || (a.door === 'browser-login' && a.detail && `${a.detail.origin}#${a.detail.user}` === res));
+    const name = str(hit && hit.name); return { kind: word, name: !name || id.endsWith(name) || (hit.detail || {}).keyId === name ? '' : name.slice(0, 200) };
+  }
   async function viewFor(key, opts = {}) {
     const fr = await factsOf(key, opts);
     if (!fr.ok) return fr;
@@ -189,7 +201,7 @@ function create({
       } catch (e) { log(`[may-use] failed: ${e && e.message}`); res.status(500).json({ ok: false, code: 'failed', error: 'what it may use could not be read — try again' }); }
     });
   }
-  return { factsOf, answersOf, viewFor, mount };
+  return { factsOf, answersOf, rowName, viewFor, mount };
 }
 
 module.exports = { create, BUDGET_MS };

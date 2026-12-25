@@ -1078,6 +1078,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const raw = rows.find((r) => r && String(r.entry) === ref.entry && String(r.field) === ref.field);
     return raw ? VI.rowOf(ref.store, raw) : null;
   }
+  /** what a person knows an entry by, by its reference (row B-0848: a full list of who is left out of it is named so) → the Vault window's own name of it, '' where it has none */
+  const labelOf = (id) => { const ref = VI.parseRef(String(id || '')); return ref ? VI.nameSeen(rowOf(ref)) : ''; };
   // ── WHOSE AN AGENT'S ENTRY IS (row B-c902, 主开发 r16360) ──
   /** An agent's entry is named by the id its conversation had as it stored it; a resume as a copy gives that conversation another one, and the name of the entry stays. So it is the caller's own
    *  where it stands under an id the caller has (PURE ownsAgentEntry), or where the conversation that was called so WHEN THE VALUE WAS SEALED is the caller by now: the Task Groups' list of the
@@ -3301,7 +3303,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   // bounded — the boot law < 250 ms), never on the event loop at the first spawn (r11 fixup 1; r13's lazy memo did it at spawn #1).
   try { const t = Date.now(); const sealed = sealedPathOf(agentEnv()); sealedDirs = sealed.split(':').filter(Boolean); gitOnSeal = probeGit(sealedDirs); bootSealMs = Date.now() - t; log(`vault-run-door: sealed PATH computed at boot in ${bootSealMs} ms (git on seal: ${gitOnSeal})`); } catch (e) { log(`vault-run-door: boot seal failed (${(e && e.message) || e})`); }
 
-  return { _storeHeld: () => (storeHeld ? { ...storeHeld } : null), scrubLive: () => scrubLive.size, scrubThreads: () => scrubMade - scrubExited, lastScrubStats: () => lastScrub, _startScrub: startScrub, run, answer, takeBack, saveRow, setRunnable, resumeGrant, forgetEntry, useRowDropped, rowFacts, runnableFor, whyNotOwn, mayUseFor, reconcile, sweep, closeAll, onLocked, request, answerRequest, usesFor, grantPasted, useGrants, setPolicy, revokeApprovals, noteGrantStale, _bootSeal: () => ({ ms: bootSealMs, gitOnSeal }),
+  return { _storeHeld: () => (storeHeld ? { ...storeHeld } : null), scrubLive: () => scrubLive.size, scrubThreads: () => scrubMade - scrubExited, lastScrubStats: () => lastScrub, _startScrub: startScrub, run, answer, takeBack, saveRow, setRunnable, resumeGrant, forgetEntry, useRowDropped, rowFacts, runnableFor, whyNotOwn, mayUseFor, labelOf, reconcile, sweep, closeAll, onLocked, request, answerRequest, usesFor, grantPasted, useGrants, setPolicy, revokeApprovals, noteGrantStale, _bootSeal: () => ({ ms: bootSealMs, gitOnSeal }),
     listRequests: () => [...requests.values()].map((q) => ({ askId: q.askId, who: q.who, ref: q.ref, askedAt: q.askedAt })), _grants: grants, _requests: requests, _reqQuiet: reqQuiet, _ended: endedGrants, _endsHold: endsHold, _toolsHold: toolsHold, _driftNote: (toolPath, st, sha, toolName = 'gh') => driftNote(toolPath, st, sha, {}, toolName),
     listAsks: () => [...asks.values()].map((q) => ({ askId: q.askId, who: q.who, always: q.always, askedAt: q.askedAt, expiresAt: q.askedAt + VR.ASK_TTL_MS })), running: () => runs.size, ACTION_TYPE, _asks: asks, _seen: seen, _lateAsks: lateAsks, _lateOnce: lateOnce, _hostPasses: hostPasses };
 }

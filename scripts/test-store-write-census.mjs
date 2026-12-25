@@ -1652,6 +1652,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/groups-engine.js", "{ cid: s.cid, name: s.name ? G.cleanName(s.name) |", 1, "roster"],
           ["src/server/jobs-wiring.js", "{ live: false, conversationId: cid, groups: new Se", 1, "afterHold"],
           ["src/server/jobs-wiring.js", "{ isUser: true, groups: new Set() }", 1, "user"],
+          ["src/server/may-use.js", "{ cid, browserKey: '', conversationKeys: [str(left", 1, "answer"],   // row B-0848: rowName — ONE row's name, asked for the conversation that stands on its own list: no verdict of it is handed on
           ["src/server/memory-pressure-watch.js", "{ procs, sessions: ids.sessions, groups: MP.attrib", 1, "other"],
           ["src/server/memory-pressure-watch.js", "{ groups, tmpfs, roots, notRead, facts }", 1, "other"],   // B-0bb2: what open() read, kept on the item's record (process groups)
           ["src/server/migrations.js", "{ archived: archived.length, groups: 0 }", 1, "other"],

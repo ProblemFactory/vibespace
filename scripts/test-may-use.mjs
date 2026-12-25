@@ -761,5 +761,35 @@ console.log('— ㉒ B-5b8a: the sign-in notice\'s «Sign-in credentials» kind 
   for (const r of copiesCensus(MC22.files, MC22.dir, REPO, { minCopies: 4, label: '㉒ ' })) ok(r.pass, r.name, r.detail);
 }
 
+console.log('— ㉓ WHAT A PERSON KNOWS ONE ROW BY (row B-0848: the list of who is left out there is full): the word its window goes by and the name its own lister gives it, never its id');
+{
+  const L = 'conv-left-1', SRC = fs.readFileSync(path.join(REPO, 'src/server/may-use.js'), 'utf8'), MC23 = mutantCopies('may-use-names', REPO), asked = [], TIDE = 'secrets:secret:0a1b2c3d4e#secret', out = (door, resource, name, more = {}) => ({ door, resource, name, ok: false, code: 'excepted', ...more });
+  const say = (which, rows) => ({ mayUseFor: (f) => { asked.push([which, f.conversationKeys]); return rows; } });
+  const doors = { channels: { mayUseFor: (f) => { asked.push(['channels', [f.cid]]); return { accounts: [{ id: 'mail-1', label: 'Harbour post' }, { id: 'mail-2', label: 'mail-2' }], answers: [out('channel-reach', 'rule:r-7', 'Pier invoices'), out('channel-watch', 'conversation:mail-1/c-9', 'Tide tables')] }; } },
+    browser: { admitsFor: (f) => { asked.push(['browser', f.conversationKeys]); return [out('browser-profile', 'bp-3fa9', 'Shopping'), out('browser-profile', 'bp-0000', 'bp-0000')]; } }, logins: say('logins', [out('browser-login', 'web-login:https://pier.example.com#ada', 'pier.example.com · ada', { detail: { origin: 'https://pier.example.com', user: 'ada' } })]),
+    vaultUse: { ...say('vaultUse', [out('vault-use', TIDE, 'secret:0a1b2c3d4e')]), labelOf: (id) => (id === TIDE ? 'Tide key' : '') }, automation: say('keys', [out('automation-key-use', 'gr-1', 'Night shift', { detail: { keyId: 'ak-1' } }), out('automation-key-use', 'gr-2', 'ak-2', { detail: { keyId: 'ak-2' } })]), exits: say('exits', [out('exit', 'h-9:use', 'Lighthouse')]), windows: say('windows', [out('window', 'app-4', 'Charts')]) };
+  const make = (mod) => mod.create({ doors, grants: () => ({ rowsOfDoor: () => [] }), groupTitleOf: (id) => (id === 'tg-1' ? 'Quay' : null) }), mu = make(MU), at = (m, door, resource, left = L) => { const r = m.rowName({ door, resource, left }); return r && [r.kind, r.name]; };
+  const ROWS = [['channel-reach', 'account:mail-1', 'Channels', 'Harbour post'], ['channel-reach', 'rule:r-7', 'Channels', 'Pier invoices'], ['channel-reach', 'conversation:mail-1/c-9#user', 'Channels', 'Tide tables'], ['channel-api', 'mail-1', 'Channels', 'Harbour post'], ['browser-profile', 'bp-3fa9', 'Browser', 'Shopping'], ['browser-login', 'https://pier.example.com#ada', 'Browser', 'pier.example.com · ada'],
+    ['vault-use', TIDE, 'Vault', 'Tide key'], ['automation-key-use', 'gr-1', 'Automation keys', 'Night shift'], ['automation-key-reach', 'gr-1', 'Automation keys', 'Night shift'], ['exit', 'h-9:run', 'Machines', 'Lighthouse'], ['window', 'app-4', 'Shared windows', 'Charts'], ['group-visibility', 'tg-1', 'Task Groups', 'Quay']];
+  const got = ROWS.map(([d, r]) => at(mu, d, r));
+  ok(JSON.stringify(got) === JSON.stringify(ROWS.map((r) => r.slice(2))), '㉓ a row of every door that has a name for it: its kind in the words of its own window, and that name', got);
+  // no name but the id, or none at all: the kind alone
+  const BARE = [['browser-profile', 'bp-0000', 'Browser'], ['channel-reach', 'account:mail-2', 'Channels'], ['automation-key-use', 'gr-2', 'Automation keys'], ['window', 'app-gone', 'Shared windows'], ['channel-api', 'mount:m-1', 'Storage'], ['connection', 'cn-0123456789ab', 'Connections'], ['group-visibility', 'tg-gone', 'Task Groups'], ['browser-login', 'https://pier.example.com#*', 'Browser'], ['vault-use', 'secrets:secret:9f8e7d6c5b#secret', 'Vault']];
+  const bare = BARE.map(([d, r]) => at(mu, d, r)), byId = BARE.map(([d, r]) => at(make(require(MC23.write('src/server/may-use.js', editAnchor(SRC, "name: !name || id.endsWith(name) || (hit.detail || {}).keyId === name ? '' : name.slice(0, 200)", 'name: name || res', 'src/server/may-use.js'), 'by-its-id'))), d, r));
+  ok(JSON.stringify(bare) === JSON.stringify(BARE.map((r) => [r[2], ''])) && at(mu, 'a-door-nobody-knows', 'x') === null, '㉓ one whose lister has nothing but its id, or that no lister names: its kind alone, never the id', bare);
+  const byLister = at(make(require(MC23.write('src/server/may-use.js', editAnchor(SRC, "    if (door === 'vault-use') { const v = ", "    if (door === 'vault-none') { const v = ", 'src/server/may-use.js'), 'vault-by-its-lister'))), 'vault-use', TIDE);
+  ok(JSON.stringify(byLister) === JSON.stringify(['Vault', 'secret:0a1b2c3d4e']), '㉓ RED CONTROL (an entry of the vault asked of its lister): the full list is named by the entry\'s inner reference', byLister);
+  const VI = require('../src/vault-inventory.js'), seen = [['secret:0a1b2c3d4e', 'Tide key'], ['secret:0a1b2c3d4e', '0a1b2c3d4e'], ['tide-key', ''], ['x'.repeat(200), ''], ['agent:sess-1/early', 'Agent secret · early']].map(([entry, label]) => VI.nameSeen(VI.rowOf('secrets', { entry, field: 'secret', label, bytes: 9 })));
+  ok(JSON.stringify(seen) === JSON.stringify(['Tide key', '', '', '', 'Agent secret · early']) && VI.nameSeen(null) === '', '㉓ the Vault window\'s name of an entry, and none where the entry\'s own id stands in its place, whole, by its minted end or cut at 120 characters', seen);
+  // (a Task Group's name does not come from that line)
+  ok(byId.every((r, i) => r && (r[1] !== '' || ['group-visibility', 'vault-use'].includes(BARE[i][0]))), '㉓ RED CONTROL (the id where there is no name): a person is asked to take an entry off the list of «bp-0000»', byId);
+  // one door is asked, for the one who stands on that list
+  asked.length = 0; at(mu, 'exit', 'h-9:use'); const one = asked.slice(); asked.length = 0; at(make(require(MC23.write('src/server/may-use.js', editAnchor(SRC, '      if (only && M.DOOR_KIND[door] !== only) return;\n', '', 'src/server/may-use.js'), 'every-door'))), 'exit', 'h-9:use');
+  ok(JSON.stringify(one) === JSON.stringify([['exits', [L]]]) && asked.length > 5, '㉓ the lister of that kind alone is asked, about the one who stands on the list (RED CONTROL: every door is, the channels\' too, at each look at such a window)', { one, red: asked.map((a) => a[0]) });
+  const ZH = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), JA = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8'), DW = fs.readFileSync(path.join(REPO, 'src/lib/task-delete-words.js'), 'utf8'), words = Object.entries(M.KIND_NAME);
+  ok(M.GROUP_KINDS.every((k) => M.KIND_NAME[k] && DW.includes(`${k}: () => t('${M.KIND_NAME[k]}')`)) && words.every(([, w]) => [ZH, JA].every((d) => d.includes(`"${w}":`) || d.includes(`'${w}':`))), '㉓ the words are the ones a group\'s delete says the kinds by, each with its Chinese and its Japanese', words.filter(([k, w]) => ![ZH, JA].every((d) => d.includes(`"${w}":`) || d.includes(`'${w}':`))));
+  for (const r of copiesCensus(MC23.files, MC23.dir, REPO, { minCopies: 3, label: '㉓ ' })) ok(r.pass, r.name, r.detail);
+}
+
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);

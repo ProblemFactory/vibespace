@@ -882,7 +882,7 @@ function moveConversationKey(row, from, to, { forkWaits = false } = {}) {
  *  in a window, `from` the one it was made in (a list: every name that one has here). A row that leaves `from` out leaves `to` out as well,
  *  and a channel whose notice a person took off `from` is not taken up again by `to` (`blocks`). ADDED beside, never moved: the one that was
  *  left keeps what it had, and no `to` list is touched. A list that gives `to` a right of its own by name is a person's later word: left as it is.
- *  → { row, added } (added 0 ⇒ the same row) + `full` where a list would be longer than a write may make it (LIST_MAX), + `marked` where the row's members carry the vault's mark over this very list (as above: `mac`):
+ *  → { row, added } (added 0 ⇒ the same row) + `full` where a list would be longer than a write may make it (LIST_MAX), with `left`: which of `from` stands on it, + `marked` where the row's members carry the vault's mark over this very list (as above: `mac`):
  *  the row is not to be written by anybody but the one that marks them */
 function leaveOutAlong(row, from, to) {
   const t = str(to), left = (Array.isArray(from) ? from : [from]).map(str).filter((f) => f !== t && CONVERSATION_KEY_RE.test(f));
@@ -892,7 +892,7 @@ function leaveOutAlong(row, from, to) {
   const off = Array.isArray(row.blocks) && !row.blocks.some((b) => b && b.key === `agent:${t}`) ? row.blocks.find((b) => b && left.some((f) => b.key === `agent:${f}`)) : null;
   if (!out && !off) return { row, added: 0 };
   const next = { ...row, ...(out ? { except: [...row.except, { kind: 'conversation', key: t }] } : {}), ...(off ? { blocks: [...row.blocks, { ...off, key: `agent:${t}` }] } : {}) };
-  return { row: next, added: (out ? 1 : 0) + (off ? 1 : 0), ...([next.except, next.blocks].some((l) => (l || []).length > LIST_MAX) ? { full: true } : {}), ...(Object.values(ENTRY_FIELDS[row.door] || {}).includes('mac') && (row.to || []).length ? { marked: true } : {}) };
+  return { row: next, added: (out ? 1 : 0) + (off ? 1 : 0), ...([next.except, next.blocks].some((l) => (l || []).length > LIST_MAX) ? { full: true, left: left.find((f) => some(row.except, f)) || left[0] } : {}), ...(Object.values(ENTRY_FIELDS[row.door] || {}).includes('mac') && (row.to || []).length ? { marked: true } : {}) };
 }
 /** row B-96a4 (主开发 r15843 / r15860): A DELETED TASK GROUP'S RIGHTS END WITH IT — `row` without the entries that name the group, on ONE
  *  side at a time ('to': given to it · 'except': leaving it out), since the delete takes the two in two writes, in an order in which a

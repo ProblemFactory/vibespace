@@ -176,6 +176,9 @@ function browserSignInFold(browserSignIn, view) {
  *     above?: n — the places its parent groups were given, childGroups?: n — its child groups, when any of this reaches them} */
 const GROUP_KINDS = Object.freeze(['channels', 'storage', 'browser', 'vault', 'keys', 'connections', 'exits', 'windows']);
 const GROUP_DOOR_KIND = Object.freeze({ ...DOOR_KIND, 'automation-key-reach': 'keys', connection: 'connections' });
+/** …and the word its own window goes by, for a sentence of the hub's that names such a place (server/may-use.js rowName): said in the reader's language as the delete's confirm says it (src/lib/task-delete-words.js), with the two that no group is given */
+const i18nKey = (k) => k;
+const KIND_NAME = Object.freeze({ channels: i18nKey('Channels'), storage: i18nKey('Storage'), browser: i18nKey('Browser'), vault: i18nKey('Vault'), keys: i18nKey('Automation keys'), connections: i18nKey('Connections'), exits: i18nKey('Machines'), windows: i18nKey('Shared windows'), signin: i18nKey('Sign-in credentials'), groups: i18nKey('Task Groups') });
 function placeOf({ door, resource } = {}) {
   const kind = GROUP_DOOR_KIND[door] || null, r = str(resource);
   if (door === 'channel-api' && r.startsWith('mount:')) return { kind: 'storage', id: r };
@@ -193,4 +196,4 @@ function groupRightsCount({ to = [], except = [], codes = [], above = null, chil
   return { kinds, leftOut: places([...except, ...(above ? above.except : [])]), ...(up ? { above: up } : {}), ...(children ? { childGroups: children } : {}) };
 }
 
-module.exports = { KINDS, DOOR_KIND, NOT_SHOWN, NAMED_MAX, UNCUT, VIA, LISTED_REFUSALS, rowOf, byRank, bounded, viewOf, browserSignInFold, GROUP_KINDS, GROUP_DOOR_KIND, groupRightsCount };
+module.exports = { KINDS, DOOR_KIND, NOT_SHOWN, NAMED_MAX, UNCUT, VIA, LISTED_REFUSALS, rowOf, byRank, bounded, viewOf, browserSignInFold, GROUP_KINDS, GROUP_DOOR_KIND, KIND_NAME, placeOf, groupRightsCount };

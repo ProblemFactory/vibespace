@@ -27,6 +27,10 @@ const { runValuesOf } = require('./resume-continuity.js');
 
 /** when its lock is looked at after a call that names another conversation, counted from that call: one chain a window */
 const LOOKS_MS = Object.freeze([50, 250, 1000, 5000, 15000, 60000]);
+/** …and how far apart behind the last of them, for a window that a Restart began, while its program has not told its first id: that look has no end, as the release's own for a new window has none (claude-lock-capture captureDelay): a start has
+ *  outlived a minute before, and where the hooks are off no call asks again */
+const FIRST_MS = 30000;
+const firstWaits = (n) => n.first === true && ['no-answer', 'no-program', 'no-file'].includes(n.why);
 /** how long a hook's own call waits for one look, inside the three seconds the hook waits for its answer */
 const CALL_MS = 800;
 /** how much earlier than the moment the program went on the first record of a cleared conversation may stand: the chain's own minute. The two are
@@ -176,18 +180,22 @@ const SENTENCE = Object.freeze({
   unknown: { code: 'window_went_on', text: 'VibeSpace cannot tell which conversation this terminal runs now, so its tools are off here. It asks again at the user\'s next message; the terminal shows the user the ways on.' },   // ui-words: read by a program, not by a person
 });
 /** A PERSON'S NARROWER WORD THAT IS NOT WRITTEN YET for a conversation begun in a terminal (src/server/window-standing.js leftOut), by the code of the store that refused it: 'locked': the vault marks that row, and is
- *  locked · 'unread': nobody can read now who is left out of what · 'full': the list of `row` takes no further entry · 'list': any other (the write failed) */
+ *  locked · 'unread': nobody can read now who is left out of what · 'full': a list takes no further entry, and `full` says which: { kind, name }, the word its window goes by and the name a person sees there, '' where none
+ *  is known (src/server/may-use.js rowName) · 'list': any other (the write failed) */
 const OUT_WHY = Object.freeze({ vault_locked: 'locked', too_many: 'full', store_owed: 'unread', store_unreadable: 'unread', grants_unread: 'unread', vault_use_marks_unread: 'unread' });
 /** …as a record holds it → a list, or null */
-const outOwedBack = (raw) => { const l = (Array.isArray(raw) ? raw : []).filter((o) => o && idOk(o.id)).slice(-RAN_MAX).map((o) => ({ id: o.id, kind: o.kind === 'branch' ? 'branch' : 'clear', after: (Array.isArray(o.after) ? o.after : []).filter(ranOk).slice(-RAN_MAX - 1), why: ['locked', 'unread', 'full'].includes(o.why) ? o.why : 'list', ...(typeof o.row === 'string' && o.row ? { row: o.row.slice(0, 200) } : {}) })); return l.length ? l : null; };
+const fullBack = (f) => (f && typeof f.kind === 'string' && f.kind ? { kind: f.kind.slice(0, 40), name: typeof f.name === 'string' ? f.name.slice(0, 200) : '' } : null);
+const outOwedBack = (raw) => { const l = (Array.isArray(raw) ? raw : []).filter((o) => o && idOk(o.id)).slice(-RAN_MAX).map((o) => ({ id: o.id, kind: o.kind === 'branch' ? 'branch' : 'clear', after: (Array.isArray(o.after) ? o.after : []).filter(ranOk).slice(-RAN_MAX - 1), why: ['locked', 'unread', 'full'].includes(o.why) ? o.why : 'list', ...(fullBack(o.full) ? { full: fullBack(o.full) } : {}) })); return l.length ? l : null; };
 const OUT_LOCKED = i18nKey('“{name}” cannot be opened yet. You left the conversation before it out of a stored secret, and VibeSpace can save that for this one only while the vault is unlocked. Unlock the vault (Unlock… at the top of the page), then open it again.');
 const OUT_UNREAD = i18nKey('“{name}” cannot be opened yet: VibeSpace cannot read right now what the conversation before it is left out of. Try again in a moment.');
 const OUT_LIST = i18nKey('“{name}” cannot be opened yet: you left the conversation before it out of a permission, and VibeSpace could not save that for this one.');
 const OUT_FULL = i18nKey('“{name}” cannot be opened yet: you left the conversation before it out of “{row}”, and the list of who is left out there is full. Take an entry off that list, then open it again.');
-/** a start of it is refused by name (`resume-left-out`), so that it opens nowhere wider than the one before it. `row` = the resource whose list is full */
-function leftOutRefusal({ id, name, why = 'list', row = '' }) {
-  const full = why === 'full' && !!row, key = why === 'locked' ? OUT_LOCKED : why === 'unread' ? OUT_UNREAD : full ? OUT_FULL : OUT_LIST, params = { name: name || String(id || '').slice(0, 8), ...(full ? { row } : {}) };
-  return { code: 'resume-left-out', resumeId: id, unnamed: 'what the user left the conversation before it out of is not saved for this one yet, so it is not opened', i18n: { key, params }, message: key.replace(/\{(\w+)\}/g, (m, k) => params[k]) };
+const OUT_FULL_NAMED = i18nKey('“{name}” cannot be opened yet: you left the conversation before it out of “{kind} · {row}”, and the list of who is left out there is full. Take an entry off that list, then open it again.');
+/** a start of it is refused by name (`resume-left-out`), so that it opens nowhere wider than the one before it. `full` = which list is (OUT_WHY); `words`: the param that is an interface word, said in the reader's language */
+function leftOutRefusal({ id, name, why = 'list', full = null }) {
+  const at = why === 'full' ? full : null, key = why === 'locked' ? OUT_LOCKED : why === 'unread' ? OUT_UNREAD : !at ? OUT_LIST : at.name ? OUT_FULL_NAMED : OUT_FULL;
+  const params = { name: name || String(id || '').slice(0, 8), ...(!at ? {} : at.name ? { kind: at.kind, row: at.name } : { row: at.kind }) };
+  return { code: 'resume-left-out', resumeId: id, unnamed: 'what the user left the conversation before it out of is not saved for this one yet, so it is not opened', i18n: { key, params, ...(at ? { words: [at.name ? 'kind' : 'row'] } : {}) }, message: key.replace(/\{(\w+)\}/g, (m, k) => params[k]) };
 }
 /** WHICH CONVERSATIONS A START'S OWN TYPED ARGUMENTS BRING BACK (those the adapter's `bringsBack` said yes to) → { ids: named by a whole id after `--resume` · last: `--continue`, the last one of the start's own folder ·
  *  any: a list to pick from, a name, a pull request, which reach other folders too }: of the last two, which one is not known before it runs */
@@ -281,7 +289,7 @@ function lookSays(n, says, { mine = () => true } = {}) {
 function standingShown(s, now = Date.now()) {
   const n = nobodyOf(s); if (!n) return null;
   const out = (s._outOwed || []).find((o) => o.id === n.named) || null;
-  return { ...(out ? { out: out.why, ...(out.row ? { row: out.row } : {}) } : {}), is: !n.why ? 'asking' : n.named && n.left ? 'other' : 'unknown', named: n.named, why: n.why, since: n.since, was: n.left ? null : n.was, ...(n.fresh ? { fresh: true } : {}), late: now - n.since >= SAID_MS };
+  return { ...(out ? { out: out.why, ...(out.full ? { full: out.full } : {}) } : {}), is: !n.why ? 'asking' : n.named && n.left ? 'other' : 'unknown', named: n.named, why: n.why, since: n.since, was: n.left ? null : n.was, ...(n.fresh ? { fresh: true } : {}), late: now - n.since >= SAID_MS };
 }
 /** …and of one that has let a conversation go, or null → { was, hand }: the last one, and the Task Groups somebody put that one in by hand (`listing` = the groups whose list names a conversation): what the window's
  *  start gave is owed to the next one too, those are not */
@@ -291,4 +299,4 @@ function wentOn(s, listing = () => []) {
   return { was, hand };
 }
 
-module.exports = { LOOKS_MS, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, windowKeys, leftOutRefusal, typedBack, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, windowSince, windowScope, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SENTENCE, standsAt, standsFor, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };
+module.exports = { LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, windowKeys, leftOutRefusal, typedBack, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, windowSince, windowScope, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SENTENCE, standsAt, standsFor, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };

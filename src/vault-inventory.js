@@ -245,6 +245,8 @@ const BY = Object.freeze(['human', 'agent', 'job', 'system']);
 const ORIGINS = Object.freeze(['mint', 'put', 'qr', 'paste', 'manual', 'request']);   // lane vault-use-grants: 'request' = the owner filled it at an agent's request
 const useOf = (u) => (u && when(u.at) ? { at: when(u.at), by: BY.includes(u.by) ? u.by : 'system' } : null);
 
+/** THE NAME A PERSON SEES of a row, in the Vault window → '' where the entry's own minted id stands in its place: a sentence that names the entry to a person says none then (row B-0848: src/server/vault-run-door.js labelOf) */
+const nameSeen = (row) => { const l = String((row && row.label) || ''); return l === String((row && row.entry) || '').slice(0, 120) || /^[0-9a-f]{8,}$/.test(l) ? '' : l; };
 /** ONE row from what a store listed — NAMED fields only (r11719 M4: a store that keeps the length CLASS — the app logins — hands `size` as is). `raw` = { entry, field, kind?, label, detail?, createdAt?,
  *  rotatedAt?, cipher? (the ciphertext: its length class only), bytes? (a length the store knows) }. → the row | null. */
 function rowOf(store, raw, { lastUsed = null } = {}) {
@@ -616,7 +618,7 @@ function countdownText(ms) {
 }
 
 module.exports = {
-  STORES, STORE_IDS, GROUPS, GROUP_IDS, revealableOf, secretRowOf, AGENT_PROV, storeOf, KINDS, KIND_WORDS, kindOfField, SIZE_CLASSES, sizeClassOf, plainBytesOf, refOf, parseRef, doorsOf, rowOf,
+  STORES, STORE_IDS, GROUPS, GROUP_IDS, nameSeen, revealableOf, secretRowOf, AGENT_PROV, storeOf, KINDS, KIND_WORDS, kindOfField, SIZE_CLASSES, sizeClassOf, plainBytesOf, refOf, parseRef, doorsOf, rowOf,
   inventoryOf, searchRows, SEARCHED_FIELDS, SORTS, sortRows, REVEAL_MS, REVEAL_PACE_MAX, REVEAL_PACE_CEILING, REVEAL_PACE_MS, CLIPBOARD_CLEAR_MS, PAGE_RE, revealVerdict, paceVerdict, codePaceVerdict, countdownText,
   // lane vault-window-v2 (design q-047 §3): the purposes, the provenance, the state chips, the window's view, the band, the two producers' rules
   ORIGINS, PURPOSES, PURPOSE_IDS, purposeOf, groupByPurpose, PROVENANCES, PROVENANCE_IDS, PROVENANCE_FILTERS, provenanceOf, provenanceFilterOf, EXPIRY_WARN_MS, stateChipsOf, viewOf,

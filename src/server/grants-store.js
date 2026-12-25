@@ -329,7 +329,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
    *  One that is refused WAITS IN THIS FILE under the name it is owed to (`waits`), for the window it was begun in may be gone and the hub started
    *  again before it can be written: a start of that conversation asks (`leftOutWaits`), and the write that lands takes it out.
    *  Where a name of `from` is itself owed something, what it is owed for counts too. A row that takes no more, or that its marker refuses, keeps none of the others back.
-   *  → {ok:true, added:[{door, resource}]} | a refusal (of a full list: its `row`) */
+   *  → {ok:true, added:[{door, resource}]} | a refusal (`full`, of a full list: which one, {door, resource, left: the one of `from` who stands on it}) */
   const markers = new Map(), WAITS_MAX = 2000;
   api.markedBy = (door, write) => { markers.set(door, write); };
   /** (a file that could not be read is never written over, and one that is not there is not made: whether it is missing is asked by a step of every start, server/migrations.js grantsStoreBoot. What waits
@@ -362,7 +362,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     for (const [k, r] of rows) {
       if (!GM.normRow(r).ok) continue;   // (it lets nobody in as it stands)
       const m = GM.leaveOutAlong(r, from, to); if (!m.added) continue;
-      if (m.full) { const row = redactSecrets(String(r.resource)).text; no ||= { ok: false, code: 'too_many', row, error: `the row ${r.door} ${row} takes no further entry — it was not written` }; continue; }
+      if (m.full) { const row = redactSecrets(String(r.resource)).text; no ||= { ok: false, code: 'too_many', full: { door: r.door, resource: r.resource, left: m.left }, error: `the row ${r.door} ${row} takes no further entry — it was not written` }; continue; }
       if (m.marked) marked.push({ door: r.door, resource: r.resource, except: m.row.except });
       else changes.push({ k, next: m.row, line: { at, by: String(by), op: 'leave-out-along', door: r.door, resource: r.resource, to: redactSecrets(String(to)).text, entries: m.added } });
     }

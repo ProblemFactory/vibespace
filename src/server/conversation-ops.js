@@ -943,20 +943,22 @@ function opsOver(getDeps) {
   // ── A TERMINAL'S OWN PROGRAM GOES ON WITH ANOTHER CONVERSATION (row B-0848, step one; src/server/window-standing.js is the one caller of the three below) ──
   /** …WHAT THE ONE THAT IS LEFT RAN ON GOES INTO ITS OWN SAVED SETTINGS, the empty fields alone (its account, and a name that was given to it): what a kept record hands a resume (resume-continuity
    *  leftPicksOf, the one function of both), written now, since the window's record goes on with the window. What a person saved stands. A list that takes nothing now leaves it owed, in this hub's memory
-   *  alone, as for an ended run (settlePicks lands those first) → true: written, or nothing to write */
-  function savePicksLeft(id, s, cid) {
-    const row = leftPicksOf(s), key = `${s.backend || 'claude'}:${cid}`, noted = s._savedAtStart && s._savedAtStart.id === cid ? s._savedAtStart : null; if (!cid || !row) return true;   // (`noted`: an account taken away from it since stays that, row B-ea64)
+   *  alone, as for an ended run (settlePicks lands those first). `next`: one that began here and that its window never took (what a person left the one before it out of could not be written for it: window-standing owedGoes) has the account
+   *  its program ran on too, and what beginsHere and firstPrompt would have given it: the name stated in the start's form, the pinned pool member → true: written, or nothing to write */
+  function savePicksLeft(id, s, cid, { next = false } = {}) {
+    const left = leftPicksOf(s), pin = next && s._poolPin && s._poolPin.memberId ? s._poolPin : null, own = (next && s._startGave && s._startGave.name) || '';
+    const row = left || own || pin ? { config: {}, ...left, ...(own ? { name: own } : {}), ...(pin ? { pin } : {}) } : null, key = `${s.backend || 'claude'}:${cid}`, noted = s._savedAtStart && s._savedAtStart.id === cid ? s._savedAtStart : null; if (!cid || !row) return true;   // (`noted`: an account taken away from it since stays that, row B-ea64)
     const save = D().savePicks; let n = null;
     try { n = typeof save === 'function' ? save([{ key, ...row, ...(noted ? { noted } : {}) }]) : null; } catch (e) { const cause = errWord(e); console.warn(`[picks] ${id}: what the conversation it left ran on was not saved, it stays owed: ${cause}`); }
     if (n !== null) return true;
     let owing = endedPicks.get(D().activeSessions); if (!owing) endedPicks.set(D().activeSessions, owing = new Map());
-    const of = `${id}|${cid}`, { config, name } = row; owing.set(of, { endedRun: of, whose: 'own', mode: s.mode, backend: s.backend, claudeSessionId: cid, backendSessionId: cid, noted, _effort: '', _picks: { ...config, ...(name ? { name } : {}) } });
+    const of = `${id}|${cid}`, { config, name = '' } = row; owing.set(of, { endedRun: of, whose: 'own', mode: s.mode, backend: s.backend, claudeSessionId: cid, backendSessionId: cid, noted, _effort: '', _picks: { ...config, ...(name ? { name } : {}), ...(pin ? { poolPin: pin } : {}) } });
     if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value);
     return false;
   }
   /** …and what its start still owes it goes to it before that, as of a run that ended (a branch's mode and what narrows its tools, where the list took nothing yet or whose conversation it is was still asked): the window owes the next one what its start gave, anew */
-  function owedLeft(id, s, cid) {
-    const p = s._picks || {}; if (!p.permission && !p.tools && !Array.isArray(p.over)) return;   // (its account and the name its start gave: savePicksLeft)
+  function owedLeft(id, s, cid, { all = false } = {}) {   // `all`: the first one of a window that a Restart began and that never took it has all its create stated (window-standing owedGoes)
+    const p = s._picks || {}; if (!all && !p.permission && !p.tools && !Array.isArray(p.over)) return;   // (its account and the name its start gave: savePicksLeft)
     const note = noteOwed(D().activeSessions, `${id}|${cid}|start`, s); if (!note) return;
     const lands = PICKS.landingOf(note, PICKS.paysOf(note, note.whose)); if (lands && lands.config.permission) s._savedAtStart = savedByHub(s._savedAtStart, cid, { permission: lands.config.permission });   // (…written by the hub, no pick made since this run began, whenever it lands: its program may come back to it, and a Restart compares then. This window shows no id now, so the landing does not find it: noteSaved)
     landPicks(`${s.backend || 'claude'}:${cid}`);
@@ -1492,8 +1494,12 @@ function noteRun(activeSessions, id, session, { stands = null } = {}) {   // sta
   if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value);
   noteOwed(activeSessions, id, session, { stands });
 }
-/** A TERMINAL THAT IS NOBODY (row B-0848) owes what its start gave to the conversation it held, until that one is proven left: it is read as the terminal of that one, whose beginning is judged as ever */
-const heldAs = (s) => { const n = s._nobody; return n && !n.left && n.was ? { ...s, claudeSessionId: n.was, backendSessionId: n.was, _nobody: null } : s; };
+/** A TERMINAL THAT IS NOBODY (row B-0848) owes what its start gave to the conversation it held, until that one is proven left: it is read as the terminal of that one, whose beginning is judged as ever. One that a Restart began owes it to
+ *  its first, proven begun there and not taken yet (`_outOwed`: what a person left the one before out of waits to be written for it) */
+const heldAs = (s) => {
+  const n = s._nobody, first = n && n.first && (s._outOwed || []).some((o) => o.id === n.named) ? n.named : null;
+  return first ? { ...s, claudeSessionId: first, backendSessionId: first, _begunId: first, _begunNot: null, _nobody: null } : n && !n.left && n.was ? { ...s, claudeSessionId: n.was, backendSessionId: n.was, _nobody: null } : s;
+};
 /** …and what it owed, alone: asked at each end above, and of a run found dead at the hub's start. `sure` = only where the whole of it is known to be for the conversation it showed: anything else stays with its record,
  *  whose window may still come back. `stands` = where a record of that run stands after this end, which a later start of the hub reads again ({sockName} | {orphan}, src/server/boot-restore.js `keepPicks`): it says that
  *  nothing is owed any more once that is so, or that start would lay the same picks again, over one a person made since. → the note of what was taken over here (it lands with the next settlePicks), or, with `stands`, of what was
