@@ -514,7 +514,7 @@ console.log('\n— §6 a paired machine');
   const socketOver = async (WSH) => {
     const { tid, hosts } = hostsOver({ node: 'v24.12.0', copy: false, copyWords: TOO_BIG, answer: seeks(GAP) }), on = {}, h = {}, frames = [];
     const wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
-    const ctx = new Proxy({ activeSessions: sessions, hosts, WS_OPEN: 1, BUFFERS_DIR: TMP, SOCKETS_DIR: TMP, fs, path, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { }, broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { },
+    const ctx = new Proxy({ activeSessions: sessions, hosts, WS_OPEN: 1, BUFFERS_DIR: path.join(TMP, 'buffers'), SOCKETS_DIR: TMP, fs, path, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { }, broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { },
       readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages: readerMaker }, { has: () => true, get: (o, k) => (k in o ? o[k] : undefined) });
     WSH.registerWsHandler(wss, ctx);
     const sock = { readyState: 1, bufferedAmount: 0, send: (x) => frames.push(JSON.parse(x)), on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } }; wss.clients.add(sock); on.connection(sock);

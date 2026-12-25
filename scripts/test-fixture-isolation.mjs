@@ -31,7 +31,7 @@
 // pretending it does not exist.
 //
 // Run: node scripts/test-fixture-isolation.mjs
-import { scratch, scratchHome, fixtureSid, handedHome } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code; its sweep reads the HANDED home through the one accessor (HOME_WATCHERS)
+import { scratch, scratchHome, fixtureSid, handedHome, anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code; its sweep reads the HANDED home through the one accessor (HOME_WATCHERS)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -715,6 +715,96 @@ console.log('\nTHE RULE\n    ' + G.SWEEP_RULE + '\n');
     'CONTROL (g): a per-suite census that relaxed itself WOULD be caught');
   ok(scan('const lit = fixtureLitter(added);\nconst graceMs = 0;') === 0,
     'CONTROL (g): a plain call is not flagged by a later mention of graceMs (the matcher cannot cross the statement end)');
+}
+
+// ── ⑦ NO MADE-UP HUB'S DATA FOLDER IS THE TEMP FOLDER (row B-fc0d) ─────────
+// src/ws-create.js names its hub's data folder by ONE STEP UP from the buffers folder it is handed, and twenty seconds after a start what
+// hangs on that folder lists and clears `<data>/browser-env` and `<data>/browser-profiles`. A suite whose buffers folder lay straight
+// under the temp folder made the machine's shared temp folder its hub's data: its own loop stood for as long as everybody's leavings took,
+// and it cleared them. scripts/lib/hub-data.mjs makes the folder with one above it. Read here: every BUFFERS_DIR handed in a script that
+// reaches a create or a socket handler (its own text names one, or a script it imports does), by what the text says it is. A folder that
+// is the temp folder or lies straight under it is red; one the text does not say is red too, unless it is named with its reason. BOUND: a
+// step under a folder handed in as a parameter is taken for a step under that suite's own folder; one a shared world exports is taken for
+// the one that world hands, and read there.
+{
+  const acorn = require('acorn'), here = path.dirname(new URL(import.meta.url).pathname), TEMPS = G.TMP_ROOTS.map(String);
+  const FAR = 90, THERE = 70, UNDER = 50;   // FAR: a fixed place outside the temp folder, or none; THERE: a shared world's own, read where that world hands it; UNDER: a step under a folder the text does not say
+  const kids = (n) => { const out = []; for (const k of Object.keys(n)) { const v = n[k]; for (const x of Array.isArray(v) ? v : [v]) if (x && typeof x.type === 'string') out.push(x); } return out; };
+  const DOOR = /^(?:registerWsHandler|createWsCreateHandler)$/, isFn = (n) => /Function/.test(n.type), steps = (s) => s.split('/').filter((x) => x && x !== '.').reduce((a, x) => a + (x === '..' ? -1 : 1), 0);
+  /** PURE: a script's text → each BUFFERS_DIR it hands, with how many folders below the temp folder it lies (0 the temp folder itself; null: the text does not say) */
+  const handedIn = (text, helpers = {}, world = () => false) => {
+    const ast = acorn.parse(text, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true }), binds = [], props = new Map(), sets = [], uses = []; let door = false;
+    const names = (p) => (!p ? [] : p.type === 'Identifier' ? [p.name] : p.type === 'AssignmentPattern' ? names(p.left) : p.type === 'RestElement' ? names(p.argument) : p.type === 'ArrayPattern' ? p.elements.flatMap(names) : p.type === 'ObjectPattern' ? p.properties.flatMap((x) => names(x.value || x)) : []);
+    const prop = (k, v) => { if (!props.has(k)) props.set(k, []); props.get(k).push(v); if (k === 'BUFFERS_DIR') uses.push(v); };
+    (function go(n, scope) {
+      if (n.type === 'Identifier' && DOOR.test(n.name)) door = true;
+      const inner = isFn(n) || /^(?:Program|BlockStatement|For\w*Statement|CatchClause)$/.test(n.type) ? n : scope;
+      if (isFn(n)) { if (n.id) binds.push({ name: n.id.name, value: n, in: n.type === 'FunctionDeclaration' ? scope : n }); for (const p of n.params) for (const name of names(p)) binds.push({ name, value: null, in: n }); }
+      if (n.type === 'ImportDeclaration') for (const s of n.specifiers) binds.push({ name: s.local.name, value: null, from: n.source.value, in: scope });
+      if (n.type === 'VariableDeclarator') { if (n.id.type === 'Identifier') binds.push({ name: n.id.name, value: n.init, in: scope }); else for (const name of names(n.id)) binds.push({ name, value: null, in: scope }); }
+      if (n.type === 'AssignmentExpression' && n.operator === '=') { if (n.left.type === 'Identifier') sets.push(n); else if (n.left.type === 'MemberExpression' && !n.left.computed) prop(n.left.property.name, n.right); }
+      if (n.type === 'ObjectExpression') for (const p of n.properties) if (p.type === 'Property' && !p.computed) prop(p.key.name || String(p.key.value), p.value);
+      for (const k of kids(n)) go(k, inner);
+    })(ast, ast);
+    const nearest = (id) => binds.filter((b) => b.name === id.name && b.in.start <= id.start && id.end <= b.in.end).sort((a, b) => (a.in.end - a.in.start) - (b.in.end - b.in.start))[0] || null;
+    const least = (l) => { const low = l.filter((x) => x !== null && x <= 1); return low.length ? Math.min(...low) : !l.length || l.includes(null) ? null : Math.min(...l); };
+    const fixed = (s) => { if (!s.startsWith('/')) return null; const t = TEMPS.find((r) => s === r || s.startsWith(r + '/')); return t ? steps(s.slice(t.length)) : FAR; };
+    const open = new Set(), below = (n) => { if (!n || open.has(n)) return null; open.add(n); try { return look(n); } finally { open.delete(n); } };
+    const stepsOn = (base, more) => (more === 0 ? base : base === null ? (more > 0 ? UNDER + more : null) : base >= UNDER ? base : base + more);
+    const answers = (f) => { if (f.body.type !== 'BlockStatement') return below(f.body); const back = []; (function go(n) { if (n.type === 'ReturnStatement' && n.argument) back.push(n.argument); for (const k of kids(n)) if (!isFn(k)) go(k); })(f.body); return least(back.map(below)); };
+    const look = (n) => {
+      if (n.type === 'Literal') return typeof n.value === 'string' ? fixed(n.value) : FAR;
+      if (n.type === 'AwaitExpression') return below(n.argument);
+      if (n.type === 'AssignmentExpression') return below(n.right);
+      if (n.type === 'ConditionalExpression') return least([below(n.consequent), below(n.alternate)]);
+      if (n.type === 'LogicalExpression') return least([below(n.left), below(n.right)]);
+      if (n.type === 'TemplateLiteral') { const q = n.quasis.map((x) => x.value.cooked); return q[0] ? fixed(q.join('x')) : stepsOn(below(n.expressions[0]), steps(q.slice(1).join('x').replace(/^[^/]*/, ''))); }
+      if (n.type === 'BinaryExpression' && n.operator === '+') { const more = n.right.type === 'Literal' ? steps(String(n.right.value).replace(/^[^/]*/, '')) : 0; return stepsOn(below(n.left), more); }
+      if (n.type === 'Identifier') { const b = nearest(n); if (!b || (b.value && isFn(b.value))) return null; if (b.from) return world(b.from) ? THERE : null; const later = sets.filter((s) => nearest(s.left) === b).map((s) => s.right); return least([...(b.value ? [b.value] : []), ...later].map(below)); }
+      if (n.type === 'MemberExpression' && !n.computed) { const b = n.object.type === 'Identifier' ? nearest(n.object) : null; if (b && b.from) return world(b.from) ? THERE : null; if (n.property.name === 'HOME' && n.object.type === 'MemberExpression' && n.object.property.name === 'env') return 1; return least((props.get(n.property.name) || []).filter((v) => v !== n).map(below)); }
+      if (n.type !== 'CallExpression') return null;
+      const c = n.callee, name = c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' && !c.computed ? c.property.name : '', own = c.type === 'Identifier' ? nearest(c) : null;
+      if (own && !own.from) return own.value && isFn(own.value) ? answers(own.value) : null;
+      if (name === 'tmpdir') return 0;
+      if (/^(?:homedir|scratch|scratchDir|scratchHome)$/.test(name)) return 1;   // a suite's home is a scratch folder too (scratch.mjs)
+      if (/^(?:mkdtempSync|mkdtemp|realpathSync|String)$/.test(name)) return below(n.arguments[0]);
+      if (/^(?:join|resolve)$/.test(name)) return stepsOn(below(n.arguments[0]), n.arguments.slice(1).reduce((a, x) => a + (x.type === 'Literal' ? steps(String(x.value)) : 1), 0));
+      return Object.hasOwn(helpers, name) ? helpers[name] : null;
+    };
+    return { door, uses: () => uses.map((v) => ({ line: text.slice(0, v.start).split('\n').length, text: text.slice(v.start, v.end).slice(0, 80), below: below(v) })), answerOf: (id) => { const b = binds.find((x) => x.name === id && x.value && isFn(x.value)); return b ? answers(b.value) : null; } };
+  };
+  const HELPER = fs.readFileSync(path.join(here, 'lib/hub-data.mjs'), 'utf8'), helpersOf = (t) => ({ buffersOf: handedIn(t).answerOf('buffersOf') }), helpers = helpersOf(HELPER);
+  const bad = (uses) => uses.filter((u) => u.below !== null && u.below <= 1), unsaid = (uses) => uses.filter((u) => u.below === null);
+  // THE FILES, by reading: a script that hands a BUFFERS_DIR and reaches one of the two doors, named in its code (a word in a text or a pattern is none)
+  const dirs = ['', 'lib'].map((d) => path.join(here, d)), texts = new Map(), scans = new Map(), reach = new Map();
+  const textOf = (f) => { if (!texts.has(f)) { let t = ''; try { t = fs.readFileSync(f, 'utf8'); } catch { } texts.set(f, t); } return texts.get(f); };
+  const scan = (f) => { if (!scans.has(f)) scans.set(f, handedIn(textOf(f), helpers, (spec) => { const to = path.resolve(path.dirname(f), spec); return dirs.includes(path.dirname(to)) && reaches(to); })); return scans.get(f); };
+  const reaches = (f, on = []) => { if (reach.has(f)) return reach.get(f); if (on.includes(f)) return false; const t = textOf(f);
+    const r = (/registerWsHandler|createWsCreateHandler/.test(t) && scan(f).door) || [...t.matchAll(/\b(?:from|import|require)\s*\(?\s*['"](\.\.?\/[^'"]+)['"]/g)].some((m) => { const to = path.resolve(path.dirname(f), m[1]); return dirs.includes(path.dirname(to)) && reaches(to, [...on, f]); }); reach.set(f, r); return r; };
+  const SELF7 = path.join(here, 'test-fixture-isolation.mjs'), rel = (f) => path.relative(here, f), handing = [];
+  for (const d of dirs) for (const n of fs.readdirSync(d).filter((x) => /\.(?:mjs|cjs|js)$/.test(x)).sort()) { const f = path.join(d, n); if (f === SELF7) continue; let b = null; try { b = fs.readFileSync(f); } catch { continue; } if (!b.includes('BUFFERS_DIR')) continue; texts.set(f, b.toString('utf8')); if (reaches(f)) handing.push(f); }
+  const read = handing.map((f) => ({ file: rel(f), uses: scan(f).uses() })), all = read.flatMap((r) => r.uses.map((u) => ({ ...u, at: `${r.file}:${u.line} ${u.text}` })));
+  /** too near, or not said by the text, and still no hub's data: each by its script and its words, with the reason; the list is exact both ways */
+  const NAMED7 = { 'test-writer-sweep.mjs kdir': 'handed to the sessions routes (src/routes/sessions.js), which read files in it and take no step up; the one create of that script is handed no buffers folder' };
+  const keyOf = (u) => u.at.replace(/:\d+ /, ' '), reds7 = bad(all).filter((u) => !NAMED7[keyOf(u)]).map((u) => `${u.at} (${u.below} below)`), dark = unsaid(all).filter((u) => !NAMED7[keyOf(u)]).map((u) => u.at), dead7 = Object.keys(NAMED7).filter((k) => ![...bad(all), ...unsaid(all)].some((u) => keyOf(u) === k));
+  console.log(`  · ⑦ ${read.length} scripts that reach a create or a socket handler hand ${all.length} buffers folders: ${all.filter((u) => u.below > 1 && u.below < UNDER).length} said by the text, ${all.filter((u) => u.below > UNDER && u.below < THERE).length} a step under a folder handed in, ${all.filter((u) => u.below === THERE).length} a shared world's own, ${all.filter((u) => u.below === FAR).length} a fixed place outside the temp folder, ${Object.keys(NAMED7).length} named with a reason`);
+  ok(reds7.length === 0, '⑦ no made-up hub\'s data folder is the temp folder: every buffers folder handed to a create or a socket handler lies in a folder of that suite\'s own', reds7.join('\n    '));
+  ok(dark.length === 0, '⑦ …and each one is said by the text, or named with its reason', dark.join('\n    '));
+  ok(dead7.length === 0, '⑦ …and every name on that list still stands for one', dead7.join('\n    '));
+  const lives = read.find((r) => r.file === 'live-run-world.mjs');
+  ok(helpers.buffersOf === 2 && !!lives && lives.uses.length === 2 && lives.uses.every((u) => u.below === 2), '⑦ the shared run\'s world hands both its doors a folder two steps below the temp folder, by the one helper', JSON.stringify({ helpers, lives: lives && lives.uses }));
+  // RED CONTROLS: the world as it stood, the helper without its inner folder, and the forms by themselves
+  const LIVE7 = textOf(path.join(here, 'live-run-world.mjs')), asItStood = handedIn(anchored(LIVE7, "BUF = buffersOf(tag + '-hubdata')", "BUF = scratchDir(tag + '-buf')", 'the shared world as it stood'), helpers).uses();
+  ok(bad(asItStood).length === 2, 'RED ⑦ (the shared world as it stood, its buffers straight under the temp folder): both its doors are named', JSON.stringify(asItStood));
+  const bare = helpersOf(anchored(HELPER, "path.join(scratchDir(name), 'buffers')", 'scratchDir(name)', 'the helper without its inner folder'));
+  ok(bare.buffersOf === 1 && bad(handedIn(LIVE7, bare).uses()).length === 2, 'RED ⑦ (the helper without its inner folder): every world that takes it is named', JSON.stringify(bare));
+  const one = (t) => handedIn(t, helpers, (spec) => spec === './a-world.mjs').uses().map((u) => u.below).join();
+  const near = { "const d = fs.mkdtempSync(path.join(os.tmpdir(), 'x-')); go({ BUFFERS_DIR: d });": '1', 'go({ BUFFERS_DIR: os.tmpdir() });': '0', "const H = scratch('a'); go({ BUFFERS_DIR: H, SOCKETS_DIR: H });": '1', "const mk = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'x-')); return d; }; go({ BUFFERS_DIR: given || mk() });": '1',
+    "const W = { BUF: scratchDir('a') }; go({ BUFFERS_DIR: W.BUF });": '1', "let b; b = scratchDir('a'); go({ BUFFERS_DIR: b });": '1', "{ const b = path.join(scratchDir('a'), 'in'); use(b); } const b = scratchDir('b'); go({ BUFFERS_DIR: b });": '1', "const ctx = {}; ctx.BUFFERS_DIR = `${os.tmpdir()}/x`;": '1' };
+  const deep = { "const b = path.join(scratchDir('a'), 'in'); go({ BUFFERS_DIR: b });": '2', "const BUFFERS_DIR = fs.mkdtempSync(path.join(scratchDir('a'), 'b-')); go({ BUFFERS_DIR });": '2', "go({ BUFFERS_DIR: buffersOf('a') });": '2', "const b = scratchDir('b'); { const b = path.join(scratchDir('a'), 'in'); go({ BUFFERS_DIR: b }); } use(b);": '2', "go({ BUFFERS_DIR: '/no/such/place' });": String(FAR), "import { W } from './a-world.mjs'; go({ BUFFERS_DIR: W.BUF });": String(THERE), "let d = null; const at = () => d || (d = fs.mkdtempSync(path.join(scratchDir('a'), 'b-'))); go({ BUFFERS_DIR: at() });": '2', "const at = (d) => go({ BUFFERS_DIR: path.join(d, 'in') });": String(UNDER + 1) };
+  const wrong = [...Object.entries(near), ...Object.entries(deep)].filter(([t, want]) => one(t) !== want).map(([t, want]) => `${one(t)} where ${want}: ${t}`);
+  ok(wrong.length === 0, `CONTROL ⑦: ${Object.keys(near).length} forms of a folder too near are read as such, ${Object.keys(deep).length} of one far enough are not, and the nearest name of two is the one that counts`, wrong.join('\n    '));
+  ok(unsaid(handedIn('const at = (d) => go({ BUFFERS_DIR: d });').uses()).length === 1 && unsaid(handedIn("import { BUF } from './no-world.mjs'; go({ BUFFERS_DIR: BUF });").uses()).length === 1, 'CONTROL ⑦: a folder the text does not say, a parameter or a name out of a script that reaches no hub, is never passed over in silence');
 }
 
 console.log(`  · B-1279 (主开发 r9481): the planted texts this run read — ${PLANTED_TEXTS.length}, ${PLANTED_TEXTS.reduce((a, t) => a + t.length, 0)} chars in all, fnv-1a ${plantDigest(PLANTED_TEXTS.join('\u0000'))} (the same before and after their starts were built from pieces)`);

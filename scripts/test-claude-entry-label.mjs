@@ -28,6 +28,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
+import { buffersOf } from './lib/hub-data.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 import { mutantCopies } from './mutant-copy.mjs';
 
@@ -107,7 +108,7 @@ const STAND_ACCOUNTS = {
   'acct-k1': { id: 'acct-k1', name: 'Stand-in key', kind: 'api', localEnv: { ANTHROPIC_BASE_URL: 'http://127.0.0.1:9' }, secret: null },
 };
 const accountsStub = () => ({ _state: { accounts: [], defaultAccountId: null }, resolveForSpawn: (id) => (id && STAND_ACCOUNTS[id] ? { ...STAND_ACCOUNTS[id] } : null), get: () => null, poolMembership: () => [], poolCurrent: () => null });
-const SOCK = scratchDir('entry-sock'), BUF = scratchDir('entry-buf'), CWD = scratchDir('entry-cwd');
+const SOCK = scratchDir('entry-sock'), BUF = buffersOf('entry-hub'), CWD = scratchDir('entry-cwd');
 const wsCreate = require(path.join(REPO, 'src/ws-create.js'));
 /** one create through the REAL handler: `bag` = the claude spawn settings the hub's typed read hands it (harnessSpawnSettings) */
 async function createWith({ mode, bag, pipe = false, backend = 'claude', mod = wsCreate, accountId = null }) {

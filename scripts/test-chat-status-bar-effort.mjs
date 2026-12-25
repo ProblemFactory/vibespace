@@ -36,6 +36,7 @@ import { createRequire } from 'node:module';
 import { scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { buffersOf } from './lib/hub-data.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const require = createRequire(import.meta.url);
@@ -325,7 +326,7 @@ const caught = (fn) => { try { fn(); return null; } catch (e) { return e; } };
     && ws.indexOf('effortLine = adapter.formatSetEffort') < ws.indexOf('session._effort = data.effort || null;'),
     'ws set-effort: a refused pick answers the client by name BEFORE anything is written or remembered as the session\'s effort');
 }
-const SOCK = scratchDir('effort-sock'), BUF = scratchDir('effort-buf'), CWD = scratchDir('effort-cwd');
+const SOCK = scratchDir('effort-sock'), BUF = buffersOf('effort-hub'), CWD = scratchDir('effort-cwd');
 async function drive(mod, data, reg = registry(), notices = null) {
   const sent = [], spawned = [], active = new Map(), noop = () => undefined;
   const ctx = new Proxy({

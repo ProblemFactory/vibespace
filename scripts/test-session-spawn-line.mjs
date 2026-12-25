@@ -36,6 +36,7 @@ import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { buffersOf } from './lib/hub-data.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 import { readable } from './lib/built-command.mjs';   // B-3972 (ii-c): a remote start's line is the builder's form — read decoded
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -85,7 +86,7 @@ console.log('— ① PURE: the builder table, one row per harness (each producti
 }
 
 console.log('— ② the REAL ws-create: a chat create per harness, down to the (stub) pty spawn');
-const SOCK = scratchDir('sline-sock'), BUF = scratchDir('sline-buf'), CWD = scratchDir('sline-cwd');
+const SOCK = scratchDir('sline-sock'), BUF = buffersOf('sline-hub'), CWD = scratchDir('sline-cwd');
 async function drive(mod, data, { setting = () => undefined, hosts = null, extra = {}, creator = {}, beside = null } = {}) {
   const sent = [], spawned = [], metas = [], active = new Map(), noop = () => undefined;
   const ctx = new Proxy({

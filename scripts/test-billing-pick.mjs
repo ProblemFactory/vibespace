@@ -33,6 +33,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { scratchDir, scratchHome, anchored } from './scratch.mjs';
+import { buffersOf } from './lib/hub-data.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 import { mutantCopies } from './mutant-copy.mjs';
 // 主开发 r13427 (lane bl-tests-a), THE CLASS of the 2.369.446 release run's test-vault-run red: a start over reads that never end (a stuck mount) is settled ONLY
@@ -127,7 +128,7 @@ function accountsStub({ defaultId = null } = {}) {
     get: (id) => (ACCOUNTS[id] ? { ...ACCOUNTS[id].rec } : null), poolMembership: () => [], poolCurrent: () => 'sub-a1',
   };
 }
-const SOCK = scratchDir('bpick-sock'), BUF = scratchDir('bpick-buf'), CWD = scratchDir('bpick-cwd');
+const SOCK = scratchDir('bpick-sock'), BUF = buffersOf('bpick-hub'), CWD = scratchDir('bpick-cwd');
 // THE FACT A LEG WAITS ON (the cure: never a fixed window): the create's read of the machine's settings file — its open refused, or
 // its handle closed — or a paired machine's backend status answered or failed; `factDone` settles a turn after that (the create's
 // own continuation — judge, then say or not — runs first)

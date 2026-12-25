@@ -655,7 +655,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const wshSrc = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
   const MC = mutantCopies('load-line', REPO);
   const copy = (tag, edits) => { let t = wshSrc; for (const [from, to] of edits) t = anchored(t, from, to, 'the load line red: ' + tag); return MC.load('src/ws-handler.js', t, tag); };
-  const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-load-line-'));
+  const hubData = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-load-line-')), scratchDir = path.join(hubData, 'buffers'); fs.mkdirSync(scratchDir);   // B-fc0d: the hub's data folder is one step above its buffers
   const rig = (WSH, n, tag) => {
     const sessions = new Map(), gates = new Map(), cnt = { reads: 0, raws: 0 };
     const gate = (id) => { if (!gates.has(id)) { let r; const p = new Promise((x) => { r = x; }); gates.set(id, { p, r, open: false }); } return gates.get(id); };
@@ -3795,7 +3795,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   }
 
   LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
-  try { fs.rmSync(scratchDir, { recursive: true, force: true }); } catch { }
+  try { fs.rmSync(hubData, { recursive: true, force: true }); } catch { }
 }
 
 

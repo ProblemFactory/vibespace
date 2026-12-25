@@ -20,6 +20,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { buffersOf } from './lib/hub-data.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -249,7 +250,7 @@ console.log('— ④ the REAL create: a fork nothing mints starts nothing; every
   const W = (f) => '/w/' + f;
   const registry = createAdapterRegistry({ claudeCmd: '/opt/bin/claude', codexCmd: '/opt/bin/codex', chatWrapper: W('chat-wrapper.js'), codexChatWrapper: W('codex-chat-wrapper.js'),
     acpWrapper: W('acp-wrapper.js'), acpCommands: { opencode: '/opt/bin/opencode', antigravity: '/opt/bin/agy' }, ptyWrapper: W('pty-wrapper.js'), buffersDir: '/b' });
-  const SOCK = scratchDir('fork-door-sock'), BUF = scratchDir('fork-door-buf'), CWD = scratchDir('fork-door-cwd');
+  const SOCK = scratchDir('fork-door-sock'), BUF = buffersOf('fork-door-hub'), CWD = scratchDir('fork-door-cwd');
   const hostsStub = new Proxy({ get: (id) => ({ id, name: 'Lab box', host: 'lab.local' }) }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? () => undefined : undefined)) });
   const OCS = HAR.get('opencode').store, ocFork = OCS.forkSession, minted = [];
   // the stand-in store records the mint it is asked for, then answers a failure: the create stops at its own «Fork failed» before any

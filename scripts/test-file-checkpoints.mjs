@@ -23,6 +23,7 @@ import { pathToFileURL } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { buffersOf } from './lib/hub-data.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -81,7 +82,7 @@ console.log('③ THE SPAWN — the real create handler: this machine\'s dtach an
   const EXE = '/opt/bin/claude';
   const { createAdapterRegistry } = require(path.join(REPO, 'src/adapters/index.js'));
   const registry = () => createAdapterRegistry({ claudeCmd: EXE, codexCmd: '/opt/bin/codex', chatWrapper: W('chat-wrapper.js'), codexChatWrapper: W('codex-chat-wrapper.js'), acpWrapper: W('acp-wrapper.js'), acpCommands: { opencode: '/opt/bin/opencode', antigravity: '/opt/bin/agy' }, ptyWrapper: W('pty-wrapper.js'), buffersDir: '/b' });
-  const SOCK = scratchDir('fc-sock'), BUF = scratchDir('fc-buf'), CWD = scratchDir('fc-cwd'), DIAL = scratchDir('fc-dial');
+  const SOCK = scratchDir('fc-sock'), BUF = buffersOf('fc-hub'), CWD = scratchDir('fc-cwd'), DIAL = scratchDir('fc-dial');
   const wsCreate = require(path.join(REPO, 'src/ws-create.js'));
   // a paired machine on the dial road, as test-session-spawn-line drives it: the device's hello, the bridge, the agent's folder
   const HOST = { id: 'dial-fc1', name: 'fc one', deviceId: 'fc1', transport: 'dial' };

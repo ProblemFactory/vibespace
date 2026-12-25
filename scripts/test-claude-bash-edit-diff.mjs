@@ -26,6 +26,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
+import { buffersOf } from './lib/hub-data.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 import { readable } from './lib/built-command.mjs';   // B-3972 (ii-c): a remote start's line is the builder's form — read decoded
 import { mutantCopies } from './mutant-copy.mjs';
@@ -107,7 +108,7 @@ const registry = () => createAdapterRegistry({
 /** the production registry with its claude adapter taken from `A` (a red copy's class) */
 const registryWith = (A) => { const r = registry(); const own = new A({ claudeCmd: EXE, chatWrapper: W('chat-wrapper.js'), ptyWrapper: W('pty-wrapper.js'), buffersDir: '/b' }); return { get: (b) => (b === 'claude' ? own : r.get(b)) }; };
 const accountsStub = () => ({ _state: { accounts: [], defaultAccountId: null }, resolveForSpawn: () => null, get: () => null, poolMembership: () => [], poolCurrent: () => null });
-const SOCK = scratchDir('bed-sock'), BUF = scratchDir('bed-buf'), CWD = scratchDir('bed-cwd'), DIAL = scratchDir('bed-dial');
+const SOCK = scratchDir('bed-sock'), BUF = buffersOf('bed-hub'), CWD = scratchDir('bed-cwd'), DIAL = scratchDir('bed-dial');
 const wsCreate = require(path.join(REPO, 'src/ws-create.js'));
 // a paired machine on the dial road, as test-file-checkpoints drives it: the device's hello, the bridge, the agent's folder
 const HOST = { id: 'dial-bed1', name: 'bed one', deviceId: 'bed1', transport: 'dial' };

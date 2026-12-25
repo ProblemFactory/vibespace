@@ -25,6 +25,7 @@ import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { buffersOf } from './lib/hub-data.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const require = createRequire(import.meta.url);
@@ -84,7 +85,7 @@ ok(verdictOf(/spawn\.localPipe must be a boolean/.test(String(threw))), '…and 
 ok(!/\bacme\b/i.test(read('src/ws-create.js')) && !/\bacme\b/i.test(read('server.js')), 'src/ws-create.js and server.js never name the fake (zero core edits)');
 
 // ── ② a create through the REAL handler, down to the (stub) pty spawn
-const SOCK = scratchDir('hspawn-sock'), BUF = scratchDir('hspawn-buf'), CWD = scratchDir('hspawn-cwd');
+const SOCK = scratchDir('hspawn-sock'), BUF = buffersOf('hspawn-hub'), CWD = scratchDir('hspawn-cwd');
 const NO_MANAGED = scratchDir('hspawn-managed-none');   // the machine's managed Claude settings folder, stood in EMPTY for every drive (never the box's own /etc/claude-code)
 async function drive(mod, data, extra = {}, agentEnv = () => ({})) {
   const sent = [], spawned = [], resolved = [], active = new Map();
