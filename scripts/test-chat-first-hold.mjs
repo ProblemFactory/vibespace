@@ -795,8 +795,12 @@ const OWED_UNTIL = (kind) => `(() => { const R = window.__ral; if (!R) return fa
   const painted = (fn) => requestAnimationFrame(() => setTimeout(fn, 0));
   const red = (why) => { R.step = -1; R.why = why; return true; }, skip = (why) => { R.step = -1; R.skip = 1; R.why = why; return true; };
   if (R.step === 0 && (!R.natural || now - R.landedAt < 600) && now - R.landedAt < 1500) return false;
-  if (R.step === 0) { const held = top(list, list.getBoundingClientRect().top), row = above(held);
-    if (!held || !row) return skip(!held ? 'no card at the top' : 'no row above the card at the top');
+  if (R.step === 0) { const held = top(list, list.getBoundingClientRect().top);
+    // 'lazy' (主开发 r17688): the empty picture makes its row 18 px taller, and until the watch has answered that, it stands below where the row ended. Under folded
+    // pages the row right above ends 6 px over the view: the picture stood 2 px IN the view (16 px over it once answered), was asked for within 23 ms, and the scene
+    // never formed. So the nearest row that ends 50 to 260 px over the view (measured at 54: 47 px over it, then 65, and asked for by the scroll alone)
+    const foot = (e) => pos(e) + e.offsetHeight, far = (e) => { while (e && foot(e) > -50) e = above(e); return e && foot(e) > -260 ? e : null; }, row = ${kind === 'lazy' ? 'far(above(held))' : 'above(held)'};
+    if (!held || !row) return skip(!held ? 'no card at the top' : ${kind === 'lazy' ? "'no row that ends 50 to 260 px over the view'" : "'no row above the card at the top'"});
     if (!v._gapSettle) return red('the watch had ended before the scene');
     R.held = held; R.row = row; R.ans = []; R.plantReads = 0; R.readsAtFact = null;
     const tr = v._trace; v._trace = function (tag, d) { if (tag === 'gapUp:settle' && R.step >= 2 && R.step < 4) R.ans.push(Math.round((d && d.px) || 0)); if (tag === 'gapUp:settleEnd' && R.step >= 2) R.endWhy = String(d && d.why); return tr.apply(this, arguments); };
@@ -923,14 +927,15 @@ const ZOOM_SCENE = `(async () => {
         else { const f = fl.getBoundingClientRect(), h = rg.getBoundingClientRect(); out.flashD = Math.round(Math.max(Math.abs((f.left + f.width / 2) - (h.left + h.width / 2)), Math.abs((f.top + f.height / 2) - (h.top + h.height / 2))));
           out.flashFit = f.left <= h.left + 1 && f.right >= h.right - 1 && f.top <= h.top + 1 && f.bottom >= h.bottom - 1; } }
       await new Promise((r) => setTimeout(r, 900)); await painted(); out.revealEnd = Math.round(rg.getBoundingClientRect().top - mid()); } }
-  // (e) A REVEAL ACROSS A NESTED BOX (主开发 r5808 A, the search's horizontal axis): a code line in a row in the view — the
+  // (e) A REVEAL ACROSS A NESTED BOX (主开发 r5808 A, the search's horizontal axis): a code line in an assistant's row in the view (a hook's
+  //     message wraps every pre, chat.css: under folded pages it was the first row met at UI 80 %, and the line overflowed nothing, r17688) — the
   //     product's own tool-card box (.chat-tool-use pre: one line, no wrap, overflow auto) planted at the row's end — and the hit
   //     the first four characters past the box's PAINTED right edge (at a zoom under 1 that is inside its LAYOUT width: the release's
   //     guard set a rect edge against clientWidth, judged it in view and never scrolled). The product's own reveal; on its first
   //     painted frame and at its end the hit stands inside the box's painted width, at the box's middle
   { await painted(); const s = v._search, lr = list.getBoundingClientRect(); let row = null;
-    for (const c of list.children) { const cl = c.classList; if (!cl || !cl.contains('chat-msg') || cl.contains('chat-run-header') || c.offsetParent === null || c.offsetHeight < 20) continue; const r = c.getBoundingClientRect(); if (r.top >= lr.top + 40 && r.top < lr.top + lr.height / 2) { row = c; break; } }
-    if (!row || !s || typeof s._scrollToRange !== 'function') out.acrossWhy = !row ? 'no row in the upper half of the view' : 'no search reveal';
+    for (const c of list.children) { const cl = c.classList; if (!cl || !cl.contains('chat-msg-assistant') || cl.contains('chat-run-header') || c.offsetParent === null || c.offsetHeight < 20) continue; const r = c.getBoundingClientRect(); if (r.top >= lr.top + 40 && r.top < lr.top + lr.height * 0.75) { row = c; break; } }
+    if (!row || !s || typeof s._scrollToRange !== 'function') out.acrossWhy = !row ? 'no row of an assistant in the upper three quarters of the view' : 'no search reveal';
     else {
       const card = document.createElement('div'); card.className = 'chat-tool-use'; const pre = document.createElement('pre');
       pre.textContent = Array.from({ length: 80 }, (_, i) => 'segment' + String(i).padStart(2, '0')).join(' '); card.appendChild(pre); row.appendChild(card); await painted();
