@@ -193,7 +193,7 @@ const seenNow = (el) => {
 };
 
 export function mayTakeKeys({ win = null, since = PAGE_START } = {}) {
-  try { if (lateFocusVerdict(document.querySelectorAll(DIALOG_ROOTS), document.activeElement) !== 'take') return false; } catch { return false; }
+  try { if (lateFocusVerdict(document.querySelectorAll(DIALOG_ROOTS), document.activeElement, win && win.content) !== 'take') return false; } catch { return false; }
   // a press INTO an embedded page (the browser window, a plugin's panel, a viewer) is never stamped by the page's listeners: the keys
   // stand in that frame — if it lies outside the opening window, the late focus drops (r364)
   const ae = document.activeElement;
@@ -205,7 +205,7 @@ export function mayTakeKeys({ win = null, since = PAGE_START } = {}) {
 }
 
 /** THE DOOR. `view` = what takes the keys (a ChatView, a TerminalSession, a box — anything with focus()); `win` = the opening window
- *  (a winInfo, or { content: <element> } for a part of one); `since` = when its open began — the ONE fact { at, by } a maker passes
+ *  (a winInfo, or { content: <element> } for a part of one: a form that focuses its own part hands its dialog root); `since` = when its open began — the ONE fact { at, by } a maker passes
  *  (openStart / startNow), or a bare number nobody vouches for (the safe default). → true when it took the keys. */
 export function lateFocus(view, { win = null, since = PAGE_START } = {}) {
   if (!view || typeof view.focus !== 'function' || !mayTakeKeys({ win, since })) return false;

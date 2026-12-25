@@ -158,6 +158,7 @@ globalThis.__hx = {
   api: (u, o) => PAGE.cur.fetch(String(u), o || {}),
   showToast: (m) => { PAGE.cur.toasts.push(String(m)); },
   grantHalfWords: (half) => GS.NOT_SAVED[half] || null,   // (the page's own sentences: test-grants-doors)
+  lastPersonAct: () => (PAGE.cur && PAGE.cur.act) || null, pageClock: () => (PAGE.cur && PAGE.cur.clock) || 0,   // the late-focus door's two questions of the page (⑱b)
   createModalShell: (o) => { const P = PAGE.cur; const dialog = new FakeEl('div'), body = new FakeEl('div'); dialog.appendChild(body); P.shell = { dialog, body, opts: o }; const close = () => { P.closed++; try { o && o.onClose && o.onClose(); } catch { } }; return { dialog, body, overlay: dialog, close, live: () => P.live !== false, dismiss: () => { if (o && o.unsaved && typeof o.unsaved.isDirty === 'function' && o.unsaved.isDirty()) { P.asks++; return; } close(); }, raised: false, ready: Promise.resolve(true) }; },   // B-f212: `dismiss` = the shell's guard (a dirty dialog asks — counted —, a clean one closes)
   picker: (o) => PAGE.cur.picker(o),
   roster: (app, opts = {}) => PAGE.cur.rosterRows.filter((r) => opts.groups !== false || r.kind !== 'group'),
@@ -210,7 +211,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 // ── the bundle: every door's dialog module, as it ships, its page edge stubbed at the import line ──
 const exportNames = (src) => { const out = new Set(); for (const m of src.matchAll(/^export\s+(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/gm)) out.add(m[1]); for (const m of src.matchAll(/^export\s+(?:const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm)) out.add(m[1]); for (const m of src.matchAll(/^export\s*\{([^}]*)\}/gm)) for (const x of m[1].split(',')) { const n = x.trim().split(/\s+as\s+/).pop(); if (n) out.add(n); } return [...out]; };
-const HOOKED = { 'utils.js': ['fetchJson', 'api', 'showToast', 'createModalShell', 'grantHalfWords'], 'principal-picker.js': [] };
+const HOOKED = { 'utils.js': ['fetchJson', 'api', 'showToast', 'createModalShell', 'lastPersonAct', 'pageClock', 'grantHalfWords'], 'principal-picker.js': [] };
 function stubOf(file) {
   const base = path.basename(file);
   if (base === 'build-version.js') return 'export const BUILD_VERSION = "test";';
@@ -1097,9 +1098,13 @@ console.log('⑱b row B-acf4: «授权给…», the key\'s form and the reach\'s
     ['(openSeen ? ed.value() : { ...at.limits,', "(globalThis.__acf4red === 'hidden' || (openSeen && !(globalThis.__acf4red === 'dropped' && !ticked().includes(OPEN_VERB))) ? ed.value() : { ...at.limits,"],
     ["|| r.code === 'except_unnamed')", "|| (r.code === 'except_unnamed' && globalThis.__acf4red !== 'unnamed'))"],
     ['for (const g of exceptOn) if (!stayed.has(g.subject)) {', "for (const g of exceptOn) if (globalThis.__acf4red === 'after' || !stayed.has(g.subject)) {"],
-    ['?.click(); node.focus(); } };', "?.click(); if (globalThis.__acf4red !== 'focus') node.focus(); } };"],
+    ["lateFocus(node, { win: { content: root, element: root?.closest('.window') }, since }); } };", "if (globalThis.__acf4red === 'grab') node.focus(); else if (globalThis.__acf4red !== 'focus') lateFocus(node, { win: { content: root, element: root?.closest('.window') }, since: globalThis.__acf4red === 'late' ? startNow() : since }); } };"],
+    ['openSeen = opens.checked || (openSeen && ', "openSeen = opens.checked || (globalThis.__acf4red !== 'forgot' && openSeen && "],
+    ['read = { ...at.limits, scopes: at.scopes }', "read = globalThis.__acf4red === 'first' ? { ...key.limits, scopes: key.scopes } : { ...at.limits, scopes: at.scopes }"],
+    ['draw(whole(o.value), ', "draw(whole(globalThis.__acf4red === 'reach' ? one(mine) : o.value), "],
+    ['...held.filter((v) => !SCOPES.some((x) => x.verb === v))', "...(globalThis.__acf4red === 'unknown' ? [] : held).filter((v) => !SCOPES.some((x) => x.verb === v))"],
     ['beside.scopes = beside.scopes || saysNow(\'scopes\');', "beside.scopes = beside.scopes || (globalThis.__acf4red === 'unsaid' ? undefined : saysNow('scopes'));"],
-    [': v.map((p) => normPath(p) || p));', ": globalThis.__acf4red === 'folder' ? v : v.map((p) => normPath(p) || p));"],
+    [': [...new Set(v.map((p) => normPath(p) || p))]);', ": globalThis.__acf4red === 'folder' ? v : globalThis.__acf4red === 'double' ? v.map((p) => normPath(p) || p) : [...new Set(v.map((p) => normPath(p) || p))]);"],
     ['left() { if (live()) return false;', "left() { if (globalThis.__acf4red === 'left' || live()) return false;"],
     ['if (!(e && e.detail > 1)) act();', "if (globalThis.__acf4red === 'press' || !(e && e.detail > 1)) act();"],
   ];
@@ -1145,14 +1150,14 @@ console.log('⑱b row B-acf4: «授权给…», the key\'s form and the reach\'s
   ok(J(fl) === J({ says: [NOTHING], sent: ['only'] }) && J(flRed) === J({ says: [NOT_FOR('Team')], sent: ['only', 'except'] }), '(b) «this group only» refused because the grant was changed elsewhere: it stays so whole, and what else was changed of it here is not sent; RED: it is, and the person reads that it stays as it is', { fl, flRed });
   const both = await stood({ answers: { only: OTHER, grants: { ok: false, code: 'failed', error: 'the disk' } }, pick: ['group:g-ops'], flip: true });
   ok(J(both.says) === J(['Not done — the disk']), '(b) a failure of another kind beside it is what is said', both);
-  // the key's own form: `now` stands at the hub under the stamp «s2»; a Save over «s1» is refused, and the form reads again
+  // the key's own form: `now` stands at the hub under the stamp «s2»; a Save over «s1» is refused, and the form reads again. `later`: it is changed there once more. `meanwhile`: what the person does while a Save is on its way
   const LIM = { cwdRoots: ['/w/a'], accounts: ['subscription'], permissionModes: ['default'], models: ['default'], modes: ['chat'] }, OPENS = ['conversations.open', 'conversations.resume'];
-  const keyForm = async ({ own = {}, limits = {}, now, lose = 0, over = 's2' }) => {
-    const key = { id: KID, name: 'deploy', scopes: OPENS, limits: { ...LIM, ...own }, stamp: 's1', grants: [] }, stands = { ...key, ...now, limits: { ...key.limits, ...limits }, stamp: 's2' }; let lost = lose;
-    const P = newPage({ routes: async (url, method, body) => (url === '/api/automation/keys' ? { ok: true, ...data, keys: [stands] } : url.startsWith('/api/files') ? { path: '/w', items: [] } : method === 'POST' ? (lost-- > 0 ? undefined : body.base === over ? { ok: true } : { ok: false, code: 'list_changed', error: 'changed' }) : undefined) });
+  const keyForm = async ({ own = {}, held = OPENS, limits = {}, now, lose = 0, over = null, meanwhile = () => { } }) => {
+    const key = { id: KID, name: 'deploy', scopes: held, limits: { ...LIM, ...own }, stamp: 's1', grants: [] }; let stands = { ...key, ...now, limits: { ...key.limits, ...limits }, stamp: 's2' }, lost = lose;
+    const P = newPage({ routes: async (url, method, body) => (url === '/api/automation/keys' ? { ok: true, ...data, keys: [stands] } : url.startsWith('/api/files') ? { path: '/w', items: [] } : method === 'POST' ? (meanwhile(P), lost-- > 0 ? undefined : body.base === (over || stands.stamp) ? { ok: true } : { ok: false, code: 'list_changed', error: 'changed' }) : undefined) });
     VA.showEditDialog(key, data, { refresh: () => { } }); await settledOf(P);
     const body = P.shell.body, box = (cls) => findDeep(byCls(body, cls), (n) => n.tagName === 'INPUT');
-    return { P, body, tickAny: () => { const b = box('vw-ak-acct-any'); b.checked = true; b.onchange(); }, addFolder: (p) => { byCls(body, 'vw-ak-path').value = p; byCls(body, 'vw-ak-add-root').click(); }, press: async (detail) => { const b = byCls(P.shell.dialog, 'vw-ak-edit-save'); b.onclick(detail === undefined ? undefined : { detail }); await settledOf(P); }, save: () => saved(P, P.shell.opts.unsaved.save()), under: () => byCls(body, 'vw-ak-form').children[1] };
+    return { P, body, later: (more) => { stands = { ...stands, ...more }; }, tick: (value, on) => { const b = findDeep(body, (n) => n.tagName === 'INPUT' && n.value === value); b.checked = on; b.fire('change'); }, ticked: (value) => findDeep(body, (n) => n.tagName === 'INPUT' && n.value === value).checked, last: () => P.toasts[P.toasts.length - 1], tickAny: () => { const b = box('vw-ak-acct-any'); b.checked = true; b.onchange(); }, addFolder: (p) => { byCls(body, 'vw-ak-path').value = p; byCls(body, 'vw-ak-add-root').click(); }, press: async (detail) => { const b = byCls(P.shell.dialog, 'vw-ak-edit-save'); b.onclick(detail === undefined ? undefined : { detail }); await settledOf(P); }, save: () => saved(P, P.shell.opts.unsaved.save()), under: () => byCls(body, 'vw-ak-form').children[1] };
   };
   // the verb that opens is taken away elsewhere while an account is widened here: the limits it judged are not on the form any more
   const veiled = async () => { const f = await keyForm({ now: { scopes: ['conversations.resume'] } }); f.tickAny(); const r1 = await f.save(), line = f.under(), hidden = byCls(f.body, 'vw-ak-limwrap')._cls.includes('vw-ak-modes-only'); await f.save(); const b = (f.P.posts[1] || {}).body || {}; return { r1, hidden, says: line._cls.includes('vw-ak-nowline') ? textOf(line) : '', scopes: b.scopes, accounts: (b.limits || {}).accounts, base: b.base, end: f.P.toasts[f.P.toasts.length - 1] }; };
@@ -1163,10 +1168,23 @@ console.log('⑱b row B-acf4: «授权给…», the key\'s form and the reach\'s
   const narrowed = async () => { const f = await keyForm({ own: { cwdRoots: ['/w/a', '/w/b'] }, over: 's1' }), chip = findDeep(f.body, (n) => n.dataset.root === '/w/b'), opens = findDeep(f.body, (n) => n.tagName === 'INPUT' && n.value === 'conversations.open'); byCls(chip, 'vw-ak-x').click(); opens.checked = false; opens.fire('change'); await f.save(); const b = (f.P.posts[0] || {}).body || {}; return [b.scopes, (b.limits || {}).cwdRoots, f.P.toasts]; };
   const nr = await narrowed(), nrRed = await red('dropped', narrowed);
   ok(J(nr) === J([['conversations.resume'], ['/w/a'], ['Saved']]) && J(nrRed[1]) === J(['/w/a', '/w/b']), '(c) a folder taken out here, then the verb that opens un-ticked: the folder goes too; RED: «Saved», and it is back the day that verb is ticked again', { nr, nrRed });
+  // …and a refusal between the two: the un-tick is laid over what stands, and the folder taken out before it is not forgotten
+  const keptOut = async () => { const f = await keyForm({ own: { cwdRoots: ['/w/a', '/w/b'] }, limits: { permissionModes: ['default', 'plan'] } }); byCls(findDeep(f.body, (n) => n.dataset.root === '/w/b'), 'vw-ak-x').click(); f.tick('conversations.open', false); const r1 = await f.save(); await f.save(); const b = (f.P.posts[1] || {}).body || {}, l = b.limits || {}; return [r1, b.base, b.scopes, l.cwdRoots, l.permissionModes, f.last()]; };
+  const ko = await keptOut(), koRed = await red('forgot', keptOut);
+  ok(J(ko) === J([false, 's2', ['conversations.resume'], ['/w/a'], ['default', 'plan'], 'Saved']) && J(koRed[3]) === J(['/w/a', '/w/b']) && koRed[5] === 'Saved', '(c) the same with a refusal between: the next Save takes the folder out, and what was changed elsewhere stands; RED: «Saved», and the folder is still in the key', { ko, koRed });
+  // changed elsewhere once more, before the second Save: a verb given there in between and taken away again is nobody's tick here
+  const once = async () => { const f = await keyForm({ now: { scopes: [...OPENS, 'conversations.status'] } }); f.tick('conversations.rename', true); const r = [await f.save()], came = f.ticked('conversations.status'); f.later({ scopes: OPENS, stamp: 's3' }); r.push(await f.save()); await f.save(); return { r, came, sent: f.P.posts.map((p) => [p.body.base, p.body.scopes.filter((v) => !OPENS.includes(v)).sort()]), end: f.last(), closed: f.P.closed }; };
+  const o2 = await once(), o2Red = await red('first', once), RN = 'conversations.rename', ST = 'conversations.status';
+  ok(J(o2) === J({ r: [false, false], came: true, sent: [['s1', [RN]], ['s2', [RN, ST]], ['s3', [RN]]], end: 'Saved', closed: 1 }) && J(o2Red.sent[2]) === J(['s3', [RN, ST]]), '(c) refused twice: each Save goes out over the last reading, and a verb that came and went elsewhere is not back; RED (held against the first reading): it is', { o2, o2Red });
+  // a verb the hub knows and this page does not (the page is the older one)
+  const newer = async () => { const f = await keyForm({ held: [...OPENS, 'conversations.zz-newer'], now: {}, over: 's1' }); f.tick('conversations.rename', true); await f.save(); return [((f.P.posts[0] || {}).body || {}).scopes.includes('conversations.zz-newer'), f.last()]; };
+  const nw = await newer(), nwRed = await red('unknown', newer);
+  ok(J(nw) === J([true, 'Saved']) && J(nwRed) === J([false, 'Saved']), '(c) a verb of the key that this page does not know has a box of its own, and a Save keeps it; RED (only the page\'s own table is drawn): it is taken away unsaid', { nw, nwRed });
   // the answer of the first Save is lost; the folder was typed with a slash behind it, and the hub keeps it without
-  const slash = async () => { const f = await keyForm({ limits: { cwdRoots: ['/w/a', '/w/b'] }, lose: 1 }); f.addFolder('/w/b/'); await f.save(); await f.save(); return { sent: f.P.posts.map((p) => p.body.limits.cwdRoots), end: f.P.toasts[f.P.toasts.length - 1], closed: f.P.closed }; };
-  const sl = await slash(), slRed = await red('folder', slash);
+  const slash = async (typed = ['/w/b/']) => { const f = await keyForm({ limits: { cwdRoots: ['/w/a', '/w/b'] }, lose: 1 }); for (const p of typed) f.addFolder(p); await f.save(); await f.save(); return { sent: f.P.posts.map((p) => p.body.limits.cwdRoots), end: f.P.toasts[f.P.toasts.length - 1], closed: f.P.closed }; };
+  const sl = await slash(), slRed = await red('folder', () => slash()), TWICE = ['/w/b', '/w/b/'], tp = await slash(TWICE), tpRed = await red('double', () => slash(TWICE));
   ok(J(sl.sent[0]) === J(['/w/a', '/w/b/']) && sl.end === 'Saved' && sl.closed === 1 && slRed.closed === 0 && /changed somewhere else/.test(slRed.end), '(d) a Save whose answer was lost, a folder in it typed with a slash behind it: pressed again it is done; RED (compared as typed): «changed somewhere else», of the person\'s own Save', { sl, slRed });
+  ok(J(tp.sent[0]) === J(['/w/a', '/w/b', '/w/b/']) && tp.end === 'Saved' && tp.closed === 1 && tpRed.closed === 0, '(d) …and typed twice, once with that slash: it is one folder; RED (counted twice): changed somewhere else', { tp, tpRed });
   // closed before the refusal came; the second click of a double one
   const left = async () => { const f = await keyForm({ now: { scopes: ['conversations.open'] } }); f.P.live = false; await f.save(); return f.P.toasts; };
   const lf = await left(), lfRed = await red('left', left);
@@ -1175,9 +1193,22 @@ console.log('⑱b row B-acf4: «授权给…», the key\'s form and the reach\'s
   const tw = await twice(), twRed = await red('press', twice);
   ok(J(tw) === J([1, 2]) && twRed[0] === 2, '(f) a double click whose first press is refused and read again before the second: the second one saves nothing, the next press does; RED: what the form had just drawn is saved unread', { tw, twRed });
   // the keyboard's second press goes to what has the focus (a click by Enter counts none): the sentence, not Save
-  const focused = async () => { const plain = FakeEl.prototype.focus, seen = []; FakeEl.prototype.focus = function () { seen.push(this.className); }; try { const f = await keyForm({ now: { scopes: ['conversations.open'] } }); seen.length = 0; await f.press(0); return seen; } finally { FakeEl.prototype.focus = plain; } };
-  const fo = await focused(), foRed = await red('focus', focused);
+  const focused = async (meanwhile) => { const plain = FakeEl.prototype.focus, seen = []; FakeEl.prototype.focus = function () { seen.push(this.className); }; try { const f = await keyForm({ now: { scopes: ['conversations.open'] }, meanwhile }); seen.length = 0; f.P.clock = 10; await f.press(0); return seen; } finally { FakeEl.prototype.focus = plain; } };
+  const fo = await focused(), foRed = await red('focus', () => focused());
   ok(J(fo) === J(['vw-ak-changed']) && !foRed.length, '(f) after a refusal the sentence has the focus: an Enter still held does not save what nobody has read; RED: it stays on Save', { fo, foRed });
+  // …but not out of a field the person went on in while that Save was on its way (a chat beside the form)
+  const away = () => focused((P) => { P.act = { at: 20, target: null, part: null }; P.clock = 30; }), aw = await away(), awRed = [await red('grab', away), await red('late', away)];
+  ok(!aw.length && J(awRed) === J([['vw-ak-changed'], ['vw-ak-changed']]), '(f) somebody who went on elsewhere while the Save was on its way keeps the keyboard; RED (a bare focus · the start read when the refusal is there): the next letters go to the sentence', { aw, awRed });
+  // the reach's own form, refused and drawn anew: two groups were read, one of them was taken out elsewhere, and a third is ticked here
+  const reachForm = async () => {
+    const g = { ...T1, reach: { taskGroups: ['g-team', 'g-two'] } }, there = { ...g, reach: { taskGroups: ['g-team'] }, stamp: 'g9' };
+    const P = newPage({ routes: async (url, method, body) => (url === '/api/automation/keys' ? { ok: true, ...data, keys: [{ id: KID, name: 'deploy', grants: [there] }] } : method === 'POST' ? (body.base === there.stamp ? { ok: true } : OTHER) : undefined) });
+    VA.showReachDialog({ id: KID, name: 'deploy' }, g, data, { refresh: () => { } }); findDeep(P.shell.body, (n) => n.tagName === 'INPUT' && n.value === 'g-ops').checked = true;
+    const r1 = await saved(P, P.shell.opts.unsaved.save()), says = textOf(byCls(P.shell.body, 'vw-ak-nowline')); await saved(P, P.shell.opts.unsaved.save());
+    return { r1, says, sent: P.posts.map((p) => [p.body.base, p.body.reach.taskGroups]), end: P.toasts[P.toasts.length - 1], closed: P.closed };
+  };
+  const rf = await reachForm(), rfRed = await red('reach', reachForm);
+  ok(J(rf) === J({ r1: false, says: 'Now: Team', sent: [['g1', ['g-team', 'g-two', 'g-ops']], ['g9', ['g-team', 'g-ops']]], end: 'Saved', closed: 1 }) && J(rfRed.sent[1]) === J(['g9', ['g-team', 'g-two', 'g-ops']]), '(g) a Task Group taken out of a reach elsewhere: the form says what stands, and its next Save gives the one ticked here and not that one back; RED (the form keeps what it held): it is back', { rf, rfRed });
   // the reach of a grant that was taken back
   const P = newPage({ routes: async (url, method) => (method === 'POST' ? { ok: false, code: 'not_found', error: 'not found' } : undefined) }); VA.showReachDialog({ id: KID, name: 'deploy' }, T1, data, { refresh: () => { } }); await saved(P, P.shell.opts.unsaved.save());
   ok(J(P.toasts) === J(['This grant was taken back while the dialog was open, so nothing was saved.']) && P.closed === 0, '(g) the reach of a grant that was taken back elsewhere: the Save says so', P.toasts);

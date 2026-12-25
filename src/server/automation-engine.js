@@ -27,7 +27,7 @@
  *     limits (PURE openLimitsVerdict) over the EFFECTIVE open — the folder's real path (`openFacts.realpath`), the default
  *     account and model the spawn would use (`openFacts.defaults(backend)`) — AFTER the grant and BEFORE the grant is spent,
  *     the spend authorizer runs and anything spawns; the refusal is audited with its code and names the key's limits. An
- *     open its key may not make files no first-use card. 边界… (`setLimits`, a person's door) sets them.
+ *     open its key may not make files no first-use card. 边界… (`save`, a person's door) sets them.
  *   · `default` IS NOT A CAP (lane automation-open-permission-resolve — q-049 M2): an open that names no permission mode runs
  *     under the CLI's own setting, so `limitsJudge` RESOLVES it (`openFacts.permissionDefault(cwd, backend)` — the hub wires
  *     src/server/permission-rules.js resolveDefaultMode; nothing is required here) for the REAL folder the folder judge
@@ -801,8 +801,6 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     audit({ keyId: g.keyId, subject: g.subject, verb: 'key.except', ok: true, by, args: { except: Array.isArray(except) ? except.length : null, reachExcept: Array.isArray(reachExcept) ? reachExcept.length : null } });
     return { ok: true, grant: { id: g.id, subject: g.subject } };
   }
-  /** 边界… (lane automation-open-limits): the limits alone — the edit with the key's own verbs (limits are required here). */
-  const setLimits = (keyId, limits, opts = {}) => edit(keyId, { limits: limits === undefined ? null : limits }, opts);
   /** Take a grant back (the window's ✕ on a 授权给 chip). */
   function ungrant(grantId, { by = 'user' } = {}) {
     if (db.bad) return named('failed', unreadWords());   // r3074 (3)
@@ -1331,7 +1329,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
   db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
-  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyOpened, mint, revoke, grant, ungrant, pruneEnded, setReach, setExcept, setOnly, edit, save, setLimits, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyOpened, mint, revoke, grant, ungrant, pruneEnded, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };

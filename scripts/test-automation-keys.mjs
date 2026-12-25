@@ -686,7 +686,7 @@ const grantsOf = (w) => JSON.parse(fs.readFileSync(path.join(w.dir, A.STORE_FILE
   // the limits edited while a card waits ⇒ judged again after the answer
   const p6 = e.use({ caller: caller({ conversationId: 'conv-6', sessionKey: 'claude:conv-6' }), verb: 'conversations.open', args: { cwd: IN }, want: k.key.id });
   const c6 = await cardSoon(w);
-  const narrowed = e.setLimits(k.key.id, { ...LIM_OPEN, cwdRoots: [LOUT] }, { by: 'user', ...keyRead(e, k.key.id) });
+  const narrowed = await e.save(k.key.id, { limits: { ...LIM_OPEN, cwdRoots: [LOUT] } }, { by: 'user', ...keyRead(e, k.key.id) });
   if (c6.length) e.answer(c6[0].action.askId, { answer: 'always' });
   const r6 = await p6;
   ok(c6.length === 1 && gateOf(narrowed.ok) && r6.code === 'cwd_outside_roots' && rig.calls.length === before, 'the owner narrows the folders WHILE the card waits, then answers Always ⇒ the open is judged by the limits as they stand now: refused, nothing spawned', { cards: c6.length, narrowed: narrowed.ok, r6 });
@@ -698,7 +698,8 @@ const grantsOf = (w) => JSON.parse(fs.readFileSync(path.join(w.dir, A.STORE_FILE
   const r8 = await eDefault('pool-000000000106').use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN }, want: k3.key.id });
   ok(gateOf(r7.ok) && r8.code === 'account_not_allowed' && verdictOf(/pool-000000000106/.test(r8.why)), 'no --pool ⇒ the hub\'s DEFAULT account is what is judged: the listed pool opens, another default ⇒ account_not_allowed', { r7: r7.ok, r8 });
   // 边界… — the owner's edit
-  ok(e.setLimits(k.key.id, { cwdRoots: ['rel'] }).code === 'bad_args' && e.setLimits('ak-ffffffffffff', LIM_OPEN).code === 'not_found', 'setLimits: a bad pick refused by name; an unknown key not_found');
+  const badPick = await e.save(k.key.id, { limits: { cwdRoots: ['rel'] } }), noKey = await e.save('ak-ffffffffffff', { limits: LIM_OPEN });
+  ok(badPick.code === 'bad_args' && noKey.code === 'not_found', 'the save of the limits: a bad pick refused by name; an unknown key not_found', [badPick.code, noKey.code]);
   const lastEdit = auditOf(w).filter((l) => l.verb === 'key.limits');
   ok(lastEdit.length === 1 && gateOf(lastEdit[0].ok) && lastEdit[0].subject === 'owner', 'an edit is audited key.limits (the owner)', lastEdit);
 }
@@ -736,12 +737,12 @@ const grantsOf = (w) => JSON.parse(fs.readFileSync(path.join(w.dir, A.STORE_FILE
   ok(gateOf(freshLimits) && freshLimits.cwdRoots.length === 0 && freshLimits.permissionModes[0] === 'default' && freshLimits.models === 'any', 'q-049 M1: a record with no `limits` field reads as a FRESH key — no folders (the window flags it 「Limits not set」), not null', freshLimits);
   const r = await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: '/', permission: 'bypassPermissions', mode: 'terminal' } });
   ok(r.code === 'cwd_outside_roots' && !rig.calls.some((c) => c[0] === 'spawn'), 'q-049 M1 (fail CLOSED): a key minted before limits now REFUSES `/` — no folders set, nothing spawned (2.369.323 opened it)', { r: r.ok || r.code, calls: rig.calls.map((c) => c[0]) });
-  const set = e.setLimits(m.key.id, LIM_OPEN, keyRead(e, m.key.id));
+  const set = await e.save(m.key.id, { limits: LIM_OPEN }, keyRead(e, m.key.id));
   const r2in = await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN } });
   const r2out = await e.use({ caller: caller(), verb: 'conversations.open', args: { cwd: '/' } });
   ok(gateOf(set.ok) && gateOf(set.key.limits) && gateOf(r2in.ok) && r2out.code === 'cwd_outside_roots', 'the owner\'s first edit sets them ⇒ from then on judged: inside the folder opens, `/` still refused', { r2in: r2in.ok || r2in.code, r2out: r2out.code });
-  const rv = e.revoke(m.key.id);
-  ok(gateOf(rv.ok) && e.setLimits(m.key.id, LIM_OPEN).code === 'key_revoked', 'a revoked key\'s limits are not editable (key_revoked)');
+  const rv = e.revoke(m.key.id), late = await e.save(m.key.id, { limits: LIM_OPEN });
+  ok(gateOf(rv.ok) && late.code === 'key_revoked', 'a revoked key\'s limits are not editable (key_revoked)');
 }
 {
   // q-049 M2 (lane automation-open-permission-resolve): `default` is not a cap — the engine RESOLVES the CLI's own setting for
@@ -1148,7 +1149,7 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     e.mint({ name: 'second', scopes: ['conversations.rename'] }); look('mint');
     const u = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' }, want: K.key.id }); look('use');
     const ed = e.edit(K.key.id, { scopes: ['conversations.rename'] }); look('edit');
-    const sl = e.setLimits(K.key.id, LIM_OPEN, keyRead(e, K.key.id)); look('limits');
+    const sl = await e.save(K.key.id, { limits: LIM_OPEN }, keyRead(e, K.key.id)); look('limits');
     e.grant(K.key.id, ['session:conv-2']); look('grant');
     const keptEvery = steps.every(({ d }) => JSON.stringify(d.keys[0]) === planted.badKey && d.grants.some((g) => JSON.stringify(g) === planted.badGrant) && d.grants.some((g) => JSON.stringify(g) === planted.badKeysGrant)
       && JSON.stringify(d.opened[0]) === planted.badOpened && d.opened.some((o) => o.webuiId === 'w-later' && o.laterNote === 'kept') && d.later && d.later.form === 2

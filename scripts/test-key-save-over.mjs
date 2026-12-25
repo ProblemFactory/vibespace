@@ -58,6 +58,20 @@ console.log('② what a save would give');
   const verbs = (a, b) => A.keyGives(key({}, { scopes: a }), key({}, { scopes: b }), {});
   ok(same(verbs(['conversations.open'], VERBS), ['verb conversations.rename']) && same(verbs(VERBS, ['conversations.open']), []) && same(verbs(['conversations.open'], ['conversations.rename']), ['verb conversations.rename']), 'a verb is given by its name; one taken away gives nothing, and one in the place of another is given');
   ok(same(gives({ cwdRoots: [IN] }, { cwdRoots: [SUB] }, {}), [`cwdRoots ${SUB}`]), 'a folder whose real path nobody read is given, also where its name stands below a standing one');
+  // the reach of a grant: `out` = somebody is left out of it. Another kind of reach carries that over to nobody
+  const held = (reach, out = false) => { const r = A.reachRowFor(reach); return A.grantOf({ id: 'ag-000000000001', keyId: 'ak-000000000001', subject: 'group:g-1', mode: 'always', at: 1, by: 'user', reach: undefined, reachRow: r ? { door: 'automation-key-reach', resource: 'ag-000000000001', to: r.to, except: out ? [{ kind: 'conversation', key: 'claude:conv-9' }] : [] } : null }); };
+  const ONE = { taskGroups: ['g-1'] }, TWO = { taskGroups: ['g-1', 'g-2'] }, RT = [
+    ['only what it opened → the whole', 'opened', false, 'instance', ['reach instance']], ['…→ a group', 'opened', false, ONE, ['reach g-1']], ['a group → two', ONE, false, TWO, ['reach g-2']], ['a group → another', ONE, false, { taskGroups: ['g-2'] }, ['reach g-2']], ['a group → the whole', ONE, false, 'instance', ['reach instance']],
+    ['two groups → one', TWO, false, ONE, []], ['a group → only what it opened', ONE, false, 'opened', []], ['the whole → a group', 'instance', false, ONE, []], ['the whole, one left out → a group', 'instance', true, ONE, ['reach except']], ['…→ the whole as it is', 'instance', true, 'instance', []], ['…→ only what it opened', 'instance', true, 'opened', []],
+  ];
+  const reachWrong = (M) => RT.filter(([, was, out, next, want]) => !same(M.reachGives(held(was, out), M.reachOf(next)), want)).map(([what, was, out, next]) => [what, M.reachGives(held(was, out), M.reachOf(next))]);
+  ok(RT.length === 11 && !reachWrong(A).length && held('instance', true).reachRow.except.length === 1, 'each change of a reach: another group, a wider kind and a kind that would let back in whom the standing one leaves out are given; what is within the standing one is not', reachWrong(A));
+  // whom a grant or its reach leaves out moves its stamp: a form that read it before is refused
+  const useRow = (out) => A.grantOf({ ...held('instance'), reach: undefined, use: { door: 'automation-key-use', resource: 'ag-000000000001', to: [{ kind: 'group', id: 'g-1' }], except: out ? [{ kind: 'conversation', key: 'claude:conv-9' }] : [] } });
+  const moves = (M) => [M.grantStamp(held('instance')) !== M.grantStamp(held('instance', true)), M.grantStamp(useRow(false)) !== M.grantStamp(useRow(true))], deaf = without(PURE, ", ...row.except.map((e) => [`${tag}-not`, GM.principalKey(e)])", '', 'left-out-moves-nothing');
+  ok(same(moves(A), [true, true]) && same(moves(deaf), [false, false]), 'somebody left out of a reach, or of the grant itself, moves its stamp; RED (the stamp does not name them): the form of before is taken for one of now', [moves(A), moves(deaf)]);
+  const noMore = without(PURE, "return next.taskGroups.filter((id) => !had.includes(id)).map((id) => `reach ${id}`);", 'return [];', 'more-groups-give-nothing'), noOut = without(PURE, "if (was === 'instance') return n && n.ok && !n.row.except.length ? [] : ['reach except'];", "if (was === 'instance') return [];", 'left-out-gives-nothing');
+  ok(reachWrong(noMore).length === 3 && same(reachWrong(noOut).map((r) => r[0]), ['the whole, one left out → a group']), 'RED (more groups give nothing · whom a reach leaves out is not looked at): their rows say so', [reachWrong(noMore).map((r) => r[0]), reachWrong(noOut).map((r) => r[0])]);
   // the judge itself: whatever an opening may do afterwards and might not before is found, over drawn pairs of keys (a fixed seed)
   const U = { cwd: ['/', '/a/b', '/c'], accountId: ['subscription', 'acct-1', 'zz'], permissionMode: ['default', 'plan'], model: ['default', 'zz'], mode: ['chat', 'terminal'] };
   const opens = Object.entries(U).reduce((rows, [f, vs]) => rows.flatMap((r) => vs.map((v) => ({ ...r, [f]: v }))), [{}]);
@@ -135,6 +149,10 @@ console.log('④ a page that does not say what it read');
   const x = await world('no-stamp'), was = x.read(), at = x.file();
   const wide = [await x.e.save(x.id, { scopes: [...was.scopes, 'conversations.status'] }), await x.e.save(x.id, { limits: { ...was.limits, cwdRoots: [IN, OUT] } }), await x.e.save(x.id, { limits: { ...was.limits, accounts: 'any' } }), x.e.setReach(x.grant().id, 'instance')];
   ok(same(wide.map(code), Array(4).fill(LS.BASE_NEEDED)) && x.file() === at && same(wide[0].gives, ['verb conversations.status']) && x.grant().reach === 'opened', 'whatever it would give is refused by name, at each door, and nothing is written', wide.map((r) => [code(r), r.gives]));
+  // «this group only» switched off: the conversations below that group would have the key
+  const offOf = async (tag, E) => { const v = await world(tag, { E, to: ['group:g-1'] }); need(v.e.setOnly(v.grant().id, true), 'this group only, asked with no stamp: it only takes'); const rows = v.rows(), r = v.e.setOnly(v.grant().id, false); return [code(r), v.rows() === rows, v.grant().only === true]; };
+  const off = await offOf('only-off'), offRed = await offOf('only-off-red', without(EF, "? ['the child groups'] : []) });", '? [] : []) });', 'only-off-gives-nothing'));
+  ok(same(off, [LS.BASE_NEEDED, true, true]) && same(offRed, ['saved', false, false]), '…and so is «this group only» switched off; RED (that gives nothing): it is off', { off, offRed });
   const less = await x.e.save(x.id, { scopes: ['conversations.open'], limits: { ...was.limits, permissionModes: ['default'] } }), now = x.read();
   ok(less.ok && same(now.scopes, ['conversations.open']) && same(now.limits.permissionModes, ['default']), 'what only takes away goes in: nobody has to read a key again to narrow it', code(less));
   const below = await x.e.save(x.id, { limits: { ...now.limits, cwdRoots: [SUB] } }), y = await world('link'), out = await y.e.save(y.id, { limits: { ...y.read().limits, cwdRoots: [LINK] } }), gone = await y.e.save(y.id, { limits: { ...y.read().limits, cwdRoots: [path.join(IN, 'not-there')] } });
@@ -197,12 +215,12 @@ console.log('⑦ the form after a refusal');
   const F = text(FORM), posts = [...F.matchAll(/await post\(`\/api\/automation\/(?:keys\/\$\{[^`]*\}\/(edit|limits)|grants\/\$\{[^`]*\}\/(reach|only))`, (\{[^\n]*?\})\);/g)].map((m) => [m[1] || m[2], /, base: (?:at|g)\.stamp \}$/.test(m[3])]);
   ok(same(posts, [['edit', true], ['reach', true], ['only', true]]), 'every form that saves a whole value of a key or a grant sends the stamp of what it read', posts);
   const n = (re) => (F.match(re) || []).length;
-  ok(n(/again = r && r\.code === LIST_CHANGED \? await readAgain\(\) : null;\n {4}if \(again === 'drawn'\) return false;/g) === 2 && n(/at = now; (?:base = shape\(now\.scopes, now\.limits\); )?draw\(/g) === 2 && n(/\bchanged\.say\(\);\n {4}return 'drawn';/g) === 2, 'the key\'s form and the reach\'s read again after that refusal, and stay open');
+  ok(n(/again = r && r\.code === LIST_CHANGED \? await readAgain\(since\) : null;\n {4}if \(again === 'drawn'\) return false;/g) === 2 && n(/at = now; (?:base = shape\(now\.scopes, now\.limits\); )?draw\(/g) === 2 && n(/\bchanged\.say\(since\);\n {4}return 'drawn';/g) === 2, 'the key\'s form and the reach\'s read again after that refusal, and stay open');
   ok(n(/sameField\([^\n]*\) return 'stands';/g) === 2 && n(/if \(again !== 'stands' && \(!r \|\| !r\.ok\)\)/g) === 2 && LS.sameField(['a', 'b'], ['b', 'a']) && !LS.sameField(['a'], ['a', 'b']) && !LS.sameField('any', ['a']) && LS.sameField('any', 'any'), 'where what stands is what the form holds, its Save is done: the answer of the first one was lost on its way, and nothing changed elsewhere');
   // one Save at a time, by the forms' own words
-  const made = /^const oneSave = (.+);$/m.exec(F), oneSave = made && new Function(`return ${made[1]}`)(); let ran = 0, answer = null; const save = oneSave && oneSave(async () => { ran++; await new Promise((r) => { answer = r; }); return ran; });
+  const made = /^const oneSave = (.+);$/m.exec(F), oneSave = made && new Function('startNow', `return ${made[1]}`)(() => `press ${ran}`); let ran = 0, answer = null; const from = [], save = oneSave && oneSave(async (since) => { from.push(since); ran++; await new Promise((r) => { answer = r; }); return ran; });
   const press = [save(), save()], during = ran; answer(); const got2 = await Promise.all(press), anew = save(); answer(); await anew;
-  ok(n(/const doSave = oneSave\(async \(\) => \{/g) === 3 && n(/save\.onclick = pressed\(doSave\);/g) === 3 && n(/if \(changed\.left\(\)\) return 'drawn';/g) === 2 && during === 1 && same(got2, [1, 1]) && ran === 2, 'pressed twice, a Save of each of the three forms is sent once; the next press after its answer is a Save of its own', { during, got2, ran });
+  ok(n(/const doSave = oneSave\(async \(since\) => \{/g) === 2 && n(/const doSave = oneSave\(async \(\) => \{/g) === 1 && same(from, ['press 0', 'press 1']) && n(/save\.onclick = pressed\(doSave\);/g) === 3 && n(/if \(changed\.left\(\)\) return 'drawn';/g) === 2 && during === 1 && same(got2, [1, 1]) && ran === 2, 'pressed twice, a Save of each of the three forms is sent once; the next press after its answer is a Save of its own. Each is handed the press it began with', { during, got2, ran, from });
   // what the grants' form says of a grant that was changed elsewhere stands with the forms driven for real: test-held-except-doors ⑱b
   const g2 = await world('granted'), twice = need(g2.e.grant(g2.id, ['session:conv-1', 'session:conv-2'], { reach: 'instance' }), 'a grant beside a standing one');
   ok(same(twice.added.map((g) => g.subject), ['session:conv-2']) && g2.read().grants.find((g) => g.subject === 'session:conv-1').reach === 'opened', 'a grant asked for beside a standing one: the hub\'s answer names only what it added, and the standing one keeps its reach', twice.added.map((g) => g.subject));
@@ -210,9 +228,9 @@ console.log('⑦ the form after a refusal');
 
 console.log('⑧ who may write a key\'s lists');
 {
-  const WRITES = /\b(?:engine|automation|ctx\.engine)\??\.(edit|save|setLimits|setReach|setOnly|setExcept|grant|mint)\(/;
+  const WRITES = /\b(?:engine|automation|ctx\.engine)\??\.(edit|save|setReach|setOnly|setExcept|grant|mint|answer)\(/;
   const census = (read = text) => {
-    const files = trackedFiles(REPO, 'src', 'data/bin').filter((f) => !/\.(css|svg|json|md)$/.test(f)), holds = files.filter((f) => f !== EF && /automation-engine\.js'\)|\bautomation\.(?:edit|save|setLimits|setReach|setOnly|setExcept|grant|mint)\(/.test(read(f))), out = [];
+    const files = trackedFiles(REPO, 'src', 'data/bin').filter((f) => !/\.(css|svg|json|md)$/.test(f)), holds = files.filter((f) => f !== EF && /automation-engine\.js'\)|\bautomation\.(?:edit|save|setReach|setOnly|setExcept|grant|mint|answer)\(/.test(read(f))), out = [];
     for (const f of [...new Set([...holds, RF, 'src/server/conversation-ops.js', 'src/agent-routes.js', 'src/server/delivery-wake.js'])]) for (const [i, l] of read(f).split('\n').entries()) if (WRITES.test(l) && !/^\s*(?:\/\/|\*)/.test(l)) out.push({ f, line: i + 1, act: WRITES.exec(l)[1], person: /, person\(/.test(l) });
     return out;
   };

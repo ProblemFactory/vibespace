@@ -351,6 +351,19 @@ ok(LF.lateFocus(v8, { win: WC, since: LF.PAGE_START }) === false && v8.n === 0, 
 const t9 = LF.openClock(); await tick(); pressAt(inA);
 ok(LF.mayTakeKeys({ win: WC, since: t9 }) === false && LF.mayTakeKeys({ win: { element: frame, content: contA }, since: t9 }) === true, 'the predicate form (a view asking before it focuses itself, xpra-view\'s mayFocus): the same verdict');
 ok(LF.lateFocus(null, { win: WC, since: 0 }) === false, 'no view: nothing focused, nothing thrown');
+// row B-acf4 — A FORM THAT FOCUSES ITS OWN PART (the sentence after its Save was refused) hands its dialog root: it is not in its own way. Any other open dialog is, and the person's act elsewhere keeps the keys as ever
+{
+  const node = (cls, className = cls) => Object.assign(new N(cls), { nodeType: 1, className, isConnected: true });
+  const formWin = node('window', 'window window-form window-active'), root = node('dialog-form'), body = node('dialog-body'), save = node('btn-create'), sure = node('dialog-overlay');
+  formWin.add(root.add(body, save)); const none = globalThis.document.querySelectorAll, own = { content: root, element: formWin };
+  const asked = (open, since, win = own) => { globalThis.document.querySelectorAll = () => open; try { const v = view(), took = LF.lateFocus(v, { win, since }); return took === (v.n === 1) ? took : 'torn'; } finally { globalThis.document.querySelectorAll = none; } };
+  pressAt(save); const press = LF.startNow(); await tick();
+  const rows = { 'nothing since the press': asked([root], press), 'a question open over it': asked([root, sure], press), 'another view while this form is worked in': asked([root], press, WC), 'only a part of it is handed (its body)': asked([root], press, { content: body }) };
+  pressAt(inA); await tick(); rows['the person went on in a chat'] = asked([root], press);
+  pressAt(save); await tick(); rows['the person is back in the form'] = asked([root], press);
+  ok(JSON.stringify(Object.values(rows)) === JSON.stringify([true, false, false, false, false, true]), 'a form\'s own part after an answer: taken while the person is in the form; kept from it by another open dialog, and by the person\'s act elsewhere since the press', rows);
+  ok(KY.lateFocusVerdict([root], null, root) === 'take' && KY.lateFocusVerdict([root], null) === 'keep' && KY.lateFocusVerdict([sure], null, root) === 'keep', 'RED (the asking form not told apart): the form the person works in is in its own way, and its sentence never has the keys');
+}
 
 console.log('§4 THE CENSUS: every focus after an await, a timer or a reply in the page\'s code — by file, by words, by count');
 const LATE_CB = new Set(['then', 'finally', 'catch', 'setTimeout', 'requestAnimationFrame', 'queueMicrotask', 'request', 'onGlobal']);
@@ -546,6 +559,7 @@ const SITES = [   // [file, the words, how many, the kind]
   ['src/lib/app.js', 'if (session && since !== undefined) lateFocus(session, { win, since });', 1, 'a go-to that lands after an await'],
   ['src/lib/internal-link-ui.js', 'app.goToWinId(w, { since: at })', 1, 'the link door\'s other-desktop go-to'],
   ['src/lib/channel-thread-pane.js', '{ win: { content: pane }, since: openAt }', 1, 'the thread pane\'s composer after its render'],
+  ['src/lib/vault-automation.js', "lateFocus(node, { win: { content: root, element: root?.closest('.window') }, since });", 1, 'the sentence of a key\'s form after its Save was refused (row B-acf4)'],
 ];
 const siteCount = (files, [f, words]) => (files.get(f) || '').split(words).length - 1;
 const badSites = SITES.filter((s) => siteCount(PAGE, s) !== s[2]).map((s) => `${s[0]} «${s[1].slice(0, 60)}» ×${siteCount(PAGE, s)} (want ${s[2]})`);

@@ -104,8 +104,9 @@ export function modalOpen(el) {
  *  `attached`, src/lib/session-lifecycle.js) — takes the keys only while no app dialog holds them. The double-click that
  *  opens the Rename dialog on a sidebar row also attaches its session; on the slow Actions runner the answer landed after
  *  the dialog had focused its box, so the new name and its Enter went to the chat composer and the rename never happened.
- *  PURE over the overlays the caller lists ('keep' = leave the focus where it is). */
-export function lateFocusVerdict(overlays, active = null) { try { return Array.from(overlays || []).some((o) => modalOpen(o) && (!isFormRoot(o) || formHoldsNow(o, active))) ? 'keep' : 'take'; } catch { return 'take'; } } // lane dialog-yield r2: a FORM keeps the keys while the person works in it (the focus inside, its window the active one) — a form left behind another window does not
+ *  PURE over the overlays the caller lists ('keep' = leave the focus where it is). `own`: the dialog that asks for its own part (a form's
+ *  sentence after its Save was refused): it is not in its own way; any other open one is. */
+export function lateFocusVerdict(overlays, active = null, own = null) { try { return Array.from(overlays || []).some((o) => o !== own && modalOpen(o) && (!isFormRoot(o) || formHoldsNow(o, active))) ? 'keep' : 'take'; } catch { return 'take'; } } // lane dialog-yield r2: a FORM keeps the keys while the person works in it (the focus inside, its window the active one) — a form left behind another window does not
 /** B-c87d (the coordinator's law, 2026-11-20): THE KEYBOARD STAYS WHERE THE PERSON LAST PUT IT. PURE: may a window that finishes
  *  opening — re-attaching, restoring, an upload or a lease answered — take the keys now? `since` = when its open began (the page's
  *  clock; a missing one is the page's start); `act` = the person's last act on the page ({ at, inside }: `inside` = in the opening

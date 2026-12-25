@@ -285,6 +285,7 @@ export const CENSUS = [
   ['machine-displays.js', 'canvas', 'none', 'THE STILL: a display\'s last picture held through a switch (pointer-events none, no tabindex, no listener — lane desktop-display-modes)'],
   ['stream-stats.js', 'canvas', 'none', 'the stream details\' three charts (a hover / a tap reads a second; no keys, no tabindex; the pinned panel sits beside the picture shell, never in it)'],
   ['vault-automation.js', 'input', 'text+control', 'Mint an automation key: its name (text); the verbs\' and Grant to\'s checkboxes (control) — design q-046'],
+  ['vault-automation.js', 'tabindex', 'widget', 'the sentence of a key\'s form after its Save was refused (-1: focused once, so that an Enter still held does not press Save again; no keys of its own — row B-acf4)'],
   ['vault-login-grants.js', 'select', 'choice', 'a web login\'s two-step code: the vault\'s codes by name, or none (its row\'s and its dialog\'s «Change…» / «Bind…» — the owner 2026-11-17)'],
   ['vault-file-row.js', 'input', 'text', 'lane lg-vault-file: 添加 › 文件…\'s file chooser (a type=file input inside its drop box) and its name; (U3a) the masked passphrase of «Decrypt and store…»'],
   ['vault-file-row.js', 'textarea', 'text', 'lane lg-vault-file: 添加 › 文件…\'s description'],

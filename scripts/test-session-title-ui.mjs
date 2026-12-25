@@ -349,7 +349,7 @@ while :; do for f in "${EMIT}/$SID".*.json; do [ -f "$f" ] || continue; cat "$f"
     // B-c87d: the answer's guard is THE late-focus door's question (src/lib/late-focus.js mayTakeKeys: an open dialog first, then the
     // person's act elsewhere since the open began) — the control cuts the WHOLE question: the base's answer, which took the keys whatever held them
     const src = fs.readFileSync(path.join(repo, 'src/lib/late-focus.js'), 'utf8');
-    const guard = "export function mayTakeKeys({ win = null, since = PAGE_START } = {}) {\n  try { if (lateFocusVerdict(document.querySelectorAll(DIALOG_ROOTS), document.activeElement) !== 'take') return false; } catch { return false; }"; // lane dialog-yield r2: ONE predicate — an open decision, or a form the person works in
+    const guard = "export function mayTakeKeys({ win = null, since = PAGE_START } = {}) {\n  try { if (lateFocusVerdict(document.querySelectorAll(DIALOG_ROOTS), document.activeElement, win && win.content) !== 'take') return false; } catch { return false; }"; // lane dialog-yield r2: ONE predicate — an open decision, or a form the person works in
     if (!ok(verdictOf(src.includes(guard)), 'the answer sites\' focus guard is where the control cuts')) return;
     // the copy lives outside the tree: its relative imports name the scratch worktree's modules (the bundle's own sources)
     const cut = editAnchor(src, guard, 'export function mayTakeKeys() { return true; } // NEGATIVE CONTROL: the answer takes the keys whatever holds them\nfunction mayTakeKeysCut({ win = null, since = PAGE_START } = {}) {', "src/lib/late-focus.js")

@@ -42,6 +42,8 @@ import { vaultWaitLine } from './vault-unlock.js'; // lane vault-slow-load: the 
 import { principalPicker } from './principal-picker.js'; // lane grants-unify: 授权给… is THE picker (with its «除了» row)
 import { goneGroupWords, subjectsNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, principalOfRow, exceptRemoved } from './principal-picker-model.js'; // lane grants-unify: a stored exception drawn, a pick written
+import { lateFocus, startNow } from './late-focus.js';   // B-c87d: a focus after an await
+import { personDialogOf } from './form-yield.js';
 import { REACH_CHOICES, reachWord, reachTitle, kindOf, groupsOf } from './automation-reach.js'; // lane key-instance-scope: ONE spelling of the reach's words
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -54,16 +56,17 @@ const goneWords = (r) => (r && r.code === 'key_revoked' ? t('The key was revoked
 const CHANGED_WORDS = () => t('This was changed somewhere else while this window was open, so nothing was saved. The form now shows the current values. What you changed here is kept, with the current value next to it. Check it, then press Save again.');
 /** the line under a field's heading: what stands now, where the person's pick is another (主开发 r16986) */
 const nowLine = (words) => el('div', 'vw-ak-hint vw-ak-nowline', t('Now: {value}', { value: words }));
-/** ONE SAVE AT A TIME: pressed again while it is on its way (its answer, and the reading after a refusal), it is the same Save: two would carry one stamp, and the second be told that somebody changed the list */
-const oneSave = (act) => { let on = null; return () => (on = on || act().finally(() => { on = null; })); };
+/** ONE SAVE AT A TIME: pressed again while it is on its way (its answer, and the reading after a refusal), it is the same Save: two would carry one stamp, and the second be told that somebody changed the list. `act`
+ *  is handed the press it began with (B-c87d) */
+const oneSave = (act) => { let on = null; return () => (on = on || act(startNow()).finally(() => { on = null; })); };
 /** The Save button's press. The second click of a double one is none: the form may have been drawn anew between the two, and nobody has read it yet */
 const pressed = (act) => (e) => { if (!(e && e.detail > 1)) act(); };
-/** the sentence at the form's head (hidden until a Save was refused) → { node, left(), say() }. `left`: the person closed the form before the refusal came (`live`: the shell's own word): said that nothing
+/** the sentence at the form's head (hidden until a Save was refused) → { node, left(), say(since) }. `left`: the person closed the form before the refusal came (`live`: the shell's own word): said that nothing
  *  was saved, and nothing is drawn. Said after a Save out of «You have unsaved changes», that sheet goes: it lies over the form that is to be read. The sentence takes the focus: an Enter still held, or
- *  pressed twice, does not press Save again over what nobody has read */
+ *  pressed twice, does not press Save again over what nobody has read. Through the late-focus door (`since`: the press of that Save): somebody who works elsewhere by then keeps the keyboard */
 function changedLine(body, live) {
   const node = el('div', 'vw-ak-changed'); node.setAttribute('role', 'alert'); node.tabIndex = -1; node.hidden = true;
-  return { node, left() { if (live()) return false; showToast(NOT_SAVED(), { type: 'error' }); return true; }, say() { node.textContent = CHANGED_WORDS(); node.hidden = false; body.scrollTop = 0; showToast(node.textContent, { type: 'error' }); body.parentNode?.querySelector('.dialog-unsaved-keep')?.click(); node.focus(); } };
+  return { node, left() { if (live()) return false; showToast(NOT_SAVED(), { type: 'error' }); return true; }, say(since) { node.textContent = CHANGED_WORDS(); node.hidden = false; body.scrollTop = 0; showToast(node.textContent, { type: 'error' }); body.parentNode?.querySelector('.dialog-unsaved-keep')?.click(); const root = personDialogOf(body); lateFocus(node, { win: { content: root, element: root?.closest('.window') }, since }); } };
 }
 const post = (url, body = {}) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const OPEN_VERB = 'conversations.open', RESUME_VERB = 'conversations.resume';
@@ -290,7 +293,7 @@ export function showEditDialog(key, data, { refresh } = {}) {
   const shape = (scopes, lim) => JSON.stringify([scopes.slice().sort(), Object.keys(lim).sort().map((f) => [f, !Array.isArray(lim[f]) ? lim[f] : f === 'cwdRoots' && lim[f].includes(ALL_PATHS) ? [ALL_PATHS] : lim[f].slice().sort()])]);
   const ticked = () => vp.boxes.filter((b) => b.checked).map((b) => b.value), drawn = () => shape(ticked(), ed.value());
   /** the limits a Save sends: those the person has had in sight since the form was drawn. Where the verb that opens was not ticked in it, that is the permission modes alone (limitsFollowOpen), and the
-   *  others go as they were read */
+   *  others go as they were read. Drawn anew with the person's own un-tick of that verb, it still counts as seen: what they took out before it goes with the next Save */
   const limitsShown = () => (openSeen ? ed.value() : { ...at.limits, permissionModes: ed.value().permissionModes });
   const draw = (scopes, limits, beside = {}) => {
     vp = verbPicks(scopes);
@@ -302,14 +305,14 @@ export function showEditDialog(key, data, { refresh } = {}) {
     limWrap.append(el('div', 'vw-ak-sec', t('What the conversations it opens may use')), ed.node);
     form.append(limWrap);
     limitsFollowOpen(vp.boxes, limWrap);
-    const opens = vp.boxes.find((b) => b.value === OPEN_VERB); openSeen = opens.checked; opens.addEventListener('change', () => { openSeen = openSeen || opens.checked; });
+    const opens = vp.boxes.find((b) => b.value === OPEN_VERB); openSeen = opens.checked || (openSeen && at.scopes.includes(OPEN_VERB)); opens.addEventListener('change', () => { openSeen = openSeen || opens.checked; });
   };
   draw(key.scopes, key.limits); base = drawn();
   /** Changed elsewhere → 'drawn': what stands, with the person's picks over it, tick by tick (PURE laidOver) · 'stands': what this form holds is what stands · null: the key is not there to be read */
-  const readAgain = async () => {
+  const readAgain = async (since) => {
     const l = await loadAutomation(), now = l && l.keys.find((k) => k.id === key.id && !k.revokedAt); if (!now) return null;
     data = l;   // the names of what is new since
-    const one = (f, v) => (f !== 'cwdRoots' || !Array.isArray(v) ? v : v.includes(ALL_PATHS) ? ALL_PATHS : v.map((p) => normPath(p) || p));   // (a folder as the hub keeps it: typed with a `/` behind it, it is the same one)
+    const one = (f, v) => (f !== 'cwdRoots' || !Array.isArray(v) ? v : v.includes(ALL_PATHS) ? ALL_PATHS : [...new Set(v.map((p) => normPath(p) || p))]);   // (a folder as the hub keeps it: typed with a `/` behind it, it is the same one; typed twice, it is one)
     const scopes = ticked(), sent = { scopes, ...(limited(scopes) ? limitsShown() : {}) }, read = { ...at.limits, scopes: at.scopes }, mine = { ...ed.value(), scopes }, stands = { ...now.limits, scopes: now.scopes };
     if (Object.keys(sent).every((f) => sameField(one(f, sent[f]), one(f, stands[f])))) return 'stands';
     if (changed.left()) return 'drawn';
@@ -321,7 +324,7 @@ export function showEditDialog(key, data, { refresh } = {}) {
     }
     // a limit changed here that the form does not show any more (its verb was taken away elsewhere): the verbs say what stands, so the person sees why. It stands here again when they tick that verb
     if (!over.scopes.includes(OPEN_VERB) && Object.keys(beside).some((f) => f !== 'scopes' && !(f === 'permissionModes' && over.scopes.includes(RESUME_VERB)))) beside.scopes = beside.scopes || saysNow('scopes');
-    at = now; base = shape(now.scopes, now.limits); draw(over.scopes, { ...now.limits, ...over }, beside); changed.say();
+    at = now; base = shape(now.scopes, now.limits); draw(over.scopes, { ...now.limits, ...over }, beside); changed.say(since);
     return 'drawn';
   };
   const f = el('div', 'dialog-footer');
@@ -329,10 +332,10 @@ export function showEditDialog(key, data, { refresh } = {}) {
   const save = el('button', 'btn-create vw-ak-edit-save', t('Save'));
   cancel.type = save.type = 'button';
   cancel.onclick = () => close();
-  const doSave = oneSave(async () => {
+  const doSave = oneSave(async (since) => {
     const scopes = ticked();
     const r = await post(`/api/automation/keys/${encodeURIComponent(key.id)}/edit`, { scopes, ...(limited(scopes) ? { limits: limitsShown() } : {}), base: at.stamp });
-    const again = r && r.code === LIST_CHANGED ? await readAgain() : null;
+    const again = r && r.code === LIST_CHANGED ? await readAgain(since) : null;
     if (again === 'drawn') return false;
     if (again !== 'stands' && (!r || !r.ok)) { showToast(goneWords(r), { type: 'error' }); return false; }
     showToast(t('Saved'));
@@ -630,14 +633,14 @@ export function showReachDialog(key, g, data, { refresh } = {}) {
   let at = g, rows = null, base = '';   // row B-acf4: the grant as this form read it
   const draw = (reach, beside = null) => { rows = reachRows(reach, data, { id: g.id }); form.replaceChildren(...(beside ? [beside] : []), rows.node); };
   draw(g.reach); base = JSON.stringify(rows.value());
-  const readAgain = async () => {
+  const readAgain = async (since) => {
     const l = await loadAutomation(), k = l && l.keys.find((x) => x.id === key.id && !x.revokedAt), now = k && k.grants.find((x) => x.id === g.id); if (!now) return null;
     data = l;
     const one = (r) => (kindOf(r) === 'groups' ? groupsOf(r) : kindOf(r)), mine = rows.value(), o = laidOver(one(at.reach), mine === null ? [] : one(mine), one(now.reach)), whole = (v) => (Array.isArray(v) ? { taskGroups: v } : v);
     if (mine !== null && sameField(one(mine), one(now.reach))) return 'stands';
     if (changed.left()) return 'drawn';
     at = now; draw(now.reach); base = JSON.stringify(rows.value());
-    draw(whole(o.value), o.beside ? nowLine(kindOf(now.reach) === 'groups' ? groupsOf(now.reach).map((id) => subjectName(`group:${id}`, data)).join(', ') : reachWord(kindOf(now.reach))) : null); changed.say();
+    draw(whole(o.value), o.beside ? nowLine(kindOf(now.reach) === 'groups' ? groupsOf(now.reach).map((id) => subjectName(`group:${id}`, data)).join(', ') : reachWord(kindOf(now.reach))) : null); changed.say(since);
     return 'drawn';
   };
   const f = el('div', 'dialog-footer');
@@ -645,11 +648,11 @@ export function showReachDialog(key, g, data, { refresh } = {}) {
   const save = el('button', 'btn-create vw-ak-reach-save', t('Save'));
   cancel.type = save.type = 'button';
   cancel.onclick = () => close();
-  const doSave = oneSave(async () => {
+  const doSave = oneSave(async (since) => {
     const v = rows.value();
     if (v === null) { showToast(t('Pick at least one Task Group'), { type: 'error' }); return false; }
     const r = await post(`/api/automation/grants/${encodeURIComponent(g.id)}/reach`, { reach: v, base: at.stamp });
-    const again = r && r.code === LIST_CHANGED ? await readAgain() : null;
+    const again = r && r.code === LIST_CHANGED ? await readAgain(since) : null;
     if (again === 'drawn') return false;
     if (again !== 'stands' && (!r || !r.ok)) { showToast(goneWords(r), { type: 'error' }); return false; }
     showToast(t('Saved'));
