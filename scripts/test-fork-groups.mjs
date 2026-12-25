@@ -872,7 +872,7 @@ console.log('⑥ WIRING — both capture sites use the ONE module');
   ok(verdictOf(/const adopted = adoptCapturedId\(session, lockId\);/.test(wc)), 'ws-create: adopts through adoptCapturedId');
   ok(gateOf(/attempt: \(\) => captureLockId\(\{ session: s, id, activeSessions, sessionsDir: SESSIONS_DIR, sidecarPath, readPpid \}\),/.test(br))
     && gateOf(/restoredSidecars\.set\(id, wrapperFiles\.sidecar\);/.test(br))
-    && gateOf(/setTimeout\(\(\) => \{ for \(const \[id, s\] of activeSessions\) armRestoredCapture\(id, s\); \}, 2000\);/.test(br))
+    && gateOf(/setTimeout\(\(\) => \{ for \(const \[id, s\] of activeSessions\) armRestoredCapture\(id, s\); lookAtRestoredLocks\(\[\.\.\.activeSessions\]\); \}, 2000\);/.test(br))
     && verdictOf(/armRestoredCapture\(id, session\);/.test(br)),
     'boot-restore: every restored session (dtach AND R6 pipe) arms the same capture, witnessed by its resolved sidecar');
   ok((br.match(/_forkRequested: restoredForkPending\(meta\),/g) || []).length === 3, 'boot-restore: the fork flag is restored only while the record still names its source — dtach AND R6 pipe restores, and the way back of a paired machine\'s chat (row B-89ee)');
@@ -927,7 +927,7 @@ console.log('⑦ NEGATIVE CONTROLS for ⑥ (patched copies of src/claude-lock-ca
   const cm = await consumerLeg(mutCs('m', "          if (parsed || LOOKS_LIKE_RECORD.test(line)) noteDroppedLine(session, id, parsed ? 'cli-line-handler-error' : 'cli-unparsable-line', line, e);\n", ''));
   ok(cm.dropped === 0, 'control (m): the report removed (the shipped bare catch) ⇒ the torn record vanishes without a trace ⇒ ⑥ RED');
   const brSrc = fs.readFileSync(BR_PATH, 'utf8');
-  const brP = brSrc.replace('      armRestoredCapture(id, session); // a pipe', '      // armRestoredCapture(id, session); // a pipe');
+  const brP = brSrc.replace('      armRestoredCapture(id, session); lookAtRestoredLocks([[id, session]]); // a pipe', '      lookAtRestoredLocks([[id, session]]); // armRestoredCapture(id, session); a pipe');
   ok(brP !== brSrc, 'control (p) edit applied');
   const rp = await pipeReopenLeg(() => M.load('src/server/boot-restore.js', brP, 'p'));
   ok(rp.reopened === 2 && rp.armed.length === 0, 'control (p): the R6 re-open call commented out ⇒ nothing is armed ⇒ ⑥ RED (round-3 finding 6: the old substring pin stayed green)', JSON.stringify(rp));

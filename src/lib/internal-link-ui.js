@@ -11,6 +11,7 @@ import { showToast, showContextMenu, copyText } from './utils.js';
 import { pressPlan, linkOf } from '../internal-link.js'; // PURE (CJS): THE grammar + THE table of presses
 import { sessionRowOf } from './user-todos-actions.js'; // THE row a conversation key names (the sidebar's own key derivation, exported once)
 import { agentOptsOf } from './session-card.js'; // a row's resume / view options (ONE definition)
+import { enterRow, windowOf } from './resume-pacer.js'; // row B-8c35: the window a row's conversation runs in
 import { cardPressPlan } from '../card-address.js'; // PURE (CJS): r12613 B — what a press on this hub's own card does, by kind
 import { currentRows as outboxRows } from './outbox-feed.js'; // r12613 B: the Outbox drafts the page holds
 import { startNow } from './late-focus.js'; // B-c87d: the other-desktop go-to lands after the switch: it asks the late-focus door from the press's start
@@ -25,7 +26,7 @@ export function builtWindowOf(app, key, row = null) {
   for (const [winId, term] of app?.sessions || []) {
     const spec = app.wm?.windows?.get(winId)?._openSpec;
     if (spec && (spec.backend || 'claude') === backend && String(spec.backendSessionId || '') === cid) return winId;
-    if (row?.webuiId && term?.sessionId === row.webuiId) return winId;
+    if (windowOf(row) && term?.sessionId === windowOf(row)) return winId;
   }
   return null;
 }
@@ -59,7 +60,7 @@ export function pressFacts(app, kind, ref) {
   const heldDesk = held && held.desk && held.desk !== dm.activeDesktopId ? held.desk : null;
   let archived = false;
   try { archived = !!(s && app.sidebar?.isArchived?.(s)); } catch { }
-  const row = s ? { live: !!s.webuiId, ended: s.status === 'stopped', archived, tmux: s.status === 'tmux' && !!s.tmuxTarget } : null;
+  const row = s ? { live: !!windowOf(s), ended: s.status === 'stopped', archived, tmux: s.status === 'tmux' && !!s.tmuxTarget } : null;
   return { win, heldDesk, held, row, s };
 }
 
@@ -77,7 +78,7 @@ export function pressLink(app, kind, ref, at = {}, io = IO) {
   else if (plan === 'desk') { const at = startNow();   // B-c87d r945: the link's press hands its start (a composer left on the old desktop must not drop this go-to's focus)
     Promise.resolve(dm.switchTo(f.heldDesk)).then(() => { const w = f.held && app.wm?.windows?.get(f.held.id) ? f.held.id : builtWindowOf(app, ref, s); if (w) app.goToWinId(w, { since: at }); }); }
   else if (plan === 'attach') {
-    app.attachSession(s.webuiId, s.webuiName || nameOfRow(app, s), s.cwd, { mode: s.webuiMode, ...agentOptsOf(s) });
+    if (s.runsIn) enterRow(app, s, nameOfRow(app, s)); else app.attachSession(s.webuiId, s.webuiName || nameOfRow(app, s), s.cwd, { mode: s.webuiMode, ...agentOptsOf(s) });
     const desk = (dm?.desktops || []).find((d) => d && d.id === dm.activeDesktopId);
     io.toast(t('Opened on {desktop} — it had no window.', { desktop: desk?.name || '' }));
   } else if (plan === 'menu') {

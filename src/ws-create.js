@@ -34,6 +34,7 @@ const { clientCaps } = require('./server/session-broadcast.js');   // C3 (r8894)
 const SPRI = require('./server/spawn-priority.js'); // B-460d: the start's CPU priority — a local conversation starts below the hub (nice +5 on the line itself)
 const { pipePtyShim } = require('./pty-duck'); // B-ae4b: the R6 pipe duck holds a listener SET (the liveness stamp + the consumer)
 const { writerSweepOpts, forkChainEnvAsync } = require('./resume-store'); // descriptor store hooks (writerSweep / forkChain), no id branch
+const { runsNow } = require('./window-conversation'); // row B-8c35: which conversation a window's program runs now
 const { lockCaptureWanted, captureLockId, captureForkProof, armLockCapture, adoptCapturedId, forkSourceOf, liveForkPending, addressableId, neverTold } = require('./claude-lock-capture'); // the ONE local lock capture (create + boot re-arm; a terminal fork included; the witness is the wrapper's pid, 2026-09-25)
 const { readPpid } = require('./cli-identity');
 const { resumeSpawnPick, applyOriginHint, continuityLogLine } = require('./resume-continuity');
@@ -414,15 +415,17 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               ws.send(JSON.stringify({ type: 'error', code: 'resume-in-flight', reqId: data.reqId, message: 'This conversation is already being resumed — its window opens when that finishes.' }));
               break;
             }
-            let existing = null, waits = null;
+            let existing = null, ran = null, waits = null;
             for (const [eid, es] of activeSessions) {
               if ((es.backend || 'claude') !== backend) continue;
               const liveId = (convIdField && es[convIdField]) || es.backendSessionId; // the harness's own conversation-id field (spawn.conversationIdField), else the generic one
-              if (liveId !== data.resumeId) continue;
+              if (liveId !== data.resumeId && runsNow(es).id !== data.resumeId) continue;
               if ((es.host || null) !== (data.hostId || null) && !unsure && !(owners.length && !es.host)) continue;   // (where the frame named none: one that stands on this machine is met beside one on the machine found, and where none was found for sure, one on any)
+              if (liveId !== data.resumeId) { ran = ran || [eid, es]; continue; }   // row B-8c35: after a /clear its program writes THIS conversation, under a window that goes by the one before it
               if (liveForkPending(es)) { waits = waits || es; continue; }   // row B-34bd: it shows this conversation's id and is another one
               existing = [eid, es]; break;
             }
+            existing = existing || ran;
             // A FORK OF IT THAT WAITS FOR ITS FIRST MESSAGE is never opened in its name (it was handed back as «already running», and a reply or a
             // wake meant for this conversation went to the fork). Nor is this one started beside it: the program's own lock may name the fork by
             // this id until then, and the sweep before a start ends whoever holds the id. Refused, with the one act that opens the way

@@ -30,12 +30,19 @@ export const wayBackOf = (s, of = 'heldSid') => (s && s.status === 'external' &&
  *  read it. Every resume goes the way back where that list names a holder: a start beside it is refused by the hub */
 export const wayBackOn = (host, backend, id, of = 'heldSid') => { const s = ((host && host.sessions) || []).find((x) => x && x.status === 'remote-running' && typeof x[of] === 'string' && x[of] && (x.backend || 'claude') === (backend || 'claude') && (x.backendSessionId || x.sessionId) === id); return s ? s[of] : null; };
 
+/** THE WINDOW A ROW'S CONVERSATION RUNS IN (row B-8c35): its own, or the one whose program went on in it while that window holds the conversation before */
+export const windowOf = (s) => (s && (s.webuiId || s.runsIn)) || null;
+
+/** …and the row that window goes by: whoever opens it takes the name, the folder and the id from there */
+export const windowRowOf = (app, s) => (s && !s.webuiId && s.runsIn && (app?.sidebar?._allSessions || []).find((x) => x.webuiId === s.runsIn)) || s;
+
 /** ENTER ON A ROW OF THE Ctrl+K PALETTE, by what the row is (主开发 r16717). A RUNNING PROGRAM IS NEVER STARTED BESIDE: that start's writer sweep would end
  *  it. A session of this hub or a tmux pane is opened; a program that its paired machine still holds is gone back to; one that runs elsewhere, or
  *  whose machine did not tell (an older agent), is said and nothing starts; only a stopped one is resumed */
 export function enterRow(app, s, name = '') {
   const label = String(name || s.sessionId || '').slice(0, 60), opts = { backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.sessionId }, heldSid = wayBackOf(s), chatSid = wayBackOf(s, 'chatSid');
-  if (s.webuiId) return app.attachSession(s.webuiId, s.webuiName || name, s.cwd, { mode: s.webuiMode, ...opts });
+  const w = windowRowOf(app, s);
+  if (w.webuiId) return app.attachSession(w.webuiId, w.webuiName || name, w.cwd, { mode: w.webuiMode, ...opts, backendSessionId: w.backendSessionId || w.sessionId });
   if (s.status === 'tmux' && s.tmuxTarget) return app.attachTmuxSession(s.tmuxTarget, name, s.cwd);
   if ((s.status === 'external' || s.status === 'tmux') && !heldSid && !chatSid) {
     showToast(s.host ? t('“{name}” runs on {machine}, as VibeSpace last read it. Nothing was started.', { name: label, machine: s.hostName || s.host })
@@ -192,6 +199,7 @@ export function resumeGroup(app, sessions, { nameOf = (s) => s.name } = {}) {
     };
     if (s.status === 'stopped') stopped.push({ sessionId: s.sessionId, cwd: s.cwd, name: nameOf(s) || s.name, opts: agentOpts });
     else if (s.status === 'live' && s.webuiId) app.attachSession(s.webuiId, s.webuiName || s.name, s.cwd, { mode: s.webuiMode, ...agentOpts });
+    else if (s.status === 'live' && s.runsIn) enterRow(app, s, nameOf(s));
     else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, s.name, s.cwd);
   }
   if (checking.length) showToast(t('{n} not resumed: still checking whether they run in another terminal — resume each one by itself', { n: checking.length }), { type: 'info', duration: 6000 });

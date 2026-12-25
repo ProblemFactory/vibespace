@@ -1550,6 +1550,7 @@ export default {
   "Running in tmux": "在 tmux 中运行",
   "Running in tmux — click to view (closing won't kill it)": "在 tmux 中运行——点击查看（关闭不会终止它）",
   "Running in unsupported terminal (PID {pid})": "在不支持的终端中运行（PID {pid}）",
+  "Runs in the window of “{name}”, which went on with this conversation (after a /clear, for example)": "在「{name}」的窗口里运行：那个窗口接着用的就是这个对话（例如用过 /clear 之后）",   // row B-8c35
   "Running: {tool}": "运行中：{tool}",
   "S3 mounts & shares": "S3 挂载与共享",
   "Billing accounts": "计费账号",
@@ -18139,6 +18140,8 @@ export default {
   "Nothing asks again by itself: press again in a while.": "不会自动再次尝试：请过一会儿再按一次。",   // B-4b27: a restart's wait, and who asks again
   "The pool asks again in a few minutes.": "池会在几分钟后再问。",   // B-4b27: a restart's wait, and who asks again
   "The pool asks again in about {min} minutes.": "池会在大约 {min} 分钟后再问。",   // B-4b27: a restart's wait, and who asks again
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: its window went on in a new conversation (after a /clear, for example), and a restart would bring back the one before it.": "池「{pool}」：对话「{title}」暂时仍在 {from} 上 — 没有换到 {target}：它的窗口已经开始了一个新对话（例如用过 /clear），重启会把之前的那个对话带回来。",   // row B-8c35
+  "To move it, end it, then open the new conversation from the session list.": "想换过去，请先结束它，再从会话列表里打开那个新对话。",   // row B-8c35
   "The pool asks again when the conversation meets a usage limit. To move it now, end it and resume it.": "这个对话碰到用量上限时，池会再问。想现在就换过去，请结束它再恢复它。",   // B-4b27: a restart's wait, and who asks again
   "The pool asks again on its next pass.": "池会在下一轮再问。",   // B-4b27: a restart's wait, and who asks again
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the page that was asked to restart it did not.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：被要求重启它的页面没有重启。",   // B-4b27: a restart's wait, and who asks again

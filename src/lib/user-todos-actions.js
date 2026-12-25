@@ -58,6 +58,7 @@ import { isPointer, clockWords, headWordOf, doorOf, arrivalWords } from '../fory
 import { PROPOSABLE, isSettingChange } from '../ask-setting.js';
 import { clockOf } from './page-time.js'; // lane ui-language: THE one formatter of a time a person reads — the agent's reply says the owner's clock through it (lane setting-doors pick 2) // PURE (CJS, lane setting-doors pick 2): a held row's default (a hold's `before` null)
 import { askOptions } from '../ask-options.js'; // PURE (lane foryou-honest): an ask's chips — the explicit options, else its detail's «A …；B …» / «是 / 否» parsed
+import { enterRow } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in
 import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
 
 /** The badge's tiers — ONE spelling shared by the taskbar / nav button, the
@@ -276,7 +277,8 @@ export function inboxModel(app) {
         };
         setTimeout(tryJump, 50);
       } else landOnFiling(item); // lane needs-card-tail (R5): every other item lands at the record that filed it
-    } else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, displayName(s), s.cwd);
+    } else if (s.runsIn) { enterRow(app, s, displayName(s)); landOnFiling(item); }   // row B-8c35
+    else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, displayName(s), s.cwd);
     else if (s.status === 'stopped') { app.resumeSession(s.sessionId, s.cwd, displayName(s), { backend: s.backend, hostId: s.hostId || s.host || undefined }); landOnFiling(item); }
     else showToast(t('This session is running outside VibeSpace'), { type: 'error' });
   };

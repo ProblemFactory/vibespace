@@ -93,6 +93,9 @@ const LIVE_SESSION_FACTS = Object.freeze({
   // 主开发 r15104 (b): the threads this terminal's ended programs ran ([id] | undefined). CARRIED-ONLY: no card draws it — a saved window
   // that still names one is judged by it (desktop-manager.js threadLetGo, off the list as it arrived)
   letGo: { digest: null },
+  // row B-8c35: the id of the conversation that this window's program went on in (after a /clear, say) while the window holds the one before. CARRIED-ONLY here: the
+  // row it changes is the newer conversation's, whose `runsIn` and status gate its own card (_merge, _mergeAndRender)
+  runs: { digest: null },
   // row B-34bd: { fork, started: [group id] } while the conversation has no id of its own (task-membership earlyFact): the Task Groups' lists ask by it
   // whose row this is and where it was started; it goes once, with the id, so it GATES
   early: { digest: (v) => (v ? `${v.fork ? 'fork' : 'first'} ${(v.started || []).join(' ')}` : '') },
@@ -1301,11 +1304,16 @@ class Sidebar {
       const k = (ws.backend || 'claude') + ':' + (ws.backendSessionId || ws.claudeSessionId || ws.id);
       if (!webuiByKey.has(k)) webuiByKey.set(k, ws);
     }
+    // row B-8c35: a window whose program went on in a newer conversation holds the one before. The newer one runs: its row says so and names that window (`runsIn`),
+    // never as its own (`webuiId` stays one row's alone: a dozen places go through the rows by it)
+    const ranIn = new Map();
+    for (const ws of webui) if (ws.runs && !ws.early?.fork) ranIn.set((ws.backend || 'claude') + ':' + ws.runs, ws);
     const unified = system.map(s => {
       const wm = webuiByKey.get((s.backend || 'claude') + ':' + (s.backendSessionId || s.sessionId));
+      const on = wm ? null : ranIn.get((s.backend || 'claude') + ':' + (s.backendSessionId || s.sessionId)) || null;
       if (wm) matchedWebuiIds.add(wm.id);
       // Only upgrade to 'live' for dtach-managed sessions (not tmux/external — those keep their status)
-      const status = (wm && s.status !== 'tmux' && s.status !== 'external') ? 'live' : s.status;
+      const status = ((wm || on) && s.status !== 'tmux' && s.status !== 'external') ? 'live' : s.status;
       return {
         ...s,
         sessionKey: s.sessionKey || wm?.sessionKey || getSessionKey(s),
@@ -1320,6 +1328,7 @@ class Sidebar {
         webuiId: wm?.id || null,
         webuiName: wm?.name || null,
         webuiMode: wm ? (wm.mode || 'terminal') : null,
+        ...(on ? { runsIn: on.id } : {}),
         // Every remaining live fact, by the server's own name (see
         // LIVE_SESSION_FACTS): billing identity, the agent's TodoWrite pill,
         // the transport chip, the response style and the worktree badge/path.
@@ -1428,7 +1437,7 @@ class Sidebar {
     // The suffix is DERIVED from LIVE_SESSION_FACTS so the drift guard covers
     // the render gate too — a new payload key must choose gate-or-carry there.
     // r11158 hunt: `moving` (a stopped row whose move is not finished — the card's «Move not finished» line) gates the render too
-    const digest = JSON.stringify(this._allSessions.map(s => `${this._getSessionStateKey(s)}:${s.status}:${s.name || ''}:${s.webuiName || ''}:${s.webuiId || ''}:${s.agentKind || 'primary'}:${s.agentRole || ''}:${s.agentNickname || ''}:${s.moving === true ? 'moving' : ''}:${s.pidStart || ''}${liveFactsDigestPart(s)}`).sort());
+    const digest = JSON.stringify(this._allSessions.map(s => `${this._getSessionStateKey(s)}:${s.status}:${s.name || ''}:${s.webuiName || ''}:${s.webuiId || ''}:${s.runsIn || ''}:${s.agentKind || 'primary'}:${s.agentRole || ''}:${s.agentNickname || ''}:${s.moving === true ? 'moving' : ''}:${s.pidStart || ''}${liveFactsDigestPart(s)}`).sort());
     if (digest === this._sessionDigest) return;
     this._sessionDigest = digest;
     this._updateBackendFilterBtn(document.getElementById('backend-filter'));

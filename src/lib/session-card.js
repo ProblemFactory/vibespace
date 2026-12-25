@@ -18,7 +18,7 @@ import { chipWords as stoppedChipWords } from '../stopped-by.js'; // lane auto-r
 import { stashHintChip } from './stash-strip.js'; // 2026-09-27: "N waiting" — what waits for this agent's next turn (the stash fact)
 import { stoppedWhyOf, keptAccountOf } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a stopped row says WHY (its process ended while the server was down)
 import { createBackendIcon, createAgentKindIcon, createModeBackendIcon, getBackendMeta, getAgentKindMeta, getAgentRoleLabel, getAgentRoleShortLabel, getSessionKey, backendFeatureCaps, forkCannotBeMade, settingsPrefixFor, billingRow, effortDoorViewFor, effortPopoverRow, effortLabel, uiRow, accountBound } from './agent-meta.js';
-import { wayBackOf } from './resume-pacer.js';   // B-fb3d (r16717): the way back into a terminal's program that a paired machine still holds
+import { wayBackOf, windowOf, windowRowOf, enterRow } from './resume-pacer.js';   // B-fb3d (r16717): the way back into a terminal's program that a paired machine still holds
 import { heldAccountNote } from './resume-account-bar.js'; // r11177 K1: THE note of a conversation that lives under one account
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
 const stopClock = (ms, now) => whenAt(ms, { now });   // the stop mark's time through the ONE formatter (page-time)
@@ -91,7 +91,7 @@ export function registerSessionCardMenu() {
     return c.app.resumeSession(c.s.sessionId, c.s.cwd, c.customName || c.s.name, { mode, accountId: c.heldBy ? undefined : (cfgA.account || undefined), ...c.agentOpts });
   };
   // verbs (session.* — shared with the window menu where the semantics are identical)
-  registerCommand({ id: 'session.focusWindow', title: () => tr('Focus window'), run: (c) => c.app.attachSession(c.s.webuiId, c.s.webuiName || c.displayName, c.s.cwd, { mode: c.s.webuiMode, ...c.agentOpts }) });
+  registerCommand({ id: 'session.focusWindow', title: () => tr('Focus window'), run: (c) => (c.s.runsIn ? enterRow(c.app, c.s, c.displayName) : c.app.attachSession(c.s.webuiId, c.s.webuiName || c.displayName, c.s.cwd, { mode: c.s.webuiMode, ...c.agentOpts })) });
   // one-click Terminate+Resume (owner UX 2.369.8 — the entry used to
   // support only terminate-then-hunt-then-resume); also 'Resume session' on a
   // dead window's title menu (dead sessions skip straight to resume)
@@ -117,9 +117,9 @@ export function registerSessionCardMenu() {
   registerCommand({ id: 'session.copyPath', title: () => tr('Copy path'), run: (c) => copyText(c.s.cwd || '') });
   // Host-aware: a remote session's cwd opens in the explorer ON its host
   registerCommand({ id: 'session.openCwd', title: () => tr('Open working directory'), run: (c) => c.app.openFileExplorer(c.s.cwd, { host: c.s.host || undefined, attended: true }) });   // B-23e5 (a): a person's command
-  registerCommand({ id: 'session.findWindow', title: () => tr('Find window'), run: (c) => c.app.flashWindow(c.s.webuiId) });
-  registerCommand({ id: 'session.goToWindow', title: () => tr('Go to window'), run: (c) => c.app.goToWindow(c.s.webuiId) });
-  registerCommand({ id: 'session.moveWindow', title: () => tr('Move window…'), run: (c) => c.app.moveSessionWindow(c.s.webuiId) });
+  registerCommand({ id: 'session.findWindow', title: () => tr('Find window'), run: (c) => c.app.flashWindow(windowOf(c.s)) });
+  registerCommand({ id: 'session.goToWindow', title: () => tr('Go to window'), run: (c) => c.app.goToWindow(windowOf(c.s)) });
+  registerCommand({ id: 'session.moveWindow', title: () => tr('Move window…'), run: (c) => c.app.moveSessionWindow(windowOf(c.s)) });
   // Billing switch straight from the card — on phones there are no window
   // title bars, so the title-bar identity badge (the desktop entry point)
   // doesn't exist; this menu is the universal path.
@@ -165,11 +165,11 @@ export function registerSessionCardMenu() {
     id: 'session.terminate', title: () => tr('Terminate'),
     run: async (c) => {
       const s = c.s;
-      const wg = await wakeGrantDoor(s);   // piece 7: the jobs and schedules it owns, each with the person's grant to resume it later (none owned ⇒ today's confirm)
+      const wg = await wakeGrantDoor(windowRowOf(c.app, s));   // piece 7: the jobs and schedules it owns, each with the person's grant to resume it later (none owned ⇒ today's confirm)
       const ok = await showConfirmDialog({ title: tr('Terminate Session'), message: tr('Terminate session "{name}"? The running agent process will be killed.', { name: c.displayName }), confirmText: tr('Terminate'), danger: true, extra: wg ? wg.node : null });
       if (!ok) return;
       if (wg) await wg.save();   // the grants first: a schedule that fires right after the end reads them
-      if (s.webuiId) c.app.endConversation(s.webuiId, undefined, { endTree: true });   // B-70f9 ②: a person's Terminate — the kill, then the notice of its running jobs · B-c134: it ends the background tree
+      if (windowOf(s)) c.app.endConversation(windowOf(s), undefined, { endTree: true });   // B-70f9 ②: a person's Terminate — the kill, then the notice of its running jobs · B-c134: it ends the background tree
       else if (s.pid) { c.app.killPid(s.pid, s.host, s.pidStart); c.app.noticeOwnedJobs?.([s.sessionId]); }
     },
   });
@@ -177,7 +177,7 @@ export function registerSessionCardMenu() {
   // 0_primary: open / resume / history / fork
   // the regular class (lane duo-build-1, SPEC-v3 §2.3): a tap on the row IS the window's focus — no window verbs in its menu
   const wmVerbs = (c) => c.app._vc !== 'regular';
-  registerMenuItem({ menu: M, group: '0_primary', order: 10, command: 'session.focusWindow', when: (c) => live(c) && wmVerbs(c) });
+  registerMenuItem({ menu: M, group: '0_primary', order: 10, command: 'session.focusWindow', when: (c) => c.s.status === 'live' && !!windowOf(c.s) && wmVerbs(c) });
   registerMenuItem({ menu: M, group: '0_primary', order: 20, command: 'session.restart', when: live, label: (c, title) => '⟳ ' + title });
   registerMenuItem({ menu: M, group: '0_primary', order: 10, command: 'session.viewTmux', when: (c) => c.s.status === 'tmux' });
   registerMenuItem({ menu: M, group: '0_primary', order: 10, command: 'session.resumeChat', when: (c) => stopped(c) || wayBack(c, 'chatSid') });
@@ -208,12 +208,12 @@ export function registerSessionCardMenu() {
   registerMenuItem({ menu: M, group: '2_locate', order: 10, command: 'session.copyId' });
   registerMenuItem({ menu: M, group: '2_locate', order: 20, command: 'session.copyPath' });
   registerMenuItem({ menu: M, group: '2_locate', order: 30, command: 'session.openCwd', when: (c) => !!c.s.cwd });
-  registerMenuItem({ menu: M, group: '2_locate', order: 40, command: 'session.findWindow', when: (c) => !!c.s.webuiId && wmVerbs(c) });
-  registerMenuItem({ menu: M, group: '2_locate', order: 50, command: 'session.goToWindow', when: (c) => !!c.s.webuiId && wmVerbs(c) });
-  registerMenuItem({ menu: M, group: '2_locate', order: 60, command: 'session.moveWindow', when: (c) => !!c.s.webuiId && !c.app.isMobile });
+  registerMenuItem({ menu: M, group: '2_locate', order: 40, command: 'session.findWindow', when: (c) => !!windowOf(c.s) && wmVerbs(c) });
+  registerMenuItem({ menu: M, group: '2_locate', order: 50, command: 'session.goToWindow', when: (c) => !!windowOf(c.s) && wmVerbs(c) });
+  registerMenuItem({ menu: M, group: '2_locate', order: 60, command: 'session.moveWindow', when: (c) => !!windowOf(c.s) && !c.app.isMobile });
   // 3_admin: billing / rescue / properties / terminate
   registerMenuItem({ menu: M, group: '3_admin', order: 0, separator: true });
-  registerMenuItem({ menu: M, group: '3_admin', order: 10, command: 'session.switchBilling', when: (c) => backendFeatureCaps(c.s.backend || 'claude').accounts });
+  registerMenuItem({ menu: M, group: '3_admin', order: 10, command: 'session.switchBilling', when: (c) => !c.s.runsIn && backendFeatureCaps(c.s.backend || 'claude').accounts });   // row B-8c35: a switch restarts the window, which holds the conversation before this one: that one's row offers it
   registerMenuItem({ menu: M, group: '3_admin', order: 15, command: 'session.pinBrowser', when: (c) => !!(c.app && c.app._browserProfiles && Array.isArray(c.app._browserProfiles.profiles)) && c.s.status === 'live' && !!c.s.webuiId && !c.s.host });
   registerMenuItem({ menu: M, group: '3_admin', order: 16, command: 'session.browserLive', when: (c) => !!(c.app && c.app._browserProfiles) && c.s.status === 'live' && !!c.s.webuiId && !!c.s.browserKey && !c.s.host });
   registerMenuItem({ menu: M, group: '3_admin', order: 17, command: 'session.browserHandback', when: (c) => c.s.status === 'live' && !!c.s.webuiId && !!c.s.browserKey && !c.s.host && c.s.browserInput === 'user' });
@@ -894,7 +894,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   actionsDiv.appendChild(detailRenameBtn);
 
   // Find / GoTo split button
-  if (s.webuiId) {
+  if (windowOf(s)) {
     const findWrap = document.createElement('div');
     findWrap.className = 'session-resume-split';
     const findBtn = document.createElement('button');
@@ -909,8 +909,8 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     updateFindLabel();
     findBtn.onclick = (e) => {
       e.stopPropagation();
-      if (getFindMode() === 'goto') app.goToWindow(s.webuiId);
-      else app.flashWindow(s.webuiId);
+      if (getFindMode() === 'goto') app.goToWindow(windowOf(s));
+      else app.flashWindow(windowOf(s));
     };
     findDrop.textContent = '\u25BE';
     findDrop.onclick = (e) => {
@@ -929,17 +929,17 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       moveBtn.className = 'session-detail-btn';
       moveBtn.innerHTML = ICON.move + ' ' + tr('Move');
       moveBtn.title = tr('Move the window with the cursor (recovers off-screen windows)');
-      moveBtn.onclick = (e) => { e.stopPropagation(); app.moveSessionWindow(s.webuiId); };
+      moveBtn.onclick = (e) => { e.stopPropagation(); app.moveSessionWindow(windowOf(s)); };
       actionsDiv.appendChild(moveBtn);
     }
   }
 
   // Resume/Attach action button
-  if (s.status === 'live' && s.webuiId) {
+  if (s.status === 'live' && windowOf(s)) {
     const detailAttachBtn = document.createElement('button');
     detailAttachBtn.className = 'session-detail-btn session-detail-btn-primary';
     detailAttachBtn.innerHTML = ICON.terminal + ' ' + tr('Attach');
-    detailAttachBtn.onclick = (e) => { e.stopPropagation(); app.attachSession(s.webuiId, s.webuiName || displayName, s.cwd, { mode: s.webuiMode, ...agentOpts }); };
+    detailAttachBtn.onclick = (e) => { e.stopPropagation(); if (s.runsIn) return void enterRow(app, s, displayName); app.attachSession(s.webuiId, s.webuiName || displayName, s.cwd, { mode: s.webuiMode, ...agentOpts }); };
     actionsDiv.appendChild(detailAttachBtn);
   } else if (s.status === 'tmux') {
     const detailTmuxBtn = document.createElement('button');
@@ -1221,11 +1221,11 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     terminateBtn.innerHTML = ICON.terminate + ' ' + tr('Terminate');
     terminateBtn.onclick = async (e) => {
       e.stopPropagation();
-      const wg = await wakeGrantDoor(s);   // piece 7 (see the menu's Terminate)
+      const wg = await wakeGrantDoor(windowRowOf(app, s));   // piece 7 (see the menu's Terminate)
       const ok = await showConfirmDialog({ title: tr('Terminate Session'), message: tr('Terminate session "{name}"? The running agent process will be killed.', { name: displayName }), confirmText: tr('Terminate'), danger: true, extra: wg ? wg.node : null });
       if (!ok) return;
       if (wg) await wg.save();
-      if (s.webuiId) app.endConversation(s.webuiId, undefined, { endTree: true });   // B-70f9 ②: a person's Terminate — the kill, then the notice of its running jobs · B-c134: it ends the background tree
+      if (windowOf(s)) app.endConversation(windowOf(s), undefined, { endTree: true });   // B-70f9 ②: a person's Terminate — the kill, then the notice of its running jobs · B-c134: it ends the background tree
       else if (s.pid) { app.killPid(s.pid, s.host, s.pidStart); app.noticeOwnedJobs?.([s.sessionId]); }
     };
     actionsDiv.appendChild(terminateBtn);
@@ -1259,6 +1259,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     if (clickBehavior === 'focus') card.style.cursor = 'default';
     card.title = tr('Running in unsupported terminal (PID {pid})', { pid: s.pid || '?' });
   }
+  if (s.runsIn) { const w = windowRowOf(app, s); card.title = tr('Runs in the window of “{name}”, which went on with this conversation (after a /clear, for example)', { name: w === s ? '?' : w.webuiName || w.name || '?' }); }   // row B-8c35
   if (clickBehavior === 'expand') {
     // Click expands/collapses; use buttons inside detail to open/resume
     card.onclick = (e) => {
@@ -1272,14 +1273,14 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   } else if (clickBehavior === 'flash') {
     card.onclick = (e) => {
       if (e.target.closest('.session-detail-btn') || e.target.closest('.session-inline-btn') || e.target.closest('.session-expand-btn') || e.target.closest('.session-detail-copyable')) return;
-      if (s.webuiId) app.flashWindow(s.webuiId);
+      if (windowOf(s)) app.flashWindow(windowOf(s));
       else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, displayName, s.cwd);
       else if (pressResumes) app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
     };
   } else if (clickBehavior === 'goto') {
     card.onclick = (e) => {
       if (e.target.closest('.session-detail-btn') || e.target.closest('.session-inline-btn') || e.target.closest('.session-expand-btn') || e.target.closest('.session-detail-copyable')) return;
-      if (s.webuiId) app.goToWindow(s.webuiId);
+      if (windowOf(s)) app.goToWindow(windowOf(s));
       else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, displayName, s.cwd);
       else if (pressResumes) app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
     };
@@ -1291,8 +1292,8 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       card.onclick = () => app.attachTmuxSession(s.tmuxTarget, displayName, s.cwd);
       card.title = tr("Running in tmux \u2014 click to view (closing won't kill it)");
     } else if (s.status === 'live') {
-      // LIVE but no window open (e.g. layout didn't restore it) — click to attach
-      card.onclick = () => app.attachSession(s.webuiId, s.webuiName || displayName, s.cwd, { mode: s.webuiMode, ...agentOpts });
+      // LIVE with no window of its own: the window it runs in (row B-8c35: a /clear in another conversation's, say), else the hub's door says which one holds it
+      card.onclick = () => enterRow(app, s, displayName);
     } else if (pressResumes) {
       card.onclick = () => app.resumeSession(s.sessionId, s.cwd, customName || s.name, {
         ...agentOpts,

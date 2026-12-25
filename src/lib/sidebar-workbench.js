@@ -13,6 +13,7 @@ import { folderKeyOf, folderGroupOf, recentFolderOf } from '../user-state-ops.js
 import { staleZoneText, errorZoneText, errorChipText, failedRowText } from './stale-words.js'; // B-5278 (r951): a machine that replied is never called unreachable
 import { agoText, escHtml, hostStateChip, showConfirmDialog, showToast, stripCwdHostLabel, sessionMatchesFilter } from './utils.js';
 import { passesAgentKindFilter } from './agent-meta.js';
+import { windowOf } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in
 
 const RECENT_MS = 7 * 86400e3;
 const HISTORY_PAGE = 60;
@@ -599,7 +600,7 @@ export function installSidebarWorkbench(Sidebar) {
         if (m.terminate) {
           // no webuiId AND no pid = nothing to kill; counting it as applied
           // was the same lie as dropping the mark entirely
-          if (s.webuiId || s.pid) termList.push(s); else skipped++;
+          if (windowOf(s) || s.pid) termList.push(s); else skipped++;
         }
         if (m.archive) archList.push(s);
       }
@@ -618,11 +619,13 @@ export function installSidebarWorkbench(Sidebar) {
       });
       if (!ok) return;
       // terminate first (kills), then archive the rest
+      const ended1 = new Set();   // row B-8c35: a window that went on is on two rows, and ends once
       for (const s of termList) {
+        const w = windowOf(s);
         // s.host is MANDATORY for a remote pid — the host-less local route
         // 400s silently (the exact bug fixed on the card's own Terminate in
         // 2.191.0); killPid surfaces its own failure toast either way.
-        if (s.webuiId) this.app.killSession(s.webuiId, undefined, { endTree: true });   // B-c134: a person's terminate-and-archive ends the background tree
+        if (w) { if (!ended1.has(w)) this.app.killSession(w, undefined, { endTree: true }); ended1.add(w); }   // B-c134: a person's terminate-and-archive ends the background tree
         else if (s.pid) this.app.killPid(s.pid, s.host, s.pidStart);
       }
       const ended = termList.map((s) => s.sessionId || s.backendSessionId);   // B-70f9 ②: ONE notice for the jobs they still run — terminated and archived together

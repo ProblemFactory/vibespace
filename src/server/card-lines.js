@@ -278,6 +278,7 @@ const SESSION_NO_CARD = [
   ["_cliConfirmed", "the confirmed record of a CLI's own init: the conversation id the CLI named, its number and start, a moment"],
   ["_cliModel", "a model name"],
   ["_cliSaidId", "the conversation own id the CLI reported"],
+  ["_lockSaidId", "the conversation id its lock file named"],
   ["_cliTitle", "a title text"],
   ["_cmdYes", "the commands that run now, their folders and whether a person said yes to each or for the whole conversation"],
   ["_codexCaptureEnded", "a flag: the codex picker's tries ended with no match (the refusal's true way out, B-7e2d)"],

@@ -1549,6 +1549,7 @@ export default {
   "Running in tmux": "tmux で実行中",
   "Running in tmux — click to view (closing won't kill it)": "tmux で実行中——クリックで表示（閉じても終了しません）",
   "Running in unsupported terminal (PID {pid})": "非対応ターミナルで実行中（PID {pid}）",
+  "Runs in the window of “{name}”, which went on with this conversation (after a /clear, for example)": "「{name}」のウィンドウで実行中：そのウィンドウはこの会話に移っています（/clear の後など）",   // row B-8c35
   "Running: {tool}": "実行中: {tool}",
   "S3 mounts & shares": "S3 マウントと共有",
   "Billing accounts": "課金アカウント",
@@ -18138,6 +18139,8 @@ export default {
   "Nothing asks again by itself: press again in a while.": "自動ではやり直されません。しばらくしてからもう一度押してください。",   // B-4b27: a restart's wait, and who asks again
   "The pool asks again in a few minutes.": "プールは数分後にもう一度確認します。",   // B-4b27: a restart's wait, and who asks again
   "The pool asks again in about {min} minutes.": "プールは約 {min} 分後にもう一度確認します。",   // B-4b27: a restart's wait, and who asks again
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: its window went on in a new conversation (after a /clear, for example), and a restart would bring back the one before it.": "プール「{pool}」：会話「{title}」はひとまず {from} のままです — {target} への移動は行われませんでした：このウィンドウは新しい会話に移っており（/clear の後など）、再起動すると前の会話に戻ってしまいます。",   // row B-8c35
+  "To move it, end it, then open the new conversation from the session list.": "移すには、これを終了してから、セッション一覧で新しい会話を開いてください。",   // row B-8c35
   "The pool asks again when the conversation meets a usage limit. To move it now, end it and resume it.": "この会話が使用量の上限に達すると、プールはもう一度確認します。今すぐ移すには、この会話を終了してから再開してください。",   // B-4b27: a restart's wait, and who asks again
   "The pool asks again on its next pass.": "プールは次の巡回でもう一度確認します。",   // B-4b27: a restart's wait, and who asks again
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the page that was asked to restart it did not.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：再起動を頼まれたページが再起動しませんでした。",   // B-4b27: a restart's wait, and who asks again

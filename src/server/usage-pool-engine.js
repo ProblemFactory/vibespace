@@ -13,6 +13,7 @@ const OF = require('./owner-facts.js'); // lane agent-context-owner-facts (B-796
 const fs = require('fs');
 const path = require('path');
 const PinRecord = require('../pool-pin-record.js'); // lane lg-group-parents B-526c unit 2: the person's pin, on disk before its answer
+const { wentOnIn } = require('../claude-lock-capture.js'); // row B-8c35: does its program run another conversation than the window holds (src/window-conversation.js; by this road, for a sixtieth module named here makes this file a composition root: scripts/reach-model.mjs ROOT_MIN)
 const RR = require('../run-reads.js'); // B-403e: one ask per file of the mount per synchronous run (the pool pass, a record, a broadcast)
 const crypto = require('crypto');
 
@@ -4814,6 +4815,7 @@ const restartLineKeys = () => ({   // lazy: create()'s i18nKey marker is declare
   waitsTerminal: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: it runs in a terminal window, and no page has it open.'),
   waitsFork: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: its fork “{fork}” still waits for its first message. Send the fork one, or end it.'),   // row B-34bd (主开发 r16098 (d))
   waitsOpenTerminal: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: the terminal “{window}” runs this conversation too, or may. Terminate that terminal.'),   // row B-0848
+  waitsWentOn: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: its window went on in a new conversation (after a /clear, for example), and a restart would bring back the one before it.'),   // row B-8c35
   waitsTurn: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: it was in the middle of a turn.'),   // B-4b27 (1): it gave way to a turn a second time
   waitsPageGone: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: the page that was asked to restart it did not.'),   // B-4b27 (2)
   notNeeded: i18nKey('Pool "{pool}": conversation "{title}" was not restarted now, and it need not be: it uses {target} from its next message on.'),   // B-4b27 (3): any wait of a plain restart whose process is with that account already (thereAlready)
@@ -4826,6 +4828,7 @@ const restartLineKeys = () => ({   // lazy: create()'s i18nKey marker is declare
 //  · nobody: a move to another provider a person pressed under a pool set to «never» (`t.once`, applyCrossMove).
 // One whose process is there already has no such sentence: its line says so (`notNeeded`)
 const asksAgain = (kind, poolId, t, s) => {
+  if (kind === 'waitsWentOn') return said(i18nKey('To move it, end it, then open the new conversation from the session list.'));   // row B-8c35: a resume of the window's own is the old one
   if (t.once) return said(i18nKey('Nothing asks again by itself: press again in a while.'));
   const rests = passAsks(poolId, t, s) ? Math.max(kind === 'waitsPageGone' || restsNow(t.serverId, s, Date.now()) ? 1 : 0, pageRests(t.serverId, t.to || linkMemberOf(s), Date.now())) : keptNow(poolId, t) ? 1 : null;
   if (rests > HELD_RESTART_GAP_MS) return said(i18nKey('The pool asks again in about {min} minutes.'), { min: 5 * Math.ceil(rests / 300e3) });
@@ -4939,7 +4942,7 @@ function restsNow(sid, s, now) {
  *  loaded anew is another), where none has it open the hub's own road is free, and a page that asks late for one that was given up is awake again (`pageWoke`). Asked in the one sender, and beside it only where
  *  every pass would write something of it: the queue's record, the members' sweep's line and notice, the line of a move to another provider. A person's press asks at once: where the best of those that have the conversation open rests, the page it was pressed on, if the press hands it on; the queue's presses (`pastRest`) name none, and the one that has it open is asked */
 const _pageMissed = new Map();   // server id → { conv, to, pages: [{ page, n, at, until }] }: of the conversation its window held then (another one begins anew); `page` its socket, held weakly; `at` the ask it missed last
-const convHeld = (s) => (s && (s.claudeSessionId || s.backendSessionId)) || null;   // the conversation a window holds, as the hub knows it: a terminal's /clear changes it, and an id a CLI takes at its start; a chat's /clear does not (its CLI alone says so: `_cliSaidId`)
+const convHeld = (s) => (s && (s.claudeSessionId || s.backendSessionId)) || null;   // the conversation a window holds, as the hub knows it: the id a CLI takes at its start changes it, a /clear does not. What a chat runs then is wentOnIn's to say (src/window-conversation.js); a terminal's is seen by nobody yet (row B-0848)
 function notePageMiss(sid, conv, to, at, page) {   // `page`: null where nobody can name it (a press's own page, known by its answer alone): the stamp is all that waits
   for (const k of _pageMissed.keys()) if (!activeSessions.has(k)) _pageMissed.delete(k);
   const ws = page && page.deref(), was = _pageMissed.get(sid), pages = was && was.conv === conv && was.to === to ? was.pages.filter((p) => p.page.deref()) : [];
@@ -5205,6 +5208,8 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     }
     const told = {}, landsOn = t.to || linkMemberOf(s, told);   // WHERE IT LANDS: the move's own target (a fallback provider's member too), else its link's member now
     if (!isPress(pressed) && !pastRest && passAsks(poolId, t, s) && pageRests(t.serverId, landsOn, now)) { out.waits.push({ serverId: t.serverId, why: 'page-never-did' }); continue; }   // B-4b27 (2): said at that miss
+    // row B-8c35 (主开发 r17056): ITS PROGRAM WENT ON IN ANOTHER CONVERSATION (a /clear). A restart resumes the one its window holds, the one the person left: nothing asked, ended or counted, on either road and for a press too
+    if (wentOnIn(s)) { out.waits.push({ serverId: t.serverId, why: 'went-on' }); restartWait(poolId, t, s, 'waitsWentOn', 'went-on'); continue; }
     // row B-34bd: A FORK THAT WAITS FOR ITS FIRST MESSAGE shows its source's id: it has none to be resumed by, and its source is not started
     // beside it (resume-fork-waits). Asked before the page's road and the hub's part: nothing asked, ended or counted
     { const FK = require('../claude-lock-capture.js'); if (FK.liveForkPending(s)) { out.waits.push({ serverId: t.serverId, why: 'no-id' }); console.log(`[pool] restart ${poolId}/${t.serverId}: a fork that waits for its first message has no conversation id of its own yet — nothing asked`); continue; }
@@ -5285,6 +5290,7 @@ async function hubStart(poolId, t, road, identity, place = null, pinless = false
   const mayRun = !t.host && t.backendSessionId ? require('../window-standing.js').windowMayRun(activeSessions, t.backendSessionId, { but: t.serverId }) : null;
   if (mayRun) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsOpenTerminal', 'in-terminal', { window: mayRun[1].name || '?' }); waited('in-terminal'); return { ok: false, why: 'an open terminal runs it, or may' }; }
   if (t.backendSessionId && require('../claude-lock-capture.js').addressableId(s) !== t.backendSessionId) { try { s._heldRestartAskedAt = 0; } catch { } waited('its window holds another conversation'); return { ok: false, why: 'its window now holds another conversation (a clear or a fork)' }; }   // (r5961 (a)) never the person's CURRENT conversation
+  if (wentOnIn(s)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsWentOn', 'went-on'); waited('went-on'); return { ok: false, why: 'its program went on in another conversation, and its resume would bring back the one before it' }; }   // row B-8c35: since its place was taken
   const pin = pinless ? null : pinLands(poolId, { ...t, to: null }, s);   // B-3fc9: a pin made, or taken back, since its place was taken is read here, and beside its link of NOW: `t` may name the pin already, from the door
   // B-b189 (r16772 (C2)): …and where its link does not say who that is, nobody is put in its place — not even the member decided before the wait
   const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (pin || linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // a move that hands a go (r6083 (e)) or a model keeps its own target; else the person's pin, else the pool's choice of THIS moment
@@ -5401,6 +5407,7 @@ function askedOfPage(poolId, t, s, place, { carried = null, nth = 0, byPerson = 
     clearTimeout(timer); place.settle(false); takenBack(); s._heldRestartAskedAt = 0; const why = window ? 'in-terminal' : 'its window holds another conversation';
     if (window) restartWait(poolId, t, s, 'waitsOpenTerminal', why, { window });
     else console.log(`[pool] restart ${poolId}/${t.serverId}: its window holds another conversation now — its page is told no, nothing ended`);
+    if (!window && wentOnIn(s)) restartLine(poolId, { ...t, to: place.to }, s, 'waitsWentOn');   // row B-8c35: said here, for a plain one is asked by nobody again
     if (!plain) { try { t.waited(why); } catch { } }
     placeLeft(poolId, t.serverId, place);
   };
@@ -5416,6 +5423,7 @@ function takeRestartAsk(sid, asked) {
   pageWoke(String(sid || ''), Number(asked));   // …asked for late, one that was given up: the answer is no, and its page rests no more
   if (!r || r.hub || r.over || r.at !== Number(asked) || !s || s._heldRestartAskedAt !== r.at || !poolStands(s._accountId)) return false;   // …nor one whose conversation has ended: its page would open it again
   if (r.conv && r.conv !== convHeld(s)) { if (r.drop) r.drop(); return false; }   // the page would end whatever the window holds
+  if (wentOnIn(s)) { if (r.drop) r.drop(); return false; }   // …or bring back what its program left (row B-8c35)
   { const may = inOpenTerminal(convHeld(s), s, String(sid)); if (may) { if (r.drop) r.drop(may[1].name || '?'); return false; } }   // row B-0848: brought back inside a terminal since the page was asked: its new start would be refused, so it is not ended
   if (r.turn !== null && inTurnOf(s) && turnMark(s) !== r.turn) { if (r.giveWay) r.giveWay(); return false; }   // a turn began since the page was asked: its end would cut that one
   r.yes = true; if (r.settle) r.settle(true);   // its end comes now: counted
@@ -5427,9 +5435,11 @@ function takeRestartAsk(sid, asked) {
  *  already being restarted is left out — and the ones handed over are stamped.
  *  row B-34bd: a fork that waits for its first message is left out (it has no id to be resumed by). Its source is handed over and NOT stamped:
  *  the page refuses it by the fork's name and ends nothing, and the pool may ask again at its next pass. One that an open terminal runs, or may, is not handed over at all (row B-0848): with no stamp the page would ask no
- *  last question, and its own list is a moment behind. That it waits is said here, as the pool's own restart says it. */
+ *  last question, and its own list is a moment behind. That it waits is said here, as the pool's own restart says it.
+ *  row B-8c35: one whose program went on in another conversation is left out too, and its line says so: the page would bring back the one before it. */
 function claimColdRestarts(affected, now = Date.now()) {
   const FK = require('../claude-lock-capture.js');
+  affected = (Array.isArray(affected) ? affected : []).filter((t) => { const s = activeSessions.get(t.serverId); if (!wentOnIn(s)) return true; restartWait(s._accountId, { ...t, to: t.to || accounts.poolCurrent(s._accountId) || null }, s, 'waitsWentOn', 'went-on'); return false; });   // …to where the person moved the pool, as below
   const fresh = (Array.isArray(affected) ? affected : []).filter((t) => !restartInFlight(activeSessions.get(t.serverId), now) && !FK.liveForkPending(activeSessions.get(t.serverId))).filter((t) => {
     const s = activeSessions.get(t.serverId), may = inOpenTerminal(t.backendSessionId, s, t.serverId); if (!may) return true;
     restartWait(s._accountId, { ...t, to: t.to || accounts.poolCurrent(s._accountId) || null }, s, 'waitsOpenTerminal', 'in-terminal', { window: may[1].name || '?' }); return false;

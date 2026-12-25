@@ -261,13 +261,13 @@ for (let i = 0; i < 300 && kids.some((k) => !CI.procStartTicks(k.pid)); i++) awa
 const [kL, kT, kE] = kids.map((k) => k.pid);
 const LIVE_CWD = '/srv/work/live', TMUX_CWD = '/srv/work/tmux', EXT_CWD = '/srv/work/ext', T8 = T0 + 200 * 6e4;
 const tr8 = (cwd, at) => { const dir = path.join(PROJ, cwd.replace(/[/._]/g, '-')), sid = uuid(); fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, sid + '.jsonl'); fs.writeFileSync(f, JSON.stringify({ type: 'user', sessionId: sid, uuid: uuid(), timestamp: new Date(at).toISOString(), cwd, message: { role: 'user', content: [{ type: 'text', text: 'hello ' + cwd }] } }) + '\n'); fs.utimesSync(f, new Date(at), new Date(at)); return sid; };
-const sidL = tr8(LIVE_CWD, T8), sidX = tr8(LIVE_CWD, T8 + 6e4), sidT = tr8(TMUX_CWD, T8 + 2 * 6e4), sidE = tr8(EXT_CWD, T8 + 3 * 6e4), sidK = tr8('/srv/work/kept', T8 - 6e4);
+const sidL = tr8(LIVE_CWD, T8), sidX = tr8(LIVE_CWD, T8 + 6e4), sidN = tr8(LIVE_CWD, T8 + 5e4), sidT = tr8(TMUX_CWD, T8 + 2 * 6e4), sidE = tr8(EXT_CWD, T8 + 3 * 6e4), sidK = tr8('/srv/work/kept', T8 - 6e4);
 const LOCKS = path.join(HOME, '.claude', 'sessions'); fs.mkdirSync(LOCKS, { recursive: true });
 const lock = (pid, sessionId, cwd) => fs.writeFileSync(path.join(LOCKS, `${pid}.json`), JSON.stringify({ pid, sessionId, cwd, procStart: CI.procStartTicks(pid), startedAt: T8 }));
 lock(kL, uuid(), LIVE_CWD);   // the live conversation's lock names ANOTHER id: only the projection (claude id + child pid) places it
 lock(kT, sidT, TMUX_CWD); lock(kE, sidE, EXT_CWD);
 fs.writeFileSync(PANES, `${kT}||work:0.1\n`);
-const liveTable = new Map([['sess-live', { backend: 'claude', claudeSessionId: sidL, backendSessionId: sidL, _childPid: kL, cwd: LIVE_CWD, name: 'a live one' }]]);
+const liveTable = new Map([['sess-live', { backend: 'claude', claudeSessionId: sidL, backendSessionId: sidL, _childPid: kL, _cliSaidId: sidN, cwd: LIVE_CWD, name: 'a live one' }]]);   // …and its program went on in sidN (row B-8c35)
 const keptMeta = [{ backend: 'claude', backendSessionId: sidK, sessionId: sidK, status: 'stopped', name: 'kept by its name', nameExplicit: true, webuiName: 'kept by its name', stopReason: 'hub-restart', stoppedAt: T8, kept: true }];
 const routeSrc = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8');
 const RL = mutantCopies('sessions-sweep-live', REPO).load('src/routes/sessions.js', routeSrc, 'live', { same: true });   // a fresh route (its own pool, its own cache)
@@ -279,19 +279,19 @@ const fullWalk = (table) => SSf.discoverClaudeSessions({ activeSessions: table, 
 const bytesOf = (entries, x = sent, Asm = A) => Asm.answerBytes(Asm.assembleSweep({ perHarness: x.order.map((id) => ({ id, entries: id === x.offLoop ? entries : (x.others[id] || []) })), signInPids: x.signInPids, kept: x.kept })).buf;
 const inline8 = sent ? bytesOf(await fullWalk(liveTable)) : Buffer.alloc(0);
 const rows8 = ans8 && ans8.code === 200 ? JSON.parse(ans8.bytes.toString()).sessions : [], row8 = (sid) => rows8.find((r) => r.sessionId === sid) || {};
-ok(sent && sent.active.length === 1 && Object.keys(sent.active[0][1]).sort().join() === '_childPid,claudeSessionId' && Buffer.compare(ans8.bytes, inline8) === 0,
-  `the route's answer (the worker, over the PROJECTED live table: [id, {claudeSessionId, _childPid}]) = the walk over the FULL live table on this thread (the release's road), byte for byte (${ans8 && ans8.bytes.length} B)`);
-ok(row8(sidL).status === 'live' && row8(sidT).status === 'tmux' && row8(sidT).tmuxTarget === 'work:0.1' && row8(sidE).status === 'external' && row8(sidE).pid === kE && row8(sidX).status === 'stopped' && row8(sidK).name === 'kept by its name',
-  'the rows: LIVE (placed by the projection alone — its lock names another id), TMUX (its pane), EXTERNAL (its pid), the other transcript of the live folder stopped, a kept stopped row by its kept name', { L: row8(sidL).status, T: row8(sidT).status, E: row8(sidE).status, X: row8(sidX).status, K: row8(sidK).name });
+ok(sent && sent.active.length === 1 && Object.keys(sent.active[0][1]).sort().join() === '_childPid,_cliSaidId,_forkRequested,_lockSaidId,claudeSessionId' && Buffer.compare(ans8.bytes, inline8) === 0,
+  `the route's answer (the worker, over the PROJECTED live table: [id, {claudeSessionId, _childPid, and what the one reader asks}]) = the walk over the FULL live table on this thread (the release's road), byte for byte (${ans8 && ans8.bytes.length} B)`);
+ok(row8(sidL).status === 'live' && row8(sidN).status === 'live' && row8(sidT).status === 'tmux' && row8(sidT).tmuxTarget === 'work:0.1' && row8(sidE).status === 'external' && row8(sidE).pid === kE && row8(sidX).status === 'stopped' && row8(sidK).name === 'kept by its name',
+  'the rows: LIVE (placed by the projection alone — its lock names another id), LIVE too the one its program went on in, TMUX (its pane), EXTERNAL (its pid), the other transcript of the live folder stopped, a kept stopped row by its kept name', { L: row8(sidL).status, T: row8(sidT).status, E: row8(sidE).status, X: row8(sidX).status, K: row8(sidK).name });
 {
   const drop = (k) => new Map([...liveTable].map(([id, s]) => { const o = { ...s }; delete o[k]; return [id, o]; }));
-  const noId = bytesOf(await fullWalk(drop('claudeSessionId'))), noPid = bytesOf(await fullWalk(drop('_childPid')));
+  const noId = bytesOf(await fullWalk(drop('claudeSessionId'))), noPid = bytesOf(await fullWalk(drop('_childPid'))), noSaid = bytesOf(await fullWalk(drop('_cliSaidId')));
   const noKept = bytesOf(await fullWalk(liveTable), { ...sent, kept: [] });
   const asm = fs.readFileSync(path.join(REPO, 'src/sessions-assemble.js'), 'utf8'), SORT = 'sessions.sort((a, b) => b.startedAt - a.startedAt);';
   const Arev = mutantCopies('sessions-sweep-rev', REPO).load('src/sessions-assemble.js', editAnchor(asm, SORT, 'sessions.sort((a, b) => a.startedAt - b.startedAt);', "src/sessions-assemble.js"), 'reversed');
   const rev = bytesOf(await fullWalk(liveTable), sent, Arev);
-  const diff = [noId, noPid, noKept, rev].map((b) => Buffer.compare(b, ans8.bytes) !== 0);
-  ok(asm.split(SORT).length === 2 && diff.every(Boolean), `RED CONTROLS against the route's bytes — the projection without the claude id ${diff[0]}, without the child pid ${diff[1]}; the kept stopped rows dropped ${diff[2]}; the sort reversed ${diff[3]} ⇒ each differs`);
+  const diff = [noId, noPid, noKept, rev, noSaid].map((b) => Buffer.compare(b, ans8.bytes) !== 0);
+  ok(asm.split(SORT).length === 2 && diff.every(Boolean), `RED CONTROLS against the route's bytes — the projection without the claude id ${diff[0]}, without the child pid ${diff[1]}; the kept stopped rows dropped ${diff[2]}; the sort reversed ${diff[3]}; without what its program said last ${diff[4]} ⇒ each differs`);
 }
 // 主开发 r12505 M3 (b) (lane nl-mounts, UNIT A): THE ROUTE's OWN SWEEP FILLS THE KEPT FACTS — the reply path the product runs (the sweep through
 // the route's pool, then its ONE call, noteSweepReply, where the cache is filled), never facts handed in by the seam: the stopped row the

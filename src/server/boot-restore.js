@@ -22,7 +22,7 @@ const { list: harnessList, spawnOf } = require('../harnesses');
 const { capsOf } = require('../backend-caps.js'); // PURE: caps.streamProtocol (the apiKeySource field lives in a stream-json init record)
 const { spawnGroupIds } = require('../new-session-spec.js'); // PURE (lane new-session-form): meta `taskIds` (else an older meta's `taskId`) → the spawned-into list
 const { pickCodexThreadCandidate } = require('../ws-handler');
-const { lockCaptureWanted, captureLockId, armLockCapture, adoptCapturedId, restoredForkPending, restoredForkSource, ownsItsId, liveForkPending, addressableId, begunNotOf } = require('../claude-lock-capture'); // the ONE local lock capture (ws-create's create chain + this boot re-arm; the witness is the wrapper's pid)
+const { lockCaptureWanted, captureLockId, lookAtLocks, armLockCapture, adoptCapturedId, restoredForkPending, restoredForkSource, ownsItsId, liveForkPending, addressableId, begunNotOf } = require('../claude-lock-capture'); // the ONE local lock capture (ws-create's create chain + this boot re-arm; the witness is the wrapper's pid)
 const { readPpid } = require('../cli-identity');
 const { restoreMarks } = require('../seen-marks.js'); // PURE (B-86d3, lane hook-seen-marks): the hook injection's seen marks come back with the session
 const { birthBindOwed, startBack } = require('../task-membership.js'); // PURE (主开发 r15104): the start's groups a session with no id of its own still owes
@@ -489,10 +489,13 @@ function migrateLegacyHomeProjects() {
 // adopted an external same-cwd claude's lock started 3 s before the fork and
 // cleared the fork flag on that guess, irreversibly. Arming twice is a no-op.
 const restoredSidecars = new Map();
+const sidecarOfRestored = (id) => restoredSidecars.get(id) || path.join(BUFFERS_DIR, id + '.json');
+/** row B-8c35: a chat a person cleared before this start runs a conversation that nobody has told this hub of: its lock says which */
+const lookAtRestoredLocks = (sessions) => { lookAtLocks(sessions, { sessionsDir: require('../session-store').SESSIONS_DIR, sidecarOf: sidecarOfRestored, readPpid }).then((n) => { if (n) broadcastActiveSessions(); }).catch(() => { }); };
 function armRestoredCapture(id, s) {
   if (!s || s.host || s.backend !== 'claude' || !lockCaptureWanted(s)) return;
   const { SESSIONS_DIR } = require('../session-store');
-  const sidecarPath = restoredSidecars.get(id) || path.join(BUFFERS_DIR, id + '.json');
+  const sidecarPath = sidecarOfRestored(id);
   armLockCapture({
     id, session: s, activeSessions,
     attempt: () => captureLockId({ session: s, id, activeSessions, sessionsDir: SESSIONS_DIR, sidecarPath, readPpid }),
@@ -2672,7 +2675,7 @@ function restoreSessionsBody() {
   // session by armRestoredCapture (above restoreSessions) — 2 s after the loop,
   // where the old recaptureIds first ran at +4 s; R6 pipe sessions arm from
   // their own re-open.
-  setTimeout(() => { for (const [id, s] of activeSessions) armRestoredCapture(id, s); }, 2000);
+  setTimeout(() => { for (const [id, s] of activeSessions) armRestoredCapture(id, s); lookAtRestoredLocks([...activeSessions]); }, 2000);
   // CODEX: no lock file to witness — the thread candidate pick keeps its own
   // bounded re-arm.
   setTimeout(() => recaptureIds(5), 4000);
@@ -2831,7 +2834,7 @@ function reopenPipeSession(sockFile, meta) {
       if (fenced) session._restoreBuf = null;   // B-cd4b: attached
       broadcastActiveSessions();   // lane human-cli (test-architecture §104): a re-opened pipe session reaches the list's ONE notify point — the web and the person's index learn it now, not at the next unrelated broadcast
       console.log(`[restore] re-opened daemon pipe session ${id}`);
-      armRestoredCapture(id, session); // a pipe session's capture arms from its own re-open (the sweep above may run before it)
+      armRestoredCapture(id, session); lookAtRestoredLocks([[id, session]]); // a pipe session's capture arms from its own re-open (the sweep above may run before it)
       // r5757 (3): an attach at its END to a conversation that has already ENDED brings nothing more — not even its exit line (it is
       // before the end). The hub learns it from the open's own answer (`exited`, the daemon's record of the child's exit) and ends the
       // session on the shim's OWN exit road, as the child's exit would (a handle with no `ready`: nothing to read)

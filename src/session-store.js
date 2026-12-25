@@ -15,6 +15,7 @@ const PI = require('./proc-identity.js');   // B-55ac: the start a running row c
 // process-tree facts this sweep used to buy with one child process per item.
 const { isCliProcess, hasProcfs, readPpid, readChildPids } = require('./cli-identity.js');
 const { readJsonlTail } = require('./adapters/codex');
+const { wentOnIn } = require('./window-conversation.js');   // row B-8c35: a window's program can run another conversation than the window holds
 // A test suite's synthetic transcript is never a conversation (see the essay
 // in src/fixture-guard.js — one declaration, shared with the usage walk).
 const { isFixtureProjectDir, isFixtureSid } = require('./fixture-guard.js');
@@ -2661,6 +2662,8 @@ async function discoverClaudeSessions({ activeSessions, webuiPids = new Set(), d
   // a correctness cost — a wrapper that forked a new claude within the window
   // stayed unmapped — so removing the fork removes the staleness with it.
   const webuiPidToSessionId = new Map();
+  // row B-8c35: the conversations that a window's program went on in (after a /clear, say) while the window holds the one before: they run, under a pid that the map below gives to the held one
+  const wentOnTo = new Set([...activeSessions.values()].map(wentOnIn).filter(Boolean));
   for (const [id, s] of activeSessions) {
     if (s.claudeSessionId && s._childPid) {
       // the childPid + its direct children (claude forks from the node-pty spawn)
@@ -2806,7 +2809,7 @@ async function discoverClaudeSessions({ activeSessions, webuiPids = new Set(), d
           pid = match.lock.pid; pidStart = match.pidStart;
           tmuxTarget = match.tmuxTarget || null;
           match.assigned = true;
-        }
+        } else if (wentOnTo.has(sessionId)) { status = 'live'; isWebuiSession = true; }
 
         const entry = {
           backend: 'claude',

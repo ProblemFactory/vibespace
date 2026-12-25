@@ -977,7 +977,7 @@ function setup(ctx) {
     // this sweep calls a running claude «external» when its pid is not in the set, so it awaits the pass in flight: never older than the release's
     await require('../server/webui-pids.js').settled();
     const active = [];
-    for (const [id, s] of activeSessions) if (s && s.claudeSessionId) active.push([id, { claudeSessionId: s.claudeSessionId, _childPid: s._childPid || null }]);
+    for (const [id, s] of activeSessions) if (s && s.claudeSessionId) active.push([id, { claudeSessionId: s.claudeSessionId, _childPid: s._childPid || null, _cliSaidId: s._cliSaidId || null, _lockSaidId: s._lockSaidId || null, _forkRequested: !!s._forkRequested }]);   // row B-8c35: what the one reader asks (src/window-conversation.js)
     // THE BOUND ON WHAT CROSSES THE THREAD (the readers' small (a)): in — the rows of the other harnesses and the kept metas,
     // at most SWEEP_ROWS_IN_MAX (past it the sweep is refused here, said: the last list stands); out — the answer's bytes, at
     // most SWEEP_ANSWER_MAX_BYTES (the worker refuses past it, said); the held rows are a subset of the rows

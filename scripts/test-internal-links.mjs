@@ -294,7 +294,7 @@ console.log('â‘¥ THE PRESS (src/lib/internal-link-ui.js) over a recorded page â€
   const uiSrc = read('src/lib/internal-link-ui.js');
   ok(!/\bws\.send\(|fetch\(|fetchJson\(|endConversation|toggleArchive|\.archive\(|grant|sendMessage|initialMessage/.test(uiSrc.replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, '')),
     'A PRESS NEVER SENDS, ENDS, ARCHIVES OR GRANTS: the press module calls no socket, no route, no end, no archive, no grant, no first message');
-  const MUT = uiSrc.replace("    app.attachSession(s.webuiId,", "    app.ws.send({ type: 'input', sessionId: s.webuiId, data: 'x' }); app.attachSession(s.webuiId,");
+  const MUT = uiSrc.replace("app.attachSession(s.webuiId,", "app.ws.send({ type: 'input', sessionId: s.webuiId, data: 'x' }); app.attachSession(s.webuiId,");
   ok(MUT !== uiSrc && verdictOf(/\bws\.send\(/.test(MUT.replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, ''))), 'RED CONTROL: a press that typed into the conversation is caught by the leg above');
 }
 

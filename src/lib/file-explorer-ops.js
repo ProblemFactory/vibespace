@@ -5,6 +5,7 @@ import { wordsFor as mountWords } from '../mount-error-words.js'; // B-02f6: a p
 import { agentUpdateAction, isAgentOld } from './agent-update-door.js'; // B-bd27 X1: «Update its agent…» on a refusal for an old agent
 import { stampAt as when, num } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { startFileDownload } from './file-download.js';
+import { enterRow } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in
 import { isOfficeFile } from '../office-open.js'; // §7.9: which files offer "Open with LibreOffice" (the PURE table)
 /** the app's file clipboard changed (a Copy, a Cut, a Cut's paste): the bar's ⋯ judges again whether the window's menu holds a row
  *  (the paste door, r6999) — trailing-bar.js listens */
@@ -351,6 +352,7 @@ export function installExplorerOps(FileExplorer) {
           sub.push({ label: `${badge}${dispName}`, action: () => {
             if (s.status === 'stopped') this.app.resumeSession(s.sessionId, s.cwd, customName || s.name, agentOpts);
             else if (s.status === 'live' && s.webuiId) this.app.attachSession(s.webuiId, s.webuiName || dispName, s.cwd, { mode: s.webuiMode, ...agentOpts });
+            else if (s.status === 'live' && s.runsIn) enterRow(this.app, s, dispName);   // row B-8c35
             else if (s.status === 'tmux') this.app.attachTmuxSession(s.tmuxTarget, dispName, s.cwd);
           }});
         }

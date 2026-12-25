@@ -136,6 +136,7 @@ import { startCardText, endCardText, endCardReplays, framesGoneText } from './br
 import { btn as textBtn } from './channel-chrome.js'; // the house text button (`mounts-btn`): a button says what it does
 import { renderArtifactCard, patchArtifactCard, showInPorts } from './artifact-card.js'; // lane artifacts-model: a deliverable's ONE card (patched in place)
 import { renderProposalCard, patchProposalCard } from './browser-proposal-card.js'; // lane browser-propose: the agent's proposal, ONE Approve (patched in place)
+import { enterRow } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in
 import { peerCore, peerCardFold, demoteHeadings, PEER_FOLD_SETTING } from './peer-card-model.js'; // lane peer-card-fold: the ONE fold verdict + preview + demoted headings
 import { personRow, skillLoadedOf, commandOf, shellOf, shellSaid, typedWordsOf } from '../assistant-note.js'; // PURE (lane minimap-person-rows): THE verdict «did the person type this record?» — the minimap's list folds by the same one
 import { parseReply as parseInboxReply } from '../inbox-reply.js'; // PURE: the For-you reply's marker + quote block (design-user-inbox-reply D1.8) — text-derived, so live and history agree
@@ -1436,6 +1437,7 @@ class ChatRenderers {
       return;
     }
     if (s.webuiId) this.app.attachSession(s.webuiId, s.webuiName || name, s.cwd, { mode: s.webuiMode, backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.sessionId });
+    else if (s.runsIn) enterRow(this.app, s, name);   // row B-8c35
     else showToast(t('Session “{name}” is not open right now', { name }));
   }
   _renderPeerMsg(msg, rawText) {

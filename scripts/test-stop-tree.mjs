@@ -384,10 +384,10 @@ console.log('§8 B-c134 cure — WHICH END ENDS THE BACKGROUND TREE (the coordin
   // kill carries endTree: true); KEEP = an end a resume follows, or a helper's own terminal — what runs in the background stays
   const DOORS = [
     // restacked on 2.369.410 with B-70f9: a person's end goes through endConversation (the kill + its jobs' notice), carrying the door's { endTree }
-    ['src/lib/session-card.js', "if (s.webuiId) c.app.endConversation(s.webuiId, undefined, { endTree: true })", 'END', 'the card menu\'s Terminate (a confirm dialog first)'],
-    ['src/lib/session-card.js', "if (s.webuiId) app.endConversation(s.webuiId, undefined, { endTree: true })", 'END', 'the card detail\'s Terminate button (a confirm dialog first)'],
+    ['src/lib/session-card.js', "if (windowOf(s)) c.app.endConversation(windowOf(s), undefined, { endTree: true })", 'END', 'the card menu\'s Terminate (a confirm dialog first)'],
+    ['src/lib/session-card.js', "if (windowOf(s)) app.endConversation(windowOf(s), undefined, { endTree: true })", 'END', 'the card detail\'s Terminate button (a confirm dialog first)'],
     ['src/lib/taskbar.js', "c.app.endConversation(c.s.webuiId, undefined, { endTree: true })", 'END', 'the taskbar\'s Terminate session'],
-    ['src/lib/sidebar-workbench.js', "this.app.killSession(s.webuiId, undefined, { endTree: true })", 'END', 'the batch bar\'s terminate-and-archive'],
+    ['src/lib/sidebar-workbench.js', "this.app.killSession(w, undefined, { endTree: true })", 'END', 'the batch bar\'s terminate-and-archive'],
     ['src/lib/session-lifecycle.js', "this.endConversation(msg.sessionId, undefined, { endTree: this._personClose() })", 'END', 'a chat window\'s close under window.closeBehavior = terminate (the person\'s own setting: the close IS their Terminate) — a RESUME\'s or a RECORD\'s close KEEPS (_personClose)'],
     ['src/lib/session-lifecycle.js', "this.endConversation(serverId, undefined, { endTree: this._personClose() })", 'END', 'an attached chat window\'s close, the same setting and rule'],
     ['src/lib/session-lifecycle.js', "this.endConversation(sessionId, undefined, { endTree: !ephemeral && this._personClose() })", 'END', 'a terminal window\'s close under the same setting — an automation helper\'s own (ephemeral) terminal, a resume\'s or a record\'s close KEEP'],

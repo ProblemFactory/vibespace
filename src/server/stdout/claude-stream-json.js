@@ -36,6 +36,7 @@ const path = require('path');
 const RCP = require('../../remote-command.js');   // B-3972 (主开发 r14384 / r14399): the remote worktree probe's command, the one builder's
 const { execFile } = require('child_process');
 const { MessageManager, peerOriginOf } = require('../../message-manager');
+const { wentOnIn } = require('../../window-conversation.js');   // row B-8c35: the live list is told when a program goes on in another conversation
 const { cwdToProjectDir, findSessionJsonlPath } = require('../../session-store');
 const { feedPeerCard, seedHelperView, noteHelperResults } = require('../../normalizers'); // the rebuild-gated peer-card writer (same gate as feedLive); seedHelperView = a helper view created after its ask gets it (lane S1)
 // The CLI's control-channel records: never routed to a helper's view ALONE, whatever tags they carry (lane S1 verify r2, M2).
@@ -130,6 +131,7 @@ function keepRearmed(session, tuid, len, uuid) {
  *  counted), its view is built when a viewer opens it (never at once), its frames carry the running total. Nothing earlier to count:
  *  earlier 0, not pending. A conversation on a PAIRED machine is not marked (its helper's file is the device's, out of the hub's finder:
  *  kept whole as today). THE SEAM off (VIBESPACE_HELPER_REARM=off): none — the release's road. → its mark | null */
+const leftBy = new WeakMap();   // row B-8c35: session → the conversation its last clear left: a late line of that one (a hook's end) does not say that its program is back in it, a turn that begins there does
 const watchedMarks = new WeakMap();   // session → Map(tuid → its mark) while no record was dropped (then it is the re-armed map's)
 /** a helper's mark — the re-armed map's, else a watched one's (read by the suites too) → its mark | null */
 const markOf = (session, tuid) => (session && (session._helperRearm?.get(tuid) || watchedMarks.get(session)?.get(tuid))) || null;
@@ -923,7 +925,9 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // change on the FIRST id-bearing line of a RESUME spawn is claude
           // telling us the real id — adopt it (mid-stream changes without
           // the fork flag stay vetoed).
-          if (typeof msg.session_id === 'string' && msg.session_id) session._cliSaidId = msg.session_id;   // row B-437e U1b (r6228): the conversation the CLI speaks for NOW — a files chain holds only while it is the chain's own (src/file-checkpoints.js factsHeldOf)
+          const ranOn = wentOnIn(session); let idTaken = false;   // row B-8c35: compared once the adoption below has had its turn
+          if (typeof msg.session_id === 'string' && msg.session_id && !(msg.session_id === leftBy.get(session) && !(msg.type === 'system' && msg.subtype === 'init'))) session._cliSaidId = msg.session_id;   // row B-437e U1b (r6228): the conversation the CLI speaks for NOW — a files chain holds only while it is the chain's own (src/file-checkpoints.js factsHeldOf)
+          if (msg.type === 'conversation_reset' && typeof msg.new_conversation_id === 'string' && msg.new_conversation_id) { leftBy.set(session, session._cliSaidId); session._cliSaidId = msg.new_conversation_id; }   // row B-8c35: a clear names the conversation that begins, before that one has a line of its own
           const implicitFork = session._resumeSpawn && !session._sawFirstId
             && session.backendSessionId && msg.session_id !== session.backendSessionId;
           if (typeof msg.session_id === 'string' && msg.session_id && !session._sawFirstId) {
@@ -978,6 +982,9 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
                 mode: session.mode,
               }, { durable: true, whole: true });   // r3141: a whole record from the live conversation (restates a torn one)
             }
+            idTaken = true;
+          }
+          if (idTaken || wentOnIn(session) !== ranOn) {   // …or (row B-8c35) its program went on in another conversation (a /clear, say): the list tells it now
             broadcastActiveSessions();
           }
           // B-9a2e part 2: an id report — the line names the id this session writes into (adopted just above, or the same): the

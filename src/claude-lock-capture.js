@@ -48,6 +48,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { wentOnIn } = require('./window-conversation.js');   // row B-8c35: handed on, for the pool's engine
 
 const claudeRun = (session) => !!session && (session.backend || 'claude') === 'claude';
 /** a Claude conversation on this computer: the one whose lock and transcript this machine reads */
@@ -449,8 +450,30 @@ function ownsItsId(meta) {
   return !!(meta && meta.claudeSessionId) && !restoredForkPending(meta);
 }
 
+/** WHICH CONVERSATION A RESTORED CHAT's PROGRAM RUNS (row B-8c35; read by src/window-conversation.js): ONE LOOK at the lock folder for the chats that a start of the hub brought back and whose program has said nothing since, off the hub's loop. A lock is taken by the rule of the one
+ *  capture: the nearest live program under this window's wrapper, whose number and start the file states; a folder or a file that does not read is no answer, nor is another id than the held one
+ *  in a file that does not say since when (`sessionSince`, written at a clear: 主开发 r17151, on 2.1.354).
+ *  `sessions` = [[server id, session]], `sidecarOf(server id)` = the wrapper's own record → how many it learned */
+async function lookAtLocks(sessions, { sessionsDir, sidecarOf, readPpid, procStartOf = null, isCli = null, fsp = fs.promises }) {
+  const id = (x) => typeof x === 'string' && !!x, asks = [...sessions].filter(([, s]) => localClaude(s) && s.mode === 'chat' && !s._cliSaidId && (id(s.claudeSessionId) || id(s.backendSessionId)));
+  if (!asks.length) return 0;
+  const json = async (fp) => { try { return JSON.parse(await fsp.readFile(fp, 'utf-8')); } catch (e) { return e && e.code === 'ENOENT' ? undefined : null; } };
+  let names; try { names = (await fsp.readdir(sessionsDir)).filter((n) => /^\d+\.json$/.test(n)); } catch { return 0; }
+  const locks = [];
+  for (const n of names) { const l = await json(path.join(sessionsDir, n)), pid = Number(n.slice(0, -5)); if (l !== undefined) locks.push(l && typeof l === 'object' && id(l.sessionId) ? { ...l, pid: Number.isInteger(l.pid) ? l.pid : pid } : { pid, unreadable: true }); }
+  let learned = 0;
+  for (const [sid, s] of asks) {
+    const side = await json(sidecarOf(sid)), wrapper = side && Number.isInteger(side.pid) ? side.pid : null; if (!wrapper) continue;
+    const said = pickClaudeLock({ locks, createdAt: s.createdAt, claimed: null, pidDepth: wrapperDepthOf(wrapper, readPpid), isWriter: (l) => lockWrittenByItsPid(l, { procStartOf, isCli }) });
+    if (!said || s._cliSaidId) continue;
+    if (said !== (s.claudeSessionId || s.backendSessionId) && !locks.some((l) => l.sessionId === said && l.sessionSince)) continue;   // an older program's: the id it began with, not the one it resumed
+    s._lockSaidId = said; learned++;
+  }
+  return learned;
+}
+
 module.exports = {
-  neverTold,
+  neverTold, lookAtLocks, wentOnIn,
   lockCaptureWanted, claimedLockIds, pickClaudeLock, wrapperDepthOf, readClaudeLocks, wrapperPidOf,
   lockWrittenByItsPid, captureLockId, forkResumedParent, captureForkProof, captureDelay, armLockCapture, adoptCapturedId, restoredForkPending, liveForkPending, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, startGroupsCounted, startBeganThen, transcriptBegan, forkWaitingOn, waitingForkOf, memberNameOf, ownsItsId,
   forkSourceOf, restoredForkSource,
