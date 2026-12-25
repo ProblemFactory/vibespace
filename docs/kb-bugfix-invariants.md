@@ -1,6 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
+- (2026-12-25) EACH OLDER PAGE LEFT ITS FOLD HEADS IN THE SCREEN READER'S TREE FOR GOOD (r17659): the reader's band took the list's cards alone. 不变量 = the band judges every row of the list, and a row made anew far from the view is born out of the tree ⇒ «A FOLD'S HEAD IS A ROW OF THE BAND»
 - (2026-12-25) ONE NOTCH OF THE WHEEL NEAR THE TOP MOVED THE PAGE BY TWO as an older page landed (r17651). 不变量 = what a landing gives back is the notch less the room there was BEFORE the browser scrolled: a passive wheel listener is told after it ⇒ «ONE NOTCH, ONCE»
 - (2026-12-24) CODE OR XML PASTED WITHOUT A FENCE HELD EVERY PAGE THAT DREW IT (rows B-45c9, B-e95a): each `_` or `*` that opens is looked after to its end; what a refused tag holds is copied level by level. 不变量 = a message is read for a bounded time, whoever wrote it; what goes over stands as words
 - (2026-12-13) AN ANTIGRAVITY USAGE WINDOW STATED WITH NO RESET FIELD READ AS «NOT UNDERSTOOD» — a resting account never refreshed (agy 1.5.30, 主开发 r11691). 不变量 = a window wholly unused with no reset (the epoch, or NO field) has not started; a reset present and not a date stays unparsed
@@ -14139,3 +14140,12 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 ## THE WORDS BESIDE A BUTTON THAT GOES KEEP ITS ROOM (主开发 r17653, 2026-12-25 — found by the same run, on its fonts alone; nobody can meet it before unit 14 sets a floor)
 - When a window learns that the hub let go of its older cards, their «Rewind to here» goes (src/lib/chat-floor.js `_floorStands`). With the button went 28 px of room beside the words, and each question that just wrapped lost a line: 25 cards of 17 px, under a person who was reading.
 - The card wears `chat-rewind-room` from then on: the room stays (public/chat.css). 不变量: what a page takes off a card that stands changes no width of its words. Gate: test-chat-floor (fast), test-chat-floor-chrome.
+
+## A FOLD'S HEAD IS A ROW OF THE BAND (主开发 r17659, lane lg-vault-file, 2026-12-25 — found by the hosted run of .459, test-ax-budget; no report)
+- WHAT IT COSTS A PERSON: the tree a screen reader (or a Windows helper that reads the screen) is given grew with every older page read, and that tree is what once held a browser for 40 seconds («THE WINDOWS FREEZE WAS CHROME'S ACCESSIBILITY TREE»).
+- WHY. The reader's band (`_syncAxExposure`, src/lib/chat-view.js) took the rows of class chat-msg. A run's head and foot are children of the list and no cards, so they stayed in the tree at any distance. Few before; since the older pages stand folded (.459) most of a page is runs: 352, 424 and 499 open nodes outside the band over three pages of the suite's conversation.
+- THE CURE: `AX_ROWS`, the one list of what the band judges: cards, heads, feet, each by its own place, an open run's too. The row that holds the focus stays (`_axCardOf` knows heads and feet, so the focus takes the word off at once); a folded card a jump aims at stays with the head of its run, which is what is drawn of it.
+- A HEAD IS MADE ANEW BY EVERY PASS OVER THE RUNS, and the band comes 150 ms after the last pass: in a turn that streams, all heads would have been back in the tree. `_axBornAt` gives a new head or foot the word of the card it stands at. It decides nothing: the band does.
+- THE WHOLE COUNT is another matter. A card that a closed run does not draw is still serialised by Chrome, as ignored nodes, with aria-hidden or without; only leaving the page removes them. test-ax-budget counts them apart (by the DOM they come from): at most 7.5 a card, and the bound of 5,700 stands for all the rest of the window.
+- 不变量: a new kind of row in the chat's list gets its class into `AX_ROWS`; code that makes a row anew gives it the band's word of its place.
+- GATE: test-chat-trim-guard (fast: the real pass and the real band over a stand-in list; red with the cards alone, red with heads born without the word), test-ax-budget (Chrome).

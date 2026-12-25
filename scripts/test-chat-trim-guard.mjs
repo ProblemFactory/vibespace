@@ -1847,5 +1847,50 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
     g.asked && g.said === 'error' && g.movedFor === null && nl.asked && nl.said === 'not-loaded' && nl.movedFor === 'm-old' && !!rd && !rd.threw && rd.asked && rd.said === '', JSON.stringify({ g, nl, rd }));
 }
 
+// 主开发 r17659: THE READER'S BAND JUDGES EVERY ROW OF THE LIST. A run's head and foot are rows and no cards, so the band never took them out of
+// the tree a screen reader is given, and with the older pages folded each page left its heads there. The REAL _updateRuns / _setRunOpen /
+// _syncAxExposure over a stand-in list 400 tall: closed runs s1+s2, s3, s4, s7 (a head of 30), the open run s5+s6 (a head and a foot), text
+// between them. The view stands at 1860, so the band is 1060 to 3060. RED: the band over the cards alone; a pass whose heads carry no word
+{
+  const scene = (CV) => {
+    const doc0 = globalThis.document, list = { children: [], scrollTop: 1860, clientHeight: 400, isConnected: true, contains(n) { for (; n; n = n.parentElement) if (n === list) return true; return false; },
+      insertBefore(el, at) { el.parentNode = list; list.children.splice(at ? list.children.indexOf(at) : list.children.length, 0, el); },
+      querySelectorAll(sel) { const want = sel.split(',').map((x) => { const m = /^:scope > \.([\w-]+)$/.exec(x.trim()); if (!m) throw new Error(`the stand-in list reads no such selector: ${x}`); return m[1]; }); return list.children.filter((c) => want.some((k) => c.classList.contains(k))); } };
+    const row = (h, cls, own) => { const on = new Set(cls.split(' ').filter(Boolean)), at = {}, next = (d) => list.children[list.children.indexOf(r) + d] || null;
+      const r = { own, parentNode: null, onclick: null, innerHTML: '', get parentElement() { return r.parentNode; }, get isConnected() { return !!r.parentNode; }, set className(v) { on.clear(); for (const k of v.split(' ')) on.add(k); },
+        classList: { contains: (k) => on.has(k), add: (...k) => k.forEach((x) => on.add(x)), remove: (...k) => k.forEach((x) => on.delete(x)), toggle: (k, y) => { if (y ?? !on.has(k)) on.add(k); else on.delete(k); } },
+        getAttribute: (k) => at[k] ?? null, setAttribute: (k, v) => { at[k] = String(v); }, removeAttribute: (k) => { delete at[k]; }, querySelector: () => null, querySelectorAll: () => [],
+        remove() { const k = list.children.indexOf(r); if (k >= 0) list.children.splice(k, 1); r.parentNode = null; }, get nextSibling() { return next(1); }, get previousSibling() { return r.parentNode ? next(-1) : null; },
+        get offsetHeight() { return !r.parentNode || on.has('chat-run-collapsed') ? 0 : h; }, get offsetParent() { return r.offsetHeight ? list : null; },
+        get offsetTop() { let y = 0; for (const c of list.children) { if (c === r) return r.offsetHeight ? y : 0; y += c.offsetHeight; } return 0; },
+        get name() { return own || (on.has('chat-run-header') ? 'head of ' + next(1).name : 'foot of ' + next(-1).name); } };
+      return r; };
+    const step = (name) => Object.assign(row(40, 'chat-msg chat-msg-tool-result', name), { _rawMsg: { id: name, role: 'tool', content: [{ type: 'tool_call', toolName: 'Bash', input: { command: 'ls' } }] } }), text = (name, h) => Object.assign(row(h, 'chat-msg', name), { _rawMsg: { id: name, role: 'assistant', content: [{ type: 'text', text: 'words' }] } });
+    const R = [step('s1'), step('s2'), text('p1', 1500), step('s3'), text('p2', 300), text('p3', 400), step('s4'), text('p4', 1500), step('s5'), step('s6'), text('p5', 50), step('s7'), text('p6', 50)], by = Object.fromEntries(R.map((r) => [r.own, r]));
+    for (const r of R) list.insertBefore(r, null);
+    const v = Object.assign(Object.create(CV.prototype), { _messageList: list, _elements: new Map(), _runExpanded: new Set([by.s5]), _runStickyOpen: new Set(), _pinned: false, app: null, _runsAnchor: () => null, _scheduleRunBar() { }, _scheduleAxSync(why) { asked.push(why); }, _trace() { }, _traceExpect() { } }), asked = [];
+    const hidden = () => list.children.filter((r) => r.getAttribute('aria-hidden') === 'true').map((r) => r.name).join(', '), sync = () => { v._syncAxExposure('leg'); return hidden(); }, doc = globalThis.document = { activeElement: null, createElement: () => row(30, '') };
+    try {
+      const out = {};
+      v._updateRuns(); out.rows = list.children.map((r) => r.name).join(', '); out.band = sync();
+      v._updateRuns(); out.anew = hidden(); out.asked = asked.join(','); sync();   // the pass makes every head anew; the next band is still to come
+      const head = (name) => list.children.find((r) => r.name === 'head of ' + name), name = { isConnected: true, parentElement: head('s5') };
+      out.unit = v._axCardOf(name) === head('s5') && v._axCardOf(by.s5) === by.s5 && v._axCardOf({ isConnected: true, parentElement: { parentElement: null } }) === null;
+      doc.activeElement = name; out.focus = sync(); doc.activeElement = null;
+      Object.assign(v, { _lastJumpTargetEl: by.s7, _lastJumpAt: 5, _lastUserScrollAt: 1 }); out.jump = sync();
+      v._lastUserScrollAt = 9; out.left = sync(); list.scrollTop = 3660; out.end = sync();
+      return out;
+    } catch (e) { return { threw: String(e && e.stack || e).slice(0, 400) }; } finally { globalThis.document = doc0; }
+  };
+  const CVS = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8'), MU = mutantCopies('ax-heads', REPO), cut = async (tag, from, to) => (await import(MU.write('src/lib/chat-view.js', editAnchor(CVS, from, to, 'src/lib/chat-view.js'), tag))).ChatView;
+  const FAR = 'head of s5, s5, s6, foot of s6, p5, head of s7, s7, p6', AT = 'head of s1, s1, s2, ' + FAR, now = scene(ChatView);
+  ok(`r17659: the list as the pass draws it, four closed runs and an open one (${now.rows})`, now.rows === 'head of s1, s1, s2, p1, head of s3, s3, p2, p3, head of s4, s4, p4, head of s5, s5, s6, foot of s6, p5, head of s7, s7, p6', JSON.stringify(now));
+  ok(`r17659: every row two views from the view and more is out of the tree, the heads and the foot with the cards, those nearer stay (${now.band}); at the list's end the band went along (${now.end})`, now.band === AT && now.end === 'head of s1, s1, s2, p1, head of s3, s3, p2, p3, head of s4, s4', JSON.stringify(now));
+  ok(`r17659: a pass over the runs makes every head anew, and before the next band each carries the word of the card it stands at (${now.anew}); the band is asked for again (${now.asked})`, now.anew === AT && now.asked === 'fold,fold', JSON.stringify(now));
+  ok(`r17659: the head that holds the focus stays, alone (${now.focus}); a folded card a jump aims at stays with the head of its run (${now.jump}) until the reader scrolls (${now.left})`, now.unit === true && now.focus === AT.replace('head of s5, ', '') && now.jump === AT.replace('head of s7, s7, ', '') && now.left === AT, JSON.stringify(now));
+  const cards = scene(await cut('cards-alone', "const AX_ROWS = ':scope > .chat-msg, :scope > .chat-run-header, :scope > .chat-run-footer';", "const AX_ROWS = ':scope > .chat-msg';")), bare = scene(await cut('no-word', "if (card?.getAttribute('aria-hidden') === 'true') row.setAttribute('aria-hidden', 'true');", ''));
+  ok(`r17659 RED (.458's band, the cards alone): the heads and the foot far from the view stay in the tree (${cards.band}); RED (a head born without a word): after a pass every far head is back in the tree (${bare.anew})`, cards.band === 's1, s2, s5, s6, p5, s7, p6' && bare.band === AT && bare.anew === 's1, s2, s5, s6, p5, s7, p6', JSON.stringify({ cards, bare }));
+}
+
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

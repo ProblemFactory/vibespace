@@ -362,6 +362,8 @@ const SHORT_FILL_MAX_CARDS = TEXT_WINDOW.maxRecords;
 // band whole); the band bounds what the tree sees where the trim does not
 // reach — a window under TRIM_SOFT_CARDS of tall cards, a 2,000-card gap slab.
 const AX_BAND_VIEWPORTS = 2;
+// the rows the band judges: every card, and the head and foot of a run (rows of the list, no cards)
+const AX_ROWS = ':scope > .chat-msg, :scope > .chat-run-header, :scope > .chat-run-footer';
 // Landings and scroll events coalesce into ONE derivation this long after the
 // last of them (a wheel gesture is many scroll events; the pass runs once) —
 // and ONE settle pass this much later, because heights keep resolving after a
@@ -5556,10 +5558,12 @@ class ChatView {
    *  TRIM_KEEP_VIEWPORTS above and below it. Every trim (window AND gap) keeps
    *  everything that touches it. */
   // ── THE READER'S BAND (docs/design-accessibility-tree.zh.md §3 row 1 / §8) ──
-  // ONE derivation, ONE layout read: every rendered card (gap cards too) whose
+  // ONE derivation, ONE layout read: every row the list draws (a card, gap cards
+  // too, and the head and foot of a run, open or closed: AX_ROWS) whose
   // span lies farther than AX_BAND_VIEWPORTS from the viewport is aria-hidden;
-  // everything inside the band, the card holding the focus, and the last jump
-  // target / search reveal (until the reader scrolls away from it) are exposed. Runs after every landing
+  // everything inside the band, the row holding the focus, and the last jump
+  // target / search reveal (until the reader scrolls away from it; the head of a
+  // closed run with it) are exposed. Runs after every landing
   // the paging machinery makes (extend / trim / gap slab / teleport / fold
   // pass) and AX_SYNC_DEBOUNCE_MS after the last scroll event, coalesced
   // through _scheduleAxSync — never mid-gesture inside an anchored section.
@@ -5595,14 +5599,15 @@ class ChatView {
     const list = this._messageList;
     if (!list || !list.isConnected || this._disposed || this._suspended) return;
     if (this.app?.settings?.get('accessibility.exposeChat') === false) return; // the list itself is aria-hidden: nothing per card to decide
-    const els = list.querySelectorAll(':scope > .chat-msg');
+    const els = list.querySelectorAll(AX_ROWS);
     if (!els.length) return;
     const ch = list.clientHeight, st = list.scrollTop;
     if (!ch) return; // not laid out (between birth and attach): decide nothing
     const top = st - ch * AX_BAND_VIEWPORTS, bottom = st + ch * (1 + AX_BAND_VIEWPORTS);
     const pos = this._cardPositions(els); // the one layout read
     const keep = new Set();
-    const keepCardOf = (el) => { const c = this._axCardOf(el); if (c) keep.add(c); };
+    // a folded card is kept with the head of its run: the head is what is drawn of it
+    const keepCardOf = (el) => { const c = this._axCardOf(el), run = c && c.classList.contains('chat-run-collapsed') && (this._runs || []).find((r) => r.members.includes(c)); if (c) keep.add(c); if (run) keep.add(run.header); };
     const active = document.activeElement;
     if (active && list.contains(active)) keepCardOf(active);
     // the jump / reveal target stays exposed until the reader scrolls away from
@@ -5620,17 +5625,21 @@ class ChatView {
       if (out) { hidden++; if (!was) { el.setAttribute('aria-hidden', 'true'); changed++; } }
       else if (was) { el.removeAttribute('aria-hidden'); changed++; }
     }
-    this._axBand = { why, cards: els.length, hidden, changed, at: Date.now(), st: Math.round(st), ch, top: Math.round(top), bottom: Math.round(bottom) }; // the pass's own geometry (incident bundles, test-ax-budget)
+    this._axBand = { why, rows: els.length, hidden, changed, at: Date.now(), st: Math.round(st), ch, top: Math.round(top), bottom: Math.round(bottom) }; // the pass's own geometry (incident bundles, test-ax-budget)
     if (changed) this._trace('axBand', { why, n: els.length, hidden, changed, st: Math.round(st), ch });
   }
 
-  /** The band's unit holding `el`: the message list's direct `.chat-msg` child
+  /** A run's head and foot are made anew by every fold pass: a new one takes the band's word of the card it stands at (a pass
+   *  comes before the next band, and a live turn makes passes without end). The band then judges it by its own place. */
+  _axBornAt(row, card) { if (card?.getAttribute('aria-hidden') === 'true') row.setAttribute('aria-hidden', 'true'); }
+
+  /** The band's unit holding `el`: the message list's direct child, a card or a run's head or foot
    *  (the element `_syncAxExposure` writes aria-hidden on), or null. */
   _axCardOf(el) {
     const list = this._messageList;
     let c = el && el.isConnected ? el : null;
     while (c && c.parentElement !== list) c = c.parentElement;
-    return c && c.classList.contains('chat-msg') ? c : null;
+    return c && ['chat-msg', 'chat-run-header', 'chat-run-footer'].some((k) => c.classList.contains(k)) ? c : null;
   }
 
   _keepZone() {
@@ -10797,6 +10806,7 @@ class ChatView {
           // was reading on every _extendTop (real report).
           const wasOpen = members.some((el) => this._runExpanded.has(el));
           header.onclick = () => this._setRunOpen(rec, !rec.open);
+          this._axBornAt?.(header, members[0]);
           list.insertBefore(header, members[0]);
           this._setRunOpen(rec, wasOpen);
           built.push(rec);
@@ -10929,6 +10939,7 @@ class ChatView {
           f.className = 'chat-run-footer';
           f.innerHTML = `<span class="chat-run-arrow" aria-hidden="true">${UI_ICONS.chevronUp}</span><span class="chat-run-label">${escHtml(t('Collapse'))} · ${escHtml(run.label)}</span>`;
           f.onclick = () => this._collapseRunTo(run);
+          this._axBornAt?.(f, run.members[n - 1]);
           run.footer = f;
         }
         const last = run.members[n - 1];

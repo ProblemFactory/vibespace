@@ -287,7 +287,7 @@ const domTag = new Map(); // backendNodeId → element name (DOM nodes persist a
 // THE BAND's OWN CARDS (主开发 r9599, E4 stage 1): every card the band's rule exposes — its span in view or within 2 viewports
 // (bandCensus's geometry: AX_BAND_VIEWPORTS, its 2 px slack on the far side; a zero-height row takes the span above it) — one flag a
 // card, in the list's order. ④c judges the platform tree OUTSIDE these cards: what the band promises, wherever a page lands
-const BAND_ZONE = `(() => { const v = window.__v, list = v._messageList, lr = list.getBoundingClientRect(), ch = list.clientHeight; let spanTop = lr.top - list.scrollTop, spanBottom = spanTop; const out = []; for (const c of list.children) { const shown = c.offsetParent !== null && c.offsetHeight > 0; if (shown) { const rc = c.getBoundingClientRect(); spanTop = rc.top; spanBottom = rc.bottom; } if (!c.classList.contains('chat-msg')) continue; if (c.offsetParent === null) { out.push(0); continue; } const r = shown ? c.getBoundingClientRect() : { top: spanTop, bottom: spanBottom }; out.push(Math.max(lr.top - r.bottom, r.top - lr.bottom) <= 2 * ch + 2 ? 1 : 0); } return out; })()`;
+const BAND_ZONE = `(() => { const v = window.__v, list = v._messageList, lr = list.getBoundingClientRect(), ch = list.clientHeight; let spanTop = lr.top - list.scrollTop, spanBottom = spanTop; const out = []; for (const c of list.children) { const shown = c.offsetParent !== null && c.offsetHeight > 0; if (shown) { const rc = c.getBoundingClientRect(); spanTop = rc.top; spanBottom = rc.bottom; } if (!c.matches('.chat-msg, .chat-run-header, .chat-run-footer')) continue; if (c.offsetParent === null) { out.push(0); continue; } const r = shown ? c.getBoundingClientRect() : { top: spanTop, bottom: spanBottom }; out.push(Math.max(lr.top - r.bottom, r.top - lr.bottom) <= 2 * ch + 2 ? 1 : 0); } return out; })()`;
 const measure = async (label, { detail = false, band = false } = {}) => {
   const t0 = Date.now();
   const scopeIds = {};
@@ -353,18 +353,30 @@ const measure = async (label, { detail = false, band = false } = {}) => {
     out.ignoredSample = Object.entries(sample).sort((a, b) => b[1] - a[1]);
   }
   if (band) {
-    const ids = await backendIdsOf('[data-ax-probe="win"] .chat-message-list > .chat-msg');
+    const ids = await backendIdsOf(['.chat-msg', '.chat-run-header', '.chat-run-footer'].map((k) => '[data-ax-probe="win"] .chat-message-list > ' + k).join(', '));
     const zone = await evaljs(BAND_ZONE).catch((e) => String(e.message || e).slice(0, 120));
     if (Array.isArray(zone) && ids.length > 0 && zone.length === ids.length) {
       let live = 0, cards = 0;
       ids.forEach((id, i) => { if (!zone[i]) return; cards++; const ax = byBackend.get(id); if (ax) live += subtree(ax).live; });
       out.band = { formed: true, cards, live, outside: out.live - live };
     } else out.band = { formed: false, ids: ids.length, zone: Array.isArray(zone) ? zone.length : zone };
+    // THE CARDS A CLOSED RUN DOES NOT DRAW, by the DOM itself (their elements, text and the closed details' own slots): how many of
+    // the window's serialised nodes are theirs (主开发 r17659)
+    const doc = await cdp('DOM.getDocument', { depth: -1, pierce: true }), theirs = new Set(), todo = doc.result?.root ? [[doc.result.root, false]] : []; let cards = 0;
+    while (todo.length) {
+      const [n, on] = todo.pop(), at = n.attributes || [], ci = at.indexOf('class');
+      const here = on || (ci >= 0 && ci % 2 === 0 && /(^|\s)chat-run-collapsed(\s|$)/.test(at[ci + 1] || ''));
+      if (here && !on) cards++;
+      if (here && n.backendNodeId) theirs.add(n.backendNodeId);
+      for (const c of [...(n.children || []), ...(n.shadowRoots || [])]) todo.push([c, here]);
+    }
+    const nodes = winAx ? (histo(winAx, (n) => (theirs.has(n.backendDOMNodeId) ? 'folded' : null))[0] || [0, 0])[1] : 0;
+    out.folded = { cards, nodes, drawn: out.scopes.window.total - nodes };
   }
   const sc = (n) => { const s = out.scopes[n]; return `${s.total} / ${s.live}${s.found !== s.of ? ` (${s.found} of ${s.of} in the tree)` : ''}`; };
   console.log(`  [${label}] · total ${out.total} · non-ignored ${out.live} · list subtree ${sc('list')} · window ${sc('window')} · minimap ${sc('minimap')} (${page.markers} markers) · sidebar ${sc('sidebar')} · ${page.rendered} rendered cards (ws ${page.ws}..${page.we} of ${page.total}, sh ${page.sh}) · ${out.ms} ms`);
   if (detail) console.log(`    window roles: ${out.roles.slice(0, 12).map(([k, v]) => k + ' ' + v).join(' · ')}\n    window ignored reasons: ${out.reasons.slice(0, 8).map(([k, v]) => k + ' ' + v).join(' · ') || '(none)'} — ${page.folded} folded (display:none) cards + ${page.closedDetails} closed <details> in the list\n    ignored nodes by element: ${(out.ignoredSample || []).slice(0, 12).map(([k, v]) => k + ' ' + v).join(' · ') || '(none)'}`);
-  if (out.band) console.log(`    the band's own cards (in view and within 2 viewports): ${out.band.formed ? `${out.band.cards} cards, ${out.band.live} non-ignored nodes; OUTSIDE them ${out.band.outside}` : `not read ${JSON.stringify(out.band)}`}`);
+  if (out.band) console.log(`    the band's own rows (in view and within 2 viewports; a card, a run's head or foot): ${out.band.formed ? `${out.band.cards} rows, ${out.band.live} non-ignored nodes; OUTSIDE them ${out.band.outside}` : `not read ${JSON.stringify(out.band)}`} · the ${out.folded.cards} cards a closed run does not draw: ${out.folded.nodes} of the window's ${out.scopes.window.total} serialised nodes (${(out.folded.nodes / Math.max(1, out.folded.cards)).toFixed(1)} a card), the rest ${out.folded.drawn}`);
   return out;
 };
 
@@ -514,19 +526,19 @@ const gapPageUp = (more = 0) => evaljs(`(async () => {
 // the fixture cannot produce.
 const bandCensus = () => evaljs(`(() => {
   const v = window.__v, list = v._messageList, lr = list.getBoundingClientRect(), ch = list.clientHeight;
-  const out = { cards: 0, folded: 0, hidden: 0, inView: 0, inViewHidden: 0, near: 0, nearHidden: 0, beyond: 0, beyondExposed: 0, dist: {}, heights: {}, sh: list.scrollHeight, st: Math.round(list.scrollTop), ch, band: v._axBand || null, listHidden: list.getAttribute('aria-hidden') };
+  const out = { cards: 0, heads: 0, headsHidden: 0, folded: 0, hidden: 0, inView: 0, inViewHidden: 0, near: 0, nearHidden: 0, beyond: 0, beyondExposed: 0, dist: {}, heights: {}, sh: list.scrollHeight, st: Math.round(list.scrollTop), ch, band: v._axBand || null, listHidden: list.getAttribute('aria-hidden') };
   let spanTop = lr.top - list.scrollTop, spanBottom = spanTop;   // the nearest visible card's span, carried — seeded at scroll origin 0 like _cardPositions (the list's first zero-height rows sit THERE, not at the viewport)
   for (const c of list.children) {
-    const isCard = c.classList.contains('chat-msg');
+    const isCard = c.classList.contains('chat-msg'), isHead = c.classList.contains('chat-run-header') || c.classList.contains('chat-run-footer');   // a run's head and foot are rows of the list too (主开发 r17659)
     const shown = c.offsetParent !== null && c.offsetHeight > 0;
     if (shown) { const rc = c.getBoundingClientRect(); spanTop = rc.top; spanBottom = rc.bottom; }
-    if (!isCard) continue;
+    if (!isCard && !isHead) continue;
     const el = c;
-    out.cards++;
+    if (isCard) out.cards++; else out.heads++;
     if (el.offsetParent === null) { out.folded++; continue; }
     const r = shown ? el.getBoundingClientRect() : { top: spanTop, bottom: spanBottom, height: 0 };
     const hid = el.getAttribute('aria-hidden') === 'true';
-    if (hid) out.hidden++;
+    if (hid) { out.hidden++; if (isHead) out.headsHidden++; }
     const above = lr.top - r.bottom, below = r.top - lr.bottom;   // px beyond the viewport's top / bottom edge (≤ 0 = overlaps)
     const gap = Math.max(above, below);
     const k = above > 0 ? -(Math.floor(above / ch) + 1) : below > 0 ? Math.floor(below / ch) + 1 : 0;   // −1 = 0–1 viewports above … −3 = 2–3 above; 0 = in view
@@ -537,7 +549,7 @@ const bandCensus = () => evaljs(`(() => {
     if (gap > 2 * ch + 2) { out.beyond++; if (!hid) out.beyondExposed++; }
     if ((gap < 2 * ch - 2 && hid) || (gap > 2 * ch + 2 && !hid)) {
       out.mismatch = out.mismatch || [];
-      if (out.mismatch.length < 8) out.mismatch.push({ i: out.cards - 1, cls: el.className.replace('chat-msg ', '').slice(0, 50), h: r.height, shown, top: Math.round(r.top - lr.top + list.scrollTop), bottom: Math.round(r.bottom - lr.top + list.scrollTop), offTop: el.offsetTop, offH: el.offsetHeight, hid, gapV: (gap / ch).toFixed(2) });
+      if (out.mismatch.length < 8) out.mismatch.push({ i: out.cards + out.heads - 1, cls: el.className.replace('chat-msg ', '').slice(0, 50), h: r.height, shown, top: Math.round(r.top - lr.top + list.scrollTop), bottom: Math.round(r.bottom - lr.top + list.scrollTop), offTop: el.offsetTop, offH: el.offsetHeight, hid, gapV: (gap / ch).toFixed(2) });
     }
   }
   return out;
@@ -545,6 +557,9 @@ const bandCensus = () => evaljs(`(() => {
 // ④c's predicate — ONE-SIDED (a growth invariant): the second slab never adds > 10 % to the platform tree OUTSIDE the band's
 // own cards (主开发 r9599 / r9641: the band's own cards are ④d's pin, never this predicate's)
 const noGrowth = (from, to) => to <= 1.10 * Math.max(1, from);
+// ④d's predicate on the serialised TOTAL: the window less the cards a closed run does not draw, and those by the card
+const windowOk = (m) => !!m.folded && m.folded.nodes > 0 && m.folded.drawn <= 5700 && m.folded.nodes <= 7.5 * m.folded.cards;
+const windowSaid = (m) => `window subtree ${m.scopes.window.total} TOTAL, of it ${m.folded?.drawn} ≤ 5,700 (measured 4,576 ×1.25 at a2; 5,448 at a1) without the ${m.folded?.cards} cards a closed run does not draw, and those ${m.folded?.nodes} ≤ 7.5 a card`;
 const bandOk = (a, b) => !!(a && b && a.band && b.band && a.band.formed && b.band.formed);   // both measures read the band's own cards
 // THE BAND'S EDGES (ci-355-red): the zero-height cards (content-visibility:auto rows laid out at 0 px — 742 of the 1,310
 // here) whose span — the nearest visible card above, the product's own rule — lies within 16 px INSIDE the band's top or
@@ -583,8 +598,8 @@ else {
   census = await bandCensus();
   console.log(`  band after two slabs: ${JSON.stringify(census)}`);
   check(`④a both gap page-ups loaded a slab (${p1.g0} → ${p1.gap} → ${p2.gap} gap cards)`, gateOf(p1.ok) && verdictOf(p2.ok), JSON.stringify([p1, p2]));
-  check(`④b THE BAND: every card in view (${census.inView}) and within 2 viewports (${census.near}) is exposed (${census.inViewHidden} / ${census.nearHidden} aria-hidden), every card beyond 2 viewports is out of the tree (${census.beyond} beyond, ${census.beyondExposed} exposed); ${census.hidden} of ${census.cards - census.folded} non-folded cards hidden`,
-    census.inView > 0 && census.inViewHidden === 0 && census.nearHidden === 0 && census.beyond > 0 && census.beyondExposed === 0, JSON.stringify(census));
+  check(`④b THE BAND: every row (a card, a run's head or foot) in view (${census.inView}) and within 2 viewports (${census.near}) is exposed (${census.inViewHidden} / ${census.nearHidden} aria-hidden), every row beyond 2 viewports is out of the tree (${census.beyond} beyond, ${census.beyondExposed} exposed); ${census.hidden} of ${census.cards - census.folded} non-folded cards and ${census.heads} heads and feet hidden, ${census.headsHidden} of them heads and feet`,
+    census.inView > 0 && census.inViewHidden === 0 && census.nearHidden === 0 && census.beyond > 0 && census.beyondExposed === 0 && gateOf(census.heads > 0) && census.headsHidden > 0, JSON.stringify(census));
   // THE GROWTH INVARIANT, as measured: the band bounds the PLATFORM tree — NON-IGNORED is flat across a
   // second slab (MEASURED at a1 1094 → 1096 on +576 cards, the neutered copy 12,260; after a2's
   // paint-only layer 650 → 627, the neutered copy 8,065). The serialised TOTAL is NOT flat: Chrome
@@ -616,8 +631,12 @@ else {
   // ×1.25 on THIS deterministic state (the design's rule: measure, then pin; tighten as each step
   // lands): a1 measured 5,448 / 916 (pinned 6,900 / 1,200); a2's paint-only layer measured 4,576 / 516
   // (pinned 5,700 / 650) — the window is now UNDER the design's 5,000 ceiling on the worst slab.
-  check(`④d the per-window pin on the ${T2.page.rendered}-card slab: window subtree ${T2.scopes.window.total} TOTAL ≤ 5,700 (measured 4,576 ×1.25 at a2; 5,448 at a1) and ${T2.scopes.window.live} NON-IGNORED ≤ 650 (measured 516 ×1.25 at a2; 916 at a1)`,
-    T2.scopes.window.total <= 5700 && T2.scopes.window.live <= 650);
+  // SINCE THE OLDER PAGES STAND FOLDED (.459, 主开发 r17659) 1,199 of the 1,469 cards here are not drawn, and Chrome serialises
+  // the closed parts of such a card as ignored nodes whether it is aria-hidden or not; only leaving the page removes them. So the
+  // pin of 5,700 stands for all the rest of the window, and a card that is not drawn has a pin of its own: at most 7.5 nodes (the
+  // hosted run read 8,750 for the whole window, so it was under 7.3 there). The platform tree keeps its 650
+  check(`④d the per-window pin on the ${T2.page.rendered}-card slab: ${windowSaid(T2)} and ${T2.scopes.window.live} NON-IGNORED ≤ 650 (measured 516 ×1.25 at a2; 916 at a1)`,
+    windowOk(T2) && T2.scopes.window.live <= 650);
   // a2's minimap pin on the paged state too: the strip is one per window whatever the slab
   check(`④e the minimap strip stays out of the tree on the slab: ${T2.scopes.minimap.total} / ${T2.scopes.minimap.live} for ${T2.page.markers} markers`,
     T2.scopes.minimap.total <= 10 && T2.scopes.minimap.live <= 10);
@@ -806,8 +825,8 @@ if (T2 && census) {
         check(`④f the second landing place formed: history.rangeCards ON, the one open seeded (its seed's wait held open, «${seeds.map((x) => x.seed).join(', ')}» in ${seeds.map((x) => x.ms).join(', ')} ms), the teleport and both page-ups loaded (${q1.g0} → ${q1.gap} → ${q2.gap} gap cards, against ${census.cards} rendered with it off), ${ranged} older pages drawn by the range (words ${JSON.stringify(roads)})`, true);
         check(`④f ④c at the second landing place: the NON-IGNORED nodes OUTSIDE the band's own cards never GROW by > 10 % (${R1.band?.outside} → ${R2.band?.outside}); the whole tree ${R1.live} → ${R2.live}, the band's own cards ${R1.band?.live} → ${R2.band?.live}`,
           gateOf(bandOk(R1, R2)) && verdictOf(noGrowth(R1.band.outside, R2.band.outside)), JSON.stringify({ b1: R1.band, b2: R2.band }));
-        check(`④f ④d at the second landing place: window subtree ${R2.scopes.window.total} TOTAL ≤ 5,700 and ${R2.scopes.window.live} NON-IGNORED ≤ 650`,
-          R2.scopes.window.total <= 5700 && R2.scopes.window.live <= 650);
+        check(`④f ④d at the second landing place: ${windowSaid(R2)} and ${R2.scopes.window.live} NON-IGNORED ≤ 650`,
+          windowOk(R2) && R2.scopes.window.live <= 650);
         // 主开发 r16875 (S4): THE THIRD PLACE, a landing that gives back what the wheel asked meanwhile, up to four viewports of it (E8 unit 8): the band
         // follows the view there, and what lies outside it does not grow
         const q3 = await gapPageUp(10), R3 = q3.ok ? await measure('range cards ON, teleport + 3 slabs, the wheel turned on meanwhile', { band: true }) : null;
@@ -845,12 +864,15 @@ if (T2 && census) {
       const cc = await bandCensus();
       console.log(`  control band: ${JSON.stringify(cc)}`);
       check(`⑥ NEGATIVE CONTROL: the same gestures on the neutered copy really ran (${cc.cards} vs ${census.cards} rendered cards)`, gateOf(tp.ok) && gateOf(p1.ok) && gateOf(p2.ok) && cc.cards >= 0.8 * census.cards, JSON.stringify({ tp, p1, p2 }));
-      check(`⑥ NEGATIVE CONTROL: with the band neutered every card beyond 2 viewports is exposed (${cc.beyond} beyond, ${cc.beyondExposed} exposed, ${cc.hidden} hidden)`, cc.beyond > 0 && cc.beyondExposed === cc.beyond && cc.hidden === 0, JSON.stringify(cc));
-      check(`⑥ NEGATIVE CONTROL: …and the exposure GROWS by > 30 % — TOTAL ${T2.total} → ${C2.total} (${ratio(C2.total, T2.total)}), NON-IGNORED ${T2.live} → ${C2.live} (${ratio(C2.live, T2.live)})`,
-        C2.total > 1.3 * T2.total && C2.live > 1.3 * T2.live);
-      const mBand = (T2.total - T1.total) / Math.max(1, T2.page.rendered - T1.page.rendered), mCtrl = (C2.total - C1.total) / Math.max(1, C2.page.rendered - C1.page.rendered);
-      check(`⑥ …and a card added OUTSIDE the band costs less than half of what it costs exposed: ${mBand.toFixed(1)} vs ${mCtrl.toFixed(1)} serialised nodes per added card (the second slab, band vs neutered)`,
-        mBand < 0.5 * mCtrl);
+      check(`⑥ NEGATIVE CONTROL: with the band neutered every row beyond 2 viewports is exposed (${cc.beyond} beyond, ${cc.beyondExposed} exposed, ${cc.hidden} hidden)`, cc.beyond > 0 && cc.beyondExposed === cc.beyond && cc.hidden === 0, JSON.stringify(cc));
+      // the TOTAL is judged by the row since 主开发 r17659: a card that a closed run does not draw costs the same with the band and
+      // without it, and of 1,469 cards 1,199 are such; the hosted run read 1,057 nodes more for 209 exposed cards
+      check(`⑥ NEGATIVE CONTROL: …and the exposure GROWS — NON-IGNORED by > 30 %: ${T2.live} → ${C2.live} (${ratio(C2.live, T2.live)}); TOTAL by more than 2 nodes for each row the band would have hidden: ${T2.total} → ${C2.total} (${((C2.total - T2.total) / Math.max(1, cc.beyond)).toFixed(1)} a row, ${cc.beyond} rows)`,
+        C2.total - T2.total > 2 * cc.beyond && C2.live > 1.3 * T2.live);
+      const added = (a, b) => (b.band.outside - a.band.outside) / Math.max(1, b.page.rendered - a.page.rendered);
+      const mBand = bandOk(T1, T2) ? added(T1, T2) : null, mCtrl = bandOk(C1, C2) ? added(C1, C2) : null;
+      check(`⑥ …and a card added OUTSIDE the band costs the platform tree less than half of what it costs exposed: ${mBand?.toFixed(2)} vs ${mCtrl?.toFixed(2)} NON-IGNORED nodes per added card (the second slab, band vs neutered)`,
+        gateOf(mBand != null && mCtrl != null) && mCtrl > 0 && mBand < 0.5 * mCtrl);
       check(`⑥ …and ④c's predicate is RED on the neutered copy: the NON-IGNORED nodes OUTSIDE the band's own cards ${C1.band?.outside} → ${C2.band?.outside} (${ratio(C2.band?.outside, C1.band?.outside)} — a growth the band would have stopped; the whole tree ${C1.live} → ${C2.live})`,
         gateOf(bandOk(C1, C2)) && !noGrowth(C1.band.outside, C2.band.outside), JSON.stringify({ b1: C1.band, b2: C2.band }));
     }
