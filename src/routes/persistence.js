@@ -1202,10 +1202,11 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       // window's start (`began`). So the account a person named since stands, one whose request comes later too
       const laid = add && add.sessionConfigs && (ofKey(add.sessionConfigs, k) || {}).account !== (ofKey(next.sessionConfigs, k) || {}).account, asOld = !laid ? 0 : r.own || (its.config || {}).accountRan ? 1 : r.began && !(its.over || []).includes('account') ? onList(r.began, wall, now) : 0;
       if (asOld) decide(facts, decided, k, 'account', { t: Math.max(asOld, factOn(facts, k, 'account').t), page: null, counter: 0 });
-      if (add) { next = { ...next, ...add }; n++; }
+      const began = r && r.began && !r.own ? onList(r.began, wall, now) : 0;
+      if (add) { const was = next; next = { ...next, ...add }; n++; if (began) asStarted(facts, decided, k, its, was, next, began); }
       // row B-560b: …and for the conversation its window's program runs now, by the same rule: an empty field, those `over` names, and the one mode `leaving` names; and what was pressed while it ran another one, for that one (`ran`: the window has gone on once more since, or has ended)
       const ran = ((r && r.ran) || []).map((x) => [`${k.slice(0, k.indexOf(':'))}:${x.id}`, aged(x)]).filter(([to]) => to !== k && to !== runs), theirs = [];
-      for (const [to, x] of runs ? [[runs, r], ...ran] : ran) { const mine = lastWord(facts, to, alsoFor(facts, decided, to, x)), also = picksInto(next, to, { ...mine, name: '' }); if (also) next = { ...next, ...also }; theirs.push([to, mine]); }
+      for (const [to, x] of runs ? [[runs, r], ...ran] : ran) { const mine = lastWord(facts, to, alsoFor(facts, decided, to, x)), also = picksInto(next, to, { ...mine, name: '' }), was = next; if (also) { next = { ...next, ...also }; if (began) asStarted(facts, decided, to, mine, was, next, began); } theirs.push([to, mine]); }
       if (theirs.length || (r && r.at)) for (const [item, row] of [[k, its], ...theirs]) for (const f of r.own ? [] : row.over || []) if (f in (row.config || {}) && !(row.leaving && f === 'permission')) decide(facts, decided, item, f, { t: Math.min(Number((row.at || {})[f]) || now, now), page: null, counter: 0 });   // …where it finds the value there too, and as old as the press (one that waited for the list keeps its time): an older press heard later does not go over it, a later one does (of an allowed plan the mode alone is not said here: it goes only where the plan stood)
     }
     if (next !== cur) writeUserState(next, { facts, decided, along: false }); else if (decided.size) writeUserFacts(facts, now);
@@ -1221,6 +1222,12 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   const decide = (facts, decided, item, f, act) => { for (const field of f === 'permission' ? MODE : [f]) { const slot = UO.slotOf({ key: 'sessionConfigs', item, field }, false); UO.decideBy(facts, slot, act); decided.add(slot); } };   // (a mode and its mark are one)
   /** a plan allowed while the list took nothing (`allowed`): what it goes back to is as old as that word, not as the lift: what a person picked since, owed still, is the later one */
   const allowedAt = (facts, decided, item, r) => { if (r.allowed) decide(facts, decided, item, 'permission', { t: r.allowed, page: null, counter: 0 }); };
+  /** row B-bd46: WHAT A WINDOW WAS STARTED WITH IS AS OLD AS THAT START (`began`), however late the list takes it: what a person picked since, heard after that, is the later word. `was`, `is` = the list before and after it landed. (A press has a time of its own, `at`; the account is asked above) */
+  const asStarted = (facts, decided, item, row, was, is, began) => {
+    const { ofKey } = require('../stated-picks.js'), at = (st, f) => JSON.stringify((ofKey(st.sessionConfigs, item) || {})[f]);
+    const not = ['account', 'accountRan', 'permissionByHand', ...(row.over || []), ...(row.leaving ? ['permission'] : [])];
+    for (const f of Object.keys(row.config || {})) if (!not.includes(f) && at(was, f) !== at(is, f)) decide(facts, decided, item, f, { t: Math.max(began, (f === 'permission' ? actOn(facts, item) : factOn(facts, item, f)).t), page: null, counter: 0 });
+  };
   /** did the mode that stands for the running one come with the window's, by the times the list keeps of its acts? */
   const cameAlong = (facts, held, runs) => MODE.some((f) => sameAct(actOn(facts, runs), factOn(facts, held, f)));
   /** a press that waited for the list (`at`), as it stands for one conversation now: a field somebody set there since keeps that */
