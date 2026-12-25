@@ -2563,6 +2563,7 @@ function restoreSessionsBody() {
       if (backfilled && src && !late._apiKeySource) { late._apiKeySource = src; if (late.sockName) { try { writeSessionMeta(late.sockName, { ...inHand.meta, ...inHand.patch, apiKeySource: src }, { prev: { ...inHand.meta, ...inHand.patch } }); } catch { } } }
       if (backfilled) billingRead.delete(late);
       armRestoredCapture(late._webuiId, late);   // arming twice is a no-op
+      if (finished) lookAtRestoredLocks([[late._webuiId, late]]);   // row B-8c35: the finish has looked at the others' locks by now
       // r6695 (8): ITS OWN pids from its own read in hand — the seeds the finish has not taken yet stay for the finish
       if (typeof seedWebuiPids === 'function' && own.length) seedWebuiPids(own); else refreshWebuiPids();
       if (finished) lateArms(late._webuiId, sockFile);

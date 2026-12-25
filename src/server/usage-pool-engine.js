@@ -5407,10 +5407,10 @@ function askedOfPage(poolId, t, s, place, { carried = null, nth = 0, byPerson = 
     placeLeft(poolId, t.serverId, place);
   };
   place.drop = (window = '') => {   // its window holds another conversation now, or an open terminal runs this very one since, or may (row B-0848, `window`): neither is this restart's to end
-    clearTimeout(timer); place.settle(false); takenBack(); s._heldRestartAskedAt = 0; const why = window ? 'in-terminal' : 'its window holds another conversation';
+    clearTimeout(timer); place.settle(false); takenBack(); s._heldRestartAskedAt = 0; const went = !window && !!wentOnIn(s), why = window ? 'in-terminal' : went ? 'went-on' : 'its window holds another conversation';
     if (window) restartWait(poolId, t, s, 'waitsOpenTerminal', why, { window });
-    else console.log(`[pool] restart ${poolId}/${t.serverId}: its window holds another conversation now — its page is told no, nothing ended`);
-    if (!window && wentOnIn(s)) restartLine(poolId, { ...t, to: place.to }, s, 'waitsWentOn');   // row B-8c35: said here, for a plain one is asked by nobody again
+    else console.log(`[pool] restart ${poolId}/${t.serverId}: ${went ? 'its program went on in another conversation' : 'its window holds another conversation now'} — its page is told no, nothing ended`);
+    if (went) restartLine(poolId, { ...t, to: place.to }, s, 'waitsWentOn');   // row B-8c35: said here, for a plain one is asked by nobody again
     if (!plain) { try { t.waited(why); } catch { } }
     placeLeft(poolId, t.serverId, place);
   };
