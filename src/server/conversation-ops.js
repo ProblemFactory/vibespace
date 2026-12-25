@@ -422,7 +422,7 @@ function opsOver(getDeps) {
     const active = D().activeSessions, save = D().savePicks;
     if (!active || typeof active.entries !== 'function' || typeof save !== 'function') return 0;
     const rows = [], due = [], ended = endedOwing(active);
-    const lost = [], take = (id, s, whose) => { const pays = PICKS.paysOf(s, whose), v = PICKS.landingOf(s, pays), key = v ? ownKeyOf(s) : null; if (key && (!only || key === only)) { due.push(s); lost.push([id, s.endedRun && !/\|start$/.test(id) ? 'ended' : whose === 'older' ? whose : 'cannot-tell', PICKS.droppedOf(s, pays)]); rows.push({ key, ...v, ...(s.noted ? { noted: s.noted } : {}) }); } };
+    const lost = [], take = (id, s, whose) => { const pays = PICKS.paysOf(s, whose), v = PICKS.landingOf(s, pays), key = v ? ownKeyOf(s) : null; if (key && (!only || key === only)) { due.push(s); lost.push([lineWindow(id), s.endedRun && !/\|start$/.test(id) ? 'ended' : whose === 'older' ? whose : 'cannot-tell', PICKS.droppedOf(s, pays)]); rows.push({ key, ...v, ...(s.noted ? { noted: s.noted } : {}) }); } };
     for (const s of [...ended.values()]) { if (s.letGo) { ended.delete(s.endedRun); keepPicks(s, { ...PICKS.SAVED }); } else take(s.endedRun, s, s.whose); }   // (let go and said as it ended: its record, where one stands, says so too)
     for (const [id, s] of active.entries()) {
       if (!s || s._metaUnread || s._nobody || s._nextWaits || !PICKS.owes(s)) continue;   // (row B-0848: a window that is nobody pays nothing, nor does an own next conversation nobody has spoken to yet · a record the hub could not read yet says nothing: its own read brings it)
@@ -1414,7 +1414,8 @@ const endedRuns = new WeakMap();   // activeSessions → Map(webui id → runVal
 const endedPicks = new WeakMap();   // activeSessions → Map(webui id → the few facts settlePicks reads)
 const endedOwing = (activeSessions) => (activeSessions && endedPicks.get(activeSessions)) || new Map();
 /** a start's pick that is let go is said (主开发 r16791): one journal line a window, by its code, the kinds of pick alone and never a value */
-function saidDropped(id, code, kinds) { if (kinds.length) console.warn(PICKS.droppedLine(String(id).split('|')[0], code, kinds)); }   // (`window|conversation`: what a conversation that was left is owed, owedLeft: the window is named)
+function saidDropped(id, code, kinds) { if (kinds.length) console.warn(PICKS.droppedLine(id, code, kinds)); }
+const lineWindow = (id) => String(id).split('|')[0];   // (`window|conversation`: what a conversation that was left is still owed, owedLeft: a line names the window)
 const keepsConversations = (backend) => { try { return !!require('../harnesses').harnessOf(backend || 'claude').store; } catch { return false; } };
 /** what it had, as a restart is handed it. A fork that still waits for its first message shows its SOURCE's id: a restart that names both would be the source's, and what the fork's start owes its Task Groups is no debt of that one */
 const valuesOf = (session) => { const v = runValuesOf(session); return v && v.owes && liveForkPending(session) ? { ...v, owes: null } : v; };
@@ -1446,7 +1447,7 @@ function noteRun(activeSessions, id, session, { stands = null } = {}) {   // sta
   const v = valuesOf(session); if (!v) return;
   let runs = endedRuns.get(activeSessions);
   if (!runs) endedRuns.set(activeSessions, runs = new Map());
-  runs.delete(id); runs.set(id, session._startAs ? { ...v, startAs: session._startAs } : v);
+  runs.delete(id); const as = require('../window-standing.js').startAsNow(session); runs.set(id, as ? { ...v, startAs: as } : v);
   if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value);
   noteOwed(activeSessions, id, session, { stands });
 }
@@ -1463,7 +1464,7 @@ function noteOwed(activeSessions, id, session, { sure = false, stands = null } =
   let owing = endedPicks.get(activeSessions);
   if (!owing) endedPicks.set(activeSessions, owing = new Map());
   const take = (more) => { const note = { endedRun: id, claudeSessionId: held.claudeSessionId || null, backendSessionId: held.backendSessionId || null, _savedAtStart: session._savedAtStart || null, _webuiId: id, ...stands, ...more }; owing.delete(id); owing.set(id, note); session._picks = { ...PICKS.SAVED }; if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value); return note; };   // (its end is noted by more than one body: owed once)
-  const letGo = (code) => { saidDropped(id, code, PICKS.droppedOf(session, 'nothing')); if (stands) return take({ letGo: true }); session._picks = { ...PICKS.SAVED }; return null; };
+  const letGo = (code) => { saidDropped(lineWindow(id), code, PICKS.droppedOf(session, 'nothing')); if (stands) return take({ letGo: true }); session._picks = { ...PICKS.SAVED }; return null; };
   // (a terminal whose id the hub never read, as on a machine whose session files it does not watch for one, may have had a conversation all the same: what was picked for it is gone, and said. A chat names its id with its first turn: none, no conversation; a plain shell never has one)
   if (!(held.claudeSessionId || held.backendSessionId) || require('../claude-lock-capture.js').liveForkPending(session)) return session.mode === 'terminal' && keepsConversations(session.backend) ? letGo('no-id') : null;
   const word = begunWord(held), whose = word === 'asking' ? 'cannot' : word;
@@ -1511,7 +1512,7 @@ async function startLeft(activeSessions, id, { backend, conversationId }) {
 }
 
 /** …and how the window `id` was started, as its create asked it (row B-0848; src/window-standing.js startAs), or null: not known */
-function startAsOf(activeSessions, id) { const live = activeSessions && activeSessions.get(id); return (live && live._startAs) || endedRuns.get(activeSessions)?.get(id)?.startAs || null; }
+function startAsOf(activeSessions, id) { const live = activeSessions && activeSessions.get(id); return require('../window-standing.js').startAsNow(live) || endedRuns.get(activeSessions)?.get(id)?.startAs || null; }
 
 /** DID A KEY OPEN IT (主开发 r16359): the run `id`, or the conversation it ran: the automation engine's own rows, asked by a restart whose run's note does not say → true | false |
  *  null: they cannot be read (or nobody answers for them yet) */

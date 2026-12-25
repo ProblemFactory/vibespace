@@ -58,7 +58,7 @@ const nexts = (T) => { const l = listed(T); return {
   older: Object.keys(T.OLDER_READS).filter((f) => T.sideOf(f) !== 'conversation') }; };
 {
   const g = nexts(S);
-  ok(Object.values(g).every(none) && S.nextOf('_accountId') === 'stays' && S.nextOf('_turnState') === 'ended' && S.nextOf('_artifacts') === 'empty' && S.nextOf('_picks') === 'owed-again' && S.nextOf('_poolPin') === 'carried' && S.nextOf('_noField') === null,
+  ok(Object.values(g).every(none) && S.nextOf('_accountId') === 'stays' && S.nextOf('_turnState') === 'ended' && S.nextOf('_artifacts') === 'empty' && S.nextOf('_picks') === 'owed-again' && S.nextOf('_poolPin') === 'carried' && S.nextOf('_autoResume') === 'carried' && S.nextOf('_noField') === null,
     `a side says it for all its fields; the ${Object.keys(S.NEXT).length} that differ each say why; what an older one would read back by its id is the conversation's (${Object.keys(S.OLDER_READS).length}, step two)`, g);
   const w = nexts(copy("_openedThere: ['empty', ", "_openedThere: ['kept', ", 'word')), i = nexts(copy("_openedThere: ['empty', ", "_openedThere: ['stays', ", 'idle'));
   ok(J(w.word) === '["kept"]' && J(i.idle) === '["_openedThere"]', 'RED: a word that is none, and a row that says what its side says already, are named', { w, i });

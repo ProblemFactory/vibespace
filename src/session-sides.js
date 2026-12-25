@@ -109,6 +109,7 @@ const NEXT = {
   // the conversation's, that a person chose for the window's work and the next one keeps
   _poolPin: ['carried', "a person's pin goes on with the work in the window; its record is kept by the socket's name (data/pool-pins), and it is saved with the new id's settings"],
   _openedMode: ['carried', 'the next one was opened by this very run, so it was opened as the run was'],
+  _autoResume: ['carried', "a person's word on going on by itself, a yes or a no: a no that a clear lifted would be a turn nobody asked for. It is among the saved settings the next one takes too"],
   // the plain names
   backendSessionId: ['anew', 'the new id'], claudeSessionId: ['anew', 'the new id'],
   forkedFrom: ['anew', "a branch's parent alone: the list left standing would hang what the one before it sent on the next (src/server/sent-record.js)"],

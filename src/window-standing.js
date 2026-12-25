@@ -75,6 +75,8 @@ function startAsRan(as, data) {
   return { ...Object.fromEntries(Object.entries(as).filter(([k]) => !RULED_KEYS.includes(k))), ...ruled };
 }
 const startAsBack = (raw) => (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null);
+/** …with the person's word on going on by itself as it stands NOW (`_autoResume`: its switch is pressed while the window runs, so the create's own words do not know it) */
+const startAsNow = (s) => (s && s._startAs ? (typeof s._autoResume === 'boolean' ? { ...s._startAs, autoResume: s._autoResume } : s._startAs) : null);
 const startOver = (as) => Object.fromEntries([...START_KEYS, 'sessionName', 'taskId', 'taskIds'].map((k) => [k, as[k]]));
 
 /** WHAT CARRIES THE WINDOW'S NAME. Much is kept under the window as well as under its conversation, for what is made before a conversation has an id: a job's owner, an approval of the vault, a page, a
@@ -215,4 +217,4 @@ function wentOn(s, listing = () => []) {
   return { was, hand };
 }
 
-module.exports = { LOOKS_MS, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startOver, goneOn, windowSince, windowScope, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SENTENCE, standsAt, standsFor, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };
+module.exports = { LOOKS_MS, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, goneOn, windowSince, windowScope, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SENTENCE, standsAt, standsFor, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };
