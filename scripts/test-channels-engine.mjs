@@ -351,13 +351,17 @@ function dayStartClock() {
   writeCopy(engCopy, PRE);
   try {
     const PE = require(engCopy);
-    const mkMod = (kind, { fails = false, delayMs = 0 } = {}) => {
+    // THE ORDER OF THE TWO WRITES IS GIVEN, never a matter of some ms (a machine that woke the shorter sleep late turned it, and the control stood red over a right product: the hosted run of 2.369.458). In each round
+    // the failing account is answered once the other one asked, which has taken its copy then; that one is answered once the failing pass has ended, so its older copy is written last
+    let round = null;
+    const door = () => { let open; const shut = new Promise((r) => { open = r; }); return { shut, open }; };
+    const mkMod = (kind, { fails = false, answer }) => {
       const m = fake.makeFakeAdapter({ kind, receive: 'poll', sendAs: ['user'] });
       const inner = m.create;
       return { kind, caps: m.caps, create(rec, deps) {
         const impl = inner(rec, deps);
         const lc = impl.listConversations;
-        impl.listConversations = async (...a) => { if (delayMs) await sleep(delayMs); if (fails) throw new CH.ChannelError('auth-expired', 'x', { retryable: false }); return lc(...a); };
+        impl.listConversations = async (...a) => { await answer(); if (fails) throw new CH.ChannelError('auth-expired', 'x', { retryable: false }); return lc(...a); };
         return impl;
       } };
     };
@@ -369,11 +373,14 @@ function dayStartClock() {
       push: { enabled: false, claimedExclusive: 'unknown', state: null, lastEventAt: null, missRate: 0, demotedAt: null, demotedWhy: null }, scan: null,
     })) }, null, 1));
     const registry = CH.createChannelRegistry();
-    registry.register(mkMod('broken', { fails: true, delayMs: 40 }));
-    registry.register(mkMod('slow', { delayMs: 60 }));
+    registry.register(mkMod('broken', { fails: true, answer: () => round.asked.shut }));
+    registry.register(mkMod('slow', { answer: () => { round.asked.open(); return round.failed.shut; } }));
     const eng = PE.create({ dataDir, registry, env: {}, broadcast: () => {} });
     engines.push(eng);
-    for (let i = 0; i < 5; i++) await Promise.all([eng.pass('broken', { force: true }), eng.pass('slow', { force: true })]);
+    for (let i = 0; i < 5; i++) {
+      round = { asked: door(), failed: door() };   // a pass that asks for no listing opens the other's door at its end
+      await Promise.all([eng.pass('broken', { force: true }).finally(round.failed.open), eng.pass('slow', { force: true }).finally(round.asked.open)]);
+    }
     await eng.store.adapters.landed();   // the same landing as the legs above: the control fails for its own reason, never a disk that lags
     const b = JSON.parse(fs.readFileSync(path.join(dataDir, 'channels', 'adapters.json'), 'utf-8')).adapters.find((a) => a.id === 'broken') || {};
     ok(b.consecutiveFailures === 0 && !b.lastPass,
