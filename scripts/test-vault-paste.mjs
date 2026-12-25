@@ -1947,7 +1947,7 @@ console.log('㉑ 主开发 r5164 (2) / r5176 (4): THE AGENT\'S RECEIPT OF THE PE
     ok(q.after === 'not-queued' && q.cleared === 'not-queued', '㉑ …a receipt that could NOT be queued: the record says the agent was not told (no landing takes that back)', q);
     ok(st.after === null, '㉑ …a receipt on disk: the record says nothing more (the release\'s record)', st);
   }
-  const DOORx = mutant('src/server/vault-paste-door.js', " owedReceipts.set(q.requestId, { conv: q.conv, todoId: q.todoId, who: q.who }); watchReceipts(); markReceipt(q.todoId, q.who, q.requestId, 'not-on-disk'); }", ' }');
+  const DOORx = mutant('src/server/vault-paste-door.js', " owedReceipts.set(q.requestId, { conv: q.conv, at: q.at, todoId: q.todoId, who: q.who }); watchReceipts(); markReceipt(q.todoId, q.who, q.requestId, 'not-on-disk'); }", ' }');
   const hx = await run(DOORx, 'held', 'lift');
   if (hx.reached !== 1) console.log(`  SKIP ㉑ RED: the receipt never reached the stash (${JSON.stringify(hx)})`);
   else ok(hx.after === null, '㉑ RED CONTROL (the release: «queued in memory only» a log line): the person\'s record says nothing', hx);
@@ -2002,7 +2002,7 @@ console.log('㉑ 主开发 r5164 (2) / r5176 (4): THE AGENT\'S RECEIPT OF THE PE
     ok(wq.after === 'not-queued' && wq.cleared === 'not-queued', '㉑c …a words receipt that could NOT be queued: the record says the agent was not told', wq);
     ok(ws.after === null, '㉑c …a words receipt on disk: the record says nothing more', ws);
   }
-  const DOORw = mutant('src/server/vault-paste-door.js', " owedReceipts.set(w.proposalId, { conv: w.conv, todoId: w.todoId, who: w.who }); watchReceipts(); markReceipt(w.todoId, w.who, w.proposalId, 'not-on-disk'); }", ' }');
+  const DOORw = mutant('src/server/vault-paste-door.js', " owedReceipts.set(w.proposalId, { conv: w.conv, at: w.at, todoId: w.todoId, who: w.who }); watchReceipts(); markReceipt(w.todoId, w.who, w.proposalId, 'not-on-disk'); }", ' }');
   const whx = await wrun(DOORw, 'held', 'held-red');
   if (!(whx.reached === 1 && whx.answered === 'refused')) console.log(`  SKIP ㉑c RED: the words receipt never reached the stash (${JSON.stringify(whx)})`);
   else ok(whx.after === null, '㉑c RED CONTROL (the release\'s words tell: «queued in memory only» unsaid): the person\'s record says nothing', whx);
@@ -2696,7 +2696,7 @@ async function runRoad(name, { door, routes } = {}) {
   ok(gateOf(tb.stored) && !tb.readsCode && tb.entries.join() === 'totp:mutant-code' && verdictOf(/did not let this conversation read its code/.test(tb.receipt)), 'the real two-step road: unticked ⇒ ONE totp: entry, the asker reads NO code (the two-step mutants\' baseline)', tb);
   const t1 = await totpRoad('m-totp-agent', { door: mutant('src/server/vault-paste-door.js', "try { r = totp.addEntry(input, { who: String(by).slice(0, 40) }); }", "try { r = totp.agentAdd(input, { owner: q.conv, actor: 'mutant' }); }") });
   ok(gateOf(t1.stored) && verdictOf(t1.readsCode), 'MUTANT the two-step door through agentAdd (the agent-owned road) ⇒ an UNTICKED answer lets the asker read codes with no grant (RED — the person\'s press is the only door)', t1);
-  const t2 = await totpRoad('m-totp-grant', { door: mutant('src/server/vault-paste-door.js', "if (t.allow === true && q.conv && typeof totp.grant === 'function') {", "if (q.conv && typeof totp.grant === 'function') {") });
+  const t2 = await totpRoad('m-totp-grant', { door: mutant('src/server/vault-paste-door.js', "if (t.allow === true && typeof totp.grant === 'function') {", "if (typeof totp.grant === 'function') {") });
   ok(gateOf(t2.stored) && verdictOf(t2.readsCode), 'MUTANT the door gives the code without the tick ⇒ an unticked answer lets the asker read codes (RED)', t2);
   const t3 = await totpRoad('m-totp-gone', { door: mutant('src/server/vault-paste-door.js', "    if (q.target && q.target.kind === P.TOTP_KIND) return answerTotp(q, id, two || {}, { by, mark });   // lane totp-request-card\n", '') });
   ok(!t3.stored && !t3.entries.includes('totp:mutant-code'), 'MUTANT the totp branch of the answer gone ⇒ nothing lands as a two-step code (RED — the request\'s target is the two-step writer\'s)', t3);

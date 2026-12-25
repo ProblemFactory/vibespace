@@ -58,9 +58,9 @@ console.log('① the server\'s view: the paste request of a value is the vault c
   ok(ends.length >= 5 && views.every((v, i) => v.page === 'vault' && v.end === ends[i] && JSON.stringify(v.vault.answers) === '[]'), `THE MUST (r6520): a CLOSED paste is the vault card's closed draw — no answer, and the END its record met for each of its row's ${ends.length} ends (${ends.join(', ')})`, views.map((v) => [v.page, v.end, v.vault]));
   ok(JSON.stringify(closedOf('stored').lines) === JSON.stringify([{ key: 'What: {words}', params: { words: 'w' } }]) && JSON.stringify(closedOf('stored', { i18n: null, detail: 'What: w\n' + SAID[0] }).lines) === '["What: w"]',
     'a closed card\'s lines are the item\'s own (its i18n lines, else its English detail\'s) less the line that says how to answer on the card', closedOf('stored').lines);
-  const G = { key: VP.GRANT_KEYS[2] }, gl = (by) => closedOf(by, { i18n: { text: { key: 'x' }, detail: [{ key: 'What: {words}', params: { words: 'w' } }, G, { key: SAID[0] }] } }).lines.map((l) => l.key);
-  ok(JSON.stringify(gl('stored')) === JSON.stringify(['What: {words}', VP.SAVED_OF[G.key]]) && ['denied', 'expired', 'vault_locked', 'ask-over', 'agent'].every((e) => JSON.stringify(gl(e)) === '["What: {words}"]') && AS.askPageView(it({ type: 'secret-request', requestId: 'sr-4', kind: 'file' }, { i18n: { text: { key: 'x' }, detail: [G] } })).lines[0].key === G.key,
-    'r6578 (3): a CLOSED card\'s grant sentence — on a saved card said as it now stands (its saved form), on any other end not drawn (nothing was opened); an open door kind keeps the condition', gl('stored'));
+  const G = { key: VP.GRANT_KEYS[2] }, gl = (by, fact = { grantedFor: '8h' }) => closedOf(by, { resolvedFact: by === 'stored' ? fact : null, i18n: { text: { key: 'x' }, detail: [{ key: 'What: {words}', params: { words: 'w' } }, G, { key: SAID[0] }] } }).lines.map((l) => l.key);
+  ok(JSON.stringify(gl('stored')) === JSON.stringify(['What: {words}', VP.SAVED_OF[G.key]]) && JSON.stringify(gl('stored', null)) === '["What: {words}"]' && ['denied', 'expired', 'vault_locked', 'ask-over', 'agent'].every((e) => JSON.stringify(gl(e)) === '["What: {words}"]') && AS.askPageView(it({ type: 'secret-request', requestId: 'sr-4', kind: 'file' }, { i18n: { text: { key: 'x' }, detail: [G] } })).lines[0].key === G.key,
+    'r6578 (3): a CLOSED card\'s grant sentence — on a saved card said as it now stands (its saved form), and not drawn where that save gave the permission to nobody (row B-0b2c), nor on any other end (nothing was opened); an open door kind keeps the condition', gl('stored'));
   ok(AS.askPageView(it({ type: 'vault-run-ask', askId: 'va-1' }, { status: 'done', resolvedBy: 'ask-expired' })).end === 'ask-expired' && AS.askPageView(it({ type: 'vault-run-ask', askId: 'va-1' }, { status: 'done', resolvedBy: 'vault', resolvedFact: { outcome: 'denied' } })).end === 'denied',
     'r6531 A: EVERY closed item\'s view carries its end — a use approval the hub ended (ask-expired), a producer\'s outcome-in-the-fact read in the ruled word (endOf)');
   const B = { who: 'B', words: 'w', purpose: 'p' };
@@ -349,7 +349,7 @@ console.log('⑧ 主开发 r6520 / r6531: a closed card says its end first; a lo
   const ends = [['stored', W_('va_saved')], ['denied', W_('va_refused')], ['vault_locked', 'the vault locked before it was answered'], ['ask-over', 'this request is over — the agent can ask again'], ['expired', W_('expired')]];
   ok(JSON.stringify(ends.map(([e]) => e).sort()) === JSON.stringify(FA.ROW_OF['secret-request'].ends.slice().sort()), 'the scenes below are the paste row\'s ends, every one (a new end without its scene is red here)', FA.ROW_OF['secret-request'].ends);
   for (const [end, word] of ends) {
-    const P = await page({ answers: () => readOf(pasteItem({ status: 'done', resolvedBy: end })) });
+    const P = await page({ answers: () => readOf(pasteItem({ status: 'done', resolvedBy: end, ...(end === 'stored' ? { resolvedFact: { grantedFor: '8h' } } : {}) })) });
     const saved = VP.SAVED_OF[VP.GRANT_KEYS[2]], t = P.text();
     ok(JSON.stringify(P.first()) === JSON.stringify(['note end', word]) && !t.includes(PASTE_LINE) && !t.includes(W_('doorWhy')) && !P.secret() && !P.buttons().length && !/If you paste it/.test(t) && t.includes(saved) === (end === 'stored'),
       `opened from its link, closed «${end}»: its FIRST line under its head is «${word}», then its own lines (the grant sentence ${end === 'stored' ? 'as it now stands' : 'not drawn: nothing was opened'} — r6578 3), the door`, P.first());
@@ -556,7 +556,7 @@ console.log('⑪ 主开发 r6703: a producer\'s line reaches the page as the sen
     return ut.add('claude:asker', { text: c.text, detail: c.detail, i18n: c.i18n, kind: 'action', urgency: 'high', sessionName: 'Builder', origin: 'vault', by: 'agent',
       action: { type: 'secret-request', requestId: 'sr-' + Math.random().toString(16).slice(2, 14).padEnd(12, '0'), kind: kind === 'file' ? 'file' : 'password', conv: 'asker', scope: 'asker', grant: true } });
   };
-  const close = (it, by) => { ut.resolveAnswered([it.id], by); return ut.get(it.id); };
+  const close = (it, by) => { ut.resolveAnswered([it.id], by, by === 'stored' ? { grantedFor: '8h' } : null); return ut.get(it.id); };
   const H = ['api.example.com'];
   const SAVED = VPx.SAVED_OF[VPx.GRANT_KEYS[0]];
   const scene = async (item, lang = 'en-US') => { const P = await page({ lang, answers: () => ({ status: 200, body: { item, ...AS.askPageView(item) } }) }); return P.text(); };

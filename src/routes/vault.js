@@ -769,7 +769,7 @@ function registerRunRoutes(app, { run, activeSessions, getJobs, contents, who, p
     const caller = runCallerOf(req);
     if (!caller) return refusal(res, { code: 'unauthorized', words: DOOR.MORE_WORDS.unauthorized });
     const r = run.usesFor(caller);
-    if (r && r.ok && paste && typeof paste.openFor === 'function') { try { r.pastes = paste.openFor(caller.scope); } catch { r.pastes = []; } }   // lane vault-paste-request: its paste boxes still waiting (words, places — never a value)
+    if (r && r.ok && paste && typeof paste.openFor === 'function') { try { r.pastes = paste.openFor(caller.scope, caller.conv); } catch { r.pastes = []; } }   // lane vault-paste-request: its paste boxes still waiting (words, places — never a value)
     return r && r.ok ? res.json(r) : refusal(res, r || { code: 'failed' });
   });
   // ── people: the switch and the card's answer — ON / «always» need THIS page's 验证是你 window (the page secret, the body or X-Vault-Page) ──

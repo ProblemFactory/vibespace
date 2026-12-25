@@ -366,11 +366,12 @@ const withNote = (target, note) => (target && target.kind === 'entry' && note ? 
 /** B-3dc8 U3 (主开发 r6520, r6531 B): an item's lines as the one-card page draws them — its own (its i18n lines, else its English
  *  detail's); `answerable` false (a closed card, a door kind) leaves out the lines that say how to answer on the card (SAID_KEYS; a
  *  said line has no params, so its English IS its key). A CLOSED card's grant sentence (r6578 (3)): its SAVED form when the end was
- *  `stored`, else not drawn — nothing was opened. → [{key, params} | string] */
+ *  `stored`, else not drawn — nothing was opened; nor (row B-0b2c) where that save opened nothing: the permission is a fact of its
+ *  record (`grantedFor`), and it may have been given to nobody. → [{key, params} | string] */
 function cardLinesOf(it, { answerable = false, end = null } = {}) {
   const i = it && it.i18n, ls = i && Array.isArray(i.detail) && i.detail.length ? i.detail : String((it && it.detail) || '').split('\n');
-  const closed = !!it && it.status !== 'open', keyOf = (l) => (typeof l === 'object' ? l.key : l);
-  return ls.filter((l) => l && (answerable || !SAID_KEYS.includes(keyOf(l))) && !(closed && GRANT_KEYS.includes(keyOf(l)) && end !== 'stored'))
+  const closed = !!it && it.status !== 'open', keyOf = (l) => (typeof l === 'object' ? l.key : l), given = !!(it && it.resolvedFact && it.resolvedFact.grantedFor);
+  return ls.filter((l) => l && (answerable || !SAID_KEYS.includes(keyOf(l))) && !(closed && GRANT_KEYS.includes(keyOf(l)) && (end !== 'stored' || (!given && keyOf(l) !== GRANT_NOT))))
     .map((l) => (closed && GRANT_KEYS.includes(keyOf(l)) ? (typeof l === 'object' ? { ...l, key: SAVED_OF[l.key] } : SAVED_OF[l]) : l));
 }
 /** THE CARD: the item's text (the English dedupe key) + its words as lines (i18n keys; a row's / a field's / a kind's

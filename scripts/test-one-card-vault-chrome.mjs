@@ -149,8 +149,8 @@ try {
   await cdp('Page.navigate', { url: `${URL_}/card.html#foryou/${ID1}` });
   const closed1 = await until(`document.body.innerText.includes('Saved to the vault — the agent is told it is there, never the value') && !!document.querySelector('a.door')`, { timeout: 15000 });
   const t1 = await bodyText();
-  ok(closed1 === true && /What: the deploy token/.test(t1) && !/Paste it below/.test(t1) && /for 8 hours from the save/.test(t1) && !/If you paste it/.test(t1) && !/This kind of item is answered in VibeSpace/.test(t1) && !(await evalJs(`!!document.querySelector('input.secret') || document.querySelectorAll('button').length > 0`)),
-    'THE MUST (r6520): the first card opened again from its link, CLOSED as stored — it says Saved (its record\'s end), its own lines without «paste it below», the grant said as it now stands (r6578 3), no box, no answer, the door', t1.slice(0, 500));
+  ok(closed1 === true && /What: the deploy token/.test(t1) && !/Paste it below/.test(t1) && !/8 hours/.test(t1) && !/If you paste it/.test(t1) && !/This kind of item is answered in VibeSpace/.test(t1) && !(await evalJs(`!!document.querySelector('input.secret') || document.querySelectorAll('button').length > 0`)),
+    'THE MUST (r6520): the first card opened again from its link, CLOSED as stored — it says Saved (its record\'s end), its own lines without «paste it below», no word of a permission (the conversation that asked runs nowhere, and the save gave it to nobody: row B-0b2c; what a given one says is test-one-card-vault), no box, no answer, the door', t1.slice(0, 500));
 
   console.log('④ every agent credential refused at the read and the press');
   const creds = [['vs', 'st_'], ['jb', 't_'], ['vs', 'ak_']].map(([a, b]) => 'Bearer ' + a + b + 'q'.repeat(28));

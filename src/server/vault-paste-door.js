@@ -49,6 +49,9 @@
  *     sign in» (ticked by default when `vault.requestGrantsRequester` is on) writes ONE STANDING grant row through the grants
  *     store's ONE writer (logins.grant: `conversation:<this conversation>` on `<origin>#<user>`, nothing wider) — master's
  *     browser-login grant has no time grain, so the card says «until you remove it» (revisited when the pivot lands one).
+ *   · THE CONVERSATION THAT ASKED IS THE ONE THAT GOES ON (row B-0b2c): a card waits for days, and a resume as a copy may give the conversation another id meanwhile. Whoever asked is looked for by the id it
+ *     asked under AND by when it asked (src/server/stored-by.js doersNow, the rule of a draft): a login's and a code's right, the 8-hour right's window, the receipt, its open requests and its ten quiet minutes
+ *     are the ones of the conversation that goes on, never of the earlier id opened again. Not known just now, or not shown: what the owner typed is stored and a standing right is given to nobody.
  */
 const crypto = require('crypto');
 const P = require('../vault-paste.js');   // PURE: the ask's rules, the card's words, the receipt, a free entry's facts
@@ -60,6 +63,7 @@ const VB = require('../vault-blocked.js');   // PURE: a caller's name in words; 
 const SS = require('../secret-shapes.js');   // B-a14b's last remainder (r2175 (5)): the request's words belted at the record's WRITE, as their readers do
 const URL_ = require('url');   // lane login-request-card: a site's Unicode form beside its punycode one (P.siteWords takes the function)
 const VF = require('../vault-file.js');   // PURE (lane lg-vault-file, B-0830): a FILE entry's name, cap and words
+const SB = require('./stored-by.js');   // row B-0b2c: who a conversation is called now that asked under an id it had then
 
 const FROM_NAME = 'Vault';
 const SETTLED_MAX = 256;
@@ -116,8 +120,11 @@ const statusOf = (code) => STATUS[code] || 400;
  * @param {object} [o.deliver]     the delivery ladder (stashFor — the receipt rides the asking conversation's next turn)
  * @param {object} [o.vaultRun]    src/server/vault-run-door.js (grantPasted — the asker may use a NEW free entry in runs)
  * @param {object} [o.logins]      src/server/browser-logins.js (addOwn — THE web-login writer; grant — the 用于… row) — lane login-request-card
+ * @param {function} [o.namesNow]  row B-0b2c: ([{ id, at, kept }]) → what the conversations called so then are called now | null: not known just now (groups-hold namesOver's `owners`); none wired: by the id it asked under
+ * @param {function} [o.windows]   row B-0b2c: () → [{ scope, conv }], the windows that run now and the conversation each shows (null: none of its own yet); none handed in: the one it asked from
+ * @param {function} [o.whenNames] row B-0b2c: (fn) → fn whenever `namesNow` may answer another thing: once it is known at this start, and at each change after (groups-hold whenNames)
  */
-function create({ vault, integrations = null, userTodos = null, deliver = null, vaultRun = null, useGrants = null, logins = null, totp = null, runOf = () => null, loginChannel = null, setting = () => undefined, log = () => {}, now = () => Date.now(), vaultJob = null, contents = null } = {}) {   // contents: B-0830 U3b — the Vault window's contents door, whose decryptFile is THE decrypt road (the page's 验证是你 window, the standing list read again, the forget after a landed store)   // vaultJob: lane vault-job-approval — a deleted entry's Background-job approvals go with it, its jobs stop   // totp + runOf: lane totp-request-card (src/server/vault-totp.js — addEntry, THE person's two-step writer; grant, the entry's «Use for…»; runOf = the wiring's: a running conversation's run)
+function create({ vault, integrations = null, userTodos = null, deliver = null, vaultRun = null, useGrants = null, logins = null, totp = null, runOf = () => null, namesNow = null, whenNames = null, windows = null, loginChannel = null, setting = () => undefined, log = () => {}, now = () => Date.now(), vaultJob = null, contents = null } = {}) {   // contents: B-0830 U3b — the Vault window's contents door, whose decryptFile is THE decrypt road (the page's 验证是你 window, the standing list read again, the forget after a landed store)   // vaultJob: lane vault-job-approval — a deleted entry's Background-job approvals go with it, its jobs stop   // totp + runOf: lane totp-request-card (src/server/vault-totp.js — addEntry, THE person's two-step writer; grant, the entry's «Use for…»; runOf = the wiring's: a running conversation's run)
   let loginChannelFn = typeof loginChannel === 'function' ? loginChannel : null;
   const setLoginChannel = (fn) => { loginChannelFn = typeof fn === 'function' ? fn : null; };
   // lane vault-use-grants: does a request that names its hosts grant the asker? (Settings ▸ vault.requestGrantsRequester — default on)
@@ -125,20 +132,42 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   // longer needs useGrants (r4's standing member, which did, is gone). Default on; off ⇒ the asker must `request` to use it.
   const grantsAsker = () => { let v; try { v = setting('vault.requestGrantsRequester'); } catch { v = undefined; } return v !== false && v !== 'false'; };
   if (!vault) throw new TypeError('vault-paste-door: vault is required');
-  const open = new Map();      // requestId → { requestId, todoId, conv, scope, sessionKey, who, words, purpose, target, place }
-  const quiet = new Map();     // `${conv}\n${place}` → until (after a refusal)
+  const open = new Map();      // requestId → { requestId, todoId, conv, at, scope, sessionKey, who, words, purpose, target, place }
+  const quiet = new Map();     // the refused request's id → { conv, at, place, until }: whose quiet it is, and when it was called so
   const settled = new Set();   // requestIds answered here (ask_settled vs ask_unknown) — bounded
   const filing = new Set();   // lane lg-vault-file (B-0830 U2): requestIds whose FILE is being sealed now (filePut is off the loop)
   const settling = new Set();  // item ids this door resolves itself (its own onStatus is not a refusal)
   let indexed = false;
   const audit = (event, line) => { try { vault.audit(event, line); } catch (e) { log(`the audit line could not be written (${e.message})`); } };
   const placeOf = (t) => (t.kind === P.DECRYPT_KIND ? `decrypt:${t.entry}` : t.kind === 'field' ? `field:${P.intoOf(t)}` : t.kind === P.LOGIN_KIND ? (t.update ? `login-update:${t.update}` : `login:${t.origin}`) : t.kind === P.TOTP_KIND ? `totp:${String(t.label).toLowerCase()}` : t.kind === 'entry' && t.entryKind === P.FILE_KIND ? `file:${String(t.label).toLowerCase()}` : `entry:${String(t.label).toLowerCase()}`);   // totp: lane totp-request-card (its name, else the agent's words)   // login: lane login-request-card (its ONE site)   // file: lane lg-vault-file (B-0830 U2)
+  /** ROW B-0b2c: WHO ASKED, BY WHAT THAT CONVERSATION IS CALLED NOW. A card waits for the owner, for days if need be; a resume may give the conversation another id meanwhile, and the earlier id, opened again, is
+   *  another conversation. A record keeps the id it was asked under (`conv`, and the audit's lines); who gets the RIGHT, who is TOLD, whose open requests are counted and whose quiet ten minutes they are goes by the
+   *  id it has now, asked as it is used, by when it asked (`at`): the rule of a draft, one act and one doer (src/server/stored-by.js doersNow). → { id } | { unread } that list cannot be asked just now | { unshown } it
+   *  does not show it. In both what the owner typed is stored and the right is nobody's, but for one: the eight hours, where the very window it asked from still runs and shows that id (windowFor) */
+  const filedAs = (q) => ({ id: q.conv, at: q.at }), askerNow = (q) => (q.conv ? SB.doersNow(namesNow, [filedAs(q)])[0] : { unshown: true });
+  /** …and which of `list` the conversation `conv` asked for itself (the list not to be asked just now: by the ids alone). One the list does not show counts for whoever has the very id it was asked under, for its
+   *  receipt goes there too; for a door that reads its words, in the very window it was asked from alone (`inWindow`) */
+  const itsOwn = (conv, all, inWindow = null) => { const list = all.filter((q) => q.conv); if (!list.length) return []; const w = SB.doneBy(namesNow, conv, now(), list, filedAs); return w.unread ? list.filter((q) => q.conv === conv) : [...w.own, ...w.unshown.filter((q) => q.conv === conv && (inWindow === null || q.scope === inWindow))]; };
+  const notGiven = (q, who) => { const code = who.id ? 'asker_not_running' : who.unread ? SB.REFUSED.unread : SB.REFUSED.unshown; log(`${q.requestId}: the permission was given to nobody (${code}): ${who.id ? 'the conversation that asked runs in no window now' : `which conversation asked is ${who.unread ? 'not known just now' : 'not shown'}`}`); return code; };
+  /** the window whose runs the 8-hour right is for ('' : none, and it is given to nobody): the one it asked from, as long as that one runs and shows the conversation; else the one that conversation runs in now, where
+   *  that is known. A right for a window that is closed would be nobody's: it opens again under another name, and the receipt would promise eight hours to no one */
+  const windowFor = (q, who) => {
+    if (typeof windows !== 'function') return q.scope;
+    let live = []; try { live = windows() || []; } catch { live = []; }
+    const id = who.id || q.conv, shows = live.filter((w) => w && w.conv === id), at = shows.find((w) => w.scope === q.scope) || (who.id && shows[0]);
+    return at ? String(at.scope) : '';
+  };
+  /** …and whose the line of the use is (`vibespace-vault uses` reads the lines of its window, and the receipt names this one): that window; none ⇒ the id it asked under, by which no window reads */
+  const usedIn = (q) => windowFor(q, askerNow(q)) || q.conv;
+  /** a refusal's ten quiet minutes: the conversation's that asked, whatever it is called by then */
+  const quietNow = (conv, place) => { const until = itsOwn(conv, [...quiet.values()].filter((x) => x.place === place && x.until > now())).map((x) => x.until); return until.length ? Math.max(...until) : 0; };
+  const hush = (id, q, place) => { const who = askerNow(q), t = now(); quiet.set(id, { ...(who.id ? { conv: who.id, at: t } : { conv: q.conv, at: q.at }), place, until: t + P.QUIET_MS }); for (const [k, x] of quiet) if (!(x.until > t)) quiet.delete(k); };
   const recordOf = (it) => {
     const a = it && it.action;
     if (!a || a.type !== P.ACTION_TYPE || !P.REQUEST_ID_RE.test(String(a.requestId || ''))) return null;
     const w = P.wordsOfItem(it);
     const target = P.withNote(P.targetOfAction(a, { label: w.label, words: w.words }), w.note);   // words: lane totp-request-card (a two-step ask with no name dedupes on them)   // lane vault-entry-description: + the description its words carry
-    return { requestId: a.requestId, todoId: it.id, conv: String(a.conv || ''), scope: String(a.scope || a.conv || ''), sessionKey: it.sessionKey || null, who: String(it.sessionName || 'a conversation'),
+    return { requestId: a.requestId, todoId: it.id, conv: String(a.conv || ''), at: Number(it.createdAt) || 0, scope: String(a.scope || a.conv || ''), sessionKey: it.sessionKey || null, who: String(it.sessionName || 'a conversation'),
       words: w.words, purpose: w.purpose, target, place: target ? placeOf(target) : null, grant: a.grant === true };
   };
   /** THE INDEX from the store (once — the items outlive a restart; a request is the item). */
@@ -159,15 +188,17 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   // The person's own record says it now: the resolved For-you item carries `not-on-disk` (src/user-todos.js noteReceipt) until the receipt
   // LANDED (the stash's own word, stashOnDisk, at a landing) or a turn took it (`drained`); `not-queued` when it could not be queued, or the
   // stash's cap dropped it unread (`evicted`) — the agent was not told
-  const owedReceipts = new Map();   // requestId (or a words proposal's id, r5319 (3)) → { conv, todoId, who }
+  const owedReceipts = new Map();   // requestId (or a words proposal's id, r5319 (3)) → { conv, at, todoId, who }
+  /** row B-0b2c: a receipt is filed under the id the asker had then, and goes on with it: on disk under the one it asked under, or the one it has now */
+  const landedFor = (o, ref) => typeof deliver.stashOnDisk === 'function' && [...new Set([o.conv, askerNow(o).id])].some((c) => !!c && deliver.stashOnDisk(c, ref));
   let receiptWatch = false, dueArmed = false;
   const receiptsDue = new Map();
   const markReceipt = (todoId, who, requestId, word) => { if (!userTodos || !todoId || typeof userTodos.noteReceipt !== 'function') return true; try { userTodos.noteReceipt(todoId, word); return true; } catch (e) { log(`the receipt mark of ${requestId} could not be written: ${e.message} — kept, written again at the stash's next word`); return false; } };
   // the stash's words are read OFF their own turn (a drain is a prompt's road: nothing of ours rides it) and as one batch
   const flushDue = () => { dueArmed = false; for (const [ref, word] of [...receiptsDue]) { receiptsDue.delete(ref); const o = owedReceipts.get(ref); if (o && markReceipt(o.todoId, o.who, ref, word)) owedReceipts.delete(ref); } };
   const due = (ref, word) => { receiptsDue.set(ref, word); if (!dueArmed) { dueArmed = true; setImmediate(flushDue); } };
-  // at a lift or a landing: on disk ⇒ the mark goes; a mark of the LAST run (owed at a held start) the stash does not hold now ⇒ lost
-  const onDiskNow = () => { let held = false; try { held = typeof deliver.stashHeld === 'function' && !!deliver.stashHeld(); } catch { held = false; } for (const [ref, o] of owedReceipts) { let on = false; try { on = typeof deliver.stashOnDisk === 'function' && deliver.stashOnDisk(o.conv, ref); } catch { on = false; } if (on) due(ref, null); else if (o.fromStart && !held) due(ref, 'not-queued'); } };
+  // at a lift, a landing, or when the names are known (row B-0b2c): on disk ⇒ the mark goes; a mark of the LAST run (owed at a start) the stash does not hold now ⇒ lost, once both can be asked: it may stand under an id nobody can say yet
+  const onDiskNow = () => { if (!owedReceipts.size) return; let held = false; try { held = typeof deliver.stashHeld === 'function' && !!deliver.stashHeld(); } catch { held = false; } for (const [ref, o] of owedReceipts) { let on = false; try { on = landedFor(o, ref); } catch { on = false; } if (on) due(ref, null); else if (o.fromStart && !held && !askerNow(o).unread) due(ref, 'not-queued'); } };
   const watchReceipts = () => {
     if (receiptWatch || !deliver) return;
     receiptWatch = true;
@@ -175,6 +206,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     // listener) or at a later landing after a spell of failing (onStashLanded): both ask the stash's own word, stashOnDisk
     try { if (typeof deliver.onStashLift === 'function') deliver.onStashLift(onDiskNow); } catch { /* no lift word */ }
     try { if (typeof deliver.onStashLanded === 'function') deliver.onStashLanded(onDiskNow); } catch { /* no landing word */ }
+    try { if (typeof whenNames === 'function') whenNames(onDiskNow); } catch { /* no word of the names */ }   // row B-0b2c: at every start the marks are read before what the conversations are called now is known
     try { if (typeof deliver.onStash === 'function') deliver.onStash((ev, cid, entries) => { for (const e of entries || []) { const ref = e && e.ref ? String(e.ref) : ''; if (!owedReceipts.has(ref)) continue; if (ev === 'drained') due(ref, null); else if (ev === 'evicted') due(ref, 'not-queued'); } }); } catch { /* no events */ }
   };
   /** r5176 (4): the receipt marks of the last run, read ONCE a start — a tick after the door is made (the stash may be made after it)
@@ -189,20 +221,23 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   /** r5176 (4): one `not-on-disk` receipt mark read at a START. */
   function startReceipt(it) {
     if (!it || !it.resolvedFact || it.resolvedFact.receipt !== 'not-on-disk' || !it.action) return;
-    const ref = String((it.action.type === P.WORDS_TYPE ? it.action.askId : it.action.requestId) || ''), conv = String(it.action.conv || '');
+    const ref = String((it.action.type === P.WORDS_TYPE ? it.action.askId : it.action.requestId) || ''), its = { conv: String(it.action.conv || ''), at: Number(it.createdAt) || 0 };
     if (owedReceipts.has(ref)) return;   // this run's own mark (its receipt told by this door): its stash's words decide, not the start
     let on = false, held = false;
-    try { on = !!deliver && typeof deliver.stashOnDisk === 'function' && deliver.stashOnDisk(conv, ref); held = !on && !!deliver && typeof deliver.stashHeld === 'function' && !!deliver.stashHeld(); } catch { on = false; }
-    if (held) { owedReceipts.set(ref, { conv, todoId: it.id, who: String(it.sessionName || 'a conversation'), fromStart: true }); watchReceipts(); return; }
+    try { on = !!deliver && landedFor(its, ref); held = !on && !!deliver && ((typeof deliver.stashHeld === 'function' && !!deliver.stashHeld()) || !!askerNow(its).unread); } catch { on = false; }   // (…or it may stand under an id nobody can say just now: not lost)
+    if (held) { owedReceipts.set(ref, { ...its, todoId: it.id, who: String(it.sessionName || 'a conversation'), fromStart: true }); watchReceipts(); return; }
     try { userTodos.noteReceipt?.(it.id, on ? null : 'not-queued'); } catch (e) { log(`the receipt mark of ${ref || it.id} could not be written at the start: ${e.message}`); return; }
     if (!on) log(`the receipt of ${ref || it.id} did not land before the last stop — lost; its record says the agent was not told`);
   }
+  /** row B-0b2c: a receipt goes to the asker by the id it has now. Not known just now: under the one it asked under AS OF THEN, so it goes on with the conversation once the list can say (row B-8893), and where the list
+   *  then cannot say whether that one has its id still, as of the answer (`orAt`: src/server/waiting-follow.js). Not shown is the same: it waits under that id, unless the list shows that the asker has LEFT it */
+  const toldAs = (q) => { const who = askerNow(q); return who.id ? { conv: who.id, stands: {} } : { conv: q.conv, stands: q.at ? { stands: { filedAt: q.at, orAt: now() } } : {} }; };
   function tell(q, o) {
     if (!deliver || typeof deliver.stashFor !== 'function' || !q.conv) { log(`${q.who}: the receipt for ${q.requestId} has no road (no delivery stash)`); return false; }
-    const text = P.receiptText({ ...o, requestId: q.requestId, words: q.words, purpose: q.purpose, target: q.target });
+    const text = P.receiptText({ ...o, requestId: q.requestId, words: q.words, purpose: q.purpose, target: q.target }), to = toldAs(q);
     try {
-      const st = deliver.stashFor(q.conv, { source: 'agent', kind: 'notification', fromName: FROM_NAME, ref: q.requestId, text });
-      if (st && st.stored === false) { log(`${q.who}: the receipt for ${q.requestId} is queued in memory only — ${st.why}`); owedReceipts.set(q.requestId, { conv: q.conv, todoId: q.todoId, who: q.who }); watchReceipts(); markReceipt(q.todoId, q.who, q.requestId, 'not-on-disk'); }
+      const st = deliver.stashFor(to.conv, { source: 'agent', kind: 'notification', fromName: FROM_NAME, ref: q.requestId, text, ...to.stands });
+      if (st && st.stored === false) { log(`${q.who}: the receipt for ${q.requestId} is queued in memory only — ${st.why}`); owedReceipts.set(q.requestId, { conv: q.conv, at: q.at, todoId: q.todoId, who: q.who }); watchReceipts(); markReceipt(q.todoId, q.who, q.requestId, 'not-on-disk'); }
       return true;
     } catch (e) { log(`${q.who}: the receipt for ${q.requestId} could not be queued: ${e.message}`); markReceipt(q.todoId, q.who, q.requestId, 'not-queued'); return false; }
   }
@@ -210,7 +245,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   function settle(q, outcome, extra = {}) {
     q.outcome = outcome;   // B-0830 U3b r6252 (3): how it ended — a decrypt that lands after a Refuse tells the later fact
     forget(q);
-    if (outcome === 'refused') { quiet.set(`${q.conv}\n${q.place}`, now() + P.QUIET_MS); for (const [k, u] of quiet) if (!(u > now())) quiet.delete(k); }
+    if (outcome === 'refused') hush(q.requestId, q, q.place);
     if (userTodos && q.todoId) {
       // r3 (lane wake-approve-card): the PERSON's answer carries the person verdict's mark — the record says «stored · 09:41»
       try { const it = userTodos.get?.(q.todoId); if (it && it.status === 'open') { settling.add(q.todoId); try { const by = outcome === 'stored' ? 'stored' : outcome === 'withdrawn' ? 'vault_locked' : (extra.why === 'gone' ? 'ask-over' : 'denied'); if (q.fact && typeof userTodos.resolveAnswered === 'function') userTodos.resolveAnswered([q.todoId], by, q.fact); else userTodos.setStatus(q.todoId, 'done', by); } finally { settling.delete(q.todoId); } } } catch (e) { log(`${q.who}: the item of ${q.requestId} could not be closed: ${e.message}`); }
@@ -244,11 +279,12 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (v.target.kind === P.TOTP_KIND && !(totp && typeof totp.addEntry === 'function')) return named('totp_no_door');   // lane totp-request-card
     index();
     const conv = String(caller.conversationId), place = placeOf(v.target), target = publicTarget(v.target);
-    for (const q of open.values()) if (q.conv === conv && q.place === place) return { ok: true, already: 'open', requestId: q.requestId, target, todoId: q.todoId };   // B-3dc8 U3: the item's id — the card's address
+    const mine = itsOwn(conv, [...open.values()]), same = mine.find((q) => q.place === place);
+    if (same) return { ok: true, already: 'open', requestId: same.requestId, target, todoId: same.todoId };   // B-3dc8 U3: the item's id — the card's address
     if (v.target.kind === P.LOGIN_KIND && v.target.update) for (const q of open.values()) if (q.place === place) return named('login_update_open');   // r5200 should 3: ONE card a login — another conversation's open update ask of it stands for this one
-    const qu = quiet.get(`${conv}\n${place}`);
-    if (qu && qu > now()) return named('request_quiet', { until: new Date(qu).toISOString() });
-    if ([...open.values()].filter((q) => q.conv === conv).length >= P.LIMITS.openPerConversation || open.size >= P.LIMITS.openHubWide) return named('too_many_requests');
+    const qu = quietNow(conv, place);
+    if (qu) return named('request_quiet', { until: new Date(qu).toISOString() });
+    if (mine.length >= P.LIMITS.openPerConversation || open.size >= P.LIMITS.openHubWide) return named('too_many_requests');
     const requestId = `sr-${crypto.randomBytes(6).toString('hex')}`;
     const who = String(VB.actorName(caller.name, 'a conversation')).slice(0, 80);
     const grant = (v.target.kind === 'entry' || v.target.kind === P.LOGIN_KIND || v.target.kind === P.TOTP_KIND) && grantsAsker();   // totp: lane totp-request-card (the «Let it read its code» tick's default)   // lane vault-use-grants round 5: the paste gives the asker an 8-hour run grant (not a standing host-scoped member) — the card says so · lane login-request-card: a login's «Let it sign in» tick starts ticked (the owner's press decides)
@@ -263,7 +299,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
       });
     } catch (e) { log(`${caller.conversationId || caller.sessionKey || 'a conversation'}: the paste request could not be filed in For you: ${e.message}`); return named('unfiled'); }
     if (!it || !it.id) return named('unfiled');
-    open.set(requestId, { requestId, todoId: it.id, conv, scope, sessionKey: caller.sessionKey || null, who, words: v.words, purpose: v.purpose, target: v.target, place, grant });
+    open.set(requestId, { requestId, todoId: it.id, conv, at: Number(it.createdAt) || now(), scope, sessionKey: caller.sessionKey || null, who, words: v.words, purpose: v.purpose, target: v.target, place, grant });
     audit('vault-secret-request', { by: { kind: 'agent', key: caller.sessionKey || null, name: caller.name || null }, conv: scope, place: v.target.kind === 'field' ? P.intoOf(v.target) : v.target.kind === P.LOGIN_KIND ? `a website login on ${v.target.origin}` : v.target.kind === P.TOTP_KIND ? 'a two-step code' : v.target.kind === P.DECRYPT_KIND ? `the decrypt of ${v.target.entry}` : `a new ${v.target.entryKind} entry`, purpose: v.purpose, requestId });
     return { ok: true, requestId, target, todoId: it.id };   // B-3dc8 U3: the item's id — the card's address (the route builds it)
   }
@@ -296,7 +332,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (!contents || typeof contents.decryptFile !== 'function') return named('decrypt_no_door');
     index();   // r6252 (7): the open ask and the other conversation's ask are judged BEFORE the readiness walks the PATH folders
     const conv = String(caller.conversationId);
-    for (const q of open.values()) if (q.target && q.target.kind === P.DECRYPT_KIND && q.target.entry === v.target.entry) return q.conv === conv ? { ok: true, already: 'open', requestId: q.requestId, target: publicTarget(v.target) } : named('decrypt_asked');
+    for (const q of open.values()) if (q.target && q.target.kind === P.DECRYPT_KIND && q.target.entry === v.target.entry) return itsOwn(conv, [q]).length ? { ok: true, already: 'open', requestId: q.requestId, target: publicTarget(v.target) } : named('decrypt_asked');
     let rd = null;
     try { rd = typeof vault.fileDecryptReady === 'function' ? await vault.fileDecryptReady() : null; } catch { rd = null; }
     if (!rd || !rd.ok) { const c = (rd && rd.code) || 'decrypt_no_tool'; return { ok: false, code: c, words: VF.WORDS[c] || c, ...(rd && rd.why ? { why: rd.why } : {}) }; }
@@ -323,7 +359,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (!r || !r.ok) return r || named('store_failed');
     if (open.has(id)) decryptedElsewhere(q.target.entry);   // (the contents door answered it already when wired)
     if (q.outcome && q.outcome !== 'stored') {   // r6252 (3), THE ROAD CHOSEN — the later fact sent as well: a Refuse (another device) or a lock settled this card while the strip ran; the key IS decrypted now, so the conversation is told DECRYPTED after it, and the refusal's quiet is lifted
-      quiet.delete(`${q.conv}\n${q.place}`);
+      quiet.delete(q.requestId);
       audit('vault-secret-stored', { by: 'user', conv: q.scope, requestId: q.requestId, place: `decrypt:${q.target.entry}`, receipt: null, after: q.outcome });
       tell(q, { outcome: 'stored' });
       q.outcome = 'stored';   // r6282 (2): the later fact is the door's own «once» — told, and recorded as told
@@ -379,19 +415,20 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
       if (!ow.ok) return ow;
       const label = ow.name !== undefined ? ow.name : q.target.label, desc = ow.note !== undefined ? ow.note : (q.target.note || '');
       entry = `${P.ENTRY_PREFIX}${crypto.randomBytes(5).toString('hex')}`;
-      const r = vault.secretPut(entry, vv.value, { prov: 'owner', actor: who, label, kind: q.target.entryKind, note: (desc || `Asked for by ${who}: ${q.purpose}`).slice(0, P.LIMITS.note), noteShared: true, hosts: q.target.hosts || [], askedBy: { conv: q.conv, name: who } });
+      const r = vault.secretPut(entry, vv.value, { prov: 'owner', actor: who, label, kind: q.target.entryKind, note: (desc || `Asked for by ${who}: ${q.purpose}`).slice(0, P.LIMITS.note), noteShared: true, hosts: q.target.hosts || [], askedBy: { conv: askerNow(q).id || q.conv, name: who } });
       if (!r || !r.ok) { const c = String((r && r.code) || ''); return named(c.includes('vault_locked') ? 'vault_locked' : c === 'vault_not_set_up' ? 'vault_not_set_up' : 'store_failed'); }
       ref = `vault://secrets/${entry}/${P.ENTRY_FIELD}`;
       // lane vault-use-grants round 5/7 (MAJOR item 2): THE PASTE OPENS NOTHING BUT ITS OWN 8-HOUR GRANT to the REQUESTING
-      // conversation (grantPasted — scoped to q.scope, bounded, ended by a lock; round 7: HOST-SCOPED — a command toward a named
+      // conversation (grantPasted — scoped to the window it runs in now, windowFor; bounded, ended by a lock; round 7: HOST-SCOPED — a command toward a named
       // host runs with no card, a command elsewhere or a request that named no hosts still draws its card).
       // The entry's «Usable by agent runs» switch is the owner's 验证是你 act and NOTHING else flips it: r4 forged
       // `reauthed:true` here, so one paste opened the new secret to EVERY conversation's run door (ON is an allow-list). To let
       // it be used without the 8-hour limit (and by whoever the owner lists), the owner turns the switch on in the Vault window.
-      if (grantsAsker() && vaultRun && typeof vaultRun.grantPasted === 'function') { try { const g = vaultRun.grantPasted({ scope: q.scope, ref, purpose: q.purpose, hosts: (q.target && q.target.hosts) || [], by, requestId: id, todoId: q.todoId || null }); if (g && g.ok) { grantHours = g.hours; grantFact = { grantedFor: '8h', until: g.until, conv: q.scope, entry: g.id, at: g.at, purpose: SS.redactSecrets(String(q.purpose || '')).text.slice(0, 400) }; } } catch (e) { log(`${q.requestId}: the run grant could not be written: ${e.message}`); } }   // round 7 (MINOR): the grant is HOST-SCOPED to the hosts the request named (the words say «to those hosts»)
+      const asker = askerNow(q), inWindow = windowFor(q, asker); if (!inWindow && grantsAsker()) notGiven(q, asker);   // row B-0b2c: where the conversation that asked runs now
+      if (inWindow && grantsAsker() && vaultRun && typeof vaultRun.grantPasted === 'function') { try { const g = vaultRun.grantPasted({ scope: inWindow, ref, purpose: q.purpose, hosts: (q.target && q.target.hosts) || [], by, requestId: id, todoId: q.todoId || null }); if (g && g.ok) { grantHours = g.hours; grantFact = { grantedFor: '8h', until: g.until, conv: inWindow, entry: g.id, at: g.at, purpose: SS.redactSecrets(String(q.purpose || '')).text.slice(0, 400) }; } } catch (e) { log(`${q.requestId}: the run grant could not be written: ${e.message}`); } }   // round 7 (MINOR): the grant is HOST-SCOPED to the hosts the request named (the words say «to those hosts»)
     }
     let receipt = null;
-    try { receipt = (vault.noteUse(entry, { by: 'agent', door: 'paste', conv: q.scope }, { outcome: 'ok', purpose: q.purpose, actor: who }) || {}).receipt || null; } catch { /* the store answered: the use line is the audit's */ }
+    try { receipt = (vault.noteUse(entry, { by: 'agent', door: 'paste', conv: usedIn(q) }, { outcome: 'ok', purpose: q.purpose, actor: who }) || {}).receipt || null; } catch { /* the store answered: the use line is the audit's */ }
     audit('vault-secret-stored', { by: String(by).slice(0, 40), conv: q.scope, requestId: id, place: q.target.kind === 'field' ? P.intoOf(q.target) : entry, receipt });
     mark();
     if (grantFact) q.fact = { ...(q.fact || {}), ...grantFact };   // B-a14b's last remainder (r1823): the record keeps the PASTED grant's facts — whose (the asker's scope), which entry (the run door's id), when and until when, the request's words; never a value — a start ends it «restart» from them
@@ -417,14 +454,15 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     const entry = `${VF.KEYFILE_PREFIX}${crypto.randomBytes(5).toString('hex')}`;
     filing.add(id);
     let r;
-    try { r = await vault.filePut(entry, f.bytes, { filename: fname, prov: 'pasted', actor: who, label, note: (desc || `Asked for by ${who}: ${q.purpose}`).slice(0, P.LIMITS.note), noteShared: true, hosts: q.target.hosts || [], askedBy: { conv: q.conv, name: who } }); } finally { filing.delete(id); }
+    try { r = await vault.filePut(entry, f.bytes, { filename: fname, prov: 'pasted', actor: who, label, note: (desc || `Asked for by ${who}: ${q.purpose}`).slice(0, P.LIMITS.note), noteShared: true, hosts: q.target.hosts || [], askedBy: { conv: askerNow(q).id || q.conv, name: who } }); } finally { filing.delete(id); }
     if (!r || !r.ok) { const c = String((r && r.code) || ''); return c.includes('vault_locked') ? named('vault_locked') : VF.WORDS[c] ? { ok: false, code: c, words: VF.WORDS[c] } : named('store_failed'); }
     if (open.get(id) !== q) { audit('vault-file-added', { by: String(by).slice(0, 40), entry, size: r.file.size, kind: r.file.kind, requestId: id, after: 'the request ended while its file was sealed' }); return { ok: true, outcome: 'stored', entry, ref: `vault://secrets/${entry}/file`, file: r.file, late: true }; }   // withdrawn or answered meanwhile: the owner's file stays, an entry of theirs; nobody is told or granted
     const ref = `vault://secrets/${entry}/file`;
     let grantHours = null, grantFact = null;
-    if (grantsAsker() && vaultRun && typeof vaultRun.grantPasted === 'function') { try { const g = vaultRun.grantPasted({ scope: q.scope, ref, purpose: q.purpose, hosts: (q.target && q.target.hosts) || [], by, requestId: id, todoId: q.todoId || null }); if (g && g.ok) { grantHours = g.hours || null; grantFact = { grantedFor: '8h', until: g.until, conv: q.scope, entry: g.id, at: g.at, purpose: SS.redactSecrets(String(q.purpose || '')).text.slice(0, 400) }; } } catch (e) { log(`${q.requestId}: the asker's run grant was not written (${(e && e.code) || 'error'}) — the file is stored`); } }   // r5813 (4): the grant's record as the text road keeps it (its item, and the facts a restart ends it from)
+    const asker = askerNow(q), inWindow = windowFor(q, asker); if (!inWindow && grantsAsker()) notGiven(q, asker);   // row B-0b2c: where the conversation that asked runs now
+    if (inWindow && grantsAsker() && vaultRun && typeof vaultRun.grantPasted === 'function') { try { const g = vaultRun.grantPasted({ scope: inWindow, ref, purpose: q.purpose, hosts: (q.target && q.target.hosts) || [], by, requestId: id, todoId: q.todoId || null }); if (g && g.ok) { grantHours = g.hours || null; grantFact = { grantedFor: '8h', until: g.until, conv: inWindow, entry: g.id, at: g.at, purpose: SS.redactSecrets(String(q.purpose || '')).text.slice(0, 400) }; } } catch (e) { log(`${q.requestId}: the asker's run grant was not written (${(e && e.code) || 'error'}) — the file is stored`); } }   // r5813 (4): the grant's record as the text road keeps it (its item, and the facts a restart ends it from)
     let receipt = null;
-    try { receipt = (vault.noteUse(entry, { by: 'agent', door: 'paste', conv: q.scope }, { outcome: 'ok', purpose: q.purpose, actor: who }) || {}).receipt || null; } catch { /* the store answered: the use line is the audit's */ }
+    try { receipt = (vault.noteUse(entry, { by: 'agent', door: 'paste', conv: usedIn(q) }, { outcome: 'ok', purpose: q.purpose, actor: who }) || {}).receipt || null; } catch { /* the store answered: the use line is the audit's */ }
     audit('vault-secret-stored', { by: String(by).slice(0, 40), conv: q.scope, requestId: id, place: entry, receipt, file: { size: r.file.size, kind: r.file.kind } });   // the name, the size, the kind — never a byte
     mark();
     if (grantFact) q.fact = { ...(q.fact || {}), ...grantFact };   // r5813 (4) — B-a14b r1823's record: a start ends it «restart» from these facts, as for a pasted text entry
@@ -451,8 +489,10 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (!r || !r.ok) { const c = String((r && r.code) || 'store_failed'); return { ok: false, code: c, words: (r && r.error) || MORE_WORDS[c] || P.WORDS[c] || c, ...(c === 'login_would_update' ? { site: r.site, user: r.user } : {}) }; }   // B-ab6c: the card's words name the login
     const entry = String(r.name), user = P.loginUserOf(entry);
     let allowed = false;
-    if (l.allow === true && q.conv && typeof logins.grant === 'function') {
-      try { const g = logins.grant(entry, 'this-account', `session:${q.conv}`, { by: String(by).slice(0, 40) }); allowed = !!(g && g.ok); if (!allowed) log(`${q.requestId}: the sign-in grant was not written (${(g && g.code) || 'error'}) — the login is stored`); }   // the request's id only — never the entry's name (its user)
+    const asker = askerNow(q);   // row B-0b2c: a standing right, for the conversation that asked and no other one
+    if (l.allow === true && !asker.id) notGiven(q, asker);
+    else if (l.allow === true && typeof logins.grant === 'function') {
+      try { const g = logins.grant(entry, 'this-account', `session:${asker.id}`, { by: String(by).slice(0, 40) }); allowed = !!(g && g.ok); if (!allowed) log(`${q.requestId}: the sign-in grant was not written (${(g && g.code) || 'error'}) — the login is stored`); }   // the request's id only — never the entry's name (its user)
       catch (e) { log(`${q.requestId}: the sign-in grant was not written (${(e && e.code) || 'error'}) — the login is stored`); }
     }
     try { vault.contentsChanged && vault.contentsChanged('paste'); } catch { }   // every open Vault window re-reads (its Web logins)
@@ -498,8 +538,10 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     }
     const user = String((r && r.ok && r.user) || there || P.loginUserOf(name));
     let allowed = false;
-    if (l.allow === true && q.conv && typeof logins.grant === 'function') {
-      try { const g = logins.grant(name, 'this-account', `session:${q.conv}`, { by: String(by).slice(0, 40) }); allowed = !!(g && g.ok); if (!allowed) log(`${q.requestId}: the sign-in grant was not written (${(g && g.code) || 'error'}) — the site is on the login`); }
+    const asker = askerNow(q);
+    if (l.allow === true && !asker.id) notGiven(q, asker);
+    else if (l.allow === true && typeof logins.grant === 'function') {
+      try { const g = logins.grant(name, 'this-account', `session:${asker.id}`, { by: String(by).slice(0, 40) }); allowed = !!(g && g.ok); if (!allowed) log(`${q.requestId}: the sign-in grant was not written (${(g && g.code) || 'error'}) — the site is on the login`); }
       catch (e) { log(`${q.requestId}: the sign-in grant was not written (${(e && e.code) || 'error'}) — the site is on the login`); }
     }
     try { vault.contentsChanged && vault.contentsChanged('paste'); } catch { }
@@ -531,8 +573,10 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (!r || !r.ok) { const c = String((r && r.code) || 'store_failed'); return { ok: false, code: c, words: (c === 'vault_grants_unread' && r.why) || (r && r.error) || MORE_WORDS[c] || P.WORDS[c] || c }; }   // r3275 + r3325: the hold's words (the two-step store says them in `why`); every other refusal keeps the door's own words
     const name = String(r.name);
     let allowed = false, whyNot = null;
-    if (t.allow === true && q.conv && typeof totp.grant === 'function') {
-      try { const g = totp.grant(name, [`session:${q.conv}`], { who: String(by).slice(0, 40), by: 'user', runOf }); allowed = !!(g && g.ok); if (!allowed) { whyNot = (g && g.code) || 'error'; log(`${q.requestId}: the code was not given to the conversation (${whyNot}) — the two-step code is stored`); } }
+    const asker = askerNow(q);
+    if (t.allow === true && !asker.id) whyNot = notGiven(q, asker);
+    else if (t.allow === true && typeof totp.grant === 'function') {
+      try { const g = totp.grant(name, [`session:${asker.id}`], { who: String(by).slice(0, 40), by: 'user', runOf }); allowed = !!(g && g.ok); if (!allowed) { whyNot = (g && g.code) || 'error'; log(`${q.requestId}: the code was not given to the conversation (${whyNot}) — the two-step code is stored`); } }
       catch (e) { whyNot = (e && e.code) || 'error'; log(`${q.requestId}: the code was not given to the conversation (${whyNot}) — the two-step code is stored`); }
     }
     try { vault.contentsChanged && vault.contentsChanged('paste'); } catch { }   // every open Vault window re-reads (its two-step codes)
@@ -692,7 +736,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     return { ok: true, entry: e };
   }
   // ── THE WORDS OF AN ENTRY (lane vault-entry-description) ──
-  const wopen = new Map();   // proposalId → { proposalId, todoId, conv, scope, sessionKey, who, entry, ref, from, to }
+  const wopen = new Map();   // proposalId → { proposalId, todoId, conv, at, scope, sessionKey, who, entry, ref, from, to }
   /** An entry's words NOW — its row's name and description (src/vault-inventory.js secretRowOf) — or null: no such entry, or
    *  a kind with no words of its own (the registry's `words` surface is NONE). */
   function wordsNow(entry) {
@@ -707,22 +751,22 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     const a = it && it.action;
     if (!a || a.type !== P.WORDS_TYPE || !P.PROPOSAL_ID_RE.test(String(a.askId || ''))) return null;
     const pw = P.proposalOfItem(it);
-    return { proposalId: a.askId, todoId: it.id, conv: String(a.conv || ''), scope: String(a.scope || a.conv || ''), sessionKey: it.sessionKey || null, who: String(it.sessionName || 'a conversation'), entry: String(a.entry || ''), ref: String(a.ref || ''), from: pw.from, to: pw.to };
+    return { proposalId: a.askId, todoId: it.id, conv: String(a.conv || ''), at: Number(it.createdAt) || 0, scope: String(a.scope || a.conv || ''), sessionKey: it.sessionKey || null, who: String(it.sessionName || 'a conversation'), entry: String(a.entry || ''), ref: String(a.ref || ''), from: pw.from, to: pw.to };
   };
   const wforget = (w) => { wopen.delete(w.proposalId); settled.add(w.proposalId); while (settled.size > SETTLED_MAX) settled.delete(settled.values().next().value); };
   function wtell(w, o) {
     if (!deliver || typeof deliver.stashFor !== 'function' || !w.conv) { log(`${w.who}: the receipt for ${w.proposalId} has no road (no delivery stash)`); return false; }
     // 主开发 r5319 (3): the paste's tell, mirrored — a receipt «queued in memory only» or not queued is said on the person's own record
     try {
-      const st = deliver.stashFor(w.conv, { source: 'agent', kind: 'notification', fromName: FROM_NAME, ref: w.proposalId, text: P.wordsReceiptText({ ...o, proposalId: w.proposalId, ref: w.ref }) });
-      if (st && st.stored === false) { log(`${w.who}: the receipt for ${w.proposalId} is queued in memory only — ${st.why}`); owedReceipts.set(w.proposalId, { conv: w.conv, todoId: w.todoId, who: w.who }); watchReceipts(); markReceipt(w.todoId, w.who, w.proposalId, 'not-on-disk'); }
+      const to = toldAs(w), st = deliver.stashFor(to.conv, { source: 'agent', kind: 'notification', fromName: FROM_NAME, ref: w.proposalId, text: P.wordsReceiptText({ ...o, proposalId: w.proposalId, ref: w.ref }), ...to.stands });
+      if (st && st.stored === false) { log(`${w.who}: the receipt for ${w.proposalId} is queued in memory only — ${st.why}`); owedReceipts.set(w.proposalId, { conv: w.conv, at: w.at, todoId: w.todoId, who: w.who }); watchReceipts(); markReceipt(w.todoId, w.who, w.proposalId, 'not-on-disk'); }
       return true;
     } catch (e) { log(`${w.who}: the receipt for ${w.proposalId} could not be queued: ${e.message}`); markReceipt(w.todoId, w.who, w.proposalId, 'not-queued'); return false; }
   }
   /** Close a proposal's item by THIS door, forget it, tell the agent. outcome: applied | refused | withdrawn | gone. */
   function wsettle(w, outcome, { why = 'denied', to = null, now: nowWords = null } = {}) {
     wforget(w);
-    if (outcome === 'refused') quiet.set(`${w.conv}\nwords:${w.entry}`, now() + P.QUIET_MS);   // r3: the owner's own edit is its own outcome (`edited`) — no quiet
+    if (outcome === 'refused') hush(w.proposalId, w, `words:${w.entry}`);   // r3: the owner's own edit is its own outcome (`edited`) — no quiet
     if (userTodos && w.todoId) {
       try { const it = userTodos.get?.(w.todoId); if (it && it.status === 'open') { settling.add(w.todoId); try { const by = outcome === 'applied' ? 'allowed' : outcome === 'withdrawn' ? 'vault_locked' : outcome === 'gone' || outcome === 'edited' || why === 'gone' ? 'ask-over' : 'denied'; if (w.fact && typeof userTodos.resolveAnswered === 'function') userTodos.resolveAnswered([w.todoId], by, w.fact); else userTodos.setStatus(w.todoId, 'done', by); } finally { settling.delete(w.todoId); } } } catch (e) { log(`${w.who}: the item of ${w.proposalId} could not be closed: ${e.message}`); }
     }
@@ -759,11 +803,12 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (!userTodos) return named('unfiled');
     index();
     const conv = String(caller.conversationId);
-    for (const w of wopen.values()) if (w.conv === conv && w.entry === entry) return { ok: true, already: 'open', proposalId: w.proposalId };
+    const mine = itsOwn(conv, [...wopen.values()]), same = mine.find((w) => w.entry === entry);
+    if (same) return { ok: true, already: 'open', proposalId: same.proposalId };
     for (const w of wopen.values()) if (w.entry === entry) return { ...named('words_pending'), words: P.pendingWords(w.who) };   // r2 (MINOR b): ONE open proposal per entry
-    const qu = quiet.get(`${conv}\nwords:${entry}`);
-    if (qu && qu > now()) return named('request_quiet', { until: new Date(qu).toISOString() });
-    if ([...wopen.values()].filter((w) => w.conv === conv).length >= P.LIMITS.openPerConversation || wopen.size >= P.LIMITS.openHubWide) return named('too_many_requests');
+    const qu = quietNow(conv, `words:${entry}`);
+    if (qu) return named('request_quiet', { until: new Date(qu).toISOString() });
+    if (mine.length >= P.LIMITS.openPerConversation || wopen.size >= P.LIMITS.openHubWide) return named('too_many_requests');
     const proposalId = `ew-${crypto.randomBytes(6).toString('hex')}`;
     const who = String(VB.actorName(caller.name, 'a conversation')).slice(0, 80);
     const card = P.wordsCardOf({ who, ref: String(ref || ''), from, to });
@@ -777,7 +822,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
       });
     } catch (e) { log(`${caller.conversationId || caller.sessionKey || 'a conversation'}: the words proposal could not be filed in For you: ${e.message}`); return named('unfiled'); }
     if (!it || !it.id) return named('unfiled');
-    wopen.set(proposalId, { proposalId, todoId: it.id, conv, scope, sessionKey: caller.sessionKey || null, who, entry: String(entry), ref: String(ref || ''), from, to });
+    wopen.set(proposalId, { proposalId, todoId: it.id, conv, at: Number(it.createdAt) || now(), scope, sessionKey: caller.sessionKey || null, who, entry: String(entry), ref: String(ref || ''), from, to });
     audit('vault-words-proposed', { by: { kind: 'agent', key: caller.sessionKey || null, name: caller.name || null }, conv: scope, entry: String(entry), proposalId });   // ids — the words ride the item and the writer's own line
     return { ok: true, proposalId, todoId: it.id, to };
   }
@@ -822,8 +867,8 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   /** The open proposals (the Vault window's pending marker — ids and entries; the words are the items'). */
   function proposalsOpen() { index(); return [...wopen.values()].map((w) => ({ proposalId: w.proposalId, entry: w.entry, todoId: w.todoId })); }
 
-  /** The open requests of ONE conversation (`vibespace-vault uses` — words, places, times; never a value). */
-  function openFor(conv) { index(); return [...open.values()].filter((q) => q.conv === String(conv || '') || q.scope === String(conv || '')).map((q) => ({ requestId: q.requestId, words: q.words, purpose: q.purpose, place: q.target ? (q.target.kind === 'field' ? P.intoOf(q.target) : q.target.kind === P.LOGIN_KIND ? `a website login on ${q.target.origin}` : q.target.kind === P.DECRYPT_KIND ? `the decrypt of ${q.target.ref}` : `a new ${q.target.entryKind} entry «${q.target.label}»`) : null })); }   // decrypt: B-0830 U3b r6252 (3)
+  /** The open requests of ONE conversation (`vibespace-vault uses` — words, places, times; never a value). `conv` (row B-0b2c): its own alone, whatever its window showed before */
+  function openFor(scope, conv = null) { index(); const all = [...open.values()], by = String(scope || ''), me = conv ? String(conv) : null, own = new Set(me ? itsOwn(me, all, by) : []); return all.filter((q) => own.has(q) || (!me && (q.conv === by || q.scope === by))).map((q) => ({ requestId: q.requestId, words: q.words, purpose: q.purpose, place: q.target ? (q.target.kind === 'field' ? P.intoOf(q.target) : q.target.kind === P.LOGIN_KIND ? `a website login on ${q.target.origin}` : q.target.kind === P.DECRYPT_KIND ? `the decrypt of ${q.target.ref}` : `a new ${q.target.entryKind} entry «${q.target.label}»`) : null })); }   // decrypt: B-0830 U3b r6252 (3)
 
   return { request, answer, decryptedElsewhere, addEntry, dropEntry, dropAgentEntry, addFile, replaceFile, dropFile, openFor, statusOf, words: (code) => MORE_WORDS[code] || P.WORDS[code] || code, propose, answerWords, ownerWords, proposalsOpen, setLoginChannel };
 }
