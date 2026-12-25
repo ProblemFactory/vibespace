@@ -1543,6 +1543,9 @@ console.log('\n⑳ r5: the floor notice latches on DELIVERY · the conversation 
   const BB = require('../src/server/browser-bindings.js');
   const conv = 'c0ffee11-2222-4333-8444-555566667777';
   const meta = { webuiSessionId: 'sess-21-5000', claudeSessionId: conv, browserKey: KEY };
+  // The join's older scene left two records that name KEY and KEY2 for ITS conversation. The start's records judge a new binding, off the loop:
+  // when their child answered before this leg's end, both bindings made below were taken back, as the rule wants, and the leg read an empty one.
+  for (const old of ['cw-7-1000.json', 'cw-9-3000.json']) fs.rmSync(path.join(DATA, 'session-meta', old), { force: true });
   const metaFile = path.join(DATA, 'session-meta', 'cw-21-5000.json');
   fs.writeFileSync(metaFile, JSON.stringify(meta));
   const e = mk();
