@@ -134,7 +134,7 @@ const table = (map) => {
  *  row) and `lineRoad` (are older pages answered by file line: a cut's own condition).
  *  facts → { hold, live, flagged, unsaid, label, lines, paired, oldPage, wordlessAt, rewind, afloat, away, tail, parsed }
  *  `wordlessAt`: since when a page that cannot read about a floor holds it (src/server/history-floor.js) | null. TOLD BESIDE THE CAUSES, never among them: no
- *  page says that word before unit 12, so as a cause it would hold every conversation and `clear` would say nothing.
+ *  page of a release before unit 12 says that word, so as a cause it would hold every conversation such a page opened, and `clear` would say nothing there.
  *  Past `maxMs` the walk stops: the conversations it did not finish, its helpers' records with it, are `left`. One whose history is being rebuilt (its list is not whole
  *  yet), or whose manager or list was replaced while the loop had its turn, is `moved` (its figures are not counted). A list that grew
  *  meanwhile grew at its newest end, behind the walk. */

@@ -18,7 +18,8 @@
  */
 const HISTORY_AT = 'history-at';
 /** THE SECOND WORD (E8 cut (ii), unit 11; 主开发 r16307): the page reads that the hub's list may begin at a FLOOR, a card past the conversation's first
- *  (src/server/history-floor.js). Said by no page before unit 12: until then every conversation a page opens is marked as held by one that does not */
+ *  (src/server/history-floor.js). Said by every page since unit 12 (src/lib/ws.js ATTACH_CAPS; what a page that says it has to have: scripts/test-chat-floor-word.mjs). A page of a release before does not say
+ *  it, and the conversation it opens is marked. A hole in what this word promises, found once it shipped, is cured by a NEW word, never under this one */
 const HISTORY_FLOOR = 'history-floor';
 const UUID_SHAPE = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;   // transcript-folds.js's own shape
 const isPlaceholder = (u) => /-0{11,}1?$/.test(String(u || ''));   // the stdout placeholder (message-manager.js keyOf excludes it too)
