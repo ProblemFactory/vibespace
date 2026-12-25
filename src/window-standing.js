@@ -185,9 +185,9 @@ const SENTENCE = Object.freeze({
 const OUT_WHY = Object.freeze({ vault_locked: 'locked', too_many: 'full', store_owed: 'unread', store_unreadable: 'unread', grants_unread: 'unread', vault_use_marks_unread: 'unread' });
 /** …as a record holds it → a list, or null */
 const fullBack = (f) => (f && typeof f.kind === 'string' && f.kind ? { kind: f.kind.slice(0, 40), name: typeof f.name === 'string' ? f.name.slice(0, 200) : '' } : null);
-/** …and what is known of such a one: `spoken`: somebody has spoken to it · `saved`: how it runs and who pays for it is saved with it (src/server/window-standing.js owedGoes), and which mode, effort and account VibeSpace wrote there:
+/** …and what is known of such a one: `gives`: a branch of another one that waited, whose saved settings it takes · `spoken`: somebody has spoken to it · `saved`: how it runs and who pays for it is saved with it (src/server/window-standing.js owedGoes), and which mode, effort and account VibeSpace wrote there:
  *  the note its window compares with at a Restart, once it has taken it (resume-continuity savedPicksOf) */
-const owedMarks = (o) => { const saved = savedPicksOf(o && o.saved); return { ...(o && o.spoken === true ? { spoken: true } : {}), ...(saved ? { saved } : {}) }; };
+const owedMarks = (o) => { const saved = savedPicksOf(o && o.saved); return { ...(o && idOk(o.gives) ? { gives: o.gives } : {}), ...(o && o.spoken === true ? { spoken: true } : {}), ...(saved ? { saved } : {}) }; };
 const outOwedBack = (raw) => { const l = (Array.isArray(raw) ? raw : []).filter((o) => o && idOk(o.id)).slice(-RAN_MAX).map((o) => ({ id: o.id, kind: o.kind === 'branch' ? 'branch' : 'clear', after: (Array.isArray(o.after) ? o.after : []).filter(ranOk).slice(-RAN_MAX - 1), why: ['locked', 'unread', 'full'].includes(o.why) ? o.why : 'list', ...(fullBack(o.full) ? { full: fullBack(o.full) } : {}), ...owedMarks(o) })); return l.length ? l : null; };
 const OUT_LOCKED = i18nKey('“{name}” cannot be opened yet. You left the conversation before it out of a stored secret, and VibeSpace can save that for this one only while the vault is unlocked. Unlock the vault (Unlock… at the top of the page), then open it again.');
 const OUT_UNREAD = i18nKey('“{name}” cannot be opened yet: VibeSpace cannot read right now what the conversation before it is left out of. Try again in a moment.');

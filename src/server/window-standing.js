@@ -231,11 +231,12 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   /** …and one that is owed and that its program leaves, or whose window ends, before the window took it: how the one before it is saved to run (`gives`: a stricter mode, what narrows its tools, a login of this computer's own that was picked) is
    *  saved with it, as its first word would have had it, then what it ran on here and what the window's start gives each of its conversations; once (`saved`), so that what a person changes there since stands; where the list takes nothing now, not before it has. Nothing else says who
    *  pays for it. (One that nobody spoke to has none, as ever, but for the first of a window that a Restart began, which has all that its own create stated. That one paid, the window is no longer before its first: the next one is as after a clear of it, and takes its saved settings along at the first word) */
+  const ranBefore = (o) => o.spoken || o.kind === 'branch';   // (a branch holds what was said in the one it was made of)
   const owedGoes = (id, s) => {
-    const n = W.nobodyOf(s), o = n && (s._outOwed || []).find((y) => y.id === n.named), x = o && !o.saved ? o.id : null; if (!x || !(n.first || o.spoken)) return;
+    const n = W.nobodyOf(s), o = n && (s._outOwed || []).find((y) => y.id === n.named), x = o && !o.saved ? o.id : null; if (!x || !(n.first || ranBefore(o))) return; const gives = o.gives || n.gives;
     const wrote = (config) => { const note = s._savedAtStart; marked(id, s, x, 'saved', W.owedMarks({ saved: { ...(note && note.id === x ? note : {}), ...config } }).saved); }; let took = {};   // (`note`: what owedLeft wrote for a first one)
     if (n.first) { ops.owedLeft(id, s, x, { all: true }); delete n.first; n.gives = x; }
-    else if (n.gives) took = ops.takesSaved(id, s, n.gives, { to: x, wrote });
+    else if (gives) took = ops.takesSaved(id, s, gives, { to: x, wrote });
     if (ops.savePicksLeft(id, s, x, { next: true }) && took) wrote(took);
   };
   /** THE VAULT WAS UNLOCKED: what waited for it is written now, in the act of the unlock, whichever window runs that conversation or none, and whichever its window went on with; and a window that was nobody for it alone is its next conversation's at once */
@@ -261,8 +262,8 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   const rings = (id, s) => { if (W.nobodyOf(s) && stands(id, s)) ring(id, s); };
   /** is a person's narrower word owed to `x` still: read, and nothing written (a wake that waits for it asks) */
   const owesYet = (x) => owes(x) || [...activeSessions.values()].some((s) => s && (s._outOwed || []).some((o) => o.id === x));
-  function adopt(id, s, x, kind, answered = false, from = null) {   // `from`: whose branch it is, by its head
-    const k = of(s), n = W.nobodyOf(s), { was, gives } = n, parent = kind === 'branch' ? from || was : null, { saved } = (s._outOwed || []).find((o) => o.id === x) || {};   // (`saved`: it was left once before, and what it was to take is saved with it since: these)
+  function adopt(id, s, x, kind, answered = false, { from = null, takes = null } = {}) {   // `from`: whose branch it is, by its head; `takes`: …and that it takes how that one runs
+    const k = of(s), n = W.nobodyOf(s), { was } = n, parent = kind === 'branch' ? from || was : null, { saved, gives = takes || n.gives } = (s._outOwed || []).find((o) => o.id === x) || {};   // (`saved`: it was left once before, and what it was to take is saved with it since: these)
     if (!leftOut(id, s, { id: x, kind, after: W.leftWith(n) })) return false;   // WHAT A PERSON LEFT THE ONE BEFORE OUT OF is written for this one BEFORE its id answers anywhere; where it cannot be written now the window stays nobody, and is asked again at its next call
     if (k.told && k.told !== x) untell(id, s);
     k.told = null; s._nobody = null;
@@ -321,11 +322,10 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     if (!n.left && n.was) letGo(id, s); else if (news) { n.left = true; keepMeta(id, s, { nobody: n, ...(s._picks ? { picks: s._picks, savedAtStart: s._savedAtStart || null } : {}) }); }   // (a Restart's first one, with nothing to let go, too: a start of the hub that finds this window ended has the record alone to say whose its start's words are)
     if (early) return { is: 'wait', why: 'no-answer' };
     const f = await factsOf(says.id, says, [n.was, ...(s._outOwed || []).map((o) => o.id)].filter(Boolean)); if ((no = ends())) return no;
-    // A BRANCH OF ONE THAT WAITS (row B-aa9c: begun here, and a person's narrower word is owed to it still): the window's next one as a branch of the one it held is, left out with it (W.leftWith), and what is saved with that one, spoken to, goes on with it
-    const from = (f.head && f.head.parent) || null, waits = from && from !== says.id && (s._outOwed || []).find((o) => o.id === from);
+    // A BRANCH OF ONE THAT WAITS (row B-aa9c: begun here, and a person's narrower word is owed to it still): the window's next one as a branch of the one it held is, left out with it (W.leftWith), and what is saved with that one goes on with it (`gives` on its own note, while it waits: the window's `gives` stays the one before them both, which the one that waits may still have to take from)
+    const from = (f.head && f.head.parent) || null, waits = from && from !== says.id && (s._outOwed || []).find((o) => o.id === from), takes = waits && ranBefore(waits) ? from : null;
     const held = heldBefore(id, says.id), due = held === false && ((s._outOwed || []).find((o) => o.id === says.id) || (n.first && says.first ? { kind: 'clear' } : null)), v = due ? { own: due.kind } : W.beganHere({ held, head: f.head, moment: says.at, was: waits ? from : n.was, born: f.born, heardAt: k.heardAt });
-    if (v.own && waits && waits.spoken && n.gives !== from) { n.gives = from; keepMeta(id, s, { nobody: n }); }
-    if (v.own) { const answered = !!(f.head && f.head.answered); if (adopt(id, s, says.id, v.own, answered, from)) return { is: 'own' }; if (answered) marked(id, s, says.id, 'spoken'); return { is: 'wait', why: 'left-out' }; }
+    if (v.own) { const answered = !!(f.head && f.head.answered); if (adopt(id, s, says.id, v.own, answered, { from, takes })) return { is: 'own' }; if (answered) marked(id, s, says.id, 'spoken'); if (takes) marked(id, s, says.id, 'gives', takes); return { is: 'wait', why: 'left-out' }; }
     if (v.not) { settle(id, s, v.not); return { is: 'nobody' }; }
     return { is: 'wait', why: v.wait, id: says.id, fresh: f.gone && held === false };   // `fresh`: the hub never held it and it has no file: what a start call may be told on
   }
@@ -434,7 +434,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
       const k = of(s); if (!k.witness) known(k, programs.get(id));
       const says = k.witness ? W.lockSays(await lockOf(k.witness.pid), k.witness) : null;
       if (!stands(id, s)) continue;
-      if (!W.nobodyOf(s)) { if (!says) { none++; continue; } k.version = says.version; k.cwd = says.cwd; if (says.id === W.heldIdOf(s)) { same++; k.heardAt = now(); if (s._nextWaits) waits.push(spokenTo(id, s).catch(() => { })); continue; } went.push([id, s, s.name]); enter(id, s, says.id); }
+      if (!W.nobodyOf(s)) { if (!says) { none++; continue; } k.version = says.version; k.cwd = says.cwd; if (says.id === W.heldIdOf(s)) { same++; k.heardAt = now(); if (s._nextWaits) waits.push(spokenTo(id, s).catch(() => { })); continue; } went.push([id, s, s.name]); enter(id, s, says.id); } else if (says && (s._outOwed || []).some((o) => o.id === says.id)) k.heardAt = now();   // (…the one that waits, too)
       waits.push(new Promise((r) => k.ends.push(r))); ring(id, s);
     }
     await Promise.all(waits);
