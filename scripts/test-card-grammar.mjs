@@ -588,6 +588,7 @@ if (B) {
       above: !cut || (docOrder(row, cut, approve) && !fold.textContent.includes(cut.textContent)), pointsIn: /whole command is in Technical details|完整命令见/.test(title), counts: title.includes(String(whole.length)),
     };
   };
+  const spelled = {};   // the read of the card's own words, for the red bundle below
   const storageRight = (f, n) => f.card && f.filed && f.above && (n + 7 <= 2000 ? f.shows && !f.says : !f.shows && f.says && !f.pointsIn && f.counts);
   for (const lang of ['en', 'zh']) for (const n of LENS) {
     const f = storageFacts(B[lang], n);
@@ -618,6 +619,15 @@ if (B) {
     const IW = fs.readFileSync(path.join(ROOT, 'src/lib/inbox-window.js'), 'utf8');
     ok(oneText(more, '.ut-api-cut').includes('2008') && !!more.querySelector('[data-fold="tech"]') && M.apiMoreHtml(bi, (x) => x).includes('ut-api-tech') && M.apiMoreHtml({ card: null }, (x) => x) === '' && IW.includes("const more = card || run ? '' : apiMoreHtml(it, t);") && IW.includes("if (more) { const box = mk('div', 'iw-api-more'); box.innerHTML = apiMoreHtml(it, t); apiTechInItem(box); c.detail.append(box); }"),
       'the For-you window\'s pane draws the item\'s fold and what it does not show, as the row does (its title sends the reader to that fold)', { cut: oneText(more, '.ut-api-cut') });
+    // the card's own two words in those lines are the page's: on the card, in the item's fold; the paths as they are, the item's kept lines in one spelling
+    const paths = { headers: { 'x-rclone-cwd': '/work/in here', 'x-rclone-lands': '/srv/lands at/a' } }, untold = { headers: { 'x-rclone-cwd': '/work/here', 'x-rclone-lands': 'a place that could not be told when it was asked' } };
+    const SAID = { en: ['in /work/in here', 'lands at /srv/lands at/a', 'lands at a place that could not be told when it was asked'], zh: ['在 /work/in here 里运行', '保存到 /srv/lands at/a', '保存到哪里，请求时无法确定'] };
+    const drawnIn = (lang, o, MM = B[lang]) => { const r = call('copy VS:a ./in', o), item = itemOf(MM, r), card = MM.renderApiCard(r, null, { app }).querySelectorAll('.chan-api-url').map((x) => x.textContent); return { card, fold: oneText(fyRow(MM, item), '[data-fold="tech"]'), kept: item.card.tech }; };
+    for (const lang of ['en', 'zh']) {
+      const f = drawnIn(lang, paths), u = drawnIn(lang, untold), [cwd, to, no] = SAID[lang];
+      ok(f.card.join('|') === `rclone copy VS:a ./in|${cwd}|${to}` && f.fold.includes(`rclone copy VS:a ./in\n${cwd}\n${to}`) && f.kept.join('|') === `rclone copy VS:a ./in|${SAID.en[0]}|${SAID.en[1]}` && u.card[2] === no && u.fold.endsWith(no), `(${lang}) the folder a command runs in and the place it lands are said in the page's language, on the card and in the item's fold; the paths stand as they are; the item keeps its lines in one spelling`, { f, u });
+    }
+    spelled.f = drawnIn; spelled.want = SAID.zh[0];
     const q = '"\\'.repeat(3000), wide = itemOf(M, call(`copy ${q}`, { headers: { 'x-rclone-cwd': `/${q}`, 'x-rclone-lands': `/${q}` } }));
     ok(!!wide && wide.status === 'open' && wide.card.tech.length === 3 && wide.card.cut.length === 3 && JSON.stringify(wide.card).length < 24000, 'three lines of quotes and backslashes, each past the bound, still file their item (inside the store\'s 24 000 characters)', wide && JSON.stringify(wide.card).length);
   }
@@ -659,11 +669,13 @@ if (B) {
   let R1 = null, R2 = null, rErr = null;
   try {
     R1 = await cardBundle('b60d4-early', { 'src/channel-api-card.js': [RC, `${RC}.slice(0, 2000)`], 'src/foryou-actions.js': [JR, "rest = '';"] });
-    R2 = await cardBundle('b60d4-silent', { 'src/channel-api-card.js': ['cutTitle(titleOf(p), cut[0].n) : titleOf(p);', 'titleOf(p) : titleOf(p);'], 'src/lib/user-todos-row.js': ['${apiCutHtml(apiCardOf(i), t)}', ''], 'src/foryou-actions.js': ['stripCut: whole.length > RUN_STRIP_SEG', 'stripCut: false'] });
+    R2 = await cardBundle('b60d4-silent', { 'src/lib/channel-api-card-view.js': ['C.techSaid(m.tech, t)', 'm.tech'], 'src/channel-api-card.js': ['cutTitle(titleOf(p), cut[0].n) : titleOf(p);', 'titleOf(p) : titleOf(p);'], 'src/lib/user-todos-row.js': ['${apiCutHtml(apiCardOf(i), t)}', ''], 'src/foryou-actions.js': ['stripCut: whole.length > RUN_STRIP_SEG', 'stripCut: false'] });
   } catch (e) { rErr = e; }
   const early = R1 ? { s: storageFacts(R1.en, 2001), j: jobFacts(R1.en, 2001) } : null, silent = R2 ? { s: storageFacts(R2.en, 2001), j: jobFacts(R2.en, 401) } : null;
   ok(!!early && !early.s.card && !early.s.says && early.s.pointsIn && !early.j.says && !early.j.full, 'RED (a bundle whose lines end at 2 000): the storage\'s card has no last word and its item says nothing of it; the job\'s card neither', early || String(rErr));
   ok(!!silent && silent.s.card && !silent.s.says && silent.s.pointsIn && !silent.j.strip && storageRight(storageFacts(R2.en, 401), 401), 'RED (a bundle that cuts and does not say so): the item\'s title sends the reader into the item for the whole; the strip says nothing (its short command stays right)', silent || String(rErr));
+  const asKept = R2 && spelled.f ? spelled.f('zh', { headers: { 'x-rclone-cwd': '/work/in here' } }, R2.zh).card : null;
+  ok(!!asKept && asKept[1] === 'in /work/in here' && asKept[1] !== spelled.want, 'RED (the same bundle draws the lines as they are kept): the folder stands in English on a Chinese page', asKept || String(rErr));
 }
 // ── ⑤c row B-46db: A TEXT WHOSE START ALONE STANDS ON THE CARD SAYS SO BY NUMBER and names the fold that holds the whole, READ WHEN THE FOLD IS
 // OPENED: a vendor call's body, a form's text field; bytes that are no text are said; what a person has open stays open when the card is drawn anew. WHAT CAN BE APPROVED IN FOR YOU CAN BE READ THERE: the item's own fold, opened, draws what the
@@ -767,7 +779,7 @@ console.log('⑤c row B-46db: a long body says how much of it stands on the card
       const W = SAY[lang], M = B[lang], x = await itemFacts(M, long);
       ok(x.quiet && x.above && x.drawn.lines[0].startsWith('POST https://open.feishu.cn/') && x.drawn.text.includes('content-type: application/json') && x.drawn.text.includes(WHOLE.slice(0, 4096)) && x.drawn.text.includes(W.body(BYTES, 4096)) && x.drawn.whole.label === W.bodyFold && x.whole.text === LAID && x.asked.join() === `${LIST},${LIST}/proposals/api-long-body/body` && x.more === 0 && !x.v.length,
         `(${lang}) the item of a call with a long body: its fold, above Approve, reads nothing until it is opened; opened it draws the address, the headers, the body's start and the fold with the whole of it, and brings no press`, { quiet: x.quiet, above: x.above, asked: x.asked, whole: x.whole && x.whole.text.slice(-30), v: x.v });
-      const c = await itemFacts(M, stor), folder = `in /work/${'d'.repeat(2500)}/end`;
+      const c = await itemFacts(M, stor), at = `/work/${'d'.repeat(2500)}/end`, folder = lang === 'zh' ? `在 ${at} 里运行` : `in ${at}`;
       ok(!c.before.includes('the-last-word') && c.cuts.length === 2 && c.cuts[0].includes(String(cmd.length + 7)) && c.cuts[1] === W.line(folder.length) && c.drawn.lines.join('|') === `rclone ${cmd}|${folder}`, `(${lang}) a storage's command and its folder, past what an item carries: said by number above, and whole in the fold when it is opened`, { cuts: c.cuts, lines: c.drawn.lines.map((l) => l.length) });
     }
     const M = B.en, W = SAY.en, form = await itemFacts(M, formRec);

@@ -512,7 +512,7 @@ console.log('⑪ a storage\'s long command on a phone: its For-you item says wha
     return { lines: u.map((x) => x.textContent), apart: u.every((x, i) => !i || R(x).top >= R(u[i - 1]).bottom - 0.5), scrolls: l.clientHeight > 0 && l.scrollHeight > l.clientHeight + 1, lastSeen, card: Math.round(R(c).height), line: Math.round(R(l).height), screen: innerHeight, off: (${OFF})(c) }; })()`);
   const right = (r) => !!r && r.apart && r.scrolls && r.lastSeen && r.card <= r.screen;
   const card = await until(read, 30000);
-  ok(gateOf(card) && card.lines.length === 3 && card.lines[0] === whole && card.lines[1] === `in ${ROOT}` && card.lines[2] === 'lands at /srv/reports-archive', '390 px: the card in the chat holds the command\'s every character, the folder it runs in and where it lands', card);
+  ok(gateOf(card) && card.lines.length === 3 && card.lines[0] === whole && card.lines[1] === `在 ${ROOT} 里运行` && card.lines[2] === '保存到 /srv/reports-archive', '390 px: the card in the chat holds the command\'s every character, the folder it runs in and where it lands, both said in the page\'s language', card);
   ok(right(card) && !card.off.length, `390 px: each of the three is a box of its own; the command scrolls inside its box (${card && card.line} px) to its last word; the card (${card && card.card} px) is no taller than the screen (${card && card.screen} px), nothing of it off-screen`, card);
   ok(verdictOf(await p.shot('api-card-longest-phone-zh.png')), 'api-card-longest-phone-zh.png');
   await p.evaljs(`(() => { const s = document.createElement('style'); s.textContent = '.chan-api-card .chan-api-tech .chan-api-url { display: inline !important; }'; document.head.append(s); return 1; })()`);

@@ -137,7 +137,7 @@ function viewOf(m, { t = fill, lang = 'en', now = Date.now(), time = (ms) => new
     key: m.key, sig: `${m.sig}|${lang}`,
     heading: T(WORDS.heading, { agent: m.who, n: m.lines.length, account: m.credLabel }),
     chips: CLASSES.filter((c) => m.counts[c]).map((c) => ({ cls: c, text: T(COUNT_WORDS[c][m.counts[c] === 1 ? 0 : 1], { n: m.counts[c] }), warn: asksAlone(c) })),
-    lines: m.lines.map((l) => ({ id: l.id, cls: l.cls, alone: l.alone, words: C.rowWords({ ...l.row, who: '' }, { t, lang }), under: l.under, size: l.bytes ? l.size : '', chip: l.alone ? T(WORDS.alone) : null, pictures: l.pics || [] })),
+    lines: m.lines.map((l) => ({ id: l.id, cls: l.cls, alone: l.alone, words: C.rowWords({ ...l.row, who: '' }, { t, lang }), under: l.under.map((x) => C.placeSaid(x, T)), size: l.bytes ? l.size : '', chip: l.alone ? T(WORDS.alone) : null, pictures: l.pics || [] })),
     bulk: m.cover.length ? { text: bulkWords(m, { t, lang }), items: m.cover, seen: m.seen } : null,
     deny: m.cover.length ? { text: T(WORDS.deny, { n: m.cover.length }), items: m.cover, seen: m.seen } : null,
     hours: m.hour.map((c) => ({ cls: c, text: T(WORDS.hour, { class: T(HOUR_WORDS[c]) }), items: pick(m.lines.filter((l) => l.cls === c && !l.alone).slice(0, PRESS_MAX)), seen: m.seen, until: now + HOUR_MS })),   // the end the hint says is the end the press asks

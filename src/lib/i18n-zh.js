@@ -19512,6 +19512,9 @@ export default {
   "This card was made by an earlier version and does not show the whole of what it would allow. It is drawn again once the vault is unlocked — nothing was written": "这张卡片由较早的版本生成，没有完整显示它会允许的内容。解锁保险库后会重新生成——没有写入任何内容",
   "Sensitive · rclone {command} · always asks": "敏感 · rclone {command} · 总是询问",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Sensitive · a move not plainly into the storage · always asks": "敏感 · 未明确移入该存储的移动 · 总是询问",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "in {path}": "在 {path} 里运行",   // row B-60d4 (lane bl-storage): a storage command's lines on its card
+  "lands at {path}": "保存到 {path}",   // row B-60d4 (lane bl-storage): a storage command's lines on its card
+  "lands at a place that could not be told when it was asked": "保存到哪里，请求时无法确定",   // row B-60d4 (lane bl-storage): a storage command's lines on its card
   "Ran · exit {exit}": "已执行 · 退出码 {exit}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Ran · ended: {why}": "已执行 · 已结束：{why}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Ran · ended at its time bound": "已执行 · 到达时间上限后结束",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card

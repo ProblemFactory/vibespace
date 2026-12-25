@@ -19511,6 +19511,9 @@ export default {
   "This card was made by an earlier version and does not show the whole of what it would allow. It is drawn again once the vault is unlocked — nothing was written": "このカードは以前のバージョンで作られたもので、許可される内容の全体を表示していません。保管庫のロックを解除すると作り直されます。何も書き込まれていません",
   "Sensitive · rclone {command} · always asks": "機密 · rclone {command} · 常に確認",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Sensitive · a move not plainly into the storage · always asks": "機密 · このストレージ内と明示されていない移動 · 常に確認",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "in {path}": "{path} で実行",   // row B-60d4 (lane bl-storage): a storage command's lines on its card
+  "lands at {path}": "保存先: {path}",   // row B-60d4 (lane bl-storage): a storage command's lines on its card
+  "lands at a place that could not be told when it was asked": "保存先は、依頼の時点では特定できませんでした",   // row B-60d4 (lane bl-storage): a storage command's lines on its card
   "Ran · exit {exit}": "実行済み · 終了コード {exit}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Ran · ended: {why}": "実行済み · 終了：{why}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Ran · ended at its time bound": "実行済み · 時間の上限で終了",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card

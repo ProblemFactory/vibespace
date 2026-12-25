@@ -48,6 +48,7 @@ import { fieldWhole } from '../inbox-origin.js'; // PURE: batch 47's cure — on
 import { isSecretAsk, secretBoxEl } from './vault-paste-box.js'; // lane vault-paste-request: an agent's request for a secret — its masked paste box (kept across repaints, like the reply box)
 import { pressVerdict as settingPressVerdict, isProposable, isSettingChange, holdIsLive, PROPOSABLE } from '../ask-setting.js'; // PURE (CJS, lane setting-doors pick 2): an ask that PROPOSES one change of one setting — THE verdict the card draws (the hub judges it again)
 import { apiTechInItem } from './channel-api-card-view.js'; // row B-46db: a raw-API item's fold draws the call's own card when it is opened
+import { techSaid } from '../channel-api-card.js'; // PURE (CJS): a storage command's lines, the card's own words in them in the page's language
 import { clockAt } from '../stash-summary.js'; // PURE: an instant in the viewer's zone (the product's one spelling — «22:00», «Sun 22:00»)
 
 /** "3min ago" / "2h ago" / a date — words by the caller's t(). */
@@ -407,12 +408,14 @@ const apiCardOf = (i) => (i && i.action && i.action.type === 'channel-api-propos
 const apiChipHtml = (c, t) => (c && c.chip && c.chip.key ? `<span class="ut-api-chip">${escHtml(t(c.chip.key, c.chip.params || {}))}</span> ` : '');
 const apiFoldName = (t) => t('Technical details');
 const apiTechHtml = (c, t, id) => (c && Array.isArray(c.tech) && c.tech.length
-  ? `<details class="ut-detail-exp ut-api-tech" data-fold="tech" data-api="${escHtml(String(id || ''))}"><summary>${escHtml(apiFoldName(t))}</summary><div class="ut-detail">${c.tech.map((l) => escHtml(String(l))).join('\n')}</div></details>` : '');
+  ? `<details class="ut-detail-exp ut-api-tech" data-fold="tech" data-api="${escHtml(String(id || ''))}"><summary>${escHtml(apiFoldName(t))}</summary><div class="ut-detail">${techSaid(c.tech, t).map((l) => escHtml(String(l))).join('\n')}</div></details>` : '');
 /** row B-60d4: WHAT THE ITEM DOES NOT CARRY IS SAID, by number, above Approve and outside the fold, with the way to the whole (the fold draws
- *  every character of it when it is opened, row B-46db: src/lib/channel-api-card-view.js apiTechInItem). `cut` = src/channel-api-card.js itemLines. */
+ *  every character of it when it is opened, row B-46db: src/lib/channel-api-card-view.js apiTechInItem). `cut` = src/channel-api-card.js itemLines.
+ *  A line's number is that of the line as it is DRAWN: the card's own words in it have another length in another language (techSaid). */
+const drawnLength = (c, x, t) => { const kept = Array.isArray(c.tech) ? c.tech[x.line] : null; return Number(x.n) + (typeof kept === 'string' ? String(techSaid(c.tech, t)[x.line]).length - kept.length : 0); };
 const apiCutHtml = (c, t) => (c && Array.isArray(c.cut) ? c.cut : []).filter((x) => x && Number(x.n) > 0).map((x) => `<div class="ut-run-cut ut-api-cut">${escHtml(x.line === 0
   ? t('The call is {n} characters long; this item shows its first {m} — the whole is under “{fold}”.', { n: Number(x.n), m: Number(x.m) || 0, fold: apiFoldName(t) })
-  : t('A line of the call is {n} characters long — the whole of it is under “{fold}”.', { n: Number(x.n), fold: apiFoldName(t) }))}</div>`).join('');
+  : t('A line of the call is {n} characters long — the whole of it is under “{fold}”.', { n: drawnLength(c, x, t), fold: apiFoldName(t) }))}</div>`).join('');
 const apiTechOf = (i, t) => apiTechHtml(apiCardOf(i), t, i && i.action && i.action.id);
 /** …the same two in the For-you window's pane (its title names the fold) → HTML, '' for any other item */
 export const apiMoreHtml = (i, t) => apiCutHtml(apiCardOf(i), t) + apiTechOf(i, t);

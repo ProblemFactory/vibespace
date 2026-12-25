@@ -116,7 +116,7 @@ function techEl(m, rec, { head = true, item = false } = {}) {
   const tech = el('details', 'chan-api-tech'); tech.dataset.fold = 'tech';
   tech.appendChild(el('summary', '', t('Technical details')));
   // r14146 R1 (B-1e09): a storage's direct command draws «rclone <command line>» and the folder it runs in — never a false address
-  if (Array.isArray(m.tech) && m.tech.length) for (const line of m.tech) tech.appendChild(el('code', 'chan-api-url', line));
+  if (Array.isArray(m.tech) && m.tech.length) for (const line of C.techSaid(m.tech, t)) tech.appendChild(el('code', 'chan-api-url', line));
   else tech.appendChild(el('code', 'chan-api-url', m.address));
   for (const h of m.headers) tech.appendChild(el('div', 'chat-status-dim chan-api-hdr', h));
   // lane outbox-window-scroll-filter: the Outbox row never carries an id, an HTTP status or a size — they are here

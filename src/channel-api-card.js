@@ -51,6 +51,16 @@ const techLine = (s) => HC.revealHidden(String(s)).replace(/[\t\n\ud800-\udfff]/
 const inQuery = (s, signs) => String(s).replace(signs, (c) => encodeURIComponent(c));
 const addressOf = (p, query) => techLine(`${p.method} https://${p.host}${p.path}${query ? `?${query}` : ''}`);
 const rcloneTech = (p) => [techLine(`rclone ${String((p && p.path) || '')}`), ...(rcloneCwd(p) ? [techLine(`in ${rcloneCwd(p)}`)] : []), ...(p && p.headers && typeof p.headers['x-rclone-lands'] === 'string' ? [techLine(`lands at ${p.headers['x-rclone-lands']}`)] : [])];   // B-b9e9: a download that asks says where it lands, links followed
+/** THE CARD's OWN TWO WORDS IN A COMMAND's LINES, in the page's language (`t`): made where a line is DRAWN, never where it is kept. The model and
+ *  the For-you item hold each line in one spelling (an item filed before reads the same; the number it says of a line's length is made for
+ *  the drawn line: src/lib/user-todos-row.js drawnLength); the command and the paths are never touched. `techSaid` = a command's lines, `placeSaid` = one of those under the command */
+const NOT_TOLD = 'a place that could not be told when it was asked';   // src/server/channel-download-place.js `where`, src/server/channel-api.js
+const placeSaid = (line, t) => {
+  const [, word, place] = /^(in|lands at) ([^]*)$/.exec(line) || [];
+  if (!word) return line;
+  return word === 'in' ? t('in {path}', { path: place }) : place === NOT_TOLD ? t('lands at a place that could not be told when it was asked') : t('lands at {path}', { path: place });
+};
+const techSaid = (lines, t) => (/^rclone /.test(String(lines[0])) ? lines.map((l, i) => (i ? placeSaid(String(l), t) : l)) : lines);
 /** row B-60d4: MAY A PRESS FOR MANY COVER THIS CALL? A storage's command: only where its line on the card of many shows the whole of it, the
  *  command in its words and the folder and the landing place under them (`underOf`). A longer one, or one with a line end or another control character in it, asks alone, on its own card */
 const LINE_WHOLE_MAX = W.RCLONE_LINE_SHOWN;
@@ -343,4 +353,4 @@ function sweepVerdicts(list, { now = Date.now(), live = () => null } = {}) {
   return out;
 }
 
-module.exports = { TTL_MS, bodyWords, NOTE_MAX, REASON_READ_MAX, SENSITIVE_CHIP, RCLONE_CHIP, RCLONE_ENDED, FATES, SWEEP_BY, REDIRECT_WHY_WORDS, fateOf, sizeText, outcomeOf, statusOf, answerOf, outcomeMore, titleOf, titleWords, rowModel, rowWords, cardModel, underOf, wholeOnLine, forYouOf, resolvedFactOf, receiptText, chainIds, sweepVerdicts };
+module.exports = { TTL_MS, bodyWords, NOTE_MAX, REASON_READ_MAX, SENSITIVE_CHIP, RCLONE_CHIP, RCLONE_ENDED, FATES, SWEEP_BY, REDIRECT_WHY_WORDS, fateOf, sizeText, outcomeOf, statusOf, answerOf, outcomeMore, titleOf, titleWords, rowModel, rowWords, cardModel, underOf, placeSaid, techSaid, wholeOnLine, forYouOf, resolvedFactOf, receiptText, chainIds, sweepVerdicts };
