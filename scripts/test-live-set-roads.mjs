@@ -393,9 +393,9 @@ try {
     ok(m5.waits === true, 'row B-89ee: a fork brought back before its first message still waits for its own id: what was picked for it, the account too, does not go to the conversation it comes from', m5);
     ok(m5R.beside && m5R.left === true && m5R.says === OWED5 && m5R.waits === false, 'RED: the mark written beside the pass makes that record again, and the new one owes for good; a fork that reads as its source\'s conversation', m5R);
     // the machine takes its time (its answer is held by the suite's own hand): the mark is written meanwhile; and a person who resumes that conversation meanwhile has the one window
-    const WC5 = require(path.join(REPO, 'src/ws-create.js')), flight0 = WC5.resumeInFlight, lateWindow = (sc) => { const s = { claudeSessionId: SRC5, backendSessionId: SRC5, _browserKey: 'bk-81', name: 'resumed meanwhile' }; sc.enter('sess-late', s); return s; };
+    const WC5 = require(path.join(REPO, 'src/ws-create.js')), flight0 = WC5.resumeInFlight, lateWindow = (sc, flag = false) => { const s = { claudeSessionId: SRC5, backendSessionId: SRC5, _browserKey: 'bk-81', name: 'resumed meanwhile' }; if (flag) OPS5.typedRun.begins(s); sc.enter('sess-late', s); return s; };
     // a Resume on its way: `on` = the machine it names; its end is the suite's to give, with a window or (`refused`) with none
-    const whoseWindow = (sc, how) => { if (how === 'open') return lateWindow(sc); let ends = false; how.end = () => { ends = true; }; WC5.resumeInFlight = (b, id, h = '') => b === 'claude' && id === SRC5 && !ends && h === how.on; };
+    const whoseWindow = (sc, how) => { if (how === 'open' || how === 'typed') return lateWindow(sc, how === 'typed'); let ends = false; how.end = () => { ends = true; }; WC5.resumeInFlight = (b, id, h = '') => b === 'claude' && id === SRC5 && !ends && h === how.on; };
     // `held`: the mark's last step begins while the machine is asked and is still held as it answers; the pass is watched for that long (0.4 s; a copy's, until its window is back)
     const askScene = async (BRm, tag, { ms = 5000, resumed = null, held = 0 } = {}) => {
       const answers = path.join(DIR, tag + '-answers'), rename0 = FD5.renameSyncedAsync; let asked = false, open = null, begun = false, beside = null, late = null; const gate = new Promise((r) => { open = r; });
@@ -408,6 +408,7 @@ try {
         if (held) { beside = await until5(() => onRun(sc, 'k81').length > 0, held); open(); }
         const ended = await within(pass.then(() => 'ended'), 20000); await sc.api.orphansSettled(); const on = onRun(sc, 'k81');
         const out = { asked, mid, ...(held ? { beside } : {}), ended, windows: on.length, left: fs.existsSync(file), says: on[0] ? picksIn(sc, on[0]) : null, road: sc.api.roadOf(sc.O.rec.id) };
+        if (resumed === 'typed') { const told = []; sc.api.onRoadClosed((ids) => told.push(...(ids || []))); for (let i = 0; i < 2; i++) await sc.api.consumeKeptOf(late, { type: 'result', subtype: 'success' }); out.then = sc.api.roadOf(sc.O.rec.id); out.told = told.length; }
         if (resumed && resumed.end) { const told = []; sc.api.onRoadClosed((ids) => told.push(...(ids || []))); if (!resumed.refused) lateWindow(sc); resumed.end(); out.then = sc.api.roadOf(sc.O.rec.id); out.told = told.filter((x) => x === sc.O.rec.id).length; }
         return out;
       } finally { open(); FD5.renameSyncedAsync = rename0; WC5.resumeInFlight = flight0; endRuns(sc); }
@@ -423,6 +424,8 @@ try {
     const LIVE5 = '    if (lives()) continue;\n', l5 = await askScene(BR, 'resumed-meanwhile', { resumed: 'open' }), l5R = await askScene(brCopy('live-asked-once', [[LIVE5, '']]), 'resumed-meanwhile-red', { resumed: 'open' });
     ok(l5.asked && l5.ended === 'ended' && l5.windows === 0 && l5.road === null, 'a conversation that a person resumed while its machine was asked gets no second window', l5);
     ok(l5R.windows === 1, 'RED (asked before the machine alone): two windows on one conversation', l5R);
+    const ANY5 = [[" && (onThatRun(meta, s) || !require('./conversation-ops.js').typedRun.unproven(s))", '']], l5T = await askScene(BR, 'typed-meanwhile', { resumed: 'typed' }), l5U = await askScene(brCopy('typed-as-any', ANY5), 'typed-meanwhile-red', { resumed: 'typed' });
+    ok(l5T.windows === 0 && l5T.road === 'machine' && l5T.then === null && l5T.told === 1 && l5U.windows === 0 && l5U.road === null, '…nor where a flag typed into the extra arguments began that window (row B-eccc), whose program may find no such conversation: its road stays open until a turn of it ended well, and closes then, once. RED (taken for any other): the pass closes it on a start that may find nothing', { l5T, l5U });
     const WAY5 = '    if (onItsWay()) continue;', g5 = await askScene(BR, 'resume-on-its-way', { resumed: { on: 'slow' } }), g5N = await askScene(BR, 'resume-names-none', { resumed: { on: '' } }), g5R = await askScene(brCopy('flight-not-asked', [[WAY5, '']]), 'resume-on-its-way-red', { resumed: { on: 'slow' } }), g5M = await askScene(brCopy('flight-of-that-machine', [["[meta.host, ''].some(", '[meta.host].some(']]), 'resume-names-none-red', { resumed: { on: '' } });
     ok([g5, g5N].every((x) => x.asked && x.ended === 'ended' && x.windows === 0 && x.left && x.road === 'machine'), '…nor one whose Resume is still on its way, its window not open yet, whether that Resume names the machine or not (that it is on its way is a stand-in\'s word here); its record stays, and its road while that Resume is on its way', { g5, g5N });
     // …and what the pass asks is the create's own fact: the hold a Resume takes there, by the key it is taken under, given back behind the line that puts its window into the live set
@@ -435,7 +438,7 @@ try {
     // ROW B-1137: A MACHINE THAT DOES NOT ANSWER KEEPS ITS CONVERSATIONS' ROADS OPEN, AND ONE OF THEM IS BROUGHT BACK HERE. Its new window stands in the live set now: the old one comes back no more in this process, and what it held (an app window) is judged from then on
     const cid5 = (n) => `c0ffee00-0000-4000-8000-${String(n).padStart(12, '0')}`, winOf = (id, more = {}) => ({ claudeSessionId: id, backendSessionId: id, name: 'brought back', backend: 'claude', ...more });
     const QUIET = [{ name: 'back', n: 101, host: 'down' }, { name: 'key', n: 102, host: 'down' }, { name: 'bare', n: 103, host: 'down', more: { browserKey: undefined } }, { name: 'fork', n: 104, host: 'down', cid: SRC5, more: { forkRequested: true, forkSourceId: SRC5 } },
-      { name: 'waits', n: 105, host: 'down' }, { name: 'run', n: 106, host: 'down', cid: '-', more: { claudeSessionId: null, backendSessionId: null } }, { name: 'other', n: 107, host: 'down' }];
+      { name: 'waits', n: 105, host: 'down' }, { name: 'run', n: 106, host: 'down', cid: '-', more: { claudeSessionId: null, backendSessionId: null } }, { name: 'other', n: 107, host: 'down' }, { name: 'typed', n: 108, host: 'down' }];
     const standScene = async (BRm, tag) => {
       const sc = roadsScene(tag, { BRm, orphans: QUIET }), told = []; await restoreOf(sc); await within(sc.api.whenRoadsKnown(), 3000); sc.api.onRoadClosed((ids) => told.push(...(ids || [])));
       // the app window that the old window of `back` holds, and the new one of that conversation asking for it
@@ -446,18 +449,23 @@ try {
         await withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions())); const before = nRoads(sc), app = [ask()];
         sc.enter('sess-1', winOf(cid5(101), { _browserKey: 'bk-101' })); app.push(ask()); sc.enter('sess-1b', winOf(cid5(101), { _browserKey: 'bk-101' }));
         sc.enter('sess-2', winOf(cid5(102), { _browserKey: 'bk-999' })); sc.enter('sess-3', winOf(cid5(103))); sc.enter('sess-4', winOf(SRC5, { _browserKey: 'bk-104' }));
-        sc.enter('sess-5', winOf(cid5(105), { _browserKey: 'bk-105', _forkRequested: true, _forkSourceId: cid5(105) })); const there = { keeperSid: 'k106', host: 'down', _browserKey: 'bk-106', name: 'on that run' }; sc.enter('sess-6', there);
-        const name = Object.fromEntries(Object.entries(sc.O).map(([k, o]) => [o.id, k])); return { before, after: nRoads(sc), told: told.map((id) => name[id] || id).join(), app };
+        sc.enter('sess-5', winOf(cid5(105), { _browserKey: 'bk-105', _forkRequested: true, _forkSourceId: cid5(105) })); const there = { keeperSid: 'k106', host: 'down', claudeSessionId: cid5(106), backendSessionId: cid5(106), _browserKey: 'bk-106', name: 'on that run' }; OPS5.typedRun.begins(there); sc.enter('sess-6', there);   // (on the very run nothing is left to say, a typed flag or not)
+        // (row B-eccc: one that a typed flag began, whose program may find no such conversation: until a turn of it ended well)
+        const flag = winOf(cid5(108), { _browserKey: 'bk-108' }); OPS5.typedRun.begins(flag); sc.enter('sess-7', flag); const typed = sc.api.roadOf(sc.O.typed.id); await sc.api.consumeKeptOf(flag, { type: 'result', subtype: 'success' });
+        const name = Object.fromEntries(Object.entries(sc.O).map(([k, o]) => [o.id, k])); return { before, after: nRoads(sc), told: told.map((id) => name[id] || id).join(), app, typed };
       } finally { e.shutdown(); }
     };
     const STILL = (r, open) => Object.entries(r.after).every(([k, v]) => v === (open.includes(k) ? 'machine' : null)), s5 = await standScene(BR, 'stands'), s5N = await standScene(brCopy('stands-unheard', NOWORD5), 'stands-red');
-    ok(Object.values(s5.before).every((v) => v === 'machine') && STILL(s5, ['key', 'fork', 'waits', 'other']) && s5.told === 'back,bare,run', 'row B-1137: a machine did not answer, and one of its conversations is brought back here: the old window\'s road closes as the new one enters the live set, its removers told once; so too where a window is on that very run', s5);
+    ok(Object.values(s5.before).every((v) => v === 'machine') && STILL(s5, ['key', 'fork', 'waits', 'other']) && s5.told === 'back,bare,run,typed', 'row B-1137: a machine did not answer, and one of its conversations is brought back here: the old window\'s road closes as the new one enters the live set, its removers told once; so too where a window is on that very run', s5);
     ok(s5.app.join() === 'window_leased,taken', '…and the app window its old window held is its own from then on', s5.app);
     ok(STILL(s5N, Object.keys(s5N.after)) && s5N.told === '' && s5N.app.join() === 'window_leased,window_leased', 'RED (its window not told): the road stays open as long as the hub runs, and the app window is refused to the very conversation that held it', s5N);
-    // (three rules taken out of one copy: each is read off a record that no other of them touches)
-    const s5L = await standScene(brCopy('stands-loose', [[' && (!key || s._browserKey === key)', ''], ['claudeSessionId: ownsItsId(m) ? m.claudeSessionId : null }', 'claudeSessionId: m.claudeSessionId }'], ['(ownsItsId(meta) && !liveForkPending(s) && (', '(ownsItsId(meta) && (']]), 'stands-loose-red');
+    // (four rules taken out of one copy: each is read off a record that no other of them touches)
+    const s5L = await standScene(brCopy('stands-loose', [[' && (!key || s._browserKey === key)', ''], ['claudeSessionId: ownsItsId(m) ? m.claudeSessionId : null }', 'claudeSessionId: m.claudeSessionId }'], ['(ownsItsId(meta) && !liveForkPending(s) && (', '(ownsItsId(meta) && ('], ...ANY5]), 'stands-loose-red');
     ok(s5L.after.key === null && s5L.after.other === 'machine', 'one whose new window has another browser key keeps its road: the next start may bring the old key back. RED (the key not asked): closed, and that key\'s browser is ended', s5L.after);
     ok(s5L.after.fork === null && s5L.after.waits === null, 'a fork that never had a message is not brought back by its source\'s window, nor its source by a window that is such a fork. RED (the ids alone compared): each closes the other\'s road', s5L.after);
+    const s5F = await standScene(brCopy('stands-typed-unsaid', [['if (typed) windowStands(session);', ''], ['(onThatRun(meta, s) || !require(', '(!require(']]), 'stands-found-red');
+    ok(s5.after.run === null && s5F.after.run === 'machine', '…and one on that very run has taken it at once, whoever typed what: nothing is left to say. RED (the run not asked): its road stays open', { its: s5.after.run, red: s5F.after.run });
+    ok(s5.typed === 'machine' && s5.after.typed === null && s5L.typed === null && s5F.after.typed === 'machine', 'a window that a flag typed into the extra arguments began takes that place with its first turn that ends well, for its program may find no such conversation. RED (as any other): the old window gives way to a start that finds nothing; or (that turn not told) its road stays open', { typed: s5.typed, after: s5.after.typed, asAny: s5L.typed, untold: s5F.after.typed });
     // …a window that came WHILE the machine was asked: its record is in the re-adoption's hands until that is done with it; and a pass that ended before it met the record
     const muteScene = async (BRm, tag) => {
       const answers = path.join(DIR, tag + '-answers'); let asked = false; const hostsM = { ...hostsStub, get: (id) => (id === 'mute' ? { id } : hostsStub.get(id)), sshArgs: (h) => { asked = asked || h.id === 'mute'; return hostsStub.sshArgs(h); }, sshEnv: () => ({ ...process.env, VS_SLOW_GATE: answers }) };

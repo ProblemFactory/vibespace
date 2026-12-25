@@ -751,8 +751,11 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       try { require('./boot-restore.js').keepExitedAfterError(session.sockName, session, id, afterError, byItself).then(settled, (e) => { console.warn(`[exit] ${id}: its record of how it ended was not kept — ${e && e.message}; its live record is left as it is`); }); }
       catch (e) { console.warn(`[exit] ${id}: its record of how it ended was not kept — ${e && e.message}; its live record is left as it is`); }
     }
-    // row B-eccc: …nobody's last run (`neverHad`), but where its program did not say that it knows no such conversation, no waiting message starts that one behind it either
-    if (neverHad && byItself && !saysNone) require('./boot-restore.js').keepEndOnOlderNow(`${session.backend || 'claude'}:${session.claudeSessionId || session.backendSessionId}`, afterError, byItself).then((kept) => { if (kept) broadcastActiveSessions(); }, (e) => console.warn(`[exit] ${id}: its end was not written on the record that stands of its conversation (${(e && e.code) || 'an error'})`));
+    // row B-eccc: …nobody's last run (`neverHad`), but where its program did not say that it knows no such conversation, no waiting message starts that one behind it either.
+    // One that ended with an error code of its own, almost nothing written and no screen drawn (a flag it does not know, typed beside that one), was left by nobody: that record stands as it was. (A code above 127 says a signal: an interrupt is a person leaving. So is «No, exit» at a
+    // program's first question, with whatever code: it hid the cursor, or took the keys, to ask. How long it ran is not asked: a quiet run that breaks later is no person leaving either)
+    const out = String(session.buffer || ''), stumbled = !!byItself && byItself.code > 0 && byItself.code < 128 && !afterError && out.length <= 2048 && !/\x1b\[\?(?:25l|1049h|2004h)/.test(out);
+    if (neverHad && byItself && !saysNone && !stumbled) require('./boot-restore.js').keepEndOnOlderNow(`${session.backend || 'claude'}:${session.claudeSessionId || session.backendSessionId}`, afterError, byItself).then((kept) => { if (kept) broadcastActiveSessions(); }, (e) => console.warn(`[exit] ${id}: its end was not written on the record that stands of its conversation (${(e && e.code) || 'an error'})`));
     // B-f698: an UNEXPECTED exit while working is resumed ONCE by itself (no continue, no bill) + one For-you item;
     // a second one only notifies. The rule is PURE (exit-facts unexpectedExitVerdict) over the facts the line printed.
     if (!mayRunMark) try { require('./unexpected-exit').onExit(session, id, facts, { midTurn }); } catch (e) { console.warn(`[unexpected-exit] ${id}: not judged — ${e.message}`); }

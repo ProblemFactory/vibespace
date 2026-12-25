@@ -291,8 +291,8 @@ function pgrepHeld(text, names, own = new Set()) {
 /** 主开发 r10987: a start whose program is NOT FOUND (ENOENT — runChild's answer and the starter's read alike); used by ownedP's re-probe road */
 const programMissing = (r) => !!r && r.code === 'ENOENT';
 /** B-882d: the live instance's keeper of an exit after the vendor's error (set by create(); the teardown reaches it here) */
-let liveWindowStands = null;   // row B-1137
 let liveKeepExitedAfterError = null;
+let liveWindowStands = null;   // row B-1137
 let liveMarkAfterErrorStart = null;
 let bootMetaReadsOnLoop = 0;   // r10118: records the last restore read on the loop (none in hand) — said in its line   // r7701 (2): the live instance's start mark (the wake road reaches it here)
 let liveFollowHolder = null, liveKeptRecordOf = null, liveKeptUnreadOf = null, liveKeptPlaceOf = null, liveMayRunYet = null, liveMayRunAt = null, liveAwaitedSince = null;   // B-4373 slice 1a (r10995 (b)): the live instance's kept-record follow (the move's judge reaches it here)
@@ -1572,7 +1572,11 @@ async function keepEnded(sockFile, meta, endedBy, endFacts = null) { return keep
 async function keepEndedNow(sockFile, meta, endedBy, endFacts = null) {
   const id = resumeIdOf(meta);
   if (!sockFile || !id) return null;
-  return landKept(sockFile, endedRecordOf(meta, endedBy, endFacts), id, `[end] ${sockFile}: its ended record`);
+  // row B-eccc: an end written on a record that stands already (a window's close of a run that a typed flag began: conversation-ops beforeOf) is that record's in memory before anything is awaited, as keepEndOnOlder's is: a delivery that asks meanwhile, or after a write that failed, starts nothing
+  const kept = endedRecordOf(meta, endedBy, endFacts), e = keptStopped.get(keptKey(sockFile, meta, id)), stood = !!e && e.sockFile === sockFile; if (stood) e.meta = kept;
+  const landed = await landKept(sockFile, kept, id, `[end] ${sockFile}: its ended record`);
+  if (!landed && stood) console.warn(`[end] ${sockFile}: that end stands in memory all the same, until this hub ends`);
+  return landed;
 }
 /** THE ONE LANDING of a record kept at an END — a person's Terminate or an agent's admitted end (keepEnded), and the may-run end
  *  (keepMayRun, B-0bd4 U2). `said` names the record in its journal line. → the record, or null */
@@ -1752,7 +1756,7 @@ async function stoppedSessions() {
  *  sockFile | null */
 async function consumeKeptOf(session, rec = null) {
   if (!turnRan(rec, session)) return null;
-  const { typedRun } = require('./conversation-ops.js'), typed = typedRun.is(session); typedRun.found(session);   // row B-eccc: a flag typed into the extra arguments began it, and its program has that conversation
+  const { typedRun } = require('./conversation-ops.js'), typed = typedRun.is(session); typedRun.found(session); if (typed) windowStands(session);   // row B-eccc: a flag typed into the extra arguments began it, and its program has that conversation: it stands in the old window's place from here on
   if (typed && pairedSession(session)) await dropMayRunOf(session.backend, addressableId(session));   // …so the mark that another program may still run goes, as at the look of a pressed Resume
   if (pairedSession(session)) return null;   // a kept copy is THIS machine's socket; the address names no machine
   const id = session ? addressableId(session) : null;
@@ -2282,7 +2286,7 @@ const restoreFenceOf = (rb0, cu) => (rb0 && rb0.fence && !(cu && cu.skipped) && 
 // out, unknown, a dial machine's, past the re-adoption's cap, hosts.json held) keeps ONLY its own conversations open: the next start
 // asks again. So does a Resume that was on its way as that pass met its record, and was refused (row B-89ee). …UNTIL ONE OF THEM IS BROUGHT BACK HERE (row B-1137): a window on that conversation, or on that very run, is live, so its
 // old window comes back no more in this process (the re-adoption, too, closes on that fact and asks no machine): its road closes as the new one enters the live set (`windowStands`), once the re-adoption is done with its record. Not where the old window has a browser key that
-// the new one does not carry: that word does not end that key's browser (the re-adoption itself does not ask the key: where it finds the conversation live, in this start or the next, it closes the road whichever it is). Not known (the restore did not reach its last batch, the orphan records not listed): every
+// the new one does not carry: that word does not end that key's browser (the re-adoption itself does not ask the key: where it finds the conversation live, in this start or the next, it closes the road whichever it is; a Resume on its way as that pass met its record closed it whichever key, too, until this row: its window is asked for the key now, like any other). Not known (the restore did not reach its last batch, the orphan records not listed): every
 // road open — the removers remove nothing.
 const roads = { done: false, listed: false, bound: null, late: new Map(), orphans: new Map(), convs: new Map(), orphanSock: new Map(), closed: new Set(), hear: [], listing: null, unlisted: null, notKnown: null, readoptRead: false,
   whose: new Map(), left: new Set() };   // whose: of which conversation and run its record is (what `windowOn` asks, row B-1137); left: those of a paired machine that the re-adoption is done with and left open; late / orphans: conversation id → its browser key (or null); convs: → the id its agent gave it, as its record names it, the machine it ran on ('' = here), and when a start of this hub laid that record by, its window gone (0 = it does not say); closed: whose road was closed while that read was still out; listed: every record was read, also after the bound of that read (`bound` = its words, once it passed)
@@ -2304,13 +2308,15 @@ function awaitedSince(cid) { const at = roadsRead() ? [...roads.convs.values()].
 /** fn(ids): roads closed — `ids` the conversations, null = the restore's own (every road but the open ones) */
 function onRoadClosed(fn) { if (typeof fn === 'function') roads.hear.push(fn); }
 const tellClosed = (ids) => { for (const fn of roads.hear) { try { fn(ids); } catch (e) { console.warn(`[boot-restore] a remover waiting on a road failed: ${(e && e.message) || e}`); } } };
-function closeRoad(id) { if (!id) return; if (roads.notKnown) roads.closed.add(id); roads.convs.delete(id); const a = roads.late.delete(id), b = roads.orphans.delete(id); if ((a || b) && roads.done) tellClosed([id]); }
+function closeRoad(id) { if (!id) return; if (roads.notKnown) roads.closed.add(id); roads.convs.delete(id); roads.whose.delete(id); const a = roads.late.delete(id), b = roads.orphans.delete(id); if ((a || b) && roads.done) tellClosed([id]); }
 /** is window `s` on the very run that record `meta` is of? */
 const onThatRun = (meta, s) => !!(s.keeperSid && s.keeperSid === meta.keeperSid && s.host === meta.host);
 /** …on that run, or on its conversation? (row B-89ee: a fork that never had a message still has the id of the conversation it comes from: neither of the two is the other) */
 const windowOn = (meta, s) => onThatRun(meta, s) || (ownsItsId(meta) && !liveForkPending(s) && (s.claudeSessionId === meta.claudeSessionId || s.backendSessionId === meta.claudeSessionId));
+/** …and has it taken that one's place? One that a typed flag began on the conversation alone has not, until something says that its program found it (row B-eccc) */
+const tookPlace = (meta, s) => windowOn(meta, s) && (onThatRun(meta, s) || !require('./conversation-ops.js').typedRun.unproven(s));
 /** row B-1137: road `id` closes where window `s` has taken the place of the one its record is of, and carries that one's browser key, if it had one */
-const closeIfHeir = (id, s) => { const of = roads.whose.get(id), key = roads.orphans.get(id); if (!roads.orphans.has(id)) roads.left.delete(id); else if (of && windowOn(of, s) && (!key || s._browserKey === key)) { roads.left.delete(id); closeRoad(id); } };
+const closeIfHeir = (id, s) => { const of = roads.whose.get(id), key = roads.orphans.get(id); if (!roads.orphans.has(id)) roads.left.delete(id); else if (of && tookPlace(of, s) && (!key || s._browserKey === key)) { roads.left.delete(id); closeRoad(id); } };
 /** …asked as a window enters the live set (src/ws-create.js, right behind that line and in its turn: never before, or nobody would hold what the old one held) */
 function windowStands(s) { for (const id of roads.left) closeIfHeir(id, s); }
 /** …and as the re-adoption is done with a record whose road is open still: a window may have come while its machine was asked */
@@ -2996,7 +3002,7 @@ async function readoptOrphanKeeperSessions() {
     const h = machineOf(meta);   // (a machine removed is this record's matter alone: the real list THROWS for it, which ended the pass, and every record behind this one stayed where it was)
     if (!h || h.transport === 'dial') { closeRoad(orphanIdOf(f, meta)); continue; } // dial pipe re-adopt is a separate path — r11153 F1: a machine no longer among the hosts, or on a dial link (no road of this hub reads its keeper record): no road brings it back
     // A live session already tracking this conversation wins — never double up
-    const its = ownsItsId(meta), lives = () => { const on = [...activeSessions.values()].filter((s) => windowOn(meta, s)); if (on.length) closeRoad(orphanIdOf(f, meta)); return on.length > 0; };
+    const its = ownsItsId(meta), lives = () => { const on = [...activeSessions.values()].filter((s) => windowOn(meta, s)); if (on.some((s) => tookPlace(meta, s))) closeRoad(orphanIdOf(f, meta)); return on.length > 0; };
     // a person's Resume of it on its way: its window enters the live set only at its end (one that names no machine holds that word, beside the one of the machine it was found on: src/ws-create.js)
     const onItsWay = () => its && [meta.host, ''].some((h) => require('../ws-create.js').resumeInFlight('claude', meta.claudeSessionId, h));
     if (lives()) continue;   // r10918: it is live already
