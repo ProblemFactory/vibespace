@@ -20,8 +20,9 @@
 //   ⑨ NO OBSERVER IS LEFT BEHIND: every observer of the page is counted at its constructor; through a tab group and another desktop the list has as many
 //     as before, and a closed view's list has as many as today's page leaves
 //   ⑩ WITH THE KEPT PLACE OF A READER (src/lib/chat-place.js) IN ONE VIEW, over a window drawn anew by the hub's own answer: the pin says who has the word. Off: the
-//     card they read stands where it stood, the box smaller in that very task, lines typed over the landing, the window hidden meanwhile; so too where the new
-//     list ends right under it. On: the end, also for who stands 30 px above it. Its red: a landing that leaves the pin on
+//     card they read stands where it stood, the box smaller in that very task, lines typed over the landing, the window hidden meanwhile (so too a question they were
+//     answering in it, half typed), and where the new list ends right under it. On: the end, also for who stands 30 px above it (that much the page did before, too), and where the pin came back by itself
+//     a second after a landing: its second hold does not pull the view up again. Its reds: a landing that leaves the pin on; a second hold that is not told of it
 // THE RED: a second bundle out of a copy of src/, by a string-exact marker: `today` (the page as it was: no keeper) must fall short in ① ③ ④ ⑤.
 // Its numbers are printed beside the cured page's, and by whom the page's own follow was asked meanwhile.
 // --shots <dir> (or VS_UI_SHOTS_DIR): end-<desk|phone>-<typed|stop>-<before|after>.png. Requires google-chrome (SKIP without).
@@ -73,7 +74,7 @@ for (const d of [chromeHome, profile, CWD, copies, FAKE_BIN, ...['.claude/projec
 const SID = crypto.randomUUID();   // a real CLI's conversation id; no transcript is written anywhere
 
 // THE STAND-IN CLAUDE: «PLAY» = twenty paragraphs, a call after each (a text record right behind another is one card: the hub's streaming rule); «CARD» = a paragraph and a file of forty lines written behind it (no run folds a Write);
-// anything else is answered with one line, 700 ms later (the running line stands meanwhile)
+// «ASK <name>» = a question that stays open till its card is answered, and twelve paragraphs with their calls behind it, all by that name; anything else is answered with one line, 700 ms later (the running line stands meanwhile)
 const STUB = path.join(FAKE_BIN, 'claude');
 fs.writeFileSync(STUB, `#!${process.execPath}
 const args = process.argv.slice(2);
@@ -94,11 +95,16 @@ process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n'
 process.stdin.on('end', () => process.exit(0));
 function take(m, line) {
   if (m.type === 'control_request') { out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id } }); return; }
+  const answered = m.type === 'control_response' && /^ask-ce-(\\w+)$/.exec(m.response && m.response.request_id);
+  if (answered) { const by = answered[1]; out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_ce_ask_' + by, content: 'answered' }] }, session_id: SID, uuid: 'ce-u-ask-' + by }); said([{ type: 'text', text: 'ASK-DONE ' + by + '.' }], 'end_turn'); result(); return; }
   if (m.type !== 'user') return;
   const k = ++turn;
   setTimeout(() => {
     if (/\\bPLAY\\b/.test(line)) { for (let i = 0; i < 20; i++) { said([{ type: 'text', text: 'Paragraph ' + i + ': ' + 'The numbers in the draft were checked against the table. '.repeat(3) }]); calls(THREE.slice(i % 3, i % 3 + 1)); } said([{ type: 'text', text: 'PLAY-DONE, all of it.' }], 'end_turn'); }
     else if (/\\bCARD\\b/.test(line)) { said([{ type: 'text', text: 'CARD-SAID: the file is written below.' }]); calls([['Write', { file_path: '/work/forty.js', content: Array.from({ length: 40 }, (_, i) => 'const row' + i + ' = ' + i + ';').join('\\n') }]]); }
+    else if (/\\bASK \\w/.test(line)) { const by = /\\bASK (\\w+)/.exec(line)[1], input = { questions: [{ question: 'Which of the two?', header: 'Pick', multiSelect: false, options: [{ label: 'One', description: 'the first' }, { label: 'Two', description: 'the second' }] }] };
+      said([{ type: 'tool_use', id: 'toolu_ce_ask_' + by, name: 'AskUserQuestion', input }], 'tool_use'); out({ type: 'control_request', request_id: 'ask-ce-' + by, request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input, tool_use_id: 'toolu_ce_ask_' + by } });
+      for (let i = 0; i < 12; i++) said([{ type: 'text', text: 'ASK-BEHIND ' + by + ' ' + i + ': ' + 'What was written while the question waited. '.repeat(3) }]), calls(THREE.slice(i % 3, i % 3 + 1)); return; }
     else said([{ type: 'text', text: 'ack ' + k + '.' }], 'end_turn');
     result();
   }, 700);
@@ -130,7 +136,7 @@ let chrome = null, target = null, sock = null, ctl = null, cleaned = false;
 const pend = new Map();
 const cleanup = () => { if (cleaned) return; cleaned = true; try { ctl && ctl.close(); } catch { } try { sock && sock.close(); } catch { } try { chrome && chrome.kill('SIGKILL'); } catch { } };
 process.on('exit', cleanup);
-armWatchdog({ capMs: 420e3, exit: () => { cleanup(); process.exit(1); }, pending: () => [...pend.keys()].map((id) => `CDP call #${id}`) });
+armWatchdog({ capMs: 540e3, exit: () => { cleanup(); process.exit(1); }, pending: () => [...pend.keys()].map((id) => `CDP call #${id}`) });
 
 // ── the page's own reads (installed after each load) ──
 // A PAINTED FRAME: a ResizeObserver that has just begun to watch is told after the frame's callbacks and its layout, before its paint, and after every
@@ -140,7 +146,7 @@ const kitOf = (S0) => `window.__ce = {
     return all.find((v) => v && v.sessionId === ${J(S0)} && v._messageList && v._chatInput && v._chatInput._textarea) || null; },
   win() { const v = this.view(); return window.app.wm.windows.get([...window.app.sessions].find(([, x]) => x === v)[0]); },
   geo() { const v = this.view(), l = v._messageList; return { st: l.scrollTop, sh: l.scrollHeight, ch: l.clientHeight, gap: Math.round((l.scrollHeight - l.scrollTop - l.clientHeight) * 100) / 100, pin: !!v._pinned, box: v._chatInput._textarea.offsetHeight }; },
-  start() { const l = this.view()._messageList, g0 = this.geo(), o = this.o = { frames: 0, worst: 0, at: null, stMin: g0.st, stMax: g0.st, chMin: g0.ch, chMax: g0.ch, kept: 0, asked: [], moves: [], on: true, from: g0 };
+  start(card = null) { const l = this.view()._messageList, g0 = this.geo(), o = this.o = { card, off: 0, lost: 0, frames: 0, worst: 0, at: null, stMin: g0.st, stMax: g0.st, chMin: g0.ch, chMax: g0.ch, kept: 0, asked: [], moves: [], on: true, from: g0 };
     const names = (n) => String(new Error().stack).split('\\n').slice(3, 3 + n).map((x) => (x.match(/at (?:async )?([^ ]+) /) || [, '·'])[1].replace(/^.*\\./, '')).join(' < ');
     const v = this.view(), keep = v._keepAtEnd, follow = v._forceScrollToBottom; v._keepAtEnd = () => { o.kept++; keep.call(v); };
     v._forceScrollToBottom = () => { const by = names(4); if (!o.asked.includes(by)) o.asked.push(by); follow.call(v); };
@@ -149,6 +155,7 @@ const kitOf = (S0) => `window.__ce = {
     Object.defineProperty(l, 'scrollTop', { configurable: true, get() { return P.get.call(this); }, set(x) { by.push(names(3)); P.set.call(this, x); } });
     const look = () => { if (o.on) requestAnimationFrame(() => { if (o.on) ro.observe(l); }); };
     const ro = new ResizeObserver(() => { ro.disconnect(); if (!o.on) return; const g = this.geo(); o.frames++; if (g.gap > o.worst) { o.worst = g.gap; o.at = { ...g, frame: o.frames }; }
+      if (o.card) { const c = this.card(o.card.id); if (c) o.off = Math.max(o.off, Math.round(Math.abs(c.top - o.card.top) * 100) / 100); else o.lost++; }
       if ((Math.abs(g.st - last.st) >= 1 || g.sh !== last.sh) && o.moves.length < 24) o.moves.push(o.frames + ': ' + last.st + ' → ' + g.st + ', ' + g.sh + ' high, box ' + g.ch + ', by ' + (by.join(' + ') || 'the browser')); last = g; by = [];
       o.stMin = Math.min(o.stMin, g.st); o.stMax = Math.max(o.stMax, g.st); o.chMin = Math.min(o.chMin, g.ch); o.chMax = Math.max(o.chMax, g.ch); look(); });
     look(); return true; },
@@ -159,6 +166,15 @@ const kitOf = (S0) => `window.__ce = {
   // drawn anew by the product's own road for a view that missed an operation: it asks the hub again and draws the answer; then() runs in the very task of the redraw
   anew(then) { const v = this.view(), draw = v._fullViewReset; return new Promise((r) => { const late = setTimeout(() => { delete v._fullViewReset; r(false); }, 20000);
     v._fullViewReset = (m) => { delete v._fullViewReset; clearTimeout(late); draw.call(v, m); if (then) then(v); r(true); }; v._seqPoisoned = true; v._reattach(); }); },
+  // the landing about to be made begins with the pin on, as where its page was asked for from a view at its end; after: …and has it on again as it ends
+  pinned(after) { const v = this.view(), land = v._landPlace; v._landPlace = (...a) => { delete v._landPlace; v._pinned = true; const got = land.apply(v, a); if (after) v._pinned = true; return got; }; },
+  // A PIN THAT CAME BACK BEFORE THE SECOND HOLD of a landing (chat-place.js _estimatesBack, 1.6 s after it), called in the landing's own task: as its mute ends the box grows by tall(), the browser cuts the scroll, the view's
+  // own handler pins. The hold begins; 50 ms later the box gets smaller by small(), and the frames are counted from there. blind: the hold begins as if the pin were off
+  second(tall, small, blind) { const v = this.view(), hold = v._estimatesBack; return new Promise((r) => {
+    const late = setTimeout(() => { delete v._estimatesBack; r({ late: true }); }, 8000), grown = () => { if (v._programmaticScroll) requestAnimationFrame(grown); else tall(); };
+    v._estimatesBack = (...a) => { delete v._estimatesBack; clearTimeout(late); const pin = v._pinned; if (blind) v._pinned = false; hold.apply(v, a); if (blind) v._pinned = pin;
+      setTimeout(() => { Object.assign(this.o, { frames: 0, worst: 0, at: null, kept: 0, moves: [] }); small(); r({ pin }); }, 50); };
+    requestAnimationFrame(grown); }); },
   settled() { const v = this.view(); return !v._owedPlace && !v._picture && !(v._placeLanded && Date.now() < v._placeLanded.until) && this.landed(); },
   sees(w) { const l = this.view()._messageList, e = [...l.children].filter((x) => x.offsetHeight > 0 && x.textContent.includes(w)).pop(); if (!e) return { drawn: false, inView: false }; const a = e.getBoundingClientRect(), b = l.getBoundingClientRect();
     return { drawn: true, inView: a.top >= b.top - 1 && a.bottom <= b.bottom + 1, below: Math.round(a.bottom - b.bottom) }; },
@@ -250,7 +266,7 @@ try {
   /** `n` lines typed: each a few words, then Shift+Enter; two frames after every key, as a person's keys leave */
   const type = async (n) => { await evalJs('(window.__ce.view()._chatInput._textarea.focus({ preventScroll: true }), true)');
     for (let i = 1; i <= n; i++) { for (const w of [`line ${i} of`, ' the message', ' I am writing']) { await cdp('Input.insertText', { text: w }); await evalJs('window.__ce.frames(2)'); } if (i < n) { await enter(8); await evalJs('window.__ce.frames(2)'); } } };
-  const START = () => evalJs('window.__ce.start()'), STOP = () => evalJs('window.__ce.frames(8).then(() => window.__ce.stop())');
+  const START = (card = null) => evalJs(`window.__ce.start(${J(card)})`), STOP = () => evalJs('window.__ce.frames(8).then(() => window.__ce.stop())');
   const stopFails = () => evalJs(`(window.app.ws.heard({ type: 'error', scope: 'action', code: 'stop-undelivered', sessionId: ${J(S0)}, error: 'x', message: 'x' }), true)`);
   const SAID = 'Stop did not reach the agent';
   const row = (size, build, leg, o) => { rows.push({ size, build, leg, worst: o.worst, end: o.now.gap, frames: o.frames, ch: [o.from.ch, o.now.ch], kept: o.kept, asked: o.asked, own: o.moves.filter((x) => / by the browser$/.test(x)).length }); return o; };
@@ -438,28 +454,35 @@ try {
     const foot = (px) => `(window.__ce.foot.style.height = '${px}px')`;
     await evalJs("(() => { const e = window.__ce.foot = document.createElement('div'); e.style.cssText = 'flex: none; height: 0px'; window.__ce.view()._container.appendChild(e); return window.__ce.frames(3); })()");
     /** from `px` above the end, the strip at the view's foot `was` px high: drawn anew, the strip `now` px high in the very task; then `then()`; read when nothing is owed or held any more */
-    const redrawn = async ({ px, was = 0, now = 0, pinOn = false, then = null }) => {
+    const redrawn = async ({ px, was = 0, now = 0, pinOn = null, then = null, second = null }) => {
       await evalJs(`(${foot(was)}, window.__ce.frames(3))`); await toEnd(); if (px) await up(px)(); const g0 = await still(), c0 = await evalJs('window.__ce.card()');
-      await START(); const anew = await evalJs(`window.__ce.anew((v) => { ${foot(now)}; ${pinOn ? 'v._pinned = true;' : ''} })`); await evalJs('window.__ce.frames(12)');
+      await START(c0); if (pinOn) await evalJs(`(window.__ce.pinned(${pinOn === 'left'}), true)`);
+      const two = second && await evalJs(`(async () => { let got = null; const ok = await window.__ce.anew(() => { ${foot(now)}; got = window.__ce.second(() => { ${foot(second.tall)}; }, () => { ${foot(second.small)}; }, ${!!second.blind}); }); return { ok, ...(ok ? await got : {}) }; })()`);
+      const anew = two ? two.ok : await evalJs(`window.__ce.anew(() => { ${foot(now)}; })`); await evalJs('window.__ce.frames(12)');
       if (then) await then(); const rest = await waitFor('window.__ce.settled()', 8000), o = await STOP(), g1 = await still(), c1 = c0 && await evalJs(`window.__ce.card(${J(c0.id)})`);
       await evalJs('(window.__ce.view()._chatInput._textarea.value = "", window.__ce.view()._chatInput._autoSize(), true)');
-      return { anew, rest, g0, g1, c0, c1, off: c0 && c1 ? Math.round((c1.top - c0.top) * 100) / 100 : null, kept: o.kept, worst: o.worst, frames: o.frames, moves: o.moves.slice(-6) };
+      return { anew, rest, g0, g1, c0, c1, off: c0 && c1 ? Math.round((c1.top - c0.top) * 100) / 100 : null, most: o.off, lost: o.lost, kept: o.kept, worst: o.worst, frames: o.frames, two, moves: o.moves.slice(-6) };
     };
     const came = (d) => d.anew === true && d.rest === true, stands = (d) => d.off !== null && Math.abs(d.off) < AT_END && d.kept === 0 && d.g1.pin === false;
     const a = await redrawn({ px: 400, now: 60, then: () => type(3) });
-    check(`${size} ⑩: a reader 400 px above the end, the window drawn anew, 60 px less for the list in that task and three lines typed over the landing — their card stands where it stood (${a.off} px off), the end written ${a.kept} times`, came(a) && a.g0.pin === false && a.g0.ch - a.g1.ch > 60 && stands(a), a);
+    check(`${size} ⑩: a reader 400 px above the end, the window drawn anew, 60 px less for the list in that task and three lines typed over the landing — their card stands where it stood in every frame painted (${a.frames} frames, the most ${a.most} px off, ${a.lost} without it), the pin off`, came(a) && a.g0.pin === false && a.g0.ch - a.g1.ch > 60 && a.frames > 3 && a.most < AT_END && a.lost === 0 && stands(a), a);
     const b = await redrawn({ px: 30, now: 60 });
     check(`${size} ⑩: 30 px above it, still followed (the pin on): drawn anew they stand at the end (${b.g1.gap} px short), as with every new card`, came(b) && b.g0.pin === true && b.g0.gap > 20 && b.g1.gap < AT_END && b.g1.pin === true, b);
     const f = await redrawn({ px: 0, now: 60 });
-    check(`${size} ⑩: who stands at the end stands there through it, 60 px less for the list in that task (${f.g1.gap} px short)`, came(f) && f.g0.ch - f.g1.ch === 60 && f.g1.gap < AT_END && f.g1.pin === true, f);
+    check(`${size} ⑩: who stands at the end stands there after it, 60 px less for the list in that task (${f.g1.gap} px short; the most in a painted frame ${f.worst} px)`, came(f) && f.g0.ch - f.g1.ch === 60 && f.g1.gap < AT_END && f.g1.pin === true, f);
     // …the reader's card lands with the end of the new list right under it: 55 px above it, the box 60 px taller in that task, and as it was again while the landing is still held
     const smaller = () => evalJs(`(${foot(60)}, window.__ce.frames(12))`), end = { px: 55, was: 60, now: 0, then: smaller };
-    const er = await redrawn({ ...end, pinOn: true }), ec = await redrawn(end);
+    const er = await redrawn({ ...end, pinOn: 'left' }), ec = await redrawn({ ...end, pinOn: 'before' });
     check(`RED ${size} ⑩: a landing at the very end that leaves the pin on: the end takes them down as the box gets small again (written ${er.kept} times)`, came(er) && er.kept > 0, er);
-    check(`${size} ⑩: a landing at the very end takes the pin off: as the box gets small again they stand where it had them (${ec.g1.gap} px above the end; ${ec.off} px off, by the taller box), the end written ${ec.kept} times`, came(ec) && ec.g0.pin === false && ec.g0.gap > 50 && ec.kept === 0 && ec.g1.pin === false && ec.g1.gap >= ec.g0.gap - 1 && ec.off >= -1, ec);
+    check(`${size} ⑩: a landing at the very end, begun with the pin on, takes it off: as the box gets small again they stand where it had them (${ec.g1.gap} px above the end; ${ec.off} px off, by the taller box), the end written ${ec.kept} times`, came(ec) && ec.g0.pin === false && ec.g0.gap > 50 && ec.kept === 0 && ec.g1.pin === false && ec.g1.gap >= ec.g0.gap - 1 && ec.off >= -1, ec);
+    // …and once more there, the box 60 px taller; a second later 20 px more bring the pin back by themselves, and 60 px less come as the landing holds for the second time. Asked again, twice at most, where a slow page had no pin by then
+    const twice = async (blind) => { let r = null; for (let n = 0; n < 3; n++) { r = await redrawn({ px: 55, was: 100, now: 40, second: { tall: 20, small: 80, blind } }); if (r.two?.pin === true) break; } return r; };
+    const sr = await twice(true), sc = await twice(false);
+    check(`RED ${size} ⑩: a pin that came back before the second hold, which is not told of it: the view is pulled up from its end (${sr.worst} px)`, came(sr) && sr.two.pin === true && sr.worst >= AT_END, sr);
+    check(`${size} ⑩: the second hold leaves a view alone whose pin came back: at its end in every frame painted (${sc.frames} frames, the most ${sc.worst} px; kept ${sc.kept} times)`, came(sc) && sc.two.pin === true && sc.frames > 3 && sc.kept > 0 && sc.worst < AT_END && sc.g1.gap < AT_END && sc.g1.pin === true, sc);
     // …hidden meanwhile: the window minimized, drawn anew, its box 60 px less, shown again
-    const hiddenAnew = async (px) => {
-      await evalJs(`(${foot(0)}, window.__ce.frames(3))`); await toEnd(); if (px) await up(px)(); const g0 = await still(), c0 = await evalJs('window.__ce.card()');
+    const hiddenAnew = async (px, place = null) => {
+      await evalJs(`(${foot(0)}, window.__ce.frames(3))`); await toEnd(); if (px) await up(px)(); const own = place && await place(), g0 = await still(), c0 = await evalJs(`window.__ce.card(${own ? J(own) : ''})`);
       await evalJs('(() => { const w = window.__ce.win(); window.__ce.id = w.id; const v = window.__ce.view(), k = v._keepAtEnd; window.__ce.keeps = 0; v._keepAtEnd = () => { window.__ce.keeps++; k.call(v); }; window.app.wm.minimize(w.id); return true; })()');
       const hid = await waitFor('!!window.__ce.view()._suspended && window.__ce.geo().ch === 0', 5000), anew = await evalJs(`window.__ce.anew(() => { ${foot(60)}; })`);
       await evalJs('window.app.wm.restore(window.__ce.id), true'); const rest = await waitFor('!window.__ce.view()._suspended && window.__ce.geo().ch > 0 && window.__ce.settled()', 12000), g1 = await still(), c1 = c0 && await evalJs(`window.__ce.card(${J(c0.id)})`);
@@ -468,6 +491,13 @@ try {
     const hr = await hiddenAnew(400), hf = await hiddenAnew(0);
     check(`${size} ⑩: a reader 400 px above the end, the window hidden, drawn anew, 60 px less for the list, shown again — their card stands where it stood (${hr.off} px off), the end written ${hr.kept} times`, hr.hid === true && came(hr) && hr.g0.ch - hr.g1.ch === 60 && stands(hr), hr);
     check(`${size} ⑩: who stood at the end stands there (${hf.g1.gap} px short)`, hf.hid === true && came(hf) && hf.g0.ch - hf.g1.ch === 60 && hf.g1.gap < AT_END && hf.g1.pin === true, hf);
+    // …and a question held under their caret, in the middle of the pane, half an answer typed into it: its place is the question's, and it is theirs still
+    await evalJs(`(window.app.ws.send({ type: 'chat-input', sessionId: ${J(S0)}, text: 'ASK ${size} one thing' }), true)`);
+    const FIELD = "[...window.__ce.view()._messageList.querySelectorAll('.chat-ask-custom')].pop()", asks = await waitFor(`!!${FIELD} && /ASK-BEHIND ${size} 11/.test(window.__ce.text())`, TURN_MS);
+    const hq = await hiddenAnew(0, async () => { const id = await evalJs(`(() => { const f = ${FIELD}; if (!f) return null; f.closest('.chat-msg').scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }); return f.closest('.chat-msg').dataset.msgId; })()`); if (id) await cdp('Input.insertText', { text: 'half an answer' }); return id; });
+    const typed = await evalJs(`(${FIELD})?.value`);
+    check(`${size} ⑩: a question they were answering, the window hidden, drawn anew, 60 px less for the list, shown again — it stands where it stood (${hq.off} px off), «${typed}» still in it, the end written ${hq.kept} times`, asks && hq.hid === true && came(hq) && hq.g0.pin === false && hq.g0.ch - hq.g1.ch === 60 && stands(hq) && typed === 'half an answer', { hq, typed });
+    await press(`JS:${FIELD}.closest('.chat-ask-form').querySelector('.chat-ask-submit')`, { touch: size === 'phone' }); check(`${size} ⑩: …and it is answered`, await waitFor(`/ASK-DONE ${size}/.test(window.__ce.text())`, TURN_MS));
   }
 
   console.log('\n  what each page did (px short of the end: the most in a painted frame, then at the leg\'s end):');
