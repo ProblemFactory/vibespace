@@ -38,6 +38,12 @@ check('chat-view builds the label ONLY through runSummaryLabel (no inline per-ki
   && !cv.includes("t('{n} MCP'") && !cv.includes("t('{n} Bash'"));
 check('memberKind delegates to messageKind; folding gates on foldToggleFor', /messageKind\(el\._rawMsg, \{ toolCard: el\.classList\.contains\('chat-msg-tool-result'\), isMemoryPath \}\)/.test(cv) && /kinds\.has\(foldToggleFor\(mk\)\)/.test(cv));
 check('chat-renderers re-exports the ONE mcpParts from the pure module', /import \{ mcpParts \} from '\.\/chat-run-summary\.js';/.test(read('src/lib/chat-renderers.js')) && /export \{ mcpParts \};/.test(read('src/lib/chat-renderers.js')));
+// the heavy suite's copy of the page before the older cards joined the runs is cut by these texts (scripts/test-fold-ux.mjs): one that a change moved would be found only there, and late
+{
+  const ux = read('scripts/test-fold-ux.mjs'), piece = (from, to) => { const a = ux.indexOf(from), b = ux.indexOf(to, a); if (a < 0 || b < 0) throw new Error(`test-fold-ux.mjs: ${from}`); return new Function(`return ${ux.slice(a + from.length, b + to.length - 1)};`)(); };
+  const lane = piece('  const LANE = ', '`;'), before = piece('  const BEFORE = ', ']];'), times = (x) => cv.split(x).length - 1;
+  check('test-fold-ux\'s copy of the page as it was: the toggle\'s line and the older cards\' five are in chat-view.js once each', before.length === 5 && [lane, ...before.map(([from]) => from)].every((x) => typeof x === 'string' && x.length > 20 && times(x) === 1), [lane, ...before.map(([from]) => from)].filter((x) => times(x) !== 1).map((x) => `${times(x)} × ${x.slice(0, 80)}`));
+}
 // legibility affordances
 check('expanded members carry the rail classes; collapsed runs carry none (one _setRunOpen writer)', /el\.classList\.toggle\('chat-run-member', run\.open\);/.test(cv) && /el\.classList\.toggle\('chat-run-first', run\.open && i === 0\);/.test(cv) && /el\.classList\.toggle\('chat-run-last', run\.open && i === n - 1\);/.test(cv));
 check('lane run-fold-channel-compact WIRING: a LINKED member (channel rows — never a peer card, a machine card or an image) is compact exactly while its run is closed; every pass strips the class first; a swap carries it (fold-neutral, inc-mudv05ja); the all-exempt run still returns BEFORE any header is built (the dead-control law)',

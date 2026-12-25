@@ -398,7 +398,7 @@ export function installChatPicture(ChatView) {
       setTimeout(() => this._fillRoom(R), 0);
       return true;
     },
-    _moreOn(above) { return above ? (this._teleported ? this._hasEarlier() : this._windowStart > (this._historyFloor?.at || 0)) : this._teleported ? Number.isFinite(this._gapCursorDown) && !(this._gapBounds?.totalLines <= this._gapCursorDown) : this._windowEnd < this._total; },
+    _moreOn(above) { return above ? (this._teleported ? this._hasEarlier() : this._windowStart > this._floorAt()) : this._teleported ? Number.isFinite(this._gapCursorDown) && !(this._gapBounds?.totalLines <= this._gapCursorDown) : this._windowEnd < this._total; },
     _roomDrawn(R) { const s = this._messageList.style; s.paddingTop = R.above > 0 ? `${R.top + R.above}px` : ''; s.paddingBottom = R.below > 0 ? `${R.bottom + R.below}px` : ''; },
     _roomShrinks(all = false) {
       const R = this._room, list = this._messageList; if (!R) return;

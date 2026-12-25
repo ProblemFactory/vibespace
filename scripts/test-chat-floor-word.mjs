@@ -3,6 +3,8 @@
 // create is the BUNDLE's promise that it reads that the hub's list may begin later than the conversation: the hub lets no card go while a page without it holds the conversation
 // (src/server/history-floor.js wordlessSince; the cut itself is unit 14's). In-process, over the hub's own route and mark. THE WORD IS NEVER PICKED ALONE: §2 reads, where the caps say it, that
 // every road which meets a floor stands. A hole found once it shipped is cured by a NEW word: the hub reads one constant, and who says the old one is then a page without it.
+// WHAT §2 DOES NOT SEE: it asks for a line of text, not for what it does or who calls it. The roads themselves are walked, and those that are in no row here (a search hit, the waiting question,
+// the item of For you, a View History, a window's first page), in test-chat-floor, test-chat-floor-down and, in a browser, test-chat-floor-chrome; a phone, a fork, an export are walked by none.
 //   §1 THE WIRE: every attach and create says it, once, in the hub's own spelling; the hub's mark for this page, and for the release before it
 //   §2 WHERE THE WORD IS SAID, THE ROADS STAND; and every ask for cards says the same word beside its window's name, or has its reason
 //   §3 A PAGE OF THE RELEASE BEFORE that meets a list which was cut all the same: refused whole, and it says so
@@ -35,23 +37,23 @@ try {
     const VIEW = 'src/lib/chat-view.js', SEEK = 'src/lib/chat-view-seek.js', FLOOR = 'src/lib/chat-floor.js', LIFE = 'src/lib/session-lifecycle.js';
     /** what a page that says the word has to have, each by the line that is it */
     const OWED = [
-      ['the attach says where the list begins, and the page keeps it', VIEW, 'this._floorSet?.(msg.historyFloor);'],
+      ['the attach says where the list begins, and the page keeps it', VIEW, 'this._floorSet(msg.historyFloor);'],
       ['…and the hub\'s own word for it, while the page is open', VIEW, "op.op === 'historyFloor'"],
       ['an answer that begins later than it was asked is laid where it says', VIEW, 'at: Number.isInteger(data.first) ? data.first : offset'],
       ['a refusal by name is no empty page', VIEW, 'if (data && data.refused === HISTORY_FLOOR) throw floorRefusal(data, known);'],
       ['up from the floor: the file\'s lines', FLOOR, '_pageUp('],
-      ['down to it: the way of a window that lies wholly before the list', VIEW, 'if (this._endsBelowFloor?.()) return this._stepDown({ quiet });'],
-      ['the link came back, and the list begins past the window', VIEW, 'if (this._endsBelowFloor?.()) return this._missedBelowFloor(hole, press, total);'],
-      ['a jump to a place the list let go of', VIEW, "const below = !page && targetIdx < (this._historyFloor?.at || 0);"],
+      ['down to it: the way of a window that lies wholly before the list', VIEW, 'if (this._endsBelowFloor()) return this._stepDown({ quiet });'],
+      ['the link came back, and the list begins past the window', VIEW, 'if (this._endsBelowFloor()) return this._missedBelowFloor(hole, press, total);'],
+      ['a jump to a place the list let go of', VIEW, "const below = !page && targetIdx < this._floorAt();"],
       ['a press on the strip there', FLOOR, 'async _jumpByShare(idx) {'],
       ['«Rewind to here» of a message the list let go of', VIEW, "if (m.reason !== 'target-not-found' || !this._historyFloor"],
       ['the page of one jump at a time', SEEK, '_teleOut'],
-      ['a card of before the floor that comes back at the list\'s end is not passed over for its name', VIEW, 'this._cameBack?.(msg, place);'],
+      ['a card of before the floor that comes back at the list\'s end is not passed over for its name', VIEW, 'this._cameBack(msg, place);'],
     ];
     const absent = (text) => OWED.filter(([, file, line]) => { const t = text(file); return !t || !t.includes(line); }).map(([what]) => what), says = ATTACH_CAPS.includes(HISTORY_FLOOR);
     ok(says && absent(read).length === 0, 'the caps say it, and each road that meets a floor is there', absent(read));
-    const parts = { [FLOOR]: 3, [VIEW]: 8 }, picked = Object.entries(parts).map(([gone, n]) => absent((f) => (f === gone ? '' : read(f))).length >= Math.min(n, 2)), one = OWED.filter(([what, file, line]) => J(absent((f) => (f === file ? read(f).split(line).join('') : read(f)))) !== J([what])).map(([what]) => what);
-    ok(picked.every(Boolean) && one.length === 0, 'RED: a tree that has the word without one of them, or without a whole file of them, is told by its name', { picked, one });
+    const parts = OWED.reduce((o, [, f]) => ({ ...o, [f]: (o[f] || 0) + 1 }), {}), picked = Object.entries(parts).map(([gone, n]) => absent((f) => (f === gone ? '' : read(f))).length === n), one = OWED.filter(([what, file, line]) => J(absent((f) => (f === file ? read(f).split(line).join('') : read(f)))) !== J([what])).map(([what]) => what);
+    ok(picked.length === 3 && picked.every(Boolean) && one.length === 0, 'RED: a tree that has the word without one of them, or without a whole file of them, is told by its name', { parts, picked, one });
     // every ask for cards of a list, by where it stands: it says the word beside its window's name, or here is why not
     const ASKS = [
       [VIEW, 'the turn map', "${!host && !this._readOnly ? `&historyFloor=${HISTORY_FLOOR}` : ''}"],

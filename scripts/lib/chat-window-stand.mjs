@@ -82,7 +82,7 @@ export const windowOf = (Of, over = {}) => {
     sessionId: 'win', _container: box, _messageList: list, _messages: [], _elements: new Map(), _renderedMsgIds: new Set(), _canPaginate: true, _readOnly: false, _historyStatus: null, _historyAt: false, _pinned: true, _loading: false, _teleported: false, _suspended: false, _newMsgCount: 0, _windowStart: 0, _windowEnd: 0, _total: 0,
     _runs: [], _runExpanded: new WeakSet(), _runStickyOpen: new WeakSet(), _scrollBtn: { classList: box.classList, textContent: '' }, _chatMinimap: { setViewport() { }, render() { }, rekeyTurn() { } }, _renderers: { appendSystem() { return null; }, renderHelperAsks() { } }, app: null,
     _trace(tag, more) { seen.traces.push([tag, more]); }, _toListPx: (d) => d, _gapQueryBase: () => null,
-    _showHistoryStatus(text, o = {}) { seen.said.push(text); this._historyStatus = { isConnected: true, dataset: { kind: o.kind || 'info' }, retry: o.retry || null }; }, _hideHistoryStatus() { this._historyStatus = null; },
+    _showHistoryStatus(text, o = {}) { seen.said.push(text); this._historyStatus = { isConnected: true, text, dataset: { kind: o.kind || 'info' }, retry: o.retry || null }; this._historyStatusAbout = o.about || null; clearTimeout(this._historyStatusTimer); if (o.autoHideMs) this._historyStatusTimer = setTimeout(() => this._hideHistoryStatus(), o.autoHideMs); }, _hideHistoryStatus() { this._historyStatus = this._historyStatusAbout = null; },
     _onCreateMessage(m) {
       if (this._renderedMsgIds.has(m.id)) return; this._renderedMsgIds.add(m.id); this._messages.push(m); if (!this._loadingHistory) { this._total++; this._windowEnd++; }
       const el = new El('div', m.h || 90, 'chat-msg'); el._rawMsg = m; el.dataset.msgId = m.id; el.dataset.ts = String(m.ts);
@@ -96,10 +96,11 @@ export const windowOf = (Of, over = {}) => {
       for (const r of this._runs) r.header.remove();
       for (const el of list.children) el.classList.remove('chat-run-collapsed');
       this._runs = []; let members = [];
-      const close = () => { if (members.length > 1) { const header = new El('div', 30, 'chat-run-header'), r = { header, members, open: false }; list.insertBefore(header, members[0]); this._runs.push(r); this._setRunOpen(r, members.some((el) => this._runExpanded.has(el))); } members = []; };
+      const close = () => { if (members.length > 1) { const header = new El('div', 30, 'chat-run-header'), r = { header, members, open: false }; list.insertBefore(header, members[0]); this._runs.push(r); r.kept = members.some((el) => this._runExpanded.has(el)); r.sticky = members.some((el) => this._runStickyOpen.has(el)); } members = []; };
       for (const el of [...list.children]) if (el._rawMsg?.step) members.push(el); else close();
       close();
-      if (still && still.offsetHeight > 0) list.scrollTop = still.offsetTop - at;
+      this._runs.forEach((r, k) => this._setRunOpen(r, r.kept && (r.sticky || !this._pinned || k === this._runs.length - 1)));   // one that follows its end closes every run but the last, unless a person opened it to stay
+      if (still && still.offsetHeight > 0) list.scrollTop = still.offsetTop - at; else if (this._pinned) list.scrollTop = st;   // (the browser lays out behind the pass: its heads were never gone)
     },
     _setRunOpen(r, open) { r.open = open; for (const el of r.members) { if (open) this._runExpanded.add(el); else this._runExpanded.delete(el); el.classList.toggle('chat-run-collapsed', !open); } },
     ...Object.fromEntries(['_probeTurns', '_applyLiveMeta', '_redrawKeptLines', '_syncReviewAvailability', '_scheduleAttachFill', '_settleStruck', '_stopGapSettle', '_noHole', '_syncScrollBtn', '_applyElementMarks', '_patchChipOn', '_updateRunBar', '_scheduleRunBar', '_tickCollab', '_scheduleAxSync', '_askOwedChips', '_showAsks', '_sayShown', '_chooseAim', '_clearWheelCarry', '_forgetResident'].map((k) => [k, function () { }])),

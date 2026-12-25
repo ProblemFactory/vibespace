@@ -638,6 +638,7 @@ async function filingIndex(item, readPage, { first, start = 0, end = null, total
   const t0 = total == null ? e0 : Math.max(e0, Number(total) || 0);
   const past = (list) => list.some((r) => tsOf(r) > at + SKEW_MS);
   const hit = (seg, base, more) => { const p = placementOf(item, seg, { resolved: true, more }); const k = p.at != null ? seg.findIndex((r) => r && r.id === p.at) : -1; if (k < 0) return null; if (typeof onHit === 'function') onHit(seg[k]); return base + k; };
+  const named = (rs) => placementOf(item, rs.filter((r) => tsOf(r) && tsOf(r) <= at + SKEW_MS), { resolved: true }).how === 'named';   // its own words stand there: no neighbour is asked, so nothing unread beside it matters
   // the window itself (a record drawn as nothing is still a record: its index is known)
   if (Array.isArray(rows)) { const k = hit(win, s0, e0 < t0); if (k != null) return k; }
   // DOWN: the filing lies after what is loaded
@@ -655,7 +656,8 @@ async function filingIndex(item, readPage, { first, start = 0, end = null, total
       if (past(rs)) { found = true; break; } // a record past the filing (+ the skew margin): the filing lies inside what was read
     }
     if (!found && !ended && from < t0) return null; // out of pages
-    if (gap && !(tsOf(got.find((r) => tsOf(r))) <= at - FILED_WINDOW_MS)) return null; // the call that filed it may stand in what was not read: its neighbour is no answer
+    const t1 = tsOf(got.find((r) => tsOf(r)));
+    if (gap && !named(got) && !(t1 && t1 <= at - FILED_WINDOW_MS)) return null; // the call that filed it may stand in what was not read: its neighbour is no answer (records with no times say nothing of it)
     return hit([...ctx, ...got], base, found && from < t0); // found, or the conversation's end reached (the filing at its very end)
   }
   // UP: the filing lies before what is loaded
@@ -668,9 +670,9 @@ async function filingIndex(item, readPage, { first, start = 0, end = null, total
     if (!Array.isArray(rs) || !rs.length || p.at + rs.length !== top) return null; // nothing came, or it ends before the records that were read
     const head = rs.find((r) => tsOf(r));
     top = p.at;
-    if (top > 0 && top <= first && head && tsOf(head) > at - SKEW_MS) return null; // the list begins here, and the filing lies before it, or may
+    if (top > 0 && top <= first && head && tsOf(head) > at - SKEW_MS && !named(rs)) return null; // the list begins here, and the filing lies before it, or may
     if (top > 0 && head && tsOf(head) > at + SKEW_MS) { next = rs.slice(0, 40); continue; } // the whole page came after the filing
-    if (top > 0 && head && tsOf(head) > at - SKEW_MS) { next = [...rs, ...next]; continue; } // its first record inside the skew margin: the page above too
+    if (top > first && head && tsOf(head) > at - SKEW_MS) { next = [...rs, ...next]; continue; } // its first record inside the skew margin: the page above too
     const seg = [...rs, ...next]; // contiguous: the page, then the records that follow it
     const k = hit(seg, top, true);
     if (k != null) return k;

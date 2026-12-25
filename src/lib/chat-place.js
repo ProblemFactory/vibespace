@@ -187,16 +187,17 @@ export function installChatPlace(ChatView) {
     _notePlace() {
       if (this._disposed || this._suspended) return;
       if (Date.now() < (this._resumeSettleUntil || 0)) { this._placeSoon(); return; }
-      const list = this._messageList, owed = this._owedPlace, still = list.scrollHeight - list.scrollTop - list.clientHeight < 2;
-      if (owed && !owed.held && (still || this._pinned || !this._readerActedSince(owed.since))) return;   // a turn of the wheel that moves nothing is no move
+      const list = this._messageList, owed = this._owedPlace, still = () => list.scrollHeight - list.scrollTop - list.clientHeight < 2;   // asked last: a window that follows its end, or owes nothing, pays for no layout here
+      if (owed && !owed.held && (this._pinned || !this._readerActedSince(owed.since) || still())) return;   // a turn of the wheel that moves nothing is no move
       const place = this._pinned ? null : this._readPlace(); if (!place && !this._pinned) return;
       this._place = place;
       if (owed) { owed.held = true; if (place) owed.place = place; else this._owedPlace = null; }
     },
-    /** a window is hidden: where it stands now is the last word, and its show lands it again (a list with no box forgets its scroll) */
+    /** a window is hidden: the place written last is the last word (150 ms old at most), and its show lands it again (a list with no box forgets its scroll).
+     *  NO LAYOUT IS READ HERE: the page has marked the window as hidden by now, and a switch of the desktop hides many at once (inc-mtd54h45) */
     _placeHides() {
       this._placeTry('note', () => {
-        this._notePlace();
+        if (this._pinned) this._notePlace();
         const owed = this._owedPlace; if (owed && !owed.held) return;   // it goes by the list it was taken from: among the cards here its id may be another one's
         const at = owed ? owed.place : this._place, place = at && this._markedPlace(at);
         this._place = place; this._owedPlace = place && (owed || Date.now() < (this._placeLanded?.until || 0)) ? { place, held: false, since: Date.now() } : null;   // hidden while a landing's own heights stand for a moment: its show lands it once more
@@ -368,21 +369,22 @@ export function installChatPlace(ChatView) {
       want = by.getBoundingClientRect().top - edge();
       this._trace?.('place:kept', { off, waits: waits ? 1 : 0 });   // `off`: what the list's own ends could not give
       this._holdReaderTop(by, edge() + want, { stop });
+      this._updatePosIndicator?.();   // «a–b / n» counts this list now, and this scroll is the landing's own: the listener says nothing of it
       return { ...place, id: String(idOf(el)), mark: { ...place.mark, id: String(idOf(el)) } };
     },
     /** `el` as far below the pane's upper edge as `top` says (both the list's own px) */
-    _putAt(el, top) { this._traceExpect('place'); this._messageList.scrollTop = el.offsetTop - top; },
+    _putAt(el, top) { this._markLandingFrame?.(); this._traceExpect('place'); this._messageList.scrollTop = el.offsetTop - top; },
     /** did the person do anything here since? A press that scrolls nothing counts too: what it opens may push the cards apart, and that is what they asked for */
     _placeTouched(since) { return !!this._readerActedSince(since) || (this._lastUserScrollAt || 0) > since; },
     /** THE BROWSER'S ESTIMATES COME BACK: every card not drawn yet falls to its estimate, above the reader too. So what they read now is held through it: the
-     *  card they were landed on, or, where they moved since, the one at the edge. Among an older page's cards the heights stay real for that page's life, and
-     *  a view-only window has no others. A LIST THAT MOVES ON BY ITSELF IS THE PERSON'S STILL: a finger's throw goes on for a second with no act to its name,
+     *  card they were landed on, or, where they moved since, the one at the edge. Among an older page's cards above a window by place the heights stay real for
+     *  that page's life (a jumped view's come back, as after any jump), and a view-only window has no others. A LIST THAT MOVES ON BY ITSELF IS THE PERSON'S STILL: a finger's throw goes on for a second with no act to its name,
      *  so where the list moved and the card with it, the hold lets go */
     _estimatesBack(by, want, stop) {
       const list = this._messageList; if (this._disposed || this._readOnly || !list) return;
-      if ([...list.children].some((el) => el.classList?.contains('chat-gap-msg'))) return;
-      const edge = () => list.getBoundingClientRect().top, since = Date.now(), moved = stop(), at = !moved ? by : this._pinned || this._suspended ? null : this._gapReaderCard?.()?.el || null;
-      const px = moved && at ? at.getBoundingClientRect().top - edge() : want, top = at ? at.offsetTop - list.scrollTop : 0;
+      if (!this._teleported && [...list.children].some((el) => el.classList?.contains('chat-gap-msg'))) return;
+      const edge = () => list.getBoundingClientRect().top, since = Date.now(), moved = stop(), own = moved ? null : this._cardNow(by), at = own || (this._pinned || this._suspended ? null : this._gapReaderCard?.()?.el || null);   // folded away since, or gone: what stands at the edge
+      const px = own ? want : at ? at.getBoundingClientRect().top - edge() : 0, top = at ? at.offsetTop - list.scrollTop : 0;
       this._setStableHeights(false, { recenter: false, why: 'place' });
       if (!at) return;
       this._putAt(at, top);

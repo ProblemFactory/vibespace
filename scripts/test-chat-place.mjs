@@ -18,8 +18,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
-import { clock, run, takeClock, El, T0, words, talk, slab, opened, LOST, near } from './lib/chat-window-stand.mjs';
+import { clock, run, takeClock, El, List, T0, words, talk, slab, opened, LOST, near } from './lib/chat-window-stand.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { COPY_STANDS } from '../src/lib/history-reask.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
@@ -60,6 +61,11 @@ await leg('§1 a number is no name', async () => {
   const good = [1, 2, 3].map((n) => wrong(PLACE, n)), red = await copyOf(PLACE_JS, 'counted', [["const isName = (k) => /^[mu]:/.test(k) || (/^t:/.test(k) &&", "const isName = (k) => /^[mut]:/.test(k) || (/^t:/.test(k) &&"]]), bad = [1, 2, 3].map((n) => wrong(red, n));
   ok(good.join() === '0,0,0', 'a sub-agent\'s row is numbered by the hub\'s own list: one, two or three cards more before it, and every card is still found', good);
   ok(bad.every((n) => n > 0), 'RED (every call\'s id a record\'s name): rows on other rows, and answers refused', bad);
+  // one id a shape, on two calls hours and words apart: only a record's own name says that they are one
+  const SHAPES = { toolu_01: 0, 'fc_9.3': 0, 'collab:/root/a:7': -1, 4120: -1, 'win:h:row90:12': -1, 'win:s7': -1 }, call = (id, n, command) => ({ id: `a:s${n}`, role: 'tool', toolCallId: id, status: 'complete', ts: T0 + n * 3600000, content: [{ type: 'tool_result', toolName: 'Bash', input: { command }, output: '' }] });
+  const verdicts = (P) => Object.keys(SHAPES).map((id) => finding(P, [call(id, 1, 'look at the harbour')], 0, [call(id, 9, 'count the boats')])).join(), want = Object.values(SHAPES).join(), asName = [];
+  for (const [tag, from, to] of [['shape1', 'collab:.*|\\d+|', '\\d+|'], ['shape2', 'collab:.*|\\d+|', 'collab:.*|'], ['shape3', '.*:h:[0-9a-z]+:\\d+(?:\\.\\d+)?|', ''], ['shape4', '|.*:s\\d+(?:\\.\\d+)?)$/s', ')$/s']]) asName.push(verdicts(await copyOf(PLACE_JS, tag, [[from, to]])));
+  ok(verdicts(PLACE) === want && new Set(asName).size === 4 && !asName.includes(want), 'the four that a hub or a program counts (a sub-agent\'s row, a number, a hash of the words, a card\'s number) name no record, two of a record\'s own do; RED (each of the four taken for a name): that one does', { now: verdicts(PLACE), asName });
 });
 await leg('§1 its card is gone', async () => {
   const was = talk(30), without = (...gone) => talk(30).filter((m) => !gone.includes(m.line)), of = (now) => { const find = PLACE.finderOf(now), mark = PLACE.markerOf(was)(12); return [find(mark), now[find.instead(mark)]?.line ?? null]; };
@@ -135,16 +141,53 @@ await leg('§2 its own card', async () => {
   const own2 = scrolled(ChatView), left = scrolled(await placeWithout('once2', ONCE));
   ok(near(own2.chose, 175) && near(own2.then, 175), 'the person scrolls half a second after it: the hold lets go, and what they read now stays when the estimates come back', own2);
   ok(near(left.chose, 175) && !near(left.then, 175), 'RED (nothing held for one who scrolled): it moves away under them', left);
-  const moved = (Of) => { const conv = talk(200), w = opened(Of, conv).stand(170, -25); w.v._fullViewReset(slab(conv, 2)); w.list.y = 160; w.go(1000); return w.at(170); }, bar = moved(ChatView), bare = moved(await seekWithout('screen', [['const d = el.getBoundingClientRect().top - edge() - below;', 'const d = el.getBoundingClientRect().top - top;']]));   // stale-pins: kept — the red copy's own text
+  const moved = (Of) => { const conv = talk(200), w = opened(Of, conv).stand(170, -25); w.v._fullViewReset(slab(conv, 2)); w.list.y = 160; w.go(1000); return w.at(170); }, bar = moved(ChatView), bare = moved(await seekWithout('screen', [['const d = at.getBoundingClientRect().top - edge() - below;', 'const d = at.getBoundingClientRect().top - top;']]));   // stale-pins: kept — the red copy's own text
   ok(near(bar, -25) && !near(bare, -25), 'a bar comes above the list meanwhile: the card goes down with it; RED (held to a place on the screen): the list is scrolled for it', { bar, bare });
   // a finger's throw: the list coasts on for a second with no touch to its name, over the moment the estimates come back. How often is it set back?
   const VH = { _readOnly: true }, coast = (Of, over) => { const w = opened(Of, talk(200), over).stand(170, -25); w.v._fullViewReset(slab(talk(200), 2)); w.go(1200); w.v._notePositioning('touchmove'); let back = 0; for (let i = 0; i < 60; i++) { w.list.scrollTop -= 20; const put = w.list.scrollTop; w.go(16); if (Math.abs(w.list.scrollTop - put) > 1) back++; } return back; };
   const free = [coast(ChatView), coast(ChatView, VH)], pulled = await placeWithout('pulled', [[' || goes() : stop', ' : stop'], ['this._disposed || this._readOnly || !list', 'this._disposed || !list']]), held = [coast(pulled), coast(pulled, VH)];
   ok(free[0] <= 1 && free[1] === 0 && held.every((n) => n > 2), 'a finger\'s throw goes on while the estimates come back: put right once for the new heights, and never held; in a View History, which has no estimates, not touched. RED (held to where it was then): set back again and again', { free, held });
   const page = (Of) => { const w = opened(Of, talk(200)).stand(170, -25); w.v._fullViewReset(slab(talk(200), 2)); w.go(300).wheel(w.list.scrollTop - 200); w.list.insertBefore(new El('div', 900, 'chat-msg chat-gap-msg'), w.list.children[0]); w.go(3000); return w.list.stable; };
-  ok(page(ChatView) === true && page(await placeWithout('gapmsg', [["      if ([...list.children].some((el) => el.classList?.contains('chat-gap-msg'))) return;\n", '']])) === false, 'an older page was drawn above meanwhile: its cards keep their real heights; RED: they fall to the estimates');
+  ok(page(ChatView) === true && page(await placeWithout('gapmsg', [["      if (!this._teleported && [...list.children].some((el) => el.classList?.contains('chat-gap-msg'))) return;\n", '']])) === false, 'an older page was drawn above meanwhile: its cards keep their real heights; RED: they fall to the estimates');
   const end = (Of) => { const conv = talk(200), w = opened(Of, conv).stand(170, -25); w.v._fullViewReset(slab(conv, 2)); w.go(300); w.wheel(99999); return w.v._pinned; };
   ok(end(ChatView) === true && end(await seekWithout('mute', [['if (stop && stop()) { if (!over && this._jumpGuardTimer === guard && !this._fsbActive) { over = true; clearTimeout(guard); judged(); } return false; }', 'if (stop && stop()) return false;']])) === false, 'they scroll to the end while it is held: the window follows the newest message again; RED (the hold\'s own mute left on): their scroll is not judged');
+});
+await leg('§2 its card is drawn anew, or folds away', async () => {
+  // a tenth of a second after the landing the reader's card is another element (an answer that grew, a tool that ended), and one above it finds its height
+  const anew = (Of) => { const w = opened(Of, talk(200)).stand(170, -25); w.v._fullViewReset(slab(talk(200), 2)); w.go(400); const old = w.card(170), el = new El('div', 700, 'chat-msg'); el._rawMsg = old._rawMsg; el.dataset.msgId = old.dataset.msgId; el.seen = true; old.replaceWith(el); w.v._elements.set(el.dataset.msgId, el); w.card(165).h += 300; w.go(500); const soon = w.at(170); return { soon, then: w.go(2500).at(170) }; };
+  const held = anew(ChatView), let0 = anew(await seekWithout('oldel', [['now = el.isConnected || !id ? el : this._elements?.get(id);', 'now = el;']]));
+  ok(near(held.soon, -25) && near(held.then, -25) && !near(let0.soon, -25), 'the card they read is drawn anew while it is held: its new element is, there and when the estimates come back; RED (the old one alone): it moves away', { held, let0 });
+  const fold = (Of) => { const w = opened(Of, talk(200)).stand(170, -25); w.v._fullViewReset(slab(talk(200), 2)); w.go(400); const st = w.list.scrollTop; w.card(170).classList.add('chat-run-collapsed'); w.go(800); const by = Math.round(w.list.scrollTop - st), next = w.at(171); w.go(2500); return { by, next, then: w.at(171) }; };
+  const still = fold(ChatView), up = fold(await seekWithout('nobox', [['now.isConnected && now.offsetHeight > 0 ? now : null;', 'now.isConnected ? now : null;']]));
+  ok(Math.abs(still.by) <= 2 && near(still.then, still.next) && Math.abs(up.by) > 300, 'it folds into its run meanwhile: nothing holds it, the list stays, and what stands at the edge now is held while the estimates come back; RED (held with no height): the list is thrown up', { still, up });
+});
+await leg('§2 what a landing tells the page', async () => {
+  const over = () => ({ _posIndicator: new El('div', 0, 'hidden') }), tell = (Of) => { const w = opened(Of, talk(200), over()).stand(170, -25); w.v._landingFrame = false; w.v._fullViewReset(slab(talk(205), 2)); const mark = w.v._landingFrame, pill = w.v._posIndicator; w.go(48); return { mark, after: w.v._landingFrame, pill: pill.classList.contains('hidden') ? null : pill.textContent }; };
+  const now = tell(ChatView), nopill = tell(await placeWithout('nopill', [[/      this\._updatePosIndicator\?\.\(\);[^\n]*\n/, '']])), nomark = tell(await placeWithout('noframe', [['this._markLandingFrame?.(); this._traceExpect(', 'this._traceExpect(']]));
+  ok(now.pill === '156–205 / 205' && nopill.pill !== now.pill, 'the pill «a–b / n» counts the new list as soon as the reader stands in it; RED: the old numbers, or none, till they scroll', { now, nopill });
+  ok(now.mark === true && now.after === false && !nomark.mark, 'its frame is marked, so that a notch of the wheel in it is counted from the place landed on; RED: it is not', { now, nomark });
+});
+await leg('§2 an open question and the bound of the list', async () => {
+  // they follow the end and answer a question; the list is drawn anew, and forty cards were held meanwhile: with them it goes over the hard bound (made small here), and the oldest go
+  const odd = { 198: { permission: { requestId: 'ask-1' }, status: 'pending', role: 'tool', toolCallId: 'toolu_q' } }, all = talk(241, { odd }), some = (from, to) => all.slice(from, to).map((m) => ({ ...m }));
+  const scene = (Of) => {
+    const w = opened(Of, some(0, 200)), q = w.card(198), lay = w.v._onCreateMessage; q.querySelector('.chat-ask-form').value = 'half an ans';
+    w.v._onCreateMessage = function (m) { lay.call(this, m); if (this._pinned && !this._loadingHistory) this._trimTop(); }; w.v._onOp = (op) => w.v._onCreateMessage(op.message);   // as the page's own does
+    w.v._resetQueue = some(201, 241).map((message, i) => ({ op: { op: 'create', seq: 9 + i, message }, epoch: 2 })); w.v._fullViewReset(slab(all, 2, { messages: some(21, 201), totalCount: 201, opSeq: 8 }));
+    const now = w.card(198); return { same: now === q, value: now?.querySelector('.chat-ask-form')?.value ?? null, first: w.v._messages[0].line, n: w.v._messages.length };
+  };
+  const now = scene(await viewWithout('small', [['const FOLD_DOM_CEILING = 3000;', 'const FOLD_DOM_CEILING = 200;']])), red = scene(await viewWithout('counted', [['const FOLD_DOM_CEILING = 3000;', 'const FOLD_DOM_CEILING = 200;'], ["')].filter((el) => !this._placeKeeps?.(el));", "')];"]]));
+  ok(now.same && now.value === 'half an ans' && now.first > 21 && now.n <= 200 && !(red.same && red.value === 'half an ans'), 'the oldest cards go, and the question they are answering is not taken for the oldest: it stands in its place, with what was typed; RED (counted with them): it goes first, and its name with it', { now, red });
+});
+await leg('§2 no layout where none is needed', async () => {
+  const looks = (act) => { let n = 0; const back = []; for (const [C, names] of [[List, ['clientHeight', 'scrollHeight', 'scrollTop']], [El, ['offsetTop', 'offsetHeight']]]) for (const k of names) { const d = Object.getOwnPropertyDescriptor(C.prototype, k); back.push(() => Object.defineProperty(C.prototype, k, d)); Object.defineProperty(C.prototype, k, { ...d, get() { n++; return d.get.call(this); } }); } try { act(); } finally { for (const f of back) f(); } return n; };
+  // `up`: they read further up; `busy`: they scrolled a moment before the hide
+  const hides = (Of, up, busy = false) => { const w = opened(Of, talk(200)); if (up) w.stand(170, -25); if (busy) { w.v._notePositioning('wheel'); w.list.scrollTop -= 40; run(20); } return looks(() => w.v.setHidden('desktop', true)); };
+  const none = [hides(ChatView, false), hides(ChatView, true), hides(ChatView, true, true)], each = hides(await placeWithout('athide', [['if (this._pinned) this._notePlace();', 'this._notePlace();']]), true);
+  ok(none.join() === '0,0,0' && each > 0, 'a window is hidden by a switch of the desktop, which hides many at once: no height and no scroll is read, whoever reads it; RED (its place read there): a layout for each', { none, each });
+  const line = (Of) => { const w = opened(Of, talk(200)); return looks(() => { w.v._placeSoon(); clock.jobs.filter((j) => j.id === w.v._placeTimer).forEach((j) => j.f()); }); };
+  const follows = line(ChatView), first = line(await placeWithout('first', [['still = () => list.scrollHeight', 'at0 = list.scrollHeight, still = () => list.scrollHeight']]));
+  ok(follows === 0 && first > 0, 'nor each time a window that follows the newest message moves with it; RED (asked first): each time', { follows, first });
 });
 await leg('§2 its card is gone', async () => {
   const scene = (Of, px, odd = {}, gone = [170]) => { const w = opened(Of, talk(200)).stand(170, px); w.v._fullViewReset(slab(talk(200, { odd }).filter((m) => !gone.includes(m.line)), 2)); return { next: w.at(171), said: w.go(2000).seen.said.length, then: w.at(171) }; };
@@ -163,6 +206,16 @@ await leg('§2 a fault in it', async () => {
   const now = scene(ChatView), red = scene(await placeWithout('bare', [['      try { return f(); } catch (e) {\n', '      return f(); try { } catch (e) {\n']]));
   ok(now.cards === 50 && now.end && now.threw === 0 && now.traced === 1 && now.told === 1, 'where the place cannot be read the redraw goes on as if none were kept, and the fault is said once', now);
   ok(red.threw > 0, 'RED (not caught): the redraw itself fails', red);
+});
+await leg('§2 when it is spent, and what is written meanwhile', async () => {
+  // what was held is laid behind the slab: here a card above the reader
+  const drain = (Of) => { const w = opened(Of, talk(200)).stand(170, -25); w.v._onOp = () => { const el = new El('div', 500, 'chat-msg'); el.seen = true; w.list.insertBefore(el, w.card(160)); }; w.v._resetQueue = [{ op: { op: 'create', seq: 9 }, epoch: 2 }]; w.v._fullViewReset(slab(talk(200), 2, { opSeq: 8 })); return w.at(170); };
+  const now = drain(ChatView), red = drain(await viewWithout('undrained', [['    this._drainResetQueue(held, msg);\n', ''], ['    this._spendPlace?.(msg);   // behind the drain', '    this._spendPlace?.(msg); this._drainResetQueue(held, msg);   // behind the drain']]));
+  ok(now === -25 && red !== -25, 'a card that was held is laid above the reader first, and their own stands where it stood; RED (landed before it): it is pushed down', { now, red });
+  // shown a moment ago, and the list moved by itself while its heights came back: no scroll of theirs, and no place of theirs
+  const shown = (Of) => { const w = opened(Of, talk(200)).stand(170, -25).hide(true); w.go(300).show(true).go(200); w.list.scrollTop -= 900; w.go(300); w.v._fullViewReset(slab(talk(200), 2)); return w.at(170); };
+  const kept = shown(ChatView), took = shown(await placeWithout('settling', [["const shown = !this._suspended && Date.now() >= (this._resumeSettleUntil || 0);", 'const shown = !this._suspended;']])), wrote = shown(await placeWithout('settling2', [["      if (Date.now() < (this._resumeSettleUntil || 0)) { this._placeSoon(); return; }\n", '']]));
+  ok(kept === -25 && took !== -25 && wrote !== -25, 'drawn again within a second of its show, while its heights come back: the place written before the hide; RED (read there; or written there): wherever the list stood just then', { kept, took, wrote });
 });
 await leg('§2 who follows', async () => {
   const conv = talk(200), w = opened(ChatView, conv); w.v._fullViewReset(slab(talk(203), 2)); w.go(500);
@@ -184,6 +237,8 @@ await leg('§2 a Codex list', async () => {
 await leg('§2 a card only the hub holds', async () => {
   const hubs = { 168: { id: 'win:s168', role: 'system' } }, w = opened(ChatView, talk(200, { odd: hubs })).stand(168, 0); w.v._fullViewReset(slab(talk(200).filter((m) => m.line !== 168), 2));
   ok(w.at(169) === 60 + (168 * 37) % 200, 'the hub\'s own card at the edge is in no list read from the file: the first card below it stands where it stood', w.at(169));
+  const named = (Of, key) => opened(Of, talk(200, { odd: { 168: { id: `win:${key}`, role: 'system' } } })).stand(168, 0).v._place.id !== `win:${key}`, KEYS = ['s168', 'bp:1', 'n:1', 'bs:1', 'gm:1', 'af:1', 'u:one', 't:one', 'h:one:3'], blind = await placeWithout('hubs', [['const isHubs = (k) => /', 'const isHubs = (k) => false && /']]);
+  ok(KEYS.map((k) => (named(ChatView, k) ? 1 : 0)).join('') === '111111000' && !named(blind, 's168'), 'each of the six kinds a hub makes itself names no place; a record\'s, a call\'s and a hash\'s does; RED (none known): the hub\'s own card is the reader\'s place');
 });
 await leg('§2 not in the new list', async () => {
   const lose = (Of, over) => { const w = opened(Of, talk(200)).stand(152, 0); Object.assign(w.v, over); w.v._fullViewReset(slab(talk(260), 2)); w.go(500); return w; };
@@ -242,7 +297,7 @@ await leg('§3 the history not loaded yet', async () => {
   w.v._historyNotShown = false; w.v._fullViewReset(slab(talk(203), 3));
   ok(w.at(170) === -8 && !w.v._owedPlace, 'the whole list comes: the reader\'s own card', w.at(170));
   const moves = (Of) => { const m = sceneOf(Of); m.wheel(40); const chose = m.at(197); m.hide().go(300); m.show(); run(16); const shown = m.at(197); m.go(300); m.v._fullViewReset(ring(203)); m.go(300); const again = m.at(197); m.v._historyNotShown = false; m.v._fullViewReset(slab(talk(203), 3)); m.go(100); return { chose, shown, again, then: m.at(197) }; };
-  const own = moves(ChatView), wrote = moves(await placeWithout('wrote', [['if (owed && !owed.held && (still || this._pinned || !this._readerActedSince(owed.since))) return;', 'if (owed && !owed.held) return;']])), tab = moves(await placeWithout('tab', [['{ place, held: false, since: Date.now() } : null;   // hidden while', '{ place, held: !!owed, since: Date.now() } : null;   // hidden while']]));
+  const own = moves(ChatView), wrote = moves(await placeWithout('wrote', [['if (owed && !owed.held && (this._pinned || !this._readerActedSince(owed.since) || still())) return;', 'if (owed && !owed.held) return;']])), tab = moves(await placeWithout('tab', [['{ place, held: false, since: Date.now() } : null;   // hidden while', '{ place, held: !!owed, since: Date.now() } : null;   // hidden while']]));
   ok(own.chose === -40 && near(own.shown, -40) && near(own.again, -40) && near(own.then, -40), 'the person scrolls among the few cards: that is where they read now, over a tab and back, over the few cards drawn again, and in the whole list', own);
   ok(!near(wrote.then, -40), 'RED (their scroll not written while the place is owed): the whole list takes them elsewhere', wrote);
   ok(!near(tab.shown, -40), 'RED (a hidden window\'s place taken for one that stands): the list comes back at its beginning', tab);
@@ -250,7 +305,7 @@ await leg('§3 the history not loaded yet', async () => {
   const stays = press(ChatView), sent = press(await placeWithout('sent', [['if (waits) { if (!this._readerActedSince(owed.since)) this._scrollToBottom(); return; }', 'if (waits) { this._scrollToBottom(); return; }']]));
   ok(stays === 40 && sent !== 40, 'they have just turned the wheel, and a further answer finds the place still owed: they are not sent to the end; RED: they are', { stays, sent });
   const idle = (Of) => { const x = sceneOf(Of); x.v._pinned = false; x.v._notePositioning('wheel'); x.list.scrollTop += 60; x.go(400); x.v._historyNotShown = false; x.v._fullViewReset(slab(talk(203), 3)); return x.go(100).at(170); };
-  const kept = idle(ChatView), lost = idle(await placeWithout('anyact', [['(still || this._pinned ||', '(this._pinned ||']]));
+  const kept = idle(ChatView), lost = idle(await placeWithout('anyact', [[' || still())) return;', ')) return;']]));
   ok(near(kept, -8) && !near(lost, -8), 'they turn the wheel at the end of the few cards, and nothing moves: the place stays the one it was; RED (any act taken for a move): it is one of the few cards, at the edge', { kept, lost });
   const soon = (Of) => { const x = sceneOf(Of); x.v._notePositioning('wheel'); x.list.scrollTop = 40; run(60); x.v._historyLoadedNow(); x.go(400); return { st: Math.round(x.list.scrollTop), said: x.seen.said.length }; }, there0 = soon(ChatView), sent0 = soon(await placeWithout('unwritten', [['      if (this._placeTimer && this._owedPlace && !this._owedPlace.held) this._notePlace();', '      if (false) this._notePlace();']]));
   ok(there0.st === 40 && there0.said === 0 && sent0.said === 1, 'the few cards were the whole list, said so sixty milliseconds after their scroll: they stay where they scrolled to; RED (that scroll not written yet): the newest messages and the sentence', { there0, sent0 });
@@ -306,6 +361,21 @@ await leg('§4 a card\'s parts and a run', async () => {
   const w = opened(ChatView, talk(200, { odd })).wheel(0); const head = w.v._runs[0].header; w.wheel(head.offsetTop + 7).wheel(head.offsetTop + 7); const was = head.offsetTop - w.list.scrollTop; w.v._fullViewReset(slab(talk(201, { odd }), 2)); const now = w.v._runs[0].header.offsetTop - w.list.scrollTop; w.go(2500); const h = w.v._runs[0].header;
   ok(was === -7 && now === -7 && near(h.offsetTop - w.list.scrollTop, -7) && !w.v._runs[0].open, 'a run they had left folded at the edge: its head stands there, and it stays folded', { was, now, then: h.offsetTop - w.list.scrollTop });
 });
+await leg('§4 a run, and who follows', async () => {
+  // two runs, the first opened by hand: a window that follows its end closes every run but the last, except one that was opened to stay
+  const step = { step: true }, odd = Object.fromEntries([166, 167, 168, 169, 190, 191].map((i) => [i, step]));
+  // (their place is owed over the few cards of a history on its way: at their end the window follows again, till the whole list comes)
+  const up = (Of) => { const w = opened(Of, talk(200, { odd })).stand(176, -5); w.v._setRunOpen(w.v._runs[0], true); w.stand(176, -5); Object.assign(w.v, { _historyNotShown: true, _sayHistoryNotLoaded() { }, _reaskEvent() { } }); w.v._fullViewReset(slab(talk(201, { odd }), 2, { messages: slab(talk(201, { odd }), 2).messages.slice(-6), totalCount: 6, historyNotLoaded: 'not_shown' })); w.go(1500); w.list.onscroll(); w.go(200); const ends = w.v._pinned; w.v._historyNotShown = false; w.v._fullViewReset(slab(talk(201, { odd }), 3)); return `${ends} ${w.v._runs.map((r) => r.open).join()} ${w.at(176)}`; };
+  const now = up(ChatView), late = up(await placeWithout('latepin', [["      this._setPinned(false, 'place');   // before the pass over the runs, which closes what nobody opened in a window that follows\n      this._updateRuns();\n", "      this._updateRuns();\n      this._setPinned(false, 'place');\n"]])), twice = up(await placeWithout('twopass', [['if (open.length > still.length && !this._owedPlace) this._updateRuns();', 'if (open.length > still.length) this._updateRuns();']]));
+  ok(now === 'true true,false -5' && late === 'true false,false -5' && twice === 'true false,false -5', 'a reader further up: the run they had opened is open; RED (the pass before the window is told that they follow no more; or once more before the landing): it is shut', { now, late, twice });
+  const end = (Of) => { const w = opened(Of, talk(200, { odd: { ...odd, 194: { parts: ['chat-diff'] } } })); w.v._setRunOpen(w.v._runs[0], true); w.v._runStickyOpen.add(w.card(166)); w.card(194).children[0].open = true; w.v._fullViewReset(slab(talk(201, { odd: { ...odd, 194: { parts: ['chat-diff'] } } }), 2)); w.go(500); return `${w.v._runs.map((r) => r.open).join()} ${w.card(194).children[0].open} ${w.end()}`; };
+  const follows = end(ChatView), loose = end(await placeWithout('loose', [['if (o.sticky) this._runStickyOpen?.add(c.el);', '']]));
+  ok(follows === 'true,false true true' && loose === 'false,false true true', 'one who follows the newest message: the run they opened to stay, and the part of a card, are open again, and the window is at its end; RED (that word lost): the run is shut', { follows, loose });
+  // the card they read stands alone in the old list, and is a step of a run in the new one
+  const folds = (Of) => { const w = opened(Of, talk(200)).stand(168, -5); w.v._fullViewReset(slab(talk(201, { odd }), 2)); return [w.at(168), w.v._runs[0].open]; };
+  const shows = folds(ChatView), hid = folds(await placeWithout('unrevealed', [['      if (!place.head && !(el.offsetHeight > 0)) this.revealRecord(el);\n', '']]));
+  ok(shows.join() === '-5,true' && hid.join() !== '-5,true', 'their card has become a step of a run that is folded: the run is opened, and it stands where it stood; RED: it stands nowhere', { shows, hid });
+});
 await leg('§4 an answer half given', async () => {
   const odd = { 198: { permission: { requestId: 'ask-1' }, status: 'pending', role: 'tool', toolCallId: 'toolu_q' } };
   const give = (Of, next = odd, more = {}) => { const w = opened(Of, talk(200, { odd })), el = w.card(198); el.querySelector('.chat-ask-form').value = 'half an ans'; const moved = el.moved; w.v._fullViewReset(slab(talk(203, { odd: next }), 2, more)); w.go(400); const now = w.card(198), form = now && now.querySelector('.chat-ask-form'); return { same: now === el, stayed: el.moved === moved, value: form ? form.value : null, order: w.list.children.filter((c) => c.dataset.msgId).map((c) => c._rawMsg.line).join(), end: w.end(), el, w }; };
@@ -318,6 +388,10 @@ await leg('§4 an answer half given', async () => {
   const w = opened(ChatView, talk(200, { odd })), el = w.card(198); el.querySelector('.chat-ask-form').value = 'half an ans'; w.v._historyNotShown = true; w.v._sayHistoryNotLoaded = () => { };
   w.v._fullViewReset(slab(talk(203).slice(-3), 2, { totalCount: 3, historyNotLoaded: 'not_shown' })); const out = el.isConnected, cards = w.list.children.length; w.v._historyNotShown = false; w.v._fullViewReset(slab(talk(203, { odd }), 3));
   ok(!out && cards === 3 && w.card(198) === el && el.querySelector('.chat-ask-form').value === 'half an ans', 'the few cards of a history on its way do not hold it: it is kept, and stands again with the whole list', { out, cards });
+  // its card's name changes between the two redraws (a typed message's record came), and nothing but the name is alike
+  const renamed = (Of) => { const ask = { ...odd, 198: { ...odd[198], toolCallId: undefined } }, x = opened(Of, talk(200, { odd: ask })), q = x.card(198); q.querySelector('.chat-ask-form').value = 'half an ans'; x.v._historyNotShown = true; x.v._sayHistoryNotLoaded = () => { }; x.v._fullViewReset(slab(talk(203).slice(-3), 2, { totalCount: 3, historyNotLoaded: 'not_shown' })); REKEY_PAGE.find((r) => r[0] === '_place')[3](x.v, 'win:u:rec-198', 'win:u:new-name'); x.v._historyNotShown = false; x.v._fullViewReset(slab(talk(203, { odd: { 198: { ...ask[198], id: 'win:u:new-name', content: [{ type: 'text', text: 'other words' }], ts: T0 } } }), 3)); return x.list.querySelector('.chat-ask-form')?.value ?? null; };
+  const known = renamed(ChatView), unknown = renamed(await placeWithout('askname', [[', ...(this._placeOpen || []), ...(this._placeAsks || [])]) if (p && p.mark', ']) if (p && p.mark']]));
+  ok(known === 'half an ans' && unknown === '', 'its card has another name by the time the whole list comes: it is found by that one; RED (the reader\'s own card alone told): an empty box', { known, unknown });
   const quiet = (act) => { const print = console.error; console.error = () => { }; try { return act(); } finally { console.error = print; } };
   const fault = (Of) => quiet(() => { const x = opened(Of, talk(200, { odd })), q = x.card(198); q.querySelector('.chat-ask-form').value = 'half an ans'; x.v._applyElementMarks = (e) => { if (e === q) throw new Error('a fault of the suite'); }; x.v._fullViewReset(slab(talk(203, { odd }), 2)); return { stands: q.isConnected, asks: x.list.querySelectorAll('.chat-ask-form').length }; });
   const given = fault(ChatView), taken = fault(await placeWithout('taken', [["if (this._elements?.get(String(idOf(a.el))) !== a.el) a.el.remove();", 'a.el.remove();']]));
@@ -352,8 +426,20 @@ await leg('§5 its file was replaced', async () => {
   ok(mute.word === '', 'RED (no word): a wheel that brings nothing, and nothing said', mute);
   const retry = (x) => { Object.assign(x.v, { _residentRefused: null, _residentMovedFor: null, _reopenForce: true }); x.v._reloadHistory(); }, again = asks(ChatView, drawn, retry), dumb = asks(await viewWithout('nopressword', [['this._reopenForce ? this._beginHistoryLoad(', 'this._residentMovedFor ? this._beginHistoryLoad(']]), drawn, retry);
   ok(again.word === 'Loading messages…' && again.after === null && again.at === 3 && dumb.word === '', 'the Retry pressed: the same word; RED (said for the first asking alone): none', { again, dumb });
+  const paired = (Of) => { const x = opened(Of, talk(200), { _readOnly: true, _residentMark: 'm1', _getSessionIds: () => ({ host: 'one', backend: 'claude', backendSessionId: 'conv', cwd: '/w' }), _movedTooOften: () => true }); x.v._residentMoved('m1'); return [x.v._historyStatus?.dataset.kind, x.v._copyMoved === true]; };
+  const landed = paired(ChatView), old = paired(await viewWithout('landed', [['this._residentRefused = this._residentMark; if (paired) this._copyMoved = true; }', 'this._residentRefused = this._residentMark; }']]));
+  ok(landed.join() === 'error,true' && old.join() === 'error,false', 'a paired machine\'s: its Retry is drawn from the file that landed; RED: from the copy before it', { landed, old });
   const red = often(await viewWithout('forever', [['    if (this._movedTooOften?.()) {', '    if (false) {']]));
   ok(red.seen.asks === 3, 'RED (no bound): it is drawn again each time', red.seen.asks);
+});
+await leg('§5 why it is drawn again', async () => {
+  // a paired machine's file was replaced: the hub says so, and the answer takes `ms`
+  const WHY = 'This history was read again while this window was open, so the window is drawn again from it.', LOAD = 'Loading messages…';
+  const scene = (Of, ms) => { const x = opened(Of, talk(200), { _readOnly: true, _residentMark: 'm1', _getSessionIds: () => ({ host: 'one', backend: 'claude', backendSessionId: 'conv', cwd: '/w' }) }); let answered; Object.assign(x.v, { _viewSpecNow: () => ({ sessionId: 'win' }), _reask: { code: COPY_STANDS }, _reaskEvent: (e) => { if (e.type === 'ready') x.v._reloadHistory(); }, ws: { request(ask, f) { answered = f; return () => { }; } } }); x.v._onHistoryReady(); x.go(ms); const during = x.v._historyStatus?.text; answered({ type: 'attached', sessionId: 'win', messages: slab(talk(204), null).messages, totalCount: 204 }); x.go(200); const after = x.v._historyStatus?.text || null; x.go(6000); return { during, after, then: x.v._historyStatus?.text || null }; };
+  const soon = scene(ChatView, 900), slow = scene(ChatView, 7000), red = scene(await viewWithout('overwritten', [["if (this._historyStatusAbout === 'redrawn') timer = setTimeout(say, 350); else ", '']]), 900);
+  ok(soon.during === WHY && soon.after === WHY && soon.then === null, 'its answer takes a second: the sentence that says why the cards are others now stands its six seconds, over the redraw', soon);
+  ok(slow.during === LOAD && slow.after === null, 'it takes longer than the sentence stands: then the window says that it loads, till the answer', slow);
+  ok(red.during === LOAD && red.after === null, 'RED (the load\'s word at once): a third of a second of the reason, and then none', red);
 });
 
 report();

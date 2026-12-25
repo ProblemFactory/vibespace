@@ -641,7 +641,11 @@ class ChatSearch {
     // a time neighbour) is revealed at once. Else a hit the hub's own list holds (`index`: the window's own index space) pages that index
     // in; a hit past what the hub holds lands BY LINE — E4's jump read round its line (whole=1), then the card whose id equals the hit's
     // (chat-view-seek jumpToFileMatch). Until lane bl-chat-a's E7 step one (paging by id) is taken, a landing is by line and an id compare.
-    const hit = results[idx];
+    let hit = results[idx];
+    if (results !== this._serverSearchResults) {   // the press itself let a newer list in (chat-picture.js), and the hit's place counts the old one: by its line in the file, as any hit past the list. A line of another file is none: the bar says that it is out of date
+      if (this._pages?.otherFile) return;
+      hit = { ...hit }; delete hit.index; delete hit.lineOwn;
+    }
     const drawn = hit.id ? placeCardOf(this._messageList, hit) : null;
     if (drawn) { this._expandEl(drawn); this._revealInEl(drawn); return; }
 
@@ -729,7 +733,7 @@ class ChatSearch {
     if (msgIndex < windowStart || msgIndex >= windowEnd || !this._messageList.querySelectorAll('.chat-msg:not(.chat-gap-msg)').length) {
       out.add(press);   // r9914 (ii): this press's jump is out until it comes back
       let below = false;   // the hub's list let go of its card since it was found (E8 cut (ii))
-      try { await this._jumpToIndex(msgIndex, { older: () => { below = true; return null; } }); } finally { out.delete(press); }
+      try { await this._jumpToIndex(msgIndex, { older: () => { below = true; return null; }, again: () => (results === this._serverSearchResults ? this._jumpToSearchResult(idx) : this._jumpToIndex(msgIndex)) }); } finally { out.delete(press); }
       await again();   // r9914 (ii): back stale, the newest press no longer out — the newest landing made again
       if (press !== this._landPress) return;   // r9914 (i): the index road judged by its press too — a window jump back after a newer press reveals nothing
       if (below) { delete hit.index; delete hit.lineOwn; return this._jumpToSearchResult(idx); }   // its place holds it no longer: by its line in the file, which every hit names, as any hit past the list
@@ -825,12 +829,12 @@ class ChatSearch {
     this._updateSearchStatus();
   }
 
-  /** B-1309 step A3: the view is drawn from another file's list — the places and the lines of what was found count the one that is gone. It is
-   *  dropped, with a page still on its way, and said; Enter searches again */
-  placesGone() {
+  /** B-1309 step A3: the view is drawn from another file's list, or its own was made anew (主开发 r17530 (14)) — the places of what
+   *  was found count the one that is gone, and in another file (`otherFile`) its lines do too. It is dropped, with a page still on its way, and said; Enter searches again */
+  placesGone(otherFile = false) {
     if (!this._searchQuery) return;
     this._searchAbort?.abort(); this._searchToken = (this._searchToken || 0) + 1;
-    Object.assign(this, { _searching: false, _serverSearchResults: [], _searchResultIdx: -1, _landMiss: null, _pages: { going: false, notSearched: [], failed: 'drawn-anew' } });
+    Object.assign(this, { _searching: false, _serverSearchResults: [], _searchResultIdx: -1, _landMiss: null, _pages: { going: false, notSearched: [], failed: 'drawn-anew', otherFile: otherFile || !!this._pages?.otherFile } });   // …and it stays another file's till a new search: a View History's slab says it once more, plainly
     this._updateSearchStatus();
   }
 

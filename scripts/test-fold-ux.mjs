@@ -1511,6 +1511,37 @@ await sleep(900);
   console.log(`    one pass of the fold over a long page: ${g?.pass?.ms} ms (${g?.pass?.cards} older cards in ${g?.pass?.runs} runs); before, passing them by: ${r?.pass?.ms} ms`);
 }
 
+// ── ONE JUMP INTO A LONG STRETCH OF STEPS, on a phone's page (主开发 r17530 (5)): the pages it asks for by itself, and the time they take ──
+{
+  await tcLoad(cdp, evaljs, P390);
+  const into = (force) => evaljs(`(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), app = window.app, win = app.viewSession(${JSON.stringify(SID)}, ${JSON.stringify(CWD)}, 'fold ux');
+    let v = null; for (let i = 0; i < 80 && !v; i++) { const x = app.sessions.get(win.id); if (x && x._messageList && (x._messages || []).some((m) => m.toolCallId === 'toolu_b0')) v = x; else await sleep(250); }
+    if (!v) return { err: 'no view of the fold fixture' };
+    await sleep(600);
+    const rec = JSON.stringify(v._messages.find((m) => m.toolCallId === 'toolu_b0')), asks = [], TOTAL = 900000;
+    v._gapFetch = async (url) => {
+      const q = new URL(url, location.href).searchParams, n = asks.length && ${force} ? ${force} : +q.get('count'), to = q.get('endLine'), from = to ? Math.max(0, to - n) : +q.get('startLine'), end = to ? +to : from + n, messages = [];
+      for (let l = from + (from & 1); l < end; l += 2) messages.push({ ...JSON.parse(rec.replaceAll('toolu_b0', 'toolu_long' + l)), srcLine: l, ts: 1700000000000 + l * 1000 });
+      asks.push(n); return { ok: true, status: 200, data: { fromLine: from, toLine: end, totalLines: TOTAL, messages } };
+    };
+    const held = [], watch = new PerformanceObserver((l) => { for (const e of l.getEntries()) held.push(e.duration); }); watch.observe({ entryTypes: ['longtask'] });
+    let out = 0, last = 0; const page = v._loadLaterGap; v._loadLaterGap = async function (...a) { out++; try { return await page.apply(this, a); } finally { out--; last = performance.now(); } };
+    const t0 = performance.now(), el = await v._seekTeleport(400001), landed = performance.now() - t0;
+    for (const till = performance.now() + 90000; performance.now() < till && (out || performance.now() - last < 400);) await sleep(50);
+    await sleep(200); watch.disconnect(); delete v._loadLaterGap; delete v._gapFetch;
+    const r = { landed: Math.round(landed), all: Math.round(last - t0), held: Math.round(Math.max(0, ...held)), asks, cards: v._messageList.querySelectorAll(':scope > .chat-gap-msg').length, there: !!el };
+    app.wm.closeWindow?.(win.id); return r;
+  })()`);
+  const read = {};
+  for (const rate of [1, 4]) { await cdp('Emulation.setCPUThrottlingRate', { rate }); for (const n of [2000, 0]) read[`${rate}x ${n || 'as asked'}`] = await into(n); }
+  await cdp('Emulation.setCPUThrottlingRate', { rate: 1 });
+  for (const [k, r] of Object.entries(read)) console.log(`    one jump among steps, 390 px, processor ${k}: landed ${r?.landed} ms, all its pages ${r?.all} ms, the longest hold ${r?.held} ms (${r?.asks?.length} asks, ${r?.asks?.reduce((a, b) => a + b, 0)} lines, ${r?.cards} cards) ${r?.err || ''}`);
+  const now = read['1x as asked'], long = read['1x 2000'];
+  check(`ONE JUMP AMONG STEPS on a phone's page asks for ${now?.asks?.length} pages of ${now?.asks?.[1]} lines, the jump's own among them (${now?.all} ms; at 2,000 lines each: ${long?.all} ms)`,
+    gateOf(now?.there) && now.asks.length === 8 && now.asks.every((n) => n === 600) && gateOf(long?.there) && long.asks.length === 8, JSON.stringify(read));
+}
+
 check('zero uncaught page exceptions during the whole flow', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
 
 ws.close();

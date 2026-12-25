@@ -287,14 +287,14 @@ console.log('⑩ THE TAIL — a card whose record is not on screen is drawn NOWH
   const find = hasFind ? CN.filingIndex : async () => undefined;
   const W0 = 250, after = CONV.slice(W0, W0 + 40);
   eq(baseAtEnd([{ item: at40, kind: 'question' }], CONV.slice(W0)), 1, 'RED (the base): the ask filed at record 40 of 300, the window loaded at the tail ⇒ its card at the END (its record out of sight)');
-  eq(await find(at40, readPage, { start: W0, after }), 40, 'the read upward finds record 40 (the CLI call that filed it)');
+  eq(await find(at40, readPage, { first: 0, start: W0, after }), 40, 'the read upward finds record 40 (the CLI call that filed it)');
   eq(reads, [[50, 200], [0, 50]], '…a page at a time from the window\'s top (200, then the rest) — never the whole conversation at once');
   const fromFirst = async () => true;
-  eq(await find({ ...at40, createdAt: CONV[0].ts - 3 * H }, readPage, { start: W0, after }), null, '…and with no word on where the list begins: null (its first record is not the file\'s where the conversation is longer than its loaded part)');
-  eq(await find({ ...at40, createdAt: CONV[0].ts - 3 * H }, readPage, { start: W0, after, fromFirst }), -1, 'an ask filed before the conversation\'s first record ⇒ -1 (no record: the landing ends at the live end and says so — r10, never docked)');
-  eq(await find(at40, async () => { throw new Error('500'); }, { start: W0, after }), null, 'a page that fails ⇒ null (unknown — never claimed «no record»)');
-  eq(await find({ ...at40, createdAt: CONV[120].ts + 500 }, readPage, { start: W0, after }), 120, 'an ask with no CLI record (the record at the filing) ⇒ that record');
-  { const named = CONV.map((r, k) => (k === 77 ? { ...r, role: 'tool', out: 'Filed for you … (ut-tail00040)' } : r)); eq(await find(at40, async (o, l) => ({ rows: named.slice(o, o + l), at: o }), { start: W0, after }), 77, 'the result naming it wins (placementOf\'s named rung) when that page is read'); }
+  eq(await find({ ...at40, createdAt: CONV[0].ts - 3 * H }, readPage, { first: 0, start: W0, after }), null, '…and with no word on where the list begins: null (its first record is not the file\'s where the conversation is longer than its loaded part)');
+  eq(await find({ ...at40, createdAt: CONV[0].ts - 3 * H }, readPage, { first: 0, start: W0, after, fromFirst }), -1, 'an ask filed before the conversation\'s first record ⇒ -1 (no record: the landing ends at the live end and says so — r10, never docked)');
+  eq(await find(at40, async () => { throw new Error('500'); }, { first: 0, start: W0, after }), null, 'a page that fails ⇒ null (unknown — never claimed «no record»)');
+  eq(await find({ ...at40, createdAt: CONV[120].ts + 500 }, readPage, { first: 0, start: W0, after }), 120, 'an ask with no CLI record (the record at the filing) ⇒ that record');
+  { const named = CONV.map((r, k) => (k === 77 ? { ...r, role: 'tool', out: 'Filed for you … (ut-tail00040)' } : r)); eq(await find(at40, async (o, l) => ({ rows: named.slice(o, o + l), at: o }), { first: 0, start: W0, after }), 77, 'the result naming it wins (placementOf\'s named rung) when that page is read'); }
   // (⑩'s words-gone check and its wiring source pins: MOVED to the fast scripts/test-conversation-needs-pins.mjs — lane text-legs, B-94d3: a leg that reads only source text runs in every lane's gate)
 }
 
@@ -316,8 +316,8 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
     R[199] = lean(199, T0 + 199 * M, { role: 'tool', tool: 'Bash', cmd: 'vibespace-ask "Ship it?" --options yes|no', out: 'Filed for you: a question (ut-pageedge01)' });
     const edge = { ...FIX['agents: an ask'], id: 'ut-pageedge01', text: 'Ship it?', createdAt: at };
     const rp = async (o, l) => ({ rows: R.slice(o, o + l), at: o });
-    eq(await find(edge, rp, { start: 400, end: 600, total: 600, rows: R.slice(400), after: R.slice(400, 440) }), 199, 'RED-able (r2 minor — 9de5c902: −1, «no record» for good): the record after the filing opens a page within the skew margin ⇒ the page above is read too — record 199, the CLI call that filed it');
-    eq(await find(edge, rp, { start: 401, end: 600, total: 600, rows: R.slice(401), after: R.slice(401, 441) }), 199, '…and one record later (the control the verdict ran) the same');
+    eq(await find(edge, rp, { first: 0, start: 400, end: 600, total: 600, rows: R.slice(400), after: R.slice(400, 440) }), 199, 'RED-able (r2 minor — 9de5c902: −1, «no record» for good): the record after the filing opens a page within the skew margin ⇒ the page above is read too — record 199, the CLI call that filed it');
+    eq(await find(edge, rp, { first: 0, start: 401, end: 600, total: 600, rows: R.slice(401), after: R.slice(401, 441) }), 199, '…and one record later (the control the verdict ran) the same');
   }
   // BELOW A MID-HISTORY WINDOW (the verdict's below-window.cjs): 310 records, the window 100..150 (a landing, a search, the
   // minimap), the ask filed at record 200's time — the read goes DOWN from the window's end
@@ -325,12 +325,12 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
     const B = Array.from({ length: 310 }, (_, i) => lean(i, T1 + i * M, i % 3 ? {} : { role: 'tool', tool: 'Bash', cmd: 'git status' }));
     const below = { ...FIX['agents: an ask'], id: 'ut-belowwin1', text: 'q?', createdAt: B[200].ts + 1000 };
     const reads = [], rp = async (o, l) => { reads.push([o, l]); return { rows: B.slice(o, o + l), at: o }; };
-    eq(await find(below, rp, { start: 100, end: 150, total: 310, rows: B.slice(100, 150), after: B.slice(100, 140) }), 200, 'RED-able (r2 #2 — 9de5c902: −1, the ask docked with «asked before this conversation\'s record was kept»): an ask filed BELOW the window ⇒ read DOWN from its end: record 200');
+    eq(await find(below, rp, { first: 0, start: 100, end: 150, total: 310, rows: B.slice(100, 150), after: B.slice(100, 140) }), 200, 'RED-able (r2 #2 — 9de5c902: −1, the ask docked with «asked before this conversation\'s record was kept»): an ask filed BELOW the window ⇒ read DOWN from its end: record 200');
     eq(reads, [[150, 160]], '…a page at a time toward it (the window\'s end to the first record past the filing)');
     reads.length = 0;
-    eq(await find(below, rp, { start: 100, after: B.slice(100, 140) }), null, 'RED-able (9de5c902: −1): nothing read lies past the filing ⇒ UNKNOWN (null) — «no record» is said only when the conversation\'s first record is read and lies after the filing');
-    eq(await find({ ...below, createdAt: B[0].ts - 3 * 3600e3 }, rp, { start: 100, end: 150, total: 310, rows: B.slice(100, 150), fromFirst: async () => true }), -1, '…which is still −1 (filed before the conversation\'s first record)');
-    eq(await find({ ...below, createdAt: B[120].ts + 500 }, async () => { throw new Error('no read'); }, { start: 100, end: 150, total: 310, rows: B.slice(100, 150) }), 120, 'an ask filed INSIDE the window is found there with no read at all');
+    eq(await find(below, rp, { first: 0, start: 100, after: B.slice(100, 140) }), null, 'RED-able (9de5c902: −1): nothing read lies past the filing ⇒ UNKNOWN (null) — «no record» is said only when the conversation\'s first record is read and lies after the filing');
+    eq(await find({ ...below, createdAt: B[0].ts - 3 * 3600e3 }, rp, { first: 0, start: 100, end: 150, total: 310, rows: B.slice(100, 150), fromFirst: async () => true }), -1, '…which is still −1 (filed before the conversation\'s first record)');
+    eq(await find({ ...below, createdAt: B[120].ts + 500 }, async () => { throw new Error('no read'); }, { first: 0, start: 100, end: 150, total: 310, rows: B.slice(100, 150) }), 120, 'an ask filed INSIDE the window is found there with no read at all');
   }
   // A RECORD DRAWN AS NOTHING (a hidden unknown-record notice: loaded, no element) — its card stands at the nearest drawn
   // record after it, the end of what is loaded if none
@@ -414,7 +414,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
   ok(typeof READER_ACTED === 'function', 'B-43f3 / r2579: the view\'s ONE hold question (_readerActedSince) is read out of chat-view.js');
   function fakeView(C, items, s, e, { hidden = new Set(), resolved = [] } = {}) {
     const list = new El(); DOC.children.push(list); list.parentNode = DOC;
-    const v = { _messageList: list, _elements: new Map(), _messages: [], _total: C.length, _teleported: false, _pinned: true, log: [], chip: null, gate: null, _lastNavAt: 0, _lastPositionAt: 0, _toListPx: DOOR._toListPx };
+    const v = { _messageList: list, _elements: new Map(), _messages: [], _total: C.length, _teleported: false, _pinned: true, log: [], chip: null, gate: null, _lastNavAt: 0, _lastPositionAt: 0, _toListPx: DOOR._toListPx, _floorAt: () => 0, _forgetOlder() { } };   // (its list begins at 0: a floor's own legs are test-chat-floor's)
     v._chooseAim = () => { };   // B-ef04 cure 2: the REAL _notePositioning arms the press re-aim (its legs: test-chat-trim-guard); this suite judges no aim
     v.app = { __model: { loaded: true, todos: { open: items, resolved }, wordsOf: (i) => i.text, byId: (id) => items.find((i) => i.id === id) }, foryouRows: null };
     v._statusBar = {}; // (lane needs-card-tail r10: no chip — the pass's dock list is read off `dock`, below)
@@ -824,7 +824,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
     const replayView = (C) => {
       const log = [], cls = new Set(['chat-no-content-visibility']), rect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 });
       const list = { scrollTop: 0, scrollHeight: 9000, clientHeight: 600, querySelectorAll: () => [], getBoundingClientRect: rect };
-      const v = { _toListPx: DOOR._toListPx, log, _readOnly: false, _teleported: true, _pinned: false, _total: C.length, _windowStart: 0, _windowEnd: 0, _messageList: list, _elements: new Map(), _renderedMsgIds: new Set(), _messages: [],
+      const v = { _toListPx: DOOR._toListPx, _floorAt: () => 0, _forgetOlder() { }, log, _readOnly: false, _teleported: true, _pinned: false, _total: C.length, _windowStart: 0, _windowEnd: 0, _messageList: list, _elements: new Map(), _renderedMsgIds: new Set(), _messages: [],
         _container: { classList: { contains: (c) => cls.has(c), add: (c) => cls.add(c), remove: (c) => cls.delete(c) } }, _tailHold: null, _tailCall: 0, _windowGen: 0, _lastNavAt: 0, _lastPositionAt: 0, _lastUserScrollAt: 0, tailGate: null,
         _trace(k, d) { log.push(`trace:${k}${d && d.replay ? ':' + d.replay : ''}`); }, _traceExpect() { }, _cancelForcedScroll() { }, _clearWheelCarry() { }, _endResumeSettle() { },
         _beginHistoryLoad: () => () => { }, _showHistoryStatus(m) { log.push(`status:${m}`); }, _onCreateMessage(m) { v._messages.push(m); }, _onOp() { }, _resetGapAfterJump() { v._teleported = false; },
@@ -1123,7 +1123,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         const arm = () => { const at = Date.now(); return { _resumeAt: at - 300, _resumeSettleUntil: at + 940, _pinnedAtSuspend: true, _resumeRetailTimers: ['rung', 'rung', 'horizon'] }; };
         const bottom = (v) => { const l = v._messageList; l.scrollTop = l.scrollHeight - l.clientHeight; };
         const view = (o = {}) => {
-          const v = { noteForkSend() { }, _toListPx: DOOR._toListPx, log: [], _lastNavAt: 0, _lastPositionAt: 0, _lastTailPressAt: 0, _lastUserScrollAt: 0, _lastJumpAt: 0, _total: 310, _windowStart: 100, _windowEnd: 150, _teleported: false, _pinned: false, _canPaginate: true,
+          const v = { noteForkSend() { }, _toListPx: DOOR._toListPx, _floorAt: () => 0, log: [], _lastNavAt: 0, _lastPositionAt: 0, _lastTailPressAt: 0, _lastUserScrollAt: 0, _lastJumpAt: 0, _total: 310, _windowStart: 100, _windowEnd: 150, _teleported: false, _pinned: false, _canPaginate: true,
             _elements: new Map(), _messages: [], _renderedMsgIds: new Set(), _runs: [], _tailCall: 0, _tailHold: null, _windowGen: 0, _search: null, _pendingAsks: [], _askElement: () => null,
             _messageList: { scrollTop: 0, scrollHeight: 9000, clientHeight: 600, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0, bottom: 600, left: 0, right: 0, width: 10, height: 600 }) },
             _container: { classList: { contains: () => false, add() { }, remove() { } } }, _scrollBtn: { classList: { add() { }, remove() { }, toggle() { } } },

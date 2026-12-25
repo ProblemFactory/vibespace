@@ -7541,6 +7541,7 @@ export default {
   "Stopped while it ran — it may have run in part or in full": "运行中被停止——可能已部分或全部运行",
   "Stopped before it finished": "在完成之前被停止了",
   "The helper failed": "帮手失败了",
+  "This question is still waiting for an answer, but its place in this conversation could not be found.": "这个问题还在等待回答，但没能在这段对话里找到它的位置。",
   "Nothing to answer is on screen — the request may have been settled already": "屏幕上没有需要回答的请求 — 它可能已经处理过了",
   "Its card is not in this conversation, so you answer it here.": "这个对话里没有它的卡片，所以在这里回答。", // B-54e3 unit 6: a helper's question with no card
   // lane S1 verify r1: a stale answer is refused with a word

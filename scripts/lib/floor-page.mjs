@@ -25,8 +25,8 @@ export const seekWithout = async (tag, edits) => { const { installChatSeek } = a
 export const floorWithout = async (tag, edits) => { const { installChatFloor } = await copyOf(FLOOR_JS, tag, edits); class V extends Page { } installChatFloor(V); return V; };
 export const needsWithout = async (tag, edits = []) => (await copyOf(NEEDS_JS, tag, [["import { escHtml, showToast } from './utils.js';", `import { escHtml } from './utils.js'; ${TOAST}`], ...edits])).NeedsCards;
 
-// ── the hub: the page's asks go to its two routes; a page by lines answers `lines` of them at a time, and the page of a jump its own 600, or `jump` ──
-export const hub = { asks: [], page: null, out: 0, lines: 25, jump: 0, fail: null, before: null, after: null };
+// ── the hub: the page's asks go to its two routes; a page by lines answers `lines` of them at a time, and the page of a jump its own 600, or `jump`. `cards`: the setting history.rangeCards, which the release has off ──
+export const hub = { asks: [], page: null, out: 0, lines: 25, jump: 0, cards: true, fail: null, before: null, after: null };
 globalThis.fetch = async (url) => {
   const u = new URL(url, 'http://hub'), q = Object.fromEntries(u.searchParams), list = u.pathname === '/api/session-messages', road = list ? (q.turnmap ? 'turns' : 'list') : q.info ? 'info' : q.fullturnmap ? 'map' : q.startLine != null ? 'jump' : 'lines';
   if (!list && u.pathname !== '/api/session-history-gap') return { ok: true, status: 200, json: async () => ({}) };   // what the page tells of itself (its telemetry)
@@ -35,7 +35,7 @@ globalThis.fetch = async (url) => {
     await hub.before?.(ask);
     if (hub.fail?.(ask)) return { ok: false, status: 503, json: async () => ({ error: 'storage', code: 'storage' }) };
     if (q.count === '2000') q.count = String(hub.lines); else if (road === 'jump' && hub.jump && q.count === '600') q.count = String(hub.jump);
-    const { status, ...body } = await through(list ? HUB.list : HUB.gap, q);
+    const { status, ...body } = await through(list ? HUB.list : HUB.gap, q, hub.cards);
     Object.assign(ask, { status, first: body.first, n: (body.messages || []).length, said: body.refused || body.code || null });
     await hub.after?.(ask, body);
     return { ok: status === 200, status, json: async () => body };
@@ -53,8 +53,8 @@ export const world = timed('worlds', async (at = null, { from = 20, of = recs } 
 export const attached = (w, newest = 50) => { const all = w.list(), ms = JSON.parse(J(all.slice(-newest))); return { messages: ms, totalCount: w.mm().total, normEpoch: w.session._normEpoch, historyFloor: w.session._historyFloor ? { ...w.session._historyFloor } : undefined }; };
 export const elOf = (m) => { const el = new El('div', 90, 'chat-msg'); el._rawMsg = m; return el; };
 /** a window over the page's real methods, attached to `w` as the hub attaches one. `map`: the page's map of the file came ('known'), failed ('failed') or was never asked (null); `at`: the road by id is open; `said`: what the attach says, for a page that saw the list as it was */
-export const opened = async (Of, w, { newest = 50, map = 'known', at = false, epoch = true, sid = w.sid, said: first = null, over = {} } = {}) => {
-  hub.asks = []; hub.page = null; hub.jump = 0; hub.fail = hub.before = hub.after = null; toasts.length = 0;
+export const opened = async (Of, w, { newest = 50, map = 'known', at = false, epoch = true, cards = true, sid = w.sid, said: first = null, over = {} } = {}) => {
+  hub.cards = cards; hub.asks = []; hub.page = null; hub.jump = 0; hub.fail = hub.before = hub.after = null; toasts.length = 0;
   const P = Of.prototype, p = windowOf(Of, {
     sessionId: sid, _getSessionIds: () => ({ backend: 'claude', backendSessionId: w.conv, cwd: CWD, host: null }), _gapQueryBase: P._gapQueryBase, _forgetResident: P._forgetResident, _settleStruck() { }, _historyAt: at, winInfo: null,
     _renderers: { renderUserMsg: elOf, renderAssistantMsg: elOf, renderToolMsg: elOf, renderSystemMsg: (m) => ({ el: elOf(m) }), addWrapToggles() { }, addOpenInEditorBtn() { }, appendSystem() { return null; }, renderHelperAsks() { } },

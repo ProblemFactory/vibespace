@@ -157,9 +157,9 @@ export class ChatMinimap {
   /** THE LIST WAS MADE ANEW (chat-view-seek _forgetResident; 主开发 r16897 (2a1)): the map drawn is the list before's. Its rows go, the ones that came
    *  live among them; what the new load brings is drawn (`render`) till its own whole map is home, or for good where that ask fails */
   forgetExtent() {
+    this._tocPop?.remove(); this._tocPop = null;   // its rows go by the old list's places, or by the old file's lines
     if (!this._fullExtent) return;
     this._fullExtent = null; this._thumbTsRange = null;
-    this._tocPop?.remove(); this._tocPop = null;   // its rows go by the old file's lines
     for (const el of [...this._minimap.children]) { if (el !== this._thumb) el.remove(); }
     this._markerByTurn.clear();
     this.render([]);

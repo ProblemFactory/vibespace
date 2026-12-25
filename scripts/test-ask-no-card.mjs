@@ -86,7 +86,7 @@ function page(K, w) {
   };
   const names = [(s) => s, (s) => { p.toasts.push(s); }, (fn, ms) => { if (!ms) fn(); }, shell, pressVerdict, { createElement: node }, { now: () => p.clock }];
   const el = (name) => ({ offsetWidth: 0, closest: () => null, classList: { remove() { }, add() { p.landed.push(name); } } });
-  p.view = { ...K.P.jump(...names), _pendingAsks: [], _askElement: (a) => (a && a.msgId && !a.lost ? el(a.requestId) : null), _setPinned() { }, _scrollElStable() { },
+  p.view = { ...K.P.jump(...names), _floorAt: () => 0, _pendingAsks: [], _askElement: (a) => (a && a.msgId && !a.lost ? el(a.requestId) : null), _setPinned() { }, _scrollElStable() { },
     _messageList: { querySelector: () => el('the first one on screen'), querySelectorAll: () => [] },
     _renderers: { ...K.P.box(...names), sessionId: w.id, ws: { onGlobal(h) { p.hears.push(h); return () => { p.hears = p.hears.filter((x) => x !== h); }; } }, renderHelperAsks(_, msg) { p.boxes.at(-1).ask = msg.helperAsks[0]; } } };
   p.tell = (sessionId = w.id) => { if (sessionId === w.id) p.view._pendingAsks = JSON.parse(JSON.stringify(waiting(w))); for (const h of [...p.hears]) h({ type: 'msg', sessionId }); };   // over the wire: never the hub's own objects

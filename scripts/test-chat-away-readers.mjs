@@ -7,7 +7,7 @@
 //      screen stands at its span; a page being laid says nothing is live; back at the end (each road there) the last card grows again
 //   §2 DICTATION (_cardsForDictation): at the end the newest forty cards; away, the cards ON THE SCREEN
 //   §3 REVIEW (_syncReviewAvailability): away, the button stays as it is; back at the end it is told
-//   §4 THE MESSAGE THE SIGN-IN CARD OFFERS TO SEND AGAIN (_waitingTurnText): away, none
+//   §4 THE MESSAGE THE SIGN-IN CARD OFFERS TO SEND AGAIN (_waitingTurnText): away, none; back at the end it is read then (_atEndAgain)
 // REDS: each cure taken out of a copy by a string-exact edit, judged on the witness its own leg names.
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47, §113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -153,6 +153,18 @@ await leg('§1 a link that was cut', async () => {
   ok(span(red.head) && !red.ticks, 'RED (nobody tells the ticker): it stands at a span until the next record', red);
 });
 
+await leg('§1 the line, back at the end', async () => {
+  // 主开发 r17530 (6): a card the window has let go of goes on growing (an edit of it finds no card), and the last card may be no traffic: the line is asked once the end is there
+  const hub = [...OLD, said('u2', 'user', 'and now?', 4), LIVE, said('a2', 'assistant', 'Two of them are back.', 4)];
+  const run = async (Of) => {
+    const w = viewOf(Of, OLD, { end: 3, total: 6, hub, _onEditMessage() { } }); w.v._noteRecordKind({ collab: {} }); w.v._onOp({ op: 'edit', id: 'now', fields: { collab: LIVE.collab } });
+    const far = w.seen.line.length; await w.v._extendBottom(); const out = `${far} said far up, then ${w.seen.line.at(-1) || 'nothing'}`; w.done(); return out;
+  };
+  const now = await run(ChatView), kind = await run(await without('edit-kind', '|| op.fields);', ');')), anew = await run(await without('not-anew', '    this._startCollabTick();\n    this._applyStreamLabel();\n    if (this._statusBar)', '    this._startCollabTick();\n    if (this._statusBar)'));   // stale-pins: kept — the red copy's own text
+  ok(/^0 said far up, then .*5 messages this turn/.test(now), 'the helpers\' messages grow while the reader is far up, and they read down: the line counts them at once', now);
+  ok(kind.endsWith('then nothing') && anew.endsWith('then nothing'), 'REDS (an edit of a card that is not held taken for another record; the line not asked at the end): the hub\'s word stands till the next record', { kind, anew });
+});
+
 // ── §2 ──
 console.log('§2 what dictation takes its words from');
 await leg('§2', async () => {
@@ -190,6 +202,12 @@ await leg('§4', async () => {
   ok(run(ChatView, 60) === '' && run(ChatView, 300) === 'delete the old branch', 'far up, the last message of the older part is no waiting one: nothing is offered; at the end it is', [run(ChatView, 60), run(ChatView, 300)]);
   const red = run(await without('waiting', "return this._awayFromEnd() ? '' : waitingTurnOf(this._messages || []);", 'return waitingTurnOf(this._messages || []);'), 60);   // stale-pins: kept — the red copy's own text
   ok(red === 'delete the old branch', 'RED (the window\'s last message): one press sends an old message again', red);
+  // 主开发 r17530 (7): …and once they are back at the end the card is told what waits there, one time, as long as it stands
+  const hub = [...part.slice(0, 2), said('u2', 'user', 'delete the old branch', 2, { typed: true }), said('u3', 'user', 'and tag it', 3, { typed: true })];
+  const back = async (Of, stands = true) => { let told = 0; const w = viewOf(Of, part, { end: 3, total: 4, hub, _waitingText: '', _waitingOwed: true, _signInHost: { isConnected: stands }, _signInCard: { waitingCame() { told++; } } }); w.v._atEndAgain(); const early = told; await w.v._extendBottom(); w.v._atEndAgain(); w.done(); return `${early} ${told} «${w.v._waitingText}»`; };
+  const now = [await back(ChatView), await back(ChatView, false)], never = await back(await without('not-owed', 'if (this._waitingOwed && !this._awayFromEnd()', 'if (false && !this._awayFromEnd()'));
+  ok(now[0] === '0 1 «and tag it»' && now[1] === '0 0 «»' && never === '0 0 «»', 'the sign-in was asked for while they were far up: back at the end the card offers the message that waits, told once; a card that is gone is told nothing; RED (read at the wall alone): «Connected», and nothing to press', [now, never]);
+  ok(src0.includes('    this._waitingText = this._waitingTurnText(); // taken AT THE WALL — what was waiting when it hit\n    this._waitingOwed = this._awayFromEnd();') && src0.includes('onConnected: () => { if (this._signinLive && !this._waitingText && !this._waitingOwed) this._resendWaiting(); },'), 'wiring: the wall owes it to a reader far up alone, and while it is owed the conversation is not started again without it');
 });
 
 report();

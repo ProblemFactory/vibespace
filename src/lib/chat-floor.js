@@ -97,10 +97,11 @@ export function installChatFloor(ChatView) {
       s._gapCursor = null; s._gapAnchor = null; s._gapFile = null; s._gapMoved = false; s._gapReanchor = null; s._gapRetryAt = 0; s._gapEpoch = (s._gapEpoch || 0) + 1;
     },
     /** THE WAY UP, one choice for every act that asks for older messages: by position while the window begins past the list's own begin, else the older part. A floor is the proof that there
-     *  is one, so its road needs no map. `press`: a Retry, the ACT once more by the road it takes now */
+     *  is one, so its road needs no map. `press`: a Retry, the ACT once more by the road it takes now (`byId`: straight, for by way of _extendTop it would wait as a turn of the wheel does) */
     _pageUp({ press = false, count = 50, index = false } = {}) {
-      if (!this._teleported && this._windowStart > this._floorAt()) return this._extendTop(count, { index });
-      if (!this._atStart && (this._historyFloor || this._gapMinimapActive)) this._installSeekSentinel();   // (none where the first line had been read, and the pages went at a trim)
+      const byId = press && !index && !this._teleported && this._historyAtOn();
+      if (!byId && !this._teleported && this._windowStart > this._floorAt()) return this._extendTop(count, { index });
+      if (!this._atStart && (byId || this._historyFloor || this._gapMinimapActive)) this._installSeekSentinel();   // (none where the first line had been read, and the pages went at a trim)
       const s = this._seekSentinel;
       if (s?.isConnected && s._gapCursor != null && s._gapCursor <= 0) { this._finishSeek(s); return; }   // …and they stand above it still (_dropGapSlab)
       if (press && s && s.isConnected) { s._gapRetryAt = 0; return this._loadEarlierGap(s, null, { auto: false, via: 'retry' }); }
@@ -144,7 +145,11 @@ export function installChatFloor(ChatView) {
      *  open in the new ones, before the landing measures. Landed, the pane is theirs: nothing holds the card against a throw of the finger that goes on. → was a step taken (the lock is its own then) */
     async _stepDown({ quiet = false } = {}) {
       if (this._suspended || this._loading || this._picture || this._copyStands === null || this._teleOut) return false;   // …nor over a jump that is on its way
-      if (this._pinned) { if (!this._toNewest) try { this._toNewest = true; await this.jumpToBottom({ user: false }); } finally { this._toNewest = false; } return false; }
+      if (this._pinned) {   // each notch of a wheel stamps the reader's place: only a press, or the end let go of, makes this ask stale
+        const nav = () => this._readerActs({ scroll: false }).join('|'), was = nav();
+        if (!this._toNewest) try { this._toNewest = true; await this.jumpToBottom({ user: false, stale: () => !this._pinned || nav() !== was }); } finally { this._toNewest = false; }
+        return false;
+      }
       if (quiet) return false;
       const floor = this._historyFloor, list = this._messageList, spot = this._spotWithLine();
       const miss = (o) => this._showHistoryStatus(t('Couldn\'t load more messages'), { kind: 'error', about: 'below', ...o });
@@ -156,7 +161,7 @@ export function installChatFloor(ChatView) {
       try {
         this._teleFileNext = floor.file; this._teleOnlyNext = {};   // handed as chat-picture.js hands them: the page alone, quietly
         const tele = await this._seekTeleport(spot.line), data = tele?.r?.ok ? tele.r.data : null, msgs = data?.messages || [];
-        if (this._disposed || this._suspended || this._picture || gen !== this._windowGen || redraws !== this._gapRedraws || acts() !== acted || stands() > stood + 1) return true;   // a newer act stands, or they turned back: their card stands lower (not the list's own number, which a card above that shrinks changes too)
+        if (this._disposed || this._suspended || this._picture || gen !== this._windowGen || redraws !== this._gapRedraws || acts() !== acted || (stands() > stood + 1 && list.scrollHeight - list.scrollTop - list.clientHeight > 1)) return true;   // a newer act stands, or they turned back: their card stands lower (not the list's own number, which a card above that shrinks changes too), and the list is no more at its end (a pane that grew, or a phone's bounce past it, moves the card there too)
         if (data?.tailStartLine < floor.line && floor === this._historyFloor) { if (this._listChanged(floor).code !== 'resident-moved') miss(again); return true; }   // as the page up by lines
         if (tele?.landed != null && tele.landed !== spot.line) { miss(newest); return true; }   // a stretch its file holds twice is drawn at its first place: they would be led through an older part
         const find = finderOf(msgs), on = [this._spotWithLine(), spot.el.isConnected ? spot : null].find((s) => s && find(s.place.mark) >= 0);   // they may have gone on a little; their own card, never one that stands in its stead

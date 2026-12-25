@@ -155,6 +155,9 @@ export class SignInCard {
     });
   }
 
+  /** whether a message waits came to be known after the card was drawn (chat-view _atEndAgain): only «Connected» offers it, and asks its owner once more what follows */
+  waitingCame() { if (!this._finalized) return; this._render(); try { this.onConnected(this._finalized); } catch { } }
+
   _fail(why) { this._signin = { phase: 'failed', error: why || null }; this._finalizing = false; this._render(); }
 
   // ── render ──

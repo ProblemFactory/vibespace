@@ -158,8 +158,11 @@ const took = async (what, fn) => { const t = Date.now(); try { await fn(); } cat
 try {
   const A = await tab(), upA = await A.go(); ok(!!upA, 'the hub and the page are up', String(hub.log() || '').slice(-600));
 
+  /** the page heard of the cut: waited for, for how long that takes is the machine's; then a moment in which a card could still move */
+  const heard = async (T) => { await until(async () => (await T.state()).floor === CUT, 10000, 40); await sleep(300); return T.state(); };
+
   await took('① up past the cut, and down', async () => {
-    const open = await A.open('up'), s0 = await A.state(), r = await cut('up'); await sleep(300); const s1 = await A.state();
+    const open = await A.open('up'), s0 = await A.state(), r = await cut('up'), s1 = await heard(A);
     ok(!!open && s0.to === N && r?.ok === true && r.at === CUT && r.gone === CUT && s1.floor === CUT && J(s1.edge) === J(s0.edge) && s1.n === s0.n, 'the hub lets go of the first six hundred messages under an open window: no card of it moves', { open, s0, r, s1 });
     const from = await A.ev('window.__asks.length'), up = await A.roll(-1, atFirst), asks = await A.ev(`window.__w.asked(${from})`); await A.wheel(-300); const said = await until(async () => /No earlier messages/.test((await A.state()).said), 3000);
     ok(well(up) && !!said && LIST_FROM(asks).every((o) => o >= CUT) && asks.some((a) => a.startsWith('lines:')), 'up past the cut to the first message: each message once at every turn, nothing asked of the list from before the cut, and «No earlier messages» at the end', { up, said, asks });
@@ -176,7 +179,7 @@ try {
   });
 
   /** a window of the messages round the three hundredth, its reader near its end, the hub's list cut since */
-  const before = async (T, k) => { await T.open(k); await T.ev('window.__w.view().jumpToIndex(299).then(() => true)'); await T.idle(); await sleep(1800); const s0 = await T.state(), r = await cut(k); await sleep(400); return [s0, r, await T.state()]; };
+  const before = async (T, k) => { await T.open(k); await T.ev('window.__w.view().jumpToIndex(299).then(() => true)'); await T.idle(); await sleep(1800); const s0 = await T.state(), r = await cut(k); return [s0, r, await heard(T)]; };
   /** its end is 340 px below the pane, and one notch comes */
   const notch = async (T) => { await until(async () => { await T.ev('(() => { const l = window.__w.view()._messageList; l.scrollTop = l.scrollHeight - l.clientHeight - 340; return true; })()'); await sleep(300); return Math.abs((await T.state()).room - 340) <= 3; }, 8000); await sleep(1700); const e = await T.ev('window.__w.edge()'), from = await T.ev('window.__asks.length'); await T.wheel(120); return { e, from }; };
 
@@ -196,7 +199,7 @@ try {
   await took('③ two windows of one conversation', async () => {
     await A.go(); await A.open('two'); const B = await tab(); await B.go(); await B.open('two', { live: await A.ev('window.__w.view().sessionId') }); await B.ev('window.__w.view().jumpToIndex(299).then(() => true)'); await B.idle(); await sleep(1800);
     const b0 = await B.state(), a0 = await A.state(); await B.ev('(app.ws.connect = () => { }, app.ws.ws.close(), true)'); const lost = await until(() => B.ev('app.ws.connected !== true'), 10000);
-    const r = await cut('two'); await sleep(400); const a1 = await A.state();
+    const r = await cut('two'), a1 = await heard(A);
     await A.press('(window.__w.view()._chatInput._textarea)'); await A.cdp('Input.insertText', { text: `Question ${N + 1} of Twofold. And now?` }); for (const type of ['keyDown', 'keyUp']) await A.cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
     const live = await until(async () => { const s = await A.state(); return s.to === N + 2 && s.room <= 2 ? s : null; }, 20000);
     ok(r?.ok === true && a0.pinned && J([a1.edge, a1.n, a1.st]) === J([a0.edge, a0.n, a0.st]) && !!live && live.torn === null && live.pinned, 'the one that follows the end: no card moves at the cut, and it follows the next message and its answer', { r, a0, a1, live: live || await A.state() });

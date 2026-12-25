@@ -23,8 +23,8 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
 const leg = async (name, fn) => { try { await fn(); } catch (e) { ok(false, `${name}: the leg threw`, String((e && e.stack) || e).split('\n').slice(0, 4).join(' | ')); } };   // a leg's own throw is that leg's red; every later leg still runs
-const VIEW_JS = 'src/lib/chat-view.js', SEEK_JS = 'src/lib/chat-view-seek.js', MAP_JS = 'src/lib/chat-minimap.js', texts = new Map(), read = (rel) => { if (!texts.has(rel)) texts.set(rel, fs.readFileSync(path.join(REPO, rel), 'utf8')); return texts.get(rel); };
-const { ChatView } = await import(pathToFileURL(path.join(REPO, VIEW_JS)).href), { ChatMinimap } = await import(pathToFileURL(path.join(REPO, MAP_JS)).href);
+const VIEW_JS = 'src/lib/chat-view.js', SEEK_JS = 'src/lib/chat-view-seek.js', MAP_JS = 'src/lib/chat-minimap.js', SEARCH_JS = 'src/lib/chat-search.js', texts = new Map(), read = (rel) => { if (!texts.has(rel)) texts.set(rel, fs.readFileSync(path.join(REPO, rel), 'utf8')); return texts.get(rel); };
+const { ChatView } = await import(pathToFileURL(path.join(REPO, VIEW_JS)).href), { ChatMinimap } = await import(pathToFileURL(path.join(REPO, MAP_JS)).href), { ChatSearch } = await import(pathToFileURL(path.join(REPO, SEARCH_JS)).href);
 const MU = mutantCopies('list-made-anew', REPO);
 const copyOf = async (rel, tag, edits) => { let src = read(rel); for (const [from, to] of edits) src = anchored(src, from, to, `${tag}: the cure in ${rel}`); return { src, mod: await import(pathToFileURL(MU.write(rel, src, tag, { esm: true })).href) }; };
 const viewWithout = async (tag, edits) => { const { src, mod } = await copyOf(VIEW_JS, tag, edits); mod.ChatView.src = src; return mod.ChatView; };
@@ -60,7 +60,7 @@ globalThis.window = globalThis.window || globalThis;   // the page's own marks o
 
 // ── §1 ──
 console.log('§1 the start goes with its list');
-const LATE = [["      if (gone && (rec.door === 'probe' || rec.door === 'info')) return false;", '      if (false) return false;']];
+const LATE = [["      if (forgot && (rec.door === 'probe' || rec.door === 'info')) return false;", '      if (false) return false;']];
 await leg('§1 a map still on its way', async () => {
   const run = async (Of) => {
     const { v, seen } = viewOf(Of); draw(v, 1); v._fullViewReset(slabOf(2)); const asks = seen.asks.length;
@@ -81,7 +81,7 @@ await leg('§1 a map at home', async () => {
   ok(anew.start === 'null of null' && anew.asks === 2, 'another epoch: the start, the map and its file are forgotten, one ask goes out for the new ones', anew);
   ok(same.start === '200 of file-1' && same.asks === 1 && same.known, 'the same epoch (a view healed from the list it holds): the start stands, the hub is asked nothing', same);
   ok(unsaid.start === 'null of null' && unsaid.asks === 2, 'an answer that names no epoch: no word that it is the same list, so forgotten too', unsaid);
-  const red = await run(await viewWithout('kept', [['if (this._historyAt === true || !msg.normEpoch || msg.normEpoch !== this._drawnEpoch) this._forgetResident?.();', 'if (this._historyAt === true) this._forgetResident?.();']]), 2);   // stale-pins: kept — the red copy's own text
+  const red = await run(await viewWithout('kept', [['if (this._historyAt === true || !msg.normEpoch || msg.normEpoch !== this._drawnEpoch) { this._forgetResident?.();', 'if (this._historyAt === true) { this._forgetResident?.();']]), 2);   // stale-pins: kept — the red copy's own text
   ok(red.start === '200 of file-1' && red.asks === 1, 'RED (behind the switch alone, the release): the new list is read above from the old one\'s start', red);
 });
 /** an element the strip needs: its children, its classes */
@@ -104,9 +104,13 @@ await leg('§1 the strip', async () => {
   const now = await run(ChatView), red = await run(await seekWithout('strip', [['this._chatMinimap?.forgetExtent?.(); ', '']]));
   ok(now.before === 'the file\'s map, 1 marks' && now.between === 'the list\'s, 3 marks' && now.after === now.between, 'the strip drawn from the old map goes with it: the new list\'s own turns are drawn, also where its map cannot be had', now);
   ok(red.between === red.before && red.after === red.before, 'RED (only the view forgets): the old map stands, takes no new turn, and a press on it goes by the old file\'s lines', red);
-  const { mod } = await copyOf(MAP_JS, 'still', [["    this._tocPop?.remove(); this._tocPop = null;   // its rows go by the old file's lines\n", ''], ['    this.updateThumb();   // the window\'s place on this strip: it was set while the strip was hidden, or on the map before\n', '']]), still = await run(ChatView, mod.ChatMinimap);
+  const { mod } = await copyOf(MAP_JS, 'still', [["    this._tocPop?.remove(); this._tocPop = null;   // its rows go by the old list's places, or by the old file's lines\n", ''], ['    this.updateThumb();   // the window\'s place on this strip: it was set while the strip was hidden, or on the map before\n', '']]), still = await run(ChatView, mod.ChatMinimap);
   ok(now.was === '0 high, an outline open' && now.where === '100% high, no outline', 'the window\'s own place is drawn on the new strip, and an outline that stands open closes: its rows are the old file\'s', now);
   ok(still.where === now.was, 'RED (only the rows change): the old map\'s place, and an outline whose every row fails', still);
+  // …and where the whole file's map was never drawn: the outline's rows go by the places of the list that is gone (主开发 r17530 (12))
+  const open = (Strip) => { const page = new Bit(); Object.assign(Object.create(Strip.prototype), { _tocPop: page.appendChild(new Bit()), _fullExtent: null }).forgetExtent(); return page.children.length; }, TOC = "    this._tocPop?.remove(); this._tocPop = null;   // its rows go by the old list's places, or by the old file's lines\n", RET = '    if (!this._fullExtent) return;\n';
+  const { mod: behind } = await copyOf(MAP_JS, 'behind', [[TOC + RET, RET + TOC]]), closes = [open(ChatMinimap), open(behind.ChatMinimap)];
+  ok(closes.join() === '0,1', 'an outline over a strip of the list\'s own turns closes with the list; RED (looked at behind the whole map alone): it stands', closes);
 });
 await leg('§1 the older pages\' own place', async () => {
   const run = async (Of) => { const { v, seen } = viewOf(Of); draw(v, 1); seen.asks[0].answer({ ok: false, code: 'device-unreachable' }); await tick(); const s = v._installSeekSentinel(); Object.assign(s, { _gapCursor: 100, _gapFile: 'file-1' }); v._resetGapAfterJump(); quiet(v); return `${s._gapCursor} of ${s._gapFile}`; };
@@ -116,16 +120,54 @@ await leg('§1 the older pages\' own place', async () => {
 });
 await leg('§1 a read-only view', async () => {
   const run = async (Of) => { const { v, seen } = viewOf(Of, { _readOnly: true }); draw(v, null); seen.asks[0].answer(mapReply(200, 'file-1')); await tick(); v._reloadViewSlab({ messages: cards(40, 7), totalCount: 47 }); const out = { start: startOf(v), asks: seen.asks.length }; quiet(v); return out; };
-  const now = await run(ChatView), red = await run(await viewWithout('viewkept', [['this._resetGapAfterJump(); this._forgetResident?.(); this._elements.clear();', 'this._resetGapAfterJump(); if (this._historyAt === true) this._forgetResident?.(); this._elements.clear();']]));   // stale-pins: kept — the red copy's own text
+  const now = await run(ChatView), red = await run(await viewWithout('viewkept', [['this._resetGapAfterJump(); this._forgetResident?.(); this._search?.placesGone?.(); this._elements.clear();', 'this._resetGapAfterJump(); if (this._historyAt === true) this._forgetResident?.(); this._elements.clear();']]));   // stale-pins: kept — the red copy's own text
   ok(now.start === 'null of null' && now.asks === 2, 'a view whose slab is replaced by another reading learns its start anew', now);
   ok(red.start === '200 of file-1' && red.asks === 1, 'RED (behind the switch alone)', red);
 });
 await leg('§1 the other doors', () => {
   const { v } = viewOf(ChatView), doors = ['up', 'later', 'tele', 'probe', 'info'], recs = doors.map((d) => v._askRecord(d));
   const before = doors.filter((d, i) => v._askStill(recs[i], { jumps: false })).join();
-  v._gapRedraws = 1;
-  const after = doors.filter((d, i) => v._askStill(recs[i], { jumps: false })).join();
-  ok(before === doors.join() && after === 'up,later,tele', `a redraw crosses the two asks that bring a start; the page asks go by their own checks, as before (${before} → ${after})`);
+  const now = () => doors.filter((d, i) => v._askStill(recs[i], { jumps: false })).join(); v._gapRedraws = 1; const redrawn = now(); v._gapForgets = 1; const after = now();
+  ok(before === doors.join() && redrawn === before && after === 'up,later,tele', `a list forgotten crosses the two asks that bring a start, a redraw of the same one crosses none; the page asks go by their own checks, as before (${redrawn} → ${after})`);
+});
+await leg('§1 the same list drawn again', async () => {
+  // 主开发 r17530 (9): a view healed from the list it holds, its map on its way: that answer is still this list's
+  const run = async (Of) => { const { v, seen } = viewOf(Of); draw(v, 1); v._fullViewReset(slabOf(1)); const asks = seen.asks.length; seen.asks[0].answer(mapReply(200, 'file-1')); await tick(); quiet(v); return `${asks} ask(s), ${startOf(v)}`; };
+  const now = await run(ChatView), red = await run(await seekWithout('any-redraw', [["if (forgot && (rec.door === 'probe'", "if (gone && (rec.door === 'probe'"]]));   // stale-pins: kept — the red copy's own text
+  ok(now === '1 ask(s), 200 of file-1' && red.startsWith('2 ask(s), null of '), 'the same epoch while the map is on its way: nothing is asked again, and its answer is taken; RED (every redraw crosses it): a second ask of the whole file, and the first one\'s answer thrown away', [now, red]);
+});
+await leg('§1 what a search found', async () => {
+  // 主开发 r17530 (14): its hits count the places of the list they were found in
+  const run = async (Of) => {
+    const of = (over = {}) => { let n = 0; const w = viewOf(Of, { _search: { placesGone: (otherFile) => { n += otherFile ? 10 : 1; } }, ...over }); return { ...w, n: () => n }; }, out = [];
+    for (const [over, epoch] of [[{}, 2], [{}, 0], [{}, 1], [{ _historyAt: true }, 1], [{ _listOther: true }, 1]]) { const w = of(); draw(w.v, 1); const drawn = w.n(); Object.assign(w.v, over); w.v._fullViewReset(slabOf(epoch)); quiet(w.v); out.push(w.n() - drawn); }
+    const w = of({ _readOnly: true }); draw(w.v, null); w.v._reloadViewSlab({ messages: cards(40, 7), totalCount: 47 }); quiet(w.v); out.push(w.n());
+    const m = of({ _readOnly: true, _copyMoved: true }); draw(m.v, null); m.v._reloadViewSlab({ messages: cards(40, 7), totalCount: 47 }); quiet(m.v); out.push(m.n()); return out.join();
+  };
+  const now = await run(ChatView), red = await run(await viewWithout('found', [['if (!msg.normEpoch || msg.normEpoch !== this._drawnEpoch) this._search?.placesGone?.(); }', '}'], ['this._forgetResident?.(); this._search?.placesGone?.(); this._elements.clear();', 'this._forgetResident?.(); this._elements.clear();']]));   // stale-pins: kept — the red copy's own text
+  ok(now === '1,1,0,0,10,1,11' && red === '0,0,0,0,10,0,10', 'another epoch, none said, a saved history\'s view read again: what was found is dropped; the same list redrawn: it stays; another file\'s: dropped with its lines, of a saved history\'s view too, whose slab then says it once more. RED (as released, for another file alone)', [now, red]);
+  // …and the press that lets a newer list in itself (src/lib/chat-picture.js: a search is a door): its hit is gone to by its line in the file, which is the same in both lists
+  const press = async (S, otherFile = false) => {
+    const went = [], bar = Object.assign(Object.create(S.prototype), { _serverSearchResults: [{ id: 's:u:9', index: 12, line: 4304, lineOwn: true, ts: 5 }], _searchQuery: 'lamp', _messageList: { querySelectorAll: () => [] }, _updateSearchStatus() { }, _historyAtOpen: () => false, _onNav() { this.placesGone(otherFile); if (otherFile) this.placesGone(); }, _getWindowBounds: () => ({ windowStart: 0, windowEnd: 0 }), _revealInEl() { }, _expandEl() { },
+      _jumpToFileMatch: async (h) => { went.push(`line ${h.line}, ${Number.isFinite(h.index) ? `place ${h.index}` : 'no place'}`); return null; }, _jumpToIndex: async (i) => { went.push(`place ${i}`); return true; } });
+    await bar._jumpToSearchResult(0); return `${went.join(' ') || 'nowhere'}; ${bar._pages.failed}`;
+  };
+  const { mod: By } = await copyOf(SEARCH_JS, 'old-place', [['      hit = { ...hit }; delete hit.index; delete hit.lineOwn;\n', '']]), { mod: Any } = await copyOf(SEARCH_JS, 'old-line', [['      if (this._pages?.otherFile) return;\n', '']]), { mod: Once } = await copyOf(SEARCH_JS, 'said-once', [['otherFile: otherFile || !!this._pages?.otherFile }', 'otherFile }']]);
+  const p = [await press(ChatSearch), await press(ChatSearch, true), await press(By.ChatSearch), await press(Any.ChatSearch, true), await press(Once.ChatSearch, true)];
+  ok(p[0] === 'line 4304, no place; drawn-anew' && p[1] === 'nowhere; drawn-anew', 'a hit pressed as the new list comes in: by its line, and the bar says that its results are out of date; another file\'s line is no place to go to', p);
+  ok(p[2] === 'place 12; drawn-anew' && p[3] === 'line 4304, no place; drawn-anew' && p[4] === p[3], 'REDS (its place in the old list taken for one in the new; a line of the other file gone to; «another file» forgotten at the second word): a card nobody asked for', p);
+});
+await leg('§1 the Retry of a jump', async () => {
+  // a jump to a place of the list that failed: its row goes with that list, and stays over the same list drawn again
+  const run = async (Of, epoch) => { const { v, seen } = viewOf(Of, { _noteUserNav() { }, _fetchMessages: async () => { throw new Error('gone'); } }); draw(v, 1); await v.jumpToIndex(12); const row = seen.said.at(-1), retry = typeof seen.retry; v._fullViewReset(slabOf(epoch)); quiet(v); return `${row} ${retry} > ${seen.said.at(-1)}`; };
+  const PART = 'Couldn\'t load that part of the conversation', now = [await run(ChatView, 2), await run(ChatView, 1)], red = await run(await viewWithout('no-place', [["kind: 'error', about: 'place', retry: again ||", "kind: 'error', retry: again ||"]]), 2);
+  ok(now[0] === `${PART} function > (row gone)` && now[1] === `${PART} function > ${PART}` && red === `${PART} function > ${PART}`, 'its Retry counts by the list it failed in: the row goes when another list is drawn; RED: pressed later, it shows a card nobody asked for', [now, red]);
+});
+await leg('§1 a history that is not loaded', async () => {
+  // 主开发 r17530 (11): whatever the cause, the answer that brings it asks; but a paired machine's copy that nobody could look at is drawn whole (row B-0577)
+  const run = (Of) => [{ historyNotLoaded: 'not_shown' }, { historyNotLoaded: 'transcript_reader_restarting' }, { historyNotLoaded: 'transcript_reader_restarting', historyNotLoadedInfo: { readerCause: 'not-looked' } }, {}].map((meta) => { const { v, seen } = viewOf(Of); v._total = 40; v._probeTurns(meta); return seen.asks.length; }).join();
+  const now = run(ChatView), red = run(await viewWithout('one-cause', [["!!meta?.historyNotLoaded && meta.historyNotLoadedInfo?.readerCause !== 'not-looked';", "meta?.historyNotLoaded === 'not_shown';"]]));   // stale-pins: kept — the red copy's own text
+  ok(now === '0,0,1,1' && red === '0,1,1,1', 'no map is asked for before the history is there; RED (one cause alone): the whole file is read for a window that holds none of it', [now, red]);
 });
 
 // ── §2 ──
@@ -152,6 +194,10 @@ await leg('§2 nothing above', async () => {
 await leg('§2 it fails', async () => {
   const w = atTop(ChatView); w.seen.asks[0].answer({ ok: false, code: 'device-unreachable' }); await tick(5); quiet(w.v);
   ok(w.seen.said.length === 1 && w.seen.said[0].startsWith(UNREAD) && typeof w.seen.retry === 'function' && !w.seen.paged.length, 'the ask fails: the row with its cause and its Retry', w.seen.said);
+  // …and asked again by itself, a notch made meanwhile: the word takes the row's place, so its outcome is said where the row stood (主开发 r17530 (13))
+  const again = async (Of) => { const x = atTop(Of); x.seen.asks[0].answer({ ok: false, code: 'device-unreachable' }); await tick(5); x.v._initGapMinimap(); x.wheel(-100); x.seen.asks[1].answer({ ok: false, code: 'device-unreachable' }); await tick(5); quiet(x.v); return `${x.seen.loading.length / 2} waits, ${x.seen.said.filter((s) => s.startsWith(UNREAD)).length} said`; };
+  const now = await again(ChatView), red = await again(await viewWithout('once', [['if (!this._hasEarlier()) { this._noEarlierSaid = false; this._noEarlier(true); return; }', 'if (!this._hasEarlier()) { this._noEarlier(true); return; }']]));   // stale-pins: kept — the red copy's own text
+  ok(now === '2 waits, 2 said' && red === '2 waits, 1 said', 'it fails a second time under a second notch: said again; RED (said once an arrival): the word goes, and nothing stands', [now, red]);
 });
 await leg('§2 it never comes', async () => {
   const run = async (Of) => { const w = atTop(Of, 1, { _mapSayMs: 30 }); await tick(60); return w; };
@@ -163,7 +209,7 @@ await leg('§2 it never comes', async () => {
   ok(w.seen.paged.join() === 'line, 100 px kept', 'the second answer brings the page the notch was made for', w.seen.paged);
   const late = await run(ChatView); late.seen.asks[0].answer(mapReply(200, 'file-1')); await tick(5); quiet(late.v);
   ok(late.seen.said.at(-1) === '(row gone)' && !late.seen.paged.length && late.v._hasEarlier(), 'the first answer comes after all: the row goes, nothing moves by itself, the next notch pages', late.seen.said);
-  const other = async (Of) => { const w = await run(Of); w.v._fullViewReset(slabOf(2)); quiet(w.v); return w.seen.said.at(-1); }, gone = await other(ChatView), kept = await other(await seekWithout('row', [["if (this._historyStatusAbout === 'start') this._hideHistoryStatus?.(); ", '']]));
+  const other = async (Of) => { const w = await run(Of); w.v._fullViewReset(slabOf(2)); quiet(w.v); return w.seen.said.at(-1); }, gone = await other(ChatView), kept = await other(await seekWithout('row', [["if (this._historyStatusAbout === 'start' || this._historyStatusAbout === 'place') this._hideHistoryStatus?.(); ", '']]));
   ok(gone === '(row gone)' && kept === FAILED, 'the window is drawn anew: the row goes with the list it spoke of; RED (left): it stands over the new one', [gone, kept]);
   const red = await run(await viewWithout('bound', [["setTimeout(() => ended('late'), this._mapSayMs || 15000)", 'null']])); quiet(red.v);
   ok(saidOf(red.seen) === EARLIER, 'RED (no bound): the word stands for ever', saidOf(red.seen));
@@ -178,9 +224,15 @@ await leg('§2 taken back', async () => {
 });
 await leg('§2 the first answer after all', async () => {
   const run = async (Of) => { const w = atTop(Of, 1, { _mapSayMs: 30 }); await tick(60); w.v._mapSayMs = 5000; w.seen.retry(); w.seen.asks[0].answer(mapReply(200, 'file-1')); await tick(5); quiet(w.v); return { paged: w.seen.paged.join(), word: w.seen.loading.at(-1), end: () => w.v._startWait?.end() }; };
-  const now = await run(ChatView), red = await run(await viewWithout('first', [['probeDone(); this._startWait?.look();', 'probeDone(); if (!this._gapMinimapLoading) this._startWait?.look();']])); red.end();
+  const now = await run(ChatView), red = await run(await viewWithout('first', [['probeDone(); if (crossed && !this._gapMinimapLoading) this._startWait?.end(); else this._startWait?.look();', 'probeDone(); if (!this._gapMinimapLoading) this._startWait?.look();']])); red.end();
   ok(now.paged === 'line, 100 px kept' && now.word === 'done', 'past the bound a second ask is made, and the first one\'s answer comes: the notch is answered by it', now);
   ok(red.paged === '' && red.word === EARLIER, 'RED (the newest ask alone is waited for): the word stands over a start that is known', red);
+});
+await leg('§2 an answer that is no longer this list\'s', async () => {
+  // 主开发 r17530 (10): the copy this window is drawn from was replaced while the notch waits, and its redraw is on its way: the answer knows nothing of what lies above
+  const run = async (Of) => { const w = atTop(Of); w.v._copyRedraws = 1; w.seen.asks[0].answer(mapReply(200, 'file-1')); await tick(5); quiet(w.v); return saidOf(w.seen); };
+  const now = await run(ChatView), red = await run(await viewWithout('stale-home', [['probeDone(); if (crossed && !this._gapMinimapLoading) this._startWait?.end(); else this._startWait?.look();', 'probeDone(); this._startWait?.look();']]));   // stale-pins: kept — the red copy's own text
+  ok(now === `${EARLIER} | done` && red === `${EARLIER} | done | ${NONE}`, 'the wait ends with it and nothing is said; RED (taken for an answer): «No earlier messages» of a conversation that has some', [now, red]);
 });
 await leg('§2 the cards still settle', async () => {
   const run = async (Of) => { const w = atTop(Of, 1, { _lastStructuralAt: Date.now() - 1300 }); w.v._lastStructuralAt = Date.now() - 1300; w.seen.asks[0].answer(mapReply(200, 'file-1')); await tick(5); const word = w.seen.loading.at(-1); for (let i = 0; i < 100 && !w.seen.paged.length; i++) await tick(10); quiet(w.v); return { word, paged: w.seen.paged.join() }; };

@@ -1041,7 +1041,8 @@ say('— §9 the page\'s door');
       sendRefusedWords: new Function('t', 'return ' + (() => { const cv0 = read('src/lib/chat-view.js'), a = cv0.indexOf('function sendRefusedWords(m) {'); return cv0.slice(a, cv0.indexOf('\n}\n', a) + 2); })())(T),
       pressRefusedWords: new Function('t', 'return ' + (() => { const cv0 = read('src/lib/chat-view.js'), a = cv0.indexOf('function pressRefusedWords(m) {'); return cv0.slice(a, cv0.indexOf('\n}\n', a) + 2); })())(T),   // 主开发 r11325 G3
       showConfirmDialog: (o) => { said.push(['confirm', o]); return view._yes === 'hold' ? new Promise((res) => { held = res; }) : Promise.resolve(view._yes); } }];
-  const V = lift(...LIFTED), redV = (...edit) => lift(...LIFTED, edit);
+  const noFloor = (C) => Object.assign(C.prototype, { _floorAt: () => 0, _belowFloor: () => false }) && C;   // a list from its first card on (chat-floor.js)
+  const V = noFloor(lift(...LIFTED)), redV = (...edit) => noFloor(lift(...LIFTED, edit));
   const reqs = [];
   const view = new V();
   // the real ChatInput.putBack, lifted, over a fake textarea
@@ -1292,7 +1293,7 @@ say('— §9 the page\'s door');
     if (twiceSaid !== GAVE) bad.push(`view:RED CONTROL an older press kept after a yes says nothing (${twiceSaid})`);
     const whole = await read2(null, [struck(first), { ...CUTLINE, id: 'cut0' }, struck(turnMsg), CUTLINE], { View: redV("while (from > 0 && said[from - 1]?.noticeKind !== 'rewound') from--;", 'from = 0;') });
     if (whole !== NOTHING) bad.push(`view:RED CONTROL every struck message taken for one cut gives the words back (${whole})`);
-    const slab = await read2(null, above, { start: 7, View: redV('if (this._windowStart > (this._historyFloor?.at || 0) && struck.includes(first)) { this._rewindLate = null; return; }', '') });
+    const slab = await read2(null, above, { start: 7, View: redV('if (this._windowStart > this._floorAt() && struck.includes(first)) { this._rewindLate = null; return; }', '') });
     const EDGE = 'const first = said[i].saidAbove ? this._messages[0] : this._messages.find((m) => m && !m.saidAbove && !isSummary(m));', edges = [];
     for (const [from, to, cards] of [[EDGE, 'const first = this._messages[0];', [SUM, struck(turnMsg), CUTLINE]], [' && !isSummary(m));', ');', [SUM, struck(turnMsg), CUTLINE]], ['m && !m.saidAbove && !isSummary(m)', 'm && !isSummary(m)', [{ ...first, saidAbove: true, ts: 1 }, struck(turnMsg), CUTLINE]], ['said[i].saidAbove ? this._messages[0] : ', '', [struck({ ...turnMsg, saidAbove: true, ts: 2 }), upper[0], CUTLINE]]]) edges.push(await read2(null, cards, { start: 7, View: redV(EDGE, EDGE.replace(from, () => to)) }));
     if (!edges.every((x) => x === GAVE)) bad.push(`view:RED CONTROL the slab's own first card asked, whatever it is, gives the words back (${edges.join(' ')})`);
@@ -1330,6 +1331,20 @@ say('— §9 the page\'s door');
     const here = await pressed(HELD); view._planOver = own; delete view._planOver;
     const reds = JSON.stringify([button("if (el.classList?.contains?.('chat-gap-msg')) return;", HELD), phone(far, Offers), button('', far), here]);   // stale-pins: kept — the red copy's own text
     if (reds !== `[false,true,true,"${TOO}"]`) bad.push(`view:RED CONTROL a card drawn by line offers what the press refuses, or refuses what it could (${reds})`);
+    // 主开发 r17530 (2): far up, «go to the end first» is no help for a card whose name a later place of the file took (the page says so on it: src/lib/chat-view-seek.js nameByPlace)
+    const lost = { ...far, inList: false }, OLDPART = 'This is an older part of the conversation. Go to the end of the conversation first, then come back to this message and rewind.'; view._teleported = true;
+    const up = [await pressed(lost), await pressed(far)], own2 = view._rewindFromMessage; view._rewindFromMessage = redV(' && msg.inList !== false) this._sayOlderPart();', ') this._sayOlderPart();').prototype._rewindFromMessage;
+    const upRed = await pressed(lost); view._rewindFromMessage = own2; delete view._rewindFromMessage; view._teleported = false;
+    if (JSON.stringify(up) !== JSON.stringify([TOO, OLDPART]) || upRed !== OLDPART) bad.push(`view:a renamed card far up says that it is too far back; RED: it sends them to the end (${JSON.stringify([up, upRed])})`);
+    // …and the plan each tier's press takes is made over the same cards (r17530 (3)): one that forgot it plans over this window's cards alone, where a card drawn by its line is not
+    const plans = read('src/lib/chat-view.js').match(/rewindPlanOf\(row, [^\n]*?, msg\.id, \{ live: true \}\)/g) || [];
+    if (plans.length !== 3 || !plans.every((p) => p.startsWith('rewindPlanOf(row, this._planOver(msg), '))) bad.push(`view:every tier plans over the same cards (${plans.join(' | ')})`);
+    // ONE SET OF BUTTONS A CARD: one drawn by its line is dressed as it is made, and again as it takes the old one's place (src/lib/chat-view.js _swapMessageEl)
+    const GUARD = " || el.querySelector?.(':scope > .chat-open-editor-btn')", dressed = (edit = null) => {
+      const D = lift('src/lib/chat-renderers.js', '  addOpenInEditorBtn(el) {', '  addMsgMoreBtn(el) {', { UI_ICONS: {}, t: T, document: doc }, edit), put = (cls) => (host) => { host.appendChild(el(cls)); }, x = Object.assign(new D(), { addMsgMoreBtn() { }, addForkBtn: put('fork'), addRewindBtn: put('rewind') }), host = el(GAP);
+      Object.assign(host, { _rawMsg: person, style: {} }); x.addOpenInEditorBtn(host); x.addOpenInEditorBtn(host); return host.children.map((k) => k.className).join(' ');
+    };
+    if (dressed() !== 'chat-open-editor-btn fork rewind' || dressed([GUARD, '']) !== 'chat-open-editor-btn fork rewind chat-open-editor-btn fork rewind') bad.push(`view:a card dressed twice has one set of buttons; RED: two, one over the other (${dressed()} / ${dressed([GUARD, ''])})`);
     Object.assign(view, was); view._rewindLive = null;
   }
   // FAR UP IN A LONG CONVERSATION the page holds a window that ends before the conversation does. What it has shown there still counts as shown
@@ -1720,7 +1735,7 @@ say('— §9 the page\'s door');
       if (drop) b.setDisconnected(true);
       const sock = new WS(); sock.pending = [JSON.stringify({ type: 'chat-input', sessionId: 'sess-1', text: 'r', msgId: IDS.R }), JSON.stringify({ type: 'attach', sessionId: 'sess-1' }), 'not a frame']; sock._noteReopen();
       const v = Object.assign(new HR(), { sessionId: 'sess-1', _chatInput: b, ws: sock, _resetPending: false, _seqEpoch: 'e1', _lastSeq: 5, _normEpoch: 'e1', _seqPoisoned: false,
-        _onOp() { }, applyStatus() { }, _applyLiveMeta() { }, _trace() { }, _onServerStreamLabel() { }, _hideTyping() { }, _giveActionsBack() { }, _giveRefusedBack: V.prototype._giveRefusedBack, _sayRefusedSend: V.prototype._sayRefusedSend });
+        _onOp() { }, applyStatus() { }, _applyLiveMeta() { }, _floorSet() { }, _trace() { }, _onServerStreamLabel() { }, _hideTyping() { }, _giveActionsBack() { }, _giveRefusedBack: V.prototype._giveRefusedBack, _sayRefusedSend: V.prototype._sayRefusedSend });
       // THE RE-ATTACH NAMES THE DOUBT (the page's own doubtIds, as chat-view's attach does — attach 7) and THE HUB ANSWERS IT: the real
       // takenAnswerOf over a conversation born at its first attach (`born`), whose takes the real noteTaken kept (`hub`)
       const frame = {}; if (name) v._nameDoubt(frame, 7);   // the view's own naming (lifted with the resume)
@@ -1888,7 +1903,7 @@ say('— §9 the page\'s door');
       const atDrop = { box: b._textarea.value, line: b._streamStatus.innerHTML.includes(WAIT_WORDS), said: said.map((x) => x[0]), store: store.get('sess-w') || null };
       return { b, store, clock, atDrop }; };
     const resume = (b, { took = false, field = true, cvt = CVT } = {}) => { const v = Object.assign(new (HRT(cvt))(), { sessionId: 'sess-1', _chatInput: b, ws: { reopenedIds: () => new Set() }, _resetPending: false, _seqEpoch: 'e1', _lastSeq: 5, _normEpoch: 'e1', _seqPoisoned: false,
-        _onOp() { }, applyStatus() { }, _applyLiveMeta() { }, _trace() { }, _onServerStreamLabel() { }, _hideTyping() { }, _giveActionsBack() { }, _giveRefusedBack: V.prototype._giveRefusedBack, _sayRefusedSend: V.prototype._sayRefusedSend });
+        _onOp() { }, applyStatus() { }, _applyLiveMeta() { }, _floorSet() { }, _trace() { }, _onServerStreamLabel() { }, _hideTyping() { }, _giveActionsBack() { }, _giveRefusedBack: V.prototype._giveRefusedBack, _sayRefusedSend: V.prototype._sayRefusedSend });
       const frame = {}; v._nameDoubt(frame, 7); const hubS = {}; SB.takenAnswerOf(hubS, undefined, T0 - 600000); if (took) SB.noteTaken(hubS, DW_ID, T0 - 4000);
       v._applyHeldResume({ type: 'attached', sessionId: 'sess-1', attachId: 7, slab: 'held', replay: [], queue: [], opSeq: 6, normEpoch: 'e1', isStreaming: false, ...(field ? SB.takenAnswerOf(hubS, frame.awaiting, T0) : {}) }); };
     const after = (s) => ({ box: s.b._textarea.value, tray: tray(s.b), said: said.map((x) => x[0]), line: s.b._streamStatus.innerHTML.includes(WAIT_WORDS), store: s.store.get('sess-w') || null, waiting: !!s.b._wordWait });
@@ -1937,7 +1952,7 @@ say('— §9 the page\'s door');
     const reView = (b, clock, cvt = CVT) => { const RV = RVT(cvt, clock); const v = Object.assign(new RV(), { sessionId: 'sess-1', _chatInput: b, app: null, _readOnly: false, _disposed: false, _suspended: false, _attachHold: null, _hasConnected: true,
         _serverOpSeq: 5, _lastSeq: 5, _seqEpoch: 'e1', _normEpoch: 'e1', _seqPoisoned: false, _resetPending: false,
         ws: { frames: [], hs: [], send(f) { this.frames.push(f); }, onGlobal(h) { this.hs.push(h); }, offGlobal(h) { this.hs = this.hs.filter((x) => x !== h); }, reopenedIds: () => new Set(), attachesInFlight: () => 0 },
-        _connNotice: { down() { }, up() { }, answered() { } }, _attachSlabHint() { return 'text'; }, _trace() { }, _clearAttachHold() { }, _applyLiveMeta() { }, applyStatus() { }, _onOp() { }, _onServerStreamLabel() { }, _freezeCollab() { },
+        _connNotice: { down() { }, up() { }, answered() { } }, _attachSlabHint() { return 'text'; }, _trace() { }, _clearAttachHold() { }, _applyLiveMeta() { }, _floorSet() { }, applyStatus() { }, _onOp() { }, _onServerStreamLabel() { }, _freezeCollab() { },
         _reattachCatchUp() { }, _armViewReset() { }, _fullViewReset() { }, _giveActionsBack() { }, _giveRefusedBack: V.prototype._giveRefusedBack, _sayRefusedSend: V.prototype._sayRefusedSend });
       SHT(cvt)({ classList: { toggle() { } } }).call(v); return v; };
     // the hub's answer to the view's own attach frame (the real noteTaken / takenAnswerOf over the ids THAT frame named), as the socket hands it

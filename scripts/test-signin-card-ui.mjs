@@ -214,6 +214,10 @@ await leg('⑨', async () => {
   const card2 = new SignInCard({ ws: ws2, hasWaiting: () => false, onResend: () => { resent++; } }); card2.mount(h2);
   await card2._begin(); ws2.push(SIGNIN('connected', { rev: 3 })); await flush3();
   ok(gateOf(/Connected/.test(h2.innerHTML)) && !h2.querySelector('[data-act="resend"]'), '⑨ nothing waiting ⇒ the card says «Connected» with NO re-send button', h2.innerHTML.slice(0, 200));
+  // 主开发 r17530 (7): …and a message that comes to be known later (the person was far up in the conversation) is offered then; before the sign-in is done there is nothing to offer it on
+  let waits = false, told = 0; const ws3 = makeWs2(), h3 = new Host(), card3 = new SignInCard({ ws: ws3, hasWaiting: () => waits, onResend: () => { resent++; }, onConnected: () => { told++; } }); card3.mount(h3);
+  const before = h3.innerHTML; card3.waitingCame(); const early = h3.innerHTML === before && told === 0; await card3._begin(); ws3.push(SIGNIN('connected', { rev: 3 })); await flush3(); const none = !h3.querySelector('[data-act="resend"]') && told === 1; waits = true; card3.waitingCame();
+  ok(early && none && !!h3.querySelector('[data-act="resend"]') && told === 2, '⑨ the message that waits comes to be known after «Connected»: the button is there from then on, and the owner is asked once more what follows (nothing waits: a live conversation is started again on its new login)', { early, none, told, html: h3.innerHTML.slice(0, 200) });
 });
 
 // ⑩ debris (the card): «Try again» reuses the card's own never-signed-in account

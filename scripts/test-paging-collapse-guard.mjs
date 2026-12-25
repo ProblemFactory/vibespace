@@ -13,6 +13,7 @@
 // actually had (the incident's viewport was 2195x1100; a chat window's list
 // is roughly 600-900px tall).
 import './scratch.mjs';
+import fs from 'node:fs';
 import { verdictOf } from './lib/check.mjs';
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? '\n    ' + e : '')); } };
@@ -25,9 +26,15 @@ const indeterminate = ({ scrollHeight, clientHeight, children, windowStart, wind
 };
 // the WHEEL-handler bottom-edge predicate (inc-msor3oax): a collapsed list
 // emits NO scroll events, so this is the ONLY path that runs — it must be
-// able to tell the bottom edge from the top edge at all.
-const wheelExtendsBottom = ({ scrollHeight, clientHeight, scrollTop, deltaY }) =>
-  deltaY > 0 && scrollHeight - clientHeight > 50 && scrollHeight - scrollTop - clientHeight < 10;
+// able to tell the bottom edge from the top edge at all. READ FROM THE PAGE
+// (主开发 r17530; it was a hand copy, and a changed one would have stayed green):
+// `px` is what the notch turns, `teleported` a pane that shows a jumped-to page.
+const CV = fs.readFileSync(new URL('../src/lib/chat-view.js', import.meta.url), 'utf8');
+const EDGE = /\} else if \((e\.deltaY > 0 && [^\n]*roomDown < 10 \|\| px > roomDown\))\n\s*(&& \(this\._teleported \|\| this\._windowEnd < this\._total\))\) \{/.exec(CV);
+if (!EDGE) { console.error('✗ the wheel\'s bottom edge is not where this suite reads it in src/lib/chat-view.js'); process.exit(1); }
+const edgeOf = new Function('e', 'list', 'roomDown', 'px', `return ${EDGE[1]} ${EDGE[2]};`);
+const wheelExtendsBottom = ({ scrollHeight, clientHeight, scrollTop, deltaY, px = 0, teleported = false, windowEnd = 50, total = 100 }) =>
+  edgeOf.call({ _teleported: teleported, _windowEnd: windowEnd, _total: total }, { deltaY }, { scrollHeight, clientHeight }, scrollHeight - scrollTop - clientHeight, px);
 
 const PATHOLOGICAL = [782, 923, 997];   // recorded collapsed landings
 const HEALTHY = [1798, 1963, 2573];     // recorded healthy landings
@@ -56,6 +63,10 @@ ok(!wheelExtendsBottom({ scrollHeight: 4000, clientHeight: 755, scrollTop: 0, de
   'a real list scrolled to the TOP does not extend bottom');
 ok(!wheelExtendsBottom({ scrollHeight: 790, clientHeight: 755, scrollTop: 35, deltaY: 120 }),
   'a 35px scrollable range is still too little to distinguish the edges');
+ok(verdictOf(wheelExtendsBottom({ scrollHeight: 755, clientHeight: 755, scrollTop: 0, deltaY: 120, teleported: true, windowEnd: 100 })),
+  '…but a JUMPED-TO page that cannot be scrolled (its steps folded to one line) asks: it has no live tail to be yanked to, and no other way down');
+ok(!wheelExtendsBottom({ scrollHeight: 4000, clientHeight: 755, scrollTop: 3245, deltaY: 120, windowEnd: 100 }),
+  'at the live tail nothing stands below: nothing is asked');
 for (const ch of [600, 700]) {
   for (const sh of HEALTHY) {
     ok(!indeterminate({ scrollHeight: sh, clientHeight: ch, children: 50, windowStart: 3540, windowEnd: 3590, total: 3800 }),
