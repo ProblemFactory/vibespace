@@ -492,6 +492,16 @@ const restoredSidecars = new Map();
 const sidecarOfRestored = (id) => restoredSidecars.get(id) || path.join(BUFFERS_DIR, id + '.json');
 /** row B-8c35: a chat a person cleared before this start runs a conversation that nobody has told this hub of: its lock says which */
 const lookAtRestoredLocks = (sessions) => { return lookAtLocks(sessions, { sessionsDir: require('../session-store').SESSIONS_DIR, sidecarOf: sidecarOfRestored, readPpid }).then((n) => { if (n) broadcastActiveSessions(); }).catch(() => { }); };
+// …ONE LOOK FOR ALL THAT COME IN ONE MOMENT, for each reads the whole folder: a chat that comes behind the others, or a pipe session opened again, waits for the look before it and is taken
+// with those that came meanwhile. `locksLooked` is that look, waited for two seconds at most: a terminal is asked behind it, a late one too
+let locksLooked = Promise.resolve(), lateLook = null;
+const lookWithin = (sessions) => Promise.race([lookAtRestoredLocks(sessions), new Promise((r) => setTimeout(r, 2000))]);
+const lookFirst = (sessions) => { lateLook = null; return (locksLooked = lookWithin(sessions)); };   // the finish's, over all that are back: whoever waited for a look of its own is among them
+const lookAtLate = (id, session) => {
+  if (lateLook) { lateLook.push([id, session]); return; }
+  const list = lateLook = [[id, session]];
+  locksLooked = locksLooked.then(() => new Promise((r) => setTimeout(r, 50))).then(() => { if (lateLook === list) lateLook = null; return lookWithin(list); });
+};
 function armRestoredCapture(id, s) {
   if (!s || s.host || s.backend !== 'claude' || !lockCaptureWanted(s)) return;
   const { SESSIONS_DIR } = require('../session-store');
@@ -2563,7 +2573,7 @@ function restoreSessionsBody() {
       if (backfilled && src && !late._apiKeySource) { late._apiKeySource = src; if (late.sockName) { try { writeSessionMeta(late.sockName, { ...inHand.meta, ...inHand.patch, apiKeySource: src }, { prev: { ...inHand.meta, ...inHand.patch } }); } catch { } } }
       if (backfilled) billingRead.delete(late);
       armRestoredCapture(late._webuiId, late);   // arming twice is a no-op
-      if (finished) lookAtRestoredLocks([[late._webuiId, late]]);   // row B-8c35: the finish has looked at the others' locks by now
+      if (finished) lookAtLate(late._webuiId, late);   // row B-8c35: the finish has looked at the others' locks by now
       // r6695 (8): ITS OWN pids from its own read in hand — the seeds the finish has not taken yet stay for the finish
       if (typeof seedWebuiPids === 'function' && own.length) seedWebuiPids(own); else refreshWebuiPids();
       if (finished) lateArms(late._webuiId, sockFile);
@@ -2580,7 +2590,7 @@ function restoreSessionsBody() {
     setTimeout(() => rearmSubagentWatchers(true, id), 5000);
     setTimeout(() => rearmSubagentWatchers(false, id), 20000);
     setTimeout(() => recaptureIds(5, id), 4000);
-    askStanding(id);
+    locksLooked.then(() => askStanding(id));   // behind the look at the chats' locks, as the others are (row B-8c35)
   }
   const rearmSubagentWatchers = (retry, only = null) => {   // r6695 (5): `only` — a late survivor's own
     for (const [sid, s] of activeSessions) {
@@ -2598,7 +2608,7 @@ function restoreSessionsBody() {
   deadFactsNow = null;   // r7934 (6): the boot's map of the dead runs' facts ends with its retires (every one ran in the batches above) — no later retire reads a past boot's answer
   runKeptNow = null;   // B-882d's wider gap: the same for their kept copies
   finished = true;   // r6695 (5): a survivor registered after this takes the arms below on its own (lateArms)
-  Promise.race([lookAtRestoredLocks([...activeSessions]), new Promise((r) => setTimeout(r, 2000))]).then(() => askStanding());   // row B-8c35 first: a terminal that brought back the conversation a chat went on in is judged by what that chat runs, and the chat has said nothing yet. No answer in time: the terminals are asked all the same
+  lookFirst([...activeSessions]).then(() => askStanding());   // row B-8c35 first: a terminal that brought back the conversation a chat went on in is judged by what that chat runs, and the chat has said nothing yet. No answer in time: the terminals are asked all the same
   restoreRoadsDone();   // r10918: the restore's last batch ran — its roads closed but a late survivor's own and a paired machine's (listed off the loop)
   drainSurvivorAttaches(attachQueue, { tRestore, tBuilt: performance.now(), regTurns });
   sayDead();
@@ -2835,7 +2845,7 @@ function reopenPipeSession(sockFile, meta) {
       if (fenced) session._restoreBuf = null;   // B-cd4b: attached
       broadcastActiveSessions();   // lane human-cli (test-architecture §104): a re-opened pipe session reaches the list's ONE notify point — the web and the person's index learn it now, not at the next unrelated broadcast
       console.log(`[restore] re-opened daemon pipe session ${id}`);
-      armRestoredCapture(id, session); lookAtRestoredLocks([[id, session]]); // a pipe session's capture arms from its own re-open (the sweep above may run before it)
+      armRestoredCapture(id, session); lookAtLate(id, session); // a pipe session's capture arms from its own re-open (the sweep above may run before it)
       // r5757 (3): an attach at its END to a conversation that has already ENDED brings nothing more — not even its exit line (it is
       // before the end). The hub learns it from the open's own answer (`exited`, the daemon's record of the child's exit) and ends the
       // session on the shim's OWN exit road, as the child's exit would (a handle with no `ready`: nothing to read)

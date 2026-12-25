@@ -4869,16 +4869,16 @@ const refusesAccount = (av) => !!av && av.why !== 'instance-cap' && !!RESTART_WA
 // THE DOOR's OWN LINE (主开发 r5810 / r5913): a wait put into the live conversation (its card, held for a page that opens it later) and the
 // hub's notice in the page's language — ONCE per episode (a new episode is a new key); a restart OWED to the resumed conversation (said
 // only by the process the restart started, with its notice then: feedOwedCrossLine); nothing goes to For you.
-const _restartSaid = new Map();   // server id → { kind, ep } the wait said this episode (cleared when a restart goes out or the session is gone)
+const _restartSaid = new Map();   // server id → { kind, noNeed, named, ep } what was said this episode: `kind` the wait that stands, `noNeed` the member of the last line that nothing need be done (it says nothing of a move that waits, and a wait met after it is said anew: row B-8c35), `named` where the last of either was to go. Cleared when a restart goes out or the session is gone
 let _restartEp = 0;
 const waitSaidSince = (sid, ep) => ((_restartSaid.get(sid) || {}).ep || 0) > ep;   // a wait's line was written for it after `ep` (said once an episode: the same wait met again writes none)
-function restartLine(poolId, t, s, kind, more = null) {
+function restartLine(poolId, t, s, kind, more = null) {   // → true: its line stands already
   try {
     const there = kind.startsWith('waits') && kind !== 'waitsLeft' && thereAlready(poolId, t, s), key = restartLineKeys()[there ? 'notNeeded' : kind]; if (!key) return;
-    const was = _restartSaid.get(t.serverId);
-    if (kind.startsWith('waits')) { if (was && was.kind === kind && (kind !== 'waitsFork' || holdsStill(was.fork, s, t.serverId))) return; _restartSaid.set(t.serverId, { kind, ep: ++_restartEp, ...(kind === 'waitsFork' ? { fork: (forkOnIt(s, t.serverId) || {})._webuiId } : {}) }); }
+    const link = linkMemberOf(s), to = t.to || link, was = _restartSaid.get(t.serverId) || {};
+    if (kind.startsWith('waits')) { if (there ? was.noNeed === to : was.kind === kind && (kind !== 'waitsFork' || holdsStill(was.fork, s, t.serverId))) return true; _restartSaid.set(t.serverId, { ...was, ...(there ? { kind: null, noNeed: to } : { kind, fork: kind === 'waitsFork' ? (forkOnIt(s, t.serverId) || {})._webuiId : undefined }), named: to, ep: ++_restartEp }); }
     else _restartSaid.delete(t.serverId);
-    const link = linkMemberOf(s), to = t.to || link, on = heldPoolMemberFor(s, poolId) || ((s && s.host) || heldPoolUnknown(s) ? null : link !== to ? link : typeof t.stays === 'function' ? t.stays() : null);   // where it stays: the member it holds, else the link it reads, which a cross move that is about to be undone puts back (`stays`; a paired machine's, an unknown one: nobody can say)
+    const on = heldPoolMemberFor(s, poolId) || ((s && s.host) || heldPoolUnknown(s) ? null : link !== to ? link : typeof t.stays === 'function' ? t.stays() : null);   // where it stays: the member it holds, else the link it reads, which a cross move that is about to be undone puts back (`stays`; a paired machine's, an unknown one: nobody can say)
     const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s, t.serverId), target: nameOf(to) || '?', from: nameOf(on) || '?', ...(more || {}) };
     const words = said(key, params, kind.startsWith('waits') && !there ? [asksAgain(kind, poolId, t, s)] : null), text = enOfSaid(words), notice = { key: `pool-restart-${poolId}-${t.serverId}-${kind}-${_restartEp}`, level: kind === 'restarted' || there ? 1 : 2, i18n: i18nOfSaid(words) };
     if (kind === 'restarted') { if (t.backendSessionId && !_crossLinesOwed.has(String(t.backendSessionId))) _crossLinesOwed.set(String(t.backendSessionId), { text, i18n: { key, params }, at: Date.now(), fromSid: t.serverId, notice, poolId }); return; }
@@ -4888,12 +4888,14 @@ function restartLine(poolId, t, s, kind, more = null) {
   } catch { }
 }
 const _sweptOff = new Map();   // server id → the member that the members' sweep last asked to take a window that went on off (row B-8c35): its lines too are written once
-const wentOnSaid = (sid) => (_restartSaid.get(sid) || {}).kind === 'waitsWentOn';   // row B-8c35: nothing ends that wait by itself, so the journal has it once, as the conversation does, and not at every pass
-const wentOnTold = (sid) => wentOnSaid(sid) && !!wentOnIn(activeSessions.get(sid));   // …and it still runs the other one: a pass does not decide that move anew (applyCrossMove, queueFallbackMove)
+const wentOnSaid = (sid, to = null) => { const was = _restartSaid.get(sid); return !!was && (was.kind === 'waitsWentOn' || (!!to && was.noNeed === to)); };   // row B-8c35: that its move waits was said, or that none is needed to `to`: nothing ends that wait by itself, so the journal has it once, as the conversation does, and not at every pass
+const wentOnTold = (sid, to = null) => wentOnSaid(sid, to) && !!wentOnIn(activeSessions.get(sid));   // …and it still runs the other one: a pass does not decide that move anew (applyCrossMove, queueFallbackMove: with no `to`, for «it need not be» says nothing of a move to another provider)
+/** A PERSON's OWN CHOICE in the pool's row, of one that is not handed to the page (claimColdRestarts): said again where it goes to another member than the last line named; the pool's own restart at the same press may have said this one */
+const sayAnew = (sid, to) => { const was = _restartSaid.get(sid); if (was && was.named !== to) was.kind = was.noNeed = null; };
 function restartWait(poolId, t, s, kind, why, more = null) {
   if (why === 'ledger-unwritten') { holdRestartForLedger(poolId, t); return; }
-  if (!(kind === 'waitsWentOn' && wentOnSaid(t.serverId))) console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended; ${whoAsks(poolId, t, s)}`);
-  restartLine(poolId, t, s, kind, more);
+  const stood = restartLine(poolId, t, s, kind, more);
+  if (!(kind === 'waitsWentOn' && stood)) console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended; ${whoAsks(poolId, t, s)}`);
 }
 const whoAsks = (poolId, t, s) => (!t.once && passAsks(poolId, t, s) ? 'asked again on the next pass' : keptNow(poolId, t) ? 'asked again in a few minutes' : 'not asked again');   // the journal's word of the same
 /** B-574d (主开发 r15568 (1)): A RESTART HELD FOR THE SPEND LEDGER'S OWN WRITE — nothing ended, nothing counted — is asked again by that
@@ -5442,10 +5444,10 @@ function takeRestartAsk(sid, asked) {
  *  row B-8c35: one whose program went on in another conversation is left out too, and its line says so: the page would bring back the one before it. */
 function claimColdRestarts(affected, now = Date.now()) {
   const FK = require('../claude-lock-capture.js');
-  affected = (Array.isArray(affected) ? affected : []).filter((t) => { const s = activeSessions.get(t.serverId); if (!wentOnIn(s)) return true; _restartSaid.delete(t.serverId);   /* a person's own choice: said again, for where it goes now */ restartWait(s._accountId, { ...t, to: t.to || accounts.poolCurrent(s._accountId) || null }, s, 'waitsWentOn', 'went-on'); return false; });   // …to where the person moved the pool, as below
+  affected = (Array.isArray(affected) ? affected : []).filter((t) => { const s = activeSessions.get(t.serverId); if (!wentOnIn(s)) return true; const to = t.to || accounts.poolCurrent(s._accountId) || null; sayAnew(t.serverId, to); restartWait(s._accountId, { ...t, to }, s, 'waitsWentOn', 'went-on'); return false; });   // …to where the person moved the pool, as below
   const fresh = (Array.isArray(affected) ? affected : []).filter((t) => !restartInFlight(activeSessions.get(t.serverId), now) && !FK.liveForkPending(activeSessions.get(t.serverId))).filter((t) => {
     const s = activeSessions.get(t.serverId), may = inOpenTerminal(t.backendSessionId, s, t.serverId); if (!may) return true;
-    restartWait(s._accountId, { ...t, to: t.to || accounts.poolCurrent(s._accountId) || null }, s, 'waitsOpenTerminal', 'in-terminal', { window: may[1].name || '?' }); return false;
+    const to = t.to || accounts.poolCurrent(s._accountId) || null; sayAnew(t.serverId, to); restartWait(s._accountId, { ...t, to }, s, 'waitsOpenTerminal', 'in-terminal', { window: may[1].name || '?' }); return false;
   });
   let nth = 0;
   return fresh.map((t) => { const s3 = activeSessions.get(t.serverId); if (s3 && t.backendSessionId && !FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId)) s3._heldRestartAskedAt = now;
@@ -13345,7 +13347,7 @@ function holdRemoved(poolId, sid, s, fromId, d, now = Date.now(), why = 'removed
       // pool DEFAULT — parked on the hold target first; the restart is a resume, never a turn
       try { if (accounts.poolCurrent(poolId) !== to) accounts.setPoolTarget(poolId, to, { why: waits ? 'pool-waits' : 'removed-from-pool' }); } catch (e) { console.warn(`[pool] ${what}: default park failed:`, e.message); return out; }
       if (!restartInFlight(s, now)) {
-        const told = wentOnSaid(sid), rr = sendColdRestart(poolId, [{ serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null, byPass: true }], now, { pressed, toPage });
+        const told = wentOnSaid(sid), rr = sendColdRestart(poolId, [{ serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null, byPass: true, ...(wentOnIn(s) ? { to } : {}) }], now, { pressed, toPage });   // `to`: of a window that went on nothing is asked, and its line names where the pool parked, not the member it is to leave (row B-8c35)
         if (rr && rr.sent) {   // 主开发 r13601 (3): «restarted», its notice and its line only when the restart was SENT
           out.restarted = true;
           holdNotice(poolId, sid, s, fromId, waits ? 'waits-idle' : 'idle', to, true);
@@ -13931,7 +13933,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
       if (ds.cross && ds.cross.fallbackOnly && /^pv-/.test(String(ds.to))) { let dw = Number(s2._poolFallbackDwell) || _fbDwell.get(String(s2.claudeSessionId || s2.backendSessionId || '')) || 0; if (dw > now) { stampFallbackDwell(s2, now); dw = now; }   /* (r3319 (7), the F3a small) a stamp in the future (a clock set back) is written back as NOW at its first read: the dwell then lasts its length from that read — a bare min(now, stamp) read it as now at EVERY pass, a hold until the future stamp */ if (!restartInFlight(s2, now) && now - dw >= FALLBACK_DWELL_MS) queueFallbackMove(poolId, sid, ds.to, 'pool', now); continue; }   // (F3a) NO FLAP: moved back inside the DWELL ⇒ held
       if (_fbSaid.has(sid) || _fbBackoff.has(sid)) endFallbackEpisode(sid);   // (r3041 (c)) a member takes it: the fallback episode is over
       if (ds.cross && !sameProvider(poolProviderOf(a)(curFor), poolProviderOf(a)(ds.to))) { applyCrossMove(poolId, sid, s2, curFor, ds, now); continue; }
-      if (!a.hot && ds.to === linkCur && wentOnTold(sid)) continue;   // row B-8c35: its link names that member already, and the restart that would take it there waits for the person: said once
+      if (!a.hot && ds.to === linkCur && wentOnTold(sid, ds.to)) continue;   // row B-8c35: its link names that member already, and the restart that would take it there waits for the person: said once
       const dwellKey = poolId + ':' + sid;
       const lastS = _poolSwitchAt.get(dwellKey) || 0;
       // A DEAD LOGIN is hard death, so it is exempt from the dwell belt exactly

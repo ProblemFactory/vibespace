@@ -352,7 +352,7 @@ export function installExplorerOps(FileExplorer) {
           sub.push({ label: `${badge}${dispName}`, action: () => {
             if (s.status === 'stopped') this.app.resumeSession(s.sessionId, s.cwd, customName || s.name, agentOpts);
             else if (s.status === 'live' && s.webuiId) this.app.attachSession(s.webuiId, s.webuiName || dispName, s.cwd, { mode: s.webuiMode, ...agentOpts });
-            else if (s.status === 'live' && s.runsIn) enterRow(this.app, s, dispName);   // row B-8c35
+            else if (s.status === 'live' || s.status === 'external') enterRow(this.app, s, dispName);   // row B-8c35: into the window that runs it; where nobody knows one it says so, and starts nothing
             else if (s.status === 'tmux') this.app.attachTmuxSession(s.tmuxTarget, dispName, s.cwd);
           }});
         }

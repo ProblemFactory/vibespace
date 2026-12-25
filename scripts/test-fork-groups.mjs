@@ -927,7 +927,7 @@ console.log('⑦ NEGATIVE CONTROLS for ⑥ (patched copies of src/claude-lock-ca
   const cm = await consumerLeg(mutCs('m', "          if (parsed || LOOKS_LIKE_RECORD.test(line)) noteDroppedLine(session, id, parsed ? 'cli-line-handler-error' : 'cli-unparsable-line', line, e);\n", ''));
   ok(cm.dropped === 0, 'control (m): the report removed (the shipped bare catch) ⇒ the torn record vanishes without a trace ⇒ ⑥ RED');
   const brSrc = fs.readFileSync(BR_PATH, 'utf8');
-  const brP = brSrc.replace('      armRestoredCapture(id, session); lookAtRestoredLocks([[id, session]]); // a pipe', '      lookAtRestoredLocks([[id, session]]); // armRestoredCapture(id, session); a pipe');
+  const brP = brSrc.replace('      armRestoredCapture(id, session); lookAtLate(id, session); // a pipe', '      lookAtLate(id, session); // armRestoredCapture(id, session); a pipe');
   ok(brP !== brSrc, 'control (p) edit applied');
   const rp = await pipeReopenLeg(() => M.load('src/server/boot-restore.js', brP, 'p'));
   ok(rp.reopened === 2 && rp.armed.length === 0, 'control (p): the R6 re-open call commented out ⇒ nothing is armed ⇒ ⑥ RED (round-3 finding 6: the old substring pin stayed green)', JSON.stringify(rp));

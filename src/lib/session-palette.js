@@ -53,7 +53,7 @@ export function installSessionPalette(app) {
   const activate = (s) => {
     close();
     const name = app.sidebar.getCustomName(s) || s.name || s.webuiName || '';
-    if (windowOf(s) || s.status === 'stopped' || s.status === 'external' || s.status === 'tmux') enterRow(app, s, name);
+    if (windowOf(s) || s.status === 'live' || s.status === 'stopped' || s.status === 'external' || s.status === 'tmux') enterRow(app, s, name);   // «live» with no window known (row B-8c35): enterRow says that it runs elsewhere, as its card does
   };
 
   const open = () => {

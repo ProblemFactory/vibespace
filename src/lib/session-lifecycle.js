@@ -5,7 +5,7 @@ import { backendFeatureCaps, terminalOnly, worktreePick, uiRow, billingRow, acco
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
 import { track, metric } from './telemetry-client.js';
 import { t } from './i18n.js';
-import { unknownRowOf, wayBackOn, enterRow } from './resume-pacer.js'; // B-f64b cure: a row still being checked is never started unasked; B-fb3d: a program its machine still holds is gone back into
+import { unknownRowOf, wayBackOn, enterRow, windowRowOf } from './resume-pacer.js'; // B-f64b cure: a row still being checked is never started unasked; B-fb3d: a program its machine still holds is gone back into
 import { stampAt as when, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { settingsDoor } from './need-line.js'; // lane ui-needs-a-button pick 5: the billing menu's setting row
 import { registerWindowType, replayOpenSpec as replayOpenSpecViaRegistry, svgIcon16 } from './window-types.js';
@@ -2142,7 +2142,12 @@ export function installSessionLifecycle(App, ctx = {}) {
     }
     const backend = live?.backend || spec.backend || 'claude';
     if (!backendFeatureCaps(backend).accounts) return; // billing switcher = backends with an account roster (META cap, not an id list)
-    if (live && live.status === 'live' && !live.webuiId) { enterRow(this, live, this.sidebar?.getCustomName?.(live) || live.name || ''); return; }   // row B-8c35: a program typed into a VibeSpace shell: the switch's resume would end it unsaid, so nothing starts and it is said (one that runs in another's window opens that one)
+    if (live && live.status === 'live' && !live.webuiId) {   // row B-8c35: a program typed into a VibeSpace shell: the switch's resume would end it unsaid, so nothing starts and it is said (one that runs in another's window opens that one)
+      const name = this.sidebar?.getCustomName?.(live) || live.name || '';
+      if (windowRowOf(this, live).webuiId) enterRow(this, live, name);
+      else showToast(t('The billing of “{name}” was not switched: as VibeSpace last read it, it runs in another terminal. End it there first, then switch.', { name: String(name || live.sessionId || '').slice(0, 60) }), { type: 'info', duration: 8000 });
+      return;
+    }
     const backendSessionId = live?.backendSessionId || spec.backendSessionId || live?.sessionId || null;
     const bill = billingRow(backend); // the declared billing row: words, host-login semantics, api keys, usage bucket
     // exact-backend match (P4): the old boolean partition ('is codex' vs
