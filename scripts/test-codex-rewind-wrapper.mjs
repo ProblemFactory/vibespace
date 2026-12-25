@@ -341,7 +341,7 @@ section('DUE — a turn asked for, its begin still to come', async (ok) => {
   ok(e.first === 'turn-due' && e.then === 'asked' && e.asked === 1 && er.first === 'turn-due' && er.then === 'turn-due', 'a turn asked for that never begins holds a press for five seconds, and no longer; RED (without that bound): refused for good', { e, red: er });
   // a command that asks for no turn holds nothing
   const model = async (tag, script) => { const x = start(tag, { script }); await three(x); x.send(person('/model gpt-5', 'm-m')); await until(() => x.events('command_applied').length > 0, 6000); await sleep(100); x.send(frame('vsr-m', begun(x)[2])); await until(() => answersOf(x).length > 0, 6000); const a = answersOf(x)[0] || {}; await x.end(); return { went: !!a.result, why: a.refused || null }; };
-  const [m, mr] = await Promise.all([model('due-none'), model('due-none-red', mut("let asked = m[1] === 'compact' || m[1] === 'review';", 'let asked = true;', 'any-command'))]);
+  const [m, mr] = await Promise.all([model('due-none'), model('due-none-red', mut("'served by the wrapper as a slash command'); return applySlashCommand(text, msg.msgId); };", "'served by the wrapper as a slash command'); return starting(() => applySlashCommand(text, msg.msgId).then(() => true)); };", 'any-command'))]);
   ok(m.went && mr.why === 'turn-due', 'a command that begins no turn (/model) holds no press; RED (each command waited for): refused for a turn that never comes', { m, red: mr });
 });
 
