@@ -266,6 +266,8 @@ console.log('§6 verdicts');
     [{ state: 'exited', stoppedBy: 'user' }, true],
     [{ state: 'exited', stoppedBy: 'relaunch' }, true],
     [{ state: 'exited', stoppedBy: 'relaunch', profileCarryTo: 'da-2' }, false],   // B-6bb9: meant for the relaunch and not moved there — the one copy
+    [{ state: 'exited', profileCarryTo: 'da-2', lastError: 'application exited while VibeSpace was down' }, false],   // …the hub ended in the middle of the relaunch: nobody wrote who stopped it
+    [{ state: 'exited', profileCarryTo: 'da-2', pids: {} }, false],                // …whatever else its record lacks
     [{ state: 'exited', stoppedBy: 'user', profileCarryTo: 'da-2' }, true],        // …a person's Stop is a Stop
     [{ state: 'exited', lastError: 'application exited (code 0)' }, true],       // the app's own exit (its user closed it)
     [{ state: 'exited', stoppedBy: 'idle', lastError: 'stopped after 30 min without input (idle timeout)' }, false], // F: an idle-out never deletes

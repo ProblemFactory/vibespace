@@ -829,7 +829,7 @@ function registerWsHandler(wss, ctx) {
       // ROW B-6bb9: a dtach whose command line could NOT BE READ at the end (its state, an exec, a read that failed) may be this conversation's own
       // master: never signalled unread, never told as gone. It is among what still stands, and the later look below READS IT AGAIN, by its number
       // and its start: one of this conversation is ended there as the scan ends one, a stranger's falls out of what this end waits for
-      let unread = [];
+      let unread = [], justEnded = false;   // `justEnded`: a look signalled one and has not waited for it (a remote conversation's local half): it is looked at once more before a person is told
       const as = hp ? shortNameOf(hp) : null, what = `conversation ${data.sessionId}`;   // `as`: what the hub's own dtach child is called, read before it is ended (a dtach started through a script)
       const argvOf = (m) => (PI.hasProc() && PI.stateOf(m.pid) === 'D' ? null : procCmdline(m.pid));   // one dtach's own, its state read first
       const notReadYet = (pids) => { for (const p of pids) { const m = p > 1 && p !== hp && p !== process.pid && PI.identityOf(p); if (m) unread.push(m); } };
@@ -923,6 +923,7 @@ function registerWsHandler(wss, ctx) {
         if (localDtach) return [...(await endDtachs(ids, [])), ...unread];
         const signalled = [];
         for (const m of ids) { const argv = argvOf(m); if (argv == null) unread.push(m); else if (remoteOwn(argv)) { endRemoteMaster(m); signalled.push(m); } }
+        justEnded = signalled.length > 0;
         return [...signalled, ...unread];
       };
       // B-c134: what of the trees read so far still runs a moment after their roots were ended → ended, and said
@@ -1168,6 +1169,7 @@ function registerWsHandler(wss, ctx) {
             const waited = left.length ? null : await waitedNow();
             looking = false;
             if (activeSessions.get(data.sessionId) !== session) { clearInterval(look); return; }
+            const ended = justEnded; justEnded = false;
             if (!left.length) {
               clearInterval(look);
               // 主开发 r9058 (4): ALL GONE — the row's word «not proven gone» is no longer true from here, whatever a step below meets; each
@@ -1191,7 +1193,7 @@ function registerWsHandler(wss, ctx) {
                 try { ctx.serverNotice?.(`end-clean-broke:${data.sessionId}`, END_CLEAN_BROKE.replace('{name}', name).replace('{error}', error), { level: 2, keep: false, i18n: { key: END_CLEAN_BROKE, params: { name, error } } }); } catch { }
                 try { broadcastActiveSessions(); } catch { }
               }
-            } else if (Date.now() - since >= END_BOUNDS.lookForMs) {
+            } else if (Date.now() - since >= END_BOUNDS.lookForMs && !ended) {
               clearInterval(look);
               session._ending = null; session._endSettle = null;   // a new Terminate is a new end (the row keeps its word)
               const still = left.map((m) => Number(m.pid)), name = session.name || data.sessionId;

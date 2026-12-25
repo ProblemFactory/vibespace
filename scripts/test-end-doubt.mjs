@@ -6,7 +6,8 @@
 //  ① A DESKTOP APPLICATION (the real machine half, src/desktop-serve.js, over a made-up display and a made-up look): a relaunch moves the browser's
 //     profile and a stop lets the document's lock go although a stranger could not be read — both follow «every process this session is known to
 //     have had is gone». The profile's REMOVAL waits for a look that was whole, at the stop and at every start after it. A profile that was meant for
-//     a relaunch and was not moved there stays, both records say why, and the journal does not say «carried». A process the look names is signalled
+//     a relaunch and was not moved there stays, both records say why, and the journal does not say «carried»; so where the hub ended in the middle of
+//     the relaunch. A record whose profile still waits for its removal stays however old it is. The last look of an end asks anew. A process the look names is signalled
 //     only while it is still the one that was read. Two ticks at once ask for one look.
 //  ② THE LOOK ITSELF (src/mark-carriers.js): a paired machine's agent is answered at the bound whether or not its child is gone; half a line names
 //     nobody; a process that held one look is left out of the next and that is said, a last look reads it again, and a number that is another
@@ -49,13 +50,13 @@ const DISPLAY = {
 const BACKENDS = Object.freeze([Object.freeze({ ...AP.DISPLAY_BACKENDS.find((b) => b.id === 'vnc-display'), scales: true, needs: Object.freeze([Object.freeze(['fakex'])]), recipes: Object.freeze({ fakex: 'fake-x' }) })]);
 const CATALOG = { catalogRows: () => [{ id: 'app.browser', label: 'A browser', exec: BROWSER, args: [], category: 'browser', app: 'browser' }], refreshCatalog: async () => { }, witnessRows: () => [] };
 const STRANGER = '1 process held its reader until the bound (pid 5000002) and is not read';
-/** one keeper in its own folder. look = what its look answers: { unread, found: [[id, pid, start]] }, and how often it was asked; stuck = a process that counts as alive whatever is sent to it; clock = how fast its own clock runs */
+/** one keeper in its own folder. look = what its look answers: { unread, found: [[id, pid, start]] }, how often it was asked, whether the last ask was one «anew», and `held` (a promise: the answer waits for it); stuck = a process that counts as alive whatever is sent to it; clock = how fast its own clock runs */
 const desks = [];
 function desk(mod, dir, { stuck = null, clock = 1 } = {}) {
   const w = { look: { unread: '', found: [], asked: 0 }, stuck, said: [] }, t0 = Date.now();
-  const environCensus = async () => { w.look.asked++; const out = new Map(); out.starts = new Map(); out.unread = w.look.unread; for (const [id, pid, start] of w.look.found) { out.starts.set(pid, start); out.set(id, [...(out.get(id) || []), pid]); } return out; };
+  const environCensus = async (_marks, o) => { w.look.asked++; w.look.anew = !!o && o.anew === true; if (w.look.held) await w.look.held; const out = new Map(); out.starts = new Map(); out.unread = w.look.unread; for (const [id, pid, start] of w.look.found) { out.starts.set(pid, start); out.set(id, [...(out.get(id) || []), pid]); } return out; };
   const say = (l) => { w.said.push(String(l)); };
-  w.ds = mod.install({ dataDir: dir, env: () => ({ PATH: `${BIN}:${process.env.PATH}`, HOME }), display: { ...DISPLAY, environCensus, pidAlive: (p) => p === w.stuck || D.pidAlive(p) }, backends: BACKENDS, registryRows: [], log: { log: say, warn: say, error: say }, now: () => t0 + (Date.now() - t0) * clock, tickMs: 3600e3, apps: CATALOG });
+  w.ds = mod.install({ dataDir: dir, env: () => ({ PATH: `${BIN}:${process.env.PATH}`, HOME }), display: { ...DISPLAY, environCensus, pidAlive: (p) => p === w.stuck || D.pidAlive(p) }, backends: BACKENDS, registryRows: [], log: { log: say, warn: say, error: say }, now: () => t0 + (Date.now() - t0) * clock, tickMs: 3600e3, apps: CATALOG, hooks: { onCommit: () => { if (w.onCommit) w.onCommit(); } } });
   w.rec = (id) => w.ds._store().apps[id];
   w.ready = (id) => untilFact(() => w.rec(id) && w.rec(id).state !== 'launching', `the application ${id} stands`);
   w.up = async () => { const { id } = await w.ds.launch({ appId: 'app.browser' }, {}); await w.ready(id); const rec = w.rec(id); fs.writeFileSync(path.join(rec.profileDir, 'signed-in.txt'), 'made up'); return rec; };
@@ -74,6 +75,10 @@ const START_DEAF = M.load('src/desktop-serve.js', anchored(DSRC, "{ clean: !surv
 const NOT_MEANT = M.load('src/desktop-serve.js', anchored(DSRC, 'const rv = M.profileRetireVerdict(rec);', 'const rv = M.profileRetireVerdict({ ...rec, profileCarryTo: null });', 'nobody asks whom the profile was meant for'), 'not-meant');
 const MOVES = M.load('src/desktop-serve.js', anchored(DSRC, "let not = clean ? '' : 'a process of the session survived its teardown';", "let not = '';", 'moved under a process that still runs'), 'moves');
 const ANY_NUMBER = M.load('src/desktop-serve.js', anchored(DSRC, 'pids.filter((p) => display.sameProcess(p, census.starts.get(p)))', 'pids', 'a number is enough'), 'any-number');
+const NOT_ANEW = M.load('src/desktop-serve.js', anchored(DSRC, 'evidenceCensus([rec], { anew: true })', 'evidenceCensus([rec])', "a session's last look leaves out what held an earlier one"), 'not-anew');
+const FORGOTTEN = M.load('src/desktop-serve.js', anchored(DSRC, ' && !owesRemoval(r)) {', ') {', 'a record goes by its age alone'), 'forgotten');
+const BY_WHO = M.load('src/desktop-serve.js', anchored(DSRC, 'const rv = M.profileRetireVerdict(rec);', "const rv = M.profileRetireVerdict(rec.stoppedBy === 'relaunch' ? rec : { ...rec, profileCarryTo: null });", 'the mark counts only where a relaunch was written as its end'), 'by-who');
+const LATE_MARK = M.load('src/desktop-serve.js', anchored(anchored(DSRC, '      rec.profileCarryTo = nextId;', '      ', 'the mark is not there yet'), "      commit(ACT);   // a relaunch: a person's act\n      let old;\n      // verify r1", "      commit(ACT);\n      let old; rec.profileCarryTo = nextId;\n      // verify r1", 'the mark is set after the write'), 'late-mark');
 const NO_SLOT = M.load('src/desktop-serve.js', anchored(DSRC, '    for (const id of due) sampledAt.set(id, t);', '    ', 'no slot is claimed'), 'no-slot');
 
 /** a browser is relaunched at another scale while its look says `unread`; `block` = the successor's folder is not empty, so the move is refused; `stuck` = the application outlives its signals */
@@ -105,10 +110,11 @@ const unlocked = () => leg("① the document's lock", async () => {
   ok(red.lock, 'RED — a doubt that counts as «something survived»: the lock stays beside the document', red);
 });
 const removal = () => leg("① the profile's removal", async () => {
-  const stopped = async (mod, tag) => { const dir = dirOf(tag), w = desk(mod, dir), rec = await w.up(); w.look.unread = STRANGER; await w.ds.stop(rec.id, { why: 'user' }); const out = { dir, id: rec.id, stands: signedIn(rec.profileDir), error: rec.profileError || '', ended: rec.lastError || '', line: w.said.find((l) => l.includes(' stopped (user)')) || '' }; await w.end(); return out; };
-  const [a, b, c, red] = await Promise.all([stopped(DS, 'stop'), stopped(DS, 'stop-b'), stopped(DS, 'stop-c'), stopped(NO_WAIT, 'stop-red')]);
+  const stopped = async (mod, tag) => { const dir = dirOf(tag), w = desk(mod, dir), rec = await w.up(); w.look.unread = STRANGER; await w.ds.stop(rec.id, { why: 'user' }); const out = { dir, id: rec.id, anew: w.look.anew, stands: signedIn(rec.profileDir), error: rec.profileError || '', ended: rec.lastError || '', line: w.said.find((l) => l.includes(' stopped (user)')) || '' }; await w.end(); return out; };
+  const [a, b, c, red, redA] = await Promise.all([stopped(DS, 'stop'), stopped(DS, 'stop-b'), stopped(DS, 'stop-c'), stopped(NO_WAIT, 'stop-red'), stopped(NOT_ANEW, 'stop-not-anew')]);
   ok(a.stands && /was left in place: something of the session may still run \(not every process could be looked through\)$/.test(a.error) && a.ended === `something of it may still run: ${STRANGER}` && / stopped \(user\) — not every process could be read$/.test(a.line), '① a stop beside it leaves the profile where it is, and the record and the journal say why: not «a process survived»', a);
   ok(!red.stands, 'RED — a removal that does not ask for the doubt takes the folder away under a program that may run', red);
+  ok(a.anew === true && redA.anew === false, "① the last look of a session's own end asks anew: what held an earlier look is read again; RED: it is left out once more", { a: a.anew, red: redA.anew });
   const again = await started(DS, a.dir, a.id, { look: { unread: STRANGER } }), whole = await started(DS, a.dir, a.id);
   ok(again.stands && !again.removed && !whole.stands && whole.removed, '…a start whose own look was not whole leaves it too, and the first whole one removes it', { again, whole });
   const blind = await started(START_BLIND, b.dir, b.id, { look: { unread: STRANGER } });
@@ -126,6 +132,33 @@ const notCarried = () => leg('① a profile that was not moved', async () => {
   ok(later.stands && !later.removed, '…and no later start removes it: it is the only copy of its sign-ins', later);
   ok(!red.stays && !red.carried, 'RED — a stop that does not ask whom the profile was meant for removes the only copy', red);
   ok(redS.carried, 'RED — a move that does not wait for the application to be gone', redS);
+});
+const remembersIt = () => leg('① a record whose profile waits', async () => {
+  // stopped on a doubt; then its record is older than any the history keeps, and two starts come: one whose look is not whole either, one whose look is
+  const one = async (mod, tag) => {
+    const dir = dirOf(tag), w = desk(mod, dir), rec = await w.up(), id = rec.id, profile = rec.profileDir; w.look.unread = STRANGER; await w.ds.stop(id, { why: 'user' }); await w.end();
+    const start = async (unread) => { const n = desk(mod, dir); n.look.unread = unread; if (n.rec(id)) n.rec(id).endedAt = 1; await n.ds.adoptAll(); const out = { known: !!n.rec(id), stands: signedIn(profile) }; n.ds.shutdown(); return out; };
+    return [await start(STRANGER), await start('')];
+  };
+  const [a, red] = await Promise.all([one(DS, 'old'), one(FORGOTTEN, 'old-red')]);
+  ok(a[0].known && a[0].stands && !a[1].known && !a[1].stands, '① a profile left on a doubt keeps its record however old it is; the first start whose look is whole removes the profile, and then the record goes', a);
+  ok(!red[0].known && red[0].stands && red[1].stands, 'RED — a record that goes by its age alone: the profile stands for good, and nothing knows of it', red);
+});
+const inTheMiddle = () => leg('① a hub that ends in the middle of a relaunch', async () => {
+  // the look of the old session's end is not answered yet, and there the hub is gone: a second keeper starts over what the disk holds. `first` = the record as the write that names the relaunch left it
+  const one = async (mod, tag) => {
+    const dir = dirOf(tag), w = desk(mod, dir), rec = await w.up(), file = path.join(dir, DS.STORE_FILE); let first = null, go = null;
+    w.onCommit = () => { const on = JSON.parse(fs.readFileSync(file, 'utf8')).apps[rec.id]; if (!first && on && on.replacedBy) first = { to: on.profileCarryTo || null, by: on.replacedBy }; };
+    w.look = { unread: '', found: [], asked: 0, held: new Promise((r) => { go = r; }) };
+    const asked = w.ds.relaunch(rec.id, { scale: 2 }, {}).catch((e) => String((e && e.message) || e));
+    await untilFact(() => w.look.asked > 0, 'the look of its end is asked for');
+    const later = await started(mod, dir, rec.id);
+    go(); await asked; await w.end(); return { first, later };
+  };
+  const [a, red, redL] = await Promise.all([one(DS, 'middle'), one(BY_WHO, 'middle-red'), one(LATE_MARK, 'middle-late')]);
+  ok(!!a.first && a.first.to === a.first.by && a.later.stands && !a.later.removed, '① a hub that ends in the middle of a relaunch: the mark was written with the relaunch itself, and the next start leaves the profile, the one copy of its sign-ins', a);
+  ok(!red.later.stands, 'RED — a mark that counts only where «relaunch» was written as the end: the next start removes the one copy', red);
+  ok(!!redL.first && redL.first.to === null, 'RED — a mark set after the write: a hub that ends there leaves a relaunch nobody knows of', redL);
 });
 const stillThat = () => leg('① who is signalled', async () => {
   const one = async (mod, tag) => {
@@ -159,12 +192,13 @@ const ids = (w) => w.rows.map((r) => r.pid - P).join();
 const NOT_AGAIN = /^1 process held an earlier reader until its bound \(pid 5000002\), not read again yet$/;
 const MSRC = src('src/mark-carriers.js');
 const starter = R('src/server/child-starter.js').childStarter();
+let THROUGH = null;   // a folder whose process held one look and is remembered: asked for once more below, through the desktop's own door
 const remembered = () => leg('② what is remembered', async () => {
   const held = async (mod, tag) => { const root = folder(tag); row(root, 3); row(root, 2, { held: true }); row(root, 1); const first = await mod.carriersOf([MARK], { procRoot: root, deadlineMs: 2500 }); return { root, first }; }, TREE = { carriersOf };   // the tree's own, whatever ③ lays over it meanwhile
   const FORGETS = M.load('src/mark-carriers.js', anchored(MSRC, 'for (const x of [a, b]) keepHeld(x.held, o.procRoot);', '', 'nothing is remembered'), 'forgets'); FORGETS.useStarter(starter);
   const BY_NUMBER = M.load('src/mark-carriers.js', anchored(MSRC, ' || startOf(h.pid, h.procRoot) !== h.start) {', ') {', 'remembered by its number alone'), 'by-number'); BY_NUMBER.useStarter(starter);
-  const [a, b, red, redB] = await Promise.all([held(TREE, 'held'), held(TREE, 'taken'), held(FORGETS, 'held-red'), held(BY_NUMBER, 'taken-red')]);
-  for (const x of [a, red]) row(x.root, 2);                       // the same process, readable now
+  const [a, b, red, redB, thru] = await Promise.all([held(TREE, 'held'), held(TREE, 'taken'), held(FORGETS, 'held-red'), held(BY_NUMBER, 'taken-red'), held(TREE, 'through')]); THROUGH = thru.root;
+  for (const x of [a, red, thru]) row(x.root, 2);                       // the same process, readable now
   for (const x of [b, redB]) row(x.root, 2, { start: 9500 });     // its number is another process
   const ask = (mod, x, o = {}) => mod.carriersOf([MARK], { procRoot: x.root, deadlineMs: 20000, ...o });
   const [a2, b2, r2, rb2] = await Promise.all([ask(TREE, a), ask(TREE, b), ask(FORGETS, red), ask(BY_NUMBER, redB)]);
@@ -236,14 +270,21 @@ const attach = () => leg('④ an attach', async () => {
   const hit = await CI.pidsMatchingCmdline(sock, { program: '/opt/bin/dtach', procRoot: root, waitMs: 0 });
   ok(hit.join() === String(P + 8) && hit.starts.get(P + 8) === 9008, "…and the scan at a conversation's end hands each process's start on with its number", { hit: [...hit], starts: [...hit.starts] });
 });
+const throughTheDoor = () => leg("② a session's last look", async () => {
+  const PASSES_BY = M.load('src/desktop-display.js', anchored(src('src/desktop-display.js'), 'MC.carriersOf(list, { since, anew,', 'MC.carriersOf(list, { since,', 'the door keeps «anew» to itself'), 'passes-by');
+  const ask = async (mod, anew) => { const w = await mod.environCensus(new Map([[MARK, 'one']]), { procRoot: THROUGH, anew }); return { pids: (w.get('one') || []).map((p) => p - P).join(), unread: w.unread }; };
+  const red = await ask(PASSES_BY, true), plain = await ask(D, false), last = await ask(D, true);
+  ok(plain.pids === '1,3' && NOT_AGAIN.test(plain.unread) && last.pids === '1,2,3' && last.unread === '', "② the desktop's own door hands «anew» on: a session's last look reads what held an earlier one, any other leaves it out and says so", { plain, last });
+  ok(red.pids === '1,3', 'RED — a door that keeps it to itself: the last look leaves it out too', red);
+});
 const handed = () => leg('④ who hands the look its child', async () => {
   const has = (rel, text) => src(rel).split(text).length === 2;
   ok(has('src/agentd/agentd.js', "{ const MC = require('./../mark-carriers.js'); MC.useStarter(null, { args: [__filename, MC.CHILD_FLAG] }); }") && has('src/agentd/agentd.js', `if (process.argv.includes('${MC.CHILD_FLAG}')) { require('./../mark-carriers.js').childMain(`), "④ a paired machine's agent, one file, hands the look itself as its child, and answers when it is started as one");
   ok(has('src/server/vault-run-door.js', "\nMC.useStarter(require('./child-starter.js').childStarter());") && has('src/server/desktop-app-keeper.js', "\nrequire('../mark-carriers.js').useStarter(require('./child-starter').childStarter());"), '…and the hub hands it the starter at both doors: never a fork of the hub');
 });
 
-await Promise.all([carried(), unlocked(), removal(), notCarried(), stillThat(), oneLook(), remembered(), halfLine(), atTheBound(), vaultRun()]);
-await attach(); await handed();   // …after them: it reads the console
+await Promise.all([carried(), unlocked(), removal(), notCarried(), remembersIt(), inTheMiddle(), stillThat(), oneLook(), remembered(), halfLine(), atTheBound(), vaultRun()]);
+await throughTheDoor(); await attach(); await handed();   // …after them: ③ lays a look of its own over the module, and ④ reads the console
 for (const w of desks) await w.end().catch(() => { });   // a leg that broke off leaves nothing of its own running
 for (const c of kids) c.kill('SIGKILL');
 ok(VW.fail === 0, 'the vault world over which the run was made says no fault of its own', VW.fail);

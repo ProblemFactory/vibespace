@@ -352,7 +352,7 @@ lap('the exit');
   const onLoop = M.load('src/server/vault-run-door.js', anchored(src('src/server/vault-run-door.js'), 'w = await MC.carriersOf(entries, opts);', "w = { rows: PI.membersOf({ marks: entries, maxMs: 60000 }, opts), unread: '', refused: 0 };", 'the marks read by the hub itself'), 'on-loop');
   const x = await vaultRun(onLoop, HELD_SHORT), { r } = await runAnswered(x.vw, ENV('ran', path.join(x.vw.work, 'ran.txt'))), v3 = await x.g.end();
   ok(r.ok === true && wasHeld(v3), "RED ③ — a vault run's end that reads the marks itself: this loop stands until the held process is let go", { ok: r.ok, v3 });
-  const desk = M.load('src/desktop-display.js', anchored(src('src/desktop-display.js'), 'w = await MC.carriersOf(list, { since, ...(procRoot ? { procRoot } : {}) });', "w = { rows: require('./proc-identity.js').membersOf({ marks: list, since, maxMs: 60000 }, { procRoot }), unread: '' };", 'the desktop marks read by the hub itself'), 'on-loop');
+  const desk = M.load('src/desktop-display.js', anchored(src('src/desktop-display.js'), 'w = await MC.carriersOf(list, { since, anew, ...(procRoot ? { procRoot } : {}) });', "w = { rows: require('./proc-identity.js').membersOf({ marks: list, since, maxMs: 60000 }, { procRoot }), unread: '' };", 'the desktop marks read by the hub itself'), 'on-loop');
   const { root, pipe } = deskFolder(), g = await guardOf(pipe, HELD_SHORT), c = await desk.environCensus(NEEDLES(), { procRoot: root, since: 100 }), v5 = await g.end();
   ok((c.get('a1') || []).length === 2 && wasHeld(v5), "RED ③ — a desktop application's look that reads them itself: the same", { a1: c.get('a1'), v5 });
 }

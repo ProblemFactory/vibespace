@@ -1090,11 +1090,12 @@ async function markerCensus(key, ids, { procRoot = null } = {}) {
  * held held this whole process with it (the hub; a paired machine's agent). On the answer: `starts` (Map<pid, start>: a pid is signalled only
  * while it is still that process) and `unread` ('' or words: what could not be read, so something of these sessions may still run).
  * `since`: a start (field 22) before which nothing of these sessions can have begun: an older process is neither read nor a doubt.
+ * `anew`: a last look, which reads again what held an earlier one (the looks between leave it out and say so).
  */
-async function environCensus(needles, { procRoot = null, since = 0 } = {}) {
+async function environCensus(needles, { procRoot = null, since = 0, anew = false } = {}) {
   const out = new Map(); out.starts = new Map(); out.unread = '';
   if (!needles || !needles.size) return out;
-  const list = [...needles.keys()], w = await MC.carriersOf(list, { since, ...(procRoot ? { procRoot } : {}) });
+  const list = [...needles.keys()], w = await MC.carriersOf(list, { since, anew, ...(procRoot ? { procRoot } : {}) });
   for (const row of w.rows) {
     out.starts.set(row.pid, row.starttime);
     for (const id of new Set(row.at.map((i) => needles.get(list[i])))) { if (!out.has(id)) out.set(id, []); out.get(id).push(row.pid); }

@@ -1128,9 +1128,9 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       catch (e) { if (held) await stop(id, { why: 'user', held: true }); throw e; } // the app already quit: its record ends as a person's stop
       const armSeat = typeof onSuccessor === 'function' ? onSuccessor(nextId) : null;
       rec.replacedBy = nextId;
+      rec.profileCarryTo = nextId; // stop() moves the profile onto this successor once every part is gone (the record carries the order; stop's reasons stay the closed list §54b pins); written WITH the relaunch (B-6bb9): a hub that ends in the middle of it leaves the mark
       commit(ACT);   // a relaunch: a person's act
       let old;
-      rec.profileCarryTo = nextId; // stop() moves the profile onto this successor once every part is gone (the record carries the order; stop's reasons stay the closed list §54b pins)
       // verify r1: a FORCED relaunch (the person confirmed losing the edits) stops with that force — a stop that asked
       // again would answer `app-asked` AFTER the successor was minted, and the window would follow it off the old app
       try { old = await stop(id, { why: 'relaunch', held, force: rv.force }); } finally { startDeferred(nextId); if (typeof armSeat === 'function') armSeat(); }
@@ -1224,11 +1224,11 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   const needlesOf = (rec) => (!M.capsOf(rec, backends).ownsDisplay ? [sessionMarker(rec.id)] : [sessionMarker(rec.id), `XAUTHORITY=${path.join(logRoot, rec.id, 'Xauthority')}`]);
   const OLDER_BY = 60000;   // in the kernel's ticks (100 a second): a bring-up is over within minutes, so nothing that began ten minutes before a session's first recorded part is of it
   const sinceOf = (recs) => { const first = recs.map((r) => Math.min(...Object.values(r.starts || {}).map(Number).filter((n) => n > 0))); return first.length && first.every(Number.isFinite) ? Math.max(0, Math.min(...first) - OLDER_BY) : 0; };   // 0 = a start nobody recorded: every process is looked at
-  /** ONE walk over the needles of `recs` → Promise<Map<id, pid[]>> (never this process), with the census's `starts` and `unread` on it (row B-6bb9: read by a child of its own, ended at its bound). */
-  async function evidenceCensus(recs) {
+  /** ONE walk over the needles of `recs` → Promise<Map<id, pid[]>> (never this process), with the census's `starts` and `unread` on it (row B-6bb9: read by a child of its own, ended at its bound). `anew` = a session's last look: what held an earlier look is read again too. */
+  async function evidenceCensus(recs, { anew = false } = {}) {
     const want = new Map();
     for (const r of recs) for (const n of needlesOf(r)) want.set(n, r.id);
-    const out = await display.environCensus(want, { since: sinceOf(recs) });
+    const out = await display.environCensus(want, { since: sinceOf(recs), anew });
     for (const [id, pids] of out) out.set(id, pids.filter((p) => p !== process.pid));
     return out;
   }
@@ -1581,7 +1581,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    */
   async function markerLeftovers(rec) {
     let census;
-    try { census = await evidenceCensus([rec]); } catch (e) { log.warn?.(`[desktop] ${rec.id}: marker census failed after the teardown (${e.message}) — a member that left the sid table cannot be found`); return { pids: [], unread: `the look failed (${e.message})` }; }
+    try { census = await evidenceCensus([rec], { anew: true }); } catch (e) { log.warn?.(`[desktop] ${rec.id}: marker census failed after the teardown (${e.message}) — a member that left the sid table cannot be found`); return { pids: [], unread: `the look failed (${e.message})` }; }
     return { pids: stillThose(census, census.get(rec.id) || []), unread: census.unread };
   }
   /** r7304 / r7311 (lane bl-windows) — THE DISPLAY's OWN LEFTOVERS: an X server ended HARD (the grace's SIGKILL) leaves its
@@ -2088,10 +2088,12 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     pruneHistory();
     commit();
   }
+  /** row B-6bb9: a profile still to be removed (left on a doubt, beside a process that survived, a removal that failed or was cut off) is known by its record alone: no later start would find the folder without it */
+  const owesRemoval = (r) => !!r.profileDir && !r.profileRemovedAt && !r.profileKept && !r.profileCarriedTo && !r.keepProfile;
   function pruneHistory() {
     const t = now();
     const done = Object.values(store.apps).filter((r) => !M.isLiveState(r.state)).sort((a, b) => (b.endedAt || b.startedAt) - (a.endedAt || a.startedAt));
-    done.forEach((r, i) => { if (i >= HISTORY_KEEP || t - (r.endedAt || r.startedAt) > HISTORY_MAX_AGE_MS) { delete store.apps[r.id]; xpraSaid.delete(r.id); doubts.delete(r.id); } });   // r7372 / r7620 (2): a mark goes WITH its record (a record the prune keeps keeps its mark)
+    done.forEach((r, i) => { if ((i >= HISTORY_KEEP || t - (r.endedAt || r.startedAt) > HISTORY_MAX_AGE_MS) && !owesRemoval(r)) { delete store.apps[r.id]; xpraSaid.delete(r.id); doubts.delete(r.id); } });   // r7372 / r7620 (2): a mark goes WITH its record (a record the prune keeps keeps its mark)
   }
 
   // ── the tick: liveness (adopted sessions have no child handles), the hub's idle verdict, the belt, the resource SAMPLE ──

@@ -135,7 +135,7 @@ function decide({ env = process.env, pipe = null, ms } = {}) {
 }
 
 /** A BAD START ENDS AT ONCE, by name (law 3): server.js runs this on decide()'s answer (line 109), so the line and the end
- *  come as soon as the start is judged — not after the boot's restore probes (up to 25 s) let the boot call listen. wire()
+ *  come as soon as the start is judged — not after the boot's restore probes (up to 27 s) let the boot call listen. wire()
  *  then says nothing more of it. → whether it ended the hub */
 function endBadStart(decision, { end = endSelf, log = console } = {}) {
   if (!decision || decision.form !== 'piped' || decision.start || decision.ended) return false;

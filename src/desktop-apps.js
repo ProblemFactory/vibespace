@@ -409,6 +409,8 @@ function quickExitNoticeText(rec, running = null) {
  *     relaunch ('relaunch'), or the app's OWN exit (state 'exited' with no
  *     `stoppedBy` — its user closed it), OR no app ever ran in it (`pids.app`
  *     unset: a failed bring-up's empty scaffold).
+ * One meant for a relaunch and not moved there (`profileCarryTo` still stands) stays,
+ * unless a person's Stop ended it.
  * Everything else KEEPS it and says so: an idle-out ('idle'), a display that
  * died under the app ('failed'), any future keeper-decided stop. Returns
  * `{ remove: boolean, why }` — `why` names the rule for the record/log.
@@ -421,7 +423,7 @@ function profileRetireVerdict(rec) {
   if (!rec || !rec.profileDir) return { remove: false, why: 'no profile' };
   if (rec.keepProfile) return { remove: false, why: 'the user chose "keep profile"' };
   if (isLiveState(rec.state)) return { remove: false, why: 'the session is live' };
-  if (rec.stoppedBy === 'relaunch' && rec.profileCarryTo) return { remove: false, why: `kept: it was meant for the relaunch ${rec.profileCarryTo} and was not moved there — remove it by hand` };   // row B-6bb9: the one copy of its sign-ins and tabs (a carried one's record holds profileCarriedTo instead)
+  if (rec.profileCarryTo && rec.stoppedBy !== 'user') return { remove: false, why: `kept: it was meant for the relaunch ${rec.profileCarryTo} and was not moved there — remove it by hand` };   // row B-6bb9: the one copy of its sign-ins and tabs (a carried one's record holds profileCarriedTo instead), also where the hub ended in the middle of the relaunch and nobody wrote who stopped it
   if (rec.origin === AGENT_BROWSER_ORIGIN) return { remove: true, why: `the agent's own throwaway profile (${rec.stoppedBy || rec.state})` };
   if (!(rec.pids && rec.pids.app)) return { remove: true, why: 'no app ever ran in it' };
   if (rec.stoppedBy) {

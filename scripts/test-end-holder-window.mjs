@@ -51,7 +51,9 @@
 // a remote conversation's, whose local master is all that ends the far program. The later look reads it again, by its number and its start: this
 // conversation's own is ended there, another conversation's falls out of what the end waits for; one that still cannot be read is told to the person
 // and the record stays. RED: a look that only asks whether it lives; a remote half that keeps it to the journal. And the remote half signals by the
-// start read WITH the row (RED: by the number alone)
+// start read WITH the row (RED: by the number alone). One read only at the last look is looked at once more before the person is told (RED: told in
+// the turn it was signalled). ⑬ A DTACH STARTED THROUGH A SCRIPT bears the script's name: the end takes the name of the hub's own child beside
+// dtach's, in both halves (RED: that name not asked)
 // FAST, in-process + node children: every file under its own scratch folder, every process it started ended by identity in a finally.
 import './scratch.mjs';   // FIRST (B-ba47): the re-home comes before any of its code (it loads the hub's ws handler)
 import fs from 'node:fs';
@@ -115,8 +117,8 @@ const note = (name, line) => { try { fs.appendFileSync(path.join(D, name), line 
 const argOf = () => { const a = process.argv.slice(2); return { sock: a[a.indexOf('-c') + 1], rest: a.slice(a.indexOf('none') + 1) }; };
 // B-6bb9: the end reads the command line of a process the KERNEL calls dtach alone. A real dtach is called so from its exec, and its fork keeps
 // the name; this node takes it by hand, and what starts a stand-in goes on only once it has it (a fork has no moment without its name)
-const NAME = '/proc/self/comm', asDtach = () => { try { fs.writeFileSync(NAME, 'dtach'); } catch { } };
-const namedDtach = (pid) => { const a = new Int32Array(new SharedArrayBuffer(4)); for (let i = 0; i < 2000 && fs.existsSync(NAME); i++) { let c = ''; try { c = fs.readFileSync('/proc/' + pid + '/comm', 'utf8').trim(); } catch { return; } if (c === 'dtach') return; Atomics.wait(a, 0, 0, 5); } };
+const NAME = '/proc/self/comm', CALLED = E.VS_CALLED || 'dtach', asDtach = () => { try { fs.writeFileSync(NAME, CALLED); } catch { } };   // VS_CALLED: a dtach started through a script of that name
+const namedDtach = (pid) => { const a = new Int32Array(new SharedArrayBuffer(4)); for (let i = 0; i < 2000 && fs.existsSync(NAME); i++) { let c = ''; try { c = fs.readFileSync('/proc/' + pid + '/comm', 'utf8').trim(); } catch { return; } if (c === CALLED) return; Atomics.wait(a, 0, 0, 5); } };
 const heldOn = (gate, then) => { if (!gate || !fs.existsSync(gate)) return false; const t = setInterval(() => { if (!fs.existsSync(gate)) { clearInterval(t); then(); } }, 20); return true; };
 `;
 const STAND_INS = {
@@ -233,14 +235,14 @@ function handlerOf(WSH, tag) {
 // ── ONE CONVERSATION: its holder spawned as the create spawns it, its session shaped as the create shapes it ─────────────────────────
 const ENV0 = { PATH: process.env.PATH || '/usr/bin:/bin', HOME: process.env.HOME || ROOT };
 let seq = 0;
-async function scene(tag, H, { gate1 = false, gate2 = false, stranger = false, bystander = false, restored = false } = {}) {
+async function scene(tag, H, { gate1 = false, gate2 = false, stranger = false, bystander = false, restored = false, called = '' } = {}) {
   const num = 7101 + seq++, id = `sess-${num}-1800000000000`, sockName = `cw-${num}-1800000000000`;
   const dir = path.join(ROOT, tag); fs.mkdirSync(dir, { recursive: true });
   const sc = { tag, id, dir, H, sockName, sock: path.join(SOCKS, sockName), json: path.join(BUF, id + '.json'), buf: path.join(BUF, id + '.buf'), g1: path.join(dir, 'gate1'), g2: path.join(dir, 'gate2'), answers: [], ptyKills: [], kids: [] };
   if (gate1) fs.writeFileSync(sc.g1, '');
   if (gate2) fs.writeFileSync(sc.g2, '');
   SCENES.set(id, sc);
-  const env = { ...ENV0, VS_SCENE_DIR: dir, VS_MASTER_JS: BINS.master, VS_GATE1: sc.g1, VS_GATE2: sc.g2 };
+  const env = { ...ENV0, VS_SCENE_DIR: dir, VS_MASTER_JS: BINS.master, VS_GATE1: sc.g1, VS_GATE2: sc.g2, VS_CALLED: called };
   const holder = spawn(process.execPath, [BINS.holder, '-c', sc.sock, '-E', '-r', 'none', process.execPath, BINS.wrapper, sc.buf, sc.json], { cwd: dir, env, stdio: 'ignore' });
   sc.kids.push(holder);
   const holderId = REAL.identityOf(holder.pid);   // as src/ws-create.js reads it: in the spawn's own turn
@@ -300,6 +302,11 @@ const H_UNREAD_CUT = handlerOf(M.load(WS_REL, unreadCutSrc, 'unread-cut'), 'unre
 const H_ASK_ONLY = handlerOf(M.load(WS_REL, anchored(lookSrc, 'if (again.length) {', 'if (false && again.length) {', '⑫: the look that never reads again'), 'ask-only'), 'ask-only');
 const H_TOLD_DONE = handlerOf(M.load(WS_REL, anchored(lookSrc, 'else standing = await endRemoteHalf();', 'else await endRemoteHalf();', '⑫: the remote half that keeps it to the journal'), 'told-done'), 'told-done');   // stale-pins: kept (the replacement is the older line, on purpose)
 const H_BY_NUMBER = handlerOf(M.load(WS_REL, anchored(lookSrc, 'if (mid && (start === undefined || mid.starttime === start)) endRemoteMaster(mid);', 'if (mid) endRemoteMaster(mid);', '⑫: the start read with the row not asked'), 'by-number'), 'by-number');
+// ⑬ (row B-6bb9): the name the hub's own child bears is not asked; ⑫ a look whose first is its last, and the one that tells the person in the same turn it signalled
+const H_NO_NAME = handlerOf(M.load(WS_REL, anchored(WS_SRC, 'const as = hp ? shortNameOf(hp) : null,', 'const as = null,', '⑬: the name of the hub\'s own child not asked'), 'no-name'), 'no-name');
+const lastSrc = anchored(WS_SRC, 'lookEveryMs: 5000, lookForMs: 120000, goneMs: 2000 }', 'lookEveryMs: 1000, lookForMs: 1, goneMs: 2000 }', '⑫: the first look is the last one');
+const H_LAST = handlerOf(M.load(WS_REL, lastSrc, 'last-look'), 'last-look');
+const H_LAST_CUT = handlerOf(M.load(WS_REL, anchored(lastSrc, '>= END_BOUNDS.lookForMs && !ended) {', '>= END_BOUNDS.lookForMs) {', '⑫: no look after the last one\'s signal'), 'last-look-cut'), 'last-look-cut');
 const H_META_CUT = handlerOf(M.load(WS_REL, metaCutSrc, 'meta-cut'), 'meta-cut');
 const H_SCAN = handlerOf(M.load(WS_REL, scanCutSrc, 'scan-cut'), 'scan-cut');
 const H_BROKE = handlerOf(M.load(WS_REL, brokeSrc, 'broke'), 'broke');
@@ -490,6 +497,15 @@ const legReadAgain = (name, tag, H, { who = 'master', remote = false, then = 're
   out.sockGone = out.last.row ? !fs.existsSync(sc.sock) : await waitFor(() => !fs.existsSync(sc.sock), 1000);
   return out;
 });
+// ⑬ (row B-6bb9): a dtach started through a script: the kernel calls the holder and its master by the script's name, not by dtach's
+const legCalled = (name, tag, H, { remote = false, waitMs = 4000 } = {}) => timed(name, async () => {
+  const sc = await scene(tag, H, { called: 'dt-by-script' });
+  if (remote) sc.session.host = 'h-made-up';
+  const m = markOf(sc.dir, 'master'); let comm = ''; try { comm = fs.readFileSync(`/proc/${m.pid}/comm`, 'utf8').trim(); } catch { }
+  await sc.end();
+  const gone = await waitFor(() => standingIn(sc.dir, ['master', 'wrapper']).length === 0, waitMs);
+  return { sc, comm, a: sc.answers[0], gone, heard: sigsOf(sc.dir, 'master') };
+});
 // 主开发 r9058 (4): the later look sees all gone, and a step of its clearing throws (the record's delete, planted)
 const legCleanBroke = (name, tag, H) => timed(name, async () => {
   const sc = await scene(tag, H);
@@ -555,14 +571,16 @@ try {
   await sleep(600);
   const again = [legReadAgain('⑫ its own master, read again', 'again-own', H_LOOK), legReadAgain('⑫ another conversation\'s, read again', 'again-other', H_LOOK, { who: 'bystander' }), legReadAgain('⑫ RED only asked whether it lives', 'again-ask-only', H_ASK_ONLY),
     legReadAgain('⑫ a remote half, read again', 'again-remote', H_LOOK, { remote: true }), legReadAgain('⑫ a remote half, never read', 'again-never', H_LOOK, { remote: true, then: 'never' }), legReadAgain('⑫ RED a remote half told as done', 'again-told-done', H_TOLD_DONE, { remote: true, then: 'never' }),
-    legReadAgain('⑫ a remote half, another start', 'again-start', H_LOOK, { remote: true, then: 'start' }), legReadAgain('⑫ RED by the number alone', 'again-by-number', H_BY_NUMBER, { remote: true, then: 'start' })];
+    legReadAgain('⑫ a remote half, another start', 'again-start', H_LOOK, { remote: true, then: 'start' }), legReadAgain('⑫ RED by the number alone', 'again-by-number', H_BY_NUMBER, { remote: true, then: 'start' }),
+    legReadAgain('⑫ read at the last look', 'again-last', H_LAST, { remote: true }), legReadAgain('⑫ RED told in the turn it was signalled', 'again-last-cut', H_LAST_CUT, { remote: true }),
+    legCalled('⑬ a dtach of another name', 'called', H_REAL), legCalled('⑬ a remote half of another name', 'called-remote', H_REAL, { remote: true }), legCalled('⑬ RED the name not asked', 'called-red', H_NO_NAME, { waitMs: 1200 })];
   for (const s of await Promise.allSettled([...long, ...short, ...round, ...again])) { if (s.status === 'fulfilled') R[s.value.sc.tag] = s.value; else threw.push(String((s.reason && s.reason.stack) || s.reason)); }
 } finally {
   endAll();
   await waitFor(() => [...SCENES.values()].every((sc) => standingIn(sc.dir, PARTS).length === 0), 3000);
 }
-ok(threw.length === 0 && Object.keys(R).length === 29, `every leg ran to its end (${Object.keys(R).length} of 29)`, threw);
-if (threw.length || Object.keys(R).length !== 29) { endAll(); report(); }
+ok(threw.length === 0 && Object.keys(R).length === 34, `every leg ran to its end (${Object.keys(R).length} of 34)`, threw);
+if (threw.length || Object.keys(R).length !== 34) { endAll(); report(); }
 for (const r of Object.values(R)) console.log(`  · ${r.name}: the leg ${r.legMs} ms${r.ms != null ? `, the answer ${r.ms} ms after its kill` : ''}`);
 const fixtures = Object.values(R).filter((r) => !r.sc.ready).map((r) => `${r.sc.tag} (wanted ${r.sc.want.join(', ')})`);
 ok(fixtures.length === 0, 'fixture: every scene\'s stand-ins recorded themselves before its end was asked', fixtures);
@@ -662,7 +680,7 @@ console.log('§5b2 ⑩ (2) not read is not gone · ⑪ (4) the later look\'s cle
 console.log('§5b3 ⑫ what was not read is read again (row B-6bb9)');
 {
   const notGone = (r) => !!r.a && r.a.m.ok === false && r.a.m.reason === 'not-proven-gone' && r.a.m.pids.includes(Number(r.m.pid)), kept = (r) => r.atAnswer.alive && r.atAnswer.heard.length === 0 && r.atAnswer.row && r.atAnswer.sock && !r.atAnswer.meta;
-  const own = R['again-own'], other = R['again-other'], ask = R['again-ask-only'], far = R['again-remote'], never = R['again-never'], done = R['again-told-done'], start = R['again-start'], num = R['again-by-number'];
+  const last = R['again-last'], lastCut = R['again-last-cut'], own = R['again-own'], other = R['again-other'], ask = R['again-ask-only'], far = R['again-remote'], never = R['again-never'], done = R['again-told-done'], start = R['again-start'], num = R['again-by-number'];
   ok(notGone(own) && kept(own) && own.over && !own.last.row && !own.last.alive && own.last.heard.includes('SIGTERM') && own.last.exited && own.last.meta && own.sockGone && own.last.notices === 0, '⑫ its own dtach, not read at the end: told «not proven gone», never signalled then; the later look reads it, ends it, and the row, the socket and the record go', { a: own.a && own.a.m, at: own.atAnswer, last: own.last });
   ok(notGone(other) && other.over && !other.last.row && other.last.alive && other.last.heard.length === 0 && other.last.exited && other.last.notices === 0, "⑫ another conversation's dtach, not read at the end: read again, it is nobody this end waits for — the row goes, and it hears nothing", { a: other.a && other.a.m, last: other.last });
   ok(ask.over && ask.last.row && ask.last.alive && ask.last.heard.length === 0 && ask.last.notices === 1, 'RED — a look that only asks whether it lives: the program runs on under a row «not proven gone» till the look gives up', ask.last);
@@ -670,6 +688,16 @@ console.log('§5b3 ⑫ what was not read is read again (row B-6bb9)');
   ok(notGone(never) && never.over && never.last.row && never.last.alive && never.last.heard.length === 0 && never.last.notices === 1 && !never.last.meta && !never.sockGone, '⑫ …one that cannot be read by the look either is never signalled: the person is told once, and the row, the socket and the record stay', { a: never.a && never.a.m, last: never.last });
   ok(!!done.a && done.a.m.ok === true && done.last.alive && done.last.meta, 'RED — a remote half that keeps it to the journal: told as ended, its record gone, while its program runs on', { a: done.a && done.a.m, last: done.last });
   ok(!!start.a && start.last.alive && start.last.heard.length === 0 && num.last.heard.includes('SIGTERM'), "⑫ a remote half signals by the start read WITH the row: a number that another process bears by then hears nothing; RED (the number alone): it does", { start: start.last, num: num.last });
+  ok(notGone(last) && last.over && !last.last.row && !last.last.alive && last.last.heard.includes('SIGTERM') && last.last.exited && last.last.meta && last.last.notices === 0, '⑫ one that can be read only at the last look is ended there and looked at once more: its row and its record go, and the person is told nothing', { a: last.a && last.a.m, last: last.last });
+  ok(lastCut.over && lastCut.last.row && lastCut.last.heard.includes('SIGTERM') && lastCut.last.notices === 1, 'RED — a last look that does not wait for what it signalled: the person is told of a program that is about to be gone, and the row stays', lastCut.last);
+}
+
+console.log('§5b4 ⑬ a dtach started through a script of another name (row B-6bb9)');
+{
+  const a = R.called, far = R['called-remote'], red = R['called-red'], done = (r) => !!r.a && r.a.m.ok === true && r.comm === 'dt-by-script';
+  ok(done(a) && a.gone && a.a.standing.length === 0 && a.heard.includes('SIGTERM'), "⑬ a conversation whose dtach the kernel calls by a script's name is ended all the same: the name of the hub's own child is taken beside dtach's", { comm: a.comm, a: a.a, gone: a.gone, heard: a.heard });
+  ok(done(far) && far.gone && far.heard.includes('SIGTERM'), "⑬ …a remote conversation's local half as well", { a: far.a, gone: far.gone, heard: far.heard });
+  ok(done(red) && !red.gone && red.heard.length === 0, 'RED — the name not asked: told as ended, while its program runs on', { a: red.a, gone: red.gone, heard: red.heard });
 }
 
 console.log('§5c ⑧ (a) the end\'s promise always settles');
