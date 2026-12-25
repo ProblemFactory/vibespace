@@ -421,6 +421,7 @@ function profileRetireVerdict(rec) {
   if (!rec || !rec.profileDir) return { remove: false, why: 'no profile' };
   if (rec.keepProfile) return { remove: false, why: 'the user chose "keep profile"' };
   if (isLiveState(rec.state)) return { remove: false, why: 'the session is live' };
+  if (rec.stoppedBy === 'relaunch' && rec.profileCarryTo) return { remove: false, why: `kept: it was meant for the relaunch ${rec.profileCarryTo} and was not moved there — remove it by hand` };   // row B-6bb9: the one copy of its sign-ins and tabs (a carried one's record holds profileCarriedTo instead)
   if (rec.origin === AGENT_BROWSER_ORIGIN) return { remove: true, why: `the agent's own throwaway profile (${rec.stoppedBy || rec.state})` };
   if (!(rec.pids && rec.pids.app)) return { remove: true, why: 'no app ever ran in it' };
   if (rec.stoppedBy) {

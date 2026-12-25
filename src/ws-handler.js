@@ -772,9 +772,9 @@ function registerWsHandler(wss, ctx) {
       const treeName = session.name || data.sessionId;
       // cure (MUST B): what could not be ended — or a walk CUT, even when all it read has ended — is told to the PERSON through the
       // end path's notice (every page toasts it, in the person's words), the journal line kept
-      const say = (r) => {
-        const line = PI.treeLine(r, { cut: treeCut }); if (line) console.log(`[session] ${data.sessionId}: its end ${line}`);   // B-ae8c: the journal names the conversation by its id (the notice below keeps its name)
-        const tn = PI.treeNotice(r, { cut: treeCut }, treeName);
+      const tellTree = (r, cut) => {
+        const line = PI.treeLine(r, { cut }); if (line) console.log(`[session] ${data.sessionId}: its end ${line}`);   // B-ae8c: the journal names the conversation by its id (the notice below keeps its name)
+        const tn = PI.treeNotice(r, { cut }, treeName);
         if (tn) { try { ctx.serverNotice?.(`tree-left:${data.sessionId}`, tn.text, { level: 2, i18n: { key: tn.key, params: tn.params } }); } catch { } }   // level 2: the page's warning toast; one key a conversation
       };
       // B-318f (主开发 r8919 / r8920): A LOCAL dtach CONVERSATION ENDS IN ITS ORDER, AND IS ANSWERED LAST. The create's HOLDER (`dtach -c`, the
@@ -826,8 +826,41 @@ function registerWsHandler(wss, ctx) {
         const key = error ? (back ? END_LEFT_REFUSED : END_LEFT_REFUSED_RECORD) : (back ? END_LEFT : END_LEFT_RECORD);
         try { ctx.serverNotice?.(`end-left:${data.sessionId}`, key.replace('{name}', () => name).replace('{error}', error), { level: 2, keep: false, i18n: { key, params: { name, error } } }); } catch { }
       }, () => { }); };
+      // ROW B-6bb9: a dtach whose command line could NOT BE READ at the end (its state, an exec, a read that failed) may be this conversation's own
+      // master: never signalled unread, never told as gone. It is among what still stands, and the later look below READS IT AGAIN, by its number
+      // and its start: one of this conversation is ended there as the scan ends one, a stranger's falls out of what this end waits for
+      let unread = [];
+      const as = hp ? shortNameOf(hp) : null, what = `conversation ${data.sessionId}`;   // `as`: what the hub's own dtach child is called, read before it is ended (a dtach started through a script)
+      const argvOf = (m) => (PI.hasProc() && PI.stateOf(m.pid) === 'D' ? null : procCmdline(m.pid));   // one dtach's own, its state read first
+      const notReadYet = (pids) => { for (const p of pids) { const m = p > 1 && p !== hp && p !== process.pid && PI.identityOf(p); if (m) unread.push(m); } };
+      /** the dtachs of THIS socket among these identities, ended (local) → what of them still stands; `named` hears each process before its first signal */
+      const endDtachs = async (ids, named) => {
+        const masters = [], mine = [];
+        for (const mid of ids) {
+          // 主开发 r8995 (c) + (d): only a dtach of THIS socket (its program DTACH_CMD's, the path its own socket argument) and its
+          // children — its argv read AFTER its identity (where no /proc is, the match and the identity are two reads apart): a pid
+          // handed on between them reads another program, or another start at the signal
+          const argv = argvOf(mid);
+          // 主开发 r9058 (2): NOT READ IS NOT GONE — an argument list that cannot be read after its identity was read (a `ps` that failed
+          // or timed out where no /proc is; a read that failed where it is) is never taken for «not ours»: that process is judged as it
+          // stands at the end, UNSIGNALLED — still there, the end answers not proven gone and keeps the socket (it may be the master)
+          if (argv == null) { unread.push(mid); continue; }
+          if (!dtachOfSocket(argv, session.socketPath, DTACH_CMD, { joined: !PI.hasProc() })) continue;
+          if (ownTree) readTree(mid.pid);   // B-c134: its tree read first
+          const under = new Map(), kids = PI.treeOf([mid.pid], { since: Number(mid.starttime) || 0, under }).filter((m) => under.get(m.pid) === mid.pid);   // its wrapper: the master's own children, named before the first signal
+          masters.push(mid); mine.push(mid, ...kids); named.push(mid, ...kids);
+        }
+        for (const m of masters) PI.signalIdentity(m, 'SIGTERM', { what: `a dtach master of ${what}` });
+        // r11718 U1: a wrapper that ends only after its CLI (its harness STATES that bound: wrapperEndBoundMs) is never signalled harder
+        // before it has passed — else the hard signal ends the wrapper and leaves its CLI alive; every other harness waits as before
+        // r11870 C6: a survivor LISTED while its files were read hands its harness here too (its record read); one whose record was not read ends as at the base
+        const ownBound = (() => { try { const b = Number((harnessOf(session.backend || (session._metaUnread && session._metaUnread.backend) || 'claude') || {}).wrapperEndBoundMs); return b > 0 ? b : 0; } catch { return 0; } })();
+        let left = await endWait(mine, Math.max(END_BOUNDS.namedMs, ownBound));
+        if (left.length) { for (const m of left) PI.signalIdentity(m, 'SIGKILL', { what: `a process of ${what}` }); left = await endWait(left, END_BOUNDS.namedHardMs); }
+        return left;
+      };
       const endLocalDtach = async () => {   // → the identities still standing ([] = every process it named is proven gone)
-        const what = `conversation ${data.sessionId}`, named = [], standing = [], unread = [], as = hp ? shortNameOf(hp) : null;   // `as`: what the hub's own dtach child is called, read before it is ended (B-6bb9: a dtach started through a script)
+        const named = [], standing = [];
         markEnding();   // MARKED (a kill meanwhile joins it, at the body's head) and SAID before the first wait
         try {
           // the holder: the create's record of its own child, read at the spawn; else (a restored or re-attached pty) read now off the handle the hub holds
@@ -847,39 +880,19 @@ function registerWsHandler(wss, ctx) {
             if (!left.length) letGo();   // proven gone: its handle is let go (off the row)
             standing.push(...left);
           }
-          const masters = [], found = await pidsMatchingCmdline(session.socketPath, { program: DTACH_CMD, named: [as] });
-          // B-6bb9: a dtach whose command line could not be read may be this conversation's master: judged as it stands at the end, never signalled (below)
-          for (const p of found.unread) { const m = p > 1 && p !== hp && PI.identityOf(p); if (m) unread.push(m); }
-          for (const dpid of found) {
-            if (!(dpid > 1) || dpid === hp || dpid === process.pid) continue;
-            const mid = PI.identityOf(dpid);   // its identity NOW, in the scan's own pass: signalled only while it is still that process
-            if (!mid) continue;
-            // 主开发 r8995 (c) + (d): only a dtach of THIS socket (its program DTACH_CMD's, the path its own socket argument) and its
-            // children — its argv read AFTER its identity (where no /proc is, the match and the identity are two reads apart): a pid
-            // handed on between them reads another program, or another start at the signal
-            const argv = procCmdline(dpid);
-            // 主开发 r9058 (2): NOT READ IS NOT GONE — an argument list that cannot be read after its identity was read (a `ps` that failed
-            // or timed out where no /proc is; a read that failed where it is) is never taken for «not ours»: that process is judged as it
-            // stands at the end, UNSIGNALLED — still there, the end answers not proven gone and keeps the socket (it may be the master)
-            if (argv == null) { unread.push(mid); continue; }
-            if (!dtachOfSocket(argv, session.socketPath, DTACH_CMD, { joined: !PI.hasProc() })) continue;
-            if (ownTree) readTree(dpid);   // B-c134: its tree read first
-            const under = new Map(), kids = PI.treeOf([dpid], { since: Number(mid.starttime) || 0, under }).filter((m) => under.get(m.pid) === dpid);   // its wrapper: the master's own children, named before the first signal
-            masters.push(mid); named.push(mid, ...kids);
-          }
-          for (const m of masters) PI.signalIdentity(m, 'SIGTERM', { what: `a dtach master of ${what}` });
-          // r11718 U1: a wrapper that ends only after its CLI (its harness STATES that bound: wrapperEndBoundMs) is never signalled harder
-          // before it has passed — else the hard signal ends the wrapper and leaves its CLI alive; every other harness waits as before
-          // r11870 C6: a survivor LISTED while its files were read hands its harness here too (its record read); one whose record was not read ends as at the base
-          const ownBound = (() => { try { const b = Number((harnessOf(session.backend || (session._metaUnread && session._metaUnread.backend) || 'claude') || {}).wrapperEndBoundMs); return b > 0 ? b : 0; } catch { return 0; } })();
-          let left = await endWait(named, Math.max(END_BOUNDS.namedMs, ownBound));
-          if (left.length) { for (const m of left) PI.signalIdentity(m, 'SIGKILL', { what: `a process of ${what}` }); left = await endWait(left, END_BOUNDS.namedHardMs); }
-          standing.push(...left);
-          if (unread.length) standing.push(...(await standingNow(unread)));   // r9058 (2): its argv not read — judged as it stands, never signalled
+          const found = await pidsMatchingCmdline(session.socketPath, { program: DTACH_CMD, named: [as] });
+          notReadYet(found.unread);   // B-6bb9: may be this conversation's master: judged as it stands at the end, never signalled here
+          const ids = found.filter((dpid) => dpid > 1 && dpid !== hp && dpid !== process.pid).map((dpid) => PI.identityOf(dpid)).filter(Boolean);   // their identities NOW, in the scan's own pass: signalled only while each is still that process
+          standing.push(...(await endDtachs(ids, named)));
+          if (unread.length) standing.push(...(unread = await standingNow(unread)));   // r9058 (2): its argv not read — judged as it stands, never signalled
         } catch (e) { console.warn(`[session] ${data.sessionId}: its end's order broke (${(e && e.message) || e}) — what it named is judged as it stands`); for (const m of await standingNow([...named, ...unread])) if (!standing.includes(m)) standing.push(m); }
         return standing;
       };
-      // a remote conversation's LOCAL half (its dtach runs the ssh) keeps its one-turn road: the scan, each master signalled in the same pass
+      // a remote conversation's LOCAL half (its dtach runs the ssh) keeps its one-turn road: the scan, each master signalled in the same pass. For a
+      // terminal over ssh that master is all that ends the far program, so one that could not be read is no end told as done (B-6bb9): it is what
+      // still stands, the row, the socket and the record stay, and the later look reads it again → those identities
+      const remoteOwn = (argv) => argv.join('\0').includes(session.socketPath);   // as its scan matches one
+      const endRemoteMaster = (m) => { if (ownTree) readTree(m.pid); PI.signalIdentity(m, 'SIGTERM', { what: `a dtach master of ${what}` }); };   // B-c134: its tree read first · B-318f: signalled by its identity, never by a bare number
       const endRemoteHalf = async () => {
         try {
           // Find the dtach process by socket path and kill it. THE
@@ -889,18 +902,39 @@ function registerWsHandler(wss, ctx) {
           // 1,564 MB, plus `pgrep`'s own ~85 ms walk of a 3,400-process
           // /proc). This is the kill path, i.e. the incident's own
           // trigger, so where /proc exists it starts no child at all:
-          // B-6bb9: and it reads the command line of a dtach alone; one it could
-          // not read may be this conversation's own, and that is said.
-          const found = await pidsMatchingCmdline(session.socketPath, { program: DTACH_CMD, named: [hp ? shortNameOf(hp) : null] });
-          if (found.unread.length) console.warn(`[session] ${data.sessionId}: a dtach process could not be read at its end (pid ${found.unread.join(', ')}) — if it is this conversation's own, its local half may still run`);
+          // B-6bb9: and it reads the command line of a dtach alone, a slice of
+          // the processes a turn: a row is signalled by the start read WITH it.
+          const found = await pidsMatchingCmdline(session.socketPath, { program: DTACH_CMD, named: [as] });
+          notReadYet(found.unread);
           for (const dpid of found) {
-            if (dpid && dpid !== session.pty?.pid) {
-              if (ownTree) readTree(dpid);   // B-c134: its tree read first
-              const mid = PI.identityOf(dpid);   // B-318f: read in the scan's own pass, signalled by it (never by a bare number)
-              if (mid) PI.signalIdentity(mid, 'SIGTERM', { what: `a dtach master of conversation ${data.sessionId}` });
-            }
+            if (!dpid || dpid === session.pty?.pid) continue;
+            const mid = PI.identityOf(dpid), start = found.starts.get(dpid);
+            if (mid && (start === undefined || mid.starttime === start)) endRemoteMaster(mid);
           }
+          if (unread.length) unread = await standingNow(unread);
+          const pids = unread.map((m) => Number(m.pid));
+          if (pids.length) console.warn(`[session] ${data.sessionId}: a dtach process could not be read at its end (pid ${pids.join(', ')}) — if it is this conversation's own, its local half still runs, and what it holds on the other machine with it`);
         } catch {}
+        return [...unread];
+      };
+      /** the later look's reading of what was not read: → what of it still stands (B-6bb9: read again, never only asked whether it lives) */
+      const readAgain = async () => {
+        const ids = unread; unread = [];
+        if (localDtach) return [...(await endDtachs(ids, [])), ...unread];
+        const signalled = [];
+        for (const m of ids) { const argv = argvOf(m); if (argv == null) unread.push(m); else if (remoteOwn(argv)) { endRemoteMaster(m); signalled.push(m); } }
+        return [...signalled, ...unread];
+      };
+      // B-c134: what of the trees read so far still runs a moment after their roots were ended → ended, and said
+      const lookAtTrees = () => {
+        const roots = treeRoots.splice(0), cut = treeCut; treeCut = false;
+        if (!roots.length && !cut) return;   // cure 2 (its reading): a walk cut before its first row still speaks
+        const t = setTimeout(() => {
+          const left = roots.filter((m) => PI.aliveIdentity(m) === true);
+          if (!left.length && !cut) return;
+          (left.length ? PI.endTree(left, { graceMs: 5000 }) : Promise.resolve({ ended: [], left: [], stale: 0 })).then((r) => tellTree(r, cut)).catch(() => { });
+        }, 3000);
+        t.unref?.();
       };
       ConversationOps.noteRun(activeSessions, data.sessionId, session);   // 主开发 r15027: what this run had, for the restart that names it (memory only)
       // B-b79a: WHAT WAITED WITH ITS WRAPPER is given back at this end too, by the wrapper's own file: read once a local one is gone (its last word is in it); a remote conversation's local
@@ -921,19 +955,12 @@ function registerWsHandler(wss, ctx) {
       if (session.socketPath) {
         if (!localDtach) markEnding();   // 主开发 r15881 (6): before its first wait too — a second press joins, its terminal's exit starts no teardown of its own
         if (!localDtach) waited = await waitedNow();
-        if (localDtach) standing = await endLocalDtach(); else await endRemoteHalf();   // B-318f: both above (a local one waits, a remote one's local half does not)
+        if (localDtach) standing = await endLocalDtach(); else standing = await endRemoteHalf();   // B-318f: both above (a local one waits, a remote one's local half does not)
         if (localDtach && !standing.length) waited = await waitedNow();
         if (!standing.length) going.push(removeOffLoop(session.socketPath, `${data.sessionId}: its socket's file`));   // 主开发 r8995 (MUST 1): only once nothing stands — else its later look
       }
       if (localPty) readTree(localPty);   // B-c134: read before the pty's kill
-      if (treeRoots.length || treeCut) {   // cure 2 (its reading): a walk cut before its first row still speaks
-        const t = setTimeout(() => {
-          const left = treeRoots.filter((m) => PI.aliveIdentity(m) === true);
-          if (!left.length && !treeCut) return;
-          (left.length ? PI.endTree(left, { graceMs: 5000 }) : Promise.resolve({ ended: [], left: [], stale: 0 })).then(say).catch(() => { });
-        }, 3000);
-        t.unref?.();
-      }
+      lookAtTrees();
       if (session.pty && !holderOwn) session.pty.kill();   // B-318f: a local dtach conversation's holder was ended by its identity, first (above)
       if (session.sockName && !standing.length) going.push(deleteSessionMeta(session.sockName));   // 主开发 r8995 (MUST 1): the record as the socket
       // Clean up wrapper buffer files — THE ONE LIST (src/server/wrapper-files.js, lane human-cli r5): .buf, .json, and the
@@ -1134,7 +1161,11 @@ function registerWsHandler(wss, ctx) {
           if (looking) return;
           if (activeSessions.get(data.sessionId) !== session) { clearInterval(look); return; }
           looking = true;
-          standingNow(standing).then(async (left) => [left, left.length ? null : await waitedNow()]).then(([left, waited]) => {
+          standingNow(standing).then(async (left) => {
+            const again = left.filter((m) => unread.includes(m));
+            if (again.length) { unread = again; left = left.filter((m) => !again.includes(m)).concat(await readAgain()); lookAtTrees(); }   // B-6bb9: what was not read is read again
+            standing = left;
+            const waited = left.length ? null : await waitedNow();
             looking = false;
             if (activeSessions.get(data.sessionId) !== session) { clearInterval(look); return; }
             if (!left.length) {

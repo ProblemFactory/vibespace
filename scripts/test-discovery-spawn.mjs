@@ -617,26 +617,28 @@ const hasTmux = !!require(path.join(REPO, 'src/session-store.js')).tmuxOnPath();
     if (!src) return { error: `no kill-path body to run (${label})` };
     const killed = [];
     const fakeProcess = { kill: (pid) => { killed.push(pid); } };   // NEVER signals anything
-    const fakePI = { identityOf: (pid) => ({ pid: Number(pid), starttime: 1 }), signalIdentity: (id) => { killed.push(id.pid); return { ok: true }; } };   // B-318f: the stop by identity, NEVER signals anything
+    const fakePI = { identityOf: createRequire(import.meta.url)(path.join(REPO, 'src/proc-identity.js')).identityOf, signalIdentity: (id) => { killed.push(id.pid); return { ok: true }; } };   // B-318f: the stop by identity, NEVER signals anything
     const execFileAsync = (cmd, args, opts) => new Promise((res, rej) =>
       CP.execFile(cmd, args, opts || {}, (e, out) => (e && !out ? rej(e) : res(out))));
     let fn;
     try {
-      fn = new Function('DTACH_CMD', 'shortNameOf', 'hp', 'session', 'pidsMatchingCmdline', 'execFileAsync', 'process', 'fs', 'ownTree', 'readTree', 'PI', 'data',   // B-c134's tree read on the kill path: off here (a person's Terminate asks it; this leg measures the fork)
+      fn = new Function('DTACH_CMD', 'shortNameOf', 'hp', 'session', 'pidsMatchingCmdline', 'execFileAsync', 'process', 'fs', 'ownTree', 'readTree', 'PI', 'data', 'as', 'what', 'notReadYet', 'unread', 'standingNow',   // B-c134's tree read on the kill path: off here (a person's Terminate asks it; this leg measures the fork)
         `return (async () => {${src}})();`);
     } catch (e) { return { error: `could not build the sliced body: ${e.message}` }; }
     censusStart();
     const t0 = process.hrtime.bigint();
     try {
       // B-6bb9: the scan reads the command lines of ONE program: here the fixture's shell stands for dtach
-      await fn('/bin/sh', ident.shortNameOf, PTY_PID, { socketPath: NEEDLE, pty: { pid: PTY_PID } }, ident.pidsMatchingCmdline, execFileAsync, fakeProcess, fs, false, () => { }, fakePI, { sessionId: 'cw-kill-fixture' });
+      await fn('/bin/sh', ident.shortNameOf, PTY_PID, { socketPath: NEEDLE, pty: { pid: PTY_PID } }, ident.pidsMatchingCmdline, execFileAsync, fakeProcess, fs, false, () => { }, fakePI, { sessionId: 'cw-kill-fixture' }, null, 'the fixture', () => { }, [], async (ids) => ids);
     } catch (e) { censusStop(); return { error: `the sliced body threw: ${e.message}` }; }
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     const tally = censusStop();
     return { ms: +ms.toFixed(1), spawns: tally.spawns, byCmd: tally.byCmd, killed: killed.sort((a, b) => a - b) };
   };
 
-  const shippedSrc = sliceKillBody(fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8'));
+  // …with the one line the scan hands each master to (B-6bb9: the later look ends one by it too), as the file has it
+  const wsShipped = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8'), masterLine = (wsShipped.match(/^ *const endRemoteMaster = .*$/m) || [''])[0], half = sliceKillBody(wsShipped);
+  const shippedSrc = half && masterLine ? `${masterLine}\n${half}` : null;
   // WHOLE-LINE COMMENTS ARE BLANKED FIRST: the prose above the call NAMES
   // `pgrep -f` on purpose (it says what this replaced and what it cost), and a
   // word-match would fail the fix on the comment that explains it. This is the

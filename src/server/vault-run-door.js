@@ -2512,21 +2512,21 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (!child || !child.pid) return;
     try { process.kill(-child.pid, sig); } catch { try { child.kill(sig); } catch { } }
   }
-  /** ROW B-6bb9: what a run left behind ends, then its files go. Not every process could be read ⇒ the run's end goes on (its values are
-   *  gone from the disk), the run's line and its answer say it, and the mark is looked for ONCE MORE lookAgainMs later: a process left
+  /** ROW B-6bb9: a run's values go from the disk IN THE TURN IT ENDS (only the door's own mark stays), then what it left behind ends. Not every
+   *  process could be read ⇒ the run's end goes on, the run's line and its answer say it (one that refuses to be read by anybody: its line alone), and the mark is looked for ONCE MORE lookAgainMs later: a process left
    *  behind holds the run's values in its environment. The run's folder keeps the door's mark until then — a hub that ends meanwhile
    *  leaves it to the next start's sweep, and so does a second look that could not read them all. A run whose child never started left
    *  nothing: its files go at once. → { n, unread, refused } */
   function endLeft(rec) {
     if (!rec.child || !rec.child.pid) { rec.marksDone = true; shredDir(rec.dir); return Promise.resolve({ n: 0, unread: '', refused: 0 }); }
-    const look = () => endMarked([rec.mark], { ...procOpts, since: rec.since || 0 }).catch((e) => ({ n: 0, unread: `the look for it failed (${(e && e.message) || e})`, refused: 0 }));
+    shredDir(rec.dir, { keepMark: true });
+    const look = (o) => endMarked([rec.mark], { ...procOpts, ...o, since: rec.since || 0 }).catch((e) => ({ n: 0, unread: `the look for it failed (${(e && e.message) || e})`, refused: 0 }));
     return look().then((w) => {
       rec.marksDone = true;
       shredDir(rec.dir, { keepMark: !!w.unread });
-      if (w.refused) log(`a run of ${rec.conv || '?'} ended; ${w.refused} process(es) started since it began refuse to be read, so nobody can say whether one is its own`);
       if (!w.unread) return w;
       log(`a run of ${rec.conv || '?'} ended, and something it started may still run: ${w.unread}; looked for once more in ${Math.round(lookAgainMs / 1000)} s`);
-      const t = timers.set(() => { look().then((again) => { shredDir(rec.dir, { keepMark: !!again.unread }); log(`the second look for what a run of ${rec.conv || '?'} left: ${again.n} process(es) ended${again.unread ? `; ${again.unread} — something may still run, and the next start looks again` : ', nothing left unread'}`); }).catch(() => { }); }, lookAgainMs);
+      const t = timers.set(() => { look({ anew: true }).then((again) => { shredDir(rec.dir, { keepMark: !!again.unread }); log(`the second look for what a run of ${rec.conv || '?'} left: ${again.n} process(es) ended${again.unread ? `; ${again.unread} — something may still run, and the next start looks again` : ', nothing left unread'}`); }).catch(() => { }); }, lookAgainMs);
       t?.unref?.();
       return w;
     });
@@ -3183,8 +3183,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
         // THE RUN ENDS WHOLE: its group's leftovers (a backgrounded `cmd &`) and every process still carrying its mark (setsid,
         // a double fork) hold the value in their environ — they end with it (the review: they outlived a lock)
         killGroup(rec, 'SIGKILL');
-        // ROW B-6bb9: the look for the mark is its own process's now, so its answer is waited for — the values go the moment it is there
-        // (or at its bound), and the run's answer behind them: the order is the one it had, the group, the marks, the files, the answer
+        // ROW B-6bb9: the look for the mark is its own process's now, so its answer is waited for (at most to its bound), and the run's
+        // answer behind it. The values wait for neither: they go in this turn, only the door's mark stays until that answer
         const over = endLeft(rec);
         // round 21 («never drop a byte»): a CUT stream (the 2 MiB bound, a timeout, a lock, the caller gone) FLUSHES its held tail
         // SCRUBBED — scrub.end(cut) masks every complete value in it and masks the one trailing partial-value prefix a cut can leave
@@ -3267,7 +3267,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   function onLocked(why = 'lock') {
     for (const rec of [...runs]) {
       if (rec.done) { rec.lockedInEnd = true; log(`the vault locked (${why}): ending the scrubber of the run of ${rec.conv || '?'}, which waited for its end`); rec.closeScrub(); continue; }   // r1919 (1): its child already ended; its worker still held the values
-      log(`the vault locked (${why}): stopping the run of ${rec.conv || '?'}`); stop(rec, 'lock'); shredDir(rec.dir);   // its files go AT ONCE (the child is being stopped)
+      log(`the vault locked (${why}): stopping the run of ${rec.conv || '?'}`); stop(rec, 'lock'); shredDir(rec.dir, { keepMark: true });   // its files go AT ONCE (the child is being stopped); the door's mark at its end, once its leftovers were looked for (endLeft)
     }
     for (const q of [...asks.values()]) settle(q, 'vault_locked', 'locked');
     asking.batch = true;   // B-4934: one recount after the whole withdrawal, not one per request
@@ -3332,12 +3332,12 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       dead.push({ e, p, since: Number(owner.starttime) || 0, here: !owner.bootId || !boot || owner.bootId === boot });
     }
     const walk = dead.filter((d) => d.here);   // the children that outlived their hub end first — then the files
-    const w = await endMarked(walk.map((d) => d.e), { ...procOpts, since: walk.length ? Math.min(...walk.map((d) => d.since)) : 0 }).catch((x) => ({ n: 0, unread: `the look for it failed (${(x && x.message) || x})` }));
+    const w = await endMarked(walk.map((d) => d.e), { ...procOpts, anew: true, since: walk.length ? Math.min(...walk.map((d) => d.since)) : 0 }).catch((x) => ({ n: 0, unread: `the look for it failed (${(x && x.message) || x})` }));
     for (const d of dead) shredDir(d.p, { keepMark: d.here && !!w.unread });
     return { n: dead.length, unread: w.unread };
   }
   /** The process ends: every child, its strays and its files with it (sync — an exit handler). */
-  function closeAll() { for (const rec of [...runs]) { if (rec.done) continue; killGroup(rec, 'SIGKILL'); } const left = [...runs].filter((rec) => !rec.marksDone); if (left.length) { const w = endMarkedAtExit(left.map((rec) => rec.mark), { ...procOpts, since: Math.min(...left.map((rec) => rec.since || 0)) }); for (const rec of left) shredDir(rec.dir, { keepMark: !!w.unread }); } runs.clear(); for (const w of [...scrubLive]) { try { w.terminate(); } catch { } } scrubLive.clear(); }   // + every run's scrubber worker (no worker outlives the hub's door); r2161 (b): a run whose child ended (its worker answering the end) is not signalled — finish already ended its group, its marks and its files
+  function closeAll() { for (const rec of [...runs]) { if (rec.done) continue; killGroup(rec, 'SIGKILL'); } for (const w of [...scrubLive]) { try { w.terminate(); } catch { } } scrubLive.clear(); const left = [...runs].filter((rec) => !rec.marksDone); for (const rec of left) shredDir(rec.dir, { keepMark: true }); if (left.length) { const w = endMarkedAtExit(left.map((rec) => rec.mark), { ...procOpts, since: Math.min(...left.map((rec) => rec.since || 0)) }); for (const rec of left) shredDir(rec.dir, { keepMark: !!w.unread }); } runs.clear(); }   // every run's scrubber worker first (no worker outlives the hub's door), then the values, then the one look (row B-6bb9: it is waited for); r2161 (b): a run whose child ended (its worker answering the end) is not signalled — finish already ended its group, its marks and its files
 
   // round 14 (MINOR): the sealed PATH and whether `git` lives on it are computed ONCE at the door's construction (a boot step,
   // bounded — the boot law < 250 ms), never on the event loop at the first spawn (r11 fixup 1; r13's lazy memo did it at spawn #1).

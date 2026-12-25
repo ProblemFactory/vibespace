@@ -29,6 +29,8 @@ function bufOfMaster(rows, sockPath) {
   }
   return null;
 }
+/** a dtach not read is no answer: said by the start's look and the attach's in the same words, the expected pair taken */
+const sayNotRead = (id, unread) => { if (unread.length) console.warn(`[restore] ${id}: a dtach process could not be read (pid ${unread.join(', ')}) — if it is this session's, its wrapper files lie under another name than the one taken`); };
 function resolveWrapperFiles(BUFFERS_DIR, id, sockPath, { procDir = '/proc' } = {}) {
   const expected = { buf: path.join(BUFFERS_DIR, id + '.buf'), sidecar: path.join(BUFFERS_DIR, id + '.json') };
   try {
@@ -39,7 +41,7 @@ function resolveWrapperFiles(BUFFERS_DIR, id, sockPath, { procDir = '/proc' } = 
       console.log(`[restore] ${id}: wrapper files resolved via /proc (counter-collision session) → ${buf}`);   // B-ae8c: a whole path stays (masked at the journal's two doors off the machine)
       return { buf, sidecar: buf.replace(/\.buf$/, '.json') };
     }
-    if (unread.length) console.warn(`[restore] ${id}: a dtach process could not be read (pid ${unread.join(', ')}) — if it is this session's, its wrapper files lie under another name than the one taken`);
+    sayNotRead(id, unread);
   } catch { }
   return expected;
 }
@@ -53,8 +55,9 @@ async function resolveWrapperFilesAsync(BUFFERS_DIR, id, sockPath, { procDir = '
   try {
     try { await fsp.access(expected.sidecar); return expected; } catch { }
     if (!sockPath) return expected;
-    const { rows } = await dtachSoon(DTACH_NAMES, { procRoot: procDir }), buf = bufOfMaster(rows, sockPath);
+    const { rows, unread } = await dtachSoon(DTACH_NAMES, { procRoot: procDir }), buf = bufOfMaster(rows, sockPath);
     if (buf) return { buf, sidecar: buf.replace(/\.buf$/, '.json') };
+    sayNotRead(id, unread);
   } catch { }
   return expected;
 }

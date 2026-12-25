@@ -200,6 +200,10 @@ const ROWS = {
 const sourceOf = (store) => ({ vaultRows: () => ROWS[store].map(({ v, ...r }) => r), vaultReveal: (e, f) => { const r = ROWS[store].find((x) => x.entry === e && x.field === f); return r ? r.v : null; } });
 const CALLER = { conversationId: 'conv-1', sessionKey: 'claude:conv-1', name: 'Lane X', cwd: null };
 let worldN = 0;
+// ROW B-6bb9: a run's end looks through the machine's processes for what it left, and one of them that cannot be read just then keeps the run's folder (its mark in it). Every world stands over an
+// EMPTY process folder, so no folder of a leg rests on what else the machine runs; a leg that is about what a run leaves behind asks for the real one (doorExtra: MACHINE)
+const NOBODY = { procOpts: { procRoot: path.join(ROOT, 'nobody') } }, MACHINE = { procOpts: {} };
+fs.mkdirSync(NOBODY.procOpts.procRoot, { recursive: true });
 async function world({ instance = 'local', killGraceMs = 400, askMs = null, lateMs = null, doorMod = DOOR, setup = true, pipeGraceMs = 300, doorExtra = {}, runBoundMs = null } = {}) {   // doorExtra: the door's own seams (its scrubber worker's file, figures, silence bound)
   const dir = path.join(ROOT, 'w' + (++worldN)); const dataDir = path.join(dir, 'data'), work = path.join(dir, 'work'), runRoot = path.join(dir, 'run');
   for (const d of [dataDir, work, runRoot]) fs.mkdirSync(d, { recursive: true });
@@ -213,7 +217,7 @@ async function world({ instance = 'local', killGraceMs = 400, askMs = null, late
   const timers = { set: (fn, ms) => { timerLog.push(ms); return setTimeout(fn, askMs != null && ms === VR.ASK_TTL_MS ? askMs : lateMs != null && ms === DOOR.LATE_TTL_MS ? lateMs : runBoundMs != null && ms === 1000 ? runBoundMs : ms); }, clear: (h) => clearTimeout(h) };
   const gone = new Set();
   const mk = (mod = doorMod, extra = {}) => mod.create({ dataDir, vault, userTodos, sources: Object.fromEntries(Object.keys(ROWS).map((s) => [s, () => sourceOf(s)])), instanceKind: () => instance,
-    runRoot: () => runRoot, home: SUITE_HOME, tmpDir: SUITE_TMP, agentEnv: () => ({ ...SUITE_ENV, PATH: BIN + ':' + SUITE_ENV.PATH }), killGraceMs, pipeGraceMs, timers, liveOf: (cid) => !gone.has(cid), log: (m) => logs.push(String(m)), isRootOwned: isRootOwnedTest, ...extra });   // round 10: extra deps (a capturing spawnImpl, a PATH-with-a-writable-head agentEnv) for the spawn-env seal test
+    runRoot: () => runRoot, home: SUITE_HOME, tmpDir: SUITE_TMP, agentEnv: () => ({ ...SUITE_ENV, PATH: BIN + ':' + SUITE_ENV.PATH }), killGraceMs, pipeGraceMs, timers, liveOf: (cid) => !gone.has(cid), log: (m) => logs.push(String(m)), isRootOwned: isRootOwnedTest, ...NOBODY, ...extra });   // round 10: extra deps (a capturing spawnImpl, a PATH-with-a-writable-head agentEnv) for the spawn-env seal test
   const door = mk(doorMod, doorExtra);
   return { dir, dataDir, work, runRoot, vault, userTodos, door, logs, gone, mk, timerLog, caller: { ...CALLER, cwd: work } };
 }
@@ -272,4 +276,4 @@ async function onceGoneLeg(w) {
   return { granted: !!(g && g.ok), ran, code: r.code, killed: r.killed === true, grants: w.door._grants.size, endedBy: i2 && i2.resolvedFact ? i2.resolvedFact.endedBy : null };
 }
 
-export { fs, os, path, createRequire, pathToFileURL, scratchDir, anchored, mutantCopies, copiesCensus, require, REPO, R, pass, fail, ok, editAnchor, sleep, untilFact, HOLD, VE, DOOR, VR, UserTodoManager, DETAIL_MAX, ROOT, SUITE_HOME, SUITE_TMP, SUITE_ENV, M, PW, VALUE, VALUE2, VALUE3, SHORT, BIN, PRINTER, CURL, WCURL, NODE, GHBIN, WSEAL, NOTYET, TRUSTED_ROOT, isRootOwnedTest, EventEmitter, VIEWS_OF, unb32, leaks, leaksIn, ROWS, sourceOf, CALLER, worldN, world, cardsOf, waitCardOrEnd, waitCard, runAnswered, openRow, ENV, auditOf, runLines, runDirs, alive, PH1, splitLeg, SRCD, SRCW, doorCopy, workerCopy, SMALL, FILESHOW, onceGoneLeg };
+export { fs, os, path, createRequire, pathToFileURL, scratchDir, anchored, mutantCopies, copiesCensus, require, REPO, R, pass, fail, ok, editAnchor, sleep, untilFact, HOLD, VE, DOOR, VR, UserTodoManager, DETAIL_MAX, ROOT, SUITE_HOME, SUITE_TMP, SUITE_ENV, M, PW, VALUE, VALUE2, VALUE3, SHORT, BIN, PRINTER, CURL, WCURL, NODE, GHBIN, WSEAL, NOTYET, TRUSTED_ROOT, isRootOwnedTest, EventEmitter, VIEWS_OF, unb32, leaks, leaksIn, ROWS, sourceOf, CALLER, worldN, world, MACHINE, cardsOf, waitCardOrEnd, waitCard, runAnswered, openRow, ENV, auditOf, runLines, runDirs, alive, PH1, splitLeg, SRCD, SRCW, doorCopy, workerCopy, SMALL, FILESHOW, onceGoneLeg };

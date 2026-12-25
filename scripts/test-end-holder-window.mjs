@@ -47,6 +47,11 @@
 // name; a terminal's keys written nowhere, a live row's control written); ⑩ (2) an argument list not read after its identity: counted
 // standing, unsignalled (RED: taken for «not ours»); ⑪ (4) the later look's clearing that broke is said once where notices are read and
 // the row's word goes; ⑤ (6) the record's guard (RED: the record outside it)
+// ⑫ WHAT WAS NOT READ IS READ AGAIN (row B-6bb9): a dtach whose command line could not be read at the end is no end told as done, in the local half and in
+// a remote conversation's, whose local master is all that ends the far program. The later look reads it again, by its number and its start: this
+// conversation's own is ended there, another conversation's falls out of what the end waits for; one that still cannot be read is told to the person
+// and the record stays. RED: a look that only asks whether it lives; a remote half that keeps it to the journal. And the remote half signals by the
+// start read WITH the row (RED: by the number alone)
 // FAST, in-process + node children: every file under its own scratch folder, every process it started ended by identity in a finally.
 import './scratch.mjs';   // FIRST (B-ba47): the re-home comes before any of its code (it loads the hub's ws handler)
 import fs from 'node:fs';
@@ -89,6 +94,12 @@ PI.identityOf = (pid, o) => { const id = REAL.identityOf(pid, o); return id && S
 const CI = require(path.join(REPO, 'src/cli-identity.js'));
 const REAL_CMDLINE = CI.procCmdline, UNREAD = new Set();
 CI.procCmdline = (pid, o) => (UNREAD.has(Number(pid)) ? null : REAL_CMDLINE(pid, o));
+// ⑫ …and the SCAN's, one conversation's own (by its socket: the other legs run beside it): these numbers it could not read; these it read with another start
+const REAL_SCAN = CI.pidsMatchingCmdline, SCAN_UNREAD = new Map(), SCAN_START = new Map();
+CI.pidsMatchingCmdline = async (sock, o) => {
+  const r = await REAL_SCAN(sock, o), not = SCAN_UNREAD.get(sock) || [];
+  return Object.assign(r.filter((p) => !not.includes(p)), { starts: new Map([...r.starts].map(([p, s]) => [p, SCAN_START.has(sock) ? SCAN_START.get(sock) : s])), unread: [...r.unread, ...not] });
+};
 
 const ROOT = scratch('end-holder-window');
 const BIN = path.join(ROOT, 'bin'), BUF = path.join(ROOT, 'buffers'), SOCKS = path.join(ROOT, 'sockets');
@@ -258,13 +269,13 @@ const RELEASE_SIGNAL = ['process', 'kill'].join('.');   // the release's stop by
 // the release's road, line by line (the red copy's replacement — the release's own text, never a pin of the product's)
 const RELEASE_ROAD = ['try {',
   '          for (const dpid of await pidsMatchingCmdline(session.socketPath, { program: DTACH_CMD })) {',   // B-6bb9: the scan's program, as it is asked for today; the rest is the release's
-  '            if (dpid && dpid !== session.pty?.pid) {',
-  '              if (ownTree) readTree(dpid);',
+  '            if (dpid && dpid !== session.pty?.pid) {',   // stale-pins: kept (the release's own line)
+  '              if (ownTree) readTree(dpid);',   // stale-pins: kept (the release's own line)
   `              try { ${RELEASE_SIGNAL}(dpid, 'SIGTERM'); } catch {}`,   // stale-pins: kept (the release's own line, the red copy's replacement)
   '            }',
   '          }',
   '        } catch {}'].join('\n');
-const relSrc = anchored(anchored(WS_SRC, 'if (localDtach) standing = await endLocalDtach(); else await endRemoteHalf();', RELEASE_ROAD, 'the release order: the one scan, the stop by number, one turn'),
+const relSrc = anchored(anchored(WS_SRC, 'if (localDtach) standing = await endLocalDtach(); else standing = await endRemoteHalf();', RELEASE_ROAD, 'the release order: the one scan, the stop by number, one turn'),
   'if (session.pty && !holderOwn) session.pty.kill();', 'if (session.pty) session.pty.kill();', 'the release order: the pty\'s hangup after the scan');   // stale-pins: kept (the release's own text, the red copy's replacement)
 const joinSrc = anchored(WS_SRC, 'if (js && js._ending) {', 'if (false && js) {', 'the join cut');
 const lookSrc = anchored(WS_SRC, 'lookEveryMs: 5000, lookForMs: 120000, goneMs: 2000 }', 'lookEveryMs: 40, lookForMs: 600, goneMs: 2000 }', 'the later look\'s pace (its only edit)');
@@ -275,7 +286,7 @@ const scanCutSrc = anchored(WS_SRC, "if (!dtachOfSocket(argv, session.socketPath
 // 主开发 r9058: (2) an argv not read taken for «not ours» (the scan's own skip); (6) the record outside its guard
 const unreadCutSrc = anchored(WS_SRC, 'if (argv == null) { unread.push(mid); continue; }', '', '(2): an argv not read taken for not ours');
 const metaCutSrc = anchored(WS_SRC, 'if (session.sockName && !standing.length) going.push(deleteSessionMeta(session.sockName));', 'if (session.sockName) going.push(deleteSessionMeta(session.sockName));', 'MUST 1 (r9058 (6)): the record outside its guard');   // stale-pins: kept (the release's own text, the red copy's replacement)
-const BROKE_AT = 'if (localDtach) standing = await endLocalDtach(); else await endRemoteHalf();';
+const BROKE_AT = 'if (localDtach) standing = await endLocalDtach(); else standing = await endRemoteHalf();';
 const brokeSrc = anchored(WS_SRC, BROKE_AT, `${BROKE_AT} if (localDtach) throw new Error('the suite planted a throw after the mark');`, '(a): a throw after the mark (the cure\'s door kept)');
 const brokeCutSrc = anchored(brokeSrc, 'handleCreate, endSession: endSessionSettled, activeSessions,', 'handleCreate, endSession: endSessionBody, activeSessions,', '(a): the door without its settle');   // stale-pins: kept (the release's own text, a red copy's replacement)
 const H_REAL = handlerOf(require(path.join(REPO, WS_REL)), 'real');
@@ -285,6 +296,10 @@ const H_LOOK = handlerOf(M.load(WS_REL, lookSrc, 'look-pace'), 'look-pace');
 const H_SOCK = handlerOf(M.load(WS_REL, sockSrc, 'sock-cut'), 'sock-cut');
 const H_LATE_CUT = handlerOf(M.load(WS_REL, lateCutSrc, 'let-go-cut'), 'let-go-cut');
 const H_UNREAD_CUT = handlerOf(M.load(WS_REL, unreadCutSrc, 'unread-cut'), 'unread-cut');
+// ⑫ (row B-6bb9), each over the look's pace: the look that asks only whether what it could not read lives; the remote half that keeps it to the journal; the remote half's signal by the number alone
+const H_ASK_ONLY = handlerOf(M.load(WS_REL, anchored(lookSrc, 'if (again.length) {', 'if (false && again.length) {', '⑫: the look that never reads again'), 'ask-only'), 'ask-only');
+const H_TOLD_DONE = handlerOf(M.load(WS_REL, anchored(lookSrc, 'else standing = await endRemoteHalf();', 'else await endRemoteHalf();', '⑫: the remote half that keeps it to the journal'), 'told-done'), 'told-done');   // stale-pins: kept (the replacement is the older line, on purpose)
+const H_BY_NUMBER = handlerOf(M.load(WS_REL, anchored(lookSrc, 'if (mid && (start === undefined || mid.starttime === start)) endRemoteMaster(mid);', 'if (mid) endRemoteMaster(mid);', '⑫: the start read with the row not asked'), 'by-number'), 'by-number');
 const H_META_CUT = handlerOf(M.load(WS_REL, metaCutSrc, 'meta-cut'), 'meta-cut');
 const H_SCAN = handlerOf(M.load(WS_REL, scanCutSrc, 'scan-cut'), 'scan-cut');
 const H_BROKE = handlerOf(M.load(WS_REL, brokeSrc, 'broke'), 'broke');
@@ -455,6 +470,26 @@ const legUnread = (name, tag, H) => timed(name, async () => {
   const a = sc.answers[0];
   return { sc, m, a, master: { alive: !!m && REAL.alive(m) === true, heard: sigsOf(sc.dir, 'master') }, sock: fs.existsSync(sc.sock), files: { json: fs.existsSync(sc.json), buf: fs.existsSync(sc.buf) }, row: activeSessions.get(sc.id) === sc.session };
 });
+// ⑫ (row B-6bb9): `who` could not be read by the scan ('master': this conversation's own; 'bystander': another's dtach), `remote`: a conversation on another machine, its local
+// half ended here. `then`: 'read' = it can be read at the later look, 'never' = not then either; 'start' = the scan read the master, with another process's start
+const legReadAgain = (name, tag, H, { who = 'master', remote = false, then = 'read' } = {}) => timed(name, async () => {
+  const sc = await scene(tag, H, { bystander: who === 'bystander' });
+  if (remote) sc.session.host = 'h-made-up';
+  const m = markOf(sc.dir, who), pid = m ? Number(m.pid) : 0;
+  if (then === 'start') SCAN_START.set(sc.sock, 1); else { SCAN_UNREAD.set(sc.sock, [pid]); UNREAD.add(pid); }
+  const out = { sc, m };
+  try {
+    await sc.end();
+    const a = sc.answers[0];
+    Object.assign(out, { a, atAnswer: { alive: !!m && REAL.alive(m) === true, heard: sigsOf(sc.dir, who), row: activeSessions.get(sc.id) === sc.session, sock: a && a.sock, meta: a && a.meta } });
+    if (then === 'read') UNREAD.delete(pid);
+    out.over = then === 'start' ? true : await waitFor(() => !activeSessions.has(sc.id) || sc.session._ending === null, 6000);   // the row went, or the look gave up
+  } finally { UNREAD.delete(pid); }
+  if (then === 'start') await sleep(100);
+  out.last = { row: activeSessions.get(sc.id) === sc.session, alive: !!m && REAL.alive(m) === true, heard: sigsOf(sc.dir, who), exited: EVENTS.some((e) => e.id === sc.id && e.type === 'exited'), meta: METAS_GONE.has(sc.sockName), notices: NOTICES.filter((n) => n.id === `end-not-gone:${sc.id}`).length };
+  out.sockGone = out.last.row ? !fs.existsSync(sc.sock) : await waitFor(() => !fs.existsSync(sc.sock), 1000);
+  return out;
+});
 // 主开发 r9058 (4): the later look sees all gone, and a step of its clearing throws (the record's delete, planted)
 const legCleanBroke = (name, tag, H) => timed(name, async () => {
   const sc = await scene(tag, H);
@@ -516,13 +551,18 @@ try {
     // 主开发 r9058: (6) the record's own red, (2) an argument list not read and its red, (4) the look's clearing that broke
     legNotGone('⑤ RED the record outside its guard', 'meta-cut', H_META_CUT, { then: 'answer' }), legUnread('⑩ an argument list not read after its identity', 'unread', H_REAL),
     legUnread('⑩ RED not read taken for not ours', 'unread-cut', H_UNREAD_CUT), legCleanBroke('⑪ the later look\'s clearing broke', 'clean-broke', H_LOOK)];
-  for (const s of await Promise.allSettled([...long, ...short, ...round])) { if (s.status === 'fulfilled') R[s.value.sc.tag] = s.value; else threw.push(String((s.reason && s.reason.stack) || s.reason)); }
+  // ⑫ (row B-6bb9): a fourth wave, once the bounds the others wait out are half over
+  await sleep(600);
+  const again = [legReadAgain('⑫ its own master, read again', 'again-own', H_LOOK), legReadAgain('⑫ another conversation\'s, read again', 'again-other', H_LOOK, { who: 'bystander' }), legReadAgain('⑫ RED only asked whether it lives', 'again-ask-only', H_ASK_ONLY),
+    legReadAgain('⑫ a remote half, read again', 'again-remote', H_LOOK, { remote: true }), legReadAgain('⑫ a remote half, never read', 'again-never', H_LOOK, { remote: true, then: 'never' }), legReadAgain('⑫ RED a remote half told as done', 'again-told-done', H_TOLD_DONE, { remote: true, then: 'never' }),
+    legReadAgain('⑫ a remote half, another start', 'again-start', H_LOOK, { remote: true, then: 'start' }), legReadAgain('⑫ RED by the number alone', 'again-by-number', H_BY_NUMBER, { remote: true, then: 'start' })];
+  for (const s of await Promise.allSettled([...long, ...short, ...round, ...again])) { if (s.status === 'fulfilled') R[s.value.sc.tag] = s.value; else threw.push(String((s.reason && s.reason.stack) || s.reason)); }
 } finally {
   endAll();
   await waitFor(() => [...SCENES.values()].every((sc) => standingIn(sc.dir, PARTS).length === 0), 3000);
 }
-ok(threw.length === 0 && Object.keys(R).length === 21, `every leg ran to its end (${Object.keys(R).length} of 21)`, threw);
-if (threw.length || Object.keys(R).length !== 21) { endAll(); report(); }
+ok(threw.length === 0 && Object.keys(R).length === 29, `every leg ran to its end (${Object.keys(R).length} of 29)`, threw);
+if (threw.length || Object.keys(R).length !== 29) { endAll(); report(); }
 for (const r of Object.values(R)) console.log(`  · ${r.name}: the leg ${r.legMs} ms${r.ms != null ? `, the answer ${r.ms} ms after its kill` : ''}`);
 const fixtures = Object.values(R).filter((r) => !r.sc.ready).map((r) => `${r.sc.tag} (wanted ${r.sc.want.join(', ')})`);
 ok(fixtures.length === 0, 'fixture: every scene\'s stand-ins recorded themselves before its end was asked', fixtures);
@@ -617,6 +657,19 @@ console.log('§5b2 ⑩ (2) not read is not gone · ⑪ (4) the later look\'s cle
   const c = R['clean-broke'], n0 = c.notices[0], ni = n0 && n0.o && n0.o.i18n;
   ok(!!c.a && c.a.m.reason === 'not-proven-gone' && c.removed && c.exited && c.state === null && c.notices.length === 1 && n0.o.level === 2 && !!ni && ni.key === END_CLEAN_BROKE_KEY && ni.params.name === c.sc.session.name && /planted a record delete/.test(ni.params.error) && c.other.length === 0,
     '⑪ (4) the later look sees all gone and its record\'s delete throws: the rest still runs (the pages hear \'exited\', the row goes), the row\'s word no longer says «not proven gone», and the person is told ONCE where notices are read, by name, with what broke', { removed: c.removed, exited: c.exited, state: c.state, notices: c.notices });
+}
+
+console.log('§5b3 ⑫ what was not read is read again (row B-6bb9)');
+{
+  const notGone = (r) => !!r.a && r.a.m.ok === false && r.a.m.reason === 'not-proven-gone' && r.a.m.pids.includes(Number(r.m.pid)), kept = (r) => r.atAnswer.alive && r.atAnswer.heard.length === 0 && r.atAnswer.row && r.atAnswer.sock && !r.atAnswer.meta;
+  const own = R['again-own'], other = R['again-other'], ask = R['again-ask-only'], far = R['again-remote'], never = R['again-never'], done = R['again-told-done'], start = R['again-start'], num = R['again-by-number'];
+  ok(notGone(own) && kept(own) && own.over && !own.last.row && !own.last.alive && own.last.heard.includes('SIGTERM') && own.last.exited && own.last.meta && own.sockGone && own.last.notices === 0, '⑫ its own dtach, not read at the end: told «not proven gone», never signalled then; the later look reads it, ends it, and the row, the socket and the record go', { a: own.a && own.a.m, at: own.atAnswer, last: own.last });
+  ok(notGone(other) && other.over && !other.last.row && other.last.alive && other.last.heard.length === 0 && other.last.exited && other.last.notices === 0, "⑫ another conversation's dtach, not read at the end: read again, it is nobody this end waits for — the row goes, and it hears nothing", { a: other.a && other.a.m, last: other.last });
+  ok(ask.over && ask.last.row && ask.last.alive && ask.last.heard.length === 0 && ask.last.notices === 1, 'RED — a look that only asks whether it lives: the program runs on under a row «not proven gone» till the look gives up', ask.last);
+  ok(notGone(far) && kept(far) && far.over && !far.last.row && !far.last.alive && far.last.heard.includes('SIGTERM') && far.last.exited && far.last.meta, "⑫ a remote conversation's local half, not read at the end: not told as ended, its row and its record stay; the later look reads it, ends it, and they go", { a: far.a && far.a.m, at: far.atAnswer, last: far.last });
+  ok(notGone(never) && never.over && never.last.row && never.last.alive && never.last.heard.length === 0 && never.last.notices === 1 && !never.last.meta && !never.sockGone, '⑫ …one that cannot be read by the look either is never signalled: the person is told once, and the row, the socket and the record stay', { a: never.a && never.a.m, last: never.last });
+  ok(!!done.a && done.a.m.ok === true && done.last.alive && done.last.meta, 'RED — a remote half that keeps it to the journal: told as ended, its record gone, while its program runs on', { a: done.a && done.a.m, last: done.last });
+  ok(!!start.a && start.last.alive && start.last.heard.length === 0 && num.last.heard.includes('SIGTERM'), "⑫ a remote half signals by the start read WITH the row: a number that another process bears by then hears nothing; RED (the number alone): it does", { start: start.last, num: num.last });
 }
 
 console.log('§5c ⑧ (a) the end\'s promise always settles');

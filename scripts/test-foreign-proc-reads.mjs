@@ -9,7 +9,8 @@
 //  ① THE CLASS: every read of another process's command line, environment, maps or descriptors in the hub's own code stands in a TABLE with
 //     whose process it is, where the read runs and why that is right. One more, or one in a file without a row, is red. And no row may say «every
 //     process, on the loop». (A name, a state, a stat or status line, an exe or a cwd link take no such lock: not counted. A descriptor's link
-//     takes none of the memory's either: counted, with its own column.) Read as text: a path put together some other way is not seen.
+//     takes none of the memory's either: counted, with its own column.) The hub's own code = server.js and src/, without the page's half src/lib.
+//     Read as text: a path put together some other way is not seen; a read said to be the file threads' must not stand in a …Sync call's line.
 //  ② THE SCAN AT A CONVERSATION'S END and ④ THE WRAPPER FILES: the name first, the command line of that program alone; one in uninterruptible
 //     sleep or inside its exec is «not read», by its number.
 //  ③ THE MARKS (a vault run's, a desktop application's): read by a child that is ended at its bound; what stands on both sides of a held process
@@ -40,15 +41,15 @@ lap('');
 // ── ① the class ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const SITE = /\/(cmdline|environ|smaps_rollup|smaps|numa_maps|maps|pagemap|mem|fd)(?![\w.-])|(?<=['"])(cmdline|environ|smaps_rollup|smaps)(?=['"])/g;
 const ITSELF = /(<pid>|\/self|process\.pid \+ ['"`])$/;   // words for a person, or this very process
-const ASK = /\b(isCliProcess|pidLooksClaude|procArgv|procCmdline|readCmdline|readProcCmdline|pidCmdline|pidArgv|procEnvOf|environHas|hubShapedIn|cmdlineHead)\(/g;   // the readers of ONE process: who asks them
-/** the text of one file → { read, fd, ask }: reads under the memory's lock, descriptor reads, calls of a one-process reader */
+const ASK = /\b(isCliProcess|pidLooksClaude|procArgv|procCmdline|readCmdline|readProcCmdline|pidCmdline|pidArgv|procEnvOf|environHas|hubShapedIn|cmdlineHead)\(|\bprocSample\((?=[^()]*memory: true)|(?<=\.)(?:isCliProcess|pidLooksClaude|procArgv|procCmdline|readCmdline|pidCmdline|pidArgv|procEnvOf|environHas|hubShapedIn|cmdlineHead)(?![\w(])/g;   // the readers of ONE process: who asks them, or takes one under a name of its own
+/** the text of one file → { read, fd, ask }: reads under the memory's lock, descriptor reads, calls of a one-process reader; { readNow, fdNow }: how many of the reads stand in a line that waits for them (…Sync) */
 const COUNTED = new Map(), SOME = new RegExp(`${SITE.source}|${ASK.source}`);   // a text is counted once; one that holds none of the words is not taken apart
 function countOf(text) {
   if (COUNTED.has(text)) return COUNTED.get(text);
-  const n = { read: 0, fd: 0, ask: 0 }; COUNTED.set(text, n);
+  const n = { read: 0, fd: 0, ask: 0, readNow: 0, fdNow: 0 }; COUNTED.set(text, n);
   if (!SOME.test(text)) return n;
   const code = stripComments(text);
-  for (const m of code.matchAll(SITE)) { if (ITSELF.test(code.slice(Math.max(0, m.index - 24), m.index))) continue; if ((m[1] || m[2]) === 'fd') n.fd++; else n.read++; }
+  for (const m of code.matchAll(SITE)) { if (ITSELF.test(code.slice(Math.max(0, m.index - 24), m.index))) continue; const kind = (m[1] || m[2]) === 'fd' ? 'fd' : 'read'; n[kind]++; if (/Sync\(/.test(code.slice(code.lastIndexOf('\n', m.index) + 1, (code.indexOf('\n', m.index) + 1 || code.length + 1) - 1))) n[`${kind}Now`]++; }
   for (const m of code.matchAll(ASK)) if (!/function $/.test(code.slice(Math.max(0, m.index - 9), m.index))) n.ask++;
   return n;
 }
@@ -68,11 +69,13 @@ const TABLE = [
   ['src/browser-facts.js', 'ask', 8, 'one', 'loop', "the holder a profile's lock file names, its parents, a daemon's own children, and what the look above found"],
   ['src/browser-serve.js', 'ask', 1, 'own', 'loop', 'the browser this keeper started: which idle bound it was given'],
   ['src/browser-stderr.js', 'fd', 1, 'own', 'loop', "one link: where the hub's own browser writes its errors"],
-  ['src/cli-identity.js', 'read', 3, 'one', 'loop', "the readers of ONE process (an argument of it, all of them, its memory's sum at a session's end), asked below"],
+  ['src/claude-lock-capture.js', 'ask', 1, 'one', 'loop', "the process one of Claude Code's own lock files names, where the file says no start of its own"],
+  ['src/cli-identity.js', 'read', 3, 'one', 'loop', "the readers of ONE process (an argument of it, all of them, its memory's sum), asked below"],
   ['src/cli-identity.js', 'read', 1, 'own', 'pool', "the memory's sum of a session's own processes"],
   ['src/cli-identity.js', 'read', 2, 'named', 'loop', 'cmdlinesOfNamed: the short name first, then the state; the command line of the processes of that name alone (row B-6bb9)'],
   ['src/cli-identity.js', 'read', 2, 'one', 'shell', 'the same rule as a shell says it'],
   ['src/cli-identity.js', 'ask', 2, 'one', 'loop', 'is this one process the program it is taken for'],
+  ['src/desktop-display.js', 'ask', 1, 'own', 'loop', "sessionSampleSync: what a session's own processes hold — nothing of the product asks it (the keeper asks sessionSample, by the file threads), the suites do of their own"],
   ['src/desktop-display.js', 'read', 1, 'one', 'loop', 'environHas: does ONE process carry this value — nothing of the product asks it any more (row B-6bb9), the suites do of their own'],
   ['src/desktop-display.js', 'fd', 2, 'own', 'loop', "does the desktop session's own server hold this socket"],
   ['src/device-mount.js', 'read', 2, 'named', 'pool', 'the state first (one in uninterruptible sleep is never read), by the file threads'],
@@ -88,7 +91,8 @@ const TABLE = [
   ['src/left-behind.js', 'read', 1, 'every', 'pool', "the state of every thread first, a few at a time: what a conversation left running"],
   ['src/mounts.js', 'read', 2, 'named', 'pool', "rclone's own name first, then its state; each read bounded"],
   ['src/mounts.js', 'fd', 1, 'named', 'pool', 'the same processes: where they write'],
-  ['src/opencode-serve.js', 'ask', 2, 'one', 'loop', 'the server its record names, and this very process (can this machine be read at all)'],
+  ['src/opencode-serve.js', 'ask', 3, 'one', 'loop', 'the server its record names, and this very process (can this machine be read at all): the reader under a name of its own, asked twice'],
+  ['src/opencode-serve.js', 'ask', 1, 'own', 'loop', "what the hub's own server holds, one process, once a minute"],
   ['src/plugins/frp.js', 'ask', 3, 'own', 'loop', "the relay's client its own file names"],
   ['src/plugins/proc.js', 'read', 2, 'one', 'loop', "the plugins' two readers of ONE process, asked by frp and tailscale"],
   ['src/plugins/tailscale.js', 'ask', 4, 'named', 'loop', "the daemon its own file names, and the few of that name"],
@@ -120,15 +124,16 @@ const WHOSE = ['own', 'one', 'named', 'every'], WHERE = ['loop', 'pool', 'child'
 const productFiles = () => { const out = ['server.js'], walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const p = `${d}/${e.name}`; if (e.isDirectory()) { if (p !== 'src/lib') walk(p); } else if (e.name.endsWith('.js')) out.push(p); } }; walk('src'); return out; };
 /** what the table and the code disagree on: [] = nothing */
 function judged(texts, table) {
-  const out = [], said = new Map(), here = new Set(texts.keys());
+  const out = [], said = new Map(), direct = new Map(), here = new Set(texts.keys());
   for (const [file, kind, n, whose, where, why, later] of table) {
     if (!WHOSE.includes(whose) || !WHERE.includes(where) || !why || !(n > 0)) out.push(`${file} ${kind}: a row nobody can read`);
     if (whose === 'every' && where === 'loop') out.push(`${file} ${kind}: every process of the machine, read on the hub's own loop`);
     if (later && !here.has(file)) continue;
     const k = `${file} ${kind}`; said.set(k, (said.get(k) || 0) + n);
+    if (where !== 'pool' && where !== 'shell') direct.set(k, (direct.get(k) || 0) + n);
   }
   const found = new Map();
-  for (const [file, text] of texts) { const c = countOf(text); for (const kind of ['read', 'fd', 'ask']) if (c[kind]) found.set(`${file} ${kind}`, c[kind]); }
+  for (const [file, text] of texts) { const c = countOf(text); for (const kind of ['read', 'fd', 'ask']) if (c[kind]) found.set(`${file} ${kind}`, c[kind]); for (const kind of ['read', 'fd']) { const k = `${file} ${kind}`, now = c[`${kind}Now`]; if (now > (direct.get(k) || 0)) out.push(`${k}: ${now} waited for where they stand (…Sync), and the table gives ${(said.get(k) || 0) - (direct.get(k) || 0)} to the file threads`); } }
   for (const [k, n] of found) if (said.get(k) !== n) out.push(`${k}: ${n} in the code, ${said.get(k) || 0} in the table`);
   for (const [k, n] of said) if (!found.has(k)) out.push(`${k}: 0 in the code, ${n} in the table`);
   return out;
@@ -138,7 +143,7 @@ function judged(texts, table) {
   const all = judged(texts, TABLE);
   ok(all.length === 0, `① every read of another process's command line, environment, maps or descriptors in the hub's own code stands in the table with its reason (${TABLE.length} rows over ${texts.size} files), and none reads every process on the loop`, all.slice(0, 12));
   const withOne = (file, more) => new Map([...texts, [file, (texts.get(file) || '') + more]]);
-  const line = "\nconst seen = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');\n";
+  const line = "\nconst seen = await fs.promises.readFile(`/proc/${pid}/cmdline`, 'utf8');\n";
   const news = judged(withOne('src/server/planted-reader.js', line), TABLE), more = judged(withOne('src/server/bridge-watch.js', line), TABLE), asks = judged(withOne('src/usage.js', '\nif (isCliProcess(pid, 0)) seen++;\n'), TABLE);
   ok(news.length === all.length + 1 && news.some((x) => x === 'src/server/planted-reader.js read: 1 in the code, 0 in the table'), 'RED — a file nobody named reads a command line: said by its name', news.slice(0, 4));
   ok(more.length === all.length + 1 && more.some((x) => x === 'src/server/bridge-watch.js read: 2 in the code, 1 in the table'), 'RED — a named file reads one more: said with both numbers', more.slice(0, 4));
@@ -146,6 +151,8 @@ function judged(texts, table) {
   const words = judged(withOne('src/server/planted-reader.js', "\n// reads /proc/<pid>/environ of nobody\nconst mine = fs.readFileSync('/proc/self/environ'), said = 'visible in /proc/<pid>/cmdline';\n"), TABLE);
   ok(words.length === all.length, '…and a comment, this very process and a sentence for a person are no such read', words.slice(0, 4));
   const loop = judged(texts, TABLE.map((r) => (r[0] === 'src/port-forward.js' ? [...r.slice(0, 4), 'loop', ...r.slice(5)] : r)));
+  const sync = judged(new Map([...texts, ['src/sysinfo.js', anchored(texts.get('src/sysinfo.js'), 'fh = await fs.promises.open(path.join(procDir,', 'fh = fs.openSync(path.join(procDir,', 'the head of a command line, waited for')]]), TABLE);
+  ok(sync.length === all.length + 1 && sync.some((x) => x.startsWith('src/sysinfo.js read: 1 waited for where they stand')), 'RED — a read the table gives to the file threads is waited for on the loop: the count is the same, and it is said', sync.slice(0, 4));
   ok(loop.length === all.length + 1 && loop.some((x) => /port-forward\.js fd: every process of the machine, read on the hub's own loop/.test(x)), 'RED — a row that says «every process, on the loop» is refused whatever its reason', loop.slice(0, 4));
   // the four places ask the new roads, and the walk for several marks is asked by its child alone
   const askers = [...texts].filter(([, t]) => /membersOf\(\{ marks\b/.test(stripComments(t))).map(([f]) => f);
@@ -236,7 +243,7 @@ const quietly = (f) => { const keep = [console.log, console.warn], said = []; co
   ok(doubt.length === 0 && doubt.unread.map((p) => p - P).sort().join() === '6,8', 'a dtach in uninterruptible sleep, and one inside its exec, are NOT READ, by their numbers: never «none of them is it»', { doubt: [...doubt], unread: doubt.unread });
   ok(start.r.buf === '/made/up/none/s9.buf' && start.said.some((s) => /could not be read \(pid /.test(s) && s.includes(String(P + 8))), '…and a start that takes the expected name beside one says so', start);
   setTimeout(() => row(root, 8, { comm: 'dtach', cmd: master(SOCK, BUF) }), 40);
-  const later = await CI.pidsMatchingCmdline(SOCK, { program: '/opt/bin/dtach', procRoot: root, waitMs: 1500 });
+  const later = await CI.pidsMatchingCmdline(SOCK, { program: '/opt/bin/dtach', procRoot: root, waitMs: 500 });
   ok(later.join() === String(P + 8) && later.unread.map((p) => p - P).join() === '6', '…and one that wakes within the wait is read then', { later: [...later], unread: later.unread });
   let thrown = ''; try { await CI.pidsMatchingCmdline(SOCK, { procRoot: root }); } catch (e) { thrown = e.message; }
   ok(/which program is asked for/.test(thrown), 'a scan that names no program is refused: there is no way back to reading them all', thrown);
@@ -267,12 +274,12 @@ const signals = (root) => { const sent = []; return { sent, kill: (pid, sig) => 
 const runsIn = (w) => fs.readdirSync(w.runRoot).filter((x) => x.startsWith(DOOR.RUN_DIR_PREFIX));
 const AGAIN = 31234;
 /** one vault run whose leftovers stand in a made-up folder: two that carry its mark, on both sides of a held one */
-async function vaultRun(doorMod, bound, o = {}) {
+async function vaultRun(doorMod, bound, { deadlineMs = BOUND, ...o } = {}) {
   const root = folder('run'), s = signals(root), pipe = heldRow(root, 2, 'environ'), w = { again: null, mark: '' };
   const g = await guardOf(pipe, bound);
   const spawnImpl = (c, a, opts) => { w.mark = opts.env[DOOR.MARK_ENV]; for (const n of [3, 1]) row(root, n, { env: ['PATH=/usr/bin', `${DOOR.MARK_ENV}=${w.mark}`] }); row(root, 4, { env: [`${DOOR.MARK_ENV}=${w.mark}x`] }); return spawn(c, a, opts); };
   const timers = { set: (fn, ms) => { if (ms === AGAIN) { w.again = fn; return { unref() { } }; } return setTimeout(fn, ms); }, clear: (h) => clearTimeout(h) };
-  const vw = await world({ doorMod, doorExtra: { procOpts: { procRoot: root, kill: s.kill, deadlineMs: BOUND }, lookAgainMs: AGAIN, timers, spawnImpl, ...o } });
+  const vw = await world({ doorMod, doorExtra: { procOpts: { procRoot: root, kill: s.kill, deadlineMs }, lookAgainMs: AGAIN, timers, spawnImpl, ...o } });
   openRow(vw);
   return { root, sent: s.sent, g, w, vw };
 }
@@ -321,7 +328,7 @@ lap('the marks');
 
 // ── the process's own exit: one look, waited for, ended at its bound ────────────────────────────────────────────────────────────────────────
 {
-  const x = await vaultRun(DOOR, HELD_LONG), pidFile = path.join(x.vw.work, 'pid.txt');
+  const x = await vaultRun(DOOR, HELD_LONG, { deadlineMs: 1500 }), pidFile = path.join(x.vw.work, 'pid.txt');
   runAnswered(x.vw, ENV('sleep', pidFile)).catch(() => { });
   await untilFact(() => x.w.mark && fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8') !== '', 'the run stands');
   x.vw.door.closeAll();

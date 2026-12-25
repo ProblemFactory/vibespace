@@ -670,7 +670,8 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    * ended by a PERSON (Stop, a relaunch, the app's own exit, or no app ever ran — 2026-09-25: an idle-out or any other
    * keeper-decided ending KEEPS it, `profileKept` + `profileKeptWhy` on the record); re-proven OURS by the
    * PURE verdict before any recursive delete; left in place — and said so on the record — when a process of the
-   * session survived its teardown (it could still be writing). Facts on the record: `profileRemovedAt` /
+   * session survived its teardown (it could still be writing), or when the last look for one was not whole (`doubts`,
+   * row B-6bb9: at a start that start's own look). Facts on the record: `profileRemovedAt` /
    * `profileKept` / `profileError`. Called from every terminal path (teardown of a terminal record, stop()'s
    * verdict, boot adoption for a SIGKILL between a verdict and its removal).
    */
@@ -679,7 +680,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (rec.profileCarriedTo) return null; // 2.369.176: the profile went WITH the relaunch's successor — nothing here to retire
     const rv = M.profileRetireVerdict(rec);
     if (!rv.remove) { if (!rec.profileKept) { rec.profileKept = true; rec.profileKeptWhy = rv.why; log.log?.(`[desktop] ${rec.id}: kept its profile at ${rec.profileDir} (${rv.why})`); } return 'kept'; }
-    if (!clean) { const d = doubts.get(rec.id); rec.profileError = `the profile at ${rec.profileDir} was left in place: ${d && !d.survived ? 'something of the session may still run (not every process could be looked through)' : 'a process of the session survived its teardown'}`; log.warn?.(`[desktop] ${rec.id}: ${rec.profileError}`); return 'left'; }
+    if (!clean || doubts.has(rec.id)) { rec.profileError = `the profile at ${rec.profileDir} was left in place: ${clean ? 'something of the session may still run (not every process could be looked through)' : 'a process of the session survived its teardown'}`; log.warn?.(`[desktop] ${rec.id}: ${rec.profileError}`); return 'left'; }
     const pv = M.profileDirVerdict(rec.profileDir, { home: homeOf(), ownedRoot: logRoot });
     if (!pv.ok) { rec.profileError = `not removed: ${pv.error}`; log.warn?.(`[desktop] ${rec.id}: profile ${rec.profileError}`); return 'refused'; }
     try {
@@ -1133,7 +1134,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       // verify r1: a FORCED relaunch (the person confirmed losing the edits) stops with that force — a stop that asked
       // again would answer `app-asked` AFTER the successor was minted, and the window would follow it off the old app
       try { old = await stop(id, { why: 'relaunch', held, force: rv.force }); } finally { startDeferred(nextId); if (typeof armSeat === 'function') armSeat(); }
-      log.log?.(`[desktop] ${id} relaunched as ${nextId} at ${next.scale}× (${next.scaleOrigin}) with its profile carried`);
+      log.log?.(`[desktop] ${id} relaunched as ${nextId} at ${next.scale}× (${next.scaleOrigin})${rec.profileCarriedTo === nextId ? ' with its profile carried' : ', its profile not carried'}`);
       return { app: get(nextId) || next, replaced: old };
     }
     const next = await launch({ ...M.relaunchBodyOf(rec), dpr: rv.dpr, uiScale: rv.uiScale }, lopts);
@@ -1233,7 +1234,8 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   }
   /** of a census's pids, the ones that are STILL the processes it read (their start read again right before the signal — row B-6bb9: the census is an answer now, not the read itself) */
   const stillThose = (census, pids) => pids.filter((p) => display.sameProcess(p, census.starts.get(p)));
-  /** row B-6bb9: what a session's teardown could not look through, id → { words, survived } — its end went on; its record and its profile's verdict say so */
+  /** row B-6bb9: what the LAST look for a session's leftovers could not read, id → words. A DOUBT, NEVER «NOT CLEAN»: clean = every process this session is known to have had is proven gone, and
+   *  one stranger's process that cannot be read changes nothing of that (the profile moves to a relaunch, the document's lock goes); it is said on the record, and it holds the profile's REMOVAL back */
   const doubts = new Map();
   /** Wait (bounded) for `id`'s bring-up to finish — a stop must not race the
    *  recipe that is still minting parts (rule 7). `p0` is the promise the
@@ -1616,7 +1618,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    *  boot adoption), so `exited`/`failed` mean "nothing of this session's
    *  runs" on every one of them once it returns — an app's own exit commits
    *  its verdict BEFORE this pass (lane exit-close-cadence), the teardown's
-   *  commit follows. Returns true when nothing survived. */
+   *  commit follows. Returns true when nothing it knows of survived; what its last look could not read is `doubts`'. */
   async function teardown(rec, handles) {
     const own = M.capsOf(rec, backends).ownsDisplay;
     let clean = true;
@@ -1635,7 +1637,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       log.warn?.(`[desktop] ${rec.id}: ${escaped.length} process(es) still carry its marker after the session teardown (in no recorded leader's session: a member that setsid()'d, or a part that arrived after the sweep): ${escaped.join(', ')} — reaping`);
       if (!(await signalVerified(rec, 'session marker leftover', escaped, null))) clean = false;
     }
-    if (unread) { doubts.set(rec.id, { words: unread, survived: !clean }); clean = false; log.warn?.(`[desktop] ${rec.id}: its end goes on, but something of it may still run: ${unread}`); } else doubts.delete(rec.id);   // row B-6bb9
+    if (unread) { doubts.set(rec.id, unread); log.warn?.(`[desktop] ${rec.id}: its end goes on, but something of it may still run: ${unread}`); } else doubts.delete(rec.id);   // row B-6bb9
     if (own && xGone) displayFilesAfter(rec); // r7311: NOT awaited — a person's Stop answers exactly as before
     if (rec.portal === 'on') { try { await display.unmountUnder(path.join(logRoot, rec.id, 'portal')); } catch (e) { log.warn?.(`[desktop] ${rec.id}: portal unmount failed: ${e.message}`); } } // the document portal's FUSE outlives a killed portal
     // lane display-secret-fd: the key is handed over ONCE — the service unlinks it as it starts. An app that never asked
@@ -1746,29 +1748,30 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       if (why === 'idle') rec.lastError = `stopped after ${Math.round(rec.idleTimeoutMs / 60000)} min without input (idle timeout)`;
       else if (why === 'relaunch') rec.lastError = `relaunched as ${rec.replacedBy || 'a new session'} at another scale`;
       else if (why !== 'user') rec.lastError = AGENT_BROWSER_ENDING_WORDS[why] || why; // r3 (#12): the agent rung's endings in words
-      if (!clean) { const d = doubts.get(id); rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}${d && !d.survived ? `something of it may still run: ${d.words}` : `a process survived SIGKILL — check ${LOG_DIR}/${id}/app.log`}`; }
+      const left = [!clean && `a process survived SIGKILL — check ${LOG_DIR}/${id}/app.log`, doubts.has(id) && `something of it may still run: ${doubts.get(id)}`].filter(Boolean).join('; ');
+      if (left) rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}${left}`;
       // 2.369.176: a browser relaunch CARRIES the profile — every part is verified gone (the browser's lock is released),
-      // so the dir is moved onto the successor's own path (its empty scaffold removed first); a failed move is said by
-      // name on both records and the successor starts from an empty profile rather than never
+      // so the dir is moved onto the successor's own path (its empty scaffold removed first); a profile that was not
+      // moved (a part survived, the move failed) is said by name on both records, it STAYS (M.profileRetireVerdict: the
+      // one copy of its sign-ins), and the successor starts from an empty one rather than never
       const carryProfileTo = why === 'relaunch' && typeof rec.profileCarryTo === 'string' ? rec.profileCarryTo : null;
-      if (carryProfileTo && rec.profileDir && clean) {
+      if (carryProfileTo && rec.profileDir) {
         const target = profileDirOf(carryProfileTo);
-        try {
+        let not = clean ? '' : 'a process of the session survived its teardown';
+        if (!not) try {
           try { await fs.promises.rmdir(target); } catch { /* absent or not empty — the rename below decides */ }
           await fs.promises.rename(rec.profileDir, target);
           rec.profileCarriedTo = carryProfileTo; delete rec.profileCarryTo;
           log.log?.(`[desktop] ${id}: its profile moved to ${target} for the relaunch ${carryProfileTo}`);
-        } catch (e) {
-          rec.profileError = `the profile at ${rec.profileDir} could not be moved to the relaunch (${e.message}) — it starts from an empty one`;
-          const succ = store.apps[carryProfileTo]; if (succ) succ.lastError = `started from an empty profile: ${e.message}`;
+        } catch (e) { not = e.message; }
+        if (not) {
+          rec.profileError = `the profile at ${rec.profileDir} could not be moved to the relaunch (${not}) — it starts from an empty one`;
+          const succ = store.apps[carryProfileTo]; if (succ) succ.lastError = `started from an empty profile: ${not}`;
           log.warn?.(`[desktop] ${id}: ${rec.profileError}`);
         }
-      } else if (carryProfileTo && rec.profileDir) {
-        rec.profileError = `the profile at ${rec.profileDir} was not moved to the relaunch: a process of the session survived its teardown`;
-        log.warn?.(`[desktop] ${id}: ${rec.profileError}`);
       }
       if (rec.profileDir) await retireProfile(rec, { clean, why: `stopped (${why})` }); // B-bfe6: every part is verified gone — the profile goes with the session IF a person ended it (M.profileRetireVerdict: an idle-out keeps it)
-      log.log?.(`[desktop] ${id} stopped (${why})${clean ? '' : ' — NOT clean'}`);
+      log.log?.(`[desktop] ${id} stopped (${why})${clean ? '' : ' — NOT clean'}${doubts.has(id) ? ' — not every process could be read' : ''}`);
       commit(byPerson(why));   // a stop a person asked (an idle stop, a keeper's own: housekeeping, paced)
       return view(rec);
     } finally { stopping.delete(id); }
@@ -1998,13 +2001,15 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    * what those processes INHERITED, so a recycled pid is never signalled and
    * an id outside this store is never asked (two instances under one uid mint
    * disjoint ids). Runs BEFORE pruneHistory: a record is forgotten only after
-   * its leftovers are gone (or the failure is on it, named).
+   * its leftovers are gone (or the failure is on it, named). → the ids of which something survived; what the census
+   * could not read is every ended record's doubt (row B-6bb9): no profile is removed on a look that was not whole.
    */
   async function reapTerminalLeftovers() {
+    const survived = new Set(), doubt = (words) => { for (const r of Object.values(store.apps)) if (!M.isLiveState(r.state)) { if (words) doubts.set(r.id, words); else doubts.delete(r.id); } };
     let census;
-    try { census = await evidenceCensus(Object.values(store.apps)); } catch (e) { log.warn?.(`[desktop] marker census failed at boot: ${e.message}`); return 0; }
+    try { census = await evidenceCensus(Object.values(store.apps)); } catch (e) { log.warn?.(`[desktop] marker census failed at boot: ${e.message}`); doubt('the look failed'); return survived; }
+    doubt(census.unread);
     if (census.unread) log.warn?.(`[desktop] at boot: something an ended app left may still run: ${census.unread}`);
-    let reaped = 0;
     for (const [id, found] of census) {
       const rec = store.apps[id];
       if (!rec || M.isLiveState(rec.state)) continue;
@@ -2012,8 +2017,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       if (!pids.length) continue;
       log.warn?.(`[desktop] ${id} (${rec.state}) still has ${pids.length} process(es) carrying its marker or its per-app XAUTHORITY at boot: ${pids.join(', ')} — reaping`);
       const clean = await signalVerified(rec, 'boot leftover', pids, null);
-      if (!clean) rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}a leftover process survived SIGKILL at boot — check ${LOG_DIR}/${id}/app.log`;
-      reaped += pids.length;
+      if (!clean) { survived.add(id); rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}a leftover process survived SIGKILL at boot — check ${LOG_DIR}/${id}/app.log`; }
     }
     // THE MARKER IS NOT THE ONLY IDENTITY A RECORD HOLDS (P8-2): xpra rewrites its
     // own environ (setproctitle — /proc/<pid>/environ reads as 2 KB of nothing,
@@ -2026,11 +2030,10 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       for (const part of PARTS) {
         if (!rec.pids[part] || !partIsOurs(rec, part, null)) continue;
         log.warn?.(`[desktop] ${rec.id} (${rec.state}) still has its recorded ${part} (pid ${rec.pids[part]}, same starttime) at boot — reaping its session`);
-        if (!(await killSessionVerified(rec, part, null))) rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}a leftover ${part} survived SIGKILL at boot — check ${LOG_DIR}/${rec.id}/app.log`;
-        reaped++;
+        if (!(await killSessionVerified(rec, part, null))) { survived.add(rec.id); rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}a leftover ${part} survived SIGKILL at boot — check ${LOG_DIR}/${rec.id}/app.log`; }
       }
     }
-    return reaped;
+    return survived;
   }
   async function adoptAll() {
     // THE ADOPTION JUDGES ONLY WHAT THE PREVIOUS LIFE LEFT (主开发 2026-11-20 04:33Z): its list is taken HERE, before its first await —
@@ -2079,9 +2082,9 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         await teardown(rec, null);
       }
     }
-    await reapTerminalLeftovers();
+    const survived = await reapTerminalLeftovers();
     // B-bfe6: a browser profile whose removal a SIGKILL of this server interrupted (the verdict was written, the rm was not)
-    for (const rec of Object.values(store.apps)) if (rec.profileDir && !rec.profileRemovedAt && !rec.profileKept && !rec.keepProfile && !M.isLiveState(rec.state)) await retireProfile(rec, { why: 'boot' }); // the same person-only verdict decides
+    for (const rec of Object.values(store.apps)) if (rec.profileDir && !rec.profileRemovedAt && !rec.profileKept && !rec.keepProfile && !M.isLiveState(rec.state)) await retireProfile(rec, { clean: !survived.has(rec.id), why: 'boot' }); // the same person-only verdict decides
     pruneHistory();
     commit();
   }

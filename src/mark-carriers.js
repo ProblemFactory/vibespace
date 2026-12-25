@@ -9,16 +9,19 @@
  * (childMain, over src/proc-identity.js membersOf: a process in uninterruptible sleep is never read, what is read unread for a moment is
  * read once more), and the child is ENDED at a bound. Each row is handed over AS IT IS FOUND, so a walk ended at its bound keeps what it
  * had; and each process is named before it is read, so the ONE that held the walk is known: the rest is walked once more without it
- * (≤ 2 walks an ask; what was unread for a moment is walked for once more the same way, AGAIN_MS later). Numbers come back — a pid, its start, which of the marks — never an environment.
+ * (≤ 2 walks an ask; what was unread for a moment is walked for once more the same way, AGAIN_MS later). The one that held a walk is remembered for
+ * HELD_MS by its pid AND its start: the asks of those minutes leave it out and SAY so, else a process held for long costs each of them two children
+ * and the bound. Numbers come back — a pid, its start, which of the marks — never an environment.
  *
- * carriersOf(marks, { since, procRoot, deadlineMs }) → Promise<{ rows: [{ pid, starttime, at: [places in marks] }], unread, refused }>
- *   `since`: the start (field 22) of the oldest process that can carry one, 0 = not known. `unread`: '' or words — what could not be read
+ * carriersOf(marks, { since, procRoot, deadlineMs, anew }) → Promise<{ rows: [{ pid, starttime, at: [places in marks] }], unread, refused }>
+ *   `since`: the start (field 22) of the oldest process that can carry one, 0 = not known. `anew`: what is remembered is read again too (a last look). `unread`: '' or words — what could not be read
  *   just now, or a walk ended at its bound: SOMETHING MAY STILL RUN, and a caller that must know looks again. `refused`: how many
  *   processes of this user refuse to be read by anybody (not dumpable: a key holder, a browser's sandbox) — a later look reads them no
  *   better. Another user's process is no doubt (nothing of ours is handed on to it), nor is one the kernel is ending. Never this process.
  *   On a machine with no process folder: nothing found, nothing in doubt, as every such look answers there.
  * carriersAtExit: the same from an exit handler, where nothing asynchronous comes back — the child waited for, its bound EXIT_MS.
- * THE HUB hands its starter (useStarter: never a fork of the big process); THE AGENT, one file, runs itself with CHILD_FLAG (useStarter
+ * THE HUB hands its starter (useStarter: never a fork of the big process; on that starter's own fallback road a look ended at its bound comes back with
+ * no rows: nothing found, and the doubt said); THE AGENT, one file, runs itself with CHILD_FLAG (useStarter
  * again); any other process starts mark-carriers-child.js.
  */
 const fs = require('fs');
@@ -30,6 +33,7 @@ const CHILD_FLAG = '--mark-carriers-child';
 const DEADLINE_MS = 3000;    // the child's start (~50 ms) + its walk, with room for a loaded machine
 const EXIT_MS = 2000;        // the one an ending process waits for
 const WALK_MS = 2000, WALK_ROWS = 65536;   // what the walk may read in its child: nobody waits on that process, its bound is the deadline
+const HELD_MS = 5 * 60 * 1000;
 const AGAIN_MS = 250;        // a process unread for a moment (a disk's sleep, an exec) is walked for once more, this much later
 const ROWS_MAX = 4096;
 
@@ -48,7 +52,8 @@ function childMain(ask, write = (s) => fs.writeSync(1, s)) {
 function answerOf({ stdout, timedOut, unknown }, marks, boundMs) {
   const rows = [], n = (v) => (Number(v) > 0 ? Math.floor(Number(v)) : 0);
   let scan = null, last = 0;
-  for (const line of String(stdout || '').split('\n')) {
+  const text = String(stdout || '');   // a line cut before its end names nobody: half a number is another process's
+  for (const line of text.slice(0, text.lastIndexOf('\n') + 1).split('\n')) {
     let x = null; try { x = JSON.parse(line); } catch { continue; }
     if (Number.isInteger(x)) { last = x; continue; }
     if (Array.isArray(x)) { const [pid, starttime, at] = x; if (rows.length < ROWS_MAX && Number.isInteger(pid) && pid > 1 && pid !== process.pid && Number.isFinite(starttime) && Array.isArray(at)) rows.push({ pid, starttime, at: at.filter((i) => Number.isInteger(i) && i >= 0 && i < marks.length) }); }
@@ -65,9 +70,27 @@ const folder = (procRoot) => { try { return fs.statSync(procRoot || '/proc').isD
 const argvOf = (marks, { since = 0, procRoot = null }, skip) => ['--max-old-space-size=64', ...(childArgs || [path.join(__dirname, 'mark-carriers-child.js')]), JSON.stringify({ marks, since: Number(since) || 0, ...(procRoot ? { procRoot } : {}), ...(skip.length ? { skip } : {}) })];
 const envNow = () => ({ PATH: process.env.PATH || '/usr/bin:/bin' });
 
+/** the agent's road (no starter): its own child, ANSWERED AT THE BOUND whether or not that child is gone — a reader that stands on the lock ends when the kernel lets it, and a stop
+ *  there must end. What it wrote till then is handed on (one turn is left for the pipe: a timer due in the same turn is told first) */
 const plainRun = (cmd, args, { timeoutMs, maxBuffer, env }) => new Promise((resolve) => {
-  execFile(cmd, args, { timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer, env, windowsHide: true }, (e, stdout) => resolve({ stdout, timedOut: !!(e && e.killed), unknown: !!e && !e.killed && typeof e.code === 'string' }));
+  let got = '', bound = null;
+  const child = execFile(cmd, args, { maxBuffer, env, windowsHide: true }, (e, stdout) => { clearTimeout(bound); resolve({ stdout, timedOut: false, unknown: !!e && typeof e.code === 'string' }); });
+  child.stdout?.on('data', (d) => { got += d; });
+  bound = setTimeout(() => setImmediate(() => { child.kill('SIGKILL'); child.stdout?.destroy(); child.unref(); resolve({ stdout: got, timedOut: true }); }), timeoutMs);
 });
+/** what held a walk (a number of a process folder → its start and until when it is remembered): the ones that are still that process and could carry a mark asked for (no older than `since`) */
+const heldBefore = new Map();
+const startOf = (pid, procRoot) => PI.starttimeOf(pid, procRoot ? { procRoot } : undefined);
+const keepHeld = (pid, procRoot) => { const start = startOf(pid, procRoot); if (pid && start != null) heldBefore.set(`${procRoot || ''}|${pid}`, { pid, procRoot, start, until: Date.now() + HELD_MS }); };
+function heldNow({ since = 0, procRoot, anew }) {
+  const out = [];
+  for (const [k, h] of heldBefore) {
+    if (Date.now() > h.until || startOf(h.pid, h.procRoot) !== h.start) { heldBefore.delete(k); continue; }
+    if ((h.procRoot || '') !== (procRoot || '') || h.start < since) continue;
+    if (anew) heldBefore.delete(k); else out.push(h.pid);   // read again now: remembered again if it holds again
+  }
+  return out;
+}
 /** the answer of both walks, the lowest number first: what either found; the one that held the first is said, whatever the second read */
 const inOrder = (w) => ({ ...w, rows: [...w.rows].sort((x, y) => x.pid - y.pid) });
 function joined(a, b) {
@@ -83,11 +106,11 @@ async function carriersOf(marks, o = {}) {
     try { r = await run(process.execPath, argvOf(list, o, skip), { timeoutMs: bound, capture: true, handCut: true, maxBuffer: 1 << 20, wholeEnv: true, env: envNow() }); } catch { r = null; }
     return answerOf(r || { unknown: true }, list, bound);
   };
-  const a = await walk([]);
-  if (a.held) return joined(a, await walk([a.held]));
-  if (!a.moment) return inOrder(a);
-  await new Promise((r) => setTimeout(r, AGAIN_MS));
-  return joined(a, await walk([]));
+  const known = heldNow(o), a = await walk(known);
+  let w = inOrder(a);
+  if (a.held) { const b = await walk([...known, a.held]); for (const x of [a, b]) keepHeld(x.held, o.procRoot); w = joined(a, b); }
+  else if (a.moment) { await new Promise((r) => setTimeout(r, AGAIN_MS)); w = joined(a, await walk(known)); }
+  return known.length ? { ...w, unread: [`${known.length} process${known.length === 1 ? '' : 'es'} held an earlier reader until its bound (pid ${known.join(', ')}), not read again yet`, w.unread].filter(Boolean).join('; ') } : w;
 }
 function carriersAtExit(marks, o = {}) {
   const list = [...(marks || [])].map(String), bound = o.deadlineMs || EXIT_MS;

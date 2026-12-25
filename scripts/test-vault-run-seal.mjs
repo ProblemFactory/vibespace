@@ -35,14 +35,13 @@ import { pathToFileURL } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST after node's own (§113)
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
-import { require, REPO, R, pass, fail, ok, editAnchor, sleep, DOOR, VR, ROOT, SUITE_HOME, SUITE_ENV, M, PW, VALUE, SHORT, BIN, PRINTER, CURL, WCURL, NODE, GHBIN, WSEAL, NOTYET, EventEmitter, leaks, CALLER, world, cardsOf, waitCardOrEnd, waitCard, runAnswered, openRow, ENV, auditOf, runLines, runDirs, alive, SRCD, doorCopy } from './vault-run-world.mjs';   // THE ONE WORLD of the three suites (B-54a9, 主开发 r4355)
+import { require, REPO, R, pass, fail, ok, editAnchor, sleep, DOOR, VR, ROOT, SUITE_HOME, SUITE_ENV, M, PW, VALUE, SHORT, BIN, PRINTER, CURL, WCURL, NODE, GHBIN, WSEAL, NOTYET, EventEmitter, leaks, CALLER, world, MACHINE, cardsOf, waitCardOrEnd, waitCard, runAnswered, openRow, ENV, auditOf, runLines, runDirs, alive, SRCD, doorCopy } from './vault-run-world.mjs';   // THE ONE WORLD of the three suites (B-54a9, 主开发 r4355)
 /** ROW B-6bb9: the sweep looks for what a dead hub's runs left in a process of its own, so it is waited for → how many folders it judged at its first look. A folder whose processes could not all be read keeps its mark for
- *  the next look: on a full machine one that sleeps on a disk is met now and then, so it is looked for again here, as the next start does. `NOBODY`: a machine where nobody runs, for a leg that is about folders alone */
+ *  the next look: on a full machine one that sleeps on a disk is met now and then, so it is looked for again here, as the next start does. The legs about what a run leaves behind stand over the machine's own process folder (MACHINE), every other world over an empty one */
 const swept = async (door) => { const first = await door.sweep(); for (let i = 0, r = first; r.unread && i < 8; i++) { await sleep(250); r = await door.sweep(); } return first.n; };
-const NOBODY = { procOpts: { procRoot: scratchDir('vault-seal-nobody') } };
 console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program on the card (the security review)');
 {
-  const w = await world({ killGraceMs: 300 });
+  const w = await world({ killGraceMs: 300, doorExtra: MACHINE });
   openRow(w);
   const bgPid = path.join(w.work, 'bg.txt'), strayPid = path.join(w.work, 'stray.txt');
   const bg = await runAnswered(w, ENV('bg', bgPid));
@@ -52,7 +51,7 @@ console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program o
   const strayLine = runLines(w).filter((x) => x.outcome === 'ran').pop();
   ok(bg.r.ok && st.r.ok && !alive(pb) && !alive(ps) && strayLine.strays >= 1, 'a child left behind in the run\'s group, and one in its OWN session deaf to SIGTERM (it carried the run\'s mark), are both GONE when the run ends — the audit counts the stray', { bg: alive(pb), stray: alive(ps), strays: strayLine.strays });
   // on a lock: the setsid'd stray of a run still running
-  const lw = await world({ killGraceMs: 300 });
+  const lw = await world({ killGraceMs: 300, doorExtra: MACHINE });
   openRow(lw);
   const p2 = path.join(lw.work, 'stray2.txt'), hold = path.join(lw.work, 'hold.txt');
   const run = runAnswered(lw, ['--env', 'T=vault://mounts/m1/secretKey', '--', NODE, '-e', `const k=require('child_process').spawn(process.execPath,['-e','process.on("SIGTERM",()=>{});setInterval(()=>{},1000)'],{detached:true,stdio:'ignore'});require('fs').writeFileSync(${JSON.stringify(p2)},String(k.pid));k.unref();require('fs').writeFileSync(${JSON.stringify(hold)},'1');setInterval(()=>{},1000)`]);
@@ -60,15 +59,15 @@ console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program o
   const sp = Number(fs.readFileSync(p2, 'utf8'));
   ok(alive(sp) && runDirs(lw).length === 1, 'a run whose child left a stray in its own session runs');
   lw.vault.lock('door');
-  const dirsAtLock = runDirs(lw).length;
+  const atLock = runDirs(lw).flatMap((d) => fs.readdirSync(path.join(lw.runRoot, path.basename(d)))).join();   // row B-6bb9: the door's own mark alone, until what the run left was looked for
   const lr = (await run).r;
   // the stray is SIGKILLed before the answer; its REAPING is its new parent's (the user's systemd) a moment later — measured:
   // state R, parent systemd, gone ≤ 10 ms; checked at once it read alive 2 runs in 5 on the base. A bounded wait (as the leg
   // above sleeps 30 ms): a stray never killed (deaf to SIGTERM, an endless timer) is still alive after it ⇒ still RED
   for (let i = 0; i < 200 && alive(sp); i++) await sleep(10);
-  ok(lr.code === 'vault_locked' && !alive(sp) && dirsAtLock === 0, 'a LOCK: the run\'s files are shredded AT ONCE, its child and the stray in its own session (deaf to SIGTERM) are gone, the answer vault_locked', { code: lr.code, stray: alive(sp), dirsAtLock });
+  ok(lr.code === 'vault_locked' && !alive(sp) && atLock === DOOR.OWNER_FILE, 'a LOCK: the run\'s files are shredded AT ONCE (only the door\'s own mark stays till its end), its child and the stray in its own session (deaf to SIGTERM) are gone, the answer vault_locked', { code: lr.code, stray: alive(sp), atLock });
   // a grandchild holding the pipes mid-value: cut after 2 s — half a value never flushed
-  const hw = await world();
+  const hw = await world({ doorExtra: MACHINE });
   openRow(hw);
   const ph = await runAnswered(hw, ENV('pipehold'));
   ok(ph.r.ok && hw.timerLog.includes(300) && !(ph.r.stdout || '').includes(VALUE.slice(0, 10)) && !leaks(ph.r.stdout, VALUE).length, 'a grandchild in its own session holds the pipes and prints HALF the value: the pipes are cut a grace after the child\'s exit (2 s; 300 ms here) and the held half is DROPPED, never flushed', JSON.stringify(ph.r.stdout));
@@ -80,13 +79,13 @@ console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program o
   {
     const SRCq = fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8');
     const quiet = M.load('src/server/vault-run-door.js', anchored(SRCq, 'const pipesCut = !!rec.piped, cutAt = truncated || pipesCut ? { out: gotBy.out, err: gotBy.err } : null;', 'const pipesCut = false, cutAt = null;', 'B-c2e9 the release: the grace\'s cut said nowhere'), 'c2e9-quiet');
-    const qw = await world({ doorMod: quiet });
+    const qw = await world({ doorMod: quiet, doorExtra: MACHINE });
     openRow(qw);
     const qh = await runAnswered(qw, ENV('pipehold'));
     ok(qh.r.ok && qh.r.pipesCut === undefined && qh.r.cutAt === undefined && qh.r.truncated === false, 'RED CONTROL (the release: the grace\'s cut said nowhere): the same run answers truncated false and no word — the leg above is red on it', JSON.stringify({ pipesCut: qh.r.pipesCut, truncated: qh.r.truncated, exit: qh.r.exit }));
   }
   // THE BOOT SWEEP: a GONE hub's folder (its marked stray ended, its files shredded); a LIVE hub's folder kept
-  const sw = await world();
+  const sw = await world({ doorExtra: MACHINE });
   const deadHub = require('child_process').spawnSync(NODE, ['-e', 'console.log(JSON.stringify(require(' + JSON.stringify(path.join(REPO, 'src/proc-identity.js')) + ').identityOf(process.pid)))'], { encoding: 'utf8' });
   const deadId = JSON.parse(deadHub.stdout);
   const liveKid = require('child_process').spawn(NODE, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore' });
@@ -103,7 +102,7 @@ console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program o
   // (a second name of each, made before the sweep, reads the difference); RED: a copy without the bound overwrites the big file too
   {
     const boundOf = async (doorMod, tag) => {
-      const bw = await world({ doorMod, doorExtra: NOBODY });
+      const bw = await world({ doorMod });
       const d = path.join(bw.runRoot, DOOR.RUN_DIR_PREFIX + tag); fs.mkdirSync(d, { mode: 0o700 });
       fs.writeFileSync(path.join(d, DOOR.OWNER_FILE), JSON.stringify(deadId));
       fs.writeFileSync(path.join(d, 'f0'), VALUE, { mode: 0o600 });
@@ -138,7 +137,7 @@ console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program o
     const NEWB = "      if (!owner || typeof owner !== 'object' || !Number.isInteger(Number(owner.pid))) continue;\n      // this hub's own run is its pid AND its start: a container restarted under the same small pid is NOT this hub, so its dead\n      // folder is judged, never kept forever by the pid alone — and ANOTHER hub that lives (or one that cannot be proven gone)\n      // keeps its runs (the review)\n      if (PI.aliveIdentity(owner) !== false) continue;\n";
     const OLDB = "      if (owner && Number(owner.pid) === process.pid) continue;   // this hub's own run\n      if (owner && PI.aliveIdentity(owner) !== false) continue;\n      if (!owner) { dead.push({ e, p, since: 0, here: false }); continue; }\n";   // B-6bb9: what is dead is listed first, the release took it here
     const oldSweep = M.load('src/server/vault-run-door.js', anchored(SRCs, NEWB, OLDB, 'test-vault-run ⑥b r1152 sweep-unmarked (the release\'s two lines)'), 'r1152-sweep-unmarked');
-    const ow = await world({ doorMod: oldSweep, doorExtra: NOBODY });
+    const ow = await world({ doorMod: oldSweep });
     const um = path.join(ow.runRoot, DOOR.RUN_DIR_PREFIX + 'nomark02'); fs.mkdirSync(um, { mode: 0o700 }); fs.writeFileSync(path.join(um, 'f0'), 'not the door\'s');
     const before = fs.existsSync(path.join(um, 'f0'));
     const nr = await swept(ow.door);
@@ -148,17 +147,17 @@ console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program o
     const me = R('src/proc-identity.js').identityOf(process.pid);
     const recycledOf = (w) => { const d = path.join(w.runRoot, DOOR.RUN_DIR_PREFIX + 'recycled01'); fs.mkdirSync(d, { mode: 0o700 }); fs.writeFileSync(path.join(d, DOOR.OWNER_FILE), JSON.stringify({ ...me, starttime: (Number(me && me.starttime) || 1) + 987654 })); fs.writeFileSync(path.join(d, 'f0'), VALUE, { mode: 0o600 }); return d; };
     const mineOf = (w) => { const d = path.join(w.runRoot, DOOR.RUN_DIR_PREFIX + 'mine01'); fs.mkdirSync(d, { mode: 0o700 }); fs.writeFileSync(path.join(d, DOOR.OWNER_FILE), JSON.stringify(me)); return d; };
-    const rw = await world({ doorExtra: NOBODY }), rec = recycledOf(rw), mine = mineOf(rw);
+    const rw = await world(), rec = recycledOf(rw), mine = mineOf(rw);
     const n3 = await swept(rw.door);
     ok(!!me && me.starttime != null && n3 === 1 && !fs.existsSync(rec) && fs.existsSync(mine), 'r1152: this hub\'s own run is its pid AND its start — a folder marked with this pid but another start (a recycled pid) is shredded as the dead thing it is; this hub\'s real own folder is kept', { start: me && me.starttime, n3, recycled: fs.existsSync(rec), mine: fs.existsSync(mine) });
     const pidOnly = M.load('src/server/vault-run-door.js', anchored(SRCs, "      if (PI.aliveIdentity(owner) !== false) continue;\n", "      if (Number(owner.pid) === process.pid) continue;\n      if (PI.aliveIdentity(owner) !== false) continue;\n", 'test-vault-run ⑥b r1152 own-by-pid-only'), 'r1152-own-by-pid-only');
-    const pw = await world({ doorMod: pidOnly, doorExtra: NOBODY }), rec2 = recycledOf(pw);
+    const pw = await world({ doorMod: pidOnly }), rec2 = recycledOf(pw);
     const np = await swept(pw.door);
     ok(fs.existsSync(path.join(rec2, DOOR.OWNER_FILE)) && np === 0 && fs.existsSync(rec2), 'RED — a sweep that keeps «this hub\'s own run» by the pid alone (its plant proves itself: the recycled folder carries its mark): the dead folder is KEPT forever — the leg above goes red there', { np, kept: fs.existsSync(rec2) });
     // THE MARK GOES LAST: shredding a dead folder unlinks every other file first and the mark last (a hub ended mid-shred leaves a
     // marked folder the next sweep finishes; a mark shredded first would leave its values unmarked forever)
     const unlinkOrder = async (doorMod) => {
-      const w = await world({ doorMod, doorExtra: NOBODY });
+      const w = await world({ doorMod });
       const d = path.join(w.runRoot, DOOR.RUN_DIR_PREFIX + 'gone03'); fs.mkdirSync(d, { mode: 0o700 });
       fs.writeFileSync(path.join(d, DOOR.OWNER_FILE), JSON.stringify(deadId)); fs.writeFileSync(path.join(d, 'f0'), VALUE, { mode: 0o600 }); fs.writeFileSync(path.join(d, 'f1'), VALUE, { mode: 0o600 });
       const order = [], un0 = fs.unlinkSync;
@@ -177,7 +176,7 @@ console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program o
     // something in it would be kept for ever by the law). r1275 (2): a sub-folder the program made is shredded ONE level down — a value
     // copied into it is overwritten and gone, and the folder with it
     const leftOf = async (doorMod) => {
-      const w = await world({ doorMod, doorExtra: NOBODY });
+      const w = await world({ doorMod });
       const d = path.join(w.runRoot, DOOR.RUN_DIR_PREFIX + 'gone04'); fs.mkdirSync(d, { mode: 0o700 });
       fs.writeFileSync(path.join(d, DOOR.OWNER_FILE), JSON.stringify(deadId)); for (const f of ['f0', 'f1']) fs.writeFileSync(path.join(d, f), VALUE, { mode: 0o600 });
       const sd = path.join(w.runRoot, DOOR.RUN_DIR_PREFIX + 'gone05'); fs.mkdirSync(path.join(sd, 'made-by-the-program', 'deeper'), { recursive: true, mode: 0o700 });

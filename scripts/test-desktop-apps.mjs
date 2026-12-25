@@ -265,6 +265,8 @@ console.log('§6 verdicts');
   const rows = [
     [{ state: 'exited', stoppedBy: 'user' }, true],
     [{ state: 'exited', stoppedBy: 'relaunch' }, true],
+    [{ state: 'exited', stoppedBy: 'relaunch', profileCarryTo: 'da-2' }, false],   // B-6bb9: meant for the relaunch and not moved there — the one copy
+    [{ state: 'exited', stoppedBy: 'user', profileCarryTo: 'da-2' }, true],        // …a person's Stop is a Stop
     [{ state: 'exited', lastError: 'application exited (code 0)' }, true],       // the app's own exit (its user closed it)
     [{ state: 'exited', stoppedBy: 'idle', lastError: 'stopped after 30 min without input (idle timeout)' }, false], // F: an idle-out never deletes
     [{ state: 'failed', stoppedBy: 'runaway' }, false],                            // an old record of the retired guard
@@ -275,7 +277,7 @@ console.log('§6 verdicts');
   ];
   const bad = rows.map(([r, want]) => ({ r, want, got: RV(r) })).filter((x) => x.got.remove !== x.want);
   ok(bad.length === 0, `profileRetireVerdict: ${rows.length} rows — removed only after Stop / a relaunch / the app's own exit / no app ever ran; an idle-out, a dead display, the old guard and "keep profile" keep it`, bad);
-  ok(gateOf(/by the keeper \(idle\), not by a person/.test(RV({ state: 'exited', stoppedBy: 'idle' }).why)) && M.profileRetireVerdict({ state: 'exited' }).remove === false, 'a kept profile says WHY (the record carries it); a record without a profile is never a removal');
+  ok(gateOf(/meant for the relaunch da-2 and was not moved there/.test(RV({ state: 'exited', stoppedBy: 'relaunch', profileCarryTo: 'da-2' }).why)) && gateOf(/by the keeper \(idle\), not by a person/.test(RV({ state: 'exited', stoppedBy: 'idle' }).why)) && M.profileRetireVerdict({ state: 'exited' }).remove === false, 'a kept profile says WHY (the record carries it); a record without a profile is never a removal');
 }
 {
   const rec = { state: 'ready', lastError: null };

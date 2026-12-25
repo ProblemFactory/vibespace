@@ -561,21 +561,22 @@ const CMDLINE_BUF = Buffer.allocUnsafe(64 * 1024);
  *  one is passed by unread. One of these names in uninterruptible sleep (its state, off its stat line: no such lock either), or inside its
  *  exec (its command line reads empty), is NOT READ, never «not one of them»: it is looked at again until `waitMs` has gone, the loop free
  *  between two looks (a page coming back takes milliseconds), and what is still not read then is handed back by its number.
- *  A command line longer than the buffer above is read again whole. → { rows: [{ pid, raw: Buffer }], unread: [pid] }.
+ *  A command line longer than the buffer above is read again whole. → { rows: [{ pid, starttime, raw: Buffer }], unread: [pid] } (`starttime`:
+ *  field 22 of the stat line its state came off, read BEFORE its command line: a number that names another process by then has another start).
  *  cmdlinesOfNamedNow: the one look, for a caller that cannot wait (a hub's start). */
 const COMM_BYTES = 15, UNREAD_WAIT_MS = 250, UNREAD_EVERY_MS = 25, LOOK_AT_ONCE = 400;
 /** the short name the kernel gives a process that starts this program: the base name of its path, its first 15 bytes */
 const kernelNameOf = (program) => Buffer.from(shBase(program), 'utf8').subarray(0, COMM_BYTES).toString('latin1');
 /** a live process's short name, or null (gone) */
 const shortNameOf = (pid, procRoot = PROC_ROOT) => { try { return fs.readFileSync(`${procRoot}/${pid}/comm`, 'latin1').replace(/\n$/, ''); } catch { return null; } };
-/** …and its state's letter (Z ended, D in uninterruptible sleep), '' when it is gone */
-const stateOf = (pid, procRoot = PROC_ROOT) => { try { const s = fs.readFileSync(`${procRoot}/${pid}/stat`, 'latin1'); return s.slice(s.lastIndexOf(')') + 2, s.lastIndexOf(')') + 3); } catch { return ''; } };
+/** …and its state's letter (Z ended, D in uninterruptible sleep) with its start, [] when it is gone */
+const stateOf = (pid, procRoot = PROC_ROOT) => { try { const s = fs.readFileSync(`${procRoot}/${pid}/stat`, 'latin1'), f = s.slice(s.lastIndexOf(')') + 2).split(' '); return [f[0], Number(f[19])]; } catch { return []; } };
 function lookAtNamed(names, procRoot, rows) {
   const want = new Set(names);
   /** true = answered (read, ended, or another program by now) */
   return (name) => {
     if (!want.has(shortNameOf(name, procRoot))) return true;
-    const st = stateOf(name, procRoot);
+    const [st, starttime] = stateOf(name, procRoot);
     if (!st || st === 'Z') return true;
     if (st === 'D') return false;
     let fd = -1;
@@ -583,7 +584,7 @@ function lookAtNamed(names, procRoot, rows) {
       fd = fs.openSync(`${procRoot}/${name}/cmdline`, 'r');
       const n = fs.readSync(fd, CMDLINE_BUF, 0, CMDLINE_BUF.length, 0);
       if (!n) return false;
-      rows.push({ pid: Number(name), raw: n === CMDLINE_BUF.length ? fs.readFileSync(`${procRoot}/${name}/cmdline`) : Buffer.from(CMDLINE_BUF.subarray(0, n)) });
+      rows.push({ pid: Number(name), starttime, raw: n === CMDLINE_BUF.length ? fs.readFileSync(`${procRoot}/${name}/cmdline`) : Buffer.from(CMDLINE_BUF.subarray(0, n)) });
       return true;
     } catch { return true; /* gone meanwhile, or another user's: no evidence, never a claim */
     } finally { if (fd >= 0) { try { fs.closeSync(fd); } catch { } } }
@@ -604,9 +605,10 @@ async function cmdlinesOfNamed(names, { procRoot = PROC_ROOT, waitMs = UNREAD_WA
 
 /** Which live processes OF ONE PROGRAM carry `needle` in their command line —
  *  the `pgrep -f` question of the kill path (ws-handler asks it to find the
- *  dtach master that owns a session's socket). → pids, `.unread` = the pids of
- *  that name whose command line could not be read (above): the caller judges
- *  them as they stand, never as «not one of them».
+ *  dtach master that owns a session's socket). → pids, `.starts` = the start
+ *  each had as it was read (Map pid → field 22; empty where there is no /proc),
+ *  `.unread` = the pids of that name whose command line could not be read
+ *  (above): the caller judges them as they stand, never as «not one of them».
  *
  *  WHICH PROGRAM: `opts.program` = the path it is started by; `opts.named` =
  *  short names more (that of a process the caller knows is one of it, read by
@@ -630,7 +632,7 @@ async function cmdlinesOfNamed(names, { procRoot = PROC_ROOT, waitMs = UNREAD_WA
  *  matched against the joined form; a space-free needle must lie inside ONE
  *  argv word and therefore needs no normalisation. */
 async function pidsMatchingCmdline(needle, opts = {}) {
-  const want = Buffer.from(String(needle == null ? '' : needle), 'utf8'), none = Object.assign([], { unread: [] });
+  const want = Buffer.from(String(needle == null ? '' : needle), 'utf8'), none = Object.assign([], { starts: new Map(), unread: [] });
   if (!want.length) return none;
   const procRoot = opts.procRoot || PROC_ROOT;
   if (hasProcfs(procRoot, opts.now || Date.now)) {
@@ -638,7 +640,8 @@ async function pidsMatchingCmdline(needle, opts = {}) {
     if (!names.length) throw new TypeError('pidsMatchingCmdline: which program is asked for? A command line is read of no process but one of its name (B-6bb9)');
     const joined = want.includes(0x20), { rows, unread } = await cmdlinesOfNamed(names, { procRoot, ...(opts.waitMs != null ? { waitMs: opts.waitMs } : {}) });
     const holds = ({ raw }) => { const hay = joined ? Buffer.from(raw) : raw; if (joined) for (let i = 0; i < hay.length; i++) if (hay[i] === 0) hay[i] = 0x20; return hay.indexOf(want) !== -1; };
-    return Object.assign(rows.filter(holds).map((r) => r.pid), { unread });
+    const hits = rows.filter(holds);
+    return Object.assign(hits.map((r) => r.pid), { starts: new Map(hits.map((r) => [r.pid, r.starttime])), unread });
   }
   // NO /proc (macOS/BSD): ONE `pgrep -f` for the whole question — never one
   // per candidate, which is the shape this module exists to retire.
@@ -654,7 +657,7 @@ async function pidsMatchingCmdline(needle, opts = {}) {
   });
   const hits = [];
   for (const line of out.split('\n')) { const p = parseInt(line.trim(), 10); if (p > 0) hits.push(p); }
-  return Object.assign(hits, { unread: [] });
+  return Object.assign(hits, { starts: new Map(), unread: [] });
 }
 
 /** Drop the memoised tables — for a test that wants to measure "one exec per

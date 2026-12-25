@@ -125,6 +125,7 @@ const ROWS = {
 const sourceOf = (store) => ({ vaultRows: () => ROWS[store].map(({ v, ...r }) => r), vaultReveal: (e, f) => { const r = ROWS[store].find((x) => x.entry === e && x.field === f); return r ? r.v : null; } });
 const CALLER = { conversationId: 'conv-1', sessionKey: 'claude:conv-1', name: 'Lane X', cwd: null };
 let worldN = 0;
+const NOBODY = path.join(ROOT, 'nobody'); fs.mkdirSync(NOBODY, { recursive: true });   // row B-6bb9: an empty process folder — no leg here is about what a run leaves behind, so none rests on what else the machine runs
 async function world({ instance = 'local', killGraceMs = 400, askMs = null, lateMs = null, doorMod = DOOR, setup = true, pipeGraceMs = 300, doorExtra = {} } = {}) {   // doorExtra: the door's own seams (its scrubber worker's file, figures, silence bound)
   const dir = path.join(ROOT, 'w' + (++worldN)); const dataDir = path.join(dir, 'data'), work = path.join(dir, 'work'), runRoot = path.join(dir, 'run');
   for (const d of [dataDir, work, runRoot]) fs.mkdirSync(d, { recursive: true });
@@ -136,7 +137,7 @@ async function world({ instance = 'local', killGraceMs = 400, askMs = null, late
   const timers = { set: (fn, ms) => { timerLog.push(ms); return setTimeout(fn, askMs != null && ms === VR.ASK_TTL_MS ? askMs : lateMs != null && ms === DOOR.LATE_TTL_MS ? lateMs : ms); }, clear: (h) => clearTimeout(h) };
   const gone = new Set();
   const mk = (mod = doorMod, extra = {}) => mod.create({ dataDir, vault, userTodos, sources: Object.fromEntries(Object.keys(ROWS).map((s) => [s, () => sourceOf(s)])), instanceKind: () => instance,
-    runRoot: () => runRoot, home: SUITE_HOME, tmpDir: SUITE_TMP, agentEnv: () => ({ ...SUITE_ENV, PATH: BIN + ':' + SUITE_ENV.PATH }), killGraceMs, pipeGraceMs, timers, liveOf: (cid) => !gone.has(cid), log: (m) => logs.push(String(m)), isRootOwned: isRootOwnedTest, ...extra });   // round 10: extra deps (a capturing spawnImpl, a PATH-with-a-writable-head agentEnv) for the spawn-env seal test
+    runRoot: () => runRoot, home: SUITE_HOME, tmpDir: SUITE_TMP, agentEnv: () => ({ ...SUITE_ENV, PATH: BIN + ':' + SUITE_ENV.PATH }), killGraceMs, pipeGraceMs, timers, liveOf: (cid) => !gone.has(cid), log: (m) => logs.push(String(m)), isRootOwned: isRootOwnedTest, procOpts: { procRoot: NOBODY }, ...extra });   // round 10: extra deps (a capturing spawnImpl, a PATH-with-a-writable-head agentEnv) for the spawn-env seal test
   const door = mk(doorMod, doorExtra);
   return { dir, dataDir, work, runRoot, vault, userTodos, door, logs, gone, mk, timerLog, caller: { ...CALLER, cwd: work } };
 }
@@ -307,7 +308,8 @@ console.log('THE SCAN OFF THE LOOP — one scrubber worker a run (主开发 r150
   ok(e1.waited && e1.counted === 1 && e1.code === 'vault_locked' && e1.line === 'vault_locked' && e1.killed === false && e1.withheld === 'scrub_worker_gone' && e1.leaks === 0 && e0.waited && e0.counted === 0 && e0.ok,
     `r1919 (1) THE LOCK SEES A RUN UNTIL ITS WORKER HAS ENDED: its child gone, its worker still answering the end — the run is counted (${e1.counted}), the lock ends its worker and the run answers vault_locked (the line: not killed, its output withheld by name, nothing of the value); red control: «the run leaves the lock's walk at its child's end» (counted ${e0.counted}, answered ${e0.ok ? 'ran' : e0.code})`, { e1, e0 });
   // r2161 (b): THE CLOSE OF ALL RUNS SIGNALS ONLY A CHILD IT STILL HOLDS — the hub's closeAll lands while a run's child has ended and
-  // its worker still answers the end: no group signal, no end-mark sweep (process.kill counted while closeAll runs); red control: the walk with no skip
+  // its worker still answers the end: no group signal, no process of its mark (process.kill counted while closeAll runs); the workers end BEFORE the one look
+  // for its mark, which is waited for (row B-6bb9), so however long that takes this one answers nothing any more; red control: the walk with no skip
   const closeLeg = async (doorMod, tag) => {
     const mark = path.join(ROOT, `closewait-${tag}.txt`);
     const wf = workerCopy("if (msg.type === 'end') { const o = m.end(!!msg.cut); parentPort.postMessage({ type: 'end', seq: msg.seq, out: o.out, err: o.err, counts: counts() }); }",
@@ -322,7 +324,7 @@ console.log('THE SCAN OFF THE LOOP — one scrubber worker a run (主开发 r150
     return { waited, sent: sent.length, ok: !!(r && r.ok), withheld: r && r.scrubbed ? r.scrubbed.withheld : null };
   };
   const k1 = await closeLeg(DOOR, 'shipped'), k0 = await closeLeg(doorCopy('function closeAll() { for (const rec of [...runs]) { if (rec.done) continue; killGroup(', 'function closeAll() { for (const rec of [...runs]) { killGroup(', 'closeAll signals a run whose child ended'), 'control');   // stale-pins: kept (the replacement IS the release's closeAll)
-  ok(k1.waited && k1.sent === 0 && k1.ok && k1.withheld === 'scrub_worker_gone' && k0.waited && k0.sent > 0, `r2161 (b) THE CLOSE OF ALL RUNS SIGNALS ONLY A CHILD IT STILL HOLDS: closeAll while a run's child has ended and its worker answers the end — ${k1.sent} signal(s) sent (no group signal, no end-mark sweep), the run answered with its output withheld by name; red control: «closeAll signals a run whose child ended» sends ${k0.sent}`, { k1, k0 });
+  ok(k1.waited && k1.sent === 0 && k1.ok && k1.withheld === 'scrub_worker_gone' && k0.waited && k0.sent > 0, `r2161 (b) THE CLOSE OF ALL RUNS SIGNALS ONLY A CHILD IT STILL HOLDS: closeAll while a run's child has ended and its worker answers the end — ${k1.sent} signal(s) sent (no group signal, no process of its mark), the run answered with its output withheld by name; red control: «closeAll signals a run whose child ended» sends ${k0.sent}`, { k1, k0 });
   // r1919 (2): A REPLY AFTER THE CHILD RAN NEVER GIVES THE ONCE-GRANT BACK — the run's answer planted to throw after its worker's end:
   // run_unanswered (the command RAN), the grant stays spent, the run line and the use line carry the receipt; red control: the release's catch (spawn_failed, burned)
   const unansweredLeg = async (doorMod) => {
