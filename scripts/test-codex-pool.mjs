@@ -925,7 +925,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     // "stamped" = by THIS claim (lane wall-clock-ratchet-down: `< 5000` of the wall judged the machine): the stamp lies
     // between the instants before and after the call (cx3 held none before)
     const tClaim = Date.now();
-    const claimed = w.eng.claimColdRestarts([{ serverId: 'cx1' }, { serverId: 'cx2' }, { serverId: 'cx3' }]);
+    const claimed = w.eng.claimColdRestarts([1, 2, 3].map((i) => ({ serverId: 'cx' + i, backendSessionId: 'thread-' + i })));   // (each with its id, as every route packs it: one without is not stamped, row B-0848)
     const tClaimed = Date.now();
     ok('R14d the manual routes\' claim: the two just asked are left out, a fresh one is handed over AND stamped', JSON.stringify(claimed.map((x) => x.serverId)) === '["cx3"]' && s3._heldRestartAskedAt >= tClaim && s3._heldRestartAskedAt <= tClaimed, JSON.stringify(claimed));
     const pre = patchedEngine('noInFlightFilter', [['  const fresh = all.filter((t) => !restartInFlight(activeSessions.get(t.serverId), now));\n', '  const fresh = all;\n']]);
