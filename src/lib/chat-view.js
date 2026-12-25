@@ -5309,7 +5309,9 @@ class ChatView {
     if (this._suspended) return; // hidden-desktop window: no paging (inc-mtd1d0ft)
     if (this._loading || this._windowEnd >= this._total || this._copyStands === null) return;
     if (this._picture) return;   // as _extendTop
+    if (this._endsBelowFloor?.()) return this._stepDown({ quiet });   // the list let go of what follows this window: by its lines, or to the newest (src/lib/chat-floor.js)
     this._loading = true;
+    let rose = false, gen0 = null;   // `rose`: …it did while the page was on its way
     const endLoad = this._beginHistoryLoad(t('Loading messages…'));
     try {
       // GROW BY HEIGHT, DOWNWARD (inc-mubvu3a4-x8sb): the mirror of _extendTop's
@@ -5319,21 +5321,22 @@ class ChatView {
       let slab = count, passes = 0;
       for (;;) {
       const from = this._windowEnd, asked = Math.min(this._total, from + slab);
-      const gen = this._windowGen;
+      const gen = gen0 = this._windowGen;
       // finally resets _loading even if the fetch rejects — else pagination locks.
       const page = await this._fetchMessages(from, asked - from, { quietRefusal: quiet }), msgs = page.at === from ? page.messages : [];   // one that begins later than the window ends is not laid on: what lies between is in no list
+      if (page.at > from && gen === this._windowGen && this._endsBelowFloor?.()) { rose = true; break; }
       const end = Math.max(from, Math.min(this._total, from + msgs.length));   // what came, as the page up; never past the count the answer said, nor back above the cards that are drawn
       if (this._windowMoved(gen, 'bottom', end)) break;
 
       const list = this._messageList;
-      const nBefore = list.childElementCount;
+      const last = list.children[list.childElementCount - 1];   // (a card above it may go, as its new one comes: _cameBack)
       this._loadingHistory = true;
       for (const msg of msgs) this._onCreateMessage(msg);
       this._loadingHistory = false;
       this._windowEnd = end;
       // measured heights for the appended cards (see _extendTop)
       const fresh = [];
-      for (let i = nBefore; i < list.children.length; i++) if (list.children[i].classList.contains('chat-msg')) fresh.push(list.children[i]);
+      for (let i = [...list.children].indexOf(last) + 1; i < list.children.length; i++) if (list.children[i].classList.contains('chat-msg')) fresh.push(list.children[i]);
       this._reserveFreshHeights(fresh);
 
       // FOLD FIRST, then the trim, then the fold again if it removed anything —
@@ -5360,6 +5363,7 @@ class ChatView {
       this._atEndAgain?.();   // read down to the end
     } catch (e) {
       if (e?.code === 'resident-moved') return;   // E8 (b): the view is drawn again from the read that stands (_residentMoved) — no error row
+      if (e?.code === HISTORY_FLOOR && e.known && gen0 === this._windowGen && this._endsBelowFloor?.()) { rose = true; return; }
       // Same silent class as _extendTop: the scroll handler never awaits this.
       if (!quiet) this._showHistoryStatus(t('Couldn\'t load more messages'), {
         kind: 'error', about: 'below',
@@ -5368,8 +5372,9 @@ class ChatView {
       try { track('event', 'chat-extend-bottom-failed', String(e?.message || e).slice(0, 120)); } catch {}
     } finally {
       endLoad();
-      this._dropWheelCarry('down', 'extendBottom:end');
-      setTimeout(() => this._liftLoadLock(), 300);
+      let went = false;
+      if (rose && !this._disposed) { this._loading = false; went = await this._stepDown({ quiet }); if (!went) this._loading = true; }   // cut meanwhile: the same step goes on, and the lock is its own
+      if (!went) { this._dropWheelCarry('down', 'extendBottom:end'); setTimeout(() => this._liftLoadLock(), 300); }
     }
   }
 
@@ -6258,6 +6263,7 @@ class ChatView {
   // ABOVE the person's messages the agent has not read yet: `place` = the live op's {before, at} (the server's
   // src/message-window.js says where; a slab is already in order and passes none)
   _onCreateMessage(msg, place = null) {
+    this._cameBack?.(msg, place);   // from before the floor, back at the end
     if (this._renderedMsgIds.has(msg.id)) { this._mapLiveTurn?.(msg); return; }
     if (place && place.late) { this._onLateCard(msg, place); return; }   // a card of the past: at its own place, never a new message
     if (this._readOnly) this._queueEnded?.(msg);   // B-f3d9 U2b (r10243 (1)): a stopped session's rebuild — a bubble still «Queued» was never delivered
@@ -9023,7 +9029,7 @@ class ChatView {
       if (msg.isStreaming) this._onServerStreamLabel(msg.streamingLabel || t('thinking...'), msg.streamingKind || null);
       else this._hideTyping();
       this._floorSet?.(msg.historyFloor);
-      this._reattachCatchUp();
+      this._reattachCatchUp({ total: msg.totalCount });
     };
     this.ws.onGlobal(handler);
     this._cycleOff = () => this.ws.offGlobal(handler);   // 主开发 r4857: a closed view's live cycle is unhooked by dispose at once (never at its ladder's end, ~2 minutes later)
@@ -9119,12 +9125,13 @@ class ChatView {
 
   // Same-epoch reconnect: fetch just the messages we missed while offline — returns the catch-up's own promise (a failure
   // becomes the history status below; it rejects only if that status itself throws), so a caller can await the work
-  _reattachCatchUp({ press = false } = {}) {
-    const missedStart = this._windowEnd, from = Math.max(this._windowStart || 0, missedStart - (missedStart === (this._historyFloor?.at || 0) ? 0 : 1));   // (a window that ends where the list begins has no card in it to lay the answer over)
+  _reattachCatchUp({ press = false, total = null } = {}) {   // `total`: the hub's own count, by the attach
+    const missedStart = this._windowEnd, from = Math.max(this._windowStart || 0, missedStart - 1, this._historyFloor?.at || 0);   // (a window that ends where the list begins has no card in it to lay the answer over)
     // B-437e: a hole from before, and the window's end has moved since (a card came live, the reader paged down past it): an ask from the end would fit
     // below what came later and pass over the hole. Only a window drawn anew fills it
     const hole = this._missed;
     if (hole && hole.at !== missedStart) { hole.out = false; this._catchUp = null; if (press || this._pinned) this._fillHole('missed-late'); return Promise.resolve(); }
+    if (this._endsBelowFloor?.()) return this._missedBelowFloor(hole, press, total);   // what was missed begins with cards the list let go of (src/lib/chat-floor.js)
     const knownTotal = hole ? hole.known : this._total; // B-4735: what lay past the window but under this was trimmed, never missed (the full extent has it)
     // what came meanwhile is not drawn yet, and the page says so (_holed) until it is. Asked for from the last card that stands here: the answer
     // begins with that very card, or they do not fit below it. A window that ends in an older part holds no end to miss anything from
@@ -10225,7 +10232,7 @@ class ChatView {
   // top sentinel then load-looping at the clamp (the reported 乱跳+翻不回来).
   // Anchor the topmost visible element instead: its offsetTop delta IS the
   // ground truth in the same units the browser scrolls by.
-  _withViewportAnchor(fn) {
+  _withViewportAnchor(fn, leaves = null) {
     this._gapSettle?.flush();   // B-3e8b: a slab's settle pending before this mover measures is the watch's (its own write is its own)
     const list = this._messageList;
     const st = list.scrollTop;
@@ -10245,7 +10252,7 @@ class ChatView {
     // fresh batch). Its offset from the edge is the delta — at the top edge
     // that is the run header / sentinel above it, which lands back where it was.
     for (const c of list.children) {
-      if (skip(c)) continue;
+      if (skip(c) || leaves?.includes(c)) continue;   // `leaves`: cards that `fn` takes away hold nobody's place
       if (c.offsetHeight > 0 && c.offsetTop + c.offsetHeight > st) { el = c; delta = c.offsetTop - st; break; }
     }
     // ALL children content-visibility-collapsed (offsetHeight 0) — their
@@ -10253,7 +10260,7 @@ class ChatView {
     // rather than giving up to the estimate-skewed delta fallback
     if (!el) {
       for (const c of list.children) {
-        if (skip(c)) continue;
+        if (skip(c) || leaves?.includes(c)) continue;
         if (c.offsetTop + c.offsetHeight >= st) { el = c; delta = c.offsetTop - st; break; }
       }
     }

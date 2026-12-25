@@ -5,6 +5,7 @@
 // reads «past 0», and no road here is another than before.
 // Installed on ChatView.prototype at chat-view.js's module tail, as chat-view-seek.js is.
 import { t } from './i18n.js';
+import { finderOf, markerOf } from './chat-place.js';
 
 const whole = (n) => Number.isInteger(n);
 
@@ -44,6 +45,23 @@ export function installChatFloor(ChatView) {
       if (byLine) return !(msg.srcLine >= floor.line);
       const i = (this._messages || []).findIndex((m) => m.id === msg.id);
       return i >= 0 && this._windowStart + i < floor.at;
+    },
+    /** A CARD OF BEFORE THE FLOOR COMES BACK AS A CREATE AT THE LIST's END (one the hub keeps beside its list, unit 14), by its own name, and this window may have it drawn still where it stood:
+     *  by its place, or on a page of the older part. ONE CARD, ONCE, and the create is never passed over for its name: every later place counts it. Where the new one is drawn now, the old one
+     *  goes, the card they read held; a window by place begins one later, so that every place from the floor on is said as before (no ask names one from before it). Where it is only counted
+     *  (a reader away from the end) the copy that stands is told what the new one says, as by an edit: they may have answered it there a moment ago. It goes when a page brings the new place */
+    _cameBack(msg, place = null) {
+      const floor = this._historyFloor; if (!floor || !msg || place?.late || msg.srcLine >= floor.line) return;
+      const i = this._messages.findIndex((m) => m.id === msg.id); if (i >= 0 && this._windowStart + i >= floor.at) return;   // drawn where it stands now: the same word, twice
+      const els = [...this._messageList.querySelectorAll('.chat-gap-msg')].filter((el) => el.dataset.gapId === String(msg.id) && el.dataset.line < floor.line); if (i < 0 && !els.length) return;   // …and one read from past the floor is the new card itself, read before its word came
+      const counted = !this._loadingHistory && (this._teleported || (!this._pinned && this._windowEnd < this._total && !(place?.at >= floor.at && place.at < this._windowEnd)));   // as _onCreateMessage decides it
+      this._renderedMsgIds.delete(msg.id);
+      this._trace?.('floor:cameBack', { own: i >= 0 ? 1 : 0, pages: els.length, counted: counted ? 1 : 0 });
+      if (counted) { const { id, srcLine, ...says } = msg; this._onEditMessage(id, says); return; }   // …its line stays the one it was read from
+      if (i >= 0 && this._loading && !this._loadingHistory) { this._windowGen = (this._windowGen || 0) + 1; if (this._room) this._room.gen = this._windowGen; }   // a page asked by the old places drops its slab, as at a card of the past (_onLateCard)
+      const leaves = i >= 0 ? [this._elements.get(msg.id)] : els;
+      const go = () => { if (i >= 0) { this._dropFromWindow(msg.id, i); this._windowStart += 1; } for (const el of els) el.remove(); };
+      if (this._pinned) go(); else this._withViewportAnchor(go, leaves);
     },
     /** ANOTHER LIST ANSWERED: an ask went out under a floor, and an answer that knows of none came (the program ended and the file was read afresh, a hub that began again). Its cards
      *  stand nowhere here. The window is read anew, once for one floor; → the error its asker throws, by the name every asker is silent at. A second time: said, by the asker's own row */
@@ -92,6 +110,75 @@ export function installChatFloor(ChatView) {
     _olderUnknown(markerEl) {
       markerEl._gapRetryAt = Infinity;
       this._showHistoryStatus(t('Couldn\'t load earlier messages'), { kind: 'error', final: true, retry: () => this._scrollBtn?.click(), retryLabel: t('Go to the latest messages') });
+    },
+
+    // ── DOWN, FROM A WINDOW THAT LIES WHOLLY BEFORE THE LIST ──
+    /** the list begins past this window's last card: no page by place joins it any more, and what lies between is in the file's lines alone */
+    _endsBelowFloor() { return !this._teleported && !!this._historyFloor && this._windowEnd < this._historyFloor.at; },
+    /** THE LINK CAME BACK, AND THE LIST BEGINS PAST THIS WINDOW: nothing is asked for, no card of the answer would stand beside one of these. Who follows the end has the window drawn anew; for a reader
+     *  the count is the hub's from now on, and where the window had held the conversation's end the mark says that it does no more: the next live card is counted, never drawn below the gap */
+    _missedBelowFloor(hole, press, total) {
+      const known = this._total, at = this._windowEnd;
+      this._catchUp = null; this._shownTo = null;
+      if (whole(total) && total > known) this._total = total;
+      if (hole) hole.out = false; else if (at >= known) this._missed = { at, known, out: false };
+      if (press || this._pinned) this._fillHole('missed-late');
+      else { this._probeTurns?.(); this._chatMinimap?.setViewport?.(this._windowStart, at, this._total); this._updatePosIndicator?.(); this._syncScrollBtn?.(); }   // the strip's own rows, for no message came
+      return Promise.resolve();
+    },
+    /** the reader's own card, and how far it stands from the pane's edge: the first at the edge, or, where that one knows no line (a card of the hub's own has none, and it may fill
+     *  the pane), the next below it in the pane that does; with none there, the nearest above, which the landing puts AT the edge, whole (chat-place.js _landPlace): what follows
+     *  it was drawn by no card with a line, so nothing unread is passed over → { line, el, place } | null */
+    _spotWithLine() {
+      const list = this._messageList, cards = this._placeCards(), here = this._readPlace(), at = here ? cards.findIndex((c) => String(c.m.id) === here.id) : -1;
+      const stands = cards.map((c) => this._standsAt(c.el)), top = (i) => stands[i].offsetTop - list.scrollTop;
+      let up = -1, down = -1; cards.forEach((c, i) => { if (!whole(c.m.srcLine) || !(stands[i].offsetHeight > 0)) return; if (i < at) up = i; else if (down < 0) down = i; });
+      const k = up < 0 || (down >= 0 && top(down) < list.clientHeight) ? down : up;
+      if (k < 0) return null;
+      return { line: cards[k].m.srcLine, el: cards[k].el, place: this._markedPlace(k === at ? here : { id: String(cards[k].m.id), top: top(k), head: stands[k] !== cards[k].el }, cards) };
+    },
+    /** WHO FOLLOWS THE END GOES TO THE NEWEST. EVERYBODY ELSE's NEXT STEP DOWN IS THE JUMP BY LINE TO WHERE THEY STAND: the page around their own card is read by its line, alone, with no
+     *  word of a jump; home, it takes the pane in one step, their card as far from the edge as it stood. From there the window is a jumped view like any other: down to the file's end by
+     *  its lines, and there the newest messages stand counted on the arrow. NEVER BY ITSELF (`quiet`): a floor that rises under a window asks for nothing. ONE AT A TIME, under the
+     *  pages' own lock: a turn of the wheel downward meanwhile goes on from the landing; one upward, a jump, a redraw end it, and nothing is drawn. What they had opened in the cards is
+     *  open in the new ones, before the landing measures. Landed, the pane is theirs: nothing holds the card against a throw of the finger that goes on. → was a step taken (the lock is its own then) */
+    async _stepDown({ quiet = false } = {}) {
+      if (this._suspended || this._loading || this._picture || this._copyStands === null || this._teleOut) return false;   // …nor over a jump that is on its way
+      if (this._pinned) { if (!this._toNewest) try { this._toNewest = true; await this.jumpToBottom({ user: false }); } finally { this._toNewest = false; } return false; }
+      if (quiet) return false;
+      const floor = this._historyFloor, list = this._messageList, spot = this._spotWithLine();
+      const miss = (o) => this._showHistoryStatus(t('Couldn\'t load more messages'), { kind: 'error', about: 'below', ...o });
+      const newest = { retry: () => this._scrollBtn?.click(), retryLabel: t('Go to the latest messages') }, again = { retry: () => this._extendBottom() };
+      if (!spot) { this._dropWheelCarry('down', 'stepDown:noLine'); miss(newest); return false; }
+      this._loading = true;
+      const endLoad = this._beginHistoryLoad(t('Loading messages…')), gen = this._windowGen, redraws = this._gapRedraws, stands = () => this._standsAt(spot.el).offsetTop - list.scrollTop, stood = stands(), acts = () => this._readerActs({ scroll: false }).join('|'), acted = acts();
+      this._trace?.('stepDown', { line: spot.line, we: this._windowEnd, at: floor.at });
+      try {
+        this._teleFileNext = floor.file; this._teleOnlyNext = {};   // handed as chat-picture.js hands them: the page alone, quietly
+        const tele = await this._seekTeleport(spot.line), data = tele?.r?.ok ? tele.r.data : null, msgs = data?.messages || [];
+        if (this._disposed || this._suspended || this._picture || gen !== this._windowGen || redraws !== this._gapRedraws || acts() !== acted || stands() > stood + 1) return true;   // a newer act stands, or they turned back: their card stands lower (not the list's own number, which a card above that shrinks changes too)
+        if (data?.tailStartLine < floor.line && floor === this._historyFloor) { if (this._listChanged(floor).code !== 'resident-moved') miss(again); return true; }   // as the page up by lines
+        if (tele?.landed != null && tele.landed !== spot.line) { miss(newest); return true; }   // a stretch its file holds twice is drawn at its first place: they would be led through an older part
+        const find = finderOf(msgs), on = [this._spotWithLine(), spot.el.isConnected ? spot : null].find((s) => s && find(s.place.mark) >= 0);   // they may have gone on a little; their own card, never one that stands in its stead
+        if (!on || (data.file && floor.file && data.file !== floor.file)) { miss(again); return true; }
+        const place = { ...on.place, top: on.place.head ? on.place.top : this._standsAt(on.el).offsetTop - list.scrollTop }, px = this._wheelCarryDir === 'down' ? this._wheelCarry || 0 : 0;
+        this._teleFileNext = floor.file; this._telePageNext = tele;
+        const was = this._placeCards(), kept = [this._placeOpen, this._placeAsks]; this._keepWhatWasOpened(was, markerOf(was.map((c) => c.m)));
+        this._seekTeleport(tele.line).catch((e) => { this._loadingHistory = false; console.error('[chat] the page a step down read could not be laid', e); this._reorderStale('step-down'); });   // its page in hand, it lays it in this very step
+        if (!this._teleported) { [this._placeOpen, this._placeAsks] = kept; miss(again); return true; }
+        this._openRest();
+        const cards = this._placeCards(), i = finderOf(cards.map((c) => c.m))(place.mark);
+        if (i >= 0) this._landPlace(place, cards, i);
+        this._placeLanded = null;   // the pages down hold nothing either
+        if (px > 0) { this._addWheelCarry('down', px); this._applyWheelCarry('down', 'stepDown:carry'); }   // the hand goes on
+        if (this._search?.hasHighlight) this._search.applyHighlightLayer();
+        this._reportVisibleTsRange();
+        return true;
+      } finally {
+        endLoad();
+        this._dropWheelCarry('down', 'stepDown:end');
+        setTimeout(() => this._liftLoadLock(), 300);
+      }
     },
 
     /** A PRESS ON THE STRIP AT A PLACE OLDER THAN THE LIST, where the strip knows no turn at or before it: the line at that share of the older part */

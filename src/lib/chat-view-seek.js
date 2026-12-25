@@ -1368,6 +1368,7 @@ export function installChatSeek(ChatView) {
     const rec = this._askRecord?.('tele', teleFile) || { door: 'tele', file: teleFile || null, on: false };
     const still = (o) => !this._askStill || this._askStill(rec, o);
     if (page) { r = page.r; line = page.line; start = page.start; landed = page.landed; }
+    if (!page) this._teleOut = (this._teleOut || 0) + 1;   // a jump is on its way: no step of the page itself is asked over it (chat-floor.js _stepDown)
     for (; !page;) {
       // unit C: a held card's read is the at road's ONE older page ending past its line (no short-page retry: it ends where it is asked)
       r = await this._gapFetch(`/api/session-history-gap?${base}${atRead ? `&at=1&endLine=${line + 1}&count=600${this._gapSidQ()}` : `&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}${keep}`}&want=${line}${rec.file ? `&file=${encodeURIComponent(rec.file)}` : ''}`, only);   // E7 (r9141 (9)): the stamp's sid rides it; step two: the map's file
@@ -1383,6 +1384,7 @@ export function installChatSeek(ChatView) {
       this._trace?.('teleport:short', { line, start, to: r.data.toLine });
       start = line;
     }
+    if (!page) this._teleOut--;
     endLoad();
     if (this._disposed) return null;
     if (only) return { r, line, start, landed };

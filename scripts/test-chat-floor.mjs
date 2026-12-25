@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // A FLOOR, THE PAGE's HALF (E8 cut (ii), unit 12; 主开发 r16897 (2b); row B-54e3; lane lg-vault-file): the hub's list may begin later than the conversation, and a
 // person reads up over that place as if it were not there. In-process: the REAL methods of the page (src/lib/chat-view.js, chat-view-seek.js, chat-floor.js,
-// chat-needs-card.js, chat-search.js) over the stand-in window of ./lib/chat-window-stand.mjs, and THE HUB's OWN TWO ROUTES over a conversation whose list was cut by the
-// hub's own step (./lib/floor-hub.mjs). No browser, no socket. NOTHING IN THE PRODUCT SETS A FLOOR YET (unit 14).
+// chat-needs-card.js, chat-search.js) over a stand-in window, and THE HUB's OWN TWO ROUTES over a conversation whose list was cut by the hub's own step (./lib/floor-page.mjs).
+// No browser, no socket. THE WAY DOWN: test-chat-floor-down. NOTHING IN THE PRODUCT SETS A FLOOR YET (unit 14).
 // THE ORACLE: the same conversation, its file loaded whole and never cut.
 //   §1 THE FACT: who sets it, who raises it, what never moves it; at a rise nothing is asked for and no card goes
 //   §2 UP, over the floor: four windows and three states of the page's map, every card once and in order; a rise while a page is on its way; a cut between two cards
@@ -18,93 +18,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
-import { mutantCopies } from './mutant-copy.mjs';
-import { El, maker, windowOf } from './lib/chat-window-stand.mjs';
-import { J, CWD, HUB, pool, read, through, when, agent, result, chat, loaded, sigs, cardAt, cut } from './lib/floor-hub.mjs';
+import { El } from './lib/chat-window-stand.mjs';
+import { J, pool, read, when } from './lib/floor-hub.mjs';
+import { hub, toasts, spent, copyOf, viewWithout, seekWithout, floorWithout, needsWithout, Page, VIEW_JS, SEARCH_JS, MAP_JS, WHOLE, idle, world, attached, opened, shown, drawn, lineNow, asksOf, below, up, toTop, faults } from './lib/floor-page.mjs';   // the page, the hub, the conversation of 200 lines
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
-const spent = {}, timed = (what, f) => async (...a) => { const t = performance.now(); try { return await f(...a); } finally { spent[what] = (spent[what] || 0) + performance.now() - t; spent[`${what} ×`] = (spent[`${what} ×`] || 0) + 1; } };
 const leg = async (name, fn) => { const t = performance.now(); try { await fn(); } catch (e) { ok(false, `${name}: the leg threw`, String((e && e.stack) || e).split('\n').slice(0, 5).join(' | ')); } finally { console.log(`    (${name}: ${Math.round(performance.now() - t)} ms)`); } };   // a leg's own throw is that leg's red; every later leg still runs
-const VIEW_JS = 'src/lib/chat-view.js', SEEK_JS = 'src/lib/chat-view-seek.js', FLOOR_JS = 'src/lib/chat-floor.js', NEEDS_JS = 'src/lib/chat-needs-card.js', SEARCH_JS = 'src/lib/chat-search.js', MAP_JS = 'src/lib/chat-minimap.js';
 
-// ── the page's own surroundings, as far as these roads touch them ──
-globalThis.requestAnimationFrame = globalThis.requestAnimationFrame || ((f) => setTimeout(f, 0)); globalThis.cancelAnimationFrame = globalThis.cancelAnimationFrame || clearTimeout;
-const MU = mutantCopies('chat-floor', REPO), toasts = globalThis.__floorToasts = [];
-const TOAST = 'const showToast = (text) => { globalThis.__floorToasts.push(text); return { remove() { } }; };';
-const copyOf = timed('copies', async (rel, tag, edits) => import(pathToFileURL(MU.write(rel, edits.reduce((s, [from, to]) => anchored(s, from, to, `${tag}: ${rel}`), read(rel)), tag, { esm: true })).href));
-/** the page, its toasts kept; with cures taken out of the view, of its roads by line, or of the floor's own module */
-const viewWithout = async (tag, edits = []) => (await copyOf(VIEW_JS, tag, [['copyText, escHtml, showToast, showConfirmDialog,', 'copyText, escHtml, showConfirmDialog,'], ['\nclass ChatView {', `\n${TOAST}\nclass ChatView {`], ...edits])).ChatView;
-const Page = await viewWithout('page');
-globalThis.window = globalThis.window || globalThis; globalThis.document = { visibilityState: 'visible', addEventListener() { }, querySelectorAll: () => [], getElementById: () => null, ...maker };   // once the modules are loaded: some of them wire themselves to a page they find
-const seekWithout = async (tag, edits) => { const { installChatSeek } = await copyOf(SEEK_JS, tag, edits); class V extends Page { } installChatSeek(V); return V; };
-const floorWithout = async (tag, edits) => { const { installChatFloor } = await copyOf(FLOOR_JS, tag, edits); class V extends Page { } installChatFloor(V); return V; };
-const needsWithout = async (tag, edits = []) => (await copyOf(NEEDS_JS, tag, [["import { escHtml, showToast } from './utils.js';", `import { escHtml } from './utils.js'; ${TOAST}`], ...edits])).NeedsCards;
-
-// ── the hub: the page's asks go to its two routes; a page by lines answers `lines` of them at a time ──
-const hub = { asks: [], page: null, out: 0, lines: 25, fail: null, before: null, after: null };
-globalThis.fetch = async (url) => {
-  const u = new URL(url, 'http://hub'), q = Object.fromEntries(u.searchParams), list = u.pathname === '/api/session-messages', road = list ? (q.turnmap ? 'turns' : 'list') : q.info ? 'info' : q.fullturnmap ? 'map' : q.startLine != null ? 'jump' : 'lines';
-  if (!list && u.pathname !== '/api/session-history-gap') return { ok: true, status: 200, json: async () => ({}) };   // what the page tells of itself (its telemetry)
-  const ask = { road, q: { ...q }, knew: hub.page?.v?._historyFloor?.at || 0 }; hub.asks.push(ask); hub.out++;   // `knew`: the floor its page knew as it asked
-  try {
-    await hub.before?.(ask);
-    if (hub.fail?.(ask)) return { ok: false, status: 503, json: async () => ({ error: 'storage', code: 'storage' }) };
-    if (road === 'lines' && q.count === '2000') q.count = String(hub.lines);
-    const { status, ...body } = await through(list ? HUB.list : HUB.gap, q);
-    Object.assign(ask, { status, first: body.first, n: (body.messages || []).length, said: body.refused || body.code || null });
-    await hub.after?.(ask, body);
-    return { ok: status === 200, status, json: async () => body };
-  } finally { hub.out--; }
-};
-const idle = timed('waits', async () => { for (let n = 0; n < 3;) { await new Promise((r) => setTimeout(r, 1)); n = hub.out ? 0 : n + 1; } });
-
-// ── the conversation: 200 lines, eight cards in ten; line 44 is ONE record drawn as two cards. The hub's list holds it from line 20 on: place p stands at line 20 + 10 p / 8 ──
-const recs = chat(200, { 44: (t) => agent(t, 'msg_both', [{ type: 'text', text: 'both' }, { type: 'tool_use', id: 'toolu_both', name: 'Bash', input: { command: 'count' } }]), 45: (t) => result(t, 'toolu_both') });
-const W = await loaded(recs), WHOLE = sigs(W, W.list());
-/** the hub's step, with four cards for the hundred that must stay at the least: that number is its own suite's (test-history-floor), and here the list is short */
-const STEP = MU.load('src/server/history-floor.js', anchored(read('src/server/history-floor.js'), 'const STAY_MIN = 100;', 'const STAY_MIN = 4;', 'the step'), 'step');
-/** a list that begins at line `from`, and (`at`) that begins at that line since: the hub's step */
-const world = timed('worlds', async (at = null, { from = 20 } = {}) => { const w = await loaded(recs, { from }); w.floor = (line) => { const r = cut(w, line, STEP); if (!r.ok) throw new Error(`the hub's step was refused at line ${line}: ${r.refused || J(r)}`); return w.session._historyFloor; }; if (at != null) w.floor(at); return w; });
-const attached = (w, newest = 50) => { const all = w.list(), ms = JSON.parse(J(all.slice(-newest))); return { messages: ms, totalCount: w.mm().total, normEpoch: w.session._normEpoch, historyFloor: w.session._historyFloor ? { ...w.session._historyFloor } : undefined }; };
-const elOf = (m) => { const el = new El('div', 90, 'chat-msg'); el._rawMsg = m; return el; };
-/** a window over the page's real methods, attached to `w` as the hub attaches one. `map`: the page's map of the file came ('known'), failed ('failed') or was never asked (null); `at`: the road by id is open */
-const opened = async (Of, w, { newest = 50, map = 'known', at = false, epoch = true, sid = w.sid, over = {} } = {}) => {
-  hub.asks = []; hub.page = null; hub.fail = hub.before = hub.after = null; toasts.length = 0;
-  const P = Of.prototype, p = windowOf(Of, {
-    sessionId: sid, _getSessionIds: () => ({ backend: 'claude', backendSessionId: w.conv, cwd: CWD, host: null }), _gapQueryBase: P._gapQueryBase, _forgetResident: P._forgetResident, _settleStruck() { }, _historyAt: at, winInfo: null,
-    _renderers: { renderUserMsg: elOf, renderAssistantMsg: elOf, renderToolMsg: elOf, renderSystemMsg: (m) => ({ el: elOf(m) }), addWrapToggles() { }, addOpenInEditorBtn() { }, appendSystem() { return null; }, renderHelperAsks() { } },
-    _chatMinimap: { full: null, turns: [], setViewport() { }, render(turns) { this.turns = turns; }, renderFullExtent(x) { this.full = x; }, forgetExtent() { this.full = null; }, fileTurns() { return (this.full?.fullTurns || []).filter((r) => Number.isInteger(r.line)); }, addTurn() { }, appendFullTurn() { },
-      lineNear(ts) { const r = (this.full?.fullTurns || []).slice().sort((a, b) => Math.abs(a.ts - ts) - Math.abs(b.ts - ts))[0]; return r ? r.line : null; } },
-    _beginHistoryLoad: () => () => { }, _liftLoadLock() { this._loading = false; }, _autoPagingBlocked: () => null, _withViewportAnchor(f) { f(); return true; }, _reserveFreshHeights() { }, _gapReaderCard: () => null, _watchGapSettle() { }, _applyWheelCarry: () => 0, _dropWheelCarry() { }, _carryRoadOver() { },
-    _foldedShort: () => false, _noWayToScroll: () => false, _setStableHeights() { }, _traceExpect() { }, _observeHistoryGap() { }, _reportVisibleTsRange() { }, _updatePosIndicator() { }, _placeOver() { }, _cancelForcedScroll() { }, _endResumeSettle() { }, _forceScrollToBottom() { },
-    _scrollElStable(el) { p.landed.push(el._rawMsg); }, _reattach() { p.anew++; }, _judgeLostSends() { }, _noteEndedForkOf() { }, _noteRecordKind() { }, _liveInitModel() { }, applyStatus() { }, _hideTyping() { }, ...over,
-  });
-  Object.assign(p, { w, landed: [], anew: 0, asks: hub.asks }); hub.page = p;
-  p.lay = (said = attached(w, newest)) => { p.v.loadHistory(said.messages, said.totalCount, false, { ...(epoch ? { normEpoch: said.normEpoch } : {}), historyFloor: said.historyFloor }); clearTimeout(p.v._blankProbe); return p; };
-  p.lay(); w.mm().onOp((op) => p.v._onOp(JSON.parse(J(op))));
-  if (map === 'failed') hub.fail = (a) => a.road === 'map';
-  if (map) { await p.v._initGapMinimap(); await idle(); }
-  p.v._setPinned(false, 'wheelUp'); p.list.scrollTop = 0; p.asked0 = hub.asks.length;
-  return p;
-};
-const shown = (p) => p.list.children.filter((el) => el._rawMsg).map((el) => el._rawMsg), drawn = (p) => sigs(p.w, shown(p));
-const lineNow = (p) => p.landed.at(-1)?.srcLine ?? null, asksOf = (p, road) => p.asks.slice(p.asked0).filter((a) => a.road === road);
-/** asks for a stretch of the list that begins before the floor the page knew as it asked: none is right */
-const below = (p) => asksOf(p, 'list').filter((a) => Number(a.q.offset) < a.knew).length;
-/** ONE NOTCH UP at the top of what is drawn, as the page's wheel takes it → was there a road */
-const up = async (p) => { if (!p.v._hasEarlier()) { p.v._noEarlier(true); return false; } void p.v._pageUp(); await idle(); p.v._loading = false; return true; };
-/** …up to the end, and three notches more there → how many notches had a road */
-const toTop = async (p, most = 24) => { let n = 0; while (n < most && await up(p)) n++; for (let i = 0; i < 3; i++) await up(p); return n; };
-/** what is wrong with what is drawn: [] = every card of the conversation, up to the last one drawn, once and in order, and the end said once */
-const faults = (p, { end = true } = {}) => {
-  const got = drawn(p), want = WHOLE.slice(0, got.length), out = [];
-  if (J(got) !== J(want)) out.push({ n: [got.length, want.length], missing: want.filter((s) => !got.includes(s)).slice(0, 3), first: got.findIndex((s, i) => s !== want[i]) });
-  if (below(p)) out.push({ belowTheFloor: below(p) });
-  const ends = p.seen.said.filter((s) => s === 'No earlier messages').length, more = p.seen.said.filter((s) => s !== 'No earlier messages');
-  if (end && (ends !== 1 || more.length)) out.push({ said: p.seen.said });
-  return out;
-};
 
 try {
   console.log('§1 THE FACT');
@@ -137,7 +58,7 @@ try {
     ok(Object.values(lost).every((x) => x === false), 'RED, each way\'s own line taken out: the page does not know it', lost);
     // the two that need a socket, or the maker of a window, by their text: where the same list is attached again and its missed messages are asked for; and a resumed conversation's first page
     const view = read(VIEW_JS), life = read('src/lib/session-lifecycle.js');
-    ok(view.includes('      this._floorSet?.(msg.historyFloor);\n      this._reattachCatchUp();\n') && /\$\{hostId \? '' : `&historyFloor=\$\{HISTORY_FLOOR\}`\}`, askInit\(/.test(life) && life.includes('chatView.loadHistory(data.messages, data.total, undefined, data.historyFloor ? { historyFloor: data.historyFloor } : undefined);'), 'by their text: a link that came back over the same list, and the first page of a conversation that is resumed', null);
+    ok(view.includes('      this._floorSet?.(msg.historyFloor);\n      this._reattachCatchUp({ total: msg.totalCount });\n') && /\$\{hostId \? '' : `&historyFloor=\$\{HISTORY_FLOOR\}`\}`, askInit\(/.test(life) && life.includes('chatView.loadHistory(data.messages, data.total, undefined, data.historyFloor ? { historyFloor: data.historyFloor } : undefined);'), 'by their text: a link that came back over the same list, and the first page of a conversation that is resumed', null);
   });
   await leg('§1 what moves it', async () => {
     const w = await world(60), p = await opened(Page, w, { map: null }), F = { ...p.v._historyFloor }, v = p.v, now = () => v._historyFloor.at;
@@ -355,7 +276,7 @@ try {
     ok(red[4] > 0, 'RED: it asks for places the list let go of', red);
     /** the window ends exactly where the list begins, and the link comes back */
     const catchUp = async (Of) => { const w = await world(), p = await opened(Of, w); await p.v.jumpToIndex(26); await idle(); p.v._loading = false; w.floor(90); p.asked0 = hub.asks.length; Object.assign(p.v, { _noHole() { }, _syncScrollBtn() { } }); await p.v._reattachCatchUp(); await idle(); return [p.v._windowStart, p.v._windowEnd, J(drawn(p)) === J(WHOLE.slice(WHOLE.length - 144 + 6, WHOLE.length - 144 + p.v._windowEnd)), below(p), p.seen.said.join(' | ')]; };
-    const met = await catchUp(Page), miss = await catchUp(await viewWithout('catch-one', [['(missedStart === (this._historyFloor?.at || 0) ? 0 : 1)', '1']]));
+    const met = await catchUp(Page), miss = await catchUp(await viewWithout('catch-one', [['missedStart - 1, this._historyFloor?.at || 0);', 'missedStart - 1);']]));   // stale-pins: kept — the red copy's own text
     ok(met[1] > 56 && met[2] === true && met[3] === 0 && met[4] === '' && (miss[1] === 56 || miss[3] > 0), 'what was missed is asked for from the window\'s end where the list begins there: no card stands there to lay the answer over; RED: one place before it is asked for', { met, miss });
   });
 
@@ -409,7 +330,7 @@ try {
     'asks for a page of the list by place': [/(?<!async )\b_fetchMessages\s*\(|(?<!async )\b_fetchMessagePage\s*\(|\/api\/session-messages\?/g, {
       'from the floor on, laid where the answer says it begins': ['chat-view.js _extendTop', 'chat-view.js jumpToIndex', 'chat-view.js jumpToBottom ×2', 'chat-view.js _reattachCatchUp', 'chat-needs-card.js _anchorIndex', 'chat-needs-card.js _anchorLine'],
       'the one reader of an answer: it sends the word, and hears the floor': ['chat-view.js _fetchMessagePage', 'chat-view.js _fetchMessages'],
-      'from the window\'s own end on; an end that a floor passed is the way down\'s (2c)': ['chat-view.js _extendBottom'],
+      'from the window\'s own end on; where a floor passed it, the way down by the lines comes first (test-chat-floor-down)': ['chat-view.js _extendBottom'],
       'of the list that comes, which is not this window\'s yet (`otherList`)': ['chat-picture.js _pageByPlace'],
       'the map of what the list holds: it names no place': ['chat-view.js _probeTurns'],
       'a view of a saved history: its own list has no floor': ['chat-view.js _startReadOnlyPolling'],
@@ -426,10 +347,11 @@ try {
     'moves the window\'s edges': [/\b(?:_windowStart|_windowEnd)\s*(?:[-+]?=)(?!=)|\b_windowEnd(?:\+\+|--)/g, {
       'by what came, or what went': ['chat-view.js loadHistory ×2', 'chat-view.js _extendTop', 'chat-view.js _extendBottom', 'chat-view.js _trimEdge ×2', 'chat-view.js jumpToIndex ×2', 'chat-view.js jumpToBottom ×2', 'chat-view.js _reattachCatchUp ×2', 'chat-view.js _startReadOnlyPolling'],
       'by a live card: places do not move': ['chat-view.js _onCreateMessage ×3', 'chat-view.js _onMoveMessage ×6'],
+      'by a card of before the floor that comes back at the list\'s end: its old copy goes, and the window begins one later': ['chat-floor.js _cameBack'],
       'begins': ['chat-view.js constructor ×2', 'chat-minimap.js constructor ×2', 'chat-minimap.js setViewport ×2'],
     }],
     'counts the list: a floor takes nothing from the count': [/\._total\s*(?:[-+]?=)(?!=)|\._total(?:\+\+|--)/g, {
-      'as the hub said, or by a live card': ['chat-view.js constructor', 'chat-view.js loadHistory', 'chat-view.js _fetchMessagePage', 'chat-view.js jumpToIndex', 'chat-view.js jumpToBottom', 'chat-view.js _onCreateMessage ×5', 'chat-view.js _onLateCard', 'chat-view.js _reattachCatchUp', 'chat-minimap.js constructor', 'chat-minimap.js setViewport', 'chat-minimap.js addTurn', 'chat-minimap.js insertTurn'],
+      'as the hub said, or by a live card': ['chat-view.js constructor', 'chat-view.js loadHistory', 'chat-view.js _fetchMessagePage', 'chat-view.js jumpToIndex', 'chat-view.js jumpToBottom', 'chat-view.js _onCreateMessage ×5', 'chat-view.js _onLateCard', 'chat-view.js _reattachCatchUp', 'chat-floor.js _missedBelowFloor', 'chat-minimap.js constructor', 'chat-minimap.js setViewport', 'chat-minimap.js addTurn', 'chat-minimap.js insertTurn'],
     }],
     'says where the older part goes on from': [/\b_gapCursor\s*=(?!=)/g, {
       'its first line for this window (`_olderFrom`), then what each page answers': ['chat-view-seek.js _loadEarlierGap ×3', 'chat-view-seek.js _atGoBack'],
@@ -441,9 +363,11 @@ try {
       'the first of those read by line: the road goes on from the card that stands first now; the last: the road down': ['chat-view-seek.js _trimGapDom ×3'],
       'the window\'s own at one edge, which moves with them; the older ones above go as well (`_dropGapSlab`)': ['chat-view.js _trimEdge ×2'],
       'one that stands beside the pages, and names no line': ['chat-view-seek.js _dropGapCard'],
+      'one that stands at the list\'s end from now on, once: no road begins at it': ['chat-floor.js _cameBack'],
     }],
     'reads or writes the line of place 0': [/\btailStartLine\b/g, {
       'what a floor does to it stands there': ['chat-floor.js _floorStands ×2', 'chat-floor.js _ownStart', 'chat-floor.js _olderFrom ×2', 'chat-needs-card.js _aboveList', 'chat-view-seek.js _listFromFirst'],
+      'does another list answer: against the floor\'s own line, as the page up by lines': ['chat-floor.js _stepDown'],
       'the first cursor and the end: a floor is asked first (`_olderFrom`); the info ask only where there is none': ['chat-view-seek.js _loadEarlierGap ×11', 'chat-view-seek.js _atGoBack ×2'],
       'what an answer says, kept through `_ownStart`: under a floor it is the floor\'s own line': ['chat-view-seek.js _atLearnStart ×2', 'chat-view-seek.js _atAdoptStart ×4', 'chat-view-seek.js _atTakeStart ×3', 'chat-view-seek.js _atFileMoved ×3', 'chat-view.js _initGapMinimap ×3'],
     }],
@@ -455,7 +379,7 @@ try {
     'keeps a place over a wait': [/\bthis\.(?:_missed|_catchUp|_teleAgainNext|_place|_owedPlace|_cameTo|_lineHit)\s*=(?!=)/g, {
       'a line of the file, or the press itself': ['chat-floor.js _jumpByShare', 'chat-view-seek.js _jumpToFileTime ×2', 'chat-view-seek.js _seekTeleport', 'chat-view-seek.js jumpToFileMatch ×3', 'chat-needs-card.js land'],
       'the person\'s own card, by its names and its line, with its place as one road of several': ['chat-picture.js _beginPicture', 'chat-picture.js _laySought ×4', 'chat-picture.js _doorMissed', 'chat-place.js _placeTry', 'chat-place.js _notePlace ×2', 'chat-place.js _placeHides ×2', 'chat-place.js _readTheReader ×5', 'chat-place.js _settle ×6', 'chat-place.js _placeOver'],
-      'the window\'s end when the link was lost: laid only where the answer begins with the card that stands there': ['chat-view.js _noHole ×2', 'chat-view.js _reattachCatchUp ×4'],
+      'the window\'s end when the link was lost: laid only where the answer begins with the card that stands there; where the list begins past it, never': ['chat-view.js _noHole ×2', 'chat-view.js _reattachCatchUp ×4', 'chat-floor.js _missedBelowFloor ×2'],
     }],
   };
   const PLACE = '(?:_windowStart|windowStart|start|top|from|newStart|idx|msgIndex|targetIdx|startIdx|_windowEnd|windowEnd|insertAt|known|nextOffset|offset|at)', OF = '(?:[\\w$]+(?:\\?\\.|\\.))*';
