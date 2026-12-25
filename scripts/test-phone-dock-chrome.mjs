@@ -10,6 +10,8 @@
 //     ≤ 45 % of the screen) → the head folds it; a newer item while it is open; r2: every button of the opened item answers
 //     nothing for ARM_MS after the open, the folded row's clock (live / due / none), the folded count's attention fill; r3: the
 //     clock's tap opens the item, nothing waits ⇒ no deadline stamp left and the ticker stopped; the desktop's strip never folds.
+//     Row B-60d4: every answer's whole box stands inside the opened box before any scroll (a command of three lines beside a
+//     warning row and beside the widest «Always», 390 × 844 and 360 × 800): the box's own height is the sheet's bound, no measure.
 //   RED CONTROLS: the open's stamp taken back; the fill rule cut; the clock's rules cut; the r2 lines put back (a bundle built
 //     from this source); the phone block's rules cut out of the page's sheet.
 // (The phone pins that ride other sections — ⑰ ⑲ ㉑'s «View» opens and ㉑'s r14 folded-clock leg — stay in
@@ -328,7 +330,7 @@ try {
       const answers = [...d.querySelectorAll('.ut-exit-answer > button, .ut-opt')].filter(vis);
       return { id: row ? row.dataset.id : null, q: q && vis(q) ? q.textContent : null, qOne: !!q && Math.round(q.getBoundingClientRect().height) <= 46, num: vis(d.querySelector('.cad-num')) ? d.querySelector('.cad-num').textContent : null,
         look: vis(d.querySelector('.cad-look')), all: vis(d.querySelector('.cad-all')) ? getComputedStyle(d.querySelector('.cad-all'), '::after').content : null, answers: answers.length, open: d.classList.contains('cad-open'), expanded: head && head.getAttribute('aria-expanded'),
-        dock: box(d), vh: innerHeight, comp: box(comp), targets, small: targets.filter((x) => x.h < 44 || x.w < 44).map((x) => x.k + ' ' + x.w + '×' + x.h), focus: document.activeElement ? document.activeElement.tagName + '.' + (document.activeElement.className || '').split(' ')[0] : null }; })()`;
+        dock: box(d), held: d.scrollHeight, shown: d.clientHeight, vh: innerHeight, comp: box(comp), targets, small: targets.filter((x) => x.h < 44 || x.w < 44).map((x) => x.k + ' ' + x.w + '×' + x.h), focus: document.activeElement ? document.activeElement.tagName + '.' + (document.activeElement.className || '').split(' ')[0] : null }; })()`;
     const onScreen = (x) => !!x && !!x.comp && x.comp.bottom <= x.vh + 1 && x.comp.top >= x.dock.bottom - 1;
     const foldedOk = (x, words) => !!x && !x.open && x.dock.h <= 56 && !!x.q && (words == null || x.q === words) && x.qOne && x.look && x.answers === 0 && !!x.all && /3/.test(x.num || '') && onScreen(x) && !x.small.length && x.expanded === 'false';
     const noToasts23 = `(() => { for (const t of document.querySelectorAll('#global-toasts > *')) t.remove(); return 1; })()`;
@@ -357,6 +359,61 @@ try {
     await A.evalJs(PUSH23(J([newer, SHAPES23.hub.item, ...more23]))); await A.waitFor(`(() => { const w = ${CHAT(s23)}, d = w && w.element.querySelector('.chat-attn-dock'); return !!d && /4/.test(((d.querySelector('.cad-count') || {}).textContent || '') + ((d.querySelector('.cad-num') || {}).textContent || '')); })()`, 8000); await sleep(600); await A.evalJs(noToasts23);
     const nw = await A.evalJs(S23), cnt = await A.evalJs(`(() => { const d = ${CHAT(s23)}.element.querySelector('.chat-attn-dock'); return ((d.querySelector('.cad-count') || {}).textContent || '') + ' ' + ((d.querySelector('.cad-num') || {}).textContent || ''); })()`);
     check(`㉓ a NEWER item while the row is open: it STAYS open on the item opened («${nw && nw.q && nw.q.slice(0, 30)}»), the count says «${cnt}» — and the composer keeps the focus (${nw && nw.focus})`, !!nw && gateOf(nw.open) && nw.id === SHAPES23.hub.item.id && gateOf(/4/.test(cnt)) && verdictOf(/^TEXTAREA/.test(nw.focus || '')), { nw, cnt });
+    // ── row B-60d4 (lane bl-storage) — EVERY ANSWER STANDS WHOLE IN THE OPENED BOX, before any scroll. The «≤ 45 %» above is the
+    //    sheet's own max-height (45dvh, scrolling inside): the box is never taller, whatever it holds, so that leg cannot say that
+    //    an answer went under its edge. Asked here: a command of three lines, whole (sixty characters, one word of them long); beside
+    //    it a warning row, the widest «Always», or a warning and the «asked again» line; three approvals waiting; 390 × 844 and
+    //    360 × 800; each answer's whole box inside the box's own edges; the clock in the head's lines, its sentence not drawn. A
+    //    LATE ask keeps its sentence (it says what an Allow does now) and no short clock. RED CONTROL: this row's rules matched
+    //    to nothing in the page ⇒ every answer stands at least 40 px lower, and where `cut` names the screen one goes under the
+    //    edge; given back ⇒ whole. A phone's browser with its bars drawn (390 × 664) has a lower box: its figures are printed.
+    const CMD3 = 'rclone copy nightly_pictures_of_the_year_2026 remote:archive', HOST3 = 'backup.example.com';
+    const waits23 = [1, 2].map((k) => ({ ...SHAPES23.hub.item, id: 'ut-r23wait' + k, createdAt: T23 - 900e3 - k * 60e3, expiresAt: T23 + 3600e3 }));
+    const long23 = (id, facts, action) => ({ ...SHAPES23.run.item, id, createdAt: Date.now() - 19e3, expiresAt: Date.now() + 3500e3, action: { ...SHAPES23.run.item.action, askId: id.slice(-4).repeat(8), tool: 'rclone', ...action },
+      facts: { ...SHAPES23.run.item.facts, cmd: CMD3, tool: { name: 'rclone', path: '~/workspace/ops/bin/rclone', writable: false }, hosts: { known: true, list: [HOST3], why: null }, reason: null, window: null, ...facts } });
+    const LONG23 = {
+      warn: { answers: 'once,deny', cut: [360], item: long23('ut-r23longwarn', { tool: { name: 'rclone', path: '~/workspace/ops/bin/rclone', writable: true }, always: { offered: false, why: 'program-writable', directive: null } }, { always: false, window: false }) },
+      always: { answers: 'once,always,deny', cut: [360], item: long23('ut-r23longalws', { always: { offered: true, why: null, directive: null } }, { always: true, window: false }) },
+      again: { answers: 'once,deny', cut: [390], only: 390, item: long23('ut-r23longagin', { tool: { name: 'rclone', path: '~/workspace/ops/bin/rclone', writable: true }, always: { offered: false, why: 'program-writable', directive: null }, whyAgain: { code: 'folder' } }, { always: false, window: false }) },
+    };
+    const IN23 = `(() => { const w = ${CHAT(s23)}, d = w && w.element.querySelector('.chat-attn-dock'), row = d && d.querySelector('.cad-rows > .ut-item'); if (!row) return null;
+      const dr = d.getBoundingClientRect(), top = dr.top + d.clientTop, bottom = top + d.clientHeight, head = d.querySelector(':scope > .cad-head').getBoundingClientRect(), on = (e) => !!e && e.getClientRects().length > 0, at = (e) => { const r = e.getBoundingClientRect(); return { t: Math.round(r.top - top), b: Math.round(r.bottom - top), whole: r.top >= head.bottom - 1 && r.bottom <= bottom + 0.5 }; };
+      const cmd = row.querySelector('.ut-run-cmd'), clock = d.querySelector(':scope > .cad-clock'), said = row.querySelector('.ut-deadline'), age = row.querySelector('.ut-meta'), all = d.querySelector(':scope > .cad-all');
+      return { id: row.dataset.id, open: d.classList.contains('cad-open'), held: d.scrollHeight, shown: d.clientHeight, scrolled: d.scrollTop, vw: innerWidth, vh: innerHeight, rowsAt: Math.round(row.getBoundingClientRect().top - top),
+        cmd: on(cmd) ? { full: cmd.textContent, lines: Math.round(cmd.getBoundingClientRect().height / parseFloat(getComputedStyle(cmd).lineHeight)), clipW: cmd.scrollWidth - cmd.clientWidth, clipH: cmd.scrollHeight - cmd.clientHeight, ...at(cmd) } : null,
+        gist: on(row.querySelector('.ut-run-gist')) ? row.querySelector('.ut-run-gist').textContent : null, ans: [...row.querySelectorAll('.ut-run-answer > button')].filter(on).map((b) => ({ k: b.dataset.answer, ...at(b) })),
+        clock: on(clock) ? { text: clock.textContent, ...at(clock) } : null, said: on(said) ? { text: said.textContent, ...at(said) } : null, age: on(age) ? { text: age.textContent, ...at(age) } : null, all: on(all) ? { w: Math.round(all.getBoundingClientRect().width), name: all.textContent, drawn: getComputedStyle(all, '::after').content } : null, over: d.scrollWidth - d.clientWidth }; })()`;
+    const showLong = async (it) => { await A.evalJs(PUSH23('[]')); await sleep(500); await A.evalJs(PUSH23(J([it, ...waits23]))); await A.waitFor(`(() => { const x = ${S23}; return !!x && x.id === ${J(it.id)}; })()`, 8000); await sleep(900); await A.evalJs(noToasts23); await sleep(200); await openStrip(A); };
+    const wholeAll = (x, answers) => !!x && x.scrolled === 0 && x.ans.map((a) => a.k).join() === answers && x.ans.every((a) => a.whole);
+    const wholeCmd = (x) => !!x && !!x.cmd && x.cmd.full === CMD3 && x.cmd.lines === 3 && x.cmd.clipW <= 1 && x.cmd.clipH <= 1 && x.cmd.whole;
+    const saysOf = (x) => x && `the box holds ${x.held} px and shows ${x.shown}; the item begins at ${x.rowsAt}; the command ${x.cmd && x.cmd.lines} lines; the answers ${J(x.ans.map((a) => `${a.k} ${a.t}–${a.b}`))}`;
+    // this row's rules taken off and given back in the page's own sheet: the opened box's rules on these parts, nothing else's
+    const OWN23 = (on) => `(() => { const parts = ['.cad-clock', '.ut-deadline', '.ut-meta', '.ut-dock-fold', '.cad-all']; let n = 0;
+      if (${on}) { for (const [r, sel] of window.__own23 || []) { r.selectorText = sel; n++; } window.__own23 = null; return n; }
+      window.__own23 = []; const walk = (rules) => { for (const r of rules) { const s = r.selectorText; if (!s) { if (r.cssRules) walk(r.cssRules); continue; } if (s.includes('[data-vc="regular"]) .chat-attn-dock.cad-open') && parts.some((x) => s.includes(x))) { window.__own23.push([r, s]); r.selectorText = '.vs-rule-taken-off'; n++; } } };
+      for (const sh of document.styleSheets) { let rules = null; try { rules = sh.cssRules; } catch { } if (rules) walk(rules); } return n; })()`;
+    for (const [vw, vh] of [[390, 844], [360, 800]]) {
+      if (vw !== 390) await toConv(A, s23, [], vw, vh, true);
+      for (const [name, S] of Object.entries(LONG23)) {
+        if (S.only && S.only !== vw) continue;
+        await showLong(S.item); const o = await A.evalJs(IN23);
+        await A.shot(`phone-${vw}-strip-long-${name}-open.png`);
+        check(`㉓ B-60d4 ${name} at ${vw} × ${vh}: a command of three lines stands whole and EVERY answer's whole box is inside the opened box, before any scroll — ${saysOf(o)}`, wholeCmd(o) && wholeAll(o, S.answers) && o.over <= 1, o);
+        check(`㉓ B-60d4 ${name} at ${vw} × ${vh}: its clock stands in the head's lines («${o && o.clock && o.clock.text}»), above the item, and its sentence is not drawn (${o && o.said && o.said.text}); the age is still on the card, after the answers («${o && o.age && o.age.text}»); the door to all says «${o && o.all && o.all.drawn}» and keeps its name «${o && o.all && o.all.name}»`,
+          !!o && !!o.clock && gateOf(/\d/.test(o.clock.text)) && o.clock.t >= 0 && o.clock.b <= o.rowsAt + 1 && !o.said && !!o.age && o.age.t >= Math.max(...o.ans.map((a) => a.t)) && !!o.all && o.all.w >= 44 && gateOf(/All/.test(o.all.drawn)) && gateOf(/2 more/.test(o.all.name)), o);
+        const off = await A.evalJs(OWN23(false)); await sleep(300); const r = await A.evalJs(IN23);
+        await A.shot(`phone-${vw}-strip-long-${name}-red-control.png`);
+        const back = await A.evalJs(OWN23(true)); await sleep(300); const b = await A.evalJs(IN23);
+        check(`CONTROL (㉓ B-60d4 ${name} at ${vw} × ${vh}): this row's rules taken off (${off}) ⇒ every answer stands at least 40 px lower${S.cut.includes(vw) ? ' and one goes under the box\'s edge' : ''} — ${saysOf(r)}; given back (${back}) ⇒ as before`, off === 7 && back === 7 && !!o && !!r && r.ans.map((a) => a.k).join() === S.answers && r.ans.every((a, k) => a.t - o.ans[k].t >= 40) && (!S.cut.includes(vw) || !wholeAll(r, S.answers)) && !!r.said && wholeAll(b, S.answers), { off, back, r, b });
+      }
+    }
+    const late23 = long23('ut-r23longlate', { always: { offered: false, why: 'program-writable', directive: null } }, { always: false, window: false, late: true });
+    await showLong({ ...late23, createdAt: Date.now() - 80e3, expiresAt: Date.now() - 20e3 }); const lt = await A.evalJs(IN23);
+    await A.shot('phone-360-strip-late-open.png');
+    check(`㉓ B-60d4 a LATE ask keeps its own sentence on the opened item («${lt && lt.said && lt.said.text}») and no short clock beside the head (${J(lt && lt.clock)})`, !!lt && !!lt.said && gateOf(/Allow now/.test(lt.said.text)) && !lt.clock, lt);
+    await toConv(A, s23, [], 390, 664, true);
+    for (const name of ['warn', 'always']) { await showLong(LONG23[name].item); const o = await A.evalJs(IN23); await A.shot(`phone-390x664-strip-long-${name}-open.png`); console.log(`  · ${name} at 390 × 664 (a browser with its bars; a figure, no verdict): ${saysOf(o)}`); }
+    await toConv(A, s23, [], 390, 844, true);
     // ── round 2 (the acceptance of 6aed457b7). P1: «View» put a chip / ✕ under the finger and a second tap 150 ms later
     //    answered (only the Allows were armed) — EVERY button of the opened item answers nothing for ARM_MS (700 ms) after the
     //    open; at 820 ms the same tap answers. Three shapes. RED CONTROL: the open's stamp taken back (round 1's arm — the
@@ -457,7 +514,7 @@ try {
   } catch (e) { fail++; console.log('  ✗ ㉓ threw: ' + (e?.message || e)); }
   lap('㉓ done');
 
-  check('the shots are written (phone 390: three shapes folded and open, the clock, the announce, the red control)', verdictOf(['phone-390-strip-hub.png', 'phone-390-strip-hub-open.png', 'phone-390-strip-q3.png', 'phone-390-strip-run.png', 'phone-390-strip-clock.png', 'phone-390-strip-announce.png', 'phone-390-strip-red-control.png'].every((f) => fs.existsSync(path.join(SHOTS, f)))));
+  check('the shots are written (phone 390: three shapes folded and open, the clock, the announce, the red control)', verdictOf(['phone-390-strip-hub.png', 'phone-390-strip-hub-open.png', 'phone-390-strip-q3.png', 'phone-390-strip-run.png', 'phone-390-strip-clock.png', 'phone-390-strip-announce.png', 'phone-390-strip-red-control.png', 'phone-390-strip-long-warn-open.png', 'phone-390-strip-long-always-open.png', 'phone-360-strip-long-warn-open.png', 'phone-360-strip-long-always-open.png'].every((f) => fs.existsSync(path.join(SHOTS, f)))));
   check('no page error', pageErrors.length === 0, pageErrors.slice(0, 5));
 } catch (e) { fail++; console.log('  ✗ threw: ' + (e?.stack || e)); }
 
