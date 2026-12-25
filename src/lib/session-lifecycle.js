@@ -2014,7 +2014,7 @@ export function installSessionLifecycle(App, ctx = {}) {
   // another account, and nobody saves one. The save below shows it here at once and stands where the hub ends before its own is on disk. Both are as old as the press: a pick made after it, on any page, stands
   _persistAccountOnCreate(key, acctVal) {
     const saved = () => this.sidebar?.getSessionConfig?.(key)?.account, was = saved(), acts = () => this.sidebar?.accountActs?.(key) || 0, pressed = acts(), mono = () => globalThis.performance?.now?.() || 0, at = Date.now(), atM = mono(), byHub = () => (hubClock() === 'hub' ? hubNow(at) : 0), hubAt = byHub();
-    const since = () => Math.max(0, Math.round(Math.max(Date.now() - at, mono() - atM)));   // (by both clocks, as every act of a page: one of them may be set back, or stand still while the device sleeps)
+    const since = () => Math.max(0, Math.floor(Math.max(Date.now() - at, mono() - atM)));   // (by both clocks, as every act of a page: one of them may be set back, or stand still while the device sleeps. Whole milliseconds that have passed, never rounded up: a press must not be older than it is, or what was picked right before it counts as the later pick)
     return Object.assign((ok2, createdMsg) => {
       if (!ok2 || createdMsg?.accountKept === '') return; // create errored — config untouched, old account stands
       if (saved() !== was || acts() !== pressed) return; // another account was saved since this press (its Retry can be pressed much later), or picked here and taken back: the later pick stands

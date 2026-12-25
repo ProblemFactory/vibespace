@@ -2830,7 +2830,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // built for). Always present (null = CLI default) so the client's
             // carries-the-key guard fires.
             outputStyle: session._outputStyle || null,
-            ...(kept === null ? {} : { accountKept: kept }),   // row B-a2bc: what the hub saved of what this press named, '' = nothing, for the run is on another one
+            ...(kept === null ? {} : { accountKept: kept }),   // row B-a2bc: the account this press named, which the run is on: saved by the hub unless one was picked since the press; '' = the run is on another one, and nobody saves it
             backInRun: !!(data._wentInto && data.endHeld),   // a person's yes was about another run of this conversation (its terminal, or a chat's; ended first, or over by then), and this start then went into the chat's run that still stood: the window says so, with how to end it
             permissionNotKnown: require('./resume-continuity').modeNotRead(session),   // B-a69b: it went into a run whose mode nobody has read: the strip says so, never «Default» (always present: a yes or a no)
             // …and so must the effort this spawn RESOLVED to (B-6b6d). The
