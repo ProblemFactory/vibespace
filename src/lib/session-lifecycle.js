@@ -1872,7 +1872,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     if (!backendFeatureCaps(backend).accounts || !backendSessionId || (!its && ran && ran.live)) return { ok: true };   // (`live`: it runs by now, and the create opens that window: no account is chosen)
     const given = its ? { account } : this.sidebar?.getSessionConfig?.({ backend, backendSessionId }) || {};
     // (row B-a2bc: one VibeSpace noted there itself is nobody's pick, and is judged by the hub's word on it, `ran`; one picked for the conversation before this one, which nobody has spoken to yet, is told by that word too)
-    const saved = its || !ran ? given : ran.saved ? { account: ran.id } : given.account && given.accountRan === given.account ? {} : given;
+    const saved = its || !ran || (given.account && given.accountRan !== given.account) ? given : ran.saved ? { account: ran.id } : {};
     // no list yet (a fresh page) or a harness with no roster: no claim — the create stays the judge. A list that ANSWERED empty is an answer for an account saved with the conversation (row B-8604: the removed one was the last), and for the account of its last run that the hub says was removed (row B-a2bc: it was the only one); one its row alone names gives way at the create, as before
     if (!(acc.accounts || []).length && (acc.answered !== true || acc.held || !(saved.account || (ran && ran.gone)))) return { ok: true };
     const bill = billingRow(backend);

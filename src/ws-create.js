@@ -524,8 +524,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           let ended = restarts ? OPS.runOf(activeSessions, data.restartOf.run) : null, known = '', argsLeft = false;
           if (restarts && !ended) { const k = await require('./server/boot-restore.js').keptRunOf(backend, String(data.resumeId), data.restartOf); ended = k.run; argsLeft = k.argsLeft === true; known = k.run ? 'its kept record' : `not known (${k.why})`; }
           if (ended && ended.accountOnly) known = `not known but for who pays it, the mode it named or how it was started (it had gone back into a program that ran already)${known ? ', by ' + known : ''}`;
+          // ROW B-a2bc: WHOSE WORD THE ACCOUNT IS that this conversation is saved with: one VibeSpace noted itself as its terminal left it is nobody's pick (`noted`: src/stated-picks.js ⑫)
+          const noted = data.resume && data.resumeId && !data.fork ? OPS.notedWith(`${backend}:${data.resumeId}`) : '';   // (a list that cannot be read: what the sender says stands, as a pick)
           const carry = restarts
-            ? restartCarry(data, ended, { keyOpened: () => OPS.keyOpened(data.restartOf.run, data.resumeId), strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
+            ? restartCarry(data, ended, { noted, keyOpened: () => OPS.keyOpened(data.restartOf.run, data.resumeId), strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
               canStart: data.hostId ? null : canStart, serves, argsLeft }) : null;
           let savedSaid = data.savedPicks;   // row B-8604: what the sender says is saved NOW: a pick put off is laid over below as what was saved before it
           if (carry) { Object.assign(data, carry.data); data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry, known)); }
@@ -554,11 +556,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             Object.assign(data, onlyModels(takenStart(data, from, { restarts: !!carry, keyed: !!ws && ws._byKey === true, paid: due.paid })));
             laidHere = !named && !!data.accountId;   // (row B-a2bc, below)
           }
-          // ROW B-a2bc: WHOSE WORD THE ACCOUNT IS that this conversation is saved with: one VibeSpace noted itself as its terminal left it is nobody's pick (`noted`: src/stated-picks.js ⑫). And one nobody had spoken to goes on the account of its last run,
-          // by the rules above, no word of its sender: picked where it was picked for the one before it, else nobody's
-          const noted = data.resume && data.resumeId && !data.fork ? OPS.notedWith(`${backend}:${data.resumeId}`) : '';   // (a list that cannot be read: what the sender says stands, as a pick)
+          // (row B-a2bc) …and one nobody had spoken to goes on the account of its last run, by the rules above, no word of its sender: picked where it was picked for the one before it, else nobody's. A wake was judged on another one where that account was
+          // removed (`_ranGone`, below): picked for the one before, it is not given way, and refuses this start by its name as at any other door
+          const pickedFor = STATED.pickedAccountOf(from), told = ws && typeof ws._ranGone === 'string' ? ws._ranGone : '', stays = !!told && pickedFor === told; if (stays) data.accountId = told;
           if (noted && (savedSaid ? savedSaid.account : data.accountId) === noted) savedSaid = { ...savedSaid, account: '' };
-          if (takes && data.accountId && !(savedSaid && savedSaid.account) && (laidHere || (carry && /^(run|stands-in)$/.test(carry.from.account || '')))) savedSaid = { account: STATED.pickedAccountOf(from) === data.accountId ? data.accountId : '' };
+          if (takes && data.accountId && !(savedSaid && savedSaid.account) && (pickedFor === data.accountId || laidHere || (carry && /^(run|stands-in)$/.test(carry.from.account || '')))) savedSaid = { account: pickedFor === data.accountId ? pickedFor : '' };
           data._loginSaid = !!(carry && carry.loginSaid);   // r16410: this machine's own login, laid by the rule above and stated by nobody: the two looks for a process that still runs on a paired machine go on (src/spawn/ssh.js, dial.js); never a frame's word
           data._runLeftArgs = (carry && carry.argsLeft) || false;   // row B-4492: this hub's record says that the run this restart goes on from was started without the instance's arguments that name a mode, or (of a program nobody here can speak for) the mode it named; never a frame's word either
           data._modeNotKnown = !!(carry && carry.argsLeft === true && carry.from.permission === 'strictest');   // …and where that word is all that is known of it, the mode this restart names is the rule's stand-in, not that run's: the notice says so (主开发 r17225)
@@ -630,7 +632,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           }
           // ROW B-a2bc (主开发 r17147 / r17186): …AND ONE THAT NOBODY PICKED AND THAT WAS REMOVED SINCE IS NOBODY'S: this start takes what a New Session takes today, the default by the default's own rules, on another machine too, and with none set its machine's own login.
           // A person's press was asked first (src/resume-account.js `run-gone`) and names the account; every other start says it once its program runs (`ranGone`, below). One picked for the conversation is refused by its name further down
-          let ranGone = ws && typeof ws._ranGone === 'string' ? ws._ranGone : '';   // (a wake: judged on the account that pays instead, and named so: src/server/delivery-wake.js; this side's object, never a frame's word)
+          let ranGone = stays ? '' : told;   // (a wake: judged on the account that pays instead, and named so: src/server/delivery-wake.js; this side's object, never a frame's word)
           if (data.resume && data.resumeId && !data.fork && data.accountId && !boundResume && (savedSaid ? !savedSaid.account : !saysWho || /^(run|stands-in)$/.test((carry && carry.from.account) || '')) && require('./server/fork-start.js').removedNow(data.accountId, backend, accounts) && !(harness && harness.store && harness.store.accountBound === true)) { ranGone = String(data.accountId); data.accountId = null; }
           // ONE counter value for BOTH the id and the socket name (a fleet user's
           // 2026-08-11 incident, proven in production data): sockName re-read

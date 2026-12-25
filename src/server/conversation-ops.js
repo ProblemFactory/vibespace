@@ -580,7 +580,7 @@ function opsOver(getDeps) {
   /** WHAT IS SAVED WITH A CONVERSATION (Session Properties, a pick of its own) → its settings, or null: none. Of the list as it stands NOW, a change of this moment in it; a list held unread throws `store_unread` (row B-a545: a
    *  branch is held to what its source keeps, src/server/fork-start.js) */
   /** …the account a person picked for it · the one the hub noted there itself (row B-a2bc, stated-picks ⑫) → '' = none, or the list cannot be read */
-  const pickedWith = (key) => { try { return PICKS.pickedAccountOf(savedWith(key)); } catch { return ''; } };
+  const pickedWith = (key) => { try { return PICKS.pickedAccountOf(savedWith(key)); } catch { return null; } };   // (null: that list cannot be read)
   const notedWith = (key) => { try { return PICKS.ranAccountOf(savedWith(key)); } catch { return ''; } };
   /** row B-a2bc: A START WENT ON WITHOUT THE ACCOUNT NOTED THERE, which was removed: taken off again, for the new run's own record says from here on who pays. A list that takes nothing now keeps it, and the next start finds it removed again */
   function notedGone(key, account) { try { if (notedWith(key) === account && typeof D().savePicks === 'function') D().savePicks([{ key, config: { account: '' }, over: ['account'] }]); } catch (err) { console.warn(`[picks] ${key}: the removed account it was noted to run on still stands in its settings (${(err && err.code) || 'an error'})`); } }
@@ -960,9 +960,9 @@ function opsOver(getDeps) {
    *  leftPicksOf, the one function of both), written now, since the window's record goes on with the window. What a person saved stands. A list that takes nothing now leaves it owed, in this hub's memory
    *  alone, as for an ended run (settlePicks lands those first). `next`: one that began here and that its window never took (what a person left the one before it out of could not be written for it: window-standing owedGoes) has the account
    *  its program ran on too, and what beginsHere and firstPrompt would have given it: the name stated in the start's form, the pinned pool member. That account is written as the hub's own word (stated-picks ⑫, row B-a2bc), but where a
-   *  person picked it: for the start, still owed, or for the one before (`from`), whose settings that one takes along → true: written, or nothing to write */
+   *  person picked it: for the start, still owed, or for the one before (`from`; not known: taken for a pick), whose settings that one takes along → true: written, or nothing to write */
   function savePicksLeft(id, s, cid, { next = false, from = null } = {}) {
-    const left = leftPicksOf(s), on = left && left.config.account, mine = on && ((s._picks || {}).account === on || (!!from && pickedWith(`${s.backend || 'claude'}:${from}`) === on)); if (on && !mine) left.config.accountRan = on;
+    const left = leftPicksOf(s), on = left && left.config.account, mine = on && ((s._picks || {}).account === on || (!!from && [on, null].includes(pickedWith(`${s.backend || 'claude'}:${from}`)))); if (on && !mine) left.config.accountRan = on;
     const pin = next && s._poolPin && s._poolPin.memberId ? s._poolPin : null, own = (next && s._startGave && s._startGave.name) || '';
     const row = left || own || pin ? { config: {}, ...left, ...(own ? { name: own } : {}), ...(pin ? { pin } : {}) } : null, key = `${s.backend || 'claude'}:${cid}`, noted = s._savedAtStart && s._savedAtStart.id === cid ? s._savedAtStart : null; if (!cid || !row) return true;   // (`noted`: an account taken away from it since stays that, row B-ea64)
     const save = D().savePicks; let n = null;
