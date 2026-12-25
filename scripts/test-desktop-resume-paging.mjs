@@ -757,12 +757,13 @@ if (good?.ok) {
   //      `hold` = how long the press sits still before the first move: round 4
   //      keys the drag on WHERE the press landed, so a slow reader is a
   //      positioning act just as much as a fast one.
+  const barDown = (x, y) => mouse('mousePressed', x, y, { button: 'left', clickCount: 1, buttons: 1 });   // (the bar's own door, scripts/gutter-drag.mjs, aims at the thumb and drags it)
   const dragLeg = async (hold = 40) => {
     await evaljs('window.__vs.bareScrollbar()');            // …before the desktop switch, so the resume measures the real geometry
     await armAt(300);
     const g = await evaljs('window.__vs.bareScrollbar()');  // …and again in case a minimap render re-added the class
     const sx = g.right - Math.max(2, g.sbw / 2);
-    await mouse('mousePressed', sx, g.bottom - 25, { button: 'left', clickCount: 1, buttons: 1 });
+    await barDown(sx, g.bottom - 25);
     await sleep(hold);
     const onScrollbar = await evaljs('window.__vs.view._pointerDownOnScrollbar');  // did the press land in the GUTTER?
     const heldFor = hold;
@@ -789,6 +790,62 @@ if (good?.ok) {
   await evaljs('window.__vs.view._pointerDragScroll = function () { return false; };');
   trusted.dragControl = await dragLeg();
   await evaljs('delete window.__vs.view._pointerDragScroll;');
+  // (iii-c) A PRESS ON THE BAR'S TRACK, above the thumb: the list pages up over some 100 ms, and after a quick press (a tap on a
+  //      trackpad: down and up in one breath, sent here in one breath too) that comes when no press is held any more. +1180 and +1960 =
+  //      close by a re-tail rung. Red beside it: the track press no act of its own, as it was. ON THE THUMB a press moves nothing: the cards' own bounce
+  //      at +450 (inside the recorded +366…+602) and at +1400 is still the resume's.
+  const barLeg = async ({ at = 300, hold = 0, thumb = false, inject = 0 } = {}) => {
+    await evaljs('window.__vs.bareScrollbar()'); await armAt(at);
+    const g = await evaljs('window.__vs.bareScrollbar()'), sx = g.right - Math.max(2, g.sbw / 2), y = thumb ? g.bottom - 25 : g.top + 60;
+    const down = barDown(sx, y); if (hold) { await down; await sleep(hold); }
+    await Promise.all([down, mouse('mouseReleased', sx, y, { button: 'left', clickCount: 1, buttons: 0 })]);
+    const pressed = await evaljs('(() => { const v = window.__vs.view, now = window.__vs.sinceResume(); return { onBar: Date.now() - v._gutterPressAt < 1000, since: Math.round(now) }; })()');
+    const injectAt = inject ? await evaljs(`window.__vs.inject(${inject})`) : null, end = await evaljs('window.__vs.finish(2600)');   // past BOTH re-tail rungs
+    return { at, hold, ...pressed, injectAt, from: g.st, pinned: end.pinned, fromBottom: end.fromBottom, traces: end.traces.filter((x) => /userPos|unpinSkip|scrolledAway/.test(x)) };
+  };
+  const inTime = async (leg) => { let r = null; for (let i = 0; i < 3; i++) { r = await leg(); if ((r.injectAt ?? r.since) < 2600) break; } return r; };   // past the repair's 2.8 s a leg has measured nothing: again, twice at most
+  trusted.track = []; for (const [at, hold] of [[300, 0], [900, 0], [1180, 0], [1500, 0], [1960, 0], [300, 80]]) trusted.track.push(await inTime(() => barLeg({ at, hold })));
+  trusted.thumb = []; for (const inject of [450, 1400]) trusted.thumb.push(await inTime(() => barLeg({ thumb: true, inject })));
+  await evaljs('window.__vs.view._pressPages = function () { return false; };');
+  trusted.trackControl = await inTime(() => barLeg());
+  await evaljs('delete window.__vs.view._pressPages;');
+  // (iii-d) A FOCUS OUT OF SIGHT: Shift+Tab from the first button in the list's sight to the one above it, which the browser brings into
+  //      view. At +150 and +1300 the view's own 10-frame scroll (the show's, a re-tail rung's) may be under way. Red beside it: that
+  //      focus no act, as it was. `follow` = long after the resume, while the view follows a reply: each piece of it asks for the end again.
+  await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });   // a page nobody looks at moves the focus and tells no `focusin` (test-ax-budget ⑦)
+  const tabLeg = async (at, follow = false) => {
+    await armAt(60);
+    const from = await evaljs(`(() => { const l = window.__vs.list, top = l.getBoundingClientRect().top, all = [...l.querySelectorAll('button, a[href], summary, input, textarea, [tabindex="0"]')].filter((e) => !e.disabled && e.tabIndex >= 0 && e.getClientRects().length > 0 && window.getComputedStyle(e).visibility !== 'hidden');
+      const i = all.findLastIndex((e) => e.getBoundingClientRect().bottom < top - 2); if (i < 0 || !all[i + 1]) return null; window.__vsUp = all[i]; all[i + 1].focus({ preventScroll: true }); return { of: all.length, on: document.activeElement === all[i + 1] }; })()`);
+    await evaljs(`window.__vs.at(${at})`);
+    if (follow) { await evaljs('void (window.__vsFollow = setInterval(() => { const v = window.__vs.view; if (v._pinned) v._scrollToBottom(); }, 16))'); await sleep(200); }
+    for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', modifiers: 8, windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 });
+    const landed = await evaljs('({ up: !!window.__vsUp && document.activeElement === window.__vsUp, since: Math.round(window.__vs.sinceResume()) })'), end = await evaljs(`window.__vs.finish(${follow ? 700 : 2600})`);
+    const seen = await evaljs('(() => { clearInterval(window.__vsFollow); const e = window.__vsUp && window.__vsUp.getBoundingClientRect(), l = window.__vs.list.getBoundingClientRect(); document.activeElement?.blur?.(); return !!e && e.bottom > l.top && e.top < l.bottom; })()');
+    return { at, from, ...landed, seen, pinned: end.pinned, fromBottom: end.fromBottom, traces: end.traces.filter((x) => /userPos|unpinSkip|scrolledAway|fsbCancel/.test(x)) };
+  };
+  // (iii-e) …AND WHERE IT LANDS DECIDES: a box opened below the edge of a list at its live tail, as a card's reply box is, takes the focus and
+  //      the browser brings it in. The tail is kept, and the repair with it: the cards' own bounce at +1400 still ends at the tail. Red beside
+  //      it: that focus a positioning act wherever it lands.
+  const boxLeg = async () => {
+    await armAt(600);
+    const at = await evaljs(`(() => { const l = window.__vs.list, was = l.scrollTop, box = document.createElement('div'); box.id = '__vsBox'; box.style.cssText = 'height:200px;display:flex;align-items:flex-end';
+      box.append(document.createElement('textarea')); [...l.querySelectorAll('.chat-msg')].filter((e) => e.offsetParent).pop().append(box); box.firstChild.focus();
+      return { moved: Math.round(l.scrollTop - was), short: Math.round(l.scrollHeight - l.scrollTop - l.clientHeight), since: Math.round(window.__vs.sinceResume()) }; })()`);
+    const injectAt = await evaljs('window.__vs.inject(1400)'), end = await evaljs('window.__vs.finish(2600)');
+    await evaljs('(() => { document.activeElement?.blur?.(); document.getElementById("__vsBox")?.remove(); })()');
+    return { ...at, injectAt, pinned: end.pinned, fromBottom: end.fromBottom, traces: end.traces.filter((x) => /userPos|userNav|unpinSkip|scrolledAway/.test(x)) };
+  };
+  trusted.tab = []; for (const at of [150, 600, 1300, 1700]) trusted.tab.push(await inTime(() => tabLeg(at)));
+  trusted.tabFollow = await tabLeg(4000, true); trusted.box = await inTime(boxLeg);
+  await evaljs('window.__vs.view._focusScroll = function () {};');
+  trusted.tabControl = await inTime(() => tabLeg(600)); trusted.tabFollowControl = await tabLeg(4000, true);
+  await evaljs('window.__vs.view._focusScroll = function (el) { this._atLiveTail = () => false; try { return Object.getPrototypeOf(this)._focusScroll.call(this, el); } finally { delete this._atLiveTail; } };');
+  trusted.boxControl = await inTime(boxLeg);
+  await evaljs('delete window.__vs.view._focusScroll;');
+  await cdp('Emulation.setFocusEmulationEnabled', { enabled: false });
+  console.log(`  [trusted, Shift+Tab] ${JSON.stringify({ tab: trusted.tab, control: trusted.tabControl, follow: trusted.tabFollow, followControl: trusted.tabFollowControl, box: trusted.box, boxControl: trusted.boxControl })}`);
+  console.log(`  [trusted, the bar's track] ${JSON.stringify({ track: trusted.track, control: trusted.trackControl, thumb: trusted.thumb })}`);
 
   console.log(`  [trusted] ${JSON.stringify(trusted).slice(0, 2400)}`);
   check('TRUSTED CLICK: a real left-click in the message list at resume+300ms does NOT disarm the repair — the input-less displacement at +1400ms still ends PINNED at the tail (round-3 MAJOR)',
@@ -808,6 +865,22 @@ if (good?.ok) {
   // drag stamp decides is WHERE the reader ends up.
   check('…and its control proves the leg touches the path: with _pointerDragScroll neutered the SAME drag is dragged back to the live tail by the re-tail',
     trusted.dragControl.fromBottom <= 8, JSON.stringify(trusted.dragControl).slice(0, 700));
+  check('TRUSTED TRACK PRESS: the scrollbar pressed above its thumb pages the reader up and they stay there, let go at once (from +300 to +1960 ms, close by a rung too) or held 80 ms',
+    trusted.track.length === 6 && trusted.track.every((x) => x.onBar && x.fromBottom > 8 && x.traces.includes('userPos/scrollbar-track')), JSON.stringify(trusted.track).slice(0, 1600));
+  check('…and its control proves the leg touches the path: with the track press no act of its own the SAME quick press is taken back to the live tail',
+    trusted.trackControl.onBar && trusted.trackControl.traces.includes('unpinSkipResume') && trusted.trackControl.fromBottom <= 8, JSON.stringify(trusted.trackControl).slice(0, 700));
+  check('…while a press on the thumb moved nothing and is no act: the resume\'s own displacement behind it, at +450 and at +1400 ms, still ends PINNED at the tail',
+    trusted.thumb.length === 2 && trusted.thumb.every((x) => x.onBar && x.pinned === true && x.fromBottom <= 8 && !x.traces.some((y) => y.startsWith('userPos/scrollbar'))), JSON.stringify(trusted.thumb).slice(0, 900));
+  check('TRUSTED SHIFT+TAB: the focus goes to a button above the list\'s sight, the browser brings it into view and it stays there, from +150 to +1700 ms',
+    trusted.tab.length === 4 && trusted.tab.every((x) => x.up && x.seen && x.fromBottom > 8 && x.traces.includes('userPos/focus')), JSON.stringify(trusted.tab).slice(0, 1600));
+  check('…and its control proves the leg touches the path: with that focus no act the list goes back to the live tail, the focused button out of sight',
+    trusted.tabControl.up && trusted.tabControl.seen === false && trusted.tabControl.traces.includes('unpinSkipResume') && trusted.tabControl.fromBottom <= 8, JSON.stringify(trusted.tabControl).slice(0, 700));
+  check('…and while the view follows a reply, long after the resume, the same key keeps the reader at the button; its control, that focus no act, is taken back to the live tail',
+    trusted.tabFollow.up && trusted.tabFollow.seen && trusted.tabFollow.fromBottom > 8 && trusted.tabFollowControl.up && trusted.tabFollowControl.seen === false && trusted.tabFollowControl.fromBottom <= 8, JSON.stringify([trusted.tabFollow, trusted.tabFollowControl]).slice(0, 1200));
+  check('…A FOCUS THAT LANDS AT THE LIVE TAIL keeps the repair: a box opened below the edge is brought into view, the resume\'s own displacement at +1400 ms still ends PINNED at the tail',
+    trusted.box.moved > 100 && trusted.box.short < 50 && trusted.box.pinned === true && trusted.box.fromBottom <= 8 && trusted.box.traces.includes('unpinSkipResume'), JSON.stringify(trusted.box).slice(0, 700));
+  check('…and its control proves the leg touches the path: with that focus an act wherever it lands the same displacement strands the window in old history',
+    trusted.boxControl.moved > 100 && trusted.boxControl.traces.includes('userPos/focus') && trusted.boxControl.pinned === false && trusted.boxControl.fromBottom > 600, JSON.stringify(trusted.boxControl).slice(0, 700));
   // ── ROUND 4 ──
   check('THE GUTTER HIT-TEST, under trusted input: a press in the CONTENT area is not a scrollbar press, and the flag is cleared on release',
     trusted.near.onSb === false && trusted.near.afterUp === false && trusted.drag.onScrollbar === true && trusted.drag.afterUp === false,

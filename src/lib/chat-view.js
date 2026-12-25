@@ -225,6 +225,11 @@ const NAV_KEYS = ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageDown',
 // is a click no matter how close in time a displacement lands; a
 // press-and-hold-then-drag is positioning for the whole press.
 const POINTER_DRAG_PX = 2;
+// THE BAR'S TRACK, off its thumb, is no drag: the browser pages the list by such a
+// press, and by one let go at once (a tap on a trackpad) only after the release.
+// By WHERE it landed again (_pressPages). The thumb is reckoned from the list's
+// own numbers, never read: at least this long, and nothing is said this near it.
+const BAR_THUMB_MIN_PX = 40, BAR_THUMB_NEAR_PX = 16;
 // SCOPED REFUSALS — a per-session `error` frame that rejects ONE ACTION and
 // leaves the session alive (inc-mt2arppw: a too-large paste flipped the LIVE
 // window into the Resume bar, because the only reading of a session-scoped
@@ -516,8 +521,9 @@ class ChatView {
     // chat-view-seek `userScrolled` idiom, generalised.
     this._resumeAt = 0;
     this._lastNavAt = 0;
-    // The last POSITIONING act (wheel / touchmove / navigation key / scrollbar
-    // drag). Deliberately NOT stamped by a bare click: `_lastUserScrollAt`
+    // The last POSITIONING act (wheel / touchmove / navigation key / the
+    // scrollbar's track or a drag of it / a focus that moved the list; see
+    // _notePositioning). Deliberately NOT stamped by a bare click: `_lastUserScrollAt`
     // answers "did the reader touch this view" (the paging gates want that),
     // `_lastPositionAt` answers "did the reader MOVE it" — only the second may
     // cancel the resume repair (round-3 verifier's MAJOR).
@@ -931,12 +937,16 @@ class ChatView {
     // SCROLLBAR GUTTER is the exception: it is a drag in progress, and every
     // scroll it produces is positioning (round-4 verifier's MAJORs — the drag
     // is keyed on WHERE the press landed, not on how soon a scroll follows).
+    // On its TRACK the press itself is the act, as a notch of the wheel is: the
+    // page it scrolls may come after the release (2.369.459, in the first seconds
+    // after a window was shown: 12 of 12 taken back to the end).
     this._messageList.addEventListener('pointerdown', (e) => {
       this._noteUserInput();
       this._pointerDownOnScrollbar = this._pointerOnScrollbar(e);
       this._pointerDownScrollTop = this._messageList.scrollTop;
       // a press on the scrollbar, stamped: a jump's hold lets go at it (r1175, chat-view-seek _scrollElStable)
       if (this._pointerDownOnScrollbar) this._gutterPressAt = Date.now();
+      if (this._pointerDownOnScrollbar && this._pressPages(e)) this._notePositioning('scrollbar-track');
     }, { passive: true });
     // B-ef04 (int358's race hunt on 571f1903: a turn landing grew the drafted row and the tail pin scrolled the card ~110 px between
     // the person's aim and the press — the click opened the NEIGHBOUR's conversation): THE PRESS-ARM RULE FOR A ROW THAT OPENS A
@@ -988,13 +998,14 @@ class ChatView {
     // later (never, for a .focus() without a scroll) — focus sat under
     // aria-hidden, and Chrome 153 had to repair our markup itself ("Blocked
     // aria-hidden on an element because its descendant retained focus"; other
-    // engines need not). No layout read: the attribute leaves in the same batch
+    // engines need not). No layout read for it: the attribute leaves in the same batch
     // as the focus change, and the pass that follows keeps the card exposed
     // through its activeElement exemption. Gate: test-ax-budget ⑦.
     this._messageList.addEventListener('focusin', (e) => {
       const card = this._axCardOf(e.target);
       if (card && card.getAttribute('aria-hidden') === 'true') card.removeAttribute('aria-hidden');
       this._scheduleAxSync('focus');
+      this._focusScroll(e.target);
     });
     this._messageList.addEventListener('wheel', (e) => {
       if (!this._canPaginate) return;
@@ -4008,9 +4019,10 @@ class ChatView {
     this._resumeSettleUntil = 0;   // the WINDOW only — snapshot and re-tail series stay
   }
 
-  /** THE READER MOVED THE VIEW — wheel, touchmove, a navigation key, or the
-   *  scroll that follows a pointerdown (a scrollbar drag, which has no event
-   *  of its own). This is the act that owns the position from here on, so it
+  /** THE READER MOVED THE VIEW — wheel, touchmove, a navigation key, a press on
+   *  the scrollbar's track, a scroll while the bar is held (a drag, which has no
+   *  event of its own), a focus the browser scrolled to (_focusScroll).
+   *  This is the act that owns the position from here on, so it
    *  ends the settle, drops the pin snapshot and cancels the re-tail series.
    *  The off-list surfaces (minimap, search reveal, run bar, jumps) stamp
    *  through _noteUserNav instead — same grade, different bookkeeping. */
@@ -4075,15 +4087,45 @@ class ChatView {
     return false;
   }
 
+  /** Does this press on the bar page the list by itself: did it land on the TRACK, off the thumb? The thumb is as long a part of the box as the box is of
+   *  the cards, and stands as far down as the list does. (A bar with step buttons has a shorter track; its thumb is reckoned some px off, and what is near it
+   *  covers that.) One on the thumb moves nothing until it is dragged, and one near its edge is not told from it: both are left to `_pointerDragScroll`, while
+   *  they are held. The bar along the bottom moves nothing up or down. DOM-free as `_pointerOnScrollbar` is */
+  _pressPages(e) {
+    const list = this._messageList, r = list?.getBoundingClientRect?.(), room = list ? list.scrollHeight - list.clientHeight : 0;
+    if (e.button || !(room > 0) || !r || !(r.height > 0)) return false;
+    const h = list.clientHeight, y = (e.clientY - r.top) * (list.offsetHeight / r.height) - (list.clientTop || 0);   // viewport px → layout px, inside the border
+    const thumb = Math.max(BAR_THUMB_MIN_PX, h * h / list.scrollHeight), top = (list.scrollTop / room) * (h - thumb);
+    return y >= 0 && y <= h && (y < top - BAR_THUMB_NEAR_PX || y > top + thumb + BAR_THUMB_NEAR_PX);
+  }
+
   /** Is THIS scroll event a scrollbar drag? Only while a press that landed in
    *  the gutter is still held — and only once it has actually displaced the
-   *  view (a bare track press that changed nothing positioned nothing). The
-   *  flag is cleared on pointerup/pointercancel, so a press-and-hold followed
+   *  view (a press on the thumb that moved nothing positioned nothing; one on
+   *  the track is an act of its own, _pressPages). The flag is cleared on
+   *  pointerup/pointercancel, so a press-and-hold followed
    *  by a move minutes later is still the reader dragging, and a click in the
    *  content area is never a drag however close a displacement lands. */
   _pointerDragScroll(scrollTop) {
     if (!this._pointerDownOnScrollbar) return false;
     return Math.abs(scrollTop - (this._pointerDownScrollTop || 0)) > POINTER_DRAG_PX;
+  }
+
+  /** A FOCUS THAT LANDED OUT OF SIGHT MOVED THE LIST (Tab, Shift+Tab, a reading program's step to a button): the browser brings what took the focus (`el`) into
+   *  view and then tells the focus, in one task (Chrome's order: the scroll first, `focusin` after it, the `scroll` event with the next frame). So it is read
+   *  here by two facts: `el` is in the list's sight now, and was not where the last scroll was told (`_geomSeen`). Somebody asked for that scroll as for a
+   *  wheel's. Judged WHERE IT LANDS: off the live tail a positioning act; at the tail nothing is noted, for a reply box opened below the edge is such a focus
+   *  too and the view stays what it was, pinned, with the resume's repair. What a press focuses stands under the pointer, and Chrome does not scroll to it:
+   *  none, whatever the cards moved beside it (a click is not a positioning act, round 3) */
+  _focusScroll(el) {
+    const list = this._messageList, g = this._geomSeen, st = list.scrollTop, moved = g ? st - g.st : 0;
+    if (this._suspended || Math.abs(moved) <= POINTER_DRAG_PX || el === list || el.matches(':hover')) return;   // (the list takes the focus itself, for the page keys)
+    const r = el.getBoundingClientRect(), s = list.getBoundingClientRect(), by = moved * (s.height / (list.offsetHeight || s.height));   // layout px → viewport px
+    // out of sight, whole or in part: both its edges off the list's on the same side (what is taller than the list and covers it is in sight)
+    const out = (d) => { const a = r.top - s.top + d, b = r.bottom - s.bottom + d; return a * b > 0 && Math.min(Math.abs(a), Math.abs(b)) > POINTER_DRAG_PX; };
+    if (out(0) || !out(by) || this._atLiveTail(st, list.scrollHeight, list.clientHeight)) return;
+    this._notePositioning('focus');
+    if (this._pinned) this._setPinned(false, 'focus');   // now, not as the scroll is told a frame later: a piece of a reply between the two asks for the end again
   }
 
   /** A PRESS THAT KEEPS THE TAIL (lane needs-card-tail r8) — a send at the live tail, the ↓ on a window that ends there;

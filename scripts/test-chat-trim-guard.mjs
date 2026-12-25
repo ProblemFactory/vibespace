@@ -294,6 +294,10 @@ ok('…and a SCROLLBAR DRAG is keyed on the GUTTER the press landed in (position
   gateOf(/_pointerDragScroll\(scrollTop\) \{\s*if \(!this\._pointerDownOnScrollbar\) return false;\s*return Math\.abs\(scrollTop - \(this\._pointerDownScrollTop \|\| 0\)\) > POINTER_DRAG_PX;/.test(cv))
   && gateOf(/_pointerOnScrollbar\(e\) \{/.test(cv))
   && verdictOf(/this\._pointerDragScroll\(scrollTop\)\) this\._notePositioning\('scrollbar-drag'\);/.test(cv)));
+ok('…a press on the bar\'s TRACK is the act itself, noted as it is pressed (its scroll may come after the release), and only such a press is',
+  gateOf(/if \(this\._pointerDownOnScrollbar && this\._pressPages\(e\)\) this\._notePositioning\('scrollbar-track'\);/.test(cv)) && (cv.match(/_pressPages\(/g) || []).length === 2);
+ok('…a FOCUS that lands in the list is asked whether it moved it, in the event\'s own task (the browser has scrolled to what it focuses by then)',
+  gateOf(/addEventListener\('focusin', \(e\) => \{[\s\S]{0,300}this\._focusScroll\(e\.target\);\n    \}\);/.test(cv)) && (cv.match(/_focusScroll\(/g) || []).length === 2);
 ok('…the time-window signature is GONE (POINTER_DRAG_MS / _pointerDownAt cannot come back by accident)',
   !/POINTER_DRAG_MS/.test(cv) && !/_pointerDownAt/.test(cv));
 ok('…the gutter hit-test measures the strip the CONTENT box does not reach, in LAYOUT px (uiScale zoom scales the rect, not clientWidth — the 2.369.5 VNC-pointer class), and handles RTL + a horizontal gutter',
@@ -837,6 +841,30 @@ if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAn
   ok('unit: a press in the CONTENT area is never a drag, however large the displacement that follows (round-4 MAJOR ①: the resume\'s own re-measure behind a click)',
     drag({ _pointerDownOnScrollbar: false }, 0) === false);
   ok('unit: …and with no press at all it is never a drag', drag({ _pointerDownOnScrollbar: undefined }, 0) === false);
+
+  // THE TRACK OFF THE THUMB: a list 600 px high over 3000, so a thumb of 120 px; `y` = px below the list's top
+  const pages = (y, over = {}, e = {}) => ChatView.prototype._pressPages.call(Object.assign(Object.create(ChatView.prototype), { _messageList: {
+    offsetHeight: 600, clientHeight: 600, scrollHeight: 3000, scrollTop: 2400, clientTop: 0, getBoundingClientRect: () => ({ top: 50, height: 600 }), ...over } }), { button: 0, clientY: 50 + y, ...e });
+  ok('unit: a press on the track above the thumb pages the list, one below it too', pages(30) === true && pages(300) === true && pages(560, { scrollTop: 0 }) === true);
+  ok('unit: …a press on the thumb moves nothing, at the end, at the beginning and between', pages(590) === false && pages(500) === false && pages(20, { scrollTop: 0 }) === false && pages(300, { scrollTop: 1200 }) === false);
+  ok('unit: …nor is one within 16 px of the thumb, whose edge is reckoned here', pages(465) === false && pages(463) === true && pages(135, { scrollTop: 0 }) === false && pages(137, { scrollTop: 0 }) === true && pages(-1) === false);
+  ok('unit: …a long list has a thumb of 40 px at least', pages(545, { scrollHeight: 90000, scrollTop: 89400 }) === false && pages(543, { scrollHeight: 90000, scrollTop: 89400 }) === true);
+  ok('unit: …no other button, no list that fits its box, no press on the bar along the bottom', pages(30, {}, { button: 2 }) === false && pages(30, { scrollHeight: 600, scrollTop: 0 }) === false && pages(607, { offsetHeight: 615, scrollTop: 0, getBoundingClientRect: () => ({ top: 50, height: 615 }) }) === false);
+  ok('unit: …measured in the list\'s own px where the page is drawn larger, and inside its border', pages(932, { getBoundingClientRect: () => ({ top: 50, height: 1200 }) }) === false && pages(924, { getBoundingClientRect: () => ({ top: 50, height: 1200 }) }) === true && pages(473, { clientTop: 10, offsetHeight: 620, getBoundingClientRect: () => ({ top: 50, height: 620 }) }) === true && pages(475, { clientTop: 10, offsetHeight: 620, getBoundingClientRect: () => ({ top: 50, height: 620 }) }) === false);
+
+  // A FOCUS THAT MOVED THE LIST, asked when the browser has scrolled: `from` = the list's place as its last scroll was told, `to` = its place now (600 px in
+  // sight of 3000, the live tail at 2400), `at`, `tall` = the focused element in the list, `zoom` = the page drawn larger. An act = 'focus', a stamp of the tail's = 'tail …'
+  const focus = (from, to, at, { tall = 30, zoom = 1, over = false, self = false, ...o } = {}) => { const noted = [], box = (t, h) => ({ top: 50 + t * zoom, bottom: 50 + (t + h) * zoom, height: h * zoom }), matches = (q) => q === ':hover' && over;
+    const list = { scrollTop: to, scrollHeight: 3000, clientHeight: 600, offsetHeight: 600, getBoundingClientRect: () => box(0, 600), matches }; ChatView.prototype._focusScroll.call(Object.assign(Object.create(ChatView.prototype), {
+    _messageList: list, _geomSeen: { st: from }, _windowEnd: 10, _total: 10, _teleported: false,
+    _notePositioning: (via) => noted.push(via), _noteTailPress: (via) => noted.push('tail ' + via), _setPinned: (on, why) => noted.push(`pin ${on} ${why}`), ...o }), self ? list : { getBoundingClientRect: () => box(at - to, tall), matches }); return noted.join(); };
+  ok('unit: a focus the browser scrolled to is positioning, up or down, its element out of sight before it, whole or in part', focus(2400, 1500, 1700) === 'focus' && focus(1000, 1500, 2050) === 'focus' && focus(2400, 2300, 2300, { tall: 200 }) === 'focus');
+  ok('unit: …judged WHERE IT LANDS: at the live tail nothing is noted (a reply box opened below the edge there, a button cut by the upper edge), the pin and the resume\'s repair stay', focus(2300, 2400, 2800, { tall: 180 }) === '' && focus(2400, 2385, 2385) === '' && focus(2300, 2400, 2800, { tall: 180, _windowEnd: 9 }) === 'focus');
+  ok('unit: …a view that follows lets go of the end in the same task (a piece of a reply before the next frame asks for the end only of a pinned view), one kept at the tail does not', focus(2400, 1500, 1700, { _pinned: true }) === 'focus,pin false focus' && focus(2300, 2400, 2800, { tall: 180, _pinned: true }) === '');
+  ok('unit: …one that moved nothing is none, nor one whose element stood in sight before, nor one that stays out of sight, whatever moved the list', focus(2400, 2400, 1700) === '' && focus(2300, 2200, 2500) === '' && focus(2400, 1500, 900) === '');
+  ok('unit: …nor what a press focuses: it stands under the pointer, and the browser has not scrolled to it; nor the list itself, focused for the page keys', focus(2400, 1500, 1700, { over: true }) === '' && focus(2400, 1500, 1500, { self: true }) === '');
+  ok('unit: …what is taller than the list is in sight when it covers it', focus(2400, 1650, 1600, { tall: 700 }) === 'focus' && focus(2400, 2300, 2250, { tall: 800 }) === '');
+  ok('unit: …measured as the page is drawn, and never asked of a hidden view or before its first scroll', focus(2400, 2200, 2350, { zoom: 2 }) === 'focus' && focus(2400, 1500, 1700, { _suspended: true }) === '' && focus(2400, 1500, 1700, { _geomSeen: undefined }) === '');
 
   // ROUND 4: the gutter hit-test itself. DOM-free (injected geometry), so the
   // SHIPPED predicate runs right here — content click false, gutter press true.
