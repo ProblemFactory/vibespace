@@ -479,7 +479,7 @@ const legUnread = (name, tag, H) => timed(name, async () => {
 });
 // ⑫ (row B-6bb9): `who` could not be read by the scan ('master': this conversation's own; 'bystander': another's dtach), `remote`: a conversation on another machine, its local
 // half ended here. `then`: 'read' = it can be read at the later look, 'never' = not then either; 'start' = the scan read the master, with another process's start
-const legReadAgain = (name, tag, H, { who = 'master', remote = false, then = 'read' } = {}) => timed(name, async () => {
+const legReadAgain = (name, tag, H, { who = 'master', remote = false, then = 'read', hears = false } = {}) => timed(name, async () => {
   const sc = await scene(tag, H, { bystander: who === 'bystander' });
   if (remote) sc.session.host = 'h-made-up';
   const m = markOf(sc.dir, who), pid = m ? Number(m.pid) : 0;
@@ -494,6 +494,7 @@ const legReadAgain = (name, tag, H, { who = 'master', remote = false, then = 're
   } finally { UNREAD.delete(pid); }
   if (then === 'start') await sleep(100);
   out.last = { row: activeSessions.get(sc.id) === sc.session, alive: !!m && REAL.alive(m) === true, heard: sigsOf(sc.dir, who), exited: EVENTS.some((e) => e.id === sc.id && e.type === 'exited'), meta: METAS_GONE.has(sc.sockName), notices: NOTICES.filter((n) => n.id === `end-not-gone:${sc.id}`).length };
+  if (hears) { await waitFor(() => sigsOf(sc.dir, who).length > 0, 3000); out.last.heard = sigsOf(sc.dir, who); } // (signalled in this very turn: the program writes what it heard when it gets to run — under load, later than this reading)
   out.sockGone = out.last.row ? !fs.existsSync(sc.sock) : await waitFor(() => !fs.existsSync(sc.sock), 1000);
   return out;
 });
@@ -572,7 +573,7 @@ try {
   const again = [legReadAgain('⑫ its own master, read again', 'again-own', H_LOOK), legReadAgain('⑫ another conversation\'s, read again', 'again-other', H_LOOK, { who: 'bystander' }), legReadAgain('⑫ RED only asked whether it lives', 'again-ask-only', H_ASK_ONLY),
     legReadAgain('⑫ a remote half, read again', 'again-remote', H_LOOK, { remote: true }), legReadAgain('⑫ a remote half, never read', 'again-never', H_LOOK, { remote: true, then: 'never' }), legReadAgain('⑫ RED a remote half told as done', 'again-told-done', H_TOLD_DONE, { remote: true, then: 'never' }),
     legReadAgain('⑫ a remote half, another start', 'again-start', H_LOOK, { remote: true, then: 'start' }), legReadAgain('⑫ RED by the number alone', 'again-by-number', H_BY_NUMBER, { remote: true, then: 'start' }),
-    legReadAgain('⑫ read at the last look', 'again-last', H_LAST, { remote: true }), legReadAgain('⑫ RED told in the turn it was signalled', 'again-last-cut', H_LAST_CUT, { remote: true }),
+    legReadAgain('⑫ read at the last look', 'again-last', H_LAST, { remote: true }), legReadAgain('⑫ RED told in the turn it was signalled', 'again-last-cut', H_LAST_CUT, { remote: true, hears: true }),
     legCalled('⑬ a dtach of another name', 'called', H_REAL), legCalled('⑬ a remote half of another name', 'called-remote', H_REAL, { remote: true }), legCalled('⑬ RED the name not asked', 'called-red', H_NO_NAME, { waitMs: 1200 })];
   for (const s of await Promise.allSettled([...long, ...short, ...round, ...again])) { if (s.status === 'fulfilled') R[s.value.sc.tag] = s.value; else threw.push(String((s.reason && s.reason.stack) || s.reason)); }
 } finally {
