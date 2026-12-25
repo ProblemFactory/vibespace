@@ -249,6 +249,7 @@ const CLI_PRESENCE = {
   'test-turn-truth-ui.mjs': { doors: ['agentsfor', 'refusedmodel'], whyNot: `its B-e243 leg draws a marked message through the error branch, stubs app._showAgentsFor and reads only the machine the refused model's card hands it — the manager never opens — ${NO_ROW}` },
   'test-copy-stands-chrome.mjs': { doors: ['agentold'], whyNot: `an agent too old to give lines: presses the row's «Update its agent…» and reads only that Manage agents opened on its Machines tab with that machine named — ${NO_ROW}` },
   'test-dialog-yield-chrome.mjs': { doors: ['renderer'], whyNot: `㉓ counts the Agents manager's roots and reads its refresh hook — ${NO_ROW}` },
+  'test-ssh-hub-acts-chrome.mjs': { doors: ['agentsfor'], whyNot: 'opens the accounts of a machine whose answer is given to the page, and reads the one line under two account rows that were not joined there, whole and not cut: no verdict reads a CLI row or a button' },
   'test-vault-window-chrome.mjs': { doors: ['renderer', 'vault'], whyNot: `reads one API-key account row's ⋯ menu (Show key…) and the Vault's Add… list (Account… among its doors, never pressed) — ${NO_ROW}` },
   'test-exit-access-ui.mjs': { doors: ['renderer'], whyNot: WHY_MACHINES, machinesOnly: true },
   'test-host-stale-dialer-ui.mjs': { doors: ['renderer'], whyNot: WHY_MACHINES, machinesOnly: true },
