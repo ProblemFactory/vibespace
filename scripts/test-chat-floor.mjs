@@ -471,6 +471,7 @@ try {
       'a place of the list that comes, which was read whole': ['chat-picture.js seatOf'],
       'a line of the file': ['chat-view-seek.js _seekTeleport'],
       'pixels, and an index among the cards that are drawn': ['chat-minimap.js _setupDrag', 'chat-needs-card.js openCard ×2', 'chat-place.js markerOf ×2', 'chat-place.js _placeIn', 'chat-place.js _landPlace', 'chat-view-seek.js _loadEarlierGap ×2', 'chat-view.js _rerenderVisible'],
+      'how long ago an instant was': ['session-lifecycle.js _persistAccountOnCreate'],
     }],
     '0 where it is not known': [new RegExp(`(?<![\\w$.])${OF}${PLACE}\\)?\\s*(?:\\|\\||\\?\\?)\\s*0(?![\\w.])`, 'g'), {
       'the window\'s own edge, which is a number from its first day': ['chat-view.js _reattachCatchUp', 'chat-view.js _startReadOnlyPolling', 'chat-needs-card.js land', 'chat-needs-card.js _anchorIndex', 'chat-picture.js _placeRoads'],
