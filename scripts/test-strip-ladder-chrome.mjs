@@ -12,7 +12,7 @@
 //   ③ the short forms at 360 and below (the doors' words hidden: «38%», «⟳ 1», «⚙ 设置»), the full ones above
 //   ④ the height: one row ≤ 30 px, two rows ≤ 60 px
 //   ⑤ the model door's words, where no effort is reported (the longest words it has): the effort gives way before the model's name, is cut at its end alone, and says so («…»), and stands on the name's line; at the
-//      widths of a phone and a narrow window, and on a phone's own page. PNGs of that page: $VS_UI_SHOTS_DIR (the kit's `--shots`) or the scratch dir, model-door-<lang>-390-<leg>.png
+//      widths of a phone and a narrow window, and on a phone's own page. From 390 px on it has room for its first letter and the «…» at the least. PNGs of that page: $VS_UI_SHOTS_DIR (the kit's `--shots`) or the scratch dir, model-door-<lang>-390-<leg>.png
 //   RED CONTROL: the base's ONE row put back (nowrap, every chip its full width) at 500 px ⇒ ① and ② go red; taken back, green.
 // FONT LEGS (the cure of its first, hosted run — red at every width on the runner's DejaVu Sans, never run before): the whole
 // ladder runs once per leg of scripts/scratch.mjs fontLegs() — `dejavu` (Chrome under a scratch fontconfig naming only the runner's
@@ -86,9 +86,10 @@ window.mkStrip = (fixture, width) => {
   sb.render();
   window.sb = sb; return true;
 };
-/** the model door: is its name whole, and where do the effort's words begin and end? */
+/** the model door: is its name whole, and where do the effort's words begin and end? room: what is left for them; least: what their first letter and a «…» take */
 window.doorWords = () => {
-  const of = (sel) => { const e = window.sb.element.querySelector('.chat-status-model ' + sel), b = e.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(e); const w = r.getBoundingClientRect(), s = getComputedStyle(e); return { says: e.textContent, box: Math.round(b.width * 10) / 10, h: Math.round(b.height), mid: Math.round((w.top + w.height / 2) * 10) / 10, before: Math.round((b.left - w.left) * 10) / 10, cut: e.scrollWidth > e.clientWidth, dots: s.textOverflow === 'ellipsis' && s.display === 'block' }; };
+  const of = (sel) => { const e = window.sb.element.querySelector('.chat-status-model ' + sel), b = e.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(e); const w = r.getBoundingClientRect(), s = getComputedStyle(e);
+    const first = document.createTreeWalker(e, NodeFilter.SHOW_TEXT).nextNode(), pen = document.createElement('canvas').getContext('2d'); pen.font = s.font; pen.letterSpacing = s.letterSpacing; const least = pen.measureText(first.data.slice(0, 1) + '…').width; return { room: Math.round((e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) * 10) / 10, least: Math.round(least * 10) / 10, says: e.textContent, box: Math.round(b.width * 10) / 10, h: Math.round(b.height), mid: Math.round((w.top + w.height / 2) * 10) / 10, before: Math.round((b.left - w.left) * 10) / 10, cut: e.scrollWidth > e.clientWidth, dots: s.textOverflow === 'ellipsis' && s.display === 'block' }; };
   return { name: of('.chat-status-model-label'), effort: of('.chat-status-effort') };
 };
 window.measure = () => {
@@ -152,7 +153,7 @@ const shot = async (name, dir = PNG_DIR) => {
   if (s.result && s.result.data) fs.writeFileSync(path.join(dir, name), Buffer.from(s.result.data, 'base64'));
 };
 /** ⑤ over one measure of the model door */
-const doorOk = (d) => !!d && d.effort.before <= 0.5 && (!d.effort.cut || d.effort.dots) && (!d.name.cut || d.effort.box < 1) && d.effort.h >= 24 && Math.abs(d.effort.mid - d.name.mid) <= 1.5;
+const roomy = (d) => !(d.width < 390) && d.effort.least > 0 && d.effort.room >= d.effort.least, doorOk = (d) => !!d && (d.width < 390 || roomy(d)) && d.effort.before <= 0.5 && (!d.effort.cut || d.effort.dots) && (!d.name.cut || d.effort.box < 1) && d.effort.h >= 24 && Math.abs(d.effort.mid - d.name.mid) <= 1.5;
 const DOOR_WIDTHS = [320, 360, 375, 390, 420, 500], phone = (on) => send('Emulation.setDeviceMetricsOverride', on ? { width: 414, height: 400, deviceScaleFactor: 2, mobile: true } : { width: 1500, height: 400, deviceScaleFactor: 1, mobile: false });
 /** every width at the desk, and 390 on a phone's own page */
 const doorsAt = async () => { const seen = []; for (const width of DOOR_WIDTHS) { await at('unsaid', width); seen.push({ width, ...await ev('window.doorWords()') }); } await phone(true); await at('unsaid', 390); seen.push({ width: 'phone', ...await ev('window.doorWords()') }); return seen; };
@@ -192,7 +193,7 @@ try {
   for (const lang of LANGS) {
     await open(lang, 'dark');
     const seen = await doorsAt(); await shot(`model-door-${lang}-390-${FONT}.png`, SHOTS); await phone(false);
-    ok(seen.every(doorOk), `${FONT} ${lang}: «${seen[0].name.says} · ${seen[0].effort.says}» at ${DOOR_WIDTHS.join(' / ')} px and on a phone: the name is whole, the effort begins with its first letter and ends with … where it is cut, on the name's line (${seen.filter((d) => d.effort.cut).map((d) => d.width).join(', ') || 'nowhere'})`, seen.filter((d) => !doorOk(d)));
+    ok(seen.every(doorOk), `${FONT} ${lang}: «${seen[0].name.says} · ${seen[0].effort.says}» at ${DOOR_WIDTHS.join(' / ')} px and on a phone: the name is whole, the effort begins with its first letter and ends with … where it is cut, on the name's line (${seen.filter((d) => d.effort.cut).map((d) => d.width).join(', ') || 'nowhere'}); from 390 px on there is room for a letter of it and the … (${seen.filter(roomy).map((d) => `${d.width}: ${d.effort.room} of ${d.effort.least}`).join(', ')})`, seen.filter((d) => !doorOk(d)));
     if (lang !== 'en') continue;
     await ev(`(() => { const st = document.createElement('style'); st.id = 'door-red'; st.textContent = '.chat-status-bar > .chat-status-model[data-chip] > span.chat-status-effort { display: inline-flex !important; flex-shrink: 8 !important; padding-block: 0 !important; }'; document.head.appendChild(st); return true; })()`);
     const was = await doorsAt(); await phone(false); await ev(`(() => { document.getElementById('door-red').remove(); return true; })()`);
@@ -200,6 +201,9 @@ try {
     await ev(`(() => { const st = document.createElement('style'); st.id = 'door-red'; st.textContent = '.chat-status-bar > .chat-status-model[data-chip] > span.chat-status-effort { align-content: normal !important; }'; document.head.appendChild(st); return true; })()`);
     const high = (await doorsAt()).filter((d) => !doorOk(d)); await phone(false); await ev(`(() => { document.getElementById('door-red').remove(); return true; })()`);
     ok(high.length === 1 && high[0].width === 'phone' && high[0].name.mid - high[0].effort.mid > 3, 'RED CONTROL: with its line at the top of a phone\'s taller button it stands above the name', high);
+    await ev(`(() => { const st = document.createElement('style'); st.id = 'door-red'; st.textContent = '.chat-status-bar > .chat-status-model[data-chip] > span.chat-status-effort { max-width: 0 !important; padding-inline: 0 !important; }'; document.head.appendChild(st); return true; })()`);
+    const none = await doorsAt(); await phone(false); await ev(`(() => { document.getElementById('door-red').remove(); return true; })()`);
+    ok(none.every((d) => d.effort.room === 0 && doorOk({ ...d, width: 0 }) && doorOk(d) === (d.width < 390)), 'RED CONTROL: with no room at all for the effort every other law still holds, and this one says no at each width from 390 on', none);
   }
   // RED CONTROL — the base's ONE row put back (nowrap, overflow hidden) at 500 px: the arrangement's laws go red; taken back, green
   await open('zh', 'dark');

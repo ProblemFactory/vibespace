@@ -153,7 +153,7 @@ export function afterAttributes(node) {
 // million elements. What a whole row of such elements holds is taken out in ONE step before that, moved and not copied, in its order; a form in it is left for its own turn, for DOMPurify drops one
 // whose fields answer for it, with all it holds. What is left is the text DOMPurify makes by itself. A copy differs from
 // what it is made of in two things: a `details` element with a name that stands open is shut by its original, which still stands open beside it, and a field or picture the parser gave to a form it does not stand in is that form's no more.
-/** of these what is inside goes as well: DOMPurify's own list, which it does not hand out (test-chat-mermaid-chrome compares the two) */
+/** of these what is inside goes as well: DOMPurify's own list, which it does not hand out (test-md-images compares the two, name for name) */
 export const INSIDE_GOES = new Set(['annotation-xml', 'audio', 'colgroup', 'desc', 'foreignobject', 'head', 'iframe', 'math', 'mi', 'mn', 'mo', 'ms', 'mtext', 'noembed', 'noframes', 'noscript', 'plaintext', 'script', 'style', 'svg', 'template', 'thead', 'title', 'video', 'xmp']);
 const FORBIDDEN = new Set(FORBID_TAGS);
 /** a form answers any question with a field of that name, and the text's own document with a picture or a form of that name: both are asked by the browser's words, never by theirs */
