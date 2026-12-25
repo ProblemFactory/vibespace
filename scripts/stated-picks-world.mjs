@@ -36,19 +36,19 @@ export const CID = () => `ab5eed00-0000-4000-8000-${String(++seq).padStart(12, '
 
 /** the real persistence router over a folder of its own; its writer lands each write at its call */
 export const PREL = 'src/routes/persistence.js';
-const landing = () => { const put = (f, o) => { const b = o.produce(), parts = Array.isArray(b) ? b : [b]; fs.writeFileSync(f + '.t', parts.map((x) => (Buffer.isBuffer(x) ? x : Buffer.from(String(x)))).reduce((a, x) => Buffer.concat([a, x]), Buffer.alloc(0))); fs.renameSync(f + '.t', f); if (o.onWritten) o.onWritten(true, null); };
+export const landing = () => { const put = (f, o) => { const b = o.produce(), parts = Array.isArray(b) ? b : [b]; fs.writeFileSync(f + '.t', parts.map((x) => (Buffer.isBuffer(x) ? x : Buffer.from(String(x)))).reduce((a, x) => Buffer.concat([a, x]), Buffer.alloc(0))); fs.renameSync(f + '.t', f); if (o.onWritten) o.onWritten(true, null); };
   return { dirty: put, durable(f, o) { if (o && typeof o.produce === 'function') put(f, o); if (o && typeof o.answer === 'function') o.answer(true); return Promise.resolve(true); }, flush: () => Promise.resolve(true), flushSync() { }, stop() { } }; };
 export const LIFT = (read('src/server/mounts-plugins-wiring.js').match(/^if \(typeof persistenceRouter\.onUserStateLift === 'function'\).*$/m) || [''])[0];   // the hub's own line, run as written: what is settled as the held list lifts
-/** `active` = the hub's one map of live windows, `changed` = a changed copy of the router, made for this one store */
-export function store(dir = scratchDir('spicks-state'), active = new Map(), changed = null) {
+/** `active` = the hub's one map of live windows, `changed` = a changed copy of the router, made for this one store; `more` = what one suite alone hands it (row B-f2a0: the list of the changed ids, a page that listens) */
+export function store(dir = scratchDir('spicks-state'), active = new Map(), changed = null, more = {}) {
   delete require.cache[require.resolve(path.join(REPO, PREL))];
   const P = changed || require(path.join(REPO, PREL));
-  P.setup({ writer: landing(), dataDir: dir, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: active, auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
+  P.setup({ writer: landing(), dataDir: dir, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: active, auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { }, ...more });
   return P.router;
 }
-/** ONE HUB: the create, the ws door, the parser and the store over one map. `w.extraArgs` = the instance's «Default extra args», as the page and the hub's own reopen send them (none unless a suite sets it). `over` = a changed copy of one of them, `accounts` a stand-in's, `held` = the settings' readers while they cannot be read, `persistence` a copy of the store's router, `late` = is this record from before the hub was there */
-export function world({ create, handler, parser, ops = OPS, reopen, rule = null, accounts = null, save = null, page: pageOf = install, dir, lift = true, held = null, persistence = null, late = null } = {}) {
-  const active = new Map(), R = store(dir, active, persistence), notices = [], kept = [];
+/** ONE HUB: the create, the ws door, the parser and the store over one map. `w.extraArgs` = the instance's «Default extra args», as the page and the hub's own reopen send them (none unless a suite sets it). `over` = a changed copy of one of them, `accounts` a stand-in's, `held` = the settings' readers while they cannot be read, `persistence` a copy of the store's router, `late` = is this record from before the hub was there, `disk` = a store that was made already, over the map it was made with ({ R, active }) */
+export function world({ create, handler, parser, ops = OPS, reopen, rule = null, accounts = null, save = null, page: pageOf = install, dir, lift = true, held = null, persistence = null, late = null, disk = null } = {}) {
+  const active = disk ? disk.active : new Map(), R = disk ? disk.R : store(dir, active, persistence), notices = [], kept = [];
   const settings = { harnessDeclares: (b, k) => ['defaultModel', 'defaultEffort'].includes(k), harnessSetting: (b, k) => ({ defaultModel: INST.model, defaultEffort: INST.effort })[k] };
   const H = creator(active, create, { ...(held || settings), serverNotice: (...a) => { notices.push(a); return 1; }, ...(accounts ? { accounts } : {}) });
   const door = wsDoor(active, handler);

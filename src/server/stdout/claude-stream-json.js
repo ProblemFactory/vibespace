@@ -1296,7 +1296,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             // leaving «plan» on its own keeps the strict side) — a saved «plan» would start the next run in it again; no other
             // mode the CLI moves to by itself is anybody's pick: back in the mode it was in before the person's «plan», the pick from before
             // that stands again (none ⇒ none; `_beforePlan`), never that mode as a pick
-            if (session._permissionMode === 'plan' && session._planAllowed) { try { const was = session._beforePlan; require('../conversation-ops.js').handPick(session, was && was.mode === msg.permissionMode ? { permission: was.saved, permissionByHand: was.hand } : { permission: msg.permissionMode }, { leaving: 'plan' }); } catch { } }
+            if (session._permissionMode === 'plan' && session._planAllowed) { try { const was = session._beforePlan; require('../conversation-ops.js').handPick(session, was && was.mode === msg.permissionMode ? { permission: was.saved, permissionByHand: was.hand } : { permission: msg.permissionMode }, { leaving: 'plan', back: was && was.mode === msg.permissionMode ? was : null }); } catch { } }
             if (session._modeAccepted?.mode === msg.permissionMode) session._modeAccepted = null;
             if (msg.permissionMode === 'plan') session._planAllowed = false;   // in «plan» again: an older allow is not of this one
             session._beforePlan = msg.permissionMode === 'plan' ? require('../conversation-ops.js').beforePlan(session) : null;   // (the next message's init may come before the CLI's answer to the person's switch, below)

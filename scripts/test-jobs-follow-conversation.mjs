@@ -217,7 +217,7 @@ part('④ a file that could not be read');
     const f = path.join(base, tag, 'id-changes.json'); fs.mkdirSync(f, { recursive: true }); const w = world(tag, { ...full(), followed: 1 }); let asked = 0; OPS.provide({ waitingFollow: () => { asked++; return { messages: 0, wakes: 0 }; } }); WIRE.askLate(w.ids); await w.settled(); const during = `${w.ids.lasts() ? 'read' : 'held'}, ${w.ownerOf('jb-own')} ${w.jm.namesOwed() ? 'owed' : 'done'}`;
     fs.rmdirSync(f); fs.writeFileSync(f, JSON.stringify({ v: 1, changes: [{ n: T0 + 1800e3, from: A, to: B, program: 'claude', at: T0 + 1800e3 }] })); await w.ids._again(); await w.settled(); const r = `${during}; ${w.ids.lasts() ? 'read' : 'held'}, ${factsOf(w) === ALL ? 'all gone on' : w.ownerOf('jb-own')}, what waits asked ${asked}`; w.ids.stop(); OPS.provide({ waitingFollow: null }); return r;
   };
-  const ll = await listLate('list-late', require(at(TW))), llRed = await listLate('red-list-late', cut(TW, 'red-list-late', [["[['jobsFollow', true], ['waitingFollow', null]]", '[]']]));
+  const ll = await listLate('list-late', require(at(TW))), llRed = await listLate('red-list-late', cut(TW, 'red-list-late', [["[['jobsFollow', true], ['waitingFollow', null], ['notesFollow', true]]", '[]']]));
   ok(ll === 'held, conv-a done; read, all gone on, what waits asked 1' && llRed === 'held, conv-a done; read, conv-a, what waits asked 0' && text(TW).includes("  askLate(require('./id-changes-store.js').installed());\n"), 'the list of the changed ids could not be read at the start and reads later: the jobs follow then, and what waits for a conversation is asked too (RED, nobody asks them: they keep the earlier id until the next change)', { ll, llRed });
 }
 

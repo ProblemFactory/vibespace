@@ -304,6 +304,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const harness = (() => { try { return harnessOf(backend); } catch { return null; } })();
           const SP = (harness && harness.spawn) || {};
           const convIdField = SP.conversationIdField || null; // claude: the claudeSessionId twin beside backendSessionId
+          data._savedAsked = require('./server/conversation-ops.js').savedAsked(data, { hub: !!ws && ws._headless === true });   // row B-f2a0: what its sender knows of what is saved, before anything is waited for (this side's own word, never a frame's)
           if (!adapter) {
             ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: `Unknown backend "${backend}".` })); // the request named (r4 N2)
             break;
@@ -527,6 +528,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const restarts = !!(data.resume && data.resumeId && !data.fork && data.restartOf), OPS = require('./server/conversation-ops.js');
           let ended = restarts ? OPS.runOf(activeSessions, data.restartOf.run) : null, known = '', argsLeft = false;
           if (restarts && !ended) { const k = await require('./server/boot-restore.js').keptRunOf(backend, String(data.resumeId), data.restartOf); ended = k.run; argsLeft = k.argsLeft === true; known = k.run ? 'its kept record' : `not known (${k.why})`; }
+          if (restarts) ended = OPS.restartNote(ended, data);   // row B-f2a0: what is saved with it by now, and what of that was picked since that run began
           if (ended && ended.accountOnly) known = `not known but for who pays it, the mode it named or how it was started (it had gone back into a program that ran already)${known ? ', by ' + known : ''}`;
           // ROW B-a2bc: WHOSE WORD THE ACCOUNT IS that this conversation is saved with: one VibeSpace noted itself as its terminal left it is nobody's pick (`noted`: src/stated-picks.js ⑫)
           const itsKey = data.resume && data.resumeId && !data.fork ? `${backend}:${data.resumeId}` : '', noted = itsKey ? OPS.notedWith(itsKey) : '';   // (a list that cannot be read: what the sender says stands, as a pick)

@@ -167,7 +167,7 @@ function pointUnread(meta, { size = null, statCode = null } = {}) {
 }
 
 /** Setup persistence routes. Requires { dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth } context. */
-function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getHosts, getMounts, getTasks, getAccounts, getUsageHistory, onSettingsWrite, onUserStateWrite = () => {}, getExitProxy = () => null, userStateClock = () => Date.now(), userStateMono = () => performance.now(), writer = null }) {   // (lane sidebar-echo-order r7: the facts' clock — a test's virtual one)
+function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getHosts, getMounts, getTasks, getAccounts, getUsageHistory, onSettingsWrite, onUserStateWrite = () => {}, getExitProxy = () => null, userStateClock = () => Date.now(), userStateMono = () => performance.now(), writer = null, idChanges = null }) {   // (lane sidebar-echo-order r7: the facts' clock — a test's virtual one)
   const broadcast = (msg) => {
     const json = JSON.stringify(msg);
     wss.clients.forEach(client => {
@@ -1252,11 +1252,13 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
    *  there as it is here, for the carry is nobody's act: a press made for either of the two and heard after it, late, is the newer word. → {n: what went, as counts, config: the settings it took} · null (the list is HELD unread: ask again) */
   router.carrySaved = (from, to, opts = {}) => {
     let cur; try { cur = readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }
-    const r = require('../stated-picks.js').savedInto(cur, String(from || ''), String(to || ''), opts);
-    const wall = Date.now(), how = Number.isFinite(opts.at) ? { writer: { page: null, counter: 0, t: onList(opts.at, wall, userStateNow()) } } : {};
+    const gave = (r) => (r ? { n: r.n, config: r.config } : { n: null, config: {} });
+    if (_savedIds && Number.isInteger(opts.n)) try { return gave(followNow({ upTo: opts.n, own: { ...opts, from: String(from || ''), to: String(to || '') } })); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }   // (a file that appeared at this write, and cannot be read: held from here on)
+    const when = whenOf(opts.at), r = require('../stated-picks.js').savedInto(cur, String(from || ''), String(to || ''), { ...opts, emptied: emptiedAfter(String(to || ''), when, cur) }), how = actAt(when);
     if (r && opts.stays) { const facts = _userStateFacts.draft(), slot = (item, field) => UO.slotOf({ key: 'sessionConfigs', item: String(item), field }, false); how.writers = new Map(Object.keys(r.config).map((f) => [slot(to, f), UO.factAt(facts, slot(from, f)) || { page: null, counter: 0, t: 0 }])); }   // (no act on it is remembered: older than any)
-    if (r) writeUserState({ ...cur, ...r.state }, how);
-    return r ? { n: r.n, config: r.config } : { n: null, config: {} };
+    if (!opts.stays) how.writers = cameBy(_userStateFacts.draft(), String(from), String(to), r ? r.config : {}, when, r ? { ...cur, ...r.state } : cur);
+    if (r || (how.writers && how.writers.size)) writeUserState({ ...cur, ...(r ? r.state : {}) }, how);
+    return gave(r);
   };
   /** …ON DISK (r15159: a session's record says its picks landed only then) → a promise: true once what the list owes now is written, false
    *  when that write failed or passed the writer's bound (kept, written again) */
@@ -1567,15 +1569,88 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (Number.isFinite(m)) _userStateMarkMono = m;
     return Math.floor(_userStateClockMark);
   };
+  /** row B-f2a0 (主开发 r17366), WHAT A PERSON SAVED FOLLOWS EVERY CHANGE OF A CONVERSATION'S ID, also one whose hub ended while this list was held (src/server/id-changes-store.js; the one hook
+   *  is src/server/task-groups-wiring.js followIdChange). The number of the last change it followed stands in the state under UO.FOLLOWED_KEY, so it is in the very write that holds the move; it
+   *  is the server's own: no page, no broadcast and no export has it, and none that comes in is taken. An older version keeps the key as it stands.
+   *  · THE PLACE is the read that makes the file the memory (readUserState), up to what had changed when this hub started. What changes later is carried by the hook, or by what waited for the
+   *    lift in its order (conversation-ops savedGoesOn: after what the old id is still owed), each with its number: `own` = that change, with what was known of it then
+   *  · `st` = the state it is built on → { st: the state then, with the number, own: what that change gave, moved, save: a write is owed, for the number alone too } */
+  /** what somebody emptied on the id `to` after the time `t` (a mode set back to «Default», a name taken away): the fact of that act is the newer word, and the carry leaves the place empty. So it does with a setting that a settings file
+   *  brought in since leaves out, where that file speaks of `to` at all (`st` = the list then): of a conversation that is not in it, it says nothing */
+  const emptiedAfter = (to, t, st) => (Number.isFinite(t) ? (key, field, group) => { const f = UO.factAt(_userStateFacts, UO.slotOf(group !== undefined ? { key, item: group, member: to } : field === null ? { key, item: to } : { key, item: to, field })), all = field !== null && _userStateFacts.get(UO.keySlotOf(key)); return (!!f && f.t > t) || (!!all && all.t > t && Object.keys(require('../stated-picks.js').ofKey((st || {})[key], to) || {}).some((k) => { const x = _userStateFacts.get(UO.slotOf({ key, item: to, field: k })); return !x || x.t <= all.t; })); } : null);
+  /** A SETTING THAT THE HUB CARRIES KEEPS THE ACT IT WAS SAVED BY (row B-f2a0, 主开发 r17555): the carry is nobody's, so under the new id it is as old as the press that made it, and by that page, whenever the change is followed. A run's note asks
+   *  that alone (savedNote, below; conversation-ops noteFollows): was it picked since I began? What was said of the EARLIER id after the change (somebody opened that one again) is no word about the one that went on, and of some no act is
+   *  remembered: older than any (0). AN EMPTY PLACE HAS ITS ACT TOO: a mode set back to «Default», an account taken off, under the earlier id before the change, is as much a word of a person, and is said as such of the new one, where nothing stands
+   *  and nothing was said, or by a settings file alone that was brought in before (`st` = the list as the carry leaves it). `facts`: the list's, or a draft of them, which takes them too → `writers`: [the place] → that act */
+  const cameBy = (facts, from, to, config, when, st, writers = new Map()) => {
+    const slot = (item, field) => UO.slotOf({ key: 'sessionConfigs', item, field }, false), { ofKey } = require('../stated-picks.js'), none = (id, f) => !(ofKey((st || {}).sessionConfigs, id) || {})[f];
+    for (const f of ['permission', 'effort', 'account']) { const said = (id) => (f === 'permission' ? actOn(facts, id) : factOn(facts, id, f)), a = said(from); if (f in config || !none(from, f) || !none(to, f) || !(a.t > 0) || a.all || a.t > when || said(to).t > (said(to).all ? a.t : 0)) continue; const act = { t: a.t, page: a.page, counter: a.counter, digest: a.digest || null }; writers.set(slot(to, f), act); UO.decideBy(facts, slot(to, f), act); }
+    for (const f of Object.keys(config)) { const a = factOn(facts, from, f), act = a.t > 0 && !(a.t > when) ? { t: a.t, page: a.page, counter: a.counter, digest: a.digest || null } : { t: 0, page: null, counter: 0 }; writers.set(slot(to, f), act); UO.decideBy(facts, slot(to, f), act); }
+    return writers;
+  };
+  /** WHAT IS SAVED WITH A CONVERSATION BY NOW, for the note of a run of it → {is: {permission, effort, account}, hand: its mode's mark, at: {each: when it was said, in the list's clock; 0 = older than any act; null = none is remembered}, now: that clock, from: an act since then would be remembered, file: {each: by a settings file, which speaks of every conversation}, leads(from): do the
+   *  changes of ids that this list has followed lead from that id to THIS one (one id may have gone on as two); null: not known just now} · null: the list is held unread */
+  router.savedNote = (program, id) => {
+    let st; try { st = readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }
+    const { ofKey, byHandOf } = require('../stated-picks.js'), key = `${program}:${id}`, c = ofKey(st.sessionConfigs, key) || {}, said = (f) => !!UO.factAt(_userStateFacts, UO.slotOf({ key: 'sessionConfigs', item: key, field: f }, false)) || !!_userStateFacts.get(UO.keySlotOf('sessionConfigs'));
+    const each = (fn) => Object.fromEntries(['permission', 'effort', 'account'].map((f) => [f, fn(f)])), act = each((f) => (f === 'permission' ? actOn(_userStateFacts, key) : factOn(_userStateFacts, key, f)));
+    return { is: each((f) => (typeof c[f] === 'string' ? c[f] : '')), hand: byHandOf(c), at: each((f) => ((f === 'permission' ? MODE : [f]).some(said) ? act[f].t : null)), now: userStateNow(), from: userStateNow() - UO.MAX_ACT_AGE_MS, file: each((f) => act[f].all === true), leads: (from) => {
+      if (!_savedIds) return false; const { changes, short } = _savedIds.all(), led = new Set([from]); for (const x of changes) if (x.program === program && x.n <= _savedAt.followed && led.has(x.from)) led.add(x.to);
+      return led.has(id) || (short || !Number.isInteger(_savedAt.followed) ? null : false);
+    } };
+  };
+  /** …which writing of the list that is; null: held unread · the list's own clock, for that note: now, or a moment told by the machine's (`at`) → null: the list is held unread, and its clock is in the file */
+  router.savedRev = () => (_userStateCache ? UO.revOf(_userStateCache) : null);
+  router.savedClock = (at = null) => { try { readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; } return at === null ? userStateNow() : onList(at, Date.now(), userStateNow()); };
+  function followSaved(st, { upTo = Infinity, own = null } = {}) {
+    const { savedInto } = require('../stated-picks.js'), { keysOf } = require('../id-changes.js'), facts = _userStateFacts.draft(), writers = new Map(); let gave = null, moved = false;
+    const f = _savedIds.follow(_savedAt, (c) => {
+      const its = own && c.n === own.n, keys = its ? [own.from, own.to] : keysOf(c), when = whenOf(its ? own.at : c.at, c.n), r = keys && savedInto(st, ...keys, { ...(its ? own : { pays: c.pays || null }), emptied: emptiedAfter(keys[1], when, st) });
+      if (its) gave = r; if (r) { st = { ...st, ...r.state }; moved = true; }
+      if (keys) { const had = writers.size; cameBy(facts, ...keys, r ? r.config : {}, when, st, writers); moved = moved || writers.size > had; } return r ? 1 : 0;
+    }, { upTo });
+    return { st: _savedAt.followed === undefined ? st : { ...st, [UO.FOLLOWED_KEY]: _savedAt.followed }, own: gave, moved, writers, save: f.save };
+  }
+  /** when a change was, in the list's own clock, which runs ahead where the machine's was set back (onList). One of an earlier life of this hub (`n`): as the machine told it then, nobody knows more. One that is yet to come by the machine's clock
+   *  (set back since): nobody can say when it was, so it is older than any word of a person */
+  const whenOf = (t, n = null) => (!Number.isFinite(t) ? t : t > Date.now() ? 0 : n !== null && n <= idChanges.born() ? t : onList(t, Date.now(), userStateNow()));
+  /** a write of the hub's own that is the act of ANOTHER TIME: what a page pressed after that is the newer one, and stands, for the conversation a window's program runs by now too (alongside) */
+  const actAt = (t) => (Number.isFinite(t) ? { writer: { page: null, counter: 0, t } } : {});
+  /** …in a running hub, saved at once: each change that moves something by a write of its own, as the act of its own time → what the change `own` gave.
+   *  · a move that is refused at the call moves nothing, nor the number: it goes with the next change or at the next start, with what the earlier id has by then
+   *  · THE NUMBER ALONE, REFUSED (a file that is not there yet and cannot be made): it stands in memory and rides the next write. The number of before in that write would have the next follow take what the
+   *    earlier id, opened again, got since
+   *  · a file that APPEARED at that write is the list from here on: what this hub's changes moved is asked of it once more */
+  function followNow({ upTo = Infinity, own = null } = {}, again = true) {
+    let last = readUserState(), alone = false, gave = null; const at = _savedAt, anew = (e) => again && !!e && e.code === 'store_appeared';   // `alone`: the number alone is owed a write (a list held unread throws here, before anything is asked)
+    for (const c of _savedIds.owes(at)) {
+      if (c.n > upTo) break;
+      const its = own && own.n === c.n, f = followSaved(last, { upTo: c.n, own: its ? own : null });
+      if (its) gave = f.own;
+      last = f.st; if (!f.moved) { alone = alone || f.save; continue; }
+      try { writeUserState(f.st, { ...actAt(whenOf(its ? own.at : c.at, c.n)), followed: at.followed, writers: f.writers }); last = readUserState(); alone = false; } catch (e) { if (anew(e)) return followNow({ upTo, own }, false); at.followed = readUserState()[UO.FOLLOWED_KEY]; throw e; }
+    }
+    { const rest = followSaved(last, { upTo }); last = rest.st; alone = alone || rest.save; }   // (one that was followed while the list of the changes could not be read is owed its number alone)
+    if (alone) try { writeUserStateFile(last, _userStateFacts.draft()); } catch (e) {
+      if (anew(e)) return followNow({ upTo, own }, false);
+      if (at === _savedAt) _userStateCache = last;
+      const cause = (e && (e.code || e.name)) || 'error'; console.warn(`[user-state] the number of the last changed id is not on disk (${cause}): it goes with the next write`);
+    }
+    return gave;
+  }
+  const _savedIds = idChanges ? idChanges.keeper('the conversation list', () => { if (_userStateCache) followNow(); }) : null;
+  let _savedAt = {};   // where it stands: the number, as this life of the list has it (another object at each read of the file)
+  let _savedHad = 0;   // how far this life had followed in a list that was not there, when a file appeared in its place: that file is asked all of it at its read, whenever that comes
   /** user-state.json's text: the state as JSON.stringify writes it (compact — round 12), the hub's clock mark and the facts last — the
    *  facts' part from the store's kept fragments with `draft`'s changes laid over (round 8: a write ENCODES only what it changed; it still JOINS every kept fact — O(facts), round 13) */
   // round 12, LAW A — ONE STRINGIFY A WRITE: master stringifies a write's whole state twice, pretty for its file and compact for its
   // broadcast; here user-state.json is written COMPACT and the broadcast's state is the same text (the file without the server's facts
   // and clock mark, with the life after it) — one pass where master makes two; the frame is byte for byte what wireOf would give
   const userStateTexts = (st, draft = null) => {
-    const { [UO.FACTS_KEY]: _f, [UO.CLOCK_KEY]: clock, ...body } = st || {};
+    const { [UO.FACTS_KEY]: _f, [UO.CLOCK_KEY]: clock, [UO.FOLLOWED_KEY]: followed, ...body } = st || {};
     const text = JSON.stringify(body), empty = text === '{}', head = text.slice(0, -1);   // (head: the body without its closing brace)
     const more = clock === undefined ? [] : [`${JSON.stringify(UO.CLOCK_KEY)}:${JSON.stringify(clock)}`];   // (the hub's clock mark last)
+    if (followed !== undefined) more.push(`${JSON.stringify(UO.FOLLOWED_KEY)}:${JSON.stringify(followed)}`);
     if (_userStateFacts.size || (draft && draft.changes.size)) more.push(`${JSON.stringify(UO.FACTS_KEY)}:${_userStateFacts.text(draft)}`);
     // the file in two PARTS (the writer writes one, then appends the other — never joined): the body, then the members after it
     const parts = !more.length ? [text] : [head, more.map((m, i) => (empty && i === 0 ? '' : ',') + m).join('') + '}'];
@@ -1601,7 +1676,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // its landing: what the groups judge is on disk)
     try { onUserStateWrite(st); } catch (e) { console.warn('[user-state] write hook failed:', e && e.message); }
   }
-  /** user-state.json's change — the ONE call both writers make (a state, or the facts alone). B-225b: THROUGH THE HOLD — it refuses a
+  /** user-state.json's change — the ONE call every writer makes (a state, the facts alone, or the number of a followed change alone). B-225b: THROUGH THE HOLD — it refuses a
    *  held list by name (R1), creates a list NOT THERE exclusively at the call (R6: a file that appeared since is adopted and every page
    *  told, this change refused by name — 409 store_appeared); B-0248 (c): else the store writer's, its answer the hold's after() (a declaration: test-architecture §72 reads its row's name in its body) */
   function writeUserStateFile(st, draft) {
@@ -1609,12 +1684,12 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // accepted: THE PENDING STATE — the next write builds on it — and only what this write changed of the facts, the next act judged
     // against them; before anything is told (the write hook reads this copy). A refusal by name throws first: nothing moves
     try { return userStateHold.owe(st, { name: 'user-state.write', bytes: userStateBytes, accepted: () => { _userStateCache = st; _userStateFacts.commit(draft); } }); }
-    catch (e) { if (e && e.code === 'store_appeared') userStateAgain('a file appeared where the start found none'); throw e; }
+    catch (e) { if (e && e.code === 'store_appeared') { _savedHad = Math.max(_savedHad, Number((_userStateCache || {})[UO.FOLLOWED_KEY]) || 0); userStateAgain('a file appeared where the start found none'); } throw e; }
     finally { _stDraft = null; }
   }
   const userStateText = (st, draft = null) => userStateParts(st, draft).join('');
   /** what a client is told: the store minus the server's facts, plus the server's life */
-  const wireOf = (st) => { const { [UO.FACTS_KEY]: _f, [UO.CLOCK_KEY]: _c, ...rest } = st || {}; return { ...rest, [UO.EPOCH_KEY]: userStateEpoch() }; };
+  const wireOf = (st) => { const { [UO.FACTS_KEY]: _f, [UO.CLOCK_KEY]: _c, [UO.FOLLOWED_KEY]: _n, ...rest } = st || {}; return { ...rest, [UO.EPOCH_KEY]: userStateEpoch() }; };
   let _userStateCache = null;
   const USER_STATE_DEFAULT = {
     stateVersion: 2,
@@ -1765,10 +1840,12 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // never the defaults under its name — the release served them and the next write saved them over the person's list)
     // row B-560b: THE LIST'S CLOCK RUNS WHILE THE LIST IS HELD — its mark is in the file, so it is known at the lift alone; the monotonic time counts from here, else what was pressed in the hold stood before the last word in the file
     if (!_userStateRead && _userStateMarkMono == null) { try { const m = Number(userStateMono()); if (Number.isFinite(m)) _userStateMarkMono = m; } catch { /* no such clock: the mark alone */ } }
-    if (!_userStateRead) { userStateHold.readAtStart(); _userStateRead = true; }
+    const late = _userStateRead; if (!late) { userStateHold.readAtStart(); _userStateRead = true; }
     const parsed = userStateHold.answer();
     const rawText = userStateHold.takeText();
-    if (parsed === undefined) { _userStateCache = { ...USER_STATE_DEFAULT }; _userStateLandedSt = _userStateCache; return _userStateCache; }   // NOT THERE (R6): the defaults in memory, nothing written
+    _savedAt = { followed: parsed && parsed[UO.FOLLOWED_KEY] };   // row B-f2a0
+    const follow = () => { const f = _savedIds ? followSaved(_userStateCache, { upTo: Math.max(idChanges.born(), _savedHad) }) : null; if (f) { _userStateCache = f.st; const d = _userStateFacts.draft(); _userStateFacts.sweep(d, userStateNow()); for (const [slot, act] of f.writers) UO.decideBy(d, slot, act); _userStateFacts.commit(d); } return !!f && f.save; };   // (swept first: an act older than a week that came along stays for the notes of the runs, which are not back yet)
+    if (parsed === undefined) { _userStateCache = { ...USER_STATE_DEFAULT }; follow(); _userStateLandedSt = _userStateCache; return _userStateCache; }   // NOT THERE (R6): the defaults in memory, nothing written
     _userStateCache = normalizeUserState(parsed);
     if (UO.revOf(parsed)) _userStateCache[UO.REV_KEY] = UO.revOf(parsed);   // the counter survives a restart (the file holds it)
     const mark = Number(parsed[UO.CLOCK_KEY]);
@@ -1778,13 +1855,16 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       _userStateFacts.load(UO.rekeyFolderFacts(parsed[UO.FACTS_KEY], pairs));   // as read (pruned only at a write)
       _userStateTurnedAtRead = pairs.length;   // the follow (F2): the read turned these — its own rewrite (below) lands them on disk
     }
+    const followed = follow();   // here the file has become the memory, and nothing was written, told or asked yet
     _userStateToldRev = UO.revOf(_userStateCache);   // the pages are told from the state read on
     _userStateLandedSt = _userStateCache;
-    if (rawText != null && userStateText(_userStateCache) !== String(rawText).trim()) {
+    if (rawText != null && userStateText(followed ? _userStateCache : { ..._userStateCache, [UO.FOLLOWED_KEY]: parsed[UO.FOLLOWED_KEY] }) !== String(rawText).trim()) {   // (a number that no change gave it needs no write of its own: it rides the next one)
       // B-0248 (c): THE READ'S OWN REWRITE STAYS AT THE CALL (the queued-write class): the boot's one-time migrations read
       // user-state.json FROM DISK after this start read (src/server/migrations.js — the archived list leaves its groups, recorded as
       // done once), so the file they read is the one this read made — never one still owed to the writer
-      rewriteCacheAtCall();
+      // …a change followed LATE, as the hold lifts, is the store writer's (H4: nothing synchronous on the loop after the start)
+      if (late && followed) try { writeUserStateFile(_userStateCache, _userStateFacts.draft()); } catch (e) { _userStateRewriteFailed = true; const cause = (e && (e.code || e.name)) || 'error'; console.warn(`[user-state] what the list followed at its read was not handed to the writer (${cause}): it goes with the next write`); }
+      else rewriteCacheAtCall();
     }
     try { userStateHold.set(_userStateCache); } catch { /* not held here */ }   // (the hold keeps the list in memory, never a second copy of what was read)
     return _userStateCache;
@@ -1857,8 +1937,10 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     return pairs;
   }
   /** …what a write changes for the one it changes for the other too, as the same act and of the same time (the rule: src/stated-picks.js savedAlong). `j` = a page's request as it was judged (UO.judgeRequest): its acts have times of their
-   *  own, and the later one stands, whoever made it; each act that goes along decides the field there as it does here. Without it (an older page's whole key): what is changed, at the time of the write → `data`, or a copy with that in it */
-  function alongside(prev, data, j = null) {
+   *  own, and the later one stands, whoever made it; each act that goes along decides the field there as it does here. Without it (an older page's whole key): what is changed, at the time of the write. `t`: the write is the act of
+   *  ANOTHER TIME (actAt: a change of the id the window holds, followed late). The running one was begun in that window behind that change: whatever it has, and whatever was said of it itself, is the later word, field by field, one set back to
+   *  «Default» too, by no clock; a settings file is one where it was brought in after that time → `data`, or a copy with that in it */
+  function alongside(prev, data, j = null, t = null, acts = null) {
     if (!data || data.sessionConfigs === prev.sessionConfigs) return data;
     const pairs = wentPairs(); if (!pairs.length) return data;
     const slot = (item, field) => UO.slotOf({ key: 'sessionConfigs', item, field }, false), here = (item, field) => !!j && j.writers.has(slot(item, field));
@@ -1866,13 +1948,15 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const mine = (held, changed) => last(held, changed).find((x) => x.here);   // …and the one this request brings
     const later = !j ? null : (held, runs, changed, all) => { const a = mine(held, changed), b = last(runs, all)[0]; return !!(a && b && (b.t > a.t || (b.t === a.t && b.here && b.counter >= a.counter))); };
     const before = _userStateFacts.draft(), picked = (held, runs) => { const own = factOn(before, runs, 'account'); return own.all || !(own.t > 0) ? null : !sameAct(own, factOn(before, held, 'account')); };   // whose the running one's account is, by the acts from before this write (what came with the window's has the window's act; a settings file is nobody's pick)
-    const more = require('../stated-picks.js').savedAlong(prev, data, pairs, { later, acted: here, picked }); if (!more) return data;
+    const own = (runs) => require('../stated-picks.js').ofKey(prev.sessionConfigs, runs) || {}, stands = t === null ? null : (runs, all) => all.some((f) => { const x = factOn(before, runs, f); return own(runs)[f] !== undefined || (x.all ? x.t > t : x.t > 0); });
+    const more = require('../stated-picks.js').savedAlong(prev, data, pairs, { later, acted: here, picked, stands }); if (!more) return data;
     if (j) for (const [held, runs, field, changed] of more.went) { const a = mine(held, changed); if (a) { UO.decideBy(j.facts, slot(runs, field), a); j.decided.add(slot(runs, field)); } }
+    else if (acts) for (const [held, runs, field] of more.went) { const a = acts.get(slot(held, field)) || (MODE.includes(field) ? acts.get(slot(held, 'permission')) : null); if (a) acts.set(slot(runs, field), a); }   // (what the hub carries is nobody's act there either: whose the account is, is asked of it at the next press)
     return more.sessionConfigs === data.sessionConfigs ? data : { ...data, sessionConfigs: more.sessionConfigs };
   }
-  function writeUserState(data, { facts = null, decided = null, writer = null, writers = undefined, omits = false, whole = false, maxMoves = Infinity, along = true } = {}) {
+  function writeUserState(data, { facts = null, decided = null, writer = null, writers = undefined, omits = false, whole = false, maxMoves = Infinity, along = true, followed = null } = {}) {
     const prev = _userStateCache || readUserState();
-    if (along && !whole && !facts) data = alongside(prev, data);   // (row B-560b: a page's request brings it with it, the hub's own save of a pick too; an import is nobody's pick in a window)
+    if (along && !whole && !facts) data = alongside(prev, data, null, writer && Number.isFinite(writer.t) ? writer.t : null, writers);   // (row B-560b: a page's request brings it with it, the hub's own save of a pick too; an import is nobody's pick in a window)
     // lane sidebar-echo-order («once» is on disk before it is said): the next state and its FACTS are ONE write; a write REFUSED (held,
     // a file that appeared, a full disk at the exclusive create) changes nothing here, and its caller says so. B-0248 (c): the change
     // is the PENDING state once handed to the writer — the next write builds on it (one queue a store) — and the door answers after
@@ -1887,15 +1971,17 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     next[UO.REV_KEY] = UO.revOf(prev) + 1;   // EVERY write gets the next number — whatever the body said
     const now = userStateNow();
     next[UO.CLOCK_KEY] = now;
+    { const n = followed === null ? prev[UO.FOLLOWED_KEY] : followed; if (n !== undefined) next[UO.FOLLOWED_KEY] = n; }   // row B-f2a0: the hub's own, whatever the body says
     // the facts move for the keys this write REPLACED (a merge / applyOps keeps the others' references) — the diff costs the keys it
     // changed; the file's facts text still joins every kept fact (O(facts) — the kb's Limits row)
     const after = { ...prevT };
     for (const k of UO.KEYS) if (!data || data[k] !== prev[k]) after[k] = next[k];
     const draft = facts || _userStateFacts.draft();
+    if (writers) { decided = new Set(decided || []); for (const [slot, act] of writers) { UO.decideBy(draft, slot, act); decided.add(slot); } }   // (row B-f2a0: what the hub carries, each by the act it was said by, also where that act left the place empty)
     if (turned.length) UO.moveFolderFacts(draft, turned);   // (G8: before the diff — the turned keys are no act of «now»)
     // (round 10, MUST 3: `omits` = an old page's whole key — what it lacks is its ignorance; every other writer is an act at its time)
     const seen = {};
-    UO.moveFacts(draft, prevT, after, now, decided || new Set(), writer, writers, omits, whole ? UO.KEYS : null, maxMoves, seen);   // (an import decides every key whole, at its time)
+    UO.moveFacts(draft, prevT, after, now, decided || new Set(), writer, undefined, omits, whole ? UO.KEYS : null, maxMoves, seen);   // (an import decides every key whole, at its time)
     keptDropArchived(seen.moves);   // r11114: the kept seed's drop from the road's own change (asked first whether it is active)
     _userStateFacts.sweep(draft, now);   // a fact older than a week is dropped HERE, at most hourly (no op old enough to need it is applied)
     const plans = whole ? new Map() : plansAfter(prev, next, draft);   // (an import is nobody's pick in a window: a «plan» it brings is the conversation's own)

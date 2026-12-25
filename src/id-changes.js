@@ -1,6 +1,6 @@
 'use strict';
 // THE LIST OF THE IDS THAT CHANGED (row B-f2a0, 主开发 r17366) — PURE. A resume may bring a conversation back under another id (src/copied-from.js), and whoever keeps something by a
-// conversation's id follows it: the Task Groups, the message groups, For you, the grants, the status record, who waits for a sign-in (row B-f271). Each of them has a file of its own, which may be unreadable at that moment; a
+// conversation's id follows it: the Task Groups, the message groups, For you, the grants, the status record, who waits for a sign-in (row B-f271), what a person saved with it. Each of them has a file of its own, which may be unreadable at that moment; a
 // hub that ended before it read again had forgotten the change. So each change stands in one small list (src/server/id-changes-store.js), and EACH KEEPER HAS IN ITS OWN FILE THE NUMBER
 // OF THE LAST CHANGE IT FOLLOWED (`followed`), in the very write that holds the move: the two never disagree. A mark «done» in the list itself would: the move on disk, the mark not yet,
 // the earlier id opened again as a conversation of its own, and the next start would take what THAT one has got.
@@ -21,11 +21,12 @@ const numberOf = (x) => (Number.isSafeInteger(x) && x >= 0 ? x : null);
 
 /** a fork of the earlier id that waited for its first message at the change (its window's name) and the groups its start still owed it (task-groups rekeyConversation `waiting`) */
 const forkOf = (f) => { const name = f && idOf(f.name); return name ? { name, owes: (Array.isArray(f.owes) ? f.owes : []).filter((g) => typeof g === 'string' && g).slice(0, 50) } : null; };
-/** one change as the file or the hook gives it → { n, from, to, program | null, at, forks, forkWaits } or null: no change this can read. `program`: whose conversation it is, as the keyed stores name it (keysOf) */
+/** one change as the file or the hook gives it → { n, from, to, program | null, at, forks, forkWaits, pays? } or null: no change this can read. `program`: whose conversation it is, as the keyed stores name it (keysOf).
+ *  `pays`: the account its run was started on, as it stood then ('subscription': that machine's own login); left out: not known. What a person saved goes on with who pays only where it is that one (src/stated-picks.js savedInto) */
 function changeOf(raw) {
   const c = raw && typeof raw === 'object' ? raw : {}, from = idOf(c.from), to = idOf(c.to), n = numberOf(c.n), at = numberOf(c.at);
   if (!from || !to || from === to || !n || at === null) return null;
-  return { n, from, to, program: PROGRAM_RE.test(c.program) ? c.program : null, at, forks: (Array.isArray(c.forks) ? c.forks : []).map(forkOf).filter(Boolean).slice(0, 50), forkWaits: c.forkWaits === true };
+  return { n, from, to, program: PROGRAM_RE.test(c.program) ? c.program : null, at, forks: (Array.isArray(c.forks) ? c.forks : []).map(forkOf).filter(Boolean).slice(0, 50), forkWaits: c.forkWaits === true, ...(idOf(c.pays) ? { pays: c.pays } : {}) };
 }
 /** what a file holds → { changes: by their numbers, gone: the highest number that left at the bound (0: none), odd: what this version cannot read, kept as it stands } */
 function listOf(doc) {

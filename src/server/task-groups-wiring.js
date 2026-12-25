@@ -136,15 +136,15 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
   const live = (get) => { try { return get(); } catch { return null; } };
   require('../copied-from.js').onIdChange((ev) => followIdChange(ev, { activeSessions, grants: grants || require('./grants-store.js').store(), tasks,
     sessionStatus: live(sessionStatus), userTodos: live(userTodos), opened: (from, to) => require('./conversation-ops.js').callOp('openedMoved', from, to), signIns: () => require('./conversation-ops.js').callOp('signInWaiters'), changes: require('./id-changes-store.js').installed(), jobs: (late) => require('./conversation-ops.js').callOp('jobsFollow', late), waiting: (change) => require('./conversation-ops.js').callOp('waitingFollow', change), messageGroups: (from, to) => require('./conversation-ops.js').callOp('groupsFollow', from, to),
-    saved: (s, from, to, how) => require('./conversation-ops.js').savedGoesOn(s, from, to, how),   // row B-ea64
+    saved: (s, from, to, how) => require('./conversation-ops.js').savedGoesOn(s, from, to, how), pays: (s) => require('./conversation-ops.js').savedPays(s),   // row B-ea64; `pays` stands in the list of changes (row B-f2a0)
     keyOf: typeof sessionStatusKey === 'function' ? (s, id) => sessionStatusKey({ backend: s && s.backend, backendSessionId: id }, '') : null }));
   askLate(require('./id-changes-store.js').installed());
   return { tasks, taskFanout, earlyOf: earlyIn(tasks), startOf: startIn(tasks, sessionStatusKey), ...standingIn(tasks), readopted: readoptedIn(tasks) };
 }
 
 /** row B-f2a0 (主开发 r17515): THE LIST OF THE CHANGED IDS COULD NOT BE READ AT THIS START, AND READS NOW. Each store has followed it by then; the background jobs and what waits for a conversation go
- *  by what the Task Groups say, and ask that by themselves only while an ask of theirs is owed: so they are asked once more. Not built yet: they ask as they come up */
-function askLate(ids) { if (ids) ids.whenRead(() => { const { callOp } = require('./conversation-ops.js'); for (const [op, how] of [['jobsFollow', true], ['waitingFollow', null]]) try { callOp(op, how); } catch (e) { console.warn(`[id-change] the list was read, and ${op} did not ask again (${(e && (e.code || e.name)) || 'an error'})`); } }); }
+ *  by what the Task Groups say, and ask that by themselves only while an ask of theirs is owed: so they are asked once more; and so are the notes of what was saved as each run began (conversation-ops notesFollow). Not built yet: they ask as they come up */
+function askLate(ids) { if (ids) ids.whenRead(() => { const { callOp } = require('./conversation-ops.js'); for (const [op, how] of [['jobsFollow', true], ['waitingFollow', null], ['notesFollow', true]]) try { callOp(op, how); } catch (e) { console.warn(`[id-change] the list was read, and ${op} did not ask again (${(e && (e.code || e.name)) || 'an error'})`); } }); }
 
 /** each conversation a group change took off a kept browser hears it at its next message (layer ②, zero billed turns) — the PATCH's own
  *  notice. `detached` = the keeper's list [{sessionId, profileId}]; one road for a group's change and for its delete (row B-96a4) */
@@ -169,7 +169,7 @@ function tellBrowserEnded(detached, { activeSessions = new Map(), sessionStatus 
  *  ONE journal line at EVERY change the hook hears (r11407, so that the next ruling rests on a count): the old id, the new id, copy or
  *  fork, what moved as counts, and each store that did not move by its code — never a name or a path.
  *  row B-f2a0 (主开发 r17366 / r17367): (0) THE CHANGE GOES INTO THE LIST OF THEM FIRST (`changes`, src/server/id-changes-store.js), and each keeper follows that list: the Task Groups, the
- *  message groups, the grants, the status record, the To-do items, who waits for a sign-in. One that is HELD follows where its file becomes its memory, at its lift or at any later start, before anything writes it; what
+ *  message groups, the grants, the status record, the To-do items, who waits for a sign-in, what a person saved. One that is HELD follows where its file becomes its memory, at its lift or at any later start, before anything writes it; what
  *  hangs on it here is only to ask the jobs and what waits once more, and one more line. THE VERDICT IS ASKED ONCE, for all of them: what a held file has under the old id is of before the change, and
  *  whoever opened that id since is another conversation. With no list (a store built alone, an id the list does not take) each moves by itself now, and one that is held moves nothing */
 const FOLLOW_SKIP_WORDS = { 'not a copy': 'a fork is a new conversation', 'original lives': 'the original still runs on this hub', 'new id held': 'another live conversation holds its new id', 'no change': 'the id did not change' };
@@ -177,7 +177,7 @@ const jobWords = (j) => (j && (j.jobs || j.notices) ? `, ${j.jobs || 0} backgrou
 const waitWords = (w) => (w && (w.messages || w.wakes) ? `, ${w.messages || 0} waiting messages, ${w.wakes || 0} deliveries and wakes owed` : '');   // row B-8893: said when there is one
 const msgGroups = (n) => `${n} message group${n === 1 ? '' : 's'}`, groupWords = (n) => (n > 0 ? `, ${msgGroups(n)}` : '');   // row B-3a0a: said when there is one
 const leftWords = (n) => (n > 0 ? `, ${n} mark${n === 1 ? '' : 's'} of who was taken out of a group` : '');   // row B-34bd: said when there is one
-function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, opened = null, jobs = null, waiting = null, messageGroups = null, signIns = null, saved = null, keyOf = null, changes = null, log = (l) => console.warn(l) } = {}) {
+function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, opened = null, jobs = null, waiting = null, messageGroups = null, signIns = null, saved = null, pays = null, keyOf = null, changes = null, log = (l) => console.warn(l) } = {}) {
   const e = ev || {};
   const mask = (x) => { try { return require('../secret-shapes.js').redactSecrets(String(x)).text; } catch { return '(an id)'; } };
   const codeOf = (err) => String((err && err.code) || 'error').slice(0, 40);
@@ -193,7 +193,8 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
   const waits = (now) => { if (!waiting) return { messages: 0, wakes: 0 }; try { const r = waiting(now ? { from: e.oldId, to: e.newId, at } : null); return r && Number.isFinite(r.messages) ? r : null; } catch { return null; } };
   if (v.go && (tasks || sessionStatus || userTodos)) { try { from = keyOf(e.session, e.oldId); to = keyOf(e.session, e.newId); } catch (err) { notMoved.push(`the keyed stores (${codeOf(err)})`); } }
   const forkWaits = v.go && !!require('../claude-lock-capture.js').forkWaitingOn(activeSessions, e.oldId);   // row B-3a0a: whoever is left out by the old id stays out by a fork of it that has no id of its own yet
-  const c = v.go && changes ? changes.add({ from: String(e.oldId), to: String(e.newId), program: from && from.endsWith(`:${e.oldId}`) ? from.slice(0, -String(e.oldId).length - 1) : null, at, forks: forks(), forkWaits }) : null;
+  const paidNow = () => { try { return pays ? pays(e.session) : null; } catch { return null; } };   // which account that run was started on, for what a person saved with it (7)
+  const c = v.go && changes ? changes.add({ from: String(e.oldId), to: String(e.newId), program: from && from.endsWith(`:${e.oldId}`) ? from.slice(0, -String(e.oldId).length - 1) : null, at, forks: forks(), forkWaits, pays: paidNow() }) : null;
   if (c && !changes.lasts()) notMoved.push('the list of changed ids (held: what a store that is held keeps under the old id is lost if this hub ends before the list reads)');
   /** a keeper follows the list → what its step answered for this change, thrown where it failed; `alone`: its own move, where there is no list */
   const went = (name) => { const r = changes.went(c, name); if (!r && r !== 0) throw Object.assign(new Error(name), { code: 'not_followed' }); if (r.failed) throw Object.assign(new Error(name), { code: r.failed }); return r; };
@@ -242,10 +243,11 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
   // the rows of the conversations an automation key opened (automation-engine openedMoved): by the bare ids; held, they follow at the engine's next pass
   if (v.go && opened) { try { const r = opened(e.oldId, e.newId); if (Number.isFinite(r)) n.opened = r; else notMoved.push(`opened rows (${r === null ? 'waiting: held unread or the disk refused, they move once it lands' : (r && r.code) || 'error'})`); } catch (err) { notMoved.push(`opened rows (${codeOf(err)})`); } }
   // (7) row B-ea64: what a person SAVED with it (its settings, its name, its star, its place in the sidebar's groups: conversation-ops savedGoesOn). A copy whose original still runs here is a
-  // conversation of its own, and is started again as the original was saved to be: the settings alone, the original keeps all of its own
+  // conversation of its own, and is started again as the original was saved to be: the settings alone, the original keeps all of its own. (`n`: the change it is of: that list is one more keeper of
+  // the changes, src/routes/persistence.js followSaved; a copy beside a living original is no change, and is owed in this hub's memory alone)
   let kept = null;
   if (saved && (v.go || v.why === 'original lives')) {
-    try { const r = saved(e.session, e.oldId, e.newId, { settingsOnly: !v.go }); if (r) kept = r.n; else notMoved.push('what was saved with it (held unread, goes with it when it reads)'); }
+    try { const r = saved(e.session, e.oldId, e.newId, { settingsOnly: !v.go, n: c ? c.n : null }); if (r) kept = r.n; else notMoved.push('what was saved with it (held unread, goes with it when it reads)'); }
     catch (err) { notMoved.push(`what was saved with it (${codeOf(err)})`); }
   }
   // (8) who waits for a sign-in, by the bare ids; held: with the lift, by the list of changes. A hub that has not built them yet has nobody waiting in its memory: they follow as they read

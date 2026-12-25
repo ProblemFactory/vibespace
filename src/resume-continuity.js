@@ -179,20 +179,23 @@ function savedPicksOf(x) {
   return { permission: word(x.permission), effort: word(x.effort), account: word(x.account) };
 }
 /** …as a run BEGINS: noted for its own restarts, under the conversation it was read for (a clear inside the run makes another one, with
- *  nothing saved). A new conversation, or a fork, starts with nothing saved; null = the door did not say. */
-function savedAtStart({ resume, resumeId, fork, keeperSid, savedPicks } = {}) {
+ *  nothing saved). A new conversation, or a fork, starts with nothing saved; null = the door did not say. `_savedAsked` (the create's own: conversation-ops savedAsked) = when its sender was heard, and until when
+ *  the run knows what was said of each of the three (`at`, in the list's clock; `wall`: told by the machine's, for that list was held): not of one that the sender named otherwise than the list had it. A list without that clock says no time, and neither does a note from before */
+function savedAtStart({ resume, resumeId, fork, keeperSid, savedPicks, _savedAsked } = {}) {
   if (keeperSid) return null;
-  if (!resume || !resumeId || fork) return { ...NONE_SAVED };
+  const a = _savedAsked, t = a ? { at: a.at, ...(a.wall ? { wall: true } : {}) } : {};
+  if (!resume || !resumeId || fork) return { ...NONE_SAVED, ...t, ...(a ? { at: Object.fromEntries(RESTART_STATES.map((k) => [k, a.t])) } : {}) };
   const p = savedPicksOf(savedPicks);
-  return p ? { id: String(resumeId), ...p } : null;
+  return p ? { id: String(resumeId), ...p, ...t } : null;
 }
+const timesOf = (note) => ({ ...(note.at ? { at: note.at } : {}), ...(note.wall ? { wall: true } : {}), ...(note.told ? { told: note.told } : {}) });
 
 /** …and what THE HUB ITSELF saves off a running conversation (a stated pick landing at its own id, a mode the CLI confirmed —
- *  conversation-ops settlePicks / handPick) is the run's own word, no pick for the next start: the note takes it, so it is no change. */
-function savedByHub(note, id, config) {
+ *  conversation-ops settlePicks / handPick) is the run's own word, no pick for the next start: the note takes it, so it is no change. `at` = {when each was said, as the list has it} (of one that is not in it the time stays). */
+function savedByHub(note, id, config, at = {}) {
   if (!note || !id) return note || null;
-  const next = note.id === String(id) ? { ...note } : { ...NONE_SAVED, id: String(id) };
-  for (const k of RESTART_STATES) if (config && typeof config[k] === 'string') next[k] = config[k].trim().slice(0, 128);   // ('' = a pick taken away)
+  const next = note.id === String(id) ? { ...note } : { ...NONE_SAVED, ...timesOf(note), id: String(id) };
+  for (const k of RESTART_STATES) if (config && typeof config[k] === 'string') { next[k] = config[k].trim().slice(0, 128); if (k in at) next.at = { ...next.at, [k]: at[k] }; if (k === 'permission') delete next.told; }   // ('' = a pick taken away)
   return next;
 }
 
@@ -203,7 +206,7 @@ function savedByHub(note, id, config) {
 function savedMoved(note, from, to, config = {}) {
   if (!note || !to) return note || null;
   if (note.id === String(to)) return savedByHub(note, to, config);
-  return note.id === String(from) ? { ...note, id: String(to), account: (savedPicksOf(config) || NONE_SAVED).account } : { ...NONE_SAVED, id: String(to) };
+  return note.id === String(from) ? { ...note, id: String(to), account: (savedPicksOf(config) || NONE_SAVED).account } : { ...NONE_SAVED, ...timesOf(note), id: String(to) };
 }
 
 /** WHAT MODEL A RUN IS ON, by its session or its record: the one picked in it last, else the one it was started with → {model: '' = it was started with none and none was picked in it, modelLeft: the word of a removed provider that its start left behind

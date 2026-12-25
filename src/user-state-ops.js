@@ -95,7 +95,9 @@ const FACTS_KEY = 'stateFacts';
 /** the hub's own clock, high-water (round 8): the facts are never stamped or judged behind it — a server clock stepped back
  *  reads as the mark until it catches up; persisted with the facts; a life starts at or after it */
 const CLOCK_KEY = 'stateClock';
-const SERVER_KEYS = Object.freeze([REV_KEY, EPOCH_KEY, FACTS_KEY, CLOCK_KEY]);
+/** row B-f2a0: the number of the last change of a conversation's id that this list followed (src/server/id-changes-store.js), in the write that holds the move; the server's own, as the mark above */
+const FOLLOWED_KEY = 'followed';
+const SERVER_KEYS = Object.freeze([REV_KEY, EPOCH_KEY, FACTS_KEY, CLOCK_KEY, FOLLOWED_KEY]);
 /** a value nested deeper than this is refused by name (round 8: a 100 000-deep array overflowed the write's stack — a 503) */
 const MAX_VALUE_DEPTH = 4;   // round 12: the product's deepest value is 2 (a config's tools: {allow: […], deny: […]} — round 13, corrected from 1); poolPin is 1; round 11's 32 let a value hold the file 1.8 s (indented)
 /** never a top-level key of the store: a request's own keys (a .392 hub stored a {batches} body as one) and the per-page memory of
@@ -1277,4 +1279,4 @@ function rekeyFolderFacts(facts, pairs) {
   return out || facts;
 }
 
-module.exports = { lifeStart, pastLife, KEYS, SET_KEYS, HOST_LABEL_RE, bareFolder, hasHostLabel, folderKeyOf, folderGroupOf, recentFolderOf, folderSetKey, legacyFolderKey, turnFoldKeys, rekeyFolderFacts, folderTurnsOf, moveFolderFacts, VALUE_KEYS, MEMBER_KEYS, FIELD_KEYS, REV_KEY, EPOCH_KEY, FACTS_KEY, CLOCK_KEY, MAX_VALUE_DEPTH, SERVER_KEYS, WIRE_KEYS, MAX_OPS_PER_BATCH, MAX_OPS_PER_REQUEST, FACT_MAX, MAX_VALUE_CHARS, ITEM_MAX, SLOT_MAX, MAX_GROUP_MEMBERS, MAX_WHOLE_MOVES, MAX_REQUEST_VALUE_CHARS, digestOf, tombSlotOf, MAX_BODY_BYTES, MAX_BATCH_BYTES, MAX_ACT_AGE_MS, PREV_MAX, SEND_TIMEOUT_MS, RETRY_MS, PROBES_MAX, NOT_TAKEN_WAIT_MS, IN_FLIGHT_MAX, kindOf, revOf, epochOf, utf8Length, viewOf, personKeys, opProblem, parseBatch, diffOps, applyOps, changedKeys, slotOf, keySlotOf, factOut, factIn, factStore, parseRequest, judgeOp, judgeRequest, decideBy, moveFacts, keySetSlotOf, factAt, slotLanes, lanes, laneOf, createSync };
+module.exports = { lifeStart, pastLife, KEYS, SET_KEYS, HOST_LABEL_RE, bareFolder, hasHostLabel, folderKeyOf, folderGroupOf, recentFolderOf, folderSetKey, legacyFolderKey, turnFoldKeys, rekeyFolderFacts, folderTurnsOf, moveFolderFacts, VALUE_KEYS, MEMBER_KEYS, FIELD_KEYS, REV_KEY, EPOCH_KEY, FACTS_KEY, CLOCK_KEY, FOLLOWED_KEY, MAX_VALUE_DEPTH, SERVER_KEYS, WIRE_KEYS, MAX_OPS_PER_BATCH, MAX_OPS_PER_REQUEST, FACT_MAX, MAX_VALUE_CHARS, ITEM_MAX, SLOT_MAX, MAX_GROUP_MEMBERS, MAX_WHOLE_MOVES, MAX_REQUEST_VALUE_CHARS, digestOf, tombSlotOf, MAX_BODY_BYTES, MAX_BATCH_BYTES, MAX_ACT_AGE_MS, PREV_MAX, SEND_TIMEOUT_MS, RETRY_MS, PROBES_MAX, NOT_TAKEN_WAIT_MS, IN_FLIGHT_MAX, kindOf, revOf, epochOf, utf8Length, viewOf, personKeys, opProblem, parseBatch, diffOps, applyOps, changedKeys, slotOf, keySlotOf, factOut, factIn, factStore, parseRequest, judgeOp, judgeRequest, decideBy, moveFacts, keySetSlotOf, factAt, slotLanes, lanes, laneOf, createSync };

@@ -3,25 +3,18 @@
 // ① the rule (src/stated-picks.js savedInto) and its two tables, every key of the conversation list a row; ② the hub's own road: a resume whose first
 // line names another id, through the real page, create, parser, id-change hook, conversation-ops and the real store on disk, and back by both roads of a
 // resume; ③ who gets less or nothing: a copy whose original still runs, a fork that was asked for, another window's conversation; ④ a list that takes
-// nothing then, and what may happen before it does; ⑤ the next conversation of a terminal and its pin, and the account of the one it left. RED beside each: the same scene over a copy of the product without that one step.
+// nothing then, and what may happen before it does; ⑤ the next conversation of a terminal and its pin, and the account of the one it left; ⑥ the hub that ends before that list could be read (row B-f2a0; what a restart makes of that: scripts/test-saved-follows-restart.mjs). RED beside each: the same scene over a copy of the product without that one step.
 // The rig is the stated picks' own (scripts/stated-picks-world.mjs): everything in this process, nothing spawned.
 // Run: node scripts/test-saved-follows.mjs
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
 import { REPO, J, tick } from './layout-dup-world.mjs';
 import { quiet, until } from './live-run-world.mjs';
-import { require, say, cry, read, M, CWD, SP, OPS_REL, INST, PICK, NAME, OPS, same, CID, store, world, startOf, flag, BR, ruleWith } from './stated-picks-world.mjs';
+import { require, say, cry, read, M, CWD, SP, OPS_REL, INST, PICK, NAME, OPS, same, CID, PREL, landing, store, world, startOf, flag, BR, ruleWith } from './stated-picks-world.mjs';
+import { UO, CF, RC, TGW_REL, TGW, TOOLS, FULL, HOW, RUN, WAY, A, B, C, key, listOf, opsWith, FILE, CHANGES, empty, folder, aside, back, life, storeBy, LAST, slow } from './changed-ids-world.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-const { ok, report } = checker({ log: say, err: cry });
-const UO = require(path.join(REPO, 'src/user-state-ops.js')), CF = require(path.join(REPO, 'src/copied-from.js')), RC = require(path.join(REPO, 'src/resume-continuity.js')), SS = require(path.join(REPO, 'src/session-schema.js'));
-const TGW_REL = 'src/server/task-groups-wiring.js', TGW = require(path.join(REPO, TGW_REL));
-const TOOLS = { deny: ['WebFetch'] }, FULL = { ...PICK, account: 'sub-a1', tools: TOOLS, autoResume: false, groupManager: true };
-const { groupManager: _power, ...HOW } = FULL;   // how it runs: all of them but the power
-const { account: _acct, ...RUN } = FULL, { groupManager: _power2, ...WAY } = RUN;   // …as the hub's scenes have them: no account to look for on this computer
-const A = CID(), B = CID(), C = CID(), key = (id) => `claude:${id}`;
-const listOf = (over = {}) => ({ stateVersion: 2, starredSessions: [key(C), key(A)], archivedSessions: [], archivedFolders: [], customNames: { [key(A)]: NAME }, sessionModes: { [key(A)]: 'chat' }, sessionConfigs: { [key(A)]: { ...FULL }, [key(C)]: { model: 'haiku' } }, sessionGroups: { one: [key(C), key(A)], two: [key(C)] }, groupFolders: {}, ...over });
-
+const { ok, report } = checker({ log: say, err: cry }), SS = require(path.join(REPO, 'src/session-schema.js'));
 say('— ① THE RULE: every key of the conversation list says what becomes of it');
 {
   ok(same(Object.keys(SP.SAVED_GOES).sort(), [...UO.KEYS].sort()) && Object.values(SP.SAVED_GOES).every((x) => ['copied', 'moved', 'stays'].includes(x)), 'every key the conversation list holds is a row of the table (a new key says there what becomes of it at a change of the id)', { table: Object.keys(SP.SAVED_GOES), list: UO.KEYS });
@@ -47,7 +40,7 @@ say('— ① THE RULE: every key of the conversation list says what becomes of i
     [HAND, null, HAND], [{ ...HAND, effort: 'low' }, { permission: 'auto' }, { permission: 'auto', effort: 'low' }], [{ ...HAND, effort: 'low' }, { permission: 'plan' }, { permission: 'plan', effort: 'low' }], [{ ...HAND, effort: 'low' }, AUTO, { ...AUTO, effort: 'low' }],
     [{ permission: 'default', permissionByHand: 'plan' }, null, { permission: 'default' }], [{ permission: 'default' }, { permissionByHand: 'default' }, { permission: 'default' }], [HAND, { permissionByHand: 'auto', model: 'opus' }, { model: 'opus', ...HAND }], [{ permissionByHand: 'plan' }, null, null]];
   const paired = (rule, o = {}) => PAIRS.filter(([was, has, want]) => { const r = rule.savedInto({ sessionConfigs: { [key(A)]: was, ...(has ? { [key(B)]: has } : {}) } }, key(A), key(B), o); return !same(r ? r.state.sessionConfigs[key(B)] : null, want); }).map(([was, has]) => `${J(was)} onto ${J(has)}`);
-  const EACH = ruleWith(' || Object.hasOwn(SAVED_BESIDE, k)) continue;', ') continue;', 'the mark goes by itself'), ALONE = ruleWith("const SAVED_BESIDE = Object.freeze({ permissionByHand: 'permission', accountRan: 'account' });", 'const SAVED_BESIDE = Object.freeze({});', 'the table does not name the mark');
+  const EACH = ruleWith(' || Object.hasOwn(SAVED_BESIDE, k) || chosen(key, k)) continue;', ') continue;', 'the mark goes by itself'), ALONE = ruleWith("const SAVED_BESIDE = Object.freeze({ permissionByHand: 'permission', accountRan: 'account' });", 'const SAVED_BESIDE = Object.freeze({});', 'the table does not name the mark');
   ok(same(paired(SP), []) && same(paired(SP, { settingsOnly: true }), []), 'a mode picked by hand goes with its mark, beside a living original too; where the new id has a mode of its own, neither goes and its own mark stays; a mark that does not name the mode beside it is not carried, nor one that stands alone, and one that stood alone with the new id says nothing of the mode that comes', [paired(SP), paired(SP, { settingsOnly: true })]);
   ok(paired(EACH).some((x) => x.endsWith('onto {"permission":"auto"}')) && paired(ALONE).length >= paired(EACH).length && same(SP.savedInto({ sessionConfigs: { [key(A)]: HAND } }, key(A), key(B)).n.settings, 1), 'RED twice, carried like any other setting: the mark of the old one\'s mode arrives beside another mode (and it is counted as no setting of its own)', { each: paired(EACH), alone: paired(ALONE) });
   const other = ['sub-b2', 'subscription', null].map((pays) => SP.savedInto(listOf(), key(A), key(B), { pays })), OWN = listOf({ sessionConfigs: { [key(A)]: { account: 'subscription' } } });
@@ -58,6 +51,10 @@ say('— ① THE RULE: every key of the conversation list says what becomes of i
   const bare = { ...listOf({ starredSessions: [A], customNames: { [A]: NAME }, sessionConfigs: { [A]: { groupManager: true } }, sessionGroups: {} }) }, b = SP.savedInto(bare, key(A), key(B)).state;
   ok(same(b.starredSessions, [key(B)]) && b.customNames[key(B)] === NAME && same(b.sessionConfigs, { [key(B)]: { groupManager: true } }), 'an old list, keyed by the bare id: read the same way, and settings left with nothing are taken away', b);
   ok([SP.savedInto(listOf(), key(C), key(C)), SP.savedInto(listOf(), key(B), key(CID())), SP.savedInto(null, key(A), key(B)), SP.savedInto(listOf(), 'claude:', key(B)), SP.savedInto(listOf(), key(A), '')].every((x) => x === null), 'nothing to carry, or no id to carry it to: no write', null);
+  const late = SP.savedInto(listOf(), key(A), key(B), { pays: 'sub-a1', emptied: (k, f) => k === 'customNames' || f === 'permission' }), { permission: _p0, ...LESS } = FULL;
+  ok(same(late.state.sessionConfigs[key(B)], LESS) && !('customNames' in late.state) && late.config.permission === undefined && late.state.sessionModes[key(B)] === 'chat', 'followed late: a setting and a name that somebody took away from the new one after the change stay away, and the rest is carried', late);
+  const offs = (rule) => { const r = rule.savedInto(listOf({ sessionGroups: { one: [key(C), key(A)], two: [key(A)] } }), key(A), key(B), { emptied: (k, f, g) => k === 'starredSessions' || g === 'one' }); return [r.state.starredSessions, r.state.sessionGroups, r.n.star, r.n.groups]; }, off1 = offs(SP), off2 = offs(ruleWith('const inList = (list, moves, off) =>', 'const inList = (list, moves, _off, off = false) =>', 'a star is not asked'));
+  ok(same(off1, [[key(C)], { one: [key(C)], two: [key(B)] }, 0, 1]) && same(off2.slice(0, 2), [[key(C), key(B)], { one: [key(C), key(B)], two: [key(B)] }]), '…a star too, and its place in one group of the sidebar: they are this conversation\'s, so the earlier id has them no longer either; its place in another group goes (RED, not asked: both are back)', { off1, off2 });
   const note = { id: A, permission: 'plan', effort: 'low', account: 'sub-a1' }, blank = { id: '', permission: '', effort: '', account: '' };
   ok(same(RC.savedMoved(note, A, B, HOW), { ...note, id: B }) && same(RC.savedMoved({ ...blank, id: B, effort: 'max' }, A, B, { permission: 'plan' }), { ...blank, id: B, effort: 'max', permission: 'plan' }) && RC.savedMoved(null, A, B, HOW) === null, 'what a restart compares with goes on too: the run\'s note is the new id\'s, and what the hub carried is no pick since the run began; not known stays not known', null);
   ok(same(RC.savedMoved(note, A, B, { permission: 'plan' }), { ...note, id: B, account: '' }), '…who pays is noted as what was carried of it: none carried, none noted, and the run goes on on its own', RC.savedMoved(note, A, B, {}));
@@ -117,11 +114,11 @@ say('— ② A RESUME WHOSE CONVERSATION ANOTHER PROGRAM HOLDS: its first line n
   const early = async (ops = null, press = null) => { const w = hub(ops ? { ops } : {}); let disk = null; const r = await resume(w, B, { before: () => { disk = slowly(w); } });
     if (press) { r.s._permissionMode = press; await quiet(async () => { w.ops.handPick(r.s, { permission: press }); await tick(5); }); } const note = r.s._savedAtStart.id;
     const g = await restart(w, r, B, { heard: false }); await disk.lands(); const first = r.s._savedAtStart.id; await disk.all(disk.lands); const n = r.s._savedAtStart; return { note, first, none: g.none, permission: g.permission, effort: g.effort, then: n.id, noted: [n.permission, n.effort] }; };
-  const e1 = await early(), e2 = await early(M.load(OPS_REL, anchored(read(OPS_REL), 'over: on ? on.over : null }); askLanded();', 'over: on ? on.over : null }); moveNote(s);', 'the note goes before the list is on disk'), 'note-first'));
+  const e1 = await early(), e2 = await early(M.load(OPS_REL, anchored(read(OPS_REL), 'overAt: on ? on.overAt : {} }); notesGo.set(s, to); askLanded();', 'overAt: on ? on.overAt : {} }); notesGo.set(s, to); moveNote(s);', 'the note goes before the list is on disk'), 'note-first'));
   ok(e1.note === A && e1.then === B && e1.permission === PICK.permission && e1.effort === PICK.effort, 'a restart pressed before the list is on disk goes on as the run ran; the run\'s note is the new id\'s once it is', e1);
   ok(e2.note === B && !(e2.permission === PICK.permission && e2.effort === PICK.effort), 'RED, the note goes at once: that restart reads what no page has heard yet as taken away', e2);
   // …and a mode pressed in between is laid over the move: the landing that has both on disk notes both
-  const m1 = await early(null, 'acceptEdits'), m2 = await early(M.load(OPS_REL, anchored(read(OPS_REL), 'if (m && m.to === ownIdOf(s)) { toMove.set(s, { ...m, over: { ...m.over, ...said } }); return; }', 'if (m && m.to === ownIdOf(s)) moveNote(s);', 'a press takes the note along at once'), 'press-moves'), 'acceptEdits');
+  const m1 = await early(null, 'acceptEdits'), m2 = await early(M.load(OPS_REL, anchored(read(OPS_REL), 'if (m && m.to === ownIdOf(s)) { toMove.set(s, { ...m, over: { ...m.over, ...said }, overAt: { ...m.overAt, ...when } }); return; }', 'if (m && m.to === ownIdOf(s)) moveNote(s);', 'a press takes the note along at once'), 'press-moves'), 'acceptEdits');
   ok(m1.note === A && m1.first === A && m1.then === B && same(m1.noted, ['acceptEdits', PICK.effort]) && m1.permission === 'acceptEdits' && m1.effort === PICK.effort, 'a mode pressed while what was saved is on its way to the disk: a restart right after it goes on as the run ran, its effort too; the note goes with the landing that has both, and names both', m1);
   ok(m2.note === B && m2.effort !== PICK.effort, 'RED, the press takes the note along at once: that restart reads the effort as taken away', m2);
   // WHO PAYS: a page saves the account picked at a Resume once the start is confirmed, under the id it knew. By then the id has changed
@@ -155,7 +152,7 @@ say('— ③ WHO GETS LESS, OR NOTHING');
 
 say('— ④ A LIST THAT TAKES NOTHING NOW');
 {
-  const LIFT = 'function settlePicks() { if (carries.length) carriesNow(); return landPicks(); }', AFTER = 'function settlePicks() { const n = landPicks(); if (carries.length) carriesNow(); return n; }';
+  const LIFT = 'function settlePicks() { if (carries.length) carriesNow(); const n = landPicks(); notesFollow(); return n; }', AFTER = 'function settlePicks() { const n = landPicks(); if (carries.length) carriesNow(); return n; }';
   /** the list is held as the new id comes; `then` = what happens before the hold lifts */
   const held = async (o = {}, meanwhile = null) => { const w = hub(o), r = await resume(w, B, { before: () => { w.held = true; } }), then = { at: w.at(B), line: w.lines[0] || '' }; if (meanwhile) await quiet(async () => meanwhile(w, r));
     w.held = false; await quiet(async () => w.ops.settlePicks()); await quiet(async () => { w.ops.settlePicks(); await tick(5); }); return { then, at: w.at(B), name: w.nameOf(key(B)), note: r.s && r.s._savedAtStart }; };
@@ -169,9 +166,9 @@ say('— ④ A LIST THAT TAKES NOTHING NOW');
   ok(same(gr.at, {}), 'RED, who else has it asked once more at the lift: nothing is carried, and nothing says so', gr.at);
   // a change by hand made meanwhile is the newer word: one taken away too
   const off = (w, r) => { w.ops.handPick(r.s, { permission: '' }); };
-  const t = await held({}, off), tr = await held({ ops: M.load(OPS_REL, anchored(read(OPS_REL), LIFT, AFTER, 'carried behind what the new id owes'), 'carried-last') }, off), { permission: _p, ...REST } = RUN;
+  const t = await held({}, off), tr = await held({ ops: M.load(OPS_REL, anchored(read(OPS_REL), LIFT, AFTER, 'carried behind what the new id owes'), 'carried-last'), rule: ruleWith('chosen = (key, field) => !!emptied && !!emptied(key, field),', 'chosen = () => false,', 'nobody asks what was emptied') }, off), { permission: _p, ...REST } = RUN;
   ok(same(t.at, REST), 'a mode taken away by hand while the list is held stays taken away, and the rest goes', t.at);
-  ok(tr.at.permission === PICK.permission, 'RED, carried behind it: what was taken away comes back', tr.at);
+  ok(tr.at.permission === PICK.permission, 'RED, carried behind it, and nobody asks what was emptied since: what was taken away comes back', tr.at);
   // what the one before it still owes lands first: a mode pressed in its last run while the list took nothing
   const owed = async (ops = null) => { const w = hub(ops ? { ops } : {}), s = w.live('first', 'claude', { claudeSessionId: A, backendSessionId: A, _savedAtStart: { id: A, permission: PICK.permission, effort: PICK.effort, account: '' } }); w.held = true;
     await quiet(async () => { w.ops.handPick(s, { permission: 'acceptEdits' }); (ops || OPS).noteRun(w.active, 'first', s); }); w.active.delete('first'); await resume(w, B); w.held = false; await quiet(async () => { w.ops.settlePicks(); await tick(5); }); return { old: w.at(A).permission, next: w.at(B).permission }; };
@@ -190,16 +187,32 @@ say('— ④ A LIST THAT TAKES NOTHING NOW');
   ok(same(e1, { old: STRICT, next: STRICT, note: PICK.permission }) && same(e4, e1), 'a stricter mode pressed in this window before its id changed, while the list was held or as one write of it failed: it stands with both, never the wider one from before that press', { e1, e4 });
   ok(same(e2, { old: STRICT, next: LOOSE, note: EDITS.permission }) && same(e3, { old: STRICT, next: STRICT, last: STRICT, note: PICK.permission }), '…pressed once more after the change: that one is the new one\'s alone; gone on to a third id: all three have it', { e2, e3 });
   ok(same(e5, { old: ['', ''], next: ['', ''], note: '' }), '…and a mode taken away before the change is taken away from both', e5);
-  ok(eRed[0].next[0] === WIDE && eRed[0].old[0] === WIDE && eRed[0].note === PICK.permission && eRed[1].last[0] === WIDE, 'RED, held against the date of the change alone: the press is dropped as the older word, the wide mode is what is saved, and the window\'s note says that the press was', eRed);
+  ok(eRed.every((x) => x.old[0] === WIDE), 'RED, the press is taken for the new id\'s alone: the earlier one, for which it was made, keeps the wider mode from before it', eRed);
+  // the earlier id opened again while the list is held is another conversation: what is pressed there stays there, whether that run is still open at the lift or has ended
+  const reopened = async (ended, ops = null) => { const w = hub(ops ? { ops } : {}), r = await resume(w, B, { before: () => { w.held = true; } }); await tick(3); const s = w.live('anew', 'claude', { claudeSessionId: A, backendSessionId: A, createdAt: Date.now(), _savedAtStart: { id: A, permission: PICK.permission, effort: PICK.effort, account: '' } });
+    await quiet(async () => { w.ops.handPick(s, { permission: 'acceptEdits' }); if (ended) { (ops || OPS).noteRun(w.active, 'anew', s); w.active.delete('anew'); } }); const waits = !!r.s && w.at(A).permission === PICK.permission; w.held = false; await quiet(async () => { w.ops.settlePicks(); await tick(5); }); return { waits, old: w.at(A).permission, next: w.at(B).permission }; };
+  const a1 = [await reopened(false), await reopened(true)], ANYRUN = M.load(OPS_REL, anchored(read(OPS_REL), 'if (!its && s.createdAt > to.at) return;', '', 'whatever stands owed under the old id lands before the carry'), 'any-run-lands'), a2 = [await reopened(false, ANYRUN), await reopened(true, ANYRUN)], a3 = await reopened(true, M.load(OPS_REL, anchored(read(OPS_REL), 'createdAt: session.createdAt || null, claudeSessionId', 'claudeSessionId', 'its note does not say when it began'), 'note-undated'));
+  ok(a1.every((x) => same(x, { waits: true, old: 'acceptEdits', next: PICK.permission })), 'the earlier id is opened again before the lift, and a mode is pressed there: it is saved with that conversation, and the new id has the mode from before (the run still open, and ended)', a1);
+  ok(a2.every((x) => x.waits && x.old === 'acceptEdits' && x.next === 'acceptEdits'), 'RED, everything owed under the earlier id lands before the carry: the new id gets a mode that was pressed in another conversation', a2);
+  ok(a3.waits && a3.next === 'acceptEdits', 'RED, the note of its end does not say when it began: the same', a3);
+  // a run of the earlier id from before the change is known by when it began, whatever this hub had of it at the change: its window came back under another id (row B-89ee), its end was asked for by an id a page still held, or it
+  // was found dead only after the change (lane lg-providers' reading): what was pressed in it is the conversation's that went on
+  const known = async (how, ops = null) => { const O = ops || OPS, w = hub(ops ? { ops } : {}), back = how === 'back', OLD = { claudeSessionId: A, backendSessionId: A, createdAt: Date.now() - 1000, _savedAtStart: { id: A, permission: PICK.permission, effort: PICK.effort, account: '' } }, s = w.live('first', 'claude', { ...OLD, _webuiId: 'first' }); let note = null; w.held = true;
+    await quiet(async () => { w.ops.handPick(s, { permission: 'acceptEdits' }); if (back) note = O.noteOwed(w.active, 'first', s); if (how !== 'asked') w.active.delete('first'); }); const copy = w.live('copy', 'claude', { claudeSessionId: B, backendSessionId: B }); await quiet(async () => CF.idAdopted(copy, A, B, 'copy'));
+    await quiet(async () => { if (back) O.giveBack(w.active, note, w.live('back', 'claude', { ...OLD, _webuiId: 'back', _picks: note && note._picks })); else if (how === 'dead') O.noteOwed(w.active, 'first', s); else { O.noteRun(w.active, 'held-by-a-page', s); w.active.delete('first'); } });
+    const waits = same(w.at(B), {}) && w.at(A).permission === PICK.permission; w.held = false; await quiet(async () => { w.ops.settlePicks(); await tick(5); }); return { waits, old: w.at(A).permission, next: w.at(B).permission }; };
+  const WAYS = ['back', 'asked', 'dead'], b1 = [], b2 = [], NONE = M.load(OPS_REL, anchored(read(OPS_REL), 'if (!its && s.createdAt > to.at) return;', 'if (to) return;', 'nothing lands before a carry that waited'), 'none-lands'); for (const x of WAYS) { b1.push(await known(x)); b2.push(await known(x, NONE)); }
+  ok(b1.every((x) => same(x, { waits: true, old: 'acceptEdits', next: 'acceptEdits' })), 'a mode pressed in the earlier id before the change goes along, though its window came back under another id before the lift, its end was asked for by an id a page still held, or it was found dead only after the change', b1);
+  ok(b2.every((x) => same(x, { waits: true, old: 'acceptEdits', next: PICK.permission })), 'RED, a run from before the change is not asked what it owes: the new id has the mode from before that press', b2);
   // …and what a page pressed for the new one while the list was held is the newer act: the carry is dated by the change
   const pressed = async (undated = false) => { const w = hub(), real = w.R.carrySaved; if (undated) w.R.carrySaved = (a, b, how) => real(a, b, { ...how, at: undefined }); const r = await resume(w, B, { before: () => { w.held = true; } });
     await tick(30); const at = Date.now(); await tick(30); w.held = false; await quiet(async () => { w.ops.settlePicks(); await tick(5); });
     const said = {}, door = w.R.stack.find((x) => x.route && x.route.path === '/api/user-state/batches' && x.route.methods.patch), res = { status(c) { said.code = c; return res; }, json(x) { Object.assign(said, x); return res; } };
-    await quiet(async () => { door.route.stack[0].handle({ body: { batches: [{ batch: 'pageone:1', age: Date.now() - at, ops: [{ key: 'sessionConfigs', item: r.key, field: 'permission', value: 'acceptEdits' }] }] }, query: {}, params: {}, headers: {} }, res, () => { }); await tick(5); });
-    return { permission: w.at(B).permission, effort: w.at(B).effort, applied: (said.applied || []).length, error: said.error || null }; };
+    await quiet(async () => { door.route.stack[0].handle({ body: { batches: [{ batch: 'pageone:1', age: Date.now() - at, ops: [{ key: 'sessionConfigs', item: r.key, field: 'permission', value: 'acceptEdits' }, { key: 'customNames', item: r.key, value: 'Its own' }] }] }, query: {}, params: {}, headers: {} }, res, () => { }); await tick(5); });
+    return { permission: w.at(B).permission, effort: w.at(B).effort, name: w.nameOf(r.key), applied: (said.applied || []).length, error: said.error || null }; };
   const p1 = await pressed(), p2 = await pressed(true);
-  ok(same(p1, { permission: 'acceptEdits', effort: PICK.effort, applied: 1, error: null }), 'a mode a page pressed for the new one while the list was held stands, and the rest is carried', p1);
-  ok(p2.permission === PICK.permission && p2.applied === 0, 'RED, the carry dated by the lift: that press is older than it, and is lost', p2);
+  ok(same(p1, { permission: 'acceptEdits', effort: PICK.effort, name: 'Its own', applied: 1, error: null }), 'a mode and a name that a page gave the new one while the list was held stand, and the rest is carried', p1);
+  ok(p2.name === NAME && p2.permission === 'acceptEdits', 'RED, the carry dated by the lift: that name is older than it, and is lost (a setting keeps the act it was saved by, so the mode stands)', p2);
   // it goes on once more before the first carry is through: held, or on its way to the disk
   const LAST = CID(), chain = async (hold, ops = null) => { const w = hub(ops ? { ops } : {}), s = w.live('w1', 'claude', { claudeSessionId: A, backendSessionId: A, _savedAtStart: { id: A, permission: PICK.permission, effort: PICK.effort, account: '' } }), disk = slowly(w); w.held = hold;
     await quiet(async () => { for (const id of [B, LAST]) { const was = s.claudeSessionId; s.claudeSessionId = s.backendSessionId = id; CF.idAdopted(s, was, id, 'copy'); } }); const waits = w.at(LAST);
@@ -235,6 +248,12 @@ say('— ④ A LIST THAT TAKES NOTHING NOW');
   const said = [], full = hub(), ids = Array.from({ length: 502 }, () => CID()), many = full.live('many', 'claude', { claudeSessionId: ids[501], backendSessionId: ids[501] }); full.held = true;
   await quiet(async () => { console.warn = (l) => { said.push(String(l)); }; for (let i = 0; i < 501; i++) full.ops.savedGoesOn(many, ids[i], ids[i + 1]); });
   ok(same(said, [`[picks] claude:${ids[1]}: what was saved with it under its earlier id ${ids[0]} is not carried — too_many_waiting`]), 'more changes wait than the hub keeps (500): the oldest is let go with one journal line, its two ids and a code', said);
+  said.length = 0; await quiet(async () => { console.warn = (l) => { said.push(String(l)); }; for (let i = 0; i < 501; i++) full.ops.savedGoesOn(many, ids[i], ids[i + 1], { n: i + 1 }); });
+  ok(said.length === 501 && said[500] === `[picks] claude:${ids[1]}: what was saved with it under its earlier id ${ids[0]} is left to the list of the changed ids — too_many_waiting`, '…and one that stands in the list of the changed ids is not lost by that (the next change or start follows it there), and the line says so (row B-f2a0)', said.slice(-1));
+  // the earlier id opened again in a terminal while the list is held, and left there by a /clear: the name that terminal was given stays that conversation's
+  const inTerm = async (ops = null) => { const w = hub({ ...(ops ? { ops } : {}), list: listOf({ customNames: {}, sessionConfigs: { [key(A)]: { ...RUN } } }) }), r = await resume(w, B, { before: () => { w.held = true; } }); await tick(3); const t = w.live('term', 'claude', { mode: 'terminal', claudeSessionId: A, backendSessionId: A, name: 'The pier', _nameExplicit: true, createdAt: Date.now() }), took = await quiet(async () => w.ops.savePicksLeft('term', t, A)); t.claudeSessionId = t.backendSessionId = C; w.held = false; await quiet(async () => { w.ops.settlePicks(); await tick(5); }); return { none: r.none, took, old: w.nameOf(key(A)), next: w.nameOf(key(B)) }; };
+  const it1 = await inTerm(), it2 = await inTerm(M.load(OPS_REL, anchored(read(OPS_REL), "whose: 'own', createdAt: s.createdAt || null, mode: s.mode,", "whose: 'own', mode: s.mode,", 'its note does not say when that run began'), 'left-undated'));
+  ok(it1.took === false && it1.old === 'The pier' && it1.next !== 'The pier' && it2.next === 'The pier', 'the earlier id, opened again in a terminal while the list is held and left by a /clear: what that terminal ran by is saved with the earlier id alone (RED, its note does not say when that run began: the new id gets its name)', { it1, it2 });
   const dir = scratchDir('saved-unread'); fs.mkdirSync(path.join(dir, 'user-state.json'));   // a list that is there and cannot be read
   const answer = await quiet(async () => { try { return store(dir).carrySaved(key(A), key(B), {}); } catch (e) { return `threw ${e && (e.code || e.message)}`; } });
   ok(answer === null, 'the store\'s own answer for a list it could not read is «ask again»', answer);
@@ -247,7 +266,6 @@ say('— ⑤ THE NEXT CONVERSATION OF A TERMINAL (its program went on with one t
   const next = async (o = {}, ops = null, { list, held = false } = {}) => { const w = hub({ ...(ops ? { ops } : {}), ...(list ? { list } : {}) }); const s = w.live('term', 'claude', { mode: 'terminal', claudeSessionId: B, backendSessionId: B, _begunId: B, _nextWaits: true, _letGoThreads: [C, A], _savedAtStart: { ...BLANK, takes: A }, ...o });
     const before = w.at(B); w.held = held; await quiet(async () => { w.ops.firstPrompt('term', s); await tick(5); }); const during = w.at(B); if (held) { w.held = false; await quiet(async () => { w.ops.settlePicks(); await tick(5); }); }
     return { before, during, at: w.at(B), name: w.nameOf(key(B)), old: w.at(A), note: s._savedAtStart, owes: { ...s._picks } }; };
-  const opsWith = (from, to, why, tag) => M.load(OPS_REL, anchored(read(OPS_REL), from, to, why), tag);
   const n = await next(), nr = await next({}, opsWith('if (from) takesSaved(id, s, from);', '', 'a terminal carries nothing', 'term-nothing'));
   ok(same(n.before, {}) && same(n.at, WAY) && n.name === null && same(n.old, RUN), 'at its first prompt it has how the one before it was saved to run (the last one somebody spoke to), and nothing else of it: no name, no power', n);
   ok(n.note.id === B && n.note.permission === PICK.permission && !('takes' in n.note), '…and a restart of that terminal finds nothing picked since; whose settings it was to have is said once', n.note);
@@ -346,9 +364,98 @@ say('— ⑤ THE NEXT CONVERSATION OF A TERMINAL (its program went on with one t
   const PIN = { memberId: 'sub-m', at: 5 }, P2 = { memberId: 'sub-n', at: 9 }, pinned = of({ ...RUN, poolPin: PIN }), free = await next({}, null, { list: pinned }), other = await next({ _poolPin: P2 }, null, { list: pinned }), fr = await next({}, opsWith("...(next ? { without: ['poolPin'] } : {})", '', 'the pin of the one before', 'old-pin'), { list: pinned });
   ok(free.at.poolPin === undefined && other.at.poolPin && other.at.poolPin.memberId === 'sub-n' && fr.at.poolPin && fr.at.poolPin.memberId === 'sub-m', 'a pool account pinned by hand: the window\'s own pin, none where it was let go since (RED: the old one comes back)', { free: free.at, other: other.at, red: fr.at });
 }
+say('— ⑥ THE HUB ENDS BEFORE THE LIST COULD BE READ (row B-f2a0): it follows at the next start');
+{
+  /** the list cannot be read, the id changes (`way`: from one to the next), the hub ends; the next one can read it */
+  const ends = async ({ way = [A, B], run = {}, one = {}, two = {} } = {}) => { const dir = folder(); aside(FILE(dir)); const w = await life(dir, one), s = w.runs(way[0], run), held = !w.can(); for (const to of way.slice(1)) await w.goes(s, to); back(FILE(dir));
+    const n = await life(dir, two), d = n.onDisk(), last = way[way.length - 1]; return { held, said: /not moved:.*what was saved with it \(held unread/.test(w.lines[0] || ''), at: n.at(last), old: n.at(way[0]), name: n.nameOf(key(last)), stars: n.state().starredSessions, group: n.state().sessionGroups.one, written: same(d.sessionConfigs[key(last)], n.at(last)), number: d[UO.FOLLOWED_KEY] === n.last() }; };
+  const e1 = await ends(), e1r = await ends({ two: { from: storeBy('const f = _savedIds ? followSaved(', 'const f = null ? followSaved(', 'the read follows nothing', 'read-follows-nothing') } });
+  ok(e1.held && e1.said && same(e1.at, FULL) && same(e1.old, HOW) && e1.name === NAME && same(e1.stars, [key(C), key(B)]) && same(e1.group, [key(C), key(B)]), 'held at the change, and the hub ends: at the next start the new id has how it runs, its account, its name, its star, its group and its power, before anybody reads the list', e1);
+  ok(e1.written && e1.number, '…on disk with the number of that change, in one write', e1);
+  ok(same(e1r.at, {}) && e1r.name === null, 'RED, the read of the file follows nothing: it is lost with that hub', e1r);
+  const p1 = await ends({ run: { _accountId: 'pool-p1' } }), p2 = await ends({ one: { follow: M.load(TGW_REL, anchored(read(TGW_REL), ', pays: paidNow() })', ' })', 'the change does not say who paid'), 'who-pays-unsaid') } });
+  ok(same(p1.at, RUN) && same(p2.at, RUN), 'who pays goes along only where that run was started on it: the change says so in the list (another account: it stays; RED, the list does not say it: the account the run paid by is left behind too)', { p1: p1.at, p2: p2.at });
+  const c1 = await ends({ way: [A, B, LAST] });
+  ok(same(c1.at, FULL) && same(c1.old, HOW) && same(c1.stars, [key(C), key(LAST)]) && c1.number, 'two changes in that hub\'s life: in their order, the last id has all of it', c1);
+
+  // the lift in the same life: what the run before still owed goes in first, so the changes of this life are the hook's own
+  const lifts = async (o = {}) => { const dir = folder(); aside(FILE(dir)); const w = await life(dir, o), s = w.runs(A, {}, 'first'); await quiet(async () => { w.ops.handPick(s, { permission: 'acceptEdits' }); OPS.noteRun(w.active, 'first', s); }); w.active.delete('first');
+    await w.goes(w.runs(A), B); const held = !w.can(); back(FILE(dir)); await w.reads(); return { held, old: w.at(A).permission, next: w.at(B).permission, effort: w.at(B).effort, number: w.onDisk()[UO.FOLLOWED_KEY] === w.last() }; };
+  const l1 = await lifts(), l2 = await lifts({ from: storeBy('{ upTo: Math.max(idChanges.born(), _savedHad) }) : null;', '{ upTo: Infinity }) : null;', 'the read follows this life\'s changes too', 'read-follows-all') });
+  ok(same(l1, { held: true, old: 'acceptEdits', next: 'acceptEdits', effort: PICK.effort, number: true }), 'it reads again in the same life: a mode the run before still owed lands first and goes along, then the number', l1);
+  ok(l2.held && l2.old === 'acceptEdits' && l2.next === PICK.permission, 'RED, the read follows a change of this life itself: the mode from before that press goes along', l2);
+
+  // followed once: what the earlier id, opened again, is given afterwards stays its own
+  const once = async (o = {}, list = listOf()) => { const dir = folder(list), w = await life(dir, o); await w.goes(w.runs(A), B); const told = w.pages.length, number = w.onDisk()[UO.FOLLOWED_KEY] === w.last(); await w.star(A); await w.press([{ key: 'sessionConfigs', item: key(A), field: 'groupManager', value: true }]); const n = await life(dir); return { told, number, stars: n.state().starredSessions, power: [A, B].map((id) => n.at(id).groupManager === true) }; };
+  const BARE = listOf({ starredSessions: [key(C)], customNames: {}, sessionModes: {}, sessionConfigs: {}, sessionGroups: { two: [key(C)] } });
+  const o1 = await once(), o1r = await once({ from: storeBy('{ ...actAt(whenOf(its ? own.at : c.at, c.n)), followed: at.followed, writers: f.writers }', '{ ...actAt(whenOf(its ? own.at : c.at, c.n)), writers: f.writers }', 'the move is written without its number', 'move-unnumbered') }), o2 = await once({}, BARE), o2r = await once({ from: storeBy('if (alone) try { writeUserStateFile(last,', 'if (null) try { writeUserStateFile(last,', 'the number alone is not written', 'number-unwritten') }, BARE);
+  ok(o1.number && o1.told > 0 && same(o1.stars, [key(C), key(B), key(A)]) && same(o1.power, [true, true]), 'the number is in the write that moves: the earlier id, opened again, starred and given the «group manager» power, keeps both at the next start', o1);
+  ok(!o1r.number && same(o1r.stars, [key(C), key(B)]) && same(o1r.power, [false, true]), 'RED, the move without its number: the next start takes the star and the power to the new id', o1r);
+  ok(o2.number && o2.told === 0 && same(o2.stars, [key(C), key(A)]) && same(o2.power, [true, false]), 'nothing was saved with it: the number is written all the same, and no page is told', o2);
+  ok(!o2r.number && same(o2r.stars, [key(C), key(B)]) && same(o2r.power, [false, true]), 'RED, it stays in memory: the same star and the same power are taken', o2r);
+  // …also where that write is refused: no list there yet, and the disk makes none (its new file's name is taken by a folder here)
+  const refused = async (o = {}) => { const dir = empty(), no = `${FILE(dir)}.${process.pid}.tmp`, w = await life(dir, o); fs.mkdirSync(no); await w.goes(w.runs(A), B); const none = !fs.existsSync(FILE(dir)), line = /not moved:.*what was saved/.test(w.lines[0] || ''); fs.rmdirSync(no); await w.star(A); const n = await life(dir); return { none, line, stars: n.state().starredSessions }; };
+  const f1 = await refused(), f2 = await refused({ from: storeBy('if (at === _savedAt) _userStateCache = last;', '', 'a number the disk refused is forgotten', 'number-forgotten') });
+  ok(same(f1, { none: true, line: false, stars: [key(A)] }), 'the disk refuses it: the number goes with the next write, and the earlier id keeps the star it gets in that one', f1);
+  ok(f2.none && same(f2.stars, [key(B)]), 'RED, the number is forgotten: the next start takes that star to the new id', f2);
+  // …and where a list appears at that write, what the change moves is asked of that one
+  const appears = async (o = {}) => { const dir = empty(), w = await life(dir, o); fs.writeFileSync(FILE(dir), J(listOf())); await w.goes(w.runs(A), B); return { at: w.at(B), stars: w.state().starredSessions, number: w.onDisk()[UO.FOLLOWED_KEY] === w.last() }; };
+  const g1 = await appears(), g2 = await appears({ from: storeBy("anew = (e) => again && !!e && e.code === 'store_appeared';", 'anew = () => false;', 'the list that appeared is not asked', 'appeared-unasked') });
+  ok(same(g1, { at: FULL, stars: [key(C), key(B)], number: true }), 'a list that was not there at the start and appears at that write: it follows the change in the same turn', g1);
+  ok(same(g2.at, {}) && !g2.number, 'RED, not asked: what was saved stays with the earlier id', g2);
+
+  // …also where it appears later, at a page's press: what this hub's changes would have moved is asked of it as it is read; that press is refused by name, and the page sends it again
+  const comes = async (o = {}) => { const dir = empty(), no = `${FILE(dir)}.${process.pid}.tmp`, w = await life(dir, o); fs.mkdirSync(no); await w.goes(w.runs(A), B); const none = !fs.existsSync(FILE(dir)); fs.rmdirSync(no); fs.writeFileSync(FILE(dir), J(listOf())); const r = await w.star(LAST); return { none, code: r.code, at: w.at(B), stars: w.state().starredSessions, number: w.onDisk()[UO.FOLLOWED_KEY] === w.last() }; };
+  const h1 = await comes(), h2 = await comes({ from: storeBy('Math.max(idChanges.born(), _savedHad)', 'idChanges.born()', 'the file is asked what changed before this hub alone', 'appeared-later') });
+  ok(same(h1, { none: true, code: 'store_appeared', at: FULL, stars: [key(C), key(B)], number: true }), 'the number was refused by the disk, and a list appears at the next press: it follows the change at its read', h1);
+  ok(h2.none && h2.code === 'store_appeared' && same(h2.at, {}) && !h2.number, 'RED, it is asked what changed before this hub\'s start alone: what was saved stays with the earlier id', h2);
+  // …and where that file cannot be read, the change waits for it as for any list held unread
+  const torn = async (o = {}) => { const dir = empty(), w = await life(dir, o), looks = [], real = globalThis.setTimeout; aside(FILE(dir)); globalThis.setTimeout = (fn, ms, ...more) => (ms >= 1000 ? (looks.push(fn), { unref() { }, ref() { } }) : real(fn, ms, ...more));
+    try { await w.goes(w.runs(A), B); } finally { globalThis.setTimeout = real; } const held = !w.can(), line = /not moved:.*what was saved with it \(held unread/.test(w.lines[0] || ''); back(FILE(dir)); fs.writeFileSync(FILE(dir), J(listOf()));
+    await quiet(async () => { for (const fn of looks.splice(0)) fn(); await until(w.can, 3000); w.ops.settlePicks(); await tick(5); }); return { held, line, at: w.can() ? w.at(B) : 'held' }; };
+  const j1 = await torn(), j2 = await torn({ from: storeBy("} })); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }", '} })); } catch (e) { return gave(null); }', 'a file that cannot be read is taken for one with nothing in it', 'appeared-torn') });
+  ok(same(j1, { held: true, line: true, at: FULL }), 'a file appears at that write and cannot be read: said so in the line, and carried once it reads', j1);
+  ok(j2.held && !j2.line && same(j2.at, {}), 'RED, it is taken for one with nothing in it: what was saved stays with the earlier id', j2);
+
+  // the number is the hub's own
+  const own = async (o = {}) => { const w = await life(folder(), o); await w.goes(w.runs(A), B); const n = w.last(), got = await w.door('get', '/api/user-state'); await w.door('post', '/api/user-state', { ...UO.personKeys(w.state()), [UO.FOLLOWED_KEY]: 7 }); await w.door('patch', '/api/user-state', { [UO.FOLLOWED_KEY]: 7 });
+    return { told: w.pages.length > 0, inPages: w.pages.some((t) => t.includes(`"${UO.FOLLOWED_KEY}"`)), got: UO.FOLLOWED_KEY in got, out: UO.FOLLOWED_KEY in UO.personKeys(w.state()), stands: w.onDisk()[UO.FOLLOWED_KEY] === n }; };
+  const n1 = await own(), n2 = await own({ from: storeBy('[UO.CLOCK_KEY]: _c, [UO.FOLLOWED_KEY]: _n, ...rest', '[UO.CLOCK_KEY]: _c, ...rest', 'a page is told the number', 'number-told') }), n3 = await own({ from: storeBy('followed === null ? prev[UO.FOLLOWED_KEY] : followed;', 'followed === null ? data[UO.FOLLOWED_KEY] : followed;', 'a body\'s number is taken', 'number-taken') });
+  ok(same(n1, { told: true, inPages: false, got: false, out: false, stands: true }), 'no page, no broadcast and no export has the number, and one that a body names is not taken', n1);
+  ok(n2.got && !n3.stands, 'RED twice: the list as a page reads it has it; a page writes over it, and the next start would follow it all once more', { n2, n3 });
+
+  // the list of the changes itself unreadable: moved at once, and the number follows as that list reads
+  const late = async (o = {}) => { const dir = folder(); fs.writeFileSync(CHANGES(dir), J({ v: 1, changes: [] })); aside(CHANGES(dir)); const w = await life(dir, o); await w.goes(w.runs(A), B); const then = [same(w.at(B), FULL), w.onDisk()[UO.FOLLOWED_KEY] === undefined]; back(CHANGES(dir)); await quiet(async () => { await w.ids._again(); await tick(5); }); return [...then, w.onDisk()[UO.FOLLOWED_KEY] === w.last()]; };
+  const t1 = await late(), t2 = await late({ from: storeBy("() => { if (_userStateCache) followNow(); }", '() => { }', 'nobody asks once that list reads', 'never-asked-again') });
+  ok(same(t1, [true, true, true]), 'the list of the changed ids cannot be read: what was saved goes at once, and the number is written when that list reads', t1);
+  ok(same(t2, [true, true, false]), 'RED, not asked again then: the file has no number of it', t2);
+  // …and what it follows as that list reads is the act of the change's own time: a name a page gave the new id after that, and sent later, is the newer one. (A setting keeps the act it was saved by, below)
+  const dated = async (o = {}) => { const dir = folder(); aside(FILE(dir)); const w = await life(dir); await w.goes(w.runs(A), B); back(FILE(dir)); aside(CHANGES(dir)); const n = await life(dir, o), then = n.at(B); await tick(30); const at = Date.now(); await tick(30); back(CHANGES(dir)); await quiet(async () => { await n.ids._again(); await tick(5); }); const came = [n.at(B).permission, n.nameOf(key(B))];
+    await n.press([{ key: 'sessionConfigs', item: key(B), field: 'permission', value: 'acceptEdits' }], Date.now() - at); await n.press([{ key: 'customNames', item: key(B), value: 'Its own' }], Date.now() - at); return { then, came, permission: n.at(B).permission, effort: n.at(B).effort, name: n.nameOf(key(B)) }; };
+  const d1 = await dated(), d2 = await dated({ from: storeBy('{ ...actAt(whenOf(its ? own.at : c.at, c.n)), followed: at.followed, writers: f.writers }', '{ followed: at.followed, writers: f.writers }', 'the move is dated by the write', 'dated-by-the-write') });
+  ok(same(d1, { then: {}, came: [PICK.permission, NAME], permission: 'acceptEdits', effort: PICK.effort, name: 'Its own' }), 'held at the change, and at the next start the list of the changed ids cannot be read: it follows as that list reads, and a mode and a name that a page gave the new id in between stand over it', d1);
+  ok(same(d2.came, [PICK.permission, NAME]) && d2.name === NAME, 'RED, dated by its write: that name is taken for the older one, and is lost', d2);
+  // …and a change of this hub's own life is dated in the list's clock, which runs on ahead where the machine's was set back
+  const ahead = async (o = {}) => { const w = await life(folder(listOf({ [UO.CLOCK_KEY]: Date.now() + 600000 })), o); await w.goes(w.runs(A), B); const came = w.nameOf(key(B)); await w.press([{ key: 'customNames', item: key(B), value: 'Its own' }], 20000); return { came, name: w.nameOf(key(B)), number: w.onDisk()[UO.FOLLOWED_KEY] === w.last() }; };
+  const fw1 = await ahead(), fw2 = await ahead({ from: storeBy('actAt(whenOf(its ? own.at : c.at, c.n))', 'actAt(its ? own.at : c.at)', 'the move is dated by the machine', 'dated-by-the-machine') });
+  ok(same(fw1, { came: NAME, name: NAME, number: true }), 'the machine\'s clock was set back and the list\'s runs on ahead of it: a name a page gave before the change, heard after it, is the older word', fw1);
+  ok(fw2.came === NAME && fw2.name === 'Its own', 'RED, dated by the machine\'s clock: that press goes over what came with the conversation', fw2);
+  // …one that somebody set back to «Default» there meanwhile stays so: the new id had none of its own, so that act stands in its fact alone
+  const unset = async (o = {}) => { const dir = folder(); aside(FILE(dir)); const w = await life(dir); await w.goes(w.runs(A), B); back(FILE(dir)); aside(CHANGES(dir)); const n = await life(dir, o); await tick(30);
+    const said = await n.press([{ key: 'sessionConfigs', item: key(B), field: 'permission', value: null }, { key: 'customNames', item: key(B), value: null }, { key: 'starredSessions', item: key(B), value: false }, { key: 'sessionGroups', item: 'one', member: key(B), value: false }]); await tick(30); back(CHANGES(dir)); await quiet(async () => { await n.ids._again(); await tick(5); }); return { applied: (said.applied || []).length, permission: n.at(B).permission || null, effort: n.at(B).effort, name: n.nameOf(key(B)), stars: n.state().starredSessions, group: n.state().sessionGroups.one }; };
+  const u1 = await unset(), u2 = await unset({ from: storeBy(', emptied: emptiedAfter(keys[1], when, st) });', ' });', 'what was taken away meanwhile is not asked', 'emptied-unasked') });
+  ok(same(u1, { applied: 1, permission: null, effort: PICK.effort, name: null, stars: [key(C)], group: [key(C)] }), 'the mode, the name, the star and its place in a group are taken away from the new id before the list of the changes reads: they stay away, and the rest goes', u1);
+  ok(same(u2, { applied: 1, permission: PICK.permission, effort: PICK.effort, name: NAME, stars: [key(C), key(B)], group: [key(C), key(B)] }), 'RED, it is not asked: a mode that somebody took away comes back, and so does the star', u2);
+  // a change of an earlier life, followed as a hold lifts: the store's writer has it, nothing is written on the loop then; at a start it is on disk before anybody reads on (the start's own steps read the file)
+  const lifted = async (o = {}) => { const dir = folder(); aside(FILE(dir)); const w = await life(dir); await w.goes(w.runs(A), B); const wr = slow(), n = await life(dir, { ...o, writer: wr }); back(FILE(dir)); wr.holds = true; await n.reads(); const then = [n.can() && same(n.at(B), FULL), n.onDisk()[UO.FOLLOWED_KEY] === n.last()]; wr.lands(); return [...then, n.onDisk()[UO.FOLLOWED_KEY] === n.last() && same(n.onDisk().sessionConfigs[key(B)], FULL)]; };
+  const lf1 = await lifted(), lf2 = await lifted({ from: storeBy('if (late && followed) try {', 'if (null) try {', 'written at the call at any time', 'written-at-the-call') });
+  ok(same(lf1, [true, false, true]) && same(lf2, [true, true, true]), 'a change of an earlier life, followed as the hold lifts, is written by the store\'s writer (RED: at the call, on the loop)', { lf1, lf2 });
+}
+
 CF.onIdChange(null);
 {
   const src = read(TGW_REL), mp = read('src/server/mounts-plugins-wiring.js');
   ok(src.includes("saved: (s, from, to, how) => require('./conversation-ops.js').savedGoesOn(s, from, to, how),") && mp.includes('persistenceRouter.carrySaved(from, to, how)'), 'the hub hands the hook that road, and the road the real store', null);
+  ok(read('server.js').includes("setupPersistence({ dataDir: path.join(__dirname, 'data'), idChanges,") && src.includes("pays: (s) => require('./conversation-ops.js').savedPays(s),"), '…and the store the list of the changed ids (row B-f2a0)', null);
 }
 report();
