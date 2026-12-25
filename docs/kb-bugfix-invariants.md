@@ -1250,6 +1250,7 @@
 - (2026-12-24) A CHAT AT ITS END LOST ITS LAST LINES WHILE THE PERSON TYPED (B-7b3d) — 不变量 = who stands at the end stands there when the list's box shrinks or a line of the page's own comes, in the same frame; who reads or scrolls is not moved (kb-bugfix-invariants)
 - (2026-12-25) A FORM LEFT OPEN SAVED WHAT IT HAD READ (row B-acf4, by reading): a key's form saves the whole value, so what was changed on another device meanwhile was undone unseen. 不变量 = a list saved whole says which list it was read from; else it may only take away ⇒ «WHAT IT HAD READ»
 - (2026-12-25) …AND SO DID «WHO MAY USE IT» (row B-708a, by reading): a list of who may use a thing, saved from an older page, gave back what was taken away. 不变量 = no stamp takes away only; what gives is asked of the grant model, never read off the lists ⇒ «WHAT IT HAD READ»
+- (2026-12-25) A LIST OF WHO IS LEFT OUT GREW BY ONE WITH EACH CLEAR IN A TERMINAL, UNTIL IT TOOK NO MORE (row B-2484, by reading). 不变量 = what the hub adds by itself carries a mark, and goes again once its conversation is gone for good; what a person wrote, never ⇒ «A LIST OF WHO IS LEFT OUT GREW»
 - (2026-12-25) WHAT WAS TICKED AT NEW SESSION WENT TO WHATEVER CONVERSATION ITS WINDOW SHOWED FIRST (row B-604a, by reading). 不变量 = a grant is given by the hub, once, to the conversation that start is known to have begun; else it is offered, with why ⇒ «WHAT WAS TICKED AT NEW SESSION»
 - (2026-12-25) EACH MESSAGE OF A CODEX AGENT STOOD TWICE after a hub start (主开发 r17797, the owner's word): the file's copy and the stream's were compared by all that was left of them; the program had gained three fields. 不变量 = two copies are joined by the fields a reader needs, NAMED ⇒ «STOOD TWICE»
 
@@ -14334,6 +14335,16 @@ GATE: scripts/test-new-session-form.mjs ⑩ (the page's own functions over made-
 - 不变量 (round 802): a form whose Save lost its answer knows its own work by what it SENT, WHOLE. Held against its reading alone, its own write comes back as somebody else's, and a tick taken out since stands again under «Saved»; explained name by name, whoever was taken away again elsewhere is given back without a word (`seenAgain`, one helper for the three forms).
 - 不变量 (the join of B-708a and B-574d): what a form reads after a lost answer is the hub's MEMORY. That it holds what stands is no «Saved»: it sends once more, and the answer says whether it is on the disk. Every answer that carries a half, the one that stands for nothing too, is the form's own work: said as that half, read again, the picks kept. The picks are held against the reading of before the first Save whose answer is not known, never against a row in between (`savesOver`, one helper for the four forms: each copy of that loop forgot it in its own way). A form that writes differences (a login) plans every send from what is picked NOW; a write kept from an earlier press gives a right to somebody un-ticked since.
 - GATE: test-key-save-over, test-who-lists-save-over.
+
+## A LIST OF WHO IS LEFT OUT GREW BY ONE WITH EACH CLEAR IN A TERMINAL, UNTIL IT TOOK NO MORE (row B-2484, 主开发 r17759, lane lg-providers, 2026-12-25; found by reading, no case of it was looked for on an instance)
+
+**What it was.** The next conversation of a cleared terminal is left out of whatever the one before was left out of (row B-0848), so each clear, each branch and each restart in a terminal wrote one entry more into every such list. A list takes 256. No road took one off, for an id says nothing about who put it there, and a person's own word must stand. After some months of daily work in one terminal the list is full, and from then on its window shows no conversation and no door opens to its program until a person clears that list by hand. The ticks of New Session (row B-604a) add to the lists of who has a grant in the same way.
+
+**What stands now.** An entry that the hub adds by itself says so, and names the program whose conversation it is. The hub asks once a day, and at once where a list is full, whether that program's own file is still there; an entry goes at the second of two looks that found it gone, a week apart. Whatever a person wrote or saved carries no mark and is never taken; what cannot be asked is kept («### src/server/gone-entries.js» in kb-file-structure).
+
+**The law.** A list that the hub writes into by itself needs a road out from the day it has a road in: the entry says who put it there, or nobody can ever tell which of its entries may go. And «not found» is no «gone»: a folder is believed only where something that must be in it was found there.
+
+GATE: scripts/test-gone-entries.mjs, a red copy beside each rule; test-window-goes-on ⑪.
 
 ## WHAT WAS TICKED AT NEW SESSION WENT TO WHATEVER CONVERSATION ITS WINDOW SHOWED FIRST (row B-604a, 主开发 r16792 / r17635, lane lg-providers, 2026-12-25; found by reading, no case of it was looked for on an instance)
 

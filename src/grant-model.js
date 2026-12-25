@@ -196,7 +196,7 @@ function rowFieldsOf(door, resource, src) {
       const key = b && typeof b === 'object' ? str(b.key) : '';
       if (!BLOCK_KEY_RE.test(key)) { readable = false; break; }
       if (out.some((x) => x.key === key)) continue;
-      out.push({ key, ...(Number(b.at) > 0 && Number(b.at) <= 8.64e15 ? { at: Number(b.at) } : {}), ...(typeof b.by === 'string' && b.by ? { by: b.by.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 64) } : {}) });
+      out.push({ key, ...(Number(b.at) > 0 && Number(b.at) <= 8.64e15 ? { at: Number(b.at) } : {}), ...(typeof b.by === 'string' && b.by ? { by: b.by.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 64) } : {}), ...(/^agent:/.test(key) ? alongOf(b) : {}) });
     }
     if (!readable) bad = bad || 'blocks';
     else fields.blocks = out;   // r1040: [] kept — «the record carried this grain's blocks: none»
@@ -440,15 +440,42 @@ function normEntry(e, door) {
   if (door === 'vault-use' && out.scopes && ['hosts', 'commands', 'until', 'tool', 'toolFor', 'source'].some((f) => out[f] !== undefined)) return null;
   // stage L3's F1: a vault-job member's `since` names only the jobs it approves (a time of a job it no longer names is dropped)
   if (door === 'vault-job' && out.since) { for (const k of Object.keys(out.since)) if (!(out.jobs || []).includes(k)) delete out.since[k]; if (!Object.keys(out.since).length) delete out.since; }
+  if (b.kind === 'conversation') Object.assign(out, lookedOf(e));   // row B-2484 (the last field, as marksAfter puts it)
   return out;
 }
-/** An `except` entry: a conversation or a Task Group — never everyone, never annotated beyond a display name (a group
+/** row B-2484: WHAT VIBESPACE ADDED TO A LIST BY ITSELF IS KNOWN BY A MARK, which names the program whose conversation it is (`claude`, `codex`): whether that one is still there is asked of that program's own files. `along: '<program>'` = a
+ *  conversation of this machine that is left out beside the one it comes from (leaveOutAlong, below), in `except` and in a channel's `blocks`; in `to` it is the giver's word, `by: 'start:<program>'`: ticked at a start (row B-604a; the bare
+ *  `by: 'start'` names no program, and nothing takes that entry). `looked` = when the first look found that conversation gone for good (afterLook). An entry without the mark is a person's, and so is every one from before this row.
+ *  A release that does not know the mark reads the entry as what it is, and drops the mark with its next write: it is a person's from then on */
+const lookedOf = (e) => { const n = Math.floor(Number(e.looked)); return n > 0 && n <= 8.64e15 ? { looked: n } : {}; };
+const programOf = (w) => (typeof w === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(w) ? w : '');
+const alongOf = (e) => (programOf(e.along) ? { along: e.along, ...lookedOf(e) } : {});
+const STARTED = 'start', startedBy = (program) => (programOf(program) ? `${STARTED}:${program}` : STARTED), ofStart = (by) => by === STARTED || !!startOf(by), startOf = (by) => (typeof by === 'string' && by.startsWith(STARTED + ':') ? programOf(by.slice(STARTED.length + 1)) : '');
+/** …no body of a write names a mark (validateWrite): one that asks for it is read without it */
+const unmarked = ({ along, looked, ...e }) => e;
+/** …and WHAT A WRITE LEAVES OF THE MARKS of the row it writes over: `was` = the row as it stands, `next` = the valid one that takes its place. A PERSON'S SAVE of a list ends every mark in it: whoever it names there, a person named. Any other
+ *  writer's keeps the mark of each entry that stays → `next`, or it with the marks (`by`: the person's word for an entry that a start gave) */
+function marksAfter(was, next, { person = false, by = 'user' } = {}) {
+  if (person) return next.to.some((e) => ofStart(e.by)) ? { ...next, to: next.to.map((e) => (ofStart(e.by) ? { ...e, by } : e)) } : next;
+  if (!was) return next;
+  const mark = (list, had, of, take) => { const all = (Array.isArray(had) ? had : []).filter(Boolean), m = new Map(all.filter((e) => e.along || e.looked).map((e) => [of(e), take(e)])); for (const e of m.size ? all : []) if (!e.along && !e.looked) m.delete(of(e)); return m.size && list ? list.map((e) => (m.has(of(e)) ? { ...e, ...m.get(of(e)) } : e)) : list; };
+  const blocks = mark(next.blocks, was.blocks, (b) => b.key, alongOf);
+  return { ...next, to: mark(next.to, was.to, principalKey, lookedOf), except: mark(next.except, was.except, principalKey, alongOf), ...(blocks ? { blocks } : {}) };
+}
+/** …and where ONE LIST NAMES A CONVERSATION TWICE, once by the hub and once by a person, the person's word stands: `n` = the later of the two, `list` = what was read so far */
+function personsWord(list, n) {
+  if (n.along || ofStart(n.by)) return;
+  const k = principalKey(n), i = list.findIndex((e) => principalKey(e) === k), e = list[i];
+  if (!e || !(e.along || ofStart(e.by))) return;
+  const { along, looked, by, ...rest } = e; list[i] = { ...rest, ...(n.by ? { by: n.by } : {}) };
+}
+/** An `except` entry: a conversation or a Task Group — never everyone, never annotated beyond a display name and the mark above (a group
  *  exception always covers its child groups, rule ③: an `only` flag here is never read — validateWrite refuses it). */
 function normExcept(e) {
   const b = bareOf(e);
   if (!b || b.kind === 'everyone' || (b.kind === 'peer' && b.of !== 'conversation')) return null;   // row B-98ea unit 3: a linked VibeSpace is left out ONE conversation at a time; any other peer exception cannot be read — the row is voided (fail closed; a release before unit 3 voids every peer exception the same way)
   const name = cleanName(e && e.name);
-  return name ? { ...b, name } : b;
+  return { ...b, ...(name ? { name } : {}), ...(b.kind === 'conversation' ? alongOf(e) : {}) };
 }
 
 /** lane lg-group-parents (the U1 read, 3): the same group named twice, once «仅本组» and once not — the union is the WIDER one
@@ -474,7 +501,7 @@ function normRow(r) {
   const to = [], seen = new Set();
   for (const e of r.to || []) {
     const n = normEntry(e, r.door);
-    if (n && seen.has(principalKey(n))) { widerOf(to, n); continue; }
+    if (n && seen.has(principalKey(n))) { widerOf(to, n); personsWord(to, n); continue; }
     if (!n) continue;
     seen.add(principalKey(n)); to.push(n);
     if (to.length >= LIST_MAX) break;
@@ -483,7 +510,7 @@ function normRow(r) {
   for (const e of r.except || []) {
     const n = normExcept(e);
     if (!n) return { ok: false, code: 'unknown_shape', why: 'an exception this release cannot read — the whole grant is refused rather than read wider' };
-    if (seenX.has(principalKey(n))) continue;
+    if (seenX.has(principalKey(n))) { personsWord(except, n); continue; }
     seenX.add(principalKey(n)); except.push(n);
   }
   if (except.length > LIST_MAX) return { ok: false, code: 'unknown_shape', why: 'too many exceptions' };
@@ -538,7 +565,7 @@ function validateWrite(door, resource, { to = [], except = [], rule = undefined,
     const n = normEntry(e, door);
     if (!n) return no('bad_principal', `${JSON.stringify(e).slice(0, 80)} is not one of: everyone, a Task Group {kind:'group', id}, a conversation {kind:'conversation', key}${ENTRY_FIELDS[door] ? ` (with ${Object.keys(ENTRY_FIELDS[door]).join(' / ')} as this door allows)` : ''}`);
     if (seen.has(principalKey(n))) { widerOf(outTo, n); continue; }
-    seen.add(principalKey(n)); outTo.push(n);
+    seen.add(principalKey(n)); outTo.push(unmarked(n));
   }
   const outX = [], seenX = new Set();
   for (const e of except) {
@@ -548,9 +575,10 @@ function validateWrite(door, resource, { to = [], except = [], rule = undefined,
     if (e && e.only !== undefined && e.only !== null && e.only !== false) return no('bad_except', `${principalKey(n)} cannot be left out for itself only — an exception always covers the group's child groups too`);   // lane lg-group-parents (rule ③)
     if (seenX.has(principalKey(n))) continue;
     if (seen.has(principalKey(n))) return no('except_conflicts', `${principalKey(n)} is both given and excepted — a member with its own grant here cannot also be left out of it`);
-    seenX.add(principalKey(n)); outX.push(n);
+    seenX.add(principalKey(n)); outX.push(unmarked(n));
   }
   const rf = rowFieldsOf(door, resource, { rule, blocks, cleared });
+  if (rf.fields.blocks) rf.fields.blocks = rf.fields.blocks.map(unmarked);
   if (rf.bad) return no('bad_row', rf.bad === 'cleared' ? 'a cleared mark is a time on a channel-watch row' : rf.bad === 'rule' ? 'a rule\'s carried record is `{adapterId, pattern}` on a rule:<id> row of channel-reach / channel-watch (the pattern an object of at most ' + BLOB_MAX + ' bytes)' : 'blocks are a list of `{key}` (agent:<id> / group:<id>) on a channel-watch row');   // lane lg-group-parents B-526c
   const row = { door, resource: str(resource), to: outTo, except: outX, ...rf.fields };
   if (Number.isFinite(Number(at)) && at !== null) row.at = Number(at);
@@ -824,7 +852,8 @@ function names(row, principal) {
 function publicRow(r) {
   const n = normRow(r);
   if (!n.ok) return { door: DOORS.includes(r && r.door) ? r.door : null, resource: str(r && r.resource).slice(0, 400) || null, unknown: true, why: n.why };
-  return JSON.parse(JSON.stringify(n.row));
+  const { to, except, blocks } = n.row;   // (the marks of row B-2484 are the store's own)
+  return JSON.parse(JSON.stringify({ ...n.row, to: to.map(unmarked), except: except.map(unmarked), ...(blocks ? { blocks: blocks.map(unmarked) } : {}) }));
 }
 const rowKey = (door, resource) => `${door}\u0000${resource}`;
 
@@ -853,6 +882,8 @@ function namesNow(principals, roster) {
   });
 }
 
+/** …an entry under its conversation's new name: whether that one is gone was never asked (row B-2484) */
+const movedAs = ({ looked, ...e }, key) => ({ ...e, key });
 /** row B-9bf6 (主开发 r11333 J1): a grant belongs to the CONVERSATION — `row` with every local conversation entry that names `from`
  *  naming `to` instead, in `to` and in `except` alike, each entry's own fields kept. MOVED, never added: a list that already names
  *  `to` is left as it is (no merge — no principal gained or lost there). → {row, moved} (moved 0 ⇒ the same row, untouched).
@@ -869,7 +900,7 @@ function moveConversationKey(row, from, to, { forkWaits = false } = {}) {
   let moved = 0;
   const has = (list, k) => Array.isArray(list) && list.some((e) => e && e.kind === 'conversation' && e.key === k);
   const each = (list) => (!Array.isArray(list) || has(list, t) ? list
-    : list.map((e) => (e && e.kind === 'conversation' && e.key === f ? (moved++, { ...e, key: t }) : e)));
+    : list.map((e) => (e && e.kind === 'conversation' && e.key === f ? (moved++, movedAs(e, t)) : e)));
   const next = { ...row, to: each(row.to), except: each(row.except) };
   // r11365 K5: never a row that gives AND leaves out the same conversation (the store's write check refuses it: except_conflicts) —
   // where the move would make one, the row is left as it is
@@ -883,16 +914,52 @@ function moveConversationKey(row, from, to, { forkWaits = false } = {}) {
  *  and a channel whose notice a person took off `from` is not taken up again by `to` (`blocks`). ADDED beside, never moved: the one that was
  *  left keeps what it had, and no `to` list is touched. A list that gives `to` a right of its own by name is a person's later word: left as it is.
  *  → { row, added } (added 0 ⇒ the same row) + `full` where a list would be longer than a write may make it (LIST_MAX), with `left`: which of `from` stands on it, + `marked` where the row's members carry the vault's mark over this very list (as above: `mac`):
- *  the row is not to be written by anybody but the one that marks them. `taken`: the lists of this row ('except', 'blocks') that a person took `to` off since it was left out along: it stays off them */
-function leaveOutAlong(row, from, to, taken = []) {
+ *  the row is not to be written by anybody but the one that marks them. `taken`: the lists of this row ('except', 'blocks') that a person took `to` off since it was left out along: it stays off them.
+ *  `here` (row B-2484): the program that `to` began in on this machine, so whether it is still there can be asked: its entries carry the mark, and go once it is gone for good (afterLook). Another machine's stand */
+function leaveOutAlong(row, from, to, taken = [], { here = '' } = {}) {
   const t = str(to), left = (Array.isArray(from) ? from : [from]).map(str).filter((f) => f !== t && CONVERSATION_KEY_RE.test(f));
   if (!row || typeof row !== 'object' || !left.length || !CONVERSATION_KEY_RE.test(t) || /^webui:/.test(t)) return { row, added: 0 };
   const is = (k) => (e) => !!e && e.kind === 'conversation' && (Array.isArray(k) ? k.includes(e.key) : e.key === k), some = (list, k) => Array.isArray(list) && list.some(is(k));
   const out = !taken.includes('except') && some(row.except, left) && !some(row.except, t) && !some(row.to, t);
   const off = !taken.includes('blocks') && Array.isArray(row.blocks) && !row.blocks.some((b) => b && b.key === `agent:${t}`) ? row.blocks.find((b) => b && left.some((f) => b.key === `agent:${f}`)) : null;
   if (!out && !off) return { row, added: 0 };
-  const next = { ...row, ...(out ? { except: [...row.except, { kind: 'conversation', key: t }] } : {}), ...(off ? { blocks: [...row.blocks, { ...off, key: `agent:${t}` }] } : {}) };
+  const mark = alongOf({ along: here });
+  const next = { ...row, ...(out ? { except: [...row.except, { kind: 'conversation', key: t, ...mark }] } : {}), ...(off ? { blocks: [...row.blocks, { ...unmarked(off), key: `agent:${t}`, ...mark }] } : {}) };
   return { row: next, added: (out ? 1 : 0) + (off ? 1 : 0), ...([next.except, next.blocks].some((l) => (l || []).length > LIST_MAX) ? { full: true, left: left.find((f) => some(row.except, f)) || left[0] } : {}), ...(Object.values(ENTRY_FIELDS[row.door] || {}).includes('mac') && (row.to || []).length ? { marked: true } : {}) };
+}
+/** row B-2484 (主开发 r17759): WHAT ONLY VIBESPACE ADDED GOES AGAIN ONCE ITS CONVERSATION CANNOT COME BACK. The entries of `row` that carry the mark → [{ list: 'to' | 'except' | 'blocks', key: the conversation, program: whose it is, looked: ms | 0 }] */
+function laidIn(row) {
+  if (!row || typeof row !== 'object') return [];
+  return LAID_LISTS.flatMap((list) => (Array.isArray(row[list]) ? row[list] : []).map((e) => ({ list, ...laidOf(list, e), looked: e ? lookedOf(e).looked || 0 : 0 })).filter((x) => x.key));
+}
+const LAID_LISTS = Object.freeze(['to', 'except', 'blocks']);
+/** …the `to` of a new row as `by` gives it: a start's word stands on the entry itself, not on the row alone, which has the word of its last writer */
+const toAs = (to, by) => (startOf(by) ? to.map((e) => (e.kind === 'conversation' ? { ...e, by } : e)) : to);
+/** the conversation of an entry that carries the mark, and its program, or null */
+function laidOf(list, e) {
+  if (!e || typeof e !== 'object' || (list === 'blocks' ? !/^agent:/.test(str(e.key)) : e.kind !== 'conversation')) return null;
+  const program = list === 'to' ? startOf(e.by) : programOf(e.along);
+  return program ? { key: list === 'blocks' ? str(e.key).slice(6) : str(e.key), program } : null;
+}
+/** …and the row after a look: `gone(key, program)` = that conversation was found gone for good (true) · it is there, or awaited (false) · nobody can tell (null: its entry stays as it is). One found gone for the first time has the instant written beside it (`looked`);
+ *  one that was found gone at least LOOKS_APART_MS before goes; one that is there again has the instant taken off. No other entry is touched, nor what the row says of itself: a row whose last exception goes stands, with an empty list
+ *  → { row, gone, looked, back }: how many of each (all 0 ⇒ the same row), + `whole`: the one whom a grant of a key was given to is gone, so the grant goes whole, by the engine that has it (one that it leaves out goes as on any other list: the grant is somebody else's) */
+const LOOKS_APART_MS = 7 * 24 * 3600 * 1000;
+function afterLook(row, gone, at) {
+  const n = { gone: 0, looked: 0, back: 0 };
+  if (!row || typeof row !== 'object') return { row, ...n };
+  const step = (e, list, { key, program }) => {
+    const g = gone(key, program), was = lookedOf(e).looked || 0;
+    if (g === null || g === undefined) return e;
+    if (g !== true) { if (!was) return e; n.back++; const { looked, ...rest } = e; return rest; }
+    if (!was || was > at) { n.looked++; return { ...e, looked: at }; }
+    if (at - was < LOOKS_APART_MS) return e;
+    if (list === 'to' && row.door === 'automation-key-use') { n.whole = true; return e; }
+    n.gone++; return null;
+  };
+  const next = { ...row };
+  for (const list of LAID_LISTS) if (Array.isArray(row[list])) next[list] = row[list].map((e) => { const laid = laidOf(list, e); return laid ? step(e, list, laid) : e; }).filter(Boolean);
+  return { row: n.gone || n.looked || n.back ? next : row, ...n };
 }
 /** row B-96a4 (主开发 r15843 / r15860): A DELETED TASK GROUP'S RIGHTS END WITH IT — `row` without the entries that name the group, on ONE
  *  side at a time ('to': given to it · 'except': leaving it out), since the delete takes the two in two writes, in an order in which a
@@ -950,7 +1017,7 @@ function meetEntry(door, e, x) {
 }
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
 /** what an entry lets its member do, as one text (who wrote it, when, and its display name aside) */
-const saysOf = ({ at, by, name, mac, ...e }) => JSON.stringify(sorted(e));
+const saysOf = ({ at, by, name, mac, looked, ...e }) => JSON.stringify(sorted(e));
 /**
  * THE NARROWER OF BEFORE AND AFTER (主开发 r17398): what stands in memory where a write of a row did not reach the disk — `was` = the row the
  * disk has, `next` = the row as it was to become (null: no row). JUDGED BY WHAT THE CHANGE DOES: nobody has more than BOTH give, and
@@ -1306,7 +1373,7 @@ module.exports = {
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry
   principalKey, bareOf, normEntry, normExcept, normRow, validateWrite, exceptUnnamed, EXCEPT_UNNAMED_WORDS, onlyCarried, ONLY_UNNAMED_WORDS, factsOf, admits, prepareRow, prepareFacts, hitsOf, sharesGroup, names, namesNow, specificityOf,
-  publicRow, rowKey, conversationKeyOf, conversationKeysOf, keyFromSessionKey, keyFromSubject, moveConversationKey, leaveOutAlong, withoutGroup, narrower, MEET,
+  publicRow, rowKey, conversationKeyOf, conversationKeysOf, keyFromSessionKey, keyFromSubject, moveConversationKey, leaveOutAlong, startedBy, toAs, marksAfter, laidIn, afterLook, LOOKS_APART_MS, withoutGroup, narrower, MEET,
   fromSessionPrincipal, fromExitGrant, fromHostExit, browserKeyResolver, fromBrowserOwner, fromWindowRecord, fromSubject, fromAutomationGrant,
   fromAutomationReach, fromChannelPrincipal, toChannelPrincipal, fromChannelAccess, fromChannelRows, fromChannelApiRows,
   fromChannelWatchers, fromGroupVisibility, rowsOfHosts, rowsOfBrowserProfiles, rowsOfAutomationGrants, LEGACY, OLD_HUB_MODES,

@@ -1672,7 +1672,7 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
   const MB = mutantCopies('grants-b9bf6', REPO);
   try {
     const gsrc = fs.readFileSync(path.join(REPO, 'src/grant-model.js'), 'utf8');
-    const ADD = MB.load('src/grant-model.js', anchored(gsrc, "    : list.map((e) => (e && e.kind === 'conversation' && e.key === f ? (moved++, { ...e, key: t }) : e)));", "    : list.flatMap((e) => (e && e.kind === 'conversation' && e.key === f ? (moved++, [e, { ...e, key: t }]) : [e])));", 'move-as-add'), 'move-as-add');
+    const ADD = MB.load('src/grant-model.js', anchored(gsrc, "    : list.map((e) => (e && e.kind === 'conversation' && e.key === f ? (moved++, movedAs(e, t)) : e)));", "    : list.flatMap((e) => (e && e.kind === 'conversation' && e.key === f ? (moved++, [e, movedAs(e, t)]) : [e])));", 'move-as-add'), 'move-as-add');
     const rowAdd = { door: BP[0], resource: BP[1], to: [{ kind: 'conversation', key: X }], except: [] }, ra = ADD.moveConversationKey(rowAdd, X, Y);
     ok(ra.moved === 1 && ra.row.to.length === 2 && ra.row.to.some((e) => e.key === X), 'RED (the move as an ADD): the old id kept beside the new one — the count grows; the pure leg above would be red', ra);
     // (the live-original test is THE ONE VERDICT's since r11403 G3 — src/copied-from.js followVerdict; the grants' writer takes it as handed)

@@ -727,6 +727,10 @@ const startTicks = (() => {
   TK.hears(require('./grants-store.js').store(), { keyOfGrant: (grant) => automation.keyOfGrant(grant), touched: made.touched });
   OPS.provide({ ticks: made }); return made;
 })();
+// row B-2484: what the hub alone added to a list of who may use what (left out along with the one before, ticked at a start) goes again once its conversation is gone for good: two looks a week apart, once a day (src/server/gone-entries.js)
+{ const GE = require('./gone-entries.js'), store = () => require('./grants-store.js').store(), records = () => { const R = require('./session-records.js').recordsOf(path.join(rootDir, 'data', 'session-meta')); return R.filling() ? null : R.read(); };
+  GE.create({ grants: store, files: async () => { const l = (mayUseDoors ? mayUseDoors() || {} : {}).liveness; return l && typeof l.files === 'function' ? l.files() : null; }, endGrants: (ids) => automation.endGrants(ids),
+    awaited: () => GE.awaitedOf({ sessions: [...activeSessions.values()], records, owed: () => store().leftOutOwed().map((to) => ({ to, ...store().leftOutWaits(to) })) }) }).start(); }
 require('../routes/automation.js').registerAutomationRoutes(app, { engine: automation, who: (req) => require('../auth.js').Auth.signInHandle(req),
   limitChoices: () => require('./conversation-ops.js').limitChoices({ accounts: getAccounts() }),   // lane automation-open-limits: the limit pickers
   permissionNow: (cwd) => require('./permission-rules.js').resolveDefaultMode({ backend: 'claude', cwd: cwd || process.cwd() }),   // q-049 M2: the picker's 「CLI 自己的设置（现在是 X）」 — the key's first folder, else the hub's own

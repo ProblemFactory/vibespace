@@ -512,12 +512,12 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   /** row B-0848 (主开发 r17371): THE 除了 LIST WITH ONE NAME MORE, as the grants store hands it (grants-store leaveOutAlong: a conversation this
    *  row leaves out went on with a next one). A narrowing, so no second word of the owner; every member is marked anew over it, at a NEW
    *  generation. A locked vault, and marks that are held, refuse it by name: the row stands as it was. → { ok } | a named refusal */
-  function leaveOutMore(id, except, { by = 'system' } = {}) {
+  function leaveOutMore(id, except, { by = 'system', removeExcept = [] } = {}) {
     if (!okId(id)) return named('bad_resource');
     if (!unlocked()) return named('vault_locked');
     { const refused = marksRefused(id); if (refused) return refused; }
     const was = verifiedRow(rowOf(id)); if (!was) return { ok: true };
-    const g = writing(), gen = nextGen(), w = g.set(U.DOOR, String(id), { to: stamp(id, was.to || [], except, gen), except }, by, { note: { gen } });
+    const g = writing(), gen = nextGen(), w = g.set(U.DOOR, String(id), { to: stamp(id, was.to || [], except, gen), except, removeExcept }, by, { note: { gen }, laid: true });
     if (w && w.ok) commitGen(id, gen, w);
     return landed(w);
   }

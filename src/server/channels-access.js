@@ -3519,9 +3519,10 @@ function create(engineCtx) {
     let access = cur.access;
     if (p.access !== undefined) {
       const va = accessVerdict(p.access, site.caps);
+      if (va.code === 'too-many-rows') CG.store().isFull?.({ door: CG.DOORS.reach, resource: resG });   // (row B-2484: refused here, before the store hears of it)
       if (!va.ok) return { ok: false, code: va.code, error: va.error, ...(va.why ? { why: va.why } : {}), ...(va.principal ? { principal: va.principal } : {}), ...(va.index !== undefined ? { index: va.index } : {}), ...(va.max ? { max: va.max } : {}) };
       const prevA = new Map(cur.access.map((r) => [pkOf(r.principal), r]));
-      access = va.access.map((r) => { const pr = prevA.get(pkOf(r.principal)); const same = pr && pr.authority === r.authority; return { ...r, createdAt: pr ? (pr.createdAt || t) : t, updatedAt: same ? (pr.updatedAt || pr.createdAt || t) : t, createdBy: pr ? (pr.createdBy || by) : by }; });
+      access = va.access.map((r) => { const pr = prevA.get(pkOf(r.principal)); const same = pr && pr.authority === r.authority; return { ...r, createdAt: pr ? (pr.createdAt || t) : t, updatedAt: same ? (pr.updatedAt || pr.createdAt || t) : t, createdBy: pr ? (pr.createdBy || (/^start\b/.test(by) ? 'user' : by)) : by }; });   // (row B-2484: a start's word names the program of the one it ticks, and is never laid on somebody else's entry, whoever wrote that)
     }
     if (kind === 'pattern' && site.isNew && !access.length) return { ok: false, code: 'bad-access', error: 'a new rule needs at least one agent or group with access', why: 'principal' };
     const granted = new Set(access.map((r) => pkOf(r.principal)));

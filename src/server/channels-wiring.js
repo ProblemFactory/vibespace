@@ -20,13 +20,28 @@ const { create: createApiCards } = require('./channel-api-cards.js');
 const N = require('../normalizers.js');
 const HOLD = require('./groups-hold.js');   // row B-8e40: what a draft's conversation is called now
 const SEARCH = require('./search-index.js');   // B-b291: the search index answers to a group message's clear
+/** row B-2484: where a program's conversations lie: in which of the two trees that this hub walks, under which folder of its own at home, and what names another folder for it, in an environment and in the login shell (machine-probes.js'
+ *  function that asks it). No row: nobody reads that program's files here */
+const TREE_OF = Object.freeze({
+  claude: { tree: 'projects', own: '.claude', env: 'CLAUDE_CONFIG_DIR', login: 'loginConfigDir' },
+  codex: { tree: 'rollouts', own: '.codex', env: 'CODEX_HOME', login: 'loginCodexHome' },
+});
+const loginSays = (program) => require('../machine-probes.js')[TREE_OF[program].login]();
+/** …and which of these programs may write somewhere else than there: the hub's own environment names another folder for it, or the login shell does that a start goes through, or that shell does not
+ *  answer. What such a tree does not have may stand in the other folder → each program's yes or no */
+async function writesElsewhere({ env = process.env, home = require('os').homedir(), login = loginSays } = {}) {
+  const other = (dir, own) => dir === null || (!!String(dir || '').trim() && path.resolve(String(dir).trim()) !== path.join(home, own));
+  const away = {};
+  for (const [program, row] of Object.entries(TREE_OF)) { let said = null; try { said = await login(program); } catch { } away[program] = other(env[row.env], row.own) || other(said, row.own); }
+  return away;
+}
 
 // lane pair-group-fate (+ r2: `gone` needs EVIDENCE): THE liveness reader supplies FACTS only — the live roster, the
 // sidebar's archived list (user-state keys are `<backend>:<cid>`), a transcript on disk (Claude / codex), WHO OWNS the
 // conversation (a conversation-index claim ⇒ another machine's, or unknown when the claims are ambiguous; else a
 // session-meta of this machine: no `host` ⇒ local) and whether the transcript directory was readable. PURE
 // channel-groups `livenessFrom` judges: a remote / unknown-owner / unreadable-store conversation is never gone.
-function livenessReader({ liveSessions = () => [], readUserState = () => ({}), convIndex = () => null, metaDir = null, transcriptDirs = null, findTranscript = null, transcriptIndex = null, now = () => Date.now() } = {}) {
+function livenessReader({ liveSessions = () => [], readUserState = () => ({}), convIndex = () => null, metaDir = null, transcriptDirs = null, findTranscript = null, transcriptIndex = null, elsewhere = writesElsewhere, now = () => Date.now() } = {}) {
   const fs = require('fs'), path = require('path'), os = require('os'), G = require('../channel-groups.js');
   const dirs = transcriptDirs || (() => [path.join(os.homedir(), '.claude', 'projects')]);
   const found = findTranscript || ((cid) => { if (require('../session-store.js').findSessionJsonlPath(cid)) return true; const cx = require('../adapters/codex.js').codexRolloutLookup(cid); return !!cx.fp || !cx.known; });   // B-a60e remainder: a codex rollout «not known yet» is never «gone» (this reader's rule for a store it cannot read)
@@ -98,6 +113,13 @@ function livenessReader({ liveSessions = () => [], readUserState = () => ({}), c
     judge.confirm = async (cid) => { asks++; let fresh = null; try { fresh = await indexes(); } catch { fresh = null; } return fresh ? judgeWith(fresh)(cid) : null; };
     judge.index = idx;
     return judge;
+  };
+  /** row B-2484: THE FILES ALONE, one walk for as many ids as are asked → (program) → { has(id): its file was read there, whole: its folder was read to the end, and is the one that program writes in } | null: nobody reads that program's
+   *  files here · or a promise of null: no walk */
+  reader.files = async () => {
+    let idx = null; try { idx = indexes ? await indexes() : null; } catch { idx = null; } if (!idx) return null;
+    const { projects: c, rollouts: x } = idx.trees, away = await elsewhere(), whole = { projects: c.ok && c.topReadable === true && !away.claude, rollouts: x.ok === true && !away.codex };
+    return (program) => { const tree = Object.hasOwn(TREE_OF, program) ? TREE_OF[program].tree : null; return tree && { has: (id) => idx.trees[tree].has(id), whole: whole[tree] }; };
   };
   reader.asks = () => asks;   // the drill's count of the gone candidates asked again
   return reader;
@@ -263,4 +285,4 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
   return { channels, groups, touches, flushGroupCards, liveness, roster: liveSessions, rosterChanged: () => { rosterPass.invalidate(); try { if (channels && typeof channels.membershipChanged === 'function') channels.membershipChanged(); } catch { } try { if (deliver && typeof deliver.rejudgeKept === 'function') deliver.rejudgeKept(); } catch { } }, rosterBuilds: () => rosterPass.builds(), shutdown: () => { try { channels.apiCards.stop(); } catch {} try { touches.flush(); } catch (e) { console.warn('[channel-touches] flush:', e && e.message); } try { flushGroupCards(); } catch (e) { console.warn('[groups] card flush:', e && e.message); } try { channels.stop(); } catch (e) { console.warn('[channels] shutdown:', e && e.message); } }, readIndex, notRead };
 }
 
-module.exports = { create, livenessReader };
+module.exports = { create, livenessReader, writesElsewhere };

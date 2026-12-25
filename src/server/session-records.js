@@ -30,8 +30,11 @@ function rowOf(sock, m) {
   return Object.freeze({ sock, key: cw ? 'sess-' + cw[1] : null, at: cw ? Number(cw[2]) || null : null,
     claudeSessionId: m.claudeSessionId || null, backendSessionId: m.backendSessionId || null, conversationId: m.claudeSessionId || m.backendSessionId || null,
     backend: m.backend || 'claude', accountId: m.accountId || null, host: m.host || null, browserKey: m.browserKey || null,
-    bindableId: require('./browser-bindings.js').bindableIdOf(m) });
+    bindableId: require('./browser-bindings.js').bindableIdOf(m), ...Object.fromEntries(NAMED_TOO.filter((f) => m[f]).map((f) => [f, m[f]])) });
 }
+/** …and where a record names a conversation beside its own (row B-2484: src/server/gone-entries.js awaitedOf reads them, each where the record has it): the one its start began, those the window left, whom it owes or gave something, and
+ *  whom a window that is nobody may run */
+const NAMED_TOO = Object.freeze(['begunId', 'letGoThreads', 'outOwed', 'outDone', 'ticksHere', 'nobody']);
 const isRecord = (m) => !!m && typeof m === 'object' && !Array.isArray(m);
 /** the oldest record first: where a conversation has several, an asker that keeps the last one keeps the NEWEST (the folder's own order was
  *  the disk's, any one of them) */

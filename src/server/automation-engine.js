@@ -663,7 +663,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     for (const s of list) {
       // (B-574d: one that is there already may be on its way to the disk yet, and whoever asks hears of that; one whose rows were taken back since, for the disk refused them, is given anew)
       const there = mode === 'always' && grants.filter((g) => g.keyId === k.id && g.subject === s && g.mode === 'always').find((g) => { const st = grantsOf(); return !st || st.rowsFor('automation-key-use', g.id).length > 0; });
-      if (there) { for (const door of ['automation-key-use', 'automation-key-reach']) grantsOf()?.asItStands?.(door, there.id); continue; }
+      if (there) { for (const door of ['automation-key-use', 'automation-key-reach']) grantsOf()?.asItStands?.(door, there.id); rows.push(...byHand(there.id, by)); continue; }
       if (mode === 'always') for (const g of grants.filter((x) => x.keyId === k.id && x.subject === s && x.mode === 'always')) grants.splice(grants.indexOf(g), 1);
       const id = newId('ag');
       // lane grants-unify: the grant's WHO and REACH are rows of the ONE store (the record keeps the rest)
@@ -671,12 +671,13 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       // grant names no members — none ride it)
       const use0 = A.useRowForSubject(s), use1 = use0 && (/^group:/.test(s) || s === A.EVERYONE_SUBJECT) ? { ...use0, except } : use0, reachRow = A.reachRowFor(rch);
       const use = use1 && /^group:/.test(s) && Array.isArray(only) && only.map(String).includes(s) ? { ...use1, to: use1.to.map((e) => (e.kind === 'group' ? { ...e, only: true } : e)) } : use1;   // the chain's cure (C)
+      if (use) use.to = GM.toAs(use.to, by);   // (row B-2484: what a start gave says so on its entry)
       rows.push({ door: 'automation-key-use', resource: id, ...use });
       if (reachRow) rows.push({ door: 'automation-key-reach', resource: id, ...reachRow });
       const g = A.grantOf({ id, keyId: k.id, mode, at: t, by: String(by).slice(0, 60), spentAt: null, use: { door: 'automation-key-use', resource: id, ...use }, reachRow: reachRow ? { door: 'automation-key-reach', resource: id, ...reachRow } : null });
       grants.push(g); added.push(g);
     }
-    if (!added.length) return { ok: true, added: [], already: true };
+    if (!added.length && !rows.length) return { ok: true, added: [], already: true };
     { const w = writeRows(rows, by); if (!w.ok) return named('failed', `the grants could not be written (${w.code}: ${w.error || ''})`); }
     try { write({ keys: db.keys, grants }); } catch (e) { dropRows(added, 'rollback'); return named('failed', `the grants could not be written (${e.code || e.message})`); }
     for (const g of added) audit({ keyId: k.id, subject: g.subject, verb: 'key.grant', ok: true, by, ask: mode === 'once' ? 'once' : null, args: { reach: A.reachKind(g.reach) } });
@@ -686,7 +687,12 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // Task Groups — minus the members the owner left out), never a hand-written membership test
     const covers = (g, q) => { const at = GM.groupsAsNow(groupsNow, (q.groups || []).map((x) => String(x).replace(/^group:/, '')), lineageIn(q.inherited), String(q.subject).replace(/^session:/, '')); return GM.admits([A.useRowOf(g)].filter(Boolean), { conversationKeys: [String(q.subject).replace(/^session:/, '')], groupIds: at.ids, ...(q.groupsUnreadable === true || at.unreadable ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact() , inheritedGroupIds: at.inherited }).ok; };   // the ask's RECORDED groups judged under the hold (held ⇒ never «covered»: the card stays the person's)   // lane lg-group-parents U3d: + the asker's lineage (recorded on the ask)
     if (mode === 'always' && !fromAsk) for (const q of [...asks.values()]) if (q.keyId === k.id && added.some((g) => covers(g, q))) settle(q, 'always', { answeredBy: by, why: 'granted' });
-    return { ok: true, added };
+    return { ok: true, added, ...(added.length ? {} : { already: true }) };
+  }
+  /** row B-2484: A PERSON'S HAND ON A GRANT THAT A START GAVE makes it the person's (given again by hand, or its reach changed): its row as it stands, for the ONE writer, which ends the mark at a person's word → [the row] | [] */
+  function byHand(id, by) {
+    const st = /^user\b/.test(String(by || 'user')) ? grantsOf() : null, [r] = st ? st.rowsFor('automation-key-use', id) : [];
+    return r && GM.laidIn(r).length ? [{ door: 'automation-key-use', resource: id, to: r.to, except: r.except || [] }] : [];
   }
   /** 编辑… (lane key-folder-picker-all — the owner's edit after minting): the key's verbs and limits become his pick through
    *  the mint's own rules (PURE editPlan — refused by name, never trimmed) and the mint's own store write; `scopes` / `limits`
@@ -740,7 +746,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const keepExcept = rr && was && was.ok && A.reachKind(rch) === A.reachKind(g.reach) ? was.row.except : [];
     // lane held-except-doors: a reach of another kind does not carry the old one's exceptions — named as it drops them
     const reachGone = was && was.ok && (!rr || keepExcept !== was.row.except) ? was.row.except : [];
-    { const w = writeRows([{ door: 'automation-key-reach', resource: g.id, to: rr ? rr.to : [], except: rr ? keepExcept : [], removeExcept: reachGone }], by); if (!w.ok) return named('failed', `the grants could not be written (${w.code}: ${w.error || ''})`); }
+    { const w = writeRows([{ door: 'automation-key-reach', resource: g.id, to: rr ? rr.to : [], except: rr ? keepExcept : [], removeExcept: reachGone }, ...byHand(g.id, by)], by); if (!w.ok) return named('failed', `the grants could not be written (${w.code}: ${w.error || ''})`); }
     const next = A.grantOf({ ...g, reach: undefined, reachRow: rr ? { door: 'automation-key-reach', resource: g.id, to: rr.to, except: keepExcept } : null });
     db = { ...db, grants: db.grants.map((x) => (x.id === g.id ? next : x)) };   // the reach stands in the grants store alone: the keys' own file holds nothing of it, so it is not written (a disk that refused it said «not done» of a reach that stood)
     audit({ keyId: g.keyId, subject: g.subject, verb: 'key.reach', ok: true, by, args: { reach: A.reachKind(rch) } });
@@ -822,7 +828,16 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const k = keyById(keyId);
     if (!k) return named('not_found');
     const gone = db.grants.filter((g) => g.keyId === k.id && A.grantEnded(g, live));
-    if (!gone.length) return { ok: true, removed: [] };
+    return gone.length ? letEnd(k, gone, by) : { ok: true, removed: [] };
+  }
+  /** row B-2484: THE GRANTS A START GAVE TO CONVERSATIONS THAT ARE GONE FOR GOOD (`ids`: the grants store names them after its second look, src/server/gone-entries.js) go whole, as the ones above → how many went */
+  function endGrants(ids, by = 'system') {
+    if (db.bad) return 0;
+    const all = db.grants.filter((g) => ids.includes(g.id)); let n = 0;
+    for (const k of db.keys) { const gone = all.filter((g) => g.keyId === k.id), a = gone.length ? letEnd(k, gone, by) : null; if (a && a.ok) n += gone.length; else if (a) log(`key ${k.id}: ${gone.length} grant(s) to conversations that are gone for good were not taken off whole (${a.code}); asked again at the next look`); }
+    return n;
+  }
+  function letEnd(k, gone, by) {
     { const w = dropRows(gone, `ended:${by}`); if (!w.ok) return named('failed', `the grants could not be written (${w.code}: ${w.error || ''})`); }
     try { write({ keys: db.keys, grants: db.grants.filter((g) => !gone.includes(g)) }); } catch (e) { return named('failed', `the grants could not be written (${e.code || e.message})`); }
     audit({ keyId: k.id, subject: 'owner', verb: 'key.prune', ok: true, by, note: A.pruneWords(gone.map((g) => g.subject)) });
@@ -1339,7 +1354,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
   db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
-  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyStands, keyOfGrant, keyOpened, mint, revoke, grant, ungrant, pruneEnded, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyStands, keyOfGrant, keyOpened, mint, revoke, grant, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };

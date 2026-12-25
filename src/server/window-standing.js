@@ -243,7 +243,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   const keepOut = (id, s, list, hush = false) => { s._outOwed = list.length ? list.slice(-W.RAN_MAX) : null; keepOwed(id, s); if (!hush && stands(id, s) && W.nobodyOf(s)) broadcast(); };   // (its bar says why at once)
   /** `stays`: written, and its note is left to the look that takes it · `quiet`: a look is about to wait for the disk (onItsWay): what is on its way is noted and no page is told of it, by whatever call it is asked for till that wait is over (`waits`) */
   function leftOut(id, s, one, { stays = false, quiet = false } = {}) {
-    const k = of(s), rest = (s._outOwed || []).filter((o) => o.id !== one.id), r = along(id, one.after, one.id); k.air = r === 'not_landed';
+    const k = of(s), rest = (s._outOwed || []).filter((o) => o.id !== one.id), r = along(id, one.after, one.id, s.host ? '' : s.backend || 'claude'); k.air = r === 'not_landed';
     if (r === 'not_landed' && !(s._outOwed || []).some((o) => o.id === one.id)) log.log(`[standing] ${id}: what conversation ${one.after[0] || 'before'} is left out of is not on disk yet for ${one.id}: ${one.kind === W.UNPROVEN ? 'no start of it opens' : 'the window is nobody'} until it is`);
     if (r !== true) { const was = (s._outOwed || []).find((o) => o.id === one.id), why = W.OUT_WHY[r] || 'list', full = why === 'full' ? fullRow(one.id) : null, hush = r === 'not_landed' && (quiet || k.waits === one.id) && (!was || was.quiet === true); if (!was || !!was.quiet !== hush || was.why !== why || was.kind !== one.kind || JSON.stringify(was.full || null) !== JSON.stringify(full)) keepOut(id, s, [...rest, { id: one.id, kind: one.kind, after: was ? was.after : one.after, why, ...(hush ? { quiet: true } : {}), ...(full ? { full } : {}), ...W.owedMarks(was), ...(was && was.landing ? { landing: true } : {}) }], hush); return false; }
     const bare = one.kind === W.UNPROVEN, done = s._outDone || [];   // (no look takes that one: nothing waits for its note)
@@ -547,11 +547,11 @@ function inboxes(raw, { sessions, holds }) {
  *  it alone nobody waits. `row(x)`: which list is full, by its kind and the name a person sees (`nameOf`, server/may-use.js rowName), or null · `leaves`, `owes`: read alone (begins, owesYet); what cannot be read counts as yes */
 function alongIn(grants, nameOf = () => null) {
   const unsaid = new Set(), full = new Map(), said = (x, ask) => { let r; try { r = ask(); } catch (e) { r = { ok: false, code: e && e.code }; } full.delete(x); if (r.full) { try { full.set(x, nameOf(r.full)); } catch { } } return r.ok || r.code === 'marks_undecided' ? true : String(r.code || 'an error'); };
-  const still = (x) => { let w = null; try { w = grants().leftOutWaits(x); } catch { } return !w || said(x, () => grants().leaveOutAlong(w.from, x, w.by)); };
+  const still = (x) => { let w = null; try { w = grants().leftOutWaits(x); } catch { } return !w || said(x, () => grants().leaveOutAlong(w.from, x, w.by)); };   // (its machine stands in the store's own note)
   /** …and of every one it has a note of, written now where it can be → those still owed: [[x, code]] */
   const all = () => { let ids = []; try { ids = grants().leftOutOwed(); } catch { } return ids.map((x) => [x, still(x)]).filter(([, r]) => r !== true); };
-  return Object.assign((id, left, x) => {
-    const r = said(x, () => grants().leaveOutAlong([...left, `webui:${id}`], x, 'window-went-on'));
+  return Object.assign((id, left, x, here = '') => {   // (here: the program of a window of this machine, so whether `x` is still there can be asked, row B-2484)
+    const r = said(x, () => grants().leaveOutAlong([...left, `webui:${id}`], x, 'window-went-on', { here }));
     if (r === true) { unsaid.delete(x); return true; }
     if (r !== 'not_landed' && !unsaid.has(x)) { unsaid.add(x); console.warn(`[standing] ${id}: what conversation ${left[0] || 'before'} is left out of could not be written for ${x} (${r}): the window is nobody until it is`); }
     return r;

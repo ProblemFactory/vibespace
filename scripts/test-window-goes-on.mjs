@@ -451,7 +451,7 @@ console.log('— ⑪ WHAT A PERSON LEFT ONE OUT OF GOES ALONG, A GRANT DOES NOT'
   const nameOf = require('../src/server/may-use.js').create({ doors: { browser: { admitsFor: () => [[...WIDE, 'Shopping'], [...ALSO, 'Quay desk']].map(([door, resource, name]) => ({ door, resource, name, ok: false, code: 'excepted' })) } } }).rowName;
   /** a window whose first conversation is in that book, `how` its program goes on, and what stood when its next one's id was given out */
   const goes = async (tag, how, { HUBS, O, G, U, vault = false, before = null, win = {}, carries = false, births = true, disk = null } = {}) => {
-    let w = null, s = null, b = null; const moments = [], outs = outsOf(() => b.now, nameOf), along = (id, left, x) => { const r = outs.along(id, left, x); moments.push([idOf(s), W.nobodyOf(s) !== null, b.onDisk(x)]); return r; };
+    let w = null, s = null, b = null; const moments = [], outs = outsOf(() => b.now, nameOf), along = (id, left, x, ...more) => { const r = outs.along(id, left, x, ...more); moments.push([idOf(s), W.nobodyOf(s) !== null, b.onDisk(x)]); return r; };
     w = world(tag, { carries, births, O, outs: { ...outs, along, ...(disk ? disk(along, () => s) : {}) }, ...(HUBS ? { HUBS } : {}) }); s = w.open('sess-1', win); const A = idOf(s); b = book(tag, A, { G, U, vault }); await w.start('sess-1', A, 'startup'); await w.clk.pass(60000); await w.prompt('sess-1', A); if (before) await before(b, w, A);
     const next = async (mode = how) => { const c = idOf(s), x = cid('next'); if (mode === 'branch') { w.pc.talk(x, { at: w.clk.now(), parent: c }); await w.start('sess-1', x, 'fork'); await w.clk.pass(14); w.pc.lock(s.program, x, { since: w.clk.now() }); await w.clk.pass(40); } else { w.pc.lock(s.program, x, { since: w.clk.now() }); await w.start('sess-1', x, 'clear'); w.pc.talk(x, { at: w.clk.now() + 20 }); await w.clk.pass(3000); } return x; };
     const X = await quietly(() => next()); return { w, s, b, A, X, next, moments, own: idOf(s) === X };
@@ -463,6 +463,8 @@ console.log('— ⑪ WHAT A PERSON LEFT ONE OUT OF GOES ALONG, A GRANT DOES NOT'
     ok(same(g.b.has(g.A), ['excepted', 'in', false]) && g.b.now.whoMayUse(...OWN).to.length === 1, `…and the one before keeps all it had, a ${how} later`, g.b.has(g.A));
     ok(r.own && same(r.b.has(r.X), ['in', 'not_granted', true]), `RED (the store is not asked at a ${how}): it may use what a person had left it out of`, r.b.has(r.X));
     ok(same(and, [true, OUT]), '…and so on: the one after that is left out as well', and);
+    const marks = g.b.now.rowsFor(...WIDE)[0].except.map((p) => [p.key === g.A ? 'the one before' : p.key === g.X ? 'the next' : p.key === Y ? 'the one after' : p.key || p.id, p.along || null]).sort();
+    ok(marks.some((m) => same(m, ['the one before', null])) && marks.some((m) => same(m, ['the next', 'claude'])) && marks.some((m) => same(m, ['the one after', 'claude'])), 'each entry that VibeSpace added says so and names the program (row B-2484: such a one goes again once its conversation is gone); the one a person laid says nothing', marks);
   }
   // an older one, left out itself, was brought back in between: what is begun after it is left out where that one was
   const via = await goes('out-via', 'clear', { before: async (b, w, A) => { const O = cid('old'); b.now.set(WIDE[0], WIDE[1], { to: [ALL], except: [conv(O)], removeExcept: [`conversation:${A}`] }, 'user'); w.pc.talk(O, { at: w.clk.now() - 9 * 86400000 }); await w.start('sess-1', O, 'resume'); await w.clk.pass(20); w.pc.lock(w.active.get('sess-1').program, O, { since: w.clk.now() }); await w.clk.pass(9000); await w.prompt('sess-1', O); } });
@@ -881,7 +883,7 @@ console.log('— ⑫ AS THE HUB WIRES IT, over its own stores');
       return await quietly(async () => { let r = null; const p = asked(async () => (await act()).out, G).then((x) => { r = x; }); for (let i = 0; i < 400 && !r; i++) { await clk.pass(50); await new Promise((n) => setTimeout(n, 2)); } await p; return [r.status, r.body.is || r.body.decision || r.body.ok, r.body.code || null, !!c.grants.leftOutWaits(X)]; });
     } finally { S.failOn('grants.json', false); writer.stop(); }
   };
-  const NOTED = cutOf('src/server/grants-store.js', 'r = ACTS.run(null, () => leaveOutNow(names, to, by));', 'r = leaveOutNow(names, to, by);', 'an-act-of-whoever-asks'), said = {}, red = {};
+  const NOTED = cutOf('src/server/grants-store.js', 'r = ACTS.run(null, () => leaveOutNow(names, to, by, local));', 'r = leaveOutNow(names, to, by, local);', 'an-act-of-whoever-asks'), said = {}, red = {};
   for (const r of ['page', 'unlock', 'hook']) { said[r] = await roads(`road-${r}`, r); red[r] = await roads(`road-${r}-red`, r, NOTED); }
   ok(same(said, { page: [200, 'nobody', null, true], unlock: [200, true, null, true], hook: [200, 'pass', null, true] }) && ['page', 'unlock', 'hook'].every((r) => red[r][0] === 503 && red[r][2] === 'not_written'), 'the disk refuses it, and it is owed: the page hears what the terminal runs, the unlock that the vault is open, the hook its own word (RED on each of the three: «not saved»)', { said, red });
 }

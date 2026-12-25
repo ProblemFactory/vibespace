@@ -17,6 +17,7 @@
  */
 const T = require('../start-ticks.js');
 const { begunWord, addressableId } = require('../claude-lock-capture.js');
+const { startedBy } = require('../grant-model.js');
 const errWord = (e) => (e && e.code) || 'an error';
 const OPEN_FAMILY = /^(store-blocked|store_unread|store_unreadable|automation_unread)$/;   // a list that is held unread: neither a no nor a failed write
 
@@ -74,7 +75,7 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
   const live = (id, s) => activeSessions().get(id) === s && !over.has(s);
   const holds = (s, r) => (T.owes(s) && s._ticked.rows.find((x) => T.same(x, r))) || null;
   const nameOf = (kind, id) => { try { return String(stores[kind].nameOf(id) || ''); } catch { return ''; } };
-  const at = (s, by = 'start') => ({ cid: addressableId(s), key: keyOf(s), by });
+  const at = (s) => ({ cid: addressableId(s), key: keyOf(s), by: startedBy(s.host ? '' : s.backend || 'claude') });   // (whose conversation it is stands in the giver's word: gone for good, it leaves the list again, row B-2484)
   /** how each of `ats` stands with it, by one reading → null: it cannot be asked now */
   const stand = async (r, ats) => { try { const l = await stores[r.kind].stand(r, ats); return Array.isArray(l) ? l : null; } catch { return null; } };
   const has = async (r, a) => { const l = await stand(r, [a]); return l && typeof l[0].given === 'boolean' ? l[0].given : null; };
