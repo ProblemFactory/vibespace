@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { hubFiles, NON_SESSION, sessionWrites } from './lib/session-writes.mjs';
+import { born, writesElsewhere } from './lib/session-sides-read.mjs';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const require = createRequire(import.meta.url);
 const { SESSION_FIELDS } = require(path.join(REPO, 'src/session-schema.js'));
@@ -22,6 +23,11 @@ const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`o
 // r11211 W4: test-card-lines §7 reads the same scan); its history stays with it
 const FILES = [...hubFiles(REPO), 'src/codex-session-store.js'];   // B-7e2d F8 (主开发 r11503): the codex capture's witness writes _ownWrapper and _codexWitness there (armCodexWitness) — read by this census (the train form: test-card-lines §7's wider scan keeps the hub's list)
 const { writes, others } = sessionWrites(REPO, FILES);
+// row B-0848, unit one: THE DETECTOR's OTHER TWO HOLES. A session's field written in a file outside that list (src/turn-carry.js, src/shown-clock.js, src/spawn/…: held there as session / sess / s), and a
+// field BORN in the session's own literal and never assigned after: ten and four fields stood in no row
+const elsewhere = writesElsewhere(REPO, FILES), literals = born(REPO, Object.keys(SESSION_FIELDS));
+for (const [k, at] of [...elsewhere.writes, ...literals.under]) { if (!writes.has(k)) writes.set(k, new Set()); for (const f of at) writes.get(k).add(f); }
+ok(elsewhere.files.length >= 8 && elsewhere.dead.length === 0 && literals.under.size >= 60, `…read in every hub-side file and off the session's own literals too (${elsewhere.files.length} files more, ${literals.under.size} fields born in a literal)`, `not met any more: ${elsewhere.dead.join(', ')}`);
 const deadAllow = NON_SESSION.filter((n) => !others.has(n.recv));
 ok(deadAllow.length === 0,
   `every non-session receiver on the allowlist still exists (${NON_SESSION.length} entries)`,
@@ -36,7 +42,7 @@ ok(unregistered.length === 0,
 // Dead = the field appears NOWHERE in the file set (object-literal
 // initialization and reads count as alive — the write scanner only sees
 // assignments, but a literal-initialized field like _resumeSpawn is real).
-const allSrc = FILES.map((f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf-8'); } catch { return ''; } }).join('\n');
+const allSrc = [...FILES, ...elsewhere.files].map((f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf-8'); } catch { return ''; } }).join('\n');
 const dead = Object.keys(SESSION_FIELDS).filter((k) => !allSrc.includes(k));
 ok(dead.length === 0, 'no dead schema rows (field gone from the codebase ⇒ remove its row)', dead.join(', '));
 

@@ -1,0 +1,171 @@
+'use strict';
+// WHOSE FACT IS IT: THE WINDOW'S, OR THE CONVERSATION'S? (row B-0848, unit one: the table.)
+// The live session object holds both. As long as a window shows one conversation all its life that costs nothing; a terminal's own program
+// can go on with another one, and then every field has to be asked: does it stay, or was it the conversation's? This module is the ONE
+// answer, a field at a time, for every row of src/session-schema.js, the plain names beside them, and the names the record on the disk
+// uses. It decides nothing by itself and starts nothing: whoever changes the conversation of a window reads what to do here.
+//
+//   window         the window's own: its socket, its clients, its transport, what its start gave and still owes
+//   run            the program's run: its account, its model, its mode, its flags. The program goes on, so they do
+//   turn           the running turn's: over with it
+//   conversation   the conversation's: the next one begins without it
+//   history        a chat's drawn history and its feed: a terminal has none
+//
+// WHAT BECOMES OF IT when the window goes on with a new conversation OF ITS OWN (a clear or a branch made in it). A side says it for all its
+// fields (SIDE_NEXT); a field that differs has a row in NEXT with the reason:
+//   stays       untouched
+//   empty       the next conversation begins with none of it
+//   ended       ended by whoever owns it, as at a turn's or a goal's end; never only emptied
+//   anew        written for the next conversation, as the row says
+//   owed-again  what the window's start gave: owed to the next conversation as it was to the first
+//   carried     the next conversation keeps it, and it is saved under the new id
+//   released    given back to the conversation that was left, BEFORE the window goes on
+//   chat        a chat's row decides it; a terminal has nothing here
+// An OLDER conversation brought back in the window is another matter (step two): the fields whose own value would have to be read back by its
+// id are listed in OLDER_READS, and nothing reads that list yet.
+//
+// scripts/test-session-sides.mjs holds this file to the code: a field, a plain name or a record's name in no list is red, one in two lists
+// is red, and a record's name can stand on no other side than its live field, because its side IS that field's. PURE (no requires).
+
+const words = (s) => s.trim().split(/\s+/);
+
+const FIELDS = {
+  window: words(`
+    _webuiId _opencodePtyId _olderPageEpoch _bulkRead _loadedAt _searchIx _artifactsTimer _taskRecordsTimer _csiAccepted _startSubagentWatcher _retireCompaction _settleTurnLane
+    _interruptTimer _exitAsked _wrapperFrameFile _userInputAt _machineInputAt _stdinAckReceived _lastPtyDataAt _leftBehind _leftBehindLines _killAnswered _killAsk _holderId _ending
+    _endSettle _endState _killPresses _stopAskedAt _ptyOpenedAt _restoreBuf _attachFailed _attachPending _bridgeHeldInputs _attachProbeHeals _bridgeHeals _bridgeCatchUp _bridgeEmptyHeals
+    _pendingEditor _inputAt _reattachAttempts _ladder _droppedLines _cwdRecreated _resumeSwept _resumeWarning _remoteState _metaUnread _vaultWait _remotePort _noticeThere _agentdSession
+    _agentdCfgFile _dialDeviceId _dialReversePort _bridgePort _bareRemote _sizeOwnerWs _childPid _childIdentity _restoreAgentTasks _sbSeen _codexThreadBaseline _captureReservedThreadId
+    _codexPicking _codexCaptureEnded _ownWrapper _codexWitness _startAskedAt _openedThere _letGoThreads _letGoOlder _letGoAt _begunId _begunNot _birthBind _initialGroupId _initialGroupIds
+    _startedByKey _purpose _picks _resumeSpawn _sawFirstId _recordClock _lateBurst _heldLate _peekStamp _streamingLabel _streamingKind
+  `),
+  run: words(`
+    _accountId _authAtSpawn _billingHow _oatRoad _oatGen _oatFileGen _heldPoolMember _heldPoolOrigin _heldRestartAskedAt _heldLinkSaid _poolPick _poolFallback _poolFallbackDwell _apiKeySource _markProofStart
+    _permissionMode _effort _effortOrigin _spawnModel _modelOrigin _spawnContext _pickedModel _pickedModelAt _modelLocked _lockedModel _lockedContext _settingsFileGoverns _outputStyle
+    _fileCheckpoints _fileCheckpointsFacts _cpuNice _autoAllowed _worktree _worktreePath _modeSaid _cmdYes _argsLeftOut _planAllowed _modeAccepted _beforePlan _typedModel _picksSent _pendingModeReqs _secondStepSaid
+    _modelSeq _askSeq _servedSeq _servedFactModel _servedRecIds _askRefused _askReport _reportSeq _echoModel _echoSeq _cliModel _servedQuiet _quietParse _fallbackStopFired _servedModel
+    _servedModelAt _servedViaFallback _codexResetTriedAt _resetCreditEvent _resetCreditOrigin _resetCreditUnwrittenFor _resetCreditKey _resetCreditStale _resetCreditAsked _resetCreditsSeen
+    _turnWallSigs _turnReadingSlot _turnLaneDefer _turnBannerLane _turnWallRefuted _turnLedgerHeld _fiveHourSeen _turnWallRefile _lastReadingFp _readingShadowEndedAt _turnWorkAfterSig
+    _wallProbeTimer _readsOffWall _gateDeferred _codexLastResetsAt _codexLastLane _codexLimitsWaiters _turnAsks _cliConfirmed _resumeLoad _undeliveredActs
+    _valuesNotKnown _browserEnv _browserVariant _toolPick _browserKey _browserProfileId _browserPinOrigin _browserPinOwed _browserHelpers _browserProfileActive _browserCap
+  `),
+  turn: words(`
+    _isStreaming _turnState _turnStateSeen _lastSendLocal _inProgressTools _turnLastError _turnPersonStop _turnJumpStop _turnOpenedAt _turnOpenSaidAt _promptStopReason _turnBy
+    _turnByBackground _turnOpenerFaults _turnOpen _turnLive _turnStartedAt _groupHandover _arFiring _carry _pendingTaskCreates
+  `),
+  conversation: words(`
+    _nameExplicit _msgReachability _autoResume _channelTouches _groupCards _artifacts _helperArtifacts _helperAskedAt _helperAskedAtKey _taskRecords _taskList
+    _stoppedBy _stopContinuedAt _goOnKey _boundWall _wfRuns _wfToolIds _lastContext _convFacts _takenSends
+    _jobsEventsSeenTs _preambleSeen _toolsIntroSeen _mgrIntroSeen _groupSeenAt _ctxSig _groupSnap _sigStale _marksRestored _seenMarksKey
+    _lastRequestAt _lastRequestMember _cacheFact _compactedAt _stampOnRecord _compactedBy _lastRequestOutAt _bornHere _forkSourceId _forkRequested _forkAdopted _cliSaidId _transcriptModel
+    _goal _goalStatus _goalElapsed _goalTokensUsed _prevGoal _lastGoalStatusUuid _goalJsonlFetchAt _vcs _prLinks _cliTitle _todos _resumedBy _moveHold _draftEditAt _lastStopNudge _bookkeptAt
+    _savedAtStart _openedMode _poolPin _poolMark
+  `),
+  history: words(`
+    _historyFloor _floorWordless _normalizer _acpLate _normEpoch _opRing _subNormalizers _helperRearm _historyLoaded _historyNotLoaded _ringChars _ringAt _headKeep _headChain _headCuts _headAt _headPend _headHoles
+    _headHoleGap _headIdent _headFresh _headFailed _headHeld _headHeldCut _headPassed _headEnded _ringHeadKept _cutsWhileRead _wholeReads _historyNotLoadedInfo _heldPeerCards _residentStart
+    _rebuildQueue _rebuildPromise _rewindOut _rebuildProgress _keptLoad _keptFiles _copyStood _copyPaged _copyLet _copyMark _fileRoad _putbackSeen _putbackBelt _noticeCards _shown _unseenAt _lastKinds _agyCards _agySeen
+  `),
+};
+
+/** The live object's names with no underscore (they stand in no row of the schema). */
+const PLAIN = {
+  window: words('mode backend createdAt agentToken taskId pty clients buffer sockName socketPath host hostName keeperSid agentdSession agentdPipe tmuxTarget isTmuxView'),
+  run: ['cwd'],
+  turn: [],
+  conversation: words('backendSessionId claudeSessionId name forkedFrom copiedFrom sourceKind agentKind agentRole agentNickname parentThreadId'),
+  history: words('subagentBuffers subagentEmittedUuids subagentWatchers'),
+};
+
+/** What becomes of a side's fields at an own next conversation. */
+const SIDE_NEXT = { window: 'stays', run: 'stays', turn: 'ended', conversation: 'empty', history: 'chat' };
+
+/** The fields that differ from their side, each with its reason. */
+const NEXT = {
+  // the window's: what its start gave is owed again, what is known of whose conversation it shows is written anew
+  _picks: ['owed-again', 'the account and the name its form stated are owed to the conversation the window goes on with, as they were to the first; nothing is left in this field once they have landed, so whoever writes that keeps them apart (step one)'],
+  _birthBind: ['owed-again', "the groups the window was opened into (task-membership birthBindOwed)"],
+  _begunId: ['anew', 'the new id: proven begun here. ONE writer assigns it (src/server/conversation-ops.js)'],
+  _begunNot: ['empty', 'it was said of the conversation that was left'],
+  _openedThere: ['empty', 'it was said of the conversation that was left'],
+  _letGoThreads: ['anew', 'the id that was left, the newest last'],
+  _letGoAt: ['anew', 'the moment it was left'],
+  _letGoOlder: ['anew', 'whether the one that was left was older than the window'],
+  // the turn's
+  _carry: ['released', 'deliveries staged for the conversation that was left: put back to its queue, or its confirmation would mark them read and its key would follow the window'],
+  // the conversation's: ended by name, never left running on the next one
+  _stoppedBy: ['ended', 'why the one that was left stood still'],
+  _stopContinuedAt: ['ended', 'the continue it had'],
+  _goOnKey: ['ended', 'the one automatic continue it was owed'],
+  _boundWall: ['ended', 'the limit it met'],
+  _goal: ['ended', 'its goal'], _goalStatus: ['ended', 'its goal'], _goalElapsed: ['ended', 'its goal'], _goalTokensUsed: ['ended', 'its goal'], _prevGoal: ['ended', 'its goal'],
+  _lastGoalStatusUuid: ['ended', 'its goal'], _goalJsonlFetchAt: ['ended', 'its goal'],
+  // the conversation's: known of the next one by what proved it
+  _bornHere: ['anew', 'yes for a clear (nothing before its first record), no for a branch'],
+  _forkSourceId: ['anew', 'the parent for a branch, none for a clear'],
+  _savedAtStart: ['anew', 'nothing is saved with the next one yet: its id with every value blank, never «not known»'],
+  // the conversation's, that a person chose for the window's work and the next one keeps
+  _poolPin: ['carried', "a person's pin goes on with the work in the window; its record is kept by the socket's name (data/pool-pins), and it is saved with the new id's settings"],
+  _openedMode: ['carried', 'the next one was opened by this very run, so it was opened as the run was'],
+  // the plain names
+  backendSessionId: ['anew', 'the new id'], claudeSessionId: ['anew', 'the new id'],
+  forkedFrom: ['anew', "a branch's parent alone: the list left standing would hang what the one before it sent on the next (src/server/sent-record.js)"],
+  name: ['anew', "none was given to it: the window's plain name, unless one is among what the start still owes"],
+};
+
+/** THE RECORD'S NAMES (data/session-meta), each with the live field it keeps. Its side and what becomes of it are THAT FIELD'S: one fact, one side. */
+const RECORD = {
+  name: 'name', nameExplicit: '_nameExplicit', purpose: '_purpose', cwd: 'cwd', spawnModel: '_spawnModel', cpuNice: '_cpuNice', autoResume: '_autoResume', agentdPipe: 'agentdPipe', host: 'host',
+  hostName: 'hostName', keeperSid: 'keeperSid', dialDeviceId: '_dialDeviceId', bridgePort: '_bridgePort', dialReversePort: '_dialReversePort', agentdSession: '_agentdSession',
+  cwdRecreated: '_cwdRecreated', forkRequested: '_forkRequested', forkSourceId: '_forkSourceId', browserPinOwed: '_browserPinOwed', resumeSpawn: '_resumeSpawn', sawFirstId: '_sawFirstId',
+  remotePort: '_remotePort', backend: 'backend', backendSessionId: 'backendSessionId', claudeSessionId: 'claudeSessionId', sourceKind: 'sourceKind', agentKind: 'agentKind', agentRole: 'agentRole',
+  agentNickname: 'agentNickname', parentThreadId: 'parentThreadId', permissionMode: '_permissionMode', modeSaid: '_modeSaid', argsLeftOut: '_argsLeftOut', openedMode: '_openedMode', effort: '_effort', modelOrigin: '_modelOrigin',
+  effortOrigin: '_effortOrigin', valuesNotKnown: '_valuesNotKnown', startedByKey: '_startedByKey', savedAtStart: '_savedAtStart', picks: '_picks', outputStyle: '_outputStyle', fileCheckpoints: '_fileCheckpointsFacts',
+  browserKey: '_browserKey', browserVariant: '_browserVariant', browserProfileId: '_browserProfileId', browserPinOrigin: '_browserPinOrigin', browserEnv: '_browserEnv', browserCap: '_browserCap',
+  browserProfileActive: '_browserProfileActive', worktree: '_worktree', worktreePath: '_worktreePath', modelLocked: '_modelLocked', lockedModel: '_lockedModel', lockedContext: '_lockedContext',
+  spawnContext: '_spawnContext', settingsFileGoverns: '_settingsFileGoverns', agentToken: 'agentToken', taskId: '_initialGroupId', taskIds: '_initialGroupIds', startOwes: '_birthBind',
+  begunNot: '_begunNot', begunId: '_begunId', openedThere: '_openedThere', toolPick: '_toolPick', accountId: '_accountId', billingHow: '_billingHow', oatRoad: '_oatRoad', oatGen: '_oatGen',
+  poolMark: '_poolMark', heldPoolMember: '_heldPoolMember', heldPoolOrigin: '_heldPoolOrigin', poolFallback: '_poolFallback', poolFallbackDwell: '_poolFallbackDwell', poolPin: '_poolPin',
+  authAtSpawn: '_authAtSpawn', createdAt: 'createdAt', webuiSessionId: '_webuiId', mode: 'mode', letGoThreads: '_letGoThreads', letGoAt: '_letGoAt', letGoOlder: '_letGoOlder',
+  msgReachability: '_msgReachability', pendingEditor: '_pendingEditor', artifacts: '_artifacts', channelTouches: '_channelTouches', groupCards: '_groupCards', taskRecords: '_taskRecords',
+  helperAskedAt: '_helperAskedAt', apiKeySource: '_apiKeySource', pickedModel: '_pickedModel', pickedModelAt: '_pickedModelAt', modelSeq: '_modelSeq', servedViaFallback: '_servedViaFallback',
+  prevGoal: '_prevGoal', stoppedBy: '_stoppedBy', vcs: '_vcs', prLinks: '_prLinks', cliTitle: '_cliTitle', cacheFact: '_cacheFact', compactedAt: '_compactedAt', lastRequestAt: '_lastRequestAt',
+  lastRequestMember: '_lastRequestMember', forkedFrom: 'forkedFrom', copiedFrom: 'copiedFrom', askSeq: '_askSeq', askRefused: '_askRefused', askReport: '_askReport', reportSeq: '_reportSeq',
+  echoModel: '_echoModel', echoSeq: '_echoSeq', cliModel: '_cliModel', factServedSeq: '_servedSeq', factServedModel: '_servedFactModel',
+};
+
+/** The record's names with no live field of their own: [side, what becomes of it, why]. */
+const RECORD_ONLY = {
+  seenMarks: ['conversation', 'empty', 'what it was told, eight live fields in one (src/seen-marks.js): the next one is told its own, whole, once'],
+  costKept: ['conversation', 'empty', "the sum it cost, a chat's alone"],
+  mainAskedAt: ['conversation', 'empty', "since when its main program's questions wait (src/server/main-asks.js)"],
+  browserKeyFor: ['conversation', 'stays', 'FOR WHICH conversation the browser key was decided: left as it is, it is the fence that keeps the next one from being bound to that browser (src/server/browser-bindings.js)'],
+  browserPinAtStart: ['run', 'stays', "what the start's ladder picked for a run with no browser key yet"],
+  orphanedAt: ['window', 'stays', 'when its socket was found with no window'], readoptedAt: ['window', 'stays', 'when a window took it again'],
+  stopReason: ['window', 'stays', "why the program ended, read off the ended window's record"], afterError: ['window', 'stays', "the end's own word"], deadFacts: ['window', 'stays', "the end's own facts"],
+  bufferOwner: ['window', 'stays', 'whose buffer file it is'], unwritten: ['window', 'stays', 'the store: a change that has not landed'],
+};
+
+/** STEP TWO, read by nothing yet: the fields whose OWN value an older conversation brought back would have to be read by its id, and where it is kept. */
+const OLDER_READS = {
+  _nameExplicit: 'the custom names of the user state', _autoResume: 'the per-conversation settings of the user state', _poolPin: 'the per-conversation settings of the user state',
+  _poolMark: 'data/pool-marks.json', _openedMode: 'the kept record of its last window', _savedAtStart: 'the per-conversation settings of the user state',
+  _msgReachability: 'nowhere: it is kept in the record of the window that widened it, so it begins at «inherit»',
+};
+
+const SIDES = Object.keys(FIELDS);
+const SIDE_OF = new Map();
+for (const side of SIDES) for (const f of [...FIELDS[side], ...PLAIN[side]]) if (!SIDE_OF.has(f)) SIDE_OF.set(f, side);
+
+/** The side of a live field (or a plain name) → one of SIDES, or null: it is in no list. */
+const sideOf = (field) => SIDE_OF.get(field) || null;
+/** What becomes of a live field at an own next conversation → a word of the head, or null. */
+const nextOf = (field) => (Object.hasOwn(NEXT, field) ? NEXT[field][0] : SIDE_NEXT[sideOf(field)] || null);
+/** The record's name → {side, next, field}: its live field's own answer, or its row in RECORD_ONLY; null = in no list. */
+function recordOf(name) {
+  if (Object.hasOwn(RECORD, name)) { const field = RECORD[name]; return { side: sideOf(field), next: nextOf(field), field }; }
+  if (Object.hasOwn(RECORD_ONLY, name)) { const [side, next] = RECORD_ONLY[name]; return { side, next, field: null }; }
+  return null;
+}
+
+module.exports = { SIDES, FIELDS, PLAIN, SIDE_NEXT, NEXT, RECORD, RECORD_ONLY, OLDER_READS, sideOf, nextOf, recordOf };

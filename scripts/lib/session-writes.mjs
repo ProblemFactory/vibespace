@@ -60,7 +60,7 @@ export function sessionWrites(REPO, files, { forms = 'assign', extra = [] } = {}
   for (const f of files) {
     let src = '';
     try { src = fs.readFileSync(path.join(REPO, f), 'utf-8'); } catch { continue; }
-    for (const m of src.matchAll(/\b([A-Za-z_$][\w$]*)\._([A-Za-z0-9_]+)\s*=[^=]/g)) note(m[1], '_' + m[2], f);
+    for (const m of src.matchAll(/\b([A-Za-z_$][\w$]*)\._([A-Za-z0-9_]+)\s*(?:\|\||&&|\?\?|[-+])?=[^=]/g)) note(m[1], '_' + m[2], f);   // row B-0848: «||=», «??=», «+=» are writes too (three fields had no row)
     if (forms !== 'all') continue;
     for (const m of src.matchAll(/\b([A-Za-z_$][\w$]*)\[\s*['"`](_[A-Za-z0-9_]+)['"`]\s*\]\s*=[^=]/g)) note(m[1], m[2], f);
     for (const m of src.matchAll(/Object\.assign\(\s*([A-Za-z_$][\w$]*)\s*,\s*\{([^{}]*)\}/g)) for (const k of m[2].matchAll(/(?:^|,)\s*(_[A-Za-z0-9_]+)\s*(?::|,|$)/g)) note(m[1], k[1], f);
