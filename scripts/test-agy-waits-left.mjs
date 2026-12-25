@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // WHAT A PRESS ALLOWS ONCE, AND NOTHING THAT WAITS IS LOST, on Antigravity (row B-b79a; data/bin/agy-wrapper.js, «WHAT A MESSAGE RUNS UNDER»; src/queue-putback.js leftWaitingOf). The program is started anew between two
 // turns, so a retry that may use every tool is a start of its own. The REAL wrapper over a stand-in program (scripts/lib/agy-waits-world.mjs); every scene is judged by what RAN.
-//   ① «Allow once and retry»   ② nothing that waits is lost
+//   ① «Allow once and retry»   ② nothing that waits is lost   ③ VibeSpace's own reminder at a stop, which nobody typed
 // What is picked while something runs or waits: test-agy-waits-its-mode. A red copy for each part.
 import './scratch.mjs';
 import path from 'node:path';
@@ -58,4 +58,12 @@ ok(f.file === '; one; ; two; ;' && /one; two;/.test(fRed.file) && /two; ; two;/.
 
 ok(ov.file === '; one; one+two; two+one; one; ;' && is(ov.ran, ['two: own - -', 'one: own - -']) && /one\+two; two; /.test(ovRed.file), `the second is steered over the first, which has not gone yet: both wait until each goes: ${ov.file}; RED: ${ovRed.file}`, show({ ov, ovRed }));
 ok(ta.file === '; one; one+two; ;' && /one\+two; one; ;/.test(taRed.file), `a Stop takes both: the file names neither from then on: ${ta.file}; RED (the first is marked after the file is written): ${taRed.file}`, show({ ta, taRed }));
+
+console.log('③ a reminder nobody typed runs in what stands as it begins');
+// (the hub's answer to each of the wrapper's questions is one address that holds it)
+const REMINDS = { VIBESPACE_API: `data:application/json,${encodeURIComponent(show({ block: true, reason: 'tidy up' }))}#`, VIBESPACE_SESSION_TOKEN: 'vsst_test' }, REMINDER = '<vibespace-reminder>tidy up</vibespace-reminder>';
+/** it waits behind a message, no mode was picked, and one is picked now */
+const reminded = (file) => scene(file, { env: REMINDS }, async (s) => { const list = () => s.of('queue_changed').at(-1)?.items || []; await s.piece(m1); await s.begins(1); await s.piece(m2); await s.on(); await s.until(() => list().some((r) => r.kind === 'system'), 'the reminder'); await s.piece(mode('accept-edits')); await s.readOn(); const marks = list().map((r) => r.asSent === true); await s.on(); return { marks }; });
+const [rm, rmRed] = await Promise.all([reminded(REAL), reminded(redOf('reminder-as-queued', ['if (!opts.as && !opts.nudge) opts.as', 'if (!opts.as) opts.as'], ['return !q.opts?.nudge && KEYS', 'return KEYS']))]);
+ok(is(rm.ran, ['one: own - -', 'two: own - -', `${REMINDER}: accept-edits - -`]) && is(rm.marks, [false]) && rmRed.ran?.at(-1) === `${REMINDER}: own - -` && is(rmRed.marks, [true]), `${show(rm.ran?.at(-1))}, and its row says nothing of another mode; RED (it keeps what stood as it was queued): ${show(rmRed.ran?.at(-1))}`, show({ rm, rmRed }));
 report();

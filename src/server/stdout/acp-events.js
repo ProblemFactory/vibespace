@@ -36,6 +36,21 @@ function poolMarkUnsavedNotice(why) {
     text: w === 'store_unread' ? `The pool of this conversation was not saved — the list of pool marks could not be read. ${POOL_MARK_TAIL}` : `The pool of this conversation was not saved (${w}). ${POOL_MARK_TAIL}` };
 }
 
+/** A TURN'S MODE CAME BACK FROM THE RECORD WITH A RESTART OF THE HUB (`_modeSaid.turn`), and the turn may have ended while no hub listened: the last record that says `modeRuns` in what the restore read, or null */
+function lastRuns(buffer) {
+  const text = typeof buffer === 'string' ? buffer : '';
+  for (let at = text.length, tries = 0; at > 0 && tries < 20; tries++) {
+    at = text.lastIndexOf('"modeRuns"', at - 1); if (at < 0) return null;
+    const from = text.lastIndexOf('\n', at) + 1, to = text.indexOf('\n', at);
+    let r = null; try { r = JSON.parse(text.slice(text.indexOf('{', from), to < 0 ? undefined : to)); } catch { /* a line cut short: the one before it */ }   // (an attach's clear preamble may stand in front of the line)
+    if (r && r.type === 'acp' && (r.kind === 'config' || r.kind === 'session')) return r;
+    at = from;
+  }
+  return null;
+}
+/** A MODE THAT WAITS FOR THE TURN THAT RUNS is confirmed to the person, and saved as the person's pick, before the agent is asked for it (row B-b79a): session → {over: what was saved before all that wait, last: the one that waits, refused} */
+const overWaiting = new WeakMap();
+
 function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
   // sessionModelFor: the session's OWN model (lane agy-wall-signal r2 — the wall's group; server.js's literal must carry
   // every name destructured here: test-fable-cap-pool-storm §10)
@@ -68,7 +83,12 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
       if (typeof rec.mode !== 'string') { if (saidNew && session.sockName) { try { writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), modeSaid: session._modeSaid || undefined }, { durable: true }); } catch { } } return; }   // a restart of the hub reads that word back
       const m = rec.mode || null, was = session._openedMode || null, opened = openedSaid(was, rec.mode, rec.kind === 'session');   // the word its program has for «none named»: its START's own record says it, a `config` is a change (r16227 (4))
       // 主开发 r15027: the mode a person asked for on this running conversation, confirmed — saved as its own; the wrapper's own word is nobody's pick
-      const ST = require('../../stated-picks.js'), press = ST.confirmsMode(session, m); if (press) { try { require('../conversation-ops.js').handPick(session, ST.pressedMode(press)); } catch { } }
+      const ST = require('../../stated-picks.js'), press = ST.confirmsMode(session, m); if (press) { try { if (runs) overWaiting.set(session, { over: overWaiting.has(session) ? overWaiting.get(session).over : require('../conversation-ops.js').beforePlan(session), last: m, refused: false }); require('../conversation-ops.js').handPick(session, ST.pressedMode(press)); } catch { } }
+      // …and behind a refusal another mode stands than the one that waits: that one, or a narrower one picked over it, was refused, and it is asked for no more. What was saved before is saved again, or the next start asked for it
+      const waited = press ? null : overWaiting.get(session);
+      if (waited && waited.last === m) waited.refused = false;
+      else if (waited && waited.refused) { overWaiting.delete(session); const { over, last } = waited; if (over) { try { require('../conversation-ops.js').handPick(session, { permission: over.saved, permissionByHand: over.hand }, { leaving: last, back: over }); } catch { } } }
+      if (!runs) overWaiting.delete(session);   // the agent is in the mode that stands
       const moved = (session._permissionMode || null) !== m; if (!moved && opened === was && !saidNew) return;
       session._permissionMode = m; session._openedMode = opened;
       // round 2 (law B): the person's permission mode — the writer's NEXT write, the ack after it
@@ -78,11 +98,14 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
     // …AND A MODE THE AGENT REFUSED (主开发 r15891): the wrapper's notice names it (`modeRefused`) and is a card of the conversation. That press is over
     // (no older one: src/stated-picks.js refusedPress): every window's badge goes back to the mode in force, and the window that pressed says it. `final`:
     // a restart in that mode asks the same agent again. No press waits (the wrapper's own ask at its start, a replayed line): nobody is told twice. A
-    // wrapper from before has the card alone
+    // wrapper from before has the card alone. A press that was confirmed before the agent was asked (it waited for the turn that ran) is over
+    // already, and saved: the record behind this notice says which mode stands now (`overWaiting`, noteMode)
     const noteRefusedMode = (msg) => {
       const press = typeof msg.modeRefused === 'string' ? require('../../stated-picks.js').refusedPress(session, msg.modeRefused) : null;
+      if (typeof msg.modeRefused === 'string' && overWaiting.has(session)) overWaiting.get(session).refused = true;
       if (press) broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: false, final: true, mode: msg.modeRefused, by: press.by, error: String(msg.text || '').slice(0, 600) || null });
     };
+    if (session._modeSaid && session._modeSaid.turn) { const last = lastRuns(session.buffer); if (last) noteMode({ modeRuns: last.modeRuns }); }
     // ACP v1 harnesses (S8, docs/design-harness-plugins.md §2.3): the
     // generic wrapper (data/bin/acp-wrapper.js) journals ONE JSON record per
     // line ({type:'acp', kind, …}; shape documented at its top). This

@@ -330,7 +330,8 @@ function currentEffortValue() { const o = effortOption(); return o ? String(o.cu
 // A mode, a model and an effort are the SESSION's in this protocol: `session/prompt` names none of them. A message that waits here (ACP has no
 // queue: promptQueue) runs later than it was typed, so what it was typed under is told to the agent right before it begins (`standAs`), and:
 //   · `stands` = what the next message comes in under: the person's pick, else what the agent says. Every prompt takes a copy as it is read
-//     (`opts.as`); the window's chip shows it (each `config` record's `model` / `mode`; its `configOptions` are the agent's own words);
+//     (`opts.as`); the window's chip shows it (each `config` record's `model` / `mode`; its `configOptions` are the agent's own words). VibeSpace's
+//     own reminder at a stop, which nobody typed, keeps none: it takes what stands as it BEGINS, and no mark or line speaks of it as sent;
 //   · a pick made while something runs or waits is told as the first message typed behind it begins, or as soon as nothing runs and nothing waits
 //     (`settle`). ONLY A NARROWER MODE IS TOLD AT ONCE (which one that is: `WAITS.noWider`);
 //   · a message never runs where the agent may do more than in the mode it was typed under: a mode the agent refuses, or does not answer, is
@@ -734,7 +735,7 @@ function handleQueueOp(msg) {
 }
 
 function endPrompt(mine, stopReason, error, opts) {
-  record('prompt_end', { promptId: mine.id, stopReason, error: error || null });
+  record('prompt_end', { promptId: mine.id, stopReason, error: error || null, ...(mine.began === false ? { began: false } : {}) });   // `began`: it did not run for its mode (`notRun`), so nothing was interrupted
   if (activePrompt === mine) activePrompt = null;
   meta.streaming = false; meta.activePromptId = null;
   if (mine.dispatched) scheduleMeta(); else writeMetaNow();   // …one that never went: its words went back, and the file says no more that they wait
@@ -746,7 +747,7 @@ function endPrompt(mine, stopReason, error, opts) {
 /** → false: it never reached the agent (its words went back) */
 async function runPrompt(blocks, opts = {}) {
   if (!meta.sessionId) throw new Error('no ACP session yet');
-  if (!opts.as) opts.as = { ...stands };   // B-b79a: what it runs under
+  if (!opts.as && !opts.nudge) opts.as = { ...stands };   // B-b79a: what it runs under
   if (activePrompt) {
     promptQueue.push({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), blocks, opts });
     publishQueue();
@@ -774,8 +775,8 @@ async function runPrompt(blocks, opts = {}) {
   // turn. Re-check after EVERY await before dispatching; a cancelled prompt ends
   // as 'cancelled' and never reaches the agent at all.
   if (mine.cancelled) { peerBack(mine, 'stopped before it was delivered'); endPrompt(mine, 'cancelled', null, opts); return false; }
-  const fits = await standAs(opts.as, mine);   // the last wait before it goes: nothing is asked between this and the prompt itself
-  if (mine.cancelled || !fits) { if (mine.cancelled) peerBack(mine, 'stopped before it was delivered'); else notRun(mine); endPrompt(mine, 'cancelled', null, opts); return false; }
+  const fits = await standAs(opts.nudge ? stands : opts.as, mine);   // the last wait before it goes: nothing is asked between this and the prompt itself
+  if (mine.cancelled || !fits) { if (mine.cancelled) peerBack(mine, 'stopped before it was delivered'); else { notRun(mine); mine.began = false; } endPrompt(mine, 'cancelled', null, opts); return false; }
   record('prompt_start', { promptId, blocks: prompt.length });
   let stopReason = 'end_turn', error = null;
   try {
@@ -939,17 +940,19 @@ async function handleInput(msg) {
         record('queue_dropped', droppedRecordFor(putBack.map(droppedRow), { dropId: `${process.pid}-${++dropSeq}`, turnId: meta.activePromptId || null }));
       }
       if (activePrompt) activePrompt.cancelled = true;   // first: the file says no more that what went back waits
+      // Only cancel a turn the agent KNOWS about: a session/cancel for a
+      // prompt we never dispatched is at best a no-op and at worst latched by
+      // the agent, cancelling the NEXT turn instead (the mock agent does
+      // exactly that). runPrompt drops the undispatched prompt itself.
+      // …and the word goes before the file that says what waits is written and synced.
+      if (activePrompt?.dispatched) {
+        notify('session/cancel', { sessionId: meta.sessionId });
+        log('session/cancel sent');
+      }
       if (dropped.length) publishQueue();
-      if (activePrompt) {
-        if (!activePrompt.dispatched) writeMetaNow();
-        // Only cancel a turn the agent KNOWS about: a session/cancel for a
-        // prompt we never dispatched is at best a no-op and at worst latched by
-        // the agent, cancelling the NEXT turn instead (the mock agent does
-        // exactly that). runPrompt drops the undispatched prompt itself.
-        if (activePrompt.dispatched) {
-          notify('session/cancel', { sessionId: meta.sessionId });
-          log('session/cancel sent');
-        } else log('interrupt before dispatch — the prompt is dropped, no session/cancel sent');
+      if (activePrompt && !activePrompt.dispatched) {
+        writeMetaNow();
+        log('interrupt before dispatch — the prompt is dropped, no session/cancel sent');
       }
       // Always: a Stop leaves no question hanging (per spec every pending
       // request_permission is answered 'cancelled'), including one left over

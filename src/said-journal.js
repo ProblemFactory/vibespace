@@ -159,7 +159,8 @@ function splitGoodbye(live) { const s = String(live || ''), k = s.lastIndexOf(GO
  *  turn's end among those would leave the conversation reading as working. → those alone, in their order, whole as the file holds them ('' where
  *  the catch-up held all n): a line met twice ACTS twice — a message handed back was kept twice for its conversation (主开发 r15257). They
  *  meet the consumer after lines said later, so a record that only tells a STATE one of those has told since is left out (an older turn's end
- *  would be the last word); a `session` record names the conversation too: where its mode alone was told since, it goes in without it */
+ *  would be the last word); a `session` record names the conversation too: where its mode alone was told since, it goes in without it, and
+ *  without what it says beside it (the mode of the turn that ran, the one its program named) */
 const STATE_OF = new Map([['prompt_start', 'turn'], ['prompt_end', 'turn'], ['queue_changed', 'queue'], ['session', 'conversation'], ['config', 'mode']]);
 const LABELS = new Set(['agent_message_chunk', 'agent_thought_chunk', 'tool_call']);   // the updates that say what the agent is doing now
 const stateOf = (r) => {
@@ -180,7 +181,7 @@ function unmetSaid(fed, n, met = '') {
   return F.slice(-n, F.length - M.length).map((l) => {
     const r = told.size ? rec(l) : null, w = stateOf(r);
     if (w && told.has(w)) return '';
-    return (w === 'conversation' && told.has('mode') ? JSON.stringify({ ...r, mode: undefined }) : l) + '\n';
+    return (w === 'conversation' && told.has('mode') ? JSON.stringify({ ...r, mode: undefined, modeRuns: undefined, modeNamed: undefined }) : l) + '\n';
   }).join('');
 }
 

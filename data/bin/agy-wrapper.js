@@ -258,7 +258,7 @@ function noteModes() { meta.agentMode = state.mode; meta.modes = modesOf(); sche
 // ── WHAT A MESSAGE RUNS UNDER (row B-b79a) ──
 // agy takes a model, an effort and a mode only AS IT STARTS, so a pick is a restart between two turns. A message that waits (the queue is this
 // wrapper's own: promptQueue) runs later than it was typed. So every prompt keeps a copy of what stood as it was read (`opts.as`), and it is
-// written only to a process that was started for it:
+// written only to a process that was started for it (VibeSpace's own reminder at a stop, which nobody typed, keeps none: it takes what stands as it begins):
 //   · `state` = what stands: the person's pick (the window's chip, the `config` records, the conversation's own mode). `runs` = what the living
 //     process was started with. A process is started for the first message that waits, or for what stands where none does (startChild);
 //   · before a message leaves the queue, and once more after its last wait, `fits(needOf(its opts))` must hold; else agy is restarted for it and
@@ -279,7 +279,7 @@ function needOf(opts) {
 }
 const fits = (need) => !!runs && [...KEYS, 'left'].every((k) => runs[k] === need[k]) && runs.once === need.once && !runs.spent;
 /** does it run under something else than what stands now? (the strip's word) */
-const asSent = (q) => { const need = needOf(q.opts); return KEYS.some((k) => need[k] !== state[k]); };
+const asSent = (q) => { const need = needOf(q.opts); return !q.opts?.nudge && KEYS.some((k) => need[k] !== state[k]); };
 /** …and another one than it was sent in: a narrower one that was picked since */
 const narrowed = (q) => !!q.opts?.as && needOf(q.opts).mode !== q.opts.as.mode;
 const asSentIds = () => promptQueue.filter(asSent).map((q) => `${q.id} ${needOf(q.opts).mode}`).join();
@@ -1576,7 +1576,7 @@ function endPrompt(mine, stopReason, error, opts) {
  *  (written to agy — the turn is open), or {mode:null, reason} (it never reached agy: Stop before it was written, not
  *  signed in, not running). The peer frame answers from this (lane agy-peer-wake); a person's line ignores it. */
 async function runPrompt(text, opts = {}) {
-  if (!opts.as) opts.as = stands();   // B-b79a: what stands as it is read
+  if (!opts.as && !opts.nudge) opts.as = stands();   // B-b79a: what stands as it is read
   // r11718 U2 (L1): ONCE THIS WRAPPER ENDS (its signal: the CLI's input closed, endAfterChild) NO PROMPT IS WRITTEN TO ITS CLI — it is
   // queued, and the end puts it back (finalizeExit: a person's line into the box by «exit», a peer's words back to its sender); before
   // this unit a prompt taken in that window was written to the closed input and lost

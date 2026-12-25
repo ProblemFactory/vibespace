@@ -85,6 +85,12 @@ const WF_STALLED_POLL_MS = 15000;
  * ChatStatusBar — status bar for chat mode sessions.
  * Shows model, permission mode, background tasks, context usage, cache ratio, cost.
  */
+/** is a press at `t` the chip's own (its icon and its words too)? Not one on a door of its own that is drawn inside it: the thinking level in the model's chip opens its own menu */
+export function ownPress(anchor, t) {
+  const door = t?.closest?.('[data-door-part]');
+  return t === anchor || (!!anchor.contains?.(t) && !(door && door !== anchor && anchor.contains(door)));
+}
+
 export class ChatStatusBar {
   /**
    * @param {object} ws - WsManager instance
@@ -1792,9 +1798,9 @@ export class ChatStatusBar {
       const navR = nav && typeof nav.getClientRects === 'function' && nav.getClientRects().length && nav.getBoundingClientRect().width >= nav.getBoundingClientRect().height ? nav.getBoundingClientRect() : null;
       if (typeof dropdown.style.setProperty === 'function') dropdown.style.setProperty('--dd-room', dropdownRoom({ anchorTop: rect.top, containerTop: containerRect.top, barBottom: navR ? navR.bottom : 0, scale }) + 'px');
       // an outside press closes it — THE ONE closer (utils.js onOutsidePress: capture-phase pointerdown, so a press
-      // into an app's picture counts too); its own rule kept: a press on the chip, its icon and its words too, is the toggle's, and a
+      // into an app's picture counts too); its own rule kept: a press on the chip, its icon and its words too, is the toggle's (ownPress), and a
       // press in another [data-popover] still closes it (it never honoured the chained-popover rule)
-      onOutsidePress(dropdown, () => dropdown.remove(), { ignore: (t) => t === anchor || !!anchor.contains?.(t), nested: false });
+      onOutsidePress(dropdown, () => dropdown.remove(), { ignore: (t) => ownPress(anchor, t), nested: false });
       // A PANEL KEEPS ITS NATURAL WIDTH AND SLIDES (lane ui-controls-and-bugs — the width sweep's rule 4: the health panel,
       // filled AFTER the clamp above ran, was squeezed to a 130 px strip at the right edge of a 320 px window). Once the caller
       // has filled it — and again whenever its content changes — it is measured as wide as its content wants (up to the

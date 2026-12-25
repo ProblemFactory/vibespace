@@ -127,7 +127,7 @@ console.log('— ① the same chip element survives twenty updates');
 // import FIRST: the module tree has no DOM access at import (utils.js's tooltip
 // setup only wires itself when a document already exists); the fake document
 // is installed for construction + render alone.
-const { ChatStatusBar } = await import(pathToFileURL(path.join(repo, 'src/lib/chat-status-bar.js')).href);
+const { ChatStatusBar, ownPress } = await import(pathToFileURL(path.join(repo, 'src/lib/chat-status-bar.js')).href);
 globalThis.document = { createElement: (t) => new FakeEl(t) };
 {
   const bar = mkBar(ChatStatusBar);
@@ -164,6 +164,19 @@ globalThis.document = { createElement: (t) => new FakeEl(t) };
   // a render with NOTHING changed writes nothing at all
   const w = counters.innerHTML; bar.render();
   ok(counters.innerHTML === w, `① a render with no change writes no innerHTML at all (${counters.innerHTML - w} writes)`);
+  bar.dispose();
+}
+
+// ── ①b a press on a chip whose menu is open ───────────────────────────────
+console.log('— ①b with a chip\'s menu open, a press on that chip is the toggle\'s, a press on another door drawn inside it is not');
+{
+  const el = (up, door) => ({ up, door, contains(t) { for (let n = t; n; n = n.up) if (n === this) return true; return false; }, closest(what) { for (let n = this; n && what === '[data-door-part]'; n = n.up) if (n.door) return n; return null; } });
+  const chip = el(null), icon = el(chip), level = el(chip, true), word = el(level), beside = el(null);   // the model's chip, its icon, the thinking level inside it, that one's words
+  const ways = (own) => [[chip, chip], [chip, icon], [level, level], [level, word], [chip, level], [chip, word], [level, chip], [chip, beside]].map(([anchor, t]) => (own(anchor, t) ? 'toggle' : 'outside')).join();
+  const want = 'toggle,toggle,toggle,toggle,outside,outside,outside,outside', got = ways(ownPress), red = ways((anchor, t) => t === anchor || !!anchor.contains?.(t));
+  ok(got === want && red !== want, `①b with the model's menu open a press on the thinking level is outside it, so the menu gives way to the level's own (${got}); RED (whatever stands in the chip is the chip's): ${red}`);
+  const bar = mkBar(ChatStatusBar); bar.applyStatus({ ...firstStatus, effort: 'high' });
+  ok(read('src/lib/chat-status-bar.js').includes('{ ignore: (t) => ownPress(anchor, t), nested: false }') && /class="chat-status-effort[^>]* data-door-part="/.test(byKey(bar).model.innerHTML), '①b …the one closer asks it, and the level in the model\'s chip is drawn as such a door', byKey(bar).model.innerHTML);
   bar.dispose();
 }
 

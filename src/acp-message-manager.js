@@ -804,7 +804,8 @@ class AcpMessageManager extends MessageWindow {
     // B-f3d9 U2a (主开发 r10243): A STOP OR A STEER THAT CANCELS A PROMPT STILL IN ITS WAIT drew «Interrupted» for a turn that never
     // started — on the «written» road a prompt whose promptId was never written started no turn (its «not_written» says what became
     // of its line); a turn that did start keeps «Interrupted». A wrapper that writes no «written» keeps today's card
-    const started = !this._writtenRoad || !rec.promptId || String(rec.promptId) === this._writtenPromptId;
+    // …nor for one that did not run for its mode (`began: false`, row B-b79a): nothing ran, and where it was a person's a card says why
+    const started = rec.began !== false && (!this._writtenRoad || !rec.promptId || String(rec.promptId) === this._writtenPromptId);
     if (reason === 'cancelled' && !started) {
       // no card: nothing ran
     } else if (reason === 'cancelled') {

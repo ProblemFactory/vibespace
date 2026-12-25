@@ -34,8 +34,8 @@ const twice = (file) => scene(file, { env: { HOLD: '1', REFUSE: 'plan' } }, asyn
 const byMode = (file) => typed(file, { mode: 'plan', env: { MODES_ONLY: '1' } }, [m2, mode('build'), m3], 2);
 
 const [w, wRun, wPick, wAll, o, oRed, n, nWait, ol, olStay, olMark, id1, u, uKnown, bm] = await Promise.all([wider(REAL),
-  wider(redOf('at-its-beginning', ['const fits = await standAs(opts.as, mine);', 'const fits = await standAs({ ...stands }, mine);'])), wider(redOf('told-at-once', ['  if (waits) { sayStands(\'pick\'); return true; }', ''], NO_SECOND_LOOK), { atOnce: true }),
-  wider(redOf('copied-late', ["await runPrompt(blocks, { msgId: msg.msgId || '', as });", "await runPrompt(blocks, { msgId: msg.msgId || '' });"], ['if (!opts.as) opts.as = { ...stands };', 'if (!opts.as) opts.as = stands;'])),
+  wider(redOf('at-its-beginning', ['const fits = await standAs(opts.nudge ? stands : opts.as, mine);', 'const fits = await standAs({ ...stands }, mine);'])), wider(redOf('told-at-once', ['  if (waits) { sayStands(\'pick\'); return true; }', ''], NO_SECOND_LOOK), { atOnce: true }),
+  wider(redOf('copied-late', ["await runPrompt(blocks, { msgId: msg.msgId || '', as });", "await runPrompt(blocks, { msgId: msg.msgId || '' });"], ['if (!opts.as && !opts.nudge) opts.as = { ...stands };', 'if (!opts.as && !opts.nudge) opts.as = stands;'])),
   others(REAL), others(redOf('no-model', ["const KEYS = ['model', 'effort', 'mode'];", "const KEYS = ['mode'];"])), narrower(REAL, { atOnce: true }), narrower(redOf('narrower-waits', [" && !(k === 'mode' && [has.mode, ...unanswered].every((m) => WAITS.noWider(v, m)));", ';'])),
   older(REAL), older(redOf('left-wide', ['  if (!promptQueue.length) { settle(); return; }', '  if (!promptQueue.length) return;'])), older(redOf('no-word', ['otherwise: asSent(q) }),   // B-b79a', 'otherwise: false }),   // B-b79a'])), idle(REAL),
   unknown(REAL), typed(REAL, { atOnce: true }, [mode('plan'), m2, mode('other'), m3], 2), byMode(REAL)]);

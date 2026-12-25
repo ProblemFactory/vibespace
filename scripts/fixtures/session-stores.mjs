@@ -50,6 +50,7 @@ export const STORES = [
   ['src/server/sent-record.js', 'early held reported', 'begun-again', "its own letGo(session) is called at every let-go: what was sent before an id is the next one's first, what was reported stands by the id"],
   ['src/server/session-stdout.js', 'startingHere metaHolds metaDeleteOwed _metaTombstones', 'window', "the record's own queues, one a socket"],
   ['src/server/session-stdout.js', 'ringHolds', 'chat', "a chat's ring"],
+  ['src/server/stdout/acp-events.js', 'overWaiting', 'chat', "what a chat's wider mode was picked over while it waits for the running turn: gone once no turn runs in another"],
   ['src/server/stdout/claude-stream-json.js', 'watchedMarks', 'chat', "a chat's helpers"],
   ['src/server/stdout/claude-stream-json.js', 'leftBy', 'chat', 'the conversation its last clear left (row B-8c35)'],
   ['src/server/stream-wall.js', 'lastWall restarted lastModel', 'chat', "a chat's stream"],

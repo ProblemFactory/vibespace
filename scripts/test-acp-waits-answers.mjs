@@ -3,11 +3,13 @@
 // mode, a model and an effort are the session's and the agent is told of each between two prompts. The REAL wrapper over a stand-in agent (scripts/lib/acp-waits-world.mjs); every scene is judged by what RAN.
 //   ① a mode the agent refuses, or never answers for   ② the mode a conversation was to begin in   ③ what the agent changes by itself; the effort of another model
 // What is picked while something runs: test-acp-waits-its-mode. A red copy for each part.
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
+import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { acpWorld } from './lib/acp-waits-world.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 
 const { ok, report } = checker();
 const REPO = path.resolve(new URL('..', import.meta.url).pathname), require = createRequire(import.meta.url), { leftWaitingOf } = require(path.join(REPO, 'src/queue-putback.js'));
@@ -15,7 +17,7 @@ const { REAL, redOf, scene, typed, msg, m1, m2, m3, mode, model, effort, show, i
 const PLAN = 'plan m-a low', BUILD = 'build m-a low', peer = { type: 'peer-message', text: 'theirs', fromName: 'other', kind: 'peer' };
 
 const refused = (file) => scene(file, { env: { REFUSE: 'plan' } }, async (s) => { await s.piece(m1); await s.begins(1); await s.piece(mode('plan'), m2, { ...peer }, m3); await s.readOn(); await s.ends(); await s.until(() => s.ran().length > 1 || s.of('queue_dropped').length > 1, 'what becomes of them');
-  return { back: s.of('queue_dropped').map((r) => `${r.by}: ${r.items.map((i) => i.text).join()}`), said: s.said('not-sent').map((n) => n.modeNotHad), peers: s.of('peer_result').map((r) => `${r.ok} ${r.text || ''}`), chip: (s.of('config').at(-1) || s.of('session').at(-1)).mode, over: s.said('rejected').some((n) => n.modeRefused === 'plan'), left: s.rows() }; });
+  return { back: s.of('queue_dropped').map((r) => `${r.by}: ${r.items.map((i) => i.text).join()}`), said: s.said('not-sent').map((n) => n.modeNotHad), peers: s.of('peer_result').map((r) => `${r.ok} ${r.text || ''}`), chip: (s.of('config').at(-1) || s.of('session').at(-1)).mode, over: s.said('rejected').some((n) => n.modeRefused === 'plan'), left: s.rows(), ends: s.of('prompt_end').slice(0, 2) }; });
 const harmless = (file) => typed(file, { mode: 'plan', env: { REFUSE: 'build' } }, [mode('build'), m2], 1);
 /** the wide mode is picked, taken and never answered for; then the narrow one again */
 const silent = (file) => scene(file, { env: { SILENT: 'build', ACP_WEBUI_SET_ANSWER_MS: '1500', HAS: 'plan' } }, async (s) => { await s.piece(mode('build')); await s.until(() => s.said('rejected').length > 0, 'the end of the wait'); await s.piece(m1); await s.begins(1); return {}; });
@@ -49,6 +51,10 @@ const [r, rRun, h, si, siRed, nv] = await Promise.all([refused(REAL), refused(re
   never(REAL)]);
 ok(is(r.ran, [`one: ${BUILD}`]) && r.back?.length === 2, `a message typed in a narrower mode that the agent refuses does not run in the wider one: ${r.ran.join(' · ')}`, show(r));
 ok(r.back?.some((b) => b === 'mode: two') === true && r.said?.includes('plan') === true && r.peers?.some((p) => p === 'false theirs') === true && r.chip === 'build' && r.over === true && r.left?.length === 0, `its words come back to the box, a line says which mode was not to be had, another conversation's message goes back to its sender, and the window shows the mode there is: ${show(r)}`, show(r));
+// …and the page draws no «Interrupted» for it: nothing ran. One that a Stop ended is drawn as ever
+const PAGE = 'src/acp-message-manager.js', cards = (file, recs) => new (require(file).AcpMessageManager)('s').convertHistory(recs || []).filter((x) => x.status === 'interrupted').length;
+const drawn = (file) => [cards(file, r.ends), cards(file, (r.ends || []).map(({ began, ...x }) => x))], dw = drawn(path.join(REPO, PAGE)), dwRed = drawn(mutantCopies('acp-waits-answers-page', REPO).write(PAGE, anchored(fs.readFileSync(path.join(REPO, PAGE), 'utf8'), 'rec.began !== false && ', '', 'drawn-all-the-same'), 'drawn-all-the-same'));
+ok(is(r.ends?.map((e) => [e.stopReason, e.began]), [['end_turn', undefined], ['cancelled', false]]) && is(dw, [0, 1]) && is(dwRed, [1, 1]), `its end says that it never began, so the conversation shows no «Interrupted» (a Stop's end is drawn): ${show(dw)}; RED: ${show(dwRed)}`, show({ ends: r.ends, dw, dwRed }));
 ok(rRun.ran?.includes(`two: ${BUILD}`) === true, `RED (it runs on what is there): ${show(rRun.ran)}`, show(rRun));
 ok(is(h.ran, [`one: ${PLAN}`, `two: ${PLAN}`]), `a WIDER mode that is refused stops nothing: the message runs in the narrower one: ${show(h.ran)}`, show(h));
 ok(is(si.ran, [`one: ${PLAN}`]) && is(siRed.ran, [`one: ${BUILD}`]), `a wide mode asked for and never answered for may have been taken: the next message, in the narrow one, is not sent before the agent has said that one: ${show(si.ran)}; RED (taken for not taken): ${show(siRed.ran)}`, show({ si, siRed }));
