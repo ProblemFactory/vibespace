@@ -21,7 +21,7 @@ import { addPlanOf, ADD_DEFAULTS, ADD_CHOICES, grantsNotesOf } from '../totp.js'
 import { showUnlock } from './vault-unlock.js';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const failWords = (r) => (r && r.code === 'vault_grants_unread' ? t('The grants of the two-step codes could not be read — nothing was changed; VibeSpace reads them again by itself') : t('Not done — {reason}', { reason: (r && (r.error || r.code)) || t('server unreachable') }));   // r3104: the held code's own words
+const failWords = (r) => (r && r.grantHalf ? r.error : r && r.code === 'vault_grants_unread' ? t('The grants of the two-step codes could not be read — nothing was changed; VibeSpace reads them again by itself') : t('Not done — {reason}', { reason: (r && (r.error || r.code)) || t('server unreachable') }));   // r3104: the held code's own words
 const post = (url, body = {}) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const AUTO_MAX = 10;   // automatic re-asks after 看码 (one per step) — then the code hides
 const grouped = (c) => { const s = String(c || ''); return s.length === 6 ? `${s.slice(0, 3)} ${s.slice(3)}` : s.length === 8 ? `${s.slice(0, 4)} ${s.slice(4)}` : s; };

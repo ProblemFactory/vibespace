@@ -641,7 +641,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const k = keyById(keyId);
     if (!k) return named('not_found');
     if (k.revokedAt) return named('key_revoked');
-    const list = (Array.isArray(subjects) ? subjects : [subjects]).map(String);
+    const list = [...new Set((Array.isArray(subjects) ? subjects : [subjects]).map(String))];   // (named twice is granted once)
     if (!list.length) return named('bad_args', 'name at least one conversation or task group');
     const badOne = list.find((s) => !A.isSubject(s) || s === 'external');
     if (badOne) return named('bad_args', badOne === 'external' ? 'an outside caller (external) is not grantable yet — L3' : `not a conversation, a task group or all agents (everyone:*): "${String(badOne).slice(0, 80)}"`);

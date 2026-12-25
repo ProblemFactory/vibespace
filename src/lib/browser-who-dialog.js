@@ -17,7 +17,7 @@
 // The arithmetic is src/lib/browser-who-model.js (PURE); the words are the device's t(), by the server's CODE.
 import { t } from './i18n.js';
 import { stampAt } from './page-time.js';
-import { fetchJson, showToast, createModalShell, copyText } from './utils.js';
+import { fetchJson, showToast, createModalShell, copyText, halfStands } from './utils.js';
 import { btn, el, noteLine, noteText } from './channel-chrome.js';
 import { principalPicker } from './principal-picker.js';
 import { folderTail, exceptRemoved } from './principal-picker-model.js';
@@ -306,8 +306,9 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
     save.disabled = false; cancel.disabled = false; picker.setBusy(false);
     if (!r || r.error) {
       const words = refusalWords(r, t);
-      if (r && r.code === 'list-changed') {
-        showToast(words, { type: 'warn', duration: 9000 });
+      const half = halfStands(r);   // B-574d: a half of this Save stands while the disk did not take it (its words: `error`, utils.js grantHalfWords): the list moved by this very Save
+      if (half || (r && r.code === 'list-changed')) {
+        showToast(half ? r.error : words, { type: half ? 'error' : 'warn', duration: half ? 12000 : 9000 });
         shell.close();
         openWhoDialog(app, id, { onSaved, label: title });
         return;

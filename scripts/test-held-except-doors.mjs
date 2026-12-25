@@ -38,6 +38,7 @@
 // the 除了 shown, the line counts it, a last carrier un-picked is said. RED on 6f68c1a1d by name.
 // r6 (主开发's acceptance of ddd6a46c2): ⑲ nothing the person did not do is a change — a chip leaves with its last carrier and a
 // re-pick is new; a group picked itself keeps its 除了 as its own kept line; a new grant says it takes the chips shown.
+// B-574d (after ⑤): A SAVE OF WHICH A HALF STANDS — the same dialogs over a store whose disk refuses the write (lib/held-grants.mjs).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -45,6 +46,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { anchored } from './scratch.mjs';   // B-0d3e: THE ONE DOOR for a red control's edit (㉖, ㉗)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldGrants, asked } from './lib/held-grants.mjs';
 const REPO = path.resolve(process.env.REPO || new URL('..', import.meta.url).pathname);
 const require = createRequire(path.join(REPO, 'package.json'));
 const esbuild = require('esbuild');
@@ -155,6 +157,7 @@ globalThis.__hx = {
   fetchJson: (u, o) => PAGE.cur.fetch(String(u), o || {}),
   api: (u, o) => PAGE.cur.fetch(String(u), o || {}),
   showToast: (m) => { PAGE.cur.toasts.push(String(m)); },
+  grantHalfWords: (half) => GS.NOT_SAVED[half] || null,   // (the page's own sentences: test-grants-doors)
   createModalShell: (o) => { const P = PAGE.cur; const dialog = new FakeEl('div'), body = new FakeEl('div'); dialog.appendChild(body); P.shell = { dialog, body, opts: o }; const close = () => { P.closed++; try { o && o.onClose && o.onClose(); } catch { } }; return { dialog, body, overlay: dialog, close, dismiss: () => { if (o && o.unsaved && typeof o.unsaved.isDirty === 'function' && o.unsaved.isDirty()) { P.asks++; return; } close(); }, raised: false, ready: Promise.resolve(true) }; },   // B-f212: `dismiss` = the shell's guard (a dirty dialog asks — counted —, a clean one closes)
   picker: (o) => PAGE.cur.picker(o),
   roster: (app, opts = {}) => PAGE.cur.rosterRows.filter((r) => opts.groups !== false || r.kind !== 'group'),
@@ -207,7 +210,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 // ── the bundle: every door's dialog module, as it ships, its page edge stubbed at the import line ──
 const exportNames = (src) => { const out = new Set(); for (const m of src.matchAll(/^export\s+(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/gm)) out.add(m[1]); for (const m of src.matchAll(/^export\s+(?:const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm)) out.add(m[1]); for (const m of src.matchAll(/^export\s*\{([^}]*)\}/gm)) for (const x of m[1].split(',')) { const n = x.trim().split(/\s+as\s+/).pop(); if (n) out.add(n); } return [...out]; };
-const HOOKED = { 'utils.js': ['fetchJson', 'api', 'showToast', 'createModalShell'], 'principal-picker.js': [] };
+const HOOKED = { 'utils.js': ['fetchJson', 'api', 'showToast', 'createModalShell', 'grantHalfWords'], 'principal-picker.js': [] };
 function stubOf(file) {
   const base = path.basename(file);
   if (base === 'build-version.js') return 'export const BUILD_VERSION = "test";';
@@ -216,7 +219,7 @@ function stubOf(file) {
   // src/lib/principal-picker.js bundled beside it (`hx-real:`), so one build serves both
   if (base === 'principal-picker.js') return `import * as Real from ${J('hx-real:' + file)};\nexport const principalPicker = (o) => (globalThis.__hx.real ? Real.principalPicker(o) : globalThis.__hx.picker(o)); export const rosterFromApp = (a, o) => (globalThis.__hx.real ? Real.rosterFromApp(a, o) : globalThis.__hx.roster(a, o));\n` + exportNames(fs.readFileSync(file, 'utf8')).filter((n) => !['principalPicker', 'rosterFromApp'].includes(n)).map((n) => `export const ${n} = (...a) => (globalThis.__hx.real ? Real.${n}(...a) : undefined);`).join('\n');
   // utils.js: the four the dialogs ask of the page, hooked; every other export a quiet no-op (never a DOM)
-  return exportNames(fs.readFileSync(file, 'utf8')).map((n) => (HOOKED['utils.js'].includes(n) ? `export const ${n} = (...a) => globalThis.__hx.${n}(...a);` : n === 'MODAL_OPEN_EVENT' ? `export const ${n} = 'vs-modal-open';` : n === 'OWN_GESTURE_MS' ? `export const ${n} = 4000;` : `export const ${n} = () => undefined;`)).join('\n');
+  return exportNames(fs.readFileSync(file, 'utf8')).map((n) => (HOOKED['utils.js'].includes(n) ? `export const ${n} = (...a) => globalThis.__hx.${n}(...a);` : n === 'MODAL_OPEN_EVENT' ? `export const ${n} = 'vs-modal-open';` : n === 'OWN_GESTURE_MS' ? `export const ${n} = 4000;` : n === 'halfStands' ? /^export function halfStands\(.*\}$/m.exec(fs.readFileSync(file, 'utf8'))[0] : `export const ${n} = () => undefined;`)).join('\n');
 }
 async function bundleDoors() {
   const lib = path.join(REPO, 'src/lib');
@@ -484,6 +487,53 @@ console.log('⑤ machine «Who can use it» (exit-access-dialog.js → E.patchVe
     ok(r.code === 'except_unnamed' && J(st.rowsFor('exit', `${H}:use`)) === before, '(e) that Save with removeExcept stripped is refused except_unnamed — the store as it was', r); }
 }
 
+// ═══ B-574d (主开发 r17725) — A SAVE OF WHICH A HALF STANDS ════════════════════════════════════════════════════════════
+// The disk refuses the write: what the Save took away holds, what it gave does not, so the list has moved by this very Save. The window is drawn anew on what stands, with the half's own words, and the next
+// Save goes in. Left as it was, it kept the stamp of before: «try that part again» was refused as «changed elsewhere», and the picks were gone.
+console.log('B-574d: a Save of which a half stands (the disk refuses the write): the window is drawn anew on what stands, and the next Save goes in');
+{
+  const { world, over } = heldGrants(path.join(SCR, 'held')), w = world({ mod: GS }), g = w.g, CG = CGM.create({ grants: g }), CREW = { kind: 'group', id: 'g-crew' }, H = 'h-half', PID = 'bp-0000a0b1';
+  const crew = { key: 'group:g-crew', kind: 'group', id: 'g-crew', name: 'Crew', groupIds: [], groupNames: [] }, roster = [...CH_ROSTER, crew], APP = { sidebar: { ...CH_APP.sidebar, _tasks: [...CH_APP.sidebar._tasks, { id: 'g-crew', title: 'Crew' }] } };
+  const answer = (r, more = {}) => (r.ok ? { ok: true, ...more } : { error: r.error || r.code, code: r.code }), chat = { kind: 'conversation', conv: { adapterId: 'a1', id: 'c1' } };
+  const drawnChat = () => ({ conversation: { id: 'c1', title: 'Launch chat', own: grainView(CG), eligibleAbove: [], authorityCaps: { offersSend: false, sendWhy: 'read-only-adapter', policyRequiresReview: true }, watchers: [], stats: null }, adapter: { id: 'a1', auth: {} } });
+  const grain = (body, next) => { const v = F.grainBaseVerdict(grainView(CG), body.base); return answer(v.ok ? CG.setGrainRows(CH_RES, next, 'user') : v); };
+  const exitNow = () => E.exitAccessOf({ exit: { ask: false } }, { use: g.rowsFor('exit', `${H}:use`), run: g.rowsFor('exit', `${H}:run`) }), HUB = { sessions: [{ id: 'w-cid-ada', backendSessionId: 'cid-ada', name: 'Ada' }], groups: [{ id: 'g-team', title: 'Team' }, { id: 'g-crew', title: 'Crew' }] };
+  const both = [TEAM, ADA], reach = both.map((e) => ({ ...e, authority: 'draft' }));
+  // each window: the row it writes, what the hub answers it, and how it is opened
+  const WINDOWS = {
+    browser: { row: ['browser-profile', PID], to: both, open: (DD) => DD.BW.openWhoDialog({ sidebar: { ...APP.sidebar, _webuiSessions: [], _getSessionTaskGroups: () => [], getCustomName: () => '', _allSessions: [{ sessionId: 'cid-ada', name: 'Ada' }] } }, PID, {}),
+      routes: (url, method, body) => { const p = { id: PID, label: 'Work', grantUse: B.useOfRows(g.rowsFor('browser-profile', PID), { browserKeyOf: () => null }) };
+        if (method === 'GET') return { profile: { id: PID, label: 'Work', legacy: false }, use: B.useDigestOf(p), base: B.useStamp(p), usedBy: [], createdBy: null };
+        const bv = B.useBaseVerdict(p, body.base), v = bv.ok ? B.usePatchVerdict({ profile: p, use: body.use, knownTask: () => true }) : bv; return v.ok ? answer(g.set('browser-profile', PID, { to: v.row.to, except: v.row.except }, 'user'), { profile: { id: PID, label: 'Work' }, detached: [] }) : answer(v); } },
+    access: { row: ['channel-reach', CH_RES], to: reach, open: (DD) => DD.CF.showGrantAccessDialog(APP, chat), routes: (url, method, body) => (method === 'GET' ? drawnChat() : grain(body, { access: body.access, except: body.except })) },
+    notify: { row: ['channel-watch', CH_RES], to: both, first: () => g.set('channel-reach', CH_RES, { to: reach }, 'user'), open: (DD) => DD.CF.showNotifyDialog(APP, chat), routes: (url, method, body) => (method === 'GET' ? drawnChat() : /\/watchers$/.test(url) ? grain(body, { watchers: body.watchers, watchExcept: body.except }) : undefined) },
+    machine: { row: ['exit', `${H}:use`], to: both, open: (DD) => DD.EX.openExitAccessDialog({ sidebar: {} }, { hostId: H, name: 'Box' }),
+      routes: (url, method, body) => { const a = exitNow(); if (method === 'GET') return { machine: { id: H, name: 'Box', online: true }, access: E.exitView(a, { roster: HUB }), base: E.exitStamp(a), usedBy: { use: [], run: [] }, lastRun: null, audit: [], hub: null };
+        const v = E.patchVerdict(a, body, { now: 5, by: 'user' }); return v.ok ? answer(g.setMany(E.exitRows(v.access, H, v.removeExcept), 'user'), { access: E.exitView(v.access), base: E.exitStamp(v.access) }) : answer(v); } },
+  };
+  const ids = (r) => ((r && r.to) || []).map((e) => e.id || e.key).sort().join(), named = (pk) => pk.selectedRows().map((r) => ({ 'group:g-team': 'Team', 'group:g-crew': 'Crew' })[r.key] || r.name);   // (a notification's row writes «Group · …»)
+  /** `names` are the ones the first Save leaves picked. → what was said, what the window shows after it, what stands; and once the disk writes again, what the next Save (Crew picked in the window that is
+   *  open now; in the notifications Team taken away) has put on it */
+  const run = async (DD, name, names) => {
+    const X = WINDOWS[name], notify = name === 'notify'; for (const [d, r] of [['channel-watch', CH_RES], ['channel-reach', CH_RES], X.row]) g.remove(d, r, 'user'); X.first?.(); g.set(...X.row, { to: X.to }, 'user'); w.lands();
+    const P = newPage({ roster, routes: async (url, method, body) => (method === 'GET' ? X.routes(url, method, body) : (await asked(() => X.routes(url, method, body), GS)).body) }); await X.open(DD); let at = 0;
+    const picks = () => P.pickers.slice(at).filter((p) => !notify || p.o.compact), save = async () => { await P.shell.opts.unsaved.save(); await settledOf(P); };
+    const press = (want) => { if (!notify) { const pk = picks()[0], key = (n) => (pk.knownRows().find((r) => r.name === n) || {}).key; pk.pick(want.map(key)); return; }
+      const rows = picks().filter((p) => P.shell.dialog.contains(p.el)), rm = P.shell.dialog.all.filter((n) => n._cls.includes('chan-af-rm')); rows.forEach((p, i) => { if (!want.includes(named(p)[0])) rm[i].click(); }); };
+    press(names); w.fails(true); const n = P.pickers.length; await save(); const anew = P.pickers.length > n; if (anew) at = n;
+    const out = { said: P.toasts.at(-1) || '', drawn: anew ? picks().flatMap(named).sort().join() : 'as it was', stands: ids(g.rowsFor(...X.row)[0]) }; w.lands();
+    press(notify ? [] : [...new Set([...picks().flatMap(named), 'Crew'])]); await save(); return { ...out, then: ids(w.row(...X.row)) };
+  };
+  const all = async (DD) => ({ browser: await run(DD, 'browser', ['Team', 'Crew']), access: await run(DD, 'access', ['Team', 'Crew']), machine: await run(DD, 'machine', ['Team', 'Crew']), notify: await run(DD, 'notify', ['Team']) });
+  const RED = await (async () => { const f = path.join(SCR, 'doors.half-left.mjs'); fs.writeFileSync(f, anchored(fs.readFileSync(path.join(SCR, 'doors.bundle.mjs'), 'utf8'), /function halfStands\((\w+)\)\{return[^}]*\}/, 'function halfStands($1){return false}', 'the windows stay as they were')); const M = await import(pathToFileURL(f).href); return { BW: M.D0, CF: M.D2, EX: M.D3 }; })();
+  const cured = await all(D), red = await all(RED), given = await run(D, 'browser', ['Ada', 'Team', 'Crew']), half = (k) => ({ said: GS.NOT_SAVED[k], drawn: 'Team', stands: 'g-team' });
+  for (const k of ['browser', 'access', 'machine']) ok(J(cured[k]) === J({ ...half('both'), then: 'g-crew,g-team' }), `${k}: Ada taken away and Crew given in one Save the disk refuses: the window says which half stands and shows Team alone; Crew picked again goes in`, cured[k]);
+  ok(J(cured.notify) === J({ ...half('taken'), then: '' }), 'notify: Ada\'s notification taken away in a Save the disk refuses: it stays away, the window shows Team\'s alone, and the next Save goes in', cured.notify);
+  ok(given.said.endsWith(GS.NOT_SAVED.given) && given.drawn === 'as it was' && given.stands === 'cid-ada,g-team' && given.then === 'cid-ada,g-crew,g-team', 'CONTROL: a Save that only gives, refused by the disk: the row is as it was, so the window keeps its picks, and the same Save again goes in', given);
+  ok(Object.values(red).every((r) => r.drawn === 'as it was' && r.then === 'g-team'), 'RED (the windows as they were): each keeps the stamp of before, and its next Save is refused', red);
+  over();
+}
+
 // ═══ ⑥ automation key «授权给…» ══════════════════════════════════════════════════════════════════════════════════════
 console.log('⑥ automation key «授权给…» (vault-automation.js showGrantPicker → the grant\'s use row, as setExcept writes it)');
 {
@@ -703,6 +753,11 @@ console.log('⑨ r2 MAJOR: the writers that give a member its own entry over its
   const got = { answer: answer && statusOf(answer, CONFLICT), scopeAnswer: scopeAnswer && statusOf(scopeAnswer, CONFLICT), answer3: answer3 && statusOf(answer3, CONFLICT), chanAnswer: chanAnswer && statusOf(chanAnswer, CONFLICT), excepted: chanAnswer && statusOf(chanAnswer, { ok: false, code: 'excepted', error: 'the user left you out' }) };
   ok(verdictOf(['answer', 'scopeAnswer', 'answer3', 'chanAnswer'].every((k) => got[k] && got[k].status === 409 && got[k].code === 'except_conflicts' && /both given and excepted/.test(got[k].error))), '(d) every channel route answers a forced except_conflicts 409 WITH its sentence — the owner\'s grain routes, the P3 verbs (the Approve), the agent\'s CLI routes (3f8134f16: 500)', got);
   ok(gateOf(got.excepted) && got.excepted.status === 403 && got.excepted.code === 'excepted', '(d) …and the agent\'s «excepted» refusal is a 403 by name (it was a 500)', got.excepted);
+  // B-574d: which half of a change stands goes on from the door to the page through answers that list their fields by hand: a channel's and a desktop app's
+  const DR = fs.readFileSync(path.join(REPO, 'src/routes/desktop-apps.js'), 'utf8'), fail = mk(DR, 'function fail(res, e) {', (/^const D014_STATUS = [\s\S]*?\}\);/m.exec(DR) || [''])[0]);
+  const wire = (fn, r) => { const res = { code: 200, status(s) { this.code = s; return this; }, json(b) { this.body = b; return this; } }; fn(res, r); return [res.code, res.body.code, res.body.grantHalf || null, res.body.grantKept || null]; }, err = (code, more = {}) => Object.assign(new Error('x'), { code }, more);
+  const on = { chan: wire(scopeAnswer, { ok: false, code: 'not_written', error: 'x', grantHalf: 'taken', grantKept: 'rule' }), app: wire(fail, err('not_written', { grantHalf: 'given' })), back: wire(fail, err('share_taken_back')) };
+  ok(J(on.chan.slice(1)) === J(['not_written', 'taken', 'rule']) && J(on.app) === J([503, 'not_written', 'given', null]) && J(on.back) === J([409, 'share_taken_back', null, null]), '(d) …which half of a change stands, and what is there yet, reach the page from a channel\'s door and from a window\'s request; a share taken back meanwhile is a 409, one that is not on the disk a 503', on);
   // (e) a compat unassign keeps the kept row; assigning G2 after it keeps Em out of G2 — and «Grant access…» SHOWS «除了 Em»
   if (RD) {
     const e = EW.at('hxd');

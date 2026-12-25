@@ -2312,6 +2312,8 @@ export function grantHalfWords(half, kept = null) {
   if (half === 'both') return t('Only half of it holds: the storage did not write it (it is slow or failing). What you took away stays taken away and is written when the storage can (a restart of VibeSpace before then undoes that). The rest is not saved: try that part again.');
   return null;
 }
+/** …and whether what was taken away stands (`taken`, `both`): then the list has moved by this very Save, and a window that saves the whole list it drew is drawn anew on what stands (its next Save would be refused over the old stamp) */
+export function halfStands(r) { return !!r && r.code === 'not_written' && (r.grantHalf === 'taken' || r.grantHalf === 'both'); }
 function refusalWords(body) {
   const gw = body && typeof body === 'object' && (body.code === 'not_written' || body.grantKept) ? grantHalfWords(body.grantHalf, body.grantKept) : null;
   if (gw) return { ...body, said: body.error, error: gw };

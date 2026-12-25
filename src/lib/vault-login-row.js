@@ -15,7 +15,7 @@ import { otpField } from './vault-otp-field.js';   // lane vault-2fa-pick: the t
 import { chipSiteOf } from './use-login-words.js';   // lane login-request-card: one login, several sites — a chip's site (the picker's own row: vault-login-grants.js)
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const failWords = (r) => t('Not done — {reason}', { reason: (r && (r.error || r.code)) || t('server unreachable') });
+const failWords = (r) => (r && r.grantHalf ? r.error : t('Not done — {reason}', { reason: (r && (r.error || r.code)) || t('server unreachable') }));   // B-574d: which half stands is a sentence of its own (utils.js grantHalfWords)
 const post = (url, body = {}) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 /** A subject of the picker (`session:<cid>` | `group:<gid>` | 'everyone') ⇄ the grant model's principal key. */
 const keyOfSubject = (s) => (s === 'everyone' ? 'everyone' : /^session:/.test(s) ? `conversation:${s.slice(8)}` : /^group:/.test(s) ? s : null);

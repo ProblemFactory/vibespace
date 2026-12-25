@@ -172,7 +172,7 @@ export const useSigOf = (row) => JSON.stringify([(row && row.run && row.run.use)
 function windowX(r, m, refresh = () => {}) {
   const b = el('button', 'vw-ak-x vw-use-window-x', '✕');
   b.type = 'button'; b.title = t('Take back the 1-hour approval only — the other scopes stay'); b.setAttribute('aria-label', b.title);
-  b.onclick = async (ev) => { ev.stopPropagation(); const res = await post('/api/vault/use-grants/revoke', { id: r.id, principal: m.principal, scope: 'window' }); if (!res || !res.ok) showToast(t('Not done — {reason}', { reason: res ? revealWords(res) : t('server unreachable') }), { type: 'error' }); else showToast(t('The 1-hour approval is taken back — the next run asks you')); refresh?.(); };
+  b.onclick = async (ev) => { ev.stopPropagation(); const res = await post('/api/vault/use-grants/revoke', { id: r.id, principal: m.principal, scope: 'window' }); if (!res || !res.ok) showToast(notDone(res), { type: 'error' }); else showToast(t('The 1-hour approval is taken back — the next run asks you')); refresh?.(); };
   return b;
 }
 /** The row's extras: `box` (the chips and 「Who may use it…」 under them — the main column: the row's door column keeps its
@@ -223,12 +223,12 @@ export function useExtras(row, { app = null, refresh = () => {} } = {}) {
         if (pausedM) {   // un-pause ONE member — a widening, so it asks for the second password (验证是你)
           const rs = el('button', 'vw-ak-x vw-use-resume', '↻');
           rs.type = 'button'; rs.title = t('Un-pause this — let it be used again'); rs.setAttribute('aria-label', rs.title);
-          rs.onclick = async () => { const send = () => post('/api/vault/use-grants/resume', { id: r.id, principal: m.principal }, revealLeftMs() ? revealHeaders() : {}); let res = await send(); if (res && res.code === 'reveal_needs_password') { forgetReveal(); if (!(await askRevealPassword())) return; res = await send(); } if (!res || !res.ok) showToast(t('Not done — {reason}', { reason: res ? revealWords(res) : t('server unreachable') }), { type: 'error' }); refresh?.(); };
+          rs.onclick = async () => { const send = () => post('/api/vault/use-grants/resume', { id: r.id, principal: m.principal }, revealLeftMs() ? revealHeaders() : {}); let res = await send(); if (res && res.code === 'reveal_needs_password') { forgetReveal(); if (!(await askRevealPassword())) return; res = await send(); } if (!res || !res.ok) showToast(notDone(res), { type: 'error' }); refresh?.(); };
           chip.append(rs);
         }
         const x = el('button', 'vw-ak-x vw-use-x', '✕');
         x.type = 'button'; x.title = t('Take this back'); x.setAttribute('aria-label', x.title);
-        x.onclick = async () => { const res = await post('/api/vault/use-grants/revoke', { id: r.id, principal: m.principal }); if (!res || !res.ok) showToast(t('Not done — {reason}', { reason: res ? revealWords(res) : t('server unreachable') }), { type: 'error' }); refresh?.(); };
+        x.onclick = async () => { const res = await post('/api/vault/use-grants/revoke', { id: r.id, principal: m.principal }); if (!res || !res.ok) showToast(notDone(res), { type: 'error' }); refresh?.(); };
         chip.append(x);
         chips.append(chip);
       }
@@ -246,7 +246,7 @@ export function useExtras(row, { app = null, refresh = () => {} } = {}) {
       line.append(el('span', null, t('Approved by the policy judge {n}× · last {time}', { n: u.approved.n, time: at })));
       const rv = el('button', 'vw-btn vw-use-revoke', t('Revoke'));
       rv.type = 'button'; rv.title = t('The commands the judge approved ask you again next time');
-      rv.onclick = async () => { const res = await post('/api/vault/use-policy/revoke', { id: r.id }); if (!res || !res.ok) showToast(t('Not done — {reason}', { reason: res ? revealWords(res) : t('server unreachable') }), { type: 'error' }); else showToast(t('Revoked — those commands ask you again')); refresh?.(); };
+      rv.onclick = async () => { const res = await post('/api/vault/use-policy/revoke', { id: r.id }); if (!res || !res.ok) showToast(notDone(res), { type: 'error' }); else showToast(t('Revoked — those commands ask you again')); refresh?.(); };
       line.append(rv);
       host.append(line);
     }
@@ -256,6 +256,7 @@ export function useExtras(row, { app = null, refresh = () => {} } = {}) {
   return { box, doors: [], redraw };
 }
 
+const notDone = (r) => (r && r.grantHalf ? revealWords(r) : t('Not done — {reason}', { reason: r ? revealWords(r) : t('server unreachable') }));   // B-574d: which half stands is a sentence of its own (utils.js grantHalfWords)
 const post = (url, body, headers = {}) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
 /** 「Who may use it…」: who (给谁 / 除了), the hosts, the end — the whole row saved at once. */

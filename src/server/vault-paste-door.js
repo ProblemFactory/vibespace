@@ -735,8 +735,9 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     return { ok: true };
     };
     const kept = () => { if (vaultJob) { try { vaultJob.entryGone(id, { label, why: 'revoked' }); } catch { } } return rowTold(id, named('entry_not_deleted', { grantHalf: 'taken', grantKept: 'entry' })); };   // its approvals are gone already — its jobs stop (taken back), and the person hears both
+    let there = false;   // the entry's own turn came
     const step = () => {
-    const r = vault.secretDrop(e);
+    there = true; const r = vault.secretDrop(e);
     if (!r || !r.ok) return kept();
     if (r.already) return rowTold(id, named('entry_unknown_id'));
     if (vaultRun && typeof vaultRun.forgetEntry === 'function') { try { vaultRun.forgetEntry(id); } catch (x) { log(`${e}: the run door could not forget it — ${x.message}`); } }
@@ -747,7 +748,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     return { ok: true, entry: e };
     };
     const out = landing(useGrants, rows, step, { own: true, again: true });   // (both rows say it themselves where their going is on its way; another row's is nothing to this entry)
-    return out && typeof out.then === 'function' ? out.then((r) => (r && r.half ? kept() : r)) : out;
+    return out && typeof out.then === 'function' ? out.then((r) => (r && !r.ok && !there ? kept() : r)) : out;   // (a refusal of a later pass too, the vault locked meanwhile: its approvals went with the first one)
   }
   // ── THE WORDS OF AN ENTRY (lane vault-entry-description) ──
   const wopen = new Map();   // proposalId → { proposalId, todoId, conv, at, scope, sessionKey, who, entry, ref, from, to }

@@ -727,4 +727,7 @@ function followConversation({ session, oldId, newId, copy } = {}, { activeSessio
 /** the store's word, and its step's of this change: one that threw is passed for good */
 const followed = (r, went) => (went && went.failed ? { ok: false, code: went.failed, passed: true } : r.ok && !went && !Array.isArray(r.moved) ? { ok: false, code: 'not_followed', passed: true } : { ...went, ...r });
 
-module.exports = { create, install, installGeneration, store, forDir, followConversation, answerAfterLanding, landing, NOT_SAVED, STORE_REFUSALS, AUDIT_ROTATE_BYTES };
+/** What the hub writes beside a request, and nobody asked for in it (what a load carries behind an unlock): no act of that request, whose answer says nothing of it */
+const unasked = (fn) => ACTS.run(null, fn);
+
+module.exports = { create, install, installGeneration, store, forDir, followConversation, answerAfterLanding, landing, unasked, NOT_SAVED, STORE_REFUSALS, AUDIT_ROTATE_BYTES };

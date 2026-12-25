@@ -158,7 +158,7 @@ const DOOR = require('../mount-door.js');   // B-afc4: a blocked storage path is
 const PI = require('../proc-identity.js');   // a run folder's hub: its identity, never a bare pid (the boot sweep)
 const MC = require('../mark-carriers.js');   // row B-6bb9: what a run left behind is looked for in its own process, never on this loop
 MC.useStarter(require('./child-starter.js').childStarter());   // … which the starter starts, never a fork of the hub
-const { landing } = require('./grants-store.js');   // B-574d: a step behind the grants' landing
+const { landing, unasked } = require('./grants-store.js');   // B-574d: a step behind the grants' landing; a write that is no act of the request it runs in
 const VUG = require('../vault-use-grant.js');   // lane vault-use-grants: PURE — a standing approval's verdict and the card's words
 const SB = require('./stored-by.js');   // row B-f2ad: the one ask of the ids conversations have had, for all that an agent stores
 const PW = require('../vault-paste.js');   // lane vault-entry-description: PURE — an entry's words toward an agent (agentEntryWords: the belt)
@@ -1011,7 +1011,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (carry) runCarries();
     return db;
   }
-  function runCarries() { carryOwed = false; if (useGrants && db && !db.refused && db.always.length) carryAlways(); if (useGrants && db && !db.refused) carryWild(); }
+  function runCarries() { carryOwed = false; unasked(() => { if (useGrants && db && !db.refused && db.always.length) carryAlways(); if (useGrants && db && !db.refused) carryWild(); }); }
   /** lane vault-use-grants: THE CARRY — the verified store's «always» rows (command shapes) become vault-use members (each
    *  entry × the conversation × the shape's hosts × its end), then the store keeps none; ONE audit line says how many. */
   function carryAlways() {

@@ -259,8 +259,8 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
   const refusal = (code, key) => ({ ok: false, code, words: VJ.WORDS[code] || code, ...(key ? { key } : {}) });   // key = the --vault NAME
   let narrowing = 0;   // lane vault-job-approval: >0 while THIS door writes a narrowing (no re-judge — see `narrow`)
 
-  // B-574d: an approval that is still on its way to the disk starts nothing, whoever judges the job meanwhile (an unlock, another job's approval): its landing does (answer)
-  function gate(job) { const v = VJ.verdictOf(job, { state: stateOf(), entryOf, rowsFor }); return v.go && v.refs.length && [...answering.values()].some((a) => !a.goes && a.jobId === VJ.askJobIdOf(job)) ? { wait: 'approval', missing: [] } : v; }
+  // B-574d: an approval that is still on its way to the disk starts nothing, whoever judges the job meanwhile (an unlock, another job's approval): its landing does (answer). One that was taken back holds nothing any more
+  function gate(job) { const v = VJ.verdictOf(job, { state: stateOf(), entryOf, rowsFor }); return v.go && v.refs.length && [...answering.values()].some((a) => !a.goes && !a.off && a.jobId === VJ.askJobIdOf(job)) ? { wait: 'approval', missing: [] } : v; }
 
   function payload(v) {
     if (stateOf() !== 'unlocked') return { wait: 'vault' };
@@ -596,13 +596,13 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
         done.push(x);
       }
       air.wrote = done.map((x) => x.e);
-      return { ok: true, wrote: done.length > 0 };
+      return { ok: true };
     };
-    const then = ({ wrote }) => {
+    const then = () => {
       const it1 = userTodos.isHeldUnread?.() ? it : userTodos.get(q.todoId); if (!it1 || it1.status !== 'open') air.undo();   // (closed, and nobody said so here)
       if (air.off) return null;
-      air.goes = true;   // the ONE re-judge starts the job synchronously: its start closes the job's OTHER cards, never this one
-      if (wrote) for (const fn of changeFns) { try { fn('vault-approved'); } catch (e) { log(`[vault-job] ${q.jobId}: the re-judge after its approval failed (${(e && e.message) || e})`); } }
+      air.goes = true;   // the ONE re-judge starts the job synchronously: its start closes the job's OTHER cards, never this one. Also where this press had nothing to write (approved before): whoever judged the job meanwhile was told to wait for this landing (gate)
+      for (const fn of changeFns) { try { fn('vault-approved'); } catch (e) { log(`[vault-job] ${q.jobId}: the re-judge after its approval failed (${(e && e.message) || e})`); } }
       if (q.rev === rev0) settle(q, 'allowed', fact);   // (drawn again meanwhile: it asks for what this press did not show, and stays open)
       lines('allow', { conv: convOf(q), by: who });
       // what the press did, said (the adversarial read: «starts» for a job whose start was refused): the job's state after the

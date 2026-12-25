@@ -38,6 +38,7 @@ const post = (url, body = {}) => fetchJson(url, { method: 'POST', headers: { 'Co
 /** A door's refusal in the person's words. */
 export function vaultWords(r) {
   const c = r && r.code;
+  if (r && r.grantHalf) return r.error;   // B-574d: which half of it stands, a sentence of its own (utils.js grantHalfWords, said by fetchJson)
   if (c === 'wrong_password') return t('That is not the second password');
   if (c === 'paced') return t('Too many wrong passwords — try again in {n} s', { n: Math.max(1, Math.ceil((Number(r.retryInMs) || 60e3) / 1000)) });
   if (c === 'corrupt') return t('The vault record is damaged — nothing can be opened; restore data/vault.json from a backup');

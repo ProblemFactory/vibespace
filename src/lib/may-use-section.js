@@ -29,6 +29,7 @@ import { withoutCreateAccess } from '../new-session-spec.js';
 
 export const MAY_USE_NARROW_PX = 400;
 const ic = (k) => UI_ICONS[k] || '';
+const halfOr = (r, words) => (r && r.grantHalf ? r.error : words);   // B-574d: which half of it stands is a sentence of its own (utils.js grantHalfWords), never behind «could not»
 const quoted = (names) => names.map((n) => t('“{name}”', { name: n })).join(resolveLang() === 'en' ? ', ' : '');
 // a Task Group's name: the HUB's answer first (facts.groups — the store's own title, there the moment the grant is), the sidebar's
 // list only for a group the answer does not hold (the box run, 主开发 04:23Z: a group made a moment before drew by its id — the
@@ -252,7 +253,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     for (const gid of row.own) {
       const r = await fetchJson(`/api/automation/grants/${encodeURIComponent(gid)}`, { method: 'DELETE' });
       if (r && r.ok) continue;
-      showToast(t('Could not take the automation key “{name}” back from this conversation: {why}', { name: row.name, why: (r && (r.error || r.code)) || t('server unreachable') }), { type: 'error', duration: 9000 });
+      showToast(halfOr(r, t('Could not take the automation key “{name}” back from this conversation: {why}', { name: row.name, why: (r && (r.error || r.code)) || t('server unreachable') })), { type: 'error', duration: 9000 });
       return false;
     }
     return true;
@@ -266,7 +267,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     if (!cid || !kind) { showToast(t('This conversation has no id of its own yet — try again in a moment'), { type: 'error' }); return; }
     const r = await fetchJson(`/api/sign-in-notices/always/${encodeURIComponent(kind)}?conversation=${encodeURIComponent(cid)}`, { method: 'DELETE' });
     if (r && r.ok) showToast(r.removed ? t('Taken back — its next key read asks you again') : t('Nothing to take back — it was not allowed for this conversation itself'));
-    else showToast(t('Could not take it back: {why}', { why: (r && (r.error || r.code)) || t('server unreachable') }), { type: 'error' });
+    else showToast(halfOr(r, t('Could not take it back: {why}', { why: (r && (r.error || r.code)) || t('server unreachable') })), { type: 'error' });
     refresh();
   }
   async function removeAccess(a, cid, again = true) {
@@ -278,7 +279,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     const r = await fetchJson(`/api/channels/adapters/${encodeURIComponent(a.id)}/access`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ access, base: g.stamp }) });
     if (r && r.ok) return;
     if (r && r.code === 'grain-changed' && again) return removeAccess(a, cid, false);
-    showToast(t('Could not take “{name}” back from this conversation: {why}', { name: a.label || a.id, why: (r && (r.error || r.code)) || t('server unreachable') }), { type: 'error', duration: 9000 });
+    showToast(halfOr(r, t('Could not take “{name}” back from this conversation: {why}', { name: a.label || a.id, why: (r && (r.error || r.code)) || t('server unreachable') })), { type: 'error', duration: 9000 });
   }
 
   // ── live: the grants mirror, the Task Groups, its own width ──

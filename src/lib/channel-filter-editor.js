@@ -31,7 +31,7 @@
 // PURE module's own (src/channel-filter.js, bundled like channel-caps), so a
 // dialog cannot draw a rule — or a watcher without access — the route would
 // refuse.
-import { fetchJson, showToast, createModalShell, showContextMenu } from './utils.js';
+import { fetchJson, showToast, createModalShell, showContextMenu, halfStands } from './utils.js';
 import { personDialogOf } from './form-yield.js'; // PURE (lane dialog-yield r2): the ONE dialog predicate set
 import { t } from './i18n.js';
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
@@ -239,12 +239,14 @@ async function readGrain(target) {
   };
 }
 /** `onChanged` (mirror-193): a whole-list write refused `grain-changed` — the lists moved since the dialog read
- *  them — is not an error to read and dismiss: the caller re-opens the dialog on the lists as they are now. */
+ *  them — is not an error to read and dismiss: the caller re-opens the dialog on the lists as they are now.
+ *  So is a Save of which a half stands while the disk did not take it (B-574d, utils.js grantHalfWords): the lists have moved by this very Save, and the next one would be refused over the old stamp. */
 async function put(url, body, method = 'PUT', { onChanged = null } = {}) {
   const r = await fetchJson(url, { method, headers: JSON_HDR, body: JSON.stringify(body) });
   if (r && r.code === 'grain-changed' && onChanged) { showToast(t('The list changed while this dialog was open (another window, or an agent) — here it is as it is now; nothing was saved'), { type: 'error' }); onChanged(); return null; }
   // lane held-except-doors: the hub holds a 除了 this dialog never drew — nothing written; it re-opens on the lists as they are
   if (r && r.code === 'except_unnamed' && onChanged) { showToast(t('This grant changed while the dialog was open — close it and open it again'), { type: 'error' }); onChanged(); return null; }
+  if (halfStands(r) && onChanged) { showToast(routeErrorText(r), { type: 'error', duration: 12000 }); onChanged(); return null; }
   if (!r || r.error) { showToast(routeErrorText(r, { ruleLabel: (k, which) => (which === 'pattern' ? PATTERN_LABELS()[k] : RULE_LABELS()[k]) || k }), { type: 'error' }); return null; }
   return r;
 }

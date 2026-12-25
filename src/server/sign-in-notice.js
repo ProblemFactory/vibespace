@@ -210,7 +210,7 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
       // nobody's giving, and no act of the request it runs in: the row goes by the id as at a changed one, so one bad write does not lose it (src/server/grants-store.js moveConversation). An id that has an «Always» of its own keeps that one
       const r = was.to.some((p) => named(p, to)) ? g.answering(() => g.set(DOOR, kind, { to: was.to.filter((p) => !named(p, from)), except: was.except || [] }, 'sign-in-notice')).value : g.moveConversation(from, to, 'sign-in-notice', { only: { door: DOOR, resource: kind } });
       for (const q of byAsk.values()) if (q.going && q.kind === kind && q.going.keys.has(from)) q.going.keys.add(to);   // (one that is on its way under the earlier name: a «no» meanwhile takes it back under this one)
-      if (r && r.ok) log(`[sign-in] an «Always» written before its conversation had its id now follows the id (${kind})`);
+      if (r && r.ok && (!Array.isArray(r.moved) || r.moved.length)) log(`[sign-in] an «Always» written before its conversation had its id now follows the id (${kind})`);
       else if (!rekeyRefused.has(`${kind}\n${from}`)) { rekeyRefused.add(`${kind}\n${from}`); log(`[sign-in] an «Always» written before its conversation had its id could not follow the id (${(r && r.code) || 'refused'}) — tried again at its next call`); }
     } catch { }
   }

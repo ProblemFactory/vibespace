@@ -19,7 +19,7 @@
 // store, the view arrives in the model's spelling (`{kind:'conversation', key}` / `{kind:'group', id}`), drawn and
 // saved through the picker model's `rowToPick` / the live-session resolution below.
 import { t } from './i18n.js';
-import { createModalShell, showToast, hostsHeldWords, pressSays, grantHalfWords } from './utils.js';
+import { createModalShell, showToast, hostsHeldWords, pressSays, grantHalfWords, halfStands } from './utils.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { agoText } from './user-todos-row.js';
@@ -429,11 +429,13 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
         close();
         return;
       }
-      if (j.code === 'list_changed') {
-        // the list moved under us: say so, and draw it AS IT IS NOW (a fresh GET) — nothing was written
-        showToast(codeWords('list_changed'), { type: 'error' });
+      const half = halfStands(j);   // B-574d: a half of this Save stands while the disk did not take it: the list moved by this very Save, and the next one would be refused over the old stamp
+      if (j.code === 'list_changed' || half) {
+        // the list moved under us: say so, and draw it AS IT IS NOW (a fresh GET) — nothing was written (or which half stands)
+        const moved = half ? grantHalfWords(j.grantHalf) : codeWords('list_changed');
+        showToast(moved, { type: 'error', ...(half ? { duration: 12000 } : {}) });
         try { const fresh = await fetchView(hostId); draw(fresh); } catch { }
-        const again = body.querySelector('.exit-access-refuse'); if (again) again.textContent = codeWords('list_changed');
+        const again = body.querySelector('.exit-access-refuse'); if (again) again.textContent = moved;
         return;
       }
       const w = grantHalfWords(j.grantHalf) || codeWords(j.code, { error: j.error });   // B-574d: not on disk: which half of it stands

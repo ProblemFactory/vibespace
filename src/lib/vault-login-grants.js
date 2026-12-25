@@ -34,6 +34,7 @@ function refusalOf(r) {
   if (code === 'vault_locked') return { text: t('The vault is locked — press Unlock…, then save again.'), door: { label: t('Unlock…'), run: () => { try { showUnlock(); } catch { /* the vault's own */ } } } };
   if (code === 'bad_except') return { text: t('An exception is a running conversation, under a Task Group or Everyone.') };
   if (code === 'bad_totp') return { text: t('No two-step code of that name is in this vault any more — choose one from the list.') };
+  if (r && r.grantHalf) return { text: r.error };   // B-574d: which half of it stands, a sentence of its own (utils.js grantHalfWords)
   return { text: code ? t('Not saved ({code}).', { code: String(code) }) : t('Not saved — the server did not answer.') };
 }
 

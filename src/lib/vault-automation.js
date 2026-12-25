@@ -46,7 +46,7 @@ import { REACH_CHOICES, reachWord, reachTitle, kindOf, groupsOf } from './automa
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const verbWord = (verb) => { const s = SCOPES.find((x) => x.verb === verb); return s ? t(s.label) : verb; };
 const whenText = (ms) => when(ms, { seconds: true });
-const failWords = (r) => t('Not done — {reason}', { reason: (r && (r.error || r.code)) || t('server unreachable') });
+const failWords = (r) => (r && r.grantHalf ? r.error : t('Not done — {reason}', { reason: (r && (r.error || r.code)) || t('server unreachable') }));   // B-574d: which half stands is a sentence of its own (utils.js grantHalfWords)
 const post = (url, body = {}) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const OPEN_VERB = 'conversations.open', RESUME_VERB = 'conversations.resume';
 /** The verbs a key's limits judge: an opening by all of them, a resume by its permission modes. */
