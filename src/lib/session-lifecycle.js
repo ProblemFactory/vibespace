@@ -1870,14 +1870,15 @@ export function installSessionLifecycle(App, ctx = {}) {
     if (!its && hostId && ['heldSid', 'chatSid'].some((of) => wayBackOn(this.sidebar?._remoteHostState?.(hostId), backend, backendSessionId, of))) return { ok: true };   // B-fb3d: the press goes back into a running program, which no account is chosen for
     const acc = this._accounts || {};
     if (!backendFeatureCaps(backend).accounts || !backendSessionId || (!its && ran && ran.live)) return { ok: true };   // (`live`: it runs by now, and the create opens that window: no account is chosen)
-    const saved = its ? { account } : this.sidebar?.getSessionConfig?.({ backend, backendSessionId }) || {};
+    const given = its ? { account } : this.sidebar?.getSessionConfig?.({ backend, backendSessionId }) || {};
+    // (row B-a2bc: one VibeSpace noted there itself is nobody's pick, and is judged by the hub's word on it, `ran`; one picked for the conversation before this one, which nobody has spoken to yet, is told by that word too)
+    const saved = its || !ran ? given : ran.saved ? { account: ran.id } : given.account && given.accountRan === given.account ? {} : given;
     // no list yet (a fresh page) or a harness with no roster: no claim — the create stays the judge. A list that ANSWERED empty is an answer for an account saved with the conversation (row B-8604: the removed one was the last), and for the account of its last run that the hub says was removed (row B-a2bc: it was the only one); one its row alone names gives way at the create, as before
     if (!(acc.accounts || []).length && (acc.answered !== true || acc.held || !(saved.account || (ran && ran.gone)))) return { ok: true };
     const bill = billingRow(backend);
     return resumeAccountVerdict({
       // the account the create WILL use (resumeAccountOf — r2: the row's own account is judged, not the default it never runs on)
-      // (one VibeSpace noted there itself is judged by the hub's word on it, `ran`; one picked for the conversation before this one, which nobody has spoken to yet, is told by that word too)
-      pinned: { account: (its ? account : ran && ran.saved ? ran.id : resumeAccountOf(ran && saved.account && saved.accountRan === saved.account ? '' : saved.account, this.sidebar?._allSessions, backend, backendSessionId, { bound: accountBound(backend) && !hostId })) || '', backend, host: hostId || null,
+      pinned: { account: (its ? account : resumeAccountOf(saved.account, this.sidebar?._allSessions, backend, backendSessionId, { bound: accountBound(backend) && !hostId })) || '', backend, host: hostId || null,
         // B-a5a4 follow-up: a conversation that lives in ONE account's own store is offered that account alone (the server refuses
         // every other; a host's resume is not judged there — ws-create's seam skips it)
         ran: its ? null : ran, heldBy: accountBound(backend) && !hostId ? keptAccountOf(this.sidebar?._allSessions, backend, backendSessionId) : undefined },
