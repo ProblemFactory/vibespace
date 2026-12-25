@@ -67,11 +67,11 @@ export const waitsWorld = async (name) => {
   /** one wrapper, and `play` over it → what `play` read, and at the end what ran. One that waits for what never comes is told by its name at the end (`over`), a copy's too: what it was to show was not seen */
   /** how long each scene took, by the lines of the suite it was asked from: the longest are said at the end */
   const took = [], threw = [], judged = new Set(), strange = new Set(), askedAt = () => [...new Set([...String(new Error().stack).matchAll(/test-codex-waits-[a-z-]+\.mjs:(\d+)/g)].map((m) => m[1]))].join(' < ');
-  const scene = async (file, { mode = 'default', env = {}, long = false }, play) => {   // `long`: it waits some seconds, so it goes before the others in the line
+  const scene = async (file, { mode = 'default', env = {}, long = false, there = [] }, play) => {   // `long`: it waits some seconds, so it goes before the others in the line; `there`: the program's files (`lists`, …) that are there before it starts
     const where = askedAt();
     if (free) free--; else await new Promise((r) => { if (long) line.unshift(r); else line.push(r); });
     const began = Date.now();
-    const d = path.join(dir, `s${++nth}`), meta = path.join(d, 'w.json'), text = (f) => { try { return fs.readFileSync(path.join(d, f), 'utf8'); } catch { return ''; } }; fs.mkdirSync(d);
+    const d = path.join(dir, `s${++nth}`), meta = path.join(d, 'w.json'), text = (f) => { try { return fs.readFileSync(path.join(d, f), 'utf8'); } catch { return ''; } }; fs.mkdirSync(d); for (const f of there) fs.writeFileSync(path.join(d, f), '');
     const w = spawn(process.execPath, [file, path.join(d, 'w.buf'), meta, process.execPath, PROGRAM, d], { stdio: ['pipe', 'pipe', 'ignore'],
       env: { ...process.env, CODEX_WEBUI_CWD: d, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_API: `http://127.0.0.1:${hub.address().port}`, VIBESPACE_SESSION_TOKEN: 'w', VIBESPACE_REMOTE_SID: '', CODEX_WEBUI_RESUME_ID: '', CODEX_WEBUI_FORK: '', CODEX_WEBUI_TOOLS_PICK: '', CODEX_WEBUI_PERMISSION_MODE: mode, CODEX_WEBUI_MODEL: '', CODEX_WEBUI_EFFORT: '', CODEX_WEBUI_PERSONALITY: '', ...env } });
     let out = '', recs = [], at = 0; w.stdout.on('data', (x) => { out += x; const to = out.lastIndexOf('\n') + 1; for (const l of out.slice(at, to).split('\n')) { try { if (l) recs.push(JSON.parse(l)); } catch { /* a line of another kind */ } } at = to; }); w.stdin.on('error', () => { });
