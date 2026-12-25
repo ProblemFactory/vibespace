@@ -28,6 +28,7 @@ const { vibespaceNoticeText, withoutNoticeHead } = require('../notification-send
 // channel-socket rung 0 was the third) handed the parent's frame to the fork's wrapper and the parent's turn to the fork's credential slot
 const { addressableId } = require('../claude-lock-capture.js');
 const { jumpHead, jumpLostText } = require('../jump-kill.js');   // B-60a0 U3: the agent's line a chat wrapper writes before a jump's words — the sent record names both spellings
+const { overOf, namesJob } = require('./stash-handover.js');   // B-6b6b: a clear on what is kept of a frame that waits
 const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a stashed message a recipient / the disk sees never carries a credential in the clear
 const stashSummary = require('../stash-summary.js'); const { kindOf: stashKindOf } = stashSummary; // PURE: an entry's kind (a peer's by its sender's name, VibeSpace's own by its path)
 const { owedOutcome, LIVE_FALLS, FALL_WHY, RESEND_HELPS, JUMP_LEVELS } = require('../channel-groups.js');   // lane paced-wake-retry: a fall's cause and its words, from the ONE list
@@ -858,7 +859,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const clearsOwed = new Map();   // file → the number of its newest clear not on disk yet (counted: an earlier clear's landing says nothing of a later one)
   let clearsMade = 0;
   const owesClear = (file) => { const at = ++clearsMade; clearsOwed.set(file, at); SW().afterLanding(file, () => { if (clearsOwed.get(file) === at) clearsOwed.delete(file); }, { what: 'a clear of the words it held', timeoutMs: null }); };
-  const clearLanding = () => (stashHold.held() || retryHeld ? (answer) => answer(false) : clearsOwed.size ? (answer) => { SW().whenDurable([...clearsOwed.keys()], { timeoutMs: clearLandMs }, answer); } : null);   // 20 s, the clear's other stores' own bound: under the CLI's 30 s call
+  const clearLanding = () => (stashHold.held() || retryHeld || queued.fileState().unread ? (answer) => answer(false) : clearsOwed.size ? (answer) => { SW().whenDurable([...clearsOwed.keys()], { timeoutMs: clearLandMs }, answer); } : null);   // 20 s, the clear's other stores' own bound: under the CLI's 30 s call
   function redactStash(match, scope = {}) {
     let n = 0;
     const touched = new Set();
@@ -890,7 +891,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // B-0ec4: A WAKE'S OTHER HOLDERS OF WORDS — the deliveries that ride it (`riders`: each one's name and card; one of them may take the wake
     // over, words and all) and the jobs its deliveries name (`metas`: a job's name, and what it said — a parked notice is handed to the next
     // prompt from there, never from its text). Asked of the entry itself and of each rider, by the same matcher
-    const clearRiders = ridersCleared(match, new Set((scope && Array.isArray(scope.jobIds) ? scope.jobIds : []).map(String)));
+    const jobIds = (scope && Array.isArray(scope.jobIds) ? scope.jobIds : []).map(String), clearRiders = ridersCleared(match, new Set(jobIds));
     for (const [cid, q] of Object.entries(retry)) {
       for (const e of q) {
         const more = clearRiders(e);
@@ -941,6 +942,16 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // until the write that takes it out lands — a file with a write still on its way is waited for too, and nothing more is written for it
     const leaving = (file) => !!SW().pending(file);
     if (parked ? handRetry() : leaving(retryFile)) owesClear(retryFile);
+    // B-6b6b: …AND WHAT WAITS IN A WRAPPER'S QUEUE: its words stand in the ledger's file (the wrapper's own copy is out of reach, as a frame on the wire is), and those of a notice nobody has answered yet
+    // may be written there. A hand-over's frame is filed under no job's name, so it is asked by the jobs it names too, and is known by its digest from then on: it comes back as what it was made of, cleared there.
+    // Nor is the frame of several parked notices: each of its `parts` is asked, and the frame is said anew from them, so the others stay in it
+    const cleared = (e) => {
+      if (e.parts) { let hit = false; const parts = e.parts.map((p) => { const r = cleared(p); if (!r || typeof r.text !== 'string') return p; hit = true; return { ...p, text: r.text, ...(typeof r.fromName === 'string' ? { fromName: r.fromName } : {}) }; }); return hit ? { text: vibespaceNoticeText(plainRows(parts)), parts } : null; }
+      const over = e.kind !== 'notification' ? null : e.over || overOf(e.text), r = match(e) || (over && jobIds.some((id) => namesJob(e.text, id)) ? { text: CLEARED_TEXT } : null);
+      return r && typeof r.text === 'string' ? { ...r, text: e.kind === 'notification' ? vibespaceNoticeText(r.text) : r.text, over } : r;
+    };
+    if (queued.redact(cleared) || leaving(queued.file)) owesClear(queued.file);
+    for (const q of unsettled.values()) for (const { notice } of q) if (notice) queued.clearFrame(notice, cleared);
     // a clear is written at once and the conversation's `stash` fact re-published (the strip above its composer
     // draws a peer's NAME — a cleared job's `Background Work · <name>` label must not outlive the clear there)
     if (n ? handStash() : leaving(stashFile)) owesClear(stashFile);
@@ -2522,6 +2533,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // past the 60-min bound and dropped it to the stash: the one that waited longest was the one that never rode a
   // retry, and the agent read the newer first). The batch is in time order and the cut keeps its head; the rest follow
   // in the next frame after the floor, still in time order — never split, never dropped by the frame itself.
+  // `parts` (B-6b6b): what such a frame was made of, each with its sender: a clear of ONE of them finds it in the ledger (redactStash)
+  const plainRows = (views) => views.map((v) => `- ${repeatMark(v.held)}${v.fromName || 'VibeSpace'}: ${withoutNoticeHead(v.text)}`).join('\n');
   function retryFrameOf(batch, wordsOf = (e) => e) {
     if (batch.length === 1) return { text: mayHaveRead(batch[0]) ? `${wordsOf(batch[0]).text}\n\n${isOwed(batch[0]) ? REPEAT_TAIL_PARTLY : REPEAT_TAIL}` : wordsOf(batch[0]).text, shown: batch, rest: [], body: null };
     const paced = batch.some(isOwed), cold = batch.some(neverTried);   // cold: one of them was never tried (the gate held it) — no cause is said for all of them
@@ -2530,16 +2543,16 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (typeof renderBatch === 'function') { try { pm = renderBatch(views, { maxEntries: RETRY_FRAME_MAX_ENTRIES, maxBytes: RETRY_FRAME_MAX_BYTES, keep: 'oldest', heading: paced && !cold ? RETRY_FRAME_PACED_HEADING : cold || batch.some(mayHaveRead) ? RETRY_FRAME_HEADING_REPEAT : RETRY_FRAME_HEADING }); } catch (err) { log('[deliver] batch render failed (joining plainly):', err && err.message); pm = null; } }
     if (!pm || !Array.isArray(pm.shown) || !pm.shown.length) {
       const shownV = views.slice(0, RETRY_FRAME_MAX_ENTRIES);
-      pm = { text: shownV.map((v) => `- ${repeatMark(v.held)}${v.fromName || 'VibeSpace'}: ${withoutNoticeHead(v.text)}`).join('\n'), shown: shownV, rest: views.slice(shownV.length) };
+      pm = { text: plainRows(shownV), shown: shownV, rest: views.slice(shownV.length) };
     }
-    const shown = pm.shown.map((v) => v._retry);
+    const shown = pm.shown.map((v) => v._retry), parts = pm.shown.map(({ source, kind, fromName, text, held }) => ({ source, kind, fromName, text, ...(held ? { held } : {}) }));
     const rest = (pm.rest || []).map((v) => v._retry);
     const body = String(pm.text || '');
     // the lead counts every line that says it: a wake the pace held too, whose words are read anew at each try (part of it may be news)
     const sent = shown.filter(mayHaveRead), again = sent.length, every = again === shown.length;
     const repeat = again ? ` — ${every ? 'they were' : `${again} of them ${again === 1 ? 'was' : 'were'}`} sent before and no answer came back, so ${every ? 'they' : again === 1 ? 'that one' : 'those'} may have reached you already${sent.some(isOwed) ? ', in whole or in part' : !every && again === 1 ? ' (if so, it is a repeat)' : ' (if so, they are repeats)'}` : '';
-    if (paced) return { text: vibespaceNoticeText(`${shown.length} message(s) VibeSpace held${cold ? '' : ' for the wake pace'}${repeat}:\n\n${body}`), shown, rest, body };
-    return { text: vibespaceNoticeText(`${shown.length} notice(s) VibeSpace could not deliver earlier${repeat || (cold ? '' : ' (the agent did not accept them at once)')}:\n\n${body}`), shown, rest, body };
+    if (paced) return { text: vibespaceNoticeText(`${shown.length} message(s) VibeSpace held${cold ? '' : ' for the wake pace'}${repeat}:\n\n${body}`), shown, rest, body, parts };
+    return { text: vibespaceNoticeText(`${shown.length} notice(s) VibeSpace could not deliver earlier${repeat || (cold ? '' : ' (the agent did not accept them at once)')}:\n\n${body}`), shown, rest, body, parts };
   }
   /** why a frame of several was held, as its card says it: the pace's word for its wakes; with one that was never tried among them, no cause but the wait (and that some may have been read, where one may) */
   function frameWhy(shown) {
@@ -2670,7 +2683,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // THE LADDER'S ROAD: its own gate authorizes, its own rung posts + draws the card; a miss is an attempt on the backoff
     if (ladderRoad) {
       const one = shown.length === 1 ? wordsOf(shown[0]) : null;
-      const ladderOpts = one ? { kind: one.kind, spendReason: shown[0].spendReason, fromName: one.fromName || null, cardText: one.cardText || (mayHaveRead(shown[0]) ? one.text : null), ...(one.group ? { group: one.group } : {}), ...(one.channel ? { channel: one.channel } : {}) } : { kind: 'notification', spendReason: shown[0].spendReason, fromName: FROM_NAME, cardText: stashSummary.handoverCardText(shown.length, frame.body, { why: frameWhy(shown) }) };
+      const ladderOpts = one ? { kind: one.kind, spendReason: shown[0].spendReason, fromName: one.fromName || null, cardText: one.cardText || (mayHaveRead(shown[0]) ? one.text : null), ...(one.group ? { group: one.group } : {}), ...(one.channel ? { channel: one.channel } : {}) } : { kind: 'notification', spendReason: shown[0].spendReason, fromName: FROM_NAME, parts: frame.parts, cardText: stashSummary.handoverCardText(shown.length, frame.body, { why: frameWhy(shown) }) };
       const back = await stampedFor(cid, shown, now, 'the ladder\'s post stamp');   // R4: on disk before the post; r9100 (a): not landed ⇒ not posted
       if (back) { giveBack({ attempted: false }); putBack(cid, shown, back, 'the ladder\'s post'); return; }
       let r;
@@ -3213,11 +3226,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // a charged peer message written first would consume the notification's
   // entry and charge it, and the notification's own answer would then find an
   // empty queue.
-  const unsettled = new Map();   // cid -> [{withheld, at, qid}]
+  const unsettled = new Map();   // cid -> [{withheld, at, qid, notice}]
   // THE QUEUED WAKE (lane queued-is-not-woke, law 1): a frame written to a wrapper whose conversation is IN A TURN waits in
   // that wrapper's queue — it is not «woke», not «read», not charged until a turn carries it (src/server/queued-wakes.js)
   // reservationState: the guard's word before any marked copy; stashHas: a handed-back frame's words still wait (round 4)
-  const queued = require('./queued-wakes.js').create({ dataDir, noteSpend, releaseSpend, reservationState, waitingReservations, waitingOverCap, pull: (cid, item, holder) => pullQueued(cid, item, holder), stashHas: (cid, ref) => filedUnder(cid).some((e) => e && e.ref === ref), takeStash: (cid, ref) => takeStashed(cid, ref), log });
+  const queued = require('./queued-wakes.js').create({ dataDir, noteSpend, releaseSpend, reservationState, waitingReservations, waitingOverCap, pull: (cid, item, holder) => pullQueued(cid, item, holder), stashHas: (cid, ref) => filedUnder(cid).some((e) => e && e.ref === ref), takeStash: (cid, ref) => takeStashed(cid, ref), log, writer });
   /** B-0ec4: THE WORDS OF A FRAME THAT CAME BACK, OUT OF THE STASH FOR GOOD — its sender took it back. Neither «drained» (that is «read»: the
    *  frame's entry would be carried) nor «evicted» is said: the entry's own end is (queued-wakes settleTaken). → 'taken' | 'maybe' (taken,
    *  but it had gone out once and nobody confirmed it) | 'claimed' (an answer or a hand-over holds it right now: on its way) | 'none' | 'held' (the stash's file could not be read: nothing is known) */
@@ -3290,7 +3303,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const [cid, q] of unsettled) {
       if (!q.some((e) => e.load === session)) continue;
       const keep = [];
-      for (const e of q) { if (e.load !== session) { keep.push(e); continue; } if (e.qid) queued.unanswered(e.qid); else giveBack(e); }
+      for (const e of q) { if (e.load !== session) { keep.push(e); continue; } if (e.qid) queued.unanswered(e.qid); else neverRan(cid, e); }
       if (keep.length) unsettled.set(cid, keep); else unsettled.delete(cid);
     }
   }
@@ -3304,15 +3317,23 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return ids;
   };
   try { if (typeof keepSpendHolds === 'function') keepSpendHolds(owedHolds); } catch { log('[deliver] the spend guard\'s hold keeper could not be named — a hold a load keeps past the guard\'s 3 minutes can lapse'); }
-  function noteFrameWritten(cid, withheld, qid = null) {
+  /** B-6b6b: A NOTICE THAT IS TO GO INTO THE RUNNING TURN HAS NO ENTRY IN THE LEDGER (`notice`: what one needs, its words among it) UNTIL ITS WRAPPER SAYS THAT IT WAITS. From there on it is a
+   *  frame like any other that waits: its hold becomes the reservation, and where its process ends its words come back. So it is where nobody can say what became of it: no answer in time
+   *  (its hold was given back), its process gone → the entry's id */
+  function waitsAfterAll(cid, e, charged = null) { const n = e.notice; e.notice = null; return queued.noteWritten(cid, { ...n, charged, into: true }).id; }
+  /** …and one that a conversation's load held never ran: no turn is asked for before the load is over (its hold goes back, its words ride the next turn, unmarked) */
+  function neverRan(cid, e) { giveBack(e); const own = e.notice; e.notice = null; if (own) backAsItWas(cid, own); }
+  const backAsItWas = (cid, e, maybe = false) => heldBackStash(cid)(null, { text: e.text, frame: e.text, kind: e.kind, fromName: e.fromName, over: e.over, maybe });
+  const noAnswer = (cid, e) => { if (e.qid) queued.unanswered(e.qid); else if (e.notice) queued.unanswered(waitsAfterAll(cid, e)); };
+  function noteFrameWritten(cid, withheld, qid = null, notice = null, text = '') {   // `text`: its words, by whose digest an «undelivered» finds its own place (settleRpcDelivery)
     if (!cid) return;
     const now = Date.now();
-    const q = (unsettled.get(cid) || []).filter((e) => liveEntry(e, now) || (e.qid && (queued.unanswered(e.qid), false)));
+    const q = (unsettled.get(cid) || []).filter((e) => liveEntry(e, now) || (noAnswer(cid, e), false));
     const held = loadingSessionFor(cid);
-    q.push({ withheld: withheld || null, at: now, ...(qid ? { qid } : {}), ...(held ? { load: held } : {}) });
+    q.push({ withheld: withheld || null, at: now, ...(text ? { digest: queued.digestOf(text) } : {}), ...(qid ? { qid } : {}), ...(notice ? { notice } : {}), ...(held ? { load: held } : {}) });
     unsettled.set(cid, q);
     if (unsettled.size > 200) {           // bounded: a wrapper that never answers must not grow this
-      for (const [k, v] of unsettled) if (!v.some((e) => liveEntry(e, now))) unsettled.delete(k);
+      for (const [k, v] of unsettled) if (!v.some((e) => liveEntry(e, now))) { unsettled.delete(k); for (const e of v) noAnswer(k, e); }
     }
   }
   /** THE WRAPPER'S OWN VERDICT settles one written frame.
@@ -3334,24 +3355,34 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  nothing and expires at SETTLE_TTL_MS. The census of those six emitters is
    *  an assert in scripts/test-spend-paths.mjs — the rule is the producer's,
    *  not an assumption about it.
+   *  SINCE B-6b6b an `ok:false` that IS the frame's first answer says so (mode
+   *  «undelivered»): it takes its own frame's place here, which else was left to
+   *  the next frame's answer. Mode-less is a word about an earlier one alone.
+   *  Its place is found by its words, not at the head of the line: a Stop gives
+   *  one back while an earlier one is out and not answered yet. One that has no
+   *  place here any more takes none.
    *
    *  Called from src/server/stdout/codex-events.js, which already consumes this
    *  record — PROPERTY ACCESS on the lazy ref, never a call (the mk() Proxy
    *  lesson). Unknown cid = no-op. */
-  function settleRpcDelivery(cid, { ok = true, mode = null, did = null, now = Date.now() } = {}) {
+  function settleRpcDelivery(cid, { ok = true, mode = null, did = null, text = null, maybe = false, now = Date.now() } = {}) {
     if (!mode) return 'not-ours';
     const q = unsettled.get(cid);
     if (!q || !q.length) return null;
     // a STRANDED frame (older than one wrapper round-trip by a wide margin) may
     // not absorb this answer — drop it and keep looking
-    let e = null;
-    while (q.length) { const c = q.shift(); if (liveEntry(c, now)) { e = c; break; } if (c.qid) queued.unanswered(c.qid); else giveBack(c); }
+    let e = null, own = mode === 'undelivered' && text ? q.findIndex((c) => c.digest === queued.digestOf(text)) : null; const late = [];
+    if (own === -1) return 'not-ours';   // it has no place here any more (a frame written past its time took it out: noteFrameWritten): the ledger knows it by its words, and no other frame's place is its
+    if (own !== null) [e] = q.splice(own, 1);   // (however late: a start is waited for as long as this line waits)
+    else while (q.length) { const c = q.shift(); if (liveEntry(c, now)) { e = c; break; } if (!c.qid) giveBack(c); late.push(c); }
     if (!q.length) unsettled.delete(cid);
+    for (const c of late) if (c.qid || e || mode === 'queued') noAnswer(cid, c);   // (a late «steered» or «turn» with nothing else out is the notice's own)
     if (!e) return null;
     if (e.qid) { const v = queued.answer(e.qid, { ok, mode, did }); return v === 'carried' ? 'charged' : v === 'queued' ? 'queued' : v === 'back' ? 'undelivered' : null; }
+    if (e.notice && ok !== false && mode === 'queued') { queued.answer(waitsAfterAll(cid, e, e.withheld), { ok, mode }); return e.withheld ? 'charged' : 'already-charged'; }
     if (!e.withheld) return 'already-charged';
-    if (ok !== false && mode !== 'steered' && noteSpend) {
-      // it did NOT steer: the notification became its own turn after all
+    if ((ok === false ? maybe : mode !== 'steered') && noteSpend) {
+      // it did NOT steer: the notification became its own turn after all — or may have (`maybe`: the program never answered): not known is counted
       try { noteSpend(e.withheld); } catch (err) { log('[deliver] spend accounting failed:', err.message); }
       return 'charged';
     }
@@ -3370,7 +3401,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** The conversation's wrapper process is GONE (session-stdout's teardown; the boot sweep): every frame it held is handed
    *  back BY THE HUB to the next-turn road (the stash — delivered once, at the next turn) and its reservation returned. */
   /** the hub's own hand-back: the words to the stash WITH a ref (its drain names the frame — the row reads «read» only then) */
-  const heldBackStash = (cid) => (e, w) => { stashFor(cid, { source: 'agent', kind: w.kind === 'notification' ? 'notification' : 'peer', fromName: w.fromName || null, text: w.text, ref: w.ref, ...(w.held && w.held.kind ? { held: w.held } : {}) }); };   // B-0a33 (2): `held` = taken back for a lowered cap
+  const heldBackStash = (cid) => (e, w) => { const notice = w.kind === 'notification', held = !!(w.held && w.held.kind);
+    if (notice && restoreFrame(cid, w.frame || w.text, { kind: w.kind, fromName: w.fromName || null, maybe: w.maybe === true, over: w.over || null, held: held ? w.held : null })) return;   // B-6b6b: a hand-over's frame is its original entries, here too, each held where a cap holds it
+    const again = notice && w.maybe === true ? { kind: 'not-reachable', maybeDelivered: true, unanswered: true } : null;   // …and a notice says by its mark that it may be a repeat, as one does that its wrapper gave back
+    stashFor(cid, { source: 'agent', kind: notice ? 'notification' : 'peer', fromName: w.fromName || null, text: again ? w.frame : w.text, ref: w.ref, ...(again || held ? { held: again || w.held } : {}) }); };   // B-0a33 (2): `held` = taken back for a lowered cap
   /** WHO HOLDS IT: the wrapper process of the conversation's live session (its own sidecar's pid); null = no process;
    *  undefined = it cannot be told (nothing is judged). A frame the old process held is never «carried» by another. */
   function holderOf(cid) {
@@ -3400,9 +3434,20 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const pidAlive = (pid) => { const n = Number(pid); if (!Number.isInteger(n) || n <= 0) return undefined; try { process.kill(n, 0); return true; } catch (e) { return e && e.code === 'ESRCH' ? false : e && e.code === 'EPERM' ? true : undefined; } };
   function noteProcessGone(cid, why = 'its process is gone') {
     if (!cid) return [];
+    // B-6b6b: nobody answers any more what was written to it, so none of it may take an answer of the next process for its own. A notice may have gone in; the ledger judges its own frames; else the hold goes back
+    const out = unsettled.get(cid) || [], left = out.filter((e) => !stillLoading(e.load));   // (what a load holds: noteLoadGone, on each of these roads)
+    if (left.length) { const rest = out.filter((e) => !left.includes(e)); if (rest.length) unsettled.set(cid, rest); else unsettled.delete(cid); for (const e of left) if (e.notice) waitsAfterAll(cid, e, e.withheld); else if (!e.qid) giveBack(e); }
     const back = queued.handBackGone(cid, heldBackStash(cid), why);
     if (back.length) log(`[deliver] ${cid}: ${back.length} queued frame(s) handed back by the hub (${why}) — they ride the next turn`);
     return back;
+  }
+  /** a notice's words came back before any other answer (the wrapper could not deliver it): they are not handed back a second time as its process ends. Its caller stashes them → false; true: they were cleared meanwhile,
+   *  and what is left of them is stashed here */
+  function noticeCame(cid, text, maybe) {
+    const digest = queued.digestOf(text), e = (unsettled.get(cid) || []).find((x) => x.notice && x.notice.digest === digest), own = e && e.notice;
+    if (own) e.notice = null;
+    if (!own || queued.digestOf(own.text) === digest) return false;
+    backAsItWas(cid, own, maybe === true); return true;
   }
   /** A session (re)attached — at boot or a reconnect: a wrapper that holds frames of ours is ASKED for its queue (the
    *  queue-resync verb its sidecar adverts), so an entry its turn carried while the hub was down settles from the answer. */
@@ -3771,17 +3816,17 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           // the settle queue now owns this hold: it is charged when the wrapper
           // says the frame opened a turn after all, and released when it confirms
           // the steer — so the money is NOT settled here, it is handed on
-          if (steersIntoRunningTurn) { machineTurn(); money.settled = true; afterWrite('settle note', () => noteFrameWritten(cid, charged)); }
+          if (steersIntoRunningTurn) { machineTurn(); money.settled = true; afterWrite('settle note', () => noteFrameWritten(cid, charged, null, { text, digest: queued.digestOf(text), kind, fromName: opts.fromName || null, since: Number.isFinite(rpc.s._turnOpenedAt) ? rpc.s._turnOpenedAt : null, peerName: rpc.s.name || null, holder: rpc.wc && rpc.wc.pid ? String(rpc.wc.pid) : null, waitKey: `${rpc.s.backend || 'claude'}:${cid}`, parts: opts.parts || null, idsAtWrite: queued.idsNow(cid) }, text)); }
           else if (rpc.s._isStreaming === true) {
             // IN A TURN (lane queued-is-not-woke, law 1): the wrapper QUEUES this frame behind the running turn — said as
             // waiting, the group's mark held, the charge OWED until a turn carries it (or released when it is handed back)
             machineTurn(); lastPostAt.set(cid, clock.now()); money.settled = true;
             const since = Number.isFinite(rpc.s._turnOpenedAt) ? rpc.s._turnOpenedAt : null;   // the turn it waits behind (acp-events / codex-events stamp it)
             const qe = afterWrite('queued note', () => queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: rpc.s.name || null, holder: rpc.wc && rpc.wc.pid ? String(rpc.wc.pid) : null, waitKey: `${rpc.s.backend || 'claude'}:${cid}`, ...(jumpServed ? { jump: { level: jumpServed, sender: opts.fromName ? String(opts.fromName).slice(0, 200) : 'another session' } } : {}) }));   // the hold becomes the RESERVATION; the holder = the wrapper process that took it (round 2)
-            afterWrite('settle note', () => noteFrameWritten(cid, null, qe ? qe.id : undefined));
+            afterWrite('settle note', () => noteFrameWritten(cid, null, qe ? qe.id : undefined, null, text));
             return { ok: true, lane: 'rpc-queue', kind, steered: false, queued: true, since, peerName: rpc.s.name || null, ...(jumpServed ? { jumpHanded: jumpServed } : {}) };
           }
-          else { spent(); afterWrite('settle note', () => noteFrameWritten(cid, null)); }
+          else { spent(); afterWrite('settle note', () => noteFrameWritten(cid, null, null, null, text)); }
           return { ok: true, lane: 'rpc-queue', kind, steered: steersIntoRunningTurn, peerName: rpc.s.name || null, ...(jumpServed ? { jumpHanded: jumpServed } : {}) };
         }
       }
@@ -3969,9 +4014,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     settleRpcDelivery,   // the wrapper's own peer_message_result settles a predicted-free steer
     // lane queued-is-not-woke (law 1): the wrapper's queue and turn edges, and a queued frame handed back — read off its records
     // fresh: the wrapper's own dated listing (round 4) — the only queue listing that can prove a frame did not run
-    noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh) }); }, noteTurnStarted: (cid) => { checkHolder(cid); queued.noteTurnStarted(cid); clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
+    noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh), keeps: !!(opts && opts.keeps) }); }, noteTurnStarted: (cid) => { checkHolder(cid); queued.noteTurnStarted(cid); clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
     onTurnStarted: (fn) => { turnStartListeners.add(fn); return () => turnStartListeners.delete(fn); }, noteConversationEnded: (cid, why) => { lateStarts.delete(cid); return queued.dropConversation(cid, why); }, onQueuedDropped: (fn) => queued.onDropped(fn), noteTurnEnded: (cid) => queued.noteTurnEnded(cid),
-    noteHandedBack: (cid, text, reason, maybe) => queued.noteHandedBack(cid, text, reason, heldBackStash(cid), maybe), onCarried: (fn) => queued.onCarried(fn), onHandedBack: (fn) => queued.onHandedBack(fn),
+    noteHandedBack: (cid, text, reason, maybe, first) => queued.noteHandedBack(cid, text, reason, heldBackStash(cid), maybe, first) || noticeCame(cid, text, maybe), onCarried: (fn) => queued.onCarried(fn), onHandedBack: (fn) => queued.onHandedBack(fn),
     // B-0ec4: a frame its sender takes back (queued-wakes takeBack), what the wrapper answered to a queue edit, and the parked wakes of a message taken back
     takeQueued: (cid, mark, how) => { checkHolder(cid); return queued.takeBack(cid, mark, how); }, onQueuedTaken: (fn) => queued.onTaken(fn), queuedTakenLanded: (id) => queued.takenLanded(id), noteQueueOp: (cid, r) => queued.noteQueueOp(cid, r), withdrawOwed,
     queuedEntries: (cid) => queued.entriesFor(cid),

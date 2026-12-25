@@ -477,7 +477,7 @@ console.log('T the doors a hand-over stands on, read as text (three pins of the 
     [DP, 'delete stash[cid]; handStash(); stashChanged(cid);', 'and a whole one'],
     [SP, 'at: now(), text: vibespaceNoticeText(frame) };', 'the delivered record keeps the frame\'s exact text'],
     [SP, "if (typeof rec.text === 'string') return echoed.trim() === rec.text.trim();", 'a restore asks for that text'],
-    [SP, 'if (!sameFrame(rec, echoed)) {', 'and gives nothing back without it'],
+    [SP, 'if (!sameFrame(rec, echoed, over && over.sha)) {', 'and gives nothing back without it (or without its digest, where the keeper has cleared it)'],
   ];
   const gone = (texts) => PINS.filter(([rel, words]) => !texts(rel).includes(words)).map(([, , why]) => why);
   /** the stop: the door shut, then the hand-overs in flight counted, then waited for → the order, or null */

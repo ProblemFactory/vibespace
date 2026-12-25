@@ -565,7 +565,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
         && /retractUserRecord\(msg\.msgId, 'served by the wrapper as a slash command'\)/.test(cw9)
         && /retractUserRecord\(r\.msgId \|\| r\.cid, `given back by /.test(cw9)   // B-437e unit 3b: heldBack
         && /retractUserRecord\(row\.msgId \|\| row\.cid, 'removed from the queue before it ran'\)/.test(cw9) && /retractUserRecord\(row\.msgId, 'edited before it ran'\)/.test(cw9)   // B-b79a: ownRowOp
-        && /if \(msg\.row && msg\.row\.cid\) retractUserRecord\(msg\.row\.cid, 'turn\/start failed: '/.test(cw9) && /retractUserRecord\(row\.cid, 'given back by Stop before it ran'\)/.test(cw9)
+        && /if \(msg\.row && msg\.row\.cid && !mayRun\(e\)\) retractUserRecord\(msg\.row\.cid, 'turn\/start failed: '/.test(cw9) && /retractUserRecord\(row\.cid, 'given back by Stop before it ran'\)/.test(cw9)
         && /retractUserRecord\(cid, 'edited before it ran'\)/.test(cw9),
         (cw9.match(/retractUserRecord\([^)]*\)/g) || []).join(' | '));
       ok('…and a retraction is only ever emitted for a record we actually wrote', /if \(!msgId \|\| !recordedUserCids\.has\(msgId\)\) return false;/.test(cw9));

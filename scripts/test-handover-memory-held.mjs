@@ -178,22 +178,23 @@ console.log('§3c A RESTORE THAT THROWS at the lift: (i) after its messages land
   ok(r1.firsts === 1 && r1.frames === 1, `RED: the follow's first form (a throw after the messages landed reaches the caller) — the message back AND the frame handed out: the same message twice (${r1.firsts} + ${r1.frames})`, r1);
   const n = await run(SH, { msg: false, throwsOnce: false });
   ok(n.frames === 1 && n.firsts === 0 && n.said === 1 && n.spentOnDisk, `(ii) nothing landed (the jobs store refuses, no messages in the record): the frame goes as itself (${n.frames}), ONE count line, the record spent ON DISK (a restart never restores it again)`, n);
-  const OLD = M.load('src/server/stash-handover.js', anchored(SRC, "          try { k = restoreHandedOver(cid, text, { kind: e.kind || null, maybe: !!e.held && e.held.unanswered === true }); } catch (err) { threw = err; }\n", "          if (typeof d.drainStash === 'function') d.drainStash(cid, new Set([e]));\n          try { k = restoreHandedOver(cid, text, { kind: e.kind || null, maybe: !!e.held && e.held.unanswered === true }); } catch (err) { threw = err; }\n", 'frame-out-before-restore'), 'frame-out-before-restore');
+  const OLD = M.load('src/server/stash-handover.js', anchored(SRC, "          try { k = restoreHandedOver(cid, text, { kind: e.kind || null, maybe: !!e.held && e.held.unanswered === true, over: sha ? { id, sha } : null, held: e.held && e.held.capHeld ? e.held : null }); } catch (err) { threw = err; }\n", "          if (typeof d.drainStash === 'function') d.drainStash(cid, new Set([e]));\n          try { k = restoreHandedOver(cid, text, { kind: e.kind || null, maybe: !!e.held && e.held.unanswered === true, over: sha ? { id, sha } : null, held: e.held && e.held.capHeld ? e.held : null }); } catch (err) { threw = err; }\n", 'frame-out-before-restore'), 'frame-out-before-restore');
   const r = await run(OLD, { msg: false, throwsOnce: false });
   ok(r.frames === 0, `RED: the frame taken out BEFORE its originals are restored — a throw with nothing landed leaves it out: the job result lost (${r.frames})`, r);
 }
 
 console.log('§3f A FRAME THAT MAY HAVE GONE IN (B-b79a: its program gave no answer): its originals are back, each marked as one of a frame nobody answered for; also where the memory reads only later');
 {
-  const run = async (Mod, meta, held = false) => {
+  const run = async (Mod, meta, held = false, cleared = false) => {   // `cleared` (B-6b6b): whoever kept the frame has cleared its words, and names it by its digest
     const d = mk(); const f = await firstLife(d);
-    const j = readJson(fileOf(d)); j[f.id].jobs = [{ jobId: 'jb-m1', jobName: 'nightly', text: 'a job result', at: 5 }]; fs.writeFileSync(fileOf(d), JSON.stringify(j));
+    const j = readJson(fileOf(d)); j[f.id].jobs = [{ jobId: 'jb-m1', jobName: 'nightly', text: 'a job result', at: 5 }]; if (meta.held) for (const e of j[f.id].msg) e.held = { kind: 'not-reachable', maybeDelivered: true, unanswered: true }; fs.writeFileSync(fileOf(d), JSON.stringify(j));   // (sent once before, and nobody answered)
     let backJobs = [];
     const jobs = { peekNotifs: () => [], restoreNotifs: (c, js) => { backJobs = js; return js.length; }, afterNotifsLanded: () => { }, shutdown: () => { } };
     const R = held ? heldLife(d, Mod, jobs).R : rig(d, Mod, jobs);
-    R.deliver.restoreFrame(CID, j[f.id].text, { kind: null, ...meta });
+    R.deliver.restoreFrame(CID, cleared ? CLEARED_TEXT : j[f.id].text, { kind: null, ...meta, ...(cleared ? { over: cleared === 'another' ? { id: f.id, sha: '0' } : SH.overOf(j[f.id].text) } : {}) });
     if (held) await again(R, d);
     const msgs = R.deliver.stashEntries(CID), said = (e) => (e && e.held && e.held.maybeDelivered === true && e.held.unanswered === true);
+    if (meta.held) return R.stop(), msgs.map((e) => `${e.held && e.held.kind}, ${e.held && e.held.capHeld}${said(e) ? ', may be a repeat' : ''}`).join();
     const out = { n: [msgs.length, backJobs.length], marked: [msgs.filter(said).length, backJobs.filter(said).length], line: /\(sent before, no answer came back\)/.test(renderMsgStash(msgs).text) };
     R.stop(); return out;
   };
@@ -203,6 +204,11 @@ console.log('§3f A FRAME THAT MAY HAVE GONE IN (B-b79a: its program gave no ans
   const is = (r, marked, line) => JSON.stringify(r) === JSON.stringify({ n: [1, 1], marked, line });
   ok(is(real, [1, 1], true) && is(late, [1, 1], true), 'the message and the job result are back, once, and each says that it was sent before; the same where the frame was kept while the memory could not be read', { real, late });
   ok(is(known, [0, 0], false) && is(red, [0, 0], false) && is(redLate, [0, 0], false), 'CONTROL (it is known that it did not go in): no such word; REDS (not said at the restore; not carried by the kept frame): the same as if it had not gone in, so a wake would post them again', { known, red, redLate });
+  const CAP = { held: { kind: 'spend-cap', why: 'cap-lowered', capHeld: true } }, capped = [await run(SH, CAP), await run(SH, CAP, true)], UNHELD = M.load('src/server/stash-handover.js', anchored(SRC, 'if (meta && meta.held) for (const e of rec.msg)', 'if (false) for (const e of rec.msg)', 'cap-unsaid'), 'cap-unsaid'), redCapped = await run(UNHELD, CAP), FORGETS = M.load('src/server/stash-handover.js', anchored(SRC, 'e.held = { ...(e.held || {}), ...meta.held };', 'e.held = { ...meta.held };', 'cap-forgets'), 'cap-forgets'), redForgets = await run(FORGETS, CAP);
+  ok(capped.every((x) => x === 'spend-cap, true, may be a repeat') && redCapped === 'not-reachable, undefined, may be a repeat' && redForgets === 'spend-cap, true', 'taken back for a lowered spending cap (B-6b6b): the message is back and is held for that, so the list\'s own bound never pushes it out; the same where the memory reads later; what an earlier send said of it stays; REDS: it says nothing of the cap; it forgets that it may be a repeat', { capped, redCapped, redForgets });
+  const wiped = await run(SH, {}, false, true), wipedLate = await run(SH, {}, true, true), other = await run(SH, {}, false, 'another'), UNKNOWN = M.load('src/server/stash-handover.js', anchored(SRC, 'sameFrame(rec, text, sha);', 'sameFrame(rec, text);', 'digest-forgot'), 'digest-forgot'), redWiped = await run(UNKNOWN, {}, true, true);
+  ok(is(wiped, [0, 0], false) && is(wipedLate, [0, 0], false), 'a frame whose keeper has cleared its words is known by its digest (B-6b6b): the originals are back, once; the same where it was kept while the memory could not be read', { wiped, wipedLate });
+  ok(JSON.stringify(other.n) === '[0,0]' && JSON.stringify(redWiped.n) === '[1,0]', 'CONTROL: another digest restores nothing; RED (the kept frame judged by its words alone): one sentence for both, the job result is not back', { other, redWiped });
 }
 
 console.log('§3e THE DOUBLE ECHO IN THE TWO ORDERS NOT YET LEGGED (r3995): one while held and one after the lift; one restored in an earlier life and echoed again while held — the original once, no frame handed out');

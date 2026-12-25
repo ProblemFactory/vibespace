@@ -112,6 +112,15 @@ const DELIVERED_MAX = 50;
 const DELIVERED_FILE = 'stash-handover.json';
 /** The frame's own name for its hand-over (the text the wrapper echoes back carries it). */
 const HANDOVER_TAG_RE = /\(hand-over (ho-[a-z0-9]+-[a-z0-9]+)\)/;
+const frameSha = (t) => crypto.createHash('sha256').update(String(t || '').trim()).digest('hex');
+/** B-6b6b: which hand-over a frame is, for whoever keeps it and has to clear its words: it is known by these two from then on (`meta.over`) → { id, sha } | null */
+const overOf = (text) => { const m = HANDOVER_TAG_RE.exec(String(text || '')); return m ? { id: m[1], sha: frameSha(text) } : null; };
+/** Does a frame NAME job `id`? The id as a whole token, whatever stands around it (lane-redact verify r3 on the merged
+ *  tree, reproduced): a frame carries a jobs-store notification as `- 09-28 10:00 jb-… name: text` but a LADDER entry
+ *  (a codex wrapper's hand-back of the job's own notification) as `[VibeSpace Background Work] task "name" (jb-…):
+ *  …\nDetails: vibespace-job poll jb-…. …` — `' jb-… '` matched the first form only, so a spent record whose frame
+ *  carried the second kept the job's name and words on disk after the clear. */
+const namesJob = (text, id) => new RegExp('(^|[^\\w-])' + String(id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])').test(text);
 const STATUS = Object.freeze({ msg_stash_unread: 503, claim_not_saved: 503, agent_forbidden: 403, no_session: 404, no_conversation: 409, nothing_waiting: 409, in_flight: 409, held_for_next_turn: 409, spend_refused: 429, unreachable: 409, unavailable: 503, restarting: 503, not_mid_turn: 409, not_steerable: 409, stopping: 409, unconfirmed: 409, too_long: 409, awaiting_word: 409 });
 /** B-02a3: the group hand-over's budget (the frame the running turn takes — the next-turn report's own composition, bounded
  *  like the stash's hand-over), how long a press waits for the wrapper's word «handed», and how long a late word still
@@ -625,21 +634,15 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   // the match names, or a job notification of a cleared job (`scope.jobIds`), reads the sentence; a record whose
   // originals OR frame carried those words keeps only the frame's DIGEST — the echo is still recognised (`sameFrame`),
   // restored as the now-cleared originals, and the words leave the disk.
-  const frameSha = (t) => crypto.createHash('sha256').update(String(t || '').trim()).digest('hex');
   /** Does any of these entries read the cleared sentence (a ladder entry's text / sender label, a job notification's
    *  text / name)? Asked when a delivery lands: such an entry was cleared while its post was on its way. */
   const readsCleared = (msg, jobs) => (msg || []).some((e) => e && (String(e.text || '').includes(CLEARED_TEXT) || String(e.fromName || '').includes(CLEARED_TEXT)))
     || (jobs || []).some((n) => n && (n.text === CLEARED_TEXT || n.jobName === CLEARED_TEXT));
-  function sameFrame(rec, echoed) {
+  function sameFrame(rec, echoed, sha = null) {   // `sha`: the digest of a frame whose words its keeper has cleared (overOf)
+    if (sha) return (typeof rec.text === 'string' ? frameSha(rec.text) : rec.textSha) === sha;
     if (typeof rec.text === 'string') return echoed.trim() === rec.text.trim();
     return typeof rec.textSha === 'string' && frameSha(echoed) === rec.textSha;
   }
-  /** Does a frame NAME job `id`? The id as a whole token, whatever stands around it (lane-redact verify r3 on the merged
-   *  tree, reproduced): a frame carries a jobs-store notification as `- 09-28 10:00 jb-… name: text` but a LADDER entry
-   *  (a codex wrapper's hand-back of the job's own notification) as `[VibeSpace Background Work] task "name" (jb-…):
-   *  …\nDetails: vibespace-job poll jb-…. …` — `' jb-… '` matched the first form only, so a spent record whose frame
-   *  carried the second kept the job's name and words on disk after the clear. */
-  const namesJob = (text, id) => new RegExp('(^|[^\\w-])' + String(id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])').test(text);
   function redactDelivered(match, scope = {}) {
     if (memHeld()) {   // r3003 (c): HELD — the file's records are judged by this clear at the lift
       clearsHeld.push({ match, scope });
@@ -884,14 +887,14 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     for (const cid of d.stashCids()) {
       for (const e of d.stashEntries(cid).filter((x) => x && x.about && typeof x.about.handover === 'string' && !x.ho)) {
         const id = e.about.handover, rec = delivered.get(id), text = String(e.text || '');
-        const ours = !!rec && ofNow(rec, cid) && sameFrame(rec, text);
+        const sha = e.about.sha || null, ours = !!rec && ofNow(rec, cid) && sameFrame(rec, text, sha);
         if (ours && rec.restored) {
           if (typeof d.drainStash === 'function') d.drainStash(cid, new Set([e]));
           again++;
           log.log?.(`[stash] ${cid}: the frame kept for hand-over ${id} came back again — already restored (${rec.restored}): taken out, not handed out`);
         } else if (ours) {
           let k = 0, threw = null;
-          try { k = restoreHandedOver(cid, text, { kind: e.kind || null, maybe: !!e.held && e.held.unanswered === true }); } catch (err) { threw = err; }
+          try { k = restoreHandedOver(cid, text, { kind: e.kind || null, maybe: !!e.held && e.held.unanswered === true, over: sha ? { id, sha } : null, held: e.held && e.held.capHeld ? e.held : null }); } catch (err) { threw = err; }
           if (threw) {
             failed++;
             if (!rec.restored) rec.restored = -1;   // spent: a later echo of the frame never restores a part twice
@@ -1275,7 +1278,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  for (`noteUnanswered`'s mark: its next line says so, and it is owed no wake) */
   function restoreHandedOver(cid, text, meta = {}) {
     const echoed = String(text || '');
-    const m = HANDOVER_TAG_RE.exec(echoed);
+    const over = (meta && meta.over) || null, m = over ? [null, over.id] : HANDOVER_TAG_RE.exec(echoed);
     if (!m) return 0;
     if (meta && meta.kind === 'peer') { log.log?.(`[stash] ${cid}: a PEER frame names hand-over ${m[1]} — stashed as itself`); return 0; }
     const rec = delivered.get(m[1]);
@@ -1287,7 +1290,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       if (d && typeof d.stashFor === 'function') {
         // r3772 (must 1): the same frame for the same hand-over already kept (a Stop AND a queue removal both report it) — handled, kept once
         try { if (typeof d.stashPeek === 'function' && d.stashPeek(cid).some((x) => x && x.about && x.about.handover === m[1] && String(x.text || '').trim() === echoed.trim())) { log.log?.(`[stash] ${cid}: hand-over ${m[1]}'s frame echoed again while the memory is held — already kept, kept once`); return 1; } } catch { /* the peek is a belt: a failed one keeps the frame again, judged at the lift */ }
-        let st = null; try { st = d.stashFor(cid, { source: 'agent', kind: (meta && meta.kind) || null, fromName: (meta && typeof meta.fromName === 'string' && meta.fromName) || FROM_NAME, text: echoed, about: { handover: m[1] }, ...(meta && meta.maybe === true ? { held: { kind: 'not-reachable', maybeDelivered: true, unanswered: true } } : {}) }); }   // r3772 (should): the wrapper's own sender label, as the release's re-stash
+        let st = null; try { st = d.stashFor(cid, { source: 'agent', kind: (meta && meta.kind) || null, fromName: (meta && typeof meta.fromName === 'string' && meta.fromName) || FROM_NAME, text: echoed, about: { handover: m[1], ...(over ? { sha: over.sha } : {}) }, ...(meta && meta.maybe === true ? { held: { kind: 'not-reachable', maybeDelivered: true, unanswered: true } } : meta && meta.held ? { held: meta.held } : {}) }); }   // r3772 (should): the wrapper's own sender label, as the release's re-stash
         catch (e) { log.warn?.(`[stash] ${cid}: a frame naming hand-over ${m[1]} could not be kept while the hand-over memory is held (${(e && e.message) || e}) — stashed as itself`); return 0; }
         log.log?.(`[stash] ${cid}: a frame names hand-over ${m[1]} while the memory of delivered hand-overs cannot be read — kept as itself, not handed out, until it reads${st && st.stored === false ? ` — in memory only, not on disk yet (${st.why || 'the list did not land it'})` : ''}`);   // U5 (r6989): what stashFor answered
         return 1;
@@ -1297,7 +1300,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     if (!ofNow(rec, cid)) return 0;
     // THE FRAME IS OURS ONLY WHEN IT IS THE FRAME (verify r3): the tag is a string any peer can write into a message
     // of its own; the echoed text must be the one the ladder wrote for this id, whole
-    if (!sameFrame(rec, echoed)) { log.log?.(`[stash] ${cid}: a frame names hand-over ${m[1]} but is not its text — stashed as itself`); return 0; }
+    if (!sameFrame(rec, echoed, over && over.sha)) { log.log?.(`[stash] ${cid}: a frame names hand-over ${m[1]} but is not its text — stashed as itself`); return 0; }
     // the same frame echoed twice (a Stop AND a queue removal both report it): restored once, the second echo is
     // handled (never a blob of the copy) — the record stays, marked, until its TTL
     if (rec.restored) { log.log?.(`[stash] ${cid}: hand-over ${m[1]} echoed again — already restored (${rec.restored})`); return rec.restored; }
@@ -1316,6 +1319,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     // agent never got. Nothing came back at all (a throw): the marks go, the frame goes as itself
     // (each goes back where it stood, under the id its frame went out under, and on from there with the conversation: row B-8893)
     const jm = jobsReady(), toList = !!(rec.msg.length && d && typeof d.restoreStash === 'function');
+    if (meta && meta.held) for (const e of rec.msg) e.held = { ...(e.held || {}), ...meta.held };   // B-6b6b: taken back for a lowered spending cap: each message is held for that, and kept past the list's own bound (what an earlier send said of it stays; a job's notice goes back into the jobs' own list, under that list's bound, as before its hand-over)
     if (meta && meta.maybe === true) {
       for (const e of rec.msg) e.held = { kind: 'not-reachable', ...(e.held || {}), maybeDelivered: true, unanswered: true };
       if (jm && typeof jm.noteUnanswered === 'function') jm.noteUnanswered(rec.cid, rec.jobs); else for (const n of rec.jobs) n.held = { kind: 'not-running', ...(n.held || {}), maybeDelivered: true, unanswered: true };
@@ -1586,4 +1590,4 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   return { waitingAll, summaryFor, billedFor, reachableFor, changed, handOver, heldWhyOfWake, claimForWake, handOverWake, releaseWake, handOverGroups, groupInFlight: (cid) => groupInflight.has(cid), refreshLive, register, entriesOf, restoreHandedOver, redactDelivered, settleEchoes, takeOutDelivered, clearLanding, whenMemoryOnDisk, memoryHealth, memoryHeld: () => (memHold ? memHold.held() : null), memoryUnreadWords: () => (memHold ? memHold.words() : null), memoryTorn: () => (memHold ? memHold.torn() : null), memoryReadAgain: () => (memHold ? memHold.again() : Promise.resolve(false)), close: closeView, settle, isClosed: () => closed, inFlight: (cid) => inflight.has(cid), inFlightCount: () => inflight.size, _delivered: delivered };
 }
 
-module.exports = { create, typedOnlyOf, STATUS, FROM_NAME, HANDOVER_MAX_ENTRIES, HANDOVER_MAX_BYTES, HANDOVER_TAG_RE, DELIVERED_TTL_MS, DELIVERED_MAX, DELIVERED_FILE, GROUP_HANDOVER_BYTES, GROUP_HANDED_WAIT_MS, GROUP_LATE_MS };
+module.exports = { create, overOf, namesJob, typedOnlyOf, STATUS, FROM_NAME, HANDOVER_MAX_ENTRIES, HANDOVER_MAX_BYTES, HANDOVER_TAG_RE, DELIVERED_TTL_MS, DELIVERED_MAX, DELIVERED_FILE, GROUP_HANDOVER_BYTES, GROUP_HANDED_WAIT_MS, GROUP_LATE_MS };

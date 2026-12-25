@@ -22,7 +22,9 @@
 //   W7 THE CLEAR'S ANSWER WAITS FOR THE LIST AND THE PARK, the loop turning: a hold — «not on disk» at its bound (20 s in the hub, 250 ms here); a landing — the words
 //      in neither file at the answer. RED: the clear that asks the jobs' store alone — «cleared» with the words still in the file
 //   W7b …AND FOR WORDS THAT LEFT A MOMENT BEFORE IT (主开发 r15681): a turn took them, the memory forgot them — in no memory, still in the file until
-//      that write lands. One file a run (the list, the park, the memory of delivered hand-overs). REDS: each left out — «cleared» with the words in it
+//      that write lands. One file a run (the list, the park, the memory of delivered hand-overs, the ladder's own file of what waits in a wrapper's queue). REDS: each left out —
+//      «cleared» with the words in it
+//   W7c …and where that last file cannot be read, nobody knows whether it holds them: «not on disk yet», at once. RED: not asked — «cleared»
 //   W8 a restore's two files share ONE bound; a memory that missed it is not waited for again inside its own spell. REDS: a bound for each; the
 //      memory's miss opens nothing
 //   W9 the list's healthy landing on this machine, measured and printed (judged nothing)
@@ -75,7 +77,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** a FACT waited for, never a margin: bounded, the bound answers false */
 const until = async (fact, boundMs = 8000) => { const end = Date.now() + boundMs; for (;;) { if (fact()) return true; if (Date.now() >= end) return false; await sleep(5); } };
 
-const STASH = 'msg-stash.json', PARK = 'msg-retry.json', MEMO = 'stash-handover.json';
+const STASH = 'msg-stash.json', PARK = 'msg-retry.json', MEMO = 'stash-handover.json', LEDGER = 'msg-queued.json';
 const T0 = Date.UTC(2026, 10, 30, 12, 0);   // made up
 const cidOf = (n) => `dddddddd-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const readJson = (dir, f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } };
@@ -116,6 +118,8 @@ function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined,
   const jobs = { ready: true, clearJobs: (ids) => { deliver.redactStash((e) => (e && String(e.text || '').includes('CLEAR-ME') ? { text: 'cleared' } : null), { jobIds: ids }); return { cleared: ids.slice(), already: [], unknown: [], refused: [] }; }, persisted: (answer) => { answer(true); return Promise.resolve(true); } };
   const clear = C.create({ getJobs: () => jobs, getHandover: () => view, getDeliver: () => deliver, log: (...a) => logs.push(a.join(' ')) });
   const goLive = (cid) => { live.add(cid); const s = { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'live', _isStreaming: false }; sessions.set('w-' + cid, s); return s; };
+  /** …or a Codex one in the middle of a turn: its wrapper takes a message into its own queue */
+  const busyCodex = (cid) => { const wid = 'x-' + cid, s = { backendSessionId: cid, mode: 'chat', backend: 'codex', name: 'busy', host: null, socketPath: path.join(dir, 'c-' + wid), _isStreaming: true, _turnStateSeen: true, _turnOpenedAt: c.now, pty: { write() { } } }; live.delete(cid); sessions.delete('w-' + cid); sessions.set(wid, s); fs.mkdirSync(path.join(dir, 'session-buffers'), { recursive: true }); fs.writeFileSync(path.join(dir, 'session-buffers', wid + '.json'), JSON.stringify({ pid: process.pid, startedAt: Date.now(), mode: 'chat', backend: 'codex', threadId: cid, caps: { peerMessage: true, queueVerbs: ['remove'] } })); return s; };
   /** the suite's clock moved to `to`, each timer fired in its order; the park's landing taken after each through the ONE helper (主开发 r10825),
    *  but where a leg PLACED something on the storage: what stands in flight then is its subject */
   const advanceTo = async (to) => { for (;;) { c.timers.sort((x, y) => x.at - y.at); const t = c.timers[0]; if (!t || t.at > to) break; c.timers.shift(); c.now = Math.max(c.now, t.at); t.fn(); await sleep(2); if (!placedOn(stand)) await parkLanding(deliver, path.join(dir, PARK), writer); } c.now = to; await sleep(2); };
@@ -126,8 +130,8 @@ function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined,
   const hold = (file) => { stand.holdUntil(file); speed(PLACED); };
   const lift = async (file) => { speed(HEALTHY); stand.unhold(file); await landed(); };
   const landed = async () => { await deliver.whenStashOnDisk({ timeoutMs: 8000 }); await deliver.whenRetryOnDisk({ timeoutMs: 8000 }); await new Promise((r) => setImmediate(r)); };
-  const end = () => { for (const f of [STASH, PARK, MEMO]) { stand.unhold(f); stand.failOn(f, false); } try { deliver.closeRetries(); } catch { /* ends */ } try { writer.stop(); } catch { /* ends */ } };
-  return { dir, stand, c, writer, written, later, turns, post, park, asked, waits, stamps, deliver, view, clear, posts, logs, said, goLive, advanceTo, owe, landed, speed, age, hold, lift, end };
+  const end = () => { for (const f of [STASH, PARK, MEMO, LEDGER]) { stand.unhold(f); stand.failOn(f, false); } try { deliver.closeRetries(); } catch { /* ends */ } try { writer.stop(); } catch { /* ends */ } };
+  return { dir, stand, c, writer, written, later, turns, post, park, asked, waits, stamps, deliver, view, clear, posts, logs, said, goLive, busyCodex, advanceTo, owe, landed, speed, age, hold, lift, end };
 }
 
 const SKIP_LINE = "      const skip = !full && inSpell(f);\n";
@@ -334,21 +338,22 @@ legs.push(async function W7() {
 
 console.log('W7b …and for words that left a moment before it: in no memory any more, still in the file');
 {
-  const LIST = 'if (n ? handStash() : leaving(stashFile)) owesClear(stashFile);', PARKED = 'if (parked ? handRetry() : leaving(retryFile)) owesClear(retryFile);', FORGOTTEN = 'else if (file && SW().pending(file)) clearsMade++;';
+  const LIST = 'if (n ? handStash() : leaving(stashFile)) owesClear(stashFile);', PARKED = 'if (parked ? handRetry() : leaving(retryFile)) owesClear(retryFile);', FORGOTTEN = 'else if (file && SW().pending(file)) clearsMade++;', WAITED = 'if (queued.redact(cleared) || leaving(queued.file)) owesClear(queued.file);';
   // ONE FILE A RUN, nothing owed in the other two: the wait for one never covers another's
   const run = async (file, { D = DELIVER, S = SH, red = false } = {}) => {
     const r = rig({ D, S, clearLandMs: 8000, claimLandMs: 8000 }); let later = null;
     try {
       const X = cidOf(71), Y = cidOf(72); for (const c of [X, Y]) r.goLive(c);
-      const words = () => [STASH, PARK, MEMO].filter((f) => { try { return fs.readFileSync(path.join(r.dir, f), 'utf8').includes('CLEAR-ME'); } catch { return false; } }).join();
+      const words = () => [STASH, PARK, MEMO, LEDGER].filter((f) => { try { return fs.readFileSync(path.join(r.dir, f), 'utf8').includes('CLEAR-ME'); } catch { return false; } }).join();
       const kept = () => [...r.view._delivered.values()].some((x) => JSON.stringify(x).includes('CLEAR-ME'));
-      if (file === PARK) await r.park(X, 'CLEAR-ME in the park'); else r.deliver.stashFor(X, msg('CLEAR-ME'));
+      if (file === PARK) await r.park(X, 'CLEAR-ME in the park'); else if (file !== LEDGER) r.deliver.stashFor(X, msg('CLEAR-ME'));
+      else { r.busyCodex(X); await r.deliver.deliverToConversation(X, 'CLEAR-ME behind the turn', { kind: 'peer', spendReason: 'peer-message', fromName: 'a made-up peer' }); await until(() => words() === LEDGER); }   // B-6b6b: the frame waits in its wrapper's queue, its words in the ladder's own file
       if (file === MEMO) { await r.landed(); await r.view.handOver('w-' + X); await r.view.whenMemoryOnDisk({ timeoutMs: 8000 }); r.c.now += SH.DELIVERED_TTL_MS + 1000; r.deliver.stashFor(Y, msg('another made-up message')); }
       await r.landed(); const before = words();
       r.stand.holdUntil(file);   // PLACED: the write that takes the words out does not land until this leg lets it
       if (file === MEMO) { later = r.view.handOver('w-' + Y); await until(() => !kept()); }   // the memory forgets the day-old hand-over at the next one
-      else if (file === PARK) r.deliver.retryTake(X, r.deliver.retryEntries(X)); else r.deliver.drainStash(X);   // a turn took them
-      const gone = !kept() && !r.deliver.stashEntries(X).length && !r.deliver.retryEntries(X).length, others = [STASH, PARK, MEMO].filter((f) => f !== file && r.writer.pending(path.join(r.dir, f))).length, w0 = r.asked.length;
+      else if (file === PARK) r.deliver.retryTake(X, r.deliver.retryEntries(X)); else if (file === LEDGER) r.deliver.settleRpcDelivery(X, { ok: true, mode: 'turn' }); else r.deliver.drainStash(X);   // a turn took them
+      const gone = !kept() && !r.deliver.stashEntries(X).length && !r.deliver.retryEntries(X).length && !r.deliver.queuedEntries(X).length, others = [STASH, PARK, MEMO, LEDGER].filter((f) => f !== file && r.writer.pending(path.join(r.dir, f))).length, w0 = r.asked.length;
       let said = null; const asked = r.clear.clearMany([{ kind: 'job', id: 'jb-made-up' }], { caller: { role: 'owner' } }).then((a) => { said = { ok: !!(a && a.ok), notOnDisk: !!(a && a.notOnDisk), at: words() }; });
       const early = await until(() => said, red ? 8000 : 100);
       r.stand.unhold(file); await asked;
@@ -358,13 +363,22 @@ console.log('W7b …and for words that left a moment before it: in no memory any
   PLANTS.clear();
   const REDS = [[STASH, 'the list', 'W7l', { D: () => copyOf(DP, [[LIST, `if (n ? handStash() : ${MARK('W7l')}) owesClear(stashFile);`]], 'the list left out') }],
     [PARK, 'the park', 'W7p', { D: () => copyOf(DP, [[PARKED, `if (parked ? handRetry() : ${MARK('W7p')}) owesClear(retryFile);`]], 'the park left out') }],
-    [MEMO, 'the memory of a day-old hand-over', 'W7m', { S: () => copyOf(SP, [[FORGOTTEN, `else if (${MARK('W7m')}) clearsMade++;`]], 'the memory left out') }]];
+    [MEMO, 'the memory of a day-old hand-over', 'W7m', { S: () => copyOf(SP, [[FORGOTTEN, `else if (${MARK('W7m')}) clearsMade++;`]], 'the memory left out') }],
+    [LEDGER, 'what waits in a wrapper\'s queue', 'W7q', { D: () => copyOf(DP, [[WAITED, `if (queued.redact(cleared) || ${MARK('W7q')}) owesClear(queued.file);`]], 'the ledger left out') }]];
   const got = await Promise.all(REDS.map(async ([file, , , { D, S }]) => Promise.all([run(file), run(file, { red: true, ...(D ? { D: D() } : {}), ...(S ? { S: S() } : {}) })])));
   REDS.forEach(([file, what, plant], i) => {
     const [w, x] = got[i];
     ok(w.formed && !w.early && w.said.ok && !w.said.notOnDisk && w.said.at === '' && w.waits === 0, `W7b ${what}: the words gone from memory, the write that takes them out held — the clear does not answer; landed, it answers with the words in no file, the loop never waited (${w.waits})`, w);
     redIf(plant, x.formed && x.early && x.said.ok && !x.said.notOnDisk && x.said.at === file, `W7b RED CONTROL (${what} left out): «cleared», with the words still in ${x.said && x.said.at}`, x);
   });
+}
+
+console.log('W7c …and where the ladder\'s own file of what waits cannot be read, whether it holds the words is not known');
+{
+  const run = async (D) => { const r = rig({ D, clearLandMs: 8000, plant: (dir) => fs.writeFileSync(path.join(dir, LEDGER), 'no record of ours') }); try { const a = await r.clear.clearMany([{ kind: 'job', id: 'jb-made-up' }], { caller: { role: 'owner' } }); return { ok: !!(a && a.ok), notOnDisk: !!(a && a.notOnDisk) }; } finally { r.end(); } };
+  const g = await run(DELIVER), x = await run(copyOf(DP, [[' || queued.fileState().unread ? (answer)', ` || ${MARK('W7c')} ? (answer)`]], 'the unread ledger not asked'));
+  ok(g.ok && g.notOnDisk, 'W7c the ledger unread: the clear answers «not on disk yet»', g);
+  redIf('W7c', x.ok && !x.notOnDisk, 'W7c RED CONTROL (not asked): «cleared», and nobody can say so', x);
 }
 
 console.log('W8 a restore\'s two files share one bound');

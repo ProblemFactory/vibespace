@@ -1014,12 +1014,13 @@ function noteUnattendedSpend(state, { identity, at = Date.now(), limits = BUDGET
   if (ridKey && drain) return { state: s, warn: null };
   // ATTENDED: no stamp — the press joins the tally only (it never fills a window, never crosses the 80 % line)
   if (isAttended(reason)) {
+    if (ridKey && s.attended.some((t) => t && t.rid === ridKey)) return { state: s, warn: null };   // B-6b6b: a pressed frame that waited: its press was counted as it was written, and is no second one as its turn takes it
     // A PRESS'S CONTINUES ARE ONE ROW PER ACCOUNT (the cure, 主开发 20:16Z): a press of any size never pushes its own first rows
     // or the day's earlier ones out of the tally — its per-continue rows are folded by (press, account), `count` = how many
     const pid = press ? String(press).slice(0, 80) : null;
     const i = pid ? s.attended.findIndex((t) => t && t.press === pid && t.key === key && t.reason === reason && !isPressRow(t)) : -1;
     if (i >= 0) { const row = s.attended[i]; s.attended = [...s.attended.slice(0, i), { ...row, count: (Number(row.count) || 1) + 1, last: at }, ...s.attended.slice(i + 1)]; }
-    else s.attended = [...s.attended, { at, reason, key, ...(pid ? { press: pid, count: 1, ...(identity && identity.name ? { name: String(identity.name).slice(0, 80) } : {}) } : {}) }].slice(-ATTENDED_KEEP);
+    else s.attended = [...s.attended, { at, reason, key, ...(ridKey ? { rid: ridKey } : {}), ...(pid ? { press: pid, count: 1, ...(identity && identity.name ? { name: String(identity.name).slice(0, 80) } : {}) } : {}) }].slice(-ATTENDED_KEEP);
     // (f) a press still running is as fresh as its LAST continue: its press row is stamped with it, so a paced press longer than a
     // day is never pruned under its own continues (主开发 21:04Z)
     const pi = pid ? s.attended.findIndex((t) => isPressRow(t) && t.press === pid) : -1;

@@ -1935,7 +1935,7 @@ console.log('⑤ negative controls (patched scratch copies)');
   }
   // ── r3 controls ──
   // the text equality dropped: a peer's quoted tag resurrects a delivered hand-over and loses the peer's message
-  const anchor12 = "    if (!sameFrame(rec, echoed)) {";   // the lane-redact merge: the equality lives in sameFrame (a cleared record keeps its frame's digest)
+  const anchor12 = "    if (!sameFrame(rec, echoed, over && over.sha)) {";   // the lane-redact merge: the equality lives in sameFrame (a cleared record keeps its frame's digest)
   if (!src.includes(anchor12)) throw new Error('mutation anchor missing: tag-only');
   const TagOnly = MUT.load('src/server/stash-handover.js', editAnchor(src, anchor12, "    if (false) {", "src/server/stash-handover.js"), 'tag-only');
   {

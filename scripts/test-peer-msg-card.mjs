@@ -352,7 +352,7 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
       users.length === 1 && users[0].originKind === 'peer-message' && users[0].webuiMsgId === 'peer-1', JSON.stringify(users.map((m) => [m.originKind, m.webuiMsgId])));
   }
   check('…through the ONE reader-facing marker for that fact', verdictOf(/\.\.\.\(afterCommit \? \{ webui_after_commit: true \} : \{\}\)/.test(w)));
-  check('…and echoes fromName (and the kind, S3 verify F3) on failure so the re-stash keeps its label and its path', verdictOf(/peer_message_result', \{ ok: false, reason: e\.message, text, fromName, kind: peerKind \}/.test(w)));
+  check('…and echoes fromName (and the kind, S3 verify F3) on failure so the re-stash keeps its label and its path', verdictOf(/peer_message_result', \{ ok: false, reason: e\.message, text, fromName, kind: peerKind, mode: /.test(w)));
   check('stdout/codex-events re-stash carries the echoed fromName (S5 consumer module)', verdictOf(/fromName: msg\.payload\.fromName \|\| null, text: String\(msg\.payload\.text\)/.test(read('src/server/stdout/codex-events.js'))));
   check('mergeCodexRecords fingerprint strips webui_peer', verdictOf(/const \{[^}]*webui_peer[^}]*\.\.\.stablePayload \} = payload;/.test(read('src/codex-session-store.js'))));
   check('codex recordKey strips webui_peer', verdictOf(/const \{[^}]*webui_peer[^}]*\.\.\.stable \} = payload;/.test(read('src/codex-message-manager.js'))));

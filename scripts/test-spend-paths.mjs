@@ -3498,6 +3498,12 @@ console.log('\n§5b a steered notification opens no turn, so it spends no budget
       ok('§5e (M7g) the converted mark lands on BOTH lists of a RELOADED ledger (the identity\'s and the instance\'s copies): a return after the carry leaves both counts at 1; a drain of a stamp still there converts both too',
         conv.identities['slot-1'][0].conv === true && conv.instance[0].conv === true && back.returned === 0 && back.state.identities['slot-1'].length === 1 && back.state.instance.length === 1 && drained.identities['slot-1'][0].conv === true && drained.instance[0].conv === true);
     }
+    // B-6b6b — A PRESSED FRAME THAT WAITED (a hand-over the person pressed, behind a running turn) IS ONE PRESS in the tally: written, then carried
+    {
+      const pressed = (M) => { let s = M.emptyBudget(); for (const carried of [false, true]) s = M.noteUnattendedSpend(s, { identity: ID4, reason: 'stash-handover', rid: 'qw-press', carried }).state; return `${s.attended.length} in the tally, ${s.instance.length} counted`; };
+      const RT = mutantModule('src/spend-authorizer.js', [["    if (ridKey && s.attended.some((t) => t && t.rid === ridKey)) return { state: s, warn: null };", '']]);
+      ok('§5e B-6b6b: a pressed frame that waited behind a turn is ONE press in the day\'s tally, and no unit of a window; RED CONTROL (its id not looked for): two', pressed(A4) === '1 in the tally, 0 counted' && !!RT.mod && pressed(RT.mod) === '2 in the tally, 0 counted', JSON.stringify([pressed(A4), RT.err || pressed(RT.mod)]));
+    }
     // SMALL — a carry with no identity finds its reservation (never left «promised»); the words over promised turns
     {
       const L4 = { perIdentityHour: 3, perIdentityDay: 2000, perInstanceDay: 10000 };
@@ -3546,13 +3552,13 @@ console.log('\n§5b a steered notification opens no turn, so it spends no budget
       ['a peer frame queued, or a steer that fell back to the queue', (e) => !/r\.cid\); $/.test(e.pre) && /^ ok: true, mode: 'queued', \.\.\.fell/.test(e.body)],
       ['B-b79a: a peer frame that waits with the wrapper, once it stands in the strip — «queued», an answer to the frame just written', (e) => /r\.cid\); $/.test(e.pre) && /^ ok: true, mode: 'queued', \.\.\.fell/.test(e.body)],
       ['a peer frame that opened its own turn', (e) => /^ ok: true, mode: 'turn', \.\.\.fell/.test(e.body)],
-      ['the peer road\'s own failure — its words back', (e) => !/c\.answered/.test(e.pre) && /^ ok: false, reason: e\.message, text, fromName, kind: peerKind\s*$/.test(e.body)],
+      ['the peer road\'s own failure — its words back (B-6b6b: «undelivered» where it is this frame\'s first answer, mode-less where it was told «queued» before)', (e) => !/c\.answered/.test(e.pre) && /^ ok: false, reason: e\.message, text, fromName, kind: peerKind, mode: msg\.row && msg\.row\.cid \? undefined : 'undelivered', maybe: mayRun\(e\)\s*$/.test(e.body)],
       ['B-60a0 U4: a jump\'s act ended unrun, its row known gone — its words back (jumpEnd)', (e) => /^ ok: false, reason: why, text: entry\.text/.test(e.body)],
       ['B-60a0 U4: this jump frame refused — mode «undelivered» (the settle gives its slot back)', (e) => /^ ok: false, mode: 'undelivered', reason, text: c\.text/.test(e.body)],
       ['B-60a0 U4: a jump on an idle conversation — the wake it is', (e) => /^ ok: true, mode: 'turn', jump: \{ level, did: 'ran'\s*$/.test(e.body)],
       ['B-60a0 U4: a jump that stopped the turn it meant', (e) => /^ ok: true, mode: 'queued', jump: \{ level, did: 'stopped'\s*$/.test(e.body)],
       ['B-60a0 U4: a jump that runs where it stands — nothing stopped', (e) => /^ ok: true, mode: 'queued', jump: \{ level, did: 'ran', first: placed\s*$/.test(e.body)],
-      ['B-60a0 U4: a jump frame\'s failure while its answer had not gone — its words back', (e) => /if \(!c\.answered\) $/.test(e.pre) && /^ ok: false, reason: e\.message, text, fromName, kind: peerKind\s*$/.test(e.body)],
+      ['B-60a0 U4: a jump frame\'s failure while its answer had not gone — its words back', (e) => /if \(!c\.answered\) $/.test(e.pre) && /^ ok: false, reason: e\.message, text, fromName, kind: peerKind, mode: 'undelivered', maybe: mayRun\(e\)\s*$/.test(e.body)],
       ['B-60a0 U4 KILL: a jump that ended the process — «killed», the message first on the new one', (e) => /^ ok: true, mode: 'queued', jump: \{ level: 'kill', did: 'killed', kill: \{/.test(e.body)],
       ['B-437e unit 3, B-a134: a peer frame that waited for a take-back\'s answer, or for the link to its machine, when the program ended — its words back, no answer of its own went', (e) => /^ ok: false, reason: 'the agent ended while it waited for ' \+ c\.wait, text: c\.text/.test(e.body)],
       ['B-b79a: a peer row that waited with the wrapper, given back by a Stop, by its removal, by the end, or because nobody knows whether it went into a turn (`maybe`) — its words back, an EARLIER message; the same of a notice that had not waited (`mode`: this frame\'s own answer, «undelivered»)', (e) => /^ ok: false, reason, text, fromName: c\.fromName, kind: c\.kind, maybe, mode\s*$/.test(e.body)],
@@ -3580,6 +3586,11 @@ console.log('\n§5b a steered notification opens no turn, so it spends no budget
     await L3.deliver.deliverToConversation('cid-1', 'job', { kind: 'notification', spendReason: 'job-notification' });
     ok('§5b the frame\'s own refusal ({ok:false, mode «undelivered»}) answers «undelivered» and charges nothing — its hold given back, nothing left to settle',
       L3.deliver.settleRpcDelivery('cid-1', { ok: false, mode: 'undelivered' }) === 'undelivered' && L3.charged() === 0 && L3.deliver._unsettledCount('cid-1') === 0, String(L3.charged()));
+    // B-6b6b: …unless its program never answered: then it may have run (`maybe`), and is counted
+    const L4 = mkLadder();
+    await L4.deliver.deliverToConversation('cid-1', 'job', { kind: 'notification', spendReason: 'job-notification' });
+    ok('§5b …and one of which nobody knows whether it ran (`maybe`: its program never answered) is counted',
+      L4.deliver.settleRpcDelivery('cid-1', { ok: false, mode: 'undelivered', maybe: true }) === 'charged' && L4.charged() === 1 && L4.deliver._unsettledCount('cid-1') === 0, String(L4.charged()));
   }
   {   // …and the queue holds EVERY frame, so an earlier answer cannot take a later frame's entry
     const L = mkLadder();
