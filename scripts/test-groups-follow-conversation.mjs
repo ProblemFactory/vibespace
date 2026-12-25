@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A CONVERSATION'S MESSAGE GROUPS GO ON WITH IT (row B-3a0a, 主开发 r16993 / r17016, lane bl-tests-a). A conversation that a resume brings back under another id was in
+// A CONVERSATION'S MESSAGE GROUPS GO ON WITH IT (row B-3a0a, 主开发 r16993 / r17016, lane bl-tests-a; ⑦: row B-f2a0, r17367). A conversation that a resume brings back under another id was in
 // none of its message groups: it heard no report, its own post was refused as not a member's, and a message that named it with a wake went to the id it had,
 // where it could start the old conversation again.
 //   ① what a person meets after such a change, over the real store, the real groups' engine and the real delivery: it hears, it posts, and nothing is owed to
@@ -10,7 +10,7 @@
 //   ④ both ids in one group: one row, each message reported once
 //   ⑤ which process speaks: the old id is opened again while an answer of the first process is still out
 //   ⑥ a second change, a change back, and many
-//   ⑦ a file that could not be read at the change: judged again when it reads
+//   ⑦ a file that could not be read at the change: the row goes on when it reads, by the verdict of the change, whoever opened either id since
 //   ⑧ a change while a message is being written; a wake that waited for the old id, and what becomes of that promise
 //   ⑨ the lines that join the parts
 // Run: node scripts/test-groups-follow-conversation.mjs   (in-process: a scratch data folder a scene, no network, no program started)
@@ -67,22 +67,22 @@ function world(tag, { ge = require(at(GE)), deliver: own = null, dir = null, hel
     peerMsg: { findPeer: (cid) => ([...runs.values()].some((s) => s.claudeSessionId === cid) ? { name: cid, socketPath: '/dev/null' } : null), postToPeer: async (peer, words) => { posts.push({ to: peer.name, words }); await out.gate; return { ok: true }; }, postChannelEvent: async () => ({ ok: false }) },
     authorizeSpend: (q) => { billed.push(q.cid); return { ok: true, identity: { key: 'slot-1' } }; },
   });
-  let t = T0;
+  let t = T0; const ids = require(at('src/server/id-changes-store.js')).create({ dataDir, log() { } });   // row B-f2a0: the list of the changed ids, as the hub has it
   const roster = () => [...runs.values()].filter((s) => !s._forkRequested).map((s) => ({ cid: s.backendSessionId, name: s.name, groups: ['tg1'], reachability: null }));
-  const eng = ge.create({ store, deliver, broadcast() { }, now: () => (t += 1000), roster, log: { info() { }, warn: (l) => { journal.push(String(l)); }, log() { } } });
+  const eng = ge.create({ store, deliver, idChanges: ids, broadcast() { }, now: () => (t += 1000), roster, log: { info() { }, warn: (l) => { journal.push(String(l)); }, log() { } } });
   const rows = (gid) => (store.groups.live().groups[gid] || { members: [] }).members;
-  return { eng, store, deliver, runs, posts, billed, cards, journal, run, out, dataDir, rows, row: (gid, cid) => rows(gid).find((m) => m.member === cid) || null,
+  return { eng, store, deliver, ids, runs, posts, billed, cards, journal, run, out, dataDir, rows, row: (gid, cid) => rows(gid).find((m) => m.member === cid) || null,
     members: (gid) => rows(gid).map((m) => ({ [A]: 'A', [B]: 'B', [C]: 'C', [N]: 'N' }[m.member] || m.member)).join(' '),
     heard: (cid) => eng.reportsForTurn(cid).text, owed: (cid) => deliver.endedEntries(cid).length, parked: (cid) => deliver.owedEntries(cid, 'groups').length, read: (gid) => eng.read({ by: C, group: gid }).records,
     turn: async (cid) => { const r = eng.reportsForTurn(cid); await eng.commitReports(cid, r.marks); return r.text; },
     logs: () => { const out = []; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (/\.(nd)?jsonl?$/.test(e.name) && !/^(groups|wake-pace|dispatch-ledger|index|poll-stamps|adapters)\./.test(e.name) && !/audit/.test(f)) out.push(fs.readFileSync(f, 'utf8')); } }; walk(path.join(dataDir, 'channels')); return out.join('\n'); },
     settled: () => store.groups.update(() => store.groups.unchanged), landed: () => sweepLanding(deliver, path.join(dataDir, 'msg-retry.json'), spellOpen, { what: 'the clock' }),
-    close: () => { try { deliver.flush(); } catch { } store.close(); } };
+    close: () => { try { deliver.flush(); } catch { } store.close(); ids.stop(); require(at('src/store-writer.js')).storeWriter().flushSync([path.join(dataDir, 'id-changes.json')]); } };
 }
 /** the change as the hub hears it: the session has its new id already, then THE ONE hook is told. `said` goes on growing: a held file is judged again later */
-const change = (w, { copy = true, WIRE = require(at(TW)), from = A, to = B, grants = { moveConversation: () => ({ ok: true, moved: [] }) } } = {}) => {
+const change = (w, { copy = true, WIRE = require(at(TW)), from = A, to = B, grants = { followIds: () => ({ ok: true, moved: [] }) } } = {}) => {
   const session = [...w.runs.values()].find((s) => s.claudeSessionId === from && !s._forkRequested), said = []; Object.assign(session, { backendSessionId: to, claudeSessionId: to });
-  WIRE.followIdChange({ session, oldId: from, newId: to, copy }, { activeSessions: w.runs, keyOf: (_s, id) => `claude:${id}`, log: (l) => said.push(l), grants,
+  WIRE.followIdChange({ session, oldId: from, newId: to, copy }, { activeSessions: w.runs, changes: w.ids, keyOf: (_s, id) => `claude:${id}`, log: (l) => said.push(l), grants,
     messageGroups: w.eng.conversationMoved ? (a, b) => w.eng.conversationMoved(a, b) : null });
   return said;
 };
@@ -116,7 +116,7 @@ part('② what stays');
   ok(fork === 'A C: a fork is a new conversation' && copy === 'B C: 1 message group', 'a fork is a new conversation: it is in no group by that (the control: the same change, said to be a copy, moves the row and the journal counts it)', { fork, copy });
   const lives = await scene('original-lives', beside), held = await scene('new-id-held', holds);
   ok(lives === 'A C: the original still runs on this hub' && held === 'A C: another live conversation holds its new id', 'an original that runs on here keeps its place, and so it is where another live conversation holds the new id', { lives, held });
-  const loose = (tag) => cut(TW, tag, ["{ waits: require('../claude-lock-capture.js').liveForkPending }), v = judged();", "{ waits: () => true }), v = judged();"]);
+  const loose = (tag) => cut(TW, tag, ["activeSessions, { waits: require('../claude-lock-capture.js').liveForkPending });", 'activeSessions, { waits: () => true });']);
   const livesRed = await scene('red-original-lives', beside, { WIRE: loose('red-original-lives') }), heldRed = await scene('red-new-id-held', holds, { WIRE: loose('red-new-id-held') });
   ok(livesRed === 'B C: 1 message group' && heldRed === 'B C: 1 message group', 'RED (a verdict that looks at nobody): the running original loses its groups to its copy', { livesRed, heldRed });
   const waiting = await scene('fork-waits', waits), old = hookAsks('red-fork-waits', ['s && s !== session && !waits(s)', 's && s !== session']), waitingRed = await scene('red-fork-waits', waits, { WIRE: old });
@@ -125,13 +125,13 @@ part('② what stays');
   // the same verdict moves the grants: what a list gives goes to the conversation that goes on and to nobody else, and whoever a list leaves out stays out, a fork that waits too
   const GM = require(at('src/grant-model.js')), CD = require(at('src/server/connection-door.js')), [given, but] = ['cn-0000000000a1', 'cn-0000000000a2'], who = [{ kind: 'conversation', key: A }];
   const GS = 'src/server/grants-store.js', rights = (tag, WIRE) => {
-    const w = world(tag), g = require(at(GS)).create({ dataDir: w.dataDir }), facts = CD.create({ activeSessions: w.runs, getStore: () => null, getGrants: () => null });
+    const w = world(tag), g = require(at(GS)).create({ dataDir: w.dataDir, idChanges: w.ids }), facts = CD.create({ activeSessions: w.runs, getStore: () => null, getGrants: () => null });
     const set = g.setMany([{ door: 'connection', resource: given, to: who, except: [] }, { door: 'connection', resource: but, to: [{ kind: 'everyone' }], except: who }], 'user');
     const may = (id) => [given, but].map((r) => (GM.admits(g.rowsFor('connection', r), facts.factsOf(w.runs.get(id), id)).ok ? 'in' : 'out')).join('/');
     waits(w); const before = [may('w-alpha'), may('w-fork'), may('w-gamma')].join(' '); change(w, { WIRE, grants: g });
     const after = [may('w-alpha'), may('w-fork'), may('w-gamma')].join(' '); w.run(A, 'reopened'); const again = may('w-reopened'); w.close(); return { set: set.ok, before, after, again };
   };
-  const kept = rights('rights'), keptRed = rights('red-rights', cut(TW, 'red-rights', ["forkWaits: !!require('../claude-lock-capture.js').forkWaitingOn(activeSessions, e.oldId)", 'forkWaits: false']));
+  const kept = rights('rights'), keptRed = rights('red-rights', cut(TW, 'red-rights', ["const forkWaits = v.go && !!require('../claude-lock-capture.js').forkWaitingOn(activeSessions, e.oldId);", 'const forkWaits = false;']));
   ok(kept.set === true && kept.before === 'in/out out/out out/in' && kept.after === kept.before && kept.again === 'out/out', 'the grants before and after the change: given by name, it has it under its new id; left out by name, it stays out and so does the fork that waits; the old id, opened again, holds nothing', kept);
   ok(keptRed.after === 'in/out out/in out/in', 'RED (a move that asks for no waiting fork): the fork comes in where its source is left out', keptRed);
 }
@@ -239,7 +239,7 @@ part('④ both ids in one group');
     await say(w, gid, C, 'plain-one'); if (names === B) await say(w, gid, C, '@alpha for-the-other', { mayWake: slow }); await say(w, gid, C, names === A ? '@alpha for-the-one' : '@beta for-the-one'); await say(w, gid, C, 'plain-two'); w.runs.delete('w-beta'); change(w); await w.settled();
     const waits = w.parked(A), first = await w.turn(B), then = await w.turn(B), hears = (t) => ['plain-one', 'for-the-other', 'for-the-one', 'plain-two'].filter((x) => t.includes(x)).join(' ') || 'nothing', o = `${hears(first)}, then ${hears(then)}; ${waits} waits, ${w.parked(A)} after`; w.close(); return o;
   };
-  const deaf = cut(GE, 'red-unheard', [', unheardOf(g, from, to))) moved', ')) moved']), old = [await passed('names-old'), await passed('red-names-old', { ge: deaf })], now = [await passed('names-new', { names: B }), await passed('red-names-new', { names: B, ge: deaf })];
+  const deaf = cut(GE, 'red-unheard', [', unheardOf(g, from, to))).map((g) => g.id)', ')).map((g) => g.id)']), old = [await passed('names-old'), await passed('red-names-old', { ge: deaf })], now = [await passed('names-new', { names: B }), await passed('red-names-new', { names: B, ge: deaf })];
   ok(old[0] === 'plain-one plain-two, then nothing; 0 waits, 0 after' && now[0] === 'for-the-other, then nothing; 1 waits, 0 after', 'one of the two was there for what names it alone: what its place had passed unheard is reported, once, and a wake for it still waits until then', { old, now });
   ok(old[1].startsWith('plain-two, then nothing') && now[1] === 'nothing, then nothing; 0 waits, 0 after', 'RED (its place taken for a report: a line nobody was handed is never told, and the wake for it counts as kept)', { old, now });
   // …in a long group: what neither was handed waits, all of it, and the row keeps few stretches
@@ -304,23 +304,37 @@ part('⑥ a second change, a change back');
 
 part('⑦ a file that could not be read at the change');
 {
-  const scene = async (tag, { before = () => { }, twice = false, WIRE } = {}) => {
+  const scene = async (tag, { before = () => { }, twice = false, ge } = {}) => {
     const one = world(tag), gid = await group(one); await say(one, gid, C, 'waits for it'); one.close();
     const file = path.join(one.dataDir, 'channels', 'groups.json'), bytes = fs.readFileSync(file, 'utf8'); fs.rmSync(file); fs.mkdirSync(file); fs.writeFileSync(path.join(file, 'x'), 'x');
-    const w = world(tag, { dir: one.dataDir, held: true }), said = change(w, { WIRE }), first = said[0]; if (twice) change(w, { from: B, to: N }); before(w);
+    const w = world(tag, { ge, dir: one.dataDir, held: true }), said = change(w), first = said[0]; if (twice) change(w, { from: B, to: N }); before(w);
     let read = false; w.store.whenRead(['groups.json'], () => { read = true; }); fs.rmSync(file, { recursive: true }); fs.writeFileSync(file, bytes); for (const end = Date.now() + 5000; !read && Date.now() < end;) await new Promise((r) => setTimeout(r, 5));   // (the store's own clock holds no process open)
     await w.settled();
-    const r = { first: (/not moved: (.*)/.exec(first) || [])[1] || first, then: said.slice(1).map((x) => x.replace(/^.*(copy|fork): /, '')).join(' | '), members: w.members(gid), heard: w.heard(B).includes('waits for it') }; w.close(); return r;
+    const r = { first: (/not moved: (.*)/.exec(first) || [])[1] || first, then: said.slice(1).map((x) => x.replace(/^.*(copy|fork): /, '')).join(' | '), members: w.members(gid), heard: w.heard(B).includes('waits for it') }, own = await w.eng.create({ by: A, name: 'since', members: [C], quiet: true }); r.since = own.ok ? w.members(own.group.id) : own.code; w.close(); return r;
   };
   const plain = await scene('held'), two = await scene('held-twice', { twice: true });
-  ok(plain.first.includes('message groups (held, judged again when they read)') && plain.then === 'once the message groups read again, moved 1 message group' && plain.members === 'B C' && plain.heard, 'held at the change: the journal says so, the row moves once when the file reads, and what waited is in the next report', plain);
+  ok(plain.first.includes('message groups (held, move when they read)') && plain.then === 'once the message groups read again, moved 1 message group' && plain.members === 'B C' && plain.heard, 'held at the change: the journal says so, the row moves once when the file reads, and what waited is in the next report', plain);
   ok(two.members === 'N C', 'two changes while it was held: both are made then, in their order', two);
-  const alive = (w) => w.run(A, 'again'), holds = (w) => w.run(B, 'other'), a = await scene('held-alive', { before: alive }), h = await scene('held-new-id', { before: holds });
-  ok(a.members === 'A C' && a.then.endsWith('moved nothing: the original still runs on this hub') && h.members === 'A C' && h.then.endsWith('moved nothing: another live conversation holds its new id'), 'the old id lives again by then, or somebody else holds the new one: nothing moves, and the journal says why', { a, h });
-  const once = (tag, then = 'v') => cut(TW, tag, ['{ const then = again(); return then.go', `{ const then = ${then}; return then.go`]), aRed = await scene('red-held-alive', { before: alive, WIRE: once('red-held-alive') });
-  ok(aRed.members === 'B C', 'RED (the verdict of the change, not asked again): a conversation that lives loses its groups', aRed);
-  const resumed = (w) => { w.runs.delete('w-alpha'); w.run(B, 'alpha, resumed'); }, b = await scene('held-resumed', { before: resumed }), bRed = await scene('red-held-resumed', { before: resumed, WIRE: once('red-held-resumed', 'judged()') });
-  ok(b.members === 'B C' && b.heard && bRed.members === 'A C' && bRed.then.endsWith('another live conversation holds its new id'), 'the conversation itself, stopped and resumed under its new id by then, is nobody else: its groups are its own (RED: taken for another one, it is in none)', { b, bRed });
+  // …and what the journal says of the first of them counts by the ids of before it: there and back again, the second one takes along a group that has the other id alone
+  const counted = async (tag, ge) => {
+    const one = world(tag); one.run(B, 'beta'); await group(one); await one.eng.create({ by: C, name: 'of the other id', members: [B], quiet: true }); one.close(); const file = path.join(one.dataDir, 'channels', 'groups.json'), bytes = fs.readFileSync(file, 'utf8'); fs.rmSync(file); fs.mkdirSync(file); fs.writeFileSync(path.join(file, 'x'), 'x');
+    const w = world(tag, { ge, dir: one.dataDir, held: true }), first = change(w); change(w, { from: B, to: A }); fs.rmSync(file, { recursive: true }); fs.writeFileSync(file, bytes); await comes(() => first.length > 1); await w.settled(); const o = `${first.slice(1).map((x) => x.replace(/^.*(copy|fork): /, '')).join(' | ')}; ${Object.keys(w.store.groups.live().groups).map((id) => w.members(id)).sort().join(', ')}`; w.close(); return o;
+  };
+  const cn = await counted('held-counted'), cnRed = await counted('red-held-counted', cut(GE, 'red-held-counted', ['due.slice(0, upTo).reduceRight(', 'due.reduceRight(']));
+  ok(cn === 'once the message groups read again, moved 1 message group; A C, C A' && cnRed === 'once the message groups read again, moved 2 message groups; A C, C A', 'there and back again while it was held: the first change is said with the one group it moved (RED, counted by what came after it too: with a group that never had that id)', { cn, cnRed });
+  // …and a wake of a group goes on with the conversation in the very turn the file reads: the group has it under the first id still, two changes back
+  const wakeGoes = async (tag, ge) => {
+    const one = world(tag), gid = await group(one); one.close(); const file = path.join(one.dataDir, 'channels', 'groups.json'), bytes = fs.readFileSync(file, 'utf8'); fs.rmSync(file); fs.mkdirSync(file); fs.writeFileSync(path.join(file, 'x'), 'x');
+    let goes = null, then = null; const l = Object.assign(ladder(), { registerOwedWake: (_kind, how) => { goes = how.goes; } }), w = world(tag, { ge, dir: one.dataDir, held: true, deliver: l }), wake = { cid: A, meta: { gid } }; change(w); change(w, { from: B, to: N }); w.store.whenRead(['groups.json'], () => { then = goes(N, wake); });
+    fs.rmSync(file, { recursive: true }); fs.writeFileSync(file, bytes); await comes(() => then !== null); await w.settled(); const o = `${then}, then ${goes(N, wake)}; ${w.members(gid)}`; w.close(); return o;
+  };
+  const wg = await wakeGoes('held-wake'), wgRed = await wakeGoes('red-held-wake', cut(GE, 'red-held-wake', ['if (was.includes(c.to)) was.push(c.from);', 'if (c.to === to) was.push(c.from);']));
+  ok(wg === 'true, then true; N C' && wgRed === 'false, then true; N C', 'two changes while it was held, and a wake of that group waits for the first id: asked in the turn of the read, it goes on with the conversation to its last one (RED, one change looked back: the group is said not to have it, and the wake stays under an id that nobody has)', { wg, wgRed });
+  // what the file has under the earlier id is of before the change (主开发 r17367): whoever opened either id since is another conversation, or this very one, resumed; nobody is asked again
+  const alive = (w) => w.run(A, 'again'), holds = (w) => w.run(B, 'other'), resumed = (w) => { w.runs.delete('w-alpha'); w.run(B, 'alpha, resumed'); }, a = await scene('held-alive', { before: alive }), h = await scene('held-new-id', { before: holds }), b = await scene('held-resumed', { before: resumed });
+  ok([a, h, b].every((r) => r.members === 'B C' && r.heard && r.then === plain.then) && a.since === 'A C', 'by then the old id is opened again, or somebody holds the new one, or the conversation itself was stopped and resumed: the groups are the new id\'s, and the old one, opened again, has what it was given since', { a, h, b });
+  const aRed = await scene('red-held-alive', { before: alive, ge: cut(GE, 'red-held-alive', ['ids.follow(gr, (c) => goesOn(gr, c.from, c.to), {', 'ids.follow(gr, (c) => (live().some((s) => s.cid === c.from) ? 0 : goesOn(gr, c.from, c.to)), {']) });
+  ok(aRed.members === 'A C' && !aRed.heard, 'RED (asked again at the read whether the old id lives): the conversation that went on is in none of its groups, and whoever opened the old id has them', aRed);
 }
 
 {
@@ -516,18 +530,18 @@ part('⑨ the lines');
 {
   // from the one place that tells an id's change to the group's row, over the real wiring; what is not here is the hub's own line that hands the engine over (the pin below)
   const wired = async (tag, WIRE = require(at(TW))) => {
-    const w = world(tag), gid = await group(w), IDS = require(at(CF)), OPS = require(at('src/server/conversation-ops.js')), said = [], warn = console.warn, none = () => null;
+    const w = world(tag), gid = await group(w), IDS = require(at(CF)), OPS = require(at('src/server/conversation-ops.js')), LIST = require(at('src/server/id-changes-store.js')), said = [], warn = console.warn, none = () => null; let there = ''; LIST.install(w.ids);
     try {
       console.warn = (...l) => { said.push(l.join(' ')); };
-      WIRE.createStore({ app: { locals: {} }, wss: { clients: new Set() }, WS_OPEN: 1, activeSessions: w.runs, grants: require(at('src/server/grants-store.js')).create({ dataDir: w.dataDir }), persistenceRouter: { readUserState: () => ({}) }, serverSetting: () => undefined, sessionStatusKey: () => '', dataDir: w.dataDir, exitProxy: none, channelsWiring: none, sessionStatus: none, mounts: none });
+      WIRE.createStore({ app: { locals: {} }, wss: { clients: new Set() }, WS_OPEN: 1, activeSessions: w.runs, grants: require(at('src/server/grants-store.js')).create({ dataDir: w.dataDir, idChanges: w.ids }), persistenceRouter: { readUserState: () => ({}) }, serverSetting: () => undefined, sessionStatusKey: () => '', dataDir: w.dataDir, exitProxy: none, channelsWiring: none, sessionStatus: none, mounts: none });
       OPS.provide({ groupsFollow: (from, to) => w.eng.conversationMoved(from, to) });
-      const session = Object.assign(w.runs.get('w-alpha'), { backendSessionId: B, claudeSessionId: B }); IDS.idAdopted(session, A, B, 'copy'); await w.settled();
-    } finally { console.warn = warn; IDS.onIdChange(null); OPS.provide({ groupsFollow: undefined }); }
-    const o = `${w.members(gid)}; ${(/, ([0-9]+ message groups?)/.exec(said.join('\n')) || [])[1] || 'no group counted'}`; w.close(); return o;
+      const session = Object.assign(w.runs.get('w-alpha'), { backendSessionId: B, claudeSessionId: B }); IDS.idAdopted(session, A, B, 'copy'); await new Promise((r) => setImmediate(r)); there = w.members(gid); await w.settled();   // (`there`: before any other write, which takes the change along too)
+    } finally { console.warn = warn; IDS.onIdChange(null); OPS.provide({ groupsFollow: undefined }); LIST.install(null); }
+    const o = `${there}; ${(/, ([0-9]+ message groups?)/.exec(said.join('\n')) || [])[1] || 'no group counted'}`; w.close(); return o;
   };
   const real = await wired('wired'), realRed = await wired('red-wired', cut(TW, 'red-wired', ["messageGroups: (from, to) => require('./conversation-ops.js').callOp('groupsFollow', from, to),", '']));
   ok(real === 'B C; 1 message group' && realRed === 'A C; no group counted', 'the one place that tells an id\'s change, the real wiring, the seam, the engine, the store: the row goes on, and the journal counts it (RED: a wiring that names no message groups)', { real, realRed });
   ok(text('src/agent-routes.js').includes('groupsFollow: (from, to) => { const ge = groupsEngine(); return ge ? ge.conversationMoved(from, to) : null; }'), 'the hub hands over the engine it runs, by that seam');
-  for (const r of copiesCensus(MC.files, MC.dir, ROOT, { minCopies: 55, label: 'groups-follow ' })) ok(r.pass, r.name, r.detail);
+  for (const r of copiesCensus(MC.files, MC.dir, ROOT, { minCopies: 57, label: 'groups-follow ' })) ok(r.pass, r.name, r.detail);
 }
 report();

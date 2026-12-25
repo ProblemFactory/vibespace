@@ -42,12 +42,13 @@ const later = (...moves) => moves.reduce((m, [from, to, t]) => { (m[`claude:${fr
 /** an instance: the real engine under its real wiring, the real Task Groups and For you, over one data folder. `held`: the files whose path is a folder (their
  *  read fails) until lift(file) */
 const FILES = { store: 'jobs.json', archive: 'jobs-archive.json', notifs: 'job-notifications.json', groups: 'task-groups.json' };
-function world(tag, { wiring = require(at(JW)), jobs = [], archive = [], notifs = {}, moved = {}, held = [], begun = null, start = true, runs = {} } = {}) {
+function world(tag, { wiring = require(at(JW)), jobs = [], archive = [], notifs = {}, moved = {}, held = [], begun = null, start = true, runs = {}, TD = UserTodoManager, followed = null } = {}) {
   const dir = path.join(base, tag); fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
-  const bytes = { store: jobs, archive, notifs, groups: { version: 1, tasks: {}, later: moved } }, put = (k) => fs.writeFileSync(path.join(dir, FILES[k]), JSON.stringify(bytes[k]));
+  const bytes = { store: jobs, archive, notifs, groups: { version: 1, tasks: {}, later: moved, ...(followed === null ? {} : { followed }) } }, put = (k) => fs.writeFileSync(path.join(dir, FILES[k]), JSON.stringify(bytes[k]));
   for (const k of Object.keys(FILES)) if (held.includes(k)) fs.mkdirSync(path.join(dir, FILES[k])); else put(k);
-  const lines = [], closed = [], todos = new UserTodoManager({ dataDir: dir, onChange() { } }), app = Object.fromEntries(['get', 'post', 'put', 'patch', 'delete', 'use'].map((k) => [k, () => { }]));
-  const tasks = new TaskGroupManager({ dataDir: dir, homeDir: path.join(dir, 'home'), onChange: () => HOLD.noteChange(), unreadNotice: { say: () => 'n', lift() { }, closeOpen() { } }, unreadRetry: { firstMs: 3600e3, maxMs: 3600e3 } });
+  const ids = require(at('src/server/id-changes-store.js')).create({ dataDir: dir, log() { } });   // row B-f2a0: the list of the changed ids, as the hub has it
+  const lines = [], closed = [], todos = new TD({ dataDir: dir, onChange() { }, idChanges: ids }), app = Object.fromEntries(['get', 'post', 'put', 'patch', 'delete', 'use'].map((k) => [k, () => { }]));
+  const tasks = new TaskGroupManager({ dataDir: dir, homeDir: path.join(dir, 'home'), idChanges: ids, onChange: () => HOLD.noteChange(), unreadNotice: { say: () => 'n', lift() { }, closeOpen() { } }, unreadRetry: { firstMs: 3600e3, maxMs: 3600e3 } });
   HOLD.setHeld(() => tasks.isHeldUnread());
   const w = wiring.create({ app, dataDir: dir, broadcastAll() { }, userTodos: todos, log: (...a) => lines.push(a.join(' ')), serverSetting: () => undefined, taskGroups: tasks, activeSessions: new Map(Object.entries(runs)),
     deliver: { peerReachable: () => false, deliverToConversation: async () => ({ ok: false, lane: 'stash', reason: 'not running' }), onRetry() { }, registerStashJudge() { } } }), jm = w.jm, away = jm.d.resolveAwayFailed;
@@ -58,15 +59,15 @@ function world(tag, { wiring = require(at(JW)), jobs = [], archive = [], notifs 
   const lift = async (k) => { const f = path.join(dir, FILES[k]); fs.rmdirSync(f); put(k); if (k === 'groups') await tasks.readAgain(); else if (k === 'notifs') await jm._notifsRetry(); else await jm._unreadRetry(k); };
   /** the engine's files are read, or held, and every ask that waited for that has run (each comes a turn later) */
   const settled = async () => { await turns(); while (jm.ready && jm._archiveAskP) await jm._archiveAskP; await turns(); };
-  return { dir, jm, tasks, todos, lines, closed, lift, go, settled,
+  return { dir, jm, tasks, todos, ids, lines, closed, lift, go, settled,
     ownerOf: (id) => { const j = jm.jobs.get(id) || (jm._archiveNext() || []).find((r) => r.id === id); return j ? j.owner.conversation.id : 'no such job'; },
     waits: () => [...jm.pendingNotifs].filter(([, q]) => q.length).map(([cid, q]) => `${cid}: ${q.map((n) => n.jobId).join()}`).sort().join(' | '),
     subs: (id) => jm.jobs.get(id).subscribers.map((s) => `${s.conversationId}${s.filter ? ` ${s.filter}` : ''}`).join(),
     disk: (k) => JSON.parse(fs.readFileSync(path.join(dir, FILES[k]), 'utf8')) };
 }
 /** the change as the hub hears it. `look`: what moves the grants looks at the engine at that instant; `live`: the other sessions that run then */
-const change = (w, { copy = true, WIRE = require(at(TW)), from = A, to = B, look = () => null, todos = null, program = 'claude', live = {} } = {}) => { const seen = [], said = [];
-  WIRE.followIdChange({ session: { backend: program }, oldId: from, newId: to, copy }, { activeSessions: new Map(Object.entries(live)), tasks: w.tasks, jobs: (late) => OPS.callOp('jobsFollow', late), userTodos: todos, keyOf: (_s, id) => `${program}:${id}`, log: (l) => said.push(l), grants: { moveConversation() { seen.push(look()); return { ok: true, moved: [] }; } } });
+const change = (w, { copy = true, WIRE = require(at(TW)), from = A, to = B, look = () => null, todos = null, program = 'claude', live = {} } = {}) => { const seen = [], said = [], went = () => { seen.push(look()); return { ok: true, moved: [] }; };
+  WIRE.followIdChange({ session: { backend: program }, oldId: from, newId: to, copy }, { activeSessions: new Map(Object.entries(live)), changes: w.ids, tasks: w.tasks, jobs: (late) => OPS.callOp('jobsFollow', late), userTodos: todos, keyOf: (_s, id) => `${program}:${id}`, log: (l) => said.push(l), grants: { moveConversation: went, followIds: went } });
   return { seen: seen.join(), said: said.join('\n'), lines: said }; };
 const landed = (w) => Promise.all(['file', 'archiveFile', 'notifsFile'].map((f) => new Promise((r) => w.jm._ride(w.jm[f], 'a suite', r))));
 
@@ -103,7 +104,7 @@ part('② what stays');
 }
 { // a copy beside an original that runs on here, and one whose new id another live conversation holds: the hook's verdict says no, and nothing is asked of the engine
   const beside = async (tag, live, WIRE) => { const w = world(tag, full()); await w.settled(); const was = factsOf(w), r = change(w, { live, WIRE }); return { moved: factsOf(w) === was ? 'nothing' : factsOf(w) === ALL ? 'all' : factsOf(w), said: (/nothing moved: (.*)/.exec(r.said) || [])[1] || r.said }; };
-  const runs = { 'w-orig': { backendSessionId: A } }, holds = { 'w-other': { claudeSessionId: B } }, loose = (tag) => cut(TW, tag, [["require('../copied-from.js').followVerdict(e, live, { waits: require('../claude-lock-capture.js').liveForkPending })", '({ go: !!e.copy })']]);
+  const runs = { 'w-orig': { backendSessionId: A } }, holds = { 'w-other': { claudeSessionId: B } }, loose = (tag) => cut(TW, tag, [["require('../copied-from.js').followVerdict(e, activeSessions, { waits: require('../claude-lock-capture.js').liveForkPending })", '({ go: !!e.copy })']]);
   const o = await beside('original-runs', runs), h = await beside('new-id-held', holds), oRed = await beside('red-original-runs', runs, loose('red-original-runs')), hRed = await beside('red-new-id-held', holds, loose('red-new-id-held'));
   ok(o.moved === 'nothing' && o.said === 'the original still runs on this hub' && h.moved === 'nothing' && h.said === 'another live conversation holds its new id', 'the original still runs here, or another live conversation holds the new id: the jobs, the subscriptions and the notices stay with the id they had, and the journal says which', { o, h });
   ok(oRed.moved === 'all' && hRed.moved === 'all', 'RED (the verdict that does not look at who runs): the running original loses its jobs to its fork, and a live conversation is given another\'s', { oRed, hRed });
@@ -205,12 +206,19 @@ part('④ a file that could not be read');
 }
 { // the Task Groups' own list held: at the change, and at the start
   const atChange = async (tag, WIRE) => { const w = world(tag, { ...full(), held: ['groups'] }), judged = []; await w.settled(); w.jm.vaultChanged = (why) => { judged.push(`${why} ${w.ownerOf('jb-own')}`); }; const r = change(w, { WIRE }), during = `${w.ownerOf('jb-own')} ${w.jm.namesOwed() ? 'owed' : 'done'}${judged.length ? ' judged' : ''}`; await w.lift('groups'); await w.settled(); return { during, now: factsOf(w), said: r.said, then: r.lines.slice(1).join('\n'), judged: judged.join() }; };
-  const c = await atChange('groups-at-the-change'), cRed = await atChange('red-groups-at-the-change', cut(TW, 'red-groups-at-the-change', [['forks() }), j = follow(true); return', 'forks() }), j = null; return']])), noJudge = await atChange('red-groups-no-judge', cut(TW, 'red-groups-no-judge', [['jobs(late === true)', 'jobs()']]));
+  const c = await atChange('groups-at-the-change'), cRed = await atChange('red-groups-at-the-change', cut(TW, 'red-groups-at-the-change', [["const r = went('the Task Groups'), j = follow(true); return", "const r = went('the Task Groups'), j = null; return"]])), noJudge = await atChange('red-groups-no-judge', cut(TW, 'red-groups-no-judge', [['jobs(late === true)', 'jobs()']]));
   ok(c.during === 'conv-a owed' && c.now === ALL && c.said.includes('background jobs (their owners are not known yet') && c.then.includes('once the Task Groups read again') && c.then.includes('3 background jobs, 3 waiting job notices') && !cRed.then.includes('background jobs'), 'the Task Groups\' list, which keeps the changes, could not be read: the jobs stay, the journal says so, and at its lift they follow, and it says that too (RED: the lift does not ask the engine)', { c, cRed });
   ok(c.judged === 'vault-approved conv-b' && noJudge.judged === '' && noJudge.now === ALL, 'the grants went at the change and the jobs at the lift: there the jobs that wait for an approval are judged again, once, under the id that has it (RED: such a job waits for an approval it has until something else happens in the vault)', { judged: c.judged, noJudge });
   const atStart = async (tag, wiring) => { const w = world(tag, { ...full(), wiring, held: ['groups'], moved: later([A, B, T0 + 1800e3]) }); await w.settled(); const during = `${w.ownerOf('jb-own')} ${w.jm.namesOwed() ? 'owed' : 'done'}`; await w.lift('groups'); await w.settled(); return { during, now: factsOf(w) }; };
   const st = await atStart('groups-at-the-start'), red = await atStart('red-groups-at-the-start', engineOf('red-groups-at-the-start', JW, ['      require(\'./groups-hold.js\').onStoreChange(() => { if (jm.namesOwed()) jm.followSoon(); });\n', ''], ['first(() => jm.followNames({ say: true }));', 'void first;']));
   ok(st.during === 'conv-a owed' && st.now === ALL && red.during === 'conv-a owed' && red.now.startsWith('conv-a, conv-a,'), 'the same where it could not be read at the start (RED, nobody listens to that list: the ask of the start is spent)', { st, red });
+  // …and the LIST OF THE CHANGED IDS could not be read at the start (row B-f2a0): the Task Groups follow it once it reads, and no ask of the jobs is owed by then
+  const listLate = async (tag, WIRE) => {
+    const f = path.join(base, tag, 'id-changes.json'); fs.mkdirSync(f, { recursive: true }); const w = world(tag, { ...full(), followed: 1 }); let asked = 0; OPS.provide({ waitingFollow: () => { asked++; return { messages: 0, wakes: 0 }; } }); WIRE.askLate(w.ids); await w.settled(); const during = `${w.ids.lasts() ? 'read' : 'held'}, ${w.ownerOf('jb-own')} ${w.jm.namesOwed() ? 'owed' : 'done'}`;
+    fs.rmdirSync(f); fs.writeFileSync(f, JSON.stringify({ v: 1, changes: [{ n: T0 + 1800e3, from: A, to: B, program: 'claude', at: T0 + 1800e3 }] })); await w.ids._again(); await w.settled(); const r = `${during}; ${w.ids.lasts() ? 'read' : 'held'}, ${factsOf(w) === ALL ? 'all gone on' : w.ownerOf('jb-own')}, what waits asked ${asked}`; w.ids.stop(); OPS.provide({ waitingFollow: null }); return r;
+  };
+  const ll = await listLate('list-late', require(at(TW))), llRed = await listLate('red-list-late', cut(TW, 'red-list-late', [["[['jobsFollow', true], ['waitingFollow', null]]", '[]']]));
+  ok(ll === 'held, conv-a done; read, all gone on, what waits asked 1' && llRed === 'held, conv-a done; read, conv-a, what waits asked 0' && text(TW).includes("  askLate(require('./id-changes-store.js').installed());\n"), 'the list of the changed ids could not be read at the start and reads later: the jobs follow then, and what waits for a conversation is asked too (RED, nobody asks them: they keep the earlier id until the next change)', { ll, llRed });
 }
 
 part('⑤ a notice on its way');
@@ -263,8 +271,8 @@ part('⑤ a notice on its way');
   ok(early === 'done conv-a; done conv-a,open conv-b' && earlyRed === 'done conv-a; done conv-a', 'an item that an earlier run of the hub filed goes on about the new id too (RED: this run knows of no stop, so the item only closes)', { early, earlyRed });
   ok(late === 'open conv-a; done conv-a,open conv-b' && lateRed === 'open conv-a; done conv-a', 'where For you cannot be read at the change, both are done at its read (RED: only the close is)', { late, lateRed });
   // the items a job files stand under one form of the key, whatever program its conversation runs; one of before this version is closed by the id it was filed under
-  const program = async (tag, WIRE) => { const w = world(tag, one()); await w.settled(); failedAway(w); change(w, { WIRE, todos: w.todos, program: 'codex' }); return awayItems(w); };
-  const cx = await program('codex'), cxRed = await program('red-codex', cut(TW, 'red-codex', [['(from === `claude:${e.oldId}` ? 0 :', '(true ? 0 :']]));
+  const program = async (tag, mods = {}) => { const w = world(tag, { ...one(), ...mods }); await w.settled(); failedAway(w); change(w, { todos: w.todos, program: 'codex' }); return awayItems(w); };
+  const cx = await program('codex'), cxRed = await program('red-codex', { TD: cut('src/user-todos.js', 'red-codex', [['(keys[0] === jobs[0] ? 0 : this.rekey(...jobs))', '0']]).UserTodoManager });
   const old = async (tag, wiring) => { let known; const w = world(tag, { ...one(), wiring, moved: later([A, B, T0 + 1800e3]), begun: () => new Promise((r) => { known = r; }) }); await w.settled(); failedAway(w); known(); await w.settled(); const at = w.waits(); w.jm.drainNotifs(B); return `${at}; ${awayItems(w)}`; };
   const o = await old('filed-before'), oRed = await old('red-filed-before', engineOf('red-filed-before', JOBS, ['ids[0] || cid, ids.slice(1));', 'ids[0] || cid);']));
   ok(cx === 'open claude:conv-b' && cxRed === 'open claude:conv-a' && o === 'conv-b: jb-own; done claude:conv-a' && oRed === 'conv-b: jb-own; open claude:conv-a', 'the item goes with a Codex conversation too (RED: it stays under the old id); one filed under the id of before is closed when its notice is handed over (RED: looked for under the new id alone, it stays for good)', { cx, cxRed, o, oRed });
@@ -309,7 +317,7 @@ part('⑦ the lines');
   ok(JSON.stringify(names) === JSON.stringify([{ id: A, at: 7, first: 7, was: [] }, { id: B, at: 9, first: 9 }]) && !P.jobNames({}).length && !P.jobNames(null).length && P.jobRenamed({ owner: own(A, 7) }, [{ id: A, at: 7 }]) === null && P.jobRenamed({}, []) === null, 'a record names its owner and who subscribed, each as of when; one that names nobody, or whose names are the same, says nothing new', names);
   const mw = text('src/server/mounts-plugins-wiring.js');
   ok(mw.includes('jobsWiring.setNames(openedNamesNow);') && text(TW).includes("jobs: (late) => require('./conversation-ops.js').callOp('jobsFollow', late),") && text(JW).includes('provide({ jobsFollow: (late) => jm.followNames({ judge: late === true }) });'), 'the hub hands the engine the one reader of those changes, and the hook asks the engine');
-  for (const r of copiesCensus(MC.files, MC.dir, ROOT, { minCopies: 28, label: 'jobs-follow ' })) ok(r.pass, r.name, r.detail);
+  for (const r of copiesCensus(MC.files, MC.dir, ROOT, { minCopies: 29, label: 'jobs-follow ' })) ok(r.pass, r.name, r.detail);
 }
 HOLD.setHeld(null); clearInterval(UP);
 report();

@@ -5320,9 +5320,15 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // (src/server/groups-engine.js). Three bodies change something before a wait, and none of it is half a verb: a post refreshes its
   // sender's name before its line; the end of a conversation closes one group after another, each after its own line, the ledger row last
   // (the empty ledger may be made first); a clear may make the group's empty list of cleared messages before it waits.
+  // row B-f2a0 (主开发 r17366): THE ONE DOOR of every write has a FIRST STEP, given by the engine (groups-engine: the changes of a conversation's id that this file has not followed yet), before
+  // the body that is asked for: so no writer, one added tomorrow neither, comes before it. The step says whether it changed anything: then this write is owed, whatever the body answers, or throws. It goes no
+  // further than the changes there were when the body was ASKED for (`mark`): one that waits here behind another's line is of before a change that comes meanwhile, and its move stands behind it
+  let grFirst = null, grMark = null;
   function groupsUpdate(fn) {
     if (grLoad.blocked) return Promise.reject(blockedError(grLoad.blocked));
-    const run = grChain.then(() => fn(gr)).then((r) => { if (r !== GROUPS_UNCHANGED) owe(groupsFile, { name: 'channels-groups.write', produce: jsonOf(() => gr), act: true }); return r; });
+    const oweGroups = () => owe(groupsFile, { name: 'channels-groups.write', produce: jsonOf(() => gr), act: true });
+    const upTo = grMark ? grMark() : undefined;
+    const run = grChain.then(() => { if (grFirst && grFirst(gr, upTo)) oweGroups(); return fn(gr); }).then((r) => { if (r !== GROUPS_UNCHANGED) oweGroups(); return r; });
     grChain = run.then(() => {}, () => {});
     return run.then((r) => landed(groupsFile).then(() => r));
   }
@@ -6144,7 +6150,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       // B-f276 (主开发 r459): the set-aside copies of adapters.json beside it (names), null until listed (unknown)
       asideCopies: () => (asideListed ? asideNames.slice() : null) },
     outbox: { update: outboxUpdate, snapshot: outboxSnapshot, nextId: outboxNextId, live: () => ob },
-    groups: { update: groupsUpdate, unchanged: GROUPS_UNCHANGED, snapshot: groupsSnapshot, live: () => gr },
+    groups: { update: groupsUpdate, first: (step, mark = null) => { grFirst = step; grMark = mark; }, unchanged: GROUPS_UNCHANGED, snapshot: groupsSnapshot, live: () => gr },
     groupFamilies: Object.freeze([...GROUP_FILES]),   // B-f276 1c: the agent groups' families BY NAME — the store owns the names (record-clear)
     aliases: { update: aliasesUpdate, live: () => al, blocked: () => alLoad.blocked || null },
     pace: { live: () => pc, set: paceSet, flush: paceFlush },

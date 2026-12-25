@@ -1711,33 +1711,34 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
     // ONE world: two groups (A names the old key; B names the old AND the new key), the backlog's three keys, the Activity log's author,
     // a status record under each key (the OLD one written later), To-do items under the old key, one under the new key, one ABOUT it;
     // every listener of the four stores records, in order, what it reads at its call
-    const world = (tag, { TG = TaskGroupManager, SS = SessionStatusManager, TD = UserTodoManager, pre = 'claude', heldGroups = false, heldTodos = false, writer = null } = {}) => {
+    const world = (tag, { TG = TaskGroupManager, SS = SessionStatusManager, TD = UserTodoManager, pre = 'claude', heldGroups = false, heldTodos = false, writer = null, list = false } = {}) => {
       const kX = `${pre}:${X}`, kY = `${pre}:${Y}`, kO = `${pre}:conv-other-9`;
       const dir = path.join(ROOT, 'b9bf6-g2-' + tag); fs.mkdirSync(dir, { recursive: true });
       const ev = [], frames = [];
-      const { g } = seeded('groups-' + tag);
+      const { g } = seeded('groups-' + tag), ids = list ? require('../src/server/id-changes-store.js').create({ dataDir: dir, log() { } }) : null;   // row B-f2a0: the list of the changed ids
       let fan = null;
-      const tasks = new TG({ ...(writer ? { writer } : {}), dataDir: dir, onChange: (ch) => { ev.push(['groups', verdicts(g, Y).browser]); if (fan) fan.note(ch && ch.ids); }, readUserState: () => ({}), getSetting: () => undefined, isPathShadowed: () => false });
+      const tasks = new TG({ ...(writer ? { writer } : {}), idChanges: ids, dataDir: dir, onChange: (ch) => { ev.push(['groups', verdicts(g, Y).browser]); if (fan) fan.note(ch && ch.ids); }, readUserState: () => ({}), getSetting: () => undefined, isPathShadowed: () => false });
       fan = require('../src/server/task-fanout.js').create({ list: () => tasks.list(), send: (json) => frames.push(json), setTimer: () => 0, clearTimer: () => {} });
       const A = tasks.create({ title: 'Group A b9', sessions: [kX, kO] }).id, B = tasks.create({ title: 'Group B b9', sessions: [kX, kY] }).id;
       tasks.addProgress(A, { note: 'a line by the conversation', session: kX }); tasks.addProgress(A, { note: 'another', session: kX }); tasks.addProgress(A, { note: 'a peer line', session: kO });
       tasks._state.tasks[A].backlog.push({ id: 'b-1', text: 'claimed', status: 'open', claimedBy: [kX], addedBy: kX },
         { id: 'b-2', text: 'both', status: 'done', claimedBy: [kX, kY], addedBy: 'user', resolvedBy: kX }, { id: 'b-3', text: 'not its', status: 'open', claimedBy: [kO], addedBy: kO });
-      const ss = new SS({ dataDir: dir, onChange: (statuses, extra) => ev.push(['status', { keys: Object.keys(statuses || {}), removed: (extra && extra.sync && extra.sync.removed) || [] }]) });
+      const ss = new SS({ idChanges: ids, dataDir: dir, onChange: (statuses, extra) => ev.push(['status', { keys: Object.keys(statuses || {}), removed: (extra && extra.sync && extra.sync.removed) || [] }]) });
       ss._state.statuses[kY] = { state: 'working', urgency: null, reason: 'older, under the new key', setBy: 'agent', at: 1000, pendingNotices: [{ kind: 'status-override', text: 'owed to the new key' }] };
       ss._state.statuses[kX] = { state: 'blocked', urgency: 'high', reason: 'newer, under the old key', setBy: 'agent', at: 2000, pendingNotices: [{ kind: 'status-override', text: 'owed to the old key' }] };
       ss._state.history = { [kX]: [{ state: 'blocked', at: 2000 }], [kY]: [{ state: 'working', at: 1000 }] };
-      const td = new TD({ dataDir: dir, onChange: (todos) => ev.push(['todos', J(todos)]) });
+      const td = new TD({ idChanges: ids, dataDir: dir, onChange: (todos) => ev.push(['todos', J(todos)]) });
       td.add(kX, { text: 'an ask of the conversation', origin: 'agent' }); td.add(kY, { text: 'an ask already under the new key', origin: 'agent' }); td.add(kO, { text: 'an ask about it', about: kX, origin: 'agent' });
       g.onChange(() => ev.push(['grants', (tasks.groupsForSession({ sessionKey: kY }) || []).map((t) => t.id)]));   // what a grants listener reads: the groups of the NEW key
+      const landed = () => require('../src/store-writer.js').storeWriter().flushSync(['task-groups.json', 'user-todos.json'].map((f) => path.join(dir, f))); if (list) landed();   // (what the two read again at their lift: before the hold, which keeps a store from its file)
       if (heldGroups) tasks._unread = { code: 'EIO', why: 'a planted hold' };
       if (heldTodos) td._unread = { code: 'EIO', file: 'user-todos.json' };
       fan.flush(); frames.length = 0;   // the seeding's own frame is not this change's
       const s = { mode: 'chat', backend: pre === 'claude' ? undefined : pre, backendSessionId: Y, claudeSessionId: pre === 'claude' ? Y : null };
       ev.length = 0;
-      return { kX, kY, kO, A, B, g, tasks, ss, td, ev, frames, fan, s, act: new Map([['w-b9g-' + tag, s]]), lines: [] };
+      return { dir, ids, landed, kX, kY, kO, A, B, g: ids ? { followIds: () => ({ ok: true, moved: [] }) } : g, tasks, ss, td, ev, frames, fan, s, act: new Map([['w-b9g-' + tag, s]]), lines: [] };
     };
-    const follow = (w, mod = TGW, over = {}) => mod.followIdChange({ session: w.s, oldId: X, newId: Y, copy: true, ...over.ev }, { activeSessions: over.act || w.act, grants: w.g, tasks: w.tasks, sessionStatus: 'ss' in over ? over.ss : w.ss, userTodos: w.td, keyOf, log: (l) => w.lines.push(l) });
+    const follow = (w, mod = TGW, over = {}) => mod.followIdChange({ session: w.s, oldId: X, newId: Y, copy: true, ...over.ev }, { activeSessions: over.act || w.act, changes: w.ids, grants: w.g, tasks: w.tasks, sessionStatus: 'ss' in over ? over.ss : w.ss, userTodos: w.td, keyOf, log: (l) => w.lines.push(l) });
     const w = world('main'), res = follow(w);
     const tA = w.tasks._state.tasks[w.A], tB = w.tasks._state.tasks[w.B], bl = Object.fromEntries(tA.backlog.map((b) => [b.id, b]));
     const grantsReads = w.ev.filter((e) => e[0] === 'grants'), groupsTold = w.ev.filter((e) => e[0] === 'groups');
@@ -1831,17 +1832,16 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
       'r11427 (1): a record with NO state (a notice alone) never beats one that has a state, whichever is newer — its notice rides with the status', { bareNew: mg.bareNew, bareOld: mg.bareOld });
     ok(J(mg.oneKind.texts) === J(['kept', 'newer']), 'r11427 (1): the merged notices keep the queue\'s one-a-kind rule (one notice a ONE-STATE kind, the newest: never told twice), in time order', mg.oneKind);
     ok(mg.webui.reason === 'working@2000', 'r11427 (5): the webui road\'s rekey (src/agent-routes/status.js) gets the same rule — a newer placeholder record wins over an older one under the real key, where the real key\'s was kept before', mg.webui);
-    // (2) A STORE HELD AT THE CHANGE moves at its OWN lift, once: the Task Groups (onLift) and the To-do list (whenRead)
-    const wl = world('lift', { heldGroups: true, heldTodos: true }); follow(wl);
+    // (2) A STORE HELD AT THE CHANGE moves at its OWN lift, once: the Task Groups and the To-do list, each as its file reads again (row B-f2a0: by the list of the changed ids; the grants' own legs: test-id-changes)
+    const wl = world('lift', { heldGroups: true, heldTodos: true, list: true }), lifts = async () => { for (const x of [wl.tasks, wl.td]) await x.readAgain(); };
+    follow(wl);
     const before = { groups: J(wl.tasks._state.tasks[wl.A].sessions), todoOld: wl.td._state.items.filter((i) => i.sessionKey === wl.kX).length, line: wl.lines.find((l) => l.startsWith('[id-change]')) || '' };
-    wl.tasks._unread = null; for (const fn of [...(wl.tasks._liftHooks || [])]) fn();   // the Task Groups' lift, as its read-again runs its hooks (src/task-groups.js 668)
-    wl.td._unread = null; { const ws = wl.td._readWaiters; wl.td._readWaiters = []; for (const x of ws) x.fn(); }   // the To-do list's lift, as its read runs its waiters (src/user-todos.js 700)
-    const liftLines = wl.lines.filter((l) => l.includes('read again'));
-    for (const fn of [...(wl.tasks._liftHooks || [])]) fn();   // a SECOND lift moves nothing more (the hook was once)
+    await lifts(); const liftLines = wl.lines.filter((l) => l.includes('read again')), once = J([wl.tasks._state.tasks, wl.td._state.items]);
+    wl.landed(); wl.tasks._unread = { code: 'EIO', why: 'a planted hold' }; wl.td._unread = { code: 'EIO', file: 'user-todos.json' }; await lifts();   // a SECOND hold and lift moves nothing more
     ok(before.groups === J([wl.kX, wl.kO]) && before.todoOld === 1 && before.line.includes('Task Groups (TASK_GROUPS_UNREAD, moves when it reads)') && before.line.includes('To-do (todos-unread, moves when it reads)')
       && J(wl.tasks._state.tasks[wl.A].sessions) === J([wl.kY, wl.kO]) && !wl.td._state.items.some((i) => i.sessionKey === wl.kX || i.about === wl.kX)
       && liftLines.length === 2 && liftLines.some((l) => l.includes('once the Task Groups read again, moved 2 group memberships')) && liftLines.some((l) => l.includes('once the To-do list read again, moved 2 To-do items'))
-      && wl.lines.filter((l) => l.includes('read again')).length === 2 && !(wl.tasks._liftHooks || new Set()).size,
+      && wl.lines.filter((l) => l.includes('read again')).length === 2 && !(wl.tasks._liftHooks || new Set()).size && J([wl.tasks._state.tasks, wl.td._state.items]) === once,
       'r11427 (2): a Task Groups store and a To-do list HELD at the change keep the old key then and MOVE AT THEIR OWN LIFT, once — one more journal line each; a second lift moves nothing', { before, liftLines, lines: wl.lines });
     // (6) A FAILED GROUPS WRITE: the move stays in memory (the store's law), the writer keeps it owed, the store says it ONCE; the others moved
     const failer = { failing: false, owed: new Map() };

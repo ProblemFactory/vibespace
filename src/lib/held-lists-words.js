@@ -18,6 +18,7 @@ const NAMES = Object.freeze({
   'browser-forgotten.json': i18nKey('the browsers you set aside'),
   'browser-kept.json': i18nKey('the list of kept browsers'),   // card-door-in-chat (r3585)
   'automation-keys.json': i18nKey('your automation keys'),   // login-request-card (B-f276, 主开发 r5716 (1)): the key store's hold
+  'id-changes.json': i18nKey('which conversation goes on from which'),   // row B-f2a0 (lane bl-fleet): the list of the conversations' changed ids
   'bindings.json': i18nKey('which browser belongs to which conversation'),   // card-door-in-chat (r3585: browser-env/bindings.json)
   'api-proposals.json': i18nKey('the API proposals'),
   'decision-examples.json': i18nKey('the labels you taught'),

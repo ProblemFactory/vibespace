@@ -616,7 +616,7 @@ function syncHookRegistration() {
 
 syncStores.drafts = new SyncStore('drafts', path.join(__dirname, 'data', 'drafts.json'), wss);
 syncStores.settings = new SyncStore('settings', path.join(__dirname, 'data', 'settings-sync.json'), wss);
-syncStores.uploads = new SyncStore('uploads', path.join(__dirname, 'data', 'uploads-sync.json'), wss); const grants = require('./src/server/grants-store.js').install(require('./src/server/grants-store.js').create({ dataDir: path.join(__dirname, 'data'), wss, log: (...a) => console.warn(...a) })); syncStores.grants = grants.sync; // THE GRANTS STORE (lane grants-unify): every grant the owner gives agents in ONE file (data/grants.json), ONE writer, judged by the ONE model (src/grant-model.js admits) — created before every door, its server-owned mirror live to every client and flushed with the other stores; each door re-judges NOW on a change (grants.onChange below)
+syncStores.uploads = new SyncStore('uploads', path.join(__dirname, 'data', 'uploads-sync.json'), wss); const idChanges = require('./src/server/id-changes-store.js').install(require('./src/server/id-changes-store.js').create({ dataDir: path.join(__dirname, 'data') })); /* row B-f2a0: the list of the conversations' changed ids, before each store that follows it */ const grants = require('./src/server/grants-store.js').install(require('./src/server/grants-store.js').create({ dataDir: path.join(__dirname, 'data'), wss, idChanges, log: (...a) => console.warn(...a) })); syncStores.grants = grants.sync; // THE GRANTS STORE (lane grants-unify): every grant the owner gives agents in ONE file (data/grants.json), ONE writer, judged by the ONE model (src/grant-model.js admits) — created before every door, its server-owned mirror live to every client and flushed with the other stores; each door re-judges NOW on a change (grants.onChange below)
 const connections = require('./src/server/connections-store.js').create({ dataDir: path.join(__dirname, 'data'), wss, grants, log: console }); syncStores.connections = connections.sync; // row B-2565 «Connections» U1 (lane bl-tests-chrome): the person's declared command-line connections — ONE store (data/connections.json, the store writer), its server-owned mirror live to every page, the owner's routes (the person's own page only; the switch connections.cliLogins, off); after the grants store: a removal drops the connection's grant rows first
 const frontends = require('./src/server/frontends-store.js').create({ dataDir: path.join(__dirname, 'data'), wss, log: console, pairingOn: () => serverSetting('frontends.pairing') === true, getUserTodos: () => userTodos }); syncStores.frontends = frontends.sync; require('./src/routes/frontends.js').register(app, { store: frontends, serverSetting, publicUrl: () => instanceUrl.url() }); require('./src/routes/frontend-door.js').register(app, { store: frontends, serverSetting, getUserTodos: () => userTodos, publicUrl: () => instanceUrl.url(), version: require('./package.json').version }); // row B-3dc8 P2 U2a (lane bl-tests-chrome): the paired frontends — ONE store (data/frontends.json, the store writer, no secret), its server-owned mirror live to every page, the owner's routes (the person's own page only; the word's mint behind the switch frontends.pairing, off)
 syncStores.stage = new SyncStore('stage', path.join(__dirname, 'data', 'stage-sync.json'), wss); // dynamic desktop (docs/design-dynamic-desktop.md)
@@ -911,7 +911,7 @@ require('./src/server/account-usage-routes.js').create({
 const fdGauge = require('./src/server/fd-gauge.js').create({ serverNotice: (...a) => serverNotice(...a), log: console }); // THE FD GAUGE (lane-dead-bridge): the limit node REALLY runs at, the /proc/self/fd gauge (≥ 80 % ⇒ one notice an hour, by kind) and the NAME of an EMFILE (12:03: the workspace's FUSE daemon ran out) ⇒ src/server/fd-gauge.js
 const { SessionStatusManager } = require('./src/session-status');
 const sessionStatus = new SessionStatusManager({
-  dataDir: path.join(__dirname, 'data'),
+  dataDir: path.join(__dirname, 'data'), idChanges,
   onWriteError: (e, file, o) => fdGauge.reportWriteError(e, file, o), // a failed debounced write retries + is named, never a crash (12:03:17)
   onChange: (statuses, extra) => { // `extra.cleared` = a history clear's ids (a statuses map equal to every client's copy must still reach it)
     const json = JSON.stringify({ type: 'session-status-updated', statuses, ...(extra && extra.sync), ...(extra && Array.isArray(extra.cleared) ? { cleared: extra.cleared } : {}) }); // lane task-group-fanout: `statuses` = the keys a write touched, `sync` = {removed, epoch, base, seq}
@@ -927,7 +927,7 @@ function sessionStatusKey(session, id) {
 // item belongs to one session and jumps back to it.
 const { UserTodoManager } = require('./src/user-todos');
 const userTodos = new UserTodoManager({
-  dataDir: path.join(__dirname, 'data'),
+  dataDir: path.join(__dirname, 'data'), idChanges,
   onWriteError: (e, file, o) => fdGauge.reportWriteError(e, file, o), // session-status's twin (lane-dead-bridge)
   onChange: (todos) => {
     const json = JSON.stringify({ type: 'user-todos-updated', todos: { ...todos, now: Date.now() } }); // lane wake-approve-card r8: the snapshot says the HUB's time (a card's countdown counts by it — src/lib/user-todos-row.js noteHubClock)

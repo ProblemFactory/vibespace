@@ -25,6 +25,7 @@ const TD = require('./task-delta.js'); // PURE (lane task-group-fanout): a broad
 const SR = require('./store-read.js');
 const HOLD = require('./store-read-hold.js');   // 主开发 r3005 (the content stores): session-status.json under the store-read law
 const STATUS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && !!v.statuses && typeof v.statuses === 'object' && !Array.isArray(v.statuses);
+const { keysOf } = require('./id-changes.js');
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a status reason / detail a reader sees never carries a credential in the clear // PURE: "Clear content…" (2026-09-28) — this store holds the door (clearHistory)
 
 // A Task (= a session) has one of these states; `done` = this piece of work is
@@ -34,7 +35,7 @@ const URGENCIES = ['low', 'normal', 'high', 'urgent'];
 const MAX_ENTRIES = 500;
 
 class SessionStatusManager {
-  constructor({ dataDir, onChange, onWriteError = null }) {
+  constructor({ dataDir, onChange, onWriteError = null, idChanges = null }) {
     this._file = path.join(dataDir, 'session-status.json');
     this._onChange = onChange || (() => {});
     this._onWriteError = typeof onWriteError === 'function' ? onWriteError : null; // lane-dead-bridge: a failed background write is NAMED (src/server/fd-gauge.js), never a crash
@@ -60,6 +61,7 @@ class SessionStatusManager {
     let read; try { read = { text: timedSync('session-status.read', () => fs.readFileSync(this._file, 'utf-8')) }; } catch (error) { read = { error }; }
     const a0 = SR.storeAnswer(read, { valid: STATUS_SHAPE });
     if (this._hold.start(a0) === 'data') { this._state = a0.value; this._lastWritten = JSON.stringify(this._state, null, 2); } // (avoid a redundant first write)
+    this._ids = idChanges ? idChanges.keeper('the status record', () => { if (!this._hold.held()) this.followIds(); }) : null;
     this._normalize();
   }
 
@@ -75,12 +77,19 @@ class SessionStatusManager {
       if (rec.pendingNotice && typeof rec.pendingNotice === 'object') rec.pendingNotices.push({ kind: 'status-override', ...rec.pendingNotice });
       delete rec.pendingNotice;
     }
+    if (this._ids && !this._hold.held()) this.followIds();   // where the file has become the memory, and nothing was written yet
+  }
+  /** row B-f2a0 (主开发 r17366): THE RECORDS FOLLOW EVERY CHANGE OF A CONVERSATION'S ID that they have not followed yet (src/server/id-changes-store.js); the number of the last one stands beside them
+   *  (`followed`), in the same write. A step answers rekey's count (0: no record; its program is not known: null) */
+  followIds() {
+    const r = this._ids.follow(this._state, (c) => { const keys = keysOf(c); return keys && this.rekey(...keys); });
+    if (r.save) this._save();
   }
   /** the hold lifted (the file read again): its records back — or, torn bytes kept aside, empty — and every board told */
   _lifted(v) {
     this._state = v && typeof v === 'object' && v.statuses && typeof v.statuses === 'object' ? v : { statuses: {} };
+    this._lastWritten = v ? JSON.stringify(this._state, null, 2) : null;   // (what the file holds: taken before _normalize, whose moves have to be written)
     this._normalize();
-    this._lastWritten = v ? JSON.stringify(this._state, null, 2) : null;
     this._notify(Object.keys(this._state.statuses));
   }
   /** held (session-status.json could not be read): the words a person reads, null when it reads */
@@ -330,7 +339,7 @@ class SessionStatusManager {
   // notices ride with it, in time order, under the queue's own rule (one notice a ONE-STATE kind, the newest: never told twice) and
   // its bound; the two histories merge in time order. Both callers get it: the id-change hook and the webui road
   // (src/agent-routes/status.js). → how many records moved (0 or 1); null while held (nothing moved: the webui road rekeys again at the
-  // agent's next status; an id change's record stays under the old key — kb limit)
+  // agent's next status; an id change's record follows as the file reads, by the list of the changed ids: followIds)
   rekey(fromKey, toKey) {
     if (this._hold.held()) return null;
     const from = this._state.statuses[fromKey], to = this._state.statuses[toKey];

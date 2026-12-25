@@ -11514,6 +11514,7 @@ export default {
   "not kept": "未保留",
   "{n} kept browser(s) found again from their folders are kept outside the limit until you Forget them": "{n} 个从文件夹中重新找到的保留浏览器不计入上限，直到你点“忘记”",
   "which browser belongs to which conversation": "哪个浏览器属于哪个对话",
+  "which conversation goes on from which": "哪个对话接续自哪个对话",
   "VibeSpace cannot read its list of kept browsers right now — nothing was removed or changed. Try again in a few minutes (it reads it again by itself).": "VibeSpace 暂时读不到保留的浏览器列表——没有删除或更改任何内容。请几分钟后再试（它会自己重新读取）。",
   "VibeSpace cannot read its list of kept browsers right now, so none is shown here. Nothing is lost: no kept browser is removed meanwhile, and the list comes back by itself (it tries again every few minutes).": "VibeSpace 暂时读不到保留的浏览器列表，所以这里不显示。没有丢失任何内容：在此期间不会删除任何保留的浏览器，列表会自己恢复（每隔几分钟重试一次）。",
   "The list of kept browsers was damaged: {n} kept browser(s) were found again from their folders, without their tabs. The damaged copy is kept as {copy}.": "保留的浏览器列表已损坏：已从文件夹中重新找到 {n} 个保留的浏览器，但没有它们的标签页。损坏的副本保存为 {copy}。",

@@ -11513,6 +11513,7 @@ export default {
   "not kept": "保持されません",
   "{n} kept browser(s) found again from their folders are kept outside the limit until you Forget them": "フォルダから見つけ直した {n} 個の保持中のブラウザは、「忘れる」を押すまで上限の外で保持されます",
   "which browser belongs to which conversation": "どのブラウザがどの会話のものか",
+  "which conversation goes on from which": "どの会話がどの会話の続きか",
   "VibeSpace cannot read its list of kept browsers right now — nothing was removed or changed. Try again in a few minutes (it reads it again by itself).": "VibeSpace は保持中のブラウザの一覧をいま読めません。何も削除・変更していません。数分後にもう一度お試しください（自動で読み直します）。",
   "VibeSpace cannot read its list of kept browsers right now, so none is shown here. Nothing is lost: no kept browser is removed meanwhile, and the list comes back by itself (it tries again every few minutes).": "VibeSpace は保持中のブラウザの一覧をいま読めないため、ここには表示していません。失われたものはありません。その間に保持中のブラウザを削除することはなく、一覧は自動で戻ります（数分ごとに再試行します）。",
   "The list of kept browsers was damaged: {n} kept browser(s) were found again from their folders, without their tabs. The damaged copy is kept as {copy}.": "保持中のブラウザの一覧が壊れていました。フォルダから {n} 個の保持中のブラウザを見つけ直しました（タブは不明です）。壊れたコピーは {copy} として保存しています。",

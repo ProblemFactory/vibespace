@@ -31,6 +31,7 @@ const { normalizeOrigin, AGENT_WORDS_ORIGINS, AGENT_FIELDS_ORIGINS, FIELDS_FILER
 const { legacyCopyFact } = require('./job-model.js'); // PURE: THE ONE LEGACY RUNG reads a ≤ .360 job copy's fact off its own template (lane job-notify-user r4)
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a For-you item's text / detail never carries a credential in the clear
 const { clip, sameWords } = require('./inbox-reply-text.js'); // PURE: THE cut mark (r6) — every cap of an item's words cuts through it (r7: the facts' strings too — one surrogate-safe cut)
+const { keysOf } = require('./id-changes.js'); // PURE (row B-f2a0): the two names of a conversation whose id changed
 const SR = require('./store-read.js'); // PURE: THE STORE READ (B-f276) — what one read answers: data / missing / unreadable / corrupt (B-44f3)
 const { applyClear } = require('./record-clear.js'); // PURE: "Clear content…" (2026-09-28) — what a clear replaces; this store holds the door (clearItems)
 
@@ -471,7 +472,7 @@ class UserTodoManager {
    *  engine runs on, so a filing's createdAt and the engine's `now` agree at any
    *  wall-clock time (test-decision-inbox's ONE CLOCK census: no other wall-clock read in the class);
    *  the default reads the global per call, so a suite that swaps it still steers the store */
-  constructor({ dataDir, onChange, expirySweepMs = EXPIRY_SWEEP_MS, onWriteError = null, maxItems = MAX_ITEMS, unreadRetry = null, writer = null, now = () => Date.now() }) {
+  constructor({ dataDir, onChange, expirySweepMs = EXPIRY_SWEEP_MS, onWriteError = null, maxItems = MAX_ITEMS, unreadRetry = null, writer = null, now = () => Date.now(), idChanges = null }) {
     this._now = now;
     this._writer = writer;   // B-0248 (lane bl-loop-b): the store writer (a suite's seam; the hub's one writer by default)
     this._maxItems = Number.isInteger(maxItems) && maxItems > 0 ? maxItems : MAX_ITEMS; // the total cap (a suite's seam)
@@ -506,6 +507,7 @@ class UserTodoManager {
     this._unreadGoneOnce = false;   // a held file found GONE at one read again (a mark, never a clock): the next read that finds it gone lifts
     this._unreadRetryCfg = unreadRetry && typeof unreadRetry === 'object' ? unreadRetry : {};
     this._readWaiters = [];
+    this._idChanges = idChanges; this._ids = idChanges ? idChanges.keeper('For you', () => { if (!this._unread) this.followIds(); }) : null;
     let setAside = null;
     const a0 = SR.storeAnswer(this._readNow(), { valid: STORE_SHAPE });
     setAside = this._bootIntent(a0);   // B-44f3 remainder: the last run's set-aside that no list named (its intent file)
@@ -582,6 +584,9 @@ class UserTodoManager {
   _readNow() { try { return { text: timedSync('user-todos.read', () => fs.readFileSync(this._file, 'utf-8')) }; } catch (error) { return { error }; } }
   /** what follows a load — the boot's and a held store's read that answered: the legacy rungs over the loaded items */
   _afterLoad() {
+    // row B-f2a0: the changes of a conversation's id from before this start, before anything is written. At a lift those of this hub's own wait in the queue of whenRead, each at its place: a step
+    // between two of them may have filed under an id that was another conversation's by then
+    if (this._ids) this.followIds({ upTo: this._idChanges.born() });
     // THE ONE LEGACY RUNG (lane job-notify-user r3 → r4: every copy, AFTER the load): a job's copy filed before 2.369.361
     // carries no `jobFact` — the only place the store reads a sentence, once, at load. An engine ≤ .360 filed each of its
     // five copies as the template's sentence whole, so every OPEN one takes the fact its own template implies (job-model
@@ -1643,6 +1648,18 @@ class UserTodoManager {
     }
     if (moved) { this._save(); this._notify(); }
     return moved;
+  }
+  /** row B-f2a0 (主开发 r17366): THE ITEMS FOLLOW EVERY CHANGE OF A CONVERSATION'S ID that they have not followed yet (src/server/id-changes-store.js), no further than `upTo`; the number of the last
+   *  one stands beside them (`followed`), in the same write. A job's items stand under `claude:<id>` whatever program its conversation runs (jobs-wiring notifyUser: a job's record names
+   *  none), so they follow by that name too. A step answers how many moved */
+  followIds({ upTo = Infinity } = {}) {
+    this._refuseUnread('moving items to another conversation');
+    const r = this._ids.follow(this._state, (c) => {
+      const keys = keysOf(c); if (!keys) return null;
+      const jobs = keysOf({ ...c, program: 'claude' });
+      return this.rekey(...keys) + (keys[0] === jobs[0] ? 0 : this.rekey(...jobs));
+    }, { upTo });
+    if (r.save) this._save();
   }
 }
 

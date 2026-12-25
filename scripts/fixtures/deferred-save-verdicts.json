@@ -558,7 +558,12 @@
  {
   "key": "task-groups · src/task-groups.js · TaskGroupManager.rekeyConversation · _save()",
   "verdict": "none",
-  "why": "a crash keeps old keys (named)"
+  "why": "the next start follows it again"
+ },
+ {
+  "key": "task-groups · src/task-groups.js · TaskGroupManager.followIds · _save()",
+  "verdict": "none",
+  "why": "the next start follows it again"
  },
  {
   "key": "task-groups · src/task-groups.js · TaskGroupManager.leftFollows · _save()",

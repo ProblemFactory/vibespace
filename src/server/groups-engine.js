@@ -161,6 +161,7 @@ function create({
   liveness = () => null,
   // lane paced-wake-retry (P12): the For-you door. Sign-in off, the owner holds «sent when the window ends» too, and has no conversation to be told in
   userTodos = null,
+  idChanges = null,   // row B-f2a0: the list of the conversations' changed ids (src/server/id-changes-store.js)
 } = {}) {
   if (!store || !store.groups) throw new Error('groups-engine: a channel store with the groups family is required');
   const A = G.GROUP_ADAPTER_ID;
@@ -1205,7 +1206,7 @@ function create({
     const carried = Object.entries(g.awaits || {}).filter(([, a]) => a && a.by === who && Number.isFinite(a.heldAt) && !Number.isFinite(a.wokeAt) && Number(m.reportedUpTo) >= Number(a.answeredAt)).map(([vid]) => vid);
     if (carried.length) patchAwaits(gid, carried, { heldAt: undefined, held: undefined }).catch(() => { });
   }
-  if (deliver && typeof deliver.registerOwedWake === 'function') deliver.registerOwedWake(OWED, { held: () => groupsPaused(), render: owedWords, fell: owedFell, cancelled: owedCancelled, merge: mergeOwed, goes: (to, e) => { const g = getGroup(e.meta && e.meta.gid); return !!(g && G.memberOf(g, leaving && leaving.to === to && leaving.from === e.cid ? leaving.from : to)); } });   // `goes` (row B-8893): a wake goes on with its conversation once the group has it under that id, or will have it with its next step   // B-f276 1c (its read r1 M2): HELD while a group family is — set aside, no attempt, no fall
+  if (deliver && typeof deliver.registerOwedWake === 'function') deliver.registerOwedWake(OWED, { held: () => groupsPaused(), render: owedWords, fell: owedFell, cancelled: owedCancelled, merge: mergeOwed, goes: (to, e) => { const g = getGroup(e.meta && e.meta.gid), was = [to]; for (const c of [...leaving].reverse()) if (was.includes(c.to)) was.push(c.from); return !!g && (was.slice(1).includes(e.cid) ? was.slice(1) : [to]).some((id) => !!G.memberOf(g, id)); } });   // `goes` (row B-8893): a wake goes on with its conversation once the group has it under that id, or will have it with its next step   // B-f276 1c (its read r1 M2): HELD while a group family is — set aside, no attempt, no fall
   if (deliver && typeof deliver.registerWakePacer === 'function') deliver.registerWakePacer(Object.assign((sender, e) => pacerFor(e && e.meta ? nowOf(e.meta.gid, sender, e.meta.at) : sender), { held: () => groupsPaused() }));   // B-f276 1c (M2): the pace's own files held ⇒ every paced wake aside (no pace asked, no force)
   /** `consent(n) → true | refusal` — asked of the number of wakes an act
    *  would cause, INSIDE the door, before anything is written. */
@@ -1645,35 +1646,52 @@ function create({
     while (out.length > 50) { const [a, b] = out.splice(0, 2); out.unshift([a[0], b[1]]); }
     return out;
   }
-  let moving = null, leaving = null;   // `leaving`: the change whose step stands next, for who asks in the very turn of the hook (row B-8893's mover)
+  let moving = null, leaving = [];   // `leaving`: the changes whose step stands next, for who asks in the very turn of the hook (row B-8893's mover)
   const behindMove = (fn) => async (...a) => { while (moving) await moving; return fn(...a); };
   const BEHIND_MOVE = ['create', 'invite', 'leave', 'kick', 'rename', 'archive', 'setNotify', 'post', 'sendToAgent', 'findOrCreatePair', 'wake', 'takeBack', 'ownUnread'];
-  /** ROW B-3a0a (主开发 r16993 / r17016): A CONVERSATION GOES ON UNDER ANOTHER ID — a resume brought it back so — AND ITS PLACE IN EVERY GROUP GOES WITH IT, at the change, told by the
+  /** ROW B-3a0a (主开发 r16993): A CONVERSATION GOES ON UNDER ANOTHER ID — a resume brought it back so — AND ITS PLACE IN EVERY GROUP GOES WITH IT, at the change, told by the
    *  one id-change hook after its one verdict (src/server/task-groups-wiring.js followIdChange). One body, one step, one write: the rows of every group, an archived one's too
    *  (the model's memberGoesOn), the pace's times as sender and as target, and what this process holds by the id: what is on its way, what waits for a turn, the counts.
    *  NOTHING IS WRITTEN TO A LOG, NOBODY IS WOKEN AND NO CONVERSATION IS TOLD ANYTHING BY IT: the next report hands over what waits, once.
    *  A change to the groups may be landing at that moment (a message whose line is being written): the move is its next step, and a door asked under the new id waits for it (`behindMove`).
-   *  → { inGroups } = in how many it is a member; { held, whenRead } while a file of theirs is not read: nothing is moved, and whoever judges the change asks again then */
+   *  ROW B-f2a0 (主开发 r17366 / r17367): the change stands in the list of them (`idChanges`), and the groups' file has the number of the last one it followed (`followed`), in the write that holds the
+   *  move. So the moves are the FIRST STEP of every write (store.groups.first; no further than what had changed when that write was asked for), this one only asks for one now: at the change, as this engine is made, and first at the lift of a hold. What a held file has
+   *  under the earlier id is of before the change: nobody is asked again whether that id lives now, whoever opened it since is another conversation and is a member where it was let in since.
+   *  → { inGroups } = in how many it is a member; { held, whenRead } while a file of theirs is not read: they follow at the read, before whatever waits behind this answer */
   function conversationMoved(from, to) {
     if (!G.isCid(from) || !G.isCid(to) || from === to) return { inGroups: 0 };
-    if (groupsPaused()) { sayGroupsPaused(); return { inGroups: 0, held: true, whenRead: (fn) => store.whenRead && store.whenRead(GROUP_FAMILIES, fn) }; }
-    const inGroups = Object.values(all()).filter((g) => G.memberOf(g, from)).length;
-    let done; const step = new Promise((r) => { done = () => { if (moving === step) moving = null; if (leaving === way) leaving = null; r(); }; }), moved = [], way = { from, to };
-    moving = step; leaving = way;
-    // a wake that waited for one of two rows, of words the other one read: it rode. In the move's own turn, before a timer or the write's landing: one that comes due meanwhile would be told as not sent
-    step.then(() => { for (const gid of moved) settleOwed(gid, to); }).catch((e) => (log.warn || log.log || (() => {})).call(log, `[groups] a conversation that goes on under another id: the wakes it has read already were not settled (${(e && (e.code || e.name)) || 'an error'})`));
-    store.groups.update((gr) => {
-      try {
-        for (const g of Object.values(gr.groups)) if (G.memberGoesOn(g, from, to, unheardOf(g, from, to))) moved.push(g.id);
-        const pace = store.pace.live(), next = G.paceGoesOn(pace, from, to); if (next) store.pace.set(next);
-        for (const [k, xs] of [...onWay]) if (xs[0] && xs[0].member === from) { onWay.delete(k); for (const x of xs) x.member = to; const k2 = xs[0].gid + '|' + to; onWay.set(k2, [...(onWay.get(k2) || []), ...xs].slice(-200)); }
-        if (orphanQueued.has(from)) { orphanQueued.set(to, [...(orphanQueued.get(to) || []), ...orphanQueued.get(from)]); orphanQueued.delete(from); }
-        for (const gid of moved) forgetCounts(gid, [from, to]);
-        return moved.length ? undefined : store.groups.unchanged;
-      } finally { done(); }
-    }).catch((e) => { done(); (log.warn || log.log || (() => {})).call(log, `[groups] a conversation that goes on under another id: ${moved.length ? 'its groups were not written (they hold it in memory, and the next write takes it along)' : 'its groups were not moved'} (${(e && (e.code || e.name)) || 'an error'})`); })
-      .then(() => { if (moved.length) announce(moved); });
+    if (groupsPaused()) { sayGroupsPaused(); followAtRead(); return { inGroups: 0, held: true, whenRead: (fn) => store.whenRead && store.whenRead(GROUP_FAMILIES, fn) }; }
+    const due = ids ? ids.owes(store.groups.live()) : [], upTo = due.findLastIndex((c) => c.from === from && c.to === to) + 1;   // (two changes in one hold: its rows have the first id still; what changed after this one says nothing of it)
+    const names = [...due.slice(0, upTo).reduceRight((of, c) => (of.has(c.to) ? of.add(c.from) : of), new Set([from]))];
+    const inGroups = Object.values(all()).filter((g) => names.some((id) => G.memberOf(g, id))).length;
+    if (ids) followIds(); else askStep([{ from, to }], (gr) => (goesOn(gr, from, to) ? undefined : store.groups.unchanged));
     return { inGroups };
+  }
+  const ids = idChanges ? idChanges.keeper('the message groups', () => { if (!groupsPaused()) followIds(); }) : null;
+  if (ids) store.groups.first((gr, upTo) => { const r = ids.follow(gr, (c) => goesOn(gr, c.from, c.to), { upTo }); return r.save; }, ids.mark);
+  function followIds() { askStep(ids.owes(store.groups.live()), () => store.groups.unchanged); }
+  let atRead = false;
+  function followAtRead() { if (!ids || atRead || !store.whenRead) return; atRead = true; store.whenRead(GROUP_FAMILIES, () => { atRead = false; followIds(); }); }
+  let toTell = [];   // the groups somebody went on in: told once the write is over
+  /** one write asked for, and from this very turn on it is known what is about to go: `moving` (the doors wait for it), `leaving` */
+  function askStep(way, body) {
+    let done; const step = new Promise((r) => { done = () => { if (moving === step) moving = null; if (leaving === way) leaving = []; r(); }; });
+    moving = step; leaving = way;
+    store.groups.update((gr) => { try { return body(gr); } finally { done(); } })
+      .catch((e) => { done(); (log.warn || log.log || (() => {})).call(log, `[groups] a conversation that goes on under another id: ${toTell.length ? 'its groups were not written (they hold it in memory, and the next write takes it along)' : 'its groups were not moved'} (${(e && (e.code || e.name)) || 'an error'})`); })
+      .then(() => { const l = [...new Set(toTell)]; toTell = []; if (l.length) announce(l); });
+  }
+  /** one change, in the groups' file and in what this process holds by the id → in how many groups */
+  function goesOn(gr, from, to) {
+    const moved = Object.values(gr.groups).filter((g) => G.memberGoesOn(g, from, to, unheardOf(g, from, to))).map((g) => g.id);
+    const pace = store.pace.live(), next = G.paceGoesOn(pace, from, to); if (next) store.pace.set(next);
+    for (const [k, xs] of [...onWay]) if (xs[0] && xs[0].member === from) { onWay.delete(k); for (const x of xs) x.member = to; const k2 = xs[0].gid + '|' + to; onWay.set(k2, [...(onWay.get(k2) || []), ...xs].slice(-200)); }
+    if (orphanQueued.has(from)) { orphanQueued.set(to, [...(orphanQueued.get(to) || []), ...orphanQueued.get(from)]); orphanQueued.delete(from); }
+    for (const gid of moved) forgetCounts(gid, [from, to]);
+    toTell.push(...moved);
+    // a wake that waited for one of two rows, of words the other one read: it rode. In the move's own turn, before a timer or the write's landing: one that comes due meanwhile would be told as not sent
+    if (moved.length) Promise.resolve().then(() => { for (const gid of moved) settleOwed(gid, to); }).catch((e) => (log.warn || log.log || (() => {})).call(log, `[groups] a conversation that goes on under another id: the wakes it has read already were not settled (${(e && (e.code || e.name)) || 'an error'})`));
+    return moved.length;
   }
   /** …AND UNDER WHICH ID DOES IT STAND HERE, for one that speaks for it (a job posts as the conversation that owns it, also where the change came before this rule and its groups name
    *  the earlier id still): `ids` = [{ id, until }], the present one first; a row under an earlier id is its own only where it joined while that was its name: whoever opened the old
@@ -2623,7 +2641,7 @@ function create({
     pausedState: ['allow', 'sync', 'the pause itself: the held families by name — never a verdict on what they hold'],
     onConversationEnded: ['paused', 'async', 'a conversation ended: drops its held frames and rewrites its rows — never over a list nobody read; the end sweep runs again at the lift (r1588 (4))'],
     onConversationRevived: ['paused', 'async', 'a conversation back: rewrites its rows in groups.json'],
-    conversationMoved: ['allow', 'sync', 'a conversation goes on under another id: while a family is held it moves nothing and says so with what fires at the read — the id-change hook judges the change again then'],
+    conversationMoved: ['allow', 'sync', 'a conversation goes on under another id: while a family is held it moves nothing and says so with what fires at the read — the groups follow the change there, first of all'],
     standsAs: ['allow', 'sync', 'under which of its ids a conversation is a member: while held it answers none, and the door that asks is itself refused by name'],
     sweepEnded: ['paused', 'async', 'the boot / user-state sweep: ends rows of conversations it finds ended — asked again at the lift (r1588 (4))'],
     endedOf: ['refused', 'sync', 'refused while paused (no allow row): an ended conversation’s mark — while held it answers not ended, which ends nothing'],
@@ -2683,6 +2701,7 @@ function create({
     WAKE_BUDGET, TURN_BUDGET, MIN_REPORT_ROOM,
   }, GROUP_HELD_DOORS, { held: groupsPaused, error: groupsPausedError, answer: groupsPausedAnswer, say: sayPausedDoor });
   for (const k of BEHIND_MOVE) doors[k] = behindMove(doors[k]);
+  if (ids) { if (groupsPaused()) followAtRead(); else followIds(); }   // row B-f2a0: what changed and was not followed before this start
   return doors;
 }
 

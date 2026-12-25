@@ -140,6 +140,7 @@ const NOT_HELD = {
   tls_state_unread: 'r4719: the HTTPS record held — the HTTPS item waits; GET /api/tls names the hold (recordHeld), no route refuses with it',
   pending_reminders_unread: 'r4719: the sign-in reminders\' ledger held — the pass reminds nothing; no route answers it',
   cli_registration_unread: 'r4719: the record of the claude builds said held — a build waits in memory; GET /api/cli-registration names the hold (held), no route refuses with it',
+  id_changes_unread: 'row B-f2a0 (lane bl-fleet): the list of the conversations\' changed ids held — a change is followed from memory and joins the list at its read; no route answers it, no page draws it (the family\'s notice names it by its plain name)',
 };
 
 // A LIST HOLD WORDED BY ITS OWN DOOR (r3284: its own class, not «not a hold»): a 503 that IS a held list, whose own door words it — the
@@ -244,6 +245,7 @@ const LEFT_ALONE = [
   ['own', 'row B-079b (lane card-door-in-chat): a pod update press refused while its flag file is held — the refusal is the pod update model\'s own (src/pod-update-model.js REFUSALS, the page words it by code); no list hold', ['store-unread']],
   ['own', 'row B-079b U2 (lane card-door-in-chat): the pod update flag\'s hold (src/server/pod-update-engine.js on the family\'s hold) — its own words; the presses refuse with the model\'s store-unread and the read says none; no list hold', ['pod_update_unread']],
   ['not', 'r4719 (B-f276, said-once-memos): four said-once records held that no route refuses with — a notice said once a hold, a pass that waits, a status that names the hold', ['hook_notice_unread', 'tls_state_unread', 'pending_reminders_unread', 'cli_registration_unread']],
+  ['not', 'row B-f2a0 (lane bl-fleet): the list of the conversations\' changed ids held — a change is followed from memory and joins it at its read; no route answers it', ['id_changes_unread']],
   ['own', 'B-574d «first read» (lane bl-accounts, 主开发 r15321): the browser record a start could not read — the hub reads it again at its next start, not every few minutes; its pages word it by the code in their own sentence (src/lib/browser-session-words.js recordText, zh / ja), never the generic one', ['browser_record_unread']],
   // r3857 (the moved MG1 chain, lane lg-group-parents): the migration ledger's codes, classed by who reads them
   ['own', 'r3857 (MG1): the migration ledger unread — a result row\'s code; the ledger\'s own For-you item words it in three languages (src/migration-runner.js LEDGER_WORDS), and the vault\'s restore answers its own migration_failed', ['ledger-unread']],

@@ -471,7 +471,7 @@ console.log('⑦ ONE CLOCK (lane decision-inbox-clock) — the store reads only 
   /** every wall-clock read in UserTodoManager's body but the constructor's default (`now = () => Date.now()`) */
   const bareClock = (src) => {
     const a = src.indexOf('class UserTodoManager {'), b = src.indexOf('\n}\n', a);
-    return src.slice(a, b).split('\n').filter((l) => /\bDate\.now\b|new Date\(\)/.test(l) && !l.includes(', now = () => Date.now() }) {'));
+    return src.slice(a, b).split('\n').filter((l) => /\bDate\.now\b|new Date\(\)/.test(l) && !l.includes(', now = () => Date.now(), idChanges = null }) {'));
   };
   const lines = bareClock(sSrc);
   ok(gateOf(sSrc.includes('class UserTodoManager {')) && lines.length === 0, 'CENSUS: no Date.now / new Date() in UserTodoManager but the constructor default', lines);

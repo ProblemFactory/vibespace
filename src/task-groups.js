@@ -111,6 +111,7 @@ const { readExactSync, readWholeSync } = require('./read-exact.js');   // r7700:
 const TC = require('./task-context.js'); // PURE: the Context table's rows, resolution, derivations, budget plan (lane task-group-context)
 const { pickColorSeq } = require('./task-color-seq');
 const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, startAnswer, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterSince, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
+const { keysOf } = require('./id-changes.js'); // PURE (row B-f2a0): the two names of a conversation whose id changed
 const { markOut, markReading, splitGroups, holdsMark } = require('./grant-model.js'); // PURE (row B-96a4): an archived group's id in a grant's list
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a progress note / detail a reader sees never carries a credential in the clear
 // lane cli-call-timeouts: one TASK.md mirror write's bound (each op through SafeFs / fs.promises) and the retry after a miss
@@ -439,7 +440,7 @@ function sanitizeStrArray(arr, cap = 200) {
 const noneFitWords = (n, gid = '') => `none fit inline — ${n} line${n === 1 ? '' : 's'}; \`vibespace-task ${gid}show\` prints the newest`;
 
 class TaskGroupManager {
-  constructor({ dataDir, onChange, readUserState, getSetting, isPathShadowed, mirrorFs, mirrorBoundMs, sigBoundMs, isLiveKey, liveNames = null, borrowedNameOf = null, startsOwed = null, startOf = null, startAsk = null, isNobody = null, grants = null, homeDir, unreadNotice = null, unreadRetry = null, hostRealOf = null, writer = null }) {
+  constructor({ dataDir, onChange, readUserState, getSetting, isPathShadowed, mirrorFs, mirrorBoundMs, sigBoundMs, isLiveKey, liveNames = null, borrowedNameOf = null, startsOwed = null, startOf = null, startAsk = null, isNobody = null, grants = null, homeDir, unreadNotice = null, unreadRetry = null, hostRealOf = null, writer = null, idChanges = null }) {
     // B-16d7: (hostId, cwd) → the real path THAT machine resolved for a cwd it listed (src/hosts.js realCwdOf), or null
     this._hostRealOf = typeof hostRealOf === 'function' ? hostRealOf : () => null;
     this._writerDep = writer;   // lane lg-store-writes U5: the store writer (a suite's stand-in), else the process's
@@ -504,6 +505,7 @@ class TaskGroupManager {
     this._unread = null; this._unreadSaid = null; this._unreadTries = 0; this._unreadT = null; this._unreadP = null;
     this._unreadNotice = unreadNotice && typeof unreadNotice.say === 'function' ? unreadNotice : null;
     this._unreadRetryCfg = unreadRetry && typeof unreadRetry === 'object' ? unreadRetry : {};
+    this._ids = idChanges ? idChanges.keeper('the Task Groups', () => { if (!this._unread) { this.followIds(); this._notify(); } }) : null;   // row B-f2a0
     this._mark = SRH.landingMark();   // THE FIRST LANDING's MARK, its one owner (r5778 MUST 2 / should 3): its own facts, never the hold's code
     this._afterLoad(this._load());
     if (!this._unread) this._closeStaleNotice(0); // S1: a held boot's notice does not outlive a start that reads
@@ -584,6 +586,7 @@ class TaskGroupManager {
         }
       }
     }
+    const went = !!this._ids && this._followIds().save;   // row B-f2a0: here the file has become the memory; no writer, no lift hook and no listener has run yet
     if (existed === false && typeof readUserState === 'function') { // a store that could not be read is NOT absent: never migrated over
       // One-time legacy Groups migration (file existence is the guard: once the
       // store exists, legacy sessionGroups in user-state stay dormant).
@@ -595,7 +598,7 @@ class TaskGroupManager {
       else this._save({ boot: true });
     } else if (migrated) {
       this._save({ boot: true });
-    }
+    } else if (went && existed) this._save();   // (a lift is no boot: nothing waits on the loop for it; no file, no write: that is the one-time step's guard)
     // Regenerate every context folder's TASK.md at boot (state may have
     // changed while a previous server was down; the program is the ONLY
     // writer of .vibespace/, so regenerating is always safe).
@@ -711,7 +714,7 @@ class TaskGroupManager {
       if (this._unreadT) { clearTimeout(this._unreadT); this._unreadT = null; }
       console.log(`[tasks] ${was.file} read again after ${tries} tr${tries === 1 ? 'y' : 'ies'}: ${Object.keys(this._state.tasks || {}).length} Task Group(s) — the hold is lifted`);
       if (said && this._unreadNotice && typeof this._unreadNotice.lift === 'function') { try { this._unreadNotice.lift(said.handle); } catch { } }
-      for (const fn of [...(this._liftHooks || [])]) if (fn.first) { try { fn(); } catch { /* a listener's own */ } }   // row B-34bd: the id changes of the hold are in the record before any listener judges by it (an open exit was closed for good by a name its conversation no longer had)
+      for (const when of [true, 'end']) for (const fn of [...(this._liftHooks || [])]) if (fn.first === when) { try { fn(); } catch { /* a listener's own */ } }   // (`end`: behind the other first ones) row B-34bd: the id changes of the hold are in the record before any listener judges by it (an open exit was closed for good by a name its conversation no longer had)
       this._notify(); // the late load: every listener told (the re-judge of reach, the board, the roster)
       for (const fn of [...(this._liftHooks || [])]) { try { fn(); } catch { /* a listener's own */ } }   // B-f276 unit B: the family's one notice hears the lift
       return true;
@@ -3754,11 +3757,11 @@ class TaskGroupManager {
   startSilent(id, name) { const t = this._state.tasks[id], by = t ? leftIndex(t.left).get(String(name || '')) : null; return !t || !!t.archived || (!!by && by !== 'update'); }
   /** row B-16eb: the entry somebody made for a window before it had an id (`webui:<id>`) leaves the lists: that window shows a conversation that was there before it, and by the entry it would come in.
    *  No mark: nobody took it out → the group ids it stood in (the window's record keeps them: conversation-ops settleTakenOut) */
-  dropEarly(name) {
+  dropEarly(name, { tell = true } = {}) {
     const k = String(name || ''), ids = [];
     if (this._unread || !k.startsWith('webui:')) return ids;
     for (const t of Object.values(this._state.tasks)) if (t && Array.isArray(t.sessions) && t.sessions.includes(k)) { t.sessions = t.sessions.filter((x) => x !== k); t.updatedAt = Date.now(); ids.push(t.id); }
-    if (ids.length) { this._save(); this._notify(ids); }
+    if (ids.length) { this._save(); if (tell) this._notify(ids); }   // (`tell` false: the caller tells, once what goes with it has moved)
     return ids;
   }
   /** is `name` (a conversation's, or its live session's) out of the start in group `id` — by any mark, the ones a page is not told of too */
@@ -3776,8 +3779,9 @@ class TaskGroupManager {
    *  `members` false (row B-16eb): the lists' entries stay, all else moves.
    *  `waiting` (row B-3a0a) = the forks of this conversation that wait for their first message, [{ name: `webui:<id>`, owes: [group id] }]: such a one stands in a
    *  list by the name it shows, its source's. Where its start owes it that group it stays in it, by its own name, until it has an id: whoever leaves the group out goes on leaving it out
-   *  → { memberships, backlog, log, left, ids: [group id], tell() } (counts) */
-  rekeyConversation(fromKey, toKey, { at = Date.now(), members = true, waiting = [] } = {}) {
+   *  `save` false (row B-f2a0): the caller writes, once for all it moves
+   *  → { memberships, backlog, log, left, ids: [group id], some: something is another now, tell() } (counts) */
+  rekeyConversation(fromKey, toKey, { at = Date.now(), members = true, waiting = [], save = true } = {}) {
     this._refuseUnread('moving a conversation to its new id');
     const out = { memberships: 0, backlog: 0, log: 0, left: 0, ids: [], tell: () => { } };
     const f = String(fromKey || ''), to = String(toKey || '');
@@ -3807,10 +3811,15 @@ class TaskGroupManager {
       for (const p of Array.isArray(t.progress) ? t.progress : []) if (p && p.session === f) { p.session = to; out.log++; touched = true; }
       if (touched) { t.updatedAt = Date.now(); out.ids.push(t.id); }
     }
-    if (out.ids.length || kept) this._save();
-    if (out.ids.length || kept) { const ids = out.ids.slice(); out.tell = () => this._notify(ids); }   // row B-8e40: a conversation in no group is told of too (no id named): the list of the changed ids says another thing now
+    out.some = out.ids.length > 0 || kept; if (out.some && save) this._save();
+    if (out.some) { const ids = out.ids.slice(); out.tell = () => this._notify(ids); }   // row B-8e40: a conversation in no group is told of too (no id named): the list of the changed ids says another thing now
     return out;
   }
+
+  /** row B-f2a0 (主开发 r17366): THE LISTS FOLLOW EVERY CHANGE OF A CONVERSATION'S ID that they have not followed yet (src/server/id-changes-store.js); the number of the last one stands beside the
+   *  groups in the same file (`followed`), in the write that holds the move. A step answers rekeyConversation's own answer (its program is not known: null) */
+  followIds() { this._refuseUnread('moving a conversation to its new id'); if (this._followIds().save) this._save(); }
+  _followIds() { return this._ids.follow(this._state, (c) => { const keys = keysOf(c); return keys && this.rekeyConversation(...keys, { at: c.at, waiting: c.forks, save: false }); }); }
 
   /** An ARCHIVED conversation leaves every group (lane task-group-fanout; measured: 752 member keys in the lanes group,
    *  never pruned). The user-state write hook hands the archive list in; only the keys NEW since the last list are

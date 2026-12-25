@@ -170,6 +170,7 @@ const HOOK_ROWS = {
   'src/server/connections-store.js · connections.write': 'acts on EEXIST only (the hold appeared) — a drop runs nothing',
   'src/server/host-tokens.js · host-token.write': 'a journal line while the renewed token is owed («its link stays refused, the writer tries again») — the link waits for the landing as it already did',
   'src/server/hub-memory.js · hub-run.write': 'acts on TRUE only (the reading it landed — record 4240); a false, a drop or a failure, takes nothing as landed and the writer writes the owed mark again — nothing said',
+  'src/server/id-changes-store.js · id-changes.write': 'acts on EEXIST only (the hold appeared) — a drop runs nothing; the writer writes the list again from memory',
   'src/server/pod-update-engine.js · STORE_NAME': 'acts on EEXIST only (the hold appeared) — a drop runs nothing',
   'src/server/session-stdout.js · session-meta.write': 'metaWritten lets go of what flew; the pending meta and its owed patch stay (owed again) — nothing said',
 };

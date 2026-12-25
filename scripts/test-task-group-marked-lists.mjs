@@ -136,6 +136,7 @@ const USES = {
   },
   'src/server/groups-engine.js': {
     'gr.groups.find': [1, 'other', 'the message groups'],
+    'gr.groups.filter': [1, 'other', 'the message groups a conversation goes on in under another id'],
     'of groups': [1, 'other', 'the message groups'],
   },
   'src/server/mounts-plugins-wiring.js': {
