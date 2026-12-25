@@ -13,7 +13,7 @@ const { normalizeCodexSource, noteCodexTakenBack } = require('../../adapters/cod
 const { refusalBy, refusalLine } = require('../../model-refusal.js'); // B-e243: the vendor refused the conversation's model — its journal line
 const { codexRefusalOf } = require('../../harnesses/model-refusals.js'); // B-e243: Codex's OWN measured reader (the one its descriptor declares)
 const { codexErrorEnum } = require('../../harnesses/codex-quota.js'); // lane auto-resume-bulk: THE reader of codexErrorInfo's two shapes (never a second one)
-const { acked, linkStateOf } = require('../../server/input-road.js'); // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
+const { acked, linkStateOf, withAge } = require('../../server/input-road.js'); // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
 const { notSaved } = require('../../server/press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 
 const protocol = 'codex-events';
@@ -58,10 +58,10 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           // rides as an event_msg record from the wrapper; mirror the
           // claude branch's broadcast so the status-bar chip works
           if (msg.type === 'event_msg' && payload.type === '_remote_state') {
-            const rs = { state: linkStateOf(payload.state, payload.lastError), attempts: payload.attempts || 0, at: Date.now(), lastError: payload.lastError || null,
+            const rs = { state: linkStateOf(payload.state, payload.lastError), attempts: payload.attempts || 0, at: Date.now(), lastError: payload.lastError || null, ...(payload.holds ? { holds: true } : {}),
               ...(payload.state === 'may-run' ? { pid: Number.isSafeInteger(payload.pid) && payload.pid > 0 ? payload.pid : null, why: payload.why === 'unread' ? 'unread' : 'no-birth' } : {}) };   // B-0bd4 U2 (r7574 (b))
             session._remoteState = payload.state === 'connected' ? null : rs;
-            broadcastToSession(session, id, { type: 'remote-state', sessionId: id, ...rs });
+            broadcastToSession(session, id, { type: 'remote-state', sessionId: id, ...withAge(rs) });
             continue;
           }
           // 主开发 r13238 (5): A FACT THE RESTORE TOOK UNREAD (the meta's word, its stream not read: `unread`) goes at the first record a

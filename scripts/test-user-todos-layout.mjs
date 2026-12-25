@@ -156,13 +156,15 @@ console.log('⑦ THE REPLY BUTTON — PURE replyButtonState = the ONE replyVerdi
     [item(), null, { show: true, enabled: false, why: IR.REPLY_WHY.no_live_session, code: 'no_live_session' }, 'not running ⇒ disabled with the "Agent not running" sentence'],
     [item(), live({ mode: 'terminal' }), { show: true, enabled: false, why: IR.REPLY_WHY.not_chat, code: 'not_chat' }, 'a terminal session ⇒ disabled not_chat (the dot still says it runs)'],
     [item(), live({ remoteState: 'reconnecting' }), { show: true, enabled: false, why: IR.REPLY_WHY.host_unreachable, code: 'host_unreachable' }, 'host unreachable ⇒ disabled'],
+    [item(), live({ remoteState: 'agent-held', linkHolds: true }), { show: true, enabled: true, why: '', code: null }, 'held back by its machine\'s list, its wrapper keeps the line meanwhile ⇒ enabled (row B-0577)'],
+    [item(), live({ remoteState: 'agent-held' }), { show: true, enabled: false, why: IR.REPLY_WHY.host_unreachable, code: 'host_unreachable' }, '…and under a wrapper that says nothing of it ⇒ disabled'],
     [item({ sessionKey: 'accounts' }), live(), { show: false, enabled: false, why: IR.REPLY_WHY.no_session, code: 'no_session' }, 'an accounts item ⇒ NO button (Manage Agents answers it)'],
     [item({ sessionKey: 'jobs' }), null, { show: false, enabled: false, why: IR.REPLY_WHY.no_session, code: 'no_session' }, 'the jobs bucket ⇒ no button'],
     [item({ jobId: 'job-1' }), live(), { show: false, enabled: false, why: IR.REPLY_WHY.job_item, code: 'job_item' }, 'a job-borne item ⇒ no button (the job panel answers it)'],
   ];
   for (const [it_, fact, want, m] of rowsR) eq(L.replyButtonState ? L.replyButtonState(it_, fact) : null, want, m);
   // the client and the server agree by construction: every disabled sentence IS the verdict's
-  const verdictOf = (it_, fact) => IR.replyVerdict({ item: it_, session: fact ? { live: fact.live !== false, mode: fact.mode, remoteState: fact.remoteState || null } : null });
+  const verdictOf = (it_, fact) => IR.replyVerdict({ item: it_, session: fact ? { live: fact.live !== false, mode: fact.mode, remoteState: fact.remoteState || null, linkHolds: fact.linkHolds === true } : null });
   ok(verdictOfGuard(rowsR.every(([it_, fact]) => { const v = verdictOf(it_, fact); const b = L.replyButtonState ? L.replyButtonState(it_, fact) : {}; return v.ok === b.enabled && (v.ok || v.code === b.code); })), 'every row agrees with the server\'s replyVerdict fed the same projection');
 
   console.log('   wiring pins');

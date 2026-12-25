@@ -107,21 +107,26 @@ check('RED: a chat wrapper without its may-run end reconnects (the transport run
 check('RED: a codex wrapper that does not read the sentinel reconnects too', xwR.runs >= 2, JSON.stringify({ code: xwR.code, runs: xwR.runs, state: xwR.meta.remote?.state }));
 
 // ── CODEX'S WRAPPER SAYS WHY TOO: the reason goes with the word, in its meta and on its stream (a machine whose Hub automation list holds its agent back is known by it: src/server/input-road.js)
-const reasonOf = async (file, tag) => {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lastword-')), w = spawn(process.execPath, [file, path.join(d, 'w.buf'), path.join(d, 'w.json'), 'sh', '-c', 'echo "ssh: connect to host 203.0.113.9 port 22: Connection timed out" >&2; sleep 1; exit 255'],
+const GONE = 'echo "ssh: connect to host 203.0.113.9 port 22: Connection timed out" >&2; sleep 1; exit 255', STOOD = 'printf \'%s\\n\' \'{"type":"stand-in"}\'; sleep 1; echo "a line of the program there" >&2; sleep 1; exit 255';   // one that never stands; one that stood, and what came by its stderr then is the program's
+const reasonOf = async (file, tag, transport = GONE) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lastword-')), w = spawn(process.execPath, [file, path.join(d, 'w.buf'), path.join(d, 'w.json'), 'sh', '-c', transport],
     { env: { ...process.env, VIBESPACE_REMOTE_SID: 'sess-lastword-' + tag }, stdio: ['pipe', 'pipe', 'pipe'] });
   const gone = new Promise((r) => w.on('exit', r)); w.stderr.on('data', () => { });
   const word = await new Promise((r) => {
     let rest = ''; const t = setTimeout(() => r(null), 10000);
-    w.stdout.on('data', (x) => { const lines = (rest + x).split('\n'); rest = lines.pop(); for (const l of lines) { let j = null; try { j = JSON.parse(l); } catch { } if (j && j.payload && j.payload.type === '_remote_state' && j.payload.state === 'reconnecting') { clearTimeout(t); r(j.payload); } } });
+    w.stdout.on('data', (x) => { const lines = (rest + x).split('\n'); rest = lines.pop(); for (const l of lines) { let j = null; try { j = JSON.parse(l); } catch { } const p = j && j.type === 'event_msg' ? j.payload : j; if (p && p.type === '_remote_state' && p.state === 'reconnecting') { clearTimeout(t); r(p); } } });
   });
   let meta = {}; for (let i = 0; i < 50 && !(meta.remote && meta.remote.lastError); i++) { try { meta = JSON.parse(fs.readFileSync(path.join(d, 'w.json'), 'utf8')); } catch { } await new Promise((r) => setTimeout(r, 100)); }   // its meta is written a moment after the word
   w.kill('SIGKILL'); await gone; fs.rmSync(d, { recursive: true, force: true });
-  return { line: word && word.lastError, meta: meta.remote && meta.remote.lastError };
+  return { line: word && word.lastError, meta: meta.remote && meta.remote.lastError, holds: [word && word.holds, meta.remote && meta.remote.holds] };
 };
-const [xl, xlR] = await Promise.all([reasonOf('data/bin/codex-chat-wrapper.js', 'xw'),
+const [xl, cl, xs, xsR, xlR] = await Promise.all([reasonOf('data/bin/codex-chat-wrapper.js', 'xw'), reasonOf('data/bin/chat-wrapper.js', 'cw'), reasonOf('data/bin/codex-chat-wrapper.js', 'xw-stood', STOOD),
+  reasonOf(M.write('data/bin/codex-chat-wrapper.js', anchored(xwSrc, 'const last = REMOTE_SID && !linkHeard ?', 'const last = REMOTE_SID ?', 'codex wrapper that takes a line of the program for a reason'), 'any-line'), 'xw-any', STOOD),
   reasonOf(M.write('data/bin/codex-chat-wrapper.js', anchored(xwSrc, 'if (last && !ATTACH_STANDS.test(last)) lastChildError = last.slice(0, 200);', '', 'codex wrapper that does not keep what its transport said'), 'no-last-word'), 'xw-red')]);
 check('codex wrapper: its «reconnecting» carries what the transport said last, on its stream and in its meta', [xl.line, xl.meta].every((x) => /Connection timed out/.test(x || '')), JSON.stringify(xl));
+check('both wrappers say with it that a line given meanwhile is kept till the way stands (the hub lets a reply through by that word)', [xl, cl].every((x) => JSON.stringify(x.holds) === '[1,1]'), JSON.stringify([xl.holds, cl.holds]));
+check('codex wrapper: a line that came while the transport stood is the program\'s own, never the reason of a later drop', [xs.line, xs.meta].every((x) => x === 'transport exited with code 255'), JSON.stringify(xs));
+check('RED: a codex wrapper that keeps every line names it as the reason', xsR.line === 'a line of the program there', JSON.stringify(xsR));
 check('RED: a codex wrapper that does not keep it has the exit code alone', /exited with code 255/.test(xlR.line || '') && !/timed out/.test(xlR.line || ''), JSON.stringify(xlR));
 
 // ── THE LINK'S WORDS: [«connected@transport», «reconnecting attempts», …] until `end` of them stand, or the word `end` does (or the bound); each transport leaves a line in `runs`, so «connected» says which one stood

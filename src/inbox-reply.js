@@ -152,7 +152,7 @@ function composeReply(item, replyText, { now = Date.now() } = {}) {
 /** `parseReply` (the inverse of composeReply) lives in src/inbox-reply-text.js — re-exported below. */
 
 /** Can this item be replied to RIGHT NOW? `session` = a projection
- *  `{live, mode, remoteState}` of the item's session (null/undefined = not in
+ *  `{live, mode, remoteState, linkHolds}` of the item's session (null/undefined = not in
  *  the live list). → `{ok:true}` | `{ok:false, code, why}`. Mid-turn is NOT a
  *  refusal: the frame is written and the session's own send mode queues it. */
 function replyVerdict({ item, session } = {}) {
@@ -167,7 +167,7 @@ function replyVerdict({ item, session } = {}) {
   if (!key || SERVER_KEYS.includes(key) || !key.includes(':')) return no('no_session');
   if (!session || session.live === false) return no('no_live_session');
   if (session.mode !== 'chat') return no('not_chat');
-  if (session.remoteState && session.remoteState !== 'agent-held') return no('host_unreachable');   // row B-0577: held back by that machine's list, its agent is started by this very reply
+  if (session.remoteState && !(session.remoteState === 'agent-held' && session.linkHolds)) return no('host_unreachable');   // row B-0577: held back by that machine's list, its agent is started by this very reply — where its wrapper keeps the line till the way stands (`linkHolds`); one started before that word would lose it
   return { ok: true };
 }
 

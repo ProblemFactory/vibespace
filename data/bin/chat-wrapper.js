@@ -2368,9 +2368,9 @@ function openFeed(silent = false) {
 }
 
 function sayLinkDown(again = LINK_AGAIN_MAX) {
-  meta.remote = { state: 'reconnecting', attempts: reconnectAttempts, at: Date.now(), lastError: lastChildError || null };
+  meta.remote = { state: 'reconnecting', attempts: reconnectAttempts, at: Date.now(), lastError: lastChildError || null, holds: 1 };   // holds: a line given meanwhile is kept till the way stands (holdFeed, neverStood): src/server/input-road.js linkHolds
   scheduleMeta();
-  try { process.stdout.write(JSON.stringify({ type: '_remote_state', state: 'reconnecting', attempts: reconnectAttempts, lastError: lastChildError || null }) + '\n'); } catch {}
+  try { process.stdout.write(JSON.stringify({ type: '_remote_state', state: 'reconnecting', attempts: reconnectAttempts, lastError: lastChildError || null, holds: 1 }) + '\n'); } catch {}
   clearTimeout(linkAgain);
   if (again > 0) linkAgain = setTimeout(() => { if (attachSaid && meta.remote?.state === 'reconnecting' && !shuttingDown) sayLinkDown(again - 1); }, LINK_AGAIN_MS);
 }
@@ -2471,7 +2471,7 @@ function startChild() {
     // Remote + the session did NOT end on the host + we weren't told to die:
     // this was a transport (ssh) death — reconnect, never finalize.
     if (OFFSET_MODE && remoteExited === null && !shuttingDown) {
-      meta.remote = { state: 'reconnecting', attempts: reconnectAttempts + 1, at: Date.now(), lastError: lastChildError || null };
+      meta.remote = { state: 'reconnecting', attempts: reconnectAttempts + 1, at: Date.now(), lastError: lastChildError || null, holds: 1 };
       meta.streaming = meta.streaming || false; // keep whatever the stream last said
       scheduleMeta();
       if (me === child) lostThere(feed);   // B-4f35

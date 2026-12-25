@@ -91,6 +91,10 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
     return dm;
   }
 
+  /** row B-0577: a person's press that comes to this machine by a way that is up already (a kept forward, a browser on record), whose connections carry no name: its link is opened first, in
+   *  that person's name, by the one rule (src/hosts.js openFor: only where that machine is not linked and its list would hold the hub) */
+  async function openFor(hostId, by) { if (by && !isLocal(hostId) && hosts && typeof hosts.openFor === 'function') await hosts.openFor(hostId, by); }
+
   /** row B-456e U2: whose a profile is, as a machine says it → the four fields this hub reads, each bounded here again (another computer's
    *  answer; the name is a person's word, drawn as text): anything else is dropped. PURE. */
   const ownerSaid = (o) => (o && typeof o === 'object' ? { state: ['mine', 'another', 'none'].includes(o.state) ? o.state : 'unreadable', id: String(o.id || '').slice(0, 32), at: Number.isFinite(o.at) ? o.at : null, name: S.ownerNameOf(o.name), ...(o.made === true ? { made: true } : {}), ...(o.claimed ? { claimed: String(o.claimed).slice(0, 12) } : {}) } : null);
@@ -133,11 +137,12 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
     if (!Number.isInteger(rp) || rp < 1 || rp > 65535) throw named('bad-request', `bad CDP port ${JSON.stringify(remotePort)}`);
     if (isLocal(hostId)) return { localPort: rp, url: B.forwardedCdpUrl(remoteUrl || rp, rp), close: () => false, local: true };
     const key = `${hostId}:${rp}`;
+    if (by && forwards.has(key)) await openFor(hostId, by);   // its listener stands, the way behind it may not
     const have = forwards.get(key);
     if (have) { have.refs++; if (typeof onBreak === 'function') have.onBreak = onBreak; if (typeof onEnded === 'function') have.ended.add(onEnded); return { localPort: have.localPort, url: B.forwardedCdpUrl(remoteUrl || rp, have.localPort), close: () => closeForward(key) }; }
     // two records starting at once on the same key share ONE listen (the
     // second joins the first's promise instead of minting a second server)
-    if (opening.has(key)) { await opening.get(key); return forwardCdp(hostId, rp, { remoteUrl, onBreak, onEnded, by }); }
+    if (opening.has(key)) { await opening.get(key); return forwardCdp(hostId, rp, { remoteUrl, onBreak, onEnded, by }); }   // …of the hub's own that the list refused: nothing stands then, and this one opens it in its own name
     const p = (async () => {
       await deviceOf(hostId, by); // fail loud NOW so the caller can say "device offline"
       const sockets = new Set(), ended = new Set(typeof onEnded === 'function' ? [onEnded] : []);
@@ -194,7 +199,7 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
 
   /** the B-f276 remainder's cure: the paired machines cannot be read right now → the hold's words (a held list is never «not paired») */
   const held = () => (hosts && typeof hosts.unreadWords === 'function' && hosts.unreadWords()) || null;
-  const layer = { call, forwardCdp, closeForward, forwards: listForwards, hostKnown, held, isLocal, shutdown, _local: localOf };
+  const layer = { call, openFor, forwardCdp, closeForward, forwards: listForwards, hostKnown, held, isLocal, shutdown, _local: localOf };
   if (install) installed = layer;
   return layer;
 }

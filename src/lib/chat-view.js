@@ -1593,7 +1593,7 @@ class ChatView {
         if (msg.statusMsg) this._renderers.appendSystem(msg.statusMsg);
       } else if (msg.type === 'remote-state' && msg.sessionId === sessionId) {
         // remote transport: ssh pipe reconnecting to the host-side keeper
-        this._statusBar?.setRemoteState(msg);
+        this._hearLink(msg);
       } else if (msg.type === 'killed' && msg.sessionId === sessionId) {
         if (msg.ok === false) this._resumeCancelGiveBack();   // r12958 (6): a kill that answers a failure gives the Cancel back
       } else if (msg.type === 'resume-loading' && msg.sessionId === sessionId) {
@@ -1697,7 +1697,7 @@ class ChatView {
         this._paintOutboxChip(); // lane outbox-session-chip: the session's ids are known now — the chip re-asks the held Outbox rows
         if (msg.normEpoch) this._normEpoch = msg.normEpoch;
         this._historyAt = msg.historyAt === true; if (this._historyAt) this._atRoadEnded = false;   // 主开发 r10462 (2): the road-ended mark follows the hub's word   // E7 step one (主开发 r9141 (4)): the hub says the road on EVERY attach — the setting off, a harness without ids, a paired machine's: false
-        if (msg.remoteState) this._statusBar?.setRemoteState(msg.remoteState);
+        if ('remoteState' in msg) this._hearLink(msg.remoteState);
         this._noteAttachLoad(msg);   // 主开发 r13564 / r13606: F2 through a reconnect — read BEFORE the line is cleared
         this._resumeLoadingSay(msg.resumeLoad ? { ...msg.resumeLoad, state: 'loading' } : { state: 'none' });   // r12881: a page opened while a resume loads draws the same line
         this._noteShownWord(msg);   // C2: does this hub read view-shown (and the page's state now)
@@ -2486,6 +2486,10 @@ class ChatView {
     return String(msg?.webuiMsgId || msg?.msgId || '');
   }
 
+  /** row B-0577: THE STATE OF THE WAY TO ITS MACHINE — a frame of the hub's, an attach's answer, or that answer applied later. The newer word stands (`at`, this page's clock): one
+   *  that was held back never puts an old state over a «connected» heard meanwhile */
+  _hearLink(rs, at = performance.now()) { if (this._linkAt > at) return; this._linkAt = at; this._statusBar?.setRemoteState?.(rs || null); }
+
   // Live per-session state (output style, auto-resume) from a server payload.
   // Update ONLY when the payload CARRIES the key: this also runs on partial-
   // meta refresh paths (subagent viewer, dead-session view), and resetting the
@@ -2560,7 +2564,7 @@ class ChatView {
     // Carries-the-key guards, and `null` is a real value here: "this session
     // has never reported one" — the chip stays off rather than claiming idle.
     if ('turnState' in meta) this._statusBar?.setTurnState?.(meta.turnState || null);
-    if ('remoteState' in meta) this._statusBar?.setRemoteState?.(meta.remoteState || null);   // row B-0577: the way to its machine as it stands: a window opened while it is down says so at once, not at the next word of it
+    if ('remoteState' in meta) this._hearLink(meta.remoteState, rxAt);   // row B-0577: the way to its machine as it stands: a window opened while it is down says so at once, not at the next word of it
     if ('turnState' in meta) this._noteTurnState(meta.turnState || null);
     if ('inProgressTools' in meta) this._onToolsInProgress(meta.inProgressTools || []);
     if ('backgroundTasks' in meta && Array.isArray(meta.backgroundTasks)) this._statusBar?.setBackgroundTasks?.(meta.backgroundTasks); // the harness's level set (design-unknown-records); absent/null = never published, the card-derived set stands

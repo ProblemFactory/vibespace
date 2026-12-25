@@ -1704,6 +1704,20 @@ console.log('— ⑫ the doors, pressed: the context door and «⚙ 对话设置
       `⑬ each tool that did not start is said by what it is (${JSON.stringify(hw)})`);
     for (const x of [own, sub, vo, live]) { x.bar.dispose(); x.host.remove(); }
   } catch (e) { ok(false, '⑬ the small ones ran to their end', String(e && e.stack || e).slice(0, 500)); }
+  // ⑭ THE WAY TO ANOTHER MACHINE (row B-0577): its chip stands as long as the hub's word is young (`left`, src/server/input-road.js withAge) and goes by itself; the same word said again gives it its
+  // whole time anew; «connected» takes it off at once; a word that does not grow old stays
+  try {
+    const J = JSON.stringify, wait = (ms) => new Promise((r) => setTimeout(r, ms)), way = async (K) => {
+      const bar = new K({ send() {} }, 'sid-way', { backend: 'claude', getToolMsg: () => null, openSubagentViewer() {}, openInTempEditor() {} }), on = () => bar.element.children.some((el) => el.getAttribute('data-chip') === 'remote'), out = {}; bar.applyStatus({ ...firstStatus });
+      for (const state of ['reconnecting', 'agent-held']) { bar.setRemoteState({ state, attempts: 2, left: 60 }); const was = on(); await wait(200); out[state] = [was, on()]; }
+      bar.setRemoteState({ state: 'reconnecting', attempts: 2, left: 150 }); await wait(20); bar.setRemoteState({ state: 'reconnecting', attempts: 2, left: 60000 }); await wait(400); out.again = on();
+      bar.setRemoteState({ state: 'connected' }); out.connected = on(); bar.setRemoteState({ state: 'unprotected' }); await wait(20); out.stays = on(); bar.setRemoteState(null); bar.dispose(); return out;
+    };
+    const got = await way(ChatStatusBar), want = { reconnecting: [true, false], 'agent-held': [true, false], again: true, connected: false, stays: true };
+    ok(J(got) === J(want), '⑭ «host reconnecting» and «not reached» go by themselves when the word is old; said again they stand on; «connected» takes them off at once', J(got));
+    const ageless = await way(await barCopy('no-age', editAnchor(barText, '    if (rs && Number.isFinite(rs.left) && !this._disposed) this._remoteOld = setTimeout(() => this.setRemoteState(null), rs.left);\n', '', 'src/lib/chat-status-bar.js')));
+    ok(J(ageless) === J({ ...want, reconnecting: [true, true], 'agent-held': [true, true] }), '⑭ RED: a copy that reads no age shows an idle conversation as reconnecting for good', J(ageless));
+  } catch (e) { ok(false, '⑭ the way\'s leg ran to its end', String(e && e.stack || e).slice(0, 500)); }
   globalThis.document = doc0; if (gcs0) globalThis.getComputedStyle = gcs0; else delete globalThis.getComputedStyle; if (win0) globalThis.window = win0; else delete globalThis.window;
 }
 

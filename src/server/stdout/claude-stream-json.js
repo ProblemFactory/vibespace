@@ -206,7 +206,7 @@ const { nextStampIn } = require('../../record-lateness.js'); // PURE: the late-r
 const { parseSetModelEcho } = require('../../model-echo.js'); // the ONE /model echo parser (shared with the status bar + card label)
 const { lockFrame } = require('../../server/stream-wall.js'); // (spelled from src/) lane fable-52-cli-321 F1: the lock's frame, told to every client when the parse moves its target
 const browserHelpers = require('../../server/browser-helpers.js'); // (spelled from src/ like every require here — suites rebase '../../') MULTIVIEW §4 (B-89d0): a helper's browser is named by WITNESS — the Task that opened it + its `vibespace-browser new-child`
-const { acked, linkStateOf } = require('../../server/input-road.js'); // (spelled from src/) the wrapper's word that it read a line (主开发 r15374: a press counts from it)
+const { acked, linkStateOf, withAge } = require('../../server/input-road.js'); // (spelled from src/) the wrapper's word that it read a line (主开发 r15374: a press counts from it)
 const { notSaved } = require('../../server/press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 /** Is a press of THIS mode on its way? The program's bare word of it may be that press's own echo, never the word of a plan the person allowed (主开发 r15807, r15824). */
 const pressedNow = (session, mode) => [...(session._pendingModeReqs?.values() || [])].some((p) => p.mode === mode);
@@ -889,10 +889,10 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // (the REMOTE session is fine). Surfaced as a status-bar chip; the
           // attach payload carries the current value for refreshes.
           if (msg.type === '_remote_state') {
-            const rs = { state: linkStateOf(msg.state, msg.lastError), attempts: msg.attempts || 0, at: Date.now(), lastError: msg.lastError || null,
+            const rs = { state: linkStateOf(msg.state, msg.lastError), attempts: msg.attempts || 0, at: Date.now(), lastError: msg.lastError || null, ...(msg.holds ? { holds: true } : {}),
               ...(msg.state === 'may-run' ? { pid: Number.isSafeInteger(msg.pid) && msg.pid > 0 ? msg.pid : null, why: msg.why === 'unread' ? 'unread' : 'no-birth' } : {}) };   // B-0bd4 U2: the keeper's may-run mark (r7574 (b))
             session._remoteState = msg.state === 'connected' ? null : rs;
-            broadcastToSession(session, id, { type: 'remote-state', sessionId: id, ...rs });
+            broadcastToSession(session, id, { type: 'remote-state', sessionId: id, ...withAge(rs) });
             broadcastActiveSessions(); // card chip follows the transport state (2.219.1)
             continue;
           }

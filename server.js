@@ -1134,6 +1134,7 @@ hosts.onUsageEvents = (hostId, text) => {
   const gradTried = new Map();
   hosts.movesByItself = () => serverSetting('agentd.autoGraduate') !== false && !!instanceUrl.operatorUrl();   // row B-0577: does the hub want that move at all? (what a machine's row says of it: hub-act-ask.js heldThere)
   hosts.onSshConnected = (hostId) => {
+    try { portForwards.wayStands(hostId); } catch { }   // row B-0577: its kept ports are not told as held any more
     try {
       if (!hostId || serverSetting('agentd.autoGraduate') === false) return;
       const h = hosts.get(hostId);
@@ -1464,6 +1465,7 @@ function activeSessionsPayload() {
       // wrapper is alive but whose HOST is unreachable used to show a plain
       // LIVE card — user read it as "conversable" while every input queued
       remoteState: s._vaultWait ? 'vault-locked' : require('./src/server/input-road.js').linkDownWord(s),   // r2: waiting for the vault (a state); the link's word at its age: an old «reconnecting» is a link that stands
+      linkHolds: require('./src/server/input-road.js').linkHolds(s) || undefined,   // row B-0577: …and its wrapper keeps a line it is given meanwhile (a reply from For you)
       createdAt: s.createdAt, ending: s._endState || null, // B-318f (主开发 r8995, B-318f's full round (b)): what an end holding the row says ('ending' | 'not-proven-gone') — the card's one end sub-line
       backend: s.backend || 'claude',
       backendSessionId: s.backendSessionId || s.claudeSessionId || null,

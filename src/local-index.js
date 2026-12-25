@@ -175,16 +175,16 @@ const HUB_KEYS = Object.freeze(['pid', 'starttime', 'bootId', 'root', 'throwaway
 // 'unknown' — src/server-root.js): such a hub writes under its own root and installs nothing
 
 /** Why a CHAT session would not take a line now, in the hub's own words for it (the card's remoteState) — or null. */
-function inputHeldOf(s = {}) {
+function inputHeldOf(s = {}, word = s._remoteState && s._remoteState.state) {   // `word`: the link's, at its age (the hub's writer: src/server/input-road.js linkDownWord)
   if (s._vaultWait) return 'vault-locked';
-  const st = s._remoteState && s._remoteState.state;
+  const st = word;
   if (st && st !== 'connected') return 'host-' + String(st).slice(0, 40);
   return null;
 }
 
 /** A live session (the hub's in-memory object) → its index row. `turn` = turn-facts' word (null when unknown);
  *  `conversationId` = the harness's own id field (the hub reads its row); `input` = frameTemplatesOf the session's adapter. */
-function rowOf(id, s = {}, { buffersDir = null, transcript = null, turn = null, attachedAt = null, conversationId = null, input = null } = {}) {
+function rowOf(id, s = {}, { buffersDir = null, transcript = null, turn = null, attachedAt = null, conversationId = null, input = null, linkWord = undefined } = {}) {
   const ci = s._childIdentity && num(s._childIdentity.pid) ? s._childIdentity : null;
   const child = ci ? { pid: num(ci.pid), starttime: num(ci.starttime), bootId: str(ci.bootId, 64) }
     : num(s._childPid) ? { pid: num(s._childPid), starttime: null, bootId: null } : null;
@@ -195,7 +195,7 @@ function rowOf(id, s = {}, { buffersDir = null, transcript = null, turn = null, 
     transcript: str(transcript), conversationId: str(conversationId || s.backendSessionId, 120),
     input: s.mode === 'chat' && input && input.line && input.stop ? { line: input.line, stop: input.stop } : null, child, createdAt: num(s.createdAt), attachedAt: num(attachedAt),
     clients: s.clients && typeof s.clients.size === 'number' ? s.clients.size : 0,
-    turn: turn === 'running' || turn === 'waiting' || turn === 'idle' ? turn : null, inputHeld: inputHeldOf(s),
+    turn: turn === 'running' || turn === 'waiting' || turn === 'idle' ? turn : null, inputHeld: inputHeldOf(s, linkWord),
   };
 }
 

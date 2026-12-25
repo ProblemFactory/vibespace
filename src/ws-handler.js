@@ -2801,7 +2801,7 @@ function registerWsHandler(wss, ctx) {
                 // lane door-healthy-chat: the kinds of record the harness added (never drawn in the chat — the bar's quiet chip)
                 recordKinds: (() => { try { return session._normalizer?.addedKinds?.() || []; } catch { return []; } })(),
                 normEpoch: settleSaid ? 0 : (session._normEpoch || 0),   // r8028: rounds spent — no epoch (the next attach takes a whole slab)
-                remoteState: session._vaultWait ? { state: 'vault-locked', at: session._vaultWait } : session._remoteState || (session._bareRemote ? { state: 'unprotected' } : null),   // lane vault-e2e-password-fix-r2: waiting for the vault
+                remoteState: session._vaultWait ? { state: 'vault-locked', at: session._vaultWait } : require('./server/input-road.js').linkTold(session) || (session._bareRemote ? { state: 'unprotected' } : null),   // lane vault-e2e-password-fix-r2: waiting for the vault
                 resumeLoad: session._resumeLoad || null,   // r12881: a Codex resume still loading — a page opened meanwhile draws the same line
                 goal: session._goal || null, goalElapsed: session._goalElapsed || 0, goalStatus: session._goalStatus || null,
                 ...(session.host ? { copyStands: session._copyStood === true, ...(session._copyMark ? { residentMark: String(session._copyMark) } : {}) } : {}),   // B-1309 step A: what a window whose session ends has drawn

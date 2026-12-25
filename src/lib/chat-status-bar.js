@@ -244,6 +244,7 @@ export class ChatStatusBar {
     this._disposed = true;
     if (this._sizeRO) { this._sizeRO.disconnect(); this._sizeRO = null; }
     if (this._wfTimer) { clearTimeout(this._wfTimer); this._wfTimer = null; }
+    clearTimeout(this._remoteOld); this._remoteOld = null;
   }
 
   get element() { return this._element; }
@@ -259,8 +260,11 @@ export class ChatStatusBar {
 
   /** Remote transport state (2.125.0): the ssh pipe to the host-side keeper
       is reconnecting — the REMOTE session itself is fine, nothing is lost.
-      Amber chip while reconnecting; cleared when the link stands again (its attach's own word, or the program's next byte). */
+      Amber chip while reconnecting; cleared when the link stands again (its attach's own word, or the program's next byte), and by itself
+      once the word is old (`left`, the hub's: src/server/input-road.js withAge): an older wrapper takes it back at that next byte alone. */
   setRemoteState(rs) {
+    clearTimeout(this._remoteOld); this._remoteOld = null;
+    if (rs && Number.isFinite(rs.left) && !this._disposed) this._remoteOld = setTimeout(() => this.setRemoteState(null), rs.left);
     const key = rs && rs.state === 'reconnecting' ? `r${rs.attempts || 0}` : (rs && rs.state === 'unprotected' ? 'u' : rs && rs.state === 'agent-held' ? 'h' : '');
     if (key === (this._remoteKey || '')) return;
     this._remoteKey = key;

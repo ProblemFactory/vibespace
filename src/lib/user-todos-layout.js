@@ -407,7 +407,7 @@ export function liveDotState(fact) {
  *  at all (a server producer's key / a job item: the button is not drawn);
  *  `enabled:false` = drawn disabled, `why` its tooltip (an English t() key). */
 export function replyButtonState(item, fact) {
-  const session = fact ? { live: fact.live !== false, mode: fact.mode || 'terminal', remoteState: fact.remoteState || null } : null;
+  const session = fact ? { live: fact.live !== false, mode: fact.mode || 'terminal', remoteState: fact.remoteState || null, linkHolds: fact.linkHolds === true } : null;
   const v = replyVerdict({ item, session });
   if (v.ok) return { show: true, enabled: true, why: '', code: null };
   return { show: !REPLY_HIDDEN_CODES.includes(v.code), enabled: false, why: v.why, code: v.code };

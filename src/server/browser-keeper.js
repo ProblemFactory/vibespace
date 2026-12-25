@@ -7975,6 +7975,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     }
     if (how === 'wait') return starting.get(profileId);
     if (how === 'join') {
+      // row B-0577: a browser on another machine is reached by a way whose connections carry no name, so for a press that way is opened first, in the name of who pressed
+      if (act && cur.hostId) { await acc().openFor?.(cur.hostId, act); if (!B.isLiveBrowser(reg.browsers[profileId])) return start(profileId, { why, browserKey, take, act }); }
       // verify r3 M1 (a): a live record returned to a verb is re-captured first (the daemon may have relaunched its Chrome)
       // r4 MAJOR 1: …and a daemon with NO browser (the user closed it) is healed here — a verb is asking for it
       if (cur.state === 'ready' && isLocalRec(cur) && !starting.has(profileId) && !stopping.has(profileId)) await followRelaunch(cur, 'a start', { force: true });

@@ -5377,7 +5377,7 @@ const LINK_AGAIN_MS = 60000, LINK_AGAIN_MAX = 15;
 let attachSaid = false, linkAgain = null, lastChildError = null;   // the last line a transport that does not stand said on stderr, handed on with the word (data/bin/chat-wrapper.js the same)
 function linkStands(from) {
   if (from !== child || childExit) return false;
-  linkHeard = true; unheard = [];
+  linkHeard = true; unheard = []; lastChildError = null;
   if (meta.remote?.state !== 'connected') {
     meta.remote = { state: 'connected', at: Date.now() };
     scheduleMeta();
@@ -5387,9 +5387,9 @@ function linkStands(from) {
 }
 
 function sayLinkDown(again = LINK_AGAIN_MAX) {
-  meta.remote = { state: 'reconnecting', attempts: reconnectAttempts, at: Date.now(), lastError: lastChildError };
+  meta.remote = { state: 'reconnecting', attempts: reconnectAttempts, at: Date.now(), lastError: lastChildError, holds: 1 };   // holds: what is sent meanwhile waits in outQueue till the way stands (src/server/input-road.js linkHolds)
   scheduleMeta();
-  record('event_msg', { type: '_remote_state', state: 'reconnecting', attempts: reconnectAttempts, lastError: lastChildError });
+  record('event_msg', { type: '_remote_state', state: 'reconnecting', attempts: reconnectAttempts, lastError: lastChildError, holds: 1 });
   clearTimeout(linkAgain);
   if (again > 0) linkAgain = setTimeout(() => { if (attachSaid && meta.remote?.state === 'reconnecting' && !shuttingDown) sayLinkDown(again - 1); }, LINK_AGAIN_MS);
 }
@@ -5472,7 +5472,7 @@ function startChild() {
   child.stderr.on('data', (chunk) => {
     const text = chunk.trim();
     if (REMOTE_SID && ATTACH_STANDS.test(chunk)) { attachSaid = true; lastChildError = null; linkStands(me); if (!ATTACHED_ENDED.test(chunk)) linkOpens(me); }
-    { const last = REMOTE_SID ? text.split('\n').pop() : ''; if (last && !ATTACH_STANDS.test(last)) lastChildError = last.slice(0, 200); }
+    { const last = REMOTE_SID && !linkHeard ? text.split('\n').pop() : ''; if (last && !ATTACH_STANDS.test(last)) lastChildError = last.slice(0, 200); }   // once it stands these are the program's own lines, no reason of a later drop
     if (text) log(`[stderr] ${text}`);
   });
 
@@ -5486,7 +5486,7 @@ function startChild() {
     // remote + no sentinel + not told to die = TRANSPORT death → reconnect
     if (REMOTE_SID && remoteExited === null && !shuttingDown) {
       if (!lastChildError && code) lastChildError = `transport exited with code ${code}`;
-      meta.remote = { state: 'reconnecting', attempts: reconnectAttempts + 1, at: Date.now(), lastError: lastChildError };
+      meta.remote = { state: 'reconnecting', attempts: reconnectAttempts + 1, at: Date.now(), lastError: lastChildError, holds: 1 };
       linkShuts();
       scheduleMeta();
       scheduleReconnect();

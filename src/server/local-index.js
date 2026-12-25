@@ -188,7 +188,7 @@ function rowsNow() {
     let turn = null;
     if (s.mode === 'chat' && typeof cfg.turnOf === 'function') { try { turn = cfg.turnOf(s); } catch { turn = null; } }
     const conversationId = conversationIdOf(s);
-    rows.push(LI.rowOf(id, s, { buffersDir: cfg.buffersDir, transcript: transcriptOf(s, conversationId), turn, attachedAt: attachedAt.get(String(id)) || null, conversationId, input: inputOf(s) }));
+    rows.push(LI.rowOf(id, s, { buffersDir: cfg.buffersDir, transcript: transcriptOf(s, conversationId), turn, attachedAt: attachedAt.get(String(id)) || null, conversationId, input: inputOf(s), linkWord: require('./input-road.js').linkDownWord(s) }));
   }
   for (const k of [...attachedAt.keys()]) if (!live.has(k)) attachedAt.delete(k);
   return rows;

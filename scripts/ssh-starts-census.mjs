@@ -75,6 +75,7 @@ export const CONNECT_WORDS = {
   door: 'behind a door of src/routes/desktop-apps.js that opened the machine first, in the name of who pressed (PRESS_DOORS): its row names the door',
   paired: 'only ever a paired machine, whose own agent dials in: its row names what stands in that file for it',
   linked: 'a machine that is linked now, never a connect: its row names what stands in that file for it',
+  opened: 'nobody\'s, through a way that whoever pressed opened first in their own name (openFor), moments before: its row names what stands in that file for it',
   carries: 'hands on what its caller gives it',
 };
 const DIAL = "transport === 'dial'";
@@ -87,11 +88,11 @@ export const CONNECTS = {
   'src/port-forward.js': { _start: 'carries' },
   'src/remote-fs.js': { _dev: 'hub' },
   'src/routes/browser.js': { '/api/agent/browser/providers': 'agent' },
-  'src/server/browser-access.js': { forwardCdp: 'hub' },
+  'src/server/browser-access.js': { forwardCdp: ['opened', 'if (by && forwards.has(key)) await openFor(hostId, by);'] },
   'src/server/browser-keeper.js': { askAfterSilence: 'hub', remoteOrphans: 'hub', askAfterBreak: 'hub', keptForward: 'hub', adoptRemote: 'hub' },
   'src/server/conversation-deliver.js': { judgeAway: 'hub' },
   'src/server/conversation-ops.js': { settleBegun: ['linked', 'D().deviceOf(s.host)'], later: ['linked', 'D().deviceOf(s.host)'] },
-  'src/server/desktop-access.js': { forwardPort: 'hub', readFile: 'hub', displayFacts: 'hub', linkPing: 'hub', handleIfConnected: ['paired', DIAL], probeDesktop: ['door', 'POST /machine-desktop/connect'], openMachineDesktop: ['door', 'POST /machine-desktop/connect'],
+  'src/server/desktop-access.js': { forwardPort: ['opened', 'await hosts.openFor(hostId, by);'], readFile: 'hub', displayFacts: 'hub', linkPing: 'hub', handleIfConnected: ['paired', DIAL], probeDesktop: ['door', 'POST /machine-desktop/connect'], openMachineDesktop: ['door', 'POST /machine-desktop/connect'],
     installPlan: ['door', 'GET /install-plan'], launchRemoteApp: ['door', 'POST /machine-desktop/remoteapp'], installedApps: ['door', 'GET /machine-desktop/apps'], streamFacts: ['door', 'GET /machine-desktop/stream/facts'],
     streamRung: ['door', 'POST /machine-desktop/stream/start'], streamWindows: ['door', 'GET /machine-desktop/stream/windows'], remoteappFacts: ['door', 'GET /machine-desktop/remoteapp/facts'], trustRemoteApp: ['door', 'POST /machine-desktop/remoteapp/trust'] },
   'src/server/dial-holds.js': { askStop: ['paired', 'dial'], lookAt: ['paired', 'dial'] },
@@ -137,7 +138,7 @@ export function judgeConnects(files, read) {
     if (!Object.prototype.hasOwnProperty.call(CONNECT_WORDS, String(word))) { out.push(`nobody is named, and it has no word: ${s.file}:${s.line} (${s.fn}) «${s.text.slice(0, 90)}»`); continue; }
     used.add(`${s.file} ${s.fn}`);
     if (word === 'door' && !opens.has(proof)) out.push(`its door opens nothing: ${s.file} ${s.fn} «${proof}»`);
-    if ((word === 'paired' || word === 'linked') && !(proof && read(s.file).includes(proof))) out.push(`nothing stands for its word: ${s.file} ${s.fn}`);
+    if ((word === 'paired' || word === 'linked' || word === 'opened') && !(proof && read(s.file).includes(proof))) out.push(`nothing stands for its word: ${s.file} ${s.fn}`);
   }
   for (const [file, fns] of Object.entries(CONNECTS)) for (const fn of Object.keys(fns)) if (!used.has(`${file} ${fn}`)) out.push(`a row without its line: ${file} ${fn}`);
   return out;

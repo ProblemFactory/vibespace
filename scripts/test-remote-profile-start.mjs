@@ -1067,7 +1067,7 @@ const owner = { owner: { kind: 'instance', id: null } };
 // first. A «browser» there is a small server of its own, so a connection really breaks when it goes. An order or a fact is judged, never a clock.
 if (OWNER_LEGS) console.log('— ③b two VibeSpaces, one paired machine: a copy asks first, the person\'s press, the side that loses a profile says so');
 if (OWNER_LEGS) {
-  const { ASK_REFUSALS, kindOf } = require('../src/device-acts.js');
+  const { ASK_REFUSALS, kindOf } = require('../src/device-acts.js'), { HostManager } = require('../src/hosts.js');
   const HMK = require('../src/hub-mark.js'), SW = require('../src/store-writer.js'), TS = require('../src/server/browser-trace.js'), PM = await import('../src/lib/browser-panel-model.js'), BMW = await import('../src/lib/browser-build-model.js'), TV = await import('../src/lib/browser-trace-view.js');
   const HOST = 'dev-shared', NEW_CAPS = ['browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts', 'browser-owner'];
   const hostname0 = os.hostname; let desk = 'desk-one'; os.hostname = () => desk;   // the computer's name a start says: a made-up one, never this machine's
@@ -1132,7 +1132,9 @@ if (OWNER_LEGS) {
         up.on('end', over); up.on('close', over); up.on('error', over);
         return h;
       } };
-    const ac = Acc.create({ hosts: { isLocal: (id) => !id || id === 'local', get: (id) => { if (id === HOST) return { id }; throw new Error('host not found'); }, unreadWords: () => w.unlisted || '', deviceBounded: async (_id, _ms, { by } = {}) => { if (w.shut && kindOf(by) !== 'human') { w.shut.met = true; await w.shut.p; throw Object.assign(new Error('the machine\'s Hub automation list holds it'), { code: ASK_REFUSALS[0] }); } return dm; } }, env: () => ({ PATH: PATH_ENV, HOME: home }), homeDir: home, install: false, log });
+    // `w.list` (row B-0577): that machine is reached by SSH, no agent runs there and its list holds the hub: a connect in nobody's name is refused, a person's lays and starts it; the rule of a press's own opening is the product's
+    const listHosts = { openFor: HostManager.prototype.openFor, connectedDevice: () => (w.list && !w.list.stands ? null : dm), hubActs: { verdict: (_h, _p, { consent } = {}) => ({ verdict: consent ? 'allow' : 'deny' }) } };
+    const ac = Acc.create({ hosts: { ...listHosts, isLocal: (id) => !id || id === 'local', get: (id) => { if (id === HOST) return { id }; throw new Error('host not found'); }, unreadWords: () => w.unlisted || '', deviceBounded: async (_id, _ms, { by } = {}) => { if (w.list && !w.list.stands) { const theirs = kindOf(by) === 'human'; w.list.asked.push(theirs ? 'theirs' : '-'); if (w.list.holds) await w.list.holds; if (!theirs) throw Object.assign(new Error('the machine\'s Hub automation list holds it'), { code: ASK_REFUSALS[0] }); w.list.stands = true; } if (w.shut && kindOf(by) !== 'human') { w.shut.met = true; await w.shut.p; throw Object.assign(new Error('the machine\'s Hub automation list holds it'), { code: ASK_REFUSALS[0] }); } return dm; } }, env: () => ({ PATH: PATH_ENV, HOME: home }), homeDir: home, install: false, log });
     const kk = Mod.create({ dataDir: dir, homeDir: home, env: () => ({ PATH: PATH_ENV, HOME: home }), broadcast: () => { }, serverSetting: () => undefined, serverNotice: () => { },
       getTelemetry: () => null, liveKeys: () => new Set(), limits: { ...LIMITS, CONCURRENT_CAP: 4 }, log: { log: note, warn: note, error: note }, tickMs: 3600e3, install: false, access: ac, hostKnown: (h) => ac.hostKnown(h), breakSettleMs: 5, now: () => (w.clock == null ? Date.now() : w.clock) });
     kk.list(); open.push(kk);
@@ -1300,6 +1302,28 @@ if (OWNER_LEGS) {
     ok(bs2.formed && bs2.start === false && bs2.press === true && bs2.asks === `start -,start ${ACT}` && bs2.runs, 'a press beside a start the machine\'s list refused: that start stays refused, and the press asks in the person\'s own name and opens the browser', bs2);
     ok(bs2n.formed && bs2n.press !== true && bs2n.asks === 'start -' && !bs2n.runs, '…while a second start that nobody pressed shares the refusal and asks nothing more', bs2n);
     ok(bs2r.formed && bs2r.press !== true && bs2r.asks === 'start -' && !bs2r.runs, 'RED (the press handed that start\'s refusal): a person\'s press is refused as an act of this VibeSpace', bs2r);
+
+    // …AND A PRESS ON A BROWSER THAT IS ON RECORD AS RUNNING (row B-0577), whose machine has no agent any more and whose list holds the hub: «Browse yourself» joins that record, and the way behind it is
+    // opened first, in the person's name; the connections through it carry none. `through` = does one get there
+    const gets = (port) => new Promise((r) => { const c = net.connect(port, '127.0.0.1', () => c.write('GET /json/version HTTP/1.1\r\nHost: x\r\n\r\n')); let got = ''; c.on('error', () => { }); c.on('data', (b) => { got += b; }); c.on('close', () => r(/200 OK/.test(got))); setTimeout(() => c.destroy(), 5000).unref(); });
+    const joins2 = async (tag, { Mod = K, act = ACT } = {}) => {
+      const t = await twin(tag, { ModA: Mod }), ran = t.w.runs(), port = t.a.rec().forward.localPort; t.w.list = { stands: false, asked: [] };
+      const press = await t.a.k.browse(t.w.id, { act }).then((v) => v.how, (e) => (e && e.code) || 'threw'), asked = t.w.list.asked.slice(), through = await gets(port);
+      return { formed: t.formed && ran !== null, press, asked: asked[0] || null, through, same: t.w.runs() === ran && t.a.rec().state === 'ready' };
+    };
+    const jn2 = await joins2('browse-joins'), jn2n = await joins2('nobody-joins', { act: null }), jn2r = await joins2('browse-joins-red', { Mod: redK('a-joined-press-opens-nothing', 'await acc().openFor?.(cur.hostId, act);', '') });
+    ok(jn2.formed && jn2.press === 'join' && jn2.asked === 'theirs' && jn2.through && jn2.same, '«Browse yourself» on a browser on record, whose machine\'s list holds the hub and whose agent is gone: the way there is opened in the person\'s name, and what goes through it arrives', jn2);
+    ok(jn2n.formed && jn2n.asked !== 'theirs' && !jn2n.through, '…with nobody pressing nothing is opened there', jn2n);
+    ok(jn2r.formed && jn2r.asked !== 'theirs' && !jn2r.through, 'RED (a joined record handed back as it is): nobody is named, the list refuses, and nothing gets through at any press', jn2r);
+    // …the same at the forward itself: one that stands, and one the hub was just opening, which the list refused
+    const way2 = async (tag, Acc = A) => {
+      const t = await twin(tag, { AccA: Acc }), rp = t.a.rec().forward.remotePort, g = gate(); t.w.list = { stands: false, asked: [] }; const kept = await t.a.ac.forwardCdp(HOST, rp, { by: ACT }), one = t.w.list.asked.join(), on = await gets(kept.localPort);
+      t.a.ac.closeForward(`${HOST}:${rp}`, { force: true }); t.w.list = { stands: false, asked: [], holds: g.p }; const hub1 = t.a.ac.forwardCdp(HOST, rp).then(() => 'opened', (e) => (e.unasked ? 'refused' : e.code)); await turns(); const press = t.a.ac.forwardCdp(HOST, rp, { by: ACT }).then((f) => f.localPort, (e) => e.code); await turns(); g.open();
+      const [h1, p1] = [await hub1, await press]; return { formed: t.formed, one, on, hub: h1, press: Number.isInteger(p1) && await gets(p1), asked: t.w.list.asked.join() };
+    };
+    const wy2 = await way2('a-kept-way'), wy2r = await way2('a-kept-way-red', MB.load('src/server/browser-access.js', anchored(ASRC, '    if (by && forwards.has(key)) await openFor(hostId, by);', '   ', 'a kept way handed back'), 'a-kept-way'));
+    ok(wy2.formed && wy2.one === 'theirs' && wy2.on && wy2.hub === 'refused' && wy2.press === true && wy2.asked === '-,theirs', 'a forward that stands is opened behind it for a press, in that person\'s name; a press beside one of the hub\'s own that the list refused opens it anew in its own', wy2);
+    ok(wy2r.formed && !/theirs/.test(wy2r.one) && !wy2r.on, 'RED (a kept forward handed back as it is): nobody\'s connections, and none arrives', wy2r);
 
     // 3 · THE PRESS on a copy's held row: what the person was shown, then the close, then the start
     const t3 = await twin('press'), s3 = await t3.b.start(), h3 = JSON.stringify(t3.b.rec()), v3 = t3.b.k.list().browsers[t3.w.id];

@@ -154,6 +154,10 @@ try {
       const whole = await P.evalJs(`(() => { const c = ${CHIP}, w = c && c.querySelector('.chat-status-words'), r = c && c.getBoundingClientRect(), q = w && w.getBoundingClientRect(); return w ? { text: w.textContent, cut: Math.max(c.scrollWidth - c.clientWidth, w.scrollWidth - w.clientWidth), inside: q.left >= r.left - 1 && q.right <= r.right + 1 && r.left >= 0 && r.right <= innerWidth } : null; })()`);
       ok(!!whole && whole.text === T.chip && whole.cut <= 1 && whole.inside === true, 'its words stand there whole, nothing of them cut', whole);
       await shot(P, `talk-chip-${at}-${lang}`);
+      if (at === 'phone') {   // its word grows old: the chip goes by itself then, and at «connected» at once
+        const hears = (rs) => P.evalJs(`(() => { ${VIEW}._hearLink(${J(rs)}); return !!${CHIP}; })()`), was = await hears({ state: 'agent-held', left: 700 }), went = await P.waitFor(`!${CHIP}`, 5000), again = await hears({ state: 'agent-held', left: 60000 }), up = await hears({ state: 'connected' });
+        ok(was === true && went === true && again === true && up === false, 'an old word takes its chip along by itself, «connected» at once', { was, went, again, up });
+      }
       const takes = await P.evalJs(`(() => { const x = ${VIEW}._container.querySelector('textarea.chat-input'); return !!x && !x.disabled && !x.readOnly; })()`); ok(takes === true, 'and the box takes a message', takes);
       ok(P.errors.length === 0, 'no page exception', P.errors.slice(0, 2));
     }

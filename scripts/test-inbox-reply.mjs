@@ -366,11 +366,17 @@ const userTextOf = (line) => { const f = JSON.parse(line); return f.message.cont
   cases.push(['host unreachable ⇒ 409 host_unreachable', r3.status === 409 && r3.json.code === 'host_unreachable' && u.wrote.length === 0]);
   // the link's word at its age (B-437e, round 614): a program that is idle says nothing when its link stands again, so an old «reconnecting» is a link that stands
   const LINK = require(path.join(REPO, 'src/server/input-road.js')), RTE = 'src/routes/user-todos-reply.js';
-  const linkSaid = async (K, id, age, state = 'reconnecting') => { const c = K.addSession(id, { _remoteState: { state, attempts: 2, at: Date.now() - age } }), q = K.userTodos.add('claude:sid-' + id, { origin: 'agent', text: 'remote ask' }), a = await K.call(q.id, { text: 'hello' }); return `${a.status} ${a.json.code || 'ok'} ${c.wrote.length}`; };
+  const linkSaid = async (K, id, age, state = 'reconnecting', more = {}) => { const c = K.addSession(id, { _remoteState: { state, attempts: 2, at: Date.now() - age, ...more } }), q = K.userTodos.add('claude:sid-' + id, { origin: 'agent', text: 'remote ask' }), a = await K.call(q.id, { text: 'hello' }); return `${a.status} ${a.json.code || 'ok'} ${c.wrote.length}`; };
   const OLD = LINK.LINK_WORD_MS + 1000, gone = '409 host_unreachable 0', said = [await linkSaid(H, 'rem-2', 0), await linkSaid(H, 'rem-3', OLD), await linkSaid(H, 'rem-4', OLD, 'may-run')].join(' | ');
-  const anyAge = await linkSaid(harness(mutantCopies('inbox-reply-link', REPO).write(RTE, anchored(read(RTE), 'remoteState: linkDownWord(s) }', 'remoteState: s._remoteState ? s._remoteState.state : null }', 'the link\'s word at any age'), 'link-any-age')), 'rem-5', OLD);
+  const anyAge = await linkSaid(harness(mutantCopies('inbox-reply-link', REPO).write(RTE, anchored(read(RTE), 'remoteState: linkDownWord(s),', 'remoteState: s._remoteState ? s._remoteState.state : null,', 'the link\'s word at any age'), 'link-any-age')), 'rem-5', OLD);
   cases.push([`the link's word: a young «reconnecting» refuses, an old one is a link that stands, a wrapper's last word stands at any age (${said})`, said === `${gone} | 200 ok 1 | ${gone}`]);
   cases.push([`RED (the word at any age): an idle conversation whose link dropped once takes no reply (${anyAge})`, anyAge === gone]);
+  // a machine whose list holds its agent back (row B-0577): the reply is what starts that agent, so it goes through where the conversation's wrapper keeps the line till the way stands (its own word,
+  // `holds`). One started before that word may hand it to a try that ends and takes it along: refused, and the question stays open
+  const held = [await linkSaid(H, 'rem-6', 0, 'agent-held', { holds: true }), await linkSaid(H, 'rem-7', 0, 'agent-held'), await linkSaid(H, 'rem-8', 0, 'reconnecting', { holds: true })].join(' | '), lost = H.userTodos.snapshot().open.find((x) => x.sessionKey === 'claude:sid-rem-7');
+  const IRF = 'src/inbox-reply.js', always = mutantCopies('inbox-reply-holds', REPO).load(IRF, anchored(read(IRF), "!(session.remoteState === 'agent-held' && session.linkHolds)", "session.remoteState !== 'agent-held'", 'whatever its wrapper does'), 'holds-unread').replyVerdict({ item: { id: 'x', text: 'q', sessionKey: 'claude:sid-x' }, session: { live: true, mode: 'chat', remoteState: 'agent-held' } });
+  cases.push([`held back by its machine's list: sent where the wrapper keeps the line, refused with the question open where it says nothing of it (${held})`, held === `200 ok 1 | ${gone} | ${gone}` && !!lost && lost.status === 'open']);
+  cases.push(['RED (whatever its wrapper does): the reply goes to one that may lose it', always.ok === true]);
   // agent tokens
   const live = H.addSession('live-1');
   const it4 = H.userTodos.add('claude:sid-live-1', { origin: 'agent', text: 'live ask' });

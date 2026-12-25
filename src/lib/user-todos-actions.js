@@ -949,7 +949,7 @@ export function inboxModel(app) {
     for (const s of sessions || []) {
       if (!s || !s.id) continue;
       if (s.sessionKey) kw.set(s.id, s.sessionKey);
-      const fact = { live: true, mode: s.mode || 'terminal', remoteState: s.remoteState || null, turn: s.turn || null };
+      const fact = { live: true, mode: s.mode || 'terminal', remoteState: s.remoteState || null, linkHolds: s.linkHolds === true, turn: s.turn || null };
       for (const k of [s.sessionKey, `webui:${s.id}`]) {
         if (!k) continue;
         const prev = m.get(k);

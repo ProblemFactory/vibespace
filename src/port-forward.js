@@ -372,7 +372,7 @@ class PortForwardManager {
       targetHost: r.targetHost || null, // set = a LAN machine reached via this device (jump host)
       localPort: this._live.get(r.id)?.rec?.localPort || null,
       url: this._live.get(r.id)?.rec?.localPort ? `http://127.0.0.1:${this._live.get(r.id).rec.localPort}/` : null,
-      active: this._live.has(r.id), error: r.error || null, notLet: this._notLet.has(r.id),
+      active: this._live.has(r.id), error: r.error || null, notLet: this._notLet.has(r.id) && !this._letsNow(r.hostId),
       // protocol: what the backend was DETECTED to speak + the user's override
       // (effective = override || detected) — drives the publish mode + UI chip
       proto: r.protoOverride || r.proto || null,
@@ -1039,6 +1039,11 @@ class PortForwardManager {
     await this._jobsReconcile('the replay');   // r3228: after the replay settled — the jobs engine's ONE reconcile (at every start, after every lift)
     await this._owedPass('the replay');   // B-73c4: then the owed removals retried and the relay folder judged — the list has READ
   }
+
+  /** row B-0577: a held port's word is the last connection's, and that may be hours old: the list is asked again at each look, as the machine's own row does (src/server/hub-act-ask.js heldThere) */
+  _letsNow(hostId) { return !!this.hosts.hubActs && require('./server/hub-act-ask.js').agentGoes(this.hosts, hostId); }
+  /** …and that machine's SSH link stands again, whoever opened it (src/hosts.js onSshConnected): no port of it is held any more */
+  wayStands(hostId) { let told = false; for (const rec of this._state.forwards) if (rec.hostId === hostId && this._notLet.delete(rec.id)) told = true; if (told) this._emit(); }
 
   /** A machine (re)linked — bring up any of its recorded forwards (incl. the
    *  public URL: a dial-in after a failed boot restore used to restart the

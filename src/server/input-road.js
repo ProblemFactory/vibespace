@@ -111,9 +111,16 @@ const LINK_WORD_MS = 300000;
  *  starts that agent, so a reply is not turned away for it (src/inbox-reply.js). The wrapper tries on as ever, and the word grows old as «reconnecting» does */
 const AGENT_HELD = /that machine's Hub automation does not let VibeSpace start one by itself/;
 const linkStateOf = (state, lastError) => (state === 'reconnecting' && AGENT_HELD.test(String(lastError || '')) ? 'agent-held' : state);
-const linkDown = (session, now = Date.now()) => { const r = session._remoteState, age = r ? now - Number(r.at) : 0; return !!r && (!['reconnecting', 'agent-held'].includes(r.state) || !(Math.abs(age) >= LINK_WORD_MS)); };
+const GROWS_OLD = Object.freeze(['reconnecting', 'agent-held']);
+const linkDown = (session, now = Date.now()) => { const r = session._remoteState, age = r ? now - Number(r.at) : 0; return !!r && (!GROWS_OLD.includes(r.state) || !(Math.abs(age) >= LINK_WORD_MS)); };
 /** …as the word itself, for whoever says it → its state, or null: the link stands, as far as is known */
 const linkDownWord = (session, now = Date.now()) => (linkDown(session, now) ? session._remoteState.state : null);
+/** …and as a chat's window is told it, in its attach's answer and at each new word: the record, and with one that grows old `left`, the ms it is still young, so that the window's chip goes by itself
+ *  when the card's word does (src/lib/chat-status-bar.js). `linkTold`: what stands now, null for a link that stands */
+const withAge = (r, now = Date.now()) => (r && GROWS_OLD.includes(r.state) ? { ...r, left: Math.max(0, LINK_WORD_MS - (now - (Number(r.at) || now))) } : r);
+const linkTold = (session, now = Date.now()) => (linkDown(session, now) ? withAge(session._remoteState, now) : null);
+/** row B-0577: does that wrapper keep a line it is given until the way stands (its own word beside the state, `holds`)? One started before that word may hand it to a try that ends and takes it along */
+const linkHolds = (session) => !!(session._remoteState && session._remoteState.holds);
 /** …and of all conversations: the word that grows old says nothing by itself, so the one timer that sends the list anew (server.js, beside the
  *  turns' digest) reads this too. A box that was drawn for a link that is down is open again within a second of the bound */
 function linkDigest(map, now = Date.now()) {
@@ -314,4 +321,4 @@ function giveUp(session, why) {
   for (const a of l) tell(a.lost, why);
 }
 
-module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, LINK_WORD_MS, linkStateOf, linkDownWord, linkDigest, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, sendPress, dropPress, acked, heard, giveUp };
+module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, LINK_WORD_MS, linkStateOf, linkDownWord, linkTold, withAge, linkHolds, linkDigest, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, sendPress, dropPress, acked, heard, giveUp };
