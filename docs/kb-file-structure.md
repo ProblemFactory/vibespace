@@ -21603,7 +21603,7 @@ A stranded `qid` entry (no answer within SETTLE_TTL_MS) is `unanswered`: kept, o
   - `carry(e, how)` passes `drain: how === 'stash'` and calls the guard for a live carry even when unreserved.
   - `ageOut()` runs at load, in `full`, `noteTurnStarted`, `entriesFor` / `heldCids`, and from the ladder's hourly unref'd timer. It covers live entries > 7 d, and restashed ones > 7 d whose words are no longer in the stash (`stashHas`). It emits `dropped` {why: 'aged out'}; what left at load is replayed to the first `onDropped` listener.
   - `REPEAT_HEAD` = «(This may repeat an earlier message.)».
-- **The wrappers.** agy-wrapper's `queue_changed` carries `fresh: true`. codex-chat-wrapper's `publishQueue(items, {force, fresh})` marks only the complete `thread/queue/list` read. The consumers (acp-events, codex-events) pass `{fresh}` to `noteQueueItems`. src/record-shape.js declares `fresh` on `codex:rollout:event/queue_changed` (an undeclared field is an «unknown_fields» card in the transcript).
+- **The wrappers.** agy-wrapper's `queue_changed` carries `fresh: true`. codex-chat-wrapper's `publishQueue(items, {force, fresh})` marks only the complete `thread/queue/list` read. The consumers (acp-events, codex-events) pass `{fresh}` to `noteQueueItems`. src/record-shape.js declares `fresh`, and `mode_from` (B-b79a), on `codex:rollout:event/queue_changed` (an undeclared field is an «unknown_fields» card in the transcript).
 - **The guard.**
   - spend-authorizer: every `pruneBudget` keeps `LOAD_RETENTION` (noteUnattendedSpend, returnReservation, the guard's load and snapshot), and `stampCap(LOAD_RETENTION)` when a stamp is added.
   - `noteUnattendedSpend({rid, carried, drain})`: a drain with no stamp adds nothing; a carry finds its stamp under any identity.

@@ -6,10 +6,14 @@ import { anchored, scratch } from '../scratch.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { mutantCopies } from '../mutant-copy.mjs';
 
 const REPO = path.resolve(new URL('../..', import.meta.url).pathname);
+const { unknownFields } = createRequire(import.meta.url)('../../src/record-shape.js');
+/** what one record of the wrapper's holds that the page's own judge does not know: ⚙ Diagnostics counts each as new in the program */
+const newToThePage = (r) => (r.type === 'event_msg' ? [[r, 'envelope'], [r.payload, 'event']] : [[r, 'record']]).map(([it, kind]) => unknownFields('codex', 'rollout', it, { kind })).filter(Boolean).map((d) => `${d.shape} ${d.fields.join()}${d.enumDrift.map((e) => ` ${e.field} ${e.value}`).join()}`);
 export const waitsWorld = async (name) => {
   const REL = 'data/bin/codex-chat-wrapper.js', SRC = fs.readFileSync(path.join(REPO, REL), 'utf8'), M = mutantCopies(name, REPO), REAL = path.join(REPO, REL);
   const redOf = (tag, ...edits) => M.write(REL, edits.reduce((src, [from, to]) => anchored(src, from, to, tag), SRC), tag);
@@ -60,7 +64,7 @@ export const waitsWorld = async (name) => {
   const line = [];
   /** one wrapper, and `play` over it → what `play` read, and at the end what ran. One that waits for what never comes is told by its name at the end (`over`), a copy's too: what it was to show was not seen */
   /** how long each scene took, by the lines of the suite it was asked from: the longest are said at the end */
-  const took = [], threw = [], askedAt = () => [...new Set([...String(new Error().stack).matchAll(/test-codex-waits-[a-z-]+\.mjs:(\d+)/g)].map((m) => m[1]))].join(' < ');
+  const took = [], threw = [], judged = new Set(), strange = new Set(), askedAt = () => [...new Set([...String(new Error().stack).matchAll(/test-codex-waits-[a-z-]+\.mjs:(\d+)/g)].map((m) => m[1]))].join(' < ');
   const scene = async (file, { mode = 'default', env = {}, long = false }, play) => {   // `long`: it waits some seconds, so it goes before the others in the line
     const where = askedAt();
     if (free) free--; else await new Promise((r) => { if (long) line.unshift(r); else line.push(r); });
@@ -86,7 +90,7 @@ export const waitsWorld = async (name) => {
       /** the turn that runs ends, and one more begins */
       on: async () => { const n = await s.turnEnds(); await s.begins(n + 1); }, wider: () => s.theirs('dangerFullAccess never'), its: async (name) => { fs.writeFileSync(path.join(d, name), ''); await s.until(() => !fs.existsSync(path.join(d, name))); await s.readOn(); }, theirs: async (it) => { const n = s.events('thread_settings_applied').length, f = path.join(d, 'theirs'); fs.writeFileSync(f + '.new', it); fs.renameSync(f + '.new', f); await s.until(() => s.events('thread_settings_applied').length > n); }, ...Object.fromEntries(['unread', 'later', 'shut', 'steers'].map((name) => [name, (is) => { const f = path.join(d, name); if (is) fs.writeFileSync(f, ''); else fs.unlinkSync(f); }])), meta: () => JSON.parse(text('w.json')), kill: async (sig) => { w.kill(sig); await gone; }, programEnds: async () => { fs.writeFileSync(path.join(d, 'dies'), ''); await gone; }, buffer: () => text('w.buf'),
     };
-    try { await s.until(() => s.events('queue_changed').length > 0, 'the start'); return { ...await play(s), ran: s.ran() }; } catch (e) { threw.push(`${file === REAL ? 'the real one' : path.basename(file)}, asked for at ${where}: ${e.message}`); return { threw: e.message, ran: s.ran() }; } finally { w.kill('SIGKILL'); await gone; took.push([Date.now() - began, where, file === REAL ? '' : ' (a copy)']); if (line.length) line.shift()(); else free++; }
+    try { await s.until(() => s.events('queue_changed').length > 0, 'the start'); return { ...await play(s), ran: s.ran() }; } catch (e) { threw.push(`${file === REAL ? 'the real one' : path.basename(file)}, asked for at ${where}: ${e.message}`); return { threw: e.message, ran: s.ran() }; } finally { w.kill('SIGKILL'); await gone; if (file === REAL) for (const r of recs) { judged.add(r.type === 'event_msg' ? r.payload.type : r.type); for (const it of newToThePage(r)) strange.add(it); } took.push([Date.now() - began, where, file === REAL ? '' : ' (a copy)']); if (line.length) line.shift()(); else free++; }
   };
   const msg = (msgId, text) => ({ type: 'chat-input', msgId, text }), m1 = msg('m1', 'one'), m2 = msg('m2', 'two'), m3 = msg('m3', 'three'), mode = (m) => ({ type: 'set-permission-mode', mode: m }), op = (o, id, more = {}) => ({ type: 'queue-op', op: o, id, ...more });
   const peer = { type: 'peer-message', text: 'theirs', fromName: 'other', kind: 'peer' }, notice = { type: 'peer-message', text: 'a job ended', fromName: 'VibeSpace', kind: 'notification' };
@@ -97,5 +101,6 @@ export const waitsWorld = async (name) => {
   const effort = (e) => ({ type: 'set-effort', effort: e }), goal = { type: 'set-goal', goal: 'g' }, from = (mode, play, env = {}, long = false) => (file) => scene(file, { mode, env, long }, async (s) => (await play(s)) || {});
   /** the first message runs */
   const runs = async (s, ...frames) => { await s.piece(...frames, m1); await s.begins(1); }, listed = (s, n) => s.until(() => s.rows().length === n, `${n} in the list`);
-  return { redOf, REAL, scene, from, runs, listed, effort, goal, msg, m1, m2, m3, mode, op, peer, notice, RO, WIDE, show, is, typed, NO_WAIT, over: (ok) => { hub.close(); hub.closeAllConnections(); ok(!threw.length, 'every scene came to its end, a copy\'s as well', threw.join('\n      ')); console.log(`(${took.length} scenes, eight at once; the longest, by their lines here: ${took.sort((a, b) => b[0] - a[0]).slice(0, 10).map(([ms, at, copy]) => `${at}${copy} ${ms} ms`).join(', ')})`); } };
+  return { redOf, REAL, scene, from, runs, listed, effort, goal, msg, m1, m2, m3, mode, op, peer, notice, RO, WIDE, show, is, typed, NO_WAIT, over: (ok) => { hub.close(); hub.closeAllConnections(); ok(!threw.length, 'every scene came to its end, a copy\'s as well', threw.join('\n      ')); const more = newToThePage({ type: 'event_msg', payload: { type: 'queue_changed', items: [], one_more: 1 } });
+    ok(judged.has('queue_changed') && judged.has('turn_context') && !strange.size && more.length === 1 && more[0].endsWith(' one_more'), 'the page knows every field of every record the real wrapper wrote in all of them, so none is counted as new in the program; RED CONTROL (a list with one field more): that one is', show([[...strange], more])); console.log(`(${took.length} scenes, eight at once; the longest, by their lines here: ${took.sort((a, b) => b[0] - a[0]).slice(0, 10).map(([ms, at, copy]) => `${at}${copy} ${ms} ms`).join(', ')})`); } };
 };
