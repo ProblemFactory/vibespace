@@ -567,13 +567,14 @@ function opsOver(getDeps) {
       return { ...run, saved: noted };
     }
     const lay = (k) => { if (s.is[k] || (data[FIELD[k]] || '') === said[k]) data[FIELD[k]] = s.is[k] || undefined; if (k === 'permission') data.spawnOriginHint = { ...(data.spawnOriginHint || {}), permissionByHand: !!s.hand }; said[k] = s.is[k]; if (a) a.at[k] = s.now; };
+    const over = () => { lay('permission'); if (!a) return; if (s.at.permission === null) delete a.at.permission; else a.at.permission = s.at.permission; };   // (the stricter one goes over a wider one of the sender's, which may be a press on its way: the note is as old as the word it goes by, never as this start, so the next restart hears of the other)
     if (said && a) { if (a.wall) { a.at = Object.fromEntries(Object.entries(a.at).map(([k, t]) => [k, D().savedClock(t)])); a.t = D().savedClock(a.t); delete a.wall;
-      // (it lifted in between: what the sender names otherwise than it reads is a press on its way, as with a list that reads, and stands; of the two modes the stricter, and the next restart hears of the other: no time is said of it)
+      // (it lifted in between: what the sender names otherwise than it reads is a press on its way, as with a list that reads, and stands; of the two modes the stricter)
       for (const k of a.hub ? [] : Object.keys(FIELD)) if (said[k] && said[k] !== s.is[k]) delete a.at[k];
-      if (free && !('permission' in a.at) && inOrder(program, said.permission, s.is.permission) > 0) { lay('permission'); delete a.at.permission; } }
+      if (free && !('permission' in a.at) && inOrder(program, said.permission, s.is.permission) > 0) over(); }
       for (const k of Object.keys(FIELD)) if ((a.hub || k in a.at) && !states.includes(k) && said[k] !== s.is[k]) lay(k); }
     const saved = run && run.saved ? judged(noteFollows(run.saved, onItsWay(run, s, own), own, paidIn(run)), run.backend, run.permission) : null;
-    if (said && free) { if (saved && saved.permission === null && inOrder(program, said.permission, s.is.permission) > 0) lay('permission'); if (said.permission) data.permissionMode = said.permission; }   // (…and the mode a sender names is the one it says is saved, where one is)
+    if (said && free) { if (saved && saved.permission === null && inOrder(program, said.permission, s.is.permission) > 0) over(); if (said.permission) data.permissionMode = said.permission; }   // (…and the mode a sender names is the one it says is saved, where one is)
     if (said) data.savedPicks = said;
     return saved ? { ...run, saved } : run;
   }

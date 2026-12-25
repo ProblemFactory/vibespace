@@ -1844,7 +1844,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const parsed = userStateHold.answer();
     const rawText = userStateHold.takeText();
     _savedAt = { followed: parsed && parsed[UO.FOLLOWED_KEY] };   // row B-f2a0
-    const follow = () => { const f = _savedIds ? followSaved(_userStateCache, { upTo: Math.max(idChanges.born(), _savedHad) }) : null; if (f) { _userStateCache = f.st; const d = _userStateFacts.draft(); _userStateFacts.sweep(d, userStateNow()); for (const [slot, act] of f.writers) UO.decideBy(d, slot, act); _userStateFacts.commit(d); } return !!f && f.save; };   // (swept first: an act older than a week that came along stays for the notes of the runs, which are not back yet)
+    const follow = () => { const f = _savedIds ? followSaved(_userStateCache, { upTo: Math.max(idChanges.born(), _savedHad) }) : null; if (f) { _userStateCache = f.st; if (f.writers.size) { const d = _userStateFacts.draft(); _userStateFacts.sweep(d, userStateNow()); for (const [slot, act] of f.writers) UO.decideBy(d, slot, act); _userStateFacts.commit(d); } } return !!f && f.save; };   // (swept first: an act older than a week that came along stays for the notes of the runs, which are not back yet. Where nothing came along nothing is swept: a read alone owes the file no write)
     if (parsed === undefined) { _userStateCache = { ...USER_STATE_DEFAULT }; follow(); _userStateLandedSt = _userStateCache; return _userStateCache; }   // NOT THERE (R6): the defaults in memory, nothing written
     _userStateCache = normalizeUserState(parsed);
     if (UO.revOf(parsed)) _userStateCache[UO.REV_KEY] = UO.revOf(parsed);   // the counter survives a restart (the file holds it)
@@ -1862,8 +1862,8 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       // B-0248 (c): THE READ'S OWN REWRITE STAYS AT THE CALL (the queued-write class): the boot's one-time migrations read
       // user-state.json FROM DISK after this start read (src/server/migrations.js — the archived list leaves its groups, recorded as
       // done once), so the file they read is the one this read made — never one still owed to the writer
-      // …a change followed LATE, as the hold lifts, is the store writer's (H4: nothing synchronous on the loop after the start)
-      if (late && followed) try { writeUserStateFile(_userStateCache, _userStateFacts.draft()); } catch (e) { _userStateRewriteFailed = true; const cause = (e && (e.code || e.name)) || 'error'; console.warn(`[user-state] what the list followed at its read was not handed to the writer (${cause}): it goes with the next write`); }
+      // …and one after the start, as the hold lifts, is the store writer's, whatever it is for (H4: nothing synchronous on the loop after the start)
+      if (late) { _userStateRewriteFailed = false; try { writeUserStateFile(_userStateCache, _userStateFacts.draft()); } catch (e) { _userStateRewriteFailed = true; const cause = (e && (e.code || e.name)) || 'error'; console.warn(`[user-state] what the list's read changed was not handed to the writer (${cause}): it goes with the next write`); } }
       else rewriteCacheAtCall();
     }
     try { userStateHold.set(_userStateCache); } catch { /* not held here */ }   // (the hold keeps the list in memory, never a second copy of what was read)

@@ -249,7 +249,7 @@ const SESSION_NO_CARD = [
   ["_autoAllowed", "a count"],
   ["_autoResume", "a yes or no preference"],
   ["_bareRemote", "a yes or no"],
-  ["_beforePlan", "two permission mode words, or none"],
+  ["_beforePlan", "permission mode words and a time in ms, or none"],
   ["_billingHow", "a billing road word"],
   ["_birthBind", "Task Group ids and an automation caller"],
   ["_bookkeptAt", "a time in ms"],
