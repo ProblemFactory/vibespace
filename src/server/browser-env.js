@@ -162,6 +162,9 @@ function mkdirPrivate(d) {
  *  in flight, and nothing may remove its files. One hour is far wider than any
  *  create takes and far narrower than the orphan problem being prevented. */
 const SWEEP_GRACE_MS = 60 * 60 * 1000;
+/** a key's entry a removal moved aside (`<entry>.removing-<ms>-<4 hex>`: the start's sweep here, a folder by the kept store's `moveAside`), by its name: when */
+const LEFT_ASIDE = /^bk-[0-9a-f]{8}(?:\.\d{1,4})?(?:\.(?:json|profile|cwd))?\.removing-(\d+)-[0-9a-f]{4}$/;
+const aTurn = () => new Promise((r) => setImmediate(r));
 /** The keeper's registry (src/server/browser-keeper.js STORE_FILE — spelled here: the keeper requires nothing of this
  *  module and this module must not require the keeper). test-browser-kept ③ pins the two agree. */
 const PROFILE_REGISTRY_FILE = 'browser-profiles.json';
@@ -798,91 +801,119 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
    * "由 `browserKey` 命名、住在 `data/` 下面、而且会被删除" — and it is the
    * difference between a fallback rung and a second orphan farm.
    *
-   * `liveKeys` is a SET the caller derives from its own live sessions. An empty
+   * `liveKeys` is a SET the caller derives from its own live sessions, or the
+   * function that takes it (the hub's: asked again at every removal). An empty
    * set is a legitimate answer (a fresh boot with nothing restored yet), but a
    * MISSING one is not: pass null and this sweeps nothing and says so, because
    * "I could not enumerate the live sessions" must never be spelled the same
    * way as "there are none".
+   *
+   * IN STEPS (row B-fc0d). It ran whole in one turn of the hub's loop, 20 s after each start: the listing, a stat of every entry, and the
+   * removal of each folder with all that lay in it. Now the listings, the first look at each age and what is IN a folder are the file
+   * threads', and every entry has a turn of its own. So the world moves on while it walks, and THE RULES ARE ASKED TWICE: at the first look,
+   * of what stood at the pass's start (most entries are spared there), and again AT THE REMOVAL, of what stands in that very turn: who is
+   * live, the records, the kept list, the notes, the bindings, the registry, the entry's own age. Nothing runs between that answer and the
+   * removal: the entry is renamed aside in that turn and deleted behind it, by the file threads (a start that begins meanwhile makes a fresh one).
    */
-  function sweep(liveKeys, { graceMs = SWEEP_GRACE_MS } = {}) {
+  async function sweep(liveKeys, { graceMs = SWEEP_GRACE_MS } = {}) {
     if (!liveKeys) return { swept: 0, kept: 0, spared: [], skipped: 'no live-session set supplied' };
-    let swept = 0, kept = 0, keptDirs = 0;
-    const spared = [];
-    // THE ON-DISK HALF IS NOT OPTIONAL. A session restored at boot may not
-    // carry `_browserKey` in memory at the instant this runs, and a meta file
-    // exists for exactly as long as a session does (teardown deletes it), so
-    // the union is what "live" means. Asking only the in-memory set would make
-    // a server restart delete a running session's own indirection — the pin
-    // would silently revert and the next launch would land somewhere else.
-    const live = new Set([...liveKeys].filter(Boolean));
-    // r3079 (主开发; lane bl-machines-b's remover route R1): the records ARE READ, or this pass removes NOTHING. A failed listing of
-    // session-meta/ answered «no conversation» and a record that did not parse was skipped, so a RUNNING conversation whose key was
-    // not in memory yet lost its indirection (the pin reverted, the next launch landed elsewhere) and its own scratch folder. UNKNOWN
-    // is never «none»: the pass sweeps nothing and says so; the next pass reads again.
-    const metaRead = metaKeysRead();
-    if (!metaRead.known) {
-      try { log.warn?.(`[browser] the boot sweep removed NOTHING this pass: the conversations' records could not all be read (${metaRead.why}) — a running conversation's browser could be among them`); } catch { }
-      return { swept: 0, kept: 0, spared: [], skipped: 'the conversations\' records could not all be read', metaUnreadable: true, why: metaRead.why };
-    }
-    for (const k of metaRead.keys) live.add(k);
-    // lane browser-resume (§3.9): a KEPT browser's directory outlives its session — the kept store owns it (its end, its
-    // size bound). Its config / link / cwd files still go by the rule above (the next spawn rewrites them). An unreadable
-    // store spares EVERY key-named directory (fail closed: a login is never deleted because a file could not be read).
-    const keptSet = keptKeySet();
-    // r3786 (LAW 4): the boot sweep's two other rules — it NEVER removes by age a folder whose note names a conversation (the store's
-    // facts; with no live store, any folder holding a note file), and with the BINDINGS UNREAD it removes no key-named folder at all
-    const noted = keptNotedSet();
-    let bindingsUnread = false; try { bindingsUnread = bindings.state() === 'unknown'; } catch { bindingsUnread = true; }
-    // r3963 (item 6, LAW 4 «a fact on disk»): A STANDING BINDING gives its folder to a conversation — a key-named folder any binding
-    // names is never removed by age, in a process with a live store and in one with none (the same read the bindings answer)
-    let boundNow = null; if (!bindingsUnread) { try { boundNow = bindings.boundKeys(); } catch { bindingsUnread = true; } }
+    const liveOf = typeof liveKeys === 'function' ? liveKeys : () => liveKeys;
+    const spared = [], tally = { swept: 0, kept: 0, keptDirs: 0, notedSpared: 0, regSpared: 0, owedSpared: 0 };   // owedSpared (B-574d browser-stores 8/8): sidecars whose write is still owed
+    /** what the rules are asked of, as it stands in this turn → the facts, or { stop } where the records are not known */
+    const factsNow = () => {
+      // THE ON-DISK HALF IS NOT OPTIONAL. A session restored at boot may not
+      // carry `_browserKey` in memory at the instant this runs, and a meta file
+      // exists for exactly as long as a session does (teardown deletes it), so
+      // the union is what "live" means. Asking only the in-memory set would make
+      // a server restart delete a running session's own indirection — the pin
+      // would silently revert and the next launch would land somewhere else.
+      const given = liveOf(); if (!given) return { stop: 'the live sessions are not known' };
+      const live = new Set([...given].filter(Boolean));
+      // r3079 (主开发; lane bl-machines-b's remover route R1): the records ARE READ, or this pass removes NOTHING. A failed listing of
+      // session-meta/ answered «no conversation» and a record that did not parse was skipped, so a RUNNING conversation whose key was
+      // not in memory yet lost its indirection (the pin reverted, the next launch landed elsewhere) and its own scratch folder. UNKNOWN
+      // is never «none»: the pass sweeps nothing (more) and says so; the next pass reads again.
+      const metaRead = metaKeysRead();
+      if (!metaRead.known) {
+        return { stop: metaRead.why };
+      }
+      for (const k of metaRead.keys) live.add(k);
+      // r3786 (LAW 4): the boot sweep's two other rules — it NEVER removes by age a folder whose note names a conversation (the store's
+      // facts; with no live store, any folder holding a note file), and with the BINDINGS UNREAD it removes no key-named folder at all
+      let bindingsUnread = false; try { bindingsUnread = bindings.state() === 'unknown'; } catch { bindingsUnread = true; }
+      // r3963 (item 6, LAW 4 «a fact on disk»): A STANDING BINDING gives its folder to a conversation — a key-named folder any binding
+      // names is never removed by age, in a process with a live store and in one with none (the same read the bindings answer)
+      let boundNow = null; if (!bindingsUnread) { try { boundNow = bindings.boundKeys(); } catch { bindingsUnread = true; } }
+      const regDirs = registeredDirs();
+      // lane browser-resume (§3.9): a KEPT browser's directory outlives its session — the kept store owns it (its end, its
+      // size bound). Its config / link / cwd files still go by the rule above (the next spawn rewrites them). An unreadable
+      // store spares EVERY key-named directory (fail closed: a login is never deleted because a file could not be read).
+      // regIds: each registered directory's identity ONCE a read; an unresolvable one (null) makes every compare unknown ⇒ spared
+      return { live, keptSet: keptKeySet(), noted: keptNotedSet(), bindingsUnread, boundNow, regDirs, regIds: regDirs ? regDirs.map((d) => dirIdentity(d)) : null };
+    };
     const noteHeld = (dir) => { try { fs.lstatSync(path.join(dir, require('./browser-kept-note.js').NOTE_NAME)); return true; } catch (e) { return !e || e.code !== 'ENOENT'; } };
-    let notedSpared = 0;
-    const regDirs = registeredDirs();
-    // each registered directory's identity ONCE per sweep; an unresolvable one (null) makes every compare unknown ⇒ spared
-    const regIds = regDirs ? regDirs.map((d) => dirIdentity(d)) : null;
-    const isRegistered = (p) => { if (!regIds) return true; if (!regIds.length) return false; const id = dirIdentity(p); return id === null || regIds.some((r) => r === null || r === id); };
-    let regSpared = 0, owedSpared = 0;   // owedSpared (B-574d browser-stores 8/8): sidecars whose write is still owed
+    const isRegistered = ({ regIds }, p) => { if (!regIds) return true; if (!regIds.length) return false; const id = dirIdentity(p); return id === null || regIds.some((r) => r === null || r === id); };
+    /** THE RULES of one entry → the count it is spared under, or null */
+    const sparedAs = (f, p, isDir, key) => {
+      if (f.live.has(key)) return 'kept';
+      if (isDir && (!f.keptSet || f.keptSet.has(key))) return 'keptDirs';
+      if (isDir && (f.bindingsUnread || f.noted === null || (f.boundNow && f.boundNow.has(key)) || (f.noted instanceof Set ? f.noted.has(key) : noteHeld(p)))) return 'notedSpared';   // r3786: the store's facts (or, with none, the note's presence)
+      if (isDir && isRegistered(f, p)) return 'regSpared'; // verify F1: a registered profile's directory is its logins — never swept
+      return null;
+    };
+    const saysUnread = (why) => { try { log.warn?.(`[browser] the boot sweep removed ${tally.swept ? `nothing more after ${tally.swept} object(s)` : 'NOTHING this pass'}: the conversations' records could not all be read (${why}) — a running conversation's browser could be among them`); } catch { } };
     const sweptAt = Date.now();
-    for (const [dir, isDir] of [[ENV_DIR, false], [PROFILE_DIR, true]]) {
-      let names = []; try { names = fs.readdirSync(dir); } catch { continue; }
-      for (const n of names) {
+    // A create in flight has written its indirection and not yet its meta.
+    // Every sweeper in this tree refuses to remove something that young,
+    // and this one reports the age it spared rather than shrugging.
+    // CLAMPED AT ZERO on purpose: `sweptAt` is `Date.now()` (millisecond truncation)
+    // while `mtimeMs` carries sub-millisecond precision, so a file written
+    // microseconds ago measures as -1 ms old. Negative is already "younger
+    // than the grace", but a negative AGE in a log line is a bug report
+    // against whoever reads it (measured: -1 on this box's tmpfs, first run).
+    const isYoung = (name, st) => { const ageMs = st ? Math.max(0, sweptAt - st.mtimeMs) : Infinity; if (!(graceMs > 0 && ageMs < graceMs)) return false; spared.push({ name, ageMs: Math.round(ageMs) }); tally.kept++; return true; };
+    let first = factsNow();
+    if (first.stop !== undefined) { saysUnread(first.stop); return { swept: 0, kept: 0, spared: [], skipped: 'the conversations\' records could not all be read', metaUnreadable: true, why: first.stop }; }
+    let last = first, looked = 0;
+    pass: for (const [dir, isDir] of [[ENV_DIR, false], [PROFILE_DIR, true]]) {
+      let names = []; try { names = await fs.promises.readdir(dir); } catch { continue; }
+      for (const name of names) {
+        const p = path.join(dir, name), left = LEFT_ASIDE.exec(name);
+        // what a hub that ended in the middle of a removal left: judged then, moved aside, never emptied (this sweep's, the kept store's)
+        if (left) { if (sweptAt - Number(left[1]) >= graceMs) { try { await fs.promises.rm(p, { recursive: true, force: true }); tally.swept++; } catch { } } continue; }
         // `.cwd` is the C rung's sidecar (r4) — swept with its link, or it is
         // one more thing under data/ that nothing owns.
         // A child's config (`<key>.<n>.json`, rung D's sub-agent) is OWNED by its
         // parent key: it lives exactly as long as the parent session does.
-        const key = B.parentKeyOf(isDir ? n : n.replace(/\.(json|profile|cwd)$/, ''));
+        const key = B.parentKeyOf(isDir ? name : name.replace(/\.(json|profile|cwd)$/, ''));
         if (!B.isBrowserKey(key)) continue;
-        if (live.has(key)) { kept++; continue; }
-        if (isDir && (!keptSet || keptSet.has(key))) { keptDirs++; continue; }
-        if (isDir && (bindingsUnread || noted === null || (boundNow && boundNow.has(key)) || (noted instanceof Set ? noted.has(key) : noteHeld(path.join(dir, n))))) { notedSpared++; continue; }   // r3786: the store's facts (or, with none, the note's presence)
-        if (isDir && isRegistered(path.join(dir, n))) { regSpared++; continue; } // verify F1: a registered profile's directory is its logins — never swept
-        // A create in flight has written its indirection and not yet its meta.
-        // Every sweeper in this tree refuses to remove something that young,
-        // and this one reports the age it spared rather than shrugging.
-        let ageMs = Infinity;
-        // CLAMPED AT ZERO on purpose: `sweptAt` is `Date.now()` (millisecond
-        // truncation) while `mtimeMs` carries sub-millisecond precision, so a
-        // file written microseconds ago measures as -1 ms old. Negative is
-        // already "younger than the grace", but a negative AGE in a log line is
-        // a bug report against whoever reads it (measured: -1 on this box's
-        // tmpfs, first run).
-        try { ageMs = Math.max(0, sweptAt - fs.lstatSync(path.join(dir, n)).mtimeMs); } catch { }
-        if (graceMs > 0 && ageMs < graceMs) { spared.push({ name: n, ageMs: Math.round(ageMs) }); kept++; continue; }
-        if (!isDir && n.endsWith('.cwd')) {   // B-574d browser-stores 8/8 (its reads): a sidecar is the store writer's record — one whose write is still OWED is spared (its file's mtime is the old one until the write lands: the grace cannot see it); any other's memory and pending state are dropped before the removal (a late landing never brings it back)
-          const cf = path.join(dir, n);
+        const early = sparedAs(first, p, isDir, key);
+        if (early) { tally[early]++; if (++looked % 100 === 0) await aTurn(); continue; }
+        let st = null; try { st = await fs.promises.lstat(p); } catch { }
+        if (isYoung(name, st)) continue;
+        // ── THE REMOVAL'S OWN TURN: from here to the entry's end nothing else runs
+        const f = factsNow();
+        if (f.stop !== undefined) { saysUnread(f.stop); last = { ...last, stopped: f.stop }; break pass; }
+        last = f;
+        const now = sparedAs(f, p, isDir, key); if (now) { tally[now]++; continue; }
+        try { st = fs.lstatSync(p); } catch { continue; }   // gone meanwhile
+        if (isYoung(name, st)) continue;   // written since the first look: a start that took this key again
+        if (!isDir && name.endsWith('.cwd')) {   // B-574d browser-stores 8/8 (its reads): a sidecar is the store writer's record — one whose write is still OWED is spared (its file's mtime is the old one until the write lands: the grace cannot see it); any other's memory and pending state are dropped before the removal (a late landing never writes it back)
           let spare = false;
-          try { const SW = require('../store-writer.js').storeWriter(); spare = SW.pending(cf); if (!spare) SW.forget(cf); } catch { /* nothing owed */ }
-          if (spare) { owedSpared++; continue; }
-          CWD_MEMO.delete(cf);
+          try { const SW = require('../store-writer.js').storeWriter(); spare = SW.pending(p); if (!spare) SW.forget(p); } catch { /* nothing owed */ }
+          if (spare) { tally.owedSpared++; continue; }
+          CWD_MEMO.delete(p);
         }
-        try { fs.rmSync(path.join(dir, n), { recursive: true, force: true }); swept++; } catch { }
+        const aside = `${p}.removing-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+        try { fs.renameSync(p, aside); tally.swept++; } catch { continue; }
+        try { await fs.promises.rm(aside, { recursive: true, force: true }); } catch { }   // what is left of it goes at a later start
       }
     }
+    const { swept, kept, keptDirs, notedSpared, regSpared, owedSpared } = tally, { keptSet, noted, bindingsUnread, regDirs } = last;
     if (swept || spared.length || owedSpared) {
       try { log.log?.(`[browser] swept ${swept} orphaned browser env object(s); ${kept} live${notedSpared ? `; ${notedSpared} key-named folder(s) spared (${bindingsUnread ? 'the bindings could not be read' : noted === null ? 'the kept folders\' notes are not read to their end yet' : 'a note in the folder names its conversation'})` : ''}${keptDirs ? `; ${keptDirs} kept browser director${keptDirs === 1 ? 'y' : 'ies'} left to the kept store${keptSet ? '' : ' (its file could not be read — every key-named directory was spared)'}` : ''}${regSpared ? `; ${regSpared} director${regSpared === 1 ? 'y' : 'ies'} a named profile registered in place spared${regDirs ? '' : ' (the profile registry could not be read — every key-named directory was spared)'}` : ''}${spared.length ? `; spared ${spared.length} younger than ${graceMs}ms (a create may still be in flight)` : ''}${owedSpared ? `; ${owedSpared} sidecar(s) spared: written by this process, not landed yet` : ''}`); } catch { }
     }
-    return { swept, kept, spared, owedSpared, sweptAt, graceMs, keptDirs, keptUnreadable: !keptSet, registeredDirs: regSpared, registryUnreadable: !regDirs, notedSpared, bindingsUnread, notesUnknown: noted === null };
+    return { swept, kept, spared, owedSpared, sweptAt, graceMs, keptDirs, keptUnreadable: !keptSet, registeredDirs: regSpared, registryUnreadable: !regDirs, notedSpared, bindingsUnread, notesUnknown: noted === null, ...(last.stopped !== undefined ? { metaUnreadable: true, why: last.stopped } : {}) };
   }
 
   /**
@@ -923,15 +954,16 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
    * identity verify r4 (2026-09-28): does anything on THIS side name the conversation key `bk` (its parent key)? The
    * durable bindings (every conversation → key row, pruned past MAX_BINDINGS — a pruned row's key is exactly the one a
    * fresh mint must still avoid, which the meta join below covers while the meta exists), any entry of the env
-   * directory named by the key (`<key>.json` / `.profile` / `.cwd`, a child's `<key>.N.json`), the scratch profile
+   * directory named by the key (`<key>.json` / `.profile` / `.cwd`), the scratch profile
    * directory, and every session-meta file naming it. Asked by the fresh-key rule at every mint; unreadable ⇒ named.
    */
   function keyNamed(bk) {
     const K = B.parentKeyOf(String(bk || ''));
     if (!B.isBrowserKey(K)) return false;
     try { if (bindings.keys().has(K)) return true; } catch { return true; }
-    try { if (fs.readdirSync(ENV_DIR).some((n) => n === K || n.startsWith(K + '.'))) return true; } catch (e) { if (!e || e.code !== 'ENOENT') return true; }
-    try { fs.lstatSync(scratchDirFor(K)); return true; } catch (e) { if (!e || e.code !== 'ENOENT') return true; }
+    // by NAME, never by a listing (row B-fc0d): the whole folder was listed on the hub's loop at every new conversation. A helper's own file alone names
+    // nobody: it is written anew at each helper's start, and a helper that still counts stands in the keeper's registry, which the rule asks beside this
+    for (const p of [path.join(ENV_DIR, K), configPathFor(K), linkPathFor(K), cwdPathFor(K), scratchDirFor(K)]) { try { fs.lstatSync(p); return true; } catch (e) { if (!e || e.code !== 'ENOENT') return true; } }
     try { if (liveKeysFromMeta().has(K)) return true; } catch { return true; }
     // lane browser-resume (§3.9): a KEPT browser (a tabs-only one has no directory to lstat) is its conversation's —
     // a fresh key never lands on it. r3023 (the kept-store cut's round, the coordinator's ruling): the kept rule names a key

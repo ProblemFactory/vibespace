@@ -396,7 +396,7 @@ console.log('— ③ the routes, the shipped CLI and the per-session config: a m
   last = cmds()[cmds().length - 1];
   ok(c.status === 0 && last.session === 'vs-' + KEY_A + '.1' && last.ns === 'vs-' + KEY_A + '.1' && verdictOf(/child handle/.test(c.stderr)), 'a child handle runs the command in the child\'s OWN ephemeral browser');
   ok(last.config === childCfg && last.config !== cfgPath && last.profile === null, '…under the child\'s config, not the parent\'s (the fake logged what it was handed: config ≠ the parent\'s, no AGENT_BROWSER_PROFILE)');
-  ok(be.sweep(new Set([KEY_A]), { graceMs: 0 }).swept === 0 && verdictOf(fs.existsSync(childCfg)), 'the sweep keeps the child\'s config while its PARENT lives (owned by the parent key)');
+  ok((await be.sweep(new Set([KEY_A]), { graceMs: 0 })).swept === 0 && verdictOf(fs.existsSync(childCfg)), 'the sweep keeps the child\'s config while its PARENT lives (owned by the parent key)');
   const cc2 = be.childConfigFor(KEY_A + '.1');
   ok(cc2.path === childCfg && cc2.namesProfile === true && cc2.why === null, 'childConfigFor reports the parent NAMES a profile (the fact childEnvFor falls back on) and re-writes idempotently');
   ok(be.childConfigFor(KEY_A).path === null && verdictOf(/not a child key/.test(be.childConfigFor(KEY_A).why)), 'a non-child key gets no child config');
@@ -735,7 +735,7 @@ console.log('— r3079: the conversations\' records unread — the boot sweep re
   // the scene when the records READ: the running conversation's record keeps its indirection and folder; the unnamed key is swept
   {
     const sc = scene(BE, 'read');
-    const r = sc.e.sweep(new Set());
+    const r = await sc.e.sweep(new Set());
     ok(gateOf(still(sc.files[RUN])) && !fs.existsSync(sc.files[STRAY].cfg) && !r.metaUnreadable, 'PREMISE: with the records read, a running conversation known only from its record keeps its indirection and folder, and a key nobody names is swept (as before)', JSON.stringify({ r: { swept: r.swept, kept: r.kept }, run: still(sc.files[RUN]), stray: fs.existsSync(sc.files[STRAY].cfg) }));
   }
   let n = 0;
@@ -744,7 +744,7 @@ console.log('— r3079: the conversations\' records unread — the boot sweep re
     const sc = scene(BE, `p${n}`);
     pl.place(sc.md, sc.rec);
     if (!pl.holds(sc.md)) { try { fs.chmodSync(sc.md, 0o700); } catch { } console.log(`  (${pl.name}: this run lists a mode-0000 folder, so the placed refusal does not hold here — SAID, not judged)`); continue; }
-    const r = sc.e.sweep(new Set());
+    const r = await sc.e.sweep(new Set());
     try { fs.chmodSync(sc.md, 0o700); } catch { }
     ok(gateOf(still(sc.files[RUN])) && gateOf(still(sc.files[STRAY])) && r.swept === 0 && r.metaUnreadable === true && verdictOf(/could not all be read/.test(String(r.skipped || ''))),
       `${pl.name}: the boot sweep removes NO indirection that pass — the running conversation's config and folder stand (and the unnamed one waits too); it says why`, JSON.stringify({ r: { swept: r.swept, skipped: r.skipped || null, why: r.why || null }, run: still(sc.files[RUN]), stray: still(sc.files[STRAY]) }));
@@ -759,7 +759,7 @@ console.log('— r3079: the conversations\' records unread — the boot sweep re
     const BEpre = M1.load('src/server/browser-env.js', pre);
     const sc = scene(BEpre, 'ctl');
     placements[0].place(sc.md, sc.rec);
-    const r = sc.e.sweep(new Set());
+    const r = await sc.e.sweep(new Set());
     ok(pre !== src && !fs.existsSync(sc.files[RUN].cfg) && r.swept >= 1, 'CONTROL (RED): with the release\'s reading (an unread listing is «no conversation») the copy\'s sweep removes the running conversation\'s indirection', JSON.stringify({ swept: r.swept, run: fs.existsSync(sc.files[RUN].cfg) }));
     }
   }

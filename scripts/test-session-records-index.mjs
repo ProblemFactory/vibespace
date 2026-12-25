@@ -95,7 +95,7 @@ const hubOf = ({ SS = REAL.SS, BE = REAL.BE, BK = REAL.BK, CW = REAL.CW, left = 
 
 console.log('① filled once after the start, off the loop: each asker answers from memory');
 {
-  const askAll = (h) => ({ named: h.be.keyNamed(K(3)), free: h.be.keyNamed(K(7)), prior: h.be.priorKeyFor(C(1)), none: h.be.priorKeyFor(C(2)), here: h.fate(C(2)), away: h.fate(C(3)), nobody: h.fate(C(8)), swept: h.be.sweep(new Set()).swept, kept: h.cfg(K(1)), stray: h.cfg(STRAY) });
+  const askAll = async (h) => ({ named: h.be.keyNamed(K(3)), free: h.be.keyNamed(K(7)), prior: h.be.priorKeyFor(C(1)), none: h.be.priorKeyFor(C(2)), here: h.fate(C(2)), away: h.fate(C(3)), nobody: h.fate(C(8)), swept: (await h.be.sweep(new Set())).swept, kept: h.cfg(K(1)), stray: h.cfg(STRAY) });
   const right = (a) => a.named && !a.free && a.prior === K(1) && a.none === '' && a.here === 'gone' && a.away === 'remote' && a.nobody === 'unknown' && a.swept === 1 && a.kept && !a.stray;
   const h = hubOf(), f = await counted(h.META, () => h.index().whole());
   ok(f.r === true && f.sync.length === 0 && f.off === 1 + LEFT.length, `the fill: the folder's list and ${LEFT.length} records, all off the loop (${f.off} there, ${f.sync.length} synchronous)`, f);
@@ -184,7 +184,7 @@ console.log('③ not filled yet is «not known», never «none»');
   const held = (mods) => { const h = hubOf(mods); h.gate = gate(h.META); return h; };   // its folder's reads stand until the gate opens
   const opens = async (h, p) => { setImmediate(() => h.gate.release()); return p; };
   // the boot sweep
-  const sweep = async (h) => { const first = h.be.sweep(new Set()), kept = h.cfg(K(1)) && h.cfg(STRAY); await opens(h, h.be.recordsRead()); const then = h.be.sweep(new Set()); return { first: first.swept, why: first.why || null, kept, then: then.swept, own: h.cfg(K(1)), stray: h.cfg(STRAY) }; };
+  const sweep = async (h) => { const first = await h.be.sweep(new Set()), kept = h.cfg(K(1)) && h.cfg(STRAY); await opens(h, h.be.recordsRead()); const then = await h.be.sweep(new Set()); return { first: first.swept, why: first.why || null, kept, then: then.swept, own: h.cfg(K(1)), stray: h.cfg(STRAY) }; };
   const s = await sweep(held());
   ok(s.first === 0 && s.kept && /still being read/.test(String(s.why)) && s.then === 1 && s.own && !s.stray, 'the boot sweep: it removes nothing and says why; after the fill it takes the stray file and keeps the running conversation\'s', s);
   const sr = await under(red(INDEX, 'const said = !filled ? why : u.length', 'const said = u.length', 'known-too-soon'), () => sweep(held()));
@@ -231,7 +231,7 @@ console.log('④ a record that does not read, a folder that does not list');
     const t = hubOf({ ...mods, left: [...LEFT, ['torn', refused ? { claudeSessionId: C(6), browserKey: K(6) } : TORN]] }); if (refused) REFUSED.add(t.file('torn'));
     await t.index().whole();
     const r = t.index().read(), order = async (c) => { const o = await t.be.startKeyOrder({ resumeId: c }); return o.code ? `${o.code}${o.kept ? ' kept' : ' NOT KEPT'}` : null; };
-    const out = { known: r.known, why: r.why, its: r.couldName(C(6)), others: r.couldName(C(8)), sweep: t.be.sweep(new Set()).swept, resume: await order(C(6)), other: await order(C(8)), own: (await t.be.startKeyOrder({ resumeId: C(1) })).prior, fork: t.be.recordOrder(C(6)).code || null };
+    const out = { known: r.known, why: r.why, its: r.couldName(C(6)), others: r.couldName(C(8)), sweep: (await t.be.sweep(new Set())).swept, resume: await order(C(6)), other: await order(C(8)), own: (await t.be.startKeyOrder({ resumeId: C(1) })).prior, fork: t.be.recordOrder(C(6)).code || null };
     out.late = (await first(t, C(6))).join(', '); out.written = t.persisted.length;
     REFUSED.delete(t.file('torn')); SMV.clear(t.socks.torn); return out;
   };
@@ -307,7 +307,7 @@ console.log('⑤ the wiring, and who still walks the folder');
   const srv = code('server.js'), WC = code('src/ws-create.js');
   const starts = (s) => { const fill = s.indexOf("require('./src/server/session-records.js').recordsOf(META_DIR).whole();"); return fill > 0 && s.indexOf('restoreSessions(); hub.turn(') > 0 && fill > s.indexOf('restoreSessions(); hub.turn('); };
   ok(starts(srv) && !starts(anchored(srv, "require('./src/server/session-records.js').recordsOf(META_DIR).whole();", '', 'nobody starts it')), 'the hub starts the fill after its restore', null);
-  const waits = (s) => /await browserEnvOf\(\)\?\.recordsRead\(\); browserEnvOf\(\)\?\.sweep\(new Set\(/.test(s);
+  const waits = (s) => /await browserEnvOf\(\)\?\.recordsRead\(\); await browserEnvOf\(\)\?\.sweep\(\(\) => new Set\(/.test(s);
   ok(waits(WC) && !waits(anchored(WC, 'await browserEnvOf()?.recordsRead(); ', '', 'the sweep that runs once, too soon')), 'the boot sweep, which runs once, waits for it — RED (a sweep that does not) is seen', null);
   ok(srv.includes("const META_DIR = path.join(__dirname, 'data', 'session-meta');") && srv.includes("const BUFFERS_DIR = path.join(__dirname, 'data', 'session-buffers');") && WC.includes("dataDir: require('path').dirname(BUFFERS_DIR),") && code(ENV).includes("recordsOf(path.join(dataDir, 'session-meta'))"), 'the askers name the door\'s own folder (another path would find no door and walk it)', null);
   // the create's own lines (its whole road needs a hub): a new key is told by its cause and kept or not by the order's word; a fork whose

@@ -64,7 +64,7 @@ async function scene(KS, { torn = false } = {}) {
   let S;
   try { S = KS.create({ dataDir: dir, keeper: stoppedKeeper, liveKeys: () => new Set(), log: quiet, sweepEveryMs: 0, thereEveryMs: 0 }); S.has(KEYS[0]); }   // the start's load
   finally { fs.readFileSync = realRead; }
-  const sw = be.sweep(new Set(), { graceMs: 0 });   // THE REAL BOOT SWEEP
+  const sw = await be.sweep(new Set(), { graceMs: 0 });   // THE REAL BOOT SWEEP
   const left = KEYS.filter((k) => fs.existsSync(path.join(be.scratchDirFor(k), 'Cookies'))).length;
   S.noteStart('bk-0000c013', { hasDir: true });   // a kept browser noted after it: the store writes (or not)
   const out = { refused, removed: KEYS.length - left, same: fs.existsSync(file) && realRead(file, 'utf8') === bytes, swept: sw.swept, keptDirs: sw.keptDirs };
@@ -219,7 +219,7 @@ async function tornRun(KS, extra = {}) {
   const rows = S.list(), facts = rf(S);
   let doc = null; try { doc = JSON.parse(fs.readFileSync(w.file, 'utf8')); } catch { doc = null; }
   const copies = fs.readdirSync(w.dir).filter((n) => n.startsWith(KB.KEPT_FILE + '.corrupt-'));
-  const boot = w.be.sweep(new Set(), { graceMs: 0 });   // THE REAL BOOT SWEEP (browser-env's own read of the file)
+  const boot = await w.be.sweep(new Set(), { graceMs: 0 });   // THE REAL BOOT SWEEP (browser-env's own read of the file)
   const hourly = await S.sweep();                        // THE REAL HOURLY SWEEP (past the grace: graceMs 0)
   const out = { rows: rows.length, recovered: rows.filter((r) => r.recovered).length, n: facts && facts.n, copy: !!(facts && facts.copy && /^browser-kept\.json\.corrupt-/.test(facts.copy)), copies: copies.length,
     named: doc ? Object.keys(doc.entries || {}).length : null, bootRemoved: boot.swept, ended: hourly && hourly.ended, removed: hourly && hourly.removed, left: w.left() };
@@ -243,7 +243,7 @@ async function unfinishedRun(KS) {
   // waited on the rebuild's ATTEMPT (its listing asked, then its turn settled) — never on the held state a red copy would never reach
   await until(() => asked > 0); await until(() => !!hf(S) || fs.readFileSync(w.file, 'utf8') !== TORN, 3000);   // r3961: the attempt's own end (held again, or the red copy's write) — no fixed sleep
   const held = hf(S), same = fs.readFileSync(w.file, 'utf8') === TORN, sw = await S.sweep();
-  const boot = w.be.sweep(new Set(), { graceMs: 0 });
+  const boot = await w.be.sweep(new Set(), { graceMs: 0 });
   answer = { ok: true, dirs: KEYS.map((k) => ({ name: k, mtimeMs: 1000, id: null, note: 'none', doc: null })), regs: [] };   // r3786: the listing's answer (the folders, their notes, the registered folders)
   await again(S);
   await until(() => !hf(S));
@@ -611,7 +611,7 @@ async function copyRun(KS) {
   const dir = noteWorld({ folders: [[A, { key: A, conversation: CA, firstAt: 1000 }], [B, { key: A, conversation: CA, firstAt: 1000 }]], bindings: { [CA]: { key: A, at: 1000 } } });
   const { S, be, bb, there } = startOver(dir, KS);
   const r = await S.reconciled();
-  const boot = be.sweep(new Set(), { graceMs: 0 });
+  const boot = await be.sweep(new Set(), { graceMs: 0 });
   const out = { done: r.done, rowA: S.has(A), rowB: S.has(B), notedB: !!(S.notedKeys() && S.notedKeys().has(B)), copyGone: !there(B), aKept: there(A), boundA: bb.lookup(CA) === A, swept: boot.swept };
   try { S.shutdown(); } catch { }
   return out;
@@ -827,7 +827,7 @@ async function bootRun(BEm, { keptKeys, keptNoted, bindingsBytes = null, listByt
   if (bindingsBytes !== null) fs.writeFileSync(path.join(dir, 'browser-env', 'bindings.json'), bindingsBytes);
   if (listBytes !== null) fs.writeFileSync(path.join(dir, KB.KEPT_FILE), listBytes);
   const be = BEm.create({ dataDir: dir, homeDir: path.join(dir, 'home'), serverSetting: () => undefined, log: quiet, socketDirBase: path.join(dir, 'sock'), ...(keptKeys ? { keptKeys } : {}), ...(keptNoted ? { keptNoted: () => keptNoted(K) } : {}) });
-  const sw = be.sweep(new Set(), { graceMs: 0 });
+  const sw = await be.sweep(new Set(), { graceMs: 0 });
   return { removed: !fs.existsSync(path.join(dir, 'browser-profiles', K, 'Cookies')), notedSpared: sw.notedSpared, keptUnreadable: sw.keptUnreadable };
 }
 const BESRC = fs.readFileSync(path.join(REPO, 'src/server/browser-env.js'), 'utf8');
@@ -835,10 +835,10 @@ const shapeRun = await bootRun(BE, { listBytes: JSON.stringify({ version: 1, ent
 const shapeRed = await bootRun(MUT.load('src/server/browser-env.js', anchored(BESRC, "    if (a.state !== 'data') return null;\n", "    if (a.state !== 'data') return new Set();\n", 'r3786 the boot sweep\'s own parse: a wrong shape is «no rows»'), 'kept-sweep-shape'), { listBytes: JSON.stringify({ version: 1, entries: [] }) });
 ok(!shapeRun.removed && shapeRun.keptUnreadable && shapeRed.removed, 'RULE 1 (the verifier\'s scene 1): a list whose entries are not the store\'s shape is TORN to the boot sweep (judged by the store\'s own judge) — every key-named folder spared — RED: the sweep\'s own parse reads it as «no rows» and removes the folder', { shapeRun, shapeRed });
 const noted = await bootRun(BE, { keptKeys: () => new Set(), keptNoted: (k) => new Set([k]) });
-const notedRed = await bootRun(MUT.load('src/server/browser-env.js', anchored(BESRC, "(noted instanceof Set ? noted.has(key) : noteHeld(path.join(dir, n)))", 'false', 'r3786 a noted folder removed by age'), 'kept-sweep-noted-age'), { keptKeys: () => new Set(), keptNoted: (k) => new Set([k]) });
+const notedRed = await bootRun(MUT.load('src/server/browser-env.js', anchored(BESRC, "(f.noted instanceof Set ? f.noted.has(key) : noteHeld(p))", 'false', 'r3786 a noted folder removed by age'), 'kept-sweep-noted-age'), { keptKeys: () => new Set(), keptNoted: (k) => new Set([k]) });
 ok(!noted.removed && noted.notedSpared === 1 && notedRed.removed, 'RULE 2: the store names no row for a folder whose note names its conversation — the boot sweep does NOT remove it by age — RED: removed by its age', { noted, notedRed });
 const unread = await bootRun(BE, { keptKeys: () => new Set(), keptNoted: () => new Set(), bindingsBytes: '{"v":1,"byConversation":{"x' });
-const unreadRed = await bootRun(MUT.load('src/server/browser-env.js', anchored(BESRC, "(bindingsUnread || noted === null ||", "(noted === null ||", 'r3786 the bindings unread ignored'), 'kept-sweep-bind-unread'), { keptKeys: () => new Set(), keptNoted: () => new Set(), bindingsBytes: '{"v":1,"byConversation":{"x' });
+const unreadRed = await bootRun(MUT.load('src/server/browser-env.js', anchored(BESRC, "(f.bindingsUnread || f.noted === null ||", "(f.noted === null ||", 'r3786 the bindings unread ignored'), 'kept-sweep-bind-unread'), { keptKeys: () => new Set(), keptNoted: () => new Set(), bindingsBytes: '{"v":1,"byConversation":{"x' });
 ok(!unread.removed && unread.notedSpared === 1 && unreadRed.removed, 'RULE 3: the bindings unread (torn) — no key-named folder is removed, whatever the list says — RED: removed', { unread, unreadRed });
 {
   const WC = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8'), MW = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
@@ -1133,7 +1133,7 @@ console.log('㉟s r7308: a kept folder\'s note read SHORT in the listing child i
     await S.reconcile('start').catch(() => false);
     const state = S._reconcileState();
     try { await S.sweep(); } catch { }
-    try { be.sweep(new Set(), { graceMs: 0 }); } catch { }
+    try { await be.sweep(new Set(), { graceMs: 0 }); } catch { }
     const out = { state, kept: there(A) };
     try { S.shutdown(); } catch { }
     return out;
@@ -1152,7 +1152,7 @@ async function noStoreRun(BEm) {
   const dir = noteWorld({ folders: [[K, 'any bytes: a note file the sweep does not judge']], rows: {} });
   twoHoursOld(path.join(dir, 'browser-profiles', K));
   const be = BEm.create({ dataDir: dir, homeDir: path.join(dir, 'home'), serverSetting: () => undefined, log: quiet, socketDirBase: path.join(dir, 'sock') });   // no keptKeys, no keptNoted: no live store
-  be.sweep(new Set(), { graceMs: 0 });
+  await be.sweep(new Set(), { graceMs: 0 });
   return { kept: fs.existsSync(path.join(dir, 'browser-profiles', K, 'Cookies')) };
 }
 const N36 = await noStoreRun(BE), N36x = await noStoreRun(MUT.load('src/server/browser-env.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/browser-env.js'), 'utf8'), "    const noteHeld = (dir) => { try { fs.lstatSync(path.join(dir, require('./browser-kept-note.js').NOTE_NAME)); return true; } catch (e) { return !e || e.code !== 'ENOENT'; } };", '    const noteHeld = () => false;', 'r3786 the note not looked for'), 'kept-sweep-nostore-note'));
@@ -1167,10 +1167,10 @@ console.log('㊲ r3963 (item 6): LAW 4 — a folder a STANDING BINDING names is 
     return { A, B, C, dir };
   };
   const BESRC6 = fs.readFileSync(path.join(REPO, 'src/server/browser-env.js'), 'utf8');
-  const BEred = MUT.load('src/server/browser-env.js', anchored(BESRC6, ' || (boundNow && boundNow.has(key))', '', 'r3786 the sweep asks no binding'), 'kept-sweep-bound-folder');
+  const BEred = MUT.load('src/server/browser-env.js', anchored(BESRC6, ' || (f.boundNow && f.boundNow.has(key))', '', 'r3786 the sweep asks no binding'), 'kept-sweep-bound-folder');
   // (i) NO live store in the process (a fresh browser-env over the data)
-  const noStore = (BEm) => { const s = scene(); const be = BEm.create({ dataDir: s.dir, homeDir: path.join(s.dir, 'home'), serverSetting: () => undefined, log: quiet, socketDirBase: path.join(s.dir, 'sock') }); be.sweep(new Set(), { graceMs: 0 }); return { bound: fs.existsSync(path.join(s.dir, 'browser-profiles', s.A, 'Cookies')), other: fs.existsSync(path.join(s.dir, 'browser-profiles', s.B, 'Cookies')) }; };
-  const I = noStore(BE), Ix = noStore(BEred);
+  const noStore = async (BEm) => { const s = scene(); const be = BEm.create({ dataDir: s.dir, homeDir: path.join(s.dir, 'home'), serverSetting: () => undefined, log: quiet, socketDirBase: path.join(s.dir, 'sock') }); await be.sweep(new Set(), { graceMs: 0 }); return { bound: fs.existsSync(path.join(s.dir, 'browser-profiles', s.A, 'Cookies')), other: fs.existsSync(path.join(s.dir, 'browser-profiles', s.B, 'Cookies')) }; };
+  const I = await noStore(BE), Ix = await noStore(BEred);
   ok(I.bound && !I.other && !Ix.bound, '(i) no live store: the folder the binding names is spared; the folder nothing names goes (the control) — RED (today\'s sweep, no binding asked): BOTH removed', { I, Ix });
   // (ii) a START: fresh bindings, a fresh store, a fresh boot sweep wired to its verdict, over the same data
   const withStore = async (KS) => {
@@ -1180,7 +1180,7 @@ console.log('㊲ r3963 (item 6): LAW 4 — a folder a STANDING BINDING names is 
     const o = startOver(dir, KS);
     const t0 = Date.now();
     await o.S.reconciled();
-    o.be.sweep(new Set(), { graceMs: 0 });
+    await o.be.sweep(new Set(), { graceMs: 0 });
     const note = noteOf(path.join(dir, 'browser-profiles', s.A));
     const e = o.S.get(s.A);
     const out = { row: o.S.has(s.A), note: !!note && note.key === s.A && note.conversation === s.C, bound: o.bb.lookup(s.C) === s.A, kept: o.there(s.A), other: o.there(s.B), last: e ? e.lastUsedAt : null, t0 };
@@ -1257,7 +1257,7 @@ console.log('㊴ r4099: PAST ITS BOUND A DOOR HANDS A BROWSER THAT IS NOT KEPT �
     const boundTo = s.o.bb.lookup(s.C);
     s.clocks.wall += 3 * 3600e3;
     await s.o.S.sweep();
-    s.o.be.sweep(new Set(), { graceMs: 0 });
+    await s.o.be.sweep(new Set(), { graceMs: 0 });
     const out = { ...(afterFacts ? { after: afterFacts } : {}), gate: g ? g.kept : null, noteNew: NEW ? fs.existsSync(path.join(s.o.S.dirOf(NEW), NOTE)) : null, bound: boundTo === s.OLD ? 'its OWN old browser' : boundTo && boundTo === NEW ? 'the NEW browser' : boundTo || 'none', oldLeft: fs.existsSync(path.join(s.dir, 'browser-profiles', s.OLD, 'Cookies')), newLeft: NEW ? fs.existsSync(s.o.S.dirOf(NEW)) : null };
     try { s.o.S.shutdown(); } catch { }
     return out;
@@ -1468,6 +1468,84 @@ console.log('B-574d browser-stores: the start\'s records judge the refusals');
   const EARLYJ = '    judgeEarly(file, J, log);\n';
   const J2x = await killScene(MUT.load('src/server/browser-bindings.js', anchored(BBS, EARLYJ, '', 'the early bindings judged'), 'bs2-no-early'), 'red-early', { early: true });
   if (!J2x.asked) skip2('(2) RED early'); else ok(J2x.y === KX, 'RED (anchored copy: the bindings made while the records are read never judged): Y keeps X\'s browser — (2)\'s early road goes red', J2x);
+}
+
+console.log('㊶ B-fc0d (主开发 r17607): THE BOOT SWEEP IN STEPS — a turn of the loop for each entry, the rules asked again at the removal, the deleting on the file threads');
+{
+  const ESRC = fs.readFileSync(path.join(REPO, 'src/server/browser-env.js'), 'utf8');
+  const redEnv = (cuts, tag) => MUT.load('src/server/browser-env.js', cuts.reduce((s, [from, to]) => anchored(s, from, to, tag), ESRC), 'kept-sweep-' + tag);
+  /** a data folder with `n` keys nobody names, each an old config and an old folder with a file in it → its browser-env and the places */
+  const strays = (BEm, n, extra = {}) => {
+    const dir = path.join(ROOT, `x${++wn}`), E = path.join(dir, 'browser-env'), P = path.join(dir, 'browser-profiles'), md = path.join(dir, 'session-meta');
+    for (const d of [E, P, md]) fs.mkdirSync(d, { recursive: true });
+    const keys = Array.from({ length: n }, freshKey), cfg = (k) => path.join(E, `${k}.json`), prof = (k) => path.join(P, k);
+    for (const k of keys) { fs.writeFileSync(cfg(k), '{}'); fs.mkdirSync(path.join(prof(k), 'Default'), { recursive: true }); fs.writeFileSync(path.join(prof(k), 'Default', 'Cookies'), 'x'); twoHoursOld(cfg(k)); twoHoursOld(prof(k)); }
+    const be = BEm.create({ dataDir: dir, homeDir: path.join(dir, 'home'), serverSetting: () => undefined, log: quiet, socketDirBase: path.join(dir, 'sock'), ...extra });
+    return { be, keys, cfg, prof, E, P, md, stand: () => keys.filter((k) => fs.existsSync(cfg(k)) || fs.existsSync(prof(k))).length };
+  };
+  /** the most folders the sweep judges in ONE turn of the loop: the kept list counts what it is asked, a turn starts the count again */
+  const inOneTurn = async (BEm, n, kept) => {
+    let on = true, now = 0, most = 0;
+    class Counted extends Set { has(k) { now++; most = Math.max(most, now); return super.has(k); } }
+    const list = new Counted(), s = strays(BEm, n, { keptKeys: () => list, keptNoted: () => new Set() });
+    if (kept) for (const k of s.keys) list.add(k);
+    const tick = () => { now = 0; if (on) setImmediate(tick); };
+    tick(); const r = await s.be.sweep(new Set()); on = false;
+    return { most, swept: r.swept, keptDirs: r.keptDirs, stand: s.stand() };
+  };
+  // (a) removed ones and spared ones
+  const A = await inOneTurn(BE, 60, false), A2 = await inOneTurn(BE, 250, true);
+  ok(A.swept === 120 && A.stand === 0 && A.most <= 10, `(a) 60 old files and 60 old folders removed: at most ${A.most} folder(s) judged in one turn of the loop`, A);
+  ok(A2.keptDirs === 250 && A2.most <= 100, `(a) 250 kept folders walked past: at most ${A2.most} in one turn`, A2);
+  const Ax = await inOneTurn(redEnv([["names = await fs.promises.readdir(dir);", "names = fs.readdirSync(dir);"], ["st = await fs.promises.lstat(p);", "st = fs.lstatSync(p);"],
+    ["try { await fs.promises.rm(aside, { recursive: true, force: true }); } catch { }", "try { fs.rmSync(aside, { recursive: true, force: true }); } catch { }"]], 'one-stretch'), 60, false);
+  ok(Ax.swept === 120 && Ax.most >= 60, `(a) RED (the release's shape: listing, look and removal on the loop): ${Ax.most} asks in one turn`, Ax);
+  const A2x = await inOneTurn(redEnv([["if (++looked % 100 === 0) await aTurn(); ", ""]], 'no-turn'), 250, true);
+  ok(A2x.most === 250, '(a) RED (no turn between the spared ones): all 250 in one', A2x);
+
+  // (b) the world moves on while it walks: a conversation that takes the key after the pass began
+  const late = async (BEm, atRemoval, asked = 0) => { const s = strays(BEm, 1); const r = await s.be.sweep(() => (++asked > 1 ? atRemoval(s, asked) : new Set())); return { swept: r.swept, kept: r.kept, cfg: fs.existsSync(s.cfg(s.keys[0])), prof: fs.existsSync(path.join(s.prof(s.keys[0]), 'Default', 'Cookies')) }; };
+  const isLive = (s) => new Set(s.keys), isWritten = (s, nth) => { const t = Date.now() / 1000; fs.utimesSync(nth === 2 ? s.cfg(s.keys[0]) : s.prof(s.keys[0]), t, t); return new Set(); };   // each at its own removal
+  const B1 = await late(BE, isLive), B2 = await late(BE, isWritten);
+  ok(B1.swept === 0 && B1.kept === 2 && B1.cfg && B1.prof, '(b) live since the pass began: asked again at the removal, its file and its folder stand', B1);
+  ok(B2.swept === 0 && B2.cfg && B2.prof, '(b) written since the first look at its age (a start that took the key again): both stand', B2);
+  const B1x = await late(redEnv([["        const f = factsNow();\n", "        const f = first;\n"]], 'facts-once'), isLive);
+  ok(B1x.swept === 2 && !B1x.cfg && !B1x.prof, '(b) RED (the rules asked once, at the pass\'s start): a live conversation\'s file and folder are removed', B1x);
+  const B2x = await late(redEnv([["        if (isYoung(name, st)) continue;   // written since the first look: a start that took this key again\n", ""]], 'age-once'), isWritten);
+  ok(B2x.swept === 2 && !B2x.cfg && !B2x.prof, '(b) RED (its age looked at once): both are removed', B2x);
+
+  // (c) renamed aside in the turn that judged it, deleted behind it: a start that makes the folder anew meanwhile keeps the new one
+  const remade = async (BEm) => {
+    const s = strays(BEm, 1), K = s.keys[0], rm = fs.promises.rm, gone = [];
+    fs.promises.rm = async function (p, ...a) { if (path.dirname(String(p)) === s.P) { gone.push(path.basename(String(p))); fs.mkdirSync(s.prof(K), { recursive: true }); fs.writeFileSync(path.join(s.prof(K), 'Cookies'), 'the new start\'s'); } return rm.call(this, p, ...a); };
+    let r; try { r = await s.be.sweep(new Set()); } finally { fs.promises.rm = rm; }
+    return { swept: r.swept, gone, fresh: fs.existsSync(path.join(s.prof(K), 'Cookies')), left: fs.readdirSync(s.P).length };
+  };
+  const C1 = await remade(BE);
+  ok(C1.swept === 2 && C1.gone.length === 1 && /^bk-[0-9a-f]{8}\.removing-\d+-[0-9a-f]{4}$/.test(C1.gone[0]) && C1.fresh && C1.left === 1, '(c) the folder deleted is the one moved aside; the one a start made at that moment stands', C1);
+  const C1x = await remade(redEnv([["try { fs.renameSync(p, aside); tally.swept++; } catch { continue; }", "tally.swept++;"], ["await fs.promises.rm(aside, {", "await fs.promises.rm(p, {"]], 'in-place'));
+  ok(!C1x.fresh, '(c) RED (deleted in its place): the new folder goes with the old one', C1x);
+  const leftOf = async (BEm) => { const s = strays(BEm, 0), K = freshKey(), old = `${K}.removing-${Date.now() - 2 * 3600e3}-0a1b`, young = `${K}.removing-${Date.now()}-0a1c`, other = `${K}.removing-notes`; for (const n of [old, young, other]) fs.mkdirSync(path.join(s.P, n, 'Default'), { recursive: true }); await s.be.sweep(new Set()); const has = (n) => fs.existsSync(path.join(s.P, n)); return { old: has(old), young: has(young), other: has(other) }; };
+  const C2 = await leftOf(BE), C2x = await leftOf(redEnv([["if (left) { if (", "if (left) { if (false && "]], 'left-stays'));
+  ok(!C2.old && C2.young && C2.other && C2x.old, '(c) what a hub that ended in the middle of a removal left goes at a later start, past the grace; a young one and a name of another form stand — RED: it stays for good', { C2, C2x });
+
+  // (d) the records stop being readable in the middle of a pass
+  const stops = async (BEm) => { let asked = 0; const s = strays(BEm, 2), r = await s.be.sweep(() => { if (++asked === 3) { fs.rmSync(s.md, { recursive: true }); fs.writeFileSync(s.md, 'not a folder'); } return new Set(); }); return { swept: r.swept, unread: r.metaUnreadable === true, why: !!r.why, stand: s.stand() }; };
+  const D1 = await stops(BE), D1x = await stops(redEnv([["        const f = factsNow();\n", "        let f = factsNow(); if (f.stop !== undefined) f = first;\n"]], 'goes-on'));
+  ok(D1.swept === 1 && D1.unread && D1.why && D1.stand === 2 && D1x.swept === 4, '(d) the conversations\' records cannot be read any more: the pass stops there and says so — RED (it goes on with what it knew): everything goes', { D1, D1x });
+
+  // (e) the fresh-key rule asks for the names, never for the folder's list
+  const names = (BEm) => {
+    const s = strays(BEm, 3), real = fs.readdirSync; let lists = 0; const seen = {};
+    fs.readdirSync = function (p, ...a) { if (path.resolve(String(p)) === s.E) lists++; return real.call(this, p, ...a); };
+    try {
+      for (const tail of ['', '.json', '.profile', '.cwd']) { const K = freshKey(); fs.writeFileSync(path.join(s.E, K + tail), '{}'); seen[tail || 'bare'] = s.be.keyNamed(K); }
+      seen.folder = s.be.keyNamed(s.keys[0]); seen.free = s.be.keyNamed(freshKey());
+    } finally { fs.readdirSync = real; }
+    return { lists, seen };
+  };
+  const E1 = names(BE), E1x = names(redEnv([["    for (const p of [path.join(ENV_DIR, K), configPathFor(K),", "    fs.readdirSync(ENV_DIR);\n    for (const p of [path.join(ENV_DIR, K), configPathFor(K),"]], 'mint-lists'));
+  ok(E1.lists === 0 && ['bare', '.json', '.profile', '.cwd', 'folder'].every((k) => E1.seen[k] === true) && E1.seen.free === false && E1x.lists === 6, '(e) a new conversation\'s key: each of its files and its folder names it, the folder of all of them is never listed — RED: once a mint', { E1, E1x });
 }
 
 report();

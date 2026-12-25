@@ -808,7 +808,8 @@ console.log('— ⑥ THE FRESH-KEY RULE (r4): a browser key is 32 bits and carri
   // the env: the bindings, the directory entries, the scratch dir, the meta files
   ok(be.keyNamed(OLD) === false, '⑥ the env: nothing names the key yet');
   const ENV_DIR = path.join(DATA, 'browser-env'); fs.mkdirSync(ENV_DIR, { recursive: true });
-  for (const n of [OLD + '.json', OLD + '.profile', OLD + '.cwd', OLD + '.3.json']) { fs.writeFileSync(path.join(ENV_DIR, n), '{}'); ok(be.keyNamed(OLD) === true, `⑥ the env: a directory entry ${n} ⇒ named`); fs.unlinkSync(path.join(ENV_DIR, n)); }
+  for (const n of [OLD, OLD + '.json', OLD + '.profile', OLD + '.cwd']) { fs.writeFileSync(path.join(ENV_DIR, n), '{}'); ok(be.keyNamed(OLD) === true, `⑥ the env: a directory entry ${n} ⇒ named`); fs.unlinkSync(path.join(ENV_DIR, n)); }
+  { const h = path.join(ENV_DIR, OLD + '.3.json'); fs.writeFileSync(h, '{}'); ok(be.keyNamed(OLD) === false && kn((reg) => { reg.children[OLD + '.3'] = { parent: OLD, since: clock }; }) === true, '⑥ a helper\'s own file alone names nobody (asked by name, never by a listing — row B-fc0d; it is written anew at each helper\'s start): a helper that counts stands in the keeper\'s registry, and that names the key'); fs.unlinkSync(h); }
   ok(be.keyNamed(OLD) === false, '⑥ the env: the entries removed ⇒ fresh');
   fs.mkdirSync(path.join(DATA, 'browser-profiles', OLD), { recursive: true }); ok(be.keyNamed(OLD) === true, '⑥ the env: the scratch profile directory ⇒ named'); fs.rmdirSync(path.join(DATA, 'browser-profiles', OLD));
   fs.mkdirSync(path.join(DATA, 'session-meta'), { recursive: true }); fs.writeFileSync(path.join(DATA, 'session-meta', 'sess-old.json'), JSON.stringify({ browserKey: OLD })); ok(be.keyNamed(OLD) === true, '⑥ the env: a session-meta file naming the key ⇒ named'); fs.unlinkSync(path.join(DATA, 'session-meta', 'sess-old.json'));

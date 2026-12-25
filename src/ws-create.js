@@ -285,9 +285,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   // The live set is passed EXPLICITLY — `sweep(null)` means "I could not
   // enumerate" and deliberately removes nothing.
   // 主开发 r15710: …and the conversations' RECORDS are waited for, however long their storage takes (this sweep has no person waiting and
-  // runs once: asked before their fill's end it would remove nothing, for the hub's whole life). The live set is taken after that wait
+  // runs once: asked before their fill's end it would remove nothing, for the hub's whole life). The live set is taken after that wait,
+  // and again at each removal: the sweep goes in steps (row B-fc0d)
   setTimeout(async () => {
-    try { await browserEnvOf()?.recordsRead(); browserEnvOf()?.sweep(new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean))); } catch { }
+    try { await browserEnvOf()?.recordsRead(); await browserEnvOf()?.sweep(() => new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean))); } catch { }
   }, 20000).unref?.();
 
   // B-f698 verify r1: conversation → the promise its in-flight resume settles (see the resume guard)

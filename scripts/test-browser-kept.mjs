@@ -299,11 +299,11 @@ const ENV_DATA = path.join(ROOT, 'env-data'); fs.mkdirSync(ENV_DATA, { recursive
   for (const k of [KEY_A, KEY_B, KEY_C]) fs.mkdirSync(kd(k), { recursive: true });
   fs.writeFileSync(path.join(kd(KEY_A), 'Cookies'), 'login');
   fs.writeFileSync(path.join(ENV_DATA, KB.KEPT_FILE), JSON.stringify({ version: 1, entries: { [KEY_A]: { hasDir: true }, [KEY_C]: { hasDir: false, fenced: true, tabs: [{ url: 'https://c.test/' }] } } }));
-  const sw = be.sweep(new Set(), { graceMs: 0 });
+  const sw = await be.sweep(new Set(), { graceMs: 0 });
   ok(gateOf(fs.existsSync(path.join(kd(KEY_A), 'Cookies'))) && !fs.existsSync(kd(KEY_B)) && !fs.existsSync(r.configPath) && sw.keptDirs >= 1, 'the sweep SPARES a kept directory (its logins), still removes an unkept one, and still removes the kept key\'s config (the next spawn rewrites it)', sw);
   fs.mkdirSync(kd(KEY_B), { recursive: true });
   fs.writeFileSync(path.join(ENV_DATA, KB.KEPT_FILE), '{ not json');
-  const sw2 = be.sweep(new Set(), { graceMs: 0 });
+  const sw2 = await be.sweep(new Set(), { graceMs: 0 });
   ok(gateOf(fs.existsSync(kd(KEY_A))) && gateOf(fs.existsSync(kd(KEY_B))) && sw2.keptUnreadable === true, 'an UNREADABLE kept store spares every key-named directory (fail closed: a login is never deleted because a file could not be read)', sw2);
   fs.writeFileSync(path.join(ENV_DATA, KB.KEPT_FILE), JSON.stringify({ version: 1, entries: { 'bk-0000e005': { fenced: true, tabs: [{ url: 'https://e.test/' }] } } }));
   ok(be.keyNamed('bk-0000e005') === true && be.keyNamed('bk-0000e006') === false, 'the fresh-key rule sees a tabs-only kept key (no directory to find) — a new conversation never lands on it');
@@ -684,12 +684,12 @@ console.log('— ⑦ controls: each leg catches its pre-fix / broken copy');
   const M = mutantCopies('browser-kept', REPO);
   // (a) a sweep without the spare
   const envSrc = fs.readFileSync(path.join(REPO, 'src/server/browser-env.js'), 'utf8');
-  const spare = "        if (isDir && (!keptSet || keptSet.has(key))) { keptDirs++; continue; }\n";
+  const spare = "      if (isDir && (!f.keptSet || f.keptSet.has(key))) return 'keptDirs';\n";
   ok(verdictOf(envSrc.includes(spare)), 'control setup: the spare line is where the control cuts');
   const BEm = M.load('src/server/browser-env.js', editAnchor(envSrc, spare, '\n', "src/server/browser-env.js"), 'nospare');
   const D2 = path.join(ROOT, 'ctl-data'); fs.mkdirSync(path.join(D2, 'browser-profiles', KEY_A), { recursive: true });
   fs.writeFileSync(path.join(D2, KB.KEPT_FILE), JSON.stringify({ version: 1, entries: { [KEY_A]: { hasDir: true } } }));
-  BEm.create({ dataDir: D2, homeDir: HOME, log: quiet, socketDirBase: path.join(ROOT, 'sock') }).sweep(new Set(), { graceMs: 0 });
+  await BEm.create({ dataDir: D2, homeDir: HOME, log: quiet, socketDirBase: path.join(ROOT, 'sock') }).sweep(new Set(), { graceMs: 0 });
   ok(!fs.existsSync(path.join(D2, 'browser-profiles', KEY_A)), 'CONTROL: a sweep WITHOUT the spare deletes the kept logins — the leg in ③ is what catches it');
   // (b) a plan that removes a running entry
   const kbSrc = fs.readFileSync(path.join(REPO, 'src/browser-kept.js'), 'utf8');
@@ -1123,7 +1123,7 @@ async function keeperIdentityLeg(Kmod, tag) {
   return r;
 }
 /** browser-env's sweep once the kept entry ENDED: a registered profile's directory under data/browser-profiles/. */
-function envSweepLeg(BEmod, tag) {
+async function envSweepLeg(BEmod, tag) {
   const W = path.join(ROOT, 'f1-env-' + tag); fs.rmSync(W, { recursive: true, force: true });
   const D = path.join(W, 'data'); const P = path.join(D, 'browser-profiles');
   const mkd = (k) => { const d = path.join(P, k); fs.mkdirSync(path.join(d, 'Default'), { recursive: true }); fs.writeFileSync(path.join(d, 'Default/Cookies'), 'x'); return d; };
@@ -1132,12 +1132,12 @@ function envSweepLeg(BEmod, tag) {
   const regDoc = { version: 1, profiles: [B.newProfileRecord({ id: 'bp-0000f1e1', label: 'bank', dir: reg.replace('/browser-profiles/', '//browser-profiles/') + '/', now: 1 })], leases: [], browsers: {} };
   (landedU5b(), fs).writeFileSync(regFile, JSON.stringify(regDoc));
   const be = BEmod.create({ dataDir: D, homeDir: path.join(W, 'home'), log: quiet, socketDirBase: path.join(W, 'sock') });
-  const s1 = be.sweep(new Set(), { graceMs: 0 });
+  const s1 = await be.sweep(new Set(), { graceMs: 0 });
   const out = { regStays: fs.existsSync(path.join(reg, 'Default/Cookies')), freeGone: !fs.existsSync(free), swept: s1.swept };
   // an UNREADABLE registry spares every key-named directory (fail closed)
   const free2 = mkd('bk-0000f1c3');
   (landedU5b(), fs).writeFileSync(regFile, '{ torn');
-  const s2 = be.sweep(new Set(), { graceMs: 0 });
+  const s2 = await be.sweep(new Set(), { graceMs: 0 });
   out.tornSpares = fs.existsSync(free2) && s2.registryUnreadable === true;
   return out;
 }
@@ -1167,7 +1167,7 @@ function envSweepLeg(BEmod, tag) {
   ok(KK.resume === 'resume_adopted' && KK.forget === 'left' && verdictOf(KK.dirStays), '…the conversation\'s Resume is refused resume_adopted (never relaunched over the profile\'s logins), Forget leaves the directory (verify F1 b)', KK);
   // browser-env's sweep
   ok(BE.PROFILE_REGISTRY_FILE === K.STORE_FILE, 'browser-env reads the keeper\'s registry file by its own name (the two spellings agree)');
-  const EE = envSweepLeg(BE, 'product');
+  const EE = await envSweepLeg(BE, 'product');
   ok(gateOf(EE.regStays) && gateOf(EE.freeGone) && EE.swept === 1 && verdictOf(EE.tornSpares), 'BROWSER-ENV: once the kept entry ended, the sweep SPARES a directory a named profile registered (any spelling) and still sweeps an unregistered one; an unreadable registry spares every key-named directory (verify F1, found fixing it)', EE);
   // controls
   const M = mutantCopies('browser-kept-f1', REPO);
@@ -1185,10 +1185,10 @@ function envSweepLeg(BEmod, tag) {
   const KKm = await keeperIdentityLeg(Km, 'control');
   ok(KKm.registeredSlashes === false && KKm.resume !== 'resume_adopted' && KKm.forget === 'deleted' && !KKm.dirStays, 'CONTROL: a keeper comparing strings deletes a registered profile\'s directory on Forget and lets Resume relaunch over it — the KEEPER leg catches it', KKm);
   const eSrc = fs.readFileSync(path.join(REPO, 'src/server/browser-env.js'), 'utf8');
-  const eCut = "        if (isDir && isRegistered(path.join(dir, n))) { regSpared++; continue; } // verify F1: a registered profile's directory is its logins — never swept\n";
+  const eCut = "      if (isDir && isRegistered(f, p)) return 'regSpared'; // verify F1: a registered profile's directory is its logins — never swept\n";
   ok(verdictOf(eSrc.includes(eCut)), 'control setup: browser-env\'s registered spare is where the control cuts');
   const BEm = M.load('src/server/browser-env.js', editAnchor(eSrc, eCut, '\n', "src/server/browser-env.js"), 'no-registered-spare');
-  const EEm = envSweepLeg(BEm, 'control');
+  const EEm = await envSweepLeg(BEm, 'control');
   ok(!EEm.regStays, 'CONTROL: a sweep without the registered spare deletes the profile\'s directory once the kept entry ended — the BROWSER-ENV leg catches it', EEm);
   const bSrc = fs.readFileSync(path.join(REPO, 'src/browser-profiles.js'), 'utf8');
   const bCut = "    if (canon !== d) { const real = refusalFor(canon, `${raw} (it resolves to ${canon})`); if (real) return real; }\n";

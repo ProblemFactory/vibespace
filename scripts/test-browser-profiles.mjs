@@ -809,8 +809,8 @@ console.log('\n⑧ the sweep (§3.2.2: those directories are ours, and they are 
   // age them past the in-flight grace
   const old = Date.now() / 1000 - 7200;
   for (const k of ['bk-aaaa0001', 'bk-aaaa0002']) { try { fs.utimesSync(e.configPathFor(k), old, old); } catch { } }
-  ok(verdictOf(e.sweep(null).skipped), 'NO live-session set ⇒ sweeps NOTHING and says so ("I could not enumerate" is not "there are none")');
-  const r = e.sweep(new Set(['bk-aaaa0001']));
+  ok(verdictOf((await e.sweep(null)).skipped), 'NO live-session set ⇒ sweeps NOTHING and says so ("I could not enumerate" is not "there are none")');
+  const r = await e.sweep(new Set(['bk-aaaa0001']));
   ok(r.swept === 1 && r.kept >= 1, 'an orphaned indirection is removed; a live one is kept');
   ok(gateOf(fs.existsSync(e.configPathFor('bk-aaaa0001'))) && !fs.existsSync(e.configPathFor('bk-aaaa0002')), 'and the right one survived');
   // the on-disk half: a restored session may not carry the key in memory yet
@@ -818,7 +818,7 @@ console.log('\n⑧ the sweep (§3.2.2: those directories are ours, and they are 
   e.envFor({ browserKey: k3, integrationOn: true });
   fs.utimesSync(e.configPathFor(k3), old, old);
   fs.writeFileSync(path.join(DATA, 'session-meta', 'cw-77-7777.json'), JSON.stringify({ browserKey: k3, webuiSessionId: 'sess-77-7777' }));
-  const r3 = e.sweep(new Set());   // in-memory set EMPTY, as right after a restart
+  const r3 = await e.sweep(new Set());   // in-memory set EMPTY, as right after a restart
   ok(verdictOf(fs.existsSync(e.configPathFor(k3))),
     'a session-meta on disk keeps its indirection alive even when the in-memory set is empty — a restart must not silently revert a pin');
   ok(gateOf(e.liveKeysFromMeta().has(k3)) && !r3.spared.some((s) => s.name.includes(k3)),
@@ -826,7 +826,7 @@ console.log('\n⑧ the sweep (§3.2.2: those directories are ours, and they are 
   // the in-flight grace
   const k4 = 'bk-aaaa0004';
   e.envFor({ browserKey: k4, integrationOn: true });   // fresh: mtime ≈ now
-  const r4 = e.sweep(new Set());
+  const r4 = await e.sweep(new Set());
   ok(gateOf(r4.spared.some((s) => s.name.includes(k4))) && verdictOf(fs.existsSync(e.configPathFor(k4))),
     'a create still in flight (indirection written, meta not yet) is SPARED and NAMED with its age');
   ok(r4.spared[0].ageMs >= 0 && r4.graceMs === BE.SWEEP_GRACE_MS,
@@ -1335,7 +1335,7 @@ console.log('\n⑰ a fenced effective config skips the C rung (r4)');
   const old = Date.now() / 1000 - 7200;
   for (const p of [e.configPathFor(K7), e.cwdPathFor(K7), e.scratchDirFor(K7)]) { try { fs.utimesSync(p, old, old); } catch { } }
   try { fs.lutimesSync(e.linkPathFor(K7), old, old); } catch { }
-  e.sweep(new Set());
+  await e.sweep(new Set());
   ok(!fs.existsSync(e.cwdPathFor(K7)) && !fs.existsSync(e.linkPathFor(K7)) && !fs.existsSync(e.scratchDirFor(K7)),
     'the sweep removes the `.cwd` record with its link and scratch dir (one more thing under data/ nobody owns is exactly what the sweep exists for)');
 }
@@ -1571,7 +1571,7 @@ console.log('\n⑳ r5: the floor notice latches on DELIVERY · the conversation 
   const b2 = BB.create({ dataDir: path.join(ROOT, 'bind2'), log: { warn() { } } });
   for (let i = 0; i < BB.MAX_BINDINGS + 5; i++) b2.record(`conv-${i}`, B.mintBrowserKey(String(i)), { at: 1000 + i });
   ok(b2.lookup('conv-0') === '' && b2.lookup(`conv-${BB.MAX_BINDINGS + 4}`) !== '' && b2.keys().size === BB.MAX_BINDINGS, `the store is bounded at ${BB.MAX_BINDINGS} newest conversations (the oldest is pruned)`);
-  const sw = e.sweep(new Set(), { graceMs: 0 });
+  const sw = await e.sweep(new Set(), { graceMs: 0 });
   ok(gateOf(fs.existsSync(b.file)) && b.lookup(conv) === KEY, `the orphan sweep never removes bindings.json (${sw.swept} object(s) swept around it)`);
   // (⑳(b) the meta choke point's wiring pins — MOVED to the fast scripts/test-browser-profiles-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
 }
