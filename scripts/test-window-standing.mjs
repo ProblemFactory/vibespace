@@ -79,12 +79,21 @@ console.log('— ① THE RULE ITSELF');
   ok(ruleWith('return moment > 0 && head.at >= moment - GRACE_MS ?', 'return moment > 0 ?', 'no-date').beganHere({ held: false, head: { parent: null, at: 5 }, moment: at, was: A }).own === 'clear', 'RED: without the date an old conversation of the person reads as begun here');
   // (row B-1222) one that is not proven the window's own, and comes from one its program ran
   const RAN = cid('ran'), N = { was: A, ran: ['webui:sess-0', RAN] }, too = (o = {}, n = N) => W.leftWithToo(n, X, { held: false, from: A, ...o }), ALL = [A, 'webui:sess-0', RAN], WT = cid('waits');
-  ok(same([too(), too({ from: RAN }), too({ from: WT, owed: [WT] }), too({ from: null, cleared: true }), too({}, { was: A })], [ALL, ALL, [...ALL, WT], ALL, [A]])
-    && same([too({ from: WT }), too({ from: X }), too({ from: null }), too({ from: WT, cleared: true }), too({ held: true }), too({ held: null }), too({}, { ...N, kin: [X] })], Array(7).fill(null)),
+  ok(same([too(), too({ from: RAN }), too({ from: WT, owed: [WT] }), too({ from: null, came: 'clear' }), too({}, { was: A })], [ALL, ALL, [...ALL, WT], ALL, [A]])
+    && same([too({ from: WT }), too({ from: X }), too({ from: null }), too({ from: WT, came: 'clear' }), too({ held: true }), too({ held: null }), too({ done: [X] })], Array(7).fill(null)),
   'left out with the ones of this window: made from the one it held, from one that ran in between, from one that waits here, or begun by a clear as its program\'s own call says; never made from another one, held by the hub or not known to be, or done once already');
   ok(ruleWith('(leftWith(n).includes(from) || owed.includes(from))', 'from === n.was', 'of-the-one-held-alone').leftWithToo(N, X, { held: false, from: RAN }) === null, 'RED: asked of the one it held alone, a branch of one that ran in between is left out of nothing');
-  const back = W.nobodyKept({ was: A, named: X, kin: [X, 7, '../x'] }), kinds = W.outOwedBack([{ id: X, kind: W.UNPROVEN }, { id: A, kind: 'branch' }, { id: RAN, kind: 'else' }]).map((o) => o.kind);
-  ok(same(back.kin, [X]) && !('kin' in W.nobodyKept({ was: A, kin: 'x' })) && same(kinds, ['unproven', 'branch', 'clear']), 'the record keeps which were done, and that a note is of one not proven', { back, kinds });
+  // …and never one that shows it was not made here: by the word of its program's own call, or, where none is remembered, by its file's birth, held against the moment the window began to run the one it was made of
+  const T = 1e9, born = (ago, more = {}, R = W) => R.leftWithToo(N, X, { held: false, from: A, since: T, born: T - ago, ...more }), MIN = W.GRACE_MS;
+  ok(same([too({ came: 'resume' }), too({ from: RAN, came: 'resume' }), born(MIN + 1), born(MIN + 1, { came: 'startup' }), born(-5, { came: 'resume' })], Array(5).fill(null)) && same([born(MIN), born(-5), born(0, { born: null }), born(MIN + 1, { came: 'fork' }), too({ came: 'fork' })], Array(5).fill(ALL)),
+    'one that was only brought back, by the call that says so or by a birth older than the window\'s time with the one it was made of: nothing; the word of the call goes before the birth, and with neither it is left out');
+  const noWord = ruleWith("came === 'resume' || (came", 'false || (came', 'word-not-read'), noBirth = ruleWith('born !== null && born < since - GRACE_MS', 'false', 'birth-not-read');
+  ok(same(noWord.leftWithToo(N, X, { held: false, from: A, came: 'resume' }), ALL) && same(born(MIN + 1, {}, noBirth), ALL), 'RED twice (the word is not read; the birth is not read): an old branch that was only brought back is left out with the window\'s own');
+  const S = { createdAt: 5, _letGoAt: 90 };
+  ok(same([W.ranSince(S, { was: A, before: { at: 40 }, since: 70 }, A), W.ranSince(S, { was: A, before: { at: null }, since: 70 }, A), W.ranSince(S, { was: A, since: 70 }, A), W.ranSince(S, { was: A, ran: [RAN], since: 70 }, RAN), W.ranSince(S, { was: A, ran: [RAN], since: 0 }, RAN), W.ranSince(S, { was: A, since: 70 }, WT)], [40, 5, 5, 70, 5, 5]),
+    'since when the window ran it: the one before since the let-go before it, one brought back on the way since the window is nobody, and any other, or where that is not known, since the window began');
+  const back = W.standingBack({ backend: 'claude', mode: 'terminal' }, { outDone: [X, 7, '../x', ...Array.from({ length: W.RAN_MAX }, (_, i) => cid('n' + i))] }), kinds = W.outOwedBack([{ id: X, kind: W.UNPROVEN }, { id: A, kind: 'branch' }, { id: RAN, kind: 'else' }]).map((o) => o.kind);
+  ok(back._outDone.length === W.RAN_MAX && !back._outDone.includes(X) && same(W.standingBack({ backend: 'claude', mode: 'terminal' }, { outDone: [X, 7, '../x'] })._outDone, [X]) && [{ outDone: 'x' }, {}, null].every((m) => W.standingBack({ backend: 'claude', mode: 'terminal' }, m)._outDone === null) && same(kinds, ['unproven', 'branch', 'clear']), 'the record keeps which were done, and that a note is of one not proven', { back, kinds });
 }
 
 console.log('— ② A CLEAR');

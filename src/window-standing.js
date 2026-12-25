@@ -53,7 +53,7 @@ function nobodyKept(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = (v) => (idOk(v) ? v : null), stood = id(raw.gives) ? stoodBack(raw.stood) : null;
   const resumed = raw.resumed === true || (raw.older === true && id(raw.gives) !== null && raw.gives === raw.was);   // (a record from before that word stood beside the giver says it so: nothing moved the giver then)
-  return { was: id(raw.was), named: id(raw.named), begun: raw.begun === true, older: raw.older === true, gives: id(raw.gives), ...(resumed ? { resumed } : {}), ...(stood ? { stood } : {}), waits: raw.waits === true, since: Number(raw.since) > 0 ? Number(raw.since) : 0, left: raw.left === true, why: WHY.includes(raw.why) ? raw.why : null, ...(raw.before && typeof raw.before === 'object' ? { before: { at: Number(raw.before.at) || null, older: raw.before.older === true } } : {}), ...(raw.fresh === true ? { fresh: true } : {}), ...(raw.first === true ? { first: true } : {}), ...(Array.isArray(raw.ran) && raw.ran.some(ranOk) ? { ran: raw.ran.filter(ranOk).slice(-RAN_MAX) } : {}), ...(Array.isArray(raw.kin) && raw.kin.some(idOk) ? { kin: raw.kin.filter(idOk).slice(-RAN_MAX) } : {}) };
+  return { was: id(raw.was), named: id(raw.named), begun: raw.begun === true, older: raw.older === true, gives: id(raw.gives), ...(resumed ? { resumed } : {}), ...(stood ? { stood } : {}), waits: raw.waits === true, since: Number(raw.since) > 0 ? Number(raw.since) : 0, left: raw.left === true, why: WHY.includes(raw.why) ? raw.why : null, ...(raw.before && typeof raw.before === 'object' ? { before: { at: Number(raw.before.at) || null, older: raw.before.older === true } } : {}), ...(raw.fresh === true ? { fresh: true } : {}), ...(raw.first === true ? { first: true } : {}), ...(Array.isArray(raw.ran) && raw.ran.some(ranOk) ? { ran: raw.ran.filter(ranOk).slice(-RAN_MAX) } : {}) };
 }
 /** what a window may have run, or was known by (`webui:<its id>`): a name a person's exception may stand under */
 const ranOk = (v) => typeof v === 'string' && idOk(v.replace(/^webui:/, ''));
@@ -70,7 +70,9 @@ function nobodyBack(s, meta) {
 }
 
 /** …and what a record says of it, at a start of the hub (boot-restore, beside task-membership startBack) */
-const standingBack = (s, meta) => ({ _nobody: nobodyBack(s, meta), _nextWaits: !!meta && meta.nextWaits === true, _startAs: standsFor(s) && meta ? startAsBack(meta.startAs) : null, _outOwed: standsFor(s) && meta ? outOwedBack(meta.outOwed) : null });
+const standingBack = (s, meta) => ({ _nobody: nobodyBack(s, meta), _nextWaits: !!meta && meta.nextWaits === true, _startAs: standsFor(s) && meta ? startAsBack(meta.startAs) : null, _outOwed: standsFor(s) && meta ? outOwedBack(meta.outOwed) : null, _outDone: standsFor(s) && meta ? outDoneBack(meta.outDone) : null });
+/** the ones it has left out once though they are not proven its own (leftWithToo `done`), as a record holds them → a list, or null */
+const outDoneBack = (raw) => { const list = (Array.isArray(raw) ? raw : []).filter(idOk).slice(-RAN_MAX); return list.length ? list : null; };
 
 /** HOW A TERMINAL WAS STARTED, as its create asked it (`_startAs`, the record's `startAs`): what a person's Restart of a window that is nobody begins a NEW conversation with, in the same terminal. A create that brought
  *  a conversation back (or attached to one) names that one's name: it is its own, none of the next one's. The Task Groups are the window's start's, whichever it was: the next one of a clear has them too (task-membership
@@ -136,13 +138,19 @@ const RAN_MAX = 16;
 function runsNow(n, x) { if (n.named && n.named !== x && n.named !== n.was) n.ran = [...(n.ran || []).filter((y) => y !== n.named), n.named].slice(-RAN_MAX); n.named = x; }
 /** the names that one is left out with: the conversation the window was left with, and what ran in between */
 const leftWith = (n) => [...new Set([n.was, ...(n.ran || [])])].filter(Boolean);
+/** since when the window has run `x`, as far as is known: the one before, since it let another go for it; one brought back on the way, since the window is nobody; else since its own beginning */
+const ranSince = (s, n, x) => Number(x === n.was ? n.before && n.before.at : (n.ran || []).includes(x) && n.since) || Number(s.createdAt) || 0;
 /** …AND ONE THAT IS NOT TAKEN AS THE WINDOW'S OWN, though it comes from one its program ran (row B-1222): its head names as its parent a conversation of leftWith, or one that waits here (`owed`), or the call of the
- *  window's own program said that a clear began it (`cleared`). The proof may only be missing (a home that keeps no births, a hub started again in between). Leaving out too much is the safe side, so it is left out of
- *  what those are; nothing else of the window's goes to it, for it may have been made elsewhere. Never one the hub has held. Once (`n.kin`): an entry a person takes off while the window stands so stays off → those names, or null */
+ *  window's own program said that a clear began it. The proof may only be missing (a home that keeps no births, a hub started again in between). Leaving out too much is the safe side, so it is left out of
+ *  what those are; nothing else of the window's goes to it, for it may have been made elsewhere. Never one that another window holds or let go, as far as the hub's notes reach.
+ *  NEVER ONE THAT SHOWS IT WAS NOT MADE HERE: an old branch that was only brought back has nothing to do with this window. `came` is how the program said it began, by its own call ('clear', 'fork': made here · 'resume':
+ *  brought back); where no such word is remembered its file's birth tells (`born`, null: not known), held against the moment the window began to run the one it was made of (`since`: ranSince), less the chain's own minute.
+ *  Once (`done`, the window's own `_outDone`): an entry a person takes off stays off, wherever the terminal goes in between → those names, or null */
 const UNPROVEN = 'unproven';
-function leftWithToo(n, x, { held, from = null, cleared = false, owed = [] }) {
-  const ours = from ? from !== x && (leftWith(n).includes(from) || owed.includes(from)) : cleared;
-  return held === false && ours && !(n.kin || []).includes(x) ? [...new Set([...leftWith(n), from])].filter((y) => y && y !== x) : null;
+function leftWithToo(n, x, { held, from = null, came = '', born = null, since = 0, owed = [], done = [] }) {
+  const ours = from ? from !== x && (leftWith(n).includes(from) || owed.includes(from)) : came === 'clear';
+  const brought = came === 'resume' || (came !== 'clear' && came !== 'fork' && born !== null && born < since - GRACE_MS);
+  return held === false && ours && !brought && !(done || []).includes(x) ? [...new Set([...leftWith(n), from])].filter((y) => y && y !== x) : null;
 }
 function windowMayRun(sessions, id, { but = null } = {}) {
   if (id) for (const [wid, s] of sessions || []) if (wid !== but && nobodyOf(s) && mayRunIds(s).includes(id)) return [wid, s];
@@ -316,4 +324,4 @@ function wentOn(s, listing = () => []) {
   return { was, hand };
 }
 
-module.exports = { LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, typedBack, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, windowSince, windowScope, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, leftWithToo, UNPROVEN, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };
+module.exports = { LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, typedBack, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, windowSince, windowScope, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, leftWithToo, ranSince, UNPROVEN, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, nobodyOf, nobodyKept, nobodyBack, standingBack, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };
