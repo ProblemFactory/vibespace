@@ -6610,7 +6610,9 @@ console.log('\n㉓ lane lark-threads: a thread born after its root was stored');
 
   // ── (H) verify r1 F2 (the event loop): a feed hit waiting for its chat read is NOT asked of the log until that read ran —
   //        `msgHeld` is a synchronous whole-file scan for a message the log lacks, and the page's own pass used to pay one per
-  //        waiting hit (30 hits ⇒ 30 scans of the log before any read could have landed them)
+  //        waiting hit (30 hits ⇒ 30 scans of the log before any read could have landed them). B-7169: they are replies of ONE
+  //        topic that nobody walked — once some of them stand in the log it is owed, and its first walk takes its newest page:
+  //        the others land with that one call, and the hits still waiting are found held (no scan, no read by id)
   {
     const W8 = mk();
     say(W8, 'oc_s', 'om_ancient', T0 - 5 * 86400e3, { text: 'an old root' });
@@ -6630,7 +6632,7 @@ console.log('\n㉓ lane lark-threads: a thread born after its root was stored');
     const perPass = [];
     for (let p = 0; p < 6; p++) { const s0 = scans; clock += 31e3; await E8.eng.pass('larky'); await E8.eng.settleWakes(); perPass.push(scans - s0); }
     const landed = E8.eng.store.readTail('larky', 'oc_s', { limit: 500 }).filter((r) => /^om_slate/.test(r.vendorId)).length;
-    ok(first === 0 && gateOf(perPass.every((n) => n <= 5)) && W8.calls.byId.length === 30 && landed === 30, `(H) the page's own pass scans the log for none of the 30 waiting hits (it was 30 — one whole-file scan each); each later pass scans at most the ${5} it reads by id; every reply lands`, JSON.stringify({ first, perPass, byId: W8.calls.byId.length, landed }));
+    ok(first === 0 && gateOf(perPass.every((n) => n <= 5)) && W8.calls.byId.length === 10 && W8.calls.thread.length === 1 && landed === 30, `(H) the page's own pass scans the log for none of the 30 waiting hits (it was 30 — one whole-file scan each); each later pass scans at most the ${5} it reads by id; every reply lands: ${W8.calls.byId.length} read by id in two ticks, the others with the one page of the topic's own walk`, JSON.stringify({ first, perPass, byId: W8.calls.byId.length, thread: W8.calls.thread, landed }));
     // CONTROL: the pre-verify order — the log asked before the gate — pays a scan per waiting hit on the page's own pass
     // r7290 (3)(a): the log asked after the gate answers «not read» as null — the hit waits (three lines where the release had one)
     const GATE = "      if (!(Number(laneOf(en).walkStartedAt) >= h.observedAt)) continue;   // its chat read has not run since — it waits\n      const held = msgHeld(rec.id, h.convId, vid);\n      if (held === null) continue;   // r7290 (3)(a): the log could not be read whole — the hit WAITS (no vendor call on a guess)\n      if (held) { e.feedMissing.delete(vid); continue; }   // the read found it\n";
@@ -6679,19 +6681,20 @@ console.log('\n㉓ lane lark-threads: a thread born after its root was stored');
     E10.eng.stop();
   }
   // ── (J) verify r2 ② (the ≤ 5-per-tick by-id gate): the hits still WAITING for a by-id read are SAID — the feed view carries
-  //        `missingWaiting` and the card's sentence names them (30 replies on an ancient root ⇒ 25 waiting after the first
-  //        tick, 0 once every one landed); a 403d chat's waiting hits cost no call and are drained when its read returns
+  //        `missingWaiting` and the card's sentence names them (29 replies, each in a topic of its own on an ancient root — a
+  //        topic's walk brings no other's, so each is read by id — and a plain message ⇒ 24 waiting after the first tick, 0 once every one landed); a 403d chat's waiting hits cost no call and are drained when its read returns
   {
     const Caps = require(path.join(REPO, 'src/channel-caps.js'));
     const W11 = mk();
-    say(W11, 'oc_j', 'om_jancient', T0 - 5 * 86400e3);
+    const jRoots = Array.from({ length: 29 }, (_, i) => `om_jancient${String(i).padStart(2, '0')}`);
+    jRoots.forEach((id, i) => say(W11, 'oc_j', id, T0 - 5 * 86400e3 + i * 1000));
     for (let i = 0; i < 60; i++) say(W11, 'oc_j', `om_j${String(i).padStart(2, '0')}`, T0 - 4 * 86400e3 + i * 1000);
     const dJ = path.join(ROOT, 'lkt-j'); writeRecL(dJ, T0 - 6 * 86400e3);
     clock = T0 + 80 * 3600e3;
     const E11 = mkL(dJ, W11);
     await E11.eng.pass('larky');
-    W11.topicOf.set('om_jancient', 'omt_j'); W11.hitThreadIds = false;
-    clock += 31e3; for (let i = 0; i < 29; i++) reply(W11, 'oc_j', 'om_jancient', `om_jlate${String(i).padStart(2, '0')}`, clock - 25e3 + i * 100);
+    jRoots.forEach((id, i) => W11.topicOf.set(id, `omt_j${i}`)); W11.hitThreadIds = false;
+    clock += 31e3; jRoots.forEach((id, i) => reply(W11, 'oc_j', id, `om_jlate${String(i).padStart(2, '0')}`, clock - 25e3 + i * 100));
     say(W11, 'oc_j', 'om_jplain', clock - 2e3);
     await E11.eng.pass('larky'); await E11.eng.settleWakes();   // the owed read runs and cannot list the replies: 30 hits wait (the plain one too — the next tick's cheap check resolves it, no call)
     const fv0 = E11.eng.adapterView(E11.eng.adapterRecords().adapters[0]).feed;
@@ -6702,7 +6705,7 @@ console.log('\n㉓ lane lark-threads: a thread born after its root was stored');
     for (let t = 0; t < 6; t++) { clock += 31e3; await E11.eng.pass('larky'); await E11.eng.settleWakes(); }
     const fv2 = E11.eng.adapterView(E11.eng.adapterRecords().adapters[0]).feed;
     const s2 = Caps.feedThreadsText(fv2);
-    ok(fv2.counters.missingWaiting === 0 && fv2.counters.missingFetched === 29 && !/waiting/.test(s2), `(J) …and once every one landed (29 read by id over 6 ticks) the count is 0 and the clause is gone: "${s2}"`, JSON.stringify(fv2.counters));
+    ok(fv2.counters.missingWaiting === 0 && fv2.counters.missingFetched === 29 && W11.calls.byId.length === 29 && !/waiting/.test(s2), `(J) …and once every one landed (29 read by id over 6 ticks) the count is 0 and the clause is gone: "${s2}"`, JSON.stringify(fv2.counters));
     E11.eng.stop();
   }
   // ── (S) lane channel-self-unread, SITE 1 (the by-id landing): the OWNER replied in Lark itself (people memo `self` =
