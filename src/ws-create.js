@@ -559,10 +559,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const due = data.resume && data.resumeId && !data.fork && !data.keeperSid ? (carry && carry.takes ? { from: carry.takes, stood: STATED.stoodBack(carry.stood), paid: '' } : await OPS.takesOf(activeSessions, backend, String(data.resumeId))) : null, takes = due && due.from;
           let from = null, laidHere = false;
           if (takes) {
-            try { from = due.stood ? due.stood.saved : OPS.savedWith(`${backend}:${takes}`); }   // (row B-69d0: as that one stood when this one began)
+            let own = null;
+            try { own = OPS.savedWith(`${backend}:${data.resumeId}`); from = due.stood ? due.stood.saved : OPS.savedWith(`${backend}:${takes}`); }   // (row B-69d0: as that one stood when this one began. What is saved with this one itself is read first, whatever is noted: it stands over that, and a page may not have heard of it)
             catch (e) { const words = i18nKey('The settings this conversation is to start with cannot be read right now, so nothing was started. Try again in a moment.'); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: (e && e.code) || 'store_unread', resumeId: data.resumeId, i18n: { key: words }, message: words })); break; }
             const named = !!data.accountId;
-            Object.assign(data, onlyModels(takenStart(data, from, { restarts: !!carry, keyed: !!ws && ws._byKey === true, paid: due.paid })));
+            Object.assign(data, onlyModels(takenStart(data, STATED.startsBy(own, from), { restarts: !!carry, keyed: !!ws && ws._byKey === true, paid: due.paid })));
             laidHere = !named && !!data.accountId;   // (row B-a2bc, below)
           }
           // (row B-a2bc) …and one nobody had spoken to goes on the account of its last run, by the rules above, no word of its sender: picked where it was picked for the one before it, else nobody's. A wake was judged on another one where that account was

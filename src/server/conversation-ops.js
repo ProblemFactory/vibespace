@@ -1097,8 +1097,8 @@ function opsOver(getDeps) {
     if (!first) s._picks = s._startGave && Object.keys(s._startGave).length ? { ...s._startGave } : { ...PICKS.SAVED };
     return { claudeSessionId: cid, backendSessionId: cid, begunId: cid, begunNot: null, startOwes: owed, picks: s._picks, nextWaits: !first };
   }
-  /** …which settings are on their way to `to`, while the list takes nothing: those of the one before it as it began (`stood`), or null: none, or not known */
-  const onWayTo = (to) => { const c = carries.find(([, , is]) => is === to); return (c && c[3].stood) || null; };
+  /** …are settings on their way to `to`, while the list takes nothing: what is saved with it now is not all it has */
+  const onWayTo = (to) => carries.some(([, , is]) => is === to);
   /** …is what the list took until now on disk → a promise: true, or false: not yet, though it was asked twice (the store writes it again) */
   const onDisk = async () => { const landed = D().picksLanded, ask = async () => { try { return typeof landed !== 'function' || await landed() !== false; } catch { return false; } }; return await ask() || ask(); };
   /** row B-ea64: …and what a person saved for how the one before it runs is saved with it (`from`: window-standing `gives`, in the next one's note as `takes` since it began): at its first prompt, or where one

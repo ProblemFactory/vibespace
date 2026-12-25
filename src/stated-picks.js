@@ -242,12 +242,12 @@ function overOf(own, before) {
   return out;
 }
 /** …AS THEY STOOD WHEN THE NEXT ONE BEGAN (row B-69d0, 主开发 r17597): what a conversation begun in a terminal takes is what was saved with the one before it at that moment, whichever road it goes: taken at once, taken later, or left while it waits. `saved` = that one's row
- *  then, `before` = what that one itself was still to take. Noted with the next one, in its window's record too: no power and no pinned member, which never go along → the settings, {} where nothing was saved, or null: not known (no such row could be read, or it is larger than a note may be), and the one before is read when they are laid */
-const BEGAN_BYTES = 4096;
+ *  then, `before` = what that one itself was still to take. Noted with the next one, in its window's record too: no power and no pinned member, which never go along → the settings, {} where nothing was saved, or null: not known (no such row could be read, or, as text, it has more characters than a note may), and the one before is read when they are laid */
+const BEGAN_CHARS = 4096;
 function asBegan(saved, before = null) {
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
   const out = Object.fromEntries(Object.entries(overOf(saved, before || {})).filter(([k]) => !SAVED_POWERS.includes(k) && k !== SAVED_PIN));
-  let text = null; try { text = JSON.stringify(out); } catch { return null; } return text.length <= BEGAN_BYTES ? JSON.parse(text) : null;
+  let text = null; try { text = JSON.stringify(out); } catch { return null; } return text.length <= BEGAN_CHARS ? JSON.parse(text) : null;
 }
 
 /** …with the moment it began, as a record holds it → { at, saved }, or null: not known */
