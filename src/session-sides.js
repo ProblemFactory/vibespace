@@ -57,7 +57,7 @@ const FIELDS = {
     _nameExplicit _msgReachability _autoResume _channelTouches _groupCards _artifacts _helperArtifacts _helperAskedAt _helperAskedAtKey _taskRecords _taskList
     _stoppedBy _stopContinuedAt _goOnKey _boundWall _wfRuns _wfToolIds _lastContext _convFacts _takenSends
     _jobsEventsSeenTs _preambleSeen _toolsIntroSeen _mgrIntroSeen _groupSeenAt _ctxSig _groupSnap _sigStale _marksRestored _seenMarksKey
-    _lastRequestAt _lastRequestMember _cacheFact _compactedAt _stampOnRecord _compactedBy _lastRequestOutAt _bornHere _forkSourceId _forkRequested _forkAdopted _cliSaidId _transcriptModel
+    _lastRequestAt _lastRequestMember _cacheFact _compactedAt _stampOnRecord _compactedBy _lastRequestOutAt _bornHere _forkSourceId _forkRequested _forkAdopted _cliSaidId _lockSaidId _transcriptModel
     _goal _goalStatus _goalElapsed _goalTokensUsed _prevGoal _lastGoalStatusUuid _goalJsonlFetchAt _vcs _prLinks _cliTitle _todos _resumedBy _moveHold _draftEditAt _lastStopNudge _bookkeptAt
     _savedAtStart _openedMode _poolPin _poolMark
   `),

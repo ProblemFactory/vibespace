@@ -58,7 +58,7 @@ import { isPointer, clockWords, headWordOf, doorOf, arrivalWords } from '../fory
 import { PROPOSABLE, isSettingChange } from '../ask-setting.js';
 import { clockOf } from './page-time.js'; // lane ui-language: THE one formatter of a time a person reads — the agent's reply says the owner's clock through it (lane setting-doors pick 2) // PURE (CJS, lane setting-doors pick 2): a held row's default (a hold's `before` null)
 import { askOptions } from '../ask-options.js'; // PURE (lane foryou-honest): an ask's chips — the explicit options, else its detail's «A …；B …» / «是 / 否» parsed
-import { enterRow } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in
+import { windowRowOf } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in
 import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
 
 /** The badge's tiers — ONE spelling shared by the taskbar / nav button, the
@@ -259,26 +259,26 @@ export function inboxModel(app) {
     const s = sessionFor(key);
     if (!s) { showToast(t('Session not found in the list yet — try from the sidebar'), { type: 'error' }); return; }
     close();
-    if (s.webuiId) {
+    const w = windowRowOf(app, s);   // row B-8c35: …or the row whose window it runs in
+    if (w.webuiId) {
       // goToWindow only works when a window is OPEN for it — a live session
       // whose window was closed needs a re-attach instead of a silent no-op.
-      const hasWindow = [...app.sessions.values()].some((term) => term.sessionId === s.webuiId);
-      if (hasWindow) app.goToWindow(s.webuiId);
-      else app.attachSession(s.webuiId, s.webuiName || displayName(s), s.cwd, { mode: s.webuiMode });
+      const hasWindow = [...app.sessions.values()].some((term) => term.sessionId === w.webuiId);
+      if (hasWindow) app.goToWindow(w.webuiId);
+      else app.attachSession(w.webuiId, w.webuiName || displayName(w), w.cwd, { mode: w.webuiMode });
       // A HELPER's ask (lane S1): land ON the card that waits, not just in its conversation.
       // A window opened just now learns its asks from the attach — retried for a few seconds.
       if ((item?.action?.type === 'helper-ask' || item?.action?.type === 'main-ask') && item.action.requestId) { // lane parked-ask-inbox: a conversation's own ask too
         const rid = item.action.requestId;
         let n = 0;
         const tryJump = () => {
-          const view = [...app.sessions.values()].find((v) => v && v.sessionId === s.webuiId && typeof v.jumpToPendingAsk === 'function');
+          const view = [...app.sessions.values()].find((v) => v && v.sessionId === w.webuiId && typeof v.jumpToPendingAsk === 'function');
           if (view && (view._pendingAsks || []).some((a) => String(a.requestId) === String(rid))) { view.jumpToPendingAsk(rid).catch(() => {}); return; }
           if (++n < 20) setTimeout(tryJump, 250);
         };
         setTimeout(tryJump, 50);
       } else landOnFiling(item); // lane needs-card-tail (R5): every other item lands at the record that filed it
-    } else if (s.runsIn) { enterRow(app, s, displayName(s)); landOnFiling(item); }   // row B-8c35
-    else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, displayName(s), s.cwd);
+    } else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, displayName(s), s.cwd);
     else if (s.status === 'stopped') { app.resumeSession(s.sessionId, s.cwd, displayName(s), { backend: s.backend, hostId: s.hostId || s.host || undefined }); landOnFiling(item); }
     else showToast(t('This session is running outside VibeSpace'), { type: 'error' });
   };
@@ -710,7 +710,7 @@ export function inboxModel(app) {
         if (r.restart && Array.isArray(r.restart.affected)) oneAfterAnother(r.restart.affected, (sess) => app._poolColdRestart?.(sess, r.restart.poolId)).catch(() => { });   /* r13588 small 2: one after another */
         // (B-d578 F2 cure) the FALLBACK item answers how many it queued — the moves are made a few at a time, each judged again: the count, never «moved»
         if (rec.action.fallback && r.state !== 'denied') { const n = Number(r.queued) || 0, al = Number(r.already) || 0, under = al ? t('Already on the way: {n} — each conversation says in its own line where it went', { n: al }) : '', none = notMadeWords(r, t); /* (F2 cure 2, r3041 (a)) QUEUED, never «moving»: the hub says each move as it is made; one already on its way is told as that, never as queued (主开发 r16799) */ if (under && (n || r.state === 'always')) showToast(under, { type: 'info' }); if (none && (n || under || r.state === 'always')) showToast(none, { type: 'info' }); showToast(n === 1 ? t('1 conversation is queued to move to the fallback — it restarts there when its turn is over; a refusal is said in its own line') : n ? t('{n} conversations are queued to move to the fallback — each restarts there when its turn is over; a refusal is said in its own line', { n }) : none && r.state === 'always' ? t('This pool now moves a conversation to its fallback by itself') : r.state === 'always' ? t('This pool now moves a conversation to its fallback by itself — none waits right now') : under || none || t('Nothing moved — no conversation waits any more'), { type: n ? 'success' : 'info' }); return true; }
-        showToast(r.state === 'denied' ? t('denied') : r.pending ? (r.state === 'always' ? t('Allowed — this pool now moves a conversation to another provider by itself; this one moves when its restart\'s turn in line comes') : t('Allowed — the conversation moves to the other provider when its restart\'s turn in line comes')) /* B-87fd r6166 M2: a cross move still in the hub line is never «Nothing moved» — the pool card's own answer; the held-messages press road below never reads a pending word (test-wake-approve-card-pins (d)) */ : r.moved ? (r.state === 'always' ? t('Moved — this pool now moves a conversation to another provider by itself') : t('Moved — the conversation restarts on the other provider')) : r.why === 'gone' ? t('Nothing moved — the conversation is gone') : r.why === 'own-provider-again' ? t('Nothing moved — a member of its own provider can take it again') : r.why === 'press-no-page' ? t('Nothing moved — no page could restart it now; nothing was ended or counted') /* B-ca30 (主开发 r13588 small 4): a pressed restart that reached no page */ : r.why === 'no-client' ? t('Nothing moved — no open page could restart it; the pool asks again') : t('Nothing moved — that member cannot take it now'));
+        showToast(r.state === 'denied' ? t('denied') : r.pending ? (r.state === 'always' ? t('Allowed — this pool now moves a conversation to another provider by itself; this one moves when its restart\'s turn in line comes') : t('Allowed — the conversation moves to the other provider when its restart\'s turn in line comes')) /* B-87fd r6166 M2: a cross move still in the hub line is never «Nothing moved» — the pool card's own answer; the held-messages press road below never reads a pending word (test-wake-approve-card-pins (d)) */ : r.moved ? (r.state === 'always' ? t('Moved — this pool now moves a conversation to another provider by itself') : t('Moved — the conversation restarts on the other provider')) : r.why === 'gone' ? t('Nothing moved — the conversation is gone') : r.why === 'went-on' ? t('Nothing moved — its window went on in a new conversation (after a /clear, for example)') /* row B-8c35 */ : r.why === 'own-provider-again' ? t('Nothing moved — a member of its own provider can take it again') : r.why === 'press-no-page' ? t('Nothing moved — no page could restart it now; nothing was ended or counted') /* B-ca30 (主开发 r13588 small 4): a pressed restart that reached no page */ : r.why === 'no-client' ? t('Nothing moved — no open page could restart it; the pool asks again') : t('Nothing moved — that member cannot take it now'));
         return true;
       }
       showToast(r && r.code === 'ask_unknown' ? t('That request is gone') : (r && r.error) || t('server unreachable'), { type: 'error' });

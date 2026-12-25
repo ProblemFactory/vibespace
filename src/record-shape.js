@@ -687,7 +687,6 @@ const DECLARED_UPSTREAM_UNSEEN = Object.freeze({
     auth_status: 'authentication progress — would drive the login bar',
     tool_use_summary: 'a summary over preceding tool uses — a dim fold header candidate',
     prompt_suggestion: 'predicted next prompt (promptSuggestions flag) — composer ghost text candidate',
-    conversation_reset: '/clear or plan-mode exit minted a new conversation id — the normalizer must re-key',
     api_metrics: '@internal subagent OTPS metering — card-less',
     os_notification: '@internal native OS notification request — a toast through server-notice',
     apply_flag_settings: '@internal batched flag-settings write request — card-less',

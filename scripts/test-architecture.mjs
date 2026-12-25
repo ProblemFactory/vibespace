@@ -563,6 +563,8 @@ const PURE = new Set(['src/view-list.js' /* E8 cut (ii) unit 11 (主开发 r1630
   // B-08d5 (lane bl-tests-a): THE PATH FIELD'S ASK-AND-ANSWER MODEL — step(state, event) → {state, effects}, view(state, env); no DOM,
   // no fetch, no timer; src/lib/path-field.js performs its effects; the bundle carries it
   'src/path-field-model.js',
+  // row B-8c35 (lane lg-store-writes, 主开发 r17383): which conversation a window runs now; the paired machine's agent carries it with the session list's walk, so it requires nothing
+  'src/window-conversation.js',
   // B-f37d C1a (lane bl-scratch, 主开发 r6756 / r7144): the born-cold archive's segment format and its index — dark, import nothing
   // (placed BEFORE the set's last row: test-workflow-disk pins the set's closing line, the workflow-disk row — this comment spells no closing bracket)
   'src/channel-cold-format.js', 'src/channel-cold-index.js',

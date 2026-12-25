@@ -373,9 +373,9 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
   const copyCalls = [];
   // forkCannotBeMade (主开发 r13382 / r13426 small 1): THE REAL predicate (src/lib/agent-meta.js, over the page's copy of the caps rows) — the
   // states below include conversations whose fork cannot be made, so this suite sees a Fork-hidden case judged by it
-  const { forkCannotBeMade } = await import('../src/lib/agent-meta.js');
-  new Function('registerCommand', 'registerMenuItem', 'tr', 'backendFeatureCaps', 'copyText', 'showConfirmDialog', 'forkCannotBeMade', extract('src/lib/session-card.js', 'registerSessionCardMenu'))(
-    registerCommand, registerMenuItem, id, backendFeatureCaps, (t) => copyCalls.push(t), async () => false, forkCannotBeMade);
+  const { forkCannotBeMade } = await import('../src/lib/agent-meta.js'), { windowOf, windowRowOf, enterRow } = await import('../src/lib/resume-pacer.js');   // (row B-8c35: the window a row's conversation runs in, the real ones)
+  new Function('registerCommand', 'registerMenuItem', 'tr', 'backendFeatureCaps', 'copyText', 'showConfirmDialog', 'forkCannotBeMade', 'windowOf', 'windowRowOf', 'enterRow', extract('src/lib/session-card.js', 'registerSessionCardMenu'))(
+    registerCommand, registerMenuItem, id, backendFeatureCaps, (t) => copyCalls.push(t), async () => false, forkCannotBeMade, windowOf, windowRowOf, enterRow);
   ok(listMenuItems('session-card').length >= 20 && gateOf(hasCommand('session.restart')) && gateOf(hasCommand('session.properties')) && verdictOf(hasCommand('session.locate')), 'session-card block registers the session.* commands + the card menu');
   // VERBATIM legacy builder (pre-registry session-card.js contextmenu handler, 2.369.37), projected
   const legacy = (s, state, app) => {
@@ -472,6 +472,10 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
   const chatItems = menuItems('session-card', { ...heldCtx, agentOpts: { backend: 'claude', chatSid: 'run-7' } }); calls.length = 0; chatItems.find((i) => i.label === 'Resume in Chat')?.action();
   ok(J(labels(chatItems)) === J(['Resume in Chat', ...labels(plainItems)]) && labels(chatItems).includes('Terminate') && J(calls) === J([['resumeSession', 'abc', '/w', 'C', { mode: 'chat', accountId: 'acct-1', backend: 'claude', chatSid: 'run-7' }]]),
     'a card whose machine named the chat that still runs there adds «Resume in Chat» alone, keeps its Terminate, and hands that chat on', { chat: labels(chatItems), calls });
+  // row B-8c35: a conversation that another one's window went on in: that window's verbs, under the row the window goes by; none of a restart or of the billing, which are the held one's
+  const holder = { ...s, sessionId: 'old', name: 'Older' }, newer = { ...s, webuiId: null, webuiName: null, webuiMode: null, runsIn: 'sess-1' }, app2 = new Proxy({ isMobile: false, sidebar: { _allSessions: [holder, newer] } }, { get: (t, k) => (k in t ? t[k] : (...a) => calls.push([k, ...a])) });
+  const newerItems = menuItems('session-card', { ...ctx, app: app2, s: newer }), press = (label) => { calls.length = 0; newerItems.find((i) => i.label === label)?.action(); return J(calls); }, WIN = ['Focus window', 'Find window', 'Go to window', 'Move window…'];
+  ok(WIN.every((x) => labels(newerItems).includes(x)) && !labels(newerItems).some((x) => /Restart|Switch billing/.test(x)) && press('Focus window') === J([['attachSession', 'sess-1', 'W', '/w', { mode: 'chat', backend: 'claude', backendSessionId: 'old' }]]) && press('Go to window') === J([['goToWindow', 'sess-1']]) && press('Move window…') === J([['moveSessionWindow', 'sess-1']]) && press('Find window') === J([['flashWindow', 'sess-1']]), 'row B-8c35: the menu of a conversation that runs in another one\'s window has that window\'s verbs, each for that window, and neither Restart nor «Switch billing…»', labels(newerItems));
   const stoppedItems = menuItems('session-card', { ...ctx, s: { ...s, status: 'stopped', webuiId: null } });
   calls.length = 0; stoppedItems.find((i) => i.label === 'Resume in Terminal').action();
   ok(J(calls) === J([['resumeSession', 'abc', '/w', 'C', { mode: 'terminal', accountId: 'acct-1', backend: 'claude' }]]), 'Resume in Terminal reads the per-session account config at click time (legacy cfgA)', J(calls));

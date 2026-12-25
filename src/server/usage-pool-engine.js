@@ -4887,9 +4887,12 @@ function restartLine(poolId, t, s, kind, more = null) {
     serverNotice(notice.key, text, { level: notice.level, i18n: notice.i18n });
   } catch { }
 }
+const _sweptOff = new Map();   // server id → the member that the members' sweep last asked to take a window that went on off (row B-8c35): its lines too are written once
+const wentOnSaid = (sid) => (_restartSaid.get(sid) || {}).kind === 'waitsWentOn';   // row B-8c35: nothing ends that wait by itself, so the journal has it once, as the conversation does, and not at every pass
+const wentOnTold = (sid) => wentOnSaid(sid) && !!wentOnIn(activeSessions.get(sid));   // …and it still runs the other one: a pass does not decide that move anew (applyCrossMove, queueFallbackMove)
 function restartWait(poolId, t, s, kind, why, more = null) {
   if (why === 'ledger-unwritten') { holdRestartForLedger(poolId, t); return; }
-  console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended; ${whoAsks(poolId, t, s)}`);
+  if (!(kind === 'waitsWentOn' && wentOnSaid(t.serverId))) console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended; ${whoAsks(poolId, t, s)}`);
   restartLine(poolId, t, s, kind, more);
 }
 const whoAsks = (poolId, t, s) => (!t.once && passAsks(poolId, t, s) ? 'asked again on the next pass' : keptNow(poolId, t) ? 'asked again in a few minutes' : 'not asked again');   // the journal's word of the same
@@ -5439,7 +5442,7 @@ function takeRestartAsk(sid, asked) {
  *  row B-8c35: one whose program went on in another conversation is left out too, and its line says so: the page would bring back the one before it. */
 function claimColdRestarts(affected, now = Date.now()) {
   const FK = require('../claude-lock-capture.js');
-  affected = (Array.isArray(affected) ? affected : []).filter((t) => { const s = activeSessions.get(t.serverId); if (!wentOnIn(s)) return true; restartWait(s._accountId, { ...t, to: t.to || accounts.poolCurrent(s._accountId) || null }, s, 'waitsWentOn', 'went-on'); return false; });   // …to where the person moved the pool, as below
+  affected = (Array.isArray(affected) ? affected : []).filter((t) => { const s = activeSessions.get(t.serverId); if (!wentOnIn(s)) return true; _restartSaid.delete(t.serverId);   /* a person's own choice: said again, for where it goes now */ restartWait(s._accountId, { ...t, to: t.to || accounts.poolCurrent(s._accountId) || null }, s, 'waitsWentOn', 'went-on'); return false; });   // …to where the person moved the pool, as below
   const fresh = (Array.isArray(affected) ? affected : []).filter((t) => !restartInFlight(activeSessions.get(t.serverId), now) && !FK.liveForkPending(activeSessions.get(t.serverId))).filter((t) => {
     const s = activeSessions.get(t.serverId), may = inOpenTerminal(t.backendSessionId, s, t.serverId); if (!may) return true;
     restartWait(s._accountId, { ...t, to: t.to || accounts.poolCurrent(s._accountId) || null }, s, 'waitsOpenTerminal', 'in-terminal', { window: may[1].name || '?' }); return false;
@@ -11076,6 +11079,7 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
   const x = d && d.cross;
   if (!x || !d.to || !s2) return { moved: false, why: 'no-move' };
   if (!isPress(pressed) && !pastRest && pageRests(sid, d.to, now)) return { moved: false, why: 'page-never-did' };   // B-4b27: its page rests — every pass comes here, for a conversation with no place too, and writes nothing of it
+  if (!isPress(pressed) && !pastRest && wentOnTold(sid)) return { moved: false, why: 'went-on' };   // row B-8c35: that wait is the person's to end, and it was said
   // (B-d578 F2) a move onto the pool's FALLBACK PROVIDER: no link can point at a provider (its key rides the env) — nothing is
   // re-pointed; the RESUME starts on it through the carry (poolChooserForModel → resolveForSpawn's provider road), the record rides
   // the carry into the resumed conversation's own meta (stampFallbackRecord); the line names the provider by its label alone;
@@ -11300,7 +11304,7 @@ const inTurnOf = (s) => conversationInTurn({ isStreaming: s && s._isStreaming, t
 /** Queue a move of conversation `sid` onto fallback `to` (`by` 'person' = a press: at the head, outside the pace). */
 function queueFallbackMove(poolId, sid, to, by = 'pool', now = Date.now()) {
   if (_fbInFlight.has(sid)) return _fbInFlight.get(sid);
-  if (by !== 'person' && pageRests(sid, to, now)) return null;   // B-4b27 (2): a page did not make it — no record of it written meanwhile
+  if (by !== 'person' && (pageRests(sid, to, now) || wentOnTold(sid))) return null;   // B-4b27 (2): a page did not make it — no record of it written meanwhile; nor of one whose window went on, once that was said (row B-8c35)
   if (by !== 'person') { const b = _fbBackoff.get(sid); if (b && b.to === to && b.until > now) return null; }   // (r3041 (c)) refused: backed off (a press is its own authority)
   const q = _fbQueue.get(sid);
   if (q && q.to === to && (q.by === 'person' || by === 'pool')) return q;
@@ -13341,7 +13345,7 @@ function holdRemoved(poolId, sid, s, fromId, d, now = Date.now(), why = 'removed
       // pool DEFAULT — parked on the hold target first; the restart is a resume, never a turn
       try { if (accounts.poolCurrent(poolId) !== to) accounts.setPoolTarget(poolId, to, { why: waits ? 'pool-waits' : 'removed-from-pool' }); } catch (e) { console.warn(`[pool] ${what}: default park failed:`, e.message); return out; }
       if (!restartInFlight(s, now)) {
-        const rr = sendColdRestart(poolId, [{ serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null, byPass: true }], now, { pressed, toPage });
+        const told = wentOnSaid(sid), rr = sendColdRestart(poolId, [{ serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null, byPass: true }], now, { pressed, toPage });
         if (rr && rr.sent) {   // 主开发 r13601 (3): «restarted», its notice and its line only when the restart was SENT
           out.restarted = true;
           holdNotice(poolId, sid, s, fromId, waits ? 'waits-idle' : 'idle', to, true);
@@ -13350,7 +13354,7 @@ function holdRemoved(poolId, sid, s, fromId, d, now = Date.now(), why = 'removed
         } else {   // a refusal (no sign-in, spend control, paid overage, the ceiling) or no road: the wait says ITS wait (sendColdRestart's own line)
           const why = (rr && rr.waits && rr.waits[0] && rr.waits[0].why) || 'not-asked';
           out.restartWait = why;
-          if (why !== 'page-never-did') console.log(`[pool] ${what} ${poolId}/${sid}: ${fromId} held by the process — the default parked on ${to}; its restart WAITS (${why}): not restarted`);   // B-4b27: a page that missed rests, said at that miss and not at every pass
+          if (why !== 'page-never-did' && !(why === 'went-on' && told)) console.log(`[pool] ${what} ${poolId}/${sid}: ${fromId} held by the process — the default parked on ${to}; its restart WAITS (${why}): not restarted`);   // B-4b27: a page that missed rests, said at that miss and not at every pass
         }
       }
       out.held = true;
@@ -13452,6 +13456,7 @@ function memberRemoved(poolId, removedIds, { why = 'removed-from-pool', rosters 
     const now = Date.now();
     const hot = !!a.hot && capsOf(a.backend).hotSwitch === 'verified';
     const sweepRoster = evaluationRoster(poolId, rosters); // ONE roster for every conversation this removal decides (acceptance r3)
+    const quiet = new Set(); for (const k of _sweptOff.keys()) if (!activeSessions.has(k)) _sweptOff.delete(k);
     // ① the DEFAULT — where new conversations start and every legacy follower bills
     const def = accounts.poolCurrent(poolId);
     if (def && removed.has(def)) {
@@ -13535,12 +13540,14 @@ function memberRemoved(poolId, removedIds, { why = 'removed-from-pool', rosters 
         if (!hot) restart.push(pack(sid, s));
       }
       out.moved.push({ sid, from: on, to });
-      console.log(`[pool] removed-member evict ${poolId}/${sid}: ${on} → ${to}${held ? ' (holds its login — restarting it there)' : ''}`);
-      removedMemberNotice(poolId, sid, s, on, to, !!held || !hot);
+      const again = held && !isPress(pressed) && !!wentOnIn(s) && _sweptOff.get(sid) === on; if (held && wentOnIn(s)) _sweptOff.set(sid, on); if (again) quiet.add(sid);   // row B-8c35: that restart waits for the person, so its lines are written once
+      if (!again) console.log(`[pool] removed-member evict ${poolId}/${sid}: ${on} → ${to}${held ? ' (holds its login — restarting it there)' : ''}`);
+      if (!again || [...wss.clients].some((c) => c.readyState === WS_OPEN)) removedMemberNotice(poolId, sid, s, on, to, !!held || !hot);   // with no page there, the journal alone would have it at every pass
     }
     if (restart.length) {
       const r = sendColdRestart(poolId, restart, now, { pressed, toPage });
       out.restarted = r.sent ? r.affected.map((t) => t.serverId) : [];
+      r.waits = r.waits.filter((x) => !(x.why === 'went-on' && quiet.has(x.serverId)));
       if (r.waits.length) { const whys = [...new Set(r.waits.map((wait) => wait.why))].join(', '); console.log(isPress(pressed) ? `[pool] removed-member evict ${poolId}: a person's edit — ${r.waits.length} restart(s) wait by name (${whys}): nothing ended, nothing counted (the pool's own pass may ask again later, counted)` : `[pool] removed-member evict ${poolId}: ${r.waits.length} restart(s) wait (${whys}) — asked again on the next pool tick`); }   // B-ca30 (主开发 r13588 small 4): the words say what happened
     }
     global.__vsEvent?.('pool-member-removed', `${poolId}:${out.removed.length}:${out.moved.length}`);
@@ -13924,6 +13931,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
       if (ds.cross && ds.cross.fallbackOnly && /^pv-/.test(String(ds.to))) { let dw = Number(s2._poolFallbackDwell) || _fbDwell.get(String(s2.claudeSessionId || s2.backendSessionId || '')) || 0; if (dw > now) { stampFallbackDwell(s2, now); dw = now; }   /* (r3319 (7), the F3a small) a stamp in the future (a clock set back) is written back as NOW at its first read: the dwell then lasts its length from that read — a bare min(now, stamp) read it as now at EVERY pass, a hold until the future stamp */ if (!restartInFlight(s2, now) && now - dw >= FALLBACK_DWELL_MS) queueFallbackMove(poolId, sid, ds.to, 'pool', now); continue; }   // (F3a) NO FLAP: moved back inside the DWELL ⇒ held
       if (_fbSaid.has(sid) || _fbBackoff.has(sid)) endFallbackEpisode(sid);   // (r3041 (c)) a member takes it: the fallback episode is over
       if (ds.cross && !sameProvider(poolProviderOf(a)(curFor), poolProviderOf(a)(ds.to))) { applyCrossMove(poolId, sid, s2, curFor, ds, now); continue; }
+      if (!a.hot && ds.to === linkCur && wentOnTold(sid)) continue;   // row B-8c35: its link names that member already, and the restart that would take it there waits for the person: said once
       const dwellKey = poolId + ':' + sid;
       const lastS = _poolSwitchAt.get(dwellKey) || 0;
       // A DEAD LOGIN is hard death, so it is exempt from the dwell belt exactly

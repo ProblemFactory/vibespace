@@ -73,7 +73,7 @@ const STUBS = {
   './file-types.js': "export const getFileIcon = () => '<svg/>';",
   './user-todos-row.js': "export const agoText = () => 'ago';",
   './icons.js': "export const UI_ICONS = new Proxy({}, { get: (_, k) => (typeof k === 'string' ? '<svg data-i=\"' + k + '\"/>' : undefined) });",
-  './utils.js': "export const absUrl = (s) => String(s || ''); export const showContextMenu = (x, y, items) => { globalThis.__menu = items; }; export const copyText = (s) => { globalThis.__copied = s; }; export const escHtml = (s) => String(s == null ? '' : s); export const getInstanceUrl = () => globalThis.__instanceUrl || null;",
+  './utils.js': "export const absUrl = (s) => String(s || ''); export const showContextMenu = (x, y, items) => { globalThis.__menu = items; }; export const copyText = (s) => { globalThis.__copied = s; }; export const escHtml = (s) => String(s == null ? '' : s); export const getInstanceUrl = () => globalThis.__instanceUrl || null; export const showToast = () => {};",
   './window-types.js': "export const replayOpenSpec = () => null; export const svgIcon16 = (d) => d; export const registerWindowType = (r) => { (globalThis.__wt ||= []).push(r); };",
 };
 let gen = 0, patch = {};

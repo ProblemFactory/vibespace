@@ -78,7 +78,7 @@ export function agentOptsOf(s) {
 //    customName, originalName, onRename, agentOpts }.
 //    Keep this block self-contained (the gate suite extracts + replays it):
 //    it closes over registerCommand, registerMenuItem, tr, backendFeatureCaps,
-//    copyText, showConfirmDialog only. ──
+//    copyText, showConfirmDialog, forkCannotBeMade, windowOf, windowRowOf, enterRow only. ──
 
 export function registerSessionCardMenu() {
   const M = 'session-card';
@@ -1275,6 +1275,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       if (e.target.closest('.session-detail-btn') || e.target.closest('.session-inline-btn') || e.target.closest('.session-expand-btn') || e.target.closest('.session-detail-copyable')) return;
       if (windowOf(s)) app.flashWindow(windowOf(s));
       else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, displayName, s.cwd);
+      else if (s.status === 'live') enterRow(app, s, displayName);   // no window known: it is said, nothing starts
       else if (pressResumes) app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
     };
   } else if (clickBehavior === 'goto') {
@@ -1282,17 +1283,20 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       if (e.target.closest('.session-detail-btn') || e.target.closest('.session-inline-btn') || e.target.closest('.session-expand-btn') || e.target.closest('.session-detail-copyable')) return;
       if (windowOf(s)) app.goToWindow(windowOf(s));
       else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, displayName, s.cwd);
+      else if (s.status === 'live') enterRow(app, s, displayName);   // no window known: it is said, nothing starts
       else if (pressResumes) app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
     };
   } else {
     // Default 'focus': click opens/resumes directly
     if (s.status === 'live' && s.webuiId) {
       card.onclick = () => app.attachSession(s.webuiId, s.webuiName || displayName, s.cwd, { mode: s.webuiMode, ...agentOpts });
+    } else if (s.runsIn) {
+      card.onclick = () => enterRow(app, s, displayName);   // row B-8c35: the window it runs in, a /clear in another conversation's, say
     } else if (s.status === 'tmux') {
       card.onclick = () => app.attachTmuxSession(s.tmuxTarget, displayName, s.cwd);
       card.title = tr("Running in tmux \u2014 click to view (closing won't kill it)");
     } else if (s.status === 'live') {
-      // LIVE with no window of its own: the window it runs in (row B-8c35: a /clear in another conversation's, say), else the hub's door says which one holds it
+      // LIVE with no window known: nothing is started beside it (that start would end it), and the press says so
       card.onclick = () => enterRow(app, s, displayName);
     } else if (pressResumes) {
       card.onclick = () => app.resumeSession(s.sessionId, s.cwd, customName || s.name, {

@@ -36,7 +36,7 @@ const path = require('path');
 const RCP = require('../../remote-command.js');   // B-3972 (主开发 r14384 / r14399): the remote worktree probe's command, the one builder's
 const { execFile } = require('child_process');
 const { MessageManager, peerOriginOf } = require('../../message-manager');
-const { wentOnIn } = require('../../window-conversation.js');   // row B-8c35: the live list is told when a program goes on in another conversation
+const { runsNow, wentOnIn } = require('../../window-conversation.js');   // row B-8c35: the live list is told when a program goes on in another conversation
 const { cwdToProjectDir, findSessionJsonlPath } = require('../../session-store');
 const { feedPeerCard, seedHelperView, noteHelperResults } = require('../../normalizers'); // the rebuild-gated peer-card writer (same gate as feedLive); seedHelperView = a helper view created after its ask gets it (lane S1)
 // The CLI's control-channel records: never routed to a helper's view ALONE, whatever tags they carry (lane S1 verify r2, M2).
@@ -925,9 +925,9 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // change on the FIRST id-bearing line of a RESUME spawn is claude
           // telling us the real id — adopt it (mid-stream changes without
           // the fork flag stay vetoed).
-          const ranOn = wentOnIn(session); let idTaken = false;   // row B-8c35: compared once the adoption below has had its turn
+          const ranOn = wentOnIn(session), ranBefore = runsNow(session).id; let idTaken = false;   // row B-8c35: compared once the adoption below has had its turn
           if (typeof msg.session_id === 'string' && msg.session_id && !(msg.session_id === leftBy.get(session) && !(msg.type === 'system' && msg.subtype === 'init'))) session._cliSaidId = msg.session_id;   // row B-437e U1b (r6228): the conversation the CLI speaks for NOW — a files chain holds only while it is the chain's own (src/file-checkpoints.js factsHeldOf)
-          if (msg.type === 'conversation_reset' && typeof msg.new_conversation_id === 'string' && msg.new_conversation_id) { leftBy.set(session, session._cliSaidId); session._cliSaidId = msg.new_conversation_id; }   // row B-8c35: a clear names the conversation that begins, before that one has a line of its own
+          if (msg.type === 'conversation_reset' && typeof msg.new_conversation_id === 'string' && msg.new_conversation_id) { leftBy.set(session, msg.session_id && msg.session_id !== msg.new_conversation_id ? msg.session_id : ranBefore); session._cliSaidId = msg.new_conversation_id; }   // row B-8c35: a clear names the conversation that begins, before that one has a line of its own; the one it leaves is the one it speaks for, or, where it speaks for the new one already, the one that ran before it
           const implicitFork = session._resumeSpawn && !session._sawFirstId
             && session.backendSessionId && msg.session_id !== session.backendSessionId;
           if (typeof msg.session_id === 'string' && msg.session_id && !session._sawFirstId) {

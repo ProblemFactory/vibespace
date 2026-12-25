@@ -44,7 +44,7 @@ export function enterRow(app, s, name = '') {
   const w = windowRowOf(app, s);
   if (w.webuiId) return app.attachSession(w.webuiId, w.webuiName || name, w.cwd, { mode: w.webuiMode, ...opts, backendSessionId: w.backendSessionId || w.sessionId });
   if (s.status === 'tmux' && s.tmuxTarget) return app.attachTmuxSession(s.tmuxTarget, name, s.cwd);
-  if ((s.status === 'external' || s.status === 'tmux') && !heldSid && !chatSid) {
+  if ((s.status === 'external' || s.status === 'tmux' || s.status === 'live') && !heldSid && !chatSid) {   // «live» with no window known (row B-8c35): a program typed into a VibeSpace shell, a terminal in the seconds before its id
     showToast(s.host ? t('“{name}” runs on {machine}, as VibeSpace last read it. Nothing was started.', { name: label, machine: s.hostName || s.host })
       : t('«{name}» was not resumed: it is running in another terminal', { name: label }), { type: 'info', duration: 8000 });
     return null;

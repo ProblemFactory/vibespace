@@ -41,11 +41,11 @@ function world(scene, billing, E = engMod, AMC = AccountManager, extra = {}) {
   am.setPoolTarget(P, id.D); am.updatePool(P, { auto: true, hot: true });
   if (billing !== undefined) { const rec = am._state.accounts.find((x) => x.id === P); rec.billedLastResort = billing; }
   for (const tag of Object.keys(scene)) fs.writeFileSync(path.join(cacheDir, id[tag] + '.json'), JSON.stringify(reading(scene[tag])));
-  const notices = [];
+  const notices = [], clients = new Set();
   const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
   const autoResume = { armIfEnabled() { return true; }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null };
   const eng = E.create({
-    app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { },
+    app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients }, WS_OPEN: 1, broadcastToSession() { },
     serverNotice: (key, text) => notices.push({ key, text }), serverSetting: () => undefined, getAccounts: () => am,
     getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }),
     getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
@@ -53,7 +53,7 @@ function world(scene, billing, E = engMod, AMC = AccountManager, extra = {}) {
   });
   if (app.locals.usageEstimator) app.locals.usageEstimator.predictVerdict = () => ({ state: 'off', n: 0 });   // the raw readings: no estimate in the way
   const tagOf = (x) => (x && typeof x === 'object' ? x : Object.keys(id).find((k) => id[k] === x) || x);
-  return { am, eng, P, id, tagOf, notices, sessions, cacheDir, autoResume };
+  return { am, eng, P, id, tagOf, notices, sessions, clients, cacheDir, autoResume };
 }
 const OPUS = 'claude-opus-4-1';
 // ④c THE CONVERSATION's PASS ITSELF (r5525 (3)): one conversation through the REAL maybePoolAutoSwitchForPool — on a paying member beside

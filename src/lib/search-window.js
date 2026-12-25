@@ -81,7 +81,8 @@ function sessionFor(app, sid, host) {
 }
 const labelOf = (app, s, hit) => (s && (app.sidebar?.getCustomName?.(s) || s.name || s.webuiName)) || hit.name || (hit.cwd || '').split('/').pop() || String(hit.sid || hit.sessionId || '').slice(0, 8);
 
-/** Open a message hit's conversation and land on the message. */
+/** Open a message hit's conversation and land on the message. One that runs in the window of another (row B-8c35) is read in its own read-only
+ *  view: that window's search is over the conversation it holds, and the message would not be found there. */
 export async function openMessageHit(app, hit) {
   const s = sessionFor(app, hit.sid, hit.host);
   const name = labelOf(app, s, hit);

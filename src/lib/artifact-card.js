@@ -5,6 +5,7 @@
 // write / edit rewrites its keyed children's text. One click = open the file in its kind's viewer BESIDE the chat
 // (`from`: the same door a Cmd+click on a path takes — no Cmd needed).
 import { t, resolveLang } from './i18n.js';
+import { enterRow } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in
 import { stampAt as when, ago as pageAgo } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads — a row's age too («10 分钟前», «1 小时前»: artifacts-by-intent .403 — the For-you rows' helper it borrowed spelled the hour without the blank)
 import { getFileIcon } from './file-types.js';
 import { cardFacts, kindWord, intentWord, deliverableWord } from '../artifacts.js';
@@ -158,10 +159,11 @@ export function paintArtifactName(el, b, ctx, q) {
   if (el.classList.contains('af-name-path') !== pathy) el.classList.toggle('af-name-path', pathy);
   setArtifactName(el, pathy ? '\u200e' + shown : shown, q);
 }
-/** Open a helper conversation by its id (a hand-over's `from.cid`): live ⇒ attach, else the read-only view. */
+/** Open a helper conversation by its id (a hand-over's `from.cid`): live ⇒ attach, or the window it runs in; else the read-only view. */
 function openConversation(app, cid, name) {
   const s = (app.sidebar?._allSessions || []).find((x) => (x.backendSessionId || x.claudeSessionId || x.sessionId) === cid) || null;
   if (s && s.webuiId) app.attachSession(s.webuiId, s.webuiName || name, s.cwd, { mode: s.webuiMode, backend: s.backend || 'claude', backendSessionId: cid });
+  else if (s && s.runsIn) enterRow(app, s, name);
   else if (app.viewSession) app.viewSession(cid, (s && s.cwd) || '', name || cid.slice(0, 8), { backend: (s && s.backend) || 'claude', backendSessionId: cid });
 }
 /** THE ⋯ (E7): open beside · show in Files · copy path · (hand-over) open the helper's conversation; a service keeps its

@@ -456,12 +456,12 @@ console.log('⑤ THE TWO SESSION MENUS AGREE — Fork on the window\'s menu, one
   ok(verdictOf(tableVerdict(CARD, WIN, { ...CARD_TO_WINDOW, 'session.fork': { na: 'not on the window menu at all' } }).problems.some((p) => p.startsWith('session.fork'))), 'RED CONTROL: a «not applicable» row for a command the window offers is caught');
   // Fork shows on both menus for the same conversations: both registries, real, run over the same rows
   const backendFeatureCaps = (b) => ({ fork: b !== 'shell', accounts: b === 'claude' || b === 'codex' });   // test-contributions' stand-in
-  const AMreal = await import(pathToFileURL(path.join(REPO, 'src/lib/agent-meta.js')).href);
+  const AMreal = await import(pathToFileURL(path.join(REPO, 'src/lib/agent-meta.js')).href), RPreal = await import(pathToFileURL(path.join(REPO, 'src/lib/resume-pacer.js')).href);
   const fresh = async (tag, winText) => {
     const C = await import(pathToFileURL(path.join(REPO, 'src/lib/contributions.js')).href + '?locate-' + tag);
     // forkCannotBeMade (主开发 r13382 / r13426 small 1): THE REAL predicate (src/lib/agent-meta.js, the page's copy of the caps rows) — the
     // conversations below include ones whose fork cannot be made (OpenCode, Antigravity: no verified fork), a Fork-hidden case judged by it
-    new Function('registerCommand', 'registerMenuItem', 'tr', 'backendFeatureCaps', 'copyText', 'showConfirmDialog', 'forkCannotBeMade', CARD)(C.registerCommand, C.registerMenuItem, (s) => s, backendFeatureCaps, () => {}, async () => false, AMreal.forkCannotBeMade);
+    new Function('registerCommand', 'registerMenuItem', 'tr', 'backendFeatureCaps', 'copyText', 'showConfirmDialog', 'forkCannotBeMade', 'windowOf', 'windowRowOf', 'enterRow', CARD)(C.registerCommand, C.registerMenuItem, (s) => s, backendFeatureCaps, () => {}, async () => false, AMreal.forkCannotBeMade, RPreal.windowOf, RPreal.windowRowOf, RPreal.enterRow);
     new Function('registerCommand', 'registerMenuItem', 't', 'switchWindowItems', winText)(C.registerCommand, C.registerMenuItem, (s, p) => (p ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? String(p[k]) : m)) : s), () => []);
     return C;
   };

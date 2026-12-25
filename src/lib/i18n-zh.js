@@ -18142,6 +18142,7 @@ export default {
   "The pool asks again in about {min} minutes.": "池会在大约 {min} 分钟后再问。",   // B-4b27: a restart's wait, and who asks again
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: its window went on in a new conversation (after a /clear, for example), and a restart would bring back the one before it.": "池「{pool}」：对话「{title}」暂时仍在 {from} 上 — 没有换到 {target}：它的窗口已经开始了一个新对话（例如用过 /clear），重启会把之前的那个对话带回来。",   // row B-8c35
   "To move it, end it, then open the new conversation from the session list.": "想换过去，请先结束它，再从会话列表里打开那个新对话。",   // row B-8c35
+  "Nothing moved — its window went on in a new conversation (after a /clear, for example)": "没有切换——它的窗口已经开始了一个新对话（例如用过 /clear）",   // row B-8c35
   "The pool asks again when the conversation meets a usage limit. To move it now, end it and resume it.": "这个对话碰到用量上限时，池会再问。想现在就换过去，请结束它再恢复它。",   // B-4b27: a restart's wait, and who asks again
   "The pool asks again on its next pass.": "池会在下一轮再问。",   // B-4b27: a restart's wait, and who asks again
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the page that was asked to restart it did not.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：被要求重启它的页面没有重启。",   // B-4b27: a restart's wait, and who asks again

@@ -179,7 +179,7 @@ const esbuild = (await import(path.join(REPO, 'node_modules/esbuild/lib/main.js'
 const CARD_STUBS = {
   './i18n.js': "export const t = (s, v) => String(s).replace(/\\{(\\w+)\\}/g, (_, k) => (v && v[k] != null ? v[k] : '')); export const resolveLang = () => 'en';",
   './file-types.js': "export const getFileIcon = () => '';", './user-todos-row.js': "export const agoText = () => '1 min ago';", './icons.js': "export const UI_ICONS = { globe: '' };",
-  './utils.js': "export const absUrl = (s) => (/^https?:\\/\\//i.test(String(s)) ? String(s) : String(s).startsWith('/') ? 'https://inst.example.test' + s : String(s)); export const showContextMenu = () => {}; export const copyText = () => {};",
+  './utils.js': "export const absUrl = (s) => (/^https?:\\/\\//i.test(String(s)) ? String(s) : String(s).startsWith('/') ? 'https://inst.example.test' + s : String(s)); export const showContextMenu = () => {}; export const copyText = () => {}; export const showToast = () => {};",
   './window-types.js': 'export const replayOpenSpec = () => null;',
 };
 const cardSrc = fs.readFileSync(path.join(REPO, 'src/lib/artifact-card.js'), 'utf-8');
