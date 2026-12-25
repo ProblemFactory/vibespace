@@ -124,9 +124,11 @@ const ownAgentFn = () => `vs_own_agent() { vs_ar=\${VIBESPACE_DEVICE_ROOT:-\${VI
  *  `store.runHolder`), run only where neither named one and a run lives there: `$runs` holds the living ones, a line `<pid> <transport> <sid> <record>` each. It only reads.
  *  Every line ends `|@<account>`, WHOSE LOGIN THAT RUN IS ON, by its own record (row B-fb3d, 主开发 r16850): `acct` = the text that defines `vs_rec_acct <record>` (src/remote-shell.js
  *  RUN_ACCOUNT_FN, handed in by the hub), one word: an account's id, `-` the machine's own login, `?` not known, which is every run's where none is handed in.
- *  The transport is `agentd`, `keeper` (the old keeper's record), or `apart`: a run that ANOTHER agent of that machine keeps (`vs_own_agent`): it lives, and this road has no way into it */
+ *  The transport is `agentd`, `keeper` (the old keeper's record), or `apart`: a run that ANOTHER agent of that machine keeps (`vs_own_agent`): it lives, and this road has no way into it.
+ *  Its first line is empty (row B-7c5e; so is that of the question below): each answer is read as a whole line, and a login shell's own text may end without a newline: a run that lives read as none, and the start that asked ended it */
 const RUN_LOOK_END = '__VS_RUNS_END__';
-const runLookScript = (holder = '', acct = '') => `RID=$1
+const runLookScript = (holder = '', acct = '') => `echo
+RID=$1
 [ -n "$RID" ] || exit 3
 ${procIdentityShellFns()}
 ${recordShellFns()}
@@ -160,8 +162,9 @@ echo ${RUN_LOOK_END}`;
 /** DOES THE RUN OF ONE RECORD STILL STAND ON ITS MACHINE (row B-7c5e; src/server/boot-restore.js readoptOrphanKeeperSessions), sh text, `$1` = the run's own id. A machine keeps its runs in two places, the old keeper's folder and the one of each
  *  agent there, and a run is in one of them: «no such record» is an answer only where both were read. Living is asked as the look above asks it: by the birth its record names. It only reads. Its answers: `PID=<n>` (and the hub's address it was given) = it
  *  lives, kept by the old keeper · `AGENT=own` = it lives, kept by the agent that answers this road, `AGENT=apart` = by another one there (`vs_own_agent`) · else by its exit: 3 = every place there was read, and none has a record of it · 4 = its record says that it has ended, or names a process that is gone · 5 = NOT KNOWN: a folder or a record
- *  could not be read, a record names no process, or that home has no such place at all (a run was started there: another login, or a disk that is not there). «Not there» is taken of the listing of the folder it would stand in, never of a look at it that failed: a link to a disk that is not there, or a place behind a dead mount, is named in that listing and cannot be looked at */
-const runStandsScript = () => `k=$1; V="$HOME/.vibespace"; no=; over=; saw=
+ *  could not be read, a record names no process (or its number cannot be read: a title in another encoding behind it stops the «.» of that machine's sed), or that home has no such place at all (a run was started there: another login, or a disk that is not there). «Not there» is taken of the listing of the folder it would stand in, never of a look at it that failed: a link to a disk that is not there, or a place behind a dead mount, is named in that listing and cannot be looked at */
+const runStandsScript = () => `echo
+k=$1; V="$HOME/.vibespace"; no=; over=; saw=
 [ -n "$k" ] && [ -d "$HOME" ] && [ -r "$HOME" ] && [ -x "$HOME" ] || exit 5
 ${procIdentityShellFns()}
 ${recordShellFns()}
@@ -181,7 +184,7 @@ vs_run() {
   grep -q . "$1" 2>/dev/null || { no=1; return 1; }
   grep -q '"exited":' "$1" 2>/dev/null && { over=1; return 1; }
   P=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$1" 2>/dev/null | head -1)
-  [ -n "$P" ] || { no=1; return 1; }
+  case "$P" in ''|*[!0-9]*) no=1; return 1;; esac
   [ -r /proc/self/stat ] && [ ! -e "/proc/$P" ] && { over=1; return 1; }
   vs_rec_lives "$1" "$P" || { over=1; return 1; }
 }
@@ -196,7 +199,6 @@ if vs_in "$V/run"; then
 fi
 for d in "$V"/*; do
   [ -d "$d" ] || { [ -e "$d" ] || vs_none "$d"; continue; }
-  [ -x "$d" ] || { no=1; continue; }
   vs_in "$d/state" && vs_in "$d/state/sessions" || continue
   saw=1
   vs_run "$d/state/sessions/$k.json" && { case "$d" in "$V/$its") echo AGENT=own;; *) echo AGENT=apart;; esac; exit 0; }

@@ -2981,8 +2981,9 @@ async function readoptOrphanKeeperSessions() {
     const probe = ['sh', '-c', require('../writer-sweep').runStandsScript(), 'sh', meta.keeperSid];
     const said = await sshOut(h, RC.ARGV_SCRIPT, probe), out = said.out, kept = (/^AGENT=(own|apart)$/m.exec(out || '') || [])[1];   // (whole lines: a login shell may say something of its own before them)
     if (kept || !/^PID=\d+$/m.test(out || '')) {   // r10918: only the machine's own «gone» (3, 4) closes its road; one that is down, or could not read a place, says nothing: left for a later boot
-      if (said.code === 3 || said.code === 4) closeRoad(orphanIdOf(f, meta));
-      else if (kept || said.code === 5) console.log(`[readopt] ${meta.keeperSid} (${(meta.claudeSessionId || '').slice(0, 8)}) ${kept ? `still runs on ${meta.host}, kept by ${kept === 'own' ? 'the agent there: no window comes back by itself, a Resume goes into that run' : 'the agent of another hub there: no window comes back'}` : `may still run on ${meta.host}: a place where that machine keeps its runs could not be read, or is not there`}. It counts as running`);
+      if (said.code === 3 || said.code === 4 || isLive()) { closeRoad(orphanIdOf(f, meta)); continue; }   // …or a person has resumed it while that machine was asked
+      for (const way of onItsWay()) way.then(closeIfLive);   // (or their Resume is on its way: at its end, as below)
+      if (kept || said.code === 5 || said.code === 0) console.log(`[readopt] ${meta.keeperSid} (${(meta.claudeSessionId || '').slice(0, 8)}) ${kept ? `still runs on ${meta.host}, kept by ${kept === 'own' ? 'the agent there: no window comes back by itself, a Resume goes into that run' : 'the agent of another hub there: no window comes back'}` : `may still run on ${meta.host}: ${said.code === 5 ? 'a place where that machine keeps its runs could not be read, or is not there' : 'what it answered could not be read'}`}. It counts as running`);
       continue;
     }
     const rport = Number((/VIBESPACE_API=http:\/\/127\.0\.0\.1:(\d+)/.exec(out) || [])[1]) || null;
