@@ -75,6 +75,7 @@ check(`negative control: inline parse of the same file blocks the loop (${maxBlo
 // findSessionJsonlPath scans ~/.claude/projects + remote cache; simulate via the
 // remote-jsonl cache dir the function already scans.
 const cacheDir = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'data', 'remote-jsonl', 'tw-test-host');
+const madeHere = !fs.existsSync(path.dirname(cacheDir));   // data/remote-jsonl is this suite's own where the tree had none: it goes with it
 fs.mkdirSync(cacheDir, { recursive: true });
 const cid = 'a0000000-1111-2222-3333-444444444444';
 fs.copyFileSync(fp, path.join(cacheDir, cid + '.jsonl'));
@@ -91,6 +92,7 @@ try {
   check(`sync parse after warm is a cache HIT (${syncHitMs}ms, block ${mb}ms)`, syncHitMs < 50 && msgs.length > 1000, `syncHitMs=${syncHitMs} n=${msgs.length}`);
 } finally {
   fs.rmSync(cacheDir, { recursive: true, force: true });
+  if (madeHere) { try { fs.rmdirSync(path.dirname(cacheDir)); } catch { } }   // …empty, or it stays: another suite of this tree put something there meanwhile
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

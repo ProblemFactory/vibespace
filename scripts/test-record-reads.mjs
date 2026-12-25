@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import cp from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { REPO, FAR, WATCHED, makeHub, converse, measure, endHub, quietly, quiet, grow, beside, standing, comes } from './lib/record-reads-world.mjs';
+import { REPO, FAR, WATCHED, makeHub, converse, measure, endHub, quietly, quiet, grow, beside, standing, comes, foundIn } from './lib/record-reads-world.mjs';
 import { runRows, differs, rowOf, tableOf, hearAll, say, feed } from './lib/record-reads-rows.mjs';
 
 let pass = 0, fail = 0;
@@ -223,6 +223,9 @@ console.log('\n② THE JUDGE, THE WATCH AND THE WORLD: RED CONTROLS');
   red(/reads data\/planted\.json ×2/, await words(() => { fs.statSync(F); fs.readFileSync(F); }), '…twice, twice');
   red(/writes data\/planted\.json ×1/, await words(() => fs.writeFileSync(F, '[]')), 'a write is said as one');
   red(/reads a program run on the loop: true ×1/, await words(() => cp.execFileSync('true')), 'a program run on the loop is said by its name');
+  const ran0 = path.join(scratchDir('record-reads-starts'), 'it-ran');
+  red(/a door it had not: a program started: touch/, await words(() => { cp.spawn('touch', [ran0]); }), 'a program the record\'s road starts is said by its name');
+  ok(!fs.existsSync(ran0), '…and is never run, as a terminal is not: it is thrown');
   red(/reads the checkout's data\/a-made-up-name\.json ×1/, await words(() => fs.existsSync(path.join(REPO, 'data', 'a-made-up-name.json'))), 'a question to the data folder a module finds from its own place in the tree');
   red(/reads the temp folder\/a-made-up-name\.json ×1/, await words(() => fs.existsSync(path.join(os.tmpdir(), 'a-made-up-name.json'))), 'a question to the machine\'s temp folder');
   red(/reads data\/planted\.json ×1 in its run/, await words(() => fs.realpathSync.native(F)), 'a path followed to its real place by the system\'s own call');
@@ -237,10 +240,10 @@ console.log('\n② THE JUDGE, THE WATCH AND THE WORLD: RED CONTROLS');
   red(/reads data\/planted\.json ×[2-9]/, await words(null, { on: (name, place) => name === 'statSync' && /^data\/usage-history\/events-/.test(place) }), 'a read put where the months of the usage ledger are asked, at an answer: once a month');
   const result = { line: (c) => C.result(c), grows: true }, before = rowOf((await row(null, result)).m);
   red(/reads data\/planted\.json ×[1-9]/, await words(null, { ...result, on: (name, place) => name === 'readSync' && /^data\/usage-anchors\/anchors-/.test(place) }, before), 'a read put where the tail of a member\'s kept readings is read, at a result');
-  // the world learns: each member's own readings gave a rate, by the hub's own fold and not by the file it stood up with. A pool whose conversations are
-  // bound to their member is decided by no pass of the engine (maybePoolAutoSwitchForPool's first line): nothing asks its hub for a rate as it stands up
-  const taught = {}, bound = []; for (const backend of new Set(GROUPS.filter((g) => g.hub.pooled !== false).map((g) => g.hub.backend))) { const h = await makeHub({ backend }), all = JSON.parse(fs.readFileSync(path.join(h.dataDir, 'usage-anchors/rates.json'), 'utf8')); if (h.am.memberBoundPool(h.am.get(h.P))) bound.push(backend); taught[backend] = h.past.keys.map((k) => { const r = all[k] || {}, five = (r.buckets || {}).fiveHour || {}; return r.computedAt >= h.past.now && five.rate > 0 ? five.nPairs : 0; }); endHub(h); }
-  ok(Object.keys(taught).length - bound.length > 1 && Object.entries(taught).every(([b, x]) => x.length === 3 && (bound.includes(b) || x.every((n) => n >= 5))), 'the hub of every pool the engine decides learns what each member\'s five-hour window costs from the readings it kept: how many pairs of them taught it', { taught, bound });
+  // the world learns: each member's own readings gave a rate, by the hub's own fold and not by the file it stood up with — in every hub, one account or a pool, the
+  // engine's to decide or not: its ledger is in memory and each member was judged once before its first row (makeHub)
+  const taught = {}; for (const [k, hub] of new Map(GROUPS.map((g) => [`${g.hub.backend}, ${g.hub.pooled === false ? 'one account' : 'a pool'}`, g.hub]))) { const h = await makeHub(hub), all = JSON.parse(fs.readFileSync(path.join(h.dataDir, 'usage-anchors/rates.json'), 'utf8')); taught[k] = h.past.keys.map((k) => { const r = all[k] || {}, five = (r.buckets || {}).fiveHour || {}; return r.computedAt >= h.past.now && five.rate > 0 ? five.nPairs : 0; }); endHub(h); }
+  ok(Object.keys(taught).length > 4 && Object.values(taught).every((x) => x.length === 3 && x.every((n) => n >= 5)), `the hub of every group (${Object.keys(taught).length} kinds) has learned what each member's five-hour window costs from the readings it kept: how many pairs of them taught it`, taught);
   // the world: a name it has not, two timers of one name
   // …the first through the rows' own road and judge: a wiring that asks for one name more, and swallows the refusal
   const said = [], more = { name: 'a wiring asks for a store of a later unit', before: () => [], step: (c) => c.w.ev('() => { try { return aStoreOfALaterUnit; } catch { return null; } }')() };
@@ -257,7 +260,11 @@ console.log('\n② THE JUDGE, THE WATCH AND THE WORLD: RED CONTROLS');
   ok(differs({ ...one, doors: ['x', 'y'] }, was).join() === 'a door it had not: y' && differs({ ...one, threw: 'no' }, was).length === 1 && differs({ ...one, watchFailed: 'no' }, was).length === 1 && differs(one, undefined).length === 1, 'RED: a new door, a step that throws, a watch that failed, a row the table has not');
   ok(differs({ ...one, after: { calls: 1, reads: { a: 1 }, writes: {} } }, was).length === 2, 'RED: a read more in what it left running is a rise there, whatever its run asks');
   const fell = differs({ ...one, run: { calls: 1, reads: { a: 1 }, writes: {} } }, was);
-  ok(fell.length === 2 && fell.every((x) => x.startsWith('fell — paste this row\'s line: ')) && differs({ ...one, doors: [] }, was).length === 1 && differs({ ...one, owes: [] }, was).length === 1, 'RED: a file no longer asked, a door no longer taken, a timer no longer armed: the table stands higher than the run until its line is pasted', fell);
+  ok(fell.length === 2 && fell.every((x) => x.startsWith('fell, the table stands higher: ')) && differs({ ...one, doors: [] }, was).length === 1 && differs({ ...one, owes: [] }, was).length === 1, 'RED: a file no longer asked, a door no longer taken, a timer no longer armed: the table stands higher than the run until its line is pasted', fell);
+}
+{ // the checkout's own data/remote-jsonl: an empty one, as a suite of this tree leaves it, changes no number; one that holds something is named, with what to do
+  const d = path.join(scratchDir('record-reads-left'), 'remote-jsonl'), none = foundIn(d); fs.mkdirSync(d); const empty = foundIn(d); fs.mkdirSync(path.join(d, 'a-made-up-machine')); const holds = foundIn(d);
+  ok(none === null && empty === null && /holds a-made-up-machine: .* Take it away/.test(holds || ''), 'a folder of transcripts that is not there or is empty stops no hub of this world; RED: one that holds something does, by name', { none, empty, holds });
 }
 { // a fault of the suite's own top level (three steps that were not over): its last line is never reached, and the process must end red all the same
   const f = path.join(scratchDir('record-reads-ends'), 'a-suite.mjs'), rows = pathToFileURL(path.join(REPO, 'scripts/lib/record-reads-rows.mjs')).href;

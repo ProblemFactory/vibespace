@@ -7,8 +7,8 @@
 //     left running, and in the timers it armed, each brought to its time once; the doors it acted through; those timers by name, and what they
 //     arm in their turn. THE TABLE IS THE RUN, BOTH WAYS: a place, a count, a door or a timer the table has not is red, and so is one it has
 //     too many (a room left open is a room for the read to come back). `stamps` (the fields a step left on the conversation) are told alone.
-//   · A ROW THAT MEASURED OTHERWISE PRINTS ITS LINE («TABLE …»; a row no longer measured prints it with null): the table is pasted from a
-//     run's log, never typed.
+//   · A ROW THAT MEASURED OTHERWISE PRINTS ITS LINE («TABLE …»; a row no longer measured prints it with null): the table is written from a
+//     run's log by record-reads-paste.mjs, never typed, and the red says so (HOW).
 //   · EVERY TIMER THAT IS ARMED IN THESE WORLDS comes to its time in some row (one that armed it, or a row of the timers that stand), or is a
 //     line of UNFIRED with why; EVERY NAME of the hub's wiring that the world has not is a line of MISSING with why (test-reads-askers).
 import fs from 'node:fs';
@@ -16,6 +16,8 @@ import path from 'node:path';
 import { REPO, FAR, makeHub, quietly, quiet, settle, converse, measure, endHub, stood, armed, writerCame } from './record-reads-world.mjs';
 
 const TABLE = path.join(REPO, 'scripts/lib/record-reads-table.json');
+/** what one who does not know this suite does with its red */
+export const HOW = 'if your change is meant to move them, keep this run\'s log and run: node scripts/lib/record-reads-paste.mjs <the log> — it writes them into scripts/lib/record-reads-table.json; commit that file with your change, and say in one sentence what moved and why. If it is not, a line of your change reads a disk on the hub\'s loop: the rows above say which file, the ASKED lines below by which road';
 export const tableOf = (part) => JSON.parse(fs.readFileSync(TABLE, 'utf8'))[part] || {};
 const SLOW_ROW_MS = 300;   // told, never judged
 const PHASES = [['run', 'in its run'], ['after', 'in what it left running'], ['later', 'in the timers it armed']];
@@ -31,11 +33,13 @@ export const UNFIRED = Object.freeze({
   'a timer of 10 s, (a callback) [session-stdout]': 'the bound of a wait, taken off by the answer it waits for: the read before a patch of the conversation\'s record; the patch is dropped, and asked again by its own tries',
   'a timer of 10 s, (a callback) [subagent-transcript]': 'the bound of a wait, taken off by the answer it waits for: a search for a helper\'s transcript',
   'a timer of 10 s, (a callback) [usage-history]': 'the bound of a wait, taken off by the answer it waits for: the ledger\'s first load',
+  'a timer of 10 s, append [usage-ledger-dedup]': 'the word of a slow disk, taken off when the append ends: one line in the journal, and it reads nothing',
   'a timer of 10 s, schedule [spend-guard]': 'the bound of a wait, taken off by the answer it waits for: the spend record\'s own write, which a continue is held for; past it the person is told',
   'a timer of 10.05 s, maybePoolAutoSwitchForPool [usage-pool-engine]': 'the pool\'s pass asked again once its ten seconds are over: what a pass reads is the list\'s own table (test-pool-pass-reads)',
   'a timer of 2 s, (a callback) [usage-cache-folder]': 'the bound of a wait, taken off by the answer it waits for: a look of the readings\' folder; it is told as held',
   'a timer of 2.5 s, left [usage-pool-engine]': 'the pace between two continues offered: it lets the next one ask, whose gate has its rows',
   'a timer of 30 s, (a callback) [store-writer]': 'the bound of a wait, taken off by the answer it waits for: a write that is asked to be on the disk; the asker is told that it is not yet',
+  'a timer of 502 s, look [usage-pool-engine]': 'a later try of a chain whose first is brought: a restart that was kept back is asked once more, ten minutes on, where no stop was heard before; it reads the conversation\'s link, and then asks what the row «a conversation is started again on another member» measures',
   'a timer of 570 s, armResetHoldTimer [usage-pool-engine]': 'a later try of a chain whose first is brought: the end of a reset credit\'s hold, ten minutes on: the hold is let go, and the pool\'s next pass is the list\'s',
   'a timer of 6 s, (a callback) [accounts]': 'the bound of a wait, taken off by the answer it waits for: the members\' sign-ins read for a person\'s press',
   'a timer of 60 s, (a callback) [store-writer]': 'the bound of a wait, taken off by the answer it waits for: a write that is asked to be on the disk; the asker is told that it is not yet',
@@ -78,7 +82,7 @@ export function fallen(now, was) {
   return out;
 }
 /** a row against the table's line of it, both ways: words, none = the table is the run */
-export const differs = (now, was) => [...risen(now, was), ...fallen(now, was).map((x) => `fell — paste this row's line: ${x}`)];
+export const differs = (now, was) => [...risen(now, was), ...fallen(now, was).map((x) => `fell, the table stands higher: ${x}`)];
 /** …and the fields it left on the conversation, told alone */
 const moved = (now, was) => (was && JSON.stringify(now.stamps) !== JSON.stringify(was.stamps || []) ? `stamps: ${now.stamps.join(', ') || 'none'} (were ${(was.stamps || []).join(', ') || 'none'})` : null);
 /** the table's form of a measured step: nothing said of what it did not do */
@@ -130,7 +134,7 @@ export async function runRows({ part, groups, check, kindOf = null }) {
       const was = table[key], not = differs(m, was), other = moved(m, was);
       check(not.length === 0, `${r.name}: ${told(m)}`, not);
       if (other) console.log(`    (${other})`);
-      if (not.length || other) told0.push([key, rowOf(m), m.asked]);
+      if (not.length || other) told0.push([key, rowOf(m), m.asked, not.length > 0]);
     }
   }
   if (slow.length) console.log(`\n    (rows over ${SLOW_ROW_MS} ms: ${slow.join(' · ')})`);
@@ -143,10 +147,12 @@ export async function runRows({ part, groups, check, kindOf = null }) {
   check(lost.length === 0, `every name the hub's wiring asked for is in this world, or a line of MISSING with why (${missing.size} not in it)`, lost);
   const names = { ...(kindOf ? { fed: [...fed].sort() } : {}), reached: [...reached].sort(), missing: [...missing].sort(), armed: [...armed].sort() }, had = tableOf('names')[part], same = JSON.stringify(names) === JSON.stringify(had);
   check(same, "what the rows reached is what the table says of it: the kinds of record fed, the engine's names, the names not in the world, the timers armed", had ? Object.keys(names).filter((k) => JSON.stringify(names[k]) !== JSON.stringify(had[k])) : 'the table has no line of it');
+  const gone = Object.keys(table).filter((k) => !got.has(k)), rows = told0.filter(([, , , red]) => red).length + gone.length;
+  check(rows === 0 && same, `the table is this run (${Object.keys(table).length} rows)`, `${rows} row${rows === 1 ? '' : 's'}${same ? '' : ' and the line of the names'} of it ${rows + (same ? 0 : 1) === 1 ? 'is' : 'are'} not: ${HOW}`);
   if (!same) console.log(`TABLE ${JSON.stringify(['names', part, names])}`);
   for (const [key, row] of told0) console.log(`TABLE ${JSON.stringify([part, key, row])}`);
   for (const [key, , asked] of told0) for (const [place, by] of Object.entries(asked || {})) console.log(`ASKED ${key} | ${place} | ${Object.entries(by).map(([c, n]) => `×${n} ${c}`).join(' ; ')}`);
-  const gone = Object.keys(table).filter((k) => !got.has(k)); for (const k of gone) console.log(`TABLE ${JSON.stringify([part, k, null])}`);
+  for (const k of gone) console.log(`TABLE ${JSON.stringify([part, k, null])}`);
   check(gone.length === 0, `every row of the table (${Object.keys(table).length}) is still measured`, gone);
   return { got, reached };
 }

@@ -8,8 +8,9 @@
 //     (src/server/loop-blame.js: each fs function whose name ends in Sync, fs.watch, realpathSync.native, a Dir's readSync), and child_process's three synchronous runs. A call that fs makes inside another is no call of its own. Not a disk: /proc, /sys, /dev,
 //     and the program's own source with its packages (a module loaded once). THE CHECKOUT'S OWN data/ IS ONE, and so is the machine's temp folder: a hub's data folder stands
 //     there in life, and a module that names it from its own place in the tree asks that disk (placeOf).
-//   · THE WORLD IS A HUB THAT HAS RUN: two months of its usage ledger, the readings kept of each member and what was learned of them, which
-//     it learns anew as it stands up where the engine decides its pool (madeHistory below). `grow` = the newest month and each member's readings one line longer since the last look.
+//   · THE WORLD IS A HUB THAT HAS RUN: two months of its usage ledger, the readings kept of each member and what was learned of them, a few
+//     transcripts it has counted, each with its cursor (madeHistory below). EVERY hub's ledger is in memory and each member was judged once before
+//     its first step, whatever its accounts are; one whose ledger still loads is thrown. `grow` = the newest month, each member's readings and one transcript, longer since the last look.
 //   · THE HUB'S TIMERS ARE HELD while a world lives: a timer of TIMER_HELD_MS or more is noted by its length and who armed it, and fires
 //     when a step says so — so what a step costs does not depend on how loaded the machine is. WHAT A STEP ARMS IS ITS OWN COST, LATER:
 //     when the step is over, each timer it left standing comes to its time once, the shortest first, and what that asks is counted
@@ -25,7 +26,7 @@
 //     So a number is not what the step asks a second time in the same few seconds — and NOT THE MOST IT EVER ASKS: a memory of more than a
 //     minute (what was learned of an account, ten minutes; what is read once a process) is warm, and its next reading is in no row.
 //   · WHAT IS NOT THE HUB'S: every name of the hub's wiring that the world hands in its place is a line of HANDED with why. What it is asked to
-//     do is written down as a door; a function of server.js around a module's own name is taken by its text (handsOf), and one it has under a name this file
+//     do is written down as a door; A PROGRAM AND A TERMINAL ARE NEVER STARTED, they are thrown and named as what the world has not; a function of server.js around a module's own name is taken by its text (handsOf), and one it has under a name this file
 //     fills by hand is a name the world has not; a setting, a list or a store that is empty here answers in silence. A name server.js takes by a plain
 //     require out of another file of the hub is that file's own, typed nowhere here. Any other name the world has not is kept
 //     (`missing`) and judged by the suites. BESIDE THEM, by hand in this file: the pass over the machine's processes, a harness's own usage
@@ -126,18 +127,20 @@ for (const name of Object.keys(fs)) if ((/Sync$/.test(name) || name === 'watch')
 // …and the two that are no fs.<x>Sync: a system call of its own, and each entry that a Dir hands on
 Object.defineProperty(fs.realpathSync, 'native', { ...Object.getOwnPropertyDescriptor(fs.realpathSync, 'native'), value: watched('realpathSync', fs.realpathSync.native) });
 fs.Dir.prototype.readSync = watched('readSync', fs.Dir.prototype.readSync, (dir) => [String(dir.path)]);
+/** WHAT A HUB OF THIS WORLD STARTS IS NEVER RUN: a program (it would be the machine's own claude or codex, on its author's machine, before the red is read) and a
+ *  terminal (a bridge that never spoke is opened anew). It is thrown, and kept as a name the world has not (`missing`): a terminal once started here ended at
+ *  once, and what followed was the end of a conversation, read as the cost of the step */
+let lacks = null, lives = false;   // `lives`: from a hub's first line to its end (makeHub, endHub)
+const refused = (word) => { lacks?.add(word); throw new Error(`${word}: this world has none`); }, programOf = (a) => path.basename(String(a[0]).split(' ')[0]);
 for (const name of ['execFileSync', 'execSync', 'spawnSync']) {
   const orig = cp[name];
-  cp[name] = function (...a) { if (rec) { rec.phase.calls++; note('reads', `a program run on the loop: ${path.basename(String(a[0]).split(' ')[0])}`); } return orig.apply(this, a); };
+  cp[name] = function (...a) { if (!lives) return orig.apply(this, a); const word = `a program run on the loop: ${programOf(a)}`; if (rec) { rec.phase.calls++; note('reads', word); } return refused(word); };
 }
 for (const name of ['spawn', 'execFile', 'exec', 'fork']) {
   const orig = cp[name];
-  cp[name] = function (...a) { if (rec) door(`a program started: ${path.basename(String(a[0]).split(' ')[0])}`); return orig.apply(this, a); };
+  cp[name] = function (...a) { if (!lives) return orig.apply(this, a); const word = `a program started: ${programOf(a)}`; door(word); return refused(word); };
 }
-/** a terminal the hub starts by itself (a bridge that never spoke is opened anew): no conversation here has one to open. It is thrown, and kept as a name the
- *  world has not (`missing`): started, it ended at once, and what followed was the end of a conversation, read as the cost of the step */
-let lacks = null;
-require('node-pty').spawn = function (file) { const word = `a terminal the hub starts: ${path.basename(String(file))}`; lacks?.add(word); throw new Error(`${word}: this world has none`); };
+require('node-pty').spawn = function (file) { return refused(`a terminal the hub starts: ${path.basename(String(file))}`); };
 function door(word) { if (rec) rec.doors.add(word); }
 /** a hand that is not the hub's, inside a step: done, and not written down */
 export function unseen(fn) { const r = rec; rec = null; try { return fn(); } finally { rec = r; } }
@@ -256,33 +259,53 @@ function drawn(backend, prefix, make) {
   if (!id.startsWith(prefix + '-') || lasting(id)) throw new Error('an account\'s id is made another way now: how long what was learned of it counts is left to chance');
   return id;
 }
-/** no hub of this world stands near a month's border: the ledger's newest month holds a day's work, in every run */
-function offTheBorder() { const at = new Date(), day = (m) => Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + m, 1), now = at.getTime(), H = 36e5; if (day(1) - now < 3 * H) later(day(1) + 7 * H - now); else if (now - day(0) < 7 * H) later(day(0) + 7 * H - now); }
+/** no hub of this world stands near a month's border, by the world's own clock: the ledger's newest month holds a day's work, in every run */
+function offTheBorder() { const at = new Date(Date.now()), day = (m) => Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + m, 1), now = at.getTime(), H = 36e5; if (day(1) - now < 3 * H) later(day(1) + 7 * H - now); else if (now - day(0) < 7 * H) later(day(0) + 7 * H - now); }
+/** the model a conversation of this harness runs, here and in the ledger's rows */
+const modelOf = (backend) => (backend === 'claude' ? 'claude-fable-5' : backend === 'codex' ? 'gpt-5' : 'gemini-4-argon-high');
 let rows = 0;
 /** one answer in the usage ledger, as its scanner writes it */
-const ledgerLine = (backend, member, pool, name, ts) => { const n = ++rows; return JSON.stringify({ rid: 'req_made_up_ledger_' + n, mid: 'msg_made_up_ledger_' + n, ts, sid: 'bbbbbbbb-0000-4000-8000-' + String(n % 7).padStart(12, '0'), be: backend, model: backend === 'claude' ? 'claude-fable-5' : backend === 'codex' ? 'gpt-5' : 'gemini-4-argon-high', acct: member, ...(pool ? { pool } : {}), atype: 'subscription', aname: name, mode: 'chat', host: '', cwd: '/made/up', i: 1200, cw5: 0, cw1: 90000, cr: 420000, o: 9000, tier: 'standard' }) + '\n'; };
+const ledgerLine = (backend, member, pool, name, ts) => { const n = ++rows; return JSON.stringify({ rid: 'req_made_up_ledger_' + n, mid: 'msg_made_up_ledger_' + n, ts, sid: 'bbbbbbbb-0000-4000-8000-' + String(n % 7).padStart(12, '0'), be: backend, model: modelOf(backend), acct: member, ...(pool ? { pool } : {}), atype: 'subscription', aname: name, mode: 'chat', host: '', cwd: '/made/up', i: 1200, cw5: 0, cw1: 90000, cr: 420000, o: 9000, tier: 'standard' }) + '\n'; };
 /** one reading of a member, as the engine's sweep keeps it (src/usage-anchors.js maybeRecord): `k` half hours before `now`, what it used of a window
  *  as of that window's one reset — the five-hour one turned over once in the time kept, the weekly never. A pair of them teaches a rate only within one window */
 const anchorLine = (member, key, used, now, k, was) => { const at = now - k * 18e5, end = Math.floor(now / 1000) + 5 * 1800, here = k <= 5; return JSON.stringify({ ts: at + 5000, fetchedAt: at, source: 'on-demand', accountId: member, identityKey: key, buckets: { fiveHour: { u: here ? Math.max(0, used - 0.04 * k) : 0.04 * (ANCHOR_LINES + 1 - k), resetsAt: here ? end : end - 5 * 3600 }, sevenDay: { u: 0.2 - 0.01 * k, resetsAt: Math.floor(now / 1000) + 168 * 1800 }, scopedWeekly: [] }, prevFetchedAt: was, elapsedSec: was ? Math.round((at - was) / 1000) : null, costSince: was ? { total: 1.5, byFamily: { fable: 1.5, opus: 0, sonnet: 0, haiku: 0, other: 0 }, requests: 9 } : null }) + '\n'; };
+/** WHERE A CONVERSATION OF THIS WORLD WORKS: a folder that is not there, under no temp folder — the usage walk passes over a folder of a suite's own
+ *  (src/fixture-guard.js: one under the machine's temp folder), so a world whose place was its scratch root was walked or not by where TMPDIR stands */
+const WORKS_IN = '/made/up/its-work', folderOf = (cwd) => cwd.replace(/[/._]/g, '-');
+/** one answer in a transcript of Claude's, with what it used: what the usage walk takes into its ledger */
+const answerLine = (sid, at) => { const n = ++rows; return JSON.stringify({ type: 'assistant', uuid: `dddddddd-0000-4000-8000-${String(n).padStart(12, '0')}`, sessionId: sid, cwd: '/made/up/other-work', requestId: 'req_made_up_talk_' + n, timestamp: new Date(at).toISOString(), message: { id: 'msg_made_up_talk_' + n, type: 'message', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: 'a made-up answer' }], usage: { input_tokens: 12, output_tokens: 240, cache_read_input_tokens: 42000, cache_creation_input_tokens: 900 } } }) + '\n'; };
+/** THE TRANSCRIPTS A HUB THAT HAS RUN HAS COUNTED, of conversations that are not its own: three of Claude's, two of codex's, each read to its end (its cursor).
+ *  Codex's lie in a folder of their day and bear their start: both are named by what they are, a row with a date in it is red the day after */
+function madeTalks(now, words) {
+  const cursors = {}, talks = [], day = new Date(now - 36e5 * 30).toISOString().slice(0, 10), put = (f, id, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); cursors[f] = { offset: Buffer.byteLength(text), lastRid: null, sid: id }; talks.push({ file: f, id }); words.push([id, '<another\'s id>']); };
+  words.push([day.split('-').join(path.sep), '<a day>']);
+  for (let i = 1; i <= 3; i++) { const id = `cccccccc-0000-4000-8000-${String(i).padStart(12, '0')}`; put(path.join(HOME, '.claude', 'projects', '-made-up-other-work', id + '.jsonl'), id, answerLine(id, now - i * 36e5)); }
+  for (let i = 4; i <= 5; i++) { const id = `cccccccc-0000-4000-8000-${String(i).padStart(12, '0')}`; put(path.join(HOME, '.codex', 'sessions', ...day.split('-'), `rollout-${day}T00-00-0${i}-${id}.jsonl`), id, JSON.stringify({ timestamp: new Date(now - i * 36e5).toISOString(), type: 'session_meta', payload: { id, cwd: '/made/up/other-work', originator: 'made-up' } }) + '\n'); words.push([`${day}T00-00-0${i}`, '<its start>']); }
+  return { cursors, talks };
+}
 const LEDGER_LINES = 24, ANCHOR_LINES = 12;
-/** THE FILES A HUB THAT HAS RUN HAS and a new one has not: the usage ledger's two months with answers of each member, its cursors, each member's
- *  readings kept, and what was learned of them. Written before the ledger and the engine are made, which read them as they do at a start */
-function madeHistory({ dataDir, backend, members, pool, used }) {
+/** THE FILES A HUB THAT HAS RUN HAS and a new one has not: the usage ledger's two months with answers of each member, the transcripts it has counted with
+ *  their cursors, each member's readings kept, and what was learned of them. Written before the ledger and the engine are made, which read them as they do at a start */
+function madeHistory({ dataDir, backend, members, pool, used, words }) {
   const { anchorSlug } = require(path.join(REPO, 'src/usage-anchors.js')), { learnRates } = require(path.join(REPO, 'src/usage-estimator.js'));
   const hist = path.join(dataDir, 'usage-history'), anch = path.join(dataDir, 'usage-anchors'), now = Date.now(), month = monthOf(now), first = Date.parse(month + '-01T00:00:00Z'), before = monthOf(first - 1);
   fs.mkdirSync(hist, { recursive: true }); fs.mkdirSync(anch, { recursive: true });
   const shard = (m) => path.join(hist, `events-${m}.ndjson`), name = (i) => 'Member ' + 'ABCDEF'[i % members.length];
   let old = '', young = '';
   for (let k = LEDGER_LINES; k > 0; k--) members.forEach((id, i) => { old += ledgerLine(backend, id, pool, name(i), first - k * 36e5); young += ledgerLine(backend, id, pool, name(i), now - k * 9e5); });
-  fs.writeFileSync(shard(before), old); fs.writeFileSync(shard(month), young); fs.writeFileSync(path.join(hist, '_cursors.json'), '{}');
+  fs.writeFileSync(shard(before), old); fs.writeFileSync(shard(month), young); const { cursors, talks } = madeTalks(now, words); fs.writeFileSync(path.join(hist, '_cursors.json'), JSON.stringify(cursors));
   fs.writeFileSync(path.join(hist, '.attrib-rebake-v1'), JSON.stringify({ at: first }));   // its rows were named anew once, long ago: that pass reads every month whole, once in a hub's life
   const keys = members.map((id) => keyOf(backend, id)), files = keys.map((k) => path.join(anch, `anchors-${anchorSlug(k)}.ndjson`)), rates = {};
   members.forEach((id, i) => { const t = []; for (let k = ANCHOR_LINES; k > 0; k--) t.push(anchorLine(id, keys[i], used[i], now, k, k === ANCHOR_LINES ? null : now - (k + 1) * 18e5)); fs.writeFileSync(files[i], t.join('')); rates[keys[i]] = { computedAt: now - 36e5, nAnchors: ANCHOR_LINES, buckets: learnRates(t.map((x) => JSON.parse(x))) }; });
   fs.writeFileSync(path.join(anch, 'rates.json'), JSON.stringify(rates));
-  return { month, keys, files, shard: shard(month), name, now, used };
+  return { month, keys, files, shard: shard(month), name, now, used, talks };
 }
-/** the newest month of the ledger and each member's readings, one line longer than the hub last saw them (by a hand that is not its own) */
-export function grow(w) { unseen(() => { const { shard, files, keys, name, now, used } = w.past; w.members.forEach((id, i) => { fs.appendFileSync(shard, ledgerLine(w.backend, id, w.P, name(i), now - 1000)); fs.appendFileSync(files[i], anchorLine(id, keys[i], used[i], now, 0, now - 18e5)); }); }); }
+/** the newest month of the ledger, each member's readings and one transcript, one line longer than the hub last saw them (by a hand that is not its own) */
+export function grow(w) { unseen(() => { const { shard, files, keys, name, now, used, talks } = w.past; fs.appendFileSync(talks[0].file, answerLine(talks[0].id, now - 1000)); w.members.forEach((id, i) => { fs.appendFileSync(shard, ledgerLine(w.backend, id, w.P, name(i), now - 1000)); fs.appendFileSync(files[i], anchorLine(id, keys[i], used[i], now, 0, now - 18e5)); }); }); }
+
+/** why no hub is made in this checkout, or null: the search for a transcript reads its data/remote-jsonl. One that is empty changes no number (a suite of this
+ *  tree may have left it); one that holds something does, and is named */
+export function foundIn(dir) { let has = []; try { has = fs.readdirSync(dir); } catch { } return has.length ? `the search for a transcript reads ${path.relative(REPO, dir) || dir}, and it holds ${has.slice(0, 3).join(', ')}${has.length > 3 ? ` and ${has.length - 3} more` : ''}: a hub or a suite that ran in this tree left it. Take it away and run this suite again` : null; }
 
 /** ONE HUB over a scratch root. `backend` = the harness of its accounts; `pooled` = the conversations bill a pool of the three (its
  *  switches of a sign-in under a running process allowed or not: `hot`; no member left: billed or not, `billed`); `used` = each member's
@@ -292,11 +315,11 @@ export async function makeHub({ backend = 'claude', pooled = true, hot = true, u
   // an hour ahead of the machine's: a file of this world is never younger than the world's now, in the first row as in the last
   if (!clock.on) Object.assign(clock, { on: true, at: realNow() + 36e5, perf: realPerf() + 36e5, mono: hrMs() });
   offTheBorder();
-  if (fs.existsSync(path.join(OWN_DATA, 'remote-jsonl'))) throw new Error('this checkout has a data/remote-jsonl of its own, which the search for a transcript reads: the census wants a checkout no hub has run in');
+  { const left = foundIn(path.join(OWN_DATA, 'remote-jsonl')); if (left) throw new Error(left); }
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-record-reads-')); roots.push(root);
   const dataDir = path.join(root, 'data');
   for (const d of ['data/usage-cache', 'data/session-meta', 'data/session-buffers', 'data/sockets']) fs.mkdirSync(path.join(root, d), { recursive: true });
-  const missing = lacks = new Set();
+  const missing = lacks = new Set(); lives = true;
   const stands = {
     app: standIn('the web server', { get() { }, post() { }, put() { }, patch() { }, delete() { }, use() { }, locals: {} }), wss: standIn('the page sockets', { clients: new Set() }),
     serverSetting: (k) => (k in settings ? settings[k] : undefined), persistenceRouter: standIn('the person\'s own stores', { readUserState: () => ({}), readSettings: () => settings }),
@@ -341,7 +364,7 @@ export async function makeHub({ backend = 'claude', pooled = true, hot = true, u
   E.harnessSetting = accs.harnessSetting; E.harnessDeclares = accs.harnessDeclares;
   for (const [name, as] of [['UserTodoManager', 'userTodos'], ['SessionStatusManager', 'sessionStatus'], ['AccountManager', 'accounts']]) E[as] = new MADE[name](ev(wiring('made', name)));
   const am = E.accounts, members = [], nowS = Math.floor(Date.now() / 1000);
-  const words = [[root.replace(/[/._]/g, '-'), '<its folder>']];
+  const words = [[folderOf(WORKS_IN), '<its folder>']];
   for (let i = 0; i < used.length; i++) {
     const name = 'Member ' + 'ABCDEF'[i], who = { accountUuid: `00000000-0000-4000-8000-00000000000${i + 1}`, emailAddress: `member${i}@example.com`, organizationUuid: `10000000-0000-4000-8000-00000000000${i + 1}` };
     let id;
@@ -369,7 +392,7 @@ export async function makeHub({ backend = 'claude', pooled = true, hot = true, u
     am.updatePool(P, { auto: true, hot, ...(crossProvider ? { crossProvider } : {}), ...(billed ? { billedLastResort: billed } : {}) });
     words.push([P, '<pool>']);
   }
-  const past = madeHistory({ dataDir, backend, members, pool: P, used });
+  const past = madeHistory({ dataDir, backend, members, pool: P, used, words });
   E.usageHistory = new MADE.UsageHistory(ev(wiring('made', 'UsageHistory')));
   take('./src/server/usage-attribution.js', require(path.join(REPO, 'src/server/usage-attribution.js')).create(ev(wiring('create', './src/server/usage-attribution.js'))));
   const eng = require(path.join(REPO, 'src/server/usage-pool-engine.js')).create(ev(wiring('create', './src/server/usage-pool-engine.js')));
@@ -397,8 +420,12 @@ export async function makeHub({ backend = 'claude', pooled = true, hot = true, u
   saying(E.userTodos, 'the For-you tray', /^(?:add|setStatus|resolve|update)$/);
   saying(am, 'the accounts store', /^(?:ensureSessionPoolLink|setPoolTarget|dropSessionPoolLink|updatePool|noteDeviceRepoint)$/);
   const w = { root, dataDir, am, eng, so, E, P, members, missing, words, backend, pooled, past, ev, feedDevice, sessions: E.activeSessions, waits: new Set() };
-  // a hub that has run for a while: its folder replies in, one pass of its pools made, every module loaded
+  // a hub that has run for a while: its folder replies in, its walk made and its ledger in memory (server.js: eight seconds after a start, whatever its accounts
+  // are), each member judged once — so what was learned of it is read —, one pass of its pools made, every module loaded
   await settle(w);
+  quietly(() => E.usageHistory.scan()); await settle(w); quietly(() => E.usageHistory.warmStepped()); await settle(w);
+  if (E.usageHistory.ledgerLoading()) throw new Error('the usage ledger of this hub still loads: what its first step asks would be a hub\'s first seconds');
+  for (const id of members) quietly(() => eng.quotaVerdictFor(id, { model: modelOf(backend) })); await settle(w);
   if (P) { await quiet(async () => { await eng.maybePoolAutoSwitchForPool(P, { force: true }); }); await settle(w); }
   const groups = quietly(() => [...eng.usageIdentityGroupsCached().keys()]).sort(), kept = [...past.keys].sort();
   if (groups.join() !== kept.join()) throw new Error(`the readings kept in this world are not those of the hub's own accounts: ${kept.length} kept, ${groups.length} asked for (${groups.filter((k) => !kept.includes(k)).map((k) => k.split(':')[0]).join(', ')})`);
@@ -454,14 +481,14 @@ export async function converse(w, { member = 0, host = null, extra = {}, fields 
   const pty = { onData(cb) { L.push(cb); return { dispose() { const i = L.indexOf(cb); if (i >= 0) L.splice(i, 1); } }; }, onExit() { return { dispose() { } }; }, write(x) { wrote.push(String(x)); door('written to the program\'s input'); }, resize() { }, kill() { } };
   const bound = w.pooled && w.am.memberBoundPool(w.am.get(w.P));   // its conversation is the member's, with the pool's mark (src/ws-create.js)
   const s = {
-    mode: 'chat', backend: w.backend, name: 'conversation ' + n, cwd: w.root, sockName: 'cw-' + sid, socketPath: path.join(w.dataDir, 'sockets', 'cw-' + sid), buffer: '', createdAt: Date.now() - 36e5,
+    mode: 'chat', backend: w.backend, name: 'conversation ' + n, cwd: WORKS_IN, sockName: 'cw-' + sid, socketPath: path.join(w.dataDir, 'sockets', 'cw-' + sid), buffer: '', createdAt: Date.now() - 36e5,
     backendSessionId: cid, claudeSessionId: w.backend === 'claude' ? cid : null, clients: new Map(), _webuiId: sid, _accountId: account !== undefined ? account : w.pooled && !bound ? w.P : w.members[member], ...(bound ? { _poolMark: { pool: w.P } } : {}),
-    _isStreaming: false, _autoResume: true, _spawnModel: w.backend === 'claude' ? 'claude-fable-5' : w.backend === 'codex' ? 'gpt-5' : 'gemini-4-argon-high', ...(host ? { host, keeperSid: 'k-' + sid } : {}), ...extra,
+    _isStreaming: false, _autoResume: true, _spawnModel: modelOf(w.backend), ...(host ? { host, keeperSid: 'k-' + sid } : {}), ...extra,
   };
   s._normalizer = createMessageManager(w.backend, sid);
   w.words.unshift([sid, '<conversation>'], [cid, '<its id>']);
   // what a program that has run a while left on the disk: its transcript, and the wrapper's two files
-  if (w.backend === 'claude' && transcript !== 'nowhere') { const d = path.join(HOME, '.claude', 'projects', transcript === 'another folder' ? '-made-up-other-folder' : w.root.replace(/[/._]/g, '-')); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, cid + '.jsonl'), JSON.stringify({ type: 'user', uuid: cid, sessionId: cid, cwd: w.root, timestamp: new Date(Date.now() - 36e5).toISOString(), message: { role: 'user', content: 'a first question' } }) + '\n'); }
+  if (w.backend === 'claude' && transcript !== 'nowhere') { const d = path.join(HOME, '.claude', 'projects', transcript === 'another folder' ? '-made-up-other-folder' : folderOf(WORKS_IN)); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, cid + '.jsonl'), JSON.stringify({ type: 'user', uuid: cid, sessionId: cid, cwd: WORKS_IN, timestamp: new Date(Date.now() - 36e5).toISOString(), message: { role: 'user', content: 'a first question' } }) + '\n'); }
   fs.writeFileSync(path.join(w.dataDir, 'session-buffers', sid + '.buf'), ''); fs.writeFileSync(path.join(w.dataDir, 'session-buffers', sid + '.json'), JSON.stringify({ sessionId: sid, model: s._spawnModel }));
   w.sessions.set(sid, s);
   await quiet(async () => {
@@ -523,4 +550,4 @@ export async function measure(w, s, fn, { asked = true, keep = () => false } = {
 const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
 
 /** a hub whose step is done: the writer owes it nothing more, its held timers are dropped, and what its programs left in the home is gone (the next hub's walk of the home reads its own) */
-export function endHub(w) { if (world === w) world = null; for (const x of storeWriter().stats()) if (under(x.file, w.root) || under(x.file, HOME)) storeWriter().forget(x.file); for (const t of [...held]) if (t.due !== undefined) writes(t); held.clear(); for (const d of ['.claude/projects', '.codex/sessions']) fs.rmSync(path.join(HOME, d), { recursive: true, force: true }); try { require(path.join(REPO, 'src/server/after-turn-read.js')).stop(); } catch { } }
+export function endHub(w) { lives = false; if (world === w) world = null; for (const x of storeWriter().stats()) if (under(x.file, w.root) || under(x.file, HOME)) storeWriter().forget(x.file); for (const t of [...held]) if (t.due !== undefined) writes(t); held.clear(); for (const d of ['.claude/projects', '.codex/sessions']) fs.rmSync(path.join(HOME, d), { recursive: true, force: true }); try { require(path.join(REPO, 'src/server/after-turn-read.js')).stop(); } catch { } }

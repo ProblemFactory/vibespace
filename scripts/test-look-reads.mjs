@@ -18,6 +18,7 @@ const require = createRequire(import.meta.url);
 
 let pass = 0, fail = 0;
 const ok = (c, m, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean`); if (c) { pass++; console.log('  ✓ ' + m); } else { fail++; console.error('  ✗ ' + m + (extra !== undefined && extra !== null ? ' — ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 1500) : '')); } };
+const HARNESSES = require(path.join(REPO, 'src/harnesses/index.js'));
 const { SPEND_REASONS } = require(path.join(REPO, 'src/spend-authorizer.js')), { capsOf } = require(path.join(REPO, 'src/backend-caps.js'));
 const UW = require(path.join(REPO, 'src/usage-cache-write.js')), SG = require(path.join(REPO, 'src/server/spend-guard.js')), RL = require(path.join(REPO, 'src/resume-line.js'));
 hearAll(ok);
@@ -27,7 +28,10 @@ const HOUR = 36e5;
 const none = () => [];
 const asks = (c) => ({ session: c.s, sessionId: c.sid, sessionName: c.s.name });
 const items = (c) => [{ id: c.sid, session: c.s }];
-const waits = (c) => [() => { c.w.E.autoResume.armIfEnabled(c.sid, c.s, Date.now() + HOUR, 'a made-up limit'); }];   // a conversation a limit stopped, its continue armed
+/** a conversation a limit stopped, its continue armed — by the one cause its harness goes on for where it names one (Antigravity: its pool moved it). A row whose
+ *  continue is not armed would count a step that never happens: thrown */
+const causeOf = (backend) => { const only = (HARNESSES.get(backend).resume || {}).only; return only ? { cause: { kind: only } } : {}; };
+const waits = (c) => [() => { const ar = c.w.E.autoResume; ar.armIfEnabled(c.sid, c.s, Date.now() + HOUR, 'a made-up limit', causeOf(c.w.backend)); if (!ar.armedIds().includes(c.sid)) throw new Error('its continue is not armed: this row has nothing to measure'); }];
 /** a start as the hub's create asks it (src/ws-create.js): the store resolves the pool, the engine's chooser places it */
 const start = (c, o = {}) => { const { am, eng, backend } = c.w; return am.resolveForSpawn(c.w.P || c.s._accountId, backend, { ...(capsOf(backend).planC ? { sessionKey: 'a-new-one-' + c.sid } : {}), chooseMember: (poolId, how = {}) => eng.poolChooserForModel(poolId, { model: c.s._spawnModel, hinted: false, forDefault: !!how.forDefault, ...(how.fallbackOnly ? { fallbackOnly: true } : {}), ...o }) }); };
 const guard = (reason) => ({ name: `the spend guard: ${reason}`, before: none, step: (c) => c.w.eng.spendGuard.authorize({ reason, ...asks(c), hold: false }) });
@@ -66,11 +70,15 @@ const STARTS = [
   { name: 'a conversation starts', before: none, step: (c) => start(c) },
   { name: 'a conversation is resumed', before: none, step: (c) => start(c, { resumeOf: c.cid }) },
 ];
+/** the hub's own walk over the transcripts has been where this conversation's is: the pass's own walk finds what is new since */
+const walked = (c) => [() => { c.w.E.usageHistory.scan(true); }];
 const ROUNDS = [
-  { name: 'the pools\' pass of every 30 seconds', before: none, step: (c) => c.w.eng._poolPass() },
+  { name: 'the pools\' pass of every 30 seconds', before: walked, step: (c) => c.w.eng._poolPass() },
   { name: 'a kick that owes its decision', before: none, step: (c) => c.w.eng.kickPoolEval({ kick: false }) },
   { name: 'the pool decided in place, nothing to move', before: none, step: (c) => c.w.eng.maybePoolAutoSwitchForPool(c.w.P, { force: true }) },
 ];
+/** …and the one of them, once an hour, that asks for each transcript with a cursor whether it is still there */
+const THE_HOUR = { ...ROUNDS[0], name: `${ROUNDS[0].name}, the one of an hour that asks for each transcript counted`, before: (c) => [...walked(c), () => goesOn(HOUR)] };
 const RESTART = { name: 'a conversation is started again on another member', before: opened, step: restart, tell: true };
 const PINS = [{ name: 'what a pin of every conversation would cost', before: none, step: (c) => c.w.eng.pinAllPlan(c.w.P, c.w.members[1]), tell: true }];
 const FULL = { used: [1, 0.1, 0.2] }, ALL = { used: [1, 1, 1] };   // the member it stands on has no room; none has
@@ -94,7 +102,7 @@ const kept = (rows) => rows.map((r) => ({ ...r, name: `${r.name} — each member
 
 const GROUPS = [
   { name: 'claude, a pool of three', hub: { backend: 'claude' }, rows: [
-    ...Object.keys(SPEND_REASONS).map(guard), ...GATES, ...STARTS, ...ROUNDS,
+    ...Object.keys(SPEND_REASONS).map(guard), ...GATES, ...STARTS, ...ROUNDS, THE_HOUR,
     ...own([guard('auto-resume'), ...pick(GATES, 'the gate before a continue', 'the continue is sent'), STARTS[0], ...pick(ROUNDS, 'the pool decided in place, nothing to move').map((r) => ({ ...r, name: 'the pool decided in place' }))], FULL, 'its member has no room'),
     ...own([guard('auto-resume'), ...pick(GATES, 'the gate before a continue', 'the continue is sent'), STARTS[0]], ALL, 'no member has room'),
     ...own([guard('auto-resume'), ...pick(GATES, 'the spend guard: a batch', 'the gate before a continue')], NEVER, 'a pool that never goes on billed'),
@@ -115,7 +123,8 @@ const GROUPS = [
     { name: 'what a credit would do is asked', before: none, step: (c) => c.w.eng.resetCreditPreview(c.w.members[0], { preferSessionId: c.sid }), tell: true },
     { name: 'a person uses it', before: none, step: (c) => c.w.eng.consumeResetCreditFor(c.w.members[0], { preferSessionId: c.sid }), tell: true },
   ] },
-  { name: 'antigravity, one account', hub: { backend: 'antigravity', pooled: false }, rows: [guard('auto-resume'), ...GATES, STARTS[0]] },
+  // …which the hub never continues: it goes on after its pool's move alone (its harness's `resume.only`), so no row here arms one
+  { name: 'antigravity, one account', hub: { backend: 'antigravity', pooled: false }, rows: [guard('auto-resume'), ...GATES.filter((r) => r.before !== waits && !/continue/.test(r.name)), STARTS[0]] },
   { name: 'antigravity, a pool of three', hub: { backend: 'antigravity' }, rows: [guard('auto-resume'), ...pick(GATES, 'who a turn would bill', 'the gate before a continue', 'the continue is sent', 'an owed wake is judged'), STARTS[0]] },
 ];
 
@@ -143,13 +152,14 @@ GROUPS.push({ name: 'by a listener, claude, a pool of three', hub: { backend: 'c
   { name: 'a reading is written over damaged bytes', before: (c) => [() => { c.next = later(c); fs.writeFileSync(file0(c), '{"fetchedAt": 1'); }], step: write },
   { name: 'an account reads again, a notice of it standing', before: (c) => waiting(c, () => c.w.eng.spendGuard.authorize({ reason: 'auto-resume', ...asks(c) })), step: guard('auto-resume').step },
   { name: 'the spending limits are changed', before: none, step: () => SG.noteLimitsWritten({ perIdentityHour: 30 }, { perIdentityHour: 20 }) },
-  { name: 'the spend guard may judge again', before: none, step: () => SG.noteGateFree(['ledger-held-elsewhere']) },
+  { name: 'the spend guard may judge again, and nobody waits', before: none, step: () => SG.noteGateFree(['ledger-held-elsewhere']) },
   { name: 'a conversation\'s link is moved', before: none, step: (c) => c.w.am.ensureSessionPoolLink(c.w.P, c.sid, c.w.members[1], { why: 'a made-up move' }) },
   { name: 'the sign-ins are read again', before: none, step: (c) => c.w.am.signinFactsNow(c.w.members) },
 ] });
 
 console.log('① WHAT EACH LOOK ASKS OF A DISK ON THE LOOP');
 const { got } = await runRows({ part: 'looks', groups: GROUPS, check: ok });
+{ const sent = [...got].filter(([k]) => / · the continue is sent$/.test(k)); ok(sent.length > 3 && sent.every(([, m]) => !!m && m.doors.includes('written to the program\'s input')), `a row that says a continue is sent has written one, of every harness that has one (${sent.length})`, sent.filter(([, m]) => !m || !m.doors.includes('written to the program\'s input')).map(([k, m]) => [k, m && m.doors])); }
 
 console.log('\n② RED CONTROLS: A BEAT, A LISTENER, A BRIDGE THAT NEVER SPOKE');
 {
@@ -160,9 +170,12 @@ console.log('\n② RED CONTROLS: A BEAT, A LISTENER, A BRIDGE THAT NEVER SPOKE')
   const reads = (c) => { c.next = later(c); }, wrote = rowOf(await step(write, reads)), heard = differs(await step(write, (c, F) => { reads(c); return UW.onWritten(() => { fs.readFileSync(F); }); }), wrote).join(' · ');
   ok(/reads data\/planted\.json ×1/.test(heard), 'RED: a read of one who listens to a written reading is counted at the write', heard);
   // where a member's readings are read again, one line longer: a read put beside the opening of that file
-  const look = kept([STARTS[0]])[0], relearnt = async (on) => { let F0 = null, times = 0; const m = await step(look.step, async (c, F) => { F0 = F; for (const b of look.before(c)) await quiet(async () => b()); if (!on) return null; const r = beside(on, () => fs.readFileSync(F0)); return () => { times = r.times; beside(null); }; }); return { m, times }; };
+  const look = kept([STARTS[0]])[0], relearnt = async (on, of = look) => { let F0 = null, times = 0; const m = await step(of.step, async (c, F) => { F0 = F; for (const b of of.before(c)) { await quiet(async () => b()); await settle(c.w); } if (!on) return null; const r = beside(on, () => fs.readFileSync(F0)); return () => { times = r.times; beside(null); }; }); return { m, times }; };
   const learnt = await relearnt(null), put = await relearnt((name, place) => /^(?:open|read)Sync$/.test(name) && /^data\/usage-anchors\/anchors-/.test(place)), more = differs(put.m, rowOf(learnt.m)).join(' · ');
   ok(put.times > 0 && /reads data\/planted\.json ×[1-9]/.test(more), 'RED: a read put where a member\'s kept readings are read again after the hub kept one more is counted', { times: put.times, more });
+  // where the pass asks, once an hour, for each transcript the ledger has a cursor of: a read put beside it, once a transcript
+  const plainHour = await relearnt(null, THE_HOUR), eachTalk = await relearnt((name, place) => name === 'statSync' && /^~\/\.(?:claude\/projects|codex\/sessions)\/.+\.jsonl$/.test(place), THE_HOUR), hour = differs(eachTalk.m, rowOf(plainHour.m)).join(' · ');
+  ok(eachTalk.times > 5 && new RegExp(`reads data/planted\\.json ×${eachTalk.times} `).test(hour), `RED: a read put where the pass asks for each transcript counted (${eachTalk.times} here) is counted as often`, { times: eachTalk.times, hour });
   // a bridge that never spoke is opened anew in the continue's place: a terminal, which this world says it has not
   const sends = async (speaks) => { const w = await makeHub({ backend: 'claude' }), c = await converse(w); quietly(() => c.attach({ speaks })); await settle(w); for (const b of waits(c)) { await quiet(async () => b()); await settle(w); } await measure(w, c.s, () => w.E.autoResume.fireNow(c.sid, 'the census')); endHub(w); return { sent: c.wrote.length, lacks: [...w.missing] }; };
   const spoke = await sends(true), never = await sends(false);

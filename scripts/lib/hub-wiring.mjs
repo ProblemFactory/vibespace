@@ -56,6 +56,17 @@ export function wiring(kind, name, file = 'server.js') { const t = wiringIn(file
 
 /** a text without its notes: a line that is one, and what follows ` // ` on a line */
 export const bare = (text) => text.split('\n').map((l) => l.replace(/^\s*(?:\/\/|\/?\*).*$/, '').replace(/\s\/\/ .*$/, '')).join('\n');
+/** THE MODULES A WORLD THAT REQUIRES `roots` HAS LOADED: those files, and what each takes by a plain require at its top, and so on. One taken inside a function is
+ *  loaded when that runs, or never: it is not among them */
+export function loadedFrom(roots, src = hubSource()) {
+  const texts = new Map(src), all = new Set(), left = [...roots];
+  while (left.length) {
+    const f = left.pop(); if (all.has(f) || !texts.has(f)) continue;
+    all.add(f);
+    for (const l of texts.get(f).split('\n')) if (/^\S/.test(l)) for (const [, to] of l.matchAll(/\brequire\('(\.{1,2}\/[^']+)'\)/g)) { const at = path.posix.join(path.posix.dirname(f), to); left.push(at, at + '.js', at + '/index.js'); }
+  }
+  return all;
+}
 /** every file of the hub's own process with its text, notes gone: src and server.js, without the page's modules (they import) and the device agent's folder */
 export function hubSource() {
   const all = fs.readdirSync(path.join(REPO, 'src'), { recursive: true }).map((f) => 'src/' + String(f).split(path.sep).join('/')).filter((f) => f.endsWith('.js') && !f.startsWith('src/agentd/')).sort();
