@@ -15,8 +15,8 @@
  * that program has named of itself since: they stay out where they are less strict than that one. None of the three, and they stand, as at every start before this row.
  * Where that word is there and no mode is named (Antigravity, with nothing saved), the start would be in the program's own setting, and what that is nobody here knows before the program says it: only an argument that lays the widest mode of all
  * goes, for that setting can be no wider; any other stands, for it can.
- * WHOSE THE ARGUMENTS ARE (r16957, first condition). They arrive as one list. No road that brings a conversation back has a field for arguments: what comes there is the instance's own. The form has one, filled from
- * the instance's: what stands in it and not in the setting was typed for this conversation, and stays.
+ * WHOSE THE ARGUMENTS ARE (r16957, first condition). They arrive as one list. No page that brings a conversation back has a field for arguments: what comes there is the instance's own. The form has one, filled from
+ * the instance's: what stands in it and not in the setting was typed for this conversation, and stays; so too where a resume flag typed there brings an older one back (`_typedHere`, row B-eccc).
  * A fork is judged by its source (src/server/fork-start.js), a chat's adopted process keeps the line it was started with, and so does a program on another machine that this window goes back into (`heldSid`, a terminal's too: one that names a process
  * by its card alone starts anew, src/spawn/line.js). A create that names an account adopts none: it starts a program anew
  * (src/ws-create.js, B-b87b), but for the very account that program is on by this hub's own record (`_paysThere`, row B-8604).
@@ -54,7 +54,7 @@ function atStart(data, { person = false, strictest = '', adapter = null, before 
   let pick = said ? named || (again ? '' : word(strictest)) : '';
   if (again) { try { pick = byHandOf(startsBy(require('./conversation-ops.js').savedWith(`${backend}:${data.resumeId}`), before)) || pick; } catch { pick = named; } }
   if (!row || !words.length) return { _argsLeft: null, _byHand: byHand, _modeRule: null };
-  const mine = again ? words : ownArgs(), own = mine === null ? null : splitExtraArgs(mine), ran = data._runLeftArgs, over = (hand) => givesWay({ row, order, words, own, hand, terminal: data.mode !== 'chat', pick: data.tools, fence: fenceAt(adapter, data.hostId) });
+  const mine = again && data._typedHere !== true ? words : ownArgs(), own = mine === null ? null : splitExtraArgs(mine), ran = data._runLeftArgs, over = (hand) => givesWay({ row, order, words, own, hand, terminal: data.mode !== 'chat', pick: data.tools, fence: fenceAt(adapter, data.hostId) });
   // (the run this restart goes on from was started without them, or named its mode: held to that as well as to the pick)
   const runs = named || pick || (ran === true ? '' : word(ran)), gives = (hand) => (hand && (!runs || over(runs)) ? over(hand) : null), left = gives(pick) || gives(ran === true ? named || nextToWidest(order) : word(ran));
   return { _byHand: byHand, _argsLeft: left && left.left, _modeRule: own && row.terminal !== true ? { row, order, own } : null, ...(left ? { extraArgs: left.words, ...(runs ? { permissionMode: runs } : {}) } : {}) };

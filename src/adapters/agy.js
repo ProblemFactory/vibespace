@@ -45,6 +45,8 @@ class AgyAdapter extends AcpAdapter {
   effortRefusal(effort) { return agyEffortRefusal(effort); }
   /** row B-16eb: do these extra args BRING AN EARLIER CONVERSATION BACK (the wrapper hands them to every agy start)? Such a start began nothing that a Task Group of its window takes */
   bringsBack(extraArgs) { return (Array.isArray(extraArgs) ? extraArgs : []).some((a) => typeof a === 'string' && ['--conversation', '--continue', '-c'].includes(a.split('=')[0])); }
+  /** …the one conversation they name by its id, for the create to take as a Resume of it (row B-eccc) */
+  typedResume(extraArgs) { return AcpAdapter.typedIdOf(Array.isArray(extraArgs) ? extraArgs : [], { flags: ['--conversation'], isId: (v) => /^[\w-]{8,}$/.test(v), beside: ['--continue', '-c'] }); }
   /** row B-4492: a press that a person made says so: the wrapper starts agy anew at it, and a stricter mode picked by hand holds over the instance's own arguments there too */
   formatSetPermissionMode(mode, { person = false } = {}) { return JSON.stringify({ type: 'set-mode', mode, ...(person === true ? { byHand: true } : {}) }); }
   /** The mid-session pick: refused by name before a byte reaches the wrapper (ws-handler answers the client). */

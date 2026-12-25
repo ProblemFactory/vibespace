@@ -60,6 +60,9 @@ class AcpAdapter extends BackendAdapter {
     return { cmd: command, args, wrapper: this.config.ptyWrapper, cwd: cwd || os.homedir(), mode, env: baseEnv };
   }
 
+  /** row B-eccc: THE ONE CONVERSATION A PERSON'S OWN TYPED ARGUMENTS BRING BACK, by the flag this program resumes with (OpenCode: `--session`, `-s`): the create takes such a start as the Resume it is; beside `--fork` the program makes a copy by itself */
+  typedResume(extraArgs) { return BackendAdapter.typedIdOf(Array.isArray(extraArgs) ? extraArgs : [], { flags: this.config.terminalResumeFlag === '--session' ? ['--session', '-s'] : [this.config.terminalResumeFlag].filter(Boolean), isId: (v) => /^[\w-]{8,}$/.test(v), beside: ['--continue', '-c', '--fork'] }); }
+
   // ── Protocol formatting (called by ws-handler) ──
   formatChatInput(text, msgId) {
     const stdinPayload = JSON.stringify({ type: 'chat-input', text, msgId });

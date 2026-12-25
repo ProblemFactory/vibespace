@@ -99,6 +99,18 @@ const bringsBackIn = (xa) => {
   for (let i = 0; i < xa.length; i++) { const a = xa[i]; if (typeof a !== 'string') continue; if (BACK_FLAGS.has(a.split('=')[0]) || /^-p*[cr]/.test(a)) return true; if (VALUE_FLAGS.has(a)) i++; }
   return false;
 };
+/** …AND WHICH ONE, where they name it by its whole id and nothing beside it brings another back (row B-eccc): the hub takes such a start as the Resume it is (src/ws-create.js) → { id, copy: the program's own flag of a copy stands there too, which only a fork of the hub's hands on, args: the others } or null */
+const WHOLE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const typedResumeIn = (words) => {
+  const { xa, dropped } = normalizeExtraArgs(words), args = []; let id = '';
+  for (let i = 0; i < xa.length; i++) {
+    const a = String(xa[i]), named = a === CLAUDE_RESUME_FLAG || a === '-r' ? String(xa[++i] ?? '') : a.startsWith(`${CLAUDE_RESUME_FLAG}=`) ? a.slice(CLAUDE_RESUME_FLAG.length + 1) : /^-r./.test(a) ? a.slice(2).replace(/^=/, '') : null;
+    if (named !== null) { if (id || !WHOLE_ID.test(named)) return null; id = named; continue; }
+    if (BACK_FLAGS.has(a.split('=')[0]) || /^-p*[cr]/.test(a)) return null;
+    args.push(xa[i]); if (VALUE_FLAGS.has(a) && i + 1 < xa.length) args.push(xa[++i]);
+  }
+  return id ? { id, copy: dropped.includes(CLAUDE_FORK_FLAG), args } : null;
+};
 /** PURE: the person's own settings FILE in normalized extra args (`--settings <v>` whose value is not an inline JSON object), or
  *  null — the start whose defaults stand down, and the one a subscription pick may set aside (unit «billing pick alive») */
 function settingsFileIn(xa) {
@@ -145,6 +157,8 @@ class ClaudeCodeAdapter extends BackendAdapter {
   ownSettingsFile(extraArgs) { return settingsFileIn(normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []).xa); }
   /** …and do they bring an earlier conversation back: such a start began nothing that a Task Group of its window takes (row B-16eb) */
   bringsBack(extraArgs) { return bringsBackIn(normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []).xa); }
+  /** …the one conversation they name, for the create to take as a Resume of it (row B-eccc) */
+  typedResume(extraArgs) { return typedResumeIn(Array.isArray(extraArgs) ? extraArgs : []); }
   /** WHICH PERMISSION MODE THEY LAY over the one a start names (row B-a545: a fork's dialog says the one it runs in) → { mode: null = they name none, settings: they hand the program settings of their own, which may name one too } */
   modeOfArgs(extraArgs) { const { xa } = normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []); return { mode: claudeSpawnMode(xa), settings: xa.includes('--settings') }; }
   /** IS THIS MODEL A WORD OF CLAUDE CODE'S OWN, which a login may be commanded with (row B-a545)? Asked of a pick only where its conversation ran, or may have run, on a provider. The rule (src/model-family.js loginWord)

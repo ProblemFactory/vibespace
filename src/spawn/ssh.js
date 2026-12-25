@@ -468,7 +468,8 @@ function sshLadder(c) {
             const stands = await standsThere({ terminal: true }); if (stands) { ws.send(JSON.stringify({ ...stands.card, sessionId: id })); return; }
             // …and the end a person's press asked for (a Restart, a move to another account, the yes on the refusal's bar) is the sweep's, as a chat's start has it; with none asked for, a terminal's start ends nothing here
             // …where that end is of something: whatever runs there, or the very run the look just met (`_endsRun`); a yes that named one which is gone meanwhile ends none, and a harness without a sweep has nothing to do it with
-            const ends = data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId) && (data._endsRun === true || endAskedOf(data, { press }) === true) && hasWriterSweep(backend);
+            // …and a resume flag typed into the extra arguments has the machine looked over for another program first: that look ends none (`_typedHere`, row B-eccc)
+            const ends = data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId) && (data._endsRun === true || endAskedOf(data, { press }) === true || data._typedHere === true) && hasWriterSweep(backend);
             const ra = await remoteAgentSetup();
             let acctEnv = '';
             try { acctEnv = await remoteAccountEnv(h); }

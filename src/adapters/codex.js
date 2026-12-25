@@ -2981,11 +2981,9 @@ class CodexAdapter extends BackendAdapter {
     // blocks by default. Filesystem policy stays workspace-write.
     if (resolvedPermission.sandbox !== 'danger-full-access' && codexNetworkOf(resolvedPermission.sandbox, { terminal: true })) commonArgs.push('-c', 'sandbox_workspace_write.network_access=true'); // bare TOML boolean — the quoted form is a string
     commonArgs.push(...windowArgs);
-    if (extraArgs.length) commonArgs.push(...extraArgs);
 
-    const args = resumeId
-      ? ['resume', ...commonArgs, resumeId]
-      : [...commonArgs];
+    // (the id stands before the person's own words: Codex reads the first word that is no flag as the conversation, and one typed there is what it is to do next)
+    const args = [...(resumeId ? ['resume', ...commonArgs, resumeId] : commonArgs), ...extraArgs];
 
     if (initialPrompt) args.push(initialPrompt);
 
@@ -2997,6 +2995,14 @@ class CodexAdapter extends BackendAdapter {
       mode,
       permission: resolvedPermission,
     };
+  }
+
+  /** row B-eccc: THE ONE CONVERSATION A PERSON'S OWN TYPED ARGUMENTS BRING BACK (`resume <id>`, a word of Codex's own terminal; a chat is no such line; flags may stand before the word and between the two): the create takes such a start as the Resume it is → { id, args: the others } or null: none, or not by its id
+   *  (`--last`, a list to pick from), or another word of Codex's before it (`exec resume`), which this start is not */
+  typedResume(extraArgs, { terminal = false } = {}) {
+    const w = (Array.isArray(extraArgs) ? extraArgs : []).map(String), flags = (l) => l.every((x, k) => x.startsWith('-') || (k > 0 && l[k - 1].startsWith('-') && !['exec', 'e'].includes(x)));   // (a word behind a flag may be its value)
+    const at = w.indexOf('resume'), to = at < 0 ? -1 : w.findIndex((x, k) => k > at && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x)), between = to < 0 ? [] : w.slice(at + 1, to);
+    return terminal && to > 0 && flags(w.slice(0, at)) && flags(between) && !between.includes('--last') ? { id: w[to], args: [...w.slice(0, at), ...between, ...w.slice(to + 1)] } : null;
   }
 
   // ── Protocol formatting (called by ws-handler) ──

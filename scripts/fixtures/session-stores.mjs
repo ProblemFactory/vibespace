@@ -30,6 +30,7 @@ export const STORES = [
   ['src/server/conversation-ops.js', 'unkept', 'window', 'the «landed» its record is owed for the picks of its start, themselves the window\'s (`_picks`)', 'by hand'],
   ['src/server/conversation-ops.js', 'toMove', 'begun-again', "where its note of what was saved goes once the list is on disk: it compares the conversation's id", 'by hand'],
   ['src/server/conversation-ops.js', 'notesGo', 'begun-again', "the id its note of what was saved is on its way to: asked beside the ids the run has had, so of another conversation it says nothing"],
+  ['src/server/conversation-ops.js', 'typedRuns', 'begun-again', "the conversation that a flag typed into the extra arguments named as it began, until its program is known to have found it: it compares the conversation's id"],
   ['src/server/conversation-ops.js', 'planBack', 'chat', "what stood before the plan a chat's person allowed last: gone with the next mode picked there"],
   ['src/server/dial-holds.js', 'ranOn called owedNow spared taken leftOver unjudged', 'window', "a paired machine's program, by the window that holds it"],
   ['src/server/dial-holds.js', 'asking', 'window', 'its end, asked for by a Terminate and not settled yet'],

@@ -297,6 +297,10 @@ let noRc = null;
 try { await sweepWriters(mkHosts(fakeDevice('ssh', { fail: true }), { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc', { shq, execFileAsync: async () => 'SWEPT:1\n' }); } catch (e) { noRc = e; }
 ok(gateOf(noRc) && verdictOf(/device link lost/.test(noRc.message)), 'no builder handed: no ssh road — the device error stands (the caller warns, as on any failed sweep)');
 
+// row B-eccc: …and as a LOOK, which ends nobody: the words it ends a program by are taken over before the sweep's text begins, and whoever it would have ended comes back as «may write», by which the start is refused
+let lookText = ''; const rLook = await sweepWriters(mkHosts(fakeDevice('ssh', { fail: true }), { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc', { shq, rc: RCW, look: true, execFileAsync: async (_c, _a, o) => { lookText = String(o.input); return 'SWEPT:333\nUNPROVEN:44\n__VS_SWEEP_END__\n'; } });
+ok(rLook.swept.length === 0 && rLook.unproven.join() === '44,333' && lookText.indexOf('\nkill() { [ "$1" = -0 ] || set -- -0 "$2"; command kill "$@"; }\nnode() { ') > 0 && verdictOf(lookText.indexOf('\nkill() {') < lookText.indexOf('kill -TERM')) && gateOf(fed.includes('_kill() {')) && !fed.includes('\nkill() {'), 'a look over ssh: no signal is sent, and whoever the sweep would have ended is told as one that may write; a Resume\'s sweep stays as it was', { swept: rLook.swept, unproven: rLook.unproven });
+
 // ── 5. LOCAL has no second channel — a down daemon must throw, not pretend ──
 threw = null;
 try { await sweepWriters(mkHosts(fakeDevice('local', { fail: true })), null, 'rid-abc', { shq, execFileAsync: async () => 'SWEPT:999' }); }
@@ -892,9 +896,23 @@ if (fs.existsSync('/proc/self')) {
 
   const h1 = holder(rollout);
   await sleep(300);
+  // row B-eccc: THE SAME SCRIPT AS A LOOK, through the runner itself, over this living program: named, and left running. The sweep right behind it ends this very one, so it was in reach
+  const hostsHere = { deviceBounded: async () => ({ runCmd: async (_sh, a) => ({ stdout: execFileSync('sh', ['-c', narrowProc(a[1], pidsNow())], { encoding: 'utf8', timeout: 30000, env: { ...process.env, HOME: home } }) }) }) };
+  const look = await sweepWriters(hostsHere, null, tid, { shq, backend: 'codex', look: true }); await sleep(300);
+  ok(look.swept.length === 0 && look.unproven.includes(String(h1.pid)) && verdictOf(alive(h1.pid)) && h1.exitCode === null && h1.signalCode === null, `a look names the program that holds the conversation (${h1.pid}) and ends nobody`, look);
   ok(verdictOf(runSweep().includes(String(h1.pid))), `an external codex app-server holding rollout-*-<threadId>.jsonl open is swept (SWEPT:${h1.pid})`);
   ok((await exited(h1)) === 'SIGTERM', 'the holder actually received SIGTERM');
   ok(runSweep().length === 0, 'released → the sweep finds nothing (clean)');
+  // …and a run that ANOTHER hub's old keeper holds on this machine: its record, and a stand-in for the keeper's own program, which signals by itself whom it is told to stop. The look names that run and never calls it; the sweep behind it does (as before)
+  {
+    const kept = note(spawn(process.execPath, ['-e', idle], { stdio: 'ignore' })), vs = path.join(home, '.vibespace'), told = path.join(home, 'keeper-told'), rec = path.join(vs, 'run', 'k-other.json'), said = () => (fs.existsSync(told) ? fs.readFileSync(told, 'utf8') : '');
+    for (const d of ['run', 'bin']) fs.mkdirSync(path.join(vs, d), { recursive: true });
+    fs.writeFileSync(path.join(vs, 'bin', 'vibespace-remote-keeper'), `require('fs').appendFileSync(${JSON.stringify(told)}, process.argv.slice(2).join(' '));\n`);
+    fs.writeFileSync(rec, JSON.stringify({ sid: 'k-other', argv: ['codex', 'resume', tid], childPid: kept.pid }));
+    const lookK = await sweepWriters(hostsHere, null, tid, { shq, backend: 'codex', look: true }), then = said(); await sweepWriters(hostsHere, null, tid, { shq, backend: 'codex' });
+    ok(lookK.swept.length === 0 && lookK.unproven.includes(String(kept.pid)) && then === '' && said() === 'stop k-other' && verdictOf(alive(kept.pid)), `a run of another hub's keeper: the look names its program (${kept.pid}) and does not call the keeper's «stop», which the sweep right behind it calls`, { look: lookK, then, after: said() });
+    kept.kill(); await exited(kept); fs.rmSync(rec); live.delete(kept.pid);
+  }
 
   const h2 = holder(rollout, { CLAUDE_WEBUI_SESSION_ID: 'sess-live-1' });
   await sleep(300);

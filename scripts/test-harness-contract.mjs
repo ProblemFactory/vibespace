@@ -351,7 +351,7 @@ console.log('— settings tables');
     // (3) the person's own window comes after, so codex takes it
     const own = { extra: '-c model_context_window=300000' }, both = J(['872000', '300000']);
     ok(J(windowsOf(argsOf(real, 'chat', set, own))) === both && J(windowsOf(argsOf(real, 'terminal', set, own))) === both, 'a window typed in the extra arguments stands after the setting\'s, in both modes (codex applies them in order)');
-    const last = copyOf('window-last', ["args: ['app-server', ...accountArgs, ...windowArgs, ...extraArgs],", "args: ['app-server', ...accountArgs, ...extraArgs, ...windowArgs],"], ['    commonArgs.push(...windowArgs);\n    if (extraArgs.length) commonArgs.push(...extraArgs);\n', '    if (extraArgs.length) commonArgs.push(...extraArgs);\n    commonArgs.push(...windowArgs);\n']);
+    const last = copyOf('window-last', ["args: ['app-server', ...accountArgs, ...windowArgs, ...extraArgs],", "args: ['app-server', ...accountArgs, ...extraArgs, ...windowArgs],"], ['    commonArgs.push(...windowArgs);\n', ''], ['commonArgs), ...extraArgs];', 'commonArgs), ...extraArgs, ...windowArgs];']);
     ok(J(windowsOf(argsOf(last, 'chat', set, own))) === J(['300000', '872000']) && J(windowsOf(argsOf(last, 'terminal', set, own))) === J(['300000', '872000']), 'RED: a copy that appends the setting last overrules what the person typed');
     // (4) what is not a number of tokens in range passes nothing
     const taken = { '500k': '500000', '872K': '872000', ' 600k ': '600000', '600000': '600000', '100k': '100000', '100000': '100000', '1000k': '1000000' };

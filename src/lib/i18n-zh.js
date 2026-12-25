@@ -19843,4 +19843,6 @@ export default {
   "The next start uses the default model of {account}, which does not have {model}. Your pick stays saved.": "下次启动会用 {account} 的默认模型：那里没有 {model}。你选的模型仍然保存着。",
   "The next start uses the default model of {account}, which does not have {model}, the model this conversation last ran on.": "下次启动会用 {account} 的默认模型：那里没有 {model}（这个对话上次运行时用的模型）。",
   "The next start uses the default model of {account}, because the account that had {model} was removed.": "下次启动会用 {account} 的默认模型，因为提供 {model} 的那个账号已被删除。",
+  "Nothing was started. The extra arguments ask for a copy of a conversation: use “Fork…” in that conversation’s menu instead.": "没有启动任何程序。附加参数要求复制一个对话：请改用那个对话菜单里的“分叉…”。",
+  "Nothing was started. A conversation that is brought back keeps its own folder: untick “Run in a git worktree”, or take the resume flag out of the extra arguments.": "没有启动任何程序。接着进行的对话留在它自己的文件夹里：请取消勾选“在独立的 git worktree 中运行”，或者从附加参数里去掉恢复对话的那个参数。",
 };

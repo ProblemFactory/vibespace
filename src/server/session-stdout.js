@@ -663,7 +663,9 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // create-side circuit breaker so retries get an explanation, not a loop.
     // Tested INDEPENDENTLY of the classifier's first-match precedence (review
     // finding: another pattern winning must not skip arming the breaker).
-    if (exitReason === 'no_conversation' || /No conversation found with session ID/.test((session.buffer || '').slice(-4096))) {
+    // …and not by a run that a TYPED flag began (row B-eccc, conversation-ops `typedRun`): it states its folder itself. Where nothing says that its program had that conversation, its end is kept as nobody's last run either (`neverHad`, below), or the next Resume would go by that folder and that account
+    const { typedRun } = require('./conversation-ops.js'), neverHad = typedRun.unproven(session);
+    if ((exitReason === 'no_conversation' || /No conversation found with session ID/.test((session.buffer || '').slice(-4096))) && !typedRun.is(session)) {
       const cid = session.claudeSessionId || session.backendSessionId;
       if (cid) {
         noConvoRef.map.set(cid, Date.now());
@@ -703,7 +705,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       claudeSessionId: session.claudeSessionId || null, name: session.name || '', cwd: session.cwd || '', mode: session.mode || 'chat', host: session.host || null, hostName: session.hostName || null, ...(readSessionMeta(session.sockName) || {}) } : null;
     // B-882d's wider gap (主开发 r9147 (6)): with a record of HOW to keep, the live record leaves only once that record LANDED (below) — a copy
     // that did not land leaves it as it is, never deleted (as the boot's retire waits for its copy); every other end: at once, as before
-    if (cleanupOnExit && session.sockName && !byItself) deleteSessionMeta(session.sockName);
+    if (cleanupOnExit && session.sockName && (!byItself || neverHad)) deleteSessionMeta(session.sockName);
     if (mayRunMeta) require('./boot-restore.js').keepMayRunNow(session.sockName, mayRunMeta, mayRunMark).then(() => broadcastActiveSessions(), (e) => console.warn(`[may-run] ${id}: its record was not kept — ${e && e.message}`));
     // Buffer + wrapper-meta files are only meaningful while the dtach session
     // lives (restore reads them) — on real teardown they're dead weight that
@@ -737,7 +739,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // decides (an after-error fact keeps its richer record, which carries the code too), through the store writer AWAITED to its landing, off
     // this turn (r9147 (9)). Its landing (or nothing to keep: no conversation id, an end on purpose standing) lets the live record go; a copy
     // that did NOT land keeps it (r9147 (6)); then the list's own broadcast, so every open page's row reads the record (r9147 (7))
-    if (session.sockName && !session.host) {
+    if (session.sockName && !session.host && !neverHad) {
       const liveWaits = !!byItself;   // the live record's delete waits for this keep (above)
       const settled = (kept) => {
         if (!liveWaits) return;

@@ -291,14 +291,21 @@ done`;
  *  whose start this is, the two words the look before it is handed (src/hosts.js
  *  findKeeperFor): a person's press is that person's act and passes the machine's
  *  Hub automation list, a start nobody pressed asks as the hub (B-0577). */
-async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], protectPids = [], onOther = null, rc = null, press = false, by = '' } = {}) {
+/** THE SAME SCRIPT AS A LOOK (row B-eccc), sh text that stands before it: the two words by which it ends a program are taken over. `kill` asks «does it live» whatever the signal was, and sends none; the old keeper's `stop`, which signals from a program of its own, is not run: its record's program is named
+ *  where it still lives. Who would have been ended is told, and lives */
+const LOOK_ONLY = `kill() { [ "$1" = -0 ] || set -- -0 "$2"; command kill "$@"; }
+node() { vs_kf="$HOME/.vibespace/run/$3.json"; vs_kp=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$vs_kf" 2>/dev/null | head -1); [ -n "$vs_kp" ] && vs_rec_lives "$vs_kf" "$vs_kp" && echo "UNPROVEN:$vs_kp"; }`;
+/** how a run of that script is written and heard: a sweep, or a look, whose «swept» live on */
+const wayOf = (look, hostId) => ({ said: (text) => (look ? `${LOOK_ONLY}\n${text}` : text), heard: (out, via) => { const swept = parseSwept(out), r = sayRefused(out, hostId); return look ? { swept: [], ...r, unproven: [...r.unproven, ...swept], via } : { swept, ...r, via }; } });
+/** `look` = nobody is ended: a start whose sender did not ask for a Resume in so many words (a flag typed among the extra arguments). What the sweep would have ended comes back as `unproven`, by which sweepBlock refuses that start and names it */
+async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], protectPids = [], onOther = null, rc = null, press = false, by = '', look = false } = {}) {
   if (typeof sweep !== 'function') throw new Error('sweepWriters: no store.writerSweep hook for this harness');
   const lists = { protectSids, protectPids, otherSids: typeof onOther === 'function' ? onOther(rid) : [] };
-  const script = sweep(rid, shq, lists);
+  const { said, heard } = wayOf(look, hostId), script = said(sweep(rid, shq, lists));
   try {
     const dm = await hosts.deviceBounded(hostId, connectMs);
     const r = await dm.runCmd('sh', ['-c', script], { timeoutMs, by: /^human:/.test(by || '') ? by : 'system:writer-sweep', ...(press === true ? { consent: true } : {}) }); // lane device-act-audit: the resume's double-writer sweep
-    return { swept: parseSwept(r?.stdout), ...sayRefused(r?.stdout, hostId), via: 'device' };
+    return heard(r?.stdout, 'device');
   } catch (e) {
     // ssh hosts keep the legacy per-op channel as the fallback the data plane
     // has always had; local and dial have no second channel by design.
@@ -314,7 +321,7 @@ async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connec
     // called with the null device as its input: no program it starts reads the rest of the text (S1's drain trap, closed by construction).
     if (!rc || typeof rc.remoteCommand !== 'function') throw e;   // no builder handed: no ssh road (the caller's failed-sweep answer, as before)
     const args = [], argq = (v) => { args.push(String(v)); return `"$${args.length}"`; };
-    const body = sweep(rid, argq, lists);
+    const body = said(sweep(rid, argq, lists));
     // 主开发 r14193 (a must): ON THIS ROAD A LOST ARGUMENT IS A MASS STOP — an empty RID makes the shared legs' grep name EVERY record (every
     // conversation's child ended, every keeper stopped), a lost PROTECT or OTHERS un-protects this hub's live windows. The function's FIRST line refuses
     // before anything is scanned: the count exactly what the hub pushed AND the first not empty; else a status that is not nought, nothing
@@ -324,7 +331,7 @@ async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connec
     const text = `vs_sweep() {\n[ "$#" -eq ${args.length} ] && [ -n "$1" ] || { echo 'the writer sweep refused: its arguments did not arrive whole' >&2; exit 3; }\n${body}\n}\nvs_sweep "$@" </dev/null; echo ${SWEEP_END}\n`;
     const out = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', rc.remoteCommand(rc.ARGV_SCRIPT, ['sh', '-s', '--', ...args])], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8', input: text });
     if (!new RegExp(`^${SWEEP_END}$`, 'm').test(String(out || ''))) throw new Error('the writer sweep did not run to its end on that machine (its end mark is missing)');
-    return { swept: parseSwept(out), ...sayRefused(out, hostId), via: 'ssh' };
+    return heard(out, 'ssh');
   }
 }
 /** the ssh road's END MARK (r14212 (4)): printed by the text's call line after the sweep returns — its absence is a sweep that did not run */

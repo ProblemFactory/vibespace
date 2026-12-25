@@ -712,7 +712,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // first user message unless a CUSTOM NAME exists — so the typed name
         // silently lost to the first message once the transcript appeared.
         // Persist it as the custom name when the backend id is adopted.
-        else if (name && name.trim() && !resumeId && !terminalOnly(backend) && !ephemeral) {
+        else if (name && name.trim() && !resumeId && msg.nameFilled !== true && !terminalOnly(backend) && !ephemeral) {   // (`nameFilled`: an older conversation, brought back by a typed flag; row B-eccc)
           (this._pendingCreateNames ??= new Map()).set(msg.sessionId, name.trim());
         }
         // The groups it was started in are THE HUB's to add (row B-16eb): it knows when the conversation's own id is known, and whether

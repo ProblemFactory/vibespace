@@ -1712,12 +1712,13 @@ function keptPlaceOf(key) {
 }
 async function stoppedSessions() {
   await loadKept();
-  const live = new Set(); // the conversations live sessions ADDRESS (addressableId: a pending fork addresses none — r2)
-  for (const s of activeSessions.values()) { const id = pairedSession(s) ? null : addressableId(s); if (id) live.add(`${(s && s.backend) || 'claude'}:${id}`); } // a paired machine's session addresses no copy of this machine's
+  const live = new Set(), typed = new Set(), { typedRun } = require('./conversation-ops.js'); // the conversations live sessions ADDRESS (addressableId: a pending fork addresses none — r2)
+  for (const s of activeSessions.values()) { const id = pairedSession(s) ? null : addressableId(s); if (id) (typedRun.unproven(s) ? typed : live).add(`${(s && s.backend) || 'claude'}:${id}`); } // a paired machine's session addresses no copy of this machine's
   const rows = [];
   for (const [k, e] of [...keptStopped]) {
     if (live.has(k) && e.meta && e.meta.stopReason === STOP_EXITED_AFTER_ERROR) continue;   // B-882d: its COUNT stays until a turn of the live run ends well (consumeKeptOf) — not listed while it runs
     if (live.has(k)) { keptStopped.delete(k); unlinkKept(e.sockFile, keptFile(e.sockFile)); continue; } // resumed: the live session is the record now
+    if (typed.has(k)) continue;   // row B-eccc: …not yet, where a typed flag names it and nothing says that its program found it: not listed while that one runs, and there again if it ends so
     const m = e.meta;
     rows.push({ backend: m.backend || 'claude', sessionId: e.id, backendSessionId: e.id, cwd: m.cwd || '', name: m.name || '', mode: m.mode || 'terminal', status: 'stopped',
       startedAt: m.stoppedAt || m.createdAt || 0, stoppedAt: m.stoppedAt || null, stopReason: m.stopReason || STOP_DEAD_SOCKET, accountId: m.accountId || (accountBoundOf(m.backend) ? 'subscription' : null), kept: e.sockFile,
@@ -1741,6 +1742,7 @@ async function stoppedSessions() {
  *  sockFile | null */
 async function consumeKeptOf(session, rec = null) {
   if (!turnRan(rec, session)) return null;
+  require('./conversation-ops.js').typedRun.found(session);   // row B-eccc: a flag typed into the extra arguments began it, and its program has that conversation
   if (pairedSession(session)) return null;   // a kept copy is THIS machine's socket; the address names no machine
   const id = session ? addressableId(session) : null;
   if (!id) return null;

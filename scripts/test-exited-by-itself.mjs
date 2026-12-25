@@ -245,17 +245,17 @@ const LINE = 'Invalid API key · Please run /login';   // a CLI's own printed li
 
 SECT.push(['③', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('③ THE REAL TEARDOWN keeps the record through the REAL keeper; a hub start lists it — RED: the release\'s teardown');
-const engineOf = (SSm, root, active, { frames = [], onList = () => { } } = {}) => SSm.create({ rootDir: root, BUFFERS_DIR: path.join(root, 'buffers'), META_DIR: path.join(root, 'meta'),
+const engineOf = (SSm, root, active, { frames = [], onList = () => { }, noConvo = null } = {}) => SSm.create({ rootDir: root, BUFFERS_DIR: path.join(root, 'buffers'), META_DIR: path.join(root, 'meta'),
   DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: '', CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: active, engine: {}, checkClaudeGoalStatus: () => { },
   broadcastToSession: (s, i, m) => { frames.push(m); }, broadcastActiveSessions: () => onList(), noteModelSeen: () => { }, noteHarnessModels: () => { }, recordUsageAttribution: () => { },
   daemonPtyShim: (x) => x, agentEnv: () => process.env, sbSeenFirst: () => { }, getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null,
-  getNoConvoRef: () => null, getDeliver: () => null, getPages: () => null, getPermissionRules: () => null });
+  getNoConvoRef: () => noConvo, getDeliver: () => null, getPages: () => null, getPermissionRules: () => null });
 const SS = require(path.join(REPO, SS_REL));
 const RELEASE_SS = MUT.load(SS_REL, anchored(SS_SRC, '    const byItself = cleanupOnExit && session.sockName', '    const byItself = false && cleanupOnExit && session.sockName', 'the release\'s teardown: no record of how'), 'release-teardown');
 /** ONE teardown of a local conversation over real folders: its wrapper's last record `wmeta` (an object, a torn string, or undefined: none) */
 // r9208 (6): `extra` — the session's own facts (a host, a dial, a pipe); `before` — what stood at the child's exit (a kill path's mark, its
 // delete, an end under way); `frameMs` / `liveMs` — the waits of a scene where none comes
-const teardownOf = async (SSm, tag, wmeta, { failCopy = false, waitMs = 3000, frameMs = 2000, liveMs = null, extra = null, before = null } = {}) => {
+const teardownOf = async (SSm, tag, wmeta, { failCopy = false, waitMs = 3000, frameMs = 2000, liveMs = null, extra = null, before = null, noConvo = null } = {}) => {
   const d = path.join(DIR, tag);
   const h = hubFs(BR, d);   // THIS hub's instance — the teardown reaches it through the module's door (the last create())
   const run = plantRun(d, { socket: false });
@@ -263,7 +263,7 @@ const teardownOf = async (SSm, tag, wmeta, { failCopy = false, waitMs = 3000, fr
   if (wmeta !== undefined) fs.writeFileSync(wfile, typeof wmeta === 'string' ? wmeta : JSON.stringify(wmeta));
   if (failCopy) fs.mkdirSync(path.join(run.stopped, 'held'), { recursive: true });   // A WRITE THAT FAILS: its target a folder that is not empty — no rename lands on it, root or not
   const frames = [], lists = [];
-  const active = new Map(), eng = engineOf(SSm, d, active, { frames, onList: () => { let landed = false; try { landed = fs.statSync(run.stopped).isFile(); } catch { } lists.push(landed); } });
+  const active = new Map(), eng = engineOf(SSm, d, active, { frames, noConvo, onList: () => { let landed = false; try { landed = fs.statSync(run.stopped).isFile(); } catch { } lists.push(landed); } });
   let exitCb = null;
   const duck = { pid: noProcessPid(1), onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
   const session = { backend: 'antigravity', backendSessionId: CID, mode: 'chat', cwd: '/w/proj', host: null, name: 'self-end', sockName: run.sock, clients: new Map(), buffer: '', socketPath: null, ...(extra || {}) };
@@ -323,6 +323,26 @@ for (const [name, wmeta, want] of SCENES) {
   const redRow = await hubStartRow(red.d);
   ok(!!red.frame && !red.rec && !red.onDisk && !red.liveThere && !red.frame.ended && !redRow,   // B-574d (r15669 (4)): every removal of a live record goes through the store writer now, so «at once» is «in its order there», a moment after the turn
     'RED (the release\'s teardown, a copy): nothing kept and the live record gone all the same, no `ended` in the frame — after a hub start no row of it: the sidebar\'s «Stopped», nothing of how', { rec: red.rec, frame: red.frame, row: redRow });
+}
+
+{ // row B-eccc: A FLAG TYPED BESIDE A MISTYPED FOLDER: the program finds no such conversation, and the end of that run is no run of it. Its older record (its own folder, its own account) stands, where it was stands, nothing is stamped; its window says how it ended all the same
+  const LOST = { buffer: 'No conversation found with session ID: ' + CID, cwd: '/w/mistyped' }, LONG = 'x'.repeat(40000), its = (k) => (k && k.meta ? [k.meta.cwd === '/w/its-own', k.meta.accountId === 'acct-its-own'].join() : 'gone');
+  const older = (d) => { const at = path.join(d, 'meta'); fs.mkdirSync(at, { recursive: true }); fs.writeFileSync(path.join(at, 'cw-1-1793800000000.json.stopped'), JSON.stringify({ webuiSessionId: 'sess-1-1793800000000', backend: 'antigravity', mode: 'chat', backendSessionId: CID, name: 'self-end', cwd: '/w/its-own', accountId: 'acct-its-own', stoppedAt: 1793800000500, stopReason: 'exited-by-itself', byItself: { by: 'itself', at: 1793800000500, code: 0 } })); };
+  const DEAF = MUT.load(SS_REL, anchored(SS_SRC, 'neverHad = typedRun.unproven(session);', 'neverHad = false;', 'such a run is kept as the conversation\'s last one'), 'never-had');
+  const lost = async (SSm, tag, typed, more = {}) => { older(path.join(DIR, tag)); let live = null;
+    const ref = { map: new Map() }, t = await teardownOf(SSm, tag, { pid: process.pid, childExitCode: 1, childExitSignal: null }, { extra: { ...LOST, ...more }, noConvo: ref, before: ({ session, active }) => { live = active; const s0 = { ...session, cwd: '/w/its-own' }; active.set('sess-0', s0); OPS.noteRun(active, 'sess-0', s0); active.delete('sess-0'); if (typed) OPS.typedRun.begins(session); } });
+    return { its: its(await t.h.br.keptRecordOf(KEY)), place: (OPS.endedPlaceOf(live, KEY) || {}).cwd, stamped: ref.map.size, live: t.liveThere, says: !!(t.frame && t.frame.ended) }; };
+  const a = await lost(SS, 'typed-lost', true), b = await lost(SS, 'row-lost', false), c = await lost(SS, 'typed-ran', true, { buffer: LONG + LOST.buffer }), r = await lost(DEAF, 'typed-lost-red', true);
+  ok(a.its === 'true,true' && a.place === '/w/its-own' && a.stamped === 0 && !a.live && a.says, 'a typed start whose program found no such conversation: the older record of that conversation stands, with its folder and its account, and so does the place it was last at; nothing is stamped', a);
+  ok(b.its === 'false,false' && b.place === '/w/mistyped' && b.stamped === 1 && c.its === 'false,false' && c.place === '/w/mistyped' && c.stamped === 0 && r.its === 'false,false', 'a row\'s Resume that ends so is the last run and is stamped, as before; a typed start that ran, with those words somewhere on its screen as it ends, is the last run. RED (the end of a typed one kept whatever it was): the next Resume would go by the mistyped folder and by another account', { b, c, r });
+  // …and while it runs: an open page reads the list every few seconds, and the list takes a live window's record as the one that counts
+  const HASTY = MUT.load(BR_REL, anchored(BR_SRC, 'if (id) (typedRun.unproven(s) ? typed : live).add(', 'if (id) live.add(', 'a typed run takes the older record away at once'), 'typed-hasty');
+  const listed = async (BRm, tag, typed, act = null, more = {}) => { const d = path.join(DIR, tag), h = hubFs(BRm, d); older(d); const s = { backend: 'antigravity', backendSessionId: CID, mode: 'chat', cwd: '/w/mistyped', host: null, sockName: 'cw-99-1793900000000', clients: new Map(), buffer: LOST.buffer, ...more };
+    h.activeSessions.set('sess-99', s); if (typed) OPS.typedRun.begins(s); if (act) await act(h, s); const rows = (await quietly(() => h.br.stoppedSessions())).length; return [its(await h.br.keptRecordOf(KEY)), rows, OPS.typedRun.is(s)].join(' '); };
+  const ran = (h, s) => h.br.consumeKeptOf(s, { type: 'result', subtype: 'success' }), failed = (h, s) => h.br.consumeKeptOf(s, { type: 'result', subtype: 'error_during_execution', is_error: true });
+  const l = [await listed(BR, 'list-typed', true), await listed(BR, 'list-row', false), await listed(BR, 'list-long', true, null, { buffer: LONG }), await listed(BR, 'list-ran', true, ran), await listed(BR, 'list-failed', true, failed)], lr = await listed(HASTY, 'list-red', true);
+  ok(l.join('|') === 'true,true 0 true|gone 0 false|gone 0 true|gone 0 false|true,true 0 true', 'a page reads the list while it runs: the older record waits, unlisted, until a turn of the typed run ended well or it has written more than a program does that ends at once; a row\'s Resume takes its place at once, as before', l);
+  ok(lr === 'gone 0 true', 'RED (a typed run read as any other): the older record is gone before its program has said that it knows no such conversation', lr);
 }
 
 SECT.push(['④', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)

@@ -834,8 +834,10 @@ function opsOver(getDeps) {
   const beforeOf = async (id) => {
     const live = D().activeSessions; const s = live && typeof live.get === 'function' ? live.get(id) : null;
     if (!s || !s.sockName) return null;
+    // (row B-eccc: a run that a typed flag began, closed while nothing says yet that it found that conversation, leaves no record of its own. Where the one that stands of it would let a waiting delivery start it (a restart's), this end is written on that one, which keeps its folder and its account)
+    let stands = null; if (typedRun.unproven(s)) { const DW = require('../delivery-wake.js'); try { stands = await require('./boot-restore.js').keptRecordOf(endKey(s.backend, s.backendSessionId || s.claudeSessionId)); } catch { stands = null; } if (!stands || !DW.endedRule(DW.endedHow(stands.meta)).ok) return null; }
     let facts = null; try { facts = typeof D().endFactsBefore === 'function' ? await D().endFactsBefore(s, id) : null; } catch { facts = null; }
-    return { id, sock: s.sockName, meta: keptMetaOf(s, id), facts };
+    return stands ? { id, sock: stands.sockFile, meta: stands.meta, facts } : { id, sock: s.sockName, meta: keptMetaOf(s, id), facts };
   };
   // 主开发 r16687 (d): AN END THAT WAS REFUSED — the conversation's machine sent no stop, or did not confirm one (or could not be asked) and that it is
   // owed could not be written (ws-handler endSessionBody's three reasons). The row stands and its program may run on: said by that name, never «no live conversation»
@@ -1612,13 +1614,19 @@ const valuesOf = (session) => { const v = runValuesOf(session), to = notesGo.get
 // start of the hub finds dead is asked what it owed alone (`noteOwed`): no end this hub saw, so it moves nothing here
 const lastEnds = new WeakMap();   // activeSessions → Map(`<program>:<id>` → { cwd, hostId, at, chats: Map(machine → webui id) }, or `chats` alone: where it ended is not known)
 const endKey = (backend, id) => `${backend || 'claude'}:${id}`;
+// A RUN THAT A FLAG TYPED INTO THE EXTRA ARGUMENTS BEGAN (row B-eccc, src/ws-create.js) has the id a person wrote, beside a folder that a person may have mistyped. Until a turn of it ends well, or it has written more than a program does that finds none, nobody knows that its
+// program FOUND that conversation: what is kept of that one's last run (its record, where it worked) stands as it was, and an end leaves nothing in its place. In memory alone: a hub that ends in those moments forgets it, and the run is that conversation's like any other
+const typedRuns = new WeakMap(), FINDS_NONE = 32768;   // characters of output: such a program ends at once, or asks first whether this folder is trusted; one that works draws its screen anew many times a minute, one that waits to be read may stay below it for long
+const typedRun = { begins: (s) => { typedRuns.set(s, s.backendSessionId || s.claudeSessionId); }, found: (s) => { typedRuns.delete(s); },
+  is: (s) => { const id = typedRuns.get(s); return !!id && (s.backendSessionId === id || s.claudeSessionId === id); }, unproven: (s) => typedRun.is(s) && String(s.buffer || '').length <= FINDS_NONE };   // (a window that shows another conversation by now is that one's)
 function noteEnd(activeSessions, id, session) {
   const unread = session ? session._metaUnread : null, own = session && activeSessions.get(id) === session ? (unread ? unread.conv : addressableId(session)) : null; if (!own) return;
   let ends = lastEnds.get(activeSessions);
   if (!ends) lastEnds.set(activeSessions, ends = new Map());
   const k = endKey((unread || session).backend, own), chats = ends.get(k)?.chats || new Map();
   if (!unread && session.mode === 'chat') chats.set(session.host || '', id);
-  ends.delete(k); ends.set(k, unread ? { chats } : { cwd: session.cwd || null, hostId: session.host || null, at: Date.now(), chats });
+  const before = typedRun.unproven(session) ? ends.get(k) || {} : null;   // (row B-eccc: where it was before)
+  ends.delete(k); ends.set(k, unread ? { chats } : before ? { ...before, chats } : { cwd: session.cwd || null, hostId: session.host || null, at: Date.now(), chats });
   if (ends.size > RUNS_KEPT) ends.delete(ends.keys().next().value);
 }
 /** `key` = `<program>:<id>` → { cwd, hostId, at } | null: this hub saw no end of it since its own start (or RUNS_KEPT others since), or the last one says no place */
@@ -1711,6 +1719,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, noteOwed, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, keyOpened,
+  OPEN_REASON, OPEN_TIMEOUT_MS, typedRun, noteRun, noteOwed, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, keyOpened,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

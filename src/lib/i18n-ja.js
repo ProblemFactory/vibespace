@@ -19842,4 +19842,6 @@ export default {
   "The next start uses the default model of {account}, which does not have {model}. Your pick stays saved.": "次回の開始では {account} の既定のモデルを使います。{model} はそこにありません。選んだモデルは保存されたままです。",
   "The next start uses the default model of {account}, which does not have {model}, the model this conversation last ran on.": "次回の開始では {account} の既定のモデルを使います。この会話が前回使っていたモデル {model} はそこにありません。",
   "The next start uses the default model of {account}, because the account that had {model} was removed.": "次回の開始では {account} の既定のモデルを使います。{model} を提供していたアカウントは削除されています。",
+  "Nothing was started. The extra arguments ask for a copy of a conversation: use “Fork…” in that conversation’s menu instead.": "何も起動していません。追加引数が会話のコピーを求めています。代わりに、その会話のメニューの「フォーク…」を使ってください。",
+  "Nothing was started. A conversation that is brought back keeps its own folder: untick “Run in a git worktree”, or take the resume flag out of the extra arguments.": "何も起動していません。再開する会話は自分のフォルダーのまま続きます。「専用の git worktree で実行する」のチェックを外すか、追加引数から再開の引数を取り除いてください。",
 };
