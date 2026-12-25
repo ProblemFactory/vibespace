@@ -398,7 +398,7 @@ const FOLD_RUN = (title, { neuter = false, maxNotches = 6, tall = 0, stripKeep =
   for (let k = 0; k < ${maxNotches}; k++) {
     if (v._windowStart <= 0) break;
     const mark = (v._traceRing || []).length, t0 = Date.now();
-    list.scrollTop = 0;
+    list.scrollTop = 0; if (v._geomSeen) v._geomSeen.st = 0;   // the page knows of the jump before the notch, as of a person's (主开发 r17669); by hand, for the scroll's own event has to come after the wheel here (THE ORDER, above)
     list.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }));
     // THE NOTCH'S OWN LANDING: the loading span (+ its 300 ms lock) has ended, twice in a row, after a landing
     let quiet = 0;

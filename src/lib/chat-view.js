@@ -1017,7 +1017,7 @@ class ChatView {
       // frame the page scrolls itself what of the notch that place had no room for, from the place the landing left. The rest of it the
       // browser scrolls, whatever is said here: a passive listener holds no scroll back (its preventDefault does nothing)
       if (this._landingFrame && px > 0 && (e.deltaY < 0 ? roomUp : roomDown) >= px) {
-        if (over > 0) { list.scrollTop += e.deltaY < 0 ? -over : over; this._trace('wheelSelf', { dir: e.deltaY < 0 ? 'up' : 'down', px: Math.round(over), st: Math.round(list.scrollTop) }); }
+        if (over > 0) { list.scrollTop += e.deltaY < 0 ? -over : over; this._gapSettle?.notch?.(list.scrollTop - roomUp); this._trace('wheelSelf', { dir: e.deltaY < 0 ? 'up' : 'down', px: Math.round(over), st: Math.round(list.scrollTop) }); }
         return;
       }
       if (e.deltaY < 0 && (roomUp < 10 || px > roomUp)) {

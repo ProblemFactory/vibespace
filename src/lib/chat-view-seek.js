@@ -455,6 +455,15 @@ export function installChatSeek(ChatView) {
         answer(changed);
       },
       wrote: (by) => { if (by === 'gapUp:settle' || rebaseQueued) return; rebaseQueued = true; stW = list.scrollTop; queueMicrotask(rebase); },   // (stamped BEFORE its write)
+      // A NOTCH THE PAGE SCROLLS ITSELF IN THE LANDING's OWN FRAME (主开发 r17666; measured: a row's 209 px went unanswered) belongs to the
+      // landing, as the carried ones do: nobody has seen it yet. The record goes along by `d` and the line stays the one the landing left,
+      // so a row that takes its height between the view's top and the card read before is answered still. What the browser adds of the same
+      // notch falls into the same burst. A card taken out of the view by it gives the line to the view's top, as at the landing (seedOut)
+      notch: (d) => {
+        fr.at += d; if (rebaseQueued) stW += d; fr.moved = performance.now();
+        const f = asFrame(), under = f.before - f.st;
+        if (under > list.clientHeight) fr.before -= under; else if (under > 0) noteOwed(f.st, f.before);
+      },
       swap: (oldEl, newEl) => { const w = last.get(oldEl); if (w !== undefined) last.set(newEl, w); ro.observe(newEl); },
       nav: () => { fr.before = fr.at = list.scrollTop; fr.moved = -Infinity; fr.seed = null; owed.clear(); paying.clear(); },
       owing: () => {   // a row of the latest burst still owes its first real measure: its fact not come, being paid, in the answer under way, or its new height not yet delivered

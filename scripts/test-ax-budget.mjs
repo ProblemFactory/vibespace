@@ -461,6 +461,7 @@ const paged = await evaljs(`(async () => {
     const ws0 = v._windowStart, n0 = list.querySelectorAll('.chat-msg').length;
     if (ws0 <= 0) { rows.push({ k, why: 'at message 0' }); break; }
     list.scrollTop = 0;
+    await (async () => { const t = performance.now(); while (Math.round(list.scrollTop) > 1 || !(v._geomSeen && v._geomSeen.st <= 1)) { if (performance.now() - t > 3000) break; await new Promise((r) => requestAnimationFrame(r)); } })();   // the jump is told to the page before the wheel turns, as a person's is (主开发 r17669): the page counts what the list moved since it was last told as the browser's own scroll of the notch
     list.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }));
     const t0 = Date.now();
     while (Date.now() - t0 < 8000 && v._windowStart >= ws0) await sleep(100);
@@ -505,6 +506,7 @@ const gapPageUp = (more = 0) => evaljs(`(async () => {
   const gap = () => list.querySelectorAll(':scope > .chat-gap-msg').length;
   const g0 = gap();
   list.scrollTop = 0;
+  await (async () => { const t = performance.now(); while (Math.round(list.scrollTop) > 1 || !(v._geomSeen && v._geomSeen.st <= 1)) { if (performance.now() - t > 3000) break; await new Promise((r) => requestAnimationFrame(r)); } })();   // the jump is told before the wheel turns, as above
   list.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }));
   for (let i = 0; i < ${more}; i++) list.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, bubbles: true, cancelable: true }));   // …turned on while the page is on its way
   const kept = Math.round(v._wheelCarry || 0), t0 = Date.now();
@@ -558,8 +560,8 @@ const bandCensus = () => evaljs(`(() => {
 // own cards (主开发 r9599 / r9641: the band's own cards are ④d's pin, never this predicate's)
 const noGrowth = (from, to) => to <= 1.10 * Math.max(1, from);
 // ④d's predicate on the serialised TOTAL: the window less the cards a closed run does not draw, and those by the card
-const windowOk = (m) => !!m.folded && m.folded.nodes > 0 && m.folded.drawn <= 5700 && m.folded.nodes <= 7.5 * m.folded.cards;
-const windowSaid = (m) => `window subtree ${m.scopes.window.total} TOTAL, of it ${m.folded?.drawn} ≤ 5,700 (measured 4,576 ×1.25 at a2; 5,448 at a1) without the ${m.folded?.cards} cards a closed run does not draw, and those ${m.folded?.nodes} ≤ 7.5 a card`;
+const windowOk = (m) => !!m.folded && m.folded.nodes > 0 && m.folded.drawn <= 5700 && m.folded.nodes <= 9 * m.folded.cards;
+const windowSaid = (m) => `window subtree ${m.scopes.window.total} TOTAL, of it ${m.folded?.drawn} ≤ 5,700 (measured 4,576 ×1.25 at a2; 5,448 at a1) without the ${m.folded?.cards} cards a closed run does not draw, and those ${m.folded?.nodes} = ${((m.folded?.nodes || 0) / Math.max(1, m.folded?.cards || 0)).toFixed(1)} a card ≤ 9 (measured 8.0)`;
 const bandOk = (a, b) => !!(a && b && a.band && b.band && a.band.formed && b.band.formed);   // both measures read the band's own cards
 // THE BAND'S EDGES (ci-355-red): the zero-height cards (content-visibility:auto rows laid out at 0 px — 742 of the 1,310
 // here) whose span — the nearest visible card above, the product's own rule — lies within 16 px INSIDE the band's top or
@@ -631,10 +633,11 @@ else {
   // ×1.25 on THIS deterministic state (the design's rule: measure, then pin; tighten as each step
   // lands): a1 measured 5,448 / 916 (pinned 6,900 / 1,200); a2's paint-only layer measured 4,576 / 516
   // (pinned 5,700 / 650) — the window is now UNDER the design's 5,000 ceiling on the worst slab.
-  // SINCE THE OLDER PAGES STAND FOLDED (.459, 主开发 r17659) 1,199 of the 1,469 cards here are not drawn, and Chrome serialises
-  // the closed parts of such a card as ignored nodes whether it is aria-hidden or not; only leaving the page removes them. So the
-  // pin of 5,700 stands for all the rest of the window, and a card that is not drawn has a pin of its own: at most 7.5 nodes (the
-  // hosted run read 8,750 for the whole window, so it was under 7.3 there). The platform tree keeps its 650
+  // SINCE THE OLDER PAGES STAND FOLDED (.459, 主开发 r17659) closed runs hold 697 of the 1,469 cards here, and Chrome serialises the
+  // parts of a card that is not drawn as ignored nodes whether it is aria-hidden or not; only leaving the page removes them. So the
+  // pin of 5,700 stands for all the rest of the window (measured 2,865, and 2,630 at the second landing place), and a card in a
+  // closed run has a pin of its own: at most 9 nodes, measured 8.0 five times in one run (5,564 over 697 cards, 4,860 over 609;
+  // box row at a3a8f82a8, 主开发 r17669). The platform tree keeps its 650 (measured 601 and 606)
   check(`④d the per-window pin on the ${T2.page.rendered}-card slab: ${windowSaid(T2)} and ${T2.scopes.window.live} NON-IGNORED ≤ 650 (measured 516 ×1.25 at a2; 916 at a1)`,
     windowOk(T2) && T2.scopes.window.live <= 650);
   // a2's minimap pin on the paged state too: the strip is one per window whatever the slab
@@ -865,8 +868,8 @@ if (T2 && census) {
       console.log(`  control band: ${JSON.stringify(cc)}`);
       check(`⑥ NEGATIVE CONTROL: the same gestures on the neutered copy really ran (${cc.cards} vs ${census.cards} rendered cards)`, gateOf(tp.ok) && gateOf(p1.ok) && gateOf(p2.ok) && cc.cards >= 0.8 * census.cards, JSON.stringify({ tp, p1, p2 }));
       check(`⑥ NEGATIVE CONTROL: with the band neutered every row beyond 2 viewports is exposed (${cc.beyond} beyond, ${cc.beyondExposed} exposed, ${cc.hidden} hidden)`, cc.beyond > 0 && cc.beyondExposed === cc.beyond && cc.hidden === 0, JSON.stringify(cc));
-      // the TOTAL is judged by the row since 主开发 r17659: a card that a closed run does not draw costs the same with the band and
-      // without it, and of 1,469 cards 1,199 are such; the hosted run read 1,057 nodes more for 209 exposed cards
+      // the TOTAL is judged by the row since 主开发 r17659: a card that is not drawn costs the same with the band and without it, and
+      // of 1,469 cards 1,199 are such; the hosted run read 1,057 nodes more for 209 exposed cards
       check(`⑥ NEGATIVE CONTROL: …and the exposure GROWS — NON-IGNORED by > 30 %: ${T2.live} → ${C2.live} (${ratio(C2.live, T2.live)}); TOTAL by more than 2 nodes for each row the band would have hidden: ${T2.total} → ${C2.total} (${((C2.total - T2.total) / Math.max(1, cc.beyond)).toFixed(1)} a row, ${cc.beyond} rows)`,
         C2.total - T2.total > 2 * cc.beyond && C2.live > 1.3 * T2.live);
       const added = (a, b) => (b.band.outside - a.band.outside) / Math.max(1, b.page.rendered - a.page.rendered);

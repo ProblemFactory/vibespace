@@ -409,7 +409,7 @@ const SCENARIO = `(async () => {
     const realExpect = view._traceExpect;
     view._traceExpect = function (by) { if (wheeled && by === 'fsb') fsbAfterWheel++; return realExpect.call(this, by); };
     for (let i = 0; i < 6; i++) {
-      list.scrollTop = 0;
+      list.scrollTop = 0; if (view._geomSeen) view._geomSeen.st = 0;   // the page knows of the jump before the notch, as of a person's (主开发 r17669)
       wheeled = true;
       list.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, bubbles: true }));
       await sleep(700);
@@ -465,7 +465,7 @@ const SCENARIO = `(async () => {
   const mark3 = (view._traceRing || []).length;
   let wheelTraces = [];
   for (let i = 0; i < 6; i++) {
-    list.scrollTop = 0;
+    list.scrollTop = 0; if (view._geomSeen) view._geomSeen.st = 0;   // …told, as above
     list.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, bubbles: true }));
     await sleep(700);
     wheelTraces = (view._traceRing || []).slice(mark3).map((e) => e.tag);
