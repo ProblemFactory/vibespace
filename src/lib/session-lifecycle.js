@@ -1997,6 +1997,18 @@ export function installSessionLifecycle(App, ctx = {}) {
         ...(heldIn === 'terminal' ? { instead: { led: false, accountId, onCreateResult, mode: asked.mode } } : {}) }),   // `instead`: what a start would be, where that terminal cannot be reached and must end first
       end: noEnd ? null : () => go({ endHeld: sid, onCreateResult, ...(instead || {}) }) };
   },
+  /** WHAT BECOMES OF A CONVERSATION'S MODEL ON EACH OF THESE ACCOUNTS (row B-206b, 主开发 r17638): the hub's word alone (the socket's `model-goes`: src/server/fork-start.js modelGoes), for a row of this machine. `accounts` ('' = the default), `model` ('' = none) = the picks of the page that
+   *  asks, saved or not → what is known of that model now: {of: {account: {left, back, gone, read, name} | null = it goes along}, asked: {account: {at, answer: the promise of it}}, got: {account: when its answer was asked for}}, or null: nobody to ask. It is kept (`_modelSaid`, by conversation and model): a press finds it known, and a
+   *  window that is drawn again says it at once. An account that was asked for less than `quiet` ms ago is not asked for again; an ask that nobody answered is as if it had not been */
+  modelGoes({ backend = 'claude', backendSessionId, sessionId, host, hostId } = {}, { accounts = [], model = '', quiet = 0 } = {}) {
+    const id = backendSessionId || sessionId; if (host || hostId || !id || !this.ws?.request || !backendFeatureCaps(backend).accounts || accountBound(backend)) return null;
+    const all = (this._modelSaid ||= new Map()), key = `${backend}:${id}|${model}`, now = Date.now(); let k = all.get(key); if (!k) { if (all.size > 200) all.clear(); all.set(key, k = { of: {}, asked: {}, got: {} }); }
+    const list = accounts.filter((a) => !(now - (k.asked[a]?.at ?? -Infinity) < quiet)); if (!list.length) return k;
+    const ask = { type: 'model-goes', reqId: `model-goes-${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, backend, resumeId: id, accounts: list, model }, mine = { at: now };   // (the hub's own looks end after 8 s)
+    mine.answer = new Promise((done) => { const stop = this.ws.request(ask, (m) => { if (m.type !== ask.type || m.reqId !== ask.reqId) return false; done(m.models || {}); return true; }, { timeoutMs: 10000, onTimeout: () => { stop(); done(null); } }); })
+      .then((models) => { for (const a of list) if (!models) { if (k.asked[a] === mine) delete k.asked[a]; } else if (a in models && !(k.got[a] > now)) { k.of[a] = models[a]; k.got[a] = now; } });   // (of two questions about one account the later one's answer stands, whichever comes first)
+    for (const a of list) k.asked[a] = mine; return k;
+  },
   /** The refusal's first door: Manage agents, on that account's own re-login (the row's login chip / ⋯ → Re-login on
    *  this machine — the same terminal and the same finalize), or Manage agents alone for a pool / a host that cannot
    *  take the account. The bar re-asks on the accounts-updated the finished login broadcasts. */

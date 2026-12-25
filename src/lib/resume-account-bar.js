@@ -21,6 +21,27 @@ const button = (cls, icon, label) => {
   return b;
 };
 
+/** THE MODEL THAT DOES NOT GO ALONG (row B-206b, 主开发 r17638) — one sentence at the account's select, drawn by both places that save one (Session Properties, the settings of a stopped card): the account the next start runs on has not the model of this conversation,
+ *  which is another account's. Never a refusal, and nothing is lost: the pick stays saved. `chosen()` = {account, model} as they stand on that page now, `sel` = that select → {el, say}: `say` draws what is known of them, at once. The hub is asked about every account of the select as it is
+ *  drawn, and again as a person comes to it, so that a press finds the answer there and says it before it saves; the press never waits (a pick that is held back is lost with the page, and a Resume pressed meanwhile would not see it): where the answer is still out, the sentence follows. An answer is
+ *  drawn for what is chosen as it comes. Hidden where nothing is to be said */
+export function modelStaysNote(app, s, chosen, sel = null) {
+  const el = document.createElement('div'); el.className = 'model-stays-note'; el.setAttribute('role', 'status');
+  const backend = s.backend || 'claude', now = () => { const c = chosen() || {}; return { account: c.account || '', model: c.model || '' }; };
+  const draw = () => {
+    const c = now(), a = app._modelSaid?.get(`${backend}:${s.backendSessionId || s.sessionId}|${c.model}`)?.of[c.account] || null, words = !a ? '' : { account: a.name || t(billingRow(backend).cliLogin), model: a.left };
+    const says = !a ? '' : a.gone ? t('The next start uses the default model of {account}, because the account that had {model} was removed.', words) : a.read ? t('The next start uses the default model of {account}, which does not have {model}, the model this conversation last ran on.', words)
+      : a.back ? t('The next start uses the default model of {account}, which does not have {model}. Your pick stays saved and is used again if you move back.', words)
+      : t('The next start uses the default model of {account}, which does not have {model}. Your pick stays saved.', words);
+    if (el.textContent !== says) el.textContent = says;   // (written again, it would be read out again)
+    el.style.display = a ? '' : 'none';
+  };
+  const ask = (accounts, quiet) => { const k = app.modelGoes?.(s, { accounts, model: now().model, quiet }); draw(); if (k) for (const out of new Set(accounts.map((a) => k.asked[a]?.answer))) out?.then(draw); };
+  const all = () => [...new Set([now().account, ...[...(sel?.options || [])].map((o) => o.value).filter((v) => v !== '__custom__')])], say = () => ask(all(), 15000);   // (a window drawn again at every word of the hub asks no more often than that)
+  sel?.addEventListener('focus', () => ask(all(), 1000));
+  say(); return { el, say };
+}
+
 /** r11177 K1 — A CONVERSATION THAT LIVES UNDER ONE ACCOUNT (an account-bound harness, on this machine): NO DOOR DRAWS AN ACCOUNT CHOICE
  *  THAT IS NOT ONE, AND NO PICK IS DROPPED IN SILENCE. The ONE note every such door draws (the card's popover, Session Properties' «On
  *  resume», the refusal bar): one sentence, always drawn — no hover (a phone has none) — naming the working path; the words «Switch billing…»

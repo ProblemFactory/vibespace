@@ -4207,7 +4207,7 @@ export default {
   "{name}: {account}, the account picked for this conversation, cannot start it now — it was restarted where it ran before. The pick is kept: once that account can start it, the next restart goes there.": "「{name}」：この会話に選ばれたアカウント {account} では今は開始できません——これまでのアカウントで再起動しました。選択はそのまま残り、そのアカウントで開始できるようになると、次の再起動でそちらに移ります。",
   "{name}: the account picked for this conversation was removed — it was restarted where it ran before. Pick another account for it.": "「{name}」：この会話に選ばれたアカウントは削除されています——これまでのアカウントで再起動しました。別のアカウントを選んでください。",
   "{name}: the account this conversation last ran on was removed — it started on “{account}”. To use another one, pick it in its Session Properties.": "「{name}」：この会話が前回使ったアカウントは削除されています。「{account}」で開始しました。別のアカウントにするには、この会話の「セッションのプロパティ」で選んでください。",
-  "{name}: an account used earlier in this conversation was removed, so it was started without asking for that account’s model, {picked}. To use another one, pick it for this conversation.": "「{name}」：この会話で以前使われていたアカウントは削除されているため、そのアカウントのモデル {picked} を指定せずに開始しました。別のモデルにするには、この会話のモデルを選び直してください。",
+  "{name}: {picked} is a model of another account than the one this conversation runs on now, so it was started on the default model. To use another one, pick it for this conversation.": "「{name}」：{picked} は別のアカウントのモデルで、この会話が今使っているアカウントのものではないため、既定のモデルで開始しました。別のモデルにするには、この会話のモデルを選び直してください。",
   "The account this conversation last ran on was removed. Choose what it runs on now.": "この会話が前回使ったアカウントは削除されています。これから使うアカウントを選んでください。",
   "{name}: the account this conversation ran on was removed — it started on its machine’s own login. Pick another account for it.": "「{name}」：この会話が前回使ったアカウントは削除されています——実行先のマシン自身のログインで開始しました。別のアカウントを選んでください。",
   "click “List shared drives” or paste an id": "「共有ドライブを一覧」をクリック、または id を貼り付け",
@@ -19829,4 +19829,8 @@ export default {
   "VibeSpace did not answer, so nothing was started. What you typed is still here: try again in a moment.": "VibeSpace が応答しなかったため、何も開始していません。入力した内容はここに残っています。しばらくしてからもう一度お試しください。",
   "Open the fork again with what you typed": "入力した内容のままフォークをもう一度開く",
   "No conversation goes with this design now — open its chat and write it there": "このデザインに対応する会話が今はありません — そのチャットを開いて、そこに書いてください",
+  "The next start uses the default model of {account}, which does not have {model}. Your pick stays saved and is used again if you move back.": "次回の開始では {account} の既定のモデルを使います。{model} はそこにありません。選んだモデルは保存されたままで、元のアカウントに戻すとまた使われます。",
+  "The next start uses the default model of {account}, which does not have {model}. Your pick stays saved.": "次回の開始では {account} の既定のモデルを使います。{model} はそこにありません。選んだモデルは保存されたままです。",
+  "The next start uses the default model of {account}, which does not have {model}, the model this conversation last ran on.": "次回の開始では {account} の既定のモデルを使います。この会話が前回使っていたモデル {model} はそこにありません。",
+  "The next start uses the default model of {account}, because the account that had {model} was removed.": "次回の開始では {account} の既定のモデルを使います。{model} を提供していたアカウントは削除されています。",
 };

@@ -4207,7 +4207,7 @@ export default {
   "{name}: {account}, the account picked for this conversation, cannot start it now — it was restarted where it ran before. The pick is kept: once that account can start it, the next restart goes there.": "「{name}」：为这个对话选定的账号 {account} 现在无法启动它——已在原来的账号上重启。所选账号仍然保留：等它可以启动后，下一次重启就会转过去。",
   "{name}: the account picked for this conversation was removed — it was restarted where it ran before. Pick another account for it.": "「{name}」：为这个对话选定的账号已被删除——已在原来的账号上重启。请为它换一个账号。",
   "{name}: the account this conversation last ran on was removed — it started on “{account}”. To use another one, pick it in its Session Properties.": "「{name}」：这个对话上次使用的账号已被删除，已用「{account}」启动。想换别的账号，请在它的「会话属性」里选。",
-  "{name}: an account used earlier in this conversation was removed, so it was started without asking for that account’s model, {picked}. To use another one, pick it for this conversation.": "「{name}」：这个对话早先用过的一个账号已被删除，所以启动时没有指定那个账号的模型 {picked}。想换别的模型，请为这个对话另选一个。",
+  "{name}: {picked} is a model of another account than the one this conversation runs on now, so it was started on the default model. To use another one, pick it for this conversation.": "「{name}」：{picked} 是另一个账号的模型，不属于这个对话现在所用的账号，所以启动时用了默认模型。想换别的模型，请为这个对话另选一个。",
   "The account this conversation last ran on was removed. Choose what it runs on now.": "这个对话上次使用的账号已被删除。请选择它现在用哪个账号运行。",
   "{name}: the account this conversation ran on was removed — it started on its machine’s own login. Pick another account for it.": "「{name}」：这个对话上次使用的账号已被删除——已用它所在机器自己的登录启动。请为它另选一个账号。",
   "click “List shared drives” or paste an id": "点击“列出共享云端硬盘”或粘贴 id",
@@ -19830,4 +19830,8 @@ export default {
   "VibeSpace did not answer, so nothing was started. What you typed is still here: try again in a moment.": "VibeSpace 没有回应，所以什么都没有启动。你输入的内容还在这里：请稍后再试。",
   "Open the fork again with what you typed": "带着你输入的内容重新打开分叉",
   "No conversation goes with this design now — open its chat and write it there": "现在没有对话对应这个设计 — 请打开它的聊天，在那里写给它",
+  "The next start uses the default model of {account}, which does not have {model}. Your pick stays saved and is used again if you move back.": "下次启动会用 {account} 的默认模型：那里没有 {model}。你选的模型仍然保存着，换回原来的账号就会再用它。",
+  "The next start uses the default model of {account}, which does not have {model}. Your pick stays saved.": "下次启动会用 {account} 的默认模型：那里没有 {model}。你选的模型仍然保存着。",
+  "The next start uses the default model of {account}, which does not have {model}, the model this conversation last ran on.": "下次启动会用 {account} 的默认模型：那里没有 {model}（这个对话上次运行时用的模型）。",
+  "The next start uses the default model of {account}, because the account that had {model} was removed.": "下次启动会用 {account} 的默认模型，因为提供 {model} 的那个账号已被删除。",
 };

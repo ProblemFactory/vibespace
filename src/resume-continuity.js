@@ -168,6 +168,7 @@ function continuityLogLine(backend, resumeId, picks) {
 //     STANDS OVER IT (r15186): saved another than the fallback's record says was saved then ⇒ the saved one, where the account serves it
 //   · A PICK THAT WAS ONLY PUT OFF («stands-in») is not an applied one (r15159): the new run notes what was saved before it
 // The model keeps its own ladder above (the door names it, the saved pick, the conversation's own).
+const { isThirdPartyAccount } = require('./provider-ids.js');
 const { startCarried } = require('./task-membership.js');   // PURE: what a start still owes its Task Groups goes on with a restart (row B-16eb)
 const RESTART_STATES = Object.freeze(['permission', 'effort', 'account']);
 const NONE_SAVED = Object.freeze({ id: '', permission: '', effort: '', account: '' });
@@ -209,9 +210,9 @@ function savedMoved(note, from, to, config = {}) {
   return note.id === String(from) ? { ...note, id: String(to), account: (savedPicksOf(config) || NONE_SAVED).account } : { ...NONE_SAVED, ...timesOf(note), id: String(to) };
 }
 
-/** WHAT MODEL A RUN IS ON, by its session or its record: the one picked in it last, else the one it was started with → {model: '' = it was started with none and none was picked in it, modelLeft: the word of a removed provider that its start left behind
- *  (row B-a2bc: src/server/fork-start.js modelGone)}, each only where it is said */
-const ranOnModel = (x) => { const at = (k) => (x[`_${k}`] !== undefined ? x[`_${k}`] : x[k]), left = at('modelLeft'); return { ...(at('spawnModel') === undefined ? {} : { model: at('pickedModel') || at('spawnModel') || '' }), ...(typeof left === 'string' && left ? { modelLeft: left } : {}) }; };
+/** WHAT MODEL A RUN IS ON, by its session or its record: the one picked in it last, else the one it was started with → {model: '' = it was started with none and none was picked in it, pickedIn: the one picked in it, modelLeft: whose word the model was that its start asked for or left behind
+ *  (src/stated-picks.js `noteOf`; rows B-a2bc, B-206b: src/server/fork-start.js staysBehind), servedBy: the third-party provider that a pool's run was held on}, each only where it is said */
+const ranOnModel = (x) => { const at = (k) => (x[`_${k}`] !== undefined ? x[`_${k}`] : x[k]), left = at('modelLeft'), held = at('heldPoolMember'); return { ...(at('spawnModel') === undefined ? {} : { model: at('pickedModel') || at('spawnModel') || '' }), ...(at('pickedModel') ? { pickedIn: at('pickedModel') } : {}), ...(typeof left === 'string' && left ? { modelLeft: left } : {}), ...(isThirdPartyAccount(held) ? { servedBy: held } : {}) }; };
 
 /** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read; a run whose values nobody has read, `_valuesNotKnown`: B-fb3d, B-a69b,
  *  of which neither who pays it, nor the mode it has named, nor that its start left arguments out is known: else the note says those alone). */
@@ -257,7 +258,7 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
   if (meta.valuesNotKnown) { const run = runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _accountId: meta.accountId, _valuesNotKnown: meta.valuesNotKnown, _argsLeftOut: meta.argsLeftOut }); return run ? { run } : no('it had gone back into a program that ran already, and nobody read what that one ran with'); }   // B-fb3d
   if (!('permissionMode' in meta)) return no('its record does not say what it ran with');   // (an older one, or of a run whose own record could not be read)
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
-    _accountId: meta.accountId, _billingHow: meta.billingHow, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _argsLeftOut: meta.argsLeftOut, _openedMode: meta.openedMode, _spawnModel: meta.spawnModel, _pickedModel: meta.pickedModel, _modelLeft: meta.modelLeft,
+    _accountId: meta.accountId, _billingHow: meta.billingHow, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _argsLeftOut: meta.argsLeftOut, _openedMode: meta.openedMode, _spawnModel: meta.spawnModel, _pickedModel: meta.pickedModel, _modelLeft: meta.modelLeft, _heldPoolMember: meta.heldPoolMember,
     mode: meta.mode, host: meta.host, createdAt: meta.createdAt, _birthBind: meta.startOwes, _begunNot: meta.begunNot, _begunId: meta.begunId, _openedThere: meta.openedThere, _letGoAt: meta.letGoAt, _initialGroupId: meta.taskId, _initialGroupIds: meta.taskIds }) };
 }
 /** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record; of a run that went back

@@ -532,6 +532,7 @@ const SIG_ROWS = {
   'app.showBillingSwitcher': "a person's press — «Switch billing…» under a held conversation's note (r11432: slice 1a's, met by the move; no value drawn)",
   'app.showBrowserProfilePicker': "a person's press (no value drawn)",
   'app.wm': 'the window manager: the draw sets its title through it (no value read)',
+  'helper:modelStaysNote': "row B-206b: the sentence at the account's select draws itself as the hub answers, for what is chosen there; the model it asks about is the conversation's saved one (its config, covered)",
   'helper:mountMayUse': '«What it may use» repaints its own section on its own subscription',
   'helper:settingsDoor': 'a door to a setting: its words are fixed (no value read)',
   'helper:startBarOf': "the «At its start» section reads the chat view's status bar: its own event (vs-start-facts) draws the window",
@@ -606,6 +607,7 @@ const sigCensus = (src) => {
 const ROW_HELPERS = {   // a callee handed the row whole → [its file, the start of its body, the line that ends it]: its reads of `s`
   startBarOf: ['src/lib/session-props.js', 'function startBarOf(', '\n}\n'],
   browserSessionsCount: ['src/lib/session-props.js', 'function browserSessionsAsk(', '\n}\n'],   // it hands the row to browserSessionsAsk: these are its reads
+  modelStaysNote: ['src/lib/resume-account-bar.js', 'export function modelStaysNote(', '\n}\n'],   // row B-206b
   filesSwitchModel: ['src/lib/file-checkpoints-words.js', 'export function switchModel(', '\n}\n'],
   'app.browserPinSummaryHtml': ['src/lib/browser-profile-picker.js', 'App.prototype.browserPinSummaryHtml = function (s) {', '\n  };\n'],
 };

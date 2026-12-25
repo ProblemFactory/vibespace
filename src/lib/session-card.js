@@ -19,7 +19,7 @@ import { stashHintChip } from './stash-strip.js'; // 2026-09-27: "N waiting" —
 import { stoppedWhyOf, keptAccountOf } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a stopped row says WHY (its process ended while the server was down)
 import { createBackendIcon, createAgentKindIcon, createModeBackendIcon, getBackendMeta, getAgentKindMeta, getAgentRoleLabel, getAgentRoleShortLabel, getSessionKey, backendFeatureCaps, forkCannotBeMade, settingsPrefixFor, billingRow, effortDoorViewFor, effortPopoverRow, effortLabel, uiRow, accountBound } from './agent-meta.js';
 import { wayBackOf, windowOf, windowRowOf, enterRow } from './resume-pacer.js';   // B-fb3d (r16717): the way back into a terminal's program that a paired machine still holds
-import { heldAccountNote } from './resume-account-bar.js'; // r11177 K1: THE note of a conversation that lives under one account
+import { heldAccountNote, modelStaysNote } from './resume-account-bar.js'; // r11177 K1: THE note of a conversation that lives under one account · row B-206b: …of a model that does not go along
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
 const stopClock = (ms, now) => whenAt(ms, { now });   // the stop mark's time through the ONE formatter (page-time)
 import { wakeGrantDoor, waitingWords } from './wake-grant-rows.js'; // the manager design's piece 7: the person's grant rows in the Terminate confirm; an ended row's «n notices are waiting»
@@ -975,8 +975,10 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     // Empty string = no override (use global default).
     const savedCfg = state.getSessionConfig?.(s) || {};
     const overrides = { model: savedCfg.model || '', effort: savedCfg.effort || '', permission: savedCfg.permission || '', permissionByHand: savedCfg.permissionByHand || '', account: savedCfg.account || '' };
+    let stays = null;   // row B-206b: what is said at the account's row of the model that does not go along; a press there says it, then saves
     const persistOverrides = (key = '') => {
       if (key === 'permission') overrides.permissionByHand = overrides.permission;   // row B-4492: this row is a person's hand (src/stated-picks.js ⑪); another row's change leaves the mark as it was
+      if (key === 'account' || key === 'model') stays?.say();
       // the popover edits FOUR keys of the conversation's config — everything else it holds (the
       // pool pin, the model lock, the response style…) rides along untouched (verify r1: a fresh
       // four-key object erased the rest at every pick here)
@@ -1033,7 +1035,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       const makeRow = (label, options, key, isModel) => {
         const curVal = overrides[key];
         const defaultVal = defaults[key];
-        const isDefault = !curVal || (curVal === defaultVal && !(key === 'permission' && overrides.permissionByHand === curVal));   // (row B-4492: a mode picked by hand is a pick where it equals the default too, and is drawn as one)
+        const isDefault = !curVal || (curVal === defaultVal && key !== 'model' && !(key === 'permission' && overrides.permissionByHand === curVal));   // (rows B-206b, B-4492: a model saved with it, and a mode picked by hand, is a pick where it equals the default too, and is drawn as one: drawn as the default, a press on any other row wiped it)
         const row = document.createElement('div'); row.className = 'session-config-row';
         const cb = document.createElement('input'); cb.type = 'checkbox';
         cb.className = 'session-config-cb'; cb.checked = !isDefault;
@@ -1175,7 +1177,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
           note.classList.add('session-config-note');
           note.dataset.heldWhy = heldBy;
           pop.appendChild(note);
-        } else pop.appendChild(makeRow(tr('Account'), acctOpts, 'account'));
+        } else { const row = makeRow(tr('Account'), acctOpts, 'account'); if (!s.host) { stays = modelStaysNote(app, s, () => overrides, row.querySelector('select')); stays.el.classList.add('session-config-note'); row.appendChild(stays.el); } pop.appendChild(row); }
         if (savedPv) { const note = document.createElement('div'); note.className = 'session-config-note chat-status-dim'; note.textContent = savedPv.type === 'provider' ? tr('A third-party model runs on this machine only for now — start the conversation here') : savedPv.hereOnly ? tr('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: savedPv.name }) : tr('Pooled accounts run on this machine only'); pop.appendChild(note); }
         // nothing picked for it, and «Default» names such an account: said under the row (the unticked row shows no name of its own)
         const defHere = overrides.account ? null : acctList.find((a) => a.hereOnly && awayOnly(a) && a.id === app._accounts?.[billingRow(backend).defaultIdField]);

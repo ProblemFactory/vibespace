@@ -359,6 +359,12 @@ function resolveModel(p, model) {
   return open && k && k.idPattern.test(want.replace(/\[1m\]$/i, '')) ? want : null;
 }
 const servesModel = (p, model) => resolveModel(p, model) !== null;
+/** A MODEL GOES WITH ITS PROVIDER, THE ONE RULE (row B-206b; 主开发 r17638), asked in one place of the hub (src/server/fork-start.js staysBehind). A model somebody picked goes along to the account that will pay, unless it is a word of
+ *  the provider it was picked on (`its`: 'there' = that one stands, 'gone' = it was removed, '' = it is none's, or nobody knows) and the one that will pay has no such word (`has`: true | false | null = not known). NOT KNOWN IS NOT «HAS
+ *  NONE»: it goes along, and what the vendor says of it is told as ever. But a removed provider's word nobody serves any more: that one goes along only where the payer is known to have it (r17225) */
+const goesAlong = (its, has) => !its || has === true || (has !== false && its !== 'gone');
+/** …is it in the list an account's own program wrote for it → true | false · null = no list was read */
+const listHas = (rows, model) => { const ids = (Array.isArray(rows) ? rows : []).map((r) => (r && r.id) || '').filter(Boolean); return ids.length ? ids.some((id) => sameModel(id, model)) : null; };
 const modelsOf = (p) => (p && Array.isArray(p.models) ? p.models : []);
 
 // ── THE WORDS a surface says of a record's source and of a refused row ──
@@ -640,7 +646,7 @@ module.exports = {
   KINDS, KIND_IDS, AUTHS, MODELS_SOURCES, LISTED_BY, CAPS, CAP_WORDS, PROVIDER_FIELDS, MODEL_FIELDS, PRESETS, ACCOUNT_PRESETS,
   ID_PATTERNS, ID_MAX, LABEL_MAX, CONTEXT_MAX, MODELS_MAX, MODEL_ERRORS,
   kindOf, presetOf, accountProviderId, listerOf, parseContext, formatContext, validateModelRow, normalizeModelRow, validateModels,
-  normalizeProvider, validateProvider, listedRows, withListed, sameModel, namedModel, MODEL_NAME_MAX, resolveModel, servesModel, modelsOf, sourceOf,
+  normalizeProvider, validateProvider, listedRows, withListed, sameModel, namedModel, MODEL_NAME_MAX, resolveModel, servesModel, goesAlong, listHas, modelsOf, sourceOf,
   MENU_EMPTY, menuOf, resolvePick, REFRESH, LISTABLE_KINDS, REFRESH_WORDS, modelsEndpointOf, refreshable, refreshVerdict, authHeaders, parseListed,
   SHIPPED, SHIPPED_AT, shippedOf, REGIONS, REGION_WORDS, FIT_HARNESSES, fits, fitsHarness, FIT_WORDS, WIRES,
   keyEntryOf, keyRefOf, providerOfKeyRef, validateKey, tailOf, draftOf, KEY_ERRORS, rosterRowsOf, ownNetworkUrl, SPAWN_HARNESSES, conversationsOn,

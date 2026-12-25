@@ -28,7 +28,7 @@ const SH = require('../store-hold.js'); // B-225b (lane lg-store-writes): a stor
 const MACHINE_CALL = new (require('async_hooks').AsyncLocalStorage)();
 const { wentOnIn } = require('../window-conversation.js'), { liveForkPending } = require('../claude-lock-capture.js'); // row B-560b: does a window's program run another conversation than it holds
 const UO = require('../user-state-ops.js'); // PURE (lane sidebar-echo-order, inc-mwbn2xp8-ks0b): user state by item, in the server's order (stateRev within a life, stateEpoch)
-const { handsKept } = require('../stated-picks.js');   // PURE (row B-4492): the mark of a permission mode picked by hand, at the three doors below
+const { handsKept, placesKept } = require('../stated-picks.js');   // PURE (row B-4492): the mark of a permission mode picked by hand, at the three doors below · (row B-206b) of a model picked on a provider's account, at the one write
 const personAsks = (req) => { try { return require('../server/rewind-requests.js').personOfUpgrade(req) === true; } catch { return false; } };   // …which a person's own page alone may write: the proof its socket has at the handshake
 const { normalizeCustomThemes } = require('../custom-theme-normalize.js'); // PURE (lane cache-warmth-ramp r3): a value a theme derivation superseded is dropped at the store's ONE writer
 const { personOnlyDoor } = require('./account-tails.js');   // B-ee0a: the no-vault export of credentials asks the person verdict first
@@ -1964,6 +1964,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   function writeUserState(data, { facts = null, decided = null, writer = null, writers = undefined, omits = false, whole = false, maxMoves = Infinity, along = true, followed = null } = {}) {
     const prev = _userStateCache || readUserState();
     if (along && !whole && !facts) data = alongside(prev, data, null, writer && Number.isFinite(writer.t) ? writer.t : null, writers);   // (row B-560b: a page's request brings it with it, the hub's own save of a pick too; an import is nobody's pick in a window)
+    data = placesKept(prev, data, (backend, account, model) => { try { return (getAccounts?.()?.providerModelFor?.(account, backend, model) || {}).ok === true; } catch { return false; } });   // (row B-206b: src/stated-picks.js ⑬)
     // lane sidebar-echo-order («once» is on disk before it is said): the next state and its FACTS are ONE write; a write REFUSED (held,
     // a file that appeared, a full disk at the exclusive create) changes nothing here, and its caller says so. B-0248 (c): the change
     // is the PENDING state once handed to the writer — the next write builds on it (one queue a store) — and the door answers after

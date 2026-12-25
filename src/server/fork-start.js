@@ -19,9 +19,10 @@ const KEEPS = require('../fork-keeps.js');
 const { capsOf } = require('../backend-caps.js');
 const { givesWay } = require('../mode-args.js');
 const { fenceAt } = require('./hand-mode.js');
-const { byHandOf, startsBy, pickedAccountOf, ranAccountOf } = require('../stated-picks.js');
+const { byHandOf, startsBy, pickedAccountOf, ranAccountOf, thereModelOf, wordNote, noteOf } = require('../stated-picks.js');
 const { splitExtraArgs } = require('../spawn/line.js');
 const { isThirdPartyAccount, servedByThirdParty } = require('../provider-ids.js');
+const { sameModel, goesAlong, listHas } = require('../model-providers.js');
 const { modeNotRead } = require('../resume-continuity.js');
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const UNREAD = i18nKey('The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.');
@@ -70,17 +71,43 @@ function removedNow(id, backend, accounts) {
   if (!id || id === 'subscription' || !accounts || (typeof accounts.held === 'function' && accounts.held())) return false;
   try { return isThirdPartyAccount(id) ? (accounts.providerModelFor(id, backend, '') || {}).code === 'provider-unknown' : !/^pv-/.test(id) && !accounts.get(id); } catch { return false; }
 }
-/** THE MODEL OF A PROVIDER'S ACCOUNT THAT WAS REMOVED STAYS BEHIND (row B-a2bc): would this start of conversation `id` ask a login for the word its last run was on there, or for the one a start before this one left behind (`modelLeft`, kept with its
- *  run; a fork of it goes by the same)? `gone` = the account that gave way at this start; `named` = its sender names another one: the last run's is what its own record says, else looked up (lastOf); `run` = the run a restart names; `read` = the word was read back from the conversation, so it is
- *  its last run's own. A MODEL PICKED SINCE is asked for: another word than that run's in every spelling, or that very word, picked in the run that had left it behind; where no record says what that run was on (one from before), the word is taken for its own. Nothing saved is touched */
-async function modelGone({ backend, id, model, read = false, gone = '', named = false, fork = false, run = null }, { activeSessions = null, harness = null, accounts = null } = {}) {
-  const RC = require('../resume-continuity.js'), { sameModel } = require('../model-providers.js'), mine = run && Array.isArray(run.ids) && run.ids.includes(id) ? run : null, live = mine ? null : runningOf(activeSessions, backend, id).live; let was = mine || (live && RC.ranOnModel(live)), on = '';
-  if (!was) try { const k = await require('./boot-restore.js').keptRecordOf(`${backend}:${id}`); if (k && k.meta) { was = RC.ranOnModel(k.meta); on = word(k.meta.accountId); } } catch { was = null; }   // (one that cannot be read says nothing)
-  const its = !!was && sameModel(was.model || '', model);
-  if (was && was.modelLeft && !its && sameModel(was.modelLeft, model)) return true;
-  if (fork || !(its || read || !was || typeof was.model !== 'string')) return false;   // (picked since: nobody is asked whose account that run's was, a look at every kept record)
-  const at = gone || (mine ? word(mine.accountId) : named ? on || require('./conversation-ops.js').notedWith(`${backend}:${id}`) || await lastOf(backend, id, {}, { harness, accounts }) : '');
-  return isThirdPartyAccount(at) && removedNow(at, backend, accounts);
+/** HAS THE ACCOUNT THAT WILL PAY THIS MODEL → true | false | null: not known. A provider says it by its own rows; a program with words of its own (Claude Code: the adapter's `loginTakesModel`) by those; one that writes its list into the home it
+ *  runs under (Codex) by that home's list, where one was read: an account of no such home, or a home never read, is «not known» */
+async function payerHas(on, backend, model, { harness = null, adapter = null, accounts = null } = {}) {
+  try {
+    const pv = isThirdPartyAccount(on) ? accounts.providerModelFor(on, backend, model) || {} : null; if (pv) return pv.ok === true ? true : pv.code === 'model-not-served' ? false : null;
+    if (adapter && typeof adapter.loginTakesModel === 'function') return adapter.loginTakesModel(model, require('../model-family.js').loginWord) === true;
+    const H = harness && harness.modelHomes, home = H && typeof accounts.cliHomes === 'function' ? accounts.cliHomes(backend, on || 'machine') : null; if (!home) return null;
+    await bounded(H.ready(home.key), OWN_MS); return listHas(H.listFor(home.key), model);
+  } catch { return null; }
+}
+/** A MODEL STAYS BEHIND WITH THE PROVIDER IT WAS PICKED ON (rows B-a2bc, B-206b; 主开发 r17638: the rule is src/model-providers.js goesAlong, asked here and by nobody else anew): would this start of conversation `id` ask the account that pays, `on`, for a word of
+ *  another one, a third party's, that this one does not have? → {as: '' = it goes along, else it stays behind: 'there' = with a provider that stands, 'gone' = with one that was removed · note: whose word it is, for the run's own record (`_modelLeft`: src/stated-picks.js `wordNote`; the next start may know what this one could not), '' = nothing to note}.
+ *  `gone` = the account that gave way at this start; `named` = its sender names another one: the last run's is what its own record says, else looked up (lastOf); `run` = the run a restart names; `kept` = an object of the caller's: whose word it is, is asked once for all the questions that share it. Nothing saved is touched */
+async function staysBehind({ backend, id, model, on = '', read = false, gone = '', named = false, fork = false, run = null, kept = null }, { activeSessions = null, harness = null, adapter = null, accounts = null } = {}) {
+  if (!accounts || typeof accounts.providerModelFor !== 'function') return { as: '', note: '' };
+  const has = await payerHas(on, backend, model, { harness, adapter, accounts }); if (has === true) return { as: '', note: '' };
+  const asks = () => whoseWord({ backend, id, model, on, read, gone, named, fork, run }, { activeSessions, harness, accounts }), w = await (kept ? (kept.whose ||= asks()) : asks());
+  const its = w.lost ? 'gone' : !isThirdPartyAccount(w.of) || w.of === on ? '' : removedNow(w.of, backend, accounts) ? 'gone' : 'there';
+  return { as: goesAlong(its, has) ? '' : its, note: its || (w.said && w.of) ? wordNote(w.of, model) : '' };
+}
+/** …WHOSE WORD IT IS → {of: an account's id, '' = nobody's, or nobody knows; said: a note or a mark says a word about it; lost: that note names no account (written by 2.369.459: its account was removed)}. The surest first: PICKED IN THE LAST RUN, it is that run's account's, a
+ *  login's too, whatever was said of it before · the note of that run (`modelLeft`: what its start left behind, or asked for without knowing) · the hub's own mark beside the saved one (src/stated-picks.js ⑬) · the word that run was started on, or that was read back from the conversation (`read`): whose account that run was on ·
+ *  PICKED SINCE (another word than that run's in every spelling): a provider it was saved with, or that run was on, that has this very word; one that nobody can lay to a provider is asked for · where no record says what that run was on (one from before), it is taken for its own if that provider was removed, or has it */
+async function whoseWord({ backend, id, model, on, read, gone, named, fork, run }, { activeSessions, harness, accounts }) {
+  const RC = require('../resume-continuity.js'), OPS = require('./conversation-ops.js'), mine = run && Array.isArray(run.ids) && run.ids.includes(id) ? run : null, live = mine ? null : runningOf(activeSessions, backend, id).live; let was = mine || (live && RC.ranOnModel(live)), at = '';
+  if (mine) at = word(mine.accountId) || 'subscription'; else if (live) at = word(live._accountId) || (live._valuesNotKnown ? '' : 'subscription');
+  if (!was) try { const k = await require('./boot-restore.js').keptRecordOf(`${backend}:${id}`); if (k && k.meta) { was = RC.ranOnModel(k.meta); at = word(k.meta.accountId); } } catch { was = null; }   // (one that cannot be read says nothing)
+  was ||= {}; if (was.servedBy) at = was.servedBy;   // (a pool's run held on its fallback provider)
+  let c = null; try { c = OPS.savedWith(`${backend}:${id}`); } catch { c = null; }   // (a list that cannot be read says nothing either)
+  const is = (n) => !!n && sameModel(n.model, model), left = noteOf(was.modelLeft), mark = thereModelOf(c), says = is(left) && left.by ? left : is(mark) ? mark : is(left) ? left : null, own = sameModel(was.pickedIn || '', model);
+  if (own) return { of: gone || at || 'subscription', said: !!says };   // (a record that names no account: its machine's own login)
+  if (says) return { of: says.by, said: true, lost: !says.by };
+  if (fork) return { of: '' };
+  const its = sameModel(was.model || '', model), since = !its && !read && typeof was.model === 'string';
+  at = gone || (named || mine ? at || OPS.notedWith(`${backend}:${id}`) || (since ? '' : await lastOf(backend, id, {}, { harness, accounts })) : was.servedBy || on);   // (picked since: a look at every kept record is not worth it)
+  if (((its || read) && at) || (!since && isThirdPartyAccount(at) && removedNow(at, backend, accounts))) return { of: at };
+  return { of: [pickedAccountOf(c), at].find((a) => isThirdPartyAccount(a) && (accounts.providerModelFor(a, backend, model) || {}).ok === true) || '' };
 }
 /** an account as a page names it → {name: an account's or a third-party provider's, '' = not known here, pool} */
 const whoIs = (id, accounts) => { let r = null; try { r = !id ? null : isThirdPartyAccount(id) ? accounts.providerRecordOf(id) : accounts.get(id); } catch { r = null; } return { name: word(r && (r.name || r.label)), pool: !!r && r.type === 'pooled' }; };
@@ -92,11 +119,11 @@ const whoIs = (id, accounts) => { let r = null; try { r = !id ? null : isThirdPa
  * accounts are not VibeSpace's to choose, or the saved settings cannot be read (branchOf refuses that one).
  * The order: what a person picked for the source · the run it is in now, whose record naming none says the machine's own login, but where its window went back into it and nobody has read it (`_valuesNotKnown`) · ended: the
  * account VibeSpace noted there as its terminal left it (src/stated-picks.js ⑫) · on this machine: the account its next Resume finds (lastOf). AN ACCOUNT NOBODY PICKED THAT WAS REMOVED SINCE (r17147, r17192; `removedNow`), a third-party provider too, is nobody's: a branch takes
- * what a new conversation takes today, and so does the source's own Resume (row B-a2bc), whose bar asks this very answer first (`resumePays`)
+ * what a new conversation takes today, and so does the source's own Resume (row B-a2bc), whose bar asks this very answer first (`resumePays`). `picked` = an account that is about to be saved with it, '' = none (`modelGoes`)
  */
-async function payerOf({ backend = 'claude', resumeId, hostId = null } = {}, { activeSessions, harness = null, accounts = null } = {}) {
+async function payerOf({ backend = 'claude', resumeId, hostId = null } = {}, { activeSessions, harness = null, accounts = null, picked = null } = {}) {
   if (!accounts || !harness || !harness.creds) return null;
-  const OPS = require('./conversation-ops.js'), cid = String(resumeId || ''); let saved = '', noted = ''; try { const c = OPS.savedWith(`${backend}:${cid}`); saved = pickedAccountOf(c); noted = ranAccountOf(c); } catch { return null; }
+  const OPS = require('./conversation-ops.js'), cid = String(resumeId || ''); let saved = '', noted = ''; try { const c = picked === null ? OPS.savedWith(`${backend}:${cid}`) : { account: picked }; saved = pickedAccountOf(c); noted = ranAccountOf(c); } catch { return null; }
   const is = runningOf(activeSessions, backend, cid), { live } = is; if (!saved && !live && is.unread) return { id: '', saved: false, gone: false, on: null, name: '', pool: false, unread: true, ...(is.lost ? { lost: is.lost } : {}) };
   const due = saved || live ? null : await OPS.takesOf(activeSessions, backend, cid); if (due && due.paid) try { if (pickedAccountOf(due.stood ? due.stood.saved : OPS.savedWith(`${backend}:${due.from}`)) === due.paid) saved = due.paid; } catch { return null; }   // (nobody had spoken to it: what was picked for the one before it is its own, row B-0848)
   let id = saved || (live ? word(live._accountId) || (live._valuesNotKnown === true ? '' : 'subscription') : noted || await lastOf(backend, cid, is, { hostId, harness, accounts, due }));
@@ -192,4 +219,24 @@ async function resumePays(ws, data, { activeSessions, accounts = null } = {}) {
   try { ws.send(JSON.stringify({ type: 'resume-pays', reqId: data.reqId, account })); } catch { /* the page that asked is gone */ }
 }
 
-module.exports = { branchOf, paysOf, payerOf, paidBy, whoIs, removedNow, modelGone, paysAnother, answer, resumePays, UNREAD, PAYER_UNREAD, PAYER_LOST, NO_MODE_THERE, NOT_JUDGED };
+/** WHAT BECOMES OF THE CONVERSATION'S MODEL ON EACH ACCOUNT IT MAY BE SAVED WITH, OR IS (row B-206b, 主开发 r17638; the socket's `model-goes`: src/ws-handler.js): asked by Session Properties and by the settings of its card as they are drawn and as a person comes to
+ *  the choice, so that the press can say it before it saves → the frame of the same name, by its `reqId`: `models` = by each of `accounts` (at most ASKED_MAX, '' = the default) {left: the one the next start does not ask for, back: it is used again once the conversation is moved back, gone: the account that had it was removed (whether this one has it may not be known then), read: nobody picked it, it is the one the
+ *  conversation last ran on, name: that account's, '' = its machine's own login}, or null: it goes along, or nothing is known, or that account is none that is known here (removed: that start is refused by its name); `models` null: nobody can say now. `model` = the word of that page, not saved yet. By the start's own question (staysBehind); on a
+ *  provider that has not the model picked, by that start's own rule (src/ws-create.js pvModelHere) */
+const ASKED_MAX = 200;
+async function modelGoes(ws, data, { activeSessions, adapterRegistry, accounts = null } = {}) {
+  const backend = data.backend || 'claude', id = String(data.resumeId || ''), list = [...new Set((Array.isArray(data.accounts) ? data.accounts : []).filter((a) => typeof a === 'string'))].slice(0, ASKED_MAX); let models = null;
+  try {
+    const harness = require('../harnesses').harnessOf(backend), adapter = (adapterRegistry && adapterRegistry.get(backend)) || null, c = require('./conversation-ops.js').savedWith(`${backend}:${id}`) || {}, by = { activeSessions, harness, adapter, accounts }, kept = {};
+    const picked = word(data.model === undefined ? c.model : data.model), reads = harness.store && harness.store.lastTurnModel, left = c.modelLock ? '' : picked || (typeof reads === 'function' ? word(await bounded(Promise.resolve(reads(id)), OWN_MS)) : '');
+    const on = async (a) => {
+      const pays = left ? await payerOf({ backend, resumeId: id }, { ...by, picked: a }) : null; if (!pays || pays.on === null || (pays.on && !pays.name)) return null;
+      const w = await staysBehind({ backend, id, model: left, on: pays.on, read: !picked, named: true, kept }, by), stays = picked && isThirdPartyAccount(pays.on) ? await payerHas(pays.on, backend, left, by) === false : !!w.as;
+      return stays ? { left, back: !!picked && w.as === 'there', gone: w.as === 'gone', read: !picked, name: pays.on ? pays.name : '' } : null;
+    };
+    models = Object.fromEntries(await Promise.all(list.map(async (a) => [a, await on(a)])));
+  } catch { models = null; }
+  try { ws.send(JSON.stringify({ type: 'model-goes', reqId: data.reqId, models })); } catch { /* the page that asked is gone */ }
+}
+
+module.exports = { branchOf, paysOf, payerOf, paidBy, whoIs, removedNow, payerHas, staysBehind, paysAnother, answer, resumePays, modelGoes, UNREAD, PAYER_UNREAD, PAYER_LOST, NO_MODE_THERE, NOT_JUDGED };

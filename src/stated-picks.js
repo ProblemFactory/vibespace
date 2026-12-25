@@ -41,6 +41,10 @@
  *    does; an account a person picked is refused by its name (`pickedAccountOf`, `ranAccountOf`: every reader of who pays asks one of the two). It goes along where the account goes, any other account saved ends it, and no page writes one (`handsKept`).
  *    Its newer word goes over its older one, never over a pick. The account a person names for a start, in the Resume bar or the billing switcher, is saved by the hub, as their pick, once that start runs on it (conversation-ops keepAccount): their page may never hear that it stands.
  *
+ *  ⑬ A MODEL PICKED ON A PROVIDER'S ACCOUNT SAYS SO ONCE THE CONVERSATION IS MOVED TO ANOTHER ACCOUNT (row B-206b, 主开发 r17638). The pick stands, so that moving back brings it back; beside `model` stands `modelThere`, THAT VERY MODEL AND THE
+ *    PROVIDER IT IS OF (`wordNote`: «the account's id|the model»), for a provider can be removed later: true only while it names the model beside it, as the marks of ⑪ and ⑫. The hub writes it, at its one write of the list (`placesKept`), where the account changes under a model that the provider it had till then serves: at that moment both are known, and
+ *    no run of the conversation need ever have used it. Who reads it: src/server/fork-start.js staysBehind. Another model saved ends it.
+ *
  * session._picks (record: `picks`): {model?, effort?, permission?, permissionByHand?, tools?, account?, name?} = owed · …with {over: [knobs], leaving?, start?: [what of the start is still owed beside it]} = a later hand change
  * the store has not taken yet; an empty list: a start that brings an older one back, which owes nothing of its own · {saved: true} = landed, or a
  * run that owes none (a resume, a restart, a record from before this rule).
@@ -56,6 +60,11 @@ const byHandOf = (config) => handMark(config && config.permission, config && con
 const ranMark = (account, ran) => (word(account) && word(ran) === word(account) ? { accountRan: word(account) } : {});
 const ranAccountOf = (config) => ranMark(config && config.account, config && config.accountRan).accountRan || '';
 const pickedAccountOf = (config) => (ranAccountOf(config) ? '' : word(config && config.account));
+/** ⑬ WHOSE A MODEL'S WORD IS, in one string (the mark's, and the note a run's record keeps: src/server/fork-start.js staysBehind): «the account's id|the model» · read → {by, model}, `by` '' = it names none (a record of 2.369.459: that one's account was removed) · the
+ *  saved model that was picked on a provider's account the conversation has been moved away from → the same, or null */
+const wordNote = (by, model) => (word(by) ? `${word(by)}|${word(model)}` : word(model));
+const noteOf = (v) => { const s = word(v), i = s.indexOf('|'); return { by: i > 0 ? s.slice(0, i) : '', model: s.slice(i + 1) }; };
+const thereModelOf = (config) => { const n = noteOf(config && config.modelThere); return n.by && n.model && n.model === word(config.model) ? n : null; };
 /** the knobs a later hand change names (its mark is none: it goes with its mode) */
 const knobsIn = (config) => Object.keys(config).filter((k) => k !== 'permissionByHand');
 
@@ -219,6 +228,22 @@ function handsKept(cur, next, person) {
   return out ? { ...next, sessionConfigs: out } : next;
 }
 
+/** ⑬ AT THE ONE WRITE OF THE LIST, whoever writes (src/routes/persistence.js writeUserState): what of `next` was picked on a provider's account that the conversation leaves by this write. `serves(backend, account, model)` = that account is a
+ *  third-party provider's and has this model. A mark that stands stays with its model (a page from before it sends the settings back without; one that a page sends back is taken as it is), and leaves with it; moved off another provider that has the model, it is that one's. → `next`, or a copy with those settings put right */
+function placesKept(cur, next, serves) {
+  const was = (cur && cur.sessionConfigs) || {}, now = (next && next.sessionConfigs) || {}; let out = null;
+  if (was === now || typeof now !== 'object') return next;
+  for (const k of Object.keys(now)) {
+    const c = now[k], had = was[k]; if (!c || typeof c !== 'object' || c === had) continue;
+    const model = word(c.model), at = word(had && had.account), moved = !!model && word(had && had.model) === model && !!at && at !== word(c.account), mark = [c, had].find((x) => x && thereModelOf({ model, modelThere: x.modelThere }));
+    const there = !model ? '' : moved && serves(String(k).slice(0, Math.max(0, String(k).indexOf(':'))) || 'claude', at, model) === true ? wordNote(at, model) : mark ? mark.modelThere : '';
+    if ((c.modelThere || '') === there) continue;
+    const { modelThere: _gone, ...rest } = c;
+    (out ||= { ...now })[k] = { ...rest, ...(there ? { modelThere: there } : {}) };
+  }
+  return out ? { ...next, sessionConfigs: out } : next;
+}
+
 // ═══ WHAT A PERSON SAVED WITH A CONVERSATION GOES ON WITH IT (row B-ea64, lane lg-providers) ═══
 // A conversation can go on under another id: a resume whose conversation another program holds is a copy (src/copied-from.js), and a terminal's own
 // program begins the next one (src/window-standing.js). What was saved by hand stood under the old id alone, and a resume of the new one ran on the defaults
@@ -229,9 +254,11 @@ function handsKept(cur, next, person) {
 const SAVED_GOES = Object.freeze({ sessionConfigs: 'copied', customNames: 'copied', sessionModes: 'copied', starredSessions: 'moved', sessionGroups: 'moved', archivedSessions: 'stays', archivedFolders: 'stays', groupFolders: 'stays' });
 /** …and inside the settings: a power is one conversation's, as a grant is (the rest is how it runs: copied) */
 const SAVED_POWERS = Object.freeze(['groupManager']);
-/** …A SETTING THAT MEANS SOMETHING ONLY BESIDE ANOTHER ONE'S VALUE goes with that one, or not at all (主开发 r17336): `permissionByHand` (⑪) names the mode that was picked, and says of no other one that it was, and `accountRan` (⑫) the account nobody picked. So it goes
+/** …A SETTING THAT MEANS SOMETHING ONLY BESIDE ANOTHER ONE'S VALUE goes with that one, or not at all (主开发 r17336): `permissionByHand` (⑪) names the mode that was picked, and says of no other one that it was, and `accountRan` (⑫) the account nobody picked, `modelThere` (⑬) the model picked on another account. So it goes
  *  where the mode it names goes, in the place of whatever mark stood there alone; where the new one has a mode of its own the old one's mark stays, and so does one that no longer names the mode beside it */
-const SAVED_BESIDE = Object.freeze({ permissionByHand: 'permission', accountRan: 'account' });
+const SAVED_BESIDE = Object.freeze({ permissionByHand: 'permission', accountRan: 'account', modelThere: 'model' });
+/** …what such a mark names: the value beside it, itself (⑪, ⑫) or within the note (⑬) */
+const markNames = (mark, v) => (mark === 'modelThere' ? noteOf(v).model : word(v));
 /** …and so at the START of a conversation that is to begin by another one's settings, before it has them itself (rows B-ea64, B-0848: a terminal's next one that nobody had spoken to): `own` = what is saved with it by now, `before` = the
  *  other one's, for what is empty there. Who pays is no part of it: that start goes on the account its last run was on (src/resume-continuity.js takenStart) → the settings it starts by */
 function startsBy(own, before) { const { account: _pays, ...rest } = before || {}; return overOf(own, rest); }
@@ -285,7 +312,7 @@ function savedInto(state, from, to, { settingsOnly = false, pays = null, without
         if (Object.hasOwn(have, k) || Object.hasOwn(SAVED_BESIDE, k) || chosen(key, k)) continue;
         next[k] = config[k] = was[k]; went++;
       }
-      for (const [mark, of] of Object.entries(SAVED_BESIDE)) { if (!Object.hasOwn(config, of)) continue; delete next[mark]; if (word(was[mark]) && word(was[mark]) === word(was[of])) next[mark] = config[mark] = was[mark]; }   // (no setting of its own: it is not counted)
+      for (const [mark, of] of Object.entries(SAVED_BESIDE)) { if (!Object.hasOwn(config, of)) continue; delete next[mark]; if (word(was[mark]) && markNames(mark, was[mark]) === word(was[of])) next[mark] = config[mark] = was[mark]; }   // (no setting of its own: it is not counted)
       if (began) { if (went) now = { ...all, [to]: next }; }
       else if (went || Object.keys(left).length < Object.keys(was).length) { now = { ...all, [to]: next }; if (Object.keys(left).length) now[oldIn(all)] = left; else delete now[oldIn(all)]; }
     } else for (const [name, list] of Object.entries(all)) { const off = !!emptied && !!emptied(key, null, name), l = inList(list, moves, off); if (l) { now = { ...(now || all), [name]: l }; went += off ? 0 : 1; } }   // groups of conversations
@@ -307,7 +334,7 @@ function savedInto(state, from, to, { settingsOnly = false, pays = null, without
  *  (The hub's own save of a pick goes by picksInto for both, not by this: what it may go over is said in it, `over` and `leaving`.) `went` = [the key it holds, the key it runs, the field, the fields whose act it comes by] */
 function savedAlong(was, is, pairs, { later = null, acted = null, picked = null, stands = null } = {}) {
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), of = (st, key) => obj(ofKey(obj(obj(st).sessionConfigs), key)), eq = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b), went = []; let all = null;
-  const lead = (k) => (Object.hasOwn(SAVED_BESIDE, k) ? SAVED_BESIDE[k] : k), says = (c, k) => (lead(k) !== k && word(c[k]) !== word(c[lead(k)]) ? undefined : c[k]);   // (a mark that names another mode says nothing)
+  const lead = (k) => (Object.hasOwn(SAVED_BESIDE, k) ? SAVED_BESIDE[k] : k), says = (c, k) => (lead(k) !== k && markNames(k, c[k]) !== word(c[lead(k)]) ? undefined : c[k]);   // (a mark that names another mode says nothing)
   for (const [held, runs] of pairs || []) {
     const a = of(was, held), b = of(is, held); if (a === b) continue;
     const had = of(was, runs), has = of(all ? { sessionConfigs: all } : is, runs), next = { ...has }; let moved = false;
@@ -316,7 +343,7 @@ function savedAlong(was, is, pairs, { later = null, acted = null, picked = null,
       const one = [k, ...Object.keys(SAVED_BESIDE).filter((m) => lead(m) === k)], changed = one.filter((f) => (f === k && !!acted && acted(held, f)) || !eq(says(a, f), says(b, f)));
       if (!changed.length || SAVED_POWERS.includes(k) || (k === 'account' && own) || (k === SAVED_PIN && word(next.account) !== word(b.account)) || (later ? later(held, runs, changed, one) : one.some((f) => !eq(had[f], has[f])) || (!!stands && stands(runs, one)))) continue;
       for (const f of one) {
-        const v = says(b, f) === undefined && f !== k && word(has[f]) && word(has[f]) === word(b[k]) ? has[f] : says(b, f); if (f !== k && v === undefined && has[f] === undefined) continue;
+        const v = says(b, f) === undefined && f !== k && word(has[f]) && markNames(f, has[f]) === word(b[k]) ? has[f] : says(b, f); if (f !== k && v === undefined && has[f] === undefined) continue;
         if (!eq(has[f], v)) { moved = true; if (v === undefined) delete next[f]; else next[f] = v; }
         went.push([held, runs, f, changed]);
       }
@@ -363,7 +390,7 @@ const NOT_SERVED = '{name}: {provider} does not serve {picked}, the model picked
 const LEFT_BY_FORK = '{name}: the account this fork starts on does not serve {picked}, the model picked for the conversation it comes from. It started on that account’s default model; the pick stays with that conversation.';
 const LEFT_UNKNOWN = '{name}: {picked}, the model picked for the conversation this fork comes from, is no name Claude Code is known to take, and it may be a provider’s own. The fork started on its account’s default model; the pick stays with that conversation.';
 /** …and of a Codex fork whose source ran on a provider, by an account that nobody had picked and that was removed (that provider, or a pool that held it): its model was picked, or is read back from the conversation */
-const LEFT_HERE = '{name}: an account used earlier in this conversation was removed, so it was started without asking for that account’s model, {picked}. To use another one, pick it for this conversation.';   // …and of a Resume (row B-a2bc)
+const LEFT_HERE = '{name}: {picked} is a model of another account than the one this conversation runs on now, so it was started on the default model. To use another one, pick it for this conversation.';   // …and of a Resume (rows B-a2bc, B-206b): that account was removed, or the conversation was moved to another one; true of both, and of the starts after that one
 const LEFT_GONE = '{name}: an account that the conversation it was forked from ran on was removed, so the fork was started without asking for that conversation’s model, {picked}.';
 
-module.exports = { ofKey, handMark, byHandOf, ranAccountOf, pickedAccountOf, knobsIn, handsKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, handConfig, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, savedAlong, startsBy, asBegan, stoodBack, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, LEFT_HERE, SAVED };
+module.exports = { ofKey, handMark, byHandOf, ranAccountOf, pickedAccountOf, wordNote, noteOf, thereModelOf, knobsIn, handsKept, placesKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, handConfig, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, savedAlong, startsBy, asBegan, stoodBack, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, LEFT_HERE, SAVED };
