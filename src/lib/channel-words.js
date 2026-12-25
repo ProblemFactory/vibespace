@@ -253,11 +253,11 @@ export function principalText(p) {
   const name = p.name || p.id || '';
   return p.kind === 'group' ? t('Group · {name}', { name }) : String(name);
 }
-/** Whom a notification names, with the one clause a person needs beside it: no wake reaches it now (row B-ea06: the hub's word, `viaGone`). ONE form, wherever
+/** Whom a notification names, with the one clause a person needs beside it: it gets nothing now, however it is told (row B-ea06: the hub's word, `viaGone`). ONE form, wherever
  *  such a name is drawn: a conversation's row, its window's chip, an account's card, the dialog's «Also notified here…». The dialog's own row says why. */
 export function notifiedName(w) {
   const name = principalText(w && w.principal);
-  return w && w.viaGone === true ? t('{name} (not woken now)', { name }) : name;
+  return w && w.viaGone === true ? t('{name} (gets nothing now)', { name }) : name;
 }
 /** An access row's authority in words. */
 export function accessAuthorityText(a) {
@@ -370,7 +370,7 @@ export function grainSummaryText({ access: access0 = [], watchers: watchers0 = [
   const allFirst = (list) => [...list.filter((x) => x && x.principal && x.principal.kind === 'everyone'), ...list.filter((x) => !(x && x.principal && x.principal.kind === 'everyone'))];
   const access = allFirst(access0), watchers = allFirst(watchers0);
   const acc = access.map((a) => t('{name} ({authority})', { name: principalText(a.principal), authority: accessAuthorityText(a.authority) })).join(', ');
-  const wat = watchers.map((w) => `${notifiedName(w)} ${watcherHowText(w)}`).join(', ');
+  const wat = watchers.map((w) => (w && w.viaGone === true ? notifiedName(w) : `${notifiedName(w)} ${watcherHowText(w)}`)).join(', ');   // (how one is told that gets nothing now is left out: 主开发 r17513)
   const parts = [];
   if (access.length) parts.push(t('Access: {list}', { list: acc }));
   parts.push(watchers.length ? t('Notify: {list}', { list: wat }) : t('Notify: nobody'));

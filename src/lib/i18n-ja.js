@@ -8106,7 +8106,7 @@ export default {
   "(A digest cannot be capped at 0 — it is read as 1. Set at least 1 to save.)": "（ダイジェストの上限は 0 にできません — 1 として扱われます。保存するには 1 以上にしてください。）",
   "This notification's rule is missing from the store — nobody is woken by it until you pick the messages again.": "この通知のルールは保存データにありません — メッセージを選び直すまで、誰も起こされません。",
   "Not woken now — it was added through a Task Group that no longer covers it.": "今は起こされません — タスクグループを通じて追加されましたが、そのタスクグループはもうこれを対象にしていません。", // row B-88d0
-  "{name} (not woken now)": "{name}（今は起こされません）", // row B-ea06
+  "{name} (gets nothing now)": "{name}（今は通知されません）", // row B-ea06
   // lane live-input (2026-09-27): paste + IME into the agent's browser, copy out, the fit chip and the recording chip in plain words
   "Copied in the page — click to copy": "ページでコピーしました — クリックしてクリップボードへ",
   "Text was copied in the agent’s browser. It goes on your clipboard only by your own copy key, or by this click — click to copy it.": "エージェントのブラウザでテキストがコピーされました。あなた自身のコピーキーか、このクリックでのみクリップボードに入ります — クリックしてコピーしてください。",

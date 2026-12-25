@@ -10019,7 +10019,7 @@ function create(deps = {}) {
   // sent when the grants rows had moved since the last look. A start's look that must wait (the first digest is being made ready) has nothing to compare with, and a page may have
   // read its rows before it: where a notification came by a group it sends one whole first read
   let goneTold = null, goneGen = null, goneRun = null, goneAgain = false, goneSaying = false;
-  const goneUnder = new Map();   // room → the rules it was told under (rulesOver)
+  const goneUnder = new Map();   // room → the rules it was told under (rulesOver); one that is no more is let go at the next look, and met for the first time if it comes back
   const goneSame = (a, b) => (a || []).join('\n') === (b || []).join('\n');
   /** The rows of `keys` are being told as they stand now (a partial broadcast; `kept` = its walk's goneHere memo): what was told of those places is this. Not of one the broadcast
    *  carries a side patch for (`beside`, sideKeysOf): its window answers that patch in place and reads no row, so a look tells it by a broadcast of its own. A room with access rows
@@ -10049,6 +10049,7 @@ function create(deps = {}) {
     if (digestWarm) { goneAgain = true; return 0; }
     const was = goneTold, live = store.index.live();
     goneTold = gone; goneGen = gen;
+    for (const key of goneUnder.keys()) if (!live[key]) goneUnder.delete(key);
     if (heard && !turns) return 0;
     const moved = was ? [...new Set([...was.keys(), ...gone.keys()])].filter((res) => !goneSame(was.get(res), gone.get(res))) : [], whole = was ? moved.some((res) => !/^conversation:/.test(res)) : asked;
     const keys = moved.map((res) => res.slice('conversation:'.length)).filter((key) => live[key]);   // one that left the index has no row to tell
@@ -10059,7 +10060,7 @@ function create(deps = {}) {
   }
   function gonePass(heard = false) {
     if (goneRun) { goneAgain = true; return goneRun; }   // a change that arrives during a look has one more
-    goneRun = track((async () => { let n = 0; try { for (let first = heard; ; first = false) { goneAgain = false; n += await goneLook(first); if (!goneAgain || stopped) return n; } } catch (err) { log.warn(`[channels] whom no wake reaches could not be told to the pages: ${(err && err.message) || err}`); return n; } finally { goneRun = null; } })());
+    goneRun = track((async () => { let n = 0; try { for (let first = heard; ; first = false) { goneAgain = false; n += await goneLook(first); if (!goneAgain || stopped) return n; } } catch (err) { log.warn(`[channels] whom no wake reaches could not be told to the pages: ${(err && (err.code || err.name)) || 'an error'}`); return n; } finally { goneRun = null; } })());
     return goneRun;
   }
   /** The kept deliveries that wait for no read any more are judged again, ONCE: the wake through the owed road (it reaches only

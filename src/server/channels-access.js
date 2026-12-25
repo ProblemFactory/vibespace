@@ -664,16 +664,17 @@ function create(engineCtx) {
   /** …and all of them now: `gone` = the place → whom it names there (goneAt); `asked` = a notification came by a group somewhere. The walk is over the places that notify
    *  somebody, never over the conversations. `breathe` = the caller's slice of the loop: a promise to wait for, or null = go on in this turn. A place that cannot be read
    *  keeps what was told of it last (`was`), and never ends the walk: the others are told */
+  let goneUnread = 0;   // how many places it could not read, as the journal has it: said once, until the number changes (a look comes with every line of a group's log)
   async function goneNow(was, breathe) {
-    const gone = new Map(), kept = new Map(); let asked = false, unread = 0, why = null;
+    const gone = new Map(), kept = new Map(); let asked = false, unread = 0, err = null;   // (the first of them)
     for (const res of CG.resourcesOf(CG.DOORS.watch)) {
       const wait = breathe(); if (wait) await wait;
       let its = null;
-      try { its = goneAt(res, kept); } catch (err) { unread++; why = why || err; its = (was && was.get(res)) || null; }
+      try { its = goneAt(res, kept); } catch (e) { unread++; err = err || e; its = (was && was.get(res)) || null; }
       if (its) asked = true;
       if (its && its.length) gone.set(res, its);
     }
-    if (unread) log.warn(`[channels] whom no wake reaches could not be read at ${unread} of the places that notify somebody (what was told of them last stands): ${(why && why.message) || why}`);
+    if (unread !== goneUnread) { goneUnread = unread; if (unread) log.warn(`[channels] whom no wake reaches could not be read at ${unread} of the places that notify somebody (what was told of them last stands): ${(err && (err.code || err.name)) || 'an error'}`); }
     return { asked, gone };
   }
   /** whom one place notifies and no wake reaches now, by name, in one order; null = nobody it notifies came by a group */
