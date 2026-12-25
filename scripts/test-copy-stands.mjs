@@ -548,16 +548,16 @@ console.log('— ⑤ a hub started again with the machine off; a landing cut in 
 console.log('— ⑥ the sweep by age: the last copy of those records stays');
 {
   const old = new Date(Date.now() - 40 * 86400000), swept = async ({ HostManager: HM }) => {
-    const [stands, half, plain] = [newId(), newId(), newId()], m = machine(hub, HM), dir = path.join(HOME, 'swept', m.id); m.hm.dataDir = dir;
-    for (const c of [stands, half, plain]) { claude(c, turns(c, 1, 3)); await m.look(c); }
+    const [stands, half, plain, long] = [newId(), newId(), newId(), newId()], m = machine(hub, HM), dir = path.join(HOME, 'swept', m.id); m.hm.dataDir = dir;
+    for (const c of [stands, half, plain, long]) { claude(c, turns(c, 1, 3)); await m.look(c); }
     claude(half, turns(half, 7, 12)); await cutLanding(m, half);   // its record names the file that was landing, and no word
     claude(stands, turns(stands, 7, 12)); m.cap = 1000; await m.look(stands);
-    const at = path.join(dir, 'remote-jsonl', m.id); for (const n of fs.readdirSync(at)) fs.utimesSync(path.join(at, n), old, old);
+    const at = path.join(dir, 'remote-jsonl', m.id); fs.truncateSync(path.join(at, `${long}.jsonl`), 64 * 1024 * 1024 + 1); for (const n of fs.readdirSync(at)) fs.utimesSync(path.join(at, n), old, old);
     const had = fs.readdirSync(at).length; await m.hm.sweepJsonlCache();
-    return `${had} ${fs.readdirSync(at).map((n) => (n.startsWith(stands) ? 'the one that stands' : n.startsWith(half) ? 'the one half landed' : 'the other') + (n.endsWith('.meta') ? '\'s record' : '')).sort().join(', ')}`;
+    return `${had} ${fs.readdirSync(at).map((n) => (n.startsWith(stands) ? 'the one that stands' : n.startsWith(half) ? 'the one half landed' : n.startsWith(long) ? 'the one past the bound' : 'the other') + (n.endsWith('.meta') ? '\'s record' : '')).sort().join(', ')}`;
   };
-  const g = await swept(hub), r = await swept(copyOf(HOSTS, ' && !(await this._standsOnDisk(fp))) await fs.promises.unlink(fp);', ') await fs.promises.unlink(fp);', 'by age alone')), h = await swept(copyOf(HOSTS, " || (meta.landingSeen || (meta.landingOther && meta.ino) ? 'waits' : null)", '', 'the mark not read'));
-  ok(g === '6 the one half landed, the one half landed\'s record, the one that stands, the one that stands\'s record', `forty days on, of three copies and their records: ${g.slice(2)} are left`, g);
+  const g = await swept(hub), r = await swept(copyOf(HOSTS, ' && !(await this._standsOnDisk(fp))) await fs.promises.unlink(fp);', ') await fs.promises.unlink(fp);', 'by age alone')), h = await swept(copyOf(HOSTS, " || (meta.landingSeen || (meta.landingOther && meta.ino) ? 'waits' : null)", '', 'the mark not read')), byWord = await swept(copyOf(HOSTS, ' > FETCH_CAP || !!(await this._standsWord(slot))', ' > Infinity || !!(await this._standsWord(slot))', 'by the word alone'));
+  ok(g === '8 the one half landed, the one half landed\'s record, the one past the bound, the one past the bound\'s record, the one that stands, the one that stands\'s record' && byWord === g.replace('the one past the bound, the one past the bound\'s record, ', ''), `forty days on, of four copies and their records: ${g.slice(2)} are left; RED (the word alone asked): the one past the bound is gone, and no fetch brings it back`, { g, byWord });
   // a record that could not be read is not one that says nothing: here a folder stands in its place
   const unread = async ({ HostManager: HM }) => {
     const c = newId(), m = machine(hub, HM), dir = path.join(HOME, 'swept', m.id), at = path.join(dir, 'remote-jsonl', m.id); m.hm.dataDir = dir;
@@ -575,7 +575,7 @@ console.log('— ⑥ the sweep by age: the last copy of those records stays');
   };
   const listed = await parted(hub, 'left'), removed = await parted(hub, 'removed'), noted = await parted(copyOf(HOSTS, '    STANDS.forgetHost(id);', '    ', 'its notes kept'), 'removed');
   ok(listed === 'true,true,true,false' && removed === 'true,true,false,false' && noted === 'true,true,true,false', `a machine that is no longer listed: its folder goes with the copy that stands still in it (${listed}); one removed here: its notes too (${removed}); RED (the notes kept): ${noted}`, { listed, removed, noted });
-  ok(r === '6 ' && h === '6 the one that stands, the one that stands\'s record', `RED (by age alone): all are gone, and no fetch brings the first one back; (a landing that was cut not read): ${h.slice(2)}`, { r, h });
+  ok(r === '8 ' && h === '8 the one past the bound, the one past the bound\'s record, the one that stands, the one that stands\'s record', `RED (by age alone): all are gone, and no fetch brings the first one back; (a landing that was cut not read): ${h.slice(2)}`, { r, h });
 }
 
 console.log('— ⑦ the words: one sentence a case, the hub\'s and the page\'s the same, in three languages');

@@ -23,6 +23,7 @@ import './scratch.mjs';   // FIRST (B-ba47, §113): the re-home before any of th
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf } from './lib/check.mjs';
@@ -57,7 +58,7 @@ const standsOf = (sid) => { const r = STANDS.standsRecord(`/remote-jsonl/hk/${si
 const refused = () => Object.assign(new Error('ssh: connect to host k.example port 22: Connection refused'), { code: 255 });
 
 // ── THE MACHINE in memory, and a hub that reaches it by one rung or both ──
-const machine = () => ({ path: '/home/u/.claude/projects/-w/k.jsonl', data: A, mtime: 1000, id: ID.A, away: false, log: [], rung: null, noId: false, noTail: false, noWhole: false, noHead: false, noSshId: false, lost: false, unread: false, fresh: false, restless: 0, reads: null, swap: null, bytes: 0 });   // `unread`: its stat answers, its bytes are refused; `fresh`: its birth cannot be told yet (ssh); `restless`: its number is another one at each stat; `reads`: the agent's link is lost behind that many of them; `swap`: another file is put there behind the first piece of a longer read
+const machine = () => ({ path: '/home/u/.claude/projects/-w/k.jsonl', data: A, mtime: 1000, id: ID.A, away: false, log: [], rung: null, noId: false, noTail: false, noWhole: false, noHead: false, noSshId: false, lost: false, unread: false, fresh: false, restless: 0, reads: null, swap: null, padded: null, bytes: 0 });   // `unread`: its stat answers, its bytes are refused; `fresh`: its birth cannot be told yet (ssh); `restless`: its number is another one at each stat; `reads`: the agent's link is lost behind that many of them; `swap`: another file is put there behind the first piece of a longer read (`late`, where it is said, is run then); `padded`: an old agent, which counts no read and fills a short one with zeros: behind the first, `to` stands there
 const hostOf = (HM, tag, m, { slab = true, ssh = true } = {}) => {
   const hm = new HM({ dataDir: dirOf(tag) });
   hm._state.hosts.push(slab ? { id: 'hk', name: 'K', transport: 'dial' } : { id: 'hk', name: 'K' });
@@ -71,8 +72,9 @@ const hostOf = (HM, tag, m, { slab = true, ssh = true } = {}) => {
     runCmd: async () => ({ stdout: m.path + '\n', stderr: '', code: 0 }),
     fsStat: async () => ({ ok: true, stat: { size: m.data.length, mtimeMs: m.mtime * 1000, isDir: false, mode: 33188, link: false, ...(m.noId ? {} : { ino: m.restless ? String(7000 + m.restless++) : m.id.ino, born: m.id.born * 1000 }) } }),
     fsReadRange: async (q, off, len) => { m.log.push(off === 0 ? 'whole' : 'delta'); m.rung = 'slab'; if (m.unread) throw new Error(`EACCES: permission denied, open '${q}'`); if ((off === 0 && m.noWhole) || m.reads === 0) throw new Error('the read was cut'); if (m.reads) m.reads--;
-      let got = m.data.subarray(off, off + len); if (m.swap && len > m.swap.piece) { const { piece, to } = m.swap; Object.assign(m, to, { swap: null }); got = Buffer.concat([got.subarray(0, piece), m.data.subarray(off + piece, off + len)]); }
-      m.bytes += got.length; return { data: got, counted: true }; },
+      let got = m.data.subarray(off, off + len); if (m.swap && len > m.swap.piece) { const { piece, to, late } = m.swap; late?.(); Object.assign(m, to, { swap: null }); got = Buffer.concat([got.subarray(0, piece), m.data.subarray(off + piece, off + len)]); }
+      if (m.padded) { got = Buffer.concat([got, Buffer.alloc(len - got.length)]); Object.assign(m, m.padded.to, { padded: {} }); }
+      m.bytes += got.length; return { data: got, ...(m.padded ? {} : { counted: true }) }; },
   }; };
   return hm;
 };
@@ -355,7 +357,7 @@ console.log('⑹ THE SAME CONTENT UNDER ANOTHER NUMBER (row B-1309), past the ca
     const stood = fs.readFileSync(c);
     for (let i = 0; i < 2; i++) {
       m.bytes = 0; let said = '-'; try { await hm.fetchTranscript('hk', 'claude', sid, cap ? { maxBytes: cap } : {}); } catch (e) { said = (e && e.code) || 'threw'; }
-      looks.push(`${said} ${m.bytes}`); if (between) between(m, c); hm._hostDownUntil?.clear();
+      looks.push(`${said} ${m.bytes}`); if (between) between(m, c, hm); hm._hostDownUntil?.clear();
     }
     const got = fs.readFileSync(c), rec = metaOf(c);
     return [got.equals(m.data) ? 'the file' : got.equals(stood) ? 'as it stood' : got.equals(Buffer.concat([stood, m.data.subarray(stood.length)])) ? 'its end behind the old bytes' : 'neither', ...looks, standsOf(sid), String(rec.ino) + (rec.landing || rec.landingOther ? ' and a landing' : '')].join('|');
@@ -369,6 +371,9 @@ console.log('⑹ THE SAME CONTENT UNDER ANOTHER NUMBER (row B-1309), past the ca
   const TwinUnknown = without('twin-unknown', 'const twinHolds = async (remotePath, size, mtime, localSize, readAt) => size > maxBytes', 'const twinHolds = async (remotePath, size, mtime, localSize, readAt) => false && size > maxBytes');
   const TwinExact = without('twin-exact', ' && exactMeta() && meta.size === localSize', ' && meta.size === localSize');
   const TwinLength = without('twin-length', ' && zstPlainLength(await readAt(0, 18)) === localSize;', ';'), TwinTime = without('twin-time', 'meta.size === localSize && meta.mtime === mtime\n', 'meta.size === localSize\n');
+  const EVERY_ZERO = without('every-zero', 'more.subarray(-4096).includes(0x00)', 'more.includes(0x00)');
+  const ZEROS = { slab: without('zeros-slab', '          else if (hollow(more)) { if (size > maxBytes) throw notYetFull(); grewSlab = false; }\n', ''), ssh: without('zeros-ssh', '          if (hollow(more)) throw notYetFull();   // under', '          // under') };
+  const Unwritten = without('unwritten', 'try { await this._landCacheMeta(metaPath, JSON.stringify(meta), id); } catch { }   // not written: this look', 'await this._landCacheMeta(metaPath, JSON.stringify(meta), id);   // not written: this look'), AnyCopy = without('any-copy', ' && cacheBytesOk(meta.remotePath) && zstPlainLength(', ' && zstPlainLength(');
   // an archive's head as RFC 8878 writes it: its descriptor, a window's byte where it is no single piece, a dictionary's number, the length in 1, 2, 4 or 8 bytes; then what stands for its content
   const archive = (descriptor, n) => {
     const w = descriptor >> 6 ? 1 << (descriptor >> 6) : (descriptor >> 5) & 1, len = Buffer.alloc(w);
@@ -396,6 +401,16 @@ console.log('⑹ THE SAME CONTENT UNDER ANOTHER NUMBER (row B-1309), past the ca
     ok(verdictOf(underR === GOES(3 * SEAM + END.length)), `RED ⑹ (${rung}, the cap not weighed): the two pieces decide where the whole file could be had`, underR);
     const words = [], back = await run(HostManager, LONG, { id: ID.C, before: async (hm, m, sid) => { Object.assign(m, { data: B, id: ID.B, mtime: 1500 }); try { await hm.fetchTranscript('hk', 'claude', sid, { maxBytes: 1024 }); } catch { } words.push(standsOf(sid)); } });
     ok(words[0] === 'large' && back === GOES(4 * SEAM + END.length, '5003'), `⑹ (${rung}) another file stood there and the first one is put back: the line under its window goes`, { words, back });
+    // its length set first, its bytes filled in afterwards: the copy's end stands there, what comes behind it does not yet
+    const FILLING = Buffer.concat([L, Buffer.alloc(END.length)]), filled = { between: (m) => { Object.assign(m, { data: LONG, mtime: 2600 }); } }, filling = await run(HostManager, FILLING, filled), fillingR = await run(ZEROS[tag], FILLING, filled);
+    ok(filling === `the file|${tag === 'ssh' ? 'EHOLLOW' : '-'} ${4 * SEAM + END.length}|- ${2 * SEAM + END.length}|-|5002`, `⑹ (${rung}) a growth that holds zero bytes is not written whole yet: nothing of it is landed, and the next look has the file`, filling);
+    ok(verdictOf(/^neither\|- \d+\|(-|threw) 0\|/.test(fillingR)), `RED ⑹ (${rung}, the zeros landed): the copy holds them for good, and past the cap no look brings the file any more`, fillingR);
+    const HOLED = Buffer.concat([L, Buffer.alloc(60), body('A', 140).subarray(L.length)]), holed = await run(HostManager, HOLED, { cap: 8192 }), holedR = await run(EVERY_ZERO, HOLED, { cap: 8192 });
+    ok(holed === GOES(4 * SEAM + HOLED.length - L.length) && verdictOf(holedR.startsWith('as it stood|')), `⑹ (${rung}) zero bytes that lines were written behind are the file's own: the copy goes on (its RED, a zero byte anywhere: it never grows again)`, { holed, holedR });
+    const fillingUnder = await run(HostManager, FILLING, { ...filled, id: ID.A, cap: null });
+    ok(fillingUnder === `the file|- ${SEAM + END.length + FILLING.length}|- ${LONG.length}|-|5001`, `⑹ (${rung}) …under the cap it is read whole, and whole again once it is filled`, fillingUnder);
+    const refuses = { before: async (hm) => { const w = hm._landCacheMeta; let n = 0; hm._landCacheMeta = async function (...x) { if (!n++) throw Object.assign(new Error('the disk said no'), { code: 'EIO' }); return w.apply(this, x); }; } }, unwritten = await run(HostManager, LONG, refuses), unwrittenR = await run(Unwritten, LONG, refuses);
+    ok(unwritten === GOES(4 * SEAM + END.length) && verdictOf(unwrittenR === `the file|- ${2 * SEAM}|- ${4 * SEAM + END.length}|-|5002`), `⑹ (${rung}) the number could not be written into the record: the look goes on all the same (its RED: it brings nothing, and all is asked again at the next one)`, { unwritten, unwrittenR });
     const foreign = await run(HostManager, LONG, { before: async (hm, m, sid, c) => { fs.appendFileSync(c, line('N', 1)); } });
     ok(foreign === REFUSED(0), `⑹ (${rung}) a copy that grew by another hand than this hub's: refused as before, nothing asked for`, foreign);
     // WHERE NOTHING COULD BE LAID BEHIND THE COPY, nothing is asked and the window is told: grown by more than the cap; a copy with bytes of another hand, though they are the file's; another path; a packed file
@@ -418,6 +433,12 @@ console.log('⑹ THE SAME CONTENT UNDER ANOTHER NUMBER (row B-1309), past the ca
     ok(longer === REFUSED(18) && unsaid === REFUSED(18) && later === REFUSED(0) && small === GOES(archive(0x80, L.length).length), `⑹ (${rung}) an archive of a longer file, one that says no length, one of another time: refused as before; one under the cap is fetched whole`, { longer, unsaid, later, small });
     const open = { ...ZST, before: async (hm, m, sid, c) => { const r = metaOf(c); delete r.sizeExact; fs.writeFileSync(c + '.meta', JSON.stringify(r)); } }, inexact = await run(HostManager, archive(0x80, L.length), open), inexactR = await run(TwinExact, archive(0x80, L.length), open);
     ok(inexact === REFUSED(0) && verdictOf(inexactR === 'as it stood|- 18|- 18|-|5001'), `⑹ (${rung}) a record that does not vouch for the copy's length: the archive is not asked, and the number decides (its RED: taken for all of the file)`, { inexact, inexactR });
+    const marked = { ...ZST, id: ID.C, before: async (hm, m, sid) => { Object.assign(m, { data: B, id: ID.B, mtime: 1500 }); try { await hm.fetchTranscript('hk', 'claude', sid, { maxBytes: 1024 }); } catch { } words.push(standsOf(sid)); } }, unmarks = await run(HostManager, archive(0x80, L.length), marked), unmarksR = await run(TwinUnknown, archive(0x80, L.length), marked);
+    ok(words.slice(-2).join() === 'large,large' && unmarks === 'as it stood|- 18|- 18|-|5001' && verdictOf(unmarksR === REFUSED(0)), `⑹ (${rung}) a copy that stood still under another file, whose own file is then found packed: the line under its window goes (its RED: it stays for good)`, { unmarks, unmarksR });
+    const spoilt = { ...ZST, before: async (hm, m, sid, c) => { const b = fs.readFileSync(c); b.fill(0, b.length - 10); fs.writeFileSync(c, b); } }, bad = await run(HostManager, archive(0x80, L.length), spoilt), badR = await run(AnyCopy, archive(0x80, L.length), spoilt);
+    ok(bad === REFUSED(0) && verdictOf(badR === 'as it stood|- 18|- 18|-|5001'), `⑹ (${rung}) a copy of that length whose bytes are not a conversation's: the archive is not asked (its RED: such a copy is taken for all of the file)`, { bad, badR });
+    const PACKS = zlib.zstdCompressSync(L), packs = await run(HostManager, PACKS, { ...ZST, cap: 100 });
+    ok(PACKS.length > 100 && packs === 'as it stood|- 18|- 18|-|5001', `⑹ (${rung}) an archive a real packer made (node's own, in one piece, which states the length); what Codex' own writes was not read`, { packs, bytes: PACKS.length });
     const twinR = [await run(TwinUnknown, archive(0x80, L.length), ZST), await run(TwinLength, archive(0x80, L.length + 1), ZST), await run(TwinTime, archive(0x80, L.length), { ...ZST, mtime: 2000 })];
     ok(verdictOf(twinR[0] === REFUSED(0) && twinR[1].startsWith('as it stood|- 0|') && twinR[2].startsWith('as it stood|- 18|')), `RED ⑹ (${rung}): the archive not known for what it is: refused for good; its length, or its time, not asked: a copy that lacks the file's last lines is taken for all of it`, twinR);
   }
@@ -444,6 +465,21 @@ console.log('⑹ THE SAME CONTENT UNDER ANOTHER NUMBER (row B-1309), past the ca
   const wholeG = [await again(Pieces, 'torn', slab, X, underWhole), await again(Pieces, 'torn', both, X, underWhole)], wholeSeen = seen.splice(0), wholeR = await again(TornWhole, 'torn', slab, X, underWhole);
   ok(wholeG[0] === `the file|- ${X.length}|- ${X.length}|-|5003` && wholeG[1] === `the file|- ${2 * X.length}|- 0|-|5003` && wholeSeen.join() === 'the old one,the new one,the new one,the new one', '⑹ …and under a whole read of several pieces: the old copy stands until one file is had whole', { wholeG, wholeSeen });
   ok(verdictOf(seen[0] === 'bytes of two'), 'RED ⑹ (the number not asked behind the whole read): the copy holds bytes of two files', { wholeR, seen });
+  // …and where that read took long: the machine answered the second question, so nobody takes it for silent (a minute in which none of its conversations would be asked for)
+  const clock = Date.now; let skew = 0; Date.now = () => clock() + skew;
+  const slow = async (HM, next = X, how = under, swap = under.far.swap) => { const silent = []; await again(HM, 'torn', slab, next, { ...how, far: { swap: { ...swap, late: () => { skew += 11000; } } }, between: (m, c, hm) => { silent.push(hm.saidNothing('hk')); } }); return silent.join(); };
+  const UNTOLD = ['const r = await word; answered = Date.now(); return r;', 'return word;'];
+  const hollow = [Buffer.concat([L, Buffer.alloc(END.length)]), { id: ID.A }, { piece: SEAM, to: {} }];
+  let quick, quickR, full, fullR; try { full = await slow(HostManager, ...hollow); fullR = await slow(without('silent-delta', ...UNTOLD), ...hollow); quick = await slow(Pieces); quickR = await slow(pieces('silent', ...UNTOLD)); } finally { Date.now = clock; }
+  ok(quick === 'false,false' && verdictOf(quickR === 'true,false'), '⑹ another file put there under a read of eleven seconds: the machine did answer (its RED: it is taken for silent for a minute)', { quick, quickR });
+  ok(full === 'false,false' && verdictOf(fullR === 'true,false'), '⑹ …and a growth that ends in zero bytes, eleven seconds under way: the machine did answer (its RED: it is taken for silent for a minute)', { full, fullR });
+  // …an old agent counts no read and fills a short one with zeros: it is believed only where the file is what it was
+  const shrinks = { mtime: 2000, far: { padded: { to: { data: CUTOFF, mtime: 2600 } } } }, shrunk = await again(HostManager, 'padded', slab, L, shrinks), shrunkR = await again(without('padded', '          await unmovedAfter(r); return r.data;\n        };', '          return r.data;\n        };'), 'padded', slab, L, shrinks);
+  ok(shrunk === `as it stood|- ${SEAM}|ECOPYREPLACED 0|large|5001` && verdictOf(shrunkR === `as it stood|ECOPYREPLACED ${2 * SEAM}|ECOPYREPLACED 0|large|5001`), '⑹ an agent that fills a short read with zeros, on a file that shrank under the question: no answer, and the next look sees what stands there (its RED: judged by the zeros)', { shrunk, shrunkR });
+  // …a record that names a landing which was cut, and the link lost behind the yes: it names none from then on
+  const marks = [], cutLate = (HM) => again(HM, 'cut-late', slab, Buffer.concat([LONG, END]), { far: { reads: 2 }, between: (m, c) => { const r = metaOf(c); marks.push('landingOther' in r || 'landingSeen' in r); m.reads = null; }, before: async (hm, m, sid) => { Object.assign(m, { data: LONG, id: ID.B, mtime: 1500 }); const undo = plan(hm, m, { slab: PLACES[1] }); try { await hm.fetchTranscript('hk', 'claude', sid); } catch { } undo(); } });
+  const lateCut = await cutLate(HostManager), lateSeen = marks.splice(0).join(), lateCutR = await cutLate(without('cut-late', 'landingOther: undefined, landingSeen: undefined, ...landedNow(), ...idAfter(fid, true) };\n      try', 'landingSeen: undefined, ...landedNow(), ...idAfter(fid, true) };\n      try'));
+  ok(lateCut === `the file|- ${2 * SEAM}|- ${2 * SEAM + 2 * END.length}|-|5002` && lateSeen === 'false,false' && verdictOf(marks.join() === 'true,false'), '⑹ a cut landing named in the record, and the link lost right behind the yes: the record names it no more (its RED: it says that the copy waits for another file)', { lateCut, lateSeen, lateCutR, marks });
   // …where the numbers of that file system are not stable, the read is one file's all the same: its size and its time say so
   const looksOf = (r) => r.split('|').slice(0, 3).join('|'), restless = { cap: null, far: { restless: 1 } }, calm = looksOf(await again(Pieces, 'torn', slab, X, restless)), calmR = looksOf(await again(pieces('restless', '          if (s2 && s2.stat && s2.stat.size === size && Math.floor(s2.stat.mtimeMs / 1000) === mtime) return;', '         '), 'torn', slab, X, restless));
   ok(calm === `the file|- ${X.length}|- ${X.length}` && verdictOf(calmR === `as it stood|- ${X.length}|- ${X.length}`), '⑹ a file that has another number at each look: a long read of it is landed (its RED: thrown away at every look)', { calm, calmR });
@@ -455,6 +491,9 @@ console.log('⑹ THE SAME CONTENT UNDER ANOTHER NUMBER (row B-1309), past the ca
   const said = [], warn2 = console.warn; console.warn = (...x) => { said.push(x.map(String).join(' ')); };
   const lostLink = { far: { lost: true }, between: (m) => { m.lost = false; } }; let lost; try { lost = await again(HostManager, 'anew-lost', ssh, LONG, lostLink); } finally { console.warn = warn2; }
   ok(said.length === 1 && said[0].includes('(ssh ended 255)') && !said[0].includes('connection'), '⑹ (the ssh rung) …and the journal says so in one line, by how the run ended and never by its words', said);
+  const kept2 = [], holds = (HM) => again(HM, 'anew-kept', ssh, LONG, { id: ID.C, far: { lost: true }, between: (m, c) => { kept2.push(standsOf(path.basename(c, '.jsonl'))); m.lost = false; }, before: async (hm, m, sid) => { Object.assign(m, { data: B, id: ID.B, mtime: 1500 }); try { await hm.fetchTranscript('hk', 'claude', sid, { maxBytes: 1024 }); } catch { } } });
+  console.warn = () => { }; let holdsR; try { await holds(HostManager); holdsR = [kept2.splice(0).join(), (await holds(without('kept-word', "        said.unanswered = true; return cachePath;\n      }\n      if (observed.other", "        return cachePath;\n      }\n      if (observed.other")), kept2.join())]; } finally { console.warn = warn2; }
+  ok(holdsR[0] === 'large,-' && verdictOf(holdsR[1] === '-,-'), '⑹ (the ssh rung) the link breaks under the question of a copy that stood still: the line under its window stays until the question is answered (its RED: gone with no answer)', holdsR);
   const lostR = await again(Decides, 'anew-lost', ssh, LONG, { far: { lost: true } }), plain = await again(HostManager, 'anew-plain', ssh, LONG, { far: { noHead: true } }), plainR = await again(Waits, 'anew-plain', ssh, LONG, { far: { noHead: true } });
   ok(lost === `the file|- 0|- ${4 * SEAM + END.length}|-|5002` && plain === REFUSED(0), '⑹ (the ssh rung) the link breaks under the question: no answer, the copy as it stands, and the next look asks; a machine whose `head` knows no `-c`: not compared, so its number decides', { lost, plain });
   ok(verdictOf(lostR === REFUSED(0) && plainR === 'as it stood|- 0|- 0|-|5001'), 'RED ⑹ (each taken for the other): a broken link says «replaced»; that machine\'s other file is never said to be one', { lostR, plainR });

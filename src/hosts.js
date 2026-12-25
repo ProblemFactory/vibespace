@@ -382,6 +382,7 @@ const CACHE_LAND_MS = 120000;
 const SEAM_BYTES = 4096;   // how much of the copy's end a delta is read over again (_sameAtSeam)
 // the agent reads a range in pieces of this many bytes and opens the path anew for each (src/agentd/agentd.js, its read-range loop)
 const AGENT_PIECE = 4 * 1024 * 1024;
+const FETCH_CAP = 64 * 1024 * 1024;   // the longest file a look at a conversation brings whole
 /** how many bytes the FIRST frame of a zstd archive says it holds unpacked, by its first bytes (RFC 8878, the frame's head: a descriptor, a window byte,
  *  a dictionary's number, then the length); null where it does not say. What stands behind that frame is not looked for */
 const zstPlainLength = (b) => {
@@ -3297,7 +3298,7 @@ class HostManager {
     await STANDS.readOnce(id, h.id, sessionId, () => this._standsOfRecords(of, rf));
     const fetchOf = (f, later = null) => {
       const slot = path.join(this.dataDir, 'remote-jsonl', id, f.cacheRel);
-      const flight = this._fetchRemoteByFind(id, f.findExpr, path.join(id, f.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root, later, by, over: (done, first) => (first ? STANDS.joined(slot, of) : STANDS.landed(slot, done)) });
+      const flight = this._fetchRemoteByFind(id, f.findExpr, path.join(id, f.cacheRel), { maxBytes: maxBytes || rf.maxBytes || FETCH_CAP, root: rf.root, later, by, over: (done, first) => (first ? STANDS.joined(slot, of) : STANDS.landed(slot, done)) });
       const ended = () => {
         if (flight.said && flight.said.replaced && flight.said.landed && rf.replaced) rf.replaced(slot);   // another file under that name: its head is another one
         if (!(flight.said && flight.said.landed)) STANDS.notLanded(slot);   // step A3: its bytes were not written
@@ -3652,15 +3653,20 @@ class HostManager {
   /** …and did it give the last look at a conversation no answer, within this minute (`_hostDownUntil`)? Its link may count as up still */
   saidNothing(id) { return (this._hostDownUntil?.get(id) || 0) > Date.now(); }
   /** the sweep by age asks (主开发 r16400): a copy that stands still is written no more, and past the bound no fetch brings it back — it is the
-   *  last one of those records, so it stays, and its record with it */
-  async _standsOnDisk(fp) { try { return !!(await this._standsWord(fp.replace(/\.meta$/, ''))); } catch { return true; } }   // a record that could not be read lets nothing go: the next sweep asks again
+   *  last one of those records, so it stays, and its record with it. One that is past the bound itself stays by its size, whatever its record says: its line
+   *  is gone once the file's own content is found there again (`sameAnew`), and still no fetch brings it back */
+  async _standsOnDisk(fp) {
+    const slot = fp.replace(/\.meta$/, '');
+    try { return (await fs.promises.stat(slot).then((s) => s.size, (e) => { if (e && e.code === 'ENOENT') return 0; throw e; })) > FETCH_CAP || !!(await this._standsWord(slot)); }
+    catch { return true; }   // a copy or a record that could not be read lets nothing go: the next sweep asks again
+  }
   // Shared fetch-and-cache core (generalized from fetchSessionJsonl 2.191.0 —
   // findExpr = the find(1) predicate under "$HOME"/.claude/projects; cacheRel
   // = path under data/remote-jsonl/). All the 2.187.0/2.188.1 integrity
   // invariants live HERE: count-gated reads, never stamp meta for bytes not
   // received, cache-valid requires the FILE to hold meta.size bytes. Reached
   // ONLY through the single-flight wrapper above — one writer per slot.
-  async _fetchRemoteByFindOnce(id, findExpr, cacheRel, { maxBytes = 64 * 1024 * 1024, root = '"$HOME"/.claude/projects', said = {}, later = null, asker = {}, over = null } = {}) {
+  async _fetchRemoteByFindOnce(id, findExpr, cacheRel, { maxBytes = FETCH_CAP, root = '"$HOME"/.claude/projects', said = {}, later = null, asker = {}, over = null } = {}) {
     const h = this.get(id);
     // B-437e unit 1 B3: `later` = what marks the name of a file a take-back began. The find then hands back EVERY name of the conversation
     // (`said.names`: fetchTranscript's pick), and this slot takes the first that bears no such mark
@@ -4058,7 +4064,11 @@ class HostManager {
     // …AND ITS COMPRESSED TWIN: Codex packs a finished conversation's file a week after its last line (`<its name>.zst`, under the file's own time, the file
     // itself gone). Past the cap the archive is not brought either; a copy of that very length and time holds all of it, so it stays, and nothing is said
     const twinHolds = async (remotePath, size, mtime, localSize, readAt) => size > maxBytes && localSize > 0 && !!meta && !!meta.remotePath && remotePath === meta.remotePath + '.zst' && exactMeta() && meta.size === localSize && meta.mtime === mtime
-      && !cacheIsCompressed() && cacheBytesOk(meta.remotePath, { deep: legacyMeta() }) && zstPlainLength(await readAt(0, 18)) === localSize;
+      && cacheBytesOk(meta.remotePath) && zstPlainLength(await readAt(0, 18)) === localSize;
+    // A GROWTH THAT ENDS IN ZERO BYTES is not written whole yet: a tool that sets a file's length first and fills it afterwards leaves them until it is done. At the copy's end the next look
+    // would refuse them (`cacheBytesOk` reads its last 4 KB), and past the cap no fetch brings the copy back. So it is not landed, and the next look asks again; under the cap the file is
+    // read whole. Zero bytes further in are the file's own by then (a line cut by a power loss, others written behind it): they are landed, or the copy would never grow again
+    const hollow = (more) => more.subarray(-4096).includes(0x00), notYetFull = () => Object.assign(new Error('what stands behind the copy there ends in zero bytes: it is not written whole yet'), { code: 'EHOLLOW' });
     // what the journal calls a fault of the seam's read: its code, or what the run itself says (its bound, its signal, ssh's own end); never its words, which can hold a path
     const faultName = (e) => String((e && (e.code || (e.killed ? 'its time was out' : e.signal) || (e.sshEnd != null ? `ssh ended ${e.sshEnd}` : ''))) || 'no code');
     let answered = 0, fault = null;   // B-437e unit 1 B3: when the agent's link answered this fetch's find · why its rung gave no copy all the same
@@ -4079,10 +4089,11 @@ class HostManager {
         if (!remotePath) { said.gone = true; return fs.existsSync(cachePath) ? cachePath : null; }
         const st = await dm.fsStat(remotePath);
         const size = st.stat.size, mtime = Math.floor(st.stat.mtimeMs / 1000), fid = fileIdOf(st.stat.ino, Number(st.stat.born) / 1000);   // r10899: the agent's identity, where it says one
+        const told = async (word) => { const r = await word; answered = Date.now(); return r; };   // a word of the agent is an answer, however long it took: a look that ends behind it never sets the machine down as silent
         // r7308 (the short-read law, lane card-door-in-chat): an agent that does not COUNT its read (no `read-range-counted`: it pads a
         // short read with zeros) is never trusted beyond what still stands — its bytes are landed only when the file's size and time
         // after the read are the ones stated before it; else «not read» (the ssh rung, the next poll)
-        const unmovedAfter = async (r) => { if (r && r.counted) return; const s2 = await dm.fsStat(remotePath); if (!s2 || !s2.stat || !require('./read-stood-whole.js').stoodWhole({ size, mtimeMs: mtime * 1000 }, { size: s2.stat.size, mtimeMs: Math.floor(s2.stat.mtimeMs / 1000) * 1000 }, size)) throw new Error('read-range not counted by this agent and the file shrank or was rewritten under it — not read'); };   // r7522 (1): the ONE rule — a transcript that only grew stands
+        const unmovedAfter = async (r) => { if (r && r.counted) return; const s2 = await told(dm.fsStat(remotePath)); if (!s2 || !s2.stat || !require('./read-stood-whole.js').stoodWhole({ size, mtimeMs: mtime * 1000 }, { size: s2.stat.size, mtimeMs: Math.floor(s2.stat.mtimeMs / 1000) * 1000 }, size)) throw new Error('read-range not counted by this agent and the file shrank or was rewritten under it — not read'); };   // r7522 (1): the ONE rule — a transcript that only grew stands
         // cache "valid" requires the FILE to actually hold meta.size bytes — a
         // pre-2.187.0 truncated fetch stamped full-size meta over a 256KB stump,
         // and for a transcript that never grows again (stopped session) the
@@ -4103,9 +4114,9 @@ class HostManager {
         // …and that no other file was put in its place UNDER a read of more than one of the agent's pieces: such a read can hold bytes of both, and the copy's end would then be the new file's own
         const oneFileUnder = async (n) => {
           if (!fid || n <= AGENT_PIECE) return;
-          const s2 = await dm.fsStat(remotePath), now = s2 && s2.stat ? fileIdOf(s2.stat.ino, Number(s2.stat.born) / 1000) : null;
+          const s2 = await told(dm.fsStat(remotePath)), now = s2 && s2.stat ? fileIdOf(s2.stat.ino, Number(s2.stat.born) / 1000) : null;
           if (now && !(fid.ino && now.ino && now.ino !== fid.ino) && !(fid.born && now.born && now.born !== fid.born)) return;
-          if (s2 && s2.stat && s2.stat.size === size && Math.floor(s2.stat.mtimeMs / 1000) === mtime) return;   // its size and its time are what they were: a file system whose numbers are not stable gives one file another number at every look
+          if (s2 && s2.stat && s2.stat.size === size && Math.floor(s2.stat.mtimeMs / 1000) === mtime) return;   // its size and its time are what they were, a file at rest: a file system whose numbers are not stable gives one file another number at every look
           observed.other = now; throw new Error('another file was put at its path under the read — not landed');
         };
         if (otherFile(fid)) observed.other = fid;   // handed to the ssh rung where this one ends before it knows
@@ -4142,7 +4153,7 @@ class HostManager {
         if (deltaSlab) {
           // append-only delta — the slab win, read from the seam on (past the cap once more, with the growth: one read says what is appended and behind what)
           const seam = seamAt(localSize), from = localSize - seam.length;
-          const delta = await dm.fsReadRange(remotePath, from, size - from);
+          const delta = await told(dm.fsReadRange(remotePath, from, size - from));
           // NEVER stamp meta for bytes we didn't get (a truncated read once
           // cached a 256KB prefix as a "complete" 45MB transcript — the
           // permanently-ancient-history incident); mismatch → legacy ssh
@@ -4157,6 +4168,7 @@ class HostManager {
           const more = delta.data.subarray(seam.length);
           if (!this._sameAtSeam(seam, delta.data)) { otherAtSeam(size); grewSlab = false; }
           else if (!more.length) { /* the same size under another time: the same file, nothing to append */ }
+          else if (hollow(more)) { if (size > maxBytes) throw notYetFull(); grewSlab = false; }
           else if (await this._appendDeltaAt(cachePath, localSize, more, deltaMark(size, more.length))) dropScanMemo();   // the bytes changed ⇒ so does the verdict about them
           else {
             // MOVEMENT OUTLIVES THIS RUNG (round 5). The verdict used to be a
@@ -4175,7 +4187,7 @@ class HostManager {
         }
         if (!grewSlab) {
           // no/invalid prefix (or remote rotated smaller) — full streamed fetch
-          const whole = await dm.fsReadRange(remotePath, 0, size);
+          const whole = await told(dm.fsReadRange(remotePath, 0, size));
           if (whole.data.length !== size) throw new Error(`short read-range: ${whole.data.length} of ${size}`);
           await unmovedAfter(whole);   // r7308
           await oneFileUnder(whole.data.length);
@@ -4307,6 +4319,7 @@ class HostManager {
         else {
           met = true;
           const more = delta.subarray(seam.length);
+          if (hollow(more)) throw notYetFull();   // under the cap: the whole read below
           // …and the offset must still be the END of the slot (round 4). It was
           // measured before the `tail` ran; if anything moved the cache since,
           // appending welds a DUPLICATE region on. The throw lands in the
