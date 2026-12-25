@@ -71,7 +71,7 @@ const talk = async (Kmod, tag, { number = false, hangs = false, older = null, ro
   const file = path.join(ST, `${TALK}.json`), ask = async () => { try { await w.kk.ensureEphemeral({ browserKey: KEY, sessionId: 's-1', envPairs: PAIRS, sessionName: 'Talk', variant: 'N' }); return null; } catch (e) { return e; } };
   const idOf = () => (w.kk._reg().profiles.find((x) => x.ephemeral) || {}).id, recOf = () => w.kk._reg().browsers[idOf()] || {}; let who = null, was = null; fs.rmSync(file, { force: true });
   if (before) { await ask(); const r = recOf(); who = r.pid;
-    if (before === 'failed') { r.state = 'failed'; set('hung', 1); } else { await endOne(who); who = stranger(); r.pid = who; set('stale', who); } was = { pid: r.pid, starttime: r.starttime }; }
+    if (before === 'failed') { r.state = 'failed'; set('hung', 1); } else { await endOne(who); await sleep(30); /* another start: the start clock counts by 10 ms */ who = stranger(); r.pid = who; set('stale', who); } was = { pid: r.pid, starttime: r.starttime }; }
   if (number) { who = stranger(); set('stale', who); }
   if (hangs || older) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore', env: { PATH: PATH_ENV } }); c.unref(); who = c.pid; hold(who); fs.writeFileSync(file, JSON.stringify({ pid: who })); rows = [rowOf(who, TALK, older || w.mine)]; set(older ? 'quiet' : 'hung', 1); }
   if (rowAs) rows = [rowAs(rowOf(who, TALK, w.mine))];
