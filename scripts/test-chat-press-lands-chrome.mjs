@@ -353,8 +353,8 @@ try {
   const TYPED = 'half an ans', ASK = { requestId: 'ask-typed', toolName: 'AskUserQuestion', kind: 'user_input', input: {}, questions: [{ question: 'Which folder should I list?', header: 'Folder', multiSelect: false, options: [{ label: 'work', description: 'the project' }, { label: 'home', description: 'everything' }] }] };
   const sceneTyped = async (id, { pic = null } = {}) => {
     const edit = (fields) => evalJs(`window.__pl.edit(${J(id)}, ${J(fields)})`), box = `window.__pl.box(${J(id)})`;
-    await edit({ status: 'pending', permission: ASK });   // the call waits for its answer again
-    const asked = await waitFor(`!!${box}`, LAND_MS), pressed = asked && await RC(`(${box})`) === true;
+    await edit({ status: 'pending', permission: ASK });   // the call waits for its answer again: folded with the steps when it was over, it stands open with the next frame's fold
+    const asked = await waitFor(`!!${box} && ${box}.getClientRects().length > 0`, LAND_MS), pressed = asked && await RC(`(${box})`) === true, missed = pressed ? null : { asked, why: (RC.lastMiss || {}).why || null };
     if (pressed) await cdp('Input.insertText', { text: TYPED });
     const typed = await evalJs(`(() => { const b = window.__plBox = ${box}; return !!b && b.value; })()`);
     await edit({ taskInfo: { status: 'running', toolUses: 3 } }); await edit({ taskInfo: { status: 'running', toolUses: 4 } });
@@ -362,7 +362,7 @@ try {
     if (pic) await shot(pic);
     await edit({ status: 'complete', permission: { ...ASK, resolved: 'allowed' } });
     const over = await evalJs(`!${box} && !window.__plBox.isConnected`);
-    return { formed: asked && pressed && typed === TYPED, typed, after, over };
+    return { formed: asked && pressed && typed === TYPED, missed, typed, after, over };
   };
   // ── (f) A FOR-YOU ITEM ASKED ABOVE THE LOADED PART ── filed 1.5 s before a turn's own record (inside the landing's 2 s): a tenth down the map; `before` = an
   // hour before the file's first record; `unread` = a sixth down the map (a fifth is the last that surely stands above the list of this file), the reader standing at the tenth, and the first page of its lines refused

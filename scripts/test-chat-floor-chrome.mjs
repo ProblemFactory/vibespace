@@ -113,8 +113,8 @@ const line = async (url) => {
   sock.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') pageErrors.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || 'unknown'); });
   return (method, params = {}) => new Promise((res, rej) => { const id = ++seq, tm = setTimeout(() => { pend.delete(id); rej(new Error('cdp timeout: ' + method)); }, 30000); pend.set(id, (m) => { clearTimeout(tm); m.error ? rej(new Error(m.error.message)) : res(m.result); }); sock.send(J({ id, method, params })); });
 };
-/** what the page is asked: the numbers on it, where a card stands, what it asked the hub for */
-const KIT = `window.__asks = []; { const f = window.fetch; window.fetch = function (u) { try { const s = String((u && u.url) || u); if (/\\/api\\/session-(messages|history-gap)\\?/.test(s)) window.__asks.push(s); } catch { } return f.apply(this, arguments); }; }
+/** what the page is asked: the numbers on it, where a card stands, what it asked the hub for (`__at`: the card at the pane's edge as each ask went out) */
+const KIT = `window.__asks = []; window.__at = []; { const f = window.fetch; window.fetch = function (u) { try { const s = String((u && u.url) || u); if (/\\/api\\/session-(messages|history-gap)\\?/.test(s)) window.__at[window.__asks.push(s) - 1] = window.__w.edge()[0]; } catch { } return f.apply(this, arguments); }; }
 window.__w = {
   conv: null, over: false,
   view() { return [...(window.app?.sessions?.values?.() || [])].filter((v) => v && v._messageList && !!v._readOnly === this.over && v._getSessionIds().backendSessionId === this.conv).at(-1) || null; },
@@ -194,8 +194,8 @@ try {
   await took('② a window wholly before the list', async () => {
     const [s0, r, s1] = await before(A, 'down');
     ok(s0.place[1] < CUT && r?.ok === true && s1.floor === CUT && J([s1.edge, s1.n, s1.st]) === J([s0.edge, s0.n, s0.st]) && !s1.said, 'the hub lets go of all that a window shows, and more: no card of it moves, and nothing is said', { s0, r, s1 });
-    const { e, from } = await notch(A), landed = await until(() => A.ev('window.__w.view()._teleported && !window.__w.busy()'), 10000), a = await A.ev(`window.__w.where(${e[0]})`); await sleep(2200); const b = await A.ev(`window.__w.where(${e[0]})`), s2 = await A.state(), asks = await A.ev(`window.__w.asked(${from})`);
-    ok(!!landed && Math.abs(a - (e[1] - 120)) <= 2 && Math.abs(b - a) <= 2 && s2.torn === null && !s2.said && [e[0] - 1, e[0]].some((l) => asks[0] === `lines:${l}`) && LIST_FROM(asks).length === 0, 'one notch at its end: one read of the file\'s lines, round their card, which moved on by that notch and stands there two seconds later; no word of it', { e, a, b, asks, s2 });
+    const { e, from } = await notch(A), landed = await until(() => A.ev('window.__w.view()._teleported && !window.__w.busy()'), 10000), a = await A.ev(`window.__w.where(${e[0]})`); await sleep(2200); const b = await A.ev(`window.__w.where(${e[0]})`), s2 = await A.state(), asks = await A.ev(`window.__w.asked(${from})`), at = await A.ev(`window.__at[${from} + window.__asks.slice(${from}).findIndex((s) => s.includes('want='))]`);
+    ok(!!landed && Math.abs(a - (e[1] - 120)) <= 2 && Math.abs(b - a) <= 2 && s2.torn === null && !s2.said && at >= e[0] && asks.length === 1 && [at - 1, at].some((l) => asks[0] === `lines:${l}`), 'one notch at its end: one read of the file\'s lines, round the card they read as it goes out; the card they read before moved on by that notch and stands there two seconds later; no word of it', { e, at, a, b, asks, s2 });
     await A.shot('floor-one-notch.png');
     const down = await A.roll(1, atLast(N)); ok(well(down) && down.last.tele, 'from there down to the last message, each once', down);
     const pressed = await A.press('(window.__w.view()._scrollBtn)'), newest = await until(async () => { const s = await A.state(); return !s.tele && s.pinned && s.to === N && s.room <= 2 ? s : null; }, 10000); ok(pressed === true && !!newest && newest.torn === null, 'the arrow goes to the newest messages', { pressed, why: A.press.lastMiss || null, s: await A.state() });
