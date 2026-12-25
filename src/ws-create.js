@@ -546,12 +546,19 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // rows B-ea64 / B-0848: A CONVERSATION NOBODY HAD SPOKEN TO YET, begun in a terminal after another one, has nothing saved with it: how the one before it was saved to run is saved with it from its first word on. Started
           // again before one (a Restart, a Resume by any door, after this hub or its computer was started again too) it starts so, and has it saved then (below). Where that list cannot be read nothing is started: it might start wider
           const due = data.resume && data.resumeId && !data.fork && !data.keeperSid ? (carry && carry.takes ? { from: carry.takes, paid: '' } : await OPS.takesOf(activeSessions, backend, String(data.resumeId))) : null, takes = due && due.from;
-          let from = null;
+          let from = null, laidHere = false;
           if (takes) {
             try { from = OPS.savedWith(`${backend}:${takes}`); }
             catch (e) { const words = i18nKey('The settings this conversation is to start with cannot be read right now, so nothing was started. Try again in a moment.'); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: (e && e.code) || 'store_unread', resumeId: data.resumeId, i18n: { key: words }, message: words })); break; }
+            const named = !!data.accountId;
             Object.assign(data, onlyModels(takenStart(data, from, { restarts: !!carry, keyed: !!ws && ws._byKey === true, paid: due.paid })));
+            laidHere = !named && !!data.accountId;   // (row B-a2bc, below)
           }
+          // ROW B-a2bc: WHOSE WORD THE ACCOUNT IS that this conversation is saved with: one VibeSpace noted itself as its terminal left it is nobody's pick (`noted`: src/stated-picks.js ⑫). And one nobody had spoken to goes on the account of its last run,
+          // by the rules above, no word of its sender: picked where it was picked for the one before it, else nobody's
+          const noted = data.resume && data.resumeId && !data.fork ? OPS.notedWith(`${backend}:${data.resumeId}`) : '';   // (a list that cannot be read: what the sender says stands, as a pick)
+          if (noted && (savedSaid ? savedSaid.account : data.accountId) === noted) savedSaid = { ...savedSaid, account: '' };
+          if (takes && data.accountId && !(savedSaid && savedSaid.account) && (laidHere || (carry && /^(run|stands-in)$/.test(carry.from.account || '')))) savedSaid = { account: STATED.pickedAccountOf(from) === data.accountId ? data.accountId : '' };
           data._loginSaid = !!(carry && carry.loginSaid);   // r16410: this machine's own login, laid by the rule above and stated by nobody: the two looks for a process that still runs on a paired machine go on (src/spawn/ssh.js, dial.js); never a frame's word
           data._runLeftArgs = (carry && carry.argsLeft) || false;   // row B-4492: this hub's record says that the run this restart goes on from was started without the instance's arguments that name a mode, or (of a program nobody here can speak for) the mode it named; never a frame's word either
           data._modeNotKnown = !!(carry && carry.argsLeft === true && carry.from.permission === 'strictest');   // …and where that word is all that is known of it, the mode this restart names is the rule's stand-in, not that run's: the notice says so (主开发 r17225)
@@ -1644,7 +1651,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             _startedByKey: startedByKey,   // 主开发 r16359: its restart lays none of the instance's extra arguments (null: not known)
             _modelLeft: (!data.keeperSid && (!data._branch || data._leftGone) && data._pickLeft) || null,   // row B-a2bc: …and this start left the model of a removed provider behind (the next one does too; a fork's only where that word is read back from its conversation)
             _argsLeftOut: (data._branch ? data._branch.args : data._argsLeft) ? true : null,   // row B-4492: …and this start left those of them out that name a mode, a branch of a key's run all of them (a restart of it does the first too)
-            _savedAtStart: savedAtStart(data),   // 主开发 r15096: the permission, effort and account SAVED with the conversation as this run begins — its restart compares
+            _savedAtStart: savedAtStart(noted && ranGone === noted && data.savedPicks ? { ...data, savedPicks: { ...data.savedPicks, account: '' } } : data),   // 主开发 r15096: the permission, effort and account SAVED with the conversation as this run begins — its restart compares
             _modelLocked: !!data.modelLock,  // #6 lock v2: re-pin the target model after any fallback (turn-end)
             // EXPLICIT target only (review-caught): inferring it from data.model
             // re-targeted the lock to claude.defaultModel on any resume whose
@@ -2387,6 +2394,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // The account it last ran on was removed, none is saved for it: this start is on the default, named, or with none on its machine's own login. Said HERE, of a program this start began: before the start it was said of one that was refused
           // further down too, and of one that went into a run still standing on that machine, whoever pays for that one. Where nobody pressed no page may be open to hear it: it stands in For you too (主开发 r17186, Q1)
           if (ranGone && !data.keeperSid) {
+            if (noted === ranGone) OPS.notedGone(`${backend}:${data.resumeId}`, noted);   // (the hub's own word, taken back by the hub)
             const RCY = require('./resume-continuity.js'), at = session._accountId || '', rec = (() => { try { return (at && (accounts?.get?.(at) || accounts?.providerRecordOf?.(at))) || null; } catch { return null; } })(), words = rec ? RCY.RAN_GONE_ON : RCY.RAN_GONE;
             const params = { name: String(session.name || '').slice(0, 80) || 'This conversation', ...(rec ? { account: String(rec.name || rec.label || at).slice(0, 80) } : {}) }, said = words.replace(/\{(name|account)\}/g, (m, k) => params[k]);
             try { serverNotice?.(`resume-acct-gone-${id}`, said, { level: 1, i18n: { key: words, params }, journal: `account ${ranGone}` }); } catch { }

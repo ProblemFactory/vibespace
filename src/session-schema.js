@@ -396,6 +396,7 @@ const SESSION_FIELDS = {
 // longer mentions it FAILS the census (the allowlist cannot go stale around a key).
 const SESSION_CONFIG_ONLY = {
   permissionByHand: { reader: 'src/stated-picks.js', example: 'plan', why: 'row B-4492 (主开发 r16952): the permission mode a person picked by hand, beside `permission` and true only while it equals it — the hub reads it at every start (src/server/hand-mode.js, src/server/fork-start.js) and keeps it right at the doors that save it (`handsKept`); never copied onto the live session' },
+  accountRan: { reader: 'src/stated-picks.js', example: 'sub-1', why: 'row B-a2bc (主开发 r17541): the account beside it was noted by VibeSpace as the conversation\'s terminal left it, and picked by nobody; true only while the two are equal, so a removal lets it give way to the default (src/server/fork-start.js, src/ws-create.js, src/server/delivery-wake.js). The hub alone writes it (`handsKept`); never copied onto the live session' },
   groupManager: { reader: 'src/agent-routes.js', example: true, why: "the Session Properties 'group manager' toggle — read server-side straight from user-state sessionConfigs (agent-routes), never copied onto the live session" },
 };
 

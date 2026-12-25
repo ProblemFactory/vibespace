@@ -134,10 +134,10 @@ console.log('— ② CLEARED AGAIN BEFORE A WORD');
 
 console.log('— ③ WHAT THE ONE THAT IS LEFT COMES BACK ON');
 {
-  const leaves = async (tag, saved = null, o = {}) => { const w = world(tag, o), s = w.open('sess-1', { account: 'acct-2', name: 'Given by hand' }), A = idOf(s); if (saved) w.state().sessionConfigs['claude:' + A] = saved; await w.start('sess-1', A, 'startup'); await w.clk.pass(60000); await w.start('sess-1', w.clears('sess-1'), 'clear'); return w.saved(A); };
+  const leaves = async (tag, saved = null, o = {}) => { const w = world(tag, o), s = w.open('sess-1', { account: 'acct-2', name: 'Given by hand' }), A = idOf(s); if (saved) w.state().sessionConfigs['claude:' + A] = saved; await w.start('sess-1', A, 'startup'); await w.clk.pass(60000); await w.start('sess-1', w.clears('sess-1'), 'clear'); whose.push((w.state().sessionConfigs['claude:' + A] || {}).accountRan || null); return w.saved(A); }, whose = [];
   const now = await leaves('left'), picked = await leaves('left-saved', { account: 'acct-9' }), red = await leaves('left-red', null, { HUBS: cutOf('src/server/window-standing.js', "    if (!unspoken) each('what it ran on', () => ops.savePicksLeft(id, s, was));", '', 'nothing-written') });
   ok(same(now, ['acct-2', 'Given by hand']), 'the account it ran on and the name it was given are in its own saved settings, where every road of a resume reads them', now);
-  ok(same(picked, ['acct-9', 'Given by hand']), 'an account a person saved for it stands', picked);
+  ok(same(picked, ['acct-9', 'Given by hand']) && same(whose, ['acct-2', null, null]), 'an account a person saved for it stands; the one written there says that nobody picked it (row B-a2bc)', { picked, whose });
   ok(same(red, [null, null]), 'RED (nothing is written as it is left): it comes back on the default account, under no name', red);
   // …and WHAT ITS START STILL OWED IT where the list took nothing yet (a branch's mode, and what narrows its tools): to that one, before its window goes on, and at every end of a window that is nobody and was not proven to have left it
   const OWED = { permission: 'plan', permissionByHand: 'plan', tools: { deny: ['WebFetch'] } }, REST = { saved: true }, STANDING = 'src/server/window-standing.js', OPSF = 'src/server/conversation-ops.js';

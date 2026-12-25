@@ -1876,7 +1876,8 @@ export function installSessionLifecycle(App, ctx = {}) {
     const bill = billingRow(backend);
     return resumeAccountVerdict({
       // the account the create WILL use (resumeAccountOf — r2: the row's own account is judged, not the default it never runs on)
-      pinned: { account: (its ? account : resumeAccountOf(saved.account, this.sidebar?._allSessions, backend, backendSessionId, { bound: accountBound(backend) && !hostId })) || '', backend, host: hostId || null,
+      // (one VibeSpace noted there itself is judged by the hub's word on it, `ran`; one picked for the conversation before this one, which nobody has spoken to yet, is told by that word too)
+      pinned: { account: (its ? account : ran && ran.saved ? ran.id : resumeAccountOf(ran && saved.account && saved.accountRan === saved.account ? '' : saved.account, this.sidebar?._allSessions, backend, backendSessionId, { bound: accountBound(backend) && !hostId })) || '', backend, host: hostId || null,
         // B-a5a4 follow-up: a conversation that lives in ONE account's own store is offered that account alone (the server refuses
         // every other; a host's resume is not judged there — ws-create's seam skips it)
         ran: its ? null : ran, heldBy: accountBound(backend) && !hostId ? keptAccountOf(this.sidebar?._allSessions, backend, backendSessionId) : undefined },
@@ -1957,10 +1958,10 @@ export function installSessionLifecycle(App, ctx = {}) {
    *  answer in 3 s, or nobody knows (`unread`): the default is judged, as before, and the start stays the judge. {live: true}: it runs by now */
   async _resumePays({ backend = 'claude', backendSessionId, hostId, account } = {}) {
     if (account !== undefined || hostId || !backendSessionId || !this.ws?.request || !backendFeatureCaps(backend).accounts || accountBound(backend)) return null;
-    if (this.sidebar?.getSessionConfig?.({ backend, backendSessionId })?.account) return null;
+    const saved = this.sidebar?.getSessionConfig?.({ backend, backendSessionId }) || {}; if (saved.account && saved.accountRan !== saved.account) return null;   // (one that VibeSpace noted there itself is nobody's pick: src/stated-picks.js ⑫)
     const ask = { type: 'resume-pays', reqId: `resume-pays-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, backend, resumeId: backendSessionId };
     const a = await new Promise((done) => { const stop = this.ws.request(ask, (m) => { if (m.type !== 'resume-pays' || m.reqId !== ask.reqId) return false; done(m.account || null); return true; }, { timeoutMs: 3000, onTimeout: () => { stop(); done(null); } }); });
-    return a && !a.unread ? { id: a.id || '', gone: a.gone === true, ...(a.live === true ? { live: true } : {}) } : null;
+    return a && !a.unread ? { id: a.id || '', gone: a.gone === true, ...(a.saved === true ? { saved: true } : {}), ...(a.live === true ? { live: true } : {}) } : null;
   },
   /** The Resume press's question, on FRESH facts: a login the CLI wiped broadcasts nothing, so a page loaded before the
    *  wipe still holds "serves" (the incident's page) — and a re-login may have landed since the last broadcast. One

@@ -138,8 +138,9 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // B-574d (lane lg-store-writes, 主开发 r15120): ended ON PURPOSE, and a job it carries is not read yet (the jobs engine reads its file after
     // the hub listens) — whether a person lets that job wake it is not known: the wake stays owed until that read, never refused for good
     if (!ended.ok && ended.code === 'ended_on_purpose' && deliveries.some((d) => d && d.grantNotRead)) return { ok: false, outcome: 'held', code: 'not-started', why: 'the job records are not read yet — whether a person lets its job wake it is judged once they are' };
-    let stated = null;
+    let stated = null, noted = false;   // `noted`: VibeSpace wrote that one there itself, as the conversation's terminal left it (row B-a2bc, src/stated-picks.js ⑫): billed as a stated one, but nobody picked it, so it gives way where it was removed
     try { stated = typeof seams.configAccountOf === 'function' ? seams.configAccountOf(key) : null; } catch { stated = null; }
+    try { noted = !!stated && typeof seams.notedAccountOf === 'function' && seams.notedAccountOf(key) === stated; } catch { noted = false; }
     // NO account stated and NONE kept (主开发 14:26Z): the create would pick the account whose index lists the conversation
     // (ws-create's held-account rule — routes/sessions heldAccountOf, the SAME lookup) — resolved HERE and judged, so the limit
     // judged and the account the turn runs on are one; a harness that keeps its conversations per account and names none refuses
@@ -148,7 +149,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (held && held.refuse) return { ok: false, outcome: 'refused', code: 'account_unknown', why: String(held.refuse).slice(0, 300) };
     // ROW B-a2bc (主开发 r17186, Q1): nothing picked for it and the account it last ran on was removed since: it starts on what a New Session takes today (`seams.goneRun`: the default, else this machine's own login). THAT one is judged and
     // handed to the reopen, with the word that the other gave way (`ranGone`: the create says it, in For you too). On another machine the default may not be used: nobody is named there, judged and started as any conversation of it that has no account
-    const was = payerOf(meta, backend, stated || (held && held.accountId) || null), left = !stated && was._accountId && typeof seams.goneRun === 'function' ? seams.goneRun(was._accountId, backend, was.host) : null;
+    const was = payerOf(meta, backend, stated || (held && held.accountId) || null), left = (!stated || noted) && was._accountId && typeof seams.goneRun === 'function' ? seams.goneRun(was._accountId, backend, was.host) : null;
     const payer = left ? { ...was, _accountId: left.on, accountId: left.on } : was;
     // WHO IS JUDGED TO PAY (row B-8604): «this machine's login», picked for the conversation, is that login: a running conversation on it names no account, and its limit and its budget stand under the machine's own name. The reopen is
     // handed the pick as it stands (nothing named there would start it on the instance's default account)

@@ -41,7 +41,7 @@ const FIELDS = {
   `),
   run: words(`
     _accountId _authAtSpawn _billingHow _oatRoad _oatGen _oatFileGen _heldPoolMember _heldPoolOrigin _heldRestartAskedAt _heldLinkSaid _poolPick _poolFallback _poolFallbackDwell _apiKeySource _markProofStart
-    _permissionMode _effort _effortOrigin _spawnModel _modelOrigin _spawnContext _pickedModel _pickedModelAt _modelLocked _lockedModel _lockedContext _settingsFileGoverns _outputStyle
+    _permissionMode _effort _effortOrigin _spawnModel _modelLeft _modelOrigin _spawnContext _pickedModel _pickedModelAt _modelLocked _lockedModel _lockedContext _settingsFileGoverns _outputStyle
     _fileCheckpoints _fileCheckpointsFacts _cpuNice _autoAllowed _worktree _worktreePath _modeSaid _cmdYes _argsLeftOut _planAllowed _modeAccepted _beforePlan _typedModel _picksSent _pendingModeReqs _secondStepSaid
     _modelSeq _askSeq _servedSeq _servedFactModel _servedRecIds _askRefused _askReport _reportSeq _echoModel _echoSeq _cliModel _servedQuiet _quietParse _fallbackStopFired _servedModel
     _servedModelAt _servedViaFallback _codexResetTriedAt _resetCreditEvent _resetCreditOrigin _resetCreditUnwrittenFor _resetCreditKey _resetCreditStale _resetCreditAsked _resetCreditsSeen
@@ -118,7 +118,7 @@ const NEXT = {
 
 /** THE RECORD'S NAMES (data/session-meta), each with the live field it keeps. Its side and what becomes of it are THAT FIELD'S: one fact, one side. */
 const RECORD = {
-  name: 'name', nameExplicit: '_nameExplicit', purpose: '_purpose', cwd: 'cwd', spawnModel: '_spawnModel', cpuNice: '_cpuNice', autoResume: '_autoResume', agentdPipe: 'agentdPipe', host: 'host',
+  name: 'name', nameExplicit: '_nameExplicit', purpose: '_purpose', cwd: 'cwd', spawnModel: '_spawnModel', modelLeft: '_modelLeft', cpuNice: '_cpuNice', autoResume: '_autoResume', agentdPipe: 'agentdPipe', host: 'host',
   hostName: 'hostName', keeperSid: 'keeperSid', dialDeviceId: '_dialDeviceId', bridgePort: '_bridgePort', dialReversePort: '_dialReversePort', agentdSession: '_agentdSession',
   cwdRecreated: '_cwdRecreated', forkRequested: '_forkRequested', forkSourceId: '_forkSourceId', browserPinOwed: '_browserPinOwed', resumeSpawn: '_resumeSpawn', sawFirstId: '_sawFirstId',
   remotePort: '_remotePort', backend: 'backend', backendSessionId: 'backendSessionId', claudeSessionId: 'claudeSessionId', sourceKind: 'sourceKind', agentKind: 'agentKind', agentRole: 'agentRole',

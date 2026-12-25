@@ -36,6 +36,9 @@
  *    (`byHandOf`), so a later save of another mode ends it whoever made it, and a record from before has none. What it does: src/mode-args.js. Who may write it: a press in the chat at the program's yes, from a socket
  *    proven a person's at its handshake (src/server/press-road.js); the session's own parameters, on a request with that same proof (`handsKept`, src/routes/persistence.js); the New Session form's row where the
  *    person changed it, by its socket's proof (src/ws-create.js). A branch has its source's. Never a default, a key's or an agent's mode, or one the program moved to by itself.
+ *  ⑫ AN ACCOUNT VIBESPACE ITSELF NOTED IS NO PICK (row B-a2bc, 主开发 r17541). A conversation that its terminal's program left is saved with the account it ran on, or nothing would say who pays for it (row B-0848:
+ *    conversation-ops savePicksLeft). Beside `account` stands `accountRan`, THAT VERY ACCOUNT: true only while the two are equal, as the mark of ⑪. Removed since, it gives way to the default as the one of a kept record
+ *    does; an account a person picked is refused by its name (`pickedAccountOf`, `ranAccountOf`: every reader of who pays asks one of the two). It goes along where the account goes, any other account saved ends it, and no page writes one (`handsKept`).
  *
  * session._picks (record: `picks`): {model?, effort?, permission?, permissionByHand?, tools?, account?, name?} = owed · …with {over: [knobs], leaving?, start?: [what of the start is still owed beside it]} = a later hand change
  * the store has not taken yet; an empty list: a start that brings an older one back, which owes nothing of its own · {saved: true} = landed, or a
@@ -48,6 +51,10 @@ const KNOBS = Object.freeze(['model', 'effort', 'permission']);
 /** ⑪ the mark beside `mode`, where `hand` names that very mode → {permissionByHand} | {} · …and the mode a saved setting (or what is owed) says was picked by hand, '' = none */
 const handMark = (mode, hand) => (word(mode) && word(hand) === word(mode) ? { permissionByHand: word(mode) } : {});
 const byHandOf = (config) => handMark(config && config.permission, config && config.permissionByHand).permissionByHand || '';
+/** ⑫ the mark beside `account`, where `ran` names that very account → {accountRan} | {} · the account a saved setting names that VibeSpace noted there itself, '' = none · and the one a person picked, '' = none */
+const ranMark = (account, ran) => (word(account) && word(ran) === word(account) ? { accountRan: word(account) } : {});
+const ranAccountOf = (config) => ranMark(config && config.account, config && config.accountRan).accountRan || '';
+const pickedAccountOf = (config) => (ranAccountOf(config) ? '' : word(config && config.account));
 /** the knobs a later hand change names (its mark is none: it goes with its mode) */
 const knobsIn = (config) => Object.keys(config).filter((k) => k !== 'permissionByHand');
 
@@ -156,7 +163,7 @@ function landingOf(s, pays) {
   } else if (pays === 'all' && word(p.permission) && startsOf(p).includes('permission')) out.permission = word(p.permission);   // (⑩: a terminal owes a mode only as a branch, and still does beside a name typed meanwhile: `start`)
   if (out.permission) Object.assign(out, handMark(out.permission, p.permissionByHand));
   if (pays === 'all' && p.tools) out.tools = p.tools;
-  if (word(p.account) && pays === 'all') out.account = word(p.account);   // (⑨: a terminal's too)
+  if (word(p.account) && pays === 'all') Object.assign(out, { account: word(p.account) }, ranMark(p.account, p.accountRan));   // (⑨: a terminal's too; ⑫)
   return { config: out, name: word(p.name), over, leaving, ...(leaving && p.allowed ? { allowed: p.allowed } : {}), ...(p.at && typeof p.at === 'object' ? { at: p.at } : {}), ...(p.undone === true ? { undone: true } : {}), ...(p.poolPin && pays === 'all' ? { pin: p.poolPin } : {}),   // (the pin of a terminal that a Restart began: src/ws-create.js, row B-0848)
     ...(pays === 'all' && p.ran && typeof p.ran === 'object' ? { ran: Object.entries(p.ran).map(([id, owed]) => ({ id, ...landingOf({ mode: s.mode, _effort: pressedLast(owed.at) ? owed.effort : s._effort, _picks: owed }, 'all') })) } : {}) };
 }
@@ -184,6 +191,7 @@ function picksInto(state, key, { config = {}, name = '', over = [], leaving = ''
     if (k === 'permission') { const by = handMark(v, config.permissionByHand).permissionByHand; if (by ? next.permissionByHand !== by : was !== v && 'permissionByHand' in next) { delete next.permissionByHand; if (by) next.permissionByHand = by; moved = true; } }
     if (was === v) continue;
     if (v) next[k] = v; else delete next[k];
+    if (k === 'account') { delete next.accountRan; Object.assign(next, ranMark(v, config.accountRan)); }   // (⑫)
     moved = true;
   }
   if (config && config.tools && !have.tools) { next.tools = config.tools; moved = true; }   // (⑩)
@@ -194,16 +202,17 @@ function picksInto(state, key, { config = {}, name = '', over = [], leaving = ''
 }
 
 /** ⑪ AT A DOOR THAT TAKES THE WHOLE STATE, OR A PAGE'S CHANGES OF IT (src/routes/persistence.js): what of `next` may stand beside what is saved now. A mark is written by a person's page alone (`person`, the proof its
- *  socket has at a press), it stands only beside the mode it names, and it leaves only with that mode: a page from before the mark sends a conversation's settings back without it. → `next`, or a copy with those settings put right */
+ *  socket has at a press), it stands only beside the mode it names, and it leaves only with that mode: a page from before the mark sends a conversation's settings back without it. ⑫'s is the hub's own: no page writes one, and one that stands
+ *  leaves with the account it names. → `next`, or a copy with those settings put right */
 function handsKept(cur, next, person) {
   const was = (cur && cur.sessionConfigs) || {}, now = (next && next.sessionConfigs) || {}; let out = null;
   if (was === now || typeof now !== 'object') return next;
   for (const k of Object.keys(now)) {
-    const c = now[k], had = was[k]; if (!c || typeof c !== 'object' || c === had || !(c.permissionByHand || (had && had.permissionByHand))) continue;
-    const held = byHandOf(had), mode = word(c.permission), hand = (person && byHandOf(c)) || (held && held === mode ? held : '');
-    if ((c.permissionByHand || '') === hand) continue;
-    const { permissionByHand: _gone, ...rest } = c;
-    (out ||= { ...now })[k] = hand ? { ...rest, permissionByHand: hand } : rest;
+    const c = now[k], had = was[k]; if (!c || typeof c !== 'object' || c === had || !['permissionByHand', 'accountRan'].some((m) => c[m] || (had && had[m]))) continue;
+    const held = byHandOf(had), mode = word(c.permission), hand = (person && byHandOf(c)) || (held && held === mode ? held : ''), ran = ranMark(c.account, ranAccountOf(had));
+    if ((c.permissionByHand || '') === hand && (c.accountRan || '') === (ran.accountRan || '')) continue;
+    const { permissionByHand: _gone, accountRan: _ran, ...rest } = c;
+    (out ||= { ...now })[k] = { ...rest, ...(hand ? { permissionByHand: hand } : {}), ...ran };
   }
   return out ? { ...next, sessionConfigs: out } : next;
 }
@@ -218,9 +227,9 @@ function handsKept(cur, next, person) {
 const SAVED_GOES = Object.freeze({ sessionConfigs: 'copied', customNames: 'copied', sessionModes: 'copied', starredSessions: 'moved', sessionGroups: 'moved', archivedSessions: 'stays', archivedFolders: 'stays', groupFolders: 'stays' });
 /** …and inside the settings: a power is one conversation's, as a grant is (the rest is how it runs: copied) */
 const SAVED_POWERS = Object.freeze(['groupManager']);
-/** …A SETTING THAT MEANS SOMETHING ONLY BESIDE ANOTHER ONE'S VALUE goes with that one, or not at all (主开发 r17336): `permissionByHand` (⑪) names the mode that was picked, and says of no other one that it was. So it goes
+/** …A SETTING THAT MEANS SOMETHING ONLY BESIDE ANOTHER ONE'S VALUE goes with that one, or not at all (主开发 r17336): `permissionByHand` (⑪) names the mode that was picked, and says of no other one that it was, and `accountRan` (⑫) the account nobody picked. So it goes
  *  where the mode it names goes, in the place of whatever mark stood there alone; where the new one has a mode of its own the old one's mark stays, and so does one that no longer names the mode beside it */
-const SAVED_BESIDE = Object.freeze({ permissionByHand: 'permission' });
+const SAVED_BESIDE = Object.freeze({ permissionByHand: 'permission', accountRan: 'account' });
 /** …and so at the START of a conversation that is to begin by another one's settings, before it has them itself (rows B-ea64, B-0848: a terminal's next one that nobody had spoken to): `own` = what is saved with it by now, `before` = the
  *  other one's, for what is empty there. Who pays is no part of it: that start goes on the account its last run was on (src/resume-continuity.js takenStart) → the settings it starts by */
 function startsBy(own, before) {
@@ -339,4 +348,4 @@ const LEFT_UNKNOWN = '{name}: {picked}, the model picked for the conversation th
 const LEFT_HERE = '{name}: an account used earlier in this conversation was removed, so it was started without asking for that account’s model, {picked}. To use another one, pick it for this conversation.';   // …and of a Resume (row B-a2bc)
 const LEFT_GONE = '{name}: an account that the conversation it was forked from ran on was removed, so the fork was started without asking for that conversation’s model, {picked}.';
 
-module.exports = { ofKey, handMark, byHandOf, knobsIn, handsKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, handConfig, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, savedAlong, startsBy, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, LEFT_HERE, SAVED };
+module.exports = { ofKey, handMark, byHandOf, ranAccountOf, pickedAccountOf, knobsIn, handsKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, handConfig, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, savedAlong, startsBy, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, LEFT_HERE, SAVED };

@@ -19,7 +19,7 @@ const KEEPS = require('../fork-keeps.js');
 const { capsOf } = require('../backend-caps.js');
 const { givesWay } = require('../mode-args.js');
 const { fenceAt } = require('./hand-mode.js');
-const { byHandOf, startsBy } = require('../stated-picks.js');
+const { byHandOf, startsBy, pickedAccountOf, ranAccountOf } = require('../stated-picks.js');
 const { splitExtraArgs } = require('../spawn/line.js');
 const { isThirdPartyAccount, servedByThirdParty } = require('../provider-ids.js');
 const { modeNotRead } = require('../resume-continuity.js');
@@ -79,7 +79,7 @@ async function modelGone({ backend, id, model, read = false, gone = '', named = 
   const its = !!was && sameModel(was.model || '', model);
   if (was && was.modelLeft && !its && sameModel(was.modelLeft, model)) return true;
   if (fork || !(its || read || !was || typeof was.model !== 'string')) return false;   // (picked since: nobody is asked whose account that run's was, a look at every kept record)
-  const at = gone || (mine ? word(mine.accountId) : named ? on || await lastOf(backend, id, {}, { harness, accounts }) : '');
+  const at = gone || (mine ? word(mine.accountId) : named ? on || require('./conversation-ops.js').notedWith(`${backend}:${id}`) || await lastOf(backend, id, {}, { harness, accounts }) : '');
   return isThirdPartyAccount(at) && removedNow(at, backend, accounts);
 }
 /** an account as a page names it → {name: an account's or a third-party provider's, '' = not known here, pool} */
@@ -90,15 +90,16 @@ const whoIs = (id, accounts) => { let r = null; try { r = !id ? null : isThirdPa
  * nothing is saved, `gone`: its run's was removed since, `on`: the account that pays, the default's where none is named, '' = none, null = not known now, `name`, `pool`: that one's, as far as it can be read here, `unread`: nobody knows
  * who pays, for a run is listed whose record is still being read and that may be the source: never the default on a guess (the dialog asks which account, the create refuses one that names none), `lost`: the name that run is listed under where its record could not be read, so asking again tells no more }, or null: that program's
  * accounts are not VibeSpace's to choose, or the saved settings cannot be read (branchOf refuses that one).
- * The order: what is saved with the source · the run it is in now, whose record naming none says the machine's own login, but where its window went back into it and nobody has read it (`_valuesNotKnown`) · ended, on this
- * machine: the account its next Resume finds (lastOf). AN ACCOUNT NOBODY PICKED THAT WAS REMOVED SINCE (r17147, r17192; `removedNow`), a third-party provider too, is nobody's: a branch takes
+ * The order: what a person picked for the source · the run it is in now, whose record naming none says the machine's own login, but where its window went back into it and nobody has read it (`_valuesNotKnown`) · ended: the
+ * account VibeSpace noted there as its terminal left it (src/stated-picks.js ⑫) · on this machine: the account its next Resume finds (lastOf). AN ACCOUNT NOBODY PICKED THAT WAS REMOVED SINCE (r17147, r17192; `removedNow`), a third-party provider too, is nobody's: a branch takes
  * what a new conversation takes today, and so does the source's own Resume (row B-a2bc), whose bar asks this very answer first (`resumePays`)
  */
 async function payerOf({ backend = 'claude', resumeId, hostId = null } = {}, { activeSessions, harness = null, accounts = null } = {}) {
   if (!accounts || !harness || !harness.creds) return null;
-  const OPS = require('./conversation-ops.js'), cid = String(resumeId || ''); let saved = ''; try { saved = word((OPS.savedWith(`${backend}:${cid}`) || {}).account); } catch { return null; }
+  const OPS = require('./conversation-ops.js'), cid = String(resumeId || ''); let saved = '', noted = ''; try { const c = OPS.savedWith(`${backend}:${cid}`); saved = pickedAccountOf(c); noted = ranAccountOf(c); } catch { return null; }
   const is = runningOf(activeSessions, backend, cid), { live } = is; if (!saved && !live && is.unread) return { id: '', saved: false, gone: false, on: null, name: '', pool: false, unread: true, ...(is.lost ? { lost: is.lost } : {}) };
-  let id = saved || (live ? word(live._accountId) || (live._valuesNotKnown === true ? '' : 'subscription') : await lastOf(backend, cid, is, { hostId, harness, accounts, due: await OPS.takesOf(activeSessions, backend, cid) }));
+  const due = saved || live ? null : await OPS.takesOf(activeSessions, backend, cid); if (due && due.paid) try { if (pickedAccountOf(OPS.savedWith(`${backend}:${due.from}`)) === due.paid) saved = due.paid; } catch { return null; }   // (nobody had spoken to it: what was picked for the one before it is its own, row B-0848)
+  let id = saved || (live ? word(live._accountId) || (live._valuesNotKnown === true ? '' : 'subscription') : noted || await lastOf(backend, cid, is, { hostId, harness, accounts, due }));
   // (an accounts list that cannot be read calls nobody removed, and names no default)
   const unread = typeof accounts.held === 'function' && !!accounts.held(), gone = !saved && removedNow(id, backend, accounts);
   if (gone) id = '';

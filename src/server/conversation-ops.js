@@ -579,6 +579,11 @@ function opsOver(getDeps) {
   function readsOf(backend) { let st = null; try { st = require('../harnesses').harnessOf(backend || 'claude').store; } catch { st = null; } return { model: typeof (st && st.lastTurnModel) === 'function', effort: typeof (st && st.lastTurnEffort) === 'function' }; }
   /** WHAT IS SAVED WITH A CONVERSATION (Session Properties, a pick of its own) → its settings, or null: none. Of the list as it stands NOW, a change of this moment in it; a list held unread throws `store_unread` (row B-a545: a
    *  branch is held to what its source keeps, src/server/fork-start.js) */
+  /** …the account a person picked for it · the one the hub noted there itself (row B-a2bc, stated-picks ⑫) → '' = none, or the list cannot be read */
+  const pickedWith = (key) => { try { return PICKS.pickedAccountOf(savedWith(key)); } catch { return ''; } };
+  const notedWith = (key) => { try { return PICKS.ranAccountOf(savedWith(key)); } catch { return ''; } };
+  /** row B-a2bc: A START WENT ON WITHOUT THE ACCOUNT NOTED THERE, which was removed: taken off again, for the new run's own record says from here on who pays. A list that takes nothing now keeps it, and the next start finds it removed again */
+  function notedGone(key, account) { try { if (notedWith(key) === account && typeof D().savePicks === 'function') D().savePicks([{ key, config: { account: '' }, over: ['account'] }]); } catch (err) { console.warn(`[picks] ${key}: the removed account it was noted to run on still stands in its settings (${(err && err.code) || 'an error'})`); } }
   function savedWith(key) { const read = D().userState; return typeof read === 'function' ? PICKS.ofKey((read() || {}).sessionConfigs, key) : null; }
   /** A HAND CHANGE of a running conversation (the last one wins): while something is owed it joins that; else it is saved over the pick
    *  before, and one the store cannot take now stays owed. `change` = {model | effort | permission}; `leaving` = only where that is the
@@ -954,9 +959,11 @@ function opsOver(getDeps) {
   /** …WHAT THE ONE THAT IS LEFT RAN ON GOES INTO ITS OWN SAVED SETTINGS, the empty fields alone (its account, and a name that was given to it): what a kept record hands a resume (resume-continuity
    *  leftPicksOf, the one function of both), written now, since the window's record goes on with the window. What a person saved stands. A list that takes nothing now leaves it owed, in this hub's memory
    *  alone, as for an ended run (settlePicks lands those first). `next`: one that began here and that its window never took (what a person left the one before it out of could not be written for it: window-standing owedGoes) has the account
-   *  its program ran on too, and what beginsHere and firstPrompt would have given it: the name stated in the start's form, the pinned pool member → true: written, or nothing to write */
-  function savePicksLeft(id, s, cid, { next = false } = {}) {
-    const left = leftPicksOf(s), pin = next && s._poolPin && s._poolPin.memberId ? s._poolPin : null, own = (next && s._startGave && s._startGave.name) || '';
+   *  its program ran on too, and what beginsHere and firstPrompt would have given it: the name stated in the start's form, the pinned pool member. That account is written as the hub's own word (stated-picks ⑫, row B-a2bc), but where a
+   *  person picked it: for the start, still owed, or for the one before (`from`), whose settings that one takes along → true: written, or nothing to write */
+  function savePicksLeft(id, s, cid, { next = false, from = null } = {}) {
+    const left = leftPicksOf(s), on = left && left.config.account, mine = on && ((s._picks || {}).account === on || (!!from && pickedWith(`${s.backend || 'claude'}:${from}`) === on)); if (on && !mine) left.config.accountRan = on;
+    const pin = next && s._poolPin && s._poolPin.memberId ? s._poolPin : null, own = (next && s._startGave && s._startGave.name) || '';
     const row = left || own || pin ? { config: {}, ...left, ...(own ? { name: own } : {}), ...(pin ? { pin } : {}) } : null, key = `${s.backend || 'claude'}:${cid}`, noted = s._savedAtStart && s._savedAtStart.id === cid ? s._savedAtStart : null; if (!cid || !row) return true;   // (`noted`: an account taken away from it since stays that, row B-ea64)
     const save = D().savePicks; let n = null;
     try { n = typeof save === 'function' ? save([{ key, ...row, ...(noted ? { noted } : {}) }]) : null; } catch (e) { const cause = errWord(e); console.warn(`[picks] ${id}: what the conversation it left ran on was not saved, it stays owed: ${cause}`); }
@@ -1001,7 +1008,7 @@ function opsOver(getDeps) {
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { savedGoesOn, savedWentOn, beforePlan, takesSaved, savePicksLeft, owedLeft, beginsHere, firstPrompt, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, savedWith, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { savedGoesOn, savedWentOn, beforePlan, takesSaved, savePicksLeft, owedLeft, beginsHere, firstPrompt, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, savedWith, notedWith, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */

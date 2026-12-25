@@ -586,7 +586,7 @@ export function installSidebarState(SidebarClass) {
     // (`config: {key, example}` / SESSION_CONFIG_ONLY) and test-session-schema
     // drives THIS function with each example — a key it drops is red. (Owner ruling 9's
     // 'worktree' is one of the TRI-STATE keys below, not this truthy list.)
-    for (const k of ['model', 'effort', 'permission', 'permissionByHand', 'account', 'groupManager', 'modelLock', 'lockModel', 'lockContext', 'outputStyle']) {   // lockContext: B-6c55 · permissionByHand: row B-4492, the mode picked by hand (the hub takes it off where `permission` is another by now)
+    for (const k of ['model', 'effort', 'permission', 'permissionByHand', 'account', 'accountRan', 'groupManager', 'modelLock', 'lockModel', 'lockContext', 'outputStyle']) {   // lockContext: B-6c55 · permissionByHand: row B-4492, the mode picked by hand (the hub takes it off where `permission` is another by now) · accountRan: row B-a2bc, the account the hub noted itself (it takes that off with the account)
       if (config?.[k]) clean[k] = config[k];
     }
     // autoResume is TRI-STATE: an explicit false must persist (its whole point
