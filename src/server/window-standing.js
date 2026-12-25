@@ -229,13 +229,14 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   /** …and what is known of one that is owed stands beside it, in the record too, for the hub may be started again before that one is left (W.owedMarks) */
   const marked = (id, s, x, as, what = true) => { const o = (s._outOwed || []).find((y) => y.id === x); if (!o || o[as]) return; o[as] = what; keepMeta(id, s, { outOwed: s._outOwed }); };
   /** …and one that is owed and that its program leaves, or whose window ends, before the window took it: how the one before it is saved to run (`gives`: a stricter mode, what narrows its tools, a login of this computer's own that was picked) is
-   *  saved with it, as its first word would have had it, then what it ran on here and what the window's start gives each of its conversations; once (`saved`), so that what a person changes there since stands; where the list takes nothing now, not yet. Nothing else says who
+   *  saved with it, as its first word would have had it, then what it ran on here and what the window's start gives each of its conversations; once (`saved`), so that what a person changes there since stands; where the list takes nothing now, not before it has. Nothing else says who
    *  pays for it. (One that nobody spoke to has none, as ever, but for the first of a window that a Restart began, which has all that its own create stated. That one paid, the window is no longer before its first: the next one is as after a clear of it, and takes its saved settings along at the first word) */
   const owedGoes = (id, s) => {
-    const n = W.nobodyOf(s), o = n && (s._outOwed || []).find((y) => y.id === n.named), x = o && !o.saved ? o.id : null; if (!x || !(n.first || o.spoken)) return; let took = {};
+    const n = W.nobodyOf(s), o = n && (s._outOwed || []).find((y) => y.id === n.named), x = o && !o.saved ? o.id : null; if (!x || !(n.first || o.spoken)) return;
+    const wrote = (config) => { const note = s._savedAtStart; marked(id, s, x, 'saved', W.owedMarks({ saved: { ...(note && note.id === x ? note : {}), ...config } }).saved); }; let took = {};   // (`note`: what owedLeft wrote for a first one)
     if (n.first) { ops.owedLeft(id, s, x, { all: true }); delete n.first; n.gives = x; }
-    else if (n.gives) took = ops.takesSaved(id, s, n.gives, { to: x });
-    const note = s._savedAtStart; if (ops.savePicksLeft(id, s, x, { next: true }) && took) marked(id, s, x, 'saved', W.owedMarks({ saved: { ...(note && note.id === x ? note : {}), ...took } }).saved);   // (`note`: what owedLeft wrote for a first one)
+    else if (n.gives) took = ops.takesSaved(id, s, n.gives, { to: x, wrote });
+    if (ops.savePicksLeft(id, s, x, { next: true }) && took) wrote(took);
   };
   /** THE VAULT WAS UNLOCKED: what waited for it is written now, in the act of the unlock, whichever window runs that conversation or none, and whichever its window went on with; and a window that was nobody for it alone is its next conversation's at once */
   const payAll = () => { owedYet(); for (const [id, s] of [...activeSessions]) if (s && s._outOwed) (W.nobodyOf(s) ? askNow(id, s) : Promise.resolve()).then(() => { if (stands(id, s)) payOut(id, s); }).catch((e) => log.warn(`[standing] ${id}: what it owes was not paid at the unlock (${(e && e.code) || 'an error'})`)); };
