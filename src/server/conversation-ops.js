@@ -976,8 +976,8 @@ function opsOver(getDeps) {
   }
   /** row B-ea64: …and what a person saved for how the one before it runs is saved with it (`from`: window-standing `gives`, in the next one's note as `takes` since it began): at its first prompt, or where one
    *  nobody had spoken to yet is started again (src/ws-create.js, whoever asks): that start pays the groups at once too. `to`: one that its window never took and that is left (window-standing owedGoes); the note of what
-   *  was saved as the run began stays the window's (`stays`) */
-  function takesSaved(id, s, from, { to = null } = {}) { try { savedGoesOn(s, from, to || ownIdOf(s), { settingsOnly: true, next: true, stays: !!to }); } catch (err) { console.warn(`[picks] ${id}: the saved settings did not go on with its next conversation (${(err && err.code) || 'an error'})`); } }
+   *  was saved as the run began stays the window's (`stays`) → the settings that went along, or null: none did yet (the list takes nothing now), or it failed */
+  function takesSaved(id, s, from, { to = null } = {}) { try { const r = savedGoesOn(s, from, to || ownIdOf(s), { settingsOnly: true, next: true, stays: !!to }); return r && r.config; } catch (err) { console.warn(`[picks] ${id}: the saved settings did not go on with its next conversation (${(err && err.code) || 'an error'})`); return null; } }
   /** …paid: the first prompt of an own next conversation was heard → true once */
   function firstPrompt(id, s) {
     if (!s || !s._nextWaits) return false;

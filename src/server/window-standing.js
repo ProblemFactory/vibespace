@@ -219,30 +219,30 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
    *  It is the window's, whatever its program runs by now, and is paid as soon as the list can be written: at its next call, look and end. One that is owed is taken as the window's own without a second
    *  proof (a branch cannot give one after a start of the hub) */
   const keepOut = (id, s, list) => { s._outOwed = list.length ? list.slice(-W.RAN_MAX) : null; keepMeta(id, s, { outOwed: s._outOwed }); if (stands(id, s) && W.nobodyOf(s)) broadcast(); };   // (its bar says why at once)
-  function leftOut(id, s, one) {
+  function leftOut(id, s, one, { stays = false } = {}) {   // `stays`: written, and its note is left to the look that takes it
     const rest = (s._outOwed || []).filter((o) => o.id !== one.id), r = along(id, one.after, one.id);
     if (r !== true) { const was = (s._outOwed || []).find((o) => o.id === one.id), why = W.OUT_WHY[r] || 'list', full = why === 'full' ? fullRow(one.id) : null; if (!was || was.why !== why || JSON.stringify(was.full || null) !== JSON.stringify(full)) keepOut(id, s, [...rest, { id: one.id, kind: one.kind, after: was ? was.after : one.after, why, ...(full ? { full } : {}), ...W.owedMarks(was) }]); return false; }
-    if (rest.length !== (s._outOwed || []).length) keepOut(id, s, rest); return true;
+    if (!stays && rest.length !== (s._outOwed || []).length) keepOut(id, s, rest); return true;
   }
   /** (what a window that is nobody may run now, and what a call `names`, is left to the next look, which takes it by this very note; not at its `end`) */
   const payOut = (id, s, { end = false, names = null } = {}) => { const looks = end ? [] : [...(W.nobodyOf(s) ? W.mayRunIds(s) : []), names]; for (const o of (s._outOwed || []).slice()) if (!looks.includes(o.id)) leftOut(id, s, o); };
   /** …and what is known of one that is owed stands beside it, in the record too, for the hub may be started again before that one is left (W.owedMarks) */
-  const marked = (id, s, x, as) => { const o = (s._outOwed || []).find((y) => y.id === x); if (!o || o[as]) return; o[as] = true; keepMeta(id, s, { outOwed: s._outOwed }); };
+  const marked = (id, s, x, as, what = true) => { const o = (s._outOwed || []).find((y) => y.id === x); if (!o || o[as]) return; o[as] = what; keepMeta(id, s, { outOwed: s._outOwed }); };
   /** …and one that is owed and that its program leaves, or whose window ends, before the window took it: how the one before it is saved to run (`gives`: a stricter mode, what narrows its tools, a login of this computer's own that was picked) is
-   *  saved with it, as its first word would have had it, then what it ran on here and what the window's start gives each of its conversations; once (`saved`), so that what a person changes there since stands. Nothing else says who
+   *  saved with it, as its first word would have had it, then what it ran on here and what the window's start gives each of its conversations; once (`saved`), so that what a person changes there since stands; where the list takes nothing now, not yet. Nothing else says who
    *  pays for it. (One that nobody spoke to has none, as ever, but for the first of a window that a Restart began, which has all that its own create stated. That one paid, the window is no longer before its first: the next one is as after a clear of it, and takes its saved settings along at the first word) */
   const owedGoes = (id, s) => {
-    const n = W.nobodyOf(s), o = n && (s._outOwed || []).find((y) => y.id === n.named), x = o && !o.saved ? o.id : null; if (!x || !(n.first || o.spoken)) return;
+    const n = W.nobodyOf(s), o = n && (s._outOwed || []).find((y) => y.id === n.named), x = o && !o.saved ? o.id : null; if (!x || !(n.first || o.spoken)) return; let took = {};
     if (n.first) { ops.owedLeft(id, s, x, { all: true }); delete n.first; n.gives = x; }
-    else if (n.gives) ops.takesSaved(id, s, n.gives, { to: x });
-    ops.savePicksLeft(id, s, x, { next: true }); marked(id, s, x, 'saved');
+    else if (n.gives) took = ops.takesSaved(id, s, n.gives, { to: x });
+    const note = s._savedAtStart; if (ops.savePicksLeft(id, s, x, { next: true }) && took) marked(id, s, x, 'saved', W.owedMarks({ saved: { ...(note && note.id === x ? note : {}), ...took } }).saved);   // (`note`: what owedLeft wrote for a first one)
   };
   /** THE VAULT WAS UNLOCKED: what waited for it is written now, in the act of the unlock, whichever window runs that conversation or none, and whichever its window went on with; and a window that was nobody for it alone is its next conversation's at once */
   const payAll = () => { owedYet(); for (const [id, s] of [...activeSessions]) if (s && s._outOwed) (W.nobodyOf(s) ? askNow(id, s) : Promise.resolve()).then(() => { if (stands(id, s)) payOut(id, s); }).catch((e) => log.warn(`[standing] ${id}: what it owes was not paid at the unlock (${(e && e.code) || 'an error'})`)); };
   /** MAY CONVERSATION `x` BE STARTED: not while a person's narrower word is owed to it → null, or the refusal by name. It is written now where it can be. `stillOwed`: the list's own note of it, which stands when its window has ended and
    *  the hub was started again */
   function startHeld(x, name) {
-    for (const [id, s] of activeSessions) { const o = s && (s._outOwed || []).find((y) => y.id === x); if (o && !leftOut(id, s, o)) return W.leftOutRefusal({ id: x, name, why: (s._outOwed.find((y) => y.id === x) || o).why, full: fullRow(x) }); }
+    for (const [id, s] of activeSessions) { const o = s && (s._outOwed || []).find((y) => y.id === x); if (o && !leftOut(id, s, o, { stays: W.mayRunIds(s).includes(x) })) return W.leftOutRefusal({ id: x, name, why: (s._outOwed.find((y) => y.id === x) || o).why, full: fullRow(x) }); }
     const r = stillOwed(x); return r === true ? null : W.leftOutRefusal({ id: x, name, why: W.OUT_WHY[r] || 'list', full: fullRow(x) });
   }
   /** …AND OF A START WHOSE OWN TYPED ARGUMENTS BRING ONE BACK (W.typedBack). By its whole id: that one alone is asked. Else which one is not known before it runs, so it waits while something is owed: a `--continue` to one
@@ -261,13 +261,13 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   /** is a person's narrower word owed to `x` still: read, and nothing written (a wake that waits for it asks) */
   const owesYet = (x) => owes(x) || [...activeSessions.values()].some((s) => s && (s._outOwed || []).some((o) => o.id === x));
   function adopt(id, s, x, kind, answered = false) {
-    const k = of(s), n = W.nobodyOf(s), { was, gives } = n, parent = kind === 'branch' ? was : null, saved = (s._outOwed || []).some((o) => o.id === x && o.saved);   // (`saved`: it was left once before, and what it was to take is saved with it since)
+    const k = of(s), n = W.nobodyOf(s), { was, gives } = n, parent = kind === 'branch' ? was : null, { saved } = (s._outOwed || []).find((o) => o.id === x) || {};   // (`saved`: it was left once before, and what it was to take is saved with it since: these)
     if (!leftOut(id, s, { id: x, kind, after: W.leftWith(n) })) return false;   // WHAT A PERSON LEFT THE ONE BEFORE OUT OF is written for this one BEFORE its id answers anywhere; where it cannot be written now the window stays nobody, and is asked again at its next call
     if (k.told && k.told !== x) untell(id, s);
     k.told = null; s._nobody = null;
     s._bornHere = !parent; s._forkSourceId = parent; s.forkedFrom = parent ? [parent] : null;   // (before its id is reported: the report links it to its parent)
     const patch = ops.beginsHere(s, x, { first: n.first === true });
-    s._savedAtStart = { id: x, permission: '', effort: '', account: '', ...(gives && !saved ? { takes: gives } : {}) };   // nothing is saved with it yet: its id with every value blank, never «not known»; `takes`: whose saved settings it has from its first word on
+    s._savedAtStart = { id: x, permission: '', effort: '', account: '', ...(saved ? { ...saved, takes: x } : gives ? { takes: gives } : {}) };   // nothing is saved with it yet, or what VibeSpace wrote there (its own from then on, and what it hands on): its id with every value, blank where there is none, never «not known»; `takes`: whose saved settings it has from its first word on
     if (s._startGave && s._startGave.name) { s.name = s._startGave.name; s._nameExplicit = true; }   // (a name stated in the start's form is among what is owed; else the window's plain name, given at the let-go)
     k.heardAt = now(); counts[kind]++;
     keepMeta(id, s, { ...patch, nobody: null, name: s.name, nameExplicit: s._nameExplicit === true, forkSourceId: parent, forkedFrom: s.forkedFrom, savedAtStart: s._savedAtStart });

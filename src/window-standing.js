@@ -23,7 +23,7 @@
 // thread is read by its own witness, another machine's files are not read here, and a computer without process files is left as it was (row B-9eb4).
 // which terminals this is about, the fact itself, and what carries a window's name (the words are below, above windowSince): they stand beside a session's keys, for a machine's agent holds that file and not this one
 const { standsFor, nobodyOf, goneOn, windowNames } = require('./window-reach.js');
-const { runValuesOf } = require('./resume-continuity.js');
+const { runValuesOf, savedPicksOf } = require('./resume-continuity.js');
 
 /** when its lock is looked at after a call that names another conversation, counted from that call: one chain a window */
 const LOOKS_MS = Object.freeze([50, 250, 1000, 5000, 15000, 60000]);
@@ -185,8 +185,9 @@ const SENTENCE = Object.freeze({
 const OUT_WHY = Object.freeze({ vault_locked: 'locked', too_many: 'full', store_owed: 'unread', store_unreadable: 'unread', grants_unread: 'unread', vault_use_marks_unread: 'unread' });
 /** …as a record holds it → a list, or null */
 const fullBack = (f) => (f && typeof f.kind === 'string' && f.kind ? { kind: f.kind.slice(0, 40), name: typeof f.name === 'string' ? f.name.slice(0, 200) : '' } : null);
-/** …and what is known of such a one: `spoken`: somebody has spoken to it · `saved`: how it runs and who pays for it is saved with it (src/server/window-standing.js owedGoes) */
-const owedMarks = (o) => Object.fromEntries(['spoken', 'saved'].filter((m) => o && o[m] === true).map((m) => [m, true]));
+/** …and what is known of such a one: `spoken`: somebody has spoken to it · `saved`: how it runs and who pays for it is saved with it (src/server/window-standing.js owedGoes), and which mode, effort and account VibeSpace wrote there:
+ *  the note its window compares with at a Restart, once it has taken it (resume-continuity savedPicksOf) */
+const owedMarks = (o) => { const saved = savedPicksOf(o && o.saved); return { ...(o && o.spoken === true ? { spoken: true } : {}), ...(saved ? { saved } : {}) }; };
 const outOwedBack = (raw) => { const l = (Array.isArray(raw) ? raw : []).filter((o) => o && idOk(o.id)).slice(-RAN_MAX).map((o) => ({ id: o.id, kind: o.kind === 'branch' ? 'branch' : 'clear', after: (Array.isArray(o.after) ? o.after : []).filter(ranOk).slice(-RAN_MAX - 1), why: ['locked', 'unread', 'full'].includes(o.why) ? o.why : 'list', ...(fullBack(o.full) ? { full: fullBack(o.full) } : {}), ...owedMarks(o) })); return l.length ? l : null; };
 const OUT_LOCKED = i18nKey('“{name}” cannot be opened yet. You left the conversation before it out of a stored secret, and VibeSpace can save that for this one only while the vault is unlocked. Unlock the vault (Unlock… at the top of the page), then open it again.');
 const OUT_UNREAD = i18nKey('“{name}” cannot be opened yet: VibeSpace cannot read right now what the conversation before it is left out of. Try again in a moment.');
