@@ -40,6 +40,7 @@
  *   array of numbers); total = the base64 the message already carries; b64 = this picture's base64 length
  * judgeImageBase64(base64, {total, limits}) → the same verdict over a base64 string (the size from its length, the head decoded
  *   from its first chars, its shape read at its ends — no whole-string pass) — the server's belt
+ * drawnSidesOfBase64(base64) → {w, h} | null — a picture's sides as a browser draws them, for the room its card keeps (row B-f15b); no verdict
  * REFUSAL_WORDS[code] = the person's words (an English t() key; {mb} {side} {total} = the harness's limits, {size} {w} {h} = its own)
  * refusalVars(refusal, limits) = those words' values
  */
@@ -79,11 +80,12 @@ const b64Of = (size) => 4 * Math.ceil((Number(size) || 0) / 3);
 const HEIF_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1']);
 const AVIF_BRANDS = new Set(['avif', 'avis']);
 
-const at = (h, i) => (h && i < h.length ? Number(h[i]) & 0xff : -1);
+const at = (h, i) => (!h || !(i < h.length) ? -1 : typeof h.byte === 'function' ? h.byte(i) : Number(h[i]) & 0xff);   // `byte`: a base64 text read at the places asked (peekOf, below)
 const ascii = (h, from, n) => { let s = ''; for (let i = from; i < from + n; i++) { const b = at(h, i); if (b < 0) return null; s += String.fromCharCode(b); } return s; };
 const be16 = (h, i) => (at(h, i) << 8) | at(h, i + 1);
 const be32 = (h, i) => ((at(h, i) << 24) >>> 0) + (at(h, i + 1) << 16) + (at(h, i + 2) << 8) + at(h, i + 3);
 const le16 = (h, i) => at(h, i) | (at(h, i + 1) << 8);
+const le32 = (h, i) => at(h, i) + (at(h, i + 1) << 8) + (at(h, i + 2) << 16) + ((at(h, i + 3) << 24) >>> 0);
 const le24 = (h, i) => at(h, i) | (at(h, i + 1) << 8) | (at(h, i + 2) << 16);
 
 /** The type the bytes say: one of ACCEPTED, 'image/heic', 'image/avif', or null (not a picture the rule knows). */
@@ -165,6 +167,53 @@ function headOfBase64(b64, bytes = HEAD_BYTES) {
   }
   return out;
 }
+/** ROW B-f15b: THE SIDES A PICTURE IS DRAWN WITH, out of the base64 text it already lies in — so that a card can keep its room before the
+ *  picture is there. → {w, h} or null (not known: the card is drawn as before). Read at the places asked (4 chars → 3 bytes), nothing
+ *  decoded ahead: a PNG is some twenty reads, a JPEG a few a segment, whatever the text's length; at most SIDES_BYTES deep.
+ *  AS DRAWN: a camera's JPEG lies on its side and says so (EXIF orientation 5 … 8), a browser turns it: width and height change places.
+ *  A PNG that says a turn, and a WebP that carries EXIF (it stands at the file's end), are not known: what a browser does with them is its own. */
+const SIDES_BYTES = 256 * 1024, SIDE_MAX = 65535;
+function peekOf(b64) {
+  const val = (i) => { const c = i < b64.length ? b64.charCodeAt(i) : 61; return c < 128 ? B64_VAL[c] : -1; };
+  return {
+    length: Math.min(SIDES_BYTES, Math.floor((b64.length * 3) / 4)),
+    byte: (i) => { const r = i % 3, c = ((i - r) / 3) * 4 + r, a = val(c), b = val(c + 1); return a < 0 || b < 0 ? -1 : ((a << (2 + 2 * r)) | (b >> (4 - 2 * r))) & 0xff; },
+  };
+}
+/** The orientation an EXIF block says (its TIFF header at `t`, its end at `end`): 1 … 8, 1 where it says none. */
+function turnOf(h, t, end) {
+  const mark = ascii(h, t, 2), r16 = mark === 'II' ? le16 : be16, r32 = mark === 'II' ? le32 : be32;
+  if ((mark !== 'II' && mark !== 'MM') || r16(h, t + 2) !== 42) return 1;
+  const dir = t + r32(h, t + 4), n = Math.min(r16(h, dir), 64);
+  for (let k = 0; k < n; k++) { const e = dir + 2 + 12 * k; if (e + 12 > end || at(h, e + 11) < 0) break; if (r16(h, e) === 0x0112) { const v = r16(h, e + 8); return v >= 1 && v <= 8 ? v : 1; } }
+  return 1;
+}
+/** …the turn of a JPEG (its APP1 segment before the frame header) or of a PNG (its eXIf chunk before the data) */
+function turnIn(h, kind) {
+  if (kind === 'image/jpeg') for (let i = 2; at(h, i + 3) >= 0 && at(h, i) === 0xff;) {
+    const m = at(h, i + 1), len = be16(h, i + 2);
+    if (m === 0xff) { i++; continue; }   // fill bytes
+    if (JPEG_SOF.has(m) || m === 0xda || m === 0xd9 || len < 2) break;
+    if (m === 0xe1 && ascii(h, i + 4, 4) === 'Exif') return turnOf(h, i + 10, i + 2 + len);
+    i += 2 + len;
+  }
+  if (kind === 'image/png') for (let i = 8, k = 0; at(h, i + 7) >= 0 && k < 64; k++) {
+    const len = be32(h, i), type = ascii(h, i + 4, 4);
+    if (type === 'IDAT') break;
+    if (type === 'eXIf') return turnOf(h, i + 8, i + 8 + len);
+    i += 12 + len;
+  }
+  return 1;
+}
+function drawnSidesOfBase64(b64) {
+  if (typeof b64 !== 'string' || !b64) return null;
+  const h = peekOf(b64), kind = sniffImage(h), s = ACCEPTED.includes(kind) ? sidesOf(h, kind) : null;
+  if (!s || !(s.width > 0 && s.height > 0 && s.width <= SIDE_MAX && s.height <= SIDE_MAX)) return null;
+  if (kind === 'image/webp' && ascii(h, 12, 4) === 'VP8X' && (at(h, 20) & 0x08)) return null;
+  const turn = turnIn(h, kind);
+  if (turn > 1 && kind === 'image/png') return null;
+  return turn >= 5 ? { w: s.height, h: s.width } : { w: s.width, h: s.height };
+}
 /** The bytes a base64 text holds, from its length (its padding counted). */
 function bytesOfBase64(b64) {
   const s = String(b64 || '');
@@ -188,4 +237,4 @@ function refusalVars(r = {}, limits = null) {
   return { mb: perPicture ? mib(fileBytesOf(perPicture)) : 0, side: limitOf(limits, 'sidePx') || 0, total: request ? request / 1e6 : 0, carry: mib(CARRY_B64), size: `${mib(Number(r.size) || 0)} MB`, w: r.width || 0, h: r.height || 0 };
 }
 
-module.exports = { judgeImage, judgeImageBase64, sniffImage, sidesOf, headOfBase64, bytesOfBase64, refusalVars, fileBytesOf, REFUSAL_WORDS, REPLY_WORDS, CAPS, CARRY_B64, HEAD_BYTES, ACCEPTED };
+module.exports = { judgeImage, judgeImageBase64, sniffImage, sidesOf, drawnSidesOfBase64, headOfBase64, bytesOfBase64, refusalVars, fileBytesOf, REFUSAL_WORDS, REPLY_WORDS, CAPS, CARRY_B64, HEAD_BYTES, ACCEPTED };

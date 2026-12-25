@@ -108,6 +108,7 @@ import { handbackFacts } from '../browser-takeover.js'; // lane S3: the handback
 import { ownResumable, startNoteWords, startSaid } from '../browser-fact.js'; // lane browser-resume B (§3.9): the newest end card of the conversation's own browser offers Resume when THE fact says it can
 import { wakeFacts as channelWakeFacts, refOf as channelRefOf, splitLead as channelSplitLead } from '../channel-ref.js'; // B-c127: a channel notice names its conversation (THE NAME LADDER) and opens it with one click
 import { handoverFacts } from '../stash-summary.js'; // 2026-09-28: the hand-over card's title + the notices behind its expander, read back by the module that wrote the words
+import { drawnSidesOfBase64 } from '../image-attach-rule.js'; // row B-f15b (PURE, bundled): the sides a picture is drawn with, out of its own first bytes
 import { encodedCommandOf } from '../encoded-command.js'; // lane machine-card-fold: a PowerShell -EncodedCommand drawn as the script it runs (PURE, bundled)
 import { revealParts as hiddenPartsOf } from '../hidden-chars.js'; // …its hidden characters as visible U+XXXX marks (THE one set)
 import { machineLineOf, machineCardOf } from './chat-run-summary.js'; // lane machine-card-compact: a Machines card's ONE line inside its machine's group (PURE); lane exit-card-margin: a run card's words
@@ -703,6 +704,10 @@ const fmtBytes = (n) => (n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} M
 // mime literal; a type with no common name is just an image
 const IMAGE_FORMATS = { png: 'PNG', jpeg: 'JPEG', jpg: 'JPEG', gif: 'GIF', webp: 'WebP', 'svg+xml': 'SVG', bmp: 'BMP', avif: 'AVIF', heic: 'HEIC', tiff: 'TIFF', 'x-icon': 'ICO' };
 const imageFormatWord = (mediaType) => { const m = /^image\/([\w.+-]+)$/i.exec(String(mediaType || '')); return m ? IMAGE_FORMATS[m[1].toLowerCase()] || t('Image') : ''; };
+// ROW B-f15b: A PICTURE KEEPS ITS ROOM BEFORE IT IS THERE — its sides go with it (`data-sides`, and as numbers for the sheet, whose rule gives
+// the card the very box the loaded picture takes, in every width: chat.css). Without them the card stood 0 px high until its picture came,
+// and everything below it moved down under a reader. The view takes the mark off where another picture came than the one it speaks of
+const roomOf = (s) => (s && [s.w, s.h].every((n) => Number.isInteger(n) && n > 0 && n <= 65535) ? ` data-sides="${s.w}x${s.h}" style="--pw:${s.w};--ph:${s.h}"` : '');
 /**
  * @param {object} o
  * @param {string} [o.path]      absolute file path (drawn from disk via /api/file/raw)
@@ -715,9 +720,11 @@ const imageFormatWord = (mediaType) => { const m = /^image\/([\w.+-]+)$/i.exec(S
  * @param {object} [o.place]     lane chat-attachments-persist: the picture's place in its RECORD {b, tx, agent?, key, n} — drawn
  *                               from the record when the path no longer answers (ChatView's error delegate swaps
  *                               `data-record-src` in), or at once when there is no path
+ * @param {object} [o.sides]     row B-f15b: the picture's sides as it is drawn, {w, h}, read by the hub where it lifted the picture; a
+ *                               data: address says its own. None = not known: the card takes its height when the picture is there
  * @returns {string} HTML — a <details class="chat-media"> block, or a size chip when there is nothing drawable
  */
-export function imageMediaHtml({ path = '', host = null, mediaType = '', bytes = 0, dataUrl = null, name = '', open = true, place = null, look = '' } = {}) {
+export function imageMediaHtml({ path = '', host = null, mediaType = '', bytes = 0, dataUrl = null, name = '', open = true, place = null, look = '', sides = null } = {}) {
   const label = name || (path ? String(path).split('/').pop() : '') || t('Image');
   const meta = [imageFormatWord(mediaType), bytes > 0 ? fmtBytes(bytes) : ''].filter(Boolean).join(' · ');
   const recordSrc = placePictureUrl(place, host);
@@ -729,7 +736,7 @@ export function imageMediaHtml({ path = '', host = null, mediaType = '', bytes =
   const metaHtml = meta ? ` <span class="chat-media-meta" data-chip="size">${escHtml(meta)}</span>` : '';
   // the "missing" line is display:none until the <img> fires error (ChatView's
   // capture-phase listener flags .chat-media-broken — no inline handlers)
-  return `<details class="chat-diff chat-media"${open ? ' open' : ''}><summary class="chat-diff-summary">${UI_ICONS.image} ${escHtml(label)}${metaHtml}</summary><div class="chat-media-body"><img class="chat-img chat-tool-img" loading="lazy" src="${escHtml(src)}"${recordSrc && recordSrc !== src ? ` data-record-src="${escHtml(recordSrc)}"` : ''}${pathSrc && pathSrc !== src ? ` data-path-src="${escHtml(pathSrc)}"` : ''} alt="${escHtml(label)}"><span class="chat-media-missing">${escHtml(TEMP_PATH_RE.test(String(path || '')) || (recordSrc && !path) ? t('This picture was stored in a temporary folder and is gone') : t('Image not available on this machine'))}</span>${recordSrc && pathSrc ? '<span class="chat-media-road" hidden></span>' : ''}</div></details>`;   // 主开发 r13978 C3: a look with both roads says which one it shows
+  return `<details class="chat-diff chat-media"${open ? ' open' : ''}><summary class="chat-diff-summary">${UI_ICONS.image} ${escHtml(label)}${metaHtml}</summary><div class="chat-media-body"><img class="chat-img chat-tool-img" loading="lazy" src="${escHtml(src)}"${recordSrc && recordSrc !== src ? ` data-record-src="${escHtml(recordSrc)}"` : ''}${pathSrc && pathSrc !== src ? ` data-path-src="${escHtml(pathSrc)}"` : ''}${roomOf(dataUrl ? drawnSidesOfBase64(dataUrl.slice(dataUrl.indexOf(',') + 1)) : sides)} alt="${escHtml(label)}"><span class="chat-media-missing">${escHtml(TEMP_PATH_RE.test(String(path || '')) || (recordSrc && !path) ? t('This picture was stored in a temporary folder and is gone') : t('Image not available on this machine'))}</span>${recordSrc && pathSrc ? '<span class="chat-media-road" hidden></span>' : ''}</div></details>`;   // 主开发 r13978 C3: a look with both roads says which one it shows
 }
 
 // Seconds left on a held message's settle chip (lane claude-steer-inject r5) — «12 s»; ChatView's ticker rewrites it.
@@ -1158,7 +1165,7 @@ class ChatRenderers {
       const el = document.createElement('div');
       el.className = 'chat-msg chat-msg-system chat-system-notification chat-attach-pages';
       el._rawMsg = msg;
-      const inner = imgs.map(b => `<img class="chat-img" src="data:${escHtml(b.mediaType || 'image/png')};base64,${escHtml(b.data)}" alt="page" loading="lazy">`).join('');
+      const inner = imgs.map(b => `<img class="chat-img" src="data:${escHtml(b.mediaType || 'image/png')};base64,${escHtml(b.data)}"${roomOf(drawnSidesOfBase64(b.data))} alt="page" loading="lazy">`).join('');
       el.innerHTML = `<details class="chat-hook-details"><summary class="chat-hook-summary">${UI_ICONS.memo} ${escHtml(t('Attached pages ({n})', { n: imgs.length }))}</summary><div class="chat-attach-pages-body">${inner}</div></details>`;
       return el;
     }
@@ -2267,7 +2274,7 @@ class ChatRenderers {
     const images = Array.isArray(block.images) ? block.images : [];
     const mediaHost = this._sessionCtx().host || null;
     const mediaHtml = images.length
-      ? `<div class="chat-tool-images">${images.map((im) => imageMediaHtml({ path: isImagePath(fp) ? fp : '', host: mediaHost, mediaType: im.mediaType, bytes: im.bytes, place: im.place || null, look: block.toolCallId || block.toolUseId || block.id || msg?.toolCallId || msg?.id || '' })).join('')}</div>`
+      ? `<div class="chat-tool-images">${images.map((im) => imageMediaHtml({ path: isImagePath(fp) ? fp : '', host: mediaHost, mediaType: im.mediaType, bytes: im.bytes, place: im.place || null, look: block.toolCallId || block.toolUseId || block.id || msg?.toolCallId || msg?.id || '', sides: im })).join('')}</div>`
       : '';
     // Parse JSON content arrays (e.g. Agent tool returns [{"type":"text","text":"..."}])
     if (resultText.startsWith('[{')) {
@@ -2352,7 +2359,7 @@ class ChatRenderers {
       const promptHtml = prompt ? `<details class="chat-diff"><summary class="chat-diff-summary">${t('Prompt')}</summary><pre>${this.linkifyText(stripAnsi(prompt))}</pre></details>` : '';
       // a format the browser cannot decode (tiff/heic) gets the type/size chip,
       // never an <img> that can only break
-      return `<div class="chat-tool-use"><span class="chat-tool-label">${UI_ICONS.image} ${escHtml(verb)} ${this.clickablePath(imgPath)}</span>${imageMediaHtml({ path: isImagePath(imgPath) ? imgPath : '', host: mediaHost, mediaType: im.mediaType || '', bytes: im.bytes || 0, place: im.place || null, look: block.toolCallId || block.toolUseId || block.id || msg?.toolCallId || msg?.id || '' })}${promptHtml}</div>`;
+      return `<div class="chat-tool-use"><span class="chat-tool-label">${UI_ICONS.image} ${escHtml(verb)} ${this.clickablePath(imgPath)}</span>${imageMediaHtml({ path: isImagePath(imgPath) ? imgPath : '', host: mediaHost, mediaType: im.mediaType || '', bytes: im.bytes || 0, place: im.place || null, look: block.toolCallId || block.toolUseId || block.id || msg?.toolCallId || msg?.id || '', sides: im })}${promptHtml}</div>`;
     }
     if (block.toolName === 'Read') {
       // lane agy-card-details gap 1: agy's read result is a ONE-LINE summary («113 lines, 24215 bytes»), never the

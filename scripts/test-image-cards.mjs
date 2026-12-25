@@ -780,5 +780,70 @@ console.log('— r14020 H3: A FAILED DIRECT LOOK GETS NO PLACE — the vendor\'s
   ok('RED (the tip without H3, a placed change): the failed look gets a place', !!(goneR && goneR.content && goneR.content[0] && Array.isArray(goneR.content[0].images) && goneR.content[0].images[0] && goneR.content[0].images[0].place));
 }
 
+// ── ROW B-f15b: A PICTURE KEEPS ITS ROOM BEFORE IT IS THERE — its sides out of the bytes it lies in, on its card before it loads ──
+console.log('— B-f15b: a picture\'s sides are read where its bytes are, and its card keeps the room');
+{
+  const RULE = 'src/image-attach-rule.js', RS = require(path.join(REPO, RULE)), J = JSON.stringify;
+  const b32 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255], b16 = (n) => [(n >> 8) & 255, n & 255], l16 = (n) => [n & 255, (n >> 8) & 255], l32 = (n) => [...l16(n & 0xffff), ...l16(n >>> 16)], asc = (s) => [...Buffer.from(s, 'latin1')];
+  const b64 = (a) => Buffer.from(a).toString('base64');
+  // a TIFF header with one directory of two entries, the second the orientation: II (Intel) or MM (Motorola)
+  const exif = (turn, le = true) => { const s = le ? l16 : b16, l = le ? l32 : b32; return [...asc(le ? 'II' : 'MM'), ...s(42), ...l(8), ...s(2), ...s(0x010f), ...s(2), ...l(4), ...asc('abc\0'), ...s(0x0112), ...s(3), ...l(1), ...s(turn), 0, 0, ...l(0)]; };
+  const chunk = (type, body) => [...b32(body.length), ...asc(type), ...body, 0, 0, 0, 0];
+  const png = (w, h, ...more) => [0x89, ...asc('PNG\r\n\x1a\n'), ...chunk('IHDR', [...b32(w), ...b32(h), 8, 6, 0, 0, 0]), ...more.flat(), ...chunk('IDAT', new Array(40).fill(7))];
+  const seg = (m, body) => [0xff, m, ...b16(body.length + 2), ...body];
+  const jpeg = (w, h, ...segs) => [0xff, 0xd8, ...segs.flat(), ...seg(0xc0, [8, ...b16(h), ...b16(w), 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]), 0xff, 0xda, 0, 2, 1, 2, 3, 4];
+  const turned = (turn, le) => jpeg(400, 300, seg(0xe0, asc('JFIF\0\x01\x02\0\0\x01\0\x01\0\0')), seg(0xe1, [...asc('Exif\0\0'), ...exif(turn, le)]));
+  const webp = (kind, body) => [...asc('RIFF'), 0x24, 0, 0, 0, ...asc('WEBP'), ...asc(kind), 10, 0, 0, 0, ...body, ...new Array(12).fill(0)];
+  const SEEN = {
+    'a PNG': [png(1280, 720), '1280x720'], 'a GIF': [[...asc('GIF89a'), ...l16(320), ...l16(240), 0x80, 0, 0, 0, 0, 0], '320x240'],
+    'a JPEG behind two segments': [jpeg(640, 480, seg(0xe0, new Array(14).fill(0)), seg(0xe2, new Array(60000).fill(1))), '640x480'],
+    'a JPEG whose header lies 120 KB deep': [jpeg(640, 481, seg(0xe2, new Array(60000).fill(1)), seg(0xe2, new Array(60000).fill(1))), '640x481'],
+    'a JPEG with fill bytes': [[...jpeg(640, 480).slice(0, 2), 0xff, 0xff, ...jpeg(640, 480).slice(2)], '640x480'],
+    'a camera\'s JPEG, on its side (6, Intel)': [turned(6, true), '300x400'], '…(8, Motorola)': [turned(8, false), '300x400'], '…(5)': [turned(5, true), '300x400'], 'one that stands on its head (3)': [turned(3, false), '400x300'], 'one that says it stands right (1)': [turned(1, true), '400x300'],
+    'a WebP (VP8X)': [webp('VP8X', [0, 0, 0, 0, ...l16(799), 0, ...l16(599), 0]), '800x600'],
+    'a PNG that says it stands right (a screenshot of a Mac)': [png(900, 500, chunk('eXIf', exif(1, false))), '900x500'],
+  };
+  const NOT = {
+    'a PNG that says a turn': png(900, 500, chunk('eXIf', exif(6, false))), 'a WebP that carries EXIF (it stands at the end)': webp('VP8X', [0x08, 0, 0, 0, ...l16(799), 0, ...l16(599), 0]),
+    'a side of 0': png(0, 720), 'a side past any picture': png(70000, 10), 'an SVG': asc('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"></svg>'), 'a cut header': png(1280, 720).slice(0, 20), 'nothing': [],
+    'a header deeper than is looked': jpeg(640, 480, ...new Array(5).fill(seg(0xe2, new Array(60000).fill(1)))),
+  };
+  const say = (s) => (s ? `${s.w}x${s.h}` : null);
+  const readAll = (rule) => ({ seen: Object.entries(SEEN).filter(([, [a, want]]) => say(rule.drawnSidesOfBase64(b64(a))) !== want).map(([k, [a]]) => `${k}: ${say(rule.drawnSidesOfBase64(b64(a)))}`), not: Object.entries(NOT).filter(([, a]) => rule.drawnSidesOfBase64(b64(a)) !== null).map(([k, a]) => `${k}: ${say(rule.drawnSidesOfBase64(b64(a)))}`) });
+  const r = readAll(RS);
+  ok(`the sides a picture is drawn with, out of its base64 text: ${Object.keys(SEEN).length} kinds read`, r.seen.length === 0, r.seen);
+  ok(`…and ${Object.keys(NOT).length} that are not known answer null, never a guess`, r.not.length === 0 && [undefined, null, 42, 'not base64 ÿ'].every((x) => RS.drawnSidesOfBase64(x) === null), r.not);
+  ok('…the same bytes, read ahead or at the places asked: every head answers both roads alike', [...Object.values(SEEN).map(([a]) => a), ...Object.values(NOT)].every((a) => { const head = RS.headOfBase64(b64(a)) || [], kind = RS.sniffImage(head), s = kind ? RS.sidesOf(head, kind) : null, d = RS.drawnSidesOfBase64(b64(a)); return !s || !d || J([d.w, d.h].sort()) === J([s.width, s.height].sort()); }));
+  const M = mutantCopies('image-cards-f15b', REPO), src = read(RULE);
+  const noTurn = readAll(M.load(RULE, anchored(src, "return turn >= 5 ? { w: s.height, h: s.width } : ", 'return ', 'RED: a camera\'s turn not read'), 'f15b-no-turn'));
+  ok('RED (the turn a camera says is not read): a picture on its side gets the room of one that lies', noTurn.seen.length === 3, noTurn.seen);
+  // THE TWO LIFTS: where the hub takes a picture out of a record, its sides go with it; one it cannot read carries no key at all
+  const { splitToolResultContent } = require(path.join(REPO, 'src/message-manager.js')), { CodexMessageManager } = require(path.join(REPO, 'src/codex-message-manager.js'));
+  const shot = b64(png(1280, 720)), lying = b64(turned(6, true)), odd = b64(asc('<svg></svg> padded so that it is long enough'));
+  const cl = splitToolResultContent([{ type: 'text', text: 'x' }, ...[shot, lying, odd].map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }))], { b: 'claude', tx: 't', key: 'k', n0: 0 }).images;
+  ok('Claude\'s tool result: each picture lifted with its sides, one that is not known without a key', J(cl.map((x) => [x.w, x.h, 'w' in x, x.place.n])) === J([[1280, 720, true, 0], [300, 400, true, 1], [null, null, false, 2]]), cl);
+  const cx = new CodexMessageManager('f15b').convertHistory([
+    { type: 'response_item', payload: { type: 'function_call', name: 'view_image', arguments: J({ path: '/w/a.png' }), call_id: 'c1' } },
+    { type: 'response_item', payload: { type: 'function_call_output', call_id: 'c1', output: [{ type: 'input_image', image_url: `data:image/png;base64,${shot}` }] } },
+  ]).find((m) => m.role === 'tool');
+  ok('Codex\' output twin: the same', J([cx?.content?.[0]?.images?.[0]?.w, cx?.content?.[0]?.images?.[0]?.h]) === J([1280, 720]), cx?.content?.[0]?.images);
+  // THE CARD: the mark and the two numbers, on every road that draws one
+  const markOf = (html) => (/ data-sides="(\d+x\d+)" style="--pw:(\d+);--ph:(\d+)"/.exec(html) || []).slice(1).join(' ');
+  const im = { mediaType: 'image/png', bytes: 9, w: 1280, h: 720 }, W = '1280x720 1280 720';
+  const roads = {
+    'a Read': mk().renderToolResult(readImg('/w/a.png', { images: [im] }), {}), 'any other tool': mk().renderToolResult(block({ toolName: 'mcp__fs__read', input: { file_path: '/w/a.png' }, output: 'x', images: [im] }), {}),
+    'a person\'s picture (its data: address says it, whatever the hub)': R.imageMediaHtml({ dataUrl: `data:image/png;base64,${shot}`, mediaType: 'image/png' }),
+  };
+  ok('the card holds the room on every road: a Read, any other tool, a person\'s own picture', Object.values(roads).every((h) => markOf(h) === W), Object.fromEntries(Object.entries(roads).map(([k, h]) => [k, markOf(h)])));
+  const plain = R.imageMediaHtml({ path: '/w/a.png', mediaType: 'image/png', bytes: 9 });
+  ok('a picture whose sides are not known — an older hub, a look by its path, a kind that is not read — is drawn as before, no mark and no style', markOf(plain) === '' && !/style=|data-sides/.test(plain) && [{}, { w: 5 }, { w: 0, h: 5 }, { w: 1.5, h: 5 }, { w: '9" onerror="x', h: 5 }, { w: 9, h: 70000 }, null].every((sides) => R.imageMediaHtml({ path: '/w/a.png', mediaType: 'image/png', bytes: 9, sides }) === plain) && !/data-sides/.test(R.imageMediaHtml({ dataUrl: `data:image/svg+xml;base64,${odd}` })));
+  // THE VIEW, at the load: another picture than the one the mark speaks of is drawn by its own size
+  const cv = read('src/lib/chat-view.js'), at = cv.indexOf('  _lookLoaded(img) {\n'), body = cv.slice(cv.indexOf('\n', at), cv.indexOf('\n  }\n', at));
+  const loadedOf = (b) => (sides, w, h, from = '/api/file/raw?path=x') => { const img = { dataset: { sides }, naturalWidth: w, naturalHeight: h, getAttribute: () => from }; new Function('img', b).call({}, img); return 'sides' in img.dataset; };
+  const kept = loadedOf(body), redKept = loadedOf(anchored(body, "if (img.dataset.sides && img.dataset.sides !== `${img.naturalWidth}x${img.naturalHeight}`) delete img.dataset.sides;", '', 'RED: another picture keeps the room'));
+  ok('at the load: the picture the mark speaks of keeps its box, by the record and by its path; another one (the file as it is now) loses the mark — RED (that line away): it is drawn in the other\'s box', kept('1280x720', 1280, 720) && kept('1280x720', 1280, 720, '/api/chat-picture/t/k/0') && !kept('1280x720', 640, 480) && !kept('1280x720', 720, 1280, '/api/chat-picture/t/k/0') && redKept('1280x720', 640, 480));
+  ok('the sheet gives the marked card a width that is a length, and the ratio of its sides (its box in a real page: test-chat-attachments-chrome ⑤)', gateOf(/\.chat-tool-img\[data-sides\] \{ width: calc\(min\(var\(--pw\) \* 1px, 258px \* var\(--pw\) \/ var\(--ph\)\) \+ 2px\); height: auto; aspect-ratio: auto var\(--pw\) \/ var\(--ph\); \}/.test(read('public/chat.css'))));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -9630,8 +9630,11 @@ class ChatView {
    *  card leaves the turn-end set — never before that load — and a failed road that drew it runs no more. The path loaded: nothing
    *  changes (the card still asks the record at a turn's end). r14097 (b): the running mark is cleared here WITHOUT a compare, because
    *  at a load it can only be the mark of the road that set this source: a failed road starts only at an error event (this source's
-   *  load is instead of its error) and no chain starts while the mark stands. */
+   *  load is instead of its error) and no chain starts while the mark stands.
+   *  Row B-f15b: the room was kept for the picture the record holds. Where another one came (the file as it is NOW, or one whose first
+   *  bytes did not say how it is drawn) that one is drawn by its own size, as a picture whose sides are not known. */
   _lookLoaded(img) {
+    if (img.dataset.sides && img.dataset.sides !== `${img.naturalWidth}x${img.naturalHeight}`) delete img.dataset.sides;
     const src = img.getAttribute('src') || '';
     if (!src.startsWith('/api/chat-picture/')) return;
     this._lookPathCards?.delete(img);

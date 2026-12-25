@@ -12,6 +12,8 @@
 //      folder and is gone» (a true word, not a broken image)
 //   ④ (主开发 r14036) the two facts only a browser tells, which the look card's one-owner roads stand on: a source set to the value it
 //      already holds (after a load, after a failure), and a picture the broken card's rule hides (it still loads and fails)
+//   ⑤ (row B-f15b) a picture keeps its room before it is there: held at its address, measured, let go, measured again — the box kept is the
+//      box drawn and no text under one moves, in a wide window, a narrow one and on a phone; its red, the same page without the marks
 // Run: node scripts/test-chat-attachments-chrome.mjs   (SKIPs without chrome)
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -167,6 +169,61 @@ try {
   console.log(`  · the facts read in a real page — a source set to the value it holds: after a load «${facts && facts.sameOk}», after a failure «${facts && facts.sameErr}»; a picture the broken card hides (display ${facts && facts.display}): «${facts && facts.hiddenOk}» and «${facts && facts.hiddenErr}»`);
   check('the facts were read in a real page — a shown picture loaded and failed as asked, and the broken card\'s rule hid it (display none)', !!facts && facts.shown === 'load' && facts.shownErr === 'error' && facts.display === 'none', facts);
   check('A HIDDEN PICTURE STILL LOADS AND FAILS — a set on a card the broken rule hides is heard (its load or its error), so a road that sets a broken card\'s source is never left waiting on nothing', !!facts && facts.hiddenOk === 'load' && facts.hiddenErr === 'error', facts);
+
+  // ROW B-f15b: A PICTURE KEEPS ITS ROOM BEFORE IT IS THERE. A second conversation with pictures of several sides, each with a line of text under
+  // it. Their addresses are HELD (CDP Fetch), the page is measured, they are let go, it is measured again: the box kept is the box drawn, and no
+  // line of text has moved — in a wide window, a narrow one and on a phone. The box drawn is today's: the same loaded picture without its mark
+  console.log('⑤ (row B-f15b) a picture keeps its room before it is there: held, measured, let go, measured again');
+  const made = await evalJs(`(async () => { const one = (w, h, type) => new Promise((z) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#4a7'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(4, 4, w / 3, h / 5); z(c.toDataURL(type).split(',')[1]); }); return { wide: await one(1280, 720, 'image/png'), tall: await one(300, 1200, 'image/png'), small: await one(120, 40, 'image/png'), camera: await one(800, 600, 'image/jpeg'), typed: await one(1000, 500, 'image/png'), page: await one(612, 792, 'image/png') }; })()`);
+  { // the camera's: an EXIF block behind the first marker says «turned» (orientation 6), so a browser draws it 600 wide and 800 high
+    const b = Buffer.from(made.camera, 'base64'), tiff = Buffer.from([0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0]), app1 = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff]);
+    made.camera = Buffer.concat([b.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, app1.length + 2]), app1, b.subarray(2)]).toString('base64');
+  }
+  const SID2 = '6b6b6b6b-1111-4222-8333-955555555555', PICS = ['wide', 'tall', 'small', 'camera'], WANT = ['1280x720', '300x1200', '120x40', '600x800'];
+  const pic = (k) => ({ type: 'image', source: { type: 'base64', media_type: k === 'camera' ? 'image/jpeg' : 'image/png', data: made[k] } });
+  let at = 10; const rec = (type, uuid, content, more = {}) => ({ type, uuid, timestamp: ts(at++), sessionId: SID2, cwd, ...more, message: type === 'user' ? { role: 'user', content } : { role: 'assistant', id: `msg-${uuid}`, model: 'claude-fable-5', content, usage: { input_tokens: 10, output_tokens: 5 } } });
+  const recs2 = [rec('user', 'r-1', [{ type: 'text', text: 'ROOM-MARKER my own picture' }, pic('typed')])];
+  for (const k of PICS) recs2.push(rec('assistant', `r-${k}-a`, [{ type: 'tool_use', id: `toolu_${k}`, name: 'Read', input: { file_path: path.join(tmpDir, `${k}-gone.${k === 'camera' ? 'jpg' : 'png'}`) } }]), rec('user', `r-${k}-b`, [{ type: 'tool_result', tool_use_id: `toolu_${k}`, content: [pic(k)] }]), rec('assistant', `r-${k}-c`, [{ type: 'text', text: `UNDER ${k}` }]));
+  recs2.push(rec('user', 'r-pages', [pic('page'), pic('page')], { isMeta: true }), rec('assistant', 'r-end', [{ type: 'text', text: 'UNDER pages' }]));
+  fs.writeFileSync(path.join(projDir, `${SID2}.jsonl`), recs2.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const heldPics = new Set();
+  ws.on('message', (d) => { const m = JSON.parse(d); if (m.method === 'Fetch.requestPaused') heldPics.add(m.params.requestId); });
+  const roomView = () => evalJs(`(() => { const before = new Set(app.wm.windows.keys()); app.viewSession(${JSON.stringify(SID2)}, ${JSON.stringify(cwd)}, 'room-view', { backend: 'claude', backendSessionId: ${JSON.stringify(SID2)} }); return [...app.wm.windows.keys()].find((id) => !before.has(id)) || null; })()`);
+  const imgsOf = (win) => `[...app.wm.windows.get(${JSON.stringify(win)}).element.querySelectorAll('img.chat-tool-img')]`;
+  // every picture's box and mark, and where each line of text under one begins (against the list's own top)
+  const read = (win) => evalJs(`(() => { const list = app.wm.windows.get(${JSON.stringify(win)}).element.querySelector('.chat-message-list'), top = (el) => Math.round((el.getBoundingClientRect().top + list.scrollTop) * 10) / 10, box = (i) => { const r = i.getBoundingClientRect(); return [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10]; };
+    return { pics: ${imgsOf(win)}.map((i) => ({ box: box(i), sides: i.dataset.sides || '', w: i.naturalWidth, h: i.naturalHeight })), under: [...list.querySelectorAll('.chat-text')].filter((e) => /^UNDER /.test(e.textContent.trim())).map((e) => [e.textContent.trim(), top(e)]), wide: list.clientWidth }; })()`);
+  // the same pictures with their marks away for one measure: today's rule over the same page
+  const bare = (win) => evalJs(`(() => { const l = ${imgsOf(win)}, m = l.map((i) => i.dataset.sides); for (const i of l) delete i.dataset.sides; const out = l.map((i) => { const r = i.getBoundingClientRect(); return [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10]; }); l.forEach((i, n) => { if (m[n]) i.dataset.sides = m[n]; }); return out; })()`);
+  const near = (a, b, by = 0.5) => a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) <= by), same = (a, b, by) => a.length === b.length && a.every((x, i) => near(x, b[i], by));
+  await cdp('Network.setCacheDisabled', { cacheDisabled: true });
+  for (const [how, width, mobile, narrow] of [['a wide window', 1500, false, 0], ['a narrow window', 1500, false, 300], ['a phone', 390, true, 0]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height: 3000, deviceScaleFactor: 1, mobile });
+    await openPage();
+    await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/chat-picture/*' }] }); heldPics.clear();
+    const w5 = await roomView();
+    await evalJs(`(() => { const w = app.wm.windows.get(${JSON.stringify(w5)}); if (${mobile}) return; w.element.style.top = '0px'; w.element.style.height = '2900px'; if (${narrow}) w.element.style.width = '${narrow}px'; window.dispatchEvent(new Event('resize')); })()`);
+    const there = await until(`(() => { const l = ${imgsOf(w5)}; return l.length === 5 && l[0].complete && l[0].naturalWidth > 0 ? 1 : 0; })()`, 20000);
+    for (let i = 0; i < 100 && heldPics.size < PICS.length; i++) await sleep(100);
+    await sleep(400);   // the folds, the fonts and the list's own first measures
+    const held = await read(w5), heldBare = await bare(w5);
+    for (const requestId of heldPics) await cdp('Fetch.continueRequest', { requestId });
+    await cdp('Fetch.disable');
+    const came = await until(`${imgsOf(w5)}.every((i) => i.complete && i.naturalWidth > 0)`, 20000);
+    await sleep(400);
+    const drawn = await read(w5), today = await bare(w5), hold = held.pics.slice(1), was = heldBare.slice(1);
+    console.log(`  · ${how} (list ${held.wide} px): kept ${JSON.stringify(hold.map((p) => p.box))}, drawn ${JSON.stringify(drawn.pics.slice(1).map((p) => p.box))}, without their marks while they are held ${JSON.stringify(was)}`);
+    check(`${how}: ${PICS.length} pictures are held and not there, and each has its room already, the sides those it is drawn with (${WANT.join(', ')})`, !!there && hold.length === PICS.length && hold.every((p, i) => p.w === 0 && p.sides === WANT[i] && p.box[1] > 20), { held, n: heldPics.size });
+    check(`${how}: they come, and the box kept is the box drawn; every mark stands, for it said what came`, came === true && same(held.pics.map((p) => p.box), drawn.pics.map((p) => p.box)) && drawn.pics.slice(1).every((p, i) => p.sides === WANT[i] && `${p.w}x${p.h}` === WANT[i]), { held, drawn });
+    check(`${how}: …and no line of text under one has moved`, held.under.length === PICS.length + 1 && held.under.every(([t, y], i) => drawn.under[i] && drawn.under[i][0] === t && Math.abs(drawn.under[i][1] - y) <= 0.5), { held: held.under, drawn: drawn.under });
+    check(`${how}: the box is the one the picture has without its mark, a person's own picture (${drawn.pics[0] && drawn.pics[0].sides}) among them`, drawn.pics[0].sides === '1000x500' && same(drawn.pics.map((p) => p.box), today, 1), { drawn: drawn.pics.map((p) => p.box), today });
+    check(`${how}: RED (the marks away while they are held): not one has its room, so every line under them would have moved`, was.length === PICS.length && was.every((b, i) => b[1] <= 4 && hold[i].box[1] - b[1] > 20), was);
+    if (how === 'a wide window') {   // a PDF's pages, drawn when their card is opened: read in the very turn it opens, before one of them is there
+      const pages = await evalJs(`(async () => { const d = app.wm.windows.get(${JSON.stringify(w5)}).element.querySelector('.chat-attach-pages details'); const l = [...d.querySelectorAll('img')], h = () => l.map((i) => Math.round(i.getBoundingClientRect().height)); d.open = true; const there = l.map((i) => i.naturalWidth), kept = h(); for (let i = 0; i < 100 && !l.every((i) => i.complete && i.naturalWidth > 0); i++) await new Promise((r) => setTimeout(r, 50)); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const drawnH = h(); for (const i of l) delete i.dataset.sides; return { there, kept, drawn: drawnH, today: h() }; })()`);
+      check('a PDF\'s pages: in the turn their card opens none is there and each has its room, the one it is drawn in and the one of today', pages.there.length === 2 && pages.there.every((w) => w === 0) && pages.kept.every((h, i) => h > 100 && h === pages.drawn[i] && h === pages.today[i]), pages);
+    }
+  }
+  await cdp('Emulation.clearDeviceMetricsOverride');
 } catch (e) {
   check('the run did not throw', false, e && e.stack);
 } finally { await stopServer(); }

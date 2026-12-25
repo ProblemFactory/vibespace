@@ -19,6 +19,7 @@ const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the
 const { MessageWindow } = require('./message-window.js'); // the ordered card list + its window arithmetic (dc-twins M10)
 const { agentName, collabSummaryText } = require('./collab-row');
 const { rewoundByTurns, applyRewound, rewoundOp } = require('./rewind-ops.js');
+const { drawnSidesOfBase64 } = require('./image-attach-rule.js'); // PURE (row B-f15b): the sides a lifted picture is drawn with
 const { noteKindOfText } = require('./assistant-note.js');
 const { isPersonPrompt } = require('./rewind-cut.js');
 const { turnOfItem, programsNote, programsOwn, opensTurn, beganAfter, takenBack } = require('./codex-turns.js'); // PURE (B-437e unit 3a): the turn a record names, and which turns a take-back took
@@ -1805,7 +1806,7 @@ class CodexMessageManager extends MessageWindow {
           const b64 = b.image_url.slice(b.image_url.indexOf(',') + 1);
           const bytes = Math.round(b64.length * 3 / 4);
           const n = pictureN++;
-          images.push({ mediaType, bytes, ...(placeOk && b64 ? { place: { b: 'codex', tx: placeTx, key: placeKey, n } } : {}) });
+          images.push({ mediaType, bytes, ...drawnSidesOfBase64(b64), ...(placeOk && b64 ? { place: { b: 'codex', tx: placeTx, key: placeKey, n } } : {}) });
           return `[image ${mediaType} · ${Math.max(1, Math.round(bytes / 1024))} KB]`;
         }
         return b && typeof b === 'object' ? (b.text ?? '') : String(b ?? '');

@@ -17,6 +17,7 @@ const { rewoundByRecord, applyRewound, rewoundOp } = require('./rewind-ops.js');
 const { cutOf, withPress, pressesAmong, isPersonPrompt, REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX } = require('./rewind-cut.js'); // B-437e: the person's rewind, in record order (the cut only — the device bundles this file)
 const { workflowNameFromAck, shortWorkflowName } = require('./workflow-name.js');
 const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the vendor refused the conversation's model — the card's mark
+const { drawnSidesOfBase64 } = require('./image-attach-rule.js'); // PURE (row B-f15b): the sides a lifted picture is drawn with
 const { shellSaid } = require('./assistant-note.js'); // PURE: the record of what a line run in the terminal's own shell said
 const { VIBESPACE_NOTICE_HEAD } = require('./notification-senders.js'); // PURE: the head our notifications open with (S3 verify F3: a peer record's PATH, peerOriginOf)
 const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the reset-credit offer a peer card may carry (design-reset-credits §5) + its resolution (lane reset-path R3)
@@ -341,7 +342,7 @@ function pictureOrdinalsOf(raw) {
 /** tool_result content → { text, images }. Text/other blocks keep the exact
  *  previous shape (string passthrough; arrays JSON-stringified so the
  *  renderer's `[{` Agent-result parse still works); image blocks are LIFTED
- *  OUT as {mediaType, bytes} and replaced by a one-line marker. lane chat-attachments-persist: `place` (a record's
+ *  OUT as {mediaType, bytes, w?, h?} and replaced by a one-line marker. lane chat-attachments-persist: `place` (a record's
  *  {b, tx, agent?, key, n0}) — each lifted picture carries its place {…, n} so the view can draw it FROM THE RECORD. */
 function splitToolResultContent(content, place = null) {
   if (typeof content === 'string') return { text: content, images: [] };
@@ -355,7 +356,7 @@ function splitToolResultContent(content, place = null) {
       const bytes = Math.round(data.length * 3 / 4);
       const n = i++;
       const where = place && data ? { b: place.b, tx: place.tx, ...(place.agent ? { agent: place.agent } : {}), key: place.key, n: (place.n0 || 0) + n } : null;
-      images.push({ mediaType: b.source?.media_type || 'image/png', bytes, ...(where ? { place: where } : {}) });
+      images.push({ mediaType: b.source?.media_type || 'image/png', bytes, ...drawnSidesOfBase64(data), ...(where ? { place: where } : {}) });   // w, h: the room its card keeps (row B-f15b), read here, where the bytes are
       rest.push({ type: 'text', text: `[image ${b.source?.media_type || 'image/png'} · ${Math.max(1, Math.round(bytes / 1024))} KB]` });
     } else rest.push(b);
   }
