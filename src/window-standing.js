@@ -265,7 +265,7 @@ function headOf(text, { whole = true } = {}) {
  *    the hub never held it (`held`: another live window, this one before, or a kept record names it; null = the kept records are not read yet)
  *    a clear    its head names no parent, and its first dated record is no earlier than the moment the program went on with it (GRACE_MS)
  *    a branch   its head names the conversation this window held at THIS going-on, and its file was born after the hub last heard that one run here
- *  `head` = headOf's answer or null (no file) · `born` = its file's birth, null where this home keeps none · `was` = the conversation held · `heardAt` = when it was last heard here
+ *  `head` = headOf's answer or null (no file) · `born` = its file's birth, null where this home keeps none · `was` = the conversation held, or the one that waits its head names · `heardAt` = when it was last heard here
  *  → { own: 'clear' | 'branch' } · { not: a word of WHY } for good · { wait: a word of WHY } the next look may tell */
 function beganHere({ held, head, moment, was, born = null, heardAt = 0 }) {
   if (held) return { not: 'held' };

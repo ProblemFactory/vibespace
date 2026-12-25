@@ -122,10 +122,10 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     try { h = await fsp.open(fp, 'r'); const b = Buffer.alloc(Math.min(HEAD_BYTES, Math.max(1, size))), part = async (at) => (await readExact(h, b, 0, b.length, at) < b.length ? null : b.toString('utf8')), t = await part(0); return t === null ? null : { ...W.headOf(t, { whole: size <= HEAD_BYTES }), answered: W.answeredIn(t) || (size > HEAD_BYTES && W.answeredIn(await part(size - b.length))) }; } catch { return null; } finally { if (h) h.close().catch((e) => log.warn(`[standing] the head of a conversation's file was read, and the file did not close (${(e && e.code) || 'an error'})`)); }
   }
   /** …its head, and its birth where this home keeps births. The birth of a file just made is its last change too, so the question is asked of the file of the one before: that one was written after it was made */
-  async function factsOf(x, says, was) {
+  async function factsOf(x, says, near) {   // `near`: whose branch it may be, as far as this window goes
     const f = await fileOf(x, says.cwd); if (!f) return { head: null, born: null, gone: false };
     if (f.gone) return { head: null, born: null, gone: true };
-    const head = await headIn(f.fp, f.st.size), a = head && head.parent && was ? await fileOf(was, says.cwd) : null, keeps = !!(a && a.st && a.st.birthtimeMs > 0 && a.st.birthtimeMs < a.st.ctimeMs);
+    const head = await headIn(f.fp, f.st.size), a = head && near.includes(head.parent) ? await fileOf(head.parent, says.cwd) : null, keeps = !!(a && a.st && a.st.birthtimeMs > 0 && a.st.birthtimeMs < a.st.ctimeMs);
     return { head, born: keeps && f.st.birthtimeMs > 0 ? f.st.birthtimeMs : null, gone: false };
   }
 
@@ -261,8 +261,8 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   const rings = (id, s) => { if (W.nobodyOf(s) && stands(id, s)) ring(id, s); };
   /** is a person's narrower word owed to `x` still: read, and nothing written (a wake that waits for it asks) */
   const owesYet = (x) => owes(x) || [...activeSessions.values()].some((s) => s && (s._outOwed || []).some((o) => o.id === x));
-  function adopt(id, s, x, kind, answered = false) {
-    const k = of(s), n = W.nobodyOf(s), { was, gives } = n, parent = kind === 'branch' ? was : null, { saved } = (s._outOwed || []).find((o) => o.id === x) || {};   // (`saved`: it was left once before, and what it was to take is saved with it since: these)
+  function adopt(id, s, x, kind, answered = false, from = null) {   // `from`: whose branch it is, by its head
+    const k = of(s), n = W.nobodyOf(s), { was, gives } = n, parent = kind === 'branch' ? from || was : null, { saved } = (s._outOwed || []).find((o) => o.id === x) || {};   // (`saved`: it was left once before, and what it was to take is saved with it since: these)
     if (!leftOut(id, s, { id: x, kind, after: W.leftWith(n) })) return false;   // WHAT A PERSON LEFT THE ONE BEFORE OUT OF is written for this one BEFORE its id answers anywhere; where it cannot be written now the window stays nobody, and is asked again at its next call
     if (k.told && k.told !== x) untell(id, s);
     k.told = null; s._nobody = null;
@@ -320,9 +320,12 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     k.version = says.version; k.cwd = says.cwd; const news = !n.left || n.named !== says.id; W.runsNow(n, says.id);
     if (!n.left && n.was) letGo(id, s); else if (news) { n.left = true; keepMeta(id, s, { nobody: n, ...(s._picks ? { picks: s._picks, savedAtStart: s._savedAtStart || null } : {}) }); }   // (a Restart's first one, with nothing to let go, too: a start of the hub that finds this window ended has the record alone to say whose its start's words are)
     if (early) return { is: 'wait', why: 'no-answer' };
-    const f = await factsOf(says.id, says, n.was); if ((no = ends())) return no;
-    const held = heldBefore(id, says.id), due = held === false && ((s._outOwed || []).find((o) => o.id === says.id) || (n.first && says.first ? { kind: 'clear' } : null)), v = due ? { own: due.kind } : W.beganHere({ held, head: f.head, moment: says.at, was: n.was, born: f.born, heardAt: k.heardAt });
-    if (v.own) { const answered = !!(f.head && f.head.answered); if (adopt(id, s, says.id, v.own, answered)) return { is: 'own' }; if (answered) marked(id, s, says.id, 'spoken'); return { is: 'wait', why: 'left-out' }; }
+    const f = await factsOf(says.id, says, [n.was, ...(s._outOwed || []).map((o) => o.id)].filter(Boolean)); if ((no = ends())) return no;
+    // A BRANCH OF ONE THAT WAITS (row B-aa9c: begun here, and a person's narrower word is owed to it still): the window's next one as a branch of the one it held is, left out with it (W.leftWith), and what is saved with that one, spoken to, goes on with it
+    const from = (f.head && f.head.parent) || null, waits = from && from !== says.id && (s._outOwed || []).find((o) => o.id === from);
+    const held = heldBefore(id, says.id), due = held === false && ((s._outOwed || []).find((o) => o.id === says.id) || (n.first && says.first ? { kind: 'clear' } : null)), v = due ? { own: due.kind } : W.beganHere({ held, head: f.head, moment: says.at, was: waits ? from : n.was, born: f.born, heardAt: k.heardAt });
+    if (v.own && waits && waits.spoken && n.gives !== from) { n.gives = from; keepMeta(id, s, { nobody: n }); }
+    if (v.own) { const answered = !!(f.head && f.head.answered); if (adopt(id, s, says.id, v.own, answered, from)) return { is: 'own' }; if (answered) marked(id, s, says.id, 'spoken'); return { is: 'wait', why: 'left-out' }; }
     if (v.not) { settle(id, s, v.not); return { is: 'nobody' }; }
     return { is: 'wait', why: v.wait, id: says.id, fresh: f.gone && held === false };   // `fresh`: the hub never held it and it has no file: what a start call may be told on
   }
@@ -362,7 +365,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     const k = of(s); k.witness = w.witness; how.set(req, 'own');
     if (k.by.id !== call.id) k.by = { id: call.id, source: call.source };   // (how a conversation began is said by its first call; a later one says nothing of it)
     const held = W.heldIdOf(s); if (held === call.id) { k.heardAt = now(); return; }
-    const n = W.nobodyOf(s);
+    const n = W.nobodyOf(s); if (n && (s._outOwed || []).some((o) => o.id === call.id)) k.heardAt = now();   // (one that waits is heard here too: a branch of it is younger than that)
     if (!n) { if (!held) return; enter(id, s, call.id); } else if (n.left && n.named === call.id && !n.heard && call.id !== n.was && (n.why === 'held' || n.why === 'older' || n.why === 'branch') && !(s._outOwed || []).some((o) => o.id === call.id)) return;   // (judged for good: nothing a later look reads would change it)
     else if (!n.left) W.runsNow(n, call.id);
     ring(id, s, call.id);
