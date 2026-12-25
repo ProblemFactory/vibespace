@@ -2038,7 +2038,7 @@ console.log('⑬ THE SURFACES THAT DRAW A LOGIN CARD — a census derived from t
     { id: 'foryou-window', file: 'inbox-window.js', marker: 'showSecretPasteDialog(', what: 'the For-you window (its «Paste and save…» opens the card\'s own form)' },
     { id: 'vault-window', file: 'vault-window.js', marker: 'showSecretPasteDialog(', what: 'the Vault window\'s 「需要你」 band (its «Paste and save…» opens the card\'s own form)' },
   ];
-  const DRAWS = /\bshowSecretPasteDialog\(|\bsecretBoxEl\(|import\s*\{[^}]*\brenderRow\b[^}]*\}\s*from\s*'\.\/user-todos-row\.js'|\bforyouRows\b(?!\?\.keysForWin)/;   // the rows drawn through the panel's foryouRows (a read of its keys only draws nothing)
+  const DRAWS = /\bshowSecretPasteDialog\(|\bsecretBoxEl\(|import\s*\{[^}]*\brenderRow\b[^}]*\}\s*from\s*'\.\/user-todos-row\.js'|\bforyouRows\b(?!\?\.(?:keysForWin|stash)\b)/;   // the rows drawn through the panel's foryouRows (a read of its keys, or what is typed in a row given to it as a draft, draws nothing)
   const census = (files, surfaces, chrome) => {
     const problems = [];
     const drawers = Object.keys(files).filter((f) => !['vault-paste-box.js', 'user-todos-row.js'].includes(f) && DRAWS.test(files[f]));
@@ -2056,6 +2056,8 @@ console.log('⑬ THE SURFACES THAT DRAW A LOGIN CARD — a census derived from t
   ok(real.problems.length === 0 && real.drawers.length >= 4, `every surface that draws a login card is a census row with its Chrome leg (${SURFACES.map((s) => s.id).join(' · ')})`, real.problems);
   const extra = census({ ...files, 'new-surface.js': "import { renderRow } from './user-todos-row.js';" }, SURFACES, chrome);
   ok(verdictOf(extra.problems.some((p) => /^new-surface\.js draws the row/.test(p))), 'RED CONTROL: a new file that draws the row, with no surface row ⇒ RED', extra.problems);
+  const both = census({ ...files, 'new-rows.js': 'this.app?.foryouRows?.stash?.(list); this.app?.foryouRows?.renderRow?.(item);' }, SURFACES, chrome);
+  ok(verdictOf(both.problems.some((p) => /^new-rows\.js draws the row/.test(p))), 'RED CONTROL: a file that keeps the drafts and draws a row through the panel too ⇒ RED', both.problems);
   const legless = census(files, SURFACES, chrome.split("surfaceLeg('mini-inbox'").join("surfaceLeg('gone'"));
   ok(legless.problems.length === 1 && verdictOf(/^mini-inbox: no Chrome leg/.test(legless.problems[0])), 'RED CONTROL: a surface whose Chrome leg is gone ⇒ RED naming it', legless.problems);
 }

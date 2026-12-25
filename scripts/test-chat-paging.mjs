@@ -1126,27 +1126,31 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
     // the reader's place where the new cards hold it and says so in a passing line where they do not, and pages on by the mark of its new list
     const at = await evaljs(`(() => {
       const v = window.__v; v._readOnly = true;   // a view it is: the open took it for a running one's look
-      const log = window.__own = { asked: [], words: [], mark: v._residentMark || null, redraws: v._gapRedraws || 0, total: v._total }, fetch0 = window.fetch, say = v._showHistoryStatus, ends = (l) => l.slice(-20).map((m) => m.id);
+      const log = window.__own = { asked: [], words: [], mark: v._residentMark || null, laid: [], total: v._total }, fetch0 = window.fetch, say = v._showHistoryStatus, ends = (l) => l.slice(-20).map((m) => m.id);
       window.fetch = async (...a) => { const r = await fetch0(...a), u = new URL(String((a[0] && a[0].url) || a[0]), location.href), rs = u.searchParams.get('rs'); if (u.pathname === '/api/session-messages' && rs && !u.searchParams.get('turnmap')) { const b = await r.clone().json().catch(() => ({})); log.asked.push({ rs, refused: b.refused || null, n: (b.messages || []).length, off: Number(u.searchParams.get('offset')), ends: ends(b.messages || []) }); log.url = log.url || String(u); } return r; };
       // the cards on both sides of the place where the first page met the window's own, in ONE slab of the list the mark names
       window.__seam = async (at) => { const u = new URL(log.url); u.searchParams.set('offset', String(at - 20)); u.searchParams.set('limit', '40'); const b = await (await fetch0(u)).json(); return (b.messages || []).map((m) => m.id); };
       v._showHistoryStatus = function (text, ...x) { log.words.push(String(text)); return say.call(this, text, ...x); };
+      // each time the cards are drawn anew: what stands at the window's upper edge right before it and right behind it, before a wheel can come in between (a picture's page and its landing are one go with the draw)
+      const edge = () => { const y = window.__list.getBoundingClientRect().top; for (const c of window.__list.querySelectorAll(':scope > .chat-msg')) { const r = c.getBoundingClientRect(); if (r.height > 0 && r.bottom > y + 1) return { text: c.textContent.trim().slice(0, 160), top: Math.round(r.top - y) }; } return null; };
+      const slab = v._layViewSlab; v._layViewSlab = function (m) { const row = { was: edge() }; log.laid.push(row); Promise.resolve().then(() => { row.now = edge(); }); return slab.call(this, m); };
       const b = window.__list.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), mark: log.mark, ws: v._windowStart, begins: v._messages.slice(0, 20).map((m) => m.id) };
     })()`);
-    const ownNow = () => evaljs('(() => { const v = window.__v, o = window.__own; return { asked: o.asked, words: o.words, was: o.mark, mark: v._residentMark || null, redraws: (v._gapRedraws || 0) - o.redraws, total: [o.total, v._total], cards: window.__list.querySelectorAll(":scope > .chat-msg").length }; })()');
+    const ownNow = () => evaljs('(() => { const v = window.__v, o = window.__own; return { asked: o.asked, words: o.words, was: o.mark, mark: v._residentMark || null, laid: o.laid, total: [o.total, v._total], cards: window.__list.querySelectorAll(":scope > .chat-msg").length }; })()');
     const upUntil = async (pred, ms) => { let s = await ownNow(); for (const end = Date.now() + ms; !pred(s) && Date.now() < end; s = await ownNow()) { await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: 0, deltaY: -600 }); await sleep(60); } return s; };
     const paged = await upUntil((s) => s.asked.some((x) => x.n > 0), 20000);
-    check('§4f a view pages up by the mark its attach handed it, and every page is answered', typeof at.mark === 'string' && at.ws > 0 && paged.asked.length > 0 && paged.asked.every((x) => x.rs === at.mark && x.refused === null && x.n > 0) && paged.redraws === 0, JSON.stringify({ at, paged }));
+    check('§4f a view pages up by the mark its attach handed it, and every page is answered', typeof at.mark === 'string' && at.ws > 0 && paged.asked.length > 0 && paged.asked.every((x) => x.rs === at.mark && x.refused === null && x.n > 0) && paged.laid.length === 0, JSON.stringify({ at, paged }));
     {
       const first = paged.asked.find((x) => x.n > 0) || {}, seam = await evaljs(`window.__seam(${at.ws})`);   // WHICH cards came (主开发 r16867 (S3)), not how many
       check('§4f …and the page is the cards right above the window\'s first one: the ids of both sides of that place are the list\'s own, in one slab, each once', first.off + first.n === at.ws && seam.length === 40 && new Set(seam).size === 40 && JSON.stringify(seam) === JSON.stringify([...(first.ends || []), ...at.begins]), JSON.stringify({ ws: at.ws, off: first.off, n: first.n, page: first.ends, begins: at.begins, seam }));
     }
     { const f = path.join(PROJ, `${SID3}.jsonl`); fs.copyFileSync(f, f + '.new'); fs.renameSync(f + '.new', f); }
     await upUntil((s) => s.mark && s.mark !== at.mark, 30000);   // the wheel goes on: until the new list is there it may ask by the old mark again, and is refused again, unseen
-    const on = await upUntil((s) => s.asked.some((x) => x.rs !== at.mark && x.n > 0), 20000), refused = on.asked.filter((x) => x.refused), anew = on.asked.filter((x) => x.rs !== at.mark);
-    console.log(`  [fix] its own list: ${paged.asked.length} page(s) by the first mark, then ${refused.length} refused («${refused.map((x) => x.refused).join(' ')}»), ${on.redraws} redraw(s), ${anew.length} page(s) by the new mark; ${on.total.join(' -> ')} cards`);
-    check('§4f …its file replaced by another of the same bytes: what it asks by the old mark is refused by name, ONE redraw, said in a passing line at most once (where the reader\'s own card is not among the new ones: src/lib/chat-place.js), and it pages on by the mark of its new list', refused.length > 0 && refused.every((x) => x.refused === 'resident-moved' && x.rs === at.mark) && on.redraws === 1 && on.mark !== at.mark && anew.length > 0 && anew.every((x) => x.rs === on.mark && x.refused === null && x.n > 0)
-      && on.total[0] === on.total[1] && on.cards > 10 && on.words.filter((w) => w === 'This window lost its place in the history, so it is drawn again from the newest messages.').length <= 1 && !on.words.includes('This history could not be read as this window shows it.'), JSON.stringify(on));
+    const on = await upUntil((s) => s.asked.some((x) => x.rs !== at.mark && x.n > 0), 20000), refused = on.asked.filter((x) => x.refused), anew = on.asked.filter((x) => x.rs !== at.mark), [drawn] = on.laid;
+    const lost = on.words.filter((w) => w === 'This window lost its place in the history, so it is drawn again from the newest messages.').length, kept = !!drawn?.was && !!drawn.now && drawn.was.text === drawn.now.text && Math.abs(drawn.was.top - drawn.now.top) <= 2;
+    console.log(`  [fix] its own list: ${paged.asked.length} page(s) by the first mark, then ${refused.length} refused («${refused.map((x) => x.refused).join(' ')}»), drawn anew ${on.laid.length} time(s), the reader's card ${kept ? 'stands where it stood' : 'is not where it stood'}, the sentence ${lost} time(s), ${anew.length} page(s) by the new mark; ${on.total.join(' -> ')} cards`);
+    check('§4f …its file replaced by another of the same bytes: what it asks by the old mark is refused by name, the cards are drawn anew ONCE, the reader\'s card stands where it stood (src/lib/chat-place.js, -picture.js) OR a passing line says once that the place is lost, and it pages on by the mark of its new list', refused.length > 0 && refused.every((x) => x.refused === 'resident-moved' && x.rs === at.mark) && on.laid.length === 1 && lost === (kept ? 0 : 1) && on.mark !== at.mark && anew.length > 0 && anew.every((x) => x.rs === on.mark && x.refused === null && x.n > 0)
+      && on.total[0] === on.total[1] && on.cards > 10 && !on.words.includes('This history could not be read as this window shows it.'), JSON.stringify(on));
   }
   // THE CONTROL: the fix's client, a server whose attach paths keep tail(50)
   const [TPORT] = await freePorts(1);
@@ -1269,6 +1273,8 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     console.log(`  §4i transcript: ${n} records, ${(fs.statSync(FA).size / 1048576).toFixed(1)} MB (two copies)`);
   }
   const SLAB = { en: "Couldn't load earlier messages: this conversation's saved history could not be read", zh: '无法加载更早的消息：这个会话保存的历史无法读取' };
+  // …and where the window was drawn again first (its list cannot be found again in a file nobody can read), the ask for the new list's start is the one that fails
+  const PROBE = { en: 'Could not check for earlier messages: this conversation\'s saved history could not be read', zh: '无法检查是否有更早的消息：这个会话保存的历史无法读取' };
   const NONE = ['No earlier messages', '没有更早的消息'], RETRY = { en: 'Retry', zh: '重试' };
   // r7885: the window's own load of the unreadable copy says «not loaded» with its cause (src/lib/reader-words.js), never the empty sentence
   const NOTLOADED = { en: "This conversation's saved history could not be read, so it is not loaded (or not all of it). Trying again at ", zh: '这个会话保存的历史无法读取，所以尚未加载（或未全部加载）。将于 ' };
@@ -1359,7 +1365,8 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
   const sayRow = (s) => JSON.stringify(s && { row: s.row, nl: s.nl, empty: s.empty, said: s.said, rewoundCards: s.rewoundCards, rewindNote: s.rewindNote, farTool: s.farTool, farTask: s.farTask, rangeNotes: s.rangeNotes, overlap: s.overlap, pos: s.pos, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
   try {
     // (a) A FAILED OLDER PAGE — en + zh at 1280: the probe answered (a gap, its sentinel), THEN the plant; the wheel up past the
-    // resident's top asks the older page: it fails and SAYS its cause, with Retry; the plant lifted, Retry lands the older page
+    // resident's top asks for what lies above: it fails and SAYS its cause, with Retry; the plant lifted, Retry lands the older page. (The window's own
+    // list cannot be found again in such a file, so its first page up draws it again from what the hub holds, and it is the new start that cannot be had.)
     for (const lang of ['en', 'zh']) {
       if (!(await stage(lang, 1280, 800, false))) continue;
       const o = await open(SIDA, `seam A ${lang}`, (x) => x.cards > 0 && (x.armed || !!x.probeFailed), `§4i (a) ${lang}: the view open and its probe answered`);
@@ -1368,8 +1375,8 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       let aFormed = false; try { fs.closeSync(fs.openSync(FA, 'r')); } catch (e) { aFormed = e.code === 'EACCES'; }   // 主开发 r8097 (4): a plant that cannot form is SAID
       if (!aFormed) { skipped.push(`§4i (a) ${lang} NOT FORMED (this runner reads every mode)`); console.log(`  ⊘ SKIP §4i (a) ${lang}: NOT FORMED — this runner reads every mode (the unreadable transcript cannot be planted); (a) is not judged`); fs.chmodSync(FA, 0o600); await closeView(SIDA); continue; }
       const f = await wheelUntil(SIDA, (x) => !!x.row && x.row.kind === 'error', 150000, `§4i (a) ${lang}: the older page's failure said`);
-      check(`§4i (a) ${lang}: the wheel up past the resident's top (${f && f.notches} notches) asked the older page — its read failed and the row SAYS its cause: «${f && f.row && f.row.text}» with «${f && f.row && f.row.retry}»; no older card drawn`,
-        !!f && !!f.row && f.row.text === SLAB[lang] && f.row.retry === RETRY[lang] && f.ws === 0 && f.gapCards === 0 && !NONE.includes(f.row.text), sayRow(f));
+      check(`§4i (a) ${lang}: the wheel up past the resident's top (${f && f.notches} notches) asked for what lies above — the read failed and the row SAYS its cause: «${f && f.row && f.row.text}» with «${f && f.row && f.row.retry}»; no older card drawn`,
+        !!f && !!f.row && f.row.text === (f.probeFailed ? PROBE : SLAB)[lang] && f.row.retry === RETRY[lang] && f.ws === 0 && f.gapCards === 0 && !NONE.includes(f.row.text), sayRow(f));
       const posRed = await evaljs(POS_UNMARKED(SIDA));
       check(`§4i (a) ${lang}: while the row shows, the position pill behind it is NOT drawn (主开发 r8035; RED: without the view's row mark it is drawn under the row — ${posRed})`, !!f && !!f.pos && f.pos.drawn === false && posRed === true, sayRow(f));
       await shoot(SIDA, `${lang === 'en' ? 1 : 3}-older-page-failed-${lang}-1280.png`);

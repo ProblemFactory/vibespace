@@ -735,7 +735,7 @@ class ChatView {
     // re-collapse after.
     queueMicrotask(() => {
       if (this._disposed || !this._search?._bar) return;
-      this._searchBarObserver = new MutationObserver(() => { this._updateRuns(); this._keptHeight?.(); this._fillFolded?.(); });   // r9484 (e): the open bar's height too (below)
+      this._searchBarObserver = new MutationObserver(() => { this._updateRuns(); this._keptHeight?.(); if (this._search._bar.classList.contains('hidden')) this._fillFolded?.(); });   // r9484 (e): the open bar's height too (below)
       this._searchBarObserver.observe(this._search._bar, { attributes: true, attributeFilter: ['class'] });
       // r9687 (d): the bar's OWN height — a status that wraps to a second line (a long «Not searched: …» on a narrow window) moves the
       // position chip and the history pill below it too, as the helper's head line does (_headRo); the class watcher above stays
@@ -4189,7 +4189,7 @@ class ChatView {
   async _extendTop(count = 50, { index = false, quiet = false } = {}) {   // `quiet`: a page nobody pressed for (src/lib/chat-picture.js _fillRoom)
     if (this._suspended) return; // hidden-desktop window: no paging (inc-mtd1d0ft)
     if (this._loading || this._windowStart <= this._floorAt() || this._copyStands === null) return;   // …null: the hub said its copy is another one, and the redraw is not home (_onCopyMoved)
-    if (this._picture) return;   // an old position is another card in the new list (src/lib/chat-picture.js)
+    if (this._picture && this._pictureStops()) return;   // an old position is another card in the new list (src/lib/chat-picture.js)
     // E7 STEP ONE (主开发 r9141): a view on the «history-at» road never pages OLDER by index — its older page names the window's first
     // card by id (then by line) through the seek sentinel's loader; `index` = the one ask the hub sent back to the index road
     if (!index && this._historyAtOn() && !this._teleported) { const s = this._installSeekSentinel(); return this._loadEarlierGap(s, null, { via: 'history-at' }); }
@@ -5312,7 +5312,7 @@ class ChatView {
   async _extendBottom(count = 50, { quiet = false } = {}) {
     if (this._suspended) return; // hidden-desktop window: no paging (inc-mtd1d0ft)
     if (this._loading || this._windowEnd >= this._total || this._copyStands === null) return;
-    if (this._picture) return;   // as _extendTop
+    if (this._picture && this._pictureStops()) return;   // as _extendTop
     if (this._endsBelowFloor()) return this._stepDown({ quiet });   // the list let go of what follows this window: by its lines, or to the newest (src/lib/chat-floor.js)
     this._loading = true;
     let rose = false, gen0 = null;   // `rose`: …it did while the page was on its way
@@ -5806,7 +5806,7 @@ class ChatView {
     if (lineStands) return;
     // E1 (主开发 r7068 / r7081): «No earlier messages» only where the START IS KNOWN — a probe that failed knows nothing: the retry
     // row with its cause (a code word's own sentence), and Retry probes again
-    if (this._gapProbeFailed && !this._atStart) { this._showHistoryStatus(this._probeFailedWords(this._gapProbeFailed.code), { kind: 'error', code: this._gapProbeFailed.code, about: 'start', retry: () => { this._gapProbeFailed = null; this._noEarlierSaid = false; this._initGapMinimap({ press: true }); } }); return; }
+    if (this._gapProbeFailed && !this._atStart) { this._showHistoryStatus(this._probeFailedWords(this._gapProbeFailed.code), { kind: 'error', code: this._gapProbeFailed.code, about: 'start', retry: () => { this._gapProbeFailed = null; this._noEarlierSaid = false; this._initGapMinimap({ press: true }); if (this._startUnknown()) this._awaitStart(0); } }); return; }   // …and the press gets what it asked for, or its row again
     this._showHistoryStatus(t('No earlier messages'), { kind: 'info', autoHideMs: 2500 });
   }
 
@@ -6178,7 +6178,7 @@ class ChatView {
     if (mode) this._onPermissionModeAck({ ok: true, mode });
     // …and THE MODEL it names (主开发 r15802), where a jump to the tail is about to hold it: the jump's page may have its card already, and `_onOp` asks
     // only for a card this view has not drawn. Said now, once: the person may pick another model before the page is here (one a rebuild holds is said
-    // after it, over its older status, as before)
+    // after it, over its older status, as before; one that waits behind the old cards, at once: src/lib/chat-picture.js _pictureOp)
     if (this._tailHold && !this._resetPending && op.op === 'create') { this._liveInitModel(op.message); this._onOp({ ...op, modelSaid: true }); return; }
     this._onOp(op);
   }

@@ -198,6 +198,12 @@ await leg('§2 it fails', async () => {
   const again = async (Of) => { const x = atTop(Of); x.seen.asks[0].answer({ ok: false, code: 'device-unreachable' }); await tick(5); x.v._initGapMinimap(); x.wheel(-100); x.seen.asks[1].answer({ ok: false, code: 'device-unreachable' }); await tick(5); quiet(x.v); return `${x.seen.loading.length / 2} waits, ${x.seen.said.filter((s) => s.startsWith(UNREAD)).length} said`; };
   const now = await again(ChatView), red = await again(await viewWithout('once', [['if (!this._hasEarlier()) { this._noEarlierSaid = false; this._noEarlier(true); return; }', 'if (!this._hasEarlier()) { this._noEarlier(true); return; }']]));   // stale-pins: kept — the red copy's own text
   ok(now === '2 waits, 2 said' && red === '2 waits, 1 said', 'it fails a second time under a second notch: said again; RED (said once an arrival): the word goes, and nothing stands', [now, red]);
+  // …and its Retry, a person's press, brings the page they pressed for, or the row again
+  const pressed = async (Of, answer) => { const x = atTop(Of); x.seen.asks[0].answer({ ok: false, code: 'device-unreachable' }); await tick(5); x.v._lastUserScrollAt = Date.now() - 60000; x.seen.retry(); x.seen.asks[1].answer(answer); await tick(5); quiet(x.v); return `${/&press=1$/.test(x.seen.asks[1].url) ? 'a press' : 'by itself'}, ${x.seen.loading.length / 2} waits, ${x.seen.said.length} said, ${x.seen.paged.join() || 'no page'}`; };
+  const none = await viewWithout('no-page', [['this._initGapMinimap({ press: true }); if (this._startUnknown()) this._awaitStart(0); } }); return; }', 'this._initGapMinimap({ press: true }); } }); return; }']]);
+  const p = [await pressed(ChatView, mapReply(200, 'file-1')), await pressed(ChatView, { ok: false, code: 'device-unreachable' }), await pressed(none, mapReply(200, 'file-1')), await pressed(none, { ok: false, code: 'device-unreachable' })];
+  ok(p[0] === 'a press, 2 waits, 1 said, line, 0 px kept' && p[1] === 'a press, 2 waits, 2 said, no page', 'Retry: the map comes and the older page is asked; it fails again and the row stands again', p);
+  ok(p[2] === 'a press, 1 waits, 1 said, no page' && p[3] === p[2], 'RED (the map alone asked again): the row goes at the press, and nothing comes in its place either way', p);
 });
 await leg('§2 it never comes', async () => {
   const run = async (Of) => { const w = atTop(Of, 1, { _mapSayMs: 30 }); await tick(60); return w; };

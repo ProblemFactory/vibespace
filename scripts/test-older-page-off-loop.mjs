@@ -214,6 +214,11 @@ try {
     asked = [];
     const bad = await armed(() => ask(q(sid, { endLine: '9' })));
     ok(bad.hits.length === 0 && bad.out.status === 503 && bad.out.body.code === 'transcript-unreadable' && searches() === 0, `what stands at the place and cannot be read: 503 «${bad.out.body && bad.out.body.code}», no search for another`, bad);
+    // …and a file whose lines are known from before, and whose turns cannot be read now: that is its map's cause. RED (the release): an empty map, which the page takes for «nothing lies above»
+    const RSRC = read('src/routes/sessions.js'), blank = mount(MC.load('src/routes/sessions.js', anchored(RSRC, "const code = causeOf(e) || 'transcript-unreadable'; if (!causeOf(e))", "if (!causeOf(e)) return res.json({ fullTurns: [], firstTs: 0, lastTs: 0, ...gap }); const code = causeOf(e); if (!causeOf(e))", 'a map that could not be read'), 'blank-map'));
+    standIn = (op) => (op === 'userTurns' ? Promise.reject(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })) : undefined);
+    const unread = await ask(q(sidOf(2), { fullturnmap: '1' })), empty = await blank(q(sidOf(2), { fullturnmap: '1' })); standIn = null;
+    ok(unread.status === 503 && unread.body.code === 'transcript-unreadable' && empty.status === 200 && J(empty.body.fullTurns) === '[]' && empty.body.totalLines > 0, `a turn map that cannot be read: 503 «${unread.body && unread.body.code}»; RED: ${empty.status}, no turns of ${empty.body && empty.body.totalLines} lines`, { unread, empty });
     // 主开发 r15294 (1) (c): the search FOUND a file and its reader then says it is not there (a rollout kept only compressed, the folder of its
     // unpacked copy cleaned): a cause by name. RED (read as none): «no gap», and the page takes it for the conversation's beginning
     const gone = path.join(HOME, '.claude', 'projects', '-cleaned', `${sidOf(11)}.jsonl`), fresh = mount(RT);

@@ -122,6 +122,7 @@ const SETTLED_MS = 1600;   // a landing's heights are real ones for this long; t
 const HELD_MS = 800;   // …and through their return it is held for as long as a hold lasts
 const OFTEN_MS = 60000;   // a View History drawn anew for the third time within this, with no act of the person between: it says so and waits for a press
 const idOf = (el) => (el && el.dataset && (el.dataset.msgId || el.dataset.gapId)) || null;
+const ASKED = '.chat-permission-inline .chat-ask-form, .chat-permission-inline .chat-perm-allow';   // a card whose question is still open
 
 /** THE VIEW'S HALF, installed on ChatView.prototype at chat-view.js's tail. Its state: `_place` { id, top, head, mark } the reader's own card and its
  *  distance from the pane's upper edge in the list's px (`head`: it stands folded, and its run's head stands for it; `mark`: made at the hide and at the
@@ -156,7 +157,10 @@ export function installChatPlace(ChatView) {
      *  shown knows no place */
     _readPlace() {
       const list = this._messageList; if (!list || !list.clientHeight) return null;
-      const st = list.scrollTop, hubs = (id) => isHubs(cardKeyOf(id));
+      const asked = this._caretPlace(), edge = this._edgePlace(); return asked ? { ...asked, edge: edge && edge.id !== asked.id ? edge : null } : edge;
+    },
+    _edgePlace() {
+      const list = this._messageList, st = list.scrollTop, hubs = (id) => isHubs(cardKeyOf(id));
       const spot = (el) => {
         const own = idOf(el), run = own ? null : this._runs?.find((r) => r.header === el && !r.open), steps = (run && run.members ? run.members : []).map(idOf).filter(Boolean);
         const id = own || steps.find((k) => !hubs(k)) || steps[0]; return id ? { id, top: el.offsetTop - st, head: !own } : null;
@@ -171,10 +175,18 @@ export function installChatPlace(ChatView) {
       for (let el = last; el; el = el.previousElementSibling) { const at = el.offsetHeight > 0 ? spot(el) : null; if (at && !hubs(at.id)) return at; hub = hub || at; }
       return hub;
     },
+    /** A QUESTION THEY ARE ANSWERING IS THEIR PLACE, wherever the pane's edge is (主开发 r17538): the caret stands in it, so its card is the one that must not leave the
+     *  page (on a phone the keyboard would close). An open one, and one that is seen: who clicked into it once and reads far away from it reads there. `edge`: the card at the
+     *  pane's edge, written beside it, for the time when nobody asks any more (_placeIn) */
+    _caretPlace() {
+      const list = this._messageList, at = this._suspended || typeof document === 'undefined' ? null : document.activeElement;
+      const el = at && list.contains(at) && at.closest?.('.chat-permission-inline') ? at.closest('.chat-msg') : null, id = idOf(el); if (!id || !(el.offsetHeight > 0) || !el.querySelector(ASKED)) return null;
+      const top = el.offsetTop - list.scrollTop; return top < list.clientHeight && top + el.offsetHeight > 0 ? { id, top, head: false, asked: true } : null;
+    },
     /** `place` with its card's mark; as it is where that card is drawn no more and it has one; else null */
     _markedPlace(place, cards = this._placeCards(), mark = markerOf(cards.map((c) => c.m))) {
-      const i = place ? cards.findIndex((c) => String(c.m.id) === place.id) : -1;
-      return i >= 0 ? { ...place, mark: mark(i), roads: this._placeRoads?.(cards, i) || null } : place && place.mark ? place : null;
+      const at = (p) => (p ? cards.findIndex((c) => String(c.m.id) === p.id) : -1), i = at(place), e = i >= 0 ? at(place.edge) : -1;
+      return i >= 0 ? { ...place, edge: e >= 0 ? { ...place.edge, mark: mark(e) } : null, mark: mark(i), roads: this._placeRoads?.(cards, i) || null } : place && place.mark ? place : null;
     },
     /** a scroll: the place is written a moment later, once */
     _placeSoon() {
@@ -228,12 +240,13 @@ export function installChatPlace(ChatView) {
     },
     /** what the person had opened (a card's own parts, a run of steps), by its card's mark; and the cards with an open question, which stay in the document
      *  through the sweep (_placeKeeps): what is picked and typed there, and the caret, stay. A card still being written is open by the page's own hand (a
-     *  thought): it says nothing of the person */
+     *  thought): it says nothing of the person. A reply typed into a For-you card is made its draft first: it stands in the box when they open it again */
     _keepWhatWasOpened(cards, mark) {
+      this.app?.foryouRows?.stash?.(this._messageList);
       const was = this._placeAsks || [], asks = [], open = [];
       for (let i = 0; i < cards.length; i++) {
         const { el, m } = cards[i], parts = m.status === 'streaming' ? [] : [...el.querySelectorAll('details')].map((d) => (d.open ? d.className : null)), run = !!this._runExpanded?.has(el), sticky = !!this._runStickyOpen?.has(el);
-        if (!this._readOnly && !was.some((a) => a.el === el) && el.dataset.msgId && el.querySelector('.chat-permission-inline .chat-ask-form, .chat-permission-inline .chat-perm-allow')) asks.push({ el, mark: mark(i) });
+        if (!this._readOnly && !was.some((a) => a.el === el) && el.dataset.msgId && el.querySelector(ASKED)) asks.push({ el, mark: mark(i) });
         else if (run || parts.some((c) => c != null)) open.push({ mark: mark(i), parts, run, sticky });
       }
       this._placeAsks = [...was, ...asks]; this._placeOpen = [...(this._placeOpen || []), ...open];
@@ -287,9 +300,13 @@ export function installChatPlace(ChatView) {
     },
 
     /** where the cards that stand now have `place`: its own card, or (never while the history is on its way) the one that stands there in its stead: at the
-     *  edge, or as far below it as the own one began. A question kept through the sweep still stands among them: it is of the old list, and says nothing of this one */
+     *  edge, or as far below it as the own one began. A question kept through the sweep still stands among them: it is of the old list, and says nothing of this one. A question they
+     *  were answering that asks no more (it was answered elsewhere, and its card may have folded into its run): the card that stood at the edge; where these cards do not have that
+     *  one, the question's own place, and its run stays as it is */
     _placeIn(place, waits) {
-      const cards = this._placeCards().filter(({ el }) => !this._placeKeeps(el)), find = finderOf(cards.map((c) => c.m)), own = find(place.mark); if (own >= 0 || waits) return { cards, i: own, place };
+      const cards = this._placeCards().filter(({ el }) => !this._placeKeeps(el)), find = finderOf(cards.map((c) => c.m)), own = find(place.mark);
+      if (own >= 0 && place.asked && !cards[own].el.querySelector(ASKED)) { const { edge, asked, ...rest } = place, e = edge ? find(edge.mark) : -1; return e >= 0 ? { cards, i: e, place: edge } : { cards, i: own, place: { ...rest, head: true } }; }
+      if (own >= 0 || waits) return { cards, i: own, place };
       const i = find.instead(place.mark); return { cards, i, place: i >= 0 ? this._markedPlace({ id: String(cards[i].m.id), top: Math.max(0, place.top), head: false }, cards) : place };
     },
     /** THE PLACE IS SPENT, by whichever is there first: the redraw of a window that is shown, the show of one that was hidden, the history that came after
@@ -364,7 +381,7 @@ export function installChatPlace(ChatView) {
       let want = 0;
       this._cvRestoreTimer = setTimeout(() => this._placeTry('estimates', () => this._estimatesBack(by, want, stop)), SETTLED_MS);
       this._putAt(at, top);
-      const short = at.offsetTop - list.scrollTop - top; if (Math.abs(short) >= 1 && this._laying?.page && this._roomFor(at, top)) this._putAt(at, top);   // a page of folded steps: room for what is not here yet (chat-picture.js)
+      const short = at.offsetTop - list.scrollTop - top; if (Math.abs(short) >= 1 && (this._laying?.page || place.asked) && this._roomFor(at, top)) this._putAt(at, top);   // a page of folded steps, or the newest messages alone round a question they are answering: room for what is not here yet (chat-picture.js)
       const off = Math.round(at.offsetTop - list.scrollTop - top);
       want = by.getBoundingClientRect().top - edge();
       this._trace?.('place:kept', { off, waits: waits ? 1 : 0 });   // `off`: what the list's own ends could not give
@@ -405,8 +422,9 @@ export function installChatPlace(ChatView) {
     },
     /** a card's id changed (REKEY_PAGE's row): the mark is found by the new one too */
     _placeRekeyed(from, to) {
-      for (const p of [this._place, this._owedPlace && this._owedPlace.place]) if (p && p.id === from) p.id = to;
-      for (const p of [this._place, this._owedPlace && this._owedPlace.place, ...(this._placeOpen || []), ...(this._placeAsks || [])]) if (p && p.mark && p.mark.id === from) { p.mark.id = to; p.mark.keys = [...new Set([cardKeyOf(to), ...p.mark.keys])]; }
+      const places = [this._place, this._owedPlace?.place].flatMap((p) => (p ? [p, p.edge] : []));
+      for (const p of places) if (p && p.id === from) p.id = to;
+      for (const p of [...places, ...(this._placeOpen || []), ...(this._placeAsks || [])]) if (p && p.mark && p.mark.id === from) { p.mark.id = to; p.mark.keys = [...new Set([cardKeyOf(to), ...p.mark.keys])]; }
     },
     /** A View History drawn anew again and again with nobody at it: the third time within a minute it is refused by its sentence and waits for a press. A live
      *  window, and one that follows the end, are never stopped */

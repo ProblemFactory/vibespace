@@ -231,8 +231,13 @@ function setup(ctx) {
     if (req.query.walk) { const w = await createTranscriptService.firstTurnWalk({ fp, backend: ref.backend, prefix: seam.prefix, threadId: resolvedSessionId, rangeOn: createTranscriptService.rangeCardsOn(serverSetting) }); return res.json({ walk: !!w.walk, joined: !!w.joined }); }
 
     if (req.query.fullturnmap) {
-      let turns = [];
-      try { turns = await transcripts.fullTurnmap(ref, fp, gap); } catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); turns = []; }
+      let turns;
+      try { turns = await transcripts.fullTurnmap(ref, fp, gap); }
+      catch (e) {   // a map that could not be read is a cause, never an empty map: the page takes that for «nothing lies above», and the conversation seems to begin here
+        if (e && e.code === 'transcript_reader_restarting') return readerRefused(e);
+        const code = causeOf(e) || 'transcript-unreadable'; if (!causeOf(e)) console.warn(`[transcript] the turn map could not be read: ${(e && e.code) || 'no code'}`);
+        return res.status(503).json({ error: code, code });
+      }
       if (once) { const { unjudged } = turns; turns = turns.filter((x) => once.own(x.line)); if (unjudged) turns.unjudged = unjudged; }
       const times = turns.map((x) => x.ts).filter((ts) => ts > 0), firstTs = times.reduce((a, b) => Math.min(a, b), times[0] || 0), lastTs = times.reduce((a, b) => Math.max(a, b), 0);   // a second place wears its first time: the last row is not the newest
       return res.json({ fullTurns: turns, firstTs, lastTs, ...(turns.unjudged ? { unjudged: turns.unjudged } : {}), ...gap });   // E3 (r7106 (C)): a line no road could judge, said by its code word

@@ -1580,7 +1580,7 @@ SECT.push(['㉒', Date.now()]);
     return props['--chat-kept-h'];
   };
   const KHR = kh(anchored(CVS, "    st.setProperty('--chat-kept-h', `${kept + head + sb}px`);", "    st.setProperty('--chat-kept-h', `${kept + head}px`);", "the release's: the open bar not counted"));   // stale-pins: kept (the release's line: a red copy writes it)
-  ok(khWith(kh(CVS), true) === '37px' && khWith(kh(CVS), false) === '0px' && /this\._searchBarObserver = new MutationObserver\(\(\) => \{ this\._updateRuns\(\); this\._keptHeight\?\.\(\); this\._fillFolded\?\.\(\); \}\);/.test(CVS)
+  ok(khWith(kh(CVS), true) === '37px' && khWith(kh(CVS), false) === '0px' && /this\._searchBarObserver = new MutationObserver\(\(\) => \{ this\._updateRuns\(\); this\._keptHeight\?\.\(\); if \(this\._search\._bar\.classList\.contains\('hidden'\)\) this\._fillFolded\?\.\(\); \}\);/.test(CVS)
      && /\.chat-pos-indicator \{\n  position: absolute; top: calc\(8px \+ var\(--chat-kept-h, 0px\)\)/.test(CSSX),
     'the chat\'s search bar, while OPEN, counts in what floats over the list (its 37 px; closed, nothing) — measured at each open and close (the bar\'s class watcher), so the pill sits below the box, never over the typed words');
   ok(khWith(KHR, true) === '0px', 'RED (the release): the open bar not counted — the pill sits on the search box');

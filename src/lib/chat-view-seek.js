@@ -122,7 +122,7 @@ export function installChatSeek(ChatView) {
     },
 
     async _loadLaterGap({ quiet = false } = {}) {   // `quiet`: nobody pressed for it (chat-picture.js _fillRoom)
-    if (this._picture) return;   // the lines are those of a list that is gone (chat-picture.js)
+    if (this._picture && this._pictureStops()) return;   // the lines are those of a list that is gone (chat-picture.js)
       const _t0 = performance.now();
     let past = false, ended = false;   // the next lines are asked at once when this ask is over; or there are none (for now)
     const atEnd = () => { const l = this._messageList; return l.scrollHeight - l.scrollTop - l.clientHeight < 300; };   // …of a reader who still stands there
@@ -525,7 +525,7 @@ export function installChatSeek(ChatView) {
     async _loadEarlierGap(markerEl, btn, { auto = true, via = 'seek', quiet = false } = {}) {   // `quiet`: as _loadLaterGap; no press of a person's, and no gate
       const _t0 = performance.now();
     if (!markerEl || markerEl._gapLoading) return;
-    if (this._picture) return;   // as the newer page (chat-picture.js)
+    if (this._picture && this._pictureStops()) return;   // as the newer page (chat-picture.js)
     // AUTOMATIC callers (the sentinel's IntersectionObserver and the
     // scroll/wheel-driven _maybeSeekEarlier) obey the same laws as the scroll
     // handler — suspended / just-resumed / pinned / settling / no recent user

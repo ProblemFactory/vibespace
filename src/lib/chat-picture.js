@@ -17,38 +17,23 @@ const MOVED_MS = 22000;   // the view asks for its whole list anew: that ask's o
 const BACK_MS = 30000, MAY_MISS = new Set(['jumpToAsk', 'needsLand']);   // the doors that say themselves that they led nowhere, and within this
 const HANDS_MS = 30000;   // text is marked, or a pointer is down: so long after the last pointer or key it waits for no hand
 const REST_MS = 200;   // the list has come to rest: nothing is laid under a scroll (more than the 150 ms a place is written after)
+const PRESS_MS = 1000;   // …nor right behind a press: the page may have been read before it, and its card would stand unanswered till the hub's own word
 const ASKS = 2;   // by the list's places, for one card; then by its line
 const SAME_MS = 2000, CLOCKS_MS = 5 * 60000, TURNS = 8, IN_TURN = 15;
 
 /** the facts of an answer that are not of the list: they are laid at once, and not again with the cards, for they have moved on since
  *  (chat-view _applyLiveMeta's own keys, and the bar's; a leg reads that method against this list) */
 export const LIVE_KEYS = ['permissionNotKnown', 'chatStatus', 'goal', 'goalStatus', 'goalElapsed', 'rewindOff', 'fileCheckpoints', 'queueSupported', 'queueVerbs', 'queueNotifSteer', 'queue', 'queueKnown', 'queueHeld', 'responseStyleLive', 'undeliveredActs', 'turnState', 'inProgressTools', 'backgroundTasks', 'pendingAsks', 'recordKinds', 'autoResume', 'spawnOrigin', 'outputStyle', 'worktree'];
-/** …and the operations that are not: each runs the moment it comes, and never again */
-export const OUTSIDE = ['pending-asks', 'queue', 'queue-result', 'queue-putback'];
+/** …and the operations that are not: each runs the moment it comes, and never again. WHAT STAYS IN ITS ORDER, for the cards have a part in it: the program's
+ *  commands (a card that names them is drawn with the new list), the task list (it reads the newest cards), a goal (it writes its line among them), a rewind */
+export const OUTSIDE = ['pending-asks', 'queue', 'queue-result', 'queue-putback', 'model-answer', 'model-facts', 'model-lock', 'served-model', 'effort', 'usage', 'background-tasks', 'record-kinds', 'left-behind', 'rewind-kept-line', 'rewind-kept-lines'];
 /** …and the operations that move the places a page is counted by */
 const movesPlaces = (op) => op.op === 'move' || (op.op === 'create' && !!op.before) || (op.op === 'lines' && !!op.rekeys?.length);
 
-/** EVERY ACT A PERSON CAN REACH WHILE THE OLD CARDS STAND (r16940 (c)). 'door': it goes somewhere in the conversation, so the new list is let in FIRST, in
- *  that very task, and the act goes on over it as ever; no door finds its card among the old ones. Any other word says what the act names, a request, a
- *  record or the card's own words: never a position, so it works on the old card as on any. An act that stands in no row is a door where it is
- *  stamped, and red in the suite where it is a button of a card (scripts/test-chat-picture.mjs reads the cards' buttons and the long press's menu) */
-export const PICTURE_ACTS = {
-  // by the word the act is stamped with (chat-view _noteUserNav, _noteTailPress), or asked under (_letSlabIn)
-  via: {
-    jumpToIndex: 'door', jumpToBottom: 'door', jumpToAsk: 'door', jumpToFileTime: 'door', jumpToFileMatch: 'door', teleportRetry: 'door', minimap: 'door', 'minimap-time': 'door', search: 'door', 'search-reveal': 'door', needsLand: 'door', send: 'door', scrollBtn: 'door',
-    needsOpen: 'a question, by its item', runBar: 'a run of the cards on the screen: it scrolls them',
-  },
-  // by the class of the button on a card
-  button: {
-    'chat-rewind-btn': 'a record: the hub looks for it in its own list, and says what it would take back', 'chat-fork-btn': 'a record', 'chat-agent-view-btn': 'a sub-agent', 'chat-workflow-view-btn': 'a run of a workflow', 'chat-browser-trace-btn': 'a call', 'chat-hook-edit': 'a file',
-    'chat-perm-btn': 'a request', 'chat-ask-option': 'a request', 'chat-ask-nav-btn': 'a request', 'chat-ask-submit': 'a request', 'chat-resume-update': 'a request', 'chat-queue-chip': 'a message that waits', 'chat-undelivered-act': 'a message that was not delivered',
-    'chat-refused-btn': 'the program', 'chat-ctx-compact-btn': 'the program', 'chat-reset-credit-btn': 'an account', 'mounts-btn': 'a session of the browser', 'chat-artifact-more': 'a file',
-    'chat-open-editor-btn': 'its own words', 'chat-diagram-v': 'its own words', 'chat-msg-more': 'its own words', 'chat-lang-btn': 'its own words', 'chat-wrap-toggle': 'its own words', 'chat-thinking-copy': 'its own words', 'chat-peer-fold-arrow': 'its own words',
-    'cad-look': 'an item', 'cad-all': 'an item', 'cad-jump': 'an item: its landing is a door (needsLand)', 'cn-line': 'an item',
-  },
-  // by its words in the menu of a long press (chat-view _showMsgMenu)
-  menu: { 'Copy text': 'its own words', 'Open in editor': 'its own words', 'Fork from here': 'a record', 'Rewind to here': 'a record', 'Message details': 'its own words' },
-};
+/** EVERY ACT A PERSON CAN REACH WHILE THE OLD CARDS STAND (r16940 (c)) stands in a table with what it names: scripts/test-chat-picture.mjs, which reads the cards'
+ *  buttons and the long press's menu against it. AN ACT THAT IS STAMPED IS A DOOR: it goes somewhere in the conversation, so the new list is let in FIRST, in
+ *  that very task, and the act goes on over it as ever; no door finds its card among the old ones. But these two stay among the cards on the screen */
+const STAYS = new Set(['needsOpen', 'runBar']);
 
 /** where a list of `len` cards has the reader's, by its finder → its index; or the index of the one that stands in its place, where the cards around it say
  *  that its place is in this list; or −1 */
@@ -101,17 +86,18 @@ export function installChatPicture(ChatView) {
       const cards = this._placeCards(), mark = markerOf(cards.map((c) => c.m)), settled = Date.now() >= (this._resumeSettleUntil || 0);
       const place = this._markedPlace((settled && this._readPlace()) || this._place, cards, mark); if (!place || !place.roads) return false;
       const total = answer.totalCount || msgs.length;
-      const P = { live: !lay, answer, lay: lay || (() => this._fullViewReset(this._resetPending || answer)), cards, mark, total, slab: { start: total - msgs.length, len: msgs.length, find: finderOf(msgs) }, pages: [], n: 0, out: 0, told: typeof answer.opSeq === 'number' ? answer.opSeq : -1, ops: lay ? [] : null, moved: 0, hand: Date.now(), down: false, ends: null, since: Date.now(), stood: stood || new Set(list.children) };
+      const P = { live: !lay, answer, lay: lay || (() => this._fullViewReset(this._resetPending || answer)), cards, mark, total, slab: { start: total - msgs.length, len: msgs.length, find: finderOf(msgs) }, pages: [], n: 0, out: 0, told: typeof answer.opSeq === 'number' ? answer.opSeq : -1, ops: lay ? [] : null, moved: 0, press: 0, hand: Date.now(), down: false, touch: false, rows: answer.queueKnown !== false && 'queue' in answer, ends: null, since: Date.now(), stood: stood || new Set(list.children) };
       this._pictureFor(P, this._place = place);
       if (holds(P.slab.find, place.mark, P.slab.len) >= 0 || !this._pictureNext(P)) return false;
       if (P.live) {
         // WHAT IS NOT OF THE LIST IS NEW AT ONCE: the bar, the queue, the questions, the line of the running turn
-        const { opSeq, slab, ...facts } = answer;   // the position belongs to the cards
+        const { opSeq, slab, leftBehind, ...facts } = answer;   // the position belongs to the cards
         if (answer.chatStatus) this.applyStatus(answer.chatStatus);
         if (answer.goal != null) { this._onGoalUpdated(answer.goal, answer.goalElapsed); if (answer.goalStatus) this._statusBar.setGoalStatus(answer.goalStatus); }
         this._applyLiveMeta(facts);
+        for (const d of Array.isArray(leftBehind) ? leftBehind : []) this._sayLeftBehind(d || {});
         if (answer.isStreaming) this._onServerStreamLabel(answer.streamingLabel || t('thinking...'), answer.streamingKind || null); else this._hideTyping();
-        const kept = { ...answer }; for (const k of LIVE_KEYS) delete kept[k];
+        const kept = { ...answer }; for (const k of [...LIVE_KEYS, 'leftBehind']) delete kept[k];
         this._resetPending = kept;
         this._resetQueue = (this._resetQueue || []).map((h) => (h.epoch === this._normEpoch ? { op: this._pictureOp(h.op, P), epoch: h.epoch } : h));
       } else this._noteResidentMark?.(answer);   // its pages are pages of the new reading
@@ -123,11 +109,18 @@ export function installChatPicture(ChatView) {
       this._trace?.('picture:begin', { live: P.live ? 1 : 0, total, near: P.near, turn: P.turn, line: P.line });
       return true;
     },
-    /** the person's hands while it stands: a pointer that is down in this window, and when they last did anything */
+    /** the person's hands while it stands: a pointer or a finger that is down in this window, when they last did anything, and when they last pressed. A finger is told by
+     *  its touch: where it pans, the browser takes the scroll and says that its pointer is over. What it lies on may leave the page meanwhile, and the end of the touch is
+     *  told to that element alone: it is heard there too */
     _hearHands(P) {
       P.hands = new AbortController(); if (typeof document === 'undefined' || !document.addEventListener) return;
-      const heard = (e) => { if (!P.down && !this._container?.contains(e.target)) return; P.hand = Date.now(); if (e.type !== 'keydown') P.down = e.type !== 'pointerup' && e.type !== 'pointercancel' && e.buttons > 0; };   // work in another window holds nothing here
-      for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'keydown']) document.addEventListener(type, heard, { capture: true, passive: true, signal: P.hands.signal });
+      const heard = (e) => {
+        if (!P.down && !this._container?.contains(e.target)) return;   // work in another window holds nothing here
+        P.hand = Date.now(); if (e.type === 'click') P.press = P.hand;
+        if (e.type === 'touchstart') for (const type of ['touchend', 'touchcancel']) e.target?.addEventListener?.(type, heard, { passive: true, signal: P.hands.signal });
+        if (e.touches) P.down = P.touch = e.touches.length > 0; else if (!P.touch && e.type.startsWith('pointer')) P.down = e.type !== 'pointerup' && e.type !== 'pointercancel' && e.buttons > 0;
+      };
+      for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart', 'touchmove', 'touchend', 'touchcancel', 'click', 'keydown']) document.addEventListener(type, heard, { capture: true, passive: true, signal: P.hands.signal });
     },
     /** the cards that stand are of another file than the list that comes (a paired machine's copy landed anew: `_listOther`, step A3), or a machine's agent drew them
      *  and counted their lines (B-1309 step A): such a line is no place in that list. `_linesOf` ('agent', while an answer waits; 'copy', a live window's let go) goes with those cards (chat-place _spendPlace) */
@@ -161,7 +154,7 @@ export function installChatPicture(ChatView) {
       const P = this._picture; if (!P || P.stale) return;
       if (P.drawn) { if (this._handOver(P)) { this._pictureEnds('hand'); return; } } else {
         if (this._followsEnd()) { this._pictureEnds('end'); return; }   // scrolled down to the end of the old cards: they follow
-        const place = this._markedPlace(this._place, P.cards, P.mark);
+        const place = this._markedPlace(this._caretPlace() || this._place, P.cards, P.mark);
         if (place && place.roads && (place.id !== P.place.id || P.ends === 'end')) this._pictureFor(P, place);   // …or they were at the end a moment ago, and came back
       }
       const has = (l) => holds(l.find, P.place.mark, l.len) >= 0;
@@ -226,12 +219,15 @@ export function installChatPicture(ChatView) {
       if (P.out) { P.ask?.abort(); P.out = 0; }
       this._pictureSwap();
     },
-    /** NOTHING IS LAID UNDER A HAND: not under a scroll, not while text is marked or a pointer is down, till thirty seconds after the last pointer or key */
+    /** NOTHING IS LAID UNDER A HAND: not under a scroll, not while text is marked or a pointer is down, till thirty seconds after the last pointer or key; nor in the
+     *  second behind a press. And a question they clicked into meanwhile is where they are now; answered in that second, it is the card they read, which may still be asked for */
     _pictureSwap() {
       const P = this._picture; if (!P || !P.ends) return;
       if (P.drawn) { if (P.ends !== 'page' || P.again || this._handOver(P) || !this._pageOutrun(P)) this._laySought(P, P.ends); return; }   // these are not the reader's cards: a hand ends it
       const now = Date.now(); clearTimeout(P.swap);
-      if (now - P.moved < REST_MS || ((P.down || this._markedText()) && now - P.hand < HANDS_MS)) { P.swap = setTimeout(() => this._placeTry('picture', () => this._pictureSwap()), REST_MS); return; }
+      if (now - P.moved < REST_MS || now - P.press < PRESS_MS || ((P.down || this._markedText()) && now - P.hand < HANDS_MS)) { P.swap = setTimeout(() => this._placeTry('picture', () => this._pictureSwap()), REST_MS); return; }
+      const at = P.ends === 'late' || P.ends === 'end' ? null : this._markedPlace(this._caretPlace() || this._place, P.cards, P.mark);
+      if (at?.roads && at.id !== P.place.id) { this._pictureFor(P, at); this._pictureStep(); return; }
       if (P.ends === 'page' && !P.again && this._pageOutrun(P)) return;
       this._layPicture(P.ends);
     },
@@ -252,11 +248,12 @@ export function installChatPicture(ChatView) {
       if (P.drawn) return this._laySought(P, why);
       if (this._placeTimer && !this._suspended) this._notePlace();   // moved a moment ago, not written yet
       const off = why === 'door' || !!this._pinned;
-      const place = off ? null : this._markedPlace(this._place, P.cards, P.mark) || P.place, has = (l) => holds(l.find, place.mark, l.len) >= 0 && !(why === 'hidden' && l.outrun);   // hidden: a page the list outran is asked for again at the show
+      const place = off ? null : this._markedPlace(this._caretPlace() || this._place, P.cards, P.mark) || P.place, has = (l) => holds(l.find, place.mark, l.len) >= 0 && !(why === 'hidden' && l.outrun);   // hidden: a page the list outran is asked for again at the show
       const page = place && !has(P.slab) ? [...P.pages].reverse().find(has) || null : null, text = off || this._suspended ? null : this._textKept(P), label = { on: !!this._typingSince, words: this._serverStreamLabel, kind: this._serverStreamKind };
       this._noteShown?.(); const shown = (this._resetQueue || []).some(({ op }) => op.op === 'create' && op.message?.role === 'user') ? null : this._shownTo || null;
       const late = [], met = (id, fields, to = null) => { late.push([id, fields, to]); };
-      this._endPicture(P); const said = this._saidOver(P);
+      if (P.rows) { const waits = new Set([...(this._queue || []).map((it) => String(it?.msgId || '')), ...(this._queueHeld || [])]); for (const m of P.answer.messages) if (m.queueState === 'queued' && !waits.has(this._msgIdOf(m))) m.queueState = null; }   // the queue was laid ahead of these cards: one that waits no more does not come back as «Queued»
+      this._endPicture(P); this._clearWheelCarry?.('picture'); const said = this._saidOver(P);   // a wheel turned at the top of the old cards owes the new ones nothing
       const laid = this._laying = { why, page, late, ops: P.ops, past: 0 }; if (page) (this._gapOut || (this._gapOut = new Set())).add(met);
       try { P.lay(); } finally { this._laying = null; this._gapOut?.delete(met); this._sayAgain(said); }
       if (P.live) { if (label.on) this._onServerStreamLabel(label.words || t('thinking...'), label.kind || null); else this._hideTyping(); }   // the turn's line is what it was a moment ago, not what the kept answer said
@@ -307,7 +304,7 @@ export function installChatPicture(ChatView) {
       owed.sought = true;
       if (page) {
         const cards = this._placeCards(); this._keepWhatWasOpened(cards, markerOf(cards.map((c) => c.m)));   // these cards go: what is typed in one of them does not
-        this._noteShown?.(); this._laying = { why, page, late: P.late }; try { this._spendPlace(); } finally { this._laying = null; }
+        this._clearWheelCarry?.('picture'); this._noteShown?.(); this._laying = { why, page, late: P.late }; try { this._spendPlace(); } finally { this._laying = null; }
       } else if (why === 'door') { this._owedPlace = null; this._place = null; this._placeTry('open', () => this._openAgain(false, true)); }   // they chose another place
       else if (hand) { this._owedPlace = null; if (!owed.held) this._place = null; this._openRest(); this._sayPlaceLost(); } else this._settle(null);
       return true;
@@ -318,16 +315,25 @@ export function installChatPicture(ChatView) {
     _pictureMeets(op) { const P = this._picture; if (!P) return false; if (movesPlaces(op)) this._outruns(P); if (!P.ops || op.op === 'meta') return false; P.ops.push(op); return true; },
     _outruns(P) { P.outrun = true; for (const l of P.pages) l.outrun = true; },
     /** AN OPERATION THAT IS HELD: what is not of the list runs now, once (its number stays in the queue, for the window has it); a turn that ends says so
-     *  outside the window at once */
+     *  outside the window at once, and its running line goes */
     _pictureOp(op, P = this._picture) {
       if (movesPlaces(op)) this._outruns(P);
-      if (P.stale || op.op !== 'meta' || (typeof op.seq === 'number' && op.seq <= P.told)) return op;   // stale: a newer answer begins in a moment, its facts first and this one behind them
+      if (P.stale || (typeof op.seq === 'number' && op.seq <= P.told)) return op;   // stale: a newer answer begins in a moment, its facts first and this one behind them
+      if (op.op === 'create' && op.message?.content?.[0]?.initData?.model) {   // a turn that begins names its model: said now, for the word that corrects it, or the person's own pick, comes behind it and is said at once too (chat-view _onLiveOp does so)
+        if (typeof op.seq === 'number') P.told = op.seq;
+        this._placeTry('outside', () => this._liveInitModel(op.message)); return { ...op, modelSaid: true };
+      }
+      if (op.op !== 'meta') return op;
       const outside = OUTSIDE.includes(op.subtype); if (!outside && op.subtype !== 'turn_complete') return op;
       if (typeof op.seq === 'number') P.told = op.seq;
-      this._placeTry('outside', () => (outside ? this._onMeta(op) : this._blinkTurn()));
+      if (op.subtype === 'queue') P.rows = true;
+      this._placeTry('outside', () => { if (outside) this._onMeta(op); else { this._hideTyping(); this._blinkTurn(); } });
       return outside ? { op: 'seen', seq: op.seq } : { ...op, blinked: true };
     },
-    /** A DOOR: the new list first, where the act is one (PICTURE_ACTS) */
+    /** A PAGE IS ASKED FOR while it stands (chat-view _extendTop, _extendBottom; chat-view-seek's two). Over the old cards none is: an old position is another card in the new
+     *  list. Over cards that are drawn already the person's own wheel ends the wait, though it could move nothing: they read here, and the page is theirs. → none is asked */
+    _pictureStops() { const P = this._picture; if (P?.drawn && this._handOver(P)) this._laySought(P, 'hand'); return !!this._picture; },
+    /** A DOOR: the new list first, where the act is one */
     _letSlabIn(via) {
       const P = this._picture; if (!P || !this._isDoor(via)) return false;
       const place = P.drawn ? P.owed.place : this._markedPlace(this._place, P.cards, P.mark) || P.place;
@@ -335,7 +341,7 @@ export function installChatPicture(ChatView) {
       this._leftBy = MAY_MISS.has(via) ? { place, map: P.answer.turnMap, open: this._openLeft, gen: this._windowGen, at: Date.now() } : null;
       return true;
     },
-    _isDoor(via) { const row = PICTURE_ACTS.via[via]; return !row || row === 'door'; },
+    _isDoor(via) { return !STAYS.has(via); },
     /** A DOOR THAT LED NOWHERE (nothing to answer any more, a record that is not drawn here): they stand at the newest messages, which they did not ask for.
      *  They are put back where they read, by the same asks, where they stand there still */
     _doorMissed() {
@@ -354,7 +360,7 @@ export function installChatPicture(ChatView) {
     /** …and one on the map of the whole file names a line, read before the press lets the new list in: a line of another file is none either */
     _mapLine(line) { return this._picture && !this._picture.drawn && this._linesElsewhere() ? null : line; },
     /** hidden while it stands: the answer is let in now, the place stays owed to the show */
-    _pictureHides() { if (this._picture) this._layPicture('hidden'); },
+    _pictureHides() { if (this._picture) this._placeTry('picture', () => this._layPicture('hidden')); },   // a card that cannot be drawn costs the hide nothing
     /** the link was lost and is back, and the hub had every operation since: the ask it cut is made again */
     _pictureBack() { const P = this._picture; if (!P) return; if (P.out) { P.out = 0; P.ask?.abort(); P.asks = 0; P.lined = false; } P.failed = P.waits = false; clearTimeout(P.retry); this._pictureStep(); },
     /** THE HUB SAYS THE COPY IS ANOTHER FILE BY NOW (chat-view _onCopyMoved): the answer that waits is older than that word, and so is every page asked for it.
