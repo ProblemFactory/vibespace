@@ -533,8 +533,8 @@ function opsOver(getDeps) {
     if (goes) { next.id = own; delete next.since; delete next.off; next.account = is.account === pays ? pays : is.account ? '' : at.account > ((was.at || {}).account || 0) ? was.account : ''; }
     else if (!was.since) {
       const known = (was.at || {}).account, other = is.account !== was.account;
-      if (at.account > (known ?? (other ? -1 : Infinity))) { if (other || (is.account && pays && is.account !== pays)) next.since = true; }   // (picked since. By the act that gave it: a settings file that says it once more is none)
-      else if (other && is.account !== was.off && typeof s.came === 'function' && s.came()) next.account = is.account;   // (it came along from an earlier id behind this start: nobody picked it since, and the run pays by what it was started on. Not one that this start put off, `off`: a later restart is still to land on it)
+      if (at.account > (known ?? (other ? -1 : Infinity))) next.since = true;   // (picked since, the very same one too, and the one this run pays by: a start in between may pay by another. By the act that gave it: a settings file that says it once more is none)
+      else if (other && is.account !== was.off && typeof s.came === 'function' && s.came()) { next.account = is.account; if (typeof was.was !== 'string') next.was = was.account; }   // (it came along from an earlier id behind this start: nobody picked it since, and the run pays by what it was started on; also where it is taken away again, by the note of what stood there before, `was`. Not one that this start put off, `off`: a later restart is still to land on it)
     }
     return { ...next, ...(as ? { told: { mode: is.permission, as } } : {}) };
   }
