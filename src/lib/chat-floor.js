@@ -34,7 +34,7 @@ export function installChatFloor(ChatView) {
       if (this._gapBounds && this._gapBounds.tailStartLine === floor.line) this._gapBounds = { ...this._gapBounds, tailStartLine: null };
       for (const btn of this._messageList?.querySelectorAll?.('.chat-rewind-btn') || []) {
         const card = btn.parentNode, msg = card && this._recordOf(card);
-        if (msg && this._belowFloor(msg, card.classList.contains('chat-gap-msg'))) btn.remove();
+        if (msg && this._belowFloor(msg, card.classList.contains('chat-gap-msg'))) { btn.remove(); card.classList.add('chat-rewind-room'); }   // its room beside the words stays: a line that wraps anew moves every card (r17653)
       }
     },
     /** …and the start an answer says while a floor stands is the floor's: what the page keeps */

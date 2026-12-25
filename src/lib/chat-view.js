@@ -316,6 +316,7 @@ const TRIM_KEEP_VIEWPORTS = 1;
 const CARRY_LINE_VIEWPORTS = 4;
 // …and how long wheel px that no page is on its way for are still the same gesture: the time _autoPagingBlocked takes a person's act for intent
 const CARRY_GESTURE_MS = 1500;
+const NOTCH_REST_MS = 250;   // no notch and no scroll told for so long: the browser moves nothing any more of what it was given (_overNotch)
 const MOVED_TWICE_MS = 60000;   // a View's list refused again within this of its redraw, nothing of it answered between: it is said, not drawn again by itself (_residentMoved)
 // r4686: the hold sends NO attach of its own (an acked attach is always answered or its socket closes); after the release's own
 // 15-minute bound (the ladder waited that long on fresh acks) its bar says what a person can do — words only, no control
@@ -1003,23 +1004,25 @@ class ChatView {
       // asks the list for px, so none are kept)
       const px = e.ctrlKey || this._innerTakes(e) ? 0 : Math.abs(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * list.clientHeight : e.deltaY) / (e.deltaMode === 2 ? 1 : (this._listZoom?.() || 1));
       // what the notch can scroll into NATIVELY in its direction — the browser
-      // clamps the rest away inside this same event, so it is ours to carry
+      // clamps the rest away, so it is ours to carry: `over`, never read off the
+      // room alone (_overNotch: this listener is passive, the scroll may be done)
       const roomUp = list.scrollTop;
       const roomDown = list.scrollHeight - list.scrollTop - list.clientHeight;
+      const over = this._overNotch(e.deltaY < 0 ? 'up' : 'down', px, e.deltaY < 0 ? roomUp : roomDown);
       // THE NOTCH IS NEVER LOST AT A LANDING (主开发 r7518 (c) / r7523 — the fault 2.369.429 ships naming): a landing writes scrollTop in
       // a task the compositor is handed only with the NEXT frame, and a notch the page lets the browser scroll in between is scrolled
       // from the place BEFORE the landing (the top: clamped, the notch gone — test-chat-first-hold §4i «together»). In the landing's
-      // frame the page scrolls the notch itself, from the place the landing left
+      // frame the page scrolls itself what of the notch that place had no room for, from the place the landing left. The rest of it the
+      // browser scrolls, whatever is said here: a passive listener holds no scroll back (its preventDefault does nothing)
       if (this._landingFrame && px > 0 && (e.deltaY < 0 ? roomUp : roomDown) >= px) {
-        e.preventDefault(); list.scrollTop += e.deltaY < 0 ? -px : px;
-        this._trace('wheelSelf', { dir: e.deltaY < 0 ? 'up' : 'down', px: Math.round(px), st: Math.round(list.scrollTop) });
+        if (over > 0) { list.scrollTop += e.deltaY < 0 ? -over : over; this._trace('wheelSelf', { dir: e.deltaY < 0 ? 'up' : 'down', px: Math.round(over), st: Math.round(list.scrollTop) }); }
         return;
       }
       if (e.deltaY < 0 && (roomUp < 10 || px > roomUp)) {
         // NOTHING EARLIER (inc-mvl02dkn-gop0): the conversation's start is the
         // window's start — the notch pages nothing, so it carries nothing and
         // unpins nothing (a one-screen live chat at the top IS at the tail).
-        if (!this._hasEarlier()) { if (this._startUnknown()) this._awaitStart(px - roomUp); else this._noEarlier(roomUp < 10); return; }
+        if (!this._hasEarlier()) { if (this._startUnknown()) this._awaitStart(over); else this._noEarlier(roomUp < 10); return; }
         // THE NOTCH IS NOT LOST (inc-mubvu3a4-x8sb): at the top edge a wheel-up
         // has nothing to scroll into, and while a slab is in flight (`_loading`,
         // held 300 ms past the landing) this handler used to drop it outright —
@@ -1029,13 +1032,13 @@ class ChatView {
         // STARTED at the edge, so a 700 px notch beginning 232 px from the top
         // still lost 468 px and the fling parked at scrollTop 43 with 2,178
         // messages above): the part of the notch the browser cannot deliver
-        // (`px − room`) rides into the landing through _applyWheelCarry —
+        // (`over`) rides into the landing through _applyWheelCarry —
         // bounded PER LANDING (_carryMost: one viewport for a page of the
         // window, more for a page that lands by line) — and a notch that arrived during the
         // lockout re-arms the extend when it lifts (_liftLoadLock), leaving
         // its trace here first. A wheel's px are the reader's own ask —
         // intent, not displacement.
-        this._addWheelCarry('up', px - roomUp);
+        this._addWheelCarry('up', over);
         if (this._loading) { this._wheelPending = 'up'; this._trace('wheelTop', { st: Math.round(roomUp), eaten: 1, carry: Math.round(this._wheelCarry || 0) }); return; }
         // A wheel-up that PAGES is also a statement of intent to leave the
         // live tail — unpin explicitly (inc-mspemym2, round 5): under
@@ -1071,7 +1074,7 @@ class ChatView {
         // DOM's bottom edge with newer history still to load (the H2 lie was
         // that this edge re-pinned; now it pages, and the notch's overshoot
         // rides into the landing)
-        this._addWheelCarry('down', px - roomDown);
+        this._addWheelCarry('down', over);
         if (this._loading) { if (!this._teleported && this._windowEnd < this._total) this._wheelPending = 'down'; this._trace('wheelBottom', { st: Math.round(list.scrollTop), eaten: 1, carry: Math.round(this._wheelCarry || 0) }); return; }
         this._trace('wheelBottom', { st: Math.round(list.scrollTop), sh: list.scrollHeight, we: this._windowEnd, total: this._total, tp: this._teleported ? 1 : 0, carry: Math.round(this._wheelCarry || 0) });
         if (this._teleported) { this._maybeSeekLater(); this._dropUnasked('down'); }   // teleported: seek newer by line
@@ -1092,6 +1095,7 @@ class ChatView {
         scrollTick = false;
         const shWas = this._geomSeen?.sh;   // B-7b3d: as the last scroll was told, for `stays` below
         if (this._suspended) return; // hidden-desktop window: geometry is meaningless, decide nothing
+        this._notchMoved?.();
         const { scrollTop, scrollHeight, clientHeight } = this._messageList;
         this._geomSeen = { st: Math.round(scrollTop), sh: scrollHeight, ch: clientHeight, t: Date.now() }; // _armScrollFine's
         // floating run bar (2.369.37): same frame, same layout pass, no decisions
@@ -4388,8 +4392,30 @@ class ChatView {
   }
 
   // ── THE CARRIED NOTCH, ONE ACCOUNTING (inc-mubvu3a4-x8sb; verifier r1) ────
+  /** ONE NOTCH, ONCE (主开发 r17651 / r17657): of a notch of `px`, what the browser cannot scroll for want of room. The listener is
+   *  passive, so when it is told the browser may have moved nothing, the whole notch or a part of it, and several small notches may
+   *  come told in one frame that all moved already: `room`, read now, is then what is LEFT, and px of it were kept for a landing though
+   *  they had been scrolled (a notch from 316 px to 16 gave 284 more). So the room is the one there was before the list moved: from the
+   *  place where the last scroll was told (`_geomSeen`; a notch's own scroll is told after it), less what earlier notches have given the
+   *  browser and it has not moved yet (`_notchRest`). In a landing's own frame it is the room of the place before the landing alone.
+   *  WHAT THE BROWSER WAS GIVEN IS THE BROWSER'S: a landing never adds it, though its scroll may still be running then */
+  _overNotch(dir, px, room) {
+    if (!(px > 0)) return 0;
+    const st = this._messageList.scrollTop, g = this._geomSeen, now = Date.now(), before = g ? Math.max(0, dir === 'up' ? g.st - st : st - g.st) : 0;
+    let rest = this._notchRest;
+    if (!rest || rest.dir !== dir || now - Math.max(rest.at, g ? g.t : 0) > NOTCH_REST_MS) rest = this._notchRest = { dir, px: 0, at: now };
+    const had = this._landingFrame && room >= px ? (!g ? 0 : dir === 'up' ? g.st : g.sh - g.st - g.ch) : room + before;
+    const takes = Math.min(px, Math.max(0, had - rest.px));
+    rest.px += takes; rest.at = now;
+    return px - takes;
+  }
+  /** …a scroll is told, the new place not noted yet: the way the list went is off what the browser had still to move */
+  _notchMoved() {
+    const g = this._geomSeen, rest = this._notchRest, st = this._messageList.scrollTop;
+    if (g && rest) rest.px = Math.max(0, rest.px - Math.max(0, rest.dir === 'up' ? g.st - st : st - g.st));
+  }
   /** Accumulate the part of a wheel notch the browser could not deliver in its
-   *  direction (`px − room`), up to what the page it waits for may give back
+   *  direction (`_overNotch`), up to what the page it waits for may give back
    *  (`_carryMost`); a change of direction starts over, and so does a new gesture
    *  that finds px no page is on its way for (E8 unit 8). */
   _addWheelCarry(dir, px) {

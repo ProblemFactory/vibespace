@@ -1241,9 +1241,9 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
 // survived a jump. The judge (scripts/paging-gesture-rules.mjs) gained the
 // pageUp BAND with history above (window OR gap) and the dead-wheel rule.
 {
-  ok('the wheel handler carries the OVERSHOOT of a notch that CROSSES an edge (px − room), not only a notch that starts there — both directions',
-    gateOf(/const roomUp = list\.scrollTop;/.test(cv)) && gateOf(/if \(e\.deltaY < 0 && \(roomUp < 10 \|\| px > roomUp\)\) \{/.test(cv)) && gateOf(/this\._addWheelCarry\('up', px - roomUp\);/.test(cv))
-    && gateOf(/\(roomDown < 10 \|\| px > roomDown\)\s*&& \(this\._teleported \|\| this\._windowEnd < this\._total\)\) \{/.test(cv)) && verdictOf(/this\._addWheelCarry\('down', px - roomDown\);/.test(cv)));
+  ok('the wheel handler carries the OVERSHOOT of a notch that CROSSES an edge (what the browser had no room for), not only a notch that starts there — both directions',
+    gateOf(/const roomUp = list\.scrollTop;/.test(cv)) && gateOf(/if \(e\.deltaY < 0 && \(roomUp < 10 \|\| px > roomUp\)\) \{/.test(cv)) && gateOf(/this\._addWheelCarry\('up', over\);/.test(cv)) && gateOf(/const over = this\._overNotch\(e\.deltaY < 0 \? 'up' : 'down', px, e\.deltaY < 0 \? roomUp : roomDown\);/.test(cv))
+    && gateOf(/\(roomDown < 10 \|\| px > roomDown\)\s*&& \(this\._teleported \|\| this\._windowEnd < this\._total\)\) \{/.test(cv)) && verdictOf(/this\._addWheelCarry\('down', over\);/.test(cv)));
   ok('a notch eaten by the load lock leaves its trace BEFORE the early return (wheelTop / wheelBottom {eaten:1})',
     gateOf(/this\._wheelPending = 'up'; this\._trace\('wheelTop', \{ st: Math\.round\(roomUp\), eaten: 1/.test(cv)) && verdictOf(/this\._wheelPending = 'down'; this\._trace\('wheelBottom', \{[^}]*eaten: 1/.test(cv)));
   ok('ONE carry accounting (_addWheelCarry / _applyWheelCarry / _clearWheelCarry / _dropWheelCarry): both extends AND both gap slabs consume it; nothing else assigns _wheelCarry',
@@ -1303,8 +1303,8 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
     const LIST = { scrollTop: 232, scrollHeight: 5000, clientHeight: 700 }, held = (over, n, dy = -700) => { const w = mk({ _messageList: { ...LIST }, ...over }); for (let i = 0; i < n; i++) wheel(w, dy); return w._wheelCarry || 0; };
     const SEEK = { _windowStart: 0, _gapMinimapActive: true, _seekSentinel: { isConnected: true, _gapCursor: null } }, AT = { _historyAt: true, _readOnly: false }, TELE = { _teleported: true };
     const byLine = [SEEK, AT, TELE].map((o) => [held(o, 3), held(o, 9)]), index = [held({ _historyAt: true, _readOnly: true }, 3), held({ _pinned: false, _messageList: { ...LIST, scrollTop: 4300 } }, 3, 700), held({ ...AT, _pinned: false, _messageList: { ...LIST, scrollTop: 4300 } }, 3, 700)], teleDown = held({ ...TELE, _pinned: false, _messageList: { ...LIST, scrollTop: 4300 } }, 3, 700);
-    ok(`unit: …and of a page that lands by line to FOUR: the window's first message reached, the road by line open, a view jumped into the middle of the file — three such notches wait whole (1404), nine stop at 2800; one viewport stays for a view that only reads, and for the window's own newer pages (${JSON.stringify([byLine, index, teleDown])})`,
-      JSON.stringify(byLine) === JSON.stringify([[1404, 2800], [1404, 2800], [1404, 2800]]) && index.every((x) => x === 700) && teleDown === 2100);
+    ok(`unit: …and of a page that lands by line to FOUR: the window's first message reached, the road by line open, a view jumped into the middle of the file — three such notches wait whole, less the 232 px the browser had room for (1868), nine stop at 2800; one viewport stays for a view that only reads, and for the window's own newer pages (${JSON.stringify([byLine, index, teleDown])})`,
+      JSON.stringify(byLine) === JSON.stringify([[1868, 2800], [1868, 2800], [1868, 2800]]) && index.every((x) => x === 700) && teleDown === 2100);
     // WHAT IS KEPT WAITS FOR A PAGE (E8 unit 8, its reading): kept where no page came, four viewports of it rode into a landing minutes later. The page's
     // own two roads by line run here (chat-view-seek.js _loadLaterGap / _loadEarlierGap), the hub's answer placed by the leg; 700 px a viewport
     const win0 = globalThis.window; if (!win0) globalThis.window = {};   // the roads' gate reads two marks of the browser's window
@@ -1365,7 +1365,37 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
       const FOOT = { list: AT_END }, blocks = { up: overBlock(-700, {}), upAtTop: overBlock(-700, { scrollTop: 0 }), clipped: overBlock(-700, { overflowY: 'hidden' }), down: overBlock(700, {}, FOOT), downAtEnd: overBlock(700, { scrollTop: 1700 }, FOOT),
         landed: overBlock(-700, {}, { _landingFrame: true, list: { scrollTop: 2000 } }), landedPlain: overBlock(-700, { scrollTop: 0 }, { _landingFrame: true, list: { scrollTop: 2000 } }), blind: overBlock(-700, {}, { _innerTakes: () => false }) };
       ok(`unit (r16875 S2): a notch a card's own scrolling block takes keeps nothing for the list's landing, up and down, nor does the page scroll the list by it in a landing's frame; a block at its end, or one that only clips, keeps it as before; CONTROL (the list never asks): 700 px (${J(blocks)})`,
-        J(blocks) === J({ up: [0, 1, 0, 0], upAtTop: [700, 1, 0, 0], clipped: [700, 1, 0, 0], down: [0, 1, 0, 0], downAtEnd: [700, 1, 0, 0], landed: [0, 0, 0, 0], landedPlain: [0, 0, -700, 1], blind: [700, 1, 0, 0] }), J(blocks));
+        J(blocks) === J({ up: [0, 1, 0, 0], upAtTop: [700, 1, 0, 0], clipped: [700, 1, 0, 0], down: [0, 1, 0, 0], downAtEnd: [700, 1, 0, 0], landed: [0, 0, 0, 0], landedPlain: [0, 0, -700, 0], blind: [700, 1, 0, 0] }), J(blocks));
+      // 主开发 r17651 / r17657: ONE NOTCH, ONCE. The listener is passive: when the page is told of a notch the browser may have moved nothing, all of it or a part. A browser of the leg's own:
+      // `moves` scrolls the list as far as it has room, `told` is the scroll event (the listener's two lines), `lands` a page of 6000 px. What a person sees go by, from the first notch to the end,
+      // is what they asked for, never more and never less. CONTROL: the two readings of the release (the room as it stands when told; in the landing's frame the whole notch)
+      const RELEASE = { _overNotch(dir, px, room) { return this._landingFrame && room >= px ? px : Math.max(0, px - room); } };
+      const seenGo = (from, steps, { dir = 'up', over = {} } = {}) => {
+        const up = dir === 'up', at = up ? from : 4300 - from, v = road(NOW, { list: { scrollTop: at }, ...over }), list = v._messageList; let grown = 0, asked = 0;
+        const geom = () => { v._geomSeen = { st: Math.round(list.scrollTop), sh: list.scrollHeight, ch: list.clientHeight, t: Date.now() }; }; geom();
+        const by = (px) => { list.scrollTop = Math.min(Math.max(0, list.scrollTop - (up ? px : -px)), list.scrollHeight - list.clientHeight); };
+        const act = { moves: by, notch: (px) => { asked += px; handler.call(v, { deltaY: up ? -px : px, deltaMode: 0 }); }, told: () => { v._notchMoved(); geom(); },
+          lands: () => { list.scrollHeight += 6000; if (up) { list.scrollTop += 6000; grown += 6000; } v._traceExpect = () => { }; v._applyWheelCarry(dir, up ? 'gapUp:carry' : 'gapDown:carry'); }, later: () => { if (v._notchRest) v._notchRest.at -= 9999; v._geomSeen.t -= 9999; } };
+        for (const [what, px] of steps) act[what](px);
+        return { asked, went: up ? at - (list.scrollTop - grown) : list.scrollTop - at }; };
+      const ONCE = {
+        'nothing moved yet at two notches': [100, [['notch', 300], ['notch', 300], ['moves', 100], ['told'], ['lands']], 600, 500],
+        'the whole notch moved': [316, [['moves', 300], ['notch', 300], ['told'], ['lands']], 300, 584],
+        'a part moved, the rest behind the landing': [316, [['moves', 100], ['notch', 300], ['told'], ['lands'], ['moves', 200]], 300, 384],
+        'a second notch while the first still moves': [316, [['notch', 300], ['moves', 100], ['told'], ['moves', 50], ['notch', 300], ['told'], ['moves', 166], ['told'], ['lands']], 600, 450],
+        'three small notches in one frame': [100, [['moves', 90], ['notch', 30], ['notch', 30], ['notch', 30], ['told'], ['lands']], 90, 150],
+        'three of them over the edge': [40, [['moves', 40], ['notch', 30], ['notch', 30], ['notch', 30], ['told'], ['lands']], 90, 130],
+        'a turn in between': [316, [['moves', 300], ['notch', 300], ['told'], ['moves', -100], ['notch', -100], ['told'], ['moves', 116], ['notch', 300], ['told'], ['lands']], 500, 616],
+        'a notch the list never got, and one long after': [300, [['notch', 300], ['later'], ['moves', 300], ['notch', 300], ['told'], ['lands']], 300, 600],
+        'the landing\'s own frame, room before it': [316, [['lands'], ['moves', 300], ['notch', 300]], 300, 600],
+        'the landing\'s own frame, room for a part': [100, [['lands'], ['moves', 100], ['notch', 300]], 300, 400],
+      };
+      const once = Object.entries(ONCE).map(([name, [from, steps, want, was]]) => { const up = seenGo(from, steps), down = seenGo(from, steps, { dir: 'down' }), red = seenGo(from, steps, { over: RELEASE }); return { name, want, went: up.went, down: down.went, release: red.went, was }; });
+      ok(`unit (r17651): one notch, once, up and down, whatever the browser had moved when the page was told of it: ${once.map((o) => `${o.name} ${o.went} of ${o.want}`).join('; ')}`, once.length === 10 && once.every((o) => o.went === o.want && o.down === o.want), J(once));
+      ok(`CONTROL (the release's two readings of the room): each of them goes wrong (${J(once.map((o) => o.release))})`, once.every((o) => o.release === o.was && o.was !== o.want), J(once));
+      const top0 = seenGo(0, [['lands'], ['notch', 300]]), waits0 = (over) => { let px = null; const v = road(NOW, { list: { scrollTop: 16 }, _geomSeen: { st: 316, sh: 5000, ch: 700, t: Date.now() }, _hasEarlier: () => false, _startUnknown: () => true, _awaitStart(n) { px = n; }, ...over }); handler.call(v, { deltaY: -300, deltaMode: 0 }); return px; };
+      ok(`unit (r17651): a notch at the very top in the landing's frame is the page's whole (${top0.went}); one that waits for the conversation's start waits with what the browser could not scroll (${waits0({})}; CONTROL ${waits0(RELEASE)})`, top0.went === 300 && waits0({}) === 0 && waits0(RELEASE) === 284, J([top0, waits0({}), waits0(RELEASE)]));
+      ok('the scroll listener tells it before it notes the new place, so the way the list went is read off both', gateOf(/this\._notchMoved\?\.\(\);\n\s*const \{ scrollTop, scrollHeight, clientHeight \} = this\._messageList;\n\s*this\._geomSeen = \{/.test(cv)));
       // 主开发 r16875 (S3): A PAGE'S MARK IS ITS OWN ASK'S. A page asked before a jump comes home after it, with a newer one on its way
       const RedSeek = await (async () => { const { installChatSeek } = await import(mutantCopies('trim-guard-seek', REPO).write('src/lib/chat-view-seek.js',
         anchored(anchored(anchored(sk, 'if (markerEl._gapLoading === mine) markerEl._gapLoading = false;', 'markerEl._gapLoading = false;', 'the mark up'), 'if (this._gapDownLoading === mine) this._gapDownLoading = false;', 'this._gapDownLoading = false;', 'the mark down'),

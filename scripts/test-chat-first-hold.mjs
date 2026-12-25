@@ -450,7 +450,7 @@ const NOTCH_BEFORE = `(async () => {
     }, 0)); };
     list.addEventListener('scroll', once, { passive: true });
   }
-  return { kind: 'b', prev, st: Math.round(list.scrollTop), sh: list.scrollHeight, landed: landedNow ? 1 : 0, waited };
+  return { kind: 'b', prev, st: Math.round(list.scrollTop), sh: list.scrollHeight, landed: landedNow ? 1 : 0, done: (v._traceRing || []).reduce((m, e) => (e.tag === 'gapUp:done' ? e.seq : m), 0), waited };
 })()`;
 // after a notch: the page made quiet (the law reads the notch at its first painted frame and the settle at the next read before)
 const NOTCH_READ = `(async () => {
@@ -459,14 +459,14 @@ const NOTCH_READ = `(async () => {
   return { kind: 'a', st: Math.round(list.scrollTop), sh: list.scrollHeight, landed: (v._traceRing || []).some((e) => e.tag === 'gapUp:done') ? 1 : 0, waited };
 })()`;
 const notchLaw = (reads, notchPx, zoomed = false) => {
-  const ns = reads.filter((r) => r.kind === 'b' && r.prev).map((r) => {
+  const bs = reads.filter((r) => r.kind === 'b'), ns = bs.filter((r) => r.prev).map((r) => {
     const p = r.prev, notch = p.painted ? (p.pX == null || p.xAt == null ? null : p.pX - p.xAt) : (p.xNow == null || p.xAt == null ? null : p.xNow - p.xAt);
     const held = p.painted && p.xNow != null && p.pX != null ? p.xNow - p.pX : (p.painted ? null : 0), top = p.painted && p.tNow != null && p.tAt != null ? p.tNow - p.tAt : (p.painted ? null : 0);
     const ins = p.dts.filter((d) => d <= WINDOW_MS - WINDOW_MARGIN_MS).length, after = p.dts.filter((d) => d >= WINDOW_MS + WINDOW_MARGIN_MS).length, edge = p.dts.length - ins - after;
     const inside = ins + (p.odts || []).length;   // B-bc22: a settle of a row the notch brought in that still owed is inside the window by its facts
     const label = !p.dts.length && !(p.odts || []).length ? 'none' : edge ? 'edge' : inside && after ? 'both' : inside ? 'inside' : 'after';
     const settle = label === 'after' ? top : label === 'edge' || label === 'both' ? [held, top].filter((x) => x != null).reduce((m, x) => (m == null || Math.abs(x) < Math.abs(m) ? x : m), null) : held;
-    return { notch, settle, label, held, top, landed: r.landed, painted: p.painted };
+    return { notch, settle, label, held, top, landed: r.landed, painted: p.painted, again: r.done > (bs[bs.indexOf(r) - 1]?.done || 0) };
   });
   const L = ns.findIndex((x) => x.landed);
   if (L < 0) return { ok: false, why: 'no slab landed during the hold', ns };
@@ -474,6 +474,9 @@ const notchLaw = (reads, notchPx, zoomed = false) => {
   // seed), so it is judged on the card read before the carried notches whatever its time
   ns[L].label = 'landing'; ns[L].settle = ns[L].held;
   const lost = ns.filter((x) => x.notch == null || (x.painted && x.settle == null)).length;
+  // A LATER LANDING OF THE SAME HOLD (主开发 r17651): since an older page stands folded a hold of 40 notches meets the next page's edge too. What the browser had no
+  // room for is given there, so that notch and its settle are ONE sum (-299 at the notch, +300 at the landing: right); a notch counted twice is over it all the same
+  const later = ns.slice(L + 1).filter((x) => x.again && x.notch != null && x.settle != null); for (const x of later) { x.notch += x.settle; x.settle = 0; x.label = 'landing'; }
   // THE NOTCH's OWN DISTANCE ON SCREEN: at a chat font size or a UI scale other than 1 a notch moves the view by its px over
   // the zoom, so there the law reads the median of the notches after the landing (every notch moves alike — a per-notch bias
   // under a zoom is then not seen by `worst`; the wheel's unit is pinned by the landing's `carried`) — at zoom 1, the notch's px
@@ -487,7 +490,7 @@ const notchLaw = (reads, notchPx, zoomed = false) => {
   const r1 = (xs) => xs.map((x) => (x == null ? 'gone' : Math.round(x)));
   const labels = {}; for (const x of ns) labels[x.label] = (labels[x.label] || 0) + 1;
   const unquiet = reads.filter((r) => r.waited === -1).length, maxWait = reads.reduce((m, r) => Math.max(m, r.waited || 0), 0);
-  return { ok: !lost && Math.abs(carried) <= NOTCH_TOL_PX && Math.abs(worst) <= NOTCH_TOL_PX, L, notch: Math.round(np * 10) / 10, carried: Math.round(carried), worst: Math.round(worst), lost, extras: r1(extras), settles: r1(settles), labels, unquiet, maxWait };
+  return { ok: !lost && Math.abs(carried) <= NOTCH_TOL_PX && Math.abs(worst) <= NOTCH_TOL_PX, L, notch: Math.round(np * 10) / 10, carried: Math.round(carried), worst: Math.round(worst), lost, extras: r1(extras), settles: r1(settles), labels, landings: 1 + later.length, unquiet, maxWait };
 };
 // B-3e8b's remainder (主开发 r3822): A RUNS REBUILD WHILE THE SLAB SETTLES, PLACED. The natural scene (probe 8: the rebuild re-drew
 // headers on both sides of its anchor) depends on where each run's slab ends (561 rows in one run, 559 in the next: 27 px or 1 px),
@@ -619,7 +622,12 @@ const EDGE_UNTIL = (kind) => `(() => { const R = window.__ral; if (!R) return fa
     // (the watch's line moves with it): the card stays where the burst left it, whatever the run's geometry (the second form planted
     // it bare: 27 px pushed a 12 px sliver below the view, so neither rule saw it — box row 871, r4503)
     const h = document.createElement('div'); h.className = 'chat-run-header'; h.style.flex = 'none'; h.style.height = '27px'; h.style.minHeight = '27px';
-    const o0 = c.offsetTop; t.after(h); const pushed = c.offsetTop - o0;
+    // …and the topmost element must be that still once the header is in and the list went on by it (the hosted run of 2.369.459: it showed less than those
+    // 31 px, stood out of view at the rebuild, and the next one was kept, rightly): else the header goes under the one that will be
+    const o0 = c.offsetTop, under = (el) => { for (let n = el.nextElementSibling; n; n = n.nextElementSibling) if (n !== h && !n.classList.contains('chat-run-header') && !n.classList.contains('chat-run-footer') && n.offsetHeight > 0) return n; return null; };
+    t.after(h); const pushed = c.offsetTop - o0;
+    while (t && t !== c && t.offsetTop + t.offsetHeight <= st + pushed) { t = under(t); if (t && t !== c) t.after(h); }
+    if (!t || t === c) { h.remove(); R.step = -1; R.skip = 1; R.why = 'no element above the card stays in view under a header of ' + pushed + ' px'; return true; }
     if (pushed) { v._traceExpect('runsRestore'); list.scrollTop = list.scrollTop + pushed; }
     R.pushed = Math.round(pushed); R.t = t; R.step = 2; R.at = now; return false; }
   if (R.step === 2) { if (now - R.at < 120) return false;
@@ -980,6 +988,7 @@ const BLIND = {
   'runs placed': RUNS_PLANTED(false),
   'runs placed, control': RUNS_PLANTED(true),
   "(1')": withPlant(`(() => { const v = window.__v; v._gapReaderCard = () => null; return { blinded: "(1') no reader read at the insert" }; })()`),
+  'the room as told': withPlant(`(() => { window.__v._overNotch = function (dir, px, room) { return this._landingFrame && room >= px ? px : Math.max(0, px - room); }; return { blinded: 'the two readings of the room of 2.369.458' }; })()`),
   '(2) off': withPlant(`(() => { const v = window.__v; v._watchGapSettle = () => { }; return { blinded: '(2) the settle watch: the browser anchoring alone' }; })()`),
   '(2) twice': withPlant(`(() => { const v = window.__v, w = v._watchGapSettle; v._watchGapSettle = function (...a) { const r = w.apply(this, a); this._messageList.style.overflowAnchor = ''; return r; }; return { blinded: '(2) answered beside the browser anchoring' }; })()`),
 };
@@ -1004,11 +1013,12 @@ const firstHoldOn = async (label, blind, after, cadence = 'hold') => {
   const zoomNow = r.opened?.ok ? await evaljs('(() => [Number(window.__list.style.zoom || 1), Number(document.body.style.zoom || 1)])()') : null;
   const law = row ? notchLaw(reads, CADENCE.hold.deltaY, !!zoomNow && zoomNow[0] * zoomNow[1] !== 1) : { ok: false, why: 'no row' };
   const out = { label, row, law, dev: row && row.after.topDev != null ? Math.round(row.after.topDev + row.wheelPx) : null, slabs: n('gapUp:done'), carries: n('wheelCarry', 'gapUp:carry'),
-    reader: ring.filter((e) => e.tag === 'gapUp:reader').map((e) => [e.px, e.rest]), settle: ring.filter((e) => e.tag === 'gapUp:settle').map((e) => e.px), less: ring.filter((e) => e.tag === 'wheelCarry' && e.less).map((e) => [e.px, e.less]) };
+    reader: ring.filter((e) => e.tag === 'gapUp:reader').map((e) => [e.px, e.rest]), settle: ring.filter((e) => e.tag === 'gapUp:settle').map((e) => e.px), less: ring.filter((e) => e.tag === 'wheelCarry' && e.less).map((e) => [e.px, e.less]),
+    kept: ring.filter((e) => e.tag === 'wheelTop').map((e) => [e.st, e.carry]), self: ring.filter((e) => e.tag === 'wheelSelf').map((e) => e.px) };
   console.log(`  [first hold ${label}] per notch: ${law.why || `carried + landing ${law.carried} px (${law.L + 1} notch(es)), then the worst notch or settle ${law.worst} px, ${law.lost} read(s) lost; settles ${JSON.stringify(law.labels)}; ${law.unquiet} read(s) not quiet in 3 s (the longest wait ${law.maxWait} ms)`}; notches ${JSON.stringify(law.extras || [])}; settles ${JSON.stringify(law.settles || [])}`);
   out.after = afterOut; out.zoom = zoomNow; out.ch = r.opened?.ch ?? null;
   if (afterOut) console.log(`  [first hold ${label}] after the hold: ${JSON.stringify(afterOut)}`);
-  console.log(`  [first hold ${label}] the original card ${out.dev} px past the wheel at the end (rows growing below the reading line count there); slabs ${out.slabs}, carried landings ${out.carries} ${JSON.stringify(out.less)}; (1') ${JSON.stringify(out.reader)}; (2) answered ${JSON.stringify(out.settle)}`);
+  console.log(`  [first hold ${label}] the original card ${out.dev} px past the wheel at the end (rows growing below the reading line count there); slabs ${out.slabs}, carried landings ${out.carries} ${JSON.stringify(out.less)}; (1') ${JSON.stringify(out.reader)}; (2) answered ${JSON.stringify(out.settle)}; each notch at the edge [px over the list, px kept] ${JSON.stringify(out.kept)}, scrolled by the page in a landing's frame ${JSON.stringify(out.self)}`);
   return out;
 };
 // THE MOVERS WHILE THE WATCH LIVES (主开发 r2922, round wdvne87yg's two musts): every height change above the reading line
@@ -1110,6 +1120,10 @@ const searchScene = async (tail) => {
 {
   console.log(`§4h the first hold up into unloaded history, per notch: the card at the reading line moves exactly each notch (± ${NOTCH_TOL_PX} px), the carried ones exactly once at the landing (a fresh page); a control a part`);
   if (LONG) {   // THE LONG ROW (r9740 (2)): the fix and its law
+  // THE LAW ITSELF, on made reads (each: the notch, its settle, the landings by then): a notch part of which waits for a later landing is one sum; counted twice, lost, or late with no landing it is red
+  { const law = (...rows) => notchLaw([{ kind: 'b', landed: 0, done: 0, prev: null }, ...rows.map(([n, s, done]) => ({ kind: 'b', landed: 1, done, prev: { xAt: 0, pX: n, xNow: n + s, tAt: 0, tNow: s, painted: 1, paintAt: 40, dts: [], odts: [] } }))], 300);
+    const said = [law([300, 0, 5], [300, 0, 5], [1, 299, 9], [300, 0, 9]), law([300, 0, 5], [300, 284, 9]), law([300, 0, 5], [600, 0, 9]), law([300, 0, 5], [1, 0, 9]), law([300, 0, 5], [1, 299, 5])].map((l) => [l.ok, l.worst, l.landings]);
+    check(`§4h THE LAW AT A LATER LANDING (r17651): a notch and what its landing gives are one sum; a notch twice, half lost, or late with no landing is red (${JSON.stringify(said)})`, JSON.stringify(said) === '[[true,0,2],[false,284,2],[false,300,2],[false,-299,2],[false,-299,1]]', JSON.stringify(said)); }
   const fix = await firstHold('fix');
   check(`§4h THE SECTION's OWN GEOMETRY (r4847): the list stands ${LIST_H} px tall (it stood ${fix.ch} px) — every distance of the section read at one height on every machine`, fix.ch === LIST_H, JSON.stringify({ ch: fix.ch }));
   check(`§4h the fresh page's first hold reached the seek gap (a slab landed: gapUp:done) and its notches at scrollTop 0 were carried into it (≥ 1 carried landing, at most one a slab: ${fix.carries} over ${fix.slabs})`, fix.slabs >= 1 && fix.carries >= 1 && fix.carries <= fix.slabs, JSON.stringify({ slabs: fix.slabs, carries: fix.carries }));
@@ -1219,6 +1233,11 @@ const searchScene = async (tail) => {
   const c1 = await heldOn("control (1')", "(1')", LANDED_UNTIL, PAIRF);
   const c1Scene = c1.slabs >= 1 && c1.carries >= 1 && c1.reader.length === 0 && !!c1.after && c1.after.landed === 1;
   check(`§4h CONTROL (1'): ${c1Scene ? '' : 'PRECONDITION NOT MET (the first notch held until the slab landed, carried into it, no reader read: slabs ' + c1.slabs + ', carried landings ' + c1.carries + ', reader traces ' + c1.reader.length + ') — '}with no reader read at the insert the carried notch lands whole and the card misses at the landing by more than ${NOTCH_TOL_PX} px (${c1.law.carried} px)`, c1Scene && Math.abs(c1.law.carried ?? 0) > NOTCH_TOL_PX, JSON.stringify({ law: c1.law, after: c1.after }));
+  // ONE NOTCH, ONCE (主开发 r17651 / r17657): the release's two readings back. The page is told of a notch when the browser may have scrolled it: a scene in which it had not yet, or
+  // no later page was met, is no scene of this control (a named skip); the figures of each hold stand in its line above
+  const told = await firstHold('control: the room as it stands when the page is told', 'the room as told'), twice = !told.law.why && Math.abs(told.law.worst) > NOTCH_TOL_PX;
+  if (!twice && told.law.ok) console.log(`  ⊘ SKIP §4h CONTROL (the room as it stands when the page is told): the scene did not form (${told.law.landings} landing(s); notches at the edge ${JSON.stringify(told.kept)}, in a landing's frame ${JSON.stringify(told.self)}: none came told after its scroll) — the leg is PARTIAL in this run`);
+  else check(`§4h CONTROL (the room as it stands when the page is told, as 2.369.458 read it): a notch that had been scrolled is given a second time, wholly or in part (${told.law.worst} px over ${told.law.landings} landings; more than ${NOTCH_TOL_PX}) — the leg can go red`, twice, JSON.stringify(told.law));
   const c2 = await heldOn('control (2) off', '(2) off', PAIR_UNTIL, PAIRF), c3 = await heldOn('control (2) twice', '(2) twice', PAIR_UNTIL, PAIRF);
   const red = (c) => c.slabs >= 1 && !c.law.ok;
   const pairScene = (c) => c.slabs >= 1 && !!c.after && c.after.landed === 1 && !!c.after.pair && typeof c.after.pair === 'object';

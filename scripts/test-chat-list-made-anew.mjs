@@ -182,7 +182,7 @@ await leg('§2 the map comes', async () => {
   const now = await run(ChatView);
   ok(now.first === EARLIER && now.pin, 'two notches at the top while the map is out: one word, «Loading earlier messages…»; the view still follows', now);
   ok(now.paged === 'line, 200 px kept' && !now.pinned && now.end === `${EARLIER} | done`, 'the map comes a minute later: the page above is asked with both notches, the word goes, nothing else is said', now);
-  const red = await run(await viewWithout('mute', [['if (this._startUnknown()) this._awaitStart(px - roomUp); else this._noEarlier(roomUp < 10); return;', 'this._noEarlier(roomUp < 10); return;']]));
+  const red = await run(await viewWithout('mute', [['if (this._startUnknown()) this._awaitStart(over); else this._noEarlier(roomUp < 10); return;', 'this._noEarlier(roomUp < 10); return;']]));
   ok(red.end === NONE && red.paged === '', 'RED (the release): «No earlier messages» of a conversation that has some, and no page', red);
   const old = await run(await viewWithout('old', [['    this._noteUserInput();   // the reader\'s own notch, kept for this moment: what an automatic page asks for (_autoPagingBlocked)\n', '']]));
   ok(old.paged === 'no-input', 'RED (the notch counts from when it was made): the page is held back as nobody\'s', old);

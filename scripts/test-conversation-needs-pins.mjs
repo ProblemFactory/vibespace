@@ -404,7 +404,7 @@ console.log("THE ZOOM UNITS' DOOR CENSUS — every scrollTop / scrollLeft write 
     ['chat-view.js', 'box.scrollTop = scrolled;', "the kept-lines strip: its own scrollTop, read before the redraw", 1],
     ['chat-view.js', 'this._messageList.scrollTop += (this._messageList.scrollHeight - scrollHeightBefore);', 'a scrollHeight difference', 1],
     ['chat-view.js', "list.scrollTop += dir === 'up' ? -carry : carry;", "the wheel's carry: layout px (the wheel's delta takes the list's zoom where it is read)", 1],
-    ['chat-view.js', 'e.preventDefault(); list.scrollTop += e.deltaY < 0 ? -px : px;', "a notch the page scrolls in a landing's frame (r7523 (c)): px is the wheel's delta over the list's zoom, read where the wheel is read — layout px", 1],
+    ['chat-view.js', 'if (over > 0) { list.scrollTop += e.deltaY < 0 ? -over : over;', "what a notch had no room for in a landing's frame (r7523 (c), r17651): the wheel's delta over the list's zoom, less what the list had room for (scrollTop differences) — layout px", 1],
     ['chat-view.js', 'list.scrollTop -= (shBefore - list.scrollHeight);', 'a scrollHeight difference', 1],
     ['chat-view.js', 'list.scrollTop = sh;', 'the scrollHeight', 1],
     ['chat-view.js', "this._traceExpect?.('anchor:neighbor'); list.scrollTop = a.offsetTop;", 'an offsetTop', 1],
