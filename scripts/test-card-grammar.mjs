@@ -627,6 +627,14 @@ if (B) {
       const f = drawnIn(lang, paths), u = drawnIn(lang, untold), [cwd, to, no] = SAID[lang];
       ok(f.card.join('|') === `rclone copy VS:a ./in|${cwd}|${to}` && f.fold.includes(`rclone copy VS:a ./in\n${cwd}\n${to}`) && f.kept.join('|') === `rclone copy VS:a ./in|${SAID.en[0]}|${SAID.en[1]}` && u.card[2] === no && u.fold.endsWith(no), `(${lang}) the folder a command runs in and the place it lands are said in the page's language, on the card and in the item's fold; the paths stand as they are; the item keeps its lines in one spelling`, { f, u });
     }
+    // …to its last word: two paths of one place, and where the files a download replaces go. The line as it was kept in English; a line that does not
+    // read as one of these stays whole as it was kept, never half in one language
+    const NO = 'a place that could not be told when it was asked', GO = '; the files it replaces go to ';
+    const ENDS = [[`/srv/a${GO}/srv/old b`, '保存到 /srv/a；被替换的文件移到 /srv/old b'], ['/srv/a or /data/a', '保存到 /srv/a 或 /data/a'], [`/srv/a or /data/a${GO}/srv/old or /data/old`, '保存到 /srv/a 或 /data/a；被替换的文件移到 /srv/old 或 /data/old'],
+      [`${NO}${GO}/srv/old`, '保存到哪里，请求时无法确定；被替换的文件移到 /srv/old'], [`/srv/a${GO}${NO}`, '保存到 /srv/a；被替换的文件移到哪里，请求时无法确定'], [`/srv/a or b${GO}/srv/c`, '保存到 /srv/a or b；被替换的文件移到 /srv/c'],
+      [`/srv/a or /b or /c${GO}/srv/old`, `lands at /srv/a or /b or /c${GO}/srv/old`], ['somewhere else', 'lands at somewhere else']]
+      .map(([kept, want]) => { const o = { headers: { 'x-rclone-cwd': '/work/here', 'x-rclone-lands': kept } }, zh = drawnIn('zh', o), en = drawnIn('en', o); return { kept, right: zh.card[2] === want && zh.fold.endsWith(want) && en.card[2] === `lands at ${kept}` && zh.kept[2] === `lands at ${kept}`, zh: zh.card[2], en: en.card[2] }; });
+    ok(ENDS.length === 8 && ENDS.every((x) => x.right), '(zh) a landing line is said in the page\'s language to its end, with two paths of one place and with where the replaced files go; one that does not read as such a line stays whole in English; the item keeps its lines in one spelling', ENDS.filter((x) => !x.right));
     spelled.f = drawnIn; spelled.want = SAID.zh[0];
     const q = '"\\'.repeat(3000), wide = itemOf(M, call(`copy ${q}`, { headers: { 'x-rclone-cwd': `/${q}`, 'x-rclone-lands': `/${q}` } }));
     ok(!!wide && wide.status === 'open' && wide.card.tech.length === 3 && wide.card.cut.length === 3 && JSON.stringify(wide.card).length < 24000, 'three lines of quotes and backslashes, each past the bound, still file their item (inside the store\'s 24 000 characters)', wide && JSON.stringify(wide.card).length);

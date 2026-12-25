@@ -19528,6 +19528,9 @@ export default {
   "in {path}": "在 {path} 里运行",   // row B-60d4 (lane bl-storage): a storage command's lines on its card
   "lands at {path}": "保存到 {path}",   // row B-60d4 (lane bl-storage): a storage command's lines on its card
   "lands at a place that could not be told when it was asked": "保存到哪里，请求时无法确定",   // row B-60d4 (lane bl-storage): a storage command's lines on its card
+  "{path} or {other}": "{path} 或 {other}",   // row B-60d4 (lane bl-storage): a landing line's two paths
+  "{line}; the files it replaces go to {path}": "{line}；被替换的文件移到 {path}",   // row B-60d4 (lane bl-storage): the end of a landing line
+  "{line}; the files it replaces go to a place that could not be told when it was asked": "{line}；被替换的文件移到哪里，请求时无法确定",   // row B-60d4 (lane bl-storage): the end of a landing line
   "Ran · exit {exit}": "已执行 · 退出码 {exit}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Ran · ended: {why}": "已执行 · 已结束：{why}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Ran · ended at its time bound": "已执行 · 到达时间上限后结束",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card

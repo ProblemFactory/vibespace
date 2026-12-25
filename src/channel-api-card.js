@@ -55,10 +55,24 @@ const rcloneTech = (p) => [techLine(`rclone ${String((p && p.path) || '')}`), ..
  *  the For-you item hold each line in one spelling (an item filed before reads the same; the number it says of a line's length is made for
  *  the drawn line: src/lib/user-todos-row.js drawnLength); the command and the paths are never touched. `techSaid` = a command's lines, `placeSaid` = one of those under the command */
 const NOT_TOLD = 'a place that could not be told when it was asked';   // src/server/channel-download-place.js `where`, src/server/channel-api.js
+/** a landing's places as src/server/channel-download-place.js `lands` writes them: the first, then one for each --backup-dir after REPLACED; a place is a
+ *  path, two of them (« or »: where the file stands and where a link would send it) or NOT_TOLD. The WHOLE line is said in the page's language or, where it
+ *  does not read as such a line (« or /» twice in one place), stays whole as it was kept: never half in one language */
+const REPLACED = '; the files it replaces go to ';
+const landsSaid = (place, t) => {
+  let said = '';
+  for (const [i, x] of place.split(REPLACED).entries()) {
+    const [a, b, more] = x.split(' or /');
+    if (x === NOT_TOLD) said = i ? t('{line}; the files it replaces go to a place that could not be told when it was asked', { line: said }) : t('lands at a place that could not be told when it was asked');
+    else if (x[0] !== '/' || more !== undefined) return null;
+    else { const at = b === undefined ? a : t('{path} or {other}', { path: a, other: `/${b}` }); said = i ? t('{line}; the files it replaces go to {path}', { line: said, path: at }) : t('lands at {path}', { path: at }); }
+  }
+  return said;
+};
 const placeSaid = (line, t) => {
   const [, word, place] = /^(in|lands at) ([^]*)$/.exec(line) || [];
   if (!word) return line;
-  return word === 'in' ? t('in {path}', { path: place }) : place === NOT_TOLD ? t('lands at a place that could not be told when it was asked') : t('lands at {path}', { path: place });
+  return word === 'in' ? t('in {path}', { path: place }) : landsSaid(place, t) || line;
 };
 const techSaid = (lines, t) => (/^rclone /.test(String(lines[0])) ? lines.map((l, i) => (i ? placeSaid(String(l), t) : l)) : lines);
 /** row B-60d4: MAY A PRESS FOR MANY COVER THIS CALL? A storage's command: only where its line on the card of many shows the whole of it, the

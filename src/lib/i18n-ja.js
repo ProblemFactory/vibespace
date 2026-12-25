@@ -19527,6 +19527,9 @@ export default {
   "in {path}": "{path} で実行",   // row B-60d4 (lane bl-storage): a storage command's lines on its card
   "lands at {path}": "保存先: {path}",   // row B-60d4 (lane bl-storage): a storage command's lines on its card
   "lands at a place that could not be told when it was asked": "保存先は、依頼の時点では特定できませんでした",   // row B-60d4 (lane bl-storage): a storage command's lines on its card
+  "{path} or {other}": "{path} または {other}",   // row B-60d4 (lane bl-storage): a landing line's two paths
+  "{line}; the files it replaces go to {path}": "{line}。置き換えられるファイルの移動先: {path}",   // row B-60d4 (lane bl-storage): the end of a landing line
+  "{line}; the files it replaces go to a place that could not be told when it was asked": "{line}。置き換えられるファイルの移動先は、依頼の時点では特定できませんでした",   // row B-60d4 (lane bl-storage): the end of a landing line
   "Ran · exit {exit}": "実行済み · 終了コード {exit}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Ran · ended: {why}": "実行済み · 終了：{why}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Ran · ended at its time bound": "実行済み · 時間の上限で終了",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card

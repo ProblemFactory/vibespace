@@ -136,9 +136,9 @@ const wholeScene = (J) => {
   ok(cjk.includes('copy ./资料 备份:月报'), '⑧ the space between two names in Chinese characters stays: it parts them (the words of a vendor\'s call lose theirs)', cjk);
   // the words that stand before the folder and the landing place are the card's own: said in the page's language, the paths as they are
   const jaDict = (await import(pathToFileURL(path.join(ROOT, 'src/lib/i18n-ja.js')).href)).default, tj = (k, p) => String(jaDict[k] !== undefined ? jaDict[k] : k).replace(/\{(\w+)\}/g, (x, n) => (p && p[n] !== undefined ? String(p[n]) : x));
-  const pull = stor('copy VS:b ./a', { headers: { 'x-rclone-cwd': '/work/in here', 'x-rclone-lands': '/srv/lands at/a' } }), under = (t, lang) => G.viewOf(G.cardsOf([pull])[0], { now: T0, ...(t ? { t, lang } : {}) }).lines[0].under.join('|');
+  const pull = stor('copy VS:b ./a', { headers: { 'x-rclone-cwd': '/work/in here', 'x-rclone-lands': '/srv/lands at/a or /data/a; the files it replaces go to /srv/old' } }), under = (t, lang) => G.viewOf(G.cardsOf([pull])[0], { now: T0, ...(t ? { t, lang } : {}) }).lines[0].under.join('|');
   const said = { en: under(), zh: under(tz, 'zh'), ja: under(tj, 'ja') };
-  ok(said.en === 'in /work/in here|lands at /srv/lands at/a' && said.zh === '在 /work/in here 里运行|保存到 /srv/lands at/a' && said.ja === '/work/in here で実行|保存先: /srv/lands at/a', '⑧ the folder and the landing place under a command are said in the page\'s language (en, zh, ja); the paths stand as they are', said);
+  ok(said.en === 'in /work/in here|lands at /srv/lands at/a or /data/a; the files it replaces go to /srv/old' && said.zh === '在 /work/in here 里运行|保存到 /srv/lands at/a 或 /data/a；被替换的文件移到 /srv/old' && said.ja === '/work/in here で実行|保存先: /srv/lands at/a または /data/a。置き換えられるファイルの移動先: /srv/old', '⑧ the folder and the landing place under a command are said in the page\'s language to the line\'s end (en, zh, ja); the paths stand as they are', said);
   const plain = G.viewOf(G.cardsOf([call(), call({ sensitive: null, bodyBytes: 900 })])[0], { now: T0 });
   ok(plain.lines.every((l) => l.under.length === 0 && !l.alone), '⑧ a vendor\'s call has no such line and is covered as before', plain.lines.map((l) => [l.under, l.alone]));
 }
