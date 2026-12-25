@@ -72,27 +72,29 @@ function removedNow(id, backend, accounts) {
   try { return isThirdPartyAccount(id) ? (accounts.providerModelFor(id, backend, '') || {}).code === 'provider-unknown' : !/^pv-/.test(id) && !accounts.get(id); } catch { return false; }
 }
 /** HAS THE ACCOUNT THAT WILL PAY THIS MODEL → true | false | null: not known. A provider says it by its own rows; a program with words of its own (Claude Code: the adapter's `loginTakesModel`) by those; one that writes its list into the home it
- *  runs under (Codex) by that home's list, where one was read: an account of no such home, or a home never read, is «not known» */
-async function payerHas(on, backend, model, { harness = null, adapter = null, accounts = null } = {}) {
+ *  runs under (Codex) by that home's list, where one was read: an account of no such home, or a home never read, is «not known». `wait` false: by what was read so far, and no read of that home is waited for */
+async function payerHas(on, backend, model, { harness = null, adapter = null, accounts = null, wait = true } = {}) {
   try {
     const pv = isThirdPartyAccount(on) ? accounts.providerModelFor(on, backend, model) || {} : null; if (pv) return pv.ok === true ? true : pv.code === 'model-not-served' ? false : null;
     if (adapter && typeof adapter.loginTakesModel === 'function') return adapter.loginTakesModel(model, require('../model-family.js').loginWord) === true;
     const H = harness && harness.modelHomes, home = H && typeof accounts.cliHomes === 'function' ? accounts.cliHomes(backend, on || 'machine') : null; if (!home) return null;
-    await bounded(H.ready(home.key), OWN_MS); return listHas(H.listFor(home.key), model);
+    if (wait) await bounded(H.ready(home.key), OWN_MS); return listHas(H.listFor(home.key), model);
   } catch { return null; }
 }
 /** A MODEL STAYS BEHIND WITH THE PROVIDER IT WAS PICKED ON (rows B-a2bc, B-206b, B-fc32; 主开发 r17638: the rule is src/model-providers.js goesAlong, asked here and by nobody else anew): would this start of conversation `id`, or of a fork of it, ask the account that pays, `on`, for a word of
- *  another one, a third party's, that this one does not have? → {as: '' = it goes along, else it stays behind: 'there' = with a provider that stands, 'gone' = with one that was removed · note: whose word it is, for the run's own record (`_modelLeft`: src/stated-picks.js `wordNote`; the next start may know what this one could not), '' = nothing to note}.
- *  `gone` = the account that gave way at this start; `named` = its sender names another one: the last run's is what its own record says, else looked up (lastOf); `run` = the run a restart names; `kept` = an object of the caller's: whose word it is, is asked once for all the questions that share it. Nothing saved is touched */
-async function staysBehind({ backend, id, model, on = '', read = false, gone = '', named = false, run = null, kept = null }, { activeSessions = null, harness = null, adapter = null, accounts = null } = {}) {
-  if (!accounts || typeof accounts.providerModelFor !== 'function') return { as: '', note: '' };
-  const has = await payerHas(on, backend, model, { harness, adapter, accounts }); if (has === true) return { as: '', note: '' };
+ *  another one, a third party's, that this one does not have? → {as: '' = it goes along, else it stays behind: 'there' = with a provider that stands, 'gone' = with one that was removed · note: whose word it is, for the run's own record (`_modelLeft`: src/stated-picks.js `wordNote`; the next start may know what this one could not; a login's too where `on` is a provider that has it not, for a fork from there), '' = nothing to note · adrift: true where nobody can say whose it is and a provider that stands was the conversation's payer: its own row for it may be gone since}.
+ *  A list that was never read is waited for only where the word is a provider's: a person without one waits for nothing.
+ *  `locked` = the model is locked for that conversation: it is asked for wherever it goes, and noted, for the start after its lock is off · `gone` = the account that gave way at this start; `named` = its sender names another one: the last run's is what its own record says, else looked up (lastOf); `run` = the run a restart names; `kept` = an object of the caller's: whose word it is, is asked once for all the questions that share it. Nothing saved is touched */
+async function staysBehind({ backend, id, model, on = '', read = false, gone = '', named = false, locked = false, run = null, kept = null }, { activeSessions = null, harness = null, adapter = null, accounts = null } = {}) {
+  const none = { as: '', note: '' }; if (!accounts || typeof accounts.providerModelFor !== 'function') return none;
+  const by = { harness, adapter, accounts }; if (await payerHas(on, backend, model, { ...by, wait: false }) === true) return none;
   const asks = () => whoseWord({ backend, id, model, on, read, gone, named, run }, { activeSessions, harness, accounts }), w = await (kept ? (kept.whose ||= asks()) : asks());
   const its = w.lost ? 'gone' : !isThirdPartyAccount(w.of) || w.of === on ? '' : removedNow(w.of, backend, accounts) ? 'gone' : 'there';
-  return { as: goesAlong(its, has) ? '' : its, note: its || (w.said && w.of) ? wordNote(w.of, model) : '' };
+  const has = its ? await payerHas(on, backend, model, by) : null; if (has === true) return none;
+  return { as: locked || goesAlong(its, has) ? '' : its, note: its || (w.of && (w.said || isThirdPartyAccount(on))) ? wordNote(w.of, model) : '', ...(w.adrift ? { adrift: true } : {}) };
 }
 /** …WHOSE WORD IT IS → {of: an account's id, '' = nobody's, or nobody knows; said: a note or a mark says a word about it; lost: that note names no account (written by 2.369.459: its account was removed)}. The surest first: PICKED IN THE LAST RUN, it is that run's account's, a
- *  login's too, whatever was said of it before · the note of that run (`modelLeft`: what its start left behind, or asked for without knowing) · the hub's own mark beside the saved one (src/stated-picks.js ⑬) · the word that run was started on, or that was read back from the conversation (`read`): whose account that run was on ·
+ *  login's too, whatever was said of it before · the note of that run (`modelLeft`: what its start left behind, or asked for without knowing) · THAT RUN WAS ON THIS VERY WORD, letter for letter, and holds no such note: its account's, whatever the mark says (round 799: an account chosen by mistake and turned back leaves a mark, for that provider has the same word) · the hub's own mark beside the saved one (src/stated-picks.js ⑬) · the word that run was started on, or that was read back from the conversation (`read`): whose account that run was on ·
  *  PICKED SINCE (another word than that run's in every spelling): a provider it was saved with, or that run was on, that has this very word; one that nobody can lay to a provider is asked for · where no record says what that run was on (one from before), it is taken for its own if that provider was removed, or has it */
 async function whoseWord({ backend, id, model, on, read, gone, named, run }, { activeSessions, harness, accounts }) {
   const RC = require('../resume-continuity.js'), OPS = require('./conversation-ops.js'), mine = run && Array.isArray(run.ids) && run.ids.includes(id) ? run : null, live = mine ? null : runningOf(activeSessions, backend, id).live; let was = mine || (live && RC.ranOnModel(live)), at = '';
@@ -100,13 +102,14 @@ async function whoseWord({ backend, id, model, on, read, gone, named, run }, { a
   if (!was) try { const k = await require('./boot-restore.js').keptRecordOf(`${backend}:${id}`); if (k && k.meta) { was = RC.ranOnModel(k.meta); at = word(k.meta.accountId); } } catch { was = null; }   // (one that cannot be read says nothing)
   was ||= {}; if (was.servedBy) at = was.servedBy;   // (a pool's run held on its fallback provider)
   let c = null; try { c = OPS.savedWith(`${backend}:${id}`); } catch { c = null; }   // (a list that cannot be read says nothing either)
-  const is = (n) => !!n && sameModel(n.model, model), left = noteOf(was.modelLeft), mark = thereModelOf(c), says = is(left) && left.by ? left : is(mark) ? mark : is(left) ? left : null, own = sameModel(was.pickedIn || '', model);
+  const is = (n) => !!n && sameModel(n.model, model), left = noteOf(was.modelLeft), mark = thereModelOf(c), says = is(left) && left.by ? left : is(mark) ? mark : is(left) ? left : null, own = sameModel(was.pickedIn || '', model) || (is(mark) && !is(left) && word(was.model) === word(model));
   if (own) return { of: gone || at || 'subscription', said: !!says };   // (a record that names no account: its machine's own login)
   if (says) return { of: says.by, said: true, lost: !says.by };
   const its = sameModel(was.model || '', model), since = !its && !read && typeof was.model === 'string';
   at = gone || (named || mine ? at || OPS.notedWith(`${backend}:${id}`) || (since ? '' : await lastOf(backend, id, {}, { harness, accounts })) : was.servedBy || on);   // (picked since: a look at every kept record is not worth it)
   if (((its || read) && at) || (!since && isThirdPartyAccount(at) && removedNow(at, backend, accounts))) return { of: at };
-  return { of: [pickedAccountOf(c), at].find((a) => isThirdPartyAccount(a) && (accounts.providerModelFor(a, backend, model) || {}).ok === true) || '' };
+  const theirs = [pickedAccountOf(c), at].filter((a) => isThirdPartyAccount(a)), of = theirs.find((a) => (accounts.providerModelFor(a, backend, model) || {}).ok === true) || '';
+  return { of, adrift: !of && theirs.some((a) => !removedNow(a, backend, accounts)) };
 }
 /** an account as a page names it → {name: an account's or a third-party provider's, '' = not known here, pool} */
 const whoIs = (id, accounts) => { let r = null; try { r = !id ? null : isThirdPartyAccount(id) ? accounts.providerRecordOf(id) : accounts.get(id); } catch { r = null; } return { name: word(r && (r.name || r.label)), pool: !!r && r.type === 'pooled' }; };
@@ -221,16 +224,18 @@ async function resumePays(ws, data, { activeSessions, accounts = null } = {}) {
 /** WHAT BECOMES OF THE CONVERSATION'S MODEL ON EACH ACCOUNT IT MAY BE SAVED WITH, OR IS (row B-206b, 主开发 r17638; the socket's `model-goes`: src/ws-handler.js): asked by Session Properties and by the settings of its card as they are drawn and as a person comes to
  *  the choice, so that the press can say it before it saves → the frame of the same name, by its `reqId`: `models` = by each of `accounts` (at most ASKED_MAX, '' = the default) {left: the one the next start does not ask for, back: it is used again once the conversation is moved back, gone: the account that had it was removed (whether this one has it may not be known then), read: nobody picked it, it is the one the
  *  conversation last ran on, name: that account's, '' = its machine's own login}, or null: it goes along, or nothing is known, or that account is none that is known here (removed: that start is refused by its name); `models` null: nobody can say now. `model` = the word of that page, not saved yet. By the start's own question (staysBehind); on a
- *  provider that has not the model picked, by that start's own rule (src/ws-create.js pvModelHere) */
+ *  provider that has not the model picked, by that start's own rule (src/ws-create.js pvModelHere). A POOL THAT HAS JUST MOVED THIS CONVERSATION TO ITS PROVIDER, until that start runs, is asked by the question its own start asks first (`poolChooser`, a peek: src/accounts.js): where that provider has the word, the start asks for it, and nothing is said. Any other start of a pool goes to its logins */
 const ASKED_MAX = 200;
-async function modelGoes(ws, data, { activeSessions, adapterRegistry, accounts = null } = {}) {
+async function modelGoes(ws, data, { activeSessions, adapterRegistry, accounts = null, poolChooser = null } = {}) {
   const backend = data.backend || 'claude', id = String(data.resumeId || ''), list = [...new Set((Array.isArray(data.accounts) ? data.accounts : []).filter((a) => typeof a === 'string'))].slice(0, ASKED_MAX); let models = null;
   try {
     const harness = require('../harnesses').harnessOf(backend), adapter = (adapterRegistry && adapterRegistry.get(backend)) || null, c = require('./conversation-ops.js').savedWith(`${backend}:${id}`) || {}, by = { activeSessions, harness, adapter, accounts }, kept = {};
     const picked = word(data.model === undefined ? c.model : data.model), reads = harness.store && harness.store.lastTurnModel, left = c.modelLock ? '' : picked || (typeof reads === 'function' ? word(await bounded(Promise.resolve(reads(id)), OWN_MS)) : '');
+    const held = (pool) => { try { const to = poolChooser && poolChooser(pool, { model: null, hinted: true, resumeOf: id, fallbackOnly: true }); return typeof to === 'string' && accounts.poolFallbacksOf(pool).includes(to) ? to : ''; } catch { return ''; } };
     const on = async (a) => {
       const pays = left ? await payerOf({ backend, resumeId: id }, { ...by, picked: a }) : null; if (!pays || pays.on === null || (pays.on && !pays.name)) return null;
       const w = await staysBehind({ backend, id, model: left, on: pays.on, read: !picked, named: true, kept }, by), stays = picked && isThirdPartyAccount(pays.on) ? await payerHas(pays.on, backend, left, by) === false : !!w.as;
+      const at = stays && pays.pool ? held(pays.on) : ''; if (at && await payerHas(at, backend, left, by) === true) return null;
       return stays ? { left, back: !!picked && w.as === 'there', gone: w.as === 'gone', read: !picked, name: pays.on ? pays.name : '' } : null;
     };
     models = Object.fromEntries(await Promise.all(list.map(async (a) => [a, await on(a)])));
