@@ -264,8 +264,19 @@ for (const [n, p, d] of await retentionLegs(R1, E1.ids)) ok(verdictOf(p), n, d);
   const id = st.outbox.nextId();
   fs.mkdirSync(path.join(st.dir, 'outbox-files', ids[1]), { recursive: true });
   await st.outbox.update((ob) => { ob.proposals[id] = { id, state: 'proposed', at: clock, updatedAt: clock }; });
-  ok(!fs.existsSync(path.join(st.dir, 'outbox-files', ids[1])), 'a PRUNED record takes its folder with it');
+  // the folder goes OFF the hub's loop (B-574d) and the update's own promise is the record's write, not the removal: what is judged is that it
+  // goes, waited for with an end (主开发 r17704: the hosted runner once looked first)
+  const goes = async (dirOf, ms) => { for (let i = 0; i < ms / 20 && fs.existsSync(dirOf); i++) await new Promise((r) => setTimeout(r, 20)); return !fs.existsSync(dirOf); };
+  ok(verdictOf(await goes(path.join(st.dir, 'outbox-files', ids[1]), 10000)), 'a PRUNED record takes its folder with it');
   st.close();
+  // RED CONTROL: a store whose prune forgets the folder keeps it past the same look
+  const S0 = SRC('src/channel-store.js'), DROP = 'delete ob.proposals[p.id]; dropOutboxFiles(p.id);';
+  if (S0.split(DROP).length !== 2) throw new Error('control prune-keeps-the-folder: anchor missing');
+  const S2 = M.load('src/channel-store.js', S0.replace(DROP, 'delete ob.proposals[p.id];'), 'prune-keeps-the-folder'), s2 = S2.createChannelStore({ dir: path.join(ROOT, 'prune-red'), now: () => clock, log: quiet }), first = s2.outbox.nextId();
+  fs.mkdirSync(path.join(s2.dir, 'outbox-files', first), { recursive: true });
+  await s2.outbox.update((ob) => { ob.proposals[first] = { id: first, state: 'withdrawn', at: 0, updatedAt: 0, attachments: [] }; for (let i = 1; i <= STORE.OUTBOX_KEEP; i++) { const x = s2.outbox.nextId(); ob.proposals[x] = { id: x, state: 'withdrawn', at: i, updatedAt: i, attachments: [] }; } });
+  ok(!s2.outbox.snapshot().proposals[first] && !(await goes(path.join(s2.dir, 'outbox-files', first), 400)), 'control: a prune that forgets the folder leaves it standing (the leg above would be red)');
+  s2.close();
 }
 
 // ═══ ④ the owner-only file route ═══════════════════════════════════════════
