@@ -89,9 +89,14 @@ const HUB = read('server.js'), own = cut(HUB, 'sendToSession: (id, s, text, carr
   ok(l2.sent === true && l2.wrote === 1 && l2.words === 0, 'RED (a bridge alone is asked): written into that attach, said to be sent, and lost', l2);
   // a heal's replay still to run: the person's words go first
   const replay = async (K) => { const v = await due(own, K); let sent = null; v.deaf(); opens(v, () => { sent ??= sender(v)(v.id, v.s, 'go on', null); }); v.type('my own words'); await until(() => v.words.includes('my own words'), 1500); await sleep(4); v.done(); return { sent, words: v.words }; };
-  const p1 = await replay(REAL), p2 = await replay(copyOf('into-the-replay', { [ROAD]: [['connected(session, road) && !replaying(session, session.pty)) return true;', 'connected(session, road)) return true;']] }));
+  const p1 = await replay(REAL), p2 = await replay(copyOf('into-the-replay', { [ROAD]: [['connected(session, road) && !replaying(session, session.pty) && !pending(session)) return true;', 'connected(session, road) && !pending(session)) return true;']] }));
   ok(p1.sent === false && p1.words.join('|') === 'my own words', 'typed lines still to go through a healed bridge: refused, they go first', p1);
   ok(p2.sent === true && p2.words[0] === 'go on', 'RED (not asked): it goes in front of the person\'s own words', p2);
+  // row B-b79a: a mode the last bridge was given and nobody read: a turn begun now would run in what stood before it
+  const pickFirst = async (K) => { const v = await due(own, K); setNextBridge(() => bridge({ prog: v.prog })); v.first.write = () => { }; K.PR.pressMode(v.s, v.id, K.adapter, 'plan'); v.E.reattachLocalPty(v.id, v.s, 'a test'); v.s.pty.connect(); const sent = sender(v)(v.id, v.s, 'go on', null); await until(() => v.lines().includes('plan'), 1500); await sleep(4); const then = sender(v)(v.id, v.s, 'go on', null); v.done(); return { sent, then, first: v.lines().split(',')[0] }; };
+  const pf = await pickFirst(REAL), rpf = await pickFirst(copyOf('past-the-pick', { [ROAD]: [[' && !pending(session)) return true;', ') return true;']] }));
+  ok(pf.sent === false && pf.then === true && /plan/.test(pf.first), 'a mode still to go through this bridge: refused, and behind it the next try goes', pf);
+  ok(rpf.sent === true && rpf.first === 'user', 'RED (not asked): the turn runs in the mode that stood before', rpf);
   const live = await due(); await live.tick(); await sleep(HEAL_MS);
   ok(live.words.length === 1 && !live.waits() && live.money() === '1 held, 1 spent' && live.flags() === 'true,true,true' && spawned.length === 0, 'a bridge that spoke: written once, at once, noted and paid for', { words: live.words, money: live.money() }); live.done();
 }

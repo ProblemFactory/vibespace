@@ -1,5 +1,5 @@
 // scripts/lib/bridge-world.mjs — ONE CONVERSATION OF THE REAL PRODUCT BEHIND BRIDGES A SUITE DRIVES (rows B-54e3 and its follow, 主开发 r15349 /
-// r15374): test-answer-road, test-press-road, test-press-mode, test-wish-road and test-continue-road stand on it. The product's half is its own files: the bridge wiring, the healer and the ladder of
+// r15374): test-answer-road, test-press-road, test-press-mode (-behind, -late), test-wish-road and test-continue-road stand on it. The product's half is its own files: the bridge wiring, the healer and the ladder of
 // src/server/session-stdout.js, the stream readers, the normalizer, the asks' door, the presses' road, the typed message's sender. The suite's half:
 // node-pty's spawn (a bridge it connects, silences and ends) and the program behind it, which reads what a bridge forwards.
 // ON IMPORT, for the whole process: node-pty's spawn is the suite's; a wait of 500 ms or more runs FIFTY TIMES faster (`HEAL_MS` = more than one look
@@ -42,12 +42,12 @@ let bridgeSeq = 0, nextBridge = () => bridge();
 export let spawned = [];   // (a live binding) what the healer and the ladder opened in the scene that runs
 export const setNextBridge = (f) => { nextBridge = f; };
 nodePty.spawn = () => { const b = nextBridge(); spawned.push(b); return b; };
-/** a bridge the suite drives: it forwards to `prog` once it connected (`leaks`: it forwards from birth and is never heard — a link dead one way) */
-export function bridge({ prog = null, leaks = false } = {}) {
+/** a bridge the suite drives: it forwards to `prog` once it connected (`leaks`: it forwards from birth and is never heard — a link dead one way; `slow`: it connects late, and what was written into it before that goes then) */
+export function bridge({ prog = null, leaks = false, slow = false } = {}) {
   const data = PD.ptyListeners(), exits = PD.ptyListeners();
-  const b = { pid: noProcessPid(++bridgeSeq), written: [], up: false, onData: (cb) => data.on(cb), onExit: (cb) => exits.on(cb), resize() { }, kill() { b.killed = true; },
-    write(x) { b.written.push(String(x)); if ((b.up || leaks) && prog) prog.read(String(x), b); },
-    say(...recs) { for (const r of recs) data.emit(JSON.stringify(r) + '\n'); }, connect(words = PREAMBLE) { b.up = true; data.emit(words); }, end: (e = { exitCode: 1 }) => exits.emit(e) };
+  const early = [], b = { pid: noProcessPid(++bridgeSeq), written: [], up: false, onData: (cb) => data.on(cb), onExit: (cb) => exits.on(cb), resize() { }, kill() { b.killed = true; },
+    write(x) { b.written.push(String(x)); if ((b.up || leaks) && prog) prog.read(String(x), b); else if (slow) early.push(String(x)); },
+    say(...recs) { for (const r of recs) data.emit(JSON.stringify(r) + '\n'); }, connect(words = PREAMBLE) { b.up = true; for (const x of early.splice(0)) prog.read(x, b); data.emit(words); }, end: (e = { exitCode: 1 }) => exits.emit(e) };
   return b;
 }
 /** The program behind the bridge, its wrapper with it. It keeps the questions it asked, and says of an answer to any other what the wrappers say

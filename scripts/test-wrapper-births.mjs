@@ -164,9 +164,9 @@ try {
         'restartChild(why, now, { kill });': 'stopRunningTurn — a Steer, and a jump\'s three levels (B-60a0 U2: now the press\'s own close, kill the one kill road); the spawn waits for the old child\'s exit',
         'else if (!child && !restarting && !shuttingDown && !childEnding) startChild();': 'a peer\'s jump with no process (B-60a0 U2: its message first once one runs) — the same road as a prompt with no process',
         'if (pendingRestart && !activePrompt) { const why = pendingRestart; pendingRestart = null; restartChild(why); return; }': 'a pending restart at a turn\'s end',
-        "restartChild(wantBypass ? 'allow and retry' : 'the retry\\'s bypass ends');": 'a retry\'s bypass',
+        'restartChild(why);': 'a message the living process was not started for (runPrompt `first`, B-b79a: a retry\'s bypass, a narrower mode picked in its wait)',
+        "if (!fits(needOf(promptQueue[0]?.opts))) { restartChild(promptQueue.length ? 'for what the next message was sent in' : 'for what stands'); return; }": 'the next message, or what stands, needs another process (drainPromptQueue, B-b79a: at a turn\'s end, or as a process starts) — restartChild: its spawn waits for the old child\'s exit',
         "else { notice('info', words + '.', 'command_applied'); restartChild(`${key} ${v}`); }": 'a setting applied',
-        "if (retryBypass && !activePrompt?.opts?.retry) { retryBypass = false; restartChild('stop: the dropped retry\\'s bypass ends'); }": 'the Stop (a dropped retry\'s bypass) — restartChild: its spawn waits for the old child\'s exit',
         "if (fwd) { markCancelled(fwd, 'stop'); restartChild('stop', true); }": 'the Stop, FIRST (law 6) — restartChild closes the old child\'s stdin at once; its spawn waits for that child\'s exit',
       } },
     };
@@ -187,7 +187,7 @@ try {
       if (STOPS[file]) {
         const stop = blockAt(src, STOPS[file]) || '';
         const spawns = sitesOf(stop, ['startChild', 'spawnChild', 'spawn', 'spawnSync', 'execFile', 'execFileSync', 'fork']), restarts = sitesOf(stop, ['restartChild']);   // its reader's find: a raw start too
-        ok(stop.length > 0 && !spawns.length && (file.endsWith('agy-wrapper.js') ? restarts.length === 2 : !restarts.length),
+        ok(stop.length > 0 && !spawns.length && (file.endsWith('agy-wrapper.js') ? restarts.length === 1 : !restarts.length),
           `${file}: its Stop (${STOPS[file].trim()}) starts no child itself${file.endsWith('agy-wrapper.js') ? ' — only restartChild, whose spawn waits for the old child\'s exit' : ''}`, { spawns, restarts });
       }
     }

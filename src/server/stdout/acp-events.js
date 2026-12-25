@@ -60,8 +60,10 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
     // B-2063 A: the mode the agent program NAMED at its start goes to the open windows by a word of its own (never the ack: that one settles a
     // person's pick). The page reads it from the sidecar and the journal (AcpSessionMessages.chatStatus: `permissionModeNamed`); the hub's own doors from the record (`_modeSaid`, src/mode-reach.js)
     const noteMode = (rec) => {
-      const said = 'modeNamed' in rec ? String(rec.modeNamed || '').slice(0, 80) : null, saidNew = said !== null && said !== String((session._modeSaid && session._modeSaid.mode) || '');
-      if (saidNew) session._modeSaid = said ? { mode: said } : null;
+      // …and beside it the mode of the turn that runs, where another one was picked since (`modeRuns`, row B-b79a): a record that says none leaves what was said
+      const had = session._modeSaid || {}, says = (k, was) => (k in rec ? String(rec[k] || '').slice(0, 80) : String(was || '')), named = says('modeNamed', had.mode), runs = says('modeRuns', had.turn && had.turn.mode);
+      const saidNew = named !== String(had.mode || '') || runs !== String((had.turn && had.turn.mode) || '');
+      if (saidNew) session._modeSaid = named || runs ? { ...(named ? { mode: named } : {}), ...(runs ? { turn: { mode: runs } } : {}) } : null;
       if ('modeNamed' in rec) broadcastToSession(session, id, { type: 'permission-mode-named', sessionId: id, mode: typeof rec.modeNamed === 'string' ? rec.modeNamed : '' });
       if (typeof rec.mode !== 'string') { if (saidNew && session.sockName) { try { writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), modeSaid: session._modeSaid || undefined }, { durable: true }); } catch { } } return; }   // a restart of the hub reads that word back
       const m = rec.mode || null, was = session._openedMode || null, opened = openedSaid(was, rec.mode, rec.kind === 'session');   // the word its program has for «none named»: its START's own record says it, a `config` is a change (r16227 (4))

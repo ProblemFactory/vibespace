@@ -310,7 +310,7 @@ async function legSubsClause(tag, script) {
 try {
   // the red copies, each the one named edit
   const R = {
-    noAdvert: mut('peerAsk: true, jumpLevels: JUMP_LEVELS_SERVED },', 'peerAsk: true },', 'no-advert'),
+    noAdvert: mut('peerAsk: true, jumpLevels: JUMP_LEVELS_SERVED, ', 'peerAsk: true, ', 'no-advert'),
     atOnce: mut('    if (waitingGaps.length || open.length || subsN) {', '    if (false) {', 'gap-at-once'),
     toolsOnly: mut("  if (st === 'ACTIVE') { if (!openSteps.has(key) && !closedSteps.has(key)) openSteps.set(key, { kind, since: Date.now() }); return null; }",
       "  if (st === 'ACTIVE') { if (kind === 'tool' && !openSteps.has(key) && !closedSteps.has(key)) openSteps.set(key, { kind, since: Date.now() }); return null; }", 'ledger-tools-only'),

@@ -70,7 +70,7 @@ function reachOfSession(s, { command = '', seen = true, fence = true } = {}) {
     held: (!!said && said.oursAsked === true) || !coveredByAgentToolRules(command),   // only a row that says 'held' or 'seen' reads it: a program VibeSpace hands its rules to
   };
   // a window that went back into a program which ran already holds no mode that anybody read (B-a69b), and none is taken for it, until the program says a word or a person picks one
-  const unread = modeNotRead(s) && !(said && (said.sandbox || said.mode)), now = unread ? { reach: 'unknown', mode: '' } : modeReach({ ...ask, said }), turn = said && said.turn ? modeReach({ ...ask, said: said.turn }) : null;
+  const unread = modeNotRead(s) && !(said && (said.sandbox || said.mode)), now = unread ? { reach: 'unknown', mode: '' } : modeReach({ ...ask, said }), turn = said && said.turn ? modeReach({ ...ask, mode: word(said.turn.mode) || ask.mode, said: said.turn }) : null;
   if (turn && NARROWEST_FIRST.indexOf(turn.reach) < NARROWEST_FIRST.indexOf(now.reach)) return { ...turn, turn: true };
   return turn && now.reach === 'folder' && !now.never && said.turn.approval === ASKS_NEVER ? { ...now, late: true } : now;
 }
@@ -142,8 +142,8 @@ const isReminder = (j) => !!j && j.kind === 'cron' && !j.cmd && !!j.action && j.
 
 // ── THE REFUSAL's WORDS ── read by the agent, so English; the mode is called as its badge calls it, and each says what its person can do (the program's row, `nothing`)
 const REFUSED = 'mode_changes_nothing', ANOTHER = 'pick another mode in this chat';
-// a message sent while a turn runs waits in the program's own line, and the program begins its turn by itself, in the mode it was told last; so do the turns of a goal (主开发 r17094). True of a WIDER pick alone: a narrower one is told to the program as it is picked, so where the answer is `late` nothing runs in the old mode behind this turn (AT_ITS_END)
-const TURN_KEEPS = 'a mode picked while a turn runs counts from the first message sent when none runs any longer', AT_ITS_END = 'send a message once this turn has ended, which begins one in the mode picked', NEXT_TURN = `${AT_ITS_END} (one sent before that waits in line and runs in the old mode, and so do the turns of a goal: clear a goal first)`, LEAVE_TERMINAL = 'end this terminal and resume the conversation in another mode';
+// what waits runs in the mode it was sent in (row B-b79a, src/waits-as-typed.js), so a message sent behind the pick begins a turn in the picked one, and a goal's turns go on in the old one until it does (主开发 r17094). Said of a WIDER pick alone: a narrower one is told to the program as it is picked, so where the answer is `late` nothing runs in the old mode behind this turn (AT_ITS_END)
+const TURN_KEEPS = 'a mode picked while a turn runs does not reach that turn', AT_ITS_END = 'send a message once this turn has ended, which begins one in the mode picked', NEXT_TURN = `${AT_ITS_END} (one sent before the pick runs in the mode it was sent in, and a goal goes on in the old one until then)`, LEAVE_TERMINAL = 'end this terminal and resume the conversation in another mode';
 /** `did`: what was not done, a whole sentence · `person`: what the person can do beside changing the mode · `goOn`: what still works */
 function nothingSays(r, { backend, terminal = false, did = 'Nothing was done.', person = '', goOn = 'go on with what changes nothing' } = {}) {
   const said = (capsOf(backend).modeReach || {}).nothing, [face, way] = (!r.byHand && own(said, r.mode) && said[r.mode]) || [null, ANOTHER];

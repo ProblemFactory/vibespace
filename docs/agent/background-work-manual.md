@@ -462,8 +462,8 @@ one the command runs in or is reached through a link; no variable, no `~` and no
 you, not by a sub-agent. A yes for the whole conversation counts again each time that same line runs in that
 folder, until VibeSpace or Codex is started again or 32 newer lines that call `vibespace-job` or
 `vibespace-channels` were allowed so; it does not count while a mode stands in which nobody is asked. If nobody is
-asked, tell your user, who can pick another mode in the chat; one picked while a turn runs counts from the first
-message sent when none runs any longer.
+asked, tell your user, who can pick another mode in the chat; one picked while a turn runs does not reach that
+turn, but the messages sent after it.
 
 Not asked about: `notify-cron`, a `start` or a `restart`, and a job that takes a key your user stored in the vault,
 for the vault's card asks about that one. That card shows the name, the command and the folder, and that the job

@@ -355,15 +355,15 @@ ok(show(told) === show(['the old: -', 'null: -', 'null: Goal cleared']) && toldR
 
 console.log('⑦ which mode is no wider than which: the sandbox first, then how seldom it asks');
 const cut = (from, to) => { const a = SRC.indexOf(from), b = SRC.indexOf(to, a); if (a < 0 || b < 0) throw new Error('not in the wrapper: ' + from); return SRC.slice(a, b + to.length); };
-const ORDER = [cut('const PICK_APPROVALS = ', ';'), cut('const SANDBOX_REACH = ', ';'), cut('const NOT_READ = ', ';'), cut('function noWider(a, b) {', '\n}')].join('\n'), TABLE = require(path.join(REPO, 'src/codex-permission-table.js'));
-const orderOf = (src, table = TABLE) => new Function('CP', `const NET_OPEN = false;\n${cut('function permissionRow(', '\n}')}\n${cut('function resolvePermissionMode(mode) {', '\n}')}\n${src}\nreturn { resolvePermissionMode, noWider, NOT_READ };`)(table);
+const ORDER = [cut('const PICK_APPROVALS = ', ';'), cut('const SANDBOX_REACH = ', ';'), cut('const NOT_READ = ', ';'), cut('const noWider = ', ';')].join('\n'), WT = require(path.join(REPO, 'src/waits-as-typed.js')), TABLE = require(path.join(REPO, 'src/codex-permission-table.js'));
+const orderOf = (src, table = TABLE) => new Function('CP', 'WT', `const NET_OPEN = false;\n${cut('function permissionRow(', '\n}')}\n${cut('function resolvePermissionMode(mode) {', '\n}')}\n${src}\nreturn { resolvePermissionMode, noWider, NOT_READ };`)(table, WT);
 const MODES = ['read-only', 'default', 'safe-yolo', 'yolo'], WAYS = ['untrusted', 'on-request', 'on-failure', 'never'], BOXES = ['readOnly', 'workspaceWrite', 'dangerFullAccess'];
 /** each pair the rule gets wrong: the four modes, each no wider than itself and those behind it; and every sandbox with every way to ask */
 const wrong = ({ resolvePermissionMode, noWider, NOT_READ }) => { const out = [], as = (box, way) => ({ approvalPolicy: way, sandboxPolicy: { type: box } }), pair = (a, b, want, name) => { if (noWider(a, b) !== want) out.push(name); };
   MODES.forEach((a, i) => MODES.forEach((b, j) => pair(resolvePermissionMode(a), resolvePermissionMode(b), i <= j, `${a} ≤ ${b}`)));
   BOXES.forEach((a, i) => WAYS.forEach((x, k) => BOXES.forEach((b, j) => WAYS.forEach((y, l) => pair(as(a, x), as(b, y), i < j || (i === j && k <= l), `${a} ${x} ≤ ${b} ${y}`)))));
   BOXES.forEach((a, i) => WAYS.forEach((x, k) => { pair(as(a, x), NOT_READ, i === 0, `${a} ${x} ≤ not read`); pair(NOT_READ, as(a, x), i === 2 && k === 3, `not read ≤ ${a} ${x}`); })); pair(NOT_READ, NOT_READ, true, 'not read ≤ itself'); return out; };
-const order = wrong(orderOf(ORDER)), noBox = wrong(orderOf(anchored(ORDER, 'return by < 0 || (by === 0 && ', 'return (', 'no-box'))), noWay = wrong(orderOf(anchored(ORDER, '(by === 0 && PICK_APPROVALS.indexOf(a.approvalPolicy) <= PICK_APPROVALS.indexOf(b.approvalPolicy))', 'by === 0', 'no-way')));
+const order = wrong(orderOf(ORDER)), noBox = wrong(orderOf(anchored(ORDER, '[WT.halfOf((p) => p.sandboxPolicy?.type, SANDBOX_REACH), ', '[', 'no-box'))), noWay = wrong(orderOf(anchored(ORDER, ', WT.halfOf((p) => p.approvalPolicy, PICK_APPROVALS)]', ']', 'no-way')));
 ok(order.length === 0, `every pair of the ${MODES.length} modes, and of ${BOXES.length * WAYS.length} hand-made picks; of one that nobody read, only that a read-only sandbox does no more and that it does no more than the widest`, show(order.slice(0, 6)));
 const lone = orderOf(ORDER, null);
 ok(MODES.every((a) => MODES.every((b) => lone.noWider(lone.resolvePermissionMode(a), lone.resolvePermissionMode(b)))), 'without the table every mode is its strictest row, and the rule still answers');
@@ -379,7 +379,7 @@ console.log('⑧ a run that stood there already, its mode read by nobody here');
   const early = (file) => scene(file, { mode: '', loads: true, env: { ...IN_IT, INIT_HELD: '1' } }, async (s) => { await s.piece(m1, mode('yolo')); fs.writeFileSync(path.join(s.dir, 'init'), ''); s.loaded(); await s.began(1); await s.readOn(); const p = fs.readFileSync(path.join(s.dir, 'in'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((x) => x.method === 'thread/start').params; return { named: `${p.approvalPolicy || 'none'} ${p.sandbox || 'none'}`, got: s.got(), told: s.told() }; });
   const [wide, wideR, two, less, lessR, lessN, some, soon, soonR] = await Promise.all([
     inIt(REAL, 1, m1, mode('yolo')), inIt(redOf('as-ours', ['let currentPermission = asItRuns ? NOT_READ : ', 'let currentPermission = ']), 1, m1, mode('yolo')), between(REAL),
-    inIt(REAL, 2, m1, mode('read-only')), inIt(redOf('nothing-known', ['if (b === NOT_READ) return a.sandboxPolicy.type === SANDBOX_REACH[0];', 'if (b === NOT_READ) return false;']), 1, m1, mode('read-only')),
+    inIt(REAL, 2, m1, mode('read-only')), inIt(redOf('nothing-known', ['{ least: () => true, most:', '{ least: () => false, most:']), 1, m1, mode('read-only')),
     inIt(redOf('names-nothing', ['if (as.permission === NOT_READ && threadPolicy) as = ', 'if (false) as = ']), 2, m1, mode('read-only')), inIt(REAL, 1, m1, mode('default')),
     early(REAL), early(redOf('taken-up-by-the-pick', ['const perm = intoARun ? NOT_READ : currentPermission;', 'const perm = currentPermission;']))]);
   ok(is(wide, [`start one:${AS_IT_IS}`]) && wide.told.length === 0 && is(some, [`start one:${AS_IT_IS}`]) && some.told.length === 0, 'a message, and another mode picked behind it: it names no mode, so that run goes on as it runs, and nothing is said of a mode nobody knows', show([wide, some]));

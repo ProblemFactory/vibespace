@@ -162,6 +162,10 @@ const againScene = (K, meanwhile) => { const w = world(K), late = deafAfterAsk(w
   const s1 = switched(REAL), s2 = switched(REAL, stop(REAL)), s3 = switched(REAL, () => { }, false), s4 = switched(early, stop(early)), s5 = await never(REAL);
   ok(s1 === 'true none allow acceptEdits' && s2 === 'true none - none' && s3 === 'true none deny none' && s5 === 'true none permission-undelivered none', 'a card whose accepted update switches the mode, its answer waiting: the switch is noted when it went; taken off by a Stop, denied, or never taken by a bridge, none is', { s1, s2, s3, s5 });
   ok(s4 === 'true acceptEdits - acceptEdits', 'RED (noted at the press): a switch the program never heard of stands as the person\'s', s4);
+  // …and a mode picked before it that waits behind a long message is the older act (src/server/user-input.js `behind`, row B-b79a): what it asks
+  const since = (K) => { const before = K.IR.nthAct(), w = cardOf(K), at = K.IR.switchedSince(w.s, before); w.late.connect(); const x = `${at} ${K.IR.switchedSince(w.s, before)} ${K.IR.switchedSince(w.s, K.IR.nthAct())}`; w.done(); return x; };
+  const s6 = since(REAL), s6R = since(copyOf('the-switch-not-told', { [DOOR]: [['if (turnsTo) modeSwitched(target.session, nth, turnsTo);', '']] }));
+  ok(s6 === 'null acceptEdits null' && s6R === 'null null null', 'the switch is told to the road once that answer went, with its place among the person\'s acts; RED (not told)', { s6, s6R });
   // WHICH ACT CAME FIRST (主开发 r15807): a note gives way to a mode pressed AFTER that answer, never to one pressed before it and confirmed late. A scene =
   // the person's acts and the program's words, in order → the run's mode at its end · what the windows were told; `order` = what the program read
   let order = '';

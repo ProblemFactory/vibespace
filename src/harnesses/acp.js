@@ -46,6 +46,7 @@ function acpHarness({ ui, id, label, command, args = ['acp'], env = {}, store = 
       terminalArgs: terminal.args || [],
       terminalResumeFlag: terminal.resumeFlag || null,
       terminalModelFlag: terminal.modelFlag || null,
+      modeOrder: capsRow.modeOrder || '',   // row B-b79a: which of its modes is narrower; a mode that is not in it counts as wider
     }),
     wrapper: 'data/bin/acp-wrapper.js',
     Normalizer: AcpMessageManager,

@@ -26,6 +26,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { stopWrapper, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { needsAt } from './lib/wrapper-needs.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -789,7 +790,7 @@ process.stdin.on('data', (d) => {
   ok(verdictOf(await waitFor(() => I.lastQueue().length === 4)), `inherited-queue stub: the four inherited rows are listed (${JSON.stringify(I.lastQueue().map((r) => [r.msgId, r.kind]))})`);
   // 主开发 r15156: an agent's row with no note is not the person's: not of kind 'user', no text to edit, an edit refused. RED: a copy that reads the note alone
   const readOf = async (X) => { X.send({ type: 'queue-op', op: 'edit', id: 'q-peer', text: 'words put in its mouth' }); const answered = await waitFor(() => X.ops().some((r) => r.op === 'edit')); return { answered, rows: X.lastQueue().map((r) => [r.kind, typeof r.text]), edit: X.ops().find((r) => r.op === 'edit')?.reason || 'done', asked: X.rpc().filter((m) => m.method === 'thread/queue/update').length }; };
-  const kdir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxp2-rowkind-')), NOTE_ONLY = path.join(kdir, 'note', 'bin', 'codex-chat-wrapper.js'); fs.mkdirSync(path.dirname(NOTE_ONLY), { recursive: true });
+  const kdir = needsAt(fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxp2-rowkind-'))), NOTE_ONLY = path.join(kdir, 'note', 'bin', 'codex-chat-wrapper.js'); fs.mkdirSync(path.dirname(NOTE_ONLY), { recursive: true });
   fs.writeFileSync(NOTE_ONLY, anchored(fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8'), "AGENT_ROW_CID.test(cid) ? 'system' : 'user'", "'user'", 'a row with no note is the person\'s'));
   const K = spawnStub('putback-inherit-red', STUB_PUTBACK_INHERIT, { wrapper: NOTE_ONLY });
   const kFormed = [await waitFor(() => K.meta()?.threadId === 'th-inh')]; K.send({ type: 'chat-input', text: 'go', msgId: 'i0' }); kFormed.push(await waitFor(() => K.meta()?.activeTurnId === 'turn-1'));
@@ -844,7 +845,7 @@ process.stdin.on('data', (d) => {
 });
 `;
 {
-  const NOW = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8'), ldir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxp2-latelist-'));
+  const NOW = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8'), ldir = needsAt(fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxp2-latelist-')));
   const RULE = 'if (!live.has(cid) && k.over !== null && k.over <= asked) queueMeta.delete(cid);';
   const copyAt = (name, text) => { const f = path.join(ldir, name, 'bin', 'codex-chat-wrapper.js'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
   const OLD_RULE = copyAt('old', anchored(NOW, RULE, 'if (!live.has(cid)) queueMeta.delete(cid);', 'the old rule: a row no list holds has left')), KEEPS = copyAt('keeps', anchored(NOW, RULE, ';', 'no list drops a note'));
@@ -2432,8 +2433,8 @@ process.stdin.on('data', (d) => {
     const src = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8');
     const BRANCH = "  if (msg.type === 'queue-resync') {\n    resyncQueue();\n    return;\n  }\n";
     ok(verdictOf(src.includes(BRANCH)), 'the pre-fix control patches the REAL branch (its text is present in the product source)');
-    const pd = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxp2-resync-pre-'));
-    const pre = path.join(pd, 'codex-chat-wrapper.prefix.js');
+    const pd = needsAt(fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxp2-resync-pre-')));
+    const pre = path.join(pd, 'pre', 'bin', 'codex-chat-wrapper.js'); fs.mkdirSync(path.dirname(pre), { recursive: true });
     fs.writeFileSync(pre, editAnchor(src, BRANCH, '', "data/bin/codex-chat-wrapper.js"));
     const psid = 'sess-pre-1700000000009';
     const pb = path.join(pd, psid + '.buf'), pm = path.join(pd, psid + '.json'), prl = path.join(pd, 'rpc.jsonl');
@@ -2497,12 +2498,12 @@ process.stdin.on('data', (d) => {
 {
   const REAL = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8');
   const GATE_LINE = "    const mine = typeof gate === 'function' ? data.filter((q) => gate(listed.get(asString(q?.id)))) : [];\n";
-  const cdir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxp2-gatecopy-'));
+  const cdir = needsAt(fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxp2-gatecopy-')));
   const copyAt = (name, text) => { const f = path.join(cdir, name, 'bin', 'codex-chat-wrapper.js'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
   const TIP = copyAt('tip', anchored(REAL, GATE_LINE, '    const mine = data;\n', 'the tip 2622614ca: the gate\'s line taken back'));
   const BARE = copyAt('bare', REAL);
   const OPEN = copyAt('open', anchored(REAL, GATE_LINE, "    const mine = typeof gate === 'function' ? data.filter((q) => gate(listed.get(asString(q?.id)))) : data;\n", 'a fallback that steers every row'));
-  const noSrc = !fs.existsSync(path.join(cdir, 'src'));
+  const noGate = !fs.existsSync(path.join(cdir, 'src', 'queue-chips.js'));
   const gateScene = async (X) => {
     const rows = () => X.lastQueue().map((it) => ({ id: it.id, kind: it.kind, msgId: it.msgId }));
     const steers = () => X.rpc().filter((m) => m.method === 'turn/steer').map((m) => ({ cid: m.params.clientUserMessageId, input: JSON.stringify(m.params.input) }));
@@ -2559,7 +2560,7 @@ process.stdin.on('data', (d) => {
   ok(ran(t) && t.steers.length === 3 && peerIn(t.steers) && t.result?.done === 3 && t.after.length === 0 && t.result2?.ok === true && t.result2.done === 1 && t.steers2.some((st) => st.input.includes('a second frame')),
     `RED, run here (a copy through anchored(): the gate's line taken back — the tip's loop): the frame is steered too (3 steers, {done: 3}, the queue empty), and a frame alone is steered ({done: 1}) (${JSON.stringify(t.steers.map((st) => st.cid))})`, JSON.stringify({ result: t.result, result2: t.result2 }));
   const closed = bare.result ? CodexMessageManager.queueOpFailureText(bare.result) : '';
-  ok(noSrc && ran(bare) && bare.result?.ok === false && bare.result.reason === 'no-gate' && bare.steers.length === 0 && bare.deletes.length === 0 && JSON.stringify(bare.after) === JSON.stringify(bare.before) && bare.result2?.reason === 'no-gate' && bare.steers2.length === 0,
+  ok(noGate && ran(bare) && bare.result?.ok === false && bare.result.reason === 'no-gate' && bare.steers.length === 0 && bare.deletes.length === 0 && JSON.stringify(bare.after) === JSON.stringify(bare.before) && bare.result2?.reason === 'no-gate' && bare.steers2.length === 0,
     `FAIL CLOSED: the wrapper copied AS IT IS, no src/ beside it, cannot ask the gate — it steers NOTHING, deletes nothing, every row stays, and ONE result says why («${closed}»)`, JSON.stringify({ result: bare.result, steers: bare.steers }));
   ok(ran(open) && open.steers.length === 3 && peerIn(open.steers) && open.result?.done === 3,
     `RED, run here (a copy through anchored(): a fallback that steers every row when the gate cannot load): the frame is steered (${JSON.stringify(open.steers.map((st) => st.cid))})`, JSON.stringify(open.result));

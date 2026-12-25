@@ -88,6 +88,7 @@ class AgyAdapter extends AcpAdapter {
           AGY_WEBUI_RESUME_ID: resumeId || '',
           ...(options.modeRule ? { AGY_WEBUI_MODE_RULE: JSON.stringify(options.modeRule) } : {}),   // row B-4492: which of these arguments name a mode, in what order the modes stand, and which are the instance's own
           AGY_WEBUI_SESSION_NAME: sessionName || '',
+          AGY_WEBUI_MODE_ORDER: this.config.modeOrder || '',   // row B-b79a: which of its modes is narrower (its capability row's order)
           // lane lg-providers (主开发 r5751): the CLI's own words on a command its sandbox failed + the machine's check (the card)
           ...(options.sandbox && options.sandbox.words ? { AGY_WEBUI_SANDBOX_WORDS: String(options.sandbox.words), AGY_WEBUI_SANDBOX_FACT: options.sandbox.fact ? JSON.stringify({ state: options.sandbox.fact.state, why: options.sandbox.fact.why || '' }) : '' } : {}),
         },

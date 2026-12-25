@@ -211,8 +211,8 @@ const bba6Lane = (async () => {
       else { w.send({ type: 'set-model', model: 'gemini-3.8-flash-medium' }); await w.until(() => w.find('notice', (r) => r.noticeKind === 'command_applied'), 8000, 'the switch waits for the turn'); }
       fs.writeFileSync(resultGate, '');   // now the old process answers its turn
       const end = await w.until(() => w.find('prompt_end'), 8000, 'the turn ends');
-      await w.until(() => /restart \((model gemini-3\.8-flash-medium|stop)\)/.test(wlog(w)), 8000, 'the restart begins').catch(() => null);
-      const held = { said: w.all('notice', (r) => r.noticeKind === 'agy-error').length > 0, starts: starts(), restarting: /restart \((model gemini-3\.8-flash-medium|stop)\)/.test(wlog(w)) };
+      await w.until(() => /restart \((for what stands|stop)\)/.test(wlog(w)), 8000, 'the restart begins').catch(() => null);
+      const held = { said: w.all('notice', (r) => r.noticeKind === 'agy-error').length > 0, starts: starts(), restarting: /restart \((for what stands|stop)\)/.test(wlog(w)) };
       fs.writeFileSync(errGate, '');   // now the old process writes its line (twice)
       await w.until(() => (wlog(w).match(/\[stderr\] AGY_ERROR/g) || []).length >= 2, 8000, 'both late lines read').catch(() => null);
       await w.until(() => starts() >= 2, 8000, 'the next process').catch(() => null);
@@ -225,23 +225,26 @@ const bba6Lane = (async () => {
     lastWords({ wrapper: NO_END_FLUSH }), lastWords({ order: 'held', wrapper: NO_WAIT }), lastWords({ order: 'held', wrapper: NO_BOUND, stillAt: true })]);
   // the grandchildren end once released (each leg releases its own); one still alive now is ended — its pid from the stub log, its command line checked first
   for (const pid of [held.holder, cNoWait.holder, cNoBound.holder]) { try { if (pid && fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('setInterval')) process.kill(pid, 'SIGKILL'); } catch { } }
-  // (3) a CRASH mid-turn while a model switch waits for the turn's end: the turn ends error, the wrapper ends — and starts no second agy
+  // (3) a CRASH mid-turn while a model switch, or the restart of a rule that was allowed during the turn, waits for the turn's end: the turn ends error, the wrapper ends — and starts no second agy
   // (counted by the wrapper's own synchronous «spawned … --input-format» log lines, written before its exit)
-  const crash = async (wrapper = WRAPPER) => {
-    const resultGate = gateFile('crash');
-    const w = startWrapper({ wrapper, env: { AGY_STUB_RESULT_GATE: resultGate } });
+  const crash = async (wrapper = WRAPPER, rule = false) => {
+    const resultGate = gateFile('crash'), home = `${resultGate}-home`;
+    if (rule) { fs.mkdirSync(home + '-machine', { recursive: true }); require(path.join(REPO, 'src/harnesses/antigravity.js')).seedHomeRoot(home, home + '-machine'); }
+    const w = startWrapper({ wrapper, env: { AGY_STUB_RESULT_GATE: resultGate, ...(rule ? { HOME: home } : {}) } });
     try {
       await w.until(() => w.find('session'), 8000, 'session');
+      let card = null;
+      if (rule) { w.send({ type: 'chat-input', text: 'please deny this', msgId: `cd${seq}` }); card = await w.until(() => w.find('permission_request'), 8000, 'the card'); await w.until(() => w.find('prompt_end'), 8000, 'the skipped turn ends'); }
       w.send({ type: 'chat-input', text: 'a turn that will crash', msgId: `cr${seq}` });
-      await w.until(() => w.find('prompt_start'), 8000, 'the turn starts');
-      w.send({ type: 'set-model', model: 'gemini-3.8-flash-medium' });
-      await w.until(() => w.find('notice', (r) => r.noticeKind === 'command_applied'), 8000, 'the switch waits for the turn');
+      await w.until(() => w.all('prompt_start').length === (rule ? 2 : 1), 8000, 'the turn starts');
+      w.send(rule ? { type: 'permission-response', sessionId: 's', requestId: card.requestId, approved: true, optionId: 'rule' } : { type: 'set-model', model: 'gemini-3.8-flash-medium' });
+      await w.until(() => w.find('notice', (r) => r.noticeKind === (rule ? 'soft-deny-rule' : 'command_applied')), 8000, 'the switch, or the rule, waits for the turn');
       fs.writeFileSync(resultGate, '');
       await w.until(() => w.exited, 8000, 'the wrapper ends').catch(() => null);
-      return { exited: w.exited, end: w.find('prompt_end'), spawned: (wlog(w).match(/spawned [^\n]*--input-format/g) || []).length };
+      return { exited: w.exited, end: w.all('prompt_end').at(-1), spawned: (wlog(w).match(/spawned [^\n]*--input-format/g) || []).length };
     } finally { fs.writeFileSync(resultGate, ''); await w.stop(); }
   };
-  const [cr, cLate] = await Promise.all([crash(), crash(NO_ENDING_MARK)]);
+  const [cr, crRule, cLate] = await Promise.all([crash(), crash(WRAPPER, true), crash(NO_ENDING_MARK, true)]);
   // (4) THE CURE OF THE CURE (主开发 04:23Z): a write to a process that closed its stdin (EPIPE) is logged, never a crash; a person's
   // line typed INSIDE the exit wait starts no agy and comes back into the box (by: 'exit'); a late line read after the NEXT process
   // started is filed under the model of the process that wrote it
@@ -291,7 +294,7 @@ const bba6Lane = (async () => {
   const [df, cDf, tw, cTw, ls, cLs, lsSlow, cLsSlow] = await Promise.all([deaf(), deaf(NO_EPIPE), typedInWait(), typedInWait(NO_RUN_GUARD), lateServed(), lateServed(SERVED_LATE), lateServed(WRAPPER, 2000), lateServed(NO_INIT_META, 2000).then((r) => ({ red: false, r }), (e) => ({ red: true, error: String((e && e.message) || e) }))]);
   const [sw, st, quiet, cNoLate, cNoGuard, cNoQuiet] = await Promise.all([lateErr({}), lateErr({ stop: true }), lateErr({ short: 'interrupted' }), lateErr({ wrapper: NO_LATE }), lateErr({ wrapper: NO_TURN_GUARD, stop: true }), lateErr({ wrapper: NO_QUIET, short: 'interrupted' })]);
   const cOnce = await lateErr({ wrapper: NO_ONCE });
-  return { ef, held, signin, skipped, cNoEnd, cNoWait, cNoBound, sw, st, quiet, cNoLate, cNoGuard, cNoQuiet, cr, cLate, df, cDf, tw, cTw, ls, cLs, lsSlow, cLsSlow, cOnce };
+  return { ef, held, signin, skipped, cNoEnd, cNoWait, cNoBound, sw, st, quiet, cNoLate, cNoGuard, cNoQuiet, cr, crRule, cLate, df, cDf, tw, cTw, ls, cLs, lsSlow, cLsSlow, cOnce };
 })();
 bba6Lane.catch(() => { });   // a throw (an anchor gone) is raised where ⑦c awaits it, by name
 
@@ -807,7 +810,7 @@ const laterAnswer = async (w, tag) => { w.send({ type: 'permission-response', se
 }
 console.log('— ④b THE ONE-TURN BYPASS never reaches a user turn (a reorder during the slow restart)');
 {
-  async function reorderLeg(wrapper) {
+  async function reorderLeg(wrapper, move = true) {
     const w = startWrapper({ wrapper, env: { AGY_STUB_EXIT_DELAY_MS: '450' } });
     try {
       await w.until(() => w.find('session'), 8000, 'session');
@@ -820,7 +823,7 @@ console.log('— ④b THE ONE-TURN BYPASS never reaches a user turn (a reorder d
       w.send({ type: 'chat-input', text: 'mine', msgId: 'u9' });
       const q = await w.until(() => w.all('queue_changed').reverse().find((r) => r.items.length === 2), 5000, 'two queued');
       const mineId = q.items.find((i) => i.kind === 'user').id;
-      w.send({ type: 'queue-op', op: 'reorder', id: mineId, afterId: null });
+      if (move) w.send({ type: 'queue-op', op: 'reorder', id: mineId, afterId: null });
       await w.until(() => w.all('prompt_end').length === 3, 15000, 'both turns');
       return w.text();
     } finally { await w.stop(); }
@@ -828,11 +831,11 @@ console.log('— ④b THE ONE-TURN BYPASS never reaches a user turn (a reorder d
   const t = await reorderLeg(WRAPPER);
   ok('the user turn moved ahead of the retry runs under request-review; the retry alone gets the bypass', gateOf(/request-review\): mine/.test(t)) && verdictOf(/always-proceed\): The user allowed run_command/.test(t)), t);
   const src = fs.readFileSync(WRAPPER, 'utf8');
-  const guard = '  if (wantBypass !== childRetryBypass) {';
+  const guard = ' && runs.once === need.once && !runs.spent;';
   const mutated = path.join(MUTBIN, 'agy-wrapper-leak.js');
-  fs.writeFileSync(mutated, editAnchor(src, guard, '  if (wantBypass && !retryBypass) {', "data/bin/agy-wrapper.js"));
-  const tm = await reorderLeg(mutated);
-  ok('RED control: a copy that checks only "retry wants it" (not what the process was started with) runs the moved user turn with every tool approved', gateOf(src.includes(guard)) && verdictOf(/always-proceed\): mine/.test(tm)), tm);
+  fs.writeFileSync(mutated, editAnchor(src, guard, ' && (runs.once || !need.once);', "data/bin/agy-wrapper.js"));
+  const [behind, tm] = await Promise.all([reorderLeg(WRAPPER, false), reorderLeg(mutated, false)]);
+  ok('the user turn behind the retry runs under request-review too; RED control: a copy that asks neither what the process was started for nor whether its one turn has begun runs it with every tool approved (each of the two alone: scripts/test-agy-waits-left.mjs)', gateOf(src.includes(guard)) && gateOf(/request-review\): mine/.test(behind)) && verdictOf(/always-proceed\): mine/.test(tm)), { behind, tm });
 }
 
 console.log('— ④c ON A NAMED ACCOUNT: "Allow <rule> and retry" writes the rule into the ACCOUNT\'s own settings.json');
@@ -900,7 +903,7 @@ console.log('— ④d A skip that needed approval is always said, once (主开�
   const src = fs.readFileSync(WRAPPER, 'utf8');
   const copy = (name, from, to) => { const f = path.join(MUTBIN, `agy-wrapper-r11401-${name}.js`); fs.writeFileSync(f, editAnchor(src, from, to, 'data/bin/agy-wrapper.js')); return f; };
   const DROPPED = copy('dropped', "  if (skip && !agyErrorText(line)) { lateSkip(line, skip); return; }", "  if (false) { lateSkip(line, skip); return; }");   // this tip: the line goes to the late error's road alone
-  const NOW_MODE = copy('nowmode', 'noOutputSkippedNothing(skip)', 'noOutputSkippedNothing()');   // judged by the CURRENT mode (a switch made since)
+  const NOW_MODE = copy('nowmode', 'noOutputSkippedNothing(skip)', "noOutputSkippedNothing({ ...skip, allApproved: state.mode === 'bypassPermissions' })");   // judged by the CURRENT mode (a switch made since)
   const NO_GUARD = copy('noguard', '  if (!turnOpenOn.has(old)) lateSkipOf.set(old, ', '  if (true) lateSkipOf.set(old, ');   // a process stopped mid-turn marked too
   const lateOf = (w) => w.all('notice', (r) => r.noticeKind === 'soft-deny-late').map((r) => r.text);
   const afterRestart = (w, re) => { const l = wlogOf(w), i = l.indexOf('] restart ('); return i >= 0 && re.test(l.slice(i)); };
@@ -1209,7 +1212,7 @@ console.log('— ⑦b B-518e: the AGY_ERROR line after the result (two pipes in 
 // Every control is a mutant built through anchored(): it fails by name when its line moves.
 console.log('— ⑦c B-bba6: the last stderr words, and the late error of a replaced process');
 {
-  const { ef, held, signin, skipped, cNoEnd, cNoWait, cNoBound, sw, st, quiet, cNoLate, cNoGuard, cNoQuiet, cr, cLate, df, cDf, tw, cTw, ls, cLs, lsSlow, cLsSlow, cOnce } = await bba6Lane;
+  const { ef, held, signin, skipped, cNoEnd, cNoWait, cNoBound, sw, st, quiet, cNoLate, cNoGuard, cNoQuiet, cr, crRule, cLate, df, cDf, tw, cTw, ls, cLs, lsSlow, cLsSlow, cOnce } = await bba6Lane;
   const before = (r) => r.notices.indexOf('agy-error') >= 0 && r.notices.indexOf('agy-error') < r.notices.indexOf('agent-exited');
   ok('⑦c the last stderr line with NO newline is said — the wrapper read the pipe\'s END while agy still ran (the exit held behind it): «Antigravity: quota exhausted, said last» before the exit\'s own notice, the turn ends error, the wrapper exits 1',
     gateOf(ef.endLogged) && !!ef.last && gateOf(before(ef)) && ef.end?.stopReason === 'error' && ef.exited?.code === 1, ef);
@@ -1221,8 +1224,8 @@ console.log('— ⑦c B-bba6: the last stderr words, and the late error of a rep
     gateOf(skipped.endLogged) && !!skipped.skipped && gateOf(/requires approval and was skipped/.test(skipped.skipped.text)) && skipped.cards === 0, skipped);
   ok('⑦c RED CONTROL (no flush at the pipe\'s end): the end read first (logged), the line is NEVER said — only the exit\'s notice', gateOf(cNoEnd.endLogged) && !cNoEnd.last && verdictOf(cNoEnd.notices.includes('agent-exited')), cNoEnd);
   ok('⑦c RED CONTROL (no wait for the pipe\'s end at the exit): with the pipe held, the last line is NEVER said', !cNoWait.last && verdictOf(cNoWait.notices.includes('agent-exited')), cNoWait);
-  ok('⑦c a CRASH mid-turn while a model switch waits for the turn\'s end: the turn ends error, the wrapper ends, and NO second agy is started on its way out (one spawn)', cr.end?.stopReason === 'error' && !!cr.exited && cr.spawned === 1, cr);
-  ok('⑦c RED CONTROL (no ending mark at the process\'s own exit — its one assignment removed): the switch waiting at the crash spawns a SECOND agy just before the exit', cLate.spawned === 2, cLate);
+  ok('⑦c a CRASH mid-turn while a model switch waits for the turn\'s end, or the restart of a rule allowed during the turn: the turn ends error, the wrapper ends, and NO second agy is started on its way out (one spawn)', [cr, crRule].every((r) => r.end?.stopReason === 'error' && !!r.exited && r.spawned === 1), { cr, crRule });
+  ok('⑦c RED CONTROL (no ending mark at the process\'s own exit — its one assignment removed): the rule\'s restart waiting at the crash spawns a SECOND agy just before the exit', cLate.spawned === 2, cLate);
   ok('⑦c a write to a process that CLOSED its stdin (EPIPE) is a journal line, never a crash — the wrapper lives on', gateOf(df.epipe) && !df.exited, df);
   ok('⑦c RED CONTROL (no stdin error listener): that write kills the wrapper', !!cDf.exited && !cDf.epipe, cDf);
   ok('⑦c a person\'s line typed INSIDE the exit wait starts no agy (one spawn) and comes back into the box — one `queue_dropped` by «exit» carrying its words (the notice says that it was kept, and stands in the box at the resume)',
@@ -1960,10 +1963,10 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
   const src = fs.readFileSync(WRAPPER, 'utf8');
   const mut = (n, from, to) => { const f = path.join(MUTBIN, `agy-wrapper-w1t-${n}.js`); fs.writeFileSync(f, anchored(src, from, to, `W1 table ${n}`)); return f; };
   const TODAY_SETTER = mut('setter', '  if ((CANCEL_RANK[p.cancelled] || 0) < CANCEL_RANK[why]) p.cancelled = why;\n', '  p.cancelled = why;\n');   // 12b05ce26: the last cause wins
-  const NO_GUARD = mut('noguard', '  if (activePrompt || !promptQueue.length || restarting || !child || !child.stdin?.writable || authFailed || shuttingDown) return;', '  if (activePrompt || !promptQueue.length || restarting || !child) return;');   // 12b05ce26: the drain runs on
+  const NO_GUARD = mut('noguard', '  if (activePrompt || restarting || !child || !child.stdin?.writable || authFailed || shuttingDown) return;', '  if (activePrompt || restarting || !child) return;');   // 12b05ce26: the drain runs on
   const NO_EMPTY = mut('noempty', '  if (dying.length) publishQueue();', '  void 0;');
   // W2 (r10177): today's put-back — a second Stop boxes the waiting line again (the mark the first set is not read)
-  const TODAY_PUTBACK = mut('putback', "      const putBack = [...(activePrompt && !activePrompt.dispatched && activePrompt.cancelled !== 'stop' && typeof activePrompt.text === 'string' && theirs(activePrompt) ? [activePrompt] : []), ...dropped.filter(theirs)];", "      const putBack = [...(activePrompt && !activePrompt.dispatched && typeof activePrompt.text === 'string' && theirs(activePrompt) ? [activePrompt] : []), ...dropped.filter(theirs)];");
+  const TODAY_PUTBACK = mut('putback', "      const putBack = [...(activePrompt && !activePrompt.dispatched && activePrompt.cancelled !== 'stop' && theirs(activePrompt) ? [activePrompt] : []), ...dropped.filter(theirs)];", "      const putBack = [...(activePrompt && !activePrompt.dispatched && theirs(activePrompt) ? [activePrompt] : []), ...dropped.filter(theirs)];");
   // W2 (r10177 should, each exit road PLACED): this wrapper's signal waits 6 s for agy before it ends itself — agy's own exit comes first
   // THE TRAIN FORM (r11718 U1 meets W2's roads): the real wrapper now ends ONLY AFTER ITS CLI — at its own signal it closes agy's input
   // and waits for agy's exit (a SIGTERM at its 500 ms bound, a SIGKILL at its last) — so agy's own exit comes first by the product
@@ -2363,7 +2366,7 @@ console.log('— ㉙ r11718 U2 (L1): once the wrapper ends, NOTHING is written t
   // THE TRAIN FORM (the idle-move chain on pick 3's tip): the drain's line holds TWO guards there — B-f3d9 W2's input check (r10177:
   // `!child.stdin?.writable`, the CLI's input closed by the wrapper's end) and this unit's own `shuttingDown`; either stops the drain,
   // so the RED copy takes both away (runPrompt's guard left, as before)
-  fs.writeFileSync(NODRAIN, editAnchor(fs.readFileSync(WRAPPER, 'utf8'), '  if (activePrompt || !promptQueue.length || restarting || !child || !child.stdin?.writable || authFailed || shuttingDown) return;', '  if (activePrompt || !promptQueue.length || restarting || !child || authFailed) return;', 'data/bin/agy-wrapper.js'));
+  fs.writeFileSync(NODRAIN, editAnchor(fs.readFileSync(WRAPPER, 'utf8'), '  if (activePrompt || restarting || !child || !child.stdin?.writable || authFailed || shuttingDown) return;', '  if (activePrompt || restarting || !child || authFailed) return;', 'data/bin/agy-wrapper.js'));
   const queuedAtEnd = async (wrapper) => {
     const mark = path.join(ROOT, `u2-drain-${path.basename(wrapper)}`);
     const w = startWrapper({ wrapper, env: { AGY_STUB_SLOW_MS: '1500', AGY_STUB_EXIT_DELAY_MS: '3000', AGY_WEBUI_END_KILL_MS: '6000', AGY_STUB_EOF_MARK: mark } });
@@ -2609,7 +2612,7 @@ console.log('— ㉜ B-f3d9 W4 (lane bl-accounts, 主开发 r14068 / r14074): th
   const P0q = '00000001-0000-4000-8000-000000000001', S1q = '00000002-0000-4000-8000-000000000002', S2q = '00000003-0000-4000-8000-000000000003';
   const srcQ = fs.readFileSync(WRAPPER, 'utf8');
   const qmut = (name, anchor, to) => { const f = path.join(MUTBIN, `agy-wrapper-f3d9-w4-${name}.js`); fs.writeFileSync(f, anchored(srcQ, anchor, to, `B-f3d9 W4 ${name}`)); return f; };
-  const NO_WAITS = qmut('nowaits', 'fresh: true, waitsFor: wait });', 'fresh: true });');   // the release: the queue record carries no facts
+  const NO_WAITS = qmut('nowaits', 'fresh: true, waitsFor: wait, ', 'fresh: true, ');   // the release: the queue record carries no facts
   const NO_RESAY = qmut('noresay', "  sayWaitIfChanged();   // B-f3d9 W4: a sub's end, or a look that ran out — the wait's facts moved\n", '');   // never said again at a sub's end
   const waitRun = async (name, wrapper) => {
     const home = path.join(ROOT, name), dir = path.join(home, '.gemini', 'antigravity-cli', 'brain', P0q, '.system_generated', 'subagents');

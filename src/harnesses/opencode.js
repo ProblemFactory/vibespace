@@ -39,7 +39,7 @@ const harness = acpHarness({
 });
 
 // it has no mode of its own that asks before each act, so it names none (`strictestPermission`)
-harness.spawn = { permissionOrder: harness.caps.modeOrder };
+harness.spawn = { permissionOrder: harness.caps.modeOrder, ownModes: true };
 
 Object.assign(harness.store, {
   // The background service is OPT-IN and lives behind a built-in plugin

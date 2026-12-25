@@ -2,6 +2,7 @@
 // THE PERMISSION MODE GOES BY A ROAD THAT KNOWS WHETHER IT ARRIVED (row B-54e3's follow, 主开发 r15374): section ⑨ of test-press-road, word for word
 // (lane bl-jobs 2026-12-23: the two in one suite read 8969 ms ALONE and quiet, near the quick tier's ten seconds). The scenes drive
 // src/server/press-road.js with the real parts of scripts/lib/bridge-world.mjs; the page's half is its own pick, badge and handler.
+// Beside messages that wait: test-press-mode-behind, test-press-mode-late.
 //   · the last press wins; not delivered ⇒ the badge back, said, no restart offered; two picks under bypass, the last of them lost
 //   · on a Codex and an ACP conversation it is the person's pick once its line went and the wrapper's record names it, each press by its own note, never
 //     one that was lost; the page hears each confirmation, so a later loss turns its badge back to the mode that runs (主开发 r15727, r15748)
@@ -101,10 +102,12 @@ console.log('— ⑨ the permission mode —');
   ok(unread.badge === 'plan' && unread.toasts === '' && unread.left === 'plan', 'RED (the refusal is not read, as in the release): the badge goes on showing a mode that nobody set, in silence', unread);
   ok(unnamed.badge === 'build' && unnamed.toasts === '' && unnamed.others === '' && /RESTART\?/.test(offers.toasts), 'RED (the note does not keep the window): said to nobody; RED (any refusal of bypass): a restart is offered', { unnamed, offers });
   OPS.provide(null);
-  const page = async (src) => { const seen = [], v = handler(src, (x) => seen.push(x));
-    v._statusBar = { _permModePrev: 'default', _pressBy: 'w1', revertPermMode: () => seen.push('back') }; v._modeArgsSay = () => ''; await v._onPermissionModeAck({ ok: false, undelivered: true, mode: 'bypassPermissions', by: 'w1', error: 'x' }); return seen.join(' | '); };
+  const page = async (src, more = {}) => { const seen = [], v = handler(src, (x) => seen.push(x));
+    v._statusBar = { _permModePrev: 'default', _pressBy: 'w1', revertPermMode: () => seen.push('back') }; v._modeArgsSay = () => ''; await v._onPermissionModeAck({ ok: false, undelivered: true, mode: 'bypassPermissions', by: 'w1', error: 'x', ...more }); return seen.join(' | '); };
   const p = await page(VIEW), rp = await page(anchored(VIEW, "    if (undelivered) { showToast(", "    if (false) { showToast(", 'read as a refusal'));
   ok(p === 'back | ' + REAL.PR.MODE_UNDELIVERED && /RESTART\?/.test(rp), 'the page: its badge goes back and it says so; RED (read as a refusal): it offers to restart the conversation in bypass', { p, rp });
+  const card = { over: 'card' }, pc = await page(VIEW, card), rpc = await page(anchored(VIEW, "over === 'card' ? t(", 'false ? t(', 'as any loss'), card);
+  ok(pc === 'back | ' + REAL.PR.MODE_OVER && rpc === p, '…and one that a switch accepted on a card came after: it says that; RED (as any loss): the person is asked to pick again what was just left', { pc, rpc });
 }
 giveConsoleBack();
 report();

@@ -73,6 +73,7 @@ export const ALLOW = [
 // exemption would hide a new branch).
 export const EXEMPT = [
   { family: 'harness', file: 'src/backend-caps.js', table: /^const BACKEND_CAPS\s*=/m, reason: 'THE caps registry — one declared row per built-in harness (a contributed one arrives through register())' },
+  { family: 'harness', file: 'src/waits-as-typed.js', table: /^const WAITS\s*=/m, reason: 'B-b79a: how a mode reaches the program behind each chat wrapper whose messages wait — one declared row a wrapper, which takes its own by name; no line of the rule asks which it is' },
   { family: 'harness', file: 'src/harness-settings.js', table: /^const HARNESS_SETTINGS\s*=/m, reason: 'the declared per-harness settings tables (design-harness-settings §2) — the descriptor joins its own by identity' },
   { family: 'harness', file: 'src/harness-settings-words.js', table: /^const HARNESS_SETTINGS_WORDS\s*=/m, reason: 'B-82b8: the WORDS of those tables (a person\'s — the device bundle never loads them), keyed by the same ids' },
   { family: 'harness', file: 'src/lib/agent-meta.js', table: /^export const BACKEND_META\s*=/m, reason: 'the client META registry — the descriptor rows mirrored key for key (test-harness-contract deep-compares)' },

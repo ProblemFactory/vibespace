@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+// A MODE PICKED BESIDE MESSAGES THAT WAIT FOR A BRIDGE (row B-b79a): each message runs in what was picked before it. A mode known to be narrower goes in front of what waits, any other behind it, whatever the bridge does:
+// one that is dead, one that is slow to say its first word, one that is healed, once and twice. The scenes drive src/server/press-road.js and src/server/input-road.js with the real parts of scripts/lib/bridge-world.mjs.
+// A later act, no bridge at all, a pick that was written and never read: test-press-mode-late. RED CONTROLS: copies of the product with ONE edit. PURE of processes.
+import './scratch.mjs';
+import { checker } from './lib/check.mjs';
+import { sleep, until, realTimeout, giveConsoleBack, setNextBridge, bridge, reads, PRESS, ROAD, SS, REAL, copyOf, inTurn, opens } from './lib/bridge-world.mjs';
+
+const { ok, report } = checker();
+const mode = (v, m, K = REAL) => K.PR.pressMode(v.s, v.id, K.adapter, m);
+
+// picked behind a message a dead bridge still holds
+const behind = async (K, from, to) => { const v = inTurn(K, { mode: from }); v.deaf(); opens(v); v.type('go on'); mode(v, to, K); await until(() => v.prog.lines.length > 1, 1500); v.done(); return v.lines(); };
+const less = await behind(REAL, 'bypassPermissions', 'plan'), more = await behind(REAL, 'default', 'acceptEdits'), rl = await behind(copyOf('behind-the-lines', { [PRESS]: [["what: mode, first, each: true, id,", "what: mode, each: true, id,"]] }), 'bypassPermissions', 'plan');
+ok(less === 'set_permission_mode plan,user' && more === 'user,set_permission_mode acceptEdits', 'picked behind a typed line a dead bridge holds: a mode known to be narrower goes in front of it at the connect, any other behind it', { less, more });
+ok(rl === 'user,set_permission_mode plan', 'RED (a narrower one behind it too): the line runs in the wider mode', rl);
+// …and a message typed between two picks was typed under the first of them
+const amid = async (K) => { const v = inTurn(K, { mode: 'bypassPermissions' }); v.deaf(); opens(v); mode(v, 'plan', K); v.type('go on'); mode(v, 'default', K); await until(() => v.prog.lines.length > 2, 1500); v.done(); return v.lines(); };
+const am = await amid(REAL), ra = await amid(copyOf('one-a-slot', { [ROAD]: [['if (!kept.includes(o)) end(', 'if (true) end(']] }));
+ok(am === 'set_permission_mode plan,user,set_permission_mode default' && ra === 'user,set_permission_mode default', 'one typed between two picks runs in the first of them; RED (the second takes its place): it runs in the mode that stood before both, a wider one', { am, ra });
+// …and one behind the second pick was typed under that
+const four = async (K) => { const v = inTurn(K, { mode: 'default' }); v.deaf(); opens(v); mode(v, 'bypassPermissions', K); v.type('one'); mode(v, 'acceptEdits', K); v.type('two'); await until(() => v.prog.lines.length > 3 || (v.s._bridgeHeldInputs?.flush && v.prog.lines.length > 0), 1500); v.done(); return v.lines(); };
+const fo = await four(REAL), rf = await four(copyOf('behind-them-all', { [SS]: [['      inputRoad.between(session, pty, i);\n', '']] })), rs = await four(copyOf('nobody-lets-them-go', { [SS]: [['held.flush = go; inputRoad.release(session);', 'if (inputRoad.pending(session)) held.flush = go; else go();']] }));
+ok(fo === 'set_permission_mode bypassPermissions,user,set_permission_mode acceptEdits,user' && rf === 'set_permission_mode bypassPermissions,user,user,set_permission_mode acceptEdits', 'a message behind each of two picks: each runs in the one that was picked before it; RED (the second pick behind them all): the second message runs in the first one, a wider mode than it was typed in', { fo, rf });
+ok(rs === 'set_permission_mode bypassPermissions', 'RED (held at the half second for any pick, on a bridge that has spoken already): both messages wait for a word that was said before, until the pick\'s own look some five seconds on', rs);
+// …the same where nothing is noted at the press (Codex, and every wrapper that names no line): a mode that waits is asked for its name where it waits
+const over = async (K, from, ...acts) => { const v = inTurn(K, { mode: from, backend: 'codex', acks: 'plain' }), A = K.adapterRegistry.get('codex'), got = []; reads(v, (f) => got.push(f.type === 'set-permission-mode' ? f.mode : 'said')); v.deaf(); opens(v); for (const a of acts) { if (a === 'said') v.type('go on'); else K.PR.pressMode(v.s, v.id, A, a); } await until(() => got.length >= acts.length, 1500); v.done(); return got.join(); };
+const cx = await over(REAL, 'yolo', 'read-only', 'said', 'default'), rx = await over(copyOf('the-noted-alone', { [PRESS]: [[", ...onItsWay(session, 'mode'), ...more]", ', ...more]']] }), 'yolo', 'read-only', 'said', 'default');
+ok(cx === 'read-only,said,default' && rx === 'default,said', 'Codex: a second pick, narrower than what stands and wider than the one that waits, takes no place in front of the message; RED (only what is noted is asked): the message runs in the wider of the two', { cx, rx });
+// …and over a bridge that lives and is slow to say its first word: what is typed behind a pick that waits for that word is held behind it; so are the lines a heal writes again
+const late = async (K) => { const v = inTurn(K, { mode: 'bypassPermissions' }), b = v.on(bridge({ prog: v.prog, slow: true })); mode(v, 'plan', K); v.type('go on'); b.connect(); await until(() => v.prog.lines.length > 1, 1500); v.done(); return v.lines(); };
+const healedLate = async (K) => { const v = inTurn(K, { mode: 'bypassPermissions' }); v.deaf(); setNextBridge(() => { const b = bridge({ prog: v.prog, slow: true }); realTimeout(() => b.connect(), 60); return b; }); v.type('go on'); mode(v, 'plan', K); await until(() => v.prog.lines.length > 1, 1500); v.done(); return v.lines(); };
+const la = await late(REAL), rla = await late(copyOf('straight-into-it', { [SS]: [['  if (inputRoad.pending(session)) {', '  if (false) {']] })), hl = await healedLate(REAL), rhl = await healedLate(copyOf('at-the-half-second', { [SS]: [['held.flush = go; inputRoad.release(session);', 'go();']] }));
+ok(la === 'set_permission_mode plan,user' && rla === 'user,set_permission_mode plan', 'a bridge that is slow to connect, a narrower mode and a message: the message is held for the mode; RED (written into it at once): the message is read first and runs in the wider mode', { la, rla });
+ok(hl === 'set_permission_mode plan,user' && rhl === 'user,set_permission_mode plan', '…and a healed one that says nothing in its first half second: the lines wait for its first word too, behind the narrower mode; RED (written at the half second): the message runs in the wider mode', { hl, rhl });
+// …and one whose first words are not an attach's own: the picks go half a second behind them, and what is typed in between goes behind the picks
+const amidWords = async (K) => { const v = inTurn(K, { mode: 'bypassPermissions' }), b = v.deaf(); mode(v, 'plan', K); b.connect('a link that speaks\n'); v.type('go on'); await until(() => v.prog.lines.length > 1, 1500); v.done(); return v.lines(); };
+const aw = await amidWords(REAL), raw = await amidWords(copyOf('it-spoke', { [SS]: [['  if (inputRoad.pending(session)) {', '  if (inputRoad.pending(session) && ptyQuietSince(session, session._ptyOpenedAt)) {']] }));
+ok(aw === 'set_permission_mode plan,user' && raw === 'user,set_permission_mode plan', 'typed in the half second behind such words: behind the narrower mode too; RED (it spoke, so it is written): the message runs in the wider mode', { aw, raw });
+// …and one that was typed before the pick changes nothing for the one behind it, on a bridge that has not spoken: neither as they wait, nor where that bridge is healed twice before one speaks
+const amidst = async (K, heals) => { const v = inTurn(K, { mode: 'default' }), slow = () => bridge({ prog: v.prog, slow: true }); setNextBridge(slow); v.on(slow()); v.type('one'); mode(v, 'acceptEdits', K); v.type('two'); for (let i = 0; i < heals; i++) { v.E.reattachLocalPty(v.id, v.s, 'a test'); await sleep(15); } v.s.pty.connect(); await until(() => v.prog.lines.length > 2, 1500); v.done(); return v.lines(); };
+const as = await amidst(REAL, 0), ras = await amidst(copyOf('the-first-alone', { [SS]: [['  if (inputRoad.pending(session)) {', '  if (inputRoad.pending(session, true)) {']] }), 0), ah = await amidst(REAL, 2), rah = await amidst(copyOf('into-the-silent-one', { [ROAD]: [['!pending(session, !held.quiet())', '!pending(session, true)']] }), 2);
+ok(as === 'user,set_permission_mode acceptEdits,user' && ras === 'user,user,set_permission_mode acceptEdits', 'a message, a pick, a message on a bridge that is slow to connect: in that order; RED (held for a pick in front of them all alone): the second message runs in what stood before the pick', { as, ras });
+ok(ah === as && rah === 'set_permission_mode acceptEdits,user,user', '…also where two bridges say nothing before one does; RED (the pick written into the silent one): it has lost its place, and the first message runs in the wider mode picked behind it', { ah, rah });
+// …nor where that bridge says its first words, no preamble, and is replaced in the moment before the presses go
+const amidOpen = async (K) => { const v = inTurn(K, { mode: 'default' }), slow = () => bridge({ prog: v.prog, slow: true }); setNextBridge(slow); v.on(slow()); v.type('one'); mode(v, 'acceptEdits', K); v.s.pty.connect('a link that speaks\n'); v.E.reattachLocalPty(v.id, v.s, 'a test'); v.type('two'); v.s.pty.connect(); await until(() => v.prog.lines.length > 2, 1500); v.done(); return v.lines(); };
+const ao = await amidOpen(REAL), rao = await amidOpen(copyOf('counted-still', { [SS]: [['if (quiet) return held.lines; inputRoad.forwarded(session); return [];', 'return quiet ? held.lines : [];']] }));
+ok(ao === as && rao === 'user,user,set_permission_mode acceptEdits', '…nor where the bridge that has taken the first one is replaced before the pick went; RED (the first one still counted before it): the second message goes before the pick', { ao, rao });
+giveConsoleBack();
+report();

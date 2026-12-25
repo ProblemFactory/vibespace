@@ -442,6 +442,17 @@ impossible rather than a review promise.
   user bubble wears a `Queued` chip (there is no separate system card any more;
   the card survives only as the fallback for a queued entry with no bubble, e.g.
   an agent-to-agent message).
+- **Runs as sent (OpenCode)** — the same law over the Agent Client Protocol: a
+  queued message runs in the mode, model and effort it was sent in. A narrower
+  mode goes to the agent at once, any other from the next message on; the mode's
+  menu says so. A message whose mode the agent will not go back to is not sent:
+  its words come back into the input box, and a line says which mode it was
+  (⇒ kb-bugfix-invariants «OVER THE AGENT CLIENT PROTOCOL»).
+- **Runs as sent (Antigravity)** — the same law where a mode, a model and an
+  effort are taken only as the program starts: it is restarted between two turns
+  for the message that comes next. A narrower mode holds from the next turn on,
+  also for what already waits; the turn that runs keeps its own, and the mode's
+  menu says why (⇒ kb-bugfix-invariants «AN ANTIGRAVITY MESSAGE THAT WAITS»).
 - **Runs as sent (codex)** — a queued message runs under the permission mode,
   model, effort and style that stood when it was sent, whatever is picked behind
   it; never in a wider mode. (One that waits in Codex's own queue runs in a

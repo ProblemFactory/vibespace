@@ -77,7 +77,10 @@ const queueRowSteerable = (row) => !!row && row.steerable !== false && !(typeof 
  *  waits for a start of its own. The wrapper begins it by itself, behind the program's rows; it is taken out and its words are changed as any row's are, but it is not moved, not started by hand
  *  and not steered (`steerable: false`), and nothing is moved behind it. It is in no queue of the program's: it ends with its wrapper, which gives the words back. */
 const queueRowOwn = (row) => !!row && typeof row.held === 'string' && row.held !== '';
+/** …AND ONE OF A PROGRAM THAT KEEPS NO QUEUE (OpenCode, Antigravity: `waits`, src/waits-as-typed.js `listed`): every row there waits with the wrapper, and every door of the strip stays, for each carries what it was sent
+ *  under (`asSent`, `mode`: it runs under another thing than stands now; `narrowed`: with its own model and effort, in a narrower mode picked since) */
+const waitsWithWrapper = (row) => queueRowOwn(row) || (!!row && typeof row.waits === 'boolean');
 /** the rows the program itself holds: they outlive the wrapper, and a resume begins them */
-const programRowsOf = (queue) => (Array.isArray(queue) ? queue : []).filter((r) => !queueRowOwn(r));
+const programRowsOf = (queue) => (Array.isArray(queue) ? queue : []).filter((r) => !waitsWithWrapper(r));
 
-module.exports = { QUEUE_CHIPS, QUEUE_STATES, IN_TURN_STATES, placeOf, moveVerdict, movedIndex, queueRowSteerable, queueRowOwn, programRowsOf };
+module.exports = { QUEUE_CHIPS, QUEUE_STATES, IN_TURN_STATES, placeOf, moveVerdict, movedIndex, queueRowSteerable, queueRowOwn, waitsWithWrapper, programRowsOf };

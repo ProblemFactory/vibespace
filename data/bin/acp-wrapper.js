@@ -12,6 +12,7 @@
 //   env:  ACP_WEBUI_CWD          working directory for session/new|load
 //         ACP_WEBUI_MODEL        initial model (set_config_option 'model' category when offered)
 //         ACP_WEBUI_MODE         initial agent mode (config 'mode' category → session/set_mode fallback)
+//         ACP_WEBUI_MODE_ORDER   the order of its modes, «a < b = c < d», from the least leave to the most (the harness's capability row, `modeOrder`)
 //         ACP_WEBUI_RESUME_ID    ACP session id to load (session/load when the agent adverts loadSession,
 //                                session/resume when it adverts sessionCapabilities.resume, else LOUD notice + new)
 //         ACP_WEBUI_SESSION_NAME VibeSpace session name (recorded only — ACP has no session naming)
@@ -36,6 +37,8 @@
 //   queued_input        {msg_id, turn_id}                                        — a send landed in the queue
 //   queue_changed       {items:[{id,msgId,preview,ts,kind,from}], turn_id}       — the WHOLE queue, on every change
 //   queue_op_result     {op, id, ok, reason, detail, msg_id}                     — queue-op honesty
+//   queue_dropped       {dropId, by:'stop'|'mode'|'exit', items, omitted}        — the person's words that did not run: a Stop's, one whose mode
+//                        the agent did not take, what waited as the agent ended (src/queue-putback.js); the sidecar's `left` says the last at any moment
 //   plus the bare {type:'_stdin_ack', timestamp} line per stdin line (server broken-pty detector).
 //
 // STDIN VERBS: chat-input → session/prompt (queued while a prompt runs — ACP has
@@ -52,7 +55,9 @@
 // matches approved/alwaysAllow — a Deny with no reject-kind option FAILS CLOSED
 // to {outcome:'cancelled'}, never an allow option); set-model/set-effort → set_config_option on the
 // 'model'/'thought_level' category; set-mode/set-permission-mode → 'mode'
-// category, else session/set_mode; peer-message → a prompt prefixed
+// category, else session/set_mode — a pick holds from the next message on (WHAT A
+// MESSAGE RUNS UNDER below: a prompt that waits runs under what it was typed
+// under; only a narrower mode is told at once); peer-message → a prompt prefixed
 // 'Message from <name>:'; _frame_file; _stdin_ack per line.
 //
 // Program-use billing law: the agent runs its OWN interactive channel (its
@@ -64,6 +69,10 @@ const path = require('path');
 // B-bcb8 unit B: src/fd-close.js (renameSynced — a record synced before its name), required at the start as the other wrappers do;
 // a tree without it: the SAME words inline (test-fd-close-census ⑥ pins the two spellings equal)
 let FC = null; try { FC = require(path.join(__dirname, '..', '..', 'src', 'fd-close.js')); } catch { FC = null; }
+// WHAT WAITS RUNS AS IT WAS TYPED: the rule and this program's row, one for every wrapper whose messages wait (row B-b79a). The modes are the agent's own names, with no order in the protocol: a name without a
+// place in ACP_WEBUI_MODE_ORDER counts as WIDER, and nothing is known of it by the two ends either (a person's own config may make one that does more than the last, or less than the first)
+const WT = require(path.join(__dirname, '..', '..', 'src', 'waits-as-typed.js'));
+const WAITS = WT.ruleOf(WT.WAITS.acp, WT.byName(process.env.ACP_WEBUI_MODE_ORDER || ''));
 // ITS OWN BIRTH AND ITS CHILD'S, beside each pid (row B-b2d3's births follow, lane nl-starts, 主开发 r5032 / r5367 — chat-wrapper's form,
 // B-03af / B-5ee1): proc-identity's startToken (the kernel's start ticks) + the boot id, in the write that already carries the pid — no new
 // write. Taken only where /proc exists (no program is started for it); a failed require or read leaves the birth-less record, which the hub
@@ -173,7 +182,8 @@ const meta = {
   // (`unknown-verb` below), so the server must not ask one.
   // peerAsk (主开发 r10175 (4)): this wrapper makes the PEER ASK (B-ea39 — a turn it did not get typed asks the hub for what waits:
   // fetchContextPrefix('peer')), so its conversation's notices ride the next turn of any origin; an older wrapper (no word) — typed turns only
-  caps: { frameFile: true, peerMessage: false, inputQueue: true, queueVerbs: ACP_QUEUE_VERBS, permissionRules: true, queueResync: true, receipts: true, peerAsk: true },
+  // modeFrom (row B-b79a): from when on a mode picked holds, by the process that keeps it
+  caps: { frameFile: true, peerMessage: false, inputQueue: true, queueVerbs: ACP_QUEUE_VERBS, permissionRules: true, queueResync: true, receipts: true, peerAsk: true, modeFrom: WAITS.modeFrom },
   queue: [],
 };
 { const b = birthOf(process.pid); if (b) { meta.pidStart = b.start; meta.pidBoot = b.boot; if (b.unread) meta.pidBirth = 'unread'; } }   // its own birth, in its first record
@@ -237,6 +247,8 @@ function writeReceipt(rec) {
 }
 process.on('exit', () => { if (receiptLines.length) { try { fs.unlinkSync(receiptsFile); } catch {} } });
 function scheduleMeta() { if (!metaTimer) metaTimer = setTimeout(persistMeta, 200); }
+/** B-b79a: who waits is in the file the moment it changes (`left`, below): this process may be ended from outside the next */
+function writeMetaNow() { if (metaTimer) clearTimeout(metaTimer); persistMeta(); }
 
 function writeRecord(rec) {
   const line = JSON.stringify(rec);
@@ -270,14 +282,15 @@ function send(payload) {
   child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...payload }) + '\n', (err) => { if (err) log(`child input: ${(err && (err.code || err.message)) || err} — left to the agent's exit`); });
   return true;
 }
-function request(method, params, timeoutMs = 30000) {
+/** `at` is given the answer AT ITS PLACE among the agent's lines: what the agent says behind it, in the same piece of output, is newer (B-b79a) */
+function request(method, params, timeoutMs = 30000, at = null) {
   const id = nextId++;
   return new Promise((resolve, reject) => {
     if (!send({ id, method, params })) { reject(new Error(`${method}: agent stdin closed`)); return; }
     const timer = timeoutMs > 0 ? setTimeout(() => { pendingRequests.delete(id); reject(new Error(`${method} timed out after ${timeoutMs}ms`)); }, timeoutMs) : null;
     pendingRequests.set(id, {
       method,
-      resolve: (v) => { if (timer) clearTimeout(timer); resolve(v); },
+      resolve: (v) => { if (timer) clearTimeout(timer); try { if (at) at(v); } catch (e) { reject(e); return; } resolve(v); },
       reject: (e) => { if (timer) clearTimeout(timer); reject(e); },
     });
   });
@@ -310,57 +323,162 @@ function modeValues() {
 }
 function currentModelValue() { const o = findOption('model', 'model'); return o ? String(o.currentValue ?? '') : ''; }
 function currentModeValue() { const o = findOption('mode', 'mode'); return o ? String(o.currentValue ?? '') : (meta.modes?.currentModeId || ''); }
-function configSnapshot() {
-  return { configOptions: meta.configOptions, modes: meta.modes, models: modelsOffered(), modeValues: modeValues(), model: meta.model, mode: meta.agentMode };
+const effortOption = () => findOption('thought_level', 'effort') || findOption('thought_level', 'reasoning') || findOption('thought_level', 'thinking');
+function currentEffortValue() { const o = effortOption(); return o ? String(o.currentValue ?? '') : ''; }
+
+// ── WHAT A MESSAGE RUNS UNDER (row B-b79a) ──
+// A mode, a model and an effort are the SESSION's in this protocol: `session/prompt` names none of them. A message that waits here (ACP has no
+// queue: promptQueue) runs later than it was typed, so what it was typed under is told to the agent right before it begins (`standAs`), and:
+//   · `stands` = what the next message comes in under: the person's pick, else what the agent says. Every prompt takes a copy as it is read
+//     (`opts.as`); the window's chip shows it (each `config` record's `model` / `mode`; its `configOptions` are the agent's own words);
+//   · a pick made while something runs or waits is told as the first message typed behind it begins, or as soon as nothing runs and nothing waits
+//     (`settle`). ONLY A NARROWER MODE IS TOLD AT ONCE (which one that is: `WAITS.noWider`);
+//   · a message never runs where the agent may do more than in the mode it was typed under: a mode the agent refuses, or does not answer, is
+//     judged by every mode it may be in now, and the message goes back to its person (`notRun`). A refused model or effort is said, and the
+//     message runs on what is there;
+//   · a refused mode stands no more: the last one that stood and was had does again (`took`). Where that is the very one it refuses now, asked to go back
+//     to it behind a message of a wider mode, it goes on standing: the next message is judged by it, and none runs in the wider one unasked;
+//   · what the agent moves by itself is followed: by `stands` where it had just that, and by the rows that wait for a model or an effort (it had to
+//     leave one), never for a mode.
+const KEYS = ['model', 'effort', 'mode'];
+const has = { model: '', effort: '', mode: '' };      // what the agent says it has
+const stands = { model: '', effort: '', mode: '' };   // `effort: null` = the one the agent gives with that model, not known before it is told
+const unanswered = new Set();                         // modes that were asked for and never answered: the agent may be in any of them
+let took = '', noMore = '';                           // the last mode that stood and was had · the one the agent did not go back to: asked again as the next message begins, not by itself
+const unsure = new Set();                             // a model or an effort that was asked for and never answered: it may have that one, or the one it said last
+const noMoreThan = (mode) => [has.mode, ...unanswered].every((m) => WAITS.noWider(m, mode));
+let out = null;                                       // what is asked of the agent right now: 'model' | 'effort' | 'mode'
+const waitingAs = () => [...(activePrompt && !activePrompt.dispatched ? [activePrompt] : []), ...promptQueue].map((q) => q.opts?.as).filter(Boolean);
+/** the agent said what it has: the answer to what was asked, or a move of its own */
+function agentHas(said) {
+  const rows = waitingAs();
+  for (const k of KEYS) {
+    const v = said[k], was = has[k];
+    if (v === undefined || v === was || (!v && k !== 'effort')) continue;
+    has[k] = v;
+    if (out === k || (out === 'model' && k === 'effort') || (k === 'mode' && unanswered.has(v))) continue;   // what was asked for, late or not: no move of its own
+    if (stands[k] === was) stands[k] = v;
+    if (k !== 'mode') for (const as of rows) if (as[k] === was && (k === 'model' || as.model === has.model)) as[k] = v;
+  }
+  for (const as of [stands, ...rows]) if (as.effort === null && as.model === has.model) as.effort = has.effort;
 }
-function applyConfigOptions(list, source) {
-  if (Array.isArray(list)) meta.configOptions = list;
-  meta.model = currentModelValue() || meta.model || '';
-  meta.agentMode = currentModeValue() || meta.agentMode || '';
+/** `modeRuns`: the mode the agent is still in, where another one stands: the turn that runs goes on in it, and the hub's own tools go no further for that turn (src/mode-reach.js) */
+function configSnapshot() {
+  return { modeRuns: has.mode === stands.mode ? '' : has.mode, configOptions: meta.configOptions, modes: meta.modes, models: modelsOffered(), modeValues: modeValues(), model: meta.model, mode: meta.agentMode };
+}
+function sayStands(source) {
+  if (stands.mode === has.mode) { took = has.mode; noMore = ''; }
+  meta.model = stands.model; meta.agentMode = stands.mode;
   record('config', { ...configSnapshot(), source });
   scheduleMeta();
+  if (promptQueue.length && listedAsSent !== asSentIds()) publishQueue();
 }
-async function setConfigOption(configId, value) {
-  const r = await request('session/set_config_option', { sessionId: meta.sessionId, configId, value }, 30000);
-  applyConfigOptions(r?.configOptions, `set:${configId}`);
-  return r;
+const agentConfig = () => ({ model: currentModelValue(), effort: currentEffortValue(), mode: currentModeValue() });
+function applyConfigOptions(list, source, asked = null) {
+  if (Array.isArray(list)) { meta.configOptions = list; unsure.clear(); }
+  agentHas(agentConfig());
+  if (asked) taken(asked.k, asked.v);
+  sayStands(source);
 }
-async function applyModel(model, { loud = true } = {}) {
-  const m = String(model || '');
-  if (!m) return false;
-  const opt = findOption('model', 'model');
-  if (!opt) { if (loud) notice('error', `This agent offers no model selector — model "${m}" was not applied (the agent keeps its own default).`, 'unsupported'); return false; }
-  try { await setConfigOption(opt.id, m); notice('info', `Model → ${meta.model || m}`, 'command_applied'); return true; }
-  catch (e) { notice('error', `Model "${m}" was rejected by the agent: ${e.message}${modelsOffered().length ? ` (offered: ${modelsOffered().map((x) => x.id).slice(0, 12).join(', ')})` : ''}`, 'rejected'); return false; }
+/** …and it may name what it took in words of its own: those stand from then on */
+function taken(k, v) { if (has[k] && has[k] !== v) for (const as of standFor(k)) if (as[k] === v) as[k] = has[k]; }
+/** …which it may for a mode that is none of its own names (a conversation begins in one of ours). Where it has that name and answers with another, or with one that is known to do more, it is another mode */
+const itsWordFor = (v, got) => got === v || (!offered('mode').includes(v) && !WAITS.narrower(v, got));
+/** who stands for the same: what stands, and for a model or an effort the messages that wait as well (a mode is each message's own) */
+const standFor = (k) => (k === 'mode' ? [stands] : [stands, ...waitingAs()].filter((as) => k === 'model' || (!unsure.has('model') && as.model === has.model)));   // (an effort is of its model: a message for another one keeps its own)
+function agentModeIs(mode) {   // …by the road that names a mode alone
+  meta.modes = { ...(meta.modes || {}), currentModeId: mode };
+  const opt = findOption('mode', 'mode'); if (opt) opt.currentValue = mode;
+  agentHas({ mode });
 }
+const atOnce = {};                                    // the last pick of each that does not wait (`pick`)
+const LABELS = { model: 'Model', effort: 'Effort', mode: 'Mode' };
+const optionOf = (k) => (k === 'effort' ? effortOption() : findOption(k, k));
+const offered = (k) => (k === 'mode' ? modeValues() : flattenSelect(optionOf(k)).map((o) => String(o.value)));
+const offeredWords = (k) => (k !== 'effort' && offered(k).length ? ` (${k === 'mode' ? 'available' : 'offered'}: ${offered(k).slice(0, 12).join(', ')})` : '');
+/** what was asked for is not to be had: said, and nothing goes on standing for it but a mode the agent had before (`took`). `modeRefused`: the hub tells the window that pressed (src/server/stdout/acp-events.js) */
+function refusedPick(k, v, text, noticeKind) {
+  for (const as of standFor(k)) if (as[k] === v) as[k] = (k === 'mode' && took) || has[k];
+  if (k === 'mode' && stands.mode === v) noMore = v;
+  if (atOnce[k] === v) delete atOnce[k];   // (the same one pressed twice is asked once)
+  notice('error', text, noticeKind, k === 'mode' ? { modeRefused: v } : null);
+  if (meta.model !== stands.model || meta.agentMode !== stands.mode) sayStands('refused');
+}
+/** why it cannot even be asked for, or '' */
+function notOffered(k, v) {
+  if (optionOf(k) || (k === 'mode' && modeValues().includes(v))) return '';
+  if (k === 'model') return `This agent offers no model selector — model "${v}" was not applied (the agent keeps its own default).`;
+  if (k === 'effort') return `This agent offers no reasoning-effort option — effort "${v}" was not applied.`;
+  return `This agent offers no mode "${v}"${offeredWords(k) || ' (no modes advertised)'} — mode was not applied.`;
+}
+/** ask the agent for one of the three; only ever in the line below. → what it took, in its own words, or false */
+async function tell(k, v) {
+  const opt = optionOf(k), no = notOffered(k, v);
+  if (no) { refusedPick(k, v, no, 'unsupported'); return false; }
+  if (k === 'mode') unanswered.add(v);
+  out = k;
+  let got = '';
+  const had = (r) => {
+    if (k === 'mode') unanswered.clear(); else unsure.delete(k);
+    if (opt) {
+      if (!Array.isArray(r?.configOptions)) { const o = optionOf(k); if (o) o.currentValue = v; }
+      applyConfigOptions(r?.configOptions, `set:${opt.id}`, { k, v });
+    } else { agentModeIs(v); sayStands('set_mode'); }
+    got = has[k] || v;
+    notice('info', `${LABELS[k]} → ${got}`, 'command_applied');
+    out = null;
+  };
+  try {
+    if (opt) await request('session/set_config_option', { sessionId: meta.sessionId, configId: opt.id, value: v }, SET_ANSWER_MS, had);
+    else await request('session/set_mode', { sessionId: meta.sessionId, modeId: v }, SET_ANSWER_MS, had);
+    return got || v;
+  } catch (e) {
+    const words = `${LABELS[k]} "${v}" ${e.answered ? 'was rejected' : 'was not answered for'} by the agent: ${e.message}${k === 'model' ? offeredWords(k) : ''}`;
+    if (e.answered) (k === 'mode' ? unanswered.delete(v) : unsure.delete(k));
+    if (e.answered || k === 'mode') refusedPick(k, v, words, 'rejected');
+    else if (!unsure.has(k) || v !== has[k]) { refusedPick(k, v, words, 'rejected'); unsure.add(k); }   // it may have it: what stands is told again before the next message
+    else { notice('error', words, 'rejected'); unsure.delete(k); }   // …once: an agent that answers neither is not asked for ever
+    return false;
+  } finally { out = null; }
+}
+const SET_ANSWER_MS = Number(process.env.ACP_WEBUI_SET_ANSWER_MS) || 30000;   // (a suite's shorter bound)
+/** ONE LINE for all that is asked: two asks never cross, and a message is told apart from the one before it */
+let asks = Promise.resolve();
+function inLine(fn) { const p = asks.then(fn); asks = p.catch((e) => log(`ask: ${e.message}`)); return p; }
+const differs = (as, k) => !!as[k] && (as[k] !== has[k] || unsure.has(k) || (k === 'mode' && !noMoreThan(as.mode)));
+/** before a message begins: the agent is told what it was typed under, unless a Stop took it back meanwhile. → may it run there */
+const standAs = (as, q) => inLine(async () => {
+  for (const k of KEYS) if (!q.cancelled && differs(as, k)) await tell(k, as[k]);
+  if (as.mode && !noMoreThan(as.mode)) return false;
+  if (as.mode && WAITS.noWider.knows(stands.mode) && !WAITS.noWider(has.mode, stands.mode)) notice('info', 'This message runs in the permission mode it was sent in, which is wider than the one picked since. Stop ends it.', 'runs-as-sent');
+  return true;
+});
+/** nothing runs and nothing waits: the agent is told what stands */
+function settle() {   // …judged at its turn in the line: an ask that is still out may leave it in another
+  inLine(async () => { for (const k of KEYS) if (!activePrompt && differs(stands, k) && !(k === 'mode' && noMore === stands.mode)) await tell(k, stands[k]); });
+}
+/** a mode that does no more than any the agent may be in now goes at once; all else waits while something runs or waits */
+const mustWait = (k, v) => !!(activePrompt || promptQueue.length) && !(k === 'mode' && [has.mode, ...unanswered].every((m) => WAITS.noWider(v, m)));
+/** a person's pick */
+async function pick(k, v) {
+  const waits = mustWait(k, v);
+  const no = notOffered(k, v) || (waits && offered(k).length && !offered(k).includes(v) && !(k === 'effort' && stands.model !== has.model) ? `This agent offers no ${k} "${v}"${offeredWords(k)} — it was not applied.` : '');   // one that waits is asked for later: a wrong name is said now (an effort of a model that waits too is not listed yet)
+  if (no) { refusedPick(k, v, no, 'unsupported'); return false; }
+  if (k === 'model' && stands.effort === has.effort) stands.effort = null;   // what the agent has now is of the model it has now
+  stands[k] = v;
+  agentHas({});
+  if (waits) { sayStands('pick'); return true; }
+  atOnce[k] = v;
+  return inLine(() => (atOnce[k] === v && !mustWait(k, v) ? tell(k, v) : false));   // (another such pick came meanwhile: that one is told, but none that waits is a reason to leave this one out; and a message that began before its turn in this line may run in a narrower one: it is not widened)
+}
+async function applyModel(model) { const m = String(model || ''); return m ? pick('model', m) : false; }
 async function applyEffort(effort) {
   const v = String(effort || '');
-  const opt = findOption('thought_level', 'effort') || findOption('thought_level', 'reasoning') || findOption('thought_level', 'thinking');
-  if (!opt) { notice('error', `This agent offers no reasoning-effort option — effort "${v || '(default)'}" was not applied.`, 'unsupported'); return false; }
-  if (!v) { notice('info', 'Effort unchanged (the agent keeps its current thought level; ACP has no "default" value to reset to).', 'command_applied'); return false; }
-  try { await setConfigOption(opt.id, v); notice('info', `Effort → ${v}`, 'command_applied'); return true; }
-  catch (e) { notice('error', `Effort "${v}" was rejected by the agent: ${e.message}`, 'rejected'); return false; }
+  if (!v && effortOption()) { notice('info', 'Effort unchanged (the agent keeps its current thought level; ACP has no "default" value to reset to).', 'command_applied'); return false; }
+  return pick('effort', v || '(default)');
 }
-async function applyMode(mode) {
-  const v = String(mode || '');
-  if (!v) return false;
-  const opt = findOption('mode', 'mode');
-  try {
-    if (opt) { await setConfigOption(opt.id, v); }
-    else if (asArray(meta.modes?.availableModes).some((m) => m.id === v)) {
-      await request('session/set_mode', { sessionId: meta.sessionId, modeId: v }, 30000);
-      meta.modes = { ...(meta.modes || {}), currentModeId: v };
-      meta.agentMode = v;
-      record('config', { ...configSnapshot(), source: 'set_mode' });
-      scheduleMeta();
-    } else {
-      notice('error', `This agent offers no mode "${v}"${modeValues().length ? ` (available: ${modeValues().join(', ')})` : ' (no modes advertised)'} — mode was not applied.`, 'unsupported', { modeRefused: v });
-      return false;
-    }
-    notice('info', `Mode → ${meta.agentMode || v}`, 'command_applied');
-    return true;
-  } catch (e) { notice('error', `Mode "${v}" was rejected by the agent: ${e.message}`, 'rejected', { modeRefused: v }); return false; }   // `modeRefused`: the hub tells the window that pressed (src/server/stdout/acp-events.js)
-}
+async function applyMode(mode) { const v = String(mode || ''); if (!v) return false; startMode = ''; return pick('mode', v); }
+let startMode = '';                                   // the mode this session was to begin in, where the agent did not take it, or left it for a wider one: what was typed before that was known came in under it
 
 // ── prompt lifecycle ──
 let promptSeq = 0;
@@ -476,8 +594,41 @@ function droppedRecordFor(rows, { dropId, turnId } = {}) {
   return { dropId: String(dropId || ''), by: 'stop', turnId: typeof turnId === 'string' && turnId ? turnId : null, items, omitted };
 }
 let dropSeq = 0;                  // the put-back record's id: `${pid}-${n}` — the server's idempotency key
+/** is it the person's own? (a peer's frame, a nudge: their ladder takes them back) */
+const theirs = (q) => !q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && !q.opts?.silentQueue;
+const droppedRow = (q) => ({ id: q.id, msgId: q.opts?.msgId || '', ts: q.ts || null, text: acpQueueFullText(q.blocks), attachments: asArray(q.blocks).filter((b) => b && b.type !== 'text').map((b) => ({ type: String(b.type || ''), mime: b.mimeType || null, name: b.name || null })) });
+/** a peer's words that did not reach the agent go back to the delivery ladder (the acp-events consumer re-stashes on ok:false) */
+const peerBack = (q, reason) => { if (q.opts?.peer && q.opts.peerText) record('peer_result', { ok: false, reason, text: q.opts.peerText, fromName: q.opts.peerFrom || null, peerKind: q.opts.peerKind || null }); };
+/** ALL THAT WAITS WITH THIS WRAPPER, the oldest first: read before the session was there, claimed and not on its way to the agent yet, queued */
+const early = new Set();
+const waiting = () => [...early, ...(activePrompt && !activePrompt.dispatched && !(activePrompt.cancelled && theirs(activePrompt)) ? [activePrompt] : []), ...promptQueue];   // (the person's own went back with its Stop; a peer's goes when `runPrompt` sees it, or here)
+/** …AND THE FILE SAYS THE PERSON'S WORDS AMONG THEM, whole, as the record this wrapper writes at the agent's end (`left`: src/waits-as-typed.js `leftIn`) */
+let ended = false;
+const LEFT = WT.leftIn(meta, { rows: () => (ended ? [] : waiting().filter(theirs).map(droppedRow)) });
+/** the agent ended: what waited goes back, the person's into the box, a peer's to its ladder */
+function allBack() {
+  const rows = waiting(), queued = promptQueue.splice(0), own = rows.filter(theirs);
+  for (const q of queued) record('queue_op_result', { op: 'remove', id: q.id, ok: true, msg_id: q.opts?.msgId || '', reason: 'stopped' });   // before the list without them (the Stop's order)
+  ended = true;
+  if (own.length) record('queue_dropped', LEFT.ends(own.map(droppedRow)));
+  if (queued.length) publishQueue();
+  for (const q of rows) peerBack(q, 'the agent ended before it was delivered');
+  early.clear();
+}
+/** a message that may not run: the agent did not take the mode it was typed under, and in the one it is in it may do more */
+function notRun(q) {
+  if (theirs(q)) {
+    notice('error', `This message was not sent: the agent did not take the mode it was typed in (${q.opts.as.mode}), and in the one it has it may do more. Its words are back in the input box.`, 'not-sent', { modeNotHad: q.opts.as.mode });   // worded by the page (src/lib/notice-words.js wrapperWords)
+    record('queue_dropped', { ...droppedRecordFor([droppedRow(q)], { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), by: 'mode' });
+  }
+  peerBack(q, 'the agent did not take the mode it came in under');
+}
 
-function publishQueue() {
+/** does it run under what it was sent in, and not under what stands now? */
+const asSent = (q) => !!q.opts?.as && KEYS.some((k) => q.opts.as[k] && stands[k] && q.opts.as[k] !== stands[k]);
+const asSentIds = () => promptQueue.filter(asSent).map((q) => q.id).join(' ');
+let listedAsSent = '';
+function publishQueue(claimed = false) {   // `claimed`: the first of them is about to begin, and the file is written as it does: between the two it would say that nobody has it
   const items = promptQueue.map((q) => ({
     id: q.id,
     msgId: q.opts?.msgId || '',
@@ -486,18 +637,21 @@ function publishQueue() {
     ts: q.ts || null,
     kind: q.opts?.peer ? 'peer' : q.opts?.nudge ? 'system' : 'user',
     from: q.opts?.peerFrom || null,
+    ...WAITS.listed({ mode: q.opts?.as?.mode, otherwise: asSent(q) }),   // B-b79a: it waits, and the strip's word where it runs under another thing than stands now
   }));
+  listedAsSent = asSentIds();
   meta.queue = items;
-  scheduleMeta();
+  if (!claimed) writeMetaNow();
   // `verbs` rides every publication — the in-band twin of the sidecar advert
   // (a remote wrapper's sidecar is not on the orchestrator's disk).
-  record('queue_changed', { items, turn_id: meta.activePromptId || null, verbs: ACP_QUEUE_VERBS });
+  record('queue_changed', { items, turn_id: meta.activePromptId || null, verbs: ACP_QUEUE_VERBS, mode_from: WAITS.modeFrom });
 }
 
 function drainPromptQueue() {
-  if (activePrompt || !promptQueue.length) return;
+  if (activePrompt) return;
+  if (!promptQueue.length) { settle(); return; }
   const next = promptQueue.shift();
-  publishQueue();
+  publishQueue(true);
   runPrompt(next.blocks, next.opts).catch((e) => log('queued prompt failed: ' + e.message));
 }
 
@@ -573,7 +727,7 @@ function handleQueueOp(msg) {
   const [dropped] = promptQueue.splice(idx, 1);
   // A queued PEER message was already reported delivered — removing it must
   // hand the text back to the delivery ladder (the Stop-drop rule).
-  if (dropped.opts?.peer && dropped.opts.peerText) record('peer_result', { ok: false, reason: 'removed from the queue before it was delivered', text: dropped.opts.peerText, fromName: dropped.opts.peerFrom || null, peerKind: dropped.opts.peerKind || null });
+  peerBack(dropped, 'removed from the queue before it was delivered');
   if (dropped.opts?.nudge) nudgeTurnActive = false;
   record('queue_op_result', { op, id, ok: true, msg_id: dropped.opts?.msgId || '' });
   publishQueue();
@@ -582,14 +736,17 @@ function handleQueueOp(msg) {
 function endPrompt(mine, stopReason, error, opts) {
   record('prompt_end', { promptId: mine.id, stopReason, error: error || null });
   if (activePrompt === mine) activePrompt = null;
-  meta.streaming = false; meta.activePromptId = null; scheduleMeta();
+  meta.streaming = false; meta.activePromptId = null;
+  if (mine.dispatched) scheduleMeta(); else writeMetaNow();   // …one that never went: its words went back, and the file says no more that they wait
   if (nudgeTurnActive && opts.nudge) nudgeTurnActive = false;
   else if (stopReason === 'end_turn' && !opts.nudge && !nudgeTurnActive) maybeStopNudge().catch(() => {});
   drainPromptQueue();
 }
 
+/** → false: it never reached the agent (its words went back) */
 async function runPrompt(blocks, opts = {}) {
   if (!meta.sessionId) throw new Error('no ACP session yet');
+  if (!opts.as) opts.as = { ...stands };   // B-b79a: what it runs under
   if (activePrompt) {
     promptQueue.push({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), blocks, opts });
     publishQueue();
@@ -599,7 +756,7 @@ async function runPrompt(blocks, opts = {}) {
   const promptId = `p${++promptSeq}-${process.pid}`;
   const mine = { id: promptId, cancelled: false, dispatched: false, blocks, opts }; // blocks/opts: Stop puts an UNDISPATCHED prompt back into the composer (lane stop-refills-composer)
   activePrompt = mine;
-  meta.streaming = true; meta.activePromptId = promptId; scheduleMeta();
+  meta.streaming = true; meta.activePromptId = promptId; writeMetaNow();
   const prompt = [...blocks];
   let carriedId = null;
   // B-ea39 (主开发 r10064 (b), the twin of the agy wrapper's — its harness declares no hook either: src/harnesses/acp.js
@@ -616,13 +773,16 @@ async function runPrompt(blocks, opts = {}) {
   // turn ignores (or worse, LATCHES) that cancel, so Stop silently ran the whole
   // turn. Re-check after EVERY await before dispatching; a cancelled prompt ends
   // as 'cancelled' and never reaches the agent at all.
-  if (mine.cancelled) { endPrompt(mine, 'cancelled', null, opts); return; }
+  if (mine.cancelled) { peerBack(mine, 'stopped before it was delivered'); endPrompt(mine, 'cancelled', null, opts); return false; }
+  const fits = await standAs(opts.as, mine);   // the last wait before it goes: nothing is asked between this and the prompt itself
+  if (mine.cancelled || !fits) { if (mine.cancelled) peerBack(mine, 'stopped before it was delivered'); else notRun(mine); endPrompt(mine, 'cancelled', null, opts); return false; }
   record('prompt_start', { promptId, blocks: prompt.length });
   let stopReason = 'end_turn', error = null;
   try {
     mine.dispatched = true;
     const writable = !!child?.stdin?.writable;   // send()'s own test: the prompt carrying the context reaches the agent
     const pr = request('session/prompt', { sessionId: meta.sessionId, prompt }, 0);
+    writeMetaNow();   // it waits no more
     if (writable && carriedId) contextCarried(carriedId);
     const r = await pr;
     stopReason = r?.stopReason || 'end_turn';
@@ -631,6 +791,7 @@ async function runPrompt(blocks, opts = {}) {
     error = { message: e.message };
   }
   endPrompt(mine, stopReason, error, opts);
+  return true;
 }
 
 // ── stdin verbs ──
@@ -656,6 +817,13 @@ function promptBlocksFor({ text, images }) {
   }
   if (text) blocks.push({ type: 'text', text });
   return blocks;
+}
+/** a message read before the session is there, as a row of what waits (`waiting`); null for any other verb */
+function earlyRow(msg) {
+  if (msg.type === 'peer-message' && String(msg.text || '').trim()) return { ts: Date.now(), blocks: [{ type: 'text', text: String(msg.text) }], opts: { peer: true, peerText: String(msg.text), peerFrom: msg.fromName ? String(msg.fromName) : null, peerKind: msg.kind === 'notification' ? 'notification' : 'peer' } };
+  if (msg.type !== 'chat-input') return null;
+  const { text, images } = normalizeChatInput(msg.text || '');
+  return text || images.length ? { ts: Date.now(), blocks: [...images.map((im) => ({ type: 'image', mimeType: im.mediaType })), ...(text ? [{ type: 'text', text }] : [])], opts: { msgId: msg.msgId || '' } } : null;
 }
 function loadFrameFile(msg) {
   const fp = typeof msg.path === 'string' ? msg.path : '';
@@ -723,7 +891,11 @@ function cancelPendingPermissions(reason) {
 
 async function handleInput(msg) {
   if (!msg || typeof msg !== 'object') return;
+  const row = markReadyDone ? null : earlyRow(msg);   // B-b79a: it waits for the session itself; the start may fail
+  if (row) { early.add(row); writeMetaNow(); }
   await readyPromise;
+  if (row) { early.delete(row); scheduleMeta(); }
+  const as = { ...stands, ...(row && startMode ? { mode: startMode } : {}) };   // what it was typed under: taken here, before anything is waited for
   switch (msg.type) {
     case 'chat-input': {
       const norm = normalizeChatInput(msg.text || '');
@@ -734,7 +906,7 @@ async function handleInput(msg) {
       if (!blocks.length) return;
       // msgId rides the opts so a QUEUED entry can name the bubble it belongs
       // to (the chip join, same as codex's clientUserMessageId).
-      await runPrompt(blocks, { msgId: msg.msgId || '' });
+      await runPrompt(blocks, { msgId: msg.msgId || '', as });
       return;
     }
     case 'interrupt': {
@@ -762,17 +934,14 @@ async function handleInput(msg) {
       // draft op while that edit is still open). The UNDISPATCHED active prompt (the drain claimed it, Stop landed inside
       // the context-prefix await — it never reached the agent) is the OLDEST row. Peer / nudge rows are not the person's:
       // their own ladder takes them back below. Nothing of the person's ⇒ no record.
-      const theirs = (q) => !q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && !q.opts?.silentQueue;
-      const putBack = [...(activePrompt && !activePrompt.dispatched && activePrompt.blocks && theirs(activePrompt) ? [activePrompt] : []), ...dropped.filter(theirs)];
+      const putBack = [...(activePrompt && !activePrompt.dispatched && !activePrompt.cancelled && activePrompt.blocks && theirs(activePrompt) ? [activePrompt] : []), ...dropped.filter(theirs)];   // (a second Stop in the same wait: the first one put it back)
       if (putBack.length) {
-        record('queue_dropped', droppedRecordFor(putBack.map((q) => ({
-          id: q.id, msgId: q.opts?.msgId || '', ts: q.ts || null, text: acpQueueFullText(q.blocks),
-          attachments: asArray(q.blocks).filter((b) => b && b.type !== 'text').map((b) => ({ type: String(b.type || ''), mime: b.mimeType || null, name: b.name || null })),
-        })), { dropId: `${process.pid}-${++dropSeq}`, turnId: meta.activePromptId || null }));
+        record('queue_dropped', droppedRecordFor(putBack.map(droppedRow), { dropId: `${process.pid}-${++dropSeq}`, turnId: meta.activePromptId || null }));
       }
+      if (activePrompt) activePrompt.cancelled = true;   // first: the file says no more that what went back waits
       if (dropped.length) publishQueue();
       if (activePrompt) {
-        activePrompt.cancelled = true;
+        if (!activePrompt.dispatched) writeMetaNow();
         // Only cancel a turn the agent KNOWS about: a session/cancel for a
         // prompt we never dispatched is at best a no-op and at worst latched by
         // the agent, cancelling the NEXT turn instead (the mock agent does
@@ -793,7 +962,7 @@ async function handleInput(msg) {
       let droppedNudges = 0, droppedPeers = 0;
       for (const q of dropped) {
         if (q.opts?.peer) droppedPeers++;
-        if (q.opts?.peer && q.opts.peerText) record('peer_result', { ok: false, reason: 'dropped by Stop before it was delivered', text: q.opts.peerText, fromName: q.opts.peerFrom || null, peerKind: q.opts.peerKind || null });
+        peerBack(q, 'dropped by Stop before it was delivered');
         // A dropped NUDGE takes its latch with it. `nudgeTurnActive` is cleared
         // by endPrompt for the nudge's OWN turn — a queue entry that never runs
         // never reaches endPrompt, so leaving the flag set silently disabled
@@ -822,7 +991,7 @@ async function handleInput(msg) {
         requestId: typeof msg.requestId === 'string' ? msg.requestId : '',
         reason: 'unsupported-by-protocol',
         detail: 'ACP v1 has no config-read method — an ACP agent does not expose its permission rules over the protocol.',
-        mode: currentModeValue() || null,
+        mode: stands.mode || null,
         modes: modeValues(),
       });
       return;
@@ -861,7 +1030,7 @@ async function handleInput(msg) {
         const queued = !!activePrompt;
         // peerText/peerFrom ride the queue entry so a Stop that drops it can
         // hand the message back to the delivery ladder instead of losing it.
-        await runPrompt([{ type: 'text', text: body }], { peer: true, silentQueue: true, peerText: text, peerFrom: fromName, peerKind });
+        if (await runPrompt([{ type: 'text', text: body }], { peer: true, silentQueue: true, peerText: text, peerFrom: fromName, peerKind, as }) === false) return;   // handed back already
         record('peer_result', { ok: true, mode: queued ? 'queued' : 'turn', ...(peerKind === 'notification' && queued ? { steer: 'unsupported' } : {}) });
       } catch (e) {
         record('peer_result', { ok: false, reason: e.message, text, fromName, peerKind }); // peerKind = the PATH (never `kind`: that is the record's own type), so the re-stash drains it as what it was (S3 verify F3)
@@ -877,7 +1046,8 @@ async function handleInput(msg) {
 function handleUpdate(params) {
   const update = params?.update || {};
   const kind = update.sessionUpdate;
-  record('update', { sessionId: params?.sessionId || meta.sessionId, update, ...(replaying ? { replay: true } : {}) });
+  const behind = kind === 'config_option_update' || (kind === 'current_mode_update' && !!update.modeId);   // a `config` record follows, with what the window shows (B-b79a: these are the agent's own words)
+  record('update', { sessionId: params?.sessionId || meta.sessionId, update, ...(replaying ? { replay: true } : {}), ...(behind ? { configBehind: true } : {}) });
   if (kind === 'plan') {
     meta.todos = asArray(update.entries).map((e) => ({ content: String(e?.content || ''), status: e?.status === 'in_progress' ? 'in_progress' : e?.status === 'completed' ? 'completed' : 'pending', priority: e?.priority || null })).filter((t) => t.content);
     scheduleMeta();
@@ -887,7 +1057,7 @@ function handleUpdate(params) {
   } else if (kind === 'config_option_update') {
     applyConfigOptions(update.configOptions, 'agent');
   } else if (kind === 'current_mode_update') {
-    if (update.modeId) { meta.modes = { ...(meta.modes || {}), currentModeId: update.modeId }; meta.agentMode = String(update.modeId); record('config', { ...configSnapshot(), source: 'agent_mode' }); scheduleMeta(); }
+    if (update.modeId) { agentModeIs(String(update.modeId)); sayStands('agent_mode'); if (!activePrompt && stands.mode !== has.mode) settle(); }   // (a mode that was asked for and answered this late)
   } else if (kind === 'usage_update') {
     meta.usage = { used: update.used ?? null, size: update.size ?? null, cost: update.cost || null, at: Date.now() };
     scheduleMeta();
@@ -919,7 +1089,7 @@ function handleStdoutLine(line) {
     const p = pendingRequests.get(msg.id);
     if (!p) { log(`reply for unknown request id ${msg.id}`); return; }
     pendingRequests.delete(msg.id);
-    if (msg.error) { const e = new Error(msg.error.message || `JSON-RPC ${p.method} failed`); e.code = msg.error.code; e.data = msg.error.data; p.reject(e); }
+    if (msg.error) { const e = new Error(msg.error.message || `JSON-RPC ${p.method} failed`); e.code = msg.error.code; e.data = msg.error.data; e.answered = true; p.reject(e); }
     else p.resolve(msg.result);
     return;
   }
@@ -930,6 +1100,7 @@ function handleStdoutLine(line) {
 
 function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own exit {code, signal} (its 'exit' event) — B-882d's wider gap
   shuttingDown = true;
+  allBack();   // B-b79a: nothing that waited is lost in silence
   meta.streaming = false; meta.activePromptId = null;
   // B-882d's wider gap (主开发 r9147 (3)): the pair the hub reads in the last record (src/exit-facts.js), as chat-wrapper writes it — the child's
   // own exit code and the signal that ended it (null = it exited by itself); none when no child ended (a spawn that failed, a refused start)
@@ -997,21 +1168,27 @@ async function setupSession() {
   const caps = meta.acp.capabilities;
   let how = 'new', res = null;
   const params = { cwd: baseCwd, mcpServers: [] };
+  const opened = (r) => {   // …and that is what stands
+    replaying = false;
+    if (r?.modes) meta.modes = r.modes;
+    if (Array.isArray(r?.configOptions)) meta.configOptions = r.configOptions;
+    agentHas(agentConfig());
+  };
   if (resumeId) {
     if (caps.loadSession) {
       replaying = true;
-      try { res = await request('session/load', { ...params, sessionId: resumeId }, 600000); }
+      try { res = await request('session/load', { ...params, sessionId: resumeId }, 600000, opened); }
       finally { replaying = false; }
       how = 'load'; meta.sessionId = resumeId;
     } else if (caps.sessionCapabilities?.resume) {
-      res = await request('session/resume', { ...params, sessionId: resumeId }, 120000);
+      res = await request('session/resume', { ...params, sessionId: resumeId }, 120000, opened);
       how = 'resume'; meta.sessionId = resumeId;
     } else {
       notice('error', `This agent cannot load session ${resumeId} (no loadSession/resume capability) — a NEW session was started; the old conversation is not in this window.`, 'no-load');
     }
   }
   if (how === 'new') {
-    try { res = await request('session/new', params, 120000); }
+    try { res = await request('session/new', params, 120000, opened); }
     catch (e) {
       const auth = meta.acp.authMethods.map((m) => `${m.name || m.id}${m.description ? ` — ${m.description}` : ''}`).join('; ');
       throw new Error(`session/new failed: ${e.message}${auth ? ` (agent auth methods: ${auth})` : ''}`);
@@ -1019,10 +1196,8 @@ async function setupSession() {
     meta.sessionId = res?.sessionId || null;
     if (!meta.sessionId) throw new Error('session/new returned no sessionId');
   }
-  if (res?.modes) meta.modes = res.modes;
-  if (Array.isArray(res?.configOptions)) meta.configOptions = res.configOptions;
-  meta.model = currentModelValue() || '';
-  meta.agentMode = currentModeValue() || '';
+  meta.model = stands.model;
+  meta.agentMode = stands.mode;
   record('session', {
     sessionId: meta.sessionId, cwd: baseCwd, how, sessionName: sessionName || null,
     agentInfo: meta.acp.agentInfo, capabilities: meta.acp.capabilities, protocolVersion: meta.acp.protocolVersion, authMethods: meta.acp.authMethods,
@@ -1030,7 +1205,8 @@ async function setupSession() {
   });
   scheduleMeta();
   if (initialModel) await applyModel(initialModel);
-  if (initialMode) await applyMode(initialMode);
+  const took = initialMode && await applyMode(initialMode), begun = took && itsWordFor(initialMode, took) && took;
+  if (initialMode && (!begun || !WAITS.noWider(stands.mode, begun))) startMode = begun || initialMode;
   // State the (empty) queue once, so a client attaching later starts from a
   // fact instead of from nothing — parity with the codex wrapper's baseline.
   publishQueue();

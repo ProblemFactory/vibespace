@@ -148,6 +148,7 @@ const OWNERS = Object.freeze([
       name('stated-picks'),   // 主开发 r15027 / r15029 (lane lg-providers): what a create stated, what lands with the conversation and what a later hand change replaces (PURE)
       name('fork-keeps|fork-start'),   // row B-a545 (主开发 r16905, lane bl-accounts): what a fork keeps of the conversation it came from, the rule (PURE) and the one place that asks it, behind the create and the Fork dialog
       name('mode-args|hand-mode'),   // row B-4492 (主开发 r16952, lane bl-accounts): a stricter permission mode picked by hand over the instance's own arguments, the rule (PURE) and the one place that asks it at a start
+      name('waits-as-typed'),   // row B-b79a (主开发 r17620, lane card-door-in-chat): what waits with a chat wrapper runs as it was typed — the one rule of every wrapper and the hub's press (PURE)
       name('session-sides'),   // row B-0848 (lane lg-providers): whose each fact kept about a session is, the window's or its conversation's (PURE: a table, asked by whoever changes what a window shows)
       name('window-standing'),   // row B-0848 (lane lg-providers): which conversation an open Claude terminal runs now, or nobody — its rule (PURE) and the hub's half (its looks at the program's own lock, the doors it answers at)
       name('chat-ring'),   // B-5a4d remainder: THE one trim of a claude chat's ring (PURE; its five writers: the stream parser, three appenders, the automatic resume's send)

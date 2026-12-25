@@ -40,7 +40,7 @@ export const STORES = [
   ['src/server/goal-sync.js', 'looks', 'begun-again', "the goal's look at a transcript: another id is another file"],
   ['src/server/helper-asks.js', 'syncAtRead perSession forgotten ends waited restored onTheWay', 'chat', "a chat's helpers' questions"],
   ['src/server/hooks-late.js', 'told', 'window', 'a program that started before the hooks were there is told once', 'by hand'],
-  ['src/server/input-road.js', 'owed presses ackers', 'chat', "a chat's lines on their way to its wrapper"],
+  ['src/server/input-road.js', 'owed presses ackers busy switched', 'chat', "a chat's lines on their way to its wrapper"],
   ['src/server/left-behind-door.js', 'SAID PRESSING', 'window', "what a Stop left running under the window's program"],
   ['src/server/local-index.js', 'attachedAt', 'window', 'when a page last showed it', 'by hand'],
   ['src/server/main-asks.js', 'perSession persistedKey forgotten', 'chat', "a chat's questions"],

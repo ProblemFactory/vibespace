@@ -32,7 +32,8 @@
 //   env:  AGY_WEBUI_CWD, AGY_WEBUI_MODEL, AGY_WEBUI_EFFORT, AGY_WEBUI_MODE ('' | accept-edits | auto | plan |
 //         bypassPermissions), AGY_WEBUI_RESUME_ID (a conversation id), AGY_WEBUI_SESSION_NAME, AGY_WEBUI_BACKEND
 //         ('antigravity'), AGY_WEBUI_MODE_RULE (row B-4492: the program's row and order of modes, and the instance's own arguments), VIBESPACE_API / VIBESPACE_SESSION_TOKEN (the task-context prefix + the stop-time nudge),
-//         AGY_WEBUI_SANDBOX_WORDS / AGY_WEBUI_SANDBOX_FACT (the sandbox card: the CLI's own failing words, the machine check's answer).
+//         AGY_WEBUI_SANDBOX_WORDS / AGY_WEBUI_SANDBOX_FACT (the sandbox card: the CLI's own failing words, the machine check's answer),
+//         AGY_WEBUI_MODE_ORDER (row B-b79a: the order of its modes, «a < b = c < d», from the least leave to the most: its capability row's `modeOrder`).
 // Program-use billing law: agy runs its OWN login; this wrapper never holds a vendor secret, never calls a vendor API.
 'use strict';
 const fs = require('fs');
@@ -52,6 +53,9 @@ const { spawn, execFile } = require('child_process');
 const { agySlashCommand } = require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'antigravity-slash.js'));
 // row B-4492: which of the start's arguments name a mode, and when they give way (PURE); a tree without it: they stand, as before
 let MA = null; try { MA = require(path.join(__dirname, '..', '..', 'src', 'mode-args.js')); } catch { MA = null; }
+// WHAT WAITS RUNS AS IT WAS TYPED: the rule and this program's row, one for every wrapper whose messages wait (row B-b79a). '' = agy's own setting, the mode saved there, which nobody here reads
+const WT = require(path.join(__dirname, '..', '..', 'src', 'waits-as-typed.js'));
+const WAITS = WT.ruleOf(WT.WAITS.agy, WT.byName(process.env.AGY_WEBUI_MODE_ORDER || '', { whole: true }));
 
 const bufferFile = process.argv[2];
 const metaFile = process.argv[3];
@@ -126,7 +130,8 @@ const meta = {
   // receipts (lane human-cli r4): the receipts road below — the person's CLI sends here only while it can be told a torn line
   // peerAsk (主开发 r10175 (4)): this wrapper makes the PEER ASK (B-ea39 — a turn it did not get typed asks the hub for what waits:
   // fetchContextPrefix('peer')), so its conversation's notices ride the next turn of any origin; an older wrapper (no word) — typed turns only
-  caps: { frameFile: true, peerMessage: true, notificationSteer: false, inputQueue: true, queueVerbs: QUEUE_VERBS, permissionRules: true, queueResync: true, receipts: true, peerAsk: true, jumpLevels: JUMP_LEVELS_SERVED },
+  // modeFrom (row B-b79a): from when on a mode picked holds, by the process that keeps it
+  caps: { frameFile: true, peerMessage: true, notificationSteer: false, inputQueue: true, queueVerbs: QUEUE_VERBS, permissionRules: true, queueResync: true, receipts: true, peerAsk: true, jumpLevels: JUMP_LEVELS_SERVED, modeFrom: WAITS.modeFrom },
   queue: [],
 };
 { const b = birthOf(process.pid); if (b) { meta.pidStart = b.start; meta.pidBoot = b.boot; if (b.unread) meta.pidBirth = 'unread'; } }   // its own birth, in its first record
@@ -215,8 +220,13 @@ const modesOf = () => ({ availableModes: modeValues().map((id) => ({ id, name: i
 /** THE MODE THE CLI NAMED at its start (B-2063 A, lane bl-ci): the running process's own word (its init's `permission_mode`), beside the mode
  *  picked here (state.mode, '' = none) and never in its place — the page shows it where none is picked. null = that process named none. */
 const modeNamed = () => (meta.agy && meta.agy.permissionMode) || null;
+/** THE MODE THE RUNNING PROCESS IS IN, where another one was picked since (row B-b79a): the turn that runs goes on in it, and the hub's own tools go no further for that turn (src/mode-reach.js);
+ *  a retry that a person allowed once runs with every tool approved */
+const modeRuns = () => { const m = runs && (runs.once ? 'bypassPermissions' : runs.mode); return runs && m !== state.mode ? m || modeNamed() || '' : ''; };
+let runsSaid = '';
 function configSnapshot() {
-  return { configOptions: [], modes: modesOf(), models: [], modeValues: modeValues(), model: state.model, mode: state.mode, modeNamed: modeNamed(), effort: state.effort };
+  runsSaid = modeRuns();
+  return { configOptions: [], modes: modesOf(), models: [], modeValues: modeValues(), model: state.model, mode: state.mode, modeNamed: modeNamed(), modeRuns: runsSaid, effort: state.effort };
 }
 // THE CONVERSATION'S MODE IS A SIDECAR FACT, NEVER A JOURNAL LINE (lane agy-harness-fixes-2, the owner 2026-10-25): the
 // mode + its values rode only the journal's `session` / `config` records — the FIRST lines the MAX_BUFFER ring cuts — and
@@ -244,6 +254,36 @@ function recordConversationMode() {
   catch (e) { try { fs.unlinkSync(tmp); } catch { } log(`the conversation's mode was not recorded: ${e.message}`); }
 }
 function noteModes() { meta.agentMode = state.mode; meta.modes = modesOf(); scheduleMeta(); recordConversationMode(); }
+
+// ── WHAT A MESSAGE RUNS UNDER (row B-b79a) ──
+// agy takes a model, an effort and a mode only AS IT STARTS, so a pick is a restart between two turns. A message that waits (the queue is this
+// wrapper's own: promptQueue) runs later than it was typed. So every prompt keeps a copy of what stood as it was read (`opts.as`), and it is
+// written only to a process that was started for it:
+//   · `state` = what stands: the person's pick (the window's chip, the `config` records, the conversation's own mode). `runs` = what the living
+//     process was started with. A process is started for the first message that waits, or for what stands where none does (startChild);
+//   · before a message leaves the queue, and once more after its last wait, `fits(needOf(its opts))` must hold; else agy is restarted for it and
+//     the message stays at the head. Nothing waits any more: the same test for what stands (drainPromptQueue);
+//   · A NARROWER MODE HOLDS FOR WHAT WAITS TOO, from the next turn on. The turn that runs keeps its own: a restart would end it. Which mode is
+//     narrower is `WAITS.modeFor`; the instance's own arguments that name another mode (row B-4492) stay out of its start where the mode a hand picked then, or the one it picked since, is stricter than they are
+//     (a message for which no mode was picked runs in that one then: without them the program would begin in a setting of its own, which nobody here reads);
+//   · «Allow once and retry» (`opts.retry`) is ONE turn on a process with every tool approved (`once`): nothing else ever runs there, a second press gets a process of its own (`spent`), and the
+//     retry runs nowhere else — unless a narrower mode was picked since the press: then it runs in that one. Pressed where no mode was picked, it is taken back by any pick but the widest: nobody knows how that one stands to the program's own setting, and all of them are less than every tool.
+const KEYS = ['model', 'effort', 'mode'];
+let runs = null;
+/** what stands, as a message keeps it: `hand` = the mode, where a person's hand picked it here (argsBy) */
+const stands = () => ({ ...state, hand: handMode === state.mode ? handMode : '' });
+/** what a prompt's process must have been started with (none: what stands) */
+function needOf(opts) {
+  const as = opts?.as || stands(), { by, ...words } = argsBy(as.hand), mode = WAITS.modeFor(as.mode, state.mode) || by || '';
+  return { model: as.model, effort: as.effort, mode, once: !!opts?.retry && mode === as.mode && mode !== 'bypassPermissions' && (!!mode || !state.mode || state.mode === 'bypassPermissions'), ...words };
+}
+const fits = (need) => !!runs && [...KEYS, 'left'].every((k) => runs[k] === need[k]) && runs.once === need.once && !runs.spent;
+/** does it run under something else than what stands now? (the strip's word) */
+const asSent = (q) => { const need = needOf(q.opts); return KEYS.some((k) => need[k] !== state[k]); };
+/** …and another one than it was sent in: a narrower one that was picked since */
+const narrowed = (q) => !!q.opts?.as && needOf(q.opts).mode !== q.opts.as.mode;
+const asSentIds = () => promptQueue.filter(asSent).map((q) => `${q.id} ${needOf(q.opts).mode}`).join();
+let listedAsSent = '';
 
 // THE SANDBOX CARD (lane lg-providers, 主开发 r5749 unit two / r5751 / r6246 / r6248): a command the CLI's OWN sandbox failed — its
 // own words (the harness's declared `sandbox.failWords`, AGY_WEBUI_SANDBOX_WORDS) in a step's error, or in the head of an output
@@ -363,23 +403,25 @@ readyPromise.catch(() => { });
  *  start, and the ones that named another mode and stay out of it ('' = none). Only stricter, only what is the instance's (`own`): one typed for this conversation stands */
 const modeRule = (() => { const said = process.env.AGY_WEBUI_MODE_RULE; delete process.env.AGY_WEBUI_MODE_RULE; try { const r = JSON.parse(said || 'null'); return MA && r && r.row && Array.isArray(r.own) ? r : null; } catch { return null; } })();   // (read once, for this wrapper alone: agy and what it runs are handed none of it)
 let handMode = '';
-const argsNow = () => (modeRule && handMode && handMode === state.mode && MA.givesWay({ row: modeRule.row, order: modeRule.order, words: extraArgs, own: modeRule.own, hand: handMode })) || { words: extraArgs, left: '' };
+/** …for a pick of a hand as a message was sent (`hand`), else for the one that stands; `by`: that pick, where they gave way to it */
+const argsBy = (hand) => { for (const by of [hand, handMode === state.mode ? handMode : '']) { const r = modeRule && by && MA.givesWay({ row: modeRule.row, order: modeRule.order, words: extraArgs, own: modeRule.own, hand: by }); if (r) return { ...r, by }; } return { words: extraArgs, left: '' }; };
+const argsNow = () => argsBy('');
 
-function childArgs() {
+function childArgs(run) {   // `run`: what this process is started with (needOf)
   // --print-timeout 0 = "wait until the turn completes" (the 1.4.3 binary's default; its docs page still says 5 m) —
   // pinned, so a default that flips back can never cut a long turn short (our own turn bounds are the ceiling)
   const a = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--print-timeout', '0'];
-  if (state.model) a.push('--model', state.model);
-  if (state.effort) a.push('--effort', state.effort);
-  if (state.mode === 'bypassPermissions' || retryBypass) a.push('--dangerously-skip-permissions');
-  else if (state.mode) a.push('--mode', state.mode);
+  if (run.model) a.push('--model', run.model);
+  if (run.effort) a.push('--effort', run.effort);
+  if (run.mode === 'bypassPermissions' || run.once) a.push('--dangerously-skip-permissions');
+  else if (run.mode) a.push('--mode', run.mode);
   if (meta.sessionId) a.push('--conversation', meta.sessionId);
-  return a.concat(argsNow().words);
+  return a.concat(run.words);
 }
 
 function startChild() {
-  const args = childArgs();
-  childRetryBypass = retryBypass && state.mode !== 'bypassPermissions';
+  runs = needOf(promptQueue[0]?.opts);   // B-b79a: for the first message that waits, else for what stands
+  const args = childArgs(runs);
   try { child = spawn(cmd, args, { cwd: baseCwd, env: process.env, stdio: ['pipe', 'pipe', 'pipe'] }); }
   catch (err) { notice('error', `Could not start Antigravity (${cmd}): ${err.message}`, 'spawn-failed'); finalizeExit(1); return; }
   const mine = child;
@@ -459,11 +501,11 @@ function startChild() {
   });
 }
 
-/** Restart agy on the same conversation with the current flags (a model / effort / mode switch, or Stop). `now`: a person's
+/** Restart agy on the same conversation (a model / effort / mode switch, or Stop): the new process is started for what waits first (startChild). `now`: a person's
  *  Stop (law 6, 主开发 r5494) — the old process's stdin is CLOSED at once: end() reaches the kernel only at the loop's next
  *  turn, so a disk call held after it (this wrapper's log append is synchronous) would hold the EOF too. */
 function restartChild(why, now = false, { kill = null } = {}) {
-  if (restarting) return;   // the restart in flight reads the flags when it starts the next process
+  if (restarting) return;   // the restart in flight reads what is needed when it starts the next process
   if (!child) { if (!childEnding) startChild(); return; }   // B-bba6: a process still saying its last words ends this wrapper
   restarting = true;
   const old = child;
@@ -818,6 +860,7 @@ function handleEvent(line, from = null) {
     adoptConversation(ev.conversation_id, resumeId && ev.conversation_id === resumeId ? 'load' : (resumeId ? 'new' : 'new'));
     // a new conversation's `session` record (just above) says the named mode; a resumed or restarted one's stands from before this init
     if (recorded && modeNamed() !== namedBefore) record('config', { ...configSnapshot(), source: 'init' });
+    if (recorded && modeRuns() !== runsSaid) record('config', { ...configSnapshot(), source: 'mode-runs' });
     // r11718 U1: «CONFIRMED» — THIS CLI's own init names the id it was STARTED with (a restart after a move lands where it was asked);
     // another id, or none, stays 'new': never written at this wrapper's boot, only from the CLI's own word
     const asked = askedOf.get(from);
@@ -994,13 +1037,13 @@ async function transcriptTail(conv) {
 /** One finished turn's `usage` record (serialized: two quick results never interleave their reads). */
 function noteTurnUsage(r, { unattributed = false, foreign = false } = {}) {
   if (!TU) return;
+  const named = meta.agy && meta.agy.model, asked = runs && runs.model;   // of the process that ran this turn: the next message may restart agy before the read below ends (B-b79a)
   usageChain = usageChain.then(async () => {
     // r10468 (2): another conversation's total — NO figure (the bar says its tokens are not counted here), the kept total UNMOVED
     if (foreign) { record('usage', { sessionId: meta.sessionId, total: lastTotal, last: null, turn: null, durationSeconds: null, unattributed: { foreign: true } }); return; }
     const text = await transcriptTail(r.conversation_id || meta.sessionId);
-    const named = meta.agy && meta.agy.model;
     const prev = lastTotal;
-    const u = TU.turnUsage({ usage: r.usage, prev, transcript: text == null ? null : TU.transcriptTurn(text), model: named || state.model || null, modelFrom: named ? 'agy' : 'asked', durationSeconds: r.duration_seconds });
+    const u = TU.turnUsage({ usage: r.usage, prev, transcript: text == null ? null : TU.transcriptTurn(text), model: named || asked || null, modelFrom: named ? 'agy' : 'asked', durationSeconds: r.duration_seconds });
     if (!u) return;
     lastTotal = u.total;   // an unmatched result's spend moves the base too: the next turn never takes it
     // W2 (r10251): NOTHING LOST — the running total counts it once; only the per-turn row is absent, and the record SAYS so (`unattributed`
@@ -1023,7 +1066,7 @@ const SOFT_DENY_RE = /permissions\.allow|dangerously-skip-permissions|soft-denie
 // completed. A tool step left without completion, outside bypass, is a real skip: the card still comes.
 const NO_OUTPUT_RE = /^\s*jetski: no output produced\b/i;
 function noOutputSkippedNothing(facts = null) {   // r11401: `facts` = a replaced process's own ({ allApproved, turn }); none = the live process
-  if (facts ? facts.allApproved : (state.mode === 'bypassPermissions' || childRetryBypass)) return 'every tool is approved';
+  if (facts ? facts.allApproved : !!runs && (runs.mode === 'bypassPermissions' || runs.once)) return 'every tool is approved';
   const t = facts ? facts.turn : lastTurn;
   if (t && t.opts?.nudge && t.tools.size && [...t.tools.values()].every(Boolean)) return `the stop-check nudge turn completed its ${t.tools.size} tool step${t.tools.size === 1 ? '' : 's'}`;
   return null;
@@ -1070,7 +1113,7 @@ function handleStderr(line, from = null, { ending: endingIn = false } = {}) {
 const ACCOUNT_MARK = '.vibespace-agy-account';
 const homeDir = process.env.HOME || '';
 const accountRoot = (() => { try { return homeDir && fs.lstatSync(path.join(homeDir, ACCOUNT_MARK)).isFile() ? homeDir : null; } catch { return null; } })();
-let denySeq = 0, retryBypass = false, childRetryBypass = false;
+let denySeq = 0;
 const pendingDenies = new Map();
 function toolOfDeny(line) {
   // jetski's «a tool required the "command" permission…» names the tool in quotes; the verb after «tool» is never one
@@ -1227,6 +1270,15 @@ function droppedRecordFor(rows, { dropId, turnId } = {}) {
   return { dropId: String(dropId || ''), by: 'stop', turnId: typeof turnId === 'string' && turnId ? turnId : null, items, omitted };
 }
 let dropSeq = 0;                  // the put-back record's id: `${pid}-${n}` — the server's idempotency key
+/** is it the person's own? (a peer's frame, a nudge, a retry: their own ladder takes them back) */
+const theirs = (q) => !q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && !q.opts?.silentQueue && typeof q.text === 'string';
+const droppedRow = (q) => ({ id: q.id, msgId: q.opts?.msgId || '', ts: q.ts || null, text: q.text, attachments: [] });
+/** all that waits with this wrapper, the oldest first (a prompt still in its waits counts; Stop's own put-back took its own) */
+let goesBack = null;   // a prompt steered over in its waits, between its end and its place behind the steering message
+const waiting = () => [...(activePrompt && !activePrompt.dispatched && !activePrompt.left && activePrompt.cancelled !== 'stop' ? [activePrompt] : []), ...(goesBack ? [goesBack] : []), ...promptQueue];
+/** …AND THE FILE SAYS THE PERSON'S WORDS AMONG THEM, whole, as the record this wrapper writes at its end (`left`: src/waits-as-typed.js `leftIn`) */
+let ended = false;
+const LEFT = WT.leftIn(meta, { rows: () => (ended ? [] : waiting().filter(theirs).map(droppedRow)) });
 
 // B-f3d9 W1 (主开发 r9903): WRITTEN AND NOT WRITTEN, BY NAME. «written» {queueId, msgId, promptId} is recorded at the ONE write to
 // agy's input — WRITTEN, not delivered: the write hands the line to a pipe; whether agy read it this wrapper cannot know. An entry
@@ -1251,6 +1303,7 @@ function leave(entry, why, { promptId = null } = {}) {
  *  person's typed words are never lost in silence. A peer's / a nudge's / a retry's words keep their own roads (peerBack, the ladder). */
 function requeuePerson(mine, { why = null, after = null } = {}) {
   const o = mine && mine.opts;
+  goesBack = null;
   if (!o || o.peer || o.nudge || o.retry || o.silentQueue || typeof mine.text !== 'string' || !mine.text) return null;
   const entry = { id: o.qid || `q${++queueSeq}-${process.pid}`, ts: Date.now(), text: mine.text, opts: { ...o } };
   if (why) entry.left = why;   // r10015 (R2): its leaving was said once — no later road (the exit) says it again
@@ -1320,17 +1373,21 @@ function waitsFor() {
   return { turnSince: mine.since, started, working: subCardsOpen(mine.id) };
 }
 const waitSig = (w) => (w ? `${w.turnSince}|${w.started}|${w.working}` : '');
-function sayWaitIfChanged() { if (promptQueue.length && waitSig(waitsFor()) !== waitSaid) publishQueue(); }
-function publishQueue() {
-  const items = promptQueue.map((q) => ({ id: q.id, msgId: q.opts?.msgId || '', preview: preview(q.text), ...(!q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && q.text && q.text.length <= 20000 ? { text: q.text } : {}), ts: q.ts || null, kind: q.opts?.peer ? 'peer' : (q.opts?.nudge || q.opts?.retry) ? 'system' : 'user', from: q.opts?.peerFrom || null }));
-  meta.queue = items; scheduleMeta();
+function sayWaitIfChanged() { if (promptQueue.length && waitSig(waitsFor()) !== waitSaid) publishQueue(true); }
+/** `later`: no message came or went, or the one that did is on its way (its own write of the file follows, runPrompt); else the file is written at once: what waits is in it */
+function publishQueue(later = false) {
+  const items = promptQueue.map((q) => ({ id: q.id, msgId: q.opts?.msgId || '', preview: preview(q.text), ...(!q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && q.text && q.text.length <= 20000 ? { text: q.text } : {}), ts: q.ts || null, kind: q.opts?.peer ? 'peer' : (q.opts?.nudge || q.opts?.retry) ? 'system' : 'user', from: q.opts?.peerFrom || null, ...WAITS.listed({ mode: needOf(q.opts).mode, otherwise: asSent(q), narrowed: narrowed(q) }) }));   // B-b79a: it waits, and the strip's word where it runs under another thing than stands now
+  listedAsSent = asSentIds();
+  meta.queue = items; if (later) scheduleMeta(); else writeMetaNow();
   const wait = waitsFor(); waitSaid = waitSig(wait);   // B-f3d9 W4: the wait's facts ride the list
-  record('queue_changed', { items, turn_id: meta.activePromptId || null, verbs: QUEUE_VERBS, fresh: true, waitsFor: wait });   // fresh: the wrapper's own queue, stated as it is now (lane queued-is-not-woke round 4)
+  record('queue_changed', { items, turn_id: meta.activePromptId || null, verbs: QUEUE_VERBS, fresh: true, waitsFor: wait, mode_from: WAITS.modeFrom });   // fresh: the wrapper's own queue, stated as it is now (lane queued-is-not-woke round 4)
 }
 function drainPromptQueue() {
-  if (activePrompt || !promptQueue.length || restarting || !child || !child.stdin?.writable || authFailed || shuttingDown) return;   // W2 (r10177 should): no lap on the not-running road either — agy's input closed while its process still stands   // r10015 (R1): never a lap of put-backs
+  if (activePrompt || restarting || !child || !child.stdin?.writable || authFailed || shuttingDown) return;   // W2 (r10177 should): no lap on the not-running road either — agy's input closed while its process still stands   // r10015 (R1): never a lap of put-backs
+  if (!fits(needOf(promptQueue[0]?.opts))) { restartChild(promptQueue.length ? 'for what the next message was sent in' : 'for what stands'); return; }   // B-b79a
+  if (!promptQueue.length) return;
   const next = promptQueue.shift();
-  publishQueue();
+  publishQueue(true);
   // W1: the prompt carries the id the listing held, on a FRESH options object (the entry's own is left as it was). r9985 (1): a drained
   // entry that is not written hands a peer's words back ONCE (never again when its exit already did), and a rejection is caught
   runPrompt(next.text, { ...(next.opts || {}), qid: next.id }).then((ran) => { if (!ran.mode && !ran.handed) peerBack(next, ran.reason); }).catch((e) => { log('queued prompt failed: ' + e.message); peerBack(next, e.message); });
@@ -1399,7 +1456,7 @@ function placeJump(entry, first = false) {
   let at = 0;
   if (!first) while (at < promptQueue.length && promptQueue[at].opts?.jump) at++;
   promptQueue.splice(at, 0, entry);
-  publishQueue(); writeMetaNow();   // r11875: a line queued is in the side file at once
+  publishQueue();   // r11875: a line queued is in the side file at once
 }
 /** THE ACT: the running turn stopped by the level's road, the acting message FIRST with the agent's line, the receiver's notice.
  *  `served`: the waiting gaps this stop also serves (each said once by its own jump_result). → { did, kill? } | null (nothing to stop) */
@@ -1409,7 +1466,7 @@ function actJump(pj, how, { closed = null, served = [] } = {}) {
   const i = promptQueue.indexOf(pj.entry);
   if (i > 0) { promptQueue.splice(i, 1); promptQueue.unshift(pj.entry); }
   pj.entry.text = `${jumpHead(pj.level, pj.sender)}\n${pj.entry.text}`;
-  publishQueue();
+  publishQueue(true);   // no write before the stop: the same messages wait
   const kill = pj.level === 'kill' ? {} : null;
   stopRunningTurn('jump', pj.entry.id, { now: pj.level === 'now', kill });
   const k = kill && kill.result ? kill.result : null;
@@ -1448,7 +1505,7 @@ function jumpLeft(entry, why) {
 async function takeJump(level, { text, fromName, peerKind, frameId, jumpId }) {
   const sender = fromName || 'another session';
   const body = `Message from ${sender}:\n${text}`;
-  const opts = { peer: true, silentQueue: true, peerText: text, peerFrom: fromName, peerKind, msgId: frameId, jump: level, jumpId };
+  const opts = { peer: true, silentQueue: true, peerText: text, peerFrom: fromName, peerKind, msgId: frameId, jump: level, jumpId, as: stands() };
   const answer = (mode, jump) => record('peer_result', { ok: true, mode, jump: { level, ...jump } });
   const mine = activePrompt;
   if (!mine || !mine.dispatched || restarting || !child) {
@@ -1510,7 +1567,6 @@ function endPrompt(mine, stopReason, error, opts) {
   meta.streaming = false; meta.activePromptId = null; scheduleMeta();
   openSteps.clear(); closedSteps.clear();   // B-60a0 U2: no turn, no open step
   if (waitingGaps.length && !childEnding && !shuttingDown) gapsRanAfter();   // B-60a0 U2: the turn ended before its gap came
-  if (opts.retry && retryBypass) { retryBypass = false; if (!pendingRestart) pendingRestart = 'retry done: back to the mode'; }
   if (nudgeTurnActive && opts.nudge) nudgeTurnActive = false;
   else if (stopReason === 'end_turn' && !opts.nudge && !nudgeTurnActive) maybeStopNudge().catch(() => { });
   if (pendingRestart && !activePrompt) { const why = pendingRestart; pendingRestart = null; restartChild(why); return; }
@@ -1520,26 +1576,27 @@ function endPrompt(mine, stopReason, error, opts) {
  *  (written to agy — the turn is open), or {mode:null, reason} (it never reached agy: Stop before it was written, not
  *  signed in, not running). The peer frame answers from this (lane agy-peer-wake); a person's line ignores it. */
 async function runPrompt(text, opts = {}) {
+  if (!opts.as) opts.as = stands();   // B-b79a: what stands as it is read
   // r11718 U2 (L1): ONCE THIS WRAPPER ENDS (its signal: the CLI's input closed, endAfterChild) NO PROMPT IS WRITTEN TO ITS CLI — it is
   // queued, and the end puts it back (finalizeExit: a person's line into the box by «exit», a peer's words back to its sender); before
   // this unit a prompt taken in that window was written to the closed input and lost
   if (activePrompt || restarting || !child || shuttingDown) {
     promptQueue.push({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), text, opts });
-    publishQueue(); writeMetaNow();   // r11875: a line queued is in the side file at once
+    publishQueue();   // r11875: a line queued is in the side file at once
     if (!opts.silentQueue) record('queued_input', { msg_id: opts.msgId || '', turn_id: meta.activePromptId || null });
     if (!child && !restarting && !shuttingDown && !childEnding) startChild();
     return { mode: 'queued' };
   }
-  // THE ONE-TURN BYPASS INVARIANT: only the retry turn ever runs on a process started with the retry's bypass, and
-  // the retry never runs without it — checked at dispatch, so a reorder / remove / Stop cannot leak it to a user turn
-  const wantBypass = !!opts.retry && state.mode !== 'bypassPermissions';
-  if (wantBypass !== childRetryBypass) {
-    retryBypass = wantBypass;
+  /** to the head of the queue, and a process started for it (B-b79a) */
+  const first = (why) => {
     promptQueue.unshift({ id: opts.qid || `q${++queueSeq}-${process.pid}`, ts: Date.now(), text, opts });   // W1: put back under the SAME queue id
     publishQueue();
-    restartChild(wantBypass ? 'allow and retry' : 'the retry\'s bypass ends');
+    restartChild(why);
     return { mode: 'queued' };
-  }
+  };
+  // THE ONE-TURN BYPASS INVARIANT: only the retry turn ever runs on a process started with the retry's bypass, and
+  // the retry never runs without it, unless a narrower mode was picked since the press (`needOf`) — checked at dispatch, so a reorder / remove / Stop cannot leak it to a user turn
+  if (!fits(needOf(opts))) return first(opts.retry ? 'allow and retry' : 'for what the message was sent in');
   const promptId = `p${++promptSeq}-${process.pid}`;
   const mine = { id: promptId, cancelled: false, dispatched: false, opts, text }; // text: Stop puts an UNDISPATCHED prompt back into the composer (lane stop-refills-composer)
   waitingPrompts.add(mine);
@@ -1566,6 +1623,7 @@ async function runPrompt(text, opts = {}) {
   };
   const cancelled = () => {   // a Stop or a steer landed in the wait and the prompt is still the active one
     waitingPrompts.delete(mine);
+    if (mine.cancelled === 'steer') goesBack = mine;   // B-b79a: endPrompt's own drain writes the file for the steering message: this one still waits
     endPrompt(mine, 'cancelled', null, opts);
     const why = mine.cancelled === 'steer' ? 'steered-over' : 'stop';
     leave(mine, why, { promptId });
@@ -1588,6 +1646,8 @@ async function runPrompt(text, opts = {}) {
     requeuePerson(mine, { why });   // it waits under its own id (said once, R2): the next process drains it, or the exit's own put-back takes it back
     return { mode: null, reason: words, left: why };
   }
+  // B-b79a: a narrower mode was picked in the wait. It has not begun: back to the head, nothing said of it, and a process for that mode
+  if (!fits(needOf(opts))) { activePrompt = null; meta.streaming = false; meta.activePromptId = null; return first('a narrower mode, picked before the message began'); }
   const ids = { queueId: opts.qid || null, msgId: opts.msgId || null, promptId };
   mine.since = Date.now();   // B-f3d9 W4: the turn's start, the wait's T (waitsFor)
   record('prompt_start', { promptId, blocks: 1, queueId: ids.queueId, msgId: ids.msgId });
@@ -1597,7 +1657,9 @@ async function runPrompt(text, opts = {}) {
   turnOpenOn.add(child);
   sayWaitIfChanged();   // B-f3d9 W4: a turn starts with entries still queued — they wait on THIS turn now
   mine.writtenOn = child;   // W2: the process its result must come from
+  if (runs.once) runs.spent = true;   // B-b79a: approved for this one turn
   child.stdin.write(JSON.stringify({ event: 'user', message: { content: body } }) + '\n');
+  writeMetaNow();   // B-b79a: it waits no more
   record('written', ids);   // W1: WRITTEN — handed to agy's input pipe (never «delivered»: whether agy read it is not known here)
   if (carriedId) contextCarried(carriedId);   // lane report-mark-on-ack: the turn's text carries the context
   return { mode: 'turn' };
@@ -1695,8 +1757,10 @@ function applySetting(key, value, label, byHand = false) {
   if (key === 'mode') noteModes();
   record('config', { ...configSnapshot(), source: 'set_' + key });
   const words = `${label} → ${v || 'Antigravity default'} — Antigravity restarts its process on the same conversation to apply it${key === 'mode' && left ? `, without the default extra args that name another mode (${left})` : ''}`;
-  if (activePrompt) { pendingRestart = `${key} ${v}`; notice('info', words + ' (after the running turn).', 'command_applied'); }
+  // B-b79a: while something runs or waits it is read when the next message begins, or when nothing waits any more (drainPromptQueue)
+  if (activePrompt) notice('info', `${words} (after the running turn${promptQueue.length ? `; a message that already waits runs in the ${key} it was sent in${key === 'mode' ? ', or in a narrower one' : ''}` : ''}).`, 'command_applied');
   else { notice('info', words + '.', 'command_applied'); restartChild(`${key} ${v}`); }
+  if (promptQueue.length && asSentIds() !== listedAsSent) publishQueue(true);
 }
 async function handleInput(msg) {
   if (!msg || typeof msg !== 'object') return;
@@ -1724,15 +1788,13 @@ async function handleInput(msg) {
       // STOP PUTS THE DROPPED QUEUE BACK (owner 2026-10-24, lane stop-refills-composer — acp-wrapper's twin): ONE record of
       // the person's rows between the results and the emptied republish; an UNDISPATCHED active prompt (Stop inside the
       // context-prefix / sign-in await) is the oldest row; peer / nudge / retry rows go back through their own ladder.
-      const theirs = (q) => !q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && !q.opts?.silentQueue;
       // W2 (主开发 r10177): a SECOND Stop inside one held wait never puts the same line back again — the mark the first Stop set (read
-      // before this press marks it, at this branch's end) says it is already in the box
-      const putBack = [...(activePrompt && !activePrompt.dispatched && activePrompt.cancelled !== 'stop' && typeof activePrompt.text === 'string' && theirs(activePrompt) ? [activePrompt] : []), ...dropped.filter(theirs)];
-      if (putBack.length) record('queue_dropped', droppedRecordFor(putBack.map((q) => ({ id: q.id, msgId: q.opts?.msgId || '', ts: q.ts || null, text: q.text, attachments: [] })), { dropId: `${process.pid}-${++dropSeq}`, turnId: meta.activePromptId || null }));
+      // before this press marks it, below) says it is already in the box
+      const putBack = [...(activePrompt && !activePrompt.dispatched && activePrompt.cancelled !== 'stop' && theirs(activePrompt) ? [activePrompt] : []), ...dropped.filter(theirs)];
+      if (putBack.length) record('queue_dropped', droppedRecordFor(putBack.map(droppedRow), { dropId: `${process.pid}-${++dropSeq}`, turnId: meta.activePromptId || null }));
+      if (activePrompt) markCancelled(activePrompt, 'stop');   // before the file is written: its words are in the box now
       if (dropped.length) publishQueue();
       for (const q of dropped) { peerBack(q, 'dropped by Stop before it was delivered'); if (q.opts?.nudge) nudgeTurnActive = false; }
-      // a retry dropped before it ran must not leave its one-turn bypass on the process the next turn uses
-      if (retryBypass && !activePrompt?.opts?.retry) { retryBypass = false; restartChild('stop: the dropped retry\'s bypass ends'); }
       // STOP CLEARS THE QUEUE (the owner's law, 2026-09-07 — codex-chat-wrapper / acp-wrapper) and PUTS IT BACK (2026-10-24,
       // the queue_dropped record above): the client's ONE toast says how many came back into the composer, so the count
       // agy-harness-fixes (bug 4) added to the Stop line — «send again what should still run» — is retired (no longer true)
@@ -1743,7 +1805,7 @@ async function handleInput(msg) {
         notice('info', 'Stopped — Antigravity has no cancel in its stream, so its process was restarted on the same conversation; what the turn already did stays.', 'stop-restart');
         return;
       }
-      if (activePrompt) markCancelled(activePrompt, 'stop');   // not yet dispatched (a Stop inside its context-prefix / sign-in await): runPrompt ends it
+      if (activePrompt) writeMetaNow();   // not yet dispatched (a Stop inside its context-prefix / sign-in await): runPrompt ends it
       return;
     }
     case 'read-permission-rules':
@@ -1796,7 +1858,7 @@ function handleQueueOp(msg) {
     // mid-turn — the restart keeps the conversation and what the turn did) and the new process runs it first
     const [moved] = promptQueue.splice(idx, 1);
     promptQueue.unshift(moved);
-    record('queue_op_result', { op, id, ok: true, msg_id: moved.opts?.msgId || '' }); publishQueue();
+    record('queue_op_result', { op, id, ok: true, msg_id: moved.opts?.msgId || '' }); publishQueue(true);   // no write before the stop: the same messages wait
     // its words (B-f3d9's last piece, 主开发 r10886): what a steer does on this harness, true for whoever reads it — an older page
     // could still steer a peer's frame, so the message is «the steered message», never «your message»
     if (stopRunningTurn('steer', moved.id)) notice('info', 'Steered — Antigravity takes no new message mid-turn, so the running turn was stopped (what it already did stays) and the steered message runs now on the same conversation.', 'steer-restart');
@@ -1834,8 +1896,9 @@ function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own ex
   for (const q of dying) { leave(q, 'exit'); peerBack(q, 'Antigravity ended before it was delivered'); } // the queue dies with this process: its peers' words go back
   // B-bba6 cure: a PERSON's line still queued (typed while agy's last words were read, after its exit) comes back into the box — the
   // put-back road Stop uses (src/server/queue-putback.js writes the draft), marked by: 'exit' so the toast says the conversation ended
-  const theirs = dying.filter((q) => !q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && !q.opts?.silentQueue && typeof q.text === 'string');
-  if (theirs.length) record('queue_dropped', { ...droppedRecordFor(theirs.map((q) => ({ id: q.id, msgId: q.opts?.msgId || '', ts: q.ts || null, text: q.text, attachments: [] })), { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), by: 'exit' });
+  const own = dying.filter(theirs);
+  ended = true;
+  if (own.length) record('queue_dropped', LEFT.ends(own.map(droppedRow)));   // …and it stays in the side file (`left`)
   if (dying.length) publishQueue();   // r10015 (R4): the queue is said EMPTY at the exit (after its put-back, the order Stop keeps) — the last listing never names a line that is gone
   endBubbles('exit'); sayUnknownSteps();   // B-f3d9 W3: this wrapper's own end — what no process end said yet (a CLI that never exited before it)
   meta.streaming = false; meta.activePromptId = null;

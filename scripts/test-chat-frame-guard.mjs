@@ -605,8 +605,8 @@ setInterval(() => {}, 1e3);
     // ⑧ the page's socket: what the page sends in one packet keeps its order, a Stop acts at once, a small one alone is typed before the
     //    handler returns
     const WS_REL = 'src/ws-handler.js', WS_SRC = fs.readFileSync(path.join(REPO, WS_REL), 'utf8');
-    const page = (WSH, wrap = (send) => send) => {
-      const S = scene(LIVE), sessions = new Map([[S.id, S.session]]);
+    const page = (WSH, wrap = (send) => send, Mod = LIVE) => {
+      const S = scene(Mod), sessions = new Map([[S.id, S.session]]);
       const ctx = new Proxy({ activeSessions: sessions, WS_OPEN: 1, adapterRegistry: { get: () => ad }, BUFFERS_DIR: LB, SOCKETS_DIR: LD, fs, path, os, telemetry: { record() { } }, sendUserInput: wrap(S.send),
         serverNotice: () => 1, activeSessionsPayload: () => [], broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { },
         readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(true), readLayouts: () => ({}), writeLayouts() { } },
@@ -618,7 +618,7 @@ setInterval(() => {}, 1e3);
         wss.clients.add(sock); on.connection(sock); S.session.clients.set(sock, {});
         return { sock, frames: mine, say: (m) => h.message(JSON.stringify({ sessionId: S.id, ...m })), close: () => { sock.readyState = 3; S.session.clients.delete(sock); h.close(); } };
       };
-      return { ...S, join, ...join() };
+      return { ...S, sessions, join, ...join() };
     };
     const eight = async (WSH) => {
       const P = page(WSH); mode = 'run'; const alone = P.say({ type: 'chat-input', text: 'one', msgId: 'p-0' }), atOnce = P.lines.length; await alone;
@@ -670,7 +670,7 @@ setInterval(() => {}, 1e3);
     const n10 = await ten(require(path.join(REPO, WS_REL)));
     const kept10 = (() => { const s = {}, sock = { readyState: 1, send() { } }, id = ID9('k'); SBR.sendHeld(s, sock, 'x', id); SBR.noteTaken(s, id, performance.now() + 5); SBR.sendHeldEnds(s, sock, 'x', id, null); const a = SBR.takenAnswerOf(s, [id]); return `taken ${a.taken.length} waiting ${a.waiting.length}`; })();
     ok(n10.during === 'taken 1 waiting 1' && n10.after === 'taken 0 waiting 0' && n10.typed === 0 && n10.told === 't:true' && n10.left === 0 && kept10 === 'taken 1 waiting 0', '4b ⑩ A SEND THAT THROWS: while its file is written the hub says it took the message and holds it; after the throw, neither — its page keeps the words; thrown after the take, it stays taken and waits no more', JSON.stringify({ n10, kept10 }));
-    const n10R = await ten(M.load(WS_REL, anchored(WS_SRC, `        try { await handleMessage(data); }\n        finally { ${ENDS} }`, `        await handleMessage(data);\n        ${ENDS}`, 'no word after a throw'), 'no-finally'));   // stale-pins: kept — a red copy's older form
+    const n10R = await ten(M.load(WS_REL, anchored(WS_SRC, `        try { await handleMessage(data, nth); }\n        finally { ${ENDS} }`, `        await handleMessage(data, nth);\n        ${ENDS}`, 'no word after a throw'), 'no-finally'));   // stale-pins: kept — a red copy's older form
     ok(n10R.after === 'taken 1 waiting 1', 'RED (no word after a throw): the hub says for as long as it runs that it holds a message that is gone', JSON.stringify(n10R));
     // ⑪ (round 438) A CONVERSATION NOT YET RECONNECTED AFTER A HUB'S START is connected at its first use — the landing asks for that before it
     //    weighs, as the send does, or its first big message would take the direct road
@@ -701,6 +701,57 @@ setInterval(() => {}, 1e3);
     ok(JSON.stringify(t12) === JSON.stringify({ during: { said: '', typed: 0 }, said: 'u-1 4 true', of: 'u-1' }), '4b ⑫ «SEND AGAIN» on a 200 KB message: while its file is being written nothing is typed and nothing answered; then it goes by its file, naming the old message, and the page hears yes', JSON.stringify(t12));
     const t12R = await twelve(M.load(WS_REL, anchored(WS_SRC, 'await D.resend(', 'D.resend(', 'the answer not awaited'), 'resend-not-awaited'));
     ok(t12R.said === 'u-1 4 undefined' && t12R.of === 'u-1', 'RED (the answer not awaited): the page is answered at once with neither yes nor no, and the message goes all the same', JSON.stringify(t12R));
+    // ⑬ (row B-b79a) what is PICKED behind a message that still lands goes to the program behind it; a mode known to be narrower waits for nothing, and
+    //    one that still waits is not sent after it
+    const nameOf = (l) => { const j = JSON.parse(l), r = j.request || {}; return { set_permission_mode: r.mode, set_model: r.model, apply_flag_settings: 'effort', interrupt: 'stop' }[r.subtype] || kindOf(l); };
+    const thirteen = async (WSH, Mod, stands, ...says) => {
+      const P = page(WSH, undefined, Mod), lines = () => P.lines.map(nameOf).join(' '); P.session._permissionMode = stands; mode = 'hold'; syncIn = 0;
+      const all = [P.say({ type: 'chat-input', text: BIG, msgId: 'k-1' })]; await asked(1);
+      for (const m of says) all.push(typeof m === 'function' ? m(P) : P.say(m));
+      const during = lines(); await turns(); await letGo(); await Promise.all(all); const then = lines(); await until(() => files().length === (then.includes('file:') ? 1 : 0), 2000);
+      for (const f of files()) fs.rmSync(path.join(LF, f), { force: true });
+      return `${during} | ${then}`;
+    };
+    const WS13 = require(path.join(REPO, WS_REL)), to = (m) => ({ type: 'set-permission-mode', mode: m }), picks13 = [to('acceptEdits'), { type: 'set-model', model: 'claude-opus-4-6' }, { type: 'set-effort', effort: 'high' }, { type: 'chat-input', text: 'two', msgId: 'k-2' }];
+    const p13 = await thirteen(WS13, LIVE, 'default', ...picks13), known13 = await thirteen(WS13, LIVE, 'default', to('new-one')), stop13 = await thirteen(WS13, LIVE, 'default', to('acceptEdits'), { type: 'interrupt' });
+    ok(p13 === ' | file:k-1 acceptEdits claude-opus-4-6 effort line:k-2' && known13 === ' | file:k-1 new-one', '4b ⑬ WHAT IS PICKED BEHIND IT: a mode, a model and an effort, and a message after them, go in the order they came; so does a mode whose order is not known', JSON.stringify({ p13, known13 }));
+    ok(stop13 === 'stop | stop acceptEdits', '4b ⑬ a Stop meanwhile: the message is not sent, what was picked behind it stands', JSON.stringify(stop13));
+    const p13R = await thirteen(M.load(WS_REL, anchored(WS_SRC, '(!(await pick) || ', '(', 'a pick waits for nothing'), 'pick-at-once'), LIVE, 'default', ...picks13);
+    ok(p13R === 'acceptEdits claude-opus-4-6 effort | acceptEdits claude-opus-4-6 effort file:k-1 line:k-2', 'RED (a pick waits for nothing): the message runs in a mode, a model and an effort that were picked after it', JSON.stringify(p13R));
+    const n13 = (Mod) => thirteen(WS13, Mod, 'acceptEdits', to('bypassPermissions'), to('plan')), narrow13 = await n13(LIVE);
+    ok(narrow13 === 'plan | plan file:k-1', '4b ⑬ A NARROWER MODE goes at once, in front of the message; the wider one picked before it and still waiting is not sent after it', JSON.stringify(narrow13));
+    const n13R = await n13(cut('    if (mode && narrows(session, mode, wait.map((T) => T.mode))) {', '    if (false) {', 'a narrower one waits')), n13S = await n13(cut('      line.q = line.q.filter((T) => !wait.includes(T));\n      for (const T of wait) T.go(false);\n', '', 'the waiting one is sent'));
+    ok(n13R === ' | file:k-1 bypassPermissions plan', 'RED (a narrower one waits too): the message runs in the wider mode', JSON.stringify(n13R));
+    ok(n13S === 'plan | plan file:k-1 bypassPermissions', 'RED (the waiting one is sent after all): the conversation ends in a mode the person has left', JSON.stringify(n13S));
+    // one whose place beside a waiting one nobody knows is no reason to go in front of what was typed under that one
+    const u13 = (Mod) => thirteen(WS13, Mod, 'default', to('new-one'), { type: 'chat-input', text: 'two', msgId: 'k-2' }, to('plan')), unknown13 = await u13(LIVE), u13R = await u13(cut('narrows(session, mode, wait.map((T) => T.mode))', 'narrows(session, mode)', 'what waits is not asked'));
+    ok(unknown13 === ' | file:k-1 new-one line:k-2 plan' && u13R === 'plan | plan file:k-1 line:k-2', '4b ⑬ a narrower mode picked behind one of an unknown name that still waits: each goes in its place; RED (only what stands is asked): the message between them runs in a mode nobody knows to be narrower than its own', JSON.stringify({ unknown13, u13R }));
+    // a switch of the mode that was accepted on a card meanwhile is the later act; a conversation that moves or ends meanwhile takes nothing
+    const IR13 = require(path.join(REPO, 'src/server/input-road.js')), card13 = (Mod) => thirteen(WS13, Mod, 'default', to('bypassPermissions'), (P) => IR13.modeSwitched(P.session, IR13.nthAct(), 'acceptEdits')), sw13 = await card13(LIVE), sw13R = await card13(cut('its && undone(session, mode, nth)', 'false', 'the card is not asked'));
+    ok(sw13 === ' | file:k-1' && sw13R === ' | file:k-1 bypassPermissions', '4b ⑬ a mode that waits is not sent after a switch the person accepted on a card; RED (not asked): the conversation ends in the older act\'s mode', JSON.stringify({ sw13, sw13R }));
+    //    …and one whose card is answered meanwhile and has not gone yet: the pick goes to the program's road with the number it came in with, so that it is the older act there too (test-press-mode-late)
+    const PR13 = require(path.join(REPO, 'src/server/press-road.js')), press13 = PR13.pressMode, number13 = async (WSH) => { let card = 0, sent = null; PR13.pressMode = (...a) => { sent = a[5]?.nth ?? null; return press13(...a); }; try { await thirteen(WSH, LIVE, 'default', to('bypassPermissions'), () => { card = IR13.nthAct(); }); } finally { PR13.pressMode = press13; } return sent === null ? 'none' : sent < card ? 'before the card' : 'after it'; };
+    const nu13 = await number13(WS13), nu13R = await number13(M.load(WS_REL, anchored(WS_SRC, '{ person: ws._personPage === true, nth });', '{ person: ws._personPage === true });', 'the number stays behind'), 'number-not-handed-on')), nu13L = await number13(M.load(WS_REL, anchored(WS_SRC, 'try { await handleMessage(data, nth); }', `try { await handleMessage(data, nth && require('./server/input-road.js').nthAct()); }`, 'counted as it is sent'), 'counted-as-it-goes'));
+    ok(nu13 === 'before the card' && nu13R === 'none' && nu13L === 'after it', '4b ⑬ a pick is counted once, as it comes in; RED (the number is not handed on), RED (counted again as it goes): on the road to the program it is the later act', JSON.stringify({ nu13, nu13R, nu13L }));
+    const left13 = async (WSH, then) => {
+      const P = page(WSH); P.session._permissionMode = 'default'; mode = 'hold'; syncIn = 0; const all = [P.say({ type: 'chat-input', text: BIG, msgId: 'k-1' })]; await asked(1);
+      all.push(P.say(picks13[0]), P.say(picks13[1])); then(P); await letGo(); await Promise.all(all); await until(() => files().length === 0, 2000);
+      return `${P.lines.map(nameOf).join(' ')} | ${P.frames.filter((f) => f.type === 'error' && f.of).map((f) => `${f.code} ${f.of}`).join(', ')}`;
+    };
+    const moves13 = (P) => { P.session._moveHold = true; }, away13 = await left13(WS13, moves13), over13 = await left13(WS13, (P) => { P.session._ending = true; P.sessions.delete(P.id); }), ends13 = await left13(WS13, (P) => { P.session._ending = true; }), away13R = await left13(M.load(WS_REL, anchored(WS_SRC, ' || refusedUnread(data) || refusedMoving(data) || refusedOver(data)', '', 'not asked again'), 'pick-not-asked-again'), moves13);
+    const ends13R = await left13(M.load(WS_REL, anchored(WS_SRC, 'if (s && !s._ending && !s._endState) return false;', 'if (s) return false;', 'an end under way is not asked'), 'pick-into-an-end'), (P) => { P.session._ending = true; });
+    ok(ends13 === ' | conversation-over set-permission-mode, conversation-over set-model' && ends13R !== ends13, '4b ⑬ …and one that is being ended and still stands in the list: the same words; RED (only its place in the list is asked): the picks go to a program that is on its way out', JSON.stringify({ ends13, ends13R }));
+    ok(away13 === ' | conversation-moving set-permission-mode, conversation-moving set-model' && over13 === ' | conversation-over set-permission-mode, conversation-over set-model' && away13R === 'acceptEdits claude-opus-4-6 | ', '4b ⑬ the conversation moves, or ends, while they wait: nothing goes to it, and the page is told by name; RED (not asked again): they go to a conversation that is being moved', JSON.stringify({ away13, over13, away13R }));
+    // which of two modes is the narrower is judged in one place, for the hub and for the wrappers (src/waits-as-typed.js, scripts/test-waits-as-typed.mjs); Codex's wrapper reads its table, and the hub the names' order: they are held together here
+    const { narrows } = require(path.join(REPO, 'src/server/press-road.js')), { orderOf } = require(path.join(REPO, 'src/mode-args.js')), nar = (backend, a, b) => narrows({ backend, _permissionMode: b }, a), CX = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8');
+    const fnOf = (name) => { const a = CX.indexOf(`function ${name}(`), z = CX.indexOf('\n}\n', a); if (a < 0 || z < 0) throw new Error(`not in the wrapper: ${name}`); return CX.slice(a, z + 2); }, lineOf = (name) => { const m = CX.match(new RegExp(`^const ${name} = .*;`, 'm')); if (!m) throw new Error(`not in the wrapper: ${name}`); return m[0]; };
+    const cx = new Function('CP', 'WT', 'NET_OPEN', `${lineOf('PICK_APPROVALS')}\n${lineOf('SANDBOX_REACH')}\n${lineOf('NOT_READ')}\n${fnOf('permissionRow')}\n${fnOf('resolvePermissionMode')}\n${lineOf('noWider')}\nreturn (a, b) => noWider(resolvePermissionMode(a), resolvePermissionMode(b));`)(require(path.join(REPO, 'src/codex-permission-table.js')), require(path.join(REPO, 'src/waits-as-typed.js')), true), row = [...orderOf(require(path.join(REPO, 'src/backend-caps.js')).capsOf('codex').modeOrder).keys()];
+    ok(row.length === 4 && row.every((a, i) => row.every((b, k) => cx(a, b) === (i <= k) && nar('codex', a, b) === (i < k))), '4b ⑬ Codex\'s four modes stand in the order its wrapper gives them', JSON.stringify(row));
+    ok(nar('claude', 'plan', 'default') && nar('claude', 'manual', 'acceptEdits') && nar('claude', 'dontAsk', 'bypassPermissions') && !nar('claude', 'manual', 'default') && !nar('claude', 'default', 'default') && !nar('claude', 'new-one', 'bypassPermissions') && !nar('claude', 'plan', 'new-one') && nar('antigravity', 'accept-edits', 'auto') && !nar('no-such-harness', 'plan', 'default') && !nar('no-such-harness', 'plan', null),
+      '4b ⑬ narrower is what the program\'s order says: never a name it does not have, two in one place, or the same');
+    const codex13 = (more) => narrows({ backend: 'codex', _permissionMode: 'yolo', ...more }, 'default');
+    ok(codex13({}) && !codex13({ _toolPick: { sandbox: 'read-only' } }) && !codex13({ _toolPick: { approval: 'never' } }) && nar('claude', 'plan', null) && !nar('claude', 'default', null) && nar('antigravity', 'plan', '') && nar('opencode', 'plan', 'build') && !nar('opencode', 'plan', null) && !nar('opencode', 'plan', 'mine') && narrows({ backend: 'claude', _permissionMode: 'default', _toolPick: { allow: ['Read'], deny: [] } }, 'plan'),
+      '4b ⑬ a Codex conversation started with a sandbox or an approval of its own: a mode\'s name does not say that it is narrower; where the mode that stands is not known, only the narrowest one does, and none where a person\'s config may add modes (OpenCode)');
     for (const x of copiesCensus(M.files, M.dir, REPO, { minCopies: 6, label: '4b ' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   } finally {
     fs.promises.writeFile = wf0; Object.assign(fs, sync0); fs.rmSync(LD, { recursive: true, force: true });

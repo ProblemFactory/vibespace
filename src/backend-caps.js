@@ -743,8 +743,9 @@ const BACKEND_CAPS = {
     frameFile: true,
     contextAsk: 'wrapper',   // r10175 (4): its WRAPPER asks the hub for a turn's context (fetchContextPrefix) — a hook harness's hook does it on every turn
     initialPrompt: 'argv',   // 主开发 r9062 (4): a create's initial prompt rides the CLI's start (its adapter's args) — a reset mark's start bound to it is spent at its bind
-    // queuedAtEnd (B-f3d9 U2b, 主开发 r10243 (1)): agy-wrapper holds the mid-turn queue in its own memory, writes nothing of it when it is
-    // killed outright (SIGKILL, OOM — W1's NAMED, NOT BUILT) and advertises no undelivered acts (its caps: no `undeliveredActs`)
+    // queuedAtEnd (B-f3d9 U2b, 主开发 r10243 (1)): agy-wrapper holds the mid-turn queue in its own memory, writes no record of it when it is
+    // killed outright (SIGKILL, OOM: its side file still says the person's words, `left`, and the hub puts them back into the box, B-b79a) and
+    // advertises no undelivered acts (its caps: no `undeliveredActs`)
     // frameRemove (B-f3d9 U3's follow, 主开发 r10778): its queue's remove of a peer's frame hands the words back (data/bin/agy-wrapper.js
     // handleQueueOp: `leave(dropped, 'removed')` then `peerBack` → the hub's noteHandedBack / restoreFrame / stashFor) — read, not measured
     inputModes: { queue: true, queueVerbs: ['remove', 'steer', 'reorder', 'edit'], steerJoinsTurn: false, queuedAtEnd: 'not-delivered', frameRemove: 'handed-back' },

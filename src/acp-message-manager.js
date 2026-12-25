@@ -251,6 +251,8 @@ function poolMarkOfNotice(rec) {
   const p = rec && rec.noticeKind === 'pool-mark-unsaved' && rec.poolMark && typeof rec.poolMark === 'object' ? rec.poolMark : null;
   return p ? { why: String(p.why || '').slice(0, 80) } : null;
 }
+/** two sentences of the ACP wrapper's (row B-b79a), as the code the page words them by (src/lib/notice-words.js wrapperWords) */
+const saysOfNotice = (rec) => (rec.noticeKind === 'runs-as-sent' ? { code: 'runs-as-sent' } : rec.noticeKind === 'not-sent' && typeof rec.modeNotHad === 'string' ? { code: 'mode-not-had', mode: rec.modeNotHad.slice(0, 80) } : null);
 /** B-60a0 U2 (主开发 r12997 / r13004): THE RECEIVER's NOTICE of a peer's message that jumped the queue (noticeKind 'jump') carries its facts —
  *  the level, the sender's name (another party's text, bounded), whether nothing was open (gap at once), whether no process list was
  *  given — so the page words it in its own language (src/lib/notice-words.js jumpNoticeWords). */
@@ -416,7 +418,8 @@ class AcpMessageManager extends MessageWindow {
       case 'not_written': return this._processNotWritten(record, emit);
       // U2a (r10243 (3)): the agent's own stream going on decides an AGY_ERROR notice drawn earlier in this turn — before its own card
       // U3 (主开发 r10543 line 2 (a)): …and it closes an error-step run — the turn went on: a later error step draws a line of its own
-      case 'update': if (GOES_ON.has(record.update && record.update.sessionUpdate)) { this._stepErrorRun = null; if (this._agyErrorOpen.length) this._agyErrorDecide(true, emit); } return this._processUpdate(record.update || {}, emit, !!record.replay);
+      case 'update': if (GOES_ON.has(record.update && record.update.sessionUpdate)) { this._stepErrorRun = null; if (this._agyErrorOpen.length) this._agyErrorDecide(true, emit); } if (record.configBehind === true) return;   // B-b79a: the agent's own words for its mode and model; the `config` record behind it says what the window shows
+        return this._processUpdate(record.update || {}, emit, !!record.replay);
       case 'permission_request': return this._processPermissionRequest(record, emit);
       case 'permission_resolved': return this._resolvePermission(String(record.requestId), record.outcome === 'selected' && /^allow/.test(record.optionKind || '') ? 'allowed' : 'denied', emit, record.optionId || null);
       case 'queued_input': {
@@ -479,6 +482,7 @@ class AcpMessageManager extends MessageWindow {
     this._queue = items;
     this._queuePublished = true;
     if (Array.isArray(rec.verbs)) this._queueVerbs = rec.verbs.map((v) => String(v));
+    this._queueModeFrom = typeof rec.mode_from === 'string' && rec.mode_from ? rec.mode_from : null;   // B-b79a: from when on a mode picked holds, by this process's own word; the page has a line for each it knows (src/lib/notice-words.js `modeFromWords`), and none for another
     // B-f3d9 W4 (主开发 r14074): THE WRAPPER's OWN WITNESS of the wait — `waitsFor` {turnSince, started, working} while a turn of its own
     // runs (null otherwise); read only when the record carries it (an older wrapper writes none: the page keeps its own reading)
     if (Object.prototype.hasOwnProperty.call(rec, 'waitsFor')) {
@@ -495,7 +499,7 @@ class AcpMessageManager extends MessageWindow {
     // on that road ALWAYS (its follow, 主开发 r10403 (1)): an empty `held` is a word too (none is handed now); off it, no word
     const held = this.queueHeld();
     this._sayWait(emit);   // U2b: a bubble listed now says the running turn's facts
-    if (emit) this._emit({ op: 'meta', subtype: 'queue', items, supported: true, verbs: this._queueVerbs || null, ...(this._writtenRoad ? { held } : {}) });
+    if (emit) this._emit({ op: 'meta', subtype: 'queue', items, supported: true, verbs: this._queueVerbs || null, modeFrom: this._queueModeFrom, ...(this._writtenRoad ? { held } : {}) });
   }
   /** THE HELD LIST (B-f3d9 U2's follow, 主开发 r10403 (1)): the msgIds still «Queued» here that the wrapper's list no longer names — on
    *  the «written» road, a bubble taken off the list whose «written» is not read yet: it is being HANDED. The queue op carries it, and so
@@ -715,7 +719,7 @@ class AcpMessageManager extends MessageWindow {
   _processConfig(rec, emit) {
     const prevModel = this._status.model, prevMode = this._status.permissionMode;
     this._applyConfig(rec);
-    if (this._seenInit && (prevModel !== this._status.model || prevMode !== this._status.permissionMode)) this._patchInit(emit);
+    if (this._seenInit && (prevModel !== this._status.model || prevMode !== this._status.permissionMode || rec.source === 'agent')) this._patchInit(emit);   // (`agent`: it said its options anew, the lists may differ too)
   }
 
   _processUser(rec, emit) {
@@ -852,8 +856,9 @@ class AcpMessageManager extends MessageWindow {
     const sandbox = sandboxOfNotice(rec);   // lane lg-providers (r6384): the sandbox card's structure, worded by the page in its own language
     const afterError = afterErrorOfNotice(rec);   // B-882d: the «stopped after the vendor's error» facts, worded by the page
     const poolMark = poolMarkOfNotice(rec);   // B-4373 unit C: a pool mark not saved, worded by the page in its own language
+    const says = saysOfNotice(rec);   // B-b79a: a message that runs in the mode it was sent in, or went back for it
     const jump = jumpOfNotice(rec);   // B-60a0 U2: a peer's message that jumped the queue, worded by the page in its own language
-    const msg = this._create({ role: 'system', status: isErr ? 'error' : 'complete', content: [{ type: 'system_info', text: isErr ? `Error: ${text}` : text, ...(wallRoom ? { wallRoom } : {}), ...(sandbox ? { sandbox } : {}), ...(afterError ? { afterError } : {}), ...(poolMark ? { poolMark } : {}), ...(jump ? { jump } : {}) }], noticeKind: rec.noticeKind || 'notice' });
+    const msg = this._create({ role: 'system', status: isErr ? 'error' : 'complete', content: [{ type: 'system_info', text: isErr ? `Error: ${text}` : text, ...(wallRoom ? { wallRoom } : {}), ...(sandbox ? { sandbox } : {}), ...(afterError ? { afterError } : {}), ...(poolMark ? { poolMark } : {}), ...(jump ? { jump } : {}), ...(says ? { says } : {}) }], noticeKind: rec.noticeKind || 'notice' });
     // B-f3d9 U2a (主开发 r10243 (3)): an AGY_ERROR line read INSIDE a live turn is drawn as it was; the turn's next record decides its words
     if (isErr && rec.noticeKind === 'agy-error' && this._turnLive) this._agyErrorOpen.push({ id: msg.id, words: text.replace(/^Antigravity:\s*/, '').slice(0, 300) });   // r10403 (5): a second one never takes the first's place
     if (emit) this._emit({ op: 'create', message: msg });

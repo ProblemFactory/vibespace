@@ -7078,7 +7078,7 @@ class ChatView {
    * offer the working path: restart this conversation with the mode as a
    * launch flag (history preserved via --resume).
    */
-  async _onPermissionModeAck({ ok, mode, error, undelivered = false, final = false, by }) {
+  async _onPermissionModeAck({ ok, mode, error, undelivered = false, over, final = false, by }) {
     // The ack is BROADCAST to every attached client — only the INITIATOR
     // (the window that pressed: the hub says its name back, `by`) may
     // pop dialogs; other tabs just sync the badge. Review-confirmed:
@@ -7104,7 +7104,7 @@ class ChatView {
     // still on its way is shown again by its yes.
     this._statusBar?.revertPermMode();
     if (!mine) return;
-    if (undelivered) { showToast(t('The new permission mode did not reach the agent: it was not changed. Pick it again.'), { type: 'error', duration: 8000 }); return; }   // 主开发 r15374: nobody refused it, so no restart is offered
+    if (undelivered) { showToast(over === 'card' ? t('The permission mode you picked does not hold: a switch to another mode was accepted on a card after it.') : t('The new permission mode did not reach the agent: it was not changed. Pick it again.'), { type: over === 'card' ? 'info' : 'error', duration: 8000 }); return; }   // 主开发 r15374: nobody refused it, so no restart is offered
     if (mode === 'bypassPermissions' && !final) {   // final: the agent itself refused it, a restart asks it again
       const go = await showConfirmDialog({
         title: t('Restart in bypassPermissions?'),
@@ -7199,15 +7199,15 @@ class ChatView {
     if (op.subtype === 'queue-putback' && op.by === 'exit') { this._endPutBack(op); return; }
     // r14953 (item 5): a message the input that waits (a restart, a reconnect) could not hold — refused at its bound, put back, said
     // B-4f35: «unread» — the agent on another machine lives and did not take it in
-    if (op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'full' || op.by === 'unread') && (op.n > 0 || op.acts > 0 || op.images > 0 || op.others > 0)) {
-      const said = !(op.n > 0) ? [] : [op.by === 'unread' ? t('The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it', { n: op.n }) : op.by === 'full' ? t('Too much is waiting for the agent already — {n} message(s) put back into the input box', { n: op.n }) : t('While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box', { n: op.n })];
+    if (op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'full' || op.by === 'unread' || op.by === 'mode') && (op.n > 0 || op.acts > 0 || op.images > 0 || op.others > 0)) {
+      const said = !(op.n > 0) || op.by === 'mode' ? [] : [op.by === 'unread' ? t('The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it', { n: op.n }) : op.by === 'full' ? t('Too much is waiting for the agent already — {n} message(s) put back into the input box', { n: op.n }) : t('While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box', { n: op.n })];
       if (!(op.n > 0) && (op.images > 0 || op.others > 0)) said.push(t('A message that held only attachments did not reach the agent'));
       if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));
       if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
       if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));
       if (op.omitted > 0) said.push(t('{k} more queued message(s) were too long to put back', { k: op.omitted }));
       if (op.acts > 0) said.push(t('{n} answer(s) or command(s) did not reach the agent. If this goes on, end the conversation and resume it', { n: op.acts }));
-      showToast(said.join(' · '), { duration: 6000 });
+      if (said.length) showToast(said.join(' · '), { duration: 6000 });   // («mode»: the wrapper's line in the conversation says whose words are back and why; here only what did not come back with them)
       return;
     }
     if (op.subtype === 'queue-putback') {
@@ -9783,6 +9783,7 @@ class ChatView {
         return;
       }
       // 主开发 r15374 (9): a pick that waits for the next connection is no refusal — the running line stays, the chip keeps the pick, one line says it
+      if (msg.code === 'mode-waits') { this._renderers.appendSystem(t('The new permission mode has not reached the agent yet: it goes with the next connection, before what was typed after it.')); return; }   // row B-b79a
       if (msg.code === 'model-waits') { this._renderers.appendSystem(t('The new model has not reached the agent yet: it goes with the next connection.')); return; }
       if (msg.code === 'effort-waits') { this._renderers.appendSystem(t('The new effort level has not reached the agent yet: it goes with the next connection.')); return; }
       // 主开发 r15421: no connection will come before the hub's next start
@@ -9799,6 +9800,7 @@ class ChatView {
       if (msg.code === 'input-rejected' && msg.msgId) this._giveRefusedBack(msg);   // row B-437e (r6527): refused by name ⇒ its words back; the hub's own line below says why
       // r11718 U2 (L1): refused while the conversation is MOVED to another account — the press's own handles come back: its words into the
       // box, a model press answered, a queue row ended; the line below says why (in the person's language)
+      if (msg.code === 'conversation-over' && msg.of === 'set-model') this._statusBar?.answerModel?.({ ok: false, answer: msg.reqId ?? null });   // B-b79a: picked behind a long message, and the conversation ended first
       if (msg.code === 'conversation-moving') {
         if (msg.msgId) this._giveRefusedBack(msg);
         if (msg.of === 'set-model') this._statusBar?.answerModel?.({ ok: false, answer: msg.reqId ?? null });
@@ -9824,7 +9826,7 @@ class ChatView {
       const modelWords = msg.code === 'model-refused' && msg.reason === 'not-a-model-id' ? t('Model not changed: that is not a model id.') : null;
       // a refused answer's words in the person's language: the hub's sentence is the English of the end it names (B-54e3); one with a reason of its own is said as it came
       const answerWords = msg.settled && answerRefusalWords(msg.settled) === msg.message ? answerRefusalWords(msg.settled, t) : null;
-      this._renderers.appendSystem('✗ ' + (msg.code === 'not-durable' ? t('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.') : (modelWords || answerWords || (msg.code === 'not-a-terminal' ? t('This conversation takes messages, not keys: nothing was sent.') : msg.code === 'conversation-moving' ? t('It is being moved to another account — this was not sent to it. Send it again once it runs there.') : null) || msg.message || msg.error || t('Message rejected.'))));   // round 3 (law F): the person's language; r11718 U2: the move's words
+      this._renderers.appendSystem('✗ ' + (msg.code === 'not-durable' ? t('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.') : (modelWords || answerWords || (msg.code === 'not-a-terminal' ? t('This conversation takes messages, not keys: nothing was sent.') : msg.code === 'conversation-moving' ? t('It is being moved to another account — this was not sent to it. Send it again once it runs there.') : msg.code === 'conversation-over' ? t('The conversation ended before this reached the agent: nothing was changed.') : null) || msg.message || msg.error || t('Message rejected.'))));   // round 3 (law F): the person's language; r11718 U2: the move's words
       try { track('event', msg.code === 'input-rejected' ? 'chat-input-rejected' : 'chat-action-refused', this._telemDetail(`${msg.code || 'action'}: ${msg.message || msg.error || ''}`)); } catch {}
       return;
     }

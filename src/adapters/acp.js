@@ -45,6 +45,7 @@ class AcpAdapter extends BackendAdapter {
           ACP_WEBUI_CWD: cwd || os.homedir(),
           ACP_WEBUI_MODEL: model || '',
           ACP_WEBUI_MODE: permissionMode || '',
+          ACP_WEBUI_MODE_ORDER: this.config.modeOrder || '',
           ACP_WEBUI_RESUME_ID: resumeId || '',
           ACP_WEBUI_SESSION_NAME: sessionName || '',
         },

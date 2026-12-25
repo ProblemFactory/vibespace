@@ -737,7 +737,7 @@ console.log('§15 主开发 r5319 (1) on the REAL stash: a proposal\'s receipts 
   const BUF = path.join(mk(), 'session-buffers'); fs.mkdirSync(BUF, { recursive: true });
   // r10701: THE CAPS FROM THE WRAPPERS' OWN BYTES — today's (data/bin) and the release 660648051's (by git, as the tree's other legs read a
   // release), each wrapper its own: the caps literal of its meta, evaluated with its verb list named
-  const capsOfSrc = (src) => { const m = String(src || '').match(/\n  caps: (\{[^\n]*\}),\n/); return m ? new Function('QUEUE_VERBS', 'ACP_QUEUE_VERBS', 'JUMP_LEVELS_SERVED', `return (${m[1]});`)(['remove', 'steer'], ['remove'], ['gap', 'now', 'kill']) : null; };   // B-60a0 U2: + the jump's levels
+  const capsOfSrc = (src) => { const m = String(src || '').match(/\n  caps: (\{[^\n]*\}),\n/); return m ? new Function('QUEUE_VERBS', 'ACP_QUEUE_VERBS', 'JUMP_LEVELS_SERVED', 'WAITS', `return (${m[1]});`)(['remove', 'steer'], ['remove'], ['gap', 'now', 'kill'], { modeFrom: 'next-turn' }) : null; };   // B-60a0 U2: + the jump's levels
   const relSrc = (f) => { try { return require('node:child_process').execFileSync('git', ['show', '660648051:' + f], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 << 20 }); } catch { return ''; } };
   const NOW_AGY = capsOfSrc(fs.readFileSync(path.join(REPO, 'data/bin/agy-wrapper.js'), 'utf8')), NOW_ACP = capsOfSrc(fs.readFileSync(path.join(REPO, 'data/bin/acp-wrapper.js'), 'utf8'));
   const REL_AGY = capsOfSrc(relSrc('data/bin/agy-wrapper.js')), REL_ACP = capsOfSrc(relSrc('data/bin/acp-wrapper.js'));
@@ -773,7 +773,7 @@ console.log('§15 主开发 r5319 (1) on the REAL stash: a proposal\'s receipts 
   const wRed = SM.stashSummaryWords(sum(true), tw, { reachable: true });
   ok(/next turn$/.test(wRed.head) && !/typed turn/.test(wRed.head), 'RED CONTROL (the release\'s head): a conversation whose wrapper states no peer ask is told «next turn» — untrue: a turn it did not get typed carries nothing', wRed.head);
   const agy = fs.readFileSync(path.join(REPO, 'data/bin/agy-wrapper.js'), 'utf8'), acp = fs.readFileSync(path.join(REPO, 'data/bin/acp-wrapper.js'), 'utf8');
-  ok([agy, acp].every((s) => /\n  caps: \{ frameFile: true, peerMessage: (true|false), [^\n]*receipts: true, peerAsk: true(?:, jumpLevels: JUMP_LEVELS_SERVED)? \},\n/.test(s)), 'r10175 (4) THE ADVERT: both wrappers that make the peer ask (agy, acp) say so in their caps (`peerAsk: true`)');
+  ok([agy, acp].every((s) => /\n  caps: \{ frameFile: true, peerMessage: (true|false), [^\n]*receipts: true, peerAsk: true(?:, jumpLevels: JUMP_LEVELS_SERVED)?, modeFrom: WAITS\.modeFrom \},\n/.test(s)), 'r10175 (4) THE ADVERT: both wrappers that make the peer ask (agy, acp) say so in their caps (`peerAsk: true`)');
   ok(/WF\.heldWrapperCaps\(buffersDir, s\._webuiId\)/.test(shsrc) && !/WF\.wrapperCaps\(/.test(shsrc.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n')), 'r10645 R6: the verdict (asked at every list broadcast) reads the HELD copy only — no synchronous read of a side file on the loop');
 }
 

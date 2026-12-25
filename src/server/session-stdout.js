@@ -1478,6 +1478,12 @@ function reattachLocalPty(id, session, why, { kind = 'reattach' } = {}) {
 function writeSessionInput(session, line) {
   const held = session._bridgeHeldInputs;
   if (held && held.pty === session.pty && held.replaying) { held.lines.push(line); return; }   // a heal's replay has not run yet: queue behind it (order)
+  if (inputRoad.pending(session)) {   // row B-b79a: a press that this bridge was not given yet, a mode say, and this was typed behind it: it goes behind it
+    const quiet = ptyQuietSince(session, Number(session._ptyOpenedAt) || 0), had = quiet && held && held.pty === session.pty ? held.lines : [];
+    if (!quiet) inputRoad.forwarded(session);
+    const go = holdInputs(session, session.pty, [...had, line], had.length);
+    session._bridgeHeldInputs.flush = go; return;
+  }
   session.pty.write(line + '\n');
   if (!session.socketPath) return;
   if (!ptyQuietSince(session, Number(session._ptyOpenedAt) || 0)) { if (held) session._bridgeHeldInputs = null; return; }   // this bridge spoke: it forwards what it gets
@@ -1489,18 +1495,31 @@ function takeHeldInputs(session) {
   const held = session._bridgeHeldInputs;
   session._bridgeHeldInputs = null;
   if (!held || held.pty !== session.pty) return [];
-  if (held.replaying) return held.lines;   // healed again inside the last heal's 500 ms: none of these was written yet
-  return ptyQuietSince(session, Number(session._ptyOpenedAt) || 0) ? held.lines : [];
+  const quiet = ptyQuietSince(session, Number(session._ptyOpenedAt) || 0);
+  if (!held.replaying) { if (quiet) return held.lines; inputRoad.forwarded(session); return []; }   // it spoke: it forwarded them, and a press that waits has none of them in front of it any more
+  const n = quiet ? 0 : held.from || 0;   // healed again inside the last heal's 500 ms, or while they waited for a press: the first `from` alone were written, and forwarded if it spoke
+  inputRoad.forwarded(session, n);
+  return held.lines.slice(n);
+}
+/** Hold them for this bridge, which was handed the first `from` of them already → what writes the others, each press that waits at its place among them (src/server/input-road.js `between`). */
+function holdInputs(session, pty, lines, from = 0) {
+  const quiet = () => ptyQuietSince(session, Number(session._ptyOpenedAt) || 0), held = session._bridgeHeldInputs = { pty, lines, from, replaying: true, flush: null, quiet };
+  return () => {
+    if (session._bridgeHeldInputs !== held || session.pty !== pty) return;   // healed again meanwhile: that heal took the lines
+    held.replaying = false; held.flush = null;
+    for (let i = from; i < held.lines.length; i++) {
+      inputRoad.between(session, pty, i);
+      try { pty.write(held.lines[i] + '\n'); } catch { held.from = i; held.replaying = true; return; }   // it takes nothing: this one and the rest wait for the next heal
+    }
+    if (!quiet()) { session._bridgeHeldInputs = null; inputRoad.heard(session, pty, true); }   // 主开发 r15374: a press that followed these lines goes behind them (one whose bridge has not spoken yet goes at its first bytes)
+  };
 }
 /** Replay through the new attach, after the 500 ms the single re-send always waited (dtach sets its raw mode first).
  *  The lines stay held on the NEW bridge: if it never speaks either, the next heal replays them again. */
 function replayHeldInputs(session, newPty, lines) {
-  const held = session._bridgeHeldInputs = { pty: newPty, lines: lines.slice(), replaying: true };
+  const go = holdInputs(session, newPty, lines.slice()), held = session._bridgeHeldInputs;
   setTimeout(() => {
-    if (session._bridgeHeldInputs !== held || session.pty !== newPty) return;   // healed again meanwhile: that heal took the lines
-    held.replaying = false;
-    for (const l of held.lines) { try { newPty.write(l + '\n'); } catch { } }
-    if (!ptyQuietSince(session, Number(session._ptyOpenedAt) || 0)) { session._bridgeHeldInputs = null; inputRoad.heard(session, newPty, true); }   // 主开发 r15374: a press that followed these lines goes behind them (one whose bridge has not spoken yet goes at its first bytes)
+    held.flush = go; inputRoad.release(session);   // at once, unless (row B-b79a) a press waits for its first word, or for its own look: in front of that, the lines would run under what stood before the press
   }, 500);
 }
 

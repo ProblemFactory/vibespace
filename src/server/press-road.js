@@ -20,11 +20,13 @@
  * (src/server/usage-pool-engine.js maybeStopOnFallback: a lost one is journalled here and said by the engine, in its own words). `install` is server.js's; without it (a suite's stand-in) a
  * line is written bare, as before.
  */
-const { sendPress, dropPress, takeBack, ending, unreachable, closedNow, watchStdin } = require('./input-road.js');
+const { sendPress, dropPress, onItsWay, typedBehind, takeBack, ending, unreachable, closedNow, watchStdin, nthAct, switchedSince } = require('./input-road.js');
 const { wrapperCaps } = require('./wrapper-files.js');
+const { byName, narrowerBy } = require('../waits-as-typed.js');
 
 const STOP_UNDELIVERED = 'Stop did not reach the agent: nothing was stopped. Press Stop again.';
 const MODE_UNDELIVERED = 'The new permission mode did not reach the agent: it was not changed. Pick it again.';
+const MODE_OVER = 'The permission mode you picked does not hold: a switch to another mode was accepted on a card after it.';   // row B-b79a: it was not lost, a later act of the person's holds: nothing to pick again
 /** What a mode's yes says beside itself when its record did not get to the disk (`ok` = the write's own answer): one text for the three readers of
  *  src/server/stdout (主开发 r15762). */
 const notSaved = (ok) => (ok === false ? { persisted: false, error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.' } : {});
@@ -105,6 +107,29 @@ function pressStop(session, sessionId, adapter, { person = false, origin = null,
 /** The person typed a new message: a Stop that still waits is off (law 4). */
 const dropStop = (session) => dropPress(session, 'stop');
 
+/** Is this mode known to be narrower than the one that stands, and than every one that is on its way (row B-b79a: noted, or waiting for a bridge) or that waits behind a message (`more`)? Then it waits behind no message: one that was typed before it runs in less than stood
+ *  then, never in more. Any other mode goes behind what was typed before it (where the mode that stands is not known yet, all but the program's narrowest one, and that one too where a person's config may add modes: `ownModes`); so does every one where the conversation was started with a sandbox or
+ *  an approval of its own (`_toolPick`, Codex): a mode that is picked puts both back to its own, and its name alone says nothing of that. The order: the program's own (`spawn.permissionOrder` of its descriptor) */
+function narrows(session, mode, more = []) {
+  const narrower = narrowerIn(session);
+  return [session._permissionMode, ...[...(session._pendingModeReqs?.values() || [])].map((p) => p.mode), ...onItsWay(session, 'mode'), ...more].every((was) => narrower(mode, was));
+}
+
+function narrowerIn(session) {
+  if (session._toolPick?.sandbox || session._toolPick?.approval) return () => false;
+  const SP = require('../harnesses').spawnOf(session.backend || 'claude');
+  return narrowerBy(byName(SP.permissionOrder, { whole: !SP.ownModes }));
+}
+/** Was this pick (`nth` among the person's acts) undone by a later one, a switch of the mode accepted on a card (row B-b79a)? Not where it is the narrower of the two: what was typed
+ *  behind it would run in more than it was typed in. It goes, and it is the one that holds. Nor where the card switched to the very mode that was picked: it goes, and is saved as the person's own pick */
+const undone = (session, mode, nth) => { const to = mode ? switchedSince(session, nth) : null; return !!to && to !== mode && !narrowerIn(session)(mode, to); };
+const BY_A_CARD = 'a switch accepted on a card came after it';
+/** A mode that never reached the program, to every window: the one it was picked in says it, and each badge goes back to the mode the program has */
+function notReached(session, sessionId, mode, by, why) {
+  console.warn(`[${sessionId}] a permission mode never reached the program (${inJournal(why)})`);
+  if (why !== 'process-ended') deps?.broadcast(session, sessionId, { type: 'permission-mode-ack', sessionId, ok: false, undelivered: true, mode, by: windowName(by), ...(why === BY_A_CARD ? { over: 'card', error: MODE_OVER } : { error: MODE_UNDELIVERED }) });
+}
+
 /** The name a page gives itself with a press: said back as it came, never read; anything but a short word is none. */
 const windowName = (by) => (typeof by === 'string' && /^[a-z0-9]{1,32}$/.test(by) ? by : undefined);
 
@@ -117,9 +142,12 @@ const windowName = (by) => (typeof by === 'string' && /^[a-z0-9]{1,32}$/.test(by
  * that never went, or was not read, is no pick: the person was told that the mode was not changed. `by` = the name the pressing window gives itself: a
  * refusal and a loss go to every window with it, and that one alone says them to the person (src/lib/chat-view.js _onPermissionModeAck).
  * `person` = the socket that pressed was proven a person's at its handshake: then the pick is saved as made by hand (row B-4492, src/stated-picks.js ⑪).
+ * `nth` = its place among the person's acts, where it has one: it is taken ONCE, as the pick comes in. One that waited behind a message (src/server/user-input.js `behind`) would else be the later act
+ * of the two as it is sent, and go behind a switch that was accepted on a card meanwhile.
  */
-function pressMode(session, sessionId, adapter, mode, by, { person = false } = {}) {
+function pressMode(session, sessionId, adapter, mode, by, { person = false, nth = nthAct() } = {}) {
   if (!session || session.mode !== 'chat' || !mode || !adapter) return;
+  const first = narrows(session, mode);   // asked before its own note stands below
   const tracked = adapter.buildTrackedSetPermissionMode?.(mode) || null, id = tracked ? tracked.requestId : null;
   const pend = tracked ? (session._pendingModeReqs ||= new Map()) : null;
   if (pend) {
@@ -137,17 +165,17 @@ function pressMode(session, sessionId, adapter, mode, by, { person = false } = {
   const undelivered = (why) => {
     if (note) session._pendingModeReqs?.delete(note);   // its own alone: an older press that was read may still be confirmed (主开发 r15748)
     if (pend?.has(id)) for (const rid of [...pend.keys()]) { pend.delete(rid); if (rid === id) break; }   // …and every older one, as the reader does at an answer: the badge turns back to the mode the program has, and the hub's own allowing with it
-    console.warn(`[${sessionId}] a permission mode never reached the program (${inJournal(why)})`);
-    if (why !== 'process-ended') deps.broadcast(session, sessionId, { type: 'permission-mode-ack', sessionId, ok: false, undelivered: true, mode, by: windowName(by), error: MODE_UNDELIVERED });
+    notReached(session, sessionId, mode, by, why);
   };
   if (unreachable(session, deps.road)) { undelivered(ending(session) ? 'process-ended' : 'no connection'); return; }
-  sendPress(session, line, deps.road, { sessionId, slot: 'mode', id, byId: id != null && namesLines(session, sessionId), went, lost: undelivered,
-    replaced: (written) => { if (!written) pend?.delete(id); } });   // an older press that never went: the last one wins
+  sendPress(session, line, deps.road, { sessionId, slot: 'mode', what: mode, first, each: true, id, byId: id != null && namesLines(session, sessionId), went, lost: undelivered, waits: (why) => sayWaits(session, sessionId, WISHES.mode, why),
+    replaced: (written) => { if (!written) pend?.delete(id); },   // an older press that never went: the last one wins
+    still: () => !undone(session, mode, nth), gone: () => undelivered(BY_A_CARD) });
 }
 
 /**
  * THE MODEL AND THE EFFORT (主开发 r15374 (9)): A WISH THAT STANDS. The pick is saved as the person's own at the press and its chip shows it; its
- * line is never given up while the process lives: no bridge now ⇒ it goes at the next connect, however late, the last pick alone, and that it
+ * line is never given up while the process lives: no bridge now ⇒ it goes at the next connect, however late, the last pick alone (an older one too that something was typed behind, in front of that), and that it
  * waits is said once. A model takes the place of one that still waits, so an effort judged for it stays behind it; an effort goes to the end, for
  * it is judged for the model picked last. `effort-reset` is the line that
  * puts the effort back to automatic, because the new model does not take it (src/effort-verdict.js) or because the person picked that (`picked`): a
@@ -157,23 +185,25 @@ function pressMode(session, sessionId, adapter, mode, by, { person = false } = {
  * opens a bridge. Those say so by a code of their own: saved, not told, pick it again once it is connected.
  */
 const WISHES = Object.freeze({
+  mode: { code: 'mode-waits', words: 'The new permission mode has not reached the agent yet: it goes with the next connection, before what was typed after it.' },   // row B-b79a: only where something was; else it is given up, and said (MODE_UNDELIVERED)
   model: { code: 'model-waits', words: 'The new model has not reached the agent yet: it goes with the next connection.',
     cut: { code: 'model-not-told', words: 'The new model is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.' } },
   effort: { code: 'effort-waits', words: 'The new effort level has not reached the agent yet: it goes with the next connection.',
     cut: { code: 'effort-not-told', words: 'The new effort level is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.' } },
 });
+function sayWaits(session, sessionId, say, why, cut = false) {
+  console.warn(`[${sessionId}] a pick (${say.code}) did not reach the program (${inJournal(why)}): ${cut ? 'no connection will come before the hub\'s next start' : 'it goes at the next connect'}`);
+  deps.broadcast(session, sessionId, { type: 'error', scope: 'action', code: say.code, sessionId, error: say.words, message: say.words });
+}
 /** Is this a conversation a pick can still reach: over a bridge, or once one is there again (the re-attach ladder, an attach that waits or failed)? */
 const takesWish = (session) => !!session && session.mode === 'chat' && !!(session.pty || session._ladder || session._attachFailed || typeof session._attachPending === 'function');
 function pressWish(session, sessionId, kind, line, { picked = false } = {}) {
   if (!session || session.mode !== 'chat') return;
   if (!deps) { session.pty?.write(line + '\n'); return; }
   const id = idOf(line), reset = kind === 'effort-reset', wish = WISHES[reset && picked ? 'effort' : kind];
-  if (reset) dropPress(session, 'effort');
-  sendPress(session, line, deps.road, { sessionId, slot: kind, id, byId: id != null && namesLines(session, sessionId), keeps: true, inPlace: kind === 'model', ahead: reset ? 'model' : null, waits: (why, cut) => {
-    if (!wish) return;
-    const say = cut ? wish.cut : wish;
-    console.warn(`[${sessionId}] a pick (${say.code}) did not reach the program (${inJournal(why)}): ${cut ? 'no connection will come before the hub\'s next start' : 'it goes at the next connect'}`);
-    deps.broadcast(session, sessionId, { type: 'error', scope: 'action', code: say.code, sessionId, error: say.words, message: say.words });
+  if (reset && !typedBehind(session, 'effort', deps.road)) dropPress(session, 'effort');
+  sendPress(session, line, deps.road, { sessionId, slot: kind, id, byId: id != null && namesLines(session, sessionId), keeps: true, inPlace: kind === 'model', each: true, ahead: reset ? 'model' : null, waits: (why, cut) => {
+    if (wish) sayWaits(session, sessionId, cut ? wish.cut : wish, why, cut);
   }, lost: () => { if (wish) console.log(`[${sessionId}] a pick (${wish.code}) was not sent: the conversation ended`); } });
 }
 
@@ -191,4 +221,4 @@ function rewindWritten(session) {
   if (sessionId) watchStdin({ activeSessions, sessionId, session, ptyQuietSince, heal: (why) => reattachLocalPty(sessionId, session, why) });
 }
 
-module.exports = { install, pressStop, dropStop, pressMode, pressWish, takesWish, rewindClosed, rewindWritten, notSaved, STOP_UNDELIVERED, MODE_UNDELIVERED, WISHES };
+module.exports = { install, pressStop, dropStop, narrows, undone, notReached, BY_A_CARD, pressMode, pressWish, takesWish, rewindClosed, rewindWritten, notSaved, STOP_UNDELIVERED, MODE_UNDELIVERED, MODE_OVER, WISHES };

@@ -356,7 +356,7 @@ console.log('⑧ the three wrappers that call prompt-context themselves confirm 
   ok(verdictOf([codex, acp, agy].every(sends)), 'each asks with X-VibeSpace-Confirm (the hub stages its marks)');
   ok(codex.indexOf("contextCarried(data.delivery)") > codex.indexOf("await request('thread/inject_items'") && codex.indexOf("await request('thread/inject_items'") > 0,
     'codex-chat: confirmed only after thread/inject_items answered (the thread holds it)');
-  const ia = acp.indexOf("const pr = request('session/prompt'"), ic = acp.indexOf('if (writable && carriedId) contextCarried(carriedId);'), ix = acp.indexOf('if (mine.cancelled) { endPrompt(mine, \'cancelled\', null, opts); return; }');
+  const ia = acp.indexOf("const pr = request('session/prompt'"), ic = acp.indexOf('if (writable && carriedId) contextCarried(carriedId);'), ix = acp.indexOf('if (mine.cancelled) { peerBack(mine, \'stopped before it was delivered\'); endPrompt(mine, \'cancelled\', null, opts); return false; }');
   ok(ia > 0 && ic > ia && ix > 0 && ix < ia && verdictOf(/carriedId = ctxDelivery; ctxDelivery = null;/.test(acp)), 'acp: the turn\'s own id, confirmed only once its prompt is written to the agent — a prompt Stopped before dispatch confirms nothing');
   const gw = agy.indexOf("child.stdin.write(JSON.stringify({ event: 'user', message: { content: body } }) + '\\n');"), gc = agy.indexOf('if (carriedId) contextCarried(carriedId);');
   ok(gw > 0 && gc > gw && verdictOf(/carriedId = ctxDelivery; ctxDelivery = null;/.test(agy)), 'agy: the turn\'s own id, confirmed only after its text (which carries the context) is on the agent\'s stdin');

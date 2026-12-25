@@ -2154,7 +2154,7 @@ await section(async () => {
       '46d server.js refreshes the model lists through every descriptor\'s models() (codex: src/harnesses/codex-models.js)');
     const { createRequire } = await import('node:module');
     const { SPAWN_ROWS } = createRequire(import.meta.url)('../src/harnesses/index.js');
-    const readers = wc + read('src/server/otel-ingest.js') + read('src/server/fork-start.js');
+    const readers = wc + read('src/server/otel-ingest.js') + read('src/server/fork-start.js') + read('src/server/press-road.js');
     const unread = Object.keys(SPAWN_ROWS).filter((k) => !new RegExp(`\\b(?:SP|spawnOf\\([^)]*\\))\\.${k}\\b`).test(readers));
     ok(Object.keys(SPAWN_ROWS).length >= 10 && unread.length === 0, `46d every declared spawn row has a reader (${Object.keys(SPAWN_ROWS).length} rows)${unread.length ? ' — unread: ' + unread.join(', ') : ''}`);
     ok(branchLines("          if (backend === 'claude' && sessionMode === 'terminal' && data.hostId) {").length === 1

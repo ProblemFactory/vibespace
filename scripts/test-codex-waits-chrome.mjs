@@ -10,6 +10,9 @@
 //   ③ the hub starts again while one waits: both pages list it still, and it runs as it was sent
 //   ④ the wrapper is killed outright while one waits: the page says so, and its words stand in the box of the conversation's next session
 //   ⑤ the conversation is ended by its person while one waits: the same
+//   ⑥ the two harnesses whose messages wait with their own wrapper, OpenCode (over the Agent Client Protocol) and Antigravity, each over the stand-in of its quick suite
+//      (scripts/lib/acp-waits-world.mjs, agy-waits-world.mjs): the mode's menu says what holds there, a message that waits under another mode than stands says on both
+//      pages that it runs as sent, and in which mode, and each runs in the mode it was sent in
 // PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`), one a scene, language and width.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -23,6 +26,9 @@ import { startChrome } from './cdp-page-target.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';
 import { idOf, endId } from './lib/ends-by-identity.mjs';
 import { checker } from './lib/check.mjs';
+import { acpWorld } from './lib/acp-waits-world.mjs';
+import { agyWorld } from './lib/agy-waits-world.mjs';
+import { modeFromWords } from '../src/lib/notice-words.js';
 const require = createRequire(import.meta.url), repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
@@ -33,7 +39,7 @@ const ZH = (await import('../src/lib/i18n-zh.js')).default, SHOTS = process.env.
 const TMP = scratchDir('stmp-codex-waits-chrome'); fs.chmodSync(TMP, 0o700);
 const VNC_ENV = await vncEnv(), [PORT, CDP_PORT] = await freePorts(2);
 const root = mintRoot('codex-waits-wt'), wt = path.join(root, 't'), home = path.join(root, 'home'), bin = path.join(root, 'stub'), chromeHome = path.join(root, 'chrome-home');
-const PLACES = ['shop', 'stays', 'killed', 'closed'].map((n) => path.join(home, 'work', n)), [SHOP, STAYS, KILLED, CLOSED] = PLACES, THREAD = '019b0000-0000-7000-8000-00000000d0b';
+const PLACES = ['shop', 'stays', 'killed', 'closed', 'open', 'anti'].map((n) => path.join(home, 'work', n)), [SHOP, STAYS, KILLED, CLOSED, OPEN, ANTI] = PLACES, THREAD = '019b0000-0000-7000-8000-00000000d0b';
 for (const d of [bin, chromeHome, ...PLACES, ...PLACES.map((p) => p + '-cap'), path.join(home, '.claude', 'projects'), path.join(home, '.claude', 'sessions'), path.join(home, '.config'), path.join(home, '.vibespace')]) fs.mkdirSync(d, { recursive: true });
 
 // ── the stand-in codex: the version it is asked for, or the stand-in app-server; what it is asked goes into <its folder>-cap, and <its folder>-end ends its turn ──
@@ -43,6 +49,10 @@ const at = process.cwd();
 Object.assign(process.env, { STAND_IN_TIMED_TURNS: '1', STAND_IN_TURN_MS: '80', STAND_IN_CAPTURE_DIR: at + '-cap', STAND_IN_END_FILE: at + '-end', STAND_IN_THREAD: ${JSON.stringify(THREAD)} + ${JSON.stringify(PLACES)}.indexOf(at) });
 require(${JSON.stringify(path.join(repo, 'scripts/fixtures/codex-stand-in-app-server.cjs'))});
 `, { mode: 0o755 });
+// …the stand-ins of the two others: each notes in <its folder>-cap what a message ran under, and the file `end` there ends its turn. Asked for anything but a conversation they answer nothing
+const AGENTS = { opencode: `if (process.argv[2] !== 'acp') process.exit(1); process.argv[2] = process.cwd() + '-cap'; require(${JSON.stringify(acpWorld('waits-chrome-acp').program)});`,
+  antigravity: `if (!process.argv.includes('--input-format')) process.exit(1); process.env.STAND_IN_DIR = process.cwd() + '-cap'; require(${JSON.stringify(agyWorld('waits-chrome-agy', '').program)});` };
+for (const [name, text] of Object.entries(AGENTS)) fs.writeFileSync(path.join(bin, name), `#!${process.execPath}\n${text}\n`, { mode: 0o755 });
 /** every request that conversation's app-server got */
 const asked = (cwd, method) => fs.readdirSync(cwd + '-cap').flatMap((f) => fs.readFileSync(path.join(cwd + '-cap', f), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } })).filter((m) => m.method === method).map((m) => m.params);
 const starts = (cwd) => asked(cwd, 'turn/start').map((p) => `${p.input[0].text}: ${p.sandboxPolicy && p.sandboxPolicy.type}`), turnEnds = (cwd) => fs.writeFileSync(cwd + '-end', '');
@@ -52,14 +62,14 @@ execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' })
 for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules')); fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 fs.writeFileSync(path.join(wt, 'data', 'settings.json'), JSON.stringify({ 'agents.stopBookkeepingNudge': false }));   // VibeSpace's own reminder at an answer's end is a turn more: off here
-const HUB_ENV = { ...strippedEnv(), ...VNC_ENV, HOME: home, CODEX_CMD: path.join(bin, 'codex'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' };
+const HUB_ENV = { ...strippedEnv(), ...VNC_ENV, HOME: home, CODEX_CMD: path.join(bin, 'codex'), OPENCODE_CMD: path.join(bin, 'opencode'), ANTIGRAVITY_CMD: path.join(bin, 'antigravity'), VIBESPACE_OPENCODE_SERVE: '0', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' };
 const hub = startHub({ root, tree: wt, port: PORT, env: HUB_ENV });
 const { child: chrome } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic',
   '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', `--user-data-dir=${path.join(root, 'chrome')}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: TMP }), HOME: chromeHome } });
 let ended = false; const end = () => { if (ended) return; ended = true; try { chrome.kill('SIGKILL'); } catch { } };
 process.on('exit', end);
 const pend = new Map(), pageErrors = [], shots = []; let seq = 0;
-armWatchdog({ capMs: 240e3, exit: () => { end(); process.exit(1); }, pending: () => [...pend.keys()].map((id) => `CDP call #${id}`) });
+armWatchdog({ capMs: 300e3, exit: () => { end(); process.exit(1); }, pending: () => [...pend.keys()].map((id) => `CDP call #${id}`) });
 await hub.ready();
 const WebSocket = require('ws');
 /** one CDP socket → its `cdp` */
@@ -87,7 +97,10 @@ const tab = async (lang, width, height, mobile) => {
   const key = async (k, code) => { for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code }); };
   const p = {
     t, ev, press, up, front: () => cdp('Page.bringToFront'),
-    open: async (sid, name, cwd) => { await ev(`(window.__sid = ${JSON.stringify(sid)}, app.attachSession(${JSON.stringify(sid)}, ${JSON.stringify(name)}, ${JSON.stringify(cwd)}, { mode: 'chat', backend: 'codex' }), true)`); return until(() => ev(`!!${VIEW} && !!${BOX}`), 20000); },
+    /** (a call in the page is nobody's press: a window that came here with the other page's layout stays behind the one that is shown, so it is brought up as a press on its row does. A phone hands the window it showed back once more, half a second after
+     *  another page's came in (src/lib/layout.js keepShown): it is looked at behind that, and brought up again) */
+    open: async (sid, name, cwd, backend = 'codex') => { await ev(`(window.__sid = ${JSON.stringify(sid)}, app.attachSession(${JSON.stringify(sid)}, ${JSON.stringify(name)}, ${JSON.stringify(cwd)}, { mode: 'chat', backend: ${JSON.stringify(backend)} }), true)`); if (!(await until(() => ev(`!!${VIEW} && !!${BOX}`), 20000))) return false;
+      return !!(await until(async () => { await ev(`(app.wm.revealWindow([...app.sessions].find(([, v]) => v.sessionId === window.__sid)[0]), true)`); if (mobile) await sleep(700); return ev(`${BOX}.getClientRects().length > 0`); }, 10000)); },
     send: async (text) => { await p.front(); await ev(`(${BOX}.focus(), true)`); await cdp('Input.insertText', { text }); if (mobile) await press(`(${VIEW}._container.querySelector('.chat-send-btn'))`); else await key('Enter', 13); },   // a phone's Enter is a new line
     runs: () => until(() => ev(`!!${VIEW}._chatInput?.isStreaming`), 15000),
     /** the strip as it is drawn: a row's words, what it says of itself, and what it offers */
@@ -98,6 +111,8 @@ const tab = async (lang, width, height, mobile) => {
     /** the mode's menu: opened, what stands under its rows; then a mode picked in it, or none */
     menu: async () => { await p.front(); const at = await press(`(${VIEW}._container.querySelector('.chat-status-perm'))`); const note = await until(() => ev(`(() => { const items = [...document.querySelectorAll('.chat-status-perm-item')], n = items.length ? items[0].parentElement.querySelector('.chat-status-dropdown-note') : null; if (!n) return null; const r = n.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { text: n.textContent, seen: !!hit && n.contains(hit), inside: r.right <= innerWidth && r.left >= 0 }; })()`), 6000); return { at, miss: press.lastMiss, note }; },
     pick: async (mode) => { const at = await press(`([...document.querySelectorAll('.chat-status-perm-item')].find((e) => e.querySelector('.chat-status-perm-value')?.textContent === ${JSON.stringify(mode)}))`); return at === true; },
+    /** …closed again, nothing picked */
+    shut: async () => { await press(`(${VIEW}._container.querySelector('.chat-status-perm'))`); return !!(await until(() => ev(`!document.querySelector('.chat-status-perm-item')`), 6000)); },
     toasts: () => ev(`[...document.querySelectorAll('.global-toast')].map((e) => e.textContent).join(' | ')`),
     shot: async (name) => { if (!SHOTS) return; await p.front(); await sleep(450); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `${name}-${lang}-${width}.png`), Buffer.from(r.data, 'base64')); shots.push(`${name}-${lang}-${width}.png`); },
   };
@@ -170,6 +185,24 @@ try {
   const C = await waits(CLOSED, 'Last walk'); ws2.send(JSON.stringify({ type: 'kill', sessionId: C.id })); const saidC = await told(), boxC = await again2(CLOSED, 'Last walk'); await desk.shot('closed-again');
   ok(C.stood && !!saidC && boxC, 'the page says the same, and they stand in the box of its next session', { C, saidC, box: await desk.ev(`${BOX}?.value`), toasts: await desk.toasts() });
   ok(starts(CLOSED).length === 1 && asked(CLOSED, 'thread/queue/add').length === 0, 'and it never ran', starts(CLOSED));
+  console.log('⑥ OpenCode and Antigravity: a message that waits with the wrapper itself');
+  const CAPS = require(path.join(repo, 'src/backend-caps.js')).BACKEND_CAPS, { WAITS } = require(path.join(repo, 'src/waits-as-typed.js'));
+  for (const [backend, rule, cwd, name, wide, first, next] of [['opencode', WAITS.acp, OPEN, 'Open road', 'build', 'plan m-a low', 'build m-a low'], ['antigravity', WAITS.agy, ANTI, 'Far moon', 'bypassPermissions', 'plan - -', 'all - -']]) {
+    // (a word of the hub's own may stand in front of the first message: each line is read by its end)
+    const want = [`${FIRST}: ${first}`, `${SIGN}: ${first}`, `${LIST}: ${next}`], id = await begin(cwd, { backend, permissionMode: 'plan' }), there = !!id && !!(await desk.open(id, name, cwd, backend)) && !!(await phone.open(id, name, cwd, backend)), says = rule.modeFrom, row = CAPS[backend].inputModes.queueVerbs;
+    const ranAt = () => { try { return fs.readFileSync(path.join(cwd + '-cap', 'ran'), 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+    await desk.send(FIRST); const on = !!(await desk.runs()) && !!(await phone.runs()) && !!(await until(() => ranAt().length === 1, 15000));
+    await desk.send(SIGN); const before = await desk.shows([SIGN]); await phone.shows([SIGN]);
+    const zh = await phone.menu(); await phone.shot(`mode-menu-${backend}`); const shut = await phone.shut();
+    const en = await desk.menu(); await desk.shot(`mode-menu-${backend}`); const picked = await desk.pick(wide);
+    ok(there && on && [[en, desk], [zh, phone]].every(([m, p]) => !!m.note && m.note.text === modeFromWords(says, p.t) && m.note.seen && m.note.inside) && en.note?.text !== zh.note?.text && picked, `${backend}: the mode\'s menu says from when on a pick holds, on the desk and on the phone`, { there, on, en, zh, picked, frames: there ? undefined : frames.slice(-3).map((f) => JSON.stringify(f).slice(0, 300)) });
+    const marked = []; for (const p of both) marked.push(await until(async () => { const s = await p.strip(); return s.length === 1 && s[0].says === p.t('runs as sent, in {mode}', { mode: 'plan' }) ? s[0] : null; }, 10000));
+    ok(!!before && before[0].says === '' && marked.every((r) => !!r && r.words === SIGN && r.offers === [...row].filter((v) => v !== 'reorder').sort().join('|')), `${backend}: it waits in the strip of both pages, and once a wider mode is picked it says there that it runs as sent, and in which mode`, { before, marked, now: await Promise.all(both.map((p) => p.strip())) });
+    await desk.shot(`strip-${backend}`); await phone.shot(`strip-${backend}`); await desk.send(LIST); await desk.shows([SIGN, LIST]);
+    for (const n of [2, 3]) { fs.writeFileSync(path.join(cwd + '-cap', 'end'), 'x'); await until(() => ranAt().length >= n, 20000); }
+    ok(ranAt().length === 3 && ranAt().every((l, i) => l.endsWith(want[i])), `${backend}: each runs in the mode it was sent in: ${ranAt().map((l) => l.slice(-60)).join(' · ')}`, { want, ran: ranAt(), started: fs.existsSync(path.join(cwd + '-cap', 'started')) ? fs.readFileSync(path.join(cwd + '-cap', 'started'), 'utf8') : null });
+    const none = []; for (const p of both) none.push(await p.shows([])); ok(none.every(Boolean), `${backend}: then nothing waits on either page`, none);
+  }
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
 if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);

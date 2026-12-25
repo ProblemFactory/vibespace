@@ -89,7 +89,7 @@ console.log('— ③ a bridge that never spoke —');
     await until(() => v.prog.lines.length > 1, 1500); await sleep(HEAL_MS); v.done();
     return { sent: sent && sent.ok, deaf: deaf.up, lines: v.lines(), codes: v.codes() };
   };
-  const t = await typedThen(REAL), rt = await typedThen(copyOf('ahead-of-the-lines', { [ROAD]: [['    after: !!(held && held.pty === session.pty && held.lines.length),', '    after: false,']] }));
+  const t = await typedThen(REAL), rt = await typedThen(copyOf('ahead-of-the-lines', { [ROAD]: [['    after: first ? 0 : unsent(session, ptyQuietSince),', '    after: 0,']] }));
   ok(t.sent && t.lines === 'user,interrupt' && t.codes === '', 'typed, then Stop, on one dead bridge: the program reads them in that order', t);
   ok(rt.lines === 'interrupt,user', 'RED (the Stop does not wait for the lines before it): it stops nothing and the message runs after it', rt);
   // pressed once the healed bridge had connected, in the half second before the typed line goes through it
@@ -243,11 +243,11 @@ console.log('— ⑫ the wiring and the words —');
 {
   const ws = read('src/ws-handler.js'), readers = ['claude-stream-json', 'codex-events', 'acp-events'].map((r) => read(`src/server/stdout/${r}.js`));
   ok(read('server.js').includes("require('./src/server/press-road.js').install({ road: { activeSessions, reattachLocalPty, ptyQuietSince }, broadcast: broadcastToSession, buffersDir: BUFFERS_DIR });"), 'server.js hands the road, the windows and the wrappers\' files in');
-  ok(/pressStop\(session, data\.sessionId, session && adapterRegistry\.get\(session\.backend\), \{ person: ws\._personPage === true, say \}\)/.test(ws) && /pressMode\(session, data\.sessionId, session && adapterRegistry\.get\(session\.backend\), data\.mode, data\.by, \{ person: ws\._personPage === true \}\)/.test(ws) && !/formatInterrupt|formatSetPermissionMode/.test(ws), 'the two ws cases press by this road and write no line of their own');
+  ok(/pressStop\(session, data\.sessionId, session && adapterRegistry\.get\(session\.backend\), \{ person: ws\._personPage === true, say \}\)/.test(ws) && /pressMode\(session, data\.sessionId, session && adapterRegistry\.get\(session\.backend\), data\.mode, data\.by, \{ person: ws\._personPage === true, nth \}\)/.test(ws) && !/formatInterrupt|formatSetPermissionMode/.test(ws), 'the two ws cases press by this road and write no line of their own');
   ok(readers.every((r) => r.includes("if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack') { acked(session, msg); continue; }") && !/_stdinAckReceived/.test(r)), 'every reader hands the wrapper\'s word to the road');
   const pool = read('src/server/usage-pool-engine.js');
   ok(read('server.js').includes("wss, WS_OPEN, presses: () => require('./src/server/press-road.js'),") && pool.includes('\n  presses = () => null,') && /presses\(\)\.pressStop\(session, id, adapter, \{ origin: 'fallback-stop', replaced: again, lost: \(why, runs\) => \{/.test(pool) && !/adapter\.(formatInterrupt|postInterrupt)\(/.test(pool), 'the stop on a forbidden fallback goes by it, and says «turn stopped» once it was read');
-  ok(['zh', 'ja'].every((l) => [REAL.PR.STOP_UNDELIVERED, REAL.PR.MODE_UNDELIVERED].every((s) => read(`src/lib/i18n-${l}.js`).includes(`\n  ${JSON.stringify(s)}: "`))) && [REAL.PR.STOP_UNDELIVERED, REAL.PR.MODE_UNDELIVERED].every((s) => read('src/lib/chat-view.js').includes(`t('${s}')`)), 'both sentences are the page\'s own, in zh and ja');
+  ok(['zh', 'ja'].every((l) => [REAL.PR.STOP_UNDELIVERED, REAL.PR.MODE_UNDELIVERED, REAL.PR.MODE_OVER].every((s) => read(`src/lib/i18n-${l}.js`).includes(`\n  ${JSON.stringify(s)}: "`))) && [REAL.PR.STOP_UNDELIVERED, REAL.PR.MODE_UNDELIVERED, REAL.PR.MODE_OVER].every((s) => read('src/lib/chat-view.js').includes(`t('${s}')`)), 'the three sentences are the page\'s own, in zh and ja');
 }
 
 console.log('— ⑬ a rewind: now or not at all, and once —');

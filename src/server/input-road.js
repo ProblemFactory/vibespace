@@ -66,9 +66,9 @@ const owed = new WeakMap();   // session → [{line, still, sent, gone, lost, �
 const take = (session) => { const l = owed.get(session) || []; owed.delete(session); return l; };
 const waits = (session, a) => (owed.get(session) || []).includes(a);
 const standing = (session) => (owed.get(session) || []).filter((a) => a.keeps);   // the picks among them (`stay`)
-/** `a` waits: at the end, but a pick stands where its number says (`sendPress`), in front of the picks given after it. */
+/** `a` waits: at the end, but a pick stands where its number says (`sendPress`), in front of the picks given after it, and one of two modes that wait in front of the later one. */
 function queue(session, a) {
-  const l = owed.get(session) || [], i = a.keeps ? l.findIndex((b) => b.keeps && b.no > a.no) : -1;
+  const l = owed.get(session) || [], i = l.findIndex((b) => (a.keeps ? b.keeps : a.of && b.of === a.of) && b.no > a.no);
   owed.set(session, i < 0 ? [...l, a] : [...l.slice(0, i), a, ...l.slice(i)]);
 }
 const codeOf = (err) => (err && (err.code || err.name)) || 'error';
@@ -92,6 +92,8 @@ function unreachable(session, road) {
 /** Is the bridge one that spoke (or has none to speak through: a pipe, another machine's link)? What is written into it now is forwarded, as far
  *  as this hub can know. */
 const replaying = (session, pty) => { const held = session._bridgeHeldInputs; return !!(held && held.pty === pty && held.replaying); };   // typed lines still to go through this bridge: half a second after a heal (session-stdout replayHeldInputs)
+/** …and how many this bridge has not forwarded: still to go through it, or held by one that has not spoken yet (row B-b79a: a pick's place among them, `sendPress`) */
+const unsent = (session, ptyQuietSince) => { const held = session._bridgeHeldInputs; return held && held.pty === session.pty && (held.replaying || ptyQuietSince(session, Number(session._ptyOpenedAt) || 0)) ? held.lines.length : 0; };
 const connected = (session, { ptyQuietSince }) => !!session.pty && !session._ladder && (!session.socketPath || !ptyQuietSince(session, Number(session._ptyOpenedAt) || 0));
 /** Is the link to its machine down, by the wrapper's own word (`_remoteState`)? Both chat wrappers (data/bin/chat-wrapper.js,
  *  data/bin/codex-chat-wrapper.js `scheduleReconnect`) try without end and say «reconnecting» anew at every failed try. THE WORD THAT TAKES IT
@@ -172,8 +174,8 @@ function sendAnswer(session, line, road, { sessionId, id = null, allow = false, 
 }
 
 /**
- * MAY A LINE NOBODY PRESSED GO NOW (the automatic continue, server.js sendToSession; 主开发 r15421)? Where an answer would be written at once, and no
- * typed lines are still to go through this bridge. Else nothing is written, held or noted, and its asker tries again. In the typed message's hold
+ * MAY A LINE NOBODY PRESSED GO NOW (the automatic continue, server.js sendToSession; 主开发 r15421)? Where an answer would be written at once, no
+ * typed lines are still to go through this bridge, and no pick is (`pending`: it would run in what stood before that). Else nothing is written, held or noted, and its asker tries again. In the typed message's hold
  * it stood without an age: a heal hours later read it out IN FRONT of the person's next words, a turn nobody typed under a permission long
  * past, and a Stop pressed meanwhile went behind it.
  * The refusal looks after the bridge too, for nobody else may be writing into it: one that has said nothing since it was opened, for the detector's
@@ -181,7 +183,7 @@ function sendAnswer(session, line, road, { sessionId, id = null, allow = false, 
  * confirm has the reason): healed in front of its preamble, a bridge that did connect would have its typed lines sent twice.
  */
 function takesNow(session, sessionId, road) {
-  if (connected(session, road) && !replaying(session, session.pty)) return true;
+  if (connected(session, road) && !replaying(session, session.pty) && !pending(session)) return true;
   const bridge = session.pty, since = Number(session._ptyOpenedAt) || 0;
   const silent = () => !!bridge && session.pty === bridge && !session._ladder && since > 0 && Date.now() - since >= STDIN_QUIET_MS && road.ptyQuietSince(session, since) && road.activeSessions.get(sessionId) === session;
   if (silent()) setImmediate(() => {
@@ -200,9 +202,19 @@ function takeBack(session, why, id = null) {
   return off.length;
 }
 
+/** A MODE SWITCH THE PERSON ACCEPTED ON A CARD (src/server/helper-asks.js), `nth` = that answer's place among the person's acts (counted, for a clock can be set back): a mode picked
+ *  before it is the older act, and is not sent behind it, or once more behind it (src/server/press-road.js `undone`: but for a narrower one, or the very mode it switched to; row B-b79a). */
+let acts = 0;
+const nthAct = () => ++acts;
+const switched = new WeakMap();   // session → { nth, mode } of the last one
+const modeSwitched = (session, nth, mode) => { if (!(switched.get(session)?.nth > nth)) switched.set(session, { nth, mode }); };
+/** …since the act `nth`? → the mode it switched to, or null */
+const switchedSince = (session, nth) => { const s = switched.get(session); return s && s.nth > nth ? s.mode : null; };
+
 // ── A PRESS, UNTIL THE WRAPPER SAYS IT READ IT (主开发 r15374; src/server/press-road.js: a Stop, the permission mode) ──
 const presses = new WeakMap();   // session → Map(slot → the press on its way): one a slot, the last one pressed
 const ackers = new WeakSet();    // the conversations whose wrapper was heard to say that it read a line
+const busy = new WeakSet();      // the conversations whose presses are being put in order or written this moment: no held line goes before that is done (`inOrder`)
 let given = 0;                   // the presses given so far: the order the picks stand in (`queue`)
 
 /** The end of a press, told once: off every list. */
@@ -212,10 +224,34 @@ function end(session, p, what, why) {
   all.delete(p.slot); p.read = what === 'heard';
   if (waits(session, p)) owed.set(session, owed.get(session).filter((a) => a !== p));
   tell(p.told[what], why);
+  release(session);
   return true;
 }
-/** A wrapper that was never heard to say it read a line: any byte since the write counts, as watchStdin's rule has it. */
-const heardByBytes = (session, p, ptyQuietSince) => !p.byId && !ackers.has(session) && p.at > 0 && !ptyQuietSince(session, p.at + 1);
+/** A wrapper that was never heard to say it read a line: any byte since the write counts, as watchStdin's rule has it, of the bridge it was written into. */
+const heardByBytes = (session, p, ptyQuietSince) => !p.byId && !ackers.has(session) && p.at > 0 && p.into === session.pty && !ptyQuietSince(session, p.at + 1);
+/** IS THERE A PRESS THAT THE NEXT TYPED LINE HAS TO FOLLOW (row B-b79a)? One that this bridge was not given: it waits for a bridge, or the one it was written into was replaced before anybody read it.
+ *  Written past it, the line would run in what stood before the pick. It ends by itself: the press goes at the bridge's first words or at its own look (some five seconds), or it is given up.
+ *  `first` = only one that goes in front of every line that waits; but while an answer waits (`unanswered`) every one counts: the lines would take a pick behind them along past that answer. Without a socket file nobody looks after a press (`watchStdin`): none is waited for there. */
+const ungiven = (session) => (session.socketPath ? [...(presses.get(session)?.values() || [])].filter((p) => p.into !== session.pty) : []);
+/** …and is there an answer that no bridge was given yet? One is held for half a second behind first words that are not an attach's own (`heard`), on a bridge that would take a line already: a pick made in that time goes behind it. In front of it, a
+ *  switch on that card, the older act, would undo the pick */
+const unanswered = (session) => (owed.get(session) || []).some((a) => !a.slot);
+const pending = (session, first = false) => ungiven(session).some((p) => !first || !p.after || unanswered(session));
+/** The first `n` of the held lines went (all of them: the bridge spoke, so it forwarded what it was given): a press counts the lines before it anew. */
+const forwarded = (session, n = Infinity) => { for (const p of ungiven(session)) p.after = Math.max(0, p.after - n); };
+/** The lines that were held for one (session-stdout holdInputs) go once none is left in front of them; into a bridge that has not spoken, once none is left at all: what is written there may be written
+ *  again into the next one, and a press among them would have lost its place. */
+function release(session) {
+  const held = session._bridgeHeldInputs;
+  if (held && held.flush && held.pty === session.pty && !busy.has(session) && !pending(session, !held.quiet())) held.flush();
+}
+/** …and never between two presses that are being written */
+function inOrder(session, f) {
+  if (busy.has(session)) { f(); return; }
+  busy.add(session);
+  try { f(); } finally { busy.delete(session); }
+  release(session);
+}
 
 /** A WISH THAT STANDS (`keeps`, 主开发 r15374 (9): the model, the effort): no bridge took it, or none that reads. It is not given up, it goes at
  *  the next connect, however late (`heard`); that it waits is told once, and once more when no connection will come any more (`cutOff`). The
@@ -224,7 +260,7 @@ function stay(session, p, why) {
   if (presses.get(session)?.get(p.slot) !== p) return;
   if (!waits(session, p)) queue(session, p);
   const cut = cutOff(session);
-  if (!p.said || (cut && p.said !== 'cut off')) { p.said = cut ? 'cut off' : true; tell(p.told.waits, why, cut); }
+  if (!p.said || (cut && p.said !== 'cut off')) { p.said = cut ? 'cut off' : true; if (p.slot === p.of) tell(p.told.waits, why, cut); }   // of two of a kind the later one says it for both
 }
 
 /**
@@ -238,44 +274,65 @@ function stay(session, p, why) {
  * WISHES GO IN THEIR ORDER (主开发 r15421 (c), r15447 (a)): one that replaces an unread one goes to the end, or takes its place (`inPlace`: a model,
  * so that an effort picked for it stays behind it); one `ahead` of another's slot stands right in front of it; and a pick pressed on a bridge that
  * stands goes behind those that still wait, never past them.
+ * AMONG TYPED LINES EACH STANDS WHERE IT WAS PRESSED (row B-b79a): `after` = how many of the lines that a dead bridge holds were typed before it; the replay writes it behind those and in front of the next
+ * (`between`), and a line typed behind a press that this bridge was not given is held for it (`pending`; session-stdout writeSessionInput): it runs under what was picked before it, and under nothing picked since.
+ * `first` = in front of them all: a mode known to be narrower than what stands and than every one on its way.
+ * `each` (a mode, a model, an effort) = it takes no place of an older one that has lines behind it which wait (`followed`), and none of the two is given up while they do: without it they, or what is typed next, would run in what stood before the pick.
+ * Written, a later one ends every older one of its kind: sent anew, that would undo it.
+ * `what` = its value (`onItsWay`).
  */
-function sendPress(session, line, road, { sessionId, slot, id = null, byId = false, still = null, keeps = false, inPlace = false, ahead = null, ...told }) {
+function sendPress(session, line, road, { sessionId, slot, id = null, byId = false, still = null, keeps = false, inPlace = false, ahead = null, first = false, each = false, what = null, ...told }) {
   if (!presses.has(session)) presses.set(session, new Map());
-  const all = presses.get(session), older = all.get(slot), held = session._bridgeHeldInputs, { ptyQuietSince } = road;
-  if (older) end(session, older, 'replaced', older.at > 0);
-  const no = older && inPlace ? older.no : ahead && all.get(ahead) ? all.get(ahead).no - 0.5 : ++given;
-  const p = { line, slot, no, keeps, id: id == null ? null : String(id), byId: !!byId && id != null, still, told, at: 0, healed: false, read: false, said: false,
-    after: !!(held && held.pty === session.pty && held.lines.length),   // typed lines this bridge has not forwarded were given before it: it follows them (`free`, `heard`)
-    gone: () => end(session, p, 'gone'), lost: (why) => (keeps && why !== 'process-ended' ? stay(session, p, why) : end(session, p, 'lost', why)) };
-  const mine = () => all.get(slot) === p, free = () => connected(session, road) && !(p.after && replaying(session, session.pty));
+  const all = presses.get(session), older = all.get(slot), { ptyQuietSince } = road, kept = each && !first ? [...all.values()].filter((o) => o.of === slot && followed(session, o, road)) : [];
+  const no = older && inPlace && !kept.includes(older) ? older.no : ahead && all.get(ahead) ? all.get(ahead).no - 0.5 : ++given;
+  const p = { line, slot, of: slot, what, no, keeps, into: undefined, id: id == null ? null : String(id), byId: !!byId && id != null, still, told, at: 0, healed: false, read: false, said: false,
+    after: first ? 0 : unsent(session, ptyQuietSince),   // typed lines this bridge has not forwarded were given before it: it follows them (`free`, `between`, `heard`)
+    gone: () => end(session, p, 'gone'), lost: (why) => (why !== 'process-ended' && (keeps || (each && !cutOff(session) && (behind(session, p, road) || olders().length > 0))) ? stay(session, p, why) : end(session, p, 'lost', why)) };
+  const olders = () => [...all.values()].filter((o) => o !== p && o.of === slot && o.no < p.no);
+  const mine = () => all.get(p.slot) === p, free = () => !(each && unanswered(session)) && connected(session, road) && !(p.after && replaying(session, session.pty));
   const write = () => { try { if (p.still && !p.still()) { p.gone(); return; } session.pty.write(p.line + '\n'); } catch (err) { p.lost(codeOf(err)); return; } p.sent(); };
   p.sent = () => {   // it was written: here, or by `heard` at a connect
-    const bridge = session.pty;
-    p.at = Date.now();
+    const bridge = p.into = session.pty, at = p.at = Date.now();
+    p.after = 0;   // so were the lines typed before it: should it go once more, it goes in front of what waits then
+    for (const o of olders()) end(session, o, 'replaced', o.at > 0);
     tell(p.told.went, () => p.read || (mine() && heardByBytes(session, p, ptyQuietSince)));
     watchStdin({ activeSessions: road.activeSessions, sessionId, session, ptyQuietSince, owes: () => {
-      if (!mine() || waits(session, p)) return false;
+      if (!mine() || p.at !== at || waits(session, p)) return false;   // `at`: it was written again since, and that one has a look of its own
       if (heardByBytes(session, p, ptyQuietSince)) { end(session, p, 'heard'); return false; }
       return true;
     }, heal: () => {
-      if (p.healed) { p.lost('not read'); return; }
+      if (session.pty !== bridge && free()) { p.healed = true; write(); release(session); return; }   // another bridge stands already: it is given it, however often this one was written
+      if (p.healed && !(each && session.pty !== bridge && unanswered(session))) { p.lost('not read'); return; }   // …but for one that waits for its turn alone, behind an answer: it goes, or is given up, with that
       p.healed = true;
-      if (session.pty !== bridge && free()) { write(); return; }   // another bridge stands already
       let next = session.pty !== bridge || !!session._ladder;                        // …or is being opened
       try { next = next || road.reattachLocalPty(sessionId, session, 'Broken pty stdin detected (a press was not read — it goes once more through the new bridge)'); } catch (err) { console.warn(`[${sessionId}] the re-attach for a press that was not read threw: ${(err && (err.code || err.name)) || 'error'}`); }
       if (next) wait(session, p, road, sessionId); else p.lost('not read');
     } });
   };
-  all.set(slot, p);
-  const none = keeps && !!unreachable(session, road);   // asked first: an attach that still waits is opened by it
-  if (free()) {
-    if (!keeps || !standing(session).length) { write(); return; }
-    queue(session, p);
-    const l = standing(session);
-    owed.set(session, owed.get(session).filter((a) => !a.keeps));
-    pass(session, session.pty, l);
-  } else if (none) p.lost(ending(session) ? 'process-ended' : 'no connection'); else wait(session, p, road, sessionId);
+  inOrder(session, () => {
+    for (const o of [...all.values()].filter((x) => x.of === slot)) {
+      if (!kept.includes(o)) end(session, o, 'replaced', o.at > 0);   // nothing was typed between the two that still waits, or this one goes in front of that too
+      else if (o === older) { all.delete(slot); o.slot = `${slot} ${++given}`; all.set(o.slot, o); }   // on its way still, under a name of its own
+    }
+    all.set(slot, p);
+    const none = keeps && !!unreachable(session, road);   // asked first: an attach that still waits is opened by it
+    if (free()) {
+      if (!keeps || !standing(session).length) { write(); return; }
+      queue(session, p);
+      const l = standing(session);
+      owed.set(session, owed.get(session).filter((a) => !a.keeps));
+      pass(session, session.pty, l);
+    } else if (none) p.lost(ending(session) ? 'process-ended' : 'no connection'); else wait(session, p, road, sessionId);
+  });
 }
+
+/** What was pressed of this slot and is on its way: the value of each. */
+const onItsWay = (session, slot) => [...(presses.get(session)?.values() || [])].filter((p) => p.of === slot).map((p) => p.what);
+/** Was a line typed behind `p` that no bridge has taken? …while this bridge was not given `p` either? */
+const behind = (session, p, { ptyQuietSince }) => unsent(session, ptyQuietSince) > p.after;
+const followed = (session, p, road) => p.into !== session.pty && behind(session, p, road);
+/** …the one of this slot: a line that takes it back leaves it be then */
+const typedBehind = (session, slot, road) => { const p = presses.get(session)?.get(slot); return !!p && followed(session, p, road); };
 
 /** A press that is not wanted any more (a Stop, once the person typed a new message): off the road. → was there one? */
 function dropPress(session, slot) { const p = presses.get(session)?.get(slot); return p ? end(session, p, 'dropped', p.at > 0) : false; }
@@ -286,21 +343,30 @@ function acked(session, msg) {
   session._stdinAckReceived = true;
   if (msg.type !== '_stdin_ack') return;
   ackers.add(session);
-  for (const p of [...(presses.get(session)?.values() || [])]) if (p.at > 0 && (msg.msg_id != null ? String(msg.msg_id) === p.id : !p.byId)) end(session, p, 'heard');
+  for (const p of [...(presses.get(session)?.values() || [])]) if (p.at > 0 && (msg.msg_id != null ? String(msg.msg_id) === p.id : !p.byId && p.into === session.pty)) end(session, p, 'heard');   // no name: only what this bridge was given
 }
 
 /** The first bytes of a bridge (session-stdout's setupSessionPty): connected ⇒ everything that waited goes now, each judged again first. A press
- *  that followed typed lines goes behind them: the healer writes those a moment later and calls here again. */
+ *  that followed typed lines goes behind them: the healer writes those a moment later and calls here again. Lines that were held for a press in
+ *  front of them go behind it, now (`release`). */
 function heard(session, pty, up) {
-  if (!owed.has(session)) return;
+  const held = session._bridgeHeldInputs;
+  if (!owed.has(session) && !(held && held.pty === pty && held.flush)) return;
   if (!up) { setTimeout(() => { if (session.pty === pty && !session._ladder) heard(session, pty, true); }, BANNER_MS); return; }
   if (session.pty !== pty) return;
-  const behind = replaying(session, pty), all = take(session), later = all.filter((a) => a.after && behind);
+  const still = replaying(session, pty), all = take(session), later = all.filter((a) => a.after && still);
   if (later.length) owed.set(session, later);
   pass(session, pty, all.filter((a) => !later.includes(a)));
 }
+/** Those `n` typed lines went through this bridge: what was pressed behind them, and in front of the next, goes now. */
+function between(session, pty, n) {
+  const l = owed.get(session) || [], now = l.filter((a) => a.after && a.after <= n);
+  if (!now.length) return;
+  owed.set(session, l.filter((a) => !now.includes(a)));
+  pass(session, pty, now);
+}
 /** Write them into this bridge, in their order, each judged again first. */
-function pass(session, pty, l) {
+function pass(session, pty, l) { inOrder(session, () => {
   for (const a of l) {
     let went = false, why = null;
     try {
@@ -310,7 +376,7 @@ function pass(session, pty, l) {
     } catch (err) { why = codeOf(err); }
     if (went) tell(a.sent); else tell(a.lost, why);
   }
-}
+}); }
 
 /** No bridge will take them: the detector's heal did not help, the re-attach ladder stopped, or the process ended. EVERYTHING of the
  *  conversation that waits is given up together, an answer pressed a moment ago too: they wait for the same bridge, and the one that did not
@@ -318,7 +384,7 @@ function pass(session, pty, l) {
 function giveUp(session, why) {
   const l = take(session), answers = l.filter((a) => !a.slot).length;
   if (answers) console.warn(`[answer] ${answers} answer(s) never reached the program (${why}) — their questions wait again`);
-  for (const a of l) tell(a.lost, why);
+  inOrder(session, () => { for (const a of l) tell(a.lost, why); });
 }
 
-module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, LINK_WORD_MS, linkStateOf, linkDownWord, linkTold, withAge, linkHolds, linkDigest, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, sendPress, dropPress, acked, heard, giveUp };
+module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, LINK_WORD_MS, linkStateOf, linkDownWord, linkTold, withAge, linkHolds, linkDigest, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, nthAct, modeSwitched, switchedSince, sendPress, dropPress, onItsWay, pending, release, forwarded, typedBehind, acked, heard, between, giveUp };

@@ -25,6 +25,7 @@ const PHONE_MQ = typeof window !== 'undefined' && window.matchMedia ? window.mat
  *  this starts its composer at one line. The NARROW one is the strip's arrangement now (src/lib/strip-table.js — lane
  *  mask-value-shape): the SAME two rows below ONE_ROW_PX, the short forms at SHORT_FORM_PX; nothing behind ⋯ / ﹀. */
 export const SHORT_WINDOW_PX = 300;
+import { modeFromWords } from './notice-words.js'; // PURE (B-b79a): from when on a picked mode holds, under the mode's menu
 const INPUT_SHUT = /no longer takes what is sent to it/, INPUT_LATE = /did not read in time what was sent to it/;   // B-4f35: src/agentd/attach-cli.js's lines for a program that lives and has closed its input, or was given more than its machine holds for it
 import { waitingChip } from '../helper-ask.js'; // PURE (lane S1): the waiting chip names who waits
 import { billingAuthKey, placementNote, fallbackStripOf, fallbackPressToasts, notMadeWords } from './pool-priority-model.js'; // PURE: THE ONE billing re-render key + the placement note (the title chip's twin)
@@ -2685,10 +2686,11 @@ export class ChatStatusBar {
       dropdown.appendChild(item);
     }
     // B-b79a: from when on a pick holds, where the RUNNING wrapper says it (`modeFrom`, set by the chat view: an older one lives on over an update and does not keep it): the turn that runs goes on under its own
-    if (this.modeFrom === 'next-message') {
+    const words = modeFromWords(this.modeFrom, t);
+    if (words) {
       const note = document.createElement('div');
       note.className = 'chat-status-dropdown-note';
-      note.textContent = t('From your next message on. The turn that runs keeps its mode, and a message that already waits runs in the one it was sent in, or a narrower one.');
+      note.textContent = words;
       dropdown.appendChild(note);
     }
     // row B-4492: how long a mode picked here holds, where the default extra args name one too (a history window starts nothing: nothing is said)

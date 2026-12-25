@@ -2228,7 +2228,7 @@ class CodexMessageManager extends MessageWindow {
     this._queue = items;
     this._queuePublished = true;
     if (Array.isArray(event.verbs)) this._queueVerbs = event.verbs.map((v) => String(v));
-    this._queueModeFrom = event.mode_from === 'next-message' ? event.mode_from : null;   // B-b79a: from when on a mode picked holds, by this process's own word; none said, none known
+    this._queueModeFrom = typeof event.mode_from === 'string' && event.mode_from ? event.mode_from : null;   // B-b79a: from when on a mode picked holds, by this process's own word; the page has a line for each it knows (src/lib/notice-words.js `modeFromWords`), and none for another
     const live = new Set(items.map((it) => String(it.msgId || '')).filter(Boolean));
     for (const it of items) this._stampQueueChip(it.msgId, 'queued', emit);
     // Left the queue with no explicit steer/remove ⇒ it RAN: drop the chip

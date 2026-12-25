@@ -627,6 +627,8 @@ function registerWsHandler(wss, ctx) {
   // interrupt, a rewind, a goal, a review, raw keys, a permission answer, a continue) is refused BY NAME to the page that pressed
   // (refusedMoving below); a view, an attach, a resize, a rename and Stop pass. ws message types, not a signal's argv
   const MOVE_HELD = new Set(['chat-input', 'input', 'queue-op', 'set-model', 'set-effort', 'set-permission-mode', 'set-response-style', 'interrupt', 'rewind', 'rewind-files', 'rewind-files-put-back', 'set-goal', 'review-start', 'permission-response', 'auto-resume']);
+  const PICKS = new Set(['set-permission-mode', 'set-model', 'set-effort', 'set-response-style']);   // row B-b79a: what a message runs in; one picked after it goes to the program after it
+  const OVER_WORDS = i18nKey('The conversation ended before this reached the agent: nothing was changed.');   // zh / ja rows
   const MOVING_WORDS = i18nKey('It is being moved to another account — this was not sent to it. Send it again once it runs there.');   // zh / ja rows
   // B-318f (主开发 r8995, B-318f's full round (b)): a local dtach conversation's later look that ENDS with something still standing — told
   // once where notices are read (the end's own notice road), by name and pids (zh / ja rows)
@@ -1554,7 +1556,11 @@ function registerWsHandler(wss, ctx) {
           data.answered = null; sendHeld(held, ws, data.sessionId, data.msgId);
           await landing;
         }
-        try { await handleMessage(data); }
+        // row B-b79a: …and what the person PICKS behind it does too: in front of it, a message would run in what was picked after it was typed. A narrower mode waits for nothing
+        const nth = data?.type === 'set-permission-mode' ? require('./server/input-road.js').nthAct() : undefined;   // …its place among the person's acts, once and here: a card answered while it waits is the later one
+        const pick = data && PICKS.has(data.type) && sendUserInput && typeof sendUserInput.behind === 'function' ? sendUserInput.behind(data.sessionId, data.type === 'set-permission-mode' ? { mode: data.mode, by: data.by, nth } : {}) : null;
+        if (pick && (!(await pick) || refusedUnread(data) || refusedMoving(data) || refusedOver(data))) return;   // a narrower mode went ahead of it, a card switched the mode after it, or the conversation takes nothing any more
+        try { await handleMessage(data, nth); }
         finally { if (held) sendHeldEnds(held, ws, data.sessionId, data.msgId, data.answered); }   // …and what became of it, wherever its page stands now — a send that threw waits no more either
       } catch (err) {
         // A malformed/unexpected client message must never crash the server
@@ -1583,7 +1589,13 @@ function registerWsHandler(wss, ctx) {
       try { ws.send(JSON.stringify({ type: 'error', code: 'conversation-moving', scope: 'action', sessionId: id, msgId: data.msgId ?? null, reqId: data.reqId ?? null, id: typeof data.id === 'string' ? data.id : null, of: String(data.type).slice(0, 40), error: MOVING_WORDS, message: MOVING_WORDS })); } catch { }
       return true;
     }
-    async function handleMessage(data) {
+    // row B-b79a: …and one that waited behind a long message until its conversation was gone, or is being ended: said by name to the page that picked it
+    function refusedOver(data) {
+      const s = activeSessions.get(data.sessionId); if (s && !s._ending && !s._endState) return false;
+      try { ws.send(JSON.stringify({ type: 'error', code: 'conversation-over', scope: 'action', sessionId: data.sessionId, reqId: data.reqId ?? null, of: data.type, error: OVER_WORDS, message: OVER_WORDS })); } catch { }
+      return true;
+    }
+    async function handleMessage(data, nth) {
       // B-cd4b: a restored survivor whose batched attach still waits (src/server/boot-restore.js) is attached at its first use —
       // every message below may read or write its pty (input, an interrupt, a resize, an attach)
       if (data && typeof data.sessionId === 'string' && activeSessions) { const s = activeSessions.get(data.sessionId); if (s && !s.pty && !s._ending && typeof s._attachPending === 'function') s._attachPending(); }   // B-318f: never under an end that is under way
@@ -1597,7 +1609,7 @@ function registerWsHandler(wss, ctx) {
         case 'fork-start': require('./server/fork-start.js').answer(ws, data, { activeSessions, adapterRegistry, hosts, accounts }); break;   // row B-a545: the Fork dialog asks what its create would start in, before it closes
         case 'set-permission-mode': {   // its road to the program, what settles it, and what a lost one says: src/server/press-road.js
           const session = activeSessions.get(data.sessionId);
-          require('./server/press-road.js').pressMode(session, data.sessionId, session && adapterRegistry.get(session.backend), data.mode, data.by, { person: ws._personPage === true });
+          require('./server/press-road.js').pressMode(session, data.sessionId, session && adapterRegistry.get(session.backend), data.mode, data.by, { person: ws._personPage === true, nth });
           break;
         }
 

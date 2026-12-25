@@ -77,8 +77,14 @@ console.log('— ③ an effort the new model does not take —');
   ok(alone.codes() === 'model-waits', 'waiting together: the model\'s sentence alone is said', alone.codes()); alone.done();
   const eff = conv(); eff.deaf(); eff.pick('effort', 'high'); await until(() => eff.codes() !== '', 2500);
   ok(eff.codes() === 'effort-waits', 'an effort alone has its own', eff.codes()); eff.done();
+  // row B-b79a: a message typed between two picks runs in the first of them, a model as an effort that is put back
+  const between = async (K, kind, one, then, two) => { const w = conv(K), b = w.on(bridge({ prog: w.prog, slow: true })); w.pick(kind, one); w.type('go on'); w.pick(then, two); b.connect(); await until(() => w.lines().split(',').length > 2, 1500); w.done(); return w.lines(); };
+  const [bm, be, rm, re] = await Promise.all([between(REAL, 'model', 'm-one', 'model', 'm-two'), between(REAL, 'effort', 'high', 'effort-reset', ''),
+    between(copyOf('the-last-alone', { [PRESS]: [["inPlace: kind === 'model', each: true, ahead:", "inPlace: kind === 'model', ahead:"]] }), 'model', 'm-one', 'model', 'm-two'), between(copyOf('taken-off-all-the-same', { [PRESS]: [["if (reset && !typedBehind(session, 'effort', deps.road)) dropPress(", 'if (reset) dropPress(']] }), 'effort', 'high', 'effort-reset', '')]);
+  ok(bm === 'm-one,user,m-two' && be === 'effort,user,effort', 'a message typed between two picks: each stands where it was made, so it runs in the first', { bm, be });
+  ok(rm === 'user,m-two' && re === 'user,effort', 'RED (the last pick alone; the effort taken off all the same): the message runs in what stood before both', { rm, re });
   const place = async (K) => { const w = conv(K); w.deaf(); w.pick('model', 'm-one'); w.pick('effort', 'high'); w.pick('model', 'm-two'); later(w); await sleep(4); w.done(); return w.lines(); };
-  const kept = await place(REAL), last = await place(copyOf('at-the-end', { [ROAD]: [['const no = older && inPlace ? older.no : ahead', 'const no = ahead']] }));
+  const kept = await place(REAL), last = await place(copyOf('at-the-end', { [ROAD]: [['const no = older && inPlace && !kept.includes(older) ? older.no : ahead', 'const no = ahead']] }));
   ok(kept === 'm-two,effort', 'a model, an effort, another model in one dead window: the second model takes the first one\'s place, the effort stays behind it', kept);
   ok(last === 'effort,m-two', 'RED (it goes to the end): the effort meets the program in front of the model it was picked for', last);
   const efforts = async (K) => { const w = conv(K); w.deaf(); w.pick('effort', 'low'); w.pick('model', 'm-one'); w.pick('effort', 'high'); later(w); await sleep(4); w.done(); return w.lines(); };
@@ -105,7 +111,7 @@ console.log('— ③ an effort the new model does not take —');
   const a = await pairs(REAL, '', taken), b = await pairs(REAL, 'high', auto);
   ok(a.refused === '' && a.starts === `${PLAIN} automatic, ${FIXED} automatic` && a.effort === null && a.said === 0, 'an effort no program has read, then a model that fixes its own: that effort never goes', a);
   ok(b.refused === '' && b.starts === `${PLAIN} automatic, ${FIXED} automatic` && b.said === 0, 'the effort put back to automatic by the person, then such a model: the program is on automatic before it meets the model', b);
-  const ra = await pairs(copyOf('the-effort-stays', { [PRESS]: [["  if (reset) dropPress(session, 'effort');\n", '']] }), '', taken);
+  const ra = await pairs(copyOf('the-effort-stays', { [PRESS]: [["  if (reset && !typedBehind(session, 'effort', deps.road)) dropPress(session, 'effort');\n", '']] }), '', taken);
   ok(ra.refused === `${FIXED} high`, 'RED (the unread effort stays on the road): the program is started on a pair its CLI refuses, and the conversation ends', ra);
   const rb = await pairs(REAL, 'high', auto, anchored(CASES, "data.effort ? 'effort' : 'effort-reset'", "'effort'", 'automatic is any effort'));
   ok(rb.refused === `${FIXED} high`, 'RED (automatic goes as any effort does, behind the model): the same refused pair', rb);
@@ -207,16 +213,16 @@ console.log('— ⑥ the page —');
   const own = cut(read('src/lib/chat-view.js'), '  _onSessionError(msg) {', '\n  // Attach failed for a window that never rendered'), W = REAL.PR.WISHES;
   const page = (src, code) => { const seen = []; const v = new Function('isScopedRefusal', 't', 'track', 'answerRefusalWords', `return ({ ${src.trim()} });`)(() => true, (x) => x, () => { }, () => '');
     Object.assign(v, { _hideTyping: () => seen.push('the running line is hidden'), _telemDetail: (x) => x, _renderers: { appendSystem: (x) => seen.push(x) } }); v._onSessionError({ type: 'error', scope: 'action', code, message: 'x' }); return seen.join(' | '); };
-  ok(['model', 'effort'].every((k) => page(own, W[k].code) === W[k].words && page(own, W[k].cut.code) === W[k].cut.words), 'each of the four sentences: one line, no refusal mark, and the running turn\'s line stays');
+  ok(['mode', 'model', 'effort'].every((k) => page(own, W[k].code) === W[k].words && (!W[k].cut || page(own, W[k].cut.code) === W[k].cut.words)), 'each of the five sentences: one line, no refusal mark, and the running turn\'s line stays');
   ok(/the running line is hidden/.test(page(anchored(own, "if (msg.code === 'model-waits') {", 'if (false) {', 'as any refusal'), 'model-waits')), 'RED (as any refusal): the running turn\'s line is hidden');
 }
 
 console.log('— ⑦ the wiring and the words —');
 {
-  const ws = read('src/ws-handler.js'), zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js'), words = Object.values(REAL.PR.WISHES).flatMap((x) => [x.words, x.cut.words]);
+  const ws = read('src/ws-handler.js'), zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js'), words = Object.values(REAL.PR.WISHES).flatMap((x) => [x.words, ...(x.cut ? [x.cut.words] : [])]);
   const at = (s) => ws.indexOf(s), reset = at("PRESS.pressWish(session, data.sessionId, 'effort-reset', adapter.formatSetEffort(''));"), model = at("PRESS.pressWish(session, data.sessionId, 'model', adapter.formatSetModel(model));"), effort = at("PRESS.pressWish(session, data.sessionId, data.effort ? 'effort' : 'effort-reset', effortLine, { picked: true });");
   ok(reset > 0 && model > reset && effort > model && !/pty\.write\(adapter\.formatSet(Model|Effort)|pty\.write\(effortLine/.test(ws) && ws.split('if (PRESS.takesWish(session) && ').length === 3, 'the ws cases send all three by this road, the reset in front of its model', { reset, model, effort });
-  ok(words.length === 4 && words.every((s) => zh.includes(`\n  ${JSON.stringify(s)}: "`) && ja.includes(`\n  ${JSON.stringify(s)}: "`) && read('src/lib/chat-view.js').includes(`t('${s}')`)), 'the four sentences are the page\'s own, in zh and ja');
+  ok(words.length === 5 && words.every((s) => zh.includes(`\n  ${JSON.stringify(s)}: "`) && ja.includes(`\n  ${JSON.stringify(s)}: "`) && read('src/lib/chat-view.js').includes(`t('${s}')`)), 'the five sentences are the page\'s own, in zh and ja');
 }
 giveConsoleBack();
 report();

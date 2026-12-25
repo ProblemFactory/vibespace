@@ -147,13 +147,21 @@ export function jumpNoticeWords(jump, t) {
   return parts.reduce((a, b) => (a === null ? b : /[。！？]$/.test(a) ? a + b : `${a} ${b}`), null);
 }
 
-/** A SENTENCE OF THE CODEX WRAPPER's, sent as a code (row B-a134), in the reader's language: `says` = the facts src/codex-message-manager.js
- *  `wrapperSays` kept; its English is the record's own text. null = a code this page does not know (the caller shows the text). PURE */
+/** FROM WHEN ON a permission mode that is picked holds (row B-b79a), as the wrapper that runs says it (`modeFrom` of its row in src/waits-as-typed.js): the line under the mode's menu. '' = it says nothing. PURE */
+export function modeFromWords(from, t) {
+  if (from === 'next-message') return t('From your next message on. The turn that runs keeps its mode, and a message that already waits runs in the one it was sent in, or a narrower one.');
+  if (from === 'next-turn') return t('From your next message on. The turn that runs keeps its mode, also when you pick a narrower one: this agent has to restart to change it, and that would end the turn. A message that already waits runs in the one it was sent in, or a narrower one.');
+  if (from === 'narrower-now') return t('A narrower mode goes to the agent at once; the turn that runs may still keep the one it began with. Any other mode holds from your next message on. A message that already waits runs in the one it was sent in.');
+  return '';
+}
+/** A SENTENCE OF THE CODEX WRAPPER's (two of the ACP wrapper's, src/acp-message-manager.js `saysOfNotice`), sent as a code (row B-a134), in the reader's language:
+ *  `says` = the facts src/codex-message-manager.js `wrapperSays` kept; its English is the record's own text. null = a code this page does not know (the caller shows the text). PURE */
 export function wrapperWords(says, t) {
   const s = says || {};
   if (s.code === 'queued-alone') return t('Queued — runs when its turn comes');   // these two: the hub's own, of a message that waits and has no bubble to say so
   if (s.code === 'queued-behind') return t('Queued — runs after the current turn');
   if (s.code === 'runs-as-sent') return t('This message runs in the permission mode it was sent in, which is wider than the one picked since. Stop ends it.');
+  if (s.code === 'mode-not-had') return t('This message was not sent: the agent did not take the mode it was typed in ({mode}), and in the one it has it may do more. Its words are back in the input box.', { mode: String(s.mode || '') });   // the ACP wrapper's
   if (s.code === 'mode-not-taken') return t('The agent has not taken the narrower permission mode: a turn it begins by itself, for a goal or a queued message, may still run in the one before. A message you send while it is idle runs in the new one.');
   if (s.code === 'removed-or-queued') return t('The connection dropped while this message was being taken out of the queue, and the queue could not be read again: it was removed, or it is still queued and will run.');
   if (s.code === 'removal-unanswered') return t('The agent did not answer while this message was being taken out of the queue: it was removed, or it is still queued and will run.');

@@ -24,7 +24,8 @@
  *       stopped_first  — a Stop was pressed while its frame file was being written, or while it stood behind such a one
  * `send.landing(sessionId, text, {msgId, steer, door})` (B-574d «big message») → null | a promise the door waits for BEFORE its send: a
  *   frame over 64 KiB has its file written off the loop, and the messages of one conversation keep their order. Asked by the four doors
- *   that can carry such a text; `send.stopAsked(sessionId)` = a person's Stop (both are told at their functions)
+ *   that can carry such a text; `send.stopAsked(sessionId)` = a person's Stop; `send.behind(sessionId, {mode})` = what a person picks behind such
+ *   a message (each is told at its function)
  * `send.framesReady(sessionId)` (B-51dd) → may a big frame go now: true unless this LOCAL session's wrapper has not
  *   reported its capabilities YET (a fresh start: no sidecar) — one sidecar read, the reopen road's wait before its ONE send
  *       send_failed    — no adapter for the backend, or the pty write threw
@@ -64,8 +65,8 @@ const path = require('path');
 const { wrapperCaps } = require('./wrapper-files.js');
 const { capsOf, sendDoors, doorCapsOf } = require('../backend-caps.js');
 const { requestInFlight, noteTurnFlight, noteRequestSent, localCommandText } = require('../turn-state.js'); // PURE: a request's send instant — the prompt cache's in-flight fact (lane cache-warmth-tiles r4)
-const { watchStdin } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
-const { dropStop } = require('./press-road.js');
+const { watchStdin, nthAct } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
+const { dropStop, narrows, undone, notReached, BY_A_CARD } = require('./press-road.js');
 /** B-02a3: the longest a Stop is taken to settle without the CLI's idle — the wrapper's own backstop for an owed turn (30 s,
  *  data/bin/chat-wrapper.js OWED_BACKSTOP_MS) and a margin; the CLI's idle ends it sooner (claude-stream-json). A Stop window
  *  the wrapper keeps open longer while a user's prompt hook runs (up to the hook's own timeout) is named, not covered. */
@@ -161,10 +162,26 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
   function stopAsked(sessionId) {
     const session = activeSessions.get(sessionId), line = session && LINES.get(session);
     if (!line) return 0;
-    const out = line.q.filter((T) => T !== line.at);
+    const out = line.q.filter((T) => T !== line.at);   // (what was picked behind them goes all the same, `behind`: it is not the turn's)
     for (const T of out) T.stopped = true;
     for (const T of out) if (!T.ready) T.settle('stopped');
     return out.length;
+  }
+  /** WHAT IS PICKED BEHIND SUCH A MESSAGE — a mode, a model, an effort, a style (row B-b79a) — goes to the program behind it: in front of it, that message would run in what was picked after it was typed.
+   *    null      — nothing stands in the line: the pick goes now, as it always did.
+   *    a promise — wait for it: true, its turn has come, in that very step; false, it is not sent: a narrower mode picked after it went ahead of it (that pick is the one the pages show), or a switch was accepted on a card after it (then every window is told).
+   *  A MODE KNOWN TO BE NARROWER than what stands, and than each that waits here, waits for nothing (src/server/press-road.js narrows), and the modes that still wait are not sent after it: the last one picked is the one that holds.
+   *  `nth` = the pick's place among the person's acts, taken as it came in (src/ws-handler.js): the same one goes with it to the program (`pressMode`). */
+  function behind(sessionId, { mode = null, by, nth = nthAct() } = {}) {
+    const session = activeSessions.get(sessionId), line = session && LINES.get(session);
+    if (!line) return null;
+    const wait = line.q.filter((T) => T.mode && T !== line.at);
+    if (mode && narrows(session, mode, wait.map((T) => T.mode))) {
+      line.q = line.q.filter((T) => !wait.includes(T));
+      for (const T of wait) T.go(false);
+      return null;
+    }
+    return new Promise((res) => { line.q.push({ pick: true, mode, ready: true, go: (its = true) => { const off = its && undone(session, mode, nth); if (off) notReached(session, sessionId, mode, by, BY_A_CARD); res(its && !off); } }); });
   }
   function send(sessionId, text, { msgId: givenMsgId = null, origin = 'ws', by = null, steer = false, door = null } = {}) {
     const session = activeSessions.get(sessionId);
@@ -368,8 +385,8 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (c && c.frameFile) { s._wrapperFrameFile = true; return true; }
     return !(c && c.reason === 'no-sidecar');
   }
-  send.framesReady = framesReady; send.landing = landing; send.stopAsked = stopAsked;
-  return { send, framesReady, landing, stopAsked };
+  send.framesReady = framesReady; send.landing = landing; send.stopAsked = stopAsked; send.behind = behind;
+  return { send, framesReady, landing, stopAsked, behind };
 }
 
 module.exports = { createUserInputSender };

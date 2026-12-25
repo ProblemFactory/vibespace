@@ -52,7 +52,7 @@
 const H = require('../helper-ask.js');
 const { setAsksObserver, redrawAsk } = require('../normalizers');
 const { answerPermission } = require('./permission-answer'); // THE one permission answer (lane J r2) — written only after the table says so
-const { takeBack } = require('./input-road.js');   // an Allow that has not gone yet: a Deny on the same question takes its place (主开发 r15374)
+const { takeBack, nthAct, modeSwitched } = require('./input-road.js');   // an Allow that has not gone yet: a Deny on the same question takes its place (主开发 r15374)
 const { answerFromRecord } = require('../agent-tool-rules.js'); // verify r6 F6: the answer's input + updates derived from the server's own record
 const { PLAN_TOOLS } = require('../main-ask.js');
 
@@ -428,10 +428,12 @@ function answerFrame(data, { activeSessions = deps && deps.activeSessions, adapt
   let held = false;
   const ownPlan = !serverDeny && ownPlanAsk(target.session, data.requestId);   // read at the press, while its card stands
   const turnsTo = serverDeny ? null : switchOn(shaped.data), at = Date.now();   // 主开发 r15793: the mode this card's own update switches the run to, where the answer accepts it. `at` = when the person answered: a mode pressed before that and confirmed after it is the older act (r15807)
+  const nth = nthAct();   // …and its place among the person's acts, by no clock (row B-b79a)
   const went = () => {   // B-54e3 unit 6: a second reply says settled from here on, its card there or not
     keepAnswered(target.session, data.requestId, state, !!shaped.data.approved);
     if (ownPlan) target.session._planAllowed = shaped.data.approved === true ? at : false;   // 主开发 r15159: the person's word on the plan, noted when it WENT (r15727): one that waits may be taken off by a Stop or never arrive, and a «plan» left after that was left by the CLI alone
     if (turnsTo) target.session._modeAccepted = { mode: turnsTo, at };   // …and the program's bare word naming THAT mode is the run's mode (claude-stream-json): a person's act stands behind it. An answer taken off or lost notes nothing
+    if (turnsTo) modeSwitched(target.session, nth, turnsTo);   // …and another mode picked before it that still waits is not sent after it, but for a narrower one (row B-b79a)
     if (held) wentLater?.();
   };
   const told = endsOfAnswer(target, data, { serverDeny, sent: went });

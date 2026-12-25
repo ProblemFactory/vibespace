@@ -244,6 +244,8 @@ function withToolsPick(perm, raw) {
   return permissionRow(CP.CODEX_APPROVALS.includes(p.approval) ? p.approval : perm.approvalPolicy, CP.codexPolicyOf(p.sandbox) ? p.sandbox : perm.sandbox);
 }
 
+// WHAT WAITS RUNS AS IT WAS TYPED: the rule and this program's row are src/waits-as-typed.js's, one for every wrapper whose messages wait (row B-b79a)
+const WT = require(path.join(__dirname, '..', '..', 'src', 'waits-as-typed.js'));
 // the two scales a policy is judged by, the strictest first: the table's own (without the table there is its strictest row alone)
 const PICK_APPROVALS = CP ? CP.CODEX_APPROVALS : ['never'];
 const SANDBOX_REACH = CP ? Object.values(CP.CODEX_POLICY_TYPES) : ['readOnly'], sandboxWord = (type) => (CP ? Object.keys(CP.CODEX_POLICY_TYPES)[SANDBOX_REACH.indexOf(type)] : 'read-only');   // (…and that sandbox by the name a mode's row has)
@@ -252,13 +254,8 @@ const SANDBOX_REACH = CP ? Object.values(CP.CODEX_POLICY_TYPES) : ['readOnly'], 
 const NOT_READ = Object.freeze({ approvalPolicy: undefined, sandbox: undefined, sandboxPolicy: undefined });
 /** does policy `a` let a turn do no more than `b`? Its sandbox first; within one, how seldom it asks (PICK_APPROVALS). Of one that nobody read this much is
  *  known: a read-only sandbox does no more than it, and it does no more than the widest there is; of all else the answer is no */
-function noWider(a, b) {
-  if (a === b) return true;
-  if (b === NOT_READ) return a.sandboxPolicy.type === SANDBOX_REACH[0];
-  if (a === NOT_READ) return !!CP && b.sandboxPolicy.type === SANDBOX_REACH.at(-1) && b.approvalPolicy === PICK_APPROVALS.at(-1);
-  const by = SANDBOX_REACH.indexOf(a.sandboxPolicy.type) - SANDBOX_REACH.indexOf(b.sandboxPolicy.type);
-  return by < 0 || (by === 0 && PICK_APPROVALS.indexOf(a.approvalPolicy) <= PICK_APPROVALS.indexOf(b.approvalPolicy));
-}
+const noWider = WT.noWiderBy([WT.halfOf((p) => p.sandboxPolicy?.type, SANDBOX_REACH), WT.halfOf((p) => p.approvalPolicy, PICK_APPROVALS)], { least: () => true, most: () => !!CP });
+const WAITS = WT.ruleOf(WT.WAITS.codex, noWider);
 
 function formatToolName(name) {
   if (name === 'spawnAgent') return 'spawn_agent';
@@ -393,7 +390,7 @@ let currentPermission = asItRuns ? NOT_READ : withToolsPick(resolvePermissionMod
 const QUEUE_VERBS_SERVED = ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all'];
 // B-b79a: FROM WHEN ON A MODE PICKED HOLDS, said by the process that keeps it (round 772): this one runs the next message in it. A wrapper of an older build lives on over an update and
 // does not, so the menu's sentence stands only where this word was said: in the side file (the attach) and with each list of the queue (a page that was there before the file)
-const MODE_FROM = 'next-message';
+const MODE_FROM = WAITS.modeFrom;
 
 // THE PERMISSION-BEARING CONFIG KEYS this wrapper reports for the READ-ONLY
 // "where does this rule come from" view (owner ruling 10). Mirrors
@@ -2302,7 +2299,7 @@ function listedRows() {
   return from < 0 ? [] : heldRows.slice(from).filter((r) => r.frame).map((r) => {
     if (!r.id) { r.id = `own-${process.pid}-${r.n}`; r.frame.apart = true; if (r.peer) r.peer.listed(r); }
     const input = encodeUserInput(r.text, r.files), kind = r.peer ? 'peer' : r.from ? 'system' : 'user', full = queuedFullText(input), under = r.as ? r.as.permission : isOwnCommand(r) ? null : r.under;   // (`under`: known as the frame came, the rest of `as` once the link to its machine is read)
-    return { id: r.id, msgId: r.msgId, preview: queuePreview(input), ...(kind === 'user' && full && full.length <= QUEUE_EDIT_MAX_CHARS && !isOwnCommand(r) ? { text: full } : {}), ...(r.attachments.length ? { attachments: r.attachments } : {}), ts: r.ts, kind, from: r.peer ? r.peer.fromName : null, held: 'mode', ...(under && (under.mode || under.sandbox) ? { mode: under.mode || under.sandbox } : {}), waits: !r.begins, steerable: false };
+    return { id: r.id, msgId: r.msgId, preview: queuePreview(input), ...(kind === 'user' && full && full.length <= QUEUE_EDIT_MAX_CHARS && !isOwnCommand(r) ? { text: full } : {}), ...(r.attachments.length ? { attachments: r.attachments } : {}), ts: r.ts, kind, from: r.peer ? r.peer.fromName : null, ...WAITS.listed({ mode: (under && (under.mode || under.sandbox)) || '', begins: r.begins }) };
   });
 }
 const isOwnCommand = (r) => !r.peer && !r.files.length && isWrapperSlashCommand(r.text);
@@ -2321,16 +2318,12 @@ async function heldByTakeBack(row, link = null, as = null, wait = () => waitOver
 }
 /** a message that jumps the queue waits as well, in no list, and so does a notice on its way into the turn that runs (`maybe`): a Stop hands it back by the throw, or as the program answers, the program's end by `heldBack` */
 const heldPeers = new Set();
-/** …AND THE FILE SAYS THE PERSON'S WORDS THAT WAIT, whole, as the record this wrapper would write at its end (`left`): one that is ended from outside writes none, and then the hub gives them
- *  back from here (src/server/queue-putback.js). Behind its own end it goes on saying what that record held, under the same id: the hub may have been away as it was written */
-let endSeq = 0, endSaid = null;
-/** …a row whose start is out while no turn began since: a Stop leaves it to its interrupt, but the end cannot know that the program took it. Its words go back too, said as started (its bubble stays) */
+/** …AND THE FILE SAYS THE PERSON'S WORDS THAT WAIT, whole, as the record this wrapper would write at its end (`left`: src/waits-as-typed.js `leftIn`). A row whose start is out while no turn began since: a Stop leaves it to its interrupt, but the end cannot know that the program took it. Its words go back too, said as started (its bubble stays) */
 const askedOnly = (r) => r.begins && r.begun === turnsBegunCount;
-const endRecord = (rows, goal) => ({ ...droppedRecordFor(rows, { dropId: `${process.pid}-end-${endSeq}`, turnId: null }), by: 'exit', ...(goal ? { goal: true } : {}) });
-Object.defineProperty(meta, 'left', { enumerable: true, get: () => {
-  const own = [...takenOut, ...heldRows.filter((r) => (!r.begins || askedOnly(r)) && !r.from && !r.peer).map((r) => (r.begins ? { ...r, started: true } : r))];   // …and what a Stop has taken out of the program's queue and not given back yet
-  return own.length || goalPaused ? endRecord(own, !!goalPaused) : endSaid || undefined;
-} });
+const LEFT = WT.leftIn(meta, {
+  rows: () => [...takenOut, ...heldRows.filter((r) => (!r.begins || askedOnly(r)) && !r.from && !r.peer).map((r) => (r.begins ? { ...r, started: true } : r))],   // …and what a Stop has taken out of the program's queue and not given back yet
+  goal: () => !!goalPaused,
+});
 async function peerHeldByTakeBack(frame, link = null, as = null) { frame.wait = waitWord(link); heldPeers.add(frame); try { await waitOver(link, as); } finally { heldPeers.delete(frame); } }
 /** …THE PERSON'S WORDS THAT WAIT GO BACK INTO THE BOX, in one record, the oldest first: at a Stop — no turn began for them, and the hub counts one from
  *  each send on, so its end is said too — and as the program ends (`exit`), where nothing else holds them. What nobody typed here is never put into
@@ -2364,9 +2357,7 @@ function heldBack(exit = false) {
   for (const r of listed) emitTaskEvent('queue_op_result', { op: 'remove', id: r.id, ok: true, msg_id: r.msgId, reason: 'stopped' });   // before the list without them (the sweep's rule (b))
   for (const r of peers) peerBack(r, exit ? 'the agent ended while it waited for ' + r.wait : 'stopped while it waited for ' + r.wait, r.begins || undefined);   // (asked for and not answered: nobody knows)
   if (others.length && !listed.length) publishQueue(programRows, { force: true });   // their bubbles wait no more
-  if (own.length && exit) endSaid = endRecord(own, goal);
-  if (own.length) emitTaskEvent('queue_dropped', exit ? endRecord(own) : droppedRecordFor(own, { dropId: `${process.pid}-${++dropSeq}`, turnId: null }));   // (its goal: goalKept said it)
-  if (own.length && exit) endSeq++;
+  if (own.length) emitTaskEvent('queue_dropped', exit ? LEFT.ends(own, goal) : droppedRecordFor(own, { dropId: `${process.pid}-${++dropSeq}`, turnId: null }));   // (its goal: goalKept said it)
   for (const r of others) says(r.from === 'dispatch' ? 'command-not-run' : 'automatic-not-run', { why: exit ? 'end' : 'stop' });
   if (listed.length) publishQueue(programRows, { force: true });
   if (!exit && !meta.activeTurnId && rows.length > peers.length) emitTaskEvent('turn_aborted', { turn_id: null });

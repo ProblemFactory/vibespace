@@ -307,6 +307,7 @@ module.exports = {
     env: {},
     chatWrapper: path.join(path.dirname(cfg.acpWrapper || path.join(__dirname, '..', '..', 'data', 'bin', 'acp-wrapper.js')), 'agy-wrapper.js'),
     ptyWrapper: cfg.ptyWrapper,
+    modeOrder: BACKEND_CAPS.antigravity.modeOrder,   // row B-b79a: which of its modes is narrower, for its wrapper
   }),
   exe: { command: 'agy' },     // the agent executable cli-env resolves (the `acp` row's twin for a non-ACP agent)
   ownUpdate: Object.freeze(['update']),   // 主开发 r5800: agy's own updater (`agy update`) — the update door runs it as the shell's path

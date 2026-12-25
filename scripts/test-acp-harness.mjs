@@ -125,7 +125,7 @@ console.log('— wrapper vs mock ACP agent: new session');
     const rej = await w.waitFor(() => w.find('notice', (r) => r.noticeKind === 'rejected'), 3000, 'rejected notice');
     ok('a model the agent rejects → LOUD notice naming the offered models (never a silent no-op)', gateOf(/rejected by the agent/.test(rej.text)) && verdictOf(/mock\/fast/.test(rej.text)), rej);
     w.send({ type: 'set-permission-mode', mode: 'plan' });
-    const cfg2 = await w.waitFor(() => w.find('config', (r) => r.source === 'set:mode'), 3000, 'config set:mode');
+    const cfg2 = await w.waitFor(() => w.updates('current_mode_update').some((u) => u.update.modeId === 'plan') && w.find('config', (r) => r.source === 'set:mode'), 3000, 'config set:mode');
     ok('set-permission-mode → the mode config option; agent echoes current_mode_update', cfg2.mode === 'plan' && verdictOf(w.updates('current_mode_update').some((u) => u.update.modeId === 'plan')), cfg2);
     w.send({ type: 'set-permission-mode', mode: 'bogus-mode' });
     const noMode = await w.waitFor(() => w.find('notice', (r) => r.noticeKind === 'rejected' && /^Mode /.test(r.text)), 3000, 'refused mode notice');

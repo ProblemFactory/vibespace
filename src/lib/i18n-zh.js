@@ -7566,7 +7566,9 @@ export default {
   "This answer did not reach the agent: VibeSpace could not connect to the conversation. Nothing was sent, and the question is open again.": "这个回答没有送达 agent：VibeSpace 没能连上这个对话。这次没有发送任何内容，问题已重新打开。", // B-54e3: an answer no connection took
   "Model fallback detected ({from} → {to}), and \"Disable model fallback\" is on: this turn could not be stopped, because the stop did not reach the agent. It still runs.": "检测到模型回退（{from} → {to}），而「禁用模型 fallback」已开启：这一轮没能停下，因为停止没有送达 agent。它还在运行。", // 主开发 r15408 (e): the product's own stop, lost (src/server/usage-pool-engine.js maybeStopOnFallback)
   "Stop did not reach the agent: nothing was stopped. Press Stop again.": "停止没有送达 agent：什么都没有停下。请再按一次停止。", // 主开发 r15374: a Stop no connection took (src/server/press-road.js)
+  "The new permission mode has not reached the agent yet: it goes with the next connection, before what was typed after it.": "新的权限模式还没有送达 agent：下次连上时先送它，再送之后输入的内容。",
   "The new permission mode did not reach the agent: it was not changed. Pick it again.": "新的权限模式没有送达 agent：没有变更。请重新选一次。",
+  "The permission mode you picked does not hold: a switch to another mode was accepted on a card after it.": "你选的权限模式没有生效：在那之后，有人在卡片上同意了切换到另一个模式。",
   "The new model has not reached the agent yet: it goes with the next connection.": "新模型还没有送达 agent：下次连上时会送过去。", // 主开发 r15374 (9): a pick that waits (src/server/press-road.js WISHES)
   "The new effort level has not reached the agent yet: it goes with the next connection.": "新的推理强度还没有送达 agent：下次连上时会送过去。",
   "The new model is saved and shown here, but the running agent has not been told. Pick it again once this conversation is connected.": "新模型已保存，这里也已显示，但正在运行的 agent 还不知道。这个对话重新连上后，请再选一次。", // 主开发 r15421: no connection will come before the hub's next start
@@ -19489,6 +19491,7 @@ export default {
   "It is stopped.": "它已停止。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "It still runs on {from}.": "它仍在 {from} 上运行。",   // r12010 F5 (lane bl-accounts): a move whose row could not be written back before its end
   "It is being moved to another account — this was not sent to it. Send it again once it runs there.": "它正在被移到另一个账号 — 这条没有发给它。等它在那里运行后再发一次。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
+  "The conversation ended before this reached the agent: nothing was changed.": "对话在这项改动到达智能体之前就结束了：没有改变任何设置。",   // B-b79a: a setting picked behind a long message
   "it is being moved to another account — it receives the message once it runs there": "它正在被移到另一个账号 — 等它在那里运行后会收到这条消息",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "Reply waiting — the sender is being moved to another account; it receives it once it runs there": "回复等待中 — 发送者正在被移到另一个账号；等它在那里运行后会收到",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
   "It is stopped, its files move to that account, and it starts again there. Nothing is sent to it.": "它会被停止，文件移到那个账号，然后在那里重新启动。不会给它发送任何内容。",   // r11718 U2 (lane bl-accounts): the press on an idle live conversation
@@ -19599,6 +19602,12 @@ export default {
   "The running goal was paused for the message, but the new process holds it active again.": "为了这条消息，正在进行的目标被暂停了，但新进程又让它处于进行状态。",   // row B-60a0 U5 (主开发 r14361 / r14363, lane card-door-in-chat): the kill proves its row on the new process
   "The message from {sender} did not run: clearing the running goal did not end in time. It reaches this conversation on its next turn.": "来自 {sender} 的消息没有运行：清除正在进行的目标没能及时结束。它会在这个对话的下一轮送达。",   // row B-60a0 U3 follow (主开发 r13973 J6, lane card-door-in-chat): a jump the receiver was told about did not run
   "This message runs in the permission mode it was sent in, which is wider than the one picked since. Stop ends it.": "这条消息按发送时的权限模式运行，它比之后选的模式更宽。按停止可以结束它。",   // row B-a134: a sentence of the Codex wrapper (notice-words.js wrapperWords)
+  "From your next message on. The turn that runs keeps its mode, also when you pick a narrower one: this agent has to restart to change it, and that would end the turn. A message that already waits runs in the one it was sent in, or a narrower one.": "从下一条消息开始生效。正在运行的这一轮保持原来的模式，选了更窄的模式也一样：这个 agent 要重启才能换模式，而重启会中断这一轮。已在等待的消息按发送时的模式运行，或以更窄的模式运行。",
+  "A narrower mode goes to the agent at once; the turn that runs may still keep the one it began with. Any other mode holds from your next message on. A message that already waits runs in the one it was sent in.": "更窄的模式会立刻告诉 agent；正在运行的这一轮可能仍保持它开始时的模式。其他模式从下一条消息开始生效。已在等待的消息按发送时的模式运行。",
+  "It runs in the mode, model and effort it was sent in, not in the ones picked since": "它按发送时的模式、模型和推理强度运行，而不是按之后选的",
+  "runs as sent, but in {mode}": "按发送时运行，但用 {mode}",
+  "It runs with the model and effort it was sent with, and in the narrower mode picked since": "它按发送时的模型和推理强度运行，但用之后选的更窄的模式",
+  "This message was not sent: the agent did not take the mode it was typed in ({mode}), and in the one it has it may do more. Its words are back in the input box.": "这条消息没有发出：agent 没有接受输入它时的模式（{mode}），而在 agent 现在的模式里它可能做得更多。内容已放回输入框。",
   "The agent has not taken the narrower permission mode: a turn it begins by itself, for a goal or a queued message, may still run in the one before. A message you send while it is idle runs in the new one.": "agent 还没有接受更窄的权限模式：它自己开始的轮次（为目标或排队的消息）可能仍按之前的模式运行。在它空闲时发送的消息按新模式运行。",
   "The connection dropped while this message was being taken out of the queue, and the queue could not be read again: it was removed, or it is still queued and will run.": "正在把这条消息移出队列时连接断了，之后也没能再读到队列：它要么已移出，要么仍在排队并会运行。",
   "The agent did not answer while this message was being taken out of the queue: it was removed, or it is still queued and will run.": "把这条消息移出队列时 agent 没有回应：它可能已被移出，也可能仍在排队并会运行。",

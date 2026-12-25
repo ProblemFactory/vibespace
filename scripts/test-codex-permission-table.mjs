@@ -16,6 +16,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { mutantCopies } from './mutant-copy.mjs';
+import { needsAt } from './lib/wrapper-needs.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { anchored } from './scratch.mjs';
 import { keysWorld } from './automation-keys-world.mjs';
@@ -135,6 +136,7 @@ console.log('⑤ no second table');
   const open = path.join(TMP, 'open', 'data', 'bin', 'codex-chat-wrapper.js'); fs.mkdirSync(path.dirname(open), { recursive: true });
   fs.writeFileSync(open, anchored(anchored(text(WRAPPER), ": { approval: 'never', sandbox: 'read-only' };", ": { approval: 'on-request', sandbox: 'workspace-write' };", 'a guess'), ": { type: 'readOnly', networkAccess: NET_OPEN } };", ": { type: 'workspaceWrite', networkAccess: NET_OPEN } };", 'a guess'));
   const mute = path.join(TMP, 'mute', 'data', 'bin', 'codex-chat-wrapper.js'), SAYS_IT = "  if (noModeTable) emitTaskEvent('mode_table_missing', { why: noModeTable });\n"; fs.mkdirSync(path.dirname(mute), { recursive: true }); fs.writeFileSync(mute, anchored(text(WRAPPER), SAYS_IT, '', 'only its log says it'));
+  for (const d of ['lone', 'open', 'mute']) needsAt(path.join(TMP, d));   // what no wrapper starts without; the table is not among it
   const [told, whole, unsaid, guess] = await each([{ mode: 'yolo', wrapper: lone, pick: '{"sandbox":"danger-full-access"}', chat: true }, { mode: 'yolo', chat: true }, { mode: 'yolo', wrapper: mute, chat: true }, { mode: 'yolo', wrapper: open }]), alone = [told.says, guess];
   ok(alone[0] === said('never', 'read-only', 'readOnly', true) && alone[1] === said('on-request', 'workspace-write', 'workspaceWrite', true), 'a wrapper that cannot read the table starts read-only and asks nothing, whatever its mode or pick says (RED: a guess in its place writes)', alone);
   // …and the chat says it, once (round 617 C1): the page goes on showing the mode a person picked, so without a word the agent just fails to write
