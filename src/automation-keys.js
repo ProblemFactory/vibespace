@@ -426,6 +426,7 @@ function asideIds(archived, running = []) {
 function reachUnread(rv, folder) {
   if (folder === 'paused') return { cause: 'the hub\'s discovery is paused because a storage mount does not answer, so its list of conversations is not being read and where the conversation is now is not known', again: 'asking again will not help until that storage answers — tell the user' };
   if (folder === 'machines') return { cause: 'the conversation list and what was recorded of the conversation name two different machines for it', again: '' };
+  if (folder === 'running') return { cause: 'VibeSpace has not brought back every conversation that ran when it last started, and this one may still run (on a paired machine that has not answered yet, or here)', again: 'try again in a moment; if it repeats, tell the user: a paired machine may not be answering' };   // row B-0b2c
   if (folder) return { cause: 'the folder the conversation worked in is not known here (the conversation list does not name it)', again: '' };
   return { cause: GM.unreadWhy(rv, 'the Task Groups could not be read just now'), again: rv && rv.entry ? 'try again in a moment; if it repeats, tell the user' : 'try again in a moment' };
 }

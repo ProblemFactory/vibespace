@@ -1489,6 +1489,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     return runs;
   }
   const askerRuns = (q) => askersRun([q])[0];
+  /** THE OWNER'S REVOKE IS FOR THE CONVERSATION: under whatever id it goes by now, and under its window's name, which a fork went by until it had an id. The earlier id keeps it as well; where nobody can say who that was, it holds (a card is drawn) */
+  const revokedFor = (d, caller, key) => { const of = d.policyRevoked.filter((x) => x.key === key).map((x) => ({ id: x.conv, at: 0 })), mine = [caller.conversationId, `webui:${scopeOf(caller)}`]; return of.some((x) => mine.includes(x.id)) || SB.doersNow(namesNow, of).some((w) => w.unread || w.lost || (w.may || [w.id]).includes(caller.conversationId)); };
   /** THE CALLER BY A NAME OF ITS OWN, at each of this door's four entries. A fork that waits for its first message (`conv` null) shows its parent's id: here it goes by its window (`webui:`, as a grant names one), for all that is
    *  kept by a conversation: its cards, the rights it is given and those it has, a late card found again, what it counts against. Else its parent has them, and it has its parent's. `forkOf` = that parent, for a list that leaves it out */
   const itself = (caller) => (caller && caller.conv === null && caller.scope && caller.conversationId ? { ...caller, conversationId: `webui:${caller.scope}`, sessionKey: `webui:${caller.scope}`, forkOf: caller.conversationId } : caller);
@@ -1499,6 +1501,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (q.quietPair) q.quietPair = pairOf(scope, q.id);
     const its = q.sessionKey ? String(q.sessionKey).replace(/^([a-z][a-z0-9_-]*):.+$/, (_k, was0) => `${was0 === 'webui' ? program : was0}:${conv}`) : q.sessionKey, shape = (k) => `${k || 'vault'}\n${q.shapeId}`;
     if (q.shapeId && lateByShape.get(shape(q.sessionKey)) === q.askId) { lateByShape.delete(shape(q.sessionKey)); if (!lateByShape.has(shape(its))) lateByShape.set(shape(its), q.askId); }   // a late card, found by its conversation's key too
+    if (/^webui:/.test(q.sessionKey || '') && its !== q.sessionKey && userTodos && typeof userTodos.rekey === 'function') try { userTodos.rekey(q.sessionKey, its); } catch (e) { log(`${convWord(q)}: its cards in For you stay under its window's name: ${(e && (e.code || e.name)) || 'Error'}`); }   // (as at its next word of its state: agent-routes/status.js)
     Object.assign(q, { pair: to, conv, scope, sessionKey: its, namedAt: now() });
   }
   function settle(q, outcome, why = outcome, fact = null) {
@@ -1565,6 +1568,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     return { ok: true, grants: made, changes };
   }
   function ask({ caller, run, shape, key, exactKey = null, exactParts = null, detail, facts = null, signal, always = null, command = null, plan = null, window = false }) {
+    if (asks.size) askersRun([...asks.values()]);   // row B-0b2c: a card still in its minute is the conversation's own under the id it has by now: it is not asked twice
     const pair = pairOf(caller.conversationId, key);
     if (byPair.has(pair) && asks.has(byPair.get(pair))) return Promise.resolve({ outcome: 'pending', askId: byPair.get(pair) });
     if (signal && signal.aborted) return Promise.resolve({ outcome: 'gone', askId: null });
@@ -2992,7 +2996,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
         const pols = spec.refs.map((r) => (d.policies[r.id] ? d.policies[r.id].text : null));
         if (pols.every(Boolean)) {
           const parts = policyPartsOf(spec, shape, spec.refs, place), jkey = judgedKeyOf(parts, pols.join('\n'));   // round 2 MAJOR: the memo key is the EXACT facts (round 3: incl. env + folder)
-          const revoked = d.policyRevoked.some((x) => x.conv === caller.conversationId && x.key === key);   // round 3 (MAJOR item 3): a Revoke covers the whole SHAPE — every variant draws the card
+          const revoked = revokedFor(d, caller, key);   // round 3 (MAJOR item 3): a Revoke covers the whole SHAPE — every variant draws the card
           // round 3 (MAJOR item 6): the door's OWN marked `policyApproved` is the sole memo (never the engine's unmarked decision-memo.json) — honoured only here, with a live judge
           const memoHit = spec.refs.every((r) => { const ap = d.policyApproved[r.id]; return !!(ap && ap.shapes.some((x) => x.conv === caller.conversationId && x.key === jkey)); });
           const hk = `${caller.conversationId}\n${spec.refs.map((r) => r.id).sort().join(',')}`;

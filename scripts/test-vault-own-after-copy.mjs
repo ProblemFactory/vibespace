@@ -122,7 +122,7 @@ console.log('③ NOBODY ELSE\'S');
   const other = await runs(w, door, who(w, 'conv-7'), KEPT), fork = await runs(w, door, who(w, 'conv-2', { conv: null }), KEPT), bare = await runs(w, w.mk(DOOR, {}), B, KEPT);
   ok(other.code === 'use_not_granted' && fork.code === 'use_not_granted' && bare.code === 'use_not_granted' && !listed(door, who(w, 'conv-7')).own.length && !listed(door, who(w, 'conv-2', { conv: null })).own.length && !cardsOf(w).length,
     'another conversation, a pending fork that borrows the id, a hub with no such list: refused by name, nothing listed as its own', [other.code, fork.code, bare.code]);
-  const borrows = doorCopy('const conv = caller ? (caller.conv !== undefined ? caller.conv : caller.conversationId) : null,', 'const conv = caller ? caller.conversationId : null,', 'own-red-fork-borrows');
+  const borrows = doorCopy([['const conv = caller ? (caller.conv !== undefined ? caller.conv : caller.conversationId) : null,', 'const conv = caller ? caller.conversationId : null,'], ['const itself = (caller) => (', 'const itself = (caller) => (null && ']], 0, 'own-red-fork-borrows');
   const red = await runs(w, w.mk(borrows, { namesNow: moved }), who(w, 'conv-2', { conv: null }), KEPT);
   ok(red.code === 'ran', 'RED, the borrowed id asked: a pending fork runs with its parent\'s value', red);
 }

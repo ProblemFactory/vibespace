@@ -252,15 +252,23 @@ console.log('⑧ THE ROUTE AND THE WIRING');
   ok(F[0] === 'webui:w-6 of conv-1 / conv-1+webui:w-1 / conv-2+webui:w-2 / webui:w-9' && F[1].startsWith('conv-1+webui:w-6 of conv-1 /'), 'the hub names a waiting fork to the run door by its window alone, and its source beside it (RED, by every key of its session: it has its parent\'s rights)', F);
 }
 
+{
+  const PF = 'src/lib/principal-picker.js', PM = await import(path.join(REPO, 'src/lib/principal-picker-model.js')), rosterOf = (t) => { const i = t.indexOf('export function rosterFromApp('); return new Function('PM', `${t.slice(i, t.indexOf('\n}\n', i) + 2).replace('export ', '')}; return rosterFromApp;`)(PM); };
+  const APP = { sidebar: { _tasks: [], _webuiSessions: [{ id: 'w-1', name: 'The one', backendSessionId: 'conv-1' }, { id: 'w-6', name: 'A fork of it', backendSessionId: 'conv-1', early: { fork: true, started: [] } }, { id: 'w-7', name: 'Another', backendSessionId: 'conv-7' }] } }, names9 = (t) => rosterOf(t)(APP).map((r) => `${r.name}: ${r.id}`).join();
+  const P9 = [names9(read(PF)), names9(anchored(read(PF), ' || s.early?.fork) continue;', ') continue;', 'picker-fork'))];
+  ok(P9[0] === 'The one: conv-1,Another: conv-7' && P9[1] === 'The one: conv-1,A fork of it: conv-1,Another: conv-7', 'the pickers of who may use a thing offer no fork that waits for its first message (RED: it is offered under its source\'s id, and the right that is picked for it is its source\'s)', P9);
+}
+
 console.log('⑨ THE RUN DOOR\'S OWN CARDS: a request to use an entry, a standing one, a run card nobody answered in its minute');
 {
   const VR = R('src/vault-run.js'), UG = R('src/server/vault-use-grants.js'), DF = 'src/server/vault-run-door.js', cut = (tag, ...cuts) => M.load(DF, cuts.reduce((t, [from, to]) => anchored(t, from, to, tag), read(DF)), tag);
   const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN); fs.writeFileSync(path.join(BIN, 'curl'), '#!/bin/sh\nexit 7\n', { mode: 0o555 });   // named on a card, never started
   /** a run door of its own on a vault of its own, over an entry of the person's; `H.live` = the windows that run */
   const desk = async (Mod = RUN, { names = moved, live = [['w-1', 'conv-1']] } = {}) => {
-    const dir = path.join(ROOT, 'd' + (++n)), work = path.join(dir, 'work'); fs.mkdirSync(work, { recursive: true });
+    const dir = path.join(ROOT, 'd' + (++n)), work = path.join(ROOT, 'work' + n);   // (beside the vault's own folder: no run starts in that one)
+    fs.mkdirSync(work, { recursive: true }); fs.mkdirSync(dir, { recursive: true });
     const H = { clock: T0, live, timers: [], work }, now = () => H.clock, log = () => { };
-    H.v = VE.create({ dataDir: dir, kdf: { N: 1024, r: 8, p: 1 }, log: { log() { }, warn() { } }, idleTimer: false, now, register: false, bcast() { } }); await H.v.setup(PW);
+    H.v = VE.create({ dataDir: dir, kdf: { N: 1024, r: 8, p: 1 }, log: { log() { }, warn() { } }, idleTimer: false, now, register: false, bcast() { } }); formed(await H.v.setup(PW), 'the vault');
     H.todos = new UserTodoManager({ dataDir: dir, expirySweepMs: 0, now }); H.grants = GS.create({ memory: true }); H.at = (t) => { H.clock = t; return H; };
     const name = 'secret:' + String(n).padStart(10, '0'); formed(H.v.secretPut(name, VALUE, { prov: 'owner', label: 'Payments', kind: 'api-key', hosts: [] }), 'the entry'); H.id = `secrets:${name}#secret`; H.ref = `vault://secrets/${name}/secret`;
     H.door = Mod.create({ dataDir: dir, vault: H.v, sources: { secrets: () => VC.secretSource({ vault: H.v }) }, userTodos: H.todos, log, now, namesNow: names, windows: () => H.live.map(([scope, conv, program = 'claude']) => ({ scope, conv, program })), liveOf: (id) => H.live.some(([, c]) => c === id),
@@ -313,24 +321,30 @@ console.log('⑨ THE RUN DOOR\'S OWN CARDS: a request to use an entry, a standin
   const o = [await one(RUN), await one(cut('run-second-card', ['askersRun([...requests.values()]);   // row B-0b2c: what it asked before', '// row B-0b2c: what it asked before'], ['askersRun([...requests.values()]);   // row B-0b2c: its open requests', '// row B-0b2c: its open requests']))];
   ok(o[0] === '1,0, then request_pending' && o[1] === '0,0, then a second card', 'its open request is told to conv-2, not to the earlier id, and it is not asked twice (RED, neither looked for: a second card of one conversation for one entry)', o);
   // a run card nobody answered in its minute stands for a day; its «allow once» lets ONE run of this command pass
+  const runCards = (H) => { H.door.setRunnable({ id: H.id, on: true, reauthed: true }); const cards = () => H.todos.snapshot().open.filter((i) => i.action && i.action.type === 'vault-run-ask').map((i) => i.action.askId);
+    return { cards, run9: async (by, before = cards()) => { let r9 = null; H.door.run({ caller: { ...by, cwd: H.work }, args: ['--env', `T=${H.ref}`, '--', 'curl', '-s', `https://${HOST}/v1`], cwd: H.work }).then((x) => { r9 = x; }, (e) => { r9 = { code: e.message }; }); for (let i = 0; i < 400 && !r9 && cards().length === before.length; i++) await new Promise((f) => setTimeout(f, 5)); const id = cards().find((x) => !before.includes(x)); return { r: () => r9, id }; } }; };
   const late = async (Mod, { live = BOTH, by = who('conv-2'), first: asks = who('conv-1'), names = moved, keyed = false } = {}) => {
-    const H = await desk(Mod, { names }); H.door.setRunnable({ id: H.id, on: true, reauthed: true }); const cards = () => H.todos.snapshot().open.filter((i) => i.action && i.action.type === 'vault-run-ask').map((i) => i.action.askId);
-    const run9 = async (by, before = cards()) => { let r9 = null; H.door.run({ caller: { ...by, cwd: H.work }, args: ['--env', `T=${H.ref}`, '--', 'curl', '-s', `https://${HOST}/v1`], cwd: H.work }).then((x) => { r9 = x; }, (e) => { r9 = { code: e.message }; }); for (let i = 0; i < 400 && !r9 && cards().length === before.length; i++) await new Promise((f) => setTimeout(f, 5)); const id = cards().find((x) => !before.includes(x)); return { r: () => r9, id }; };
+    const H = await desk(Mod, { names }), { run9 } = runCards(H);
     const first = await run9(asks); if (!first.id) throw new Error(`NOT FORMED: the run card: ${(first.r() || {}).code}`);
     H.at(T0 + VR.ASK_TTL_MS); for (const t of H.timers.filter((x) => x.fn && x.ms === VR.ASK_TTL_MS)) t.fn(); await tick(); if (!H.door._lateAsks.has(first.id)) throw new Error('NOT FORMED: the late card');
-    H.at(LATE); H.live = live; const next = await run9(by), its = next.id ? 'a card of its own' : `${next.r().code}${next.r().askId === first.id ? ', the same card' : ''}`; if (next.id) H.door.answer(next.id, { answer: 'deny' });
-    const under = keyed ? `, under ${(H.door._lateAsks.get(first.id) || {}).sessionKey}` : '', r2 = H.door.answer(first.id, { answer: 'once', person: true }); return over(H, `${its}; ${r2.outcome || r2.code} to ${[...H.door._lateOnce.keys()].map((k) => k.split('\n')[0]).join('+') || 'nobody'}${under}`);
+    H.at(LATE); H.live = live; const next = await run9(by), its = next.id ? 'a card of its own' : next.r().code; if (next.id) H.door.answer(next.id, { answer: 'deny' });
+    const under = keyed ? `, under ${(H.door._lateAsks.get(first.id) || {}).sessionKey}, in For you under ${(H.todos.snapshot().open.find((i) => i.action && i.action.askId === first.id) || {}).sessionKey}` : '', r2 = H.door.answer(first.id, { answer: 'once', person: true }); return over(H, `${its}; ${r2.outcome || r2.code} to ${[...H.door._lateOnce.keys()].map((k) => k.split('\n')[0]).join('+') || 'nobody'}${under}`);
   };
   const la = [await late(RUN), await late(REL)];
-  ok(la[0] === 'ask_pending, the same card; late-allowed to conv-2' && la[1] === 'a card of its own; late-allowed to conv-1', 'the late card is conv-2\'s: its next run asks that one again, and the owner\'s «allow once» is kept for conv-2 (RED, the release: conv-2 has a second card, and the pass is kept for the earlier id)', la);
+  ok(la[0] === 'ask_pending; late-allowed to conv-2' && la[1] === 'a card of its own; late-allowed to conv-1', 'the late card is conv-2\'s: its next run asks that one again, and the owner\'s «allow once» is kept for conv-2 (RED, the release: conv-2 has a second card, and the pass is kept for the earlier id)', la);
   const CLOSED = { live: [['w-3', 'conv-1']], by: AGAIN() }, lc = [await late(RUN, CLOSED), await late(cut('run-late-holds', ['if (at || (id && (id !== q.conv || all.some((w) => w.scope === q.scope)))) goesOn(', 'if (at) goesOn(']), CLOSED)];
-  ok(lc[0] === 'a card of its own; conversation_gone to nobody' && lc[1] === 'ask_pending, the same card; conversation_gone to nobody', '…and with conv-2 closed, the earlier id opened again has a card of its own for that command (RED, the card left as it was: it is told to wait for the answer to another conversation\'s card, which gives it nothing)', lc);
+  ok(lc[0] === 'a card of its own; conversation_gone to nobody' && lc[1] === 'ask_pending; conversation_gone to nobody', '…and with conv-2 closed, the earlier id opened again has a card of its own for that command (RED, the card left as it was: it is told to wait for the answer to another conversation\'s card, which gives it nothing)', lc);
   // …a fork that waits shows its parent's id in the card's key too, by which a late card is found again
   const FORK2 = { ...FORK, scope: 'w-7' }, ASIDE = [{ first: FORK, by: PARENT }, { first: PARENT, by: FORK }, { first: FORK, by: FORK2 }].map((x) => ({ ...x, live: WAITS2, names: stays })), KEYPARENT = cut('run-key-of-the-parent', ['sessionKey: `webui:${caller.scope}`, forkOf:', 'forkOf:']);
   const lf = [], lk = []; for (const x of ASIDE) { lf.push(await late(RUN, x)); lk.push((await late(KEYPARENT, x)).split(';')[0]); }
-  ok(lf.join(' / ') === 'a card of its own; late-allowed to webui:w-6 / a card of its own; late-allowed to conv-1 / a card of its own; late-allowed to webui:w-6' && lk.every((x) => x === 'ask_pending, the same card'), 'a fork that waits, its parent, and another fork of it: each has a card of its own for one command, and one\'s «allow once» is its own (RED, the card kept under the parent\'s key: each is told to wait for the other\'s)', { lf, lk });
+  ok(lf.join(' / ') === 'a card of its own; late-allowed to webui:w-6 / a card of its own; late-allowed to conv-1 / a card of its own; late-allowed to webui:w-6' && lk.every((x) => x === 'ask_pending'), 'a fork that waits, its parent, and another fork of it: each has a card of its own for one command, and one\'s «allow once» is its own (RED, the card kept under the parent\'s key: each is told to wait for the other\'s)', { lf, lk });
   const BORN = { first: FORK, by: { ...who('conv-7', 'w-6'), sessionKey: 'codex:conv-7' }, live: [['w-1', 'conv-1'], ['w-6', 'conv-7', 'codex']], names: stays, keyed: true }, lb = [await late(RUN, BORN), await late(cut('run-program-guessed', ['goesOn(q, w.conv, q.scope, w.program);', 'goesOn(q, w.conv, q.scope);']), BORN)];
-  ok(lb[0] === 'ask_pending, the same card; late-allowed to conv-7, under codex:conv-7' && lb[1] === 'ask_pending, the same card; late-allowed to conv-7, under claude:conv-7', '…once it has its id the card is found by that one, under the name of its program (RED, a program taken for granted)', lb);
+  ok(lb[0] === 'ask_pending; late-allowed to conv-7, under codex:conv-7, in For you under codex:conv-7' && lb[1] === 'ask_pending; late-allowed to conv-7, under claude:conv-7, in For you under claude:conv-7', '…once it has its id the card is found by that one, under the name of its program, in For you too (RED, a program taken for granted)', lb);
+  const lbn = await late(cut('run-item-stays', ["if (/^webui:/.test(q.sessionKey || '') && its !== q.sessionKey &&", 'if (null &&']), BORN); ok(lbn.endsWith('in For you under webui:w-6'), 'RED, its item in For you left under its window: beside that conversation nobody sees it', lbn);
+  // …and one still in its minute as the id changes: its next run under the new id is told of that card
+  const soon = async (Mod) => { const H = await desk(Mod), { run9 } = runCards(H); H.at(T1 - 5e3); const first = await run9(who('conv-1')); if (!first.id) throw new Error(`NOT FORMED: the run card: ${(first.r() || {}).code}`); H.at(T1 + 5e3); H.live = BOTH; const next = await run9(who('conv-2')), its = next.id ? 'a second card' : next.r().code; for (const id of [first.id, next.id]) if (id) H.door.answer(id, { answer: 'deny' }); return over(H, its); };
+  const so = [await soon(RUN), await soon(cut('run-asked-in-its-minute', ['if (asks.size) askersRun([...asks.values()]);', '']))];
+  ok(so[0] === 'ask_pending' && so[1] === 'a second card', 'its id changed while its card stood open: asked for the same command once more it is told of that one (RED: a second card)', so);
   // two conversations that went on and are closed, each with a request for one entry: each finds its own when it is opened again. And one whose window shows another by now, for its chat was cleared
   const TWO = namesOf(['conv-1', 'conv-2', T1], ['conv-7', 'conv-8', T1]), shut = async (Mod) => { const H = await desk(Mod, { names: TWO, live: [['w-1', 'conv-1'], ['w-7', 'conv-7']] }); for (const by of [who('conv-1'), who('conv-7')]) formed(await want(H, by), 'the request'); H.at(LATE); H.live = []; H.door.usesFor(who('conv-9')); H.live = [['w-2', 'conv-2'], ['w-8', 'conv-8']]; const out = []; for (const by of [who('conv-2'), who('conv-8')]) { const x = await want(H, by); out.push(x.ok ? 'a second card' : x.code); } return over(H, out.join()); };
   const st = [await shut(RUN), await shut(cut('run-closed-in-one', ['at ? String(at.scope) : `gone:${id}`', "at ? String(at.scope) : ''"]))];
@@ -340,6 +354,6 @@ console.log('⑨ THE RUN DOOR\'S OWN CARDS: a request to use an entry, a standin
   ok(cl[0] === '0 a card' && cl[1] === '1 request_pending', 'its window shows another conversation by now, and it runs nowhere: that one is not told of the request and asks by itself (RED, the request left with the window)', cl);
 }
 
-for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 28 })) ok(c.pass, c.name, c.detail);
+for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 37 })) ok(c.pass, c.name, c.detail);
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass})`);
 process.exit(fail ? 1 : 0);

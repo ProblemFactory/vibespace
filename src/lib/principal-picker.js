@@ -85,7 +85,7 @@ export function rosterFromApp(app, { agents = true, groups = true } = {}) {
   if (groups) for (const g of tasks) out.push({ key: `group:${g.id}`, kind: 'group', id: g.id, name: title(g), groupIds: [], groupNames: [] });
   if (agents) for (const s of sb._webuiSessions || []) {
     const cid = s && (s.backendSessionId || s.claudeSessionId);
-    if (!cid) continue;
+    if (!cid || s.early?.fork) continue;   // row B-0b2c: a fork that waits for its first message shows its source's id: a right picked for it here was its source's. It is offered once it has its own
     let tgs = [];
     try { tgs = typeof sb._getSessionTaskGroups === 'function' ? sb._getSessionTaskGroups(s) || [] : []; } catch { tgs = []; }
     out.push({ key: `agent:${cid}`, kind: 'agent', id: cid, name: s.name || String(cid).slice(0, 8), folder: PM.folderTail(s.cwd), backend: s.backend || 'claude', live: true, groupIds: tgs.map((g) => g.id), groupNames: tgs.map(title), webuiId: s.id });

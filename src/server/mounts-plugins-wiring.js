@@ -128,14 +128,17 @@ function lastPlaceOf(cid, record = null) {
   else if (kept && !kept.unread && when <= (kept.stoppedAt || 0)) two = true;
   return { at, kept, init, two };
 }
+/** …did this hub itself see it end, since its own start? Then it came back and stopped, whatever is still awaited of a run before that start (a machine that never answers) */
+const endSeen = (cid) => { try { const p = keptPlaceIn(cid); return !!p && p.sure === true; } catch { return false; } };
 /** …and is that end the later word over the row the list holds of it: one this hub saw itself, or one the list is older than (a list as new as it may say what came after) */
 const endedPastList = (at) => !!at.endedAt && (at.sure === true || require('../routes/sessions').listHolds(at.endedAt) !== true);
 /** row B-96a4: AN ENDED CONVERSATION'S GROUPS, for every door that judges one (a key's verbs, its lists and proposals, a stopped job's channels, the browser it asks for: jobOwnerTasks): the one
  *  reader above, plus what it could NOT tell. What was found counts, the rest is said NOT KNOWN: no folder known, one still being read, the sessions list not
  *  read yet (the job's own record is then not taken as sure: the browser's job road says the same), a throw. `folderUnknown` = no read under way will tell:
- *  true = nothing here names its folder, 'paused' = the hub's discovery is paused (a storage mount does not answer), 'machines' = the list and the record name two machines for it, and neither is still being read → { groups, inherited (null = unknown), … }. `askAnew` = one that waits may
+ *  true = nothing here names its folder, 'paused' = the hub's discovery is paused (a storage mount does not answer), 'machines' = the list and the record name two machines for it, and neither is still being read, 'running' = none of that is asked: it may run still → { groups, inherited (null = unknown), … }. `askAnew` = one that waits may
  *  settle it: the list is older than the end its kept record tells of, or the kept records of the earlier boots are not in memory yet */
 function endedGroupsOf(tasks, cid, record = null) {
+  if (require('./boot-restore.js').mayRunYet(cid) && !endSeen(cid)) return { groups: [], inherited: null, groupsUnreadable: true, folderUnknown: 'running' };   // row B-0b2c: IS IT A STOPPED ONE AT ALL? This start has not brought back all that ran
   // `cid` = the name it has TODAY: a key's target and a row of the list say it so, and a JOB's doors ask it first (groups-hold ownerNow: a job keeps the id of its making, or the one it was last
   // told of). It is not followed again here: an old id opened again is a conversation of its own, never judged by the groups of the one that went on from it, nor that one by its groups (row
   // B-34bd, 主开发 r16863). `record` = a kept record, a row, or what a job recorded of it: where it worked. Of it three facts are read: its folder, for one that no list names; the groups it was started into, unless the id on record is known to be older than that start (`ownerStartGroups` asks that of the record whole: row B-16eb); and a machine other than this hub (and of a kept record or its row, when it ended)
@@ -167,9 +170,9 @@ function endedGroupsOf(tasks, cid, record = null) {
  *  `twoMachines`: two are named for it · `placeUnread`: where it last worked is still being read · `unread`: its groups are. `mayRun` = this start does not know yet whether it runs, here or on a paired
  *  machine that has not answered: no judge of a stopped one is asked then, and that is said */
 function jobOwnerTasks(tasks, cid, owner = null, { mayRun = false } = {}) {
-  const e = mayRun ? { groups: [], groupsUnreadable: true, askAnew: true } : endedGroupsOf(tasks, cid, owner), ids = [...e.groups], mark = (...names) => { for (const k of names) Object.defineProperty(ids, k, { value: true, enumerable: false }); return ids; };
+  const e = mayRun && !endSeen(cid) ? { groups: [], groupsUnreadable: true, askAnew: true } : endedGroupsOf(tasks, cid, owner), ids = [...e.groups], mark = (...names) => { for (const k of names) Object.defineProperty(ids, k, { value: true, enumerable: false }); return ids; };
   if (!e.groupsUnreadable) return ids;
-  if (e.folderUnknown) return e.folderUnknown === 'paused' ? mark('keptUnread', 'keptPaused') : mark(e.folderUnknown === 'machines' ? 'twoMachines' : 'partial');
+  if (e.folderUnknown) return e.folderUnknown === 'paused' ? mark('keptUnread', 'keptPaused') : mark(e.folderUnknown === 'machines' ? 'twoMachines' : e.folderUnknown === 'running' ? 'placeUnread' : 'partial');
   if (e.askAnew) return mark('placeUnread');
   const row = keptOwnerRow(cid, { madeAt: Number.MAX_SAFE_INTEGER }); return !row || !row.unread ? mark('unread') : row.paused ? mark('keptUnread', 'keptPaused') : mark('keptUnread');
 }

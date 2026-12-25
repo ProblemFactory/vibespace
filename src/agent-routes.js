@@ -609,7 +609,7 @@ const readingBeside = (res, { messages = false } = {}) => { try {
   if (GM.stillReading(who.groups) && !(messages && who.stopped)) return ` — ${GM.readingWords(by.job ? 'the conversation this job belongs to' : 'your own conversation')}; ask again in a moment, and if it repeats, tell the user`;
   // a job whose conversation is STOPPED: the message doors lend it no group at all (msgCaller), so nothing there waits for a read; elsewhere its cause is the ended reader's
   if (messages || !who.groupsUnreadable) return '';
-  const u = require('./automation-keys.js').reachUnread(null, who.folderUnknown); return ` — this job's conversation is not running, and ${u.cause}${u.again ? `; ${u.again}` : ''}`;
+  const u = require('./automation-keys.js').reachUnread(null, who.folderUnknown); return ` — ${who.folderUnknown === 'running' ? 'of the conversation this job belongs to:' : 'this job\'s conversation is not running, and'} ${u.cause}${u.again ? `; ${u.again}` : ''}`;
 } catch { return ''; } };
 // row B-0848: WHICH CONVERSATION A HOOK'S CALL SPEAKS FOR. Each of the hook's four calls is HEARD first (src/server/window-standing.js): it says which conversation the program runs, and where that is another
 // than the window's the program's own lock is looked at once, then the route is entered again (the seam of readMembership). `answers` says whose call it was.

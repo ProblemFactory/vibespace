@@ -123,7 +123,7 @@ try {
   let probe = null;
   try { probe = quietly(() => sc.api.probeSockets()); } finally { /* PATH restored after the pass below */ }
   // the clocks fire while the pass is held: each remover, as its own timer would call it now
-  const heldRoads = { road: sc.api.roadOf(sc.ids[0]), done: sc.api.openRoads().done };
+  const heldRoads = { road: sc.api.roadOf(sc.ids[0]), done: sc.api.openRoads().done }, heldAny = BR.mayRunYet('conv-anyone');
   const linksCure = linksOf(path.join(sc.d, 'cure'), sc.all), linksRed = linksOf(path.join(sc.d, 'red'), sc.all);
   const nCure = linksCure.am.sweepSessionPoolLinks(new Set(sc.active.keys()), { open: (k) => !!sc.api.roadOf(k) }), nRed = linksRed.am.sweepSessionPoolLinks(new Set(sc.active.keys()));
   const holders = [sc.ids[0], ORPHAN.id, GONE];
@@ -131,6 +131,7 @@ try {
   const held = { live: sc.active.size, ...heldRoads };
   await probe; process.env.PATH = p0;
   ok(held.live === 0 && held.road === 'restore' && held.done === false, `while the pass is held the live set is empty and the roads are NOT KNOWN (a survivor's road «${held.road}»)`, held);
+  ok(heldAny === true, '…and any conversation may run still, asked by the id its agent gave it (row B-0b2c: a judge of a stopped one asks that first)', { heldAny });
   ok(nCure === 0 && linksCure.left().length === 4, `the pool links' sweep on the roads removes NOTHING while they are not known (${linksCure.left().length} of 4 links kept)`, { nCure, left: linksCure.left() });
   ok(wCure.dropped === 0 && wCure.kept === 3, `the window leases' boot on the roads drops NOTHING while they are not known (${wCure.kept} of 3 kept)`, wCure);
   ok(nRed === 4 && wRed.dropped === 3, `RED (this tip's calls, no road): the sweep unlinks all ${nRed} links and the boot drops all ${wRed.dropped} leases — survivors' included, the pass still held`, { nRed, wRed });
@@ -283,17 +284,22 @@ try {
       }
       await restoreOf(sc);
       await within(sc.api.whenRoadsKnown(), 3000);
+      const mays = () => orph.filter((o) => BRm.mayRunYet(o.cid || `c0ffee00-0000-4000-8000-${String(o.n).padStart(12, '0')}`)).map((o) => o.name).join(), mayWas = mays();   // row B-0b2c: which of them may run still, asked by the id its agent gave it
       const before = nRoads(sc); let threw = null;
       if (!early) await withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions())).catch((e) => { threw = (e && e.code) || 'an error'; });
       else if (earlyState === 'late') await pass;
       const after = nRoads(sc), back = [...sc.active].find(([, s]) => s && s.keeperSid === 'k79')?.[0], words = { begun: !!back, back: boxOf(back), was: boxOf(sc.O.live?.id), away: boxOf(sc.O.down?.id) };
       for (const [, s] of sc.active) { try { if (s && s.pty && s.pty.kill) s.pty.kill(); } catch { } }
-      return { before, after, earlyState, atEnd, threw, words };
+      return { before, after, earlyState, atEnd, threw, words, may: { was: mayWas, now: mays(), else: BRm.mayRunYet('conv-anyone') } };
     };
     const r = await readoptScene(BR, 'readopt');
     const closed = ['marked', 'noroad', 'dup', 'exit3', 'exit4', 'gone', 'dial', 'live', 'garbled'];
     ok(Object.values(r.before).every((x) => x === 'machine'), `before the re-adoption every paired machine's conversation's road is open («machine» × ${Object.keys(r.before).length})`, r.before);
     ok(closed.every((k) => r.after[k] === null) && r.after.down === 'machine', `the re-adoption closes each road on its own fact — kept stopped by its mark, no road brings it back, already live, the machine says its keeper is gone (exit 3, exit 4), re-adopted, a machine no longer among the hosts, a dial link — and keeps open only a machine that did not answer`, r.after);
+    // row B-0b2c: a judge of a stopped conversation knows it by the id its agent gave it, not by its window's
+    ok(r.may.was === ORPH.filter((o) => !o.raw).map((o) => o.name).join() && r.may.now === 'down' && r.may.else === false, '…and by the id its agent gave it, each may run still until its road is closed: the one whose machine did not answer, for as long; a record that does not parse names nobody, and no other conversation is held', r.may);
+    const mayR = { unnamed: (await readoptScene(brCopy('road-names-nobody', [['if (conv) roads.convs.set(id, String(conv));', '']]), 'readopt-unnamed-red')).may, kept: (await readoptScene(brCopy('road-closed-name-kept', [['if (!id) return; roads.convs.delete(id);', 'if (!id) return;']]), 'readopt-kept-red')).may };
+    ok(mayR.unnamed.was === '' && mayR.unnamed.now === '' && mayR.kept.now === r.may.was, 'RED (the road names no conversation): the one that may still run there is judged as stopped; RED (a closed road keeps its name): one that is known to be gone «may still run» for the hub\'s life', mayR);
     ok(r.words.begun && r.words.back === WORDS && r.words.was === null && r.words.away === WORDS, 'a run that is brought back has a new id, and what stood in its box goes on with it, once; the box of one whose machine did not answer stays', r.words);
     const rR = await readoptScene(brCopy('no-readopt-closes', [['closeRoad(orphanIdOf(f, ', 'void (orphanIdOf(f, ', 'all'], ["require('./queue-putback.js').create({ getSyncStore, activeSessions }).goesOn(id, orphanIdOf(f, meta));", '']]), 'readopt-red');
     ok(closed.every((k) => rR.after[k] === 'machine'), 'RED (no close at the re-adoption): every road stays open for the hub\'s life — each one\'s link, files, attach config and try held', rR.after);
@@ -322,6 +328,8 @@ try {
     const picksIn = (sc, s) => { try { return JSON.stringify(JSON.parse(fs.readFileSync(path.join(sc.META, s.sockName + '.json'), 'utf8')).picks); } catch { return 'none'; } }, SAVED5 = JSON.stringify({ saved: true }), OWED5 = JSON.stringify({ account: 'acct-picked' });
     const until5 = async (is, ms) => { for (const t0 = Date.now(); !is() && Date.now() - t0 < ms;) await new Promise((r) => setTimeout(r, 10)); return is(); };
     const forkOn = (host) => ({ name: 'rec', n: 81, host, cid: SRC5, more: { forkRequested: true, forkSourceId: SRC5, picks: { account: 'acct-picked' } } }), onRun = (sc, k) => [...sc.active.values()].filter((x) => x && x.keeperSid === k), endRuns = (sc) => { for (const x of sc.active.values()) { try { x.pty.kill(); } catch { } } };
+    const forkMay = async (BRm, tag) => { const sc = roadsScene(tag, { BRm, orphans: [forkOn('down')] }); await restoreOf(sc); await within(sc.api.whenRoadsKnown(), 3000); return [sc.api.roadOf(sc.O.rec.id), BRm.mayRunYet(SRC5)]; }, fork5 = { now: await forkMay(BR, 'fork-may'), RED: await forkMay(brCopy('fork-names-its-source', [['const conv = m && !restoredForkPending(m) ?', 'const conv = m ?']]), 'fork-may-red') };
+    ok(JSON.stringify(fork5.now) === '["machine",false]' && JSON.stringify(fork5.RED) === '["machine",true]', 'a fork that waits for its first message holds no judge of its SOURCE back, whose id its record shows (row B-0b2c); RED (the record taken at its word)', fork5);
     // the last step of a mark is held by the suite's own hand as the pass begins: `hold` = how long the pass is watched, 0.4 s; a copy's, until its window is back
     const markScene = async (BRm, tag, hold = 400) => {
       const sc = roadsScene(tag, { BRm, orphans: [forkOn('live')] }), f = sc.O.rec.sock + '.json.orphan', file = path.join(sc.META, f), rename0 = FD5.renameSyncedAsync; let open = null, begun = false; const gate = new Promise((r) => { open = r; });
