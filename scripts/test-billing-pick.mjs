@@ -274,7 +274,7 @@ for (const mode of ['chat', 'terminal']) for (const [what, extraArgs, last] of T
 }
 { // …and a `--` that is the VALUE of a flag ends nothing: the person's own settings behind it are the one --settings, with the hub's in them
   const by = async (Claude) => lineOf(await drive(wsCreate, { accountId: 'sub-a1', extraArgs: '--append-system-prompt -- --settings={"person":1} -- so' }, { Claude })), now = await by(null);
-  const red = await by(M.load('src/adapters/claude-code.js', anchored(AD_SRC, 'if (i >= end) {', "if (a === '--') {", 'the first separator ends the flags whatever it is'), 'typed-first-dash').ClaudeCodeAdapter), one = (l) => inFront(l, ['--', 'so']) && l.settings.person === 1 && l.line.filter((w) => w === '--settings').length === 1;
+  const red = await by(M.load('src/adapters/claude-code.js', anchored(AD_SRC, 'if (VALUE_FLAGS.has(a) && i + 1 < extraArgs.length) xa.push(extraArgs[++i]);', '', 'the first separator ends the flags whatever it is'), 'typed-first-dash').ClaudeCodeAdapter), one = (l) => inFront(l, ['--', 'so']) && l.settings.person === 1 && l.line.filter((w) => w === '--settings').length === 1;
   ok(one(now) && !red.why && !one(red), 'a separator that is the value of a flag ends nothing: the settings typed behind it are read, and the hub\'s own go into them — RED (the first one ends the flags, a copy): they are left out of the one flag', { now: now.why || now.line.slice(-7), red: red.why || red.line.slice(-7) });
 }
 // a person's own --settings FILE (B-8dcf part two, alive from this unit): under a pick the file is set aside for that start — ONLY WHEN
