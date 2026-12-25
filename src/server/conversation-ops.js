@@ -1165,7 +1165,8 @@ const PIN_HOLDS = 'while the conversation lives and across a hub restart; a pers
 const BUSY_TURNS = ['running', 'waiting'];   // turn-facts' non-idle states: mid-turn, or paused on the user (requires_action)
 /** row B-0b2c: a key's resume of a conversation that is, or may be, called otherwise by now (delivery-wake wentOnOver's codes) → what the agent does next, behind that answer's own words */
 const RENAMED = Object.freeze({ id_changed: 'conversations list names it by the id it has now', id_not_shown: 'a person can resume it from its window', names_unread: 'ask again in a few minutes' });
-const renamedWords = (no) => `${no.why}; ${RENAMED[no.code] || 'nothing was started'}`;
+const AWAY = 'ask again in a few minutes; if it repeats, tell the user: that machine may not be answering, and the user can resume the conversation from its card in the sidebar';   // …of one that may run on a machine nobody has heard yet (`away`); a create that MET its program running says so in its own words
+const renamedWords = (no) => `${no.why}; ${no.away ? AWAY : RENAMED[no.code] || 'nothing was started'}`;
 function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null, ops = null, waitMs = OPEN_ID_WAIT_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   archive = null, nameLanded = null, asksOf = () => [], resolveAsks = () => ({ changed: [], unknown: [] }), turnOf = () => 'idle', deadOf = () => null, listFacts = null, endedGroups = null,
   // the manager design's piece 4 (conversations.resume): the hub's one line of resumes nobody pressed (src/server/resume-line.js), an
@@ -1253,7 +1254,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     try { return deadOf(d.sessionKey, { cwd: k.cwd || null, hostId: k.hostId || null, endedAt: k.stoppedAt || null }) || d; } catch { return far ? untold() : d; }
   };
   /** …and where two machines are named for it, no later ask tells: the refusal says who can still do it (the person's own doors ask no grant) */
-  const byHand = (d, v, act) => (v && v.code === 'groups_unreadable' && d.folderUnknown === 'machines' ? `; the person can still ${act} it from its card in the sidebar` : '');
+  const byHand = (d, v, act) => (v && v.code === 'groups_unreadable' && ['machines', 'running'].includes(d.folderUnknown) ? `; the person can still ${act} it from its card in the sidebar` : '');
   // row B-34bd: a waiting fork has no id, so an exception that names its SOURCE is judged by `forkOf`: what the owner left out does not come in by a fork of it
   // …and `begun`: this window shows the conversation its own start began, so the key that opened the window opened it (round 572; without it a row that knows the window alone reaches nothing there)
   const windowOf = (id) => { const s = id ? activeSessions.get(id) : null, of = waitingForkOf(s); return { ...(of ? { forkOf: of } : {}), ...(s && begunIdOf(s) ? { begun: true } : {}) }; };
@@ -1480,7 +1481,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const backend = d.sessionKey.slice(0, d.sessionKey.indexOf(':')) || 'claude';
       let facts = null; try { facts = (await resumeFactsOf(d.sessionKey)) || null; } catch { facts = null; }
       // row B-0b2c: a person may have resumed it since, and it goes on under another id: the one this key names is not started beside it. Asked here, and once more by the reopen itself (`still`): it waits in the line
-      const called = () => (typeof wentOn === 'function' ? wentOn(d.conversationId, d.sessionKey, facts) : null);
+      const called = () => (typeof wentOn === 'function' ? wentOn(d.conversationId, d.sessionKey, facts && facts.kept ? facts : { kept: true }) : null);   // (no end of it on record, for one that ended long ago or whose record went as another window showed its id: then any change since counts)
       { const no = called(); if (no) return { ok: false, code: no.code, why: renamedWords(no), noticeName: label }; }
       let archived = null; try { archived = isArchived(d.sessionKey); } catch { archived = null; }
       if (archived === null) return { ok: false, code: 'store_unread', why: 'the conversation list could not be read — whether that conversation is archived is not known; ask again once it is read', noticeName: label };   // B-225b R3
@@ -1505,7 +1506,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const ran = q.joined ? { joined: true } : mode.mode ? { permission: mode.mode } : {};   // (joined to a start another asker put in the line: that one's mode, not told here — and said so)
       if (q.position > 0) return { ok: true, queued: true, position: q.position, next: `conversations status ${d.sessionKey} answers once it runs; asking again keeps its place`, ...ran, ...base };
       const r = await q.result;
-      if (r && !r.ok && RENAMED[r.code]) return { ok: false, code: r.code, why: renamedWords(r), noticeName: label };
+      if (r && !r.ok && (r.away || RENAMED[r.code])) return { ok: false, code: r.code, why: renamedWords(r), noticeName: label };
       if (!r || !r.ok) return { ok: false, code: r && ['permission_not_allowed', ...require('../window-standing.js').WAITS_FOR_WINDOW, require('../resume-line.js').STILL_RUNS].includes(r.code) ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
       return { ok: true, sessionId: r.sessionId, ...(r.already ? { already: true, ...(q.joined ? { joined: true } : {}) } : q.joined || !r.permission ? ran : { permission: r.permission }), ...base };   // (already: a page's start, or a person's in flight — the mode is that one's, not told here)
     },

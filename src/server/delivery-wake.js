@@ -31,6 +31,7 @@
 const D = require('../delivery-wake.js');
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a caller that is not a person
 const { isHeldWhy, liftCovers } = require('../spend-authorizer.js');
+const { STILL_RUNS } = require('../resume-line.js');
 const SG = require('./spend-guard.js');   // the ledger's landing (B-574d)
 const BY = 'system:deliveries';   // the resume's actor in the activity log: «VibeSpace, by itself» (device-acts-dialog whoText) — never a person
 
@@ -527,6 +528,8 @@ function wentOnOver(seams, log) {
     const id = String(cid), began = Number(facts.run && facts.run.at) || 0, ended = Number(facts.stoppedAt) || 0;
     const another = { ok: false, outcome: 'refused', code: 'id_changed', why: 'it was resumed under another id since: the earlier one is not started again' };
     if (typeof seams.goesOnHere === 'function' && seams.goesOnHere(key, ended)) return another;
+    // row B-0b2c: …OR IT MAY RUN STILL, on a paired machine that has not answered since this hub began: a home that several machines share has its transcript here too, and a start from an older end's record was a second program on it. Not asked where nothing says which machine the start would be on
+    if (typeof seams.runsAway === 'function' && facts.hostId !== undefined && seams.runsAway(id, facts.hostId)) return { ok: false, outcome: 'held', code: STILL_RUNS, away: true, why: 'it may still run on a paired machine that has not answered since VibeSpace started' };
     const since = began && !(ended && ended < began) ? began + 1 : ended;
     let l = null; try { l = seams.namesNow([{ id, at: since, kept: true }]); namesFailed = false; }
     catch (e) { l = null; if (!namesFailed) log(`[delivery-wake] what an ended conversation is called now could not be asked (${(e && (e.code || e.name)) || 'error'}): until it can, none is started by itself`); namesFailed = true; }

@@ -232,12 +232,17 @@ try {
         return { known, asked: h.asked(), done: sc.api.openRoads().done, road: sc.api.roadOf(sc.O.down.id), sc, h };
       } finally { h.release(); await new Promise((r) => setTimeout(r, 30)); h.restore(); }
     };
-    const c = await listingScene(BR, 'listing-eio', { code: 'EIO' }), cR = await listingScene(brCopy('listing-failure-read-as-none', [["catch (e) { if (!(e && e.code === 'ENOENT')) roads.unlisted = `the records' folder could not be listed (${(e && e.code) || 'an error'})`; }", 'catch (e) { }']]), 'listing-eio-red', { code: 'EIO' });
+    const c = await listingScene(BR, 'listing-eio', { code: 'EIO' }), cR = await listingScene(brCopy('listing-failure-read-as-none', [["catch (e) { read = !!e && e.code === 'ENOENT'; if (!read) roads.unlisted = `the records' folder could not be listed (${(e && e.code) || 'an error'})`; }", 'catch (e) { }']]), 'listing-eio-red', { code: 'EIO' });
     ok(c.asked && c.known.done === false && /could not be listed \(EIO\)/.test(c.known.why) && c.road === 'restore', `the listing of the paired machines' records fails (EIO): «not known» (${c.known && c.known.why}), never «no record»`, { known: c.known, road: c.road });
     ok(cR.known && cR.known.done === true && cR.road === null, 'RED (a failed listing read as «none»): the roads «known» with the paired machine\'s conversation closed — judged before its machine answered', { known: cR.known, road: cR.road });
     // F4 (ii): the listing HELD (its read never answers) — past its bound the roads are «not known», said once; the keeper's boot never waits for ever
     const d = await listingScene(BR, 'listing-held', { extra: { roadsListingMs: 300 } }), dR = await listingScene(brCopy('listing-unbounded', [['  roads.listing = Promise.race([past, (async () => {', '  roads.listing = Promise.race([(async () => {']]), 'listing-held-red', { extra: { roadsListingMs: 300 }, waitMs: 700 });
     ok(d.asked && d.known !== 'late' && d.known.done === false && /not listed within 300 ms/.test(d.known.why), `the listing's read HELD: past its bound (300 ms placed) the roads are «not known» (${d.known && d.known.why})`, d.known);
+    // row B-0b2c: a judge of a stopped conversation goes by the records once they are read, also past that bound; a remover stays off, as it was told. `at` = the machine a start of its own would have to ask
+    const DOWN = 'c0ffee00-0000-4000-8000-000000000061', slowScene = async (BRm, tag) => { const w = {}, x = await listingScene(BRm, tag, { extra: { roadsListingMs: 300 }, afterNotKnown: async (sc, h) => { const say = () => [BRm.mayRunYet('conv-anyone'), BRm.mayRunYet(DOWN), BRm.mayRunAt(DOWN), sc.api.openRoads().done].join(); w.was = say(); h.release(); await new Promise((r) => setTimeout(r, 60)); w.now = say(); } }); return x.asked ? w : { was: 'NOT FORMED' }; };
+    const sl = await slowScene(BR, 'listing-slow'), slR = [await slowScene(brCopy('slow-listing-for-life', [['    roads.listed = read;\n', '']]), 'listing-slow-red'), await slowScene(brCopy('not-known-is-stopped', [['return !roadsRead() || [...roads.convs', 'return [...roads.convs']]), 'listing-slow-red-2')];
+    ok(sl.was === 'true,true,,false' && sl.now === 'false,true,down,false', 'until the records are read any conversation may run still; read after that bound, only the ones they name, and each says its machine; the removers stay off', sl);
+    ok(slR[0].now === 'true,true,down,false' && slR[1].was === 'false,false,,false', 'RED twice: a slow folder makes every stopped conversation «may still run» for the hub\'s life; what is not known yet is taken for stopped', slR);
     ok(dR.known === 'late', 'RED (this tip\'s listing, no bound): the roads still not settled at 0.7 s, past twice its bound — the keeper\'s boot and the re-adoption wait for ever', dR.known);
     // F4 (i): «not known» is ONE fact — a listing that lands after the start said «not known» turns no remover back on. Placed: the listing held,
     // then the restore's finish throws after it began (its pids pass, asked right after the listing starts, refuses), then the listing is released
@@ -273,7 +278,7 @@ try {
     // bound is NOT FORMED, said by name
     // …and WHAT STOOD IN THE BOX of a run that is brought back under a new id (row B-cf46): the real store of drafts, one box of the run that comes back, one of a run nobody brings back
     const { SyncStore } = require(path.join(REPO, 'src/sync-store.js')), WORDS = 'words not sent';
-    const readoptScene = async (BRm, tag, { early = false, orph = ORPH, hold = 400 } = {}) => {
+    const readoptScene = async (BRm, tag, { early = false, orph = ORPH, hold = 400, mend = null } = {}) => {
       const drafts = new SyncStore('drafts', null, { clients: new Set() }), sc = roadsScene(tag, { BRm, orphans: orph, extra: { getSyncStore: (n) => (n === 'drafts' ? drafts : null) } }), boxOf = (id) => (id ? drafts.get('chat:' + id) ?? null : null); for (const n of ['live', 'down']) if (sc.O[n]) drafts.set('chat:' + sc.O[n].id, WORDS);
       sc.active.set('sess-dup-live', { claudeSessionId: 'c0ffee00-0000-4000-8000-0000000000aa', name: 'already live' });
       let pass = null, earlyState = null, atEnd = null;
@@ -285,7 +290,7 @@ try {
       await restoreOf(sc);
       await within(sc.api.whenRoadsKnown(), 3000);
       const mays = () => orph.filter((o) => BRm.mayRunYet(o.cid || `c0ffee00-0000-4000-8000-${String(o.n).padStart(12, '0')}`)).map((o) => o.name).join(), mayWas = mays();   // row B-0b2c: which of them may run still, asked by the id its agent gave it
-      const before = nRoads(sc); let threw = null;
+      const before = nRoads(sc); let threw = null; if (mend) mend(sc);
       if (!early) await withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions())).catch((e) => { threw = (e && e.code) || 'an error'; });
       else if (earlyState === 'late') await pass;
       const after = nRoads(sc), back = [...sc.active].find(([, s]) => s && s.keeperSid === 'k79')?.[0], words = { begun: !!back, back: boxOf(back), was: boxOf(sc.O.live?.id), away: boxOf(sc.O.down?.id) };
@@ -298,8 +303,12 @@ try {
     ok(closed.every((k) => r.after[k] === null) && r.after.down === 'machine', `the re-adoption closes each road on its own fact — kept stopped by its mark, no road brings it back, already live, the machine says its keeper is gone (exit 3, exit 4), re-adopted, a machine no longer among the hosts, a dial link — and keeps open only a machine that did not answer`, r.after);
     // row B-0b2c: a judge of a stopped conversation knows it by the id its agent gave it, not by its window's
     ok(r.may.was === ORPH.filter((o) => !o.raw).map((o) => o.name).join() && r.may.now === 'down' && r.may.else === false, '…and by the id its agent gave it, each may run still until its road is closed: the one whose machine did not answer, for as long; a record that does not parse names nobody, and no other conversation is held', r.may);
-    const mayR = { unnamed: (await readoptScene(brCopy('road-names-nobody', [['if (conv) roads.convs.set(id, String(conv));', '']]), 'readopt-unnamed-red')).may, kept: (await readoptScene(brCopy('road-closed-name-kept', [['if (!id) return; roads.convs.delete(id);', 'if (!id) return;']]), 'readopt-kept-red')).may };
+    const mayR = { unnamed: (await readoptScene(brCopy('road-names-nobody', [["if (conv) roads.convs.set(id, { conv: String(conv), host: String(m.host || '') });", '']]), 'readopt-unnamed-red')).may, kept: (await readoptScene(brCopy('road-closed-name-kept', [['if (!id) return; roads.convs.delete(id);', 'if (!id) return;']]), 'readopt-kept-red')).may };
     ok(mayR.unnamed.was === '' && mayR.unnamed.now === '' && mayR.kept.now === r.may.was, 'RED (the road names no conversation): the one that may still run there is judged as stopped; RED (a closed road keeps its name): one that is known to be gone «may still run» for the hub\'s life', mayR);
+    // …a record that could not be read as they were listed is read again by the pass, and names its conversation from then on
+    const TORN = [{ name: 'down', n: 76, host: 'down', raw: '{' }], mend = (sc) => fs.writeFileSync(path.join(sc.META, sc.O.down.sock + '.json.orphan'), JSON.stringify({ webuiSessionId: sc.O.down.id, host: 'down', keeperSid: 'k76', mode: 'chat', backend: 'claude', claudeSessionId: 'c0ffee00-0000-4000-8000-000000000076' }));
+    const tn = (await readoptScene(BR, 'readopt-torn', { orph: TORN, mend })).may, tnR = (await readoptScene(brCopy('torn-stays-nameless', [['if (roads.orphans.has(id) && !roads.convs.has(id)) openRoad(roads.orphans, id, meta);', '']]), 'readopt-torn-red', { orph: TORN, mend })).may;
+    ok(tn.was === '' && tn.now === 'down' && tnR.now === '', 'a record that could not be read at the listing and can be at the pass: its conversation may run still (RED: it is judged as stopped, its machine not having answered)', { tn, tnR });
     ok(r.words.begun && r.words.back === WORDS && r.words.was === null && r.words.away === WORDS, 'a run that is brought back has a new id, and what stood in its box goes on with it, once; the box of one whose machine did not answer stays', r.words);
     const rR = await readoptScene(brCopy('no-readopt-closes', [['closeRoad(orphanIdOf(f, ', 'void (orphanIdOf(f, ', 'all'], ["require('./queue-putback.js').create({ getSyncStore, activeSessions }).goesOn(id, orphanIdOf(f, meta));", '']]), 'readopt-red');
     ok(closed.every((k) => rR.after[k] === 'machine'), 'RED (no close at the re-adoption): every road stays open for the hub\'s life — each one\'s link, files, attach config and try held', rR.after);

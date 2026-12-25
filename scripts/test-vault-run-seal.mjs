@@ -608,7 +608,7 @@ console.log('⑥c THE STORE READ (主开发 r2920) — a read of data/vault-run.
       save: 'the writer itself — it asks the hold before it writes', carryAlways: 'a migration carry, run by load on a store that reads', carryWild: 'a migration carry, run by load on a store that reads',
       reserveHour: 'the policy judge\'s hour booking — its road is gated on a store that reads', releaseHour: 'the policy judge\'s hour booking', recordApproval: 'the policy judge\'s memo — gated on a store that reads',
       resumeMember: 'an inner step: its callers (resumeGrant, standOpen, the owner\'s Save) are doors', answerWindow: 'its press writes through standOpen (the one door); its pruneWindows is the window\'s end timer, in the grants\' own store',
-      takeBack: 'the ✕ — a narrowing in the grants\' own store (its own hold); nothing of this store', saveRow: 'its write is the setRow wrapper, which asks ownerLoad({ carry: false }) for an owner\'s 验证是你 Save',
+      revokesNow: 'no press: a look that finds a waiting fork\'s Revoke under its window and the fork with an id; a store that is held is not written over (save asks), and the next look does it', takeBack: 'the ✕ — a narrowing in the grants\' own store (its own hold); nothing of this store', saveRow: 'its write is the setRow wrapper, which asks ownerLoad({ carry: false }) for an owner\'s 验证是你 Save',
     };
     const bad = [], doors = [], seen = new Set();
     for (const [p, e, name] of heads) {

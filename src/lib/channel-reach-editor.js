@@ -67,7 +67,7 @@ function principals(app) {
   const groups = (app.sidebar && app.sidebar._tasks) || [];
   for (const s of live) {
     const cid = s.backendSessionId || s.claudeSessionId;
-    if (!cid) continue;
+    if (!cid || s.early?.fork) continue;   // row B-0b2c: …nor a fork under its source's id
     out.push({ kind: 'agent', id: cid, name: s.name || cid });
   }
   for (const g of groups) if (g && g.id) out.push({ kind: 'group', id: g.id, name: groupTitle(g) });   // the store's `title`, never a `name` it lacks

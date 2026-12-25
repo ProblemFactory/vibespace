@@ -143,7 +143,7 @@ function principalChoices(app, stored = []) {
   const out = [{ value: EVERYONE_KEY, label: t('All agents'), kind: 'everyone', id: '*', name: null }];
   for (const s of live) {
     const cid = s.backendSessionId || s.claudeSessionId;
-    if (!cid || out.some((w) => w.kind === 'agent' && w.id === cid)) continue;
+    if (!cid || s.early?.fork || out.some((w) => w.kind === 'agent' && w.id === cid)) continue;   // row B-0b2c: a fork that waits for its first message shows its source's id: it is offered once it has its own
     out.push({ value: `agent:${cid}`, label: t('Agent · {name}', { name: s.name || cid }), kind: 'agent', id: cid, name: s.name || null });
   }
   // row B-96a4: an archived group is a choice only where it is stored already (it gives nothing), and says that it is archived

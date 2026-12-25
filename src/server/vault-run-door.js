@@ -742,14 +742,14 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   const bodyOf = (d) => { const runSorted = keepNewest(d.runnable, d.touched, ENTRY_MAX).sort(); const runSet = new Set(runSorted); const suspSorted = d.suspended && d.suspended.size ? keepNewest(d.suspended, d.touched, ENTRY_MAX).sort() : []; const keepId = new Set([...runSorted, ...suspSorted]); return JSON.stringify({ v: 1, gen: Number(d.gen) || 0, runnable: runSorted, ...(suspSorted.length ? { suspended: suspSorted } : {}), always: d.always.slice().sort((a, b) => (a.conv + a.key).localeCompare(b.conv + b.key)),
     ...(d.policies && Object.keys(d.policies).length ? { policies: Object.fromEntries(Object.keys(d.policies).sort().slice(0, ENTRY_MAX).map((k) => [k, d.policies[k]])) } : {}),   // lane vault-use-grants (R4): only when there is one — a body without them is marked as before
     ...(d.policyRevoked && d.policyRevoked.length ? { policyRevoked: d.policyRevoked.slice().sort((a, b) => (a.conv + a.key).localeCompare(b.conv + b.key)).slice(0, REVOKE_MAX) } : {}),
-    ...(d.policyApproved && Object.keys(d.policyApproved).length ? { policyApproved: Object.fromEntries(Object.keys(d.policyApproved).sort().slice(0, ENTRY_MAX).map((k) => [k, { n: Number(d.policyApproved[k].n) || 0, lastAt: Number(d.policyApproved[k].lastAt) || 0, shapes: (d.policyApproved[k].shapes || []).slice(-AP_MAX).map((s) => ({ conv: s.conv, key: s.key, ...(s.shape ? { shape: s.shape } : {}) })), items: (d.policyApproved[k].items || []).slice(-AP_MAX) }])) } : {}),   // lane vault-use-grants round 2 (MAJOR): the judge's approvals ride the marked store so a Revoke survives a restart — ONE canonical key order AND cap so save and load serialize identically (the mark verifies); `shape` = the coarse shape key the Revoke covers (round 3)
+    ...(d.policyApproved && Object.keys(d.policyApproved).length ? { policyApproved: Object.fromEntries(Object.keys(d.policyApproved).sort().slice(0, ENTRY_MAX).map((k) => [k, { n: Number(d.policyApproved[k].n) || 0, lastAt: Number(d.policyApproved[k].lastAt) || 0, shapes: (d.policyApproved[k].shapes || []).slice(-AP_MAX).map((s) => ({ conv: s.conv, key: s.key, ...(s.shape ? { shape: s.shape } : {}), ...(Number.isSafeInteger(s.at) ? { at: s.at } : {}) })), items: (d.policyApproved[k].items || []).slice(-AP_MAX) }])) } : {}),   // lane vault-use-grants round 2 (MAJOR): the judge's approvals ride the marked store so a Revoke survives a restart — ONE canonical key order AND cap so save and load serialize identically (the mark verifies); `shape` = the coarse shape key the Revoke covers (round 3)
     ...(d.policyHours && Object.keys(d.policyHours).length ? { policyHours: Object.fromEntries(Object.keys(d.policyHours).sort().slice(0, HOUR_MAX).map((k) => [k, (d.policyHours[k] || []).map((t) => Math.floor(Number(t)) || 0).slice(-POLICY_PER_HOUR)])) } : {}),   // round 4 (item 5): the per-hour judge COUNTER rides the marked store too — a restart inside the hour does not reset it (an in-memory counter is a free bypass by restart); same canonical order + cap so the mark verifies
     ...(d.opened && Object.keys(d.opened).length ? { opened: Object.fromEntries(Object.keys(d.opened).filter((k) => runSet.has(k)).sort().slice(0, ENTRY_MAX).map((k) => [k, { at: Math.floor(Number(d.opened[k] && d.opened[k].at)) || 0, resumed: Object.fromEntries(Object.keys((d.opened[k] && d.opened[k].resumed) || {}).sort().slice(0, AP_MAX).map((g) => [g, Math.floor(Number(d.opened[k].resumed[g])) || 0])) }])) } : {}),
     ...(d.touched && Object.keys(d.touched).length ? { touched: Object.fromEntries(Object.keys(d.touched).filter((k) => keepId.has(k)).sort().map((k) => [k, Math.floor(Number(d.touched[k])) || 0])) } : {}) }); };   // round 12 (MAJOR M3): `touched` = each entry's last-toggle clock (id → ms), filtered to the kept runnable ∪ suspended, sorted + floored so the mark verifies — the ONE stamp keepNewest evicts by (never `opened[id].at`, which a manual ON drops ⇒ r11 evicted the just-toggled entry). round 7 (MAJOR item 2): HOW each ON entry is open — `opened[id]` exists ONLY when a PRESS («Always» for one conversation) flipped the switch; it holds the RESUMED grant-ids (the card's own + each ↻ + a member the owner adds while open). Its absence while ON = the owner opened it (every member usable). What is STORED is the RESUMED set, so a cap drop PAUSES (fail closed) — never un-pauses. round 9: ONLY a kept-runnable entry rides (an entry dropped from the capped `runnable` drops its press marker too — it reloads OFF, never ON-without-a-marker). Rides the mark; same canonical order + cap so it verifies.
   const okPolicy = (x) => x && typeof x === 'object' && typeof x.text === 'string' && x.text.length > 0 && x.text.length <= DM.VAULT_POLICY_MAX;
   const policiesOf = (raw) => { const out = {}; if (raw && typeof raw === 'object' && !Array.isArray(raw)) for (const [k, x] of Object.entries(raw).slice(0, ENTRY_MAX)) if (VI.parseRef(k) && okPolicy(x)) out[k] = { text: x.text, at: Number(x.at) || null, by: String(x.by || 'user').slice(0, 40) }; return out; };
-  const revokedOf = (raw) => (Array.isArray(raw) ? raw : []).filter((x) => x && typeof x.conv === 'string' && typeof x.key === 'string').slice(0, REVOKE_MAX).map((x) => ({ conv: x.conv, key: x.key }));
-  const approvedOf = (raw) => { const out = {}; if (raw && typeof raw === 'object' && !Array.isArray(raw)) for (const [k, x] of Object.entries(raw).slice(0, ENTRY_MAX)) if (VI.parseRef(k) && x && typeof x === 'object') out[k] = { n: Number(x.n) || 0, lastAt: Number(x.lastAt) || 0, shapes: (Array.isArray(x.shapes) ? x.shapes : []).filter((s) => s && typeof s.conv === 'string' && typeof s.key === 'string').slice(-AP_MAX).map((s) => ({ conv: s.conv, key: s.key, ...(typeof s.shape === 'string' ? { shape: s.shape } : {}) })), items: (Array.isArray(x.items) ? x.items : []).filter((i) => typeof i === 'string').slice(-AP_MAX) }; return out; };   // the SAME field order AND caps as bodyOf emits so the mark verifies on read
+  const revokedOf = (raw) => (Array.isArray(raw) ? raw : []).filter((x) => x && typeof x.conv === 'string' && typeof x.key === 'string').slice(0, REVOKE_MAX).map((x) => ({ conv: x.conv, key: x.key, ...(Number.isSafeInteger(x.from) ? { from: x.from } : {}), ...(Number.isSafeInteger(x.at) ? { at: x.at } : {}) }));   // (row B-0b2c: from when the judge approved for it, and when the owner took that back; one of before has neither)
+  const approvedOf = (raw) => { const out = {}; if (raw && typeof raw === 'object' && !Array.isArray(raw)) for (const [k, x] of Object.entries(raw).slice(0, ENTRY_MAX)) if (VI.parseRef(k) && x && typeof x === 'object') out[k] = { n: Number(x.n) || 0, lastAt: Number(x.lastAt) || 0, shapes: (Array.isArray(x.shapes) ? x.shapes : []).filter((s) => s && typeof s.conv === 'string' && typeof s.key === 'string').slice(-AP_MAX).map((s) => ({ conv: s.conv, key: s.key, ...(typeof s.shape === 'string' ? { shape: s.shape } : {}), ...(Number.isSafeInteger(s.at) ? { at: s.at } : {}) })), items: (Array.isArray(x.items) ? x.items : []).filter((i) => typeof i === 'string').slice(-AP_MAX) }; return out; };   // the SAME field order AND caps as bodyOf emits so the mark verifies on read
   const okAlways = (a) => a && typeof a.conv === 'string' && typeof a.key === 'string' && a.key.startsWith(VR.SHAPE_V + ':') && (a.until === null || Number.isFinite(a.until)) && Array.isArray(a.entries);
   let lastGen = 0;   // the newest generation this hub read or wrote — an older copy is a replay (the review: a saved copy restored)
   // 主开发 r2920 — THE STORE HELD: { why, code, tries } while data/vault-run.json gives no answer; null when it reads
@@ -1332,12 +1332,14 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // round 3 (MAJOR item 3): a Revoke is the owner's word over the whole SHAPE (not the exact command) — so EVERY variant of
     // a revoked shape draws the card. The revoke list keys on the coarse shape key (`x.shape`, the one recordApproval stored),
     // deduped, newest-kept; a per-command memo stays exact.
-    const have = new Set(d.policyRevoked.map((x) => `${x.conv}\n${x.key}`));
-    const want = [...new Map(ap.shapes.map((x) => [`${x.conv}\n${x.shape || x.key}`, { conv: x.conv, key: x.shape || x.key }])).values()];
-    const policyRevoked = [...d.policyRevoked, ...want.filter((x) => !have.has(`${x.conv}\n${x.key}`))].slice(-512);
+    // row B-0b2c: with both its times, from the first approval on: an id may have gone on to another conversation before that one, between the two, and may after
+    const want = new Map(), has = new Set(d.policyRevoked.map((x) => `${x.conv}\n${x.key}\n${x.from}`));
+    for (const x of ap.shapes) { const k = `${x.conv}\n${x.shape || x.key}`, was = want.get(k), from = Number(x.at) || 0; want.set(k, { conv: x.conv, key: x.shape || x.key, from: was ? Math.min(was.from, from) : from, at: now() }); }
+    const policyRevoked = [...d.policyRevoked, ...[...want.values()].filter((x) => !has.has(`${x.conv}\n${x.key}\n${x.from}`))].slice(-512);
     const policyApproved = { ...d.policyApproved }; delete policyApproved[key];
     const r = save({ runnable: d.runnable, always: d.always, policyRevoked, policyApproved });
     if (!r.ok) return r;
+    revokesNow();
     if (userTodos) for (const tid of ap.items) { try { const it = userTodos.get?.(tid); if (it && it.status === 'open') userTodos.setStatus(tid, 'done', 'vault'); } catch { } }
     audit('vault-run-policy-revoked', { by: String(by).slice(0, 40), entry: key, shapes: ap.shapes.length });
     try { vault.contentsChanged && vault.contentsChanged('policy'); } catch { }
@@ -1383,7 +1385,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     for (const r of refs) {
       const ap = { n: 0, lastAt: 0, items: [], shapes: [], ...(policyApproved[r.id] || {}) };
       ap.n++; ap.lastAt = at;
-      if (!ap.shapes.some((x) => x.conv === caller.conversationId && x.key === key)) ap.shapes.push({ conv: caller.conversationId, key, shape: String(shapeKey || '') });
+      if (!ap.shapes.some((x) => x.conv === caller.conversationId && x.key === key)) ap.shapes.push({ conv: caller.conversationId, key, shape: String(shapeKey || ''), at });
       if (ap.shapes.length > 256) ap.shapes = ap.shapes.slice(-256);   // round 3 (MAJOR item 2): drop the OLDEST at the WRITE — the same bound the reader keeps, so the mark never breaks
       if (ap.items.length > 256) ap.items = ap.items.slice(-256);
       policyApproved[r.id] = ap;
@@ -1489,8 +1491,28 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     return runs;
   }
   const askerRuns = (q) => askersRun([q])[0];
-  /** THE OWNER'S REVOKE IS FOR THE CONVERSATION: under whatever id it goes by now, and under its window's name, which a fork went by until it had an id. The earlier id keeps it as well; where nobody can say who that was, it holds (a card is drawn) */
-  const revokedFor = (d, caller, key) => { const of = d.policyRevoked.filter((x) => x.key === key).map((x) => ({ id: x.conv, at: 0 })), mine = [caller.conversationId, `webui:${scopeOf(caller)}`]; return of.some((x) => mine.includes(x.id)) || SB.doersNow(namesNow, of).some((w) => w.unread || w.lost || (w.may || [w.id]).includes(caller.conversationId)); };
+  /** THE OWNER'S REVOKES AS THEY STAND NOW. One of a fork that had no id yet stands under its window's name: it goes on under the conversation's own id as soon as a look here finds that window with one, and is written down so. `away` = that
+   *  window is closed, or shows another conversation by now, and no look came between: whose it was nobody can say */
+  function revokesNow(was = null) {
+    const cur = load(), d = cur && !cur.held ? cur : was;   // (what stands now: the asker's copy may be older than a Revoke pressed while its run waited)
+    const ofWindow = (x) => (/^webui:/.test(x.conv) ? x.conv.slice(6) : null);
+    if (typeof windows !== 'function' || !d || !(d.policyRevoked || []).some(ofWindow)) return (d && d.policyRevoked) || [];
+    let all = []; try { all = (windows() || []).filter(Boolean); } catch { all = []; }
+    let named = false;
+    const rows = d.policyRevoked.map((x) => { const s = ofWindow(x), w = s && all.find((y) => String(y.scope) === s); if (w && w.conv) { named = true; return { conv: String(w.conv), key: x.key, from: now(), at: now() }; } return s && !w ? { ...x, away: true } : x; });
+    if (named) save({ runnable: d.runnable, always: d.always, policyRevoked: rows.map(({ away, ...x }) => x) });   // (a store that is held keeps the window's name: the next look writes it)
+    return rows;
+  }
+  /** THE OWNER'S REVOKE IS FOR THE CONVERSATION: under whatever id it goes by now, asked by both its times (the first approval it takes back, and the owner's act), and under its window's name, which a fork goes by until it has an id. The
+   *  earlier id keeps it as well; where nobody can say who that was, it holds (a card is drawn) */
+  const revokedFor = (d, caller, key) => {
+    const rows = revokesNow(d).filter((x) => x.key === key), mine = [caller.conversationId, `webui:${scopeOf(caller)}`]; if (rows.some((x) => x.away || mine.includes(x.conv))) return true;
+    const of = rows.filter((x) => !/^webui:/.test(x.conv)).flatMap((x) => [...new Set([Number(x.from) || 0, Number(x.at) || 0])].map((at) => ({ id: x.conv, at })));
+    return SB.doersNow(namesNow, of).some((w) => w.unread || w.lost || (w.may || [w.id]).includes(caller.conversationId));
+  };
+  /** WHAT THIS DOOR WAS TOLD OF A CONVERSATION BY ITS ID (an «always», a command it was allowed once, the pass of a late «allow once») IS OF THE ONE THAT WAS CALLED SO THEN (row B-0b2c). That id, opened again after a resume gave the
+   *  conversation another one, is asked anew; so is the one that went on, as before. Not known just now, or not shown: a card. (A fork's stands under its window's name, and is no other's) */
+  const toldOf = (caller, at) => /^webui:/.test(caller.conversationId) || SB.doersNow(namesNow, [{ id: caller.conversationId, at }])[0].id === caller.conversationId;
   /** THE CALLER BY A NAME OF ITS OWN, at each of this door's four entries. A fork that waits for its first message (`conv` null) shows its parent's id: here it goes by its window (`webui:`, as a grant names one), for all that is
    *  kept by a conversation: its cards, the rights it is given and those it has, a late card found again, what it counts against. Else its parent has them, and it has its parent's. `forkOf` = that parent, for a list that leaves it out */
   const itself = (caller) => (caller && caller.conv === null && caller.scope && caller.conversationId ? { ...caller, conversationId: `webui:${caller.scope}`, sessionKey: `webui:${caller.scope}`, forkOf: caller.conversationId } : caller);
@@ -1652,7 +1674,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     } else if (a === 'always') {
       const ms = VR.ALWAYS_TTLS[ttl], until = ms == null ? null : now() + ms;
       // r6: the «always» row remembers its card's record (`todoId`) — its END is written there (a switch OFF, a lock, its time)
-      if (ttl === '8h') { const g = { until, entries: q.entries, todoId: q.todoId || null }; shortAlways.set(q.pair, g); armGrantEnd(`always\n${q.pair}`, g, () => { if (shortAlways.get(q.pair) === g) shortAlways.delete(q.pair); }); }
+      if (ttl === '8h') { const g = { until, at: now(), entries: q.entries, todoId: q.todoId || null }; shortAlways.set(q.pair, g); armGrantEnd(`always\n${q.pair}`, g, () => { if (shortAlways.get(q.pair) === g) shortAlways.delete(q.pair); }); }
       else {
         const o = ownerLoad(); if (o.held) return o.held;   // 主开发 r3147 (1): THE ONE DOOR — held ⇒ the card stays open
         const d = o.d;
@@ -1913,7 +1935,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (lq.todoId && userTodos && typeof userTodos.get === 'function') { let it = null; try { it = userTodos.get(lq.todoId); } catch { } if (!(it && it.status === 'open' && it.action && it.action.type === ACTION_TYPE && it.action.askId === lq.askId && it.action.late && String(it.detail || '') === String(lq.detail || ''))) { removeLate(lq, null); return { ok: false, code: 'ask_changed' }; } }   // the belt: still the open late card for this ask, its detail the very text shown
     if (lq.conv && !askerRuns(lq)) { removeLate(lq, 'conversation-gone', 'vault'); return { ok: false, code: 'conversation_gone' }; }   // round 23 + round 25 (minor 6c): the asking conversation ended — a late answer mints nothing; the item settles 'conversation-gone' (decidedBy null — a person did not deny it), the end wake-approve-card reads, never 'denied'
     if (a === 'deny') { removeLate(lq, 'denied', by); return { ok: true, outcome: 'denied' }; }
-    if (lq.pair && lq.key) lateOnce.set(lq.pair, { until: now() + LATE_TTL_MS, entries: lq.entries || [], askId: lq.askId, exactKey: lq.exactKey || null, parts: lq.exactParts || null, by: String(by).slice(0, 40) });   // round 23: the one-run pass carries the EXACT command's digest — the next run spends it only if its digest matches (never a different command of the same shape). A reregistered-after-restart lq has no key (its shape is gone) ⇒ no pass minted — the next run shows a fresh card (fails safe, never over-permits)
+    if (lq.pair && lq.key) lateOnce.set(lq.pair, { until: now() + LATE_TTL_MS, at: now(), entries: lq.entries || [], askId: lq.askId, exactKey: lq.exactKey || null, parts: lq.exactParts || null, by: String(by).slice(0, 40) });   // round 23: the one-run pass carries the EXACT command's digest — the next run spends it only if its digest matches (never a different command of the same shape). A reregistered-after-restart lq has no key (its shape is gone) ⇒ no pass minted — the next run shows a fresh card (fails safe, never over-permits)
     removeLate(lq, 'allowed', by);
     audit('vault-run-late-answer', { by: String(by).slice(0, 40), conv: lq.conv, shapeId: lq.shapeId, outcome: 'allowed', minted: !!(lq.pair && lq.key) });
     return { ok: true, outcome: 'late-allowed', ...(lq.pair && lq.key ? {} : { note: 'the card survived a restart; the next run shows a fresh card' }) };
@@ -2850,8 +2872,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // says pressing «Always» (with 验证是你) ALSO opens it for agent runs — the switch flips in the same act (option b).
     const switchNote = useGrants && (shape.always || cmdToken) && entries.some((e) => e.exists && !e.on) ? ALWAYS_SWITCH_LINE : null;   // int361: joined to the card where it is drawn (vault-agent-own r19) —   // round 5 (item 3) + round 6 (MINOR item 3): ONE key, localized by the client through t() (zh + ja); round 6 (MAJOR item 4): it opens the entry for THIS conversation — the grants the owner paused stay paused
     const pair = pairOf(caller.conversationId, key);
-    const stored = d ? d.always.find((a) => a.conv === caller.conversationId && a.key === key) : null;
-    const short = shortAlways.get(pair);
+    const its = (x) => (x && toldOf(caller, x.at) ? x : null);   // row B-0b2c: told of this very conversation, not of an earlier one of its id
+    const stored = its(d ? d.always.find((a) => a.conv === caller.conversationId && a.key === key) : null);
+    const short = its(shortAlways.get(pair));
     const remembered = stored && (stored.until == null || stored.until > now()) ? stored : short && short.until > now() ? { until: short.until } : null;
     // granted: P0 has no who-may-use list — the owner's per-row switch and the card ARE the grant (P1 vault-use-reach narrows it
     // to whom); an AGENT's own entry (`agent:<scope>/<name>`) is its conversation's only
@@ -2906,11 +2929,11 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       // judged BEFORE the local instance's `seen` pass — every use inside the hour is a window use (one notice each) and the
       // hour's end asks again, on a local instance as on a cluster
       const winAdmits = !!useGrants && !refused && spec.refs.length > 0 && spec.refs.every((r) => (standing.get(r.id) || {}).ok === true && (memberUsable(d, r.id, standing.get(r.id).id) || sharedIds.has(r.id))) && spec.refs.some((r) => standing.get(r.id).scope === 'window');
-      let verdict = VR.runVerdict({ state: vaultState(), plan: spec, shape, entries, granted, remembered, seen: seen.has(pair) && !winAdmits, instance: instanceKind(), policy: policy(), passes: passes(), now: now() });
+      let verdict = VR.runVerdict({ state: vaultState(), plan: spec, shape, entries, granted, remembered, seen: !!its(seen.get(pair)) && !winAdmits, instance: instanceKind(), policy: policy(), passes: passes(), now: now() });
       let whyAgain = null;
       if (!verdict.ok && verdict.ask) {   // lane vault-agent-own r20b/r23: a late «allow once» pass runs this EXACT command ONCE with no card (consumed); an open late card re-asks the one card
         askersRun([...lateAsks.values()]);   // row B-0b2c: a late card of a conversation that went on is that one's: its next run asks it again, the earlier id's run has a card of its own
-        const lp = lateOnce.get(pair);
+        const lp = its(lateOnce.get(pair));
         if (lp && lp.until > now() && lp.exactKey === ek) { consumeLate(pair); lateConsumed = { pair, lp }; audit('vault-run-late-allow', { ...head, shapeId: shapeIdOf(key), conv: caller.conversationId, askId: lp.askId, by: lp.by || null }); verdict = { ok: true, by: 'late' }; }   // round 23: the pass is for THIS command (the digest must match — never another `/api/DELETE-everything` of the same shape); the audit carries the person, the conversation and the askId
         else { if (lp && lp.until <= now()) consumeLate(pair); if (lp && lp.until > now() && lp.exactKey !== ek && lp.parts) whyAgain = whyAgainOf(lp.parts, exactPartsOf(spec, place)); const lid = latePair.get(pair) || lateByShape.get(`${caller.sessionKey || 'vault'}\n${shapeId}`); if (lid && lateAsks.has(lid)) { restartLate(lateAsks.get(lid)); note('ask_pending', { ...head, askId: lid }); return named('ask_pending'); } }   // round 23: an expired pass is cleared, a non-matching one kept; round 25 (minor 6b): a live pass for a DIFFERENT exact command ⇒ the card names the one difference; the one-card bound holds across a restart (lateByShape)
       }

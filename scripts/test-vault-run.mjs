@@ -766,7 +766,7 @@ console.log('⑦ MUTANTS — patched copies of the door, each RED on its leg');
 {
   const SRC = fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8');
   const mutate = (from, to, tag) => { const n = SRC.split(from).length - 1; return { n, mod: M.load('src/server/vault-run-door.js', anchored(SRC, from, to, `test-vault-run ⑦ ${tag}`), tag) }; }; // B-0d3e: a moved anchor fails BY NAME (it built nothing in silence)
-  const m1 = mutate('seen: seen.has(pair)', 'seen: true', 'nocard');
+  const m1 = mutate('seen: !!its(seen.get(pair))', 'seen: true', 'nocard');
   const r1 = m1.mod ? await newShapeCards(m1.mod) : null;
   ok(m1.n === 1 && r1 && !r1.card && r1.ran, `MUTANT «a new shape without a card» (seen read as true): the patch hits once and the leg goes RED — it ran with NO card (${r1 && r1.by}); the shipped door draws one`, r1);
   const m2 = mutate('const line = { ...head, receipt, allowedBy: verdict.by,', 'const line = { ...head, receipt, env: m.env, allowedBy: verdict.by,', 'auditvalue');
