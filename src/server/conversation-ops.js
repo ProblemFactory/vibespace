@@ -473,6 +473,7 @@ function opsOver(getDeps) {
     const carry = D().carrySaved, keyed = (id) => `${s.backend || 'claude'}:${id}`, none = { n: null, config: {} }; if (!from || !to || from === to || typeof carry !== 'function') return none;
     const shows = (o) => [o.claudeSessionId, o.backendSessionId].includes(to), active = D().activeSessions;
     if (!late) for (const o of active?.values?.() || []) if (o && o !== s && !liveForkPending(o) && shows(o)) return none;   // (another window's conversation: its own settings are its own. A fork that has not sent its first message shows its source's id, and is none: as the hook's verdict has it, row B-3a0a)
+    if (!late && !stays && !next) pressedThere(s, from);
     const then = late && stays ? carries.slice(1).find(([x, , , h]) => x === s && h.stays) : null, behind = late ? { s, at, ...(then ? { owed: then[3].owed, effort: then[3].effort } : {}) } : null;   // (cleared once more while this one waited: it ran in what the window owed as that one began)
     landPicks(keyed(from), behind);
     const how = { settingsOnly, next, stays, at, pays }, r = carry(keyed(from), keyed(to), { ...how, ...(next ? { without: ['poolPin'] } : {}) });
@@ -484,6 +485,14 @@ function opsOver(getDeps) {
     const p = toMove.get(s), on = p && p.to === from ? p : null;   // (it went on once more before the list was on disk: the note is still the first one's)
     toMove.set(s, { from: on ? on.from : from, to, config: r.config, over: on ? on.over : null }); askLanded();
     return r;
+  }
+  /** …AND WHAT A PERSON PRESSED IN THIS WINDOW BEFORE ITS ID CHANGED, not taken by the list yet: a press is for the conversation its window has at that moment, so it is the old one's, as if the list had taken it. Owed to that one by itself it lands there first, held against what was said
+   *  of THAT one since and never against the date of the change, and goes on with the rest. (The window owes it still, for the new one: it finds it there, or a later word.) In this hub's memory, as the carry is */
+  function pressedThere(s, from) {
+    const p = s._picks; if (s.mode !== 'chat' || !p || !Array.isArray(p.over) || !PICKS.owes(s)) return;
+    let owing = endedPicks.get(D().activeSessions); if (!owing) endedPicks.set(D().activeSessions, owing = new Map());
+    const of = `${s._webuiId || ''}|${from}|pressed`; owing.set(of, { endedRun: of, whose: 'own', mode: s.mode, backend: s.backend, claudeSessionId: from, backendSessionId: from, _effort: s._effort, _picks: { ...p } });
+    if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value);
   }
   /** …and what a restart compares with goes on too (the hub carried it, nobody picked it since), ONCE THE LIST IS ON DISK (askLanded): the pages hear of it only then, and a restart a page asks before that
    *  names nothing saved with the new id: held against the moved note it would read as all of it taken away, and lose the run's own mode and account. What the hub saves for the run in between (a mode pressed
