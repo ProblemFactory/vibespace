@@ -361,13 +361,13 @@ try {
     check(`㉓ a NEWER item while the row is open: it STAYS open on the item opened («${nw && nw.q && nw.q.slice(0, 30)}»), the count says «${cnt}» — and the composer keeps the focus (${nw && nw.focus})`, !!nw && gateOf(nw.open) && nw.id === SHAPES23.hub.item.id && gateOf(/4/.test(cnt)) && verdictOf(/^TEXTAREA/.test(nw.focus || '')), { nw, cnt });
     // ── row B-60d4 (lane bl-storage) — EVERY ANSWER STANDS WHOLE IN THE OPENED BOX, before any scroll. The «≤ 45 %» above is the
     //    sheet's own max-height (45dvh, scrolling inside): the box is never taller, whatever it holds, so that leg cannot say that
-    //    an answer went under its edge. Asked here: a command of three lines, whole (sixty characters, one word of them long); beside
+    //    an answer went under its edge. Asked here: a command of three lines, whole (95 characters: the sheet breaks it anywhere); beside
     //    it a warning row, the widest «Always», or a warning and the «asked again» line; three approvals waiting; 390 × 844 and
     //    360 × 800; each answer's whole box inside the box's own edges; the clock in the head's lines, its sentence not drawn. A
     //    LATE ask keeps its sentence (it says what an Allow does now) and no short clock. RED CONTROL: this row's rules matched
     //    to nothing in the page ⇒ every answer stands at least 40 px lower, and where `cut` names the screen one goes under the
     //    edge; given back ⇒ whole. A phone's browser with its bars drawn (390 × 664) has a lower box: its figures are printed.
-    const CMD3 = 'rclone copy nightly_pictures_of_the_year_2026 remote:archive', HOST3 = 'backup.example.com';
+    const CMD3 = 'rclone copy /srv/backups/nightly/pictures remote:archive/pictures --include *.jpg --transfers 4', HOST3 = 'backup.example.com';
     const waits23 = [1, 2].map((k) => ({ ...SHAPES23.hub.item, id: 'ut-r23wait' + k, createdAt: T23 - 900e3 - k * 60e3, expiresAt: T23 + 3600e3 }));
     const long23 = (id, facts, action) => ({ ...SHAPES23.run.item, id, createdAt: Date.now() - 19e3, expiresAt: Date.now() + 3500e3, action: { ...SHAPES23.run.item.action, askId: id.slice(-4).repeat(8), tool: 'rclone', ...action },
       facts: { ...SHAPES23.run.item.facts, cmd: CMD3, tool: { name: 'rclone', path: '~/workspace/ops/bin/rclone', writable: false }, hosts: { known: true, list: [HOST3], why: null }, reason: null, window: null, ...facts } });
