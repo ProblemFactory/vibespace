@@ -1064,11 +1064,11 @@ function opsOver(getDeps) {
   /** …WHAT THE ONE THAT IS LEFT RAN ON GOES INTO ITS OWN SAVED SETTINGS, the empty fields alone (its account, and a name that was given to it): what a kept record hands a resume (resume-continuity
    *  leftPicksOf, the one function of both), written now, since the window's record goes on with the window. What a person saved stands. A list that takes nothing now leaves it owed, in this hub's memory
    *  alone, as for an ended run (settlePicks lands those first). `next`: one that began here and that its window never took (what a person left the one before it out of could not be written for it: window-standing owedGoes) has the account
-   *  its program ran on too, and what beginsHere and firstPrompt would have given it: the name stated in the start's form, the pinned pool member. That account is written as the hub's own word (stated-picks ⑫, row B-a2bc), but where a
+   *  its program ran on too, and what beginsHere and firstPrompt would have given it: the name typed for the window since, else the one stated in the start's form (row B-04ef), the pinned pool member. That account is written as the hub's own word (stated-picks ⑫, row B-a2bc), but where a
    *  person picked it for the start, still owed. One picked for the conversation before is laid there first (owedGoes: takesSaved), and a note never goes over a pick → true: written, or nothing to write */
   function savePicksLeft(id, s, cid, { next = false } = {}) {
     const left = leftPicksOf(s), on = left && left.config.account; if (on && (s._picks || {}).account !== on) left.config.accountRan = on;
-    const pin = next && s._poolPin && s._poolPin.memberId ? s._poolPin : null, own = (next && s._startGave && s._startGave.name) || '';
+    const pin = next && s._poolPin && s._poolPin.memberId ? s._poolPin : null, own = (next && !(left && left.name) && s._startGave && s._startGave.name) || '';
     const row = left || own || pin ? { config: {}, ...left, ...(own ? { name: own } : {}), ...(pin ? { pin } : {}) } : null, key = `${s.backend || 'claude'}:${cid}`, noted = s._savedAtStart && s._savedAtStart.id === cid ? s._savedAtStart : null; if (!cid || !row) return true;   // (`noted`: an account taken away from it since stays that, row B-ea64)
     if (endedOwing(D().activeSessions).size) landPicks(key);   // (what an earlier window still owes it lands first: an older word never goes over this one)
     const save = D().savePicks; let n = null;
@@ -1088,13 +1088,13 @@ function opsOver(getDeps) {
   }
   /** …AND ONE THAT BEGAN IN THIS WINDOW IS ITS OWN (THE ONE WRITER of `_begunId` stays this file): proven by who calls, so nobody is asked again. What the start gave, its Task Groups and what was stated in its
    *  form, is owed to it as it was to the first, and paid at its first prompt (firstPrompt): one that is left empty is in no group and has no name. `first`: it is the first of a window that a Restart began, and
-   *  has what its own create stated, at once, as any new one → the fields its record takes */
+   *  has what its own create stated, at once, as any new one. A name typed for the window while it was nobody goes before the one its start stated (row B-04ef) → the fields its record takes */
   function beginsHere(s, cid, { first = false } = {}) {
     const owed = birthBindOwed(s);   // (asked while the window has no id: the groups of its start, and whose place in them it takes)
     s.claudeSessionId = cid; s.backendSessionId = cid;
     require('./sent-record.js').adoptFor(s);
     s._begunId = cid; s._begunNot = null; s._birthBind = owed; s._nextWaits = !first;
-    if (!first) s._picks = s._startGave && Object.keys(s._startGave).length ? { ...s._startGave } : { ...PICKS.SAVED };
+    const gives = { ...s._startGave, ...(s._nameExplicit === true && s.name ? { name: s.name } : {}) }; if (!first) s._picks = Object.keys(gives).length ? gives : { ...PICKS.SAVED };
     return { claudeSessionId: cid, backendSessionId: cid, begunId: cid, begunNot: null, startOwes: owed, picks: s._picks, nextWaits: !first };
   }
   /** …are settings on their way to `to`, while the list takes nothing: what is saved with it now is not all it has */

@@ -176,6 +176,8 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     return patch;
   }
   const plainName = (id) => { const m = /^sess-(\d+)-/.exec(id); return m ? `Session ${m[1]}` : 'Session'; };
+  /** …a name typed while the window was nobody went with the one it was typed for (owedGoes): the window has its plain one again, as after any clear (row B-04ef) */
+  const unnamed = (id, s) => { if (s._nameExplicit !== true) return; s.name = plainName(id); s._nameExplicit = false; keepMeta(id, s, { name: s.name, nameExplicit: false }); };
   /** `was` IS PROVEN LEFT, or its window ends: everything that was its own goes back to it, or ends, before the window goes on */
   function letGo(id, s, { ending = false } = {}) {
     const n = W.nobodyOf(s); if (!n || n.left || !n.was) { if (n) n.left = true; return; }
@@ -261,6 +263,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     else if (gives) took = ops.onWayTo(x) ? null : ops.takesSaved(id, s, gives, { to: x, wrote, stood });   // (a carry that waits for the list is asked for once: left again before that, nothing more is; one that failed is asked for again)
     if (ops.savePicksLeft(id, s, x, { next: true }) && took) wrote(took);
     if (first) givesNow(s, n, x);
+    return true;
   };
   /** …and from the moment its program goes on, the next one takes from `x`, as that one stands then */
   const givesNow = (s, n, x, o = null) => { const stood = stoodNow(s, x, o); n.gives = x; if (stood) n.stood = stood; else delete n.stood; };
@@ -295,7 +298,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     s._bornHere = !parent; s._forkSourceId = parent; s.forkedFrom = parent ? [parent] : null;   // (before its id is reported: the report links it to its parent)
     const patch = ops.beginsHere(s, x, { first: n.first === true });
     s._savedAtStart = { id: x, permission: '', effort: '', account: '', ...(saved ? { ...saved, takes: x } : gives ? { takes: gives, ...(stood ? { stood } : {}) } : {}) };   // nothing is saved with it yet, or what VibeSpace wrote there (its own from then on, and what it hands on): its id with every value, blank where there is none, never «not known»; `takes`: whose saved settings it has from its first word on, `stood`: those, as it began
-    if (s._startGave && s._startGave.name) { s.name = s._startGave.name; s._nameExplicit = true; }   // (a name stated in the start's form is among what is owed; else the window's plain name, given at the let-go)
+    if (s._nameExplicit !== true && s._startGave && s._startGave.name) { s.name = s._startGave.name; s._nameExplicit = true; }   // (a name stated in the start's form is among what is owed, but where a person typed one since the let-go, row B-04ef; else the window's plain name, given at the let-go)
     k.heardAt = now(); counts[kind]++;
     keepMeta(id, s, { ...patch, nobody: null, name: s.name, nameExplicit: s._nameExplicit === true, forkSourceId: parent, forkedFrom: s.forkedFrom, savedAtStart: s._savedAtStart });
     finish(id, s);
@@ -344,7 +347,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     const early = !last && !!n.heard && n.heard !== says.id, on = n.named !== says.id, goes = on ? (s._outOwed || []).find((o) => o.id === n.named) : null;
     if (goes && !ranBefore(goes)) { const f = await fileOf(goes.id, k.cwd || s.cwd), h = f && f.st ? await headIn(f.fp, f.st.size) : null; if ((no = ends())) return no; if (h && h.answered) marked(id, s, goes.id, 'spoken'); }   // (row B-69d0: somebody may have spoken to it since the last look: its own file says so)
     const act = asks();   // (may this window take the older one back: asked behind the last read, in the turn it is acted in, for a start of that one may have come meanwhile)
-    if (goes) owedGoes(id, s);
+    if (goes && owedGoes(id, s)) unnamed(id, s);
     const by = on && n.left ? (goes && ranBefore(goes) ? goes.id : n.gives) : null; if (by && by !== says.id) givesNow(s, n, by, goes && goes.id === by ? goes : null);   // (…and the next one is as after a clear or a branch of that one, not of the one before them both; of an older one that was only brought back, the one before it, as that stands by now)
     if (act.to === 'back') { if (early) return { is: 'wait', why: 'no-answer' }; back(id, s); return { is: 'back' }; }
     k.version = says.version; k.cwd = says.cwd; const news = !n.left || n.named !== says.id; W.runsNow(n, says.id);
