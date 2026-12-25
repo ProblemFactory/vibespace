@@ -777,7 +777,7 @@ console.log('⑦ MUTANTS — patched copies of the door, each RED on its leg');
   const w3 = await world({ doorExtra: { scrubWorkerFile: twoW } }); openRow(w3); const r3 = await splitLeg(w3);
   ok(r3 && r3.lk.length > 0, `MUTANT «two scrubbers, one per pipe» (the pre-lane shape, in the run's worker): the split leg goes RED (the oracle finds ${r3 && r3.lk.join(', ')}); the shipped worker's ONE scrubber masks it`, r3);
   // a CUT keeps the held tail back: flushed, a long new form begun inside the bound would arrive in part
-  const m4 = mutate('scrub.end(cut).then((e) => {', 'scrub.end().then((e) => {', 'cutflush');   // round 21: dropping the cut arg flushes the held tail RAW (cut=false ⇒ no maskTail) and leaks the half value
+  const m4 = mutate('Promise.all([scrub.end(cut), over])', 'Promise.all([scrub.end(), over])', 'cutflush');   // round 21: dropping the cut arg flushes the held tail RAW (cut=false ⇒ no maskTail) and leaks the half value
   let r4 = null;
   if (m4.mod) { const w4 = await world({ doorMod: m4.mod }); openRow(w4); const e = await runAnswered(w4, ENV('edge2')); const tl = (e.r.stdout || '').slice(-1200); r4 = { truncated: e.r.truncated, lk: leaks(tl, VALUE), head: tl.replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d)).includes(VALUE.slice(0, 6)) }; }
   ok(m4.n === 1 && r4 && r4.truncated && (r4.lk.length > 0 || r4.head), 'MUTANT «a cut flushes the held tail»: the patch hits once and the edge leg goes RED (the first characters of the value\'s entities arrive); the shipped door drops them', r4);

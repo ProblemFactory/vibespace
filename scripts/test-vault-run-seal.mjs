@@ -36,6 +36,10 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST after node's ow
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 import { require, REPO, R, pass, fail, ok, editAnchor, sleep, DOOR, VR, ROOT, SUITE_HOME, SUITE_ENV, M, PW, VALUE, SHORT, BIN, PRINTER, CURL, WCURL, NODE, GHBIN, WSEAL, NOTYET, EventEmitter, leaks, CALLER, world, cardsOf, waitCardOrEnd, waitCard, runAnswered, openRow, ENV, auditOf, runLines, runDirs, alive, SRCD, doorCopy } from './vault-run-world.mjs';   // THE ONE WORLD of the three suites (B-54a9, 主开发 r4355)
+/** ROW B-6bb9: the sweep looks for what a dead hub's runs left in a process of its own, so it is waited for → how many folders it judged at its first look. A folder whose processes could not all be read keeps its mark for
+ *  the next look: on a full machine one that sleeps on a disk is met now and then, so it is looked for again here, as the next start does. `NOBODY`: a machine where nobody runs, for a leg that is about folders alone */
+const swept = async (door) => { const first = await door.sweep(); for (let i = 0, r = first; r.unread && i < 8; i++) { await sleep(250); r = await door.sweep(); } return first.n; };
+const NOBODY = { procOpts: { procRoot: scratchDir('vault-seal-nobody') } };
 console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program on the card (the security review)');
 {
   const w = await world({ killGraceMs: 300 });
@@ -91,7 +95,7 @@ console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program o
   const gone = mkRunDir(DOOR.RUN_DIR_PREFIX + 'gone01', deadId), kept = mkRunDir(DOOR.RUN_DIR_PREFIX + 'live01', liveId);
   const orphan = require('child_process').spawn(NODE, ['-e', 'process.on("SIGTERM",()=>{}); setInterval(()=>{},1000)'], { env: { ...process.env, [DOOR.MARK_ENV]: DOOR.RUN_DIR_PREFIX + 'gone01' }, stdio: 'ignore', detached: true });
   await sleep(80);
-  const n = sw.door.sweep();
+  const n = await swept(sw.door);
   await sleep(30);
   ok(n === 1 && !fs.existsSync(gone) && fs.existsSync(kept) && fs.existsSync(path.join(kept, 'f0')) && !alive(orphan.pid), 'the BOOT SWEEP: the folder of a hub that is GONE is shredded after its marked orphan child (deaf to SIGTERM) is ended; the folder of a hub that LIVES (another hub on the box) is never touched', { n, gone: fs.existsSync(gone), kept: fs.existsSync(kept), orphan: alive(orphan.pid) });
   // r1436 — THE SHRED's OVERWRITE IS BOUNDED (it runs on the loop): a dead owner's folder holding the door's value file and a file
@@ -99,7 +103,7 @@ console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program o
   // (a second name of each, made before the sweep, reads the difference); RED: a copy without the bound overwrites the big file too
   {
     const boundOf = async (doorMod, tag) => {
-      const bw = await world({ doorMod });
+      const bw = await world({ doorMod, doorExtra: NOBODY });
       const d = path.join(bw.runRoot, DOOR.RUN_DIR_PREFIX + tag); fs.mkdirSync(d, { mode: 0o700 });
       fs.writeFileSync(path.join(d, DOOR.OWNER_FILE), JSON.stringify(deadId));
       fs.writeFileSync(path.join(d, 'f0'), VALUE, { mode: 0o600 });
@@ -107,7 +111,7 @@ console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program o
       fs.writeFileSync(path.join(d, 'left.bin'), big, { mode: 0o600 });
       const l0 = path.join(bw.runRoot, '..', tag + '-f0.link'), l1 = path.join(bw.runRoot, '..', tag + '-big.link');
       fs.linkSync(path.join(d, 'f0'), l0); fs.linkSync(path.join(d, 'left.bin'), l1);
-      const n = bw.door.sweep();
+      const n = await swept(bw.door);
       const v = fs.readFileSync(l0), b = fs.readFileSync(l1);
       fs.unlinkSync(l0); fs.unlinkSync(l1);
       return { n, gone: !fs.existsSync(d), valueOverwritten: v.length === Buffer.byteLength(VALUE) && v.toString() !== VALUE, bigAsIs: b.equals(big) };
@@ -125,41 +129,41 @@ console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program o
   const unmarked = path.join(sw.runRoot, DOOR.RUN_DIR_PREFIX + 'nomark01'); fs.mkdirSync(unmarked, { mode: 0o700 }); fs.writeFileSync(path.join(unmarked, 'f0'), 'not the door\'s');
   const gone2 = mkRunDir(DOOR.RUN_DIR_PREFIX + 'gone02', deadId);
   const planted = fs.existsSync(path.join(unmarked, 'f0')) && !fs.existsSync(path.join(unmarked, DOOR.OWNER_FILE)) && fs.existsSync(path.join(gone2, DOOR.OWNER_FILE));
-  const n2 = sw.door.sweep();
+  const n2 = await swept(sw.door);
   ok(planted && n2 === 1 && fs.existsSync(unmarked) && fs.readFileSync(path.join(unmarked, 'f0'), 'utf8') === 'not the door\'s' && !fs.existsSync(gone2) && fs.existsSync(kept),
     'r1152: the sweep removes only what it can PROVE is its own dead thing — a folder of its name with NO owner mark is LEFT (its file untouched); a marked folder of a dead owner is shredded; a live owner\'s is kept', { planted, n2, unmarked: fs.existsSync(unmarked), gone2: fs.existsSync(gone2), kept: fs.existsSync(kept) });
   // RED — today's sweep (an anchored copy without the «no mark ⇒ left» line) takes the unmarked folder
   {
     const SRCs = fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8');
     const NEWB = "      if (!owner || typeof owner !== 'object' || !Number.isInteger(Number(owner.pid))) continue;\n      // this hub's own run is its pid AND its start: a container restarted under the same small pid is NOT this hub, so its dead\n      // folder is judged, never kept forever by the pid alone — and ANOTHER hub that lives (or one that cannot be proven gone)\n      // keeps its runs (the review)\n      if (PI.aliveIdentity(owner) !== false) continue;\n";
-    const OLDB = "      if (owner && Number(owner.pid) === process.pid) continue;   // this hub's own run\n      if (owner && PI.aliveIdentity(owner) !== false) continue;\n";
+    const OLDB = "      if (owner && Number(owner.pid) === process.pid) continue;   // this hub's own run\n      if (owner && PI.aliveIdentity(owner) !== false) continue;\n      if (!owner) { dead.push({ e, p, since: 0, here: false }); continue; }\n";   // B-6bb9: what is dead is listed first, the release took it here
     const oldSweep = M.load('src/server/vault-run-door.js', anchored(SRCs, NEWB, OLDB, 'test-vault-run ⑥b r1152 sweep-unmarked (the release\'s two lines)'), 'r1152-sweep-unmarked');
-    const ow = await world({ doorMod: oldSweep });
+    const ow = await world({ doorMod: oldSweep, doorExtra: NOBODY });
     const um = path.join(ow.runRoot, DOOR.RUN_DIR_PREFIX + 'nomark02'); fs.mkdirSync(um, { mode: 0o700 }); fs.writeFileSync(path.join(um, 'f0'), 'not the door\'s');
     const before = fs.existsSync(path.join(um, 'f0'));
-    const nr = ow.door.sweep();
+    const nr = await swept(ow.door);
     ok(before && nr === 1 && !fs.existsSync(um), 'RED — today\'s sweep (the copy\'s plant proves itself: the unmarked folder was there): it SHREDS the unmarked folder of its name — the leg above goes red there', { before, nr, left: fs.existsSync(um) });
     // THIS HUB'S OWN RUN IS ITS PID AND ITS START: a folder marked with this very pid but ANOTHER start (a container restarted
     // under the same small pid) is a dead thing — shredded; this hub's real own folder is kept
     const me = R('src/proc-identity.js').identityOf(process.pid);
     const recycledOf = (w) => { const d = path.join(w.runRoot, DOOR.RUN_DIR_PREFIX + 'recycled01'); fs.mkdirSync(d, { mode: 0o700 }); fs.writeFileSync(path.join(d, DOOR.OWNER_FILE), JSON.stringify({ ...me, starttime: (Number(me && me.starttime) || 1) + 987654 })); fs.writeFileSync(path.join(d, 'f0'), VALUE, { mode: 0o600 }); return d; };
     const mineOf = (w) => { const d = path.join(w.runRoot, DOOR.RUN_DIR_PREFIX + 'mine01'); fs.mkdirSync(d, { mode: 0o700 }); fs.writeFileSync(path.join(d, DOOR.OWNER_FILE), JSON.stringify(me)); return d; };
-    const rw = await world(), rec = recycledOf(rw), mine = mineOf(rw);
-    const n3 = rw.door.sweep();
+    const rw = await world({ doorExtra: NOBODY }), rec = recycledOf(rw), mine = mineOf(rw);
+    const n3 = await swept(rw.door);
     ok(!!me && me.starttime != null && n3 === 1 && !fs.existsSync(rec) && fs.existsSync(mine), 'r1152: this hub\'s own run is its pid AND its start — a folder marked with this pid but another start (a recycled pid) is shredded as the dead thing it is; this hub\'s real own folder is kept', { start: me && me.starttime, n3, recycled: fs.existsSync(rec), mine: fs.existsSync(mine) });
     const pidOnly = M.load('src/server/vault-run-door.js', anchored(SRCs, "      if (PI.aliveIdentity(owner) !== false) continue;\n", "      if (Number(owner.pid) === process.pid) continue;\n      if (PI.aliveIdentity(owner) !== false) continue;\n", 'test-vault-run ⑥b r1152 own-by-pid-only'), 'r1152-own-by-pid-only');
-    const pw = await world({ doorMod: pidOnly }), rec2 = recycledOf(pw);
-    const np = pw.door.sweep();
+    const pw = await world({ doorMod: pidOnly, doorExtra: NOBODY }), rec2 = recycledOf(pw);
+    const np = await swept(pw.door);
     ok(fs.existsSync(path.join(rec2, DOOR.OWNER_FILE)) && np === 0 && fs.existsSync(rec2), 'RED — a sweep that keeps «this hub\'s own run» by the pid alone (its plant proves itself: the recycled folder carries its mark): the dead folder is KEPT forever — the leg above goes red there', { np, kept: fs.existsSync(rec2) });
     // THE MARK GOES LAST: shredding a dead folder unlinks every other file first and the mark last (a hub ended mid-shred leaves a
     // marked folder the next sweep finishes; a mark shredded first would leave its values unmarked forever)
     const unlinkOrder = async (doorMod) => {
-      const w = await world({ doorMod });
+      const w = await world({ doorMod, doorExtra: NOBODY });
       const d = path.join(w.runRoot, DOOR.RUN_DIR_PREFIX + 'gone03'); fs.mkdirSync(d, { mode: 0o700 });
       fs.writeFileSync(path.join(d, DOOR.OWNER_FILE), JSON.stringify(deadId)); fs.writeFileSync(path.join(d, 'f0'), VALUE, { mode: 0o600 }); fs.writeFileSync(path.join(d, 'f1'), VALUE, { mode: 0o600 });
       const order = [], un0 = fs.unlinkSync;
       fs.unlinkSync = function (p, ...rest) { try { if (String(p).startsWith(d + path.sep)) order.push(path.basename(String(p))); } catch { } return un0.call(this, p, ...rest); };
-      let n = null; try { n = w.door.sweep(); } finally { fs.unlinkSync = un0; }
+      let n = null; try { n = await swept(w.door); } finally { fs.unlinkSync = un0; }
       return { n, order, gone: !fs.existsSync(d) };
     };
     const ul = await unlinkOrder(DOOR);
@@ -173,7 +177,7 @@ console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program o
     // something in it would be kept for ever by the law). r1275 (2): a sub-folder the program made is shredded ONE level down — a value
     // copied into it is overwritten and gone, and the folder with it
     const leftOf = async (doorMod) => {
-      const w = await world({ doorMod });
+      const w = await world({ doorMod, doorExtra: NOBODY });
       const d = path.join(w.runRoot, DOOR.RUN_DIR_PREFIX + 'gone04'); fs.mkdirSync(d, { mode: 0o700 });
       fs.writeFileSync(path.join(d, DOOR.OWNER_FILE), JSON.stringify(deadId)); for (const f of ['f0', 'f1']) fs.writeFileSync(path.join(d, f), VALUE, { mode: 0o600 });
       const sd = path.join(w.runRoot, DOOR.RUN_DIR_PREFIX + 'gone05'); fs.mkdirSync(path.join(sd, 'made-by-the-program', 'deeper'), { recursive: true, mode: 0o700 });
@@ -184,9 +188,9 @@ console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program o
       const un0 = fs.unlinkSync, op0 = fs.openSync; let refused = 0, copyOverwritten = false;
       fs.unlinkSync = function (q, ...rest) { if (String(q) === path.join(d, 'f1')) { refused++; throw Object.assign(new Error('EBUSY (the leg refuses this one unlink)'), { code: 'EBUSY' }); } return un0.call(this, q, ...rest); };
       fs.openSync = function (q, flags, ...rest) { if (String(q) === path.join(od, 'made-by-the-program', 'copy-of-f0') && typeof flags === 'number' && (flags & fs.constants.O_WRONLY)) copyOverwritten = true; return op0.call(this, q, flags, ...rest); };   // shredFile overwrites before it unlinks
-      let n1 = null; try { n1 = w.door.sweep(); } finally { fs.unlinkSync = un0; fs.openSync = op0; }
+      let n1 = null; try { n1 = await swept(w.door); } finally { fs.unlinkSync = un0; fs.openSync = op0; }
       const at1 = { dMark: fs.existsSync(path.join(d, DOOR.OWNER_FILE)), dF1: fs.existsSync(path.join(d, 'f1')), dF0: fs.existsSync(path.join(d, 'f0')), sMark: fs.existsSync(path.join(sd, DOOR.OWNER_FILE)), sDeep: fs.existsSync(path.join(sd, 'made-by-the-program', 'deeper', 'x')), sF0: fs.existsSync(path.join(sd, 'f0')), odGone: !fs.existsSync(od), odCopy: fs.existsSync(path.join(od, 'made-by-the-program', 'copy-of-f0')), copyOverwritten, outsideKept: fs.readFileSync(outside, 'utf8') === 'keep me' };
-      const n2 = w.door.sweep();   // the next start: the unlink works again
+      const n2 = await swept(w.door);   // the next start: the unlink works again
       return { refused, n1, at1, n2, dGone: !fs.existsSync(d), sMark2: fs.existsSync(path.join(sd, DOOR.OWNER_FILE)) };
     };
     const lf = await leftOf(DOOR);

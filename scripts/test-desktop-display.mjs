@@ -315,13 +315,13 @@ console.log('§4 r2 — spawns are awaited, a probe is not a guarantee, a socket
     const mk = (id) => { const c = spawn('sleep', ['30'], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH, VIBESPACE_DESKTOP_APP: id } }); c.unref(); return c; };
     const a1 = mk('da-census-a'), a2 = mk('da-census-a'), b1 = mk('da-census-b');
     await sleep(200);
-    const c1 = D.markerCensus('VIBESPACE_DESKTOP_APP', ['da-census-a']);
+    const c1 = await D.markerCensus('VIBESPACE_DESKTOP_APP', ['da-census-a']);
     ok(c1.size === 1 && [...(c1.get('da-census-a') || [])].sort((x, y) => x - y).join() === [a1.pid, a2.pid].sort((x, y) => x - y).join(), `markerCensus answers ONLY the ids it was asked: both A pids (${a1.pid}, ${a2.pid}); B — alive and marked — is not in the map`, [...c1]);
-    const c2 = D.markerCensus('VIBESPACE_DESKTOP_APP', ['da-census-a', 'da-census-b', 'da-census-none']);
+    const c2 = await D.markerCensus('VIBESPACE_DESKTOP_APP', ['da-census-a', 'da-census-b', 'da-census-none']);
     ok(c2.size === 2 && c2.get('da-census-b').length === 1 && c2.get('da-census-b')[0] === b1.pid && !c2.has('da-census-none'), 'both ids ⇒ both keys with their own pids; an id nobody carries is ABSENT (never an empty array)');
-    ok(D.markerCensus('VIBESPACE_DESKTOP_APP', []).size === 0 && D.markerCensus('VIBESPACE_DESKTOP_APP', ['da-census-a'], { procRoot: noproc }).size === 0, 'no ids ⇒ nothing walked; no /proc ⇒ empty (no evidence)');
-    const t1 = process.hrtime.bigint(); D.markerCensus('VIBESPACE_DESKTOP_APP', ['da-census-a']); const censusMs = Number(process.hrtime.bigint() - t1) / 1e6;
-    console.log(`  (marker census over /proc: ${censusMs.toFixed(1)} ms — paid once, at boot)`);
+    ok((await D.markerCensus('VIBESPACE_DESKTOP_APP', [])).size === 0 && (await D.markerCensus('VIBESPACE_DESKTOP_APP', ['da-census-a'], { procRoot: noproc })).size === 0, 'no ids ⇒ nothing walked; no /proc ⇒ empty (no evidence)');
+    const t1 = process.hrtime.bigint(); await D.markerCensus('VIBESPACE_DESKTOP_APP', ['da-census-a']); const censusMs = Number(process.hrtime.bigint() - t1) / 1e6;
+    console.log(`  (marker census over /proc: ${censusMs.toFixed(1)} ms, in a process of its own — asked once, at boot)`);
     // refreshSessions: a leader spawned AFTER the memoised walk is visible only once the table is rebuilt
     ident.resetProcTables(); D.sessionMembers(a1.pid);
     const late = spawn('sleep', ['30'], { detached: true, stdio: 'ignore' }); late.unref(); await sleep(150);

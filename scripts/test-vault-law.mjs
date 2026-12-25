@@ -229,7 +229,7 @@ console.log('④ the agent side has no unlock');
   // Lane vault-scrub-forms: ONE scrubber per run (createRunMasker, both pipes in arrival order — one window): `parts` is
   // written in ONE place, `handOn`, and `handOn` is handed only what that scrubber answers. Since lane lg-vault-file's scan off
   // the loop (主开发 r1573) the scrubber is the run's WORKER: each read goes to it (`scrub.push(k, text)`), its replies come back
-  // through `scrub.onOut = handOn`, its end (or its loss, withheld by name) through `handOn(e)` in `scrub.end(cut).then((e) =>`;
+  // through `scrub.onOut = handOn`, its end (or its loss, withheld by name) through `handOn(e)` behind `Promise.all([scrub.end(cut), over])` (`over`: what the run left behind, B-6bb9);
   // the worker builds its ONE masker from the values it is handed, over both pipes
   const door = tree.get('src/server/vault-run-door.js') || '', scrubWorker = tree.get('src/server/vault-run-scrub-worker.js') || fs.readFileSync(path.join(REPO, 'src/server/vault-run-scrub-worker.js'), 'utf8');
   const scrubbedOnly = (t, wk = scrubWorker) => {
@@ -237,7 +237,7 @@ console.log('④ the agent side has no unlock');
     const handed = [...t.matchAll(/handOn\(([^;]*)\);/g)].map((m) => m[1]);
     return writes.join(' ') === 'parts.out.push(o.out); parts.err.push(o.err);'
       && /const handOn = \(o\) => \{ parts\.out\.push\(o\.out\); parts\.err\.push\(o\.err\); \};/.test(t)
-      && handed.length === 1 && handed[0] === 'e' && /scrub\.end\(cut\)\.then\(\(e\) => \{/.test(t) && /scrub\.onOut = handOn;/.test(t) && /if \(text\) scrub\.push\(k, text\);/.test(t)
+      && handed.length === 1 && handed[0] === 'e' && /Promise\.all\(\[scrub\.end\(cut\), over\]\)\.then\(\(\[e, \{[^}]*\}\]\) => \{/.test(t) && /scrub\.onOut = handOn;/.test(t) && /if \(text\) scrub\.push\(k, text\);/.test(t)
       && /m = VR\.createRunMasker\(valuesOf\(msg\.secrets\), \['out', 'err'\]/.test(wk)
       && /const outT = \{ text: parts\.out\.join\(''\), redacted: 0 \}, errT = \{ text: parts\.err\.join\(''\), redacted: 0 \};/.test(t)
       && /stdout: outT\.text, stderr: errT\.text/.test(t) && !/stdout: (?!outT\.text|utf8Head\(outT\.text\))/.test(t) && !/stderr: (?!errT\.text|utf8Head\(errT\.text\))/.test(t);

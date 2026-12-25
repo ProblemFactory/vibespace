@@ -120,6 +120,7 @@ const cliIdentity = require('./cli-identity');
 const { BROWSER_BINS } = require('./desktop-apps'); // B-bfe6: the browser families' binary names — ONE list, the PURE model's
 const { INSTALL_FILES } = require('./install-slot'); // lane C verify r2 (F3/F4): the detached install's log / pidfile / exit file names — ONE spelling, the launcher's
 const OFFICE = require('./office-open'); // §7.9: the LibreOffice binaries + each module's library name — ONE table, the PURE model's
+const MC = require('./mark-carriers.js'); // row B-6bb9: who carries a session's marker — read by a child of its own, ended at a bound, never here
 const SP = require('./storage-path.js'); // B-1425: the witness's mount roots (SHARED; none in a process nobody set — the daemon, a child)
 
 const LOCAL_HOST_IDS = new Set([null, undefined, '', 'local']);
@@ -1008,7 +1009,8 @@ function sessionCensus(leaders, opts = {}) {
 /** Does `pid`'s environment carry `KEY=value` verbatim? The keeper stamps
  *  `VIBESPACE_DESKTOP_APP=<id>` on every process it starts, so a straggler
  *  is identified by what it INHERITED, not by a pid that may have been
- *  recycled. false = no evidence (no /proc, another uid, a zombie). */
+ *  recycled. false = no evidence (no /proc, another uid, a zombie). ONE process, read in the caller's own: the suites ask it of what they
+ *  started themselves; the keeper asks environCensus below, whose reader is a child that ends (row B-6bb9). */
 function environHas(pid, needle, { procRoot = '/proc' } = {}) {
   try { return fs.readFileSync(`${procRoot}/${pid}/environ`).toString('utf8').split('\0').includes(needle); } catch { return false; }
 }
@@ -1059,25 +1061,24 @@ function sessionSampleSync(pids, opts = {}) {
   return cliIdentity.setSample((pids || []).map((pid) => cliIdentity.procSample(pid, { ...opts, memory: true })), { reaped: true });
 }
 /**
- * ONE /proc walk answering "which live pids carry `KEY=<id>` for ANY of these
- * ids" — `Map<id, pid[]>` (ids with no hit are absent). The keeper's boot
+ * ONE walk answering "which live pids carry `KEY=<id>` for ANY of these
+ * ids" — → Promise<Map<id, pid[]>> (ids with no hit are absent). The keeper's boot
  * belt (r3): a session's processes are identified by what they INHERITED,
  * so a leftover of a record that is already terminal — a stop torn in half
  * by a SIGKILL, a part a recipe spawned after its record died — is found
- * without trusting a recorded pid that may have been recycled. Reads every
- * readable `environ` once (measured: 3,848 pids, 3,241 readable, ~50 ms);
- * another uid's process is unreadable and therefore never ours. Never
+ * without trusting a recorded pid that may have been recycled. Another uid's
+ * process is unreadable and therefore never ours. Never
  * asked with ids outside the caller's OWN store — two instances under one
  * uid mint disjoint ids, and a foreign id must never be signalled.
  */
-function markerCensus(key, ids, { procRoot = '/proc' } = {}) {
+async function markerCensus(key, ids, { procRoot = null } = {}) {
   const want = new Map();
   for (const id of ids || []) if (id) want.set(`${key}=${id}`, id);
   return environCensus(want, { procRoot });
 }
 /**
  * The same ONE walk over ANY verbatim `KEY=value` needles (2026-09-22):
- * `needles` = Map<needle, id> → Map<id, pid[]> (a pid is listed once per id,
+ * `needles` = Map<needle, id> → Promise<Map<id, pid[]>> (a pid is listed once per id,
  * whichever of that id's needles it carries). The keeper asks it with TWO
  * needles per record — the session marker, and the per-app
  * `XAUTHORITY=<data>/desktop-apps/<id>/Xauthority` every process ON the
@@ -1085,27 +1086,20 @@ function markerCensus(key, ids, { procRoot = '/proc' } = {}) {
  * marker) that still names that file (measured on 6.5.3: `XAUTHORITY`,
  * `XPRA_SESSION_DIR` under the app dir, nothing else of ours), and the path
  * holds the record id, so it names this session and no other.
+ * ROW B-6bb9: these environments are read by src/mark-carriers.js's child, ended at its bound — read HERE, one process whose memory lock is
+ * held held this whole process with it (the hub; a paired machine's agent). On the answer: `starts` (Map<pid, start>: a pid is signalled only
+ * while it is still that process) and `unread` ('' or words: what could not be read, so something of these sessions may still run).
+ * `since`: a start (field 22) before which nothing of these sessions can have begun: an older process is neither read nor a doubt.
  */
-function environCensus(needles, { procRoot = '/proc' } = {}) {
-  const out = new Map();
+async function environCensus(needles, { procRoot = null, since = 0 } = {}) {
+  const out = new Map(); out.starts = new Map(); out.unread = '';
   if (!needles || !needles.size) return out;
-  const keys = [...new Set([...needles.keys()].map((n) => n.slice(0, n.indexOf('=') + 1)).filter(Boolean))];
-  let ents = [];
-  try { ents = fs.readdirSync(procRoot); } catch { return out; }
-  for (const name of ents) {
-    if (!/^\d+$/.test(name)) continue;
-    let env;
-    try { env = fs.readFileSync(`${procRoot}/${name}/environ`).toString('utf8'); } catch { continue; }
-    if (!keys.some((k) => env.includes(k))) continue;
-    const seen = new Set();
-    for (const kv of env.split('\0')) {
-      const id = needles.get(kv);
-      if (id === undefined || seen.has(id)) continue;
-      seen.add(id);
-      if (!out.has(id)) out.set(id, []);
-      out.get(id).push(Number(name));
-    }
+  const list = [...needles.keys()], w = await MC.carriersOf(list, { since, ...(procRoot ? { procRoot } : {}) });
+  for (const row of w.rows) {
+    out.starts.set(row.pid, row.starttime);
+    for (const id of new Set(row.at.map((i) => needles.get(list[i])))) { if (!out.has(id)) out.set(id, []); out.get(id).push(row.pid); }
   }
+  out.unread = w.unread;
   return out;
 }
 

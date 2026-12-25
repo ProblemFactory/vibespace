@@ -299,31 +299,37 @@ function signalIdentity(identity, signal, opts = {}) {
  * real uid of /proc/<pid>/status): `others` of other users (never ours to read), the rest ours (not dumpable, in uninterruptible sleep, or inside an exec — B-d8f4 r2215).
  * 主开发 r8607 (4): `firstOnly` reads the candidates ALONE — the second read of a service's clear whose walk was ended at its bound;
  * the rest unread, so it answers as a cut (it proves nothing of the rest).
+ * Row B-6bb9: `marks` — several NAME=value at once (a vault run's, a desktop application's), one walk for all of them; a row says which it
+ * carries (`at`: their places in the list). `onRow` hands each row on AS IT IS FOUND: a walk ended at its bound keeps what it had; `onRead`
+ * names each process BEFORE its environment is read, so the one that held such a walk is known, and `skip` leaves it out of the next. The
+ * scan then counts `refused` too: of ours, unread by an access refusal, which no later look reads better. src/mark-carriers.js asks so.
  */
 const MEMBERS_ROWS = 4096, MEMBERS_MS = 250;
-function membersOf({ pgid = 0, sid = 0, since = 0, mark = '', first = [], firstOnly = false, maxRows = MEMBERS_ROWS, maxMs = MEMBERS_MS } = {}, opts) {
-  const root = rootOf(opts), out = [];
+function membersOf({ pgid = 0, sid = 0, since = 0, mark = '', marks = [], onRow = null, onRead = null, skip = [], first = [], firstOnly = false, maxRows = MEMBERS_ROWS, maxMs = MEMBERS_MS } = {}, opts) {
+  const root = rootOf(opts), out = [], many = new Map((marks || []).map((m, i) => [Buffer.from(String(m), 'utf8').toString('latin1'), i]));   // envOf reads bytes (latin1): a mark holding a path is compared so
   let ents = [];
   try { ents = fs.readdirSync(root); } catch (err) { out.scan = { scanned: 0, total: 0, unreadable: 0, others: 0, ending: 0, cut: false, unread: (err && err.code) || 'error' }; return out; }   // B-d8f4 (10): the listing failed — the caller says so, with its errno
   const bootId = bootIdOf(opts), me = typeof process.getuid === 'function' ? process.getuid() : -1;
   const pids = ents.filter((e) => /^\d+$/.test(e) && Number(e) !== process.pid).map(Number).sort((a, b) => b - a); // newest first
-  let scanned = 0, unreadable = 0, others = 0, ending = 0, cut = false;
+  let scanned = 0, unreadable = 0, others = 0, refused = 0, ending = 0, cut = false;
   const endingSeen = new Set();   // r4302: read ENDING at the first look — looked at once more at the walk's end
   const ownerOf = (e) => { try { const m = /^Uid:\s+(\d+)/m.exec(fs.readFileSync(`${root}/${e}/status`, 'utf8')); return m ? Number(m[1]) : -1; } catch { return -1; } };
-  const unread = (e) => { unreadable++; const u = ownerOf(e); if (u >= 0 && u !== me) others++; };
+  const unread = (e, final = false) => { unreadable++; const u = ownerOf(e); if (u >= 0 && u !== me) others++; else if (final) refused++; };
   const again = [];   // B-d8f4 (主开发 r2215): read unread for a moment (uninterruptible sleep, an exec's empty window) — read ONCE more at the end
   const check = (e, second = false) => {
     if (!second) scanned++;
     const r = statRest(e, opts);
-    if (!r || r[0] === 'Z' || Number(r[19]) < since) return;
+    if (!r || r[0] === 'Z' || Number(r[19]) < since || skip.includes(e)) return;
     let hit = (!!pgid && Number(r[2]) === Number(pgid)) || (!!sid && Number(r[3]) === Number(sid));   // 主开发 r12296 C7: `sid` — every process of session `sid` (field 6), the group end's one walker
-    if (!hit && mark) {
+    let at = null;
+    if (!hit && (mark || many.size)) {
+      if (onRead) onRead(e);
       const v = envOf(root, e, r);   // the shipped twin's ONE rule (the wrapper's escapee scan reads the same text)
-      if (v.env) hit = v.env.includes(mark);
+      if (v.env) { hit = !!mark && v.env.includes(mark); if (many.size) { at = [...new Set(v.env.filter((x) => many.has(x)).map((x) => many.get(x)))]; hit = hit || at.length > 0; } }
       else if (v.ending) { if (second) ending++; else { endingSeen.add(e); again.push(e); } }   // r4302: still ending at the last look ⇒ counted «still ending», never «could not be read»
-      else if (v.unread) { if (v.final || second) unread(e); else again.push(e); }   // an access refusal is final; unread twice is counted
+      else if (v.unread) { if (v.final || second) unread(e, !!v.final); else again.push(e); }   // an access refusal is final; unread twice is counted
     }
-    if (hit) out.push({ pid: e, starttime: Number(r[19]), bootId, ppid: Number(r[1]) });   // 主开发 r8131 (l): its parent, from the same stat read
+    if (hit) { out.push({ pid: e, starttime: Number(r[19]), bootId, ppid: Number(r[1]), ...(at && at.length ? { at } : {}) }); if (onRow) onRow(out[out.length - 1]); }   // 主开发 r8131 (l): its parent, from the same stat read
   };
   const cand = new Set(), queue = (Array.isArray(first) ? first : []).map(Number).filter((p) => p > 1 && p !== process.pid), tc = Date.now();
   while (queue.length && cand.size < 256) {
@@ -344,7 +350,7 @@ function membersOf({ pgid = 0, sid = 0, since = 0, mark = '', first = [], firstO
   // B-d8f4 (主开发 r2215): THE SECOND READ — at the walk's end, INSIDE its own bound, of ONLY those read unread for a moment; what it then
   // reads decides (the mark ⇒ a member, its start time read again; none ⇒ not counted); still unread ⇒ counted. No third read, no wait
   for (const e of again) { if (Date.now() - t1 > maxMs) { if (endingSeen.has(e)) ending++; else unread(e); } else check(e, true); }
-  out.scan = { scanned, total: pids.length, unreadable, others, ending, cut };
+  out.scan = { scanned, total: pids.length, unreadable, others, ending, cut, ...(many.size ? { refused } : {}) };
   return out;
 }
 

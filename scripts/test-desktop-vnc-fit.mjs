@@ -100,8 +100,9 @@ const cleanup = () => {
   try { srv?.kill('SIGKILL'); } catch {}
   for (const id of recordedIds()) endKnown(id, 'a recorded app\'s part');
   // the keeper's own belt: whatever still carries THIS worktree's session markers (an Xvnc/xterm a failed leg left)
-  // — each one's start is read first, then the marker once more on that number (what was listed may be another process by now)
-  try { for (const [app, pids] of D.markerCensus('VIBESPACE_DESKTOP_APP', storeIds())) for (const p of pids) { const id = idOf(p); if (id && D.environHas(p, `VIBESPACE_DESKTOP_APP=${app}`)) endKnown(id, `a process carrying the marker of ${app}`); } } catch {}
+  // — each one's start is read first, then the marker on that number
+  // (read right here, one process after the other: this runs on the exit's road, where nothing awaited comes back)
+  try { const apps = [...storeIds()]; for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d) || Number(d) === process.pid) continue; const id = idOf(Number(d)), app = id && apps.find((a) => D.environHas(Number(d), `VIBESPACE_DESKTOP_APP=${a}`)); if (app) endKnown(id, `a process carrying the marker of ${app}`); } } catch {}
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   for (const d of [scratch('deskfit-chrome'), noVncBin, home]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 };

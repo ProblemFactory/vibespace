@@ -75,7 +75,7 @@ const DEBT = {
   // SUBARRAY (r7717: not checking — only what came is used, a short read taken for the whole); none holds a person's data
   'src/x-display-leftovers.js readLock': [1, 'single', 'subarray'],   // an X display\'s lock file, its 64-byte head (on the train since the base)
   'src/browser-facts.js isShimFile': [1, 'single', 'subarray'],   // a browser executable or shim's first 512 bytes
-  'src/cli-identity.js pidsMatchingCmdline': [1, 'loop', 'subarray'],   // each process's /proc cmdline
+  'src/cli-identity.js lookAtNamed': [1, 'loop', 'subarray'],   // the /proc cmdline of each process of one short name (B-6bb9)
   'src/image-stamp.js readImageStamp': [1, 'loop', 'subarray'],   // the image's version stamp file
   'src/installed-apps.js readPlist': [1, 'single', 'subarray'],   // an installed macOS app's Info.plist
   'src/interface/main.js readBounded': [1, 'single', 'subarray'],   // /etc/group or /etc/passwd

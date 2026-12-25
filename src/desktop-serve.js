@@ -679,7 +679,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (rec.profileCarriedTo) return null; // 2.369.176: the profile went WITH the relaunch's successor — nothing here to retire
     const rv = M.profileRetireVerdict(rec);
     if (!rv.remove) { if (!rec.profileKept) { rec.profileKept = true; rec.profileKeptWhy = rv.why; log.log?.(`[desktop] ${rec.id}: kept its profile at ${rec.profileDir} (${rv.why})`); } return 'kept'; }
-    if (!clean) { rec.profileError = `the profile at ${rec.profileDir} was left in place: a process of the session survived its teardown`; log.warn?.(`[desktop] ${rec.id}: ${rec.profileError}`); return 'left'; }
+    if (!clean) { const d = doubts.get(rec.id); rec.profileError = `the profile at ${rec.profileDir} was left in place: ${d && !d.survived ? 'something of the session may still run (not every process could be looked through)' : 'a process of the session survived its teardown'}`; log.warn?.(`[desktop] ${rec.id}: ${rec.profileError}`); return 'left'; }
     const pv = M.profileDirVerdict(rec.profileDir, { home: homeOf(), ownedRoot: logRoot });
     if (!pv.ok) { rec.profileError = `not removed: ${pv.error}`; log.warn?.(`[desktop] ${rec.id}: profile ${rec.profileError}`); return 'refused'; }
     try {
@@ -1221,15 +1221,20 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    *  env WITHOUT the marker but WITH that path (measured on 6.5.3), so a dead
    *  xpra's Xvfb (~100-190 MB) was proven by nothing and leaked for ever. */
   const needlesOf = (rec) => (!M.capsOf(rec, backends).ownsDisplay ? [sessionMarker(rec.id)] : [sessionMarker(rec.id), `XAUTHORITY=${path.join(logRoot, rec.id, 'Xauthority')}`]);
-  const carriesEvidence = (pid, needles) => needles.some((n) => display.environHas(pid, n));
-  /** ONE /proc walk over the needles of `recs` → Map<id, pid[]> (never this process). */
-  function evidenceCensus(recs) {
+  const OLDER_BY = 60000;   // in the kernel's ticks (100 a second): a bring-up is over within minutes, so nothing that began ten minutes before a session's first recorded part is of it
+  const sinceOf = (recs) => { const first = recs.map((r) => Math.min(...Object.values(r.starts || {}).map(Number).filter((n) => n > 0))); return first.length && first.every(Number.isFinite) ? Math.max(0, Math.min(...first) - OLDER_BY) : 0; };   // 0 = a start nobody recorded: every process is looked at
+  /** ONE walk over the needles of `recs` → Promise<Map<id, pid[]>> (never this process), with the census's `starts` and `unread` on it (row B-6bb9: read by a child of its own, ended at its bound). */
+  async function evidenceCensus(recs) {
     const want = new Map();
     for (const r of recs) for (const n of needlesOf(r)) want.set(n, r.id);
-    const out = display.environCensus(want);
+    const out = await display.environCensus(want, { since: sinceOf(recs) });
     for (const [id, pids] of out) out.set(id, pids.filter((p) => p !== process.pid));
     return out;
   }
+  /** of a census's pids, the ones that are STILL the processes it read (their start read again right before the signal — row B-6bb9: the census is an answer now, not the read itself) */
+  const stillThose = (census, pids) => pids.filter((p) => display.sameProcess(p, census.starts.get(p)));
+  /** row B-6bb9: what a session's teardown could not look through, id → { words, survived } — its end went on; its record and its profile's verdict say so */
+  const doubts = new Map();
   /** Wait (bounded) for `id`'s bring-up to finish — a stop must not race the
    *  recipe that is still minting parts (rule 7). `p0` is the promise the
    *  caller CAPTURED before it started tearing down (rule 9: by the time the
@@ -1550,29 +1555,32 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    * without it is left alone (it may be a stranger's). Returns true when nothing of ours
    * survived. `fresh:false` = the caller refreshed the session table itself.
    */
-  async function killSessionVerified(rec, part, handles = null, { fresh = true } = {}) {
+  async function killSessionVerified(rec, part, handles = null, { fresh = true, evidence = () => evidenceCensus([rec]) } = {}) {
     const pid = rec.pids[part];
     if (!pid) return true;
     const leaderOk = partIsOurs(rec, part, handles);
-    const needles = needlesOf(rec);
     let members = display.sessionMembers(pid, { fresh }).filter((p) => p !== pid);
-    if (!leaderOk) members = members.filter((p) => carriesEvidence(p, needles));
+    if (!leaderOk && members.length) {
+      let c = null; try { c = await evidence(); } catch (e) { log.warn?.(`[desktop] ${rec.id}: the look for its marker failed (${(e && e.code) || 'error'}) — the ${part} session's members are not proven its own and are left alone`); }
+      const ours = new Set(c ? stillThose(c, c.get(rec.id) || []) : []);
+      members = members.filter((p) => ours.has(p));
+    }
     const targets = leaderOk ? [pid, ...members] : members;
     return signalVerified(rec, `${part} session`, targets, leaderOk ? pid : null);
   }
   /**
-   * Every live pid that still carries `rec`'s session marker — ONE /proc
-   * environ walk (~50 ms over 3,856 pids on the dev box). The sid table is
+   * Every live pid that still carries `rec`'s session marker — ONE walk
+   * (row B-6bb9: `{ pids, unread }`, read by a child ended at its bound). The sid table is
    * NOT the session (rule 10): a member that `setsid()`s itself — a
    * daemonising launcher, `setsid …`/`nohup … & disown` typed into the
    * app's own terminal — leaves every leader's session and the sid-based
    * teardown never sees it again, while the env it INHERITED still names
    * this session. Never this process (a hand-written env could name it).
    */
-  function markerLeftovers(rec) {
+  async function markerLeftovers(rec) {
     let census;
-    try { census = evidenceCensus([rec]); } catch (e) { log.warn?.(`[desktop] ${rec.id}: marker census failed after the teardown (${e.message}) — a member that left the sid table cannot be found`); return []; }
-    return census.get(rec.id) || [];
+    try { census = await evidenceCensus([rec]); } catch (e) { log.warn?.(`[desktop] ${rec.id}: marker census failed after the teardown (${e.message}) — a member that left the sid table cannot be found`); return { pids: [], unread: `the look failed (${e.message})` }; }
+    return { pids: stillThose(census, census.get(rec.id) || []), unread: census.unread };
   }
   /** r7304 / r7311 (lane bl-windows) — THE DISPLAY's OWN LEFTOVERS: an X server ended HARD (the grace's SIGKILL) leaves its
    *  socket and lock file behind, and every later reader of the display folder pays for them. Once the `x` part is verified
@@ -1613,19 +1621,21 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     const own = M.capsOf(rec, backends).ownsDisplay;
     let clean = true;
     display.refreshSessions();
-    let xGone = false;
+    let xGone = false, evid = null;
+    const evidence = () => evid || (evid = evidenceCensus([rec]));   // row B-6bb9: one walk for all the parts whose leader is not proven (each pid proven again before its signal); what comes later is the last look's, below
     for (const part of PARTS) {
       if (!own && part !== 'app') continue;
       if (part === 'server' && rec.pids.server && rec.pids.server === rec.pids.x) continue; // one pid, signalled as `x`
-      const gone = await killSessionVerified(rec, part, handles, { fresh: false });
+      const gone = await killSessionVerified(rec, part, handles, { fresh: false, evidence });
       if (!gone) clean = false;
       if (part === 'x') xGone = gone;
     }
-    const escaped = markerLeftovers(rec);
+    const { pids: escaped, unread } = await markerLeftovers(rec);
     if (escaped.length) {
       log.warn?.(`[desktop] ${rec.id}: ${escaped.length} process(es) still carry its marker after the session teardown (in no recorded leader's session: a member that setsid()'d, or a part that arrived after the sweep): ${escaped.join(', ')} — reaping`);
       if (!(await signalVerified(rec, 'session marker leftover', escaped, null))) clean = false;
     }
+    if (unread) { doubts.set(rec.id, { words: unread, survived: !clean }); clean = false; log.warn?.(`[desktop] ${rec.id}: its end goes on, but something of it may still run: ${unread}`); } else doubts.delete(rec.id);   // row B-6bb9
     if (own && xGone) displayFilesAfter(rec); // r7311: NOT awaited — a person's Stop answers exactly as before
     if (rec.portal === 'on') { try { await display.unmountUnder(path.join(logRoot, rec.id, 'portal')); } catch (e) { log.warn?.(`[desktop] ${rec.id}: portal unmount failed: ${e.message}`); } } // the document portal's FUSE outlives a killed portal
     // lane display-secret-fd: the key is handed over ONCE — the service unlinks it as it starts. An app that never asked
@@ -1736,7 +1746,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       if (why === 'idle') rec.lastError = `stopped after ${Math.round(rec.idleTimeoutMs / 60000)} min without input (idle timeout)`;
       else if (why === 'relaunch') rec.lastError = `relaunched as ${rec.replacedBy || 'a new session'} at another scale`;
       else if (why !== 'user') rec.lastError = AGENT_BROWSER_ENDING_WORDS[why] || why; // r3 (#12): the agent rung's endings in words
-      if (!clean) rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}a process survived SIGKILL — check ${LOG_DIR}/${id}/app.log`;
+      if (!clean) { const d = doubts.get(id); rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}${d && !d.survived ? `something of it may still run: ${d.words}` : `a process survived SIGKILL — check ${LOG_DIR}/${id}/app.log`}`; }
       // 2.369.176: a browser relaunch CARRIES the profile — every part is verified gone (the browser's lock is released),
       // so the dir is moved onto the successor's own path (its empty scaffold removed first); a failed move is said by
       // name on both records and the successor starts from an empty profile rather than never
@@ -1992,11 +2002,14 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    */
   async function reapTerminalLeftovers() {
     let census;
-    try { census = evidenceCensus(Object.values(store.apps)); } catch (e) { log.warn?.(`[desktop] marker census failed at boot: ${e.message}`); return 0; }
+    try { census = await evidenceCensus(Object.values(store.apps)); } catch (e) { log.warn?.(`[desktop] marker census failed at boot: ${e.message}`); return 0; }
+    if (census.unread) log.warn?.(`[desktop] at boot: something an ended app left may still run: ${census.unread}`);
     let reaped = 0;
-    for (const [id, pids] of census) {
+    for (const [id, found] of census) {
       const rec = store.apps[id];
       if (!rec || M.isLiveState(rec.state)) continue;
+      const pids = stillThose(census, found);   // an earlier record's end took its time: only what is still that process
+      if (!pids.length) continue;
       log.warn?.(`[desktop] ${id} (${rec.state}) still has ${pids.length} process(es) carrying its marker or its per-app XAUTHORITY at boot: ${pids.join(', ')} — reaping`);
       const clean = await signalVerified(rec, 'boot leftover', pids, null);
       if (!clean) rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}a leftover process survived SIGKILL at boot — check ${LOG_DIR}/${id}/app.log`;
@@ -2075,7 +2088,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   function pruneHistory() {
     const t = now();
     const done = Object.values(store.apps).filter((r) => !M.isLiveState(r.state)).sort((a, b) => (b.endedAt || b.startedAt) - (a.endedAt || a.startedAt));
-    done.forEach((r, i) => { if (i >= HISTORY_KEEP || t - (r.endedAt || r.startedAt) > HISTORY_MAX_AGE_MS) { delete store.apps[r.id]; xpraSaid.delete(r.id); } });   // r7372 / r7620 (2): a mark goes WITH its record (a record the prune keeps keeps its mark)
+    done.forEach((r, i) => { if (i >= HISTORY_KEEP || t - (r.endedAt || r.startedAt) > HISTORY_MAX_AGE_MS) { delete store.apps[r.id]; xpraSaid.delete(r.id); doubts.delete(r.id); } });   // r7372 / r7620 (2): a mark goes WITH its record (a record the prune keeps keeps its mark)
   }
 
   // ── the tick: liveness (adopted sessions have no child handles), the hub's idle verdict, the belt, the resource SAMPLE ──
@@ -2088,10 +2101,11 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     // setsid()'d out of every leader's session (measured: a setsid'd `yes`
     // read cpuPct 0 / pids 3 for 12 s through the sid table alone).
     const due = recs.filter((r) => !stopping.has(r.id) && t - (sampledAt.get(r.id) || 0) >= sampleEvery).map((r) => r.id);
+    for (const id of due) sampledAt.set(id, t);   // row B-6bb9: the census is AWAITED too, so every slot is claimed before it — an overlapping tick starts no second walk
     let escapedMap = null;
-    const escapedOf = (id) => {
-      if (!escapedMap) { try { escapedMap = due.length ? evidenceCensus(due.map((id) => store.apps[id]).filter(Boolean)) : new Map(); } catch (e) { log.warn?.(`[desktop] marker census failed in the tick (${e.message}) — the guard samples the sid table alone this round`); escapedMap = new Map(); } }
-      return escapedMap.get(id) || [];
+    const escapedOf = async (id) => {
+      if (!escapedMap) escapedMap = evidenceCensus(due.map((d) => store.apps[d]).filter(Boolean)).catch((e) => { log.warn?.(`[desktop] marker census failed in the tick (${e.message}) — the guard samples the sid table alone this round`); return new Map(); });
+      return (await escapedMap).get(id) || [];
     };
     for (const rec of recs) {
       if (stopping.has(rec.id)) continue;
@@ -2109,13 +2123,12 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
         H.readyTick?.(rec, t);
         drainNotes(rec); // lane app-display-notify-sink: the watch's fallback
       }
-      if (t - (sampledAt.get(rec.id) || 0) >= sampleEvery) {
+      if (due.includes(rec.id)) {
         // rule 5: the whole session set, never one pid — rule 10: plus what left it
-        const pids = sessionPids(rec, escapedOf(rec.id));
+        const pids = sessionPids(rec, await escapedOf(rec.id));
         // 2026-09-25: the sample is AWAITED (smaps_rollup ≈1.1 ms per pid runs on the libuv pool, never the loop). The
-        // slot is claimed BEFORE the await so an overlapping tick never samples the same record twice, and a record a
+        // slot is claimed BEFORE the first await (above) so an overlapping tick never samples the same record twice, and a record a
         // stop claimed meanwhile is left alone (its live row and its verdict belong to nobody now).
-        sampledAt.set(rec.id, t);
         const s = pids.length ? await display.sessionSample(pids) : null;
         if (stopping.has(rec.id) || store.apps[rec.id] !== rec || !M.isLiveState(rec.state)) continue;
         samples.set(rec.id, { at: t, sample: s, pids: pids.length });

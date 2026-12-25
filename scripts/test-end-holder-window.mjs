@@ -102,6 +102,10 @@ const startOf = () => { const t = fs.readFileSync('/proc/self/stat', 'utf8'); re
 const mark = (name, o) => { const f = path.join(D, name); fs.writeFileSync(f + '.tmp', JSON.stringify(o)); fs.renameSync(f + '.tmp', f); };
 const note = (name, line) => { try { fs.appendFileSync(path.join(D, name), line + '\\n'); } catch { } };
 const argOf = () => { const a = process.argv.slice(2); return { sock: a[a.indexOf('-c') + 1], rest: a.slice(a.indexOf('none') + 1) }; };
+// B-6bb9: the end reads the command line of a process the KERNEL calls dtach alone. A real dtach is called so from its exec, and its fork keeps
+// the name; this node takes it by hand, and what starts a stand-in goes on only once it has it (a fork has no moment without its name)
+const NAME = '/proc/self/comm', asDtach = () => { try { fs.writeFileSync(NAME, 'dtach'); } catch { } };
+const namedDtach = (pid) => { const a = new Int32Array(new SharedArrayBuffer(4)); for (let i = 0; i < 2000 && fs.existsSync(NAME); i++) { let c = ''; try { c = fs.readFileSync('/proc/' + pid + '/comm', 'utf8').trim(); } catch { return; } if (c === 'dtach') return; Atomics.wait(a, 0, 0, 5); } };
 const heldOn = (gate, then) => { if (!gate || !fs.existsSync(gate)) return false; const t = setInterval(() => { if (!fs.existsSync(gate)) { clearInterval(t); then(); } }, 20); return true; };
 `;
 const STAND_INS = {
@@ -110,6 +114,7 @@ const STAND_INS = {
   // has it — 主开发 r8995 (c): the end takes only a dtach of its socket), and its own end if it kept a signal; unheld, a hangup or
   // a stop ends it (dtach's attach side)
   holder: HEAD + `const { sock, rest } = argOf();
+asDtach();
 let held = true, kept = 0;
 for (const s of ['SIGHUP', 'SIGTERM']) process.on(s, () => { note('holder.sigs', s); if (held) { kept++; return; } process.exit(129); });
 mark('holder.json', { pid: process.pid, start: startOf() });
@@ -117,6 +122,7 @@ const fork = () => {
   held = false;
   const m = spawn(process.execPath, [E.VS_MASTER_JS, '-c', sock, '-E', '-r', 'none', ...rest], { detached: true, stdio: 'ignore', cwd: D, argv0: 'dtach' });
   m.unref();
+  namedDtach(m.pid);
   mark('holder.forked', { master: m.pid });
   if (kept) process.exit(129);
 };
@@ -125,7 +131,8 @@ setInterval(() => { }, 1 << 30);
 `,
   // the MASTER (dtach's forked master): its socket a plain file; held before it starts its WRAPPER on VS_GATE2 (a stop or a hangup kept
   // while held, only a SIGKILL ends it); then its own end if it kept a signal; unheld, a stop ends it
-  master: HEAD + `const { sock, rest } = argOf();
+  master: HEAD + `asDtach();
+const { sock, rest } = argOf();
 let held = true, kept = 0;
 for (const s of ['SIGHUP', 'SIGTERM']) process.on(s, () => { note('master.sigs', s); if (held) { kept++; return; } process.exit(143); });
 try { fs.writeFileSync(sock, ''); } catch { }
@@ -148,13 +155,16 @@ setInterval(() => { if (process.ppid !== master) process.exit(129); }, 20);
 `,
   // a STRANGER: its command line is a dtach of the conversation's socket (`dtach … -c <socket>`: the scan names it); it records what it
   // hears and runs on
-  stranger: HEAD + `for (const s of ['SIGHUP', 'SIGTERM']) process.on(s, () => note('stranger.sigs', s));
+  stranger: HEAD + `asDtach();
+for (const s of ['SIGHUP', 'SIGTERM']) process.on(s, () => note('stranger.sigs', s));
 mark('stranger.json', { pid: process.pid, start: startOf() });
 setInterval(() => { }, 1 << 30);
 `,
   // a BYSTANDER (主开发 r8995 (c)): its argument list merely HOLDS the socket's path — not a dtach, not its socket argument; it records
-  // what it hears and runs on
-  bystander: HEAD + `for (const s of ['SIGHUP', 'SIGTERM']) process.on(s, () => note('bystander.sigs', s));
+  // what it hears and runs on. The kernel calls it dtach all the same (B-6bb9), so its command line IS read and the argument list alone
+  // tells it apart
+  bystander: HEAD + `asDtach();
+for (const s of ['SIGHUP', 'SIGTERM']) process.on(s, () => note('bystander.sigs', s));
 mark('bystander.json', { pid: process.pid, start: startOf() });
 setInterval(() => { }, 1 << 30);
 `,
@@ -247,7 +257,7 @@ const M = mutantCopies('end-holder-window', REPO);
 const RELEASE_SIGNAL = ['process', 'kill'].join('.');   // the release's stop by number, spelled so this file holds no call of it
 // the release's road, line by line (the red copy's replacement — the release's own text, never a pin of the product's)
 const RELEASE_ROAD = ['try {',
-  '          for (const dpid of await pidsMatchingCmdline(session.socketPath)) {',
+  '          for (const dpid of await pidsMatchingCmdline(session.socketPath, { program: DTACH_CMD })) {',   // B-6bb9: the scan's program, as it is asked for today; the rest is the release's
   '            if (dpid && dpid !== session.pty?.pid) {',
   '              if (ownTree) readTree(dpid);',
   `              try { ${RELEASE_SIGNAL}(dpid, 'SIGTERM'); } catch {}`,   // stale-pins: kept (the release's own line, the red copy's replacement)

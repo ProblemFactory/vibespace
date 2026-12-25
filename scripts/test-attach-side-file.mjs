@@ -128,13 +128,16 @@ console.log('— ④ (c) the streaming backstop\'s sidecar facts, off the loop')
   ok(r && r.streaming === true && Number.isFinite(r.mtimeMs) && calls.length === 0, `readSidecarFacts: {streaming ${r && r.streaming}, its mtime} with no synchronous call (${words(calls)})`, { r, calls });
   const proc = path.join(TMP, 'proc'), other = path.join(BUF, 'w-other.buf'); fs.mkdirSync(path.join(proc, '4242'), { recursive: true });
   putSide('w-other', { ...META, streaming: false });
+  // B-6bb9: a command line is read of a process the kernel calls dtach alone (its short name, its state: no lock of another's memory)
+  const madeUp = (root, pid) => { fs.writeFileSync(path.join(root, pid, 'comm'), 'dtach\n'); fs.writeFileSync(path.join(root, pid, 'stat'), `${pid} (dtach) S 1 ${pid} ${pid} 0`); };
+  madeUp(proc, '4242');
   fs.writeFileSync(path.join(proc, '4242', 'cmdline'), ['/usr/bin/dtach', '-c', SOCK, '/usr/bin/node', '/x/chat-wrapper.js', other, path.join(BUF, 'w-other.json')].join('\0'));
   const sync = WF.resolveWrapperFiles(BUF, 'w-gone', SOCK, { procDir: proc }), asy = await WF.resolveWrapperFilesAsync(BUF, 'w-gone', SOCK, { procDir: proc });
   const f2 = await WF.readSidecarFacts(BUF, 'w-gone', SOCK, { procDir: proc });
   ok(JSON.stringify(sync) === JSON.stringify(asy) && asy.sidecar === path.join(BUF, 'w-other.json') && f2 && f2.streaming === false, `the off-loop resolver gives the synchronous one's pair — the expected one, and a counter-collision session's other id through a fake /proc (${path.basename(asy.sidecar)})`, { sync, asy, f2 });
   // THE SOCKET IS A WORD (ci358-reds): a stranger whose command line merely CONTAINS the socket path is never its master — the
   // synchronous resolver's control lives in test-harness-contract; its off-loop twin is held to the same answer here
-  const proc2 = path.join(TMP, 'proc2'); fs.mkdirSync(path.join(proc2, '5151'), { recursive: true });
+  const proc2 = path.join(TMP, 'proc2'); fs.mkdirSync(path.join(proc2, '5151'), { recursive: true }); madeUp(proc2, '5151');
   fs.writeFileSync(path.join(proc2, '5151', 'cmdline'), ['/usr/bin/dtach', '-c', '/srv/other.sock', '/usr/bin/node', SOCK + '/chat-wrapper.js', path.join(BUF, 'w-stranger.buf')].join('\0'));
   const s2 = WF.resolveWrapperFiles(BUF, 'w-gone2', SOCK, { procDir: proc2 }), a2 = await WF.resolveWrapperFilesAsync(BUF, 'w-gone2', SOCK, { procDir: proc2 });
   ok(JSON.stringify(s2) === JSON.stringify(a2) && a2.sidecar === path.join(BUF, 'w-gone2.json'), 'a stranger whose command line only CONTAINS the socket path is no master — both resolvers answer the expected pair', { s2, a2 });

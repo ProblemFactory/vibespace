@@ -156,6 +156,8 @@ const HOLD = require('../store-read-hold.js');   // r3002 (d): the grant ends un
 const SR = require('../store-read.js');   // PURE (B-f276): what ONE read of a store answers — B-a14b: the grant ends read at the start
 const DOOR = require('../mount-door.js');   // B-afc4: a blocked storage path is answered by name, never read (a cwd, a tool, a template)
 const PI = require('../proc-identity.js');   // a run folder's hub: its identity, never a bare pid (the boot sweep)
+const MC = require('../mark-carriers.js');   // row B-6bb9: what a run left behind is looked for in its own process, never on this loop
+MC.useStarter(require('./child-starter.js').childStarter());   // … which the starter starts, never a fork of the hub
 const VUG = require('../vault-use-grant.js');   // lane vault-use-grants: PURE — a standing approval's verdict and the card's words
 const SB = require('./stored-by.js');   // row B-f2ad: the one ask of the ids conversations have had, for all that an agent stores
 const PW = require('../vault-paste.js');   // lane vault-entry-description: PURE — an entry's words toward an agent (agentEntryWords: the belt)
@@ -184,6 +186,7 @@ const STORE_FILE = 'vault-run.json';
 const MARK_LABEL = 'vault-run-store-v1';
 const RUN_DIR_PREFIX = 'vs-vault-run-';
 const OWNER_FILE = '.owner';                 // the run folder's hub identity { pid, starttime, bootId }
+const LOOK_AGAIN_MS = 30000;         // row B-6bb9: a mark whose processes could not all be read is looked for once more
 const MARK_ENV = 'VS_RUN_MARK';      // every child of a run carries its folder's name here (the end's /proc scan)
 const SEAL_NOWHERE = '/nonexistent/vibespace-vault-run';   // round 11 (BLOCKER): a runSeal tool's HOME / config dir / XDG — a path the hub uid CANNOT create (/ is root-owned on every hub) and so can never hold a planted config.yml / hosts.yml / .gitconfig; gh 2.102.0 runs an allowlisted verb on an env token with no config dir at all (wire-proven), so the seal is a place NOBODY can write, not a relocation
 const ARGS_MAX = 65536, CWD_MAX = 4096;      // the request's words (the review: an unbounded value stalled the loop)
@@ -365,21 +368,29 @@ function readBounded(file, max) {
     return b;
   } finally { fs.closeSync(fd); }
 }
-/** THE MARK's end: every process whose environ carries `VS_RUN_MARK=<mark>` (a run's descendant that left its group —
- *  setsid, a double fork, a child its hub did not live to end) is SIGKILLed — its pid read off a FRESH /proc scan in this very
- *  call, its environ the proof. → how many. */
-function endMarked(mark) {
-  const needle = Buffer.from(`${MARK_ENV}=${mark}\0`);
-  let names = [], n = 0;
-  try { names = fs.readdirSync('/proc'); } catch { return 0; }
-  for (const d of names) {
-    if (!/^\d+$/.test(d) || Number(d) === process.pid) continue;
-    let environ = null;
-    try { environ = fs.readFileSync(`/proc/${d}/environ`); } catch { continue; }
-    if (environ.includes(needle)) { try { process.kill(Number(d), 'SIGKILL'); n++; } catch { } }
-  }
+/** THE MARK's end: every process whose environ carries `VS_RUN_MARK=<mark>` of one of `marks` (a run's descendant that left its group —
+ *  setsid, a double fork, a child its hub did not live to end) is SIGKILLed — found by a FRESH walk of the machine's processes, its
+ *  environ the proof. ROW B-6bb9: the walk is no longer this process's own reading: such a read takes the memory lock of the process it
+ *  reads, and one that is held holds its reader. It is src/mark-carriers.js: its own process, ended at its bound, a process in
+ *  uninterruptible sleep never read; each it found is proven again by its pid AND its start at the signal. `since`: the
+ *  start of the run's child (at a start of the hub, of the hub that left the run) — nothing older can carry the mark. As long as a walk
+ *  found one, it is walked again (≤ ENDS_MAX): what the found ones started meanwhile.
+ *  → { n: how many, unread: '' | words: what could not be read just now, so something may still run, refused: how many processes started
+ *  since then refuse to be read at all (a later look reads them no better, and they were never read: said, not looked for again) }. */
+const ENDS_MAX = 3;
+function endFound(rows, ended, opts) {
+  let n = 0;
+  for (const id of rows) if (PI.signalIdentity(id, 'SIGKILL', { what: 'a process a vault run left', ...opts }).ok) { n++; ended.add(`${id.pid}:${id.starttime}`); }
   return n;
 }
+async function endMarked(marks, opts = {}) {
+  const ended = new Set(), entries = marks.map((m) => `${MARK_ENV}=${m}`);
+  let w = { rows: [], unread: '', refused: 0 };
+  for (let k = 0; k < ENDS_MAX; k++) { w = await MC.carriersOf(entries, opts); if (!endFound(w.rows, ended, opts) || w.unread) break; }
+  return { n: ended.size, unread: w.unread, refused: w.refused };
+}
+/** the same at the process's own exit: one look, waited for (mark-carriers.js EXIT_MS) */
+function endMarkedAtExit(marks, opts = {}) { const ended = new Set(), w = MC.carriersAtExit(marks.map((m) => `${MARK_ENV}=${m}`), opts); endFound(w.rows, ended, opts); return { n: ended.size, unread: w.unread }; }
 /** r1275 (2): one entry of a run folder — a file is shredded; a FOLDER the run's program made is shredded ONE level down (its files
  *  overwritten and unlinked, then the folder removed once that left it empty); anything deeper stays and keeps the run folder MARKED
  *  (judged again at every start), as the kb says. */
@@ -392,7 +403,8 @@ function shredEntry(p) {
   for (const n of inner) shredFile(path.join(p, n));
   try { fs.rmdirSync(p); } catch { }
 }
-function shredDir(dir) {
+/** `keepMark` (row B-6bb9): everything but the door's own mark goes — a run whose leftovers could not all be looked for */
+function shredDir(dir, { keepMark = false } = {}) {
   let names = [];
   try { names = fs.readdirSync(dir); } catch { }
   // r1152: the door's MARK goes LAST — a hub ended mid-shred (a kill, a crash) leaves a folder that still carries its mark, so the
@@ -401,6 +413,7 @@ function shredDir(dir) {
   // r1213 (a): …and only when NOTHING ELSE is left (the folder read again): a file whose unlink failed, or what the run's program
   // left deeper than shredEntry's one level (or a sub-folder it made unreadable), keeps the folder MARKED, so every later start's
   // sweep judges it again — never an unmarked folder with something in it, which the law would keep for ever
+  if (keepMark) return;
   let left = null; try { left = fs.readdirSync(dir); } catch { left = null; }
   if (left && left.length === 1 && left[0] === OWNER_FILE) shredFile(path.join(dir, OWNER_FILE));
   try { fs.rmdirSync(dir); } catch { }
@@ -446,6 +459,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   now = () => Date.now(), log = () => {}, spawnImpl = spawn, killGraceMs = KILL_GRACE_MS, pipeGraceMs = PIPE_GRACE_MS,
   scrubWorkerFile = SCRUB_WORKER_FILE, scrubSteps = null, scrubSilenceMs = SCRUB_SILENCE_MS,   // THE SCAN OFF THE LOOP: the worker, its planted figures and its silence bound (a suite's seams — the product keeps the file, the module's figures and 10 s)
   spawnPriority = () => null,   // B-7f18: () → src/server/spawn-priority.js priorityFor's answer (its `priority.by` = the step below the hub); none = the hub's own
+  procOpts = {}, lookAgainMs = LOOK_AGAIN_MS,   // row B-6bb9: a suite's stand-in process folder ({ procRoot }), and when a run's mark is looked for once more
   lowerImpl = lowerRun,   // B-7f18: the run's child set `by` below the hub (a suite's seam)
   timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h) }, randomBytes = crypto.randomBytes, fileReadMs = FILE_READ_MS,
   storeRetry = { firstMs: 30000, maxMs: 300000, missingMs: 1000 },   // 主开发 r2920: the held store's read again (src/store-read.js retryDelay) and the once-more read of a «missing» after it
@@ -2498,6 +2512,25 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (!child || !child.pid) return;
     try { process.kill(-child.pid, sig); } catch { try { child.kill(sig); } catch { } }
   }
+  /** ROW B-6bb9: what a run left behind ends, then its files go. Not every process could be read ⇒ the run's end goes on (its values are
+   *  gone from the disk), the run's line and its answer say it, and the mark is looked for ONCE MORE lookAgainMs later: a process left
+   *  behind holds the run's values in its environment. The run's folder keeps the door's mark until then — a hub that ends meanwhile
+   *  leaves it to the next start's sweep, and so does a second look that could not read them all. A run whose child never started left
+   *  nothing: its files go at once. → { n, unread, refused } */
+  function endLeft(rec) {
+    if (!rec.child || !rec.child.pid) { rec.marksDone = true; shredDir(rec.dir); return Promise.resolve({ n: 0, unread: '', refused: 0 }); }
+    const look = () => endMarked([rec.mark], { ...procOpts, since: rec.since || 0 }).catch((e) => ({ n: 0, unread: `the look for it failed (${(e && e.message) || e})`, refused: 0 }));
+    return look().then((w) => {
+      rec.marksDone = true;
+      shredDir(rec.dir, { keepMark: !!w.unread });
+      if (w.refused) log(`a run of ${rec.conv || '?'} ended; ${w.refused} process(es) started since it began refuse to be read, so nobody can say whether one is its own`);
+      if (!w.unread) return w;
+      log(`a run of ${rec.conv || '?'} ended, and something it started may still run: ${w.unread}; looked for once more in ${Math.round(lookAgainMs / 1000)} s`);
+      const t = timers.set(() => { look().then((again) => { shredDir(rec.dir, { keepMark: !!again.unread }); log(`the second look for what a run of ${rec.conv || '?'} left: ${again.n} process(es) ended${again.unread ? `; ${again.unread} — something may still run, and the next start looks again` : ', nothing left unread'}`); }).catch(() => { }); }, lookAgainMs);
+      t?.unref?.();
+      return w;
+    });
+  }
   function stop(rec, why) {
     if (rec.stopped || rec.done) return;   // THE SCAN OFF THE LOOP (the read's #6): a run that finished (its child reaped, its end awaited from the worker) is stopped no more
     rec.stopped = why;
@@ -3150,8 +3183,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
         // THE RUN ENDS WHOLE: its group's leftovers (a backgrounded `cmd &`) and every process still carrying its mark (setsid,
         // a double fork) hold the value in their environ — they end with it (the review: they outlived a lock)
         killGroup(rec, 'SIGKILL');
-        const strays = endMarked(mark);
-        shredDir(dir);
+        // ROW B-6bb9: the look for the mark is its own process's now, so its answer is waited for — the values go the moment it is there
+        // (or at its bound), and the run's answer behind them: the order is the one it had, the group, the marks, the files, the answer
+        const over = endLeft(rec);
         // round 21 («never drop a byte»): a CUT stream (the 2 MiB bound, a timeout, a lock, the caller gone) FLUSHES its held tail
         // SCRUBBED — scrub.end(cut) masks every complete value in it and masks the one trailing partial-value prefix a cut can leave
         // (was: the tail dropped for good, so bytes vanished; a naive raw flush leaked the half value — the masker now does both)
@@ -3161,7 +3195,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
         const pipesCut = !!rec.piped, cutAt = truncated || pipesCut ? { out: gotBy.out, err: gotBy.err } : null;   // {out, err}: never a field named stdout / stderr beside the scrubbed text (test-vault-law)
         const stoppedAt = rec.stopped, spawnErr = spawnError;   // the read's #6: what ended the run is what it was at its end, not when the worker answers
         for (const k of ['out', 'err']) scrub.push(k, dec[k].end());
-        scrub.end(cut).then((e) => {   // THE SCAN OFF THE LOOP: the line and the answer wait for the worker's end (or its loss: withheld by name)
+        Promise.all([scrub.end(cut), over]).then(([e, { n: strays, unread: straysUnread, refused: straysRefused }]) => {   // THE SCAN OFF THE LOOP: the line and the answer wait for the worker's end (or its loss: withheld by name)
           runs.delete(rec);   // r1919 (1): gone from the caps and the lock's walk only now, its worker ended
           handOn(e);
           lastScrub = { ...scrub.stats };
@@ -3177,12 +3211,12 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
           const outT = { text: parts.out.join(''), redacted: 0 }, errT = { text: parts.err.join(''), redacted: 0 };
           const scrubbed = { hits: c.hits, bytes: c.bytes, byForm: Object.fromEntries(VR.FORMS.map((f) => [f, c.byForm[f] || 0]).filter(([, n]) => n)), ...(e.lost ? { withheld: 'scrub_worker_gone' } : c.over ? { withheld: 'scrub_work_bound' } : {}) };   // the later fact first: a worker lost after its masker met the bound (the read's #10)   // 主开发 r1216: the owner's record says a run whose scrubbing met its work bound (the output after the words withheld) — ONE field, on the audit line and the answer
           // the run's RECEIPT (minted at the run's start): the agent's answer, its audit line and each entry's use line carry the same one (design D1: a use + a receipt)
-          const line = { ...head, receipt, allowedBy: verdict.by, askId, exit: Number.isInteger(code) ? code : null, signal: sig || null, ms, timedOut: stoppedBy === 'timeout', truncated, ...(pipesCut ? { pipesCut: true } : {}), ...(cutAt ? { cutAt } : {}), tailDropped: false, strays, scrubbed, redacted: outT.redacted + errT.redacted, stdout: utf8Head(outT.text), stderr: utf8Head(errT.text) };
+          const line = { ...head, receipt, allowedBy: verdict.by, askId, exit: Number.isInteger(code) ? code : null, signal: sig || null, ms, timedOut: stoppedBy === 'timeout', truncated, ...(pipesCut ? { pipesCut: true } : {}), ...(cutAt ? { cutAt } : {}), tailDropped: false, strays, ...(straysUnread ? { straysUnread } : {}), ...(straysRefused ? { straysRefused } : {}), scrubbed, redacted: outT.redacted + errT.redacted, stdout: utf8Head(outT.text), stderr: utf8Head(errT.text) };
           if (spawnErr) { const { receipt: _r, ...noRun } = line; note('spawn_failed', { ...noRun, why: spawnErr }); resolve(named('spawn_failed', { why: spawnErr })); return; }   // no child ran: no receipt, no use
           if (stoppedBy === 'lock') { const ranFirst = stoppedAt !== 'lock'; note('vault_locked', { ...line, killed: !ranFirst, ...(ranFirst ? { ran: true } : {}) }); try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-run')); } catch { } resolve(ranFirst ? { ...named('vault_locked', { killed: false, ran: true, receipt }), words: LOCKED_AFTER_RAN[stoppedAt === 'timeout' || stoppedAt === 'gone' ? stoppedAt : 'end'] } : named('vault_locked', { killed: true })); return; }   // r2161 (c): a child that FINISHED before the lock — its words (and the CLI) say the command RAN
           if (stoppedBy === 'gone') { note('caller_gone', { ...line, killed: true }); resolve(named('caller_gone', { killed: true })); return; }   // the cure's round 3: a child RAN — `killed`, so restoreOnce ends its once-grant as used (caller_gone is BURNED only when nothing ran)
           note('ran', line);
-          resolve({ ok: true, exit: line.exit, signal: line.signal, timedOut: line.timedOut, truncated, ...(pipesCut ? { pipesCut: true } : {}), ...(cutAt ? { cutAt } : {}), ms, stdout: outT.text, stderr: errT.text, scrubbed: { hits: scrubbed.hits, bytes: scrubbed.bytes, ...(scrubbed.withheld ? { withheld: scrubbed.withheld } : {}) }, redacted: line.redacted, by: verdict.by, shapeId: head.shapeId, receipt });
+          resolve({ ok: true, exit: line.exit, signal: line.signal, timedOut: line.timedOut, truncated, ...(pipesCut ? { pipesCut: true } : {}), ...(cutAt ? { cutAt } : {}), ...(straysUnread ? { leftUnread: true } : {}), ms, stdout: outT.text, stderr: errT.text, scrubbed: { hits: scrubbed.hits, bytes: scrubbed.bytes, ...(scrubbed.withheld ? { withheld: scrubbed.withheld } : {}) }, redacted: line.redacted, by: verdict.by, shapeId: head.shapeId, receipt });
         }).catch((x) => {   // the read's #9: never a run whose answer hangs
           runs.delete(rec); dropValues();
           try { log(`vault-run: the run's answer could not be written (${(x && x.message) || x})`); } catch { }
@@ -3213,6 +3247,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       } catch (e) { spawnError = String((e && e.code) || (e && e.message) || 'spawn').slice(0, 80); finish(null, null); return; }
       if (child && child.pid && typeof onRan === 'function') { try { onRan(); } catch { } }   // (r1825) a child with a pid STARTED — from the spend to here nothing awaits, so a delete or a new approval lands after this word: a child with no pid is a burn on its way (its spawn error)
       rec.child = child;
+      rec.since = child && child.pid ? Number(PI.starttimeOf(child.pid, procOpts)) || 0 : 0;   // row B-6bb9: nothing older than the run's child can carry its mark
       runs.add(rec);
       if (verdict.window && child.pid) sayWindowUse(verdict.window, receipt, caller.conversationId || caller.sessionKey || null);   // r7: a run the 1-hour window let through — ONE notice, nothing filed
       child.on('error', (e) => { const why = String((e && e.code) || (e && e.message) || 'spawn').slice(0, 80); if (!child.pid) { spawnError = why; finish(null, null); } else { try { log(`vault-run: the child's error after its spawn (${why}) — it ran; its end is the run's answer`); } catch { } } });   // 主开发 r2229: the journal call inside a listener never throws out of it   // r2161 (a): the spawn-failed word (which gives a spent once-grant back) only when no pid was ever given
@@ -3270,11 +3305,14 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (typeof userTodos.whenRead === 'function') userTodos.whenRead(endGrants, 'a restart ends every grant'); else endGrants();
   }
 
-  /** Boot: a run directory a previous process left (it died with its child) — shredded. → how many. */
-  function sweep() {
-    let n = 0, names = [];
+  /** Boot: a run directory a previous process left (it died with its child) — shredded, once what still carries its mark is ended (row
+   *  B-6bb9: ONE walk for all of them, off this loop; a machine started again since holds nothing of theirs, so none is walked for).
+   *  → how many are gone; one whose leftovers could not all be looked for loses its values and keeps its mark, for the next start. */
+  async function sweep() {
+    let names = [];
+    const dead = [], boot = PI.bootIdOf(procOpts);
     const root = runRoot();
-    try { names = fs.readdirSync(root); } catch { return 0; }
+    try { names = fs.readdirSync(root); } catch { return { n: 0, unread: '' }; }
     for (const e of names) {
       if (!e.startsWith(RUN_DIR_PREFIX)) continue;
       const p = path.join(root, e);
@@ -3291,13 +3329,15 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       // folder is judged, never kept forever by the pid alone — and ANOTHER hub that lives (or one that cannot be proven gone)
       // keeps its runs (the review)
       if (PI.aliveIdentity(owner) !== false) continue;
-      endMarked(e);   // the children that outlived their hub end first — then the files
-      shredDir(p); n++;
+      dead.push({ e, p, since: Number(owner.starttime) || 0, here: !owner.bootId || !boot || owner.bootId === boot });
     }
-    return n;
+    const walk = dead.filter((d) => d.here);   // the children that outlived their hub end first — then the files
+    const w = await endMarked(walk.map((d) => d.e), { ...procOpts, since: walk.length ? Math.min(...walk.map((d) => d.since)) : 0 }).catch((x) => ({ n: 0, unread: `the look for it failed (${(x && x.message) || x})` }));
+    for (const d of dead) shredDir(d.p, { keepMark: d.here && !!w.unread });
+    return { n: dead.length, unread: w.unread };
   }
   /** The process ends: every child, its strays and its files with it (sync — an exit handler). */
-  function closeAll() { for (const rec of [...runs]) { if (rec.done) continue; killGroup(rec, 'SIGKILL'); endMarked(rec.mark); shredDir(rec.dir); } runs.clear(); for (const w of [...scrubLive]) { try { w.terminate(); } catch { } } scrubLive.clear(); }   // + every run's scrubber worker (no worker outlives the hub's door); r2161 (b): a run whose child ended (its worker answering the end) is not signalled — finish already ended its group, its marks and its files
+  function closeAll() { for (const rec of [...runs]) { if (rec.done) continue; killGroup(rec, 'SIGKILL'); } const left = [...runs].filter((rec) => !rec.marksDone); if (left.length) { const w = endMarkedAtExit(left.map((rec) => rec.mark), { ...procOpts, since: Math.min(...left.map((rec) => rec.since || 0)) }); for (const rec of left) shredDir(rec.dir, { keepMark: !!w.unread }); } runs.clear(); for (const w of [...scrubLive]) { try { w.terminate(); } catch { } } scrubLive.clear(); }   // + every run's scrubber worker (no worker outlives the hub's door); r2161 (b): a run whose child ended (its worker answering the end) is not signalled — finish already ended its group, its marks and its files
 
   // round 14 (MINOR): the sealed PATH and whether `git` lives on it are computed ONCE at the door's construction (a boot step,
   // bounded — the boot law < 250 ms), never on the event loop at the first spawn (r11 fixup 1; r13's lazy memo did it at spawn #1).

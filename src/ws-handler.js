@@ -23,7 +23,7 @@ const { get: harnessOf, spawnOf, list: harnessList } = require('./harnesses'); /
 const { capsOf } = require('./backend-caps');
 const ConversationOps = require('./server/conversation-ops.js'); // design q-046: the conversations' server-side ops (the ws case and the automation door share them)      // inputModes.queueVerbs / review / renameWriteback gates (never a backend-id branch)
 const { noteTurnFlight, reconciledSay, reconcileAttachStreaming } = require('./turn-state'); // §2.5: ONE attach-time streaming decision, shared with the live consumer
-const { pidsMatchingCmdline, procCmdline } = require('./cli-identity'); // THE process reader: the kill path's `pgrep -f` without the fork; a pid's own argv (B-318f: the scan takes only a dtach of the socket)
+const { pidsMatchingCmdline, procCmdline, shortNameOf } = require('./cli-identity'); // THE process reader: the kill path's `pgrep -f` without the fork, of the dtach processes alone (B-6bb9); a pid's own argv (B-318f: the scan takes only a dtach of the socket)
 const PI = require('./proc-identity'); // the ssh kill compares the meta's recorded birth (vs_same_proc, B-5ee1)
 const { shrinkVerdict, windowIds, layerGate } = require('./lib/desktop-record.js'); // PURE (userW inc-mun7qjmw-iksh): the layout-sync shrink belt + the layer gate (design q-039 P1)
 const { staleVerdict, keepIdentities } = require('./lib/desktop-record.js'); // PURE (lane layout-stale-record-sync): a record never goes backwards; a write never forgets who a window is
@@ -827,7 +827,7 @@ function registerWsHandler(wss, ctx) {
         try { ctx.serverNotice?.(`end-left:${data.sessionId}`, key.replace('{name}', () => name).replace('{error}', error), { level: 2, keep: false, i18n: { key, params: { name, error } } }); } catch { }
       }, () => { }); };
       const endLocalDtach = async () => {   // → the identities still standing ([] = every process it named is proven gone)
-        const what = `conversation ${data.sessionId}`, named = [], standing = [], unread = [];
+        const what = `conversation ${data.sessionId}`, named = [], standing = [], unread = [], as = hp ? shortNameOf(hp) : null;   // `as`: what the hub's own dtach child is called, read before it is ended (B-6bb9: a dtach started through a script)
         markEnding();   // MARKED (a kill meanwhile joins it, at the body's head) and SAID before the first wait
         try {
           // the holder: the create's record of its own child, read at the spawn; else (a restored or re-attached pty) read now off the handle the hub holds
@@ -847,8 +847,10 @@ function registerWsHandler(wss, ctx) {
             if (!left.length) letGo();   // proven gone: its handle is let go (off the row)
             standing.push(...left);
           }
-          const masters = [];
-          for (const dpid of await pidsMatchingCmdline(session.socketPath)) {
+          const masters = [], found = await pidsMatchingCmdline(session.socketPath, { program: DTACH_CMD, named: [as] });
+          // B-6bb9: a dtach whose command line could not be read may be this conversation's master: judged as it stands at the end, never signalled (below)
+          for (const p of found.unread) { const m = p > 1 && p !== hp && PI.identityOf(p); if (m) unread.push(m); }
+          for (const dpid of found) {
             if (!(dpid > 1) || dpid === hp || dpid === process.pid) continue;
             const mid = PI.identityOf(dpid);   // its identity NOW, in the scan's own pass: signalled only while it is still that process
             if (!mid) continue;
@@ -887,8 +889,11 @@ function registerWsHandler(wss, ctx) {
           // 1,564 MB, plus `pgrep`'s own ~85 ms walk of a 3,400-process
           // /proc). This is the kill path, i.e. the incident's own
           // trigger, so where /proc exists it starts no child at all:
-          // 23.6 ms flat, and 155 ms of latency down to 24.
-          for (const dpid of await pidsMatchingCmdline(session.socketPath)) {
+          // B-6bb9: and it reads the command line of a dtach alone; one it could
+          // not read may be this conversation's own, and that is said.
+          const found = await pidsMatchingCmdline(session.socketPath, { program: DTACH_CMD, named: [hp ? shortNameOf(hp) : null] });
+          if (found.unread.length) console.warn(`[session] ${data.sessionId}: a dtach process could not be read at its end (pid ${found.unread.join(', ')}) — if it is this conversation's own, its local half may still run`);
+          for (const dpid of found) {
             if (dpid && dpid !== session.pty?.pid) {
               if (ownTree) readTree(dpid);   // B-c134: its tree read first
               const mid = PI.identityOf(dpid);   // B-318f: read in the scan's own pass, signalled by it (never by a bare number)

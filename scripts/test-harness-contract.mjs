@@ -256,14 +256,15 @@ for (const id of chatHarnessIds()) {
   const proc = path.join(d, 'proc'), other = path.join(d, 'x');
   fs.mkdirSync(path.join(proc, '4242'), { recursive: true }); fs.mkdirSync(other, { recursive: true });
   fs.writeFileSync(path.join(other, 'cw-other.json'), JSON.stringify({ caps: { inputQueue: true, queueResync: true } }));
+  fs.writeFileSync(path.join(proc, '4242', 'comm'), 'dtach\n'); fs.writeFileSync(path.join(proc, '4242', 'stat'), '4242 (dtach) S 1 4242 4242 0 -1 0\n');   // its name and its state are asked first (B-6bb9)
   fs.writeFileSync(path.join(proc, '4242', 'cmdline'), ['dtach', '-c', path.join(other, 'cw-other'), '-E', '-r', 'none', process.execPath, path.join(REPO, 'data/bin/chat-wrapper.js'), path.join(other, 'cw-other.buf'), path.join(other, 'cw-other.json'), ''].join('\0'));
   ok(wrapperCaps(d, 'sess-missing', '/x', { procDir: proc }).queueResync === false, '…and a dtach master whose cmdline merely CONTAINS the socket path is a stranger: its sidecar is never read (the socket is the word after `dtach -c`)');
   ok(wrapperCaps(d, 'sess-missing', path.join(other, 'cw-other'), { procDir: proc }).queueResync === true, '…while the master whose socket word IS the path is found (the 2.339.2 counter-collision road still reads its sidecar)');
   { // RED CONTROL: the substring match put back in a copy reads the stranger's sidecar for '/x'
     const src = fs.readFileSync(path.join(REPO, 'src/server/wrapper-files.js'), 'utf8');
-    const NEW = "if (c < 0 || argv[c + 1] !== sockPath || !/(chat|acp)-wrapper\\.js/.test(cmd)) continue;";
-    const OLD = "if (!cmd.includes(sockPath) || !cmd.includes('dtach\\0-c\\0') || !/(chat|acp)-wrapper\\.js/.test(cmd)) continue;";
-    const mut = editAnchor(editAnchor(editAnchor(src, NEW, OLD, "src/server/wrapper-files.js"), "require('../backend-caps.js')", `require(${JSON.stringify(path.join(REPO, 'src/backend-caps.js'))})`, "src/server/wrapper-files.js"), "require('../channel-groups.js')", `require(${JSON.stringify(path.join(REPO, 'src/channel-groups.js'))})`, "src/server/wrapper-files.js");   // B-60a0 U2: the jump's levels' one list
+    const NEW = "c >= 0 && argv[c + 1] === sockPath && /(chat|acp)-wrapper\\.js/.test(cmd) ?";
+    const OLD = "cmd.includes(sockPath) && cmd.includes('dtach\\0-c\\0') && /(chat|acp)-wrapper\\.js/.test(cmd) ?";
+    const mut = editAnchor(editAnchor(editAnchor(editAnchor(src, NEW, OLD, "src/server/wrapper-files.js"), "require('../backend-caps.js')", `require(${JSON.stringify(path.join(REPO, 'src/backend-caps.js'))})`, "src/server/wrapper-files.js"), "require('../channel-groups.js')", `require(${JSON.stringify(path.join(REPO, 'src/channel-groups.js'))})`, "src/server/wrapper-files.js"), "require('../cli-identity.js')", `require(${JSON.stringify(path.join(REPO, 'src/cli-identity.js'))})`, "src/server/wrapper-files.js");   // B-60a0 U2: the jump's levels' one list
     const file = path.join(d, 'wrapper-files-substring.js');
     fs.writeFileSync(file, mut);
     const red = mut.includes(OLD) && !mut.includes(NEW) ? require(file).wrapperCaps(d, 'sess-missing', '/x', { procDir: proc }) : null;

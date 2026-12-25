@@ -601,7 +601,7 @@ const hasTmux = !!require(path.join(REPO, 'src/session-store.js')).tmuxOnPath();
   const settleDeadline = Date.now() + 15000;
   let wantPids = [];
   for (;;) {
-    wantPids = (await ident.pidsMatchingCmdline(NEEDLE)).sort((a, b) => a - b);
+    wantPids = (await ident.pidsMatchingCmdline(NEEDLE, { program: '/bin/sh' })).sort((a, b) => a - b);
     if (wantPids.length === 3 || Date.now() > settleDeadline) break;
     await new Promise((r) => setTimeout(r, 100));
   }
@@ -622,13 +622,14 @@ const hasTmux = !!require(path.join(REPO, 'src/session-store.js')).tmuxOnPath();
       CP.execFile(cmd, args, opts || {}, (e, out) => (e && !out ? rej(e) : res(out))));
     let fn;
     try {
-      fn = new Function('session', 'pidsMatchingCmdline', 'execFileAsync', 'process', 'fs', 'ownTree', 'readTree', 'PI', 'data',   // B-c134's tree read on the kill path: off here (a person's Terminate asks it; this leg measures the fork)
+      fn = new Function('DTACH_CMD', 'shortNameOf', 'hp', 'session', 'pidsMatchingCmdline', 'execFileAsync', 'process', 'fs', 'ownTree', 'readTree', 'PI', 'data',   // B-c134's tree read on the kill path: off here (a person's Terminate asks it; this leg measures the fork)
         `return (async () => {${src}})();`);
     } catch (e) { return { error: `could not build the sliced body: ${e.message}` }; }
     censusStart();
     const t0 = process.hrtime.bigint();
     try {
-      await fn({ socketPath: NEEDLE, pty: { pid: PTY_PID } }, ident.pidsMatchingCmdline, execFileAsync, fakeProcess, fs, false, () => { }, fakePI, { sessionId: 'cw-kill-fixture' });
+      // B-6bb9: the scan reads the command lines of ONE program: here the fixture's shell stands for dtach
+      await fn('/bin/sh', ident.shortNameOf, PTY_PID, { socketPath: NEEDLE, pty: { pid: PTY_PID } }, ident.pidsMatchingCmdline, execFileAsync, fakeProcess, fs, false, () => { }, fakePI, { sessionId: 'cw-kill-fixture' });
     } catch (e) { censusStop(); return { error: `the sliced body threw: ${e.message}` }; }
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     const tally = censusStop();
@@ -641,7 +642,7 @@ const hasTmux = !!require(path.join(REPO, 'src/session-store.js')).tmuxOnPath();
   // word-match would fail the fix on the comment that explains it. This is the
   // same rule test-architecture §45 applies — a census reads CODE.
   const codeOnly = (s) => String(s || '').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
-  ok(!!shippedSrc && gateOf(/pidsMatchingCmdline\(session\.socketPath\)/.test(codeOnly(shippedSrc)))
+  ok(!!shippedSrc && gateOf(/pidsMatchingCmdline\(session\.socketPath, \{ program: DTACH_CMD, named: /.test(codeOnly(shippedSrc)))
     && !/pgrep/.test(codeOnly(shippedSrc)),
     `the shipped kill-path body asks THE process reader and spawns no \`pgrep\` (${shippedSrc ? shippedSrc.length + ' chars' : 'NOT FOUND'})`);
   const kHead = await runKill(shippedSrc, 'shipped');
@@ -680,7 +681,7 @@ const hasTmux = !!require(path.join(REPO, 'src/session-store.js')).tmuxOnPath();
   // candidate — driven on Linux by re-rooting procfs, the r5 `vs_argv` lesson.
   {
     censusStart();
-    const viaPs = await ident.pidsMatchingCmdline(NEEDLE, { procRoot: path.join(scratch('disc-kill-noproc'), 'nope') });
+    const viaPs = await ident.pidsMatchingCmdline(NEEDLE, { program: '/bin/sh', procRoot: path.join(scratch('disc-kill-noproc'), 'nope') });
     const t = censusStop();
     ok(t.spawns === 1 && verdictOf(Object.keys(t.byCmd).some((k) => k.endsWith(':pgrep'))),
       `no-/proc rung: ONE \`pgrep -f\` for the whole question (${t.spawns}: ${JSON.stringify(t.byCmd)})`);

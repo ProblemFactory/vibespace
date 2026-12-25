@@ -16,48 +16,45 @@
 const fs = require('fs');
 const path = require('path');
 
+const { cmdlinesOfNamedNow: dtachNow, cmdlinesOfNamed: dtachSoon } = require('../cli-identity.js');
+/** THE dtach MASTER of a socket: `dtach -c <sockPath> … chat-wrapper.js <buf> <sidecar> …` — its socket WORD, never a substring (claude / codex
+ *  chat wrappers and the ACP wrapper, S8) → its wrapper's buffer file | null. Its program's name is asked of every process FIRST, its command line
+ *  of a dtach alone (row B-6bb9: src/cli-identity.js cmdlinesOfNamed says why) — the rule asks for that word anyway */
+const DTACH_NAMES = ['dtach'];
+function bufOfMaster(rows, sockPath) {
+  for (const { raw } of rows) {
+    const cmd = raw.toString('utf8'), argv = cmd.split('\0'), c = argv.findIndex((a, i) => a === '-c' && /(^|\/)dtach$/.test(argv[i - 1] || ''));
+    const buf = c >= 0 && argv[c + 1] === sockPath && /(chat|acp)-wrapper\.js/.test(cmd) ? argv.find((a) => a.endsWith('.buf')) : null;
+    if (buf) return buf;
+  }
+  return null;
+}
 function resolveWrapperFiles(BUFFERS_DIR, id, sockPath, { procDir = '/proc' } = {}) {
   const expected = { buf: path.join(BUFFERS_DIR, id + '.buf'), sidecar: path.join(BUFFERS_DIR, id + '.json') };
   try {
     if (fs.existsSync(expected.sidecar)) return expected;
     if (!sockPath) return expected;
-    for (const pidDir of fs.readdirSync(procDir)) {
-      if (!/^\d+$/.test(pidDir)) continue;
-      let cmd = '';
-      try { cmd = fs.readFileSync(path.join(procDir, pidDir, 'cmdline'), 'utf-8'); } catch { continue; }
-      // the dtach MASTER: `dtach -c <sockPath> … chat-wrapper.js <buf> <sidecar> …` — its socket WORD, never a substring
-      const argv = cmd.split('\0');
-      const c = argv.findIndex((a, i) => a === '-c' && /(^|\/)dtach$/.test(argv[i - 1] || ''));
-      if (c < 0 || argv[c + 1] !== sockPath || !/(chat|acp)-wrapper\.js/.test(cmd)) continue; // claude/codex chat wrappers + the ACP wrapper (S8)
-      const buf = argv.find((a) => a.endsWith('.buf'));
-      if (buf) {
-        console.log(`[restore] ${id}: wrapper files resolved via /proc (counter-collision session) → ${buf}`);   // B-ae8c: a whole path stays (masked at the journal's two doors off the machine)
-        return { buf, sidecar: buf.replace(/\.buf$/, '.json') };
-      }
+    const { rows, unread } = dtachNow(DTACH_NAMES, { procRoot: procDir }), buf = bufOfMaster(rows, sockPath);
+    if (buf) {
+      console.log(`[restore] ${id}: wrapper files resolved via /proc (counter-collision session) → ${buf}`);   // B-ae8c: a whole path stays (masked at the journal's two doors off the machine)
+      return { buf, sidecar: buf.replace(/\.buf$/, '.json') };
     }
+    if (unread.length) console.warn(`[restore] ${id}: a dtach process could not be read (pid ${unread.join(', ')}) — if it is this session's, its wrapper files lie under another name than the one taken`);
   } catch { }
   return expected;
 }
 
 /** r6050 (lane hub-loop-stalls, 主开发 r6052): THE SAME RESOLVER, OFF THE LOOP — a person's attach reads nothing of the data folder on
- *  the loop. The expected sidecar's presence by fs.promises; absent, the same /proc walk (the dtach master whose socket WORD is
- *  sockPath) by fs.promises too. → the same pair resolveWrapperFiles answers. */
+ *  the loop. The expected sidecar's presence by fs.promises; absent, the same look at the dtach processes (B-6bb9: a process's command
+ *  line is no file of a disk, and a read of it by fs.promises would park one of the process's four threads where it hangs), one not
+ *  read looked at again for a quarter of a second. → the same pair resolveWrapperFiles answers. */
 async function resolveWrapperFilesAsync(BUFFERS_DIR, id, sockPath, { procDir = '/proc', fsp = fs.promises } = {}) {
   const expected = { buf: path.join(BUFFERS_DIR, id + '.buf'), sidecar: path.join(BUFFERS_DIR, id + '.json') };
   try {
     try { await fsp.access(expected.sidecar); return expected; } catch { }
     if (!sockPath) return expected;
-    for (const pidDir of await fsp.readdir(procDir)) {
-      if (!/^\d+$/.test(pidDir)) continue;
-      let cmd = '';
-      try { cmd = await fsp.readFile(path.join(procDir, pidDir, 'cmdline'), 'utf-8'); } catch { continue; }
-      const argv = cmd.split('\0');
-      const c = argv.findIndex((a, i) => a === '-c' && /(^|\/)dtach$/.test(argv[i - 1] || ''));
-      const master = c >= 0 && argv[c + 1] === sockPath && /(chat|acp)-wrapper\.js/.test(cmd);   // the socket WORD, as the synchronous resolver judges it
-      if (!master) continue;
-      const buf = argv.find((a) => a.endsWith('.buf'));
-      if (buf) return { buf, sidecar: buf.replace(/\.buf$/, '.json') };
-    }
+    const { rows } = await dtachSoon(DTACH_NAMES, { procRoot: procDir }), buf = bufOfMaster(rows, sockPath);
+    if (buf) return { buf, sidecar: buf.replace(/\.buf$/, '.json') };
   } catch { }
   return expected;
 }

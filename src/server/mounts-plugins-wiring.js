@@ -407,7 +407,7 @@ const vaultRun = require('./vault-run-door.js').create({ dataDir: path.join(root
   agentEnv: () => require('../agent-env.js').agentEnv(process.env, { drop: require('../harness-env.js').agentCredentialEnvNames(require('../harnesses').list()) }),
   instanceKind: () => require('../hub-act-policy.js').instanceKindOf(process.env, { presetsDir: (() => { try { return require('./cluster-presets.js').sharedPresets().dir || null; } catch { return null; } })() }),
   liveOf: (cid) => { for (const s of activeSessions.values()) if (s && cid && (s.backendSessionId || s.claudeSessionId) === cid) return true; return false; } });
-try { const n = vaultRun.sweep(); if (n) console.log(`[vault-run] ${n} run folder(s) a previous process left were shredded`); } catch { }
+vaultRun.sweep().then(({ n, unread }) => { if (n) console.log(`[vault-run] ${n} run folder(s) a previous process left were shredded${unread ? ` — something they started may still run: ${unread}; their marks are kept for the next start` : ''}`); }).catch(() => { });
 process.once('exit', () => { try { vaultRun.closeAll(); } catch { } });
 // lane vault-job-road (design-vault-service-secret L1a): a Background Work job's `--vault` values — the engine asks this door at
 // EVERY spawn (locked or unapproved ⇒ the job waits; an unlock or a `vault-job` grant row starts it), the values ride the

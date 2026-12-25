@@ -216,6 +216,8 @@ const DIR_OPS = require('../dir-ops.js').OPS;
   // through the 64 K table, off the loop that holds the device links; the same bundle, its own branch, never daemon code
   if (wt && !wt.isMainThread && wt.workerData && wt.workerData.role === 'stream-map') { require('./stream-screen.js').mapperServant(wt.parentPort); return; }
 }
+// row B-6bb9: the one process that reads other processes' environments for this agent's desktop apps (src/mark-carriers.js), ended at its bound
+if (process.argv.includes('--mark-carriers-child')) { require('./../mark-carriers.js').childMain(process.argv[process.argv.indexOf('--mark-carriers-child') + 1]); return; }
 // ── R4 usage-scan child (docs/design-three-tier.md `usage.scan`): the ledger
 // walk runs in a CHILD of the daemon — heavy IO must never ride the loop
 // holding session pipes (the R2 rule; a child rather than a worker_thread
@@ -2400,6 +2402,7 @@ let dsReady = null;
 function desktopServe() {
   if (dsKeeper) return dsReady;
   const dsv = require('./../desktop-serve.js');
+  { const MC = require('./../mark-carriers.js'); MC.useStarter(null, { args: [__filename, MC.CHILD_FLAG] }); }   // row B-6bb9: this one file is its own child there
   dsKeeper = dsv.install({
     dataDir: path.join(process.env.HOME || require('os').homedir(), '.vibespace'),
     env: () => daemonEnv(process.env),

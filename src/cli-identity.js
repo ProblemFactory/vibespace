@@ -547,34 +547,80 @@ function sessionMembers(sid, opts = {}) {
   return [...(sessionIndex(opts).bySid.get(n) || [])];
 }
 
-/** One reused buffer for the cmdline scan below — a fresh Buffer per pid over
- *  3,000 pids is the allocation this reader exists to avoid. 64 KiB covers
- *  every real command line; a read that FILLS it re-reads that one pid whole,
- *  so a giant argv is answered correctly instead of silently truncated.
- *  SHARING IT IS ONLY SAFE BECAUSE THE /proc WALK IS SYNCHRONOUS END TO END:
- *  two concurrent callers each run their whole loop inside one tick, so the
- *  buffer is never live across a yield. An `await` inside that loop would make
- *  this a data race — put the await outside, or stop sharing the buffer. */
+/** One reused buffer for the read below. 64 KiB covers every real command
+ *  line; a read that FILLS it re-reads that one pid whole, so a giant argv is
+ *  answered correctly instead of silently truncated. SHARING IT IS ONLY SAFE
+ *  BECAUSE ONE PROCESS'S READ IS SYNCHRONOUS END TO END and what is kept of it
+ *  is copied out: the buffer is never live across a yield. */
 const CMDLINE_BUF = Buffer.allocUnsafe(64 * 1024);
 
-/** Which live pids carry `needle` in their command line — the `pgrep -f`
- *  question, and the LAST fork on the kill path (ws-handler asks it to find
- *  the dtach master that owns a session's socket).
+/** THE NARROW FORM (row B-6bb9): THE COMMAND LINES OF THE PROCESSES OF THESE NAMES, AND OF NO OTHER. /proc/<pid>/cmdline is read under the
+ *  memory lock of the process it is of. Whoever holds that lock (a thread of it in a page fault or an unmap on a storage that does not
+ *  answer) keeps the reader in the kernel, where no timer of ours ends it: on the hub's one loop that reader IS the hub, for as long as
+ *  a stranger's storage takes. So only a process whose SHORT NAME (/proc/<pid>/comm: no such lock) is one of `names` is read; every other
+ *  one is passed by unread. One of these names in uninterruptible sleep (its state, off its stat line: no such lock either), or inside its
+ *  exec (its command line reads empty), is NOT READ, never «not one of them»: it is looked at again until `waitMs` has gone, the loop free
+ *  between two looks (a page coming back takes milliseconds), and what is still not read then is handed back by its number.
+ *  A command line longer than the buffer above is read again whole. → { rows: [{ pid, raw: Buffer }], unread: [pid] }.
+ *  cmdlinesOfNamedNow: the one look, for a caller that cannot wait (a hub's start). */
+const COMM_BYTES = 15, UNREAD_WAIT_MS = 250, UNREAD_EVERY_MS = 25, LOOK_AT_ONCE = 400;
+/** the short name the kernel gives a process that starts this program: the base name of its path, its first 15 bytes */
+const kernelNameOf = (program) => Buffer.from(shBase(program), 'utf8').subarray(0, COMM_BYTES).toString('latin1');
+/** a live process's short name, or null (gone) */
+const shortNameOf = (pid, procRoot = PROC_ROOT) => { try { return fs.readFileSync(`${procRoot}/${pid}/comm`, 'latin1').replace(/\n$/, ''); } catch { return null; } };
+/** …and its state's letter (Z ended, D in uninterruptible sleep), '' when it is gone */
+const stateOf = (pid, procRoot = PROC_ROOT) => { try { const s = fs.readFileSync(`${procRoot}/${pid}/stat`, 'latin1'); return s.slice(s.lastIndexOf(')') + 2, s.lastIndexOf(')') + 3); } catch { return ''; } };
+function lookAtNamed(names, procRoot, rows) {
+  const want = new Set(names);
+  /** true = answered (read, ended, or another program by now) */
+  return (name) => {
+    if (!want.has(shortNameOf(name, procRoot))) return true;
+    const st = stateOf(name, procRoot);
+    if (!st || st === 'Z') return true;
+    if (st === 'D') return false;
+    let fd = -1;
+    try {
+      fd = fs.openSync(`${procRoot}/${name}/cmdline`, 'r');
+      const n = fs.readSync(fd, CMDLINE_BUF, 0, CMDLINE_BUF.length, 0);
+      if (!n) return false;
+      rows.push({ pid: Number(name), raw: n === CMDLINE_BUF.length ? fs.readFileSync(`${procRoot}/${name}/cmdline`) : Buffer.from(CMDLINE_BUF.subarray(0, n)) });
+      return true;
+    } catch { return true; /* gone meanwhile, or another user's: no evidence, never a claim */
+    } finally { if (fd >= 0) { try { fs.closeSync(fd); } catch { } } }
+  };
+}
+const pidsListed = (procRoot) => { try { return fs.readdirSync(procRoot).filter((e) => /^[1-9]\d*$/.test(e)); } catch { return []; } };
+function cmdlinesOfNamedNow(names, { procRoot = PROC_ROOT } = {}) {
+  const rows = [], look = lookAtNamed(names, procRoot, rows), left = pidsListed(procRoot).filter((e) => !look(e));
+  return { rows, unread: left.map(Number) };
+}
+async function cmdlinesOfNamed(names, { procRoot = PROC_ROOT, waitMs = UNREAD_WAIT_MS } = {}) {
+  const rows = [], look = lookAtNamed(names, procRoot, rows), all = pidsListed(procRoot);
+  let left = [];
+  for (let i = 0; i < all.length; i += LOOK_AT_ONCE) { if (i) await new Promise((r) => setImmediate(r)); left.push(...all.slice(i, i + LOOK_AT_ONCE).filter((e) => !look(e))); }   // a machine of thousands is no one held turn
+  for (const t0 = Date.now(); left.length && Date.now() - t0 < waitMs;) { await new Promise((r) => setTimeout(r, UNREAD_EVERY_MS)); left = left.filter((e) => !look(e)); }
+  return { rows, unread: left.map(Number) };
+}
+
+/** Which live processes OF ONE PROGRAM carry `needle` in their command line —
+ *  the `pgrep -f` question of the kill path (ws-handler asks it to find the
+ *  dtach master that owns a session's socket). → pids, `.unread` = the pids of
+ *  that name whose command line could not be read (above): the caller judges
+ *  them as they stand, never as «not one of them».
  *
- *  /proc FIRST for the same reason as readPpid/readChildPids, but the TRADE is
- *  different here and is stated rather than implied. Measured on this box
- *  (3,400 processes), median of 7, one variable:
- *      RSS        this scan (block = wall)   `pgrep -f` block / wall
- *       58 MB              23.7 ms              2.0 ms / 87.6 ms
- *      559 MB              23.7 ms             24.4 ms / 110.6 ms
- *    1,564 MB              23.6 ms             69.4 ms / 155.2 ms
- *  So the scan is FLAT in the server's own size while the fork it replaces is
- *  not, and a fleet server IS a 1.5 GB process: at the shape the incident was
- *  reported on this is 69 ms of blocked loop down to 24, and 155 ms of latency
- *  down to 24. HONEST COST: on a freshly booted 58 MB server it is 24 ms of
- *  block where a fork was 2 — bought back four times over in end-to-end
- *  latency, and a predictable cost that stops growing is the whole point of
- *  the class this fix belongs to.
+ *  WHICH PROGRAM: `opts.program` = the path it is started by; `opts.named` =
+ *  short names more (that of a process the caller knows is one of it, read by
+ *  shortNameOf). A process is of the program when its short name is one of
+ *  them: the kernel gives a process the base name of the path it was started
+ *  by, cut at 15 bytes, and a fork keeps it — so does a link's own name. A
+ *  start through a script that runs a file of ANOTHER name is known by `named`
+ *  alone; this process's own name is never taken from there (a child between
+ *  its fork and its exec still bears it, and would open the walk again to
+ *  every program of the same runtime). None given is a mistake and is thrown.
+ *
+ *  /proc FIRST for the same reason as readPpid/readChildPids: `pgrep` is a
+ *  fork, paid in proportion to this process's own size (69 ms of held loop at
+ *  1.5 GB beside 2 ms at 58 MB), and walks every process as this does.
  *
  *  MATCHING IS A LITERAL SUBSTRING, `pgrep -f`'s is an ERE — so this rung is
  *  STRICTLY NARROWER on a path full of `.` and `-`. That is the safe direction
@@ -582,35 +628,17 @@ const CMDLINE_BUF = Buffer.allocUnsafe(64 * 1024);
  *  holder, whose argv carries the path verbatim. `/proc/<pid>/cmdline` is
  *  NUL-separated where `pgrep` sees spaces, so a needle containing a space is
  *  matched against the joined form; a space-free needle must lie inside ONE
- *  argv word and therefore needs no normalisation.
- *
- *  ASYNC because the no-/proc rung must stay async: a Mac pays the fork too,
- *  and making it synchronous to keep one signature would be a regression. */
+ *  argv word and therefore needs no normalisation. */
 async function pidsMatchingCmdline(needle, opts = {}) {
-  const want = Buffer.from(String(needle == null ? '' : needle), 'utf8');
-  if (!want.length) return [];
+  const want = Buffer.from(String(needle == null ? '' : needle), 'utf8'), none = Object.assign([], { unread: [] });
+  if (!want.length) return none;
   const procRoot = opts.procRoot || PROC_ROOT;
   if (hasProcfs(procRoot, opts.now || Date.now)) {
-    const joined = want.includes(0x20);
-    const hits = [];
-    let ents = [];
-    try { ents = fs.readdirSync(procRoot); } catch { return hits; }
-    for (const name of ents) {
-      const c = name.charCodeAt(0);
-      if (c < 48 || c > 57) continue;
-      let fd = -1;
-      try {
-        fd = fs.openSync(`${procRoot}/${name}/cmdline`, 'r');
-        const n = fs.readSync(fd, CMDLINE_BUF, 0, CMDLINE_BUF.length, 0);
-        if (!n) continue;
-        let hay = CMDLINE_BUF.subarray(0, n);
-        if (n === CMDLINE_BUF.length) hay = fs.readFileSync(`${procRoot}/${name}/cmdline`);
-        if (joined) { hay = Buffer.from(hay); for (let i = 0; i < hay.length; i++) if (hay[i] === 0) hay[i] = 0x20; }
-        if (hay.indexOf(want) !== -1) hits.push(Number(name));
-      } catch { /* exited mid-walk, or hidepid — no evidence, never a claim */
-      } finally { if (fd >= 0) { try { fs.closeSync(fd); } catch { } } }
-    }
-    return hits;
+    const own = shortNameOf('self', procRoot), names = [opts.program ? kernelNameOf(opts.program) : null, ...(opts.named || []).filter((n) => n !== own)].filter(Boolean);
+    if (!names.length) throw new TypeError('pidsMatchingCmdline: which program is asked for? A command line is read of no process but one of its name (B-6bb9)');
+    const joined = want.includes(0x20), { rows, unread } = await cmdlinesOfNamed(names, { procRoot, ...(opts.waitMs != null ? { waitMs: opts.waitMs } : {}) });
+    const holds = ({ raw }) => { const hay = joined ? Buffer.from(raw) : raw; if (joined) for (let i = 0; i < hay.length; i++) if (hay[i] === 0) hay[i] = 0x20; return hay.indexOf(want) !== -1; };
+    return Object.assign(rows.filter(holds).map((r) => r.pid), { unread });
   }
   // NO /proc (macOS/BSD): ONE `pgrep -f` for the whole question — never one
   // per candidate, which is the shape this module exists to retire.
@@ -626,7 +654,7 @@ async function pidsMatchingCmdline(needle, opts = {}) {
   });
   const hits = [];
   for (const line of out.split('\n')) { const p = parseInt(line.trim(), 10); if (p > 0) hits.push(p); }
-  return hits;
+  return Object.assign(hits, { unread: [] });
 }
 
 /** Drop the memoised tables — for a test that wants to measure "one exec per
@@ -848,6 +876,6 @@ function pidAliveShellFn() {
 
 module.exports = {
   isCliProcess, cliIdentityShellFns, pidAliveShellFn, procArgv, procExe, readPsIdentity, procCmdline, procUid, procSample, procSampleAsync, parseProcSample, setMemory, setSample, MEM_METRICS,
-  hasProcfs, readPpid, readChildPids, procStartTicks, readSid, sessionIndex, sessionMembers, pidsMatchingCmdline, resetProcTables,
+  hasProcfs, readPpid, readChildPids, procStartTicks, readSid, sessionIndex, sessionMembers, pidsMatchingCmdline, cmdlinesOfNamed, cmdlinesOfNamedNow, kernelNameOf, shortNameOf, resetProcTables,
   PS_IDENTITY_TTL_MS, PROC_TABLE_TTL_MS, PROCFS_RECHECK_MS, INTERPRETERS, MAX_INTERP_FLAGS,
 };

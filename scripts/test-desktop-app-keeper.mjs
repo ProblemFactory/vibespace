@@ -228,8 +228,8 @@ const NO_CAPTURE = [
   ['      const inflightP = inflight.get(id) || null;', '      const inflightP = null; // pre-fix (r3): nothing captured before the first teardown'],
   ['      if (inflightP) {', '      if (inflight.has(id)) { // pre-fix (r3): asked AFTER the first teardown'],
 ];
-const NO_BELT = [['    const escaped = markerLeftovers(rec);', '    const escaped = []; // pre-fix (r3): the sid table was the session']];
-const NO_GUARD_UNION = [['        const pids = sessionPids(rec, escapedOf(rec.id));', '        const pids = sessionPids(rec); // pre-fix (r3): the sid table alone']];
+const NO_BELT = [['    const { pids: escaped, unread } = await markerLeftovers(rec);', '    const escaped = [], unread = \'\'; // pre-fix (r3): the sid table was the session']];
+const NO_GUARD_UNION = [['        const pids = sessionPids(rec, await escapedOf(rec.id));', '        const pids = sessionPids(rec); // pre-fix (r3): the sid table alone']];
 function readStoreAll() {
   const out = {};
   for (const d of fs.readdirSync(root)) { try { Object.assign(out, JSON.parse(fs.readFileSync(path.join(root, d, 'desktop-apps.json'), 'utf8')).apps); } catch {} }
@@ -1428,13 +1428,13 @@ console.log('§12 THE XPRA RUNG (P8-2): the default ladder picks it, one xpra pe
         const xvfb1 = members.find((p) => p !== r1.pids.x) || null;
         return { holds: own1.has(r1.pids.x) && !!xvfb1 && own1.has(xvfb1), apart: ![...(cen.get(r1.id) || [])].some((p) => own2.has(p)) && ![...(cen.get(r2.id) || [])].some((p) => own1.has(p)), n1: (cen.get(r1.id) || []).length, n2: (cen.get(r2.id) || []).length };
       };
-      const real = r2 && r2.state === 'ready' ? judge(censusOf([[r1.id, r1.id], [r2.id, r2.id]])) : null;
+      const real = r2 && r2.state === 'ready' ? judge(await censusOf([[r1.id, r1.id], [r2.id, r2.id]])) : null;
       ok(!!real && gateOf(real.holds) && verdictOf(real.apart), `THE BELT's OWN OUTCOME (marker ${xHas ? 'kept' : 'not kept'} on the display server): the record's evidence with its session holds its own xpra and X server, and NO process of the second application's record — nor the reverse (${real ? `${real.n1} / ${real.n2} carrying either needle` : 'the second app did not come up'})`, { real, r2: r2 && { state: r2.state, lastError: r2.lastError } });
-      const swapped = r2 && r2.state === 'ready' ? judge(censusOf([[r1.id, r2.id], [r2.id, r1.id]])) : null;
+      const swapped = r2 && r2.state === 'ready' ? judge(await censusOf([[r1.id, r2.id], [r2.id, r1.id]])) : null;
       ok(!!swapped && !swapped.apart, 'CONTROL (RED): a census that takes ANOTHER record\'s processes (each record asked with the other\'s needles) fails the judgement', swapped);
       try { await k.stop(rec2.id); } catch { /* the leg below says what is left */ }
-      const after = await until(() => { const c = censusOf([[rec2.id, rec2.id]]); return (c.get(rec2.id) || []).length === 0 ? true : null; }, 15000, 300);
-      ok(!!after, 'after the second application\'s stop NOTHING carrying either of its needles is left (its marker, its per-app XAUTHORITY)', (censusOf([[rec2.id, rec2.id]]).get(rec2.id) || []));
+      const after = await until(async () => { const c = await censusOf([[rec2.id, rec2.id]]); return !c.unread && (c.get(rec2.id) || []).length === 0 ? true : null; }, 15000, 300);
+      ok(!!after, 'after the second application\'s stop NOTHING carrying either of its needles is left (its marker, its per-app XAUTHORITY)', ((await censusOf([[rec2.id, rec2.id]])).get(rec2.id) || []));
     }
     ok(gateOf(fs.existsSync(path.join(k.logRoot, rec.id, 'Xauthority'))) && fs.statSync(path.join(k.logRoot, rec.id, 'Xauthority')).size > 0 && verdictOf(fs.existsSync(path.join(k.logRoot, rec.id, 'xpra'))), 'the per-app dir holds the Xauthority xpra wrote into (pinned, never ~/.Xauthority) and xpra\'s own socket/session dir');
     ok(gateOf(k.streamTarget(rec.id)) && k.streamTarget(rec.id).kind === 'xpra' && k.streamTarget(rec.id).port === r1.port, 'streamTarget: kind xpra on the recorded port');
