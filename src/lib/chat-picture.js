@@ -84,7 +84,7 @@ export function installChatPicture(ChatView) {
       if (this._disposed || this._suspended || !list || !list.clientHeight || this._canPaginate === false || !msgs || !msgs.length || answer.historyNotLoaded || this._historyNotShown || this._tailHold) return false;
       if (this._followsEnd() || (this._owedPlace && !this._owedPlace.held)) return false;   // …and where a place is owed, these are not the reader's cards
       const cards = this._placeCards(), mark = markerOf(cards.map((c) => c.m)), settled = Date.now() >= (this._resumeSettleUntil || 0);
-      const place = this._markedPlace((settled && this._readPlace()) || this._place, cards, mark); if (!place || !place.roads) return false;
+      const place = this._markedPlace((settled && this._readPlace()) || this._placeNow(), cards, mark); if (!place || !place.roads) return false;
       const total = answer.totalCount || msgs.length;
       const P = { live: !lay, answer, lay: lay || (() => this._fullViewReset(this._resetPending || answer)), cards, mark, total, slab: { start: total - msgs.length, len: msgs.length, find: finderOf(msgs) }, pages: [], n: 0, out: 0, told: typeof answer.opSeq === 'number' ? answer.opSeq : -1, ops: lay ? [] : null, moved: 0, press: 0, hand: Date.now(), down: false, touch: false, rows: answer.queueKnown !== false && 'queue' in answer, ends: null, since: Date.now(), stood: stood || new Set(list.children) };
       this._pictureFor(P, this._place = place);
@@ -154,7 +154,7 @@ export function installChatPicture(ChatView) {
       const P = this._picture; if (!P || P.stale) return;
       if (P.drawn) { if (this._handOver(P)) { this._pictureEnds('hand'); return; } } else {
         if (this._followsEnd()) { this._pictureEnds('end'); return; }   // scrolled down to the end of the old cards: they follow
-        const place = this._markedPlace(this._caretPlace() || this._place, P.cards, P.mark);
+        const place = this._markedPlace(this._placeNow(), P.cards, P.mark);
         if (place && place.roads && (place.id !== P.place.id || P.ends === 'end')) this._pictureFor(P, place);   // …or they were at the end a moment ago, and came back
       }
       const has = (l) => holds(l.find, P.place.mark, l.len) >= 0;
@@ -226,7 +226,7 @@ export function installChatPicture(ChatView) {
       if (P.drawn) { if (P.ends !== 'page' || P.again || this._handOver(P) || !this._pageOutrun(P)) this._laySought(P, P.ends); return; }   // these are not the reader's cards: a hand ends it
       const now = Date.now(); clearTimeout(P.swap);
       if (now - P.moved < REST_MS || now - P.press < PRESS_MS || ((P.down || this._markedText()) && now - P.hand < HANDS_MS)) { P.swap = setTimeout(() => this._placeTry('picture', () => this._pictureSwap()), REST_MS); return; }
-      const at = P.ends === 'late' || P.ends === 'end' ? null : this._markedPlace(this._caretPlace() || this._place, P.cards, P.mark);
+      const at = P.ends === 'late' || P.ends === 'end' ? null : this._markedPlace(this._placeNow(), P.cards, P.mark);
       if (at?.roads && at.id !== P.place.id) { this._pictureFor(P, at); this._pictureStep(); return; }
       if (P.ends === 'page' && !P.again && this._pageOutrun(P)) return;
       this._layPicture(P.ends);
@@ -248,13 +248,13 @@ export function installChatPicture(ChatView) {
       if (P.drawn) return this._laySought(P, why);
       if (this._placeTimer && !this._suspended) this._notePlace();   // moved a moment ago, not written yet
       const off = why === 'door' || !!this._pinned;
-      const place = off ? null : this._markedPlace(this._caretPlace() || this._place, P.cards, P.mark) || P.place, has = (l) => holds(l.find, place.mark, l.len) >= 0 && !(why === 'hidden' && l.outrun);   // hidden: a page the list outran is asked for again at the show
+      const place = off ? null : this._markedPlace(this._placeNow(), P.cards, P.mark) || P.place, has = (l) => holds(l.find, place.mark, l.len) >= 0 && !(why === 'hidden' && l.outrun);   // hidden: a page the list outran is asked for again at the show
       const page = place && !has(P.slab) ? [...P.pages].reverse().find(has) || null : null, text = off || this._suspended ? null : this._textKept(P), label = { on: !!this._typingSince, words: this._serverStreamLabel, kind: this._serverStreamKind };
       this._noteShown?.(); const shown = (this._resetQueue || []).some(({ op }) => op.op === 'create' && op.message?.role === 'user') ? null : this._shownTo || null;
       const late = [], met = (id, fields, to = null) => { late.push([id, fields, to]); };
       if (P.rows) { const waits = new Set([...(this._queue || []).map((it) => String(it?.msgId || '')), ...(this._queueHeld || [])]); for (const m of P.answer.messages) if (m.queueState === 'queued' && !waits.has(this._msgIdOf(m))) m.queueState = null; }   // the queue was laid ahead of these cards: one that waits no more does not come back as «Queued»
       this._endPicture(P); this._clearWheelCarry?.('picture'); const said = this._saidOver(P);   // a wheel turned at the top of the old cards owes the new ones nothing
-      const laid = this._laying = { why, page, late, ops: P.ops, past: 0 }; if (page) (this._gapOut || (this._gapOut = new Set())).add(met);
+      const laid = this._laying = { why, page, place, has: (mark) => holds((page || P.slab).find, mark, (page || P.slab).len) >= 0, late, ops: P.ops, past: 0 }; if (page) (this._gapOut || (this._gapOut = new Set())).add(met);
       try { P.lay(); } finally { this._laying = null; this._gapOut?.delete(met); this._sayAgain(said); }
       if (P.live) { if (label.on) this._onServerStreamLabel(label.words || t('thinking...'), label.kind || null); else this._hideTyping(); }   // the turn's line is what it was a moment ago, not what the kept answer said
       if (page) {
@@ -336,7 +336,7 @@ export function installChatPicture(ChatView) {
     /** A DOOR: the new list first, where the act is one */
     _letSlabIn(via) {
       const P = this._picture; if (!P || !this._isDoor(via)) return false;
-      const place = P.drawn ? P.owed.place : this._markedPlace(this._place, P.cards, P.mark) || P.place;
+      const place = P.drawn ? P.owed.place : this._markedPlace(this._placeNow(), P.cards, P.mark) || P.place;
       this._openLeft = null; this._placeTry('door', () => this._layPicture('door'));   // a card that cannot be drawn costs the act nothing
       this._leftBy = MAY_MISS.has(via) ? { place, map: P.answer.turnMap, open: this._openLeft, gen: this._windowGen, at: Date.now() } : null;
       return true;

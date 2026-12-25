@@ -571,6 +571,7 @@ class ChatView {
     this._compact = app.settings?.get('chat.compactMode') ?? true;
     if (this._compact) container.classList.add('chat-compact');
     onSetting('chat.compactMode', (v) => {
+      const reader = this._readsOlder();   // before the class: the list's own padding and the gaps between its cards change with it
       this._compact = v;
       container.classList.toggle('chat-compact', v);
       if (this._renderers) this._renderers._compact = v;
@@ -578,7 +579,7 @@ class ChatView {
       // time (wrapMsg) — flipping the class alone left already-rendered
       // cards in the old structure under the new mode's CSS (real report:
       // broken Update card after toggling). Rebuild what's on screen.
-      this._rerenderVisible();
+      this._rerenderVisible(reader);
     });
     // lane peer-card-fold: folded vs whole is a per-card DOM structure too
     onSetting('chat.foldPeerMessages', () => this._rerenderVisible());
@@ -10370,11 +10371,9 @@ class ChatView {
   // stand in no array of the window: they are redrawn after these, by their own
   // one redraw (chat-view-seek.js _redrawGapCard; 主开发 r16782: a card is a card
   // however it was drawn). Run open/closed memory transfers across the swap.
-  _rerenderVisible() {
+  _rerenderVisible(reader = this._readsOlder()) {   // every height above them changes: who reads among the older pages keeps the card they read
     if (!this._elements || this._disposed) return;
     const older = [...this._messageList.querySelectorAll(':scope > .chat-gap-msg[data-gap-id]')], many = [];
-    if (older.length) this._gapSettle?.flush();
-    const reader = older.length && !this._pinned ? this._gapReaderCard?.() : null;   // every height above them changes: who reads among the older pages keeps the card they read
     for (const [id, oldEl] of [...this._elements]) {
       const msg = oldEl._rawMsg;
       if (!msg || !oldEl.isConnected) continue;
@@ -10400,6 +10399,13 @@ class ChatView {
       const at = this._standsAt(reader.el), d = at.offsetTop - this._messageList.scrollTop - (at === reader.el ? reader.top : Math.max(0, reader.top));
       if (Math.abs(d) >= 1) { this._traceExpect('rerender:reader'); this._messageList.scrollTop += d; }
     }
+  }
+
+  /** the card a person reads where an older page's cards stand here, with how far it is from the pane's edge; null: none stands, or the view follows its end */
+  _readsOlder() {
+    if (!this._elements || this._disposed || !this._messageList.querySelector(':scope > .chat-gap-msg[data-gap-id]')) return null;
+    this._gapSettle?.flush();
+    return this._pinned ? null : this._gapReaderCard?.() || null;
   }
 
   /** The pass's VIEWPORT ANCHOR (read before it mutates): the topmost visible element and its distance from the view's top,

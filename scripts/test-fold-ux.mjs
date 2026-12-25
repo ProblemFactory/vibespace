@@ -1031,14 +1031,17 @@ const oldCards = (ev) => ev(`(async () => {
     v._updateRuns(); for (let i = 0; i < 5; i++) { const t = performance.now(); v._updateRuns(); void list.offsetHeight; ms.push(performance.now() - t); }
     const pass = { cards: cards().length, runs: (v._runs || []).length, ms: Math.round(ms.sort((a, b) => a - b)[2] * 10) / 10 };
     // …and the mode switched while a person reads in the middle of them: the card they read stays where it is. The browser's own scroll anchoring
-    // is off, so what is read is what the chat's own code does; \`placeless\` = the reader's card not looked for, as before
+    // is off, so what is read is what the chat's own code does; \`placeless\` = the reader's card not looked for, as before. \`gaps\`: the same in the look that has gaps
+    // between the cards, which the mode changes too; \`late\` = there, that card looked for once the mode's own class is on the list
     const mid = cards().filter((el) => el._rawMsg && el._rawMsg.role === 'assistant')[70], anchoring = list.style.overflowAnchor; list.style.overflowAnchor = 'none'; v._setPinned(false, 'leg');
     const switched = async (x) => {
       list.scrollTop = list.querySelector('[data-gap-id="' + CSS.escape(mid.dataset.gapId) + '"]').offsetTop - 60; await sleep(300);
       const c = Object.getPrototypeOf(v)._gapReaderCard.call(v), id = c.el.dataset.gapId, now = () => Math.round(list.querySelector('[data-gap-id="' + CSS.escape(id) + '"]').offsetTop - list.scrollTop - c.top);
       const t = performance.now(); app.settings.set('chat.compactMode', x); void list.offsetHeight; const took = Math.round(performance.now() - t), at = now(); await sleep(500); return { ms: took, at, later: now() };
     };
-    const reads = [await switched(!on), await switched(on)]; v._gapReaderCard = () => null; const placeless = [await switched(!on)]; delete v._gapReaderCard; app.settings.set('chat.compactMode', on); await sleep(300); list.style.overflowAnchor = anchoring;
+    const reads = [await switched(!on), await switched(on)]; v._gapReaderCard = () => null; const placeless = [await switched(!on)]; delete v._gapReaderCard; app.settings.set('chat.compactMode', on); await sleep(300);
+    const look2 = v._container.dataset.roleIndicator; v._container.dataset.roleIndicator = 'background'; const gaps = [await switched(!on), await switched(on)]; v._rerenderVisible = function () { return Object.getPrototypeOf(this)._rerenderVisible.call(this); }; const late = [await switched(!on)];
+    delete v._rerenderVisible; app.settings.set('chat.compactMode', on); v._container.dataset.roleIndicator = look2; await sleep(300); list.style.overflowAnchor = anchoring;
     for (const el of many) el.remove(); v._updateRuns(); await sleep(300);
     const say = cards().find((el) => el._rawMsg && el._rawMsg.role === 'assistant'); say.scrollIntoView({ block: 'center' }); await sleep(300);
     const b = say.getBoundingClientRect(), x = b.left + 5, y = b.top + Math.min(12, b.height / 2);
@@ -1051,7 +1054,7 @@ const oldCards = (ev) => ev(`(async () => {
     for (const k of kids) k.style.display = 'none';
     const range = list.scrollHeight - list.clientHeight; list.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }));
     const short = { range, pages: !!v._canPaginate, asks }; v._teleported = was2; delete v._maybeSeekLater; for (const k of kids) k.style.display = '';
-    return { fold, look, pass, on, details, press, reads, placeless, short };
+    return { fold, look, pass, on, details, press, reads, placeless, gaps, late, short };
   })()`);
 
 let oldRed = null;   // the older cards' leg on the patched page below: read there, judged at the end
@@ -1506,6 +1509,8 @@ await sleep(900);
     gateOf(g?.press?.open) && g.press.high > 400 && Math.abs(g.press.moved) <= 2 && gateOf(r?.press?.open) && r.press.moved < -200, JSON.stringify({ g: g?.press, r: r?.press }));
   check(`THE COMPACT MODE switched in the middle of ${g?.pass?.cards} older cards: the card being read stays where it was, at once and half a second later (${JSON.stringify(g?.reads?.map((x) => [x.at, x.later]))} px, ${JSON.stringify(g?.reads?.map((x) => x.ms))} ms); RED (that card not looked for): it goes ${g?.placeless?.[0].at} px away`,
     gateOf(g?.reads) && g.reads.length === 2 && g.reads.every((x) => Math.abs(x.at) <= 1 && Math.abs(x.later) <= 2) && gateOf(g?.placeless) && Math.abs(g.placeless[0].at) > 200, JSON.stringify({ reads: g?.reads, placeless: g?.placeless }));
+  check(`…and in the look with gaps between the cards (${JSON.stringify(g?.gaps?.map((x) => [x.at, x.later]))} px); RED (looked for once the mode's class is on the list): it goes ${g?.late?.[0].at} px away`,
+    gateOf(g?.gaps) && g.gaps.length === 2 && g.gaps.every((x) => Math.abs(x.at) <= 1 && Math.abs(x.later) <= 2) && gateOf(g?.late) && Math.abs(g.late[0].at) > 100, JSON.stringify({ gaps: g?.gaps, late: g?.late }));
   check(`A JUMPED-TO PAGE THAT CANNOT BE SCROLLED (${g?.short?.range} px of range): a wheel down asks for the lines below it (${g?.short?.asks}); RED (a range asked for first): it asks nothing (${r?.short?.asks})`,
     gateOf(g?.short?.pages) && g.short.range <= 50 && g.short.asks === 1 && gateOf(r?.short?.pages) && r.short.range <= 50 && r.short.asks === 0, JSON.stringify({ g: g?.short, r: r?.short }));
   console.log(`    one pass of the fold over a long page: ${g?.pass?.ms} ms (${g?.pass?.cards} older cards in ${g?.pass?.runs} runs); before, passing them by: ${r?.pass?.ms} ms`);
@@ -1514,32 +1519,37 @@ await sleep(900);
 // ── ONE JUMP INTO A LONG STRETCH OF STEPS, on a phone's page (主开发 r17530 (5)): the pages it asks for by itself, and the time they take ──
 {
   await tcLoad(cdp, evaljs, P390);
-  const into = (force) => evaljs(`(async () => {
+  const into = (force, more) => evaljs(`(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), app = window.app, win = app.viewSession(${JSON.stringify(SID)}, ${JSON.stringify(CWD)}, 'fold ux');
     let v = null; for (let i = 0; i < 80 && !v; i++) { const x = app.sessions.get(win.id); if (x && x._messageList && (x._messages || []).some((m) => m.toolCallId === 'toolu_b0')) v = x; else await sleep(250); }
     if (!v) return { err: 'no view of the fold fixture' };
     await sleep(600);
     const rec = JSON.stringify(v._messages.find((m) => m.toolCallId === 'toolu_b0')), asks = [], TOTAL = 900000;
     v._gapFetch = async (url) => {
-      const q = new URL(url, location.href).searchParams, n = asks.length && ${force} ? ${force} : +q.get('count'), to = q.get('endLine'), from = to ? Math.max(0, to - n) : +q.get('startLine'), end = to ? +to : from + n, messages = [];
+      const q = new URL(url, location.href).searchParams; if (!q.has('count')) return { ok: false, status: 404, data: null };   // the map's own ask
+      await sleep(20);   // a hub answers in a task of its own
+      const n = asks.length && ${force} ? ${force} : +q.get('count'), to = q.get('endLine'), from = to ? Math.max(0, to - n) : +q.get('startLine'), end = to ? +to : from + n, messages = [];
       for (let l = from + (from & 1); l < end; l += 2) messages.push({ ...JSON.parse(rec.replaceAll('toolu_b0', 'toolu_long' + l)), srcLine: l, ts: 1700000000000 + l * 1000 });
       asks.push(n); return { ok: true, status: 200, data: { fromLine: from, toLine: end, totalLines: TOTAL, messages } };
     };
     const held = [], watch = new PerformanceObserver((l) => { for (const e of l.getEntries()) held.push(e.duration); }); watch.observe({ entryTypes: ['longtask'] });
     let out = 0, last = 0; const page = v._loadLaterGap; v._loadLaterGap = async function (...a) { out++; try { return await page.apply(this, a); } finally { out--; last = performance.now(); } };
     const t0 = performance.now(), el = await v._seekTeleport(400001), landed = performance.now() - t0;
-    for (const till = performance.now() + 90000; performance.now() < till && (out || performance.now() - last < 400);) await sleep(50);
-    await sleep(200); watch.disconnect(); delete v._loadLaterGap; delete v._gapFetch;
-    const r = { landed: Math.round(landed), all: Math.round(last - t0), held: Math.round(Math.max(0, ...held)), asks, cards: v._messageList.querySelectorAll(':scope > .chat-gap-msg').length, there: !!el };
+    const quiet = async () => { for (const till = performance.now() + 90000; performance.now() < till && (out || performance.now() - last < 400);) await sleep(50); };
+    await quiet(); await sleep(200); watch.disconnect(); const all = Math.round(last - t0), own = asks.slice(), nobody = [];
+    for (const heard of ${more ? '[false, true]' : '[]'}) { if (heard) v._placeTouched = () => true; last = performance.now(); v._messageList.dispatchEvent(new Event('scroll')); await quiet(); nobody.push(asks.length); }   // a scroll that nobody made; the red: taken for theirs
+    delete v._placeTouched; delete v._loadLaterGap; delete v._gapFetch;
+    const r = { landed: Math.round(landed), all, held: Math.round(Math.max(0, ...held)), asks: own, nobody, cards: v._messageList.querySelectorAll(':scope > .chat-gap-msg').length, there: !!el };
     app.wm.closeWindow?.(win.id); return r;
   })()`);
   const read = {};
-  for (const rate of [1, 4]) { await cdp('Emulation.setCPUThrottlingRate', { rate }); for (const n of [2000, 0]) read[`${rate}x ${n || 'as asked'}`] = await into(n); }
+  for (const rate of [1, 4]) { await cdp('Emulation.setCPUThrottlingRate', { rate }); for (const n of [2000, 0]) read[`${rate}x ${n || 'as asked'}`] = await into(n, rate === 1 && !n); }
   await cdp('Emulation.setCPUThrottlingRate', { rate: 1 });
   for (const [k, r] of Object.entries(read)) console.log(`    one jump among steps, 390 px, processor ${k}: landed ${r?.landed} ms, all its pages ${r?.all} ms, the longest hold ${r?.held} ms (${r?.asks?.length} asks, ${r?.asks?.reduce((a, b) => a + b, 0)} lines, ${r?.cards} cards) ${r?.err || ''}`);
   const now = read['1x as asked'], long = read['1x 2000'];
   check(`ONE JUMP AMONG STEPS on a phone's page asks for ${now?.asks?.length} pages of ${now?.asks?.[1]} lines, the jump's own among them (${now?.all} ms; at 2,000 lines each: ${long?.all} ms)`,
     gateOf(now?.there) && now.asks.length === 8 && now.asks.every((n) => n === 600) && gateOf(long?.there) && long.asks.length === 8, JSON.stringify(read));
+  check(`…and behind them a scroll that nobody made asks for nothing more (${now?.nobody?.[0]} pages); RED (taken for the person's): ${now?.nobody?.[1]}`, gateOf(now?.nobody) && now.nobody[0] === 8 && now.nobody[1] === 16, JSON.stringify(now?.nobody));
 }
 
 check('zero uncaught page exceptions during the whole flow', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));

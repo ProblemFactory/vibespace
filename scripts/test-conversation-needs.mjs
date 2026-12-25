@@ -547,7 +547,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       // row B-0577: a page fetch says whether anybody pressed (asksByItself, askInit: their own gate is test-asks-by-itself); here a page a person opened
       try { return new Function('t', 'toLayoutPx', 'zoomOf', 'asksByItself', 'askInit', 'HISTORY_FLOOR', `return (${src});`)((s) => String(s), DOOR.toLayoutPx, DOOR.zoomOf, () => false, () => undefined, 'history-floor'); } catch { return null; }
     };
-    const REAL = { jumpToBottom: method('  async jumpToBottom(', '  /** Replay the live ops a tail fetch held'), _releaseTailHold: method('  _releaseTailHold(hold) {', '  /** A FULL-WINDOW REBUILD LANDED'), jumpToIndex: method('  async jumpToIndex(', '  // Jump to the bottom of the conversation.'), revealRecord: method('  revealRecord(el) {', '  /** THE WAITING CHIP') };
+    const REAL = { jumpToBottom: method('  async jumpToBottom(', '  /** Replay the live ops a tail fetch held'), _releaseTailHold: method('  _releaseTailHold(hold) {', '  /** A FULL-WINDOW REBUILD LANDED'), jumpToIndex: method('  async jumpToIndex(', '  // Jump to the bottom of the conversation.'), revealRecord: method('  revealRecord(el) {', '  /** WHERE A CARD STANDS') };
     const ACTS = method('  _readerActs(', '  /** Is an atBottom→false transition'); // (r5; absent before it — its jumpToBottom read the stamps inline)
     ok(verdictOf(Object.values(REAL).every((f) => typeof f === 'function')), 'the REAL jumpToBottom, _releaseTailHold, jumpToIndex and revealRecord are read out of src/lib/chat-view.js', Object.keys(REAL).filter((k) => typeof REAL[k] !== 'function'));
     const tick = (ms) => new Promise((r) => setTimeout(r, ms));

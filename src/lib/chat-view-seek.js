@@ -104,6 +104,7 @@ export function installChatSeek(ChatView) {
     if (this._copyStands === null) return;   // the line it would go on from is the old list's (B-1309 step A: _onCopyMoved)
     if (!Number.isFinite(this._gapCursorDown)) return;
     if (Date.now() < (this._gapDownIdleUntil || 0)) return; // at file end; back off
+    if (this._foldedRow?.full && this._placeTouched?.(this._foldedRow.full) === false) return;   // eight pages of steps were read by themselves (_foldedShort): a scroll that is nobody's act asks for no ninth
     this._loadLaterGap();
   },
 
@@ -111,13 +112,15 @@ export function installChatSeek(ChatView) {
      *  steps stand folded, so 2,000 lines may be one line of a head: a turn of the wheel brought that line and no more, a finger at the edge got no
      *  further scroll event, and a jump among steps landed on a pane with nowhere to go. So where less than a view stands on the side asked for
      *  and steps of this page (`els`) are folded, the next page is asked at once, eight in a row at most, and 600 lines each, as the jump's own page: the
-     *  cards of one press are drawn in little pieces of time (主开发 r17530 (5)). What the wheel is still owed (`due`) waits for it. → is the next one to be asked */
+     *  cards of one press are drawn in little pieces of time (主开发 r17530 (5)). What the wheel is still owed (`due`) waits for it. Past the eighth
+     *  below, only an act of the person asks on, made since it was asked (`full`, read in _maybeSeekLater). → is the next one to be asked */
     _foldedShort(dir, els, due = 0) {
       const list = this._messageList, row = this._foldedRow || (this._foldedRow = { up: 0, down: 0 });
       const there = dir === 'up' ? list.scrollTop : list.scrollHeight - list.scrollTop - list.clientHeight;
       const on = there < list.clientHeight && row[dir] < 7 && els.some((el) => el.classList.contains('chat-run-collapsed'));
+      if (!on && dir === 'down' && row.down === 7) row.full = row.at;
       row[dir] = on ? row[dir] + 1 : 0;
-      if (on) { if (due > 0) this._addWheelCarry?.(dir, due); this._trace?.('gapFolded', { dir, there: Math.round(there), row: row[dir] }); }
+      if (on) { if (dir === 'down') row.at = Date.now(); if (due > 0) this._addWheelCarry?.(dir, due); this._trace?.('gapFolded', { dir, there: Math.round(there), row: row[dir] }); }
       return on;
     },
 

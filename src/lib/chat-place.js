@@ -183,6 +183,13 @@ export function installChatPlace(ChatView) {
       const el = at && list.contains(at) && at.closest?.('.chat-permission-inline') ? at.closest('.chat-msg') : null, id = idOf(el); if (!id || !(el.offsetHeight > 0) || !el.querySelector(ASKED)) return null;
       const top = el.offsetTop - list.scrollTop; return top < list.clientHeight && top + el.offsetHeight > 0 ? { id, top, head: false, asked: true } : null;
     },
+    /** WHERE THEY ARE, as far as it is known without reading the pane's edge: in the question under the caret; else at the place written last. A question that place names and the caret
+     *  has left (they answered it, or went on) is no place any more: the card at the edge, written beside it, is. Of a hidden window nobody can tell: the place stays as it was written */
+    _placeNow() {
+      const at = this._place, asked = this._caretPlace(), edge = at?.asked ? at.edge : at;
+      if (asked) return { ...asked, edge: edge && edge.id !== asked.id ? edge : null };
+      return at?.asked && !this._suspended ? edge || at : at;
+    },
     /** `place` with its card's mark; as it is where that card is drawn no more and it has one; else null */
     _markedPlace(place, cards = this._placeCards(), mark = markerOf(cards.map((c) => c.m))) {
       const at = (p) => (p ? cards.findIndex((c) => String(c.m.id) === p.id) : -1), i = at(place), e = i >= 0 ? at(place.edge) : -1;
@@ -230,7 +237,9 @@ export function installChatPlace(ChatView) {
       this._keepWhatWasOpened(cards, mark);
       if (this._laying?.why === 'door') { this._place = null; this._owedPlace = null; } else if (owed && !owed.held) owed.since = Date.now();   // a door: the person chose another place
       else if (this._followsEnd()) { this._place = null; this._owedPlace = null; } else {
-        const place = this._markedPlace((shown && this._readPlace()) || (owed ? owed.place : this._place), cards, mark);   // hidden: what was written before; its card may have grown since
+        // the laying knows whose page is home (chat-picture.js): where the list it lays has not the card that stands at the edge now (what is above it grew, and no scroll told of it), the card it chose is the place
+        const laying = this._laying, chosen = laying?.place || null, read = shown ? this._markedPlace(this._readPlace(), cards, mark) : null, here = !!read && (!chosen || read.id === chosen.id || laying.has(read.mark));
+        const place = here ? read : this._markedPlace(chosen || (owed ? owed.place : this._placeNow()), cards, mark);   // hidden: what was written before; its card may have grown since
         this._owedPlace = place ? { place, held: false, since: Date.now(), sought: !!this._laying && this._laying.why !== 'hidden' } : null;   // `sought`: its page was asked for already
       }
       if (!this._owedPlace) return;
@@ -346,7 +355,7 @@ export function installChatPlace(ChatView) {
         return;
       }
       this._placeUnsaid = false;
-      this._showHistoryStatus(t('This window lost its place in the history, so it is drawn again from the newest messages.'), { kind: 'info', autoHideMs: 6000 });
+      this._showHistoryStatus(t('This window lost its place in the history, so it is drawn again from the newest messages.'), { kind: 'info', about: 'redrawn', autoHideMs: 6000 });   // read first: the page that the same turn of the wheel asks for waits with its word (chat-view _beginHistoryLoad)
     },
     /** A SHOW WHOSE PLACE THE CARDS DO NOT HOLD, or whose person had pressed for the end before it was hidden, is known before the first picture: the window
      *  goes to its end as one that followed it, with the show's own repair against the heights that settle late (chat-view.js _applySuspend) */
@@ -405,6 +414,7 @@ export function installChatPlace(ChatView) {
       this._setStableHeights(false, { recenter: false, why: 'place' });
       if (!at) return;
       this._putAt(at, top);
+      if (this._pinned) return;   // the pin came back meanwhile by no act of theirs (the box grew, what stood below went): the view follows its end again, and a card held on would pull it back from what comes next
       let stood = list.scrollTop, gone = false;   // where this hold left the list
       const goes = () => {
         const st = list.scrollTop, off = at.getBoundingClientRect().top - edge() - px, left = Math.max(0, Math.min(stood, list.scrollHeight - list.clientHeight));   // a list that grew short is pushed back by the browser: nobody's move
@@ -415,6 +425,7 @@ export function installChatPlace(ChatView) {
     },
     /** the person went somewhere of their own (a jump, the ↓, a send): nothing is owed any more */
     _placeOver(via) {
+      if (this._historyStatusAbout === 'redrawn' && this._isDoor?.(via) !== false) this._historyStatusAbout = null;   // why the cards are others is read, or passed over: the jump they press for has its own word (chat-view _beginHistoryLoad)
       this._letSlabIn?.(via); if (this._picture?.drawn) this._laySought(this._picture, 'hand'); if (this._room) this._roomShrinks(this._isDoor?.(via) !== false);   // an act that stays here takes no room from under the cards
       if (this._owedPlace) { this._trace?.('place:over', { via }); this._owedPlace = null; }
       if (via !== 'jumpToAsk' && via !== 'needsLand') this._leftBy = null;   // they went on (chat-picture.js _doorMissed)

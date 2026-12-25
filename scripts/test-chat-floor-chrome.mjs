@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // A LIST THAT BEGINS LATER THAN ITS CONVERSATION, IN A REAL PAGE (row B-54e3, r16897 «the browser walk»). A throwaway hub in a git worktree (own
 // data/, a scratch HOME) over a stand-in `claude`, and headless chrome over raw CDP, read with a real wheel. Nothing in the product lets go of a
-// list's oldest cards yet, so this run's copy of server.js has a door at its end: a line put into data/cut.ask has the hub take its own step (src/server/history-floor.js
-// cutHead) on the open conversation. The conversations are made up: message k says «Question k» or «Answer k», so the numbers on the page say what is missing or stands twice.
+// list's oldest cards yet, so this run's copy of server.js has a door at its end: a line put into data/cut.ask has the hub lay its cards' lines (src/server/card-lines.js
+// place, as at a turn's end; a typed message gets one only with the setting history.rangeCards, which is on here) and take its own step (src/server/history-floor.js cutHead) on the open conversation. The hub holds a conversation whole only once a page has
+// attached to its running program, so the page is loaded once more behind each start. The conversations are made up: message k says «Question k» or «Answer k», so the numbers on the page say what is missing or stands twice.
 //   ① the list is cut under an open window; up past the cut to the first message and down to the last: at every turn of the wheel the numbers go up by one.
 //      View History of the same conversation beside it. Then the hub is started again while they read far up, and both ways are walked once more
 //   ② a window that lies wholly before the list: nothing moves at the cut; one notch at its end takes their card on by that notch and by no more, by one read of the
@@ -38,10 +39,11 @@ const projects = path.join(home, '.claude', 'projects', CWD.replace(/[/._]/g, '-
 for (const d of [bin, chromeHome, CWD, copies, projects, path.join(home, '.claude', 'sessions'), path.join(home, '.config'), path.join(home, '.vibespace')]) fs.mkdirSync(d, { recursive: true });
 
 // ── the conversations: 900 messages each, one record a message, so the message k stands on line k - 1 ──
+// (no uuid ends in …-000000000001: that one is the stream's stand-in, and a card with it never learns its line)
 const N = 900, CUT = 600, CONVS = { up: ['f100a1', 'Upward'], down: ['f100a2', 'Downward'], blind: ['f100a3', 'Blind'], two: ['f100a4', 'Twofold'] }, WORDS = 'The outline keeps its sections in the order the team reads them, each with its owner, its open questions and the date it is due.';
 const idOf = (k) => fixtureSid(CONVS[k][0]), fileOf = (k) => path.join(projects, idOf(k) + '.jsonl'), T0 = Date.now() - 86400e3;
 for (const k of Object.keys(CONVS)) fs.writeFileSync(fileOf(k), Array.from({ length: N }, (_, i) => {
-  const n = i + 1, q = n % 2 === 1, base = { uuid: `${idOf(k).slice(0, 8)}-0000-4000-8000-${String(n).padStart(12, '0')}`, timestamp: new Date(T0 + n * 60000).toISOString(), sessionId: idOf(k), cwd: CWD }, text = `${q ? 'Question' : 'Answer'} ${n} of ${CONVS[k][1]}. ${WORDS}`;
+  const n = i + 1, q = n % 2 === 1, base = { uuid: `${idOf(k).slice(0, 8)}-0000-4000-8000-1${String(n).padStart(11, '0')}`, timestamp: new Date(T0 + n * 60000).toISOString(), sessionId: idOf(k), cwd: CWD }, text = `${q ? 'Question' : 'Answer'} ${n} of ${CONVS[k][1]}. ${WORDS}`;
   return J(q ? { ...base, type: 'user', message: { role: 'user', content: text } } : { ...base, type: 'assistant', message: { id: `msg_${k}_${n}`, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text }] } }) + '\n';
 }).join(''));
 
@@ -72,14 +74,17 @@ function take(m, line) {
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
 for (const f of ['src', 'public', 'package.json', 'server.js']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules')); fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
+fs.writeFileSync(path.join(wt, 'data', 'settings.json'), J({ 'history.rangeCards': true }));   // a typed message learns its line only with it, and a list is cut only where every card before the cut has one
 const ASK = path.join(wt, 'data', 'cut.ask'), SAID = path.join(wt, 'data', 'cut.said');
 fs.appendFileSync(path.join(wt, 'server.js'), `
-setInterval(() => {   // this run's own door (scripts/test-chat-floor-chrome.mjs): the hub's step on an open conversation
-  let q; try { q = JSON.parse(fs.readFileSync(${J(ASK)}, 'utf8')); fs.unlinkSync(${J(ASK)}); } catch { return; }
-  let r; try {
-    const s = [...activeSessions.values()].find((x) => (x.claudeSessionId || x.backendSessionId) === q.conv), st = fs.statSync(q.file), card = s && s._normalizer.messages.find((m) => m.srcLine === q.line);
-    r = q.look ? { floor: (s && s._historyFloor) || null, held: s ? s._normalizer.messages.length : null, total: s ? s._normalizer.total : null } : !card ? { refused: 'no card at that line', held: s ? s._normalizer.messages.length : null } : require('./src/server/history-floor.js').cutHead(s, { id: card.id, line: q.line, byte: q.byte, ino: st.ino, dev: st.dev });
-  } catch (e) { r = { threw: String((e && e.stack) || e) }; }
+let cutting = false; setInterval(async () => {   // this run's own door (scripts/test-chat-floor-chrome.mjs): the hub's step on an open conversation
+  if (cutting) return; let q; try { q = JSON.parse(fs.readFileSync(${J(ASK)}, 'utf8')); fs.unlinkSync(${J(ASK)}); } catch { return; }
+  cutting = true; let r; const lines = []; try {
+    const s = [...activeSessions.values()].find((x) => (x.claudeSessionId || x.backendSessionId) === q.conv), st = fs.statSync(q.file);
+    for (let i = 0; s && !q.look && i < 10; i++) { const p = await require('./src/server/card-lines.js').place(s); lines.push(p.said || p.placed); if (p.said) break; }
+    const card = s && s._normalizer.messages.find((m) => m.srcLine === q.line);
+    r = q.look ? { floor: (s && s._historyFloor) || null, held: s ? s._normalizer.messages.length : null, total: s ? s._normalizer.total : null } : !card ? { refused: 'no card at that line', held: s ? s._normalizer.messages.length : null, lines } : require('./src/server/history-floor.js').cutHead(s, { id: card.id, line: q.line, byte: q.byte, ino: st.ino, dev: st.dev }); if (r.refused) r.lines = lines;
+  } catch (e) { r = { threw: String((e && e.stack) || e) }; } finally { cutting = false; }
   fs.writeFileSync(${J(SAID + '.new')}, JSON.stringify(r)); fs.renameSync(${J(SAID + '.new')}, ${J(SAID)});
 }, 40).unref();
 `);
@@ -133,15 +138,18 @@ const tab = async () => {
   for (const source of ['try { localStorage.setItem(\'vibespace.lang\', \'en\'); } catch {}', KIT]) await cdp('Page.addScriptToEvaluateOnNewDocument', { source });
   const T = { ev, cdp, press: realClicker({ evalJs: ev, cdp }), state: () => ev('window.__w.state()') };
   T.go = async () => { await ev('(window.__gone = true)'); await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); return until(() => ev('!window.__gone && !!(window.app && app.wm && app.ws && app.ws.connected) && !document.getElementById(\'loading-screen\')'), 60000, 200); };
-  /** the live window of a conversation, over the whole workspace: its program is started where none runs (`live`: the one that does); `over`: View History of it */
+  /** the live window of a conversation, over the whole workspace: its program is started where none runs, and the page loaded once more, for the hub reads the file whole
+   *  only for a page that attaches (`live`: the one that runs already); `over`: View History of it */
   T.open = async (k, { over = false, live = null } = {}) => {
+    const starts = !over && !live && !(await ev(`(window.__w.conv = ${J(idOf(k))}, window.__w.over = false, !!window.__w.view())`));
     await ev(`(window.__w.conv = ${J(idOf(k))}, window.__w.over = ${over}, true)`);
     if (over) await ev(`(app.viewSession(${J(idOf(k))}, ${J(CWD)}, 'History of it', { backend: 'claude', backendSessionId: ${J(idOf(k))} }), true)`);
     else if (await until(() => ev('!!window.__w.view()'), 1500)) { /* the layout brought it */ } else if (live) await ev(`(app.attachSession(${J(live)}, ${J(CONVS[k][1])}, ${J(CWD)}, { mode: 'chat', backend: 'claude', backendSessionId: ${J(idOf(k))} }), true)`);
     else await ev(`(app.resumeSession(${J(idOf(k))}, ${J(CWD)}, ${J(CONVS[k][1])}, { mode: 'chat', backend: 'claude', backendSessionId: ${J(idOf(k))} }), true)`);
     const up = await until(() => ev(`(() => { const w = window.__w, v = w.view(); return !!v && w.cards().length > 5 && !w.busy() && (${over} || !!v._chatInput); })()`), 40000);
     await ev(`(() => { const id = window.__w.win(), w = app.wm.windows.get(id), b = document.getElementById('workspace').getBoundingClientRect(), s = w.element.style; app.wm.focusWindow(id); s.left = '0px'; s.top = '0px'; s.width = b.width + 'px'; s.height = b.height + 'px'; w.onResize?.(); return true; })()`);
-    await sleep(700); return up;
+    await sleep(700); if (!starts || !up) return up;
+    const sid = await ev('window.__w.view().sessionId'); await sleep(800); await T.go(); return T.open(k, { live: sid });   // …and the layout, saved by then, may bring the window by itself
   };
   T.idle = () => until(() => ev('!window.__w.busy()'), 15000, 40);
   /** a real turn of the wheel over the middle of the list */
@@ -167,14 +175,14 @@ try {
     const from = await A.ev('window.__asks.length'), up = await A.roll(-1, atFirst), asks = await A.ev(`window.__w.asked(${from})`); await A.wheel(-300); const said = await until(async () => /No earlier messages/.test((await A.state()).said), 3000);
     ok(well(up) && !!said && LIST_FROM(asks).every((o) => o >= CUT) && asks.some((a) => a.startsWith('lines:')), 'up past the cut to the first message: each message once at every turn, nothing asked of the list from before the cut, and «No earlier messages» at the end', { up, said, asks });
     await A.shot('floor-first-message.png');
-    const down = await A.roll(1, atLast(N)); ok(well(down) && down.last.place[1] === N, 'and down through it to the last message', down);
+    const down = await A.roll(1, atLast(N)); ok(well(down) && down.last.place[1] === s0.place[2], 'and down through it to the last message', down);   // the hub's list holds one card more than there are messages: the start of the program
 
     const seen = await A.open('up', { over: true }), v = await A.roll(-1, atFirst); ok(!!seen && well(v) && v.last.floor === null, 'View History of the same conversation beside it: from the last message up to the first, with no cut in it', { seen, v });
     await A.ev('(app.wm.closeWindow(window.__w.win()), true)');
 
     await A.open('up'); const far = await A.roll(-1, (s) => s.edge[0] < 300); await A.ev('(window.__was = app.ws.ws, true)'); hub.stop({ hubOnly: true }); hub = boot('hub2');
     const up2 = await hub.ready(), back = await until(() => A.ev('app.ws.ws !== window.__was && app.ws.connected === true && !window.__w.busy()'), 40000); await sleep(1500); const h = await look('up'), s2 = await A.state();
-    ok(well(far) && !!up2 && !!back && h?.floor === null && h.held === N && s2.floor === null && s2.torn === null, 'the hub is started again while they read far up: its list is whole, and so is what the window shows', { far, back, h, s2 });
+    ok(well(far) && !!up2 && !!back && h?.floor === null && h.held === s0.place[2] && s2.floor === null && s2.torn === null, 'the hub is started again while they read far up: its list is whole, and so is what the window shows', { far, back, h, s2 });
     const up3 = await A.roll(-1, atFirst), down3 = await A.roll(1, atLast(N)); ok(well(up3) && well(down3), 'and both ways are walked once more, each message once', { up3, down3 });
   });
 
@@ -204,8 +212,8 @@ try {
     const live = await until(async () => { const s = await A.state(); return s.to === N + 2 && s.room <= 2 ? s : null; }, 20000);
     ok(r?.ok === true && a0.pinned && J([a1.edge, a1.n, a1.st]) === J([a0.edge, a0.n, a0.st]) && !!live && live.torn === null && live.pinned, 'the one that follows the end: no card moves at the cut, and it follows the next message and its answer', { r, a0, a1, live: live || await A.state() });
     const from = await B.ev('window.__asks.length'); await B.ev('(delete app.ws.connect, app.ws.connect(), true)');
-    const heard = await until(async () => { const s = await B.state(); return s.floor === CUT && s.place[2] === N + 2 ? s : null; }, 30000); await sleep(800); const b1 = await B.state(), asks = await B.ev(`window.__w.asked(${from})`);
-    ok(!!lost && !!heard && b1.n === b0.n && b1.from === b0.from && b1.edge[0] === b0.edge[0] && Math.abs(b1.edge[1] - b0.edge[1]) <= 2 && LIST_FROM(asks).every((o) => o >= CUT) && !b1.said, 'the one that heard neither the cut nor the message: on its next socket its cards stand as they stood, and it knows how many messages there are', { lost, b0, b1, asks });
+    const knows = await until(async () => { const s = await B.state(); return s.floor === CUT && s.place[2] === b0.place[2] + 2 ? s : null; }, 30000); await sleep(800); const b1 = await B.state(), asks = await B.ev(`window.__w.asked(${from})`);
+    ok(!!lost && !!knows && b1.n === b0.n && b1.from === b0.from && b1.edge[0] === b0.edge[0] && Math.abs(b1.edge[1] - b0.edge[1]) <= 2 && LIST_FROM(asks).every((o) => o >= CUT) && !b1.said, 'the one that heard neither the cut nor the message: on its next socket its cards stand as they stood, and it knows how many messages there are', { lost, b0, b1, asks });
     await notch(B); const landed = await until(() => B.ev('window.__w.view()._teleported && !window.__w.busy()'), 10000), down = await B.roll(1, atLast(N + 2)); ok(!!landed && well(down), 'and down from there to the newest answer, each message once', { landed, down });
     await B.shot('floor-second-window.png');
   });

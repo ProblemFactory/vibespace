@@ -152,6 +152,13 @@ await leg('§2 its own card', async () => {
   const end = (Of) => { const conv = talk(200), w = opened(Of, conv).stand(170, -25); w.v._fullViewReset(slab(conv, 2)); w.go(300); w.wheel(99999); return w.v._pinned; };
   ok(end(ChatView) === true && end(await seekWithout('mute', [['if (stop && stop()) { if (!over && this._jumpGuardTimer === guard && !this._fsbActive) { over = true; clearTimeout(guard); judged(); } return false; }', 'if (stop && stop()) return false;']])) === false, 'they scroll to the end while it is held: the window follows the newest message again; RED (the hold\'s own mute left on): their scroll is not judged');
 });
+await leg('§2 the end is followed again before the estimates come back', async () => {
+  // the landing's mute is over (1.1 s) and what stood below grows short: the live end is 20 px under the pane, the listener puts the pin on, and nobody acted. Then the estimates come back (1.6 s), and a message comes
+  const again = (Of) => { const w = opened(Of, talk(200)).stand(195, -25); w.v._fullViewReset(slab(talk(200), 2)); const off = w.v._pinned; w.go(1200); w.card(199).h -= 100; w.list.onscroll(); const pin = w.v._pinned; w.go(496); const at = w.at(195); w.v._onCreateMessage({ ...talk(201)[200] }); w.go(208); let back = 0; for (let i = 0; i < 60; i++) { w.go(16); if (!w.end()) back++; } return { off, pin, at, back, end: w.end() }; };
+  const good = again(ChatView), red = again(await placeWithout('pinheld', [["      if (this._pinned) return;   // the pin came back meanwhile by no act of theirs (the box grew, what stood below went): the view follows its end again, and a card held on would pull it back from what comes next\n", '']]));
+  ok(good.off === false && good.pin === true && near(good.at, -25) && good.back === 0 && good.end, 'a landing\'s second hold and a pin that came back by itself: what they read is put right once for the new heights, and the next message has the end', good);
+  ok(red.pin === true && red.back > 0 && !red.end, 'RED (held on, whatever the pin says): the view is pulled back from the message it follows', red);
+});
 await leg('§2 its card is drawn anew, or folds away', async () => {
   // a tenth of a second after the landing the reader's card is another element (an answer that grew, a tool that ended), and one above it finds its height
   const anew = (Of) => { const w = opened(Of, talk(200)).stand(170, -25); w.v._fullViewReset(slab(talk(200), 2)); w.go(400); const old = w.card(170), el = new El('div', 700, 'chat-msg'); el._rawMsg = old._rawMsg; el.dataset.msgId = old.dataset.msgId; el.seen = true; old.replaceWith(el); w.v._elements.set(el.dataset.msgId, el); w.card(165).h += 300; w.go(500); const soon = w.at(170); return { soon, then: w.go(2500).at(170) }; };
@@ -440,6 +447,15 @@ await leg('§5 why it is drawn again', async () => {
   ok(soon.during === WHY && soon.after === WHY && soon.then === null, 'its answer takes a second: the sentence that says why the cards are others now stands its six seconds, over the redraw', soon);
   ok(slow.during === LOAD && slow.after === null, 'it takes longer than the sentence stands: then the window says that it loads, till the answer', slow);
   ok(red.during === LOAD && red.after === null, 'RED (the load\'s word at once): a third of a second of the reason, and then none', red);
+  // the sentence of a lost place is of that kind: the page that the same turn of the wheel asks for waits with its word
+  const lost = (Of) => { const x = opened(Of, talk(200)); x.v._sayPlaceLost(); const end = x.v._beginHistoryLoad(LOAD); x.go(2000); const during = x.v._historyStatus?.text || null; x.go(4600); const then = x.v._historyStatus?.text || null; end(); return { during, then }; };
+  const told = lost(ChatView), gone = lost(await placeWithout('nokind', [["kind: 'info', about: 'redrawn', autoHideMs: 6000", "kind: 'info', autoHideMs: 6000"]]));   // stale-pins: kept — the red copy's own text
+  ok(told.during === LOST && told.then === LOAD && gone.during === LOAD, 'a page is asked for over «This window lost its place»: the sentence is read first, then the load has its word; RED (of no kind): it is replaced after a third of a second', { told, gone });
+  // …but not a press of their own, which that sentence invites
+  const goes = (Of, via = 'minimap') => { const x = opened(Of, talk(200)); x.v._sayPlaceLost(); x.go(1000); x.v._noteUserNav(via); const end = x.v._beginHistoryLoad(LOAD); x.go(600); const during = x.v._historyStatus?.text || null; end(); return during; };
+  const word = goes(ChatView), dumbly = goes(await placeWithout('nopress', [["if (this._historyStatusAbout === 'redrawn' && this._isDoor?.(via) !== false) this._historyStatusAbout = null;", '']])), folds = goes(ChatView, 'runBar'), any = goes(await placeWithout('anypress', [["=== 'redrawn' && this._isDoor?.(via) !== false)", "=== 'redrawn')"]]), 'runBar');
+  ok(word === LOAD && dumbly === LOST, 'they press the map to go back: that jump has its word after a third of a second; RED: none for as long as the sentence stands', { word, dumbly });
+  ok(folds === LOST && any === LOAD, 'they fold a run while a page is on its way: that is no jump, and the sentence is read to its end; RED (any press): the load has its word over it', { folds, any });
 });
 
 report();

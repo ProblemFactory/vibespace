@@ -619,6 +619,14 @@ await leg('§3 a page that folds short', async () => withDoc(async () => {
   const rn = await jump(R, text(5220)), rl = await jump(R, text(2820), 4620), rw = await wheel(R);
   ok(rn.asks === '' && rn.high === 20 && rl.asks === '' && rl.high === 20, 'RED (nothing asked): the jump lands on one line of a head in an empty pane that cannot be scrolled', { rn, rl });
   ok(rw.asks === UP(1) && rw.moved === 20, 'RED: the wheel brings the head and stops there, 100 px short', rw);
+  /** the eight are read; a scroll comes that nobody made (heights that fall back to estimates); then the wheel is turned */
+  const after = async (Of) => { const x = view(Of, steps); await x.v._seekTeleport(4320); await idle(x); x.seen.asks.length = 1; x.v._maybeSeekLater(); const own = (await idle(x)).asks; x.seen.asks.length = 1; x.v._lastUserScrollAt = Date.now() + 1; x.v._maybeSeekLater(); return { own, turned: (await idle(x)).asks }; };
+  const af = await after(ChatView), ra = await after(await seekWithout('own-scroll', [['if (this._foldedRow?.full && this._placeTouched?.(this._foldedRow.full) === false) return;', '']]));
+  ok(J(af) === J({ own: '', turned: DOWN(8) }) && ra.own === DOWN(8), 'behind the eighth page a scroll that nobody made asks for nothing, and a turn of the wheel reads on; RED (whose scroll it is not asked): eight more for the same press', { af, ra });
+  /** …and a wheel turned while the eighth is on its way: the scroll it makes once that page stands is theirs */
+  const during = async (Of) => { const x = view(Of, steps), f = x.v._gapFetch, rest = () => new Promise((r) => setTimeout(r, 12)); x.v._gapFetch = async (u) => { const r = await f.call(x.v, u); if (x.seen.asks.length === 8) { x.v._lastUserScrollAt = Date.now() + 1; await rest(); } return r; }; await x.v._seekTeleport(4320); await idle(x); await rest(); await rest(); await idle(x); const eight = x.seen.asks.length; x.v._maybeSeekLater(); await idle(x); return [eight, x.seen.asks.length]; };
+  const du = await during(ChatView), rd = await during(await seekWithout('as-it-landed', [['row.full = row.at;', 'row.full = Date.now();']]));
+  ok(J(du) === J([8, 16]) && J(rd) === J([8, 8]), 'a wheel turned while the eighth page is on its way reads on too; RED (only what comes behind its landing counts): it is not heard', { du, rd });
   const E = await seekWithout('row-no-end', [['row[dir] < 7 && ', '']]), re = await jump(E, steps, 12000);
   ok(re.asks.split(' ').filter((a) => a === 'down').length > 8, 'RED (no bound): a long stretch of steps is read to its end for one jump', re.asks.split(' ').length);
   // 主开发 r17530 (4): nothing folds while the search bar is open. It closes, the page's steps fold, and the pane is asked once more whether it scrolls

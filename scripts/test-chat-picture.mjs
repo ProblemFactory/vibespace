@@ -568,14 +568,44 @@ await leg('§6 a question they are answering', async () => {
   const jumps = await types(await placeWithout('noaskroom', [['(this._laying?.page || place.asked) && ', 'this._laying?.page && ']]), 'before');
   ok(jumps.kept && jumps.was - jumps.at > 100, 'RED (no room above the newest messages, which fold to a few lines): it jumps up under the caret', jumps);
   // the ask for the edge's card did not reach the hub; they click into the question before it is made again, and answer within the second: they read on where they read
-  const quick = async (Of) => {
-    const w = windowAt(Of, conv()); w.wheel(1e9); w.v._setPinned(false, 'jumpToAsk'); const top = w.v._readPlace(), line = w.v._messages.find((m) => m.id === top.id).line, box = w.card(199).querySelector('.chat-ask-form');
-    try { await attach(w, answerOf(conv(), 2)); hub.asks[0].fail(); await pass(w, 900); document.activeElement = box; hand('pointerdown', box, 1); hand('pointerup', box); hand('click', box); await pass(w, 300); const ends = w.v._picture?.ends ?? null; document.activeElement = null; box.parentNode.remove(); await pass(w, 900); const again = hub.asks.length; if (hub.asks[1]) pageOf(hub.asks[1], conv()); await pass(w, 300); return { ends, again, by: Math.abs((w.at(line) ?? 1e6) - top.top) <= 2, lost: w.seen.said.includes(LOST) }; }
+  const quick = async (Of, turn = 0) => {   // `turn`: they scroll a little to Submit first, so the place written last names the question
+    const w = windowAt(Of, conv()); w.wheel(1e9); w.v._setPinned(false, 'jumpToAsk'); const box = w.card(199).querySelector('.chat-ask-form');
+    try { await attach(w, answerOf(conv(), 2)); hub.asks[0].fail(); await pass(w, 900); document.activeElement = box; hand('pointerdown', box, 1); hand('pointerup', box); hand('click', box); if (turn) { w.v._notePositioning('wheel'); w.list.scrollTop -= turn; } await pass(w, 300); const ends = w.v._picture?.ends ?? null; document.activeElement = null; const top = w.v._readPlace(), line = w.v._messages.find((m) => m.id === top.id).line; box.parentNode.remove(); await pass(w, 900); const again = hub.asks.length; if (hub.asks[1]) pageOf(hub.asks[1], conv()); await pass(w, 300); return { ends, again, by: Math.abs((w.at(line) ?? 1e6) - top.top) <= 2, lost: w.seen.said.includes(LOST) }; }
     finally { document.activeElement = null; }
   };
-  const reads0 = await quick(ChatView), gives = await quick(await without('caretalone', [['this._markedPlace(this._caretPlace() || this._place, P.cards, P.mark);\n      if (at?.roads', 'this._markedPlace(this._caretPlace(), P.cards, P.mark);\n      if (at?.roads']]));
+  const reads0 = await quick(ChatView), gives = await quick(await without('caretalone', [['this._markedPlace(this._placeNow(), P.cards, P.mark);\n      if (at?.roads', 'this._markedPlace(this._caretPlace(), P.cards, P.mark);\n      if (at?.roads']]));
   ok(reads0.ends === 'slab' && reads0.again === 2 && reads0.by && !reads0.lost, 'answered before the new list was laid: the card they read is asked for again, and they stand there', reads0);
   ok(gives.ends === 'slab' && gives.lost, 'RED (the question alone looked at): «This window lost its place», though nobody had asked for it again', gives);
+  // …the same with a turn of the wheel before the press
+  const LEFT = ['return at?.asked && !this._suspended ? edge || at : at;', 'return at;'], OWN = ['chosen = laying?.place || null,', 'chosen = null,'];
+  const turned = await quick(ChatView, 100), named = await quick(await placeWithout('leftasked', [LEFT]), 100), thrown = await quick(await placeWithout('leftasked2', [LEFT, OWN]), 100);
+  ok(turned.ends === 'slab' && turned.again === 2 && turned.by && !turned.lost, 'they pick an option, scroll a little and press Submit: the question the place still names is left, and they stand at the card they read', turned);
+  ok(!named.by && thrown.lost, 'RED (the place as it was written): at the question that asks no more; and where the landing reads its own place: at the end, with «This window lost its place»', { named, thrown });
+  // what stands above grows between the look and the laying, and no scroll tells of it: the landing goes by the card the laying chose, not by the one that is at the edge now
+  const grown = async (Of) => { const w = await begun(Of); w.v._notePositioning('wheel'); w.list.scrollTop = w.card(155).offsetTop + 5; await pass(w, 240); const ends = w.v._picture?.ends ?? null; Object.assign(w.card(148), { seen: true, h: 2080 }); await pass(w, 400); return { ends, laid: !w.v._picture, at: w.at(155), lost: w.seen.said.includes(LOST) }; };
+  const chose = await grown(ChatView), its = await grown(await placeWithout('ownread', [OWN]));
+  ok(chose.ends === 'slab' && chose.laid && near(chose.at, -5) && !chose.lost, 'the place the laying chose is the one the landing reads', chose);
+  ok(its.ends === 'slab' && its.lost, 'RED (read once more by the landing): a card nobody asked for, and the sentence', its);
+  // …but where the page that is home has the card at the edge as well, that one stands where it stands on the screen now
+  const taller = async (Of) => { const w = await begun(Of), el = w.card(79), h = el.h + 300; Object.assign(el, { seen: true, h }); const was = w.at(79); pageOf(hub.asks[0], talk(LATER, { odd: { 79: { h } } })); await pass(w, 100); return { was, laid: !w.v._picture, at: w.at(79), lost: w.seen.said.includes(LOST) }; };
+  const both = await taller(ChatView), leaps = await taller(await placeWithout('oldpx', [['!!read && (!chosen || read.id === chosen.id || laying.has(read.mark));', '!!read && (!chosen || read.id === chosen.id);']]));
+  ok(both.laid && near(both.at, both.was) && !both.lost, 'what stands above the card they read grew by 300 px while its page was on its way: nothing moves when it is laid', both);
+  ok(leaps.laid && Math.abs(leaps.at - leaps.was) > 250, 'RED (always the card the laying chose, as far from the edge as it was): the window leaps by what grew', leaps);
+  // a window just shown, its heights not settled yet: nothing at its edge is read, but the caret stands in the question
+  const settles = async (Of) => {
+    const w = windowAt(Of, conv()); w.wheel(1e9); w.wheel(w.list.scrollTop - 100); const el = w.card(199), was = w.at(199); document.activeElement = el.querySelector('.chat-ask-form');
+    try { w.hide(true); w.go(300); w.show(true); await attach(w, answerOf(conv(), 2)); const soon = clock.now < w.v._resumeSettleUntil, asks = hub.asks.length; if (asks) pageOf(hub.asks[0], conv()); await pass(w, 200); return { soon, asks, kept: w.card(199) === el && el.isConnected && el.moved === 0, was, at: w.at(199), lost: w.seen.said.includes(LOST) }; }
+    finally { document.activeElement = null; }
+  };
+  // three words say it, each enough alone: the picture's beginning, the place it hands over, and the landing's own; the red has none of them
+  const written = async () => { const V = await without('unsettled', [['(settled && this._readPlace()) || this._placeNow(), cards, mark)', '(settled && this._readPlace()) || this._place, cards, mark)']]); (await copyOf(PLACE_JS, 'unsettled2', [OWN, ['this._markedPlace(chosen || (owed ? owed.place : this._placeNow()), cards, mark)', 'this._markedPlace(chosen || (owed ? owed.place : this._place), cards, mark)']])).installChatPlace(V); return V; };   // stale-pins: kept — the red copy's own text
+  const shown = await settles(ChatView), unread = await settles(await written());
+  ok(shown.soon && shown.kept && near(shown.at, shown.was) && !shown.lost, 'drawn anew while the heights of a window just shown settle: the question under the caret is the place there too', shown);
+  ok(unread.soon && unread.lost, 'RED (the place as it was written): nobody asks for the card at the edge, and they are thrown to the end with «This window lost its place»', unread);
+  // …they scroll to Submit and press it, and in that second a door that may lead nowhere: it is the card at the edge it would bring them back to
+  const answered = async (Of) => { const w = windowAt(Of, conv()); w.wheel(1e9); w.v._setPinned(false, 'jumpToAsk'); const box = w.card(199).querySelector('.chat-ask-form'); try { await attach(w, answerOf(conv(), 2)); document.activeElement = box; hand('pointerdown', box, 1); hand('pointerup', box); hand('click', box); w.v._notePositioning('wheel'); w.list.scrollTop -= 100; await pass(w, 200); const stood = !!w.v._picture; document.activeElement = null; const top = w.v._readPlace().id; box.parentNode.remove(); w.v._noteTailPress('jumpToAsk'); return { stood, top, back: w.v._leftBy?.place.id ?? null }; } finally { document.activeElement = null; } };
+  const leaves = await answered(ChatView), stays = await answered(await without('doorplace', [['P.drawn ? P.owed.place : this._markedPlace(this._placeNow(), P.cards, P.mark)', 'P.drawn ? P.owed.place : this._markedPlace(this._place, P.cards, P.mark)']]));   // stale-pins: kept — the red copy's own text
+  ok(leaves.stood && leaves.back === leaves.top && stays.back === 'win:u:rec-199', 'a door behind the answer remembers the card at the edge; RED (the place as it was written): the question they have answered', { leaves, stays });
   // a permission they had opened and read on above; the window is hidden, and it is answered on a phone: its card is a step like the others now, and folds with them
   const steps = (n, more) => talk(n, { odd: { ...Object.fromEntries(Array.from({ length: 6 }, (_, k) => [190 + k, { step: true }])), 196: { role: 'tool', toolCallId: 'toolu_q', ...more } } });
   const elsewhere = async (Of, newest) => {
