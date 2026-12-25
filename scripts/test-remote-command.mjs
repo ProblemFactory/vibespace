@@ -943,6 +943,16 @@ try {
       const cutLive = await sweep16(WSm, SHELLS[0][1], { cut: true }), cutRed = await sweep16(NOMARK16, SHELLS[0][1], { cut: true });
       ok(!!cutLive.r.threw && /end mark/.test(cutLive.r.threw) && !cutLive.told && !cutRed.r.threw && cutRed.r.via === 'ssh' && Array.isArray(cutRed.r.swept) && cutRed.r.swept.length === 0 && !cutRed.told,
         `(主开发 r14212) A SWEEP WHOSE TEXT ENDED BEFORE ITS CALL (${SHELLS[0][0]}): ${said(cutLive)} — RED (the end mark's read cut, a copy): ${said(cutRed)}, a sweep that «found nothing»`);
+      // row B-eccc: BEHIND A LOGIN TEXT THAT ENDS WITHOUT A NEWLINE the first answer is heard too: as a look, over a home whose one record names a program that lives (this suite's own, birthless: named, never signalled). RED (the call line begins with no empty one, a copy)
+      const behindText = async (W) => {
+        const home = freshDir('sweep16text'), st = path.join(home, '.vibespace', 'agentd', 'state', 'sessions'); fs.mkdirSync(st, { recursive: true }); fs.writeFileSync(path.join(st, 'conv-one.json'), JSON.stringify({ sid: 'conv-one', rid: 'conv-one', childPid: process.pid }));
+        const env = { ...ENV, PATH: `${path.dirname(process.execPath)}:${ENV.PATH}`, HOME: home }, [, argv] = SHELLS[0];
+        const exec = (cmd, args, opts = {}) => new Promise((resolve, reject) => { const c = cp.execFile(argv[0], [...argv.slice(1), '-c', `printf %s 'Welcome back'; ${args[args.length - 1]}`], { cwd: home, env, timeout: 20000, encoding: 'utf8' }, (err, so) => (err ? reject(err) : resolve(so))); c.stdin.on('error', () => { }); c.stdin.end(String(opts.input || '')); });
+        const r = await W.sweepWriters({ deviceBounded: async () => { throw new Error('no agent on this machine'); }, get: () => ({ id: 'h16', name: 'm16', transport: 'ssh' }), sshArgs: () => ['m16'], sshEnv: () => env }, 'h16', 'conv-one', { shq: shq16, execFileAsync: exec, rc: RC, sweep: SWEEP, look: true });
+        return `${r.swept.join() || 'none'} ended, ${r.unproven.map((p) => (String(p) === String(process.pid) ? 'that program' : p)).join() || 'none'} named`;
+      };
+      const textLive = await behindText(WSm), textRed = await behindText(MC.load(WS_REL, anchored(WS_SRC, '\\necho; vs_sweep "$@" </dev/null;', '\\nvs_sweep "$@" </dev/null;', 'its call line begins with no empty one'), 'sweep-glued'));
+      ok(textLive === 'none ended, that program named' && textRed === 'none ended, none named', `(row B-eccc) BEHIND A LOGIN TEXT WITHOUT A NEWLINE the look's first answer is a line of its own: ${textLive} — RED (its call line begins with no empty one, a copy): ${textRed}, and the start it was asked for goes on beside it`, { textLive, textRed });
       const z = rows.find((x) => x.sname === 'zsh');
       if (!z) notFormed('⑯ its red under zsh', 'zsh is not on this machine: the release\'s road NOT MEASURED under it');
       const elsewhere = rows.filter((x) => x.sname !== 'zsh').map((x) => `${x.sname}: ${said(x.red)}`).join('; ');

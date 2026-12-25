@@ -328,7 +328,8 @@ async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connec
     // scanned, nothing signalled — the caller's failed-sweep answer stands (the Resume's warning)
     // r14212 (4): THE CALL LINE PRINTS AN END MARK after the function returns — a text cut between the function's closing brace and its
     // call, with ssh answering nought, would run nothing and read as a sweep that found nothing; a missing mark is a sweep that did not run
-    const text = `vs_sweep() {\n[ "$#" -eq ${args.length} ] && [ -n "$1" ] || { echo 'the writer sweep refused: its arguments did not arrive whole' >&2; exit 3; }\n${body}\n}\nvs_sweep "$@" </dev/null; echo ${SWEEP_END}\n`;
+    // …and that line begins with an EMPTY ONE (row B-eccc, as the look and the question of rows B-a69b / B-7c5e): each answer is read as a whole line, and a login shell's own text may end without a newline: the one program that writes was named behind it, unheard, and the start went on
+    const text = `vs_sweep() {\n[ "$#" -eq ${args.length} ] && [ -n "$1" ] || { echo 'the writer sweep refused: its arguments did not arrive whole' >&2; exit 3; }\n${body}\n}\necho; vs_sweep "$@" </dev/null; echo ${SWEEP_END}\n`;
     const out = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', rc.remoteCommand(rc.ARGV_SCRIPT, ['sh', '-s', '--', ...args])], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8', input: text });
     if (!new RegExp(`^${SWEEP_END}$`, 'm').test(String(out || ''))) throw new Error('the writer sweep did not run to its end on that machine (its end mark is missing)');
     return heard(out, 'ssh');

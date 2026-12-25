@@ -287,7 +287,7 @@ let sshUsed = false, sshCall = null;
 const rFallback = await sweepWriters(mkHosts(fakeDevice('ssh', { fail: true }), { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc',
   { shq, rc: RCW, onOther: (id) => [`sess-not-on-${id}`], execFileAsync: async (cmd, args, opts) => { sshUsed = true; sshCall = { cmd, args, opts }; return 'SWEPT:333\n__VS_SWEEP_END__\n'; } });
 const sentCmd = sshCall ? String(sshCall.args[sshCall.args.length - 1]) : '', fed = String((sshCall && sshCall.opts && sshCall.opts.input) || '');
-ok(gateOf(sshUsed) && rFallback.via === 'ssh' && rFallback.swept[0] === '333' && RCW.isBuilt(sentCmd) && sentCmd.includes("'rid-abc' 'sess-not-on-rid-abc'") && fed.startsWith('vs_sweep() {\n[ "$#" -eq 2 ] && [ -n "$1" ] || {') && fed.indexOf('\n[ "$#" -eq 2 ]') < fed.indexOf('\nRID="$1"\nOTHERS="$2"\n') && fed.endsWith('\n}\nvs_sweep "$@" </dev/null; echo __VS_SWEEP_END__\n') && !fed.includes('rid-abc'),
+ok(gateOf(sshUsed) && rFallback.via === 'ssh' && rFallback.swept[0] === '333' && RCW.isBuilt(sentCmd) && sentCmd.includes("'rid-abc' 'sess-not-on-rid-abc'") && fed.startsWith('vs_sweep() {\n[ "$#" -eq 2 ] && [ -n "$1" ] || {') && fed.indexOf('\n[ "$#" -eq 2 ]') < fed.indexOf('\nRID="$1"\nOTHERS="$2"\n') && fed.endsWith('\n}\necho; vs_sweep "$@" </dev/null; echo __VS_SWEEP_END__\n') && !fed.includes('rid-abc'),
   'ssh host falls back to the per-op channel when the device is down — the one builder\'s sh -s, the sweep on its standard input, the id and the list of this hub\'s windows that run another conversation its arguments (never in the text)');
 // r14212 (4): an answer with no END MARK (a text cut before its call, ssh answering nought) is a sweep that did not run
 let noMark = null;
