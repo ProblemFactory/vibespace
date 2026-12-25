@@ -761,7 +761,9 @@ function updateMetaFromThread(resp) {
   // the thread actually runs at, so re-state THIS turn's context. Same turn id
   // ⇒ no new turn for any reader (the normalizer bumps turnIndex on a CHANGED
   // id, the merge folds a repeat into the first copy).
-  if (threadEffort && meta.activeTurnId && !activeTurnOwned && turnEffort !== threadEffort) {
+  // Only by a reply that SAYS an effort (row B-34c7): a new name comes through here too, and by then the thread may have been told another
+  // one, picked for what comes next; the turn that runs keeps the one it began at.
+  if (asString(resp?.reasoningEffort) && threadEffort && meta.activeTurnId && !activeTurnOwned && turnEffort !== threadEffort) {
     noteTurnEffort(threadEffort, 'thread-reply');
   }
   record('session_meta', {
