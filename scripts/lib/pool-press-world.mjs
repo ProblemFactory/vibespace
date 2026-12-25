@@ -1,5 +1,5 @@
 // pool-press-world.mjs — ONE HUB WHOSE POOL HAS A FALLBACK PROVIDER, AND A PERSON WHO PRESSES «Move to» OR «Move back», for the five suites that ask what
-// becomes of that press, and for test-pool-restart-gaps.mjs and -page.mjs (B-4b27) (B-574d, 主开发 r16801, lane lg-store-writes: one suite stood over ten seconds): scripts/test-pool-fallback-press.mjs (the fact, the
+// becomes of that press, and for test-pool-restart-gaps.mjs, -asks.mjs, -page.mjs and -rest.mjs (B-4b27) (B-574d, 主开发 r16801, lane lg-store-writes: one suite stood over ten seconds): scripts/test-pool-fallback-press.mjs (the fact, the
 // two doors, the push), test-pool-fallback-press-held.mjs (held for the spend ledger's write), test-pool-fallback-press-ahead.mjs (a move or a restart ahead of
 // it), test-pool-fallback-press-plain.mjs (the pool's plain restart ahead of it) and test-pool-fallback-press-ends.mjs (how it ends). All in one process, nothing spawned: the REAL engine, AccountManager, provider store, vault, resume
 // line and spend guard on a scratch dir; stood in: the pages' sockets, the hub's end and reopen, the session list's notify. NOT a test-*.mjs: the tier census

@@ -7,7 +7,7 @@
 //   · a page asks, at the instant before it ends the conversation, whether that restart is still wanted: one that wakes late ends nothing, opens none that has ended, makes none for a pool that was removed, and
 //     cuts no turn that began since; one that was told «yes» and does not end it is waited for no longer than an end takes; a person whose own press it was hears of a question that got no answer
 //   · one count is one restart that was made: at the page's «yes», or at the conversation's end for a page that asks nothing
-// Beside it: test-pool-restart-rest (what a pass of the pool decides anew, and how long the page that missed it rests), test-pool-restart-gaps (a turn that began while the restart waited; who moves one that waits). The world: scripts/lib/pool-press-world.mjs. Each red copy's anchor is counted here; the copies are
+// Beside it: test-pool-restart-rest (what a pass of the pool decides anew, and how long the page that missed it rests), test-pool-restart-gaps (a turn that began while the restart waited), test-pool-restart-asks (who moves one that waits). The world: scripts/lib/pool-press-world.mjs. Each red copy's anchor is counted here; the copies are
 // LOADED and RUN by the slow twin, test-pool-restart-page-reds (this file with POOL_RESTART_REDS=1), but the page's own, which cost nothing. Run: node scripts/test-pool-restart-page.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
