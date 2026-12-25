@@ -36,6 +36,7 @@ const { RESERVE_TTL_MS, isAttended } = require('../spend-authorizer.js'); // the
 const { sentUnanswered, mayHaveRead, readMark, repeatMark } = require('../delivery-wake.js');   // B-574d (主开发 r16352): the one condition of «it was sent, and nobody can say whether it was read»
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a caller that is not a person
 const { SAID_ALONE } = require('../delivery-wake.js');   // row B-8893: the refusals an ended row says with no count
+const { isThirdPartyAccount } = require('../provider-ids.js');   // B-698b: a provider of a third party is no account of the list, and has a home of its own
 
 const STASH_CAP = 30; // per-conversation; oldest fall off
 // `about` on a stashed entry (lane channel-threads verify r3): its producer's description of where the words came
@@ -3423,12 +3424,14 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     } catch { return undefined; }
   }
   /** B-698b: WHOSE QUEUE THAT IS. What a program keeps for a thread is a file of the HOME it runs under, and each account has one of its own: the machine, and the account its process really holds (a pool's: the member
-   *  it was started on). null: it cannot be named (the account is gone, no member was noted, or its window went back into a run whose account nobody has read) */
+   *  it was started on; a third party's provider is known by its id alone, for no list of accounts has it; an account that is the other machine's own login runs in that machine's home). null: it cannot be named
+   *  (the account is gone, no member was noted, or its window went back into a run whose account nobody has read) */
   function homeOf(s) {
     if (!s) return null;
     const id = s._accountId;
     let key = null;
-    if (!id || id === 'subscription' || id === 'machine') key = !id && s._valuesNotKnown === true ? null : 'machine';
+    if (!id || id === 'subscription' || id === 'machine' || s._billingHow === 'host-login') key = !id && s._valuesNotKnown === true ? null : 'machine';
+    else if (isThirdPartyAccount(id)) key = id;
     else { let a = null; try { a = getAccounts ? getAccounts().get(id) : null; } catch { a = null; } key = !a ? null : a.type === 'pooled' ? s._heldPoolMember || null : a.id; }
     return key ? `${s.host || ''}|${key}` : null;
   }

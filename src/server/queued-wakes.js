@@ -272,7 +272,9 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     if (!e || !Array.isArray(e.bind) || !e.bind.length) return;   // no queue item known: nothing to watch (said in its own log line)
     const m = mirrorOf(e.cid);
     const listed = !!m.ids && m.ids.has(e.bind[0]) && (!e.holder || !m.idsBy || m.idsBy === e.holder);
-    const g = { id: e.id, cid: e.cid, bind: [e.bind[0]], holder: (!e.inThread && e.holder) || null, reason: e.reason || null, identity: e.identity || null, at: now(), why: String(why || '').slice(0, 120), digest: e.digest, text: stashed ? null : e.text, fromName: e.fromName || null, kind: e.kind, over: e.over, stashed: !!stashed, seenSeq: listed ? m.idsSeq : 0, seenIn: listed ? queueOf(m) : null, pulledAt: 0 };
+    const g = { id: e.id, cid: e.cid, bind: [e.bind[0]], holder: (!e.inThread && e.holder) || null, reason: e.reason || null, identity: e.identity || null, at: now(), why: String(why || '').slice(0, 120), digest: e.digest, text: stashed ? null : e.text, fromName: e.fromName || null, kind: e.kind, over: e.over, stashed: !!stashed, seenSeq: listed ? m.idsSeq : 0, seenIn: listed ? queueOf(m) : null, pulledAt: 0,
+      stoodIn: (e.unlisted && !(e.taken && e.taken.cut) && !(e.pulled && e.pulled.asked) && e.home) || null };   // B-698b: the home whose queue had it as its process ended (null where our own ask may have taken it out of there): watchGone
+    delete e.unlisted;
     gone = [...gone.filter((x) => x.id !== e.id), g].slice(-MAX_ENTRIES);
     // its process's queue lists it right now: it still waits there — taken back out at once (it does not run)
     if (listed) { g.pulledAt = now(); g.askedOf = m.idsBy; if (pullSafely(e.cid, g.bind[0], g.holder) === true) log(`[queued] ${e.cid}: ${e.id}, given up (${g.why}), still waits in its agent's queue — asked back out, it does not run`); }
@@ -291,11 +293,11 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       if (!m.ids || (g.holder && m.idsBy && m.idsBy !== g.holder)) continue;   // another process's queue never had it
       if (m.ids.has(g.bind[0])) {
         // STILL WAITING where the hub gave up on it: it does not run — taken back out (its words come back: noteHandedBack)
-        if (g.seenSeq !== m.idsSeq) { g.seenSeq = m.idsSeq; g.seenIn = queueOf(m); changed = true; }
+        if (g.seenSeq !== m.idsSeq) { g.seenSeq = m.idsSeq; g.seenIn = queueOf(m); g.stoodIn = null; changed = true; }
         if (!g.pulledAt || t - g.pulledAt >= PULL_RETRY_MS || g.askedOf !== m.idsBy) { g.pulledAt = t; g.askedOf = m.idsBy; changed = true;   // B-698b: …at once, where another process lists it now: the ask went to the one that ended
           if (pullSafely(cid, g.bind[0], g.holder) === true) log(`[queued] ${cid}: ${g.id}, given up (${g.why}), still waits in its agent's queue — asked back out, it does not run`); }
-      } else if (g.seenSeq && g.seenIn === queueOf(m) && m.startSeq > g.seenSeq && m.idsSeq > m.startSeq) {   // (another account's queue is without it, and says nothing about it)
-        // it LEFT that queue after a turn started there: it ran — counted where it ran (its unit's instant moves to the run)
+      } else if (g.stoodIn ? g.stoodIn === m.home && m.wasRead : g.seenSeq && g.seenIn === queueOf(m) && m.startSeq > g.seenSeq && m.idsSeq > m.startSeq) {   // (another account's queue is without it, and says nothing about it)
+        // it LEFT that queue after a turn started there, or (B-698b) the first list that a later process of that home has read is without it, for what stands first begins as the thread is opened: it ran — counted where it ran (its unit's instant moves to the run)
         gone = gone.filter((x) => x !== g); changed = true;
         if (noteSpend) { try { noteSpend({ reason: g.reason || 'peer-message', identity: g.identity || null, hold: null, reservation: g.id, carried: true }); } catch (err) { log('[queued] counting a given-up frame failed:', err.message); } }
         log(`[queued] ${cid}: ${g.id}, given up (${g.why}), ran in its agent after all — counted where it ran`);
@@ -605,7 +607,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   const sameQueue = (e, m) => !e.inThread || (e.home && m.home ? e.home === m.home : !e.unlisted && (!e.rebooted || (!!e.holder && e.holder === m.idsBy)));
   /** THE CONVERSATION IS OPEN WHERE NOBODY LISTS THAT QUEUE (a terminal window): what its last process left there comes back as what may be a repeat → how many */
   function handOut(cid, stash, reason) {
-    const mine = entries.filter((e) => e.cid === cid && live(e) && e.unlisted && !e.holder);
+    const mine = entries.filter((e) => e.cid === cid && live(e) && e.unlisted);   // (also where a take-back noted that window's own process as the one that has it)
     for (const e of mine) unknownBack(e, reason, stash);
     return mine.length;
   }
@@ -620,8 +622,8 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       if (e.unlisted && !(m.fresh && m.wasRead)) continue;   // what its new process says before it has read that queue is no word about it
       if (e.bind.length) {
         const gone = !!m.ids && e.bind.every((id) => !m.ids.has(id)), ran = gone && !!e.unlisted, elsewhere = gone && !sameQueue(e, m);   // (`ran`: out of there while nobody of ours looked on: it began)
-        if (e.unlisted) { delete e.unlisted; if (!gone) { delete e.pulled; waitsAgain(e); } persist(); }   // (an ask to take it out went to the process that ended: a limit that is still under it asks this one, at once)
         if (elsewhere) { unknownBack(e, 'the conversation went on under another account — whether it ran is not known', stash); continue; }
+        if (e.unlisted) { delete e.unlisted; if (!gone) { delete e.pulled; waitsAgain(e); } persist(); }   // (an ask to take it out went to the process that ended: a limit that is still under it asks this one, at once)
         // …unless its end cut off our own ask to take it out of there: then nobody knows which it was
         if (ran && takeAsked(e) && e.taken.cut) { settleTaken(e, { maybe: true }); continue; }
         if (ran && e.pulled && e.pulled.asked) { unknownBack(e, 'its process ended as it was asked back', stash); continue; }
@@ -672,6 +674,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       persist();
       return true;
     }
+    if (maybe) delete e.unlisted;   // B-698b: a process that was taking it out of there had it, though it had not said its list yet: a next list without it is no word that it ran (giveUp)
     if (takeAsked(e)) { settleTaken(e, { words: true, maybe }); if (maybe && e.inThread) { giveUp(e, reason, { stashed: true }); persist(); } return true; }   // B-0ec4: ours, and no road stashes it; B-698b: it may stand in its thread's queue still, and is taken out of there
     if (maybe) { unknownBack(e, reason, stash, { came: !first }); return true; }
     // B-0a33 (2): a frame taken back for a lowered cap is HELD — said as the spending ceiling's in the stash, and kept there
