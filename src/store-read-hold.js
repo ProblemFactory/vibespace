@@ -246,8 +246,9 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
     } finally { busy = false; active--; }
     const was = held; held = null; tries = 0; missingAt = 0; saveSaid = false; waitSaid = false; unlikeSaid = false; keepFailSaid = false; emptySaid = false;
     // the first landing after the lift: a file that APPEARED is the store's own once read (the writer's mark of it cleared at the next
-    // write, exclusive false); a file gone again owes its first write as an exclusive create once more
-    mark.lifted({ missing: a.state === 'missing' });   // r5778 MUST 2: by the mark's own fact, never by the hold's last code
+    // write, exclusive false); a file gone again owes its first write as an exclusive create once more. A TORN file is not gone: its
+    // bytes stand at its name still, their copy beside them, and the next write goes over them (as an exclusive create it was refused, at every try)
+    mark.lifted({ missing: a.state === 'missing' && !a.setAside });   // r5778 MUST 2: by the mark's own fact, never by the hold's last code
     if (timer) { clearTimeout(timer); timer = null; }
     if (a.setAside) tornLift = { copy: a.setAside, since: was.since, at: now() };
     log(`${file} read again (held since ${new Date(was.since).toISOString()}, ${was.code}): ${a.state === 'data' ? 'its records are back' : a.setAside ? `torn bytes, kept aside as ${a.setAside} — it starts empty` : 'the file is gone — it starts empty'}`);

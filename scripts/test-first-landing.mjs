@@ -6,6 +6,7 @@
 // (scripts/fixtures/store-stand-writer.cjs) for the stores on the store writer; the link refused by a PLACED error.
 //   H. the family's helper (src/store-read-hold.js): firstLanding() once; landFirst(): appeared ⇒ held, nothing written, adopted at the
 //      lift; no file ⇒ the link lands it; a filesystem that refuses links ⇒ one check then the rename, and THE WINDOW OF ONE CHECK, placed.
+//      A TORN file kept aside stands at its name still: the write after the lift goes over it (row B-574d).
 //   T. task-groups.json: a fresh store writes its file AT ONCE at its start — a start read that answered «not there» while the file
 //      is there meets it at that very save (held «appeared», told once, adopted at the lift); when the boot writes nothing (the
 //      conversation list held), a person's act is the first write and its answer says «not kept» (landingAnswerOf); its red.
@@ -106,6 +107,23 @@ console.log('H. the family\'s helper: the first landing after a «not there» st
   } finally { fs.linkSync = realLink; fs.existsSync = realExists; }
   ok(a1 === true && JSON.parse(fs.readFileSync(F, 'utf8')).rows[0] === 'ours' && a2 === false && theirsKept === true, 'H4 a filesystem that refuses links: one existence check, then the rename — a file there before the check is refused and held «appeared»', { a1, a2, theirsKept });
   ok(winOver === true, 'H4 THE WINDOW OF ONE CHECK, placed in its window: a file that appears between the check and the rename IS written over (said in the line and the kb; links close it)', { winOver });
+}
+
+{
+  // H5 — A TORN FILE KEPT ASIDE IS NO FILE GONE: its bytes stand at its name, and the store's next write goes over them
+  const torn = async (H) => {
+    const d = dirOf('h5'), F = path.join(d, 'list.json'), W = mkW(), lifts = []; fs.writeFileSync(F, '{"rows":["cut of');
+    const h = H.create({ file: F, valid: (v) => !!v && typeof v === 'object', aside: (m) => `${F}.corrupt-${m}`, words: () => 'held', code: 'test_unread', log: () => { }, onLift: (v) => lifts.push(v) });
+    const write = async (row) => { W.dirty(F, { name: 'h5.write', ...h.firstLanding(), produce: () => JSON.stringify({ rows: [row] }), onWritten: (good, e) => { if (!good && e && e.code === 'EEXIST') h.appeared(); } }); const landed = await W.durable(F); let on = null; try { on = JSON.parse(fs.readFileSync(F, 'utf8')).rows[0]; } catch { on = 'the torn bytes'; } return `${landed} ${on} ${(h.held() || {}).code || 'not held'}`; };
+    const start = h.start(startOf(F)), lifted = await h.again(), copies = fs.readdirSync(d).filter((n) => n.includes('.corrupt-')).length, one = await write('first');
+    if (h.held()) await h.again();   // (the ladder's next read)
+    const two = await write('second'); h.stop();
+    return { start, lifted, copies, lifts: lifts[0], one, two };
+  };
+  const t = await torn(HOLD);
+  ok(t.start === 'held' && t.lifted === true && t.copies === 1 && t.lifts === null && t.one === 'true first not held' && t.two === 'true second not held', 'H5 a torn file, kept aside: the store starts empty, and its first write and the next one land over the torn bytes, whose copy stays', t);
+  const src = fs.readFileSync(path.join(REPO, 'src/store-read-hold.js'), 'utf8'), x = await torn(mutantCopies('first-landing-torn', REPO).load('src/store-read-hold.js', anchored(src, "missing: a.state === 'missing' && !a.setAside }", "missing: a.state === 'missing' }", 'torn counted as gone'), 'torn-as-gone'));
+  ok(x.lifted === true && x.one === 'false the torn bytes appeared' && x.two === 'false the torn bytes appeared', 'H5 RED CONTROL (torn counted as gone): every write is refused by the torn file itself, and the store never writes again', x);
 }
 
 console.log('T. task-groups.json — its start\'s own save (a fresh store writes its file at once) and a person\'s act that met the file');
