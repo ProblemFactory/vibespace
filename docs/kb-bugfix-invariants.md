@@ -14382,21 +14382,21 @@ GATE: test-new-session-form ⑪ (the hold over a made page, with its red copies;
 
 WHAT WAS SEEN. With many conversations and a score of Task Groups the form hung at each letter of the name, at each press on a folder and at its opening. The page's size had no part in it, and it was no new fault: it grew with the conversations.
 
-THE CAUSE, two things that multiply. The folder's field reads the groups each time it reads what it knows (`inputsNow` in src/lib/path-field.js: the bases, the key, the rows, the line, the chips), and with no group picked it took them in the board's order: one letter in the name asked for that order some sixteen times. And the order (`_taskBoardOrder`, src/lib/sidebar-tasks.js) asked for a group's bucket INSIDE the comparison: `_taskAttention` goes through every member of the group, found by a walk over every conversation the page knows, twice for each comparison. It was cheap only where no status is recorded and no window waits. Counted with twenty groups and two thousand conversations: 120 ms for one order, near two seconds for a letter; each group walked once takes 20 ms.
+THE CAUSE, two things that multiply. The folder's field reads the groups each time it reads what it knows (`inputsNow` in src/lib/path-field.js: the bases, the key, the rows, the line, the chips), and with no group picked it took them in the board's order: one letter in the name asked for that order some sixteen times. And the order (`_taskBoardOrder`, src/lib/sidebar-tasks.js) asked for a group's bucket INSIDE the comparison: `_taskAttention` goes through every member of the group, found by a walk over every conversation the page knows, twice for each comparison. It was cheap only where no status is recorded and no window waits. Measured in a page of 98 000 elements on a test machine, with twenty groups, two thousand conversations, one status and one waiting window: 27 ms for one order; one letter asked for 17 of them and held the page 311 ms, a press on a folder's line asked for 96 and took near two seconds in all. With no group in the page a letter took 10 ms.
 
 THE CURE.
-- The bucket is reckoned once for each group, before the sort.
+- The bucket is reckoned once for each group, before the sort. It reads `waiting` alone, so where no window waits no group is walked at all (主开发 r17859).
 - The order is kept for one turn of the page (`_boardKept`), dropped with a microtask. An ask compares what the kept one was reckoned from (the list of groups, the list of conversations, the statuses, the names of the waiting windows), each of them replaced whole by whoever writes it; the one write INSIDE the list of groups (`_upsertTaskLocal`) drops it. So nobody reads an old order, not even in the turn of the change, and a new writer needs to know nothing of it as long as it makes a new list. Every caller gets a list of its own.
 - The recent folders (`recentHere`) are counted once for one list of the conversations (a merge makes a new list, as `rowAsks` relies on too); how long ago is said anew at each ask.
 - `appGroups` with groups picked takes them by their ids, in the order picked: no order is asked.
 
-What the field asks, and how often, stays as it was: the asks are cheap now.
+What the field asks, and how often, stays as it was: the asks are cheap now. The same page with the cure, two rounds: a letter 16 and 20 ms (20 walks where there were 646), the form's opening 40 and 35 (794 and 808 before), a press on a folder's line 18 and 22; no act beside the twenty groups held the page for 50 ms.
 
 INVARIANTS.
 - What a sort compares is reckoned once for each row, before the sort. A comparator that walks a list is a square nobody sees in a small fixture.
 - What is kept for a turn is judged at each ask by what it was reckoned from, never by a list of those who should drop it.
 
-GATE: scripts/test-new-session-form.mjs ⑩ (the page's own functions over made-up rows on a stand-in page, the walks counted and no time taken: one effort, one letter, one press on a folder's line; red copies: the bucket inside the comparison, an order for each ask, and each of the five things an ask looks at let go). In a page: test-new-session-dialog, test-path-field-chrome.
+GATE: scripts/test-new-session-form.mjs ⑩ (the page's own functions over made-up rows on a stand-in page, the walks counted and no time taken: one effort, one letter, one press on a folder's line; no walk where no window waits, a blocked conversation moves nothing; red copies: the bucket inside the comparison, an order for each ask, and each of the five things an ask looks at let go). In a page: test-new-session-dialog, test-path-field-chrome.
 
 ## ONE NOTCH, ONCE: A NOTCH WAS GIVEN A SECOND TIME AS THE OLDER PAGE LANDED (主开发 r17651 / r17657, lane lg-vault-file, 2026-12-25 — found by the hosted run of .459; in the releases before it too)
 - WHAT A PERSON SAW: scrolling up through a long conversation, now and then the text jumped by up to one notch too far, as the older messages came in above. At any page's edge, a page of the window or one read by its lines.

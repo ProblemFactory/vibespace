@@ -576,6 +576,18 @@ const HOLD = (() => { const rows = rd('src/lib/may-use-rows.js'), at = rows.inde
   ok(eq(Object.entries(olds).map(([, v]) => v.split(' ').findIndex((w, i) => w !== SEEN.split(' ')[i])), [1, 2, 3, 4, 5]), '⑩ RED each of the five let go (the order kept without looking at it): the next ask of that turn has the old order there, and there first', olds);
   { const sb = board(Board), mine = sb._taskBoardOrder(); mine.length = 0; const next = sb._taskBoardOrder().length, kept = !!sb._boardKept; await settle(); ok(next === N && kept && !sb._boardKept, '⑩ every caller has a list of its own, and nothing is kept past its turn', { next, kept, after: sb._boardKept }); }
 
+  // a group's place reads `waiting` alone: a blocked conversation and a group that calls for the person move nothing, so with no window waiting nobody is walked (主开发 r17859)
+  { const idle = (mod, wait) => {
+      const sb = board(mod); sb._tasks[2].attention = { reason: 'a decision' }; sb._tasks[3].archived = true; if (wait) sb.waiting.add('claude:s-7-0');
+      tally.walks = 0; const ids = sb._taskBoardOrder().map((g) => g.id), walks = tally.walks, all = sb._tasks.map((g) => sb._taskAttention(g));
+      return { ids, walks, waits: all.map((a) => a.waiting).join(''), blocked: all[1].blocked, declared: !!all[2].declared };
+    };
+    const NEWEST = [...Array(N).keys()].reverse().filter((g) => g !== 3).concat(3).map((g) => `T-${g}`), none = idle(Board, false), one = idle(Board, true);
+    ok(eq(none.ids, NEWEST) && none.walks === 0 && none.waits === '0'.repeat(N) && none.blocked === 1 && none.declared, '⑩ no window waits: the newest first, the archived one last, not one group walked; the blocked conversation and the group that calls stand where they were', none);
+    ok(eq(one.ids, ['T-7', ...NEWEST.filter((g) => g !== 'T-7')]) && one.walks === N && one.blocked === 1 && one.declared, '⑩ …one window waits: its group comes first and nothing else moves, each group walked once', one);
+    const walked = idle(await copy('walked for nothing', '[t, waiting && this._taskAttention(t).waiting ?', '[t, this._taskAttention(t).waiting ?'), false), more = idle(await copy('blocked counts too', '[t, waiting && this._taskAttention(t).waiting ?', '[t, waiting && (this._taskAttention(t).waiting || this._taskAttention(t).blocked) ?'), true);
+    ok(eq(walked.ids, NEWEST) && walked.walks === N && more.ids[1] === 'T-1', '⑩ RED: asked without looking whether a window waits, every group is walked for the same order; a place that reads the blocked ones too moves their group', { walked: walked.walks, more: more.ids.slice(0, 3) }); }
+
   // the form's acts, on a stand-in page
   class El {
     constructor(tag) { Object.assign(this, { tagName: String(tag).toUpperCase(), nodeType: 1, childNodes: [], parentNode: null, dataset: {}, attrs: {}, on: {}, cls: new Set(), value: '', style: { setProperty() { } }, isConnected: true }); }
@@ -622,7 +634,7 @@ const HOLD = (() => { const rows = rd('src/lib/may-use-rows.js'), at = rows.inde
     ok(many && eq(one(now), [true, true, true]) && now.opening.walks <= N && now.after <= N && now.dry, `⑩ ${N} groups: one effort, one letter in the name, one press on a folder's line — ${now.effort.asks}, ${now.letter.asks} and ${now.press.asks} asks for the order, each act at most one walk for each group; the turns after it (its timers, the machine's answer) no more`, now);
     ok(now.refused === 'cwd' && now.took === '~/w/g7', '⑩ the acts are the form\'s own: its foot refuses the empty folder, and the first line of the list is the folder of the group with a waiting window', now);
     ok(now.read === 1 && now.readAgain === 2 && eq(now.words, [true, true]), '⑩ the recent folders are counted once for one list of the conversations, again for a new one; how long ago is said anew each time', now);
-    const inside = await acts(await copy('today\'s bucket', '      const bucket = new Map(tasks.map((t) => [t, this._taskAttention(t).waiting ? 0 : t.archived ? 3 : 1]));', '      const bucket = { get: (t) => (this._taskAttention(t).waiting ? 0 : t.archived ? 3 : 1) };'));
+    const inside = await acts(await copy('today\'s bucket', '      const bucket = new Map(tasks.map((t) => [t, waiting && this._taskAttention(t).waiting ? 0 : t.archived ? 3 : 1]));', '      const bucket = { get: (t) => (this._taskAttention(t).waiting ? 0 : t.archived ? 3 : 1) };'));
     ok(inside.took === now.took && eq(one(inside), [false, false, false]), `⑩ RED (the bucket reckoned inside the comparison, as it was): one order alone is ${inside.letter.walks} walks for ${N} groups`, inside);
     const unkept = await acts(await copy('nothing kept', '    if (!kept || kept.tasks !==', '    if (kept !== 0 || kept.tasks !=='));
     ok(unkept.took === now.took && eq(one(unkept), [false, false, false]) && unkept.letter.walks === unkept.letter.asks * N, `⑩ RED (an order for each ask, as it was): ${unkept.letter.walks} walks for one letter`, unkept);
