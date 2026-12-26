@@ -81,8 +81,8 @@ const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
   // (2026-09-07) the three call sites now go through _onServerStreamLabel — the
   // ONE place that remembers the server's label so the live sub-agent counter
   // can yield back to it; the KIND must still ride every one of them.
-  ok(gateOf(cv.includes('this._onServerStreamLabel(msg.label, msg.kind || null)')) && gateOf(cv.includes('meta?.streamingKind || null')) && gateOf(cv.includes('msg.streamingKind || null'))
-    && verdictOf(/_onServerStreamLabel\(label, kind\) \{[\s\S]{0,420}this\._showTyping\(label, kind \|\| null\);/.test(cv)),
+  ok(gateOf(cv.includes('this._onServerStreamLabel(msg.label, msg.kind || null, msg.says)')) && gateOf(cv.includes('meta?.streamingKind || null')) && gateOf(cv.includes('msg.streamingKind || null'))
+    && verdictOf(/_onServerStreamLabel\(label, kind, says = null\) \{[\s\S]{0,500}this\._showTyping\(label, kind \|\| null\);/.test(cv)),
   'chat-view passes the kind through live label, attach meta and chat-status paths (all via the ONE _onServerStreamLabel)');
   // Compact now is PRODUCT-authored text: it owns neither the pending-send slot
   // nor the draft store, so it passes `carriesUserText: false` explicitly (the

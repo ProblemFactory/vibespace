@@ -64,7 +64,7 @@ const OF = require('./owner-facts.js'); // lane agent-context-owner-facts (B-796
 const path = require('path');
 const { wrapperCaps } = require('./wrapper-files.js');
 const { capsOf, sendDoors, doorCapsOf } = require('../backend-caps.js');
-const { requestInFlight, noteTurnFlight, noteRequestSent, localCommandText } = require('../turn-state.js'); // PURE: a request's send instant — the prompt cache's in-flight fact (lane cache-warmth-tiles r4)
+const { requestInFlight, noteTurnFlight, noteRequestSent, localCommandText, activityCode } = require('../turn-state.js'); // PURE: a request's send instant — the prompt cache's in-flight fact (lane cache-warmth-tiles r4)
 const { watchStdin, nthAct } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
 const { dropStop, narrows, undone, notReached, BY_A_CARD } = require('./press-road.js');
 const { droppedRecordFor } = require('../queue-putback.js');
@@ -399,7 +399,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
         ? 'Compacting context… (a large conversation takes 1–2 minutes — Stop cancels it)'
         : `Compacting context… — asked by ${(by && by.name) || 'another session'} through vibespace-msg dispatch (1–2 minutes on a large conversation — Stop cancels it)`;
       session._streamingKind = 'compacting';
-      broadcastToSession(session, sessionId, { type: 'streaming-label', sessionId, label: session._streamingLabel, kind: 'compacting' });
+      broadcastToSession(session, sessionId, { type: 'streaming-label', sessionId, label: session._streamingLabel, kind: 'compacting', says: activityCode(session._streamingLabel) });
     }
     // 主开发 r8941 (1) + r9062 (3): a reset mark's start is SENT by a sending that WENT — after the person's words were written to the
     // conversation (never before a write that can still fail), never for a local command that sends no turn (a first message `/model …`)

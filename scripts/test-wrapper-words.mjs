@@ -4,7 +4,8 @@
 // over the stand-in programs of the two «waits» worlds; the REAL hub's reader; the page's words over the three dictionaries.
 //   ① Antigravity   ② an agent over the Agent Client Protocol   ③ what stands in English, each by its name   ④ what the page does not know
 //   ⑤ the row of a turn's end, of every agent (`row`: the hub says which it is, `rowWords` says it)   ⑥ the card of a tool that Antigravity skipped (`skipped`, `skippedToolWords`)
-// What is said of a pick in a chat of Antigravity: test-agy-waits-its-mode ⑧. On a real page, with the button of the sign-in: test-codex-waits-chrome ⑦.
+//   ⑦ the line over the input box (主开发 r18136): each sentence that the hub writes there has its code (src/turn-state.js `ACTIVITY`) and the page its words (`activityWords`)
+// What is said of a pick in a chat of Antigravity: test-agy-waits-its-mode ⑧. On a real page: test-codex-waits-chrome ⑦ (with the button of the sign-in) and ⑨.
 import { scratch, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +18,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 const { ok, report } = checker();
 const REPO = path.resolve(new URL('..', import.meta.url).pathname), require = createRequire(import.meta.url), CAPS = require(path.join(REPO, 'src/backend-caps.js')).BACKEND_CAPS;
 const { REAL, redOf, scene, m1, m2, mode, show, is } = agyWorld('wrapper-words', CAPS.antigravity.modeOrder), acp = acpWorld('wrapper-words-acp');
-const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js')), { wrapperWords, rowWords, skippedToolWords, skippedToolAnswered } = await import(path.join(REPO, 'src/lib/notice-words.js'));
+const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js')), { wrapperWords, rowWords, skippedToolWords, skippedToolAnswered, activityWords } = await import(path.join(REPO, 'src/lib/notice-words.js'));
 const [zh, ja] = await Promise.all(['zh', 'ja'].map(async (l) => (await import(path.join(REPO, `src/lib/i18n-${l}.js`))).default));
 
 /** the record as the hub draws it; and as a page reads that card: a sentence its dictionary has not stands there with a mark (`en` has them all) */
@@ -142,4 +143,19 @@ const whole = sentOf(createMessageManager('antigravity', 's-1'), rule.ask), whol
 ok(whole === 'create pending run_command' && wholeRed === 'create pending no word of it, edit permission run_command' && theirs === 'create pending no word of it, edit permission no word of it', `one piece: ${whole}; RED (the card, then its ask): ${wholeRed}; an agent's own request as before`, show({ whole, wholeRed, theirs }));
 const kept = { ...asks[0].p1, resolved: 'denied' }, after = ['skip', 'retry', 'rule', 'constructor', null].map((id) => T.map((t) => skippedToolAnswered({ ...kept, selectedOptionId: id }, t('Denied'), t))), wants = T.map((t) => skippedToolWords(kept.skipped, t));
 ok(is(after, ['skip', 'retry', 'rule', null, null].map((id) => wants.map((w, i) => `${w.head} — ${id ? w.names[id] : T[i]('Denied')}`))) && skippedToolAnswered({ resolved: 'denied', selectedOptionId: 'skip' }, 'Denied', T[1]) === null && skippedToolAnswered(null, 'Denied', T[1]) === null, `and once it is answered it says what became of the tool: ${after[0].join(' · ')}`, show({ after }));
+
+console.log('⑦ the line over the input box');
+/** every sentence a source writes there: the texts right of `newLabel =` and `_streamingLabel =`, a name of the program's in one as ‹1›, ‹2› …; and its frames that carry one and no code */
+const { ACTIVITY, activityCode, activityParts, turnStateEffect } = require(path.join(REPO, 'src/turn-state.js'));
+const linesOf = (src) => [...src.matchAll(/(?:newLabel|[sS]treamingLabel) = ([^;]*);/g)].flatMap(([, is]) => { const out = [], rest = is.replace(/`((?:[^`$]|\$\{[^{}]*\})*)`/g, (_, text) => { let i = 0; out.push(text.replace(/\$\{[^{}]*\}/g, () => `‹${++i}›`)); return ''; }); return [...out, ...[...rest.matchAll(/'([^'\n]+)'/g)].map((m) => m[1])]; });
+const FRAME = /type: 'streaming-label'[^}]*\}/g, bareFrames = (src) => (src.match(FRAME) || []).filter((f) => !/label: ''/.test(f) && !/ says: activityCode\(/.test(f)), HUB = ['src/server/stdout/claude-stream-json.js', 'src/server/stdout/codex-events.js', 'src/server/stdout/acp-events.js', 'src/server/user-input.js', 'src/ws-handler.js'].map((rel) => fs.readFileSync(path.join(REPO, rel), 'utf8'));
+const TEXTS = [...new Set([turnStateEffect('running').label, ...HUB.flatMap(linesOf)])], lines = TEXTS.map((text) => { const code = activityCode(text); return { text, code, said: T.map((t) => activityWords(code, text, t)) }; });
+const ROAD = ' through vibespace-msg dispatch', kept1 = (l) => (l.text.match(/‹\d›/g) || []).every((x) => l.said.every((s) => s.includes(x))), alien = (s) => s.replace(/‹\d›|\bAPI\b/g, '').match(/!!|[a-z]{2,}/i)?.[0];
+ok(lines.every((l) => l.code && l.said.every(Boolean) && l.said[0] === l.text.replace(ROAD, '') && !alien(l.said[1]) && !alien(l.said[2]) && new Set(l.said).size === 3 && kept1(l)) && is([...new Set(lines.map((l) => l.code))].sort(), Object.keys(ACTIVITY).sort()),
+  `the ${lines.length} sentences that the hub writes there: the English page says each word for word, but for the name of a command in one (no word for a person), the others in their language, a name of the program's as it is:\n    ${lines.map((l) => l.said.join(' · ')).join('\n    ')}`, show({ lines, codes: Object.keys(ACTIVITY) }));
+const more = linesOf(`${HUB[0]}\nif (x) newLabel = y ? \`warming \${y} up\` : 'cooling down';\n`).filter((text) => !activityCode(text)), cutOff = HUB.map((src) => bareFrames(src.replace(', says: activityCode(', ', less: (')).length);
+ok(is(more, ['warming ‹1› up', 'cooling down']) && HUB.every((src) => !bareFrames(src).length) && is(cutOff, [1, 1, 1, 1, 0]) && HUB[4].includes('streamingSays: activityCode(streamingLabel)'), `each frame with a line in it, and an attach's answer, bears the code; RED: a sentence that is not in the table («${more.join('», «')}»), a frame without its code`, show({ more, cutOff, bare: HUB.map(bareFrames) }));
+const ask1 = (code, text) => activityWords(code, text, T[1]), ours = ['running tool', 'API retrying (1/10, connection error)…', ACTIVITY['compact-asked'].replace('{name}', 'another session')].map((text) => ask1(activityCode(text), text));
+ok(ours.every((x) => x && !alien(x)) && ask1('running', 'running a{tool}b\n$& c') === '正在运行 a{tool}b\n$& c' && is(activityParts('retrying', 'API retrying (?/10, a, b/c)…'), { n: '?', max: '10', why: 'a, b/c' }), `what the hub itself puts in the place of a name is said in the language of the page: ${ours.join(' · ')}; a name is carried as it is`, show({ ours, odd: ask1('running', 'running a{tool}b\n$& c') }));
+ok([[undefined, 'running Bash'], ['one-more', 'running Bash'], ['constructor', 'running Bash'], [7, 'running Bash'], ['running', 'responding'], ['running', 'running '], ['thinking', 'thinking... more'], ['retrying', 'API retrying (1/10)…'], ['thinking', ''], ['thinking', null]].every(([code, text]) => ask1(code, text) === null) && activityCode('') === undefined && activityCode('a line of a hub to come') === undefined, 'no code, as from a hub before this, a code this page does not know, a text that is not that sentence: the page shows the text');
 report();

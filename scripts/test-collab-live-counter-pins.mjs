@@ -43,7 +43,7 @@ console.log('— ④ wiring pins (a pure composer with an unstaged call site is 
     /this\._onCreateMessage\(op\.message(?:, op\.before \? op : null)?\);\s*\n\s*this\._noteRecordKind\(op\.message\);/.test(cv)
     && /this\._onEditMessage\(op\.id, op\.fields\);[\s\S]{0,140}this\._noteRecordKind\(this\._messages\.find\(\(m\) => m\.id === op\.id\) \|\| op\.fields\);/.test(cv));
   check('the server stays the label authority: the override yields back ONLY what it took',
-    /_onServerStreamLabel\(label, kind\) \{/.test(cv) && /this\._collabLabelShown = false; \/\/ the server is writing the line itself now/.test(cv)
+    /_onServerStreamLabel\(label, kind, says = null\) \{/.test(cv) && /this\._collabLabelShown = false; \/\/ the server is writing the line itself now/.test(cv)
     && /if \(this\._collabLabelShown\) \{\s*\n\s*this\._collabLabelShown = false;/.test(cv)
     && !/if \(msg\.label\) this\._showTyping\(msg\.label, msg\.kind \|\| null\);/.test(cv));
   check('turn end FREEZES every surface (a ticking age on a finished turn reads as progress)',

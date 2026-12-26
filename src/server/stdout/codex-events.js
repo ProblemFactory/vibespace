@@ -15,6 +15,7 @@ const { codexRefusalOf } = require('../../harnesses/model-refusals.js'); // B-e2
 const { codexErrorEnum } = require('../../harnesses/codex-quota.js'); // lane auto-resume-bulk: THE reader of codexErrorInfo's two shapes (never a second one)
 const { acked, linkStateOf, withAge } = require('../../server/input-road.js'); // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
 const { notSaved } = require('../../server/press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
+const { activityCode } = require('../../turn-state.js');   // PURE: which sentence the line over the input box is (r18136)
 
 const protocol = 'codex-events';
 
@@ -285,7 +286,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             }
             if (newLabel !== null && session._streamingLabel !== newLabel) {
               session._streamingLabel = newLabel;
-              broadcastToSession(session, id, { type: 'streaming-label', sessionId: id, label: newLabel, kind: session._streamingKind || null });
+              broadcastToSession(session, id, { type: 'streaming-label', sessionId: id, label: newLabel, kind: session._streamingKind || null, says: activityCode(newLabel) });
             }
           }
           // Codex quota signals → pool/auto-resume engine (P2): readings +

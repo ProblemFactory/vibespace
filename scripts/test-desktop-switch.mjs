@@ -629,7 +629,7 @@ console.log('⑪ THE WAITING DOORS (lane phone-take-photo, the owner 2026-11-10 
     ok(!seenA.waiting && verdictOf(B1.waiting), 'THE RULE, per device: the person LOOKED at it on one device (seen) — the other still waits for them until a turn starts', { seenA, B1 });
     ok(step({ why: ['turn'], waiting: false }, 'start').why.length === 0, 'a reason outlives no blink');
     // r3 (主开发's tidy ①): the start is the TURN SEQUENCE's — a record of a turn past the completed one — never a label
-    const cv = read('src/lib/chat-view.js'), lab = cv.slice(cv.indexOf('  _onServerStreamLabel(label, kind) {'), cv.indexOf('\n  }\n', cv.indexOf('  _onServerStreamLabel(label, kind) {')));
+    const cv = read('src/lib/chat-view.js'), lab = cv.slice(cv.indexOf('  _onServerStreamLabel(label, kind, says = null) {'), cv.indexOf('\n  }\n', cv.indexOf('  _onServerStreamLabel(label, kind, says = null) {')));
     const ts = cv.slice(cv.indexOf('  _turnStarted() {'), cv.indexOf('\n  }\n', cv.indexOf('  _turnStarted() {')));
     ok(!!lab && !/_turnStarted\(/.test(lab) && gateOf(/turnWaitStep\(\{ why: \[\.\.\.\(w\._waitWhy \|\| \[\]\)\], waiting: cl\.contains\('window-waiting'\) \}, 'start'\)/.test(ts)) && gateOf(/import \{ turnWaitStep, turnSeq \} from '\.\.\/desktop-switch\.js';/.test(cv))
       && gateOf(/this\._channelTouches\?\.noteTurn\(msg\.ts\);\n(?:\s*\/\/[^\n]*\n)*\s*this\._turnSeqNote\(\{ record: msg \}\);/.test(cv)) && gateOf(/this\._statusBar\.turnCost\(op\.data\?\.cost, op\.data\?\.modelUsage\);\n\s*this\._turnSeqNote\(\{ done: true \}\);/.test(cv))

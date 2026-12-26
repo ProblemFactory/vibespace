@@ -11,6 +11,7 @@
 const { acked } = require('../input-road.js');   // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
 const { notSaved } = require('../press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 const { openedSaid } = require('../../resume-line.js');   // PURE: what a conversation was opened with (r16227 (4))
+const { activityCode } = require('../../turn-state.js');   // PURE: which sentence the line over the input box is (r18136)
 
 const protocol = 'acp-events';
 /** dtach's clear-screen kickoff to an attaching client — the SAME burst claude-stream-json.js strips
@@ -319,7 +320,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
           }
           if (newLabel !== null && session._streamingLabel !== newLabel) {
             session._streamingLabel = newLabel;
-            broadcastToSession(session, id, { type: 'streaming-label', sessionId: id, label: newLabel, kind: session._streamingKind || null });
+            broadcastToSession(session, id, { type: 'streaming-label', sessionId: id, label: newLabel, kind: session._streamingKind || null, says: activityCode(newLabel) });
           }
           feedLive(session, msg);
         } catch (e) { console.error(`[acp] record handling failed (${msg.kind || msg.type}): ${e.message}`); }

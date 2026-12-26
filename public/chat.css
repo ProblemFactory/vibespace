@@ -2493,6 +2493,7 @@ body.hide-empty-thinking .chat-compact .chat-msg.chat-empty-thinking { display: 
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) {
   .chat-view .chat-input-area { padding: 8px 12px; gap: 8px; }
   .chat-input-area > .chat-todo-display, .chat-input-area > .chat-stream-status { padding: 0; white-space: nowrap; overflow: hidden; }
+  .chat-stream-status > .chat-stream-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* a long line (a compaction's) is cut, never the Stop behind it */
   .chat-input-wrap.chat-input-phone { gap: 8px; }
   .chat-plus-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 36px; height: 36px; margin-bottom: 4px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: var(--bg-input); color: var(--text-dim); cursor: pointer; }
   .chat-plus-btn:active { background: var(--bg-hover); color: var(--text); }

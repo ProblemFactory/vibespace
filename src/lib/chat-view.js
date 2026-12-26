@@ -15,7 +15,7 @@ import { landedAway } from './agent-meta.js';   // 主开发 r13622 P2: the one 
 import { ChatSearch } from './chat-search.js';
 import { ChatRenderers, toolDisplayName, formatSleepRemaining, formatSettleRemaining, isCompactSummaryText, resumeLoadingWords, resumeEndedWords, forkLoadNeverLanded } from './chat-renderers.js';
 import { fmtElapsed } from './subagent-card.js'; // lane agy-subagent-cards: a running subagent card's elapsed time
-import { wrapperWords } from './notice-words.js';   // B-a134: a sentence the Codex wrapper sent as a code
+import { wrapperWords, activityWords } from './notice-words.js';   // B-a134: a sentence the Codex wrapper sent as a code
 import { sayWait } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): a wait's words — the running turn's age, the starts the stream showed
 import { ChatInput } from './chat-input.js';
 import { ChatStatusBar } from './chat-status-bar.js';
@@ -1574,7 +1574,7 @@ class ChatView {
       } else if (msg.type === 'send-wait' && msg.sessionId === sessionId) {   // B-574d «big message»: the hub holds a send of this box, or its wait ended
         this._chatInput?.sendWaits?.(msg.msgId, msg.waits === true);
       } else if (msg.type === 'streaming-label' && msg.sessionId === sessionId) {
-        this._onServerStreamLabel(msg.label, msg.kind || null);
+        this._onServerStreamLabel(msg.label, msg.kind || null, msg.says);
       } else if (msg.type === 'auto-resume' && msg.sessionId === sessionId) {
         this._statusBar?.setAutoResume?.(msg.status || null);
       } else if (msg.type === 'response-style-updated' && msg.sessionId === sessionId) {
@@ -1923,7 +1923,7 @@ class ChatView {
           if (Array.isArray(meta.leftBehind)) for (const d of meta.leftBehind) this._sayLeftBehind(d || {});   // B-69a7 (d): drawn once (kept where still on the page)
           this._redrawKeptLines();   // B-437e U3: a history redraw never drops a kept line
         }
-        if (isStreaming) this._onServerStreamLabel(meta?.streamingLabel || t('thinking...'), meta?.streamingKind || null);
+        if (isStreaming) this._onServerStreamLabel(meta?.streamingLabel || t('thinking...'), meta?.streamingKind || null, meta?.streamingSays);
         else this._hideTyping?.();
         return;
       }
@@ -1990,7 +1990,7 @@ class ChatView {
     this._probeTurns(meta);   // the minimap's turn data and the gap probe (STAGE B, r7927 (4): none for a ring slab)
 
     this._applyLiveMeta(meta);
-    if (isStreaming) this._onServerStreamLabel(meta?.streamingLabel || t('thinking...'), meta?.streamingKind || null);
+    if (isStreaming) this._onServerStreamLabel(meta?.streamingLabel || t('thinking...'), meta?.streamingKind || null, meta?.streamingSays);
     this._scrollToBottom();
     // the view keeps its own last first-paint cost (perf lane A): the suites read
     // it off the view (test-chat-paging prints it; the metric ring is sampled)
@@ -7673,8 +7673,9 @@ class ChatView {
     }
   }
 
-  /** The server's own activity label — remembered so the collab label can yield back to it. */
-  _onServerStreamLabel(label, kind) {
+  /** The server's own activity label — remembered so the collab label can yield back to it. `says`: which sentence it is, to say it in the reader's language (r18136); without it the text stands. */
+  _onServerStreamLabel(label, kind, says = null) {
+    label = (label && activityWords(says, label, t)) || label;
     this._serverStreamLabel = label || '';
     this._serverStreamKind = kind || null;
     this._collabLabelShown = false; // the server is writing the line itself now
@@ -9251,7 +9252,7 @@ class ChatView {
       // and nothing else re-states it.
       this._applyLiveMeta(msg);
       // Sync streaming label from server
-      if (msg.isStreaming) this._onServerStreamLabel(msg.streamingLabel || t('thinking...'), msg.streamingKind || null);
+      if (msg.isStreaming) this._onServerStreamLabel(msg.streamingLabel || t('thinking...'), msg.streamingKind || null, msg.streamingSays);
       else this._hideTyping();
       this._floorSet(msg.historyFloor);
       this._reattachCatchUp({ total: msg.totalCount });
@@ -9299,7 +9300,7 @@ class ChatView {
     }
     try { this._trace('reattach:held', { applied, skipped, failed, opSeq: msg.opSeq, poisoned: this._seqPoisoned ? 1 : 0 }); } catch { }
     this._judgeLostSends(msg);   // 主开发 r11400: the replay is applied — what it did not land, and no queue row holds, was not taken
-    if (msg.isStreaming) this._onServerStreamLabel(msg.streamingLabel || t('thinking...'), msg.streamingKind || null);
+    if (msg.isStreaming) this._onServerStreamLabel(msg.streamingLabel || t('thinking...'), msg.streamingKind || null, msg.streamingSays);
     else this._hideTyping();
   }
 

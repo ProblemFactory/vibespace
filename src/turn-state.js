@@ -336,7 +336,34 @@ function reconciledSay(sessionId, rec, turnState, kinds) {
 }
 const kindWordOrKind = (k) => (typeof k === 'string' && /^(?:sub:)?[a-z_]{1,40}(?:\/[a-z_-]{1,40})?(?::[a-z_]{1,20})?$/.test(k) ? k : 'other');
 
+// ── THE LINE OVER THE INPUT BOX, BY A CODE (主开发 r18136) ──
+// `session._streamingLabel` is written in English, each of its sentences by the reader that knows what goes on. A page gets it as it is, and beside it which of THESE it is (`says` of a `streaming-label`,
+// `streamingSays` of an attach's answer): src/lib/notice-words.js activityWords says that one in the reader's language. What a program names itself in it (a tool, a hook, a hint, why it asks again) is read
+// out of the English by the sentence's own form, on the page as here: ONE table. A text that is none of these goes without a code, and the page shows it. (The hooks' form stands before the hint's.)
+const ACTIVITY = {
+  thinking: 'thinking...', responding: 'responding', running: 'running {tool}', retrying: 'API retrying ({n}/{max}, {why})…',
+  compacting: 'Compacting the conversation…', 'compact-hooks': 'Compacting: running {hook} hooks…', 'compact-hint': 'Compacting: {hint}',
+  'compact-sent': 'Compacting context… (a large conversation takes 1–2 minutes — Stop cancels it)',
+  'compact-asked': 'Compacting context… — asked by {name} through vibespace-msg dispatch (1–2 minutes on a large conversation — Stop cancels it)',
+};
+/** the words that stand in `text` where the sentence `code` has its braces; {} where it has none; null = the text is not that sentence, or no such code */
+function activityParts(code, text) {
+  if (typeof code !== 'string' || !Object.hasOwn(ACTIVITY, code)) return null;
+  const form = ACTIVITY[code].split(/\{(\w+)\}/), said = String(text || ''), parts = {};
+  if (!said.startsWith(form[0])) return null;
+  let at = form[0].length;
+  for (let i = 1; i < form.length; i += 2) {
+    const next = form[i + 1], end = i + 2 < form.length ? said.indexOf(next, at) : said.endsWith(next) ? said.length - next.length : -1;
+    if (end <= at) return null;
+    parts[form[i]] = said.slice(at, end); at = end + next.length;
+  }
+  return at === said.length ? parts : null;
+}
+/** which sentence the text is; undefined = none of them (the frame then has no such field) */
+function activityCode(text) { return text ? Object.keys(ACTIVITY).find((code) => activityParts(code, text)) : undefined; }
+
 module.exports = { TURN_STATES, isTurnState, turnStateEffect, reconcileAttachStreaming, SIDECAR_SETTLE_MS, AUTHORITATIVE_SETTLE_MS,
   turnStateInRing, restoredTurnState, restoredStreaming, waitingOnUser, stallVerdict, STALL_SILENCE_MS, STALL_COOLDOWN_MS, STALL_MAX_REATTACH,
   requestInFlight, noteTurnFlight, noteRequestSent, sendsRequest, noteSubRequestSent, sendsSubRequest,
-  sendEndsAtLocalReply, noTurnReply, localCommandText, stopsAtLocalReply, recordKind, noteRecordKind, reconciledSay, KINDS_KEPT };
+  sendEndsAtLocalReply, noTurnReply, localCommandText, stopsAtLocalReply, recordKind, noteRecordKind, reconciledSay, KINDS_KEPT,
+  ACTIVITY, activityParts, activityCode };

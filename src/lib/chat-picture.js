@@ -96,7 +96,7 @@ export function installChatPicture(ChatView) {
         if (answer.goal != null) { this._onGoalUpdated(answer.goal, answer.goalElapsed); if (answer.goalStatus) this._statusBar.setGoalStatus(answer.goalStatus); }
         this._applyLiveMeta(facts);
         for (const d of Array.isArray(leftBehind) ? leftBehind : []) this._sayLeftBehind(d || {});
-        if (answer.isStreaming) this._onServerStreamLabel(answer.streamingLabel || t('thinking...'), answer.streamingKind || null); else this._hideTyping();
+        if (answer.isStreaming) this._onServerStreamLabel(answer.streamingLabel || t('thinking...'), answer.streamingKind || null, answer.streamingSays); else this._hideTyping();
         const kept = { ...answer }; for (const k of [...LIVE_KEYS, 'leftBehind']) delete kept[k];
         this._resetPending = kept;
         this._resetQueue = (this._resetQueue || []).map((h) => (h.epoch === this._normEpoch ? { op: this._pictureOp(h.op, P), epoch: h.epoch } : h));

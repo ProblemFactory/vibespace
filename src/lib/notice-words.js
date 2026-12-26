@@ -6,9 +6,10 @@
 //     reply (its words say more); the pool's notice of it is for every OTHER page. The page knows its own press by the press's OWN MARK:
 //     the id it sends with the press, which the hub makes the notice's key — marked BEFORE the press is sent (a notice can arrive before
 //     the reply), read once (taken), never a timer. At most 64 marks are kept (a press whose notice never comes leaves its mark behind).
-// PURE apart from the one Set of marks; imports two tables of words (a mode's, an effort's), pure as well.
+// PURE apart from the one Set of marks; imports two tables of words (a mode's, an effort's) and the forms of the line over the input box, pure as well.
 import { permissionModeWords } from './permission-mode-labels.js';
 import { effortFace } from './strip-faces.js';
+import { activityParts } from '../turn-state.js';
 const OWN = new Set();
 const OWN_MAX = 64;
 
@@ -253,6 +254,24 @@ export function rowWords(block, t) {
   if (!head) return null;
   const rest = (row.says && wrapperWords(row.says, t)) || (text.startsWith(`${head}: `) ? text.slice(head.length + 2) : '');
   return rest ? t('{label}: {value}', { label, value: rest }) : text === head ? label : null;
+}
+/** THE LINE OVER THE INPUT BOX in the reader's language (主开发 r18136): `code` says which of the hub's sentences the English `text` is (src/turn-state.js ACTIVITY); what a program names in it (a tool, a hook, a hint, why it asks
+ *  again) stays as it is. null = the caller shows the text: a hub that sends no code, a code this page does not know, a text that is not that sentence. PURE */
+export function activityWords(code, text, t) {
+  const p = activityParts(code, text);
+  if (!p) return null;
+  switch (code) {
+    case 'thinking': return t('thinking...');
+    case 'responding': return t('responding');
+    case 'running': return t('running {tool}', { tool: p.tool === 'tool' ? t('tool') : p.tool });   // `tool`: the hub's own word for one the program did not name
+    case 'retrying': return t('API retrying ({n}/{max}, {why})…', { n: p.n, max: p.max, why: p.why === 'connection error' ? t('connection error') : p.why });
+    case 'compacting': return t('Compacting the conversation…');
+    case 'compact-hooks': return t('Compacting: running {hook} hooks…', { hook: p.hook });
+    case 'compact-hint': return t('Compacting: {hint}', { hint: p.hint });
+    case 'compact-sent': return t('Compacting context… (a large conversation takes 1–2 minutes — Stop cancels it)');
+    case 'compact-asked': return t('Compacting context… — asked by {name} (1–2 minutes on a large conversation — Stop cancels it)', { name: p.name === 'another session' ? t('another session') : p.name });   // (the hub's text names the command too: no word for a person)
+    default: return null;
+  }
 }
 /** THE CARD OF A TOOL THAT ANTIGRAVITY SKIPPED for want of an approval, in the reader's language (`skipped` of its permission: the tool, the rule it offers; data/bin/agy-wrapper.js softDenyCard, whose `options` these are):
  *  its head, the names of its buttons by their ids, and what each «Allow» does. null = no such card (the caller names it as any other). PURE */

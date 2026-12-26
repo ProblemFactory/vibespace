@@ -15,6 +15,7 @@
 //      pages that it runs as sent, and in which mode, and each runs in the mode it was sent in
 //   ⑦ what Antigravity's wrapper says of a typed command, of a Stop and of an account that is not signed in (主开发 r17960): on each page in its language, the last with a button that opens Manage agents; and the card of a tool that it skipped, answered on one page and settled on both
 //   ⑧ a message that waits in the hub, behind a mode that was picked over a connection that nobody reads: a Stop puts it back into the box of both pages, one from the phone while a turn runs, one from the page that sent it where none does; what is sent behind that one runs alone, in the picked mode (row B-b4bf)
+//   ⑨ the line over the input box (主开发 r18136): what goes on, on each page in its language, as the hub says it, as it is told anew over a connection that came back, and by a hub that sends no code; its Stop stays inside a phone's page however long the line is
 // PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`), one a scene, language and width.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -30,7 +31,8 @@ import { idOf, endId } from './lib/ends-by-identity.mjs';
 import { checker } from './lib/check.mjs';
 import { acpWorld } from './lib/acp-waits-world.mjs';
 import { agyWorld } from './lib/agy-waits-world.mjs';
-import { modeFromWords, wrapperWords, skippedToolWords, skippedToolAnswered } from '../src/lib/notice-words.js';
+import { modeFromWords, wrapperWords, skippedToolWords, skippedToolAnswered, activityWords } from '../src/lib/notice-words.js';
+import { ACTIVITY, activityCode } from '../src/turn-state.js';
 const require = createRequire(import.meta.url), repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
@@ -41,14 +43,14 @@ const ZH = (await import('../src/lib/i18n-zh.js')).default, SHOTS = process.env.
 const TMP = scratchDir('stmp-codex-waits-chrome'); fs.chmodSync(TMP, 0o700);
 const VNC_ENV = await vncEnv(), [PORT, CDP_PORT] = await freePorts(2);
 const root = mintRoot('codex-waits-wt'), wt = path.join(root, 't'), home = path.join(root, 'home'), bin = path.join(root, 'stub'), chromeHome = path.join(root, 'chrome-home');
-const PLACES = ['shop', 'stays', 'killed', 'closed', 'open', 'anti', 'out', 'taken'].map((n) => path.join(home, 'work', n)), [SHOP, STAYS, KILLED, CLOSED, OPEN, ANTI, OUT, TAKEN] = PLACES, THREAD = '019b0000-0000-7000-8000-00000000d0b';
+const PLACES = ['shop', 'stays', 'killed', 'closed', 'open', 'anti', 'out', 'taken', 'line'].map((n) => path.join(home, 'work', n)), [SHOP, STAYS, KILLED, CLOSED, OPEN, ANTI, OUT, TAKEN, LAMPS] = PLACES, THREAD = '019b0000-0000-7000-8000-00000000d0b';
 for (const d of [bin, chromeHome, ...PLACES, ...PLACES.map((p) => p + '-cap'), path.join(home, '.claude', 'projects'), path.join(home, '.claude', 'sessions'), path.join(home, '.config'), path.join(home, '.vibespace')]) fs.mkdirSync(d, { recursive: true });
 
 // ── the stand-in codex: the version it is asked for, or the stand-in app-server; what it is asked goes into <its folder>-cap, and <its folder>-end ends its turn ──
 fs.writeFileSync(path.join(bin, 'codex'), `#!${process.execPath}
 if (process.argv[2] !== 'app-server') { process.stdout.write('codex-cli 0.177.3\\n'); process.exit(0); }
 const at = process.cwd();
-Object.assign(process.env, { STAND_IN_TIMED_TURNS: '1', STAND_IN_TURN_MS: '80', STAND_IN_CAPTURE_DIR: at + '-cap', STAND_IN_END_FILE: at + '-end', STAND_IN_THREAD: ${JSON.stringify(THREAD)} + ${JSON.stringify(PLACES)}.indexOf(at) });
+Object.assign(process.env, { STAND_IN_TIMED_TURNS: '1', STAND_IN_TURN_MS: '80', STAND_IN_CAPTURE_DIR: at + '-cap', STAND_IN_END_FILE: at + '-end', STAND_IN_THREAD: ${JSON.stringify(THREAD)} + ${JSON.stringify(PLACES)}.indexOf(at), ...(at === ${JSON.stringify(LAMPS)} ? { STAND_IN_BEGIN_LATE_MS: '6000' } : {}) });   // (there a compaction is taken at once and begins 6 s later)
 require(${JSON.stringify(path.join(repo, 'scripts/fixtures/codex-stand-in-app-server.cjs'))});
 `, { mode: 0o755 });
 // …the stand-ins of the two others: each notes in <its folder>-cap what a message ran under, and the file `end` there ends its turn (Antigravity's says the file `says` on its stderr). Asked for anything but a conversation they answer nothing
@@ -191,13 +193,16 @@ try {
   /** what a wrapper says as a code with its facts: the line in the conversation, on each page in its language */
   const LINE = (line) => `[...${VIEW}._container.querySelectorAll('.chat-harness-notice')].find((e) => e.getClientRects().length > 0 && e.textContent.trim().startsWith(${JSON.stringify(line)}))`;
   const sentence = async (facts) => { const said = []; for (const p of both) { const line = wrapperWords(facts, p.t, null, 'antigravity'); said.push({ line, there: !!(await until(() => p.ev(`!!${LINE(line)}`), 10000)) }); } return { said, fine: said.every((x) => x.there) && said[0].line !== said[1].line }; };
+  /** the line over the box as it is drawn on both pages: this sentence, each in its language, and the Stop beside it whole and to be pressed */
+  const lineNow = (p) => p.ev(`((e) => { const b = e?.querySelector('.chat-interrupt-btn'), r = b?.getBoundingClientRect(); return e && { words: e.querySelector('.chat-stream-label')?.textContent, stop: !!r && r.width > 0 && r.right <= innerWidth && b.contains(document.elementFromPoint(r.right - 2, r.y + r.height / 2)) }; })(${VIEW}._container.querySelector('.chat-stream-status:not(.hidden)'))`);
+  const drawn = async (code, text, name = '') => { const r = []; for (const p of both) { const want = activityWords(code, text, p.t); await p.front(); r.push({ want, is: await until(async () => { const l = await lineNow(p); return l && l.words === want && l.stop ? l : null; }, 10000), now: await lineNow(p) }); if (name) await p.shot(`line-${name}`); } return { r, fine: r.every((x) => !!x.want && !!x.is) && r[0].want === text.replace(' through vibespace-msg dispatch', '') && r[1].want !== r[0].want }; };
   const CAPS = require(path.join(repo, 'src/backend-caps.js')).BACKEND_CAPS, { WAITS } = require(path.join(repo, 'src/waits-as-typed.js'));
   fs.mkdirSync(path.join(home, '.gemini', 'antigravity-cli'), { recursive: true }); fs.writeFileSync(path.join(home, '.vibespace-agy-account'), '');   // the hub's home is an account's here: the mark is what the wrapper of Antigravity looks for
   for (const [backend, rule, cwd, name, wide, first, next] of [['opencode', WAITS.acp, OPEN, 'Open road', 'build', 'plan m-a low', 'build m-a low'], ['antigravity', WAITS.agy, ANTI, 'Far moon', 'bypassPermissions', 'plan - -', 'all - -']]) {
     // (a word of the hub's own may stand in front of the first message: each line is read by its end)
     const want = [`${FIRST}: ${first}`, `${SIGN}: ${first}`, `${LIST}: ${next}`], id = await begin(cwd, { backend, permissionMode: 'plan' }), there = !!id && !!(await desk.open(id, name, cwd, backend)) && !!(await phone.open(id, name, cwd, backend)), says = rule.modeFrom, row = CAPS[backend].inputModes.queueVerbs;
     const ranAt = () => { try { return fs.readFileSync(path.join(cwd + '-cap', 'ran'), 'utf8').split('\n').filter(Boolean); } catch { return []; } };
-    await desk.send(FIRST); const on = !!(await desk.runs()) && !!(await phone.runs()) && !!(await until(() => ranAt().length === 1, 15000));
+    await desk.send(FIRST); const on = !!(await desk.runs()) && !!(await phone.runs()) && !!(await until(() => ranAt().length === 1, 15000)), thinks = await drawn('thinking', 'thinking...', `thinking-${backend}`); ok(thinks.fine, `${backend}: the line over the box says what goes on, on each page in its language: ${thinks.r.map((x) => x.want).join(' · ')}`, thinks.r);
     await desk.send(SIGN); const before = await desk.shows([SIGN]); await phone.shows([SIGN]);
     const zh = await phone.menu(); await phone.shot(`mode-menu-${backend}`); const shut = await phone.shut();
     const en = await desk.menu(); await desk.shot(`mode-menu-${backend}`); const picked = await desk.pick(wide);
@@ -255,6 +260,24 @@ try {
   await desk.ev(`(${BOX}.select(), true)`); await desk.send(BLUE); const ranT = await until(() => (starts(TAKEN).length >= 2 ? starts(TAKEN) : null), 20000), idleB = await idle8(); await desk.shot('sent-behind-it'); await phone.shot('sent-behind-it');
   ok(linkB.fine && runsB && pressedB === true && tookB && boxB.every(Boolean) && quietB.every(Boolean), 'nothing runs but the message that waits: the Stop puts it back into the box of both pages, and neither says that anything runs', { linkB, sinceB, runsB, pressedB, miss: desk.press.lastMiss, tookB, boxB, quietB });
   ok(same(ranT, [`${FIRST}: workspaceWrite`, `${BLUE}: readOnly`]) && stops() === 1 && idleB.every(Boolean), 'one turn begins behind it, that of the message sent then, in the mode that was picked; the program was asked to stop once, for the first turn', { ranT: ranT || starts(TAKEN), stops: stops(), idleB });
+  console.log('⑨ the line over the input box, on each page in its language');
+  const L = await begin(LAMPS), deskL = !!L && !!(await desk.open(L, 'Lamp lane', LAMPS)); await desk.send(FIRST); const onL = !!(await desk.runs()) && !!(await phone.open(L, 'Lamp lane', LAMPS)), writes9 = await drawn('responding', 'responding', 'responding');
+  await phone.ev(`(${VIEW}._onServerStreamLabel('a line of before', null), app.ws.ws.close(), true)`); const told9 = await drawn('responding', 'responding'); turnEnds(LAMPS); const idleL = await idle8();
+  await desk.send('HOLD-CMD Count the lamps'); const runs9 = await drawn('running', 'running exec_command', 'running-codex');
+  ok(deskL && onL && writes9.fine && idleL.every(Boolean) && runs9.fine, `an answer that is written, and a tool that runs, by its own name: ${[writes9, runs9].flatMap((x) => x.r.map((y) => y.want)).join(' · ')}`, { deskL, onL, writes9, idleL, runs9 });
+  ok(told9.fine, 'a page whose connection ended and came back is told anew, in its language', told9.r);
+  /** a frame of the hub's, handed to both pages */
+  const hand = async (label, says) => { for (const p of both) await p.ev(`(${VIEW}._handler(${JSON.stringify({ type: 'streaming-label', sessionId: L, label, kind: /^Compacting/.test(label) ? 'compacting' : null, says })}), true)`); };
+  const TEXTS = [['running Bash', 'running-bash'], ['API retrying (2/10, HTTP 529)…'], [ACTIVITY.compacting, 'compacting'], ['Compacting: running pre compact hooks…'], ['Compacting: keep the open tasks'], [ACTIVITY['compact-sent']], [ACTIVITY['compact-asked'].replace('{name}', 'Night market'), 'compact-asked']], handed = [];
+  for (const [text, name] of TEXTS) { await hand(text, activityCode(text)); handed.push(await drawn(activityCode(text), text, name)); }
+  await phone.ev(`(document.head.insertAdjacentHTML('beforeend', '<style id="whole9">.chat-stream-status > .chat-stream-label { min-width: auto !important; overflow: visible !important; }</style>'), true)`);
+  const pushed = await lineNow(phone); await phone.shot('line-red-not-cut'); await phone.ev(`(document.getElementById('whole9').remove(), true)`); const back9 = await lineNow(phone);
+  ok(!!pushed && pushed.stop === false && back9?.stop === true && pushed.words === back9.words, 'the longest line is cut on the phone and its Stop stands whole beside it; RED (the words are not cut): the Stop is outside the page', { pushed, back9 });
+  ok(handed.every((x) => x.fine), `what else it says, on the phone: ${handed.map((x) => x.r[1].want).join(' · ')}`, handed.filter((x) => !x.fine).map((x) => x.r));
+  const bare9 = []; for (const says of [undefined, 'one-more']) { await hand('thinking...'); await hand('running Bash', says); bare9.push(await until(async () => (await lineNow(phone))?.words === 'running Bash', 5000)); }
+  ok(bare9.every((x) => x === true), 'RED (a hub that sends no code, or one that this page does not know): the phone shows the English', bare9);
+  turnEnds(LAMPS); const idle9 = await idle8(); ws2.send(JSON.stringify({ type: 'chat-input', sessionId: L, text: '/compact', msgId: 'compact-1' })); const packs = await drawn('compact-sent', ACTIVITY['compact-sent'], 'compact-sent'), ended9 = await idle8();
+  ok(idle9.every(Boolean) && packs.fine && ended9.every(Boolean) && asked(LAMPS, 'thread/compact/start').length === 1, `a compaction that is asked for: ${packs.r.map((x) => x.want).join(' · ')}`, { idle9, packs, ended9 });
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
 if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);

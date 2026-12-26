@@ -199,7 +199,7 @@ function countEarlierRecords(file, end, { readSlice = null, skip = null, alive =
 const SUBAGENT_LAST_READ_MS = 3000;   // after a helper's end is told: the watch stays this long (a transcript written a moment later), then one more read
 const bypassAutoAllow = require('../../server/bypass-auto-allow'); // (spelled from src/ like every require here) lane bypass-no-prompts: under bypassPermissions a can_use_tool is answered at the door
 const { ClaudeCodeAdapter } = require('../../adapters/claude-code.js');
-const { isTurnState, turnStateEffect, noteTurnFlight, noteRequestSent, sendsRequest, noteSubRequestSent, sendsSubRequest, sendEndsAtLocalReply, stopsAtLocalReply, noteRecordKind } = require('../../turn-state.js');
+const { isTurnState, turnStateEffect, activityCode, noteTurnFlight, noteRequestSent, sendsRequest, noteSubRequestSent, sendsSubRequest, sendEndsAtLocalReply, stopsAtLocalReply, noteRecordKind } = require('../../turn-state.js');
 const { userChannelKind, userChannelRecord, userFilePaths } = require('../../user-channel.js');
 const { helperWaitOf, helperWaits, noticeOf } = require('../../conversation-facts.js');   // PURE (row B-939e): what one record says of a helper that waits for its own helpers, what a task's notice says
 const { servedByThirdParty } = require('../../provider-ids.js');   // PURE (r16017 (a)): whose model a served one is
@@ -1686,7 +1686,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             }
             if (newLabel !== null && session._streamingLabel !== newLabel) {
               session._streamingLabel = newLabel;
-              broadcastToSession(session, id, { type: 'streaming-label', sessionId: id, label: newLabel, kind: session._streamingKind || null });
+              broadcastToSession(session, id, { type: 'streaming-label', sessionId: id, label: newLabel, kind: session._streamingKind || null, says: activityCode(newLabel) });
             }
           }
 

@@ -22,7 +22,7 @@ const { cwdToProjectDir, findSessionJsonlPath } = require('./session-store');
 const { get: harnessOf, spawnOf, list: harnessList } = require('./harnesses'); // S3: store.warmTranscript per harness (claude parse-cache warm / codex thread/read fallback)
 const { capsOf } = require('./backend-caps');
 const ConversationOps = require('./server/conversation-ops.js'); // design q-046: the conversations' server-side ops (the ws case and the automation door share them)      // inputModes.queueVerbs / review / renameWriteback gates (never a backend-id branch)
-const { noteTurnFlight, reconciledSay, reconcileAttachStreaming } = require('./turn-state'); // §2.5: ONE attach-time streaming decision, shared with the live consumer
+const { activityCode, noteTurnFlight, reconciledSay, reconcileAttachStreaming } = require('./turn-state'); // §2.5: ONE attach-time streaming decision, shared with the live consumer
 const { pidsMatchingCmdline, procCmdline, shortNameOf } = require('./cli-identity'); // THE process reader: the kill path's `pgrep -f` without the fork, of the dtach processes alone (B-6bb9); a pid's own argv (B-318f: the scan takes only a dtach of the socket)
 const PI = require('./proc-identity'); // the ssh kill compares the meta's recorded birth (vs_same_proc, B-5ee1)
 const { shrinkVerdict, windowIds, layerGate } = require('./lib/desktop-record.js'); // PURE (userW inc-mun7qjmw-iksh): the layout-sync shrink belt + the layer gate (design q-039 P1)
@@ -2756,6 +2756,7 @@ function registerWsHandler(wss, ctx) {
                 // ALWAYS present so a reconnecting client can clear a stale
                 // strip; harnesses without a queue report [].
                 queue: session._normalizer?.queueState?.() || [],
+                streamingSays: activityCode(streamingLabel),   // which of the hub's sentences the line over the box is (r18136)
                 // B-f3d9 U2's follow (主开发 r10403 (1)): …and the bubbles still «Queued» that list no longer names (being HANDED: off the
                 // wrapper's list, their «written» not read yet) — a page that attaches in that window keeps their chip, with no press; a
                 // manager that keeps no such list answers none
