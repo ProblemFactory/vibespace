@@ -258,6 +258,7 @@ const saysOfPick = (p) => (p && PICKED.has(p.what) ? { code: 'agy-pick', what: p
 const SAID = {
   'agy-stopped': {}, 'agy-steered': {}, 'agy-slash': { word: 40 }, 'agy-own-mode': { mode: 80 }, 'agy-rule': { rule: 300, tool: 120, later: true }, 'agy-once': { tool: 120, later: true },
   'agy-signed-out': { of: 20 }, 'agy-ended': { exit: 20 }, 'agy-refused-a-line': {}, 'agy-says': { words: 640 }, 'acp-pick': { what: 20, value: 120 }, 'acp-effort-kept': {},
+  'agy-exited': { exit: 20 }, 'agy-not-signed-in': {}, 'agy-not-running': {}, 'acp-exited': { exit: 20 },   // why a turn ended (`error.says` of its `prompt_end`)
 };
 function saysOfFacts(x) {
   if (!x || typeof x !== 'object' || !Object.hasOwn(SAID, x.code)) return null;
@@ -267,6 +268,8 @@ function saysOfFacts(x) {
 }
 /** …and three of the ACP wrapper's (row B-b79a) that name their facts beside it, as the code the page words them by (src/lib/notice-words.js wrapperWords) */
 const saysOfNotice = (rec) => (rec.says ? saysOfFacts(rec.says) : rec.noticeKind === 'runs-as-sent' ? { code: rec.mayAllowMore === true ? 'runs-as-sent-unplaced' : 'runs-as-sent' } : rec.noticeKind === 'not-sent' && typeof rec.modeNotHad === 'string' ? { code: 'mode-not-had', mode: rec.modeNotHad.slice(0, 80) } : rec.noticeKind === 'command_applied' ? saysOfPick(rec.pick) : null);
+/** a tool that Antigravity skipped for want of an approval (data/bin/agy-wrapper.js softDenyCard): its name, '' where the program named none, and the rule its card offers. Bounded: the page words the card by it (src/lib/notice-words.js skippedToolWords) */
+const skippedOf = (x) => (x && typeof x === 'object' ? { tool: String(x.tool || '').slice(0, 120), ...(x.rule ? { rule: String(x.rule).slice(0, 300) } : {}) } : null);
 /** B-60a0 U2 (主开发 r12997 / r13004): THE RECEIVER's NOTICE of a peer's message that jumped the queue (noticeKind 'jump') carries its facts —
  *  the level, the sender's name (another party's text, bounded), whether nothing was open (gap at once), whether no process list was
  *  given — so the page words it in its own language (src/lib/notice-words.js jumpNoticeWords). */
@@ -823,18 +826,18 @@ class AcpMessageManager extends MessageWindow {
     if (reason === 'cancelled' && !started) {
       // no card: nothing ran
     } else if (reason === 'cancelled') {
-      const msg = this._create({ role: 'system', status: 'interrupted', content: [{ type: 'system_info', text: 'Interrupted' }] });
+      const msg = this._create({ role: 'system', status: 'interrupted', content: [{ type: 'system_info', text: 'Interrupted', row: { code: 'interrupted' } }] });   // `row`: which row it is, for the page's words (src/lib/notice-words.js rowWords); the text is its English
       if (emit) this._emit({ op: 'create', message: msg });
     } else if (reason === 'error') {
-      const wallRoom = wallRoomOf(rec); // the usage wall's room, when this record carried the wall first (lane agy-wall-signal r2)
-      const msg = this._create({ role: 'system', status: 'error', content: [{ type: 'system_info', text: `Error: ${rec.error?.message || 'prompt failed'}`, ...(wallRoom ? { wallRoom } : {}) }] });
+      const wallRoom = wallRoomOf(rec), why = saysOfFacts(rec.error?.says); // the usage wall's room, when this record carried the wall first (lane agy-wall-signal r2)
+      const msg = this._create({ role: 'system', status: 'error', content: [{ type: 'system_info', text: `Error: ${rec.error?.message || 'prompt failed'}`, row: rec.error?.message ? { code: 'error', ...(why ? { says: why } : {}) } : { code: 'failed' }, ...(wallRoom ? { wallRoom } : {}) }] });
       if (emit) this._emit({ op: 'create', message: msg });
     } else if (reason !== 'end_turn') {
-      const text = reason === 'refusal' ? 'The agent refused to continue (this prompt and everything after it is dropped from its context)'
-        : reason === 'max_tokens' ? 'Stopped: the agent hit its token limit for this turn'
-          : reason === 'max_turn_requests' ? 'Stopped: the agent hit its per-turn request limit'
-            : `Stopped: ${reason}`;
-      const msg = this._create({ role: 'system', content: [{ type: 'system_info', text }], noticeKind: 'notice' });
+      const [text, code] = reason === 'refusal' ? ['The agent refused to continue (this prompt and everything after it is dropped from its context)', 'refused']
+        : reason === 'max_tokens' ? ['Stopped: the agent hit its token limit for this turn', 'max-tokens']
+          : reason === 'max_turn_requests' ? ['Stopped: the agent hit its per-turn request limit', 'max-requests']
+            : [`Stopped: ${reason}`, 'stopped'];
+      const msg = this._create({ role: 'system', content: [{ type: 'system_info', text, row: { code } }], noticeKind: 'notice' });
       if (emit) this._emit({ op: 'create', message: msg });
     }
     if (emit) this._emit({ op: 'meta', subtype: 'turn_complete', data: { cost: 0, modelUsage: null } });
@@ -1100,7 +1103,7 @@ class AcpMessageManager extends MessageWindow {
     if (emit) this._emit({ op: 'create', message: msg });
   }
 
-  _toolCall(u, emit) {
+  _toolCall(u, emit, held = false) {   // `held`: the caller sends the card itself
     const toolCallId = u.toolCallId || this._nextId();
     this._closeStreams('text:', emit); // text after a tool call starts a new card
     const existingId = this.toolCards.get(toolCallId);
@@ -1122,7 +1125,7 @@ class AcpMessageManager extends MessageWindow {
       backendMeta: { acpKind: u.kind || 'other', title: u.title || '', acpStatus: u.status || 'pending' },
     });
     this.toolCards.set(toolCallId, msg.id);
-    if (emit) this._emit({ op: 'create', message: msg });
+    if (emit && !held) this._emit({ op: 'create', message: msg });
     // B-f3d9 U2b (主开发 r10243 (2)): a subagent START the stream showed in THIS turn (agy's invoke_subagent row) — the wait counts it
     if (this._turnLive && u.title === 'invoke_subagent' && !this._turnSubStarts.has(toolCallId)) { this._turnSubStarts.add(toolCallId); this._sayWait(emit); }
   }
@@ -1165,7 +1168,8 @@ class AcpMessageManager extends MessageWindow {
     // no second card and never opens an ANSWERED one again. The same record alone: its instant and its whole content — an agent's request
     // ids begin again with its process. A question out of a store's transcript (`questions`) is re-stated on purpose: never held back
     if (rec.ts && !Array.isArray(rec.questions)) { const k = `${rec.ts} ${this._currentRk}`; if (this._asksDrawn.has(k)) return; this._asksDrawn.add(k); }
-    if (tc.toolCallId && !this.toolCards.has(tc.toolCallId)) this._toolCall({ ...tc, status: tc.status || 'pending' }, emit);
+    const isNew = !!tc.toolCallId && !this.toolCards.has(tc.toolCallId), whole = isNew && !!rec.skipped;   // the card of a tool that was skipped goes out with its ask on it: a page that draws it first and hears of the ask after it says «running…»
+    if (isNew) this._toolCall({ ...tc, status: tc.status || 'pending' }, emit, whole);
     const msgId = tc.toolCallId ? this.toolCards.get(tc.toolCallId) : null;
     let existing = msgId ? this.messageIndex.get(msgId) : null;
     // ASK cards (S9 remainder, B-eac2): a record carrying `questions` is the
@@ -1195,6 +1199,7 @@ class AcpMessageManager extends MessageWindow {
       options,
       resolved: null,
       kind: 'approval',
+      ...(rec.skipped ? { skipped: skippedOf(rec.skipped) } : {}),
     };
     if (!existing) {
       existing = this._create({ role: 'tool', status: 'pending', content: [{ type: 'tool_call', toolCallId: tc.toolCallId || requestId, toolName: permission.toolName, input: permission.input }], toolCallId: tc.toolCallId || requestId, toolName: permission.toolName, permission });
@@ -1209,15 +1214,16 @@ class AcpMessageManager extends MessageWindow {
     existing.permission = permission;
     if (!permission.resolved) this.pendingApprovals.set(requestId, { msgId: existing.id, permission });
     else this.pendingApprovals.delete(requestId);
-    if (emit) this._emit({ op: 'edit', id: existing.id, fields: { permission } });
+    if (emit) this._emit(whole ? { op: 'create', message: existing } : { op: 'edit', id: existing.id, fields: { permission } });
   }
   _resolvePermission(requestId, resolved, emit, optionId) {
     const p = this.pendingApprovals.get(requestId);
     if (!p) return;
     p.permission.resolved = resolved;
     if (optionId) p.permission.selectedOptionId = optionId;
-    const m = this.messageIndex.get(p.msgId);
-    if (m) { m.permission = p.permission; if (emit) this._emit({ op: 'edit', id: m.id, fields: { permission: m.permission } }); }
+    const m = this.messageIndex.get(p.msgId), over = !!m && !!p.permission.skipped && m.status === 'pending';   // a tool that the program skipped never ran, and no word of an end comes for it: its card is over with the answer
+    if (over) m.status = 'complete';
+    if (m) { m.permission = p.permission; if (emit) this._emit({ op: 'edit', id: m.id, fields: { permission: m.permission, ...(over ? { status: m.status } : {}) } }); }
     this.pendingApprovals.delete(requestId);
   }
 }

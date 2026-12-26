@@ -2527,7 +2527,7 @@ class CodexMessageManager extends MessageWindow {
           const msg = this._create({
             role: 'system',
             status: 'error',
-            content: [{ type: 'system_info', text: event.error ? `Error: ${event.error}` : 'Error' }],
+            content: [{ type: 'system_info', text: event.error ? `Error: ${event.error}` : 'Error', row: { code: 'error' } }],   // `row`: which row it is, for the page's words (src/lib/notice-words.js rowWords)
           });
           // B-e243 (lane lg-providers, 主开发 r12733): the vendor REFUSED this conversation's model (its measured codes, a remote compact's
           // failure too) — the message marked for its card; its words stay its content (under «Details»); nothing is started
@@ -2539,7 +2539,7 @@ class CodexMessageManager extends MessageWindow {
         const msg = this._create({
           role: 'system',
           status: 'interrupted',
-          content: [{ type: 'system_info', text: 'Interrupted', ...(this._cmdOpen.size ? { commandRunning: true } : {}) }],   // r14303 (the owner's word): a command the turn began had not ended at the Stop — the page says it may still run
+          content: [{ type: 'system_info', text: 'Interrupted', row: { code: 'interrupted' }, ...(this._cmdOpen.size ? { commandRunning: true } : {}) }],   // r14303 (the owner's word): a command the turn began had not ended at the Stop — the page says it may still run
         });
         if (emit) this._emit({ op: 'create', message: msg });
       }

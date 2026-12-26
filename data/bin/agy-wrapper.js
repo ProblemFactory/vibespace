@@ -470,7 +470,7 @@ function startChild() {
     // open turn is ended below. The fact (the meta the hub's teardown reads) and a notice the page words itself; nothing restarts it here
     const afterError = !!turnErrorEnd && (!cur || !cur.heard) && !shuttingDown && !authFailed && !signal && code != null && code !== 0 && code !== 2;
     const said = afterError ? String(turnErrorEnd.error || 'an error').slice(0, 300) : null;
-    if (cur) endPrompt(cur, 'error', { message: `Antigravity exited (${signal || code})` }, cur.opts || {});
+    if (cur) endPrompt(cur, 'error', { message: `Antigravity exited (${signal || code})`, says: { code: 'agy-exited', exit: String(signal || code) } }, cur.opts || {});
     sayWaitingAtExit(cur, `Antigravity exited (${signal || code}) before it was delivered`);   // every prompt still in its wait (r10015)
     if (afterError) {
       meta.endedAfterError = { error: said, code, at: Date.now() };
@@ -1182,7 +1182,7 @@ function softDenyCard(line) {
   ];
   pendingDenies.set(requestId, { tool, rule: canRule ? rule : null });
   meta.pendingRequests = { ...(meta.pendingRequests || {}), [requestId]: { id: requestId, method: 'soft-deny', toolCallId: requestId, options } };
-  record('permission_request', { requestId, sessionId: meta.sessionId, toolCall, options });
+  record('permission_request', { requestId, sessionId: meta.sessionId, toolCall, options, skipped: { tool: tool === 'a tool' ? '' : tool, ...(canRule ? { rule } : {}) } });   // `skipped`: what the page words the card by (src/lib/notice-words.js skippedToolWords)
   scheduleMeta();
 }
 function resolveSoftDeny(msg) {
@@ -1643,7 +1643,7 @@ async function runPrompt(text, opts = {}) {
   if (!authed || !child?.stdin?.writable) {
     const why = !authed && authFailed ? 'not-signed-in' : 'not-running';
     const words = why === 'not-signed-in' ? 'Antigravity is not signed in' : 'Antigravity is not running';
-    endPrompt(mine, 'error', { message: words }, opts);
+    endPrompt(mine, 'error', { message: words, says: { code: why === 'not-signed-in' ? 'agy-not-signed-in' : 'agy-not-running' } }, opts);
     leave(mine, why, { promptId });
     requeuePerson(mine, { why });   // it waits under its own id (said once, R2): the next process drains it, or the exit's own put-back takes it back
     return { mode: null, reason: words, left: why };

@@ -2915,14 +2915,14 @@ class MessageManager extends MessageWindow {
       if (emit) this._emit({ op: 'create', message: hm });
     }
     if (drawsRow) {
-      const label = raw.subtype === 'error_during_execution' ? 'Interrupted'
-        : raw.subtype === 'error_max_turns' ? 'Max turns reached'
-        : raw.subtype === 'error_max_budget_usd' ? 'Budget exceeded'
-        : 'Error';
+      const [label, code] = raw.subtype === 'error_during_execution' ? ['Interrupted', 'interrupted']   // `code`: which row it is, for the page's words (src/lib/notice-words.js rowWords)
+        : raw.subtype === 'error_max_turns' ? ['Max turns reached', 'max-turns']
+        : raw.subtype === 'error_max_budget_usd' ? ['Budget exceeded', 'budget']
+        : ['Error', 'error'];
       const text = raw.result ? `${label}: ${raw.result}` : label;
       const msg = this._create({
         role: 'system', status: raw.subtype === 'error_during_execution' ? 'interrupted' : 'error',
-        content: [{ type: 'system_info', text, ...(stopLate ? { stopLate } : {}), ...(stopHeld ? { stopHeld } : {}) }],
+        content: [{ type: 'system_info', text, row: { code }, ...(stopLate ? { stopLate } : {}), ...(stopHeld ? { stopHeld } : {}) }],
       });
       const errorKind = classifyResultError(raw.result);
       if (errorKind) msg.errorKind = errorKind;

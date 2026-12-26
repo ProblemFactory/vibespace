@@ -13,7 +13,7 @@
 //   ⑥ the two harnesses whose messages wait with their own wrapper, OpenCode (over the Agent Client Protocol) and Antigravity, each over the stand-in of its quick suite
 //      (scripts/lib/acp-waits-world.mjs, agy-waits-world.mjs): the mode's menu says what holds there, a message that waits under another mode than stands says on both
 //      pages that it runs as sent, and in which mode, and each runs in the mode it was sent in
-//   ⑦ what Antigravity's wrapper says of a typed command, of a Stop and of an account that is not signed in (主开发 r17960): on each page in its language, the last with a button that opens Manage agents
+//   ⑦ what Antigravity's wrapper says of a typed command, of a Stop and of an account that is not signed in (主开发 r17960): on each page in its language, the last with a button that opens Manage agents; and the card of a tool that it skipped, answered on one page and settled on both
 //   ⑧ a message that waits in the hub, behind a mode that was picked over a connection that nobody reads: a Stop puts it back into the box of both pages, one from the phone while a turn runs, one from the page that sent it where none does; what is sent behind that one runs alone, in the picked mode (row B-b4bf)
 // PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`), one a scene, language and width.
 import { execSync } from 'node:child_process';
@@ -30,7 +30,7 @@ import { idOf, endId } from './lib/ends-by-identity.mjs';
 import { checker } from './lib/check.mjs';
 import { acpWorld } from './lib/acp-waits-world.mjs';
 import { agyWorld } from './lib/agy-waits-world.mjs';
-import { modeFromWords, wrapperWords } from '../src/lib/notice-words.js';
+import { modeFromWords, wrapperWords, skippedToolWords, skippedToolAnswered } from '../src/lib/notice-words.js';
 const require = createRequire(import.meta.url), repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
@@ -123,7 +123,7 @@ const tab = async (lang, width, height, mobile) => {
 const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`), frames = []; ws.on('message', (d) => { try { frames.push(JSON.parse(String(d))); } catch { } }); ws.on('error', () => { }); await new Promise((r) => ws.on('open', r));
 const create = async (cwd) => { const reqId = 'cr-' + path.basename(cwd); ws.send(JSON.stringify({ type: 'create', backend: 'codex', mode: 'chat', cwd, reqId })); const f = await until(() => frames.find((m) => m?.type === 'created' && (m.reqId === reqId || m.cwd === cwd)), 20000); return f && f.sessionId; };
 const NOTE = 'From your next message on. The turn that runs keeps its mode, and a message that already waits runs in the one it was sent in, or a narrower one.', OWN = 'edit|remove';
-const FIRST = 'HOLD-1 Paint the shop front', SIGN = 'Then hang the sign', BLUE = 'Then hang the blue sign', LIST = 'And read me the list';
+const FIRST = 'HOLD-1 Paint the shop front', SIGN = 'Then hang the sign', BLUE = 'Then hang the blue sign', LIST = 'And read me the list', LADDER = 'And deny me the ladder';
 
 try {
   const [desk, phone] = [await tab('en', 1280, 800, false), await tab('zh', 390, 844, true)], both = [desk, phone];
@@ -192,6 +192,7 @@ try {
   const LINE = (line) => `[...${VIEW}._container.querySelectorAll('.chat-harness-notice')].find((e) => e.getClientRects().length > 0 && e.textContent.trim().startsWith(${JSON.stringify(line)}))`;
   const sentence = async (facts) => { const said = []; for (const p of both) { const line = wrapperWords(facts, p.t, null, 'antigravity'); said.push({ line, there: !!(await until(() => p.ev(`!!${LINE(line)}`), 10000)) }); } return { said, fine: said.every((x) => x.there) && said[0].line !== said[1].line }; };
   const CAPS = require(path.join(repo, 'src/backend-caps.js')).BACKEND_CAPS, { WAITS } = require(path.join(repo, 'src/waits-as-typed.js'));
+  fs.mkdirSync(path.join(home, '.gemini', 'antigravity-cli'), { recursive: true }); fs.writeFileSync(path.join(home, '.vibespace-agy-account'), '');   // the hub's home is an account's here: the mark is what the wrapper of Antigravity looks for
   for (const [backend, rule, cwd, name, wide, first, next] of [['opencode', WAITS.acp, OPEN, 'Open road', 'build', 'plan m-a low', 'build m-a low'], ['antigravity', WAITS.agy, ANTI, 'Far moon', 'bypassPermissions', 'plan - -', 'all - -']]) {
     // (a word of the hub's own may stand in front of the first message: each line is read by its end)
     const want = [`${FIRST}: ${first}`, `${SIGN}: ${first}`, `${LIST}: ${next}`], id = await begin(cwd, { backend, permissionMode: 'plan' }), there = !!id && !!(await desk.open(id, name, cwd, backend)) && !!(await phone.open(id, name, cwd, backend)), says = rule.modeFrom, row = CAPS[backend].inputModes.queueVerbs;
@@ -211,11 +212,22 @@ try {
     const none = []; for (const p of both) none.push(await p.shows([])); ok(none.every(Boolean), `${backend}: then nothing waits on either page`, none);
   }
   console.log('⑦ what Antigravity\'s wrapper says, on each page in its language');
+  const antiEnds = async () => { fs.writeFileSync(path.join(ANTI + '-cap', 'end'), 'x'); const idle = []; for (const p of both) idle.push(!!(await until(() => p.ev(`!${VIEW}._chatInput?.isStreaming`), 15000))); return idle.every(Boolean); }, lastEnded = await antiEnds();   // (the last message of ⑥ runs still)
   await desk.send('/usage'); const slash = await sentence({ code: 'agy-slash', word: '/usage' });
-  await desk.send(BLUE); await until(() => fs.readFileSync(path.join(ANTI + '-cap', 'ran'), 'utf8').includes(BLUE), 15000); await phone.runs(); const stopped = await phone.press(`(${VIEW}._container.querySelector('.chat-interrupt-btn'))`), stop = await sentence({ code: 'agy-stopped' }); await desk.shot('says-antigravity'); await phone.shot('says-antigravity');
-  ok(slash.fine && stopped === true && stop.fine, 'a command that is typed and a Stop', { slash, stopped, miss: phone.press.lastMiss, stop });
-  // …an account's sign-in: the sentence names Manage agents, and its button opens it (the hub's home is an account's here: the mark is what the wrapper looks for)
-  fs.writeFileSync(path.join(home, '.vibespace-agy-account'), ''); const outId = await begin(OUT, { backend: 'antigravity' }), outThere = !!outId && !!(await desk.open(outId, 'Night train', OUT, 'antigravity')) && !!(await phone.open(outId, 'Night train', OUT, 'antigravity'));
+  // …a tool that it skipped: the card is drawn on each page in its language, and says what each «Allow» does
+  await desk.send(LADDER); const ASK = `[...${VIEW}._container.querySelectorAll('.chat-permission-prompt')].find((e) => e.getClientRects().length > 0 && e.querySelector('[data-option-id="retry"]'))`, SPINS = (p) => `[...${VIEW}._container.querySelectorAll('.chat-tool-output-pending, .chat-run-label')].filter((e) => !e.matches('.chat-run-label') || e.textContent.includes(${JSON.stringify(p.t('running…'))})).length`, askWords = (p) => p.ev(`((e) => e && [e.querySelector('.chat-permission-label').textContent.trim(), ...[...e.querySelectorAll('[data-option-id]')].map((b) => b.dataset.optionId + ': ' + b.textContent), ...[...e.querySelectorAll('.chat-permission-does > *')].map((l) => l.textContent)])(${ASK})`);
+  const asks = []; for (const p of both) { const w = skippedToolWords({ tool: 'run_command', rule: 'run_command(ls)' }, p.t), want = [w.head, ...['rule', 'retry', 'skip'].map((id) => `${id}: ${w.names[id]}`), ...w.does]; await p.front(); asks.push({ want, is: await until(async () => { const s = await askWords(p); return s && same(s, want) ? s : null; }, 10000), now: await askWords(p), wide: await p.ev(`((e) => e && [...e.querySelectorAll('*')].every((x) => x.getBoundingClientRect().right <= innerWidth))(${ASK})`), spins: await p.ev(SPINS(p)) }); await p.ev(`(${ASK}?.scrollIntoView({ block: 'end' }), true)`); await p.shot('skipped-antigravity'); }
+  const left = await phone.press(`(${ASK}?.querySelector('[data-option-id="skip"]'))`), settled = [], anew = []; for (const p of both) settled.push(!!(await until(() => p.ev(`!(${ASK})`), 10000)));
+  // …and drawn anew, as a page that comes back does: it says what became of the tool, bears no tick, and neither runs nor was interrupted
+  for (const p of both) for (const [pick, resolved] of [['skip', 'denied'], ['retry', 'allowed']]) { const said = skippedToolAnswered({ skipped: { tool: 'run_command', rule: 'run_command(ls)' }, selectedOptionId: pick }, '', p.t), is = await p.ev(`((v) => { const m = v._messages.find((x) => x.permission?.skipped), e = m && v._renderers.renderToolMsg(${pick === 'skip' ? 'm' : `{ ...m, permission: { ...m.permission, resolved: '${resolved}', selectedOptionId: '${pick}' } }`}); return e && { over: m.status + ' ' + m.permission.resolved, said: e.querySelector('.chat-permission-resolved')?.textContent, all: e.textContent, ends: e.querySelectorAll('.chat-tool-error-label, .chat-tool-output-pending').length }; })(${VIEW})`); anew.push({ said, is, right: !!is && is.over === 'complete denied' && is.said === said && !is.all.includes('\u2713') && is.ends === 0 }); }
+  ok(asks.every((a) => a.is && a.wide && a.spins === 0) && asks[0].want.every((l, i) => l !== asks[1].want[i]) && left === true && settled.every(Boolean) && anew.every((a) => a.right), 'the card of a tool that was skipped, answered on the phone and settled on both; nothing on it says that it runs, and drawn anew it says what became of the tool', { asks, left, miss: phone.press.lastMiss, settled, anew });
+  const ranNow = () => fs.readFileSync(path.join(ANTI + '-cap', 'ran'), 'utf8'), idle = await until(() => ranNow().includes(LADDER), 15000) && await antiEnds();
+  await desk.send(BLUE); const blueRan = !!(await until(() => ranNow().includes(BLUE), 15000)); await phone.runs(); const stopped = await phone.press(`(${VIEW}._container.querySelector('.chat-interrupt-btn'))`), stop = await sentence({ code: 'agy-stopped' }); await desk.shot('says-antigravity'); await phone.shot('says-antigravity');
+  const cut = []; for (const p of both) cut.push(await until(() => p.ev(`[...${VIEW}._container.querySelectorAll('.chat-msg-system .chat-system')].map((e) => e.textContent.trim()).find((x) => x === ${JSON.stringify(p.t('Interrupted'))}) || null`), 10000));
+  const spun = []; for (const p of both) spun.push(await p.ev(SPINS(p)));   // (its card has folded by now)
+  ok(slash.fine && stopped === true && stop.fine && lastEnded && idle === true && blueRan && spun.every((n) => n === 0) && cut[0] === 'Interrupted' && !!cut[1] && cut[1] !== cut[0], 'a command that is typed and a Stop, and the row of the turn that it ended', { slash, stopped, miss: phone.press.lastMiss, stop, lastEnded, idle, blueRan, spun, cut });
+  // …an account's sign-in: the sentence names Manage agents, and its button opens it
+  const outId = await begin(OUT, { backend: 'antigravity' }), outThere = !!outId && !!(await desk.open(outId, 'Night train', OUT, 'antigravity')) && !!(await phone.open(outId, 'Night train', OUT, 'antigravity'));
   await until(() => fs.existsSync(path.join(OUT + '-cap', 'started')), 15000); fs.writeFileSync(path.join(OUT + '-cap', 'says.new'), 'https://accounts.google.com/o/oauth2/auth?x=1\n'); fs.renameSync(path.join(OUT + '-cap', 'says.new'), path.join(OUT + '-cap', 'says'));
   const OUT_SAYS = { code: 'agy-signed-out', of: 'account' }, signIn = await sentence(OUT_SAYS); await desk.shot('sign-in-antigravity'); await phone.shot('sign-in-antigravity');
   const doors = []; for (const p of both) { await p.front(); const line = wrapperWords(OUT_SAYS, p.t, null, 'antigravity'), shown = `[...document.querySelectorAll('.agents-dialog-body')].some((e) => e.getClientRects().length > 0)`, was = await p.ev(shown), at = await p.press(`(${LINE(line)}?.querySelector('button'))`); doors.push({ was, at, miss: p.press.lastMiss, label: await p.ev(`${LINE(line)}?.querySelector('button')?.textContent`), open: !!(await until(() => p.ev(shown), 10000)) }); }

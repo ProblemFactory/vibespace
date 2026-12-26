@@ -13,7 +13,7 @@ export const agyWorld = (name, ORDER) => {
   const dir = scratch(name); fs.mkdirSync(dir, { recursive: true });
 
   // the program: `started` gets a line a start, `ran` one a message. The message that runs ends when the file `end` is there; each «deny» in it is a tool it skips, said on stderr.
-  // HOLD: it says nothing (its init neither) before the file `opens` is there; a mode's name: only one that was started in that mode. NAMES: the mode it names itself at every start, whatever it was started in; SAYS: a line it writes on stderr at every start; the file `dies`: it ends by itself, ENDS: with this exit code
+  // HOLD: it says nothing (its init neither) before the file `opens` is there; a mode's name: only one that was started in that mode. NAMES: the mode it names itself at every start, whatever it was started in; SAYS: a line it writes on stderr at every start; the file `dies`: it ends by itself, ENDS: with this exit code; STAYS: it takes no SIGTERM, only the end of its input
   const AGY = path.join(dir, 'agy');
   fs.writeFileSync(AGY, `#!${process.execPath}
   const fs = require('fs'), A = process.argv.slice(2), D = process.env.STAND_IN_DIR, flag = (f) => { const i = A.indexOf(f); return i < 0 ? '' : A[i + 1]; };
@@ -22,7 +22,7 @@ export const agyWorld = (name, ORDER) => {
   const note = (f, l) => fs.appendFileSync(D + '/' + f, l + '\\n'), put = (o) => process.stdout.write(JSON.stringify(o) + '\\n'), there = (f) => fs.existsSync(D + '/' + f);
   let b = '', runs = false, said = false; note('started', under); if (process.env.SAYS) process.stderr.write(process.env.SAYS + '\\n');
   process.stdin.on('data', (x) => { b += x; let i; while ((i = b.indexOf('\\n')) >= 0) { const t = JSON.parse(b.slice(0, i)).message.content; b = b.slice(i + 1); runs = true; note('ran', (/^The user allowed/.test(t) ? 'again' : t.split('\\n').pop()) + ': ' + under); (t.match(/deny/g) || []).forEach((x, i) => process.stderr.write('Tool "run_command(ls' + (i || '') + ')" requires approval and was skipped.\\n')); } });
-  process.stdin.on('end', () => process.exit(0));
+  process.stdin.on('end', () => process.exit(0)); if (process.env.STAYS) process.on('SIGTERM', () => { });
   setInterval(() => { if (!said && (!['1', mode].includes(process.env.HOLD) || there('opens'))) { said = true; put({ event: 'init', conversation_id: id, init: { cwd: D, tools: [], permission_mode: process.env.NAMES || mode } }); } if (there('dies')) { process.exit(Number(process.env.ENDS) || 3); }
     if (runs && there('end')) { fs.unlinkSync(D + '/end'); runs = false; put({ event: 'result', result: { conversation_id: id, status: 'SUCCESS', response: 'done' } }); } }, 10);
   `, { mode: 0o755 });

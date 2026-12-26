@@ -1142,7 +1142,7 @@ function startChild() {
   child.on('exit', (code, signal) => {
     for (const [, p] of pendingRequests) p.reject(new Error(`agent exited (${signal || code})`));
     pendingRequests.clear();
-    if (!shuttingDown && activePrompt) record('prompt_end', { promptId: activePrompt.id, stopReason: 'error', error: { message: `agent exited (${signal || code})` } });
+    if (!shuttingDown && activePrompt) record('prompt_end', { promptId: activePrompt.id, stopReason: 'error', error: { message: `agent exited (${signal || code})`, says: { code: 'acp-exited', exit: String(signal || code) } } });
     // ANY exit before the session is ready is a boot failure — including exit 0.
     // finalizeExit() calls process.exit() synchronously, so boot()'s catch (the
     // 'boot-failed' notice) never runs from here: gating this on code !== 0 left

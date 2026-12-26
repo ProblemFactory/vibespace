@@ -161,12 +161,18 @@ function pickedWords(backend, s, t, tc) {
   const v = String(s.value || ''), what = s.what === 'mode' ? t('Mode') : s.what === 'model' ? t('Model') : s.what === 'effort' ? t('Effort') : null;
   return what && t('{what}: {value}.', { what, value: s.what === 'mode' ? permissionModeWords(backend, v, t) || v : !v ? t('Default') : s.what === 'model' || !tc ? v : effortFace(v, tc) });
 }
+/** a sentence with a tool's name in it: a name stands between spaces, words of the page's own («a tool», where the program named none) do not */
+const withTool = (name, t, say) => (name ? say(String(name)) : say(t('a tool')).replace(/([\u3040-\u9fff]) (?=[\u3040-\u9fff])/g, '$1'));
 /** THE OTHER SENTENCES OF ANTIGRAVITY's WRAPPER AND THE ACP ONE's that a person meets (`says` of a notice: src/acp-message-manager.js `SAID`). In English each is the record's own text, word for word, but for a value in its
  *  menu's words and for the sign-in of an account, which has a button here (scripts/test-wrapper-words.mjs, which also names the notices that stand in English). null = a code this page does not know */
 function wrapperFactWords(s, t, tc, backend) {
   const x = (k) => String(s[k] || ''), later = s.later ? t('It begins once what runs or waits now is done.') : '';
-  const tool = (say) => (x('tool') ? say(x('tool')) : say(t('a tool')).replace(/([\u3040-\u9fff]) (?=[\u3040-\u9fff])/g, '$1'));   // a name stands between spaces, words of the page's own do not
+  const tool = (say) => withTool(x('tool'), t, say);
   switch (s.code) {
+    case 'agy-exited': return t('Antigravity exited ({exit})', { exit: x('exit') });   // these four: why a turn ended (rowWords)
+    case 'agy-not-signed-in': return t('Antigravity is not signed in');
+    case 'agy-not-running': return t('Antigravity is not running');
+    case 'acp-exited': return t('agent exited ({exit})', { exit: x('exit') });
     case 'agy-stopped': return t('Stopped — Antigravity has no cancel in its stream, so its process was restarted on the same conversation; what the turn already did stays.');
     case 'agy-steered': return t('Steered — Antigravity takes no new message mid-turn, so the running turn was stopped (what it already did stays) and the steered message runs now on the same conversation.');
     case 'agy-slash': return t('{word} was not sent: Antigravity answers its slash commands itself and would end this conversation if one arrived in its stream. Use the model / effort / mode menus here, or run {word} in an Antigravity terminal session.', { word: x('word') });
@@ -232,6 +238,35 @@ export function wrapperWords(says, t, tc = null, backend = '') {
           : s.why === 'mode' ? t('The agent has not taken the permission mode you picked.')
             : s.why === 'waits' ? t('A message sent before the permission mode was picked still waits.') : null;
   return head && why ? (/[。！？]$/.test(head) ? head + why : `${head} ${why}`) : null;
+}
+
+/** THE ROW OF A TURN's END in the reader's language: `row` of a card's first block says which row it is (src/message-manager.js, src/codex-message-manager.js, src/acp-message-manager.js). Its English is the block's text: a
+ *  head, and behind it the program's own words, which stay as they are, or a reason that a wrapper sent as a code (`says`). null = the caller shows the text: a card without `row`, a row this page does not know, or a head that is not that row's. PURE */
+export function rowWords(block, t) {
+  const { row, text: said } = block || {}, code = row && typeof row === 'object' ? row.code : null, text = String(said || '');
+  if (code === 'refused') return t('The agent refused to continue (this prompt and everything after it is dropped from its context)');
+  if (code === 'max-tokens') return t('Stopped: the agent hit its token limit for this turn');
+  if (code === 'max-requests') return t('Stopped: the agent hit its per-turn request limit');
+  if (code === 'failed') return t('Error: the turn failed, and no reason was given');
+  const [head, label] = code === 'interrupted' ? ['Interrupted', t('Interrupted')] : code === 'error' ? ['Error', t('Error')] : code === 'stopped' ? ['Stopped', t('Stopped')]
+    : code === 'max-turns' ? ['Max turns reached', t('Max turns reached')] : code === 'budget' ? ['Budget exceeded', t('Budget exceeded')] : [];
+  if (!head) return null;
+  const rest = (row.says && wrapperWords(row.says, t)) || (text.startsWith(`${head}: `) ? text.slice(head.length + 2) : '');
+  return rest ? t('{label}: {value}', { label, value: rest }) : text === head ? label : null;
+}
+/** THE CARD OF A TOOL THAT ANTIGRAVITY SKIPPED for want of an approval, in the reader's language (`skipped` of its permission: the tool, the rule it offers; data/bin/agy-wrapper.js softDenyCard, whose `options` these are):
+ *  its head, the names of its buttons by their ids, and what each «Allow» does. null = no such card (the caller names it as any other). PURE */
+export function skippedToolWords(skipped, t) {
+  if (!skipped || typeof skipped !== 'object') return null;
+  const rule = String(skipped.rule || ''), once = t('Allow once and retry'), always = rule ? t('Allow {rule} and retry', { rule }) : '', does = (label, value) => t('{label}: {value}', { label, value });
+  return { head: withTool(skipped.tool, t, (tool) => t('Antigravity skipped {tool}: it needs approval', { tool })), names: { retry: once, skip: t('Keep skipped'), ...(rule ? { rule: always } : {}) },
+    does: [...(rule ? [does(always, t("the rule goes into this Google account's own Antigravity settings, Antigravity restarts on this conversation and is asked to retry."))] : []),
+      does(once, t("Antigravity restarts on this conversation with EVERY tool approved for one turn and is asked to retry. The turn after that is back in this conversation's mode."))] };
+}
+/** …and once it is answered: what was skipped, and the answer by the name of its button (`said` where the answer names none of them). null = no such card. PURE */
+export function skippedToolAnswered(permission, said, t) {
+  const cut = skippedToolWords(permission && permission.skipped, t), pick = String((permission && permission.selectedOptionId) || '');
+  return cut && `${cut.head} — ${Object.hasOwn(cut.names, pick) ? cut.names[pick] : said}`;
 }
 
 /** B-4373 unit C (主开发 r7362 — left by unit B): A CONVERSATION's POOL MARK NOT SAVED at its CLI's first frame, in the reader's language

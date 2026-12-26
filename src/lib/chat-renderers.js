@@ -13,7 +13,7 @@ import { escHtml, copyText, showContextMenu, showToast, absUrl, onOutsidePress, 
 import { pressVerdict } from './press-arm.js'; // B-54e3 unit 6: a box opened under a press — its Allow counts once it sat still
 import { routeErrorText } from './channel-words.js'; // B-f37d C4a: a stored id under older mail not read is said by its own code
 import { sandboxCardWords, afterErrorWords, noticeWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
-import { poolMarkUnsavedWords, jumpNoticeWords, wrapperWords } from './notice-words.js'; // B-4373 unit C: a conversation's pool mark not saved, in the reader's language
+import { poolMarkUnsavedWords, jumpNoticeWords, wrapperWords, rowWords, skippedToolWords, skippedToolAnswered } from './notice-words.js'; // B-4373 unit C: a conversation's pool mark not saved, in the reader's language
 import { agyErrorWentOnWords } from './notice-words.js'; // B-f3d9 U2a (主开发 r10243 (3)): an error inside a turn that went on, in the reader's language
 import { stepErrorWords } from './notice-words.js'; // B-f3d9 U3 (主开发 r10543 line 2): an error step Antigravity gave no words for, in the reader's language
 import { waitChipTitle } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): a wait's words — the running turn's age and the starts the stream showed
@@ -2112,7 +2112,7 @@ class ChatRenderers {
       const icon = toolCardIcon(block.toolName);
       const fp = block.input?.file_path || '';
       const isFileOp = ['Edit', 'Write', 'Read'].includes(block.toolName);
-      const isPending = msg.status === 'pending';
+      const neverRan = !!msg.permission?.skipped, isPending = msg.status === 'pending' && !neverRan;   // (a tool that was skipped neither runs nor was interrupted: its card's head says what it is)
       // A RUNNING `clock.sleep` (2.369.58): a deliberate wait, shown as what it
       // is. Without this the agent went silent for up to 20 minutes behind a
       // generic spinner and read as a hang. The row carries its own deadline
@@ -2139,7 +2139,7 @@ class ChatRenderers {
         const ac = isAgent ? null : agentCommandOf(block.input); // lane L: a browser-only call wears the browser's face
         const desc = isAgent && block.input?.description ? `${icon} Agent: ${escHtml(block.input.description)}${agentModelChip(block.input?.model)}` : ac?.browser ? agentBrowserHeadHtml(ac) : `${icon} ${toolHeaderHtml(block.toolName)}${searchQueryChipHtml(block, msg)}${toolSummaryChipHtml(block)}`;
         const inputStr = revealHidden(stripAnsi(typeof block.input === 'string' ? block.input : JSON.stringify(block.input, null, 2))); // r6 F7: a hidden character shows as ⟦U+XXXX⟧
-        const statusHtml = isPending
+        const statusHtml = neverRan ? '' : isPending
           ? `<div class="chat-tool-output-pending"><span class="chat-spinner" aria-hidden="true"></span> ${t('running...')}</div>`
           : `<details class="chat-diff" open><summary class="chat-diff-summary chat-tool-error-label">\u2717 ${t('Interrupted')}</summary></details>`;
         html = `<div class="chat-tool-use"><span class="chat-tool-label">${desc}</span><details class="chat-diff"><summary class="chat-diff-summary">${t('Input')}</summary><pre>${this.linkifyText(inputStr)}</pre></details>${statusHtml}${browserTraceHolderHtml(block, msg)}${channelTouchHolderHtml(block)}</div>`;
@@ -2153,11 +2153,12 @@ class ChatRenderers {
 
     // lane agy-subagent-cards: a harness whose subagents show nothing beyond the row SAYS so on it (caps.subagents 'none')
     if (!(msg.taskInfo && msg.taskInfo.subId) && subagentView(this.backend) === 'none' && isSubagentToolRow(block, msg)) html += `<div class="chat-sub-none">${escHtml(t('This harness shows no subagent details'))}</div>`;
-    const toolLabel = msg.toolStatus === 'error' ? '\u2717' : msg.status === 'pending' ? UI_ICONS.hourglass : '\u2713';
+    const skipped = !!msg.permission?.skipped;   // (a tool that never ran: no tick, and what became of it stays on its card)
+    const toolLabel = msg.toolStatus === 'error' || (skipped && msg.status !== 'pending') ? '\u2717' : msg.status === 'pending' ? UI_ICONS.hourglass : '\u2713';
     this.wrapMsg(el, 'tool', toolLabel, html);
 
     // Permission overlay — only for pending or denied (resolved+complete = no overlay needed)
-    if (msg.permission && !(msg.permission.resolved === 'allowed' && msg.status === 'complete')) {
+    if (msg.permission && (skipped || !(msg.permission.resolved === 'allowed' && msg.status === 'complete'))) {
       this.renderPermissionOverlay(el, msg);
     }
     // A HELPER's asks on its Agent card (lane S1)
@@ -2786,7 +2787,7 @@ class ChatRenderers {
       if (held && held.own) { const [first, ...more] = heldLines(held); const hel = this.appendSystem(first); hel.classList.add('chat-stop-held'); for (const l of more) addLine(hel, l, 'chat-stop-held'); return { el: hel, sideEffect: null }; }
       if (late && late.own && held) { const lel = this.appendSystem(stopLateLine(late)); lel.classList.add('chat-stop-late'); addLine(lel, stopHeldLine(held), 'chat-stop-held'); return { el: lel, sideEffect: null }; }
       if (late && late.own) { const lel = this.appendSystem(stopLateLine(late)); lel.classList.add('chat-stop-late'); return { el: lel, sideEffect: null }; }   // its own row: the words are said here
-      const el = this.appendSystem(text);
+      const el = this.appendSystem(rowWords(msg.content?.[0], t) || text);   // the hub says which row it is, and the page words it
       appendStopLines(el, late, held);   // r13556: the ONE helper (the refused model's card says them the same way)
       appendCommandRunning(el, msg.content?.[0]);   // r14303: the Codex reader's fact — a command of the stopped turn may still run
       // the usage wall's ONE added sentence (lane agy-wall-signal): another model group of this account has weekly room
@@ -2798,7 +2799,7 @@ class ChatRenderers {
     if (text) {
       const el = document.createElement('div');
       el.className = 'chat-msg chat-msg-system chat-system-notification' + (/^([✓✗] Hook:|\d+ hooks ran)/.test(text) ? ' chat-msg-hook' : '');
-      el.innerHTML = `<span class="chat-system-text">${escHtml(text)}</span>`;
+      el.innerHTML = `<span class="chat-system-text">${escHtml(rowWords(msg.content?.[0], t) || text)}</span>`;
       return { el, sideEffect: null };
     }
     return null;
@@ -3060,13 +3061,15 @@ class ChatRenderers {
       // the census reads as unknown here too, never as "✓ Allowed"); a LATE Allow first (B-9ff2's remainder): what the program
       // says became of it — not run, ran, or waiting for its word (the server's one judge, message-manager lateAllowOf)
       const w = (msg.permission.late && lateAllowWords(msg.permission.late, t)) || mainAskSettledWords(msg.permission.resolved, t) || mainAskSettledWords('unknown', t);
-      section.innerHTML = `<details class="chat-diff"><summary class="chat-diff-summary"><span class="chat-permission-resolved ${permissionClassOf(w)}">${escHtml(w.icon)} ${escHtml(w.text)}</span></summary></details>`;
+      const cut = skippedToolAnswered(msg.permission, w.text, t);   // (neither a tick nor a cross: the answer was yes or no, the tool ran in neither case)
+      section.innerHTML = `<details class="chat-diff"><summary class="chat-diff-summary"><span class="chat-permission-resolved ${cut ? '' : permissionClassOf(w)}">${cut ? escHtml(cut) : `${escHtml(w.icon)} ${escHtml(w.text)}`}</span></summary></details>`;
     } else if (Array.isArray(msg.permission.options) && msg.permission.options.length) {
       // Harness-neutral ORDERED options (ACP request_permission: the agent
       // names them; kinds allow_once/allow_always/reject_once/reject_always
       // pick the button style). The reply carries the chosen optionId.
       const cls = (k) => /^allow_always/.test(k || '') ? 'chat-perm-always' : /^allow/.test(k || '') ? 'chat-perm-allow' : 'chat-perm-deny';
-      section.innerHTML = `<div class="chat-permission-prompt"><span class="chat-permission-label">${UI_ICONS.lock} ${t('Permission: {tool}', { tool: escHtml(msg.permission.toolName) })}</span><div class="chat-permission-actions">${msg.permission.options.map((o) => `<button class="chat-perm-btn ${cls(o.kind)}" data-option-id="${escHtml(String(o.optionId))}">${escHtml(o.name || String(o.optionId))}</button>`).join('')}</div></div>`;
+      const cut = skippedToolWords(msg.permission.skipped, t);   // VibeSpace's own card, not an agent's: a tool that Antigravity skipped. Its words are the page's
+      section.innerHTML = `<div class="chat-permission-prompt"><span class="chat-permission-label">${UI_ICONS.lock} ${cut ? escHtml(cut.head) : t('Permission: {tool}', { tool: escHtml(msg.permission.toolName) })}</span><div class="chat-permission-actions">${msg.permission.options.map((o) => `<button class="chat-perm-btn ${cls(o.kind)}" data-option-id="${escHtml(String(o.optionId))}">${escHtml(cut?.names[o.optionId] || o.name || String(o.optionId))}</button>`).join('')}</div>${cut ? `<div class="chat-permission-always-what chat-permission-does">${cut.does.map((l) => `<div class="chat-permission-always-line">${escHtml(l)}</div>`).join('')}</div>` : ''}</div>`;
       for (const btn of section.querySelectorAll('.chat-perm-btn')) btn.addEventListener('click', () => {
         const o = msg.permission.options.find((x) => String(x.optionId) === btn.dataset.optionId) || null;
         const approved = !!o && /^allow/.test(o.kind || '');
