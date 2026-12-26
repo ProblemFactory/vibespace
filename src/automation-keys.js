@@ -757,17 +757,17 @@ function limitsPlan(raw, scopes = [], { team = false } = {}) {   // `team` (row 
 /** The facts a key's stamp is made of: its verbs and each limit (a list by its members; «any» and an empty list each by a line of its own kind). */
 function keyFacts(key) {
   const k = keyOf(key); if (!k) return [];
-  const ofLimit = (f) => { const v = k.limits[f]; return !Array.isArray(v) ? [[f, null, String(v)]] : v.length ? v.map((x) => [f, x]) : [[f]]; };
-  return [...k.scopes.map((v) => ['verb', v]), ...LIMIT_FIELDS.flatMap(ofLimit)];
+  const ofLimit = (f) => { const v = k.limits[f]; return v === undefined ? [] : !Array.isArray(v) ? [[f, null, String(v)]] : v.length ? v.map((x) => [f, x]) : [[f]]; };   // (a bound the key does not have says nothing: the stamp of such a key is the one it had before that bound was known)
+  return [...k.scopes.map((v) => ['verb', v]), ...LIMIT_FIELDS.flatMap(ofLimit), ...(k.plan || []).map((l) => ['line', JSON.stringify(l)])];
 }
 const keyStamp = (key) => stampOf(keyFacts(key));
 const ANY_LIMITS = Object.freeze({ cwdRoots: Object.freeze([ALL_PATHS]), accounts: 'any', permissionModes: Object.freeze([HARNESS_DEFAULT]), models: 'any', modes: OPEN_MODES });
-const ASKED_AS = Object.freeze({ accounts: 'accountId', permissionModes: 'permissionMode', models: 'model', modes: 'mode' });   // a limit → what an open says of it
+const ASKED_AS = Object.freeze({ agents: 'backend', accounts: 'accountId', permissionModes: 'permissionMode', models: 'model', modes: 'mode' });   // a limit → what an open says of it
 const ONE_MORE = 'one-that-no-list-names';
 /**
  * WHAT WOULD `next` LET THROUGH THAT THE STANDING KEY REFUSES (主开发 r16933) → by name, [] = nothing: such a save only takes away. Each limit is asked of the judge of the opens itself
- * (openLimitsVerdict), one at a time beside limits that refuse nothing: for every value the new list names, and where it names none because it bounds nothing, for one
- * that no list names. So what an empty list or «any» means is the judge's word, not read here. Judged whatever verbs the key holds: a wider list stays with
+ * (openLimitsVerdict, runningVerdict), one at a time beside limits that refuse nothing: for every value the new list names, and where it names none because it bounds nothing, for one
+ * that no list names. So what an empty list, «any» or a bound left out means is the judge's word, not read here. Judged whatever verbs the key holds: a wider list stays with
  * the key and counts the day the verb comes. A permission mode the standing list does not name is given, a narrower one too: the judge knows no order of them.
  * `realpath` (injected, as the judge's): a folder below a standing one is no more than that one only by its REAL path; not known (none injected, a folder that is not there) it is given.
  */
@@ -777,6 +777,11 @@ function keyGives(standing, next, { realpath = null } = {}) {
   const passes = (lim, f, say, how) => openLimitsVerdict({ ...ANY_LIMITS, [f]: lim[f] }, { cwd: ALL_PATHS, ...say }, how).ok;
   for (const r of N.cwdRoots) if (!L.cwdRoots.includes(r) && !L.cwdRoots.includes(ALL_PATHS) && !(typeof realpath === 'function' && passes(L, 'cwdRoots', { cwd: r }, { realpath }))) out.push(`cwdRoots ${r}`);
   for (const [f, says] of Object.entries(ASKED_AS)) for (const v of Array.isArray(N[f]) ? N[f] : [ONE_MORE]) if (passes(N, f, { [says]: v }) && !passes(L, f, { [says]: v })) out.push(`${f} ${v === ONE_MORE ? 'any' : v}`);
+  if (L.running !== undefined && !runningVerdict(N, Array(L.running).fill('-'))) out.push('running');   // as many as the standing number run: the standing key starts no more
+  const had = new Set((was.plan || []).map((l) => JSON.stringify(l)));
+  const lines = (to.plan || []).filter(Boolean), stay = new Set(lines.map((l) => JSON.stringify(l))), above = (l, o) => o.agent === l.agent && !!o.folder && o.folder !== l.folder && within(l.folder, o.folder);
+  for (const l of lines) if (!had.has(JSON.stringify(l))) out.push(`line ${str(l.agent)}`);
+  for (const l of (was.plan || []).filter(Boolean)) if (l.folder && !stay.has(JSON.stringify(l)) && lines.some((o) => above(l, o))) out.push(`line ${str(l.agent)}`);   // the nearest folder's line answers (src/team-line.js planVerdict): without it, its folder starts under the one above
   return out;
 }
 /** WHAT BOTH OF TWO RECORDS OF ONE KEY LET THROUGH (row B-574d: what stands of an edit whose write did not land) → `key` itself where it lets nothing through that `than` does not, else a copy with the verbs and the

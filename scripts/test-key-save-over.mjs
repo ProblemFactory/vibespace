@@ -14,8 +14,8 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { keysWorld, onDisk } from './automation-keys-world.mjs';
 import { trackedFiles } from './tracked-files.mjs';
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
-const LF = 'src/list-stamp.js', PURE = 'src/automation-keys.js', EF = 'src/server/automation-engine.js', RF = 'src/routes/automation.js', FORM = 'src/lib/vault-automation.js';
-const LS = require('../src/list-stamp.js'), A = require('../src/automation-keys.js'), DOORS = require('../src/routes/automation.js'), GS = require('../src/server/grants-store.js');
+const LF = 'src/list-stamp.js', PURE = 'src/automation-keys.js', EF = 'src/server/automation-engine.js', RF = 'src/routes/automation.js', TRF = 'src/routes/teams.js', FORM = 'src/lib/vault-automation.js';
+const LS = require('../src/list-stamp.js'), A = require('../src/automation-keys.js'), DOORS = require('../src/routes/automation.js'), TL = require('../src/team-line.js'), GS = require('../src/server/grants-store.js');
 const { ok, report } = checker(), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const TMP = scratch('save-over-key'); fs.rmSync(TMP, { recursive: true, force: true }); fs.mkdirSync(TMP, { recursive: true });
 process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { } });
@@ -31,13 +31,16 @@ const mark = (k) => A.publicKey(k).stamp;
 console.log('① the stamp');
 {
   const base = mark(key()), moved = { 'a verb more': key({}, { scopes: [...VERBS, 'conversations.end'] }), 'a verb less': key({}, { scopes: ['conversations.open'] }), 'a folder': key({ cwdRoots: [IN, OUT] }), 'no folder': key({ cwdRoots: [] }), 'any account': key({ accounts: 'any' }), 'no account': key({ accounts: [] }),
-    'a permission mode': key({ permissionModes: ['default', 'plan'] }), 'any model': key({ models: 'any' }), 'a mode': key({ modes: ['chat', 'terminal'] }) };
+    'a permission mode': key({ permissionModes: ['default', 'plan'] }), 'any model': key({ models: 'any' }), 'a mode': key({ modes: ['chat', 'terminal'] }), 'which agents': key({ agents: ['claude'] }), 'how many': key({ running: 2 }) };
   const all = Object.entries(moved).map(([what, k]) => [what, mark(k)]);
   ok(all.every(([, s]) => s !== base) && new Set(all.map(([, s]) => s)).size === all.length, 'each verb and each of the limits moves the stamp, an empty list and «any» each in its own way', all.filter(([, s]) => s === base));
   const still = { 'its name': key({}, { name: 'two' }), 'its last use': key({}, { lastUsedAt: 5 }), 'the order it was ticked in': key({}, { scopes: [...VERBS].reverse() }) };
   ok(Object.values(still).every((k) => mark(k) === base), 'its name, its last use and the order of a list do not: nobody\'s Save is refused for them', Object.entries(still).filter(([, k]) => mark(k) !== base).map(([w]) => w));
   ok(LS.stampOf([['a', 'b']]) !== LS.stampOf([['a'], ['b']]) && LS.stampOf([['a', 'b,c']]) !== LS.stampOf([['a', 'b', 'c']]) && LS.stampOf([['a\nb']]) !== LS.stampOf([['a'], ['b']]), 'two different lists never have one stamp, whatever signs their names hold');
-  const pub = A.publicKey(key());
+  const line = { agent: 'claude', folder: IN, how: 'read', mode: 'default' }, pub = A.publicKey(key());
+  const team = (rows) => key({}, { team: 'T-1', plan: rows });
+  ok(mark(team([line])) !== mark(team([])) && mark(team([{ ...line, mode: 'plan' }])) !== mark(team([line])), 'the lines of a team\'s key are of its stamp', A.keyFacts(team([line])));
+  ok(!/agents|running|line/.test(base), 'a key with neither bound and no line has the stamp it had before they were known: a page that was open across the update saves', base);
   ok(typeof pub.stamp === 'string' && !('digest' in pub) && !pub.stamp.includes('d'.repeat(64)), 'the stamp goes to the page with the key, and holds nothing of the key\'s value', Object.keys(pub));
 }
 
@@ -52,12 +55,20 @@ console.log('② what a save would give');
     ['a permission mode', { permissionModes: ['default'] }, { permissionModes: ['default', 'bypassPermissions'] }, ['permissionModes bypassPermissions']], ['one less', { permissionModes: ['default', 'plan'] }, { permissionModes: ['default'] }, []], ['another in its place', { permissionModes: ['default'] }, { permissionModes: ['plan'] }, ['permissionModes plan']], ['none', { permissionModes: ['default'] }, { permissionModes: [] }, []],
     ['a model', { models: ['default'] }, { models: ['default', 'opus'] }, ['models opus']], ['any model', { models: ['default'] }, { models: 'any' }, ['models any']], ['one model of any', { models: 'any' }, { models: ['opus'] }, []], ['no model', { models: ['default'] }, { models: [] }, []],
     ['the terminal', { modes: ['chat'] }, { modes: ['chat', 'terminal'] }, ['modes terminal']], ['the chat alone', { modes: ['chat', 'terminal'] }, { modes: ['chat'] }, []], ['no mode', { modes: ['chat'] }, { modes: [] }, []],
+    ['an agent', { agents: ['claude'] }, { agents: ['claude', 'codex'] }, ['agents codex']], ['any agent', { agents: ['claude'] }, {}, ['agents any']], ['one agent of any', {}, { agents: ['claude'] }, []],
+    ['more at a time', { running: 2 }, { running: 3 }, ['running']], ['no such number', { running: 2 }, {}, ['running']], ['fewer', { running: 3 }, { running: 2 }, []], ['a first number', {}, { running: 2 }, []],
   ];
   const wrong = T.filter(([, a, b, want]) => !same(gives(a, b), want)).map(([what, a, b, want]) => [what, gives(a, b), want]);
-  ok(T.length === 24 && !wrong.length, 'each limit, one step wider and one narrower, the empty list and «any» in each: what it gives is named, and what only takes away names nothing', wrong);
+  ok(T.length === 31 && !wrong.length, 'each limit, one step wider and one narrower, the empty list and «any» in each: what it gives is named, and what only takes away names nothing', wrong);
   const verbs = (a, b) => A.keyGives(key({}, { scopes: a }), key({}, { scopes: b }), {});
   ok(same(verbs(['conversations.open'], VERBS), ['verb conversations.rename']) && same(verbs(VERBS, ['conversations.open']), []) && same(verbs(['conversations.open'], ['conversations.rename']), ['verb conversations.rename']), 'a verb is given by its name; one taken away gives nothing, and one in the place of another is given');
   ok(same(gives({ cwdRoots: [IN] }, { cwdRoots: [SUB] }, {}), [`cwdRoots ${SUB}`]), 'a folder whose real path nobody read is given, also where its name stands below a standing one');
+  // the lines of a team's key: the nearest folder's line answers (src/team-line.js planVerdict), so one that is gone leaves its folder to the line above it
+  const row = (folder, mode = 'default') => ({ agent: 'claude', how: 'read', folder, mode, layer: null, own: [] }), ofTeam = (rows) => key({}, { team: 'T-1', plan: rows }), lines = (a, b, M = A) => M.keyGives(ofTeam(a), ofTeam(b), {});
+  const starts = (rows) => TL.planVerdict(rows, { agent: 'claude', how: 'read', folder: SUB, mode: 'default', layer: null, own: [] }).ok, both = [row(IN), row(SUB, 'plan')], L = [lines(both, [row(IN)]), lines([row(IN), row(OUT)], [row(IN)]), lines(both, []), lines([row(IN)], both), lines(both, [row(IN), { ...row(SUB), agent: 'codex' }]), lines([row(SUB)], [row(SUB)])];
+  ok(starts([row(IN)]) && !starts(both) && same(L, [['line claude'], [], [], ['line claude'], ['line codex', 'line claude'], []]), 'a line of a team\'s key taken away gives where another of that agent stays for a folder above it: the start refused under it goes on under that one', { over: starts([row(IN)]), under: starts(both), L });
+  const lost = without(PURE, 'if (l.folder && !stay.has(JSON.stringify(l)) && lines.some((o) => above(l, o)))', 'if (false)', 'a-line-gone-gives-nothing');
+  ok(same(lines(both, [row(IN)], lost), []), 'RED (a line that is gone is not asked): the save passes as if it only took away', lines(both, [row(IN)], lost));
   // the reach of a grant: `out` = somebody is left out of it. Another kind of reach carries that over to nobody
   const held = (reach, out = false) => { const r = A.reachRowFor(reach); return A.grantOf({ id: 'ag-000000000001', keyId: 'ak-000000000001', subject: 'group:g-1', mode: 'always', at: 1, by: 'user', reach: undefined, reachRow: r ? { door: 'automation-key-reach', resource: 'ag-000000000001', to: r.to, except: out ? [{ kind: 'conversation', key: 'claude:conv-9' }] : [] } : null }); };
   const EV = require('../src/grant-model.js').principalKey({ kind: 'everyone' }), ONE = { taskGroups: ['g-1'] }, TWO = { taskGroups: ['g-1', 'g-2'] }, RT = [
@@ -73,10 +84,10 @@ console.log('② what a save would give');
   const noMore = without(PURE, "const was = g.reachRow || reachRowIn(g, reachOf(g.reach) || 'opened');", 'const was = reachRowIn(g, next);', 'nothing-more-is-given'), noOut = without(PURE, 'was && reachKind(next) === reachKind(g.reach) ? was.except : []', 'was ? was.except : []', 'left-out-goes-along');
   ok(same(reachWrong(noMore).map((r) => r[0]), RT.filter((r) => r[4].length).map((r) => r[0])) && reachWrong(noMore).length === 6 && same(reachWrong(noOut).map((r) => r[0]), ['the whole, one left out → a group']), 'RED (what stands is not looked at · whom it leaves out is taken to be left out of the other kind too): their rows say so', [reachWrong(noMore).map((r) => r[0]), reachWrong(noOut).map((r) => r[0])]);
   // the judge itself: whatever an opening may do afterwards and might not before is found, over drawn pairs of keys (a fixed seed)
-  const U = { cwd: ['/', '/a/b', '/c'], accountId: ['subscription', 'acct-1', 'zz'], permissionMode: ['default', 'plan'], model: ['default', 'zz'], mode: ['chat', 'terminal'] };
+  const U = { cwd: ['/', '/a/b', '/c'], accountId: ['subscription', 'acct-1', 'zz'], permissionMode: ['default', 'plan'], model: ['default', 'zz'], mode: ['chat', 'terminal'], backend: ['claude', 'codex'] };
   const opens = Object.entries(U).reduce((rows, [f, vs]) => rows.flatMap((r) => vs.map((v) => ({ ...r, [f]: v }))), [{}]);
   let seed = 20261224; const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; }, some = (list) => list.filter(() => rnd(2));
-  const drawn = () => ({ cwdRoots: some(['/a', '/a/b', '/c']).concat(rnd(6) ? [] : ['/']), accounts: rnd(4) ? some(['subscription', 'acct-1']) : 'any', permissionModes: some(['default', 'plan']), models: rnd(4) ? some(['default', 'opus']) : 'any', modes: some(['chat', 'terminal']) });
+  const drawn = () => ({ cwdRoots: some(['/a', '/a/b', '/c']).concat(rnd(6) ? [] : ['/']), accounts: rnd(4) ? some(['subscription', 'acct-1']) : 'any', permissionModes: some(['default', 'plan']), models: rnd(4) ? some(['default', 'opus']) : 'any', modes: some(['chat', 'terminal']), ...(rnd(2) ? { agents: [['claude'], ['codex'], ['claude', 'codex']][rnd(3)] } : {}) });
   const passes = (lim) => opens.map((o) => A.openLimitsVerdict(lim, o, { realpath: real }).ok);
   const pairs = Array.from({ length: 160 }, () => { const a = drawn(), b = rnd(3) ? Object.fromEntries(Object.entries({ ...a, ...drawn() }).map(([f, v]) => [f, rnd(3) && a[f] !== undefined ? a[f] : v])) : drawn(), pa = passes(a), pb = passes(b); return { a, b, more: pb.some((x, i) => x && !pa[i]) }; });
   const missed = pairs.filter((p) => p.more && !gives(p.a, p.b).length), wide = pairs.filter((p) => p.more).length;
@@ -232,12 +243,12 @@ console.log('⑧ who may write a key\'s lists');
   const WRITES = /\b(?:engine|automation|ctx\.engine)\??\.(edit|save|setReach|setOnly|setExcept|grant|mint|answer)\(/;
   const census = (read = text) => {
     const files = trackedFiles(REPO, 'src', 'data/bin').filter((f) => !/\.(css|svg|json|md)$/.test(f)), holds = files.filter((f) => f !== EF && /automation-engine\.js'\)|\bautomation\.(?:edit|save|setReach|setOnly|setExcept|grant|mint|answer)\(/.test(read(f))), out = [];
-    for (const f of [...new Set([...holds, RF, 'src/server/conversation-ops.js', 'src/agent-routes.js', 'src/server/delivery-wake.js'])]) for (const [i, l] of read(f).split('\n').entries()) if (WRITES.test(l) && !/^\s*(?:\/\/|\*)/.test(l)) out.push({ f, line: i + 1, act: WRITES.exec(l)[1], person: /, person\(/.test(l) });
+    for (const f of [...new Set([...holds, RF, TRF, 'src/server/team-act.js', 'src/server/conversation-ops.js', 'src/agent-routes.js', 'src/server/delivery-wake.js'])]) for (const [i, l] of read(f).split('\n').entries()) if (WRITES.test(l) && !/^\s*(?:\/\/|\*)/.test(l)) out.push({ f, line: i + 1, act: WRITES.exec(l)[1], person: /, person\(/.test(l) });
     return out;
   };
-  const rows = census(), stray = rows.filter((r) => !(r.f === RF && r.person));
-  const human = /const person = \(\w+\) => async \(req, res\) => \{\s+res\.set\([^\n]*\n\s+const v = personVerdict\(req\);\s+if \(!v\.ok\) return /;
-  ok(rows.filter((r) => r.f === RF).length >= 6 && !stray.length && human.test(text(RF)), `the lists of a key are written behind the person's own page alone (${rows.length} calls: the key's own doors); an agent's token has no door to one`, stray);
+  const rows = census(), stray = rows.filter((r) => !(r.f === RF && r.person) && r.f !== 'src/server/team-act.js');
+  const doors = text(TRF).split('\n').filter((l) => /teams\.(?:make|renew)\(/.test(l)), human = /const person = \(\w+\) => async \(req, res\) => \{\s+res\.set\([^\n]*\n\s+const v = personVerdict\(req\);\s+if \(!v\.ok\) return /;
+  ok(rows.filter((r) => r.f === RF).length >= 6 && !stray.length && doors.length === 2 && doors.every((l) => /, person\(/.test(l)) && human.test(text(RF)) && human.test(text(TRF)), `the lists of a key are written behind the person's own page alone (${rows.length} calls: the key's own doors, and a team's key by a person's confirm); an agent's token has no door to one`, { stray, doors });
   const hands = [...text(RF).matchAll(/engine\.(save|setReach|setOnly)\([^\n]*\bbase: body\(req\)\.base \}/g)].map((m) => m[1]);
   ok(same([...new Set(hands)].sort(), ['save', 'setOnly', 'setReach']), 'each of its doors that writes a whole value hands on what the page read', hands);
   const planted = census((f) => (f === 'src/server/conversation-ops.js' ? `${text(f)}\nconst widen = (id) => automation.setReach(id, 'instance');\n` : text(f))).filter((r) => r.f === 'src/server/conversation-ops.js');

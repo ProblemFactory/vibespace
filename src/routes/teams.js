@@ -4,8 +4,9 @@
  * by itself. So every door here is THE PERSON'S, on this instance's own page (src/routes/vault.js personVerdict): a bearer of any kind is refused by name, nothing done.
  *   POST   /api/teams/plan        { folders, agents, accounts?, models?, lead?, team? } → what such a team's key would hold, and the line of each agent and folder. Nothing is written
  *   POST   /api/teams             { title, objective?, words?, lead, folders, agents, accounts?, models?, lines } → { ok, team, place, key, lead }. `lines`: the plan's, as the page drew them
- *   GET    /api/teams/:id         the team's parts by name: who leads, its key with limits and lines, its workers
- *   POST   /api/teams/:id/key     { folders, agents, accounts?, models?, lines } → its key confirmed anew, or made where it has none
+ *   GET    /api/teams/:id         the team's parts by name: who leads, its key with limits, lines and its `stamp`, its workers
+ *   POST   /api/teams/:id/key     { folders, agents, accounts?, models?, lines, base? } → its key confirmed anew, or made where it has none. `base`: the `stamp` of the key the page read;
+ *                                 another one stands = `list_changed`, none said and it would give = `base_needed`, that key revoked since = `key_revoked` (row B-acf4)
  *   POST   /api/teams/:id/lead    { lead: '<session key>' | null, out? } → who leads; null = nobody, and `out` = the former lead leaves the team's group too
  *   POST   /api/teams/:id/words   { words } → what whoever leads is told
  *   DELETE /api/teams/:id         its key, the lead's place and its Task Group go; the conversations and the files stay
@@ -27,7 +28,7 @@ function registerTeamRoutes(app, { teams, who = () => null }) {
     let r = null; try { r = await act(String((req.params && req.params.id) || ''), body, { by: byOf(req) }); } catch (e) { r = { ok: false, code: 'failed', why: (e && e.code) || 'an error' }; }
     if (r && r.ok) return res.json(r);
     const code = (r && r.code) || 'failed';
-    res.status(STATUS[code] || (code === 'failed' ? 500 : 409)).json({ ...r, ok: false, code, error: (r && r.why) || code });
+    res.status(STATUS[code] || (code === 'failed' ? 500 : 409)).json({ ...r, ok: false, code, error: (r && r.why) || require('../list-stamp.js').WORDS[code] || code });
   };
   app.post('/api/teams/plan', person((_, b) => teams.plan(b)));
   app.post('/api/teams', person((_, b, o) => teams.make(b, o)));

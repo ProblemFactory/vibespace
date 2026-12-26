@@ -124,7 +124,8 @@ function create({ tasks, engine, lineOf, liveOf = () => null, agents = () => [],
   /** THE KEY OF A TEAM THAT STANDS: confirmed anew (its lines, its limits), or made where the team has none. The workers of the former key are the team's still (automation-engine workerOf) */
   const renew = (team, raw = {}, { by = 'user' } = {}) => one(async () => {
     const tk = store('a team\'s key'), M = wholeOf(tk, team), was = keyOfTeam(team), held = await confirmed({ ...raw, team });
-    if (given(tk, M, was)) { const r = must(engine.edit(was.id, { limits: { ...LIMITS_SPARE, ...held.limits }, plan: held.plan }, { by, door: 'team' })); return { ok: true, team, key: r.key.id, renewed: false }; }
+    if (raw.base != null && !given(tk, M, was)) return no('key_revoked', 'the key this page read is not the team\'s any more (it was revoked, or taken back), so nothing was made: read the team again and confirm there');   // row B-acf4: a page that read a key confirms that one, and makes none anew
+    if (given(tk, M, was)) { const r = must(engine.edit(was.id, { limits: { ...LIMITS_SPARE, ...held.limits }, plan: held.plan }, { by, door: 'team', base: raw.base })); return { ok: true, team, key: r.key.id, renewed: false }; }
     if (was) must(engine.revoke(was.id, { by }));   // (one that was never given whole)
     try { return { ok: true, team, key: await giveKey(tk, { team, M, title: tk.get(team).title, held, by }), renewed: true }; }
     catch (e) { for (const k of engine.teamKeys()) if (k.team === team) engine.revoke(k.id, { by }); tk.setTeamKey(M, null); throw e; }
@@ -150,7 +151,7 @@ function create({ tasks, engine, lineOf, liveOf = () => null, agents = () => [],
   /** the parts of a team, by name: what a page draws and what a delete's confirm says */
   function stateOf(tk, team) {
     const M = placeOf(tk, team), t = has(tk, team) || { ...tk.get(M), id: team, sessions: [] }, k = keyOfTeam(team);   // (its own group may be gone already, where its end was cut short)
-    return { team: t.id, title: t.title, archived: !!t.archived, ...(tk.teamOf(M).making ? { unfinished: true } : {}), place: M, lead: tk.leadOf(team), words: tk.get(M).objective || '', key: given(tk, M, k) ? { id: k.id, name: k.name, limits: k.limits, lines: k.plan } : null,
+    return { team: t.id, title: t.title, archived: !!t.archived, ...(tk.teamOf(M).making ? { unfinished: true } : {}), place: M, lead: tk.leadOf(team), words: tk.get(M).objective || '', key: given(tk, M, k) ? { id: k.id, name: k.name, limits: k.limits, lines: k.plan, stamp: k.stamp } : null,   // stamp (row B-acf4): a confirm of the page hands it back as `base`
       workers: (t.sessions || []).filter((s) => isWorker(s) === team) };
   }
   const state = (team) => { try { return { ok: true, ...stateOf(store('a team'), String(team || '')) }; } catch (e) { return said(e); } };

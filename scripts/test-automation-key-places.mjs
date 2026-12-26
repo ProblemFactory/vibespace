@@ -26,6 +26,7 @@ const { mkWorld, caller } = keysWorld({ dir: TMP, now: Date.UTC(2026, 11, 23, 9,
 const ROOT = path.join(TMP, 'proj'); fs.mkdirSync(ROOT, { recursive: true });
 const LIMITS = { cwdRoots: [ROOT], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] };
 const need = (r, what) => { if (!r || !r.ok) throw new Error(`${what}: ${r && r.code} ${r && r.why}`); return r; };
+const asRead = (x, id) => ({ base: x.engine.list().keys.find((k) => k.id === id).stamp });   // a save that gives says which key it read (row B-acf4)
 /** a hub that can not read who holds which key, where some key is on file (with none there is nothing to read) */
 const unread = (x) => ({ ok: !!x.engine.list().held });
 /** turns of the loop until `is()` holds → did it; a scene that never forms answers false, and its leg is red by name */
@@ -72,7 +73,7 @@ console.log('① the law');
   ok(said.endsWith(' · agents claude, codex · at most 2 running at a time') && CLI.limitsWords({ ...LIMITS, agents: ['claude', 'codex'], running: 2 }) === said && A.limitsWords(LIMITS).endsWith('modes chat'), 'an agent reads both in the key\'s limits, from the hub and from its own command alike; a key without them reads as before', said);
   ok([FULL, 'agent_not_allowed'].every((c) => typeof DOORS.WORDS[c] === 'string') && DOORS.STATUS[FULL] === 403 && DOORS.STATUS.not_ready === 503, 'the page\'s door has words for both, and a status');
   const x = await world(), k = x.key('bounded', { agents: ['claude'], running: 2 }), now = () => { const L = x.engine.list().keys.find((r) => r.id === k).limits; return `${L.agents || 'any'} ${L.running || 'none'}`; }, seen = [now()];
-  need(x.engine.edit(k, { limits: LIMITS }), 'a save that says neither'); seen.push(now()); need(x.engine.edit(k, { limits: { ...LIMITS, agents: 'any', running: null } }), 'a save that takes both away'); seen.push(now());
+  need(x.engine.edit(k, { limits: LIMITS }), 'a save that says neither'); seen.push(now()); need(x.engine.edit(k, { limits: { ...LIMITS, agents: 'any', running: null } }, asRead(x, k)), 'a save that takes both away'); seen.push(now());
   ok(same(seen, ['claude 2', 'claude 2', 'any none']), 'a save that does not name them (the key\'s form has no field for them yet) leaves them standing; the owner\'s own word takes them away', seen);
   // a key with neither is the key of before: any agent, as many as are asked, nothing of either on file or in the answer
   const plain = x.key('neither'), had = []; for (const backend of ['claude', 'codex', 'claude', 'claude']) had.push((await x.open(plain, { backend })).slice(0, 2)); const rec = x.engine.list().keys.find((r) => r.id === plain).limits;
@@ -145,7 +146,7 @@ console.log('⑥ a resume, and one that waits its turn');
   ok(same(cg, ['ok c-1', FULL, 'c-9']) && same(cr, ['ok c-1', 'ok c-1', 'c-9,c-1']), 'the window it was opened in shows another conversation by now: that window has the place, so the one before is not brought back beside it. RED (its row is left out whole): two run', { cg, cr });
   // it ran at the end of its wait: counted by itself, no longer by the place
   const z = await world(), k2 = z.key('two at a time', { running: 2 }), r = [await z.open(k2), await z.open(k2)]; z.end('c-1'); z.H.queue = true; r.push(await z.resume('c-1', k2)); const wait = z.H.waiting[0], turn = [await wait.still({})]; need(z.engine.edit(k2, { limits: { ...LIMITS, running: 1 } }), 'a lower number'); turn.push((await wait.still({}) || {}).code);
-  z.start('c-1'); wait.over(); need(z.engine.edit(k2, { limits: { ...LIMITS, running: 3 } }), 'three'); r.push(await z.open(k2), await z.open(k2));
+  z.start('c-1'); wait.over(); need(z.engine.edit(k2, { limits: { ...LIMITS, running: 3 } }, asRead(z, k2)), 'three'); r.push(await z.open(k2), await z.open(k2));
   ok(same(turn, [null, FULL]) && same(r, ['ok c-1', 'ok c-2', 'ok waits', 'ok c-3', FULL]), 'at its turn it is asked once more, for the number may be lower by then; once it runs it is counted once', { turn, r });
   // …and through the verb the hub has, over the line it has: one that waits its turn there keeps its place past the answer, and gives it back when its start has ended
   const real = async (O) => {
