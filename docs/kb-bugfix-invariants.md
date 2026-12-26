@@ -1,6 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
+- (2026-12-25) ONE LETTER IN THE NEW SESSION FORM SORTED THE TASK GROUPS SIXTEEN TIMES, each comparison a walk over every conversation (row B-8ff7, a person's report). 不变量 = what a sort compares is reckoned once for each row, before it; one act asks for one order ⇒ «ONE ORDER FOR ONE ACT»
 - (2026-12-25) A PICTURE TOOK ITS HEIGHT ONLY WHEN IT HAD LOADED, and the text under it moved down while a person read (row B-f15b). 不变量 = what is drawn later keeps its room from the first frame: a picture's sides are read where its bytes are, and go with its card ⇒ «KEEPS ITS ROOM»
 - (2026-12-25) EACH OLDER PAGE LEFT ITS FOLD HEADS IN THE SCREEN READER'S TREE FOR GOOD (r17659): the reader's band took the list's cards alone. 不变量 = the band judges every row of the list, and a row made anew far from the view is born out of the tree ⇒ «A FOLD'S HEAD IS A ROW OF THE BAND»
 - (2026-12-25) ONE NOTCH OF THE WHEEL NEAR THE TOP MOVED THE PAGE BY TWO as an older page landed (r17651). 不变量 = what a landing gives back is the notch less the room there was BEFORE the browser scrolled: a passive wheel listener is told after it ⇒ «ONE NOTCH, ONCE»
@@ -14264,6 +14265,26 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - WITH THE KEPT PLACE OF A READER IN ONE VIEW («A READER KEEPS THEIR PLACE OVER A REDRAW») THE PIN SAYS WHO HAS THE WORD: off, their place, whatever the box does, over a redraw and a hide; on, the end, and there too go those who stand up to 49 px above it when the window is drawn anew, as with every new card. A landing takes the pin off before it writes; its second hold, 1.6 s later, asks the pin again, for it may have come back by no act of anybody, and then puts the card right once and holds nothing. A reader whom a taller box brought to the end has the pin by the view's own scroll handler: they get their lines back as the box is small again, but drawn anew in between they go with the end.
 - NOT PROMISED: a window drawn by its corner (width and height at once: the text wraps anew). A phone's keyboard is answered where the browser makes the page smaller for it; no phone was measured.
 - Gate: test-chat-end, test-chat-end-chrome (the page as it was is its red); what the view hands to it: test-chat-trim-guard, test-codex-resume-wait, test-connection-notice.
+
+## ONE ORDER FOR ONE ACT: THE NEW SESSION FORM SORTED THE BOARD FOR EVERY LETTER (row B-8ff7, 主开发 r17854, lane bl-tests-chrome, 2026-12-25; a person's report: the page is extremely slow while a new conversation is made)
+
+WHAT WAS SEEN. With many conversations and a score of Task Groups the form hung at each letter of the name, at each press on a folder and at its opening. The page's size had no part in it, and it was no new fault: it grew with the conversations.
+
+THE CAUSE, two things that multiply. The folder's field reads the groups each time it reads what it knows (`inputsNow` in src/lib/path-field.js: the bases, the key, the rows, the line, the chips), and with no group picked it took them in the board's order: one letter in the name asked for that order some sixteen times. And the order (`_taskBoardOrder`, src/lib/sidebar-tasks.js) asked for a group's bucket INSIDE the comparison: `_taskAttention` goes through every member of the group, found by a walk over every conversation the page knows, twice for each comparison. It was cheap only where no status is recorded and no window waits. Counted with twenty groups and two thousand conversations: 120 ms for one order, near two seconds for a letter; each group walked once takes 20 ms.
+
+THE CURE.
+- The bucket is reckoned once for each group, before the sort.
+- The order is kept for one turn of the page (`_boardKept`), dropped with a microtask. An ask compares what the kept one was reckoned from (the list of groups, the list of conversations, the statuses, the names of the waiting windows), each of them replaced whole by whoever writes it; the one write INSIDE the list of groups (`_upsertTaskLocal`) drops it. So nobody reads an old order, not even in the turn of the change, and a new writer needs to know nothing of it as long as it makes a new list. Every caller gets a list of its own.
+- The recent folders (`recentHere`) are counted once for one list of the conversations (a merge makes a new list, as `rowAsks` relies on too); how long ago is said anew at each ask.
+- `appGroups` with groups picked takes them by their ids, in the order picked: no order is asked.
+
+What the field asks, and how often, stays as it was: the asks are cheap now.
+
+INVARIANTS.
+- What a sort compares is reckoned once for each row, before the sort. A comparator that walks a list is a square nobody sees in a small fixture.
+- What is kept for a turn is judged at each ask by what it was reckoned from, never by a list of those who should drop it.
+
+GATE: scripts/test-new-session-form.mjs ⑩ (the page's own functions over made-up rows on a stand-in page, the walks counted and no time taken: one effort, one letter, one press on a folder's line; red copies: the bucket inside the comparison, an order for each ask, and each of the five things an ask looks at let go). In a page: test-new-session-dialog, test-path-field-chrome.
 
 ## ONE NOTCH, ONCE: A NOTCH WAS GIVEN A SECOND TIME AS THE OLDER PAGE LANDED (主开发 r17651 / r17657, lane lg-vault-file, 2026-12-25 — found by the hosted run of .459; in the releases before it too)
 - WHAT A PERSON SAW: scrolling up through a long conversation, now and then the text jumped by up to one notch too far, as the older messages came in above. At any page's edge, a page of the window or one read by its lines.

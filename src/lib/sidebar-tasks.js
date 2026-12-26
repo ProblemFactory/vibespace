@@ -344,9 +344,20 @@ export function installSidebarTasks(SidebarClass) {
 
   // Board order: attention first, then working tasks, then plain groups,
   // done last; newest first within a bucket.
+  // row B-8ff7: a group's bucket is a walk over every conversation of the page, so it is reckoned ONCE for each group, never inside the comparison; and
+  // the order is KEPT FOR ONE TURN of the page (one letter in the New Session form asks for it sixteen times), dropped with a microtask. Nobody reads an
+  // old one: each ask compares what the kept order was reckoned from (the groups, the conversations, the statuses, the waiting windows); a group
+  // written in place drops it (_upsertTaskLocal). Every caller gets a list of its own
   proto._taskBoardOrder = function() {
-    const bucket = (t) => (this._taskAttention(t).waiting ? 0 : t.archived ? 3 : 1);
-    return [...(this._tasks || [])].sort((a, b) => bucket(a) - bucket(b) || (b.createdAt || 0) - (a.createdAt || 0));
+    const tasks = this._tasks || [], rows = this._allSessions, statuses = this._sessionStatuses, waiting = [...(this.app.getWaitingSessionKeys?.() || [])].join('\n');
+    let kept = this._boardKept;
+    if (!kept || kept.tasks !== this._tasks || kept.rows !== rows || kept.statuses !== statuses || kept.waiting !== waiting) {
+      const bucket = new Map(tasks.map((t) => [t, this._taskAttention(t).waiting ? 0 : t.archived ? 3 : 1]));
+      const order = [...tasks].sort((a, b) => bucket.get(a) - bucket.get(b) || (b.createdAt || 0) - (a.createdAt || 0));
+      const mine = kept = this._boardKept = { tasks: this._tasks, rows, statuses, waiting, order };
+      queueMicrotask(() => { if (this._boardKept === mine) this._boardKept = null; });
+    }
+    return [...kept.order];
   };
 
   // ── API write-through (broadcast echoes back to all clients incl. us) ──
@@ -437,6 +448,7 @@ export function installSidebarTasks(SidebarClass) {
     // (+ the derived ctxRes / folders / contextDir / visibility) — a broadcast is a delta now and carries only what MOVED,
     // so a replaced entry would lose the derived fields for good
     if (i >= 0) this._tasks[i] = { ...this._tasks[i], ...task }; else this._tasks.push(task);
+    this._boardKept = null;   // the one write inside the list: the order kept for this turn is of the group as it was
     this._tasksLoaded = true;
   };
   proto._taskCreate = async function(fields) {

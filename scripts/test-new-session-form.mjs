@@ -18,6 +18,8 @@
 //      the SAME BYTES as the v2 form's Create (c1dfc1af app.js, transcribed: a depth-1 runner checkout has no c1dfc1af to
 //      read) — a 3840-choice matrix over every harness; CONTROL: a plan that drops the tick is caught. The right column READS the left
 //      (groupReach), the phone's accordion lines (resourceSummary), a group grant's 「除了」 on its account row
+//   ⑩ row B-8ff7 — ONE ORDER FOR ONE ACT: the board's order of the Task Groups, asked many times by the folder's field for one letter
+//      in the name, one effort, one press on a folder's line, is reckoned once, one walk for each group; nobody reads an old one
 // Run: node scripts/test-new-session-form.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -526,6 +528,97 @@ console.log('⑥ what Create sends — the v3 choices give the v2 form\'s bytes 
   const GPT = { id: 'd1', name: 'GPT', type: 'subscription', loggedIn: true }, gpt = (paired, text = body) => draw(GPT, { ship: true, paired, be: 'codex', of: 'd1', text }).split(' | ').slice(0, 2).join(' | ');
   const offers = [gpt(false), gpt(true), gpt(true, anchored(body, "'accounts.shipSubscriptionToRemote') && hostRec?.transport !== 'dial';", "'accounts.shipSubscriptionToRemote');", 'the paired machine asked about'))];
   ok(eq(offers, ['GPT (subscription) | offered', '(not offered)', 'GPT (subscription) | offered']), '⑨ a ChatGPT account where logins are sent: offered by ssh, not on a paired machine; RED (the setting alone asked): it was offered there, and the start refused it', offers);
+}
+
+// ⑩ ONE ORDER FOR ONE ACT (row B-8ff7, 主开发 r17854): the folder's field asks for the Task Groups in the board's order each time it reads what it knows, and a group's place there is a walk over
+// every conversation of the page. The page's own functions run as they stand (sidebar-tasks.js, path-field.js; the form's and app.js's lines cut from their files) over made-up groups and
+// conversations, on a small stand-in page; the WALKS are counted, no time is taken. A listener is followed by its microtasks, a timer and an answer are turns of their own, as in a browser
+{
+  const HOME = '/home/u', N = 20, BOARD = 'src/lib/sidebar-tasks.js', real = rd(BOARD), MUT = mutantCopies('board-order', REPO), href = (f) => pathToFileURL(f).href;
+  const Board = await import(href(path.join(REPO, BOARD))), Field = await import(href(path.join(REPO, 'src/lib/path-field.js')));
+  const copy = async (tag, from, to) => import(href(MUT.write(BOARD, anchored(real, from, to, tag), tag, { esm: true })));
+  const settle = () => new Promise((r) => setImmediate(r)), tally = { asks: 0, walks: 0 };
+  /** the board's half of the sidebar: twenty groups, the newest last in the list, three conversations listed in each and three under its folder, one status recorded */
+  const board = (mod, extra = []) => {
+    class Side { } mod.installSidebarTasks(Side); const p = Side.prototype, waiting = new Set(), sb = new Side();
+    const rows = Array.from({ length: N * 6 }, (_, k) => { const g = Math.floor(k / 6), i = k % 6; return { sessionKey: `claude:s-${g}-${i}`, cwd: i < 3 ? '/srv/elsewhere' : `${HOME}/w/g${g}/k${i}`, status: 'stopped' }; });
+    return Object.assign(sb, { waiting, app: { getWaitingSessionKeys: () => new Set(waiting), settings: { get: () => null } }, _getSessionStateKey: (s) => s.sessionKey, _getLegacySessionId: () => null, _render() { },
+      _tasks: Array.from({ length: N }, (_, g) => ({ id: `T-${g}`, title: `Group ${g}`, color: '#123456', createdAt: g + 1, folders: [{ path: `${HOME}/w/g${g}`, recursive: true }], sessions: [0, 1, 2].map((i) => `claude:s-${g}-${i}`) })),
+      _allSessions: [...rows, ...extra], _sessionStatuses: { 'claude:s-1-0': { state: 'blocked' } },
+      _taskBoardOrder() { tally.asks++; return p._taskBoardOrder.call(this); }, _membersOf(...a) { tally.walks++; return p._membersOf.apply(this, a); } });
+  };
+  const counted = async (fn) => { tally.asks = tally.walks = 0; await fn(); await settle(); return { ...tally }; };
+
+  // what is written in one turn is seen by the next ask of that same turn
+  const turn = (mod) => {
+    const at = (g) => ({ sessionKey: 'claude:loose', cwd: `${HOME}/w/g${g}`, status: 'live' }), sb = board(mod, [at(5)]), ids = () => sb._taskBoardOrder().map((g) => g.id), said = [ids()[0]];
+    sb.waiting.add('claude:s-7-0'); said.push(ids()[0]);
+    sb.waiting.clear(); sb.waiting.add('claude:loose'); ids(); sb._allSessions = [...sb._allSessions.slice(0, -1), at(9)]; said.push(ids()[0]);
+    sb._tasks = sb._tasks.filter((g) => g.id !== 'T-9'); said.push(ids()[0]);
+    sb._upsertTaskLocal({ id: 'T-19', archived: true }); said.push(ids().pop());
+    tally.walks = 0; sb._takeStatuses({ 'claude:s-2-0': { state: 'working' } }, {}, null); tally.walks = 0; ids(); said.push(tally.walks);
+    return said.join(' ');
+  };
+  const SEEN = `T-19 T-7 T-9 T-19 T-19 ${N - 1}`, seen = turn(Board);
+  ok(seen === SEEN, '⑩ a waiting window, a new list of the conversations, a new list of the groups, one group written in place and a new status, each in one turn with the order asked before it: the next ask has it', seen);
+  const olds = {}; for (const [what, from, to] of [['the waiting windows', ' || kept.waiting !== waiting', ''], ['the conversations', ' || kept.rows !== rows', ''], ['the groups', 'kept.tasks !== this._tasks || ', ''], ['a group in place', '    this._boardKept = null;   // the one write inside', '    // the one write inside'], ['the statuses', ' || kept.statuses !== statuses', '']]) olds[what] = turn(await copy(what, from, to));
+  ok(eq(Object.entries(olds).map(([, v]) => v.split(' ').findIndex((w, i) => w !== SEEN.split(' ')[i])), [1, 2, 3, 4, 5]), '⑩ RED each of the five let go (the order kept without looking at it): the next ask of that turn has the old order there, and there first', olds);
+  { const sb = board(Board), mine = sb._taskBoardOrder(); mine.length = 0; const next = sb._taskBoardOrder().length, kept = !!sb._boardKept; await settle(); ok(next === N && kept && !sb._boardKept, '⑩ every caller has a list of its own, and nothing is kept past its turn', { next, kept, after: sb._boardKept }); }
+
+  // the form's acts, on a stand-in page
+  class El {
+    constructor(tag) { Object.assign(this, { tagName: String(tag).toUpperCase(), nodeType: 1, childNodes: [], parentNode: null, dataset: {}, attrs: {}, on: {}, cls: new Set(), value: '', style: { setProperty() { } }, isConnected: true }); }
+    get className() { return [...this.cls].join(' '); } set className(v) { this.cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
+    get classList() { const c = this.cls; return { add: (...a) => a.forEach((x) => c.add(x)), remove: (...a) => a.forEach((x) => c.delete(x)), contains: (x) => c.has(x), toggle: (x, f) => ((f === undefined ? !c.has(x) : f) ? c.add(x) : c.delete(x)) }; }
+    get firstChild() { return this.childNodes[0] || null; } get innerHTML() { return this.html || ''; } set innerHTML(v) { this.childNodes = []; this.html = String(v); }
+    insertBefore(n, ref) { n.remove?.(); const i = ref ? this.childNodes.indexOf(ref) : -1; this.childNodes.splice(i < 0 ? this.childNodes.length : i, 0, n); n.parentNode = this; return n; }
+    appendChild(n) { return this.insertBefore(n, null); } append(...a) { for (const n of a) this.appendChild(n); } replaceChildren(...a) { this.childNodes = []; this.append(...a); }
+    remove() { const p = this.parentNode; if (p) { p.childNodes = p.childNodes.filter((n) => n !== this); this.parentNode = null; } }
+    contains(n) { for (let x = n; x; x = x.parentNode) if (x === this) return true; return false; }
+    closest() { return null; } querySelector() { return null; } querySelectorAll(sel) { return sel.startsWith(':scope > .') ? this.childNodes.filter((n) => n.cls && n.cls.has(sel.slice(10))) : []; }
+    setAttribute(k, v) { this.attrs[k] = String(v); } getAttribute(k) { return this.attrs[k] ?? null; } removeAttribute(k) { delete this.attrs[k]; }
+    addEventListener(k, f) { (this.on[k] ||= []).push(f); } removeEventListener(k, f) { this.on[k] = (this.on[k] || []).filter((x) => x !== f); }
+    getBoundingClientRect() { return { left: 0, top: 0, right: 400, bottom: 30, width: 400, height: 30 }; } focus() { }
+  }
+  const app = rd('src/lib/app.js'), form = rd('src/lib/new-session-form.js'), between = (src, a, b) => { const i = src.indexOf(a), j = i < 0 ? -1 : src.indexOf(b, i); if (j < 0 || src.indexOf(a, i + 1) >= 0) throw new Error(`not there once: ${a}`); return src.slice(i, j) + b; };
+  const SETUP = between(app, '  _setupCwdAutocomplete() {\n', '\n  }\n').split('\n').slice(1, -2).join('\n'), LETTER = between(form, "    $('input-session-name')?.addEventListener('input'", '\n');
+  const OWN = between(form, '  App.prototype._nsCwdState = function (v) {\n', '\n  };\n') + between(form, '  App.prototype._nsRefusal = function () {\n', '\n  };\n'), say = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != null ? v[k] : ''));
+  const was = Object.fromEntries(['document', 'window', 'fetch', 'setTimeout', 'clearTimeout'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)])), clock = Date.now;
+  const acts = async (mod) => {
+    const due = [], els = Object.fromEntries(['input-cwd', 'input-session-name'].map((id) => [id, new El('input')])), $ = (id) => els[id] || null, body = new El('body'), out = {}; let read = 0; const T = clock();
+    const rows = () => [{ sessionKey: 'claude:loose', cwd: `${HOME}/notes`, status: 'stopped', get startedAt() { read++; return T; } }], sb = board(mod, rows()); sb.waiting.add('claude:s-7-0');
+    const listing = { home: HOME, machine: null, dirs: { '~': { kids: ['w', 'notes'] }, '~/notes': { kids: [] }, ...Object.fromEntries(sb._tasks.map((_, g) => [`~/w/g${g}`, { kids: [] }])) }, links: {}, localized: {}, mounts: [], nondirs: {} };
+    globalThis.document = { body, activeElement: null, createElement: (tag) => new El(tag), createTextNode: (s) => Object.assign(new El('#text'), { nodeType: 3, textContent: s }), getElementById: $, querySelector: () => null, querySelectorAll: () => [], addEventListener() { }, removeEventListener() { }, hasFocus: () => true };
+    globalThis.window = { app: { sidebar: sb, _localHome: HOME, isMobile: false }, innerWidth: 1200, innerHeight: 800, addEventListener() { }, removeEventListener() { } };
+    globalThis.setTimeout = (f, ms) => { const h = { f, ms }; due.push(h); return h; }; globalThis.clearTimeout = (h) => { const i = due.indexOf(h); if (i >= 0) due.splice(i, 1); };
+    globalThis.fetch = (url) => new Promise((res) => due.push({ f: () => res({ ok: true, json: async () => (String(url).startsWith('/api/dir-complete') ? { listing, verdict: ((at) => (at ? { kind: 'exists', path: at } : null))(new URLSearchParams(String(url).split('?')[1]).get('path')) } : { folders: [] }) }) }));
+    /** the turns that follow: timers and answers, each counted by itself → the most walks of one. What a timer returns is not waited for: the chips' probe returns its answer, and that is a turn behind it */
+    const later = async () => { let most = 0; for (let n = 0; due.length && n < 40; n++) { const h = due.shift(); most = Math.max(most, (await counted(() => { h.f(); })).walks); } out.dry = out.dry !== false && !due.length; due.length = 0; return most; };
+    const send = async (el, kind, ev = {}) => { for (const f of [...(el.on[kind] || [])]) { f({ type: kind, isTrusted: true, target: el, preventDefault() { }, stopPropagation() { }, ...ev }); await settle(); } };
+    const self = { sidebar: sb, _ns: null, _nsTaskIds() { return this._ns ? this._ns.taskIds : []; }, _nsPaintFoot() { this._nsRefusal(); }, _nsProbeGit() { }, _nsFolderCommitted() { }, _taskCwdSuggestions: () => [] };
+    new Function('App', '$', 't', 'nameHint', 'createRefusal', 'terminalOnly', 'document', OWN)({ prototype: self }, $, say, M.nameHint, M.createRefusal, () => false, document);
+    new Function('document', 'pathField', 'appGroups', 't', SETUP).call(self, document, Field.pathField, Field.appGroups, say); new Function('$', LETTER).call(self, $);
+    const pf = self._cwdField, name = els['input-session-name'];
+    self._ns = { taskIds: [], cwd: null }; out.opening = await counted(() => pf.refresh()); let after = await later();
+    out.effort = await counted(() => { sb._taskBoardOrder(); out.refused = (self._nsRefusal() || {}).row; });   // the form drawn anew: its row of groups, and the foot, which asks the field while the folder is empty
+    out.letter = await counted(async () => { name.value = 'n'; await send(name, 'input'); }); after = Math.max(after, await later());
+    pf.open(); await settle(); const list = body.childNodes.find((n) => n.cls.has('pf-list')), soon = list.innerHTML.includes('1 session · just now'); pf.close(); Date.now = () => clock() + 5 * 60e3; pf.open(); await settle(); out.words = [soon, list.innerHTML.includes('1 session · 5 min ago')]; after = Math.max(after, await later());
+    out.press = await counted(() => send(list, 'click', { target: { closest: (sel) => (sel === '.pf-item' ? { dataset: { i: '0' } } : null) } })); out.took = els['input-cwd'].value; after = Math.max(after, await later()); out.read = read;
+    sb._allSessions = [...sb._allSessions.slice(0, -1), ...rows()]; pf.refresh(); await settle(); out.readAgain = read; out.after = after; pf.destroy(); Date.now = clock; return out;
+  };
+  try {
+    const now = await acts(Board), one = (r) => ['effort', 'letter', 'press'].map((k) => r[k].walks <= N), many = ['effort', 'letter', 'press'].every((k) => now[k].asks >= 4);
+    ok(many && eq(one(now), [true, true, true]) && now.opening.walks <= N && now.after <= N && now.dry, `⑩ ${N} groups: one effort, one letter in the name, one press on a folder's line — ${now.effort.asks}, ${now.letter.asks} and ${now.press.asks} asks for the order, each act at most one walk for each group; the turns after it (its timers, the machine's answer) no more`, now);
+    ok(now.refused === 'cwd' && now.took === '~/w/g7', '⑩ the acts are the form\'s own: its foot refuses the empty folder, and the first line of the list is the folder of the group with a waiting window', now);
+    ok(now.read === 1 && now.readAgain === 2 && eq(now.words, [true, true]), '⑩ the recent folders are counted once for one list of the conversations, again for a new one; how long ago is said anew each time', now);
+    const inside = await acts(await copy('today\'s bucket', '      const bucket = new Map(tasks.map((t) => [t, this._taskAttention(t).waiting ? 0 : t.archived ? 3 : 1]));', '      const bucket = { get: (t) => (this._taskAttention(t).waiting ? 0 : t.archived ? 3 : 1) };'));
+    ok(inside.took === now.took && eq(one(inside), [false, false, false]), `⑩ RED (the bucket reckoned inside the comparison, as it was): one order alone is ${inside.letter.walks} walks for ${N} groups`, inside);
+    const unkept = await acts(await copy('nothing kept', '    if (!kept || kept.tasks !==', '    if (kept !== 0 || kept.tasks !=='));
+    ok(unkept.took === now.took && eq(one(unkept), [false, false, false]) && unkept.letter.walks === unkept.letter.asks * N, `⑩ RED (an order for each ask, as it was): ${unkept.letter.walks} walks for one letter`, unkept);
+    // the picked groups stand in the order picked: the board's order is not asked for them
+    const sb = board(Board); globalThis.window = { app: { sidebar: sb } }; sb._tasks[4].archived = true; tally.asks = 0; const picked = Field.appGroups(['T-3', 'T-12', 'T-gone']), asked = tally.asks, all = Field.appGroups([]);
+    ok(asked === 0 && eq(picked.map((g) => [g.id, g.selected, g.folders]), [['T-3', true, [`${HOME}/w/g3`]], ['T-12', true, [`${HOME}/w/g12`]]]) && tally.asks === 1 && all.length === N - 1 && all[0].id === 'T-19' && all.every((g) => !g.selected && g.id !== 'T-4'), '⑩ the groups picked come in the order picked, with no order asked; none picked: every group that is not archived, in the board\'s order', { asked, picked, all: all.map((g) => g.id) });
+  } finally { Date.now = clock; for (const [k, d] of Object.entries(was)) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; } }
 }
 
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);

@@ -252,10 +252,27 @@ const isPhone = () => !!(window.app?.isMobile);
  *  Every door's default `groupsOf` (the candidates come from the person's own groups). */
 export function appGroups(selectedIds = []) {
   const sb = window.app?.sidebar; if (!sb) return [];
-  const all = (sb._taskBoardOrder?.() || []).filter(Boolean);
   const mk = (tg, selected) => ({ id: tg.id, name: tg.title || tg.name || '', color: sb.getTaskColor?.(tg) || '', folders: sb._folderPaths?.(tg) || [], context: tg.contextDir || null, selected });
-  const sel = (selectedIds || []).map((id) => all.find((x) => x.id === id)).filter(Boolean);
-  return sel.length ? sel.map((tg) => mk(tg, true)) : all.filter((tg) => !tg.archived).map((tg) => mk(tg, false));
+  const sel = (selectedIds || []).map((id) => sb._taskById?.(id)).filter(Boolean);   // row B-8ff7: the picked ones stand in the order picked, so the board's order is not asked for them
+  return sel.length ? sel.map((tg) => mk(tg, true)) : (sb._taskBoardOrder?.() || []).filter((tg) => tg && !tg.archived).map((tg) => mk(tg, false));
+}
+
+/** The recent folders of THIS machine: counted over the conversations the page knows, the newest twenty → [{ path, count, last }]. Kept by the list they
+ *  were read from (row B-8ff7: the field asks for them some fifteen times for one letter; a merge makes a new list); how long ago is said anew at each ask */
+const RECENTS = new WeakMap();
+function recentHere(list) {
+  if (!Array.isArray(list)) return [];
+  let r = RECENTS.get(list);
+  if (!r || r.n !== list.length || r.home !== LOCAL.home) {
+    const by = new Map();
+    for (const s of list) {
+      if (!s || !s.cwd || s.host) continue;
+      const c = by.get(s.cwd) || { path: toTilde(LOCAL.home, s.cwd), count: 0, last: 0 };
+      c.count++; const at = Number(s.startedAt || s.lastActivity || 0); if (at > c.last) c.last = at; by.set(s.cwd, c);
+    }
+    RECENTS.set(list, r = { n: list.length, home: LOCAL.home, rows: [...by.values()].sort((a, b) => b.last - a.last).slice(0, 20) });
+  }
+  return r.rows;
 }
 
 /**
@@ -346,15 +363,7 @@ export function pathField(input, opts = {}) {
   }
   function recentNow(h) {
     const W = world(h);
-    if (!h) {
-      const by = new Map();
-      for (const s of window.app?.sidebar?._allSessions || []) {
-        if (!s || !s.cwd || s.host) continue;
-        const c = by.get(s.cwd) || { path: toTilde(LOCAL.home, s.cwd), count: 0, last: 0 };
-        c.count++; const at = Number(s.startedAt || s.lastActivity || 0); if (at > c.last) c.last = at; by.set(s.cwd, c);
-      }
-      return [...by.values()].sort((a, b) => b.last - a.last).slice(0, 20).map((r) => ({ path: r.path, count: r.count, when: whenWords(r.last) }));
-    }
+    if (!h) return recentHere(window.app?.sidebar?._allSessions).map((r) => ({ path: r.path, count: r.count, when: whenWords(r.last) }));
     if (!W.recent || Date.now() - W.recent.at > RECENT_TTL_MS) {
       if (!W.recent || !W.recent.p) {
         const p = fetchJson(`/api/hosts/${encodeURIComponent(h)}/recent-cwds`).then((d) => {

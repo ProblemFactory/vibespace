@@ -189,7 +189,7 @@ import { pathField, appGroups } from ${JSON.stringify(path.join(REPO, 'src/lib/p
 import { mountsDialog } from ${JSON.stringify(path.join(REPO, 'src/lib/mounts-dialog.js'))};
 const G = ${JSON.stringify(G)};
 window.__log = [];
-window.app = { isMobile: !!window.__phone, sidebar: { _allSessions: ${JSON.stringify(SESS)}, _taskBoardOrder: () => Object.values(G), getTaskColor: (g) => g.color, _folderPaths: (g) => g.folders } };
+window.app = { isMobile: !!window.__phone, sidebar: { _allSessions: ${JSON.stringify(SESS)}, _taskBoardOrder: () => Object.values(G), _taskById: (id) => Object.values(G).find((g) => g.id === id) || null, getTaskColor: (g) => g.color, _folderPaths: (g) => g.folders } };
 document.body.innerHTML = '<div class="dialog" id="dlg" style="position:relative;width:640px;margin:20px;padding:16px;display:flex;flex-direction:column;gap:10px">'
   + '<button id="other" type="button">other</button>'
   + '<label><span>主机</span><select id="host"><option value="">本机</option><option value="h-mac">my-mac</option></select></label>'
