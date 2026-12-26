@@ -255,7 +255,8 @@ const caps = Object.freeze({
   // thread or in the thread AND the channel (`reply_broadcast`); the norm for answering a message is its thread
   // B-09d2: Slack's file sharing (files.completeUploadExternal) has no `reply_broadcast` — files go into the chat or a thread,
   // never «in the thread and also in the chat»; refused at submit (src/channel-policy.js placementVerdict), not at approval
-  threads: Object.freeze({ read: 'vendor', replyInto: true, listing: 'separate', order: 'oldest', placements: Object.freeze(['chat', 'thread', 'thread+chat']), filePlacements: Object.freeze(['chat', 'thread']), rootReply: 'thread' }),
+  // B-f78c: `rootsPage` = the hourly look's one page asks for as many messages as a history page may hold (an app that is not the workspace's own is given 15)
+  threads: Object.freeze({ read: 'vendor', replyInto: true, listing: 'separate', order: 'oldest', rootsPage: PAGE_MAX, placements: Object.freeze(['chat', 'thread', 'thread+chat']), filePlacements: Object.freeze(['chat', 'thread']), rootReply: 'thread' }),
   // F4 / D7: a per-message list; added / removed as the person (own only); named emoji; custom emoji pictures are a
   // later step (their host is not in this adapter's egress yet) — drawn as `:name:`
   reactions: Object.freeze({ read: 'list', add: true, remove: 'own', vocabulary: 'names', custom: 'none', perMessageMax: null }),
@@ -392,21 +393,32 @@ function factsOfMessage(m, appName) {
 /** lane lark-system-records: the subtypes that are the vendor's NOTICE about the channel, each to its closed kind (src/channel-record.js
  *  SYSTEM_KINDS). Every other subtype (a pin, a huddle, a tombstone) stays the message of whoever did it. */
 const SYSTEM_SUBTYPES = Object.freeze({ channel_join: 'join', group_join: 'join', bot_add: 'join', channel_leave: 'leave', group_leave: 'leave', bot_remove: 'leave', channel_name: 'rename', channel_topic: 'other', channel_purpose: 'other' });
+const systemKindOf = (m) => (typeof m.subtype === 'string' && Object.prototype.hasOwnProperty.call(SYSTEM_SUBTYPES, m.subtype) ? SYSTEM_SUBTYPES[m.subtype] : null);
+/** THE PLACE OF A MESSAGE: a reply (and a `thread_broadcast` — ONE record, D25) answers its thread's root; a root that has replies carries its own
+ *  thread key. One rule for a stored message and for the hourly look's bare rows. */
+function placeOfMessage(m) {
+  const threadTs = TS_RE.test(String(m.thread_ts || '')) ? String(m.thread_ts) : null;
+  const isReply = !!(threadTs && threadTs !== m.ts);
+  return {
+    replyTo: isReply ? threadTs : null,
+    threadKey: threadTs || (Number(m.reply_count) > 0 ? String(m.ts) : null),
+    root: isReply ? threadTs : null,
+  };
+}
 /** ONE Slack message → ONE ChannelRecord. `ctx` = {users: Map id→name, channels: Map id→name, selfId, selfTeam,
  *  botName(id)}. The id is the conversation + `ts` (D25: `ts` repeats across channels, never inside one). */
 function toRecord(adapterId, convId, m, ctx = {}) {
+  const place = placeOfMessage(m);
   const parts = Text.messageParts(m, { users: ctx.users || new Map(), channels: ctx.channels || new Map() });
   const isBot = !!(m.bot_id && (!m.user || m.subtype === 'bot_message'));
   const botName = isBot ? (peerName((m.bot_profile && m.bot_profile.name) || (typeof ctx.botName === 'function' ? ctx.botName(m.bot_id) : ''), 200) || '') : '';
   const uid = typeof m.user === 'string' ? m.user : '';
   const uname = uid && ctx.users ? (ctx.users.get(uid) || '') : '';
   const external = !!(!isBot && ctx.selfTeam && typeof m.user_team === 'string' && m.user_team && m.user_team !== ctx.selfTeam);
-  const threadTs = TS_RE.test(String(m.thread_ts || '')) ? String(m.thread_ts) : null;
-  const isReply = !!(threadTs && threadTs !== m.ts);
   const facts = factsOfMessage(m, botName || (m.bot_profile && m.bot_profile.name) || '');
   // lane lark-system-records: a join / leave / topic / app-added notice is the VENDOR's (src/channel-record.js kind system) — never the
   // joiner's message: no author, no place, no facts; the words stay Slack's own ("Ada has joined the channel")
-  const sysKind = typeof m.subtype === 'string' && Object.prototype.hasOwnProperty.call(SYSTEM_SUBTYPES, m.subtype) ? SYSTEM_SUBTYPES[m.subtype] : null;
+  const sysKind = systemKindOf(m);
   if (sysKind) return makeRecord({ adapterId, convId, vendorId: String(m.ts || ''), at: tsMs(m.ts), kind: 'system', systemKind: sysKind, author: {}, text: parts.text, mentions: parts.mentions, attachments: [], blocks: parts.blocks, raw: { subtype: m.subtype.slice(0, 40), channel: String(convId).slice(0, 40) } });
   return makeRecord({
     adapterId, convId,
@@ -419,17 +431,13 @@ function toRecord(adapterId, convId, m, ctx = {}) {
     mentions: parts.mentions,
     attachments: parts.attachments,
     blocks: parts.blocks,
-    // THE PLACE: a reply (and a `thread_broadcast` — ONE record, D25) answers its thread's root; a root that has
-    // replies carries its own thread key
-    replyTo: isReply ? threadTs : null,
-    threadKey: threadTs || (Number(m.reply_count) > 0 ? String(m.ts) : null),
-    root: isReply ? threadTs : null,
+    ...place,
     raw: {
       subtype: typeof m.subtype === 'string' ? m.subtype.slice(0, 40) : null, channel: String(convId).slice(0, 40),
       ...(isBot && typeof m.username === 'string' && m.username ? { username: peerName(m.username, 80) || '' } : {}),
       ...(m.bot_id ? { bot_id: String(m.bot_id).slice(0, 40) } : {}),
       ...(Number(m.reply_count) > 0 ? { reply_count: Math.min(1e6, Number(m.reply_count)) } : {}),
-      ...(isReply ? { thread_ts: threadTs } : {}),
+      ...(place.replyTo ? { thread_ts: place.replyTo } : {}),
       ...(typeof m.user_team === 'string' ? { user_team: m.user_team.slice(0, 40) } : {}),
     },
     ...(facts.length ? { facts } : {}),
@@ -1169,12 +1177,16 @@ function create(record = {}, deps = {}) {
       return { records: fresh.map((m) => toRecord(adapterId, convId, m, ctx)), anchor: fresh.length ? String(fresh[fresh.length - 1].ts) : from, reachedAnchor: done, complete: done };
     },
     /** The recent-roots recheck's page: the channel's newest messages, no anchor stop (a stored root re-listed with
-     *  `thread_ts` / `reply_count` now heads a thread). */
+     *  `thread_ts` / `reply_count` now heads a thread), each as its id, its time and its place ALONE: nobody stores one, so no name is
+     *  asked for. `heads` (B-f78c): for each that has replies, the newest of them as Slack names it (`latest_reply`). */
     async recentRoots(convId, { limit = 50 } = {}) {
       const size = Math.min(PAGE_MAX, Math.max(1, Number(limit) || 50));
       const { msgs } = await page('conversations.history', convId, { limit: size });
-      const ctx = await ctxFor(msgs);
-      return { records: msgs.slice(0, size).reverse().map((m) => toRecord(adapterId, convId, m, ctx)) };
+      const rows = msgs.slice(0, size).reverse().map((m) => ({ m, place: systemKindOf(m) ? {} : placeOfMessage(m) }));
+      return {
+        records: rows.map(({ m, place }) => ({ vendorId: String(m.ts), convId, at: tsMs(m.ts), ...place })),
+        heads: rows.filter(({ m, place }) => place.threadKey === String(m.ts) && TS_RE.test(String(m.latest_reply || ''))).map(({ m, place }) => ({ root: String(m.ts), threadKey: place.threadKey, latest: String(m.latest_reply), at: tsMs(m.latest_reply) })),
+      };
     },
     /** lane channel-record-revisions: ONE stored message re-read around its ts (`oldest = latest = ts`, inclusive) — the
      *  channel's history, or the thread's replies for a reply. Absent or a tombstone = recalled; `edited.ts` = a version. */

@@ -289,6 +289,7 @@ const GLYPHS = Object.freeze(['chat', 'mail', 'robot']);
  */
 const THREAD_READ = Object.freeze(['vendor', 'chain', 'none']);
 const THREAD_LISTING = Object.freeze(['separate', 'inline', 'none']);
+const ROOTS_PAGE_MAX = 200;   // B-f78c: the hourly look is ONE request; this is as long as its page may be asked for
 const THREAD_ORDER = Object.freeze(['newest', 'oldest']);   // B-24f6: which end `threadHistory` starts from
 const REACTION_READ = Object.freeze(['list', 'inline', 'events', 'none']);
 const REACTION_REMOVE = Object.freeze(['own', 'none']);
@@ -540,6 +541,7 @@ function validateCaps(kind, caps, { channelSettings } = {}) {
     if (typeof t.replyInto !== 'boolean') bad('caps.threads.replyInto must be a boolean');
     if (!THREAD_LISTING.includes(t.listing)) bad(`caps.threads.listing must be one of ${THREAD_LISTING.join('|')}`);
     if (t.order !== undefined && (t.listing !== 'separate' || !THREAD_ORDER.includes(t.order))) bad(`caps.threads.order must be one of ${THREAD_ORDER.join('|')}, on a listing 'separate'`);
+    if (t.rootsPage !== undefined && (t.listing !== 'separate' || !(Number.isInteger(t.rootsPage) && t.rootsPage >= 1 && t.rootsPage <= ROOTS_PAGE_MAX))) bad(`caps.threads.rootsPage must be a whole number 1–${ROOTS_PAGE_MAX}, on a listing 'separate'`);
     if (t.replyInto && !(c.sendAs || []).length) bad('caps.threads.replyInto on a read-only adapter (caps.sendAs is empty) — replying into a thread is a send');
     if (t.read === 'none' && (t.replyInto || t.listing !== 'none')) bad("caps.threads.read 'none' cannot reply into or list a thread");
     // 2026-09-28: THE PLACEMENTS — a closed set, each once, coherent with the rest of the row (a read-only adapter
@@ -1225,14 +1227,17 @@ function createChannelRegistry({ channelSettings } = {}) {
         return { records, anchor: r.anchor === undefined ? null : r.anchor, reachedAnchor: r.reachedAnchor, complete: r.complete !== false, foreign: Math.max(0, Math.floor(Number(r.foreign) || 0)), ...(r.bounded === true ? { bounded: true } : {}) };
       },
       /** lane lark-threads (A2): the chat's newest page, no anchor stop (`{records}`, never more than asked, every record
-       *  of THIS conversation — one stamped with another is dropped and counted `foreign`). */
+       *  of THIS conversation — one stamped with another is dropped and counted `foreign`). `heads` (B-f78c), where the service names it: of
+       *  each listed message that has replies its newest one, `{root, threadKey, latest, at}` — ids of one bound, a time that is one, no more than were asked. */
       async recentRoots(convId, opts = {}) {
         const r = (await gated('recentRoots', impl.recentRoots && impl.recentRoots.bind(impl))(convId, opts)) || {};
         const all = Array.isArray(r.records) ? r.records : [];
         const limit = Number(opts.limit) || 50;
         if (all.length > limit) throw new ChannelError('vendor-error', `${kind}.recentRoots returned ${all.length} records for limit ${limit} — an adapter never returns records the caller did not ask for`, { retryable: false });
         const records = all.filter((x) => x && (x.convId === undefined || x.convId === null || String(x.convId) === String(convId)));
-        return { records, foreign: all.length - records.length };
+        const idOk = (v) => typeof v === 'string' && v.length > 0 && v.length <= 512 && !/[\u0000-\u001f\u007f]/.test(v);
+        const heads = (Array.isArray(r.heads) ? r.heads : []).slice(0, limit).filter((h) => h && [h.root, h.threadKey, h.latest].every(idOk) && Number(h.at) > 0).map((h) => ({ root: h.root, threadKey: h.threadKey, latest: h.latest, at: Number(h.at) }));
+        return { records, foreign: all.length - records.length, ...(heads.length ? { heads } : {}) };
       },
       /** lane lark-threads (A4): one message by its id — the kind from the CLOSED set, a record only for a thread reply of
        *  THIS conversation, the root's patch only with a bounded id. */

@@ -346,6 +346,10 @@
     "n": 3,
     "kind": "paused-road"
    },
+   "oweAnswered": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "parkFlying": {
     "n": 1,
     "kind": "paused-road"

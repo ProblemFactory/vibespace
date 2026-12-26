@@ -1463,7 +1463,7 @@ const SETTINGS_SCHEMA = {
   'channels.threadRecheckSec': {
     type: 'number', default: 3600, min: 300, max: 86400, step: 300,
     label: t('Threads: seconds between two checks of a chat for new threads'),
-    description: t('Where thread replies are not listed with the conversation (Lark), a message read before anyone replied to it in a thread is found again by re-reading the newest page of each chat active in the last 14 days this often — one request per chat. Pressing Refresh in a chat checks it at once.'),
+    description: t('Where thread replies are not listed with the conversation (Lark, Slack), a message read before anyone replied to it in a thread is found again by re-reading the newest page of each chat active in the last 14 days this often — one request per chat. In Slack the same page also finds new replies in threads that nobody has open. Pressing Refresh in a chat checks it at once.'),
     tier: 'advanced',
     category: t('Channels'), liveApply: true,
   },

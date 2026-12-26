@@ -89,7 +89,7 @@ console.log('⓪ the module');
   ok(c.receive === 'poll' && c.history === 'page' && c.olderHistory === 'page' && c.attachments === 'fetch' && c.render === 'blocks', 'S1 is POLL ONLY, pages history and older history, fetches attachments, renders blocks');
   ok(c.sendAs.join() === 'user' && c.idempotency === 'none' && c.identityMarking === 'unknown' && gateOf(c.sendAttachments) && c.sendAttachments.maxCount === 10 && c.sendAttachmentsWhy === null, 'sends as the person, idempotency none (D8), identity marking unknown until the first real send (the sendMarker probe), files through the three-request upload (lane channel-send-files)');
   ok(c.policyModes.join() === 'review,direct' && c.accountPolicyModes.join() === 'review' && c.directAudiences.join() === 'dm,private,public' && c.prepareSend === true && c.retention === 'purge-on-remove', 'policyModes [review, direct] per conversation, the account review only, direct for a DM / a private channel / the workspace (主开发 r11355), prepareSend, purge-on-remove');
-  ok(JSON.stringify(c.threads) === JSON.stringify({ read: 'vendor', replyInto: true, listing: 'separate', order: 'oldest', placements: ['chat', 'thread', 'thread+chat'], filePlacements: ['chat', 'thread'], rootReply: 'thread' }), 'threads: vendor, listed separately from the first reply on, chat / thread / thread+chat, a reply\'s norm is the thread (F3); B-09d2: files only in the chat or a thread');
+  ok(JSON.stringify(c.threads) === JSON.stringify({ read: 'vendor', replyInto: true, listing: 'separate', order: 'oldest', rootsPage: 200, placements: ['chat', 'thread', 'thread+chat'], filePlacements: ['chat', 'thread'], rootReply: 'thread' }), 'threads: vendor, listed separately from the first reply on, the hourly look a page of 200 (B-f78c), chat / thread / thread+chat, a reply\'s norm is the thread (F3); B-09d2: files only in the chat or a thread');
   ok(c.reactions.read === 'list' && c.reactions.add === true && c.reactions.remove === 'own' && c.reactions.vocabulary === 'names', 'reactions: a per-message list (an inline read would drop them — F4), add, remove own, names');
   ok(c.facts.join() === 'via,edited,recalled' && c.revisions.how === 'absent' && c.budget.settingKey === 'channels.budgetSlackPerMin' && c.budget.default === 40, 'facts via + edited + recalled (a recheck learns it: absent = recalled); the budget row is the slack table\'s (40 a minute)');
   ok(slack.EGRESS.join() === 'slack.com,files.slack.com,avatars.slack-edge.com' && Manifest.EGRESS.join() === 'api.slack.com,slack.com,problemfactory.github.io', 'egress: the Web API host, the files host and the uploaded-avatar host (lane channel-avatars; the manifest link\'s host and design 018\'s consent page are the person\'s browser pages)');
@@ -279,6 +279,14 @@ console.log('③ list, convCaps, older, reactions');
   clock += slack.RX_CACHE_TTL_MS + 1;
   const rx2 = await a.reactions('C0GENERAL', { messageId: ts(12) });
   ok(rx2.pages === 1 && v.calls[v.calls.length - 1].method === 'reactions.get', '…a stale one asks reactions.get');
+  // B-f78c: the hourly look's page: each message's id, time and place as a stored one has them, the newest reply Slack names, and one request, no name
+  {
+    const { a: b, v: vb } = mkAdapter();
+    const look = await b.recentRoots('C0GENERAL', { limit: 200 }), asked = vb.calls.map((c) => `${c.method}:${c.params.limit || ''}`).join();
+    const bare = (r) => [r.vendorId, r.at, r.threadKey || null, r.root || null, r.replyTo || null].join('|'), whole = (await b.history('C0GENERAL', { limit: 200 })).records;
+    ok(asked === 'conversations.history:200' && look.records.length > 5 && look.records.every((r) => !('author' in r) && !('text' in r)) && look.records.map(bare).join() === whole.map(bare).join(), 'B-f78c: the look asks once, for 200, and names nobody; its bare rows have the time and the place that a stored message has', JSON.stringify([asked, look.records.length, whole.length]));
+    ok(JSON.stringify(look.heads) === JSON.stringify([{ root: ts(2), threadKey: ts(2), latest: ts(14), at: 1700000014000 }]), 'B-f78c: …and of each message that has replies the newest one, as Slack names it', JSON.stringify(look.heads));
+  }
   // B-0f7e: the account's own reaction behind more than twenty others is one of the twenty kept
   {
     const at = '1700000099.000199', others = Array.from({ length: 24 }, (_, i) => `U0PEER${String(i).padStart(3, '0')}`);

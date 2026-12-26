@@ -423,7 +423,7 @@ const FAILURES_BEFORE_LOUD = 3;
 /** the chain's follow (主开发 r6836 (3), design D5): a pass that could not STORE what it fetched for want of room — this computer's
  *  disk is full (ENOSPC) or the account's quota is used up (EDQUOT): never a vendor's error. */
 const diskFullOf = (err) => !!err && (err.code === 'ENOSPC' || err.code === 'EDQUOT');
-/** lane lark-threads (A2): the recent-roots recheck's page (the chat's newest messages, newest first). */
+/** lane lark-threads (A2): the recent-roots recheck's page (the chat's newest messages, newest first), where the service declares no longer one (`threads.rootsPage`). */
 const RECHECK_PAGE = 50;
 /** lane lark-threads (A4): feed hits the chat read did not find, read BY ID — at most this many per feed tick per
  *  account; an answer that is not a thread reply (and a refusal) is remembered this long per message id, never re-asked
@@ -2888,7 +2888,8 @@ function create(deps = {}) {
    * THE RECENT-ROOTS RECHECK (lane lark-threads A2 — the owner's post, a thread born after its root was stored): ONE
    * vendor page of the conversation's newest messages, NO anchor stop, offered to the store's place door ONLY — a stored
    * root that now names a topic WIDENS (the write hook then owes its walk and repaints its row); a message the log does
-   * not hold is left to the conversation's own read (`dueNow` when it is newer than what the log holds). Charged to the
+   * not hold is left to the conversation's own read (`dueNow` when it is newer than what the log holds). A thread that is known already and went on is
+   * owed its walk by the same page (`oweAnswered`, B-f78c). Charged to the
    * caller (`by`: the timer's rule 22a, or the owner's press, 22b), through the gate (the budget, the pace). The stamp
    * `threadRecheckAt` is the rule's clock. A conversation-level refusal is `{skip}`; an account failure is thrown (rule 3).
    */
@@ -2897,7 +2898,7 @@ function create(deps = {}) {
     const key = `${rec.id}/${convId}`;
     const prevBy = e.chargeBy; e.chargeBy = by === 'owner' ? 'owner' : 'timer';
     let r;
-    try { r = await vendor(rec, e, () => e.adapter.recentRoots(convId, { limit: RECHECK_PAGE })); }
+    try { r = await vendor(rec, e, () => e.adapter.recentRoots(convId, { limit: threadsRow(registry.capsOf(rec.kind)).rootsPage || RECHECK_PAGE })); }
     catch (err) {
       const code = err instanceof ChannelError ? err.code : null;
       if (code === 'not-found' || code === 'forbidden' || code === 'not-supported') { await stampRecheck(rec, convId, by); return { skip: code }; }
@@ -2912,11 +2913,13 @@ function create(deps = {}) {
     const en0 = store.index.peek(key) || {};
     const newest = Number(en0.lastAt) || 0;
     if (records.some((x) => Number(x.at) > newest && !msgHeld(rec.id, convId, String(x.vendorId)))) e.dueNow.add(key);
+    const answered = await oweAnswered(rec, convId, r.heads, w);   // before this look's own stamp: the last one says what is news
     await stampRecheck(rec, convId, by);
     const f = rec.feed && feedDecl(rec) ? feedRow(rec) : null;
     if (f) { f.counters.rechecks = (Number(f.counters.rechecks) || 0) + 1; f.counters.recheckWidened = (Number(f.counters.recheckWidened) || 0) + w.widened.length; }
     if (w.widened.length) log.log(`[channels] ${key}: the recent-roots recheck found ${w.widened.length} message(s) that now head a thread — their threads are loaded next`);
-    return { widened: w.widened.length };
+    if (answered) log.log(`[channels] ${key}: the recent-roots recheck found ${answered} known thread(s) that went on — their replies are loaded next`);
+    return { widened: w.widened.length, answered };
   }
   /** Is this message in the conversation's log? (the message → conversation cache first, else the store's own lookup) */
   function msgHeld(adapterId, convId, vid) {
@@ -9583,6 +9586,31 @@ function create(deps = {}) {
     const line = Math.min(...heads.map((r) => Number(r.at))), at = now();
     keepThreadPlaces(en, Object.fromEntries(heads.map((r) => String(r.threadKey)).filter((k) => !threadPlaceOf(en, k)).map((k) => [k, { to: null, at, more: true, line }])));
     oweThreadRests(en);
+  }
+  /**
+   * A KNOWN THREAD THAT WENT ON (B-f78c). A channel's listing brings a thread's first message alone, and a stored one is never listed again: a reply said in a thread that
+   * nobody opened came with nothing. The hourly look names of each thread it lists the newest reply (`heads`): one past the place the thread is held to is owed its walk,
+   * by the mark every other thread is owed by, fifty of a conversation at once, the newest first. WHO HEARS: a reply said after the look before is news, an older one
+   * is backlog (`lastLook`); the line stands in the place until the walk came to the thread's end, so one that has to wait for its turn stays what it was.
+   * A thread with no place (never read whole) is owed one where its newest reply is news and its first message stands in the log — one that this very look widened is owed already.
+   * Not the place's reply and older than it: the newest was taken back; asked for at most twice, for each walk dates its place. → how many
+   */
+  async function oweAnswered(rec, convId, heads, w) {
+    if (!Array.isArray(heads) || !heads.length || threadsRow(registry.capsOf(rec.kind)).order !== 'oldest') return 0;
+    const strange = new Set([...(w.unknown || heads.map((h) => h.root)), ...w.widened.map((x) => String(x.vendorId))]);
+    let n = 0;
+    await store.index.update(() => {
+      const en = store.index.entry(rec.id, convId, { create: false });
+      if (!en || en.unlistedAt) return;
+      const t = now(), line = lastLook(en, t), back = setting('channels.threadRecheckSec') * 1000;
+      const wentOn = (h) => { const p = threadPlaceOf(en, h.threadKey); return p ? !p.more && p.to !== h.latest && h.at > (Number(p.at) || 0) - back : h.at > line && !strange.has(h.root); };
+      const on = heads.filter(wentOn).sort((a, b) => b.at - a.at);
+      if (!on.length) return;
+      keepThreadPlaces(en, Object.fromEntries(on.map((h) => { const p = threadPlaceOf(en, h.threadKey); return [h.threadKey, p ? { ...p, line: Number(p.line) || line } : { to: null, at: t, more: true, line }]; })));
+      en.threadOwed = Feed.mergeThreadOwed(en.threadOwed, new Map(on.slice(0, Feed.THREAD_OWED_MAX).map((h) => [h.threadKey, t]))).marks;
+      n = on.length;
+    });
+    return n;
   }
   /** Does the hub read this conversation by itself? Not a paused one, nor one off the list, nor where the account is off, signed out or without a sign-in to ask with (`cannotAsk`): there nothing says that what is missing is being brought. */
   const readsItself = (rec, en) => !!rec && !!en && rec.enabled !== false && !rec.signinDead && !cannotAsk((live.get(rec.id) || {}).authState) && !en.unlistedAt && !(en.refresh && en.refresh.every === 'paused');

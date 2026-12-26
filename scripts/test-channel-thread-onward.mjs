@@ -16,6 +16,10 @@
 //   ⑥ a night off: first messages that came into the log with their replies said already are owed them, and those replies are news. RED: nobody owes them. Thirty such
 //      threads wake an agent once (RED: one by one); a long one takes five requests of a pass (RED: all it needs) and
 //      is one wake all the same (RED: one a pass)
+//   ⑦ B-f78c: a thread that is known already and went on, with nobody opening it: the hourly look names its newest reply, and one past the place it is held to is owed
+//      its walk (RED: nothing tells the hub). Said after the look before it is news, older it is backlog (RED: news). The newest one taken back costs one walk more, not
+//      one a look (RED). A thread never read whole: where its newest reply is news, and its first message stands in the log (RED: any). The page is as long as the service
+//      gives (RED: fifty), and no name is asked for. Fifty-three at once: fifty, the rest at the next look, news still (RED: backlog)
 // The REAL engine and store over a folder, the REAL Slack adapter over the recorded service (scripts/fixtures/slack-vendor.cjs). In process; no vendor.
 import './scratch.mjs';
 import { checker } from './lib/check.mjs';
@@ -35,10 +39,14 @@ const held = (conv, ts, more = {}) => makeRecord({ adapterId: A, convId: conv, v
 const reply = (conv, ts) => held(conv, ts, { threadKey: ROOT_TS, root: ROOT_TS, replyTo: ROOT_TS });
 
 /** a channel with one thread: `said` = its replies at the service, `log` = those the log holds; `refuse` = the request for a page of it (from 1) that is refused;
- *  `begun: false` = the log holds its first message from before there was a reply; `brings` = what the channel's next fetch brings; `cost` = a request's price in the minute */
-async function channel(E, conv, { said = [], log = [], refuse = 0, begun = true, brings = [], cost = 0, limits = null }) {
-  const v = createSlackVendor(), asked = [], thread = { ok: true, messages: [ROOT_TS, ...said].map((ts) => raw(ts)) };
+ *  `begun: false` = the log holds its first message from before there was a reply; `brings` = what the channel's next fetch brings; `cost` = a request's price in the minute;
+ *  `over` = the hourly look asks the service itself, which lists so many younger messages in front of this thread (and `beside`, others of its first messages) */
+async function channel(E, conv, { said = [], log = [], refuse = 0, begun = true, brings = [], cost = 0, limits = null, over = null, beside = [], mode = {} }) {
+  const v = createSlackVendor({ mode }), asked = [], thread = { ok: true, messages: [ROOT_TS, ...said].map((ts) => raw(ts)) };
   FX.replies = { ...(FX.replies || {}), [`${conv}|${ROOT_TS}`]: thread };
+  const heading = (msgs) => ({ ...msgs[0], ...(msgs.length > 1 ? { reply_count: msgs.length - 1, latest_reply: msgs.at(-1).ts } : {}) });
+  const younger = Array.from({ length: over || 0 }, (_, i) => ({ type: 'message', ts: tsAt(T0 + 6 * MIN + i * 1000, i), user: `U0NEW${String(i).padStart(4, '0')}`, text: 'a plain word' }));
+  if (over !== null) FX.history = { ...(FX.history || {}), [conv]: { ok: true, has_more: false, get messages() { return [heading(thread.messages), ...beside.map(heading), ...younger]; } } };
   let w = null; const tells = () => w.told.filter((m) => m && Array.isArray(m.changedKeys) && m.changedKeys.includes(`${A}/${conv}`)).length, toldBy = [];   // …and what the windows were told of this conversation when it was asked
   const fetch = (url, init) => {
     if (!String(url).endsWith('/conversations.replies')) return v.fetchFn(url, init);
@@ -54,11 +62,11 @@ async function channel(E, conv, { said = [], log = [], refuse = 0, begun = true,
       const token = { access_token: TOKEN, user: 'U0SELF001', team: 'T0ACME001', teamName: 'Acme', userId: 'T0ACME001/U0SELF001', label: 'Acme', scopes: FX.scopesHeader.split(',') };
       const s = slack.create({ id: conv }, { ...deps, now: () => x.now || NOW, fetch, tokens: { read: () => ({ token, why: null }), write: async () => {}, clear: async () => {} }, meter: (n) => deps.meter(n * cost) });
       const history = async (_c, { anchor }) => ({ records: anchor === 'top' ? [] : brings, anchor: 'top', reachedAnchor: true, complete: true });
-      return { ...(brings.length ? { history } : {}), threadHistory: (...a) => s.threadHistory(...a), recentRoots: async () => ({ records: [held(conv, ROOT_TS, { threadKey: ROOT_TS })] }) };
+      return { ...(brings.length ? { history } : {}), threadHistory: (...a) => s.threadHistory(...a), recentRoots: over !== null ? (...a) => s.recentRoots(...a) : async () => ({ records: [held(conv, ROOT_TS, { threadKey: ROOT_TS })] }) };
     },
   });
   w.asked = asked; w.toldBy = toldBy; w.tells = tells;
-  w.say = (ts) => thread.messages.push(raw(ts));
+  w.say = (ts) => thread.messages.push(raw(ts)); w.takeBack = () => thread.messages.pop(); w.calls = v.calls;
   w.deleted = () => { delete FX.replies[`${conv}|${ROOT_TS}`]; };
   w.row = () => w.eng.store.index.entry(A, conv);
   w.load = () => w.eng.threadRefresh(A, conv, ROOT_TS);
@@ -180,6 +188,7 @@ console.log('④ what a service may declare');
 {
   const row = (threads) => { try { CH.validateCaps('slack', { ...slack.caps, threads: { ...slack.caps.threads, ...threads } }); return null; } catch (e) { return String(e.message); } };
   ok(row({}) === null && slack.caps.threads.order === 'oldest', 'Slack declares that it answers a thread from its first reply on', row({}));
+  ok(slack.caps.threads.rootsPage === 200 && [0, 201, 1.5, '50'].every((n) => /caps\.threads\.rootsPage/.test(row({ rootsPage: n }) || '')), 'Slack\'s hourly look asks for a page of 200; a page that is no whole number from 1 to 200 is refused by name', [0, 201, 1.5, '50'].map((n) => row({ rootsPage: n })));
   ok(/caps\.threads\.order/.test(row({ order: 'any' }) || '') && /caps\.threads\.order/.test(row({ listing: 'inline' }) || ''), 'an unknown order is refused by name, and one on a listing that has no walk', [row({ order: 'any' }), row({ listing: 'inline' })]);
 }
 
@@ -235,5 +244,70 @@ console.log('⑥ a night off, first messages and their replies said meanwhile');
   ok(deepr.count === 320 && Math.max(...deepr.steps) === 7, 'RED, no bound of its own: all of them in one pass', deepr);
   const deept = await night(engineWith('told-each-pass', '(more || [...x.keys].some(', '(more || [].some('), 'C0NITE07', { each: 320 });
   ok(deep.times === 1 && deep.says === '320 messages in 120 s, one wake' && deept.times === 2, 'over two passes, and one wake when the last of them is there. RED, told at the end of each pass: two', { times: deep.times, says: deep.says, red: deept.times });
+}
+
+console.log('⑦ a known thread that went on, with nobody opening it');
+{
+  const passes = async (w, n = 3) => { for (let i = 0; i < n; i++) { w.later(1); await w.eng.pass(A, { force: true }); } await w.eng.settleWakes(); };
+  /** three hours after its thread was `read` whole (or never was), one reply more, said `ago` minutes back; the look before ran 61 minutes back */
+  const went = async (E, conv, { ago = 10, read = true, ...more } = {}) => {
+    const w = await channel(E, conv, { said: [OLD[0]], over: 0, ...more });
+    if (read) await w.load();
+    w.later(180); const said = tsAt(w.now - ago * MIN, 7); w.say(said);
+    await w.eng.store.index.update(() => { Object.assign(w.row(), { threadRecheckAt: w.now - 61 * MIN, walkedAt: T0 + 10 * MIN, lastAt: w.now }); });
+    const out = { follows: await w.follow() }, from = w.asked.length, calls = w.calls.length;
+    await passes(w); out.asked = w.asked.length - from;
+    const made = w.calls.slice(calls); out.looks = made.filter((c) => c.method === 'conversations.history').length; out.names = made.filter((c) => c.method === 'users.info' && /^U0NEW/.test(c.params.user)).length;
+    Object.assign(out, await w.read(), { heard: await w.heard() }); delete out.heard.words; await w.end(); return out;
+  };
+  const g = await went(ENG, 'C0WENT01'), r = await went(engineWith('look-says-nothing', 'const answered = await oweAnswered(rec, convId, r.heads, w);', 'const answered = 0;'), 'C0WENT02');
+  ok(g.follows && g.looks === 1 && g.asked === 1 && g.count === 2 && g.missing === 0 && g.heard.times === 1, 'the hourly look finds that it went on: the reply is there with no press, by one request more, and the agent that follows the channel is woken by it', g);
+  ok(r.looks === 1 && r.asked === 0 && r.missing === 1 && r.heard.times === 0, 'RED, the look compares nothing: the reply stands at the service and nobody hears of it', r);
+  const old = await went(ENG, 'C0WENT03', { ago: 100 }), oldr = await went(engineWith('all-past-the-place', 'p ? { ...p, line: Number(p.line) || line } :', 'p ? p :'), 'C0WENT04', { ago: 100 });
+  ok(old.missing === 0 && old.count === 2 && old.heard.times === 0, 'a reply from before the look before comes too, and wakes nobody: a backlog', old);
+  ok(oldr.missing === 0 && oldr.heard.times === 1, 'RED, whatever lies past the place is news: an old reply wakes the agent', oldr);
+
+  // the newest reply is taken back at the service: the one before it is now the newest named, and it is not the place's
+  const back = async (E, conv) => {
+    const w = await channel(E, conv, { said: [tsAt(NOW - 20 * MIN), tsAt(NOW - 10 * MIN)], over: 0 });
+    await w.load(); w.takeBack();
+    await w.eng.store.index.update(() => { Object.assign(w.row(), { threadRecheckAt: NOW - 1 * MIN, walkedAt: T0 + 10 * MIN, lastAt: NOW }); });
+    const from = w.asked.length; for (let i = 0; i < 4; i++) { w.later(61); await passes(w, 2); }
+    const out = { asked: w.asked.length - from, looks: w.calls.filter((c) => c.method === 'conversations.history').length }; await w.end(); return out;
+  };
+  const b = await back(ENG, 'C0BACK01'), br = await back(engineWith('not-the-same-one', ' && h.at > (Number(p.at) || 0) - back', ''), 'C0BACK02');
+  ok(b.looks === 4 && b.asked === 1, 'the newest reply taken back: one walk more over four looks', b);
+  ok(br.looks === 4 && br.asked === 4, 'RED, not the same one is enough: a walk at every look', br);
+
+  // never read whole: its first message stands in the log with its thread, no place was ever written; beside it a thread whose first message the log does not hold
+  const top = tsAt(T0 + 7 * MIN, 9), beside = [[raw(top, top), raw(tsAt(NOW + 170 * MIN, 8), top)]];
+  const never = async (E, conv, ago) => { FX.replies = { ...(FX.replies || {}), [`${conv}|${top}`]: { ok: true, messages: beside[0] } }; return went(E, conv, { read: false, beside, ago }); };
+  const n1 = await never(ENG, 'C0NEVR01', 10), n2 = await never(ENG, 'C0NEVR02', 100), nr = await never(engineWith('any-thread-listed', ' && !strange.has(h.root)', ''), 'C0NEVR03', 10);
+  ok(n1.asked === 1 && n1.missing === 0 && n1.heard.times === 1, 'a thread never read whole whose newest reply is news: it is read whole, and that reply is told; one whose first message the log does not hold is not asked for', n1);
+  ok(n2.asked === 0 && n2.heard.times === 0, '…and where its newest reply is no news it waits until somebody opens it', n2);
+  ok(nr.asked === 2, 'RED, any thread that is listed: one of a message this hub never had is read too', nr);
+
+  // a busy channel: 130 younger messages in front of the thread's first one, each of a person whose name is not known
+  const far = await went(ENG, 'C0PAGE01', { over: 130 }), farr = await went(engineWith('fifty-messages', 'limit: threadsRow(registry.capsOf(rec.kind)).rootsPage || RECHECK_PAGE', 'limit: RECHECK_PAGE'), 'C0PAGE02', { over: 130 });
+  ok(far.looks === 1 && far.names === 0 && far.missing === 0 && far.heard.times === 1, 'behind 130 younger messages it is found by the same one request, and no name of theirs is asked for', far);
+  ok(farr.looks === 1 && farr.missing === 1, 'RED, a page of fifty: its first message is not on it', farr);
+  const few = await went(ENG, 'C0PAGE03', { over: 10, mode: { limited15: true } }), fewer = await went(ENG, 'C0PAGE04', { over: 20, mode: { limited15: true } });
+  ok(few.missing === 0 && fewer.missing === 1, 'THE BOUND, by name: an app that is given fifteen messages a page sees the threads begun among those fifteen', [few.missing, fewer.missing]);
+
+  // fifty-three known threads went on within one hour
+  const many = async (E, conv) => {
+    const tops = Array.from({ length: 53 }, (_, i) => tsAt(T0 + (300 + i) * MIN, i)), first = (t) => tsAt(msOf(t) + 1000, 600), next = (t, i) => tsAt(NOW + 170 * MIN + i * 1000, 700 + i);
+    const threads = tops.map((t, i) => [raw(t, t), raw(first(t), t), raw(next(t, i), t)]);
+    const w = await channel(E, conv, { over: 0, beside: threads });
+    threads.forEach((m, i) => { FX.replies[`${conv}|${tops[i]}`] = { ok: true, messages: m }; });
+    w.later(180);
+    await w.eng.store.index.update(() => { Object.assign(w.row(), { threadRecheckAt: w.now - 61 * MIN, walkedAt: T0 + 10 * MIN, lastAt: w.now, threadPlaces: Object.fromEntries(tops.map((t) => [t, { to: first(t), at: NOW }])) }); });
+    const out = { follows: await w.follow(), asked: [], says: [] };
+    for (let i = 0; i < 3; i++) { const from = w.asked.length; await passes(w); out.asked.push(w.asked.length - from); out.says.push((/(\d+) messages in \d+ s/.exec((await w.heard()).words) || [])[1] || null); w.later(61); }
+    await w.end(); return out;
+  };
+  const m = await many(ENG, 'C0MANY01'), mr = await many(engineWith('line-moves', 'line: Number(p.line) || line }', 'line }'), 'C0MANY02');
+  ok(m.follows && m.asked.join() === '50,3,0' && m.says.join() === '50,3,', 'fifty-three at once: fifty are read, the other three at the next look, and all of them are told', m);
+  ok(mr.asked.join() === '50,3,0' && mr.says.join() === '50,,', 'RED, the line is drawn anew at each look: the three that had to wait come as a backlog', mr);
 }
 report();
