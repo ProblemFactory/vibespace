@@ -281,8 +281,13 @@ async function ccReachLeg(engine, tag) {
   await eng.setGrain(A, { kind: 'account' }, { access: [{ principal: WK, authority: 'send' }] });
   const send = await eng.propose(AGENT, A, C, { text: 'the numbers', cc: 'stranger@evil.example' });
   const compSend = await eng.compose(AGENT, A, { to: 'stranger@evil.example', subject: 's', text: 'the numbers' });
+  // row B-574d: the access to the account goes while the proposal's files are written (the wait before who may send is asked)
+  const OF = require(path.join(REPO, 'src/channel-outbox-files.js')), stage = OF.stage, n1 = nProposals(eng), s1 = log.sends.length;
+  OF.stage = async (...a) => { OF.stage = stage; await eng.setGrain(A, { kind: 'account' }, { access: [] }); return stage(...a); };
+  let turned; try { turned = { ans: await eng.propose(AGENT, A, C, { text: 'the numbers', cc: 'stranger@evil.example' }), asked: OF.stage === stage }; } finally { OF.stage = stage; }
+  Object.assign(turned, { made: nProposals(eng) - n1, sent: log.sends.length - s1 });
   eng.stop();
-  return { conv, convOut, comp, all, link, draft, send, compSend };
+  return { conv, convOut, comp, all, link, draft, send, compSend, turned };
 }
 {
   const r = await ccReachLeg(null, 'head');
@@ -291,10 +296,12 @@ async function ccReachLeg(engine, tag) {
   ok(r.all.ok && r.all.proposal.state === 'sent' && r.all.proposal.replyEnvelope.all === true && r.link.ok && r.link.proposal.state === 'awaiting-approval' && JSON.stringify(r.link.decision.reasons) === '["links"]', 'verify r1 F1: the same agent\'s reply --all (the thread\'s own people, no added Cc) still follows the conversation\'s policy — direct; with a link in it the links guard holds it for review', JSON.stringify([r.all.proposal && r.all.proposal.state, r.link.decision]));
   ok(r.draft.ok && r.draft.proposal.state === 'awaiting-approval' && r.draft.decision.reasons.includes('authority') && /stranger@evil/.test(r.draft.proposal.replyEnvelope.cc) && r.send.ok && r.send.proposal.state === 'sent' && r.compSend.ok && r.compSend.proposal.state === 'sent',
     'verify r1 F1: with the account reached, --cc gets COMPOSE\'s verdict — draft authority on the account ⇒ waits (authority, the card lists the added Cc); send there + the account\'s policy direct ⇒ direct, as compose goes', JSON.stringify([r.draft.decision, r.send.proposal && r.send.proposal.state, r.compSend.proposal && r.compSend.proposal.state]));
-  const G1 = "    if (ccByAgent && !ACL.canSee(ACL.effective(ctx, { key: '', adapterId: rec.id }, accountScopeGrants(rec.id)).level)) return";
+  const G1 = "    const ccRefused = (c1) => (!ccByAgent || ACL.canSee(ACL.effective(c1, { key: '', adapterId: rec.id }, accountScopeGrants(rec.id)).level) ? null :", AGAIN = '      const cc = ccRefused(by);\n      if (cc) return cc;\n';
   const G2 = "    if (ccByAgent && decision.mode === 'direct') {";
-  ok(ESRC_R6.split(G1).length === 2 && ESRC_R6.split(G2).length === 2, 'the --cc reach gate and the compose-verdict clamp are present once (the control drops exactly them)');
-  const E5 = MR6.load('src/server/channels-engine.js', ESRC_R6.replace(G1, '    if (false) return').replace(G2, '    if (false) {'), 'no-cc-gates');
+  ok(ESRC_R6.split(G1).length === 2 && ESRC_R6.split(G2).length === 2 && ESRC_R6.split(AGAIN).length === 2, 'the --cc reach gate and the compose-verdict clamp are present once (the control drops exactly them)');
+  const E7 = MR6.load('src/server/channels-engine.js', ESRC_R6.replace(AGAIN, ''), 'cc-asked-once'), once = (await ccReachLeg(E7, 'once')).turned;
+  ok(r.turned.asked && !r.turned.ans.ok && r.turned.ans.why === 'cc' && r.turned.made === 0 && r.turned.sent === 0 && once.asked && once.ans.ok && once.made === 1, 'row B-574d: the access to the account ends while the proposal is written ⇒ --cc is refused by the same words, nothing created (RED: asked once, before the write, a card with the added Cc is filed)', JSON.stringify([r.turned, once]).slice(0, 600));
+  const E5 = MR6.load('src/server/channels-engine.js', ESRC_R6.replace(G1, '    const ccRefused = () => (true ? null :').replace(G2, '    if (false) {'), 'no-cc-gates');
   const rc = await ccReachLeg(E5, 'ctl');
   ok(rc.conv.ok && rc.conv.proposal.state === 'sent' && rc.convOut.sent && rc.draft.ok && rc.draft.proposal.state === 'sent', 'CONTROL: without the two gates (the lane head) the conversation-only agent\'s --cc is SENT to the stranger at once, no card — and a draft-only account row does not hold it either; the legs above would go red', JSON.stringify([rc.conv.proposal && rc.conv.proposal.state, rc.convOut, rc.draft.proposal && rc.draft.proposal.state]));
 }

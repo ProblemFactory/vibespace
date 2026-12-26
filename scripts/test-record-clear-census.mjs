@@ -187,11 +187,11 @@ const CHANNELS_GATES = {
   storedRecord: 'store.index',                          // a reply's anchor: a KNOWN conversation's stored message. B-54e3: the reactions, the recall and an adapter's own `findRecord` ask it too (savedMessage), and read no log themselves
   newestStored: 'store.index',
   sharedSince: 'store.index.peek(',                     // lane slack-file-send-key r2: the sent transition's look-back — a KNOWN conversation's own stored shares (file ids only, never served)
-  propose: 'convFor(',
+  proposeStaged: 'convFor(',
   // B-82c2: the people a conversation's own records hold (authors, mentioned members) for a proposal's @names — a helper whose
-  // two call sites sit after their gates (propose: convFor( · prepareEdit: the account's record); names only, handed to the
+  // two call sites sit after their gates (proposeStaged: convFor( · prepareEdit: the account's record); names only, handed to the
   // adapter's prepare step, never a served record
-  knownPeopleOf: { callers: ['propose', 'prepareEdit'] },
+  knownPeopleOf: { callers: ['proposeStaged', 'prepareEdit'] },
   prepareEdit: 'adapterRecords().adapters.find',
   // row B-5ab4 chain follow: proposeReaction and proposeRecall read the stored message through storedRecord (its own gate: an index row) — no row of their own
   // lane lark-threads: "does the log hold this message" — a boolean, never a served record; asked by the change feed's

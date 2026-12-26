@@ -2418,13 +2418,14 @@ app.post('/api/agent/msg/group', async (req, res) => {
 //    answers — an agent can never widen its own reach, a hidden conversation
 //    and a nonexistent one are the same uniform error, and `reply` PROPOSES
 //    (the policy decides whether the user approves; it never sends). ──
+const groupsOfPrincipal = (p) => ({ groups: p.groups, inheritedGroups: p.inheritedGroups, ...(p.groupsUnreadable ? { groupsUnreadable: true } : {}), ...(p.msgLevelFor ? { msgLevelFor: p.msgLevelFor } : {}) });   // outside the principal's own literal: that one owes the hold's fact by itself
 /** The calling session as a channel-acl principal. `msgLevelFor` is the
  *  built-in Agents adapter's reach — msg-acl's answer, the same one
  *  vibespace-msg gets — crosswalked by the engine (§12.3). */
 function channelPrincipal(s, id) {
   const cid = s.claudeSessionId || s.backendSessionId || null;
   const myGroups = _myGroupIds(s, id);
-  const endpoints = _msgEndpoints(id);
+  let endpoints = null;   // the other conversations, looked up where the Agents adapter's reach is asked and nowhere else
   // lane lg-group-parents U3c: the ancestors of those groups (the ONE reader) — the channel doors' lineage; `groups` stays own
   // (msg-acl's «the same group» reads only it — rule ④; what stands above leaves out at every door: row B-96a4)
   let inheritedGroups = [];
@@ -2434,9 +2435,11 @@ function channelPrincipal(s, id) {
     // lane chat-needs-you-card: the CONVERSATION's own key — a request the engine files under 'channels' names it (`about`),
     // so its chat draws the card; never part of a stored principal (every record builds its own {kind, id, name})
     sessionKey: (() => { try { return sessionStatusKey(s, id); } catch { return `webui:${id}`; } })(),
+    // row B-574d: its Task Groups, and whom it reaches by them, as they are when somebody asks (a proposal, behind the write of its files): the ones above are a copy from when the request came
+    groupsNow: () => groupsOfPrincipal(channelPrincipal(s, id)),
     msgLevelFor: (targetCid) => {
       if (!cid || targetCid === cid) return 'none';
-      const ep = endpoints.find((e) => e.cid === targetCid);
+      const ep = (endpoints || (endpoints = _msgEndpoints(id))).find((e) => e.cid === targetCid);
       return ep ? msgAcl.levelFor(ep, myGroups, _groupExtVis) : 'none';
     },
   };
@@ -2808,7 +2811,7 @@ async function composeCallers(req, res, eng, s, id, b) {
 // By the name it has NOW (`who.now`, 主开发 r16863), never by the id the job was made under: another conversation may bear that one. What it is called not known: refused where its token is taken (msgCaller, r16888)
 const endedCaller = (who) => (who.now ? require('./server/mounts-plugins-wiring.js').endedGroupsOf(tasks, who.now, (who.job && who.job.owner) || null) : { groups: [], inherited: null, groupsUnreadable: true });
 const stoppedCallerGroups = (who) => { const f = endedCaller(who); return { groups: f.groups, inheritedGroups: f.inherited, ...(f.groupsUnreadable ? { groupsUnreadable: true } : {}) }; };
-const callerChannelPrincipal = (who) => (who.s ? channelPrincipal(who.s, who.id) : (who.now ? Object.assign({ kind: 'agent', id: who.now, name: null, ...stoppedCallerGroups(who) }, require('./server/groups-hold.js').fact()) : null));   // lane lg-group-parents U3c: + the lineage (restack 412: moved into the helper)
+const callerChannelPrincipal = (who) => (who.s ? channelPrincipal(who.s, who.id) : (who.now ? Object.assign({ kind: 'agent', id: who.now, name: null, ...stoppedCallerGroups(who) }, require('./server/groups-hold.js').fact(), { groupsNow: () => groupsOfPrincipal(callerChannelPrincipal(who)) }) : null));   // lane lg-group-parents U3c: + the lineage (restack 412: moved into the helper); row B-574d: its groups asked again, as a session's
 app.post('/api/agent/channels/proposals/:id/withdraw', async (req, res) => {
   // verify r2 (round 1 LOW 6): a BROWSER here (the owner's cookie / a fetch from a page, no agent token) is
   // refused BY NAME — withdraw is the drafting agent's verb; the user rejects from the card — not "missing token".

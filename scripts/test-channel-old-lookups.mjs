@@ -27,7 +27,7 @@ const SYNC = /\bstore\.findRecord\s*\(/;
 const MOVED = {
   'src/server/channels-engine.js': { onPushEvent: /await findStored\(/, ownerRecordOf: /await findStored\(/, agentAttachmentAnswer: /await findStored\(/, attachment: /await findStored\(/, messageFacts: /await findStored\(/, react: /await savedMessage\(/, unreact: /await savedMessage\(/, recallMessage: /await savedMessage\(/, adapterFor: /findRecord: async \(convId, vendorId\) => \{ const r = await savedMessage\(/ },
   'src/server/channels-access.js': { readAroundFor: /await store\.lookUpRecord\(/ },
-  'src/server/channels-outbound.js': { storedRecord: /await road\(\(\) => store\.lookUpRecord\(/, replyTargetFor: /await storedRecord\(/, replyRecheck: /await storedRecord\(/, topicOfAnswered: /await storedRecord\(/, propose: /await replyTargetFor\(/, proposeReaction: /await storedRecord\(/, proposeRecall: /await storedRecord\(/ },
+  'src/server/channels-outbound.js': { storedRecord: /await road\(\(\) => store\.lookUpRecord\(/, replyTargetFor: /await storedRecord\(/, replyRecheck: /await storedRecord\(/, topicOfAnswered: /await storedRecord\(/, proposeStaged: /await replyTargetFor\(/, proposeReaction: /await storedRecord\(/, proposeRecall: /await storedRecord\(/ },
 };
 // THE SYNCHRONOUS LOOKUPS LEFT, each with why a miss past the bound is not a loss a person meets
 const LEFT = {

@@ -31,6 +31,8 @@
 //     A home several machines share (主开发 r16888): one that RUNS on the other machine is judged by its session; of one that stopped the list and the job's record may name two machines, and it
 //     is said only when each place was read, no ask threw, and the list was read since its end. The browser a job of a stopped conversation asks for is lent by the same judge (row B-6596)
 //   ⑩ «not found» to a conversation whose own group is still being read, or to its job, says so beside it, the same for every id asked for
+//   ⑪ who proposes brings its groups to be asked again (row B-574d: a proposal's files are written off the loop): a conversation taken out of its group, and a
+//     job whose conversation is not running, are of no group at the next ask, whatever the request came with
 // Run: node scripts/test-task-group-archived-doors.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -1031,6 +1033,38 @@ await section('⑩', async () => {
   for (let k = 0; k < 12 && GM.stillReading(listOf('me')); k++) { await tasks._mfacts.settled(); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); }
   const after = await heard('me'); ok(listOf('me').includes(SOON) && after.every((l) => /^404 /.test(l) && !/being read/.test(l)), '⑩ …the folder read: the plain word again', after);
   talk = null;
+});
+
+// ── ⑪ ────────────────────────────────────────────────────────────────────────
+await section('⑪', async () => {
+  const M11 = mutantCopies('caller-now', REPO), ROUTE = 'src/agent-routes.js', SESSIONS = src('routes/sessions.js'), late = path.join(ROOT, 'home', 'late', 'x'); fs.mkdirSync(late, { recursive: true });
+  const LATE = tasks.create({ title: 'Late crew', ctx: [{ path: 'late', tags: ['discover'] }] }).id, KEY = `claude:${conv(PEOPLE.asker)}`, token = activeSessions.get(PEOPLE.asker).agentToken, given = {};
+  const inLate = () => tasks.memberIds({ sessionKey: 'claude:conv-late', cwd: late }); inLate(); for (let k = 0; k < 12 && GM.stillReading(inLate()); k++) { await tasks._mfacts.settled(); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); }
+  if (!inLate().includes(LATE) || GM.stillReading(inLate())) throw new Error(`NOT FORMED: the stopped conversation is of the group by its folder (${JSON.stringify(inLate())})`);
+  /** what the routes of `table` hand the engine as «who proposes» at each of the three verbs, and its groups before and after `leave()` */
+  const handed = async (verb, ask, join, leave) => {
+    const real = channels[verb]; let by = null; channels[verb] = async (...a) => { by = verb === 'resendRest' ? a[1].ctx : a[0]; return { ok: false, code: 'not-found', error: 'the stand-in' }; };
+    try { join(); await ask(); const came = by && by.groups, now = by && typeof by.groupsNow === 'function' ? by.groupsNow : () => ({ groups: by && by.groups }), reach = () => { const as = { ...by, ...now() }; return as.msgLevelFor ? as.msgLevelFor(conv(PEOPLE.mate)) : null; }, before = now().groups, near = reach(); leave(); const x = now(); return { came, before, after: x.groups, unread: x.groupsUnreadable === true, reach: [near, reach()] }; } finally { channels[verb] = real; }
+  };
+  const roads = async (table) => {
+    const MATE = `claude:${conv(PEOPLE.mate)}`; tasks.bind(LATE, MATE);
+    const join = () => tasks.bind(LATE, KEY), leave = () => tasks.unbind(LATE, KEY), listed = (rows) => SESSIONS._noteSweepFacts(rows);
+    jobsEngine = { ready: true, jobByToken: (t) => (t === 'jbt_late' ? { id: 'late', owner: { conversation: { id: 'conv-late' } } } : null) };
+    try {
+      return { reply: await handed('propose', () => send('POST /api/agent/channels/reply', token, { body: { conv: `${FEED}/${ROOM}`, text: 'a word' }, table }), join, leave),
+        compose: await handed('compose', () => send('POST /api/agent/channels/compose', token, { body: { account: FEED, to: 'a@example.com', text: 'a word' }, table }), join, leave),
+        job: await handed('resendRest', () => send('POST /api/agent/channels/proposals/:id/resend', 'jbt_late', { params: { id: 'a-draft' }, body: {}, table }), () => listed([['claude:conv-late', late, null, 'claude', 'conv-late', 'conv-late']]), () => listed([])) };
+    } finally { jobsEngine = null; SESSIONS._noteSweepFacts(null); tasks.unbind(LATE, KEY); tasks.unbind(LATE, MATE); }
+  };
+  const has = (l) => Array.isArray(l) && l.includes(LATE), follows = (x) => has(x.came) && has(x.before) && !has(x.after), keeps = (x) => has(x.came) && has(x.before) && has(x.after);
+  const now = await roads(routes);
+  ok(follows(now.reply) && follows(now.compose), '⑪ a reply and a new message: a conversation taken out of its Task Group behind the request is of it no more when the engine asks again', now);
+  const NEAR = ['messageable', 'none'], REACH = ', ...(p.msgLevelFor ? { msgLevelFor: p.msgLevelFor } : {})', kept = await roads(routesOf(M11.load(ROUTE, anchored(text(ROUTE), REACH, '', 'the reach it came with'), 'reach')));
+  ok([now.reply, now.compose].every((x) => x.reach.join() === NEAR.join()) && [kept.reply, kept.compose].every((x) => follows(x) && x.reach.join() === 'messageable,messageable'), '⑪ …and whom it may write to by that group, another conversation of it, it reaches no more; RED (its groups alone are asked again): it does', { now, kept });
+  ok(follows(now.job) && now.job.unread, '⑪ …and a job whose conversation is not running: the folder it worked in no longer known, its groups are «not known», never the ones it came with', now.job);
+  const LIVE = 'groupsNow: () => groupsOfPrincipal(channelPrincipal(s, id)),', ENDED = ', { groupsNow: () => groupsOfPrincipal(callerChannelPrincipal(who)) }';
+  const RED = { live: await roads(routesOf(M11.load(ROUTE, anchored(text(ROUTE), LIVE, '', 'a session brings nothing to ask'), 'live'))), ended: await roads(routesOf(M11.load(ROUTE, anchored(text(ROUTE), ENDED, '', 'a job of a stopped one brings nothing to ask'), 'ended'))) };
+  ok(keeps(RED.live.reply) && keeps(RED.live.compose) && follows(RED.live.job) && keeps(RED.ended.job) && follows(RED.ended.reply), '⑪ RED (each brings the groups it came with alone): they stand, whatever became of the membership', RED);
 });
 
 for (const end of ends) { try { await end(); } catch (e) { ok(false, 'each engine ends', String(e && e.message)); } }

@@ -694,8 +694,14 @@ function create(engineCtx) {
     const fb = filesBlockedOf(filesOfferFor(rec, cc));
     if (fb) return { ok: false, answer: { ok: false, code: 'bad-proposal', why: 'attachments-not-sendable', requiredScopes: fb.requiredScopes, error: `${rec.label || rec.id} cannot send files: this account's sign-in lacks ${fb.requiredScopes.join(' or ') || 'the upload permission'} — the owner re-authorizes the account (Channels → the account → Re-authorize) before a file can go; send the text alone, or ask the owner to send the file — nothing was created` } };
     // verify r1 (C4): what this drafter's undecided proposals already keep on disk bounds the new one
+    const full = attachNoRoom(ctx, files);
+    return full ? { ok: false, answer: full } : { ok: true, files };
+  }
+  /** what this drafter's undecided proposals hold by now leaves no room for these files: the refusal, else null. Asked before the bytes
+   *  are written and again behind the write (B-574d), for another proposal of the same drafter may have got its record meanwhile */
+  function attachNoRoom(ctx, files) {
     const hv = P.attachHeldVerdict(files.length ? countedNow(proposalsFor()) : [], !ctx || ctx.kind === 'user' ? { kind: 'user', id: null } : { kind: 'agent', id: ctx.id }, files);
-    return hv.ok ? { ok: true, files } : { ok: false, answer: { ok: false, code: 'bad-proposal', why: hv.why, error: hv.error } };
+    return hv.ok ? null : { ok: false, code: 'bad-proposal', why: hv.why, error: hv.error };
   }
   /** design 005 §2.B: a proposal's stored file for the OWNER's card (thumbnail / download) — no agent route reaches it.
    *  verify r1 (C2): the bytes are RE-HASHED against the record before they are shown — a file rewritten on disk is
@@ -734,13 +740,23 @@ function create(engineCtx) {
   /** The kept caps without their audience: who would see it NOT KNOWN (the policy then reads review, reason audience). */
   const dropAudience = (cc) => { if (!cc || typeof cc !== 'object') return cc; const { audience, ...kept } = cc; void audience; return kept; };
 
+  /** the caller as it stands NOW (B-574d): an agent's Task Groups are asked again behind a wait, the ones it came with are a copy; a caller that brings nothing to ask stands as it came */
+  const callerNow = (ctx) => { if (!ctx || typeof ctx.groupsNow !== 'function') return ctx; const { groupsUnreadable, ...as } = ctx; void groupsUnreadable; return { ...as, ...ctx.groupsNow() }; };
+  const readAt = (cc) => Number(cc && cc.at) || 0;   // when who may send there, and who would see it, was read (a row changed by anything else keeps its time, or loses it; one judged anew by its sign-in alone names no audience)
+  const noThreads = (cc) => !!(cc && cc.threads && cc.threads.replyInto === false && cc.threads.why === 'topic-forbidden');   // …but one change without a reading is a fact as well: the group refused somebody's reply into a thread (sendNow)
+  /** B-574d: THE FILES OF A PROPOSAL ARE WRITTEN OFF THE LOOP BEFORE WHO MAY SEND IS DECIDED (`staged.dir`, the folder they lie in until the
+   *  record exists), so a proposal can be refused with its files on the disk: every way out but the record's own takes them away here */
   async function propose(ctx, adapterId, convId, input, guards = {}) {
+    const staged = { dir: null };
+    try { return await proposeStaged(ctx, adapterId, convId, input, guards, staged); } finally { await OF.discard(staged.dir); }
+  }
+  async function proposeStaged(ctx, adapterId, convId, input, guards, staged) {
     const { en, rec } = convFor(adapterId, convId);
     if (!en || !rec) return ACL.notFound();
     const t = now(), road = savedRoad(adapterId, convId);
     if (ctx && ctx.kind === 'agent' && !ACL.canSee(reachFor(ctx, rec, en).level)) return ACL.notFound();
     if (rec.enabled === false) return { ok: false, code: 'send-not-available', error: `${rec.label || rec.id} is disabled` };
-    let who = sendIdentityFor(rec, en, t);
+    let who = sendIdentityFor(rec, en, t), judgedAt = t, seenAt = readAt(en.convCaps), readAnew = false;
     // the entry AS THIS PROPOSAL KNOWS IT: with the caps it resolved below
     // (R4 verify — the authority clamp read the snapshot taken BEFORE the
     // refresh, so the first direct send on a never-resolved conversation was
@@ -748,7 +764,8 @@ function create(engineCtx) {
     let enNow = en;
     // Slack «send directly» (主开发 r11837 M1): A DIRECT SEND IS JUDGED ON AN AUDIENCE READ AT THAT SEND — where the policy would
     // send directly under the audience rule, the conversation is read again BEFORE the verdict, whatever the kept copy's age
-    const audienceRead = !(input && input.direct === true && (!ctx || ctx.kind === 'user')) && audienceReadWanted(rec, en, ctx);
+    const own = !!(input && input.direct === true) && (!ctx || ctx.kind === 'user');
+    const readWanted = (r1, e1, c1) => !own && audienceReadWanted(r1, e1, c1), audienceRead = readWanted(rec, en, ctx);
     if ((!who.as && (who.why === 'unknown' || who.why === 'stale' || caps.CONV_CAPS_FAIL_WHYS.includes(who.why))) || audienceRead) {
       // A proposal is a better refresh trigger than a render (§4's second
       // trigger, applied where the answer decides a real message): resolve
@@ -756,13 +773,17 @@ function create(engineCtx) {
       let fresh = null;
       try { fresh = await refreshConvCaps(adapterId, convId, { polite: true }); } catch (err) { log.warn(`[channels] convCaps refresh at propose failed: ${(err && err.message) || err}`); }
       const heard = !!(fresh && fresh.read !== 'unknown');
-      if (fresh && (heard || !who.as)) { enNow = { ...en, convCaps: fresh }; who = sendIdentityFor(rec, enNow, now()); }
+      if (heard) seenAt = readAt(fresh);
+      if (fresh && (heard || !who.as)) { enNow = { ...en, convCaps: fresh }; judgedAt = now(); who = sendIdentityFor(rec, enNow, judgedAt); }
       else if (audienceRead) enNow = { ...en, convCaps: dropAudience(en.convCaps) };   // M1: a read that failed or the back-off refused is NOT KNOWN — the proposal waits (reason audience), the kept copy is never judged
     }
-    const askAt = caps.CONV_CAPS_FAIL_WHYS.includes(who.why) ? Number(((enNow && enNow.convCaps) || {}).retryAt) || null : null;   // lane gmail-reply-known
-    if (!who.as) return { ok: false, code: 'send-not-available', error: `sending is not available on this conversation (${who.why}${askAt ? `; asked again at ${new Date(askAt).toISOString()}` : ''})`, why: who.why, ...(askAt ? { retryAt: askAt } : {}) };
-    const own = !!(input && input.direct === true) && (!ctx || ctx.kind === 'user');
-    if (own && who.as !== 'user') return { ok: false, code: 'send-not-available', error: `sending as you is not available on this conversation (${who.userWhy || 'unknown'})`, why: who.userWhy || 'unknown' };
+    const unsendable = () => {
+      const askAt = caps.CONV_CAPS_FAIL_WHYS.includes(who.why) ? Number(((enNow && enNow.convCaps) || {}).retryAt) || null : null;   // lane gmail-reply-known
+      if (!who.as) return { ok: false, code: 'send-not-available', error: `sending is not available on this conversation (${who.why}${askAt ? `; asked again at ${new Date(askAt).toISOString()}` : ''})`, why: who.why, ...(askAt ? { retryAt: askAt } : {}) };
+      if (own && who.as !== 'user') return { ok: false, code: 'send-not-available', error: `sending as you is not available on this conversation (${who.userWhy || 'unknown'})`, why: who.userWhy || 'unknown' };
+      return null;
+    };
+    { const no = unsendable(); if (no) return no; }
     // lane composer-file-only-send (B-dce6): a file alone is a message where THIS adapter's capability row carries one
     const v = P.validateProposal(input, { sendAttachments: (registry.capsOf(rec.kind) || {}).sendAttachments || null });
     if (!v.ok) return { ok: false, code: 'bad-proposal', error: v.error, ...(v.why ? { why: v.why } : {}) };
@@ -775,7 +796,8 @@ function create(engineCtx) {
     // so compose's gates: reach over the WHOLE account (a conversation grant reached anybody: direct, no card), and
     // below, direct only when compose's own verdict (the account's policy + its rows' authority) would be direct too
     const ccByAgent = !!(v.proposal.cc && ctx && ctx.kind === 'agent');
-    if (ccByAgent && !ACL.canSee(ACL.effective(ctx, { key: '', adapterId: rec.id }, accountScopeGrants(rec.id)).level)) return { ok: false, code: 'bad-proposal', why: 'cc', error: 'adding people to a mail (--cc) is composing to them — it needs access to the whole account, like compose; yours covers this conversation — nothing was created (reply without --cc, or ask the user)' };
+    const ccRefused = (c1) => (!ccByAgent || ACL.canSee(ACL.effective(c1, { key: '', adapterId: rec.id }, accountScopeGrants(rec.id)).level) ? null : { ok: false, code: 'bad-proposal', why: 'cc', error: 'adding people to a mail (--cc) is composing to them — it needs access to the whole account, like compose; yours covers this conversation — nothing was created (reply without --cc, or ask the user)' });
+    { const no = ccRefused(ctx); if (no) return no; }
     // lane webhook-l1-server: A PINNED RECIPIENT (compose --caller: one proposal per caller) — judged by the adapter's own
     // prepareSend now (a recipient it does not answer for is refused by name), carried as the envelope, no anchor
     const pin = typeof input.recipient === 'string' && input.recipient && !v.proposal.replyTo ? input.recipient : null;
@@ -813,11 +835,11 @@ function create(engineCtx) {
     const placement = pv.placement;
     const intoThread = P.isThreadPlacement(placement);
     let threadKey = null;
-    if (intoThread) {
+    const threadRefused = () => {
       const th = caps.offers(c0, effectiveConvCaps(rec, enNow), 'thread-reply', now());
-      if (!th.offered) return th.why === 'topic-forbidden' ? { ok: false, code: 'topic-forbidden', why: 'topic-forbidden', error: 'this group does not allow replies in threads' } : { ok: false, code: 'send-not-available', why: th.why, error: `replying in a thread is not available here (${th.why})` };
-      threadKey = parentKey;
-    }
+      return th.offered ? null : th.why === 'topic-forbidden' ? { ok: false, code: 'topic-forbidden', why: 'topic-forbidden', error: 'this group does not allow replies in threads' } : { ok: false, code: 'send-not-available', why: th.why, error: `replying in a thread is not available here (${th.why})` };
+    };
+    if (intoThread) { const no = threadRefused(); if (no) return no; threadKey = parentKey; }
     // the card's "Reply in thread — under {author}: "{quote}"" / "Quoted reply — to {author}: …" (spec §5.2): the
     // answered message's own text, one line, ≤ 120 (`threadQuote` kept beside it for a thread reply — the alias)
     const replyQuote = placement !== 'chat' && ra.record ? P.reactionQuote(ra.record) : null;   // the record in hand
@@ -834,48 +856,73 @@ function create(engineCtx) {
       if (prepared.tooLong) return { ok: false, code: 'bad-proposal', why: 'too-long', error: `this message is longer than ${prepared.sendMax || 4000} characters — nothing was created; split it` };
       if (prepared.unresolved.length) return { ok: false, code: 'bad-proposal', why: 'mention-ambiguous', ambiguous: prepared.unresolved.slice(0, 10), error: `${sharedNameWords(prepared.unresolved)} — nothing was created` };
     }
-    const audience = ((effectiveConvCaps(rec, enNow) || {}).audience) || null;
-    // The authority the drafter holds HERE: the user's own is `send`; an
-    // agent's is its assignment's EFFECTIVE authority (clamped), else draft.
-    let authority = 'draft';
-    if (!ctx || ctx.kind === 'user') authority = 'send';
-    else {
-      // R4: the authority of the caller's OWN access rows in effect here (the
-      // agent's, or a group of its) — the widest one, clamped by both caps
-      const effA = effectiveFor(en);
-      const capsA = authorityCapsFor(rec, enNow, t);
-      if (effA && effA.access.some((x) => F.rowNames(x.row, ctx) && F.effectiveAuthority(x.row, capsA).authority === 'send')) authority = 'send';
-    }
-    let decision = own
-      ? { mode: 'direct', reasons: [], detail: { ownMessage: true } }
-      : P.decideOutbound({ channelPolicy: policyFor(rec, enNow), guards: guardsFromSettings(), proposal: { ...v.proposal, authority }, now: t });   // D2: the REFRESHED entry (its audience)
-    if (guards && guards.forceReview && !own && decision.mode === 'direct') decision = { ...decision, mode: 'review', reasons: [...new Set([...(decision.reasons || []), 'attachments'])] };   // lane bl-msg B-da74 r2: an agent's «rest» is the user's to approve
-    if (ccByAgent && decision.mode === 'direct') {
-      const effC = effectiveForAccount(rec.id);
-      const capsC = { offersSend: true, sendWhy: null, policyRequiresReview: policyRequiresReview(rec, null) };
-      const authC = effC && effC.access.some((x) => F.rowNames(x.row, ctx) && F.effectiveAuthority(x.row, capsC).authority === 'send') ? 'send' : 'draft';
-      const dC = P.decideOutbound({ channelPolicy: policyFor(rec, null), guards: guardsFromSettings(), proposal: { ...v.proposal, authority: authC }, now: t });
-      if (dC.mode !== 'direct') decision = dC;
-    }
+    // B-574d: WHO MAY SEND IS ASKED AGAIN BEHIND EVERY WAIT THAT COMES BEFORE THE RECORD: the files' write (off the loop, up to 25 MB) and the look at the message answered. By then: the caller's Task Groups and
+    // its access, the account, who may send and who would see it where somebody read that meanwhile, the policy, the authority → null | the refusal, nothing created. What the message IS (its target, its
+    // placement, its people, its files) stays as it was judged above
+    let by = ctx, authority = 'draft', decision = null;
+    const asItStands = () => {
+      by = callerNow(ctx);
+      const { en: enBy, rec: recBy } = convFor(adapterId, convId);
+      if (!enBy || !recBy || (by && by.kind === 'agent' && !ACL.canSee(reachFor(by, recBy, enBy).level))) return ACL.notFound();
+      if (recBy.enabled === false) return { ok: false, code: 'send-not-available', error: `${rec.label || rec.id} is disabled` };
+      const cc = ccRefused(by);
+      if (cc) return cc;
+      const newer = readAt(enBy.convCaps) > seenAt;   // somebody read it since: that reading is the one judged, now and at the next asking
+      if (newer) { seenAt = readAt(enBy.convCaps); judgedAt = now(); readAnew = true; }
+      // M1: a policy that became direct only meanwhile had no audience read for this send: NOT KNOWN, and the proposal waits
+      const unread = !readAnew && !audienceRead && readWanted(recBy, enBy, by);
+      const keptCaps = unread ? dropAudience(enNow.convCaps) : enNow.convCaps, shut = noThreads(enBy.convCaps);
+      enNow = { ...enBy, convCaps: newer ? enBy.convCaps : shut && keptCaps ? { ...keptCaps, threads: enBy.convCaps.threads } : keptCaps };
+      who = sendIdentityFor(recBy, enNow, judgedAt);
+      const no = unsendable() || ((newer || shut) && intoThread ? threadRefused() : null);
+      if (no) return no;
+      // The authority the drafter holds HERE: the user's own is `send`; an
+      // agent's is its assignment's EFFECTIVE authority (clamped), else draft.
+      authority = 'draft';
+      if (!by || by.kind === 'user') authority = 'send';
+      else {
+        // R4: the authority of the caller's OWN access rows in effect here (the
+        // agent's, or a group of its) — the widest one, clamped by both caps
+        const effA = effectiveFor(enNow);
+        const capsA = authorityCapsFor(recBy, enNow, t);
+        if (effA && effA.access.some((x) => F.rowNames(x.row, by) && F.effectiveAuthority(x.row, capsA).authority === 'send')) authority = 'send';
+      }
+      decision = own
+        ? { mode: 'direct', reasons: [], detail: { ownMessage: true } }
+        : P.decideOutbound({ channelPolicy: policyFor(recBy, enNow), guards: guardsFromSettings(), proposal: { ...v.proposal, authority }, now: now() });   // D2: the REFRESHED entry (its audience); off-hours by the hour it is asked, not the one the request came
+      if (guards && guards.forceReview && !own && decision.mode === 'direct') decision = { ...decision, mode: 'review', reasons: [...new Set([...(decision.reasons || []), 'attachments'])] };   // lane bl-msg B-da74 r2: an agent's «rest» is the user's to approve
+      if (ccByAgent && decision.mode === 'direct') {
+        const effC = effectiveForAccount(recBy.id);
+        const capsC = { offersSend: true, sendWhy: null, policyRequiresReview: policyRequiresReview(recBy, null) };
+        const authC = effC && effC.access.some((x) => F.rowNames(x.row, by) && F.effectiveAuthority(x.row, capsC).authority === 'send') ? 'send' : 'draft';
+        const dC = P.decideOutbound({ channelPolicy: policyFor(recBy, null), guards: guardsFromSettings(), proposal: { ...v.proposal, authority: authC }, now: now() });
+        if (dC.mode !== 'direct') decision = dC;
+      }
+      return null;
+    };
+    if (!stillSees(callerNow(ctx), adapterId, convId)) return ACL.notFound();   // …and before it: a drafter whose access ended while the vendor was asked has nothing written
+    staged.dir = await OF.stage(store.dir, att.files);
+    { const no = asItStands(); if (no) return no; }
     // B-54e3 (主开发 r16209 D): A SEND THAT GOES OUT NOW HAS ITS TARGET JUDGED AGAIN HERE, the last thing it waits for before its row
     // exists — sendNow is handed what this read said. Not to be read: refused with nothing created, and the words stay where they were typed
     let target = null;
     if (decision.mode === 'direct') {
       target = await replyRecheck({ adapterId, convId, replyTo: v.proposal.replyTo, replyEnvelope: ra.envelope }, rec, road);
       if (target.unread) return savedUnread(target.unread);
+      const no = asItStands();
+      if (no) return no;
     }
-    // verify r2 (IDENTITY): the convCaps lookup above was an await — an agent whose access was removed meanwhile
-    // drafts NOTHING (the uniform not-found, before any wake slot is taken)
-    if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();
+    const audience = ((effectiveConvCaps(rec, enNow) || {}).audience) || null;   // who would see it, as the verdict above read it
+    const full = attachNoRoom(ctx, att.files);
+    if (full) return full;
     // r3: a direct send on a channel whose send starts a turn IS a wake —
     // consented and paced BEFORE anything is written
     const gate = wakeGate(convId, decision.mode === 'direct' && sendStartsTurn(rec) ? 1 : 0, guards || {});
     if (!gate.ok) return gate;
     const drafter = !ctx || ctx.kind === 'user' ? { kind: 'user', id: null, name: null } : { kind: 'agent', id: ctx.id, name: ctx.name || null };
-    let created = null, staged = null;
+    let created = null;
     // r4: a THROW after the grant (a blocked / full store) gives the slot back
     try {
-      staged = OF.stage(store.dir, att.files);   // design 005: SYNCHRONOUS — no await between the reach re-check above and the record
       await store.outbox.update((ob) => {
         const id = store.outbox.nextId();
         // lane bl-msg B-9b9c: every other reply to THIS message still open or sent (read in the same update that writes this one)
@@ -890,7 +937,7 @@ function create(engineCtx) {
           ...(prepared ? { prepared: storedPrepared(prepared) } : {}), ...(audience ? { audience } : {}),
           placement, ...(placement !== 'chat' ? { replyQuote } : {}), ...(pv.defaulted && placement !== 'chat' ? { placementDefaulted: pv.rule } : {}),
           ...(intoThread ? { inThread: true, threadKey, threadQuote: replyQuote } : {}),
-          draftedBy: drafter, ...drafterGroupsOf(ctx), authority, at: Number(guards && guards.cameAt) || t, updatedAt: t, state: 'proposed',   // row B-8e40: `cameAt` = when the verb came in that waited before it asked this one (a replace, the rest of a draft, each of several recipients)
+          draftedBy: drafter, ...drafterGroupsOf(by), authority, at: Number(guards && guards.cameAt) || t, updatedAt: t, state: 'proposed',   // row B-8e40: `cameAt` = when the verb came in that waited before it asked this one (a replace, the rest of a draft, each of several recipients)
           policy: { mode: decision.mode, reasons: decision.reasons, detail: decision.detail },
           sendAs: who.as, identity: identityFor(rec, who.as),
           ttlMs: P.PROPOSAL_TTL_MS, awaitingSince: null, edited: false, approvedBy: null, reason: null, result: null, receipt: null, receiptDelivery: null,
@@ -903,8 +950,8 @@ function create(engineCtx) {
         // both on disk); transition() frees the stamp when the rest ends unsent or failed
         if (guards && guards.restOf) { created.restOf = guards.restOf; const q0 = ob.proposals[guards.restOf]; if (q0) q0.restSentAs = id; }
       });
-      OF.commit(store.dir, staged, created.id);
-      staged = null;
+      await OF.commit(store.dir, staged.dir, created.id);
+      staged.dir = null;
       if (guards && guards.restOf) notifyOutbox([guards.restOf, created.id]);   // the shoulds: every open page stops offering the rest NOW, not after the upload
       await auditOutbox(created, 'propose', { mode: decision.mode, reasons: decision.reasons });
       await markCollect(created.id, guards, decision);   // lane channel-direct-send-sync: a DIRECT send whose caller waits to read the receipt inline (a review proposal is never held)
@@ -914,7 +961,6 @@ function create(engineCtx) {
         wakeRefundIfUnsent(gate, guards, convId, created.id);
       }
     } catch (err) {
-      OF.discard(staged);
       wakeRefundIfUnsent(gate, guards, convId, created && created.id, { threw: true });
       // the cure: a rest that threw before it was sending frees its original (one that reached `sending` may have landed — it holds)
       if (created && guards && guards.restOf) await store.outbox.update((ob) => { const q = ob.proposals[created.id], q0 = ob.proposals[guards.restOf]; if (q && q.state === 'proposed' && q0 && q0.restSentAs === created.id) delete q0.restSentAs; }).catch((e2) => log.warn(`[channels] ${guards.restOf}: its «Send the rest» stamp could not be freed after the rest threw (${(e2 && e2.message) || e2}) — a press answers rest-already until its rest ends`));
@@ -1148,6 +1194,10 @@ function create(engineCtx) {
     return { ok: proposals.every((x) => x.ok), proposals, skipped: Array.isArray(pr.skipped) ? pr.skipped : [] };
   }
   async function compose(ctx, adapterId, input, guards = {}) {
+    const staged = { dir: null };   // B-574d, as propose's
+    try { return await composeStaged(ctx, adapterId, input, guards, staged); } finally { await OF.discard(staged.dir); }
+  }
+  async function composeStaged(ctx, adapterId, input, guards, staged) {
     const cameAt = Number(guards && guards.cameAt) || now();   // row B-8e40, as a reaction's; of a replace, when that came in
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId) || null;
     const agent = !!(ctx && ctx.kind === 'agent');
@@ -1168,22 +1218,27 @@ function create(engineCtx) {
     } catch (err) { who = { as: null, why: (err && err.detail && err.detail.why) || (err && err.code) || 'unknown' }; }
     if (!who.as) return { ok: false, code: 'send-not-available', error: `sending is not available on this account (${who.why})`, why: who.why };
     const t = now();
+    // B-574d: the files are written now, off the loop, and who may send is asked behind the write, as in propose
+    if (agent && !stillSees(callerNow(ctx), adapterId, null)) return { ok: false, code: 'not-found', error: COMPOSE_NOT_FOUND };
+    staged.dir = await OF.stage(store.dir, att.files);
+    const by = callerNow(ctx), recBy = adapterRecords().adapters.find((r) => r.id === adapterId) || null;
+    if (!recBy || (agent && !stillSees(by, adapterId, null))) return { ok: false, code: 'not-found', error: agent ? COMPOSE_NOT_FOUND : `no such account '${adapterId}'` };
+    if (recBy.enabled === false) return { ok: false, code: 'send-not-available', error: `${rec.label || rec.id} is disabled`, why: 'disabled' };
     // the authority the drafter holds ON THE ACCOUNT: the user's own is
     // `send`; an agent's is its account access rows' (itself or a group of
     // its), clamped by the account's two caps — else draft
     let authority = 'draft';
     if (!agent) authority = 'send';
     else {
-      const effA = effectiveForAccount(rec.id);
-      const capsA = { offersSend: true, sendWhy: null, policyRequiresReview: policyRequiresReview(rec, null) };
-      if (effA && effA.access.some((x) => F.rowNames(x.row, ctx) && F.effectiveAuthority(x.row, capsA).authority === 'send')) authority = 'send';
+      const effA = effectiveForAccount(recBy.id);
+      const capsA = { offersSend: true, sendWhy: null, policyRequiresReview: policyRequiresReview(recBy, null) };
+      if (effA && effA.access.some((x) => F.rowNames(x.row, by) && F.effectiveAuthority(x.row, capsA).authority === 'send')) authority = 'send';
     }
-    const decision = P.decideOutbound({ channelPolicy: policyFor(rec, null), guards: guardsFromSettings(), proposal: { ...v.proposal, authority }, now: t });
+    const decision = P.decideOutbound({ channelPolicy: policyFor(recBy, null), guards: guardsFromSettings(), proposal: { ...v.proposal, authority }, now: now() });
     const drafter = agent ? { kind: 'agent', id: ctx.id, name: ctx.name || null } : { kind: 'user', id: null, name: null };
-    // verify r2 (IDENTITY): composeCaps above was an await — access to the account removed meanwhile ⇒ nothing drafted
-    if (agent && !stillSees(ctx, adapterId, null)) return { ok: false, code: 'not-found', error: COMPOSE_NOT_FOUND };
+    const full = attachNoRoom(ctx, att.files);
+    if (full) return full;
     let created = null;
-    const staged = OF.stage(store.dir, att.files);   // design 005: synchronous, after the last await above
     await store.outbox.update((ob) => {
       const id = store.outbox.nextId();
       const cp = v.proposal.compose;
@@ -1191,14 +1246,15 @@ function create(engineCtx) {
         id, adapterId, convId: null, key: `${adapterId}/~compose/${id}`, title: cp.subject,
         compose: { to: cp.to.slice(), cc: cp.cc.slice(), subject: cp.subject },
         text: v.proposal.text, originalText: v.proposal.text, replyTo: null, why: v.proposal.why, attachments: OF.metaOf(att.files),
-        draftedBy: drafter, ...drafterGroupsOf(ctx), authority, at: cameAt, updatedAt: t, state: 'proposed',
+        draftedBy: drafter, ...drafterGroupsOf(by), authority, at: cameAt, updatedAt: t, state: 'proposed',
         policy: { mode: decision.mode, reasons: decision.reasons, detail: decision.detail },
         sendAs: who.as, identity: identityFor(rec, who.as),
         ttlMs: P.PROPOSAL_TTL_MS, awaitingSince: null, edited: false, approvedBy: null, reason: null, result: null, receipt: null, receiptDelivery: null,
         history: [{ state: 'proposed', at: t, by: drafter.kind }],
       };
-    }).catch((err) => { OF.discard(staged); throw err; });
-    OF.commit(store.dir, staged, created.id);
+    });
+    await OF.commit(store.dir, staged.dir, created.id);
+    staged.dir = null;
     await auditOutbox(created, 'propose', { mode: decision.mode, reasons: decision.reasons, compose: true });
     await markCollect(created.id, guards, decision);   // lane inline-receipts-compose-api: a NEW mail sent directly is read inline by the CLI that waits, as a reply is
     if (decision.mode === 'direct') {

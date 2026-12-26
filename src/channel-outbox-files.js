@@ -3,9 +3,9 @@
  * AN AGENT'S ATTACHMENTS ON DISK (design 005 §2.B, B-fd1f): the bytes an outbox proposal carries, under
  * `<channels dir>/outbox-files/<proposal id>/<n>` (folders 0700, files 0600). The engine owns every call:
  *  · `prepare(list)` — over the validated list: decode, sha256, the type sniffed from the bytes; nothing on disk
- *  · `stage(root, files)` — written SYNCHRONOUSLY into a fresh `.stage-*` folder (no await between the propose's last
- *    reach check and its record), `commit(root, stage, id)` renames it to the proposal's folder, `discard(stage)` takes
- *    a refused one back — a refused proposal leaves no file
+ *  · `stage(root, files)` — written into a fresh `.stage-*` folder OFF THE LOOP, one file after the other (B-574d: up to
+ *    ATTACH_MAX_TOTAL in one propose), so its caller asks who may send BEHIND it; `commit(root, stage, id)` renames it to the
+ *    proposal's folder, `discard(stage)` takes a refused one back — a refused proposal leaves no file
  *  · `verify(root, id, metas)` — at the SEND: each stored file re-read and re-hashed; the adapter is handed THESE
  *    buffers (the bytes the person approved); a changed or missing file refuses the send by name
  *  · `remove(root, id)` / `sweep(root, proposals, now)` — retention: an unsent end (rejected / withdrawn / expired) at
@@ -40,16 +40,17 @@ function prepare(list) {
 }
 /** what the RECORD keeps of each file (no bytes) */
 const metaOf = (files) => (Array.isArray(files) ? files : []).map(({ n, name, bytes, sha256: h, mime, kind }) => ({ n, name, bytes, sha256: h, mime, kind }));
-function discard(dir) { if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* gone already */ } } }
-function stage(root, files) {
+function dropFolder(dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* gone already */ } }
+async function discard(dir) { if (dir) { try { await fs.promises.rm(dir, { recursive: true, force: true }); } catch { /* the sweep takes a stage that stays */ } } }
+async function stage(root, files) {
   if (!Array.isArray(files) || !files.length) return null;
-  fs.mkdirSync(filesRoot(root), { recursive: true, mode: 0o700 });
-  const dir = fs.mkdtempSync(path.join(filesRoot(root), '.stage-'));
-  try { for (const f of files) fs.writeFileSync(path.join(dir, String(f.n)), f.data, { mode: 0o600, flag: 'wx' }); }
-  catch (err) { discard(dir); throw err; }
+  await fs.promises.mkdir(filesRoot(root), { recursive: true, mode: 0o700 });
+  const dir = await fs.promises.mkdtemp(path.join(filesRoot(root), '.stage-'));
+  try { for (const f of files) await fs.promises.writeFile(path.join(dir, String(f.n)), f.data, { mode: 0o600, flag: 'wx' }); }
+  catch (err) { await discard(dir); throw err; }
   return dir;
 }
-function commit(root, dir, id) { if (dir) fs.renameSync(dir, folderOf(root, id)); }
+async function commit(root, dir, id) { if (dir) await fs.promises.rename(dir, folderOf(root, id)); }
 /** the stored file of attachment n, or null when it is no longer kept */
 function fileOf(root, id, n) {
   if (!Number.isInteger(Number(n)) || Number(n) < 0) return null;
@@ -75,7 +76,7 @@ function remove(root, id) {
   let dir;
   try { dir = folderOf(root, id); } catch { return false; }
   if (!fs.existsSync(dir)) return false;
-  discard(dir);
+  dropFolder(dir);
   return true;
 }
 const endedAt = (p) => { const h = Array.isArray(p.history) && p.history.length ? p.history[p.history.length - 1] : null; return Number(h && h.at) || Number(p.updatedAt) || 0; };
@@ -87,10 +88,10 @@ function sweep(root, proposals, now = Date.now()) {
   const removed = [];
   for (const nm of names) {
     const full = path.join(filesRoot(root), nm);
-    if (nm.startsWith('.stage-')) { try { if (now - fs.statSync(full).mtimeMs > STAGE_STALE_MS) discard(full); } catch { /* gone */ } continue; }
+    if (nm.startsWith('.stage-')) { try { if (now - fs.statSync(full).mtimeMs > STAGE_STALE_MS) dropFolder(full); } catch { /* gone */ } continue; }
     const p = Object.prototype.hasOwnProperty.call(all, nm) ? all[nm] : null;
     const over = p && (UNSENT_ENDS.includes(p.state) || (KEPT_ENDS.includes(p.state) && now - endedAt(p) > KEEP_MS));
-    if (!p || over) { discard(full); if (p) removed.push(nm); }
+    if (!p || over) { dropFolder(full); if (p) removed.push(nm); }
   }
   return removed;
 }

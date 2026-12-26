@@ -383,7 +383,7 @@ async function reauthLeg(W0) {
   const p2 = await eng.propose(AGENT, id, 'C0GENERAL', { text: 'second after the re-authorize' });
   return { pol, acc, held, p1, p2, reads1: i1 - i0, reads2: infoCalls(v, 'C0GENERAL') - i1, sent: v.state.posted.length - n0 };
 }
-const AUDIENCE_READ_LINE = "    const audienceRead = !(input && input.direct === true && (!ctx || ctx.kind === 'user')) && audienceReadWanted(rec, en, ctx);\n";
+const AUDIENCE_READ_LINE = "    const readWanted = (r1, e1, c1) => !own && audienceReadWanted(r1, e1, c1), audienceRead = readWanted(rec, en, ctx);\n";
 {
   // (a) the kept copy an HOUR old says private (fresh for six hours); the vendor now says shared ⇒ the direct proposal waits
   const { eng, id } = W;
@@ -408,7 +408,7 @@ const AUDIENCE_READ_LINE = "    const audienceRead = !(input && input.direct ===
   try { B = await proposePrivate(WF, 'the read fails'); } finally { failInfo.on = false; }
   ok(accF.ok === true && B.p.ok === true && B.p.decision.mode === 'review' && B.p.decision.reasons.includes('audience') === true && B.p.decision.detail.audience === 'unknown' && B.sent === 0, `M1: the read fails — not known: the proposal waits (reason audience, unknown), nothing sent (${B.sent}); the kept private copy is never judged`, B.p.decision);
   // RED: the propose judging the KEPT copy (no read at the send) — the a187e36ca road
-  const keptJudged = engineCopy(AUDIENCE_READ_LINE, '    const audienceRead = false;\n', 'kept-copy-judged');
+  const keptJudged = engineCopy(AUDIENCE_READ_LINE, '    const readWanted = () => false, audienceRead = false;\n', 'kept-copy-judged');
   const WK = await connected('kept-copy', { engMod: keptJudged });
   await privateDirect(WK);
   clock += 3600e3;

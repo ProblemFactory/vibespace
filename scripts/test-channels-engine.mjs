@@ -4430,9 +4430,9 @@ async function revokeRun(EM, tag) {
   ok(real.afterRevoke.wakes === 0 && real.afterRevoke.stash === 0 && real.withAccessWakes === 1, 'after the revoke: a peer\'s reply to what the agent sent wakes and stashes nothing for it (its reply-to-mine watcher went with its access), and a reaction on that message adds no digest line — while with access the same reply wakes it once (the leg\'s positive control)', JSON.stringify([real.afterRevoke, real.withAccessWakes]));
   // CONTROL: the copy without the re-asks — each channel answers after the revoke
   const esrc = engineSource(REPO);
-  const sites = esrc.match(/!stillSees\(ctx, /g) || [];
-  ok(sites.length >= 6, `CONTROL setup: the re-asks are present (${sites.length} sites: walk, refresh, the two drafts, compose, search)`);
-  const noReask = esrc.replace(/!stillSees\(ctx, /g, 'false && !stillSees(ctx, ');
+  const REASK = /!stillSees\((?=(?:ctx|by|callerNow\(ctx\)), )/g, BEHIND = '!ACL.canSee(reachFor(by, recBy, enBy).level)', sites = esrc.match(REASK) || [];   // BEHIND (B-574d): the same question asked behind the write of a draft's files
+  ok(sites.length >= 6 && esrc.split(BEHIND).length === 2, `CONTROL setup: the re-asks are present (${sites.length} sites: walk, refresh, the two drafts, compose, search; and once behind a draft's files)`);
+  const noReask = esrc.replace(REASK, 'false && !stillSees(').replace(BEHIND, 'false');
   const ctl = (await revokeRun(MUTE.load('src/server/channels-engine.js', noReask, 'no-reask'), 'noreask')).out;
   const DV = '    if (!ctx || ctx.kind !== \'agent\' || stillSees(ctx, p.adapterId, scopeConvOf(p))) return proposalView(p);';
   const DS = '    const withheld = !drafterSees(cur);';

@@ -12,13 +12,14 @@
 //   ⑤ the registry row; ⑥ Gmail multipart parsed back + the upload form; ⑦ the CLI; ⑧ censuses; ⑨ controls
 //   ⑩ verify r1: the owner's edit (C1), the card re-hashes (C2), agent bearers 403 (C3), the held bound (C4), a lone surrogate (C10),
 //     the CLI reads through one descriptor (D4), V10 pinned three ways — each with its patched-copy control
+//   ⑪ lane lark-upload-preflight; ⑫ B-574d: the files are written off the loop, and who may send is asked behind that write
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync, spawn } from 'node:child_process';
 import http from 'node:http';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { engineSource } from './channels-engine-src.mjs';   // lane dc-channels-seams: the engine + its three family files as one text
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -117,16 +118,18 @@ console.log('② the engine: propose → approve → send, the bytes the person 
 let clock = Date.UTC(2026, 9, 3, 12, 0, 0);
 const now = () => clock;
 const settings = { 'channels.guardAttachmentsReview': true };
-function sendWorld(kind, { row = { maxCount: 10, maxTotalBytes: 25e6, withText: true }, why } = {}) {
+function sendWorld(kind, { row = { maxCount: 10, maxTotalBytes: 25e6, withText: true }, why, audience = false } = {}) {
   const W = { sent: [], composed: [] };
   const mod = {
     kind,
-    caps: { ...fake.fakePoll.caps, ...(row ? { sendAttachments: row } : {}), ...(why ? { sendAttachmentsWhy: why } : {}), budget: undefined, pace: undefined },
+    caps: { ...fake.fakePoll.caps, ...(row ? { sendAttachments: row } : {}), ...(why ? { sendAttachmentsWhy: why } : {}), ...(audience ? { policyModes: ['review', 'direct'], directAudiences: ['dm', 'private', 'public'] } : {}), budget: undefined, pace: undefined },
     create(record, deps) {
       const inner = fake.fakePoll.create(record, { ...deps });
       return Object.assign(Object.create(inner), {
+        async convCaps(...a) { if (W.atConvCaps) await W.atConvCaps(); const cc = await inner.convCaps(...a); return W.audience ? { ...cc, audience: { ...W.audience } } : cc; },
         async send(convId, o) { W.sent.push({ convId, text: o.text, attachments: (o.attachments || []).map((a) => ({ ...a })) }); return { ok: true, vendorMessageId: `v-${W.sent.length}`, at: Date.now(), sentAs: 'user' }; },
         async compose(o) { W.composed.push({ ...o }); return { ok: true, vendorMessageId: `c-${W.composed.length}`, threadId: `t-${W.composed.length}`, at: Date.now(), sentAs: 'user' }; },
+        async composeCaps(...a) { if (W.atCaps) await W.atCaps(); return inner.composeCaps(...a); },
       });
     },
   };
@@ -136,8 +139,8 @@ function seed(dataDir, adapters) {
   fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
   fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: adapters.map(([id, kind]) => ({ id, kind, label: id === 'acc' ? 'Team mail' : id, enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false }, scan: null })) }));
 }
-async function rig(name, { engineMod = ENG, routesPath = path.join(REPO, 'src/routes/channels.js') } = {}) {
-  const S = sendWorld('att-send');
+async function rig(name, { engineMod = ENG, routesPath = path.join(REPO, 'src/routes/channels.js'), audience = false, bare = false } = {}) {   // `bare`: the engine alone, no door before it and one account asked
+  const S = sendWorld('att-send', { audience });
   const N = sendWorld('att-none', { row: null, why: 'not measured on this vendor' });
   const registry = CH.createChannelRegistry();
   registry.register(S.mod);
@@ -146,9 +149,12 @@ async function rig(name, { engineMod = ENG, routesPath = path.join(REPO, 'src/ro
   seed(dataDir, [['acc', 'att-send'], ['none', 'att-none']]);
   const eng = engineMod.create({ dataDir, registry, env: {}, now, broadcast: () => {}, serverSetting: (k) => settings[k], liveSessions: () => [], log: quiet });
   await eng.pass('acc', { force: true });
-  await eng.pass('none', { force: true });
+  if (!bare) await eng.pass('none', { force: true });
   const conv = (id) => Object.values(eng.store.index.live()).find((e) => e.adapterId === id && e.convCaps !== undefined) || null;
   const pick = (id) => { const keys = Object.keys(eng.store.index.live()).filter((k) => k.startsWith(id + '/')); return keys.length ? keys[0].slice(id.length + 1) : null; };
+  const filesDir = path.join(eng.store.dir, OF.DIR);
+  const onDisk = () => { try { return fs.readdirSync(filesDir).sort(); } catch { return []; } };
+  if (bare) return { S, N, eng, conv, pick, filesDir, onDisk, dataDir };
   const app = express();
   app.use(express.json({ limit: '50mb' }));
   const rp = require.resolve(routesPath);
@@ -159,8 +165,6 @@ async function rig(name, { engineMod = ENG, routesPath = path.join(REPO, 'src/ro
   app.use(routes.router);
   const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
-  const filesDir = path.join(eng.store.dir, OF.DIR);
-  const onDisk = () => { try { return fs.readdirSync(filesDir).sort(); } catch { return []; } };
   return { S, N, eng, server, base, conv, pick, filesDir, onDisk, dataDir };
 }
 const att = (name, buf) => ({ name, data: b64(buf) });
@@ -426,7 +430,11 @@ ok(verdictOf(legRed(pureLegs(polCopy('no-sep', "if (/[/\\\\]/.test(name) || name
 ok(verdictOf(legRed(pureLegs(polCopy('no-hidden', 'const hid = hiddenCharsOf(name, { joiners: true });', 'const hid = [];'), 'C '), /RTL override/)), 'control: without the hidden-character rule an RTL override passes');
 ok(verdictOf(legRed(pureLegs(polCopy('no-digest', '...(storedAttachments(q).length ? [storedAttachments(q).map', '...(false ? [storedAttachments(q).map'), 'C '), /THE DIGEST/)), 'control: a digest without the files approves other bytes');
 const ENGSRC = engineSource(REPO);
-function engCopy(tag, from, to) { if (!ENGSRC.includes(from)) throw new Error(`control ${tag}: anchor missing`); return M.load('src/server/channels-engine.js', ENGSRC.replace(from, to), tag); }
+function engCopy(tag, from, to) {   // `from`: a piece of the engine's text, or a list of [from, to] where a red takes more than one
+  let text = ENGSRC;
+  for (const [a, b] of Array.isArray(from) ? from : [[from, to]]) { if (!text.includes(a)) throw new Error(`control ${tag}: anchor missing`); text = text.replace(a, b); }
+  return M.load('src/server/channels-engine.js', text, tag);
+}
 {
   const Rv = await rig('ctl-noverify', { engineMod: engCopy('no-verify', 'const fv = !targetWhy && stored.length ? await OF.verify(store.dir, p.id, stored) : null;', 'const fv = null;') });
   const legs = (await engineLegs(Rv, 'C ')).legs;
@@ -437,7 +445,7 @@ function engCopy(tag, from, to) { if (!ENGSRC.includes(from)) throw new Error(`c
   const E = await engineLegs(Rr, 'C ');
   ok(verdictOf(legRed(await retentionLegs(Rr, E.ids), /reject ⇒/)), 'control: an engine whose transitions keep the files leaves a rejected proposal\'s folder');
   Rr.server.close();
-  const Rs = await rig('ctl-stage-refused', { engineMod: engCopy('stage-refused', "    if (!att.ok) return att.answer;\n", "    if (!att.ok) { OF.stage(store.dir, OF.prepare(v.proposal.attachments)); return att.answer; }\n") });
+  const Rs = await rig('ctl-stage-refused', { engineMod: engCopy('stage-refused', "    if (!att.ok) return att.answer;\n", "    if (!att.ok) { await OF.stage(store.dir, OF.prepare(v.proposal.attachments)); return att.answer; }\n") });
   const Es = (await engineLegs(Rs, 'C ')).legs;
   ok(verdictOf(legRed(Es, /NOTHING on disk/)), 'control: an engine that writes the files of a REFUSED proposal is caught by the refusal leg (nothing on disk)');
   Rs.server.close();
@@ -504,13 +512,13 @@ async function r1EngineLegs(R, tag = '', { held = true } = {}) {
   r.push(['C3: an agent\'s (vsst_) or a job\'s (jbt_) bearer ⇒ 403 agent_forbidden (sign-in off has no cookie gate)', b1.status === 403 && b2.status === 403 && /agent_forbidden/.test(b1.buf.toString()), JSON.stringify([b1.status, b2.status])]);
   await R.eng.withdrawProposal({ proposalId: q.id, by: AG });
   if (!held) return r.map(([n, pp, d]) => [tag + n, pp, d]);   // the held bound's control is PURE (r1PureLegs)
-  const big = Buffer.alloc(24e6, 7);
+  const big = att('b.bin', Buffer.alloc(24e6, 7));
   const d0 = R.onDisk().length;
   const got = [];
-  for (let i = 0; i < 5; i++) got.push(await R.eng.propose(AG, 'acc', C, { text: `big ${i}`, attachments: [att(`b${i}.bin`, big)] }));
+  for (let i = 0; i < 5; i++) got.push(await R.eng.propose(AG, 'acc', C, { text: `big ${i}`, attachments: [{ ...big, name: `b${i}.bin` }] }));
   r.push(['C4: four 24 MB proposals wait; the fifth ⇒ attachments-held by name, nothing on disk for it', got.slice(0, 4).every((x) => x.ok) && !got[4].ok && got[4].why === 'attachments-held' && R.onDisk().length === d0 + 4, JSON.stringify(got.map((x) => x.ok || x.why))]);
   for (const x of got) if (x.ok) await R.eng.withdrawProposal({ proposalId: x.proposal.id, by: AG });
-  const again = await R.eng.propose(AG, 'acc', C, { text: 'after withdraw', attachments: [att('b.bin', big)] });
+  const again = await R.eng.propose(AG, 'acc', C, { text: 'after withdraw', attachments: [big] });
   r.push(['C4: …a withdrawn proposal frees its room at once', again.ok, JSON.stringify(again).slice(0, 160)]);
   if (again.ok) await R.eng.withdrawProposal({ proposalId: again.proposal.id, by: AG });
   return r.map(([n, pp, d]) => [tag + n, pp, d]);
@@ -529,16 +537,17 @@ for (const k of ['statSync', 'lstatSync', 'openSync']) { const o = fs[k]; fs[k] 
   const res = await new Promise((resolve) => {
     const ch = spawn(process.execPath, ['-r', pre, cliPath, 'reply', 'acc/c1', 'hi', '--attach', victim], { env: { PATH: process.env.PATH, HOME: dir, VIBESPACE_API: 'http://127.0.0.1:9', VIBESPACE_SESSION_TOKEN: 'vsst_x' } });
     let err = '';
-    const t = setTimeout(() => ch.kill('SIGKILL'), 2000);
+    const end = () => { try { ch.kill('SIGKILL'); } catch { } }, t = setTimeout(end, 2000);
+    process.on('exit', end);   // (a suite that ends early leaves no child behind that hangs on its FIFO)
     ch.stderr.on('data', (x) => { err += x; });
-    ch.on('close', (code, sig) => { clearTimeout(t); resolve({ code, sig, err }); });
+    ch.on('close', (code, sig) => { clearTimeout(t); process.off('exit', end); resolve({ code, sig, err }); });
   });
   return [[`${tag}D4: a FIFO swapped in between the CLI's look and its read never hangs it (it reads the file it looked at)`, res.sig !== 'SIGKILL' && /server unreachable/.test(res.err), JSON.stringify(res).slice(0, 200)]];
 }
 for (const [n, p, d] of await r1CliLeg(path.join(REPO, 'data/bin/vibespace-channels'))) ok(verdictOf(p), n, d);
 // V10, pinned three ways: the outbox-files module's every fs path, the agent's two doors, the engine's attachment functions
 const fsFirstArgs = (src) => [...src.matchAll(/\bfs(?:\.promises)?\.(\w+)\(/g)].map((m) => { let i = m.index + m[0].length, d = 0, s = ''; for (; i < src.length; i++) { const ch = src[i]; if ((ch === ',' || ch === ')') && d === 0) break; if ('([{'.includes(ch)) d++; if (')]}'.includes(ch)) d--; s += ch; } return `${m[1]}(${s.trim()})`; });
-const OF_PATHS = ['rmSync(dir)', 'mkdirSync(filesRoot(root))', "mkdtempSync(path.join(filesRoot(root), '.stage-'))", 'writeFileSync(path.join(dir, String(f.n)))', 'renameSync(dir)', 'statSync(f)', 'readFile(f)', 'existsSync(dir)', 'readdirSync(filesRoot(root))', 'statSync(full)'];
+const OF_PATHS = ['rmSync(dir)', 'rm(dir)', 'mkdir(filesRoot(root))', "mkdtemp(path.join(filesRoot(root), '.stage-'))", 'writeFile(path.join(dir, String(f.n)))', 'rename(dir)', 'statSync(f)', 'readFile(f)', 'existsSync(dir)', 'readdirSync(filesRoot(root))', 'statSync(full)'];
 const ofOdd = (src) => fsFirstArgs(src).filter((x) => !OF_PATHS.includes(x));
 const doorOf = (src, route) => { const a = src.indexOf(`app.post('${route}'`); if (a < 0) return null; const b = src.indexOf('\napp.', a + 10); return src.slice(a, b < 0 ? undefined : b); };
 const doorsReading = (src) => ['/api/agent/channels/reply', '/api/agent/channels/compose'].filter((r) => { const d = doorOf(src, r); return d === null || /\bfs\.|readFile|createReadStream|openSync|require\('fs'\)/.test(d); });
@@ -559,6 +568,7 @@ const engReading = (src) => ['attachPrepare', 'outboxAttachment', 'filesSweep'].
   ok(verdictOf(engReading(ENS.replace(ap, `${ap}    const extra = fs.readFileSync(String(proposal.path));\n`)).includes('attachPrepare')), 'control: an attachPrepare that opens a named path is red');
 }
 // controls: each r1 rule removed in a copy turns its leg red
+let pathCli = null;
 ok(verdictOf(legRed(r1PureLegs(polCopy('no-surrogate', "  if (/\\p{Cs}/u.test(name)) return no(", '  if (false) return no('), 'C '), /C10:/)), 'control: without the surrogate rule a lone surrogate is a name');
 ok(verdictOf(legRed(r1PureLegs(polCopy('no-held', '  if (held + adding <= ATTACH_HELD_MAX) return { ok: true, held };', '  return { ok: true, held };'), 'C '), /C4:/)), 'control: without the held bound a drafter holds any amount');
 {
@@ -577,7 +587,7 @@ ok(verdictOf(legRed(r1PureLegs(polCopy('no-held', '  if (held + adding <= ATTACH
   const CLISRC = SRC('data/bin/vibespace-channels');
   const cf = '    const data = Buffer.alloc(size);\n    let got = 0;\n    while (got < size) { const n = fs.readSync(fd, data, got, size - got, got); if (!n) break; got += n; }\n';
   if (!CLISRC.includes(cf)) throw new Error('r1 CLI control anchor');
-  ok(verdictOf(legRed(await r1CliLeg(M.write('data/bin/vibespace-channels', CLISRC.replace(cf, '    const data = fs.readFileSync(p);\n    const got = data.length;\n'), 'r1-cli-path'), 'C '), /D4:/)), 'control: a CLI that reads the PATH after looking hangs on a FIFO swapped in (D4 red)');
+  pathCli = r1CliLeg(M.write('data/bin/vibespace-channels', CLISRC.replace(cf, '    const data = fs.readFileSync(p);\n    const got = data.length;\n'), 'r1-cli-path'), 'C ');   // (it hangs, as it must, till its two seconds are over: the parts below run meanwhile, and it is judged behind them)
 }
 // ═══ ⑪ lane lark-upload-preflight ═══════════════════════════════════════════
 // userW inc-muxsy69b-mjg1 (MEASURED 2026-10-07, a fleet pod on 2.369.226): a Lark proposal carried ONE .md; the owner saw
@@ -679,6 +689,140 @@ async function lupLegs(R) {
   const C3 = await lupRig('lup-c3', engCopy('lup-foryou', "    if (to === 'sent') await speakPartial(p1);\n", ''));
   ok(verdictOf(legRed(await lupLegs(C3), /ONE For-you item/)), 'control: a partial send without the For-you item is red');
 }
+// ═══ ⑫ B-574d: the files are written off the loop ═══════════════════════════
+// One propose may carry 25 MB. They are written off the loop, so the hub answers others meanwhile, and what decides who may send can change
+// while the write runs: each leg holds that write, changes ONE thing, lets the write go and reads what became of the proposal.
+console.log('⑫ B-574d: the files are written off the loop; who may send is asked behind that write; a refused one leaves nothing');
+/** the next file laid into a stage of this rig waits for `go()`; `asked` = its write was asked for */
+function heldWrite(R) {
+  const real = fs.promises.writeFile;
+  let go = null, seen = null;
+  const asked = new Promise((r) => { seen = r; }), free = new Promise((r) => { go = r; });
+  fs.promises.writeFile = async (f, ...rest) => { if (String(f).startsWith(path.join(R.filesDir, '.stage-'))) { seen(true); await free; } return real.call(fs.promises, f, ...rest); };
+  return { asked, go: () => { fs.promises.writeFile = real; go(); } };
+}
+const SHARED = { kind: 'external', orgs: ['Ours', 'Theirs'] };
+const OFF_AG = { kind: 'agent', id: 'off-agent', name: 'Worker', groups: [], msgLevelFor: () => 'none' };
+/** the legs `rx` names, in this rig: each lays its own ground */
+async function offLoopLegs(R, rx = /./) {
+  const r = [], C = R.pick('acc'), ob = R.eng.store.outbox, me = { kind: 'agent', id: OFF_AG.id, name: OFF_AG.name }, team = { kind: 'group', id: 'T-off' };
+  const grain = async (scope, list) => { const a = await R.eng.setGrain('acc', scope, { access: list }); if (!a.ok) throw new Error(`the harness: the access list was refused (${a.code}: ${a.why || a.error})`); };
+  const conv = (authority, principal = me) => grain({ kind: 'conversation', convId: C }, authority ? [{ principal, authority }] : []), account = (authority) => grain({ kind: 'account' }, authority ? [{ principal: me, authority }] : []);
+  const rows = () => Object.values(ob.snapshot().proposals), stages = () => R.onDisk().filter((n) => n.startsWith('.stage-')).length, sent = () => R.S.W.sent.length + R.S.W.composed.length;
+  const row = (fn) => R.eng.store.index.update(() => fn(R.eng.store.index.entry('acc', C, { create: false }))), readAs = (cc) => row((en) => { en.convCaps = { ...en.convCaps, at: Number(en.convCaps.at) + 1, ...cc }; }), enabled = (on) => R.eng.store.adapters.update(() => { R.eng.store.adapters.live().adapters.find((x) => x.id === 'acc').enabled = on; });
+  /** `start()` while the write of its file is held: `act()` then runs, the write goes on, and this is what came of it */
+  const during = async (start, act = async () => {}) => {
+    const n0 = rows().length, s0 = sent(), d0 = stages(), W = heldWrite(R);
+    const p = start().then((ans) => ({ ans }), (err) => ({ threw: String((err && err.message) || err) }));
+    const held = await Promise.race([W.asked, p.then(() => false)]), mid = { rows: rows().length - n0, disk: stages() - d0 };
+    try { if (held) await act(); } finally { W.go(); }
+    const end = await p, id = end.ans && end.ans.proposal && end.ans.proposal.id;
+    return { held, mid, ...end, made: rows().length - n0, sent: sent() - s0, stages: stages() - d0, rec: id ? ob.snapshot().proposals[id] : null };
+  };
+  const reply = (text, by = OFF_AG) => () => R.eng.propose(by, 'acc', C, { text, attachments: [att('a.png', PNG)] });
+  const mail = (text, by = OFF_AG) => () => R.eng.compose(by, 'acc', { to: 'a@example.com', subject: 'Files', text, attachments: [att('r.pdf', ZIP)] });
+  const direct = async (principal = me) => { await R.eng.refreshConvCaps('acc', C); await R.eng.setPolicy('acc', C, 'direct'); await conv('send', principal); };
+  const mailDirect = async () => { await R.eng.setAccountPolicy('acc', 'direct'); await account('send'); };
+  const nothing = (x) => x.held === true && !!x.ans && !x.ans.ok && x.made === 0 && x.sent === 0 && x.stages === 0;
+  const gone = (x) => nothing(x) && x.ans.code === 'not-found', off = (x) => nothing(x) && x.ans.code === 'send-not-available' && / is disabled$/.test(x.ans.error);
+  const waits = (x, why = null) => x.held === true && !!x.ans && x.ans.ok && x.rec.state === 'awaiting-approval' && x.sent === 0 && x.stages === 0 && (!why || x.ans.decision.reasons.includes(why)), out = (x) => x.held === true && !!x.rec && x.rec.state === 'sent' && x.sent === 1 && x.stages === 0;
+  const fills = () => ob.update((o) => { o.proposals['p-room-1'] = { id: 'p-room-1', adapterId: 'acc', convId: C, state: 'awaiting-approval', text: 'x', draftedBy: { ...me }, attachments: [{ n: 0, name: 'big.bin', bytes: 100e6, sha256: 'a'.repeat(64), mime: 'application/octet-stream', kind: 'file' }], at: clock, updatedAt: clock, history: [] }; });
+  const full = async (start) => { const x = await during(start, fills); await ob.update((o) => { delete o.proposals['p-room-1']; }); return x; }, noRoom = (x) => x.held === true && !!x.ans && !x.ans.ok && x.ans.why === 'attachments-held' && x.made === 1 && x.stages === 0;
+  /** how many stages `start` makes: an access that ended before the write */
+  const madeBy = async (start) => { let n = 0; const mk = fs.promises.mkdtemp; fs.promises.mkdtemp = (...a) => { if (String(a[0]).startsWith(R.filesDir)) n++; return mk.apply(fs.promises, a); }; try { return { ans: await start(), n }; } finally { fs.promises.mkdtemp = mk; } };
+  const LEGS = {
+    'O1: while the file is written the hub answers others, the proposal has no record yet and its file lies in a stage; then it is sent with its bytes': async () => { await direct(); const x = await during(reply('while nothing changes'), () => R.eng.setPolicy('acc', C, 'direct')), s = R.S.W.sent[R.S.W.sent.length - 1]; return [out(x) && x.mid.rows === 0 && x.mid.disk === 1 && s.attachments[0].data.equals(PNG), x]; },
+    'O2: the agent\'s access is taken away during the write ⇒ the uniform not-found: no record, nothing sent, no file left': async () => { await direct(); const x = await during(reply('access taken'), () => conv(null)); return [gone(x), x]; },
+    'O3: the conversation\'s policy goes from direct to review during the write ⇒ it waits for the person, nothing sent': async () => { await direct(); const x = await during(reply('the policy turned'), () => R.eng.setPolicy('acc', C, 'review')); return [waits(x), x]; },
+    'O4: the agent may only draft from now on (its access row turned during the write) ⇒ it waits for the person, by the reason `authority`': async () => { await direct(); const x = await during(reply('may draft alone'), () => conv('draft')); return [waits(x, 'authority'), x]; },
+    'O5: another proposal of the agent fills its 100 MB during the write ⇒ attachments-held, no record of this one, no file left (a reply and a new message)': async () => { await direct(); await mailDirect(); const x = [await full(reply('no room left')), await full(mail('no room left'))]; return [x.every(noRoom), x]; },
+    'O6: the record cannot be written ⇒ the verb says so and no file is left (a reply and a new message)': async () => { await direct(); await mailDirect(); const upd = ob.update, x = []; for (const start of [reply('the record fails'), mail('the record fails')]) { x.push(await during(start, async () => { ob.update = () => { ob.update = upd; return Promise.reject(new Error('the outbox cannot be written')); }; })); ob.update = upd; } return [x.every((y) => y.held === true && /cannot be written/.test(y.threw || '') && y.made === 0 && y.stages === 0), x]; },
+    'O7: a new message is written the same way: sent when nothing changes; not-found with nothing left when the access to the account goes; waiting when the account\'s policy turns to review': async () => { await mailDirect(); const c0 = await during(mail('nothing changes')), cOff = await during(mail('access taken'), () => account(null)); await account('send'); const cRev = await during(mail('the policy turned'), () => R.eng.setAccountPolicy('acc', 'review')); return [out(c0) && gone(cOff) && waits(cRev), [c0, cOff, cRev]]; },
+    'O8: an access that ended while the vendor was asked ⇒ not-found, and no file was written for it (a reply and a new message)': async () => { await direct(); await account(null); await row((en) => { delete en.convCaps; }); R.S.W.atConvCaps = async () => { R.S.W.atConvCaps = null; await conv(null); }; const a = await madeBy(reply('gone before')); await mailDirect(); R.S.W.atCaps = async () => { R.S.W.atCaps = null; await account(null); }; const b = await madeBy(mail('gone before')); return [[a, b].every((x) => !x.ans.ok && x.ans.code === 'not-found' && x.n === 0) && !R.S.W.atConvCaps && !R.S.W.atCaps, [a, b]]; },
+    'O9: the account may no longer write there, and somebody read that during the write ⇒ refused by the verb\'s own words, nothing created': async () => { await direct(); const x = await during(reply('no longer a member'), () => readAs({ read: 'no', sendAs: [], why: 'not-a-member' })); return [nothing(x) && x.ans.code === 'send-not-available' && x.ans.why === 'not-a-member', x]; },
+    'O10: the account is switched off during the write ⇒ refused by its name, nothing created (a reply and a new message)': async () => { await direct(); await mailDirect(); const x = []; for (const start of [reply('switched off'), mail('switched off')]) { x.push(await during(start, () => enabled(false))); await enabled(true); } return [x.every(off), x]; },
+    'O11: an agent with access through its Task Group: sent while it is a member, not-found when it is taken out during the write': async () => { await direct(team); let groups = [team.id]; const by = { ...OFF_AG, id: 'off-member', groups: [team.id], groupsNow: () => ({ groups, inheritedGroups: [] }) }, a = await during(reply('a member', by)), b = await during(reply('taken out', by), async () => { groups = []; }); return [out(a) && gone(b), [a, b]]; },
+    'O13: …and a new message of an agent whose Task Group holds the account': async () => { await mailDirect(); await grain({ kind: 'account' }, [{ principal: team, authority: 'send' }]); let groups = [team.id]; const by = { ...OFF_AG, id: 'off-member', groups: [team.id], groupsNow: () => ({ groups, inheritedGroups: [] }) }; try { const a = await during(mail('a member', by)), b = await during(mail('taken out', by), async () => { groups = []; }); return [out(a) && gone(b), [a, b]]; } finally { await account(null); } },
+    'O12: the policy turns while the message answered is looked at, the last wait of a direct send ⇒ it waits for the person, nothing sent': async () => {
+      // (its turn is found by a first answer: the look that is its last)
+      await direct(); const to = R.eng.store.readTail('acc', C, { limit: 5 }).filter((m) => m && m.vendorId).pop(), look = R.eng.store.lookUpRecord, s0 = sent(); let n = 0, turn = 0;
+      R.eng.store.lookUpRecord = async (...a) => { if (++n === turn) await R.eng.setPolicy('acc', C, 'review'); return look.apply(R.eng.store, a); };
+      const answer = () => R.eng.propose(OFF_AG, 'acc', C, { text: 'an answer', replyTo: to.vendorId });
+      try { const one = await answer(), looks = n; n = 0; turn = looks; const two = await answer(); return [one.ok && one.proposal.state === 'sent' && two.ok && two.proposal.state === 'awaiting-approval' && sent() === s0 + 1, { held: one.ok && one.proposal.state === 'sent' && looks > 0 && n === looks, looks, one: one.ok || one, two: two.ok ? two.decision : two }]; } finally { R.eng.store.lookUpRecord = look; }
+    },
+    'O14: a proposal that waits for the person in any case, whose agent loses its access during the write ⇒ not-found, no card, no file left': async () => { await direct(); await R.eng.setPolicy('acc', C, 'review'); const x = await during(reply('waits, and access taken'), () => conv(null)); return [gone(x), x]; },
+    'O15: a reply into a thread, and the group is read as taking none during the write ⇒ refused by that name, nothing created': async () => { await direct(); const to = R.eng.store.readTail('acc', C, { limit: 5 }).filter((m) => m && m.vendorId).pop(), into = () => R.eng.propose(OFF_AG, 'acc', C, { text: 'into the thread', replyTo: to.vendorId, placement: 'thread', attachments: [att('a.png', PNG)] }), a = await during(into), b = await during(into, () => readAs({ threads: { replyInto: false, mode: null, why: 'topic-forbidden' } })); return [out(a) && nothing(b) && b.ans.code === 'topic-forbidden', [a, b]]; },
+    'O16: the agent goes into another Task Group during the write ⇒ the record keeps the groups it is of now (a reply and a new message)': async () => { await direct(); await mailDirect(); const x = []; for (const start of [reply, mail]) { let groups = ['T-before']; x.push(await during(start('another group', { ...OFF_AG, groups, groupsNow: () => ({ groups, inheritedGroups: [] }) }), () => { groups = ['T-now']; })); } return [x.every((y) => out(y) && JSON.stringify(y.rec.drafterGroups) === '["T-now"]'), x]; },
+    'O17: the account is removed during the write ⇒ not-found, nothing created (a reply and a new message)': async () => { await direct(); await mailDirect(); const ad = R.eng.store.adapters, x = []; for (const start of [reply('account removed'), mail('account removed')]) { let was = null; x.push(await during(start, () => ad.update(() => { const l = ad.live().adapters; was = l.splice(l.findIndex((a) => a.id === 'acc'), 1)[0]; }))); await ad.update(() => { ad.live().adapters.unshift(was); }); } return [x.every(gone), x]; },
+    'O18: the second of two files cannot be written ⇒ the verb says so, nothing created, and the first one does not stay either (a reply and a new message)': async () => {
+      await direct(); await mailDirect(); const two = [att('a.png', PNG), att('r.pdf', ZIP)], real = fs.promises.writeFile, x = [];
+      for (const start of [() => R.eng.propose(OFF_AG, 'acc', C, { text: 'half', attachments: two }), () => R.eng.compose(OFF_AG, 'acc', { to: 'a@example.com', subject: 'Files', text: 'half', attachments: two })]) {
+        let n = 0; const n0 = rows().length, s0 = sent(), d0 = stages(); fs.promises.writeFile = (f, ...a) => (String(f).startsWith(path.join(R.filesDir, '.stage-')) && ++n === 2 ? Promise.reject(new Error('the disk is full')) : real.call(fs.promises, f, ...a));
+        try { x.push({ held: null, said: await start().then((a) => (a.ok ? 'ok' : a.code), (e) => e.message), n }); } finally { fs.promises.writeFile = real; } Object.assign(x[x.length - 1], { made: rows().length - n0, sent: sent() - s0, stages: stages() - d0 });
+      }
+      return [x.every((y) => y.n === 2 && y.said !== 'ok' && y.made === 0 && y.sent === 0 && y.stages === 0), x];
+    },
+    // (the last one: it sets the clock forward)
+    'O20: a reply into a thread, and the group refuses somebody else\'s during the write (the row says so, and nobody read it anew) ⇒ refused by that name, nothing created': async () => { await direct(); const to = R.eng.store.readTail('acc', C, { limit: 5 }).filter((m) => m && m.vendorId).pop(); const x = await during(() => R.eng.propose(OFF_AG, 'acc', C, { text: 'into the thread again', replyTo: to.vendorId, placement: 'thread', attachments: [att('a.png', PNG)] }), () => row((en) => { en.convCaps = { ...en.convCaps, threads: { ...(en.convCaps.threads || {}), replyInto: false, why: 'topic-forbidden' } }; })); return [nothing(x) && x.ans.code === 'topic-forbidden', x]; },
+    'O19: the working hours end during the write ⇒ it waits for the person, by the reason `off-hours` (a reply and a new message)': async () => {
+      const was = clock, x = []; settings['channels.offHoursTz'] = 'UTC';
+      try { for (const start of [reply('late'), mail('late')]) { clock = Date.UTC(2026, 9, 5, 17, 59, 59); await direct(); await mailDirect(); x.push(await during(start, () => { clock += 2000; })); } } finally { clock = was; delete settings['channels.offHoursTz']; }
+      return [x.every((y) => waits(y, 'off-hours')), x];
+    },
+    // A1 to A5: an adapter that sends directly only where it is known who would see it (rig `audience`)
+    'A1: the conversation is read as shared with another organization during the write, by somebody else\'s proposal ⇒ this one waits as well (reason audience), and its card says who would see it': async () => { R.S.W.audience = { kind: 'private' }; await direct(); const x = await during(reply('shared meanwhile'), () => readAs({ audience: SHARED })); return [waits(x, 'audience') && x.rec.audience.kind === 'external', x]; },
+    'A3: …it becomes direct and somebody else reads who would see it, both during the write ⇒ sent on that reading, which the second asking has not forgotten': async () => { R.S.W.audience = { kind: 'private' }; await direct(); await R.eng.setPolicy('acc', C, 'review'); const x = await during(reply('direct and read'), async () => { await R.eng.setPolicy('acc', C, 'direct'); await readAs({ audience: { kind: 'private' } }); }); return [out(x), x]; },
+    'A4: …it becomes direct and the row is changed by something that is no reading ⇒ it waits (reason audience)': async () => { R.S.W.audience = { kind: 'private' }; await direct(); await R.eng.setPolicy('acc', C, 'review'); const x = await during(reply('direct and touched'), async () => { await R.eng.setPolicy('acc', C, 'direct'); await row((en) => { en.convCaps = { ...en.convCaps, threads: { replyInto: false, mode: null, why: 'topic-forbidden' } }; }); }); return [waits(x, 'audience') && !x.rec.audience, x]; },
+    'A5: somebody else\'s reading lands right behind the one this proposal asked for: shared with another organization ⇒ it waits (reason audience)': async () => {
+      R.S.W.audience = { kind: 'private' }; await direct(); const ix = R.eng.store.index, upd = ix.update; let n = 0;
+      const start = () => { ix.update = async (...a) => { const got = await upd.apply(ix, a); if (n++ === 0) { ix.update = upd; await readAs({ audience: SHARED }); } return got; }; return reply('read twice')(); };
+      try { const x = await during(start); return [n === 1 && waits(x, 'audience') && x.rec.audience.kind === 'external', x]; } finally { ix.update = upd; }
+    },
+    'A2: the policy becomes direct only during the write: nobody read for this send who would see it ⇒ it waits (reason audience), and its card names no audience': async () => { R.S.W.audience = { kind: 'private' }; await direct(); await R.eng.setPolicy('acc', C, 'review'); const x = await during(reply('direct meanwhile'), () => R.eng.setPolicy('acc', C, 'direct')); return [waits(x, 'audience') && !x.rec.audience, x]; },
+  };
+  const guard0 = settings['channels.guardAttachmentsReview'];
+  settings['channels.guardAttachmentsReview'] = false;
+  try { for (const [name, leg] of Object.entries(LEGS)) if (rx.test(name)) { const [p, d] = await leg(); r.push([name, p === true, JSON.stringify(d).slice(0, 700), [].concat(d).every((x) => x.held !== false)]); } }
+  finally { settings['channels.guardAttachmentsReview'] = guard0; }
+  return r;
+}
+{
+  const judged = async (name, opts, rx) => offLoopLegs(await rig(name, { ...opts, bare: true }), rx);
+  for (const [n, p, d] of [...await judged('off-loop', {}, /^O/), ...await judged('off-loop-seen', { audience: true }, /^A/)]) ok(verdictOf(p), n, d);
+  /** a copy with ONE line changed: every leg `rx` names is red, and by what it judges: the write it holds was held (but O1's, whose red is that there was none) */
+  const redIn = async (tag, from, to, rx, what) => { const legs = await judged(`ctl-${tag}`, { engineMod: engCopy(tag, from, to), audience: /A\d/.test(rx.source) }, rx); ok(verdictOf(legs.length > 0 && legs.every(([n, p, , held]) => !p && (held || /^O1:/.test(n)))), what, JSON.stringify(legs.map(([n, p, d]) => [n.slice(0, 4), p, d.slice(0, 160)]))); };
+  const FIRST = '    { const no = asItStands(); if (no) return no; }\n', LAST = '      const no = asItStands();\n      if (no) return no;\n    }\n';
+  await redIn('off-sync', '    staged.dir = await OF.stage(store.dir, att.files);\n' + FIRST, "    { const fs1 = require('fs'), root1 = store.dir + '/outbox-files'; if (att.files.length) { fs1.mkdirSync(root1, { recursive: true }); staged.dir = fs1.mkdtempSync(root1 + '/.stage-'); for (const f of att.files) fs1.writeFileSync(staged.dir + '/' + f.n, f.data, { mode: 0o600 }); } }\n" + FIRST, /^O1:/, 'control: an engine that writes the files on the hub\'s loop is red (O1: no write was ever handed over)');
+  await redIn('off-before', [['    staged.dir = await OF.stage(store.dir, att.files);\n' + FIRST, FIRST + '    staged.dir = await OF.stage(store.dir, att.files);\n'], [LAST, '    }\n']], null, /^O(2|3|4|9|10|11):/, 'control: an engine that asks who may send and then writes: every change during the write is missed (O2, O3, O4, O9, O10, O11 red)');
+  await redIn('off-ahead', '    staged.dir = await OF.stage(store.dir, att.files);\n' + FIRST, FIRST + '    staged.dir = await OF.stage(store.dir, att.files);\n', /^O14:/, 'control: an engine that asks behind the write only what it is about to send files a card for an agent whose access is gone (O14 red)');
+  await redIn('off-thread', 'const no = unsendable() || ((newer || shut) && intoThread ? threadRefused() : null);', 'const no = unsendable();', /^O15:/, 'control: an engine that does not ask the thread again sends into a group known by then to take no such reply (O15 red)');
+  await redIn('off-thread-told', 'shut = noThreads(enBy.convCaps);', 'shut = false;', /^O20:/, 'control: …and one that asks only where somebody read it anew sends into a group that has just refused such a reply (O20 red)');
+  const REC = 'draftedBy: drafter, ...drafterGroupsOf(by), authority, at: ', WAS = 'draftedBy: drafter, ...drafterGroupsOf(ctx), authority, at: ';
+  await redIn('off-record', REC + 'Number(guards', WAS + 'Number(guards', /^O16:/, 'control: an engine that writes down the groups the request came with (O16 red)');
+  await redIn('off-record-new', REC + 'cameAt', WAS + 'cameAt', /^O16:/, 'control: …and one that does so for a new message alone (O16 red)');
+  await redIn('off-removed', 'const { en: enBy, rec: recBy } = convFor(adapterId, convId);', 'const enBy = convFor(adapterId, convId).en, recBy = rec;', /^O17:/, 'control: an engine that judges by the account as it stood before the write (O17 red)');
+  await redIn('off-removed-new', 'recBy = adapterRecords().adapters.find((r) => r.id === adapterId) || null;\n    if (!recBy', 'recBy = rec;\n    if (!recBy', /^O17:/, 'control: …and for a new message alone (O17 red)');
+  const OF_WAS = "const OF = require('../channel-outbox-files.js');", half = M.write('src/channel-outbox-files.js', anchored(SRC('src/channel-outbox-files.js'), '  catch (err) { await discard(dir); throw err; }\n', '  catch (err) { throw err; }\n', 'half-kept'), 'half-kept');
+  await redIn('off-half', OF_WAS, `const OF = require(${JSON.stringify(half)});`, /^O18:/, 'control: a writer that stops half way and leaves what it had written (O18 red)');
+  await redIn('off-hour', 'proposal: { ...v.proposal, authority }, now: now() });   // D2', 'proposal: { ...v.proposal, authority }, now: t });   // D2', /^O19:/, 'control: an engine that judges the hour the request came sends after the working hours (O19 red)');
+  await redIn('off-hour-new', 'proposal: { ...v.proposal, authority }, now: now() });\n    const drafter', 'proposal: { ...v.proposal, authority }, now: t });\n    const drafter', /^O19:/, 'control: …and for a new message alone (O19 red)');
+  await redIn('off-groups', "if (!ctx || typeof ctx.groupsNow !== 'function') return ctx;", 'return ctx;', /^O1[13]:/, 'control: an engine that keeps the Task Groups the request came with sends for an agent that was taken out (O11, O13 red)');
+  await redIn('off-groups-new', 'const by = callerNow(ctx), recBy = adapterRecords()', 'const by = ctx, recBy = adapterRecords()', /^O13:/, 'control: …and one that keeps them for a new message alone (O13 red)');
+  await redIn('off-look', LAST, '    }\n', /^O12:/, 'control: an engine that does not ask behind the look at the message answered sends under a policy that is no longer there (O12 red)');
+  await redIn('off-room', '    const full = attachNoRoom(ctx, att.files);\n    if (full) return full;\n    // r3:', '    // r3:', /^O5:/, 'control: an engine that does not ask the room again lets an agent hold more than its 100 MB (O5 red)');
+  await redIn('off-room-new', '    const full = attachNoRoom(ctx, att.files);\n    if (full) return full;\n    let created = null;\n    await store', '    let created = null;\n    await store', /^O5:/, 'control: …and so does one that forgets it for a new message (O5 red)');
+  await redIn('off-left', 'return await proposeStaged(ctx, adapterId, convId, input, guards, staged); } finally { await OF.discard(staged.dir); }', 'return await proposeStaged(ctx, adapterId, convId, input, guards, staged); } finally { }', /^O(2|5|6):/, 'control: an engine that leaves a refused reply\'s files where they were written (O2, O5, O6 red)');
+  await redIn('off-left-new', 'return await composeStaged(ctx, adapterId, input, guards, staged); } finally { await OF.discard(staged.dir); }', 'return await composeStaged(ctx, adapterId, input, guards, staged); } finally { }', /^O(5|6|7):/, 'control: …or a refused new message\'s (O5, O6, O7 red)');
+  await redIn('off-new', '(agent && !stillSees(by, adapterId, null))) return', 'false) return', /^O7:/, 'control: an engine that does not ask behind a new message\'s write drafts for an agent whose access is gone (O7 red)');
+  await redIn('off-first', '    if (!stillSees(callerNow(ctx), adapterId, convId)) return ACL.notFound();   // …and before it', '    // …and before it', /^O8:/, 'control: an engine that writes before it asks writes the files of an agent whose access had ended (O8 red)');
+  await redIn('off-first-new', '    if (agent && !stillSees(callerNow(ctx), adapterId, null)) return', '    if (false) return', /^O8:/, 'control: …a new message\'s too (O8 red)');
+  await redIn('off-kept', 'const newer = readAt(enBy.convCaps) > seenAt;', 'const newer = false;', /^A1:/, 'control: an engine that keeps its own older reading sends into a conversation known by then to be shared (A1 red)');
+  await redIn('off-forgot', '!readAnew && !audienceRead', '!newer && !audienceRead', /^A3:/, 'control: an engine whose second asking forgets the reading that the first one took (A3 red)');
+  await redIn('off-any-row', 'const newer = readAt(enBy.convCaps) > seenAt;', 'const newer = JSON.stringify(enBy.convCaps) !== JSON.stringify(enNow.convCaps);', /^A4:/, 'control: an engine that takes any change of the row for a reading sends on an audience that nobody read (A4 red)');
+  await redIn('off-seen', 'if (heard) seenAt = readAt(fresh);', 'if (heard) seenAt = readAt(convFor(adapterId, convId).en.convCaps);', /^A5:/, 'control: an engine that takes what lies there for what it heard sends on the older of two readings (A5 red)');
+  await redIn('off-unread', '!readAnew && !audienceRead && readWanted(recBy, enBy, by);', 'false;', /^A2:/, 'control: an engine that takes the kept audience for a policy that became direct meanwhile sends on it (A2 red)');
+}
+ok(verdictOf(legRed(await pathCli, /D4:/)), 'control: a CLI that reads the PATH after looking hangs on a FIFO swapped in (D4 red)');
 R1.server.close();
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);
 process.exit(fail ? 1 : 0);
