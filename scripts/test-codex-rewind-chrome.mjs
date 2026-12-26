@@ -118,7 +118,32 @@ const open = async (sid, name, cwd) => { await ev(`(window.__sid = ${JSON.string
 const type = async (text) => { await ev(`(${BOX}.focus(), true)`); await cdp('Input.insertText', { text }); for (const k of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type: k, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); };
 const answered = (words) => until(() => ev(`/working on: ${words}/.test(${VIEW}._messageList.textContent) && !${VIEW}._chatInput?.isStreaming`), 20000);
 const over = async (words) => { const at = await ev(`(() => { const m = ${MSG(words)}; if (!m) return null; m.scrollIntoView({ block: 'center' }); const r = m.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`); if (at) await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at }); await sleep(350); };
-const door = (words) => press(`(${MSG(words)} && ${MSG(words)}.querySelector(':scope > .chat-rewind-btn'))`, { scroll: 'center' });
+const door = (words, scroll = 'center') => press(`(${MSG(words)} && ${MSG(words)}.querySelector(':scope > .chat-rewind-btn'))`, { scroll });
+/** the list stands at its end, and something is above it (all of a conversation in sight is at its end too) */
+const atEnd = async () => await ev(DOWN) <= 1 && await ev(`${VIEW}._messageList.scrollTop`) >= 1;
+/** THE LIST TURNED AS A PERSON TURNS IT, by the wheel over it, from its end until that message stands whole in it, its middle in the lower half, or the list is at its
+ *  beginning. A scroll that a script writes is no act of a person's: in its first seconds on the screen a view takes it for its own cards being measured, keeps its pin and goes to
+ *  its end once more (at 1.2 s and at 2: chat-view.js _applySuspend), behind an open confirm too. A person's turn ends that and takes the pin off. A turn is 60 px at most, and no
+ *  longer than to the middle of the places that will do. The next one waits until the page has HEARD this one, the list has MOVED for it (the call waits for neither) and has
+ *  then stood still for eight frames. `stood` = where it rested, `why` = what ended the turning before the message stood there */
+const turnTo = async (words) => {
+  const look = () => ev(`(() => { const l = ${VIEW}._messageList, b = l.getBoundingClientRect(), m = ${MSG(words)}, r = m && m.getBoundingClientRect(); if (!r || !(b.height > 0)) return null;
+    const top = r.top - b.top + l.scrollTop, half = top + (r.height - b.height) / 2, whole = top + r.height - b.height, want = Math.max(0, (half + whole) / 2);
+    return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2), high: Math.round(b.height), st: l.scrollTop, by: want ? Math.max(-60, Math.min(60, Math.round(want - l.scrollTop))) : -60, there: r.top >= b.top && r.bottom <= b.bottom && (l.scrollTop < 1 || l.scrollTop <= half) }; })()`);
+  const rests = (from = null) => ev(`(async () => { const l = ${VIEW}._messageList, from = ${from}, end = performance.now() + 5000, frame = () => new Promise((r) => requestAnimationFrame(r));
+    while (from !== null && Math.abs(l.scrollTop - from) < 1) { if (performance.now() > end) return 'a turn did not move the list'; await frame(); }
+    for (let still = 0, was = l.scrollTop; still < 8; was = l.scrollTop) { if (performance.now() > end) return 'the list does not come to rest'; await frame(); still = l.scrollTop === was ? still + 1 : 0; } return ''; })()`);
+  let why = !await until(look, 10000) ? 'the message is not in the list' : !await until(atEnd, 5000) ? 'the list never stood at its end with something above it' : await rests(), at = await look(), turns = 0;
+  for (; !why && at && !at.there && at.by && turns < 60; turns++) {
+    await ev(`(window.__turned = false, addEventListener('wheel', () => { window.__turned = true; }, { once: true, passive: true, capture: true }), true)`);
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: 0, deltaY: at.by }); if (!await until(() => ev('window.__turned'), 5000, 30)) { why = 'the page did not hear the wheel'; break; }
+    why = await rests(at.st); at = await look();
+  }
+  return { there: !why && !!at && at.there, turns, stood: at && at.st, high: at && at.high, why, pin: await ev(`${VIEW}._pinned`) };
+};
+/** the view has been on the screen for longer than that: it looks after itself for the last time at 2 s, and takes a script's scroll for its own cards till 2.8 s */
+const past = (ms) => until(() => ev(`Date.now() - ${VIEW}._resumeAt > ${ms}`), 6000);
+const standsAt = async () => { await past(2200); return ev(`${VIEW}._messageList.scrollTop`); };
 const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); await new Promise((r) => ws.on('open', r));
 const frames = []; ws.on('message', (d) => { try { frames.push(JSON.parse(String(d))); } catch { } });
 const create = async (cwd, reqId) => { ws.send(JSON.stringify({ type: 'create', backend: 'codex', mode: 'chat', cwd, reqId })); const f = await until(() => frames.find((m) => m?.type === 'created' && m.reqId === reqId) || frames.find((m) => m?.type === 'created' && m.cwd === cwd), 20000); return f && f.sessionId; };
@@ -199,16 +224,19 @@ try {
   const sw = await reminders(true); await type(TWO); await answered(TWO);
   const its = await until(async () => { const d = (await drawn()).filter((x) => /VibeSpace bookkeeping/.test(x)); return d.length && !await ev(`!!${VIEW}._chatInput?.isStreaming`) ? d : null; }, 15000);
   const swOff = await reminders(false); await type(THREE); await answered(THREE);
-  const hintNow = async (words) => { const p = await door(words), hs = await until(() => ev(`(() => { const d = ${DLG()}; return d && [...d.querySelectorAll('.dialog-hint')].map((p) => p.textContent); })()`), 10000); return { p, miss: press.lastMiss, h: hs && hs[0], more: hs && hs.slice(1), down: await ev(DOWN) }; };
+  const hintNow = async (words, scroll) => { const p = await door(words, scroll), hs = await until(() => ev(`(() => { const d = ${DLG()}; return d && [...d.querySelectorAll('.dialog-hint')].map((p) => p.textContent); })()`), 10000); return { p, miss: press.lastMiss, h: hs && hs[0], more: hs && hs.slice(1), down: await ev(DOWN) }; };
   /** what the confirm says beside the number to a reader who is not at the end: the newest of the agent's messages still standing, by the page's own list */
   const NEWEST = async () => t('The newest of the agent\'s messages that is taken back: “{text}”', { text: await ev(`${VIEW}._messages.filter((m) => m.role === 'assistant' && !m.rewound && m.content.some((c) => c.text)).at(-1).content.map((c) => c.text || '').join('').trim()`) });
-  /** another height of the page, once the list has it and has moved for it: a list that stands at its end goes there again, and would do so behind the scroll of the next press */
-  const tall = async (height) => { const has = () => ev(`${VIEW}._messageList.clientHeight`), was = await has(); await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height, deviceScaleFactor: 1, mobile: false }); await until(async () => await has() !== was, 5000); await until(async () => await ev(DOWN) <= 1, 1500); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))'); };
+  /** another height of the page, once the list has it and has moved for it: a list that stands at its end goes there again, and would do so behind the scroll of the next press.
+   *  A window follows the page's height by its place as parts of the workspace, first noted when the layout is first kept, some 2 s after the last change: noted here, or a window
+   *  just opened keeps its height and the whole conversation is in sight. More than 50 px: a line that goes below the list is no other height of the page */
+  const tall = async (height) => { const has = () => ev(`${VIEW}._messageList.clientHeight`), was = await has(); await ev(`(() => { const w = ${VIEW}.winInfo; if (!w.gridBounds) app.wm._captureGridBounds(w); return true; })()`); await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height, deviceScaleFactor: 1, mobile: false }); await until(async () => Math.abs(await has() - was) > 50, 5000); await until(async () => await ev(DOWN) <= 1, 1500); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))'); };
   const ends8 = async (yes) => { const p = await press(`(${DLG()} && ${DLG()}.querySelector('${yes ? '.btn-create' : '.btn-cancel'}'))`); await until(() => ev(`!${DLG()}`), 5000); return p === true; };
   const NOT = 'Files on disk are not rolled back: whatever the agent changed stays as it is now.', one8 = t('This message and everything after it are taken back — 1 turn. This cannot be undone, and the agent will no longer remember it. ' + NOT), two8 = t('This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them. ' + NOT, { n: 2 });
-  await tall(460); const above = await hintNow(TWO), newest8 = await NEWEST(); await shot('reminder-confirm-en-1280.png'); const shut8 = await ends8(false); await tall(800); const turns8 = asked(TOLD, 'turn/start').length;
+  await tall(460); const turned = await turnTo(TWO), above = await hintNow(TWO, 'nearest'), newest8 = await NEWEST(); await shot('reminder-confirm-en-1280.png'); const stays8 = await standsAt(), shut8 = await ends8(false); await tall(800); const turns8 = asked(TOLD, 'turn/start').length;
   ok(!!seen8 && sw === 200 && swOff === 200 && !!its && its.length === 1 && turns8 === 4 && above.p === true && above.h === two8 && shut8 && asked(TOLD, 'thread/revert').length === 0, 'pressed above it: four turns ran, three of them a person\'s; the confirm says 2 turns, the reminder\'s own is not counted beside the answer it follows', { seen8, sw, swOff, its, turns8, above, shut8 });
-  ok(above.down >= 50 && !!above.more && above.more.length === 1 && above.more[0] === newest8 && newest8.includes(THREE), 'the reader is not at the end: the confirm names the newest message that goes, in one line', { above, newest8 });
+  ok(turned.there && turned.turns > 0 && above.down >= 50 && !!above.more && above.more.length === 1 && above.more[0] === newest8 && newest8.includes(THREE), 'the reader turned the wheel and is not at the end: the confirm names the newest message that goes, in one line', { turned, above, newest8 });
+  ok(!!above.h && turned.pin === false && Math.abs(stays8 - turned.stood) < 1, 'behind the confirm the list stands where they left it', { turned, stays8, said: above.h });
   const below = await hintNow(THREE), went = await ends8(true), third = await until(async () => { const d = await drawn(); return d.includes(`~${THREE}~`) ? d : null; }, 10000), first8 = asked(TOLD, 'thread/revert');
   ok(below.p === true && below.h === one8 && went && !!third && third.filter((x) => /VibeSpace bookkeeping/.test(x)).every((x) => !x.startsWith('~')) && third.includes(TWO) && first8.length === 1, 'pressed below it: 1 turn, and the reminder\'s answer stands with the message above', { below, went, third: third || await drawn(), first8 });
   await ev(`(() => { const b = ${BOX}; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
@@ -253,11 +281,11 @@ try {
   const p9 = !!row9.row && await press(`([...document.querySelectorAll('.chat-msg-menu > *')].find((x) => x.textContent.includes(${JSON.stringify(t('Rewind to here'))})))`), why9 = await until(async () => { const s = await toasts(); return s.includes(t(CANNOT)) ? s : null; }, 8000);
   ok(row9.p === true && !!row9.row && row9.row.shown && !row9.row.off && row9.row.text.trim() === t('Rewind to here') && p9 === true && !!why9 && asked(OLDER, 'thread/revert').length === 0, 'the older one: the row in the message\'s menu can be pressed, and the press says why it cannot be rewound; Codex is asked nothing', { row9, p9, miss: press.lastMiss, toasts: await toasts() });
   await shot('older-zh-390.png'); await shut();
-  // far up on a phone: the confirm names the newest message that goes
-  await page(390, 560, true, 'zh'); await open(told, 'Reminded one', TOLD); const upFar = await menuOf(ONE);
+  // far up on a phone: the confirm names the newest message that goes. The press's own scroll is a script's (`turnTo`): it comes once the view takes no such scroll back any more
+  await page(390, 560, true, 'zh'); await open(told, 'Reminded one', TOLD); const calm = !!await until(atEnd, 10000) && !!await past(3000), upFar = await menuOf(ONE);
   const pf = !!upFar.row && await press(`([...document.querySelectorAll('.chat-msg-menu > *')].find((x) => x.textContent.includes(${JSON.stringify(t('Rewind to here'))})))`), farDlg = await until(() => ev(`(() => { const d = ${DLG()}; if (!d) return null; const h = [...d.querySelectorAll('.dialog-hint')], b = d.querySelector('.dialog-body'), wide = () => !b || b.scrollWidth > b.clientWidth + 1, is = wide();
     h.at(-1).style.overflowWrap = 'normal'; const unbroken = wide(); h.at(-1).style.overflowWrap = ''; return { hints: h.map((p) => p.textContent), wide: is, unbroken, down: ${DOWN} }; })()`), 10000), newestFar = await NEWEST();
-  ok(pf === true && !!long8 && !!farDlg && farDlg.down >= 50 && farDlg.hints.length === 2 && farDlg.hints[1] === newestFar && newestFar.includes(LONG), 'far up: the confirm names the newest message that goes, in Chinese, and the markup in it stands there as text', { upFar, pf, long8, miss: press.lastMiss, farDlg, newestFar });
+  ok(calm && pf === true && !!long8 && !!farDlg && farDlg.down >= 50 && farDlg.hints.length === 2 && farDlg.hints[1] === newestFar && newestFar.includes(LONG), 'far up: the confirm names the newest message that goes, in Chinese, and the markup in it stands there as text', { calm, upFar, pf, long8, miss: press.lastMiss, farDlg, newestFar });
   ok(!!farDlg && farDlg.wide === false && farDlg.unbroken === true, 'its long word is broken inside the dialog (left whole, it would run out of it)', farDlg);
   await shot('confirm-far-up-zh-390.png'); await ends8(false);
   await page(390, 844, true, 'zh'); await open(sid, 'Shop page', MAIN);

@@ -256,12 +256,13 @@ try {
     return { up: true, served };
   };
   /** back at the live end, the box empty, still: by the scroll alone where the window holds the tail (a jump there draws the cards anew and follows for a while). THEN
-   *  9 px UP AND DOWN AGAIN: a scroll the browser cut when the box got taller (the window drawn large, the lines just deleted) it puts back by itself when the box is smaller
-   *  again (Chrome 159: all of it, 60 of 60 and 240 of 240 px), and neither page would have anything to answer. A scroll in between ends that.
+   *  UP UNTIL IT IS SEEN, AND DOWN AGAIN: a scroll the browser cut when the box got taller (the window drawn large, the lines just deleted) it puts back by itself when the box is
+   *  smaller again (Chrome 159: all of it, 60 of 60 and 240 of 240 px), and neither page would have anything to answer. A scroll up is taken off what it still means to put back,
+   *  and only the rest moves the list: 9 px up left 31 of 40 (hosted, 2.369.459: a hand at rest, nothing short under it). So 60 px at a time, twelve times at most, until 40 px lie below it.
    *  THE WAY DOWN IS THE PERSON'S, stamped as a wheel or a finger stamps it: ⑥ leaves readers whom a taller box brought to the end, the keeper takes them for readers until
    *  an act of theirs, and a bare write of scrollTop is none. Their hand is off the list again when this answers */
   const toEnd = async () => { await evalJs(`(() => { const v = window.__ce.view(), t = v._chatInput._textarea; if (t.value) { t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); } if (v._windowEnd >= v._total) { v._messageList.scrollTop = 1e9; v._setPinned(true, 'suite'); return true; } return Promise.resolve(v.jumpToBottom()).then(() => true); })()`); const there = () => waitFor('window.__ce.geo().pin && window.__ce.geo().gap < 1 && window.__ce.landed()', TURN_MS);
-    await there(); await evalJs('(async () => { const l = window.__ce.view()._messageList; l.scrollTop -= 9; await window.__ce.frames(3); window.__ce.view()._notePositioning("suite"); l.scrollTop = 1e9; return window.__ce.frames(3); })()'); await there(); await waitFor('!window.__ce.view()._handOnList()', 5000); return still(); };
+    await there(); await evalJs('(async () => { const l = window.__ce.view()._messageList; for (let i = 0; i < 12 && window.__ce.geo().gap < 40; i++) { l.scrollTop -= 60; await window.__ce.frames(3); } const up = Math.round(window.__ce.geo().gap); window.__ce.view()._notePositioning("suite"); l.scrollTop = 1e9; await window.__ce.frames(3); return up; })()').then((up) => { if (up < 40) console.log(`  (on the way back only ${up} px came to lie below the list: the next scene may have no question)`); }); await there(); await waitFor('!window.__ce.view()._handOnList()', 5000); return still(); };
   const enter = async (mod) => { const k = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, modifiers: mod }; await cdp('Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', ...k }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k }); };
   /** `n` lines typed: each a few words, then Shift+Enter; two frames after every key, as a person's keys leave */
   const type = async (n) => { await evalJs('(window.__ce.view()._chatInput._textarea.focus({ preventScroll: true }), true)');
