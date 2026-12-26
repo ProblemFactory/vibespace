@@ -291,6 +291,15 @@ try {
     refuse('homeless', 'a card of a kind no row knows', () => { const c = own('a warning of lost writes'); return set(c, 'noticeKind', 'a-kind-of-tomorrow'); }, { card: () => L().find((m) => m.noticeKind === 'a-kind-of-tomorrow').id });
     refuse('no-row', 'a card a row cannot hold: one said above the list\'s begin, which has no place in the order of the rows', () => set(at(40), 'saidAbove', true), { card: () => at(40).id });
     ok(photo(s) === clean, 'a premise: every scene put back what it changed', differ(clean, photo(s)));
+    // A LONG LIST WHOSE LINES ARE NOT KNOWN: of the cards that stay, only one that could be of the three kinds has its row looked up (that each of the three IS looked up is what the legs of their verdicts hold)
+    const looked = async (F = FL) => {
+      const x = await loaded(chat(LONG), { from: 20 }), stays = new Set(x.list().slice(x.list().indexOf(cardAt(x, AT)))), rowOf = HOMES.rowOf, asked = new Set();
+      for (const m of stays) if (m !== cardAt(x, AT)) m.srcLine = null;
+      HOMES.rowOf = (m, ...more) => { if (stays.has(m)) asked.add(m); return rowOf(m, ...more); };
+      let r = null; try { r = cut(x, AT, F); } finally { HOMES.rowOf = rowOf; }
+      return [r.ok === true, asked.size, stays.size, [...stays].filter((m) => m === cardAt(x, AT) || (m.role === 'user' && m.uuid == null) || m.noticeKind).length];
+    }, cheap = await looked(), dear = await looked(MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', [["  if (!m.noticeKind && (m.uuid != null || m.role !== 'user') && !landed.has(m.id)) return false;", '  ;']], 'every-row'), 'every-row'));
+    ok(cheap[0] && dear[0] && cheap[1] === cheap[3] && cheap[3] * 10 < cheap[2] && dear[1] === dear[2] && cheap[2] === dear[2], `a step over a list whose lines are not known finds the row of ${cheap[1]} of the ${cheap[2]} cards that stay; RED (asked of each): ${dear[1]}`, { cheap, dear });
     // THE MAKING of what is to be written can throw: the step throws then, and has written nothing
     { const undo = set(mm, 'posOf', () => { throw new Error('the making broke'); }), b = photo(s), n = w.ops.length; let threw = null; try { cut(w, AT); } catch (e) { threw = e.message; } const same = photo(s) === b && w.ops.length === n; undo(); ok(threw === 'the making broke' && same, 'a throw in the making of what will be written is the caller\'s to catch, and nothing was written', { threw, same }); }
 

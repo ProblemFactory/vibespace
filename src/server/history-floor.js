@@ -132,6 +132,7 @@ function recordStart(card, above, stay, runCut) {
  *  model changed, a safety stop) may stand before that one and be the turn's first, so the turn is taken to begin at the first of those right before the mark. No mark
  *  above the message (the first turn after a load made between two turns wears none) = where it began is not known */
 function openedAbove(stay, m, landed) {
+  if (!m.noticeKind && (m.uuid != null || m.role !== 'user') && !landed.has(m.id)) return false;   // none of the three, by its own fields: every card that stays and knows no line is asked at every step, and to find a card's row is dear (75 000 cards: most of a step of 72 ms)
   const row = HOMES.rowOf(m), kind = row.kind, inTurn = kind === 'code-change' || (landed.has(m.id) && row.home === 'file');
   if (!inTurn && !(kind === 'peer' && m.uuid == null)) return false;
   let n = stay.indexOf(m);
