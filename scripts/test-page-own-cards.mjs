@@ -405,7 +405,7 @@ try {
       ok(J(g) === J(want) && J(worn(p)) === J(GONE), `a card beside a compaction's summary inside a cut wears the mark on an older page, as the whole load has it (${on ? 'the range\'s cards' : 'the old slab'})`, { got: worn(p), more: g.filter((x) => !want.includes(x)).slice(0, 3), missing: want.filter((x) => !g.includes(x)).slice(0, 3) });
       ok(J(worn(under.messages)) === J(['rollback']), `…and right behind the summary a page begins with (${on ? 'the range\'s cards' : 'the old slab'})`, worn(under.messages));
     }
-    const speaking = doorWith('summary-speaks', { lines: [[', person: isPersonPrompt, summary: isSummary }', ', person: isPersonPrompt }']] }), told = worn((await ROADS.older(v, 0, 14, true, { door: speaking })).messages);   // stale-pins: kept — the red copy's own text
+    const speaking = doorWith('summary-speaks', { lines: [[', summary: isSummary }', ' }']] }), told = worn((await ROADS.older(v, 0, 14, true, { door: speaking })).messages);   // stale-pins: kept — the red copy's own text
     ok(J(told) === J([null, 'rollback', null]), 'RED (a summary taken for a neighbour that stands): the one right behind it wears no mark (the one above it has the boundary\'s own card between them)', told);
     // WHICH PRESS IS A NOTICE's where none of what it took back stands on the page: by its place among the presses of the time around it
     const notice = (n) => ({ id: `n${n}`, role: 'system', noticeKind: 'rewound', srcLine: n, content: [{ type: 'system_info', text: '' }] }), at = (n) => ({ id: `r${n}`, role: 'user', srcLine: n, ts: when(n) });

@@ -611,7 +611,7 @@ await leg('§3 a stretch the file holds twice', async () => withDoc(async () => 
     await x.v._loadLaterGap(); await x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false });
     return `${x.list.cards.filter((c) => c._rawMsg.role === 'assistant').map((c) => `${c.dataset.line} ${c._rawMsg.inList}`).join(', ')}; the button ${button ? 'stays' : 'goes'}; the menu's record ${before.inList}`;
   };
-  const TOLD = "if (el[k]) { el[k].inList = false; el[k] = { ...el[k], id }; }", wd = await word(ChatView), W0 = {
+  const TOLD = "if (el[k]) { el[k].inList = false; el[k].inRows = false; el[k] = { ...el[k], id }; }", wd = await word(ChatView), W0 = {
     record: await word(await seekWithout('word-kept', [[TOLD, 'if (el[k]) el[k] = { ...el[k], id };']])), menu: await word(await seekWithout('menu-kept', [[TOLD, 'if (el[k]) el[k] = { ...el[k], id, inList: false };']])),   // stale-pins: kept — the red copy's own text
     button: await word(await seekWithout('button-kept', [["  el.querySelector?.(':scope > .chat-rewind-btn')?.remove();\n", '']])),
   };

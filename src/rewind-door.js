@@ -136,14 +136,16 @@ function newestSeenOf(checkpoints, messages) { return lastSeenIdOf(Array.isArray
 /** THE NEWEST MESSAGE THAT GOES, in one short line: the confirm names it to a reader who is not at the end of the conversation. The one of `ids` said last (inSaidOrder) that
  *  is the person's own message or has words of the agent's; the pressed one is not told again. `personWords(m)` is the caller's reading of a user row: its
  *  words, or null for one that no person wrote (another sender's, a notice, a stop's mark). null: nothing else goes, or the newest of them is the
- *  person's and has no words (a picture alone): an older one is never called the newest. `shown(text)` is the caller's way to spell what is
+ *  person's and has no words (a picture alone): an older one is never called the newest. undefined: none of these cards is one to be named (steps of the agent alone; where a floor stands,
+ *  the plan's `newestLeft` says whether one that left the list is, and whether it had words). `shown(text)` is the caller's way to spell what is
  *  not drawn as what it does, before the line is cut. `behind: true` = cards said before it are drawn below it (inSaidOrder), so the end of the list does not show it: a reader who is
  *  at the end is told of it too */
 const NEWEST_CHARS = 120;
-function newestGoingOf(messages, ids, targetMsgId, personWords, shown = String) {
+function newestGoingOf(messages, ids, targetMsgId, personWords, shown = String, newestLeft = undefined) {
   const drawn = Array.isArray(messages) ? messages : [], list = inSaidOrder(drawn), goes = new Set(ids);
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i];
+    if (newestLeft !== undefined && m && m.saidAbove === true) break;   // what left was said after it
     if (!m || m.id === targetMsgId || !goes.has(m.id)) continue;
     const yours = m.role === 'user', words = yours ? personWords(m) : m.role === 'assistant' ? textOf(m) : null;
     if (words === null) continue;
@@ -151,7 +153,7 @@ function newestGoingOf(messages, ids, targetMsgId, personWords, shown = String) 
     if (all.length) return { yours, text: all.length > NEWEST_CHARS ? all.slice(0, NEWEST_CHARS - 1).join('') + '…' : all.join(''), ...(list !== drawn && drawn.slice(drawn.indexOf(m) + 1).some((x) => x && x.saidAbove === true) ? { behind: true } : {}) };
     if (yours) return null;
   }
-  return null;
+  return newestLeft === false ? null : undefined;
 }
 
 /** THE PLAN — what the press takes back, over the conversation's message array as the server holds it, in the order things were said (inSaidOrder).
@@ -161,20 +163,23 @@ function newestGoingOf(messages, ids, targetMsgId, personWords, shown = String) 
  *  header, and rewind-cut.js lastSeenIdOf) or by our own id of it ('turn': the harness asks for none, the page and the server compare it between themselves).
  *  A harness that goes back by TURN knows by itself which cards go and how many turns (`state.takenFrom`: a turn → { ids, turns }): a
  *  card's own turn decides there, never its place (src/codex-message-manager.js).
+ *  A CARD THAT LEFT THE LIST (a floor: `state.rows`, src/history-rows.js): the plan begins at its row and goes on over the whole list. `ids` are the list's alone, the numbers all of it;
+ *  the words of such a message are the page's, and the CLI's answer's. `newestLeft` = among the rows that go beside the target one is to be named: had it words (which, no row knows)?
  *  above = some that go were said after the target and are drawn above it (a target from above the list's begin): «everything after it» does not say them.
  *  `state` goes to the verdict UNCHANGED — a caller that states no `live` is refused `stopped` (fail closed: the plan
  *  never says yes where the verdict says no). */
 function rewindPlanOf(checkpoints, messages, targetId, state = {}) {
   const drawn = Array.isArray(messages) ? messages : [], list = inSaidOrder(drawn);
-  const at = list.findIndex((m) => m && m.id === targetId);
-  const target = at >= 0 ? list[at] : null;
+  const at = list.findIndex((m) => m && m.id === targetId), rows = state.rows || null, early = rows ? list.filter((m) => m && m.saidAbove === true).length : 0;   // the rows stand behind what was said above the list's begin, before all else of it
+  const left = !rows ? null : at < 0 ? rows.goesFrom(rows.findId(targetId)) : at < early ? rows.goesFrom(0) : null;
+  const target = at >= 0 ? list[at] : left && left.target;
   if (!target) return { ok: false, reason: 'target-not-found', cls: REWIND_REFUSALS['target-not-found'] };
   const v = rewindVerdict(checkpoints, target, state);
   if (!v.ok) return v;
   const own = state.takenFrom ? state.takenFrom(targetIdOf(checkpoints, target)) : null, goes = own && new Set(own.ids);
   const ids = [];
-  let prompts = 0, turns = 0;
-  for (let i = goes ? 0 : at; i < list.length; i++) {
+  let prompts = left ? left.prompts : 0, turns = left ? left.turns : 0;
+  for (let i = goes ? 0 : at < 0 ? early : at; i < list.length; i++) {
     const m = list[i];
     if (!m || m.rewound || m.noticeKind === 'rewound' || (goes ? !goes.has(m.id) : isSummary(m))) continue;
     ids.push(m.id);
@@ -183,23 +188,26 @@ function rewindPlanOf(checkpoints, messages, targetId, state = {}) {
     // the auto-resume continue): the confirm says how many turns the agent forgets
     if (startsATurn(m)) turns++;
   }
-  const lastSeenUuid = newestSeenOf(checkpoints, drawn), named = state.pageLastSeenUuid;
+  const lastSeenUuid = (rows && (newestSeenOf(checkpoints, list.slice(early)) || rows.newestRead())) || newestSeenOf(checkpoints, drawn), named = state.pageLastSeenUuid;   // a list of one long turn alone holds none: the newest that left
   // the PAGE names the newest message IT shows; the server's newer one means the press would cut what it never drew. The program is told the server's. A page
   // that draws the list's end may name what stands behind that one (rewind-cut.js newestShown). From an older part of the conversation it names the newest
   // CARD it has shown as well (`pageShownTo`, our own id of it): none of theirs may stand past that one, in the list as it is drawn
-  const shownTo = state.pageShownTo ? drawn.findIndex((m) => m && m.id === state.pageShownTo) : -1;
-  if (named !== undefined && named !== lastSeenUuid && !newestShown(drawn, seenBy(checkpoints)).has(named) && !(shownTo >= 0 && newestSeenAt(checkpoints, drawn) <= shownTo)) return { ok: false, reason: 'page-behind', cls: REWIND_REFUSALS['page-behind'] };
+  // (both may have left it since: their places are counted over the rows, then the list)
+  const above = rows ? rows.n : 0, placeOf = (id) => { const i = drawn.findIndex((m) => m && m.id === id); return i >= 0 ? above + i : rows ? rows.findId(id) : -1; };
+  const newestAt = () => { const i = newestSeenAt(checkpoints, drawn); return i >= 0 ? above + i : rows ? rows.newestReadAt() : -1; }, shownTo = state.pageShownTo ? placeOf(state.pageShownTo) : -1;
+  if (named !== undefined && named !== lastSeenUuid && !newestShown(drawn, seenBy(checkpoints)).has(named) && !(shownTo >= 0 && newestAt() <= shownTo)) return { ok: false, reason: 'page-behind', cls: REWIND_REFUSALS['page-behind'] };
   return {
     ok: true, reason: null, cls: null,
     granularity: checkpoints.granularity,
     targetMsgId: target.id,
     targetId: targetIdOf(checkpoints, target),
     lastSeenUuid,
-    ids, count: ids.length, prompts,
+    ids, count: ids.length + (left ? left.count : 0), prompts,
     turns: own ? own.turns : turns,       // what the confirm says goes: every turn from the target on (any opener)
     files: checkpoints.files === true,    // the row's files fact: tier one never rolls files back, and the confirm says so
     prefillText: textOf(target),
-    ...(target.saidAbove === true && drawn.slice(0, drawn.indexOf(target)).some((m) => m && ids.includes(m.id)) ? { above: true } : {}),
+    ...(left && left.last && left.last.id !== target.id ? { newestLeft: left.last._said } : {}),
+    ...(target.saidAbove === true && ((left && left.count) || drawn.slice(0, drawn.indexOf(target)).some((m) => m && ids.includes(m.id))) ? { above: true } : {}),
   };
 }
 

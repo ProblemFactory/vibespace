@@ -793,7 +793,6 @@ class ChatView {
       onFork: (uuid, msg) => this._forkFromMessage(uuid, msg),
       onRewind: (msg) => this._rewindFromMessage(msg), // B-437e «Rewind to here»
       canRewind: () => !this._readOnly, // …only where the conversation is live in this view
-      belowFloor: (msg, byLine) => this._belowFloor(msg, byLine) === true, // …and of a message the hub's list still holds
       // the touch message menu from each message's … button (lane mobile-select — a long press on the words selects)
       onMsgMenu: (msg, x, y) => this._showMsgMenu(msg, x, y),
       // A 'queued' chip on a bubble is a second entry point for the same op as
@@ -2890,7 +2889,7 @@ class ChatView {
       { type: 'rewind', sessionId: this.sessionId, msgId: msg.id, reqId: dryId, ...this._shownNow(row), dryRun: true },
       (m) => {
         if (!m || m.type !== 'rewind-result' || m.sessionId !== this.sessionId || m.reqId !== dryId) return false;
-        if (!m.ok) { free(); if (!this._saidBelowFloor(msg, m)) this._sayRewindRefusal(m.reason, m.cls); return true; }
+        if (!m.ok) { free(); this._sayRewindRefusal(m.reason, m.cls); return true; }
         if (!files) { this._confirmRewind(msg, plan, m); return true; }   // still one in flight while the confirm is open (one dialog)
         const note = files.settled ? null : showToast(t('Checking the files…'), { pinned: true });   // r2245 (4): a person's press is attended while the files dry run is out (≤ 20 s)
         this._filesCheckNote = note;   // the view's end takes it away too (_endKeptView)
@@ -2908,18 +2907,13 @@ class ChatView {
     const id = el.dataset.msgId;
     return (id && this._messages.find((m) => String(m.id) === id)) || null;
   }
-  /** 主开发 r16782: NO DOOR OFFERS WHAT THE PRESS REFUSES. A message can be rewound to where the hub's list holds it: every card of this window, and one
-   *  drawn by its file line that the hub itself said it holds (`inList`: src/server/card-lines.js asHeld); neither where the list has let go of it since (chat-floor.js) */
-  _rewindHeld(msg) { const here = this._messages.some((m) => m.id === msg.id); return (here || msg.inList === true) && !this._belowFloor(msg, !here); }
-  /** pressed in the moment the hub let go of the message: it answers that it does not know it, and nothing about it «changed meanwhile». The floor's word came by the same socket, before
-   *  that answer, so the question is asked once more */
-  _saidBelowFloor(msg, m) {
-    if (m.reason !== 'target-not-found' || !this._historyFloor || this._rewindHeld(msg)) return false;
-    showToast(t('This message is too far back in the conversation to be rewound to.'), { type: 'error' }); return true;
-  }
+  /** 主开发 r16782: NO DOOR OFFERS WHAT THE PRESS REFUSES. A message can be rewound to where the hub knows it: every card of this window, and one drawn by its file line that the hub itself said it
+   *  holds (`inList`: src/server/card-lines.js asHeld), or has a row of (`inRows`: its list let go of it, src/history-rows.js) */
+  _hubKnows(msg) { return msg.inList === true || msg.inRows === true; }
+  _rewindHeld(msg) { return this._hubKnows(msg) || this._messages.some((m) => m.id === msg.id); }
   /** …and what the page's own look before the press is read over: the window's cards, or that one card alone. What else goes, how many turns, and
    *  the newest of them are the hub's to say either way (the dry run) */
-  _planOver(msg) { return msg.inList === true && !this._messages.some((m) => m.id === msg.id) ? [msg] : this._messages; }
+  _planOver(msg) { return this._hubKnows(msg) && !this._messages.some((m) => m.id === msg.id) ? [msg] : this._messages; }
 
   /** THE PANE HOLDS A WINDOW of the conversation: does it end before the conversation does (scrolled far up, or a jump)? */
   _awayFromEnd() { return !!this._teleported || this._windowEnd < this._total; }
@@ -2954,7 +2948,8 @@ class ChatView {
   _shownNow(row) {
     if (this._holed()) return { lastSeenUuid: null };
     this._noteShown();
-    return { lastSeenUuid: row ? newestSeenOf(row, this._messages) : null, ...(this._awayFromEnd() && this._shownTo ? { shownTo: this._shownTo } : {}) };
+    const seen = row ? newestSeenOf(row, this._messages) : null;   // null: one long turn is all this window holds. Then too the newest CARD it has shown is what the hub reads
+    return { lastSeenUuid: seen, ...((!seen || this._awayFromEnd()) && this._shownTo ? { shownTo: this._shownTo } : {}) };
   }
   _sayOlderPart() { showToast(t('This is an older part of the conversation. Go to the end of the conversation first, then come back to this message and rewind.'), { type: 'error' }); }
 
@@ -2966,11 +2961,13 @@ class ChatView {
   }
   /** The confirm's text: `body`, and to a reader who is not at the end of the conversation the newest message that goes, by the hub's plan (`newest`): this
    *  window may not hold it, and a number of turns alone says nothing of what stands below. To one at the end too where the end does not show it (`behind`: src/rewind-door.js
-   *  newestGoingOf); and where later messages stand above the pressed one (`above`), that */
+   *  newestGoingOf); where that message left the hub's list (`newestLeft`: one long turn alone goes on behind it, and no words of it are kept), that it is not quoted; and where later messages
+   *  stand above the pressed one (`above`), that */
   _confirmText(body, said) {
     const last = said.newest, text = last && typeof last.text === 'string' ? last.text : '';
     const lines = said.above === true ? [t('Some messages that stand above it here were written after it: they are taken back too.')] : [];
     if (text && (last.behind === true || !this._seesTheEnd())) lines.push(last.yours ? t('The newest of your messages that is taken back: “{text}”', { text }) : t('The newest of the agent\'s messages that is taken back: “{text}”', { text }));
+    else if (said.newestLeft === true && !this._seesTheEnd()) lines.push(t('The newest message that is taken back is not quoted here: only steps of the agent come after it.'));
     return lines.length ? [body, ...lines] : body;
   }
   /** The confirm, worded from the SERVER's plan `said` ({turns, files, newest, above}), then the press itself. */
@@ -3020,7 +3017,7 @@ class ChatView {
         { type: 'rewind', sessionId: this.sessionId, msgId: msg.id, reqId, ...this._shownNow(row), expectTaken: said.taken, expectTurns: said.turns },
         (m) => {
           if (!m || m.type !== 'rewind-result' || m.sessionId !== this.sessionId || m.reqId !== reqId) return false;
-          if (!m.ok) { this._rewindBound.delete(ourId); this._keepRewind(ourId, null); settle(); if (!this._saidBelowFloor(msg, m)) this._sayRewindRefusal(m.reason, m.cls); return true; }
+          if (!m.ok) { this._rewindBound.delete(ourId); this._keepRewind(ourId, null); settle(); this._sayRewindRefusal(m.reason, m.cls); return true; }
           // the request went out under the id the CLI answers with (an older server names its own: bound there instead)
           if (m.requestId && m.requestId !== ourId) { this._rewindBound.delete(ourId); this._keepRewind(ourId, null); bind(m.requestId); }
           return true;
@@ -3140,7 +3137,7 @@ class ChatView {
     while (from > 0 && said[from - 1]?.noticeKind !== 'rewound') from--;
     const struck = said.slice(from, i + 1).filter((m) => m && m.rewound);
     const first = said[i].saidAbove ? this._messages[0] : this._messages.find((m) => m && !m.saidAbove && !isSummary(m));
-    if (this._windowStart > this._floorAt() && struck.includes(first)) { this._rewindLate = null; return; }   // struck from there on: where that cut began is not known here (at a floor it is: no card that was taken back ever left the list)
+    if (this._windowStart > 0 && struck.includes(first)) { this._rewindLate = null; return; }   // struck from there on: where that cut began is not known here (nor at a floor: a rewind goes above it)
     this._settleLateRewind({ ids: struck.map((m) => m.id) });
   }
 
@@ -7445,10 +7442,11 @@ class ChatView {
    *  where they are and only gain a class. */
   _applyRewound(data) {
     const ids = Array.isArray(data?.ids) ? data.ids : [];
-    const kind = data?.kind === 'superseded' ? 'superseded' : 'rollback';
-    if (!ids.length) return;
+    const kind = data?.kind === 'superseded' ? 'superseded' : 'rollback', above = data?.above || null;
+    if (!ids.length && !above) return;
     const want = new Set(ids);
     for (const met of this._gapOut || []) for (const id of ids) met(id, { rewound: kind });   // a page still being read (chat-view-seek.js _editsMeanwhile)
+    if (above) this._onEditMessage(`above:${above.at}`, { struckAbove: { ...above, kind } });   // the cards that left the hub's list before, by the road of an edit, so that a page on its way is told too (chat-floor.js _strikeAbove)
     for (const m of this._messages) if (m && want.has(m.id)) m.rewound = kind;
     for (const id of ids) {
       const el = this._elements.get(id);
@@ -9220,8 +9218,9 @@ class ChatView {
         this._armViewReset(msg);
         return;
       }
-      // …and a cut this view missed (B-437e): the catch-up below fetches what came after, and strikes none of the cards that stand here
-      const missedCut = Array.isArray(msg.messages) && msg.messages.some((m) => m && m.rewound && this._messages.some((x) => x && x.id === m.id && !x.rewound));
+      // …and a cut this view missed (B-437e): the catch-up below fetches what came after, and strikes none of the cards that stand here. The slab shows it on a card of both, or the hub
+      // says its number (`cutSeq`): a window far above the slab, or a page of the older part, shares no card with it (a rewind goes above the floor too)
+      const missedCut = Array.isArray(msg.messages) && ((msg.cutSeq > this._lastSeq && msg.normEpoch === this._seqEpoch) || msg.messages.some((m) => m && m.rewound && this._messages.some((x) => x && x.id === m.id && !x.rewound)));
       if ((this._seqPoisoned || missedCut) && Array.isArray(msg.messages)) {
         try { this._trace('reattach:heal', { n: msg.messages.length, total: msg.totalCount }); } catch { }
         if (!this._holdPicture?.(msg)) this._fullViewReset(msg);

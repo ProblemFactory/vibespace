@@ -4,7 +4,9 @@
 // A hub that lets the oldest cards of a conversation go keeps ONE ROW for each: its id, its record's id, its line in the file, what kind of
 // card it was, and whether it was taken back. A row's place in the table IS the card's position, so positions count on as if nothing had
 // left: rows first, then the list (`Held`). Nothing here knows when a card may leave (unit 14) or what a page is told (units 11 and 12).
-// NOTHING CALLS THIS FILE YET.
+// THE ONE FILE THAT LOADS IT is src/server/history-floor.js: the step that lets cards go writes their rows and leaves them on the conversation's
+// manager (`_leftRows`). WHO ASKS THEM there asks the object itself: the cut (src/message-manager.js), the plan of a press (src/rewind-door.js),
+// the files door (src/server/rewind-files-door.js), an older page's cards (src/server/card-lines.js asHeld). So the manager, which a paired machine's agent carries too, loads nothing for it.
 //
 // - EVERY ID IS HELD EXACTLY, never as a hash alone (主开发 r9480's law for a mark): a record's uuid as its sixteen bytes, any other word
 //   as it is; a card's id as its own bytes, without the head every id of a view shares.
@@ -16,13 +18,15 @@
 // - TYPED COLUMNS, NO OBJECT A ROW: a walk hands its visitor ONE row object that moves (never keep it; `at(i)` gives one that stays at i).
 // - A long history leaves in SLICES: `stage` writes rows nobody reads yet, `commit` shows them all at once. A card that changes in between
 //   is not seen: whoever stages holds the slices to that, or takes them back (`unstage`).
-const { isPersonPrompt, startsATurn, ofNoRecord, isSummary } = require('./rewind-cut.js');
+const { isPersonPrompt, startsATurn, ofNoRecord, isSummary, wasRead } = require('./rewind-cut.js');
 const { REWOUND_KINDS } = require('./rewind-ops.js');
+const { anchorable } = require('./history-at.js');
 
 const ROLES = Object.freeze([undefined, 'user', 'assistant', 'tool', 'system']);
-const LED = 1, UUID = 2, ODD = 4, BATCH = 8, CUT_NOTICE = 16, NOTICE = 32, ORIGIN = 64, SYNTHETIC = 128, MID_TURN = 256, NO_OPENER = 512, NEVER_RAN = 1024, OWED = 2048, SUMMARY = 4096, TYPED = 8192;
+const LED = 1, UUID = 2, ODD = 4, BATCH = 8, CUT_NOTICE = 16, NOTICE = 32, ORIGIN = 64, SYNTHETIC = 128, MID_TURN = 256, NO_OPENER = 512, NEVER_RAN = 1024, OWED = 2048, SUMMARY = 4096, TYPED = 8192, SAID = 16384;
+const NOT_THEIRS = CUT_NOTICE | NOTICE | ORIGIN | SYNTHETIC | NEVER_RAN;   // of a user row: no words of the person's that the agent has read
 const COLUMNS = Object.freeze([['idAt', Uint32Array], ['idLen', Uint16Array], ['idHash', Uint32Array], ['u0', Uint32Array], ['u1', Uint32Array], ['u2', Uint32Array], ['u3', Uint32Array],
-  ['lines', Int32Array], ['roles', Uint8Array], ['flags', Uint16Array], ['marks', Uint8Array]]);
+  ['lines', Int32Array], ['ats', Float64Array], ['roles', Uint8Array], ['flags', Uint16Array], ['marks', Uint8Array]]);
 const ROW_BYTES = COLUMNS.reduce((n, [, T]) => n + T.BYTES_PER_ELEMENT, 0);
 const ID_MAX = 0xffff;   // bytes: an id past it cannot be held
 
@@ -57,6 +61,7 @@ class Row {
   get id() { return this._r.idOf(this._i); }
   get uuid() { return this._r.uuidOf(this._i); }
   get srcLine() { const l = this._r.lines[this._i]; return l < 0 ? null : l; }
+  get ts() { return this._r.ats[this._i] || null; }   // the card's moment: the files door asks whether the message was sent before the switch that keeps the files
   get role() { return ROLES[this._r.roles[this._i]]; }
   get rewound() { return kindOf(this._r.marks[this._i]); }
   get noticeKind() { const f = this._f; return f & CUT_NOTICE ? 'rewound' : f & NOTICE ? '#notice' : null; }
@@ -64,12 +69,13 @@ class Row {
   get synthetic() { return (this._f & SYNTHETIC) !== 0; }
   get midTurn() { return (this._f & MID_TURN) !== 0; }
   get afloat() { return false; }   // a card that says so is never staged; the manager's own block of them (`_afloat`) is the end of the list
-  get saidAbove() { return false; }   // nor is one of the part from above the list's begin: a row has no time, and those are put in order by theirs
+  get saidAbove() { return false; }   // nor is one of the part from above the list's begin: the rows are in the order things were said
   get summary() { return (this._f & SUMMARY) !== 0; }   // a compaction's summary (src/rewind-cut.js isSummary): asked while the card had its words
   get typed() { return (this._f & TYPED) !== 0; }
   get batchOf() { return this._f & BATCH ? this._r.side.get(this._r.idAt[this._i]).batchOf : null; }
   get startsTurn() { return this._f & NO_OPENER ? false : undefined; }   // read by those readers; written on a companion line, on a page's pictures and on what a line in the terminal's shell said (message-manager)
   get queueState() { return this._f & NEVER_RAN ? 'removed' : null; }
+  get _said() { return (this._f & SAID) !== 0; }   // it had words of its own to be read: which, a row does not know (no field of a card's)
 }
 
 class HistoryRows {
@@ -99,6 +105,7 @@ class HistoryRows {
   _put(i, at, { own, bytes, led }, card, line, owed) {
     this.idAt[i] = at; this.idLen[i] = bytes; this.idHash[i] = hashOf(own);
     this.lines[i] = Number.isInteger(line) && line >= 0 && line <= 0x7fffffff ? line : -1;
+    this.ats[i] = Number(card.ts) || 0;
     this.roles[i] = ROLES.indexOf(card.role);   // known: `stage` and `settle` ask first
     this.marks[i] = card.rewound ? markOf(card.rewound) : 0;
     let f = led ? LED : 0, side = null;
@@ -116,6 +123,7 @@ class HistoryRows {
     if (card.queueState === 'removed' || card.queueState === 'stopped') f |= NEVER_RAN;
     if (isSummary(card)) f |= SUMMARY;
     if (card.typed) f |= TYPED;
+    if ((card.role === 'user' || card.role === 'assistant') && Array.isArray(card.content) && card.content.some((b) => b && b.type === 'text' && typeof b.text === 'string' && /\S/.test(b.text))) f |= SAID;
     if (owed) f |= OWED;
     this.flags[i] = f;
   }
@@ -192,6 +200,32 @@ class HistoryRows {
     }
     return -1;
   }
+  /** the row that is the card of this id, asked as a card is (it stays that row's while others come behind it), or null */
+  card(id) { const i = this.findId(id); return i < 0 ? null : new Row(this, i); }
+  /** WHAT A REWIND TO THE CARD OF ROW `i` TAKES OF THE ROWS, counted as src/rewind-door.js rewindPlanOf counts over the list, which goes on where the rows end. `last` = the newest of them the
+   *  confirm would quote (a person's message, or words of the agent's: newestGoingOf there), as a row: whether it had words is all that is known of it. null: no such row */
+  goesFrom(i) {
+    if (!(i >= 0 && i < this.n)) return null;
+    const out = { target: new Row(this, i), count: 0, prompts: 0, turns: 0, last: null }, m = new Row(this, i); let last = -1;
+    for (; m._i < this.n; m._i++) {
+      if (this.marks[m._i] || m.noticeKind === 'rewound' || isSummary(m)) continue;
+      out.count++;
+      if (isPersonPrompt(m)) out.prompts++;
+      if (startsATurn(m)) out.turns++;
+      const role = ROLES[this.roles[m._i]]; if (role === 'user' ? !(this.flags[m._i] & NOT_THEIRS) : role === 'assistant' && m._said) last = m._i;
+    }
+    if (last >= 0) out.last = new Row(this, last);
+    return out;
+  }
+  /** the newest message to the agent that left and that it has read (src/rewind-cut.js lastSeenIdOf), its place: a list may hold none, one long turn alone. -1: none */
+  newestReadAt() {
+    for (const m = new Row(this, this.n - 1); m._i >= 0; m._i--) if (ROLES[this.roles[m._i]] === 'user' && wasRead(m) && !isSummary(m)) return m._i;
+    return -1;
+  }
+  /** …and its record's id, or null */
+  newestRead() { const i = this.newestReadAt(); return i < 0 ? null : this.uuidOf(i); }
+  /** these rows, and behind them the list as it stands */
+  over(list, owed = null) { return new Held(this, list, owed); }
   /** taken back: a row's first mark is its last (as on a card). → did it change */
   strike(i, kind) { if (!(i >= 0 && i < this.n) || this.marks[i]) return false; this.marks[i] = markOf(kind); this.struck++; return true; }
   /** what it weighs (a row with a word beside the columns: an estimate) */
@@ -233,6 +267,12 @@ class Held {
     for (let k = Math.max(0, i - this.rows.n); k < this.list.length; k++) { const l = this.list[k] ? own(this.list[k].srcLine) : null; if (l !== null) return l; }
     return null;
   }
+  /** the cut, and an older page's cards (both below) */
+  cut(by, how) { return cutOver(this, by, how); }
+  page(cards) { return strikePage(this, cards); }
+  /** WHAT OF A CUT LIES ABOVE THE LIST, as the pages are told it, who hold such cards by their place or by their line: from the first card taken back there (`at`, `line`) up to where
+   *  the list begins (`to`, `toLine`). A card of no record says no line: that of the next one that has one, for the page's cards of no line go with those beside them. null: nothing */
+  above(c) { return c && c.row >= 0 ? { at: c.row, line: this.lineFrom(c.row), to: this.rows.n, toLine: this.lineFrom(this.rows.n) } : null; }
   /** the mark at a position ('rollback', 'superseded'), or null */
   markAt(i) { const m = this.cardAt(i); return (m ? m.rewound : i >= 0 && i < this.rows.n ? kindOf(this.rows.marks[i]) : null) || null; }
   /** taken back, wherever it stands: a card owed is marked with its row. → did it change */
@@ -257,13 +297,13 @@ function saidOrder(held) {
 }
 /** THE CUT A REWIND MAKES, over positions: src/rewind-cut.js `cutOf` word for word (the order, the anchor, what stands behind it, the batch, the bound,
  *  the twin, the message its answer took back already, the summary that stands), without a list of all that went. `strike` = the mark to set in the same walk, or null: only asked.
- *  → { placed, already, from, end, taken, prompts, turns, first, ids }: `from`, `end` = the places in the order things were said, which are the positions where
+ *  → { placed, already, from, end, taken, prompts, turns, first, row, ids }: `row` = the first ROW taken back, by its position (-1: none); `from`, `end` = the places in the order things were said, which are the positions where
  *  nothing was said above the list, and behind a bound `end` is no place but `from` and how many cards the bound leaves; `first` = the first card taken back, { at: its position, uuid, line }: its record
  *  by its uuid (a batch's earlier member: the batch's), and its OWN line, or null where it was not learnt: the caller asks the file for that
  *  record and never takes the next card's line, which would leave this one standing on a page. `ids` = the CARDS taken back that the hub
  *  still holds. */
 function cutOver(held, { targetUuid = null, leafUuid = undefined, untilId = null, madeUuid = null } = {}, { strike = null } = {}) {
-  const out = { placed: false, already: false, from: -1, end: -1, taken: 0, prompts: 0, turns: 0, first: null, ids: [] };
+  const out = { placed: false, already: false, from: -1, end: -1, taken: 0, prompts: 0, turns: 0, first: null, row: -1, ids: [] };
   const order = saidOrder(held), at = (k) => held.at(order ? order[k] : k), by = (w) => (i) => { const m = held.at(i); return m.uuid === w.uuid && !(w.standing && m.rewound); };
   const find = (w) => (!order ? held.find(w) : w.last ? order.findLastIndex(by(w)) : order.findIndex(by(w)));   // a record's place in that order
   let from = -1;
@@ -283,6 +323,7 @@ function cutOver(held, { targetUuid = null, leafUuid = undefined, untilId = null
   const take = (m, i) => {
     if (m.rewound || m.noticeKind === 'rewound' || (isSummary(m) && !(isText(targetUuid) && m.uuid === targetUuid))) return;
     if (!out.taken++) out.first = { at: i, uuid: m.batchOf || m.uuid || null, line: Number.isFinite(m.srcLine) ? m.srcLine : null };
+    if (i < held.rows.n && out.row < 0) out.row = i;
     if (isPersonPrompt(m)) out.prompts++;
     if (startsATurn(m)) out.turns++;
     if (held.cardAt(i)) out.ids.push(m.id);
@@ -299,8 +340,9 @@ function cutOver(held, { targetUuid = null, leafUuid = undefined, untilId = null
 const bucketOf = (a, d) => (a ^ Math.imul(d, 0x9e3779b1)) | 0;   // by a uuid's first and last word: what is in the bucket is compared whole
 /** AN OLDER PAGE'S CARDS WEAR WHAT THEIR ROWS KNOW: a card drawn from the file before the rewind's own record gets its mark. `cards` = the
  *  page's, in the file's order. Which row is a card's:
- *    1. the row of its own id (never when both name a record and not the same one);
+ *    1. the row of its own id (never when both name a record and not the same one: a card told live wears the stream's stand-in, which names none);
  *    2. else the first free row of its record's uuid and its role (its id may have been renamed since).
+ *  Neither when both say a line and not the same one: two places of the file are two cards (主开发 r16180).
  *  A message the hub drew itself (a delivered one, one sent into a running turn) is in the file under an id and a uuid no row has, and may
  *  stand there at another place than the hub's. It is judged by WHERE IT STANDS ON THE PAGE, from what a rewind is: a cut begins at a card of
  *  the file or right behind one, and ends at the rewind's notice. With no notice between them:
@@ -311,11 +353,10 @@ const bucketOf = (a, d) => (a ^ Math.imul(d, 0x9e3779b1)) | 0;   // by a uuid's 
  *  page itself took back it is unsure up to the next one that speaks.
  *  At the page's edge the rows go on: the next row is the neighbour there. A message that was replaced ('superseded') went alone, a
  *  batch's earlier member goes with a later record, and a compaction's summary stands inside a cut: none says anything of what stands beside it.
- *  → { marked, unsure }: the ids marked; and those of which nothing here can say whether they were taken back (the caller reads the page on
- *  to the rewind's own record). */
+ *  → { marked, unsure, at }: the ids marked; those of which nothing here can say whether they were taken back (the file's own rows say it: src/server/card-lines.js
+ *  takenBack); and which row is a card's, a Map card → position, whatever was taken back. */
 function strikePage(held, cards) {
-  const { rows } = held, n = rows.n, out = { marked: [], unsure: [] }, struck = (m) => !!m && !!m.rewound;
-  if (!rows.struck && !(held.owed && [...held.owed.values()].some(struck)) && !held.list.some(struck)) return out;
+  const { rows } = held, n = rows.n, out = { marked: [], unsure: [], at: new Map() }, struck = (m) => !!m && !!m.rewound;
   const page = [], byId = new Map(), byUuid = new Map(), hashes = new Set(), used = new Set();
   let back = false;   // the page itself took the card before back
   for (const m of cards) {
@@ -330,22 +371,25 @@ function strikePage(held, cards) {
     const k = packUuid(m.uuid) ? bucketOf(word[0], word[3]) : 0;
     if (byUuid.has(k)) byUuid.get(k).push(e); else byUuid.set(k, [e]);
   }
+  const other = (e, i) => rows.lines[i] >= 0 && Number.isFinite(e.m.srcLine) && e.m.srcLine !== rows.lines[i];
   for (let i = 0; i < n; i++) {
     const own = held.cardAt(i);   // an owed card: asked itself
     if (!own && !hashes.has(rows.idHash[i])) continue;
     const e = byId.get(own ? own.id : rows.idOf(i));
-    if (!e || e.at >= 0) continue;
+    if (!e || e.at >= 0 || other(e, i)) continue;
     const uuid = own ? own.uuid : rows.uuidOf(i);
-    if (!isText(uuid) || !isText(e.m.uuid) || uuid === e.m.uuid) { e.at = i; used.add(i); }
+    if (!anchorable(uuid) || !anchorable(e.m.uuid) || uuid === e.m.uuid) { e.at = i; used.add(i); }
   }
   for (let i = 0; i < n; i++) {
     const own = held.cardAt(i), f = rows.flags[i];
     if (used.has(i) || !(own ? isText(own.uuid) : f & UUID)) continue;
     const k = own ? (packUuid(own.uuid) ? bucketOf(word[0], word[3]) : 0) : f & ODD ? 0 : bucketOf(rows.u0[i], rows.u3[i]), of = byUuid.get(k);
     if (!of) continue;
-    const uuid = own ? own.uuid : rows.uuidOf(i), role = own ? own.role : ROLES[rows.roles[i]], e = of.find((x) => x.at < 0 && x.m.role === role && x.m.uuid === uuid);
+    const uuid = own ? own.uuid : rows.uuidOf(i), role = own ? own.role : ROLES[rows.roles[i]], e = of.find((x) => x.at < 0 && x.m.role === role && x.m.uuid === uuid && !other(x, i));
     if (e) { e.at = i; used.add(i); }
   }
+  for (const e of page) if (e.at >= 0) out.at.set(e.m, e.at);
+  if (!rows.struck && !(held.owed && [...held.owed.values()].some(struck)) && !held.list.some(struck)) return out;
   const put = (e, kind) => { if (kind && !e.m.rewound) { e.m.rewound = kind; out.marked.push(e.m.id); } };
   const notice = (c) => c.noticeKind === 'rewound', alone = (c) => c.rewound === 'superseded' || !!c.batchOf || isSummary(c);
   /** past the page's edge: the place of the next row that is on no page card and speaks, or of a rewind's notice, or the end */

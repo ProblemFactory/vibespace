@@ -19,7 +19,7 @@ const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
 const modPath = path.join(REPO, 'src/op-seq.js');
 if (!fs.existsSync(modPath)) { console.error('  ✗ src/op-seq.js does not exist — no op sequence, every reconnect ships a slab'); console.log('\n1 FAILED (0 passed)'); process.exit(1); }
 const { OP_RING, LAGGED_LIMIT_BYTES, OP_SEQ_CAP, createOpRing, laggedVerdict, resumeVerdict, attachedWithReplay } = require(modPath);
-const src = fs.readFileSync(modPath, 'utf8');
+const src = fs.readFileSync(modPath, 'utf8'), BROADCAST = require(path.join(REPO, 'src/server/session-broadcast.js'));
 
 console.log('— the module is PURE');
 ok('imports nothing (no require / import)', !/\brequire\s*\(/.test(src.replace(/\/\/.*$/gm, '')) && !/^\s*import\s/m.test(src));
@@ -85,6 +85,23 @@ console.log('— reset on a new epoch');
   ok('seq stays monotonic across a reset (a number is never reused)', r.seq === 5 && r.oldest === 6 && r.push(op(6)).seq === 6);
   ok('a client resuming from before the reset is not covered', r.since(3).ops === null && r.since(3).oldest === 6);
   ok('…but from the reset point it is', r.since(5).ops.length === 1);
+}
+
+console.log('— the last rewind, by its number: said to a view that is past the ring');
+{
+  const E = 1788550000000, cut = { type: 'msg', sessionId: 's', op: 'meta', subtype: 'rewound', data: { ids: [], kind: 'rollback' } };
+  const run = (make) => {
+    const r = make({ cap: 4 }), out = [r.cutSeq];
+    r.push(op(1)); r.push(cut); out.push(r.cutSeq);
+    r.push({ type: 'msg', sessionId: 's', op: 'meta', subtype: 'status' }); r.push({ ...cut, op: 'edit' }); out.push(r.cutSeq);
+    for (let i = 3; i <= 9; i++) r.push(op(i));
+    const said = (since, epoch = E) => { const v = resumeVerdict({ ring: r, normEpoch: E, sinceSeq: since, sinceEpoch: epoch }); return [v.held, v.why || null, v.cutSeq ?? null, JSON.parse(BROADCAST.attachedFrameText({ type: 'attached' }, v, () => ({ messages: [] }))).cutSeq ?? null]; };
+    out.push(r.oldest > r.cutSeq, said(1), said(r.seq - 1), said(1, E + 1));
+    r.reset(); out.push(r.cutSeq);
+    return JSON.stringify(out);
+  };
+  const want = JSON.stringify([0, 2, 2, true, [false, 'outside-ring', 2, 2], [true, null, null, null], [false, 'epoch', null, null], 0]);
+  ok('the ring keeps the number of the last rewind when its frame has fallen off, and the attach\'s answer says it: past the ring alone (a replay carries the op itself, another epoch draws everything anew); a new epoch begins with none', run(createOpRing) === want, run(createOpRing));
 }
 
 console.log('— laggedVerdict table');

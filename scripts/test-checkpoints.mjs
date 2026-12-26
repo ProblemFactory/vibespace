@@ -380,10 +380,10 @@ say('— §5 red controls');
   const NOTE = "require('./assistant-note.js')", beside = (f, s) => (f === 'src/rewind-cut.js' ? editAnchor(s, NOTE, `require(${JSON.stringify(path.join(REPO, 'src/assistant-note.js'))})`, f) : s);
   const MUTANTS = [
     ['the verdict forgets a running turn', "  if (state.turnRunning) return no('turn-running');\n", '', 'verdict:turn running'],
-    ['the cut lands AFTER the target', '  for (let i = goes ? 0 : at; i < list.length; i++) {', '  for (let i = goes ? 0 : at + 1; i < list.length; i++) {', 'plan:cut-before-target'],
+    ['the cut lands AFTER the target', '  for (let i = goes ? 0 : at < 0 ? early : at; i < list.length; i++) {', '  for (let i = goes ? 0 : at + 1; i < list.length; i++) {', 'plan:cut-before-target'],
     ['the newest uuid counts a taken-back message', "const wasRead = (m, by = 'uuid') => !!m && m.role === 'user' && !m.rewound &&", "const wasRead = (m, by = 'uuid') => !!m && m.role === 'user' &&", 'plan:last-seen-live', 'src/rewind-cut.js'],
-    ['any card the page has shown is taken for the newest', '!(shownTo >= 0 && newestSeenAt(checkpoints, drawn) <= shownTo)', '!(shownTo >= 0)', 'plan:shown-to-the-newest-card'],
-    ['a page that has not drawn a message from above the begin has shown all', 'newestSeenAt(checkpoints, drawn) <= shownTo', 'newestSeenAt(checkpoints, list) <= shownTo', 'plan:shown-to-one-from-above'],   // stale-pins: kept — the red copy's own text
+    ['any card the page has shown is taken for the newest', '!(shownTo >= 0 && newestAt() <= shownTo)', '!(shownTo >= 0)', 'plan:shown-to-the-newest-card'],
+    ['a page that has not drawn a message from above the begin has shown all', 'const i = newestSeenAt(checkpoints, drawn);', 'const i = newestSeenAt(checkpoints, list);', 'plan:shown-to-one-from-above'],   // stale-pins: kept — the red copy's own text
     ['a page that has not drawn a compaction\'s summary is behind', ' if (wasRead(drawn[i], by) && !isSummary(drawn[i])) return i;', ' if (wasRead(drawn[i], by)) return i;', 'plan:shown-to-before-the-summary'],
     ['a row no person wrote ends the look for the newest that goes', 'if (words === null) continue;', 'if (words === null) return null;', 'plan:the-newest-that-goes'],
     ['an older message is called the newest where a picture alone goes last', '    if (yours) return null;\n', '', 'plan:a-picture-alone-is-the-newest'],
@@ -391,8 +391,8 @@ say('— §5 red controls');
     ['the newest that goes is the last in the list, not the last said', 'list = inSaidOrder(drawn), goes', 'list = drawn, goes', 'plan:the-newest-that-goes-is-the-last-said'],   // stale-pins: kept — the red copy's own text
     ['nothing says that the end does not show the newest that goes', "list !== drawn && drawn.slice(", "false && drawn.slice(", 'plan:the-newest-is-not-at-the-end'],
     ['…or it is said wherever the list has one from above', "drawn.slice(drawn.indexOf(m) + 1).some((x) => x && x.saidAbove === true)", "true", 'plan:the-newest-is-not-at-the-end'],
-    ['the plan says of every message from above that later ones stand over it', " && drawn.slice(0, drawn.indexOf(target)).some((m) => m && ids.includes(m.id))", '', 'plan:what-goes-is-drawn-above-it'],
-    ['…and of a turn\'s own cards that they were said after it', "...(target.saidAbove === true && drawn", "...(drawn", 'plan:what-goes-is-drawn-above-it'],
+    ['the plan says of every message from above that later ones stand over it', " && ((left && left.count) || drawn.slice(0, drawn.indexOf(target)).some((m) => m && ids.includes(m.id)))", '', 'plan:what-goes-is-drawn-above-it'],
+    ['…and of a turn\'s own cards that they were said after it', "...(target.saidAbove === true && ((left", "...(((left", 'plan:what-goes-is-drawn-above-it'],
     ['the plan takes a compaction\'s summary back', '(goes ? !goes.has(m.id) : isSummary(m))) continue;', '(goes && !goes.has(m.id))) continue;', 'plan:the-summary-stands'],   // stale-pins: kept — the red copy's own text
     ['the summary\'s rule goes before what the harness says a turn takes', '(goes ? !goes.has(m.id) : isSummary(m))) continue;', 'isSummary(m) || (goes && !goes.has(m.id))) continue;', 'plan:turn-own-cards-whatever-they-are'],
     ['a compaction\'s summary may be rewound to', 'const isPoint = (msg) => isPersonPrompt(msg) && !isSummary(msg);', 'const isPoint = (msg) => isPersonPrompt(msg);', 'plan:the-summary-is-no-target'],
@@ -921,13 +921,13 @@ say('— §8 red controls (U2)');
     ['one that never reached the agent is the newest', " || NEVER_REACHED.has(m.queueState)", '', 'door:only-what-reached-the-agent-is-the-newest', 'src/server/rewind-requests.js'],
     ['the program\'s own note is the person\'s words', " || (m.startsTurn === false && !m.webuiMsgId)", '', 'door:the-programs-own-note-is-nobodys-words', 'src/server/rewind-requests.js'],
     ['a card\'s own words are the answer', "  if (who.why === 'tray-answer' && !said) return null;", '', 'door:a-picture-alone-answers-a-card', 'src/assistant-note.js'],
-    ['the newest that goes with its hidden characters drawn', "plan.targetMsgId, personWords, quoted)", "plan.targetMsgId, personWords)", 'door:the-newest-shows-what-turns-its-line', 'src/server/rewind-requests.js'],
-    ['the dry run names nothing', "newest: newestGoingOf(messages, plan.ids, plan.targetMsgId, personWords, quoted)", "newest: null", 'door:dry-run-names-the-newest-that-goes', 'src/server/rewind-requests.js'],
+    ['the newest that goes with its hidden characters drawn', "personWords, quoted, plan.newestLeft)", "personWords, undefined, plan.newestLeft)", 'door:the-newest-shows-what-turns-its-line', 'src/server/rewind-requests.js'],
+    ['the dry run names nothing', "const newest = newestGoingOf(messages, plan.ids, plan.targetMsgId, personWords, quoted, plan.newestLeft);", "const newest = null;", 'door:dry-run-names-the-newest-that-goes', 'src/server/rewind-requests.js'],
     ['the dry run keeps to itself that later messages stand above', ", ...(plan.above ? { above: true } : {}) };", " };", 'door:a-dry-run-says-what-is-drawn-above', 'src/server/rewind-requests.js'],
     ['the hub\'s mark lapses at the minute', "  if (said) return said;", "  if (said && now - said.at < REWIND_LIFE_MS) return said;", 'door:held-while-the-request-lives', 'src/server/rewind-requests.js'],
     ['the press marks nothing before its record', "  session._rewindOut = { id: out.requestId, at: now }; // one rewind at a time (rewindOut)", '', 'send:the-window-before-the-record', 'src/server/rewind-requests.js'],
-    ['a late answer strikes what was sent after the request', "    const cut = echo && this.messages.some((m) => m && m.uuid === echo) ? this._processRewindCut({ targetUuid: echo, untilId: asked && asked.lastId }, emit) : null;",
-      "    const cut = echo && this.messages.some((m) => m && m.uuid === echo) ? this._processRewindCut({ targetUuid: echo, untilId: null }, emit) : null;", 'answer:a-late-answer-never-strikes-a-later-send'],
+    ['a late answer strikes what was sent after the request', "    const cut = echo && (this.messages.some((m) => m && m.uuid === echo) || this._leftAt(echo) >= 0) ? this._processRewindCut({ targetUuid: echo, untilId: asked && asked.lastId }, emit) : null;",
+      "    const cut = echo && (this.messages.some((m) => m && m.uuid === echo) || this._leftAt(echo) >= 0) ? this._processRewindCut({ targetUuid: echo, untilId: null }, emit) : null;", 'answer:a-late-answer-never-strikes-a-later-send'],
     ['the fence trusts a wrapper clock running ahead', "  return Math.min(Number(o && o.at) || 0, Number(o && o.seenAt) || Infinity);", "  return Number(o && o.at) || 0;", 'send:the-fence-ends-a-minute-after-the-hub-saw-the-request', 'src/server/rewind-requests.js'],
     ['the fence says more than the minute (a clock stepped back)', "  return o ? Math.min(REWIND_LIFE_MS, Math.max(0, outAt(session, o) + REWIND_LIFE_MS - now)) : 0;", "  return o ? Math.max(0, outAt(session, o) + REWIND_LIFE_MS - now) : 0;", 'send:the-fence-never-says-more-than-the-minute', 'src/server/rewind-requests.js'],
     ['the fence is never up — judged ONLY through the typing path (proves the typing copy sees the mutated door)', "  return o ? Math.min(REWIND_LIFE_MS, Math.max(0, outAt(session, o) + REWIND_LIFE_MS - now)) : 0;", "  return 0;", 'send:refused-inside-the-minute', 'src/server/rewind-requests.js'],
@@ -1041,7 +1041,7 @@ say('— §9 the page\'s door');
       sendRefusedWords: new Function('t', 'return ' + (() => { const cv0 = read('src/lib/chat-view.js'), a = cv0.indexOf('function sendRefusedWords(m) {'); return cv0.slice(a, cv0.indexOf('\n}\n', a) + 2); })())(T),
       pressRefusedWords: new Function('t', 'return ' + (() => { const cv0 = read('src/lib/chat-view.js'), a = cv0.indexOf('function pressRefusedWords(m) {'); return cv0.slice(a, cv0.indexOf('\n}\n', a) + 2); })())(T),   // 主开发 r11325 G3
       showConfirmDialog: (o) => { said.push(['confirm', o]); return view._yes === 'hold' ? new Promise((res) => { held = res; }) : Promise.resolve(view._yes); } }];
-  const noFloor = (C) => Object.assign(C.prototype, { _floorAt: () => 0, _belowFloor: () => false }) && C;   // a list from its first card on (chat-floor.js)
+  const noFloor = (C) => Object.assign(C.prototype, { _floorAt: () => 0 }) && C;   // a list from its first card on (chat-floor.js)
   const V = noFloor(lift(...LIFTED)), redV = (...edit) => noFloor(lift(...LIFTED, edit));
   const reqs = [];
   const view = new V();
@@ -1293,7 +1293,7 @@ say('— §9 the page\'s door');
     if (twiceSaid !== GAVE) bad.push(`view:RED CONTROL an older press kept after a yes says nothing (${twiceSaid})`);
     const whole = await read2(null, [struck(first), { ...CUTLINE, id: 'cut0' }, struck(turnMsg), CUTLINE], { View: redV("while (from > 0 && said[from - 1]?.noticeKind !== 'rewound') from--;", 'from = 0;') });
     if (whole !== NOTHING) bad.push(`view:RED CONTROL every struck message taken for one cut gives the words back (${whole})`);
-    const slab = await read2(null, above, { start: 7, View: redV('if (this._windowStart > this._floorAt() && struck.includes(first)) { this._rewindLate = null; return; }', '') });
+    const slab = await read2(null, above, { start: 7, View: redV('if (this._windowStart > 0 && struck.includes(first)) { this._rewindLate = null; return; }', '') });
     const EDGE = 'const first = said[i].saidAbove ? this._messages[0] : this._messages.find((m) => m && !m.saidAbove && !isSummary(m));', edges = [];
     for (const [from, to, cards] of [[EDGE, 'const first = this._messages[0];', [SUM, struck(turnMsg), CUTLINE]], [' && !isSummary(m));', ');', [SUM, struck(turnMsg), CUTLINE]], ['m && !m.saidAbove && !isSummary(m)', 'm && !isSummary(m)', [{ ...first, saidAbove: true, ts: 1 }, struck(turnMsg), CUTLINE]], ['said[i].saidAbove ? this._messages[0] : ', '', [struck({ ...turnMsg, saidAbove: true, ts: 2 }), upper[0], CUTLINE]]]) edges.push(await read2(null, cards, { start: 7, View: redV(EDGE, EDGE.replace(from, () => to)) }));
     if (!edges.every((x) => x === GAVE)) bad.push(`view:RED CONTROL the slab's own first card asked, whatever it is, gives the words back (${edges.join(' ')})`);
@@ -1307,7 +1307,7 @@ say('— §9 the page\'s door');
     store.m.delete('vs-rewind:sess-1');
   }
   // A CARD DRAWN BY ITS FILE LINE (.chat-gap-msg) stands in none of this window's arrays. NO DOOR OFFERS WHAT THE PRESS REFUSES (主开发 r16782): the hub's own word on the
-  // card (`inList`: its list holds it) opens the button, the phone's row and the press, all three; without it there is none, and what is pressed all the same says why
+  // card (`inList`: its list holds it; `inRows`: it let go of it, and has a row of it) opens the button, the phone's row and the press, all three; without it there is none, and what is pressed all the same says why
   {
     const was = { _getSessionIds: view._getSessionIds, _messages: view._messages, _rewindBound: view._rewindBound, _windowEnd: view._windowEnd, _total: view._total }, GAP = 'chat-msg chat-gap-msg';
     let rows = []; const MENU = ['src/lib/chat-view.js', '  _showMsgMenu(msg, x, y) {', '  _showMsgMeta(msg, x, y) {', { t: T, copyText: async () => { }, showToast: () => { }, backendFeatureCaps: metaCaps, rewindPointOf: door.rewindPointOf, showContextMenu: (x, y, items) => { rows = items; return { classList: { add() { } } }; } }], Menu = lift(...MENU);
@@ -1320,17 +1320,17 @@ say('— §9 the page\'s door');
       const p = reqs[n + 1]; stubClear(view._rewindAnswerTimer); store.m.delete('vs-rewind:sess-1'); view._rewindInFlight = false;
       return p ? `${p.msg.msgId} ${p.msg.expectTaken} ${p.msg.expectTurns}` : said.map((x) => x[0]).join();
     };
-    const far = { ...person, id: 'far', uuid: U(41) }, HELD = { ...far, inList: true }, TOO = 'This message is too far back in the conversation to be rewound to.', doors = async (msg, cls = GAP) => JSON.stringify([!!drawn(msg, {}, cls), phone(msg), await pressed(msg)]);
-    for (const [what, got, want] of [['the hub\'s list holds it', await doors(HELD), '[true,true,"far 9 4"]'], ['above all that the list holds', await doors(far), `[false,false,"${TOO}"]`], ['its name given to a later place of the file', await doors({ ...far, inList: false }), `[false,false,"${TOO}"]`],
+    const far = { ...person, id: 'far', uuid: U(41) }, HELD = { ...far, inList: true }, LEFT = { ...far, inRows: true }, TOO = 'This message is too far back in the conversation to be rewound to.', doors = async (msg, cls = GAP) => JSON.stringify([!!drawn(msg, {}, cls), phone(msg), await pressed(msg)]);
+    for (const [what, got, want] of [['the hub\'s list holds it', await doors(HELD), '[true,true,"far 9 4"]'], ['its list let go of it, and the hub has a row of it', await doors(LEFT), '[true,true,"far 9 4"]'], ['above all that the list holds', await doors(far), `[false,false,"${TOO}"]`], ['its name given to a later place of the file', await doors({ ...far, inList: false }), `[false,false,"${TOO}"]`],
       ['a card of this window', await doors(person, 'chat-msg'), '[true,true,"p1 9 4"]'], ['the window\'s own message, drawn by line too', await doors({ ...person, inList: true }), '[true,true,"p1 9 4"]'], ['a held card that is no message of the person\'s', JSON.stringify([!!drawn({ ...HELD, originKind: 'peer-message' }, {}, GAP), phone({ ...HELD, originKind: 'peer-message' })]), '[false,false]']])
       if (got !== want) bad.push(`view:a-card-drawn-by-line: ${what} (${got})`);
     // RED: as it was, no button on any such card while the phone offered it on every one; the button on every one; the press that looks among this window's cards alone
-    const LINE = "if (el.classList?.contains?.('chat-gap-msg') && msg?.inList !== true) return;", RLIFT = ['src/lib/chat-renderers.js', '  addRewindBtn(el, msg) {', '  extractMsgText(msg) {', { rewindPointOf: door.rewindPointOf, backendFeatureCaps: metaCaps, UI_ICONS: { rewind: '<svg/>' }, t: T, document: doc }];
+    const LINE = "if (el.classList?.contains?.('chat-gap-msg') && msg?.inList !== true && msg?.inRows !== true) return;", RLIFT = ['src/lib/chat-renderers.js', '  addRewindBtn(el, msg) {', '  extractMsgText(msg) {', { rewindPointOf: door.rewindPointOf, backendFeatureCaps: metaCaps, UI_ICONS: { rewind: '<svg/>' }, t: T, document: doc }];
     const button = (to, msg) => { const X = lift(...RLIFT, [LINE, to]), x = Object.assign(new X(), { _onRewind() { }, _canRewind: () => true, backend: 'claude', sessionId: 'sess-1' }), host = el(GAP); x.addRewindBtn(host, msg); return !!host.querySelector(':scope > .chat-rewind-btn'); };
-    const Offers = lift(...MENU, ['this._rewindHeld(msg) && ', '']), Here = redV('msg.inList === true && !this._messages.some((m) => m.id === msg.id) ? [msg] : this._messages;', 'this._messages;'), own = view._planOver; view._planOver = Here.prototype._planOver;
+    const Offers = lift(...MENU, ['this._rewindHeld(msg) && ', '']), Here = redV('this._hubKnows(msg) && !this._messages.some((m) => m.id === msg.id) ? [msg] : this._messages;', 'this._messages;'), own = view._planOver; view._planOver = Here.prototype._planOver;
     const here = await pressed(HELD); view._planOver = own; delete view._planOver;
-    const reds = JSON.stringify([button("if (el.classList?.contains?.('chat-gap-msg')) return;", HELD), phone(far, Offers), button('', far), here]);   // stale-pins: kept — the red copy's own text
-    if (reds !== `[false,true,true,"${TOO}"]`) bad.push(`view:RED CONTROL a card drawn by line offers what the press refuses, or refuses what it could (${reds})`);
+    const reds = JSON.stringify([button("if (el.classList?.contains?.('chat-gap-msg')) return;", HELD), phone(far, Offers), button('', far), here, button("if (el.classList?.contains?.('chat-gap-msg') && msg?.inList !== true) return;", LEFT)]);   // stale-pins: kept — the red copies' own text
+    if (reds !== `[false,true,true,"${TOO}",false]`) bad.push(`view:RED CONTROL a card drawn by line offers what the press refuses, or refuses what it could (${reds})`);
     // 主开发 r17530 (2): far up, «go to the end first» is no help for a card whose name a later place of the file took (the page says so on it: src/lib/chat-view-seek.js nameByPlace)
     const lost = { ...far, inList: false }, OLDPART = 'This is an older part of the conversation. Go to the end of the conversation first, then come back to this message and rewind.'; view._teleported = true;
     const up = [await pressed(lost), await pressed(far)], own2 = view._rewindFromMessage; view._rewindFromMessage = redV(' && msg.inList !== false) this._sayOlderPart();', ') this._sayOlderPart();').prototype._rewindFromMessage;
@@ -1359,7 +1359,7 @@ say('— §9 the page\'s door');
     at(0, 0, { _teleported: true }); const gap = await asked(all[1]); at(3, 5); const above = await asked(all[1]); said.length = 0; at(0, 3); view._sayRewindRefusal('page-behind', 'moved'); const behind = (said[0] || [])[0]; said.length = 0; at(0, 5); view._sayRewindRefusal('page-behind', 'moved');
     const OLDER = /This is an older part of the conversation\. Go to the end of the conversation first, then come back to this message and rewind\.$/;
     if (!OLDER.test(gap) || !/This message is too far back in the conversation to be rewound to\.$/.test(above) || !OLDER.test(behind) || !/not shown the newest messages/.test((said[0] || [])[0])) bad.push(`view:the-older-part-says-so (${[gap, above, behind, (said[0] || [])[0]].join(' | ')})`);
-    const Now = redV('...(this._awayFromEnd() && this._shownTo ? { shownTo: this._shownTo } : {}) };', '};'), own = view._shownNow; view._shownNow = Now.prototype._shownNow; at(3, 5); view._noteShown(); at(0, 2); const red = await asked(all[1]); view._shownNow = own; delete view._shownNow;
+    const Now = redV('...((!seen || this._awayFromEnd()) && this._shownTo ? { shownTo: this._shownTo } : {}) };', '};'), own = view._shownNow; view._shownNow = Now.prototype._shownNow; at(3, 5); view._noteShown(); at(0, 2); const red = await asked(all[1]); view._shownNow = own; delete view._shownNow;
     if (red !== 'w2>') bad.push(`view:RED CONTROL what was shown is not named (${red})`);
     // THE NEWEST MESSAGE THAT GOES is named to a reader who is not at the end: scrolled up in a window that ends with the conversation, or in an older part of it. At the end the confirm is as it was
     view._atLiveTail = lift('src/lib/chat-view.js', '  _atLiveTail(scrollTop, scrollHeight, clientHeight) {', '  /** THE PIN CHANGES IN ONE PLACE', {}).prototype._atLiveTail;   // the page's own measure of the end
@@ -1370,9 +1370,10 @@ say('— §9 the page\'s door');
       return Array.isArray(m) && /taken back — 2 turns/.test(m[0]) ? m.slice(1).join(' / ') : typeof m === 'string' && /taken back — 2 turns/.test(m) ? 'the number alone' : `no confirm (${said.map((s) => s[0])})`;
     };
     const YOURS = { yours: true, text: 'and then' }, AGENTS = { yours: false, text: 'the answer' }, UP = { _pinned: false }, END = { _pinned: true }, OLDEST = { _pinned: true, _windowEnd: 4 }, list = (scrollTop) => ({ scrollTop, scrollHeight: 1000, clientHeight: 400, querySelectorAll: () => [] });
-    const says = [await worded(END, YOURS), await worded(UP, YOURS), await worded(UP, AGENTS), await worded(OLDEST, AGENTS), await worded(UP, null)].join(' | '), placed = [await worded({ _pinned: false, _messageList: list(600) }, YOURS), await worded({ _pinned: true, _messageList: list(100) }, YOURS)].join(' | ');
+    const says = [await worded(END, YOURS), await worded(UP, YOURS), await worded(UP, AGENTS), await worded(OLDEST, AGENTS), await worded(UP, null)].join(' | '), gone = [await worded(UP, null, null, { newestLeft: true }), await worded(END, null, null, { newestLeft: true }), await worded(UP, null, redV('else if (said.newestLeft === true && ', 'else if (false && '), { newestLeft: true })].join(' | '), placed = [await worded({ _pinned: false, _messageList: list(600) }, YOURS), await worded({ _pinned: true, _messageList: list(100) }, YOURS)].join(' | ');
     view._messageList = undefined;
     if (says !== 'the number alone | The newest of your messages that is taken back: “and then” | The newest of the agent\'s messages that is taken back: “the answer” | The newest of the agent\'s messages that is taken back: “the answer” | the number alone') bad.push(`view:the-confirm-names-the-newest-that-goes (${says})`);
+    if (gone !== 'The newest message that is taken back is not quoted here: only steps of the agent come after it. | the number alone | the number alone') bad.push(`view:the-confirm-says-that-the-newest-is-not-quoted (${gone})`);   // …the last: RED, the sentence left out
     if (placed !== 'the number alone | The newest of your messages that is taken back: “and then”') bad.push(`view:the-end-is-read-from-the-place-not-the-pin (${placed})`);
     // …at the end as well, where the end does not show it; and where later messages stand above the pressed one, that
     const BEHIND = { ...YOURS, behind: true }, OVER = { above: true }, told = [await worded(END, BEHIND), await worded(END, YOURS, null, OVER), await worded(UP, YOURS, null, OVER), await worded(END, null, null, OVER)].join(' | '), OVERS = 'Some messages that stand above it here were written after it: they are taken back too.', NEWEST = 'The newest of your messages that is taken back: “and then”';
@@ -2222,9 +2223,14 @@ say('— §9 the page\'s door');
   // the tree's own lines. The catch-up would fetch what came after and strike nothing. RED: the lines as they were
   {
     const SRCV = read('src/lib/chat-view.js'), lines = /const missedCut = [^\n]*\n\s*if \(\(this\._seqPoisoned \|\| missedCut\)[\s\S]*?\n {6}\}/.exec(SRCV)?.[0] || '';
-    const built = (src, slab, held = [{ id: 'a' }, { id: 'b' }]) => { const v = { _messages: held, _seqPoisoned: false, _trace() { }, n: 0, _fullViewReset() { this.n++; } }; new Function('msg', src).call(v, { messages: slab }); return v.n; };
+    const built = (src, slab, held = [{ id: 'a' }, { id: 'b' }], more = {}, at = {}) => { const v = { _messages: held, _seqPoisoned: false, _lastSeq: 40, _seqEpoch: 7, ...at, _trace() { }, n: 0, _fullViewReset() { this.n++; } }; new Function('msg', src).call(v, { messages: slab, normEpoch: 7, ...more }); return v.n; };
     const got = [[{ id: 'a' }, { id: 'b', rewound: 'rollback' }], [{ id: 'a' }, { id: 'b' }], [{ id: 'z', rewound: 'rollback' }], undefined].map((s) => built(lines, s)).join() + '/' + built(lines, [{ id: 'b', rewound: 'rollback' }], [{ id: 'b', rewound: 'rollback' }]);
     const red = built(anchored(lines, '(this._seqPoisoned || missedCut)', '(this._seqPoisoned)', 'the poisoned view alone'), [{ id: 'b', rewound: 'rollback' }]);
+    // …and by the number of the op, where the slab shares no card with this window: a reader far above it, whose page was past the hub's ring. One already applied, one of another epoch (another reset answers that) and a hub that says none ask for nothing
+    const slab = [{ id: 'z' }], byNumber = (src) => [[{ cutSeq: 41 }], [{ cutSeq: 40 }], [{}], [{ cutSeq: 41, normEpoch: 8 }], [{ cutSeq: 41 }, { _lastSeq: null, _seqEpoch: null }], [{ cutSeq: 41, messages: undefined }]].map(([more, at]) => built(src, slab, undefined, more, at)).join();
+    ok(byNumber(lines) === '1,0,0,0,0,0', 'a rewind whose op this view never got, told by its number: the window is built again though it shares no card with the answer; one it applied, one of another epoch, none said: not', byNumber(lines));
+    const unsaid = byNumber(anchored(lines, '(msg.cutSeq > this._lastSeq && msg.normEpoch === this._seqEpoch) || ', '', 'the cards of both alone'));
+    ok(unsaid === '0,0,0,0,0,0', 'RED (the cards of both alone): what was taken back stands on, each with its button', unsaid);
     ok(!!lines && got === '1,0,0,0/0', 'a cut missed while the connection was gone: the view is built again from the hub\'s own answer; with no cut, one it holds struck already, or one of cards it does not hold, it is not', got);
     ok(red === 0, 'RED (the poisoned view alone): the card goes on standing', red);
   }

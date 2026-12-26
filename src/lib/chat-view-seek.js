@@ -3,6 +3,7 @@ import { metric } from './telemetry-client.js';
 import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, pastHeld, cardMark, holdNames, rangeNoteWords, rangeNoteOnce, runningIn, notCheckedWords, notPlacedWords, probeFailedWords, isElsewhere } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 import { anchorable } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): which cards carry an id a page can be asked by
 import { askState, isWaiting } from '../helper-ask.js';   // PURE (lane S1): is a question on a card still waiting for the person (_keepOpenAsk)
+import { isSummary } from '../rewind-door.js';   // PURE: a compaction's own summary, which no rewind takes
 import { placeId } from '../history-seam.js';   // PURE: a card's name with its own file line
 import { cardElOf, placeCardOf, hitCardOf } from './chat-search.js';   // E5 (主开发 r9267 (9)): a search hit's landing compares the card's id — the one compare
 
@@ -40,7 +41,7 @@ const gapLineOf = (el, file = null) => (el.dataset.line && (el._lineFile || null
 function nameByPlace(el) {
   const id = placeId(el.dataset.gapId, Number(el.dataset.line));
   el.dataset.gapId = id; el.dataset.cardId = id;
-  for (const k of ['_rawMsg', '_gapRecord']) if (el[k]) { el[k].inList = false; el[k] = { ...el[k], id }; }
+  for (const k of ['_rawMsg', '_gapRecord']) if (el[k]) { el[k].inList = false; el[k].inRows = false; el[k] = { ...el[k], id }; }
   el.querySelector?.(':scope > .chat-rewind-btn')?.remove();
   onlyTheLater(el);
 }
@@ -967,6 +968,7 @@ export function installChatSeek(ChatView) {
      *  converter's word for a result whose call has no card in the window) — a still-running card only; a part opened stays open */
     _editGapCard(id, fields) {
       if (!this._messageList || !fields) return 0;
+      if (fields.struckAbove) return this._strikeAbove(fields.struckAbove);   // a rewind that went above the list's begin: no one card's
       if (fields.movedOn) { const gone = this._dropGapCard(id), { movedOn, ...since } = fields; if (!Object.keys(since).length) return gone; fields = since; }   // what the card said after its move is of the copy that stays
       let n = 0;
       try {
@@ -1091,6 +1093,7 @@ export function installChatSeek(ChatView) {
     if (msg.id) { el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); }
     onlyTheLater(el);
     if (msg.role === 'system') el._gapRecord = msg;   // the renderer keeps a stub on such a card (renderSystemMsg): its details, and an edit of it, need the record
+    if (isSummary(msg)) el._gapSummary = true;   // …and on this one: a rewind that passes over it leaves it as it is (chat-floor.js _strikeAbove)
     el._gapUuid = msg.uuid || null;
     if (Number.isFinite(msg.srcLine)) el.dataset.line = msg.srcLine;
     if (msg.ts) el.dataset.ts = msg.ts;

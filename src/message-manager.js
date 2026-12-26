@@ -1270,6 +1270,7 @@ class MessageManager extends MessageWindow {
         else if (m.noticeKind === 'rewound' && m.ts === p.at && m.content[0].rewindData.before) p.far = true;
       }
     });
+    for (const p of marks) if (p.slot === null && this._leftAt(p.target) >= 0) p.slot = this._leftStruck(p.target) ? -1 : Infinity;   // it left the list: all that stands here came after it
     return marks.map((p) => ({ at: p.at, slot: p.slot === null ? (p.far ? -1 : Infinity) : p.slot }));
   }
   /** a card of the moment `at`, laid at `slot` after the conversion (a deliverable's): did a rewind pressed later take back what stands there? The marks move with it */
@@ -1279,6 +1280,10 @@ class MessageManager extends MessageWindow {
     return took;
   }
 
+  /** A MESSAGE THAT LEFT THE LIST (a floor): the place of its row, by its record (src/history-rows.js; -1: none, and always where no card has left), and whether it was taken back */
+  _leftAt(uuid) { return this._leftRows ? this._leftRows.findUuid(uuid, { last: true }) : -1; }
+  _leftStruck(uuid) { const i = this._leftAt(uuid); return i >= 0 && this._leftRows.over(this.messages).markAt(i) !== null; }
+
   // B-437e: the CLI's answer to OUR request (vsr-): the cut at its echo when held, ONE rewind-answer with the reply as it came ⇒ kb-file-structure «rewind-door.js»
   _processRewindAnswer(resp, emit) {
     const requestId = String((resp && resp.request_id) || '');
@@ -1287,7 +1292,7 @@ class MessageManager extends MessageWindow {
     const echo = body && body.rewound === true ? body.targetMessageUuid : null;
     const asked = [this._rewindPressed, this._rewindAsked].find((a) => a && a.id === requestId) || null;
     if (echo) this._rewindPresses = withPress(this._rewindPresses, asked, body);   // r15689: when it was pressed ⇒ kb-file-structure «rewind-door.js»
-    const cut = echo && this.messages.some((m) => m && m.uuid === echo) ? this._processRewindCut({ targetUuid: echo, untilId: asked && asked.lastId }, emit) : null;
+    const cut = echo && (this.messages.some((m) => m && m.uuid === echo) || this._leftAt(echo) >= 0) ? this._processRewindCut({ targetUuid: echo, untilId: asked && asked.lastId }, emit) : null;
     if (emit) this._emit({ op: 'meta', subtype: 'rewind-answer', data: { requestId, answer: body, taken: cut ? cut.taken : 0, already: !!(cut && cut.already) } });
   }
 
@@ -1303,7 +1308,7 @@ class MessageManager extends MessageWindow {
     if (this._pendingRowCut && this._healsThePendingCut(raw)) { this._pendingRowCut = null; return; } // the CLI healed: no cut was made
     if (this._pendingRowCut) this._flushRowCut(emit);
     if (raw.rewound !== true) return;
-    const press = this.rewindMoment(raw), made = !!press && this.messages.some((m) => m && m.uuid === press.target && m.rewound);   // the CLI's answer made this cut: the row is its twin, on its own road from that message on (madeUuid)
+    const press = this.rewindMoment(raw), made = !!press && (this.messages.some((m) => m && m.uuid === press.target && m.rewound) || this._leftStruck(press.target));   // the CLI's answer made this cut: the row is its twin, on its own road from that message on (madeUuid)
     this._pendingRowCut = { targetUuid: typeof raw.cutUuid === 'string' ? raw.cutUuid : (press && !made && press.target) || null, leafUuid: 'leafUuid' in raw ? raw.leafUuid : undefined, madeUuid: made ? press.target : null, rk: this._currentRk, line: this._currentLine, ts: this._currentTs };
     if (press) this._flushRowCut(emit);   // r15689: its press is known, so the CLI granted it: no heal follows, and a card that came after the press stands
   }
@@ -1314,6 +1319,7 @@ class MessageManager extends MessageWindow {
   _namesThePendingCut(leafUuid) {
     if (typeof leafUuid !== 'string' || !leafUuid) return false;
     if (leafUuid === this._tipUuid || leafUuid === this._tipTurnUuid) return true;   // the tip itself, often a tool result's record, which draws no card: whatever the cut takes, it takes
+    if (this._leftRows) { const held = this._leftRows.over(this.messages), c = held.cut(this._pendingRowCut); if (c.row >= 0 && this._leftAt(leafUuid) >= c.row) return true; }   // a card that left lies inside it
     const c = cutOf(this._cutCards({ ...this._pendingRowCut, alsoUuid: leafUuid }), this._pendingRowCut);   // under a pass's ledger the heal's leaf may be a row: named, so its uuid is read
     // E4 stage 2a follow (主开发 r9364 (5)): a resident whose records do not reach the start holds no anchor older than it — every card it
     // holds lies inside such a cut, so a heal naming one of them is a heal (else the resident would strike what the CLI kept)
@@ -1340,33 +1346,35 @@ class MessageManager extends MessageWindow {
   // B-437e: the cut — struck in place (rollback), ONE notice; a twin record cuts nothing; an unheld anchor is said ⇒ kb-file-structure «rewind-door.js»
   _processRewindCut({ targetUuid = null, leafUuid = undefined, untilId = null, madeUuid = null } = {}, emit) {
     const list = this._cutCards({ targetUuid, leafUuid });
-    const c = cutOf(list, { targetUuid, leafUuid, untilId, madeUuid });
+    // A FLOOR (`_leftRows`): the same cut goes over the rows of the cards that left as well, and makes its marks in the same walk (src/history-rows.js cutOver); `ids` are the list's alone, the numbers all of it
+    const held = this._leftRows ? this._leftRows.over(this.messages) : null, cut = (by) => (held ? held.cut(by, { strike: 'rollback' }) : cutOf(list, by)), above = (of) => (held ? { above: held.above(of) } : {});
+    const c = cut({ targetUuid, leafUuid, untilId, madeUuid });
     if (c.already) { // a twin: its leftovers (a card drawn after the cut) join the cut it has — no second notice
-      const left = c.ids.length ? applyRewound(list, c.ids, 'rollback') : [];
+      const left = held ? c.ids : c.ids.length ? applyRewound(list, c.ids, 'rollback') : [];
       if (this._ledger && this._ledger.noteMarked) this._ledger.noteMarked(list, left);   // E4 stage 2a: a pass records the marks it set
       if (this._ledger) this._ledger.commit(list);
-      if (emit && left.length) this._emit(rewoundOp({ harness: 'claude', toMessageId: left[0], ids: left, kind: 'rollback', ts: this._currentTs }));
+      if (emit && (left.length || c.row >= 0)) this._emit(rewoundOp({ harness: 'claude', toMessageId: left[0], ids: left, ...above(c), kind: 'rollback', ts: this._currentTs }));
       return { taken: 0, already: true };
     }
     // E4 stage 2a follow (主开发 r9364 (5), r9410, r9424): THE ANCHOR BEFORE THIS VIEW — a view NOT PROVEN WHOLE (rebuildHistory's word:
     // recordsFromStart false — a tail load, any paired machine's conversation, a whole load released and built again) whose cut names a
     // record it was never fed: every card it holds before the cut's row (up to the request's last id) was taken back, as the whole
     // marks them; the notice says the cut began before this view. A record it WAS fed that makes no card: stage 1's notice, nothing struck
-    let take = c.ids, before = false;
+    let take = c, before = false;
     const anchor = typeof targetUuid === 'string' && targetUuid ? targetUuid : typeof leafUuid === 'string' && leafUuid ? leafUuid : null;
     const unseen = !!anchor && !!this._fedUuids && !this._fedUuids.has(anchor);   // r9410: its record never fed to this view — before it; fed and cardless: stage 1's notice
     if (!c.placed && this.recordsFromStart === false && unseen) {
-      take = cutOf(list, { leafUuid: null, untilId }).ids;   // r9424 (3): the cut's own take from the view's first card (one maker)
-      if (this._farCuts && this._farCuts.has(anchor)) return this._farTwin(list, take, emit);   // r9424 (3): a twin row of a far cut made
+      take = cut({ leafUuid: null, untilId });   // r9424 (3): the cut's own take from the view's first card (one maker)
+      if (this._farCuts && this._farCuts.has(anchor)) return this._farTwin(list, take, emit, held);   // r9424 (3): a twin row of a far cut made
       (this._farCuts || (this._farCuts = new Set())).add(anchor);
       before = true;
     }
-    const prompts = take.filter((id) => isPersonPrompt(this._cardById(id))).length;
-    const ids = applyRewound(list, take, 'rollback');
+    const prompts = held ? take.prompts : take.ids.filter((id) => isPersonPrompt(this._cardById(id))).length;
+    const ids = held ? take.ids : applyRewound(list, take.ids, 'rollback');
     if (this._ledger && this._ledger.noteMarked) this._ledger.noteMarked(list, ids);   // E4 stage 2a: a pass records the marks it set
     if (this._ledger) this._ledger.commit(list);
-    if (c.placed && !ids.length) return { taken: 0 };
-    const n = ids.length;
+    const n = held ? take.taken : ids.length;
+    if (c.placed && !n) return { taken: 0 };
     // English fallback + the numbers (the 2.227.4 noticeKind contract)
     const text = c.placed
       ? `Rewound to before your message — ${n} message${n === 1 ? '' : 's'} taken back (files unchanged)`
@@ -1378,16 +1386,16 @@ class MessageManager extends MessageWindow {
     });
     if (emit) {
       this._emit({ op: 'create', message: msg });
-      if (n) this._emit(rewoundOp({ harness: 'claude', toMessageId: ids[0], ids, kind: 'rollback', ts: this._currentTs }));
+      if (n) this._emit(rewoundOp({ harness: 'claude', toMessageId: ids[0], ids, ...above(take), kind: 'rollback', ts: this._currentTs }));
     }
     return { taken: n };
   }
 
   /** r9424 (3): the TWIN of a far cut already made in this conversion (the restart merge reads both records of one rewind): its
    *  leftovers (cards drawn between the two records) join the cut it has — no second notice, as cutOf's own twin */
-  _farTwin(list, take, emit) {
-    const left = applyRewound(list, take, 'rollback');
-    if (emit && left.length) this._emit(rewoundOp({ harness: 'claude', toMessageId: left[0], ids: left, kind: 'rollback', ts: this._currentTs }));
+  _farTwin(list, take, emit, held = null) {
+    const left = held ? take.ids : applyRewound(list, take.ids, 'rollback');
+    if (emit && (left.length || take.row >= 0)) this._emit(rewoundOp({ harness: 'claude', toMessageId: left[0], ids: left, ...(held ? { above: held.above(take) } : {}), kind: 'rollback', ts: this._currentTs }));
     return { taken: 0, already: true };
   }
 

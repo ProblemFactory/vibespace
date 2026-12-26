@@ -6,6 +6,7 @@
 // Installed on ChatView.prototype at chat-view.js's module tail, as chat-view-seek.js is.
 import { t } from './i18n.js';
 import { finderOf, markerOf } from './chat-place.js';
+import { isSummary } from '../rewind-door.js';
 
 const whole = (n) => Number.isInteger(n);
 
@@ -28,24 +29,33 @@ export function installChatFloor(ChatView) {
       return true;
     },
     _floorAt() { return this._historyFloor ? this._historyFloor.at : 0; },
-    /** AT A RISE NO ASK GOES OUT AND NO CARD GOES. Two things are looked at again: a start the page had learned that was the floor's own (the hub says where its list begins, and
-     *  the page keeps the line of POSITION 0), and the «Rewind to here» of the messages the list let go of */
-    _floorStands(floor) {
-      if (this._gapBounds && this._gapBounds.tailStartLine === floor.line) this._gapBounds = { ...this._gapBounds, tailStartLine: null };
-      const gone = [...(this._messageList?.querySelectorAll?.('.chat-rewind-btn') || [])].filter((btn) => { const card = btn.parentNode, msg = card && this._recordOf(card); return !!msg && this._belowFloor(msg, card.classList.contains('chat-gap-msg')); });
-      // the button's room beside the words stays, as wide as the page has it now: a line that wraps anew moves every card (r17653)
-      const rooms = gone.flatMap((btn) => [...btn.parentNode.querySelectorAll('.chat-text')].map((el) => [el, getComputedStyle(el).paddingRight]));
-      for (const btn of gone) btn.remove();
-      for (const [el, room] of rooms) el.style.paddingRight = room;
-    },
+    /** AT A RISE NO ASK GOES OUT, NO CARD GOES AND NO DOOR («Rewind to here» stands on the messages the list let go of: the hub keeps a row of each, src/history-rows.js). One thing is looked
+     *  at again: a start the page had learned that was the floor's own (the hub says where its list begins, and the page keeps the line of POSITION 0) */
+    _floorStands(floor) { if (this._gapBounds && this._gapBounds.tailStartLine === floor.line) this._gapBounds = { ...this._gapBounds, tailStartLine: null }; },
     /** …and the start an answer says while a floor stands is the floor's: what the page keeps */
     _ownStart(said) { return this._historyFloor ? this._gapBounds?.tailStartLine ?? null : said; },
-    /** is this card older than the list? One of the window's by its place, one drawn by its line (`byLine`) by that */
-    _belowFloor(msg, byLine = false) {
-      const floor = this._historyFloor; if (!floor) return false;
-      if (byLine) return !(msg.srcLine >= floor.line);
-      const i = (this._messages || []).findIndex((m) => m.id === msg.id);
-      return i >= 0 && this._windowStart + i < floor.at;
+    /** A REWIND WENT ABOVE THE FLOOR. Its op names the cards of the hub's list; those that left it before are said from the first one taken back up to the floor, by place (`at`, `to`: this
+     *  window's own) and by line (`line`, `toLine`: one drawn by its line in the file). Struck as the cut itself does it: no notice of an earlier rewind, no compaction's summary, nothing
+     *  that is struck. A card the hub said its row of (`rowAt`) is judged by that place, whatever file its page was read from. One that knows no line (a card the hub laid among them) goes with
+     *  the one before it. One of another file than the list's, and with no row, stands: its line says nothing here */
+    _strikeAbove({ at, to, line, toLine, kind }) {
+      const stands = (m) => !!m && !m.rewound && m.noticeKind !== 'rewound' && !isSummary(m), file = this._historyFloor?.file || null;
+      (this._messages || []).forEach((m, i) => {
+        if (this._windowStart + i < at || this._windowStart + i >= to || !stands(m)) return;
+        m.rewound = kind;
+        const el = this._elements.get(m.id); if (el) this._markRewoundEl(el, kind);
+      });
+      let inside = false, n = 0;
+      for (const el of this._messageList?.querySelectorAll?.('.chat-gap-msg') || []) {
+        const rec = this._recordOf(el);
+        if (rec?.inRows === true && Number.isInteger(rec.rowAt)) inside = rec.rowAt >= at && rec.rowAt < to;
+        else if (el._lineFile && file && el._lineFile !== file) { inside = false; continue; }
+        else if (el.dataset.line) inside = Number(el.dataset.line) >= line && Number(el.dataset.line) < toLine;
+        if (!inside || el._gapSummary || !stands(rec)) continue;
+        for (const m of [el._rawMsg, el._gapRecord]) if (m) m.rewound = kind;
+        this._markRewoundEl(el, kind); n++;
+      }
+      return n;
     },
     /** A CARD OF BEFORE THE FLOOR COMES BACK AS A CREATE AT THE LIST's END (one the hub keeps beside its list, unit 14), by its own name, and this window may have it drawn still where it stood:
      *  by its place, or on a page of the older part. ONE CARD, ONCE, and the create is never passed over for its name: every later place counts it. Where the new one is drawn now, the old one

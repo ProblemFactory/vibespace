@@ -13,12 +13,13 @@
  * THE MAKING CAN THROW (a store's own reader, the file's mark): the step throws then, nothing is written, and that is no refusal: its caller has to expect both.
  * A cut can let go only a card that something else gives back: the conversation's file (a card that knows its own line), or the store of a card of the hub's own. The
  * file gives back what its record says: a word the list alone held of such a card goes with it (the handbook, «WHAT THE LIST ALONE HOLDS»). THE LOOP: one turn, and it grows with the
- * list, the cards that stay among it. CUT_MAX cards leave at a time, at most (`too-many`): who has more to let go does it in portions, a turn of the loop each. WHAT NOTHING HERE CAN CHECK is the byte: the offsets live with the reader of the file (and, for a list born here that no load
+ * list, the cards that stay among it. ONE ROW OF EACH STAYS (src/history-rows.js, on the manager: `_leftRows`), for a rewind goes back to a message above the floor as to any other (主开发 r17699). CUT_MAX cards leave at a time, at most (`too-many`): who has more to let go does it in portions, a turn of the loop each. WHAT NOTHING HERE CAN CHECK is the byte: the offsets live with the reader of the file (and, for a list born here that no load
  * stamped, which file that is). Unit 14 takes both from src/server/card-lines.js recordAt.
  */
 const { HISTORY_FLOOR, anchorable } = require('../history-at.js');
 const HOMES = require('../card-homes.js');
 const { owedOf } = require('../history-census.js');
+const { HistoryRows } = require('../history-rows.js');
 const { CARRIED } = require('../history-pass.js');
 const { Dues, duesFor, dueWaits, noteAside } = require('../normalizers.js');
 const { rewindOut } = require('./rewind-requests.js');
@@ -42,7 +43,7 @@ const BESIDE = Object.freeze([
   ['_floatSeq', 'window', 'the order messages went afloat'],
   ['_landedFloats', 'window', 'the messages that took their place'],
   ['_openedBy', 'window', 'the card that opened a turn, and the cards it landed'],
-  ['_rewindPressed', 'window', 'a rewind pressed: the last card of its cut'],
+  ['_rewindPressed', 'fold', 'a rewind pressed: the last card of its cut. Its row answers for it: without the bound an answer that comes late would take back what was sent after the press'],
   ['_rcOffers', 'window', 'the offers of a credit (one still open never leaves)'],
   ['_openText', 'window', 'the text of an answer still being written, the card itself (while it is open it never leaves)'],
   ['_cliUserUuids', 'fold', 'a record\'s uuid → its card: the wrapper\'s late copy of a message whose own record was drawn draws no second bubble'],
@@ -53,7 +54,7 @@ const BESIDE = Object.freeze([
 const ELSEWHERE = Object.freeze([
   ['_searchIx', 'owed', 'the search index\'s cursor, a position: a card that leaves before it was sent is met by no later walk, and its words are found again once the file is read, when the conversation stops. Unit 14 has the index sent what it owes before it cuts'],
   ['search index rows', 'stays', 'a card\'s words are found as before, and the hit names a card of an older page'],
-  ['a page\'s id on its way to a hub door', 'refused', 'a press that names a card that left is answered as one whose message is not in the list (target-not-found)'],
+  ['a page\'s id on its way to a hub door', 'found', 'a rewind to a card that left, and its question about files, find the card\'s row (`_leftRows`); any other press is answered as for a message that is not in the list (target-not-found)'],
   ['the rewind\'s kept-lines record', 'stays', 'nobody reads the card\'s id there'],
   ['an older page (no history-at word)', 'waits', 'such a page has no word for a floor either: unit 14 asks wordlessSince before it cuts. The step does not'],
 ]);
@@ -113,7 +114,7 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   if (session && (session._rebuildPromise || session._rebuildQueue)) return no('rebuilding');
   if (!mm || session._historyLoaded !== true || !Array.isArray(mm.messages) || !mm.messages.length) return no('no-list');
   if (session.host) return no('other-machine');
-  if (rewindOut(session)) return no('rewind-out');   // its answer strikes the cards of this list, from the message it names on: with that one gone it would strike none
+  if (rewindOut(session)) return no('rewind-out');   // its answer strikes from the message it names to the last card of its moment, a walk over what is there then: no card moves out of the list under it
   if (mm.constructor.CARD_UUID !== true) return no('no-record-ids');
   const born = bornHere(session), was = session._residentStart;
   const stamp = born ? { ino, dev, byte: 0, runCut: null } : was && Number.isFinite(was.byte) && was.ino != null ? was : null;
@@ -149,6 +150,11 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
     if (row.home === 'file' && (row.unproved || lineOf(m) === null || lineOf(m) >= line)) return no('not-in-file', m);
     if (row.home === 'stays' || (row.home === 'kept' && (row.unproved || !due))) return no('homeless', m);
   }
+  // …and the last one: a row of each. Written here, behind the rows of the cards that left before, and nobody's until the writes below show them all at once
+  const left = mm._leftRows || new HistoryRows({ lead: `${mm.sessionId}:` });
+  left.unstage();   // what a step that threw may have left behind
+  const bare = above.find((m) => !left.stage(m, lineOf(m)));
+  if (bare) { left.unstage(); return no('no-row', bare); }
 
   // what will be written, made whole before the first write
   const gone = new Set(above.map((m) => m.id)), at = mm.posOf(n), conv = session.claudeSessionId || session.backendSessionId;
@@ -160,6 +166,8 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   const start = { ...stamp, byte, skipped: 0, runCut: null, held: false };   // the rest as it was: `load` and `records` (which bytes the records were read from, and how many, do not move with a floor), `ahead` (nothing here proves it may go), `ring` (names)
   const floor = Object.freeze({ at, line, file: require('../transcript-service.js').fileMark(conv, start.dev, start.ino), epoch: epochOf(session) });   // the epoch its position counts in: the op, the attach and a page's answer all carry this object, and a window holds the number against the one it is drawn from
 
+  left.commit();
+  mm._leftRows = left;
   mm.messages = stay;
   mm._headCut = at;
   for (const [name, v] of holders) mm[name] = v;

@@ -4,13 +4,13 @@
 // chat-needs-card.js, chat-search.js) over a stand-in window, and THE HUB's OWN TWO ROUTES over a conversation whose list was cut by the hub's own step (./lib/floor-page.mjs).
 // No browser, no socket. THE WAY DOWN: test-chat-floor-down. NOTHING IN THE PRODUCT SETS A FLOOR YET (unit 14).
 // THE ORACLE: the same conversation, its file loaded whole and never cut.
-//   §1 THE FACT: who sets it, who raises it, what never moves it; at a rise nothing is asked for and no card goes
+//   §1 THE FACT: who sets it, who raises it, what never moves it; at a rise nothing is asked for, no card goes and no door
 //   §2 UP, over the floor: five windows, two states of the page's map, the range's cards and the old slab, every card once and in order; a rise while a page is on its way, by the op or by
 //      the answer alone; a cut between two cards of one record; a window whose top was let go of, or that begins at the file's first line; the Retry of a page that failed; with no floor: a
 //      file that was replaced, a paired machine's, a jumped view of a conversation held whole
 //   §3 A PLACE THAT WAS KEPT: five targets round the floor, and each of those who hand a place on
 //   §4 ANOTHER LIST ANSWERED, and an answer that does not say the word
-//   §5 THE REWIND's DOOR
+//   §5 A REWIND ABOVE THE FLOOR: the door stands on what the list let go of, the press is taken by the hub's own verdict, and the marks reach every card that is drawn and a page on its way
 //   §6 WHO MUST SAY WHERE THE LIST BEGINS
 //   §7 THE TWO CENSUSES: every door by its caller, and every 0 beside a place; red copies that ADD one
 // REDS: one cure taken out of a copy by a string-exact edit, judged on the witness its own leg names.
@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { El } from './lib/chat-window-stand.mjs';
-import { J, CWD, HUB, LIVE, routes, pool, read, when, chat, loaded, born, sigs, KINDS, NAMES } from './lib/floor-hub.mjs';
+import { J, CWD, HUB, LIVE, routes, pool, mod, read, when, typed, said, call, result, chat, loaded, born, sigs, KINDS, NAMES } from './lib/floor-hub.mjs';
 import { MU, hub, toasts, spent, copyOf, viewWithout, seekWithout, floorWithout, needsWithout, Page, VIEW_JS, SEARCH_JS, MAP_JS, recs, WHOLE, idle, world, attached, opened, shown, drawn, lineNow, asksOf, below, up, toTop, faults } from './lib/floor-page.mjs';   // the page, the hub, the conversation of 200 lines
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -79,16 +79,13 @@ try {
     /** the page had learned, from a hub that cut without saying it, that «its list begins at line 60»; and three cards wear the rewind's button */
     const rise = async (Of) => {
       const w = await world(), p = await opened(Of, w, { newest: 140 }), v = p.v; v._gapBounds = { ...v._gapBounds, tailStartLine: 60 };
-      const wears = [30, 60, 90].map((line) => p.list.children.find((el) => el._rawMsg?.srcLine === line)); for (const el of wears) { el.appendChild(new El('div', 0, 'chat-text')); el.appendChild(new El('button', 0, 'chat-rewind-btn')); }
-      const n = hub.asks.length, cards = p.list.children.length, had = globalThis.getComputedStyle, btn = (el) => el.children.filter((c) => c.classList.contains('chat-rewind-btn')).length;
-      globalThis.getComputedStyle = (el) => ({ paddingRight: btn(el.parentNode) ? '56px' : '0px' });   // the sheet's rule: the room is there while the button is
-      try { w.floor(60); } finally { globalThis.getComputedStyle = had; }
-      return { start: v._gapBounds.tailStartLine, buttons: wears.map(btn), room: wears.map((el) => el.children.find((c) => c.classList.contains('chat-text')).style.paddingRight || ''), asked: hub.asks.length - n, gone: cards - p.list.children.length };
+      const wears = [30, 60, 90].map((line) => p.list.children.find((el) => el._rawMsg?.srcLine === line)); for (const el of wears) el.appendChild(new El('button', 0, 'chat-rewind-btn'));
+      const n = hub.asks.length, cards = p.list.children.length; w.floor(60);
+      return { start: v._gapBounds.tailStartLine, buttons: wears.map((el) => el.children.filter((c) => c.classList.contains('chat-rewind-btn')).length), asked: hub.asks.length - n, gone: cards - p.list.children.length };
     };
-    const got = await rise(Page), start = await rise(await floorWithout('start-kept', [['if (this._gapBounds && this._gapBounds.tailStartLine === floor.line)', 'if (false)']])), door = await rise(await floorWithout('door-kept', [["return !!msg && this._belowFloor(msg, card.classList.contains('chat-gap-msg')); });", 'return false; });']])), bare = await rise(await floorWithout('room-gone', [['el.style.paddingRight = room;', 'void [el, room];']]));
-    ok(J(got) === J({ start: null, buttons: [0, 1, 1], room: ['56px', '', ''], asked: 0, gone: 0 }), 'a start that was the floor\'s own is forgotten, a message older than it loses its «Rewind to here»; nothing is asked for and no card goes', got);
-    ok(read('public/chat.css').includes('.chat-msg:has(> .chat-rewind-btn) > :is(.chat-compact-msg, .chat-bubble) .chat-text { padding-right: 56px; }') && J(bare.room) === '["","",""]' && J(bare.buttons) === '[0,1,1]', 'the button\'s room beside the words stays, so no line wraps anew and no card moves (hosted run of 2.369.459: 25 questions lost a line each); RED: without it', { bare: bare.room });
-    ok(start.start === 60 && J(door.buttons) === '[1,1,1]', 'RED: the floor\'s line stands for the line of place 0; a button that the press refuses', { start: start.start, door: door.buttons });
+    const got = await rise(Page), start = await rise(await floorWithout('start-kept', [['if (this._gapBounds && this._gapBounds.tailStartLine === floor.line)', 'if (false)']]));
+    ok(J(got) === J({ start: null, buttons: [1, 1, 1], asked: 0, gone: 0 }), 'a start that was the floor\'s own is forgotten, a message older than it keeps its «Rewind to here» (§5); nothing is asked for and no card goes', got);
+    ok(start.start === 60, 'RED: the floor\'s line stands for the line of place 0', { start: start.start });
   });
 
   console.log('§2 UP, OVER THE FLOOR');
@@ -452,15 +449,62 @@ try {
     p.v._historyStatus.retry(); ok(p.anew === 1, '…and its Retry reads the window anew: by its own places it would meet the same word', p.anew);
   });
 
-  console.log('§5 THE REWIND\'s DOOR');
+  console.log('§5 A REWIND ABOVE THE FLOOR');
   await leg('§5', async () => {
-    const w = await world(), p = await opened(Page, w, { newest: 130 }); w.floor(60); const v = p.v, at = (line) => v._messages.find((m) => m.srcLine === line), byLine = (line, inList) => ({ id: `line-${line}`, srcLine: line, inList });
-    const held = [at(50), at(60), at(90), byLine(50, true), byLine(60, true), byLine(90, true), byLine(90, false), { id: 'x', inList: true }].map((m) => v._rewindHeld(m));
-    ok(J(held) === '[false,true,true,false,true,true,false,false]', 'a message can be rewound to where the hub\'s list holds it now: a card of this window by its place, one drawn by its line by that line, and one whose line is not known never', held);
-    toasts.length = 0; const word = [v._saidBelowFloor(at(50), { reason: 'target-not-found' }), v._saidBelowFloor(at(90), { reason: 'target-not-found' }), v._saidBelowFloor(at(50), { reason: 'busy' })];
-    ok(J(word) === '[true,false,false]' && toasts.length === 1 && /too far back/.test(toasts[0]), 'pressed in the moment the list let go of it: the page says that it is too far back, and no other refusal is said so', { word, toasts: toasts.slice() });
-    const red = await (async () => { const q = await opened(await viewWithout('rewind-any', [['return (here || msg.inList === true) && !this._belowFloor(msg, !here); }', 'return here || msg.inList === true; }']]), await world(), { newest: 130 }); q.w.floor(60); return q.v._rewindHeld(q.v._messages.find((m) => m.srcLine === 50)); })();
-    ok(red === true, 'RED: the button stands over a message the press refuses', red);
+    const RQ = mod('src/server/rewind-requests.js'), HUMAN = { kind: 'human' }, of = (p) => p.list.children.filter((el) => el._rawMsg);
+    /** a window that can press: its asks go to the hub's own verdict, what it is told stands in `told` */
+    const pressing = async (Of, w, o = {}) => {
+      const told = []; Object.assign(w.session, { mode: 'chat', pty: { write() { } } });
+      const p = await opened(Of, w, { ...o, over: { _chatInput: { isStreaming: false }, _confirmRewind(msg, plan, m) { this._rewindInFlight = false; told.push(['asks', m.taken, m.turns]); }, _sayRewindRefusal(why) { this._rewindInFlight = false; told.push([why]); },
+        ws: { connected: true, request(q, heard) { const { type, sessionId, reqId, ...ask } = q; heard({ type: 'rewind-result', sessionId, reqId, ...RQ.requestRewind({ session: w.session, by: HUMAN, ...ask }) }); return () => { }; } } } });
+      return Object.assign(p, { told });
+    };
+    /** the hub's half of a press that was confirmed, and the program's yes */
+    const rewind = (w, line) => { const id = w.names.get(line), r = RQ.requestRewind({ session: w.session, msgId: id, lastSeenUuid: w.newest, by: HUMAN }); if (!r.ok) throw new Error(`the rewind was refused: ${r.reason}`); w.mm().processLive({ type: 'control_response', response: { subtype: 'success', request_id: r.requestId, response: { rewound: true, targetMessageUuid: w.recs[line].uuid } } }); };
+    const ready = async (o = {}) => { const w = await world(null, o); w.names = new Map(w.list().map((m) => [m.srcLine, m.id])); w.newest = w.list().filter((m) => m.role === 'user' && m.uuid).at(-1).uuid; return w; };
+    /** which lines are drawn as taken back */
+    const struck = (p) => of(p).map((el) => [p.v._recordOf(el), el]).filter(([, el]) => el.classList.contains('chat-msg-rewound')).map(([m]) => m.srcLine), linesOf = (p, from) => of(p).map((el) => p.v._recordOf(el)).filter((m) => Number.isInteger(m?.srcLine) && m.srcLine >= from).map((m) => m.srcLine);
+
+    // A LIST CUT AT LINE 60 UNDER A WINDOW THAT BEGINS AT LINE 37, the older part read by its lines up to the first one: the hub held lines 20 to 59 and has a row of each
+    const w = await ready(), p = await pressing(Page, w, { newest: 130 }); w.floor(60); await toTop(p);
+    const v = p.v, card = (line) => p.v._recordOf(of(p).find((el) => p.v._recordOf(el)?.srcLine === line)), knows = [10, 25, 30, 50, 60, 90].map((line) => [line, v._messages.includes(card(line)), card(line).inRows === true, v._rewindHeld(card(line))]);
+    ok(J(knows) === J([[10, false, false, false], [25, false, true, true], [30, false, true, true], [50, true, false, true], [60, true, false, true], [90, true, false, true]]), 'a message can be rewound to where the hub knows it: every card of this window, and one drawn by its line that the hub has a row of; not one from before the list was loaded', knows);
+    toasts.length = 0; for (const line of [10, 30, 50, 90]) v._rewindFromMessage(card(line));
+    ok(toasts.length === 1 && /too far back/.test(toasts[0]) && p.told.length === 3 && p.told.every((x) => x[0] === 'asks') && p.told[0][1] > p.told[1][1] && p.told[1][1] > p.told[2][1] && p.told[0][2] === 33, 'pressed: the hub\'s own verdict answers with how much goes, for one drawn by its line, for one of this window that its list let go of, and for one it holds; the one from before the load says that it is too far back', { toasts: toasts.slice(), told: p.told });
+    rewind(w, 30);
+    ok(J(struck(p)) === J(linesOf(p, 30)) && linesOf(p, 30).length === linesOf(p, 0).length - 24 && struck(p).includes(36) && struck(p).includes(50) && struck(p).includes(190), 'its yes: every card from that message on is drawn as taken back, those drawn by their line, those of this window from before the floor, and the list\'s; none before it', { struck: struck(p).slice(0, 12), n: [struck(p).length, linesOf(p, 0).length] });
+    // …while an older page is on its way: it was read before the rewind
+    const meanwhile = async (Of) => { const y = await ready(), q = await pressing(Of, y, { newest: 130 }); y.floor(60); let done = false; hub.after = async (a) => { if (a.road === 'lines' && !done) { done = true; rewind(y, 30); } }; await up(q); return [done, J(struck(q)) === J(linesOf(q, 30)), linesOf(q, 0)[0] < 30]; };
+    const late = await meanwhile(Page);
+    ok(J(late) === '[true,true,true]', 'a page that was on its way is drawn with the marks too', late);
+    // ONE LONG TURN ALONE STAYS IN THE LIST: the window holds no message to the agent
+    const quiet = chat(200, Object.fromEntries(Array.from({ length: 149 }, (_, k) => [51 + k, (t) => (!k ? said(t, 'msg_q0', 'still at it') : k % 2 ? call(t, `msg_q${k}`, `toolu_q${k}`) : result(t, `toolu_q${k - 1}`))]))), alone = async (Of) => { const y = await ready({ of: quiet }), q = await pressing(Of, y, { newest: 50 }); y.floor(60); await toTop(q); const none = !q.v._messages.some((m) => m.role === 'user'); q.v._rewindFromMessage(q.v._recordOf(of(q).find((el) => q.v._recordOf(el)?.srcLine === 30))); return [none, q.told.map((x) => x[0])]; };
+    const one = await alone(Page);
+    ok(J(one) === '[true,["asks"]]', 'where the window holds no message to the agent, one long turn alone, it names the last card it has shown, and the press is taken', one);
+    // what a cut above the list leaves standing, and whose lines it speaks of: by hand, over the pages of one window
+    const byHand = async (Of) => {
+      const y = await ready({ of: chat(200, { 31: (t) => ({ ...typed(t, 'This session is being continued from a previous conversation that ran out of context.'), isCompactSummary: true }) }) }), q = await opened(Of, y, { newest: 130 }); y.floor(60); await toTop(q);
+      const el = (line) => of(q).find((x) => Number(x.dataset.line) === line || q.v._recordOf(x)?.srcLine === line), names = {}; for (const line of [29, 30, 31, 32, 34, 35, 36, 37, 59, 60]) names[line] = el(line);   // a summary's element keeps a stub of its record: its line stands on it
+      delete names[32].dataset.line; for (const m of [names[34]._rawMsg, names[34]._gapRecord]) if (m) m.noticeKind = 'rewound'; for (const line of [35, 36]) names[line]._lineFile = 'another:file:1';
+      for (const line of [30, 31, 32, 35]) for (const m of [names[line]._rawMsg, names[line]._gapRecord]) if (m) delete m.rowAt;   // the hub said no row of these: the line speaks
+      const rows = y.mm()._leftRows, at = Array.from(rows.lines.subarray(0, rows.n)).indexOf(30);
+      q.v._applyRewound({ ids: [], above: { at, line: 30, to: rows.n, toLine: 60 }, kind: 'rollback' });
+      return Object.entries(names).filter(([, x]) => x.classList.contains('chat-msg-rewound')).map(([line]) => Number(line));
+    };
+    const hand = await byHand(Page);
+    ok(J(hand) === '[30,32,36,37,59]', 'a compaction\'s summary (31), an earlier rewind\'s notice (34) and a card of another file that the hub has no row of (35) stay as they are; one of another file whose row it said (36) goes by its place; one that knows no line (32) goes with the one before it; the list\'s own first card (60) is not said by it', hand);
+
+    const REDS = {
+      'the hub\'s row not asked': [await viewWithout('rows-unasked', [['return msg.inList === true || msg.inRows === true; }', 'return msg.inList === true; }']]), async (Of) => { const y = await ready(), q = await pressing(Of, y, { newest: 130 }); y.floor(60); await toTop(q); return q.v._rewindHeld(q.v._recordOf(of(q).find((x) => q.v._recordOf(x)?.srcLine === 30))); }, false],
+      'the marks by place left out': [await floorWithout('not-by-place', [['(this._messages || []).forEach((m, i) => {', '[].forEach((m, i) => {']]), byHand, [30, 32, 36]],
+      'the marks by line left out': [await floorWithout('not-by-line', [['Number(el.dataset.line) >= line && Number(el.dataset.line) < toLine;', 'false;']]), byHand, [36, 37, 59]],
+      'a card of another file judged by its file alone': [await floorWithout('row-unread', [['if (rec?.inRows === true && Number.isInteger(rec.rowAt)) inside', 'if (false) inside']]), byHand, [30, 32, 37, 59]],
+      'a summary taken along': [await floorWithout('summary-too', [[' || el._gapSummary || ', ' || ']]), byHand, [30, 31, 32, 36, 37, 59]],
+      'whatever file': [await floorWithout('any-file', [['if (el._lineFile && file && el._lineFile !== file)', 'if (false)']]), byHand, [30, 32, 35, 36, 37, 59]],
+      'a page on its way not told': [await viewWithout('way-untold', [['if (above) this._onEditMessage(`above:${above.at}`, { struckAbove: { ...above, kind } });', 'if (above) this._strikeAbove({ ...above, kind });']]), meanwhile, [true, false, true]],
+      'no card named where the window has no message': [await viewWithout('no-card-named', [['...((!seen || this._awayFromEnd()) && this._shownTo ?', '...(this._awayFromEnd() && this._shownTo ?']]), alone, [true, ['page-behind']]],   // stale-pins: kept — the red copy's own text
+    };
+    for (const [what, [Of, scene5, want]] of Object.entries(REDS)) { const got = await scene5(Of); ok(J(got) === J(want), `RED: ${what}`, got); }
   });
 
   console.log('§6 WHO MUST SAY WHERE THE LIST BEGINS');
@@ -553,7 +597,8 @@ try {
       'does the window show the whole conversation: one with a floor begins past 0, or ends before the end': ['chat-view.js constructor', 'chat-place.js _openRest', 'chat-view-seek.js _atShowsWhole'],
       'were any cards counted at all': ['chat-view.js jumpToBottom'],
       'the walk\'s own: how far it read, against `first`': ['foryou-actions.js filingIndex ×4'],
-      'an index in an array, a text or a queue, an instant': ['chat-view.js _settleStruck', 'chat-view.js _liveCollabStats', 'chat-view-seek.js _reportVisibleTsRange', 'chat-input.js sentInstantOf', 'chat-input.js _moveQueueRow', 'chat-input.js _bindQueueDrag', 'chat-renderers.js url', 'chat-run-summary.js commandHeadWords', 'chat-search.js _scrollToRange', 'foryou-actions.js announceWords ×2'],
+      'an index in an array; and does the window begin past 0: then where a cut began that reaches its first card is not known, at a floor neither (a rewind goes above it)': ['chat-view.js _settleStruck ×2'],
+      'an index in an array, a text or a queue, an instant': ['chat-view.js _liveCollabStats', 'chat-view-seek.js _reportVisibleTsRange', 'chat-input.js sentInstantOf', 'chat-input.js _moveQueueRow', 'chat-input.js _bindQueueDrag', 'chat-renderers.js url', 'chat-run-summary.js commandHeadWords', 'chat-search.js _scrollToRange', 'foryou-actions.js announceWords ×2'],
     }],
     'never below 0': [new RegExp(`Math\\.max\\(\\s*0\\s*,[^;\\n]*?(?<![\\w$])${PLACE}(?![\\w$])`, 'g'), {
       'the walk\'s start, as it was told it': ['foryou-actions.js filingIndex'],

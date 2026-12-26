@@ -126,8 +126,9 @@ function applyRewound(messages, ids, kind = 'rollback') {
   return done;
 }
 
-/** THE normalized op both harnesses emit (one shape for the view). */
-function rewoundOp({ harness, toMessageId = null, numTurns = null, ids = [], kind = 'rollback', ts = 0, requestId = null }) {
+/** THE normalized op both harnesses emit (one shape for the view). `ids` = the cards the hub's list holds; `above` = what the cut took of those that left
+ *  it (a floor: src/history-rows.js `above`), by place and by line, for a page may show them still. */
+function rewoundOp({ harness, toMessageId = null, numTurns = null, ids = [], above = null, kind = 'rollback', ts = 0, requestId = null }) {
   return {
     op: 'meta',
     subtype: 'rewound',
@@ -136,6 +137,7 @@ function rewoundOp({ harness, toMessageId = null, numTurns = null, ids = [], kin
       toMessageId: toMessageId || null,
       numTurns: Number.isFinite(numTurns) ? numTurns : null,
       ids: ids.slice(),
+      ...(above ? { above } : {}),
       kind: REWOUND_KINDS.includes(kind) ? kind : 'rollback',
       ts: ts || Date.now(),
       ...(requestId ? { requestId } : {}),   // the press whose yes this cut is (Codex): no other page's press takes it for its own

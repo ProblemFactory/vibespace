@@ -63,6 +63,8 @@ class MessageWindow {
     // first card, so no position ever moves back when E8's trim drops cards from the head (same epoch, no frame). NOUGHT UNTIL A TRIM:
     // no code trims today — every position is the list index it was
     this._headCut = 0;
+    // …AND ONE ROW OF EACH (src/history-rows.js; written by src/server/history-floor.js cutHead, by position: as many as `_headCut`), or null while none has left. Asked by a rewind alone, which goes over them as over the list
+    this._leftRows = null;
   }
   /** a list index → its position in the epoch (E8 cut (i)) */
   posOf(i) { return this._headCut + i; }

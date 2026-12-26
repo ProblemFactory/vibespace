@@ -62,10 +62,11 @@ function resumeFor(session, data) {
 /** The `attached` frame text: every live fact in `livePayload` + `opSeq` (the
  *  capability advert, both rungs), then EITHER the ring's frames verbatim with
  *  `slab:'held'` OR the slab `slabOf()` computes (called only on that rung —
- *  a held resume never builds the text window or the turn map). */
+ *  a held resume never builds the text window or the turn map). To a view that is past the ring the slab says which
+ *  op the last rewind was (`cutSeq`): its cards may stand on that page where neither the slab nor a catch-up reaches. */
 function attachedFrameText(livePayload, resume, slabOf) {
   if (resume && resume.held) return attachedWithReplay({ ...livePayload, opSeq: resume.opSeq, slab: 'held' }, resume.replay);
-  return JSON.stringify({ ...livePayload, opSeq: resume ? resume.opSeq : 0, ...(slabOf ? slabOf() : {}) });
+  return JSON.stringify({ ...livePayload, opSeq: resume ? resume.opSeq : 0, ...(resume && resume.cutSeq ? { cutSeq: resume.cutSeq } : {}), ...(slabOf ? slabOf() : {}) });
 }
 
 function createSessionBroadcast({ limitBytes = LAGGED_LIMIT_BYTES, event = (name, detail) => global.__vsEvent?.(name, detail), log = console } = {}) {

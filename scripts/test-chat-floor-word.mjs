@@ -46,7 +46,7 @@ try {
       ['the link came back, and the list begins past the window', VIEW, 'if (this._endsBelowFloor()) return this._missedBelowFloor(hole, press, total);'],
       ['a jump to a place the list let go of', VIEW, "const below = !page && targetIdx < this._floorAt();"],
       ['a press on the strip there', FLOOR, 'async _jumpByShare(idx) {'],
-      ['«Rewind to here» of a message the list let go of', VIEW, "if (m.reason !== 'target-not-found' || !this._historyFloor"],
+      ['«Rewind to here» of a message the list let go of', VIEW, ' || msg.inRows === true; }'],
       ['the page of one jump at a time', SEEK, '_teleOut'],
       ['a card of before the floor that comes back at the list\'s end is not passed over for its name', VIEW, 'this._cameBack(msg, place);'],
     ];

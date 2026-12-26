@@ -143,7 +143,7 @@ function factsOf(session, msgId, by) {
   const messages = session._normalizer && Array.isArray(session._normalizer.messages) ? session._normalizer.messages : null;
   if (!row || row.conversation !== true || !messages) return no('not-offered');
   if (session._rebuildPromise) return no('rebuilding');
-  const id = String(nowNamed(session, msgId) || ''), msg = messages.find((m) => m && m.id === id) || null;
+  const id = String(nowNamed(session, msgId) || ''), rows = session._normalizer._leftRows, msg = messages.find((m) => m && m.id === id) || (rows ? rows.card(id) : null);   // one that left the list (a floor): its row, which has its record's id and its time
   if (!msg) return no('target-not-found');
   return { row, messages, msg };
 }

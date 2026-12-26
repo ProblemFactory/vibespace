@@ -16,13 +16,15 @@
 //   §10 AN ASK BY POSITION, at every position of a list that begins at a floor: what it holds is answered as before the cut; below it the page that says
 //      the word is told where the floor is, every other is refused whole; a fork's preview never is; with its red copies
 //   §11 WHAT THE STEP IS HANDED, FROM THE FILE (the cards' lines still missing, a card's line and byte: src/server/card-lines.js linesLeft and recordAt): for every card of a list told live, and of one loaded
+//   §12 A REWIND TO A MESSAGE THAT LEFT, AND A SECOND ONE FURTHER UP, against the same conversation never cut: what the confirm says, what is written, the notice, the marks of
+//      the list, of the rows and of the older pages; where the list holds no message to the agent any more; the program's own row; with its red copies
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
-import { J, mod, HOME, SS, N, FL, LINES, HP, HAT, pool, LIVE, MUT, read, changed, routes, HUB, through, ask, ROADS, older, upward, MIN, when, uid, stampOf, typed, agent, said, call, result, chat, LONG,
+import { J, mod, HOME, SS, N, FL, LINES, HP, HAT, pool, LIVE, MUT, read, changed, patient, routes, HUB, through, ask, ROADS, older, upward, MIN, when, uid, stampOf, typed, agent, said, call, result, chat, LONG,
   PROPOSALS, put, proposal, KINDS, NAMES, COUNTED, counted, kindOf, momentsOf, bytesTo, file, loaded, born, say, lineOf, sigs, cardAt, askFor, cut } from './lib/floor-hub.mjs';   // the hub's half made by hand: its lists, its routes, the step's call
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -124,6 +126,7 @@ try {
     ok(J(w.session._residentStart) === J({ ...was, byte: bytesTo(recs, AT), skipped: 0, runCut: null, held: false }), 'the stamp: the floor\'s byte, nothing skipped and nothing held over at a record\'s own start; the rest as the load said it, the bytes it was read from too (row B-54e3: src/read-once.js placesFor asks them)', { was, now: w.session._residentStart });
     ok(J(floor) === J({ at: r.at, line: AT, file: mod('src/transcript-service.js').fileMark(w.conv, w.st.dev, w.st.ino), epoch: Number(w.session._normEpoch) || 0 }) && Object.isFrozen(floor), 'the floor: its position, its line, its file\'s mark, the epoch its position counts in', floor);
     ok(ops.length === 1 && J(ops[0]) === J({ op: 'historyFloor', historyFloor: floor }), 'one op to every page that holds it, and nothing about the questions that wait', ops.map((o) => [o.op, o.subtype || null]));
+    ok(mm._leftRows.n === r.at && [...pos].every(([id, p]) => p >= r.at || mm._leftRows.idOf(p) === id) && mm._leftRows.struck === 0, 'a row of each card that left, at the place it had (§12 reads them)', { n: mm._leftRows.n, at: r.at });
     ok(mm.total === total && mm._headCut === r.at && w.list().every((m, i) => mm.posOf(i) === pos.get(m.id)) && mm.idxOf(r.at) === 0, 'every position is as it was, and the count', { total: [total, mm.total], headCut: mm._headCut });
     ok(sample !== null && J(sample.map((o) => o.op)) === J(['historyFloor']), 'the same with the cards of every store among what left', sample && sample.map((o) => o.op));
     ok([...w.list()].every((m) => mm.messageIndex.get(m.id) === m) && mm.messageIndex.size === w.list().length, 'the cards by id are the list\'s, no other', { ids: mm.messageIndex.size, n: w.list().length });
@@ -204,12 +207,12 @@ try {
     const going = by.rebuildHistory(w.session, w.sid, how === 'let go' ? recs.slice(-4).map((x) => JSON.parse(J(x))) : stamped, how === 'let go' ? { notLoaded: 'not_shown' } : {});
     const during = [w.session._historyFloor, w.session._normalizer._headCut, FL.cutHead(w.session, askFor(w, AT)).refused];
     await going;
-    return { cut: r.ok, had, during, after: w.session._historyFloor, headCut: w.session._normalizer._headCut, byte: w.session._residentStart && w.session._residentStart.byte, want: bytesTo(recs, 20), n: w.list().length };
+    return { cut: r.ok, had, during, after: w.session._historyFloor, rows: w.session._normalizer._leftRows, headCut: w.session._normalizer._headCut, byte: w.session._residentStart && w.session._residentStart.byte, want: bytesTo(recs, 20), n: w.list().length };
   };
   await section(async () => {
     const x = await again(N, 'loaded'), y = await again(N, 'let go');
-    ok(x.cut && x.had && J(x.during) === J([null, 0, 'rebuilding']) && x.after === null && x.headCut === 0 && x.byte === x.want, 'loaded anew: no floor from the load\'s first moment on, none is set while it runs, and the list begins where the load does', x);
-    ok(y.cut && y.had && J(y.during) === J([null, 0, 'rebuilding']) && y.after === null && y.headCut === 0, 'let go (drawn from the output ring): the floor goes with the list', y);
+    ok(x.cut && x.had && J(x.during) === J([null, 0, 'rebuilding']) && x.after === null && x.headCut === 0 && x.rows === null && x.byte === x.want, 'loaded anew: no floor from the load\'s first moment on, none is set while it runs, and the list begins where the load does', x);
+    ok(y.cut && y.had && J(y.during) === J([null, 0, 'rebuilding']) && y.after === null && y.headCut === 0 && y.rows === null, 'let go (drawn from the output ring): the floor goes with the list, and the rows of what had left it', y);
   });
 
   console.log('§5 EVERY REFUSAL BY NAME, AND NOTHING CHANGED BY ONE');
@@ -275,6 +278,7 @@ try {
     refuse('homeless', 'a service: that its store gives it back is not shown', () => { const c = own('a deliverable'), was = c.content; c.content = [{ ...was[0], kind: 'service' }]; return () => { c.content = was; }; }, { card: () => own('a deliverable').id });
     refuse('homeless', 'a deliverable with no moment, which stands on no page', () => { const c = own('a deliverable'), row = Object.values(s._artifacts).find((x) => x.key === c.content[0].key); return set(row, 'firstAt', 0); }, { card: () => own('a deliverable').id });
     refuse('homeless', 'a message taken back before the agent read it', () => set(at(40), 'queueState', 'removed'), { card: () => at(40).id });
+    refuse('no-row', 'a card a row cannot hold: one said above the list\'s begin, which has no place in the order of the rows', () => set(at(40), 'saidAbove', true), { card: () => at(40).id });
     ok(photo(s) === clean, 'a premise: every scene put back what it changed', differ(clean, photo(s)));
     // THE MAKING of what is to be written can throw: the step throws then, and has written nothing
     { const undo = set(mm, 'posOf', () => { throw new Error('the making broke'); }), b = photo(s), n = w.ops.length; let threw = null; try { cut(w, AT); } catch (e) { threw = e.message; } const same = photo(s) === b && w.ops.length === n; undo(); ok(threw === 'the making broke' && same, 'a throw in the making of what will be written is the caller\'s to catch, and nothing was written', { threw, same }); }
@@ -294,10 +298,10 @@ try {
     ok(moved.length === 0, '…and after each the session and its list are, field by field, what they were, and no page was told', moved);
     const src = read('src/server/history-floor.js'), step = src.slice(src.indexOf('function cutHead('), src.indexOf('// ── THE PAGES THAT COULD NOT'));
     // no write stands before a refusal: the step's first assignment to the list or the session comes after its last verdict
-    const firstWrite = step.search(/^ {2}(?:mm|session)\.\w+ = /m), lastNo = step.lastIndexOf('return no(');
+    const firstWrite = step.search(/^ {2}(?:left\.commit\(\);|(?:mm|session)\.\w+ = )/m), lastNo = step.lastIndexOf('return no(');
     ok(firstWrite > lastNo && lastNo > 0, 'every verdict is read before the first write', { firstWrite, lastNo });
-    // …and between the first write and the last stand plain assignments and one act on a Set: nothing there can throw. Held on the text, so a call moved in between is red
-    const between = step.slice(firstWrite, step.indexOf('  session._historyFloor = floor;\n')).split('\n').filter(Boolean), PLAIN = /^ {2}(?:(?:mm|session)\.\w+ = \w+;|for \(const \[name, v\] of holders\) mm\[name\] = v;|if \(dues\.size\) noteAside\(mm\.sessionId\);)$/;
+    // …and between the first write and the last stand plain assignments, one act on a Set, and the rows, written already, counted in (src/history-rows.js commit): nothing there can throw. Held on the text, so a call moved in between is red
+    const between = step.slice(firstWrite, step.indexOf('  session._historyFloor = floor;\n')).split('\n').filter(Boolean), PLAIN = /^ {2}(?:left\.commit\(\);|(?:mm|session)\.\w+ = \w+;|for \(const \[name, v\] of holders\) mm\[name\] = v;|if \(dues\.size\) noteAside\(mm\.sessionId\);)$/;
     ok(between.length >= 6 && between.every((l) => PLAIN.test(l)) && !PLAIN.test('  mm.x = fileMark(conv);'), 'nothing that can throw stands between the first write and the last', between.filter((l) => !PLAIN.test(l)));
 
     // another agent's message has no line: the stream tells it with its turn's result, or a moment after the turn began, while its record opened the turn
@@ -357,7 +361,8 @@ try {
 
   console.log('§6 WHO HOLDS A CARD\'s ID');
   await section(async () => {
-    const ITSELF = { messages: 'the list itself', _rkCounts: 'a count by record key: a later record of a card that left mints the next number, never its id again' };
+    const ITSELF = { messages: 'the list itself', _rkCounts: 'a count by record key: a later record of a card that left mints the next number, never its id again',
+      _leftRows: 'the rows of the cards that left: the step writes them, and to keep those names is what they are for' };
     const beside = new Map(FL.BESIDE.map((b) => [b[0], b[1]])), carried = new Map(HP.CARRIED.map((c) => [c.name, c.word]));
     const held = LINES.REKEY_HOLDERS.filter((r) => r.at === 'mm' && r.word === 'moved').map((r) => r.name), none = held.filter((n) => !beside.has(n) && !carried.has(n) && !(n in ITSELF)), both = [...beside.keys()].filter((n) => carried.has(n));
     ok(held.length > 10 && none.length === 0 && both.length === 0 && [...beside.values()].every((x) => ['fold', 'window'].includes(x)), 'every holder of the re-key\'s census has its word for a cut, in one of the two lists', { none, both });
@@ -393,8 +398,8 @@ try {
     const holders = async (F) => { const w = await loaded(chat(LONG), { from: 20, stores: fill }), p = plant(w), had = left(w, p.gone), r = cut(w, AT, F); return { r, w, had, now: left(w, p.gone), ...p }; };
     const x = await holders(FL), mm = x.w.mm(), folds = [...carried, ...beside].filter(([, y]) => y === 'fold').map(([n]) => n);
     ok(x.r.ok === true && x.had.length >= 20 && x.now.every((n) => folds.includes(n) || n === 'olderDues'), 'after a cut no holder names a card that left, but those whose word is to keep it, and what the older pages lay', { r: x.r, had: x.had.length, now: x.now });
-    ok(['_codeChangeCards', '_cliUserUuids', '_shapeDrift', '_lastHookCard', '_openSafetyStop'].every((n) => x.now.includes(n)), '…and those are kept, for the converter numbers and merges by them', x.now);
-    ok(mm.userMessageIds.get('w-here') === x.stays && !mm.userMessageIds.has('w-gone') && J([...mm._floatFacts]) === J([[x.stays, { rideBefore: null, more: 1 }]]) && J([...mm._floatSeq]) === J([[x.stays, 2]]) && J([...mm._landedFloats]) === J([x.stays]) && mm._openedBy.id === x.stays && mm._openedBy.landed.length === 1 && mm._rewindPressed.lastId === null && mm._rewindPressed.rid === 'r1'
+    ok(['_codeChangeCards', '_cliUserUuids', '_shapeDrift', '_lastHookCard', '_openSafetyStop', '_rewindPressed'].every((n) => x.now.includes(n)), '…and those are kept, for the converter numbers and merges by them, and a press\'s bound, for its row answers', x.now);
+    ok(mm.userMessageIds.get('w-here') === x.stays && !mm.userMessageIds.has('w-gone') && J([...mm._floatFacts]) === J([[x.stays, { rideBefore: null, more: 1 }]]) && J([...mm._floatSeq]) === J([[x.stays, 2]]) && J([...mm._landedFloats]) === J([x.stays]) && mm._openedBy.id === x.stays && mm._openedBy.landed.length === 1 && x.gone.has(mm._rewindPressed.lastId) && mm._rewindPressed.rid === 'r1'
       && mm._rcOffers.length === 1 && J([...mm._webuiCopies]) === J([['w-2', { id: x.stays }]]) && mm._askIds === null && J([...mm._lateWaiting]) === J([x.stays]) && mm._initMsgId === null && mm._openText === null && J([...mm.taskMsgByToolUse]) === J([['toolu_r', x.stays]]), 'what names a card that stays is as it was; an emptied set of asks reads «none»', { facts: [...mm._floatFacts], opened: mm._openedBy && mm._openedBy.id, asks: mm._askIds });
     // the pile's own count (主开发 r16333: by it the search index knows what it has been sent) goes on over the cut
     const pw = await loaded(chat(LONG), { from: 20, stores: fill }), was = pw.mm().olderDues, count = was.rev, had = was.size, pr = cut(pw, AT), pile = pw.mm().olderDues, joined = [...pile.values()].filter((d) => d.rev > count).length;
@@ -417,6 +422,7 @@ try {
       'a call of the step': [/\bcutHead\b/, [STEP]],
       'a load of the step\'s file': [/require\([^)]*history-floor(?:\.js)?'\)/, ['server.js', 'src/ws-create.js', 'src/ws-handler.js', 'src/server/history-release.js']],   // each for the mark of a page without the word
       'a write of the count of cards cut': [/\._headCut\s*(?:=(?!=)|\+=|\+\+)/, [STEP, 'src/message-window.js']],                     // message-window: nought at a list's birth
+      'a write of the rows of the cards that left': [/\._leftRows\s*=(?!=)/, [STEP, 'src/message-window.js']],                      // message-window: none at a list's birth
       'a write of the floor': [/\._historyFloor\s*=(?!=)/, [STEP, 'src/normalizers.js', 'src/lib/chat-floor.js']],                 // normalizers: none at a load's start; chat-floor.js: the page's own word of it
       'a write of where the list begins': [/\bsession\._residentStart\s*=(?!=)/, [STEP, 'src/normalizers.js', 'src/server/card-lines.js']],   // the load's own stamp; the one a list born here is given
     };
@@ -424,8 +430,8 @@ try {
     const texts = Object.fromEntries(files.map((f) => [f, read(f)])), c = census(texts), mine = Object.fromEntries(Object.entries(FACTS).map(([k, [re, lawful]]) => [k, lawful.filter((rel) => !re.test(texts[rel] || ''))]));
     ok(files.length > 300 && Object.values(c).every((x) => x.length === 0), 'nothing in the product calls the step or writes what it writes', c);
     ok(Object.values(mine).every((x) => x.length === 0), 'a premise: each file named beside a fact does write it', mine);
-    const planted = census({ ...texts, 'src/server/history-trim.js': "const { cutHead } = require('./history-floor.js');\nfunction trim(session, q) { return cutHead(session, q); }\n", 'src/elsewhere.js': 'mm._headCut = 40;\nsession._historyFloor = { at: 40 };\nsession._residentStart = { byte: 9 };\n' });
-    ok(J(planted) === J({ 'a call of the step': ['src/server/history-trim.js'], 'a load of the step\'s file': ['src/server/history-trim.js'], 'a write of the count of cards cut': ['src/elsewhere.js'], 'a write of the floor': ['src/elsewhere.js'], 'a write of where the list begins': ['src/elsewhere.js'] }), 'the control: a caller and a writer planted are each found, the trim itself among them until its row stands here', planted);
+    const planted = census({ ...texts, 'src/server/history-trim.js': "const { cutHead } = require('./history-floor.js');\nfunction trim(session, q) { return cutHead(session, q); }\n", 'src/elsewhere.js': 'mm._headCut = 40;\nmm._leftRows = null;\nsession._historyFloor = { at: 40 };\nsession._residentStart = { byte: 9 };\n' });
+    ok(J(planted) === J({ 'a call of the step': ['src/server/history-trim.js'], 'a load of the step\'s file': ['src/server/history-trim.js'], 'a write of the count of cards cut': ['src/elsewhere.js'], 'a write of the rows of the cards that left': ['src/elsewhere.js'], 'a write of the floor': ['src/elsewhere.js'], 'a write of where the list begins': ['src/elsewhere.js'] }), 'the control: a caller and a writer planted are each found, the trim itself among them until its row stands here', planted);
     ok(/require\('\.\/src\/server\/history-floor\.js'\)/.test(texts['server.js']), 'the hub loads it at its start, never at a person\'s attach', null);
   });
 
@@ -568,6 +574,118 @@ try {
     };
     const LISTS = { 'told live, from its first message': () => born(chat(LONG), { lines: false }), 'loaded from the middle of its file': () => loaded(chat(LONG), { from: 20, lines: false }), 'loaded whole': () => loaded(chat(LONG), { lines: false }) };
     for (const [what, make] of Object.entries(LISTS)) { const got = await handed(make); ok(J(got) === '[true,true,[],true,60]', `a list ${what}: every card of a record learns its line, its line and byte are the file's own, and the step takes that answer and cuts there`, got); }
+  });
+
+  console.log('§12 A REWIND ABOVE THE FLOOR');
+  await section(async () => {
+    const RQ = mod('src/server/rewind-requests.js'), FD = mod('src/server/rewind-files-door.js'), HUMAN = { kind: 'human' }, recs = chat(LONG), LATER = typed(when(LONG + 1), 'and the lamp?');
+    const plainly = (w, x) => JSON.parse(J(x === undefined ? null : x).replaceAll(`${w.sid}:`, ''));   // every id without its window's own head
+    /** a list a person can press on; the names and places its cards had before any of them left */
+    const able = (w) => {
+      w.wrote = []; Object.assign(w.session, { mode: 'chat', pty: { write: (s) => { w.wrote.push(JSON.parse(s)); } } });
+      w.was = new Map(); w.list().forEach((m, i) => { if (!kindOf(m) && Number.isInteger(m.srcLine) && !w.was.has(m.srcLine)) w.was.set(m.srcLine, { id: m.id, at: w.mm().posOf(i) }); });
+      return w;
+    };
+    const cutTwice = (w, F = FL) => { const one = cut(w, AT, F), two = cut(w, AGAIN, F); w.cuts = [one.ok, two.ok]; return w; };
+    /** one press on the message of a line: its dry run, the press with the numbers of it, the program's answer, and that answer once more → all a person and a page are told, and the line written */
+    const press = (w, line, seen, over = {}) => {
+      const ask1 = { session: w.session, msgId: String((w.was.get(line) || {}).id), lastSeenUuid: seen, by: HUMAN, ...over }, dry = RQ.requestRewind({ ...ask1, dryRun: true }), n = w.ops.length;
+      if (!dry.ok) return { dry };
+      const r = RQ.requestRewind({ ...ask1, expectTaken: dry.taken, expectTurns: dry.turns }), answer = { type: 'control_response', response: { subtype: 'success', request_id: r.requestId, response: { rewound: true, targetMessageUuid: w.recs[line].uuid } } };
+      w.mm().processLive(answer);
+      const ops = w.ops.slice(n), told = (t) => (ops.find((o) => o.op === 'meta' && o.subtype === t) || {}).data || null, { requestId, ...heard } = told('rewind-answer') || {}, n2 = w.ops.length;
+      w.mm().processLive(answer);
+      return { dry, wrote: r.ok && w.wrote.at(-1).request, heard, notice: plainly(w, ops.filter((o) => o.op === 'create').map((o) => o.message.content)), struck: told('rewound'), twice: w.ops.slice(n2).map((o) => [o.op, o.subtype || null]) };
+    };
+    const words = ({ struck, ...x }) => J(x).replace(/"expires_at":"[^"]*"/, '"expires_at":"soon"'), apart = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return [a, b].map((x) => x.slice(Math.max(0, i - 60), i + 200)); };
+    const marks = (w) => { const rows = w.mm()._leftRows, all = rows.over(w.list()); return Array.from({ length: rows.n }, (_, i) => all.markAt(i)); };
+    const lists = {
+      'loaded from its file\'s tail': () => loaded(recs, { from: 20, stores: fill }),
+      'loaded from its file\'s first byte': () => loaded(recs, { stores: fill }),
+      'born here': () => born(recs, { at: tellAt }),
+    };
+    const files = (w) => { Object.assign(w.session, { _fileCheckpoints: true, _fileCheckpointsFacts: { on: true, at: when(100) } }); return FD.filesConfirmOf({ session: w.session, msgId: String((w.was.get(35) || {}).id), by: HUMAN }); };
+    for (const [name, make] of Object.entries(lists)) {
+      const W = able(await loaded(recs, { stores: fill, live: false })), V = able(await make()), w = cutTwice(able(await make())), at = w.session._historyFloor.at, bad = [];   // never cut: W, the whole file, and V, the very same list
+      ok(J(w.cuts) === '[true,true]' && w.mm()._leftRows.n === at && [...w.was.values()].filter((x) => x.at < at).every((x) => w.mm()._leftRows.idOf(x.at) === x.id), `${name}, cut twice: a row of each card that left, at the place it had`, { cuts: w.cuts, n: w.mm()._leftRows && w.mm()._leftRows.n, at });
+      const seenFiles = [await files(V), await files(w)];
+      ok(J(seenFiles[0]) === J(seenFiles[1]) && seenFiles[1].said === 'before-switch', `${name}: the confirm's question about files finds the message that left, and says that it was sent before the files were kept`, seenFiles);
+      for (const [line, seen] of [[35, recs[195].uuid], [25, LATER.uuid]]) {
+        if (line === 25) for (const x of [W, V, w]) say(x, LATER);   // …and a second one, further up, when the conversation has gone on
+        press(W, line, seen); const kept = new Set(V.list().slice(at).map((m) => m.id)), a = press(V, line, seen), b = press(w, line, seen), up = { at: w.was.get(line).at, line, to: at, toLine: AGAIN };
+        if (!(a.dry.ok && a.dry.turns >= 3 && a.heard.taken === a.dry.taken)) bad.push(['a premise: the whole list is rewound', line, a]);
+        if (words(a) !== words(b)) bad.push(['what the confirm says, what is written, the answer, the notice', line, ...apart(words(a), words(b))]);
+        if (!(a.struck && b.struck && !('above' in a.struck) && J(b.struck.above) === J(up) && b.struck.ids.length === a.struck.ids.filter((id) => kept.has(id)).length && b.struck.ids.every((id) => (w.list().find((m) => m.id === id) || {}).rewound === 'rollback'))) bad.push(['the op: the list\'s cards by name, those above by place and by line', line, b.struck, up]);
+        const all = V.list().slice(0, at).map((m) => m.rewound || null);
+        if (J(marks(w)) !== J(all) || !all.includes('rollback') || !all.includes(null)) bad.push(['the rows\' marks', line, ...apart(J(marks(w)), J(all))]);
+        const joined = await seam(w, W, AGAIN); if (joined.length) bad.push(['the older pages and then the list, each card with its mark', line, joined]);
+      }
+      ok(bad.length === 0, `${name}: a rewind to a message that left, and a second one further up, are what they are over the whole list: the numbers, the line written, the notice; the rows and the older pages wear its marks, and the pages are told how far up it went`, bad);
+      // the older page says of its cards that the hub knows them, by the names the list had them under; and a press by such a name is taken
+      const seen = [];
+      for (const on of ROADS) {
+        const page = (await older(w, 20, 30, on)).messages.filter((m) => !kindOf(m)), q = (await older(w, 10, 30, on)).messages.find((m) => m.srcLine === 20), first = (await older(w, 10, 20, on)).messages.filter((m) => !kindOf(m)), had = name.includes('tail');
+        seen.push([page.length > 5 && page.every((m) => m.inRows === true && !m.inList && w.mm()._leftRows.findId(m.id) >= 0), first.length > 5 && first.every((m) => (had ? m.inRows === undefined : m.inRows === true) && !m.rewound), q ? RQ.requestRewind({ session: w.session, msgId: q.id, lastSeenUuid: recs[20].uuid, by: HUMAN, dryRun: true }).ok : page.map((m) => [m.srcLine, m.id.slice(-6)])]);
+      }
+      ok(seen.every((x) => J(x) === '[true,true,true]'), `${name}: every card of such a page says that the hub has a row of it, by the name the list had; one from before the load says nothing; a press by that name is taken`, seen);
+      LIVE.delete(w.sid);
+    }
+
+    // a card whose name in the list was not the file's goes out under the list's
+    const named = async (F = FL) => { const w = able(await loaded(recs, { from: 20 })), c = cardAt(w, 35), id = `${w.sid}:h:0badcafe:1`, of = c.id; w.mm().messageIndex.delete(of); c.id = id; w.mm().messageIndex.set(id, c); const r = cut(w, AT, F), p = (await older(w, 30, 40, true)).messages.find((m) => m.srcLine === 35); return [r.ok, p.id === id, p.uuid === recs[35].uuid, p.inRows === true, RQ.requestRewind({ session: w.session, msgId: id, lastSeenUuid: recs[195].uuid, by: HUMAN, dryRun: true }).ok]; };
+    const hashed = await named();
+    ok(J(hashed) === '[true,true,true,true,true]', 'a message the list held under a name of its own goes out under it, and is found by it', hashed);
+
+    // ONE LONG TURN ALONE STAYS: no message to the agent is in the list any more. The newest it has read is a row's, and the page, which shows none, names the last card it has shown
+    const quiet = chat(300, Object.fromEntries(Array.from({ length: 300 - 51 }, (_, k) => [51 + k, (t) => (!k ? said(t, 'msg_q0', 'still at it') : k % 2 ? call(t, `msg_q${k}`, `toolu_q${k}`) : result(t, `toolu_q${k - 1}`))]))), alone = async (F = FL) => {
+      const W = able(await loaded(quiet, { live: false })), w = able(await loaded(quiet)), r = cut(w, 60, F), last = w.list().at(-1).id, dry = (over) => { const x = RQ.requestRewind({ session: w.session, msgId: w.was.get(35).id, by: HUMAN, dryRun: true, ...over }); return x.ok ? 'ok' : x.reason; };
+      const asks = [dry({ lastSeenUuid: null }), dry({ lastSeenUuid: null, shownTo: last }), dry({ lastSeenUuid: quiet[50].uuid }), dry({ lastSeenUuid: quiet[45].uuid }), dry({ lastSeenUuid: null, shownTo: w.was.get(54).id }), dry({ lastSeenUuid: null, shownTo: w.was.get(45).id })], a = press(W, 35, quiet[50].uuid), b = press(w, 35, null, { shownTo: last });
+      const { newest, newestLeft, ...rest } = b.dry, whole = a.dry.newest, A = words({ ...a, dry: { ...a.dry, newest: undefined } }), B = words({ ...b, dry: rest });
+      return [r.ok, w.list().some((m) => m.role === 'user'), asks, A === B || apart(A, B), J(b.wrote || null).includes(quiet[50].uuid), [whole && whole.text, 'newestLeft' in a.dry, newest, newestLeft === true]];
+    };
+    const one = await alone();
+    ok(J(one) === J([true, false, ['page-behind', 'ok', 'ok', 'page-behind', 'ok', 'page-behind'], true, true, ['still at it', false, null, true]]), 'where one long turn alone stays, the newest message the agent read is a row\'s: the program is told that one; a page that names no message and no card it has shown, or an older message, is refused as ever, and one whose newest shown card has left itself is judged by its row: taken behind that message, refused before it. The newest message that goes, quoted over the whole list, is said to have left', one);
+
+    // AN ANSWER THAT COMES LATE, past its minute, with the last card of its moment gone from the list too: what was sent after the press stands
+    const tardy = async (F) => {
+      const w = able(await loaded(recs, { from: 20 })), mm = w.mm(), n = w.ops.length; mm.noteRewindPressed({ id: 'vsr-late', at: 1, lastId: w.was.get(45).id }); if (F) cutTwice(w, F);
+      mm.processLive({ type: 'control_response', response: { subtype: 'success', request_id: 'vsr-late', response: { rewound: true, targetMessageUuid: recs[35].uuid } } });
+      const all = F ? mm._leftRows.over(w.list()) : null, struck = Array.from({ length: F ? all.length : w.list().length }, (_, i) => (F ? all.markAt(i) : w.list()[i].rewound || null)), op = w.ops.slice(n).find((o) => o.subtype === 'rewind-answer');
+      return [op.data.taken, struck.filter(Boolean).length, struck.lastIndexOf('rollback') === w.was.get(45).at, !F || J(w.cuts) === '[true,true]'];
+    };
+    const slow = [await tardy(null), await tardy(FL)];
+    ok(J(slow[0]) === J(slow[1]) && slow[0][0] > 5 && slow[0][1] === slow[0][0] && slow[0][2] && slow[1][3], 'an answer that comes when the last card of its moment has left as well takes back up to that card, as over the whole list, and nothing said after it', slow);
+    // A CARD OF THE HUB's OWN ON TOP OF AN OLDER PAGE: no card stands above it there and a message of the person's below, so its neighbours say nothing of it. Its row does
+    const topped = async (line, hub = HUB) => {
+      const own = chat(LONG, { 44: () => ({ type: 'mode', mode: 'default', sessionId: 'x' }) }), w = able(await loaded(own, { from: 20, stores: (s) => KINDS[NAMES[0]].fill(s, when(44) + 10000, 'from the harbour') })), r = cut(w, 60), p = press(w, line, own[195].uuid);
+      const page = await ask(w, { endLine: '60', count: '16' }, true, hub), [first, next] = page.messages || [];
+      return [r.ok, p.dry.ok, page.fromLine, first && kindOf(first), first && (first.rewound || null), next && next.srcLine, next && (next.rewound || null)];
+    };
+    const top = [await topped(35), await topped(55)];
+    ok(J(top) === J([[true, true, 44, NAMES[0], 'rollback', 45, 'rollback'], [true, true, 44, NAMES[0], null, 45, null]]), 'a card of VibeSpace\'s own that an older page begins with wears the mark its row has: taken back with the message below it, and standing where the rewind went less far', top);
+
+    // THE PROGRAM's OWN ROW OF A REWIND, handed to a running list by hand (no road does it today): the cut goes over the rows as well, and the row that takes it back is heard where it names a card that left
+    const byRow = async (floor, next, over = {}) => {
+      const w = able(await loaded(recs, { from: 20 })), row = (more) => ({ type: 'last-prompt', lastPrompt: 'x', explicit: true, sessionId: 's', ...more }), mm = w.mm(); if (floor) cutTwice(w); Object.assign(mm, over);
+      const n = w.ops.length; mm._processLastPrompt(row({ rewound: true, cutUuid: recs[35].uuid, leafUuid: recs[34].uuid }), true); if (next === null) mm._flushRowCut(true); else mm._processLastPrompt(row({ leafUuid: recs[next].uuid }), true);
+      const ops = w.ops.slice(n), op = ops.find((o) => o.subtype === 'rewound'); return [ops.map((o) => o.subtype || o.op), plainly(w, ops.filter((o) => o.op === 'create').map((o) => o.message.content)), floor ? !!(op && op.data.above && op.data.above.line === 35) : !!op];
+    };
+    const rowed = []; for (const next of [null, 45, 30]) rowed.push([J(await byRow(false, next)), J(await byRow(true, next))]);
+    ok(rowed.every(([a, b]) => a === b) && rowed[0][0] === rowed[2][0] && JSON.parse(rowed[0][0])[0].join() === 'create,rewound' && rowed[1][0] === J([[], [], false]), 'by the program\'s own row: the same cut and the same notice as over the whole list; a later row that names a card inside it (one that left) takes it back, one that names a card above it does not', rowed);
+
+    // RED COPIES
+    const bare = MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', [['  left.commit();\n', '']], 'no-rows'), 'no-rows'), x = cutTwice(able(await loaded(recs, { from: 20 })), bare), y = press(x, 35, recs[195].uuid), f = await files(x), p = (await older(x, 30, 40, true)).messages;
+    ok(J([x.cuts, y.dry.reason, f.reason, p.some((m) => m.inRows)]) === J([[true, true], 'target-not-found', 'target-not-found', false]) && J(await alone(bare)) !== J(one) && J(await named(bare)) !== J(hashed), 'RED (a step that shows no rows): the press, the files and the page know nothing of a message that left', { cuts: x.cuts, dry: y.dry, files: f });
+    const unbound = await tardy(MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', [["['_rewindPressed', 'fold',", "['_rewindPressed', 'window',"]], 'no-bound'), 'no-bound'));   // stale-pins: kept — the red copy's own text
+    ok(unbound[0] > slow[0][0] && unbound[2] === false, 'RED (the bound let go of with its card): the late answer takes back what was sent after the press', unbound);
+    const LINED = MUT.write('src/server/card-lines.js', changed('src/server/card-lines.js', [['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,'], ['return i < 0 ? d : { ...d, taken: held.markAt(i) !== null }; });', 'return d; });']], 'by-neighbours'), 'by-neighbours', { esm: false }), beside = await topped(35, routes('by-neighbours', null, [[`const HELD = require(${J(patient)});`, `const HELD = require(${J(LINED)});`]]));
+    ok(J(beside) === J([true, true, 44, NAMES[0], null, 45, 'rollback']), 'RED (the hub\'s own card judged by its neighbours alone): it stands above the message that was taken back, as if it had not been', beside);
+    const W = able(await loaded(recs, { stores: fill, live: false })), deaf = cutTwice(able(await loaded(recs, { from: 20, stores: fill }))), whole = press(W, 35, recs[195].uuid); deaf.mm()._leftAt = () => -1; const heard = press(deaf, 35, recs[195].uuid);
+    ok(heard.dry.ok && heard.dry.taken === whole.dry.taken && heard.heard.taken === 0 && !heard.struck && !deaf.list().some((m) => m.rewound), 'RED (a manager that looks for the message in its list alone): the program goes back, and here nothing is taken back', heard);
+    const healed = await byRow(true, 45, { _leftAt: () => -1 });
+    ok(healed[0].join() === 'create,rewound', 'RED (the same, for the program\'s own row): the row that takes the rewind back is not heard', healed[0]);
+    const mute = cutTwice(able(await loaded(recs, { from: 20, stores: fill }))); press(mute, 35, recs[195].uuid); const rows = mute.mm()._leftRows; mute.mm()._leftRows = null; const lost = await seam(mute, W, AGAIN); mute.mm()._leftRows = rows; const back = await seam(mute, W, AGAIN);
+    ok(lost.length > 0 && back.length === 0, 'RED (older pages that do not ask the rows): the messages that were taken back stand on them as if they had not been', { lost: lost.map((b) => [b.road, b.missing.length]), back });
   });
 } catch (e) { ok(false, `the suite threw: ${e && e.stack}`); } finally { try { pool.close(); } catch { } }
 report();

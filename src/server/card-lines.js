@@ -188,6 +188,7 @@ const REKEY_HOLDERS = [
   row('mm', 'harnessLabel', 'cannot', 'the harness\'s words'),
   row('mm', '_placeTx', 'cannot', 'the conversation\'s thread id'),
   ...['seq', 'turnIndex', 'fedChars', '_floatSeqN', '_handOrder', '_asksVer', '_asksLetGo', '_replayAt', '_permOps', '_headCut'].map((n) => row('mm', n, 'cannot', NUM)),   // _headCut: E8 cut (i), the cards trimmed from the head (a count)
+  row('mm', '_leftRows', 'cannot', 'one row of each card that left the list (src/history-rows.js): a re-key is of a card the list holds'),
   ...['_live', '_subView', '_farResults', '_queuePublished', '_turnLive', '_turnStartPending'].map((n) => row('mm', n, 'cannot', BOOL)),
   // ── the hub's session ──
   row('session', '_searchIx', 'moved', 'the search index\'s live cursor (src/server/search-index.js): the ids it sent and walked move, so the re-keyed card is never sent as a second row', (x, from, to) => { if (x && typeof x === 'object') { MAPSET(x.sent, from, to); MAPSET(x.walked, from, to); } }),
@@ -622,7 +623,9 @@ function nowNamed(session, id) {
  *  TWO PLACES OF THE FILE ARE TWO CARDS (主开发 r16180): `from` = the line the list begins at (its stamp's; null: not known, by the name as before). A card read
  *  from a line above it is none of the list's, whatever name it wears: it stays what the file says, and where the list holds that name it goes
  *  out under one of its own (placeOf). BUT FOR ONE THE LIST HAS FROM THE OUTPUT RING ALONE (`ring`, the stamp's word: src/session-store.js _seamCut; a page of a jump is asked without it, for
- *  no list stands beside it): no line of the list's own part is that record, so the one above is no second place of it but the held card itself, and stands once (ofRing) */
+ *  no list stands beside it): no line of the list's own part is that record, so the one above is no second place of it but the held card itself, and stands once (ofRing)
+ *  A CARD THAT LEFT THE LIST (a floor) is the file's from there on, but for three things its row says (`ofRows`): the name the list had it under, the mark of a rewind made since, and that
+ *  the hub knows it: `inRows: true`, by which «Rewind to here» stands on it as on one the list holds, with the row's place (`rowAt`), by which a rewind made later strikes it whatever file it was read from */
 function asHeld(mm, cards, { from = null, ring = null } = {}) {
   if (!mm || !Array.isArray(mm.messages) || !mm.messageIndex || !Array.isArray(cards) || !cards.length) return cards;
   const own = `${mm.sessionId}:`, sent = new Set(), out = [];
@@ -640,6 +643,16 @@ function asHeld(mm, cards, { from = null, ring = null } = {}) {
     const held = (rk.startsWith('u:') ? wornBy(rk.slice(2)) : []).concat(same && (!rk.startsWith('m:') || sameBlock(same, c)) ? [same] : []);   // a batch: the members under their hash keys, then the last one, which its record names
     if (!held.length) { out.push(c); continue; }
     for (const h of held) put(h, c);
+  }
+  return mm._leftRows ? ofRows(mm, out) : out;
+}
+/** …the page's cards that stand in the rows, each a copy. Never a name twice on a page: where another card of it wears the row's, this one keeps the file's, and no press finds it by that */
+function ofRows(mm, cards) {
+  const out = cards.map((c) => (c && !c.inList ? { ...c } : c)), names = new Set(out.map((c) => c && c.id)), rows = mm._leftRows;
+  for (const [c, i] of rows.over(mm.messages).page(out.filter((c) => c && !c.inList)).at) {
+    const id = rows.idOf(i);
+    if (id !== c.id && names.has(id)) continue;
+    names.add(id); c.id = id; c.inRows = true; c.rowAt = i;
   }
   return out;
 }
@@ -933,12 +946,17 @@ async function dueLines(mm, { fp, backend = 'claude', end } = {}, { waitMs = CUT
 const duesAt = (mm, end, on) => (mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => d.end === end && on(d.pos)) : []);
 const duesUnread = (mm, end) => !!(mm && mm.olderDues) && [...mm.olderDues.values()].some((d) => d.end !== end);
 const wentAway = (gone) => !!gone && require('../normalizers.js').keptAside(gone);
+/** …each that left the list itself (a floor) with what its row says: was it taken back since */
+function byRow(mm, due) {
+  const rows = mm._leftRows, held = rows && rows.over(mm.messages);
+  return !rows ? due : due.map((d) => { const i = rows.findId(d.card.id); return i < 0 ? d : { ...d, taken: held.markAt(i) !== null }; });
+}
 function ownCards(mm, cards, { from = 0, to = 0, end = 0, backend = 'claude', gone = '', session = null } = {}) {
   if (loading(session) && Array.isArray(cards) && cardUuidOf(backend)) return { messages: cards, ownCards: 'unread' };
   if (!mm) return { messages: cards, ...(wentAway(gone) ? { ownCards: 'unread' } : {}) };   // whatever the page's lines: the load's own start went with it
   if (!Array.isArray(cards) || !mm.constructor.CARD_UUID) return { messages: cards };
-  const due = require('../normalizers.js').drawDues(mm, duesAt(mm, end, (pos) => pos <= to && (pos > from || (pos === 0 && from === 0))), backend);
-  const pairs = [...HOMES.layIn(cards, due, { presses: mm._rewindPresses || [], person: isPersonPrompt, summary: isSummary }), ...(to > end ? HOMES.layHeld(cards, mm.messages, { head: from <= end }) : [])];
+  const due = byRow(mm, require('../normalizers.js').drawDues(mm, duesAt(mm, end, (pos) => pos <= to && (pos > from || (pos === 0 && from === 0))), backend));
+  const pairs = [...HOMES.layIn(cards, due, { presses: mm._rewindPresses || [], person: ({ rewound, ...m }) => isPersonPrompt(m), summary: isSummary }), ...(to > end ? HOMES.layHeld(cards, mm.messages, { head: from <= end }) : [])];
   return { messages: HOMES.putIn(cards, pairs), ...(duesUnread(mm, end) && from < end ? { ownCards: 'unread' } : {}) };
 }
 /** THE SEARCH reads them too (`page`: one page of its answer, changed in place): a hit under the last line above the card, so that the jump to it

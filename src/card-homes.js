@@ -154,7 +154,8 @@ const struck = (c) => !!c && c.rewound === 'rollback';
  *  A REWIND's NOTICE right above that place (its row says no time, so the card stands behind it): the card goes above it, taken back with
  *  the rest, unless a press known to be this notice's says that the card came after it. A card that stands among what a rewind took back
  *  wears its mark: `person(card)` = is it a person's message, which is where a cut begins; `summary(card)` = is it a compaction's summary, which stands
- *  unmarked inside a cut (src/rewind-cut.js isSummary) and says nothing of what stands beside it: the next card on that side is asked */
+ *  unmarked inside a cut (src/rewind-cut.js isSummary) and says nothing of what stands beside it: the next card on that side is asked. A due that says itself whether it was
+ *  taken back (`taken`: the hub has a row of the card) is believed: at a page's edge its neighbours may say nothing */
 function layIn(cards, dues, { presses = [], person = () => false, summary = () => false } = {}) {
   const pairs = [], ts = (c) => (c && Number(c.ts)) || 0, says = (c) => !!c && c.noticeKind === 'rewound';
   const speaks = (k, step) => { while (cards[k] && !struck(cards[k]) && summary(cards[k])) k += step; return cards[k]; };
@@ -177,7 +178,7 @@ function layIn(cards, dues, { presses = [], person = () => false, summary = () =
     while (i > 0 && lineOf(cards[i - 1]) === null && ts(cards[i - 1]) >= d.at) i--;
     for (; i > 0 && says(cards[i - 1]); i--, cut = true) { const press = pressAt(i - 1); if (press && d.came > press.at) break; }
     const prev = cards[i - 1], next = cards[i];
-    const above = speaks(i - 1, -1), below = speaks(i, 1), taken = cut || (above ? struck(above) && (!below || struck(below) || says(below)) : struck(below) && !person(below));
+    const above = speaks(i - 1, -1), below = speaks(i, 1), taken = typeof d.taken === 'boolean' ? d.taken : cut || (above ? struck(above) && (!below || struck(below) || says(below)) : struck(below) && !person(below));
     pairs.push([i, { ...d.card, turnIndex: turnAt(prev, next), ...(taken ? { rewound: 'rollback' } : {}) }]);
   }
   return pairs;

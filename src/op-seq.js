@@ -46,6 +46,8 @@ const LAGGED_LIMIT_BYTES = 4 * 1024 * 1024;
  *                              ring's life — a reset never reuses one)
  *   oldest                      the first seq still held (seq + 1 when empty)
  *   size, bytes                 what it holds
+ *   cutSeq                      the number of the last rewind pushed since the epoch began (0: none), whether or not its frame is
+ *                              still held: a view that is past the ring is told that it missed one
  * }
  */
 function createOpRing({ cap = OP_RING.cap, maxBytes = OP_RING.maxBytes } = {}) {
@@ -54,7 +56,7 @@ function createOpRing({ cap = OP_RING.cap, maxBytes = OP_RING.maxBytes } = {}) {
   let seq = 0;
   let frames = [];   // [{seq, frame}] in seq order
   let head = 0;      // index of the oldest live entry (amortized shift)
-  let bytes = 0;
+  let bytes = 0, cutSeq = 0;
   const live = () => frames.length - head;
   const compact = () => { if (head > 1024 && head * 2 > frames.length) { frames = frames.slice(head); head = 0; } };
   const evict = () => { const e = frames[head]; frames[head] = undefined; head++; bytes -= e.frame.length; };
@@ -64,6 +66,7 @@ function createOpRing({ cap = OP_RING.cap, maxBytes = OP_RING.maxBytes } = {}) {
       const frame = JSON.stringify({ ...msg, seq: s });
       frames.push({ seq: s, frame });
       bytes += frame.length;
+      if (msg.op === 'meta' && msg.subtype === 'rewound') cutSeq = s;
       // keep at least the newest frame whatever its size: a replay that cannot
       // hold ONE frame would turn every reconnect after a big card into a slab
       while (live() > c || (bytes > mb && live() > 1)) evict();
@@ -82,11 +85,12 @@ function createOpRing({ cap = OP_RING.cap, maxBytes = OP_RING.maxBytes } = {}) {
       for (let i = head + (a + 1 - oldest); i < frames.length; i++) out.push(frames[i].frame);
       return { ops: out, seq };
     },
-    reset() { frames = []; head = 0; bytes = 0; },
+    reset() { frames = []; head = 0; bytes = 0; cutSeq = 0; },
     get seq() { return seq; },
     get oldest() { return live() ? frames[head].seq : seq + 1; },
     get size() { return live(); },
     get bytes() { return bytes; },
+    get cutSeq() { return cutSeq; },
   };
   return ring;
 }
@@ -107,7 +111,7 @@ function laggedVerdict({ bufferedAmount, limitBytes = LAGGED_LIMIT_BYTES } = {})
 /**
  * resumeVerdict({ring, normEpoch, sinceSeq, sinceEpoch}) → the attach's rung:
  *   {held: true, replay: string[], opSeq}          same epoch, the ring covers it
- *   {held: false, why, opSeq}                       the full attach (today's payload)
+ *   {held: false, why, opSeq, cutSeq?}              the full attach (today's payload); outside the ring: the last rewind's number
  * `why` ∈ 'no-since' | 'epoch' | 'no-ring' | 'outside-ring'.
  */
 function resumeVerdict({ ring, normEpoch, sinceSeq, sinceEpoch } = {}) {
@@ -116,7 +120,7 @@ function resumeVerdict({ ring, normEpoch, sinceSeq, sinceEpoch } = {}) {
   if (!normEpoch || sinceEpoch !== normEpoch) return { held: false, why: 'epoch', opSeq };
   if (!ring) return { held: false, why: 'no-ring', opSeq };
   const r = ring.since(sinceSeq);
-  if (!r.ops) return { held: false, why: 'outside-ring', opSeq, oldest: r.oldest };
+  if (!r.ops) return { held: false, why: 'outside-ring', opSeq, oldest: r.oldest, ...(ring.cutSeq ? { cutSeq: ring.cutSeq } : {}) };
   return { held: true, replay: r.ops, opSeq: r.seq };
 }
 
