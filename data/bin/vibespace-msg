@@ -260,7 +260,7 @@ const AWAIT_FELL = { 'paced-out': 'the wake could not land within its hour', 'mo
 const awaitClause = (a) => {
   if (!a || !a.state) return '';
   const hm = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString().slice(11, 16) + 'Z' : '');
-  return a.state === 'awaiting' ? ' (awaiting reply)' : a.state === 'woke' ? ` (woke you ${hm(a.at)})` : a.state === 'held' ? (a.paced ? ' (reply paced — sent when the window ends)' : a.asked ? ' (reply kept — sent once it is known which conversation your terminal runs)' : a.fell ? ` (reply waiting — ${AWAIT_FELL[a.fell] || 'the wake was not sent'})` : ' (reply waiting — your wake cap reached)') : a.state === 'answered' ? ' (answered — not woken)' : a.state === 'expired' ? ' (await expired)' : '';
+  return a.state === 'awaiting' ? ' (awaiting reply)' : a.state === 'woke' ? ` (woke you ${hm(a.at)})` : a.state === 'held' ? (a.paced ? ' (reply paced — sent when the window ends)' : a.asked ? ' (reply kept — sent once it is known which conversation your terminal runs)' : a.account ? ' (reply kept — sent once a turn nobody typed can start on your account)' : a.fell ? ` (reply waiting — ${AWAIT_FELL[a.fell] || 'the wake was not sent'})` : ' (reply waiting — your wake cap reached)') : a.state === 'answered' ? ' (answered — not woken)' : a.state === 'expired' ? ' (await expired)' : '';
 };
 const MEMBERSHIP_OPS = new Set(['create', 'invite', 'leave', 'kick', 'rename', 'archive', 'notify']);
 /** WHERE A MESSAGE STANDS with its recipients, as one trailing clause (the server's `delivery` rows — the same rule

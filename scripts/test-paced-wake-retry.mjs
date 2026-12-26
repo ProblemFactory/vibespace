@@ -59,6 +59,7 @@ await leg(1, async () => {
   ok(verdictOf(/next turn instead$/.test(G.unparkedReason('rate floor: x'))), '(d) the next-turn sentence survives ONLY for a wake nothing parked');
   ok(G.awaitState({ raw: { await: { until: at + 1 } } }, { heldAt: at, held: 'paced' }, at).paced === true && !G.awaitState({ raw: { await: { until: at + 1 } } }, { heldAt: at, held: 'rate-floor' }, at).paced, '(e) an awaited reply the pace holds reads «paced», a wake cap still reads «held»');
   const kept = G.awaitState({ raw: { await: { until: at + 1 } } }, { heldAt: at, held: 'asked' }, at); ok(kept.asked === true && !kept.paced && !kept.fell, '(e) one kept till it is known which conversation the asker\'s terminal runs says that, and no pace', kept);
+  const line = G.awaitState({ raw: { await: { until: at + 1 } } }, { heldAt: at, held: 'account' }, at); ok(line.account === true && !line.paced && !line.asked && !line.fell, '(e) one kept till a turn nobody typed can start on the asker\'s account says that, and no pace (B-54e3 c3a)', line);
 
   const vd = (over) => M.dispatchVerdict({ callerKind: 'session', senderReach: 'messageable', targetKind: 'chat', targetState: 'idle', compactFirst: true, compactObserved: true, sharedGroup: true, ...over });
   const p = vd({ pacer: { reason: 'paced — sent in 25 s (rate floor)', retryInMs: 25000 } });

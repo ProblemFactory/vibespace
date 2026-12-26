@@ -351,6 +351,8 @@ export default {
   "{n} wake(s) held by the wake pace — sent when the window ends": "{n} 次唤醒被节流暂缓——窗口结束时自动发出",
   "{n} wake(s) kept — sent once VibeSpace knows which conversation runs in that terminal now": "{n} 次唤醒暂缓——等 VibeSpace 弄清那个终端现在运行的是哪个对话后自动发出",
   "Reply held by the wake pace — sent when the window ends": "回复被唤醒节流暂缓——窗口结束时自动发出",
+  "{n} wake(s) kept — sent once a turn nobody typed can start on the agent's account": "{n} 次唤醒暂缓——等那个 agent 的账号上可以开始无人输入的轮次时自动发出",   // B-54e3 c3a (M4): one at a time on one account
+  "Reply kept — sent once a turn nobody typed can start on the sender's account": "回复暂缓——等发送者的账号上可以开始无人输入的轮次时自动发出",   // B-54e3 c3a (M4): one at a time on one account
   "Reply kept — sent once VibeSpace knows which conversation runs in the sender's terminal now": "回复暂缓——等 VibeSpace 弄清发送者的终端现在运行的是哪个对话后自动发出",
   "The agent is not woken yet — the wake pace sends it in {n} s (sooner if it starts a turn first)": "暂未唤醒 agent——节流 {n} 秒后自动发出（如果它自己先开始一轮，会更早带到）",
   "they were held for the wake pace — delivered now": "它们被唤醒节流暂缓过——现在送达",

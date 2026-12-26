@@ -265,6 +265,8 @@ console.log('⑨ WIRING — the consumers feed the ladder by PROPERTY ACCESS; th
     gateOf(/1 waiting behind a running turn — billed when a turn carries it/.test(toastQ)) && !/woke nobody/.test(toastQ) && gateOf(/1 handed into a running turn = 1 billed turn/.test(toastIn)) && !/woke 1 agent/.test(toastIn), JSON.stringify({ toastQ, toastIn }));
   const toastAsked = CW.wakeEchoText({ woke: [{ member: X }], refused: [{ member: X, refused: 'asking', parked: true }] });
   ok('⑨ …and a wake kept because the machine of its terminal is being asked what runs there says that, never «held by the wake pace» or «they get it next turn» (row B-8656)', gateOf(/1 wake\(s\) kept — sent once VibeSpace knows which conversation runs in that terminal now/.test(toastAsked)) && !/wake pace|next turn/.test(toastAsked), toastAsked);
+  const toastLine = CW.wakeEchoText({ woke: [{ member: X }], refused: [{ member: X, refused: 'spend', parked: true }] });
+  ok('⑨ …and one kept for its account says that and no pace either (B-54e3 c3a)', gateOf(/1 wake\(s\) kept — sent once a turn nobody typed can start on the agent's account/.test(toastLine)) && !/wake pace|next turn/.test(toastLine), toastLine);
   const CP = require(path.join(REPO, 'src/channel-policy.js'));
   const fate = CP.receiptFateOf({ receipt: true, draftedBy: { kind: 'agent', name: 'xray' }, receiptDelivery: { ok: true, at: Date.parse('2026-11-12T09:00:00Z'), woke: true, queued: true, lane: 'rpc-queue' } });
   ok('⑨ a channel receipt delivered into a queue reads «Queued for xray at 09:00 — it runs when its current turn ends», never «woken for it»', fate.queued === true && fate.woke === false && CP.receiptFateText(fate) === 'Queued for xray at 09:00 — it runs when its current turn ends', CP.receiptFateText(fate));

@@ -1820,7 +1820,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       if (!lift) same.nextAt = Math.min(Number(same.nextAt) || at, at);   // …one that waits already keeps its own instant, or its lift
       writeRetryNow();
       scheduleRetry();
-      return { parked: true, id: same.id, ...(lift || same.waitsLift ? { waitsLift: true } : { retryAt: same.nextAt, retryInMs: Math.max(0, same.nextAt - now) }), merged: true };
+      return { parked: true, id: same.id, ...(lift || same.waitsLift ? { waitsLift: true, why: String((same.waitsLift || lift).why) } : { retryAt: same.nextAt, retryInMs: Math.max(0, same.nextAt - now) }), merged: true };
     }
     const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text, fromName, cardText: null, kind, spendReason, producer, key, meta, senders: sender ? [sender] : [], held: { why: 'paced', reason: String(reason).slice(0, 200) }, charged: null, filedAt: follows.stamp(cid, now), firstAt: now, attempts: [{ at: now, reason: String(reason).slice(0, 200), phase: 'pace', busy: null, late: 0, why: 'first' }], nextAt: at, retries: 0, ...(lift ? { waitsLift: { why: String(lift.why), since: now, ...(lift.places ? { places: lift.places } : {}) } } : {}) };
     retryQueue(cid).push(e);
@@ -1833,7 +1833,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const waiting = () => (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !x.maybeDelivered);
     if (waiting().length > RETRY_CAP) asideHeld(cid);   // B-f276 1a: the door first — the oldest NOT held falls; held wakes are bounded by their own key (one per producer and key)
     for (let victim; waiting().length > RETRY_CAP && (victim = waiting().find((x) => !x.waitsHeld));) fellRetry(victim, 'not-reachable', `the retry park holds ${RETRY_CAP} per conversation — the oldest falls to the stash`, { evicted: true });
-    return { parked: true, id: e.id, ...(lift ? { waitsLift: true } : { retryAt: e.nextAt, retryInMs: at - now }), merged: false };
+    return { parked: true, id: e.id, ...(lift ? { waitsLift: true, why: String(lift.why) } : { retryAt: e.nextAt, retryInMs: at - now }), merged: false };
   }
   /** A FALL THE PRODUCER FOUND OUTSIDE THE PARK'S OWN ATTEMPT (a marker moved past a record no report carried, acceptance r6, P24): the same door, so the same words reach the sender.
    *  (B-f276 1a: it is the producer's own reading of its own store — a producer that says held never calls it; a held mark does not stop it) */

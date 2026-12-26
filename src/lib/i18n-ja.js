@@ -351,6 +351,8 @@ export default {
   "{n} wake(s) held by the wake pace — sent when the window ends": "{n} 回の起動は間隔制限で保留中 — 期間が終わると自動で送信します",
   "{n} wake(s) kept — sent once VibeSpace knows which conversation runs in that terminal now": "{n} 回の起動は保留中 — そのターミナルで今どの会話が動いているか VibeSpace が確認できしだい、自動で送信します",
   "Reply held by the wake pace — sent when the window ends": "返信は起動の間隔制限で保留中 — 期間が終わると自動で送信します",
+  "{n} wake(s) kept — sent once a turn nobody typed can start on the agent's account": "{n} 回の起動は保留中 — そのエージェントのアカウントで、誰も入力していないターンを始められるようになりしだい、自動で送信します",   // B-54e3 c3a (M4): one at a time on one account
+  "Reply kept — sent once a turn nobody typed can start on the sender's account": "返信は保留中 — 送信者のアカウントで、誰も入力していないターンを始められるようになりしだい、自動で送信します",   // B-54e3 c3a (M4): one at a time on one account
   "Reply kept — sent once VibeSpace knows which conversation runs in the sender's terminal now": "返信は保留中 — 送信者のターミナルで今どの会話が動いているか VibeSpace が確認できしだい、自動で送信します",
   "The agent is not woken yet — the wake pace sends it in {n} s (sooner if it starts a turn first)": "エージェントはまだ起動されていません — 間隔制限により {n} 秒後に自動で送信します（先にターンが始まれば、より早く伝わります）",
   "they were held for the wake pace — delivered now": "起動の間隔制限で保留されていました — 今お届けします",
