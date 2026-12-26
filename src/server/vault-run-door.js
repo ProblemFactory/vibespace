@@ -90,7 +90,8 @@
  *     the hosts, a template's text, what the entry is for — never a value. A probability ≥ the model's threshold runs it
  *     (`allowedBy: 'policy'`) and files ONE For-you record «approved by the policy judge · HH:MM · why» whose door opens the
  *     entry's row, where 「Revoke」 makes that command ask again next time; a no, no answer, an error or an unavailable judge
- *     FALLS BACK TO THE CARD (fail closed — the card says the judge's answer), never to a silent run.
+ *     FALLS BACK TO THE CARD (fail closed — the card says the judge's answer), never to a silent run. A yes holds for what stands
+ *     when it comes: the switch, each entry's words, a Revoke of the shape, the entries and the lock are asked again (`policyStands`).
  *
  * WHAT IT IS NOT — §8.6, THE THREE HOLES, said where the door is:
  *   ① the child runs under the agent's uid: the agent can read /proc/<child>/environ and the 0600 file while the child lives.
@@ -913,14 +914,19 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       return r;
     };
   }
-  const hourWin = (d, hk) => ((d && d.policyHours && d.policyHours[hk]) || []).filter((t) => t > now() - 3600e3);
+  const hourOwed = [];   // slots given back while the store could not be written (the vault locked meanwhile): out of the count all the same (主开发 r17899)
+  const hourWin = (d, hk) => { const a = ((d && d.policyHours && d.policyHours[hk]) || []).filter((t) => t > now() - 3600e3); for (const x of hourOwed) { const i = x.hk === hk ? a.indexOf(x.ts) : -1; if (i >= 0) a.splice(i, 1); } return a; };
   /** BOOK a judge call synchronously (no check-then-write race): over the limit ⇒ { ok:false }; else persist +now() and return its token. */
   // round 5 (MINOR, item 6): prune EXPIRED pairs (every timestamp older than the hour) FIRST, so the HOUR_MAX=64 cap never
   // evicts a LIVE conversation×entry pair in favour of a dead one — r4 kept ≤ 64 keys sorted, so after 64 pairs a live pair's
   // count was lost on a restart and the hour bound reset for it. (bodyOf / hoursOf stay now()-independent so the mark verifies.)
   const reserveHour = (hk) => { const d = load(); if (!d || d.refused) return { ok: false }; const a = hourWin(d, hk); if (a.length >= POLICY_PER_HOUR) return { ok: false }; const ts = now(); const kept = {}; for (const [k, v] of Object.entries(d.policyHours || {})) { const live = (v || []).filter((t) => t > now() - 3600e3); if (live.length) kept[k] = live; } const r = save({ runnable: d.runnable, always: d.always, policyHours: { ...kept, [hk]: [...a, ts] } }); return r.ok ? { ok: true, ts } : { ok: false }; };
   /** A refused judgment frees ITS slot (one occurrence of the token) so the hour is not spent on a NO. */
-  const releaseHour = (hk, ts) => { const d = load(); if (!d || d.refused) return; const arr = hourWin(d, hk); const i = arr.indexOf(ts); if (i < 0) return; arr.splice(i, 1); const next = { ...d.policyHours }; if (arr.length) next[hk] = arr; else delete next[hk]; save({ runnable: d.runnable, always: d.always, policyHours: next }); };
+  const releaseHour = (hk, ts) => {
+    const d = load(); let r = null;
+    if (d && !d.refused) { const arr = hourWin(d, hk); const i = arr.indexOf(ts); if (i < 0) return; arr.splice(i, 1); const next = { ...d.policyHours }; if (arr.length) next[hk] = arr; else delete next[hk]; r = save({ runnable: d.runnable, always: d.always, policyHours: next }); }
+    if (!r || !r.ok) { hourOwed.push({ hk, ts }); if (hourOwed.length > HOUR_MAX) hourOwed.shift(); }
+  };
   /** The owner's For-you row when the run store fails closed (round 3, MAJOR item 2): a log line is not enough. */
   function noteRefused(why) {
     if (!userTodos || refusedNoted === why) return;
@@ -1370,10 +1376,11 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   /** Ask the judge about ONE run with the CARD's facts (never a value). → { approve, p?, line? } — `line` = what the card says.
    *  round 3 (MAJOR item 6): memo is ALWAYS null to the engine — the door's OWN marked `policyApproved` is the sole memo, so a
    *  forged row in the unmarked data/decision-memo.json can never approve a run, and a memo is honoured only with a live judge. */
-  async function judgePolicy({ caller, parts, policies }) {
+  async function judgePolicy({ caller, parts, policies, stands }) {
     let res = null;
-    try { res = await policyJudge(parts, { policy: policies.join(' / '), memo: null }); }
+    try { res = await policyJudge(parts, { policy: policies.join(' / '), memo: null, stands }); }
     catch (e) { return { approve: false, line: `The policy judge could not be asked (${String((e && e.message) || e).slice(0, 80)}) — so this card asks you.` }; }
+    if (res && res.why === DM.RECORD_GONE) return { approve: false, line: null };   // it was not asked, for the run is no longer one to ask about: the caller says what stands now
     if (!res || !res.ok) return { approve: false, line: `The policy judge could not be asked (${String((res && (res.why || res.code)) || 'unavailable').slice(0, 80)}) — so this card asks you.` };
     const a = Array.isArray(res.answers) ? res.answers[0] : null;
     const p = a && !a.refused && typeof a.probability === 'number' ? a.probability : null;
@@ -3020,26 +3027,45 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       }
       // lane vault-use-grants (R4): THE POLICY JUDGE (vault.policyJudge, default OFF) — a run that would ask, every entry with a policy,
       // the pair not revoked ⇒ the decision API judges the card's facts; yes ⇒ it runs (recorded); anything else ⇒ the card says so
+      // 主开发 r17899: WHAT A PERSON CAN HAVE CHANGED MEANWHILE IS ONE QUESTION, `policyStands` — asked before a remembered approval is used,
+      // before the facts are sent (the engine asks it: `stands`) and once more before a yes is taken. No longer so: nothing is remembered,
+      // the hour's slot goes back, and the run goes on as it stands NOW — its card, or the refusal it would meet (`refusesNow`)
+      const entriesNow = () => { const d2 = load(), refused2 = !!(d2 && d2.refused); return spec.refs.map((r) => { const row = rowOf(r), e0 = entries.find((e) => e.id === r.id); const sw2 = !refused2 && !!(row && d2 && d2.runnable.has(r.id)); return { ...e0, exists: !!row, open: !!(row && (sw2 || grantOf(scope, r.id))) }; }); };   // vault-use-grants round 3: a store that failed its mark meanwhile pauses every switch; round 4 (MAJOR item 4): after a wait, open only when the switch is ON (the allow-list) or the once-grant
+      const refusesNow = () => { const v = VR.runVerdict({ state: lockGen !== lg0 ? 'locked' : vaultState(), plan: spec, shape, entries: entriesNow(), granted, remembered: null, seen: false, policy: policy(), instance: instanceKind(), passes: passes(), now: now() }); return v.ok || v.ask ? null : v; };
+      const policyStands = (pols) => {
+        try {
+          if (!policyOn() || refusesNow()) return false;
+          const n = load();
+          if (!n || n.refused || revokedFor(n, caller, key)) return false;
+          return spec.refs.every((r, i) => !!n.policies[r.id] && n.policies[r.id].text === pols[i]);
+        } catch { return false; }   // a question without an answer is no yes
+      };
       let policyOnNow = false;
       try { policyOnNow = !!(policyJudge && policyOn()); } catch { policyOnNow = false; }   // round 3 (MAJOR item 6): a memo is nothing without a LIVE judge — the block only runs when the plugin is on (policyOn)
       if (!verdict.ok && verdict.ask && policyOnNow && d && !refused && spec.refs.length) {
-        const pols = spec.refs.map((r) => (d.policies[r.id] ? d.policies[r.id].text : null));
+        const d1 = load();   // as it is now: the run's own facts were read before its program was looked at
+        const pols = spec.refs.map((r) => (d1 && !d1.refused && d1.policies[r.id] ? d1.policies[r.id].text : null));
         if (pols.every(Boolean)) {
           const parts = policyPartsOf(spec, shape, spec.refs, place), jkey = judgedKeyOf(parts, pols.join('\n'));   // round 2 MAJOR: the memo key is the EXACT facts (round 3: incl. env + folder)
-          const revoked = revokedFor(d, caller, key);   // round 3 (MAJOR item 3): a Revoke covers the whole SHAPE — every variant draws the card
+          const revoked = revokedFor(d1, caller, key), stands = () => policyStands(pols);   // round 3 (MAJOR item 3): a Revoke covers the whole SHAPE — every variant draws the card
           // round 3 (MAJOR item 6): the door's OWN marked `policyApproved` is the sole memo (never the engine's unmarked decision-memo.json) — honoured only here, with a live judge
-          const memoHit = spec.refs.every((r) => { const ap = d.policyApproved[r.id]; return !!(ap && ap.shapes.some((x) => x.conv === caller.conversationId && x.key === jkey)); });
+          const memoHit = spec.refs.every((r) => { const ap = d1.policyApproved[r.id]; return !!(ap && ap.shapes.some((x) => x.conv === caller.conversationId && x.key === jkey)); });
           const hk = `${caller.conversationId}\n${spec.refs.map((r) => r.id).sort().join(',')}`;
           if (revoked) policyNotes.push("You revoked the policy judge's approval of this command shape — so this card asks you.");
+          else if (!stands()) verdict = refusesNow() || verdict;
           else if (memoHit) { verdict = { ok: true, by: 'policy', memo: true }; head.policy = { memo: true }; }   // a remembered approval of the EXACT command — no fetch
           else {
             const res = reserveHour(hk);   // round 4 (item 5): BOOK the slot SYNCHRONOUSLY before the await — concurrent runs can never each pass a check-then-write race
             if (!res.ok) policyNotes.push(`The policy judge has already approved ${POLICY_PER_HOUR} commands for this run in the last hour — it asks you now. Change the limit, or turn the judge off, in the Vault window.`);
             else {
-              const j = await judgePolicy({ caller, parts, policies: pols });
+              const j = await judgePolicy({ caller, parts, policies: pols, stands });
               if (signal && signal.aborted) { releaseHour(hk, res.ts); note('caller_gone', head); return named('caller_gone'); }
-              if (j.approve) { verdict = { ok: true, by: 'policy', p: j.p }; head.policy = { p: j.p }; recordApproval({ caller, spec, refs: spec.refs, p: j.p, key: jkey, shapeKey: key, parts, policy: pols.join(' · ') }); }
-              else { releaseHour(hk, res.ts); policyNotes.push(j.line); }   // a refused judgment frees its slot — the hour is spent on approvals, not NOs
+              const so = stands();   // once more, right before the yes is taken: the judge was away for seconds
+              if (j.approve && so) { verdict = { ok: true, by: 'policy', p: j.p }; head.policy = { p: j.p }; recordApproval({ caller, spec, refs: spec.refs, p: j.p, key: jkey, shapeKey: key, parts, policy: pols.join(' · ') }); }
+              else {
+                releaseHour(hk, res.ts);   // a refused judgment frees its slot — the hour is spent on approvals, not NOs
+                if (!so) verdict = refusesNow() || verdict; else if (j.line) policyNotes.push(j.line);   // changed meanwhile: as if nobody had judged, and no word of a judge on the card
+              }
             }
           }
         }
@@ -3087,9 +3113,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
         // allowed / always — the verdict AGAIN over the facts as they stand NOW (a lock, a switch closed while the card waited)
         const answered = (verdict.away || []).map((x) => ({ id: x.id, host: x.pass }));   // THIS 允许 — for this run, whatever is kept
         if (!a.window) for (const x of verdict.away || []) if (x.keep) hostPasses.set(`${scope}\n${x.id}\n${x.pass}`, { scope, id: x.id, host: x.pass, at: now() });   // lane vault-agent-own: ONCE per host (or, on a local instance, where the destination cannot be told, per command shape) — the 允许 is that pass for that entry; a cluster keeps no shape pass (round 2)   // r9 (MAJOR B): NOT on an «Allow for 1 hour» press — it writes nothing but the window (a host pass let that host run by 'own' with no notice, and with no card after the hour, until the lock)
-        const d2 = load();
-        const refused2 = !!(d2 && d2.refused);   // vault-use-grants round 3: a store that failed its mark meanwhile pauses every switch
-        const again = spec.refs.map((r) => { const row = rowOf(r), e0 = entries.find((e) => e.id === r.id); const sw2 = !refused2 && !!(row && d2 && d2.runnable.has(r.id)); return { ...e0, exists: !!row, open: !!(row && (sw2 || grantOf(scope, r.id))) }; });   // vault-use-grants round 4 (MAJOR item 4): after the answer, open only when the switch is ON (the allow-list) or the once-grant
+        const again = entriesNow();   // each entry as it is after the answer
         verdict = VR.runVerdict({ state: vaultState(), plan: spec, shape, entries: again, granted, remembered: { until: null }, seen: true, instance: instanceKind(), policy: 'allow', passes: [...passes(), ...answered], now: now() });
         if (verdict.ok) verdict = { ok: true, by: asked === 'always' ? (a.window ? 'window' : 'always') : 'once' };   // r7: the run the «Allow for 1 hour» press let through
       }

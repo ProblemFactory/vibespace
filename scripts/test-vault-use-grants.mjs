@@ -590,7 +590,7 @@ console.log('⑪ THE POLICY JUDGE (R4, default OFF) — a stub judge, never a ve
   // CONTROL: a door that runs on the judge's NO
   const M2 = mutantCopies('vault-use-grants-r4', REPO);
   const DS = fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8');
-  const cut = 'if (j.approve) { verdict = { ok: true, by: \'policy\', p: j.p };';
+  const cut = 'if (j.approve && so) { verdict = { ok: true, by: \'policy\', p: j.p };';
   ok(DS.split(cut).length === 2, 'the judge\'s approval line is there once');
   const lax = M2.load('src/server/vault-run-door.js', editAnchor(DS, cut, 'if (true) { verdict = { ok: true, by: \'policy\', p: j.p || 0 };', "src/server/vault-run-door.js"), 'lax');
   const w5 = await world({ doorMod: lax, judge: async () => ({ ok: false, why: 'plugin-off' }), judgeOn: () => true });
@@ -782,7 +782,7 @@ console.log('⑱ ROUND 3 (MAJOR item 3) — a Revoke is the owner\'s word over t
   ok(gateOf(variant.card) && variant.r.by !== 'policy' && calls === n0, 'a VARIANT of the revoked shape (GET /api/b) ⇒ the card, the judge NOT re-asked (bed2ef1c covered the shape; round 2 narrowed it to exact — restored)', { by: variant.r.by, card: !!variant.card, calls: calls - n0 });
   // row B-0b2c: a resume gives that conversation another id, and a fork that waited has one by now: the owner's Revoke holds for both; nobody else has it
   const went = (list) => list.map((q) => ({ id: q.id === 'cid-asker-1' ? 'cid-next' : q.id })), fork = { ...w.caller('cid-parent'), conv: null, scope: 'w-9' }, own = w.caller(), over = async (door, ...by) => { const out = []; for (const c of by) { const x = await runAnswered(w, CURL(e.ref, '-X', 'GET', `https://192.168.1.1/api/c${++calls}`), { caller: c, door }); out.push(x.card ? 'a card' : x.r.by); } return out.join(); };
-  const EXACT = mutantCopies('vault-use-grants-revoked', REPO).load('src/server/vault-run-door.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8'), 'const revoked = revokedFor(d, caller, key);', 'const revoked = d.policyRevoked.some((x) => x.conv === caller.conversationId && x.key === key);', 'src/server/vault-run-door.js'), 'revoked-by-the-id');
+  const EXACT = mutantCopies('vault-use-grants-revoked', REPO).load('src/server/vault-run-door.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8'), 'const revokedFor = (d, caller, key) => {', 'const revokedFor = (d, caller, key) => { return d.policyRevoked.some((x) => x.conv === caller.conversationId && x.key === key);', 'src/server/vault-run-door.js'), 'revoked-by-the-id');
   const born = { ...w.caller('cid-born'), scope: 'w-9' }, asks9 = [w.caller('cid-next'), w.caller('cid-else'), own], g1 = await over(w.mk(DOOR, went), ...asks9), g2 = await over(w.mk(EXACT, went), ...asks9), g3 = await over(w.mk(DOOR, () => null), w.caller('cid-else'));
   ok(g1 === 'a card,policy,a card' && g2 === 'policy,policy,a card' && g3 === 'a card', '…under the id it has now too, not under anybody else\'s; where nobody can say who that was, it holds (RED, by the id it was revoked under: the judge approves it again)', { g1, g2, g3 });
   const one = w.mk(), f1 = await over(one, fork); if (!one.revokeApprovals({ id: e.id }).revoked) throw new Error('NOT FORMED: nothing of the fork was revoked'); const f2 = await over(w.mk(), born), f3 = await over(w.mk(EXACT), born);

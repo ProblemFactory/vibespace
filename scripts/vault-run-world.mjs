@@ -1,7 +1,7 @@
 // vault-run-world.mjs — THE ONE WORLD of test-vault-run's three suites (B-54a9 split, 主开发 r3540 / r4355; lane bl-tests-a,
 // 2026-11-25): test-vault-run (the door), test-vault-run-grants (⑩, ⑩b), test-vault-run-seal (⑥b, ⑥c, ⑪, ⑫'s seal) and
 // test-vault-run-grants-ends (⑩'s later B-a14b legs, moved out of test-vault-run-grants: 主开发 r11254 (2), 2026-12-11) import
-// it. Every line below is test-vault-run's own setup, moved word for word: the imports, ok and its counts (live bindings: each
+// it (and since 2026-12-26 test-vault-policy-stands, the policy judge's question). Every line below is test-vault-run's own setup, moved word for word: the imports, ok and its counts (live bindings: each
 // suite's last line reads them), the fake printer and tools, the oracle, ROWS, world(), the card waits, and the door's patched-
 // copy makers (SRCD, doorCopy, workerCopy, SMALL). A suite that imports it builds its own scratch dir, mutant folder and fixtures
 // at its load, in its own process.
