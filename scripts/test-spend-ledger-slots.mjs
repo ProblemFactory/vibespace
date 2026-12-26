@@ -629,7 +629,7 @@ console.log('§12 the asks do no file work on the hub\'s loop; a guard made agai
 {
   const CALLS = ['openSync', 'writeFileSync', 'writeSync', 'renameSync', 'fsyncSync', 'readFileSync', 'statSync', 'unlinkSync', 'linkSync'];
   const scene = (Guard) => { const g = guard(newDir('loop'), { Guard }); let n = 0; const was = {}; for (const k of CALLS) { was[k] = fs[k]; fs[k] = function (...a) { n++; return was[k].apply(this, a); }; } try { for (let i = 0; i < SLOTS + 2; i++) spend(g); } finally { Object.assign(fs, was); } return n; };
-  const a = scene(SG), r = scene(redGuard('a write inside the ask', "    pending = A.reservePending(pending, { id: hold, key, at: now });\n    issued += 1;", "    pending = A.reservePending(pending, { id: hold, key, at: now });\n    issued += 1; flush();"));
+  const a = scene(SG), r = scene(redGuard('a write inside the ask', "    pending = A.reservePending(pending, { id: hold, key, name, at: now });\n    issued += 1;", "    pending = A.reservePending(pending, { id: hold, key, name, at: now });\n    issued += 1; flush();"));
   ok(!!(a === 0), 'ten asks, their notes and two refusals: no file call at all (the write is the writer\'s, later)', J({ calls: a }));
   ok(!!(r > 0), 'RED CONTROL: a write inside the ask is seen', J({ calls: r }));
   const d = newDir('again'), g = guard(d); spend(g); spend(g); g.flush(); spend(g);

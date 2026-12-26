@@ -23,8 +23,8 @@
  *
  * WHAT LIES IN MEMORY AND IN NO FILE'S KEEPING (the slot record's rows, src/slot-transitions.js) says itself that it is not there: `miss`.
  *
- * ONE door of the product runs a look on it: the spend guard's, over the facts of a turn nobody typed (src/server/spend-guard.js factsOf, handed by
- * the pool engine). Class ENGINE. Gates: scripts/test-known-picture.mjs, scripts/test-spend-looks.mjs.
+ * ONE door of the product runs a look on it, the spend guard's (src/server/spend-guard.js, handed by the pool engine): over the facts of a turn nobody
+ * typed (`factsOf`), and for whoever sends that turn and asks first whom it bills (`looked`). Class ENGINE. Gates: scripts/test-known-picture.mjs, scripts/test-spend-looks.mjs.
  */
 const path = require('path');
 const RR = require('./run-reads.js');

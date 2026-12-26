@@ -706,7 +706,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   //  · the same with a process still HELD on a member that exists (its stamp — the guard answers through the hold and allows): RED: the
   //    hub's road then ENDS the person's live conversation and reopens it with nothing carried;
   //  · the page's twin (a page has it open, its member already gone): RED: the page is asked and the restart counted
-  { const NOTHING_HUB = "  if (!landsNow) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); waited('nothing-lands'); return { ok: false, why: 'nothing lands: no member of the pool is placed for it now — nothing asked, ended or counted' }; }\n";
+  { const NOTHING_HUB = "  if (!payer.missing && !landsNow) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); waited('nothing-lands'); return { ok: false, why: 'nothing lands: no member of the pool is placed for it now — nothing asked, ended or counted' }; }\n";
     const NOTHING_DOOR = "    if (!landsOn) { out.waits.push({ serverId: t.serverId, why: 'nothing-lands' }); restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); continue; }\n";
     const engAskHub = M.load(ENG_REL, anchored(engText, NOTHING_HUB, '', 'the hub asks the guard when nothing lands'), 'nothing-hub-asks');
     const engAskDoor = M.load(ENG_REL, anchored(anchored(engText, NOTHING_DOOR, '', 'the door asks the guard when nothing lands'), NOTHING_HUB, '', 'the hub asks too'), 'nothing-door-asks');

@@ -96,7 +96,7 @@ console.log('\n③ EVERY PLACE THAT ASKS THE SPEND GUARD');
     'src/server/conversation-ops.js': [1, 'the row «' + G + 'automation-open» (its account is named, no conversation yet)'],
     'src/server/delivery-wake.js': [1, 'the row «an owed wake is judged»'],
     'src/server/stash-handover.js': [1, 'the rows «' + G + 'stash-handover», «' + G + 'stash-retry», «' + G + 'stash-reachable», «' + G + 'group-handover»'],
-    'src/server/usage-pool-engine.js': [5, 'the rows «' + G + 'pool-restart», «' + G + 'pool-restart-press», «' + G + 'codex-reset-credit» (a restart\'s and a credit\'s own steps after the look are not measured: they stop and start a program)'],
+    'src/server/usage-pool-engine.js': [6, 'the rows «' + G + 'pool-restart» (asked twice: also of one whose payer is not known, to be refused by that), «' + G + 'pool-restart-press», «' + G + 'codex-reset-credit» (a restart\'s and a credit\'s own steps after the look are not measured: they stop and start a program)'],
     'src/server/worker-dispatch.js': [2, 'the row «' + G + 'peer-compact»'],
   };
   const askers = (src) => { const o = counted(src, /\b(?:spendGuard\??\.(?:authorize|authorizeBatch|previewBatch)|authorizeSpend(?:Batch)?|previewSpendBatch)\(/g); delete o['src/server/spend-guard.js']; delete o['src/spend-authorizer.js']; return o; };

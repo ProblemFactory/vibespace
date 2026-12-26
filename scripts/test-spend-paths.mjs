@@ -1691,8 +1691,8 @@ console.log('\n§3 the guard: persisted counters, one journal line, one inbox it
   let g = mk();
   const S = { id: 'sub-a', name: 'conv' };
   ok('§3 the first two unattended turns are authorized', g.authorize({ reason: 'auto-resume', session: S }).ok === true);
-  g.note({ reason: 'auto-resume', session: S });
-  g.note({ reason: 'auto-resume', session: S });
+  g.note({ reason: 'auto-resume', session: S, identity: { key: 'sub-a', name: 'SUB-A' } });
+  g.note({ reason: 'auto-resume', session: S, identity: { key: 'sub-a', name: 'SUB-A' } });
   const r3 = g.authorize({ reason: 'auto-resume', session: S, sessionName: 'my conversation' });
   ok('§3 the third is refused by the hour cap', r3.ok === false && r3.why === 'hour-cap');
   // B-ae8c unit 2b (主开发 r12056): the journal names the identity by its row's word (journalWordOf: the key), never the name a person gave
@@ -1718,10 +1718,11 @@ console.log('\n§3 the guard: persisted counters, one journal line, one inbox it
   const inbox0 = inbox.length;   // (the 80% notice already fired above, at 2 of 2)
   settings['spend.unattendedPerIdentityHour'] = 10;
   const g3 = mk();
-  for (let i = 0; i < 8; i++) g3.note({ reason: 'stop-nudge', session: { id: 'sub-c' } });
+  const SUB_C = { reason: 'stop-nudge', session: { id: 'sub-c' }, identity: { key: 'sub-c', name: 'SUB-C' } };
+  for (let i = 0; i < 8; i++) g3.note(SUB_C);
   ok('§3 the 80% notice is filed once, in the inbox, naming the budget', inbox.length === inbox0 + 1 && verdictOf(/8 of its 10 unattended turns/.test(inbox[inbox.length - 1].text)), inbox[inbox.length - 1]?.text);
   const before = inbox.length;
-  g3.note({ reason: 'stop-nudge', session: { id: 'sub-c' } });
+  g3.note(SUB_C);
   ok('§3 …and NOT again inside the same window', inbox.length === before);
 }
 
@@ -3996,15 +3997,15 @@ landAtOnce();
    *  `livePeer` swaps the transport for rung 1 (the CLI inbox), the shipped
    *  rung that AWAITS and then charges immediately — see the leg below for why
    *  that option exists rather than a dead `postToPeer` nobody reaches. */
-  const mkWorld = (ladderMod = deliverMod, hourCap = 1, { livePeer = false, backend = 'codex' } = {}) => {
+  const mkWorld = (ladderMod = deliverMod, hourCap = 1, { livePeer = false, backend = 'codex', gMod = guardMod } = {}) => {
     const dataDir = tmpdir('vs-spend-slot-');
     fs.mkdirSync(path.join(dataDir, 'session-buffers'), { recursive: true });
     fs.writeFileSync(path.join(dataDir, 'session-buffers', 'w1.json'), JSON.stringify({ caps: CURRENT_WRAPPER_CAPS }));
     const settings = { 'spend.unattendedPerIdentityHour': hourCap };
-    let live = { key: 'sub-AAA', name: 'AAA' };
-    const guard = guardMod.create({
+    let live = { key: 'sub-AAA', name: 'AAA' }, asks = 0;
+    const guard = gMod.create({
       dataDir, serverSetting: (k) => settings[k],
-      identityOf: () => live, getUserTodos: () => null, log: () => { },
+      identityOf: () => { asks++; return live; }, getUserTodos: () => null, log: () => { },
     });
     const S = {
       backend, mode: 'chat', _webuiId: 'w1', backendSessionId: 'cid-1',
@@ -4027,7 +4028,7 @@ landAtOnce();
       authorizeSpend: (req) => guard.authorize(req), noteSpend: (rec) => guard.note(rec), log: () => { },
     });
     const led = () => { const b = guard.snapshot().budget.identities; return Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.length])); };
-    return { deliver, guard, S, led, peerPosts, repoint: (k) => { live = { key: k, name: k.slice(-3) }; } };
+    return { deliver, guard, S, led, peerPosts, asks: () => asks, repoint: (k) => { live = { key: k, name: k.slice(-3) }; } };
   };
 
   /** Three notifications; the pool re-points between each frame and the
@@ -4093,7 +4094,8 @@ landAtOnce();
   }
 
   {   // NEGATIVE CONTROL: a patched copy of the REAL ladder with r3's shipped
-      // line restored — the defect, reproduced end to end.
+      // line restored — the defect, reproduced end to end. Since B-54e3 c3a the guard books a charge without a name on the account its hold
+      // names, so r3's defect needs r3's guard too: a copy whose charge asks who would pay NOW.
     // ONE DIMENSION AT A TIME (the negative-control law): the mutation restores
     // r3's IDENTITY expression and keeps r5's `hold`, so what changes between
     // the two worlds is the slot the charge names — nothing else. Dropping the
@@ -4107,7 +4109,12 @@ landAtOnce();
     ok('§5c NEGATIVE CONTROL: the pre-fix line was re-applied to the copy (an unapplied patch is a green control)',
       !m.err && m.hits === 1, m.err || '');
     if (!m.err) {
-      const W = mkWorld(m.mod);
+      const held = mkWorld(m.mod), rh = await run(held);
+      ok('§5c (r16118 M2) r3\'s ladder under TODAY\'s guard: the charge without a name is booked on the account its HOLD names, not the one the pool moved to',
+        held.led()['sub-AAA'] === 1 && held.led()['sub-BBB'] === undefined && gateOf(rh.verdicts[0].ok) && rh.verdicts[1].why === 'hour-cap' && held.guard.snapshot().chargesUnhinted === 1, JSON.stringify({ v: rh.verdicts, led: rh.led }));
+      const g3 = mutantModule('src/server/spend-guard.js', [['    const identity = chargedOn({ session, identityHint, hold, reservation });', '    const identity = identityFor(session, identityHint);']]);
+      ok('§5c NEGATIVE CONTROL: the guard\'s second ask was put back in the copy', !g3.err && g3.hits === 1, g3.err || '');
+      const W = mkWorld(m.mod, 1, { gMod: g3.mod || guardMod });
       const r = await run(W);
       ok('§5c NEGATIVE CONTROL: r3 authorizes THREE unattended turns against a cap of 1 — the authorized account is debited 0',
         gateOf(r.verdicts.every((v) => v.ok)) && r.led['sub-AAA'] === undefined, JSON.stringify({ v: r.verdicts.map((x) => x.ok), led: r.led }));
@@ -4131,9 +4138,13 @@ landAtOnce();
   {   // THE COUNTER IS NOT VACUOUS: a charge that really does arrive with no
       // identity must move it, or every "=== 0" above says nothing.
     const W = mkWorld();
+    const before = W.asks();
     W.guard.note({ reason: 'peer-message', session: W.S });
     ok('§5c CONTROL: the unhinted counter is reachable — a charge carrying only a session moves it',
       W.guard.snapshot().chargesUnhinted === 1, String(W.guard.snapshot().chargesUnhinted));
+    const L = W.guard.snapshot().budget, NOBODY = require(path.join(REPO, 'src/spend-authorizer.js')).NOT_ATTRIBUTED;
+    ok('§5c (r16118 M2) …with no hold and no name it is booked «not attributed»: no account is asked for or charged, and the hub\'s own ceiling counts it',
+      W.asks() === before && JSON.stringify(W.led()) === JSON.stringify({ [NOBODY.key]: 1 }) && L.instance.length === 1, JSON.stringify({ asks: W.asks() - before, led: W.led(), instance: L.instance.length }));
   }
 
 
@@ -4878,7 +4889,7 @@ console.log('\n§5d five deliveries dispatched in one pass cannot outrun the cei
   {   // NEGATIVE CONTROL: the real guard with the reservation removed
     const m = mutantModule('src/server/spend-guard.js', [[
       `    if (v.ok && key && takeHold) {
-      return { ...v, hold: letGo(key, now) };
+      return { ...v, hold: letGo(identity, now) };
     }
 `, '']]);
     ok('§5d NEGATIVE CONTROL: the pre-fix guard (no hold) was really built (an unapplied patch is a green control)',
@@ -5070,8 +5081,10 @@ console.log('\n§5e the two calls that must NOT consume the budget: the probe an
     // guard BEFORE the resume, which sends nothing and bills nothing; the turn it then opens is the hand-over, authorized WITH a hold
     // by the ladder under the same reason (stash-handover.js handOverWake's two literal sites) — nothing runs uncounted between the
     // question and the charge, which is exactly what refuted the dispatch's probe above
-    const JUDGED_PROBES = ['src/server/auto-resume.js:', 'src/server/delivery-wake.js:'];
-    ok('§5e every probe in the tracked server source is a JUDGED pre-gate question — auto-resume\'s, and a delivery\'s wake before its resume (piece 7); a dispatch\'s compaction is HELD + noted under peer-compact, never probed',
+    // B-54e3 c3a (主开发 r16118 M2): the THIRD — a restart whose payer the hub does not know is put to the guard to be REFUSED by that name (its notice, its
+    // lift): the answer cannot be yes, for the same look is run again in the same moment, and nothing is asked, ended or counted behind it
+    const JUDGED_PROBES = ['src/server/auto-resume.js:', 'src/server/delivery-wake.js:', 'src/server/usage-pool-engine.js:'];
+    ok('§5e every probe in the tracked server source is a JUDGED pre-gate question — auto-resume\'s, a delivery\'s wake before its resume (piece 7), a restart whose payer is not known; a dispatch\'s compaction is HELD + noted under peer-compact, never probed',
       probes.length === JUDGED_PROBES.length && verdictOf(JUDGED_PROBES.every((j) => probes.filter((x) => x.startsWith(j)).length === 1)), probes.join(', ') || 'none found');
     const sh = read('src/server/stash-handover.js');
     const wakeBody = sh.slice(sh.indexOf('async function handOverWake('), sh.indexOf('function releaseWake('));

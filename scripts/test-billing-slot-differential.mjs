@@ -66,10 +66,14 @@ const RUN = {
   authorizeSpendBatch: (w, s) => { const v = w.eng.spendGuard.authorizeBatch({ reason: 'auto-resume', items: [{ session: s, sessionId: s._webuiId, sessionName: s.name }] }) || {}; const it = (v.holds && v.holds[0]) || (v.skipped && v.skipped[0]) || v; return (it.identity || {}).key ?? null; },
   resetCreditOffer: (w, s) => { const o = w.eng.resetCreditOffer(s); return o ? o.accountKey ?? null : ABSTAIN; },   // it offers only where a stored credit can be spent
 };
+// B-54e3 c3a (主开发 r16118 M2): who pays, asked once by whoever sends a turn nobody typed (this world's links are read by nobody on a clock: asked of the disk, by the same readers)
+RUN.creditAsk = (w, s) => (w.eng.creditAsk(s).payer || {}).key ?? null;
+RUN['payerFor@src/server/auto-resume.js'] = (w, s) => (w.eng.payerOf(s) || {}).key ?? null;   // auto-resume's payerFor is the engine's payerOf (pinned below)
 RUN.authorizeSpend = RUN['spendGuard.authorize'];                      // server.js hands the guard's own authorize as authorizeSpend (pinned below)
 RUN['identityFor@src/server/spend-guard.js'] = RUN['spendGuard.authorize'];   // the guard's verdict carries identityFor's answer (no hint here)
 const DERIVED = {   // the row's answer IS that resolver's: its wiring, by its own text
   'identityFor@src/server/auto-resume.js': { from: 'fireIdentityFor', pin: [arText, 'const r = fireIdentity ? fireIdentity(id, session) : null;', 'auto-resume\'s identityFor asks its fireIdentity dep'], pin2: [serverText, 'fireIdentity: (id, s) => { try { return fireIdentityFor(s); } catch { return null; } }', 'server.js wires that dep to the engine\'s fireIdentityFor'] },
+  'billsOn@src/server/auto-resume.js': { from: 'payerFor@src/server/auto-resume.js', pin: [arText, 'const billsOn = pressed ? identityFor : payerFor,', 'a continue nobody pressed for asks payerFor'], pin2: [serverText, 'payerOf: (s) => payerOf(s)', 'server.js wires the engine\'s payerOf'] },
   stoppedPlan: { from: 'fireIdentityFor', pin: [arText, 'plan.eligible = plan.eligible.map((e) => ({ ...e, identity: byId.get(e.id) ? byId.get(e.id).identity : null }));', 'stoppedPlan carries its rows\' identity'], pin2: [arText, 'const r = fireIdentity ? fireIdentity(id, session) : null;', 'the rows\' identity is auto-resume\'s identityFor'] },
   writeResetCredit: { from: 'creditIdentityFor', pin: [engText, '  key = key || creditIdentityFor(session).key;\n', 'writeResetCredit spends on the key it is handed, else creditIdentityFor\'s'], pin2: [engText, 'const key = creditIdentityFor(session).key; // the member this process HOLDS (r2)', 'the rung\'s offer names creditIdentityFor\'s key'] },
 };
@@ -91,6 +95,12 @@ const HANDED = {   // the row's site hands something other than the live convers
   // the conversation's live link (none for an unplaced conversation: nothing is handed); wallKeyFor is asked of a stand-in naming that member
   'linkMemberOf|src/server/usage-pool-engine.js|sendColdRestart': 'the restart\'s landing: the move\'s own target, else the link a cold restart reads (a restarted process reads its link)',
   'wallKeyFor|src/server/usage-pool-engine.js|sendColdRestart': 'asked of a stand-in session naming where the restart lands: the identity the guard judges the restart under',
+  // B-54e3 c3a (主开发 r16118 M2): where it lands and whom that bills are one question to payerOf, which is handed «lands»
+  'payerOf@src/server/usage-pool-engine.js|src/server/usage-pool-engine.js|sendColdRestart': 'whom the restart bills where it LANDS: the move\'s own target, else the link a cold restart reads',
+  'payerOf@src/server/usage-pool-engine.js|src/server/usage-pool-engine.js|hubStart': 'the hub road\'s, as the page road\'s: whom it bills where it lands',
+  'payerOf@src/server/usage-pool-engine.js|src/server/usage-pool-engine.js|boundMoveByPool': 'whom the pool\'s own move bills: the account it LANDS on (a member-bound pool has no link)',
+  'linkMemberOf|src/server/usage-pool-engine.js|lands': 'what those hand to payerOf: the member a restart lands on',
+  'chargedOn@src/server/spend-guard.js|src/server/spend-guard.js|note': 'whom a charge is booked under: the account its authorization named, handed with it or written on its hold (no link is asked at a charge)',
   'linkMemberOf|src/server/usage-pool-engine.js|hubStart': 'the hub road\'s landing, as the page road\'s: the move\'s target, else the link a cold restart reads',
   'wallKeyFor|src/server/usage-pool-engine.js|hubStart': 'asked of a stand-in session naming where the hub\'s restart lands',
   'pinLands|src/server/usage-pool-engine.js|sendColdRestart': 'B-3fc9: a plain restart\'s landing where a person pinned its conversation: the pin (its own suite, test-pool-restart-pin, asks it scene by scene)',
@@ -110,6 +120,7 @@ const HANDED = {   // the row's site hands something other than the live convers
 const kindOf = (r) => (HANDED[`${r.resolver}|${r.file}|${r.fn}`] ? 'HANDED' : RUN[r.resolver] ? 'RUN' : DERIVED[r.resolver] ? 'DERIVED' : DEFAULT[r.resolver] ? 'DEFAULT' : null);
 for (const r of ROWS) ck(`row ${r.resolver} | ${r.file} | ${r.fn}: it has a kind here (${kindOf(r) || 'NONE'})`, kindOf(r) !== null);
 for (const [n, d] of Object.entries(DERIVED)) for (const [text, line, what] of [d.pin, d.pin2]) ck(`DERIVED ${n} → ${d.from}: ${what} (its own text)`, text.includes(line));
+ck('RUN payerFor: auto-resume asks the engine\'s payerOf it is handed (its own text)', arText.includes('const r = payerOf(session); return r && (r.key || r.missing) ? r : null;') && serverText.includes('payerOf: (s) => payerOf(s)'));
 ck('RUN authorizeSpend: server.js hands the guard\'s own authorize (its own text)', serverText.includes('authorizeSpend: (req) => spendGuard.authorize(req)'));
 ck('HANDED delivery-wake: its payer names the account and no conversation (its own text)', wakeText.includes("return { _accountId: accountId, accountId, host: (meta && meta.host) || null, backend: backend || 'claude', webuiId: null, ended: true };"));
 
@@ -409,7 +420,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
   ck(`(A) RED: the toast without its branch says a raw code and the wrong noun («${red.slice(0, 70)}»)`, /no-member/.test(red) && /spend ceiling/.test(red), red);
   const arText = fs.readFileSync(path.join(REPO, 'src/server/auto-resume.js'), 'utf8'), shText = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf8'), dwText = fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'), 'utf8');
   ck('(A) r6464 1.(a)(b)(c)(f): the plan and the race road write the no-member row with its pool; the group hand-over says the place sentence; the wake asks the fact FIRST and answers by that name (their own text)',
-    arText.includes("why: 'no-member', pool: String(nm.pool || '').slice(0, 80), until: null }") && arText.includes("x.why === 'no-member' ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-member', pool: x.pool || null, until: null }") && shText.includes("v.why === 'no-member' ? `this conversation has no account: place it") && dwText.indexOf("noMemberOf(bills)") > 0 && dwText.indexOf("noMemberOf(bills)") < dwText.indexOf('identity = typeof identityOf'));
+    arText.includes("why: 'no-member', pool: String(nm.pool || '').slice(0, 80), until: null }") && arText.includes("x.why === 'no-member' ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-member', pool: x.pool || null, until: null }") && shText.includes("v.why === 'no-member' ? `this conversation has no account: place it") && dwText.indexOf("noMemberOf(bills)") > 0 && dwText.indexOf("noMemberOf(bills)") < dwText.indexOf('id = typeof identityOf'));
   ck('(A) r6464 1.: server.js hands the one fact to auto-resume and to the wake through its existing lines (no new line)', serverText.includes("noMemberOf: (s) => { try { return noMemberOf(s); } catch { return null; } }, ") && serverText.includes('deliveryWakeDeps: () => ({ spendGuard, identityOf: fireIdentityFor, noMemberOf, ') && serverText.includes('fireIdentityFor, noMemberOf, payerUnknownOf, memberLoginState,')); }
 { // 2. THE BATCH ASKS THE FACT FOR EVERY ITEM: an item that arrives with an earlier identity (the removed member's) among named ones
   const sgText = fs.readFileSync(path.join(REPO, 'src/server/spend-guard.js'), 'utf8');

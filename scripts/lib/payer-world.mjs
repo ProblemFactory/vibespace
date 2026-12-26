@@ -69,7 +69,7 @@ fs.promises.readlink = function (p, ...a) {
 const CREDS = (id) => JSON.stringify({ claudeAiOauth: { accessToken: ['tok', id].join('-'), refreshToken: ['r', id].join('-'), expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } });
 const quietly = (fn) => { const o = [console.log, console.warn, console.error]; console.log = console.warn = console.error = () => { }; try { return fn(); } finally { [console.log, console.warn, console.error] = o; } };
 let worlds = 0;
-function world({ release = false, backend = 'claude', E = null, Am = null } = {}) {
+function world({ release = false, backend = 'claude', E = null, Am = null, more = {} } = {}) {   // `more`: what the hub hands the engine besides
   const root = path.join(ROOT, 'w' + (++worlds)), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache'), sessions = new Map();
   fs.mkdirSync(cacheDir, { recursive: true });
   const am = new (Am || (release ? AccountsRelease : AccountManager))({ dataDir });
@@ -84,7 +84,7 @@ function world({ release = false, backend = 'claude', E = null, Am = null } = {}
     app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { },
     serverNotice: (id, text) => { notices.push(text); }, serverSetting: () => undefined, getAccounts: () => am, getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }),
     getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
-    getAutoResume: () => ({ armIfEnabled() { return true; }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null }), getQuotaProbe: () => null, getSessionMetaStore: () => null,
+    getAutoResume: () => ({ armIfEnabled() { return true; }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null }), getQuotaProbe: () => null, getSessionMetaStore: () => null, ...more,
     ...(E ? { memberAnswerFor: (s, o) => UA.create({ activeSessions: sessions, accounts: am, usageHistory: { recordAttribution() { } } }).memberAnswerFor(s, o) } : {}),   // as the hub wires it: the member the slot record names
   }));
   const name = (x) => (x === P ? 'the pool\'s own id' : x === id.A ? 'A' : x === id.B ? 'B' : x == null ? 'nobody' : String(x));
@@ -92,8 +92,8 @@ function world({ release = false, backend = 'claude', E = null, Am = null } = {}
 }
 let convs = 0;
 /** one scene: a conversation of the pool, its link (or the pool's) in the named state; `heal()` puts the link right */
-async function scene(kind, { release = false, backend = 'claude', code = 'EIO', w = null, E = null, Am = null } = {}) {
-  const W = w || world({ release, backend, E, Am }), sid = `sess-payer-${++convs}`;
+async function scene(kind, { release = false, backend = 'claude', code = 'EIO', w = null, E = null, Am = null, more = {} } = {}) {
+  const W = w || world({ release, backend, E, Am, more }), sid = `sess-payer-${++convs}`;
   const own = W.am.sessionPoolLinkPath(W.P, sid), dflt = W.am._poolLinkDir(W.am.get(W.P));
   if (kind.startsWith('own')) { W.am.ensureSessionPoolLink(W.P, sid, W.id.B, { why: 'spawn' }); await tick(); }
   if (kind === 'own-error') disk.bad.set(own, code);
@@ -138,7 +138,7 @@ function timedRig(sc, G, { ARm = AR, onSend = null } = {}) {
   const sent = [], asked = [], dir = path.join(ROOT, 'ar' + (++guards)); fs.mkdirSync(dir);
   const ar = ARm.create({
     dataDir: dir, activeSessions: sc.sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined), log: () => { }, notify: () => { }, broadcast: () => { },
-    noMemberOf: (s) => sc.eng.noMemberOf(s), payerUnknownOf: (s) => sc.eng.payerUnknownOf(s), fireIdentity: (id, s) => sc.eng.fireIdentityFor(s),
+    noMemberOf: (s) => sc.eng.noMemberOf(s), payerUnknownOf: (s) => sc.eng.payerUnknownOf(s), payerOf: (s) => sc.eng.payerOf(s), fireIdentity: (id, s) => sc.eng.fireIdentityFor(s),
     authorizeSpend: (id, s, identity, o) => { const v = G.g.authorize({ reason: 'auto-resume', session: s, sessionId: id, sessionName: s && s.name, identity, hold: !!(o && o.hold) }); asked.push(!!(v && v.ok)); return v; },
     authorizeSpendBatch: (items, reason) => G.g.authorizeBatch({ reason, items: items.map((it) => ({ session: it.session, sessionId: it.id, sessionName: it.session && it.session.name, identity: it.identity })) }),
     previewSpendBatch: (items) => G.g.previewBatch({ reason: 'bulk-resume', items: items.map((it) => ({ session: it.session, sessionId: it.id, identity: it.identity })) }),
@@ -152,7 +152,7 @@ function timedRig(sc, G, { ARm = AR, onSend = null } = {}) {
 // (c) the wake of a stopped conversation: the real park, line, start and hand-over; (d) the hand-over of a live one's kept messages
 let rigs = 0;
 // `from`: the hub started again over an earlier rig's folder and conversation; `bound`: the line gives up on a start after so many ms
-function wakeRig(sc, G, { live = false, jobs = false, Sh = SH, Dw = DWO, Dl = DELIVER, from = null, bound = 0 } = {}) {
+function wakeRig(sc, G, { live = false, jobs = false, Sh = SH, Dw = DWO, Dl = DELIVER, from = null, bound = 0, wake = {} } = {}) {   // `wake`: what the hub hands the wake besides
   const dataDir = from ? from.dataDir : path.join(ROOT, 'wk' + (++rigs)); if (!from) fs.mkdirSync(dataDir);
   const cid = from ? from.cid : `bbbbbbbb-0000-4000-8000-${String(1000 + rigs).padStart(12, '0')}`, c = { now: Date.now(), timers: [] }, up = new Set(), posts = [], reopens = [], logs = [], asked = [], hook = { claim: null, drain: null, onItsWay: null, onReopen: null, gate: null, post: null };
   const clock = { now: () => c.now, setTimeout: (fn, ms) => { const t = { at: c.now + Math.max(0, ms), fn }; c.timers.push(t); return t; }, clearTimeout: (t) => { const i = c.timers.indexOf(t); if (i >= 0) c.timers.splice(i, 1); } };
@@ -171,7 +171,7 @@ function wakeRig(sc, G, { live = false, jobs = false, Sh = SH, Dw = DWO, Dl = DE
   view = Sh.create({ activeSessions: sc.sessions, getDeliver: () => door, getJobs: () => jm, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: ROUTES.renderMsgStash, renderNotifStash: JM.renderNotifStash, debounceMs: 5, log: { log: (...a) => logs.push(a.join(' ')), warn: (...a) => logs.push(a.join(' ')) }, now: () => c.now, schedule: (fn, ms) => clock.setTimeout(fn, ms), wakeBootGraceMs: 0, dataDir });
   const orch = Dw.create({
     resumeLine: RL.createResumeLine({ start: (e) => e.payload.run(e), log: () => { }, ...(bound ? { startBoundMs: bound } : {}) }), getStashHandover: () => view, now: () => c.now, sleep: () => Promise.resolve(), log: (...a) => logs.push(a.join(' ')),
-    spendGuard: G.g, identityOf: (s) => sc.eng.fireIdentityFor(s), noMemberOf: (s) => sc.eng.noMemberOf(s), payerUnknownOf: (s) => sc.eng.payerUnknownOf(s), quotaVerdictFor: () => null, usageCacheKeyFor: () => null, isPoolScope: (x) => x === sc.P,
+    spendGuard: G.g, identityOf: (s) => sc.eng.fireIdentityFor(s), noMemberOf: (s) => sc.eng.noMemberOf(s), payerUnknownOf: (s) => sc.eng.payerUnknownOf(s), quotaVerdictFor: () => null, usageCacheKeyFor: () => null, isPoolScope: (x) => x === sc.P, ...wake,
     seams: {
       keyOf: (x) => ({ sessionKey: 'claude:' + x }), isArchived: () => false, rowOf: () => ({ headless: true, resumeContinues: 'goal' }), configAccountOf: () => null, heldAccountOf: () => null, noteResumed: () => { },
       factsOf: async () => ({ goal: 'none', timerMark: null, queue: 0, mode: 'chat', cwd: '/w', hostId: null, kept: true, stopReason: 'dead-socket-at-boot', stoppedAt: c.now - 60e3, endedBy: null, accountId: sc.P }),

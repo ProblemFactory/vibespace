@@ -503,7 +503,7 @@ function armNoticeSaid(armReason, resetsAtMs, nowMs, cause) {
   if (c && c.scope === 'account' && c.until && c.until.label) return said(K.account, { label: c.until.label, when: at(c.until.resetsAt ? Number(c.until.resetsAt) : resetsAtMs) });
   return said(K.plain, { when: at(resetsAtMs) });
 }
-function create({ dataDir, activeSessions, sendToSession, serverSetting, broadcast = () => { }, notify = null, beforeFire = null, fireIdentity = null, noMemberOf = null, payerUnknownOf = null, resumeVerb = null, authorizeSpend = null, noteSpend = null, releaseSpend = null, resetCreditOffer = null, notifyDelayMs = 90000, log = () => { },
+function create({ dataDir, activeSessions, sendToSession, serverSetting, broadcast = () => { }, notify = null, beforeFire = null, fireIdentity = null, payerOf = null, noMemberOf = null, payerUnknownOf = null, resumeVerb = null, authorizeSpend = null, noteSpend = null, releaseSpend = null, resetCreditOffer = null, notifyDelayMs = 90000, log = () => { },
   modelOf = null, beforeClaim = null, noteDelivered = null, previewSpendBatch = null, notePress = null, notePressEnd = null, workflowRunAtWall = null, restoreSettled = () => true, authorizeSpendBatch = null, noteBatchSpend = null, renewSpend = null, wallVerdict = null, clearStopped = null, persistFlag = null, onListChange = null, bulkPaceMs = BULK_PACE_MS, bulkGateWaitMs = BULK_GATE_WAIT_MS, bulkGateHoldMs = BULK_GATE_HOLD_MS, storeWriter = null }) {   // clearStopped: the engine's clear of the stop fact (at a continue's delivery — U1 restack cure; the bulk resume's too)
   const file = path.join(dataDir, 'auto-resume.json');
   // r3004 (lane bl-loop-b): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure of this file as «nothing armed,
@@ -1491,6 +1491,12 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       return r.key ? { key: String(r.key), name: String(r.name || r.key) } : null;
     } catch { return null; }
   }
+  /** …and of a continue NOBODY TYPED (B-54e3 c3a, 主开发 r16118 M2): the engine's payerOf, asked of what the hub knows and handed on WHOLE — with something of
+   *  it not known it names nobody, and the guard refuses the continue by that and says when to ask again. A person's press asks as ever (identityFor) */
+  function payerFor(id, session) {
+    if (typeof payerOf !== 'function') return identityFor(id, session);
+    try { const r = payerOf(session); return r && (r.key || r.missing) ? r : null; } catch { return null; }
+  }
   /** WHICH WALL a wait is about, as one comparable key. Deliberately WITHOUT
    *  the reset instant — the two measurements are in noteQuotaReading. */
   const wallKeyOf = (a) => `${(a && a.lane) || ''}|${(a && a.bucket) || ''}|${(a && a.scopedName) || ''}`;
@@ -1901,7 +1907,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       }
     }
     wfNotReadSaid.delete(id);
-    const ident = identityFor(id, session);
+    const billsOn = pressed ? identityFor : payerFor, ident = billsOn(id, session);
     const key = ident ? ident.key : null;
     const label = ident ? ident.name : null;
     const chk = refused ? { ...refused, ok: false } : canFire(id, key, kind, now);   // r6465: a refusal HANDED IN (sayRefusal) is the one judgement — never asked again, never passed
@@ -1934,7 +1940,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // journal the wrong name. Re-check the breaker too — a gate that moves
       // us onto an identity we already burned this window must not spend.
       const now2 = Date.now();
-      const ident2 = identityFor(id, session) || ident;
+      const ident2 = billsOn(id, session) || ident;
       const key2 = ident2 ? ident2.key : null;
       const label2 = ident2 ? ident2.name : null;
       // MOVED requires BOTH identities to be known: null → X is the wiring
@@ -2015,7 +2021,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
             if (session._moveHold) return 'being-moved';   // round 425: its doors are held while it moves to another account (src/server/conversation-move.js)
             if (inMemoryOnly(a2) && session._turnPersonStop === true) return 'person-stop';   // round 425: a person's Stop while a landed move's own continue was on its way
             if (!enabledFor(session)) return 'switched-off';
-            const i3 = identityFor(id, session) || ident2; if ((i3 ? i3.key : null) !== key2) return 'account-moved';
+            const i3 = billsOn(id, session) || ident2; if (i3 && i3.missing) return 'payer-not-known'; if ((i3 ? i3.key : null) !== key2) return 'account-moved';
             return null;
           })();
           if (notNow) { log(`[auto-resume] ${id}: its record landed and nothing was sent (${notNow}) — the wait put back`); giveBack(); if (noteDelivered) { try { noteDelivered(id, false); } catch { } } putBack(() => close(false)); return; }
@@ -2304,7 +2310,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   function armStamp(id) { const a = armed.get(id); return a && !a.fired ? (Number(a.at) || 0) : null; }
   // …and the breaker's own word on an immediate continue NOW (canFire, as fireNowOnClaim asks it before a press): the release's wake fire
   // was refused at once there, so a queue never holds a continue the breaker refuses
-  function breakerSays(id) { const s = activeSessions.get(id); if (!s) return { ok: false, reason: 'gone' }; const ib = identityFor(id, s); return canFire(id, ib ? ib.key : null, 'now', Date.now()); }
+  function breakerSays(id) { const s = activeSessions.get(id); if (!s) return { ok: false, reason: 'gone' }; const ib = payerFor(id, s); return canFire(id, ib ? ib.key : null, 'now', Date.now()); }
   // B-9a24 U2b-1 cure (主开发 r6465): a continue the breaker REFUSED (the caller's own breakerSays answer) is SAID through the fire road
   // exactly as fireNow says a refusal — its checks in its order, logRefusal, the notice once a window — by THAT ONE judgement: the road
   // is handed the verdict and never asks canFire again, so a clock read between the two (a backoff, a quarantine, the hour ending at

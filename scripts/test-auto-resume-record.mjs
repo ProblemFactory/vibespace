@@ -926,7 +926,7 @@ console.log('R. 主开发 r11891 / r11894 — THE FOLLOW: gone is the product\'s
     're-armed': ["            if (armed.has(id)) return 're-armed';\n", ''],
     'streaming': ["            if (session._isStreaming || outlived(session, a2)) return 'its-own-turn';\n", " if (outlived(session, a2)) return 'its-own-turn';"],
     'switched-off': ["            if (!enabledFor(session)) return 'switched-off';\n", ''],
-    'account-moved': ["            const i3 = identityFor(id, session) || ident2; if ((i3 ? i3.key : null) !== key2) return 'account-moved';\n", ''],
+    'account-moved': ["            const i3 = billsOn(id, session) || ident2; if (i3 && i3.missing) return 'payer-not-known'; if ((i3 ? i3.key : null) !== key2) return 'account-moved';\n", ''],
   };
   for (const [check, [line, kept]] of Object.entries(CHECKS)) {
     const t = await recheckRun(AR, check);

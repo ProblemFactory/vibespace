@@ -83,7 +83,7 @@ if (RED) ok(capX.asked.includes(50) && !capX.asked.includes(112) && newX.asked.i
 const ac = await again('move', { cleared: 20, due: [0, 10, 20, 30] }), acX = await red(again, 'move', { cleared: 20, engM: engX('p = m && m.conv === convHeld(s) ? m.pages', 'p = m ? m.pages', 'a rest of the window\'s', 'engine-gap-rest-of-another') });
 ok(eq(ac.asked, [0, 10, 20, 30]), '…the rest is that conversation\'s own: another one in its window is asked for at once, and its page\'s misses are counted anew', ac);
 if (RED) ok(acX.asked.includes(10) && !acX.asked.includes(20), 'CONTROL (loaded, run): an engine copy whose rest is the window\'s holds the new conversation back, without a word', acX);
-const LEFT = engX(' || t.byPass === true || (!!s && !s.host && outsidePool(poolId, s, heldPoolMemberFor(s, poolId)));', ' || t.byPass === true;', 'a member nobody misses', 'engine-gap-left-the-pool');
+const LEFT = engX(' || t.byPass === true || (!!s && !s.host && outsidePool(poolId, s, ofTheLink(() => heldPoolMemberFor(s, poolId))));', ' || t.byPass === true;', 'a member nobody misses', 'engine-gap-left-the-pool');
 const ah = await again('out', { hour: true, looks: [0, 0.5], due: [0.5] }), ahX = await red(again, 'out', { hour: true, looks: [0, 0.5], engM: LEFT });
 ok(!!ah.lines[0] && ah.lines[0].includes(" was not made: this hour's limit") && ah.lines[0].endsWith(' ' + NEXT) && eq(ah.asked, [0.5]), '…refused by the hour\'s limit, its line says that the pool asks again on its next pass, and the next pass, half a minute on, does', ah);
 if (RED) ok(!!ahX.lines[0] && ahX.lines[0].endsWith(' ' + LIMIT) && eq(ahX.asked, [0.5]), 'CONTROL (loaded, run): an engine copy that does not look says that only a limit makes the pool ask, and the pool asks at its next pass', ahX);

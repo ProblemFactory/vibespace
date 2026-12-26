@@ -2678,6 +2678,29 @@ function payerUnknownNow(session) {
   let u = null; try { u = sessionBillingMember(session, pid).unknown || null; } catch (e) { u = { cause: 'unread', code: (e && e.code) || null, own: false }; }
   return u ? { ...u, poolId: pid, pool: a.name || 'the pool', cid: require('../claude-lock-capture.js').addressableId(session) || null } : null;
 }
+/** B-54e3 c3a (主开发 r16118 M2): WHOM THE TURN THAT IS ABOUT TO BE SENT BILLS, NOBODY HAVING TYPED IT — asked ONCE, by whoever sends it, of what the hub
+ *  knows (spendGuard.looked: no disk on the hub's loop, nothing older than 120 s). The ANSWER goes to the guard, to the send and to the count: a second ask
+ *  could name another account than the one that was judged. → { key, name: the account · noMember / payerUnknown: why none is named · to, told: where a
+ *  restart lands, or why nowhere · missing: what of it is not known (null: all of it is); it names nobody then, and the guard refuses the turn by that,
+ *  asks for it again, and says when it is there · again: the same question, for that lift }.
+ *  `lands` (told) → the member the act itself names: a restart's, the pool's own move's, a reset credit's. `press`: a person's press asks the disk, as ever */
+function payerOf(session, { lands = null, press = false } = {}) {
+  const ask = () => {
+    const told = {}, nobody = { key: null, name: null, pool: (session && session._accountId) || null, noMember: null, payerUnknown: null, pu: null, to: null, told };
+    const named = (key) => (key ? { key, name: nameOf(key) } : null);
+    if (lands) {
+      const to = lands(told) || null;
+      if (to) return { ...nobody, ...named(wallKeyFor({ _accountId: to, backend: session.backend || 'claude', _webuiId: session._webuiId })), name: nameOf(to), to };
+      const pu = linkUnsaid(told) ? { cause: told.why, code: told.code || null } : null;
+      return { ...nobody, payerUnknown: pu, pu };
+    }
+    const noMember = noMemberNow(session), pu = noMember ? null : payerUnknownNow(session);
+    return { ...nobody, noMember, payerUnknown: pu, pu, ...(noMember || pu ? null : fireIdentityFor(session)) };
+  };
+  if (press) return { ...ask(), missing: null, again: null };
+  const { value, missing, again } = spendGuard.looked(ask);
+  return { ...value, payerUnknown: value.pu, ...(missing ? { key: null, name: null, to: null } : {}), missing, again };
+}
 /** CAN WHO PAYS BE TOLD AGAIN for one place (a conversation of a pool, or the pool's default)? The disk is asked off the loop first; only a
  *  link that answered is then read here, by the reader every bill asks. A removal's mark and a member-bound pool are answers of their own
  *  (each refused by its own word, or not at all): the place is done with. An accounts list that could not be read answers for nothing.
@@ -3283,6 +3306,9 @@ function wallCount(key, now = Date.now()) {
 // The account system's usability answer for a scope (pool id OR cache key),
 // model-projected. Pool = any member usable / min over members' blockedUntil.
 function sessionPoolOf(session) { try { const p = session && session._accountId; return p && !session.host && isPoolId(p) ? p : null; } catch { return null; } }
+/** B-54e3 c3a (主开发 r16118 M2): the same answer for one that waits for it (the owed wake): its files read ahead, off the loop, as the pools' rounds read theirs, then judged
+ *  in one run. null: they did not answer within a round's bound — nothing is said of the limit. An error of the verdict is thrown */
+async function quotaVerdictAhead(scope, opts) { const r = await poolReads.ahead(() => quotaVerdictFor(scope, opts)); return r.ran ? r.value : null; }
 /** r3136 (主开发 r3146) — THE READING's OWN HOLD for a verdict: the account's usage reading could not be read (the door's UNREAD
  *  mark), or after torn bytes a lane this decision draws is not stated again (the plan windows; the family's cap while no
  *  enumerating reading has stated the caps) ⇒ NOT usable, nothing known: the pre-fire gate, the wall's arm and the wake hold,
@@ -4875,7 +4901,7 @@ const plainRestart = (t) => typeof t.go !== 'function' && typeof t.waited !== 'f
  *  machine's, and of one nobody can name the member of, nothing is known */
 const thereAlready = (poolId, t, s) => { if (!plainRestart(t) || t.model || !s || s.host) return false; const link = linkMemberOf(s), to = t.to || link, held = heldPoolMemberFor(s, poolId); return !!to && (held ? held === to : link === to && !heldPoolUnknown(s)); };
 /** Is this restart decided anew by a pass of its pool? A move of its own is; one that parks a conversation (`byPass`, holdRemoved); and any whose process holds a member the pool lists no more: the members' sweep takes it off that one at every pass, whoever took the member out (主开发 r17021) */
-const passAsks = (poolId, t, s) => !plainRestart(t) || t.byPass === true || (!!s && !s.host && outsidePool(poolId, s, heldPoolMemberFor(s, poolId)));
+const passAsks = (poolId, t, s) => !plainRestart(t) || t.byPass === true || (!!s && !s.host && outsidePool(poolId, s, ofTheLink(() => heldPoolMemberFor(s, poolId))));
 /** WHERE A PERSON's PIN TAKES A PLAIN RESTART (row B-3fc9, 主开发 r17311) → the pinned member, or null. A pin made where the pool cannot re-point the conversation at once «moves there at its next restart», and
  *  this is that restart: it lands on the pin, is judged and counted there, and its resume's carry names it, never the link's member of the moment. Null for a move of its own (it hands a go or a model: one that
  *  meets a pin made since is not made, applyCrossMove), and for a pin that cannot take the conversation now: it cannot serve it (memberCanServe, the pin's own judgement; and its sign-in did not fail just
@@ -4910,10 +4936,10 @@ const waitSaidSince = (sid, ep) => ((_restartSaid.get(sid) || {}).ep || 0) > ep;
 function restartLine(poolId, t, s, kind, more = null) {   // → true: its line stands already
   try {
     const there = kind.startsWith('waits') && kind !== 'waitsLeft' && thereAlready(poolId, t, s), key = restartLineKeys()[there ? 'notNeeded' : kind]; if (!key) return;
-    const link = linkMemberOf(s), to = t.to || link, was = _restartSaid.get(t.serverId) || {};
+    const { link, held } = ofTheLink(() => ({ link: linkMemberOf(s), held: heldPoolMemberFor(s, poolId) })), to = t.to || link, was = _restartSaid.get(t.serverId) || {};
     if (kind.startsWith('waits')) { if (there ? was.noNeed === to : was.kind === kind && (kind !== 'waitsFork' || holdsStill(was.fork, s, t.serverId))) return true; _restartSaid.set(t.serverId, { ...was, ...(there ? { kind: null, noNeed: to } : { kind, fork: kind === 'waitsFork' ? (forkOnIt(s, t.serverId) || {})._webuiId : undefined }), named: to, run: runNow(), away: !plainRestart(t), ep: ++_restartEp }); }
     else _restartSaid.delete(t.serverId);
-    const on = heldPoolMemberFor(s, poolId) || ((s && s.host) || heldPoolUnknown(s) ? null : link !== to ? link : typeof t.stays === 'function' ? t.stays() : null);   // where it stays: the member it holds, else the link it reads, which a cross move that is about to be undone puts back (`stays`; a paired machine's, an unknown one: nobody can say)
+    const on = held || ((s && s.host) || heldPoolUnknown(s) ? null : link !== to ? link : typeof t.stays === 'function' ? t.stays() : null);   // where it stays: the member it holds, else the link it reads, which a cross move that is about to be undone puts back (`stays`; a paired machine's, an unknown one: nobody can say)
     const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s, t.serverId), target: nameOf(to) || '?', from: nameOf(on) || '?', ...(more || {}) };
     const words = said(key, params, kind.startsWith('waits') && !there ? [asksAgain(kind, poolId, t, s)] : null), text = enOfSaid(words), notice = { key: `pool-restart-${poolId}-${t.serverId}-${kind}-${_restartEp}`, level: kind === 'restarted' || there ? 1 : 2, i18n: i18nOfSaid(words) };
     if (kind === 'restarted') { if (t.backendSessionId && !_crossLinesOwed.has(String(t.backendSessionId))) _crossLinesOwed.set(String(t.backendSessionId), { text, i18n: { key, params }, at: Date.now(), fromSid: t.serverId, notice, poolId }); return; }
@@ -4958,7 +4984,7 @@ function askRestartsAtLanding(whys = ['ledger-unwritten'], places = null) {
     const s = activeSessions.get(t.serverId);
     if (cross || !s || (s.claudeSessionId || s.backendSessionId || null) !== t.backendSessionId) continue;   // ended, or its window holds another conversation now (a /clear)
     if (!poolStands(poolId)) continue;
-    const told = {}, landsNow = t.model ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // B-b189: a link that does not say hands no member — it waits there by its own word
+    const landsNow = payerOf(s, { lands: (told) => (t.model ? t.to : linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to)) }).to;   // B-b189: a link that does not say hands no member — it waits there by its own word
     if (landsNow && heldPoolMemberFor(s, poolId) === landsNow) continue;   // its link came back to the member it holds: nothing to restart
     try { sendColdRestart(poolId, [{ ...t, to: landsNow }]); } catch (e) { console.warn(`[pool] restart ${poolId}/${t.serverId}: asked at the spend ledger's landing, it threw: ${(e && e.code) || (e && e.name) || 'error'}`); }
   }
@@ -5252,7 +5278,11 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
       if (plainRestart(t)) { if (unseen) restartLine(poolId, t, s, 'waitsEnd'); else waitsForTurn(poolId, t, s); }
       continue;
     }
-    const told = {}, landsOn = t.to || linkMemberOf(s, told);   // WHERE IT LANDS: the move's own target (a fallback provider's member too), else its link's member now
+    const payer = payerOf(s, { lands: (why) => t.to || linkMemberOf(s, why), press: isPress(pressed) }), { told, to: landsOn } = payer;   // WHERE IT LANDS: the move's own target (a fallback provider's member too), else its link's member now
+    if (payer.missing) {   // B-54e3 c3a: what the hub knows of that link is too old — the guard refuses it by that name, and its lift asks again. Nothing below is judged of a guess
+      let av = null; try { av = spendGuard.authorize({ reason: paid.spendReason, session: s, sessionId: t.serverId, sessionName: s.name || null, identity: payer, hold: false }); } catch { av = { ok: false, why: 'guard-threw' }; }
+      const code = (av && av.why) || 'refused'; out.waits.push({ serverId: t.serverId, why: code }); restartWait(poolId, t, s, RESTART_WAIT_OF[code] || 'waitsOther', code, null, av && av.places); continue;
+    }
     if (!isPress(pressed) && !pastRest && passAsks(poolId, t, s) && pageRests(t.serverId, landsOn, now)) { out.waits.push({ serverId: t.serverId, why: 'page-never-did' }); continue; }   // B-4b27 (2): said at that miss
     // row B-8c35 (主开发 r17056): ITS PROGRAM WENT ON IN ANOTHER CONVERSATION (a /clear). A restart resumes the one its window holds, the one the person left: nothing asked, ended or counted, on either road and for a press too
     if (wentOnIn(s)) { out.waits.push({ serverId: t.serverId, why: 'went-on' }); restartWait(poolId, t, s, 'waitsWentOn', 'went-on'); continue; }
@@ -5268,7 +5298,7 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     // conversation and reopen it with nothing carried
     if (!landsOn && linkUnsaid(told)) { out.waits.push({ serverId: t.serverId, why: 'payer-unknown' }); restartWait(poolId, t, s, 'waitsLink', 'payer-unknown'); continue; }   // B-b189: its link did not say — no word of an account that is not placed
     if (!landsOn) { out.waits.push({ serverId: t.serverId, why: 'nothing-lands' }); restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); continue; }
-    const identity = landsOn ? { key: wallKeyFor({ _accountId: landsOn, backend: t.backend || 'claude', _webuiId: t.serverId }), name: nameOf(landsOn) } : null;
+    const identity = { key: payer.key, name: payer.name };
     // B-ca30 unit 2: a person press names its own page (the press answer carries it); else the page that has it open; else, under a
     // press, the pressing page (r13566 (8)), which goes before one that still rests (B-4b27): the person is there
     const open = pageToAsk(t.serverId, s), mine = isPress(pressed) && typeof toPage === 'function' ? { send: toPage } : null;
@@ -5339,17 +5369,17 @@ async function hubStart(poolId, t, road, identity, place = null, pinless = false
   if (wentOnIn(s)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsWentOn', 'went-on'); waited('went-on'); return { ok: false, why: 'its program went on in another conversation, and its resume would bring back the one before it' }; }   // row B-8c35: since its place was taken
   const pin = pinless ? null : pinLands(poolId, { ...t, to: null }, s);   // B-3fc9: a pin made, or taken back, since its place was taken is read here, and beside its link of NOW: `t` may name the pin already, from the door
   // B-b189 (r16772 (C2)): …and where its link does not say who that is, nobody is put in its place — not even the member decided before the wait
-  const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (pin || linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // a move that hands a go (r6083 (e)) or a model keeps its own target; else the person's pin, else the pool's choice of THIS moment
+  const payer = payerOf(s, { lands: (why) => ((t.to && (typeof t.go === 'function' || t.model)) ? t.to : (pin || linkMemberOf(s, why) || (linkLost(why, poolId) ? null : t.to))) }), { told, to: landsNow } = payer;   // a move that hands a go (r6083 (e)) or a model keeps its own target; else the person's pin, else the pool's choice of THIS moment
   if (pin && heldPoolMemberFor(s, poolId) === pin) { try { s._heldRestartAskedAt = 0; } catch { } console.log(`[pool] restart ${poolId}/${t.serverId}: not made — a person pinned it to ${pin}, where its process is`); waited('pinned-where-it-is'); return { ok: false, why: 'a person pinned it to the member its process is with' }; }
   // (r5961 (c)) it LANDS where it is judged and charged: a member the pool no longer lists (nor its fallback) is caught here — nothing done
   { const listed = poolMembershipOf(poolId), fb = poolFallbackSet(accounts.get(poolId)) || new Set();
     if (landsNow && Array.isArray(listed) && listed.length > 0 && !listed.includes(landsNow) && !fb.has(landsNow)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, Object.assign({}, t, { to: landsNow }), s, 'waitsLeft', 'left-the-pool'); waited('left-the-pool'); return { ok: false, why: 'its member left the pool' }; } }
-  // r6742 (1): its member taken while its place waited (nothing lands NOW) — a wait by name BEFORE the guard: nothing asked, ended or counted
-  if (!landsNow && linkUnsaid(told)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsLink', 'payer-unknown'); waited('payer-unknown'); return { ok: false, why: 'its link does not say which account it lands on now — nothing asked, ended or counted' }; }
-  if (!landsNow) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); waited('nothing-lands'); return { ok: false, why: 'nothing lands: no member of the pool is placed for it now — nothing asked, ended or counted' }; }
+  // r6742 (1): its member taken while its place waited (nothing lands NOW) — a wait by name BEFORE the guard: nothing asked, ended or counted. (B-54e3 c3a: a link too old to be told is the guard's to refuse, below)
+  if (!payer.missing && !landsNow && linkUnsaid(told)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsLink', 'payer-unknown'); waited('payer-unknown'); return { ok: false, why: 'its link does not say which account it lands on now — nothing asked, ended or counted' }; }
+  if (!payer.missing && !landsNow) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); waited('nothing-lands'); return { ok: false, why: 'nothing lands: no member of the pool is placed for it now — nothing asked, ended or counted' }; }
   // (B-4b27 (1)) A TURN BEGAN WHILE ITS PLACE WAITED (a wake, a job, a message from elsewhere): the end would cut it. It gives way: nothing asked, ended or counted
   if (place && inTurnOf(s) && turnMark(s) !== place.turn) { try { s._heldRestartAskedAt = 0; } catch { } letRest(t.serverId, turnMark(s)); console.log(`[pool] restart ${poolId}/${t.serverId}: waits (turn-began) — nothing ended; ${waitsForTurn(poolId, t, s)}`); waited('turn-began'); return { ok: false, why: 'a turn of it began before its place came' }; }
-  identity = { key: wallKeyFor({ _accountId: landsNow, backend: t.backend || 'claude', _webuiId: t.serverId }), name: nameOf(landsNow) };   // r6721: the handed member is where it lands NOW
+  identity = payer.missing ? payer : { key: payer.key, name: payer.name };   // r6721: the handed member is where it lands NOW
   const tl = landsNow ? { ...t, to: landsNow } : t;   // its lines name the member it is judged and charged on
   let av = null;
   try { av = spendGuard.authorize({ reason: 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }
@@ -7816,6 +7846,9 @@ function creditIdentityFor(session) {
   } catch { }
   return { key, current, moved, unknown };
 }
+/** …and as the AUTOMATIC rung asks it (B-54e3 c3a, 主开发 r16118 M2): of what the hub knows. → { ci: creditIdentityFor's answer, payer: payerOf's } — with
+ *  something of it not known the payer is what the ceiling is handed, and refuses. A rung that only asks or tells reads the disk, as ever */
+function creditAsk(session, { press = false } = {}) { let ci = null; const payer = payerOf(session, { lands: () => (ci = creditIdentityFor(session)).key, press }); return { ci, payer }; }
 /** The pool's current member for a pooled session (null otherwise) — what the
  *  exhaustion sites compare around the switch rung. */
 function poolDefaultOf(session) {
@@ -7988,6 +8021,9 @@ function linkMemberOf(session, told = null) {   // `told` (an object handed in):
     return accounts.poolCurrentFor(poolId, session._webuiId || null, { told }) || null;
   } catch (e) { if (told) { told.why = 'unread'; told.code = (e && e.code) || null; } return null; }
 }
+/** B-54e3 c3a: a question of a conversation's link that no money stands on (the words of its restart, whether a pass asks for one) is put to what the hub knows, as
+ *  who pays is; where that is too old the disk is asked, as ever */
+const ofTheLink = (ask) => { const r = spendGuard.looked(ask); return r.missing ? ask() : r.value; };
 /** B-b189: nobody is named, and no answer of the hub's own says so — the link did not read or names no account it knows (`linkUnsaid`), or
  *  the pool's default is not there with no mark of a removal: no member is put in its place, the move waits */
 const linkUnsaid = (told) => told.why === 'unread' || told.why === 'nobody';
@@ -8237,7 +8273,7 @@ function resetCreditOffer(session) {
  * is somebody else).
  * → {ok:true, identity} | {ok:false, why, detail} (why = the ceiling's refusal CODE, detail its sentence — which names the identity and the count; why null when it threw)
  */
-function writeResetCredit(session, { resetsAtSec = 0, lane = null, origin = 'auto', now = Date.now(), key = null, readFirst = false } = {}) {
+function writeResetCredit(session, { resetsAtSec = 0, lane = null, origin = 'auto', now = Date.now(), key = null, readFirst = false, payer = null } = {}) {   // `payer` (the auto rung): whose it is, as it was asked — not known: the ceiling refuses it by that
   { const held = resetCreditTriesRefusal({ press: true }); if (held) { console.log(`[codex] reset credit refused for ${session._webuiId}: ${held.why}`); return held; } }   // B-f276's remainder: the floor is in a file that could not be read
   key = key || creditIdentityFor(session).key;
   // THE READ BEFORE A PERSON'S PRESS (verify r8 T0, the owner's yes): the verb asks the wrapper for ONE
@@ -8246,7 +8282,7 @@ function writeResetCredit(session, { resetsAtSec = 0, lane = null, origin = 'aut
   // person's press, only a wrapper that advertises the verb; the auto rung reads nothing extra
   const rf = readFirst === true && origin === 'user' && readBeforePress() && wrapperReadsFirst(session);
   let av = null;
-  try { av = spendGuard.authorize({ reason: 'codex-reset-credit', session, sessionId: session._webuiId, sessionName: session.name || null, identity: key ? { key, name: nameOf(key) || key } : null, owed: origin === 'user' ? 'press' : false }); }   // `owed` (B-b189): what becomes of one refused — a person's press is pressed again
+  try { av = spendGuard.authorize({ reason: 'codex-reset-credit', session, sessionId: session._webuiId, sessionName: session.name || null, identity: payer && payer.missing ? payer : key ? { key, name: nameOf(key) || key } : null, owed: origin === 'user' ? 'press' : false }); }   // `owed` (B-b189): what becomes of one refused — a person's press is pressed again
   catch (e) { console.warn('[codex] spend authorizer threw — not spending a reset credit:', e.message); return { ok: false, why: null }; }
   if (av && av.ok === false) { console.log(`[codex] reset credit refused for ${session._webuiId} (spend budget: ${av.why})`); return { ok: false, why: av.why || 'refused', detail: av.detail || null }; }
   // THE PRESS'S IDEMPOTENCY KEY (lane-codex-0159): codex-cli >= 0.159 REFUSES a
@@ -9016,7 +9052,7 @@ function resetCreditRung(session, { resetsAtSec = null, lane = null, key = null,
     // THE CREDIT'S IDENTITY is the member this process HOLDS (r2), never the
     // pool's current member: `key` from the caller names where the READING was
     // filed and is only a fallback
-    const ci = creditIdentityFor(session);
+    const { ci, payer } = creditAsk(session, { press: mode !== 'auto' });
     key = ci.key || key;
     // ONE limit EVENT = (identity, stated reset): the ask item and the wall card
     // speak once per event, however many records restate it
@@ -9133,7 +9169,7 @@ function resetCreditRung(session, { resetsAtSec = null, lane = null, key = null,
     if (session._resetCreditUnwrittenFor === `${key}|${R || '?'}`) { if (speak) console.log(`[reset-credit] ${session._webuiId}: kept (attempts-unwritten — this limit event's try could not be written; the next limit event tries again)`); return 'skipped'; }   // r3154 (1)
     if (_creditAtLanding.get(session._webuiId) === eventKey) return 'consumed';   // B-574d: this wall's credit already waits for the spend ledger's landing — its words again ask nothing
     // AUTO — through the ONE writer the manual button uses too (writeResetCredit).
-    const wr = writeResetCredit(session, { resetsAtSec: R, lane, origin: 'auto', now, key });
+    const wr = writeResetCredit(session, { resetsAtSec: R, lane, origin: 'auto', now, key, payer });
     // the card NAMES the account the ceiling refused (r3 — the code alone said
     // "hour-cap" and only the journal said whose hour it was)
     // r3154 (1): an attempt whose save did not land is named as ITSELF (never the ceiling's words), and the road waits that limit
@@ -9150,7 +9186,7 @@ function resetCreditRung(session, { resetsAtSec = null, lane = null, key = null,
         if (_creditAtLanding.get(session._webuiId) === eventKey) _creditAtLanding.delete(session._webuiId);
         if (activeSessions.get(session._webuiId) !== session || session._resetCreditEvent !== eventKey) return;
         if (!landed) { if (!require('./spend-guard.js').hubEnds()) wallCard('VibeSpace\'s record of turns nobody typed is not saved to disk yet'); }
-        else if (creditIdentityFor(session).key === ci.key) {
+        else if ((({ ci: c2, payer: p2 }) => !!p2.missing || c2.key === ci.key)(creditAsk(session))) {
           session._resetCreditEvent = null;   // the same event asked for the first time: its card and its line are still owed
           if (resetCreditRung(session, { resetsAtSec, lane, key, snap, ladderPosition }) === 'consumed') return;
         }
@@ -12454,7 +12490,7 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
   const key = boundKeyOf(session.backend, conv);
   if (_boundMoving.has(key)) return null;
   const backend = session.backend || 'claude', sid = session._webuiId;
-  const identity = { key: wallKeyFor({ _accountId: to, backend, _webuiId: sid }), name: nameOf(to) };
+  const payer = payerOf(session, { lands: () => to }), identity = payer.missing ? payer : { key: payer.key, name: payer.name };
   let av = null;
   try { av = spendGuard.authorize({ reason: 'pool-restart', session, sessionId: sid, sessionName: session.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }
   if (av && !av.ok && (av.why === 'ledger-unwritten' || av.why === 'picture-old')) {   // …or (B-54e3 c3a) for what the hub knows of who pays, read again: the same wait
@@ -14330,6 +14366,8 @@ function maybeStopOnFallback(session, id, from, to) {
     terminalMovePlan, pressTerminalMove,   // B-ca30 unit 2: the press on that item (its plan, read-only; the press), handed to the routes
     hasOwnPoolLink,   // B-87fd (3) r9377: the own-link predicate setConversationPin re-points by, handed to the chip (server.js sessionAuth)
     payerUnknownOf: payerUnknownNow,   // B-b189: who pays is not known — handed to auto-resume and to the wake (server.js)
+    payerOf,   // B-54e3 c3a: whom a turn nobody typed bills, asked once — handed to auto-resume (server.js)
+    quotaVerdictAhead,   // …and the limit of the account an owed wake would run on, read off the loop — handed to the wake
     noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor, rejectionSlotFor, readingSlotFor, memberLoginState, accountCredentialState, healthyPoolMembers, switchCandidates, poolReadLogin, slotTransitions, nearArmVeto, armCauseFor, fireIdentityFor, demoteWalledAccount, wallCount, sessionWalledMembers,
     heldWordsLifted, _scheduleWallProbe: scheduleWallProbe, _ladderOf: (t) => _ladders.get(String(t)) || null, _ladderRung: ladderRung, _forgetLadders: () => { for (const L of _ladders.values()) if (L.timer) clearTimeout(L.timer); _ladders.clear(); }, _ladderReadBound: (ms) => { ladderReadBoundMs = Number(ms) > 0 ? Number(ms) : LADDER_READ_BOUND_MS; }, _forgetPreFireFloor: () => _preFireProbe.clear(),   /* r5806: a suite's «restart» of the in-memory floor */ _holdForResetReading: holdForResetReading,   // B-5279: the wall ladder and the reset-credit hold, driven by test-usage-reads-off
     _wallRing, _sessionWalls, _sessionWallLanes, noteSessionWall, WALL_RING_MS, SESSION_WALL_MS, // wall-ground-truth + token-slot + session-wall seams (test-auto-resume §11, test-auto-resume-loop)

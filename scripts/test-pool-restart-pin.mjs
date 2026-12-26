@@ -48,10 +48,10 @@ const once = async (eng, { by = 'page', scene = D3, pin = 'Q', inLine = undefine
 const on = (r, tag) => r.to === tag && r.starts === tag && JSON.stringify(r.counts) === JSON.stringify({ [tag]: 1 }) && r.asked === 1 && r.made === 1;
 /** the unit as it was first handed in (round 761 read it): a carry read as the way out of the place it led to; what is owed asked of the pin; a line that names the pin of one that is owed no more; a sign-in that failed, and a
  *  provider nobody knows, passed over; every refusal, a person's press too, judged for a second place; a second place where its process is; a turn in the hub's line that goes by the place decided before it; a sweep that looks for the pin's rest alone */
-const OWED = "const told = {}, landsNow = t.model ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // ", OWED_PIN = OWED.replace('(linkMemberOf', 'pinLands(poolId, t, s) || (linkMemberOf');
+const OWED = "const told = {}, landsNow = t.model ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // ", OWED_PIN = OWED.replace('(linkMemberOf', 'pinLands(poolId, t, s) || (linkMemberOf'), LANDING = "lands: (told) => (t.model ? t.to : linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to)) }).to;   // B-b189: a link";
 const FIRST = all('restart-pin-as-first-made',
   [' && !(carry.restart && !carry.model && carry.to === held) ? carry : null;', ' ? carry : null;', 'a carry that led to where it is'],
-  [OWED + 'B-b189: a link', OWED_PIN + 'B-b189: a link', 'the landing asked of the pin'], [OWED + '…by the rule', OWED_PIN + '…by the rule', 'what is owed asked of the pin'],
+  [LANDING, LANDING.replace('linkMemberOf(', 'pinLands(poolId, t, s) || linkMemberOf('), 'the landing asked of the pin'], [OWED + '…by the rule', OWED_PIN + '…by the rule', 'what is owed asked of the pin'],
   ['const pin = at && !thereAlready(poolId, { ...t, to: at }, s) ? pinLands(', 'const pin = at ? pinLands(', 'its line, of one that is owed no more'],
   ['at = t.to || linkMemberOf(s), of = ', 'at = t.to || linkMemberOf(s) || heldPoolMemberFor(s, poolId), of = ', 'the member its process holds, for a link that does not say'], ['if (!at || !sameProvider(of(at), of(to)) || memberAuthFailed(to) || ', 'if ((at && !sameProvider(of(at), of(to))) || ', 'a sign-in that failed, a provider nobody knows'],
   ['pinLands(poolId, { ...t, to: null }, s);', 'pinLands(poolId, t, s);', 'a turn in the line that goes by the place decided before it'],

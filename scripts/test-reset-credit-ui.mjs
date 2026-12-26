@@ -1547,7 +1547,7 @@ console.log('\n§3 the route over the real engine');
   // NEGATIVE CONTROL: a patched engine whose manual path SKIPS the writer's authorizer is caught by the charge leg
   {
     const src = read('src/server/usage-pool-engine.js');
-    const from = "  try { av = spendGuard.authorize({ reason: 'codex-reset-credit', session, sessionId: session._webuiId, sessionName: session.name || null, identity: key ? { key, name: nameOf(key) || key } : null, owed: origin === 'user' ? 'press' : false }); }";
+    const from = "  try { av = spendGuard.authorize({ reason: 'codex-reset-credit', session, sessionId: session._webuiId, sessionName: session.name || null, identity: payer && payer.missing ? payer : key ? { key, name: nameOf(key) || key } : null, owed: origin === 'user' ? 'press' : false }); }";
     ok('NEGATIVE CONTROL: the patch hits the product source', verdictOf(src.includes(from)));
     const f = MUTRC.write('src/server/usage-pool-engine.js', editAnchor(src, from, '  try { av = { ok: true }; }', "src/server/usage-pool-engine.js"), 'rcui');
     try {

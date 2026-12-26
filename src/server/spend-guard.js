@@ -127,7 +127,7 @@ function noticeExpiry(about, now = Date.now()) {
  *        right now would bill. NEVER a derivation of this module's own.
  * @param deps.readCacheFor       (key) => raw usage-cache object|null (overage)
  * @param deps.credentialStateOf  (key) => {usable:boolean, state:string}|null
- * @param deps.onPicture          (facts) => {value, missing}|null — B-54e3 c3a: run the facts of a turn nobody typed on what the hub knows
+ * @param deps.onPicture          (facts) => {value, missing}|null — B-54e3 c3a: run the facts of a turn nobody typed (and what its asker asks: `looked`) on what the hub knows
  *        (src/known-picture.js known); null (or no such dep) = they are asked as ever
  * @param deps.readPicture        (missing) => Promise — the keepers asked now, off the loop, for what a look missed
  * @param deps.getUserTodos       () => UserTodoManager — where a refusal reaches the
@@ -544,7 +544,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     if (sp.timer) { try { unschedule(sp.timer); } catch { } sp.timer = null; }
     if (sp.more > 0) { log(`${sp.line} — (+${sp.more} more in the last 5 min)`); sp.more = 0; }
   };
-  let chargesUnhinted = 0;   // charges that made this module resolve the identity itself (see identityFor)
+  let chargesUnhinted = 0;   // charges that came without a name (see chargedOn)
   let lastUnhintedLog = 0;
   let pending = [];          // the live HOLDS (see the header) — in memory only
   let holdSeq = 0;
@@ -849,11 +849,12 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
    *  AUTHORIZE MAY RESOLVE; CHARGE MAY NOT (r4, reproduced). This is the ONE
    *  resolution — `authorize()` is entitled to make it, and the verdict then
    *  CARRIES it (`v.identity`) precisely so the charge can name the same slot.
-   *  A `note()` that arrives with no hint asks the question a second time,
-   *  against state our own handlers are free to have moved in between: the
-   *  delivery ladder deferred its charge by up to 120 s and debited an account
-   *  that was never asked, while the authorized one — debited nothing — never
-   *  reached its ceiling. `chargesUnhinted` counts that shape in PRODUCTION;
+   *  A `note()` with no name used to ask the question a second time, against
+   *  state our own handlers are free to have moved in between: the delivery
+   *  ladder deferred its charge by up to 120 s and debited an account that was
+   *  never asked, while the authorized one — debited nothing — never reached
+   *  its ceiling. It asks nothing now (B-54e3 c3a: chargedOn, below).
+   *  `chargesUnhinted` counts that shape in PRODUCTION;
    *  scripts/test-spend-paths.mjs §5c drives all four producers and asserts it
    *  stays 0, which is the census a grep over five call sites cannot be. */
   function identityFor(session, identityHint) {
@@ -1065,6 +1066,14 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     if (refused) return { f: { ...r.value, pu: { ...r.value.pu, cause: 'unread', code: refused.code } }, lacks: null };
     return { f: r.value, lacks: r.missing.length ? r.missing : null };
   }
+  /** …AND FOR WHO ASKS BEFORE THE GUARD DOES (主开发 r16118 M2): an asker names the account it is about to bill one line ahead of authorize. Its question is
+   *  the same kind of look → { value, missing: what of it is not known (null: all of it is), again: the question }. Its ANSWER is handed to authorize as
+   *  `identity` ({ key, name, missing, again }): with nothing missing it is that name; else the guard's own look asks `again` too, so the turn is refused by
+   *  what EITHER missed and its lift waits for both. Where nobody looks (an engine built alone, a question no keeper keeps) it is asked of the disk, as ever */
+  function looked(ask) {
+    const r = typeof onPicture === 'function' ? lookAt(ask) : null;
+    return r ? { value: r.f, missing: r.lacks, again: ask } : { value: ask(), missing: null, again: null };
+  }
   const looksFor = (reason, owed) => typeof onPicture === 'function' && waitsAsked(reason) && owed !== 'press';
   // …AND ITS LIFT: while a conversation's turn waits, the SAME look is run again every PICTURE_LOOK_MS (memory alone) and at each landing its refusal
   // asked for; it finds all it needs ⇒ what waits for that conversation is asked again, ONCE: two keepers that land apart are one lift, at the
@@ -1135,8 +1144,9 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, owed = false, now = Date.now() } = {}) {
     if (resetNotice && now - lastNoticeTry > 60 * 1000) fileResetNotice(now);   // B-23c3: a reset's notice the store could not take at boot (tried once a minute at most)
     sweepHolds(now);
-    const facts = () => factsOf({ reason, session, identityHint, owed });
-    const { f, lacks } = (looksFor(reason, owed) && lookAt(facts)) || { f: facts(), lacks: null }, pu = lacks ? null : f.pu;
+    const unsaid = identityHint && identityHint.missing && typeof identityHint.again === 'function' ? identityHint : null;   // M2: what its asker missed (looked, above) is missing here
+    const facts = () => factsOf({ reason, session, identityHint: unsaid ? unsaid.again() : identityHint, owed });
+    const { f, lacks } = (looksFor(reason, owed) && (lookAt(facts) || (unsaid && { f: null, lacks: unsaid.missing }))) || { f: facts(), lacks: null }, pu = lacks ? null : f.pu;
     const identity = lacks && lacks.some((m) => m.what === 'link') ? null : f && f.identity;   // B-54e3 c3a: under a link that is not known the account named is a guess
     const key = identity && identity.key;
     const v = A.authorizeUnattendedSpend({
@@ -1162,7 +1172,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     // `note()` turns it into the attended tally, never a stamp
     if (v.ok && v.attended) return v;
     if (v.ok && key && takeHold) {
-      return { ...v, hold: letGo(key, now) };
+      return { ...v, hold: letGo(identity, now) };
     }
     if (v.ok) return v;
     if (A.isHeldWhy(v.why) && v.why !== 'payer-unknown' && v.why !== 'picture-old') wanted = true;   // held by the lock or the read: the write that lifts it books for it
@@ -1176,9 +1186,9 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
 
   /** ONE TURN LET GO: its hold, and its number against the booked slots (runsLow: the next write asked) → the hold's id: this process's own
    *  (a producer may keep it in its record and tell the turn by it after a restart — `h1` of the next process is another turn) */
-  function letGo(key, now) {
+  function letGo({ key, name }, now) {
     const hold = `h${++holdSeq}-${myToken}`;
-    pending = A.reservePending(pending, { id: hold, key, at: now });
+    pending = A.reservePending(pending, { id: hold, key, name, at: now });
     issued += 1;
     if (runsLow()) persist(true);
     return hold;
@@ -1329,7 +1339,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
         skipped: [...named.filter((it) => off.has(it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, why: off.get(it.identity.key).why })),
           ...resolved.filter((it) => !(it.identity && it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: null, why: it.nm ? 'no-member' : it.pu ? 'payer-unknown' : 'identity-unknown', ...(it.nm || it.pu ? { pool: String((it.nm || it.pu).pool || '').slice(0, 80) } : {}), ...(it.pu ? { payerCause: it.pu.cause === 'unread' ? 'unread' : 'none' } : {}) }))] };
     }
-    const holds = named.map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, hold: letGo(it.identity.key, now) }));
+    const holds = named.map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, hold: letGo(it.identity, now) }));
     return { ...v, holds };
   }
 
@@ -1362,31 +1372,38 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   /** Renew the batch's holds it has not reached yet (spend-authorizer renewPending) — see authorizeBatch. */
   function renewHolds(holds, now = Date.now()) { pending = A.renewPending(pending, holds, now); return true; }
 
+  /** WHO A CHARGE IS BOOKED ON (B-54e3 c3a, 主开发 r16118 M2): the identity its authorization resolved, handed back with the charge. One that comes without
+   *  a name takes the payer written on its hold; with no hold either it is «not attributed», which the hub's own ceiling counts. NEVER a link asked at the
+   *  charge: whom a conversation would bill by then is not whom it was let go on */
+  function chargedOn({ session, identityHint, hold, reservation }) {
+    if (identityHint && identityHint.key) return identityFor(null, identityHint);
+    const h = hold ? [...pending, ...((lost && lost.pending) || [])].find((x) => x.id === hold) : null;
+    return h ? { key: h.key, name: h.name || h.key } : session || hold || reservation ? A.NOT_ATTRIBUTED : null;
+  }
   /** Charge a spend that actually happened. The identity is the one
-   *  `authorize()` resolved and put on its verdict — see identityFor; `hold` is
+   *  `authorize()` resolved and put on its verdict — see chargedOn; `hold` is
    *  the reservation that verdict opened, converted here into the stamp. */
   function note({ reason = null, identity: identityHint = null, session = null, hold = null, reservation = null, carried = false, drain = false, ended = false, behind = null, press = null, unheld = null, now = Date.now() } = {}) {   // carried: a queued frame's reservation CONVERTED (round 3) — marked; durable like any spend (the guard's debounce, round 4)   // drain: a stash drain never stamps   // reservation: a queued frame's id (lane queued-is-not-woke) — its unit taken once, returnable by release
     // B-0a33 (2), the readers' round: queued-wakes could not hold this waiting frame (its agent serves no «remove») — no stamp
     // changes; the person is told ONCE per frame, under the conversation it waits behind
     if (unheld && reservation) { fileUnheld(String(reservation), unheld, now, behind); return null; }
+    const identity = chargedOn({ session, identityHint, hold, reservation });   // before anything drops the hold
     sweepHolds(now);
-    if (letGoBefore({ hold, reservation }, (s) => { s.state = A.noteUnattendedSpend(s.state, { identity: identityFor(session, identityHint), at: now, limits: limits(), reason, rid: reservation, carried: !!carried, drain: !!drain, ended: !!ended, behind, press }).state; })) return null;   // B-574d: another keeper counted it
+    if (letGoBefore({ hold, reservation }, (s) => { s.state = A.noteUnattendedSpend(s.state, { identity, at: now, limits: limits(), reason, rid: reservation, carried: !!carried, drain: !!drain, ended: !!ended, behind, press }).state; })) return null;   // B-574d: another keeper counted it
     const live = !!hold && pending.some((h) => h.id === hold);
     // convert, never double-count: the stamp below IS this hold's outcome
     if (hold) pending = A.releasePending(pending, hold);
     if (!(identityHint && identityHint.key) && session) {
-      // The charge is re-deriving the slot. Not fatal (the answer is usually
-      // the same one), so it charges — a dropped charge is the money-unsafe
-      // direction — but it is NEVER silent: this is the exact shape that
-      // debited an account nobody asked.
+      // The charge came without its name. It is booked all the same (chargedOn) —
+      // a dropped charge is the money-unsafe direction — but NEVER silently:
+      // a producer that lost the verdict's identity is a fault of its own.
       chargesUnhinted++;
       if (now - lastUnhintedLog > REFUSE_LOG_MS) {
         lastUnhintedLog = now;
-        log(`[spend] charge for ${reason || 'an unattended turn'} arrived with no identity — resolving it a second time (${chargesUnhinted} so far)`);
+        log(`[spend] charge for ${reason || 'an unattended turn'} arrived with no identity — booked on ${identity === A.NOT_ATTRIBUTED ? 'no account' : 'the account its hold names'} (${chargesUnhinted} so far)`);
       }
       try { global.__vsEvent?.('spend-charge-unhinted', String(reason || 'unknown')); } catch { }
     }
-    const identity = identityFor(session, identityHint);
     // the stamp carries its producer (5b ②) so a later reader can say who spent the slot
     // ended (B-0a33): queued-wakes stopped waiting for the frame and cannot tell whether it ran — the unit stays, placed in this hour
     // B-574d: a hold ANOTHER process gave — a turn a stop cut, told by the name it was let go under: the stamp the start made of that hold
@@ -1728,7 +1745,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     // r1648 (d): the ledger's lock state for the usage meter's note — 'unlocked' (kept without it since boot) | 'refused' (turns nobody
     // typed held: the lock cannot be written) | null
     ledgerNotice: () => (heldBy && heldBy.lockUnwritable ? { state: 'refused', error: heldBy.lockUnwritable, since: heldBy.since } : heldBy && heldBy.lockUnreadable ? { state: 'unreadable', error: heldBy.lockUnreadable, since: heldBy.since } : lockUnmade ? { state: 'unlocked', error: lockUnmade.error, since: lockUnmade.since } : null),
-    authorize, authorizeBatch, previewBatch, notePress, notePressEnd, pressesToday, renewHolds, keepHoldsWhile, note, release, recheckLedger, lockAgain, overageFor, spendControlFor, nudgeRec, noteNudge, flush, stop, endLandingWaits,
+    looked, authorize, authorizeBatch, previewBatch, notePress, notePressEnd, pressesToday, renewHolds, keepHoldsWhile, note, release, recheckLedger, lockAgain, overageFor, spendControlFor, nudgeRec, noteNudge, flush, stop, endLandingWaits,
     reservationState: (rid) => A.reservationState(state, rid),   // lane queued-is-not-woke round 3: 'converted' | 'reserved' | null
     // B-0a33 round 1: queued-wakes ends the ones no live entry holds. B-0a33 (2): the answer also carries `overCap` (read
     // lazily) — the waiting reservations no cap holds now: server.js wires this ONE function into the ladder, so the

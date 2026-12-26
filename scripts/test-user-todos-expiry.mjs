@@ -206,12 +206,12 @@ try {
       drive(guard, t0);
       return t0;
     };
-    const S = { id: 'sub-a' };
-    const tHour = run({ 'spend.unattendedPerIdentityHour': 10 }, (g, t) => { for (let i = 0; i < 8; i++) g.note({ reason: 'stop-nudge', session: S, now: t }); });
+    const S = { id: 'sub-a' }, A1 = { key: 'sub-a', name: 'SUB-A' };
+    const tHour = run({ 'spend.unattendedPerIdentityHour': 10 }, (g, t) => { for (let i = 0; i < 8; i++) g.note({ reason: 'stop-nudge', session: S, identity: A1, now: t }); });
     const hour = inbox.find((i) => /this hour/.test(i.text));
-    const tDay = run({ 'spend.unattendedPerIdentityHour': 200, 'spend.unattendedPerIdentityDay': 10 }, (g, t) => { for (let i = 0; i < 8; i++) g.note({ reason: 'stop-nudge', session: S, now: t }); });
+    const tDay = run({ 'spend.unattendedPerIdentityHour': 200, 'spend.unattendedPerIdentityDay': 10 }, (g, t) => { for (let i = 0; i < 8; i++) g.note({ reason: 'stop-nudge', session: S, identity: A1, now: t }); });
     const day = inbox.find((i) => /today/.test(i.text));
-    const tRef = run({ 'spend.unattendedPerIdentityHour': 2 }, (g, t) => { g.note({ reason: 'auto-resume', session: S, now: t }); g.note({ reason: 'auto-resume', session: S, now: t }); g.authorize({ reason: 'auto-resume', session: S, now: t }); });
+    const tRef = run({ 'spend.unattendedPerIdentityHour': 2 }, (g, t) => { g.note({ reason: 'auto-resume', session: S, identity: A1, now: t }); g.note({ reason: 'auto-resume', session: S, identity: A1, now: t }); g.authorize({ reason: 'auto-resume', session: S, now: t }); });
     const ref = inbox.find((i) => /VibeSpace refused/.test(i.text));
     return { hour: hour && hour.expiresAt - tHour, day: day && day.expiresAt - tDay, ref: ref && ref.expiresAt - tRef, kinds: inbox.map((i) => i.kind), n: inbox.length };
   };
@@ -232,7 +232,7 @@ try {
     const d = tmpdir();
     const guard = guardMod.create({ dataDir: d, serverSetting: (k) => ({ 'spend.unattendedPerIdentityHour': 10 })[k], identityOf: () => ({ key: 'sub-z', name: 'Z' }), getUserTodos: () => m, log: () => { } });
     const t0 = Date.now();
-    for (let i = 0; i < 8; i++) guard.note({ reason: 'stop-nudge', session: { id: 'x' }, now: t0 });
+    for (let i = 0; i < 8; i++) guard.note({ reason: 'stop-nudge', session: { id: 'x' }, identity: { key: 'sub-z', name: 'Z' }, now: t0 });
     guard.flush();
     const item = m.snapshot().open.find((i) => i.sessionName === 'Spending');
     ok(gateOf(item) && item.kind === 'notice' && item.expiresAt === t0 + HOUR, 'the warning lands in the store as a notice carrying its hour\'s end', item);

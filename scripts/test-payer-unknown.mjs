@@ -304,7 +304,7 @@ for (const release of [false, true]) { // …the Codex road: its reading and its
 }
 { // THE WIRING of the two producers this suite builds with its own hands
   const hub = read('server.js');
-  ok(/auto-resume\.js'\)\.create\(\{[^\n]*payerUnknownOf: \(s\) => payerUnknownOf\(s\),/.test(hub) && /deliveryWakeDeps: \(\) => \(\{ spendGuard, identityOf: fireIdentityFor, noMemberOf, payerUnknownOf,/.test(hub), '§6 the hub hands the same fact to the timed continue and to the wake of a stopped conversation (server.js)');
+  ok(/auto-resume\.js'\)\.create\(\{[^\n]*payerUnknownOf: \(s\) => payerUnknownOf\(s\), payerOf: \(s\) => payerOf\(s\),/.test(hub) && /deliveryWakeDeps: \(\) => \(\{ spendGuard, identityOf: fireIdentityFor, noMemberOf, payerUnknownOf,/.test(hub), '§6 the hub hands the same fact to the timed continue and to the wake of a stopped conversation (server.js)');
 }
 {
   const sc = await scene('own-nobody'); sc.am.poolCurrentFor(sc.P, sc.sid);

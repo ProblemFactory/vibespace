@@ -16,7 +16,7 @@ const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.
 export const tick = () => new Promise((r) => setTimeout(r, 3));   // rows of one scene on distinct milliseconds (the ledger orders by `at`)
 export const CREDS = (id) => JSON.stringify({ claudeAiOauth: { accessToken: ['tok', id].join('-'), refreshToken: ['r', id].join('-'), expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } });
 const EXPORTS_AT = '    noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor';
-export const withExports = (src) => anchored(src, EXPORTS_AT, '    liveQuotaKeyFor, poolMemberOfSessionFor, _wallScope, wallAttributionFor, resolveUsageKey, linkMemberOf, servedMemberOf, poolDefaultOf, wallSlotFor, noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', 'the engine\'s export list');
+export const withExports = (src) => anchored(src, EXPORTS_AT, '    creditAsk, liveQuotaKeyFor, poolMemberOfSessionFor, _wallScope, wallAttributionFor, resolveUsageKey, linkMemberOf, servedMemberOf, poolDefaultOf, wallSlotFor, noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', 'the engine\'s export list');
 export const conv = (w, sid, extra = {}) => ({ backend: w.backend, mode: 'chat', host: null, _webuiId: sid, _accountId: w.P, pty: { write() { } }, name: sid, createdAt: Date.now(), ...extra });
 
 /** `name`: the suite's scratch folder; `engX`: the engine a world is made with where none is handed → { world, SCENES (H1 … H8), COST_SCENES (with H9), PROVIDER } */

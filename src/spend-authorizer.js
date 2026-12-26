@@ -542,10 +542,10 @@ function pendingCounts(pending, identityKey, now = Date.now(), ttlMs = RESERVE_T
 }
 
 /** PURE. Add one hold. Returns a NEW list (never mutates the caller's). */
-function reservePending(pending, { id, key, at = Date.now() } = {}, { cap = RESERVE_CAP } = {}) {
+function reservePending(pending, { id, key, name = null, at = Date.now() } = {}, { cap = RESERVE_CAP } = {}) {
   const list = Array.isArray(pending) ? pending.slice() : [];
   if (!id || !key) return list;
-  list.push({ id: String(id), key: String(key), at: Number(at) || 0 });
+  list.push({ id: String(id), key: String(key), at: Number(at) || 0, ...(name ? { name: String(name) } : {}) });   // `name`: for a charge that comes back without one
   return list.length > cap ? list.slice(-cap) : list;
 }
 
@@ -997,6 +997,9 @@ function authorizeUnattendedBatch({
   return { ok: true, ...(attended ? { attended: true } : {}), why: null, detail: null, retryAfter: 0, identity: null, reason, n: total, groups: out, ...(refusedSlots.length ? { refusedSlots } : {}) };
 }
 
+/** A charge whose account nobody can name any more (B-54e3 c3a, 主开发 r16118 M2): it counts against the whole instance's ceiling and against no
+ *  account's — a key no account has */
+const NOT_ATTRIBUTED = Object.freeze({ key: 'not-attributed', name: 'not attributed' });
 /** PURE. Record a spend that ACTUALLY happened (two-phase, like the loop
  *  breaker's canFire/noteFired: an authorization that never became a turn must
  *  not consume budget). Returns the new state plus, when this spend crossed the
@@ -1069,7 +1072,7 @@ function noteUnattendedSpend(state, { identity, at = Date.now(), limits = BUDGET
       { scope: 'instance', used: c.instanceDay, limit: L.perInstanceDay, noticeKey: '__instance__|day' },
     ];
     for (const a of axes) {
-      if (!a.limit) continue;
+      if (!a.limit || (key === NOT_ATTRIBUTED.key && a.scope !== 'instance')) continue;
       const pct = Math.round((a.used / a.limit) * 100);
       if (pct < L.noticePct) continue;
       // one notice per axis per window: the ledger remembers when it spoke
@@ -1393,6 +1396,6 @@ module.exports = {
   budgetLimits, capUnset, CAP_SETTING_KEYS, UNHELD_WORDS, unheldI18n, waitingOverCap, emptyBudget, pruneBudget, mergeBudget, countedOf, countLost, spendCounts, stampAt, countAt, waitingStamp, waitingRids, waitingBehind, stampReason, producerCounts, producersText, notePressRow, notePressEnd, pressesOf,
   pendingCounts, reservePending, releasePending, renewPending, expirePending,
   overageState, overageAllowed, overageText, spendControlState,
-  authorizeUnattendedSpend, payerUnknownDetail, pictureOldDetail, PICTURE_WAIT_WORDS, PAYER_WAITS, PAYER_WAIT_WORDS, PAYER_NONE_WORDS, payerWaits, liftCovers, noteUnattendedSpend, returnReservation, reservationState, refusalText, refusalI18n, refusalRow, noticeText,
+  authorizeUnattendedSpend, payerUnknownDetail, pictureOldDetail, PICTURE_WAIT_WORDS, PAYER_WAITS, PAYER_WAIT_WORDS, PAYER_NONE_WORDS, payerWaits, liftCovers, NOT_ATTRIBUTED, noteUnattendedSpend, returnReservation, reservationState, refusalText, refusalI18n, refusalRow, noticeText,
   REFUSAL_WORDS, NEXT_WORDS, LINE_WORDS, DOOR_WORDS,
 };

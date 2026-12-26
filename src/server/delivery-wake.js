@@ -35,7 +35,7 @@ const { STILL_RUNS } = require('../resume-line.js');
 const SG = require('./spend-guard.js');   // the ledger's landing (B-574d)
 const BY = 'system:deliveries';   // the resume's actor in the activity log: «VibeSpace, by itself» (device-acts-dialog whoText) — never a person
 
-function create({ resumeLine, seams, getStashHandover, spendGuard = null, identityOf = null, quotaVerdictFor = null, usageCacheKeyFor = null, isPoolScope = () => false, jobGrantOf = () => false, noMemberOf = null, payerUnknownOf = null, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => { } } = {}) {
+function create({ resumeLine, seams, getStashHandover, spendGuard = null, identityOf = null, quotaVerdictFor = null, quotaVerdictAhead = null, usageCacheKeyFor = null, isPoolScope = () => false, jobGrantOf = () => false, noMemberOf = null, payerUnknownOf = null, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => { } } = {}) {
   /** The facts object the guard and the pool engine read for an ENDED conversation: the fields a RESTORED session carries
    *  (boot-restore: `_accountId: meta.accountId`, `host`, `backend`) — read off the KEPT RECORD's meta, nothing invented. */
   function payerOf(meta, backend, stated = null) {
@@ -94,7 +94,10 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     const place = { over: () => { } };   // row B-5418: the place this start takes of the key that opened the conversation, given back when it has ended (what runs is counted by itself)
     try { return await startOne(cid, entry, key, backend, place); } finally { place.over(); }
   }
-  async function startOne(cid, entry, key, backend, place) {
+  const LIMIT_ASKS = 3;
+  /** `asked`: the account's limit as it was read for this start (B-54e3 c3a: that read is an await, so all of it is judged once more behind it, in the
+   *  one run that ends with the claim) */
+  async function startOne(cid, entry, key, backend, place, asked = null) {
     // r10993 T2: A COUNT THAT IS CARRIED — a wake whose own reopens each left a session that ended before its words were handed over
     // (across restarts) is not reopened past WAKE_REOPENS_MAX; its end says what happened
     const m0 = entry && entry.resumedAs;
@@ -141,26 +144,41 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // B-87fd (3) (A) follow (主开发 r6464 1.(f)): THE FACT before any identity or the guard — a conversation whose pool has no member to
     // take it is refused BY THAT NAME, with its door (never «the account … cannot be named»); r6490 (b): AFTER the gate's own first two
     // answers, «archived» and «ended on purpose», as on the base (placing it would not send this wake anyway)
-    let nm = null; try { nm = typeof noMemberOf === 'function' ? noMemberOf(bills) : null; } catch { nm = null; }
+    // B-54e3 c3a (主开发 r16118 M2): this fact, whether who pays can be told, and who it is are ONE question, put to what the hub knows (spendGuard.looked: no disk
+    // on the hub's loop); the guard is handed its ANSWER. What of it is not known is the guard's to refuse: this wake stays owed, and that lift asks it again
+    const whoPays = () => {
+      let nm = null; try { nm = typeof noMemberOf === 'function' ? noMemberOf(bills) : null; } catch { nm = null; }
+      let pu = null; try { pu = typeof payerUnknownOf === 'function' ? payerUnknownOf(bills) : null; } catch { pu = { cause: 'unread' }; }
+      let id = null; try { id = typeof identityOf === 'function' ? identityOf(bills) : null; } catch { id = null; }   // the guard's OWN identity road (the pool engine's fireIdentityFor)
+      return { key: (id && id.key) || null, name: (id && id.name) || null, nm, pu, id };
+    };
+    const said = spendGuard && typeof spendGuard.looked === 'function' ? spendGuard.looked(whoPays) : { value: whoPays(), missing: null }, unsaid = said.missing ? { key: null, name: null, missing: said.missing, again: said.again } : null;
+    const { nm, pu, id: identity } = unsaid ? { nm: null, pu: null, id: null } : said.value;
     if (nm && (verdict || { ok: true }).ok && (ended || D.endedRule(null)).ok) return { ok: false, outcome: 'refused', code: 'no-member', why: `this conversation has no account: place it — pick an account for it in pool "${String(nm.pool || 'the pool').slice(0, 80)}" (Manage Agents → «Members & placement…»)`, pool: String(nm.pool || '').slice(0, 80), ended: how.kind, by: how.by || null };
     // B-b189 (主开发 r16615 / r16625 (b)): WHO WOULD PAY CANNOT BE TOLD — the same place and order. Judged by the guard itself (its one word, its
     // notice, its lift armed), never «the account … cannot be named»; the wake stays OWED (`spendWhy`: the park keeps it) and is asked again
     // once, when the pool's link answers. A fact that throws is «not known»: the guard asks it again and closes
     const askGuard = (identity) => spendGuard.authorize({ reason: entry.spendReason, session: bills, cid, identity, hold: false, owed: true });   // the one probe: it holds nothing and starts nothing (`owed`: the park keeps this wake for the lift)
-    let pu = null; try { pu = typeof payerUnknownOf === 'function' ? payerUnknownOf(bills) : null; } catch { pu = { cause: 'unread' }; }
-    if (pu && (verdict || { ok: true }).ok && (ended || D.endedRule(null)).ok) {
-      let v = null; try { v = askGuard(null); } catch { v = null; }
+    if ((pu || unsaid) && (verdict || { ok: true }).ok && (ended || D.endedRule(null)).ok) {
+      let v = null; try { v = askGuard(unsaid); } catch { v = null; }
       if (!(v && v.ok === true)) {
         const why = v && v.why && v.why !== 'payer-unknown' ? v.why : 'payer-unknown';
         return Object.defineProperty({ ok: false, outcome: 'refused', code: 'spend', why: agentSpendWords(v && v.why ? v : { why }), until: null, spendWhy: why, ended: how.kind, by: how.by || null }, 'places', { value: (v && v.places) || null });
       }
     }
-    let identity = null;
-    try { identity = typeof identityOf === 'function' ? identityOf(bills) : null; } catch { identity = null; }   // the guard's OWN identity road (the pool engine's fireIdentityFor)
     let limit = null;
     try {
-      const scope = bills._accountId && isPoolScope(bills._accountId) ? bills._accountId : (usageCacheKeyFor ? usageCacheKeyFor(bills) : null);
-      const q = scope && quotaVerdictFor ? quotaVerdictFor(scope, { session: bills }) : null;
+      const scope = bills._accountId && isPoolScope(bills._accountId) ? bills._accountId : (usageCacheKeyFor ? usageCacheKeyFor(bills) : null), judged = !!(verdict.ok && ended.ok && identity);   // a wake that is refused already asks no limit
+      const mine = asked && asked.scope === scope ? asked : null;
+      // B-54e3 c3a: ITS LIMIT IS READ AHEAD, OFF THE LOOP, as the pools' own rounds read theirs (the engine's quotaVerdictAhead), fresh. A disk that does not answer within
+      // that round's bound says nothing of the limit: the guard judges alone then, and it spends on nothing the hub does not know
+      if (scope && judged && quotaVerdictAhead && !mine && (asked ? asked.n : 0) < LIMIT_ASKS) {
+        const now1 = { scope, n: (asked ? asked.n : 0) + 1, q: null, threw: null };
+        try { now1.q = await quotaVerdictAhead(scope, { session: bills }); } catch (e) { now1.threw = e || new Error('it threw'); }
+        return startOne(cid, entry, key, backend, place, now1);
+      }
+      if (mine && mine.threw) throw mine.threw;
+      const q = mine ? mine.q : scope && judged && quotaVerdictFor ? quotaVerdictFor(scope, { session: bills }) : null;
       limit = q ? (q.readingUnread ? { unread: true, why: `its account's usage reading cannot be told (${q.reason})` } : { usable: q.usable !== false, blockedUntil: Number(q.blockedUntil) || null }) : null;   // r3136: the reading's hold waits by name   // no reading at all: the guard's
     } catch (e) { limit = { unread: true, why: `its account's limit could not be read (${String((e && e.message) || e).slice(0, 120)})` }; log(`[delivery-wake] ${cid}: ${limit.why} — it waits`); }
     let probe = null;
