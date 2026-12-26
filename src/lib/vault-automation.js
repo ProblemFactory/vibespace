@@ -36,7 +36,7 @@ import { valueWord, modelLabelWords } from './value-words.js'; // lane ui-langua
 import { fetchJson, showToast, showConfirmDialog, createModalShell, createPopover } from './utils.js';
 import { SCOPES, ALL_PATHS, normPath, limitSetView, verbFamilies, grantOrder, byItself, EVERYONE_SUBJECT } from '../automation-keys.js'; // PURE: the closed table of verbs (their words); `/` = 「所有路径」; lane vault-key-row-compact: a limit's set in words, the verbs' families, the grants' order
 import { NOT_SAVED, nowLine, oneSave, onePress, changedLine, savesOver } from './save-over.js'; // rows B-acf4, B-708a: the words of a form whose list was changed elsewhere, and its one Save at a time
-import { laidOver, sameField, LIST_CHANGED } from '../list-stamp.js'; // PURE (row B-acf4): a form read again after a Save that was refused because its list was changed elsewhere
+import { sameField, LIST_CHANGED } from '../list-stamp.js'; // PURE (row B-acf4): a form read again after a Save that was refused because its list was changed elsewhere
 import { BACKEND_META } from './agent-meta.js';
 import { enterSubmits } from './chat-enter-keys.js'; // an Enter that ends an IME composition never submits
 import { vaultWaitLine } from './vault-unlock.js'; // lane vault-slow-load: the audit says it is reading
@@ -260,6 +260,11 @@ function limitsFollowOpen(boxes, limWrap) {
   syncLim();
 }
 
+/** ONE FIELD OF A FORM READ AGAIN whose Saves may have gone in with their answers lost: `own` = what was read, and what each of those left. A tick that is held otherwise than any of them is the person's, every other one is as it
+ *  stands now; one word against a list is one pick (principal-picker-model seenAgain, PURE) */
+const pickOf = (v) => ({ selected: v, except: [], only: [] });
+const laidAgain = (own, mine, now) => ([...own, mine, now].every(Array.isArray) ? seenAgain(pickOf(own[0]), own.slice(1).map(pickOf), pickOf(mine), pickOf(now)).selected : own.some((p) => !sameField(p, mine)) ? mine : now);
+
 /** 编辑… (lane key-folder-picker-all): a minted key's verbs and — while 开一个对话 is ticked — its limits (limitsFollowOpen; a key minted before
  *  limits gets its FIRST ones here). Nothing changes until 保存; the key's value never changes; a verb added rides the
  *  key's grants (the hint says so — no new first-use card); a verb taken away is refused from its next call. */
@@ -272,7 +277,7 @@ export function showEditDialog(key, data, { refresh } = {}) {
   const changed = changedLine(body, live), form = el('div', 'vw-ak-form');
   body.append(changed.node, form);
   // row B-acf4: the form is of the key AS IT WAS READ (`at`); a Save sends that key's stamp, and one the hub refuses because the key was changed elsewhere reads it again and draws anew
-  let at = key, vp = null, ed = null, base = '', openSeen = false, asRead = null;   // asRead: the limits that stand, as the form shows them
+  let at = key, stamp = key.stamp, vp = null, ed = null, base = '', openSeen = false, asRead = null;   // `stamp`: the one its next Save goes over; `asRead`: the limits that stand, as the form shows them
   const shape = (scopes, lim) => JSON.stringify([scopes.slice().sort(), Object.keys(lim).sort().map((f) => [f, !Array.isArray(lim[f]) ? lim[f] : f === 'cwdRoots' && lim[f].includes(ALL_PATHS) ? [ALL_PATHS] : lim[f].slice().sort()])]);
   const ticked = () => vp.boxes.filter((b) => b.checked).map((b) => b.value), drawn = () => shape(ticked(), ed.value());
   /** the limits a Save sends: those the person has had in sight since the form was drawn. Where the verb that opens was not ticked in it, that is the permission modes alone (limitsFollowOpen), and the
@@ -296,37 +301,34 @@ export function showEditDialog(key, data, { refresh } = {}) {
     for (const b of vp.boxes) b.addEventListener('change', say); say();
   };
   draw(key.scopes, key.limits); base = drawn();
-  /** Changed elsewhere → 'drawn': what stands, with the person's picks over it, tick by tick (PURE laidOver) · 'stands': what this form holds is what stands · null: the key is not there to be read */
-  const readAgain = async (since) => {
-    const l = await loadAutomation(), now = l && l.keys.find((k) => k.id === key.id && !k.revokedAt); if (!now) return null;
-    data = l;   // the names of what is new since
-    const one = (f, v) => (f !== 'cwdRoots' || !Array.isArray(v) ? v : v.includes(ALL_PATHS) ? ALL_PATHS : [...new Set(v.map((p) => normPath(p) || p))]);   // (a folder as the hub keeps it: typed with a `/` behind it, it is the same one; typed twice, it is one)
-    const scopes = ticked(), sent = { scopes, ...(limited(scopes) ? limitsShown() : {}) }, read = { ...at.limits, scopes: at.scopes }, mine = { ...ed.value(), scopes }, stands = { ...now.limits, scopes: now.scopes };
-    if (Object.keys(sent).every((f) => sameField(one(f, sent[f]), one(f, stands[f])))) return 'stands';
-    if (changed.left()) return 'drawn';
-    const over = {}, beside = {}, words = limitWords((data && data.limitChoices) || {});
-    const saysNow = (f) => nowLine(f === 'cwdRoots' ? folderWords(stands[f]) : stands[f] === 'any' ? t('any') : stands[f].map(words[f]).join(', ') || t('none'));
-    for (const f of Object.keys(mine)) {
-      const o = laidOver(one(f, read[f]), one(f, mine[f]), one(f, stands[f])); over[f] = o.value === ALL_PATHS ? [ALL_PATHS] : o.value;
-      if (o.beside) beside[f] = saysNow(f);
-    }
-    // a limit changed here that the form does not show any more (its verb was taken away elsewhere): the verbs say what stands, so the person sees why. It stands here again when they tick that verb
-    if (!over.scopes.includes(OPEN_VERB) && Object.keys(beside).some((f) => f !== 'scopes' && !(f === 'permissionModes' && over.scopes.includes(RESUME_VERB)))) beside.scopes = beside.scopes || saysNow('scopes');
-    asRead = now.limits;
-    at = now; base = shape(now.scopes, now.limits); draw(over.scopes, { ...now.limits, ...over }, beside); changed.say(since);
-    return 'drawn';
-  };
+  /** its Saves (save-over.js savesOver). A field is compared as the hub keeps it: a folder typed with a `/` behind it is the same one, typed twice it is one, and «all paths» is a word */
+  const one = (f, v) => (f !== 'cwdRoots' || !Array.isArray(v) ? v : v.includes(ALL_PATHS) ? ALL_PATHS : [...new Set(v.map((p) => normPath(p) || p))]);
+  const whole = (limits, scopes) => Object.fromEntries(Object.entries({ ...limits, scopes }).map(([f, v]) => [f, one(f, v)]));
+  /** `mine`: the key as this Save leaves it, whole (limits that do not go with it stand as they were read) */
+  const see = (read, air, mine, s) => { const now = whole(s.limits, s.scopes), as = (p) => Object.keys(now).every((f) => sameField(p[f], now[f])); return { same: as(mine), as, own: [read, ...air], now }; };
+  const saves = savesOver({ read: () => whole(at.limits, at.scopes), picks: () => whole({ ...at.limits, ...(limited(ticked()) ? limitsShown() : {}) }, ticked()), see, left: () => changed.left(), hush: () => { changed.node.hidden = true; }, ok: (r) => !!r && !!r.ok,
+    send: () => post(`/api/automation/keys/${encodeURIComponent(key.id)}/edit`, { scopes: ticked(), ...(limited(ticked()) ? { limits: limitsShown() } : {}), base: stamp }),
+    stands: async () => { const l = await loadAutomation(), now = l && l.keys.find((k) => k.id === key.id && !k.revokedAt); if (now) data = l; return now || null; }, move: (s) => { stamp = s.stamp; },   // (`data`: the names of what is new since)
+    draw: (s, { own, now }, _mine, since) => {   // what stands, with the person's picks over it, tick by tick; a limit changed here that this Save would not send is one of them
+      const has = whole(ed.value(), ticked()), over = {}, beside = {}, words = limitWords((data && data.limitChoices) || {});
+      const saysNow = (f) => nowLine(f === 'cwdRoots' ? folderWords(s.limits[f]) : now[f] === 'any' ? t('any') : now[f].map(words[f]).join(', ') || t('none'));
+      for (const f of Object.keys(has)) {
+        const v = laidAgain(own.map((p) => p[f]), has[f], now[f]); over[f] = v === ALL_PATHS ? [ALL_PATHS] : v;
+        if (!sameField(v, now[f])) beside[f] = saysNow(f);
+      }
+      // a limit changed here that the form does not show any more (its verb was taken away elsewhere): the verbs say what stands, so the person sees why. It stands here again when they tick that verb
+      if (!over.scopes.includes(OPEN_VERB) && Object.keys(beside).some((f) => f !== 'scopes' && !(f === 'permissionModes' && over.scopes.includes(RESUME_VERB)))) beside.scopes = beside.scopes || saysNow('scopes');
+      at = s; stamp = s.stamp; asRead = s.limits; base = shape(s.scopes, s.limits); draw(over.scopes, { ...s.limits, ...over }, beside); if (since) changed.say(since);
+    } });
   const f = el('div', 'dialog-footer');
   const cancel = el('button', 'btn-cancel', t('Cancel'));
   const save = el('button', 'btn-create vw-ak-edit-save', t('Save'));
   cancel.type = save.type = 'button';
   cancel.onclick = () => close();
   const doSave = oneSave(async (since) => {
-    const scopes = ticked();
-    const r = await post(`/api/automation/keys/${encodeURIComponent(key.id)}/edit`, { scopes, ...(limited(scopes) ? { limits: limitsShown() } : {}), base: at.stamp });
-    const again = r && r.code === LIST_CHANGED ? await readAgain(since) : null;
-    if (again === 'drawn') return false;
-    if (again !== 'stands' && (!r || !r.ok)) { showToast(goneWords(r), { type: 'error' }); return false; }
+    const { r, got } = await saves.press(since);
+    if (got === 'theirs' || got === 'left') return false;
+    if (!r || !r.ok) { showToast(goneWords(r), { type: 'error' }); return false; }
     showToast(t('Saved'));
     close();
     refresh?.();
@@ -356,7 +358,8 @@ export async function showAuditDialog(key, data) {
   const lost = Math.floor(Number((r.lost || {}).total) || 0), at = lost ? when(Number(r.lost.lastAt) || 0, { seconds: true, words: true }) : '';   // row B-574d: what the disk did not take in time and memory could not hold
   if (lost) list.append(el('div', 'vw-ak-hint vw-ak-lost', lost === 1 ? t('Since the hub started, the audit of all automation keys dropped 1 line, at {when}: the storage did not write it in time — this list may miss it', { when: at })
     : t('Since the hub started, the audit of all automation keys dropped {n} lines, the last at {when}: the storage did not write them in time — this list may miss some', { n: lost, when: at })));
-  if (!r.lines.length) { list.append(el('div', 'vw-empty', t('No audit line for this key yet'))); return; }
+  if (r.unread) list.append(el('div', 'vw-ak-hint vw-ak-lost', t('The audit file could not be read ({code}), so this list may miss lines', { code: r.unread })));   // B-574d: never drawn as «none»
+  if (!r.lines.length) { if (!r.unread) list.append(el('div', 'vw-empty', t('No audit line for this key yet'))); return; }
   for (const l of r.lines) {
     const row = el('div', 'vw-ak-audit-line' + (l.ok ? '' : ' vw-ak-refused'));
     row.dataset.verb = l.verb || ''; row.dataset.code = l.code || '';
@@ -626,9 +629,9 @@ export function showReachDialog(key, g, data, { refresh } = {}) {
   const draw = (reach, beside = null) => { rows = reachRows(reach, data, { id: g.id }); form.replaceChildren(...(beside ? [beside] : []), rows.node); };
   draw(g.reach); base = JSON.stringify(rows.value());
   // row B-708a, round 807: its Saves (save-over.js savesOver). A reach is a list of Task Groups, taken tick by tick, or one word, taken whole
-  const one = (r) => (kindOf(r) === 'groups' ? groupsOf(r) : kindOf(r)), pick = (v) => ({ selected: v, except: [], only: [] });
+  const one = (r) => (kindOf(r) === 'groups' ? groupsOf(r) : kindOf(r));
   const see = (read, air, mine, s) => {
-    const own = [read, ...air], now = one(s.reach), ticks = [...own, mine, now].every(Array.isArray), got = ticks ? seenAgain(pick(read), air.map(pick), pick(mine), pick(now)).selected : own.some((p) => !sameField(p, mine)) ? mine : now;
+    const now = one(s.reach), got = laidAgain([read, ...air], mine, now);
     return { same: sameField(mine, now), as: (p) => sameField(p, now), value: Array.isArray(got) ? { taskGroups: got } : got, beside: !sameField(got, now) };
   };
   const saves = savesOver({ read: () => one(at.reach), picks: () => one(rows.value()), see, left: () => changed.left(), hush: () => { changed.node.hidden = true; }, ok: (r) => !!r && !!r.ok, send: () => post(`/api/automation/grants/${encodeURIComponent(g.id)}/reach`, { reach: rows.value(), base: stamp }),

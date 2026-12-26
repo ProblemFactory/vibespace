@@ -30,7 +30,7 @@ function storesOver({ automation = () => null, channels = () => null, savePicks 
   const ofAccount = (id, cids) => { const c = channels(); try { return (c && c.accountStands(id, cids)) || null; } catch (e) { if (errWord(e) === 'store-blocked') return null; throw e; } };
   const ofKey = (id, cids) => { const a = automation(); return (a && a.keyStands(id, cids)) || null; };
   /** `is()` = how they stand in memory. A yes waits for the disk, and all are asked again: what did not get there stands no more; what is on its way still is not to be told now */
-  const onDisk = async (is) => { const a = is(); if (!a || !a.some((x) => x.given)) return a; const l = await answering(() => ({ ok: true })).landed(), b = is(); return b && !l.ok ? b.map((x) => (x.given ? { ...x, given: null } : x)) : b; };
+  const onDisk = async (is) => { const q = answering(is), a = q.value; if (!a || !a.some((x) => x.given)) return a; const l = await q.landed(), b = is(); return b && !l.ok ? b.map((x) => (x.given ? { ...x, given: null } : x)) : b; };
   /** …and of the settings of the conversations, whose list is written behind the act: is what it took on the disk? */
   const onList = async () => { try { return await picksLanded() !== false; } catch { return false; } };
   /** `fn` gives it → its answer, once that is on the disk; else a write that failed */

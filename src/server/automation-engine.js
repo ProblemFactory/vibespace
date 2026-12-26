@@ -334,12 +334,21 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     finally { if (fh) await fh.close().catch((e) => log(`the audit file did not close after its takes were read (${(e && e.code) || e})`)); }
     return out;
   }
+  /** THE OTHER WAY ROUND (主开发 r17825): a value in the vault that no row of the list names. A key's value is on the disk as it is made and its row a moment later; a hub that is killed between the two leaves a value nobody was ever shown,
+   *  which no window lists. Dropped at a load, where the list was read from its file, nothing of it is owed, and every row of it says whose it is (one this release cannot take is a row all the same) */
+  function dropUnnamed(names) {
+    const rows = diskDoc && seq === landedSeq && isObj(rec) && Array.isArray(rec.keys) ? rec.keys : null; if (!rows || !rows.every((k) => isObj(k) && typeof k.id === 'string')) return;
+    const has = new Set(rows.map((k) => k.id)); let n = 0;
+    for (const name of names) { const id = A.keyIdOfEntry(name); if (!id || has.has(id)) continue; try { const d = vault.secretDrop(name); if (d && d.ok) n++; } catch { /* its next load asks again */ } }
+    if (n) log(`${n} value${n === 1 ? '' : 's'} of automation keys in the vault that no key of automation-keys.json names ${n === 1 ? 'was' : 'were'} dropped (a hub that ended as a key was made)`);
+  }
   const recordInHand = () => { try { return typeof vault.recordInHand === 'function' ? !!vault.recordInHand() : vault.state() === 'unlocked'; } catch { return false; } };
   function settleGone(r) {
     if (!recordInHand()) return r;   // the vault's record not in hand: nothing settled, everything owed stays owed
     let names = null;
     try { if (typeof vault.secretNames === 'function') names = new Set((vault.secretNames() || []).map((e) => e && e.name)); } catch { names = null; }
     if (!names) return r;   // the names cannot be listed: owed, as above
+    dropUnnamed(names);
     const gone = r.keys.filter((k) => !k.revokedAt && !names.has(A.entryOf(k.id)));
     for (const [id] of taken) if (!r.keys.some((k) => k.id === id)) log(`the revoke taken for ${id} names no key automation-keys.json holds — nothing to revoke`);
     settleOwed = false;
@@ -431,7 +440,20 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   /** …and every write a page draws is told to the open ones (the vault's own notice: one a turn, no name and no value). Not when a key was last used (`quiet`), which changes with every call of an agent, nor the opened rows, which no page draws.
    *  A grant's rows are told by their store, whoever writes them: the hub itself moves one that names a conversation which goes on under another id, and a page that did not hear it would save over a former one */
   const tell = () => { if (typeof told === 'function') try { told(); } catch (e) { log(`the open pages could not be told of a change to the keys (${(e && e.code) || 'an error'})`); } };
-  { const st = grantsOf(); if (st && typeof st.onChange === 'function') st.onChange((c) => { if (/^automation-key-/.test(String(c && c.door))) tell(); }); }
+  { const st = grantsOf(); if (st && typeof st.onChange === 'function') st.onChange((c) => { if (!/^automation-key-/.test(String(c && c.door))) return; if (c.why === 'not-landed') rowsUndone(st, c); tell(); }); }
+  /** WHAT THE HUB TOOK BACK OF AN ACT, a line of its own behind the act's: `note` names that. A grant is told once, whichever of its two files the disk refused, or both */
+  const undoneOf = new Set();
+  function undone(keyId, note, { subject = 'owner', grant = null } = {}) {
+    if (grant) { if (undoneOf.has(grant)) return; undoneOf.add(grant); while (undoneOf.size > RECENT_MAX) undoneOf.delete(undoneOf.values().next().value); }
+    audit({ keyId, subject, verb: 'key.undone', ok: false, code: 'not_landed', by: 'hub', note });
+  }
+  /** …the rows of a grant that did not reach grants.json, taken back there: the grant itself (it has no row of who may use it any more), or what was changed of one that stands */
+  function rowsUndone(st, { door, resource }) {
+    const g = db.grants.find((x) => x.id === resource); if (!g) return;
+    const stands = st.rowsFor('automation-key-use', g.id).length > 0, use = door === 'automation-key-use';
+    if (!stands) { undone(g.keyId, 'key.grant', { subject: g.subject, grant: g.id }); return; }
+    undone(g.keyId, use ? 'key.except' : 'key.reach', { subject: g.subject });
+  }
   function write(next, { quiet = false } = {}) {
     if (db && db.bad) throw Object.assign(new Error(STORE_UNREAD), { code: 'store_unread' });
     const opened = Array.isArray(next.opened) ? next.opened : db.opened || [];
@@ -479,8 +501,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (lost.length) { const w = GS.unasked(() => dropRows(lost, 'rollback')); if (!w.ok) log(`the rows of ${lost.length} grant(s) taken back could not be removed (${w.code}) — no key names them any more`); }
     for (const id of gone.keys()) { let d = null; try { d = vault.secretDrop(A.entryOf(id)); } catch (e) { d = { ok: false, code: (e && e.code) || 'failed' }; } if (!d || !d.ok) log(`${id}: the vault entry of a key taken back could not be dropped (${(d && d.code) || 'failed'})`); }
     db = read();
-    const undone = (keyId, note, subject = 'owner') => audit({ keyId, subject, verb: 'key.undone', ok: false, code: 'not_landed', by: 'hub', note });   // (a line of its own behind the one of the act: `note` names that)
-    for (const id of gone.keys()) undone(id, 'key.mint'); for (const k of fewer) undone(k.id, 'key.edit'); for (const g of lost) undone(g.keyId, 'key.grant', whose.get(g.id));
+    for (const id of gone.keys()) undone(id, 'key.mint'); for (const k of fewer) undone(k.id, 'key.edit'); for (const g of lost) undone(g.keyId, 'key.grant', { subject: whose.get(g.id), grant: g.id });
     log(`automation-keys.json was not saved: what was given is taken back (${gone.size} key(s), ${fewer.length} edit(s), ${lost.length} grant(s)); what was taken away stays so and is written by itself`);
     seq++; for (const key of fewer) cuts.push({ seq, key }); hand(); tell();
   }
@@ -642,11 +663,11 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     return db.bad ? null : openedOwed.reduce((rows, act) => act(rows), db.opened).some((o) => (!!webuiId && o.webuiId === webuiId) || (!!conversationId && o.conversationId === conversationId));
   }
   const keyById = (id) => db.keys.find((k) => k.id === id) || null;
-  /** THE AUDIT's ONE APPENDER, off the loop: the lines go down in the order they were asked for, and at the hub's stop with the writer's last pass. `act`: the line itself is what a later start rests on */
+  /** THE AUDIT's ONE APPENDER, off the loop: the lines go down in the order they were asked for, and at the hub's stop with the writer's last pass. `act`: the line itself is what a later start rests on, so it goes at once; `keep`: …and is never the one that goes where the disk takes nothing and memory is full */
   function askAudit(o) { return W().dirty(AUDIT, { name: 'automation-audit.write', ...o }); }
   const lines = journal({ file: AUDIT, word: 'automation-audit', bound: Infinity, mode: 0o600, ask: askAudit, durable: () => W().durable(AUDIT), log });
-  function audit(line, { act = false } = {}) {
-    try { lines.append(JSON.stringify(A.auditLine({ at: now(), ...line })) + '\n', { act }); } catch (e) { log(`the automation audit line could not be written (${e.code || e.message})`); }
+  function audit(line, { act = false, keep = false } = {}) {
+    try { lines.append(JSON.stringify(A.auditLine({ at: now(), ...line })) + '\n', { act, keep }); } catch (e) { log(`the automation audit line could not be written (${e.code || e.message})`); }
   }
   const vaultState = () => { try { return vault.state(); } catch { return 'locked'; } };
   const newId = (prefix) => `${prefix}-${randomBytes(6).toString('hex')}`;
@@ -683,7 +704,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (!d || !d.ok) return named('failed', `${unreadWords()} — the revoke could not be kept: the key's value could not leave the vault (${(d && d.code) || 'failed'})`);
       if (!taken.has(keyId)) log(`the revoke of ${keyId} is taken while automation-keys.json cannot be read — its value left the vault; it is revoked the moment the list reads`);
       taken.set(keyId, { by, at: now() }); settleOwed = true;   // r5832 (1): refused from this moment, in memory
-      audit({ keyId, subject: 'owner', verb: 'key.revoke', ok: true, by, note: TAKE_NOTE }, { act: true });   // r5889 (1): the person's act, in the audit at the moment it is taken
+      audit({ keyId, subject: 'owner', verb: 'key.revoke', ok: true, by, note: TAKE_NOTE }, { act: true, keep: true });   // r5889 (1): the person's act, in the audit at the moment it is taken
       return { ok: true, taken: true, keyId, why: 'Taken — the key is revoked the moment your automation keys can be read again; until then no key works' };
     }
     const k = keyById(keyId);
@@ -696,9 +717,11 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // ITS VALUE IS GONE FROM THE VAULT AS THIS ANSWERS (that write is synced), and a key without one is revoked by the next start whatever the list says (settleGone): so nobody waits for the list here. Where it could not go, they do
     if (!letGo(k.id)) heard({ takes: true });
     for (const q of [...asks.values()]) if (q.keyId === k.id) settle(q, 'denied', { why: 'revoked' });
-    audit({ keyId: k.id, subject: 'owner', verb: 'key.revoke', ok: true, by }, { act: true });   // (a start that finds the value gone and the list without the revoke reads here that a person made it)
+    audit({ keyId: k.id, subject: 'owner', verb: 'key.revoke', ok: true, by }, { act: true, keep: true });   // (a start that finds the value gone and the list without the revoke reads here that a person made it)
     return { ok: true, key: A.publicKey(next) };
   }
+  /** a grant that stands, and may be on no disk yet: whoever asks behind the landing hears of it (its rows in the grants store, its record here) */
+  function stillOut(g) { for (const door of ['automation-key-use', 'automation-key-reach']) grantsOf()?.asItStands?.(door, g.id); if (!filed('grants', g.id)) heard({ gives: true }); }
   /** Grant a key to subjects (a conversation `session:<id>` / a Task Group `group:<id>` / ALL AGENTS `everyone:*` — lane
    *  key-grant-everyone: every conversation here, the ones started later included) — `always` unless a card's once (a once
    *  grant to All agents is spent by the FIRST use, whoever makes it: one use, not one per conversation).
@@ -722,7 +745,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     for (const s of list) {
       // (B-574d: one that is there already may be on its way to the disk yet, and whoever asks hears of that; one whose rows were taken back since, for the disk refused them, is given anew)
       const there = mode === 'always' && grants.filter((g) => g.keyId === k.id && g.subject === s && g.mode === 'always').find((g) => { const st = grantsOf(); return !st || st.rowsFor('automation-key-use', g.id).length > 0; });
-      if (there) { for (const door of ['automation-key-use', 'automation-key-reach']) grantsOf()?.asItStands?.(door, there.id); if (!filed('grants', there.id)) heard({ gives: true }); rows.push(...byHand(there.id, by)); continue; }
+      if (there) { stillOut(there); rows.push(...byHand(there.id, by)); continue; }
       if (mode === 'always') for (const g of grants.filter((x) => x.keyId === k.id && x.subject === s && x.mode === 'always')) grants.splice(grants.indexOf(g), 1);
       const id = newId('ag');
       // lane grants-unify: the grant's WHO and REACH are rows of the ONE store (the record keeps the rest)
@@ -768,7 +791,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const plan = A.editPlan(k, { scopes, limits });
     if (!plan.ok) return plan;
     const next = { ...k, scopes: plan.scopes, limits: plan.limits };
-    { const no = overWhatStands({ base, now: A.keyStamp(k), gives: () => A.keyGives(k, next, { realpath }) }); if (no) return no; }
+    if (A.keyStamp(next) !== A.keyStamp(k)) { const no = overWhatStands({ base, now: A.keyStamp(k), gives: () => A.keyGives(k, next, { realpath }) }); if (no) return no; }   // (one whose outcome is what stands gives nothing beyond it, whatever its page read: it goes on to the write, and whoever sent it hears whether the disk has that: 主开发 r17825)
     const was = filed('keys', k.id);
     write({ keys: db.keys.map((x) => (x.id === k.id ? next : x)), grants: db.grants });
     // (held against what the disk has and against what stood here: an earlier save may be on its way yet, and this one can undo it)
@@ -801,15 +824,15 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (!k || k.revokedAt) return named('key_revoked');
     const rch = A.reachOf(reach);
     if (rch === null) return named('bad_args', 'reach is opened, instance or {taskGroups: [task ids]}');
-    { const no = overWhatStands({ base, now: A.grantStamp(g), gives: () => A.reachGives(g, rch) }); if (no) return no; }   // row B-acf4
     // lane grants-unify: the reach is the grant's reach row (the members it left out kept while the kind stays)
     const was = g.reachRow ? GM.normRow(g.reachRow) : null;
     const rr = A.reachRowFor(rch);
     const keepExcept = rr && was && was.ok && A.reachKind(rch) === A.reachKind(g.reach) ? was.row.except : [];
     // lane held-except-doors: a reach of another kind does not carry the old one's exceptions — named as it drops them
     const reachGone = was && was.ok && (!rr || keepExcept !== was.row.except) ? was.row.except : [];
-    { const w = writeRows([{ door: 'automation-key-reach', resource: g.id, to: rr ? rr.to : [], except: rr ? keepExcept : [], removeExcept: reachGone }, ...byHand(g.id, by)], by); if (!w.ok) return named('failed', `the grants could not be written (${w.code}: ${w.error || ''})`); }
     const next = A.grantOf({ ...g, reach: undefined, reachRow: rr ? { door: 'automation-key-reach', resource: g.id, to: rr.to, except: keepExcept } : null });
+    if (A.grantStamp(next) !== A.grantStamp(g)) { const no = overWhatStands({ base, now: A.grantStamp(g), gives: () => A.reachGives(g, rch) }); if (no) return no; }   // row B-acf4; (what stands already: as in `edit`)
+    { const w = writeRows([{ door: 'automation-key-reach', resource: g.id, to: rr ? rr.to : [], except: rr ? keepExcept : [], removeExcept: reachGone }, ...byHand(g.id, by)], by); if (!w.ok) return named('failed', `the grants could not be written (${w.code}: ${w.error || ''})`); }
     db = { ...db, grants: db.grants.map((x) => (x.id === g.id ? next : x)) };   // the reach stands in the grants store alone: the keys' own file holds nothing of it, so it is not written (a disk that refused it said «not done» of a reach that stood)
     audit({ keyId: g.keyId, subject: g.subject, verb: 'key.reach', ok: true, by, args: { reach: A.reachKind(rch) } });
     return { ok: true, grant: { id: next.id, subject: next.subject, mode: next.mode, at: next.at, by: next.by, spentAt: next.spentAt, reach: next.reach, stamp: A.grantStamp(next) } };
@@ -1405,28 +1428,32 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     }
     return out;
   }
+  /** the audit's file, read off the loop, ONE read out at a time: whoever asks meanwhile shares the one behind it, which begins after they asked (a storage that does not answer holds one thread, never one an opening) → { text, unread: the code of a read that failed; a file not there yet is none } */
+  let auditAt = null, auditNext = null;
+  const auditRead = () => { const p = fs.promises.readFile(AUDIT, 'utf8').then((text) => ({ text, unread: null }), (e) => ({ text: '', unread: e && e.code === 'ENOENT' ? null : (e && e.code) || 'failed' })).finally(() => { if (auditAt === p) auditAt = null; }); return (auditAt = p); };
+  const auditText = () => (!auditAt ? auditRead() : auditNext || (auditNext = auditAt.then(() => { auditNext = null; return auditRead(); })));
   /** the audit's lines as they stand: the file, read off the loop, and behind it those not known to be in it yet, in their order (on their way, or refused by the disk: they wait in memory). Nobody
-   *  who reads waits for a write. One that landed between the two looks stands in both and is told once */
+   *  who reads waits for a write. One that landed between the two looks stands in both and is told once → { lines, unread } (what waits in memory is told all the same) */
   async function auditLines() {
     const queued = lines.pending().map((l) => l.trimEnd());
-    let text = ''; try { text = await fs.promises.readFile(AUDIT, 'utf8'); } catch { /* none yet, or none that can be read: what waits in memory is all there is to show */ }
+    const { text, unread } = await auditText();
     const file = text.split('\n'), end = new Set(queued.length ? file.slice(-4 * queued.length - 64) : []);
-    return [...file, ...queued.filter((l) => !end.has(l))].slice(-AUDIT_READ_MAX * 4).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+    return { unread, lines: [...file, ...queued.filter((l) => !end.has(l))].slice(-AUDIT_READ_MAX * 4).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) };
   }
   /** THE HUB ENDS (its writer's last pass is over): a call that ran and whose line reached no disk is told in the hub's own log, once, with how many. (A hub that is killed outright tells nothing: there the lines
    *  of the writer's last moment are lost, or all that waited where the disk refused them) */
   function stop() {
     const n = lines.pending().length, before = lines.lost().total;
-    if (n) log(`the hub stops: ${n} line${n === 1 ? '' : 's'} of data/automation-audit.jsonl reached no disk and ${n === 1 ? 'is' : 'are'} lost${before ? `; ${before} more since the start, over the bound of what waits in memory` : ''}`);
+    if (n) log(`the hub stops: ${n} line${n === 1 ? '' : 's'} of data/automation-audit.jsonl reached no disk as far as this hub knows and may be lost${before ? `; ${before} more since the start, over the bound of what waits in memory` : ''}`);
   }
-  /** THIS caller's audit lines (its own conversation's), newest last — names and ids only. */
+  /** THIS caller's audit lines (its own conversation's), newest last — names and ids only → { lines, unread } */
   async function auditFor(caller, { key = null, since = null, limit = 50 } = {}) {
     const subject = caller && caller.conversationId ? `session:${caller.conversationId}` : null;
-    if (!subject) return [];
-    const own = (await auditLines()).filter((x) => x.subject === subject);
+    if (!subject) return { lines: [], unread: null };
+    const all = await auditLines(), own = all.lines.filter((x) => x.subject === subject);
     const s = since ? Date.parse(since) : NaN;
     const out = own.filter((x) => (!key || x.key === key || (keyById(x.key) || {}).name === key) && (!Number.isFinite(s) || Date.parse(x.at) >= s));
-    return out.slice(-Math.max(1, Math.min(500, Number(limit) || 50)));
+    return { lines: out.slice(-Math.max(1, Math.min(500, Number(limit) || 50))), unread: all.unread };
   }
 
   /** The OWNER's audit view of one key (the Vault window's 审计… — lane automation-open-limits): its lines, newest first,
@@ -1435,16 +1462,17 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     db = read();
     if (db.bad) return named('failed', unreadWords());   // r3104 (a): the hold's words, never «not found»
     if (!keyById(keyId)) return named('not_found');
-    const own = (await auditLines()).filter((x) => x.key === keyId), lost = lines.lost();
-    return { ok: true, ...(lost.total ? { lost } : {}), lines: own.slice(-Math.max(1, Math.min(200, Number(limit) || 50))).reverse() };
+    const all = await auditLines(), own = all.lines.filter((x) => x.key === keyId), lost = lines.lost();
+    return { ok: true, ...(lost.total ? { lost } : {}), ...(all.unread ? { unread: all.unread } : {}), lines: own.slice(-Math.max(1, Math.min(200, Number(limit) || 50))).reverse() };
   }
 
   /** a key's name from the store this engine holds in memory (no file read — the end record names the key that ended a conversation) */
   const keyNameOf = (id) => { const k = db && Array.isArray(db.keys) ? db.keys.find((x) => x && x.id === id) : null; return k && typeof k.name === 'string' ? k.name : null; };
-  /** row B-604a (src/server/start-ticks.js): HOW SOME CONVERSATIONS STAND WITH A KEY, by the key's id → of each of `cids`, by one reading, { given: it has a grant of its own, left: a grant to more than itself leaves it out } · null while the record is marked bad; and the key a grant's id is of, or null. By the rows as they stand NOW (row B-574d: one that did not reach the disk is taken back, and its record alone lets nobody in) */
+  /** row B-604a (src/server/start-ticks.js): HOW SOME CONVERSATIONS STAND WITH A KEY, by the key's id → of each of `cids`, by one reading, { given: it has a grant of its own, left: a grant to more than itself leaves it out } · null while the record is marked bad; and the key a grant's id is of, or null. By the rows as they stand NOW (row B-574d: one that did not reach the disk is taken back, and its record alone lets nobody in); a yes that is on its way in either of the two files is noted for whoever asks behind the landing (`stillOut`) */
   const keyStands = (id, cids) => {
     db = read(); if (db.bad) return null;
-    const its = db.grants.filter((g) => g.keyId === id && g.subject !== 'external'), has = new Set(its.filter((g) => g.mode === 'always').map((g) => g.subject)), out = new Set(its.flatMap((g) => (A.useRowOf(g) || {}).except || []).filter((p) => p && p.kind === 'conversation').map((p) => String(p.key)));
+    const its = db.grants.filter((g) => g.keyId === id && g.subject !== 'external'), own = its.filter((g) => g.mode === 'always'), has = new Set(own.map((g) => g.subject)), out = new Set(its.flatMap((g) => (A.useRowOf(g) || {}).except || []).filter((p) => p && p.kind === 'conversation').map((p) => String(p.key)));
+    for (const g of own) if (cids.some((c) => g.subject === `session:${c}`)) stillOut(g);
     return cids.map((c) => ({ given: has.has(`session:${c}`), left: out.has(String(c)), denied: saidNo.has(`${id} session:${c}`) }));
   };
   const keyOfGrant = (grantId) => { const g = db && !db.bad ? db.grants.find((x) => x.id === grantId) : null; return g ? g.keyId : null; };
@@ -1452,7 +1480,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
   db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
-  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn, takes = null) => { noHeard = fn; noTakes = takes; }, keyOpened, mint, revoke, grant, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, stop, auditWritten: () => lines.whenWritten(), ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn, takes = null) => { noHeard = fn; noTakes = takes; }, keyOpened, mint, revoke, grant, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, stop, ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };

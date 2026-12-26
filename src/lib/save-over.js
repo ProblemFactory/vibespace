@@ -29,7 +29,7 @@ export const rowsAtRest = (rows, picks, have, hint) => alsoNamed(rows, picks, ha
  *  is handed the press it began with (B-c87d). `reads()` = the parts of the form the Save reads: while it is on its way they take no press and no key, else a tick changed after they were read
  *  went with the form, under «Saved» (row B-708a) */
 export const oneSave = (act, reads = () => []) => { let on = null; return () => { if (on) return on; const parts = reads(); for (const n of parts) n.inert = true; return (on = act(startNow()).finally(() => { on = null; for (const n of parts) n.inert = false; })); }; };
-/** SEND · READ AGAIN · ONCE MORE, for a form whose list is written WHOLE over what it read (a connection, the raw API, a website login, a key's reach). One for the four, for it HOLDS what each would else forget:
+/** SEND · READ AGAIN · ONCE MORE, for a form whose list is written WHOLE over what it read (a connection, the raw API, a website login, a key, its reach). One for them all, for it HOLDS what each would else forget:
  *  THE READING OF BEFORE THE FIRST SAVE WHOSE ANSWER IS NOT KNOWN (`first`), and every list its own Saves may have left there since (`air`), till an answer is known. The picks are held against THAT, never against a
  *  row in between that is there by such a Save: the hub's memory held it, and it goes again where the disk does not take it (B-574d).
  *  What an answer means: · ok · none, or one with no code, or «kept and not on the disk yet»: not known · `grantHalf`: known, whichever half it is, and all of it the form's own work, the half that stands for NOTHING

@@ -199,7 +199,8 @@ async function main() {
     const { flags, rest } = parse(more);
     if (rest.length || Object.keys(flags).some((k) => !['key', 'since', 'limit'].includes(k))) { console.error(USAGE); process.exit(2); }
     const d = await call('GET', '/api/agent/automation/audit' + q({ key: flags.key, since: flags.since, limit: flags.limit }));
-    if (!d.lines.length) { console.log('no audit line for this conversation yet'); return; }
+    if (d.unread) console.error(`vibespace-api: the audit file could not be read (${d.unread}) — lines may be missing`);
+    if (!d.lines.length) { if (!d.unread) console.log('no audit line for this conversation yet'); return; }
     for (const l of d.lines) console.log(`${l.at} ${l.ok ? 'ok ' : 'NO '} ${l.verb}${l.key ? ' key ' + l.key : ''}${l.code ? ' — ' + l.code : ''}${l.ask ? ' (asked: ' + l.ask + ')' : ''} ${JSON.stringify(l.args || {})}`);
     return;
   }

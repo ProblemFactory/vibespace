@@ -173,7 +173,7 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
     res.set('Cache-Control', 'no-store');
     const caller = callerFrom(req, res);
     const q = req.query || {};
-    if (caller) res.json({ ok: true, lines: await engine.auditFor(caller, { key: q.key ? String(q.key) : null, since: q.since ? String(q.since) : null, limit: q.limit }) });
+    if (caller) { const { lines, unread } = await engine.auditFor(caller, { key: q.key ? String(q.key) : null, since: q.since ? String(q.since) : null, limit: q.limit }); res.json({ ok: true, lines, ...(unread ? { unread } : {}) }); }
   });
 }
 
