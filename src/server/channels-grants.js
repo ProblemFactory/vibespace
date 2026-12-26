@@ -596,6 +596,7 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
   return {
     DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, apiStampOf, watchOf,
     watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, groupsGiven, groupsLeftOut, accessAfter, grainChanges, grainGives, setGrainRows, setLevel, setApiRows, setApiWindow, apiWindows, apiEntryOf, removeAccount, removeRule, store: S, landing: (fn, then, how) => GS.landing(S(), fn, then, how), onNotSaved: (fn) => { notSaved = fn; },
+    notGiven: () => ({ ok: false, code: 'not_written', error: GS.NOT_SAVED.given, grantHalf: 'given' }),   // B-574d: what a door answers for a right that the disk did not take and that is taken back already
     close: () => { if (bound && typeof bound.landNow === 'function') bound.landNow('grants.json, the channels engine stops'); },   // B-574d: a stopped engine leaves no row of its doors in the air (its own files land in its store's close)
     entryOfWatch, watcherOfEntry, rowsCarrying, CARRY_BODIES_MAX,   // lane lg-group-parents B-526c
     rowsShort, healRows, carriedOf,   // r2541 (a) / r2933 / r3020: the heal at a start, by the save's own bounds, in one write

@@ -84,9 +84,9 @@ const OUTCOME_ROWS = Object.freeze({
   ask_unfiled: [N, 'the hub\'s For-you store'],
   caller_gone: [N, 'the agent\'s own cancel'],
   owner_unread: [N, HUB],   // rows B-c902, B-fdab: whose a value or a login is was not known just then
-  spawn_failed: [N, HUB], run_unanswered: [N, HUB], restore_failed: [N, HUB], store_held: [N, HUB], storage_blocked: [N, HUB],
+  spawn_failed: [N, HUB], run_unanswered: [N, HUB], restore_failed: [N, HUB], not_written: [N, HUB], store_held: [N, HUB], storage_blocked: [N, HUB],
   too_many_runs: [N, HUB], run_path_unsafe: [N, HUB], tool_not_sealed: [N, HUB], git_not_on_seal: [N, HUB],
-  ask_pending: [N, ASKING], ask_changed: [N, ASKING], ask_redrawn: [N, ASKING], request_pending: [N, ASKING], request_quiet: [N, ASKING],
+  ask_pending: [N, ASKING], ask_changed: [N, ASKING], ask_redrawn: [N, ASKING], ask_saving: [N, ASKING], request_pending: [N, ASKING], request_quiet: [N, ASKING],
   device_road_later: [N, 'the road is not there yet'],
   // a refusal that is the actor's
   human_only: [C, 'a bearer knocked on a person\'s door'],

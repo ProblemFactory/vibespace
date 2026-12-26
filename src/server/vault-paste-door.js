@@ -54,7 +54,8 @@
  *     are the ones of the conversation that goes on, never of the earlier id opened again. Not known just now, or not shown: what the owner typed is stored and a standing right is given to nobody.
  */
 const crypto = require('crypto');
-const { landing } = require('./grants-store.js');   // B-574d: a step behind the grants' landing
+const GS = require('./grants-store.js'), { landing } = GS;   // B-574d: a step behind the grants' landing
+const GM = require('../grant-model.js');
 const P = require('../vault-paste.js');   // PURE: the ask's rules, the card's words, the receipt, a free entry's facts
 const VK = require('../vault-kinds.js');   // PURE (lane vault-entry-description): which kinds carry words (the `words` surface)
 const VI = require('../vault-inventory.js');   // PURE: an entry's row (the name the window shows, its description)
@@ -79,6 +80,7 @@ const MORE_WORDS = Object.freeze({
   unfiled: 'the request could not be filed in the user\'s tray — nothing was asked',
   ask_unknown: 'that request is gone',
   ask_settled: 'that request was already answered',
+  ask_saving: 'the answer to this request is being saved: one moment',   // B-574d
   bad_answer: 'the answer is store (with the value) or deny',
   vault_locked: VB.agentWords('a person unlocks it on this instance\'s page'),
   vault_not_set_up: 'the vault is not set up yet — set the second password first (⚙ System ▸ Vault…), then save it',
@@ -104,7 +106,7 @@ const MORE_WORDS = Object.freeze({
   decrypt_no_door: 'this server cannot decrypt a key here — nothing changed',
 });
 const STATUS = Object.freeze({
-  unauthorized: 401, job_no_use: 403, 'todos-unread': 503, request_quiet: 429, too_many_requests: 429, unfiled: 503, ask_unknown: 404, ask_settled: 409, login_update_open: 409,
+  unauthorized: 401, job_no_use: 403, 'todos-unread': 503, request_quiet: 429, too_many_requests: 429, unfiled: 503, ask_unknown: 404, ask_settled: 409, ask_saving: 409, login_update_open: 409,
   use_not_granted: 403, owner_unread: 503, owner_not_shown: 409, not_a_file: 409, decrypt_asked: 409, decrypt_no_door: 409, not_encrypted: 409, decrypt_unsupported: 400, decrypt_no_tool: 501, decrypt_no_memory_place: 501, decrypt_reference: 400,   // B-0830 U3b
   bad_answer: 400, vault_use_marks_unread: 503, vault_grants_unread: 503, vault_locked: 423, vault_not_set_up: 409, invalid_value: 400, store_failed: 500, entry_not_deleted: 503, value_required: 400, value_too_long: 400, entry_unknown_id: 404,
   entry_unknown: 404, words_not_here: 400, words_same: 409, words_pending: 409,   // lane vault-entry-description
@@ -184,8 +186,10 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     // the stash's own word decides: on disk (it landed; its clear was not saved) ⇒ the mark goes; the list HELD ⇒ its lift decides; else
     // it did not land before the stop: lost, «not told»
     startReceipts();
-    try { for (const it of (userTodos.snapshot?.() || {}).open || []) { const q = recordOf(it); if (q) open.set(q.requestId, q); const w = wrecordOf(it); if (w) wopen.set(w.proposalId, w); } } catch (e) { log(`the paste requests could not be read back: ${e.message}`); }
+    try { for (const it of (userTodos.snapshot?.() || {}).open || []) { const q = recordOf(it); if (q) open.set(q.requestId, q); if (q && it.action.saving) endedAt(q, it.action.saving); const w = wrecordOf(it); if (w) wopen.set(w.proposalId, w); } } catch (e) { log(`the paste requests could not be read back: ${e.message}`); }
   }
+  /** Boot (B-574d): a login whose sign-in right was on its way as the hub ended has its card and its receipt at the start, not at this door's first use (the hub's wiring, beside the run door's own pass) */
+  function reconcile() { if (!userTodos) return; if (userTodos.isHeldUnread?.()) { userTodos.whenRead(index, 'the requests for a secret'); return; } index(); }
   const forget = (q) => { open.delete(q.requestId); settled.add(q.requestId); while (settled.size > SETTLED_MAX) settled.delete(settled.values().next().value); };
   /** The receipt at the asking conversation's next turn (the stash: free, never a wake). */
   // 主开发 r5164 (2) / r5176 (4), a silence of the release: THE AGENT'S RECEIPT OF THE PERSON'S ANSWER «queued in memory only» was a log line.
@@ -244,6 +248,32 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
       if (st && st.stored === false) { log(`${q.who}: the receipt for ${q.requestId} is queued in memory only — ${st.why}`); owedReceipts.set(q.requestId, { conv: q.conv, at: q.at, todoId: q.todoId, who: q.who }); watchReceipts(); markReceipt(q.todoId, q.who, q.requestId, 'not-on-disk'); }
       return true;
     } catch (e) { log(`${q.who}: the receipt for ${q.requestId} could not be queued: ${e.message}`); markReceipt(q.todoId, q.who, q.requestId, 'not-queued'); return false; }
+  }
+  /** B-574d (主开发 r17816): THE SIGN-IN RIGHT GIVEN WITH A LOGIN IS ON ITS WAY TO THE DISK. The login is stored at the press; the card, its record and the agent's receipt end behind that landing, for each of the three says what the
+   *  conversation may do. Till then the card is open, with nothing to press (`action.saving`: how it ends, and never the user's name). Not landed: stored, and the permission not written, as wherever a grant cannot be. A lock meanwhile
+   *  leaves it (the press came first); closed by somebody else meanwhile, that stands, and the right is taken back. `give()` = the logins' own grant; `end(allowed)` = the card's end → its answer, or a promise of it */
+  function givenWith(q, asker, login, give, end) {
+    const a = GS.answering(useGrants, give, { own: true }), g = a.value, id = q.requestId;
+    if (!g || !g.ok || a.none) return end(!!(g && g.ok));
+    const key = GM.principalKey(GM.fromSubject(`session:${asker.id}`)), site = String(g.resource || '').split('#')[0];
+    q.saving = true;
+    savingOn(q, { fact: q.fact || null, login, who: key, site, rows: logins.givenOn(site, key) });   // (`rows`: with this one, how many of that site's rows name the conversation. An older one is another login's)
+    return a.landed().then((r) => {
+      q.saving = false;
+      if (!r.ok) log(`${id}: the sign-in grant did not reach the disk — the login is stored`);
+      if (open.get(id) === q) return end(r.ok);
+      if (r.ok && !g.already) { let u = null; try { u = logins.ungrant(g.resource, key, { by: 'user' }); } catch { u = null; } if (!u || !u.ok) log(`${id}: its card was closed while the sign-in grant was being saved, and the grant could not be taken back (${(u && u.code) || 'error'})`); }
+      return { ok: true, outcome: 'stored', allowed: false, late: true };
+    });
+  }
+  function savingOn(q, saving) { if (!q.todoId || !userTodos || typeof userTodos.reshapeItems !== 'function') return; try { userTodos.reshapeItems((it) => { if (it.id !== q.todoId || it.status !== 'open' || !it.action || it.action.requestId !== q.requestId) return false; it.action = { ...it.action, saving }; return true; }); } catch (e) { log(`${q.requestId}: its card could not say that the permission is being saved (${(e && (e.code || e.name)) || 'Error'})`); } }
+  /** …and the hub ended in between: the login is stored, and the row this start reads says whether the conversation may sign in with it (its receipt names no user). Grants that cannot be read say nothing: the card waits for the next start */
+  function endedAt(q, s) {
+    let n = 0; try { n = s.who && s.rows > 0 ? logins.givenOn(String(s.site || ''), String(s.who)) : 0; } catch { n = 0; }
+    if (n === null) { q.saving = true; return; }
+    const allowed = n > 0 && n >= s.rows;
+    if (s.fact) q.fact = s.fact;
+    settle(q, 'stored', { login: { ...(s.login || {}), user: '', allowed, asked: true } });
   }
   /** Close the item by THIS door (its resolution word = the outcome), forget the request, tell the agent. */
   function settle(q, outcome, extra = {}) {
@@ -386,6 +416,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     // THE BELT: the item still open, still this request's (the owner answers what the tray shows — the item IS the record)
     const it = userTodos && typeof userTodos.get === 'function' ? userTodos.get(q.todoId) : null;
     if (!it || it.status !== 'open' || !it.action || it.action.type !== P.ACTION_TYPE || it.action.requestId !== id) { forget(q); return named('ask_settled'); }
+    if (q.saving) return named('ask_saving');   // B-574d: its answer is on its way to the disk
     if (a === 'deny') { mark(); settle(q, 'refused', { why: q.target && q.target.update ? 'still_works' : 'denied' });   // B-ab6c: an update card's Deny IS «It still works» — its receipt says so
     audit('vault-secret-refused', { by: String(by).slice(0, 40), conv: q.scope, requestId: id }); return { ok: true, outcome: 'refused' }; }
     if (a !== 'store') return named('bad_answer');
@@ -492,13 +523,10 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     catch (e) { log(`${q.requestId}: the website login could not be saved (${(e && e.code) || 'error'})`); return named('store_failed'); }
     if (!r || !r.ok) { const c = String((r && r.code) || 'store_failed'); return { ok: false, code: c, words: (r && r.error) || MORE_WORDS[c] || P.WORDS[c] || c, ...(c === 'login_would_update' ? { site: r.site, user: r.user } : {}) }; }   // B-ab6c: the card's words name the login
     const entry = String(r.name), user = P.loginUserOf(entry);
-    let allowed = false;
     const asker = askerNow(q);   // row B-0b2c: a standing right, for the conversation that asked and no other one
     if (l.allow === true && !asker.id) notGiven(q, asker);
-    else if (l.allow === true && typeof logins.grant === 'function') {
-      try { const g = logins.grant(entry, 'this-account', `session:${asker.id}`, { by: String(by).slice(0, 40) }); allowed = !!(g && g.ok); if (!allowed) log(`${q.requestId}: the sign-in grant was not written (${(g && g.code) || 'error'}) — the login is stored`); }   // the request's id only — never the entry's name (its user)
-      catch (e) { log(`${q.requestId}: the sign-in grant was not written (${(e && e.code) || 'error'}) — the login is stored`); }
-    }
+    const give = () => { try { const g = logins.grant(entry, 'this-account', `session:${asker.id}`, { by: String(by).slice(0, 40) }); if (!(g && g.ok)) log(`${q.requestId}: the sign-in grant was not written (${(g && g.code) || 'error'}) — the login is stored`); return g; }   // the request's id only — never the entry's name (its user)
+      catch (e) { log(`${q.requestId}: the sign-in grant was not written (${(e && e.code) || 'error'}) — the login is stored`); return null; } };
     try { vault.contentsChanged && vault.contentsChanged('paste'); } catch { }   // every open Vault window re-reads (its Web logins)
     // THE USE LAW FOR A LOGIN (r3, law A — the user name reaches the asker ONLY with the grant, on every road it can read):
     // storing a login is the OWNER's act; the asking conversation has USED nothing. So NO use line is written for it — a use
@@ -507,10 +535,13 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     // of the login is its first fill, which the fill road notes itself. The owner-side audit (below, and the add door's own
     // `vault-web-login-saved`) names the entry as the add door always has — the owner's record, never an agent's road.
     // Every agent-readable answer is a census: scripts/test-vault-paste.mjs ⑩c.
-    audit('vault-secret-stored', { by: String(by).slice(0, 40), conv: q.scope, requestId: id, place: entry, allowed });
     mark();
-    settle(q, 'stored', { login: { user, updated: !!r.updated, allowed, asked: l.allow === true } });   // asked: the owner's tick (law D — granted / not ticked / ticked but not written)
-    return { ok: true, outcome: 'stored', entry, updated: !!r.updated, allowed };
+    const end = (allowed) => {
+      audit('vault-secret-stored', { by: String(by).slice(0, 40), conv: q.scope, requestId: id, place: entry, allowed });
+      settle(q, 'stored', { login: { user, updated: !!r.updated, allowed, asked: l.allow === true } });   // asked: the owner's tick (law D — granted / not ticked / ticked but not written)
+      return { ok: true, outcome: 'stored', entry, updated: !!r.updated, allowed };
+    };
+    return l.allow === true && asker.id && typeof logins.grant === 'function' ? givenWith(q, asker, { updated: !!r.updated, asked: true }, give, end) : end(false);
   }
 
   /** ONE LOGIN, SEVERAL SITES (lane login-request-card, step F's last part — B-a681's card): «Use a login you already saved…». The
@@ -541,18 +572,18 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
           : `${q.target.origin} is on this login already and signs in there as ${there} — to sign in there under another name, remove that site from the login in Vault ▸ Web logins first, or type a new login` };
     }
     const user = String((r && r.ok && r.user) || there || P.loginUserOf(name));
-    let allowed = false;
     const asker = askerNow(q);
     if (l.allow === true && !asker.id) notGiven(q, asker);
-    else if (l.allow === true && typeof logins.grant === 'function') {
-      try { const g = logins.grant(name, 'this-account', `session:${asker.id}`, { by: String(by).slice(0, 40) }); allowed = !!(g && g.ok); if (!allowed) log(`${q.requestId}: the sign-in grant was not written (${(g && g.code) || 'error'}) — the site is on the login`); }
-      catch (e) { log(`${q.requestId}: the sign-in grant was not written (${(e && e.code) || 'error'}) — the site is on the login`); }
-    }
+    const give = () => { try { const g = logins.grant(name, 'this-account', `session:${asker.id}`, { by: String(by).slice(0, 40) }); if (!(g && g.ok)) log(`${q.requestId}: the sign-in grant was not written (${(g && g.code) || 'error'}) — the site is on the login`); return g; }
+      catch (e) { log(`${q.requestId}: the sign-in grant was not written (${(e && e.code) || 'error'}) — the site is on the login`); return null; } };
     try { vault.contentsChanged && vault.contentsChanged('paste'); } catch { }
-    audit('vault-secret-stored', { by: String(by).slice(0, 40), conv: q.scope, requestId: id, place: name, allowed, joined: true });
     mark();
-    settle(q, 'stored', { login: { user, updated: false, allowed, asked: l.allow === true, joined: true, already } });
-    return { ok: true, outcome: 'stored', entry: name, joined: true, already, allowed };
+    const end = (allowed) => {
+      audit('vault-secret-stored', { by: String(by).slice(0, 40), conv: q.scope, requestId: id, place: name, allowed, joined: true });
+      settle(q, 'stored', { login: { user, updated: false, allowed, asked: l.allow === true, joined: true, already } });
+      return { ok: true, outcome: 'stored', entry: name, joined: true, already, allowed };
+    };
+    return l.allow === true && asker.id && typeof logins.grant === 'function' ? givenWith(q, asker, { updated: false, asked: true, joined: true, already }, give, end) : end(false);
   }
 
   /** lane totp-request-card (fb-251bb41646): THE OWNER ADDS A TWO-STEP CODE on the card → THE two-step add door's ONE writer
@@ -612,7 +643,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   // be filed or answered while held). ONE owed withdraw, in memory: a restart before the read leaves the requests waiting, as after any
   // restart (a restart is no lock act)
   let lockAtRead = false;
-  const withdrawAll = () => { index(); for (const q of [...open.values()]) settle(q, 'withdrawn', { why: 'locked' }); for (const w of [...wopen.values()]) wsettle(w, 'withdrawn'); };
+  const withdrawAll = () => { index(); for (const q of [...open.values()]) if (!q.saving) settle(q, 'withdrawn', { why: 'locked' }); for (const w of [...wopen.values()]) wsettle(w, 'withdrawn'); };
   if (typeof vault.onLock === 'function') vault.onLock(() => {
     if (userTodos && userTodos.isHeldUnread?.() && typeof userTodos.whenRead === 'function') { if (!lockAtRead) { lockAtRead = true; userTodos.whenRead(() => { lockAtRead = false; withdrawAll(); }, "the vault lock's withdraw of the paste requests"); } return; }
     withdrawAll();
@@ -736,16 +767,19 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     };
     const kept = () => { if (vaultJob) { try { vaultJob.entryGone(id, { label, why: 'revoked' }); } catch { } } return rowTold(id, named('entry_not_deleted', { grantHalf: 'taken', grantKept: 'entry' })); };   // its approvals are gone already — its jobs stop (taken back), and the person hears both
     let there = false;   // the entry's own turn came
+    // …and the conversation may have stored that other value WHILE the rows went (主开发 r17816, five): what is deleted is the value that stood at the press, by its own hour and the number of times it was written. A newer one stays, without the
+    // old one's rows and passes; the jobs and the words card that name the entry end all the same, and the answer says that a newer one stands
+    const stamp = () => { try { return typeof vault.secretStamp === 'function' ? vault.secretStamp(e) : null; } catch { return null; } }, stood = stamp();
     const step = () => {
-    there = true; const r = vault.secretDrop(e);
+    there = true; const newer = stood != null && stamp() != null && stamp() !== stood, r = newer ? { ok: true } : vault.secretDrop(e);
     if (!r || !r.ok) return kept();
     if (r.already) return rowTold(id, named('entry_unknown_id'));
     if (vaultRun && typeof vaultRun.forgetEntry === 'function') { try { vaultRun.forgetEntry(id); } catch (x) { log(`${e}: the run door could not forget it — ${x.message}`); } }
     index(); for (const w of [...wopen.values()]) if (w.entry === e) wsettle(w, 'gone');   // its words card answers nothing now
     const rf = VR.refFor('secrets', e, P.ENTRY_FIELD);
-    audit('vault-agent-secret-deleted', { who: who ? String(who).slice(0, 80) : null, ip, by: String(by).slice(0, 40), entry: e, why: e, ...(rf ? { ref: rf.ref } : {}) });
+    audit('vault-agent-secret-deleted', { who: who ? String(who).slice(0, 80) : null, ip, by: String(by).slice(0, 40), entry: e, why: e, ...(rf ? { ref: rf.ref } : {}), ...(newer ? { newer: true } : {}) });
     if (vaultJob) { try { vaultJob.entryGone(id, { label }); } catch (x) { log(`${e}: its Background jobs could not be stopped — ${x.message}`); } }   // every job that names it stops (after the delete's own line, as a free entry's)   // the name and who — never a value (`why`: the engine's own line names it, as mint / put do)
-    return { ok: true, entry: e };
+    return { ok: true, entry: e, ...(newer ? { newer: true } : {}) };
     };
     const out = landing(useGrants, rows, step, { own: true, again: true });   // (both rows say it themselves where their going is on its way; another row's is nothing to this entry)
     return out && typeof out.then === 'function' ? out.then((r) => (r && !r.ok && !there ? kept() : r)) : out;   // (a refusal of a later pass too, the vault locked meanwhile: its approvals went with the first one)
@@ -886,7 +920,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
    *  shown: it is read out to the id it was asked under, in the very window it was asked from alone */
   function openFor(scope, conv = null) { index(); const all = [...open.values()], by = String(scope || ''), me = conv ? String(conv) : null, asked = me ? all.filter((q) => q.conv) : [], w = asked.length ? SB.doneBy(namesNow, me, now(), asked, filedAs) : { own: [], unshown: [] }, own = new Set(w.own), may = new Set(w.unread ? asked : w.unshown); return all.filter((q) => own.has(q) || (may.has(q) && q.conv === me && q.scope === by) || (!me && (q.conv === by || q.scope === by))).map((q) => ({ requestId: q.requestId, words: q.words, purpose: q.purpose, place: q.target ? (q.target.kind === 'field' ? P.intoOf(q.target) : q.target.kind === P.LOGIN_KIND ? `a website login on ${q.target.origin}` : q.target.kind === P.DECRYPT_KIND ? `the decrypt of ${q.target.ref}` : `a new ${q.target.entryKind} entry «${q.target.label}»`) : null })); }   // decrypt: B-0830 U3b r6252 (3)
 
-  return { request, answer, decryptedElsewhere, addEntry, dropEntry, dropAgentEntry, addFile, replaceFile, dropFile, openFor, statusOf, words: (code) => MORE_WORDS[code] || P.WORDS[code] || code, propose, answerWords, ownerWords, proposalsOpen, setLoginChannel };
+  return { request, answer, reconcile, decryptedElsewhere, addEntry, dropEntry, dropAgentEntry, addFile, replaceFile, dropFile, openFor, statusOf, words: (code) => MORE_WORDS[code] || P.WORDS[code] || code, propose, answerWords, ownerWords, proposalsOpen, setLoginChannel };
 }
 
 module.exports = { create, MORE_WORDS, STATUS, FROM_NAME };

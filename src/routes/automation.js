@@ -46,6 +46,7 @@ const WORDS = Object.freeze({
   ask_quiet: 'the owner refused this key for this conversation a moment ago',
   ask_unfiled: 'the question could not be filed in For you — refused',
   caller_gone: 'the call went away while its card waited — nothing ran',
+  not_written: 'not saved',   // B-574d: a card's answer the disk refused (`why`: that nothing ran)
   // lane automation-open-limits: the open asks for what its key's limits do not allow (the answer names them: `limits`)
   cwd_outside_roots: 'that folder is outside this key\'s folders', account_not_allowed: 'that account is not one of this key\'s',
   permission_not_allowed: 'that permission mode is not one of this key\'s', model_not_allowed: 'that model is not one of this key\'s',
@@ -79,7 +80,7 @@ const WORDS = Object.freeze({
   automation_unread: 'the automation keys could not be read',   // r3285 (9): the list's hold by its own code (the family's 503)
   unauthorized: 'missing or unknown session token', not_found: 'not found', not_ready: 'the server is still starting — try again in a moment', failed: 'it failed',
 });
-const STATUS = Object.freeze({ ...A.CODES, automation_unread: 503, feedback_unread: 503, TASK_GROUPS_UNREAD: 503, vault_not_set_up: 409, ask_unknown: 404, ask_settled: 409, human_only: 403, cross_site: 403, not_ready: 503, old_page: 409, except_unnamed: 409, list_changed: 409, base_needed: 409, 'todos-unread': 503 });
+const STATUS = Object.freeze({ ...A.CODES, automation_unread: 503, feedback_unread: 503, TASK_GROUPS_UNREAD: 503, not_written: 503, vault_not_set_up: 409, ask_unknown: 404, ask_settled: 409, human_only: 403, cross_site: 403, not_ready: 503, old_page: 409, except_unnamed: 409, list_changed: 409, base_needed: 409, 'todos-unread': 503 });
 
 /**
  * @param {object} o

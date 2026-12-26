@@ -457,6 +457,7 @@ const vaultPaste = require('./vault-paste-door.js').create({ vault, integrations
   namesNow: (list) => openedNamesNow.owners(list),   // row B-0b2c: who asked, by what that conversation is called now (asked at the owner's answer, long after this start)
   whenNames: (fn) => require('./groups-hold.js').whenNames(fn),   // …and when that is known at this start: the door asks a turn after it is made, when the hub's list is set (setNames below)
   windows: windowsNow });   // useGrants + setting: lane vault-use-grants (a request's default grant)
+setTimeout(() => { try { vaultPaste.reconcile(); } catch { } }, 3000).unref?.();   // B-574d: a card that was being saved as the hub ended ends at the start
 const vaultJobSecrets = require('./job-secrets-door.js').create({ dataDir: path.join(rootDir, 'data'), vault, paste: vaultPaste, userTodos, log: (m) => console.log(`[vault-job-secrets] ${m}`) });   // B-ef1b: the retired job-secrets notice's two buttons (move into the vault / delete the file)
 // lane chat-attachments-persist (the cut, 主开发 2026-11-13: «the record is the store»): a picture a message showed is READ
 // from the record it came in (the route, through the transcript service: this hub's transcript worker, or a paired

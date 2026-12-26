@@ -46,7 +46,7 @@ import { loadTotp, totpExtras, showTotpAddDialog } from './vault-totp-row.js'; /
 import { totpNote } from './vault-totp-row.js';   // r3275 (4): the two-step grants list's ONE note (its own line: test-vault-kinds-census cuts the line above by its text)
 import { fileExtras, showFileAddDialog, keptLineWords, removeKeptFiles } from './vault-file-row.js'; // lane lg-vault-file (B-0830): a FILE's row — its name, size, kind, the passphrase it needs + Download; 文件…
 import { addOrderOf, familyOf } from '../vault-kinds.js'; // PURE: THE KIND REGISTRY (lane vault-entry-description: familyOf — which kinds carry a name and a description) — which 添加… doors must exist, in its order (scripts/test-vault-kinds-census.mjs)
-import { buttonsOf } from '../foryou-actions.js'; // B-ef1b: a band item's DECLARED buttons (the registry's words; runAction runs them)
+import { buttonsOf, savingWords } from '../foryou-actions.js'; // B-ef1b: a band item's DECLARED buttons (the registry's words; runAction runs them)
 import { movedLine, controlKey } from './user-todos-row.js'; // r10866: a press refused because its item moved — the row's one line; r10911: a press in flight
 import { inboxModel } from './user-todos-actions.js'; // lane vault-window-v2: 「需要你」 = For you's own items (one store, one set of answers)
 import { showSecretAddDialog, showSecretPasteDialog, showWordsEditDialog } from './vault-paste-box.js'; // lane vault-paste-request: 「其他密钥或密码…」 + an agent's paste request answered here (THE box, as a dialog)
@@ -420,7 +420,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
       showToast(t('Deleted')); refresh(); return;
     }
     if (!r || r.error || r.ok === false) { showToast(t('Could not delete — {reason}', { reason: heldWordsOf(r) || (r && (r.error || r.code)) || t('server unreachable') }), { type: 'error' }); return; }   // (r3106 (4)) a held store's refusal in the page's words
-    showToast(t('Deleted'));
+    showToast(r.newer ? t('Deleted. The conversation has stored a new value under this name since; that one stays, without the permissions of the old one.') : t('Deleted'));   // B-574d
     refresh();
   }
   async function doRenew(row) {
@@ -787,6 +787,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
         if (failed && lines[0]) words.append(vwEl('div', 'vw-band-cause', lines[0]));
         const rest = failed ? lines.slice(1) : lines;
         if (rest.length) { const more = vwEl('details', 'vw-band-more'); more.append(vwEl('summary', null, t('Details')), vwEl('div', 'vw-band-more-body', rest.join('\n'))); words.append(more); }
+        if (savingWords(it, t)) { const s = vwEl('div', 'vw-band-cause', savingWords(it, t)); s.setAttribute('role', 'status'); words.append(s); }   // B-574d
         const doors = vwEl('span', 'vw-band-doors');
         for (const d of bandDoorsOf(it)) doors.append(bandDoor(it, d));
         el.append(words, doors);

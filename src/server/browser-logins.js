@@ -1237,6 +1237,8 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     const w = g.set(BL.DOOR, resource, { to: [...(cur.to || []), ...(has ? [] : [p])].filter((e) => !nextKeys.has(GM.principalKey(e))), except: nextExcept, ...(removeExcept.length ? { removeExcept } : {}) }, by);
     return w && w.ok ? { ok: true, resource, stamp: rowStamp(w.row) } : named((w && w.code) || 'not_written', (w && w.error) || 'not written');
   }
+  /** how many rows of the logins of this site name that principal (a start asks it of a press whose grant was on its way to the disk) → a number | null: the grants cannot be read, so nothing says it */
+  const givenOn = (origin, principalKey) => { const all = store().rowsOfDoor(BL.DOOR); return all.some((r) => r && r.unreadable) ? null : all.filter((r) => str(r && r.resource).split('#')[0] === str(origin) && (GM.publicRow(r).to || []).some((e) => GM.principalKey(e) === str(principalKey))).length; };
   function ungrant(resource, principalKey, { by = 'user' } = {}) {
     if (!BL.resourceOk(resource)) return named('bad_resource', 'not a web-login grant');
     const g = store();
@@ -1322,6 +1324,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     removeSite,
     merge,
     grant,
+    givenOn,
     ungrant,
     scrubSecretsOf,
     isLocked,

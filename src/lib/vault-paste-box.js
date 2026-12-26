@@ -29,6 +29,8 @@ import { notSignIn } from './person-input.js';
 export const SECRET_ACTION = 'secret-request';
 /** Is this For-you item an agent's request for a secret (still answerable — it names its request)? */
 export const isSecretAsk = (i) => !!(i && i.action && i.action.type === SECRET_ACTION && /^sr-[0-9a-f]{12}$/.test(String(i.action.requestId || '')));
+/** …and does its box stand now? Not while the answer that was pressed is being saved (B-574d, `action.saving`): there is nothing to type or to refuse */
+export const takesSecret = (i) => isSecretAsk(i) && !i.action.saving;
 /** lane login-request-card: …for a WEBSITE LOGIN (the request's `kind` — src/vault-paste.js LOGIN_KIND)? */
 export const isLoginAsk = (i) => isSecretAsk(i) && i.action.kind === 'login';
 /** lane totp-request-card: …for a TWO-STEP CODE (src/vault-paste.js TOTP_KIND)? */
@@ -453,6 +455,7 @@ function refusalSay(code, r) {
   if (code === 'value_required') return t('Paste it first');
   if (code === 'value_too_long') return t('That is too long to be a secret (at most 8192 characters)');
   if (code === 'ask_settled') return t('Already answered');
+  if (code === 'ask_saving') return t('Your answer is being saved. One moment.');   // B-574d
   if (code === 'ask_unknown') return t('That request is gone');
   return wordsRefusalWords(code, r);   // lane vault-entry-description: the name / description the owner edited
 }
@@ -488,7 +491,7 @@ export async function submitSecretBox(model, item, box, answer) {
 
 /** A login answer's refusal in words — THE SAME sentence in the box and in its toast (the toast had said the hub's own English
  *  word for the code, in any language — lane login-request-card, the use door's follow-up). */
-const loginSay = (code, r) => (['vault_not_set_up', 'ask_settled', 'ask_unknown', 'todos-unread'].includes(code) ? refusalSay(code, r) : loginRefusalWords(code, r));   // B-44f3: a held For you — the page's own words
+const loginSay = (code, r) => (['vault_not_set_up', 'ask_settled', 'ask_saving', 'ask_unknown', 'todos-unread'].includes(code) ? refusalSay(code, r) : loginRefusalWords(code, r));   // B-44f3: a held For you — the page's own words
 /** lane login-request-card: the login box's press — its fields through the model's ONE verb (the same door); the password field
  *  is emptied once answered, every other field kept on a refusal (said in the box by the add door's own words). */
 /** B-ab6c: the card's save would change a login already in the vault (the server named it: login_would_update) — the box says so,
@@ -617,7 +620,7 @@ function jobSecretsRefusal(r, answer) {
 
 /** THE SAME BOX AS A DIALOG (the For-you window's pane, the Vault window's 「需要你」): the request's words above the box. */
 export function showSecretPasteDialog(model, item, { words = '', detail = '', plan = null, box: kept = null } = {}) {   // box: lane login-request-card — a box moved out of a surface, its typed fields kept · plan: that row's plan (its rendering)
-  if (!isSecretAsk(item)) return null;
+  if (!takesSecret(item)) return null;
   const box = kept || secretBoxEl(item);
   const press = async (answer) => { if (await submitSecretBox(model, item, box, answer)) close(); };
   const fieldOf = () => box.querySelector('input.ut-secret-input');

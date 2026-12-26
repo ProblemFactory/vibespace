@@ -862,6 +862,13 @@ function receiptWords(word, t = fmt) {
   if (word === 'not-queued') return t('the agent was not told — its receipt of your answer could not be queued');
   return '';
 }
+/** B-574d (主开发 r17816): what a record says behind its own words: a standing half of the press that did not reach the disk (`resolvedFact.notKept`: the run went at the press, so the card ended as allowed this time), and the agent's receipt */
+function recordTail(item, t = fmt) {
+  const f = (item && item.resolvedFact) || {};
+  return [f.notKept === 'always' ? t('the standing permission could not be saved, so you will be asked again next time') : f.notKept === 'window' ? t('the 1-hour permission could not be saved, so you will be asked again next time') : '', receiptWords(f.receipt, t)].filter(Boolean).join(' · ');
+}
+/** …and an OPEN card whose right is on its way to the disk (`action.saving`, written by its door): no answer can be pressed, and this stands in their place */
+function savingWords(item, t = fmt) { return item && item.status === 'open' && item.action && item.action.saving ? t('The permission is being saved…') : ''; }
 /** The quiet record's VERB — how a resolved card reads in its line («approved · 2 min ago»). */
 function settledWords(item, t = fmt, kind = null) {
   const end = endOf(item);
@@ -873,6 +880,7 @@ function settledWords(item, t = fmt, kind = null) {
   if (by === 'allowed' && item.resolvedFact && item.resolvedFact.late === true) return t('let through once · waiting for it to run again');   // r8: a late Allow without the person mark (its stamp says «by you» when it has one)
   if (by === 'allowed') return k === 'approval' ? t('approved') : t('allowed');
   if (by === 'denied') return t('denied');
+  if (by === 'ask-over' && item.resolvedFact && item.resolvedFact.notKept) return item.resolvedFact.notKept === 'restart' ? t('VibeSpace restarted before it could run · the agent can ask again') : t('your answer could not be saved, so nothing ran · the agent can ask again');   // B-574d: a key's card whose answer did not reach the disk
   if (by === 'vault_locked') return t('the vault locked before it was answered');   // r8: never the raw word
   if (by === 'stored') return t('saved to the vault');
   if (by === 'always') { const gw = grantWords(item, { t }); return gw ? gw.text : t(GRANT_VERB.always); }   // r8: the run card's «always» without the person mark — its grant's words (was «done»)
@@ -1657,6 +1665,7 @@ function headWordOf(name, t) { return typeof name === 'string' && Object.prototy
 module.exports = {
   AGENT_UPDATE_PRESS_WORDS,   // device-update unit 3: «Try once more» refused, its sentence by code
   receiptWords,   // r5176 (4)
+  recordTail, savingWords,   // B-574d
   arrivalWords,
   PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, plainWordsOf, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, PRODUCER_ROWS, isProducerClosed, producerRefusal, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
 };

@@ -153,6 +153,7 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
   const startedAt = now();    // lane vault-relock-door (owner 2026-10-20): the engine's construction = the server's boot (ms); the open tab tells a RESTART (a NEW startedAt) from a lock act (the SAME one)
   let failedTries = 0, pacedUntil = 0, busy = false, lastActivity = now(), inFlight = 0;   // inFlight: derives running now count toward the pace BEFORE they land (verify r1 A1: 40 concurrent wrong passwords landed 40 derives)
   const unlockHooks = [];   // what a locked start left undone and the unlock must retry (the wiring: mounts' restore)
+  const puts = new Map();   // entry name → how often it was sealed in this run (B-574d: `secretStamp`)
   const uses = new Map();   // lane vault-contents-window: entry name → its last use (memory only; the Vault window's «last used») — lane vault-use-law: VU.useOf's ONE shape { at, by, door, conv }, written by noteUse only
   const keyNameOf = (store) => { const k = STORE_KEYS.find((x) => x.store === store); return k ? k.name : null; };   // a store id (src/vault-inventory.js STORES) → its key's entry name
   const openHooks = [];     // r2: after a setup AND every unlock — seal what the vault does not hold yet (host token files, the frp field)
@@ -550,7 +551,7 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
       if (file) box.file = file;   // lane lg-vault-file: a FILE entry's facts (filePut) — a name, a size, a kind, `encrypted`; never a byte, never a digest of the bytes
       const next0 = file ? withSeq({ ...record, entries: { ...record.entries, [name]: box } }, file.id) : { ...record, entries: { ...record.entries, [name]: box } };   // r4774 (A): the counter raised in the write that names the file
       const next = prevBox && prevBox.file && file && prevBox.file.id !== file.id ? withDropped(next0, prevBox.file.id) : next0;   // r4625: the old file NAMED dropped in the write that stops naming it
-      writeRecord(next); record = next;
+      writeRecord(next); record = next; puts.set(name, (puts.get(name) || 0) + 1);
       if (prevBox && prevBox.file && file && prevBox.file.id !== file.id) shredLater(prevBox.file.id);   // a re-put: the old sealed file goes once the record names the new one
       return { ok: true };
     } catch (e) { return { ok: false, code: `key-unreadable:${KF.errnoOf(e)}` }; } finally { V.zero(plain); }
@@ -800,6 +801,8 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     return { ok: true, from, to: kind };
   }
   /** Forget an entry (an unpaired device, a cleared relay token) — needs no DEK, so a locked vault forgets too. */
+  /** which value stands under a name: its own hour and how often one was sealed there in this run, so two of one millisecond are two; null: none. For a step that waited, and must not take a newer one away (src/server/vault-paste-door.js) */
+  const secretStamp = (name) => { const e = record && record.entries && Object.prototype.hasOwnProperty.call(record.entries, name) ? record.entries[name] : null; return e ? `${e.at}.${puts.get(name) || 0}` : null; };
   function secretDrop(name) {
     if (!isSecretName(name)) return { ok: false, code: 'bad-name' };
     if (!record || !record.entries[name]) return { ok: true, already: true };
@@ -1221,7 +1224,7 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     /** lane vault-use-law (design q-043 D7): `fn(card)` once when an actor's failed uses of one entry reach 20 in a day —
      *  card = { actor, by, key, entry, door, outcome, n, since, at } (names and codes; never a value). */
     onFailing(fn) { if (typeof fn === 'function') failingHooks.push(fn); },
-    secretGet, secretPut, secretDrop, secretAdopt, secretNames, agentMint, agentPut,   // lane vault-mint-put
+    secretGet, secretPut, secretDrop, secretStamp, secretAdopt, secretNames, agentMint, agentPut,   // lane vault-mint-put
     /** r5832 (lane login-request-card): the vault's record IS IN HAND — read and whole (not held for a failed read, not damaged, not
      *  missing). Only then do its names say which value is gone (a held or damaged record lists none: unknown, never «empty»). */
     recordInHand: () => !!record && !recordBad && !recordHeld(),

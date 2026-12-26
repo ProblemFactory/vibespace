@@ -7,7 +7,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url), GS = require('../../src/server/grants-store.js'), SW = require('../../src/store-writer.js'), IDS = require('../../src/server/id-changes-store.js'), STAND = require('../fixtures/store-stand-writer.cjs');
-const quiet = { log() { }, warn() { }, error() { } };
+const quiet = { log() { }, warn() { }, error() { } }, STILL = new Int32Array(new SharedArrayBuffer(4));
 /** a wait on the fact a leg judges; its end is a named line of the harness, no verdict */
 export const until = async (fact, what, ms = 8000) => { for (const t0 = Date.now(); !fact();) { if (Date.now() - t0 > ms) throw new Error(`the harness waited ${ms} ms for ${what}: it never came`); await new Promise((r) => setTimeout(r, 5)); } };
 
@@ -29,6 +29,8 @@ export function heldGrants(ROOT) {
       lines: () => { try { return fs.readFileSync(g.auditFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } },
       /** the thread has the next write of the file in its hands, and keeps it till `lift` */
       hang: () => { S.clearApplied('grants.json'); S.holdUntil('grants.json'); }, hangs: () => until(() => S.applied('grants.json').includes('hold'), 'the write to reach the thread'), lift: () => S.unhold('grants.json'),
+      /** the write in the thread's hands lands now and the one after it is held: this thread stands still till the file is there, so the store hears of the first one with the second one's hold in place */
+      next: () => { const ino = () => { try { return fs.statSync(F).ino; } catch { return 0; } }, was = ino(), t0 = Date.now(); S.unhold('grants.json'); while (ino() === was) { if (Date.now() - t0 > 8000) throw new Error('the harness waited 8000 ms for the write in hand to land: it never did'); Atomics.wait(STILL, 0, 0, 2); } S.clearApplied('grants.json'); S.holdUntil('grants.json'); },
       fails: (on) => { S.clearApplied('grants.json'); S.failOn('grants.json', on); }, failed: () => until(() => S.applied('grants.json').includes('fail') && (W.whyNotDurable(F) || {}).code === 'EIO', 'the write to fail'),
       /** what is owed is on the disk now */
       lands: () => { S.failOn('grants.json', false); S.unhold('grants.json'); if (!g.landNow('a suite of the grants')) throw new Error('the harness: what is owed did not land'); },

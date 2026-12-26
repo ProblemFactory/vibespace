@@ -282,7 +282,7 @@ console.log('⑩c THE ENDS OF AN APPROVAL (B-a14b: r1700, r1823 / r1834, r2175, 
       const c30 = await runAnswered(wst, ['--env', 'T=vault://mounts/m1/secretKey', '--', 'curl', '-s', 'https://api.example.com/v1/a'], { answer: 'always', reauthed: true, ttl: '30d' });
       const cardId = c30.card ? c30.card.id : null, recOf = () => ((cardId ? wst.userTodos.get(cardId) : null) || {});
       const sq = await wst.door.request({ caller: wst.caller, entry: M1, purpose: 'a standing approval over the card host', standing: true, hosts: ['api.example.com', 'other.example.org'], cwd: wst.work });   // one host past the card's (the card's member already holds its own: a request for it alone is held already, nothing to ask)
-      const sa = sq && sq.askId ? wst.door.answerRequest(sq.askId, { answer: 'standing', reauthed: true, person: true }) : null;
+      const sa = sq && sq.askId ? await wst.door.answerRequest(sq.askId, { answer: 'standing', reauthed: true, person: true }) : null;
       const m = (ugs2.publicFor('mounts:m1#secretKey').to || []).find((x) => x.principal === (recOf().resolvedFact || {}).principal);
       return { pressed: !!(c30.a && c30.a.ok), asked: sq ? (sq.askId ? 'card' : sq.code || sq.already || 'none') : null, allowed: !!(sa && sa.ok), noEnd: !!(m && (m.scopes || []).some((x) => x.kind === 'host' && x.until == null)), end: (recOf().resolvedFact || {}).endedBy || null, state: FAs2.decisionCard(recOf()).state };
     };
@@ -298,7 +298,7 @@ console.log('⑩c THE ENDS OF AN APPROVAL (B-a14b: r1700, r1823 / r1834, r2175, 
       const ID = 'mounts:m1#secretKey';
       const sh = await runAnswered(ww, ['--env', 'T=vault://mounts/m1/secretKey', '--', 'bash', '-c', 'curl https://api.example.com'], { answer: null });
       const win = sh.card && sh.card.action && sh.card.action.window === true;
-      const yes = sh.card ? ww.door.answer(sh.card.action.askId, { answer: 'window', reauthed: true, person: true }) : null;
+      const yes = sh.card ? await ww.door.answer(sh.card.action.askId, { answer: 'window', reauthed: true, person: true }) : null;
       await sh.r;
       const cardId = sh.card ? sh.card.id : null, f0 = ((cardId ? ww.userTodos.get(cardId) : null) || {}).resolvedFact || {};
       const dropped = ugw.drop(ID, { by: 'user' });   // the entry deleted: its row first …
@@ -329,7 +329,7 @@ console.log('⑩c THE ENDS OF AN APPROVAL (B-a14b: r1700, r1823 / r1834, r2175, 
       const REF = ['--env', 'T=' + FREE_REF, '--'];
       let card = null, pressed = false;
       if (kind === 'always') { const c = await runAnswered(wf, [...REF, 'curl', '-s', 'https://api.example.com/v1/a'], { answer: 'always', reauthed: true, ttl: '30d' }); card = c.card; pressed = !!(c.a && c.a.ok); }
-      else { const sh = await runAnswered(wf, [...REF, 'bash', '-c', 'curl https://api.example.com'], { answer: null }); card = sh.card; const yes = sh.card && sh.card.action && sh.card.action.window === true ? wf.door.answer(sh.card.action.askId, { answer: 'window', reauthed: true, person: true }) : null; await sh.r; pressed = !!(yes && yes.ok); }
+      else { const sh = await runAnswered(wf, [...REF, 'bash', '-c', 'curl https://api.example.com'], { answer: null }); card = sh.card; const yes = sh.card && sh.card.action && sh.card.action.window === true ? await wf.door.answer(sh.card.action.askId, { answer: 'window', reauthed: true, person: true }) : null; await sh.r; pressed = !!(yes && yes.ok); }
       const cardId = card ? card.id : null, recOf = () => ((cardId ? wf.userTodos.get(cardId) : null) || {});
       const before = FAf.decisionCard(recOf()).state, members = ((ugf.publicFor(FREE_ID) || {}).to || []).length;
       const paste = pasteMod.create({ vault: failingDrop(wf.vault), useGrants: ugf, vaultRun: wf.door, log: (m) => wf.logs.push(String(m)) });
@@ -358,7 +358,7 @@ console.log('⑩c THE ENDS OF AN APPROVAL (B-a14b: r1700, r1823 / r1834, r2175, 
       const ugl = VUGl.create({ grants: () => gsl, vault: wl.vault, dataDir: wl.dataDir, log: (m) => wl.logs.push(String(m)) });
       wl.door = wl.mk(mod, { useGrants: ugl, useFacts: (c) => ({ conversationKeys: [c.conversationId], groupIds: [] }), sources: freeSources() }); openRow(wl); openRow(wl, FREE_ID);
       const sh = await runAnswered(wl, [...(alone ? [] : ['--env', 'T=vault://mounts/m1/secretKey']), '--env', 'U=' + FREE_REF, '--', 'bash', '-c', 'curl https://api.example.com'], { answer: null });
-      const yes = sh.card && sh.card.action && sh.card.action.window === true ? wl.door.answer(sh.card.action.askId, { answer: 'window', reauthed: true, person: true }) : null;
+      const yes = sh.card && sh.card.action && sh.card.action.window === true ? await wl.door.answer(sh.card.action.askId, { answer: 'window', reauthed: true, person: true }) : null;
       await sh.r;
       const cardId = sh.card ? sh.card.id : null, recOf = () => ((cardId ? wl.userTodos.get(cardId) : null) || {});
       const f0 = recOf().resolvedFact || {};

@@ -1655,7 +1655,7 @@ SENTINELS.push(S_LOGIN, S_LOGIN2, S_NL);
     const MUT = mutant('src/server/vault-paste-door.js', "    if (typeof l.useLogin === 'string' && l.useLogin) return answerUseLogin(q, id, l, { by, mark });   // one login, several sites\n", '');
     const md = MUT.create({ vault: W.vault, integrations: W.integrations, userTodos: W.userTodos, deliver: W.deliver, vaultRun: W.vaultRun, logins: W.logins });
     const mq = md.request({ caller: { conversationId: 'cid-mut-7', scope: 'w7', name: 'Mut lane' }, words: 'w', purpose: 'p', kind: 'login', hosts: 'https://mut.example.test' });
-    const ma = mq.ok ? md.answer(mq.requestId, { answer: 'store', by: 'user', person: true, login: { useLogin: PICK, allow: true } }) : mq;
+    const ma = mq.ok ? await md.answer(mq.requestId, { answer: 'store', by: 'user', person: true, login: { useLogin: PICK, allow: true } }) : mq;
     const rec2 = (() => { const x = W.vault.secretGet(PICK); return x && x.ok && x.value ? JSON.parse(x.value.toString('utf8')) : null; })();
     ok(mq.ok === true && ma.ok === false && ma.code === 'value_required' && !!rec2 && !(rec2.origins || []).includes('https://mut.example.test'), 'RED CONTROL: a door with no use road reads the pick as a typed login with NO password (value_required) and the site never joins the login — the legs above would read it', { asked: mq.ok || mq.code, answered: ma });
     if (mq.ok) md.answer(mq.requestId, { answer: 'deny' });
@@ -1668,7 +1668,7 @@ SENTINELS.push(S_LOGIN, S_LOGIN2, S_NL);
   ok(verdictOf((await W.vault.unlock(PW)).ok), 'the owner unlocks');
   // A RESTART between the ask and the answer: a NEW door answers it (the item is the record — its site re-judged by today's rule)
   const fresh = require(path.join(REPO, 'src/server/vault-paste-door.js')).create({ vault: W.vault, integrations: W.integrations, userTodos: W.userTodos, deliver: W.deliver, vaultRun: W.vaultRun, logins: W.logins, log: (m) => LOGS.push(String(m)) });
-  const fr = fresh.answer(e.json.requestId, { answer: 'store', login: { username: 'me', password: S_LOGIN, allow: true } });
+  const fr = await fresh.answer(e.json.requestId, { answer: 'store', login: { username: 'me', password: S_LOGIN, allow: true } });
   ok(gateOf(fr.ok) && fr.entry === 'web-login:https://mail.example.test#me' && fr.allowed === true, 'unlocked, after a RESTART: a NEW door answers it — stored and allowed', fr);
   // BOUNDS: four open per conversation, the fifth ⇒ 429
   const four = [];
@@ -1911,7 +1911,7 @@ console.log('⑩c THE USER NAME REACHES THE ASKER ONLY WITH THE GRANT — every 
   const rdoor = require(path.join(REPO, 'src/server/vault-paste-door.js')).create({ vault: W.vault, userTodos: W.userTodos, deliver: W.deliver, logins: rlogins, log: (m) => LOGS.push(String(m)) });
   const rq = rdoor.request({ caller: { conversationId: 'cid-refused-7', scope: 'w7', name: 'Refused lane' }, words: 'the refused-grant login', purpose: 'p', kind: 'login', hosts: 'https://refused.example.test' });
   const U_RF = ['refused', 'grant', crypto.randomBytes(4).toString('hex')].join('-');
-  const ra = rdoor.answer(rq.requestId, { answer: 'store', login: { username: U_RF, password: S_LOGIN, allow: true } });
+  const ra = await rdoor.answer(rq.requestId, { answer: 'store', login: { username: U_RF, password: S_LOGIN, allow: true } });
   const rr = STASH.filter((e) => e.ref === rq.requestId);
   ok(gateOf(ra.ok) && ra.allowed === false && rr.length === 1 && gateOf(/ticked «Let this conversation sign in with it», but the permission could not be written/.test(rr[0].text)) && !/did not let/.test(rr[0].text) && hitsOf(rr[0].text, U_RF) === 0,
     'law D: TICKED but the store refused ⇒ stored, and the receipt says «ticked, but the permission could not be written» (never «did not let»), with no user name', rr[0] && rr[0].text);
@@ -2234,7 +2234,7 @@ console.log('⑬b LAW B(3) — ONE submittable card: the surface a card left red
   try { real = scene(await bundleBox(null)); } catch (e) { real = { threw: String((e && e.message) || e) }; }
   for (const [n, c] of b3Checks(real)) ok(verdictOf(c), n, real);
   const rowSrc = fs.readFileSync(path.join(REPO, 'src/lib/user-todos-row.js'), 'utf8'), boxSrc = fs.readFileSync(path.join(REPO, 'src/lib/vault-paste-box.js'), 'utf8');
-  ok(gateOf(rowSrc.includes("if (!entry.resolved && isSecretAsk(entry.item)) el.querySelector(':scope > .ut-body').append(secretBoxEl(entry.item));")) && gateOf(rowSrc.includes('if (!keepS && !entry.resolved && isSecretAsk(entry.item)) body.append(secretBoxEl(entry.item));')) && verdictOf(boxSrc.includes('const box = kept || secretBoxEl(item);')),
+  ok(gateOf(rowSrc.includes("if (!entry.resolved && takesSecret(entry.item)) el.querySelector(':scope > .ut-body').append(secretBoxEl(entry.item));")) && gateOf(rowSrc.includes('if (!keepS && !entry.resolved && takesSecret(entry.item)) body.append(secretBoxEl(entry.item));')) && verdictOf(boxSrc.includes('const box = kept || secretBoxEl(item);')),
     'the redraw above IS every surface\'s: renderRow (a fresh row) and patchRow (a row whose box left) append secretBoxEl(item), the form draws the same (src/lib/user-todos-row.js, src/lib/vault-paste-box.js)');
   try { mut = scene(await bundleBox((s) => s.replace('  if (!moved()) return null;\n', '  return null;\n'))); } catch (e) { mut = { threw: String((e && e.message) || e) }; }
   const red = b3Checks(mut).filter(([, c]) => !c).map(([n]) => n);

@@ -568,12 +568,12 @@ console.log('⑥c THE STORE READ (主开发 r2920) — a read of data/vault-run.
     try { d = w.mk(doorMod, { ...ex, useGrants: ugs, useFacts: (c) => ({ conversationKeys: [c.conversationId], groupIds: [] }) }); d.setRunnable({ id: 'mounts:m1#secretKey', on: false }); } finally { undo(); }   // the load: held
     const before = fs.readFileSync(fileOf(w), 'utf8'), logs0 = w.logs.length;
     const sq = await d.request({ caller: w.caller, entry: 'vault://mounts/m1/secretKey', purpose: 'a standing approval while the store is held', standing: true, hosts: ['api.example.com'], cwd: w.work });
-    const first = sq && sq.askId ? d.answerRequest(sq.askId, { answer: 'standing', reauthed: true, person: true }) : null;
+    const first = sq && sq.askId ? await d.answerRequest(sq.askId, { answer: 'standing', reauthed: true, person: true }) : null;
     const open1 = !!(sq && sq.askId && d._requests.has(sq.askId));
     const unchanged = fs.readFileSync(fileOf(w), 'utf8') === before, putBack = w.logs.slice(logs0).some((l) => /could not be put back/.test(l));
     if (again.length) again.shift()();
     const lifted = await waitLift(d, 1500);
-    const second = open1 ? d.answerRequest(sq.askId, { answer: 'standing', reauthed: true, person: true }) : null;
+    const second = open1 ? await d.answerRequest(sq.askId, { answer: 'standing', reauthed: true, person: true }) : null;
     return { asked: !!(sq && sq.askId), first: first && first.code, open1, unchanged, putBack, lifted, second: !!(second && second.ok), sq: sq && (sq.code || null) };
   };
   const p1 = await pressLeg(DOOR), p0 = await pressLeg(doorCopy(NO_HOLD_PRESS, null, 'a press road with no hold check'));
@@ -608,6 +608,8 @@ console.log('⑥c THE STORE READ (主开发 r2920) — a read of data/vault-run.
       save: 'the writer itself — it asks the hold before it writes', carriedAlways: 'the carry\'s second half, once the grants it made are on the disk (B-574d): it ends where the store is not read any more, and writes through save', carryAlways: 'a migration carry, run by load on a store that reads', carryWild: 'a migration carry, run by load on a store that reads',
       reserveHour: 'the policy judge\'s hour booking — its road is gated on a store that reads', releaseHour: 'the policy judge\'s hour booking', recordApproval: 'the policy judge\'s memo — gated on a store that reads',
       resumeMember: 'an inner step: its callers (resumeGrant, standOpen, the owner\'s Save) are doors', answerWindow: 'its press writes through standOpen (the one door); its pruneWindows is the window\'s end timer, in the grants\' own store',
+      pressBack: 'no press: the switch of one whose rows did not reach the disk goes back (B-574d), locked owed to the unlock; it writes through save, and what could not be put back is said', rowsBack: 'the rows of a press whose card was closed meanwhile, in the grants\' own store; nothing of this one',
+      pressKept: 'no press: one whose rows are on the disk by now takes its note out of the store (B-574d); a store that is held is not written over (save asks), and its next write leaves the note out',
       revokesNow: 'no press: a look that finds a waiting fork\'s Revoke under its window and the fork with an id; a store that is held is not written over (save asks), and the next look does it', takeBack: 'the ✕ — a narrowing in the grants\' own store (its own hold); nothing of this store', saveRow: 'its write is the setRow wrapper, which asks ownerLoad({ carry: false }) for an owner\'s 验证是你 Save',
     };
     const bad = [], doors = [], seen = new Set();
@@ -658,11 +660,11 @@ console.log('⑥c THE STORE READ (主开发 r2920) — a read of data/vault-run.
       if (again.length) again.shift()();   // space back: the read again keeps the copy whole and lifts
       lifted = await waitLift(d, 1500);
       const logs0 = w.logs.length;
-      first = sq && sq.askId ? d.answerRequest(sq.askId, { answer: 'standing', reauthed: true, person: true }) : null;   // the press's own load: the torn bytes again
+      first = sq && sq.askId ? await d.answerRequest(sq.askId, { answer: 'standing', reauthed: true, person: true }) : null;   // the press's own load: the torn bytes again
       open1 = !!(sq && sq.askId && d._requests.has(sq.askId));
       putBack = w.logs.slice(logs0).some((l) => /could not be put back/.test(l));
       await copyEnded(d);   // the compare answered: the copy is there
-      second = open1 ? d.answerRequest(sq.askId, { answer: 'standing', reauthed: true, person: true }) : null;
+      second = open1 ? await d.answerRequest(sq.askId, { answer: 'standing', reauthed: true, person: true }) : null;
     } finally { fs.promises.open = real; }
     return { held, asked: !!(sq && sq.askId), lifted, first: first && first.code, open1, putBack, second: !!(second && second.ok) };
   };
@@ -697,12 +699,12 @@ console.log('⑥c THE STORE READ (主开发 r2920) — a read of data/vault-run.
     const held = !!ugs.marksUnread();
     const before = fs.readFileSync(fileOf(w), 'utf8'), logs0 = w.logs.length;
     const press = () => d.answerRequest(sq.askId, { answer: 'standing', reauthed: true, person: true });
-    let first = null; if (sq && sq.askId) for (let k = 0; k < 3; k++) { first = press(); if (!first || first.code !== 'ask_redrawn') break; }   // a redraw (the card's changes read again while held) keeps it open
+    let first = null; if (sq && sq.askId) for (let k = 0; k < 3; k++) { first = await press(); if (!first || first.code !== 'ask_redrawn') break; }   // a redraw (the card's changes read again while held) keeps it open
     const open1 = !!(sq && sq.askId && d._requests.has(sq.askId));
     const unchanged = fs.readFileSync(fileOf(w), 'utf8') === before, putBack = w.logs.slice(logs0).some((l) => /could not be put back/.test(l));
     for (let k = 0; k < 4 && ugs.marksUnread(); k++) await SRH.readAgainOf('vault-use-marks.json');   // the marks read again (a missing file: its second look, then lifted)
     const lifted = !ugs.marksUnread();
-    let second = null; if (open1) for (let k = 0; k < 3; k++) { second = press(); if (!second || second.code !== 'ask_redrawn') break; }
+    let second = null; if (open1) for (let k = 0; k < 3; k++) { second = await press(); if (!second || second.code !== 'ask_redrawn') break; }
     return { held, asked: !!(sq && sq.askId), sq: sq && (sq.code || null), first: first && first.code, open1, unchanged, putBack, lifted, second: !!(second && second.ok) };
   };
   const k1 = await marksLeg(DOOR), k0 = await marksLeg(doorCopy(NO_MARKS_ASKED, null, 'a press road that asks no marks\' fact'));
@@ -795,8 +797,8 @@ console.log('⑪ THE OWN ROAD (lane vault-agent-own) — what an agent stored it
   const uArgs = ['--file', 'CFG=@router.cfg', '--', 'curl', '-s', '-K', '$VAULT_FILE{CFG}', 'https://192.168.1.1/api/v1/integration/sites'];
   const u1 = await runAnswered(w, uArgs, { answer: null });
   const ud = (u1.card && u1.card.detail) || '';
-  const uNoPw = u1.card ? w.door.answer(u1.card.action.askId, { answer: 'always', ttl: '30d' }) : null;
-  const uYes = u1.card ? w.door.answer(u1.card.action.askId, { answer: 'always', ttl: '30d', reauthed: true }) : null;
+  const uNoPw = u1.card ? await w.door.answer(u1.card.action.askId, { answer: 'always', ttl: '30d' }) : null;
+  const uYes = u1.card ? await w.door.answer(u1.card.action.askId, { answer: 'always', ttl: '30d', reauthed: true }) : null;
   const u1r = await u1.r;
   const u2 = await w.door.run({ caller: w.caller, args: uArgs, cwd: w.work });
   const ust = JSON.parse(fs.readFileSync(path.join(w.dataDir, DOOR.STORE_FILE), 'utf8'));

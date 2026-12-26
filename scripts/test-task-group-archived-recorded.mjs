@@ -444,7 +444,7 @@ const cardOf = async (more, recorded, after, row) => {
     const eng = automationOf({ ...more, userTodos }), k = eng.mint({ name: 'Key', scopes: [STATUS], limits: LIMITS, by: 'user' }); if (!k.ok) throw new Error(`NOT FORMED: the key is made: ${k.code}`);
     shelve(false); const at = taken(), stop = new AbortController(), call = eng.use({ caller: { conversationId: 'conv-me', sessionKey: 'claude:conv-me', name: 'Me', live: true, groups: at.ids, inherited: at.inherited }, verb: STATUS, args: { target: 'conv-me' }, want: k.key.id, signal: stop.signal });
     await new Promise((r) => setImmediate(r)); const it = todos[todos.length - 1]; if (!it || !it.action || !it.action.askId) throw new Error('NOT FORMED: the question stands on a card');
-    shelve(shut); const a = eng.answer(it.action.askId, { answer: 'always', reach: 'groups' }); stop.abort(); await call; const g0 = eng.list().keys.find((x) => x.id === k.key.id).grants[0];
+    shelve(shut); const a = await eng.answer(it.action.askId, { answer: 'always', reach: 'groups' }); stop.abort(); await call; const g0 = eng.list().keys.find((x) => x.id === k.key.id).grants[0];
     return { code: a.ok ? 'ok' : a.code, groups: JSON.stringify((g0 && g0.reach) || null).includes(Low) };
   };
   const lives = await answered({ groupsNow: now }, false), shut = await answered({ groupsNow: now }, true), red = await answered({}, true);

@@ -230,7 +230,7 @@ async function runAnswered(w, args, { answer = 'deny', reauthed = false, door = 
   const t = Date.now();
   while (!settled && Date.now() - t < 3000) { const c = cardsOf(w); if (c.length) { card = c[c.length - 1]; break; } await sleep(5); }
   let a = null;
-  if (card && answer) a = door.answer(card.action.askId, { answer, reauthed, ...(ttl ? { ttl } : {}) });
+  if (card && answer) a = await door.answer(card.action.askId, { answer, reauthed, ...(ttl ? { ttl } : {}) });
   if (card && a && !a.ok) door.answer(card.action.askId, { answer: 'deny' });   // a refused answer leaves the card up — settle it (the run returns)
   return { r: await p, card, a };
 }

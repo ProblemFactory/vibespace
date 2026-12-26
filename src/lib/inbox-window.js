@@ -36,7 +36,7 @@ import { movedLine, controlKey, paintWorking } from './user-todos-row.js'; // r1
 import { reconcileKeyed, agoText, expiresText, statusWords, resolvedByText, endCodeOf, appCardHtml, askChipEls, linkifyInto, plainOf, grantAskOf, proposalCardOf, proposalCardEls, optionWords, wordsHtml, runFactsHtml, apiMoreHtml, armDeadlines, hubNow, hubClock, settingCardOf, settingCardEls, patchSettingVolatile } from './user-todos-row.js'; // THE keyed reconciler + the row words (r7: the run card's facts, its deadline's ticker)
 import { apiTechInItem } from './channel-api-card-view.js'; // row B-46db: a raw-API item's fold draws the call's own card when it is opened
 import { TABS, nextSelection, holdSelection, paneMode, scopeRows, rowPreview, itemView, readOnSight, NOTICE_READ_MS } from './inbox-window-layout.js'; // PURE: the window's rules (test-inbox-window-model)
-import { closersOf, doorOf, isDecisionRow, runCardOf, deadlineOf, factsDroppedWords, CHECK_AGAIN_TYPES, ROW_OF as FY_ROW, isParkedAsk, verbsOf } from '../foryou-actions.js';
+import { closersOf, doorOf, isDecisionRow, runCardOf, deadlineOf, factsDroppedWords, CHECK_AGAIN_TYPES, ROW_OF as FY_ROW, isParkedAsk, verbsOf, savingWords } from '../foryou-actions.js';
 import { needLine } from './need-line.js'; // lane ui-needs-a-button: a sentence that says something is needed carries its door on its line // PURE (lane wake-approve-card r2): a decision row's two verbs, no generic closer; r3: a pointer's one closer, Hide
 import { fyLinkMenu } from './internal-link-door.js'; // lane login-request-card piece 1: a link of the scheme in an item's words — «Go» · «Copy link»
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
@@ -630,9 +630,10 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     // r7: beside a run card's missing «Always», why it is not offered (the model's words, in the answers' row)
     const hint = run && !v.resolved && acts.includes('hub-once') && (!acts.includes('shape-always') || (it && it.action && it.action.command)) ? run.always.hint : null;   // lane vault-standing-request: «Always (this command)» keeps its plain words
     const whint = run && !v.resolved && acts.includes('shape-window') && run.window && run.window.hint ? run.window.hint : run && !v.resolved && run.window && run.window.excepted ? run.window.excepted : null;   // r7: «Allow for 1 hour»'s own words; r8: or why it is not offered (除了)
-    const actSig = acts.join(',') + '\u0000' + JSON.stringify(hint) + '\u0000' + JSON.stringify(whint) + '\u0000' + scSig;   // lane setting-doors pick 2: the press's words follow the value NOW
+    const actSig = acts.join(',') + '\u0000' + JSON.stringify(hint) + '\u0000' + JSON.stringify(whint) + '\u0000' + scSig + '\u0000' + savingWords(it, t);   // lane setting-doors pick 2: the press's words follow the value NOW
     if (c.sig.actions !== actSig) {
       c.actions.replaceChildren(...acts.map((a) => (ACT[a] || ((x) => btnAct(a, x)))(it)));
+      if (!v.resolved && savingWords(it, t)) c.actions.prepend(mk('span', 'ut-run-hint ut-saving', savingWords(it, t)));   // B-574d: the answer that was pressed is on its way to the disk
       const deny = hint && c.actions.querySelector('[data-act="hub-deny"]');
       if (deny) { const h = mk('span', 'ut-run-hint'); h.append(...hint.map((x) => (x.code != null ? mk('code', 'ut-run-code', x.code) : x.mono != null ? mk('span', 'ut-run-mono', x.mono) : document.createTextNode(x.text || '')))); deny.after(h); } // TEXT nodes
       const denyW = whint && c.actions.querySelector('[data-act="hub-deny"]');

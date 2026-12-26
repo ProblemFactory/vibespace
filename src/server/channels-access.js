@@ -1776,6 +1776,14 @@ function create(engineCtx) {
     deciding.set(requestId, t);   // lane bl-msg B-ae13 r2: the asker's withdraw waits out a decision in flight (its watcher write awaits below)
     try { return await decideOpenWatch(requestId, req0, approve, by, person, t); } finally { deciding.delete(requestId); }   // the cure (主开发 09:24Z): the mark is released on EVERY exit (an early return held a withdraw off for 30 s)
   }
+  /** B-574d: the watch that an approval wrote, once it is on the disk (its own row alone: `own`) → { ok } | `not_written` in the store's own words: it was taken back there, so the request stays open and its card with it, to be answered
+   *  again. A watch that was there and is changed is not taken back: it stands as approved and is written by itself (`taken`), so that approval counts */
+  async function watchLanded({ adapterId, grain }, pk) {
+    const id = grain.kind === 'conversation' ? `${adapterId}/${grain.convId}` : grain.kind === 'account' ? adapterId : grain.id, r = await CG.landing(() => CG.store().asItStands(CG.DOORS.watch, CG.grainResource(grain.kind, id)), undefined, { own: true });
+    if (!r.ok && r.grantHalf !== 'taken') return { ok: false, code: r.code, error: r.error, grantHalf: r.grantHalf };
+    const stands = ((grainReadAt(adapterId, grain) || {}).watchers || []).some((x) => x && pkOf(x.principal) === pk);   // (refused by the disk before it was asked for: taken back already, with nothing on its way)
+    return stands ? { ok: true } : CG.notGiven();
+  }
   async function decideOpenWatch(requestId, req0, approve, by, person, t) {
     let undo = null;
     if (approve) {
@@ -1786,6 +1794,7 @@ function create(engineCtx) {
       const others = g.watchers.filter((w) => w && pkOf(w.principal) !== pk);
       const w = await setGrain(req0.adapterId, req0.grain, { watchers: [...others, { ...req0.watch }] }, { by });
       if (!w || !w.ok) { deciding.delete(requestId); return w || { ok: false, code: 'error', error: 'the notification could not be written' }; }
+      const there = await watchLanded(req0, pk); if (!there.ok) { deciding.delete(requestId); return there; }
       undo = { pk, prev: g.watchers.find((x) => x && pkOf(x.principal) === pk) || null };
     }
     let applied = false;

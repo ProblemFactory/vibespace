@@ -94,9 +94,9 @@ console.log('② THE LOGIN PICKED FROM THE VAULT, A TWO-STEP CODE');
 {
   const pick = async (PD) => {
     const H = await hub(PD); formed(H.logins.addOwn({ origin: SSO, username: 'zoe', password: PW1 }, { who: 'owner' }), 'a login of the person\'s'); const q = formed(ask(H, LOGIN), 'the ask'); H.at(LATE);
-    const r = formed(H.door.answer(q.requestId, store({ login: { useLogin: `web-login:${SSO}#zoe`, allow: true } })), 'the answer'); return end(H, `${r.allowed}: ${rowOn(H, `${SSO}#zoe`)}, told ${told(H)}`);
+    const r = formed(await H.door.answer(q.requestId, store({ login: { useLogin: `web-login:${SSO}#zoe`, allow: true } })), 'the answer'); return end(H, `${r.allowed}: ${rowOn(H, `${SSO}#zoe`)}, told ${told(H)}`);
   };
-  const code = async (PD) => { const H = await hub(PD), q = formed(ask(H, CODE), 'the ask'); H.at(LATE); const r = formed(H.door.answer(q.requestId, BOX), 'the answer'); return end(H, `${r.allowed}: ${reads(H)}, told ${told(H)}`); };
+  const code = async (PD) => { const H = await hub(PD), q = formed(ask(H, CODE), 'the ask'); H.at(LATE); const r = formed(await H.door.answer(q.requestId, BOX), 'the answer'); return end(H, `${r.allowed}: ${reads(H)}, told ${told(H)}`); };
   const g = [await pick(DOOR), await code(DOOR)], BYNAME = '`session:${asker.id}`', BYID = '`session:${q.conv}`';
   ok(g.join(' / ') === 'true: conv-2, told conv-2 / true: conv-2, told conv-2', 'the site added to a login that was there, and a two-step code: the right is conv-2\'s, and conv-1, running beside it, has neither', g);
   const r = [await pick(copyOf('pick-by-id', [`logins.grant(name, 'this-account', ${BYNAME}`, `logins.grant(name, 'this-account', ${BYID}`])), await code(copyOf('code-by-id', [`totp.grant(name, [${BYNAME}]`, `totp.grant(name, [${BYID}]`]))];
@@ -155,7 +155,7 @@ console.log('④ NOT KNOWN JUST NOW, NOT SHOWN');
 {
   const timeOf = ({ stands: st }) => (st ? `as of ${st.filedAt === T0 ? 'the ask' : '?'}, or ${st.orAt === LATE ? 'the answer' : '?'}, kept ${WAITS.standsOf(st).filedAt === T0}` : 'as of now');
   const scene = async (PD, names, body, given, by) => {
-    const H = await hub(PD, { names }), q = formed(ask(H, body), 'the ask'); H.at(LATE); const r = formed(H.door.answer(q.requestId, given), 'the answer'), e = H.stash[0], time = timeOf(e);
+    const H = await hub(PD, { names }), q = formed(ask(H, body), 'the ask'); H.at(LATE); const r = formed(await H.door.answer(q.requestId, given), 'the answer'), e = H.stash[0], time = timeOf(e);
     const say = /could not be written/.test(e.text) && !/\bann\b/.test(e.text) ? 'says it could not' : 'says nothing';
     return end(H, `${r.outcome} ${r.allowed}${r.whyNot ? ` ${r.whyNot}` : ''}: ${by(H)}, ${H.stash.length} to ${e.cid} ${time}, ${say}; ${(H.logs.join('\n').match(/given to nobody \((\w+)\)/) || [])[1]}`);
   };
@@ -313,7 +313,7 @@ console.log('⑨ THE RUN DOOR\'S OWN CARDS: a request to use an entry, a standin
   const RELEASE9 = ["if (typeof windows !== 'function') return qs.map((q) => !!liveOf(q.conv));", 'return qs.map((q) => !!liveOf(q.conv));'];
   const scene = async (Mod, { live = BOTH, askAt = T0, by = who('conv-1'), names = moved, answer = 'standing' } = {}) => {
     const H = await desk(Mod, { names }); H.live = [[by.scope, by.conv]]; H.at(askAt); const q = formed(await want(H, by, answer === 'standing' ? undefined : {}), 'the request'); H.at(LATE); H.live = live;
-    const r = H.door.answerRequest(q.askId, { answer, reauthed: true, person: true }); return over(H, `${r.ok ? r.outcome : r.code}: ${given(H)}, the card ${H.todos.get(q.todoId).status}`);
+    const r = await H.door.answerRequest(q.askId, { answer, reauthed: true, person: true }); return over(H, `${r.ok ? r.outcome : r.code}: ${given(H)}, the card ${H.todos.get(q.todoId).status}`);
   };
   const HOURS = { answer: '8h' }, REL = cut('run-release', RELEASE9), g = [await scene(RUN), await scene(RUN, HOURS)], r = [await scene(REL), await scene(REL, HOURS)];
   ok(g.join(' / ') === 'granted: conv-2, the card done / granted: w-2, the card done', 'conv-1 asked and goes on as conv-2: the standing right is that one\'s, and the eight hours are its window\'s; the earlier id, opened again, has neither', g);
@@ -331,13 +331,13 @@ console.log('⑨ THE RUN DOOR\'S OWN CARDS: a request to use an entry, a standin
   ok(fr[0] === 'granted: conv-1 / granted: conv-1 / conversation_gone: nobody / granted: conv-1' && fr[1] === 'granted: w-1 / granted: w-1 / conversation_gone: nobody / granted: w-1', 'RED, filed under the id it showed: the parent has the right, and with the parent closed the fork, which runs, is told it is gone', fr);
   // …and what it HAS is its own too, as long as it waits
   const PARENT = who('conv-1'), WAITS2 = [['w-1', 'conv-1'], ['w-6', null], ['w-7', null]], has = async (Mod, giver) => {
-    const H = await desk(Mod, { names: stays, live: WAITS2 }), q = formed(await want(H, giver), 'the request'); formed(H.door.answerRequest(q.askId, { answer: 'standing', reauthed: true, person: true }), 'the answer');
+    const H = await desk(Mod, { names: stays, live: WAITS2 }), q = formed(await want(H, giver), 'the request'); formed(await H.door.answerRequest(q.askId, { answer: 'standing', reauthed: true, person: true }), 'the answer');
     const out = []; for (const by of [FORK, PARENT]) { const listed = H.door.usesFor(by).standing.length, x = await want(H, by); out.push(`${listed} ${x.already || (x.ok ? 'a card' : x.code)}`); } return over(H, out.join(', '));
   };
   const hs = [await has(RUN, FORK), await has(RUN, PARENT)], hr = [await has(BYPARENT, FORK), await has(BYPARENT, PARENT)];
   ok(hs.join(' / ') === '1 standing, 0 a card / 0 a card, 1 standing' && hr.every((x) => x === '1 standing, 1 standing'), 'a standing right given to a fork that waits is listed to it and not asked for again, and its parent asks by itself; the parent\'s is not the fork\'s either (RED, by the id it shows: each has the other\'s)', { hs, hr });
   // an id that had gone on once before the conversation came to it: from its naming on, that id is the asker's
-  const TWICE = namesOf(['conv-2', 'conv-7', T0 + 10 * MIN], ['conv-1', 'conv-2', T1]), named = async (Mod) => { const H = await desk(Mod, { names: TWICE }), q = formed(await want(H), 'the request'); H.at(LATE); H.live = [['w-2', 'conv-2']]; const seen = H.door.usesFor(who('conv-2')).requests.length; H.at(LATE + MIN); H.live = [['w-5', 'conv-2']]; const a = H.door.answerRequest(q.askId, { answer: 'standing', reauthed: true, person: true }); return over(H, `${seen}, ${a.ok ? a.outcome : a.code}: ${given(H)}`); };
+  const TWICE = namesOf(['conv-2', 'conv-7', T0 + 10 * MIN], ['conv-1', 'conv-2', T1]), named = async (Mod) => { const H = await desk(Mod, { names: TWICE }), q = formed(await want(H), 'the request'); H.at(LATE); H.live = [['w-2', 'conv-2']]; const seen = H.door.usesFor(who('conv-2')).requests.length; H.at(LATE + MIN); H.live = [['w-5', 'conv-2']]; const a = await H.door.answerRequest(q.askId, { answer: 'standing', reauthed: true, person: true }); return over(H, `${seen}, ${a.ok ? a.outcome : a.code}: ${given(H)}`); };
   const nm = [await named(RUN), await named(cut('run-named-no-time', ['q.namedAt || q.askedAt', 'q.askedAt']))];
   ok(nm[0] === '1, granted: conv-2' && nm[1] === '1, conversation_gone: nobody', 'it goes on as conv-2, an id that had itself gone on before that, and moves to another window: the right is conv-2\'s still (RED, asked by the time of the request: it is looked for as conv-7)', nm);
   // the ten quiet minutes, and one open request an entry
@@ -377,7 +377,7 @@ console.log('⑨ THE RUN DOOR\'S OWN CARDS: a request to use an entry, a standin
   const before = async (Mod, how, { kind = 'local', rights = true, late: isLate = false } = {}) => {
     const H = await desk(Mod, { names: stays, kind, rights }), { run9 } = runCards(H); fs.mkdirSync(H.run); const said = (x) => (x.id ? 'a card' : x.r().by || x.r().code), out = [], first = await run9(who('conv-1')); if (!first.id) throw new Error(`NOT FORMED: the run card: ${(first.r() || {}).code}`);
     if (isLate) { H.at(T0 + VR.ASK_TTL_MS); for (const t of H.timers.filter((x) => x.fn && x.ms === VR.ASK_TTL_MS)) t.fn(); await tick(); }
-    formed(H.door.answer(first.id, { person: true, reauthed: true, ...how }), 'the answer'); await comes(() => first.r(), 'the run that was allowed ends');
+    formed(await H.door.answer(first.id, { person: true, reauthed: true, ...how }), 'the answer'); await comes(() => first.r(), 'the run that was allowed ends');
     const next = async (by) => { const x = await run9(by); out.push(said(x)); if (x.id) H.door.answer(x.id, { answer: 'deny' }); };
     if (!isLate) { H.at(T0 + 2 * MIN); await next(who('conv-1')); } H.at(LATE); H.names = moved; H.live = BOTH; await next(AGAIN()); await next(who('conv-2')); return over(H, out.join());
   };
@@ -391,7 +391,7 @@ console.log('⑨ THE RUN DOOR\'S OWN CARDS: a request to use an entry, a standin
   ok(so[0] === 'ask_pending' && so[1] === 'a second card', 'its id changed while its card stood open: asked for the same command once more it is told of that one (RED: a second card)', so);
   // …and the person's own Allow on that card, in its minute: «Always», «Allow for 1 hour» (a command whose host nobody can read), and «Allow» where the one that asked runs nowhere
   const pressed = async (Mod, how, { live = BOTH, cmd = undefined } = {}) => { const H = await desk(Mod), { run9 } = runCards(H); fs.mkdirSync(H.run); H.at(T1 - 5e3); const first = await run9(who('conv-1'), undefined, cmd); if (!first.id) throw new Error(`NOT FORMED: the run card: ${(first.r() || {}).code}`); H.at(T1 + 5e3); H.live = live; const a = H.door.answer(first.id, { person: true, reauthed: true, ...how }), to = given(H); await comes(() => first.r(), 'the run that was answered ends'); return over(H, `${a.outcome || a.code} to ${to}`); };
-  const GONE9 = "if (!askerRuns(q)) { settle(q, 'denied', 'gone'); return { ok: false, code: 'conversation_gone' }; }\n", BYID9 = GONE9.replace('askerRuns(q)', 'liveOf(q.conv)'), ALLOWR = cut('run-allow-by-the-id', [`${GONE9}    let held = null;`, `${BYID9}    let held = null;`]), HOURR = cut('run-hour-by-the-id', [`${GONE9}    const until = now() + VUG.WINDOW_MS;`, `${BYID9}    const until = now() + VUG.WINDOW_MS;`]);
+  const GONE9 = "if (!askerRuns(q)) { settle(q, 'denied', 'gone'); return { ok: false, code: 'conversation_gone' }; }\n", BYID9 = GONE9.replace('askerRuns(q)', 'liveOf(q.conv)'), ALLOWR = cut('run-allow-by-the-id', [`${GONE9}    let held = null, so = null`, `${BYID9}    let held = null, so = null`]), HOURR = cut('run-hour-by-the-id', [`${GONE9}    const until = now() + VUG.WINDOW_MS;`, `${BYID9}    const until = now() + VUG.WINDOW_MS;`]);
   const PRESS = [[{ answer: 'always', ttl: '8h' }], [{ answer: 'window' }, { cmd: ['sh', '-c', `curl -s https://${HOST}/v1`] }], [{ answer: 'once' }, ALONE]], pr9 = [], pr9R = []; for (const x of PRESS) { pr9.push(await pressed(RUN, ...x)); pr9R.push(await pressed(x[0].answer === 'window' ? HOURR : ALLOWR, ...x)); }
   ok(pr9.join(' / ') === 'always to conv-2 / window to conv-2 / conversation_gone to nobody' && pr9R.join(' / ') === 'always to conv-1 / window to conv-1 / allowed to nobody', 'its id changed while its card stood open, and the person allows it: always, and for one hour, is conv-2\'s; where the one that asked runs nowhere, the command does not run (RED each, by the id of the card: the earlier id, opened again, has the right, and the command of a conversation that is gone runs)', { pr9, pr9R });
   // THE OWNER'S REVOKE of what the policy judge approves, by both its times, and the look for a fork's own id at the press (at length: test-vault-use-grants ⑱)

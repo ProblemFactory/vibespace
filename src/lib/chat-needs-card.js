@@ -66,7 +66,7 @@ import { inboxModel } from './user-todos-actions.js';
 import { agoText, boxInUse, endCodeOf, stripWithholds, tickDeadlines } from './user-todos-row.js';
 import { HISTORY_FLOOR } from '../history-at.js';   // E8 cut (ii): the hub's list may begin later than the conversation
 import { enterSubmits, imeOwnsKey } from './chat-enter-keys.js'; // the house Enter guard (an IME's own Enter answers nothing — test-enter-census)
-import { needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockOf, newestFirst, settledWords, KIND_WORDS, decidedStamp, decisionCard, VIEWER_ROLE, receiptWords } from '../foryou-actions.js'; // PURE: THE For-you action registry — which items, where, the words
+import { needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockOf, newestFirst, settledWords, KIND_WORDS, decidedStamp, decisionCard, VIEWER_ROLE, recordTail } from '../foryou-actions.js'; // PURE: THE For-you action registry — which items, where, the words
 
 /** B-16a9: a view shorter than this (a chat window under ~480 px) draws its strip as the phone's one row (_dockShort) */
 const SHORT_VIEW_PX = 450;
@@ -808,7 +808,7 @@ export class NeedsCards {
       // lane wake-approve-card: a decision only a person's click makes says WHO and WHEN — «approved by you · 09:41» (the
       // tray row's words, decidedStamp); every other record keeps «approved · 2 min ago»
       const stamp = decidedStamp(e.item, { t });
-      const rw = receiptWords(e.item.resolvedFact && e.item.resolvedFact.receipt, t);   // r5176 (4): the agent's receipt, not on disk / not queued — said, and it redraws the line
+      const rw = recordTail(e.item, t);   // r5176 (4): the agent's receipt, not on disk / not queued — said, and it redraws the line; B-574d: a standing half that was not saved
       const sig = `done\u0000${e.item.status}\u0000${e.item.resolvedBy || ''}\u0000${stamp ? stamp.text : ''}\u0000${words}\u0000${rw}`;   // r6: a grant's life (ended / revoked) redraws the line
       const verb = stamp ? stamp.verb : settledWords(e.item, t, kind);
       const ago = stamp ? stamp.time : agoText(e.item.resolvedAt || e.item.createdAt, t);

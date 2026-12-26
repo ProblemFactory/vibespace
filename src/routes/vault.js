@@ -54,7 +54,7 @@ const STATUS = Object.freeze({
   exists: 409, bad_seed: 400, seed_too_short: 400, bad_uri: 400, hotp_unsupported: 400, bad_digits: 400, bad_period: 400, bad_algorithm: 400, bad_text: 400, bad_name: 400,
   bad_args: 400, not_granted: 403, not_running: 409, failed: 500,
   // lane vault-run-door: the switch and the run card's answer (people's doors)
-  entry_has_its_own_door: 403, entry_unknown: 404, ask_settled: 409, ask_unknown: 404, 'todos-unread': 503 /* B-44f3: For you held unread — the answer doors name it, try once it reads */, ask_expired: 410, ask_changed: 409, bad_answer: 400,
+  entry_has_its_own_door: 403, entry_unknown: 404, ask_settled: 409, ask_unknown: 404, 'todos-unread': 503 /* B-44f3: For you held unread — the answer doors name it, try once it reads */, ask_expired: 410, ask_changed: 409, ask_saving: 409, bad_answer: 400,
   ask_redrawn: 409, restore_failed: 500, store_held: 503,   // 主开发 r3147 (4): store_held = the run store HELD (a press refused by name, the card left open) · lane vault-standing-request r4: the card drawn again at the press · a partial write not put back (by name)
   always_not_offered: 400, conversation_gone: 410,
   window_not_offered: 400, window_card_only: 400, window_end_required: 400, window_too_long: 400, window_excepted: 409,   // lane vault-standing-request r7: «Allow for 1 hour» (r8: + the writer's cap, 除了)
@@ -118,6 +118,7 @@ const WORDS = Object.freeze({
   entry_has_its_own_door: 'that stored value is never used by an agent\'s run — it has its own door',
   entry_unknown: 'that stored value is not there any more',
   ask_settled: 'already answered', ask_unknown: 'that request is gone', ask_expired: 'too late — it was refused after 60 s',
+  ask_saving: 'the answer to this card is being saved: one moment',   // B-574d
   ask_changed: 'the request changed after it was shown — nothing ran', bad_answer: 'the answer is once, always or deny (always: 8h, 30d or forever)',
   ask_redrawn: 'what this card writes changed since it was shown — nothing was written; it is drawn again with the new words: read it and answer again',   // lane vault-standing-request r4 (B)
   restore_failed: 'the write failed partway and what it had written could not be put back on every entry — check «Who may use it…» on its row',   // r4 (C)

@@ -1378,6 +1378,41 @@ console.log('lane vault-paste-request: an agent\'s request for a secret — the 
     appended.length = 0;
     const done = R.renderRow({ item: { ...fieldItem, status: 'done', resolvedBy: 'stored' }, resolved: true }, ctx);
     ok(appended.length === 0 && !/ut-secret-plan/.test(done.innerHTML) && verdictOfGuard(/saved to the vault/.test(done.innerHTML)), 'a RESOLVED row draws no box and says «saved to the vault»', done.innerHTML.slice(0, 300));
+    // B-574d: WHILE THE ANSWER IS BEING SAVED (`action.saving`, the door's own mark) there is nothing to type or to refuse: no box, one sentence in its place; not landed, the box stands again
+    {
+      const saving = { ...fieldItem, status: 'open', action: { ...fieldItem.action, saving: 'store' } };
+      const drawn = (RR, item) => { appended.length = 0; const h = RR.renderRow({ item }, ctx).innerHTML; return { boxes: appended.length, said: h.split('The permission is being saved…').length - 1, plan: /ut-secret-plan/.test(h) }; };
+      // a row that stands in the page: its innerHTML makes its parts anew, as a browser does
+      const standing = (boxed) => {
+        const el = realCreate('div'), part = () => { const b = realCreate('div'); b.className = 'ut-body'; return b; };
+        let html = ''; el.append(part()); if (boxed) el.children[0].append(B.secretBoxEl(fieldItem));
+        Object.defineProperty(el, 'innerHTML', { get: () => html, set: (v) => { html = v; el.children = []; el.append(part()); } });
+        return el;
+      };
+      const boxes = (el) => el.querySelectorAll('.ut-secret').length;
+      const patched = (RR) => { const el = standing(true), seen = [boxes(el)]; RR.patchRow(el, { item: saving }, ctx); seen.push(boxes(el), el.innerHTML.split('The permission is being saved…').length - 1); RR.patchRow(el, { item: { ...fieldItem, status: 'open' } }, ctx); seen.push(boxes(el)); return seen.join(); };
+      const now = drawn(R, saving), over = patched(R);
+      ok(now.boxes === 0 && now.said === 1 && now.plan && over === '1,0,1,1', 'SAVING: a row drawn while the answer is being saved holds no box and says so once under the request\'s words; the row that stood with its box loses it at the repaint, and gets one again where the answer was not saved', { now, over });
+      const { mutantCopies } = await import(path.join(ROOT, 'scripts/mutant-copy.mjs'));
+      const M = mutantCopies('utsaving', ROOT), REL = 'src/lib/user-todos-row.js', src = fs.readFileSync(path.join(ROOT, REL), 'utf8');
+      const Rs = await import(pathToFileURL(M.write(REL, editAnchor(src, "import { isSecretAsk, takesSecret, secretBoxEl } from './vault-paste-box.js';", "import { isSecretAsk, secretBoxEl } from './vault-paste-box.js'; const takesSecret = isSecretAsk;", REL), 'boxstays')).href);
+      const redNow = drawn(Rs, saving), el2 = standing(false); Rs.patchRow(el2, { item: saving }, ctx);
+      ok(redNow.boxes === 1 && boxes(el2) === 1, 'RED (B-574d): with the box judged by the request alone, a card that is being saved draws its box and its two buttons, and a repaint puts them back', { redNow, repaint: boxes(el2) });
+      // a press that came before the page heard of it: the box says it in the page's words, and so does a login's
+      const early = { runAction: async (item, answer, extra) => { extra.onRefusal('ask_saving', { error: 'the hub\'s own words' }); return false; } };
+      const lbox = B.secretBoxEl(fieldItem); lbox.dataset.target = 'login';   // its fields are another block's; the press, the refusal and its words are the login's own road
+      input.value = V;
+      const a1 = await B.submitSecretBox(early, fieldItem, box, 'store'), kept = input.value === V, a2 = await B.submitSecretBox(early, fieldItem, lbox, 'deny');
+      const lwords = lbox.querySelector(':scope > .ut-secret-state > .ut-secret-words').textContent;
+      ok(!a1 && !a2 && kept && words() === 'Your answer is being saved. One moment.' && lwords === words(), 'a second press while the first is being saved is refused in the page\'s own words, by the plain box and by a login\'s, and what was typed stays', { words: words(), lwords, kept });
+      input.value = '';
+      // THE ENDING OF A KEY'S CARD whose answer did not reach the disk is ONE sentence, never two that say the same
+      const ended = (RR, why) => RR.renderRow({ item: { id: 'ut-k1', status: 'done', origin: 'automation', urgency: 'normal', text: 'Key «ops» asks', createdAt: Date.now(), resolvedAt: Date.now(), resolvedBy: 'ask-over', resolvedFact: { notKept: why }, action: { type: 'automation-ask', askId: 'a'.repeat(32) } }, resolved: true }, ctx).innerHTML;
+      const Rt = await import(pathToFileURL(M.write(REL, editAnchor(src, "return item && item.resolvedFact && item.resolvedFact.notKept ? '' : t('this request is over — the agent can ask again');", "return t('this request is over — the agent can ask again');", REL), 'saidtwice')).href);
+      const one = [ended(R, 'key'), ended(R, 'restart')], two = ended(Rt, 'key');
+      ok(one[0].includes('your answer could not be saved, so nothing ran · the agent can ask again') && one[1].includes('VibeSpace restarted before it could run · the agent can ask again') && one.every((h) => !h.includes('this request is over')) && two.includes('this request is over'),
+        'a key\'s card that ended because its answer was not saved says that and nothing beside it (RED: «this request is over» stood behind it)', one.map((h) => (h.match(/ut-meta[\s\S]{0,260}/) || [h.slice(-260)])[0]));
+    }
     // lane channel-reauth-visible: A DEAD SIGN-IN's item says its verb in WORDS — «Reconnect» on its own line under the sentence,
     // the producer-action road (`.ut-action-reset` ⇒ model.runAction ⇒ the account's Re-authorize dialog); a names item (a
     // permission missing, the sign-in alive) keeps its icon button; a resolved one draws neither
@@ -3159,7 +3194,7 @@ console.log('㊵ 主开发 r5164 (2) / r5176 (4): the agent\'s receipt of a pers
   const two = ['the agent\'s receipt of your answer is not on disk yet — if VibeSpace restarts before it is written, the agent will not hear it', 'the agent was not told — its receipt of your answer could not be queued'];
   ok(gateOf(two.every((k) => keys.includes(k))) && verdictOfGuard(two.every((k) => zh.includes(lit(k) + ':') && ja.includes(lit(k) + ':'))), '㊵ …both sentences have a zh and a ja row', two.filter((k) => !zh.includes(lit(k) + ':') || !ja.includes(lit(k) + ':')));
   const CN = fs.readFileSync(path.join(ROOT, 'src/lib/chat-needs-card.js'), 'utf8');
-  ok(gateOf(CN.includes('const rw = receiptWords(e.item.resolvedFact && e.item.resolvedFact.receipt, t);')) && gateOf(CN.includes('\\u0000${words}\\u0000${rw}`')) && verdictOfGuard(CN.includes('${escHtml(verb + (rw ? ` · ${rw}` : \'\'))}')), '㊵ …the chat card\'s resolved line says the same words, and the mark redraws it (its key carries them)');
+  ok(gateOf(CN.includes('const rw = recordTail(e.item, t);')) && gateOf(CN.includes('\\u0000${words}\\u0000${rw}`')) && verdictOfGuard(CN.includes('${escHtml(verb + (rw ? ` · ${rw}` : \'\'))}')), '㊵ …the chat card\'s resolved line says the same words, and the mark redraws it (its key carries them)');
 }
 // device-update unit 3 (round 396 S5): THE MACHINE's ONE «could not update» ITEM DRAWN by THE ONE RENDERER (saidLine) on a zh page and a ja
 // page, through the real i18n — its NESTED words: the cause a words param, the next try an instant clause ahead and past, a record with

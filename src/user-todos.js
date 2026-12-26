@@ -1448,6 +1448,7 @@ class UserTodoManager {
       const no = decisionRefusal(item, 'done', end);
       if (no) { console.warn(`[user-todos] ${id}: a producer's settle (${String(by)}${fact && fact.outcome ? ` / ${String(fact.outcome)}` : ''}) is not one of its row's ends — the item stays open (${no.code})`); continue; }   // r8: said, never silent
       item.status = 'done'; item.resolvedAt = now; item.resolvedBy = end;
+      if (item.action && item.action.saving) { const { saving: _over, ...action } = item.action; item.action = action; }   // B-574d: what it was waiting for is known
       if (fact) item.resolvedFact = end !== by ? { ...fact, ...(fact.outcome === 'late-allowed' ? { late: true } : {}) } : { ...fact };
       (hidden ? restamped : went).push(item);
     }

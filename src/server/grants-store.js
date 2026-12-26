@@ -722,6 +722,8 @@ function forDir(dataDir) {
 }
 
 /** `landing` of the store a door has (one with no disk of its own, a suite's stand-in: the step goes at once) */
+/** …and the ask alone, for a step whose first half does not wait (src/server/vault-run-door.js): `fn` changes the grants → { value, none: nothing is on its way to the disk, landed() } */
+const answering = (g, fn, how = {}) => (g && typeof g.answering === 'function' ? g.answering(fn, how) : { value: fn(), none: true, landed: async () => ({ ok: true }) });
 const landing = (g, fn, then = (v) => v, how = {}) => { if (g && typeof g.landing === 'function') return g.landing(fn, then, how); const v = fn(); return v && v.ok ? then(v) : v; };
 /** what stands of `acts` (each says which store it changed) → `answer` once, as `hear` gives it */
 function hearActs(acts, answer) {
@@ -780,4 +782,4 @@ function note(act) { const ctx = ACTS.getStore(); if (!ctx || ctx.over) return f
 /** What the hub writes beside a request, and nobody asked for in it (what a load carries behind an unlock): no act of that request, whose answer says nothing of it */
 const unasked = (fn) => ACTS.run(null, fn);
 
-module.exports = { create, install, installGeneration, store, forDir, followConversation, answerAfterLanding, landing, note, unasked, NOT_SAVED, STORE_REFUSALS, AUDIT_ROTATE_BYTES };
+module.exports = { create, install, installGeneration, store, forDir, followConversation, answerAfterLanding, landing, answering, note, unasked, NOT_SAVED, STORE_REFUSALS, AUDIT_ROTATE_BYTES };

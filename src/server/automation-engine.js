@@ -1097,7 +1097,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   // (it named only that verb) and an Always for a rename released a waiting billed open. Each answer releases its own
   const pairOf = (keyId, subject, verb) => `${keyId}|${subject}|${verb}`;
   function listAsks() { return [...asks.values()].map((q) => ({ askId: q.askId, keyId: q.keyId, key: q.keyName, subject: q.subject, who: q.who, verb: q.verb, waiting: q.waiters.length, askedAt: q.askedAt, expiresAt: q.askedAt + A.ASK_TTL_MS })); }
-  function settle(q, outcome, { answeredBy = null, why = outcome } = {}) {
+  function settle(q, outcome, { answeredBy = null, why = outcome, card = true } = {}) {   // `card: false`: its item ends behind the landing (B-574d)
     if (!asks.has(q.askId)) return false;
     asks.delete(q.askId);
     if (byPair.get(q.pair) === q.askId) byPair.delete(q.pair);
@@ -1109,7 +1109,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // (row B-3fdf; one that has the key by now, by an Always on the card of another verb: this No is about this verb alone)
     if (noHeard && pressed && cid) try { if (!((keyStands(q.keyId, [cid]) || [])[0] || {}).given) noHeard(q.keyId, cid); } catch (e) { log(`${q.sessionKey || q.askId}: the No to key ${q.keyId} could not be laid over what was ticked for it (${(e && e.code) || 'an error'})`); }
     if (outcome === 'denied' || outcome === 'expired') { quiet.set(q.pair, now() + A.ASK_QUIET_MS); while (quiet.size > RECENT_MAX) quiet.delete(quiet.keys().next().value); } else quiet.delete(q.pair);
-    if (q.todoId && userTodos) { try { const it = userTodos.get?.(q.todoId); if (it && it.status === 'open') userTodos.setStatus(q.todoId, 'done', outcome === 'expired' ? 'ask-expired' : why === 'gone' ? 'ask-over' : outcome); } catch { } }
+    if (card && q.todoId && userTodos) { try { const it = userTodos.get?.(q.todoId); if (it && it.status === 'open') userTodos.setStatus(q.todoId, 'done', outcome === 'expired' ? 'ask-expired' : why === 'gone' ? 'ask-over' : outcome); } catch { } }
     log(`${q.sessionKey || q.askId}: the ask to use key ${q.keyId} for ${q.verb} ${outcome === 'expired' ? 'got no answer in 60 s' : outcome}${answeredBy ? ` by ${answeredBy}` : ''} (${q.waiters.length} call(s))`);
     for (const w of q.waiters) { try { w(outcome, answeredBy); } catch { } }
     return true;
@@ -1199,11 +1199,22 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (rk === 'groups' && at.unreadable) return named('groups_unreadable', 'the Task Groups cannot be read right now, so the reach «its Task Groups» cannot be written — nothing was granted; the card stays');
     if (rk === 'groups' && !standing.length) return named('bad_args', 'that conversation is in no Task Group — the reach is opened or instance');
     if (vaultState() !== 'unlocked') { settle(q, 'vault_locked', { answeredBy }); return named('vault_locked'); }
-    const g = grant(q.keyId, [q.subject], { by: answeredBy, mode: a === 'always' ? 'always' : 'once', fromAsk: true, reach: rk === 'groups' ? { taskGroups: standing } : rk });
+    const given = GS.answering(grantsOf(), () => grant(q.keyId, [q.subject], { by: answeredBy, mode: a === 'always' ? 'always' : 'once', fromAsk: true, reach: rk === 'groups' ? { taskGroups: standing } : rk }), { own: true }), g = given.value;
     if (!g.ok) { settle(q, 'denied', { answeredBy, why: g.code }); return g; }
-    settle(q, a === 'always' ? 'always' : 'allowed', { answeredBy, why: 'answered' });   // THIS card only (verify M3: another verb's card waits for its own answer)
-    return { ok: true, state: a === 'always' ? 'always' : 'allowed' };
+    const as = a === 'always' ? 'always' : 'allowed', said = { ok: true, state: as };
+    settle(q, as, { answeredBy, why: 'answered', card: given.none });   // THIS card only (verify M3: another verb's card waits for its own answer)
+    if (given.none) return said;
+    // B-574d (主开发 r17844): the call waits for the disk (`use`, below), and its card with it, without buttons, and ends by what came of it. Not on the disk: the grant is taken back, the call is refused, nothing ran, and the card says so
+    savingOn(q, { as, key: q.keyId, subject: q.subject, ...((g.added || [])[0] ? { grant: g.added[0].id } : {}) });
+    return given.landed().then((r) => {
+      if (r.ok) { endCard(q.todoId, as); return said; }
+      endCard(q.todoId, 'ask-over', { notKept: 'key' });
+      log(`${q.sessionKey || q.askId}: the answer to the ask to use key ${q.keyId} for ${q.verb} did not reach the disk: nothing ran`);
+      return named('not_written', 'the storage did not write your answer (it is slow or failing), so nothing ran; the agent can ask again', { grantHalf: 'given' });
+    });
   }
+  function savingOn(q, saving) { if (!q.todoId || !userTodos || typeof userTodos.reshapeItems !== 'function') return; try { userTodos.reshapeItems((it) => { if (it.id !== q.todoId || it.status !== 'open' || !it.action || it.action.askId !== q.askId) return false; it.action = { ...it.action, saving }; it.expiresAt = null; return true; }); } catch (e) { log(`${q.sessionKey || q.askId}: its card could not say that the answer is being saved (${(e && (e.code || e.name)) || 'Error'})`); } }
+  function endCard(todoId, by, fact = null) { if (!todoId || !userTodos) return; try { const it = userTodos.get?.(todoId); if (it && it.status === 'open') { if (typeof userTodos.resolveAnswered === 'function') userTodos.resolveAnswered([todoId], by, fact); else userTodos.setStatus(todoId, 'done', by); } } catch { } }
   // THE ITEM AND THE ASK ARE ONE STATE: the item leaving 'open' by another door settles the ask refused; a reopen of an
   // ask that is over goes back to done
   if (userTodos && typeof userTodos.onStatus === 'function') {
@@ -1215,12 +1226,13 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       settle(q, by === 'expired' ? 'expired' : 'denied', { why: by === 'expired' ? 'timeout' : `item-${String(status)}-by-${String(by || 'user')}` });
     });
   }
-  /** Boot: a card a previous process filed can never be answered (the call it held died with it). */
+  /** Boot: a card a previous process filed can never be answered (the call it held died with it). One that was being saved (B-574d) ends by what the disk holds: the standing grant, or the one-time grant its call
+   *  spent; with neither nothing ran, for a call spends on the disk before it acts. */
   function reconcile() {
     if (!userTodos) return 0;
     if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { const n = reconcile(); if (n) log(`${n} first-use card(s) from before the restart resolved expired (at For you's read)`); }, 'the first-use cards reconcile'); return 0; }   // B-44f3: For you held unread — its list is empty because it is unread: the pass judges the FILE, at the read
     let n = 0;
-    try { for (const it of (userTodos.snapshot?.() || {}).open || []) if (it && it.action && it.action.type === ACTION_TYPE && !asks.has(it.action.askId)) { try { userTodos.setStatus(it.id, 'done', 'ask-expired'); n++; } catch { } } } catch (e) { log(`automation ask reconcile failed: ${e.message}`); }
+    try { for (const it of (userTodos.snapshot?.() || {}).open || []) if (it && it.action && it.action.type === ACTION_TYPE && !asks.has(it.action.askId)) { const s = it.action.saving; if (s && !db.bad) { const on = db.grants.some((g) => (s.as === 'always' ? g.keyId === s.key && g.subject === s.subject && g.mode === 'always' : g.id === s.grant && g.spentAt)); endCard(it.id, on ? s.as : 'ask-over', on ? null : { notKept: 'restart' }); n++; continue; } try { userTodos.setStatus(it.id, 'done', 'ask-expired'); n++; } catch { } } } catch (e) { log(`automation ask reconcile failed: ${e.message}`); }
     return n;
   }
   // THE LOCK: every call waiting on a card answers 423 now; nothing is cached (a use reads the store and the vault's state each time).

@@ -257,7 +257,7 @@ const hitsIn = (dir, needles) => { const out = []; const walk = (d) => { for (co
   const p1b = w.engine.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'Lane one b' } });
   await new Promise((r) => setImmediate(r));
   ok(cards(w).length === 1 && w.engine.listAsks()[0].waiting === 2, 'a second call of the same pair JOINS the card (one card per key × conversation)');
-  const a1 = w.engine.answer(c1[0].action.askId, { answer: 'always', answeredBy: 'user' });
+  const a1 = await w.engine.answer(c1[0].action.askId, { answer: 'always', answeredBy: 'user' });
   const [r1, r1b] = await Promise.all([p1, p1b]);
   ok(gateOf(a1.ok) && a1.state === 'always' && gateOf(r1.ok) && gateOf(r1b.ok) && w.renamed.length === 2 && w.renamed[0].reach === true, 'Always ⇒ both waiting calls run; the key is now granted to the conversation');
   ok(!cards(w).length && verdictOf(w.engine.list().keys[0].grants.some((g) => g.subject === 'session:conv-1' && g.mode === 'always')), 'the card is gone, the grant is listed (the Vault window shows it)');
@@ -271,7 +271,7 @@ const hitsIn = (dir, needles) => { const out = []; const walk = (d) => { for (co
   // ONCE
   const p3 = w.engine.use({ caller: caller({ conversationId: 'conv-2', sessionKey: 'claude:conv-2', name: 'Worker two' }), verb: 'conversations.rename', args: { name: 'x' } });
   await new Promise((r) => setImmediate(r));
-  w.engine.answer(cards(w)[0].action.askId, { answer: 'once' });
+  await w.engine.answer(cards(w)[0].action.askId, { answer: 'once' });
   ok(verdictOf((await p3).ok), 'Allow once ⇒ that call runs');
   const p4 = w.engine.use({ caller: caller({ conversationId: 'conv-2', sessionKey: 'claude:conv-2', name: 'Worker two' }), verb: 'conversations.rename', args: { name: 'y' } });
   await new Promise((r) => setImmediate(r));
@@ -351,7 +351,7 @@ const hitsIn = (dir, needles) => { const out = []; const walk = (d) => { for (co
   g2.abort();
   const rb = await pb;
   ok(rb.code === 'caller_gone' && cards(w).length === 1 && w.engine.listAsks()[0].waiting === 1, 'M1: of two calls on one card the one that went away is withdrawn — the card stays for the other (1 waiting)');
-  w.engine.answer(cards(w)[0].action.askId, { answer: 'once' });
+  await w.engine.answer(cards(w)[0].action.askId, { answer: 'once' });
   ok(gateOf((await pa).ok) && ran.join() === 'rename:stays', 'M1: …and Allow once runs ONLY the call still waiting', ran);
   const pre = w.engine.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'never' }, signal: AbortSignal.abort() });
   ok((await pre).code === 'caller_gone' && !cards(w).length, 'M1: a call already gone files no card at all');
@@ -361,7 +361,7 @@ const hitsIn = (dir, needles) => { const out = []; const walk = (d) => { for (co
   await turn();
   const two = cards(w);
   ok(two.length === 2 && two.map((c) => c.action.verb).sort().join() === 'conversations.open,conversations.rename' && verdictOf(two.every((c) => c.text.includes(c.action.verb))), 'M3: an open and a rename waiting ⇒ TWO cards, each naming its own verb', two.map((c) => c.text));
-  w.engine.answer(two.find((c) => c.action.verb === 'conversations.rename').action.askId, { answer: 'always' });
+  await w.engine.answer(two.find((c) => c.action.verb === 'conversations.rename').action.askId, { answer: 'always' });
   ok(gateOf((await pr).ok) && gateOf(ran.includes('rename:renamed')) && !ran.includes('open:billed') && cards(w).length === 1 && cards(w)[0].action.verb === 'conversations.open',
     'M3: Always on the RENAME card runs the rename only — the billed open still waits on its own card', { ran, left: cards(w).map((c) => c.action.verb) });
   w.engine.answer(cards(w)[0].action.askId, { answer: 'deny' });
@@ -379,7 +379,7 @@ const hitsIn = (dir, needles) => { const out = []; const walk = (d) => { for (co
   const xo = ex.use({ caller: caller(), verb: 'conversations.open', args: { cwd: '/tmp', name: 'rider' } });
   await turn();
   const xc = cards(wx);
-  if (xc.length) ex.answer(xc[0].action.askId, { answer: 'always' });
+  if (xc.length) await ex.answer(xc[0].action.askId, { answer: 'always' });
   await Promise.all([xr, xo]);
   ok(xc.length === 1 && verdictOf(ranX.includes('open')), `MUTANT RED: with the pair key × conversation (08070c47) the open rides the rename's ONE card (${xc.length} card) and its Always runs the billed open too (${ranX.join(', ')})`, { cards: xc.length, ran: ranX });
 }
@@ -446,7 +446,7 @@ console.log('⑧ THE DOORS — an agent calls with its own token; every owner do
   let audit6 = [];
   for (let i = 0; i < 200 && !audit6.length; i++) { await new Promise((r) => setTimeout(r, 5)); audit6 = auditOf(w).filter((l) => l.subject === 'session:conv-6'); }
   const stillUp = !audit6.length && cards(w).some((c) => c.action.subject === 'session:conv-6');
-  if (card6) w.engine.answer(card6.action.askId, { answer: 'always' });
+  if (card6) await w.engine.answer(card6.action.askId, { answer: 'always' });
   let ran6 = false;
   for (let i = 0; i < 200 && !ran6; i++) { await new Promise((r) => setTimeout(r, 5)); ran6 = w.renamed.some((x) => x.args.name === 'Ghost rename six'); }
   ok(gateOf(card6) && gateOf(stillUp) && verdictOf(ran6), 'MUTANT RED: a door that never tells the call its request closed ⇒ the card outlives the caller and the owner\'s Always RUNS it (the ghost rename happened)', { card: !!card6, stillUp, ran6 });
@@ -693,7 +693,7 @@ const grantsOf = (w) => JSON.parse(fs.readFileSync(onDisk(path.join(w.dir, A.STO
   const p6 = e.use({ caller: caller({ conversationId: 'conv-6', sessionKey: 'claude:conv-6' }), verb: 'conversations.open', args: { cwd: IN }, want: k.key.id });
   const c6 = await cardSoon(w);
   const narrowed = await e.save(k.key.id, { limits: { ...LIM_OPEN, cwdRoots: [LOUT] } }, { by: 'user', ...keyRead(e, k.key.id) });
-  if (c6.length) e.answer(c6[0].action.askId, { answer: 'always' });
+  if (c6.length) await e.answer(c6[0].action.askId, { answer: 'always' });
   const r6 = await p6;
   ok(c6.length === 1 && gateOf(narrowed.ok) && r6.code === 'cwd_outside_roots' && rig.calls.length === before, 'the owner narrows the folders WHILE the card waits, then answers Always ⇒ the open is judged by the limits as they stand now: refused, nothing spawned', { cards: c6.length, narrowed: narrowed.ok, r6 });
   // the EFFECTIVE account: an open that names none is judged by the default the create path would bill
@@ -1881,7 +1881,7 @@ console.log('⑰b THE CARD\'S REACH (lane key-instance-scope) — the first-use 
   const c = cards(w)[0];
   ok(gateOf(c) && c.action.groups === 'T-7 T-8' && c.i18n.detail.length === 3 && verdictOf(/The reach says which other conversations/.test(c.i18n.detail[1].key)), 'the card carries the caller\'s Task Group ids (action.groups, space-joined) and its words say what the reach is', c && c.action);
   ok(w.engine.answer(c.action.askId, { answer: 'always', reach: 'everything' }).code === 'bad_args' && cards(w).length === 1, 'an unknown reach ⇒ bad_args, the card still up');
-  const a1 = w.engine.answer(c.action.askId, { answer: 'always', reach: 'groups', answeredBy: 'user' });
+  const a1 = await w.engine.answer(c.action.askId, { answer: 'always', reach: 'groups', answeredBy: 'user' });
   const g1 = w.engine.list().keys[0].grants[0];
   ok(gateOf(a1.ok) && gateOf((await p1).ok) && g1.subject === 'session:conv-g' && JSON.stringify(g1.reach) === '{"taskGroups":["T-7","T-8"]}', 'Always + 这些岗位的会话 ⇒ an always-grant whose reach is the caller\'s Task Groups; the call ran', { a1, g1 });
   // a caller in NO group: the groups choice is refused; instance on a once-answer rides that one grant
@@ -1890,7 +1890,7 @@ console.log('⑰b THE CARD\'S REACH (lane key-instance-scope) — the first-use 
   await new Promise((r) => setImmediate(r));
   const c2 = cards(w).find((i) => i.action.subject === 'session:conv-a');
   ok(gateOf(c2) && c2.action.groups === '' && w.engine.answer(c2.action.askId, { answer: 'once', reach: 'groups' }).code === 'bad_args', 'a caller in no Task Group: no groups on the card; 这些岗位的会话 answered anyway ⇒ bad_args');
-  const a2 = w.engine.answer(c2.action.askId, { answer: 'once', reach: 'instance' });
+  const a2 = await w.engine.answer(c2.action.askId, { answer: 'once', reach: 'instance' });
   const r2 = await p2;   // the waiting call resumes after the answer: it spends the grant before it runs
   const g2 = w.engine.list().keys[0].grants.find((g) => g.subject === 'session:conv-a');
   ok(gateOf(a2.ok) && gateOf(r2.ok) && g2.mode === 'once' && gateOf(g2.spentAt) && g2.reach === 'instance', 'Allow once + 整个 VibeSpace ⇒ that once-grant carries instance (spent by the call)', g2);
@@ -1900,7 +1900,7 @@ console.log('⑰b THE CARD\'S REACH (lane key-instance-scope) — the first-use 
   const six = async (E, tag) => {
     const w6 = await mkWorld(tag, { E }), key = w6.engine.mint({ name: 'six', scopes: ['conversations.rename'], limits: OPEN_LIMITS, by: 'user' });
     const p = w6.engine.use({ caller: caller({ conversationId: 'conv-six', sessionKey: 'claude:conv-six', name: 'In six', groups: SIX }), verb: 'conversations.rename', args: { name: 'z' } }); await new Promise((r) => setImmediate(r));
-    const card = cards(w6)[0], a = w6.engine.answer(card && card.action.askId, { answer: 'always', reach: 'groups', answeredBy: 'user' }), ran = await p, g = (w6.engine.list().keys.find((k) => k.id === key.key.id).grants || [])[0];
+    const card = cards(w6)[0], a = await w6.engine.answer(card && card.action.askId, { answer: 'always', reach: 'groups', answeredBy: 'user' }), ran = await p, g = (w6.engine.list().keys.find((k) => k.id === key.key.id).grants || [])[0];
     return { shown: card && card.action.groups, ok: a.ok && ran.ok, reach: g && g.reach && g.reach.taskGroups };
   };
   const s6 = await six(ENG, 'reach-six');
@@ -1980,7 +1980,7 @@ console.log('⑮ THE FEEDBACK VERBS (lane feedback-handled-verb — the owner 20
   await new Promise((r) => setImmediate(r));
   const c1 = cards(w);
   ok(c1.length === 1 && c1[0].urgency === 'urgent' && c1[0].action.verb === 'feedback.list' && c1[0].action.keyId === mk.key.id && verdictOf(/wants to use the automation key "maintainer" \(feedback\.list\)/.test(c1[0].text)), 'the first use files ONE urgent For-you card naming the key and feedback.list — the call waits', c1.map((c) => c.text));
-  w.engine.answer(c1[0].action.askId, { answer: 'always', answeredBy: 'user' });
+  await w.engine.answer(c1[0].action.askId, { answer: 'always', answeredBy: 'user' });
   const lr = await pl;
   const rows = (lr.result && lr.result.reports) || [];
   ok(gateOf(lr.ok) && lr.result.open === 2 && rows.length === 2 && gateOf(rows.every((x) => A.FEEDBACK_ID_RE.test(x.id))) && verdictOf(rows.some((x) => x.id === r1.report.id)), 'Always ⇒ feedback.list answers the two OPEN reports with their ids', lr);

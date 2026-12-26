@@ -235,7 +235,7 @@ async function runAnswered(w, args, { answer = 'once', reauthed = false, door = 
   while (!settled && Date.now() - t < 3000) { const c = cardsOf(w); if (c.length) { card = c[c.length - 1]; break; } await sleep(5); }
   if (answer === null) return { r: p, card, a: null };   // the caller answers (or not) itself — `r` is the pending run
   let a = null;
-  if (card && answer) a = door.answer(card.action.askId, { answer, reauthed, ...(ttl ? { ttl } : {}) });
+  if (card && answer) a = await door.answer(card.action.askId, { answer, reauthed, ...(ttl ? { ttl } : {}) });
   return { r: await p, card, a };
 }
 const openRow = (w, id = 'mounts:m1#secretKey') => w.door.setRunnable({ id, on: true, reauthed: true });

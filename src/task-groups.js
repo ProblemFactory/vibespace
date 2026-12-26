@@ -365,7 +365,7 @@ const archivableId = (id) => typeof id === 'string' && /^[\w-]{1,80}$/.test(id);
 const ARCHIVE_BUSY = (why) => Object.assign(new Error(`the Activity log's storage is still writing (${why}) — nothing was changed; try again in a moment`), { code: 'EVSARCHIVEBUSY' });
 /** row B-96a4: a delete that did not happen, by how far it came — nothing moved (KEPT); the codes alone are left (PART); all it was allowed is
  *  gone and its archived Activity log could not be removed (ARCHIVE). `cause` = the store's own code, for the page's advice */
-const RIGHTS_REFUSALS = Object.freeze({ TASK_RIGHTS_KEPT: 'this Task Group was not deleted and nothing has changed: what it was allowed could not be taken back', TASK_RIGHTS_PART: 'this Task Group was not deleted: it has lost what it was allowed, except its two-step codes — delete it again to finish', TASK_RIGHTS_UNSAVED: 'this Task Group was not deleted yet: what it was allowed is taken back, and that is not saved yet — delete it again to finish', TASK_ARCHIVE_KEPT: 'this Task Group was not deleted: its archived Activity log could not be removed; what it was allowed has been taken back already — delete it again to finish' });
+const RIGHTS_REFUSALS = Object.freeze({ TASK_RIGHTS_KEPT: 'this Task Group was not deleted and nothing has changed: what it was allowed could not be taken back', TASK_RIGHTS_PART: 'this Task Group was not deleted: it has lost what it was allowed, except its two-step codes — delete it again to finish', TASK_RIGHTS_UNSAVED: 'this Task Group was not deleted yet: what it was allowed is taken back, and that is not saved yet — delete it again to finish', TASK_RIGHTS_GONE: 'this Task Group was not deleted: what it was allowed has been taken back, but Task Groups cannot be read now — delete it again once they can', TASK_ARCHIVE_KEPT: 'this Task Group was not deleted: its archived Activity log could not be removed; what it was allowed has been taken back already — delete it again to finish' });
 const rightsError = (code, why, cause = null) => Object.assign(new Error(`${RIGHTS_REFUSALS[code]} (${why})`), { code, why: String(why), ...(cause ? { cause: String(cause) } : {}) });
 // r2292: an IMPORT whose owed archive months could not be written first (the storage keeps failing) — refused by name, nothing imported
 // B-574d, S-groups' import doors (主开发 r13005 (1)): an import still WAITING its turn when the hub stops — nothing of it applied, answered
@@ -3490,7 +3490,7 @@ class TaskGroupManager {
     const g = this._grants(), take = () => { this._takeRights(id, mine, by); return { ok: true }; };
     if (!g || typeof g.landing !== 'function') { take(); return this._dropRecord(id, held()); }
     let waited = false; const r = g.landing(take, () => {
-      if (waited) try { this._refuseUnread('deleting a Task Group'); } catch (e) { throw rightsError('TASK_RIGHTS_UNSAVED', e.message, e.code); }
+      if (waited) try { this._refuseUnread('deleting a Task Group'); } catch (e) { throw rightsError('TASK_RIGHTS_GONE', e.message, e.code); }   // (that one IS saved: what stops the delete is the list of the groups)
       if (!this._state.tasks[id]) return undefined;
       const now = held();   // what it was given while that was on its way goes too, before its record
       return waited && now.ok && (now.to.length || now.codes.length) ? this._removeNow(id, by) : this._dropRecord(id, now);

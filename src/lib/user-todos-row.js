@@ -42,10 +42,10 @@ import { isSettingKey, SETTINGS_SCHEMA } from './settings-schema.js'; // lane se
 import { linkedHtml, segmentText, maskedLinkNote, maskedNoteOf } from './foryou-links.js'; // PURE (lane foryou-attachments): THE links in an item's words — one grammar with the chat
 import { cardWords, progressWords } from './app-card-model.js'; // design 009: THE words of an app install's one card (PURE)
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
-import { buttonsOf, buttonsNoteOf, endWordsOf, plainWordsOf, receiptWords } from '../foryou-actions.js';   // lane queued-is-not-woke: a row's declared buttons
+import { buttonsOf, buttonsNoteOf, endWordsOf, plainWordsOf, receiptWords, recordTail, savingWords, settledWords } from '../foryou-actions.js';   // lane queued-is-not-woke: a row's declared buttons
 import { decidedStamp, PERSON_DECIDES, closersOf, doorOf, isParkedAsk, isHidden, expiryWords, isDecisionRow, grantWords, verbsOf, runCardOf, runStripOf, factsDroppedWords, deadlineOf, endOf, ruledOf } from '../foryou-actions.js'; // PURE (lane wake-approve-card): THE decided stamp «approved by you · 09:41» — one spelling with the chat card; r3: the closers a row draws, a pointer's hide, a wake ask's lifetime
 import { fieldWhole } from '../inbox-origin.js'; // PURE: batch 47's cure — only the AGENT's own ask (isAsk: via 'ask', vibespace-ask) has whole words; B-76dc: fieldWhole = the ONE answer every surface asks
-import { isSecretAsk, secretBoxEl } from './vault-paste-box.js'; // lane vault-paste-request: an agent's request for a secret — its masked paste box (kept across repaints, like the reply box)
+import { isSecretAsk, takesSecret, secretBoxEl } from './vault-paste-box.js'; // lane vault-paste-request: an agent's request for a secret — its masked paste box (kept across repaints, like the reply box)
 import { pressVerdict as settingPressVerdict, isProposable, isSettingChange, holdIsLive, PROPOSABLE } from '../ask-setting.js'; // PURE (CJS, lane setting-doors pick 2): an ask that PROPOSES one change of one setting — THE verdict the card draws (the hub judges it again)
 import { apiTechInItem } from './channel-api-card-view.js'; // row B-46db: a raw-API item's fold draws the call's own card when it is opened
 import { techSaid } from '../channel-api-card.js'; // PURE (CJS): a storage command's lines, the card's own words in them in the page's language
@@ -77,6 +77,7 @@ export function itemExpiryText(i, t, notice = false) {
 export function statusWords(i, t) {
   if (isHidden(i)) return t('hidden — nothing was decided');
   if (i && i.resolvedBy === 'ask-expired' && i.action) return t('timed out — the agent\'s command was refused (it may ask again)'); // r7 addendum: an ask nobody answered in time keeps its place, its outcome said (never «done»)
+  if (i && i.resolvedBy === 'ask-over' && i.resolvedFact && i.resolvedFact.notKept) return settledWords(i, t); // B-574d: a key's card whose answer did not reach the disk
   const end = endOf(i);
   if (end && end.unknown) return t('outcome unknown'); // r8: a decision row's end this client cannot classify — its code beside it (endCodeOf), never «done»
   return i && i.status === 'dismissed' ? t('dismissed') : t('done');
@@ -100,7 +101,7 @@ function heldDropTail(item, t) {
  *  words; no path, no value. */
 export function resolvedByText(by, t, item = null) {
   const base = resolvedByTextOf(by, t, item);
-  const tail = receiptWords(item && item.resolvedFact && item.resolvedFact.receipt, t);
+  const tail = recordTail(item, t);
   return tail ? (base ? `${base} · ${tail}` : tail) : base;
 }
 /** Who resolved it, in words ('expired' = the store's sweep, 'reply' = the
@@ -132,7 +133,7 @@ function resolvedByTextOf(by, t, item = null) {
   if (by === 'revoked') return t('access removed');
   if (by === 'ask-expired') return item && item.action ? '' : t('expired'); // r7 addendum: the status word says it all (statusWords — «timed out — the agent's command was refused …»)
   if (by === 'ask-changed') return t('not run — it changed after it was shown'); // verify-r6 W1
-  if (by === 'ask-over') return t('this request is over — the agent can ask again'); // verify-r6 W2: a reopened ask that is over
+  if (by === 'ask-over') return item && item.resolvedFact && item.resolvedFact.notKept ? '' : t('this request is over — the agent can ask again');   /* B-574d: an answer that was not saved: statusWords says it all */ // verify-r6 W2: a reopened ask that is over
   if (by === 'hidden') return ''; // r3: a hidden pointer's status word says it all (statusWords) — nothing was decided
   if (by === 'conversation-gone') return t('the conversation ended before you answered');
   if (by === 'hub-restart') return t('VibeSpace restarted before it was answered'); // B-ebb7: a past hub life's sign-in ask (browser-dialogs' sweep)
@@ -218,7 +219,7 @@ const HUB_ANSWERS = ['once', 'window', 'always', 'deny'];   // r7 (lane vault-st
   const STANDING_ANSWERS = ['standing', 'deny']; // lane vault-standing-request: an agent's STANDING request — Allow (the owner's «谁可以用» row, until he takes it back) / Deny // lane vault-manual-and-lock (design q-043 D4): 允许一次 (its next run) / 8 小时 (every run, 8 h) / 拒绝; it waits for nobody, never expires (a lock withdraws it)
   const hubAnswerWord = (a, t, type = 'hub-act-ask', act = null) => (a === 'allow' ? t('Allow') : a === 'once' ? t('Allow once') : a === 'window' ? t('Allow for 1 hour') : a === '8h' ? t('For 8 hours') : a === 'standing' ? t('Allow (standing)') : a === 'always' && type === 'vault-run-ask' && act && act.command ? t('Always (this command)') : a === 'always' ? (type === 'automation-ask' || type === 'sign-in-ask' ? t('Always for this conversation') : type === 'pool-cross-provider' ? (act && act.fallback ? t('Always — to any fallback this pool lists') : t('Always for this pool')) : type === 'pool-bound-move' ? t('Always for this pool') : type === 'vault-run-ask' ? t('Always let this conversation use it (these hosts)') : t('Always on this machine')) : t('Deny'));
   const winWords = (i) => !!(i.facts && typeof i.facts === 'object' && (i.facts.v === 1 || i.facts.v === 2) && i.facts.window && typeof i.facts.window === 'object' && i.facts.window.offered === true);   // r8: «Allow for 1 hour» only beside its words (facts.window — a card whose facts the store dropped offers none)
-  const heldAnswers = (i) => (i.action.type === 'vault-words-ask' || i.action.type === 'vault-job-ask' ? WORDS_ANSWERS : i.action.type === 'vault-grant-ask' ? (i.action.standing ? STANDING_ANSWERS : GRANT_ANSWERS) : HUB_ANSWERS.filter((a) => a !== 'window' || (i.action.type === 'vault-run-ask' && i.action.window === true && !i.action.late && winWords(i))).filter((a) => a !== 'always' || (!(i.action.type === 'vault-run-ask' && i.action.always === false) && !(i.action.type === 'vault-run-ask' && i.action.late)))).filter((a) => a === 'deny' || !(i.action.type === 'vault-run-ask' && i.action.late && i.action.restartLost === true)); // r8: a LATE run card offers 允许一次 / 拒绝 only — its door refuses «Always» (a card never offers what its door refuses); after a restart (r23's restartLost) an Allow would mint nothing — 拒绝 alone, the line says why
+  const heldAnswers = (i) => (i.action.saving ? [] : i.action.type === 'vault-words-ask' || i.action.type === 'vault-job-ask' ? WORDS_ANSWERS : i.action.type === 'vault-grant-ask' ? (i.action.standing ? STANDING_ANSWERS : GRANT_ANSWERS) : HUB_ANSWERS.filter((a) => a !== 'window' || (i.action.type === 'vault-run-ask' && i.action.window === true && !i.action.late && winWords(i))).filter((a) => a !== 'always' || (!(i.action.type === 'vault-run-ask' && i.action.always === false) && !(i.action.type === 'vault-run-ask' && i.action.late)))).filter((a) => a === 'deny' || !(i.action.type === 'vault-run-ask' && i.action.late && i.action.restartLost === true)); // r8: a LATE run card offers 允许一次 / 拒绝 only — its door refuses «Always» (a card never offers what its door refuses); after a restart (r23's restartLost) an Allow would mint nothing — 拒绝 alone, the line says why
 // lane vault-scrub-forms (q-043 verify M1): a RUN card says what the scrubbing does not promise — the owner reads the command
 // lane key-instance-scope: an AUTOMATION card offers the grant's REACH beside its answers — 只有它开的会话 (the default) · 这些岗位的会话
 // (only when the caller is in one: action.groups) · 整个 VibeSpace (red, its title says it reaches the owner's own conversations too);
@@ -268,14 +269,16 @@ const reachPickHtml = (i, t) => {
     + REACH_CHOICES.filter((r) => r !== 'groups' || groups.length).map((r) => `<label class="ut-ak-reach-opt ut-ak-reach-${r}" title="${escHtml(reachTitle(r, askedGroupsText(groups)))}"><input type="radio" name="${escHtml(name)}" value="${r}"${r === picked ? ' checked' : ''}> ${escHtml(reachWord(r))}</label>`).join('')
     + '</div>';
 };
+/** …and in the place of the answers, while the one that was pressed is on its way to the disk (B-574d) */
+const savingHtml = (i, t) => { const w = savingWords(i, t); return w ? `<div class="ut-exit-note ut-saving" role="status">${escHtml(w)}</div>` : ''; };
 const hubAskHtml = (i, t, detail, noPick = false) => (i && i.action && HELD_ASKS.includes(i.action.type)
   ? runCardOf(i, { t }) ? runFactsHtml(i, t, { strip: noPick }) // r7: the run card's FACTS, worded here (a record without them: its prose, below — unchanged); r15: the strip's own (below)
   : (factsDroppedWords(i, { t }) ? `<div class="ut-run-cut ut-facts-dropped">${escHtml(factsDroppedWords(i, { t }))}</div>` : '') // r9: facts the store dropped — said above the text
     + `<div class="ut-proposal-plan">${escHtml(detail || '')}</div>`
     + planNoteHtml(detail, t) // lane mask-value-shape r6 (m7): the command reads as written; a masked run's note FOLLOWS it (the window's pre says the same)
     + (i.action.type === 'vault-run-ask' ? `<div class="ut-exit-note">${escHtml(t('The output is scrubbed of the secret\'s common spellings; a command that re-encodes it can still show it — read the whole command before you allow it.'))}</div>` : '')
-    + (drawsPick(i) ? (noPick ? scopeHtml(reachPickOf(i.id), t) : reachPickHtml(i, t)) : '') // r11: the dock draws no pick (one form per item); r12: it SAYS the pick
-    + (i.action.askId ? `<div class="ut-exit-answer ut-hub-answer">${heldAnswers(i).map((a) => `<button type="button" class="ut-act ut-action-exit ut-exit-${a === 'deny' ? 'deny' : 'allow'} ut-hub-${a}" data-answer="${a}">${escHtml(noPick && a === 'always' && drawsPick(i) ? dockAlwaysWord(reachPickOf(i.id), t) : hubAnswerWord(a, t, i.action.type, i.action))}</button>`).join('')}</div>` : '')
+    + (i.action.saving ? savingHtml(i, t) : drawsPick(i) ? (noPick ? scopeHtml(reachPickOf(i.id), t) : reachPickHtml(i, t)) : '') // r11: the dock draws no pick (one form per item); r12: it SAYS the pick
+    + (i.action.askId && !i.action.saving ? `<div class="ut-exit-answer ut-hub-answer">${heldAnswers(i).map((a) => `<button type="button" class="ut-act ut-action-exit ut-exit-${a === 'deny' ? 'deny' : 'allow'} ut-hub-${a}" data-answer="${a}">${escHtml(noPick && a === 'always' && drawsPick(i) ? dockAlwaysWord(reachPickOf(i.id), t) : hubAnswerWord(a, t, i.action.type, i.action))}</button>`).join('')}</div>` : '')
   : '');
 
 /** THE RUN CARD (lane wake-approve-card r7 — the owner: «这个卡片的可读性很差»): `item.facts` worded through THE model
@@ -328,11 +331,11 @@ export function runFactsHtml(i, t, { buttons = true, strip = false } = {}) {
     const own = writes && v.changes ? { lines: v.changes.lines.slice(0, v.changes.lines.length - winN), redrawn: v.changes.redrawn } : null;
     const long = win ? [...(win.lines || []).filter((l) => !win.by || l !== segText(win.by)), segText(win.hint)].filter(Boolean).join('\n') : '';   // B-d868: who started the turn is the summary's, not said twice
     const fold = win ? `<details class="ut-detail-exp ut-run-fold ut-dock-fold"><summary>${win.by ? `<span class="ut-run-hint ut-run-hint-window">${segHtml(win.by)}</span> ` : ''}${win.short ? `<span class="ut-run-hint ut-run-hint-window ut-run-hint-short">${segHtml(win.short)}</span> ` : ''}<span class="ut-dock-more">${escHtml(t('detail'))}</span></summary><div class="ut-run-tech">${(win.lines || []).filter((l) => !win.by || l !== segText(win.by)).map((l) => `<span class="ut-run-line">${escHtml(l)}</span>`).join('')}${win.hint ? `<span class="ut-run-line">${segHtml(win.hint)}</span>` : ''}${v.output && v.output.length ? `<span class="ut-run-line ut-run-output">${segHtml(v.output)}</span>` : ''}</div></details>` : '';
-    return `<div class="ut-run"><pre class="ut-run-cmd">${escHtml(v.cmd)}</pre>${stripGistHtml(s, t, held.includes('always'))}${own && (own.lines.length || own.redrawn) ? runChangesHtml({ changes: own }) : ''}${answers.length ? `<div class="ut-exit-answer ut-hub-answer ut-run-answer">${answers.map((a) => `<button type="button" class="ut-act ut-action-exit ut-exit-${a === 'deny' ? 'deny' : 'allow'} ut-hub-${a}" data-answer="${a}"${a === 'window' && long ? ` title="${escHtml(long)}"` : ''}>${escHtml(hubAnswerWord(a, t, i.action.type, i.action))}</button>`).join('')}</div>` : ''}${fold}</div>`;
+    return `<div class="ut-run"><pre class="ut-run-cmd">${escHtml(v.cmd)}</pre>${stripGistHtml(s, t, held.includes('always'))}${own && (own.lines.length || own.redrawn) ? runChangesHtml({ changes: own }) : ''}${answers.length ? `<div class="ut-exit-answer ut-hub-answer ut-run-answer">${answers.map((a) => `<button type="button" class="ut-act ut-action-exit ut-exit-${a === 'deny' ? 'deny' : 'allow'} ut-hub-${a}" data-answer="${a}"${a === 'window' && long ? ` title="${escHtml(long)}"` : ''}>${escHtml(hubAnswerWord(a, t, i.action.type, i.action))}</button>`).join('')}</div>` : savingHtml(i, t)}${fold}</div>`;
   }
   const rows = v.rows.map((r) => `<div class="ut-run-row${r.warn ? ' ut-run-warn' : ''}" data-fact="${r.key}"><span class="ut-run-lbl">${escHtml(r.label)}</span><span class="ut-run-val">${linesHtml(r.lines)}</span></div>`).join('');
   const answers = buttons && i.action.askId ? heldAnswers(i) : [];
-  const row = answers.length ? `<div class="ut-exit-answer ut-hub-answer ut-run-answer">${answers.map((a) => `<button type="button" class="ut-act ut-action-exit ut-exit-${a === 'deny' ? 'deny' : 'allow'} ut-hub-${a}" data-answer="${a}">${escHtml(hubAnswerWord(a, t, i.action.type, i.action))}</button>`).join('')}${answers.includes('always') && !i.action.command ? '' : runHintHtml(v)}${answers.includes('window') ? runWindowHintHtml(v) : runWindowOffHtml(v)}</div>` : '';   // lane vault-standing-request: «Always (this command)» keeps its plain words beside it; r7: «Allow for 1 hour» its own
+  const row = answers.length ? `<div class="ut-exit-answer ut-hub-answer ut-run-answer">${answers.map((a) => `<button type="button" class="ut-act ut-action-exit ut-exit-${a === 'deny' ? 'deny' : 'allow'} ut-hub-${a}" data-answer="${a}">${escHtml(hubAnswerWord(a, t, i.action.type, i.action))}</button>`).join('')}${answers.includes('always') && !i.action.command ? '' : runHintHtml(v)}${answers.includes('window') ? runWindowHintHtml(v) : runWindowOffHtml(v)}</div>` : buttons ? savingHtml(i, t) : '';   // lane vault-standing-request: «Always (this command)» keeps its plain words beside it; r7: «Allow for 1 hour» its own
   const fold = v.fold.length ? `<details class="ut-detail-exp ut-run-fold"><summary>${escHtml(t('Technical details'))}</summary><div class="ut-run-tech">${v.fold.map((f) => `<div class="ut-run-row"><span class="ut-run-lbl">${escHtml(f.label)}</span><span class="ut-run-val">${f.cmd != null ? `<pre class="ut-run-cmd ut-run-cmd-full">${escHtml(f.cmd)}</pre>` : linesHtml(f.lines)}</span></div>`).join('')}</div></details>` : '';
   const cut = v.cut ? `<div class="ut-run-cut">${escHtml(v.cut.text)}</div>` : ''; // r8: a command longer than the body's bound says it is a cut (the whole: the fold)
   const again = v.again ? `<div class="ut-run-again">${segHtml(v.again)}</div>` : ''; // r11: a near-identical rerun names the ONE way it differs (the door's whyAgain)
@@ -386,7 +389,7 @@ export function armDeadlines() {
 /** lane vault-paste-request: an agent's REQUEST FOR A SECRET — its words (what, what for, where it goes, what the paste does)
  *  shown whole ABOVE its paste box (the exit-ask lesson: never folded below the answer); the box itself is DOM nodes the
  *  row appends (renderRow / patchRow — never markup: it holds a field the owner pastes into). */
-const secretAskHtml = (i, t, detail) => (isSecretAsk(i) ? `<div class="ut-proposal-plan ut-secret-plan">${wordsHtml(detail || '', { whole: fieldWhole(i, 'detail', detail) })}</div>` : '');   // lane login-request-card r2: THE item's words renderer (a masked link = its words + THE note, inline in prose) — a login card's agent words ride only here
+const secretAskHtml = (i, t, detail) => (isSecretAsk(i) ? `<div class="ut-proposal-plan ut-secret-plan">${wordsHtml(detail || '', { whole: fieldWhole(i, 'detail', detail) })}</div>${savingHtml(i, t)}` : '');   // lane login-request-card r2: THE item's words renderer (a masked link = its words + THE note, inline in prose) — a login card's agent words ride only here
 
 /** lane browser-propose (2026-09-30): the agent's PROPOSAL, answered where it appears — its words (the card's, line for
  *  line: what Approve runs) ABOVE Approve / Reject, never folded (the exit-ask lesson: a folded detail below the button
@@ -1040,7 +1043,7 @@ export function renderRow(entry, ctx) {
   // wrap beside them and then use the full width below — a sibling column reserved
   // the right third of every tall row for four buttons (owner 2026-09-25 screenshot)
   el.innerHTML = p.dot + `<div class="ut-body">${p.actions}${p.body}</div>`;
-  if (!entry.resolved && isSecretAsk(entry.item)) el.querySelector(':scope > .ut-body').append(secretBoxEl(entry.item));   // lane vault-paste-request: the paste box (DOM nodes)
+  if (!entry.resolved && takesSecret(entry.item)) el.querySelector(':scope > .ut-body').append(secretBoxEl(entry.item));   // lane vault-paste-request: the paste box (DOM nodes)
   apiTechInItem(el);   // row B-46db
   el.dataset.sig = p.sig;
   stampDrawn(el, entry.item);   // r10866: what this paint drew
@@ -1068,7 +1071,7 @@ export function patchRow(el, entry, ctx) {
     // lane vault-paste-request: a PASTE box lives exactly while its request is open — never rebuilt by a repaint (what the
     // owner pasted and the focus survive a broadcast, a minute's «3min ago»), gone the moment the row resolves
     const sbox = body && body.querySelector(':scope > .ut-secret');
-    const keepS = sbox && !entry.resolved && isSecretAsk(entry.item) ? sbox : null;
+    const keepS = sbox && !entry.resolved && takesSecret(entry.item) ? sbox : null;
     const keeps = [keep, keepS].filter(Boolean);
     const wasOpen = el.classList.contains('ut-open'); // a row opened in place stays open through a repaint — an answer (resolved) closes it
     el.className = p.cls;
@@ -1085,7 +1088,7 @@ export function patchRow(el, entry, ctx) {
       el.insertBefore(dotEl, body);
       keeps[0].before(...freshBody.childNodes);
     }
-    if (!keepS && !entry.resolved && isSecretAsk(entry.item)) body.append(secretBoxEl(entry.item));
+    if (!keepS && !entry.resolved && takesSecret(entry.item)) body.append(secretBoxEl(entry.item));
     if (detailOpen) { const d = body.querySelector(':scope > .ut-detail-exp'); if (d) d.open = true; }
     if (runOpen) { const d = body.querySelector('.ut-run-fold'); if (d) d.open = true; }
     if (techOpen) { const d = body.querySelector('.ut-tech-fold'); if (d) d.open = true; }

@@ -166,7 +166,7 @@ async function runAnswered(w, args, { answer = null, reauthed = true, caller = w
   const card = await cardAfter(w, before, () => settled);
   const drawn = card ? JSON.parse(JSON.stringify(card)) : null;
   let a = null;
-  if (card && answer) a = w.door.answer(card.action.askId, { answer, reauthed, person: true });
+  if (card && answer) a = await w.door.answer(card.action.askId, { answer, reauthed, person: true });
   if (card && deny && (!answer || (a && !a.ok))) w.door.answer(card.action.askId, { answer: 'deny' });
   return { r: await p, card, drawn, a };
 }
@@ -358,11 +358,11 @@ for (const K of ['local', 'cluster']) {
     const before = new Set();
     const p = w.door.run({ caller: w.caller(), args: SHELL(w.e.ref), cwd: w.work }).then((r) => { settled = true; return r; });
     const card = await cardAfter(w, before, () => settled);
-    const noPw = card && w.door.answer(card.action.askId, { answer: 'window', reauthed: false, person: true });
+    const noPw = card && await w.door.answer(card.action.askId, { answer: 'window', reauthed: false, person: true });
     ok(!!(noPw && noPw.ok === false && noPw.code === 'reveal_needs_password' && !memberRaw(w)), 'Ⓑa «Allow for 1 hour» without 验证是你 ⇒ reveal_needs_password, nothing written (it writes a standing grant, as «Always» does)', noPw);
     w.clock.at += 7000;   // the owner reads for 7 s, then presses
     const T = w.now();
-    const yes = card && w.door.answer(card.action.askId, { answer: 'window', reauthed: true, person: true });
+    const yes = card && await w.door.answer(card.action.askId, { answer: 'window', reauthed: true, person: true });
     if (card && !(yes && yes.ok)) w.door.answer(card.action.askId, { answer: 'deny' });   // a tree without the answer: the run settles, the leg fails by name
     const r = await p;
     const wins = windowsOf(memberRaw(w));
@@ -458,7 +458,7 @@ for (const K of ['local', 'cluster']) {
     const r = await p;
     const it = card && w.userTodos.get(card.id);
     const html = it ? drawnHtml(it, tZH) : '';
-    const a = card && w.door.answer(card.action.askId, { answer: 'window', reauthed: true, person: true });
+    const a = card && await w.door.answer(card.action.askId, { answer: 'window', reauthed: true, person: true });
     ok(!!(was && r && r.code === 'ask_expired' && it && it.action.late === true && it.action.window === undefined && !answersIn(html).includes('window') && !/允许 1 小时/.test(textOf(html)) && changeRowIn(html) === null && a && a.code === 'window_not_offered' && !memberRaw(w)), 'Ⓕ the card gone late: its action has no `window`, the row draws 允许一次 / 拒绝 only (no «允许 1 小时», no row of what it writes), and the door refuses the press window_not_offered — nothing written', { was, r: r && r.code, action: it && it.action, answers: answersIn(html), a });
     if (card) w.door.answer(card.action.askId, { answer: 'deny' });
   });
@@ -472,15 +472,15 @@ for (const K of ['local', 'cluster']) {
     const pB = w.door.run({ caller: w.caller(), args: ['--env', `T=${w.e.ref}`, '--', 'sh', '-c', 'curl -s https://b.tts.example -H "X: $T"'], cwd: w.work }).then((r) => { doneB = true; return r; });
     const cB = await cardAfter(w, new Set([cA && cA.id]), () => doneB);
     const face0 = cB && changeRowOf(cB);
-    const aA = cA && w.door.answer(cA.action.askId, { answer: 'window', reauthed: true, person: true });
+    const aA = cA && await w.door.answer(cA.action.askId, { answer: 'window', reauthed: true, person: true });
     const wA = windowsOf(memberRaw(w))[0];
     w.clock.at += 2000;
-    const aB1 = cB && w.door.answer(cB.action.askId, { answer: 'window', reauthed: true, person: true });
+    const aB1 = cB && await w.door.answer(cB.action.askId, { answer: 'window', reauthed: true, person: true });
     const it = cB && w.userTodos.get(cB.id);
     const face1 = it && changeRowIn(drawnHtml(it, tZH));
     const still = windowsOf(memberRaw(w))[0];
     ok(!!(aA && aA.ok && aB1 && aB1.code === 'ask_redrawn' && still && wA && still.until === wA.until && it && it.status === 'open' && face1 && /^已于 \S+ 重新绘制/.test(face1) && clockRe`「允许 1 小时」会替换这个对话在“TTS API key”上到 ${wA.until} 为止的 1 小时授权`.test(face1) && face1 !== face0), 'Ⓖa card B drawn before A\'s window was written: its press writes NOTHING (ask_redrawn), the card is drawn again — marked, its row naming the window it would replace', { aA, aB1, face0, face1 });
-    const aB2 = cB && w.door.answer(cB.action.askId, { answer: 'window', reauthed: true, person: true });
+    const aB2 = cB && await w.door.answer(cB.action.askId, { answer: 'window', reauthed: true, person: true });
     const now2 = windowsOf(memberRaw(w));
     ok(!!(aB2 && aB2.ok && now2.length === 1 && now2[0].until === w.now() + WINDOW_MS), 'Ⓖb the next press writes — ONE window, its end the new press + 1 h', { aB2, now2 });
     for (const c of [cA, cB]) if (c) w.door.answer(c.action.askId, { answer: 'deny' });   // a tree without the answer: both runs settle
@@ -506,7 +506,7 @@ for (const K of ['local', 'cluster']) {
     const card = await cardAfter(w, new Set(), () => done);
     const lockedGet = w.vault.state;
     w.vault.state = () => 'locked';   // the vault locks between the draw and the press (the door reads the engine's state)
-    const a = card && w.door.answer(card.action.askId, { answer: 'window', reauthed: true, person: true });
+    const a = card && await w.door.answer(card.action.askId, { answer: 'window', reauthed: true, person: true });
     w.vault.state = lockedGet;
     if (card && !(a && a.code === 'vault_locked')) w.door.answer(card.action.askId, { answer: 'deny' });
     const r = await p;
@@ -628,7 +628,7 @@ for (const K of ['local', 'cluster']) {
     if (card) w.userTodos.reshapeItems((it) => { if (it.id !== card.id) return false; it.facts = { dropped: 'too-large', cut: ['facts'] }; return true; });
     const it = card && w.userTodos.get(card.id);
     const lay = it && LAYOUT && LAYOUT.itemView ? LAYOUT.itemView(it, {}) : null;
-    const a = card && w.door.answer(card.action.askId, { answer: 'window', reauthed: true, person: true });
+    const a = card && await w.door.answer(card.action.askId, { answer: 'window', reauthed: true, person: true });
     const row = it ? await trayRowHtml(it) : '';
   ok(!!(card && card.action.window === true && it && it.facts && it.facts.dropped && /data-answer="once"/.test(row) && !answersIn(row).includes('window') && lay && !lay.actions.includes('shape-window') && a && a.code === 'window_not_offered' && !memberRaw(w)), 'Ⓞb a card whose facts the store dropped (its words not filed): no «Allow for 1 hour» in the tray row (its prose road: Allow once / Deny) or the For-you window, and the door refuses the press (window_not_offered) — never a press without its words', { answers: answersIn(row), acts: lay && lay.actions, a });
     if (card) w.door.answer(card.action.askId, { answer: 'deny' });

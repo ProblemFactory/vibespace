@@ -724,7 +724,7 @@ export function inboxModel(app) {
       const r = await fetchJson(`/api/automation/asks/${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer, ...(reach ? { reach } : {}) }) });
       if (r && r.ok) { showToast(r.state === 'always' ? (reach === 'instance' ? t('Granted — the key now reaches every conversation here from that conversation (the Vault window lists it)') : t('Granted — the key is listed with this conversation in the Vault window')) : r.state === 'allowed' ? t('allowed') : t('denied')); return true; }
       const code = r && r.code;
-      showToast(code === 'ask_settled' ? t('Already answered') : code === 'ask_expired' ? t('Too late — it was refused after 60 s') : code === 'ask_unknown' ? t('That request is gone') : (r && r.error) || t('server unreachable'), { type: 'error' });
+      showToast(code === 'not_written' ? t('Not saved: the storage did not write your answer, so nothing ran. The agent can ask again.') : code === 'ask_settled' ? t('Already answered') : code === 'ask_expired' ? t('Too late — it was refused after 60 s') : code === 'ask_unknown' ? t('That request is gone') : (r && r.error) || t('server unreachable'), { type: 'error' });
       return false;
     }
     if (rec && rec.action && rec.action.type === 'vault-run-ask') {
@@ -734,6 +734,7 @@ export function inboxModel(app) {
       // r7 (lane vault-standing-request): «Allow for 1 hour» (`window`) writes a standing grant too — 验证是你 first, the same way
       if ((answer === 'always' || answer === 'window') && !revealLeftMs() && !(await askRevealPassword())) return false;
       const r = await fetchJson(`/api/vault/run/asks/${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(answer === 'always' || answer === 'window' ? revealHeaders() : {}) }, body: JSON.stringify({ answer }) });
+      if (r && r.ok && r.notKept) { showToast(r.notKept === 'window' ? t('Allowed this time. The 1-hour permission could not be saved, so you will be asked again next time.') : t('Allowed this time. The standing permission could not be saved, so you will be asked again next time.'), { type: 'warn', duration: 12000 }); return true; }   // B-574d (主开发 r17816): the run went at the press; its standing half did not reach the disk
       if (r && r.ok) { showToast(r.outcome === 'window' ? t('Allowed this conversation for 1 hour — each use shows a notice; take it back in the Vault window') : r.outcome === 'always' && r.command ? t('A standing approval for this command — the Vault window lists it; a changed program or script asks again') : r.outcome === 'always' ? t('A standing approval: this conversation may use it for these hosts for 30 days — the Vault window lists it') : r.outcome === 'allowed' ? t('allowed') : r.outcome === 'late-allowed' ? t('let through once · waiting for it to run again') : r.outcome === 'denied' ? t('denied') : `${t('outcome unknown')} · ${String(r.outcome || '')}`); return true; }   // `outcome` (the vault door lays its facts' `state` over an answer) — lane vault-use-grants: «Always» = a vault-use grant — r8: a LATE Allow (r20b's 'late-allowed') is never read as «denied»; an outcome these words do not know is said as one
       const code = r && r.code;
       if (code === 'reveal_needs_password') forgetReveal();
@@ -809,7 +810,7 @@ export function inboxModel(app) {
       if (r && r.ok) { const f = r.grantedFor || (r.outcome === 'granted-once' ? 'once' : r.outcome === 'granted' ? '8h' : null); showToast(f === 'standing' ? t('Allowed until you take it back — its row in the Vault window lists it') : f === '8h' ? t('Granted for 8 hours — a lock ends it') : f === 'once' ? t('Granted for its next run') : t('denied')); return true; }   // lane vault-standing-request: + a standing Allow   // r6: `grantedFor` (additive; an answer without it reads its `outcome` as the production client does)   // `outcome` (the vault door lays its facts' `state` over an answer)
       const code = r && r.code;
       if (code === 'reveal_needs_password') forgetReveal();
-      showToast(code === 'store_held' || code === 'vault_use_marks_unread' ? heldPressWords(r) : code === 'ask_settled' ? t('Already answered') : code === 'ask_unknown' ? t('That request is gone')
+      showToast(code === 'store_held' || code === 'vault_use_marks_unread' ? heldPressWords(r) : code === 'ask_settled' ? t('Already answered') : code === 'ask_saving' ? t('Your answer is being saved. One moment.') : code === 'ask_unknown' ? t('That request is gone')
         : code === 'ask_changed' ? t('The request changed after it was shown — nothing ran') : code === 'ask_redrawn' ? t('What this card writes changed since you saw it — read it again and answer again') : (r && r.error) || t('server unreachable'), { type: 'error' });   // r4 (B)
       return false;
     }

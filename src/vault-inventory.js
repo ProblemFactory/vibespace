@@ -433,6 +433,7 @@ function bandItemsOf(open) {
  *  row + got it; anything else = open + got it. */
 function bandDoorsOf(item) {
   const type = item && item.action && item.action.type;
+  if (item && item.action && item.action.saving) return [];   // B-574d: the answer that was pressed is being saved: the row says so, and offers none
   if (type === 'automation-ask') return ['once', 'always', 'deny'];
   if (type === 'vault-unlock') return ['unlock'];
   if (type === 'vault-rotate') return ['renew', 'ack'];

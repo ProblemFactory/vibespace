@@ -244,7 +244,7 @@ console.log('②c B-bc3b — the owner SHARES an agent\'s own entry through its 
       const M1RUN = ['--env', 'V=vault://mounts/m1/secretKey', '--', '/bin/sh', '-c', 'true'];   // a card that offers NO «Always» is the one that offers «Allow for 1 hour» (the door's winWould) — a shell's
       const p = hw.door.run({ caller: hw.as('conv-2'), args: M1RUN, cwd: hw.w.work });
       const c = await waitCard(hw.w);
-      const ans = c ? hw.door.answer(c.action.askId, { answer: 'window', reauthed: true, person: true }) : null;
+      const ans = c ? await hw.door.answer(c.action.askId, { answer: 'window', reauthed: true, person: true }) : null;
       const first = await bounded(p, 5000, 'the card was never settled (5 s)');   // a bound: a card left waiting is a red by name, never a hang
       const mixW = await bounded(hw.runAs('conv-2', MIX3), 5000, 'the mixed run never settled (5 s)');
       const wl = runLines(hw.w).pop() || {};
@@ -374,9 +374,9 @@ async function newShapeCards(doorMod) {
   const CURLARGS = ['--env', 'T=vault://mounts/m1/secretKey', '--', 'curl', '-s', 'https://api.example.com/v1/items'];
   const c1 = await runAnswered(w, CURLARGS, { answer: null });
   ok(!!c1.card && c1.card.action.always === true && /Hosts: api\.example\.com/.test(c1.card.detail) && /the tool \+ its flags \+ the hosts \+ the secrets; positional arguments may change/.test(c1.card.detail), 'a known tool naming a host: the card offers «always» and says what this shape is (tool + flags + hosts + secrets; positionals may change)', c1.card && c1.card.detail);
-  const noRe = w.door.answer(c1.card.action.askId, { answer: 'always' });
+  const noRe = await w.door.answer(c1.card.action.askId, { answer: 'always' });
   ok(noRe.code === 'reveal_needs_password' && cardsOf(w).length === 1, '«always» WITHOUT 验证是你 ⇒ reveal_needs_password — the card stays up', noRe);
-  const yes = w.door.answer(c1.card.action.askId, { answer: 'always', reauthed: true });
+  const yes = await w.door.answer(c1.card.action.askId, { answer: 'always', reauthed: true });
   const c1r = await c1.r;
   ok(yes.ok && yes.outcome === 'always' && yes.ttl === '30d' && c1r.ok && c1r.by === 'always' && /curl got \[vault:mounts\/m1\/secretKey\]/.test(c1r.stdout), '«always» WITH it (30 days, the default) ⇒ it ran, scrubbed', [yes, c1r.by]);
   const c2 = await runAnswered(w, ['--env', 'T=vault://mounts/m1/secretKey', '--', 'curl', '-s', 'https://api.example.com/v1/other']);
@@ -386,7 +386,7 @@ async function newShapeCards(doorMod) {
   const st = JSON.parse(fs.readFileSync(path.join(w.dataDir, DOOR.STORE_FILE), 'utf8'));
   ok(st.always.length === 1 && st.always[0].conv === 'conv-1' && typeof st.mark === 'string' && st.mark.length === 64 && !leaks(JSON.stringify(st), VALUE).length, 'the «always» is kept in data/vault-run.json under the vault\'s mark — the conversation and the shape key, never a value', st);
   const sh = await runAnswered(w, ['--env', 'T=vault://mounts/m1/secretKey', '--', 'bash', '-c', 'curl https://api.example.com'], { answer: null });
-  const shAlways = w.door.answer(sh.card.action.askId, { answer: 'always', reauthed: true });
+  const shAlways = await w.door.answer(sh.card.action.askId, { answer: 'always', reauthed: true });
   w.door.answer(sh.card.action.askId, { answer: 'deny' }); await sh.r;
   ok(sh.card.action.always === false && shAlways.code === 'always_not_offered', 'a SHELL\'s card offers no «always» (its whole script is its shape) — asked for anyway ⇒ always_not_offered', shAlways);
   // CLUSTER: asks EVERY time
