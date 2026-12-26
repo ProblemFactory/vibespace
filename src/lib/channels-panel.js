@@ -87,6 +87,7 @@ import { offersPaths, accountSectionOrder, listNoteWords } from './webhook-view.
 import { showNewPathDialog, showJoinDialog } from './channel-webhook.js';
 import { grainSummaryText, groupLastLine } from './channel-words.js';
 import { seenGaps, gapsTold } from './channel-gaps.js';   // B-7169: which finished lines this page has shown, told with a Mark read
+import { rowsShift } from './channel-paging.js';   // B-9506: the rows in view stay where they are
 // P3: the reach/policy dialog (row menu) and the Outbox window (header button).
 import { showReachDialog, showAccountReachDialog } from './channel-reach-editor.js';
 import { showApiAccessDialog } from './channel-api-dialog.js';   // B-2198
@@ -1581,7 +1582,7 @@ export function renderChannelsPanel(app, c) {
   segFocus.type = 'button'; segFocus.dataset.view = 'focus';
   const segAll = chanEl('button', 'jobs-btn chan-view-btn');
   segAll.type = 'button'; segAll.dataset.view = 'all';
-  for (const b of [segFocus, segAll]) b.onclick = (ev) => { ev.stopPropagation(); VIEW = b.dataset.view; draw(); wantAll(); };
+  for (const b of [segFocus, segAll]) b.onclick = (ev) => { ev.stopPropagation(); VIEW = b.dataset.view; drawOwn(); wantAll(); };
   /** design 008: All draws its OWN list (newest first, read from the server) — read on first view or when stale. */
   function wantAll() {
     if (VIEW !== 'all') return;
@@ -1592,7 +1593,7 @@ export function renderChannelsPanel(app, c) {
   summary.appendChild(seg);
   // …and the FILTER over the rows the list shows (title / source / last line),
   // outside the repainted list so a broadcast never eats a keystroke
-  const { row: find, input: findInput } = filterBox(() => { draw(); queueSearch(); });
+  const { row: find, input: findInput } = filterBox(() => { drawOwn(); queueSearch(); });
   // the second row: the filter, then the two actions (New group, Outbox) — the switch
   // above gets the WHOLE width (measured: beside the two buttons at the 188 px rail it
   // cut "1 需关注" to "1 需…" and "全部 8" to "全…")
@@ -1824,6 +1825,45 @@ export function renderChannelsPanel(app, c) {
     return null;
   }
 
+  /** THE ROWS IN VIEW STAY WHERE THEY ARE when the hub's word changes something above them (B-9506): a message takes its conversation to the top, a hint goes. What the
+   *  browser's own scroll anchoring does of it is not relied on: Safari has none, and Chrome left these rows to slide. Measured behind the draw, so what it did do is not done twice. → null: nothing to hold */
+  function rowsInView(scroller) {
+    if (!scroller || !(scroller.scrollTop > 0)) return null;
+    const all = () => [...root.querySelectorAll('[data-grow], [data-conv]')], keyOf = (x) => (x.dataset.grow ? 'g ' + x.dataset.grow : 'c ' + x.dataset.conv);
+    const at = scroller.getBoundingClientRect(), was = [];   // a row in a folded part has no box: it stands nowhere
+    for (const el of all()) { const box = el.getBoundingClientRect(); if (box.height && box.top < at.bottom && box.bottom > at.top && was.push({ key: keyOf(el), el, top: box.top }) === 6) break; }
+    return { moved: () => {
+      const gone = was.some((x) => !x.el.isConnected), fresh = new Map(gone ? all().map((x) => [keyOf(x), x]) : []), now = new Map();
+      for (const x of was) { const el = x.el.isConnected ? x.el : fresh.get(x.key), box = el && el.getBoundingClientRect(); if (box && box.height) now.set(x.key, box.top); }
+      return rowsShift(was, now) / (at.height / scroller.offsetHeight || 1);   // a box is told in the screen's pixels, a place in the list's own
+    } };
+  }
+  /**
+   * WHAT STANDS ON TOP OF THE LIST AND GOES BY THE HUB'S WORD WAITS FOR THE HAND (B-9506). With no group and nothing attended a hint of 138 px stands above every row; the first group,
+   * or the first conversation that needs somebody, took it away, and every row below slid up under a pointer on its way to one. While a hand is at work over the list (it moved or
+   * pressed within HAND_MS) and that place is in sight, such a draw waits: until the pointer has left, or lies still, HAND_MAX_MS at most. A person's own act (another view, other words, a fold) draws at once.
+   */
+  const HAND_MS = 1500, HAND_MAX_MS = 6000;
+  let handAt = null, handWait = null, waitsSince = null, hintStood = null;   // `hintStood`: { hint, asked } of the last draw
+  const handStops = () => { if (handWait === null) return false; clearTimeout(handWait); handWait = null; return true; };
+  for (const k of ['pointermove', 'pointerdown']) root.addEventListener(k, () => { handAt = performance.now(); }, { passive: true });
+  // a finger that taps leaves BEFORE its click is told: only a pointer's leaving ends the wait
+  root.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'touch') return; handAt = null; if (handStops()) draw(); }, { passive: true });
+  function hintWaits(hint, asked) {
+    handStops();
+    const now = performance.now(), list = boxes.get('groups'), free = ownAct || handAt === null || !hintStood || !list || hint === hintStood.hint || asked !== hintStood.asked;
+    const left = free ? 0 : Math.min(HAND_MS - (now - handAt), HAND_MAX_MS - (now - (waitsSince ??= now)));
+    if (left > 0) {
+      const head = list.firstElementChild, line = head && head.matches('.chan-groups-empty') ? head : null, view = scrollerOf(), edge = view ? view.getBoundingClientRect().top : 0, box = (line || list).getBoundingClientRect();
+      if (line ? box.bottom > edge : box.top >= edge - 1) { handWait = setTimeout(() => { handWait = null; draw(); }, left); return true; }
+    }
+    hintStood = { hint, asked }; waitsSince = null;
+    return false;
+  }
+  /** A person's own act on this list opens or folds something: the list's place is left as it stands, and what is under the press may move. */
+  let ownAct = false;
+  const drawOwn = () => { ownAct = true; try { draw(); } finally { ownAct = false; } };
+
   /** REPAINT IN PLACE (a1 D12): the new tree is built into a fragment and
    *  swapped in with ONE `replaceChildren` — the scroller never sees an empty
    *  list, so its scrollTop is restored exactly where the user left it, the
@@ -1833,13 +1873,17 @@ export function renderChannelsPanel(app, c) {
     if (!c.isConnected) return;
     const scroller = scrollerOf();
     const keepTop = scroller ? scroller.scrollTop : 0;
+    const stood = ownAct ? null : rowsInView(scroller);
     // IN PLACE (verify round 4): the top-level nodes, the group list, every part, every account section and its
     // rows box are KEPT across draws and reconciled — a node already where it belongs is never detached, so the
     // 879-row lists are not re-laid out per broadcast and a click in flight on a row survives it
     const top = build(digest || {});
+    if (!top) return;   // B-9506: this one waits for the hand over the list (hintWaits)
     pruneMemo();
     reconcile(root, top);
     if (scroller && scroller.scrollTop !== keepTop) scroller.scrollTop = keepTop;
+    const moved = stood ? stood.moved() : 0;
+    if (moved) scroller.scrollTop += moved;   // from where it stands: near its end a list that lost height has been cut back already
     raf(() => { if (root.isConnected) fitRowPills(root); });   // int214: the pills' forms for the room the rows have now
   }
 
@@ -1907,6 +1951,8 @@ export function renderChannelsPanel(app, c) {
     const allName = q.trim() ? 'search' : 'all';
     const allList = store.lists.get(allName) || null;
     const allReady = !!(allList && allList.loaded);
+    const hint = groupsPausedNow || pausedNow ? 'paused' : !rows.length && !q.trim() ? 'none' : fs.view === 'focus' && !focusN ? 'focus' : '';   // the line on top of the list, if one is due
+    if (hintWaits(hint, `${fs.view} ${q}`)) return null;
     if (fs.view === 'all') {
       const listed = groupListRows({ groups: groups || [], conversations: listRows(store, allName), adapters, untitled: (kind) => chanCaps.untitledText(kind, { t }) }).rows;
       fs.shown = filterRows(allList && allList.next ? listed.filter((r) => r.kind !== 'group' || !afterCursor(r, allList.next)) : listed, q);
@@ -1970,9 +2016,9 @@ export function renderChannelsPanel(app, c) {
       list.appendChild(chanLine('empty-hint chan-groups-empty chan-paused', readingNow.failed ? t('The channels did not start: a step of this start failed before the list of conversations was read — restart VibeSpace') : readingNow.notAsked ? t('The channels are starting: this start has not reached the read of the list of conversations since {time}; nothing is fetched or sent until it is read', { time: clockOf(readingNow.since) }) : stalled ? t('The channels are starting: the read of the list of conversations has not moved since {time}. Check the storage that holds VibeSpace\'s data — the read goes on by itself once it answers; nothing is fetched or sent until then', { time: stalled }) : t('The channels are starting: the list of conversations is being read, so this list is not shown yet; nothing is fetched or sent until it is read')));   // no figure: the page draws it once (a figure would stand still while the read goes on)
     } else if (pausedNow) {
       list.appendChild(chanLine('empty-hint chan-groups-empty chan-paused', t('The channels are paused: {what} could not be read, so this list is not the whole list; nothing is fetched or sent until it reads again', { what: heldName(pausedNow[0]) })));   // B-f276 (r566 #8)
-    } else if (!rows.length && !q.trim()) {   // B-f37d C4b: under a query the search's own answer is said (no group and no attention row never hide «No conversation matches»)
+    } else if (hint === 'none') {   // B-f37d C4b: under a query the search's own answer is said (no group and no attention row never hide «No conversation matches»)
       list.appendChild(chanLine('empty-hint chan-groups-empty', t('No groups yet. "New group" starts one with live agent sessions; an agent can too (vibespace-msg group create). Every conversation of an account you connect below appears here as well.')));
-    } else if (fs.view === 'focus' && !focusN) {
+    } else if (hint === 'focus') {
       list.appendChild(chanLine('empty-hint chan-groups-empty chan-focus-empty', t('Nothing here needs you or an agent yet. A conversation appears here when you hand it to an agent, an agent reads it, a draft waits for your approval, a wake is held, or you reply in it. Every conversation is under All ({n}).', { n: allN })));
     } else if (!fs.shown.length && q.trim() && (fs.view === 'focus' || (allReady && !(allList.archive && allList.archive.state && allList.archive.state !== 'done')))) {   // B-f37d C4b: over older mail, only at «done»
       list.appendChild(chanLine('empty-hint chan-groups-empty', t('No conversation matches "{q}".', { q: q.trim() })));
@@ -2008,7 +2054,7 @@ export function renderChannelsPanel(app, c) {
     const allNote = fs.view === 'all' ? coldNoteEl(allName) : null;   // B-f37d C4a: the older mail behind the list, in words
     if (allNote) list.appendChild(allNote);
     if (fs.moreInAll > 0) {
-      const more = moreToggle(fs.moreOpen ? t('{n}+ more in All', { n: fs.moreInAll }) : t('{n} more in All', { n: fs.moreInAll }), () => { VIEW = 'all'; draw(); wantAll(); });
+      const more = moreToggle(fs.moreOpen ? t('{n}+ more in All', { n: fs.moreInAll }) : t('{n} more in All', { n: fs.moreInAll }), () => { VIEW = 'all'; drawOwn(); wantAll(); });
       more.dataset.moreInAll = String(fs.moreInAll);
       list.appendChild(more);
     }
@@ -2024,7 +2070,7 @@ export function renderChannelsPanel(app, c) {
       tog.className = 'chan-archived-toggle' + (ARCHIVED_OPEN ? ' chan-archived-open' : '');
       tog.appendChild(icon('chevronDown', 9, 'chan-part-chev'));
       tog.appendChild(chanLine('chan-archived-label', t('Archived groups ({n})', { n: archived.length })));
-      tog.onclick = () => { ARCHIVED_OPEN = !ARCHIVED_OPEN; draw(); };
+      tog.onclick = () => { ARCHIVED_OPEN = !ARCHIVED_OPEN; drawOwn(); };
       list.appendChild(tog);
       if (ARCHIVED_OPEN) for (const r of archived) list.appendChild(groupRow(r));
     }
@@ -2109,7 +2155,7 @@ export function renderChannelsPanel(app, c) {
     un.title = t('{n} unread', { n: b.unread });
     h.title = b.folded ? t('Show VibeSpace internal talk — your agent groups and agent chats')
       : t('Fold VibeSpace internal talk into this one row — anything that @-mentions you or awaits you keeps its own row');
-    const toggle = () => { setFold('internal', !b.folded); draw(); };
+    const toggle = () => { setFold('internal', !b.folded); drawOwn(); };
     h.onclick = toggle;
     return h;
   }
@@ -2165,13 +2211,13 @@ export function renderChannelsPanel(app, c) {
         f.dataset.state = open ? 'open' : 'folded';
         f.setAttribute('aria-expanded', String(open));
         f.textContent = open ? t('Show less') : t(FOLD_HEAD, { n: b.hidden.length });
-        f.onclick = () => { if (open) NEEDS_OPEN.delete(b.band); else NEEDS_OPEN.add(b.band); draw(); };
+        f.onclick = () => { if (open) NEEDS_OPEN.delete(b.band); else NEEDS_OPEN.add(b.band); drawOwn(); };
       } else if (f) f.remove();
     }
   }
   /** 「相关」's head — a fold, FOLDED by default (user state `channelsPanelFolds.related`, synced like every fold). */
   function relatedHead(rows, open) {
-    const h = attnHead('related', t('Related'), rows.length, { open, toggle: () => { setFold('related', open); draw(); } });
+    const h = attnHead('related', t('Related'), rows.length, { open, toggle: () => { setFold('related', open); drawOwn(); } });
     h.title = t('Handed to an agent, read by one, replied, a held wake, the agent groups — context, not a wait');
     return h;
   }
@@ -2766,7 +2812,7 @@ export function renderChannelsPanel(app, c) {
   FOLD_LISTENERS.add(foldListener);
   refresh().catch(() => {});
   return () => {
-    FOLD_LISTENERS.delete(foldListener); try { app.ws.offGlobal(onBroadcast); } catch {} try { app.ws.offStateChange?.(onState); } catch {}
+    handStops(); FOLD_LISTENERS.delete(foldListener); try { app.ws.offGlobal(onBroadcast); } catch {} try { app.ws.offStateChange?.(onState); } catch {}
     for (const code of ATTENTION_RULES) app.settings?.off?.(`channels.attention.rule.${code}`, onPolicy);
   };
 }

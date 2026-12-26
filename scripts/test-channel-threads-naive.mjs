@@ -43,6 +43,8 @@
 //      line; what came since the rows were drawn is offered («Show them»), never pushed in; a finished one says how many, and how many name the person; which
 //      ones stood before the person's eyes goes with the Mark read. The REAL pane and the REAL src/lib/channel-gaps.js over the fake DOM of ②; a RED copy each.
 //      The WINDOW's own road, its text run over such a list: open over a night of 350, it lays two hundred, a pressed page, and what another window marked read.
+//   ⑨ AN OLDER PAGE LANDS UNDER A PERSON WHO SCROLLED ON (B-9506): the page asked at a list's top takes a moment, a vendor's a second, and the place was written back as if the
+//      reader still stood at the top. The texts of the conversation's window and of an agent group's, and the REAL pane, over a list that has a layout; a RED copy each.
 // Zero vendor calls (the fake adapters in-process); per-pid scratch dirs. Run: node scripts/test-channel-threads-naive.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -164,7 +166,7 @@ class El {
   get classList() { const self = this; const list = () => self.className.split(/\s+/).filter(Boolean); return { contains: (c) => list().includes(c), add: (c) => { if (!list().includes(c)) self.className = [...list(), c].join(' '); }, remove: (c) => { self.className = list().filter((x) => x !== c).join(' '); }, toggle: (c, on) => { const has = list().includes(c); const want = on === undefined ? !has : !!on; if (want && !has) self.className = [...list(), c].join(' '); if (!want && has) self.className = list().filter((x) => x !== c).join(' '); return want; } }; }
   get previousElementSibling() { const p = this.parentNode; return p ? p.children[p.children.indexOf(this) - 1] || null : null; }
   get nextElementSibling() { return this.nextSibling; }
-  getBoundingClientRect() { return { top: 0, bottom: 1 }; }
+  getBoundingClientRect() { const p = this.parentNode; return p && p.boxOf ? p.boxOf(this) : { top: 0, bottom: 1 }; }   // a list with a layout tells where its rows stand (⑨)
   _all() { return this.children.flatMap((c) => [c, ...c._all()]); }
   _is(sel) { const own = /^:scope > \.([\w-]+)\[data-vid="([^"]*)"\]$/.exec(sel); if (own) return this.classList.contains(own[1]) && this.dataset.vid === own[2]; if (sel.startsWith('.')) return this.classList.contains(sel.slice(1)); const a = /^\[data-([\w-]+)\]$/.exec(sel); if (a) return Object.keys(this.dataset).some((k) => k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase()) === a[1]); return this.tagName === sel.toUpperCase(); }
   querySelectorAll(sel) { return this._all().filter((e) => e._is(sel)); }
@@ -440,7 +442,7 @@ console.log('⑦ the pane: an answer, the words of a box, a line it says of itse
   ok(L1.names === 'top3@2' && L1.same === '' && L1.more === 'top3@4', 'one that is still being brought, and says that two of those that came name the person: seen with that number, told once; two more came, and it is seen anew', J(L1));
   ok(L5.names === '', 'RED, the finished ones alone: the mark on the row of one that never comes to its end stands for good', J(L5));
   ok(L2.far.split(',').includes('top1'), 'RED, drawn taken for seen: a line far above the view is marked read with the rest', J(L2));
-  const W4 = await inWindow(await gapsOf('gaps-view-moves', 'if (moved) list.scrollTop += moved;', ''));
+  const W4 = await inWindow(await gapsOf('gaps-view-moves', 'if (moved) list.scrollTop += moved / (box.height / list.offsetHeight || 1);', ''));
   ok(W1.stale === ' / m8 / m8 gone', 'a line whose spot moved, or went, names the row that has the brought messages right before it', J(W1));
   ok(W1.view === 35 && W4.view === 25, 'a row put in further up moves nothing under the reader\'s eyes. RED, not made up for: what is read slides away', J({ real: W1.view, red: W4.view }));
   ok(W1.above === 2, 'a spot older than every row drawn is not said among them', J(W1));
@@ -556,6 +558,85 @@ console.log('⑦ the pane: an answer, the words of a box, a line it says of itse
   const tg = await told(WIN), tr = await told(anchored(WIN, '    if (sideOnly && readsOut) toldMeanwhile.push(msg);\n', '', 'nothing kept for the page'));
   ok(tg === 'told since · told since', 'a reaction told while a page is out: drawn at once, and again over the page that was read before it', tg);
   ok(tr === 'told since · as the page was read', 'RED, not kept: the page draws the older one over it', tr);
+
+  console.log('⑨ an older page lands: the row under the reader stays where it is, wherever they scrolled while the page was read');
+  /** The list gets a layout: its rows one under the other, `high(row)` px each, in a view of 400 px, all of it drawn `zoom` times as large */
+  const laid = (list, { high = () => 40, zoom = 1 } = {}) => {
+    const tall = 400, sum = (xs) => xs.reduce((n, x) => n + high(x), 0); let at = 0;
+    Object.defineProperties(list, { scrollHeight: { get: () => Math.max(tall, sum(list.children)) }, clientHeight: { value: tall }, offsetHeight: { value: tall }, scrollTop: { get: () => at, set: (v) => { at = Math.max(0, Math.min(v, list.scrollHeight - tall)); } } });
+    list.getBoundingClientRect = () => ({ top: 0, bottom: tall * zoom, height: tall * zoom });
+    list.boxOf = (x) => { const top = sum(list.children.slice(0, list.children.indexOf(x))) - at; return { top: top * zoom, bottom: (top + high(x)) * zoom }; };
+  };
+  const line = (cls) => { const n = new El('div'); n.className = cls; return n; }, rowFor = (vid) => { const r = line('chanmsg'); r.dataset.vid = vid; return r; }, vidOf = (i) => `m${String(i).padStart(3, '0')}`;
+  const recsOf = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => ({ vendorId: vidOf(a + i), at: 1000 + a + i, author: { id: 'ada' } }));
+  const scoped = (S, text) => new Function('scope', `with (scope) { return (() => { ${text} })(); }`)(new Proxy(S, { has: () => true, get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : globalThis[k]) }));
+  const GAPS = await gapsOf('gaps-older-page'), page = (S) => ({ list: new El('div'), PAGE: 50, oldest: 1101, oldestId: vidOf(101), asks: [], keepView: GAPS.keepView, fetchJson: () => new Promise((go) => S.asks.push(go)) });
+  /** Each road: a list of the fifty newest, `ask()` = the page above them is asked, `land()` = its fifty come */
+  const ROADS = {
+    window: async (src, { empty = false, ...more } = {}) => {
+      const S = {}; Object.assign(S, page(S), { base: '/c', placesHeard: 0, prepending: false, historyExhausted: false, olderInFlight: false, holdUntil: 0, unreadSaid: false, facts: () => ({}), pageUpVerdict: () => ({ page: true }), serial: (fn) => fn(), loadPage: (o) => made.loadPageNow(o),
+        gaps: { heard() {}, draw() {} }, dedupeDays() {}, observeRows() {}, notePlaces() {}, tailSlot: () => null, rowsOf: (recs) => { const f = document.createDocumentFragment(); for (const x of recs) f.appendChild(rowFor(x.vendorId)); return f; } }, more);
+      const made = scoped(S, `${cutOf(src, '  async function loadPageNow(', '  /** B-7169: WHAT IS MISSING, AT ITS SPOT;')}\n${cutOf(src, '  function pageUp(cause) {', '  // a wheel is input toward older only')}\nreturn { loadPageNow, pageUp };`);
+      S.list.append(...recsOf(101, 150).map((x) => rowFor(x.vendorId)));
+      if (empty) { S.list.textContent = ''; S.list.append(line('chanwin-empty')); }
+      return { list: S.list, ask: () => made.pageUp('wheel'), land: () => S.asks[0]({ ok: true, records: recsOf(51, 100) }) };
+    },
+    group: async (src) => {
+      const S = {}; Object.assign(S, page(S), { groupId: 'g', group: null, groupGen: 0, groupUnreadSaid: false, seen: new Set(), drawn: new Map(), clearedSeen: new Map(), known: new Map(), learnNames() {}, daySeparator: () => line('chanmsg-day'), dayKey: () => 'one day', authorKey: () => 'ada', GROUP_MS: 1, renderGroupRecord: (x) => rowFor(x.vendorId), dedupeDaysIn() {}, withTaken: (x) => x });
+      scoped(S, `${cutOf(src, '  function place(recs, { prepend = false } = {}) {', '  // every group entry a broadcast carried bumps it')}\n${cutOf(src, '  async function loadPage({ prepend = false } = {}) {', '  function drawBar() {')}\n${cutOf(src, "  list.addEventListener('scroll', () => {\n    if (list.scrollTop > 4 || oldest === null) return;", '\n  // ')}`);
+      S.list.append(...recsOf(101, 150).map((x) => rowFor(x.vendorId)));
+      return { list: S.list, ask: () => S.list.listeners.scroll[0](), land: () => S.asks[0]({ ok: true, records: recsOf(51, 100) }) };
+    },
+    pane: async (mod, { none = false } = {}) => {
+      const w = world(mod), said = (records) => ({ ok: true, records: records.map((x) => ({ ...x, text: 'words' })), thread: { key: vidOf(0), root: vidOf(0), count: 150, separate: false, walked: true } });
+      w.p.open({ key: vidOf(0), root: vidOf(0), count: 150 }); (await w.ask()).answer(said([...recsOf(0, 0), ...recsOf(101, 150)])); await w.quiet();
+      const list = w.p.el.querySelector('.chanthread-list'); let out = null;
+      return { list, ask: async () => { for (const f of list.listeners.wheel) f({ deltaY: -100 }); out = await w.ask(); }, land: () => out.answer(none ? { ...said([]), exhausted: true, olderBeyondReach: true } : said(recsOf(51, 100))), end: () => w.p.close() };
+    },
+  };
+  /** How far the reader's row moves when the page lands: `on` px scrolled down while it was read; `row` = whose place is asked, else the first message in view */
+  const lands = async (road, src, { on = 0, row = null, more = {}, ...layout } = {}) => {
+    const w = await ROADS[road](src, more); laid(w.list, layout); w.list.scrollTop = 0; await w.ask(); w.list.scrollTop = on;
+    const n0 = w.list.children.length, x = w.list.children.find((n) => (row === 'any' || (row ? n.dataset.vid === row : n.classList.contains('chanmsg') && n.getBoundingClientRect().bottom > 0))), was = x.getBoundingClientRect().top;
+    w.land(); for (let i = 0; i < 10; i++) await tick(); if (w.end) w.end();
+    return w.list.children.length < n0 + 50 ? 'no page landed' : x.getBoundingClientRect().top - was;
+  };
+  const both = async (road, src, more = {}) => [await lands(road, src, { row: vidOf(101), ...more }), await lands(road, src, { on: 300, ...more })].join();
+  const asked = '{ const before = list.scrollHeight; lay(); if (prepend) list.scrollTop = list.scrollHeight - before; }', NOW_KEPT = 'if (prepend) keepView(list, lay); else lay();   // B-9506: from where the reader is NOW, not from where the page was asked\n';
+  const redOf = (next, to) => anchored(WIN, NOW_KEPT + next, `${to}\n${next}`, 'the place at the landing'), IN_WINDOW = '    observeRows(list);\n', IN_GROUP = '    if (!prepend && stick)';
+  const od = [await both('window', WIN), await both('group', WIN), await both('pane', PANE)];
+  const PANE_KEPT = 'keepView(list, () => list.insertBefore(rowsOf(recs, cur.root), rule ? rule.nextSibling : list.firstChild), { behind: rule });';
+  const oldPane = await paneOf('pane-older-asked', PANE_KEPT, '{ const before = list.scrollHeight; list.insertBefore(rowsOf(recs, cur.root), rule ? rule.nextSibling : list.firstChild); list.scrollTop = list.scrollHeight - before; }');
+  const oldRed = [await both('window', redOf(IN_WINDOW, asked)), await both('group', redOf(IN_GROUP, asked)), await both('pane', oldPane)];
+  const noneRed = [await both('window', redOf(IN_WINDOW, 'lay();')), await both('group', redOf(IN_GROUP, 'lay();'))], headRed = await both('pane', await paneOf('pane-older-head', PANE_KEPT, PANE_KEPT.replace(', { behind: rule }', '')));
+  ok(od.join(' ') === '0,0 0,0 0,0', 'fifty older messages land above a reader who waited at the top, or had scrolled 300 px on: no row of theirs moves, in a conversation\'s window, an agent group\'s and a thread\'s pane', J(od));
+  ok(oldRed.join(' ') === '0,300 0,300 0,300', 'RED (as it was: the place counted from the top the page was asked at): who scrolled on is taken back those 300 px, in each of the three', J(oldRed));
+  ok(noneRed.join(' ') === '2000,2000 2040,2040', 'RED, nothing written: the page pushes the reader\'s rows down by its whole height', J(noneRed));
+  ok(headRed === '2000,0', 'RED, the thread\'s first message taken for the reader\'s row at the top: it stays, and every reply below it is pushed down', J(headRed));
+  // the head alone fills the view: the page lands behind it, out of sight
+  const tallHead = { high: (x) => (x.dataset.vid === vidOf(0) ? 900 : 40), row: vidOf(0) }, lh = [await lands('pane', PANE, tallHead), await lands('pane', oldPane, tallHead)];
+  ok(lh.join() === '0,-2000', 'a first message longer than the view is being read: it stays. RED, as it was: the replies kept, and it is gone from the screen', J(lh));
+  // no message yet, and the channel keeps older ones: the empty list's own line is what stands in view, and the page's newest message is right above it
+  const seenRow = 'kids.find(inView)', noLine = await gapsOf('gaps-no-message', `|| ${seenRow}`, ''), eg = [await lands('window', WIN, { row: 'any', more: { empty: true } }), await lands('window', WIN, { row: 'any', more: { empty: true, keepView: noLine.keepView } })];
+  ok(eg.join() === '360,2000', 'a page that lands in an empty list leaves the reader at its newest message, the list\'s own line under it. RED, the messages alone asked: they stand at the oldest of the page', J(eg));
+  // where nothing older is kept a line says so on top: seen by who waited there, and it moves nobody who scrolled on
+  /** → how far a message in view moved when that line came, and how far the list's place went along */
+  const tops = async (road, src, on) => {
+    let list, says, ask = async () => {}, end = () => {};
+    if (road === 'window') {
+      list = new El('div'); list.append(...recsOf(101, 150).map((x) => rowFor(x.vendorId)));
+      const { markStart } = scoped({ list, keepView: GAPS.keepView, TOP_PX: 4, el: (tag, cls) => line(cls), t: (x) => x }, `${cutOf(src, '  function markStart(', '  /** Drop a day separator')}\nreturn { markStart };`); says = async () => markStart(true);
+    } else { const w = await ROADS.pane(src, { none: true }); ({ list, ask, end } = w); says = async () => { w.land(); for (let i = 0; i < 10; i++) await tick(); }; }
+    laid(list); list.scrollTop = 0; await ask(); list.scrollTop = on;
+    const x = list.children.find((n) => n.dataset.vid === vidOf(110)), was = x.getBoundingClientRect().top; await says(); end();
+    return list.children.some((n) => /chanwin-start|chanthread-beyond/.test(n.className)) ? `${x.getBoundingClientRect().top - was} ${list.scrollTop - on}` : 'nothing said';
+  };
+  const START = 'if (list.scrollTop > TOP_PX) keepView(list, lay); else lay();', BEYOND = 'if (list.scrollTop > TOP_PX) keepView(list, lay, { behind: rule }); else lay();';
+  const ts = [await tops('window', WIN, 0), await tops('window', WIN, 300), await tops('pane', PANE, 0), await tops('pane', PANE, 300)], tr2 = [await tops('window', anchored(WIN, START, 'lay();', 'the start\'s line'), 300), await tops('pane', await paneOf('pane-beyond', BEYOND, 'lay();'), 300)];
+  ok(ts.join() === '40 0,0 40,40 0,0 40' && tr2.join() === '40 0,40 0', 'the line «the beginning» goes above who waited at the top, in sight; under who scrolled on nothing moves. RED each, put in as it was: their rows go down by its height', J({ ts, tr2 }));
+  // a page drawn larger than it is laid out (the size of the interface): a box is told in the screen's pixels
+  const zoomRed = await gapsOf('gaps-zoom', ' / (box.height / list.offsetHeight || 1)', ''), zg = [await both('window', WIN, { zoom: 1.25 }), await both('window', WIN, { zoom: 1.25, more: { keepView: zoomRed.keepView } })];
+  ok(zg.join(' ') === '0,0 -625,-625', 'the interface drawn a quarter larger: the same. RED, the screen\'s pixels taken for the list\'s own', J(zg));
 }
 globalThis.fetch = realFetch;
 delete globalThis.document;

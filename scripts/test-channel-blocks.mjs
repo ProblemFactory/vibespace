@@ -1066,6 +1066,27 @@ console.log('⑮ the upward page: a scroll event pages only on the person\'s inp
     const whole = await load(anchored(ps, 'grew = Number(x.grew) || 0, was', 'grew = Math.round(Number(x.grew) || 0), was', 'a growth in whole pixels'), 'whole');
     ok(landing(noGap) >= 8 && landing(whole) >= 3, `CONTROL: without the gap above a row the reader's row moves ${landing(noGap)} px, by whole pixels ${landing(whole)} px`);
   }
+  // THE CHANNELS LIST DRAWN ANEW AT THE HUB'S WORD (B-9506): rows go and come above the view, and now and then one or two of those in view are taken to the top themselves
+  const drawnAnew = (P, seed0 = 0x9506) => {
+    let seed = seed0, worst = 0, lifted = 0; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }, H = 48;
+    for (let i = 0; i < 2000; i++) {
+      const was = Array.from({ length: 40 }, (_, k) => 'r' + k), at = 10 + Math.floor(rnd() * 20), st = at * H - Math.floor(rnd() * 40), next = was.slice();   // `at`: the first row in view
+      const n = Math.floor(rnd() * 3); if (rnd() < 0.5) next.unshift(...Array.from({ length: n }, (_, k) => 'new' + k)); else next.splice(0, n);
+      const own = rnd() < 0.4 ? [...new Set([at + Math.floor(rnd() * 3), at + Math.floor(rnd() * 6)])].map((k) => was[k]) : []; for (const key of own) { next.splice(next.indexOf(key), 1); next.unshift(key); } if (own.length > 1) lifted++;
+      const topIn = (xs, key, s) => xs.indexOf(key) * H - s, seen = was.slice(at, at + 6).map((key) => ({ key, top: topIn(was, key, st) }));
+      const d = P.rowsShift(seen, new Map(seen.filter((x) => next.includes(x.key)).map((x) => [x.key, topIn(next, x.key, st)])));
+      // those that were not taken away close the gaps, a row's height for each at most, and one of them at least has not moved
+      const moves = seen.filter((x) => !own.includes(x.key)).map((x) => Math.abs(topIn(next, x.key, st + d) - x.top));
+      worst = Math.max(worst, moves.includes(0) && Math.max(...moves) <= own.length * H ? 0 : Math.max(...moves));
+    }
+    return { worst, lifted };
+  };
+  {
+    const ps = read('src/lib/channel-paging.js'), MN = mutantCopies('chan-anew', REPO), some = async (n) => import(pathToFileURL(MN.write('src/lib/channel-paging.js', anchored(ps, 'was.filter((x) => now.has(x.key)).map(', `was.filter((x) => now.has(x.key)).slice(0, ${n}).map(`, `the first ${n} alone`), 'first' + n)).href);
+    const g = drawnAnew(PG), r = drawnAnew(await some(1)), r3 = drawnAnew(await some(3)), px = drawnAnew({ rowsShift: () => 0 }), J2 = [PG.rowsShift([], new Map()), PG.rowsShift([{ key: 'a', top: 5 }], new Map()), PG.rowsShift([{ key: 'a', top: 0 }, { key: 'b', top: 48 }], new Map([['a', -600], ['b', 0]]))];
+    ok(g.worst === 0 && g.lifted > 300 && J2.join() === '0,0,-48', `rowsShift: 2 000 lists drawn anew, rows gone or come above the view: those in view stay; where one of them, or two (${g.lifted} times), are taken to the top themselves the others close those gaps and no more`, J({ g, J2 }));
+    ok(r.worst >= 400 && r3.worst >= 400 && px.worst >= 96, `CONTROL: the first row alone asked, a conversation taken to the top takes the view with it (${r.worst} px); the first three, two taken at once do (${r3.worst} px); the place kept in pixels, as it was: the rows in view move by ${px.worst} px`, J({ r, r3, px }));
+  }
   // AT THE LIST'S END (B-59ff's follow): rows that shrink take room away, the browser clamps scrollTop in the layout, and the anchor asks from
   // where the list stood before it. The reader's row stands wherever the room left lets it; at the very end the list stays at its end
   const folding = (P, forced = false, seed0 = 0x59ff) => {   // `forced`: something read a height before the frame, so the clamp's own scroll event was told first
@@ -1141,7 +1162,7 @@ console.log('⑮ the upward page: a scroll event pages only on the person\'s inp
   const css = read('public/style.css');
   ok(gateOf(/\.chanwin-list \{[^}]*overflow-anchor: none;/.test(css)) && verdictOf(/\.chanmsg-rx \{[^}]*min-height: var\(--reaction-strip-h\)/.test(css)), 'PIN: the list opts out of the browser\'s anchoring (the window\'s ONE mechanism) and a known strip\'s box reserves --reaction-strip-h at first paint');
   // row B-5ab4's chain follow (主开发 r6836 (2)): + pageFailSay — a page this computer could not read is said once
-  const IMPORT_RE = /import \{ pageUpVerdict, pageFailSay, isGutterPress, isUpKey, isTypingTarget, wheelTowardOlder, nestedScrollTop, holdUntilAfter, atTail, readerShift, beforeClamp, seenPlace, PULL_PX \} from '\.\/channel-paging\.js';/;
+  const IMPORT_RE = /import \{ pageUpVerdict, pageFailSay, isGutterPress, isUpKey, isTypingTarget, wheelTowardOlder, nestedScrollTop, holdUntilAfter, atTail, readerShift, beforeClamp, seenPlace, PULL_PX, TOP_PX \} from '\.\/channel-paging\.js';/;
   ok(gateOf(IMPORT_RE.test(win)) && verdictOf(/if \(!pageUpVerdict\(facts\(cause\)\)\.page\) return;/.test(win)), 'PIN: the window\'s `pageUp` is refused by the PURE verdict — every page goes through it');
   ok(gateOf(/list\.addEventListener\('scroll', \(\) => \{ tail = atTail\(list\); pageUp\('scroll'\); \}\);/.test(win)) && gateOf(/list\.addEventListener\('wheel', \(e\) => \{ if \(wheelTowardOlder\(\{ deltaY: e\.deltaY, ctrlKey: e\.ctrlKey, shiftKey: e\.shiftKey, innerScrollTop: innerScrollTop\(e\.target\) \}\)\) \{ noteInput\(\); pageUp\('wheel'\); \} \}, \{ passive: true \}\);/.test(win)) && gateOf(/pageUp\('pull'\)/.test(win)) && verdictOf(/isGutterPress\(\{ clientX: e\.clientX, left: r\.left, clientWidth: list\.clientWidth \}\)/.test(win)), 'PIN: a scroll event asks as `scroll`, a PLAIN vertical wheel UP (only — round 6: no Ctrl / Shift, not inside a scrolled nested scroller) is on record and asks as `wheel`, a finger pulled down as `pull`; a press counts only on the gutter');
   // verify round 6: the nested-scroller walk feeds the wheel, the finger and the key; the hold is a fact of the verdict, set only by holdUntilAfter

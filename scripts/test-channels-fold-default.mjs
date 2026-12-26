@@ -17,7 +17,11 @@
 // hub (and the echo of the fold) behind it — the part stays open, every head in sight; a page opened with every section folded has the part folded, a filter's
 // match opens it while it is typed, and so does a section that comes to stand open in it: one the person opened on another page, an account connected elsewhere whose sign-in is dead.
 // ⑨ a page opened while the hub still reads its list (a start: the accounts there, no row yet): nothing is held then; the list lands and Slack, handed to an agent, opens.
-// CONTROLS (the bundle rebuilt): the person's choice ignored ⇒ ③ red; the default not held ⇒ ② red; the part's default not held, a folded part that stays folded whatever opens in it, or a default held over a list that does not stand ⇒ ⑧ (and ⑨) red.
+// ⑩ row B-9506 (主开发 r18150, lane bl-tests-a): WHAT GOES ABOVE THE ROWS BY THE HUB'S WORD MOVES NONE OF THEM UNDER A HAND. With no group and nothing attended a hint
+// stands on top; the first group takes it away. A real pointer on its way to a conversation: the hint stays until the pointer has left, or lies still; it lies on the
+// conversation it was aimed at. No pointer there, or a person's own act: at once. And further down the list, with the browser's own scroll
+// anchoring on and off (Safari has none), a message that takes a conversation to the top moves nothing in view, a wheel under way keeps all it scrolled; what a person opens grows downwards.
+// CONTROLS (the bundle rebuilt): nothing waits for the hand, a hand that lies still is waited for like one that moves, one that moves on without end, an own act waits too, the place kept in pixels or reckoned from before the browser cut it, a folded row followed, a person's own act taken for the hub's ⇒ ⑩ red; the person's choice ignored ⇒ ③ red; the default not held ⇒ ② red; the part's default not held, a folded part that stays folded whatever opens in it, or a default held over a list that does not stand ⇒ ⑧ (and ⑨) red.
 // FDF_TREE=<dir> bundles another tree (a base checkout: the suite is red there); FDF_SHOTS=<dir> writes desk.png
 // (1100 px), phone.png (390 px) and desk-filter.png.
 import { spawn } from 'node:child_process';
@@ -66,6 +70,14 @@ await bundle('partanew.js', { from: 'held: ACCOUNTS_FOLD, folds: ', to: 'held: n
 await bundle('heldshut.js', { from: 'ACCOUNTS_FOLD = partFold.held;', to: 'if (ACCOUNTS_FOLD === true) partFold.folded = ![...curFolds.values()].some((f) => f.virtual); else ACCOUNTS_FOLD = partFold.held;' }).catch((e) => ok(false, 'CONTROL bundle (a folded part stays folded)', e.message));
 await bundle('heldearly.js', { from: 'listNow = !!store.wholeGen && channelsListStands(d);', to: 'listNow = true;' }).catch((e) => ok(false, 'CONTROL bundle (held over a list that does not stand)', e.message));
 await bundle('heldword.js', { from: 'listNow = !!store.wholeGen && channelsListStands(d);', to: 'listNow = channelsListStands(d);' }).catch((e) => ok(false, 'CONTROL bundle (a partial word read as the list)', e.message));
+await bundle('nohand.js', { from: 'if (hintWaits(hint, `${fs.view} ${q}`)) return null;', to: '' }).catch((e) => ok(false, 'CONTROL bundle (nothing waits for the hand)', e.message));
+await bundle('pxkept.js', { from: 'const stood = ownAct ? null : rowsInView(scroller);', to: 'const stood = null;' }).catch((e) => ok(false, 'CONTROL bundle (the place kept in pixels)', e.message));
+await bundle('cutagain.js', { from: 'if (moved) scroller.scrollTop += moved;', to: 'if (moved) scroller.scrollTop = keepTop + moved;' }).catch((e) => ok(false, 'CONTROL bundle (reckoned from the old place)', e.message));
+await bundle('nobox.js', { from: 'if (box && box.height) now.set(', to: 'if (box) now.set(' }).catch((e) => ok(false, 'CONTROL bundle (a folded row followed)', e.message));
+await bundle('norest.js', { from: 'Math.min(HAND_MS - (now - handAt), HAND_MAX_MS - ', to: 'Math.min(HAND_MAX_MS, HAND_MAX_MS - ' }).catch((e) => ok(false, 'CONTROL bundle (a hand that lies still counts as one that moves)', e.message));
+await bundle('nolimit.js', { from: 'Math.min(HAND_MS - (now - handAt), HAND_MAX_MS - ', to: 'Math.min(HAND_MS - (now - handAt), Infinity - ' }).catch((e) => ok(false, 'CONTROL bundle (a hand that never rests is waited for without end)', e.message));
+await bundle('ownwaits.js', { from: 'free = ownAct || handAt === null', to: 'free = handAt === null' }).catch((e) => ok(false, 'CONTROL bundle (an own act waits)', e.message));
+await bundle('ownashub.js', { from: 'const stood = ownAct ? null : rowsInView(scroller);', to: 'const stood = rowsInView(scroller);' }).catch((e) => ok(false, 'CONTROL bundle (an own act taken for the hub\'s)', e.message));
 await bundle('notheld.js', { from: 'if (!DEFAULT_FOLD.has(a.id) && listNow) DEFAULT_FOLD.set(', to: 'DEFAULT_FOLD.set(' }).catch((e) => ok(false, 'CONTROL bundle (default not held)', e.message));
 
 // ── the stub server (synthesized — never the owner's data)
@@ -86,7 +98,9 @@ const LONG_NAME = 'Quarterly Finance Shared Inbox — Northwest Region';
 const adaptersLong = [acct('lark:a', 'lark', 'Lark'), acct('gmail:a', 'gmail', LONG_NAME), acct('slack:a', 'slack', 'Slack')];
 const convsLong = convs.map((c) => (c.adapterId === 'gmail:a' ? { ...c, atYou: 1, unread: 3 } : c));
 const digestLong = digestOf(adaptersLong, convsLong);
-let LONG = false, READING = false;
+// ⑩ B-9506: the CALM world — no group, nothing handed to an agent, nothing that needs the person: the hint stands on top
+const digestCalm = digestOf(adapters, convs.map(({ assignment, ...c }) => c));
+let LONG = false, READING = false, CALM = false, GROUPS = [];
 const digestReading = { ...digestOf(adapters, []), scope: 'first', paused: { files: ['index.json'], lifts: null, reading: { done: 1, of: 2 } } };   // ⑨: the hub's answer while it reads its list (channels-engine digestWalk)
 let EARLY = null;   // ⑧'s early draw: the answers of /api/channels kept back until the page has drawn once without them (`&early=1`)
 let US = {};   // the user state — PATCH merges top-level keys (the server's rule), a reload reads it back
@@ -106,18 +120,18 @@ try {
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
-  if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/${u.searchParams.get('css') === 'red' ? 'style-red.css' : 'style.css'}"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${u.searchParams.get('w') || '520px'};min-height:100vh;box-sizing:border-box;padding:10px 8px}</style>${u.searchParams.get('face') && FACE ? `<style>html, body { font-family: '${FACE}', sans-serif !important; }</style>` : ''}<script>try{localStorage.setItem('vibespace.lang',${JSON.stringify(u.searchParams.get('lang') || 'zh')})}catch{}</script></head><body><div id="win"><div id="host" class="rail-panel rail-panel-channels chan-window"></div></div><script src="/${u.searchParams.get('b') || 'after.js'}"></script>${u.searchParams.get('early') ? `<script>${u.searchParams.get('early') === 'word' ? `window.__fire({ type: 'channels-updated', partial: true, digest: ${JSON.stringify({ ...digest, partial: true, conversations: [] })} }); ` : ''}window.__fire({ type: 'user-state-updated', state: ${JSON.stringify(US)} }); window.__early = document.querySelectorAll('.chan-part[data-part="accounts"]').length + ' part, ' + document.querySelectorAll('.chan-account').length + ' accounts'; fetch('/early-drawn');</script>` : ''}</body></html>`); return; }
+  if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/${u.searchParams.get('css') === 'red' ? 'style-red.css' : 'style.css'}"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${u.searchParams.get('w') || '520px'};min-height:100vh;box-sizing:border-box;padding:10px 8px}${u.searchParams.get('box') ? ` #win{height:600px;min-height:0;overflow-y:auto${u.searchParams.get('box') === 'safari' ? ';overflow-anchor:none' : ''}}` : ''}</style>${u.searchParams.get('face') && FACE ? `<style>html, body { font-family: '${FACE}', sans-serif !important; }</style>` : ''}<script>try{localStorage.setItem('vibespace.lang',${JSON.stringify(u.searchParams.get('lang') || 'zh')})}catch{}</script></head><body><div id="win"><div id="host" class="rail-panel rail-panel-channels chan-window"></div></div><script src="/${u.searchParams.get('b') || 'after.js'}"></script>${u.searchParams.get('early') ? `<script>${u.searchParams.get('early') === 'word' ? `window.__fire({ type: 'channels-updated', partial: true, digest: ${JSON.stringify({ ...digest, partial: true, conversations: [] })} }); ` : ''}window.__fire({ type: 'user-state-updated', state: ${JSON.stringify(US)} }); window.__early = document.querySelectorAll('.chan-part[data-part="accounts"]').length + ' part, ' + document.querySelectorAll('.chan-account').length + ' accounts'; fetch('/early-drawn');</script>` : ''}</body></html>`); return; }
   if (/^\/[a-z]+\.js$/.test(u.pathname) && fs.existsSync(path.join(dir, u.pathname.slice(1)))) { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end(fs.readFileSync(path.join(dir, u.pathname.slice(1)))); return; }
   if (files[u.pathname]) { res.writeHead(200, { 'Content-Type': files[u.pathname][1] }); res.end(fs.readFileSync(files[u.pathname][0])); return; }
   if (u.pathname.startsWith('/brand/')) { const f = path.join(tree, 'public', path.normalize(u.pathname)); if (f.startsWith(path.join(tree, 'public/brand/')) && fs.existsSync(f)) { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); res.end(fs.readFileSync(f)); return; } }
-  if (u.pathname === '/api/channels') { const say = () => json(READING ? digestReading : LONG ? digestLong : digest); if (EARLY) EARLY.push(say); else say(); return; }
+  if (u.pathname === '/api/channels') { const say = () => json(READING ? digestReading : LONG ? digestLong : CALM ? digestCalm : digest); if (EARLY) EARLY.push(say); else say(); return; }
   if (u.pathname === '/early-drawn') { const kept = EARLY || []; EARLY = null; for (const say of kept) say(); return json({ ok: true }); }
   if (u.pathname === '/api/channels/rows') {
     const q = (u.searchParams.get('q') || '').trim().toLowerCase(), ad = u.searchParams.get('adapter') || u.searchParams.get('adapterId') || '';
     const rows = (LONG ? convsLong : convs).filter((c) => (!ad || c.adapterId === ad) && (!q || [c.title, c.lastText].some((x) => String(x).toLowerCase().includes(q))));
     return json({ rows, next: null, total: rows.length });
   }
-  if (u.pathname === '/api/channel-groups') return json({ groups: [] });
+  if (u.pathname === '/api/channel-groups') return json({ groups: GROUPS });
   if (u.pathname === '/api/user-state') {
     if (req.method === 'GET') return json(US);
     let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { try { US = { ...US, ...JSON.parse(b) }; patches++; } catch {} json({ ok: true }); }); return;
@@ -153,7 +167,8 @@ async function page(w, h, query) {
   };
   await load();
   const shot = async (file) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); const [ww, hh] = await ev(`(() => { const b = document.getElementById('win').getBoundingClientRect(); return [Math.ceil(b.width), Math.ceil(b.height)]; })()`); const r = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: Math.min(ww, w), height: Math.min(hh, 1400), scale: 1 }, captureBeyondViewport: true }); fs.writeFileSync(path.join(SHOTS, file), Buffer.from(r.result.data, 'base64')); };
-  return { ev, shot, load, close: () => { try { ws.close(); } catch {} } };
+  const mouse = (type, pt, more = {}) => cdp('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, ...more });
+  return { ev, shot, load, mouse, close: () => { try { ws.close(); } catch {} } };
 }
 
 // every account section as drawn: its fold, the head's words, the rows drawn and VISIBLE
@@ -346,6 +361,122 @@ for (const [b, own] of [['after.js', true], ['heldearly.js', false]]) if (fs.exi
   p9.close();
 }
 US = {};
+
+console.log('§10 row B-9506: what goes above the rows by the hub\'s word moves none of them under a hand');
+// where a conversation of the open account stands now, what stands on top, and the list's place
+const STANDS = (id) => `(() => { const r = document.querySelector('.chan-rows [data-conv="lark:a/${id}"]').getBoundingClientRect(), h = document.querySelector('.chan-groups > .chan-groups-empty'); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), h: Math.round(r.height), hint: h ? Math.round(h.getBoundingClientRect().height) : 0, place: Math.round(document.getElementById('win').scrollTop) }; })()`;
+/** The conversation a press at that point would open */
+const UNDER = (pt) => `(() => { const e = document.elementFromPoint(${pt.x}, ${pt.y}), r = e && e.closest('[data-conv]'); return r ? r.dataset.conv : String(e && e.className); })()`;
+const grp = (id, more = {}) => ({ id, name: 'Night shift ' + id, members: [], createdAt: NOW - H, lastAt: NOW - H, ...more });
+/** The hub's word goes out in the page; two frames behind it, what stands */
+const HUB = (word) => `(async () => { window.__fire(${J8(word)}); for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => r())); return 1; })()`;
+const FIRST_GROUP = { type: 'channel-groups-updated', groups: [grp('g1')] };
+/** When the hand moved last and when the hint went, both told by the page itself, so that no round trip counts in what lies between them */
+const WATCH = `(() => { const h = window.__hand = { moved: 0, gone: 0, gap: 0 }; addEventListener('pointermove', () => { const now = performance.now(); if (h.moved) h.gap = Math.max(h.gap, now - h.moved); h.moved = now; }, true); new MutationObserver(() => { if (!h.gone && !document.querySelector('.chan-groups > .chan-groups-empty')) h.gone = performance.now(); }).observe(document.body, { childList: true, subtree: true }); return 1; })()`;
+/** How long the hand lay still before the hint went (null: it never went) */
+const RESTED = `(async () => { const h = window.__hand, t0 = performance.now(); while (!h.gone && performance.now() - t0 < 12000) await new Promise((r) => setTimeout(r, 50)); return h.gone ? Math.round(h.gone - h.moved) : null; })()`;
+/** The hub's word while the hand moves on over the list, every 100 ms: how long the hint stays (null: longer than `most`), and the longest the hand seemed to rest */
+const MOVES_ON = (word, most) => `(async () => { const h = window.__hand, move = () => document.querySelector('.chan-rows [data-conv="lark:a/c3"]').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' })); move(); h.gap = 0; const t0 = performance.now(), it = setInterval(move, 100); window.__fire(${J8(word)}); while (!h.gone && performance.now() - t0 < ${most}) await new Promise((r) => setTimeout(r, 50)); clearInterval(it); return { ms: h.gone ? Math.round(h.gone - t0) : null, gap: Math.round(Math.max(h.gap, (h.gone || performance.now()) - h.moved)) }; })()`;
+const calm = async (b, box = '1', open = ['lark']) => { US = { channelsPanelFolds: Object.fromEntries(open.map((k) => [`acct:${k}:a`, false])) }; CALM = true; const p = await page(1100, 900, `b=${b}&box=${box}`); CALM = false; return p; };
+{
+  const p10 = await calm('after.js'), was = await p10.ev(STANDS('c3')); await p10.ev(WATCH);
+  await p10.mouse('mouseMoved', { x: was.x, y: was.y - 90 }); await p10.mouse('mouseMoved', was);
+  await p10.ev(HUB(FIRST_GROUP)); const under = await p10.ev(STANDS('c3'));
+  const aimed = await p10.ev(UNDER(was));
+  ok(was.hint > was.h && under.y === was.y && under.hint === was.hint && aimed === 'lark:a/c3', `⑩ the first group comes while the pointer is on its way to a conversation: the hint (${was.hint} px) stays, no row moves, and the pointer lies on the one it was aimed at`, J8({ was, under, aimed }));
+  const rested = await p10.ev(RESTED), still = await p10.ev(STANDS('c3'));
+  ok(rested >= 1480 && rested < 4500 && still.hint === 0 && Math.abs(still.y - was.y) > was.h / 2, `⑩ …the pointer lies still: the hint goes without another word of the hub, ${rested} ms behind its last move`, J8({ was, still, rested }));
+  p10.close();
+  if (fs.existsSync(path.join(dir, 'norest.js'))) {
+    const r = await calm('norest.js'), w = await r.ev(STANDS('c3')); await r.ev(WATCH); await r.mouse('mouseMoved', w); await r.ev(HUB(FIRST_GROUP)); const ms = await r.ev(RESTED);
+    ok(ms === null || ms >= 5500, `RED (a hand that lies still is waited for like one that moves): the hint stays ${ms} ms`, J8({ ms })); r.close();
+  }
+  // …and a hand that never lies still: the news waits for it no longer than six seconds. A page that stalls for a second and more has the hand rest by itself: that reading is taken again
+  const on = async (b, most) => { let o; for (let i = 0; i < 3; i++) { const p = await calm(b); await p.ev(WATCH); o = await p.ev(MOVES_ON(FIRST_GROUP, most)); p.close(); if (o.gap < 1200) break; } return o; };
+  const mo = await on('after.js', 9000);
+  ok(mo.ms >= 5900 && mo.ms < 9000, `⑩ …the pointer moves on and on over the list: the hint goes all the same, ${mo.ms} ms behind the hub's word`, J8(mo));
+  if (fs.existsSync(path.join(dir, 'nolimit.js'))) { const r = await on('nolimit.js', 7500); ok(r.ms === null, 'RED (a hand that never rests is waited for without end): the hint still stands after 7.5 s', J8(r)); }
+  const p10b = await calm('after.js'), at = await p10b.ev(STANDS('c3'));
+  await p10b.mouse('mouseMoved', at); await p10b.ev(HUB(FIRST_GROUP)); const held = await p10b.ev(STANDS('c3'));
+  await p10b.mouse('mouseMoved', { x: 1000, y: 40 }); const left = await p10b.ev(STANDS('c3'));
+  ok(held.hint === at.hint && left.hint === 0, '⑩ …the pointer leaves the list: it goes at once', J8({ at, held, left }));
+  p10b.close();
+  const p10c = await calm('after.js'), none0 = await p10c.ev(STANDS('c3'));
+  await p10c.ev(HUB(FIRST_GROUP)); const none = await p10c.ev(STANDS('c3'));
+  ok(none0.hint > 0 && none.hint === 0, '⑩ no pointer over the list: the hub\'s word is drawn at once', J8({ none0, none }));
+  p10c.close();
+  // a person's own act while a draw waits: the archived groups opened, then the other view (there the hint is on its way back)
+  const OLD_ONE = grp('a1', { archivedAt: NOW - H }), wordOf = (...groups) => ({ type: 'channel-groups-updated', groups });
+  const acts = async (b) => {
+    GROUPS = [OLD_ONE]; const p = await calm(b); GROUPS = []; const o = {}, hint = async () => (await p.ev(STANDS('c3'))).hint > 0;
+    await p.mouse('mouseMoved', await p.ev(STANDS('c3'))); await p.ev(HUB(wordOf(OLD_ONE, grp('g1')))); o.waits = await hint();
+    await p.ev(`document.querySelector('.chan-archived-toggle').click()`); o.opened = await p.ev(`document.querySelectorAll('.chan-grow-archived').length`); o.drawn = !(await hint());
+    await p.mouse('mouseMoved', await p.ev(STANDS('c4'))); await p.ev(HUB(wordOf(OLD_ONE))); o.comes = await hint();
+    await p.ev(`[...document.querySelectorAll('.chan-view-btn')].find((x) => x.dataset.view === 'all').click()`); o.view = await hint();
+    p.close(); return o;
+  };
+  const oa = await acts('after.js');
+  ok(oa.waits && oa.opened === 1 && oa.drawn, '⑩ the person opens the archived groups while a draw waits: drawn at once', J8(oa));
+  ok(!oa.comes && oa.view, '⑩ the last group goes, and the hint on its way back waits for the hand as well; the other view asked for meanwhile: drawn at once', J8(oa));
+  if (fs.existsSync(path.join(dir, 'ownwaits.js'))) { const r = await acts('ownwaits.js'); ok(r.waits && r.opened === 0, 'RED (an own act waits as the hub\'s word does): the press on the archived groups does nothing that can be seen', J8(r)); }
+  if (fs.existsSync(path.join(dir, 'nohand.js'))) {
+    const r10 = await calm('nohand.js'), w = await r10.ev(STANDS('c3'));
+    await r10.mouse('mouseMoved', w); await r10.ev(HUB(FIRST_GROUP)); const u = await r10.ev(STANDS('c3'));
+    const o = await r10.ev(UNDER(w));
+    ok(u.hint === 0 && Math.abs(u.y - w.y) > w.h / 2 && o !== 'lark:a/c3', `RED (as it was, nothing waits): the rows slide ${Math.abs(u.y - w.y)} px under the pointer, and it lies on another conversation`, J8({ w, u, o }));
+    r10.close();
+  }
+}
+{
+  // a message takes a conversation from far below the view to the top of its account's list: what stands in view, and where the list stands
+  const LIFT = { type: 'channels-updated', partial: true, digest: { partial: true, conversations: [{ ...digestCalm.conversations.find((c) => c.key === 'lark:a/c39'), lastAt: NOW, lastText: 'just now' }] } };
+  const lift = async (b, box) => { const p = await calm(b, box); await p.ev(`document.getElementById('win').scrollTop = 700`); const from = await p.ev(STANDS('c14')); await p.ev(HUB(LIFT)); const to = await p.ev(STANDS('c14')); const top = await p.ev(`document.querySelector('.chan-rows [data-conv]').dataset.conv`); p.close(); return { moved: to.y - from.y, place: to.place - from.place, h: from.h, top, inView: from.y > 10 && from.y < 600 }; };
+  const s = await lift('after.js', 'safari'), c = await lift('after.js', '1');
+  ok(s.inView && s.top === 'lark:a/c39' && Math.abs(s.moved) <= 1 && s.place >= s.h, `⑩ further down the list, in a browser that does not hold the rows itself: a message takes a conversation to the top, and nothing in view moves (the place goes ${s.place} px along)`, J8(s));
+  ok(c.inView && c.top === 'lark:a/c39' && Math.abs(c.moved) <= 1 && c.place >= c.h, `⑩ …with the browser's own anchoring on, the same, and once (${c.place} px): nothing is held twice`, J8(c));
+  if (fs.existsSync(path.join(dir, 'pxkept.js'))) { const r = await lift('pxkept.js', 'safari'); ok(r.top === 'lark:a/c39' && r.moved >= r.h && r.place === 0, `RED (as it was, the place kept in pixels): the rows in view move ${r.moved} px`, J8(r)); }
+  // …and a wheel under way when the word comes: five notches of 100 px, the word behind the second. What the person scrolled is all there, and the message's row moves nothing beside it
+  const wheeled = async (b, box) => {
+    const p = await calm(b, box); await p.ev(`document.getElementById('win').scrollTop = 700`); const from = await p.ev(STANDS('c14'));
+    for (let i = 0; i < 5; i++) { await p.mouse('mouseWheel', from, { deltaX: 0, deltaY: 100 }); if (i === 1) await p.ev(`(() => { window.__fire(${J8(LIFT)}); return 1; })()`); }
+    await p.ev(`(async () => { const w = document.getElementById('win'); let at = -1, t = performance.now(); const t0 = t; while (performance.now() - t < 400 && performance.now() - t0 < 8000) { await new Promise((r) => requestAnimationFrame(() => r())); if (w.scrollTop !== at) { at = w.scrollTop; t = performance.now(); } } return 1; })()`);
+    const to = await p.ev(STANDS('c14')); p.close(); return { moved: to.y - from.y, place: to.place - from.place, h: from.h };
+  };
+  const w1 = await wheeled('after.js', '1'), w2 = await wheeled('after.js', 'safari');
+  ok([w1, w2].every((x) => Math.abs(x.moved + 500) <= 2 && x.place >= 500 + x.h), `⑩ a wheel under way as the message comes, with the browser's own anchoring and without: all of its 500 px are there (${-w1.moved}, ${-w2.moved})`, J8({ w1, w2 }));
+  // near the list's end: what stood above the view goes, there is less room to scroll, and the browser has cut the place back before the list asks
+  const atEnd = async (b, box = 'safari') => {
+    GROUPS = ['g1', 'g2', 'g3'].map((id) => grp(id)); const p = await calm(b, box); GROUPS = [];
+    // the conversation nearest to the middle of the view, 20 px before the end
+    const id = await p.ev(`(() => { const w = document.getElementById('win'); w.scrollTop = w.scrollHeight - w.clientHeight - 20; const off = (r) => { const q = r.getBoundingClientRect(); return Math.abs(q.top + q.height / 2 - 300); }; return [...document.querySelectorAll('.chan-rows [data-conv^="lark:a/"]')].sort((x, y) => off(x) - off(y))[0].dataset.conv.slice(7); })()`);
+    const from = await p.ev(STANDS(id)); await p.ev(HUB({ type: 'channel-groups-updated', groups: [] })); const to = await p.ev(STANDS(id)); p.close();
+    return { id, moved: to.y - from.y, place: to.place - from.place, hint: [from.hint, to.hint], y: from.y };
+  };
+  const e = await atEnd('after.js');
+  ok(e.y > 10 && e.y < 600 && e.hint[0] === 0 && e.hint[1] > 0 && Math.abs(e.moved) <= 1 && e.place < -40, `⑩ 20 px before the list's end three groups above it go: nothing in view moves (the place goes ${-e.place} px back)`, J8(e));
+  const e1 = await atEnd('after.js', '1');
+  ok(e1.y > 10 && e1.y < 600 && e1.hint[1] > 0 && Math.abs(e1.moved) <= 1 && e1.place < -40, "⑩ …and with the browser's own anchoring on: none of it is taken twice", J8(e1));
+  if (fs.existsSync(path.join(dir, 'cutagain.js'))) { const r = await atEnd('cutagain.js'); ok(Math.abs(r.moved) >= 20, `RED (reckoned from the place before the browser cut it back): the rows in view move ${r.moved} px`, J8(r)); }
+  // another page folds the account whose rows are in view: they stand nowhere now, and the list's place follows none of them
+  const folded = async (b) => {
+    const p = await calm(b, 'safari', ['lark', 'gmail', 'slack']); await p.ev(`document.getElementById('win').scrollTop = 300`);
+    const x = await p.ev(`(async () => { window.__fire({ type: 'user-state-updated', state: { channelsPanelFolds: { 'acct:lark:a': true, 'acct:gmail:a': false, 'acct:slack:a': false } } }); for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => r())); const w = document.getElementById('win'); return { place: Math.round(w.scrollTop), room: w.scrollHeight - w.clientHeight, shut: document.querySelector('.chan-account[data-adapter="lark:a"]').classList.contains('chan-collapsed') }; })()`);
+    p.close(); return x;
+  };
+  const fo = await folded('after.js');
+  ok(fo.shut && fo.room > 300 && fo.place === 300, '⑩ another page folds the account in view: the list stays at its place', J8(fo));
+  if (fs.existsSync(path.join(dir, 'nobox.js'))) { const r = await folded('nobox.js'); ok(r.shut && r.place < 290, `RED (a row that is drawn nowhere is followed): the list goes up to ${r.place}`, J8(r)); }
+  // the person opens the archived groups from a head at the view's top: they come under it
+  const unfold = async (b) => {
+    GROUPS = [1, 2, 3, 4, 5].map((i) => grp('a' + i, { archivedAt: NOW - H })); const p = await calm(b, 'safari'); GROUPS = [];
+    const x = await p.ev(`(() => { const box = document.getElementById('win'), head = () => document.querySelector('.chan-archived-toggle').getBoundingClientRect(); box.scrollTop += head().top - box.getBoundingClientRect().top - 4; const from = head().top, at = box.scrollTop; document.querySelector('.chan-archived-toggle').click(); return { at, moved: Math.round(head().top - from), rows: document.querySelectorAll('.chan-grow-archived').length }; })()`);
+    p.close(); return x;
+  };
+  const uf = await unfold('after.js');
+  ok(uf.at > 0 && uf.rows === 5 && uf.moved === 0, '⑩ the archived groups opened from a head at the view\'s top come under it: the head stays where it was pressed', J8(uf));
+  if (fs.existsSync(path.join(dir, 'ownashub.js'))) { const r = await unfold('ownashub.js'); ok(r.rows === 5 && r.moved < -40, `RED (an own act taken for the hub's word): what was opened is scrolled away (${r.moved} px)`, J8(r)); }
+  US = {};
+}
 
 console.log('§7 B-243d: a folded head\'s «need attention» count — its digits always whole; its words cut only with an ellipsis');
 // the folded Gmail head as drawn, on the DESK (a 1100 px viewport; the panel's own width set): the count's DIGITS by a text range (the

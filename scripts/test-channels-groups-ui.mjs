@@ -204,7 +204,7 @@ console.log('§1 channel-groups-view (PURE)');
       && gateOf(/s\.appendChild\(accountBadge\(badge\)\);/.test(CS)) && gateOf(/if \(badge\.internal\) b\.dataset\.vs = '1';/.test(CS)) && verdictOf(/if \(user\) return accountTitle\(a\);/.test(DS)),
       'channels-badges PIN: both account card heads draw the SAME badge element their rows wear (accountBadge over ONE accountBadges map — no kind tile left); the card\'s name and the badge\'s title are one spelling');
     ok(gateOf(/const ib = internalBlock\(split \? \(relOpen \? split\.related : \[\]\) : fs\.shown, \{ folded: \(FOLDS \|\| foldsFrom\(null\)\)\.internal && !q\.trim\(\), now \}\);/.test(PS)) && gateOf(/r\.kind === 'internal-head' \? internalHead\(r\.block\) : groupRow\(r, now\)/.test(PS))
-      && gateOf(/const toggle = \(\) => \{ setFold\('internal', !b\.folded\); draw\(\); \};/.test(PS)) && verdictOf(V.PANEL_PARTS.includes('internal')),
+      && gateOf(/const toggle = \(\) => \{ setFold\('internal', !b\.folded\); drawOwn\(\); \};/.test(PS)) && verdictOf(V.PANEL_PARTS.includes('internal')),
       'channels-badges PIN: the first screen draws through internalBlock (lane attention-predicate-shared: over 「相关」 once the first screen splits — every row when a query searches); its head folds through setFold (user state `channelsPanelFolds.internal`, broadcast to every client); lane channels-fold: before the folds load it is the default (folded)');
   }
   // lane internal-rows-look (the owner, 2026-10-09: "这个 VibeSpace 内部的聊天群视觉上很难和其他的外部的区分开" — seven agent rows

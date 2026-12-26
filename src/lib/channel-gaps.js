@@ -61,12 +61,18 @@ const isRow = (x) => x.classList.contains('chanmsg') && !!x.dataset.vid;
 const rowsIn = (list) => [...list.children].filter(isRow);
 /** the row that stands right behind a line now */
 const rowAfter = (line) => { let x = line.nextElementSibling; while (x && !isRow(x)) x = x.nextElementSibling; return x; };
-/** `act()` puts rows or lines in: the row at the view's top keeps its place, so that nothing moves under the reader's eyes. */
-export function keepView(list, act) {
-  const topOf = (x) => x.getBoundingClientRect(), edge = topOf(list).top, seen = rowsIn(list).find((x) => topOf(x).bottom > edge), was = seen ? topOf(seen).top : 0;
+/**
+ * `act()` puts rows or lines in: the row at the view's top keeps its place, so that nothing moves under the reader's eyes. WHERE THEY ARE IS ASKED HERE, in the moment the rows go in
+ * (B-9506): an older page waited for reads for a second, and who scrolled on meanwhile was thrown back to the top they had asked from. `behind` = the head of the list that the rows go in
+ * after (a thread's first message and its rule): the row that keeps its place is the first one in view behind it; where the head alone fills the view, that one is. With no
+ * message in view (an empty list's own line, the drafts at the end) it is whatever of the list stands there.
+ */
+export function keepView(list, act, { behind = null } = {}) {
+  const boxOf = (x) => x.getBoundingClientRect(), box = boxOf(list), rows = rowsIn(list), kids = [...list.children], later = behind ? kids.slice(kids.indexOf(behind) + 1).filter(isRow) : [];
+  const inView = (x) => boxOf(x).bottom > box.top, seen = later.find((x) => inView(x) && boxOf(x).top < box.bottom) || rows.find(inView) || kids.find(inView), was = seen ? boxOf(seen).top : 0;
   act();
-  const moved = seen && seen.isConnected !== false ? topOf(seen).top - was : 0;
-  if (moved) list.scrollTop += moved;
+  const moved = seen && seen.isConnected !== false ? boxOf(seen).top - was : 0;
+  if (moved) list.scrollTop += moved / (box.height / list.offsetHeight || 1);   // a box is told in the screen's pixels, a place in the list's own
 }
 export function createGapLines(list, { show = null, conv = null } = {}) {
   let spots = [];

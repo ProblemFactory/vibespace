@@ -395,7 +395,7 @@ try {
     const DROPS = panel.replace(/if \(reading\.has\(name\) && !\(name === 'search' && !more && q !== searchQ\)\) \{[^\n]*\n/, "if (reading.has(name) && !(name === 'search' && !more && q !== searchQ)) return;\n");
     ok(pin2(panel) && pin4(panel) && !pin2(DROPS), `PIN (r9156 (2), (4)): a re-read of the same words arriving in flight is remembered and asked once more when the read ends; an answer with no archive ends the ask-again loop. RED (the pin over today's guard, a re-read dropped in flight): ${pin2(DROPS)}`, null);
     // the chrome suite's no-match pictures (26, 27): a hub with no group and no attention row drew «No groups yet» over a search that found nothing
-    ok(/\} else if \(!rows\.length && !q\.trim\(\)\) \{/.test(panel), 'PIN: «No groups yet» is drawn with no query only — a search that found nothing says «No conversation matches» with no group and no attention row too', null);
+    ok(/const hint = groupsPausedNow \|\| pausedNow \? 'paused' : !rows\.length && !q\.trim\(\) \? 'none' : /.test(panel) && /\} else if \(hint === 'none'\) \{/.test(panel), 'PIN: «No groups yet» is drawn with no query only — a search that found nothing says «No conversation matches» with no group and no attention row too', null);
   }
 
   console.log('⑮ r8898 (1): a mail account\'s archive and an agent with no visible reach — no count, no mark, whatever the directory switches say');

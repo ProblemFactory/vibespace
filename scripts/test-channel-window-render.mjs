@@ -108,7 +108,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePort, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, evalInBlankTab, takeCspReports, CHROME_STORE, relayBroadcastJs, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
+import { freePort, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, evalInBlankTab, takeCspReports, CHROME_STORE, relayBroadcastJs, CHROME_QUIET, endRootedProcesses, anchored } from './scratch.mjs';
 // B-1279 / B-442c (主开发 r12768, slice K1): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
 // what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
 // endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
@@ -750,6 +750,21 @@ ok(gateOf(GA.q1) && !GA.q1.folded && gateOf(GA.q1.shown) && verdictOf(/Boss <bos
 ok(gateOf(GA.s2) && !GA.s2.folded && verdictOf(GA.s2.shown), 'a mail that is only a "-- " signature is shown, never folded away', J(GA.s2));
 ok(GA.a3.banner === 'Please reply above this line' && gateOf(GA.a3.text.includes('<script>window.__xss=20</script>')) && gateOf(GA.a3.text.includes('[x](javascript:window.__xss=21)')) && gateOf(GA.a3.text.includes('<img src=x onerror=window.__xss=22>')) && !GA.a3.links.some((h) => /javascript/i.test(h)) && GA.a3.depth >= 1 && GA.a3.depth <= 5, 'a banner stays one line and swallows nothing; the hostile text after it is words; 40 header lines nest as quotes no deeper than the schema\'s bound', J(GA.a3));
 
+/** AN OLDER PAGE LANDS UNDER A READER WHO SCROLLED ON (row B-9506, lane bl-tests-a): it is asked by a wheel at the list's top and its answer kept back; the reader scrolls
+ *  300 px down; it lands. → how many messages came, how far the first row in view moved, and how far the list's place went along */
+const PAGE_LANDS = (room) => `(async () => {
+  const list = ${WIN(room)}.content.querySelector('.chanwin-list'), rows = () => [...list.querySelectorAll('.chanmsg')], frames = async () => { for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => r())); }, of = window.fetch;
+  let go = null, heard = null; const asked = new Promise((r) => { heard = r; }), kept = new Promise((r) => { go = r; });
+  window.fetch = function (u, ...r) { const p = of.call(this, u, ...r); if (!/\\/${room}\\/messages\\?.*before=/.test(String((u && u.url) || u))) return p; window.fetch = of; heard(); return kept.then(() => p); };
+  const n0 = rows().length; list.scrollTop = 0;   // the upward page — the PERSON's (round 3: a wheel up at the top; a bare scroll event is displacement)
+  list.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }));
+  await asked; list.scrollTop = 300; await frames();
+  const edge = list.getBoundingClientRect().top, row = rows().find((x) => x.getBoundingClientRect().bottom > edge), was = row.getBoundingClientRect().top, from = list.scrollTop;
+  go(); for (let i = 0; i < 100 && rows().length === n0; i++) await new Promise((r) => setTimeout(r, 50));
+  await frames();
+  return { came: rows().length - n0, from, moved: Math.round(row.getBoundingClientRect().top - was), place: Math.round(list.scrollTop - from) };
+})()`;
+
 // ═══ ⑩ the render queue under a burst; the draft, the fold, across arrivals and redraws ═══
 console.log('⑩ the render queue under a broadcast burst during paging; the draft and the fold across an arrival');
 await openChecked(OPEN('lark', 'oc_burst', "w.content.querySelectorAll('.chanmsg').length >= 50 && w.content.querySelector('.chanwin-composer textarea')"));
@@ -760,8 +775,7 @@ const BQ = await p1.evaljs(`(async () => {
   const n0 = w.content.querySelectorAll('.chanmsg').length;
   const burst = [];
   for (const every of [60, 300, 900]) burst.push(fetch('/api/channels/lark/oc_burst/refresh', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ every }) }));
-  list.scrollTop = 0;   // the upward page — the PERSON's (round 3: a wheel up at the top; a bare scroll event is displacement)
-  list.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }));
+  const lands = await ${PAGE_LANDS('oc_burst')};
   await Promise.all(burst);
   for (let i = 0; i < 100 && w.content.querySelectorAll('.chanmsg').length < 60; i++) await new Promise((r) => setTimeout(r, 100));
   await new Promise((r) => setTimeout(r, 1500));
@@ -769,10 +783,11 @@ const BQ = await p1.evaljs(`(async () => {
   const vids = rows.map((r) => r.dataset.vid);
   const ats = rows.map((r) => Number(r.dataset.at));
   const ta2 = w.content.querySelector('.chanwin-composer textarea');
-  return { n0, n: rows.length, uniq: new Set(vids).size, ordered: ats.every((a, i) => i === 0 || a >= ats[i - 1]), taSame: ta2 === window.__bta, ta: ta2 ? ta2.value : null };
+  return { n0, lands, n: rows.length, uniq: new Set(vids).size, ordered: ats.every((a, i) => i === 0 || a >= ats[i - 1]), taSame: ta2 === window.__bta, ta: ta2 ? ta2.value : null };
 })()`);
 ok(BQ.n0 === 50 && BQ.n === 60 && BQ.uniq === 60 && verdictOf(BQ.ordered), 'three broadcasts DURING an upward page: every message drawn ONCE, in order (50 → 60 rows, 60 distinct ids) — the one queue', J(BQ));
 ok(gateOf(BQ.taSame) && BQ.ta === 'typing through the burst', 'the draft being typed survived the burst (same element, same text)', J([BQ.taSame, BQ.ta]));
+ok(BQ.lands.came >= 10 && BQ.lands.from === 300 && Math.abs(BQ.lands.moved) <= 1 && BQ.lands.place > 100, `B-9506: an older page (${BQ.lands.came} messages) lands under a reader who scrolled 300 px on while it was read: no row of theirs moves (${BQ.lands.moved} px; the place went ${BQ.lands.place} px along)`, J(BQ.lands));
 {
   // a message ARRIVES (appended to the log; the broadcast names the room): appended under the last row, the draft untouched
   fs.appendFileSync(path.join(wt, 'data/channels/msgs/lark/oc_burst.ndjson'), JSON.stringify(lark.toRecord('lark', 'oc_burst', larkItem('om_b_new', NOW - 1 * MIN, 'text', { text: 'the newest arrival' }, { sender: { id: 'ou_brook', sender_type: 'user' } }), { names })) + '\n');
@@ -1994,6 +2009,9 @@ console.log('⑩h CONTROL: a product that pages on a clamp POSTs /older on a max
   ];
   const setup = CLAUSES.every((c) => src0.split(c).length === 2);
   ok(verdictOf(setup), 'CONTROL setup (⑩h): the three scroll-event clauses (no-input / shrunk / no-room) are each spelled once in the paging verdict');
+  // …and in the same rebuild B-9506's red: the page's place written back from the top it was asked at, as it was
+  const CWP = path.join(wt, 'src/lib/channel-window.js'), LAND = 'if (prepend) keepView(list, lay); else lay();   // B-9506: from where the reader is NOW, not from where the page was asked\n    observeRows(list);';
+  fs.writeFileSync(CWP, anchored(fs.readFileSync(CWP, 'utf-8'), LAND, '{ const before = list.scrollHeight; lay(); if (prepend) list.scrollTop = list.scrollHeight - before; }\n    observeRows(list);', 'the older page\'s place'));
   if (setup) {
     fs.writeFileSync(PG, CLAUSES.reduce((acc, c) => acc.replace(c, ''), src0));
     execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css', { cwd: wt, stdio: 'ignore' });
@@ -2018,6 +2036,9 @@ console.log('⑩h CONTROL: a product that pages on a clamp POSTs /older on a max
       return out;
     })()`);
     ok(gateOf(CTL.tall) && CTL.st > 4 && CTL.rows === 7 && CTL.days === 1 && gateOf(CTL.fits) && gateOf(CTL.scrolls.includes(0)) && CTL.older0 === 0 && CTL.page[1] === 1600, `CONTROL FIXTURE (⑩h): the seven-message room (one local day: ONE day separator — the clock pin) at its bottom, the maximize on ⑩d's page (${CTL.page.join(' × ')}) let it fit — the list ${CTL.pane} px, its last row ${CTL.under} px above the list's bottom — and the clamp to 0 dispatched a scroll event (⑩d's shape)`, J(CTL));
+    await openChecked(OPEN('lark', 'oc_burst', "w.content.querySelectorAll('.chanmsg').length >= 50"));
+    const LR = await p1.evaljs(PAGE_LANDS('oc_burst'));
+    ok(LR.came >= 10 && LR.from === 300 && Math.abs(LR.moved - 300) <= 1, `RED (B-9506, as it was): the page lands and the reader is taken back the ${LR.moved} px they had scrolled`, J(LR));
     ok(CTL.before >= 1 && CTL.older >= 1, `CONTROL (⑩h): the patched product (a scroll event needs no evidence) read \`?before=\` ${CTL.before}× and POSTed /older ${CTL.older}× on the maximize's clamp — the battery's maximize leg and ⑩d read 0 on the shipped bundle`, J(CTL));
   }
 }

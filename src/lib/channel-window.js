@@ -83,7 +83,7 @@ import { track } from './telemetry-client.js';
 import { renderBlocks, placedAttachments, blocksOfRecord } from './channel-blocks-view.js';
 import { renderFacts } from './channel-facts-view.js';   // lane message-facts (B-f066): a message's facts — the summary line, chips, details
 // verify round 3: THE UPWARD PAGE'S VERDICT — a scroll event is displacement; the person's input is intent (PURE)
-import { pageUpVerdict, pageFailSay, isGutterPress, isUpKey, isTypingTarget, wheelTowardOlder, nestedScrollTop, holdUntilAfter, atTail, readerShift, beforeClamp, seenPlace, PULL_PX } from './channel-paging.js';
+import { pageUpVerdict, pageFailSay, isGutterPress, isUpKey, isTypingTarget, wheelTowardOlder, nestedScrollTop, holdUntilAfter, atTail, readerShift, beforeClamp, seenPlace, PULL_PX, TOP_PX } from './channel-paging.js';
 // §25: the read-only footer's Re-authorize is the account's own re-auth dialog
 import { showReauthAccountDialog, accountEnableDoor } from './channel-account-dialogs.js';
 // PURE, bundled directly (the task-color-seq / quota-model pattern): the
@@ -102,7 +102,7 @@ import { createMailFrames } from './channel-mail-frame.js';
 // lane channel-threads (2026-09-28): a reply shows WHAT it answers, a root its thread, every message its REACTIONS;
 // a thread opens as a side pane (desktop) / a pushed view (phone) — never inline (spec §4.1)
 import { quoteLine, threadChip, threadChipText, inThreadTag, createThreadPane } from './channel-thread-pane.js';
-import { createGapLines, gapLine, seenGaps, gapsTold } from './channel-gaps.js';   // B-7169: what is missing between two messages, said at its spot
+import { createGapLines, gapLine, seenGaps, gapsTold, keepView } from './channel-gaps.js';   // B-7169: what is missing between two messages, said at its spot
 import { among } from '../channel-stretch.js';
 import { renderReactionStrip, patchReactionStrip, toggleReaction, loadEmojiSet, openReactionPicker, refaceStrips } from './reaction-picker.js';
 // lane reaction-hover (2026-10-01): ONE hover action bar per message — add a reaction · reply in thread · quote (an agent
@@ -1201,7 +1201,8 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
   function markStart(noOlderAtVendor) {
     if (list.querySelector('.chanwin-start')) return;
     const m = el('div', 'chanwin-start', noOlderAtVendor ? t('Beginning of what this channel keeps') : t('Beginning of the conversation'));
-    list.insertBefore(m, list.firstChild);
+    const lay = () => list.insertBefore(m, list.firstChild);
+    if (list.scrollTop > TOP_PX) keepView(list, lay); else lay();   // B-9506: at the very top it is what they came for; who scrolled on while it was asked is not moved
   }
   /** Drop a day separator that repeats the one before it (a prepended page
    *  can end on the day the existing list began). The row under it stands off
@@ -1403,7 +1404,7 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     const notYet = !!(place && place.sent && oldest !== null && Number(place.sent) >= oldest);
     const pages = notYet ? 0 : place && place.quote && place.quote.loaded === false ? 1 : JUMP_PAGES_MAX;
     for (let i = 0; i < pages && !row; i++) {
-      const n = await serial(async () => { const before = list.scrollHeight; const k = await loadPage({ prepend: true }); if (k) list.scrollTop = list.scrollHeight - before; return k; });
+      const n = await serial(() => loadPage({ prepend: true }));
       row = find();
       if (!n) break;
     }
@@ -1675,8 +1676,8 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     oldest = Number(head.at) || 0;
     oldestId = head.vendorId || null;
     gaps.heard(from.gaps);
-    list.insertBefore(rowsOf(recs, null), prepend ? list.firstChild : tailSlot());
-    dedupeDays();
+    const lay = () => { list.insertBefore(rowsOf(recs, null), prepend ? list.firstChild : tailSlot()); dedupeDays(); };
+    if (prepend) keepView(list, lay); else lay();   // B-9506: from where the reader is NOW, not from where the page was asked
     observeRows(list);
     gaps.draw();
     notePlaces(from, q, heard);
@@ -1934,9 +1935,8 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
   function pageUp(cause) {
     if (!pageUpVerdict(facts(cause)).page) return;
     prepending = true;
-    // the height is read INSIDE the queued job (the list may have grown — a patch's append — between this
-    // event and the job's turn), so the reader's row stays where it was whatever ran in between
-    serial(async () => { const before = list.scrollHeight; const n = await loadPage({ prepend: true }); if (n) list.scrollTop = list.scrollHeight - before; }).catch(() => {}).finally(() => { prepending = false; });
+    // the reader's row keeps its place where the rows go in (`keepView`), whatever ran in between and wherever they scrolled while the page was read
+    serial(() => loadPage({ prepend: true })).catch(() => {}).finally(() => { prepending = false; });
   }
   // a wheel is input toward older only as a PLAIN vertical wheel up (round 6: Ctrl = the browser's zoom / a pinch,
   // Shift = a horizontal scroll — neither moves the list, both POSTed /older at the top) made on the list itself, not
@@ -2246,8 +2246,8 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     }
     list.querySelector('.chanwin-empty')?.remove();
     const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
-    if (prepend) list.insertBefore(frag, list.firstChild); else list.appendChild(frag);
-    dedupeDaysIn(list);
+    const lay = () => { if (prepend) list.insertBefore(frag, list.firstChild); else list.appendChild(frag); dedupeDaysIn(list); };
+    if (prepend) keepView(list, lay); else lay();   // B-9506: from where the reader is NOW, not from where the page was asked
     if (!prepend && stick) list.scrollTop = list.scrollHeight;
     return fresh.length;
   }
@@ -2516,13 +2516,11 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
   }, { signal: winInfo._listenerCtl?.signal });
   list.addEventListener('scroll', () => {
     if (list.scrollTop > 4 || oldest === null) return;
-    const before = list.scrollHeight;
     loadPage({ prepend: true }).then((x) => {
       // r7157: an older page that could not be read is SAID (once until a page lands) — nothing is marked as the end: scrolling up again
       // asks again from where it stood (`oldest` unmoved)
       if (x && x.error) { if (x.error.code === 'page-unreadable' && pageFailSay({ code: x.error.code, said: groupUnreadSaid })) { groupUnreadSaid = true; showToast(routeErrorText(x.error), { type: x.error.code === 'page-unreadable' ? 'warn' : 'error' }); } return; }
       groupUnreadSaid = false;   // a page landed: a later failure is said again
-      if (x && x.n) list.scrollTop = list.scrollHeight - before;
     }).catch(() => {});
   });
 

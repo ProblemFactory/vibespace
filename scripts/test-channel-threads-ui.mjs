@@ -53,7 +53,7 @@
 //   (n) WHAT IS NOT HERE YET, AT ITS SPOT (B-7169 / B-24f6): one line right before its message, desk and phone, zh; «Show them» pressable; the finished
 //       one seen by the browser's own observer goes with the next Mark read; the same line in a thread, and behind its last reply (n-*.png)
 //   (m) THE ROW AT A PAGE'S SEAM (B-54e3): an older page takes the day line above it away; when it grows later the reader's row ±1 px; a row
-//       that folds while the list stands at its newest message leaves it there
+//       that folds while the list stands at its newest message leaves it there; and a thread's older page lands under a reader who scrolled on
 //   (u) A FILE BY ITSELF + A FILE ON A PROPOSAL (lane composer-file-only-send, B-dce6; the fake's files seam
 //       `VIBESPACE_CHANNELS_FAKE_FILES`): a real file input, no words ⇒ one ready chip, the Send live, sent (text '' + the
 //       file in the outbox); the bot-only room PROPOSES with the clip, the card shows the file row and no empty text
@@ -1388,6 +1388,35 @@ console.log("(m) the row at a page's seam grows later: its new gap is counted on
     return { ...out, folded: gone(), moved: Math.round((reader.getBoundingClientRect().top - y1) * 10) / 10 }; })()`);
   ok(Math.abs(end.grown) <= 1 && Math.abs(end.held) <= 1 && Math.abs(end.folded) <= 1 && Math.abs(end.moved) <= 1, `(m) at the newest message a row above that grows by 200 px and folds again${early ? ', its height read at once,' : ''} leaves the list at its end (${end.folded} px from it) and the reader's row where it was (${end.moved} px, ±1)`, J(end));
   }
+  // …and in a THREAD's pane, where the browser's own scroll anchoring is on (row B-9506, lane bl-tests-a): the pane of a real thread, its answers made fifty replies long; the older
+  // page is asked by a wheel at the top and kept back, the reader scrolls 300 px on, and it lands. (Its red, the place written back from the top, is test-channel-threads-naive's ⑨.)
+  const pl = await pm.evaljs(`(async () => {
+    const frames = async () => { for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(() => r())); }, most = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 10000))]), of = window.fetch;
+    let go = null, heard = null, first = null; const asked = new Promise((r) => { heard = () => r(true); }), kept = new Promise((r) => { go = r; });
+    const say = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const replies = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => ({ ...first.reply, vendorId: 'pane-reply-' + String(a + i).padStart(3, '0'), at: first.root.at + (a + i) * 1000, text: 'words '.repeat(5 + ((a + i) * 7) % 60) }));
+    window.fetch = async function (u, init, ...r) {
+      const url = String((u && u.url) || u); if (!/\\/thread\\//.test(url)) return of.call(this, u, init, ...r);
+      if (/\\/older$/.test(url)) { heard(); await kept; return say({ ...first.j, records: replies(1, 50) }); }
+      const res = await of.call(this, u, init, ...r); if (/\\/refresh$/.test(url)) return res;
+      const j = await res.json(), recs = j.records || []; if (!first && recs.length < 2) return say(j);
+      if (!first) { const { reactions, ...reply } = recs[recs.length - 1]; first = { root: recs[0], reply, j: { ...j, gaps: [], thread: { ...j.thread, count: 100 } } }; }
+      return say({ ...first.j, records: [first.root, ...replies(51, 100)] });
+    };
+    const w = window.__w.seam, chips = [...${LIST('seam')}.querySelectorAll('.chanmsg-thread-chip')]; if (!chips.length) return { chips: 0 };
+    chips[chips.length - 1].click();
+    const list = () => w.content.querySelector('.chanthread .chanthread-list'), rows = () => { const l = list(); return l ? [...l.querySelectorAll('.chanmsg[data-vid]')] : []; };
+    for (let i = 0; i < 200 && rows().length < 51; i++) await new Promise((r) => setTimeout(r, 50));
+    const l = list(), n0 = rows().length; await frames(); l.scrollTop = 0; await frames();
+    l.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true })); const told = await most(asked);
+    l.scrollTop = 300; await frames();
+    const box = l.getBoundingClientRect(), row = rows().slice(1).find((x) => { const q = x.getBoundingClientRect(); return q.bottom > box.top && q.top < box.bottom; }), was = row ? row.getBoundingClientRect().top : 0, from = l.scrollTop;
+    go(); for (let i = 0; i < 200 && rows().length === n0; i++) await new Promise((r) => setTimeout(r, 50));
+    await frames(); window.fetch = of;
+    return { chips: chips.length, told: told === true, anchoring: getComputedStyle(l).overflowAnchor, n0, came: rows().length - n0, from, vid: row ? row.dataset.vid : null, moved: row ? Math.round((row.getBoundingClientRect().top - was) * 10) / 10 : null, place: Math.round(l.scrollTop - from) };
+  })()`);
+  ok(pl.told === true && pl.anchoring === 'auto' && pl.n0 === 51 && pl.came === 50 && pl.from === 300 && !!pl.vid && Math.abs(pl.moved) <= 1 && pl.place > 300,
+    `(m) a thread's older page (${pl.came} replies) lands under a reader who scrolled 300 px on while it was read: the reply they were at moved ${pl.moved} px (±1), the place went ${pl.place} px along`, J(pl));
   ok(pm.errors.length === 0, '(m) no page threw', J(pm.errors));
   pm.close();
 }

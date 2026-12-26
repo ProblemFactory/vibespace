@@ -233,6 +233,15 @@ export function readerShift(rows, mid) {
     + anchorDelta({ rowTop: x.top, rowBottom: x.bottom, viewportTop: own.top, deltaH: x.grew }), 0);
 }
 
+/** HOW FAR A LIST'S PLACE FOLLOWS SO THAT WHAT IS IN VIEW STAYS THERE (B-9506: the Channels list is drawn anew at the hub's word, and its place was kept in pixels
+ *  while a row or a hint above the view came or went). `was` = the first rows in view, in their order, each { key, top }; `now` = key → its top after. Some of them may
+ *  have been taken away to the top themselves, by messages of their own: what the rest did is the shift in the middle, of the two in the middle the smaller move. */
+export function rowsShift(was, now) {
+  const by = was.filter((x) => now.has(x.key)).map((x) => now.get(x.key) - x.top).sort((a, b) => a - b), mid = by.length >> 1;
+  if (!by.length) return 0;
+  return by.length % 2 || Math.abs(by[mid]) < Math.abs(by[mid - 1]) ? by[mid] : by[mid - 1];
+}
+
 /** WHERE THE LIST STOOD BEFORE ITS ROWS SHRANK (B-59ff's follow). Near its end a shorter list has less room to scroll, and the browser has
  *  taken scrollTop back to it in the layout already: that is no move of the reader's, and counted beside `readerShift` it would be taken
  *  twice (a long message recalled above the newest one left the reader its height further up). `now` = scrollTop as it reads, `room` = the

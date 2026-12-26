@@ -26,7 +26,7 @@ import { paneMode, firstLine } from '../channel-thread.js';
 import { composerMode } from './channel-groups-view.js';
 // the window's ONE paging verdict (a scroll event is displacement; the person's input is intent) — the pane's older
 // page is a metered vendor walk where replies are listed separately, so it is asked of the same PURE rule
-import { pageUpVerdict, isUpKey, isTypingTarget, wheelTowardOlder } from './channel-paging.js';
+import { pageUpVerdict, isUpKey, isTypingTarget, wheelTowardOlder, TOP_PX } from './channel-paging.js';
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
 import { enterSubmits } from './chat-enter-keys.js';
 import { lateFocus, startNow } from './late-focus.js'; // B-c87d: the pane's composer takes the keys after its render only through THE door
@@ -247,7 +247,8 @@ export function createThreadPane(host, ctx) {
       exhausted = true;
       if (r.olderBeyondReach && !list.querySelector('.chanthread-beyond')) {
         const rule = list.querySelector('.chanthread-rule');
-        list.insertBefore(el('div', 'chanthread-note chanthread-beyond', t("Older replies of this thread cannot be loaded here — the channel lists a thread from its newest replies; open it in the channel's own app to read further back")), rule ? rule.nextSibling : list.firstChild);
+        const lay = () => list.insertBefore(el('div', 'chanthread-note chanthread-beyond', t("Older replies of this thread cannot be loaded here — the channel lists a thread from its newest replies; open it in the channel's own app to read further back")), rule ? rule.nextSibling : list.firstChild);
+        if (list.scrollTop > TOP_PX) keepView(list, lay, { behind: rule }); else lay();   // B-9506: at the very top it is what they came for; who scrolled on while it was asked is not moved
       }
     }
     if (r.thread) { cur.count = r.thread.count; cur.separate = !!r.thread.separate; cur.walked = !!r.thread.walked; if (r.thread.root) cur.root = r.thread.root; if (r.thread.key) cur.key = r.thread.key; }
@@ -270,7 +271,7 @@ export function createThreadPane(host, ctx) {
     // the list says ONE thing of itself, its newest: a reply that arrived under a "No replies yet." line (a new thread's first reply)
     // takes the line's place, a read that answered takes the place of «could not be read», and the same line is never said twice
     if (!prepend) dropEmpty();
-    if (prepend) { const rule = list.querySelector('.chanthread-rule'); list.insertBefore(rowsOf(recs, cur.root), rule ? rule.nextSibling : list.firstChild); }
+    if (prepend) { const rule = list.querySelector('.chanthread-rule'); keepView(list, () => list.insertBefore(rowsOf(recs, cur.root), rule ? rule.nextSibling : list.firstChild), { behind: rule }); }   // B-9506: from where the reader is NOW
     else if (!waits) {
       if (cur.rootRec && recs[0] === cur.rootRec) list.insertBefore(rowsOf([recs[0]], cur.root), list.firstChild);   // the thread's first message, come after its replies were drawn: on top all the same
       list.appendChild(rowsOf(recs, cur.root));
@@ -461,10 +462,7 @@ export function createThreadPane(host, ctx) {
     if (!v.page) return;
     paging = true;
     serial(async () => {
-      const before = list.scrollHeight;
-      const n = await load({ prepend: true });
-      if (n) list.scrollTop = list.scrollHeight - before;
-      else holdUntil = Date.now() + 1500;
+      if (!await load({ prepend: true })) holdUntil = Date.now() + 1500;
     }).finally(() => { paging = false; });
   }
   list.addEventListener('scroll', () => pageUp('scroll'));
