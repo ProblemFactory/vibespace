@@ -335,20 +335,28 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     return out;
   }
   /** THE OTHER WAY ROUND (主开发 r17825): a value in the vault that no row of the list names. A key's value is on the disk as it is made and its row a moment later; a hub that is killed between the two leaves a value nobody was ever shown,
-   *  which no window lists. Dropped at a load, where the list was read from its file, nothing of it is owed, and every row of it says whose it is (one this release cannot take is a row all the same) */
-  function dropUnnamed(names) {
-    const rows = diskDoc && seq === landedSeq && isObj(rec) && Array.isArray(rec.keys) ? rec.keys : null; if (!rows || !rows.every((k) => isObj(k) && typeof k.id === 'string')) return;
-    const has = new Set(rows.map((k) => k.id)); let n = 0;
-    for (const name of names) { const id = A.keyIdOfEntry(name); if (!id || has.has(id)) continue; try { const d = vault.secretDrop(name); if (d && d.ok) n++; } catch { /* its next load asks again */ } }
+   *  which no window lists. Dropped at a load, where the list was read from its file and nothing of it is owed. WHAT IS DROPPED CANNOT BE TAKEN BACK (主开发 r17894), so only a value sealed after the newest key of the list was
+   *  made, which is what such a hub leaves: an older one is a key of a list that was torn, and lives again with the file a person mends. And none at all where a row does not say, whole, whose it is and when it was made */
+  function dropUnnamed(entries) {
+    const rows = diskDoc && seq === landedSeq && isObj(rec) && Array.isArray(rec.keys) ? rec.keys : [];
+    if (!rows.length || !rows.every((k) => isObj(k) && A.KEY_ID_RE.test(k.id) && Number.isFinite(k.createdAt))) return;
+    const has = new Set(rows.map((k) => k.id)), newest = rows.reduce((t, k) => Math.max(t, k.createdAt), 0), no = []; let n = 0;
+    for (const { name, at } of entries) {
+      const id = A.keyIdOfEntry(name); if (!id || has.has(id) || !(at > newest)) continue;
+      let d = null; try { d = vault.secretDrop(name); } catch (e) { d = { code: e && e.code }; }
+      if (d && d.ok) n++; else no.push((d && d.code) || 'an error');
+    }
+    if (no.length) log(`${no.length} value${no.length === 1 ? '' : 's'} of automation keys in the vault that no key of automation-keys.json names could not be dropped (${[...new Set(no)].join(', ')}): the next start tries again`);
     if (n) log(`${n} value${n === 1 ? '' : 's'} of automation keys in the vault that no key of automation-keys.json names ${n === 1 ? 'was' : 'were'} dropped (a hub that ended as a key was made)`);
   }
   const recordInHand = () => { try { return typeof vault.recordInHand === 'function' ? !!vault.recordInHand() : vault.state() === 'unlocked'; } catch { return false; } };
   function settleGone(r) {
     if (!recordInHand()) return r;   // the vault's record not in hand: nothing settled, everything owed stays owed
-    let names = null;
-    try { if (typeof vault.secretNames === 'function') names = new Set((vault.secretNames() || []).map((e) => e && e.name)); } catch { names = null; }
-    if (!names) return r;   // the names cannot be listed: owed, as above
-    dropUnnamed(names);
+    let entries = null;
+    try { if (typeof vault.secretNames === 'function') entries = (vault.secretNames() || []).filter(Boolean); } catch { entries = null; }
+    if (!entries) return r;   // the names cannot be listed: owed, as above
+    const names = new Set(entries.map((e) => e.name));
+    dropUnnamed(entries);
     const gone = r.keys.filter((k) => !k.revokedAt && !names.has(A.entryOf(k.id)));
     for (const [id] of taken) if (!r.keys.some((k) => k.id === id)) log(`the revoke taken for ${id} names no key automation-keys.json holds — nothing to revoke`);
     settleOwed = false;
@@ -447,12 +455,15 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (grant) { if (undoneOf.has(grant)) return; undoneOf.add(grant); while (undoneOf.size > RECENT_MAX) undoneOf.delete(undoneOf.values().next().value); }
     audit({ keyId, subject, verb: 'key.undone', ok: false, code: 'not_landed', by: 'hub', note });
   }
-  /** …the rows of a grant that did not reach grants.json, taken back there: the grant itself (it has no row of who may use it any more), or what was changed of one that stands */
-  function rowsUndone(st, { door, resource }) {
+  /** …the rows of a grant that did not reach grants.json, taken back there: the grant itself (it has no row of who may use it any more), or what was changed of one that stands, by the name of its act: the row that was
+   *  taken back held against the one that stands. (Whom a grant is for never changes: a use row whose «to» differs is one whose «this group only» does) */
+  function rowsUndone(st, { door, resource, was, row }) {
     const g = db.grants.find((x) => x.id === resource); if (!g) return;
     const stands = st.rowsFor('automation-key-use', g.id).length > 0, use = door === 'automation-key-use';
     if (!stands) { undone(g.keyId, 'key.grant', { subject: g.subject, grant: g.id }); return; }
-    undone(g.keyId, use ? 'key.except' : 'key.reach', { subject: g.subject });
+    const of = (r, f) => ((r && r[f]) || []).map((e) => `${GM.principalKey(e)}${e.only === true ? ' only' : ''}`).sort().join('\n'), other = (f) => of(was, f) !== of(row, f);
+    if (other('to')) undone(g.keyId, use ? 'key.only' : 'key.reach', { subject: g.subject });
+    if (!other('to') || (use && other('except'))) undone(g.keyId, 'key.except', { subject: g.subject });
   }
   function write(next, { quiet = false } = {}) {
     if (db && db.bad) throw Object.assign(new Error(STORE_UNREAD), { code: 'store_unread' });
@@ -798,7 +809,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (A.keyGives(next, k).length) cuts.push({ seq, key: next });
     heard({ gives: !was || A.keyGives(was, next).length > 0 || A.keyGives(k, next).length > 0, takes: A.keyGives(next, k).length > 0 || (!!was && A.keyGives(next, was).length > 0) });
     if (plan.added.length || plan.removed.length) audit({ keyId: k.id, subject: 'owner', verb: 'key.scopes', ok: true, by, note: A.scopesChangeWords(plan) });
-    if (limits !== undefined) audit({ keyId: k.id, subject: 'owner', verb: 'key.limits', ok: true, by });
+    if (A.keyStamp({ ...k, limits: next.limits }) !== A.keyStamp(k)) audit({ keyId: k.id, subject: 'owner', verb: 'key.limits', ok: true, by });   // (one line for an act: a Save of the limits that stand already changes none)
     return { ok: true, key: A.publicKey(next), added: plan.added, removed: plan.removed };
   }
   /** The one question of a whole value that is saved (src/list-stamp.js): is it saved over what stands → null | the refusal by name, and nothing is written */
@@ -834,7 +845,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (A.grantStamp(next) !== A.grantStamp(g)) { const no = overWhatStands({ base, now: A.grantStamp(g), gives: () => A.reachGives(g, rch) }); if (no) return no; }   // row B-acf4; (what stands already: as in `edit`)
     { const w = writeRows([{ door: 'automation-key-reach', resource: g.id, to: rr ? rr.to : [], except: rr ? keepExcept : [], removeExcept: reachGone }, ...byHand(g.id, by)], by); if (!w.ok) return named('failed', `the grants could not be written (${w.code}: ${w.error || ''})`); }
     db = { ...db, grants: db.grants.map((x) => (x.id === g.id ? next : x)) };   // the reach stands in the grants store alone: the keys' own file holds nothing of it, so it is not written (a disk that refused it said «not done» of a reach that stood)
-    audit({ keyId: g.keyId, subject: g.subject, verb: 'key.reach', ok: true, by, args: { reach: A.reachKind(rch) } });
+    if (A.grantStamp(next) !== A.grantStamp(g)) audit({ keyId: g.keyId, subject: g.subject, verb: 'key.reach', ok: true, by, args: { reach: A.reachKind(rch) } });
     return { ok: true, grant: { id: next.id, subject: next.subject, mode: next.mode, at: next.at, by: next.by, spentAt: next.spentAt, reach: next.reach, stamp: A.grantStamp(next) } };
   }
   /** «除了» (lane grants-unify): the members a Task Group grant leaves OUT (`except` — they never use the key through it) and

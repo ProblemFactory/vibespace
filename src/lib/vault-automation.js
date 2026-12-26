@@ -308,7 +308,7 @@ export function showEditDialog(key, data, { refresh } = {}) {
   const see = (read, air, mine, s) => { const now = whole(s.limits, s.scopes), as = (p) => Object.keys(now).every((f) => sameField(p[f], now[f])); return { same: as(mine), as, own: [read, ...air], now }; };
   const saves = savesOver({ read: () => whole(at.limits, at.scopes), picks: () => whole({ ...at.limits, ...(limited(ticked()) ? limitsShown() : {}) }, ticked()), see, left: () => changed.left(), hush: () => { changed.node.hidden = true; }, ok: (r) => !!r && !!r.ok,
     send: () => post(`/api/automation/keys/${encodeURIComponent(key.id)}/edit`, { scopes: ticked(), ...(limited(ticked()) ? { limits: limitsShown() } : {}), base: stamp }),
-    stands: async () => { const l = await loadAutomation(), now = l && l.keys.find((k) => k.id === key.id && !k.revokedAt); if (now) data = l; return now || null; }, move: (s) => { stamp = s.stamp; },   // (`data`: the names of what is new since)
+    stands: async () => { const l = await loadAutomation(), now = thereOf(l, key.id); if (now && !now.gone) data = l; return now; }, move: (s) => { at = s; stamp = s.stamp; asRead = s.limits; },   // (`data`: the names of what is new since)
     draw: (s, { own, now }, _mine, since) => {   // what stands, with the person's picks over it, tick by tick; a limit changed here that this Save would not send is one of them
       const has = whole(ed.value(), ticked()), over = {}, beside = {}, words = limitWords((data && data.limitChoices) || {});
       const saysNow = (f) => nowLine(f === 'cwdRoots' ? folderWords(s.limits[f]) : now[f] === 'any' ? t('any') : now[f].map(words[f]).join(', ') || t('none'));
@@ -379,6 +379,12 @@ export async function showAuditDialog(key, data) {
 export async function loadAutomation() {
   const r = await fetchJson('/api/automation/keys');
   return r && r.ok ? r : null;
+}
+/** What stands of a key, or of a grant of it, in the list as it was read → it · null: that was not read, or the hub cannot read it itself · { gone }: it is not there any more, in the hub's own code (goneWords) */
+function thereOf(l, id, grant = null) {
+  if (!l) return null;
+  const k = l.keys.find((x) => x.id === id && !x.revokedAt), it = k && grant ? k.grants.find((x) => x.id === grant) : k;
+  return it || (l.held ? null : { gone: k ? 'not_found' : 'key_revoked' });
 }
 /** A subject's name for a chip: a conversation's / a Task Group's own name (the picker's list), 「所有 agent」 for All agents,
  *  else its id. */
@@ -635,7 +641,7 @@ export function showReachDialog(key, g, data, { refresh } = {}) {
     return { same: sameField(mine, now), as: (p) => sameField(p, now), value: Array.isArray(got) ? { taskGroups: got } : got, beside: !sameField(got, now) };
   };
   const saves = savesOver({ read: () => one(at.reach), picks: () => one(rows.value()), see, left: () => changed.left(), hush: () => { changed.node.hidden = true; }, ok: (r) => !!r && !!r.ok, send: () => post(`/api/automation/grants/${encodeURIComponent(g.id)}/reach`, { reach: rows.value(), base: stamp }),
-    stands: async () => { const l = await loadAutomation(), k = l && l.keys.find((x) => x.id === key.id && !x.revokedAt), now = k && k.grants.find((x) => x.id === g.id); if (now) data = l; return now || null; }, move: (s) => { stamp = s.stamp; },
+    stands: async () => { const l = await loadAutomation(), now = thereOf(l, key.id, g.id); if (now && !now.gone) data = l; return now; }, move: (s) => { at = s; stamp = s.stamp; },
     draw: (s, seen, mine, since) => { at = s; stamp = s.stamp; draw(s.reach); base = JSON.stringify(rows.value());
       draw(seen.value, seen.beside ? nowLine(kindOf(s.reach) === 'groups' ? groupsOf(s.reach).map((id) => subjectName(`group:${id}`, data)).join(', ') : reachWord(kindOf(s.reach))) : null); if (since) changed.say(since); } });
   const f = el('div', 'dialog-footer');
