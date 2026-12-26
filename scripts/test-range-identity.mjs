@@ -1383,6 +1383,24 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       && !!near && !!near.seed && near.why === 'seeded' && !!rebuilt && rebuilt.seeded && rebuilt.d.length === 0,
       `(d) NO WAIT THAT CANNOT BE WON: a 200 MiB file (${d.toWalk} bytes to walk, past the ${TSM.REACH_BYTES} a walk covers inside ${TSM.SEED_BOUND_MS} ms) asks the lane nothing (${d.asks}) and is answered at once, unseeded («${d.why}»); a near stamp is seeded by the lane and the rebuild takes it (seeded ${rebuilt && rebuilt.seeded}, ${rebuilt ? rebuilt.d.length : '?'} differences from the whole) — RED (a copy without the judgement): the far file asked (${dRed.asks}) and sat out the bound, back unseeded («${dRed.why}»)`, { d, dRed, near: near && near.why, rebuilt: rebuilt && { seeded: rebuilt.seeded, d: rebuilt.d.slice(0, 2) } });
 
+    // 主开发 r17988: NOR WHERE THE LIST SAYS IT CANNOT COME — how close the records of the list stand (its stamp's `load` and `records`) says how long its seed takes, whatever the walk has done: the seed feeds the
+    // list once more. A file of 60 MiB, inside the one rate's reach, its list the last 32: of small records nothing is asked, not the worker's status either; of fat ones the seed is asked and comes; between the two
+    // the bytes still to walk decide, by the worker's word; a stamp that says no count is judged by the one rate. RED, today's one rate: the small ones ask and sit out the bound
+    const SIXTY = path.join(HOME, 'walk-sixty.jsonl'), MB = 1048576; fs.writeFileSync(SIXTY, A.L.join('\n') + '\n'); fs.truncateSync(SIXTY, 60 * MB);   // sparse: its size, never read
+    const listOf = (aMiB) => ({ ...stampOf(SIXTY), byte: 28 * MB, load: { from: 28 * MB, to: 60 * MB }, records: aMiB * 32 });
+    const opened = async (T, stamp, { walked = 0, comes = false } = {}) => {
+      T._walksForTest.reset(); const asks = [];
+      CX.transcriptConvertAsync = (fp, b, q) => { asks.push(q.kind); return q.kind === 'status' ? Promise.resolve({ held: walked > 0, at: 1, byte: walked }) : comes ? Promise.resolve({ seed: { turnIndex: 1 } }) : new Promise(() => { }); };
+      const r = await T.attachSeed({ conv: 'd-close', fp: SIXTY, prefix: PREFIX, seen: true, stamp });
+      return { why: r.why, asks, beyond: T._walksForTest.WALK_COUNT.seed.beyond };
+    };
+    const ONE_RATE = copyOf([['  const inVain = (toWalk) => {', '  const inVain = () => false, _judged = (toWalk) => {']]), FIRST_ONLY = copyOf([["  if (inVain(toWalk)) { WALK_COUNT.seed.beyond++; return { seed: null, why: 'beyond-reach', toWalk }; }\n", '']]);
+    const close = await opened(TSM, listOf(1211), { walked: 60 * MB }), fat = await opened(TSM, listOf(20), { comes: true }), mid = await opened(TSM, listOf(300)), midHeld = await opened(TSM, listOf(300), { walked: 60 * MB, comes: true }), unsaid = await opened(TSM, { ...listOf(1211), records: undefined }, { comes: true });
+    const closeRed = await opened(ONE_RATE, listOf(1211), { walked: 60 * MB }), midRed = await opened(FIRST_ONLY, listOf(300));
+    CX.transcriptConvertAsync = real;
+    ok(J([close, mid]) === J([{ why: 'beyond-reach', asks: [], beyond: 1 }, { why: 'beyond-reach', asks: ['status'], beyond: 1 }]) && [fat, midHeld, unsaid].every((x) => x.why === 'seeded' && J(x.asks) === J(['status', 'seed'])) && [closeRed, midRed].every((x) => x.why === 'late' && J(x.asks) === J(['status', 'seed'])),
+      `NOBODY WAITS FOR A SEED THAT CANNOT COME IN TIME (主开发 r17988): a 60 MiB file whose list holds 1 211 records a MiB, its walk held at its end — nothing asked (${J(close.asks)}), answered at once («${close.why}»); at 20 a MiB asked and «${fat.why}»; at 300 the walk decides: nothing walked «${mid.why}» on the worker's word alone, walked to the end «${midHeld.why}» — RED (today's one rate): the small ones asked ${J(closeRed.asks)} and sat out the bound («${closeRed.why}»); RED (the list judged alone, what is left to walk not): «${midRed.why}»`, { close, fat, mid, midHeld, unsaid, closeRed, midRed });
+
     // 主开发 r9835 MUST TWO: REACH IS JUDGED FROM WHAT IS HELD NOW — a page driver walked this long file to its end and ended; the worker
     // has since dropped its pass (its status: not held). A shown attach of the file, now past reach, asks nothing but the worker's status
     // and is answered at once («beyond-reach»). RED (today's road: an ended driver credited as walked to the end): it asks the seed and

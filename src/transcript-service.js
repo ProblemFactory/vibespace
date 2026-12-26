@@ -390,7 +390,17 @@ const INFLIGHT = new Map();  // the pass's key → convert asks in flight (law b
 const WALK_COUNT = { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } };
 const SEED_BOUND_MS = 250;   // 主开发 r9600 (2): the ceiling of the attach's wait for its seed
 const PAGE_STATUS_MS = 250;  // …and an older page's, for the same word of the worker (rangeCardsOf): part of the page's own wait
-const WALK_RATE = 400e6;     // bytes a second, the judgement's unit: the pass's rate on test machine 1 in probe v4 (2026-12-05: 396–436 MB/s on its files). THE RATE FALLS AS THE RECORDS A MiB RISE: E8's measure of 2026-12-15 (scripts/measure-first-load-seed.mjs, run 76d5942df-20261215033302-box) read the walk at about 50–130 MB/s with 1 360 records a MiB, 70–210 at 805, 110–280 at 443 and 150–430 at 233 — this rate only at the thinnest. Whether the reach rule takes another rate is the coordinator's word (r12347)
+const WALK_RATE = 400e6;     // bytes a second, the judgement's unit: the pass's rate on test machine 1 in probe v4 (2026-12-05: 396–436 MB/s on its files). THE RATE FALLS AS THE RECORDS A MiB RISE: E8's measure of 2026-12-15 (scripts/measure-first-load-seed.mjs, run 76d5942df-20261215033302-box) read the walk at about 50–130 MB/s with 1 360 records a MiB, 70–210 at 805, 110–280 at 443 and 150–430 at 233 — this rate only at the thinnest, so of a list whose records are counted the open asks seedMsOf too (主开发 r17988)
+// WHAT A SEED COSTS, IN MS (主开发 r17988): one part by the byte and one by the record, fitted to that measure (its eight cells within 15 per cent): the walk of what is not walked yet, and THE LIST FED ONCE MORE, from its stamp to the
+// file's end, which a seed asks for whole wherever the walk stands. By the one rate a list of 32 MiB of 1 360 records a MiB was in reach (its own part alone takes 0.37 s), and every open of it waited the whole bound for nothing
+const SEED_MS = { walkMiB: 1.23, walkRecord: 0.0051, listMiB: 2.14, listRecord: 0.0069 }, MIB = 1048576;
+/** the list of this stamp seeded with `toWalk` bytes still to walk, their records taken to stand as close as the list's own → ms, or null: a stamp that does not say what it was read from (`load`, `records`), judged by the one rate alone. (A kept state's seed feeds its stretch once
+ *  and walks nothing; counted here as the longer road, it errs to no wait) */
+function seedMsOf(stamp, toWalk) {
+  const load = SEAM.loadOf(stamp), bytes = load ? load.to - load.from : 0, n = stamp ? stamp.records : NaN;
+  if (!(bytes > 0) || !Number.isInteger(n)) return null;
+  return (toWalk / MIB) * SEED_MS.walkMiB + toWalk * (n / bytes) * SEED_MS.walkRecord + (bytes / MIB) * SEED_MS.listMiB + n * SEED_MS.listRecord;
+}
 const WARM_BYTES = 8 * 1024 * 1024;   // a seed's warm-up from the checkpoint below its stamp (one spacing)
 const reachOf = (boundMs) => Math.floor((boundMs / 1000) * WALK_RATE);   // what a walk covers inside the bound (250 ms: 100 MB, derived)
 const walkKey = (fp, prefix, threadId) => `${fp}\n${prefix || 'gap'}\n${threadId || ''}`;
@@ -521,12 +531,15 @@ async function firstTurnWalk({ fp, backend = 'claude', prefix, threadId, stamp =
 }
 /** LINE 7 (law d): the seed at a SHOWN attach's stamp. JUDGED FIRST: the bytes the walk still has to walk (to the file's end — a seed
  *  ask walks the whole lines first) plus one checkpoint's warm-up, against what a walk covers inside the bound; beyond it: no ask, no
- *  wait — the attach is answered at once, unseeded. Within it: asked as a person's ask (the walk's pages go first), waited at most the
+ *  wait — the attach is answered at once, unseeded. NOR WHERE THE LIST SAYS IT CANNOT COME (主开发 r17988): its records counted, the seed's own time is known (seedMsOf), first for the list alone, before the place,
+ *  the file or the worker is asked anything, then with what is left to walk. Within it: asked as a person's ask (the walk's pages go first), waited at most the
  *  bound. → { seed (byte and ino its stamp's) | null, why, toWalk } */
 async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = null, prefix, seen, stamp, boundMs = SEED_BOUND_MS, fp: fpGiven = null }) {
   const t0 = Date.now();
   if (!conv || !wantsWalk({ seen, host, backend }) || !stamp || !Number.isFinite(stamp.byte) || stamp.ino == null || SEAM.fromFirstLine(stamp)) return { seed: null, why: 'not-asked' };   // (a list from the first line is numbered from it)
   const deadline = t0 + boundMs;
+  const inVain = (toWalk) => { const ms = seedMsOf(stamp, toWalk); return ms !== null && ms > deadline - Date.now(); };
+  if (inVain(0)) { WALK_COUNT.seed.beyond++; return { seed: null, why: 'beyond-reach' }; }
   let fp = fpGiven;
   if (!fp) {   // r9990: the place inside the bound too; r10056 (v): a locator that threw is said as its own reason
     const pl = await within(attachPlace(backend, conv, cwd).then((x) => ({ fp: x }), () => ({ threw: true })), deadline - Date.now());
@@ -557,6 +570,7 @@ async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = nu
   if (kk) walked = Math.min(size, kk.byte);
   const toWalk = Math.max(0, size - walked);
   if (toWalk + WARM_BYTES > reachOf(boundMs)) { WALK_COUNT.seed.beyond++; return { seed: null, why: 'beyond-reach', toWalk }; }
+  if (inVain(toWalk)) { WALK_COUNT.seed.beyond++; return { seed: null, why: 'beyond-reach', toWalk }; }
   WALK_COUNT.seed.asked++;
   let timer = null;
   const late = new Promise((res) => { timer = setTimeout(() => res(null), Math.max(0, deadline - Date.now())); });

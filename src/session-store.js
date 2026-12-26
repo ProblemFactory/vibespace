@@ -2053,7 +2053,8 @@ class SessionMessages {
    *  `ring` = the names of the messages it has from the output ring alone, no record of this tail being one of them: not in the file yet, or above the stamp (the ring kept from before, the
    *  conversation since grown elsewhere). A page that meets one there meets this list's own card (src/server/card-lines.js asHeld).
    *  `load` = the bytes the records were read from: of a record written twice the list holds the least line in them (src/read-once.js placesFor), whatever is cut off its
-   *  beginning later (src/server/history-floor.js: the stamp's byte moves with a floor, this does not; 主开发 r16307). */
+   *  beginning later (src/server/history-floor.js: the stamp's byte moves with a floor, this does not; 主开发 r16307). `records` = how many were read from them: how close they stand
+   *  says how long a seed of this list takes (src/transcript-service.js seedMsOf; 主开发 r17988). */
   _seamCut(jsonl, historySessionId, lead = this._leadOf(jsonl, historySessionId)) {
     this._residentStart = null; this._listEnd = null;
     if (this._ownList) { this._residentStart = { ...this._ownList.start }; this._listEnd = listEndOf(this._takenEntry); return; }   // E8 unit 11: its byte is the place after this cut already
@@ -2061,7 +2062,7 @@ class SessionMessages {
     const { entry, cut } = lead, k = cut.k, merged = _mergeMemo.get(jsonl) || {};
     this._listEnd = listEndOf(entry);
     const byte = k && Number.isFinite(entry.starts[k]) ? entry.starts[k] : entry.spanStart;
-    this._residentStart = { ino: entry.ino, dev: entry.dev, byte, skipped: k, runCut: cut.runCut, held: !!cut.held, ...(merged.ahead ? { ahead: true } : {}), ...(merged.ring && merged.ring.size ? { ring: merged.ring } : {}), ...(Number.isFinite(entry.spanEnd) ? { load: { from: byte, to: entry.spanEnd } } : {}) };
+    this._residentStart = { ino: entry.ino, dev: entry.dev, byte, skipped: k, runCut: cut.runCut, held: !!cut.held, ...(merged.ahead ? { ahead: true } : {}), ...(merged.ring && merged.ring.size ? { ring: merged.ring } : {}), ...(Number.isFinite(entry.spanEnd) ? { load: { from: byte, to: entry.spanEnd }, records: jsonl.length - k } : {}) };
     if (!k) return;
     const gone = new Set(jsonl.slice(0, k));
     this._all = this._all.filter((x) => !gone.has(x));
