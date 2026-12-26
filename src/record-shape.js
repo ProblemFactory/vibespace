@@ -849,6 +849,45 @@ const ZOD_NON_RECORDS = Object.freeze({
   needs_ask: 'ignored — (2.1.335) {type: needs_ask}: the same answer, a person has to allow the address first; never a stream record',
 });
 
+// ── The transcript's own bookkeeping rows, off the program's own table (row B-6455) ──
+// The zod union above is the STREAM's. A transcript's own rows stand in no schema; but the program keeps CLOSED TABLES of them, one word for
+// every kind a row can have, and 2.1.335 is the last build whose source text was read: its dump holds them (`transcript`, extractTranscriptKinds
+// in scripts/claude-cli-dump.mjs). test-record-shape holds the lists against that table: a kind on none of them is red by its name.
+// Each row says what the SOURCE of 2.1.335 says of the kind, never that a run showed it. WHAT WE DO with one: it is passed by, it makes no card.
+// So its words reach nothing that reads cards: not the chat, not the search in a window, on disk or over all conversations. Before this list
+// such a row became an unknown-record notice that carried the whole row to the page. The kinds that can carry a person's words, a folder's name
+// or a result's text say so in CAPITALS. The file itself is the program's; VibeSpace never rewrites a row of it.
+const SRC_335 = (what) => 'passed by — (2.1.335, from its source) ' + what;
+const TRANSCRIPT_KINDS = Object.freeze({
+  'api-request-resumed': SRC_335('{agentId, messageId, pausedRequestId, resumedRequestId, resumedMessageId, …}: a request to the model that paused, and the one that took it up again. Beside the request replay rows (api-request), never a word of the conversation'),
+  'observer-ref': SRC_335('{agentId, timestamp, …}: a mark in a helper\'s own file, by its name of an observer; its other members the read did not reach. A helper\'s card is made from its call'),
+  'continued-in': SRC_335('{continuedInSessionId, timestamp}: this conversation goes on in another one. A window follows a clearing by the stream\'s own record (conversation_reset)'),
+  'resume-head-vouch': SRC_335('{sum}: a checksum by which the program trusts the cut head of its own file at a resume'),
+  'attribution-snapshot': SRC_335('{messageId, …}: kept by message, the newest alone counts; by its name the vendor\'s attribution of changes, its other members the read did not reach'),
+  'ai-title': SRC_335('{aiTitle}: the title the program made. A PERSON\'S WORDS can stand in it; nothing here takes a title from it'),
+  'tag': SRC_335('{tag}: the word a person tagged the conversation with. A PERSON\'S WORDS; nothing here shows it'),
+  'relocated': SRC_335('{relocatedCwd}: the conversation works in another folder from here on. A FOLDER\'S NAME; a window\'s folder is VibeSpace\'s own fact'),
+  'agent-color': SRC_335('{agentColor}: the color beside the agent\'s name (agent-name), the terminal\'s own look'),
+  'agent-setting': SRC_335('{agentSetting}: the agent definition the conversation runs as, by its name. It can be A PERSON\'S WORD; nothing here shows it'),
+  'session-owner': SRC_335('{sessionId, …the owner}: the vendor\'s account and organization the conversation belongs to. The account a conversation runs on is VibeSpace\'s own fact'),
+  'isolation-latch': SRC_335('{side}: on which side of the program\'s own isolation the conversation stands, set once'),
+  'dev-mods': SRC_335('{folder}: the folder of the mods this conversation develops. A FOLDER\'S NAME; nothing here shows it'),
+  'worktree-state': SRC_335('{worktreeSession | null}: the git worktree the conversation stands in, null after it left. A FOLDER\'S AND A BRANCH\'S NAME; the git chip reads the stream (vcs_state_changed)'),
+  'bridge-session': SRC_335('{bridgeSessionId, lastSequenceNum, …}: the vendor\'s Remote Control session beside this conversation, its ids alone'),
+  'data-flow-records': SRC_335('{v, records, snapshot?, agentId?}: by its name and its call ids the program\'s own list of what a call brought in; written behind a switch of the vendor\'s service'),
+  'data-flow-incomplete': SRC_335('{v, codes, agentId?}: that list is not whole, and why, as codes; behind the same switch'),
+  'derived-from': SRC_335('{v, sessions: [{type, id, via}]}: the conversations this one came from (fork, resume, compact, branch, import), ids alone; behind the same switch. Which conversation came from which is VibeSpace\'s own fact'),
+  'history-suppression': SRC_335('{cause, ts, …}: by its name and its place the history of this conversation is not sent on to the vendor\'s Remote Control'),
+  'ended-by-model': SRC_335('{timestamp}: the model ended the conversation. The calls it left are said by their own results (src/permission-outcome.js conversation_ended)'),
+  'content-replacement': SRC_335('{replacements, agentId?}: what the program sends the model in the place of tool results it no longer sends whole. A RESULT\'S TEXT can stand in it; the card keeps what the tool returned'),
+  'memory-mode': SRC_335('{mode: on | off, afterUuid, timestamp, …}: the program\'s memory switched on or off from a message on'),
+  'fork-context-ref': SRC_335('{agentId, parentSessionId, parentLastUuid, contextLength}: up to which message of its parent a forked helper reads, ids alone'),
+  'denial-counts': SRC_335('{consecutive, total}: the calls auto mode refused in a row and in all, the program\'s own counter'),
+  'repl-mode': SRC_335('{replMode, typedEvents?, cloudsOnly?}: the vendor\'s Code Mode for this conversation'),
+  'hybrid-organization': SRC_335('{organizationUuid, agentId?}: an organization of the vendor\'s this conversation was served under, its id alone'),
+  'host-row': SRC_335('{agentId, ranByToolUseId, timestamp, …}: a call that a script ran by itself, with ITS TEXT, under the call that ran the script. The card of that call shows what the script printed'),
+});
+
 // ── carrier + shape key ──────────────────────────────────────────────────────────────────────────
 /** Which carrier wrote this record. claude: a JSONL row wears the transcript envelope
  *  (parentUuid / isSidechain / sessionId…); the wire never does. codex: one carrier — the live buffer
@@ -1029,4 +1068,4 @@ function unknownFieldsSample(record) {
 const SCHEMA_CLI_VERSIONS = Object.freeze(['2.1.281', '2.1.288', '2.1.296', '2.1.306', '2.1.307', '2.1.308', '2.1.312', '2.1.314', '2.1.319', '2.1.321', '2.1.322', '2.1.328', '2.1.332', '2.1.335']);
 const SCHEMA_CLI_VERSION = SCHEMA_CLI_VERSIONS[SCHEMA_CLI_VERSIONS.length - 1];
 
-module.exports = { SCHEMA_CLI_VERSION, SCHEMA_CLI_VERSIONS, FIELDS_288, FIELDS_296, FIELDS_306, FIELDS_307, FIELDS_312, FIELDS_319, FIELDS_319_ELSEWHERE, FIELDS_321, FIELDS_321_ELSEWHERE, FIELDS_328, FIELDS_328_ELSEWHERE, FIELDS_332, FIELDS_332_ELSEWHERE, FIELDS_335, FIELDS_335_ELSEWHERE, ATTACHMENT_PAYLOADS, WORKFLOW_PROGRESS_ITEMS, ZOD_NON_RECORDS, SHAPE_SINCE, SHAPES, ENVELOPES, OURS, isOurs, CONTENT_BLOCK_TYPES, CORPUS_KNOWN, INIT_UUIDS_MEASURED, DECLARED_UPSTREAM_UNSEEN, CORPUS_ONLY_SUBTYPES, carrierOf, shapeKeyOf, unknownFields, redactRecord, unknownFieldsSample, isSecretKey, keySegments };
+module.exports = { SCHEMA_CLI_VERSION, SCHEMA_CLI_VERSIONS, FIELDS_288, FIELDS_296, FIELDS_306, FIELDS_307, FIELDS_312, FIELDS_319, FIELDS_319_ELSEWHERE, FIELDS_321, FIELDS_321_ELSEWHERE, FIELDS_328, FIELDS_328_ELSEWHERE, FIELDS_332, FIELDS_332_ELSEWHERE, FIELDS_335, FIELDS_335_ELSEWHERE, ATTACHMENT_PAYLOADS, WORKFLOW_PROGRESS_ITEMS, ZOD_NON_RECORDS, TRANSCRIPT_KINDS, SHAPE_SINCE, SHAPES, ENVELOPES, OURS, isOurs, CONTENT_BLOCK_TYPES, CORPUS_KNOWN, INIT_UUIDS_MEASURED, DECLARED_UPSTREAM_UNSEEN, CORPUS_ONLY_SUBTYPES, carrierOf, shapeKeyOf, unknownFields, redactRecord, unknownFieldsSample, isSecretKey, keySegments };

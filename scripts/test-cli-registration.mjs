@@ -205,7 +205,9 @@ console.log('③ THE DRAFT ROAD — over a FIXTURE binary (0644, built from the 
     const decl = 'var ' + rows.map((r) => r.name + '=' + JSON.stringify(r.text)).join(',') + ';';
     const gd = 'function ' + s.list + '(){return[' + rows.filter((r) => r.from !== 'IS').map((r) => r.name).join(',') + ']}';
     const is = 'var ' + s.set + '=new Set([' + rows.filter((r) => r.from !== 'Gd').map((r, i) => r.name + (i === 0 && s.suffixes[0] ? ',' + r.name + '+' + s.suffixes[0] : '')).join(',') + ']);';
-    return ['\u0000\u0001ELF-fixture', ...Object.entries(union).map(([k, f]) => 'var z=' + lit(k, f) + ';'), decl, gd, is, 'VERSION:"' + version + '",BUILD_TIME:"x"', 'VERSION:"' + version + '"'].join('\n\u0000\u0000\n');
+    // the program's own tables of a transcript's kinds (row B-6455): as many literals as the dump counted, the kinds beside them asked for by name
+    const tr = d.transcript, tables = 'var ' + Array.from({ length: tr.tables }, (_, i) => 'tB' + i + '={' + tr.kinds.map((k) => JSON.stringify(k) + ':"one"').join(',') + '}').join(',') + ';function qB(e){switch(' + tr.beside.map((k) => 'e.type===' + JSON.stringify(k)).join('||') + '?"always":tB0[e.type]){case"one":return 1}}';
+    return ['\u0000\u0001ELF-fixture', ...Object.entries(union).map(([k, f]) => 'var z=' + lit(k, f) + ';'), decl, gd, is, tables, 'VERSION:"' + version + '",BUILD_TIME:"x"', 'VERSION:"' + version + '"'].join('\n\u0000\u0000\n');
   };
   const planted = { ...dump.union, command_lifecycle: [...dump.union.command_lifecycle, 'x_399_probe'], 'system/planted_probe': ['note', 'uuid', 'session_id'] };
   const vdir = path.join(tmp, 'home/.local/share/claude/versions'); fs.mkdirSync(vdir, { recursive: true });
@@ -219,7 +221,7 @@ console.log('③ THE DRAFT ROAD — over a FIXTURE binary (0644, built from the 
   const nd = D.dumpDiff(d7, d8);
   ok('dumpDiff 2.1.307 → 2.1.308 (the tracked dumps): 0 changes — the registration this lane made had nothing to declare', nd.changes === 0 && nd.against === '2.1.307', nd);
   const viaRoad = D.dumpBinary(bin, [], { version: '2.1.399' }), pd = D.dumpDiff(dump, viaRoad);
-  ok('…and over the fixture it names exactly the two plants (a new subtype, a field on command_lifecycle) — nothing else moved (the fixture round-trips the dump: nested objects and the 14 sentences too)', pd.changes === 2 && pd.newKeys.join() === 'system/planted_probe' && JSON.stringify(pd.fields) === '{"command_lifecycle":{"add":["x_399_probe"],"gone":[]}}' && JSON.stringify(viaRoad.nested) === JSON.stringify(dump.nested) && JSON.stringify(viaRoad.sentences) === JSON.stringify(dump.sentences), pd);
+  ok('…and over the fixture it names exactly the two plants (a new subtype, a field on command_lifecycle) — nothing else moved (the fixture round-trips the dump: nested objects, the sentences and the tables of a transcript\'s kinds too)', pd.changes === 2 && pd.newKeys.join() === 'system/planted_probe' && JSON.stringify(pd.fields) === '{"command_lifecycle":{"add":["x_399_probe"],"gone":[]}}' && JSON.stringify(viaRoad.nested) === JSON.stringify(dump.nested) && JSON.stringify(viaRoad.sentences) === JSON.stringify(dump.sentences) && JSON.stringify(viaRoad.transcript) === JSON.stringify(dump.transcript), { pd, transcript: viaRoad.transcript });
   ok('installedClaude: --bin, else `claude` on PATH, else ~/.local/bin/claude — the REAL file (the versions-dir name the version comes from)', D.installedClaude(null, { PATH: '/nonexistent', HOME: path.join(tmp, 'home') }) === bin && D.installedClaude(path.join(tmp, 'home/.local/bin/claude')) === bin && D.installedClaude(null, { PATH: '', HOME: '/nonexistent' }) === null);
   // the registry's draft(): the real child
   const dataDir = path.join(tmp, 'data-draft'), lines = [];

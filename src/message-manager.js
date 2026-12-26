@@ -27,7 +27,7 @@ const { MessageWindow } = require('./message-window.js'); // the ordered card li
 const { factsOf } = require('./read-once.js'); // PURE (主开发 r16307): what a list that passes a record's second place over says of itself
 const { COST_START, costFold, costKey, costShown, validCost } = require('./cost-segments.js'); // PURE (2.369.402): THE ONE fold of the CLI's running totals — the restore's too
 const { staleFromDenyMessage } = require('./browser-stale.js'); // PURE (lane J r2): a deny naming browser_paused = the takeover's stale answer
-const { unknownFields: shapeUnknownFields, carrierOf: shapeCarrierOf, unknownFieldsSample, SCHEMA_CLI_VERSIONS } = require('./record-shape.js'); // §3 schema drift (2026-09-21); B-f1a2: the record table
+const { unknownFields: shapeUnknownFields, carrierOf: shapeCarrierOf, unknownFieldsSample, SCHEMA_CLI_VERSIONS, TRANSCRIPT_KINDS } = require('./record-shape.js'); // §3 schema drift (2026-09-21); B-f1a2: the record table
 const { helperAskOf, askRecordOf, askState, pendingAsksOf, asksSignature, askTransition, isWaiting, ASK_INITIAL, ASK_RECORD_EVENTS, RESULT_EVENT_OF, isUnknownOutcome, putAsk, capHeld } = require('./helper-ask.js'); // PURE (lane S1): a helper's permission ask — the parent's card, its view, the waiting chip
 const { permissionOutcome, outcomeHead, isStoppedRun, isAgentCutOff } = require('./permission-outcome.js'); // PURE (lane S1 verify r5): the CENSUS of the CLI's own permission-outcome sentences — the ONE reader of a tool_result's word
 const { safetyStopOf } = require('./safety-stop.js'); // PURE (lane classifier-stop-card): the CENSUS of the CLI's own safety-stop sentences — the stop card's one reader
@@ -3408,6 +3408,8 @@ const KNOWN_IGNORED_RECORD_TYPES = new Set([
   // artifact-comment-monitor 3). Each names artifacts or a canvas frame by id + url and carries no
   // conversation text; the design itself reaches the user through the published page, never a card.
   'artifact-autoreact-ledger', 'frame-link', 'artifact-comment-monitor',
+  // …and every other kind the program's own table names (row B-6455), each with its reason in src/record-shape.js
+  ...Object.keys(TRANSCRIPT_KINDS),
 ]);
 // System subtypes that trip the breadcrumb but are NOT worth a card: seen in the
 // 2026-09-20 census and judged bookkeeping. (thinking_tokens = a per-turn count

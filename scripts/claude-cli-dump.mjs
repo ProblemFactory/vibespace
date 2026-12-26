@@ -10,7 +10,8 @@
 // extractPermissionSentences (the §4d tool_result census). The dump adds `zod` — the raw object literal of
 // every subtype NEW against the previous dump (the evidence each declaration in src/record-shape.js cites) —
 // and, since 2.1.307, `nested`: the depth-1 keys of each NESTED object src/record-shape.js judges one level
-// down (NESTED_FIELDS; the flat union never saw them).
+// down (NESTED_FIELDS; the flat union never saw them); and, since 2.1.335, `transcript`: the kinds a transcript row can have, off the
+// program's own closed tables (row B-6455; the zod union is the stream's, a transcript's own rows stand in no schema).
 // PURE functions + one CLI entry; the test imports the functions, never runs the entry.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -222,14 +223,45 @@ export function dumpBinary(bin, newKeys = [], opts = {}) {
   for (const k of newKeys) zod[k] = zodLiteralOf(text, helpers, k);
   return {
     version,
-    method: 'strings -n 8 <binary> (latin1) → extractZodUnion + extractPermissionSentences + nestedOf (scripts/claude-cli-dump.mjs)',
+    method: 'strings -n 8 <binary> (latin1) → extractZodUnion + extractPermissionSentences + nestedOf + extractTranscriptKinds (scripts/claude-cli-dump.mjs)',
     helpers: helpers.map((h) => h.obj + '/' + h.lit + ' @' + h.anchor),
     union: Object.fromEntries(Object.keys(union).sort().map((k) => [k, union[k]])),
     sentences: cen.error ? { error: cen.error } : { anchor: cen.anchor, list: cen.list, set: cen.set, suffixes: cen.suffixes, unresolved: cen.unresolved, rows: cen.sentences.map((x) => ({ name: x.name, from: x.from, text: x.text })) },
     nested: nestedOf(text, helpers),
+    transcript: extractTranscriptKinds(text),
     ...(unclosed ? { unclosed } : {}),
     zod,
   };
+}
+
+/** PURE (row B-6455): THE KINDS A TRANSCRIPT ROW CAN HAVE, off the program's OWN CLOSED TABLES. The program keeps, for each question it asks
+ *  of a row (how is it queued, how is it carried over a cut head), one object literal with one word for EVERY kind:
+ *  `{user:"message",…,"last-prompt":"one",…}`. A table is a flat literal that holds "last-prompt" and at least 20 entries, each `kind:"word"`
+ *  and nothing else. `kinds` = every kind of any table, `uneven` = those that do not stand in all of them, `tables` = how many there are.
+ *  `beside` = the kinds the program asks for by name right before it looks into a table (`switch(e.type==="host-row"?"…":T[e.type])`).
+ *  No table ⇒ an ERROR that says so, never an empty list. */
+const TABLE_ENTRY = /^(?:"([a-z][a-z-]*)"|([a-z]+)):"[a-z-]+"$/, TABLE_BOUND = 8000, BEFORE_BOUND = 600;
+export function extractTranscriptKinds(text) {
+  const tables = new Map(), beside = new Set(), mark = '"last-prompt":"';
+  for (let i = text.indexOf(mark); i >= 0; i = text.indexOf(mark, i + 1)) {
+    const from = text.lastIndexOf('{', i), to = text.indexOf('}', i);
+    if (from < 0 || to < 0 || to - from > TABLE_BOUND) continue;
+    const entries = text.slice(from + 1, to).split(',').map((x) => TABLE_ENTRY.exec(x));
+    if (entries.length < 20 || entries.some((m) => !m)) continue;
+    const name = /([A-Za-z_$][\w$]*)=$/.exec(text.slice(Math.max(0, from - 80), from));
+    tables.set((name ? name[1] : '') + '@' + from, { name: name && name[1], kinds: new Set(entries.map((m) => m[1] || m[2])) });
+  }
+  const all = [...tables.values()];
+  if (!all.length) return { error: 'NO TABLE: no flat object literal of kind:"word" entries that holds "last-prompt" is in the bundle — its spelling changed: read the binary around "last-prompt"' };
+  for (const name of new Set(all.map((x) => x.name).filter(Boolean))) {
+    for (let i = text.indexOf(name + '['); i >= 0; i = text.indexOf(name + '[', i + 1)) {
+      if (/[\w$.]/.test(text[i - 1] || '')) continue;
+      const asked = /switch\(((?:[\w$]+\.type==="[a-z-]+"(?:\|\||\?"[a-z-]+":))+)$/.exec(text.slice(Math.max(0, i - BEFORE_BOUND), i));
+      if (asked) for (const m of asked[1].matchAll(/==="([a-z-]+)"/g)) beside.add(m[1]);
+    }
+  }
+  const kinds = [...new Set(all.flatMap((x) => [...x.kinds]))].sort();
+  return { tables: all.length, kinds, uneven: kinds.filter((k) => !all.every((x) => x.kinds.has(k))), beside: [...beside].filter((k) => !kinds.includes(k)).sort() };
 }
 
 const stringsOf = (bin) => execFileSync('strings', ['-n', '8', bin], { maxBuffer: 1024 * 1024 * 1024, encoding: 'latin1' });

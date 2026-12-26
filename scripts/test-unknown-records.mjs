@@ -107,7 +107,9 @@ console.log('§2 history renders the same cards (the fall-back is a renderer, no
   const transcriptTypes = ['queue-operation', 'last-prompt', 'custom-title', 'agent-name', 'permission-mode', 'mode', 'atis-latch', 'file-history-snapshot', 'file-history-delta', 'cost-state', 'summary', 'progress',
     // the request-replay rows + tools-used (lane claude-steer-inject r5: MEASURED in every 2.1.308 / 2.1.312 transcript — counted as
     // an unknown kind on every restart until declared)
-    'api-request', 'api-request-shape', 'api-request-blob', 'tools-used'];
+    'api-request', 'api-request-shape', 'api-request-blob', 'tools-used',
+    // every other kind the program's own table names (row B-6455; each with its reason in src/record-shape.js)
+    ...Object.keys(require('../src/record-shape.js').TRANSCRIPT_KINDS)];
   const mm2 = createMessageManager('claude', 'test-unknown-3');
   mm2.convertHistory(transcriptTypes.map((type) => ({ type, uuid: 'u-' + type })));
   ok('the transcript\'s own bookkeeping rows never become cards on a rebuild (declared ignored)', cards(mm2).length === 0);

@@ -505,7 +505,7 @@ console.log('§3 enum drift — an undeclared enum value is a card, and the hand
 
 // ── THE EXTRACTOR (§4a, §4) — moved verbatim to scripts/claude-cli-dump.mjs (lane cli-2-1-288-records) ──
 import * as DUMP from './claude-cli-dump.mjs';
-const { extractZodUnion, extractPermissionSentences, outcomeCensus, nestedOf, dumpDiff, dumpBinary, NESTED_FIELDS, NESTED_UNIONS, UNION_LITERAL_BOUND } = DUMP;
+const { extractZodUnion, extractPermissionSentences, outcomeCensus, nestedOf, dumpDiff, dumpBinary, extractTranscriptKinds, NESTED_FIELDS, NESTED_UNIONS, UNION_LITERAL_BOUND } = DUMP;
 /** PURE (lane cli-2-1-307-records): a dump's / a binary's `nested` ({'<shape>.<field>': keys}) vs the nested specs of Rx — every
  *  key outside known ∪ ignored, every object with no spec or not read, NAMED. */
 const nestedUndeclared = (Rx, nested) => Object.entries(nested).flatMap(([at, keys]) => {
@@ -514,6 +514,10 @@ const nestedUndeclared = (Rx, nested) => Object.entries(nested).flatMap(([at, ke
   if (!Array.isArray(keys)) return ['UNREAD ' + at + ' (' + (keys && keys.error) + ')'];
   return keys.filter((f) => !sp.known.has(f) && !sp.ignored.has(f)).map((f) => 'UNDECLARED ' + at + '.' + f);
 });
+
+/** PURE (row B-6455): the program's own tables of a transcript's kinds (a dump's `transcript`, extractTranscriptKinds) vs what the normalizer
+ *  does with a kind: a `case` of _routeMessage, or KNOWN_IGNORED_RECORD_TYPES. Every kind on neither, NAMED; no table read = one named entry. */
+const kindsUnlisted = (t, cases, ignored) => (!t || t.error ? ['UNREAD ' + ((t && t.error) || 'no transcript part')] : [...t.kinds, ...t.beside].filter((k) => !cases.has(k) && !ignored.has(k)).sort());
 
 console.log('§4a the extractor on every spelling the minifier has used — a rename is FOLLOWED, a new form fails BY NAME');
 {
@@ -535,6 +539,16 @@ console.log('§4a the extractor on every spelling the minifier has used — a re
   ok('an unminified `z.object({type:z.literal(…)` bundle reads the same', !fDotted.error && same(fDotted.union), fDotted);
   const fNone = extractZodUnion('var Cz=p(()=>u({subtype:R("compact_boundary"),type:R("system"),uuid:_(),session_id:o()}));');
   ok('a form the extractor does not know (keys reordered) is an ERROR NAMING THE ANCHOR — never a silent 0 / 0 / 0', !!fNone.error && /NO ANCHOR/.test(fNone.error) && /compact_boundary/.test(fNone.error) && Object.keys(fNone.union).length === 0, fNone.error);
+  // THE TRANSCRIPT'S KINDS (row B-6455): the program's closed tables, one word for every kind a row can have
+  const KINDS = ['user', 'assistant', 'system', 'attachment', 'progress', 'summary', 'mode', 'tag', 'relocated', 'pr-link', 'last-prompt', 'custom-title', 'ai-title', 'agent-name', 'agent-color', 'agent-setting', 'permission-mode', 'worktree-state', 'bridge-session', 'memory-mode', 'cost-state'];
+  const table = (name, kinds, word = 'one') => name + '={' + kinds.map((k) => (/-/.test(k) ? '"' + k + '"' : k) + ':"' + word + '"').join(',') + '}';
+  const bundle = (a, b, asked) => 'x();var ' + table(a, KINDS) + ',' + table(b, KINDS, 'by-session') + ';function q(e){switch(' + asked + b + '[e.type]){case"one":return 1}}';
+  const kt = extractTranscriptKinds(bundle('SCr', '$t1', 'e.type==="host-row"||e.type==="repl-mode"?"always":'));
+  ok('the transcript\'s kinds off two closed tables (one word for every kind), any name; the kinds asked for by name right before a table is looked into stand beside them', kt.tables === 2 && JSON.stringify(kt.kinds) === JSON.stringify([...KINDS].sort()) && kt.uneven.length === 0 && kt.beside.join() === 'host-row,repl-mode', kt);
+  const lone = extractTranscriptKinds(bundle('a', 'b', '').replace(',tag:"by-session"', '') + ';var ' + table('few', ['last-prompt', 'user']) + ',w={"last-prompt":"one",user:f(1)}');
+  ok('…a kind that stands in one table and not in the other is named (uneven); a short literal and one that holds more than words are no table', lone.tables === 2 && lone.uneven.join() === 'tag' && lone.kinds.length === KINDS.length && lone.beside.length === 0, lone);
+  const noTable = extractTranscriptKinds('var u={user:"one","ai-title":"one"};');
+  ok('…a bundle without such a table is an ERROR that says so, never an empty list — and the judge names it', /^NO TABLE: /.test(noTable.error || '') && !('kinds' in noTable) && kindsUnlisted(noTable, new Set(), new Set()).join().startsWith('UNREAD NO TABLE'), noTable);
 }
 
 console.log('§4 the BINARY ORACLE — the installed claude\'s zod union vs the three lists + the declared shapes');
@@ -750,6 +764,7 @@ console.log('§4 the BINARY ORACLE — the installed claude\'s zod union vs the 
       }
     }
     const nb = nestedOf(text, helpers); // the nested objects, read while the dump is still in memory (lane cli-2-1-307-records)
+    const tk = extractTranscriptKinds(text); // …and the program's own tables of a transcript's kinds (row B-6455)
     // THE REMOTE-TRANSPORT GATE (lane claude-steer-inject r3): inherited_asks_settled is DECLARED_UPSTREAM_UNSEEN because 2.1.312 writes
     // it only behind `reportKept`, and every `reportKept:` the bundle computes is `…isRemoteTransport()&&…` (the stdio transport's
     // isRemoteTransport() is `return!1`) — read off the installed bundle, so a build that drops the gate fails HERE, by name
@@ -785,6 +800,8 @@ console.log('§4 the BINARY ORACLE — the installed claude\'s zod union vs the 
     oracleOk(`every binary system subtype is on exactly one list (${sys.length} checked) — a new one FAILS HERE, named`, missSys.length === 0, 'UNLISTED: ' + missSys.join(', '));
     const missT = types.filter((t) => !cases.has(t) && !IGNT.has(t) && !(t in UNSEEN.types));
     oracleOk(`every binary stream record type is routed, declared-ignored or declared-unseen (${types.length} checked)`, missT.length === 0, 'UNLISTED: ' + missT.join(', '));
+    const missK = kindsUnlisted(tk, cases, IGNT);
+    oracleOk(`every kind a TRANSCRIPT row can have by this binary's own tables is routed or declared-ignored (${tk.error ? 'none read' : tk.kinds.length + ' in ' + tk.tables + ' tables, ' + tk.beside.length + ' beside them'})`, missK.length === 0, 'UNLISTED: ' + missK.join(', '));
     // declared shapes: binary fields − envelope ⊆ known ∪ ignored
     const env = R.ENVELOPES['claude:stream'];
     const undeclared = (u) => {
@@ -1678,6 +1695,23 @@ console.log('§4e the PINNED dumps (lane cli-2-1-288-records, B-e05e): every bui
       named35.length === 24 && Object.keys(COMMON35).every((n) => named35.includes(n)) && gg35.status !== null && gg35.status <= 1 && found35.length === 0, { named35, found35 });
     const planted35 = readers35(String(gg35.stdout || '') + '\nsrc/lib/chat-renderers.js:1:    if (rec.waiting_on_agents) keepRunning(rec);\nsrc/server/x.js:2:  // a comment naming code_mode_refusal is no reader\n');
     ok('CONTROL: a planted reader (a renderer reading waiting_on_agents) is NAMED by the same judge — and a comment naming another is not', planted35.length === 1 && planted35[0] === 'waiting_on_agents @ src/lib/chat-renderers.js:1', planted35);
+    // THE TRANSCRIPT'S KINDS, off the program's own closed tables (the dump's `transcript`; row B-6455): each is routed or passed by, none a surprise
+    const T35 = (d335 && d335.transcript) || {}, all35k = [...(T35.kinds || []), ...(T35.beside || [])], TK = R.TRANSCRIPT_KINDS || {}, ours35 = Object.keys(TK).sort();
+    ok(`2.1.335's own tables name every kind a transcript row can have (${(T35.kinds || []).length} in each of ${T35.tables} tables, beside them ${(T35.beside || []).join(', ')}) — each one is a case of the normalizer or on its known-ignored list`,
+      T35.tables === 3 && T35.kinds.length === 48 && T35.uneven.length === 0 && T35.beside.join() === 'host-row,hybrid-organization,repl-mode' && kindsUnlisted(T35, cases, IGNT).length === 0, kindsUnlisted(T35, cases, IGNT));
+    ok(`TRANSCRIPT_KINDS: ${ours35.length} rows, each a kind of those tables, none routed, each with its reason (what the source of 2.1.335 says, never that a run showed it), all on the normalizer's list`,
+      ours35.length === 27 && ours35.every((k) => all35k.includes(k) && !cases.has(k) && IGNT.has(k) && TK[k].startsWith('passed by — (2.1.335, from its source) {') && TK[k].length > 80 && !/2\.1\.358|measured/.test(TK[k])), ours35.filter((k) => !all35k.includes(k) || cases.has(k)));
+    const WORDY = ['agent-setting', 'ai-title', 'content-replacement', 'dev-mods', 'host-row', 'relocated', 'tag', 'worktree-state'];
+    ok('…the kinds that can carry a person\'s words, a folder\'s name or a result\'s text say so in capitals: ' + WORDY.join(', '), ours35.filter((k) => /PERSON'S WORD|FOLDER'S|RESULT'S TEXT|ITS TEXT/.test(TK[k])).join() === WORDY.join(), ours35.filter((k) => /[A-Z]{4,}/.test(TK[k])));
+    const nk35 = kindsUnlisted(T35, cases, new Set([...IGNT].filter((k) => !(k in TK))));
+    ok('CONTROL: without TRANSCRIPT_KINDS the same judge names exactly those rows', JSON.stringify(nk35) === JSON.stringify(ours35), nk35);
+    // what the person sees of them: nothing, live and off the file, whatever words they carry
+    const WORD35 = 'kind-word-335', rows35k = all35k.filter((k) => k in TK).map((type) => ({ type, sessionId: 's-335', uuid: 'u-335-' + type, aiTitle: WORD35, tag: WORD35, relocatedCwd: '/x/' + WORD35, replacements: [{ text: WORD35 }], text: WORD35 }));
+    const kinds35 = (MMx) => ['processLive', 'convertHistory'].map((road) => { const m = new MMx.MessageManager('test-shape-335-' + road); if (road === 'convertHistory') m.convertHistory(rows35k); else for (const r of rows35k) m.processLive({ ...r }); return { notices: unknownCards(m).length, added: m.addedKinds().length, messages: m.messages.length, word: JSON.stringify(m.messages).includes(WORD35) }; });
+    const quiet35 = kinds35(MM);
+    ok('the REAL normalizer over one row of each, live and off the file ⇒ no message of any sort, no unknown kind counted, their words nowhere (so no search over cards can find them)', rows35k.length === 27 && quiet35.every((x) => x.notices === 0 && x.added === 0 && x.messages === 0 && !x.word), quiet35);
+    const M35 = mutantCopies('record-335-kinds', REPO), loud35 = kinds35(M35.load('src/message-manager.js', anchored(read('src/message-manager.js'), '  ...Object.keys(TRANSCRIPT_KINDS),\n', '', 'kinds-335'), 'mm-no-kinds-335'));
+    ok('RED CONTROL: a normalizer without that one line keeps an unknown-record notice for each of the 27, live and off the file, and every notice carries the whole row, its words too', loud35.every((x) => x.notices === 27 && x.word) && M35.files.every((f) => !f.startsWith(REPO)), loud35);
   }
 }
 
