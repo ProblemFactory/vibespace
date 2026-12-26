@@ -211,7 +211,7 @@ const SCENES = {
   // `turn`: the road of a turn's end alone, for the wake's own chain has ended (the spend gate refused it once)
   refused: (o = {}, turn = false) => on(async (mk) => {
     const H = mk({ claimLandMs: 40, spendNo: turn ? 1 : 0, ...o }), arm = async () => { if (!turn) { H.summary(); return; } H.deliver.armStashHandover(CID, 'inline-cap'); await H.deliver.noteTurnEnd(H.session()); await H.quiet(); };
-    H.goLive(); await H.put('WORD-ONE', OWED); if (turn) { H.summary(); for (let i = 0; i < 60 && H.refusals() > 0; i++) await H.look(); if (H.refusals() > 0) throw new Error('NOT FORMED: the gate refuses the wake once, and its chain ends'); await H.landed(); } H.hold(); await arm();
+    H.goLive(); await H.put('WORD-ONE', OWED); if (turn) { H.summary(); for (let i = 0; i < 60 && H.refusals() > 0; i++) await H.look(); if (H.refusals() > 0) throw new Error('NOT FORMED: the gate refuses the wake once, and its chain ends'); await H.landed(); H.c.now += 31 * MIN; } H.hold(); await arm();   // (31 minutes: a look of that chain may miss its 40 ms on a loaded machine, which begins the hour's count. The product ends it as that claim lands; the copy that has no such end lets it go after half an hour without one, so what follows is counted from its own first refusal in both)
     const t0 = H.c.now, r = { hour: null, looks: 0 };
     for (let i = 0; i < 16; i++) { if (!(await H.look())) break; r.looks++; if (H.filed.length && r.hour === null) r.hour = Math.round((H.c.now - t0) / MIN); }
     Object.assign(r, { posts: H.posts.length, units: H.units.length, filed: H.filed.map((f) => f.unsaved === true), over: Math.round((H.c.now - t0) / MIN) });

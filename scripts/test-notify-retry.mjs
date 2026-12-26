@@ -408,6 +408,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   const e = R.deliver.retryPeek(R.cid)[0];
   ok(e.nextAt === R.now() - 5000 + 30_000, '(g) …it is rescheduled to the floor (last post + 30 s)', String(e.nextAt - R.now()));
   await R.advance(26 * 1000);
+  await factWithin(() => R.posts.length === 2 && R.deliver.retryCount(R.cid) === 0, '(g) the parked one\'s post');   // (it leaves behind its claim\'s write)
   ok(R.posts.length === 2 && R.deliver.retryCount(R.cid) === 0, '(g) …and posted when the floor clears');
 }
 {
@@ -1123,6 +1124,7 @@ await (async () => {
 section('\n§5 the REAL drains + the REAL hand-over: a parked entry rides a fitting prompt; a starved prompt arms a post at the turn end');
 const AR = require(path.join(REPO, 'src/agent-routes.js'));
 const SA = require(path.join(REPO, 'src/spend-authorizer.js'));
+/** §r3's rig. A hand-over posts behind the write of its claim (B-574d), so a leg of this part waits for the fact it reads, bounded, never for a number of milliseconds */
 function r3Rig(name) {
   const R = jobsRig(name);
   const scheduled = [];
@@ -1133,7 +1135,7 @@ function r3Rig(name) {
   // (a) the prompt FITS: the parked job notification rides the digest (free), the retry is cancelled, the engine books it
   const R = r3Rig('r3fit');
   R.jm._notifyOwner(R.job, { what: 'finished: 3 new threads' });
-  await sleep(10);
+  await factWithin(() => R.deliver.retryCount(R.cid) === 1, '(a) the notice in the park');
   ok(R.deliver.retryCount(R.cid) === 1 && R.jm.peekNotifs(R.cid).length === 0, '(a) parked, not stashed');
   const dlogs = [];
   const text = AR.drainNotifsUnderCap(R.jm, R.deliver, R.cid, 100, (l) => dlogs.push(l));
@@ -1149,7 +1151,7 @@ function r3Rig(name) {
   // under stash-retry carrying the stash AND the parked entry AND a job notice; everything taken; no loop
   const R = r3Rig('r3arm');
   R.jm._notifyOwner(R.job, { what: 'finished (parked)' });
-  await sleep(10);
+  await factWithin(() => R.deliver.retryCount(R.cid) === 1, '(b) the notice in the park');
   R.jm._stashNotif(R.cid, R.job, { what: 'an older one, stashed' }, 'rate floor — queued for injection instead', { held: { kind: 'rate-floor' } });
   R.deliver.stashFor(R.cid, { source: 'agent', kind: 'peer', fromName: 'Ada', text: 'ping from Ada' });
   const dlogs = [];
@@ -1167,7 +1169,7 @@ function r3Rig(name) {
   R.session._isStreaming = false;
   R.setAnswer(async () => ({ ok: true, phase: 'written' }));
   await R.deliver.noteTurnEnd(R.session);
-  await sleep(20);
+  await factWithin(() => R.posts.length === 1 && R.logs.some((l) => /posted as a message after the turn ended/.test(l)), '(b) the one frame of the turn\'s end, and the journal\'s line behind it');
   ok(R.posts.length === 1 && gateOf(/did not fit your previous prompt's context \(hand-over ho-/.test(R.posts[0])) && gateOf(/finished \(parked\)/.test(R.posts[0])) && gateOf(/an older one, stashed/.test(R.posts[0])) && verdictOf(/ping from Ada/.test(R.posts[0])), '(b) ONE frame at the turn end carrying all three', R.posts[0] && R.posts[0].slice(0, 200));
   ok(R.ledger.length === 1 && R.ledger[0].reason === 'stash-retry' && R.releases.length === 1, '(b) billed ONCE under stash-retry; the parked hold given back', JSON.stringify({ l: R.ledger, r: R.releases }));
   ok(R.deliver.retryCount(R.cid) === 0 && R.jm.peekNotifs(R.cid).length === 0 && R.deliver.stashCount(R.cid) === 0 && !R.deliver.handoverArmed(R.cid) && !R.view.summaryFor(R.session), '(b) every store empty, the arm consumed, the fact clear');
@@ -1209,10 +1211,10 @@ function r3Rig(name) {
   AR.drainNotifsUnderCap(R.jm, R.deliver, R.cid, 9600, () => { });
   R.session._isStreaming = false;
   await R.deliver.noteTurnEnd(R.session);
-  await sleep(10);
+  await factWithin(() => R.scheduled.length === 1, '(d) the hand-over put off to the floor');
   ok(R.posts.length === 1 && R.scheduled.length === 1 && R.scheduled[0].ms === 25_000 && !R.deliver.handoverArmed(R.cid), '(d) inside the floor: deferred 25 s, not posted yet', JSON.stringify({ p: R.posts.length, s: R.scheduled.map((x) => x.ms) }));
   await R.advance(25_000);
-  await R.scheduled[0].fn(); await sleep(10);
+  await R.scheduled[0].fn(); await factWithin(() => R.posts.length === 2 && R.jm.peekNotifs(R.cid).length === 0, '(d) the post once the floor clears');
   ok(R.posts.length === 2 && gateOf(/held/.test(R.posts[1])) && R.jm.peekNotifs(R.cid).length === 0, '(d) …posted when the floor clears');
   // deferred but a turn runs again: re-armed for that turn's end, not posted under it
   const R2 = r3Rig('r3floor2');
@@ -1221,9 +1223,9 @@ function r3Rig(name) {
   await R2.deliver.deliverToConversation(R2.cid, 'a direct one', { kind: 'notification', spendReason: 'job-notification' });
   AR.drainNotifsUnderCap(R2.jm, R2.deliver, R2.cid, 9600, () => { });
   R2.session._isStreaming = false;
-  await R2.deliver.noteTurnEnd(R2.session); await sleep(10);
+  await R2.deliver.noteTurnEnd(R2.session); await factWithin(() => R2.scheduled.length === 1, '(d) the second hand-over put off to the floor');
   R2.session._isStreaming = true;
-  await R2.advance(30_000); await R2.scheduled[0].fn(); await sleep(10);
+  await R2.advance(30_000); await R2.scheduled[0].fn(); await factWithin(() => R2.deliver.handoverArmed(R2.cid) === true, '(d) the hand-over armed again');
   ok(R2.posts.length === 1 && R2.deliver.handoverArmed(R2.cid) === true, '(d) a turn running at the deferred instant: re-armed, not posted into it');
 }
 {
@@ -1233,7 +1235,7 @@ function r3Rig(name) {
   AR.drainNotifsUnderCap(R.jm, R.deliver, R.cid, 9600, () => { });
   R.setRefuse('hour-cap');
   R.session._isStreaming = false;
-  await R.deliver.noteTurnEnd(R.session); await sleep(10);
+  await R.deliver.noteTurnEnd(R.session); await factWithin(() => R.logs.some((l) => /armed hand-over after the turn end was not made/.test(l)), '(e) the journal\'s line of the refusal');
   ok(R.posts.length === 0 && R.jm.peekNotifs(R.cid).length === 1 && verdictOf(R.logs.some((l) => /armed hand-over after the turn end was not made — spend_refused/.test(l))), '(e) refused: the stash stays, the journal names the ceiling', R.logs.filter((l) => /\[stash\]/.test(l)).join(' | '));
   const dlogs = [];
   AR.drainNotifsUnderCap(R.jm, R.deliver, R.cid, 9600, (l) => dlogs.push(l));

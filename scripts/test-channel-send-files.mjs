@@ -64,6 +64,20 @@ const T0 = 1727999000000;
 const tokens = (token) => ({ read: () => ({ token, why: null }), write: async () => {}, clear: async () => {} });
 const jsonRes = (status, body, headers = {}) => ({ ok: status >= 200 && status < 300, status, headers: new Headers(headers), json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
 
+/** A SCENE TAKES ITS FOLDER AWAY BEHIND ITS ENGINES' OWN STOP (an early hosted run of 2026-12-26, Node 22: `ENOTEMPTY … rmdir …/channels` at
+ *  a first try, green at the second, no leg of it red). The stores' files are written by the store writer's thread: a scene that only removed its
+ *  folder could meet a write of its own engine there. A stop writes what is owed and waits for what is in flight, and a closed store asks
+ *  nothing more. What the writer owes of the folder is counted before the stops and behind them, for the suite's last leg; the newest
+ *  engine stops first (a scene of a restart: the first one's stop then finds nothing pending that is the second one's). */
+const MADE = new Map(), ended = { scenes: 0, before: 0, behind: 0 };
+const engineOn = (E, opts) => { const e = E.create(opts); MADE.set(opts.dataDir, [e, ...(MADE.get(opts.dataDir) || [])]); return e; };
+const owedUnder = (dir) => require('../src/store-writer.js').storeWriter().stats().filter((s) => s.file.startsWith(dir + path.sep) && (s.dirty || s.inflight)).length;
+function stopScene(dir) {
+  ended.scenes++; ended.before += owedUnder(dir);
+  for (const e of MADE.get(dir) || []) { try { e.stop(); } catch (err) { console.log(`  [scene] an engine's stop threw (${(err && err.code) || (err && err.name) || 'error'})`); } }
+  MADE.delete(dir); ended.behind += owedUnder(dir);
+}
+
 /** A stub fetch: every request recorded (url, method, headers, json / form fields / bytes), answered by `route`. */
 function stub(route) {
   const calls = [];
@@ -253,7 +267,7 @@ async function reconcileJudge(ENGm) {
   fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
   fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: 'la', kind: 'lark-rc', label: 'la', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false }, scan: null }] }));
   try {
-    const eng = ENGm.create({ dataDir, registry, env: {}, now: () => clock, broadcast: () => {}, serverSetting: (k) => ({ 'channels.guardAttachmentsReview': true })[k], liveSessions: () => [], log: { log() {}, warn() {}, error() {} } });
+    const eng = engineOn(ENGm, { dataDir, registry, env: {}, now: () => clock, broadcast: () => {}, serverSetting: (k) => ({ 'channels.guardAttachmentsReview': true })[k], liveSessions: () => [], log: { log() {}, warn() {}, error() {} } });
     await eng.pass('la', { force: true });
     const conv = Object.keys(eng.store.index.live()).find((k) => k.startsWith('la/')).slice(3);
     const pr = await eng.propose(null, 'la', conv, { text: 'the report', attachments: files().map((f) => ({ name: f.name, data: f.data.toString('base64') })) });
@@ -268,7 +282,7 @@ async function reconcileJudge(ENGm) {
     const block = P.renderReceiptBlock(P.receiptFor(q), { adapterLabel: 'Lark' });
     if (calls.some((c) => c.form)) out.push('a file was uploaded by the reconcile');
     if (!(q.state === 'sent' && /^partly sent — landed: the text · NOT landed: "a\.png" \(not sent/.test(q.reason || '') && /parts: landed: the text · NOT landed: "a\.png".*"b\.pdf"/.test(block))) out.push(`the reconciled send claims the files (${q.state}; ${String(q.reason).slice(0, 80)}; ${(block.match(/parts:.*/) || ['no parts line'])[0].slice(0, 80)})`);
-  } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
+  } finally { stopScene(dataDir); fs.rmSync(dataDir, { recursive: true, force: true }); }
   return out;
 }
 console.log('⑧ a lost text answer, reconciled: the files that never left are named');
@@ -299,7 +313,7 @@ async function restJudge(ENGm) {
   fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: 'la', kind: 'lark-own', label: 'la', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false }, options: {} }] }));
   const todos = [];
   try {
-    const eng = ENGm.create({ dataDir, registry, env: {}, now: () => T0, broadcast: () => {}, serverSetting: (k) => ({ 'channels.guardAttachmentsReview': true })[k], liveSessions: () => [], userTodos: { add: (key, item) => { todos.push(item); return { id: `t${todos.length}` }; } }, log: { log() {}, warn() {}, error() {} } });
+    const eng = engineOn(ENGm, { dataDir, registry, env: {}, now: () => T0, broadcast: () => {}, serverSetting: (k) => ({ 'channels.guardAttachmentsReview': true })[k], liveSessions: () => [], userTodos: { add: (key, item) => { todos.push(item); return { id: `t${todos.length}` }; } }, log: { log() {}, warn() {}, error() {} } });
     await eng.pass('la', { force: true });
     const conv = Object.keys(eng.store.index.live()).find((k) => k.startsWith('la/')).slice(3);
     const att = () => files().map((f) => ({ name: f.name, data: f.data.toString('base64') }));
@@ -338,7 +352,7 @@ async function restJudge(ENGm) {
     const q2 = r2 && r2.ok && r2.proposal ? eng.store.outbox.snapshot().proposals[r2.proposal.id] : null;
     if (!(id2 && v2.restLeft === 1)) out.push(`a stamp a stop left on a 'proposed' rest still hides «Send the rest» (restLeft ${v2.restLeft})`);
     if (!(q2 && q2.state === 'sent' && q2.restOf === id2 && eng.store.outbox.snapshot().proposals[id2].restSentAs === q2.id)) out.push(`after a stop left the rest 'proposed', the press did not send it (${JSON.stringify(r2).slice(0, 140)})`);
-  } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
+  } finally { stopScene(dataDir); fs.rmSync(dataDir, { recursive: true, force: true }); }
   return out;
 }
 // lane bl-msg B-da74 cure (主开发 09:24Z): «Send the rest» is ONCE across a restart — the hub stops INSIDE the rest's upload (the
@@ -362,7 +376,7 @@ async function restRestartJudge(ENGm) {
   const registry = CH.createChannelRegistry(); registry.register(mod);
   fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
   fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: 'la', kind: 'lark-own', label: 'la', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false }, options: {} }] }));
-  const mk = () => ENGm.create({ dataDir, registry, env: {}, now: () => T0, broadcast: () => {}, serverSetting: (k) => ({ 'channels.guardAttachmentsReview': true })[k], liveSessions: () => [], userTodos: { add: () => ({ id: 't1' }) }, log: { log() {}, warn() {}, error() {} } });
+  const mk = () => engineOn(ENGm, { dataDir, registry, env: {}, now: () => T0, broadcast: () => {}, serverSetting: (k) => ({ 'channels.guardAttachmentsReview': true })[k], liveSessions: () => [], userTodos: { add: () => ({ id: 't1' }) }, log: { log() {}, warn() {}, error() {} } });
   try {
     const eng = mk();
     await eng.pass('la', { force: true });
@@ -381,7 +395,7 @@ async function restRestartJudge(ENGm) {
     if (!(again && again.ok === false && again.code === 'rest-already')) out.push(`after the restart a second «Send the rest» was not refused by name (${JSON.stringify(again).slice(0, 140)})`);
     const files1 = calls.filter((c) => c.form && c.url.includes('/im/v1/files')).length;
     if (files1 !== files0) out.push(`after the restart the same file went up again (${files1 - files0} upload(s))`);
-  } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
+  } finally { stopScene(dataDir); fs.rmSync(dataDir, { recursive: true, force: true }); }
   return out;
 }
 async function ownerJudge(ENGm) {
@@ -403,7 +417,7 @@ async function ownerJudge(ENGm) {
   fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: 'la', kind: 'lark-own', label: 'la', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false }, options: {} }] }));
   const todos = [];
   try {
-    const eng = ENGm.create({ dataDir, registry, env: {}, now: () => T0, broadcast: () => {}, serverSetting: (k) => ({ 'channels.guardAttachmentsReview': true })[k], liveSessions: () => [], userTodos: { add: (key, item) => { todos.push(item); return { id: `t${todos.length}` }; } }, log: { log() {}, warn() {}, error() {} } });
+    const eng = engineOn(ENGm, { dataDir, registry, env: {}, now: () => T0, broadcast: () => {}, serverSetting: (k) => ({ 'channels.guardAttachmentsReview': true })[k], liveSessions: () => [], userTodos: { add: (key, item) => { todos.push(item); return { id: `t${todos.length}` }; } }, log: { log() {}, warn() {}, error() {} } });
     await eng.pass('la', { force: true });
     const conv = Object.keys(eng.store.index.live()).find((k) => k.startsWith('la/')).slice(3);
     const att = () => files().map((f) => ({ name: f.name, data: f.data.toString('base64') }));
@@ -426,7 +440,7 @@ async function ownerJudge(ENGm) {
     eng.store.outbox.update = upd;
     const q2 = pr2.ok ? eng.store.outbox.snapshot().proposals[pr2.proposal.id] : null;
     if (!(tampered && q2 && q2.state === 'failed' && /attachment-changed/.test(JSON.stringify(q2.failure || '')) && calls.slice(up0).every((c) => c.method === 'GET'))) out.push(`a changed file was sent or not refused by name (${q2 && q2.state}, tampered ${tampered})`);
-  } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
+  } finally { stopScene(dataDir); fs.rmSync(dataDir, { recursive: true, force: true }); }
   return out;
 }
 console.log('⑨ the owner\'s own send (POST …/send) carries files through the same path');
@@ -485,7 +499,7 @@ async function aloneOwnerJudge(ENGm, larkMod = lark) {
   fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: 'la', kind: 'lark-alone', label: 'la', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false }, options: {} }] }));
   const posts = (from) => calls.slice(from).filter((c) => c.method === 'POST' && !c.form);
   try {
-    const eng = ENGm.create({ dataDir, registry, env: {}, now: () => T0, broadcast: () => {}, serverSetting: (k) => ({ 'channels.guardAttachmentsReview': true })[k], liveSessions: () => [], userTodos: { add: () => ({ id: 't' }) }, log: { log() {}, warn() {}, error() {} } });
+    const eng = engineOn(ENGm, { dataDir, registry, env: {}, now: () => T0, broadcast: () => {}, serverSetting: (k) => ({ 'channels.guardAttachmentsReview': true })[k], liveSessions: () => [], userTodos: { add: () => ({ id: 't' }) }, log: { log() {}, warn() {}, error() {} } });
     await eng.pass('la', { force: true });
     const conv = Object.keys(eng.store.index.live()).find((k) => k.startsWith('la/')).slice(3);
     const pdf = () => [{ name: 'b.pdf', data: PDF.toString('base64') }];
@@ -517,7 +531,7 @@ async function aloneOwnerJudge(ENGm, larkMod = lark) {
     if (rid) await eng.reject(rid, { reason: 'not this one' });
     const rq = rid ? eng.store.outbox.snapshot().proposals[rid] : null;
     if (!(kept && rq && rq.state === 'rejected' && !OF.fileOf(eng.store.dir, rid, 0) && calls.slice(c3).every((c) => c.method === 'GET'))) out.push(`reject: the file was not dropped with the proposal (${rq && rq.state}, kept before ${kept}, after ${rid ? !!OF.fileOf(eng.store.dir, rid, 0) : '?'})`);
-  } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
+  } finally { stopScene(dataDir); fs.rmSync(dataDir, { recursive: true, force: true }); }
   return out;
 }
 console.log('⑨b ⑨c a file by itself (lane composer-file-only-send): the vendor gets the file, no text message; propose mode holds it, Approve sends it alone, Reject drops it');
@@ -550,7 +564,7 @@ async function holdEngineJudge(ENGm, L, { shape = 'upload', reset = '30' } = {})
   const registry = CH.createChannelRegistry(); registry.register(mod);
   fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
   fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: 'la', kind: 'lark-hold', label: 'la', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false }, scan: null }] }));
-  const mk = () => ENGm.create({ dataDir, registry, env: {}, now: () => clock, broadcast: () => {}, serverSetting: (x) => ({ 'channels.guardAttachmentsReview': true })[x], liveSessions: () => [], log: { log() {}, warn() {}, error() {} } });
+  const mk = () => engineOn(ENGm, { dataDir, registry, env: {}, now: () => clock, broadcast: () => {}, serverSetting: (x) => ({ 'channels.guardAttachmentsReview': true })[x], liveSessions: () => [], log: { log() {}, warn() {}, error() {} } });
   let eng = mk();
   try {
     await eng.pass('la', { force: true });
@@ -595,7 +609,7 @@ async function holdEngineJudge(ENGm, L, { shape = 'upload', reset = '30' } = {})
     const b6 = calls.length; const r6 = await sendOne('after', []);
     if (!(snap(r6.id).state === 'sent' && calls.length - b6 === 1)) out.push(`a send after the reset waited (${snap(r6.id).state})`);
   } catch (e) { out.push(`threw: ${(e && e.message) || e}`); }
-  finally { try { eng.stop(); } catch { } fs.rmSync(dataDir, { recursive: true, force: true }); }
+  finally { stopScene(dataDir); fs.rmSync(dataDir, { recursive: true, force: true }); }
   return out;
 }
 /** The adapter alone: the 429's reset read (header / none ⇒ 30 s / a huge one capped), the hold refused with no request. */
@@ -833,7 +847,7 @@ async function retryEngineJudge(ENGm, S = slack) {
   fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
   fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: 'sr', kind: 'slack-retry', label: 'sr', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false }, scan: null }] }));
   try {
-    const eng = ENGm.create({ dataDir, registry, env: {}, now: () => T0, broadcast: () => {}, serverSetting: (k) => ({ 'channels.guardAttachmentsReview': true })[k], liveSessions: () => [], userTodos: { add: () => ({ id: 't' }) }, log: { log() {}, warn() {}, error() {} } });
+    const eng = engineOn(ENGm, { dataDir, registry, env: {}, now: () => T0, broadcast: () => {}, serverSetting: (k) => ({ 'channels.guardAttachmentsReview': true })[k], liveSessions: () => [], userTodos: { add: () => ({ id: 't' }) }, log: { log() {}, warn() {}, error() {} } });
     await eng.pass('sr', { force: true });
     const conv = Object.keys(eng.store.index.live()).find((k) => k.startsWith('sr/')).slice(3);
     const pr = await eng.propose(null, 'sr', conv, { text: 'three PDFs', attachments: files3().map((f) => ({ name: f.name, data: f.data.toString('base64') })) });
@@ -846,7 +860,7 @@ async function retryEngineJudge(ENGm, S = slack) {
     if (!(q.state === 'sent' && q.reason === `partly sent — ${words}`)) out.push(`the agent's reason: ${q.state} ${JSON.stringify(q.reason)}`);
     if (!(q.result && q.result.parts && q.result.parts[0].retried === 1 && block.includes(`parts: ${words}`))) out.push(`the receipt: ${(block.match(/parts:.*/) || ['no parts line'])[0].slice(0, 240)}`);
     if (P.outcomeOf(q) !== null) out.push('the card would not print the reason (outcomeOf is not null for a sent proposal)');
-  } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
+  } finally { stopScene(dataDir); fs.rmSync(dataDir, { recursive: true, force: true }); }
   return out;
 }
 
@@ -987,7 +1001,7 @@ async function budgetLane(ENGm, S, lane, { slowMs = SLOW } = {}) {   // r3: `slo
   fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: 'sb', kind: 'slack-budget', label: 'sb', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false }, scan: null }] }));
   let eng = null;
   try {
-    eng = ENGm.create({ dataDir, registry, env: {}, now: () => rig.clock.t, broadcast: () => {}, serverSetting: (k) => ({ 'channels.guardAttachmentsReview': lane === 'approved' })[k], liveSessions: () => [], userTodos: { add: () => ({ id: 't' }) }, log: { log() {}, warn() {}, error() {} } });
+    eng = engineOn(ENGm, { dataDir, registry, env: {}, now: () => rig.clock.t, broadcast: () => {}, serverSetting: (k) => ({ 'channels.guardAttachmentsReview': lane === 'approved' })[k], liveSessions: () => [], userTodos: { add: () => ({ id: 't' }) }, log: { log() {}, warn() {}, error() {} } });
     await eng.pass('sb', { force: true });
     const conv = Object.keys(eng.store.index.live()).find((k) => k.startsWith('sb/')).slice(3);
     const att = files().map((f) => ({ name: f.name, data: f.data.toString('base64') }));
@@ -1008,7 +1022,7 @@ async function budgetLane(ENGm, S, lane, { slowMs = SLOW } = {}) {   // r3: `slo
     }
     const q = eng.store.outbox.snapshot().proposals[r.proposal.id];
     return { q, r, took: rig.clock.t - t0, posts: rig.calls.filter(isPost) };
-  } finally { try { if (eng && eng.stop) eng.stop(); } catch { /* stopped */ } fs.rmSync(dataDir, { recursive: true, force: true }); }
+  } finally { stopScene(dataDir); fs.rmSync(dataDir, { recursive: true, force: true }); }
 }
 
 /** F3 — 'F3·adapter' (both adapters' arithmetic on a handed budget), 'F3·engine' (the budget each lane brings). */
@@ -1367,6 +1381,8 @@ for (const [f, from, to, judge, mod, what] of ctl) {
   ok(gateOf(Array.isArray(red)) && red.length > 0 && verdictOf(/did not WAIT: failed/.test(red.join())), `control — engine: a held send is FAILED: red (${red === null ? 'the patch site is gone' : red.length ? red[0].slice(0, 120) : 'GREEN — the judge missed it'})`); }
 { const red = await mutantEngine("    const stuck = proposalsFor().filter((p) => p.state === 'sending' && !p.held);", "    const stuck = proposalsFor().filter((p) => p.state === 'sending');", (E) => holdEngineJudge(E, lark, { shape: 'text' }), 'engine-boot-unknown');
   ok(gateOf(Array.isArray(red)) && red.length > 0 && verdictOf(/a restart called the held sends unknown/.test(red.join())), `control — engine: a restart calls a held send unknown: red (${red === null ? 'the patch site is gone' : red.length ? red[0].slice(0, 120) : 'GREEN — the judge missed it'})`); }
+ok(ended.scenes > 0 && ended.behind === 0, `every scene took its folder away behind its engines' stop: nothing of it was owed or being written then (${ended.scenes} scenes, ${ended.behind} owed)`);
+ok(ended.before > 0, `control — before the stops the writer still owed files of those folders (${ended.before}): a scene that only removed its folder would have met them`);
 clearInterval(keep);
 console.log(`\n${fails ? '✗' : '✓'} test-channel-send-files: ${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);

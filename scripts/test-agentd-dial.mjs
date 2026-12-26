@@ -268,6 +268,8 @@ console.log('— lane-pairing ③: a real daemon vs the REAL dial gate — wrong
   dB.unref(); agentStates.push(stB);
   const st1 = await waitFor(() => { const j = JSON.parse(fs.readFileSync(path.join(stB, 'dial-status.json'), 'utf8')); return j.last && j.last.code === 'dns' ? j : null; });
   check('WRONG HOST: the device records `dns` in state/dial-status.json', !!st1, JSON.stringify(st1));
+  const logged = (re) => waitFor(() => re.test(fs.readFileSync(path.join(stB, 'agentd.log'), 'utf8')), 5000, 25);   // (the device writes its state file first and the line of its log behind it: whoever saw the one waits for the other)
+  await logged(/dial-out failed — dns: /);
   const log1 = fs.readFileSync(path.join(stB, 'agentd.log'), 'utf8');
   check('…and ONE log line names the class: "dial-out failed — dns: … ENOTFOUND nonexistent.invalid"', verdictOf(/dial-out failed — dns: [^\n]*ENOTFOUND nonexistent\.invalid[^\n]*\(attempt \d+, retry in \d+ms\)/.test(log1)), log1.split('\n').filter((l) => /dial-out/.test(l)).slice(-2).join(' | '));
   check('…and the server heard nothing (a dial that never arrived is not a refusal)', !rowB().dial.lastRefusal && DF.dialRowState(rowB()).state === 'never');
@@ -276,6 +278,7 @@ console.log('— lane-pairing ③: a real daemon vs the REAL dial gate — wrong
   const st2 = await waitFor(() => { const j = JSON.parse(fs.readFileSync(path.join(stB, 'dial-status.json'), 'utf8')); return j.last && j.last.code === 'refused-token-mismatch' ? j : null; });
   check('WRONG TOKEN: the device records `refused-token-mismatch` (the server\'s 401 + X-VibeSpace-Dial-Refusal)', !!st2 && st2.last.status === 401, JSON.stringify(st2 && st2.last));
   check('…with the server\'s own sentence as the detail', !!st2 && verdictOf(/does not match the pairing on record for "devB"/.test(st2.last.detail)), st2 && st2.last.detail);
+  await logged(/dial-out refused — token-mismatch: /);
   const log2 = fs.readFileSync(path.join(stB, 'agentd.log'), 'utf8');
   check('…and the log says "dial-out refused — token-mismatch: …"', verdictOf(/dial-out refused — token-mismatch: the dial token does not match/.test(log2)));
   const ref = await waitFor(() => (rowB().dial.lastRefusal ? rowB().dial.lastRefusal : null), 5000);
@@ -296,6 +299,7 @@ console.log('— lane-pairing ③: a real daemon vs the REAL dial gate — wrong
   const st3 = await waitFor(() => { const j = JSON.parse(fs.readFileSync(path.join(stB, 'dial-status.json'), 'utf8')); return j.last && j.last.outcome === 'connected' ? j : null; }, 5000);
   check('the device\'s file: connected, streak 0, history keeps dns + refused-token-mismatch', !!st3 && st3.streak === 0 && gateOf(st3.history.some((e) => e.code === 'dns')) && verdictOf(st3.history.some((e) => e.code === 'refused-token-mismatch')), JSON.stringify(st3 && st3.history));
   check('the file never carries a token', !fs.readFileSync(path.join(stB, 'dial-status.json'), 'utf8').includes('vsdt_'));
+  await logged(/dial-out connected: [^\n]*\(after /);
   check('…and the log says "dial-out connected: … (after N failed attempts)"', verdictOf(/dial-out connected: ws:\/\/127\.0\.0\.1:\d+\/api\/device-dial\?device=devB \(after \d+ failed attempts?\)/.test(fs.readFileSync(path.join(stB, 'agentd.log'), 'utf8'))));
   // the `dial-status` op (THREE-TOUCH: the capability in the hello-ack, the reply routed by id)
   const dm = await DP.deviceForDial('devB');
