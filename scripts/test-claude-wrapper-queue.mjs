@@ -17,8 +17,9 @@
 //        hold interrupts it on its init and stamps its result once — «gone» ONLY by a fact of that turn (its answer, or tokens in its
 //        own usage), else no late fact, which the page says as NEITHER known (RED: a copy that reads the CLI's terminal word as gone,
 //        the judgment that left 2.369.426). It left the train 2.369.426 and returns with its cure (row B-5d6c)
-//      ③ the drain: held until the turn's `idle`, then ONE frame, run as a turn of its own (a plain user record in the
-//        transcript, never the CLI's queue-operation enqueue at send time)
+//      ③ the drain: held until the turn's end (its `result`; the CLI's `idle` follows), then ONE frame, run as a turn of its own (a plain
+//        user record in the transcript, never the CLI's queue-operation enqueue at send time). Judged by orders each written by one side;
+//        ③′, outside the fence: that judge over planted rows, among them the picture of the hosted red of 2.369.461 (8 ms «before»)
 //      ④ a frame written in the SAME tick as the one that starts the turn (before the CLI has said a word) is held
 //      ⑤ the VibeSpace keys on a frame (webui_msg_id) never reach the transcript — the CLI strips unknown keys
 //      ⑥ a BACKGROUND AGENT: the turn that launched it ends in `result`, the session stays 'running' (no idle) until the
@@ -87,7 +88,7 @@ const fenced = owedVerdict(fencedVerdict({ off: NO_REAL_CLI, named: claudeNamed,
  *  in `holdMarks` (主开发 r13750): then the mock writes NOTHING until the client lets go of the request (its socket closes) or
  *  `holdMs` passes; the request's row says which (`held`: 'closed' | 'bound'), and only a bound answers. */
 async function startMock(longMs, { holdMarks = [], holdMs = 10000 } = {}) {
-  const reqs = [];
+  const reqs = []; let step = 0;   // the mock's own order: `at` = a request came, `whole` = its streamed answer was out
   const srv = http.createServer((req, res) => {
     let raw = ''; req.on('data', (d) => { raw += d; });
     req.on('end', async () => {
@@ -98,7 +99,7 @@ async function startMock(longMs, { holdMarks = [], holdMs = 10000 } = {}) {
       const marks = texts.join(' | ').match(/\b(?:LONG|MARK)-[A-Z0-9]+\b/g) || [];
       const isSub = /SUBAGENT-WORK/.test(S(msgs[0] || {})) && !/BG-START/.test(S(msgs[0] || {}));
       const lastHasToolResult = !!last && Array.isArray(last.content) && last.content.some((b) => b.type === 'tool_result');
-      reqs.push({ t: Date.now(), stream: !!body?.stream, marks, isSub });
+      const asked = { t: Date.now(), at: ++step, whole: null, stream: !!body?.stream, marks, isSub }; reqs.push(asked);
       if (!/\/v1\/messages(\?|$)/.test(req.url) || req.method !== 'POST' || !body?.stream) {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(S({ id: 'msg_mock', type: 'message', role: 'assistant', model: body?.model || 'mock', content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }));
@@ -130,11 +131,21 @@ async function startMock(longMs, { holdMarks = [], holdMs = 10000 } = {}) {
       ev('content_block_stop', { index: 0 });
       ev('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: chunks } });
       ev('message_stop', {});
-      res.end();
+      asked.whole = ++step; res.end();
     });
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   return { port: srv.address().port, reqs, close: () => srv.close() };
+}
+/** ③'s ORDER: A's turn ended, then B's frame went. Each part is read where ONE side wrote it, never as the difference of two moments that came here by two roads (主开发 r18110: the wrapper's `idle` comes by a
+ *  pipe, a request by a socket, and this suite may read the socket first; and the frame goes on the turn's `result`, before that idle at all).
+ *  `wrapper` its stdout: B's row in the strip, A's `result`, the strip empty again · `mock` its own steps: an answer to A whole, then B's request · `cli` the transcript's own times: A's answer, then the last frame the CLI queued itself · `idle` the CLI's word comes, after that result */
+function drainOrder({ recs, reqs, tr }) {
+  const strip = (n, from) => recs.findIndex((r, i) => i > from && r.type === 'queue_changed' && r.items.length === n), held = strip(1, -1), end = recs.findIndex((r) => r.type === 'result' && !r.parent_tool_use_id), gone = held < 0 ? -1 : strip(0, held);
+  const b = reqs.find((r) => r.marks.includes('MARK-B')), own = tr.findIndex((r) => r.type === 'user' && S(r.message || {}).includes('MARK-B'));
+  const answer = tr.slice(0, Math.max(own, 0)).filter((r) => r.type === 'assistant').pop(), queued = tr.filter((r) => r.type === 'queue-operation' && r.operation === 'enqueue').pop();
+  return { wrapper: held >= 0 && held < end && end < gone, mock: !!b && reqs.some((r) => r.marks.includes('LONG-A') && r.whole !== null && r.whole < b.at), cli: !!(answer && queued) && Date.parse(queued.timestamp) >= Date.parse(answer.timestamp),
+    idle: end >= 0 && recs.some((r, i) => i > end && r.type === 'system' && r.subtype === 'session_state_changed' && r.state === 'idle') };
 }
 const frame = (text, msgId) => ({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, webui_msg_id: msgId });
 /** One run: the wrapper at `wrapperPath` over the real CLI against a fresh mock; `script(ctl)` drives it. */
@@ -162,11 +173,10 @@ async function realRun(name, wrapperPath, longMs, script, extraArgs = [], mockOp
     return rows;
   };
   const reqFor = (mark) => mock.reqs.filter((r) => r.stream && r.marks.includes(mark));
-  const idleAt = (after) => (recs.find((r) => r.type === 'system' && r.subtype === 'session_state_changed' && r.state === 'idle' && r.__t >= after) || {}).__t || null;
   const send = (o) => { w.stdin.write((typeof o === 'string' ? o : S(o)) + '\n'); return Date.now(); };
   try {
     await sleep(300);
-    return await script({ send, recs, reqFor, idleAt, transcript, T0 });
+    return await script({ send, recs, reqFor, transcript, T0 });
   } finally {
     mock.close();
     await stopWrapper(w, { dir });
@@ -198,6 +208,17 @@ console.log('②b′ the mock\'s order (r13750): a held MARK-B answer waits for 
   now.close();
   const row = rowOf();
   ok(rNow.aborted && rNow.first === null && row.held === 'closed', `the mock as it is HOLDS that answer: no byte until the client let go at 600 ms, the request's row says «${row.held}» — the red control's scene is formed by an order, never a race`, { rNow, held: row.held });
+}
+console.log('③′ the drain\'s order (r18110): its judge over planted rows');
+{
+  const qc = (n) => ({ type: 'queue_changed', items: Array(n).fill({}) }), ts = (ms) => new Date(1.7e12 + ms).toISOString();
+  const END = { type: 'result', __t: 4000 }, IDLE = { type: 'system', subtype: 'session_state_changed', state: 'idle', __t: 4010 }, A = { marks: ['LONG-A'], t: 0, at: 1, whole: 2 }, B = { marks: ['MARK-B'], t: 4002, at: 3, whole: 4 };
+  const rows = (queuedAt) => [{ type: 'queue-operation', operation: 'enqueue', timestamp: ts(0) }, { type: 'user', message: { content: 'LONG-A' } }, ...(queuedAt < 3990 ? [{ type: 'queue-operation', operation: 'enqueue', timestamp: ts(queuedAt) }] : []),
+    { type: 'assistant', message: { content: 'part' }, timestamp: ts(3990) }, ...(queuedAt < 3990 ? [] : [{ type: 'queue-operation', operation: 'enqueue', timestamp: ts(queuedAt) }]), { type: 'user', message: { content: 'MARK-B' } }];
+  const recs = [qc(0), qc(0), qc(1), END, qc(0), IDLE], right = { recs, reqs: [A, B], tr: rows(4001) }, was = (x) => { const idle = x.recs.find((r) => r.state === 'idle'), b = x.reqs.find((r) => r.marks.includes('MARK-B')); return b.t - idle.__t; };
+  ok(S(drainOrder(right)) === S({ wrapper: true, mock: true, cli: true, idle: true }) && was(right) === -8, `③′ RED FORMED AT WILL (planted, by the one number the hosted run of 2.369.461 left): B's request read ${was(right)} ms before A's idle, by two roads, and every order right: the old rule says no, the orders say yes`, { now: drainOrder(right), was: was(right) });
+  const no = [{ ...right, recs: [qc(0), qc(0), qc(1), qc(0), END, IDLE] }, { ...right, recs: [qc(0), qc(0), END, IDLE] }, { ...right, reqs: [{ ...A, whole: 4 }, { ...B, at: 2 }] }, { ...right, reqs: [{ ...A, whole: null }, B] }, { ...right, tr: rows(800) }, { ...right, tr: [] }, { ...right, recs: recs.slice(0, -1) }].map(drainOrder);
+  ok(S(no.map((o) => [o.wrapper, o.mock, o.cli, o.idle].map(Number).join(''))) === S(['0111', '0111', '1011', '1011', '1101', '1101', '1110']), '③′ …and each order can say no: a frame let go before A\'s result, one never held; a request before A\'s answer was whole, or with no whole answer; a frame the CLI queued while A ran, no transcript at all; an idle that never came', no);
 }
 if (fenced.act === 'red') {
   ok(false, `§A ①–⑤ ${fenced.why} — a fenced leg is RED, never a skip (主开发 r1139)`);
@@ -270,8 +291,8 @@ if (fenced.act === 'red') {
   if (shw.bRan && shw.bHeld !== 'closed') skip('②b RED CONTROL', `NOT FORMED (主开发 r13750): the CLI's own turn still held its request at the mock's 10 s bound (${shw.bHeld}) — the scene did not form, so its red is not read`);
   else ok(shw.held.length === 1 && !!shw.held[0].stamp.late && !factOf(shw.held[0]),
     `②b RED CONTROL (a copy that reads the CLI's terminal word «aborted_streaming» as gone — the judgment that left 2.369.426): the same scene stamped GONE, «billed», with no fact of that turn (this run: ${shw.bRan ? 'its request reached the mock' : 'its request never reached the mock'}; if the CLI writes another word here, measure again)`, shw);
-  const s3 = await realRun('drain', LANE, 4000, async ({ send, recs, reqFor, idleAt, transcript }) => {
-    const aAt = send(frame('LONG-A a long running turn', 'm-a'));
+  const s3 = await realRun('drain', LANE, 4000, async ({ send, recs, reqFor, transcript }) => {
+    send(frame('LONG-A a long running turn', 'm-a'));
     await until(() => reqFor('LONG-A').length > 0, 30000);
     await sleep(800);
     send(frame('MARK-B the held second message', 'm-b'));
@@ -279,14 +300,13 @@ if (fenced.act === 'red') {
     const heldDuringA = !reqFor('MARK-B').length && !transcript().some((r) => S(r).includes('MARK-B'));
     await until(() => reqFor('MARK-B').length > 0, 30000);
     await sleep(1500);
-    const aIdle = idleAt(aAt);
+    const aEnd = recs.find((r) => r.type === 'result' && !r.parent_tool_use_id) || null;
     const b = reqFor('MARK-B')[0] || null;
     const tr = transcript();
-    const enq = tr.filter((r) => r.type === 'queue-operation' && r.operation === 'enqueue').map((r) => Date.parse(r.timestamp));
-    return { heldDuringA, aIdle, bAfterIdleMs: b && aIdle ? b.t - aIdle : null, bUserRecord: tr.some((r) => r.type === 'user' && S(r.message || {}).includes('MARK-B')), lastEnqueueAfterIdle: aIdle ? enq.some((t) => t >= aIdle - 50) : false, keyInTranscript: tr.some((r) => S(r).includes('webui_msg_id') || S(r).includes('m-b')) , qc: recs.filter((r) => r.type === 'queue_changed').map((r) => r.items.length) };
+    return { heldDuringA, order: drainOrder({ recs, reqs: [...reqFor('LONG-A'), ...reqFor('MARK-B')], tr }), bAfterEndMs: b && aEnd ? b.t - aEnd.__t : null, bUserRecord: tr.some((r) => r.type === 'user' && S(r.message || {}).includes('MARK-B')), keyInTranscript: tr.some((r) => S(r).includes('webui_msg_id') || S(r).includes('m-b')) , qc: recs.filter((r) => r.type === 'queue_changed').map((r) => r.items.length) };
   });
   ok(verdictOf(s3.heldDuringA), '③ while A runs the held frame is nowhere in the CLI — no request, no transcript row (the CLI\'s own enqueue never happened)', s3);
-  ok(s3.bAfterIdleMs !== null && s3.bAfterIdleMs >= 0 && s3.bAfterIdleMs < 5000 && gateOf(s3.bUserRecord) && verdictOf(s3.lastEnqueueAfterIdle), `③ …A's turn end releases it: ONE frame, at the mock ${s3.bAfterIdleMs} ms after A's idle, run as a turn of its own (a plain user record, enqueued only at the drain)`, s3);
+  ok(S(s3.order) === S({ wrapper: true, mock: true, cli: true, idle: true }) && s3.bAfterEndMs !== null && s3.bAfterEndMs < 5000 && verdictOf(s3.bUserRecord), `③ …A's turn end releases it, and only that: ONE frame, let go after A's result in the wrapper's own words, asked of the mock after A's answer was whole, queued by the CLI after that answer by its own clock, run as a turn of its own (a plain user record); no order of two clocks is judged, only that it came within 5 s (read here ${s3.bAfterEndMs} ms from A's result)`, s3);
   // (acceptance r2, lane claude-steer-inject: the CLI's first state word republishes the empty queue with the steer pair
   // named — the hand-over door is advertised only from there)
   ok(S(s3.qc) === S([0, 0, 1, 0]), '③ …and the strip saw it come and go: the baseline [], the proof\'s republication [], one row, [] at the drain', s3.qc);
