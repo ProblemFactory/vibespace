@@ -179,10 +179,10 @@ console.log('⑥ the open pages are told');
   const [m, a1] = since(() => e.mint({ name: 'k', scopes: ['conversations.rename', 'conversations.end'], limits: LIMITS })); told.mint = a1; const id = m.key.id, one = () => e.list().keys.find((k) => k.id === id);
   told.grant = since(() => e.grant(id, ['session:conv-1', 'group:g-1']))[1]; told.edit = since(() => e.edit(id, { scopes: ['conversations.rename'] }))[1];
   const g = one().grants.find((r) => r.subject === 'group:g-1'); told.reach = since(() => e.setReach(g.id, 'instance', { base: g.stamp }))[1]; told.only = since(() => e.setOnly(g.id, true))[1]; told.except = since(() => e.setExcept(g.id, { except: [{ kind: 'conversation', key: 'claude:conv-9' }] }))[1];
-  const before = n, used = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' }, want: id }), quiet = n === before, stamped = !!one().lastUsedAt;
+  const before = n, used = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' }, want: id }), stamped = !!one().lastUsedAt && e.stop() === true && !!JSON.parse(fs.readFileSync(path.join(w.dir, 'automation-keys.json'), 'utf8')).keys.find((k) => k.id === id).lastUsedAt, quiet = n === before;
   told.ungrant = since(() => e.ungrant(g.id))[1]; told.revoke = since(() => e.revoke(id))[1];
   ok(Object.keys(told).length === 8 && Object.values(told).every(Boolean), 'every write a page draws is told to the open ones: a key made, given, changed, its reach, «this group only», who is left out, a grant and a key taken back', told);
-  ok(used.ok && stamped && quiet, 'the stamp of a use is written and told to nobody: it comes with every call of an agent', { used: code(used), stamped, quiet });
+  ok(used.ok && stamped && quiet, 'when a key was last used is listed at once, written, and told to nobody: it changes with every call of an agent', { used: code(used), stamped, quiet });
   // …and so is a row nobody pressed for: the hub moves one that names a conversation which goes on under another id
   const moves = async (tag, M) => {
     const v = await mkWorld(tag); let heard = 0; const h = M.create({ dataDir: v.dir, vault: v.vault, userTodos: v.userTodos, now: v.now, told: () => { heard++; }, verbs: {} }), k = need(h.mint({ name: 'k', scopes: VERBS, limits: LIMITS }), 'a key').key.id; need(h.grant(k, ['session:conv-1']), 'its grant');

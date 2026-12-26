@@ -74,6 +74,7 @@ const VB = require('../vault-blocked.js');   // PURE: a refusal's actor name (la
 
 const ACTION_TYPE = 'automation-ask';
 const SETTLED_MAX = 256, RECENT_MAX = 512, AUDIT_READ_MAX = 2000;
+const USE_BEAT_MS = 5 * 60_000;   // how long the time a key was last used may wait in memory for a write of the list
 const sha256 = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 const named = (code, why = null, extra = {}) => ({ ok: false, code, ...(why ? { why } : {}), ...extra });
 /** THE atomic persistence law: tmp opened `wx` 0600 (a planted file or link at its name is an error), fsync, rename. */
@@ -178,6 +179,11 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   const OPENED_NORM = new WeakMap(); // an admitted opened row as read → its normalized row (the write puts the raw back when unchanged)
   const OPENED_WAS = new WeakMap();  // an opened row that followed its conversation → the row it was: the write finds its place by it, whichever of its two ids moved
   let keptSaid = false;
+  // WHEN A KEY WAS LAST USED (row B-574d, 主开发 r17761): kept here and in the record in memory, so every reader has it at once; the file gets it with the next write of the list, whichever
+  // comes, at the latest USE_BEAT_MS after the first one that waits, and at the hub's stop. The release wrote the whole list, flushed, on the hub's loop at every call of every key
+  const used = new Map();   // key id → the time, while the file does not say it
+  let useTimer = null, usesSaid = false;
+  const withUses = (keys) => (used.size ? keys.map((k) => (used.has(k.id) ? { ...k, lastUsedAt: used.get(k.id) } : k)) : keys);
   const sameJ = (x, y) => JSON.stringify(x) === JSON.stringify(y);
   const isObj = (r) => !!r && typeof r === 'object' && !Array.isArray(r);
   /** an admitted key as the write puts it: the record as read, each field this release changed set (a field it left alone stays as
@@ -395,7 +401,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       return { keys: [], grants: [], opened: [], bad: true, badWhy: 'data/grants.json could not be read', badFile: 'data/grants.json' };
     }
     grantsHeldSaid = false;
-    const keys = (raw && Array.isArray(raw.keys) ? raw.keys : []).map(A.keyOf).filter(Boolean);
+    const keys = withUses((raw && Array.isArray(raw.keys) ? raw.keys : []).map(A.keyOf).filter(Boolean));
     // lane grants-unify: each grant HYDRATED from the store — its use row (a conversation / a Task Group grant with no row is no
     // grant: nobody; its record stays in the file, for the rows of a store that is not made yet come later: round 572), its reach row (none = 'opened'); an `external` grant (an outside caller, no conversation) keeps its mark
     const st = grantsOf();
@@ -439,7 +445,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   /** the words of a refusal while the record is marked bad — the file that could not be read, by name (r3074) */
   const unreadWords = () => `${(db && db.badWhy) || 'data/automation-keys.json could not be read'} — nothing is written over data/automation-keys.json`;
   const heldError = () => Object.assign(new Error(unreadWords()), { code: 'automation_unread' });   // r3104 (a): a road that throws its refusals
-  /** …and every write a page draws is told to the open ones (the vault's own notice: one a turn, no name and no value). Not the stamp of a use (`quiet`), which comes with every call of an agent, nor the opened rows, which no page draws.
+  /** …and every write a page draws is told to the open ones (the vault's own notice: one a turn, no name and no value). Not when a key was last used (`quiet`), which changes with every call of an agent, nor the opened rows, which no page draws.
    *  A grant's rows are told by their store, whoever writes them: the hub itself moves one that names a conversation which goes on under another id, and a page that did not hear it would save over a former one */
   const tell = () => { if (typeof told === 'function') try { told(); } catch (e) { log(`the open pages could not be told of a change to the keys (${(e && e.code) || 'an error'})`); } };
   { const st = grantsOf(); if (st && typeof st.onChange === 'function') st.onChange((c) => { if (/^automation-key-/.test(String(c && c.door))) tell(); }); }
@@ -451,7 +457,30 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     for (const [r, o] of landed) { OPENED_NORM.set(r, o); OPENED_WAS.delete(o); }   // on file: from here a row is found as itself
     rec = doc;   // r5716 (1): the record in memory IS the store from here (the one writer)
     db = { keys: next.keys, grants: next.grants, opened, bad: false };
+    used.clear(); usesSaid = false; if (useTimer) { timers.clear(useTimer); useTimer = null; }   // every write is made from the record in memory, and that has them
     if (!quiet) tell();
+  }
+  /** a use of the key `id`, now: in memory, and owed to the file (`used`) */
+  function usedNow(id) {
+    used.set(id, now());
+    db = { ...db, keys: withUses(db.keys) };
+    useBeat();
+  }
+  function useBeat() {
+    if (useTimer) return;
+    useTimer = timers.set(() => { useTimer = null; writeUses(); }, USE_BEAT_MS);
+    if (useTimer && typeof useTimer.unref === 'function') useTimer.unref();
+  }
+  /** the last uses that wait, written with the list (the beat's, and the hub's stop: `last`) → true: none waits any more. One that the disk or a held list refuses waits on, for the next write or the next beat; at the stop it is lost, and that is said */
+  function writeUses({ last = false } = {}) {
+    if (!used.size) return true;
+    try { db = read(); if (used.size) write({ keys: db.keys, grants: db.grants }, { quiet: true }); return true; } catch (e) {   // (the read may have written them already: a settle it owed)
+      const code = (e && e.code) || 'error';
+      if (last) log(`when the keys were last used could not be written as the hub stopped (${code}): the list keeps the times it had`);
+      else if (!usesSaid) { usesSaid = true; log(`when the keys were last used could not be written (${code}): it waits in memory for the next write of the list`); }
+      useBeat();
+      return false;
+    }
   }
   /** THE ONE WRITER for a grant's rows (lane grants-unify): `use` / `reach` = {to, except} (an empty one removes the row). */
   function writeRows(list, by) {
@@ -520,11 +549,11 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (db.bad && openedNew && !openedSaid) { openedSaid = true; log('a conversation was opened with a key while automation-keys.json cannot be written: its row waits in memory, and until it lands the key does not reach that conversation (a restart before then loses the row)'); }
     return false;
   }
-  /** a write of this file has just landed (a use's stamp): the disk takes bytes again, so the ladder's wait ENDS here, and what waited lands now, the pass's own rows too
-   *  (a disk that takes the stamp and refuses the longer rows is asked once more a use) */
+  /** a USE is judged over these rows, so the ladder's wait ENDS here and what waits is written now, the pass's own rows too: one try a use, and none where nothing waits
+   *  (where the disk refuses still, the use is judged over the rows as the file has them, and the ladder goes on: that try stands in the place of the one it ended, so the calls do not drive the wait up to its longest) */
   function openedAgain() {
     if (!openedTimer && !openedOwed.length && openedNamed && !openedUnsure) return;   // (…nor the names asked for at a start that met this store held, nor a window to ask again)
-    if (openedTimer) { timers.clear(openedTimer); openedTimer = null; }
+    if (openedTimer) { timers.clear(openedTimer); openedTimer = null; openedTries = Math.max(1, openedTries - 1); }
     openedLive(openedSeen);
   }
   /** A CONVERSATION'S ID CHANGED (`from` → `to`, a copy: the id-change hook's one verdict, task-groups-wiring followIdChange — a fork never comes here): the
@@ -1214,20 +1243,17 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (!lim.ok) return done(lim, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });
       runArgs = lim.args;
     }
-    // THE KEY IS STAMPED BEFORE THE ACT (lastUsedAt; a once-grant was spent at its verdict — the reservation above)
+    // THE KEY's LAST USE IS NOTED BEFORE THE ACT (lastUsedAt, in memory: usedNow; a once-grant was spent at its verdict, on file — the reservation above)
     // r3001: from a GOOD read — the limits' await above may have seen another use's re-read fail (the shared record then empty).
     // r3074 (0): read again ONLY when the record is marked bad — an unmarked record IS the last good read (every writer refreshes
     // it), so no read is added on the loop (a use makes the release's reads); still unreadable ⇒ refused by name, nothing ran
     if (db.bad) db = read();
     if (db.bad) return done({ ...named('failed', `${unreadWords()} — nothing ran${held ? '; the once-grant this call reserved stays spent — grant it again' : ''}`), args: v0.args }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });
     { const no = goneMeanwhile(key.id); if (no) return done({ ...no, args: v0.args }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) }); }   // (the list was read well just above)
-    try {
-      const t = now();
-      write({ keys: db.keys.map((k) => (k.id === key.id ? { ...k, lastUsedAt: t } : k)), grants: db.grants }, { quiet: true });
-    } catch (e) { return done({ ...named('failed', `the key list could not be written (${e.code || e.message}) — nothing ran`), args: v0.args }, key.id); }
+    usedNow(key.id);
     const stamped = db.opened;
-    openedAgain();   // the stamp has just landed: what the opened rows owe lands now, before the act's reach is judged over them
-    const openedAtStamp = db.bad ? stamped : db.opened;   // (a read of its own that failed says nothing of the rows) r3074 (3): the act's reach judges ITS snapshot (the stamp's good record), never a later failed read's empty one
+    openedAgain();   // what the opened rows owe is written now, before the act's reach is judged over them
+    const openedAtStamp = db.bad ? stamped : db.opened;   // (a read of its own that failed says nothing of the rows) r3074 (3): the act's reach judges ITS snapshot (the good record it was noted in), never a later failed read's empty one
     let result;
     // REACH (lane conversations-archive-verb): a verb that names ANOTHER conversation may touch it by ONE PURE rule — the key
     // OPENED it (the store's rows) or it is the caller itself (A.reachVerdict; B-3190: a grant NAMING the target is no reach of
@@ -1362,7 +1388,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
   db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
-  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn, takes = null) => { noHeard = fn; noTakes = takes; }, keyOpened, mint, revoke, grant, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn, takes = null) => { noHeard = fn; noTakes = takes; }, keyOpened, mint, revoke, grant, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, stop: () => writeUses({ last: true }), ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };

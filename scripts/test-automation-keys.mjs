@@ -902,15 +902,15 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
 {
   const S = await storeRace(ENG, 'stamp');
   // r5716 (1), law 9: NO USE READS THE FILE any more (the record in memory is the store) — the refusal placed on the file's next read
-  // is never met, so the release's race has no road: both uses run, the stamp and the opened row written from the record in memory
+  // is never met, so the release's race has no road: both uses run, the opened row written from the record in memory, the time of the use with it (row B-574d: a use writes nothing of its own)
   ok(gateOf(S.inAwait) && S.placed === 0 && gateOf(survived(S)) && gateOf(S.r2) && S.r2.ok === true && S.r1.ok === true && S.after.keys.find((k) => k.id === S.keyId).lastUsedAt != null,
-    'r3001 → r5716 (1) THE KEY\'S STAMP: a use waiting at its limits\' permission read while another use runs — NEITHER reads the file (the refusal placed on its next read never met): both run, the stamp written from the record in memory (the key, its grant survive)', shown(S));
+    'r3001 → r5716 (1) AT THE LIMITS: a use waiting at its limits\' permission read while another use runs — NEITHER reads the file (the refusal placed on its next read never met): both run, and the row of what the first opened is written from the record in memory, with the time the key was used (the key, its grant survive)', shown(S));
   const O = await storeRace(ENG, 'opened');
   ok(gateOf(O.inAwait) && O.placed === 0 && gateOf(survived(O)) && gateOf(O.r2) && O.r2.ok === true && O.r1.ok === true && gateOf(Array.isArray(O.after.opened)) && verdictOf(O.after.opened.some((o) => o.keyId === O.keyId && o.webuiId === 'w-race')),
     'r3001 → r5716 (1) THE OPENED ROW: a use waiting inside its open while another use runs — NEITHER reads the file: the opened row written from the record in memory (the key, its grant and the row all on file)', shown(O));
   // RED CONTROL (in a copy, the release's writers AND its per-use read — r5716 (1): the read at every call put back, the race's road):
-  // the writer's guard, the stamp's read and the opened note's read taken out — the stamp and the opened note write the failed read's
-  // EMPTY list over the file (the census's race, made by a held promise)
+  // the writer's guard, the read before the act and the opened note's read taken out — the opened note writes the failed read's
+  // EMPTY list over the file, whichever wait the other use came in (the census's race, made by a held promise)
   const ESRC = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
   const MEM_READ = "    const raw = rec;\n";
   const PER_USE_READ = "    let r9; try { r9 = { text: fs.readFileSync(FILE, 'utf8') }; } catch (error) { r9 = { error }; }\n    const a9 = SR.storeAnswer(r9, { valid: KEYS_SHAPE });\n    if (a9.state !== 'data' && a9.state !== 'missing') return { keys: [], grants: [], opened: [], bad: true };\n    const raw = a9.state === 'data' ? a9.value : null;\n";
@@ -925,15 +925,16 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
   const MXR = M.load('src/server/automation-engine.js', src, 'r3001-written-over');
   const SX = await storeRace(MXR, 'stamp'), OX = await storeRace(MXR, 'opened');
   ok(SX.placed === 1 && !survived(SX) && OX.placed === 1 && !survived(OX),
-    'RED CONTROL (r3001, the release\'s writers in a copy): the stamp and the opened note write the failed read\'s empty list over the file — the legs above can fail', { stamp: shown(SX), opened: shown(OX) });
-  // r3074 (4) THE ONE WRITER's GUARD ALONE: a copy with the stamp's and the opened note's reads taken out, the guard kept — the
-  // stamp from the failed read's empty record THROWS at the writer (a named failure, nothing ran) and the file's entries survive
+    'RED CONTROL (r3001, the release\'s writers in a copy): the opened note writes the failed read\'s empty list over the file, after a wait at the limits and after one inside the open — the legs above can fail', { stamp: shown(SX), opened: shown(OX) });
+  // r3074 (4) THE ONE WRITER's GUARD ALONE: a copy with the read before the act and the opened note's reads taken out, the guard kept — a
+  // write of the failed read's empty record THROWS at the writer: the open that comes to it says its row waits, and the file's entries survive
+  // (up to 2.369.460 a use wrote its time there before the act, so that guard stopped the act too; the read before the act does, above)
   let srcB = goneOut(editAnchor(ESRC_PER_USE, STAMP_READ, '', 'src/server/automation-engine.js'));
   srcB = noRead(srcB);
   const MXB = M.load('src/server/automation-engine.js', srcB, 'r3074-belt-alone');
   const SB = await storeRace(MXB, 'stamp'), OB = await storeRace(MXB, 'opened');
-  ok(SB.placed === 1 && gateOf(survived(SB)) && SB.r1.ok === false && SB.r1.code === 'failed' && gateOf(/store_unread/.test(String(SB.r1.why))) && OB.placed === 1 && verdictOf(survived(OB)),
-    'r3074 THE ONE WRITER\'s GUARD ALONE (the reads taken out, in a copy): the stamp from the empty record is refused AT THE WRITER (store_unread, nothing ran) and the opened note writes nothing — the file\'s entries survive', { stamp: shown(SB), opened: shown(OB) });
+  ok(SB.placed === 1 && gateOf(survived(SB)) && SB.r1.ok === true && gateOf((SB.r1.result || {}).reachPending === true) && OB.placed === 1 && gateOf((OB.r1.result || {}).reachPending === true) && verdictOf(survived(OB)),
+    'r3074 THE ONE WRITER\'s GUARD ALONE (the reads taken out, in a copy): the opened note from the empty record is refused AT THE WRITER, its answer says that its row waits, and the file\'s entries survive', { stamp: shown(SB), opened: shown(OB) });
   // r3074 (0) NO READ IS ADDED ON THE LOOP: the reads of automation-keys.json a granted use makes — the release's count (one, at
   // the use's start); the stamp reads again only when the record is marked bad
   {
@@ -1116,7 +1117,7 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
   // this release takes, carrying a verb it does not know, a field it does not know and a limit it does not know; a key record with a
   // DAMAGED id; a grant that does not parse (a later mode) and a grant of the damaged key; an opened row that does not parse and one
   // of K with a field this release does not know; a field of the document's own. A start admits only what it can take (K with its
-  // known verbs: fail closed; nothing of the rest), and EVERY write — a mint, a use's stamp, an edit of K's verbs, its limits, a
+  // known verbs: fail closed; nothing of the rest), and EVERY write — a mint, the last uses, an edit of K's verbs, its limits, a
   // grant — puts each kept part back in its place as it was read (the edited verbs keep the later verb after the person's picks).
   // RED: the release's writer (the document from the admitted records only, in a copy) — the kept parts are gone after one mint
   const keepWorld = async (mod) => {
@@ -1147,7 +1148,7 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     const steps = [];
     const look = (what) => { const d = JSON.parse(fs.readFileSync(STORE_OF(w9), 'utf8')); steps.push({ what, d }); return d; };
     e.mint({ name: 'second', scopes: ['conversations.rename'] }); look('mint');
-    const u = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' }, want: K.key.id }); look('use');
+    const u = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' }, want: K.key.id }); e.stop(); look('use');
     const ed = e.edit(K.key.id, { scopes: ['conversations.rename'] }); look('edit');
     const sl = await e.save(K.key.id, { limits: LIM_OPEN }, keyRead(e, K.key.id)); look('limits');
     e.grant(K.key.id, ['session:conv-2']); look('grant');
@@ -1162,7 +1163,7 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     ok(KP.admitted.keys.length === 1 && KP.admitted.keys[0] === KP.keyId && gateOf(Array.isArray(KP.admitted.kScopes)) && !KP.admitted.kScopes.includes('later.verb') && verdictOf(KP.admitted.kScopes.includes('conversations.rename')),
       'r5716 (3) NEVER ADMITTED: a start lists only the key this release can take (the damaged id\'s record not listed), with only the verbs it knows (the later verb not admitted: fail closed)', KP.admitted);
     ok(gateOf(KP.u) && KP.u.ok === true && gateOf(KP.ed) && KP.ed.ok === true && gateOf(KP.sl) && KP.sl.ok === true && verdictOf(KP.keptEvery),
-      'r5716 (3) KEPT IN ITS PLACE by every write — a mint, a use\'s stamp, an edit of the key\'s verbs, its limits, a grant: the damaged key\'s record first as read, the two grants that cannot be taken and the opened row that cannot be as read, the later opened row\'s field, the key\'s own later verb, field and limit, the document\'s own field', { steps: KP.steps, u: KP.u && KP.u.ok, ed: KP.ed, sl: KP.sl });
+      'r5716 (3) KEPT IN ITS PLACE by every write — a mint, the last uses, an edit of the key\'s verbs, its limits, a grant: the damaged key\'s record first as read, the two grants that cannot be taken and the opened row that cannot be as read, the later opened row\'s field, the key\'s own later verb, field and limit, the document\'s own field', { steps: KP.steps, u: KP.u && KP.u.ok, ed: KP.ed, sl: KP.sl });
     ok(gateOf(KP.kLast) && JSON.stringify(KP.kLast.scopes) === JSON.stringify(['conversations.rename', 'later.verb']) && KP.lines.filter((l) => /cannot take/.test(l)).length === 1,
       'r5716 (3) the person\'s edit of the verbs keeps the later verb AFTER the picks (never admitted), and the journal says the kept records ONCE', { scopes: KP.kLast && KP.kLast.scopes, said: KP.lines.filter((l) => /cannot take/.test(l)) });
     const ESRC3 = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
