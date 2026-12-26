@@ -12,8 +12,9 @@
 //      (Fixed waits past the journal's 500 ms pace.)
 //   ⑬ (c) the RED CONTROL for ②'s second half: the print taken at the touch loses a row changed before its touch. (A mutant
 //      that prints a row at each of 2000 touches.)
-// test-index-journal pins (§T) that this file holds them and runs none of them. The helpers here (the stand-in thread, open /
-// shut / kill / seed, ②'s lawThree) are the same text as there.
+// test-index-journal pins (§T) that this file holds them and runs none of them. The helpers here (kill / seed, ②'s
+// lawThree) are the same text as there. The stand-in thread is too, but that it can fail a whole write of the journal (⑳) and there it
+// marks a write it holds; open gives each store a writer of its own here, there the stores share one of each thread.
 // Run: node scripts/test-index-journal-failures.mjs
 import fs from 'node:fs';
 import path from 'node:path';

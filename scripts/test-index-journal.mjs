@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // test-index-journal — row B-360d UNIT 1 (主开发's ruling wi1q6956v, r1298 / r1312 / r1322): EVERY change to the channels index
 // rides its existing journal channels/index-acts.ndjson; index.json is written whole only at the journal's bound, at a change
-// that reached the whole map, at a burst, or at a stop. In-process, a real createChannelStore over a temp folder with its own
-// store writer (a small actsMaxBytes where a leg needs the bound); a «kill» is a COPY of the folder taken with the store open,
+// that reached the whole map, at a burst, or at a stop. In-process, a real createChannelStore over a temp folder and the
+// real store writer (a small actsMaxBytes where a leg needs the bound); a «kill» is a COPY of the folder taken with the store open,
 // then read by a second store / the release's frozen reader. Each law with its RED CONTROL (an anchored mutant copy):
 //   ① LAWS 1+2 — ONE LOG, NO WHOLE WRITE FOR A CHANGE: 60 changed rows + 60 index.durable() write index.json 0 times; the
 //      kill copy holds every change and a top-level table's. RED: the release's update end (every update owes the index).
@@ -17,7 +17,7 @@
 //   ⑨ (IN THE HEAVY TWIN, §T) LAW 6 — THE TAIL IS A WHOLE LINE: the writer laws' failed-append scenes (ENOSPC, a short write, an fsync EIO, the
 //      truncate-back failing) run with a PACED line — the next journal write is the compaction, nothing glued; a tail with
 //      no newline at load — the same. RED: a failed append that owes no compaction.
-//   ⑩ THE ENGINE (r1312): the static census — under the mail driver and the engine's passes no update scope reaches the
+//   ⑩ (IN THE QUICK ENGINE TWIN, §T) THE ENGINE (r1312): the static census — under the mail driver and the engine's passes no update scope reaches the
 //      whole map (one that does is NAMED: its reason and its site); and law 4's refusal storm — 600 rows the fake vendor
 //      refuses, each refusal a change of the row, ride the journal: index.json never written nor owed. RED: a refusal's
 //      update scope that reads live() (named by the census; the storm owes the index).
@@ -28,8 +28,8 @@
 //      its making, never after a failed append (⑮ (2) / (2b): IN THE HEAVY TWIN, §T); held: never. REDs: landed at the making; only by a whole write; on any
 //      answer; a journal deaf to the hold.
 //   ⑬ THE FOLLOW (r1542 (2)): law 10's LATER road, law 4's byte bound alone, a row changed before its touch, ⑪'s guard at a
-//      produce, a fn that throws, the purge's failure through the real remove() — each with its red control (⑬ (c)'s: IN THE HEAVY
-//      TWIN, §T).
+//      produce, a fn that throws, the purge's failure through the real remove() (⑬ (f): IN THE QUICK ENGINE TWIN, §T) — each with its red
+//      control (⑬ (c)'s: IN THE HEAVY TWIN, §T).
 //   ⑭ THE STOP (r1542 (3)): paced lines owed at a SIGTERM are on disk after the hub's exit passes. RED: the rank-0 pass alone.
 //   ⑯ (IN THE HEAVY TWIN, §T) THE INDEX APPEARS MID-LIFE (r1763 (3)): read missing, its journal replayed, then the index appears — the older life's
 //      journal stays byte for byte. RED: the compaction's road deaf to the hold.
@@ -50,8 +50,9 @@
 //      right after it the debt is owed and the count is what the owed compaction keeps, under the file; a copy taken then replays to
 //      the same map; once the owed compaction lands the journal stays past actsSeq and the count equals the file. RED: the release's
 //      clear. Its FAIL road (a stale compaction that fails, made again at the new generation) is in the heavy twin (§T).
-//   §T THE HEAVY TWIN (主开发 r3921): scripts/test-index-journal-failures.mjs holds the legs whose seconds are waits — this file
-//      pins that it holds them and runs none of them.
+//   §T THE TWINS: scripts/test-index-journal-failures.mjs (heavy, 主开发 r3921) holds the legs whose seconds are waits;
+//      scripts/test-index-journal-engine.mjs (quick, 主开发 r18168) the legs that run a real engine — this file pins that they hold them
+//      and runs none of them.
 // Run: node scripts/test-index-journal.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -78,7 +79,16 @@ const statOf = (w, name) => (w.stats().find((s) => s.name === name) || { writes:
 // read «nothing» on its way (主开发 r18153: ①'s red control on the hosted look, 0 and false), so the writer is asked in the same step. ⑰ (1) reads it at that very moment, the write held
 const wholeOf = (o, w0) => { const s = statOf(o.w, 'channels-index.write'); return { wholeWrites: s.writes - w0, indexOwed: o.st.index.journalStats().indexOwed || o.w.pending(s.file) }; };
 const SRC = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
-const open = (mod, dir, opts = {}) => { const w = SW.create({ log: quiet }); const st = mod.createChannelStore({ dir, log: quiet, writer: w, ...opts }); return { w, st }; };
+// ONE WRITER FOR THE SUITE'S STORES, as the hub has one, and one more on the stand-in thread (主开发 r18168): with a writer for each store its threads were started for each, and that start was much of
+// what a scene waited for (⑪, ⑬ (a) and ⑬ (d) keep a writer of their own). A store sees its OWN files (stats), and at its end (stop) they are let go: what is owed is dropped unwritten, as a stopped
+// writer leaves it; a file with a write still in flight is left to the writer, which lands it with what is owed behind it
+const WRITERS = new Map();   // a stand-in thread's file (or none, the real one) → its writer
+const writerIn = (dir, workerPath = '') => {
+  if (!WRITERS.has(workerPath)) WRITERS.set(workerPath, SW.create({ log: quiet, ...(workerPath ? { workerPath } : {}) }));
+  const w = WRITERS.get(workerPath), mine = () => w.stats().filter((s) => s.file.startsWith(dir + path.sep));
+  return { ...w, stats: mine, stop: () => { for (const s of mine()) if (!s.inflight) w.forget(s.file); } };
+};
+const open = (mod, dir, opts = {}) => { const w = writerIn(dir); const st = mod.createChannelStore({ dir, log: quiet, writer: w, ...opts }); return { w, st }; };
 const shut = (o) => { try { o.st.close(); } catch { } try { o.w.stop(); } catch { } };
 // THE KILL: the folder as it stands, copied with the store open, read by a second store (as the next boot reads it)
 // (file by file: a file the writer renames or removes while the copy runs is left as a kill would leave it — gone; in NAME
@@ -289,7 +299,7 @@ console.log('⑦ one reader of the family\'s files');
   const files = [...walk(path.join(REPO, 'src')), path.join(REPO, 'server.js')].filter((f) => fs.existsSync(f));
   // a read call whose argument names index.json / index-acts* by its own name (conversation-index.json is not the family)
   const RE = /(?:readFileSync|readFile|createReadStream|openSync|readStore)\s*\([^;\n]{0,200}?(?<![\w-])index(?:\.json|-acts)/;   // 'index.json', 'channels/index.json', index-acts* — never conversation-index.json
-  const hits = files.filter((f) => !f.endsWith(path.join('src', 'channel-store.js'))).filter((f) => RE.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(REPO, f));
+  const hits = files.filter((f) => !f.endsWith(path.join('src', 'channel-store.js'))).filter((f) => { const b = fs.readFileSync(f); return (b.includes('index.json') || b.includes('index-acts')) && RE.test(b.toString('utf8')); }).map((f) => path.relative(REPO, f));   // (a file that never spells either name cannot match)
   ok(hits.length === 0, `⑦ LAW 8: no product file reads channels/index* by its name outside the store (${files.length} files read) — the readers go through readIndexFamily (the family, never index.json alone)`, hits);
   ok(RE.test("let doc; try { doc = JSON.parse(fs.readFileSync(path.join(dataDir, 'channels', 'index.json'), 'utf-8')); } catch { return; }") && !RE.test("fs.readFileSync(path.join(dataDir, 'conversation-index.json'), 'utf-8')"),   // stale-pins: kept (the release's own read, a red control's text)
     '⑦ RED CONTROL: the release\'s own read in src/server/migrations.js (index.json alone) is caught by the census; conversation-index.json is not');
@@ -322,7 +332,7 @@ console.log('⑧ the first change after open, a change after close, lines while 
 }
 
 // ⑨ moved VERBATIM to the heavy twin scripts/test-index-journal-failures.mjs (§T below); its stand-in thread stays here for ⑮
-// and ⑰ (the twin holds its own copy, the same text but ⑰'s hold mark `<stall>.held`, which only ⑰ waits on):
+// and ⑰ (the twin holds its own copy, the same text but the hold mark `<stall>.held`, which ⑮ (1) and ⑰ wait on here, and the whole write that fails, ⑳'s there):
 // the writer laws' failed-append scenes (test-store-writer-laws ⑧, round 3's law 4) run with a PACED line: a stand-in thread
 // runs the REAL writeJob and, on the FIRST append while a marker exists, hands it a file system that fails as asked —
 // enospc (4 KB written, then ENOSPC) · short (4 KB, then a write of 0) · fsync (EIO at fsync); trunc 'eio' makes the
@@ -355,125 +365,15 @@ parentPort.on('message', (m) => {
   parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms, err, file: m.file, own });   // own: as the real thread's answer (B-f276 1c: the store's other lane knows the file it made)
 });
 `);
-
-// ═══ ⑩ THE ENGINE: THE STATIC CENSUS UNDER MAIL + THE REFUSAL STORM ═══
-console.log('⑩ the engine under mail and a refusal storm — no whole touch (each named), no whole write');
-// r1312: «the static census of the update scopes that reach the whole map becomes the unit's leg (a whole touch under the
-// mail driver, red by name)» and «the refusal storm of your stand-in is law 4's own leg». A real engine (the fake vendor)
-// over two stand-in accounts of 600 rows each the vendor does not know. SAID: the fake vendor refuses nothing — it answers
-// a room it does not know with an empty, complete page, and ingest writes the row (the storm the B-360d measure saw on
-// `mail`, there misnamed a refusal storm); on `refuse` the fake's history() is wrapped to REFUSE every room (forbidden),
-// so each due row's poll is a refusal the engine writes on the row (noteConvRefusal) — the true refusal storm. Each round
-// moves the clock 20 minutes, writes one new message as ingest writes it on a row (the measures' mail driver: unread,
-// lastAt, the authors), and runs the engine's tick and both accounts' passes. A whole touch is NAMED where it is made
-// (the store's onWholeTouch tap: its reason and the first two frames outside the store).
-const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
-const ENGSRC = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
-const TE = Date.UTC(2026, 10, 21, 12, 0, 0), HOUR_E = 3600e3, AE = 'mail', AR = 'refuse';
-const FAKE = require(path.join(REPO, 'src/channels/fake.js')), { ChannelError } = require(path.join(REPO, 'src/channels/index.js'));
-const fakeCreate = FAKE.fakePoll.create;   // the registry calls the module's create() when it builds an account's adapter
-const refusing = (on) => { FAKE.fakePoll.create = !on ? fakeCreate : (record, deps) => {
-  const impl = fakeCreate(record, deps);
-  if (!record || record.id !== AR) return impl;
-  const refuse = async (convId) => { throw new ChannelError('forbidden', `fake: the vendor refuses ${convId}`, { retryable: false }); };
-  return new Proxy(impl, { get: (t, k) => (k === 'history' ? refuse : t[k]) });   // the adapter as it is, but every room refused
-}; };
-const mkEng = (EM, dataDir, clock) => EM.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, now: () => clock.t, log: quiet, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: [] }], censusTimer: () => ({ cancel() {} }), walk: { syncRows: 1e9 } });
-const TPL_E = path.join(ROOT, 'tpl-e');
-{
-  fs.mkdirSync(path.join(TPL_E, 'channels'), { recursive: true });
-  fs.writeFileSync(path.join(TPL_E, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [AE, AR].map((id) => ({ id, kind: 'fake-poll', label: id, enabled: true, options: {}, state: {}, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, discovery: { cursor: null, at: TE, complete: true, completeAt: TE } })) }));
-  const e0 = mkEng(ENG, TPL_E, { t: TE }), ix = e0.store.index;
-  await ix.update(() => { for (const a of [AE, AR]) for (let i = 0; i < 600; i++) Object.assign(ix.entry(a, `s-${i}`), { title: `Thread ${i}`, kind: 'dm', lastAt: TE - 30 * HOUR_E, unread: 0, readAt: TE - 86400e3, listedAt: TE, lane: { via: 'poll', lastPollAt: TE - 40 * HOUR_E, firstSeenByPoll: 1, firstSeenTotal: 1 } }); });
-  ix.flush();
-  try { await e0.store.close?.(); } catch { }
-  try { e0.stop(); } catch { }
-}
-// THE FIND OF 2026-11-26 (lane bl-loop-a, 主开发 r4781; one gate's box zone: «written 0, owed false»): the red control read the
-// index's state ONCE, after the journal was durable — and at that moment the index's own whole write can be IN FLIGHT: taken by the
-// writer (no longer `dirty`, so not owed) and not landed (not yet written). Every clause of this leg is now read after a WAIT ON ITS
-// FACT — the index's own durable(), which waits for a whole write in flight (it rides `wholeOwed`, kept until the landing) — with a
-// NAMED EXPIRY (a harness line, never a silent read of whatever is there). STANDX: a stand-in writer thread (the real writeJob) that
-// HOLDS an index.json write while `stallix` exists in its folder and says so (`stallix.held`) — the find placed red at will.
-const STANDX = path.join(ROOT, 'standx.cjs');
-fs.writeFileSync(STANDX, `'use strict';
-const { parentPort, workerData } = require('worker_threads'); const fs = require('fs'); const path = require('path');
-const { writeJob } = require(${JSON.stringify(path.join(REPO, 'src/store-writer-worker.js'))});
-const S = new Int32Array(workerData.sab);
-parentPort.on('message', (m) => {
-  if (!m || (m.ev !== 'write' && m.ev !== 'unlink')) return;
-  Atomics.store(S, 0, m.id); const t0 = process.hrtime.bigint(); let err = null, own = null; const was = m.ev === 'write' && fs.existsSync(m.file), dirOf = path.dirname(m.file);
-  if (m.ev === 'write' && /index\\.json$/.test(m.file) && fs.existsSync(path.join(dirOf, 'stallix'))) { fs.writeFileSync(path.join(dirOf, 'stallix.held'), '1'); const z = new Int32Array(new SharedArrayBuffer(4)), t1 = Date.now(); while (fs.existsSync(path.join(dirOf, 'stallix')) && Date.now() - t1 < 20000) Atomics.wait(z, 0, 0, 10); }
-  if (m.ev === 'unlink') { try { fs.unlinkSync(m.file); } catch { } } else { try { own = (writeJob(m, fs) || {}).own || null; } catch (e) { err = { code: e.code || null, message: e.message }; try { if (m.tmp) fs.unlinkSync(m.tmp); } catch { } } }
-  if (m.ev === 'write' && m.ownOnly && !own && !was) { try { const st = fs.statSync(m.file, { bigint: true }); own = { dev: st.dev, ino: st.ino }; } catch { } }
-  const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-  Atomics.store(S, 2, err ? 2 : 1); Atomics.store(S, 1, S[1] + 1); Atomics.store(S, 0, 0); Atomics.notify(S, 0);
-  parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms, err, file: m.file, own });
-});
-`);
-/** a wait ON A FACT with a NAMED EXPIRY: `pred` asked every 10 ms; past `ms` the leg fails by this harness line */
-async function waitFact(pred, ms, what) { const t0 = Date.now(); while (!pred()) { if (Date.now() - t0 > ms) throw new Error(`HARNESS ⑩: ${what} — not within ${ms} ms`); await new Promise((z) => setTimeout(z, 10)); } }
-const within = (p, ms, what) => { let t = null; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(`HARNESS ⑩: ${what} — not within ${ms} ms`)), ms); })]).finally(() => clearTimeout(t)); };
-const siteOf = (stack) => String(stack).split('\n').slice(1).map((x) => x.trim()).filter((x) => !/channel-store\.js|node:|test-index-journal/.test(x)).slice(0, 2).map((x) => { const m = /([\w.-]+\.c?js):(\d+):\d+\)?$/.exec(x); const fn = /^at ([\w.$<>]+) \(/.exec(x); return m ? `${fn ? fn[1] + ' ' : ''}${m[1]}:${m[2]}` : x.replace(/^at /, ''); }).join(' ← ');
-async function engineLeg(EM, tag, rounds = 3, { placed = false } = {}) {
-  const D = path.join(ROOT, `e-${tag}`); fs.cpSync(TPL_E, D, { recursive: true });
-  refusing(true);
-  const sw0 = SW.storeWriter, standW = placed ? SW.create({ log: quiet, workerPath: STANDX }) : null;   // the placed find: the store's writer on STANDX
-  if (standW) SW.storeWriter = () => standW;
-  try {
-  const clock = { t: TE }, e = mkEng(EM, D, clock), ix = e.store.index;
-  const named = [];
-  if (ix.flushStats().lastFull !== 'boot') named.push(`${ix.flushStats().lastFull} @ the engine's create (before the tap)`);   // a whole touch during create
-  ix.onWholeTouch((why) => named.push(`${why} @ ${siteOf(new Error().stack) || '?'}`));
-  const f0 = ix.flushStats(), j0 = f0.journaled || 0;
-  const held = path.join(D, 'channels', 'stallix');
-  if (placed) fs.writeFileSync(held, '1');   // the storm's whole write is held at its start, IN FLIGHT
-  for (let i = 0; i < rounds; i++) {
-    clock.t = TE + (i + 1) * 20 * 60e3;
-    await ix.update(() => { const en = ix.entry(AE, `s-${i * 7}`, { create: false }); en.unread = (en.unread || 0) + 1; en.lastAt = clock.t; en.authors = [{ id: `p${i}`, name: `Person ${i}`, isSelf: false }, ...(en.authors || []).slice(0, 4)]; });   // the mail driver
-    e.tick();
-    for (let k = 0; k < 20; k++) await new Promise((z) => setImmediate(z));
-    await e.idle(AE); await e.idle(AR);
-  }
-  let once = null, waited = null;
-  if (placed) {   // THE RELEASE's READ, ONCE, at the moment the whole write is in flight (the stand-in says it holds it)
-    try { await waitFact(() => fs.existsSync(held + '.held'), 20e3, 'the stand-in thread holding the index\'s whole write'); } catch (err) { waited = String(err.message); }
-    once = { wholeWrites: ix.flushStats().writes - f0.writes, indexOwed: ix.journalStats().indexOwed };
-    try { fs.unlinkSync(held); } catch { }
-  }
-  await ix.journalDurable();
-  // every clause below is read after the index's own write could land: its durable() waits for one in flight (wholeOwed)
-  try { await within(ix.durable(), 20e3, 'the index\'s own write landing (its durable())'); } catch (err) { waited = waited || String(err.message); }
-  const f1 = ix.flushStats(), js = ix.journalStats();
-  const rows = ix.rows(), refused = Object.keys(rows).filter((k) => k.startsWith(`${AR}/`) && rows[k].lane && rows[k].lane.lastError && rows[k].lane.lastError.code === 'forbidden' && rows[k].lane.lastError.at > TE).length;
-  const walked = Object.keys(rows).filter((k) => k.startsWith(`${AE}/`) && rows[k].walkedAt > TE).length;   // the empty pages' storm (ingest)
-  const sample = Object.keys(rows).find((k) => k.startsWith(`${AR}/`) && rows[k].lane && rows[k].lane.lastError);
-  const back = sample ? ((familyMap(kill(D + '/channels', `e-${tag}`)) || {})[sample] || {}).lane : null;   // the kill: the last refusal read back
-  const r = { named, wholeWrites: f1.writes - f0.writes, indexOwed: js.indexOwed || SW.storeWriter().pending(path.join(D, 'channels', 'index.json')), journaled: (f1.journaled || 0) - j0, journalBytes: js.journalBytes, refused, walked, once, waited, lastRefusalKept: !!(sample && back && back.lastError && back.lastError.at === rows[sample].lane.lastError.at) };
-  try { e.stop(); } catch { }
-  try { await e.store.close?.(); } catch { }
-  return r;
-  } finally { refusing(false); SW.storeWriter = sw0; if (standW) { try { standW.stop(); } catch { } } }   // the fake and the writer put back whatever the leg does
-}
-{
-  const r = await engineLeg(ENG, 'census');
-  console.log(`   ⑩ the storm: ${r.refused} rows refused (${AR}), ${r.walked} rows walked from an empty page (${AE}), ${r.journaled} rows journaled (${r.journalBytes} bytes), index.json written ${r.wholeWrites} times, owed ${r.indexOwed}; whole touches: ${r.named.length ? r.named.join(' | ') : 'none'}`);
-  ok(r.named.length === 0, `⑩ THE STATIC CENSUS: under the mail driver and the engine's passes, no update scope reached the whole map${r.named.length ? ' — BY NAME: ' + r.named.join(' | ') : ''}`, r.named);
-  ok(r.waited === null && r.refused >= 300 && r.journaled >= r.refused + r.walked && r.wholeWrites <= Math.floor(r.journalBytes / (8 * 1024 * 1024)) && !r.indexOwed && r.lastRefusalKept,
-    `⑩ LAW 4 — THE REFUSAL STORM: ${r.refused} rows refused and ${r.walked} walked from an empty page (each a change of the row) rode the journal (${r.journaled} rows journaled, ${r.journalBytes} bytes, under its 8 MB bound) — index.json written ${r.wholeWrites} times and not owed (${r.indexOwed}); the kill copy holds the last refusal (${r.lastRefusalKept})`, r);
-  const from = '      en.lane = { ...(en.lane || {}), lastError: { code, at: now(), why: String((err && err.message) || err).slice(0, 200) } };   // the refusal is a real change of the row…';
-  const line = ENGSRC.slice(0, ENGSRC.indexOf(from)).split('\n').length;
-  const EM = M.load('src/server/channels-engine.js', anchored(ENGSRC, from, 'void store.index.live(); ' + from.trimStart(), 'a refusal\'s update scope reads live()'), 'refusal-reads-live');
-  // THE FIND, PLACED RED AT WILL: the red copy, its whole write HELD in flight at the release's one read — written 0 and not owed: the
-  // release's control reads «nothing» there; read after the wait on its fact (the write released), the same storm is written — and the
-  // red control below is judged on that very run (one engine run for both)
-  const placedRed = await engineLeg(EM, 'census-red-placed', 1, { placed: true });
-  ok(!!placedRed.once && placedRed.once.wholeWrites === 0 && placedRed.once.indexOwed === false && placedRed.waited === null && placedRed.wholeWrites > 0,
-    `⑩ THE FIND PLACED: the whole write held in flight at a read made ONCE — written ${placedRed.once && placedRed.once.wholeWrites}, owed ${placedRed.once && placedRed.once.indexOwed} (the release's control red at will); read after the wait on its fact: written ${placedRed.wholeWrites}`, { once: placedRed.once, waited: placedRed.waited, written: placedRed.wholeWrites });
-  const red = placedRed;   // the same run: the red copy's storm, read after the wait on its fact (one engine run for the find and the control)
-  ok(red.waited === null && red.named.some((x) => x.startsWith('update read live() @ ') && /channels-engine/.test(x) && x.includes(`:${line}`)) && (red.wholeWrites > 0 || red.indexOwed),
-    `⑩ RED CONTROL: a refusal's update scope that reads live() — the census names it (${red.named.length} whole touches, the first: ${red.named[0] || 'none'}) and the storm owes index.json (written ${red.wholeWrites}, owed ${red.indexOwed}) — both legs above would go red`, { first: red.named.slice(0, 2), line, wholeWrites: red.wholeWrites, indexOwed: red.indexOwed });
-}
+const pause = (ms) => new Promise((z) => setTimeout(z, ms));
+const waitFor = async (f, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await pause(2); } return false; };
+const standSt = (mod, dir, opts = {}) => { const w = writerIn(dir, STANDJ); return { w, st: mod.createChannelStore({ dir, log: quiet, writer: w, ...opts }) }; };
+const stopSt = (o) => { try { o.st.close(); } catch { } try { o.w.stop(); } catch { } };
+// THE GATE (主开发 r12416 / r12423): a held scene waits for the stand-in's HOLD MARK (`<stall>.held`, one line a held write: its bytes
+// made and in the thread's hands) — never a clock that lets the scene go on (⑰ (1) went on past a 2 s poll it never read, and re-born its
+// row BEFORE the whole write was made: that write then carried v2 and truly landed it). The bound is a backstop only: a mark that never
+// came answers false, and the scene is red BY NAME («its order did not hold»), never a wrong verdict
+const heldGate = (dir, mk, n = 1) => waitFor(() => read(path.join(dir, mk + '.held')).split('\n').filter(Boolean).length >= n, 60000);
 
 // ═══ ⑪ THE SLICED WARM-UP AT OPEN ═══
 console.log('⑪ changes during the warm-up at open (no print yet) — journaled; quiet after it');
@@ -563,51 +463,49 @@ console.log('⑮ a born row lands exactly when its own change is on disk by the 
 // is on disk (or a whole write that carried it landed) — never while the line is in memory or its append failed; while HELD,
 // nothing is said landed. The stand-in thread holds the journal's write while a `stall` marker stands.
 async function landLeg(mod, tag) {
-  const dir = tmp(tag), w = SW.create({ log: quiet, workerPath: STANDJ });
-  const st = mod.createChannelStore({ dir, log: quiet, writer: w });
+  const dir = tmp(tag), { w, st } = standSt(mod, dir);
   await seed(st, 20);
   fs.writeFileSync(path.join(dir, 'stall'), '1');
   await st.index.update(() => { st.index.entry('a', 'born-1').title = 'born'; });   // a row BORN: its journal line made
   const p = st.index.journalDurable();
-  await new Promise((z) => setTimeout(z, 150));   // its append in flight, held before its sync
+  const made = await heldGate(dir, 'stall');   // THE GATE (was a 150 ms pause): its line's write in the stand-in's hands, before its sync
   const during = st.index.landed('a/born-1');
   fs.unlinkSync(path.join(dir, 'stall'));
   await p;
   const after = st.index.landed('a/born-1');
   try { st.close(); } catch { } try { w.stop(); } catch { }
-  return { during, after };
+  return { made, during, after };
 }
-async function heldLandLeg(mod, tag, waitMs = 200) {
+async function heldLandLeg(mod, tag) {
   const dir = tmp(tag), ixf = path.join(dir, 'index.json');
   fs.writeFileSync(ixf, '{"v":1,"conversations":{"a/c0"');   // damaged: the family held
   const o = open(mod, dir);
   try { o.st.index.entry('a', 'h-1').title = 'outside an update, while held'; } catch { }
   await new Promise((z) => setImmediate(z));
   await o.st.index.journalDurable().catch(() => false);
-  const af = path.join(dir, 'index-acts.ndjson'), t0 = Date.now();
-  while (Date.now() - t0 < waitMs && !fs.existsSync(af)) await new Promise((z) => setTimeout(z, 20));   // a deaf journal's paced append (its 500 ms pace)
-  await new Promise((z) => setTimeout(z, 30));
-  const landed = o.st.index.landed('a/h-1'), afBytes = read(path.join(dir, 'index-acts.ndjson')).length;
+  const af = path.join(dir, 'index-acts.ndjson');
+  o.w.flushSync([af]);   // whatever is owed to the journal is written NOW (was a wait of 230 ms, shorter than the 500 ms pace of a deaf journal's append: it could not have seen one)
+  const landed = o.st.index.landed('a/h-1'), afBytes = read(af).length;
   shut(o);
   return { landed, afBytes };
 }
 {
   const r = await landLeg(CS, 'land');
-  ok(r.during === false && r.after === true, `⑮ (1) a born row while its journal line's write is held before its sync: landed ${r.during}; after the sync: landed ${r.after}`, r);
+  ok(r.made && r.during === false && r.after === true, `⑮ (1) a born row while its journal line's write is held before its sync: landed ${r.during}; after the sync: landed ${r.after}`, r);
   const MK = M.load('src/channel-store.js', anchored(SRC, "    for (const [k, f] of fps) if (f !== null && isUnlanded(k) && !bornSeq.has(k)) bornSeq.set(k, seq);", "    for (const [k, f] of fps) if (f !== null) unlanded.delete(k);", 'landed at the line\'s making'), 'land-at-making');
   const rk = await landLeg(MK, 'land-red1');
-  ok(rk.during === true, `⑮ (1) RED CONTROL: a row said landed at its line's MAKING — landed while the line was not on disk (${rk.during}) — the leg above would go red`, rk);
+  ok(rk.made && rk.during === true, `⑮ (1) RED CONTROL: a row said landed at its line's MAKING — landed while the line was not on disk (${rk.during}) — the leg above would go red`, rk);
   const MW = M.load('src/channel-store.js', anchored(SRC, "    for (const [k, sq] of bornSeq) if (sq <= w.upTo) { unlanded.delete(k); bornSeq.delete(k); }", "    void 0;", 'landed only by a whole write'), 'land-only-whole');
   const rw = await landLeg(MW, 'land-red2');
-  ok(rw.after === false, `⑮ (1) RED CONTROL: a row that lands only by a whole write (B-526c's set put beside the journal by text alone) — still unlanded after its line synced (${rw.after}) — the leg above would go red`, rw);
+  ok(rw.made && rw.after === false, `⑮ (1) RED CONTROL: a row that lands only by a whole write (B-526c's set put beside the journal by text alone) — still unlanded after its line synced (${rw.after}) — the leg above would go red`, rw);
   const h = await heldLandLeg(CS, 'land-held');
   ok(h.landed === false && h.afBytes === 0, `⑮ (3) the family HELD: a row born outside an update is never said landed (${h.landed}); no journal byte written (${h.afBytes})`, h);
   const MH = M.load('src/channel-store.js', anchored(anchored(anchored(anchored(SRC, "    if (ixLoad.blocked) return 'whole';\n    if (t.all || ixLoad.missing) return 'whole';", "    if (t.all || ixLoad.missing) return 'whole';", 'actOf deaf'), "    if (ixLoad.blocked) { sayHeldOnce(); return (LATER); }", "    void 0;", 'produceActs deaf'), "      landed: (key) => !ixLoad.blocked && hasOwn(ix.conversations, key) && !isUnlanded(key),", "      landed: (key) => hasOwn(ix.conversations, key) && !isUnlanded(key),", 'landed deaf'), "if (closed || !o.size) return; if (ixLoad.blocked) { sayHeldOnce(); return; }", "if (closed || !o.size) return;", 'the outside road deaf'), 'land-held-deaf');   // stale-pins: kept (the train's own landed() before the hold, a red control's text)
-  const rh = await heldLandLeg(MH, 'land-held-red', 2500);
+  const rh = await heldLandLeg(MH, 'land-held-red');
   ok(rh.landed === true || rh.afBytes > 0, `⑮ (3) RED CONTROL: a journal deaf to the hold — a line written beside the held index (${rh.afBytes} bytes) and the row said landed (${rh.landed}) — the leg above would go red`, rh);
 }
 // ═══ ⑬ THE FOLLOW (主开发 r1542 (2)): the roads the round found without a red control ═══
-console.log('⑬ the LATER road, the byte bound alone, a row changed before its touch, the guard at a produce, a thrown fn, the purge\'s failure');
+console.log('⑬ the LATER road, the byte bound alone, a row changed before its touch, the guard at a produce, a thrown fn');
 // (a) LAW 10's LATER ROAD: 24 durable acts fired at once, ~4 KB each, under a 64 KB bound — their lines pass the bound before the
 // journal's first write; each act must be answered only when its row is ON DISK (the fold carries the lines). RED: a capped job.
 async function laterLeg(mod, tag) {
@@ -658,24 +556,6 @@ async function throwLeg(mod, tag) {
   shut(o);
   return { kept: !!(m['a/c7'] && m['a/c7'].title === 'before-the-throw') };
 }
-// (f) THE PURGE'S FAILURE THROUGH THE REAL ROAD: an account that forgets its data (fake-poll given purge-on-remove), removed by
-// the engine's own remove() → removeRecord → purgeIfDeclared, whose journal the storage does not rewrite now (the store's
-// journalDurable answers false). The PERSON's reply says it (r1542 (1)), the log says it, the audit row is 'purge-owed'.
-// CONTROL: the same road with the compaction landed — a plain reply, the audit 'purge'.
-async function purgeLeg(fails, tag) {
-  const D = path.join(ROOT, `p-${tag}`); fs.cpSync(TPL_E, D, { recursive: true });
-  const caps = FAKE.fakePoll.caps, had = caps.retention, said = [], audits = [];
-  caps.retention = 'purge-on-remove';
-  try {
-    const clock = { t: TE };
-    const e = ENG.create({ dataDir: D, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, now: () => clock.t, log: { ...quiet, warn: (...a) => said.push(a.join(' ')) }, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: [] }], censusTimer: () => ({ cancel() {} }), walk: { syncRows: 1e9 } });
-    const a0 = e.store.audit; e.store.audit = (rec) => { audits.push(rec); return a0 ? a0.call(e.store, rec) : undefined; };
-    e.store.index.journalDurable = () => Promise.resolve(!fails);   // the storage's answer to the compaction
-    let reply = null; try { reply = await e.remove(AE); } catch (err) { reply = { threw: (err && err.message) || String(err) }; }
-    try { e.stop(); } catch { } try { await e.store.close?.(); } catch { }
-    return { reply, owed: audits.some((x) => x && x.op === 'purge-owed'), clean: audits.some((x) => x && x.op === 'purge'), said: said.some((l) => /could not be rewritten now/.test(l)) };
-  } finally { if (had === undefined) delete caps.retention; else caps.retention = had; }
-}
 {
   const r = await laterLeg(CS, 'later');
   ok(r.answers === 24 && r.onDisk === 24 && r.owedSaid === 1, `⑬ (a) LAW 10's LATER ROAD: 24 durable acts past the 64 KB bound at once — ${r.onDisk} of ${r.answers} answered with their row on disk (the fold carried them: ${r.writes} whole writes); «kept in memory» said ${r.owedSaid} time(s)`, r);
@@ -697,10 +577,6 @@ async function purgeLeg(fails, tag) {
   const XM = M.load('src/channel-store.js', anchored(SRC, "      const afterThrow = () => { done(); if (!closed) { const k = actCounted(t, false); if (k === 'whole') oweWhole(); } };", "      const afterThrow = () => { done(); };", 'afterThrow without its compare'), 'throw-bare');
   const tx = await throwLeg(XM, 'throw-red');
   ok(!tx.kept, `⑬ (e) RED CONTROL: afterThrow without its compare — the row is lost (${tx.kept}) — the leg above would go red`, tx);
-  const pf = await purgeLeg(true, 'purge-fails');
-  ok(pf.reply && pf.reply.removed === true && pf.reply.journalOwed === true && /not erased from disk yet/.test(pf.reply.note || '') && pf.owed && !pf.clean && pf.said, `⑬ (f) THE PURGE'S FAILURE through the real remove(): the person's reply says it (journalOwed ${pf.reply && pf.reply.journalOwed}: «${pf.reply && pf.reply.note}»), the audit row is 'purge-owed' (${pf.owed}), the log says it (${pf.said})`, pf);
-  const pc = await purgeLeg(false, 'purge-lands');
-  ok(pc.reply && pc.reply.removed === true && !pc.reply.journalOwed && pc.clean && !pc.owed, `⑬ (f) CONTROL: the same road with the compaction landed — a plain reply (journalOwed ${pc.reply && pc.reply.journalOwed}), the audit row 'purge' (${pc.clean})`, pc);
 }
 
 // ═══ ⑭ THE STOP (主开发 r1542 (3)): paced lines owed at a SIGTERM are on disk after it ═══
@@ -749,15 +625,6 @@ async function stopLeg(mode, tag) {
 
 // ═══ ⑰ THE LANDING'S ROADS (主开发 r1850) ═══
 console.log('⑰ the landing: a birth after a produced whole write, a rebirth with its old line in flight, the boot, the whole road, the order, the hold');
-const pause = (ms) => new Promise((z) => setTimeout(z, ms));
-const waitFor = async (f, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await pause(10); } return false; };
-const standSt = (mod, dir, opts = {}) => { const w = SW.create({ log: quiet, workerPath: STANDJ }); return { w, st: mod.createChannelStore({ dir, log: quiet, writer: w, ...opts }) }; };
-const stopSt = (o) => { try { o.st.close(); } catch { } try { o.w.stop(); } catch { } };
-// THE GATE (主开发 r12416 / r12423): a held scene waits for the stand-in's HOLD MARK (`<stall>.held`, one line a held write: its bytes
-// made and in the thread's hands) — never a clock that lets the scene go on (⑰ (1) went on past a 2 s poll it never read, and re-born its
-// row BEFORE the whole write was made: that write then carried v2 and truly landed it). The bound is a backstop only: a mark that never
-// came answers false, and the scene is red BY NAME («its order did not hold»), never a wrong verdict
-const heldGate = (dir, mk, n = 1) => waitFor(() => read(path.join(dir, mk + '.held')).split('\n').filter(Boolean).length >= n, 60000);
 const settledFlag = (p) => { const s = { done: false }; p.then(() => { s.done = true; }, () => { s.done = true; }); return s; };
 // (1) a row purged AFTER a whole write was produced and born again BEFORE it lands: that landing carries the OLD row
 async function producedLeg(mod, tag) {
@@ -1029,7 +896,9 @@ async function staleCompactLeg(mod, tag) {
 // scripts/test-index-journal-failures.mjs: their seconds are the writer's 1 s failure backoff (⑨, ⑮ (2) / (2b)), fixed waits past
 // the journal's 500 ms pace (⑯) and a mutant that prints a row at each of 2000 touches (⑬ (c)). ⑳'s FAIL road (主开发 r12536 (2): a
 // stale compaction that fails is made again at the new generation) waits that same backoff: it is the twin's own. This file runs none of them.
-console.log('§T the heavy twin holds ⑨, ⑮ (2) / (2b), ⑯, ⑬ (c)\'s red control and ⑳\'s fail road — this file runs none of them');
+// ⑩ and ⑬ (f), the legs that run a real engine, moved VERBATIM to the quick twin scripts/test-index-journal-engine.mjs (主开发 r18168: this file stood
+// at the ten seconds of the quick tier).
+console.log('§T the heavy twin holds ⑨, ⑮ (2) / (2b), ⑯, ⑬ (c)\'s red control and ⑳\'s fail road, the quick engine twin ⑩ and ⑬ (f) — this file runs none of them');
 {
   const twinRel = 'scripts/test-index-journal-failures.mjs';
   const twin = fs.existsSync(path.join(REPO, twinRel)) ? fs.readFileSync(path.join(REPO, twinRel), 'utf8') : '';
@@ -1037,13 +906,24 @@ console.log('§T the heavy twin holds ⑨, ⑮ (2) / (2b), ⑯, ⑬ (c)\'s red c
   const MOVED = ['async function lawSix(mod, fault, trunc, tag) {', 'async function lawSixTail(tag) {', "const red = await lawSix(EM, 'enospc', 'eio', 'six-red');",
     'async function failLandLeg(mod, tag, place = {}) {', "await failLandLeg(CS, 'land-fail-late-red', { late: true, fixedWait: true })", "const rf = await failLandLeg(MF, 'land-fail-red');",
     'async function appearLeg(mod, tag) {', "const rd = await appearLeg(DM, 'appear-red');", "const tr3 = await lawThree(TM, 'three-red');", 'async function staleFailLeg(mod, tag) {'];
-  const holds = (t) => MOVED.every((h) => t.includes(h));
-  const runsNone = (t) => MOVED.every((h) => t.split(h).length === 2);   // each moved text stands here ONCE: in this list
+  const holds = (t, moved = MOVED) => moved.every((h) => t.includes(h));
+  const runsNone = (t, moved = MOVED) => moved.every((h) => t.split(h).length === 2);   // each moved text stands here ONCE: in its list
   ok(holds(twin) && runsNone(here), `§T the heavy twin holds ⑨, ⑮ (2) / (2b), ⑯, ⑬ (c)'s red control and ⑳'s fail road (${MOVED.length} of their texts) — and this file runs none of them`);
   ok(/\{ name: 'test-index-journal-failures', tier: 'heavy',/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8')), '§T the twin is a HEAVY row of the tier');
   ok(!holds(twin.replace(MOVED[7], '')), 'RED CONTROL — a twin that lost ⑯\'s red control no longer holds the moved legs: §T goes red');
   ok(!runsNone(here + '\n' + twin.slice(Math.max(0, twin.indexOf(MOVED[0])))), 'RED CONTROL — this file with the twin\'s ⑨ planted back runs the moved legs again: §T goes red');
+  // THE QUICK ENGINE TWIN
+  const engRel = 'scripts/test-index-journal-engine.mjs', eng = fs.existsSync(path.join(REPO, engRel)) ? fs.readFileSync(path.join(REPO, engRel), 'utf8') : '';
+  const ENGINE = ['async function engineLeg(EM, tag, rounds = 3, { placed = false } = {}) {', "const r = await engineLeg(ENG, 'census');", "const placedRed = await engineLeg(EM, 'census-red-placed', 1, { placed: true });",
+    'async function purgeLeg(fails, tag) {', "const pf = await purgeLeg(true, 'purge-fails');", "const pc = await purgeLeg(false, 'purge-lands');",
+    // …and what they judge, by the head of each check
+    "ok(r.named.length === 0, `⑩ THE STATIC CENSUS", '`⑩ LAW 4 — THE REFUSAL STORM: ${r.refused}', '`⑩ THE FIND PLACED: the whole write', "`⑩ RED CONTROL: a refusal's update scope", "`⑬ (f) THE PURGE'S FAILURE through", '`⑬ (f) CONTROL: the same road'];
+  ok(holds(eng, ENGINE) && runsNone(here, ENGINE), `§T the quick engine twin holds ⑩ with its red control and ⑬ (f) with its control (${ENGINE.length} of their texts) — and this file runs none of them`);
+  ok(/\{ name: 'test-index-journal-engine', tier: 'fast',/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8')), '§T the engine twin is a QUICK row of the tier');
+  ok(ENGINE.every((h) => !holds(eng.replace(h, ''), ENGINE)), `RED CONTROL — an engine twin that lost any one of the ${ENGINE.length} no longer holds the moved legs: §T goes red`);
+  ok(!runsNone(here + '\n' + eng.slice(Math.max(0, eng.indexOf(ENGINE[0]))), ENGINE), 'RED CONTROL — this file with the engine twin\'s ⑩ planted back runs the moved legs again: §T goes red');
 }
 
+for (const w of WRITERS.values()) w.stop();
 fs.rmSync(ROOT, { recursive: true, force: true });
 report();
