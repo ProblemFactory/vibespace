@@ -622,11 +622,12 @@ console.log('§2 the routes over the REAL engine + store + ladder');
     ok(gateOf(/for \(const \[id, s\] of sessions\(\)\) \{\n(?:\s*\/\/[^\n]*\n)*\s*const cid = addressableId\(s\);\n\s*if \(!cid\) continue;/.test(fs.readFileSync(path.join(REPO, 'src/server/roster-pass.js'), 'utf-8'))) && gateOf(/sessionRoster\(\{ sessions: \(\) => activeSessions, tasks: \(\) => tasks, addressableId, /.test(srv)) && verdictOf(/const \{ addressableId \} = require\('\.\/src\/claude-lock-capture'\)/.test(srv)), 'PIN: server.js\'s liveSessions roster (the groups engine\'s + the channels engine\'s) reads each row\'s id through addressableId (lane roster-per-pass: the builder is src/server/roster-pass.js sessionRoster, handed server.js\'s addressableId)');
 
     // THE JOB OWNER: a pending fork's `vibespace-job run` — refused by name; the control records the parent as the owner
-    async function jobLeg(ARmod, name) {
+    /** `more`: what else the fork's own window is (row B-8656: a terminal on a paired machine) */
+    async function jobLeg(ARmod, name, more = {}) {
       const dir = path.join(ROOT, name); fs.mkdirSync(dir, { recursive: true });
       const ss = new Map([
         ['w-P', { claudeSessionId: P, backend: 'claude', name: 'parent', mode: 'chat', cwd: '/tmp', agentToken: 'vsst_P', _initialGroupId: 'tg1', createdAt: 1 }],
-        ['w-F', { claudeSessionId: P, backend: 'claude', name: 'parent (fork)', mode: 'chat', cwd: '/tmp', agentToken: 'vsst_F', _forkRequested: true, _initialGroupId: 'tg1', createdAt: 2 }],
+        ['w-F', { claudeSessionId: P, backend: 'claude', name: 'parent (fork)', mode: 'chat', cwd: '/tmp', agentToken: 'vsst_F', _forkRequested: true, _initialGroupId: 'tg1', createdAt: 2, ...more }],
       ]);
       const posted = [];
       const dl = DELIVER.create({ dataDir: dir, activeSessions: ss, serverSetting: () => undefined,
@@ -694,10 +695,18 @@ console.log('§2 the routes over the REAL engine + store + ladder');
     ok(reRed.reply === null && reRed.creates === 1 && verdictOf(reRed.stray.some((m) => /the store refused on the second entry/.test(m))),
       `RED CONTROL: the re-entry through the bare handler — the throw is an unhandled rejection, no reply ever comes (${JSON.stringify(reRed)})`);
     for (const c of copiesCensus(MR.files, MR.dir, REPO, { minCopies: 1, label: 'B-55dc re-entry control: ' })) ok(verdictOf(c.pass), c.name, c.detail);
-    const JC = "  const own = ownConversationIdOf(s);\n  return {\n    conversationId: own.cid, borrowed: own.cid ? null : (own.why === FORK_PENDING ? own.why : null),";
+    const JC = "  const own = ownConversationIdOf(s);\n  return {\n    conversationId: own.cid, borrowed: own.cid ? null : (liveForkPending(s) ? own.why : null),";
     ok(arsrc5.split(JC).length === 2, 'jobsCaller reads the caller\'s conversation through ownConversationIdOf, once (the control reads the raw status key)');
     const ARj = M5.load('src/agent-routes.js', editAnchor(arsrc5, JC, "  return {\n    conversationId: key.startsWith('webui:') ? null : key.slice(key.indexOf(':') + 1), borrowed: null,", "src/agent-routes.js"), 'jobscaller-raw');
     const jbc = await jobLeg(ARj, 'r5-job-ctl');
+    // Row B-8656 (round 834): the fork is a TERMINAL ON A PAIRED MACHINE, which waits with a sentence of its own: while that machine is asked, and where it cannot tell for as long as the program runs. The door goes by the fact that the id is
+    // borrowed, never by the words. RED: a jobsCaller that knows such a fork by the one old sentence makes a job in the source's groups, owned by no conversation
+    const byWords = M5.load('src/agent-routes.js', editAnchor(arsrc5, JC, JC.replace('liveForkPending(s) ? own.why : null', 'own.why === FORK_PENDING ? own.why : null'), "src/agent-routes.js"), 'jobscaller-by-words');
+    for (const [word, says] of [['waiting', /is asking the machine of this terminal/], ['no-procfs', /cannot tell which conversation runs in this terminal/]]) {
+      const there = { mode: 'terminal', host: 'h1', _agentdSession: true, _idThere: word }, jt = await jobLeg(AR, `r5-job-${word}`, there), red = await jobLeg(byWords, `r5-job-${word}-ctl`, there);
+      ok(jt.create === '409:bad-member' && gateOf(says.test(jt.sentence)) && !jt.ownerIsParent && jt.postedOnParent === 0 && jt.parentCreates === '200:ok' && verdictOf(red.create === '200:ok'),
+        `row B-8656: a pending fork in a terminal on a paired machine («${word}») makes no job either: 409 bad-member, in the words that are true there (RED, a door that goes by the old words: ${red.create}) (${JSON.stringify(jt)})`);
+    }
     ok(jbc.create === '200:ok' && gateOf(jbc.ownerIsParent) && jbc.postedOnParent === 1, `CONTROL: the raw-key jobsCaller records the PARENT as the fork's job owner and its first notification is a billed post on the parent (${JSON.stringify(jbc)}) — the leg would go red`);
 
     // THE WINDOW-SHARE REQUEST (the owner's "ask <agent> to take control"): a pending fork is refused by name — the wake and the stash landed on the parent

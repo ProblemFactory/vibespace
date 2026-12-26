@@ -1173,10 +1173,10 @@ function opsOver(getDeps) {
     return ask.p;
   }
   /** …AND WHERE THE ANSWER THAT BROUGHT THE ID SAYS IT (row B-8656: a Claude terminal on a paired machine; src/server/claude-there.js), nobody is asked: `began` true · false; null: it did not tell, settleBegun asks. What is known of that id already stands (one that a typed flag
-   *  brought back: firstShown writes it in) */
-  function begunTold(id, s, cid, began) {
-    if (typeof began !== 'boolean' || addressableId(s) !== cid || begunNotOf(s) || begunIdOf(s) !== undefined) return;
-    if (began) { s._begunId = cid; keepBegan(s, id); } else { s._begunNot = { id: cid, is: 'older', why: 'before', groups: [] }; keepStart(s, id); }
+   *  brought back: firstShown writes it in). `keep(its)` = the one write of the record, the id and this together */
+  function begunTold(id, s, cid, began, keep) {
+    if (typeof began !== 'boolean' || addressableId(s) !== cid || begunNotOf(s) || begunIdOf(s) !== undefined) { keep({}); return; }
+    if (began) { s._begunId = cid; keep({ begunId: cid }); } else { s._begunNot = { id: cid, is: 'older', why: 'before', groups: [] }; keep({ begunNot: s._begunNot }); }
     if (waited(id, s)) startHeard();
   }
   /** …the one ladder of such terminals: `arm(id, s)` at a create and at a start of the hub, `programOpened(id, s)` where a program was opened in one */

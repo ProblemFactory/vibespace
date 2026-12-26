@@ -571,6 +571,12 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
   const tr = tableRun(guardCut);
   ok(tg.kept && tg.other === null && tg.keyless === null && tg.after === null && tr.kept === false,
     `B-7e2d r14710 (5), (7): the record — dropped at ITS terminal's exit only (a newer open under the same id keeps its own), held FOR the hub whose link opened it (another hub's link, or one with no key: nothing). RED (the exit's guard taken out): the older terminal's end drops the newer one's record (${JSON.stringify({ tg, tr: { kept: tr.kept } })})`);
+  // row B-8656: …and Claude's op asks the same table. A terminal that a link of ANOTHER hub opened is not held for this one's: not-held, and nothing is read for it. RED: a table that does not look whose link asks
+  const rootsAny = mutantCopies('sysinfo-op-b8656-roots', REPO).load('src/discovery-facts.js', editAnchor(dfSrcG, 'return r && (r.hub || null) === (hub || null) ? r : null; },', 'return r || null; },', 'src/discovery-facts.js'), 'b8656-roots-any-hub');
+  const asHub = async (Lib, hub) => { const T = Lib.ownRootsTable(); let walks = 0; T.open({ sid: 's1', pid: 10, hub: 'hk1', openedAt: 5, birth: Promise.resolve({ pid: 10, start: 'l5' }) }); const a = await require(path.join(REPO, 'src/claude-lock-rule.js')).answerFor(T.heldFor('s1', hub), { walk: async () => { walks++; return new Map([['10 l5', { pid: 10, start: 'l5', state: 'none' }]]); }, platform: 'linux' }); return [a.state, a.openedAt || null, walks]; };
+  const far = [await asHub(DFg, 'hk2'), await asHub(DFg, null), await asHub(DFg, 'hk1'), await asHub(rootsAny, 'hk2')];
+  ok(JSON.stringify(far) === JSON.stringify([['not-held', null, 0], ['not-held', null, 0], ['none', 5, 1], ['none', 5, 1]]) && fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf-8').includes("if (msg.op === 'claude-own-conversation') {\n        const rec = OWN_ROOTS.heldFor(msg.sid, linkHub),"),
+    `row B-8656: a link of another hub, or of one that names no key, is told not-held for this hub's terminal and nothing is read for it (RED: a table that answers any hub; ${JSON.stringify(far)})`);
   // D8 (moved here by r14710 (5)): THE WIRING — the bridge opens under its own id; the create and the restore arm the device witness; the
   // picker stops once the device's answer gave the id; the agent records the root with its link's hub at the open, drops it through the
   // table at the exit, answers only heldFor this link's hub

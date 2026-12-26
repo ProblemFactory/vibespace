@@ -1932,7 +1932,7 @@ function jobsCaller(s, id) {
   // `borrowed` carries the sentence; the create route refuses by name, the injection drains nothing of the parent's.
   const own = ownConversationIdOf(s);
   return {
-    conversationId: own.cid, borrowed: own.cid ? null : (own.why === FORK_PENDING ? own.why : null),
+    conversationId: own.cid, borrowed: own.cid ? null : (liveForkPending(s) ? own.why : null),   // (by the fact, never by the words: a fork on a paired machine waits with a sentence of its own, row B-8656)
     sessionId: id, sessionCreatedAt: WS.windowSince(s),   // row B-0848: this window, since it runs what it runs now
     groups: new Set(tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }).map((g) => g.id)),
   };

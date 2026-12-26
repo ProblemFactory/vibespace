@@ -14535,9 +14535,9 @@ GATE: scripts/test-new-session-form.mjs ⑩ (the page's own functions over made-
 
 **What stands now.** That agent answers for Claude as well: the program of the terminal is the one below the very process the agent opened, by number and start, and its file is judged by the same rule as here, which the agent carries. One reading there answers for all terminals that wait. A machine that cannot tell says why, once, and the window's Session Properties say it in plain words.
 
-**The law.** A fact that a program writes on its own machine is read there, by the one rule both sides carry, and the question names the terminal alone. Two traps, both met here before any run: an answer whose own field has the name of the request's number (`id`) overwrites it, and nobody ever hears that answer; and a rule that is moved into a file the signed agent carries takes nothing of the hub's other files along.
+**The law.** A fact that a program writes on its own machine is read there, by the one rule both sides carry, and the question names the terminal alone. Two traps, both met here before any run: an answer whose own field has the name of the request's number (`id`) overwrites it, and nobody ever hears that answer; and a rule that is moved into a file the signed agent carries takes nothing of the hub's other files along. A third one was met in the review, before any release: a new sentence for a window that waits took the place of an older one, and one door (a job's create) had known such a window by the older words. A state is asked by its predicate (`liveForkPending`); a sentence is for whoever reads it.
 
-GATE: scripts/test-claude-there.mjs, a red copy beside each guard; test-sysinfo-op §4f″ over the real agent; test-start-ticks.
+GATE: scripts/test-claude-there.mjs, a red copy beside each guard; test-sysinfo-op §4f″ over the real agent; test-start-ticks; the door: scripts/test-msg-cli-groups.mjs.
 
 ## A LIST OF WHO IS LEFT OUT GREW BY ONE WITH EACH CLEAR IN A TERMINAL, UNTIL IT TOOK NO MORE (row B-2484, 主开发 r17759, lane lg-providers, 2026-12-25; found by reading, no case of it was looked for on an instance)
 
