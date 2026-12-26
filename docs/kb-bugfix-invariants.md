@@ -8174,11 +8174,12 @@ Six rounds each closed the fork class one reader at a time (verb → msg/request
 In the Channels list the part «Accounts» opens folded when every account section in it is folded. That was worked out anew at every draw, and the press that folds a section draws nothing. So a person folded the last open section, and seconds later the hub's next word (a message came in, or the echo of the fold itself) folded the whole part: every head went with it, its count and its «need attention», and to open the section again the part had to be opened first. Each section's own default was held for the life of the page all along, so that no list opens under a person's hand; the part's was not. It was found by a test that folded and opened a section and then met a menu button with no box.
 
 不变量:
-- A default is decided once, at the first draw of a list that stands (`channelsListStands`: the hub has answered, and neither the conversations nor the accounts are held; the person's folds read), and held for the page. Later draws change words and counts, never what is open.
+- A default is decided once, at the first draw of a list that stands (`channelsListStands`: the hub has answered, and neither the conversations nor the accounts are held; a partial word that came before the first whole answer is no list; the person's folds read), and held for the page. Later draws change words and counts, never what is open.
 - The person's own choice wins both ways. A filter's match opens what holds it while it is typed, and leaves no trace.
 - With no account there is nothing to fold: the part is open, and the first account connected does not fold it.
+- While the hub reads its list (a start) the accounts are there and no row is: a section's default held then kept it folded for the life of the page, whatever in it needed the person. The sections wait for a list that stands too.
 
-GATE: scripts/test-channels-groups-ui.mjs (`accountsPartFold` over a page's draws in their order; the copy that works it out anew is red), the heavy test-channels-fold-default ⑧ (the hub's word and the echo behind the last fold, a fresh page, the filter; the panel as it was) and test-channels-panel-redraw ⑤d, ⑪ (the real hub).
+GATE: scripts/test-channels-groups-ui.mjs (`accountsPartFold` over a page's draws in their order; the copy that works it out anew is red), the heavy test-channels-fold-default ⑧ (the hub's word and the echo behind the last fold, a fresh page, the filter; ⑨ a page opened while the list is read; the panel as it was) and test-channels-panel-redraw ⑤d, ⑪ (the real hub).
 
 ## ENTER PICKED A PRINCIPAL THE PERSON NEVER SAW (channel-render verify round 3, 2026-09-27)
 

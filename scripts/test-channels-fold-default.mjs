@@ -16,7 +16,8 @@
 // ⑧ row B-adb0 (主开发 r18075, lane bl-tests-a): THE ACCOUNTS PART stands as it stood when the page opened: the last open section folded by the person, a word of the
 // hub (and the echo of the fold) behind it — the part stays open, every head in sight; a page opened with every section folded has the part folded, a filter's
 // match opens it while it is typed, and another page's open section does not.
-// CONTROLS (the bundle rebuilt): the person's choice ignored ⇒ ③ red; the default not held ⇒ ② red; the part's default not held, or held over a list that does not stand ⇒ ⑧ red.
+// ⑨ a page opened while the hub still reads its list (a start: the accounts there, no row yet): nothing is held then; the list lands and Slack, handed to an agent, opens.
+// CONTROLS (the bundle rebuilt): the person's choice ignored ⇒ ③ red; the default not held ⇒ ② red; the part's default not held, or held over a list that does not stand ⇒ ⑧ (and ⑨) red.
 // FDF_TREE=<dir> bundles another tree (a base checkout: the suite is red there); FDF_SHOTS=<dir> writes desk.png
 // (1100 px), phone.png (390 px) and desk-filter.png.
 import { spawn } from 'node:child_process';
@@ -62,8 +63,9 @@ await bundle('after.js');
 await bundle('nomemory.js', { from: 'const choice = FOLDS ? FOLDS[accountFoldKey(a.id)] : null;', to: 'const choice = null;' }).catch((e) => ok(false, 'CONTROL bundle (no memory)', e.message));
 await bundle('foldrelease.js', [{ from: `const [sepEl, nEl, wEl] = need.childNodes;`, to: `const sepEl = { textContent: '' }, nEl = need, wEl = { textContent: '' };` }, { from: `const sepText = needN ? '· ' : '', nText = needN ? whole.slice(0, cut) : '', wText = needN ? whole.slice(cut) : '';`, to: `const sepText = '', nText = needN ? '· ' + whole : '', wText = '';` }, { from: "need.append(chanEl('span', 'chan-sec-fold-sep'), chanEl('span', 'chan-sec-fold-n'), chanEl('span', 'chan-sec-fold-w')); ", to: '' }]).catch((e) => { RED_WHY = RED_WHY || 'the release bundle: ' + e.message; });   // ⑦'s RED: the count's digits and words in ONE span again
 await bundle('partanew.js', { from: 'held: ACCOUNTS_FOLD, folds: ', to: 'held: null, folds: ' }).catch((e) => ok(false, 'CONTROL bundle (the part\'s default not held)', e.message));
-await bundle('heldearly.js', { from: 'stands: FOLDS_READ && channelsListStands(d)', to: 'stands: FOLDS_READ' }).catch((e) => ok(false, 'CONTROL bundle (held over a list that does not stand)', e.message));
-await bundle('notheld.js', { from: 'if (!DEFAULT_FOLD.has(a.id)) DEFAULT_FOLD.set(', to: 'DEFAULT_FOLD.set(' }).catch((e) => ok(false, 'CONTROL bundle (default not held)', e.message));
+await bundle('heldearly.js', { from: 'listNow = !!store.wholeGen && channelsListStands(d);', to: 'listNow = true;' }).catch((e) => ok(false, 'CONTROL bundle (held over a list that does not stand)', e.message));
+await bundle('heldword.js', { from: 'listNow = !!store.wholeGen && channelsListStands(d);', to: 'listNow = channelsListStands(d);' }).catch((e) => ok(false, 'CONTROL bundle (a partial word read as the list)', e.message));
+await bundle('notheld.js', { from: 'if (!DEFAULT_FOLD.has(a.id) && listNow) DEFAULT_FOLD.set(', to: 'DEFAULT_FOLD.set(' }).catch((e) => ok(false, 'CONTROL bundle (default not held)', e.message));
 
 // ── the stub server (synthesized — never the owner's data)
 const NOW = Date.now(), H = 3600e3;
@@ -83,7 +85,8 @@ const LONG_NAME = 'Quarterly Finance Shared Inbox — Northwest Region';
 const adaptersLong = [acct('lark:a', 'lark', 'Lark'), acct('gmail:a', 'gmail', LONG_NAME), acct('slack:a', 'slack', 'Slack')];
 const convsLong = convs.map((c) => (c.adapterId === 'gmail:a' ? { ...c, atYou: 1, unread: 3 } : c));
 const digestLong = digestOf(adaptersLong, convsLong);
-let LONG = false;
+let LONG = false, READING = false;
+const digestReading = { ...digestOf(adapters, []), scope: 'first', paused: { files: ['index.json'], lifts: null, reading: { done: 1, of: 2 } } };   // ⑨: the hub's answer while it reads its list (channels-engine digestWalk)
 let EARLY = null;   // ⑧'s early draw: the answers of /api/channels kept back until the page has drawn once without them (`&early=1`)
 let US = {};   // the user state — PATCH merges top-level keys (the server's rule), a reload reads it back
 let patches = 0;
@@ -102,11 +105,11 @@ try {
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
-  if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/${u.searchParams.get('css') === 'red' ? 'style-red.css' : 'style.css'}"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${u.searchParams.get('w') || '520px'};min-height:100vh;box-sizing:border-box;padding:10px 8px}</style>${u.searchParams.get('face') && FACE ? `<style>html, body { font-family: '${FACE}', sans-serif !important; }</style>` : ''}<script>try{localStorage.setItem('vibespace.lang',${JSON.stringify(u.searchParams.get('lang') || 'zh')})}catch{}</script></head><body><div id="win"><div id="host" class="rail-panel rail-panel-channels chan-window"></div></div><script src="/${u.searchParams.get('b') || 'after.js'}"></script>${u.searchParams.get('early') ? `<script>window.__fire({ type: 'user-state-updated', state: ${JSON.stringify(US)} }); window.__early = document.querySelectorAll('.chan-part[data-part="accounts"]').length + ' part, ' + document.querySelectorAll('.chan-account').length + ' accounts'; fetch('/early-drawn');</script>` : ''}</body></html>`); return; }
+  if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/${u.searchParams.get('css') === 'red' ? 'style-red.css' : 'style.css'}"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${u.searchParams.get('w') || '520px'};min-height:100vh;box-sizing:border-box;padding:10px 8px}</style>${u.searchParams.get('face') && FACE ? `<style>html, body { font-family: '${FACE}', sans-serif !important; }</style>` : ''}<script>try{localStorage.setItem('vibespace.lang',${JSON.stringify(u.searchParams.get('lang') || 'zh')})}catch{}</script></head><body><div id="win"><div id="host" class="rail-panel rail-panel-channels chan-window"></div></div><script src="/${u.searchParams.get('b') || 'after.js'}"></script>${u.searchParams.get('early') ? `<script>${u.searchParams.get('early') === 'word' ? `window.__fire({ type: 'channels-updated', partial: true, digest: ${JSON.stringify({ ...digest, partial: true, conversations: [] })} }); ` : ''}window.__fire({ type: 'user-state-updated', state: ${JSON.stringify(US)} }); window.__early = document.querySelectorAll('.chan-part[data-part="accounts"]').length + ' part, ' + document.querySelectorAll('.chan-account').length + ' accounts'; fetch('/early-drawn');</script>` : ''}</body></html>`); return; }
   if (/^\/[a-z]+\.js$/.test(u.pathname) && fs.existsSync(path.join(dir, u.pathname.slice(1)))) { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end(fs.readFileSync(path.join(dir, u.pathname.slice(1)))); return; }
   if (files[u.pathname]) { res.writeHead(200, { 'Content-Type': files[u.pathname][1] }); res.end(fs.readFileSync(files[u.pathname][0])); return; }
   if (u.pathname.startsWith('/brand/')) { const f = path.join(tree, 'public', path.normalize(u.pathname)); if (f.startsWith(path.join(tree, 'public/brand/')) && fs.existsSync(f)) { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); res.end(fs.readFileSync(f)); return; } }
-  if (u.pathname === '/api/channels') { const say = () => json(LONG ? digestLong : digest); if (EARLY) EARLY.push(say); else say(); return; }
+  if (u.pathname === '/api/channels') { const say = () => json(READING ? digestReading : LONG ? digestLong : digest); if (EARLY) EARLY.push(say); else say(); return; }
   if (u.pathname === '/early-drawn') { const kept = EARLY || []; EARLY = null; for (const say of kept) say(); return json({ ok: true }); }
   if (u.pathname === '/api/channels/rows') {
     const q = (u.searchParams.get('q') || '').trim().toLowerCase(), ad = u.searchParams.get('adapter') || u.searchParams.get('adapterId') || '';
@@ -295,6 +298,35 @@ for (const [b, own] of [['after.js', true], ['heldearly.js', false]]) if (fs.exi
   if (own) ok(formed && E.accountsFolded === true, '⑧ a draw before the first answer decides nothing: the list lands with every section folded, and the part is folded, as designed', J8({ drawn, part: E.accountsFolded }));
   else ok(formed && E.accountsFolded === false, 'RED (the default decided at any draw): the empty draw before the first answer holds the part open for the page', J8({ drawn, part: E.accountsFolded }));
   pe.close();
+}
+// …and with a partial word of the hub before that answer: it names the accounts and no row, so nothing in them seems to need the person yet
+for (const [b, own] of [['after.js', true], ['heldword.js', false]]) if (fs.existsSync(path.join(dir, b))) {
+  US = {}; EARLY = [];
+  const pw = await page(1100, 900, `b=${b}&early=word`);
+  const drawn = await pw.ev('window.__early'), E = await pw.ev(SECS), slack = E.secs['slack:a'].folded, formed = drawn === '1 part, 3 accounts' && EARLY === null;
+  if (own) ok(formed && slack === false && E.accountsFolded === false, '⑧ a partial word before the first answer decides nothing: the list lands, and the account that needs the person stands open in an open part', J8({ drawn, slack, part: E.accountsFolded }));
+  else ok(formed && slack === true && E.accountsFolded === true, 'RED (a partial word read as the list): that account and the whole part stay folded for the page', J8({ drawn, slack, part: E.accountsFolded }));
+  pw.close();
+}
+US = {};
+
+console.log('§9 a page opened while the hub still reads its list');
+// the read lands and the hub says the whole list; what stands of the sections before and behind it
+const LANDS = `(async () => {
+  const at = () => ({ part: document.querySelector('.chan-part[data-part="accounts"]').classList.contains('chan-part-collapsed') ? 'folded' : 'open', open: [...document.querySelectorAll('.chan-account[data-adapter]')].filter((s) => !s.classList.contains('chan-collapsed')).map((s) => s.dataset.adapter).join() });
+  const reading = at();
+  window.__fire({ type: 'channels-updated', digest: ${J8({ ...digest, scope: 'first', paused: null })} });
+  for (let i = 0; i < 20; i++) await new Promise((r) => requestAnimationFrame(() => r()));
+  return { reading, landed: at() };
+})()`;
+for (const [b, own] of [['after.js', true], ['heldearly.js', false]]) if (fs.existsSync(path.join(dir, b))) {
+  US = {}; READING = true;
+  const p9 = await page(1100, 900, `b=${b}`);
+  READING = false;
+  const X = await p9.ev(LANDS);
+  if (own) ok(J8(X.reading) === J8({ part: 'folded', open: '' }) && J8(X.landed) === J8({ part: 'open', open: 'slack:a' }), '⑨ no row stands yet: every section folded, nothing held; the list lands: Slack (two rows handed to an agent) opens, the part with it', J8(X));
+  else ok(J8(X.reading) === J8({ part: 'folded', open: '' }) && J8(X.landed) === J8({ part: 'folded', open: '' }), 'RED (as it was, the default held over a list not read yet): what needs the person stays folded for the life of the page', J8(X));
+  p9.close();
 }
 US = {};
 

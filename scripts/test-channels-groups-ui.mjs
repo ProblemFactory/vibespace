@@ -683,9 +683,9 @@ console.log('\nchannels-fold-default: the account sections\' fold');
   ok(verdictOf(legStands(V)), 'B-adb0: the list stands once the hub has answered and holds neither the conversations nor the accounts; a hold of the fetch times, the outbox or the names, which may last, takes nothing from it');
   // the panel's wiring (source pins): the default HELD per page, the choice in user state, the Accounts part's fold
   const PS = read('src/lib/channels-panel.js');
-  ok(gateOf(/if \(!DEFAULT_FOLD\.has\(a\.id\)\) DEFAULT_FOLD\.set\(a\.id, accountFoldDefault\(\{ needN, dot: /.test(PS)) && gateOf(/const choice = FOLDS \? FOLDS\[accountFoldKey\(a\.id\)\] : null;/.test(PS))
+  ok(gateOf(/const byRule = accountFoldDefault\(\{ needN, dot: [^\n]*\n\s*if \(!DEFAULT_FOLD\.has\(a\.id\) && listNow\) DEFAULT_FOLD\.set\(a\.id, byRule\);/.test(PS)) && gateOf(/listNow = !!store\.wholeGen && channelsListStands\(d\);/.test(PS)) && gateOf(/const choice = FOLDS \? FOLDS\[accountFoldKey\(a\.id\)\] : null;/.test(PS))
     && PS.split('setFold(accountFoldKey(a.id), nowFolded);').length === 3 && gateOf(/FOLDS = foldsToWrite\(\{ \.\.\.\(FOLDS \|\| \{\}\), \[part\]: !!folded \}, LIVE_ACCOUNTS\);/.test(PS))
-    && gateOf(/const partFold = accountsPartFold\(\{ held: ACCOUNTS_FOLD, folds: accounts\.map\(\(a\) => curFolds\.get\(a\.id\)\), stands: FOLDS_READ && channelsListStands\(d\) \}\);\n\s*ACCOUNTS_FOLD = partFold\.held;/.test(PS)) && gateOf(/\}, partFold\.folded\)\);/.test(PS))
+    && gateOf(/const partFold = accountsPartFold\(\{ held: ACCOUNTS_FOLD, folds: accounts\.map\(\(a\) => curFolds\.get\(a\.id\)\), stands: FOLDS_READ && listNow \}\);\n\s*ACCOUNTS_FOLD = partFold\.held;/.test(PS)) && gateOf(/\}, partFold\.folded\)\);/.test(PS))
     && verdictOf(/for \(const conv of fo\.virtual \? fo\.matchRows : listed\) rows\.appendChild\(row\(conv, \{ child: true \}\)\);/.test(PS)),
     'fold-default PIN: each section\'s default is decided ONCE per page (a new row that needs the person never opens it), the person\'s open / close is user state (both heads), the Accounts part\'s own default is decided once too (B-adb0), a filter-opened section draws its matches');
   // CONTROLS: the rule's two halves, each removed from a copy of the model

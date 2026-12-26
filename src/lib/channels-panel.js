@@ -1877,7 +1877,9 @@ export function renderChannelsPanel(app, c) {
 
   let pausedNow = null;   // B-f276 A3: the digest's held files (null = not paused) — an empty list then is no truth
   let readingNow = null;  // r12339: the index read in steps after the start — { done, of } (bytes) while it reads; the held line's reading form
+  let listNow = false;    // B-adb0: the list stands (channelsListStands) — only then does a draw decide a default that is held
   function build(d) {
+    listNow = !!store.wholeGen && channelsListStands(d);   // a partial word that came before the first answer names accounts and no rows
     pausedNow = d && d.paused && Array.isArray(d.paused.files) && d.paused.files.length ? d.paused.files : null;
     readingNow = pausedNow && d.paused.reading && typeof d.paused.reading === 'object' ? d.paused.reading : null;
     const top = [];
@@ -2042,7 +2044,7 @@ export function renderChannelsPanel(app, c) {
     // lane channels-fold-default: every account section's fold this draw — Accounts itself folds by default when all do, held for the page (B-adb0)
     LIVE_ACCOUNTS = new Set(adapters.map((a) => a.id));
     curFolds = new Map(accounts.map((a) => [a.id, foldOf(a, listRows(store, accountList(a.id)), q, now)]));
-    const partFold = accountsPartFold({ held: ACCOUNTS_FOLD, folds: accounts.map((a) => curFolds.get(a.id)), stands: FOLDS_READ && channelsListStands(d) });
+    const partFold = accountsPartFold({ held: ACCOUNTS_FOLD, folds: accounts.map((a) => curFolds.get(a.id)), stands: FOLDS_READ && listNow });
     ACCOUNTS_FOLD = partFold.held;
     partUnfolded.accounts = () => {   // r11970 (A): the Accounts part unfolded by the person — each open section's end line now in sight is marked (a line with words only)
       accountsPartFolded = false;
@@ -2568,7 +2570,10 @@ export function renderChannelsPanel(app, c) {
     let needN = 0;
     for (const r of own.values()) if (needsYou(r, now)) needN++;
     if (oldMailNeedsYou(a.oldMail)) needN++;   // r11839 M2: a hold of the older mails' run a person must lift is the account needing them
-    if (!DEFAULT_FOLD.has(a.id)) DEFAULT_FOLD.set(a.id, accountFoldDefault({ needN, dot: a.connectable ? accountDot(a) : adapterDot(a) }));
+    // held from the first draw of a list that STANDS: while the hub reads its list (a start) no row is there yet, and a default held then kept a section folded for
+    // the life of the page, whatever in it needed the person
+    const byRule = accountFoldDefault({ needN, dot: a.connectable ? accountDot(a) : adapterDot(a) });
+    if (!DEFAULT_FOLD.has(a.id) && listNow) DEFAULT_FOLD.set(a.id, byRule);
     let matchRows = [];
     if (q.trim()) {
       const pool = new Map(own);
@@ -2577,7 +2582,7 @@ export function renderChannelsPanel(app, c) {
       matchRows = accountMatches([...pool.values()], q).sort((x, y) => (y.lastAt || 0) - (x.lastAt || 0));
     }
     const choice = FOLDS ? FOLDS[accountFoldKey(a.id)] : null;
-    return { ...accountFold({ choice, held: DEFAULT_FOLD.get(a.id), matches: matchRows.length, q }), needN, matchRows };
+    return { ...accountFold({ choice, held: DEFAULT_FOLD.has(a.id) ? DEFAULT_FOLD.get(a.id) : byRule, matches: matchRows.length, q }), needN, matchRows };
   }
   /** THE FOLDED HEAD SAYS WHAT IS INSIDE (lane channels-fold-default): "· 3 need attention" (the accent) "· 642 unread"
    *  and a dot while something in it needs the person — CSS shows the span only while the section is folded. */
