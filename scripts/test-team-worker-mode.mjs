@@ -24,12 +24,12 @@ process.env.HOME = scratchHome('tmode-home');
 delete process.env.CODEX_HOME; delete process.env.CLAUDE_CONFIG_DIR;
 const OF = 'src/server/conversation-ops.js', EF = 'src/server/automation-engine.js', WF = 'src/ws-create.js', PF = 'src/routes/persistence.js';
 const OPS = at(OF), ENG = at(EF), IR = at('src/server/inbox-reopen.js'), RL = at('src/server/resume-line.js'), BR = at('src/server/boot-restore.js'), RC = at('src/resume-continuity.js'), { openedAs, harnessRowOf } = at('src/resume-line.js');
-const TF = at('src/server/team-facts.js'), TL = at('src/team-line.js'), TK = at('src/team-key.js'), { TaskGroupManager } = at('src/task-groups.js'), { capsOf } = at('src/backend-caps.js');
+const TF = at('src/server/team-facts.js'), TL = at('src/team-line.js'), TK = at('src/team-key.js'), SM = at('src/saved-mode.js'), { TaskGroupManager } = at('src/task-groups.js'), { capsOf } = at('src/backend-caps.js');
 const M = mutantCopies('team-worker-mode', REPO), without = (f, from, to, name) => M.load(f, anchored(text(f), from, to, name), name);
 const W = runWorld('tmode'), ROOT = fs.realpathSync(scratchDir('tmode-proj')), { mkWorld, caller } = keysWorld({ dir: scratchDir('tmode-keys'), now: Date.UTC(2026, 11, 23, 9, 0) });
 const NONE = 'bypassPermissions', SKIP = '--dangerously-skip-permissions', WIDER = 'acceptEdits', NARROWER = 'default';   // the first two: what this instance starts with where nobody says otherwise
 const need = (r, what) => { if (!r || !r.ok) throw new Error(`${what}: ${r && r.code} ${r && r.why}`); return r; };
-const install = await loadLifecycle(['../resume-continuity.js', '../model-providers.js'].reduce((t, f) => anchored(t, `from '${f}'`, `from "${f}"`, 'the page keeps its own rule'), text('src/lib/session-lifecycle.js')));
+const install = await loadLifecycle(['../resume-continuity.js', '../model-providers.js', '../saved-mode.js'].reduce((t, f) => anchored(t, `from '${f}'`, `from "${f}"`, 'the page keeps its own rule'), text('src/lib/session-lifecycle.js')));
 /** the real user-state store over a folder of its own; its writer lands each write at its call */
 function store(dir) {
   const put = (f, o) => { const b = o.produce(), parts = Array.isArray(b) ? b : [b]; fs.writeFileSync(f + '.t', Buffer.concat(parts.map((x) => (Buffer.isBuffer(x) ? x : Buffer.from(String(x)))))); fs.renameSync(f + '.t', f); if (o.onWritten) o.onWritten(true, null); };
@@ -43,8 +43,8 @@ BR.keptRecordOf = async (key) => (now && now.kept.get(key)) || null;
 BR.keptRunOf = async (backend, id, named) => RC.keptRunValues(((now && now.kept.get(`${backend}:${id}`)) || {}).meta, { id: named.run, at: Number(named.at) || 0 });
 const rule = (mode) => ({ agent: 'claude', how: 'read', folder: ROOT, mode, layer: null, off: null, layers: [], own: [] });
 
-/** ONE HUB WITH A TEAM: conv-1 leads it, and its key's line is confirmed in the wider mode. `O`, `E`, `create`: a changed copy of the verbs, the engine, the create */
-async function hub({ O = OPS, E = ENG, create } = {}) {
+/** ONE HUB WITH A TEAM: conv-1 leads it, and its key's line is confirmed in the wider mode. `O`, `E`, `I`, `create`: a changed copy of the verbs, the engine, the hub's own reopen, the create */
+async function hub({ O = OPS, E = ENG, I = IR, create } = {}) {
   const n = ++made, w = await mkWorld(`w${n}`), tg = new TaskGroupManager({ dataDir: w.dir, homeDir: path.join(w.dir, 'home') }), T = tg.create({ title: 'Harbour works' }).id, LEADS = tg.makeLeadPlace(T).id; tg.setLead(LEADS, 'claude:conv-1');
   const active = new Map(), kept = new Map(), starts = [], line = { mode: WIDER }, R = store(scratchDir(`tmode-state-${n}`)), H = W.creator(active, create), stub = () => { };
   const saved = (cid) => ({ ...((R.readUserStatePending().sessionConfigs || {})[`claude:${cid}`] || {}) }), liveOf = (cid) => [...active].find(([, s]) => s.claudeSessionId === cid) || [];
@@ -56,10 +56,10 @@ async function hub({ O = OPS, E = ENG, create } = {}) {
     keepEnded: async (sock, meta, endedBy) => { kept.set(`claude:${meta.claudeSessionId}`, { sockFile: sock, meta: JSON.parse(J({ ...meta, stopReason: 'ended', stoppedAt: w.now(), endedBy, endFacts: { goalStated: true, goalStatus: null, queueRead: true, queueCount: 0 } })) }); return sock; },
     savePicks: (rows) => R.savePicks(rows), picksLanded: () => R.picksLanded(), keepPicks: stub, onSessionList: () => engine.openedLive(active) };
   OPS.provide(deps); const ops = O.opsOver(() => deps);
-  const road = IR.create({ getOpenConversation: () => ops.openConversation, activeSessions: active, discover: async (key) => ({ cwd: ROOT, sessionKey: key, name: 'a job' }), readUserState: () => R.readUserStatePending(), defaultsFor: () => ({ permission: NONE, extraArgs: SKIP }), log: stub,
+  const road = I.create({ getOpenConversation: () => ops.openConversation, activeSessions: active, discover: async (key) => ({ cwd: ROOT, sessionKey: key, name: 'a job' }), readUserState: () => R.readUserStatePending(), defaultsFor: () => ({ permission: NONE, extraArgs: SKIP }), log: stub,
     teamStart: (id, facts) => engine.teamStart(id, facts), keptOf: async (key) => keptNow(key) });
   const verbs = O.automationVerbs({ activeSessions: active, ops, waitMs: 0, resumeLine: RL.createResumeLine({ start: RL.startThrough(road), log: stub }), resumeFactsOf: RL.factsReaderOver({ buffersDir: w.dir, road: { kept: async (key) => keptNow(key) }, readJson: async () => null }),
-    resumeRowOf: () => harnessRowOf(capsOf('claude')), listedRow: async () => ({ answered: true, row: { cwd: ROOT } }), isArchived: () => false, savedModeOf: (key) => saved(key.slice(7)).permission || null, deadOf: (t) => ({ conversationId: t, sessionKey: `claude:${t}`, name: 'a job', groups: [T] }) });
+    resumeRowOf: () => harnessRowOf(capsOf('claude')), listedRow: async () => ({ answered: true, row: { cwd: ROOT } }), isArchived: () => false, savedModeOf: (key) => SM.savedMode(saved(key.slice(7))) || null, deadOf: (t) => ({ conversationId: t, sessionKey: `claude:${t}`, name: 'a job', groups: [T] }) });
   engine = E.create({ dataDir: w.dir, vault: w.vault, userTodos: w.userTodos, now: w.now, log: stub, verbs, teams: TF.over(() => tg), liveSessions: () => active, openFacts: { teamLine: async (rows, agent, folder) => TL.planVerdict(rows, { ...rule(line.mode), agent, folder }) } });
   const key = need(engine.mint({ name: 'The team\'s', scopes: TK.TEAM_VERBS.slice(), limits: { cwdRoots: [ROOT], accounts: 'any', models: 'any', modes: ['chat'], running: 5 }, plan: [rule(WIDER)], team: T }), 'the team\'s key').key.id;
   need(engine.grant(key, [`group:${LEADS}`], { door: 'team' }), 'given to the lead\'s place'); tg.setTeamKey(LEADS, key); w.tick(1000);
@@ -115,10 +115,14 @@ say('② a person\'s plain Resume in between');
 
 say('③ a mode a person picked for it');
 {
-  const story = async (o) => { const x = await hub(o), { cid } = await x.open(); await quiet(() => x.ops.handPick(x.session(cid), { permission: 'plan' })); const kept = x.saved(cid); await x.end(cid); x.confirm(NARROWER); return { kept, back: await x.back(cid) }; };
+  const story = async (o, pick = (x, s) => x.ops.handPick(s, { permission: NARROWER })) => { const x = await hub(o), { cid } = await x.open(); await quiet(() => pick(x, x.session(cid))); const kept = x.saved(cid); await x.end(cid); return { kept, back: await x.back(cid) }; };
   const g = await story(), red = await story({ E: without(EF, 'return { ok: true, mode: hand || l.mode, byHand: !!hand };', 'return { ok: true, mode: l.mode, byHand: false };', 'the-hand-is-not-heard') });
-  ok(same(g, { kept: { permission: 'plan' }, back: all('plan') }), 'a mode picked by hand in its window is the person\'s: saved, and it stays by every road', g);
-  ok(same(red.back, all(NARROWER)), 'RED (the hand is not heard): the line goes over the person\'s own pick', red);
+  ok(g.kept.permission === NARROWER && same(g.back, all(NARROWER)), 'a mode picked by hand in its window is the person\'s: saved, and it stays by every road, where its line is the wider one', g);
+  ok(same(red.back, all(WIDER)), 'RED (the hand is not heard): the line goes over the person\'s own pick', red);
+  const RF = 'src/server/inbox-reopen.js', pressed = (x, s) => x.ops.modePressed(s, { mode: 'plan', ts: Date.now(), person: true }), bare = () => without(OF, 'function layPlan(plan, data) { data.permissionMode = PLAN; ', 'function layPlan(plan, data) { ', 'the-create-lays-no-plan');
+  const p = await story({}, pressed), q = await story({ O: bare() }, pressed), qr = await story({ O: bare(), I: without(RF, "saved: require('../saved-mode.js').savedMode(saved) || null", 'saved: (saved && saved.permission) || null', 'reads-past-that-function') }, pressed);
+  ok(!!SM.planOf(p.kept) && !SM.modeBeneath(p.kept) && same(p.back, all('plan')), 'a plan pressed there stands beside no saved mode (row B-4e07): by the key, by a wake and by a reply it comes back in the plan, for its team\'s start asks by the one function for a saved mode too', p);
+  ok(same(q.back, all('plan')) && same(qr.back, { key: 'plan', wake: WIDER, reply: WIDER }), '…and the start was judged in the plan before the create lays it there. RED (the saved mode read past that function): a wake and a reply are judged in the line\'s mode', { q, qr });
 }
 
 say('④ its own record says that a team opened it');

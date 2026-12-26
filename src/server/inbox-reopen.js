@@ -122,7 +122,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     let team = null;
     if (!judged && by !== 'pool-restart' && typeof teamStart === 'function') {
       const saved = stateOf(us.sessionConfigs, key), own = require('./conversation-ops.js').specTables().byBackend[conv.backend] || {};
-      team = await teamStart(conv.id, { builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, backend: conv.backend, cwd: spec.data.cwd || null, hostId: spec.data.hostId || null, saved: (saved && saved.permission) || null, ofTeam: !!kept && require('./resume-line.js').keptFacts({ meta: kept }).ofTeam });
+      team = await teamStart(conv.id, { builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, backend: conv.backend, cwd: spec.data.cwd || null, hostId: spec.data.hostId || null, saved: require('../saved-mode.js').savedMode(saved) || null /* (row B-4e07: in the plan, while one stands beside that mode) */, ofTeam: !!kept && require('./resume-line.js').keptFacts({ meta: kept }).ofTeam });
       if (team && !team.ok) { log(`[inbox-reopen] ${key}: not started, a worker of a team (${team.code})`); return { ok: false, code: team.code, why: team.why, i18n: { key: teamSays(team.code) } }; }
       if (team) { spec.data.permissionMode = team.mode || undefined; spec.data.extraArgs = undefined; if (spec.data.restartOf) spec.data.restartOf.states = [...spec.data.restartOf.states, 'permission']; }
     }
