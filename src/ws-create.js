@@ -330,7 +330,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // nobody's program: one that writes this conversation refuses it by name (`look`, src/writer-sweep.js), for the person did not press Resume on a row that says it is stopped. A start that names its conversation itself, or that begins a new one in the place of a window that is nobody (`over`),
           // takes no second one: the flag alone goes. One that names none by its id (the last one, a list to pick from) stands: which it is, is not known before it runs. What a Resume cannot do, typed or ticked beside it (a copy, a message to go back to, a second conversation, a folder of its own), is refused, by what to press: without it, in silence, the wrong conversation would be written, or in the wrong folder
           const typed = typeof adapter.typedResume === 'function' ? adapter.typedResume(splitExtraArgs(data.extraArgs), { terminal: data.mode !== 'chat' }) : null, typedHere = data._typedHere = !!typed && !(data.resumeId || data.keeperSid || data.heldSid || over);
-          let nameFilled = false, chainOpen = null, formPays = typedHere;   // …and who pays is what New Session's form says, in the words of a new session
+          let nameFilled = false, nameTyped = '', chainOpen = null, formPays = typedHere;   // …and who pays is what New Session's form says, in the words of a new session
           if (typedHere && (typed.two || typed.copy || data.worktree)) { const key = typed.two ? TYPED_TWO : typed.copy ? TYPED_COPY : TYPED_TREE; ws.send(JSON.stringify({ type: 'error', code: 'typed-resume-beside', reqId: data.reqId, i18n: { key }, message: key })); break; }
           if (typed) {
             data.extraArgs = typed.args.length ? typed.args : undefined; if (typedHere) Object.assign(data, { resume: true, resumeId: typed.id });
@@ -338,6 +338,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (typedHere && ['task-group', 'instance'].includes((data.spawnOriginHint || {}).browserProfile)) data.browserProfileId = undefined;
             // …nor is the folder's name, which the form sends for a blank row, a name that anybody gave: a Resume that names nothing (below) keeps the one its record holds
             nameFilled = typedHere && Array.isArray((data.spawnOriginHint || {}).untouched) && data.spawnOriginHint.untouched.includes('name'); if (nameFilled) data.sessionName = undefined;
+            nameTyped = typedHere && typeof data.sessionName === 'string' ? data.sessionName.trim() : '';   // …and one that was typed there is that conversation's own where it has none, once its run is proven (conversation-ops `typedRun`): read here, before the look for the name its record holds
             console.log(`[create] a resume flag in the extra arguments names ${backend} ${typed.id.slice(0, 8)}: ${typedHere ? 'a Resume of it' : 'left out, this start has a conversation of its own'}`);
           }
           data._savedAsked = require('./server/conversation-ops.js').savedAsked(data, { hub: !!ws && ws._headless === true });   // row B-f2a0: what its sender knows of what is saved, before anything is waited for (this side's own word, never a frame's)
@@ -2388,7 +2389,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             setupSessionPty(session, id, pipePtyShim(r6Handle), { newWrapper: true });
           } else setupSessionPty(session, id, createPty, { newWrapper: true });   // (f) r6410: each spawn is a NEW wrapper process
 
-          if (typedHere) require('./server/conversation-ops.js').typedRun.begins(session);   // row B-eccc: where a folder was mistyped beside the flag, this run says nothing of that conversation's last one
+          if (typedHere) require('./server/conversation-ops.js').typedRun.begins(session, nameTyped);   // row B-eccc: where a folder was mistyped beside the flag, this run says nothing of that conversation's last one
           activeSessions.set(id, session);
           require('./server/boot-restore.js').windowStands(session);   // row B-1137: a window of this conversation that a silent machine kept from coming back at this hub's start comes back no more: what it held is judged now
           if (chainOpen) require('./server/conversation-ops.js').typedRun.notes(session, chainOpen);   // (behind the window: whatever becomes of that note, a program that runs has one)

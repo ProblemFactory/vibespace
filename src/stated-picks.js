@@ -26,7 +26,8 @@
  *  ⑥ A TERMINAL conversation saves its name and its account alone: a mode, a model or an effort changed inside it is not heard by the hub. But for ⑩.
  *  ⑦ A run from before this rule (its record names no picks) owes NOTHING (r15159): what it was born with may be a default, and a default
  *    is never saved. What is changed by hand from there on is saved as anywhere.
- *  ⑧ THEY ARE FOR THE CONVERSATION THE START BEGAN, AND FOR NO OTHER (`paysOf`, row B-4480): an older one that is brought back in the window gets none of them here.
+ *  ⑧ THEY ARE FOR THE CONVERSATION THE START BEGAN, AND FOR NO OTHER (`paysOf`, row B-4480): an older one that is brought back in the window gets none of them here. But for ONE, a name a person typed beside
+ *    the resume flag in the extra arguments: they named the conversation and the name in one form, so it is that one's where it has none, once the run is proven to have it (`nameAlong`, 主开发 r17800).
  *  ⑨ THE ACCOUNT GOES WITH THE CONVERSATION (row B-8604; the owner 2026-12-23): one a person or an automation's open PICKED is saved as picked, where Session Properties keeps its own («Account on
  *    resume»: the same field, no other), and every resume runs on it. «Default» is no pick, nor is an account a form still shows from the one before it: nothing is saved, a resume finds its account as ever. Only the conversation
  *    the start began keeps it (⑧ «own»); where nothing can tell it is not kept: who pays is never moved to a conversation its start did not begin. A harness whose conversation lives in ONE account's
@@ -120,6 +121,9 @@ function lateChange(config, { leaving = '', at = 0, ran = '' } = {}) {
 function handConfig(change = {}, reads = {}) { const config = {}; for (const k of KNOBS) if (k in change && !(reads || {})[k]) config[k] = word(String(change[k] || '')); return Object.assign(config, handMark(config.permission, change.permissionByHand)); }
 /** …A NAME typed for what a TERMINAL shows, which owes its start's name, its account and what a fork took from its source (⑩): over the start's name, the others still owed beside it (`start`: they go by whose conversation this is; the name lands once that is answered, whoever began it) */
 function lateName(s, name) { const { name: _was, over: _over, start: _start, ...rest } = asksWhose(s) ? s._picks : {}, start = knobsIn(rest); return start.length ? { ...rest, name, over: ['name'], start } : lateChange({ name }); }
+
+/** …A NAME typed at the start of an OLDER conversation, beside the flag that brings it back (⑧; conversation-ops `typedRun`): owed beside what a hand change still owes there, into an empty field alone (`over` does not name it). A name given by hand since stands in its place → what is owed now */
+function nameAlong(s, name) { const p = owes(s) ? s._picks : { over: [] }; return !Array.isArray(p.over) || word(p.name) || p.over.includes('name') || !boundName(name) ? p : { ...p, name: boundName(name) }; }
 
 /** A HAND CHANGE WHILE SOMETHING IS OWED (③): it takes the owed pick's place; «automatic» (empty) takes the pick away. `leaving` = the
  *  permission it replaces, and no other: over an owed one the two are `undone`, for a conversation that had neither; not where a mode of the same hand waited `under` it: that one is a press for both. → the owed picks as they stand now, or null (nothing is owed, or this change replaces none of it). */
@@ -402,4 +406,4 @@ const LEFT_HERE = '{name}: {picked} is a model of another account than the one t
 const LEFT_HERE_459 = '{name}: an account used earlier in this conversation was removed, so it was started without asking for that account’s model, {picked}. To use another one, pick it for this conversation.';
 const LEFT_GONE = '{name}: an account that the conversation it was forked from ran on was removed, so the fork was started without asking for that conversation’s model, {picked}.';
 
-module.exports = { ofKey, handMark, byHandOf, ranAccountOf, pickedAccountOf, wordNote, noteOf, thereModelOf, knobsIn, handsKept, placesKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, handConfig, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, savedAlong, startsBy, asBegan, stoodBack, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, LEFT_HERE, LEFT_HERE_459, SAVED };
+module.exports = { ofKey, handMark, byHandOf, ranAccountOf, pickedAccountOf, wordNote, noteOf, thereModelOf, knobsIn, handsKept, placesKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, handConfig, lateName, nameAlong, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, savedAlong, startsBy, asBegan, stoodBack, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, LEFT_HERE, LEFT_HERE_459, SAVED };
