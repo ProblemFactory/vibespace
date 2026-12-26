@@ -853,10 +853,40 @@ console.log('F · the task records and the background asks: the wrapper records,
   ok(!!back && back.bgStarted.length === 1 && CF.trackedFacts(back, K).background === null && !!backAsk && backAsk.bgAsk.join() === 'Bash' && CF.factsFromSidecar(v2old) === null
     && CF.factsFromSidecar(torn).bgDropped === 1 && Array.isArray(CF.trackedFacts(CF.factsFromSidecar(torn), K).background) && CF.factsFromSidecar(tornSeen).bgDropped === 1 && CF.factsFromSidecar(tornSeen).bgStarted.length === 0,
     'the sidecar round trip keeps the tasks (their kinds nested) and the asks; a v2 sidecar without them reads as an older shape; an element that does not read back is COUNTED with those the bound let go (judged by the set alone), never dropped silently');
+  // A HELPER THAT WAITS FOR ITS OWN HELPERS (row B-939e; declared by 2.1.335, seen in no run: the records are made up). Its notification says
+  // completed and carries the mark; the set may let it go at once — the conversation still has work of its own until the wait is over
+  const mark = (id) => ({ ...note(id, 'completed'), waiting_on_agents: true });
+  const notice = (id) => ({ type: 'user', message: { role: 'user', content: `<task-notification>\n<task-id>${id}</task-id>\n<status>completed</status>\n</task-notification>` } });
+  const upTo = [init, started('w1', 'local_agent'), set('w1'), set(), upd('w1', { status: 'completed' }), mark('w1')];
+  const busyOf = (recs, Mx = CF) => { const t = Mx.trackedFacts(Mx.factsFromSidecar(JSON.parse(JSON.stringify(judge(Mx, recs).st))), K); return { bg: t.background, end: CF.endVerdict(row(t)) }; };   // …as a restarted hub reads it: through the sidecar
+  const wt = busyOf(upTo);
+  ok(Array.isArray(wt.bg) && wt.bg.map((t) => t.id).join() === 'w1' && wt.bg[0].type === 'local_agent' && wt.end.endable === false && wt.end.busy.map((b) => b.code).join() === 'background',
+    'B-939e THE FINDING: a helper that waits for its own helpers is work this conversation still has, though the set no longer names it: no agent may end it', wt);
+  const both = busyOf([...upTo, set('w1')]);
+  ok(both.bg.map((t) => t.id).join() === 'w1' && both.bg[0].description === 'a helper', 'B-939e …named by the set it is counted once, by the set\'s own row', both);
+  const never = busyOf([{ ...init, claude_code_version: CF.LEVEL_MEASURED_TO }, started('w1', 'local_agent'), mark('w1')]);
+  ok(Array.isArray(never.bg) && never.bg.length === 1 && never.end.endable === false, 'B-939e …and so on a measured build that published no set at all', never);
+  const over = { 'its next notification': [note('w1', 'completed')], 'the message that carries one': [notice('w1')], killed: [upd('w1', { status: 'killed' })] };
+  const ov = Object.fromEntries(Object.entries(over).map(([k, r]) => [k, busyOf([...upTo, ...r])]));
+  ok(Object.values(ov).every((x) => Array.isArray(x.bg) && x.bg.length === 0 && x.end.endable === true), `B-939e the wait is over (${Object.keys(over).join(' · ')}): no work left`, ov);
+  const on = [judge(CF, [...upTo, started('w1', 'local_agent')]).st.bgStarted[0], judge(CF, [...upTo, started('w1', 'local_agent'), set('w1')]).t.background];
+  ok(on[0].waits === undefined && on[1].length === 1 && on[1][0].description === 'a helper', 'B-939e it goes on: no wait is kept, and the set names it as any task that runs', on);
+  const others = ['completed', 'failed', 'running'].map((s) => busyOf([...upTo, upd('w1', { status: s })]).bg.length);
+  ok(others.join() === '1,1,1', 'B-939e no other patch ends the wait', others);
+  const says = [[mark('a'), 'a', true, 'running'], [note('a', 'failed'), 'a', false, 'failed'], [note('a'), 'a', false, 'completed'], [started('a', 'x'), 'a', false, 'running'], [upd('a', { status: 'killed' }), 'a', false, 'killed'], [notice('a'), 'a', false, 'completed'],
+    [{ type: 'queue-operation', content: notice('a').message.content }, 'a', false, 'completed'], [{ type: 'attachment', attachment: { type: 'queued_command', prompt: notice('a').message.content } }, 'a', false, 'completed']];
+  const silent = [null, 'x', upd('a', { status: 'completed' }), { type: 'system', subtype: 'task_progress', task_id: 'a' }, { type: 'user', message: { content: 'a quote of <task-notification><task-id>a</task-id></task-notification>' } }, { type: 'user', message: { content: [{ type: 'text', text: 'x' }] } }, { type: 'user' }, { type: 'attachment' }];
+  ok(says.every(([r, task, waits, status]) => { const w = CF.helperWaitOf(r); return !!w && w.task === task && w.waits === waits && w.status === status; }) && silent.every((r) => CF.helperWaitOf(r) === null),
+    'B-939e what one record says of a wait: the mark, the ends the program names (the message on its three carriers), and nothing where it names none — a text that only quotes such a message is no message', says.map(([r]) => CF.helperWaitOf(r)));
   // THE WRAPPER RECORDS, IT DOES NOT JUDGE: the step names none of the hub's tables
   const srcCF = fs.readFileSync(path.join(REPO, 'src/conversation-facts.js'), 'utf8');
   const step = srcCF.slice(srcCF.indexOf('function factsStep('), srcCF.indexOf('function factsFromSidecar('));
   ok(step.length > 500 && !/TASK_ENDS|BG_MEASURED|levelMeasured|TIMER_TOOLS|TIMERISH|bgDoubt/.test(step), 'the step the wrapper runs names none of the hub\'s tables (which records end a task, which kinds are measured)');
+  // RED: the mark unread, as released
+  const WL = '    if (waiting.length) out.background = [';
+  const mW = mutantCopies('conversation-facts-waits', REPO).load('src/conversation-facts.js', anchored(srcCF, WL, '    if (false) out.background = [', 'waits-unread'), 'waits-unread');
+  const red = busyOf(upTo, mW);
+  ok(Array.isArray(red.bg) && red.bg.length === 0 && red.end.endable === true, 'B-939e RED: with the mark unread, as released, the conversation reads «no background work» and may be ended while its helper waits', red);
   // RED: the hub without the subtraction
   const NB = '  else if (st && !st.old && (doubt = bgDoubt(st))) { out.background = null; out.backgroundWhy = doubt; }\n';
   if (srcCF.split(NB).length !== 2) throw new Error('anchor missing: the subtraction');

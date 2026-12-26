@@ -2121,7 +2121,8 @@ function processLine(line) {
     for (const k of [msg.task_id, msg.tool_use_id]) if (typeof k === 'string' && k) taskWords.set(k, msg.description.slice(0, 120));
     while (taskWords.size > 50) taskWords.delete(taskWords.keys().next().value);
   }
-  if (stopHold && msg.type === 'system' && msg.subtype === 'task_notification' && !msg.parent_tool_use_id && holdWake.length < 10) {
+  const wait = CF && typeof CF.helperWaitOf === 'function' ? CF.helperWaitOf(msg) : null;   // row B-939e: a helper that waits for its own helpers has not ended
+  if (stopHold && msg.type === 'system' && msg.subtype === 'task_notification' && !msg.parent_tool_use_id && holdWake.length < 10 && !(wait && wait.waits)) {   // …and its word starts no turn
     const t = (msg.tool_use_id && meta.tasks[msg.tool_use_id]) || null;
     const words = taskWords.get(String(msg.task_id || '')) || taskWords.get(String(msg.tool_use_id || '')) || (t && t.description) || '';
     holdWake.push({ description: String(words).slice(0, 120), status: typeof msg.status === 'string' ? msg.status.slice(0, 20) : '' });
@@ -2143,7 +2144,16 @@ function processLine(line) {
       }
     } else if (msg.subtype === 'task_notification') {
       // Remove completed tasks entirely — don't accumulate in meta
-      delete meta.tasks[msg.tool_use_id];
+      const t = wait && wait.waits ? meta.tasks[msg.tool_use_id] : null;
+      if (t) t.waits = true; else delete meta.tasks[msg.tool_use_id];
+      scheduleMeta();
+    }
+  }
+  // …and what ends that wait names the task, not always its call: it runs again, or it has ended (B-939e)
+  if (wait && !wait.waits) {
+    for (const [call, t] of Object.entries(meta.tasks)) {
+      if (!t || !t.waits || String(t.id) !== wait.task) continue;
+      if (wait.status === 'running' && (!wait.call || wait.call === call)) delete t.waits; else delete meta.tasks[call];
       scheduleMeta();
     }
   }

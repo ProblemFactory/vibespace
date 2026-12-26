@@ -498,6 +498,7 @@ export class ChatStatusBar {
         task.command = block.input?.command || '';
       }
       this._activeTasks.set(toolCallId, task);
+      if (this._doneTasks) this._doneTasks = this._doneTasks.filter((r) => r.toolCallId !== toolCallId);   // it runs (again): no «recently finished» row says otherwise
     }
     this.render();
   }
@@ -1324,6 +1325,8 @@ export class ChatStatusBar {
     // (setBackgroundTasks), when published, is the tasks' truth, the card-derived running set the fallback.
     {
       const tasks = this._bgTasks?.length ? this._bgTasks.map((r) => ({ description: r.description })) : [...(this._activeTasks?.values() || [])];
+      // a helper that waits for its own helpers is still one of them, whether the harness's set names it or not (row B-939e)
+      if (this._bgTasks?.length) for (const x of this._activeTasks?.values() || []) if (x.waits && !this._bgTasks.some((r) => r.id === String(x.id))) tasks.push(x);
       const wfs = this._runningWorkflows();
       const listedWf = new Set((this._bgTasks || []).filter((r) => r.type === 'workflow').map((r) => r.description));
       const wfRows = wfs.filter((w) => !listedWf.has(w.summary) && !listedWf.has(w.name));
@@ -2054,7 +2057,8 @@ export class ChatStatusBar {
         item.className = 'chat-status-dropdown-item chat-task-detail';
         const icon = task.type === 'agent' ? UI_ICONS.robot : UI_ICONS.tasks;
         let detail = `<div class="chat-task-title">${icon} ${escHtml(task.description)}</div>`;
-        if (task.lastTool) detail += `<div class="chat-status-dim">${escHtml(t('Running: {tool}', { tool: task.lastTool }))}</div>`;
+        if (task.waits) detail += `<div class="chat-status-dim">${escHtml(t('waits for its own helpers'))}</div>`;
+        else if (task.lastTool) detail += `<div class="chat-status-dim">${escHtml(t('Running: {tool}', { tool: task.lastTool }))}</div>`;
         item.innerHTML = detail;
         item.onclick = (ev) => {
           ev.stopPropagation(); dropdown.remove();

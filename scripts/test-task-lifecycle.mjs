@@ -7,7 +7,8 @@
 // all persisted. So the lifecycle must derive from those two, or every resume
 // loses every background card. Fixture shapes are copied from the real
 // transcript (fixtures-from-real-data law).
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -136,6 +137,74 @@ ok('a workflow row opens its run directly (as the single-workflow chip did)', ve
   ok('taskState MERGES wrapper live tasks over scanned history — never fallback (one live entry used to hide the whole set)', verdictOf(/tasks: \{ \.\.\.scanned\.tasks, \.\.\.base\.tasks \}/.test(ss3)));
 }
 
+
+// ── A HELPER THAT WAITS FOR ITS OWN HELPERS (row B-939e; Claude Code 2.1.335 declares it, no run has shown it — the records here are made up) ──
+// Its `task_notification` says completed and `waiting_on_agents: true`: it has not ended. The wait is over at the task's next start, its next
+// notification (the record or the message) or a `task_updated` that says killed; nothing else, no clock; at the latest the conversation's end.
+{
+  const CALL = 'toolu_w939', ID = 'agw939';
+  const launch = [
+    { type: 'assistant', message: { id: 'm-w939', role: 'assistant', content: [{ type: 'tool_use', id: CALL, name: 'Agent', input: { description: 'Survey the docs', prompt: 'x', run_in_background: true } }] } },
+    { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: CALL, content: [{ type: 'text', text: `Async agent launched successfully.\nagentId: ${ID} (internal)` }] }] } },
+  ];
+  const start = { type: 'system', subtype: 'task_started', task_id: ID, tool_use_id: CALL, task_type: 'local_agent', description: 'Survey the docs', is_backgrounded: true };
+  const set = (...ids) => ({ type: 'system', subtype: 'background_tasks_changed', tasks: ids.map((x) => ({ task_id: x, task_type: 'local_agent', description: x === ID ? 'Survey the docs' : 'an inner helper' })) });
+  const upd = (status) => ({ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status } });
+  const note = (extra = {}) => ({ type: 'system', subtype: 'task_notification', task_id: ID, tool_use_id: CALL, status: 'completed', summary: 'two helpers of mine are at work', ...extra });
+  const mark = note({ waiting_on_agents: true });
+  const notice = { type: 'user', message: { role: 'user', content: `<task-notification>\n<task-id>${ID}</task-id>\n<status>completed</status>\n<summary>Agent "Survey the docs" completed</summary>\n</task-notification>` } };
+  const play = (create, recs) => {
+    const m = create('claude', 't-w939'), ops = []; m.onOp((o) => ops.push(JSON.parse(JSON.stringify(o))));
+    for (const r of [...launch, ...recs]) m.processLive(JSON.parse(JSON.stringify(r)));
+    const card = m.messages.find((x) => x.toolCallId === CALL);
+    return { m, ops, card, ti: card && card.taskInfo };
+  };
+  const says = (recs) => { const { ti } = play(createMessageManager, recs); return `${ti.status}${ti.waits ? ' waits' : ''}${ti.endedAt ? ' ended' : ''}${ti.closedBy ? ' by ' + ti.closedBy : ''}`; };
+  // the program's own order: the set lets it go, its patch says completed, then the marked word
+  const before = [start, set(ID, 'inner1'), set('inner1'), upd('completed'), mark];
+  const at = play(createMessageManager, before), lastEdit = at.ops.filter((o) => o.op === 'edit' && o.fields && o.fields.taskInfo).at(-1);
+  ok('B-939e THE FINDING: a helper whose notification is marked waiting_on_agents has not ended — its card runs and says it waits, no end is noted on it (also none the level set or its own patch had noted a moment before), its summary is not kept as a result, and the page is told', at.ti.status === 'running' && at.ti.waits === true && at.ti.closedBy === undefined && at.ti.endedAt === undefined && at.ti.summary === undefined && !!lastEdit && lastEdit.fields.taskInfo.waits === true, JSON.stringify(at.ti));
+  const holds = { 'the set names others alone': [set('inner1')], 'the set goes empty': [set()], 'a patch says completed': [upd('completed')], 'a patch says failed': [upd('failed')], 'a patch says running': [upd('running')] };
+  const held = Object.fromEntries(Object.entries(holds).map(([k, r]) => [k, says([...before, ...r])]));
+  ok(`B-939e nothing else ends the wait (${Object.keys(holds).join(' · ')})`, verdictOf(Object.values(held).every((x) => x === 'running waits')), JSON.stringify(held));
+  const ends = { 'its next start': [[start], /^running$/], 'a start that names the task alone': [[{ ...start, tool_use_id: undefined }], /^running$/], 'its next notification': [[note()], /^completed ended by notification$/], 'one that says failed': [[note({ status: 'failed' })], /^failed ended by notification$/],
+    'one that names the task alone': [[note({ tool_use_id: undefined })], /^completed ended by notification$/], 'the message that carries one': [[notice], /^completed ended by notification$/], 'killed': [[upd('killed')], /^killed ended by task_updated$/], 'a start, then its end': [[start, note()], /^completed ended by notification$/], 'it waits again': [[start, mark], /^running waits$/] };
+  const ended = Object.fromEntries(Object.entries(ends).map(([k, [r]]) => [k, says([...before, ...r])]));
+  ok(`B-939e what the program says ends it does (${Object.keys(ends).join(' · ')})`, verdictOf(Object.entries(ends).every(([k, [, want]]) => want.test(ended[k]))), JSON.stringify(ended));
+  const odd = says([start, note({ status: 'failed', waiting_on_agents: true })]), no = says([start, note({ waiting_on_agents: false })]);
+  ok('B-939e the mark beside another status, or a mark that is not true, is no wait: the card ends with the word the record states', odd === 'failed ended by notification' && no === 'completed ended by notification', JSON.stringify({ odd, no }));
+  const over = play(createMessageManager, before); over.m.endLateAllows();
+  ok('B-939e a helper that never comes back ends with its conversation: «finished», its outcome not reported', over.ti.status === 'finished' && !over.ti.waits && over.ti.endedAt > 0, JSON.stringify(over.ti));
+  // it goes on under ANOTHER call (a start names the task and that call): this card is over, the other's runs
+  const two = play(createMessageManager, [...before, { type: 'assistant', message: { id: 'm-w939b', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_w939b', name: 'SendMessage', input: { to: ID } }] } }, { ...start, tool_use_id: 'toolu_w939b' }]);
+  const other = two.m.messages.find((x) => x.toolCallId === 'toolu_w939b');
+  ok('B-939e it goes on under another call: the card that waited is over, the other one runs', two.ti.status === 'completed' && !two.ti.waits && !!other && !!other.taskInfo && other.taskInfo.status === 'running', JSON.stringify([two.ti, other && other.taskInfo]));
+  // a question of a helper with no card here stands while that helper only waits
+  const asked = (mark2) => { const m = createMessageManager('claude', 't-w939-ask'); m.processLive({ type: 'control_request', request_id: 'req-w939', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'make' }, tool_use_id: 'toolu_x', agent_id: 'agfar' } }); m.processLive({ type: 'system', subtype: 'task_notification', task_id: 'agfar', tool_use_id: 'toolu_far', status: 'completed', ...(mark2 ? { waiting_on_agents: true } : {}) }); return m.pendingAsks().length; };
+  ok('B-939e a question of a helper whose card is not here stays while it waits, and ends with its real end', asked(true) === 1 && asked(false) === 0, JSON.stringify([asked(true), asked(false)]));
+  // A RESTART: the kept records (start, the marked word) are played again over the transcript's launch
+  const { taskReplayRecords } = require('../src/normalizers.js');
+  const again = createMessageManager('claude', 't-w939-again'); again.convertHistory(JSON.parse(JSON.stringify(launch)));
+  for (const r of taskReplayRecords({ [CALL]: { started: start, notification: mark, at: 5 } })) again.replay(r.record, { at: r.at });
+  const cardAgain = again.messages.find((x) => x.toolCallId === CALL);
+  ok('B-939e after a restart the card still says it waits', cardAgain.taskInfo.status === 'running' && cardAgain.taskInfo.waits === true, JSON.stringify(cardAgain.taskInfo));
+  // THE STATUS BAR's own list at an attach (session-store's scan of the records)
+  const SS = require(path.join(REPO, 'src/session-store.js'));
+  const scan = (recs) => { const sm = Object.assign(Object.create(SS.SessionMessages.prototype), { _all: JSON.parse(JSON.stringify([...launch, ...recs])), _session: {}, _wrapperMeta: null, _ensureParsed() {} }); const x = sm._scanTaskState().tasks[CALL]; return x ? x.status + (x.waits ? ' waits' : '') : 'none'; };
+  const scans = [scan([start, mark]), scan([start, mark, start]), scan([start, mark, upd('killed')]), scan([start, mark, note()]), scan([start, note()])];
+  ok('B-939e the list a page is handed says the same: waits · runs again · killed · completed · completed', scans.join(' · ') === 'running waits · running · killed · completed · completed', scans.join(' · '));
+  // THE ONE RULE HAS TWO SPELLINGS (the wrapper's file requires nothing): they agree on every record above
+  const HA = require(path.join(REPO, 'src/helper-ask.js')), CF = require(path.join(REPO, 'src/conversation-facts.js'));
+  const all = [...before, notice, note(), upd('killed'), note({ status: 'failed', waiting_on_agents: true }), note({ waiting_on_agents: 'yes' }), note({ status: undefined, waiting_on_agents: true })];
+  const pairs = all.map((r) => [HA.helperWaits(r), !!CF.helperWaitOf(r)?.waits]);
+  ok('B-939e the two spellings of the rule (src/helper-ask.js, src/conversation-facts.js) agree on every record of this leg, and just one of them waits', verdictOf(pairs.every(([a, b]) => a === b)) && pairs.filter(([a]) => a).length === 1, JSON.stringify(pairs));
+  // RED: the word unread, as released
+  const mmSrc = read('src/message-manager.js'), MW = mutantCopies('helper-waits', REPO);
+  const unread = MW.write('src/message-manager.js', anchored(mmSrc, '          if (helperWaits(raw)) this._taskWaits(existing, emit);\n          else this._taskEnded(', '          this._taskEnded(', 'unread'), 'waits-unread');
+  const { MessageManager: MMOld } = require(unread);
+  const old = play((b, id) => new MMOld(id), before);
+  ok('B-939e RED CONTROL (the word not read, as released): the card of a helper that waits reads «completed»', old.ti.status === 'completed' && !old.ti.waits, JSON.stringify(old.ti));
+}
 
 // ── LIVE WORKFLOW DETAIL (2.369.118): the task_progress tree survives heartbeats, field-wise ──
 {
@@ -529,6 +598,40 @@ ok('a workflow row opens its run directly (as the single-workflow chip did)', ve
   ok('(d) the OUTCOME: a terminal task_notification is applied to the SAME card in ONE pass (0 swaps, 1 patch) — the ⟳ running chip is gone, the Script stays open', gateOf(after.end.same) && after.end.swaps === 0 && after.end.patches === 1 && gateOf(after.end.chipGone) && verdictOf(after.end.scriptOpen), JSON.stringify({ ...after.end, drawn: undefined, fresh: undefined }));
   ok('(d) …and the patched card draws exactly what a fresh render of the terminal message draws (the label row without the ⟳ chip, the tree, the ✓ line)', after.end.drawn === after.end.fresh && after.end.drawn !== '' && !/chat-task-status-chip/.test(after.end.drawn), `patched: ${after.end.drawn.slice(0, 500)}\n      fresh:   ${after.end.fresh.slice(0, 500)}`);
   ok(`the status bar side rebuilds nothing per progress: every chip (${after.barKeys}) is the same node with the same markup across the 30 edits (keyed since a3)`, gateOf(after.barSame) && gateOf(/tasks/.test(after.barKeys)) && !/\bwf\b/.test(after.barKeys));   // (lane mask-value-shape) the run rides the ONE «后台» door — no ⛭ chip of its own
+  // ── A HELPER THAT WAITS FOR ITS OWN HELPERS, on the page (row B-939e): the REAL view, renderers and status bar over the made-up stream ──
+  {
+    const p = await drive(fixedMod);
+    const HC = 'toolu_hw939', HT = 'aghw939';
+    const sys = (subtype, extra) => ({ type: 'system', subtype, task_id: HT, tool_use_id: HC, ...extra });
+    p.feed({ type: 'assistant', message: { id: 'm-hw', role: 'assistant', content: [{ type: 'tool_use', id: HC, name: 'Agent', input: { description: 'Survey the docs', prompt: 'x', run_in_background: true } }] } });
+    p.feed(sys('task_started', { task_type: 'local_agent', description: 'Survey the docs', is_backgrounded: true }));
+    p.feed({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: HC, content: [{ type: 'text', text: `Async agent launched successfully.\nagentId: ${HT} (internal)` }] }] } });
+    const redraw = () => { const m = p.view._messages.find((x) => x.toolCallId === HC), was = p.view._elements.get(m.id), el = p.renderers.renderToolMsg(m); el.dataset.msgId = m.id; was.replaceWith(el); p.view._elements.set(m.id, el); };
+    redraw();   // the result's own redraw (the view's swap needs a window; the card is the same markup)
+    const card = () => p.view._elements.get(p.view._messages.find((x) => x.toolCallId === HC).id);
+    const chipOf = () => card().querySelector('.chat-task-status-chip')?.textContent || '', lineOf = () => card().querySelector('.chat-agent-live-count')?.textContent || '';
+    const door = () => p.bar.element.querySelector('[data-chip="tasks"]')?.textContent || '';
+    p.view._onSubagentMessage(HC, { message: { content: [{ type: 'text', text: 'I start two helpers' }] } });
+    p.bar.setBackgroundTasks([{ id: HT, type: 'agent', description: 'Survey the docs' }, { id: 'inner', type: 'agent', description: 'an inner helper' }]);
+    const runs = { chip: chipOf(), line: lineOf(), door: door() };
+    // the program's order: the set lets it go, its patch says completed — the row falls into «recently finished» — then the marked word
+    p.bar.setBackgroundTasks([{ id: 'inner', type: 'agent', description: 'an inner helper' }]);
+    p.feed({ type: 'system', subtype: 'task_updated', task_id: HT, patch: { status: 'completed' } });
+    const between = { line: lineOf(), done: (p.bar._doneTasks || []).map((x) => x.toolCallId) };
+    p.feed(sys('task_notification', { status: 'completed', summary: 'two helpers of mine are at work', waiting_on_agents: true }));
+    const waits = { chip: chipOf(), title: card().querySelector('.chat-task-status-chip')?.getAttribute('title') || '', line: lineOf(), door: door(), done: (p.bar._doneTasks || []).map((x) => x.toolCallId), frozen: card().querySelector('.chat-agent-live-status')?.classList.contains('chat-agent-status-done') };
+    p.view._onSubagentMessage(HC, { message: { content: [{ type: 'text', text: 'its last record, read a moment late' }] } });
+    const late = lineOf();
+    p.feed(sys('task_started', { task_type: 'local_agent', description: 'Survey the docs', is_backgrounded: true }));
+    const back = { chip: chipOf(), line: lineOf() };
+    p.feed(sys('task_notification', { status: 'completed', summary: 'done' }));
+    const end = { chip: chipOf(), line: lineOf(), done: (p.bar._doneTasks || []).map((x) => x.toolCallId) };
+    ok('B-939e (page) the premise: while it works the chip says running, the line «responding»; its own patch a moment later freezes the line and lays its row under «recently finished»', runs.chip === '⟳ running' && gateOf(/1 messages • responding$/.test(runs.line)) && gateOf(/finished$/.test(between.line)) && between.done.join() === HC, JSON.stringify({ runs, between }));
+    ok('B-939e (page) THE FINDING: the marked word opens the card again — the chip and the line say it waits for its own helpers, the chip\'s title that it is not finished, and no row says it finished', waits.chip === '⟳ waits for its own helpers' && gateOf(/It is not finished yet\.$/.test(waits.title)) && gateOf(/1 messages • waits for its own helpers$/.test(waits.line)) && waits.frozen === false && waits.done.length === 0, JSON.stringify(waits));
+    ok('B-939e (page) a record of its log that comes a moment late does not say «responding»', verdictOf(/2 messages • waits for its own helpers$/.test(late)), late);
+    ok('B-939e (page) the count of what runs is the same while it waits, though the harness\'s own set no longer names it', runs.door !== '' && waits.door === runs.door && verdictOf(/3$/.test(waits.door)), JSON.stringify([runs.door, waits.door]));
+    ok('B-939e (page) it goes on: running again, no old word on its line; then its real end', back.chip === '⟳ running' && gateOf(/^2 messages$/.test(back.line)) && end.chip === '' && gateOf(/finished$/.test(end.line)) && end.done.join() === HC, JSON.stringify({ back, end }));
+  }
   // XSS: agent-authored strings reach the tree through BOTH paths — a NEW chip / phase is built from the
   // escaped markup, an EXISTING chip's label / tool is replaced in place — and neither parses a tag
   {

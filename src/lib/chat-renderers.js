@@ -567,6 +567,8 @@ const taskStatusChipHtml = (ti, verdict = null) => {
   if (ti.status === 'running') {
     const w = verdict && verdict.status === 'stalled' ? stallWords(verdict, { t, now: Date.now() }) : null;
     if (w) return ` <span class="chat-task-status-chip warn" title="${escHtml(w.detail || w.label)}">${escHtml(w.label)}</span>`;
+    // a helper that ended a turn and waits for helpers it started (row B-939e): not over, and not at work itself
+    if (ti.waits) return ` <span class="chat-task-status-chip" title="${escHtml(t('This helper ended a turn and waits for helpers it started. It is not finished yet.'))}">⟳ ${escHtml(t('waits for its own helpers'))}</span>`;
     return ` <span class="chat-task-status-chip">⟳ ${t('running')}</span>`;
   }
   if (ti.status === 'finished') return ` <span class="chat-task-status-chip soft" title="${escHtml(t('finished (outcome not reported)'))}">${t('finished')}</span>`;

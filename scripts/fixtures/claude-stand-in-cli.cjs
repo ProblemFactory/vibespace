@@ -290,6 +290,22 @@ function begin(f, { follow = false } = {}) {
     out({ type: 'system', subtype: 'task_notification', session_id: SID, uuid: 'bgsh-done-' + turnSeq, task_id: 'bgsh-stand-in-1', run_id: 'bgsh-run-1', tool_use_id: 'toolu_stand_in_bgsh', status: 'completed' });
     out({ type: 'system', subtype: 'background_tasks_changed', session_id: SID, uuid: 'bgsh-empty-' + turnSeq, tasks: [] });
   }
+  // row B-939e: a helper that waits for its own helpers, as Claude Code 2.1.335 DECLARES it (no run has shown it, so the order is made up):
+  // it starts and finishes a turn (BGWAIT-), goes on (BGAGAIN-), finishes another (BGMARK-), and is stopped while it waits (BGKILL-)
+  const HELPER = { task_id: 'wait-stand-in-1', task_type: 'local_agent', description: 'a helper with its own helpers' }, helperCall = 'toolu_stand_in_wait';
+  const helperSays = (subtype, more) => out({ type: 'system', subtype, session_id: SID, uuid: 'wait-' + subtype + '-' + turnSeq, task_id: HELPER.task_id, ...more });
+  const helperSet = (tasks) => out({ type: 'system', subtype: 'background_tasks_changed', session_id: SID, uuid: 'wait-set-' + tasks.length + '-' + turnSeq, tasks });
+  const helperWaits = () => { helperSet([]); helperSays('task_notification', { tool_use_id: helperCall, status: 'completed', waiting_on_agents: true, summary: 'finished a turn' }); };
+  const helperRuns = () => { helperSet([HELPER]); helperSays('task_started', { tool_use_id: helperCall, description: HELPER.description, task_type: HELPER.task_type, is_backgrounded: true }); };
+  if (/BGWAIT-/.test(text)) {
+    out({ type: 'assistant', session_id: SID, parent_tool_use_id: null, message: { id: 'msg_stand_in_w' + turnSeq, role: 'assistant', model: 'claude-sonnet-4-5', content: [{ type: 'tool_use', id: helperCall, name: 'Agent', input: { description: HELPER.description, prompt: 'start your own', run_in_background: true } }] } });
+    helperRuns();
+    out({ type: 'user', session_id: SID, parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: helperCall, content: 'Async agent launched successfully.', is_error: false }] } });
+    helperWaits();
+  }
+  if (/BGAGAIN-/.test(text)) helperRuns();
+  if (/BGMARK-/.test(text)) helperWaits();
+  if (/BGKILL-/.test(text)) helperSays('task_updated', { patch: { status: 'killed' } });
   if (/WAKE-/.test(text)) out({ type: 'command_lifecycle', session_id: SID, state: 'started', command_uuid: 'cmd-stand-in-' + turnSeq, wakeup_source: 'loop_wakeup', scheduled_for: Date.now() - 1000 });
   if (/BURST-/.test(text)) for (let i = 0; i < 2000; i++) out({ type: 'assistant', session_id: SID, parent_tool_use_id: null, message: { id: 'msg_stand_in_b' + i, role: 'assistant', model: 'claude-sonnet-4-5', content: [{ type: 'text', text: 'burst ' + i }] } });
   const say = (t) => out({ type: 'assistant', session_id: SID, parent_tool_use_id: null, message: { id: 'msg_stand_in_' + Date.now(), role: 'assistant', model: 'claude-sonnet-4-5', content: [{ type: 'text', text: t }] } });

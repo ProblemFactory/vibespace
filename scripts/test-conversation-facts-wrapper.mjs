@@ -5,7 +5,7 @@
 // from its CLI's first line and outlives every restart, so it keeps them (src/conversation-facts.js factsStep, memory only,
 // per record) and writes them with the sidecar writes it already makes — never a write per record.
 // On the REAL data/bin/chat-wrapper.js over the stand-in CLI (scripts/fixtures/claude-stand-in-cli.cjs — BGSET- / BGEMPTY- /
-// WAKE- / BURST-): the sidecar's facts after a plain turn, a background set, an emptied set, a fired wakeup; the writes
+// WAKE- / BURST- / BGWAIT-): the sidecar's facts after a plain turn, a background set, an emptied set, a fired wakeup; the writes
 // counted over a burst of 2000 records (RED CONTROL: a copy that writes per record); the minute flush under a scaled clock
 // (scripts/fixtures/clock-scale.cjs); a failed sidecar write never stops it.
 //   C  主开发's condition on treeUsage's synchronous child walk: no single synchronous stretch of conversations.list holds the loop for
@@ -96,6 +96,33 @@ async function boot(label, { wrapper = WRAPPER, clock = 0 } = {}) {
   const sh = CF.trackedFacts(CF.factsFromSidecar(h.meta().facts), K3);
   ok(Array.isArray(sh.background) && sh.background.length === 0, 'what a restarted hub reads after it ended: known-empty — a background shell is a measured kind (2.1.322) and its outcomes are seen', sh);
   await h.stop();
+}
+{
+  // A HELPER THAT WAITS FOR ITS OWN HELPERS (row B-939e; declared by Claude Code 2.1.335, seen in no run): its marked notification is no end.
+  // The sidecar keeps its task and says that it waits — what a restarted hub reads — until the task starts again or is killed
+  const K = { keeps: { background: true, timers: true, lastRecordAt: true }, turn: 'idle' }, CALL = 'toolu_stand_in_wait';
+  const walk = async (label, more) => {
+    const h = await boot(label, more), seen = {};
+    for (const t of ['BGWAIT', 'BGAGAIN', 'BGMARK', 'BGKILL']) {
+      await h.turn(t + '- the helper');
+      const word = t === 'BGKILL' ? 'task_updated:killed' : 'task_started', want = { BGWAIT: 0, BGAGAIN: 1, BGMARK: 0, BGKILL: 0 }[t];
+      await until(() => { const f = h.meta()?.facts; return !!f && Array.isArray(f.bg) && f.bg.length === want && (f.bgStarted || []).length === 1 && (t !== 'BGKILL' || f.bgStarted[0].seen.includes(word)); }, 3000);
+      await sleep(700);   // …and the turn's own sidecar write behind it
+      const m = h.meta() || {}, task = (m.tasks || {})[CALL], b = CF.trackedFacts(CF.factsFromSidecar(m.facts), K).background;
+      seen[t] = `${task ? task.status + (task.waits === true ? ' waits' : '') : 'none'} | ${Array.isArray(b) ? b.map((x) => x.id).join() || 'nothing' : 'not known'}`;
+    }
+    await h.stop();
+    return seen;
+  };
+  const got = await walk('waits');
+  ok(got.BGWAIT === 'running waits | wait-stand-in-1', 'B-939e a helper that finished a turn and waits for its own: the sidecar keeps the task, says that it waits, and the conversation still has work', got);
+  ok(got.BGAGAIN === 'running | wait-stand-in-1' && got.BGMARK === 'running waits | wait-stand-in-1', 'B-939e …it goes on (a start ends the wait), and waits once more', got);
+  ok(got.BGKILL === 'none | nothing', 'B-939e …killed while it waits, by a patch that names the task alone: the task is gone and nothing is left to do', got);
+  // RED CONTROL: a wrapper that drops the task at any notification, as released
+  const wrapSrc = fs.readFileSync(WRAPPER, 'utf8'), KEEP = "      if (t) t.waits = true; else delete meta.tasks[msg.tool_use_id];\n";
+  ok(wrapSrc.split(KEEP).length === 2, 'the wrapper\'s rule for a waiting helper is in it once (the mutation anchor)');
+  const old = await walk('waits-red', { wrapper: mutantCopies('conversation-facts-waits-wrapper', REPO).write('data/bin/chat-wrapper.js', wrapSrc.replace(KEEP, '      delete meta.tasks[msg.tool_use_id];\n'), 'drops-the-waiting') });
+  ok(old.BGWAIT === 'none | wait-stand-in-1' && old.BGMARK === 'none | wait-stand-in-1', 'B-939e CONTROL a wrapper that drops the task at the marked notification: its list forgets the helper — the legs above would be red', old);
 }
 {
   // THE HUB'S BOOT reads the observations ONLY from the wrapper it adopts, PROVEN FROM THAT PROCESS'S STAT ALONE (round two,

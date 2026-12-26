@@ -7589,6 +7589,8 @@ export default {
   "Stopped while it ran — it may have run in part or in full": "実行中に停止されました——一部または全部が実行された可能性があります",
   "Stopped before it finished": "完了する前に停止されました",
   "The helper failed": "ヘルパーが失敗しました",
+  "waits for its own helpers": "自分のヘルパーを待っています",
+  "This helper ended a turn and waits for helpers it started. It is not finished yet.": "このヘルパーは 1 ターンを終え、自分が起動したヘルパーを待っています。まだ完了していません。",
   "This question is still waiting for an answer, but its place in this conversation could not be found.": "この質問はまだ回答を待っていますが、この会話の中での位置が見つかりませんでした。",
   "Nothing to answer is on screen — the request may have been settled already": "画面上に回答が必要なものはありません — すでに処理済みの可能性があります",
   "Its card is not in this conversation, so you answer it here.": "この会話にはそのカードがないため、ここで回答します。", // B-54e3 unit 6: a helper's question with no card

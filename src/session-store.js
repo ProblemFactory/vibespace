@@ -474,6 +474,7 @@ function claimJsonls(locks, jsonls, tailIdsFor) {
 
 // ── JSONL helpers ──
 
+const { helperWaits } = require('./helper-ask.js');
 const { parseBackgroundLaunch, initFrameFacts, commandNames } = require('./message-manager.js');
 
 function isSubagentMessage(msg) { return !!(msg.parent_tool_use_id || msg.isSidechain); }
@@ -2447,6 +2448,7 @@ class SessionMessages {
         const tu = c.match(/<tool-use-id>([\s\S]*?)<\/tool-use-id>/)?.[1]?.trim();
         if (tu && tasks[tu] && tasks[tu].status === 'running') {
           tasks[tu].status = (c.match(/<status>([\s\S]*?)<\/status>/)?.[1]?.trim() || 'completed').toLowerCase();
+          delete tasks[tu].waits;
           const sm = c.match(/<summary>([\s\S]*?)<\/summary>/)?.[1]?.trim();
           if (sm) tasks[tu].summary = sm.slice(0, 200);
         }
@@ -2458,8 +2460,12 @@ class SessionMessages {
           if (msg.description) tasks[msg.tool_use_id].description = msg.description;
           if (msg.last_tool_name) tasks[msg.tool_use_id].lastTool = msg.last_tool_name;
         } else if (msg.subtype === 'task_notification' && tasks[msg.tool_use_id]) {
-          tasks[msg.tool_use_id].status = 'completed';
+          const tk = tasks[msg.tool_use_id];
+          if (helperWaits(msg)) { tk.status = 'running'; tk.waits = true; } else { tk.status = 'completed'; delete tk.waits; }   // B-939e: it waits for its own helpers
         }
+      }
+      if (msg.type === 'system' && msg.subtype === 'task_updated' && msg.patch && msg.patch.status === 'killed') {   // B-939e: all that a stop of such a helper may send
+        for (const k of byTaskId.get(msg.task_id) || []) if (tasks[k] && tasks[k].waits) { tasks[k].status = 'killed'; delete tasks[k].waits; }
       }
       if (!fullApplied && msg.type === 'assistant' && msg.message?.content) {
         const blocks = Array.isArray(msg.message.content) ? msg.message.content : [];

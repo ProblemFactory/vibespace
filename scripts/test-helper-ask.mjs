@@ -2322,8 +2322,8 @@ console.log('⑱g (B-9ff2 step 3, the coordinator\'s ruling r180) a main card th
   const v7 = H.answerVerdict(HA.settledState(s7, 'req-wd'));
   check('⑱g the withdrawn card offers no Allow, and a stale press on it is REFUSED by the table (nothing written to the CLI): ' + JSON.stringify(v7), HA.settledState(s7, 'req-wd') === 'cancelled' && v7.write === false && v7.code === 'permission-settled', v7);
   // RED CONTROL: the 3ad452df5 line (the withdrawal written `denied`) reads «Denied» for the cancel-first order
-  const mmSrc = read('src/message-manager.js'), CUT = "        if (m.permission.resolved !== 'stopped' && !ran) m.permission.resolved = 'cancelled';\n";
-  const OldMM = mutantCopies('withdrawn-denied', REPO).load('src/message-manager.js', anchored(mmSrc, CUT, "        m.permission.resolved = 'denied';\n", 'withdrawn-denied'), 'withdrawn-denied').MessageManager;   // stale-pins: kept — the red control REBUILDS the 3ad452df5 line on purpose
+  const mmSrc = read('src/message-manager.js'), CUT = "        } else if (m.permission.resolved !== 'stopped' && !ran) m.permission.resolved = 'cancelled';\n";
+  const OldMM = mutantCopies('withdrawn-denied', REPO).load('src/message-manager.js', anchored(mmSrc, CUT, "        } else m.permission.resolved = 'denied';\n", 'withdrawn-denied'), 'withdrawn-denied').MessageManager;   // stale-pins: kept — the red control REBUILDS the 3ad452df5 line on purpose
   const old = run(OldMM, orders['cancel first, then the result'], 'sess-wd-old');
   check('⑱g RED CONTROL: the 3ad452df5 line reads the same withdrawal «' + wordsOf(old) + '» — the word this cures', old === 'denied' && wordsOf(old) === 'Denied', old);
   // THE FOLLOW-UP (the round wpuahmyim's should, the coordinator's r237): a result that PROVES the call ran moves a withdrawn card to
@@ -2534,6 +2534,60 @@ console.log('⑱i (B-3082) A CALL THE PROGRAM LET RUN BY ITSELF: a rule or the m
   } finally { HA.install({ userTodos: null, sessionKeyFor: null, activeSessions: null, log: { log() {}, warn() {} } }); }
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   check('⑱i the four sentences in zh and ja', [RULE, MODE, RULE + LATE, MODE + LATE].every((w) => [zh, ja].every((d) => d.includes(JSON.stringify(w) + ':'))));
+}
+
+// ═══ ㉔ A HELPER THAT WAITS FOR ITS OWN HELPERS, at the stream's reader (row B-939e; declared by Claude Code 2.1.335, seen in no run: made-up records) ═══
+// What a helper's end closes there: the watch of its log, and the kept records a restart plays again (session-meta `taskRecords`). Marked
+// `waiting_on_agents`, its notification closes neither; the wait's end closes both, also where a stop sends «killed» alone.
+console.log('㉔ (B-939e) a helper that waits for its own helpers keeps its log watched; the record kept for a restart says what holds');
+async function waitsLeg(consumer) {
+  const csSrc = read('src/server/stdout/claude-stream-json.js');
+  const engine = { _vsuPending: new Map(), resolveUsageKey: () => '__global__', usageEstimator: { noteLive() {} }, modelsMatch: () => false, servedDefinesModel: () => false, rerouteAnnouncedBy: () => null };
+  for (const part of (/const \{([^}]*)\} = engine;/.exec(csSrc) || ['', ''])[1].split(',')) {
+    const name = part.split(':')[0].replace(/\/\/.*$/, '').trim();
+    if (/^[A-Za-z_$][\w$]*$/.test(name) && !(name in engine)) engine[name] = () => {};
+  }
+  const activeSessions = new Map();
+  const { attach } = consumer.create({
+    activeSessions, engine, CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_request', 'control_response', 'control_cancel_request']), _seenStreamTypes: new Set(),
+    USAGE_SCANNER_PATH: path.join(scratch('helper-ask-waits'), 'none'), checkClaudeGoalStatus() {}, noteModelSeen() {}, sbSeenFirst: () => true, hosts: null, usageHistory: null, pagesRef: { current: null },
+  });
+  const helpers = { feedLive: N.feedLive, broadcastToSession() {}, broadcastActiveSessions() {}, readSessionMeta: () => ({}), writeSessionMeta() {}, updateSessionTodos() {}, applyTaskToolUpdate() {}, emitTaskListTodos() {} };
+  const warn = console.warn; console.warn = () => {};
+  const CALL = 'toolu_w24', ID = 'agw24', sys = (subtype, extra = {}) => ({ type: 'system', subtype, task_id: ID, tool_use_id: CALL, ...extra });
+  const start = sys('task_started', { task_type: 'local_agent', description: 'Survey the docs', is_backgrounded: true }), mark = sys('task_notification', { status: 'completed', waiting_on_agents: true });
+  const { tool_use_id: _call, ...bare } = start;
+  const notice = { type: 'user', message: { role: 'user', content: `<task-notification>\n<task-id>${ID}</task-id>\n<tool-use-id>${CALL}</tool-use-id>\n<status>completed</status>\n</task-notification>` } };
+  const run = async (n, more) => {
+    const id = 'sess-w24-' + n, s = { mode: 'chat', backend: 'claude', name: 'w24', cwd: '/tmp', host: null, claudeSessionId: null, backendSessionId: null, sockName: null, buffer: '', createdAt: Date.now(), _webuiId: id, _taskRecords: {} };
+    s._normalizer = new MessageManager(id); activeSessions.set(id, s);
+    const h = { data: null, onData(cb) { h.data = cb; }, onExit() {} };
+    try {
+      attach(s, id, h, helpers);
+      for (const r of [start, mark, ...more]) h.data(JSON.stringify(r) + '\n');
+      await new Promise((res) => setTimeout(res, 30));
+      const again = new MessageManager(id + '-again');   // what a restart plays: the kept records alone, over the call
+      again.convertHistory([{ type: 'assistant', message: { id: 'm', role: 'assistant', content: [{ type: 'tool_use', id: CALL, name: 'Agent', input: { description: 'Survey the docs' } }] } }, { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: CALL, content: [{ type: 'text', text: `Async agent launched successfully.\nagentId: ${ID} (internal)` }] }] } }]);
+      for (const r of N.taskReplayRecords(s._taskRecords)) again.replay(r.record, { at: r.at });
+      const ti = again.messages.find((m) => m.toolCallId === CALL).taskInfo;
+      return `${s.subagentWatchers.has(CALL) ? 'watched' : 'let go'}, ${ti.status}${ti.waits ? ' waits' : ''}`;
+    } finally {
+      activeSessions.delete(id); clearTimeout(s._taskRecordsTimer);
+      try { for (const w of (s.subagentWatchers || new Map()).values()) { if (w && w.retry) clearTimeout(w.retry); if (w && w.watcher && w.watcher.close) w.watcher.close(); } } catch {}
+    }
+  };
+  try {
+    return { waits: await run('a', []), on: await run('b', [start]), bare: await run('c', [bare]), end: await run('d', [sys('task_notification', { status: 'completed' })]), killed: await run('e', [{ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status: 'killed' } }]), notice: await run('f', [notice]), patch: await run('g', [{ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status: 'completed' } }]) };
+  } finally { console.warn = warn; }
+}
+{
+  const a = await waitsLeg(consumerMod);
+  check('㉔ THE FINDING: while it waits its log stays watched, and a restart draws it waiting; another patch of its changes neither', a.waits === 'watched, running waits' && a.patch === a.waits, a);
+  check('㉔ it goes on (its start, with its call or the task alone): watched, and a restart draws it running, not waiting', a.on === 'watched, running' && a.bare === a.on, a);
+  check('㉔ its end lets the log go, and a restart draws the end — its notification, the message that carries one, or «killed» alone', a.end === 'let go, completed' && a.notice === a.end && a.killed === 'let go, killed', a);
+  const MW = mutantCopies('helper-ask-waits', REPO), csSrc = read('src/server/stdout/claude-stream-json.js');
+  const b = await waitsLeg(MW.load('src/server/stdout/claude-stream-json.js', anchored(csSrc, 'const wait = helperWaitOf(msg), waitedCalls = [];', 'const wait = null, waitedCalls = [];', 'wait-unread'), 'wait-unread'));
+  check('㉔ RED CONTROL (the word not read here, as released): its log is let go while it only waits, and a stop that sends «killed» alone leaves it waiting after every restart', b.waits === 'let go, running waits' && b.killed === 'let go, running waits', b);
 }
 
 console.log(`\n${failed ? '✗' : 'ALL PASS'} (${passed} passed${failed ? `, ${failed} failed` : ''})`);

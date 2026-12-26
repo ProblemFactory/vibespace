@@ -111,6 +111,30 @@ const BG_MEASURED_ASK_TOOLS = Object.freeze(Object.keys(BG_MEASURED.asks));
 const TASK_END_KIND = /^task_(notification|updated):(completed|failed|killed|stopped|cancelled|canceled|error)$/;
 const TASK_ENDS = (kind) => kind === 'task_notification' || TASK_END_KIND.test(kind);
 
+/** A HELPER THAT WAITS FOR ITS OWN HELPERS (row B-939e; Claude Code 2.1.335 declares it, no run has shown it). A `task_notification` marked
+ *  `waiting_on_agents` (only ever true, beside `completed`) says the helper has NOT ended: it finished a turn and waits for agents it started.
+ *  THE WAIT IS OVER at the task's next start, its next notification (the record, or the message that carries one) or a `task_updated` that says
+ *  killed — and by no clock: a helper that never comes back ends with its conversation. → what one record says of one task's wait, or null when
+ *  it says nothing: { task, call, waits, status } (`status` = the word the record ends it with; `running` at a start and while it waits). */
+const NOTICE_RE = /^\s*<task-notification>/;
+function helperWaitOf(rec) {
+  if (!rec || typeof rec !== 'object') return null;
+  const say = (task, call, waits, status) => ({ task: String(task).slice(0, 64), call: typeof call === 'string' && call ? call : null, waits, status });
+  if (rec.type === 'system') {
+    if (rec.task_id == null) return null;
+    if (rec.subtype === 'task_started') return say(rec.task_id, rec.tool_use_id, false, 'running');
+    if (rec.subtype === 'task_updated') return rec.patch && rec.patch.status === 'killed' ? say(rec.task_id, null, false, 'killed') : null;
+    if (rec.subtype !== 'task_notification') return null;
+    const waits = rec.waiting_on_agents === true && rec.status === 'completed';
+    return say(rec.task_id, rec.tool_use_id, waits, waits ? 'running' : typeof rec.status === 'string' && rec.status ? rec.status : 'completed');
+  }
+  const text = rec.type === 'user' ? rec.message && rec.message.content : rec.type === 'queue-operation' ? rec.content : rec.type === 'attachment' ? rec.attachment && rec.attachment.prompt : null;
+  if (typeof text !== 'string' || !NOTICE_RE.test(text)) return null;
+  const tag = (name) => { const i = text.indexOf(`<${name}>`), j = i < 0 ? -1 : text.indexOf(`</${name}>`, i); return j < 0 ? '' : text.slice(i + name.length + 2, j).trim(); };
+  const task = tag('task-id');
+  return task ? say(task, tag('tool-use-id'), false, tag('status').toLowerCase() || 'completed') : null;
+}
+
 function versionCmp(a, b) {
   const x = String(a).split(/[^\d]+/).filter(Boolean).map(Number), y = String(b).split(/[^\d]+/).filter(Boolean).map(Number);
   for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; }
@@ -164,6 +188,11 @@ function factsStep(st, rec, now) {
       }
     }
   }
+  const w = helperWaitOf(rec);                                                // row B-939e: a kept task's wait, as the program declares it
+  if (w && Array.isArray(st.bgStarted)) {
+    const t = st.bgStarted.find((x) => x && x.id === w.task);
+    if (t && w.waits !== (t.waits === true)) { if (w.waits) t.waits = true; else delete t.waits; changed = true; }
+  }
   if (rec.type === 'assistant' && rec.message && Array.isArray(rec.message.content)) {
     if (!Array.isArray(st.tools)) st.tools = [];
     for (const b of rec.message.content) {
@@ -184,7 +213,7 @@ function factsFromSidecar(f) {
   if (!f || typeof f !== 'object' || f.v !== FACTS_VERSION) return null;
   if (!Array.isArray(f.bgStarted) || !Array.isArray(f.bgAsk)) return null;   // a v2 build before the task records: an older shape
   const okStart = (t) => !!t && typeof t === 'object' && t.id != null && Array.isArray(t.seen) && t.seen.length <= SEEN_MAX && t.seen.every((k) => typeof k === 'string');
-  const started = f.bgStarted.slice(-TASKS_MAX).filter(okStart).map((t) => ({ id: String(t.id).slice(0, 64), kind: typeof t.kind === 'string' ? t.kind.slice(0, 32) : null, seen: t.seen.map((k) => k.slice(0, 48)), ...(t.seenFull === true ? { seenFull: true } : {}) }));
+  const started = f.bgStarted.slice(-TASKS_MAX).filter(okStart).map((t) => ({ id: String(t.id).slice(0, 64), kind: typeof t.kind === 'string' ? t.kind.slice(0, 32) : null, seen: t.seen.map((k) => k.slice(0, 48)), ...(t.seenFull === true ? { seenFull: true } : {}), ...(t.waits === true ? { waits: true } : {}) }));
   const asks = f.bgAsk.slice(0, TOOLS_MAX).filter((n) => typeof n === 'string').map((n) => n.slice(0, 64));
   return { v: FACTS_VERSION, fromStart: f.fromStart === true, cli: typeof f.cli === 'string' ? f.cli.slice(0, 32) : null,
     bg: Array.isArray(f.bg) ? bgOf(f.bg.map((t) => ({ task_id: t && t.id, task_type: t && t.type, description: t && t.description }))) : null,
@@ -315,6 +344,11 @@ function trackedFacts(st, { keeps = null, turn = null, levelDeclared = null } = 
         : d === 'partial' ? `its CLI ${st.cli}: the background signal was not found in the bytes read (the read stops 64 MiB past the model catalog) — whether it has it is unknown`
         : `its CLI version ${st.cli} is above the measured span (${LEVEL_SPAN}) and its binary has not been read for the background signal yet${levelPending(d)}`;
     }
+  }
+  // row B-939e: a helper that waits for its own helpers is work this conversation still has. The program's own set names it, or the mark does
+  if (Array.isArray(out.background) && st && Array.isArray(st.bgStarted)) {
+    const waiting = st.bgStarted.filter((t) => t && t.waits === true && !out.background.some((b) => b.id === t.id));
+    if (waiting.length) out.background = [...out.background, ...waiting.map((t) => ({ id: t.id, type: t.kind, description: 'a helper that waits for helpers it started' }))];
   }
   const tools = st && Array.isArray(st.tools) ? st.tools : [];
   const timerTool = tools.find((n) => TIMER_TOOLS.includes(n));
@@ -472,4 +506,4 @@ function cellOf(row, fact) {
 module.exports = { WHY, ROW_FACTS, VERDICT_FIELDS, REASONS, verdictInput, endVerdict, refusalOf, PROPOSE_DOOR, PROPOSE_NO_VERB, shapeRow, cellOf,
   FACTS_VERSION, LEVEL_MEASURED_FROM, LEVEL_MEASURED_TO, LEVEL_DUMP_TO, LEVEL_RUN_TO, LEVEL_SPAN, TIMER_TOOLS, NON_TIMER_TOOLS, TIMERISH, BG_MAX, TOOLS_MAX, TASKS_MAX, SEEN_MAX,
   BG_MEASURED, BG_MEASURED_KINDS, BG_MEASURED_ASK_TOOLS, TASK_ENDS, bgDoubt, levelMeasured, factsFresh, factsStep, factsFromSidecar,
-  adoptionProof, factsAtAdoption, factsAdopted, trackedFacts };
+  adoptionProof, factsAtAdoption, factsAdopted, trackedFacts, helperWaitOf };

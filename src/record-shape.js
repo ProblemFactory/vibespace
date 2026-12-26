@@ -145,7 +145,9 @@ const SHAPES = {
   "claude:stream:system/hook_response": sh(['hook_id', 'hook_name', 'hook_event', 'output', 'stdout', 'stderr', 'exit_code', 'outcome']),
   "claude:stream:system/plugin_install": sh(['status', 'name', 'error']),
   "claude:stream:system/files_persisted": sh(['files', 'failed', 'processed_at']),
-  "claude:stream:system/task_notification": sh(['task_id', 'tool_use_id', 'status', 'reason', 'output_file', 'summary', 'usage', 'resource_links', 'skip_transcript', 'ambient']),
+  // waiting_on_agents (2.1.335): KNOWN since row B-939e — a helper that ended a turn and waits for helpers it started has NOT ended: its card, the
+  // count of what runs and the conversation's own «still at work» stay (src/helper-ask.js helperWaits). DECLARED by the source, seen in no run
+  "claude:stream:system/task_notification": sh(['task_id', 'tool_use_id', 'status', 'reason', 'output_file', 'summary', 'usage', 'resource_links', 'skip_transcript', 'ambient', 'waiting_on_agents']),
   "claude:stream:system/task_started": sh(['task_id', 'tool_use_id', 'description', 'subagent_type', 'is_backgrounded', 'spawn_depth', 'task_type', 'workflow_name', 'prompt', 'skip_transcript', 'ambient']),
   "claude:stream:system/task_updated": sh(['task_id', 'patch']),
   "claude:stream:system/background_tasks_changed": sh(['tasks']),
@@ -581,7 +583,6 @@ const FIELDS_335 = Object.freeze({
   'claude:stream:system/task_notification': {
     duration_ms: NAME_335('how long the task ran, in ms — the task card reads status and the summary'),
     summary_ends_in_waiting_note: NEW_335('@internal only as true: the summary\'s last line is the program\'s own note that the subagent has not reported yet and waits on its own background work — the task card reads status and the summary'),
-    waiting_on_agents: NEW_335('@internal only as true, with status completed: the subagent has NOT ended, it finished a turn and waits for agents it started, and the summary is not its result — the task card reads status and the summary'),
   },
   'claude:stream:tool_progress': {
     description: NAME_335('the description of the call that is running — the running card is drawn from the tool\'s own input'),
@@ -1108,7 +1109,7 @@ function unknownFieldsSample(record) {
 // r5513, the file READ, never run: no new subtype, no sentence; 18 fields on nine stream shapes: FIELDS_332; three off a stream shape:
 // FIELDS_332_ELSEWHERE; one zod non-record, page_texts; array / audio / boolean gone, never declared) + 2.1.335
 // (2026-12-26, row B-6455 — the last build whose source text was read, the file READ, never run: no new subtype, no sentence; `written_at` on 71
-// shapes at once: ENVELOPES; 17 fields on ten stream shapes: FIELDS_335 (16; control_cancel_request.answered KNOWN since row B-3082); two off a stream shape: FIELDS_335_ELSEWHERE; one nested key
+// shapes at once: ENVELOPES; 17 fields on ten stream shapes: FIELDS_335 (15; control_cancel_request.answered KNOWN since row B-3082, task_notification.waiting_on_agents since row B-939e); two off a stream shape: FIELDS_335_ELSEWHERE; one nested key
 // (session_metadata's goal); four zod non-records, a fetched page's answer). Each
 // pinned build has its TRACKED dump in scripts/fixtures/claude-cli/<version>.json, judged with no binary at all;
 // test-record-shape's binary oracle runs on whichever claude is installed and expects the rows of THAT build

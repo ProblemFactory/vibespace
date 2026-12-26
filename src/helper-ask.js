@@ -150,6 +150,11 @@ function askTarget(ask, t = fmt) {
   return more > 0 ? t('{first} … (+{n} more lines)', { first, n: more }) : first;
 }
 
+/** A HELPER THAT WAITS FOR ITS OWN HELPERS (row B-939e, Claude Code 2.1.335; declared by the program's source, seen in no run): a
+ *  `task_notification` marked `waiting_on_agents` (sent only as true, with status `completed`) is no end — the helper finished a turn and waits
+ *  for agents it started. What ends the wait is the task's next start or notification, or a `task_updated` that says killed. A mark beside any
+ *  other status is not what the program declares, and reads as no mark. (The wrapper reads the same by src/conversation-facts.js helperWaitOf.) */
+const helperWaits = (rec) => !!rec && rec.waiting_on_agents === true && rec.status === 'completed';
 const isTerminal = (ti) => !!(ti && typeof ti.status === 'string' && TERMINAL.has(ti.status));
 
 // ═══ THE ASK'S LIFE — ONE CLOSED TRANSITION TABLE (verify r3, 2026-09-26) ═══
@@ -627,7 +632,7 @@ module.exports = {
   askSubject, INBOX_SUBJECT_MAX, hiddenCharsOf, revealParts, revealHidden, SECOND_PRESS_MS, secondPressVerdict,
   HELPER_ASK_INBOX_MS, helperAskOf, askRecordOf, helperParentOf, askTarget, askState, hasPendingHelperAsk, helperLabelOf,
   pendingAsksOf, chipAsksOf, asksSignature, waitingChip, helperAskHead, helperAskSettledWords, mainAskSettledWords, lateAllowWords, inboxItemFor, inboxDueAt,
-  isStopRejection, isSubTerminated, SUB_TERMINATED_NOTE, agentStatusWords, answerSessionFor, answerRefusalWords,
+  isStopRejection, isSubTerminated, SUB_TERMINATED_NOTE, agentStatusWords, helperWaits, answerSessionFor, answerRefusalWords,
   // verify r3: THE TABLE
   ASK_STATES, ASK_EVENTS, ASK_EFFECTS, ASK_INITIAL, ASK_RECORD_EVENTS, ASK_TABLE, askTransition, isWaiting, answerVerdict,
   RESULT_EVENT_OF, isUnknownOutcome, // verify r5: the census's outcome word → the table's result event; the unknown speller

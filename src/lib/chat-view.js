@@ -7034,7 +7034,7 @@ class ChatView {
       // <task-notification> wakeup (2.233.0), which now lands here.
       if (fields.taskInfo.status && fields.taskInfo.status !== 'running') {
         this._freezeAgentStatus(msg.toolCallId, fields.taskInfo.status);
-      }
+      } else if (fields.taskInfo.status === 'running') this._thawAgentStatus(msg.toolCallId, !!fields.taskInfo.waits);
     }
   }
 
@@ -8469,6 +8469,17 @@ class ChatView {
     statusEl.classList.add('chat-agent-status-done');
   }
 
+  /** The helper runs (row B-939e): a line frozen by an end that was none is live again, and a line that says «responding» while the helper
+   *  waits for its own helpers says that. Nothing is drawn where the card has no line. */
+  _thawAgentStatus(toolCallId, waits) {
+    if (!toolCallId || !this._messageList) return;
+    const thawed = !!this._subagentDone?.delete(toolCallId);
+    const line = this._messageList.querySelector(`[data-tool-id="${toolCallId}"] .chat-agent-live-status`);
+    if (!line || (!thawed && (line.dataset.waits === '1') === waits)) return;
+    line.classList.remove('chat-agent-status-done');
+    this._onSubagentMessage(toolCallId, null);
+  }
+
   // THE HELPER WATCH (incident hotfix H3, 主开发 r6980): after a restart the hub no longer re-tells a running helper's earlier records —
   // it tells their COUNT once, before the first live record; the card adds it, so the number a person reads is the same. A count the
   // hub could not have whole (a read that failed, a transcript past its bound) is drawn with a «+» after it: never a number that looks
@@ -8547,6 +8558,9 @@ class ChatView {
       // Find description from stored messages
       const toolMsg = this._messages.find(m => m.toolCallId === parentToolUseId);
       const desc = toolMsg?.content?.[0]?.input?.description || '';
+      const waits = !!toolMsg?.taskInfo?.waits;   // B-939e: its last record is an old one while it waits for its own helpers
+      if (waits) activity = t('waits for its own helpers');
+      statusEl.dataset.waits = waits ? '1' : '';
       const threadId = toolMsg?.taskInfo?.receiverThreadIds?.[0] || '';
       const threadAttr = threadId ? ` data-thread-id="${escHtml(threadId)}"` : ` data-parent-tool-id="${escHtml(parentToolUseId)}"`;
       // A completed Agent card already has a View Log button in its header \u2014
