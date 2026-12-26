@@ -67,7 +67,7 @@ console.log('⑧ r5729 a body is its proposal\'s own file: the record stays smal
       if (r.proposal) { ids.push(r.proposal.id); bodies[r.proposal.id] = body; }
     }
     await cards.sync();
-    return { dataDir, api, cards, ids, bodies, sent, A, B };
+    return { dataDir, api, cards, ids, bodies, sent, A, B, e };
   };
   const SMALL = 256 * 1024, ONE = Math.ceil(MB / 3) * 4 + 4096;   // the small record's bound (leg (a)'s); one body's frozen text: its base64 and its request's line
   /** What this thread handles until the returned stop(): every tapped call's bytes with its loop turn, the body files read (off the loop), the longest turn's ms (printed only). */
@@ -174,6 +174,18 @@ console.log('⑧ r5729 a body is its proposal\'s own file: the record stays smal
   const red9b = K.api.ownerView().proposals.find((x) => x.id === rr.proposal.id);
   ok(!!(kc.hit >= 1 && kc.r.code === 'api_body_not_kept' && kcProps === 0 && kcLeft === 0 && red9 && red9.status === 'failed' && ks.hit >= 1 && ks.r.code === 'api_body_not_kept' && K.api.ownerView().proposals.length === nK && red9b && !red9b.resubmittedAs),
     '⑨ a body the storage cannot keep (its file\'s open PLACED to fail, EIO): the CALL is refused by name (api_body_not_kept), files nothing and leaves no file; a RESUBMIT of a redirected card is refused the same way, files nothing, the card not used up', { call: kc.r.code, left: kcLeft, resubmit: ks.r.code, was: red9 && red9.status });
+  // row B-f7b2: ITS ASKER GETS ANOTHER NAME WHILE THE NEW CARD's BODY IS BEING KEPT (askerKnown): the card is filed for the one it has by then
+  const renamed9 = async (Orch) => {
+    const w = await world8(Orch, { n: 0, fetch: (url) => (new URL(url).pathname === '/r/307-sensitive' ? new Response(null, { status: 307, headers: { location: SENS } }) : null) }), OWN9 = { ...w.A, id: 'conv-own' };
+    const c = (await w.api.call({ ...w.A }, { cred: 'lark-1', method: 'POST', path: '/r/307-sensitive', headers: { 'content-type': 'application/json' }, body: '{"x":1}' })).proposal; await w.api.approve(c.id, { by: 'user', digest: c.digest });
+    const FP = fs.promises, o = FP.open; let hit = 0, r = null;
+    FP.open = function (p0, ...a) { if (!hit && inBodies(String(p0))) { hit++; w.api.askerKnown(w.A.id, OWN9.id, () => { w.e.rows = w.e.rows.map((g) => (g.principal.id === w.A.id ? { ...g, principal: { ...g.principal, id: OWN9.id } } : g)); return true; }); } return o.call(this, p0, ...a); };
+    try { r = await w.api.resubmit(c.id, { by: 'user', digest: c.digest }); } finally { FP.open = o; }
+    if (!hit || !r.ok) throw new Error(`NOT FORMED: a card filed anew while its asker's name changes: ${r.code}`);
+    return [OWN9, w.A].map((who) => (w.api.proposalFor(who, r.proposal.id).ok ? 'reads' : 'no')).join();
+  };
+  const rn = await renamed9(ORCH), rnRed = await renamed9(MUT8.load('src/server/channel-api.js', anchored(fs.readFileSync(ORCHP, 'utf8'), 'const onWay = async (ctx, go) => { asking.add(ctx);', 'const onWay = async (ctx, go) => {', 'nobody is on the way'), 'nobody-on-the-way'));
+  ok(rn === 'reads,no' && rnRed === 'no,no', '⑨ a card filed anew while its asker gets another name is that one\'s to read (RED: it is filed under the name of before, for nobody)', { rn, rnRed });
   // (c) a body file SHORTER than the one approved; a PASSING read error (never «not on disk»: the card stays pending)
   const S9 = await world8(ORCH, { n: 0 });
   const sp = await S9.api.call(S9.A, up9(Buffer.alloc(4096, 9)));

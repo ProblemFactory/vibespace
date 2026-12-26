@@ -69,6 +69,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   // r14146 (the smaller points, B-1e09): THE DIRECT RUNS GOING ON NOW, each by its own stop — an access ended (by any writer) ends that
   // conversation's runs as a lock does (directAccessChanged); `card` = the Approve whose run it is (its outcome lands on that card)
   const directRuns = new Set();    // { ctx, cred, ac, card }
+  const asking = new Set();        // the callers whose calls are on their way (askerKnown): `onWay`
   const mountTokens = new Map();   // mountId -> { token, until } (a refreshed access token, memory only)
   const refreshing = new Map();    // mountId -> the ONE refresh in flight (single-flight) | { failedUntil } after a refusal (paced)
   // B-574d slice «channels-small-stores» (lane nl-journals, 主开发 r4939): THE STORE WRITER (src/store-writer.js — its thread does the temp,
@@ -642,16 +643,16 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
         }
       } finally { try { await rd.cancel(); } catch { } try { ac.abort(); } catch { } }
     }
-    const at = now();   // the landing's ONE time: its month folder, and the index's (the read finds the file by it)
+    const at = now(), under = ctx.id;   // the landing's ONE time: its month folder, and the index's (the read finds the file by it) · row B-f7b2: and the one name it lies under: its caller may be called otherwise by its end (askerKnown)
     let k;
-    try { k = await eng().apiKeep({ cred, conv: ctx.id, id: stream.id, at, name, mime, stated, stream: body(), bound: stream.bound }); }
+    try { k = await eng().apiKeep({ cred, conv: under, id: stream.id, at, name, mime, stated, stream: body(), bound: stream.bound }); }
     catch (e) { k = { ok: false, code: 'api_stream_broken', error: String((e && e.message) || e).slice(0, 200) }; }
     if (!k || !k.ok) cancel();   // a keep that never read the body (refused while held) leaves no socket reading
     if (revoked || tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran: true }), withheld: true, status: res.status };
     if (stopped) return { ok: false, code: 'api_stream_stopped', status: res.status, error: 'the asking call ended before the file came — nothing was kept' };
     if (slow) return { ...F.streamTooSlow(TOTAL_MS, { received: got }), status: res.status };
     // the full round's fold (e): a stop that lands AFTER the last chunk — the caller is gone: what landed goes again, nothing is kept for it
-    if (k && k.ok && stream.signal && stream.signal.aborted) { await eng().apiFileDrop({ cred, conv: ctx.id, id: stream.id, at }).catch(() => null); return { ok: false, code: 'api_stream_stopped', status: res.status, error: 'the asking call ended before the file came — nothing was kept' }; }
+    if (k && k.ok && stream.signal && stream.signal.aborted) { await eng().apiFileDrop({ cred, conv: under, id: stream.id, at }).catch(() => null); return { ok: false, code: 'api_stream_stopped', status: res.status, error: 'the asking call ended before the file came — nothing was kept' }; }
     if (!k || !k.ok) {
       const code = (k && k.code) || 'api_stream_broken';
       if (code === 'api_stream_too_large') return { ...F.streamTooLarge(stream.bound, { received: k.received }), status: res.status };
@@ -659,7 +660,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       if (code === 'api_stream_gone') return { ok: false, code, status: res.status, error: 'the account was removed while the file came — nothing was kept' };
       return { ok: false, code: 'api_stream_broken', status: res.status, error: `the file broke off while it came (${String((k && k.error) || 'it did not land').slice(0, 200)}) — nothing was kept, and it is not asked again by itself` };
     }
-    state.kept[stream.id] = { cred, conv: ctx.id, ...(stream.sess ? { sess: stream.sess, link } : {}), name, mime, bytes: k.bytes, at };   // r8348 / r8367: the hub's OWN conversation id and its link, kept with the file — the one judge reads them
+    state.kept[stream.id] = { cred, conv: under, ...(ctx.id !== under ? { known: ctx.id } : {}), ...(stream.sess ? { sess: stream.sess, link } : {}), name, mime, bytes: k.bytes, at };   // r8348 / r8367: the hub's OWN conversation id and its link, kept with the file — the one judge reads them
     const ids = Object.keys(state.kept);
     // the full round's fold (b): an entry the index LETS GO takes its file with it (past the bound the oldest go; no file stays where no
     // read and no sweep reaches it)
@@ -679,7 +680,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (tierNow(ctx, cred).tier === 'none') return noTier(ctx);
     if (hold.held()) return heldRefusal();   // the door's own record unread: said by name (api_unread), never «not found»
     const e0 = state.kept[String(id || '')];
-    if (!e0 || e0.cred !== String(cred) || !(e0.conv === ctx.id || (sess && e0.sess === String(sess)))) return { ok: false, code: 'not-found', error: 'no such kept file of yours' };   // its principal id, or the hub's own session key it was kept under (r8348)
+    if (!e0 || e0.cred !== String(cred) || !(e0.conv === ctx.id || e0.known === ctx.id || (sess && !e0.known && e0.sess === String(sess)))) return { ok: false, code: 'not-found', error: 'no such kept file of yours' };   // its principal id, or the hub's own session key it was kept under (r8348), which speaks for nobody once it is known whose it is
     if (accountGone(e0.cred)) return { ok: false, code: 'api_file_removed_with_account', error: `«${e0.name}» was removed with its account when the user removed that account — it is no longer on this hub; nothing else removed it` };
     let f = null;
     try { f = await eng().apiFileOf({ cred: e0.cred, conv: e0.conv, id: String(id), at: e0.at, name: e0.name, mime: e0.mime }); } catch { f = null; }
@@ -825,7 +826,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   const pending = () => Object.values(state.proposals).filter((p) => p.status === 'pending');
   // ── WHOSE A FILED CALL IS NOW (row B-8e40, 主开发 r16934): the law of a draft in the Outbox at this door (kb-file-structure «WHOSE A DRAFT IS NOW»). The record keeps the id it was filed under (`conv`, its log
   // lines, the card it stands on); who may read it back, by whose access it is judged, whose waiting calls are counted and who is told how it ended goes by the id its conversation has NOW, asked as it is used
-  const askedBy = (p) => ({ id: p.conv, at: p.at });
+  const askedBy = (p) => (p.known ? { id: p.known.id, at: p.known.at } : { id: p.conv, at: p.at });   // (`known`: askerKnown below)
   let askersOwed = false;   // somebody was answered «not known just now»: said when the list reads (offNames below)
   const askersNow = (list) => { const who = SB.doersNow(namesNow, list.map(askedBy)); if (who.some((w) => w.unread)) askersOwed = true; return who; }, askerNow = (p) => askersNow([p])[0];
   /** how many of the caller's calls on one credential wait for the user → { n }, or { no } while whose they are cannot be asked: the bound could not be kept, so nothing is filed. `at`: when the call came in, for
@@ -836,11 +837,30 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   const askerCtx = (p) => { const who = askerNow(p), moved = !!who.id && who.id !== p.conv; return { ...judgedCtx(moved ? { ...p.principal, id: who.id } : p.principal), ...(p.copyOf && !moved ? { forkOf: p.copyOf } : {}) }; };   // row B-f7b2: + whose copy it is, until it has an id of its own
   const ASKER_UNSHOWN_WORDS = 'This was asked under an id its conversation may no longer have, and nothing shows which one it has now — nothing ran; the card stays. Reject it and let the agent ask again';
   const askerUnsaid = (p) => { const who = askerNow(p); return who.id ? null : who.unread ? { ok: false, code: 'groups_unreadable', error: HELD_TIER_WORDS } : { ok: false, code: 'owner_not_shown', error: ASKER_UNSHOWN_WORDS }; };
+  /** row B-f7b2: A COPY THAT WAS SERVED UNDER ITS WINDOW'S NAME HAS ITS OWN CONVERSATION AFTER ALL (src/server/window-standing.js copyKnown). No list says what a window's name became, so its filed calls say it themselves:
+   *  `known`, the id they go by from then on, beside the name they were filed under; what was allowed always under that name is its own. Nothing is added: where that was taken back meanwhile there is nothing, and asked
+   *  twice the second finds nothing. `first()`: its access, which goes BEFORE its calls and not at all while this store is unread: a card whose asker has no access is withdrawn. → true: done | false: not now, nothing moved here */
+  function askerKnown(page, id, first = () => true) {
+    if (hold.held() || !first()) return false;
+    // …and what is ON ITS WAY goes by that id from this turn on: a command that runs, a call whose answer is awaited. Its access has moved, so by the earlier name it would be ended, or its answer withheld, as of one that was taken back
+    for (const ctx of [...asking, ...[...directRuns].map((e) => e.ctx)]) if (ctx && ctx.kind === 'agent' && ctx.id === page) { ctx.id = id; delete ctx.forkOf; }
+    for (const [k, l] of [...stamps]) if (k.endsWith(`|${page}`)) { const to = `${k.slice(0, -page.length)}${id}`; stamps.delete(k); stamps.set(to, [...(stamps.get(to) || []), ...l].sort((a, b) => a - b)); }   // (its calls of today count on)
+    for (const [k, v] of [...hourRan]) if (k.includes(`|${page}|`)) { hourRan.delete(k); hourRan.set(k.replace(`|${page}|`, () => `|${id}|`), v); }   // (and those of an hour that was given it)
+    const at = now(), calls = Object.values(state.proposals).filter((p) => p.conv === page && !p.known), files = Object.values(state.kept).filter((e) => e && e.conv === page && !e.known), always = state.shapes.filter((s) => s.principal === `agent:${page}`);
+    for (const p of calls) p.known = { id, at };
+    for (const e of files) e.known = id;   // (a file kept for it lies where it lay: `conv`)
+    const has = always.filter((s) => state.shapes.some((x) => x.principal === `agent:${id}` && x.cred === s.cred && x.shape === s.shape && x.keptHeld !== true));   // (…given to it by its own name meanwhile: one is left, so whoever takes that back has taken it back)
+    state.shapes = state.shapes.filter((s) => !has.includes(s)); for (const s of always) if (!has.includes(s)) { s.principal = `agent:${id}`; delete s.copyOf; }
+    if (calls.length || files.length || always.length) { save(); notifyOwner(calls.map((p) => p.id)); }
+    return true;
+  }
   /** …of one filed call, for its card: { id } | { unread } | { unshown }; null = no such call */
   const askerOf = (id) => { const p = state.proposals[String(id || '')]; return p ? askerNow(p) : null; };
   // r12488: the badge's count is read through the shown view (shownOf), as the cards are — a Reject still landing counts pending in both
   const notifyOwner = (changed) => { try { broadcast({ type: 'channel-api-updated', changed, pending: Object.values(state.proposals).filter((p) => shownOf(p).status === 'pending').length }); } catch {} };
 
+  /** one call from its first line to its answer: its caller may get another name meanwhile (askerKnown) */
+  const onWay = async (ctx, go) => { asking.add(ctx); try { return await go(); } finally { asking.delete(ctx); } };
   // ── THE AGENT'S VERBS (each asks the tier first; `call` again after every await) ──
   /** The credentials this conversation may use (tier ≠ none). */
   function creds(ctx) {
@@ -1393,7 +1413,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       return { ok: true, running: true, says: 'it runs; its outcome lands on the card', proposal: proposalView(p) };
     }
     const kept = {};
-    const r = await run(ctx, p.cred, c, req, kept);
+    const r = await onWay(ctx, () => run(ctx, p.cred, c, req, kept));
     p.status = r.ok ? 'ran' : 'failed'; p.endedAt = now();   // (its end, not the press: its hour in the owner's list)
     p.result = r.ok ? { status: r.status, headers: r.headers, json: r.json, text: r.text, binary: r.binary || false, bytes: r.bytes, truncated: r.truncated, ...(r.scopeSays ? { scopeSays: r.scopeSays } : {}) } : { code: r.code, error: r.error, ...(r.to ? { status: r.status || null, from: r.from, to: r.to, why: r.why, resubmit: r.resubmit === true } : {}) };
     // 重新提交 (B-fc37): the target the vendor pointed at, kept SERVER-side (its query may be signed) for resubmit()
@@ -1469,6 +1489,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const orig = F.thaw(p.frozen, kept0), c = credentialOf(p.cred);
     if (!orig || !c) return { ok: false, code: 'api_frozen_mismatch', error: !orig ? (p.frozen.bodyFile && !kept0 ? 'the request\'s body is not on disk any more — nothing filed' : 'the frozen request no longer matches its digest — nothing filed') : 'the credential is gone' };
     const askedAt = now(), ctx = askerCtx(p);   // the recorded list: its own mark + the hold now (主开发 05:42Z (3)); row B-8e40: by the id its conversation has now, and the new card is filed under it, as of now
+    return onWay(ctx, async () => {
     const tr = tierNow(ctx, p.cred);
     if (tr.tier === 'none' && heldTierUnknown(ctx, p.cred)) return unknownRefusal(p.principal);   // the follow-owed read: unknown, never «no longer holds»
     { const no = askerUnsaid(p); if (no) return no; }
@@ -1496,6 +1517,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const owedLine = linesLeft(left, [p.cred]) ? owedOf('the new card was filed') : {};
     if (!landed) return { ...notOnDisk('The new card was filed'), ...owedLine };
     return { ok: true, proposal: proposalView(np), ...owedLine };
+    });
   }
   /** r5931 M2: a Reject's MARK (status, who, why, its audit line) — nothing written yet: its caller lands it (one landing a press) */
   function markRejected(id, { reason = null, by = 'user' } = {}) {
@@ -1658,7 +1680,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     askersSaid = said; askersOwed = false; notifyOwner(moved.map((p) => p.id));
   });
   const close = () => { try { offShapeLift(); } catch { } try { offNames(); } catch { } hold.stop(); };
-  return { directAccessChanged, endRunningCommandsAtStart, creds, docs, call, keptFileOf, apiOrphans, removeApiOrphans, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, bodyTextOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, auditWritten, auditLost, askerOf, lineOwedOf: runLineOwed, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
+  return { directAccessChanged, endRunningCommandsAtStart, creds, docs, call: (ctx, input) => onWay(ctx, () => call(ctx, input)), keptFileOf: (ctx, ...a) => onWay(ctx, () => keptFileOf(ctx, ...a)), apiOrphans, removeApiOrphans, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, bodyTextOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, auditWritten, auditLost, askerOf, askerKnown, lineOwedOf: runLineOwed, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
 }
 
 module.exports = { create, AUDIT_RING_BYTES, TAIL_LINES, TAIL_BYTES };

@@ -901,7 +901,8 @@ function namesNow(principals, roster) {
 const movedAs = ({ looked, ...e }, key) => ({ ...e, key });
 /** row B-9bf6 (主开发 r11333 J1): a grant belongs to the CONVERSATION — `row` with every local conversation entry that names `from`
  *  naming `to` instead, in `to` and in `except` alike, each entry's own fields kept. MOVED, never added: a list that already names
- *  `to` is left as it is (no merge — no principal gained or lost there). → {row, moved} (moved 0 ⇒ the same row, untouched).
+ *  `to` is left as it is (no merge — no principal gained or lost there); but where `from` is a WINDOW's name it goes (row B-f7b2): it
+ *  named that same conversation before it had an id, and left there it would come back once a person takes the conversation itself off. → {row, moved} (moved 0 ⇒ the same row, untouched).
  *  `forkWaits` (row B-3a0a): a fork of `from` waits for its first message. It has no name yet and is judged by the id it shows (`forkOf`
  *  above), so a list that leaves `from` out goes on naming it, beside the new name (`stays`): the move lets nobody in */
 function moveConversationKey(row, from, to, { forkWaits = false } = {}) {
@@ -912,9 +913,9 @@ function moveConversationKey(row, from, to, { forkWaits = false } = {}) {
   // BOUNDARY (r11397 d): the test reads the model's DECLARED entry fields only — a door whose mark lived only BESIDE the row (a sidecar,
   // not a declared field) would not be caught by it
   if (Object.values(ENTRY_FIELDS[row.door] || {}).includes('mac')) return { row, moved: 0 };
-  let moved = 0;
+  let moved = 0; const page = /^webui:/.test(f), its = (e) => !!e && e.kind === 'conversation' && e.key === f;
   const has = (list, k) => Array.isArray(list) && list.some((e) => e && e.kind === 'conversation' && e.key === k);
-  const each = (list) => (!Array.isArray(list) || has(list, t) ? list
+  const each = (list) => (!Array.isArray(list) ? list : has(list, t) ? (page && list.some(its) ? list.filter((e) => !its(e) || !++moved) : list)
     : list.map((e) => (e && e.kind === 'conversation' && e.key === f ? (moved++, movedAs(e, t)) : e)));
   const next = { ...row, to: each(row.to), except: each(row.except) };
   // r11365 K5: never a row that gives AND leaves out the same conversation (the store's write check refuses it: except_conflicts) —

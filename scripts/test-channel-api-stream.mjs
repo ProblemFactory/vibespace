@@ -589,6 +589,17 @@ console.log('⑩ the full round of the pick (主开发 r9037): the removal says 
   const lr = await leftAfter(RedLeft);
   ok(lr.afterCut.some((n) => n === '_about.json') && lr.afterSweep.length > 0, `RED CONTROL: a files door that leaves the call's folders keeps ${lr.afterCut.length} names after a refusal (${lr.afterCut.filter((n) => n === '_about.json').length} _about.json) — the leg above would go red`);
 
+  // row B-f7b2: ITS CALLER GETS ANOTHER NAME WHILE THE FILE COMES (askerKnown: a copy served by its window's name whose own conversation is known now). The file lies under the name it came for, and is its caller's to read, as is one kept before
+  const OWN = { kind: 'agent', id: 'conv-own', name: 'Agent', groups: [] }, renamed = async (Orch) => {
+    const w = await world({ autoMB: 64, Orch }); w.W.next = () => answer(bodyOf({ total: 8192 }, { sent: 0 })); const before = await ask(w.api, { ...AG });
+    w.e.apiKeep = async (s) => { const k = await w.eng.apiKeep(s); w.api.askerKnown(AG.id, OWN.id, () => { w.e.rows = w.e.rows.map((g) => (g.principal.id === AG.id ? { ...g, principal: { ...g.principal, id: OWN.id } } : g)); return true; }); return k; };
+    const r = await ask(w.api, { ...AG }); if (!before.ok || !r.ok) throw new Error(`NOT FORMED: two files to be kept: ${before.code} ${r.code}`);
+    const read = async (who, x) => { const f = await w.api.keptFileOf(who, A, x.kept.id); return f.ok ? fs.statSync(f.file).size : f.code; };
+    return [await read(OWN, r), await read(OWN, before), await read(AG2, r), await read(AG2, before)].join();
+  };
+  const whole = await renamed(ORCH), noFile = await renamed(MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, 'state.kept[stream.id] = { cred, conv: under, ...(ctx.id !== under ? { known: ctx.id } : {}),', 'state.kept[stream.id] = { cred, conv: ctx.id,', 'by-the-name-of-its-end'), 'by-the-name-of-its-end')), noName = await renamed(MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, 'for (const e of files) e.known = id;', '', 'files-stay-behind'), 'files-stay-behind'));
+  ok(whole === '8192,8192,not-found,not-found' && noFile === 'api_file_gone,8192,not-found,not-found' && noName === '8192,not-found,not-found,not-found', 'a file that comes while its caller gets another name is there for it, as is one kept before, and for nobody else (RED: the record names the folder of the new name, where no file lies; the files kept before stay behind)', { whole, noFile, noName });
+
   // fold (e): a stop that lands AFTER the last chunk (once the keep landed): the caller is gone, so nothing is kept for it
   const lateStop = async (Orch) => {
     const w = await world({ autoMB: 64, Orch });

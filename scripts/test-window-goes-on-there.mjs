@@ -3,7 +3,7 @@
 // The hub is the one of scripts/test-window-goes-on.mjs (scripts/lib/goes-on-world.mjs: the real Task Group store, ops and hook routes), and the computer made of words under it is the PAIRED machine's, with a clock of its own. Its agent
 // judges as the real one does (src/claude-lock-rule.js answersOf over those files, answerFor, the one walk kept five seconds of src/discovery-facts.js); only its child process and its link are made up. No program is started, no file of anybody is read:
 //   ① a clear, the call before the lock · ② the two clocks, by a branch · ③ an older one brought back, and the way home · ④ a program inside that calls · ⑤ what is handed into the window meanwhile · ⑥ a link that is away in between, and the seconds after it is back ·
-//   ⑦ a start of the hub, and an agent that does not know these answers · ⑧ the way back to a program the machine held, by its holder's mark · ⑨ a list to pick from, and a start line sent again · ⑩ who else asks
+//   ⑦ a start of the hub, and an agent that does not know these answers · ⑧ the way back to a program the machine held, by its holder's mark · ⑨ a list to pick from, and a start line sent again · ⑩ who else asks · ⑪ what a copy was given under the window's name
 // The form of the answer and the ladder that asks: scripts/test-claude-there.mjs. The mark as the holder's own text writes it: scripts/test-dial-terminal-hold.mjs. The real agent: scripts/test-sysinfo-op.mjs, scripts/test-agentd-session.mjs.
 // Beside a rule, a copy of the product without it, red for it.
 // Run: node scripts/test-window-goes-on-there.mjs
@@ -279,6 +279,36 @@ console.log('— ⑩ WHO ELSE ASKS');
   const src = [read('src/ws-create.js'), read('src/server/usage-pool-engine.js')];
   const lookups = src[1].split('windowMayRun(').length - 1, named = src[1].split('\n').filter((l) => /windowMayRun\([^\n]*on: [st]\.host \|\| null/.test(l)).length;
   ok(/mayRunIt = [^\n]*on: data\.hostId \|\| null/.test(src[0]) && lookups === 4 && named === 4, 'the start and each of the pool\'s own restarts say which machine they mean', { lookups, named });
+}
+
+console.log('— ⑪ WHAT A COPY WAS GIVEN UNDER THE WINDOW\'S NAME (row B-f7b2)');
+{
+  // The window began as a copy and was served by its own name, for its machine could not tell its conversation: a key was given to that name. Its machine has told it by now, and before the pass that carries the key on has run, its program goes on with a next one, and with another behind that
+  const GS = require('../src/server/grants-store.js'), KEY = ['automation-key-use', 'ag-1'], PAGE = 'webui:sess-1', FIRST = 'the first', WINDOW = 'the window';
+  const CARDS = {}, NEXTS = {};   // (whose the cards under the window's name became, of each run · and one that the next conversation filed there before its first status)
+  const given = async (tag, { older = false, since = false, note = true, shut = 'never', HUBS = SW } = {}) => {
+    const g = GS.create({ memory: true, now: () => 1 }), n = {}; let calls = 0, s = null, open = shut === 'never', cards = PAGE, next = null;
+    const moves = (id, was, { rights = true } = {}) => { if (cards === PAGE) cards = was; if (next === PAGE) next = was; if (rights) g.moveConversation(`webui:${id}`, was, 'window-went-on'); return true; };
+    const carries = HUBS.copyKnownIn({ grants: () => g, moves, callOp: (op, _page, _cid, first) => { if (op !== 'apiAskerKnown') return { messages: 0, wakes: 0 }; if (!open && !(shut === 'second' && (W.nobodyOf(s) || {}).was === n.X)) return false; calls++; return first() === true; } });
+    const t = await terminal(tag, { HUBS, outs: { moves, carries } }); s = t.s; Object.assign(s, { _forkSourceId: cid('source'), _copyOwn: !older && !since, _startAs: note ? { copy: true } : {} }, older ? { _begunId: null, _begunNot: { is: 'older', why: 'before', id: t.A, groups: [] } } : {});
+    if (!g.set(...KEY, { to: [{ kind: 'conversation', key: PAGE }], except: [] }, 'user').ok) throw new Error('NOT FORMED: a key given to the window\'s name');
+    const nameOf = (key) => ({ [PAGE]: WINDOW, [t.A]: FIRST, [n.X]: 'the next', [n.Y]: 'the one behind it' })[key] || 'another', who = () => ((g.rowsFor(...KEY)[0] || {}).to || []).map((e) => nameOf(e.key)).join() || 'nobody', out = [];
+    for (const k of ['X', 'Y']) { const c = await clears(t); n[k] = c.X; await t.pass(2500); if (t.stands()[0] !== c.X) throw new Error(`NOT FORMED: its program went on by a clear: ${J(t.stands())}`); out.push(who()); if (k === 'X') next = PAGE; if (shut === 'first') open = true; await quietly(() => t.w.prompt('sess-1', c.X)); if (cards === PAGE) cards = c.X; if (next === PAGE) next = c.X; out.push(who()); }   // (its first status takes what stands under the window's name by then: src/agent-routes/status.js)
+    CARDS[tag] = nameOf(cards); NEXTS[tag] = nameOf(next); return [...out, calls];
+  };
+  const own = await given('copy-own'), older = await given('copy-older', { older: true }), late = await given('copy-late', { shut: 'first' }), later = await given('copy-later', { shut: 'second' });
+  ok(same(own, [FIRST, FIRST, FIRST, FIRST, 1]) && same(late, [WINDOW, FIRST, FIRST, FIRST, 1]) && same(later, [WINDOW, WINDOW, FIRST, FIRST, 1]), 'the copy began in this window: the key goes with it as its program leaves it, by the road that carries its waiting calls too; where that road is shut then, at the next call, or as the next one is left, and still to the copy', { own, late, later });
+  ok(same(older, [WINDOW, WINDOW, WINDOW, WINDOW, 0]), 'an older conversation that somebody brought back in it, left again: it gets nothing of what the copy was given, and none of those behind it does', older);
+  const elsewhere = await given('copy-elsewhere', { since: true }), young = await given('copy-elsewhere-red', { since: true, HUBS: cutOf(STAND, 'W.rightsOf(s, n)', 'W.rightsOf({ ...s, _copyOwn: true }, n)', 'whatever-is-younger') });
+  ok(same(elsewhere, older) && young[0] === FIRST, 'nor does one that began elsewhere after the window was opened and was brought back in it (RED: a copy that asks only whether it is younger than the window)', { elsewhere, young });
+  await given('copy-cards-red', { shut: 'second', HUBS: cutOf(STAND, "carries(id, was, { bare }) || (!bare && moves(id, was, { rights: false }) ? 'bare' : false)", 'carries(id, was)', 'all-or-nothing') });
+  await given('copy-next-red', { shut: 'first', HUBS: cutOf(STAND, 'carries(id, was, { bare })', 'carries(id, was)', 'all-of-it-again') });
+  ok(same(['copy-own', 'copy-late', 'copy-later', 'copy-older'].map((k) => CARDS[k]), [FIRST, FIRST, FIRST, FIRST]) && CARDS['copy-cards-red'] === 'the next', 'its status and its cards go to the one that is left as it is left, also while the road of its rights is shut (RED: they wait with the rights, and the next one\'s first word takes them)', CARDS);
+  ok(same(['copy-own', 'copy-late', 'copy-later'].map((k) => NEXTS[k]), ['the next', 'the next', 'the next']) && NEXTS['copy-next-red'] === FIRST, 'and what the next one filed there meanwhile is its own when the rights go at last (RED: a second try that takes everything under the window\'s name along gives it to the first)', NEXTS);
+  const OLD = 'const was = n.was, k = of(s), unspoken = s._nextWaits === true, noted = W.copyNoted(s);', forgets = await given('copy-older-red-3', { older: true, note: false, HUBS: cutOf(STAND, OLD, OLD.replace('W.copyNoted(s)', 'null'), 'nobody-notes-it') });
+  const any = await given('copy-older-red', { older: true, HUBS: cutOf(STAND, 'W.rightsOf(s, n)', "'its'", 'whoever-is-left') }), bare = await given('copy-older-red-2', { older: true, note: false }), lost = await given('copy-later-red', { shut: 'second', HUBS: cutOf(STAND, 'early(id); const rights = W.rightsOf(s, n), did = goes(id, was, rights); if (!k.early) k.early = did', 'const rights = W.rightsOf(s, n), did = goes(id, was, rights); k.early = did', 'the-last-one-is-owed') });
+  ok(same(bare, older) && forgets[0] === WINDOW && forgets[2] === 'the next', 'a copy that a release before this one opened says nowhere that it is one but by its source: that is noted before its first conversation is let go, so none behind it gets anything either (RED: nobody notes it, and the next one is handed the key)', { bare, forgets });
+  ok(any[0] === FIRST && same(lost, [WINDOW, WINDOW, WINDOW, WINDOW, 0]), 'RED: a hub that gives the window\'s name to whoever is left hands the older one the key; and one that keeps the last debt alone never carries the first', { any, lost });
 }
 SW.install(null);
 report();

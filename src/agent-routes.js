@@ -329,7 +329,7 @@ function waitsLine(n, ahead, room) {
   const said = `(${n} message${n === 1 ? ' waits' : 's wait'} for this conversation — read ${n === 1 ? 'it' : 'them'} now, in this turn: vibespace-msg stash)`;
   return Buffer.byteLength(said, 'utf-8') + (ahead > 0 ? 2 : 0) <= room ? said : '';
 }
-/** row B-f7b2: the name what waits for a conversation's next prompt waits under: its own id, or the page's name of a copy that nobody can ever tell its own (how a card of it ended) */
+/** row B-f7b2: the name what waits for a conversation's next prompt waits under: its own id, or the page's name of a copy that nobody can tell its own (how a card of it ended) */
 const waitsUnder = (s, id, cid) => { if (cid) return cid; const a = require('./caller-facts.js').askerOf(s, id); return a.forkPending === false ? a.conversationId : null; };
 /** …and B-698b, first of all: a conversation that is open in a terminal window is handed what its last chat process left in its program's own queue (the ladder judges which one that is) */
 function drainStashUnderCap(deliver, cid, ahead, log = console.log, carry = null) {

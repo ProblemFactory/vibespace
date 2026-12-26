@@ -48,7 +48,7 @@ let installed = NONE;
 const install = (one) => { installed = one || NONE; return installed; };
 const current = () => installed;
 
-function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => { }, notice = () => { }, kept = () => false, keptReady = async () => { }, startsNow = () => false, moves = () => true, along = () => true, landing = async () => { }, stillOwed = () => true, owedYet = () => [], leaves = () => false, fullRow = () => null, owes = () => false, forgets = () => { }, cut = () => { }, sessionsDir = path.join(os.homedir(), '.claude', 'sessions'), projectsDir = path.join(os.homedir(), '.claude', 'projects'),
+function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => { }, notice = () => { }, kept = () => false, keptReady = async () => { }, startsNow = () => false, moves = () => true, carries = null, along = () => true, landing = async () => { }, stillOwed = () => true, owedYet = () => [], leaves = () => false, fullRow = () => null, owes = () => false, forgets = () => { }, cut = () => { }, sessionsDir = path.join(os.homedir(), '.claude', 'sessions'), projectsDir = path.join(os.homedir(), '.claude', 'projects'),
   procDir = '/proc', fsp = fs.promises, hung = (fp) => require('../adapters/codex').fileStorageHung(fp), sidecar = (id) => require('./wrapper-files.js').readSidecarFacts(buffersDir, id, null), now = Date.now, later = setTimeout, drop = clearTimeout, log = console, isClaude = (pid) => require('../cli-identity.js').isCliProcess(pid, 'claude') } = {}) {
   /** what is known of a window beside its fact: its program { pid, start } (`witness`; `mute`: one whose lock carries no stamp of its writer, so that nothing here can prove what it runs), when it was last heard to run what it holds, its chain, and what was told on the way */
   const KEPT = new WeakMap();
@@ -245,14 +245,14 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   function letGo(id, s, { ending = false } = {}) {
     const n = W.nobodyOf(s); if (!n || n.left || !n.was) { if (n) n.left = true; return; }
     n.before = { at: s._letGoAt || null, older: s._letGoOlder === true };
-    const was = n.was, k = of(s), unspoken = s._nextWaits === true; let paid = false;
+    const was = n.was, k = of(s), unspoken = s._nextWaits === true, noted = W.copyNoted(s); let paid = false; if (noted) s._startAs = noted;   // (row B-f7b2: a copy that an earlier release opened)
     const each = (what, fn) => { try { fn(); } catch (e) { log.warn(`[standing] ${id}: ${what} of conversation ${was} did not end as it should (${(e && e.code) || 'an error'})`); } };
     each('what was staged', () => require('../turn-carry.js').leave(s));
     if (!unspoken && !ending) each('what its start still owed it', () => ops.owedLeft(id, s, was));   // (at an end whoever ends the window has noted it: conversation-ops noteRun)
     if (!unspoken) each('what it ran on', () => ops.savePicksLeft(id, s, was));   // (one nobody spoke to has no settings of its own)
     else if (s._forkSourceId) each('how it was to run', () => { n.gives = was; paid = branchGoes(id, s, was); });
     if (n.gives) each('how the next one runs', () => givesNow(s, n, n.gives));   // (as that stands at this moment, whichever it is: one nobody spoke to hands on whose it was to take)
-    if (!unspoken) each('what stands under the name of the window', () => { k.early = moves(id, was) ? null : was; });   // (…nor made anything: what stands there waits for the next one somebody speaks to)
+    if (!unspoken) each('what stands under the name of the window', () => { early(id); const rights = W.rightsOf(s, n), did = goes(id, was, rights); if (!k.early) k.early = did === true ? null : { was, rights, bare: did === 'bare' }; });   // (…nor made anything: what stands there waits for the next one somebody speaks to)
     if (!ending) each('what it borrowed', () => forgets(id, s));   // (at an end the window's own teardown does)
     each('its sends', () => require('./sent-record.js').letGo(s));
     k.name = { name: s.name, explicit: s._nameExplicit === true };
@@ -263,7 +263,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     s._begunId = null; s._nextWaits = false;
     s.name = plainName(id); s._nameExplicit = false;
     n.left = true;
-    if (!ending) keepMeta(id, s, { ...patch, ...((unspoken && !paid) || !s._picks ? {} : { picks: s._picks, savedAtStart: s._savedAtStart || null }), ...(unspoken ? ops.ticksOf(s) : {}), name: s.name, nameExplicit: false, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder, begunId: null, nextWaits: false, nobody: n });
+    if (!ending) keepMeta(id, s, { ...patch, ...(noted ? { startAs: noted } : {}), ...((unspoken && !paid) || !s._picks ? {} : { picks: s._picks, savedAtStart: s._savedAtStart || null }), ...(unspoken ? ops.ticksOf(s) : {}), name: s.name, nameExplicit: false, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder, begunId: null, nextWaits: false, nobody: n });
     log.log(`[standing] ${id}: ${ending ? 'the window ends' : 'its program went on'}: conversation ${was} is let go`);
   }
   /** what a start call told on the two facts alone moved, taken back: that conversation is not this window's */
@@ -554,7 +554,9 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   // ── asked by others ──
   /** the name what a page asks for by its window's id is kept under now (src/window-standing.js windowScope); a window that is gone: its id */
   /** before an act of the window moves what stands under its name to its conversation: what a store held unread kept there goes to the one that was left */
-  const early = (id) => { const s = activeSessions.get(id), k = s && KEPT.get(s); if (k && k.early && moves(id, k.early)) k.early = null; };
+  const early = (id) => { const s = activeSessions.get(id), k = s && KEPT.get(s); if (!k || !k.early) return; const { was, rights, bare } = k.early, did = goes(id, was, rights, bare); if (did === true) k.early = null; else if (did === 'bare') k.early.bare = true; };
+  /** …its rights as that rule says whose they are (src/window-standing.js rightsOf): a copy's go by the road that carries its waiting calls too; where that one cannot go now, its status and its cards go all the same, for the next one's first word would take them along (→ 'bare': its rights alone are owed, and what stands there from then on is the next one's) */
+  const goes = (id, was, rights, bare = false) => (rights !== 'copy' || !carries ? moves(id, was, { rights: rights !== 'none' }) : carries(id, was, { bare }) || (!bare && moves(id, was, { rights: false }) ? 'bare' : false));
   const scopeOf = (id) => { const s = activeSessions.get(id); return s ? W.windowScope(s, id) : id; };
   /** one look for a road that ends or starts a program by the id this window holds (`hears`: a lock that names it counts as its own word, for the judging of a later one · `patient`: nobody stands before it, so a paired machine has a whole look's time to answer, and what it says may be a
    *  second or two old: the pool's own restart, which goes on no unread answer, would never go on a slow one) → 'own' · 'nobody' · 'none': its program keeps no lock, and nothing here can tell · 'unread': no answer now */
@@ -654,6 +656,21 @@ function alongIn(grants, nameOf = () => null) {
   }, { still, all, row: (x) => full.get(x) || null, leaves: (names) => { try { return grants().leavesOut(names); } catch { return true; } }, owes: (x) => { try { const w = grants().leftOutWaits(x); return !!w && w.code !== 'marks_undecided'; } catch { return true; } } });
 }
 
+/** row B-f7b2: A COPY THAT NOBODY COULD TELL ITS OWN CONVERSATION WAS SERVED UNDER ITS WINDOW'S NAME (src/caller-facts.js), and the agent of its machine, updated since, tells it after all (row B-8656). What stands under
+ *  that name goes on with the conversation, as at a going-on: its access and every other grant, its calls at a channel's raw API (those that wait, those allowed always), its status and its cards, and the word of how a call
+ *  ended, which waits for its next prompt. MOVED, never added: a right that was taken back meanwhile is not there to move, and a second time finds nothing. Whose conversation it is was asked before
+ *  (conversation-ops copiesKnown): one that somebody brought back in that window gets none of it. `bare`: its status and its cards went before. → true: all of it, or nothing stood there | false: a store cannot be asked now, the next pass asks again */
+function copyKnownIn({ grants, moves, callOp }) {
+  return (id, cid, { bare = false } = {}) => {
+    const page = `webui:${id}`; let n = 0;
+    const access = () => { const r = grants().moveConversation(page, cid, 'copy-known'); n = r.ok ? r.moved.length : 0; return r.ok === true; };
+    if (callOp('apiAskerKnown', page, cid, access) !== true) return false;
+    if (n) console.log(`[grants] ${id}: ${n} grant${n === 1 ? '' : 's'} of its window's name go${n === 1 ? 'es' : ''} on with its own conversation, which is known now`);
+    const told = callOp('waitingFollow', { from: page, to: cid, at: Date.now() });   // (null, or a hub that is still starting: not now)
+    return (bare || moves(id, cid)) && !!told && Number.isFinite(told.messages);
+  };
+}
+
 /** THE HUB'S OWN ONE (server.js, once its stores and engines stand): what a let-go moves and ends beside the fields of the window.
  *  MOVED to the conversation that is left, since the window's name answers for nothing made before the going-on: what still stands under that name, its status, its cards and its grants. A store that is
  *  held unread keeps its row, and gives it up before the window's next act there (`early`: src/agent-routes/status.js).
@@ -661,15 +678,17 @@ function alongIn(grants, nameOf = () => null) {
  *  A notice nobody was there to read (a start of the hub comes before the first page) is said to the next page that connects */
 function wire({ app = null, activeSessions, sessionStatus, userTodos, grants, rowName, windows, autoResume, exitProxy, serverNotice, wss, ...deps }) {
   const boot = require('./boot-restore.js');
-  const moves = (id, was) => {
+  const said = new Set();   // (asked at every pass while a store cannot be read: said once)
+  const moves = (id, was, { rights = true } = {}) => {
     const from = `webui:${id}`, to = `claude:${was}`; let whole = true;
-    const one = (what, fn) => { try { if (fn() === false) whole = false; } catch (e) { whole = false; console.warn(`[standing] ${id}: ${what} under the window's name did not follow conversation ${was} yet (${(e && e.code) || 'an error'})`); } };
+    const one = (what, fn) => { const k = `${id} ${what}`; try { if (fn() === false) whole = false; else said.delete(k); } catch (e) { whole = false; if (said.has(k)) return; said.add(k); console.warn(`[standing] ${id}: ${what} under the window's name did not follow conversation ${was} yet (${(e && e.code) || 'an error'})`); } };
     one('the status', () => sessionStatus.rekey(from, to) !== null);
     one('the cards', () => { userTodos.rekey(from, to); });
-    one('the grants', () => grants().moveConversation(from, was, 'window-went-on').ok);
+    if (rights) one('the grants', () => grants().moveConversation(from, was, 'window-went-on').ok);   // (`rights`: none to one that was not given them, rightsOf)
     return whole;
   };
 
+  const carries = copyKnownIn({ grants, moves, callOp: deps.ops.callOp }); deps.ops.provide({ copyKnown: carries });
   const forgets = (id, s) => { for (const fn of [() => windows().dropSession(id), () => autoResume.forget(id), () => exitProxy.onSessionEnd(s, id)]) { try { fn(); } catch (e) { console.warn(`[standing] ${id}: something it borrowed did not end (${(e && e.code) || 'an error'})`); } } };
   const waiting = [];
   const notice = (key, text, opts) => {
@@ -682,8 +701,8 @@ function wire({ app = null, activeSessions, sessionStatus, userTodos, grants, ro
     try { const is = await current().askNow(id, s, { patient: !!req.body && req.body.quiet === true }), page = !require('../write-origin.js').pressBearer(req.headers || {}); res.json({ is, ...(page ? { id: W.heldIdOf(s), standing: W.standingShown(s) } : {}) }); } catch (e) { res.status(500).json({ error: 'VibeSpace could not ask which conversation this terminal runs' }); }
   });
   const along = alongIn(grants, rowName); grants().onLanded?.(() => current().grantsLanded?.());
-  return install(create({ activeSessions, ...deps, moves, along, landing: (x) => grants().leftOutLanding?.(x), stillOwed: along.still, owedYet: along.all, leaves: along.leaves, fullRow: along.row, owes: along.owes, forgets, notice, cut: () => exitProxy.rejudgeAll('window-standing'), kept: boot.keptHoldsNow, keptReady: boot.keptReadyNow, startsNow: (x) => require('../ws-create.js').resumeInFlight('claude', x) }));
+  return install(create({ activeSessions, ...deps, moves, carries, along, landing: (x) => grants().leftOutLanding?.(x), stillOwed: along.still, owedYet: along.all, leaves: along.leaves, fullRow: along.row, owes: along.owes, forgets, notice, cut: () => exitProxy.rejudgeAll('window-standing'), kept: boot.keptHoldsNow, keptReady: boot.keptReadyNow, startsNow: (x) => require('../ws-create.js').resumeInFlight('claude', x) }));
 }
 
 
-module.exports = { create, wire, alongIn, inboxes, install, current, NONE, LOOK_MS, LAND_MS, LOCK_BYTES, HEAD_BYTES };
+module.exports = { create, wire, copyKnownIn, alongIn, inboxes, install, current, NONE, LOOK_MS, LAND_MS, LOCK_BYTES, HEAD_BYTES };

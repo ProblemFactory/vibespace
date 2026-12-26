@@ -7,6 +7,7 @@
 //   ④ ONE WALK ANSWERS FOR ALL that wait on a machine, and the hub's ladder is one for a machine
 //   ⑤ WHAT THE HUB DOES WITH IT: taken as on this computer · held by another window: by nobody · a branch's source is not the branch's · two answers end the asking for as long as that program lives
 //   ⑥ WHOSE IT IS: its start's own joins the Task Groups of its start, an older one brought back in it does not
+//   ⑥b A COPY THAT WAS SERVED UNDER ITS WINDOW'S NAME, before its machine could tell its own conversation: what stands under that name goes on with it, once, and only where that conversation began there (row B-f7b2)
 //   ⑦ WHAT A PERSON READS
 // The op over the real agent, through the dial bridge: scripts/test-sysinfo-op.mjs §4f. What was ticked at such a start: scripts/test-start-ticks.mjs. Every rule beside a copy of the product that lacks it, which is red for it.
 // Run: node scripts/test-claude-there.mjs
@@ -25,6 +26,7 @@ const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-claude-there-')); process
 const { ok, report } = checker(), read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), J = JSON.stringify, same = (a, b) => J(a) === J(b);
 const RULE = 'src/claude-lock-rule.js', THERE = 'src/server/claude-there.js', OPSF = 'src/server/conversation-ops.js';
 const LR = require('../src/claude-lock-rule.js'), CT = require('../src/server/claude-there.js'), OPS = require('../src/server/conversation-ops.js'), LOCK = require('../src/claude-lock-capture.js'), DF = require('../src/discovery-facts.js'), CODEX = require('../src/codex-session-store.js');
+const STAND = require('../src/server/window-standing.js'), GS = require('../src/server/grants-store.js'), GM = require('../src/grant-model.js'), CF = require('../src/caller-facts.js');
 const TGW = require('../src/server/task-groups-wiring.js'), { TaskGroupManager } = require('../src/task-groups.js');
 const MC = mutantCopies('claude-there', REPO), ruleWith = (a, b, tag) => MC.load(RULE, anchored(read(RULE), a, b, tag), tag);
 /** the hub's ops over a changed copy of the ladder's file */
@@ -266,6 +268,74 @@ console.log('— ⑥ WHOSE IT IS');
   ok(await about(own(uuid())) === null && await about({ state: 'no-procfs', openedAt: T0 }) === 'no-procfs', 'an answer about another conversation tells nothing of this one; a machine that can never tell ends the asking');
 }
 
+console.log('— ⑥b A COPY THAT WAS SERVED UNDER ITS WINDOW\'S NAME (row B-f7b2)');
+{
+  // Its machine's agent is too old to say which conversation runs in it, so the doors take the copy by its window's name for good: a key was given to it, and a browser profile that everyone has leaves it out. Then that agent is updated and says it.
+  // The real ladder, the real pass, the real store of grants and the one function that carries; of the raw API's store and of what waits, whom they were asked for
+  const GSF = 'src/server/grants-store.js', GMF = 'src/grant-model.js', PAGE = 'webui:f', KEY = ['automation-key-use', 'ag-1'], PROFILE = ['browser-profile', 'bp-1'], conv = (key) => ({ kind: 'conversation', key });
+  const opsWith = (a, b, tag) => MC.load(OPSF, anchored(read(OPSF), a, b, tag), tag);
+  // (what a start of the hub makes of a record: src/server/boot-restore.js sessionFromMeta, its own text)
+  const BRF = 'src/server/boot-restore.js', backBy = (src) => { const m = /\nfunction sessionFromMeta\(meta, transportFacts\) \{[\s\S]*?\n\}\n/.exec(src); if (!m) throw new Error('NOT FORMED: how a record is read back'); return new Function('os', 'poolPinFromMeta', 'restoreMarks', 'BUILD_VERSION', 'restoredForkSource', `${m[0]}\nreturn sessionFromMeta;`)(os, () => null, () => ({}), '', () => null); }, fromRecord = (meta, back = backBy(read(BRF))) => back(meta, {});
+  const served = async (tag, { O = OPS, G = GS, S = STAND, can = { api: true, moves: true, waits: true }, more = {} } = {}) => {
+    const w = hub(tag, { O }), m = w.pair('h1', { old: true }), src = uuid(), next = uuid(), g = G.create({ memory: true, now: () => T0 }), did = { api: 0, moves: 0, waits: [] };
+    const s = w.open('f', { shows: src, more: { _forkRequested: true, _forkSourceId: src, forkedFrom: [], ...more } });
+    const goes = S.copyKnownIn({ grants: () => g, moves: () => { did.moves++; return can.moves; }, callOp: (op, ...a) => { if (op === 'apiAskerKnown') { did.api++; return can.api && a[2]() === true; } if (can.waits !== true) return can.waits; did.waits.push(`${a[0].from} ${a[0].to === next}`); return { messages: 0, wakes: 0 }; } });
+    w.parts.copyKnown = (...a) => goes(...a); await w.arm('f');
+    const as = CF.askerOf(s, 'f'); if (as.conversationId !== PAGE || as.forkPending !== false) throw new Error(`NOT FORMED: a copy served under its window's name: ${J(as)}`);
+    for (const r of [g.set(...KEY, { to: [conv(PAGE)], except: [] }, 'user'), g.set(...PROFILE, { to: [{ kind: 'everyone' }], except: [conv(PAGE)] }, 'user')]) if (!r.ok) throw new Error(`NOT FORMED: a row: ${r.code}`);
+    const name = (e) => (e.key === next ? 'its own' : e.key === PAGE ? 'its window' : e.kind), row = (d) => g.rowsFor(...d)[0] || { to: [], except: [] };
+    const x = { w, m, s, next, g, did, given: () => row(KEY).to.map(name).join() || 'nobody', out: () => row(PROFILE).except.map(name).join() || 'nobody', takeBack: (key) => g.set(...KEY, { to: row(KEY).to.filter((e) => e.key !== key), except: [] }, 'user'), pass: () => quietly(async (said) => { w.ops.settleBirthGroups(); await w.rest(); w.lines.push(...said); }) };
+    /** its agent is updated, and names the conversation: `began` as that machine can tell it */
+    x.told = async (o = {}) => { m.old = false; m.says = () => ({ state: 'own', cid: next, since: null, began: true, openedAt: T0, ...o }); await w.step(); await w.step(); if (LOCK.addressableId(s) !== next) throw new Error('NOT FORMED: its own conversation is not known'); };
+    /** VibeSpace is started again: the same window from its record, its own conversation known */
+    x.again = async () => { w.active.delete('f'); w.open('f', { shows: next, more: { _forkSourceId: src, _begunId: next, _copyOwn: fromRecord(w.kept.get('cw-f') || {})._copyOwn } }); await x.pass(); };
+    return x;
+  };
+  const end = (x) => [x.given(), x.out(), x.did.waits.join()], went = async (tag, o, how) => { const x = await served(tag, o); await x.told(how); return end(x); };
+  const its = await served('goes-on'); await its.told(); const first = [...end(its), its.did.moves]; await its.pass(); await its.pass();
+  const loud = await served('goes-on-red', { O: opsWith('=== true) COPY_KNOWN.add(s); }', '=== true) { } }', 'carried-at-each-pass') }); await loud.told(); await loud.pass();
+  ok(same(first, ['its own', 'its own', `${PAGE} true`, 1]) && same(its.did, { api: 1, moves: 1, waits: [`${PAGE} true`] }) && its.w.said(/2 grants of its window's name go on/) === 1 && loud.did.api > 1, 'its own conversation is known, and began there: the key that was given to the copy is its own, what leaves the copy out leaves it out, its calls and what waits go along; asked once (RED: a copy that asks at each pass)', { first, did: its.did, loud: loud.did });
+  const none = await went('goes-on-not', { O: opsWith('    copiesKnown(active);\n    for (const [id, s]', '    for (const [id, s]', 'carried-by-nobody') });
+  ok(same(none, ['its window', 'its window', '']), 'RED, a hub that carries nothing: the key counts for a name its caller has no more, and the word of how a call ended waits where nobody asks', none);
+
+  // …AN OLDER CONVERSATION that somebody brought back in that window gets nothing of it, nor does one of which nobody can tell whether it began there
+  const LATE = { began: false, bornAt: T0 - 86400000 }, older = await went('older', {}, LATE), cannot = await went('cannot', {}, { began: null, why: 'no-birth' }), any = await went('older-red', { O: opsWith("      if (word !== 'own') continue;\n", '', 'carried-to-any') }, LATE);
+  ok(same(older, ['its window', 'its window', '']) && same(cannot, older) && same(any, ['its own', 'its own', `${PAGE} true`]), 'the window shows an older conversation that somebody brought back in it, or one that no answer places: it gets nothing of what the copy was given (RED: a copy that does not ask whose it is hands it the key)', { older, cannot, any });
+  // …nor does ONE THAT BEGAN ELSEWHERE SINCE: it is younger than this window, so its machine says that it began at or after it, and its program went on with it, which is not what a copy is started with
+  const SINCE = { since: T0 + 60000, bornAt: T0 + 30000 }, elsewhere = await went('elsewhere', {}, SINCE), young = await went('elsewhere-red', { O: opsWith('claudeRun(s) && s._copyOwn === true ? addressableId(s)', 'claudeRun(s) && s._forkSourceId ? addressableId(s)', 'whatever-is-younger') }, SINCE);
+  ok(same(elsewhere, older) && same(young, ['its own', 'its own', `${PAGE} true`]), 'a conversation that began in another terminal after this window was opened, brought back in it: it gets nothing either (RED: a copy that asks only whether it is younger than the window hands it the key)', { elsewhere, young });
+
+  // …A RIGHT THAT WAS TAKEN BACK BETWEEN THE TWO MOMENTS: its id is known, whether it began there is not read yet, and the person takes the key back
+  const between = async (tag, O) => { const x = await served(tag, { O }), t = Date.now; await x.told({ began: null }); const at = x.given(); x.takeBack(PAGE); x.m.says = () => ({ state: 'own', cid: x.next, since: null, began: true, openedAt: T0 }); try { Date.now = () => t() + 120000; await x.pass(); await x.pass(); } finally { Date.now = t; } return [at, x.given(), x.out(), x.s._begunId === x.next]; };
+  const taken = await between('taken-back'), soon = await between('taken-back-red', opsWith("      if (word !== 'own') continue;\n", '', 'carried-before-it-is-told'));
+  ok(same(taken, ['its window', 'nobody', 'its own', true]) && same(soon, ['its own', 'its own', 'its own', false]), 'between its id and the answer that it began there nothing goes on, so a key the person takes back in that time is taken back for good; what leaves the copy out goes along (RED: a copy that does not wait for the answer has given the key on by then)', { taken, soon });
+
+  // …THE MOVE THAT RUNS TWICE: the person took the key back from the conversation, and the pass comes again after a start of VibeSpace
+  const twice = async (tag, G) => { const x = await served(tag, { G }); await x.told(); const at = x.given(); x.takeBack(x.next); await x.again(); return [at, x.given(), x.out(), x.did.api]; };
+  const beside = MC.load(GSF, anchored(read(GSF), "const GM = require('../grant-model.js');", `const GM = require(${J(MC.write(GMF, anchored(read(GMF), ': list.map((e) => (e && e.kind === \'conversation\' && e.key === f ? (moved++, movedAs(e, t)) : e)));', ': list.flatMap((e) => (e && e.kind === \'conversation\' && e.key === f ? (moved++, [e, movedAs(e, t)]) : [e])));', 'laid-beside'), 'laid-beside'))});`, 'laid-beside-store'), 'laid-beside-store');
+  const once = await twice('twice'), both = await twice('twice-red', beside);
+  // (…a person may give it the same right by its own name too, as soon as that is shown: one conversation, so one entry is left of the two, and taken off it is gone)
+  const named = async (tag, G) => { const x = await served(tag, { G }), t = Date.now; await x.told({ began: null }); if (!x.g.set(...KEY, { to: [conv(PAGE), conv(x.next)], except: [] }, 'user').ok) throw new Error('NOT FORMED: the key by both names'); x.m.says = () => ({ state: 'own', cid: x.next, since: null, began: true, openedAt: T0 });
+    try { Date.now = () => t() + 120000; await x.pass(); await x.pass(); } finally { Date.now = t; } const at = x.given(); x.takeBack(x.next); const off = x.given(); await x.again(); return [at, off, x.given()]; };
+  const stays = MC.load(GSF, anchored(read(GSF), "const GM = require('../grant-model.js');", `const GM = require(${J(MC.write(GMF, anchored(read(GMF), '(page && list.some(its) ? list.filter((e) => !its(e) || !++moved) : list)', 'list', 'the-old-name-stays'), 'the-old-name-stays'))});`, 'the-old-name-stays-store'), 'the-old-name-stays-store');
+  const two = await named('both-names'), twoRed = await named('both-names-red', stays);
+  ok(same(two, ['its own', 'nobody', 'nobody']) && same(twoRed, ['its window,its own', 'its window', 'its own']), 'the key was given to it by both of its names: one entry is left, and as the person takes that off it is gone (RED: the window\'s name stays beside it, and the next start of VibeSpace makes it the conversation\'s again)', { two, twoRed });
+  ok(same(once, ['its own', 'nobody', 'its own', 2]) && both[1] !== 'nobody', 'it is a move: nothing is left under the window\'s name, so the pass that comes again after a start of VibeSpace gives nothing back that the person took (RED: a store that lays the new name beside the old one gives the key a second time)', { once, both });
+
+  // …THAT IT IS THE ONE ITS PROGRAM STARTED WITH is in the record, and comes back with it: a start of VibeSpace before the move changes nothing
+  const record = async (how) => { const x = await served('record' + (how ? '-not' : ''), { can: { api: false, moves: true, waits: true } }); await x.told(how); return (x.w.kept.get('cw-f') || {}).copyOwn; }, written = [await record(), await record(SINCE)], restored = [true, undefined].map((v) => fromRecord({ copyOwn: v })._copyOwn), RECL = "_copyOwn: meta.copyOwn === true,", lostBack = fromRecord({ copyOwn: true }, backBy(anchored(read(BRF), RECL, '', 'not-read-back')))._copyOwn === true;
+  ok(same(written, [true, undefined].map((v) => v)) && same(restored, [true, false]) && !lostBack, 'that a conversation is the copy\'s own is written with its id, and read back at a start of VibeSpace; of one begun elsewhere nothing is written (RED: a restore that does not read it)', { written, restored, lostBack });
+
+  // …a store that cannot be asked now: nothing has moved, and the next pass asks again; a window whose program went on since has given its name to the conversation it left
+  const later = async (tag, no, S) => { const can = { api: true, moves: true, waits: true, ...no }, x = await served(tag, { can, S }); await x.told(); const at = end(x); Object.assign(can, { api: true, moves: true, waits: true }); await x.pass(); return [at, end(x)]; };
+  const [early, then] = await later('not-now', { api: false }), cards = await later('not-now-cards', { moves: false }), asked = async (tag, S) => { const x = await served(tag, { can: { api: true, moves: false, waits: true }, S }); await x.told(); await x.pass(); return x.did.moves; }, deafS = MC.load('src/server/window-standing.js', anchored(read('src/server/window-standing.js'), 'return (bare || moves(id, cid)) && !!told', 'if (!bare) moves(id, cid); return !!told', 'whatever-they-answer'), 'whatever-they-answer'), again2 = [await asked('cards-again'), await asked('cards-again-red', deafS)], words = await later('not-now-words', { waits: null }), starts = { waits: { ok: false, code: 'not_ready' } }, begins = await later('not-now-starts', starts);
+  const STANDF = 'src/server/window-standing.js', soft = await later('not-now-red', starts, MC.load(STANDF, anchored(read(STANDF), 'return (bare || moves(id, cid)) && !!told && Number.isFinite(told.messages);', 'return (bare || moves(id, cid)) && told !== null;', 'any-word-is-a-yes'), 'any-word-is-a-yes'));
+  const HAS = ['its own', 'its own', `${PAGE} true`], WAITS = ['its own', 'its own', '']; ok(same(cards[1].slice(0, 2), HAS.slice(0, 2)) && again2[0] > 1 && again2[1] === 1 && same([words, begins], [[WAITS, HAS], [WAITS, HAS]]) && same(soft, [WAITS, WAITS]), 'its status, its cards or the word that waits cannot be asked now: the next pass goes through all of it again, until each has gone (RED: the answer of a hub that is still starting is taken for a yes, and the word of how its call ended waits for ever where nobody asks)', { cards, again2, words, begins, soft });
+  // (each name it asks by is one that the hub's own wiring gives: a word misspelt would be answered «not ready» for ever)
+  const GIVES = ['src/server/channels-wiring.js', 'src/server/waiting-follow.js', STANDF].map(read).join('\n'), names = [...new Set([...read(STANDF).matchAll(/callOp\('(\w+)'/g)].map((m) => m[1])), 'copyKnown'], lone = [...names, ...(names.length === 3 ? [] : ['three were to be found'])].filter((n) => !GIVES.includes(`provide({ ${n}: `));
+  const left = async (tag, O) => { const x = await served(tag, { O }); x.s._letGoThreads = [uuid()]; x.s._letGoAt = T0; await x.told(); return end(x); }, gone = await left('went-on'), goneRed = await left('went-on-red', opsWith('COPY_KNOWN.has(s) || goneOn(s) ||', 'COPY_KNOWN.has(s) ||', 'a-name-given-away'));
+  ok(same(early, ['its window', 'its window', '']) && same(then, ['its own', 'its own', `${PAGE} true`]) && same(gone, ['its window', 'its window', '']) && goneRed[0] === 'its own' && lone.length === 0, 'while the store of its calls cannot be asked nothing moves, its access neither, and the next pass carries it whole; a window that went on carries nothing to what it shows now (RED: a copy that does not ask that)', { early, then, gone, goneRed, lone });
+}
 console.log('— ⑦ WHAT A PERSON READS');
 {
   const { idThereWords } = await import(path.join(REPO, 'src/lib/id-there-words.js')), words = Object.keys(CT.ENDS).map((k) => idThereWords(k, (x) => x)), ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');

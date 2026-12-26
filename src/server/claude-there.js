@@ -71,7 +71,9 @@ function create({ D, openedSince, begunTold, standing = () => require('./window-
     if (LC.claimedLockIds(D().activeSessions, id).has(a.cid)) { if (first(a.cid)) log.log(`[session] ${id}: its machine names conversation ${a.cid}, which another window here holds: not taken`); return false; }
     const kept = LC.adoptCapturedId(s, a.cid); delete s._idThere;
     log.log(`[session] ${id}: conversation ${a.cid} adopted: its machine says that its own program runs it`);
-    begunTold(id, s, a.cid, beganBy(a, s), (its) => { if (s.sockName && typeof D().keepStart === 'function') D().keepStart(s, { ...kept, ...its }, id); });
+    // row B-f7b2: A COPY'S OWN CONVERSATION IS THE ONE ITS PROGRAM STARTED WITH: its lock names no moment at which it went on with it (`since`). One that began elsewhere after this window was opened, and was brought back in it, began «at or after» it as well
+    const own = !!s._forkSourceId && a.since === null; if (own) s._copyOwn = true;
+    begunTold(id, s, a.cid, beganBy(a, s), (its) => { if (s.sockName && typeof D().keepStart === 'function') D().keepStart(s, { ...kept, ...its, ...(own ? { copyOwn: true } : {}) }, id); });
     standing().there(id, s, a);   // (…and when it was seen to run it: a branch of it is younger than that)
     tell();
     return true;

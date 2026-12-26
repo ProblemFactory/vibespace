@@ -395,6 +395,7 @@ const SESSION_NO_CARD = [
   ["_begunNot", "the conversation own id, words and Task Group ids"],
   ["_letGoOlder", "a yes or no"],
   ["_openedThere", "a time in ms"],
+  ["_copyOwn", "a yes or no"],
   ["_letGoThreads", "conversation ids of programs that ended"],
   ["_loadedAt", "a time in ms"],
   ["_lockedContext", "a context word"],

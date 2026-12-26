@@ -59,6 +59,7 @@ const { inOrder } = require('./hand-mode.js'); // which of two modes of a progra
 /** An error in a journal line: its CODE, else its class NAME, else «error» — never its message (a store's error names its file). Bound to a name before the line is written: a caught error handed on inside a journal call counts as printed (test-journal-names, r14812). */
 const errWord = (e) => (e && (e.code || e.name)) || 'error';
 const LEFT_FOLLOWED = new WeakMap();   // row B-34bd: live session → the name its terminal's earlier thread's marks were carried on to (settleTakenOut: once a name)
+const COPY_KNOWN = new WeakSet();   // row B-f7b2: the live copies whose window's name was carried on to their own conversation (copiesKnown: once)
 const WAITED = new WeakMap();   // …the live sessions → the ids of the forks among them that waited for their first message at the last pass (row B-3a0a)
 const BEGUN_ASKS = new WeakMap(), BEGUN_UNHELD_MS = 75 * 1000, BEGUN_AGAIN_MS = 60 * 1000, BEGUN_WAIT_MS = 5000;   // settleBegun: live session → { cid, again, tries, p, … }
 // row B-16eb: where a group waits for the answer it is asked again on a clock of its own, not only when the session list changes: these steps, the last one from then on. A machine that is not linked
@@ -855,6 +856,7 @@ function opsOver(getDeps) {
     if (D().tasks.isRepairing?.()) { if (!settleOwed) { settleOwed = true; D().tasks.whenWhole(() => { settleOwed = false; settleBirthGroups(); }); } return 0; }   // row B-34bd: the lists' one-shot repair reads its records: asked again at its end
     let n = 0, left = 0;
     try { settleTakenOut(active); } catch (err) { console.warn(`[tasks] who was taken out of a Task Group before it had an id did not follow yet (${(err && err.code) || 'an error'})`); }
+    copiesKnown(active);
     for (const [id, s] of active.entries()) {
       if (s && !s._birthBind) firstShown(id, s);
       if (!s || !s._birthBind || s._nobody || s._nextWaits) continue;   // (row B-0848: a window that is nobody is paid nothing and spends nothing of what is owed; an own next conversation is paid at its first prompt)
@@ -890,6 +892,20 @@ function opsOver(getDeps) {
     // row B-34bd: a page drew it in the group by its start, and the session list this pass rides names it by its id: the list that holds that id goes first
     if (n || left) { try { D().membersLanded?.(); } catch { } }
     return n;
+  }
+  /** row B-f7b2: A COPY IN A TERMINAL ON A PAIRED MACHINE MAY LEARN ITS OWN CONVERSATION LATE, and was served under its window's name until then (src/claude-lock-capture.js neverTold). What stands under that name goes on
+   *  with the conversation (src/server/window-standing.js copyKnownIn), once, and ONLY WHERE THAT ONE IS KNOWN TO HAVE BEGUN IN THIS WINDOW, by its program's start (`_copyOwn`: claude-there.js): an older one that somebody brought back in it, one begun elsewhere since, or one that nobody
+   *  can tell gets nothing of it. Not known now: asked here (settleBegun has its own bound). A window whose program went on since has given that name to the conversation it left */
+  function copiesKnown(active) {
+    const { goneOn } = require('../window-standing.js');
+    for (const [id, s] of active.entries()) {
+      const cid = s && s.host && s.mode !== 'chat' && claudeRun(s) && s._copyOwn === true ? addressableId(s) : null;
+      if (!cid || COPY_KNOWN.has(s) || goneOn(s) || inDoubt(s)) continue;
+      const word = begunWord(s);
+      if (word === 'asking') settleBegun(id, s).then((own) => { if (own === cid && active.get(id) === s) copiesKnown(active); }).catch(() => { });
+      if (word !== 'own') continue;
+      try { if (D().copyKnown?.(id, cid) === true) COPY_KNOWN.add(s); } catch (err) { console.warn(`[conversations] ${id}: what stands under its window's name did not go on with its own conversation yet (${(err && err.code) || 'an error'})`); }
+    }
   }
   /** WHAT A START OWES IS IN ITS SESSION'S RECORD (row B-16eb, S1): written when it changes, and only once the groups' own list is on disk — a hub that ends between the two still
    *  owes the add, and says it again (a second add of a member is none, and nobody taken out since comes back by it) */
