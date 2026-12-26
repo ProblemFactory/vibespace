@@ -4,7 +4,7 @@
 // wrote it with a write that waits, on the agent's one loop: every conversation of that machine stood still with it, and what could not arrive was
 // given back as taken.
 //  §1 THE FEED ALONE (src/agentd/attach-roads.js inputFeed) over a stand-in pipe: order, what is given back and when, its pauses, its bound, its ends;
-//     the frames of §2 in a pipe of each size a machine gives.
+//     the frames of §2 in a pipe of each size a machine gives; and when a scene of §2 may read what an agent gave back (allRead).
 //  §2 THE AGENT's BUILT bundle (esbuild, as test-agentd-debts): daemons of their own roots and HOME, the hub's links stand-ins on each socket,
 //     the programs sh and cat, never an agent program. In each scene a SECOND conversation is asked an echo and the agent its own ping:
 //     ① the program reads nothing · ② it has ended, one large frame · ③ it lives and has closed its input · ④ it ends while a program it
@@ -28,6 +28,7 @@ import path from 'node:path';
 import net from 'node:net';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { Duplex } from 'node:stream';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +51,12 @@ if (process.platform === 'win32') { console.log('  – SKIPPED BY NAME: a pipe c
 // whole.) §2 with the old frames is no red where pipes are large, and no pipes are opened to force it: they would be taken from everybody who runs
 // as this user. That red is §1's, over the stand-in pipe, on every machine: it reads these same numbers.
 const FRAME = 4096, PIPES = [4096, 8192, 65536], MANY = 2 * PIPES.at(-1) / FRAME, BOUND = 24 * FRAME, WINDOW = INITIAL_WINDOW / FRAME;   // frames: of a scene, of a whole window · bytes: the small agent's bound
+
+/** THE OTHER END HAS HANDLED ALL THAT THIS SIDE SENT, and what it gave back for it is here: the answer to a ping that stands in line behind it.
+ *  A ping into a socket that still holds bytes over its mark says «false» at once, though it goes out behind them (12-25: ⑥ read what a pipe had taken
+ *  at that moment, half of it, and was red once on a machine with much to do). So the socket is let out first. → false = not in that time */
+const allRead = async (sock, mux, ms) => { const end = Date.now() + ms; while (sock.writableLength > 0 && Date.now() < end) await sleep(5); return mux.ping(Math.max(1, end - Date.now())); };
+const askings = [];   // [agent, answer] of each one in §2: one that was not answered is a scene that did not form
 
 const T = scratchDir('agentd-input-full');
 const kids = [], started = [];   // the daemons; the identities of the programs their conversations started (each ended by its pid AND its birth)
@@ -177,7 +184,7 @@ const agent = async (name, src = SRC) => {
   const link = async () => {
     const s = net.connect({ path: at }), said = [], got = new Map();
     await new Promise((res, rej) => { s.once('connect', res); s.once('error', rej); });
-    const mux = new Mux(s, { onControl: (m) => said.push(m), onData: (ch, b) => { got.set(ch, Buffer.concat([got.get(ch) || Buffer.alloc(0), b])); mux.credit(ch, b.length); }, onDead: () => { } });
+    const mux = new Mux(s, { onControl: (m) => said.push(m), onData: (ch, b) => { got.set(ch, Buffer.concat([got.get(ch) || Buffer.alloc(0), b])); mux.credit(ch, b.length); }, onDead: () => { }, heartbeat: false });   // no ping but the suite's own: an answer is to one of these
     const heard = (pred, ms = 10000) => until(() => said.find(pred), ms);
     mux.control({ op: 'hello', protoVersion: PROTO_VERSION, hostToken: word });
     const ack = await heard((m) => m.op === 'hello-ack');
@@ -187,7 +194,7 @@ const agent = async (name, src = SRC) => {
       send: (ch, b) => { sent.set(ch, (sent.get(ch) || 0) + b.length); return mux.data(ch, b); },
       /** what the agent gave back of what this side sent: the bytes it says it took */
       credited: (ch) => (mux._sendWin.get(ch) ?? INITIAL_WINDOW) - INITIAL_WINDOW + (sent.get(ch) || 0) - mux.queued(ch),
-      ping: (ms) => mux.ping(ms), leave: () => s.destroy(),
+      ping: (ms) => mux.ping(ms), leave: () => s.destroy(), allRead: async () => { askings.push([name, await allRead(s, mux, LONG)]); },
       back: async (ch, sid) => { mux.control({ op: 'attach-pipe-session', chan: ch, sid, offset: 0 }); return heard((x) => (x.op === 'pipe-session-open' || x.op === 'session-error') && x.chan === ch); },   // a way back: no start is asked for
       open: async (ch, sid, script, ...args) => {
         mux.control({ op: 'open-pipe-session', chan: ch, sid, cmd: '/bin/sh', args: ['-c', script, 'sh', ...args], cwd: HOMEN, env: {}, offset: 0 });
@@ -255,7 +262,7 @@ const s4 = async (d, ms = LONG, adopted = false, exitMs = 10000) => {
   const id = idOf(Number((/kept (\d+)/.exec(L.text(2)) || [])[1])); if (id) started.push(id);
   let taken = null, back = null; if (adopted) { await L.open(3, 'calm', CALM, flag); await d.again(); L = await d.link(); taken = (await L.open(2, 'leaves', LEAVES, flag))?.existing === true; back = (await L.back(3, 'calm'))?.existing === true; }
   for (const f of frames(MANY, FRAME, 'k')) L.send(2, f);
-  await until(() => L.credited(2) >= FRAME, 10000); await L.ping(LONG); const before = L.credited(2);
+  await until(() => L.credited(2) >= FRAME, 10000); await L.allRead(); const before = L.credited(2);
   fs.writeFileSync(flag, ''); await until(() => L.text(2).includes('_remote_exit'), 10000);
   await until(() => L.credited(2) >= MANY * FRAME, ms);
   if (adopted) await until(() => L.text(3).includes('_remote_exit'), exitMs);
@@ -265,7 +272,7 @@ const s7 = async (d, ms = LONG) => {   // the frames of ⑥, and that program en
   const L = await d.link(), flag = path.join(T, d.name + '-7.go');
   await L.open(4, 'full-ends', 'echo up; while [ ! -e "$1" ]; do sleep 0.05; done; exit 0', flag); await until(() => L.text(4).includes('up'), 10000);
   for (const f of frames(WINDOW, FRAME, 'e')) L.send(4, f);
-  await until(() => L.credited(4) >= FRAME, 10000); await L.ping(LONG); const before = L.credited(4);
+  await until(() => L.credited(4) >= FRAME, 10000); await L.allRead(); const before = L.credited(4);
   fs.writeFileSync(flag, ''); await until(() => L.text(4).includes('_remote_exit'), 10000); await until(() => L.credited(4) >= INITIAL_WINDOW, ms);
   return { before, after: L.credited(4), over: L.text(4).includes('_remote_exit'), lost: L.lostSaid().filter((m) => m.chan === 4) };
 };
@@ -280,7 +287,7 @@ const s8 = async (d, ms = LONG) => {   // its agent stands still, so nobody coll
 const s9 = async (d) => {   // one link goes in the middle of a line; another comes back to that conversation
   const L = await d.link(); await L.open(5, 'torn', 'echo up; exec cat'); await until(() => L.text(5).includes('up\n'), 10000);
   L.send(5, Buffer.from('half a li')); await until(() => L.text(5).includes('half a li'), 10000); L.leave();
-  const M = await d.link(), b = await M.back(6, 'torn'); M.send(6, Buffer.from('whole\n')); await until(() => M.text(6).includes('whole\n'), 10000); await M.ping(LONG);
+  const M = await d.link(), b = await M.back(6, 'torn'); M.send(6, Buffer.from('whole\n')); await until(() => M.text(6).includes('whole\n'), 10000); await M.allRead();
   return { back: b?.existing === true, text: M.text(6), given: M.credited(6) };
 };
 
@@ -288,17 +295,30 @@ const s6 = async (d) => {   // as many frames as a link's window holds: `took` =
   const L = await d.link(), flag = path.join(T, d.name + '.go'), F = frames(WINDOW, FRAME, 'q');
   await L.open(2, 'full', SLOW, flag); await until(() => L.text(2).includes('up'), 10000);
   for (const f of F) L.send(2, f);
-  await until(() => L.credited(2) >= FRAME, 10000); await L.ping(LONG); const early = L.lostSaid().length, took = L.credited(2);
+  await until(() => L.credited(2) >= FRAME, 10000); await L.allRead(); const early = L.lostSaid().length, took = L.credited(2);
   fs.writeFileSync(flag, ''); await until(() => L.lostSaid().length && L.text(2).length >= 3 + took + BOUND, LONG);
-  L.send(2, Buffer.from('after it\n')); await L.ping(LONG); await sleep(300);   // what must not come is given its time
+  L.send(2, Buffer.from('after it\n')); await L.allRead(); await sleep(300);   // what must not come is given its time
   const text = L.text(2);
   return { early, took, lost: L.lostSaid(), came: text.length - 3, whole: text === 'up\n' + Buffer.concat(F).toString('latin1').slice(0, text.length - 3), given: L.credited(2) };
 };
+
+// ── when a scene of §2 may read what was given back: a socket whose far end takes nothing yet ──
+{
+  let takes = false, wait = null, read = 0, said = null;
+  const near = new Duplex({ read() { }, write(b, _e, cb) { const go = () => { far.push(b); cb(); }; if (takes) go(); else wait = go; } }), far = new Duplex({ read() { }, write(b, _e, cb) { near.push(b); cb(); } });
+  const mux = new Mux(near, { heartbeat: false }); new Mux(far, { heartbeat: false, onData: (_c, b) => { read += b.length; } });
+  for (const f of frames(WINDOW, FRAME, 'h')) mux.data(2, f);
+  const alone = [await mux.ping(LONG), read], asked = allRead(near, mux, LONG).then((v) => { said = [v, read]; });
+  await sleep(20); const early = said; takes = true; wait(); await asked;
+  ok(early === null && said[0] === true && said[1] === INITIAL_WINDOW, `a scene reads what was given back once the other end has handled all that was sent (${said[1]} of ${INITIAL_WINDOW}), not before`, { early, said });
+  ok(alone[0] === false && alone[1] === 0, 'RED (a ping alone, taken for that): it says «false» at once, with nothing handled yet', alone);
+}
 
 console.log("§2 the agent's own bundle: a second conversation and the agent's ping beside each scene");
 const [A, B, C, D, E, F6, A0, B0, C0, D0, E0, F0, E1, F1, Z, Z0, J0] = await Promise.all([['reads-nothing'], ['has-ended'], ['shuts-input'], ['leaves-one'], ['taken-over', SRC_WATCH], ['past-bound', SRC_SMALL],
   ['red-1', SRC_RELEASE], ['red-2', SRC_RELEASE], ['red-3', SRC_RELEASE], ['red-4', SRC_NOEND], ['red-5', SRC_WATCH_NOEND], ['red-6', SRC_SMALL_ATONCE], ['red-5b', SRC_WATCH_BACK], ['red-7', SRC_SMALL_KEEPS], ['uncollected', SRC_WATCH], ['red-8', SRC_WATCH_ZOMBIE], ['red-9', SRC_JOINS]].map(([n, src]) => agent(n, src || SRC)));
 const [m1, m2, m3, m4, m5, m6, r1, r2, r3, r4, r5, r6, r5b, m7, r7, m8, r8, m9, r9] = await Promise.all([s1(A), s2(B), s3(C), s4(D), s4(E, LONG, true), s6(F6), s1(A0, HOLD), s2(B0, HOLD), s3(C0, HOLD), s4(D0, HOLD), s4(E0, HOLD, true), s6(F0), s4(E1, LONG, true, HOLD), s7(F6), s7(F1, HOLD), s8(Z), s8(Z0, HOLD), s9(D), s9(J0)]);
+ok(askings.length === 13 && askings.every(([, v]) => v), `(the scenes of ④ to ⑦ and ⑨: each figure was read behind the agent's answer to all that was sent: ${askings.length} askings)`, askings);
 const quick = (x) => x.echo !== null && x.pong !== null, mute = (x) => x.echo === null && x.pong === null;
 ok(quick(m1.before) && quick(r1.before), `(the scene of ①: the second conversation answers before the frames: ${m1.before.echo} ms, the RED's ${r1.before.echo} ms)`, [m1.before, r1.before]);
 ok(quick(m1.during), `① a program that reads nothing holds nobody else: the second conversation answers (${m1.during.echo} ms), the agent's ping too (${m1.during.pong} ms)`, m1);
