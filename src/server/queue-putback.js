@@ -130,9 +130,10 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
     const store = session && session._waitedBack ? draftsOf() : null;
     return store && (typeof store.durable !== 'function' || await store.durable()) ? session._waitedBack : null;
   }
-  /** the draft of the ended run `from` goes on in the box of its conversation's new run `id`. A run that is listed (again) keeps its own. WHAT IS LEFT BEHIND IN THE STORE holds ids, text and
+  /** the draft of the ended run `from` goes on in the box of its conversation's new run `id`. A run that is listed (again) keeps its own. `shown`: that run was there before, so a page may
+   *  have its box open, with words the hub has not seen: a blank line stands between the two (row B-b79a). WHAT IS LEFT BEHIND IN THE STORE holds ids, text and
    *  numbers (r17202: it lives as long as the hub, a run's loaded history goes with the run): each run is looked up in the live map at the moment of the write */
-  function goesOn(id, from) {
+  function goesOn(id, from, { shown = false } = {}) {
     if (!id || !from || from === id || !activeSessions) return;
     let store = null;
     try { store = getSyncStore('drafts') || null; } catch { store = null; }
@@ -145,7 +146,7 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
     };
     const begin = (late) => {
       if (activeSessions.has(from) || store.goneTo(was)) return;   // …or its words went on already, with the run that was begun first
-      const moved = typeof store.get(was) === 'string' ? store.get(was) : '', writes = store.lastWrites(was), r = draftGoesOn(moved, store.get(key), late);
+      const moved = typeof store.get(was) === 'string' ? store.get(was) : '', writes = store.lastWrites(was), r = draftGoesOn(moved, store.get(key), late || shown);
       if (r) { put(key, r.text, r.prefix); store.delete(was); log(`[draft] ${id}: the box of its conversation's ended run ${from} goes on here (${moved.length} chars${late ? ', once the drafts read again' : ''})`); }
       beltsOf(store).delete(from);
       const gone = r ? store.version : Infinity; let pieces = frontOf(moved, writes);

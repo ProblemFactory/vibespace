@@ -65,7 +65,7 @@ const BR = require(path.join(REPO, 'src/server/boot-restore.js'));
 const M = mutantCopies('boot-probes-pairs', REPO);
 // B-b79a: a real drafts store: what waited with the wrapper of a socket that is retired here goes into its box, and on with its conversation (src/server/queue-putback.js)
 const { SyncStore } = require(path.join(REPO, 'src/sync-store.js')), drafts = new SyncStore('drafts', null, { clients: new Set() }, { saveDelay: 60000 });
-const { leftMark, leftWaitingOf } = require(path.join(REPO, 'src/queue-putback.js')), LEFT = (text, n) => ({ left: { type: 'queue_dropped', dropId: `${n}-end-0`, by: 'exit', items: [{ id: 'own-1', msgId: 'm1', ts: 1, text, cut: false, attachments: [] }], omitted: 0 } }), boxOf = (x) => (drafts.get('chat:' + x.id) || '').trim() || null;
+const { leftMark, leftWaitingOf, landDraftPrepend } = require(path.join(REPO, 'src/queue-putback.js')), LEFT = (text, n) => ({ left: { type: 'queue_dropped', dropId: `${n}-end-0`, by: 'exit', items: [{ id: 'own-1', msgId: 'm1', ts: 1, text, cut: false, attachments: [] }], omitted: 0 } }), boxOf = (x) => (drafts.get('chat:' + x.id) || '').trim() || null;
 
 // ── a scratch data dir: sockets, metas (session-stdout's file shape), buffers + sidecars ──
 const dataDir = (tag) => { const d = path.join(ROOT, tag); for (const s of ['sockets', 'meta', 'buffers']) fs.mkdirSync(path.join(d, s), { recursive: true }); return d; };
@@ -183,6 +183,16 @@ try {
       const retired = async (tag, n, from) => { const s = await sessionOf(), b = await boot(require(M.write('src/server/boot-restore.js', editAnchor(brSrc, from, '', 'src/server/boot-restore.js'), tag)), tag, (X) => { const p = pairOf(X, n, deadChild(), liveChild()); programAs(p.older, { ...s.rec, ...LEFT('typed in the older one', n) }); return p; }); await until(() => !fs.existsSync(b.p.older.sockPath), 6000); b.X.activeSessions.get(b.p.newer.id).mode = 'chat'; await until(() => boxOf(b.p.newer), 1500); return [boxOf(b.p.older), boxOf(b.p.newer)]; };
       const notAsked = await retired('b79a-retired-not-asked', 211, '    putback.atEnd({ backend }, id, await PB.leftOnFile(BUFFERS_DIR, id), claudeSessionId);\n'), stays = await retired('b79a-retired-stays', 213, '    boxGoesOver(putback, id, backend, claudeSessionId);\n');
       ok(JSON.stringify([notAsked, stays]) === JSON.stringify([[null, null], ['typed in the older one', null]]), 'RED (the one line cut, then the other): it is gone with the file; it stays in the box of a run nobody shows', { notAsked, stays });
+      // …and a page may have the box of the one that stands open, with words in it that nobody has saved yet: what it is told to put in front of them, put there by its own rule
+      const open = async (BRm, tag, n) => {
+        const s = await sessionOf(), told = [], page = { readyState: 1, send: (t) => { const m = JSON.parse(t); if (m.prepended) told.push(m); } }; drafts.wss.clients.add(page);
+        const b = await boot(BRm, tag, (X) => { const p = pairOf(X, n, deadChild(), liveChild()); programAs(p.older, s.rec); drafts.set('chat:' + p.older.id, 'half a line', null); return p; });
+        b.X.activeSessions.get(b.p.newer.id).mode = 'chat'; await until(() => told.length, 6000); drafts.wss.clients.delete(page);
+        return told.map((m) => [m.key === 'chat:' + b.p.newer.id, landDraftPrepend({ current: 'typed just now', value: m.value, prepended: m.prepended }).value]);
+      };
+      const apart = await open(BR, 'b79a-shown', 227), glued = await open(require(M.write('src/server/boot-restore.js', editAnchor(brSrc, 'putback.goesOn(sid, id, { shown: true });', 'putback.goesOn(sid, id);', 'src/server/boot-restore.js'), 'b79a-not-said')), 'b79a-not-said', 229);
+      ok(JSON.stringify(apart) === JSON.stringify([[true, 'half a line\n\ntyped just now']]), 'B-b79a: …into a box that a page has open, with words nobody has saved yet: a blank line stands between the two', apart);
+      ok(JSON.stringify(glued) === JSON.stringify([[true, 'half a linetyped just now']]), 'RED (not said that it is open): the two texts stand glued together', glued);
       // (b2) THE WRAPPER FIRST: a wrapper held by its pid + birth that outlives its SIGTERM by the bound (300 ms here) leaves its socket's
       // master UNSIGNALLED — a dtach master removes its own socket as it ends — and the socket, files and meta in place, said once.
       // RED: a copy that signals the wrapper and the master at once ends the master while the wrapper still runs

@@ -1908,7 +1908,7 @@ const retireSaid = new Set();
  *  minute, then each minute for an hour; then it is said that the words stay where they are */
 function boxGoesOver(putback, id, backend, conv, tries = 120) {
   const { addressableId } = require('../claude-lock-capture.js');
-  for (const [sid, s] of activeSessions) if (sid !== id && s && s.mode === 'chat' && !s._ending && !s._endState && (s.backend || 'claude') === (backend || 'claude') && addressableId(s) === conv) { putback.goesOn(sid, id); return; }
+  for (const [sid, s] of activeSessions) if (sid !== id && s && s.mode === 'chat' && !s._ending && !s._endState && (s.backend || 'claude') === (backend || 'claude') && addressableId(s) === conv) { putback.goesOn(sid, id, { shown: true }); return; }
   if (tries > 0) setTimeout(() => boxGoesOver(putback, id, backend, conv, tries - 1), tries > 60 ? 1000 : 60000).unref?.();
   else console.warn(`[draft] ${id}: no run of its conversation is listed an hour after it was retired: what stood in its box stays there`);
 }
