@@ -24,6 +24,7 @@ import { execFileSync } from 'node:child_process';
 import { mutantCopies } from './mutant-copy.mjs';
 import { endScratchAtExit, anchored, landedFile } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { answered } from './lib/status-line-answer.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -1375,12 +1376,12 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
       }
       const tp = path.join(dir, 'vibespace-usage'); fs.writeFileSync(tp, toolText);
       const shortEnv = {}; for (const k of ['PATH', 'HOME', 'TMPDIR', 'TZ', 'LANG']) if (process.env[k] != null) shortEnv[k] = process.env[k];   // r5575 (4): never the runner's link variable, never the person's own statusline command
-      try { execFileSync(process.execPath, [tp], { input: J({ model: { id: 'claude-opus-5' }, rate_limits: { five_hour: { used_percentage: 20, resets_at: Math.floor(Date.now() / 1000) + 3600 }, seven_day: { used_percentage: 47, resets_at: NB } } }), env: { ...shortEnv, VIBESPACE_USAGE_CACHE: cdir, VIBESPACE_ACCOUNT_KEY: 'sub-vela' }, stdio: ['pipe', 'ignore', 'ignore'] }); } catch { }
+      try { execFileSync(process.execPath, [tp], { input: J(answered(cdir, { model: { id: 'claude-opus-5' }, rate_limits: { five_hour: { used_percentage: 20, resets_at: Math.floor(Date.now() / 1000) + 3600 }, seven_day: { used_percentage: 47, resets_at: NB } } })), env: { ...shortEnv, VIBESPACE_USAGE_CACHE: cdir, VIBESPACE_ACCOUNT_KEY: 'sub-vela' }, stdio: ['pipe', 'ignore', 'ignore'] }); } catch { }
       const u = (k) => ((JSON.parse(fs.readFileSync(path.join(cdir, k + '.json'), 'utf8')).sevenDay || {}).utilization);
       return { vela: u('sub-vela'), orin: u('sub-orin'), refused: fs.existsSync(path.join(cdir, '.window-refused.ndjson')) };
     };
     const TOOL_ARCH = "    const d = d0.action === 'refile' ? { ...d0, action: 'archive', reason: `its window names ${d0.key}'s account, not ${key}'s — never filed under another row (${d0.reason})` } : d0;\n";
-    const relTool = tool.includes(TOOL_LINE) && tool.includes(TOOL_ARCH) ? tool.split(TOOL_ARCH).join("    const d = d0;\n").split(TOOL_LINE).join("    if (d.action === 'archive') return;\n    if (d.action === 'refile') key = d.key;\n") : null;   // stale-pins: kept (the release statusline rule put back in the red)
+    const relTool = tool.includes(TOOL_LINE) && tool.includes(TOOL_ARCH) ? tool.split(TOOL_ARCH).join("    const d = d0;\n").split(TOOL_LINE).join("    if (d.action === 'archive') return;\n    if (d.action === 'refile') { key = d.key; ear.key = key; }\n") : null;   // stale-pins: kept (the release statusline rule put back in the red; `ear`: B-168d's belt, a figure goes on the account it was heard on alone, set aside too)
     const sl = statusScene(tool), slr = relTool ? statusScene(relTool) : null;   // stale-pins: kept (the release's statusline rule put back in the red)
     console.log(`    the statusline: ${J(sl)}; the release's: ${J(slr)}`);
     ok('2.369.423 (B) THE STATUSLINE MIRROR: a render of Vela\'s carrying Orin\'s hour is REFUSED (written down), Orin\'s file untouched and Vela\'s too', sl.orin === 0.2 && sl.vela === 0.2 && verdictOf(sl.refused), sl);
@@ -1515,7 +1516,7 @@ if (READING_TRUTH_FIVE_HOUR) {
     for (const [id, r7] of [[X, RX7], [Pm, RP7]]) laySide(path.join(dir, readingLag.windowSidecarName(id)), J({ at: nowMs, source: 'on-demand', sevenDay: r7 }));
     const old = new Date(nowMs - 3600e3); for (const id of [X, Pm]) fs.utimesSync(file(id), old, old);   // past the tool's own throttle
     const link = path.join(dir, 'link-sess-sl');
-    const render = (rl) => { try { execFileSync(process.execPath, [tool], { input: J({ session_id: 'sess-sl', rate_limits: rl }), encoding: 'utf8', env: slEnv(dir, link) }); } catch { } };
+    const render = (rl) => { try { execFileSync(process.execPath, [tool], { input: J(answered(dir, { session_id: 'sess-sl', rate_limits: rl })), encoding: 'utf8', env: slEnv(dir, link) }); } catch { } };
     fs.symlinkSync(path.join(dir, X), link);
     render({ ...(fromHas ? { five_hour: { used_percentage: 90, resets_at: RX5 } } : {}), seven_day: { used_percentage: 30, resets_at: RX7 } });   // seen on X first
     if (forget) { const sf = path.join(dir, '.slot-sess-sl'); const o = JSON.parse(fs.readFileSync(sf, 'utf8')); delete o.fh; fs.writeFileSync(sf, J(o)); }   // a state from before the law
@@ -1584,7 +1585,7 @@ if (READING_TRUTH_FIVE_HOUR) {
       laySide(path.join(dir, readingLag.windowSidecarName(m.id)), J({ at: nowMs, source: 'on-demand', sevenDay: m.r7 }));
     }
     const link = path.join(dir, 'link-sess-sls');
-    const render = (rl) => { const old = new Date(Date.now() - 3600e3); for (const m of Object.values(M)) fs.utimesSync(file(m.id), old, old); try { execFileSync(process.execPath, [tool], { input: J({ session_id: 'sess-sls', rate_limits: rl }), encoding: 'utf8', env: slEnv(dir, link) }); } catch { } };
+    const render = (rl) => { const old = new Date(Date.now() - 3600e3); for (const m of Object.values(M)) fs.utimesSync(file(m.id), old, old); try { execFileSync(process.execPath, [tool], { input: J(answered(dir, { session_id: 'sess-sls', rate_limits: rl })), encoding: 'utf8', env: slEnv(dir, link) }); } catch { } };
     let cur = 'X', u = 20; fs.symlinkSync(path.join(dir, M.X.id), link);
     const out = [];
     for (const [op, arg] of steps) {

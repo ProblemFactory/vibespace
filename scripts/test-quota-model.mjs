@@ -28,6 +28,7 @@ import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { answered } from './lib/status-line-answer.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Every patched copy ⑯–⑱ load is written OUTSIDE the tree
@@ -686,13 +687,13 @@ console.log('\n⑨ backend shape detection is by FIELDS, never by key name');
     return { dir, f };
   };
   const render = (tool, dir) => {
-    const payload = JSON.stringify({
+    const payload = JSON.stringify(answered(dir, {
       session_id: 'sess-qm15', model: { id: 'claude-fable-5', display_name: 'Fable 5' },
       rate_limits: {
         five_hour: { used_percentage: 12, resets_at: nowSec + 3600, status: 'allowed' },
         seven_day: { used_percentage: 46, resets_at: nowSec + 200000, status: 'allowed' },
       },
-    });
+    }));
     execFileSync(tool, [], { input: payload, encoding: 'utf8', env: { ...process.env, VIBESPACE_USAGE_CACHE: dir, VIBESPACE_ACCOUNT_KEY: KEY, HOME: dir } });
   };
   const limitsOf = (o) => W.limitsOfCache(o, { identity: KEY, backend: 'claude', familyOf: familyOfScopedBucket }).limits;
@@ -2211,7 +2212,7 @@ console.log('\n⑲ THE MODEL-CAP LANE: named by what names it, else a placeholde
     const f = W.cacheFileFor(dir, KEY);
     const before = JSON.parse(fs.readFileSync(f, 'utf8'));
     const old = Date.now() - 60000; fs.utimesSync(f, old / 1000, old / 1000);
-    const render = (rl) => execFileSync(TOOL, [], { input: JSON.stringify({ session_id: 'sess-qm19', model: { id: 'claude-fable-5', display_name: 'Fable 5' }, rate_limits: rl }), encoding: 'utf8', env: { ...process.env, VIBESPACE_USAGE_CACHE: dir, VIBESPACE_ACCOUNT_KEY: KEY, HOME: dir } });
+    const render = (rl) => execFileSync(TOOL, [], { input: JSON.stringify(answered(dir, { session_id: 'sess-qm19', model: { id: 'claude-fable-5', display_name: 'Fable 5' }, rate_limits: rl })), encoding: 'utf8', env: { ...process.env, VIBESPACE_USAGE_CACHE: dir, VIBESPACE_ACCOUNT_KEY: KEY, HOME: dir } });
     // the measured 2.1.274 schema: model_scoped[].utilization is the server's PERCENT, resets_at an ISO string
     render({ five_hour: { used_percentage: 12, resets_at: nowSec + 3600 }, seven_day: { used_percentage: 46, resets_at: RR }, model_scoped: [{ display_name: 'Fable', utilization: 86, resets_at: new Date(RR * 1000).toISOString() }] });
     const after = JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -2419,7 +2420,7 @@ console.log('\n㉑ a plan WITHOUT a 5-hour window (lane no-5h-window)');
   // passive ingest settles the unsaid marker through the write path: said once, cleared.
   const { execFileSync } = await import('child_process');
   const renderSL = (toolArgs, d, key, rl, sid = 'sess-qm21') => {
-    const payload = JSON.stringify({ session_id: sid, model: { id: 'claude-fable-5', display_name: 'Fable 5' }, rate_limits: rl });
+    const payload = JSON.stringify(answered(d, { session_id: sid, model: { id: 'claude-fable-5', display_name: 'Fable 5' }, rate_limits: rl }));
     const f = W.cacheFileFor(d, key); try { const old = (Date.now() - 60000) / 1000; fs.utimesSync(f, old, old); } catch { }
     execFileSync(toolArgs[0], toolArgs.slice(1), { input: payload, encoding: 'utf8', env: { ...process.env, VIBESPACE_USAGE_CACHE: d, VIBESPACE_ACCOUNT_KEY: key, HOME: d } });
     try { return readJ(d, key); } catch { return null; }
@@ -2983,7 +2984,7 @@ console.log('\n㉑ a plan WITHOUT a 5-hour window (lane no-5h-window)');
     ok(gateOf(NSLICE.includes("const label = name && !name.includes('@') ? name : key;")) && NM.filed.length === 1 && verdictOf(/@/.test(NM.filed[0].text)), '㉑ CONTROL rule 2: a notice that prints the account name verbatim leaks an email — ㉑2e RED there');
   }
   {
-    const m = mut21('data/bin/vibespace-usage', [['  let fiveHour = win(rl.five_hour);\n', "  let fiveHour = win(rl.five_hour) || { utilization: 0, status: 'unknown', resetsAt: 0 };\n"]], 't');
+    const m = mut21('data/bin/vibespace-usage', [['  let fiveHour = win(rl.five_hour);\n', "  let fiveHour = win(rl.five_hour) || { utilization: 0, status: 'unknown', resetsAt: 0 };\n"], ["  if (!newer('5h')) fiveHour = null;\n", '']], 't');   // B-168d: a window nobody stated was never heard, so `newer` stops it too: that second belt is taken out with it
     hit21(m, 'the statusline fabricates again');
     const X = e2e([process.execPath, m.path]);
     ok(gateOf(X.r0.fiveHour) && X.r0.fiveHour.utilization === 0 && X.r0.fiveHour.status === 'unknown' && !X.got.length, '㉑ CONTROL rule 1: the base statusline writes the 0 % unknown window ㉑1k refuses (the ("5h", 0, None) of an idle member, source passive) — and nothing is ever said');
@@ -3809,7 +3810,7 @@ console.log('㉔ r3136 (the store census, form 3 item 2): an account\'s reading 
   const KEY = 'sub-r3136tool', nowSec = Math.floor(Date.now() / 1000), f = path.join(dir, KEY + '.json');
   const shim = path.join(dir, 'refuse-once.cjs');
   fs.writeFileSync(shim, "const fs = require('fs'), path = require('path'); const want = process.env.R3136_REFUSE ? path.resolve(process.env.R3136_REFUSE) : null; const real = fs.readFileSync; fs.readFileSync = function (p, ...a) { if (want && typeof p === 'string' && path.resolve(p) === want) { const e = new Error('a placed refusal'); e.code = 'EIO'; throw e; } return real.call(this, p, ...a); };\n");
-  const render = (env = {}) => execFileSync(process.execPath, [TOOL], { input: JSON.stringify({ session_id: 'sess-r3136', model: { id: 'claude-fable-5', display_name: 'Fable 5' }, rate_limits: { five_hour: { used_percentage: 12, resets_at: nowSec + 3600, status: 'allowed' }, seven_day: { used_percentage: 46, resets_at: nowSec + 200000, status: 'allowed' } } }), encoding: 'utf8', env: (() => { const e = { ...process.env, VIBESPACE_USAGE_CACHE: dir, VIBESPACE_ACCOUNT_KEY: KEY, HOME: dir, ...env }; for (const k of ['VIBESPACE_ACCOUNT_LINK', 'NODE_OPTIONS']) if (!(k in env)) delete e[k]; return e; })() })   // (the round wm0bn4boo: no inherited account link or preload);
+  const render = (env = {}) => execFileSync(process.execPath, [TOOL], { input: JSON.stringify(answered(dir, { session_id: 'sess-r3136', model: { id: 'claude-fable-5', display_name: 'Fable 5' }, rate_limits: { five_hour: { used_percentage: 12, resets_at: nowSec + 3600, status: 'allowed' }, seven_day: { used_percentage: 46, resets_at: nowSec + 200000, status: 'allowed' } } })), encoding: 'utf8', env: (() => { const e = { ...process.env, VIBESPACE_USAGE_CACHE: dir, VIBESPACE_ACCOUNT_KEY: KEY, HOME: dir, ...env }; for (const k of ['VIBESPACE_ACCOUNT_LINK', 'NODE_OPTIONS']) if (!(k in env)) delete e[k]; return e; })() })   // (the round wm0bn4boo: no inherited account link or preload);
   const age = () => { const old = Date.now() - 60000; fs.utimesSync(f, old / 1000, old / 1000); };   // past the tool's own 8 s throttle
   W.writeCacheObject({ cacheDir: dir, key: KEY, obj: { fiveHour: { utilization: 0.2, resetsAt: nowSec + 3600 }, sevenDay: { utilization: 0.4, resetsAt: nowSec + 200000 }, scopedWeekly: [{ name: 'Fable', utilization: 0.97, resetsAt: nowSec + 200000 }], scopedFetchedAt: Date.now() - 600e3, overage: { status: 'rejected', inUse: false }, fetchedAt: Date.now() - 600e3, source: 'on-demand' }, source: 'on-demand', familyOf: familyOfScopedBucket, backend: 'claude' });
   age();

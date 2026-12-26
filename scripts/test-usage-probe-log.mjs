@@ -551,6 +551,30 @@ const L = require(path.join(REPO, 'src/server/usage-probe-log.js'));
         const stale = M.load('src/usage-routes.js', anchored(USRC, "            if (kept) { if (k === '__global__') _hostUsage[hid] = kept; else _hostAcctUsage[hid + ':' + k] = heldSource(kept); }\n", '', 'B-5e0d: the popup not told of a merged reading'), 'routes-stale');
         const os2 = await olderPassive(stale, 'k1s');
         ok('RED control: a merged reading the popup is not told of shows only after a restart (the file has it, the popup\'s map not)', !!os2.got && !os2.popup, JSON.stringify({ got: !!os2.got, popup: os2.popup }));
+        // B-168d: that machine's file holds windows heard at DIFFERENT times (its tool stamps each when it was heard) and the hub's own row has a
+        // week heard between them: the five hours go over the hub's, the older week does not, and each keeps its time
+        const OLD = PAT - 2 * 3600e3, MID = PAT - 3600e3, week = (u, at) => ({ utilization: u, status: 'allowed', resetsAt: S + 3 * 86400, asOf: at });
+        const mixed = async (UM, tag) => {
+          fs.writeFileSync(path.join(pDir, '__global__.json'), JSON.stringify({ ...reading, sevenDay: week(0.08, OLD), scopedWeekly: [{ name: 'Made', ...week(0.33, OLD) }] }));
+          fs.writeFileSync(path.join(cacheDir, `host-box-${tag}.json`), JSON.stringify({ fetchedAt: MID, source: 'remote-statusline', fiveHour: { utilization: 0.2, status: 'allowed', resetsAt: S + 2 * 3600, asOf: MID }, sevenDay: week(0.12, MID), scopedWeekly: [] }));
+          const { got } = await olderPassive(UM, tag), at = (b) => (b ? `${Math.round(b.utilization * 100)}@${Math.round(((b.measuredAt || b.asOf || 0) - PAT) / 60e3)}` : '-');
+          return got ? `${at(got.fiveHour)} ${at(got.sevenDay)} ${(got.scopedWeekly || []).map(at).join(' ')} | ${Math.round((got.fetchedAt - PAT) / 60e3)}` : 'none';
+        };
+        const mx = await mixed(usageMod, 'k1m');
+        ok('§5 ④k B-168d: a paired machine\'s file with windows heard at different times — each goes over the hub\'s row only where it is newer, with its own time (the five hours in, the older week not, the model\'s cap with its own)', mx === '27@0 12@-60 33@-120 | 0', mx);
+        // that machine says «no 5h limit»: the hub's older five hours go, and are not told again as heard now
+        const gone = async (UM, tag) => {
+          fs.writeFileSync(path.join(pDir, '__global__.json'), JSON.stringify({ fetchedAt: PAT, source: 'passive', fiveHourAbsent: PAT, sevenDay: week(0.08, PAT), scopedWeekly: [] }));
+          fs.writeFileSync(path.join(cacheDir, `host-box-${tag}.json`), JSON.stringify({ fetchedAt: MID, source: 'remote-statusline', fiveHour: { utilization: 0.88, status: 'allowed', resetsAt: S + 2 * 3600, asOf: MID }, sevenDay: week(0.07, MID), scopedWeekly: [] }));
+          const { got } = await olderPassive(UM, tag); return got ? `${got.fiveHour ? Math.round(got.fiveHour.utilization * 100) : '-'} ${got.fiveHourAbsent ? 'no 5h limit' : 'said nothing'}` : 'none';
+        };
+        const told = M.load('src/usage-routes.js', anchored(USRC, 'if (!j[w] || heardAt(j[w]) !== at) delete merged[w];', 'if (j[w] && heardAt(j[w]) !== at) delete merged[w];', 'B-168d: a window the file does not state told again'), 'routes-told-again');
+        const [none, again] = [await gone(usageMod, 'k1o'), await gone(told, 'k1p')];
+        ok('§5 ④k B-168d: a paired machine\'s «no 5h limit» reaches the hub\'s row that still holds older five hours', none === '- no 5h limit', none);
+        ok('RED control: the hub\'s own older window written back as heard now undoes it (the release)', again === '88 said nothing', again);
+        const oneWrite = M.load('src/usage-routes.js', anchored(USRC, 'const heardAt = (b) => Number(b.measuredAt || b.asOf) || j.fetchedAt,', 'const heardAt = () => j.fetchedAt,', 'B-168d: one write at the file\'s own time'), 'routes-one-write');
+        const mr = await mixed(oneWrite, 'k1n');
+        ok('RED control: the whole file written at its own time (the release) puts the older week over the newer one, as new', mr.includes(' 8@0 '), mr);
       }
     } finally { https.request = realReq; }
   }

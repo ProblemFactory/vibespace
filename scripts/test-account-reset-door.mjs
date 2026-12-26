@@ -29,6 +29,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { verdictOf } from './lib/check.mjs';
+import { answered } from './lib/status-line-answer.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = 'b19f0ecdb';   // master under this commit (2.369.396) — a sha the repository has
 const K1R1 = 'b05ea2098';   // K1 round 1 (one basis per connected set of pools) — the per-pool leg's red tree (ref account-reset-door-k1r1)
@@ -152,7 +153,7 @@ const PRODUCERS = {
     if (overageIncluded != null) rl.seven_day_overage_included = { used_percentage: overageIncluded, resets_at: RC };
     const env = { PATH: path.dirname(process.execPath) + ':/usr/bin:/bin', VIBESPACE_USAGE_CACHE: x.dir, VIBESPACE_ACCOUNT_KEY: 'sub-a', HOME: ROOT };
     const f = path.join(x.dir, 'sub-a.json'), old = new Date(Date.now() - 60e3); try { fs.utimesSync(f, old, old); } catch { }   // past its 8 s write throttle
-    const p = spawnSync(process.execPath, [path.join(T, 'data/bin/vibespace-usage')], { input: JSON.stringify({ session_id: 's1', rate_limits: rl }), env, timeout: 10000 });
+    const p = spawnSync(process.execPath, [path.join(T, 'data/bin/vibespace-usage')], { input: JSON.stringify(answered(x.dir, { session_id: 's1', rate_limits: rl })), env, timeout: 10000 });
     const after = x.read();
     muted(() => { if (typeof x.W.noteDirectWrite === 'function') x.W.noteDirectWrite('sub-a', before, after, { cacheDir: x.dir }); else if (typeof x.W.noteVendorResets === 'function') x.W.noteVendorResets('sub-a', before, after); });
     return p.status;
@@ -1592,10 +1593,10 @@ const LEGS = {
       // the shipped statusline (data/bin/vibespace-usage), spawned: it writes the file itself; its reader compares the two
       statusline: (p5, pf) => { const f = path.join(dir, A + '.json'), before = JSON.parse(fs.readFileSync(f, 'utf8')); const old = new Date(Date.now() - 60e3); try { fs.utimesSync(f, old, old); } catch { }
         const rl = { five_hour: { used_percentage: p5, resets_at: R5 }, seven_day: { used_percentage: 8, resets_at: R7 }, model_scoped: [{ display_name: 'Fable', utilization: pf, resets_at: RF }] };   // the hook's model cap: a percent
-        spawnSync(process.execPath, [path.join(T, 'data/bin/vibespace-usage')], { input: JSON.stringify({ session_id: 's1', rate_limits: rl }), env: { PATH: path.dirname(process.execPath) + ':/usr/bin:/bin', VIBESPACE_USAGE_CACHE: dir, VIBESPACE_ACCOUNT_KEY: A, HOME: ROOT }, timeout: 10000 });
+        spawnSync(process.execPath, [path.join(T, 'data/bin/vibespace-usage')], { input: JSON.stringify(answered(dir, { session_id: 's1', rate_limits: rl })), env: { PATH: path.dirname(process.execPath) + ':/usr/bin:/bin', VIBESPACE_USAGE_CACHE: dir, VIBESPACE_ACCOUNT_KEY: A, HOME: ROOT }, timeout: 10000 });
         return W.noteDirectWrite(A, before, JSON.parse(fs.readFileSync(f, 'utf8')), { cacheDir: dir }); },
       // a paired machine's statusline through the mirror (usage-routes deviceLegG: the device's file merged, the write's args
-      // as the route passes them — no `stated`; its measuredAt the device's fetchedAt), here under the member's own key
+      // as the route passes them — no `stated`; its measuredAt the device's fetchedAt, one write for windows heard together: B-168d), here under the member's own key
       mirror: (p5, pf) => { const at = Date.now(), prev = W.readCacheObject(dir, A) || {}; const j = { fetchedAt: at, source: 'statusline', fiveHour: { utilization: p5 / 100, status: p5 >= 100 ? 'limited' : 'allowed', resetsAt: R5, asOf: at }, sevenDay: { utilization: 0.08, status: 'allowed', resetsAt: R7, asOf: at }, scopedWeekly: [{ name: 'Fable', utilization: pf / 100, status: pf >= 100 ? 'limited' : 'allowed', resetsAt: RF, asOf: at }] };
         const merged = { ...prev, ...j, source: 'remote-statusline' }; delete merged.limits;
         return W.writeCacheObject({ cacheDir: dir, key: A, obj: merged, measuredAt: j.fetchedAt, source: 'remote-statusline', familyOf: r('./src/server/usage-pool-engine.js').familyOfScopedBucket || undefined, backend: 'claude' }); },
@@ -2251,7 +2252,7 @@ const LEGS = {
       routeOnTheRow: /if \(pressBearer\(req\.headers\)\) return res\.status\(403\)/.test(ur) && /oauthUsageAccount\(acct\)/.test(ur),
       onTheStoreWriter: /storeWriter\(\)/.test(rc) && /\.durable\(file\)/.test(rc) && !/\b(writeSync|renameSync|fsyncSync|openSync)\(|fs\.promises/.test(rc) && (ur.match(/resetClaims\.persisted\(\)/g) || []).length === 3,   // + the undo (主开发 r8808 (5)): all three acts answer after it   // K2: the claims store writes through the store writer; both acts answer after it
       producersState: /backend: .claude., stated: cliPanel,/.test(ur) && /stated: u \}\);/.test(ur) && /stated: bannerLanes, refused: bannerLanes/.test(eng) && /stated: \[wallLane\], refused: \[wallLane\]/.test(rd('src/server/stream-wall.js')) && /passiveAnswer: passive, stated, refused,/.test(rd('src/rate-limit-capture.js')),
-      statuslineStamps: /fiveHour: \{ \.\.\.five, asOf: now \}/.test(rd('data/bin/vibespace-usage')),
+      statuslineStamps: /fiveHour: \{ \.\.\.five, asOf: heardAt\('5h'\) \}/.test(rd('data/bin/vibespace-usage')),
       // B-9a24 U1 (r5330 (3)): THE CLAIM's ONE DOOR — fireNowOnClaim is called from ONE site of src/, the press's (claimPressTest); the member
       // wake fires on the member's own reading only
       // THE OWNER's RULING OF 2026-12-03 (主开发 r8808 (1)): the press's ONE road is the batch for the try's own id — no fireNowOnClaim is called

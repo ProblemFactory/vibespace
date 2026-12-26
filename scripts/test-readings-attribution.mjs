@@ -62,6 +62,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the starts' own temp folder
 import { scratchDir } from './scratch.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the hub's own home — scripts/hub-home-census.mjs reads a scratch source by scratchDir's own name
+import { answered } from './lib/status-line-answer.mjs';
 // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-readings-attribution'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -1114,13 +1115,13 @@ if (!probe) {
     return { d, link, point: (to) => { fs.unlinkSync(link); fs.symlinkSync(path.join(d, 'subs', to), link); } };
   };
   const P = (p5, p7, r5 = 1788800000) => JSON.stringify({ session_id: 'conv-sline', rate_limits: { five_hour: { used_percentage: p5, resets_at: r5 }, seven_day: { used_percentage: p7, resets_at: 1789000000 } } });
-  const render = (w, payload) => execFileSync(process.execPath, [SCRIPT], { input: payload, encoding: 'utf8', env: { ...TOOL_ENV, VIBESPACE_USAGE_CACHE: path.join(w.d, 'usage-cache'), VIBESPACE_ACCOUNT_KEY: 'pool-000000000100', VIBESPACE_ACCOUNT_LINK: w.link } });
+  const render = (w, payload) => execFileSync(process.execPath, [SCRIPT], { input: JSON.stringify(answered(path.join(w.d, 'usage-cache'), JSON.parse(payload))), encoding: 'utf8', env: { ...TOOL_ENV, VIBESPACE_USAGE_CACHE: path.join(w.d, 'usage-cache'), VIBESPACE_ACCOUNT_KEY: 'pool-000000000100', VIBESPACE_ACCOUNT_LINK: w.link } });
   const cacheOf = (w, id) => { try { return JSON.parse(fs.readFileSync(path.join(w.d, 'usage-cache', id + '.json'), 'utf8')); } catch { return null; } };
 
   {
     const w = mk();
     render(w, P(42, 61));               // produced by sub-000000000121
-    w.point('sub-00000000011d');                 // the pool re-points; no request has happened yet
+    w.point('sub-00000000011d');                 // the pool re-points; what is painted next was still answered on the old account (a mere repaint ends at the tool's `hear`, B-168d)
     render(w, P(42, 61));               // the SAME numbers — still sub-000000000121's
     ok('§12d the first render after a re-point does NOT move the previous slot\'s numbers onto the new member', cacheOf(w, 'sub-00000000011d') === null && Math.abs(cacheOf(w, 'sub-000000000121').fiveHour.utilization - 0.42) < 1e-9, JSON.stringify({ neu: cacheOf(w, 'sub-00000000011d'), old: cacheOf(w, 'sub-000000000121')?.fiveHour }));
     render(w, P(7, 9, 1788803600));     // the first response the NEW credentials produced — its OWN five-hour window (主开发 r8681: two members
@@ -1153,7 +1154,7 @@ if (!probe) {
     // it costs an UNPOOLED session nothing, and the state file is invisible to
     // every usage-cache scanner (they all filter on `.json`)
     const w = mk();
-    execFileSync(process.execPath, [SCRIPT], { input: P(11, 22), encoding: 'utf8', env: { ...TOOL_ENV, VIBESPACE_USAGE_CACHE: path.join(w.d, 'usage-cache'), VIBESPACE_ACCOUNT_KEY: 'sub-000000000100' } });
+    execFileSync(process.execPath, [SCRIPT], { input: JSON.stringify(answered(path.join(w.d, 'usage-cache'), JSON.parse(P(11, 22)))), encoding: 'utf8', env: { ...TOOL_ENV, VIBESPACE_USAGE_CACHE: path.join(w.d, 'usage-cache'), VIBESPACE_ACCOUNT_KEY: 'sub-000000000100' } });
     const names = fs.readdirSync(path.join(w.d, 'usage-cache'));
     ok('§12d a session with NO credential link writes no slot state at all (it cannot switch under itself)', !names.some((n) => n.startsWith('.slot-')) && verdictOf(names.includes('sub-000000000100.json')), JSON.stringify(names));
     const w2 = mk();
@@ -1773,9 +1774,9 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       const cur = w.readCache(id);
       const old = new Date(Date.now() - 60000); fs.utimesSync(f, old, old);   // past THROTTLE_MS
       cp.execFileSync(process.execPath, [toolPath], {
-        input: JSON.stringify({ model: { id: 'claude-fable-5' }, rate_limits: {
+        input: JSON.stringify(answered(w.cacheDir, { model: { id: 'claude-fable-5' }, rate_limits: {
           five_hour: { used_percentage: 20, resets_at: cur.fiveHour.resetsAt },
-          seven_day: { used_percentage: pct, resets_at: sevenDayReset } } }),
+          seven_day: { used_percentage: pct, resets_at: sevenDayReset } } })),
         env: { ...TOOL_ENV, VIBESPACE_USAGE_CACHE: w.cacheDir, VIBESPACE_ACCOUNT_KEY: id }, encoding: 'utf8',
       });
     };
@@ -1899,7 +1900,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
         const old = new Date(Date.now() - 60000); fs.utimesSync(f, old, old);
       }
       cp.execFileSync(process.execPath, [toolPath], {
-        input: JSON.stringify({ session_id: w.CID, model: { id: 'claude-fable-5' }, rate_limits: rl }),
+        input: JSON.stringify(answered(w.cacheDir, { session_id: w.CID, model: { id: 'claude-fable-5' }, rate_limits: rl })),
         env: { ...TOOL_ENV, VIBESPACE_USAGE_CACHE: w.cacheDir, VIBESPACE_ACCOUNT_KEY: w.LINK,
           VIBESPACE_ACCOUNT_LINK: w.am.sessionPoolLinkPath(w.P, w.SID) },
         encoding: 'utf8',
@@ -1923,8 +1924,8 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     };
 
     // ① THE WINDOW OUTRANKS THE CLOCK. An IDLE pooled terminal: the pool moved
-    //    LINK → SPARE 30 minutes ago, the CLI has made no request since, so its
-    //    `rate_limits` still carries LINK's numbers counted in LINK's window.
+    //    LINK → SPARE 30 minutes ago, what it paints was still answered on LINK, so
+    //    its `rate_limits` carries LINK's numbers counted in LINK's window (a mere repaint ends sooner, at `hear`: test-usage-repaint).
     //    The re-point is genuinely old — and the window still says whose
     //    credentials produced these numbers.
     const slotStateOf = (w) => { try { return JSON.parse(fs.readFileSync(path.join(w.cacheDir, '.slot-' + w.CID.replace(/[^\w.-]/g, '_')), 'utf8')); } catch { return null; } };
@@ -2010,9 +2011,9 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
         const old = new Date(Date.now() - 60000); fs.utimesSync(f, old, old);
       }
       cp.execFileSync(process.execPath, [toolPath], {
-        input: JSON.stringify({ model: { id: 'claude-fable-5' }, rate_limits: {
+        input: JSON.stringify(answered(w.cacheDir, { model: { id: 'claude-fable-5' }, rate_limits: {
           five_hour: { used_percentage: 20, resets_at: w.nowSec + 2 * 3600 },
-          seven_day: { used_percentage: pct, resets_at: sevenDayReset } } }),
+          seven_day: { used_percentage: pct, resets_at: sevenDayReset } } })),
         env: { ...TOOL_ENV, VIBESPACE_USAGE_CACHE: w.cacheDir, VIBESPACE_ACCOUNT_KEY: key },
         encoding: 'utf8',
       });

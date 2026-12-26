@@ -36,6 +36,7 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import { spawnSync } from 'child_process';
 import { anchored } from './scratch.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
+import { answered } from './lib/status-line-answer.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-window-stamp-'));
@@ -119,7 +120,7 @@ const bannerWrite = (k, dir, key, kind = 'fiveHour') => quiet(() => {   // usage
 function statusline(k, dir, key, rateLimits = { five_hour: { used_percentage: 21, resets_at: S + 3600 } }) {
   const f = path.join(dir, key + '.json'), before = k.W.readCacheObject(dir, key), old = new Date(Date.now() - 60e3); try { fs.utimesSync(f, old, old); } catch { }   // past its 8 s write throttle
   const env = { PATH: path.dirname(process.execPath) + ':/usr/bin:/bin', VIBESPACE_USAGE_CACHE: dir, VIBESPACE_ACCOUNT_KEY: key, HOME: ROOT };
-  const p = spawnSync(process.execPath, [path.join(k.T, 'data/bin/vibespace-usage')], { input: JSON.stringify({ session_id: 's1', rate_limits: rateLimits }), env, timeout: 10000 });
+  const p = spawnSync(process.execPath, [path.join(k.T, 'data/bin/vibespace-usage')], { input: JSON.stringify(answered(dir, { session_id: 's1', rate_limits: rateLimits })), env, timeout: 10000 });
   const after = k.W.readCacheObject(dir, key);
   const o = console.log; console.log = () => { }; try { if (typeof k.W.noteDirectWrite === 'function') k.W.noteDirectWrite(key, before, after, { cacheDir: dir }); } finally { console.log = o; }
   return { status: p.status, after };

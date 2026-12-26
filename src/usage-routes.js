@@ -1308,14 +1308,22 @@ app.post('/api/usage/refresh', async (req, res) => {
               : /^sub-[\w-]{1,40}$/.test(k) ? `host-${hid.replace(/[^\w-]/g, '_')}-${k}.json` : null;
             if (!fname) continue;
             const hkey = fname.slice(0, -5);
-            const prev = usageWrite.readCacheObject(USAGE_CACHE_DIR, hkey);
+            let prev = usageWrite.readCacheObject(USAGE_CACHE_DIR, hkey), kept = null;
             if (prev?.fetchedAt && prev.fetchedAt >= j.fetchedAt) continue;
-            const merged = { ...(prev || {}), ...j, source: 'remote-statusline' };
-            delete merged.limits; // rebuilt from the merged view by the write path — never inherited from `prev` wholesale
-            if (j.corroborated === undefined) delete merged.corroborated; // provenance belongs to the write that made it — the host's own label, if it sent one, describes THIS reading
-            const wrote = usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key: hkey, obj: merged, measuredAt: j.fetchedAt, source: 'remote-statusline', familyOf: familyOfScopedBucket, backend: 'claude' });
+            // B-168d: that machine's tool stamps each window with the time it was heard, and its file can hold several. Each time is a
+            // write of its own, the oldest first, so a window goes over an older one alone and keeps its time (the write path's merge)
+            const heardAt = (b) => Number(b.measuredAt || b.asOf) || j.fetchedAt, caps = Array.isArray(j.scopedWeekly) ? j.scopedWeekly.filter(Boolean) : [];
+            const times = [...new Set([j.fiveHour, j.sevenDay, ...caps].filter(Boolean).map(heardAt))].sort((a, b) => a - b);
+            for (const at of times.length ? times : [j.fetchedAt]) {
+              const merged = { ...(prev || {}), ...j, fetchedAt: at, source: 'remote-statusline' };
+              if (j.corroborated === undefined) delete merged.corroborated; // provenance belongs to the write that made it — the host's own label, if it sent one, describes THIS reading
+              for (const w of ['fiveHour', 'sevenDay']) if (!j[w] || heardAt(j[w]) !== at) delete merged[w];   // not of this time: the stored one stays (the merge), and is not told again as heard now over a «no 5h limit»
+              merged.scopedWeekly = caps.filter((c) => heardAt(c) === at);
+              delete merged.limits; // rebuilt from the merged view by the write path — never inherited from `prev` wholesale
+              const wrote = usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key: hkey, obj: merged, measuredAt: at, source: 'remote-statusline', familyOf: familyOfScopedBucket, backend: 'claude' });
+              if (wrote && wrote.ok && wrote.object) prev = kept = wrote.object;
+            }
             // B-5e0d: the merged reading is the popup's at once — the in-memory host entries are read from disk only at setup
-            const kept = wrote && wrote.ok && wrote.object ? wrote.object : null;
             if (kept) { if (k === '__global__') _hostUsage[hid] = kept; else _hostAcctUsage[hid + ':' + k] = heldSource(kept); }
           }
         } catch { }
