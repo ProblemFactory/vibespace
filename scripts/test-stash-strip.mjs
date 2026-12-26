@@ -167,6 +167,9 @@ const SWM = require(path.join(REPO, 'src/store-writer.js'));
 // rig is DONE (its folder removed) is STOPPED at the next create, its threads ended — the tail sweeps build a rig per fill (1 200 of them),
 // and a writer never stopped kept its threads until a new worker could not start (heavy read at 7df1e7264, machine 1: SIGABRT at a
 // worker's start, «Allocation failed - JavaScript heap out of memory», both tries)
+// …AND THE WRITER THEY ALL SHARE (a rig's Task Groups, its jobs) LETS GO OF A RIG'S FILES AS ITS FOLDER GOES: it tried each of them again and
+// again, the oldest act first, so a scene behind the sweeps waited for its own file behind every one of them (1,929 of them at 4316e608b)
+const dropRig = (dir) => { const w = SWM.storeWriter(); for (const s of w.stats()) if (s.file.startsWith(dir + path.sep)) w.forget(s.file); try { fs.rmSync(dir, { recursive: true }); } catch { } };
 const CD = (() => {
   const M = require(path.join(REPO, 'src/server/conversation-deliver.js')), live = [];
   const sweep = () => { for (let i = live.length - 1; i >= 0; i--) if (live[i].dir && !fs.existsSync(live[i].dir)) { try { live[i].w.stop(); } catch { } live.splice(i, 1); } };
@@ -1050,7 +1053,7 @@ function rigR6({ backend = 'claude', n = 5, routesMod = AR, settings = {}, cid =
   const notice = () => sessionStatus.pushNotice(key, { kind: 'status-override', agent: { state: 'working', urgency: 'normal', reason: 'x' }, user: { state: 'blocked', urgency: 'high' } });
   // the stores' debounced writers must not fire into a removed dir (session-status's 500 ms tmp+rename would throw
   // from a timer); the jobs engine's unref'd intervals are cleared; the ladder's stash timer catches its own miss
-  const done = () => { if (sessionStatus._writeTimer) { clearTimeout(sessionStatus._writeTimer); sessionStatus._writeTimer = null; } sessionStatus._dirty = false; for (const t of jm._timers || []) clearInterval(t); jm._dirty = false; try { fs.rmSync(dir, { recursive: true }); } catch { } };
+  const done = () => { if (sessionStatus._writeTimer) { clearTimeout(sessionStatus._writeTimer); sessionStatus._writeTimer = null; } sessionStatus._dirty = false; for (const t of jm._timers || []) clearInterval(t); jm._dirty = false; dropRig(dir); };
   return { dir, cid, key, gid: grp.id, store, deliver, jm, sessionStatus, get, cards, logs, dlogs, s, sessions, bigDiff, notice, done };
 }
 const B = (t) => Buffer.byteLength(String(t), 'utf-8');
@@ -1261,7 +1264,7 @@ function rigR7({ backend = 'claude', groups = 1, n = 5, routesMod = AR, settings
   const get = (pth, headers = {}) => { let out; const res = { json: (o) => { out = o; return res; }, status: () => res }; const cl = console.log, cw = console.warn; console.log = (...a) => logs.push(a.join(' ')); console.warn = (...a) => warns.push(a.join(' ')); try { routes[`GET ${pth}`]({ headers: { authorization: 'Bearer vsst_s1', ...headers }, query: {}, body: {} }, res); } finally { console.log = cl; console.warn = cw; } return (out && out.context) || ''; };
   const notice = (kind = 'status-override') => sessionStatus.pushNotice(key, kind === 'status-override' ? { kind, agent: { state: 'working', urgency: 'normal', reason: 'x' }, user: { state: 'blocked', urgency: 'high' } } : { kind, profileId: 'p1', by: 'user', at: Date.now() });
   const events = (n) => { jm.jobs.set('jx', { id: 'jx', name: 'watch-news', state: 'running', kind: 'task', owner: { conversation: { id: cid } }, runs: [] }); for (let e = 0; e < n; e++) jm.events.push({ ts: Date.now() - 1000 + e, jobId: 'jx', name: 'watch-news', what: `finished: item-${e} ` + 'e'.repeat(40), verb: 'run' }); };
-  const done = () => { if (sessionStatus._writeTimer) { clearTimeout(sessionStatus._writeTimer); sessionStatus._writeTimer = null; } sessionStatus._dirty = false; for (const t of jm._timers || []) clearInterval(t); jm._dirty = false; try { fs.rmSync(dir, { recursive: true }); } catch { } };
+  const done = () => { if (sessionStatus._writeTimer) { clearTimeout(sessionStatus._writeTimer); sessionStatus._writeTimer = null; } sessionStatus._dirty = false; for (const t of jm._timers || []) clearInterval(t); jm._dirty = false; dropRig(dir); };
   return { dir, cid, key, gids, store, deliver, jm, sessionStatus, get, cards, logs, warns, dlogs, s, sessions, notice, events, done };
 }
 /** RULE PRESSURE (lane prompt-budget, 2.369.227). The legs that need the head NEAR the cap size it from the head a TWIN rig
@@ -1896,7 +1899,8 @@ console.log('⑤ negative controls (patched scratch copies)');
   {
     const R8 = rig2({ jobsModule: LazyNotifs, deferPost: true });
     R8.jm._stashNotif(R8.CID, job('j1', 'nightly'), { what: 'ctl-lazy-job' }, 'not reachable'); R8.jm._save();
-    const q8 = R8.view.handOver('w1'); await R8.posting(); await R8.jm.whenNotifsLanded({ timeoutMs: 8000 });   // B-574d: what waits and its claim are HANDED to the store's writer: on disk before the post goes, so what is read below is the drain's own write or the want of it
+    const q8 = R8.view.handOver('w1'); await R8.posting(); const l8 = await R8.jm.whenNotifsLanded({ timeoutMs: 8000 });   // B-574d: what waits and its claim are HANDED to the store's writer: on disk before the post goes, so what is read below is the drain's own write or the want of it
+    if (!l8.landed) throw new Error('NOT FORMED: the notice and its claim are on the disk before the post goes');
     await R8.release(); await q8;
     ok((JSON.parse(fs.readFileSync(path.join(R8.dir, 'job-notifications.json'), 'utf8'))[R8.CID] || []).length === 1, 'CONTROL the jobs drain persisted on the 2 s tick: right after a delivered hand-over the notifs file still holds the job result (②c can go red)');
   }
