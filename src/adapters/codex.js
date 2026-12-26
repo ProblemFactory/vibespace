@@ -3015,6 +3015,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   readJsonlBounded, cutPlaceSync, codexShares, codexHeld, codexHeldAsync, codexBytesOf, codexRecordTime, notHereRecord,
   readJsonlTail, jsonlTailLower, JSONL_TAIL_BYTES,
   jsonlHeadAt,
+  PROBE_BYTES: _PROBE,   // how many bytes of a tail's beginning say that the file only grew: who cuts the kept facts reads as many there (src/session-store.js trimFacts)
   readJsonlPart,
   jsonlHeadAtAsync,
   readJsonlPartAsync,

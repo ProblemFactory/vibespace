@@ -36,11 +36,24 @@ function loadedOf(activeSessions) {
   return out;
 }
 
+/** …and where the list of one of them begins once its oldest cards left (主开发 r17826; src/server/history-floor.js) → { byte, ino, dev }, or null: no floor, or another live session of the conversation holds it
+ *  from its load's beginning on. Of several floors the one furthest up: each one's status is read from the same facts */
+function floorOf(activeSessions, id) {
+  let out = null;
+  for (const s of activeSessions.values()) {
+    if (!s || s._historyLoaded !== true || (String(s.claudeSessionId) !== id && String(s.backendSessionId) !== id)) continue;
+    const at = s._historyFloor ? s._residentStart : null;
+    if (!at) return null;
+    if (!out || at.byte < out.byte) out = at;
+  }
+  return out && { byte: out.byte, ino: out.ino, dev: out.dev };
+}
+
 let wiredFor = null;
 /** ONE TICK: wire the held set once (the live sessions' map is the hub's, for its whole run), then the two idle trims.
  *  → { tails: {evicted, freedBytes, ms, entries, handoffsExpired}, lines: … | null } (B-80cb r2195: the handed tails past their time go here) */
 function tick({ activeSessions = null, usageEstimator = null, now = Date.now() } = {}) {
-  if (activeSessions && wiredFor !== activeSessions) { wiredFor = activeSessions; ss.setJsonlHeld(() => heldOf(activeSessions)); ss.setFactsStanding(() => loadedOf(activeSessions)); }
+  if (activeSessions && wiredFor !== activeSessions) { wiredFor = activeSessions; ss.setJsonlHeld(() => heldOf(activeSessions)); ss.setFactsStanding(() => loadedOf(activeSessions)); ss.setFactsFloor((id) => floorOf(activeSessions, id)); }
   const tails = ss.jsonlCacheTrim(now);
   let lines = null;
   try { lines = usageEstimator && typeof usageEstimator.lineCacheTrim === 'function' ? usageEstimator.lineCacheTrim(now) : null; } catch { lines = null; }
@@ -48,4 +61,4 @@ function tick({ activeSessions = null, usageEstimator = null, now = Date.now() }
   return { tails, lines };
 }
 
-module.exports = { tick, heldOf, loadedOf };
+module.exports = { tick, heldOf, loadedOf, floorOf };

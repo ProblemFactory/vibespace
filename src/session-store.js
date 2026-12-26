@@ -1181,12 +1181,15 @@ function spanFromStart(entry, jsonl) { return !!entry && Array.isArray(jsonl) &&
 //     tick drops those of conversations that ended or were released, and the merge's memos of facts not asked for 10 minutes.
 const TAIL_FACTS = require('./tail-facts.js');
 const FACTS_MAX_BYTES = 128 * 1024 * 1024, THIN_SLICE_MS = 8, LET_GO_ROUNDS = 8;
+const STATUS_REACH = 2000;      // how many of the newest records a status looks through for the model that was asked for (chatStatus)
 const _facts = new Map();       // conversation id → { entry (readJsonlTail's shape, `thin`), bytes, usedAt }
 const _factsAsk = new Map();    // conversation id → the ask in flight (a second one joins it)
 const _going = new Map();       // conversation id → its tail being let go
-const _factsStats = { letGo: 0, hits: 0, appends: 0, wholeReads: 0, pushedOut: 0 };
+const _factsStats = { letGo: 0, hits: 0, appends: 0, wholeReads: 0, pushedOut: 0, cut: 0 };   // cut: the records that went above a floor
 let _standsFn = () => null;     // → a Set of the ids whose history a live session holds loaded (server/memory-enforce.js wires it), or null
 function setFactsStanding(fn) { _standsFn = typeof fn === 'function' ? fn : () => null; }
+let _floorFn = () => null;      // (a conversation's id) → { byte, ino, dev }: where the list of it begins that a live session holds, its oldest cards gone (the same wiring), or null
+function setFactsFloor(fn) { _floorFn = typeof fn === 'function' ? fn : () => null; }
 const factsStats = () => ({ ..._factsStats, holding: _facts.size, bytes: [..._facts.values()].reduce((a, f) => a + f.bytes, 0) });
 const standingNow = () => { try { return _standsFn() || null; } catch { return null; } };
 const wholeOf = (id) => _jsonlCache.get(id) || _handoffGet(id);
@@ -1211,6 +1214,34 @@ function factsTrim(now) {
     if (now - f.usedAt > JSONL_CACHE_IDLE_MS) { _mergeMemo.delete(f.entry.messages); _jsonlPosMemo.delete(f.entry.messages); f.entry._posFrom = null; }   // the merge's memo holds an output ring's text of its own
   }
 }
+/** THE FACTS ABOVE A FLOOR GO (主开发 r17826): where the oldest cards of a loaded conversation left its list (src/server/history-floor.js), its facts begin at the floor's byte, as those of
+ *  a file past the tail bound begin at the bound: the same entry, the same reader. The bytes at their new beginning, by which an append knows that the file only grew, are read in the worker, so the next
+ *  append is followed as before. WHAT A STATUS SAYS STAYS: the steps are the whole file's scan's (`_taskEventCache`); a background task that runs keeps its card in the list (the step refuses that cut) and so its
+ *  records here, one that ended is shown by no page; and nothing goes where what is left names no usage or no model, or where the model a turn asked for, before another one served it, is said above the floor
+ *  alone, within a status's reach. `atCard`: they begin at a card's own record (the step held it to that), so no reader takes their first message for the rest of one that began above (`_leadOf`): a task still
+ *  running is often that very card, for it stopped the cut; it holds till an append takes their beginning on (`factsNow`).
+ *  Nothing goes either where the floor's byte begins no line of these facts, or the file is another one. Asked by who cuts, behind its last cut, and behind every let-go (a tail read whole again).
+ *  → how many records went; it never throws, and what stays is asked for again at the next cut */
+async function trimFacts(claudeSessionId) {
+  const id = String(claudeSessionId || '');
+  for (let round = 0; round < LET_GO_ROUNDS; round++) {
+    const f = _facts.get(id); let at = null;
+    try { at = f ? _floorFn(id) : null; } catch { at = null; }
+    const e = f && f.entry, k = at && String(at.ino) === String(e.ino) && String(at.dev) === String(e.dev) ? e.starts.indexOf(at.byte) : -1, fp = k > 0 ? knownPathOf(id) : null;
+    if (!fp || refusedNow(id)) return 0;
+    const messages = e.messages.slice(k), says = (one) => { for (let i = messages.length - 1; i >= 0; i--) if (one(messages[i])) return true; return false; };
+    if (!says(TAIL_FACTS.saysUsage) || !says(TAIL_FACTS.saysModel) || (!says(TAIL_FACTS.saysAsked) && e.messages.slice(Math.max(0, e.messages.length - STATUS_REACH), k).some(TAIL_FACTS.saysAsked))) return 0;
+    let there = null;
+    try { there = await C().jsonlHeadAtAsync(fp, at.byte, C().PROBE_BYTES); } catch { return 0; }   // a file or a reader that does not answer: the facts stand as they are
+    if (_facts.get(id) !== f) continue;   // they followed the file meanwhile
+    if (!there || !there.line || String(there.ino) !== String(e.ino) || String(there.dev) !== String(e.dev) || there.size < e.spanEnd) return 0;
+    const { _posFrom, ...rest } = e;   // the merge's index of the longer list goes with it: the next merge makes its own
+    _facts.set(id, { ...f, bytes: Math.round(f.bytes * (messages.length / e.messages.length)), entry: { ...rest, messages, starts: e.starts.slice(k), spanStart: at.byte, atCard: true, headProbe: there.head.slice(0, e.spanEnd - at.byte) } });   // in its place among the longest unasked
+    _factsStats.cut += k;
+    return k;
+  }
+  return 0;
+}
 /** THE TAIL OF A LOADED CONVERSATION GOES, its facts kept — in a turn of its own, a few milliseconds at a time → true once it is gone */
 function letTailGo(claudeSessionId) {
   const id = String(claudeSessionId || '');
@@ -1234,6 +1265,7 @@ function letTailGo(claudeSessionId) {
       if (_jsonlCache.delete(id)) _jsonlResident = Math.max(0, _jsonlResident - _jsonlBytes(whole));
       _warmHandoff.delete(id);
       _factsStats.letGo++;
+      trimFacts(id);   // not waited for: an attach waits for this let-go
       return true;
     }
     return false;
@@ -1277,7 +1309,7 @@ async function factsNow(id, cwd, f) {
     let entry = f.entry;
     if (r.mode === 'append') {
       const to = r.drop + r.kept;
-      entry = { ...r.facts, thin: true, messages: messages.slice(r.drop, to).concat(r.messages), starts: starts.slice(r.drop, to).concat(r.starts) };
+      entry = { ...r.facts, thin: true, ...(f.entry.atCard && !r.drop ? { atCard: true } : {}), messages: messages.slice(r.drop, to).concat(r.messages), starts: starts.slice(r.drop, to).concat(r.starts) };
       carryPosFrom(entry, f.entry);
       _stampJsonlParse(r.bytes, performance.now() - t0);
       if (_facts.get(id) === f) factsPut(id, entry, Math.round(f.bytes * (r.kept / Math.max(1, starts.length))) + r.thinBytes);
@@ -1957,7 +1989,7 @@ class SessionMessages {
     const cached = historySessionId ? _jsonlCache.get(historySessionId) : null;   // the tail entry the rebuild converted: the cache's, else its handoff
     const entry = this._takenEntry || cached || (historySessionId ? _handoffGet(historySessionId) : null);   // B-54e3 unit 7: or the entry this reader was handed
     if (!entry || entry.messages !== jsonl || !Array.isArray(entry.starts) || !Number.isFinite(entry.spanStart)) return null;
-    return { entry, cut: entry.spanStart > 0 ? SEAM.leadCut(jsonl) : { k: 0, runCut: null, held: false } };   // r7092 (a): a tail from byte 0 skips nothing; r8097: THE ONE RULE (the unstamped ceiling keeps it on the file)
+    return { entry, cut: entry.spanStart > 0 && !entry.atCard ? SEAM.leadCut(jsonl) : { k: 0, runCut: null, held: false } };   // r7092 (a): a tail from byte 0 skips nothing, nor kept facts that begin at a card (trimFacts); r8097: THE ONE RULE (the unstamped ceiling keeps it on the file)
   }
 
   /** A RECORD IS READ ONCE (主开发 r16307; src/read-once.js): what this reader HANDS ON (`raw()`, the paged list and its search) leaves out the second places
@@ -2198,7 +2230,7 @@ class SessionMessages {
     // result/init records are stream-json stdout-only — they NEVER appear in
     // the JSONL, so for stopped/resumed sessions (no buffer) the assistant
     // record's message.model is the only model source available
-    const recent = this._recent(2000);
+    const recent = this._recent(STATUS_REACH);
     for (const i of recent) {
       const m = msgs[i];
       if (model) break;
@@ -2822,7 +2854,7 @@ function dedupWebuiSockets(entries) {
 }
 
 module.exports = { knownPathOf, placesOf, notePlace: knowFp, residentStartOf, ringReadOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, transcriptBegunSince, stuckSaid,
-  letTailGo, setFactsStanding, factsStats, _tailFacts: { of: (id) => (_facts.get(String(id)) || {}).entry || null, FACTS_MAX_BYTES },   // B-54e3 unit 7
+  letTailGo, setFactsStanding, setFactsFloor, trimFacts, factsStats, _tailFacts: { of: (id) => (_facts.get(String(id)) || {}).entry || null, FACTS_MAX_BYTES },   // B-54e3 unit 7
   warmSessionJsonlAsync, jsonlCacheClear, jsonlCacheCensus, onHistoryReadable, cachedCopyWins, warmHandoffStats, _warmHandoffTestSeam, warmLineStats,   // B-80cb cure
   taskLinesSince, warmTaskEvents, TASK_EVENT_CACHE_MAX, _setTaskLineBoundForTest: (n) => { taskLineBound = n == null ? LINE_BOUND : n; }, _taskEventCache, _mergeCounts, _taskScanCounts, _taskStateCensus: taskStateCensus, _spanFromStart: spanFromStart, _jsonlPosOf: jsonlPosOf, _userAtOrAfter: userAtOrAfter, _jsonlPosCensus: jsonlPosCensus, POS_KEY_BYTES, POS_ORD_BYTES,
   extractSessionMeta,

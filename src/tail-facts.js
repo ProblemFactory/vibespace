@@ -31,6 +31,7 @@ const hasTodos = (b) => !!(b && b.type === 'tool_use' && b.name === 'TodoWrite' 
 const saidBy = (m) => (m && m.type === 'assistant' && m.message ? m.message : null);
 const saysUsage = (m) => { const g = saidBy(m); return !!(g && g.usage && g.model !== '<synthetic>' && usedOf(g.usage) > 0); };
 const saysModel = (m) => { const g = saidBy(m); return !!(g && g.model && !String(g.model).startsWith('<')); };
+const saysAsked = (m) => { const g = saidBy(m); return !!(g && Array.isArray(g.content) && g.content.some((b) => b && b.type === 'fallback' && b.from && b.from.model)); };   // the model a turn asked for, another one having served it
 const saysTodos = (m) => { const g = saidBy(m); return !!(g && Array.isArray(g.content) && g.content.some(hasTodos)); };
 
 /** A notification's text (its three transports: a user record, a queue-operation, a queued command) reduced to the fields the walk reads */
@@ -176,4 +177,4 @@ function thinner(records, { partial = false } = {}) {
 /** the twin of these records, made in one go (the worker's appended lines: no loop of the hub's) → { list, bytes } */
 function thin(records, opts) { const t = thinner(records, opts); t.step(); return { list: t.list, bytes: t.bytes }; }
 
-module.exports = { thinner, thin, notificationOf, ackOf, APPEND_MAX, saysUsage, saysModel };
+module.exports = { thinner, thin, notificationOf, ackOf, APPEND_MAX, saysUsage, saysModel, saysAsked };

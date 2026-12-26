@@ -19,6 +19,8 @@
 //   §6 the heap before and after (read once the tail's own list is gone; RED: a store that keeps it), a workflow's script never held by its
 //      name, the census row, the facts of a conversation that ended; PRINTED:
 //      what one append to a long conversation costs the hub's loop
+//   §7 a list whose oldest cards left (a floor, src/server/history-floor.js): the facts above it go, at every record of the conversation, and the status, the steps and the tasks that run stay; the file is followed
+//      on without a read of its tail (RED: the old beginning's bytes kept; a let-go that asks for no cut; a cut that does not look again); what no cut touches; whose floor it is
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import path from 'node:path';
@@ -662,6 +664,84 @@ try {
     for (let k = 0; k < 8; k++) { globalThis.__vsFactsCopy = NaN; fs.appendFileSync(fileOf(many), J(small(MANY + k)) + '\n'); await TIMED.warmSessionJsonlAsync(many, CWD, { standing: true }); took.push(globalThis.__vsFactsCopy); }
     ok(wentMany === true && TIMED.factsStats().appends === 8 && TIMED._tailFacts.of(many).messages.length === MANY + 8 && took.every((x) => x > 0), `an append to a conversation of ${MANY} records (${mb(fs.statSync(fileOf(many)).size)} MB) copies its lists on this thread: ${Math.min(...took).toFixed(2)} ms at best, ${Math.max(...took).toFixed(2)} ms at most of 8 (printed, not judged)`, took);
     delete globalThis.__vsFactsCopy; TIMED.jsonlCacheClear();
+  }
+  console.log('§7 a floor: the facts above it go');
+  {
+    const HB = hub(), nameless = CONV.map((r) => (TF.saysAsked(r) ? { ...r, message: { ...r.message, content: r.message.content.slice(1) } } : r)), startOf = (recs, k) => Buffer.byteLength(linesOf(recs.slice(0, k)));   // `nameless`: no record of it says which model a turn asked for
+    SS.setFactsFloor((id) => ENF.floorOf(HB.sessions, id));
+    const drawn = async (B, sid, recs) => { H.store.warmTranscript = B.S.warmSessionJsonlAsync; H.store.warmTaskState = B.S.warmSessionJsonlAsync; H.store.letTailGo = B.S.letTailGo; await readyWith(sid, recs); B.born(sid, { buffer: '' }); await B.attach(sid); return until(() => !B.S.jsonlHas(sid), 3000); };
+    /** the list of a conversation begins at its record `k`: the two fields the step writes (src/server/history-floor.js) */
+    const floorAt = (B, sid, recs, k, over = {}) => { const st = fs.statSync(fileOf(sid)); Object.assign(B.sessions.get(sid), { _historyFloor: { at: k }, _residentStart: { ino: st.ino, dev: st.dev, byte: startOf(recs, k), ...over } }); };
+    const factsOf = (sid, S = SS) => S._tailFacts.of(sid), bar = ({ chatStatus: c, todos, taskState }) => J([c.model, c.lastAsked, c.lastUsage, c.contextWindow, c.slashCommands, (todos || taskState).todos]), running = (st) => Object.entries(st.tasks).filter(([, x]) => x.status === 'running').map(([id]) => id).sort();
+    const launchOf = (recs, id) => recs.findLastIndex((r) => (r.subtype === 'task_started' ? r.tool_use_id === id : r.type === 'assistant' && r.message.content.some((b) => b.type === 'tool_use' && b.id === id)));
+    const usageAt = CONV.findLastIndex(TF.saysUsage), askedAt = CONV.findLastIndex(TF.saysAsked);
+    ok(askedAt > 20 && usageAt > askedAt + 5 && usageAt < LONG - 5 && !nameless.some(TF.saysAsked), 'a premise: the last model asked by name, some records on the last usage, and more behind it', { askedAt, usageAt, LONG });
+    // the floor goes down a record at a time
+    for (const [name, sid, recs, last] of [['a conversation whose turn asked for a model by name', sidOf(50), CONV, askedAt], ['one where none did', sidOf(51), nameless, usageAt]]) {
+      const gone = await drawn(HB, sid, recs), whole = factsOf(sid), t = await truth(sid, ''), text = linesOf(recs), wrong = []; let read = 0, before = SS.factsStats().bytes;
+      for (let k = 1; k < LONG; k++) {
+        floorAt(HB, sid, recs, k); asked = [];
+        const from = LONG - factsOf(sid).messages.length, went = await SS.trimFacts(sid), e = factsOf(sid), at = Math.min(k, last), byte = startOf(recs, at), bytes = SS.factsStats().bytes;
+        if (went !== at - from || e.messages.length !== LONG - at || e.messages.some((m, i) => m !== whole.messages[at + i]) || J(e.starts) !== J(whole.starts.slice(at))) wrong.push([k, 'the records', went]);
+        if (e.spanStart !== byte || e.headProbe !== Buffer.from(text).subarray(byte, byte + 4096).toString('latin1') || e.spanEnd !== whole.spanEnd || e.tailProbe !== whole.tailProbe) wrong.push([k, 'the span']);
+        if (went ? !(bytes < before) : bytes !== before) wrong.push([k, 'the weight']);
+        before = bytes;
+        const p = await HB.properties(sid); read += tails();
+        if (bar(p) !== bar(t)) wrong.push([k, 'the status and the steps', bar(p)]);
+        if (J(running(p.todos)) !== J(running(t.taskState).filter((id) => launchOf(recs, id) >= at))) wrong.push([k, 'the tasks that run', running(p.todos)]);
+      }
+      ok(gone && wrong.length === 0 && read === 0 && running(t.taskState).length >= 3, `${name}, its floor at each of ${LONG - 1} records in turn: the facts begin at the floor, up to record ${last} (behind it none would say what the status says), the very records that stood there; the status and the steps stay, and the tasks that run and were launched below; the tail is never read`, wrong.slice(0, 8));
+    }
+
+    const LATER = [{ type: 'user', uuid: 'later-1', timestamp: at(4000), message: { role: 'user', content: 'and now?' } }, { type: 'assistant', uuid: 'later-2', timestamp: at(4001), message: { id: 'msg_later', role: 'assistant', model: 'claude-two', content: [{ type: 'text', text: 'done' }], usage: usage(23000) } }], K = 15;
+    const grows = async (B, sid) => {
+      const had = await drawn(B, sid, CONV); floorAt(B, sid, CONV, K); const went = await B.S.trimFacts(sid); fs.appendFileSync(fileOf(sid), linesOf(LATER)); asked = [];
+      const p = await B.properties(sid), n = tails(); return { had, went, n, same: bar(p) === bar(await truth(sid, '')), usage: p.chatStatus.lastUsage.input_tokens, records: (factsOf(sid, B.S) || { messages: [] }).messages.length };
+    };
+    const copy = (tag, from, to) => { const S = MC.load('src/session-store.js', anchored(SSRC, from, to, tag), tag), B = hub(S); S.setFactsFloor((id) => ENF.floorOf(B.sessions, id)); return B; };
+    const on = await grows(HB, sidOf(52));
+    ok(J(on) === J({ had: true, went: K, n: 0, same: true, usage: 23000, records: LONG + 2 - K }), 'the conversation goes on behind the cut: the worker reads what it gained, the tail is not read', on);
+    const PROBE = copy('old-probe', ', headProbe: there.head.slice(0, e.spanEnd - at.byte) }', ' }'), off = await grows(PROBE, sidOf(53));
+    ok(off.went === K && off.n === 1 && off.same, 'RED (the bytes of the old beginning kept): the file seems another one, and its tail is read whole again', off);
+
+    const LEAD = copy('lead-cut', ' && !entry.atCard ? SEAM.leadCut(jsonl)', ' ? SEAM.leadCut(jsonl)'), firstRuns = async (B, sid) => { const k = launchOf(CONV, 'wf-2'); await drawn(B, sid, CONV); floorAt(B, sid, CONV, k); await B.S.trimFacts(sid); const a = running((await B.properties(sid)).todos); fs.appendFileSync(fileOf(sid), linesOf(LATER)); return [a.includes('wf-2'), running((await B.properties(sid)).todos).includes('wf-2')]; };
+    const first = await firstRuns(HB, sidOf(60)), led = await firstRuns(LEAD, sidOf(61));
+    ok(J(first) === '[true,true]' && J(led) === '[false,false]', 'the list begins at a task that still runs: the status says that it runs, and goes on saying it as the file grows (RED, its first message taken for the rest of one from above: it is gone from there)', { first, led });
+
+    // the facts go for a reason of their own and are read whole again: they begin at the floor again
+    const again = async (B, sid) => {
+      await drawn(B, sid, CONV); floorAt(B, sid, CONV, K); await B.S.trimFacts(sid);
+      B.S.setFactsStanding(() => new Set()); B.S.jsonlCacheTrim(Date.now()); const none = !factsOf(sid, B.S); B.S.setFactsStanding(() => ENF.loadedOf(B.sessions));
+      asked = []; await B.properties(sid); const n = tails(); await until(() => !!factsOf(sid, B.S) && factsOf(sid, B.S).messages.length === LONG - K, 1000);
+      return [none, n, (factsOf(sid, B.S) || { messages: [] }).messages.length];
+    };
+    const back = await again(HB, sidOf(54)), stands = await again(copy('not-again', '      trimFacts(id);   // not waited for: an attach waits for this let-go\n', ''), sidOf(55));
+    ok(J(back) === J([true, 1, LONG - K]) && J(stands) === J([true, 1, LONG]), 'a tail that had to be read whole again: its facts begin at the floor again (RED, a let-go that asks for no cut: they stand whole)', { back, stands });
+
+    // the file is followed while the bytes at the new beginning are read
+    const meanwhile = async (B, sid) => {
+      await drawn(B, sid, CONV); floorAt(B, sid, CONV, K); asked = [];
+      let let1; const held = new Promise((r) => { let1 = r; }); standIn = (op, payload, opts) => (op === 'viewHead' ? held.then(() => realCall(op, payload, opts)) : undefined);
+      let went; try { const p = B.S.trimFacts(sid); fs.appendFileSync(fileOf(sid), linesOf(LATER)); await B.properties(sid); let1(); went = await p; } finally { standIn = null; let1(); }
+      return [went, factsOf(sid, B.S).messages.length, asked.filter((x) => x === 'viewHead').length, tails()];
+    };
+    const both = await meanwhile(HB, sidOf(56)), older = await meanwhile(copy('not-looked', '    if (_facts.get(id) !== f) continue;   // they followed the file meanwhile\n', ''), sidOf(57));
+    ok(J(both) === J([K, LONG + 2 - K, 2, 0]) && J(older) === J([K, LONG - K, 1, 0]), 'facts that followed the file while their new beginning was read: cut as they are now (RED, not looked at again: what they had gained is gone from them)', { both, older });
+
+    // what no cut touches
+    const sid = sidOf(58), keep = []; await drawn(HB, sid, CONV);
+    const tries = { 'no floor': () => { HB.sessions.get(sid)._historyFloor = null; }, 'a byte inside a line': () => floorAt(HB, sid, CONV, K, { byte: startOf(CONV, K) + 3 }), 'another file': () => floorAt(HB, sid, CONV, K, { ino: 1 }), 'another disk': () => floorAt(HB, sid, CONV, K, { dev: 1 }),
+      'a second window of it that holds it whole': () => { floorAt(HB, sid, CONV, K); HB.sessions.set('second', { _historyLoaded: true, claudeSessionId: sid }); }, 'a reader that does not answer': () => { HB.sessions.delete('second'); standIn = (op) => (op === 'viewHead' ? Promise.reject(new Error('its worker ended')) : undefined); },
+      'a floor that throws': () => { standIn = null; SS.setFactsFloor(() => { throw new Error('no map'); }); } };
+    try { for (const [name, make] of Object.entries(tries)) { make(); keep.push([name, await SS.trimFacts(sid), factsOf(sid).messages.length]); } } finally { standIn = null; SS.setFactsFloor((id) => ENF.floorOf(HB.sessions, id)); }
+    ok(keep.every(([, n, records]) => n === 0 && records === LONG) && await SS.trimFacts('') === 0 && await SS.trimFacts(sidOf(59)) === 0 && await SS.trimFacts(sid) === K, 'nothing goes with no floor, at a byte that begins no line, for another file, while another live session holds the conversation whole, or where the reader does not answer; asked again, it goes', keep);
+    const old = (() => new WeakRef(factsOf(sid).messages))(); floorAt(HB, sid, CONV, K + 3); const three = await SS.trimFacts(sid), gc = vm.runInNewContext('gc'); let turns = 0;
+    for (; turns < 200 && ((r) => r.deref() !== undefined)(old); turns++) { await new Promise((r) => { setImmediate(r); }); gc(); }
+    ok(three === 3 && turns < 200, 'the longer list is held by nobody', { three, turns });
+    const S2 = (a, b) => ({ _historyLoaded: true, claudeSessionId: 'c', backendSessionId: 'b', _historyFloor: a, _residentStart: b && { byte: b, ino: 7, dev: 8, load: {} } }), of = (...list) => J([ENF.floorOf(new Map(list.map((s, i) => [i, s])), 'c'), ENF.floorOf(new Map(list.map((s, i) => [i, s])), 'b')]), one = (n) => J([{ byte: n, ino: 7, dev: 8 }, { byte: n, ino: 7, dev: 8 }]);
+    ok(of(S2({}, 40)) === one(40) && of(S2({}, 40), null, S2({}, 20), { ...S2(null, 9), _historyLoaded: false }, { ...S2({}, 5), claudeSessionId: 'd', backendSessionId: 'e' }) === one(20) && of(S2({}, 40), S2(null, 9)) === '[null,null]' && of(S2(null, 9)) === '[null,null]' && of() === '[null,null]',
+      'whose floor it is: the loaded session\'s, by either of its ids; of several the one furthest up; none where one of them holds the conversation from its load on');
+    SS.setFactsFloor(null); H.store.warmTranscript = storeWas.t; H.store.warmTaskState = storeWas.s; H.store.letTailGo = storeWas.g; SS.jsonlCacheClear();
   }
 } catch (e) { ok(false, 'the suite ran to its end', (e && e.stack) || String(e)); }
 finally { trap.on = false; global.__vsMetric = metricWas; pool.close(); }
