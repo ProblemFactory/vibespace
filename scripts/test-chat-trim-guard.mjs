@@ -548,7 +548,7 @@ ok('a POSITIONING act and an off-list NAVIGATION both cancel the chain — a bar
     ok('B-7b3d «followed since»: the follow asked for then or later, or its chain running; an older one, or none, is not', followed({ _followAskedAt: 500 }, 500) && followed({ _followAskedAt: 1 }, 500) === false && followed({}, 500) === false && followed({ _fsbActive: true }, 500));
     // ── WHO LEAVES THE END HAS LEFT IT, HOWEVER LITTLE (主开发 r17803). The REAL listeners of the hand, the REAL scroll listener and the REAL follow, the list a
     // stand-in that tells its scroll with the next frame, as a browser does; `reply` = a reply that grows by `px` every `each` ms, each piece asking for the end
-    const HANDS = cut("    this._messageList.addEventListener('wheel', (e) => {\n      // A wheel is a POSITIONING act", "if (!fingerInner) this._handGoes(deltaY);\n    }, { passive: true });");
+    const HANDS = cut("    this._messageList.addEventListener('wheel', (e) => {\n      // A wheel is a POSITIONING act", "if (!fingerInner) this._handGoes(deltaY);\n    };\n    this._messageList.addEventListener('touchmove', pulls, { passive: true });");
     const BAR = cut("    this._messageList.addEventListener('pointerdown', (e) => {\n      this._noteUserInput();", '    }, { passive: true });'), KEYS = cut("    this._messageList.addEventListener('keydown', (e) => {\n      // NAVIGATION", '    });');
     const NAV = cut('const NAV_KEYS = ', '];'), PIECE = cut('    if (this._pinned) this._scrollToBottom();\n    else if (this._leftEnd) this._scheduleScrollBtnSync();   //', 'grows out of sight');
     ok('r17803 the hand\'s listeners and a piece\'s own ask are found', !!HANDS && !!BAR && !!KEYS && !!NAV && !!PIECE);
@@ -559,12 +559,12 @@ ok('a POSITIONING act and an off-list NAVIGATION both cancel the chain — a bar
     globalThis.getComputedStyle = (el) => ({ overflowY: el.scrolls ? 'auto' : 'visible' });
     try {
       const END = 4618, inner = { scrolls: true, scrollTop: 90, scrollHeight: 900, clientHeight: 300 };
-      const hand = (over = {}, listen, bar = BAR, text = PIECE) => {
+      const hand = (over = {}, listen, bar = BAR, text = PIECE, hands = HANDS) => {
         timers = []; const s = scene(listen), { list, v } = s, on = {}; let told = list.scrollTop, hidden = true;
         inner.parentElement = list;
         const kept = list._l.scroll; list.addEventListener = (t, fn) => { (on[t] = on[t] || []).push(fn); };
         Object.assign(v, { _chooseAim() { }, _clearWheelCarry() { }, _pointerOnScrollbar: () => true, _pressPages: () => false, _pointerDownOnScrollbar: false, _scrollBtn: { classList: { add() { hidden = true; }, remove() { hidden = false; } } } }, over);
-        run(HANDS, []).call(v); run(bar, []).call(v); run(KEYS, ['NAV_KEYS'], new Function(`${NAV} return NAV_KEYS;`)()).call(v);
+        run(hands, []).call(v); run(bar, []).call(v); run(KEYS, ['NAV_KEYS'], new Function(`${NAV} return NAV_KEYS;`)()).call(v);
         s.on = (t, e) => { for (const fn of on[t]) fn({ target: list, ...e }); };
         s.go = (ms) => { for (const to = T + ms; T < to;) { if (list.scrollTop !== told) { told = list.scrollTop; kept(); } s.frame(); for (const x of timers.filter((q) => q.at <= T)) { timers.splice(timers.indexOf(x), 1); x.fn(); } } return s; };
         const piece = run(text, []); s.piece = (px) => { list.scrollHeight += px; piece.call(v); return s; };
@@ -631,20 +631,51 @@ ok('a POSITIONING act and an off-list NAVIGATION both cancel the chain — a bar
       // ── WHERE THEY WENT FROM (主开发 r17962: read by three, one must). `was` = one method of the view as it stood before, one line of it changed; everything else the real one
       const OWN = cut('const HAND_GOES_MS = ', ';'), { AT_END_PX } = await import(path.join(REPO, 'src/lib/chat-end.js'));
       const was = (name, from, to, tag) => { const at = cv.indexOf(`\n  ${name}(`) + 3; return { [name]: new Function('AT_END_PX', `${OWN} return ({ ${anchored(cv.slice(at, cv.indexOf('\n  }\n', at) + 4), from, to, tag)} }).${name};`)(AT_END_PX) }; };
-      const NOTED = 'if (on) { this._stoodAt = null; if (this._messageList?.clientHeight > 0) this._noteStood(this._messageList.scrollTop); }', LOWER = 'if (end && st > end.at) this._noteStood(st);';
+      const NOTED = 'this._stoodAt = null; if (this._messageList?.clientHeight > 0) this._noteStood(this._messageList.scrollTop);', LOWER = 'if (end && st > end.at) this._noteStood(st);';
       const unnoted = was('_setPinned', NOTED, '', 'the place is not noted as the pin goes on'), unlowered = was('_handAtEnd', LOWER, 'if (0) ;', 'nor followed further down');
+      const BACK = 'down && st - end.at >= LEAVES_END_PX', LATE = 'const down = this._handWay > 0 && Date.now() - this._handWayAt <= HAND_GOES_MS;', HIGHER = 'else if (!end || !down || st < end.at) this._noteStood(st);';
       // THE PIN TAKEN AGAIN 30 px SHORT OF AN END THAT MOVED: up two screens, the reply grows by 900 px, down again, and round in the same movement (`steps` of 20 px)
-      const round = (steps, over) => {
+      const round = (steps, over, px = 20) => {
         const s = hand(over); s.wheel(-1500); s.list.scrollTop -= 1500; s.go(48); const off = s.v._pinned === false; s.list.scrollHeight += 900; s.go(2000);
         s.wheel(2370); s.list.scrollTop = s.end() - 30; s.go(16); const on = s.v._pinned === true, from = s.at();
-        for (let i = 0; i < steps; i++) { s.wheel(-20); s.list.scrollTop -= 20; s.piece(3).go(16); }
+        for (let i = 0; i < steps; i++) { s.wheel(-px); s.list.scrollTop -= px; s.piece(3).go(16); }
         s.reply(1000, 48, 7); return { off, on, pin: s.v._pinned, up: from - s.at(), short: s.end() - s.at(), btn: s.btn(), why: why(s) };
       };
       const stays = (x, up) => x.off && x.on && x.pin === false && x.up === up && x.btn, taken = (x) => x.off && x.on && x.pin === true && x.short === 0;
-      const turned = [round(15), round(3), round(1)], turnedRed = round(15, { ...unnoted, ...unlowered }), onceRed = round(1, unnoted);
+      const turned = [round(15), round(3), round(1)], turnedRed = round(15, { ...unnoted, ...unlowered }), onceRed = round(1, unnoted), least = round(1, {}, 10), leastRed = round(1, was('_setPinned', NOTED, 'this._stoodAt = null;', 'the old place forgotten, the new one not noted'), 10);
       ok('r17962 ROUND IN THE SAME MOVEMENT, 30 px short of an end that has moved on (up two screens, 900 px of reply, down and up again by 300, 60 or 20 px): the reader stays where they went', stays(turned[0], 300) && stays(turned[1], 60) && stays(turned[2], 20), turned);
       ok('r17962 …RED (held by the end of long ago, as it was): 300 px up, and taken down to the end once the hand is off', taken(turnedRed), turnedRed);
       ok('r17962 …RED (the place not noted as the pin goes on): one small notch up is taken back', taken(onceRed), onceRed);
+      ok('r17962 …by 10 px, within the 50 px still: only the place noted as the pin goes on tells it; RED (the old place forgotten and no new one noted): taken back', stays(least, 10) && least.why.endsWith('unpin/pulledUp') && taken(leastRed), { least, leastRed });
+      // A CARD THAT COMES BELOW WHO LEFT BY A FEW px AND CLOSES AGAIN (a step folded away, a thought that ends): it grew past the 50 px and shrank, no scroll told; and
+      // `far` = the same with a scroll of theirs told while it stood open. Up again by 10 px: they go on up, they do not come back
+      const folds = (far, over) => { const s = hand(over).finger(30).go(700); s.list.scrollHeight += 72; s.v._scheduleScrollBtnSync(); s.go(48); const open = s.btn(); if (far) { s.wheel(-5); s.list.scrollTop -= 5; s.go(48); } s.list.scrollHeight -= 72; s.go(48);
+        s.wheel(-10); s.list.scrollTop -= 10; s.go(16); s.piece(7).go(HAND_MS + 60); return { open, pin: s.v._pinned, at: s.at() - END, short: s.end() - s.at() }; };
+      const AGAIN = 'if (atBottom && this._handWay < 0 && this._wentUp() === true) this._leftEnd = true;', forgets = was('_handAtEnd', AGAIN, '', 'who goes on up is not asked'), fold = [folds(false), folds(true)], drops = was('_syncScrollBtn', '    if (this._teleported ||', '    if (!(room < 50)) this._leftEnd = false;\n    if (this._teleported ||', 'more than the 50 px below takes the mark off'), foldRed = [folds(false, { ...forgets, ...drops }), folds(true, forgets)];
+      ok('r17962 A CARD OF 72 px THAT COMES BELOW WHO LEFT BY 30 px AND CLOSES AGAIN: up by 10 px more they stay where they are; RED (the 50 px alone): taken for back at the end, and taken down to it', fold.every((x) => x.open && x.pin === false) && fold[0].at === -40 && fold[1].at === -45 && foldRed.every((x) => x.pin === true && x.short === 0), { fold, foldRed });
+      // …nor is what grows and shrinks again with no act up behind it: the message box 40 px higher and back, then 2 px down by a hand that rests, or a card above that grows by 40 px
+      const above = (s, px) => { s.list.scrollHeight += px; s.list.scrollTop += px; s.go(48); }, swells = (then, over) => { const s = hand(over).finger(30).go(700); s.list.clientHeight -= 40; s.box(); s.go(48); const open = s.btn(); s.list.clientHeight += 40; s.box(); s.go(48); then(s); s.reply(600, 48, 7); return { open, pin: s.v._pinned, short: s.end() - s.at() }; };
+      const rests = (s) => s.finger(-2, 2), swell = [swells(rests), swells((s) => above(s, 40))], swellRed = [swells(rests, drops), swells((s) => above(s, 40), drops)];
+      ok('r17962 …the message box grown by 40 px and small again over who left by 30 px: 2 px down by a hand that rests, or a card above that grows, does not bring them back; RED (more than 50 px below takes the mark off): each does', swell.every((x) => x.open && x.pin === false && x.short > 50) && swellRed.every((x) => x.pin === true && x.short === 0), { swell, swellRed });
+      // A CARD ABOVE THAT GROWS puts who left further down the list, no nearer to its end: the next 1 px down is counted from there
+      const lifted = (over) => { const s = hand(over).finger(30).go(700); above(s, 40); const at = s.at(); s.finger(-1, 1).reply(600, 48, 7); return { pin: s.v._pinned, by: s.at() - at, short: s.end() - s.at() }; };
+      const lift = lifted(), liftRed = lifted(was('_handAtEnd', HIGHER, 'else if (!end || st < end.at) this._noteStood(st);', 'the highest since, whoever moved them'));
+      ok('r17962 …a card above that grows by 40 px, then a finger that rolls 1 px down: not back; RED (the highest since, whoever moved them): 41 px of a way back, and taken to the end', lift.pin === false && lift.by === 1 && lift.short > 50 && liftRed.pin === true && liftRed.short === 0, { lift, liftRed });
+      // …and who comes down from far off, the finger rolled 1 px back as it lifts, HAS come back: up is told from the highest they stood, not from where they once left
+      const lands = (over) => { const s = hand(over); s.wheel(-1500); s.list.scrollTop -= 1500; s.go(700); s.on('touchstart', { touches: [{ clientY: 300 }] }); for (const clientY of [200, 201]) s.on('touchmove', { touches: [{ clientY }] }); s.list.scrollTop = s.end() - 30; s.go(16); return { way: s.v._handWay, pin: s.v._pinned }; };
+      const landed = lands(), landedRed = lands(unnoted);
+      ok('r17962 …down from 1500 px off to 30 px short, the finger rolled 1 px back: at the end again; RED (the place not noted as the pin went off): «gone up»', landed.way === -1 && landed.pin === true && landedRed.way === -1 && landedRed.pin === false, { landed, landedRed });
+      // THE TEXT UNDER THE FINGER IS DRAWN ANEW by a piece of the reply: the browser goes on telling its moves to the one that is gone, and the list hears none of them
+      const TOLD = "if (on !== this._messageList) on?.addEventListener?.('touchmove', (m) => { if (!on.isConnected) { this._notePositioning('touch'); pulls(m); } }, { passive: true, signal: fingers.signal });";
+      const torn = (hands) => { const s = hand({}, LISTEN, BAR, PIECE, hands), heard = [], p = { isConnected: true, parentElement: null, addEventListener(t, fn, o) { if (t === 'touchmove') heard.push([fn, o.signal]); } }, move = (y) => { for (const [fn, off] of heard) if (!off.aborted) fn({ target: p, touches: [{ clientY: y }] }); };
+        s.v._handWay = 0; s.on('touchstart', { target: p, touches: [{ clientY: 300 }] }); move(305); const early = s.v._handWay; p.isConnected = false;
+        for (let y = 303; y <= 345; y += 3) { move(y); s.list.scrollTop -= 3; s.piece(3).go(16); } s.reply(1000, 48, 7); s.on('touchstart', { touches: [{ clientY: 300 }] }); return { early, pin: s.v._pinned, at: s.at() - END, short: s.end() - s.at(), off: heard.every(([, off]) => off.aborted), n: heard.length }; };
+      const rip = torn(HANDS), ripRed = torn(anchored(HANDS, TOLD, '', 'the text under the finger is not listened to'));
+      ok('r17962 A FINGER ON A TEXT THAT THE REPLY DRAWS ANEW, pulled 45 px at 3 px a frame: the pull is heard and they stay; told by the list while that text stands, never twice; the next finger ends it; RED (the list alone listens): taken down', rip.early === 0 && rip.n === 1 && rip.off && rip.pin === false && rip.at === -45 && ripRed.n === 0 && ripRed.pin === true && ripRed.short === 0, { rip, ripRed });
+      // ↓ AS SOMETHING OF THE PAGE'S OWN PUTS THE END OUT OF SIGHT: the message box grows by 40 px, a line of the page's own of 60 px comes
+      const covered = (act, over) => { const s = hand(over).finger(30).go(700), before = s.btn(); act(s); s.go(48); return !before && s.btn() && s.v._pinned === false && s.at() === END - 30; };
+      const typed2 = (s) => { s.list.clientHeight -= 40; s.box(); }, says = (s) => s.v._endKeeper.line(() => { s.list.scrollHeight += 60; }), mute = { _scheduleScrollBtnSync() { } };
+      ok('r17962 ↓ for who left by 30 px as the message box grows by 40 px, and as a line of the page\'s own comes below; RED (nobody asks), each', covered(typed2) && covered(says) && !covered(typed2, mute) && !covered(says, mute));
       // …and with the pin on all the while: the hand goes down with a reply that outgrows it, then round
       const chased = (over) => { const s = hand(over); s.wheel(30).piece(900); for (let i = 0; i < 10; i++) { s.wheel(30); s.list.scrollTop += 30; s.piece(3).go(16); } const held = s.v._pinned === true && s.at() === END + 300; for (let i = 0; i < 10; i++) { s.wheel(-20); s.list.scrollTop -= 20; s.piece(3).go(16); } s.reply(1000, 48, 7); return { held, pin: s.v._pinned, at: s.at() - END, short: s.end() - s.at() }; };
       const chase = chased(), chaseRed = chased(unlowered);
@@ -654,13 +685,12 @@ ok('a POSITIONING act and an off-list NAVIGATION both cancel the chain — a bar
       const shut = closes(), shutRed = closes(was('_letsGo', 'if (room < AT_END_PX) this._noteStood(st); return false;', 'return false;', 'the end it stands at now is not noted'));
       ok('r17962 A CARD THAT CLOSES (260 px shorter) under a notch that moved nothing, a card of 44 px behind it: the pin holds and the list is at its end; RED (the end that is gone): «pulled up»', shut.pin === true && shut.short === 0 && shut.why === '' && shutRed.pin === false && shutRed.why === 'unpin/pulledUp', { shut, shutRed });
       // THE WAY BACK IS ASKED AS THE WAY UP: 4 px or more below the highest they stood, by an act down no older than 600 ms
-      const BACK = 'Date.now() - this._handWayAt <= HAND_GOES_MS && st - end.at >= LEAVES_END_PX', HIGHER = 'else if (!end || st < end.at) this._noteStood(st);';
       const slowBack = (over) => { const s = hand(over).finger(30).go(700).finger(-20, 2); return s.v._pinned && s.piece(7).go(300).at() === s.end(); };
       const lateBack = (over) => { const s = hand(over).finger(30).go(700); s.wheel(20); s.go(200); s.list.scrollTop += 20; s.go(48); return s.v._pinned && s.piece(7).go(300).at() === s.end(); };
       const rolls = (over) => { const s = hand(over).finger(45).finger(-3, 3).reply(1000, 48, 7); return { pin: s.v._pinned, at: s.at() - END }; };
-      const rolled = rolls(), rolledRed = rolls(was('_handAtEnd', BACK, 'this._handOnList()', 'any act down is the way back'));
+      const rolled = rolls(), rolledRed = rolls(was('_handAtEnd', BACK, 'down', 'any act down is the way back'));
       ok('r17962 THE WAY BACK at 2 px a frame adds up, and is followed; RED (each step measured from the one before): it never does', slowBack() === true && slowBack(was('_handAtEnd', HIGHER, 'else this._noteStood(st);', 'no step adds up')) === false);
-      ok('r17962 …a notch down that a busy page tells 200 ms late is one too; RED (150 ms): it is not', lateBack() === true && lateBack(was('_handAtEnd', BACK, 'this._handOnList() && st - end.at >= LEAVES_END_PX', 'the act is off the list')) === false);
+      ok('r17962 …a notch down that a busy page tells 200 ms late is one too; RED (150 ms): it is not', lateBack() === true && lateBack(was('_handAtEnd', LATE, 'const down = this._handWay > 0 && this._handOnList();', 'the act is off the list')) === false);
       ok('r17962 …a finger pulled 45 px that rolls 3 px back as it lifts has not come back; RED (any act down): taken to the end', rolled.pin === false && rolled.at === -42 && rolledRed.pin === true, { rolled, rolledRed });
       // THE PLACE PAST THE END (a page pulled over its edge, as a phone draws it) is the end itself: easing back from it is no way up
       const tugged = (over) => { const s = hand(over); s.list._st = END + 40; s.go(16); s.on('touchstart', { touches: [{ clientY: 300 }] }); s.on('touchmove', { touches: [{ clientY: 310 }] }); s.list._st = END + 10; s.piece(20).go(HAND_MS + 60); return { pin: s.v._pinned, short: s.end() - s.at() }; };

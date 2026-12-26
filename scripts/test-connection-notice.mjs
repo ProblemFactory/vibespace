@@ -138,7 +138,7 @@ console.log('④ the row is seen');
   const v = makeView();
   v.down(); v.up(); v.down(); v.up();
   ok('every write to the row tells the view (born, patched, patched again…), so a pinned view follows it', v.paints === 4, v.paints);
-  ok('the view follows only when pinned', verdictOf(/onPaint: \(\) => \{ if \(this\._pinned\) this\._scrollToBottom\(\); \}/.test(cvSrc)));
+  ok('the view follows only when pinned, and who is not is asked for the ↓ (r17962)', verdictOf(/onPaint: \(\) => \{ if \(this\._pinned\) this\._scrollToBottom\(\); else this\._scheduleScrollBtnSync\(\); \}/.test(cvSrc)));
 }
 
 console.log('⑤ a rebuild\'s sweep');

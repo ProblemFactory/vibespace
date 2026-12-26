@@ -895,6 +895,25 @@ if (good?.ok) {
   await evaljs('(() => { const v = window.__vs.view, was = Object.getPrototypeOf(v)._noteStood; v._noteStood = function (st) { const l = this._messageList; if (l.scrollHeight - st - l.clientHeight < 2) was.call(this, st); }; let kept; Object.defineProperty(v, "_stoodAt", { configurable: true, get: () => kept, set: (x) => { if (x) kept = x; } }); })()');
   trusted.roundControl = await rounds();
   await evaljs('(() => { const v = window.__vs.view; delete v._noteStood; delete v._stoodAt; })()');
+  // …and A FINGER ON THE TEXT THAT THE REPLY IS DRAWING (r17962): every piece draws that text anew, so what the finger went down on is gone from the page by its
+  //      first move, and the browser goes on telling the moves to it alone. Pulled slowly for 75 px, they stay. Red beside it: that text's own moves unheard.
+  const tornLeg = async (deaf) => {
+    await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await evaljs(`(() => { const l = window.__vs.list, d = document.createElement('div'); d.id = '__vsText'; [...l.querySelectorAll('.chat-msg')].filter((e) => e.offsetParent).pop().append(d); let h = 400;
+      window.__vsDraw = () => { d.innerHTML = '<p style="margin:0;height:' + (h += 2) + 'px">a line of the reply</p>'; }; window.__vsDraw(); })()`);
+    await evaljs('window.__vs.toTail()');
+    const g = await evaljs(`(() => { const l = window.__vs.list, v = window.__vs.view, r = l.getBoundingClientRect(); v._traceRing = []; v._handWay = 0; window.__vsFinger = null;
+      window.__vsDown = (e) => { const on = e.target; window.__vsFinger = { text: !!on.closest?.('#__vsText'), list: 0, own: 0 }; on.addEventListener('touchmove', (m) => { if (on.isConnected) return; window.__vsFinger.own++; if (${!!deaf}) m.stopImmediatePropagation(); }, { passive: true }); };
+      window.__vsMoved = () => { if (window.__vsFinger) window.__vsFinger.list++; }; document.addEventListener('touchstart', window.__vsDown, { capture: true, passive: true }); l.addEventListener('touchmove', window.__vsMoved, { passive: true });
+      window.__vsFollow = setInterval(() => { window.__vsDraw(); if (v._pinned) v._scrollToBottom(); }, 50); return { x: r.left + r.width / 2, y: r.bottom - 200 }; })()`);
+    const touch = (type, y) => cdp('Input.dispatchTouchEvent', { type, touchPoints: y == null ? [] : [{ x: g.x, y }] });
+    await sleep(200); await pullBegins(g.x, g.y); await sleep(200); for (let d = 5; d <= 75; d += 5) { await touch('touchMove', g.y + d); await sleep(16); }
+    await sleep(250); await touch('touchEnd');
+    const end = await evaljs('window.__vs.finish(700)'), finger = await evaljs('window.__vsFinger');
+    await evaljs(`(() => { clearInterval(window.__vsFollow); document.removeEventListener('touchstart', window.__vsDown, { capture: true }); window.__vs.list.removeEventListener('touchmove', window.__vsMoved); document.getElementById('__vsText')?.remove(); })()`);
+    return { finger, pinned: end.pinned, fromBottom: end.fromBottom, traces: end.traces.filter((x) => /^(un)?pin|scrolledAway/.test(x)).slice(-6) };
+  };
+  trusted.torn = await tornLeg(false); trusted.tornControl = await tornLeg(true);
   await cdp('Emulation.setTouchEmulationEnabled', { enabled: false, maxTouchPoints: 1 });
   // …and TWO NOTCHES DOWN over the last 40 px, the reply 120 px longer as the first is told: the follow is owed until the hand is off, and the notches' own
   //      scrolls are told with more than 50 px still below. The view follows on. Red beside it: those scrolls judged without asking which way the hand went.
@@ -911,7 +930,7 @@ if (good?.ok) {
   };
   trusted.down = await downLeg(); await evaljs('void (window.__vs.view._wentUp = () => null)'); trusted.downControl = await downLeg(); await evaljs('delete window.__vs.view._wentUp;');
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: false });
-  console.log(`  [trusted, a small scroll up under a reply] ${JSON.stringify({ small: trusted.small, control: trusted.smallControl, round: trusted.round, roundControl: trusted.roundControl, down: trusted.down, downControl: trusted.downControl })}`);
+  console.log(`  [trusted, a small scroll up under a reply] ${JSON.stringify({ small: trusted.small, control: trusted.smallControl, round: trusted.round, roundControl: trusted.roundControl, torn: trusted.torn, tornControl: trusted.tornControl, down: trusted.down, downControl: trusted.downControl })}`);
   console.log(`  [trusted, Shift+Tab] ${JSON.stringify({ tab: trusted.tab, control: trusted.tabControl, follow: trusted.tabFollow, followControl: trusted.tabFollowControl, box: trusted.box, boxControl: trusted.boxControl })}`);
   console.log(`  [trusted, the bar's track] ${JSON.stringify({ track: trusted.track, control: trusted.trackControl, thumb: trusted.thumb })}`);
 
@@ -956,6 +975,9 @@ if (good?.ok) {
     trusted.smallControl.length === 6 && trusted.smallControl.every((x) => x.heard && x.fromBottom <= 8), JSON.stringify(trusted.smallControl).slice(0, 1200));
   check('…ROUND IN THE SAME MOVEMENT: a finger that comes down to within 50 px of an end that has moved on by 240 px and turns up again leaves the reader where it took them; its control, held by the end of before, is taken down',
     formed(trusted.round) && formed(trusted.roundControl) && trusted.round.pinned === false && trusted.round.fromBottom >= 80 && trusted.roundControl.pinned === true && trusted.roundControl.fromBottom <= 8, JSON.stringify([trusted.round, trusted.roundControl]).slice(0, 1200));
+  const unheard = (x) => x.finger?.text === true && x.finger.own >= 10 && x.finger.list === 0;   // the scene: the finger went down on the text being drawn, and its moves were told to what is gone, never to the list
+  check('…A FINGER ON THE TEXT THAT THE REPLY IS DRAWING (r17962): the browser tells its moves to a text that is gone, the list hears none, and pulled 75 px the reader stays; RED (that text not listened to): they are taken down',
+    unheard(trusted.torn) && unheard(trusted.tornControl) && trusted.torn.pinned === false && trusted.torn.fromBottom >= 30 && trusted.tornControl.pinned === true && trusted.tornControl.fromBottom <= 8, JSON.stringify([trusted.torn, trusted.tornControl]).slice(0, 1200));
   check('…TWO NOTCHES DOWN OVER THE LAST 40 px while the reply grows by 120 px under them: the view follows on; its control, that scroll judged without asking which way the hand went, follows no more',
     trusted.down.grown?.some(([room, pin]) => room >= 50 && pin) && trusted.down.pinned === true && trusted.down.fromBottom <= 8 && trusted.downControl.grown && trusted.downControl.pinned === false, JSON.stringify([trusted.down, trusted.downControl]).slice(0, 900));
   // ── ROUND 4 ──

@@ -178,6 +178,10 @@ console.log('⑤ a hidden view, a new width, the end');
   check('disposed: the observer off, what was owed is not given, a line is only drawn', d.live === 0 && clock === null && d.kept === 0 && d.rows.length === 4, { live: d.live, kept: d.kept });
   let drawn = 0; const n = keepEnd({ clientHeight: 0 }, { may: () => true, keep: () => { }, ResizeObs: null }); n.line(() => { drawn++; }); n.dispose();
   check('no observer in this browser: a line is drawn, and it is disposed like any other', drawn === 1);
+  // r17962: who left the end is told of what covers it (the view's ↓): the box, or a line of the page's own, changed while nobody follows
+  let may = false, told = 0; const c = scene({ above: 30 }, (list, o) => keepEnd(list, { ...o, may: () => may, drawn: () => { told++; } }));
+  c.frame(); const none = told; c.ch -= 40; c.frame(); const box = told; c.line(40); const line = told; c.frame(); c.keeper.dispose(); c.line(40);
+  check('a reader who left: told of the box that got smaller and of a line that came, once each; not by a frame in which nothing changed, nor once disposed', none === 0 && box === 1 && line === 2 && told === 2 && c.kept === 0, { none, box, line, told });
 }
 
 console.log('⑥ the reds: what each half of the rule is for');

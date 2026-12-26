@@ -37,10 +37,10 @@ export const stoodAtEnd = ({ sh, st, chWas, shSeen }) => { const d = sh - st - c
 /**
  * `may()` = the view follows its live tail and is on the screen; `moving()` = the person moves it just now; `keep()` = write the end now, in this frame;
  * `follow()` = the view's ordinary follow, before the next paint; `seen()` = its last scroll as it was told, `{st, sh, ch, t}`; `acted(t)` = the person positioned
- * the view after `t`; `followed(t)` = the view asked for its own end since `t`. → { line(change), stays(shSeen), dispose() }. `ResizeObs`, `later`, `never`:
+ * the view after `t`; `followed(t)` = the view asked for its own end since `t`; `drawn()` = the box, or a line of the page's own, has changed, whoever reads. → { line(change), stays(shSeen), dispose() }. `ResizeObs`, `later`, `never`:
  * a suite's stand-ins.
  */
-export function keepEnd(list, { may, moving = () => false, keep, follow = keep, seen = () => null, acted = () => false, followed = () => false, ResizeObs = globalThis.ResizeObserver, later = (f, ms) => setTimeout(f, ms), never = (t) => clearTimeout(t) }) {
+export function keepEnd(list, { may, moving = () => false, keep, follow = keep, seen = () => null, acted = () => false, followed = () => false, drawn = () => { }, ResizeObs = globalThis.ResizeObserver, later = (f, ms) => setTimeout(f, ms), never = (t) => clearTimeout(t) }) {
   // `box`, `wide` = the list's height and width on the last frame it was shown; `owed` = where the view stood, and how high the cards were, when something
   // came under a moving hand; `stand` = where a reader stood, over cards how high, and when that was told, whom a taller box then brought to the end
   let box = 0, wide = 0, owed = null, stand = null, clock = null, inLine = false, over = false;
@@ -67,7 +67,7 @@ export function keepEnd(list, { may, moving = () => false, keep, follow = keep, 
     if (over || !(list.clientHeight > 0)) return;   // hidden: the box it had on the screen is the one that counts when it is shown again
     const was = box, same = list.offsetWidth === wide, debt = !!owed;
     box = list.clientHeight; wide = list.offsetWidth;
-    settled();
+    settled(); if (was > 0 && (box !== was || !same)) drawn();
     if (!(was > 0) || box === was || !same || reader()) return;
     if (gap() < AT_END_PX) {   // by the box THEY were told with, never by `was` (one that grows over two frames is told of its first cut in the second), and by the
       // cards as they are now: a card opened by hand tells no scroll
@@ -79,7 +79,7 @@ export function keepEnd(list, { may, moving = () => false, keep, follow = keep, 
   return {
     /** lines of the page's own come, go or take each other's place in `change()`: who stood at the end before it stands there after it */
     line(change) {
-      if (inLine || over || !may() || !(list.clientHeight > 0)) return change();
+      if (inLine || over || !may() || !(list.clientHeight > 0)) { const put = change(); if (!inLine && !over) drawn(); return put; }
       const at = stands();
       inLine = true;
       try { return change(); } finally { inLine = false; if (at && may()) give(follow); }
