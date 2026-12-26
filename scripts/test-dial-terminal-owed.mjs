@@ -349,6 +349,9 @@ console.log('④ a held program nobody can reach is ended, or owed on disk');
   //   resumed   its window had gone before the removal, and a Resume takes it up on the new pairing; that window goes by itself
   //   opened    its window was open at the cut and went before that dial-in, so that end is owed too; a Resume takes it up; that window goes by itself · refused  …or a Terminate of that window cannot be written · unopened  …that end's own write is stuck too, and the Resume's window does not open
   // → [the write is stuck, what was answered, the files in the gap, those once the stuck write landed, those at the end, what the machine was asked since]
+  // A void order goes off the disk by `spare`'s own unlink, beside the look's: one still on its way takes what was written there since. The true code writes a Terminate again after it (`going`); a copy that does not say it again
+  // has none on the disk then, or the old one, by which of the two came first (主开发 r18110). So the scene of such a Terminate (`pressed`) waits until none is on its way (`leaving`, by folder), and `overtaken` holds one there
+  const realUnlink = fs.promises.unlink, leaving = new Map(), unlinkRules = new Map();
   const realOpen = fs.promises.open, openRules = new Map(), NOSPACE = () => Object.assign(new Error('no space left'), { code: 'ENOSPC' });
   // `files`: how many stand once the stuck write landed, waited for as long whether the code is the true one or a copy (a loaded machine lands it late); a copy is given ITS number, for the true one's never comes there
   const gap = async (lib, tag, how, files = ['unwritten', 'failed', 'across', 'resumed'].includes(how) ? 0 : 1) => {
@@ -366,11 +369,23 @@ console.log('④ a held program nobody can reach is ended, or owed on disk');
       if (how === 'gone') { wins.clear(); await x.X.windowGone(x.hold('g-1', 'ask')); }
       if (conv) { said = typeof await x.X.take('g-1', 'dev/1'); n = x.asked.length; wins.set('w-g2', own('g-1')); }
       if (how === 'ended' || how === 'unwritten' || how === 'refused') said = await ends();
-      if (how === 'across') { fail(); said = await press; } if (how === 'pressed') { await x.X._owing(); await waitFor(() => !x.files().length, 300); }
+      if (how === 'across') { fail(); said = await press; } if (how === 'pressed') { await x.X._owing(); if (!(await waitFor(() => !x.files().length && !leaving.get(`owed-${name}${path.sep}`), 300))) return ['not formed: the void order is still on its way off the disk']; }
       if (said === true) wins.clear(); const mid = x.files().join(); go(); await x.X._owing(); if (how === 'pressed') { said = await press; wins.clear(); } if (how === 'unopened') { fail(); await went; }
       await waitFor(() => x.files().length === files, 300); const landed = x.files().join();
       wins.clear(); if (conv && said !== false) await x.X.windowGone(x.hold('g-1', true)); await x.X.settle('dial-m1'); return [formed, said, mid, landed, x.files().join(), [...new Set(x.asked.slice(n))].sort().join()];
     } finally { openRules.delete(`owed-${name}${path.sep}`); go(); fail(); }
+  };
+  // the void order's unlink still on its way as the pressed Terminate lands. `lands`: how often that one is written before the unlink goes on → [the scene formed, what was answered, the files at the end, what the machine was asked since the removal]
+  const overtaken = async (lib, tag, lands = 1) => {
+    const name = 'leaveover-' + tag, dir = `owed-${name}${path.sep}`, wins = new Map([['w-g1', own('g-1')]]), x = rig(name, { lib, sessions: wins, answers: { 'g-1': ALIVE } }), gates = [], gate = () => new Promise((r) => { gates.push(r); });
+    let opens = 0; const [press, removal, unlink] = [gate(), gate(), gate()], landed = () => x.said.filter((t) => t.includes('its end is owed (x)')).length;
+    openRules.set(dir, async () => { const n = ++opens; if (n === 1) await press; else if (n === 2) await removal; }); unlinkRules.set(dir, () => unlink);
+    try {
+      x.X.holdOf('w-g1'); const end = x.X.owe('g-1', 'dev/1', 'x', { by: ME }); await waitFor(() => opens === 1, 300);
+      const held = await x.hosts.endHeld('dev/1', { by: ME }), n = x.asked.length; held.cut(); await waitFor(() => opens === 2, 300); x.hooks[0]('dial-m1'); await x.X.settle('dial-m1');
+      gates[1](); await x.X._owing(); const formed = [x.files().length, leaving.get(dir)].join(); gates[0](); await waitFor(() => landed() === lands, 300);
+      gates[2](); const said = await end; await waitFor(() => !leaving.get(dir), 300); wins.clear(); await x.X.settle('dial-m1'); return [formed, landed(), said, x.files().join(), x.asked.slice(n).join()];
+    } finally { openRules.delete(dir); unlinkRules.delete(dir); for (const g of gates) g(); }
   };
   const G1 = 'g-1@dev%2F1', G1U = `${G1}+unfound`, OUT = `stop g-1 ${ME}`, UNLESS = `stop g-1+ ${HUB}`, WHOSE = 'if (past) spare(k, deviceId, past); else if (was) spared.add(k);', TAKEN = '    spared.add(k);   // the newest word: a plain order', SOON = ' if (past) spare(k, deviceId, past);\n';
   const REDS = {
@@ -378,16 +393,22 @@ console.log('④ a held program nobody can reach is ended, or owed on disk');
     kept: dred('    if (owedNow.get(k) === true) { if (before) owedNow.set(k, before); else owedNow.delete(k); }\n', '', 'gapbefore'), blind: dred(WHOSE, 'if (was) spared.add(k);', 'gapacross'), wasnot: dred(WHOSE, 'if (past) spare(k, deviceId, past);', 'gaprefused'),
     late: dred(SOON, '\n', 'gaplate'), nottaken: dred(TAKEN, '    // a plain order', 'gapopened'), neither: M.load('src/server/dial-holds.js', anchored(anchored(DSRC, SOON, '\n', 'gaptake: at once'), TAKEN, '    // a plain order', 'gaptake: for good'), 'gaptake'),
   };
-  let gp = [], gpR = [];
+  let gp = [], gpR = [], ov = [];
   try {
+    fs.promises.unlink = async (p, ...z) => {
+      const dir = [...openRules.keys()].find((f) => String(p).includes(f)); if (!dir) return realUnlink.call(fs.promises, p, ...z);
+      leaving.set(dir, (leaving.get(dir) || 0) + 1); try { await unlinkRules.get(dir)?.(); return await realUnlink.call(fs.promises, p, ...z); } finally { leaving.set(dir, leaving.get(dir) - 1); }
+    };
     fs.promises.open = async (p, ...z) => { for (const [f, rule] of openRules) if (String(p).includes(f)) await rule(); return realOpen.call(fs.promises, p, ...z); };
     gp = await Promise.all(['gone', 'ended', 'unwritten', 'pressed', 'failed', 'across', 'resumed', 'opened', 'refused', 'answered', 'unopened'].map((how) => gap(DH, how, how)));
     gpR = await Promise.all([['anyplain', 'gone', 2], ['notput', 'unwritten', 1], ['oneway', 'pressed', 1], ['kept', 'failed', 1], ['blind', 'across', 1], ['neither', 'resumed', 1], ['late', 'resumed', 1], ['nottaken', 'opened', 1], ['wasnot', 'refused', 1], ['removals', 'answered', 0], ['lost', 'unopened', 0]].map(([r, how, n]) => gap(REDS[r], `${how}-${r}`, how, n)));
-  } finally { fs.promises.open = realOpen; }
+    ov = await Promise.all([overtaken(DH, 'now'), overtaken(REDS.oneway, 'oneway'), overtaken(dred('      await going.get(k);\n', '', 'gapovertaken'), 'under', 2)]);
+  } finally { fs.promises.open = realOpen; fs.promises.unlink = realUnlink; }
   ok(J(gp) === J([[true, null, G1U, G1U, G1U, UNLESS], [true, true, G1, G1, G1, OUT], [true, false, '', '', '', ''], [true, true, '', G1, G1, OUT], [true, false, '', '', '', ''], [true, false, '', '', '', ''], [true, 'function', '', '', '', ''], [true, 'function', '', G1, '', ''], [true, false, '', G1, '', ''], [true, true, G1, G1, G1, OUT], [true, 'function', G1, G1, G1, OUT]]),
     'THE REMOVAL\'S WRITE STILL STUCK WHEN ITS MACHINE IS PAIRED AGAIN: its order lands late and is void, and what was said since stands. The window went by itself: ended unless a Resume finds it. A Terminate, in the gap or under way since before the removal: paid outright, for its row went. One that could not be written, before that dial-in, across it or after it: its row stays, nothing is owed. A Resume took the program up, its window gone before the removal or open at the cut: a person works in it; where its window did not open, the end its old window left is owed again, though its write was under way', gp);
   ok(J(gpR) === J([[true, null, G1U, `${G1},${G1U}`, `${G1},${G1U}`, `${OUT},${UNLESS}`], [true, false, '', G1, G1, OUT], [true, true, '', G1, '', ''], [true, false, '', G1, G1, OUT], [true, false, '', G1, G1, OUT], [true, 'function', '', G1, G1, OUT], [true, 'function', '', G1, '', ''], [true, 'function', '', G1, G1, OUT], [true, false, '', G1, G1, OUT], [true, true, '', '', '', ''], [true, 'function', '', '', '', '']]),
     'RED, a copy for each: the void order has its force back and the program is ended outright the day that window closes; the Terminate whose row went is void with it, and nobody is told; the end the old window left is lost with a start that failed; the void order stays on the disk until the next look', gpR);
+  ok(J(ov) === J([['1,1', 2, true, G1, OUT], ['1,1', 1, true, '', ''], ['1,1', 2, true, '', '']]), 'THE VOID ORDER STILL ON ITS WAY OFF THE DISK AS THE PRESSED TERMINATE LANDS takes that one along: it is written again after it, stands and is paid. RED, each a copy: said once, and gone with the void order; said again without the wait for that unlink, and gone as well: nobody ends the program, and nobody is told', ov);
   // a window only listed at that dial-in, and gone by itself before the next look: `seen` = its bridge saw it live since, or it never came back
   const passing = async (lib, tag, seen = true) => {
     const wins = new Map([['n-2', { mode: 'terminal', _metaUnread: { sock: 'cw-n-2', id: 'n-2', why: 'files' } }]]), x = rig('leavepass-' + tag, { lib, sessions: wins, answers: { 'n-2': ALIVE } }); x.listed('n-2', { keeperSid: 'n-2' });
