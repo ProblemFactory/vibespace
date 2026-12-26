@@ -34,7 +34,7 @@ const teamSays = (code) => TEAM_SAYS[code === 'plan_unread' ? 'unread' : code ==
 function headlessCreator(by = null, byKey = false, ranGone = '', reply = false, lineHere = false, endsNone = false) {
   const frames = [];
   const sock = {
-    readyState: WS_OPEN, _actBy: by, _headless: true, ...(byKey ? { _byKey: true } : {}), ...(lineHere ? { _lineHere: true } : {}), ...(ranGone ? { _ranGone: String(ranGone) } : {}), ...(reply ? { _forReply: true } : {}), ...(endsNone ? { _endsNone: true } : {}), frames,   // `_byKey`: an automation key's resume (主开发 r16359: ws-create) · `_lineHere`: a worker of a team, on this machine alone (src/team-line.js elsewhere) · `_ranGone`: a wake was judged on another account than the conversation's last, which was removed (row B-a2bc: ws-create says it)
+    readyState: WS_OPEN, _actBy: by, _headless: true, ...(byKey ? { _byKey: true } : {}), ...(lineHere ? { _lineHere: true } : {}), ...(ranGone ? { _ranGone: String(ranGone) } : {}), ...(reply ? { _forReply: true } : {}), _endsNone: endsNone, frames,   // `_byKey`: an automation key's resume (主开发 r16359: ws-create) · `_lineHere`: a worker of a team, on this machine alone (src/team-line.js elsewhere) · `_ranGone`: a wake was judged on another account than the conversation's last, which was removed (row B-a2bc: ws-create says it)
     send(s) { try { frames.push(typeof s === 'string' ? JSON.parse(s) : s); } catch { } },
     on() { }, once() { }, ping() { }, terminate() { }, close() { },
   };
@@ -128,7 +128,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       if (team) { spec.data.permissionMode = team.mode || undefined; spec.data.extraArgs = undefined; if (spec.data.restartOf) spec.data.restartOf.states = [...spec.data.restartOf.states, 'permission']; }
     }
     { const no = typeof still === 'function' ? still({ hostId: spec.data.hostId || null }) : null; if (no) return { ...no, ofAsker: true }; }   // row B-8893: its asker's last word, with nothing left to wait for before the create (what was waited for above took seconds). It is told on which machine this start will be, by the conversation's own row: the record it judged by may name another (row B-7c5e). That asker's alone: whoever joined asks for itself (`reopen` below)
-    const sock = headlessCreator(by, byKey || !!team, item && item.ranGone, typeof still !== 'function', !!team || !!(judged && judged.here), endsNone);   // (…and a later restart of a team's worker adds no arguments either: it goes on as a key's run)   // row B-7c5e: a person's reply has no such last word of its own, so the create has it: a conversation that may run still on another machine is not started beside that run, and the person reads why
+    const sock = headlessCreator(by, byKey || !!team, item && item.ranGone, typeof still !== 'function', !!team || !!(judged && judged.here), byKey || endsNone);   // (…and a later restart of a team's worker adds no arguments either: it goes on as a key's run)   // row B-7c5e: a person's reply has no such last word of its own, so the create has it: a conversation that may run still on another machine is not started beside that run, and the person reads why
     // THE SEAM (src/server/conversation-ops.js openConversation): with a socket it runs the ws create case itself,
     // byte-identical — a person's reopen, so no spend gate and no spec judging (those are an automation's)
     try { await open(spec.data, { kind: 'human', actBy: typeof by === 'string' ? by : null }, { ws: sock, attachedSessions: new Set() }); }

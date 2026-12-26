@@ -39,14 +39,14 @@ const machine = ({ runs = true, cut = false, mute = false, says = null } = {}) =
 };
 const ROADS = { 'this machine': null, 'the laptop': { id: 'm-paired', name: 'the laptop', deviceId: 'm-paired', transport: 'dial' }, 'the big box': { id: 'm-ssh', name: 'the big box' } }, NAMES = Object.keys(ROADS), AFAR = NAMES.slice(1);
 const KEY = { by: 'automation:k-1', byKey: true };
-/** One conversation that has ended, on that machine (`on`), asked for by each of `asks`, all at once: a key or a reply through the hub's own reopen, or a page's press of Resume (`press`; `claims` = what its frame says of itself) · `before` = what stands of it by then · `found` = the answer to the look for a run of VibeSpace's own there · `agentless` = this machine's own agent did not come up: only a plain shell is left → { m, starts, says: [each one's answer] } */
-async function bring(name, asks, { on = {}, create, reopen = IR, before = null, found = null, agentless = false } = {}) {
+/** One conversation that has ended, on that machine (`on`), asked for by each of `asks`, all at once: a key or a reply through the hub's own reopen, or a page's press of Resume (`press`; `claims` = what its frame says of itself) · `before` = what stands of it by then · `found` = the answer to the look for a run of VibeSpace's own there · `agentless` = this machine's own agent did not come up: only a plain shell is left · `teamStart` = it is a worker of a team, started under that team's line → { m, starts, says: [each one's answer] } */
+async function bring(name, asks, { on = {}, create, reopen = IR, before = null, found = null, agentless = false, teamStart = null } = {}) {
   const host = ROADS[name], m = machine(on), active = new Map(), id = CID(); let starts = 0; if (before) before(id);
   const hosts = new Proxy({ get: (x) => (host && x === host.id ? host : null), list: () => (host ? [host] : []), held: () => false, findKeeperFor: async () => found, deviceBounded: async () => { if (agentless) throw new Error('its agent is not up'); return m.link; }, connectedDevice: () => (agentless ? null : m.link), sshArgs: () => ['-o', 'BatchMode=yes', 'u@stand-in'], sshEnv: () => ({}) },
     { get: (t, k) => (k in t ? t[k] : typeof k === 'string' ? () => undefined : undefined) });
   const H = W.creator(active, create, { hosts, accounts: null, integrationEnabled: () => false, dialBridge: { ensure: async () => 41235 }, agentdRemote: { lockedWhy: () => null, agentdDir: DIR, attachBundle: '/a/attach.js', ensureAgentdOnHost: async () => true }, ...(agentless ? { execFileAsync: async (c, a, o) => (await m.link.runCmd(c, a, { timeoutMs: o.timeout })).stdout } : {}) });
   const handle = async (ws, frame, att) => { if (await H.handle(ws, frame, att)) starts++; };
-  const road = reopen.create({ activeSessions: active, discover: async () => ({ cwd: CWD, name: 'Its work', ...(host ? { hostId: host.id } : {}) }), keptOf: async () => null, log() { }, getOpenConversation: () => async (spec, _by, o) => handle(o.ws, spec, o.attachedSessions) });
+  const road = reopen.create({ activeSessions: active, discover: async () => ({ cwd: CWD, name: 'Its work', ...(host ? { hostId: host.id } : {}) }), keptOf: async () => null, log() { }, teamStart, getOpenConversation: () => async (spec, _by, o) => handle(o.ws, spec, o.attachedSessions) });
   const one = async (who) => {
     if (!who.press) { const r = await road.reopen({ sessionKey: `claude:${id}`, cwd: CWD }, who); return { ok: r.ok === true, code: r.code || null, why: r.why || '', told: null, look: r.look === true }; }
     const sent = []; await handle({ readyState: 1, _actBy: 'human:me', send: (t) => sent.push(JSON.parse(t)) }, { type: 'create', reqId: 'r1', backend: 'claude', mode: 'chat', cwd: CWD, resume: true, resumeId: id, ...(host ? { hostId: host.id } : {}), ...who.claims }, new Set());
@@ -138,10 +138,15 @@ say('— ⑤ A START FOR WHAT WAS SENT TO AN ENDED CONVERSATION (a wake): it end
 {
   const WAKE = { by: 'system:deliveries', endsNone: true, still: () => null }, wake = await each(WAKE), cut = await each(WAKE, { on: { cut: true, says: '' } });
   ok(every(wake, (x, n) => !x.ok && x.code === 'still_runs_there' && x.why.includes(`on ${n} (process ${PID})`) && x.lives && x.starts === 0 && x.looks === 1 && x.sweeps === 0) && every(cut, (x) => !x.ok && x.code === 'store_unread' && x.look && x.starts === 0), 'a program that VibeSpace does not know runs it: on each of the three it lives on and nothing starts; nor where the look was cut before its end', { wake, cut });
-  const UNSAID = M.load(IRF, anchored(read(IRF), '...(endsNone ? { _endsNone: true } : {}), frames,', 'frames,', 'the reopen does not say it'), 'wake-unsaid'), red = await each(WAKE, { reopen: UNSAID });
+  const UNSAID = M.load(IRF, anchored(read(IRF), '_endsNone: endsNone, frames,', 'frames,', 'the reopen does not say it'), 'wake-unsaid'), red = await each(WAKE, { reopen: UNSAID });
   ok(every(red, (x) => x.ok && !x.lives && x.starts === 1), 'RED, the reopen does not hand that on: on each of the three that program is ended for a message', red);
   const REPLY = { by: 'human:me' }, met = await bring('the laptop', [WAKE, REPLY]);
   ok(met.says[0].code === 'still_runs_there' && met.says[1].ok && met.starts === 1 && !met.m.lives, '…a person\'s reply that met it on its way asks for itself, and is a person\'s press', met.says);
+  // a worker of a ready-made team goes on as a key's run whoever starts it: that mark alone says nothing of who asks
+  const TEAM = { teamStart: async () => ({ ok: true, mode: 'default' }) }, HERE = ['this machine'], ofTeam = async (o) => [(await each(REPLY, { ...TEAM, ...o }, HERE))[HERE[0]], (await each(WAKE, { ...TEAM, ...o }, HERE))[HERE[0]]];
+  const BYMARK = M.load(IRF, anchored(read(IRF), '_endsNone: endsNone, frames,', '...(endsNone ? { _endsNone: true } : {}), frames,', 'the mark of a key\'s run answers for a reply'), 'reply-as-a-key'), t = await ofTeam(), tRed = await ofTeam({ reopen: BYMARK });
+  ok(t[0].ok && !t[0].lives && t[0].starts === 1 && t[1].code === 'still_runs_there' && t[1].lives && t[1].starts === 0, 'a worker of a team: a person\'s reply to it is a person\'s press, a wake ends nobody', t);
+  ok(!tRed[0].ok && tRed[0].lives && tRed[0].starts === 0, 'RED (it is read by the mark of a key\'s run): a person\'s reply to a worker is refused as an automation\'s start', tRed);
   // the wakes' own road: it asks for such a start, gives its claim on the words back, and stays owed
   const DWF = 'src/server/delivery-wake.js', road = async (by, no) => {
     const claims = [], asked = [], o = by.create({ resumeLine: load('src/server/resume-line.js').createResumeLine({ start: (e) => e.payload.run(e), log() { } }), getStashHandover: () => ({ heldWhyOfWake: () => null, claimForWake: () => { claims.push('claimed'); return { ok: true }; }, releaseWake: () => { claims.push('given back'); } }), log() { },
