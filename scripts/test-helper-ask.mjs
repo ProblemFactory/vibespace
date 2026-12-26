@@ -2498,7 +2498,7 @@ console.log('⑱i (B-3082) A CALL THE PROGRAM LET RUN BY ITSELF: a rule or the m
   const words = Object.fromEntries(Object.entries(scenes).map(([k, v]) => [k, v.live.words]));
   check('⑱i the card says who let the call run, at once, in the words of an allow, and waits for nobody — live and rebuilt alike: ' + JSON.stringify(words),
     Object.values(scenes).every((x) => JSON.stringify(x.live) === JSON.stringify(x.rebuilt) && x.live.resolved === 'allowed' && x.live.cls === 'allowed' && x.live.late === null && x.live.waits === 0)
-    && words.rule === RULE && words.mode === MODE && words['mode, then the result'] === MODE && words['an Allow behind it'] === RULE);
+    && words.rule === RULE && words.mode === MODE && words['mode, then the result'] === MODE && words['an Allow behind it'] === RULE && words['an Allow before it, on a build that takes a late one too'] === RULE);
   check('⑱i …a Deny that crossed it is never told «Denied»: the program read no answer and the call runs — the card says the Deny came too late, whichever record came first', words['a Deny behind it'] === MODE + LATE && words['a Deny before it'] === RULE + LATE && words['a Deny, and the result'] === RULE + LATE);
   const plain = both([use, ask, cancel(undefined)], 'plain'), unknown = both([use, ask, cancel('a word not known here')], 'unknown'), late = both([use, ask, cancel('a word not known here', { takes_late_allow: true }), answer('allow')], 'late');
   check('⑱i without the word, or with one not known here, the card reads as at any cancel — and the late Allow keeps its own words', [plain, unknown].every((x) => same(x, (r) => r.resolved === 'cancelled' && r.by === null && /^Not run/.test(r.words))) && same(late, (r) => r.late === 'waiting' && r.by === null), { plain, unknown, late });
@@ -2529,7 +2529,8 @@ console.log('⑱i (B-3082) A CALL THE PROGRAM LET RUN BY ITSELF: a rule or the m
     const MLR = mutantCopies('let-run-unread', REPO), haSrc = read('src/helper-ask.js'), READS = '(raw && LET_BY.includes(raw.answered) ? raw.answered : null)';
     const haNo = MLR.write('src/helper-ask.js', anchored(haSrc, READS, '(null)', 'let-run-unread'), 'let-run-unread');
     const mmNo = MLR.write('src/message-manager.js', editAnchor(read('src/message-manager.js'), "require('./helper-ask.js')", `require(${JSON.stringify(haNo)})`, 'src/message-manager.js'), 'let-run-unread');
-    const MMNo = require(mmNo).MessageManager, main0 = run(MMNo, [use, ask, cancel('mode')], 'sess-li-red'), helper0 = await helper(MMNo, N, [go('mode'), done], 'red');
+    const NNo = require(MLR.write('src/normalizers.js', editAnchor(read('src/normalizers.js'), "require('./message-manager')", `require(${JSON.stringify(mmNo)})`, 'src/normalizers.js'), 'let-run-unread'));   // …the restart's road with it
+    const MMNo = require(mmNo).MessageManager, main0 = run(MMNo, [use, ask, cancel('mode')], 'sess-li-red'), helper0 = await helper(MMNo, NNo, [go('mode'), done], 'red');
     check('⑱i RED CONTROL (the word not read, as released): the main card reads «' + main0.words + '» while the call runs, and the helper\'s «' + helper0.live.words + '» for good, its call\'s good result behind it', main0.resolved === 'cancelled' && gateOf(/^Not run/.test(main0.words)) && helper0.live.state === 'cancelled' && helper0.rebuilt.state === 'cancelled', { main0, helper0 });
   } finally { HA.install({ userTodos: null, sessionKeyFor: null, activeSessions: null, log: { log() {}, warn() {} } }); }
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');

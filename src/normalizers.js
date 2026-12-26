@@ -2,7 +2,7 @@ const harnessReg = require('./harnesses');
 const { HARNESSES } = harnessReg;
 const { MessageManager, PEER_RECORDED } = require('./message-manager');
 const { factsOf } = require('./read-once.js'); // PURE (主开发 r16307): does this list hold records of a part above its begin
-const { helperParentOf: helperParentFromTaskRecords } = require('./helper-ask.js'); // PURE (lane S1)
+const { helperParentOf: helperParentFromTaskRecords, helperWaits } = require('./helper-ask.js'); // PURE (lane S1)
 const { cardBlock: browserCardBlock } = require('./browser-sessions.js'); // PURE (2026-09-27): the browser-session card's block
 const AF = require('./artifacts.js'); // PURE (lane artifacts-model): the deliverable rows — the card's block, the reducer the rebuild re-derives with
 const GC = require('./group-card.js'); // PURE (lane group-report-card): a group message's card — its key, its ring, its place in a rebuild
@@ -934,13 +934,16 @@ let rebuildChain = Promise.resolve();
  *  `{ record, at }` — `at` = the stdout consumer's `cur.at`, the instant the
  *  server saw the task's NEWEST record live (lane Q verify, 2026-09-26: the
  *  replay stamps `taskInfo.aliveAt` with it, never with the rebuild's clock, so a
- *  run that stalled days ago is not proven alive again by every restart). */
-function taskReplayRecords(taskRecords) {
+ *  run that stalled days ago is not proven alive again by every restart).
+ *  `endedAs(mark, at)` (row B-939e): how the history ends a kept record that says a helper waits, or null — the hub can have been down then. */
+function taskReplayRecords(taskRecords, endedAs = null) {
   const out = [];
   for (const cur of Object.values(taskRecords || {})) {
     if (!cur || typeof cur !== 'object') continue;
     const at = Number.isFinite(cur.at) ? cur.at : 0;
-    for (const record of [cur.started, cur.progress, cur.notification]) if (record) out.push({ record, at });
+    const as = endedAs && helperWaits(cur.notification) ? endedAs(cur.notification, at) : null;
+    const last = !as ? cur.notification : as === 'running' ? null : { ...cur.notification, waiting_on_agents: false, status: as };
+    for (const record of [cur.started, cur.progress, last]) if (record) out.push({ record, at });
   }
   return out;
 }
@@ -990,7 +993,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       // lane artifacts-by-intent r6: ∪ the asks the For-you store keeps (the same store-rows seam); a stamp the merge gained is persisted
       try { const was = session._artifacts || {}; session._artifacts = AF.merge(AF.merge(mm.derivedArtifacts || {}, session._artifacts || {}), artifactStoreRows(session, sessionId)); if (artifactPersistSink && AF.stampsGained(was, session._artifacts)) artifactPersistSink(session); settleArtifactCards(mm, session._artifacts); settleArtifactCards(mm, artifactServiceRows(session)); } catch (err) { console.error('[normalizer] deliverable rows not merged:', err.message); }
       // the persisted task records (2.369.140) — silent, after the history, before the live queue
-      for (const { record, at } of taskReplayRecords(replay || session._taskRecords)) { try { mm.replay(record, { at }); } catch (err) { console.error('[normalizer] task record replay skipped:', err.message); } }
+      for (const { record, at } of taskReplayRecords(replay || session._taskRecords, typeof mm.waitEndedAs === 'function' ? (mark, t) => mm.waitEndedAs(mark, t) : null)) { try { mm.replay(record, { at }); } catch (err) { console.error('[normalizer] task record replay skipped:', err.message); } }
       // verify r3: the helpers' tool_results (session-store helperResults — the record list skips every sidechain
       // record) settle an asked ask by the table's result rows; after the task replay so a record wins over a derived end
       for (const r of (Array.isArray(helperResults) ? helperResults : [])) { try { if (typeof mm.noteHelperResult === 'function') mm.noteHelperResult(r.toolUseId, r.text, r.isError, false, helperResultBind(session, r.parentToolUseId, r.toolUseId)); } catch (err) { console.error('[normalizer] helper result replay skipped:', err.message); } }

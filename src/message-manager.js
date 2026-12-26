@@ -511,6 +511,7 @@ class MessageManager extends MessageWindow {
     // stayed 'running' forever. These maps live for the conversation.
     this.taskMsgByToolUse = new Map();   // toolUseId → msgId (tasks only)
     this.taskMsgByTaskId = new Map();    // task_id  → msgId
+    this._waitWords = new Map();         // task_id  → what the HISTORY says of a helper's wait (B-939e: waitEndedAs)
     this._peerMsgIds = new Set(); // cross-session msg_ids already rendered (dedup across the three peer sites)
     // THE WRAPPER'S QUEUE (2.369.354, lane claude-wrapper-queue): data/bin/chat-wrapper.js HOLDS a frame sent mid-turn
     // and says so on the acp/codex wire — queued_input / queue_changed / queue_op_result / queue_dropped, top-level lines
@@ -1807,6 +1808,7 @@ class MessageManager extends MessageWindow {
       const st = typeof raw.patch.status === 'string' ? raw.patch.status.slice(0, 24) : null;
       const m = this._taskMsgFor(null, raw.task_id);
       const ends = st && (m?.taskInfo?.waits ? st === 'killed' : st !== 'running' && st !== 'pending');   // B-939e: of these words only killed ends a wait
+      if (st === 'killed') this._noteWaitWord(raw.task_id, false, st);
       if (m?.taskInfo && ends && (m.taskInfo.status === 'running' || m.taskInfo.closedBy === 'level')) this._taskEnded(m, st, 'task_updated', emit);
       if (!m && st) this._endHeldAsks(raw.task_id, null, st, emit);   // B-54e3 unit 6
       return;
@@ -1844,6 +1846,7 @@ class MessageManager extends MessageWindow {
     // the task index FIRST — pendingToolCalls only helps for task_started
     // (the tool_result hasn't arrived yet then) and is EMPTY by the time a
     // completion lands (see the constructor note).
+    if (raw.subtype === 'task_started' || raw.subtype === 'task_notification') this._noteWaitWord(raw.task_id, helperWaits(raw), raw.subtype === 'task_started' ? 'running' : raw.status);
     const waiter = raw.task_id != null ? this._waiterOf(raw.task_id) : null;   // B-939e
     if (waiter && !raw.tool_use_id && waiter.toolCallId) raw = { ...raw, tool_use_id: waiter.toolCallId };   // its next word may name the task alone
     if (raw.tool_use_id) {
@@ -2014,6 +2017,19 @@ class MessageManager extends MessageWindow {
     delete ti.closedBy; delete ti.endedAt;
     if (emit) this._emit({ op: 'edit', id: m.id, fields: { taskInfo: ti } });
   }
+  /** WHAT THE HISTORY SAYS OF A WAIT, word by word (a kept record played again is no word of it): the mark, or what ended the wait and when. A
+   *  word behind the mark is newer than it by its place; where the history does not hold the mark, its stamp is asked. */
+  _noteWaitWord(taskId, waits, status) {
+    if (taskId == null || this._replayAt != null) return;
+    const k = String(taskId), was = this._waitWords.get(k);
+    this._waitWords.set(k, { waits, behind: !waits && !!was && (was.waits || was.behind), at: Number(this._currentTs) || 0, as: status === 'running' || TERMINAL_TASK_STATUS.has(status) ? status : 'completed' });
+  }
+  /** A restart plays the kept records behind the history (normalizers.js). The hub can have been down when the wait ended: how the history says
+   *  that THIS kept mark ended (`running`: it went on), or null — it still waits. `at` = when the hub read the mark. */
+  waitEndedAs(mark, at) {
+    const w = mark ? this._waitWords.get(String(mark.task_id)) : null;
+    return w && !w.waits && (w.behind || w.at > (Number(at) || 0)) ? w.as : null;
+  }
   /** The card of a task that waits so, or null. */
   _waiterOf(taskId) {
     const id = this.taskMsgByTaskId.get(String(taskId)), m = id ? this.messageIndex.get(id) : null;
@@ -2044,6 +2060,7 @@ class MessageManager extends MessageWindow {
     // accumulated forever-'running' cards despite the 2.233.0 closer).
     const taskMsg = this._taskMsgFor(tuMatch ? tuMatch[1].trim() : null, tidMatch ? tidMatch[1].trim() : null);
     if (!taskMsg) this._endHeldAsks(tidMatch ? tidMatch[1].trim() : null, tuMatch ? tuMatch[1].trim() : null, stMatch ? stMatch[1].trim().toLowerCase() : 'completed', emit);   // B-54e3 unit 6
+    this._noteWaitWord(tidMatch ? tidMatch[1].trim() : null, false, stMatch ? stMatch[1].trim().toLowerCase() : 'completed');
     // a level-set close (`finished`, closedBy 'level') is a guess the real outcome overwrites
     if (taskMsg?.taskInfo && (taskMsg.taskInfo.status === 'running' || taskMsg.taskInfo.closedBy === 'level')) {
       const st = (stMatch ? stMatch[1].trim() : 'completed').toLowerCase();

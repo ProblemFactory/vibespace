@@ -1885,7 +1885,9 @@ function endKilledTurn() {
   openAsks.clear();
   for (const [tuid, task] of Object.entries(meta.tasks)) {
     if (!task || task.status !== 'running') continue;
-    record('system', { subtype: 'task_notification', task_id: task.id || null, tool_use_id: tuid, status: 'killed', summary: "ended with its CLI process (a jump's kill)", session_id: convId, webui_jump: mark });
+    const end = { subtype: 'task_notification', task_id: task.id || null, tool_use_id: tuid, status: 'killed', summary: "ended with its CLI process (a jump's kill)", session_id: convId, webui_jump: mark };
+    record('system', end);
+    noteFacts({ type: 'system', ...end });   // B-939e: a word of ours is no line of the CLI's — the facts of a helper that waited hear its end here
     delete meta.tasks[tuid];
   }
   // r13973 J2: NO money fact (no cost, no turn count, no duration — the one cost fold reads a total, and a made-up nought would close a

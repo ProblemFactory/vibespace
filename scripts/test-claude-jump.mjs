@@ -187,15 +187,18 @@ section('r13983 N3 (a) — the CLI\'s own walled end already in the pipe is neve
 async function askScene(tag, { script = undefined } = {}) {
   const w = start(tag, { script });
   await w.up();
-  const ran = await w.running('BGSHELL-A ASK-A the asking turn');
+  const ran = await w.running('BGSHELL-A BGWAIT-A ASK-A the asking turn');
   await until(() => w.recs.some((r) => r.type === 'control_request' && /^ask-/.test(String(r.request_id))), 6000);
+  const waited = await until(() => waitsOf(w).join() === 'wait-stand-in-1', 6000);   // B-939e: its own record says a helper waits for its own helpers
   w.send(frame('kill'));
   await until(() => w.starts().length >= 2 && w.recs.some((r) => r.type === 'jump_restart'), 10000);
   const st = w.starts(); if (st[1]) hold(w.k.pid, st[1].pid);
-  return { w, ran };
+  return { w, ran, waited };
 }
+/** the helpers the wrapper's own record says wait for their own helpers */
+const waitsOf = (w) => (((recOf(w.meta) || {}).facts || {}).bgStarted || []).filter((t) => t && t.waits).map((t) => t.id);
 section('3 — nothing waits for ever: a kill\'s open ask and helper', async (ok) => {
-  const [A0, AR] = await Promise.all([askScene('ask'), askScene('ask-red', { script: mut("  for (const id of openAsks) record('control_cancel_request', { request_id: id, webui_jump: mark });\n", '', 'no-cancel') })]);
+  const [A0, AR, AF] = await Promise.all([askScene('ask'), askScene('ask-red', { script: mut("  for (const id of openAsks) record('control_cancel_request', { request_id: id, webui_jump: mark });\n", '', 'no-cancel') }), askScene('ask-facts-red', { script: mut("    noteFacts({ type: 'system', ...end });", '    ;', 'facts-unheard') })]);
   const { w, ran } = A0;
   const askId = (w.rec((r) => r.type === 'control_request' && /^ask-/.test(String(r.request_id))) || {}).request_id;
   const cancel = w.rec((r) => r.type === 'control_cancel_request' && r.request_id === askId);
@@ -207,7 +210,11 @@ section('3 — nothing waits for ever: a kill\'s open ask and helper', async (ok
   ok(before.pendingAsks().length === 1 && after.pendingAsks().length === 0, 'through the REAL normalizer: the ask is waiting before the kill, and NOTHING waits after it (the card and its For-you item end)', { before: before.pendingAsks().length, after: after.pendingAsks().length });
   const meta = recOf(w.meta) || {};
   ok(!Object.values(meta.tasks || {}).some((t) => t && t.status === 'running'), 'the wrapper\'s own record lists no helper running after the kill', meta.tasks);
+  const over = await until(() => waitsOf(w).length === 0, 3000);
+  ok(A0.waited && over, 'B-939e a helper that waited for its own helpers waits no more after the kill: the wrapper\'s facts hear the end it wrote itself, so a restarted hub counts no work of a program that is gone', waitsOf(w));
   await w.end();
+  ok(AF.waited && !!AF.w.rec((r) => r.type === 'jump_restart') && !(await until(() => waitsOf(AF.w).length === 0, 2000)), 'B-939e RED CONTROL (its own word not handed to its facts): the killed helper waits there for ever', waitsOf(AF.w));
+  await AF.w.end();
   const mm = new MessageManager('cj-red'); for (const x of AR.w.recs) { try { mm.processLive(x); } catch { } }
   ok(!!AR.w.rec((r) => r.type === 'jump_restart') && mm.pendingAsks().length === 1, 'RED CONTROL (no withdrawal, in a copy; its new CLI started): the ask waits for ever — a card nobody can answer', mm.pendingAsks().length);
   await AR.w.end();

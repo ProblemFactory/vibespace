@@ -2419,6 +2419,15 @@ class SessionMessages {
     // in a persisted transcript — without this, taskState.tasks was EMPTY
     // after every restart and the status bar showed nothing.
     const launchUses = new Map(); // tool_use_id → { name, input }
+    // B-939e: what ends a helper's wait names its task, not always the call whose card waits: another call's start or end, or the task alone
+    const waitOver = (id, status, call) => {
+      for (const k of byTaskId.get(id) || []) {
+        const tk = tasks[k];
+        if (!tk || !tk.waits) continue;
+        delete tk.waits;
+        if (status !== 'running') tk.status = status; else if (call && call !== k) tk.status = 'completed';   // it goes on under another call's card
+      }
+    };
     for (const msg of ONCE.inOwnTime(this._all, { again: this._again })) {   // by their own times where something was written again, as the full scan's events: a record written again behind a compaction says nothing new
       if (msg.type === 'assistant' && Array.isArray(msg.message?.content)) {
         for (const b of msg.message.content) {
@@ -2452,6 +2461,13 @@ class SessionMessages {
           const sm = c.match(/<summary>([\s\S]*?)<\/summary>/)?.[1]?.trim();
           if (sm) tasks[tu].summary = sm.slice(0, 200);
         }
+        const tid = c.match(/<task-id>([\s\S]*?)<\/task-id>/)?.[1]?.trim();
+        if (tid) waitOver(tid, (c.match(/<status>([\s\S]*?)<\/status>/)?.[1]?.trim() || 'completed').toLowerCase());
+      }
+      if (msg.type === 'system' && msg.task_id != null) {
+        if (msg.subtype === 'task_started') waitOver(msg.task_id, 'running', msg.tool_use_id);
+        else if (msg.subtype === 'task_notification' && !helperWaits(msg)) waitOver(msg.task_id, msg.status || 'completed');
+        else if (msg.subtype === 'task_updated' && msg.patch && msg.patch.status === 'killed') waitOver(msg.task_id, 'killed');   // all that a stop of such a helper may send
       }
       if (msg.type === 'system' && msg.tool_use_id) {
         if (msg.subtype === 'task_started') {
@@ -2463,9 +2479,6 @@ class SessionMessages {
           const tk = tasks[msg.tool_use_id];
           if (helperWaits(msg)) { tk.status = 'running'; tk.waits = true; } else { tk.status = 'completed'; delete tk.waits; }   // B-939e: it waits for its own helpers
         }
-      }
-      if (msg.type === 'system' && msg.subtype === 'task_updated' && msg.patch && msg.patch.status === 'killed') {   // B-939e: all that a stop of such a helper may send
-        for (const k of byTaskId.get(msg.task_id) || []) if (tasks[k] && tasks[k].waits) { tasks[k].status = 'killed'; delete tasks[k].waits; }
       }
       if (!fullApplied && msg.type === 'assistant' && msg.message?.content) {
         const blocks = Array.isArray(msg.message.content) ? msg.message.content : [];
