@@ -20,6 +20,7 @@
 import { scratchDir, anchored, landedFile, placedWriter } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { askedCopy } from './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already (a red copy's too: askedCopy)
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { CREDS, conv, tick, withExports, worldOf } from './billing-slot-world.mjs';   // the pool of two, its nine histories, the engine with its resolvers handed out (shared with test-billing-answer-names)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -29,12 +30,10 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
 const ck = (n, c, detail) => { if (typeof c !== 'boolean') throw new TypeError(`ck() was handed a ${typeof c} as its condition: ${n}`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (detail === undefined ? '' : ' — ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 600))); } };
 const quiet = async (fn) => { const o = console.log, w = console.warn, e = console.error; console.log = () => { }; console.warn = () => { }; console.error = () => { }; try { return await fn(); } finally { console.log = o; console.warn = w; console.error = e; } };
-const tick = () => new Promise((r) => setTimeout(r, 3));   // rows of one scene on distinct milliseconds (the ledger orders by `at`)
 /** B-574d (主开发 r15071): a move's row that is NOT WRITTEN — its line cannot be handed to the ledger's queue (a write the storage refuses is no such thing: its line stays queued and its row in the record) → fn's answer */
 const notHandedOn = (st, fn) => { const q = st._st.q, was = q.append; q.append = () => { throw Object.assign(new Error('the line was not handed on'), { code: 'EIO' }); }; try { return fn(); } finally { q.append = was; } };
 /** a ledger with no row in it: what was queued lands first, then the file is emptied behind it */
 const noRows = (st) => { fs.writeFileSync(landedFile(st.file), ''); st._st.q.changed(); st._cache = null; };
-const CREDS = (id) => JSON.stringify({ claudeAiOauth: { accessToken: ['tok', id].join('-'), refreshToken: ['r', id].join('-'), expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } });
 const ENG_REL = 'src/server/usage-pool-engine.js';
 const engText = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8');
 const serverText = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
@@ -43,67 +42,15 @@ const arText = fs.readFileSync(path.join(REPO, 'src/server/auto-resume.js'), 'ut
 const parityText = fs.readFileSync(path.join(REPO, 'scripts/test-billing-slot-parity.mjs'), 'utf8');
 const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
 const { waitEverySave } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — each save waited for (the suite's thread): a second manager over a world's folder (a hub restart) reads what the first one wrote
-waitEverySave(AccountManager);
-const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
 const M = mutantCopies('billing-slot-differential', REPO);
 // THE ENGINE AS IT IS, with three of its own functions handed out (their text untouched): the resolvers its export list does not carry
-const EXPORTS_AT = '    noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor';
-const withExports = (src) => anchored(src, EXPORTS_AT, '    liveQuotaKeyFor, poolMemberOfSessionFor, _wallScope, wallAttributionFor, resolveUsageKey, linkMemberOf, servedMemberOf, poolDefaultOf, wallSlotFor, noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', 'the engine\'s export list');
-const engX = M.load(ENG_REL, withExports(engText), 'exports');
+const engX = M.load(ENG_REL, withExports(engText), 'exports'), { world, SCENES, COST_SCENES, PROVIDER } = worldOf({ name: 'billing-slot-differential', engX });
+let worlds = 0;   // a number of its own for each conversation and folder that a leg makes
 
 // ── THE ROWS: the spend stage of the parity census, read from its own table (never retyped here) ──
 const ROWS = [];
 for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'spend') ROWS.push({ resolver: m[1], file: m[2], fn: m[3], n: Number(m[5]) });
 ck(`the spend stage's rows are read from test-billing-slot-parity's ROWS (${ROWS.length})`, ROWS.length >= 40, ROWS.length);
-
-// ── THE WORLD: one pool P of two members A and B (A its default), the real accounts and engine over a temp data folder ──
-let worlds = 0;
-function world({ backend = 'claude', hot = true, AMC = AccountManager, answerThrows = false, device = null, over = null } = {}) {   // device: a stand-in for this machine's agent; over: another world's folder, opened again (a hub's next start)
-  const sessions = new Map();
-  const root = over ? over.root : path.join(scratchDir('billing-slot-differential'), 'w' + (++worlds)), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache');   // scratchDir answers ONE folder a process: each world its own under it
-  if (backend === 'codex') process.env.CODEX_HOME = path.join(root, 'shared-codex');   // the codex seeder's shared home: the scratch one, never a real ~/.codex
-  fs.mkdirSync(dataDir, { recursive: true });
-  const am = new AMC({ dataDir });
-  const mk = (tag) => {
-    if (backend === 'codex') { const { id } = am.createCodexSubscription({ name: 'cx-' + tag }); fs.writeFileSync(path.join(am.codexSubDir(id), 'auth.json'), JSON.stringify({ auth_mode: 'chatgpt', tokens: { access_token: ['tok', tag].join('-') } })); return id; }
-    const id = am.createSubscription({ name: 'acct-' + tag }).id; fs.writeFileSync(path.join(am.subDir(id), '.credentials.json'), CREDS(id), { mode: 0o600 }); return id;
-  };
-  const id = over ? over.id : { A: mk('a'), B: mk('b') };
-  const P = over ? over.P : am.createPool({ name: 'pool-diff', backend, members: [id.A, id.B] }).id;
-  if (!over) { am.setPoolTarget(P, id.A); am.updatePool(P, backend === 'codex' ? { auto: true } : { auto: true, hot }); }   // a codex pool is cold by its harness
-  fs.mkdirSync(cacheDir, { recursive: true });
-  const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
-  const autoResume = { armIfEnabled() { return true; }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null };
-  return (E = engX) => {
-    const eng = E.create({
-      app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { },
-      serverNotice() { }, serverSetting: () => undefined, getAccounts: () => am,
-      getHosts: () => ({ device: async () => device || { poolOrders: async () => { }, ackPoolOrdersLog() { } } }),
-      getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
-      getAutoResume: () => autoResume, getQuotaProbe: () => null, getSessionMetaStore: () => null,
-      // B-87fd (3) the readings stage (主开发 r9206): THE HUB's WIRING, as server.js hands it — the cost writer's one answer over this world's stores
-      memberAnswerFor: answerThrows ? () => { throw new Error('a stand-in for a wire that throws'); } : (s0, o0) => require(path.join(REPO, 'src/server/usage-attribution.js')).create({ activeSessions: sessions, accounts: am, usageHistory: { recordAttribution() { } } }).memberAnswerFor(s0, o0),
-    });
-    const name = (x) => (x === P ? 'the pool P' : x === id.A ? 'A' : x === id.B ? 'B' : x == null ? 'nobody' : String(x));
-    return { am, eng, P, id, backend, sessions, name, root, dataDir, app };   // app: the engine's own slot record (app.locals.slotTransitions), for r12966 (2)
-  };
-}
-const conv = (w, sid, extra = {}) => ({ backend: w.backend, mode: 'chat', host: null, _webuiId: sid, _accountId: w.P, pty: { write() { } }, name: sid, createdAt: Date.now(), ...extra });
-
-// ── THE SCENES: each a history written through the accounts' own writers (so the ledger records what they record) ──
-const SCENES = [
-  { key: 'H1', what: 'a hot Claude pool: the conversation\'s own link A, then moved to B', make: async (W) => { const w = W(); const sid = 'sess-diff-h1'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); return { w, s: conv(w, sid) }; }, W: (AMC) => world({ hot: true, AMC }) },
-  { key: 'H2', what: 'a COLD Claude pool, the same moves (its process reads the link: nothing is held)', make: async (W) => { const w = W(); const sid = 'sess-diff-h2'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); return { w, s: conv(w, sid) }; }, W: (AMC) => world({ hot: false, AMC }) },
-  { key: 'H3', what: 'a Claude conversation with no link of its own: the pool\'s default moved A → B', make: async (W) => { const w = W(); const sid = 'sess-diff-h3'; const s = conv(w, sid); await tick(); w.am.setPoolTarget(w.P, w.id.B); return { w, s }; }, W: (AMC) => world({ AMC }) },
-  { key: 'H4', what: 'a Claude conversation pinned to B while the default stays A', make: async (W) => { const w = W(); const sid = 'sess-diff-h4'; await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'pin' }); return { w, s: conv(w, sid) }; }, W: (AMC) => world({ AMC }) },
-  { key: 'H5', what: 'a Claude conversation moved twice, A → B → A', make: async (W) => { const w = W(); const sid = 'sess-diff-h5'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'auto-switch' }); return { w, s: conv(w, sid) }; }, W: (AMC) => world({ AMC }) },
-  { key: 'H6', what: 'a Claude conversation left UNPLACED: its link gone, then the removal\'s one writer (the mark and the ledger\'s unplaced row), the state a member removal leaves when no member of its provider can take it', make: async (W) => {
-    const w = W(); const sid = 'sess-diff-h6'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
-    w.am._takeLink(w.P, sid, w.am.sessionPoolLinkPath(w.P, sid)); const rec = w.am._state.accounts.find((x) => x.id === w.P); w.am._unplace(rec, sid, w.id.A, null); w.am._save();
-    return { w, s: conv(w, sid) }; }, W: (AMC) => world({ AMC }) },
-  { key: 'H7', what: 'a Codex pool (no per-conversation link): the process stamped on A at its spawn and its held row written by the one writer (as ws-create does), then the default moved A → B', make: async (W) => { const w = W(); const sid = 'sess-diff-h7'; const s = conv(w, sid, { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' }); w.am.noteHeldStart(w.P, sid, w.id.A); await tick(); w.am.setPoolTarget(w.P, w.id.B); return { w, s }; }, W: (AMC) => world({ backend: 'codex', AMC }) },
-  { key: 'H8', what: 'a Codex pool, a process with no stamp started while A was the default, then the default moved A → B (the ledger names its start; the engine\'s memo writes its held row at the first answer)', make: async (W) => { const w = W(); const sid = 'sess-diff-h8'; const s = conv(w, sid); await tick(); w.am.setPoolTarget(w.P, w.id.B); return { w, s }; }, W: (AMC) => world({ backend: 'codex', AMC }) },
-];
 
 // ── THE RESOLVERS: how each is asked for the member a conversation bills (RUN), or whose answer it carries (DERIVED) ──
 const ABSTAIN = Symbol('abstains');
@@ -390,9 +337,9 @@ const answers = (w, s) => ({ bill: (w.eng.sessionBillingMember(s, w.P) || {}).id
   ck(`(A) …and nothing was counted under the pool's own id by a charging ask (${before} → ${after})`, before === after, { before, after });
   const bv = w.eng.spendGuard.authorizeBatch({ reason: 'auto-resume', items: [{ session: s, sessionId: s._webuiId, sessionName: s.name }] }) || {};
   ck(`(A) the gated batch holding it is refused by the same name (${bv.why})`, bv.ok === false && bv.why === 'no-member', { why: bv.why });
-  const WS = "      return { key: b.id || (b.slotReason === 'unplaced' ? null : poolId), slotOk: !!b.slotOk && !!b.id, slotReason: b.slotReason };";
+  const WS = "      return { key: b.id || (b.slotReason === 'unplaced' ? null : poolId), slotOk: b.slotOk === null ? null : !!b.slotOk && !!b.id, slotReason: b.slotReason };";
   const NMO = "  noMemberOf: (session) => noMemberNow(session),";
-  const engBase = M.load(ENG_REL, withExports(anchored(anchored(engText, WS, '      return { key: b.id || poolId, slotOk: !!b.slotOk && !!b.id, slotReason: b.slotReason };', 'wallSlotFor\'s old fallback'), NMO, '  noMemberOfGone: (session) => noMemberNow(session),', 'the guard told nothing')), 'unplaced-base-guard');   // stale-pins: kept — the base's own text, the red's road
+  const engBase = M.load(ENG_REL, withExports(anchored(anchored(engText, WS, '      return { key: b.id || poolId, slotOk: b.slotOk === null ? null : !!b.slotOk && !!b.id, slotReason: b.slotReason };', 'wallSlotFor\'s old fallback'), NMO, '  noMemberOfGone: (session) => noMemberNow(session),', 'the guard told nothing')), 'unplaced-base-guard');   // stale-pins: kept — the base's own text, the red's road
   const rb = await unplacedWorld({ E: engBase });
   const vb = rb.w.eng.spendGuard.authorize({ reason: 'auto-resume', session: rb.s, hold: false }) || {};
   ck(`(A) RED: the base's road asks the guard under THE POOL's OWN ID (${vb.identity && vb.identity.key === rb.w.P ? 'the pool P' : vb.identity && vb.identity.key}) — never by name`, !!vb.identity && vb.identity.key === rb.w.P && vb.why !== 'no-member', { why: vb.why, id: vb.identity });
@@ -600,12 +547,7 @@ const MACHINE = 'the machine\'s own login';
 // holds it whatever the harness (its key rides the process's environment); ws-create stamps it; the record carries no provider hold
 // (unit (B)'s one writer refuses a provider member by design). THE ONE ANSWER is the one reply's own order: THE PROCESS's HOLD FIRST,
 // then the record — for H1…H8 the same as the record (no hold, or the record carries it), for H9 the provider
-const PROVIDER = { id: 'pv-diff-router', kind: 'openai-chat', label: 'Router', models: [{ id: 'router-1' }], modelsSource: 'manual' };
-const COST_SCENES = [...SCENES, { key: 'H9', what: 'a hot Claude pool, a spawn that landed on a PROVIDER member: linked to A as every spawn of the pool, stamped on the provider as ws-create stamps a provider spawn', make: async (W) => {
-  const w = W(); w.am.setProviderLookup((acct) => (acct && acct.id === PROVIDER.id ? PROVIDER : null));
-  const name0 = w.name; w.name = (x) => (x === PROVIDER.id ? 'R (the provider)' : name0(x));
-  const sid = 'sess-diff-h9'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
-  return { w, s: conv(w, sid, { _heldPoolMember: PROVIDER.id, _heldPoolOrigin: 'provider' }) }; }, W: (AMC) => world({ AMC }) }];
+// (H9 and its provider stand in billing-slot-world.mjs, with the other scenes)
 const holdOfS = (w, s) => { const h = typeof s._heldPoolMember === 'string' ? s._heldPoolMember : null; if (!h) return null; const prov = !w.am.get(h) && w.am.memberProviderOf(h); if (prov && prov.known !== false) return h; return w.backend === 'codex' && w.am.get(h) ? h : null; };
 const lineOf = (w, s, found, { UAm = UA, key = true } = {}) => {   // the line recordUsageAttribution writes (a stand-in history captures it; the writer is the product's)
   const got = [], act = new Map(), cs = `cs-${s._webuiId}-${found ? 'found' : 'lost'}`;
@@ -1559,7 +1501,7 @@ console.log('\nB-87fd\'s remainder (r12929 (a)): the live cost is priced on the 
   // record arrives. With its own stamp before the move it is A's, after the move B's; with NO stamp (or one that does not read) it asks
   // WITHOUT the move branch — the one answer as it stands (B), never the main conversation's earlier instant. RED: the tip (a record with
   // no stamp took the main conversation's latest request-out) books it on A
-  const STAMPLESS_AT = '  const req = handed && !(Number(opts.requestOutAt) > 0) ? null : requestSlotFor(session, Date.now(), { requestOutAt: handed ? opts.requestOutAt : null });\n';
+  const STAMPLESS_AT = '  const req = handed && !(Number(opts.requestOutAt) > 0) ? null : requestSlotFor(session, Date.now(), { requestOutAt: handed ? opts.requestOutAt : null, login: false });\n';
   const tailScene = async (E) => {
     const { w, s, sid } = await liveWorld(E);
     s._lastRequestOutAt = Date.now(); await tick();
@@ -1572,7 +1514,7 @@ console.log('\nB-87fd\'s remainder (r12929 (a)): the live cost is priced on the 
   const ts = await tailScene(engX);
   ck(`(1) the workflow tailer's record: its own stamp before the move is A's (${ts.before}), after it B's (${ts.after}); with NO stamp (${ts.none}) or one that does not read (${ts.torn}) the one answer as it stands — never the main conversation's earlier request`,
     ts.before === 'A' && ts.after === 'B' && ts.none === 'B' && ts.torn === 'B', ts);
-  const redT = engText.split(STAMPLESS_AT).length === 2 ? M.load(ENG_REL, anchored(withExports(engText), STAMPLESS_AT, '  const req = requestSlotFor(session, Date.now(), { requestOutAt: handed ? opts.requestOutAt : null });   /* RED r12966 (1): the tip — a record with no stamp takes the main conversation\'s latest request */\n', 'r12966 (1) the stampless record asks the move branch'), 'live-stampless') : null;
+  const redT = engText.split(STAMPLESS_AT).length === 2 ? M.load(ENG_REL, anchored(withExports(engText), STAMPLESS_AT, '  const req = requestSlotFor(session, Date.now(), { requestOutAt: handed ? opts.requestOutAt : null, login: false });   /* RED r12966 (1): the tip — a record with no stamp takes the main conversation\'s latest request */\n', 'r12966 (1) the stampless record asks the move branch'), 'live-stampless') : null;
   ck('RED CONTROL: the patch hit the engine (a record with no stamp asks the move branch from the main conversation\'s instant, as at the tip)', !!redT);
   if (redT) { const tr = await tailScene(redT); ck(`RED CONTROL (the tip): the workflow record with no stamp is booked on the OLD member (${tr.none}) by the main conversation's earlier request`, tr.none === 'A', tr); }
   // (2e) THE SAME MILLISECOND: a move stamped at the very millisecond its request went out reads as BEFORE it (the record's rule: a row at
@@ -1586,6 +1528,7 @@ console.log('\nB-87fd\'s remainder (r12929 (a)): the live cost is priced on the 
     ck(`(2e) the SAME MILLISECOND (a move stamped at the request's own instant): read as before it — booked on the new member (${w.name(k)})`, !!row && k === w.id.B, { at: row && row.at, k: w.name(k) });
   }
 }
+
 
 // ── B-574d (主开发 r15162 (c)): A DEVICE'S REPORT IS ACKNOWLEDGED ONCE ITS ROWS ARE ON DISK ──────────────────────────────────────
 // The device moved a pool's link by itself while no hub was there; the next hub records the move and acknowledges the report, and the

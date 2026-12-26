@@ -2703,7 +2703,7 @@ function payerHoldsEvent(session, slot, ev) {
  *  both probe targets and the identity the loop breaker keys fires on.
  *  (Its `observedId`/`divergent` corroboration fields were retired 2026-09-30:
  *  the OTel org is a machine-wide label, never a member — lane-hot-switch.) */
-function sessionBillingMember(session, poolId) {
+function sessionBillingMember(session, poolId, { login = true } = {}) {   // `login: false` — the name alone: see wallSlotFor
   // A NON-HOT POOL'S PROCESS BILLS THE MEMBER IT WAS SPAWNED WITH, whatever the
   // link says now (reset credits r2, reproduced): see heldPoolMemberFor.
   const held = heldPoolMemberFor(session, poolId);
@@ -2719,7 +2719,7 @@ function sessionBillingMember(session, poolId) {
   // B-b189 (主开发 r16615): NOBODY NAMED IS NOBODY — the link could not be read, or is not there with no mark, or names no account: never
   // the default's member, never the pool's own id. (A member-bound pool has no link by design: today's answer.)
   if (!linkedId && told.why !== 'bound') return { id: null, linkedId: null, slotOk: false, slotReason: 'payer-unknown', unknown: { cause: told.why || 'unread', code: told.code || null, own: !!told.own } };
-  const slot = validateBillingSlot(poolId, linkedId);
+  const slot = login ? validateBillingSlot(poolId, linkedId) : { ok: null, reason: linkedId ? 'login-not-asked' : 'no-slot' };
   return { id: linkedId, linkedId, slotOk: slot.ok, slotReason: slot.reason };
 }
 /** THE identity a REJECTION belongs to, resolved NOW: the credential slot this
@@ -2731,15 +2731,18 @@ function sessionBillingMember(session, poolId) {
  *  re-pointed the link off the account that just refused us.
  *  A rejection RECORD does not call this directly — it calls rejectionSlotFor
  *  (turn-pinned) below; this stays the fresh reading for "where would a fire
- *  land right now" (fireIdentityFor) and for the demotion's fallback. */
-function wallSlotFor(session) {
+ *  land right now" (fireIdentityFor) and for the demotion's fallback.
+ *  `login: false` (B-54e3, 主开发 r17942 (b)): WHO, AND NOT WHETHER ITS SIGN-IN IS STILL GOOD. The name is the link's, whatever the member's
+ *  two sign-in files say; a caller that uses the name alone does not have them read. Where a link named the member `slotOk` is then null, «not asked»; where
+ *  something else answers (no pool, a process that holds its sign-in, nobody known) it is what it always was. Such a caller reads no `slotOk` */
+function wallSlotFor(session, { login = true } = {}) {
   try {
     const poolId = session?._accountId || null;
     const a = poolId && accounts.get(poolId);
     if (a && a.type === 'pooled') {
-      const b = sessionBillingMember(session, poolId);
+      const b = sessionBillingMember(session, poolId, { login });
       if (b.unknown) return { key: null, slotOk: false, slotReason: b.slotReason, unknown: payerWords(b.unknown) };   // B-b189: who pays is not known → null, as for no member; `unknown`: a refusal's stamp nobody can vouch for (rejectionSlotFor)
-      return { key: b.id || (b.slotReason === 'unplaced' ? null : poolId), slotOk: !!b.slotOk && !!b.id, slotReason: b.slotReason };   // B-87fd (3) (A): no member → null, never the pool's own id
+      return { key: b.id || (b.slotReason === 'unplaced' ? null : poolId), slotOk: b.slotOk === null ? null : !!b.slotOk && !!b.id, slotReason: b.slotReason };   // B-87fd (3) (A): no member → null, never the pool's own id
     }
   } catch { }
   const key = usageCacheKeyFor(session);
@@ -2982,8 +2985,10 @@ function putBackWallWindows(key, wb) {
  *  (`_lastRequestOutAt`, turn-state noteRequestSent) and its account is the link AT THAT INSTANT: the `from` of this
  *  conversation's FIRST re-point after it (its own rows, the same rule lastRepointRow reads), else the link now. This is the
  *  live answer the turn's own requests give — never the walked usage ledger, which lags. Null when no request of this hub's
- *  life is known (a restore before its first request, a producer with no request road): the caller keeps its own ladder. */
-function requestSlotFor(session, at = Date.now(), { requestOutAt = null } = {}) {
+ *  life is known (a restore before its first request, a producer with no request road): the caller keeps its own ladder.
+ *  `login: false`: the account's NAME alone (wallSlotFor) — an answer of the model asks who, at every record, and never whether
+ *  that sign-in is still good (noteTurnAsk, liveCostKeyFor) */
+function requestSlotFor(session, at = Date.now(), { requestOutAt = null, login = true } = {}) {
   // `requestOutAt`: the instant a REPLAYED statement's request left (an attach catch-up reads it off the buffer, lane
   // usage-every-change) — else the live road's latest request-out
   const t = Number(requestOutAt != null ? requestOutAt : (session && session._lastRequestOutAt)) || 0;
@@ -3009,11 +3014,11 @@ function requestSlotFor(session, at = Date.now(), { requestOutAt = null } = {}) 
       if (hasOwnLink ? (sid && r.sessionId === sid) : !r.sessionId) first = r;
     }
     if (first && first.from && first.from !== first.to) {
-      let ok = false; try { ok = !!validateBillingSlot(poolId, first.from).ok; } catch { }
+      let ok = null; if (login) { try { ok = !!validateBillingSlot(poolId, first.from).ok; } catch { ok = false; } }
       return { key: first.from, slotOk: ok, reqAt: t, movedAt: first.at, movedTo: first.to };   // movedTo: 主开发 r8626 (the row's «where it went»)
     }
-    const w = wallSlotFor(session);
-    return { key: w.key, slotOk: !!w.slotOk, reqAt: t };
+    const w = wallSlotFor(session, { login });
+    return { key: w.key, slotOk: w.slotOk === null ? null : !!w.slotOk, reqAt: t };
   } catch { return null; }
 }
 // B-87fd (主开发's ruling 2026-11-19 22:17Z; round wr6849r96): A READING IS FILED UNDER THE ACCOUNT THAT PRODUCED IT. A non-hot pool's
@@ -7829,7 +7834,7 @@ function noteTurnAsk(session, model) {
     // an ask is recorded only under a KNOWN request's account, never a guessed one (主开发 2026-11-15T16:41Z): with no request of
     // this hub's life known (a restart, before the stream's first stamp) the fresh slot would key it record by record to the link
     // NOW — and law 2 is unjudged there anyway (turnAskedFamily)
-    const k = (requestSlotFor(session) || {}).key; if (!k) return;
+    const k = (requestSlotFor(session, Date.now(), { login: false }) || {}).key; if (!k) return;
     const m = session._turnAsks || (session._turnAsks = {});
     const list = m[k] || (m[k] = []); if (!list.includes(fam)) list.push(fam);
   } catch { }
@@ -7980,7 +7985,7 @@ function liveCostKeyFor(session, opts = {}) {
   if (!pooled) { const own = resolveUsageKey(session); return own != null ? own : liveCostDropped(accountsHeld() ? 'the accounts list unread' : 'no key of its own'); }
   if (accountsHeld()) return liveCostDropped('the accounts list unread');
   const handed = !!opts && Object.prototype.hasOwnProperty.call(opts, 'requestOutAt');
-  const req = handed && !(Number(opts.requestOutAt) > 0) ? null : requestSlotFor(session, Date.now(), { requestOutAt: handed ? opts.requestOutAt : null });
+  const req = handed && !(Number(opts.requestOutAt) > 0) ? null : requestSlotFor(session, Date.now(), { requestOutAt: handed ? opts.requestOutAt : null, login: false });
   if (req && req.held) return liveCostDropped('the slot record held');
   if (req && req.movedAt && req.key) return req.key;
   const one = servedMemberOf(session);

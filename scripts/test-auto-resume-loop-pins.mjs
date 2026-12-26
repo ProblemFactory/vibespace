@@ -81,21 +81,21 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
     ['noteOatFileGen', /const key = wallSlotFor\(session\)\.key;/],
     ['requestSlotFor', /if \(!poolId \|\| accounts\.get\(poolId\)\?\.type !== 'pooled'\) \{ const w = wallSlotFor\(session\); return \{ key: w\.key, slotOk: !!w\.slotOk, reqAt: t \}; \}/],
     ['requestSlotFor', /if \(heldPoolMemberFor\(session, poolId\)\) \{ const w = wallSlotFor\(session\); return \{ key: w\.key, slotOk: !!w\.slotOk, reqAt: t \}; \}/],
-    ['requestSlotFor', /\n    const w = wallSlotFor\(session\);\n    return \{ key: w\.key, slotOk: !!w\.slotOk, reqAt: t \};/],
+    ['requestSlotFor', /\n    const w = wallSlotFor\(session, \{ login \}\);\n    return \{ key: w\.key, slotOk: w\.slotOk === null \? null : !!w\.slotOk, reqAt: t \};/],   // `login` (B-54e3, 主开发 r17942 (b)): an answer of the model asks the name alone
   ];
   const wallReaders = (src) => {
     const want = {}; for (const [n] of WALL_READERS) want[n] = (want[n] || 0) + 1;
-    const per = {}; for (const n of Object.keys(want)) per[n] = (fnBody(src, n).match(/wallSlotFor\(session\)/g) || []).length;
+    const per = {}; for (const n of Object.keys(want)) per[n] = (fnBody(src, n).match(/wallSlotFor\(session[,)]/g) || []).length;
     const named = WALL_READERS.filter(([n, re]) => !re.test(fnBody(src, n))).map(([n]) => n);
-    const total = (src.match(/wallSlotFor\(session\)/g) || []).length;   // the definition + its named readers, and nothing else
-    return { ok: !named.length && Object.keys(want).every((n) => per[n] === want[n]) && /\nfunction wallSlotFor\(session\) \{/.test(src) && total === 1 + WALL_READERS.length, per, total, unnamedMissing: named };
+    const total = (src.match(/wallSlotFor\(session[,)]/g) || []).length;   // the definition + its named readers, and nothing else
+    return { ok: !named.length && Object.keys(want).every((n) => per[n] === want[n]) && /\nfunction wallSlotFor\(session, \{ login = true \} = \{\}\) \{/.test(src) && total === 1 + WALL_READERS.length, per, total, unnamedMissing: named };
   };
   const WR = wallReaders(eng);
   ok('WIRING: NOTHING resolves the slot per RECORD — the fresh slot\'s readers are NAMED (wallKeyFor; the two turn pins\' fresh rungs; noteOatFileGen, called only from noteTurnEnd; requestSlotFor\'s three answers fixed since the request; (B)\'s link read once per moved reading; liveQuotaKeyFor, whose quota is asked now) and nothing else reads it', WR.ok && (eng.match(/noteOatFileGen\(session\)/g) || []).length === 2 && /\bnoteOatFileGen\(session\)/.test(turnEndBody), JSON.stringify(WR));
   {
     // the CONTROL: a NINTH reader — a producer asking fresh, per record (noteTurnAsk's old fallback put back) — is red
-    const CURE = 'const k = (requestSlotFor(session) || {}).key; if (!k) return;';
-    const ninth = eng.includes(CURE) ? wallReaders(eng.split(CURE).join('const k = (requestSlotFor(session) || wallSlotFor(session)).key; if (!k) return;')) : null;
+    const CURE = 'const k = (requestSlotFor(session, Date.now(), { login: false }) || {}).key; if (!k) return;';
+    const ninth = eng.includes(CURE) ? wallReaders(eng.split(CURE).join('const k = (requestSlotFor(session, Date.now(), { login: false }) || wallSlotFor(session)).key; if (!k) return;')) : null;
     ok('CONTROL: one more reader of the fresh slot (noteTurnAsk\'s per-record fallback put back) ⇒ the census is red', !!ninth && !ninth.ok && ninth.total === WR.total + 1 && WR.ok, JSON.stringify(ninth));
   }
   ok('WIRING: the READING pin dies with the turn, exactly like the rejection pin', /session\._turnWallSigs = \[\]; session\._turnWorkAfterSig = 0;[\s\S]{0,400}session\._turnReadingSlot = null;/.test(eng));

@@ -466,8 +466,8 @@ console.log('MUTANTS — law 1, each red by name');
 }
 {
   const src = read(ENG);
-  const CURE = "    const k = (requestSlotFor(session) || {}).key; if (!k) return;\n";
-  const m = src.includes(CURE) ? require(MUT.write(ENG, src.split(CURE).join("    const k = (requestSlotFor(session) || wallSlotFor(session)).key; if (!k) return;\n"), 'ask-fallback')) : null;
+  const CURE = "    const k = (requestSlotFor(session, Date.now(), { login: false }) || {}).key; if (!k) return;\n";
+  const m = src.includes(CURE) ? require(MUT.write(ENG, src.split(CURE).join("    const k = (requestSlotFor(session, Date.now(), { login: false }) || wallSlotFor(session)).key; if (!k) return;\n"), 'ask-fallback')) : null;
   const r = m ? await askLeg(m) : null;
   ok('MUTANT (the ask\'s fresh-slot fallback back, red by name): with no request known the answered request\'s ask is keyed to the link NOW — recorded, and the moved conversation\'s other-family cap is taken on the member it was moved to', !!r && !r.noAsk && !r.notTakenOnMoved, J(r));
 }
