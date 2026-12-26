@@ -2,6 +2,7 @@
 
 ## INDEX (one line per incident; essays below)
 - (2026-12-26) THE FIRST SEARCH FLUSH BEHIND A START WALKED A WHOLE CONVERSATION IN ONE TURN (row B-de10): several long ones held the hub in turn. 不变量 = what follows a list takes a turn's share of it: cards, time and text each bounded; a cursor passes only what was taken ⇒ «IN ONE TURN»
+- (2026-12-26) A SIDEBAR RENDER TOOK A SCROLL BACK ONE FRAME LATER (row B-0add): the late write of the list's place asked nobody. 不变量 = a place is written back late only where it still stands as the first write left it; what was not drawn has none to keep ⇒ «A PLACE WRITTEN BACK LATE»
 - (2026-12-26) A SMALL SCROLL UP WAS TAKEN BACK WHILE A REPLY RAN (主开发 r17803): 50 px counted as the end, whoever moved the list. 不变量 = a tolerance is for what is no person's: who leaves by an act of theirs has left, however little; no follow is written under a moving hand ⇒ «WHO LEAVES THE END»
 - (2026-12-25) ONE LETTER IN THE NEW SESSION FORM SORTED THE TASK GROUPS SIXTEEN TIMES, each comparison a walk over every conversation (row B-8ff7, a person's report). 不变量 = what a sort compares is reckoned once for each row, before it; one act asks for one order ⇒ «ONE ORDER FOR ONE ACT»
 - (2026-12-25) A PICTURE TOOK ITS HEIGHT ONLY WHEN IT HAD LOADED, and the text under it moved down while a person read (row B-f15b). 不变量 = what is drawn later keeps its room from the first frame: a picture's sides are read where its bytes are, and go with its card ⇒ «KEEPS ITS ROOM»
@@ -14519,6 +14520,15 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - A test that presses a box looks whether it is ticked before it goes on: else the next step is judged for it.
 
 GATE: test-new-session-form ⑪ (the hold over a made page, with its red copies; the three surfaces ask it) and its B-a858 leg; the heavy test-new-session-dialog ⓛ (the real form, the real answer between a real press and its release, with the red control; «Give it» in Session Properties the same way); test-window-drag §5 (its listeners, named).
+
+## A PLACE WRITTEN BACK LATE: A SIDEBAR RENDER TOOK A SCROLL BACK (row B-0add, 主开发 r18083 / r18087, lane bl-tests-a, 2026-12-26)
+
+- **What happened.** Two of three lone runs of test-channels-panel-redraw fell on a quiet machine: the test scrolled an account's ⋯ into sight, read its place, pressed there, and the press landed on a row of the list 245 px (once the whole list's length) away. The recorded frames: an echo of the person's state, the button in sight at y 471, one frame later at y 716, no word of the hub and no draw between.
+- **Cause.** `_render()` (every state echo, every change of the session list) reads the list's `scrollTop`, writes it back behind the draw, and wrote it back AGAIN in the next frame when the list stood more than 2 px off, whoever had moved it. The auto-refresh above it did the same without even looking. Both ran under a rail panel too, where the render draws nothing. Whatever scrolled between a render and its next frame was undone: a program's «into sight», a person's wheel; on a page whose frame is late, all the scrolling of that time.
+- **Now.** `keepPlaces` (sidebar.js), for every render of the list: written back at once, read back, and written once more a frame later only where the box had cut it AND still stands where the first write left it. The auto-refresh has no copy of its own: it renders, and the render keeps the place where the last draw showed the same (`_viewKey`); so what is drawn outside `_render`, a phone's task group opened by a tap, says itself what the list shows now. A rail panel and the Remote tab's that stood through a render get no write at all; the Remote panel's own rebuild keeps the place itself, once and at once (sidebar-mounts.js).
+- **Bound.** A scroll made while the box is cut is left alone, so that list then stands where the person put it, not at the old place.
+- **Gates.** test-sidebar-scroll (heavy), the last section: both roads, the cut box, a tapped task group, the panels with every write counted, and four red copies of the page (the late write as it was; none at all; a panel written back; a tapped group that says nothing). Each leg moves the list in the render's own turn: nothing is timed.
+- **不变量.** A place is written back LATE only where nobody has moved the thing since: the late writer reads what the first write left and compares. A render that drew nothing has no place to keep.
 
 ## WHO LEAVES THE END OF A CHAT HAS LEFT IT, HOWEVER LITTLE (主开发 r17803, lane bl-tests-chrome, 2026-12-26; found by a suite's own finger, no report)
 

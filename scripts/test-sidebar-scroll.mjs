@@ -9,7 +9,8 @@
 // REAL render/observer/clamp machinery in a throwaway worktree server +
 // headless chrome (raw CDP), feeding _renderGrouped synthetic folders.
 // + (lane backend-icons) the 后端 filter popover's backend marks seen PAINTED at 1×/2× DPR, every BACKEND_META
-// iconSrc loading as an image — with RED controls (the section at the end).
+// iconSrc loading as an image — with RED controls (their section below).
+// + (row B-0add) the list's place is written back late only where nobody moved the list since the render — the section at the end.
 // Run: node scripts/test-sidebar-scroll.mjs
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -200,6 +201,91 @@ for (const dpr of [1, 2]) {
   await evaljs(`document.querySelector('.backend-filter-menu')?.remove()`);
 }
 await cdp('Emulation.clearDeviceMetricsOverride');
+
+// ── THE LIST'S PLACE OVER A RENDER, AND WHO MOVED IT SINCE (row B-0add, 主开发 r18087). A render writes the place back at once and, where the box had cut
+// it, once more a frame later. The late write came whoever had moved the list meanwhile, at every render, also at one that drew nothing under a rail panel:
+// a scroll made between a render and its next frame was undone, and a press landed on another row (the Channels list, two of three lone runs of 12-26).
+// Each leg makes the move in the render's own turn, before its frame: nothing is timed. `at` = where the list stands two frames later
+const PLACES = `(async () => {
+  const sb = window.app.sidebar, frames = async (n = 2) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(() => r())); };
+  const hosts = () => [sb.listEl, sb.listEl.closest('.sidebar-section')], own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+  const box = () => hosts().find((el) => el.scrollHeight > el.clientHeight + 4), out = {};
+  sb._railShow('folders'); await frames();
+  // the session list: 400 rows' height, drawn anew by every render; \`cut\`: at first a tenth of it, whole again before the next frame
+  let draws = 0, cut = false;
+  sb._renderInner = () => { draws++; if (sb._mobileDrilldown) { detail(); return; } const d = document.createElement('div'); d.style.height = (cut ? 1600 : 16000) + 'px'; sb.listEl.innerHTML = ''; sb.listEl.appendChild(d); if (cut) queueMicrotask(() => { d.style.height = '16000px'; }); };
+  const leg = async ({ render, move = false }) => {
+    cut = false; sb._render(); await frames(); box().scrollTop = 9000; await frames();
+    const from = box().scrollTop, n = draws; cut = leg.cut === true;
+    render(); const now = box().scrollTop; await null; if (move) box().scrollTop = 4000; await frames();
+    return { from, now, drawn: draws - n, at: box().scrollTop };
+  };
+  const byRender = () => sb._render(), byList = () => { sb._sessionDigest = null; sb._mergeAndRender(); };   // the list's own refresh, its rows changed
+  out.kept = [await leg({ render: byRender }), await leg({ render: byList })];
+  out.moved = [await leg({ render: byRender, move: true }), await leg({ render: byList, move: true })];
+  // a phone's task group, opened by a tap: drawn outside _render, its cards 9000 px high; as it is drawn anew something reads the emptied list's height
+  const detail = () => { const l = sb.listEl; sb._renderMobileTaskDetail('A group', [], []); void l.scrollHeight; const d = document.createElement('div'); d.style.height = '9000px'; l.appendChild(d); };
+  sb._mobileDrilldown = { type: 'group', key: 'g', label: 'A group' }; detail(); box().scrollTop = 3000; await frames();
+  { const from = box().scrollTop, n = draws; byList(); await frames(); out.tapped = { from, drawn: draws - n, at: box().scrollTop }; }
+  sb._mobileDrilldown = null;
+  leg.cut = true;
+  out.cutKept = await leg({ render: byRender }); out.cutMoved = await leg({ render: byRender, move: true });
+  delete sb._renderInner;
+  // a rail panel and the Remote tab's: built once, they stand through a render; every write of the two boxes is counted
+  out.panels = {};
+  for (const [tab, sel] of [['channels', '.rail-panel-channels'], ['mounts', '.mounts-panel']]) {
+    sb._railShow(tab);
+    const first = tab === 'channels' ? sel + ' .chan-groups' : sel;   // the panel's box stands at once: its first draw is waited for, a later one writes the place itself
+    for (let i = 0; i < 200 && !sb.listEl.querySelector(first); i++) await new Promise((r) => setTimeout(r, 50));
+    const el = sb.listEl.querySelector(first) && sb.listEl.querySelector(sel); if (!el) { out.panels[tab] = null; continue; }
+    const tall = document.createElement('div'); tall.style.height = '6000px'; el.appendChild(tall); await frames();
+    const b = box(); b.scrollTop = 2500; await frames();
+    const writes = [], from = b.scrollTop; for (const h of hosts()) Object.defineProperty(h, 'scrollTop', { configurable: true, get() { return own.get.call(this); }, set(v) { writes.push(v); own.set.call(this, v); } });
+    sb._render(); own.set.call(b, 700); await frames();
+    for (const h of hosts()) delete h.scrollTop;
+    out.panels[tab] = { from, same: sb.listEl.querySelector(sel) === el, writes, at: b.scrollTop }; tall.remove();
+  }
+  return out;
+})()`;
+const placesOf = async () => {
+  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); await sleep(400);
+  for (let i = 0; i < 100; i++) { if (await evaljs('!!(window.app && window.app.sidebar && window.app.sidebar.listEl && window.app.sidebar._railEl) && !document.getElementById(\'loading-screen\')').catch(() => false)) break; await sleep(200); }
+  return evaljs(PLACES);
+};
+const near = (a, b) => Math.abs(a - b) <= 2, legs = (P) => ({
+  kept: P.kept.every((l) => l.drawn >= 1 && near(l.from, 9000) && near(l.at, 9000)),
+  moved: P.moved.every((l) => l.drawn >= 1 && near(l.now, 9000) && near(l.at, 4000)),
+  cutKept: P.cutKept.now < 8000 && near(P.cutKept.at, 9000),
+  cutMoved: P.cutMoved.now < 8000 && near(P.cutMoved.at, 4000),
+  tapped: P.tapped.drawn >= 1 && near(P.tapped.from, 3000) && near(P.tapped.at, 3000),
+  panels: ['channels', 'mounts'].every((k) => !!P.panels[k] && P.panels[k].same && near(P.panels[k].from, 2500) && P.panels[k].writes.length === 0 && near(P.panels[k].at, 700)),
+});
+const J = (x) => JSON.stringify(x);
+{
+  const P = await placesOf(), L = legs(P);
+  check('B-0add: a list nobody moved stands where it stood, behind a render and behind the list\'s own refresh', L.kept, J(P.kept));
+  check('B-0add: a scroll made between the render and its next frame stands, on both roads', L.moved, J(P.moved));
+  check('B-0add: a place the box had cut (its content shorter for a moment) is written back a frame later', L.cutKept, J(P.cutKept));
+  check('B-0add: …and not where the list was moved meanwhile', L.cutMoved, J(P.cutMoved));
+  check('B-0add: a phone\'s task group, opened by a tap, stands where it was scrolled to behind the list\'s next refresh', L.tapped, J(P.tapped));
+  check('B-0add: under a rail panel, and under the Remote tab\'s, a render that draws nothing writes no place back', L.panels, J(P.panels));
+}
+// RED COPIES: the page built from the source with one thing as it was, the same legs
+const SB = 'src/lib/sidebar.js', TASKS = 'src/lib/sidebar-tasks.js', NOW = Object.fromEntries([SB, TASKS].map((f) => [f, fs.readFileSync(path.join(wt, f), 'utf8')]));
+const LATE = 'if (Math.abs(left - keep) > 2) frame(() => { if (el.scrollTop === left) el.scrollTop = keep; });', STANDS = 'if (!panel || this.listEl.firstElementChild !== panel) keepPlaces(hosts, keeps);';
+const TAPPED = "    this._lastRenderView = this._viewKey();   // a tap draws it outside _render: the next render keeps its place (row B-0add)\n";
+for (const [name, from, to, want, file = SB] of [
+  ['the late write as it was, whoever moved the list', LATE, 'frame(() => { if (Math.abs(el.scrollTop - keep) > 2) el.scrollTop = keep; });', { kept: true, moved: false, cutKept: true, cutMoved: false, tapped: true, panels: true }],
+  ['no late write at all', LATE, '', { kept: true, moved: true, cutKept: false, cutMoved: true, tapped: true, panels: true }],
+  ['a panel that stood is written back too', STANDS, 'keepPlaces(hosts, keeps);', { kept: true, moved: true, cutKept: true, cutMoved: true, tapped: true, panels: false }],
+  ['a tapped task group draws and tells nobody what the list shows now', TAPPED, '', { kept: true, moved: true, cutKept: true, cutMoved: true, tapped: false, panels: true }, TASKS],
+]) {
+  if (NOW[file].split(from).length !== 2) { check(`RED COPY (${name}): its line stands once in ${file}`, false); continue; }
+  for (const f of [SB, TASKS]) fs.writeFileSync(path.join(wt, f), f === file ? NOW[f].replace(from, () => to) : NOW[f]);
+  execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css', { cwd: wt, stdio: 'ignore' });
+  const P = await placesOf(), L = legs(P);
+  check(`RED COPY (${name}): exactly its own legs fall`, J(L) === J(want), J({ L, P }));
+}
 
 ws.close();
 console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`);

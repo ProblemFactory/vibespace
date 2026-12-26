@@ -225,6 +225,18 @@ export function listMenuKeys({ regular = false, folded = [] } = {}) {
   const f = new Set(folded || []);
   return ['refresh', ...['sort', 'manage'].filter((k) => regular || f.has(k))];
 }
+/** THE LIST'S PLACE OVER A RENDER (row B-0add): `places` (read before the render, one per box of `hosts`) is written back at once, and once more one
+ *  frame later where the box had cut it, its content being shorter than before for a moment. That second write is owed only while the box still stands
+ *  where the first one left it: who scrolled meanwhile, a person's wheel or a program's «into sight», is not taken back */
+function keepPlaces(hosts, places, frame = requestAnimationFrame) {
+  hosts.forEach((el, i) => {
+    const keep = places[i];
+    if (!keep) return;
+    el.scrollTop = keep;
+    const left = el.scrollTop;
+    if (Math.abs(left - keep) > 2) frame(() => { if (el.scrollTop === left) el.scrollTop = keep; });
+  });
+}
 const landscapeNow = () => { try { return window.matchMedia('(orientation: landscape)').matches; } catch { return false; } };
 
 class Sidebar {
@@ -1445,16 +1457,7 @@ class Sidebar {
     this._updateBackendFilterBtn(document.getElementById('backend-filter'));
     this._renderAgentKindQuickTabs();
     this._renderStoppedQuickTab();
-    // Preserve scroll position across the auto-refresh re-render so browsing a
-    // session lower in the list isn't interrupted by a jump to the top.
-    const hosts = [this.listEl, this.listEl?.closest('.sidebar-section')].filter(Boolean);
-    const saved = hosts.map((el) => el.scrollTop);
-    this._render();
-    hosts.forEach((el, i) => {
-      if (!saved[i]) return;
-      el.scrollTop = saved[i];
-      requestAnimationFrame(() => { el.scrollTop = saved[i]; });
-    });
+    this._render();   // it keeps the list's place, as at every render (keepPlaces): browsing further down is not interrupted by a jump
   }
 
   // EVERY render preserves the list scroll (2.106.1, real report: "sidebar 不断
@@ -1494,6 +1497,9 @@ class Sidebar {
     }
   }
 
+  /** What the list shows, as one word: a render keeps the list's place only where the last draw showed the same */
+  _viewKey() { return `${this._activeTab}:${this._boardView || ''}:${JSON.stringify(this._mobileDrilldown || null)}`; }
+
   _render() {
     try { this._renderStoppedQuickTab(); } catch { }   // the pill's N follows every filter as it changes (typing, backend, host) — U1 cure 2
     // The ACTUAL scrolling element moved over time (.sidebar-section
@@ -1504,8 +1510,7 @@ class Sidebar {
     // re-render — e.g. clicking a card's expand arrow — landed at the top).
     // Preserve BOTH candidates; restoring a non-scroller is a harmless no-op.
     const hosts = [this.listEl, this.listEl?.closest('.sidebar-section')].filter(Boolean);
-    const view = `${this._activeTab}:${this._boardView || ''}:${JSON.stringify(this._mobileDrilldown || null)}`;
-    const keeps = this._lastRenderView === view ? hosts.map((el) => el.scrollTop) : hosts.map(() => 0);
+    const keeps = this._lastRenderView === this._viewKey() ? hosts.map((el) => el.scrollTop) : hosts.map(() => 0);
     // Remember every lazy folder's CURRENT height so the rebuild can reserve
     // it (see _observeFolder) — without this the post-rebuild scrollHeight
     // collapses and the scrollTop restore below clamps to the top.
@@ -1514,14 +1519,11 @@ class Sidebar {
       if (d._lazyKey && d.offsetHeight) heights.set(d._lazyKey, d.offsetHeight);
     });
     this._lazyHeights = heights;
+    // a rail panel and the Remote tab's are built once and stand through a render: a list that was not drawn has no place to keep (row B-0add)
+    const panel = PANEL_TABS.includes(this._activeTab) || this._activeTab === 'mounts' ? this.listEl?.firstElementChild : null;
     this._renderInner();
-    this._lastRenderView = view;
-    hosts.forEach((el, i) => {
-      const keep = keeps[i];
-      if (!keep) return;
-      el.scrollTop = keep;
-      requestAnimationFrame(() => { if (Math.abs(el.scrollTop - keep) > 2) el.scrollTop = keep; });
-    });
+    this._lastRenderView = this._viewKey();   // asked behind the draw: a phone's drill-down whose group is gone ends inside it
+    if (!panel || this.listEl.firstElementChild !== panel) keepPlaces(hosts, keeps);
   }
 
   // Agent-kind disclosure (2026-09-24, the sub-agent flood): a list that is
