@@ -301,7 +301,7 @@ for (const [b, own] of [['after.js', true], ['heldearly.js', false]]) if (fs.exi
 }
 // …and with a partial word of the hub before that answer: it names the accounts and no row, so nothing in them seems to need the person yet
 for (const [b, own] of [['after.js', true], ['heldword.js', false]]) if (fs.existsSync(path.join(dir, b))) {
-  US = {}; EARLY = [];
+  US = { channelsPanelFolds: {} }; EARLY = [];   // no fold chosen, yet the folds are in the word: without them the panel draws nothing before that answer
   const pw = await page(1100, 900, `b=${b}&early=word`);
   const drawn = await pw.ev('window.__early'), E = await pw.ev(SECS), slack = E.secs['slack:a'].folded, formed = drawn === '1 part, 3 accounts' && EARLY === null;
   if (own) ok(formed && slack === false && E.accountsFolded === false, '⑧ a partial word before the first answer decides nothing: the list lands, and the account that needs the person stands open in an open part', J8({ drawn, slack, part: E.accountsFolded }));
