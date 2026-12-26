@@ -156,13 +156,35 @@ async function beganSince(row, openedAt, { began = null, walks = new Map(), late
   drop(t);
   return typeof said === 'boolean' ? { began: said, ...born } : out;
 }
-/** THE CHILD'S WHOLE WORK (agentd --claude-locks-child): `asks` = [[pid, start, openedAt, dirs of its home's locks, were they all told], …] → [{ pid, start, state, cid?, since?, by?: [pid, start], began?, bornAt?, why?, at? }], in the same order. A home whose folder
- *  could not be told is not read whole */
+/** THE HEAD OF A TRANSCRIPT, READ: its first bytes, and of a long one its last too → { parent, at, answered } (window-reach headOf, answeredIn) · null: not read whole. The hub's own computer reads it here as well (src/server/window-standing.js) */
+const HEAD_BYTES = 256 * 1024;   // the first dated record of a cleared conversation stands in the first few lines
+async function headIn(fp, size, { fsp = require('fs').promises, unclosed = () => { } } = {}) {
+  const { headOf, answeredIn } = require('./window-reach.js'), { readExact } = require('./read-exact.js'); let h = null;
+  try { h = await fsp.open(fp, 'r'); const b = Buffer.alloc(Math.min(HEAD_BYTES, Math.max(1, size))), part = async (at) => (await readExact(h, b, 0, b.length, at) < b.length ? null : b.toString('utf8')), t = await part(0); return t === null ? null : { ...headOf(t, { whole: size <= HEAD_BYTES }), answered: answeredIn(t) || (size > HEAD_BYTES && answeredIn(await part(size - b.length))) }; } catch { return null; } finally { if (h) h.close().catch(unclosed); }
+}
+/** where a CLI writes conversation `id` of the folder `cwd`, by the two spellings of that folder's name */
+const placesOf = (projects, id, cwd) => [...new Set([cwd.replace(/[/._]/g, '-'), cwd.replace(/[^A-Za-z0-9]/g, '-')])].map((d) => path.join(projects, d, `${id}.jsonl`));
+/** …WHAT THE LAW OF A WINDOW THAT WENT ON ASKS OF IT (src/window-standing.js beganHere), over the home its lock stands in → { answered, parent?, firstAt?, bornAt? }: did its program answer in it, whose branch it is, when its first dated record was written, and of a
+ *  branch when its file was made: that of a file just made is its last change too, so whether births are kept there is asked of the file it was branched from, as on the hub's own computer. Nothing is written of it yet: { answered: false }. {}: that could not be read now */
+async function headSince(row, { fsp = require('fs').promises, later = setTimeout, drop = clearTimeout } = {}) {
+  if (!row.cwd) return {};
+  const fileOf = async (id) => { let unread = false; for (const fp of placesOf(path.join(path.dirname(row.dir), 'projects'), id, row.cwd)) { try { return { fp, st: await fsp.stat(fp) }; } catch (e) { if (!e || e.code !== 'ENOENT') unread = true; } } return { unread }; };
+  const read = async () => {
+    const { fp, st, unread } = await fileOf(row.id); if (!st) return unread ? {} : { answered: false };
+    const h = st.isFile() ? await headIn(fp, st.size, { fsp }) : null; if (!h) return {};
+    const from = h.parent && st.birthtimeMs > 0 ? (await fileOf(h.parent)).st : null, keeps = !!from && from.birthtimeMs > 0 && from.birthtimeMs < from.ctimeMs;
+    return { answered: h.answered, ...(h.parent ? { parent: h.parent } : {}), ...(h.at > 0 ? { firstAt: h.at } : {}), ...(keeps ? { bornAt: Math.floor(st.birthtimeMs) } : {}) };
+  };
+  let t = null; const said = await Promise.race([read().catch(() => ({})), new Promise((r) => { t = later(() => r({}), BEGAN_MS); })]); drop(t); return said;
+}
+/** THE CHILD'S WHOLE WORK (agentd --claude-locks-child): `asks` = [[pid, start, openedAt, dirs of its home's locks, were they all told], …] → [{ pid, start, state, cid?, since?, by?: [pid, start], began?, bornAt?, why?, at?, readAt?, answered?, parent?, firstAt? }], in the same order. A home whose folder
+ *  could not be told is not read whole. `readAt` = when this read began: whatever it names was so then or later */
 async function answersOf(asks, io = {}) {
-  const read = await lockRowsOf(asks.flatMap((a) => a[3]), io), walks = new Map();
+  const readAt = (io.now || Date.now)(), read = await lockRowsOf(asks.flatMap((a) => a[3]), io), walks = new Map();
   return Promise.all(asks.map(async ([pid, start, openedAt, dirs, told]) => {
-    const v = ownLockOf({ pid, start }, openedAt, { whole: read.whole && told === true, rows: read.rows.filter((r) => dirs.includes(r.dir)) });
-    return { pid, start, state: v.state, ...(v.row ? { cid: v.row.id, since: v.row.since, by: [v.row.pid, v.row.start], ...(await beganSince(v.row, openedAt, { ...io, walks })) } : {}) };
+    const v = ownLockOf({ pid, start }, openedAt, { whole: read.whole && told === true, rows: read.rows.filter((r) => dirs.includes(r.dir)) }); if (!v.row) return { pid, start, state: v.state };
+    const [began, head] = await Promise.all([beganSince(v.row, openedAt, { ...io, walks }), headSince(v.row, io)]);
+    return { pid, start, state: v.state, cid: v.row.id, since: v.row.since, by: [v.row.pid, v.row.start], ...began, readAt, ...head };
   }));
 }
 /** …and what the agent reads of its child's line, whatever it printed → Map('pid start' → that answer) | null: not known */
@@ -175,19 +197,46 @@ async function stillThere(by, { readFile = (f) => require('fs').promises.readFil
   if (!Array.isArray(by) || !Number.isInteger(by[0]) || !TOKEN_RE.test(String(by[1]))) return false;
   try { const t = String(await readFile(`/proc/${by[0]}/stat`)), r = t.slice(t.lastIndexOf(')') + 2).split(' '); return 'l' + r[19] === by[1] && r[0] !== 'Z' && r[0] !== 'X'; } catch { return false; }
 }
-/** WHAT CROSSES THE LINK, whatever stands behind it: { state, cid (that conversation: `id` is the request's own number there), since, began, bornAt?, why?, at?, openedAt }. `state` 'own' · 'ambiguous' · 'unread' · 'none' · 'no-procfs' (nobody can tell on this machine) · 'not-held' (this agent opened no terminal of
+/** WHAT CROSSES THE LINK, whatever stands behind it: { state, cid (that conversation: `id` is the request's own number there), since, began, bornAt?, why?, at?, readAt?, answered?, parent?, firstAt?, openedAt }. `state` 'own' · 'ambiguous' · 'unread' · 'none' · 'no-procfs' (nobody can tell on this machine) · 'not-held' (this agent opened no terminal of
  *  that name, or holds it no more); `since` = when its program went on with this id (a clear, a branch), null: it started with it; `began` = did that conversation begin in this terminal, null: not known (`why`); `bornAt` = when its file was
- *  made, where it is written yet; `openedAt` = when this agent opened that terminal: all by this machine's clock. PURE */
+ *  made, where it is written yet; `openedAt` = when this agent opened that terminal. WHAT THE LAW OF A WINDOW THAT WENT ON NEEDS BESIDE IT (line 9): `readAt` = when that machine looked (none: an agent that does not know these four); `answered` = did its program
+ *  answer in it, `parent` = the conversation it was branched from, `firstAt` = when its first record was written (no `answered`: its file could not be read now). All by this machine's clock. PURE */
 const STATES = new Set(['own', 'ambiguous', 'unread', 'none', 'no-procfs', 'not-held']), WHYS = new Set(['no-birth', 'birth-moves']);
 const ms = (v) => (Number.isSafeInteger(v) && v > 0 ? v : null);
 function answerOf(a) {
   const state = a && STATES.has(a.state) ? (a.state === 'own' && !(typeof a.cid === 'string' && ID_RE.test(a.cid)) ? 'unread' : a.state) : 'unread', own = state === 'own';
-  return { state, cid: own ? a.cid : null, since: own ? ms(a.since) : null, began: own && typeof a.began === 'boolean' ? a.began : null, ...(own && typeof a.began === 'boolean' && ms(a.bornAt) ? { bornAt: a.bornAt } : {}), ...(own && typeof a.began !== 'boolean' && WHYS.has(a.why) ? { why: a.why, ...(ms(a.at) ? { at: a.at } : {}) } : {}), openedAt: ms(a && a.openedAt) };
+  const looked = own && !!ms(a.readAt), read = looked && typeof a.answered === 'boolean';
+  return { state, cid: own ? a.cid : null, since: own ? ms(a.since) : null, began: own && typeof a.began === 'boolean' ? a.began : null, ...(own && (typeof a.began === 'boolean' || (read && a.parent)) && ms(a.bornAt) ? { bornAt: a.bornAt } : {}), ...(own && typeof a.began !== 'boolean' && WHYS.has(a.why) ? { why: a.why, ...(ms(a.at) ? { at: a.at } : {}) } : {}),
+    ...(looked ? { readAt: a.readAt } : {}), ...(read ? { answered: a.answered, ...(typeof a.parent === 'string' && ID_RE.test(a.parent) ? { parent: a.parent } : {}), ...(ms(a.firstAt) ? { firstAt: a.firstAt } : {}) } : {}), openedAt: ms(a && a.openedAt) };
+}
+/** THE ROOT OF A TERMINAL THAT CAME BACK TO ITS PROGRAM (r17919): after a lost link or a start of the hub the terminal is an attach to the program that machine holds, and that one is not below it. The mark its holder keeps names it: <home>/.vibespace/hold/<terminal's name>/p,
+ *  written once by one rename before the program runs (src/spawn/dial-hold.js INNER): its number, its birth, the boot, its holder's two. THIS IS A SECOND READER of that form; one leg of scripts/test-dial-terminal-hold.mjs writes it by the real text and reads it here. The name becomes
+ *  part of a path, so it passes the holder's own rule first. → { root: { pid, start }, openedAt } · { state }: 'unread': no such file yet, or not to be read now · 'not-held': that program has no holder (no dtach there: it ended with its terminal) · 'no-procfs': a birth in
+ *  another form than the kernel's · 'none': that program is over; another one under its number, or another boot, is another program (a boot id that cannot be read is no other boot). `openedAt` = when it started, by the kernel's clock and that machine's, a second early */
+const HELD_SID_RE = /^[A-Za-z0-9_-]{1,64}$/, HZ = 100;
+const heldName = (sid) => typeof sid === 'string' && HELD_SID_RE.test(sid);
+const readNow = (f) => { const fs = require('fs'); return fs.promises.readFile(f, { encoding: 'utf8', flag: fs.constants.O_RDONLY | fs.constants.O_NONBLOCK }); };   // (a pipe under a mark's name is never waited on: it reads as empty)
+async function markRoot(sid, { home, readFile = readNow } = {}) {
+  if (!heldName(sid)) return { state: 'not-held' };
+  const at = path.join(home, '.vibespace', 'hold', sid), of = (f) => readFile(f).then(String, (e) => (e && e.code === 'ENOENT' ? null : undefined));
+  const [bare, p, boot, stat] = await Promise.all([of(path.join(at, 'bare')), of(path.join(at, 'p')), of('/proc/sys/kernel/random/boot_id'), of('/proc/stat')]);
+  if (typeof bare === 'string') return { state: 'not-held' };
+  if (typeof p !== 'string') return { state: 'unread' };
+  const [pid, start, then] = p.split('\n'), n = Number(pid), now = (boot || '').trim(); if (/^u./.test(start || '')) return { state: 'no-procfs' };
+  if (!Number.isInteger(n) || n <= 1 || !TOKEN_RE.test(start || '')) return { state: 'unread' };
+  if ((then && now && then !== now) || !(await stillThere([n, start], { readFile }))) return { state: 'none' };
+  const since = Number((/^btime (\d+)$/m.exec(stat || '') || [])[1]) || 0; return since ? { root: { pid: n, start }, openedAt: Math.floor((since - 1 + ticksOf(start) / HZ) * 1000) } : { state: 'unread' };
+}
+/** …and of any terminal in the agent's table: a way back (`kept`: the name of its holder's mark, an earlier window's where this one went back into its program) is looked up at each question until its mark told it, and has its birth from then on → { birth } · { state } */
+async function rootOf(rec, { mark = null, platform = process.platform } = {}) {
+  if (rec.kept && !rec.birth) { const m = mark ? await mark(rec.kept) : { state: 'not-held' }; if (!m.root) return { state: m.state }; rec.openedAt = m.openedAt; rec.birth = Promise.resolve(m.root); }
+  let birth = null; try { birth = await rec.birth; } catch { }
+  return birth ? { birth } : { state: platform === 'linux' ? 'unread' : 'no-procfs' };
 }
 /** THE AGENT'S ONE WALK for every terminal that a hub waits for → walk(): Promise of a Map of answersRead, null: not known. `roots()` = its records of the terminals it opened (discovery-facts ownRootsTable: { birth, openedAt }, `askedAt` = when a hub asked last), `keeper` = discovery-facts
  *  ownWalkKeeper (one child at a time, its answer kept five seconds), `readApart(asks, cb)` starts the child that runs answersOf over that list. WHICH FOLDERS: the locks of `home`, of the folder that the agent's own environment names for Claude (`envDir`), and of the one that the login shell
  *  names (`loginDir()`, null: it did not answer; a start goes through that shell), asked once for a terminal, and again where not all of them could be told: what is not found then is «not read», never «none» */
-const ASKED_MS = 2 * 60 * 1000, ASKED_MAX = 250;   // those a hub waits for now (it asks every half a minute at the slowest); their list is one word of the child's environment
+const ASKED_MS = 2 * 60 * 1000, ASKED_MAX = 250;   // those a hub has just asked about, and those it asks about again and again; their list is one word of the child's environment
 function agentWalk({ roots, keeper, readApart, home, envDir = '', loginDir, now = Date.now, gather = () => new Promise((r) => setTimeout(r, 50)) }) {   // (`gather`: all that a hub asks about in one step are in one list)
   const homesOf = (rec) => rec.homes || (rec.homes = Promise.resolve().then(loginDir).catch(() => null).then((said) => {
     const named = [envDir, said].map((d) => String(d || '').trim()).filter(Boolean), told = said !== null && named.every((d) => path.isAbsolute(d));
@@ -201,17 +250,17 @@ function agentWalk({ roots, keeper, readApart, home, envDir = '', loginDir, now 
   };
   return keeper({ read: answersRead, now, runChild: (cb) => { list().then((asks) => readApart(asks, cb)).catch(cb); } });
 }
-/** THE AGENT'S ANSWER for one terminal: `rec` = its record of it (null: it holds none for this hub), `walk()` = the one walk of the machine, joined or kept (a Map of answersRead, null: not known). A program that ended between that walk and now
+/** THE AGENT'S ANSWER for one terminal: `rec` = its record of it (null: it holds none for this hub), `walk()` = the one walk of the machine, joined or kept (a Map of answersRead, null: not known), `mark(sid)` = markRoot over its home. A program that ended between that walk and now
  *  is none (主开发 r17851) */
-async function answerFor(rec, { walk, platform = process.platform, still = stillThere }) {
+async function answerFor(rec, { walk, mark = null, platform = process.platform, still = stillThere, after = 0, now = Date.now }) {
   const say = (a) => answerOf({ ...a, openedAt: rec ? rec.openedAt : null });
   if (!rec) return say({ state: 'not-held' });
-  let birth = null; try { birth = await rec.birth; } catch { }
-  if (!birth) return say({ state: platform === 'linux' ? 'unread' : 'no-procfs' });
-  const all = await walk(), a = all && all.get(`${birth.pid} ${birth.start}`);
-  if (!all) return say({ state: 'unread' });
-  if (!a) return say({ state: 'unread' });   // (that walk was out already when it was asked about: nobody looked for it yet)
+  const { birth, state } = await rootOf(rec, { mark, platform });
+  if (!birth) return say({ state });
+  const key = `${birth.pid} ${birth.start}`; let all = await walk(after); if (all && !all.has(key)) all = await walk(now());   // (a walk that was out, or kept, before anybody asked about this one says nothing of it: one more)
+  const a = all && all.get(key);
+  if (!a) return say({ state: 'unread' });
   return say(a.state === 'own' && !(await still(a.by)) ? { state: 'none' } : a);
 }
 
-module.exports = { pickClaudeLock, wrapperDepthOf, lockWrittenByItsPid, lockRowsOf, ownLockOf, answersOf, answersRead, agentWalk, answerOf, answerFor, stillThere, LOCKS_MAX, HOPS_MAX };
+module.exports = { pickClaudeLock, wrapperDepthOf, lockWrittenByItsPid, lockRowsOf, ownLockOf, answersOf, answersRead, agentWalk, answerOf, answerFor, stillThere, headIn, markRoot, heldName, LOCKS_MAX, HOPS_MAX, HEAD_BYTES };

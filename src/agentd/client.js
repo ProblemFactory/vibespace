@@ -1143,7 +1143,7 @@ class DeviceManager {
    * with {pid} on session-open or rejects on session-error. An exit that
    * arrives before onExit is set is KEPT and handed over once it is set.
    */
-  async openSession({ cmd, args, cols, rows, cwd, env, manualCredit = false, sid = undefined, kept = '' }) {   // sid (B-7e2d r14696): the conversation's id, recorded by the agent at the open
+  async openSession({ cmd, args, cols, rows, cwd, env, manualCredit = false, sid = undefined, kept = '', holder = '' }) {   // sid (B-7e2d r14696): the conversation's id, recorded by the agent at the open
     // `kept` (B-fb3d, 主开发 r15109 / r15117): this open goes back to a program the machine holds (src/spawn/dial-hold.js AGAIN: no start
     // command in it, so it can start nothing), and `kept` is the word that text writes once the program is judged alive. THE ANSWER SAYS
     // `existing` — a pipe session's own word — and it is said here, AT THAT WORD: an agent answers a terminal's open with a pid alone, and a
@@ -1151,7 +1151,8 @@ class DeviceManager {
     // with its exit code) — never `existing`, never an open. And it goes out WITHOUT the conversation's id: the agent records what runs BELOW
     // this pty as that conversation's own, and the held program does not (its holder is its parent) — asked for its thread it would answer
     // «none» for good; with no record it answers «not-held», which the hub counts and leaves for the picker (src/codex-session-store.js
-    // deviceOwnThreadAsk)
+    // deviceOwnThreadAsk). An agent that knows claude-own-conversation is told it in a field of its own (`keptSid`, r17919), with the name of
+    // that program's holder: it records a way back, and finds the program by the mark that its holder keeps there
     const conn = await this.connect();
     const noShell = posixShellRefusal(conn.info, cmd); if (noShell) throw noShell; // lane windows-device-fs: THE DOOR
     const noFlag = this._policyError(conn, { op: 'open-session' }, true); if (noFlag) throw noFlag; // lane device-allow-flags
@@ -1199,7 +1200,7 @@ class DeviceManager {
     handle.credit = (n) => conn.mux.credit(chan, n);
     handle.resize = (c, r) => conn.mux.control({ op: 'resize-session', chan, cols: c, rows: r });
     handle.kill = () => conn.mux.control({ op: 'kill-session', chan });
-    conn.mux.control({ op: 'open-session', chan, cmd, args, cols, rows, cwd, env, ...(typeof sid === 'string' && !kept ? { sid } : {}) });
+    conn.mux.control({ op: 'open-session', chan, cmd, args, cols, rows, cwd, env, ...(typeof sid === 'string' && !kept ? { sid } : {}), ...(typeof sid === 'string' && kept && ((conn.info && conn.info.capabilities) || []).includes('claude-own-conversation') ? { keptSid: sid, holder } : {}) });
     return handle;
   }
 
@@ -1818,10 +1819,10 @@ class DeviceManager {
   }
   /** row B-8656: THE CONVERSATION a Claude terminal's own program runs on this machine, by the lock file that program writes: asked by the terminal's name ALONE, answered only for one this agent opened under that name. Gated as the one
    *  above. → { state: 'own', cid, since, began, bornAt?, why?, at?, openedAt } | { state: 'ambiguous' | 'unread' | 'none' | 'no-procfs' | 'not-held', openedAt } (src/claude-lock-rule.js answerOf) */
-  async claudeOwnConversation(sid) {
+  async claudeOwnConversation(sid, { after = 0 } = {}) {   // `after`: an answer of a look that began no later than that (its own `readAt`) is none: that machine looks again
     const conn = await this.connect();
     if (!conn.info?.capabilities?.includes?.('claude-own-conversation')) throw Object.assign(new Error('this machine\'s agent does not know claude-own-conversation (capabilities gate)'), { code: 'host_needs_daemon' });
-    return this._request({ op: 'claude-own-conversation', sid: String(sid), timeoutMs: 40000 });
+    return this._request({ op: 'claude-own-conversation', sid: String(sid), ...(after > 0 ? { after } : {}), timeoutMs: 40000 });
   }
 
   /** Subscribe the usage-events PUSH stream (R4 finale). onBatch({batch, seq})

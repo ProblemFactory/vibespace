@@ -266,7 +266,7 @@ function rcloneConfImport(mounts, body, res) {
   }
   mounts.importedAnswer(res, added, { mount: doMount });   // B-574d S-mounts follow (lane nl-mounts, 主开发 r12289): landed first, then mounted, then answered
 }
-function create({ deliveryWakeDeps = () => ({}), app, server, rootDir, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES, openRoads = null, whenRoadsKnown = null, dialProgramOpened = null,   // r10918: the roads into the live set
+function create({ deliveryWakeDeps = () => ({}), app, server, rootDir, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES, openRoads = null, whenRoadsKnown = null, dialProgramOpened = null, dialProgramBack = null,   // r10918: the roads into the live set
   auth, wss, WS_OPEN, bcastAll, serverSetting, mountTokens, persistenceRouter, instanceUrl,
   hosts, agentdDials, agentdDialDevices = null, agentdHostToken, agentdMintDialPair, deviceForDial, lockOutDialHolder = () => false,
   ensureAgentdOnHost, getPortForwards, onMountsUpdated, activeSessions, getTelemetry = null, serverNotice = null, broadcastActiveSessions = null,
@@ -1195,6 +1195,7 @@ const dialBridge = new DialSessionBridge({
   hostTokenFor: (deviceId) => agentdHostToken('dial-' + deviceId),
   log: (m) => console.log(`[dial-bridge] ${m}`),
   onProgram: dialProgramOpened,   // B-7e2d's follow (r15077): boot-restore's own — a Codex terminal's new program lets its old thread id go
+  onBack: dialProgramBack,   // row B-8656: …and one that is back on the program its machine held is asked about again
   paired: (deviceId) => (hosts.held?.() ? true : !!hosts.findByDeviceId(deviceId)), holdOf: (sid) => (dialBridge.holds ? dialBridge.holds.holdOf(sid) : 'coming'),   // B-fb3d: a removed machine is not waited for; a window gone for good is seen
 });
 dialBridge.holds = require('./dial-holds.js').create({ rootDir, hosts, activeSessions, bridge: dialBridge, openRoads, whenRoadsKnown, onVaultUnlock: (fn) => vault.onUnlock(fn), userTodos });   // B-fb3d: the machine's half of a held terminal, asked and owed

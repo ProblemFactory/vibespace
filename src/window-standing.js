@@ -19,10 +19,10 @@
 // This file is the rule alone: what a call means, what a lock says, what proves a beginning. PURE (two requires: the keys of a session, and what a run is known to have): it reads nothing and starts
 // nothing. src/server/window-standing.js reads the files, asks on its clock and writes the outcome.
 //
-// For a terminal that runs Claude on THIS computer, and for nothing else: a chat's program says its id in its own stream, a Codex terminal's
-// thread is read by its own witness, another machine's files are not read here, and a computer without process files is left as it was (row B-9eb4).
+// For a terminal that runs Claude, on this computer or behind the agent of a paired machine (which answers for its own: row B-8656), and for nothing else: a chat's program says its id in its own stream, a Codex terminal's
+// thread is read by its own witness, a machine reached by SSH alone is not asked, and a computer without process files is left as it was (row B-9eb4).
 // which terminals this is about, the fact itself, and what carries a window's name (the words are below, above windowSince): they stand beside a session's keys, for a machine's agent holds that file and not this one
-const { standsFor, nobodyOf, goneOn, windowNames } = require('./window-reach.js');
+const { standsFor, nobodyOf, goneOn, windowNames, idOk, answeredIn, headOf } = require('./window-reach.js');   // (…and what the head of a transcript says: that agent reads it for a terminal of its own machine, row B-8656)
 const { runValuesOf, savedPicksOf } = require('./resume-continuity.js');
 const { endsHere } = require('./start-ticks.js');   // PURE (row B-604a)
 const { stoodBack } = require('./stated-picks.js');
@@ -44,7 +44,6 @@ const SAID_MS = 1000;
 /** WHY A WINDOW IS NOBODY, a closed list: what the page and the agent's sentence say of it (src/lib/window-standing-view.js has the words) */
 const WHY = Object.freeze(['held', 'older', 'branch', 'no-answer', 'no-file', 'no-program', 'record', 'left-out']);
 
-const idOk = (v) => typeof v === 'string' && /^[A-Za-z0-9][\w-]{5,79}$/.test(v);
 const i18nKey = (k) => k;
 
 const heldIdOf = (s) => (s && (s.claudeSessionId || s.backendSessionId)) || null;
@@ -154,8 +153,8 @@ function leftWithToo(n, x, { held, from = null, came = '', born = null, since = 
   const brought = came === 'resume' || (came !== 'clear' && came !== 'fork' && born !== null && born < since - GRACE_MS);
   return held === false && ours && !brought && !(done || []).includes(x) ? [...new Set([...leftWith(n), from])].filter((y) => y && y !== x) : null;
 }
-function windowMayRun(sessions, id, { but = null } = {}) {
-  if (id) for (const [wid, s] of sessions || []) if (wid !== but && nobodyOf(s) && mayRunIds(s).includes(id)) return [wid, s];
+function windowMayRun(sessions, id, { but = null, on } = {}) {   // `on`: the machine that start is for (null: this computer), where it is known: another one's terminal runs nothing of it, though a copy of that conversation may lie there
+  if (id) for (const [wid, s] of sessions || []) if (wid !== but && nobodyOf(s) && (on === undefined || (s.host || null) === (on || null)) && mayRunIds(s).includes(id)) return [wid, s];
   return null;
 }
 
@@ -266,24 +265,6 @@ function lockSays(lock, witness) {
   if (!lock || !witness || !idOk(lock.sessionId) || Number(lock.pid) !== witness.pid || String(lock.procStart || '') !== String(witness.start)) return null;
   const at = Number(lock.sessionSince) > 0 ? Number(lock.sessionSince) : Number(lock.startedAt) || 0;
   return { id: lock.sessionId, at, first: !(Number(lock.sessionSince) > 0), cwd: typeof lock.cwd === 'string' ? lock.cwd : '', version: typeof lock.version === 'string' ? lock.version.slice(0, 40) : '' };
-}
-
-/** HAS ITS PROGRAM ANSWERED IN IT, by the lines of a transcript: an answer of its own is there, none that a branch took along from the one it was made of. Then somebody has spoken to it. (A line cut at the edge of
- *  what was read counts by the part that is there: one taken for answered keeps its groups, one taken for empty would lose them) */
-const answeredIn = (text) => String(text || '').split('\n').some((l) => /"type"\s*:\s*"assistant"/.test(l) && !/"forkedFrom"\s*:\s*\{/.test(l));
-
-/** THE HEAD OF A TRANSCRIPT, from its first bytes → { parent, at }: the conversation its first dated record says it was made from (null: none) and that record's date (0: no dated record yet, or a torn one) */
-function headOf(text, { whole = true } = {}) {
-  const lines = String(text || '').split('\n');
-  if (!whole || !String(text || '').endsWith('\n')) lines.pop();   // (a line still being written)
-  for (const line of lines) {
-    let r = null; try { r = JSON.parse(line); } catch { return { parent: null, at: 0 }; }
-    const at = r && typeof r === 'object' ? Date.parse(r.timestamp) : NaN;
-    if (!(at > 0)) continue;
-    const from = r.forkedFrom && typeof r.forkedFrom === 'object' ? r.forkedFrom.sessionId : null;
-    return { parent: idOk(from) ? from : null, at };
-  }
-  return { parent: null, at: 0 };
 }
 
 /** IS `x` THIS WINDOW'S OWN NEXT CONVERSATION? All of it holds, or it is not:

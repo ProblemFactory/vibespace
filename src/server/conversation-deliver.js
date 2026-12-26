@@ -127,7 +127,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // is posted into a window that is nobody. `inTerminal`: an open terminal may be running it and no window holds it as its own; its words wait and its wake stays owed, asked again each minute, until that
   // terminal ends or goes on
   peerMsg = require('./window-standing.js').inboxes(peerMsg, { sessions: activeSessions, holds: (cid) => !!localSessionFor(cid) });
-  const inTerminal = (cid) => !!cid && !localSessionFor(cid) && !!require('../window-standing.js').windowMayRun(activeSessions, cid);
+  // …nor into one of a paired machine that was called for by another conversation than the one it shows, until its machine has said which one it runs (row B-8656: `inDoubt`)
+  const inDoubt = (s) => !!s.host && require('./window-standing.js').current().inDoubt(s);
+  const inTerminal = (cid) => { const s = cid ? localSessionFor(cid) : null; return s ? inDoubt(s) : !!cid && !!require('../window-standing.js').windowMayRun(activeSessions, cid); };
+  const whyInTerminal = (cid) => (localSessionFor(cid) ? DOUBT_WHY : TERMINAL_WHY), DOUBT_WHY = 'the machine of this terminal is being asked which conversation runs in it now: nothing is sent into it before the answer';
   const TERMINAL_WHY = 'an open terminal may be running this conversation: nothing is sent into that terminal and no second copy is started; it waits until that terminal ends or goes on';
   // B-f276 family (主开发 r3003 (a), lane hub-loop-stalls): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure of
   // this file — a failed read, torn bytes — as an EMPTY stash, and the next write (the hub's own stop, any stash or drain) wrote it
@@ -1938,7 +1941,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (isEnded(e) && !resumed && require('./groups-hold.js').held()) return { why: 'what its conversation is called now is not known: the Task Group list, which keeps the earlier ids of a conversation, could not be read', by: null, names: true };
     // …and so of any that is older than what runs under its id now (keepsFor), for whatever reason the names are not known: never posted to whoever has that id (a wake owed to an ended one: attemptEnded)
     if (!isEnded(e) && !follows.known() && keepsFor(e.cid)(e)) return { why: 'what its conversation is called now is not known yet: the Task Group list keeps the earlier ids of a conversation', by: null, names: true };
-    if (inTerminal(e.cid)) return { why: TERMINAL_WHY, by: null, terminal: true };
+    if (inTerminal(e.cid)) return { why: whyInTerminal(e.cid), by: null, terminal: true };
     const ps = producersOf(e);
     let first = null, every = ps.length > 0;
     for (const p of ps) {
@@ -3610,7 +3613,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         jumpServed = String(opts.jump);
       }
     }
-    if (inTerminal(cid)) return { ok: false, lane: 'message', kind, reason: TERMINAL_WHY, notRunning: true, inTerminal: true };   // nothing posted, nothing charged: the caller keeps the words as for a conversation that does not run
+    if (inTerminal(cid)) return { ok: false, lane: 'message', kind, reason: whyInTerminal(cid), notRunning: true, inTerminal: true };   // nothing posted, nothing charged: the caller keeps the words as for a conversation that does not run
     // THE CEILING (see the header). `spendReason` types the producer for the
     // budget's journal/inbox; jobs pass 'job-notification', agent messaging
     // 'peer-message'. An unknown/absent reason is 'peer-message', the same
@@ -3980,7 +3983,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       if (peerReachable(cid)) return null;
       const live = liveStateOf(cid);
       if (live) return live;
-      if (inTerminal(cid)) return { cause: 'not-running', why: TERMINAL_WHY };
+      if (inTerminal(cid)) return { cause: 'not-running', why: whyInTerminal(cid) };
       const s = localSessionFor(cid);
       // B-cd4b (主开发 r587): a restored survivor whose batched attach still waits (`_attachPending`, src/server/boot-restore.js) is
       // RUNNING — counted live here, never «not running»; the send the wake leads to attaches it (or names why it could not)

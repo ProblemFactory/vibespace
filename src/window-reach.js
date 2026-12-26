@@ -146,12 +146,31 @@ function sessionKeyOf(s, webuiId) {
   const bsid = s && (s.backendSessionId || s.claudeSessionId);
   return bsid ? `${(s && s.backend) || 'claude'}:${bsid}` : `webui:${webuiId}`;
 }
-/** Row B-0848 (the rule and its words: src/window-standing.js, which hands these on). A terminal of this computer whose program can go on with another conversation by itself, and says which one by its own lock (its caps row: Claude)… */
-const standsFor = (s) => !!s && !s.host && s.mode === 'terminal' && capsOf(s.backend).terminalGoesOn === true && !s.isTmuxView;
+/** Row B-0848 (the rule and its words: src/window-standing.js, which hands these on). A terminal whose program can go on with another conversation by itself, and says which one by its own lock (its caps row: Claude): of this computer, or behind the agent of a paired
+ *  machine, which reads that lock there (row B-8656; whether it can tell is asked where it is asked: src/server/window-standing.js)… */
+const standsFor = (s) => !!s && (!s.host || s._agentdSession === true) && s.mode === 'terminal' && capsOf(s.backend).terminalGoesOn === true && !s.isTmuxView;
 /** …the fact that such a window is nobody now, or null; whether its program has gone on, or may have; and the names it carries beside the conversation's own id: none from then on */
 const nobodyOf = (s) => (s && s._nobody && typeof s._nobody === 'object' ? s._nobody : null);
 const goneOn = (s) => standsFor(s) && (!!nobodyOf(s) || (Array.isArray(s._letGoThreads) && s._letGoThreads.length > 0));
 const windowNames = (s, id, { browser = true } = {}) => (goneOn(s) ? [] : [`webui:${id}`, browser && s && s._browserKey ? String(s._browserKey) : null].filter(Boolean));
+/** …AND WHAT THE FIRST AND LAST BYTES OF A TRANSCRIPT SAY OF ITS CONVERSATION (rows B-0848, B-8656), for the hub and for the agent of a paired machine alike. A conversation's id, by its form */
+const idOk = (v) => typeof v === 'string' && /^[A-Za-z0-9][\w-]{5,79}$/.test(v);
+/** HAS ITS PROGRAM ANSWERED IN IT, by the lines of a transcript: an answer of its own is there, none that a branch took along from the one it was made of. Then somebody has spoken to it. (A line cut at the edge of
+ *  what was read counts by the part that is there: one taken for answered keeps its groups, one taken for empty would lose them) */
+const answeredIn = (text) => String(text || '').split('\n').some((l) => /"type"\s*:\s*"assistant"/.test(l) && !/"forkedFrom"\s*:\s*\{/.test(l));
+/** THE HEAD OF A TRANSCRIPT, from its first bytes → { parent, at }: the conversation its first dated record says it was made from (null: none) and that record's date (0: no dated record yet, or a torn one) */
+function headOf(text, { whole = true } = {}) {
+  const lines = String(text || '').split('\n');
+  if (!whole || !String(text || '').endsWith('\n')) lines.pop();   // (a line still being written)
+  for (const line of lines) {
+    let r = null; try { r = JSON.parse(line); } catch { return { parent: null, at: 0 }; }
+    const at = r && typeof r === 'object' ? Date.parse(r.timestamp) : NaN;
+    if (!(at > 0)) continue;
+    const from = r.forkedFrom && typeof r.forkedFrom === 'object' ? r.forkedFrom.sessionId : null;
+    return { parent: idOk(from) ? from : null, at };
+  }
+  return { parent: null, at: 0 };
+}
 /** Every key a caller answers to (its conversation key AND its webui key — a grant written before the conversation had an id; row B-0848: none that a terminal's program wrote for the conversation it has left). */
 function callerKeys(s, webuiId) {
   const out = goneOn(s) && !(s.backendSessionId || s.claudeSessionId) ? [] : [sessionKeyOf(s, webuiId)];
@@ -670,7 +689,7 @@ module.exports = {
   pointOnDisplay,
   unshownFrames, windowOfNode, // lane window-dialog-member
   LEVELS, RANK, PRINCIPAL_KINDS, EVERYONE_ID, GRANT_ORIGINS, MODES, RESOLVED_MODES, REFUSALS, refuse, PIXELS_SENTENCE, NOT_EXPOSED_SENTENCE, REACH_UNREADABLE_SENTENCE, REACH_UNREAD_BOUND_SENTENCE, EXCEPTED_SENTENCE, NOTE_MAX, CONTAINER_ROLES, TREE_VERBS,
-  standsFor, nobodyOf, goneOn, windowNames, // row B-0848: src/window-standing.js hands them on
+  standsFor, nobodyOf, goneOn, windowNames, idOk, answeredIn, headOf, // row B-0848: src/window-standing.js hands them on
   sessionKeyOf, callerKeys, normPrincipal, principalKey, sessionKeyNow,
   emptyRecord, normRecord, recordOfRows, rowOfRecord, setExcept, setOnly, grant, revoke, setMode, openerGrant, reachFor, lineageOfReach, isExposed,
   usableNodes, resolveMode, REASON_MAX, verbGate, launchModeVerdict,

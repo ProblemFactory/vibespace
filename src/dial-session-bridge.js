@@ -67,10 +67,10 @@ const PORT_MS = 30000;   // the attach's own longest pause
 const UNSEEN_LOOKS = 5;   // a window never seen in the live list: a create still under way is there long before the fifth long look
 
 class DialSessionBridge {
-  /** @param deps { deviceForDial:(deviceId)=>Promise<DeviceManager>, hostTokenFor:(deviceId)=>string, log, onProgram:(sid, {cmd, args})=>void,
+  /** @param deps { deviceForDial:(deviceId)=>Promise<DeviceManager>, hostTokenFor:(deviceId)=>string, log, onProgram:(sid, {cmd, args})=>void, onBack:(sid)=>void (a way back met the program its machine holds),
    *    paired:(deviceId)=>boolean (false only when the machine is known to be removed),
    *    holdOf:(sid)=>{sid,resumable}|null|'coming'|undefined (a window's holder: src/server/dial-holds.js holdOf) } */
-  constructor({ deviceForDial, hostTokenFor, log, onProgram = null, paired = null, holdOf = null, lookMs = LOOK_MS, soonMs = SOON_MS, wordMs = WORD_MS, portMs = PORT_MS }) {
+  constructor({ deviceForDial, hostTokenFor, log, onProgram = null, onBack = null, paired = null, holdOf = null, lookMs = LOOK_MS, soonMs = SOON_MS, wordMs = WORD_MS, portMs = PORT_MS }) {
     this.deviceForDial = deviceForDial;
     this.hostTokenFor = hostTokenFor;
     this.paired = paired;
@@ -82,7 +82,7 @@ class DialSessionBridge {
     this.onWindowGone = null;   // ({sid, deviceId, hold}) — wired by src/server/dial-holds.js
     this.onHoldOver = null;     // (the holder's sid): a window is gone and its program's end was told — wired there too
     this.log = log || (() => {});
-    this.onProgram = onProgram;
+    this.onProgram = onProgram; this.onBack = onBack;
     this._bridges = new Map(); // sid → { server, port, deviceId, ptyHandle, program }
     this._unread = new Set();  // the machines on which an earlier client could not be judged: said once each
   }
@@ -295,7 +295,7 @@ class DialSessionBridge {
             // never a field of the loopback message — the agent records this terminal's root under it (codex-own-thread)
             // `kept` (B-fb3d): this open holds no start — it goes back to a program the machine holds, and the client's answer comes at its
             // holder's word: `existing`, or a rejection by name where there is none (below)
-            handle = await dm.openSession({ kept: back ? HELD_WORD : '', cmd: msg.cmd, args: msg.args, cols: msg.cols, rows: msg.rows, cwd: msg.cwd, env: msg.env, manualCredit: true, sid });
+            handle = await dm.openSession({ kept: back ? HELD_WORD : '', holder: back ? String(held.sid || '') : '', cmd: msg.cmd, args: msg.args, cols: msg.cols, rows: msg.rows, cwd: msg.cwd, env: msg.env, manualCredit: true, sid });
             sent = true;
             prewire(chan);
             if (bridge) bridge.ptyHandle = handle;   // so close(sid) can end it
@@ -307,6 +307,7 @@ class DialSessionBridge {
             mux.control({ op: 'session-open', chan, pid: ready.pid, ...(ready.existing === true ? { existing: true } : {}) });
             wire(chan);   // after the open: the kept bytes follow it, in order
             if (ready.existing !== true) this._programOpened(sid, { cmd: msg.cmd, args: msg.args });
+            if (ready.existing === true && typeof this.onBack === 'function') { try { this.onBack(sid); } catch (e) { this.log(`bridge ${sid}: that it is back on its program was not taken (${(e && e.code) || 'an error'})`); } }   // r17919: whoever asks its machine about that program can ask again
             // apply a resize that arrived while we were still opening (the mux
             // fires onControl un-serialized, so a startup SIGWINCH can beat the
             // open — review finding)

@@ -416,6 +416,8 @@ function opsOver(getDeps) {
     return task;
   }
 
+  /** row B-8656: a terminal of a paired machine was called for by another conversation than the one it shows, and its machine has not said yet which one its program runs: nothing is handed INTO it before that (src/server/window-standing.js inDoubt; the list is told once it is known) */
+  const inDoubt = (s) => !!s.host && require('./window-standing.js').current().inDoubt(s);
   /** THE STATED PICKS LAND (主开发 r15027 / r15029 / r15159, lane lg-providers; the rule is PURE src/stated-picks.js): every live conversation
    *  that owes the picks it was opened with has them saved the moment it has its OWN id (a fork waits past its source's) and is known to have begun by that start (row B-4480: PICKS.paysOf over the
    *  one word the Task Groups go by; an older conversation takes none of them, where it is not known now they wait and it is asked) — once, into empty
@@ -438,7 +440,7 @@ function opsOver(getDeps) {
     for (const [id, s] of active.entries()) {
       const typed = s && !s._metaUnread ? typedRun.nameDue(s) : ''; if (typed) keepPicks(s, PICKS.nameAlong(s, typed));   // (a name typed beside a resume flag, its run proven by now: owed from here on)
       if (!s || s._metaUnread || s._nobody || s._nextWaits || !PICKS.owes(s)) continue;   // (row B-0848: a window that is nobody pays nothing, nor does an own next conversation nobody has spoken to yet · a record the hub could not read yet says nothing: its own read brings it)
-      if (only && ownKeyOf(s) !== only) continue;
+      if (inDoubt(s) || (only && ownKeyOf(s) !== only)) continue;
       const whose = begunWord(s);
       if (PICKS.paysOf(s, whose) === 'nothing') { saidDropped(id, 'older', PICKS.droppedOf(s, 'nothing')); keepPicks(s, { ...PICKS.SAVED }); continue; }
       if (whose === 'asking' && PICKS.asksWhose(s)) settleBegun(id, s).catch(() => { });
@@ -856,6 +858,7 @@ function opsOver(getDeps) {
     for (const [id, s] of active.entries()) {
       if (s && !s._birthBind) firstShown(id, s);
       if (!s || !s._birthBind || s._nobody || s._nextWaits) continue;   // (row B-0848: a window that is nobody is paid nothing and spends nothing of what is owed; an own next conversation is paid at its first prompt)
+      if (inDoubt(s)) continue;
       const v = birthBindVerdict(s, { forkPending: require('../claude-lock-capture.js').liveForkPending(s) });   // 主开发 r15201: a Codex fork keeps the raw flag for life — its adoption is read, never the flag
       if (!v.bind) continue;
       // row B-16eb: ONLY WHAT THIS START BEGAN JOINS. Not known now: the add waits, the start counts meanwhile, and it is asked on a clock of its own. An older one a person brought back in the
@@ -930,7 +933,7 @@ function opsOver(getDeps) {
       const gone = Array.isArray(s._letGoThreads) ? s._letGoThreads[s._letGoThreads.length - 1] : null;
       if (!gone || liveForkPending(s) || s._nobody || s._nextWaits) continue;   // (row B-0848: a window that is nobody carries nothing on, nor does a next conversation before its first prompt)
       const own = s.backendSessionId || s.claudeSessionId, key = own ? `${s.backend || 'claude'}:${own}` : `webui:${id}`;
-      if (LEFT_FOLLOWED.get(s) === key) continue;
+      if (LEFT_FOLLOWED.get(s) === key || inDoubt(s)) continue;
       if (own !== gone) tasks.leftFollows(`${s.backend || 'claude'}:${gone}`, key, s._letGoAt, { byPress: s._letGoOlder === true });   // …of a thread that was older than the window: what somebody pressed, never the mark that says it was older
       LEFT_FOLLOWED.set(s, key);
     }
@@ -1110,7 +1113,7 @@ function opsOver(getDeps) {
    *  codex-session-store deviceOwnThreadAsk; a word of its own in the record, no add waits for it). Row B-fb3d: a paired terminal's program outlives its link and a restart of VibeSpace, and the terminal that comes back to it goes out with no id:
    *  the machine answers «not-held» from then on, for as long as that program runs, and an older conversation brought back in it by then would be told by nobody */
   function openedThere(id, s, at) {
-    if (!s || !s.host || !(Number(at) > 0) || s._openedThere === at) return;
+    if (!s || !s.host || !(Number(at) > 0) || s._openedThere) return;   // (the first answer's stands for as long as that program runs: forgetOpened. One that came back is told by its program's own birth from then on, a moment later: src/claude-lock-rule.js markRoot)
     s._openedThere = at;
     try { if (s.sockName && typeof D().keepStart === 'function') D().keepStart(s, { openedThere: at }, id); } catch (err) { console.warn(`[tasks] ${id}: when its machine started its program is not in its record (${(err && err.code) || 'an error'}); a restart reads its machine again`); }
   }

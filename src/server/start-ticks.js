@@ -18,6 +18,7 @@
 const T = require('../start-ticks.js');
 const { begunWord, addressableId } = require('../claude-lock-capture.js');
 const { startedBy } = require('../grant-model.js');
+const inDoubt = (s) => !!s.host && require('./window-standing.js').current().inDoubt(s);   // row B-8656: a paired machine is being asked which conversation this terminal runs: nothing is given to it before the answer
 const errWord = (e) => (e && e.code) || 'an error';
 const OPEN_FAMILY = /^(store-blocked|store_unread|store_unreadable|automation_unread)$/;   // a list that is held unread: neither a no nor a failed write
 
@@ -153,6 +154,7 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
     askLanded();
     for (const [id, s] of activeSessions().entries()) {
       if (!T.owes(s) || over.has(s) || s._metaUnread || s._nobody || s._nextWaits) continue;
+      if (inDoubt(s)) continue;
       const word = begunWord(s), what = T.verdictOf(word), key = keyOf(s);
       const again = key && s._ticked.start ? (offered(key) || []).filter((x) => x.why === 'ended' && holds(s, x)) : []; if (again.length) offers(key, { drop: again });   // (a restart goes on with them: owed, and offered no more)
       if (what === 'give') give(id, s).catch((e) => { const cause = errWord(e); log.warn(`[ticks] ${id}: what was ticked for it is not given yet (${cause})`); });
@@ -165,7 +167,7 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
   async function give(id, s) {
     const c = clockOf(s); if (c.busy || c.timer) return;
     c.busy = true; let wait = null; const cid = addressableId(s), key = keyOf(s), sooner = (ms) => { wait = wait === null ? ms : Math.min(wait, ms); };
-    const stands = () => live(id, s) && !s._nobody && !s._nextWaits && addressableId(s) === cid && begunWord(s) === 'own';
+    const stands = () => live(id, s) && !s._nobody && !s._nextWaits && !inDoubt(s) && addressableId(s) === cid && begunWord(s) === 'own';
     try {
       for (const r0 of [...s._ticked.rows]) {
         const there = stands() && holds(s, r0) ? await has(r0, at(s)) : undefined; if (there === undefined || !stands() || !holds(s, r0)) continue;

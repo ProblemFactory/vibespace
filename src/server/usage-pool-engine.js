@@ -5146,7 +5146,7 @@ function terminalMovePlan(key, now = Date.now()) {
   if (!(s.claudeSessionId || s.backendSessionId)) return { ok: false, code: 'no-id', status: 409, ...base };   // r9719 (c): no resume id, nothing a restart could resume
   const fork = require('../claude-lock-capture.js').forkWaitingOn(activeSessions, s.claudeSessionId || s.backendSessionId, sid);
   if (fork) return { ok: false, code: 'fork-waits', status: 409, ...base, fork: fork.name || '' };   // row B-34bd: said before a move is offered
-  { const may = !s.host && require('../window-standing.js').windowMayRun(activeSessions, s.claudeSessionId || s.backendSessionId, { but: sid }); if (may) return { ok: false, code: 'in-terminal', status: 409, ...base, window: may[1].name || '' }; }   // row B-0848
+  { const may = require('../window-standing.js').windowMayRun(activeSessions, s.claudeSessionId || s.backendSessionId, { but: sid, on: s.host || null }); if (may) return { ok: false, code: 'in-terminal', status: 409, ...base, window: may[1].name || '' }; }   // row B-0848
   if (!memberPaysOverage(member)) return { ok: false, code: 'not-paying', status: 409, ...base };
   const w = _terminalWanted.get(sid);
   if (w && w.poolId === poolId && w.cross) return { ok: false, code: 'cross-move', status: 409, ...base };   // a provider change: its own ask carries it
@@ -5239,7 +5239,7 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     { const FK = require('../claude-lock-capture.js'); if (FK.liveForkPending(s)) { out.waits.push({ serverId: t.serverId, why: 'no-id' }); console.log(`[pool] restart ${poolId}/${t.serverId}: a fork that waits for its first message has no conversation id of its own yet — nothing asked`); continue; }
       const f = FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId); if (f) { out.waits.push({ serverId: t.serverId, why: 'fork-waits', fork: f.name || '' }); restartWait(poolId, t, s, 'waitsFork', 'fork-waits', { fork: f.name || '?' }); if (landsOn && !isPress(pressed) && (s.mode === 'chat' || (!openPageOf(s) && hubRoadWhyNot(restartRoadNow(), s, t.host) === 'terminal'))) terminalPayingItem(poolId, t, s); continue; } }   // …and a terminal one no page has open is told For you while it pays, as below; a chat one too (主开发 r16098 (d)), page or no page: that page could not restart it either
     // row B-0848: …nor where an open terminal runs it, or may: its start again would be refused (`resume-in-terminal`), so it is not ended
-    { const may = !t.host && require('../window-standing.js').windowMayRun(activeSessions, t.backendSessionId, { but: t.serverId }); if (may) { out.waits.push({ serverId: t.serverId, why: 'in-terminal', window: may[1].name || '' }); restartWait(poolId, t, s, 'waitsOpenTerminal', 'in-terminal', { window: may[1].name || '?' }); continue; } }
+    { const may = require('../window-standing.js').windowMayRun(activeSessions, t.backendSessionId, { but: t.serverId, on: t.host || null }); if (may) { out.waits.push({ serverId: t.serverId, why: 'in-terminal', window: may[1].name || '' }); restartWait(poolId, t, s, 'waitsOpenTerminal', 'in-terminal', { window: may[1].name || '?' }); continue; } }
     // r6742 (1) — WHEN NOTHING LANDS, NOTHING IS ASKED, NOTHING IS ENDED, NOTHING IS COUNTED: a wait by name BEFORE the guard, on both roads
     // (the hub's road reads its member again at its place: hubStart). A process still HELD on a member that exists (its stamp) while its
     // link is gone would answer the guard through that held member — the guard could allow, and the restart would end the person's live
@@ -5311,7 +5311,7 @@ async function hubStart(poolId, t, road, identity, place = null, pinless = false
   const waitsOn = require('../claude-lock-capture.js').forkWaitingOn(activeSessions, t.backendSessionId, t.serverId);
   if (waitsOn) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsFork', 'fork-waits', { fork: waitsOn.name || '?' }); waited('fork-waits'); return { ok: false, why: 'a fork of it waits for its first message' }; }
   // row B-0848: …or an open terminal runs it, or may (sendColdRestart asks the same)
-  const mayRun = !t.host && t.backendSessionId ? require('../window-standing.js').windowMayRun(activeSessions, t.backendSessionId, { but: t.serverId }) : null;
+  const mayRun = t.backendSessionId ? require('../window-standing.js').windowMayRun(activeSessions, t.backendSessionId, { but: t.serverId, on: t.host || null }) : null;
   if (mayRun) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsOpenTerminal', 'in-terminal', { window: mayRun[1].name || '?' }); waited('in-terminal'); return { ok: false, why: 'an open terminal runs it, or may' }; }
   if (t.backendSessionId && require('../claude-lock-capture.js').addressableId(s) !== t.backendSessionId) { try { s._heldRestartAskedAt = 0; } catch { } waited('its window holds another conversation'); return { ok: false, why: 'its window now holds another conversation (a clear or a fork)' }; }   // (r5961 (a)) never the person's CURRENT conversation
   if (wentOnIn(s)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsWentOn', 'went-on'); waited('went-on'); return { ok: false, why: 'its program went on in another conversation, and its resume would bring back the one before it' }; }   // row B-8c35: since its place was taken
@@ -5449,8 +5449,8 @@ function askedOfPage(poolId, t, s, place, { carried = null, nth = 0, byPerson = 
   };
   place.within(waits);
 }
-/** row B-0848: the open terminal of this computer that runs that conversation, or may → [its id, it], or null (src/window-standing.js) */
-const inOpenTerminal = (id, s, sid) => (!id || !s || s.host ? null : require('../window-standing.js').windowMayRun(activeSessions, id, { but: sid }));
+/** row B-0848: the open terminal of its machine that runs that conversation, or may → [its id, it], or null (src/window-standing.js) */
+const inOpenTerminal = (id, s, sid) => (!id || !s ? null : require('../window-standing.js').windowMayRun(activeSessions, id, { but: sid, on: s.host || null }));
 /** …THE PAGE's OWN QUESTION, at the instant before it ends the conversation: is the restart it was asked for at `asked` still wanted? Not one given up above, not one
  *  asked anew since, not one of a hub that started again meanwhile (what its resume would have read went with it). → true: it is the page's now */
 function takeRestartAsk(sid, asked) {

@@ -458,9 +458,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // ...and the guard below waves a request through only for a fork that something MINTS, never for the word alone
           if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMinter) {
             // row B-0848: a terminal that is nobody and may still run this conversation is asked once more, first of all (it may be that conversation's again, or proven to have left it); a Resume that named no machine meets it too, wherever the search above placed the conversation
-            const mayRunIt = () => (data.hostId && !nameless ? null : WINDOWS.windowMayRun(activeSessions, data.resumeId));
+            const mayRunIt = () => WINDOWS.windowMayRun(activeSessions, data.resumeId, nameless ? {} : { on: data.hostId || null });   // (row B-8656: a terminal of a paired machine goes on too: a start for a machine meets those that are there)
             { const may = mayRunIt(); if (may) { try { await STANDING.current().askNow(...may); } catch { } } }
-            if (!data.hostId || nameless) { try { const due = STANDING.current().paid(String(data.resumeId)); if (due) await due; } catch { } }   // B-574d: what is still owed to it is on disk before the guard below judges it (nothing owed: no turn goes by, for two Resumes of one moment are told apart by their order)
+            { try { const due = STANDING.current().paid(String(data.resumeId)); if (due) await due; } catch { } }   // B-574d: what is still owed to it is on disk before the guard below judges it (nothing owed: no turn goes by, for two Resumes of one moment are told apart by their order)
             // B-f698 verify r1: TWO resumes of one conversation in flight at once BOTH passed this guard — a create
             // registers its session only after its awaits (knob reads, the writer sweep), so the respawn after an
             // unexpected exit racing the user's own Resume click spawned two CLIs on one transcript (B-4058). A resume
@@ -492,7 +492,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             }
             // …AND NEVER BESIDE A TERMINAL WHOSE PROGRAM RUNS IT, or may (row B-0848): the sweep before a start would end that program, and nobody asked for its end
             // (first: one that began in a terminal, and for which a person's narrower word on the one before it is not written yet, opens nowhere: WINDOWS.leftOutRefusal)
-            { const out = data.hostId && !nameless ? null : STANDING.current().startHeld(String(data.resumeId), data.sessionName), may = out ? null : mayRunIt(); if (out || may) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...(out || WINDOWS.refusedBy(may, data.resumeId, data.sessionName)) })); break; } }
+            { const out = STANDING.current().startHeld(String(data.resumeId), data.sessionName), may = out ? null : mayRunIt(); if (out || may) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...(out || WINDOWS.refusedBy(may, data.resumeId, data.sessionName)) })); break; } }
             { let release; const way = new Promise((r) => { release = r; }), mine = words(); for (const k of mine) resumesInFlight.set(k, way); held.release = () => { for (const k of mine) resumesInFlight.delete(k); release(); }; }
           }
           // Unresumable-conversation circuit breaker (2.207.1, real bootloop:
@@ -979,7 +979,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // THE ONE SPLIT (src/spawn/line.js), shared with the start's failure card (B-3972 (ii-c), r11890 M2)
           const extraArgs = splitExtraArgs(data.extraArgs);
           // …arguments that bring a conversation back: not one that a person's narrower word is owed to (row B-0848; a Resume was asked by its id above)
-          { const out = !data.hostId && !data.fork && !data.resumeId && capsOf(backend).terminalGoesOn === true && adapter?.bringsBack?.(extraArgs) ? await STANDING.current().typedHeld(extraArgs, cwd) : null; if (out) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...out })); break; } }
+          { const out = !data.fork && !data.resumeId && capsOf(backend).terminalGoesOn === true && adapter?.bringsBack?.(extraArgs) ? await STANDING.current().typedHeld(extraArgs, cwd, data.hostId || null) : null; if (out) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...out })); break; } }
           // S9 (B-03f2): a harness whose STORE forks server-side (opencode:
           // POST /session/:id/fork on the serve API) mints the NEW conversation
           // id BEFORE the spawn — the session then resumes THAT id (the wrapper's

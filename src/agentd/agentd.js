@@ -2496,10 +2496,10 @@ function ownHoldersWalk() {
 }
 // row B-8656: THE SAME FOR CLAUDE's TERMINALS (claude-own-conversation). The child is handed the terminals a hub has asked about, by their roots as recorded at their open, and answers for each of them (claude-lock-rule agentWalk, answersOf)
 let _claudeWalk = null;
-function claudeLocksWalk() {
+function claudeLocksWalk(after = 0) {
   if (!_claudeWalk) _claudeWalk = require('./../claude-lock-rule.js').agentWalk({ roots: () => OWN_ROOTS.all(), keeper: require('./../discovery-facts.js').ownWalkKeeper, home: os.homedir(), envDir: process.env.CLAUDE_CONFIG_DIR, loginDir: () => require('./../machine-probes.js').loginConfigDir(),
     readApart: (asks, cb) => require('child_process').execFile(process.execPath, [__filename, '--claude-locks-child'], { windowsHide: true, timeout: 30000, maxBuffer: OWN_HOLDERS_CHILD_MAX_BYTES, env: spawnEnv({ VS_CLAUDE_LOCKS_ASK: JSON.stringify(asks) }) }, cb) });
-  return _claudeWalk();
+  return _claudeWalk(after);
 }
 function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
   let authed = false;
@@ -2768,7 +2768,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           const DF = require('./../discovery-facts.js');
           say = (a) => reply(DF.ownThreadAnswerOf({ ...a, openedAt: rec ? rec.openedAt : null }));
           rec = OWN_ROOTS.heldFor(msg.sid, linkHub);   // r14710 (7): only a terminal a link of THIS hub opened
-          if (!rec) { reply({ state: 'not-held', openedAt: null }); return; }
+          if (!rec || rec.kept) { reply({ state: 'not-held', openedAt: null }); return; }   // (a way back is known to Claude's op alone, r17919: this one goes on as before)
           let birth = null; try { birth = await rec.birth; } catch { birth = null; }
           if (!birth) { say({ state: process.platform === 'linux' ? 'unread' : 'no-procfs' }); return; }
           const w = await ownHoldersWalk();
@@ -2782,7 +2782,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       // request names the terminal and nothing else, the answer (claude-lock-rule answerOf) an id, two instants and whether it began there: no path, no user, nothing of another program's lock. One walk child at a time for all of them ──
       if (msg.op === 'claude-own-conversation') {
         const rec = OWN_ROOTS.heldFor(msg.sid, linkHub), LR = require('./../claude-lock-rule.js'); if (rec) rec.askedAt = Date.now();
-        LR.answerFor(rec, { walk: claudeLocksWalk }).catch(() => LR.answerOf(null)).then((a) => mux.control({ op: 'claude-own-conversation-result', id: msg.id, ...a }));
+        LR.answerFor(rec, { walk: claudeLocksWalk, after: Number(msg.after) > 0 ? Number(msg.after) : 0, mark: (name) => LR.markRoot(name, { home: process.env.HOME || os.homedir() }) }).catch(() => LR.answerOf(null)).then((a) => mux.control({ op: 'claude-own-conversation-result', id: msg.id, ...a }));
         return;
       }
       // ── M3: session discovery RAW FACTS (locks + jsonl inventory + tail
@@ -3703,7 +3703,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       if (msg.op === 'open-session') {
         if (TERMS.leaving) return;   // on its way out: nothing starts under it, and the hub hears its link go, as for an open that met an agent gone
         try {
-          const { chan, cmd, args, cols, rows, cwd, env, sid } = msg;
+          const { chan, cmd, args, cols, rows, cwd, env, sid, keptSid, holder } = msg;
           if (!chan || chan < 1) throw new Error('bad session channel');
           // same cwd-exists fallback as pipe-sessions — a stale/deleted cwd
           // otherwise dies at chdir instead of opening in $HOME
@@ -3723,7 +3723,8 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           proc.onData((d) => { out.send(Buffer.from(d, 'utf-8')); });
           // B-7e2d (主开发 r14696): THE TERMINAL's ROOT UNDER THE NAME ITS HUB CALLS IT BY — what this device records at the open, for
           // codex-own-thread and claude-own-conversation alone: its number, and its start and boot read OFF the loop (discovery-facts rootBirthAsync); dropped at its exit
-          const own = typeof sid === 'string' && OWN_SID_RE.test(sid) ? OWN_ROOTS.open({ sid, pid: proc.pid, hub: linkHub, openedAt, birth: require('./../discovery-facts.js').rootBirthAsync(proc.pid) }) : null;
+          const own = typeof sid === 'string' && OWN_SID_RE.test(sid) ? OWN_ROOTS.open({ sid, pid: proc.pid, hub: linkHub, openedAt, birth: require('./../discovery-facts.js').rootBirthAsync(proc.pid) })
+            : typeof keptSid === 'string' && OWN_SID_RE.test(keptSid) && require('./../claude-lock-rule.js').heldName(holder) ? OWN_ROOTS.open({ sid: keptSid, kept: holder, hub: linkHub, openedAt: null }) : null;   // r17919: a way back to a program this machine holds. It is not below this pty: the mark its holder keeps says which one it is, once somebody asks (claude-lock-rule rootOf)
           proc.onExit(({ exitCode }) => {
             sessions.delete(chan); TERMS.gone(term);
             OWN_ROOTS.exit(own);   // ITS record only: a newer open under the same id keeps its own

@@ -33,6 +33,8 @@
 //          A Mac's program whose shell went is waited for while it closes down (RED: not), one beside its shell is not (RED: is), and neither is signalled (RED: is).
 //          A stop reads the state again after that look (RED: not), and says what it could not judge (RED: silent). An agent gone before its shell
 //          began is recorded with no birth (RED: with its adopter's). The program has its Ctrl+C (RED: dead there)
+//        · THE AGENT'S OWN READER OF THE MARK (主开发 r17919, src/claude-lock-rule.js markRoot): a window that came back finds its program by what these texts wrote, in both forms of
+//          a birth. RED: the texts writing it in another order. What is not there yet is «not yet»; another boot, birth or number is over; the name passes the holder's own rule first (RED: not)
 //        · the start's sweep keeps an old mark whose program lives with no holder. RED: swept
 //   ② THE ATTACH (src/agentd/attach-cli.js, a real child) over THE REAL BRIDGE (src/dial-session-bridge.js) and a stand-in machine: what
 //      it may send (the start, or only the way back) and the code it ends with. RED: a copy that always sends the start; one that takes any
@@ -362,6 +364,36 @@ leg('a client left behind', async () => {
     [keys.join() === '0,0' && keysR.join() === '6,6', 'THE PROGRAM HAS ITS KEYS: it starts with neither Ctrl+C nor Ctrl+\\ ignored, with a holder and without; RED (not given back, a copy): both are dead in every program there', { keys, keysR }],
   ];
 });
+leg('the agent reads it', async () => {
+  // two files read one form: the texts above write the mark, the machine's agent reads it for a window that came back (row B-8656). So the mark is made by the real START and INNER here, and read by the agent's own reader
+  const LR = require(path.join(REPO, 'src/claude-lock-rule.js')), w = home('reads'), sid = 'reads-1', t0 = Date.now(), asked = [], at = (L, name, more = {}) => L.markRoot(name, { home: w.H, ...more });
+  const a = w.start(sid, 'conv-1'), formed = await waitFor(() => w.ran(sid).length === 1 && fs.existsSync(w.mark(sid, 'p')) && w.attached(sid) === 1), pid = Number(w.ran(sid)[0]), birth = PI.startTokenOf(pid).token;
+  const told = await at(LR, sid), now = Date.now();
+  // the same mark, a line changed: another boot · no boot said · another birth · a number nobody has · torn
+  const boot = PI.bootIdOf(), lay = (name, p) => { w.plant(name, p === null ? {} : { p }); return at(LR, name); };
+  const over = { boot: await lay('reads-boot', `${pid}\n${birth}\nanother-boot\n`), birth: await lay('reads-birth', `${pid}\nl7\n${boot}\n`), number: await lay('reads-number', `${2 ** 22 + 9}\n${birth}\n${boot}\n`) };
+  const yet = { none: await lay('reads-none', null), folder: await at(LR, 'reads-nowhere'), torn: await lay('reads-torn', `${pid}\n`), noboot: await lay('reads-noboot', `${pid}\n${birth}\n\n`) };
+  const locked = (what) => ({ readFile: (f) => (what.test(f) ? Promise.reject(Object.assign(new Error('refused'), { code: 'EACCES' })) : fs.promises.readFile(f, 'utf8')) }), unread = await at(LR, sid, locked(/boot_id$/)), shut = await at(LR, sid, locked(/\/p$/));
+  const RULE = read('src/claude-lock-rule.js'), HASTY = M.load('src/claude-lock-rule.js', anchored(RULE, 'if ((then && now && then !== now) ||', 'if (then !== now ||', 'no boot id is another boot'), 'boot-not-read'), hasty = await at(HASTY, sid, locked(/boot_id$/));
+  // no holder there: the start itself says so in the mark
+  const b = w.start('reads-bare', '', { bare: true }); await waitFor(() => w.ran('reads-bare').length === 1); const bare = await at(LR, 'reads-bare'); w.put('stop-reads-bare'); await b.end;
+  // the ps form of a birth, as INNER writes it where the kernel keeps no list; and INNER with its two first lines the other way round
+  const inner = async (name, text) => { w.plant(name, {}); await w.run(text, [w.mark(name)], { env: { VS_HOLD_LINE: ':' } }).end; return [lines(w.mark(name, 'p'))[1], await at(LR, name)]; };
+  const mac = await inner('reads-mac', anchored(INNER, /\[ -r "\/proc\/\$1\/stat" \]/, 'false', 'no kernel list', { count: 'any' })), turned = await inner('reads-turned', anchored(INNER, '"$$" "$vs_hi_t" "$vs_hi_b"', '"$vs_hi_t" "$$" "$vs_hi_b"', 'the birth before the number'));
+  // a pipe under its name; and names that are none
+  fs.mkdirSync(w.mark('reads-pipe'), { recursive: true }); const piped = spawnSync('mkfifo', [w.mark('reads-pipe', 'p')], { timeout: 5000 }).status, pipe = await at(LR, 'reads-pipe');
+  const NAMES = ['../reads-1', 'a/b', '..', '', 'x y', 'a'.repeat(65), null, undefined, 7, 'reads-1\n'], GOOD = ['reads-1', 'sess-12-abc_D', 'a'.repeat(64)], seen = { readFile: async (f) => { asked.push(f); throw Object.assign(new Error('none'), { code: 'ENOENT' }); } };
+  const odd = []; for (const n of NAMES) odd.push((await at(LR, n, seen)).state); const askedOdd = asked.length, ANY = M.load('src/claude-lock-rule.js', anchored(RULE, "  if (!heldName(sid)) return { state: 'not-held' };\n", '', 'any name'), 'any-name'); await at(ANY, '../reads-1', seen); const askedAny = asked.length;
+  w.put('stop-' + sid); await a.end; const after = await at(LR, sid);
+  return [
+    [formed && !!told.root && told.root.pid === pid && told.root.start === birth && told.openedAt <= now && told.openedAt > t0 - 5000 && told.openedAt % 1 === 0, 'THE MACHINE\'S AGENT READS THE MARK THAT THE START WROTE: the program\'s own number and birth, and when it was started, by that machine\'s clock', { told, pid, birth, t0, now }],
+    [/^l\d+$/.test(birth) && /^u/.test(mac[0] || '') && J(mac[1]) === '{"state":"no-procfs"}' && turned[1].state === 'unread' && !turned[1].root, 'in the ps form of a birth too, a Mac\'s: known as that, and told as a machine where nobody can tell; RED (the texts writing the birth before the number, a copy): the reader finds no program, so a change of one side alone shows here', { mac, turned }],
+    [J([over.boot, over.birth, over.number].map((x) => x.state)) === '["none","none","none"]' && J([yet.none, yet.folder, yet.torn, shut].map((x) => x.state)) === '["unread","unread","unread","unread"]' && bare.state === 'not-held', 'another boot, another birth or a number nobody has is another program, over; a mark whose program is not on record yet, none at all, a torn one and one that cannot be read are «not yet», never «not held»; one that says there is no holder there is not held at once', { over, yet, shut, bare }],
+    [!!unread.root && unread.root.pid === pid && !!yet.noboot.root && hasty.state === 'none', 'A BOOT ID THAT COULD NOT BE READ IS NO OTHER BOOT, on either side; RED (a copy that compares it all the same): a living program is told as over', { unread, noboot: yet.noboot, hasty }],
+    [odd.every((x) => x === 'not-held') && askedOdd === 0 && askedAny > 0 && NAMES.every((n) => LR.heldName(n) === (typeof n === 'string' && HOLD.sidOk(n))) && GOOD.every((n) => LR.heldName(n) && HOLD.sidOk(n)), 'the name becomes part of a path, so it passes the holder\'s own rule first: any other is not held, and nothing is read for it (RED: a copy that does not look reads outside that folder)', { odd, askedOdd, askedAny }],
+    [piped === 0 && pipe.state === 'unread' && !after.root, 'a pipe under the mark\'s name is not waited on; and once the program is over, with its mark gone, no program is told', { piped, pipe, after }],
+  ];
+});
 leg('the sweep', async () => {
   // a start takes marks of thirty days whose program is over. With no holder program the client's record alone says whether it lives: here, this suite's own number
   const one = async (tag, texts) => {
@@ -643,11 +675,11 @@ async function attach(how, { attempt = null, status = 200, port = HUB, cfg = {},
   // pid, before anything ran — then `run` is what runs on that pty; it records what it opened under a conversation's id (nothing runs below
   // a holder's client, so for one it recorded it answers «none»)
   const CSRC = read('src/agentd/client.js'), CS = require(path.join(REPO, 'src/codex-session-store.js')), WORD = HOLD.HELD_WORD;
-  const agentOf = (Client, run, opens) => new Client.DeviceManager({ dataDir: fs.mkdtempSync(path.join(ROOT, 'dm-')), bundlePath: path.join(ROOT, 'no-bundle.js'), version: '0.0.0', log() { }, transport: { kind: 'stream', hostToken: TOKEN, getStream: () => {
+  const agentOf = (Client, run, opens, knows = ['codex-own-thread']) => new Client.DeviceManager({ dataDir: fs.mkdtempSync(path.join(ROOT, 'dm-')), bundlePath: path.join(ROOT, 'no-bundle.js'), version: '0.0.0', log() { }, transport: { kind: 'stream', hostToken: TOKEN, getStream: () => {
     const a = new EventEmitter(), b = new EventEmitter();
     a.write = (d) => { const x = Buffer.from(d); setImmediate(() => b.emit('data', x)); return true; }; b.write = (d) => { const x = Buffer.from(d); setImmediate(() => a.emit('data', x)); return true; };
     const D = new Mux(b, { heartbeat: false, onData() { }, onControl: (m) => {
-      if (m.op === 'hello') D.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: 'stand-in', platform: 'linux', arch: 'x64', nodeVersion: process.version, capabilities: ['codex-own-thread'] });
+      if (m.op === 'hello') D.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: 'stand-in', platform: 'linux', arch: 'x64', nodeVersion: process.version, capabilities: knows });
       else if (m.op === 'open-session') { opens.push(m); D.control({ op: 'session-open', chan: m.chan, pid: 4343 }); run(m, D); }
       else if (m.op === 'codex-own-thread') D.control({ op: 'codex-own-thread-result', id: m.id, state: opens.some((o) => o.sid === m.sid) ? 'none' : 'not-held' });
     } });
@@ -671,16 +703,16 @@ async function attach(how, { attempt = null, status = 200, port = HUB, cfg = {},
   const onPty = (m, D) => { const r = w.run(mine(m.args[1]), m.args.slice(3).map(mine)); runs.push(r); r.ch.stdout.on('data', (d) => D.data(m.chan, d)); r.end.then(({ n }) => D.control({ op: 'session-exit', chan: m.chan, code: n })); };
   let life = 0;
   const window = async (Client, spec, again, during = async () => { }, Bridge = DialSessionBridge) => {
-    const told = [], opens = [], logs = [], dm = agentOf(Client, onPty, opens), id = 'life-' + (++life), b = new Bridge({ deviceForDial: async () => dm, hostTokenFor: () => TOKEN, log: (l) => logs.push(l), onProgram: (s) => told.push(s) });
+    const told = [], backs = [], opens = [], logs = [], dm = agentOf(Client, onPty, opens, ['codex-own-thread', 'claude-own-conversation']), id = 'life-' + (++life), b = new Bridge({ deviceForDial: async () => dm, hostTokenFor: () => TOKEN, log: (l) => logs.push(l), onProgram: (s) => told.push(s), onBack: (s) => backs.push(s) });
     const k = await knockOn(await b.ensure({ sid: id, deviceId: 'dw' }), { sid, resumable: true, again }, spec), at = (op) => k.got.find((x) => x.op === op) || null;
     await during(); if (!at('session-open')) await waitFor(() => at('session-exit'));
-    const r = { open: !!at('session-open'), existing: at('session-open')?.existing, exit: at('session-exit')?.code ?? null, text: k.text(), told: told.length, opens: opens.length, unread: logs.filter((l) => l.includes(': dw: client_unread')).length, over: b.whyOver(id) };
+    const r = { open: !!at('session-open'), existing: at('session-open')?.existing, exit: at('session-exit')?.code ?? null, text: k.text(), told: told.length, back: backs.join() === id ? 'itself' : backs.join(), named: opens.map((o) => [o.sid === id, o.keptSid === id, o.holder === undefined ? null : o.holder]), opens: opens.length, unread: logs.filter((l) => l.includes(': dw: client_unread')).length, over: b.whyOver(id) };
     k.end(); b.close(id); if (r.exit === null) { w.put('drop-' + sid); await runs[runs.length - 1].end; w.gone('drop-' + sid); } try { dm.stop(); } catch { }
     return r;
   };
   const back = HOLD.againSpec({ sid });
   const born = await window(REALC, HOLD.startSpec({ sid, conversationId: '', command: w.line(sid) }), false, () => waitFor(() => w.ran(sid).length === 1 && w.attached(sid) === 1));
-  const met = await window(REALC, back, true);
+  const met = await window(REALC, back, true), DULL = M.load('src/dial-session-bridge.js', anchored(anchored(read('src/dial-session-bridge.js'), "if (ready.existing === true && typeof this.onBack === 'function') {", 'if (false) {', 'nobody hears it is back'), "holder: back ? String(held.sid || '') : '', cmd", "holder: '', cmd", 'its holder not named'), 'back-unsaid').DialSessionBridge, dull = await window(REALC, back, true, undefined, DULL);
   for (const f of fs.readdirSync(w.mark(sid))) if (/^w(\.|$)/.test(f)) fs.unlinkSync(w.mark(sid, f));
   const dark = await window(REALC, back, true), unreadOf = (Bridge) => { const out = [], one = new Bridge({ deviceForDial: machine({}, []), hostTokenFor: () => TOKEN, log: (l) => out.push(l) });
     for (const [d, t] of [['d1', 'no word'], ['d1', HOLD.UNREAD_WORD], ['d1', HOLD.UNREAD_WORD], ['d2', HOLD.UNREAD_WORD]]) one._clientUnread('x', d, [Buffer.from(t.slice(0, 5)), Buffer.from(t.slice(5))]); return out.length; };
@@ -688,6 +720,8 @@ async function attach(how, { attempt = null, status = 200, port = HUB, cfg = {},
   w.put('stop-' + sid); const over = await waitFor(() => !alivePid(w.ran(sid)[0])); const gone = await window(REALC, back, true), never = await window(REALC, back, true);
   const atPid = C('if (!kept) resolveReady({ pid: m.pid });', 'resolveReady({ pid: m.pid, ...(kept ? { existing: true } : {}) });', 'atpid'), goneR = await window(atPid, back, true);
   ok(born.open && born.existing === undefined && born.told === 1 && met.open && met.existing === true && met.told === 0 && met.exit === null, 'A TERMINAL OPENED ANEW tells its new program (its thread is let go); A HELD PROGRAM ATTACHED AGAIN is answered `existing` and tells none', { born, met });
+  ok(born.back === '' && JSON.stringify(born.named) === '[[true,false,null]]' && met.back === 'itself' && JSON.stringify(met.named) === `[[false,true,"${sid}"]]` && dull.existing === true && dull.back === '' && JSON.stringify(dull.named) === '[[false,true,""]]',
+    'AND IT IS SAID THAT IT IS BACK, once it is (row B-8656): whoever asks its machine what that program runs asks again, and the machine was told in fields of their own the window\'s name and its holder\'s, never as a terminal it opened; a new program is told as one, never as back; RED (a copy that says and names neither)', { born, met, dull });
   ok(born.unread === 0 && met.unread === 0 && dark.open && dark.existing === true && dark.unread === 1 && said1.join() === '2,3', 'WHETHER A CLIENT WAS LEFT BEHIND COULD NOT BE JUDGED (no record of it on the machine): the window opens, and the hub\'s journal says so by its code, once a machine (RED, a copy: each time); where it could be, nothing is said', { dark, said1 });
   ok(over && !gone.open && gone.exit === OVER && gone.told === 0 && gone.opens === 1 && said(gone.text, 'ended') === 1 && !never.open && never.exit === OVER && never.told === 0 && said(never.text, 'gone') === 1 && w.ran(sid).length === 1 && gone.over === 'ended' && never.over === 'gone' && born.over === null && met.over === null, 'A WAY BACK WHOSE HOLDER IS GONE ENDS BY NAME: never answered as open, never `existing`, no new program told or started — the window reads the holder\'s own sentence and is over, and this hub keeps why, in one word; of a window that lives it keeps none', { gone, never, ran: w.ran(sid) });
   ok(goneR.open && goneR.existing === true, 'RED (the client that answers at the pid, a copy): a program that is not there is answered `existing`', goneR);

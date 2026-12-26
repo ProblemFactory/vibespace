@@ -837,13 +837,14 @@ function holdersAnswerOf(v) {
 /** B-7e2d (主开发 r14710 (4)): THE DEVICE PAYS ONE WALK AT A TIME — one walk child in flight, its answer kept `keepMs`; every sid asked
  *  meanwhile is judged (ownThreadOf, in the agent) against that ONE list. `runChild(cb)` starts the walk child (cb(err, stdout)); a
  *  child that fails answers { procfs: null, holders: null } (not known). → walk(): Promise<{ procfs, holders }>
- *  `read(line, or null for a child that failed)` = another walk's own reading of its child's answer (row B-8656: the locks of Claude) */
+ *  `read(line, or null for a child that failed)` = another walk's own reading of its child's answer (row B-8656: the locks of Claude) · walk(after): a kept answer whose walk began no later than that moment is none (a hub that has it already, and asks what is so since) */
 function ownWalkKeeper({ runChild, keepMs = 5000, now = Date.now, read = holdersAnswerOf } = {}) {
   let cur = null;
-  return function walk() {
+  return function walk(after = 0) {
     if (cur && !cur.done) return cur.p;
+    if (cur && after > 0 && after >= cur.began) cur = null;
     if (cur && cur.done && now() - cur.at < keepMs) return Promise.resolve(cur.r);
-    const w = { done: false, at: now(), r: null };
+    const w = { done: false, began: now(), at: now(), r: null };
     w.p = new Promise((resolve) => {
       let ended = false;
       const fin = (r) => { if (ended) return; ended = true; w.r = r; w.done = true; w.at = now(); resolve(r); };

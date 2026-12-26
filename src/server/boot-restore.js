@@ -517,7 +517,7 @@ const lookAtLate = (id, session) => {
   locksLooked = locksLooked.then(() => new Promise((r) => setTimeout(r, 50))).then(() => { if (lateLook === list) lateLook = null; return lookWithin(list); });
 };
 function armRestoredCapture(id, s) {
-  if (s && s.host) { require('./conversation-ops.js').askedThere.arm(id, s); return; }   // row B-8656: a Claude terminal on a paired machine: that machine is asked
+  if (s && s.host) { dialProgramBack(id); return; }   // row B-8656: a Claude terminal on a paired machine: that machine is asked
   if (!s || s.host || s.backend !== 'claude' || !lockCaptureWanted(s)) return;
   const { SESSIONS_DIR } = require('../session-store');
   const sidecarPath = sidecarOfRestored(id);
@@ -657,6 +657,8 @@ function dialProgramOpened(id, program) {
   require('./conversation-ops.js').askedThere.programOpened(id, s);   // row B-8656: …and a Claude terminal's machine is asked of this one from its start
   if (letGoThread(id, s, program)) broadcastActiveSessions();
 }
+/** …and that a terminal is back on the program its machine held meanwhile (DialSessionBridge onBack), or is in the list of a hub that was started again: row B-8656, its machine is asked which conversation that one runs now */
+function dialProgramBack(id) { const s = activeSessions.get(id); if (s) require('./conversation-ops.js').askedThere.programBack(id, s); }
 
 // THE RESTORE'S PROBES, OFF THE LOOP (B-1319, measured 2026-10-13: one `fuser` per socket = 93 ms each in a lane and
 // 120–470 ms per session on production — 13–18 sessions held the listen tick 1.2–8 s; the live-conversation fd scan
@@ -3206,7 +3208,7 @@ async function readoptOrphanKeeperSessions() {
   liveLeftRecordOf = async (sock) => JSON.parse(await fs.promises.readFile(path.join(META_DIR, sock + '.json.orphan'), 'utf-8'));   // row B-8604: one file, by its name, off the loop
   liveKept = { keepMayRun, dropMayRunOf, keepEndOnOlder, holds: keptHolds, ready: loadKept };   // row B-0848: + what the kept records name · B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions, reopenPipeSession,
-    roadOf, openRoads, onRoadClosed, whenRoadsKnown, dialProgramOpened,   // 主开发 r10918: the roads into the live set (each remover's fact) · r15077: the dial bridge's word of a new program
+    roadOf, openRoads, onRoadClosed, whenRoadsKnown, dialProgramOpened, dialProgramBack,   // 主开发 r10918: the roads into the live set (each remover's fact) · r15077: the dial bridge's word of a new program
     orphansSettled: () => orphanTurn,   // a test's wait: no act on a paired run's record is still out
     readoptOrphanKeeperSessions, probeSockets, probeFacts, reprobePending, probePending: () => new Map([...pendingProbes].map(([f, p]) => [f, [...p.q]])),
     stoppedSettled: () => Promise.all([...settling, endedSettle]), // the kept metas' transcript answers (settleStopped, a later start's) — a test's wait
