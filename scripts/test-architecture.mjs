@@ -20,6 +20,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { format as formatArgs } from 'node:util';
@@ -76,8 +78,18 @@ const slotReady = (s) => SEC_SLOT > s && (s % 2 === 0 || SEC_DONE.has((s - 1) / 
 const flushHeld = (all = false) => { while (SEC_PRINTED <= SEC_SLOT && (all || slotReady(SEC_PRINTED))) printSlot(SEC_PRINTED++); };
 let SEC_WORKER = null, SEC_WORKER_DONE = null;
 const SEC_DEADLINE_MS = 3 * 60 * 1000, SEC_HEADS = [];   // the test machine ends a build check at 600 s: this names the hang first   // SEC_HEADS[k]: the last line held before section k (its heading, if it has one)
+// WHAT IS NO LONGER ALIVE IS COLLECTED SOONER (B-2ec7): left alone, V8 lets a heap grow to about four times what lived at its last full
+// collection: 440 MB alive stood at 1.8 GB, in each thread. Here a heap grows by a fifth and is collected. The flag is the process's,
+// and a heap reads it whenever it sets its next limit: this thread's from here on, the worker's from its start. The worker's room for
+// what was just made is 24 MB (by default it stood at some hundred MB more); this thread's is set before any line of this file runs.
+// AND ITS PAGES GO BACK: a page V8 frees stays with the process, in a pool, for the next growth (up to 1.2 GB of them stood there). So a
+// section that ran for a second or more ends with a collection of the kind that keeps none; a shorter one is not worth its price.
+if (isMainThread) v8.setFlagsFromString('--heap-growing-percent=20');
+v8.setFlagsFromString('--expose-gc');
+const SEC_GC = vm.runInNewContext('gc');
+const handBack = (since) => { if (performance.now() - since >= 1000) SEC_GC({ type: 'major', execution: 'sync', flavor: 'last-resort' }); };
 if (isMainThread && !SEC_ONE_THREAD) {
-  try { SEC_WORKER = new Worker(new URL(import.meta.url), { workerData: { claim: SEC_CLAIM.buffer } }); } catch { SEC_WORKER = null; }   // none: every section is this thread's
+  try { SEC_WORKER = new Worker(new URL(import.meta.url), { workerData: { claim: SEC_CLAIM.buffer }, resourceLimits: { maxYoungGenerationSizeMb: 24 } }); } catch { SEC_WORKER = null; }   // none: every section is this thread's
   if (SEC_WORKER) SEC_WORKER_DONE = new Promise((resolve) => {
     let err = null;   // settled at 'exit' alone: Node hands over every message the worker posted before it emits it
     SEC_WORKER.on('message', (m) => {
@@ -95,14 +107,14 @@ const section = async (fn, where) => {
   if (isMainThread) { const h = SEC_HELD.get(SEC_SLOT); SEC_HEADS[k] = h && h.length ? h[h.length - 1][1].trim().slice(0, 90) : ''; }
   if (!isMainThread) {
     if (where === 'main' || where === 'alone' || Atomics.compareExchange(SEC_CLAIM, k, 0, 2) !== 0) return;
-    SEC_OWN = true; SEC_SLOT = 2 * k + 1; const p0 = pass, f0 = fail;
-    try { await SEC_ALS.run(k, fn); } finally { parentPort.postMessage({ k, lines: SEC_HELD.get(SEC_SLOT) || [], pass: pass - p0, fail: fail - f0 }); SEC_HELD.delete(SEC_SLOT); SEC_OWN = false; }
+    SEC_OWN = true; SEC_SLOT = 2 * k + 1; const p0 = pass, f0 = fail, t0 = performance.now();
+    try { await SEC_ALS.run(k, fn); } finally { parentPort.postMessage({ k, lines: SEC_HELD.get(SEC_SLOT) || [], pass: pass - p0, fail: fail - f0 }); SEC_HELD.delete(SEC_SLOT); SEC_OWN = false; handBack(t0); }
     return;
   }
   SEC_OWNER[k] = SEC_ONE_THREAD || !SEC_WORKER || where === 'main' || where === 'alone' || Atomics.compareExchange(SEC_CLAIM, k, 0, 1) === 0 ? 1 : 2;
   if (where === 'alone' && SEC_WORKER) { SEC_LATER.push([k, fn]); SEC_SLOT = 2 * k + 2; flushHeld(); return; }   // run in sectionsEnd
   SEC_SLOT = 2 * k + 1;
-  if (SEC_OWNER[k] === 1) { try { await fn(); } catch (e) { SEC_DONE.add(k); SEC_SLOT++; flushHeld(true); throw e; } SEC_DONE.add(k); }
+  if (SEC_OWNER[k] === 1) { const t0 = performance.now(); try { await fn(); } catch (e) { SEC_DONE.add(k); SEC_SLOT++; flushHeld(true); throw e; } SEC_DONE.add(k); handBack(t0); }
   SEC_SLOT = 2 * k + 2; flushHeld();
 };
 const sectionsEnd = async () => {
