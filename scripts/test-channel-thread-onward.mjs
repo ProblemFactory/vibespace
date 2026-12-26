@@ -20,10 +20,13 @@
 //      its walk (RED: nothing tells the hub). Said after the look before it is news, older it is backlog (RED: news). The newest one taken back costs one walk more, not
 //      one a look (RED). A thread never read whole: where its newest reply is news, and its first message stands in the log (RED: any). The page is as long as the service
 //      gives (RED: fifty), and no name is asked for. Fifty-three at once: fifty, the rest at the next look, news still (RED: backlog)
+//      More than fifty in one look, and some of them begun since the look before: none is lost (RED: the newly begun one is never read; the youngest ten of sixty; one that
+//      was owed before by its mark alone). A thread that waits keeps its place where a channel has more than two hundred (RED: its old replies wake an agent). One the
+//      service refuses for good is asked for twice, then for a later reply alone (RED: at every look), and one given up is asked for again (RED: never)
 // The REAL engine and store over a folder, the REAL Slack adapter over the recorded service (scripts/fixtures/slack-vendor.cjs). In process; no vendor.
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { require, REPO, CH, ENG, makeRecord, MIN, T0, NOW, A, AGP, AG, world, engineWith } from './channel-files-world.mjs';
+import { require, REPO, CH, ENG, ENG_SRC, ENG_REL, M, makeRecord, MIN, T0, NOW, A, AGP, AG, world, engineWith } from './channel-files-world.mjs';
 
 const { ok, report } = checker();
 const slack = require(`${REPO}/src/channels/slack.js`);
@@ -40,8 +43,9 @@ const reply = (conv, ts) => held(conv, ts, { threadKey: ROOT_TS, root: ROOT_TS, 
 
 /** a channel with one thread: `said` = its replies at the service, `log` = those the log holds; `refuse` = the request for a page of it (from 1) that is refused;
  *  `begun: false` = the log holds its first message from before there was a reply; `brings` = what the channel's next fetch brings; `cost` = a request's price in the minute;
- *  `over` = the hourly look asks the service itself, which lists so many younger messages in front of this thread (and `beside`, others of its first messages) */
-async function channel(E, conv, { said = [], log = [], refuse = 0, begun = true, brings = [], cost = 0, limits = null, over = null, beside = [], mode = {} }) {
+ *  `over` = the hourly look asks the service itself, which lists so many younger messages in front of this thread (and `beside`, others of its first messages);
+ *  `alone` = messages the log holds from before there was a reply */
+async function channel(E, conv, { said = [], log = [], refuse = 0, begun = true, brings = [], cost = 0, limits = null, over = null, beside = [], alone = [], mode = {} }) {
   const v = createSlackVendor({ mode }), asked = [], thread = { ok: true, messages: [ROOT_TS, ...said].map((ts) => raw(ts)) };
   FX.replies = { ...(FX.replies || {}), [`${conv}|${ROOT_TS}`]: thread };
   const heading = (msgs) => ({ ...msgs[0], ...(msgs.length > 1 ? { reply_count: msgs.length - 1, latest_reply: msgs.at(-1).ts } : {}) });
@@ -56,7 +60,7 @@ async function channel(E, conv, { said = [], log = [], refuse = 0, begun = true,
   };
   const plain = [0, 1, 2, 3].map((m) => held(conv, tsAt(T0 + m * MIN))), root = held(conv, ROOT_TS, begun ? { threadKey: ROOT_TS } : {});
   const { filePlacements, ...threads } = slack.caps.threads;   // (this world's service takes no files)
-  w = await world(E, conv, [conv, [[conv, [...plain, root, ...log.map((ts) => reply(conv, ts))], [{ vendorId: tsAt(T0), threadKey: 'by-its-side-line' }]]]], {
+  w = await world(E, conv, [conv, [[conv, [...plain, root, ...log.map((ts) => reply(conv, ts)), ...alone.map((ts) => held(conv, ts))], [{ vendorId: tsAt(T0), threadKey: 'by-its-side-line' }]]]], {
     settings: { 'channels.pushCoalesceSeconds': 0 }, caps: { threads }, limits,
     verbs: (x, deps) => {
       const token = { access_token: TOKEN, user: 'U0SELF001', team: 'T0ACME001', teamName: 'Acme', userId: 'T0ACME001/U0SELF001', label: 'Acme', scopes: FX.scopesHeader.split(',') };
@@ -67,7 +71,7 @@ async function channel(E, conv, { said = [], log = [], refuse = 0, begun = true,
   });
   w.asked = asked; w.toldBy = toldBy; w.tells = tells;
   w.say = (ts) => thread.messages.push(raw(ts)); w.takeBack = () => thread.messages.pop(); w.calls = v.calls;
-  w.deleted = () => { delete FX.replies[`${conv}|${ROOT_TS}`]; };
+  w.deleted = () => { delete FX.replies[`${conv}|${ROOT_TS}`]; }; w.back = () => { FX.replies[`${conv}|${ROOT_TS}`] = thread; };
   w.row = () => w.eng.store.index.entry(A, conv);
   w.load = () => w.eng.threadRefresh(A, conv, ROOT_TS);
   w.later = (min) => { w.now = (w.now || NOW) + min * MIN; };
@@ -87,7 +91,7 @@ async function channel(E, conv, { said = [], log = [], refuse = 0, begun = true,
     return !!(fr.ok && ac.ok && wt.ok);
   };
   /** what woke the agent since: how many times, and with an old reply or a new one in its words */
-  w.heard = async () => { await w.eng.settleWakes(); const text = w.woke.map((x) => x.text).join('\n'), out = { times: w.woke.length, old: /an old reply/.test(text), fresh: /a new reply/.test(text), words: text.slice(0, 12000) }; w.woke.length = 0; return out; };
+  w.heard = async () => { await w.eng.settleWakes(); const text = w.woke.map((x) => x.text).join('\n'), out = { times: w.woke.length, told: w.woke.reduce((n, x) => n + (Number((/(\d+) messages in \d+ s/.exec(x.text) || [])[1]) || 1), 0), old: /an old reply/.test(text), fresh: /a new reply/.test(text), words: text.slice(0, 12000) }; w.woke.length = 0; return out; };
   return w;
 }
 const LINE = 'const feedLine = onward ? backlogTo : ', PLACE = 'const anchor = onward ? place0 && place0.to : ', KEPT = 'if (onward) await writeThreadPlace(';
@@ -171,7 +175,7 @@ console.log('③ the service refuses the second page');
   ok(!r.first.more && r.then.count === 49, `RED, no place kept: nothing says that replies are missing, and the pass brings none (${r.then.count} of 120)`, r);
   // the thread is deleted at the service before the hub goes on
   const gone = async (E, conv) => { const w = await channel(E, conv, { said: OLD, refuse: 2 }); await w.load(); const was = (await w.read()).more; w.deleted(); for (let i = 0; i < 3; i++) { w.later(5); await w.eng.pass(A, { force: true }); } const { more, ended } = await w.read(), out = { was, asked: w.asked.length, more, ended }; await w.end(); return out; };
-  const d = await gone(ENG, 'C0GONE01'), dr = await gone(engineWith('says-it-still', "if (p && (m === 'threadCuts' || p.more)) {", 'if (false) {'), 'C0GONE02');
+  const d = await gone(ENG, 'C0GONE01'), dr = await gone(engineWith('says-it-still', ', ...(p.more ? { ended: code } : {})', ''), 'C0GONE02');
   ok(d.was && d.asked === 3 && !d.more && d.ended === 'not-found', 'the service gives the thread no more: the thread says so, and no longer that its later replies are being brought', d);
   ok(dr.asked > 3 && dr.more, `RED, the place left as it was: each whole fetch of the conversation owes the thread again, and it is asked for at every pass (${dr.asked} requests)`, dr);
   const pressed = async (E, conv) => { const w = await channel(E, conv, { said: OLD, refuse: 2 }); await w.load(); const was = (await w.read()).more; w.deleted(); w.later(5); const from = w.tells(), r2 = await w.load(), out = { was, code: r2.code || null, told: w.tells() - from, is: await w.read() }; await w.end(); return out; };
@@ -263,7 +267,7 @@ console.log('⑦ a known thread that went on, with nobody opening it');
   const g = await went(ENG, 'C0WENT01'), r = await went(engineWith('look-says-nothing', 'const answered = await oweAnswered(rec, convId, r.heads, w);', 'const answered = 0;'), 'C0WENT02');
   ok(g.follows && g.looks === 1 && g.asked === 1 && g.count === 2 && g.missing === 0 && g.heard.times === 1, 'the hourly look finds that it went on: the reply is there with no press, by one request more, and the agent that follows the channel is woken by it', g);
   ok(r.looks === 1 && r.asked === 0 && r.missing === 1 && r.heard.times === 0, 'RED, the look compares nothing: the reply stands at the service and nobody hears of it', r);
-  const old = await went(ENG, 'C0WENT03', { ago: 100 }), oldr = await went(engineWith('all-past-the-place', 'p ? { ...p, line: Number(p.line) || line } :', 'p ? p :'), 'C0WENT04', { ago: 100 });
+  const old = await went(ENG, 'C0WENT03', { ago: 100 }), oldr = await went(engineWith('all-past-the-place', 'was ? { ...p, line: Number(p.line) || line } :', 'was ? p :'), 'C0WENT04', { ago: 100 });
   ok(old.missing === 0 && old.count === 2 && old.heard.times === 0, 'a reply from before the look before comes too, and wakes nobody: a backlog', old);
   ok(oldr.missing === 0 && oldr.heard.times === 1, 'RED, whatever lies past the place is news: an old reply wakes the agent', oldr);
 
@@ -275,7 +279,7 @@ console.log('⑦ a known thread that went on, with nobody opening it');
     const from = w.asked.length; for (let i = 0; i < 4; i++) { w.later(61); await passes(w, 2); }
     const out = { asked: w.asked.length - from, looks: w.calls.filter((c) => c.method === 'conversations.history').length }; await w.end(); return out;
   };
-  const b = await back(ENG, 'C0BACK01'), br = await back(engineWith('not-the-same-one', ' && h.at > (Number(p.at) || 0) - back', ''), 'C0BACK02');
+  const b = await back(ENG, 'C0BACK01'), br = await back(engineWith('not-the-same-one', ' && (p.refused === 1 || h.at > (Number(p.at) || 0) - back)', ''), 'C0BACK02');
   ok(b.looks === 4 && b.asked === 1, 'the newest reply taken back: one walk more over four looks', b);
   ok(br.looks === 4 && br.asked === 4, 'RED, not the same one is enough: a walk at every look', br);
 
@@ -309,5 +313,65 @@ console.log('⑦ a known thread that went on, with nobody opening it');
   const m = await many(ENG, 'C0MANY01'), mr = await many(engineWith('line-moves', 'line: Number(p.line) || line }', 'line }'), 'C0MANY02');
   ok(m.follows && m.asked.join() === '50,3,0' && m.says.join() === '50,3,', 'fifty-three at once: fifty are read, the other three at the next look, and all of them are told', m);
   ok(mr.asked.join() === '50,3,0' && mr.says.join() === '50,,', 'RED, the line is drawn anew at each look: the three that had to wait come as a backlog', mr);
+
+  // MORE THAN FIFTY, AND SOME OF THEM BEGUN SINCE THE LOOK BEFORE. The program's clock goes on by a millisecond each time it is read: no two writes are of one instant
+  const ticks = (w) => { let at = w.now || NOW; Object.defineProperty(w, 'now', { get: () => (at += 1), set: (v) => { at = v; } }); };
+  const STRANGE = 'const strange = new Set(w.unknown || heads.map((h) => h.root)), born', STRANGE_WAS = 'const strange = new Set([...(w.unknown || heads.map((h) => h.root)), ...w.widened.map((x) => String(x.vendorId))]), born';
+  const MARKS = 'new Map([...fit.take.keys()].map((k) => [k, t]))', MARKS_WAS = 'new Map(on.slice(0, Feed.THREAD_OWED_MAX).map((h) => [h.threadKey, t]))';
+  const asItWas = () => M.load(ENG_REL, anchored(anchored(ENG_SRC, STRANGE, STRANGE_WAS, 'whose thread it is'), MARKS, MARKS_WAS, 'what is owed'), 'crowd-as-it-was');
+  /** `n` threads of the channel, each with one reply more, said ten minutes before the look: known ones held up to the reply before it, or (`first`) messages of the log that nobody had
+   *  answered; beside them one thread begun since, its first reply said `ago` minutes before the look (null: none) */
+  const crowd = async (E, conv, { n = 50, first = false, ago = null } = {}) => {
+    const tops = Array.from({ length: n }, (_, i) => tsAt(T0 + (300 + i) * MIN, i)), one = (t) => tsAt(msOf(t) + 1000, 600), next = (i) => tsAt(NOW + 170 * MIN + i * 1000, 700 + i);
+    const threads = tops.map((t, i) => [raw(t, t), ...(first ? [] : [raw(one(t), t)]), raw(next(i), t)]);
+    const w = await channel(E, conv, { over: 0, beside: threads, begun: ago === null, alone: first ? tops : [] });
+    threads.forEach((m, i) => { FX.replies[`${conv}|${tops[i]}`] = { ok: true, messages: m }; });
+    w.later(180); if (ago !== null) w.say(tsAt(w.now - ago * MIN, 7));
+    await w.eng.store.index.update(() => { Object.assign(w.row(), { threadRecheckAt: w.now - 61 * MIN, walkedAt: T0 + 10 * MIN, lastAt: w.now, ...(first ? {} : { threadPlaces: Object.fromEntries(tops.map((t) => [t, { to: one(t), at: NOW }])) }) }); });
+    const out = { follows: await w.follow(), asked: [], told: [] }, stood = w.lines(conv); ticks(w);
+    for (let i = 0; i < 3; i++) { const from = w.asked.length; await passes(w); out.asked.push(w.asked.length - from); out.told.push((await w.heard()).told); w.later(61); }
+    out.came = w.lines(conv) - stood; if (ago !== null) out.missing = (await w.read()).missing; await w.end(); return out;
+  };
+  const sum = (list) => list.reduce((a, x) => a + x, 0);
+  const c = await crowd(ENG, 'C0CRWD01', { ago: 10 }), cr = await crowd(asItWas(), 'C0CRWD02', { ago: 10 });
+  ok(c.follows && c.missing === 0 && c.asked.join() === '50,1,0' && c.told.join() === '50,1,0', 'fifty known threads went on and one was begun in the same hour: the new one is read and told, and one of the known waits for the next look', c);
+  ok(cr.missing === 1 && sum(cr.asked) === 50 && sum(cr.told) === 50, 'RED, one that this look widened is owed by its mark alone, and fifty of this instant push it out: it is never read, and nobody hears of it', cr);
+  const y = await crowd(ENG, 'C0CRWD03', { n: 60, first: true }), yr = await crowd(engineWith('widened-owed-already', STRANGE, STRANGE_WAS), 'C0CRWD04', { n: 60, first: true });
+  ok(y.follows && y.came === 60 && sum(y.asked) === 60 && sum(y.told) === 60, 'sixty messages of the log answered for the first time since the look before: all sixty replies are read and told', y);
+  ok(yr.came === 50 && sum(yr.told) === 50, 'RED, the mark alone: ten of them are never read', yr);
+  const q = await crowd(ENG, 'C0CRWD05', { ago: 100 }), qr = await crowd(engineWith('marks-push-out', MARKS, MARKS_WAS), 'C0CRWD06', { ago: 100 });
+  ok(q.missing === 0 && q.asked.join() === '50,1,0' && q.told.join() === '49,1,0', 'one whose first reply is no news has a mark and no place: fifty others take the places that are free, it is read, and wakes nobody', q);
+  ok(qr.missing === 1 && sum(qr.asked) === 50, 'RED, the marks of this look push it out: it is never read', qr);
+
+  // two hundred places, that of this thread the oldest; an old reply more in it, and beside it a thread begun since: one place too many
+  const full = async (E, conv) => {
+    const N1 = tsAt(T0 + 8 * MIN, 9), m = [raw(N1, N1), raw(tsAt(NOW + 170 * MIN, 8), N1)], w = await channel(E, conv, { said: [OLD[0]], over: 0, beside: [m], alone: [N1] });
+    FX.replies[`${conv}|${N1}`] = { ok: true, messages: m };
+    await w.load(); w.later(180); const said = tsAt(w.now - 100 * MIN, 7); w.say(said);
+    await w.eng.store.index.update(() => { const en = w.row(); Object.assign(en, { threadRecheckAt: w.now - 61 * MIN, walkedAt: T0 + 10 * MIN, lastAt: w.now, threadPlaces: { ...en.threadPlaces, ...Object.fromEntries(Array.from({ length: 199 }, (_, i) => [`made-up-${i}`, { to: OLD[1], at: NOW + 30 * MIN + i }])) } }); });
+    const out = { follows: await w.follow(), places: Object.keys(w.row().threadPlaces).length };
+    await passes(w); const h = await w.heard(); Object.assign(out, { asked: w.asked.length - 1, told: h.told, itself: h.words.includes(`reply ${said}`), after: Object.keys(w.row().threadPlaces).length, missing: (await w.read()).missing }); await w.end(); return out;
+  };
+  const f = await full(ENG, 'C0FULL01'), fr = await full(engineWith('waits-not-kept', 'waits(b) - waits(a) || ', ''), 'C0FULL02');
+  ok(f.follows && f.places === 200 && f.after === 200 && f.missing === 0 && f.told === 1 && !f.itself, 'a channel with two hundred places: a thread that waits for its walk keeps its own, and its old reply stays a backlog', f);
+  ok(fr.places === 200 && fr.missing === 0 && fr.told === 2 && fr.itself, 'RED, the oldest place goes, whoever waits: that old reply wakes the agent', fr);
+
+  // the service refuses the thread, and goes on naming its newest reply. `read` = known before; `again` = the look at which it can be read again
+  const refused = async (E, conv, { read = true, again = null, looks = 4 } = {}) => {
+    const w = await channel(E, conv, { said: [OLD[0]], over: 0 }); if (read) await w.load();
+    w.later(180); w.say(tsAt(w.now - 10 * MIN, 7)); w.deleted();
+    await w.eng.store.index.update(() => { Object.assign(w.row(), { threadRecheckAt: w.now - 61 * MIN, walkedAt: T0 + 10 * MIN, lastAt: w.now }); });
+    const out = { follows: await w.follow(), asked: [] };
+    for (let i = 0; i < looks; i++) { if (i === again) { w.back(); if (i > 1) w.say(tsAt(w.now - 5 * MIN, 8)); } const from = w.asked.length; await passes(w, 2); out.asked.push(w.asked.length - from); if (!i) out.ended = (await w.read()).ended; w.later(61); }
+    Object.assign(out, await w.read(), { ended1: out.ended, heard: await w.heard() }); delete out.heard.words; await w.end(); return out;
+  };
+  const z = await refused(ENG, 'C0DENY01'), zr = await refused(engineWith('not-dated', 'at: now(), refused: (Number(p.refused) || 0) + 1, ', ''), 'C0DENY02');
+  ok(z.follows && z.asked.join() === '1,1,0,0' && z.heard.times === 0, 'a known thread that the service refuses for good is asked for by two looks, and by none after them', z);
+  ok(zr.asked.join() === '1,1,1,1', 'RED, its place is not dated: one refused request at every look', zr);
+  const l = await refused(ENG, 'C0DENY03', { again: 3 });
+  ok(l.asked.join() === '1,1,0,1' && l.missing === 0 && l.heard.told === 2, '…until a reply is said in it later: that one is asked for, and both are read and told', l);
+  const u = await refused(ENG, 'C0DENY04', { read: false, again: 1 }), ur = await refused(engineWith('given-up-for-good', '(!p.more || p.ended) && p.to', '!p.more && p.to'), 'C0DENY05', { read: false, again: 1 });
+  ok(u.follows && u.ended1 === 'not-found' && u.asked.join() === '1,1,0,0' && u.missing === 0 && u.ended === null && u.heard.told === 1 && !u.heard.old, 'one that was given up on its way, and can be read again: the next look asks for it, the rest comes, and what was news is told', u);
+  ok(ur.asked.join() === '1,0,0,0' && ur.missing === 2, 'RED, one that is on its way is left alone: it stays given up', ur);
 }
 report();

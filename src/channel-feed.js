@@ -164,7 +164,7 @@ const TOPICS_TRIES = 3, TOPICS_WAIT_MS = Object.freeze([60e3, 5 * 60e3]);
 const topicsDue = (span, now) => !!span && !span.done && !(Number(span.again) > now);
 /** …it ended before all of it was looked through (its pages spent, a row without a place for more, a refusal) */
 const topicsEnded = (span, at) => ({ ...span, done: true, bounded: true, doneAt: at });
-/** WHICH OF THOSE TOPICS A ROW TAKES (`owed` = its marks, `named` = Map<threadKey, at>): one that is owed already, and the newest others that find a free place. A
+/** WHICH OF THOSE TOPICS A ROW TAKES, and which of the threads an hourly look finds (`oweAnswered`, B-f78c) (`owed` = its marks, `named` = Map<threadKey, at>): one that is owed already, and the newest others that find a free place. A
  *  reply of now keeps the place it has: a mark of this instant would push it out (`mergeThreadOwed` keeps the newest). → { take: Map, dropped } */
 function topicsFit(owed, named) {
   const has = owed && typeof owed === 'object' ? owed : {}, rest = [...named].filter(([k]) => has[k] === undefined).sort((a, b) => Number(b[1]) - Number(a[1])), free = Math.max(0, THREAD_OWED_MAX - Object.keys(has).length);

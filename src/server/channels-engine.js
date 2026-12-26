@@ -2706,13 +2706,17 @@ function create(deps = {}) {
     return { refused: code, hints: [...e.dueNow] };
   }
   /** A THREAD REFUSED FOR GOOD, by `code` (no pass per tick for it): its marks go; the hub does not say that it goes on by itself, but that the service does not give the rest
-   *  (`ended`), till a walk comes to its end (B-24f6 / B-7169). An open pane reads the thread again at this conversation's own broadcast. */
+   *  (`ended`), till a walk comes to its end (B-24f6 / B-7169). An open pane reads the thread again at this conversation's own broadcast. Its place is dated and counts the
+   *  refusals since its last walk (`refused`): the hourly look asks once more, and then for a later reply alone (`oweAnswered`, B-f78c). */
   async function threadGivenUp(adapterId, convId, key, code) {
     let said = false;
     await store.index.update(() => {
       const en = store.index.entry(adapterId, convId, { create: false });
       unoweThread(en, key);
-      for (const m of ['threadCuts', 'threadPlaces']) { const p = en && en[m] && en[m][key]; if (p && (m === 'threadCuts' || p.more)) { en[m] = { ...en[m], [key]: { ...p, ended: code } }; said = true; } }
+      const cut = en && en.threadCuts && en.threadCuts[key], p = threadPlaceOf(en, key);
+      if (cut) en.threadCuts = { ...en.threadCuts, [key]: { ...cut, ended: code } };
+      if (p) en.threadPlaces = { ...en.threadPlaces, [key]: { ...p, at: now(), refused: (Number(p.refused) || 0) + 1, ...(p.more ? { ended: code } : {}) } };
+      said = !!(cut || (p && p.more));
     });
     if (said) notify([`${adapterId}/${convId}`]);
   }
@@ -9574,12 +9578,16 @@ function create(deps = {}) {
   }
   /** A thread's walked stamp (the chip's "open to load" until a walk ran) — on the index entry, bounded. */
   const walkedAt = (en, key) => Number((en && en.threadWalks && en.threadWalks[key]) || 0) || null;
-  /** B-24f6: UP TO WHERE A THREAD IS HELD WHOLE, where its service lists it from the first reply on: `threadPlaces[key] = {to, at, more?, line?}` beside
-   *  `threadWalks`, bounded like it (one let go is read from its first reply again, once) — `more` = the walk has not come to the end yet (`to` null: it has not begun). */
+  /** B-24f6: UP TO WHERE A THREAD IS HELD WHOLE, where its service lists it from the first reply on: `threadPlaces[key] = {to, at, more?, line?, ended?, refused?}` beside
+   *  `threadWalks`, bounded like it (one let go is read from its first reply again, once; one that waits for its walk, `more` or `line`, is let go last: who hears stands in it)
+   *  — `more` = the walk has not come to the end yet (`to` null: it has not begun). */
   const threadPlaceOf = (en, key) => { const p = en && en.threadPlaces && typeof en.threadPlaces === 'object' ? en.threadPlaces[key] : null; return p && typeof p === 'object' ? p : null; };
   const threadPlaceAt = (adapterId, convId, key) => threadPlaceOf(store.index.peek(`${adapterId}/${convId}`), key);
   const placesOf = (en) => (en && en.threadPlaces && typeof en.threadPlaces === 'object' ? en.threadPlaces : {});
-  const keepThreadPlaces = (en, add) => { const tp = { ...placesOf(en), ...add }; en.threadPlaces = Object.fromEntries(Object.keys(tp).sort((a, b) => (Number(tp[b] && tp[b].at) || 0) - (Number(tp[a] && tp[a].at) || 0)).slice(0, THREAD_WALKS_KEPT).map((x) => [x, tp[x]])); };
+  const keepThreadPlaces = (en, add) => {
+    const at = (p) => Number(p && p.at) || 0, waits = (p) => (p && (p.more || Number(p.line) > 0) ? 1 : 0);
+    en.threadPlaces = Object.fromEntries(Object.entries({ ...placesOf(en), ...add }).sort(([, a], [, b]) => waits(b) - waits(a) || at(b) - at(a)).slice(0, THREAD_WALKS_KEPT));
+  };
   /** MESSAGES THAT CAME INTO THE LOG HEADING REPLIES ALREADY (answered before the hub looked, or while it was off): their place does not widen, so nobody would owe them a
    *  walk. Each has a place not begun yet. Its replies were said after it, and it is news itself: so are they (`line`: the first of these messages). */
   function oweHeads(en, heads) {
@@ -9592,23 +9600,27 @@ function create(deps = {}) {
    * nobody opened came with nothing. The hourly look names of each thread it lists the newest reply (`heads`): one past the place the thread is held to is owed its walk,
    * by the mark every other thread is owed by, fifty of a conversation at once, the newest first. WHO HEARS: a reply said after the look before is news, an older one
    * is backlog (`lastLook`); the line stands in the place until the walk came to the thread's end, so one that has to wait for its turn stays what it was.
-   * A thread with no place (never read whole) is owed one where its newest reply is news and its first message stands in the log — one that this very look widened is owed already.
-   * Not the place's reply and older than it: the newest was taken back; asked for at most twice, for each walk dates its place. → how many
+   * A thread with no place (never read whole) is owed one where its newest reply is news and its first message stands in the log, one that this very look widened too: the mark it has
+   * (`markPlaces`) is lost where more than fifty are owed, and nothing would owe it again; its place does (`oweThreadRests`). The marks written here take free places alone
+   * (`Feed.topicsFit`): one of before may have no place behind it. Not the place's reply and older than it: the newest was taken back; asked for at most twice, for each walk dates its
+   * place. A thread the service refused for good (`threadGivenUp`) is asked for once more by the next look, which has just read the conversation (the account may have been out of it),
+   * and after that where a reply was said since. → how many, without those that this look widened
    */
   async function oweAnswered(rec, convId, heads, w) {
     if (!Array.isArray(heads) || !heads.length || threadsRow(registry.capsOf(rec.kind)).order !== 'oldest') return 0;
-    const strange = new Set([...(w.unknown || heads.map((h) => h.root)), ...w.widened.map((x) => String(x.vendorId))]);
+    const strange = new Set(w.unknown || heads.map((h) => h.root)), born = new Set(w.widened.map((x) => String(x.vendorId)));
     let n = 0;
     await store.index.update(() => {
       const en = store.index.entry(rec.id, convId, { create: false });
       if (!en || en.unlistedAt) return;
       const t = now(), line = lastLook(en, t), back = setting('channels.threadRecheckSec') * 1000;
-      const wentOn = (h) => { const p = threadPlaceOf(en, h.threadKey); return p ? !p.more && p.to !== h.latest && h.at > (Number(p.at) || 0) - back : h.at > line && !strange.has(h.root); };
+      const wentOn = (h) => { const p = threadPlaceOf(en, h.threadKey); return p ? (!p.more || p.ended) && p.to !== h.latest && (p.refused === 1 || h.at > (Number(p.at) || 0) - back) : h.at > line && !strange.has(h.root); };
       const on = heads.filter(wentOn).sort((a, b) => b.at - a.at);
       if (!on.length) return;
-      keepThreadPlaces(en, Object.fromEntries(on.map((h) => { const p = threadPlaceOf(en, h.threadKey); return [h.threadKey, p ? { ...p, line: Number(p.line) || line } : { to: null, at: t, more: true, line }]; })));
-      en.threadOwed = Feed.mergeThreadOwed(en.threadOwed, new Map(on.slice(0, Feed.THREAD_OWED_MAX).map((h) => [h.threadKey, t]))).marks;
-      n = on.length;
+      keepThreadPlaces(en, Object.fromEntries(on.map((h) => { const was = threadPlaceOf(en, h.threadKey), { ended: _over, ...p } = was || {}; return [h.threadKey, was ? { ...p, line: Number(p.line) || line } : { to: null, at: t, more: true, line }]; })));
+      const fit = Feed.topicsFit(en.threadOwed, new Map(on.map((h) => [h.threadKey, h.at])));
+      en.threadOwed = Feed.mergeThreadOwed(en.threadOwed, new Map([...fit.take.keys()].map((k) => [k, t]))).marks;
+      n = on.filter((h) => !born.has(h.root)).length;
     });
     return n;
   }
