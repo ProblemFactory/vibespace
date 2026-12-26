@@ -847,7 +847,7 @@ class ChatView {
     // (`of`: the map's file, taken before the press lays a list that waits; `_mapSeat`, `_mapLine`: the map may be the old list's, src/lib/chat-picture.js; `ts`: a turn whose place in the new one is not known)
     this._chatMinimap = new ChatMinimap(container, this._messageList,
       // (`older`: a place the hub's list let go of, src/lib/chat-floor.js: the turn's own time, or that place's share of the older part)
-      (idx, turn) => { const at = this._mapSeat?.(idx) ?? idx, of = this._gapMapFile || null; this._noteUserNav('minimap'); return at.ts ? this._jumpToFileTime(at.ts, null) : this.jumpToIndex(at, { older: () => (turn ? this._jumpToFileTime(turn.ts, turn.line, turn, of) : this._jumpByShare(at)) }); },
+      (idx, turn) => { const of = this._gapMapFile || null, at = this._mapSeat?.(idx) ?? idx; this._noteUserNav('minimap'); return at.ts ? this._jumpToFileTime(at.ts, null) : this.jumpToIndex(at, { older: () => (turn ? this._jumpToFileTime(turn.ts, turn.line, turn, of) : this._jumpByShare(at)) }); },
       (ts, line, turn) => { const at = this._mapLine ? this._mapLine(line) : line, of = this._gapMapFile || null; this._noteUserNav('minimap-time'); return this._jumpToFileTime(ts, at, turn, of); });
     this._chatMinimap.listFrom = () => this._floorAt();
     // Sync minimap bounds on resize
@@ -8406,7 +8406,7 @@ class ChatView {
     if (!el && a && this._historyFloor && Number.isInteger(a.line) && this._canPaginate !== false) {
       if (!paged) this._noteUserNav?.('jumpToAsk');
       paged = true;
-      const came = await this.jumpToFileMatch({ id: a.msgId || null, line: a.line, ts: Number(a.at) || 0, file: this._gapMapFile || null });
+      const came = await this.jumpToFileMatch({ id: a.msgId || null, line: a.line, ts: Number(a.at) || 0, file: '' });   // (the hub says the line of the file as it stands now: no mark of the map's, as chat-needs-card.js)
       el = this._askElement(a);
       if (!el && !came && (this._lastTeleportRefused || this._jumpMiss === 'read')) return false;   // said by the jump, with its Retry
     }

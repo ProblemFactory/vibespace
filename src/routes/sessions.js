@@ -237,7 +237,7 @@ function setup(ctx) {
     if (fileQ && gap.file && fileQ !== gap.file) return res.json({ refused: 'file-moved', file: gap.file, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines });
     // E4 line 6 (主开发 r9600): A PERSON's FIRST TURN TOWARD OLDER HISTORY (the page's `walk=1`, once a load: the view within two viewports
     // of its first card) walks the conversation's pass — a walk in flight is joined, never a second (law b); no history answers it
-    if (req.query.walk) { const w = await createTranscriptService.firstTurnWalk({ fp, backend: ref.backend, prefix: seam.prefix, threadId: resolvedSessionId }); return res.json({ walk: !!w.walk, joined: !!w.joined }); }
+    if (req.query.walk) { const w = await createTranscriptService.firstTurnWalk({ fp, backend: ref.backend, prefix: seam.prefix, threadId: resolvedSessionId, stamp: seam.stamp }); return res.json({ walk: !!w.walk, joined: !!w.joined }); }
 
     if (req.query.fullturnmap) {
       let turns;
@@ -292,10 +292,10 @@ function setup(ctx) {
     // E1: the slab begins (and a downward read ends) at a RUN START; the answer says the lines it REALLY covers, and its own exit
     let back;
     const cutKey = toLine > gap.tailStartLine ? null : gap.ceiling === 'stamp' ? ((seam.stamp && seam.stamp.runCut) || null) : (gap.runCut || null);   // r8097: an unstamped ceiling's exit (or held call) names its key too; r16099: to every page above the loaded part, for that message may reach past the first
-    const down = Number.isFinite(startLine), read = async (line) => {
+    const down = Number.isFinite(startLine), since = Date.now(), read = async (line) => {
       const at = line === null ? (down ? fromLine : toLine) : line, lines = once ? ONCE.pageLines(once, at, toLine - fromLine, down ? { down, end: ceil } : {}) : { from: fromLine, to: toLine };
       if (lines.from >= lines.to) return { messages: [], fromLine: down ? at : 0, toLine: down ? ceil : at };   // from there on every record has its place elsewhere
-      const slab = await transcripts.gapSlabAt(ref, fp, lines.from, lines.to, { prefix: seam.prefix, snapEnd: down, follows: req.query.follows === '1' || line !== null, totalLines: gap.totalLines, parts: gap.parts || null, once, bytes: gap.read ? gap.read.fid.size : null, cutKey, results: true, ...road.opts });
+      const slab = await transcripts.gapSlabAt(ref, fp, lines.from, lines.to, { prefix: seam.prefix, snapEnd: down, follows: req.query.follows === '1' || line !== null, totalLines: gap.totalLines, parts: gap.parts || null, once, since, bytes: gap.read ? gap.read.fid.size : null, cutKey, results: true, ...road.opts });
       return !once ? slab : Object.assign(slab, down ? { fromLine: slab.fromLine > lines.from ? slab.fromLine : at } : { toLine: at });   // the lines passed over at its ends are covered too
     };
     try { back = await FILE.pageOf(once, read, worn, down ? { down, end: ceil } : {}); }

@@ -136,8 +136,8 @@ export function slabCardsToReplace(msgs, drawn, { lines = null } = {}) {
 
 /** 主开发 r8943 (1) / (3), r9089 (5): THE PLAIN SENTENCE where an older page the hub drew BY ITSELF (E1's slab) begins: the conversation
  *  past the walk's memory budget (`over-budget`: once a window — every older page is drawn so), the walk still reading when this page
- *  was asked (`late`), or the walk's lane failing it (`lane`: a worker gone, its deadline, a busy turn) — those two said at EACH such
- *  page, promising nothing of the next. `unseeded` (主开发 r17789: nothing is missing without a word): the hub's list was read without what
+ *  was asked (`late`: once too, a person who pages up while the walk is on its way meets one such page after another, 主开发 r17937), or the walk's
+ *  lane failing it (`lane`: a worker gone, its deadline, a busy turn), said at EACH such page, promising nothing of the next. `unseeded` (主开发 r17789: nothing is missing without a word): the hub's list was read without what
  *  the whole conversation knows (its walk not done in the open's wait, past its budget, or nobody looking), and every older page of this
  *  load is drawn so (src/transcript-service.js rangeRoad); WHICH of these it was is not told, so the sentence says none. → the words, or
  *  null (every other answer) */
@@ -150,7 +150,7 @@ export function rangeNoteWords(cards) {
 }
 
 /** …said once among the drawn pages: it holds for them all */
-export const rangeNoteOnce = (cards) => cards === 'over-budget' || cards === 'unseeded';
+export const rangeNoteOnce = (cards) => cards === 'over-budget' || cards === 'unseeded' || cards === 'late';
 
 /** 主开发 r15902: a page drawn by itself wears what the file's own rows took back (src/server/card-lines.js takenBack). Where the hub could not
  *  read those rows, or not in time, the answer says `takenBack: 'unread'` — and the PERSON reads it on that page, never a mark left out in

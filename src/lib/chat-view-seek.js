@@ -743,7 +743,7 @@ export function installChatSeek(ChatView) {
         // reader's card under 110 px, in both directions, with an empty ring.
         this._reserveFreshHeights?.(inserted);
         // 主开发 r8943 (1) / (3), r9089 (5): an older page the hub drew BY ITSELF says so in plain words where it begins — past the budget, and
-        // where the conversation was opened before its earlier part had been read, once among the drawn pages (it holds for them all), the late page and the lane's failed page at EACH such page; never only a code
+        // where the conversation was opened before its earlier part had been read, once among the drawn pages (it holds for them all), the late page once too (paged through while the walk is on its way, every page is one), the lane's failed page at EACH such page; never only a code
         const words = rangeNoteWords(data && data.cards);
         const saidOnce = rangeNoteOnce(data && data.cards) && !!this._messageList.querySelector(`.chat-range-note[data-range-note="${data.cards}"]`);
         if (words && !saidOnce) {
@@ -1295,7 +1295,7 @@ export function installChatSeek(ChatView) {
     // and the file it was for, not a line alone
     const again = this._teleAgainNext || (() => this._seekTeleport(line));
     this._teleAgainNext = null;
-    const once = this._teleOnceNext === true; this._teleOnceNext = false;   // a press on the map that makes itself once more (_jumpToFileTime)
+    const once = this._teleOnceNext ?? null; this._teleOnceNext = null;   // a press on the map: true, it makes itself once more (_jumpToFileTime); false, it has. Null: any other jump
     const only = this._teleOnlyNext || null, page = this._telePageNext || null;   // chat-picture.js, handed the same way: `only` { signal }: the page alone is read, quietly, and handed back; `page`: such a page, laid now
     this._teleOnlyNext = this._telePageNext = null;
     const stale = this._teleStaleNext || null;   // r16806: the landing's own question, handed the same way: did a newer press, or the reader, come first (chat-needs-card land)
@@ -1319,7 +1319,7 @@ export function installChatSeek(ChatView) {
     // a press on the map its line's own (_jumpToFileTime), every other jump the map's ('' = a line of the file as it stands now: none)
     const teleFile = handed ?? (only || page ? null : this._gapMapFile);   // …but for a page that is read to find a card, and when it is laid: it is found there by its name, or not, in the file that stands (the map may be of the one before: refused, the reader's place was lost; 主开发 r17893). A mark handed with it still rides (chat-floor.js _stepDown)
     const rec = (only ? null : this._askRecord?.('tele', teleFile)) || { door: 'tele', file: teleFile || null };   // (a page read for a picture lands nowhere: it is no newer jump than one a person made)
-    const still = (o) => !this._askStill || this._askStill(rec, o);
+    const still = (o) => !this._askStill || this._askStill(rec, o), overtaken = () => rec.seq != null && rec.seq !== ((this._askSent && this._askSent.tele) || 0);   // `overtaken`: a newer jump was asked behind this one: its own word (_jumpMiss) is never written over
     if (page) { r = page.r; line = page.line; start = page.start; landed = page.landed; }
     if (!page) this._teleOut = (this._teleOut || 0) + 1;   // a jump is on its way: no step of the page itself is asked over it (chat-floor.js _stepDown)
     try { for (; !page;) {
@@ -1340,8 +1340,8 @@ export function installChatSeek(ChatView) {
     if (only) return { r, line, start, landed };
     // r10016 (a): a redraw, another jump or a forget crossed this jump's wait — the newer act stands: this one lands nowhere, writes nothing
     if (!still()) {
-      const newer = rec.seq != null && rec.seq !== ((this._askSent && this._askSent.tele) || 0);
-      if (!newer) this._jumpMiss = 'crossed';   // the view drawn anew under the newest jump: its caller may look once more (chat-needs-card land); a newer jump's own word is never written over
+      const newer = overtaken();
+      if (!newer) this._jumpMiss = 'crossed';   // the view drawn anew under the newest jump: its caller may look once more (chat-needs-card land)
       this._trace?.('teleport:stale', { line, newer: newer ? 1 : 0 }); this._lastTeleportRefused = true; return null;
     }
     if (stale && stale()) { this._trace?.('teleport:stale', { line, landing: 1 }); this._lastTeleportRefused = true; return null; }
@@ -1378,15 +1378,15 @@ export function installChatSeek(ChatView) {
       // told at once that the map is being drawn again, then the outcome when its probe has answered — true either way. (`once`: the press goes on by itself, so till then it is on its way)
       const endMap = once ? this._beginHistoryLoad(t('Jumping to that point in the conversation…')) : null;
       if (!once) this._showHistoryStatus(t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap is being drawn again'), { kind: 'error', autoHideMs: 8000 });
-      this._gapMinimapActive = false; this._gapMapFile = null;
+      this._gapMinimapActive = false;   // the strip stands till the new map is drawn, and its lines are the old file's: its mark stays with it, so a second press meanwhile is refused by it, waits for the same map and is made again too
       // 主开发 r10339 (5): a sentence a person reads is true — a probe already in flight (two quick clicks after a move) is WAITED for, never
       // read as «could not be drawn»; and the outcome has a bound: past it the page says the map has not answered yet (true then)
       let mapBound = null;
       const mapDrawn = await Promise.race([(async () => { await this._initGapMinimap({ press: true, mapOnly: true }); if (this._gapMinimapLoading && this._gapMinimapWait) await this._gapMinimapWait; return true; })(), new Promise((res) => { mapBound = setTimeout(() => res(false), this._mapSayMs || 15000); })]);
       clearTimeout(mapBound); endMap?.();   // r10462 (5): the bound's timer ends with its race
-      if (this._disposed || !still({ jumps: false })) { if (once) this._jumpMiss = 'crossed'; this._lastTeleportRefused = true; return null; }   // a redraw meanwhile drew its own map, or a newer jump was asked: nothing more to say
+      if (this._disposed || !still({ jumps: false })) { if (once && !overtaken()) this._jumpMiss = 'crossed'; this._lastTeleportRefused = true; return null; }   // a redraw meanwhile drew its own map, or a newer jump was asked: nothing more to say
       if (once && mapDrawn && this._gapMinimapActive) { this._jumpMiss = 'moved'; this._lastTeleportRefused = true; return null; }
-      this._showHistoryStatus(!mapDrawn ? t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap has not answered yet') : this._gapMinimapActive ? t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap is drawn again') : t('Couldn\'t jump there: this conversation\'s saved history moved, and the minimap could not be drawn again'), { kind: 'error', autoHideMs: 8000 });
+      this._showHistoryStatus(!mapDrawn ? t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap has not answered yet') : this._gapMinimapActive ? t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap is drawn again') : t('Couldn\'t jump there: this conversation\'s saved history moved, and the minimap could not be drawn again'), { kind: 'error', autoHideMs: 8000, retry: once === null ? null : again });   // (a hit's line is told by its search: pressed again by the old mark it would be refused again)
       this._lastTeleportRefused = true;
       return null;
     }
@@ -1500,6 +1500,7 @@ export function installChatSeek(ChatView) {
     // row B-54e3: a jump that came to another line of the hit's record (`_teleLine`) tells the hit too, for whoever looks for its card next (src/lib/chat-search.js)
     let el = byId() || this._gapElForLine(line);          // fast path: already in the loaded slab
     if (el && match.id && Number(el.dataset?.line) !== line && el !== byId()) el = null;   // …nor the card before it, where a loaded page left the hit's record out (as _jumpToFileTime) or ends just before its line (round 731: an item just below the page of another landed on that page's last card, shown as its own): its own page is read
+    if (el && match.file && el._lineFile && el._lineFile !== match.file && el !== byId()) el = null;   // …nor the card of that number on a page of another file (as there)
     const came = this._cameTo;   // …and what an earlier press came to for this line, as there
     if (!el && came && came.el.isConnected && came.file === (match.file || null) && came.lines.includes(line)) { el = came.el; line = match.line = came.line; }
     this._trace?.('jumpMatch', { line, path: el ? 'loaded' : 'teleport' });

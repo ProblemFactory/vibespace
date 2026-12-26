@@ -819,7 +819,7 @@ if (T2 && census) {
       const a2 = await asksAt(); const q2 = await gapPageUp(); const aQ2 = await asksOf(a2);
       const R2 = await measure('the seeded open, teleport + 2 pages', { band: true });
       // r14343 (2): EACH PAGE-UP's WALL TIME AND ITS ROAD WORD — the gesture to its settled landing (2.5 s of it the settle) and each
-      // ask it made with the route's word and the ask's own time (an older page's wait on a walk in flight is up to 10 s a page)
+      // ask it made with the route's word and the ask's own time (an older page's wait on a walk in flight is 1.5 s an ask, then the hub's own page)
       console.log(`  ④f the open's own asks: ${asksSaid(aOpen)}`);
       console.log(`  ④f the teleport: ${tp.ms} ms to its settled landing (3 s of it the settle) — its asks ${asksSaid(aTp)}`);
       console.log(`  ④f page-up 1: ${q1.ms} ms to its settled landing (2.5 s of it the settle), ${q1.g0} → ${q1.gap} gap cards — its asks ${asksSaid(aQ1)}`);

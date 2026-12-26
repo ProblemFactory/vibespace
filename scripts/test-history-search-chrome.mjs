@@ -59,7 +59,7 @@ const BOOT_MS = 120000;     // the throwaway hub answers /api/home (hub.ready's 
 const APP_MS = 20000;       // the page's app object after a load (test-mayrun-chrome's own)
 const PROBE_MS = 130000;    // the view's first cards and its map: the attach converts the 32 MiB resident; the fold's userTurns op runs under its 120 s deadline
 const SEARCH_MS = 60000;    // one search's pages: each ask bounded at 10 s by the op (src/transcript-search.js), this file in one or two
-const LAND_MS = 30000;      // a landing past the window: E4's jump read (its range cards waited at most 10 s, RANGE_WAIT_MS, then E1's slab), the reveal's 750 ms settle
+const LAND_MS = 30000;      // a landing past the window: E4's jump read (its range cards waited at most 1.5 s an ask, PAGE_WAIT_MS, then E1's slab), the reveal's 750 ms settle
 const EXIT_MS = 5000;       // chrome's exit after its kill
 
 const J = JSON.stringify;

@@ -443,9 +443,9 @@ async function walkTurn(key, why, make, { attended = false, deadline = Infinity 
   return { done: w.done };
 }
 /** a walk nobody waits on (an attach's, a first turn's): joined at once when one is in flight; every page a page until a person joins */
-function walkPass(fp, backend, { prefix, threadId, why }) {
+function walkPass(fp, backend, { prefix, threadId, why, keptFrom = null }) {   // `keptFrom`: the kept state the asking list was seeded from. The walk takes the digest as it passes that place, for by it the list's older pages are confirmed (src/adapters/codex.js `want`); a walk begun without it goes past
   const key = walkKey(fp, prefix, threadId);
-  return walkTurn(key, why, (w) => convertAsk(key, fp, backend, { kind: 'pass', prefix, threadId, keep: keepOpt(), ...(why === 'page' ? { person: true } : {}), ...walkInputs(threadId) }, {
+  return walkTurn(key, why, (w) => convertAsk(key, fp, backend, { kind: 'pass', prefix, threadId, keep: keepOpt(), ...(why === 'page' ? { person: true } : {}), ...(keptFrom ? { keptFrom: { byte: keptFrom.byte, hash: keptFrom.hash } } : {}), ...walkInputs(threadId) }, {
     pageOf: () => !(w.waiting > 0),
     onPage: (m) => { if (m && Number.isFinite(m.pos)) { w.pos = m.walked ?? m.pos; if (Number.isFinite(m.size)) w.size = m.size; } },   // `walked`: a page of the line index, which the walk builds first, says how far the walk itself has come
   }), { attended: false, deadline: Date.now() });
@@ -470,12 +470,13 @@ const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((r
 /** 主开发 r9835 MUST TWO, r9990 MUST A: the BYTES the WORKER HOLDS NOW of this file's pass — its own 'status' answers the pass's byte
  *  place (the next line's start; it creates and touches nothing), asked inside `ms` (STATUS_MS at most); a pass not held, or no
  *  answer inside the bound: 0 (nothing credited) */
-async function heldAt(fp, backend, prefix, threadId, ms = STATUS_MS) { return (await heldNow(fp, backend, prefix, threadId, ms)) || 0; }
-/** …and null where that is not known: no answer inside the bound (a busy lane), a file or a harness with no pass */
-async function heldNow(fp, backend, prefix, threadId, ms = STATUS_MS) {
+async function heldAt(fp, backend, prefix, threadId, ms = STATUS_MS) { return (await heldNow(fp, backend, prefix, threadId, { ms, kept: true })) || 0; }
+/** …and null where that is not known: no answer inside the bound (a busy lane), a file or a harness with no pass. `kept`: does a resumed kept state count as walked to its place? For a seed it does; a page's
+ *  range is walked from the file's first byte whatever state is held, so there it is nothing */
+async function heldNow(fp, backend, prefix, threadId, { ms = STATUS_MS, kept = false } = {}) {
   let r;
   try { r = await within(require('./adapters/codex.js').transcriptConvertAsync(fp, backend || 'claude', { kind: 'status', prefix, threadId }).catch(() => null), ms); } catch { r = null; }
-  return !r || typeof r.held !== 'boolean' ? null : r.held && Number.isFinite(r.byte) ? r.byte : 0;   // bytes, as the file's size it is held against (never `at`: a line)
+  return !r || typeof r.held !== 'boolean' ? null : r.held && (kept || !r.kept) && Number.isFinite(r.byte) ? r.byte : 0;   // bytes, as the file's size it is held against (never `at`: a line)
 }
 /** r9990 (a), r10056 (ii) (v): THE ATTACH's PLACE — asked of the HARNESS's store, never of its name, and READING NOTHING: its own
  *  place (`placeOf`; claude's: the path a find answered, else its folder's own path, computed — never statted: a path with no file
@@ -495,6 +496,8 @@ function statOnce(fp) {
   if (!p) { p = fs.promises.stat(fp).catch(() => null); STATS.set(fp, p); p.then(() => { if (STATS.get(fp) === p) STATS.delete(fp); }); }
   return p;
 }
+/** the kept state a list was seeded from, by its stamp (null: none) */
+const keptFromOf = (stamp) => (stamp && stamp.kept) || null;
 /** LINE 6 (law a): a SHOWN window's attach walks its conversation's pass — only when the PAGE stated that a person sees that window
  *  now (`seen`); an attach that states nothing walks nothing. → { walk } (a walk started) | { joined } (one was in flight) */
 async function attachWalk({ backend = 'claude', conv = null, cwd = '', host = null, prefix, seen, stamp = null, fp: fpGiven = null }) {   // `stamp`: of the list, where it is loaded
@@ -503,14 +506,14 @@ async function attachWalk({ backend = 'claude', conv = null, cwd = '', host = nu
   if (!fp) { try { fp = await attachPlace(backend, conv, cwd); } catch { return { walk: false, why: 'no-place' }; } }   // r10056 (v): a locator that threw is no «no-file»
   if (!fp) return { walk: false, why: 'no-file' };
   const none = await noOlderPart(fp, stamp); if (none) return { walk: false, why: none };
-  const t = await walkPass(fp, backend, { prefix, threadId: conv, why: 'attach' });
+  const t = await walkPass(fp, backend, { prefix, threadId: conv, why: 'attach', keptFrom: keptFromOf(stamp) });
   if (t.done) t.done.catch(() => { });
   return { walk: !t.joined, joined: !!t.joined, fp };
 }
 /** LINE 6, the second form: a person's first turn toward older history (the route's `walk=1`) walks the pass — joined if in flight */
-async function firstTurnWalk({ fp, backend = 'claude', prefix, threadId }) {
+async function firstTurnWalk({ fp, backend = 'claude', prefix, threadId, stamp = null }) {
   if (!fp || isDeviceHandle(fp) || !require('./history-pass.js').passable(backend || 'claude')) return { walk: false };
-  const t = await walkPass(fp, backend, { prefix, threadId, why: 'first-turn' });
+  const t = await walkPass(fp, backend, { prefix, threadId, why: 'first-turn', keptFrom: keptFromOf(stamp) });
   if (t.done) t.done.catch(() => { });
   return { walk: !t.joined, joined: !!t.joined };
 }
@@ -1470,7 +1473,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       return { messages: sl.messages, fromLine: sl.fromLine, toLine: sl.toLine, runCut: sl.runCut };
     } catch (e) { if (!named) throw e; return namedRefusal(e); }
   }
-  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, follows = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = null, ceilLine = null, results = false, resultsSince = null, parts, once = null, bytes = null } = {}) {
+  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, follows = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = null, ceilLine = null, results = false, resultsSince = null, parts, once = null, bytes = null, since = null } = {}) {   // `since`: when the ask this page is read for began (one may read up to four, src/server/read-once-file.js pageOf): the wait is the ask's, not each page's
     // A RECORD IS READ ONCE (row B-54e3, unit B): `once` = the places of the asking window (src/read-once.js placesFor). The page is drawn whole all the same, for what a rewind took back is
     // told by the cards it was said behind; with it goes `apart`, what its own records say by themselves, by which the caller lays each at its one place (src/read-once.js onePlace). Never in an answer
     const cardsOf = async (list) => { const r = norm(ref); await new Promise((res) => setImmediate(res)); const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId }); gateRun(r, () => mm.convertHistory(list)); return mm.tail(mm.total); };   // the loop turns between two conversions
@@ -1487,7 +1490,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // slab below, said by `cards` (its reason). Without `ranges` this door answers E1's slab byte for byte
     let cards = null;
     if (ranges) {
-      const rc = await rangeCardsOf(ref, fp, fromLine, toLine, { prefix, down: snapEnd, cutKey, seeded, keptFrom, waitMs: rangeWaitMs ?? PAGE_WAIT_MS, ceil: Number.isFinite(ceilLine) ? ceilLine : null, bytes });
+      const rc = await rangeCardsOf(ref, fp, fromLine, toLine, { prefix, down: snapEnd, cutKey, seeded, keptFrom, waitMs: rangeWaitMs ?? PAGE_WAIT_MS - (since === null ? 0 : Date.now() - since), ceil: Number.isFinite(ceilLine) ? ceilLine : null, bytes });
       if (rc && Array.isArray(rc.messages)) {
         const page = { messages: rc.messages, fromLine: rc.fromLine, toLine: rc.toLine, runCut: null, cards: 'range' };
         // the pass hands on cards, not their records: they are read here, with the EDGE lines before the page and behind it, for a card may begin above it and its last one has the words of what follows;
@@ -1574,13 +1577,14 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   async function rangeCardsOf(ref, fp, fromLine, toLine, { prefix = 'gap', down = false, cutKey = null, seeded = false, keptFrom = null, waitMs = PAGE_WAIT_MS, ceil = null, bytes = null } = {}) {
     const r = norm(ref);
     if (isDeviceHandle(fp) || r.host) return { notHere: 'device' };   // the hub's own copy of such a file too (主开发 r16782, row 8): its list has no stamp, so nobody could say where these cards end and the list begins
+    if (!(waitMs > 0)) return { notHere: 'late' };   // an earlier page of the same ask waited it out
     const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), ...(Number.isFinite(ceil) ? { ceil } : {}), ...(seeded ? { seeded: true } : {}), ...(keptFrom ? { keptFrom: { byte: keptFrom.byte, hash: keptFrom.hash } } : {}), keep: keepOpt(), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
     // E4 law (b), 主开发 r9600: ONE WALK A CONVERSATION — a walk of this pass in flight (an attach's, a first turn's) is JOINED within this
     // page's own wait (a person waits here: the walk's pages go first from now, law c), then the range is asked; past the wait: «late»
     const key = walkKey(fp, prefix, r.sessionId);
     if (bytes > reachOf(waitMs)) {   // (a file a walk covers in the wait is asked for as it is: nothing is asked beside it)
       const w = WALKING.get(key), held = w && (w.pos > 0 || w.size > 0) ? w.pos : await heldNow(fp, r.backend, prefix, r.sessionId);
-      if (held !== null && bytes - held > reachOf(waitMs)) { walkPass(fp, r.backend || 'claude', { prefix, threadId: r.sessionId, why: 'page' }).then((t) => t.done && t.done.catch(() => { })); return { notHere: 'late' }; }
+      if (held !== null && bytes - held > reachOf(waitMs)) { walkPass(fp, r.backend || 'claude', { prefix, threadId: r.sessionId, why: 'page', keptFrom }).then((t) => t.done && t.done.catch(() => { })); return { notHere: 'late' }; }
     }
     const t0 = Date.now();
     const turn = await walkTurn(key, 'page', () => convertAsk(key, fp, r.backend || 'claude', q), { attended: true, deadline: t0 + waitMs });

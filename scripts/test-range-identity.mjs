@@ -827,8 +827,8 @@ console.log('§16 PAST THE BUDGET (主开发 r8943 (A)): the pass stopped and it
   ok(/too large/.test(wo) && /page by page/.test(wo) && /still being read/.test(wl) && !/drawn in full/.test(wl) && /could not be read as a whole/.test(wn) && [wo, wl, wn].every((w) => / a subagent or workflow whose end is on a later page may show as still running\.$/.test(w)) && HC.rangeNoteWords('range') === null && HC.rangeNoteWords('device') === null && HC.rangeNoteWords(undefined) === null,
     `the page's sentences: «${wo}» · «${wl}» · «${wn}» (the late one promises nothing of the next page; what such a page may leave unsaid is the end of a helper: a tool's result it asks for by itself, 主开发 r16782); a range, a paired machine's slab, an older hub's answer: none`);
   const SKs = read('src/lib/chat-view-seek.js');
-  ok(HC.rangeNoteOnce('over-budget') && HC.rangeNoteOnce('unseeded') && !HC.rangeNoteOnce('late') && !HC.rangeNoteOnce('lane') && /const saidOnce = rangeNoteOnce\(data && data\.cards\) && !!this\._messageList\.querySelector\(`\.chat-range-note\[data-range-note="\$\{data\.cards\}"\]`\);/.test(SKs) && /if \(words && !saidOnce\) \{/.test(SKs) && /this\._messageList\.insertBefore\(note, insRef\);/.test(SKs),
-    'the page draws the sentence where the page it came with begins: past the budget, and in a list opened before its older part had been read, once among the drawn pages; a late or a lane-failed page at each such page');
+  ok(HC.rangeNoteOnce('over-budget') && HC.rangeNoteOnce('unseeded') && HC.rangeNoteOnce('late') && !HC.rangeNoteOnce('lane') && /const saidOnce = rangeNoteOnce\(data && data\.cards\) && !!this\._messageList\.querySelector\(`\.chat-range-note\[data-range-note="\$\{data\.cards\}"\]`\);/.test(SKs) && /if \(words && !saidOnce\) \{/.test(SKs) && /this\._messageList\.insertBefore\(note, insRef\);/.test(SKs),
+    'the page draws the sentence where the page it came with begins: past the budget, in a list opened before its older part had been read, and where the walk is still on its way, once among the drawn pages; a lane-failed page at each such page');
   // THE SYSTEM WINDOW counts the conversations past the budget
   const c = MC.memoryCensus({ main: { rss: 1 << 30, heapTotal: 1 << 26, heapUsed: 1 << 25 }, workers: [{ name: 'transcript#2', mem: { heapTotal: 1 << 24, heapUsed: 1 << 23, counted: { name: 'convert passes', bytes: 1 << 20, count: 1, unit: 'pass', ceiling: 64 << 20, over: 2 } } }] });
   const wr = MC.censusRows(c).workers[0], SRs = read('src/lib/sidebar-rail.js');
@@ -1299,7 +1299,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
   // its worker holds nothing: a status is answered at once, «not held» (r9990: the seed asks it when a walk in flight has not paged yet)
   const stubLane = () => { const calls = []; CX.transcriptConvertAsync = (fp, backend, q, opts) => { if (q && q.kind === 'status') return Promise.resolve({ held: false, at: 0, byte: 0 }); let res; const pr = new Promise((r) => { res = r; }); calls.push({ fp, kind: q && q.kind, page0: !!(opts && typeof opts.pageOf === 'function' ? opts.pageOf(0) : opts && opts.page), opts, res }); return pr; }; return calls; };
   const ENa = entriesOf(A.L), La = runStarts(A.L).filter((k) => k > 0)[4], stampOf = (fp) => ({ byte: ENa[La].start, ino: fs.statSync(fp).ino, dev: fs.statSync(fp).dev, skipped: La, runCut: null }), PART = { byte: ENa[La].start, ino: 0 };   // PART: the start of a list that begins inside its file, so that it has an older part (these files are small: with no start known none is walked, (e))
-  const svcOf = (T) => T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), hosts: null });
+  const svcOf = (T) => T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), hosts: null }), ONCE_OF = require(path.join(REPO, 'src/read-once.js'));
   try {
     // (a) SHOWN IS THE PAGE's OWN WORD: the hub walks only for an attach whose page said `seen: true`; it never infers it
     const words = async (T) => {
@@ -1422,7 +1422,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       return { why: r.why, seeded: !!r.seed, toWalk: r.toWalk, asks };
     };
     const maS = statusAtEnd(CX, 'n'), maSRed = statusAtEnd(LINEPLACE, 'r');
-    const ma = await heldLong(TSM), maRed = await heldLong(copyOf([["  return !r || typeof r.held !== 'boolean' ? null : r.held && Number.isFinite(r.byte) ? r.byte : 0;", "  return !r || typeof r.held !== 'boolean' ? null : r.held && Number.isFinite(r.at) ? r.at : 0;"]]));
+    const ma = await heldLong(TSM), maRed = await heldLong(copyOf([["  return !r || typeof r.held !== 'boolean' ? null : r.held && (kept || !r.kept) && Number.isFinite(r.byte) ? r.byte : 0;", "  return !r || typeof r.held !== 'boolean' ? null : r.held && Number.isFinite(r.at) ? r.at : 0;"]]));
     ok(maS.held === true && maS.byte === maS.size && maS.at < maS.size && maSRed.byte !== maSRed.size
       && ma.why === 'seeded' && ma.seeded && ma.toWalk === 0 && J(ma.asks) === J(['status', 'seed']) && maRed.why === 'beyond-reach' && !maRed.seeded && !maRed.asks.includes('seed'),
       `MUST A (主开发 r9990): ONE UNIT FOR ONE JUDGEMENT — the real lane's status of a pass at its file's end answers byte ${maS.byte} of the file's ${maS.size} (its line place ${maS.at}); a 200 MiB file whose pass the worker holds at its end: the shown attach asks ${J(ma.asks)} and is «${ma.why}» (${ma.toWalk} bytes to walk) — RED (the line place): the status answers ${maSRed.byte}; the reach reading it answers «${maRed.why}», asking ${J(maRed.asks)}`, { maS, maSRed, ma, maRed });
@@ -1598,6 +1598,9 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       `(iv) NOBODY WAITS LONGER THAN BEFORE (主开发 r17893): a file whose rest is more than a walk covers in the page's wait — the hub's own page («${pg.none.cards}», ${pg.none.n} cards, ${pg.none.ms} ms) and the walk begun (asks ${pg.none.asks}); a walk on its way with too much left: the same, no second walk (${pg.going.asks}); held to its end: «${pg.all.cards}» (${pg.all.asks}); nobody can say: asked and waited for (${pg.unknown.asks}); a file in reach: nothing asked beside the range (${pg.small.asks}) — RED (not weighed): ${pg.red.ms} ms of a wait of ${WAIT}, asks ${pg.red.asks}`, pg);
     ok(pg.index.cards === 'late' && pg.index.asks === 'pass' && pg.index.ms < WAIT - 20 && pg.indexRed.cards === 'late' && pg.indexRed.ms >= WAIT - 20 && pg.nobody.asks === 'status,pass',
       `(iv) …and a walk that still builds the line index is judged by its own place, not the index's: the index at nine tenths, the walk at the first byte: answered after ${pg.index.ms} ms — RED (the index's place taken for the walk's): ${pg.indexRed.ms} ms of a wait of ${WAIT}; the walk a page begins is a person's (${pg.none.asks}) — RED (not said): ${pg.nobody.asks}`, { index: pg.index, indexRed: pg.indexRed, nobody: pg.nobody });
+    const keptIs = await olderPage(LONGER, { ...ALL, kept: true }), keptRed = await olderPage(copyOf([RATE, ['r.held && (kept || !r.kept) && ', 'r.held && ']]), { ...ALL, kept: true });
+    ok(keptIs.cards === 'late' && keptIs.asks === 'status,pass for a person' && keptIs.ms < WAIT - 20 && keptRed.asks === 'status,range',
+      `(iv) …and a kept state that is held says nothing of the walk (主开发 r17937): the range is walked from the first byte, so the hub's own page answers at once, after ${keptIs.ms} ms of a wait of ${WAIT} (asks ${keptIs.asks}) — RED (taken for walked): the range is asked and waited for (${keptRed.asks})`, { keptIs, keptRed });
     // …AND THE WAIT ITSELF is the page's own, inside two seconds; the results of a page's calls keep theirs. RED: the page waits as long as the results
     const SHORT = [['const PAGE_WAIT_MS = 1500;', 'const PAGE_WAIT_MS = 30;'], ['RANGE_WAIT_MS = 10000,', 'RANGE_WAIT_MS = 1500,']];
     const plainWait = async (T) => {
@@ -1607,6 +1610,18 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     };
     const pw = await plainWait(copyOf(SHORT)), pwRed = await plainWait(copyOf([...SHORT, ['waitMs: rangeWaitMs ?? PAGE_WAIT_MS', 'waitMs: rangeWaitMs ?? RANGE_WAIT_MS']]));
     ok(pw === 'late' && pwRed === 'still waiting' && TS_SRC.includes('agentWaitOf(rangeWaitMs, Date.now() - resultsSince) : rangeWaitMs ?? RANGE_WAIT_MS'), `…and the wait is the page's own (1.5 s, the hub's own page in the rest of the two): «${pw}» at its end; the results of a page's calls keep their ten seconds — RED (one wait for both): «${pwRed}»`);
+
+    // …AND IT IS THE ASK's, NOT EACH PAGE's (主开发 r17937): an ask whose pages come out empty (every record has its place elsewhere) reads on, up to four of them, and all four share one wait. RED: a road that hands no
+    // beginning on: each page waits its own
+    const PO = require(path.join(REPO, 'src/server/read-once-file.js')), ONE = 300, askOfFour = async (handed) => {
+      const T = copyOf([['const PAGE_WAIT_MS = 1500;', `const PAGE_WAIT_MS = ${ONE};`]]), svc = svcOf(T), begun = Date.now(), words = []; T._walksForTest.reset(); CX.transcriptConvertAsync = () => new Promise(() => { });
+      const read1 = async (at) => { const to = at === null ? A.L.length : at, x = await svc.gapSlabAt({ backend: 'claude', sessionId: SID, cwd: HOME }, PF, Math.max(0, to - 4), to, { prefix: PREFIX, ranges: true, ...(handed ? { since: begun } : {}) }); words.push(x.cards); return x; };
+      try { const x = await PO.pageOf(ONCE_OF.placesFor([], {}), read1, async () => ({ cards: [], said: null, took: 0 })); return { pages: words.length, words: [...new Set(words)].join(), from: x.page.fromLine, ms: Date.now() - begun }; }
+      finally { CX.transcriptConvertAsync = real; T._walksForTest.reset(); }
+    };
+    const four = await askOfFour(true), fourRed = await askOfFour(false), RSo = read('src/routes/sessions.js');
+    ok(four.pages === 4 && four.words === 'late' && four.ms >= ONE - 20 && fourRed.pages === 4 && fourRed.ms - four.ms >= 2 * ONE && /since = Date\.now\(\), read = async \(line\) => \{/.test(RSo) && / once, since, bytes: gap\.read \?/.test(RSo),
+      `…and it is the ask's, not each page's: an ask that read ${four.pages} pages, not one of them in time («${four.words}»), waited ${four.ms} ms in all where one wait is ${ONE} — RED (the ask's beginning not handed on): ${fourRed.ms} ms`, { four, fourRed });
 
     // 主开发 r10056 (iii): A PERSON's OWN ASK STILL TRIMS AS BEFORE — a person's range ask of A past a budget of one pass pushes out B,
     // which a person paged a moment ago (persons compete by age, as before); RED: a copy whose guard ignores the asking ask's nature
@@ -1979,17 +1994,17 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
     reset(CXk); const fO = fileK('order', A.L), iO = askM(CXk, fO, { kind: 'pass' }).__kept[0], kO = putK(iO), EO = entriesOf(A.L), szO = fs.statSync(fO).size, stampO = { byte: EO[runStarts(A.L).filter((x) => x >= kO.cp.line).pop()].start, ino: fs.statSync(fO).ino };
     const bbO = fs.readFileSync(path.join(KDIR, iO.name)); KS.keep([{ ...iO, ab: bbO.buffer.slice(bbO.byteOffset, bbO.byteOffset + bbO.byteLength) }]); await KS.load(); await flush();
     const RATEO = (sec) => `const WALK_RATE = ${Math.floor(((szO - kO.cp.start) + szO) / 2 / sec)};`, tsOf = (more = [], sec = 20) => { let src = read('src/transcript-service.js'); for (const [x, y] of [['const WALK_RATE = 400e6;', RATEO(sec)], ['const WARM_BYTES = 8 * 1024 * 1024;', 'const WARM_BYTES = 0;'], ...more]) src = anchored(src, x, y, '§27 (k)'); const tsFile = path.join(REPO, 'src/transcript-service.js'), m = new Module27(tsFile, null); m.filename = tsFile; m.paths = Module27._nodeModulePaths(path.dirname(tsFile)); m._compile(src, tsFile); return m.exports; };
-    const orderOf = async (T, { sec = 20, page = { bytes: 4096, ms: 60000 } } = {}) => {
+    const orderOf = async (T, { sec = 20, page = { bytes: 4096, ms: 60000 }, landed = false } = {}) => {   // `landed`: the seed is asked once the walk's first page has come home, and not beside it
       const pool = new SafeFs27({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript', poolSize: 1, laneFor: (op) => (op === 'convert' ? 'convert' : null), laneOpts: { convert: { hungMs: 0 } } }), W = T._walksForTest, asks = [];
-      let open = null, first = null; const gate = new Promise((r) => { open = r; });
+      let open = null, first = null, here = null; const gate = new Promise((r) => { open = r; }), paged = new Promise((r) => { here = r; });
       try {
         CXk._setTranscriptPoolForTest(pool); W.reset();
         CXk.transcriptConvertAsync = (fp, b, q, o) => {
           asks.push(q.kind); if (q.kind !== 'pass') return realAsync(fp, b, q, o);
-          return (async () => { const x = await pool.lane('convert').call('convert', { fp, backend: b, q, page }); if (x && x.__foldMore) { first = x.__foldMore; o.onPage(first); } await gate; return realAsync(fp, b, q, o); })();   // the walk stands after its first page till the leg says: on its way
+          return (async () => { try { const x = await pool.lane('convert').call('convert', { fp, backend: b, q, page }); if (x && x.__foldMore) { first = x.__foldMore; o.onPage(first); } } finally { here(); } await gate; return realAsync(fp, b, q, o); })();   // the walk stands after its first page till the leg says: on its way
         };
         const at = { conv: SID, fp: fO, prefix: PREFIX, seen: true, stamp: stampO };
-        await T.attachWalk(at); const s = await T.attachSeed({ ...at, boundMs: sec * 1000 }), w = [...W.WALKING.values()][0] || null;
+        await T.attachWalk(at); if (landed && W.WALKING.size) await paged; const s = await T.attachSeed({ ...at, boundMs: sec * 1000 }), w = [...W.WALKING.values()][0] || null;
         const out = { why: s.why, kept: s.kept === true, going: !!w && w.pos < kO.cp.start, drives: W.WALK_COUNT.drives, first, asks: asks.join() };
         open(); if (w) await w.done;
         if (s.seed) out.page = (await T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SSk.SessionMessages(x, undefined, {}), hosts: null }).gapSlabAt({ backend: 'claude', sessionId: SID, cwd: HOME }, fO, 0, 4, { prefix: PREFIX, ranges: true, seeded: true, keptFrom: s.seed.kept, rangeWaitMs: 60000 })).cards;
@@ -1999,13 +2014,31 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
     const od = await orderOf(tsOf()), odRed = await orderOf(tsOf([['  let kk = kleft > 0 ?', '  let kk = !w && kleft > 0 ?']]));   // stale-pins: kept — the red copy's own text
     // …and in the first moment of all, when the walk still builds the line index: that page's place is the index's, far past the state's, and the walk stands at the first byte. The file grew by a few lines since: the state's checkpoint was its last one, and no page could stand between that and the end
     fs.appendFileSync(fO, Array.from({ length: 6 }, (_, i) => `${JSON.stringify({ type: 'user', uuid: U(9100 + i), parentUuid: null, isSidechain: false, timestamp: iso(9100 + i), sessionId: SID, message: { role: 'user', content: `and one more, ${i}` } })}\n`).join('')); const szG = fs.statSync(fO).size;
-    const IDX = { bytes: kO.cp.start + Math.floor((szG - kO.cp.start) / 2), chunk: 512, ms: 60000 }, ix = await orderOf(tsOf(), { page: IDX }), ixRed = await orderOf(tsOf([['w.pos = m.walked ?? m.pos;', 'w.pos = m.pos;']], 1), { page: IDX, sec: 1 });
+    const IDX = { bytes: kO.cp.start + Math.floor((szG - kO.cp.start) / 2), chunk: 512, ms: 60000 }, ix = await orderOf(tsOf(), { page: IDX, landed: true }), ixRed = await orderOf(tsOf([['w.pos = m.walked ?? m.pos;', 'w.pos = m.pos;']], 1), { page: IDX, sec: 1, landed: true });
     KS._setWriterForTest(null);
     ok(od.why === 'seeded' && od.kept && od.going && od.drives === 1 && od.page === 'range' && odRed.why === 'beyond-reach' && !odRed.kept,
       `(k) ASKED IN THE ORDER OF A REAL OPEN: the walk begun first and still on its way (${od.going}), the list «${od.why}» from the kept state (${od.kept}), ${od.drives} walk of the file; the walk ended, its older page is «${od.page}» (asks: ${od.asks}) — RED (no kept state is looked at while a walk is on its way): «${odRed.why}»`, { od, odRed });
 
     ok(!!ix.first && ix.first.pos > kO.cp.start && ix.first.pos < szG && ix.first.walked === 0 && ix.why === 'seeded' && ix.kept && ix.going && ix.drives === 1 && !ixRed.kept && ixRed.why !== 'seeded',
       `(k) …AND WHILE THE LINE INDEX IS BUILT: its page stands at byte ${ix.first && ix.first.pos}, past the state's ${kO.cp.start}, the walk at ${ix.first && ix.first.walked}: the list is «${ix.why}» from the state (asks: ${ix.asks}) — RED (the index's place taken for the walk's): «${ixRed.why}»`, { ix, ixRed });
+
+    // (l) A WALK BEGUN ANEW FOR A LIST THAT WAS SEEDED FROM A KEPT STATE TAKES THE DIGEST AT THAT STATE's PLACE (主开发 r17937): the file's pass was let go meanwhile, and a page too far off for its wait begins the walk alone
+    // and is the hub's own; the next one, the walk done, is the range's. So it is for the walk of a later attach and of a first turn. The walk's own checkpoints lie elsewhere (a wide spacing stands for a long file's thinned
+    // ones). RED: the place not handed on: the walk goes past it, and every older page of that load is drawn by itself
+    const letGo = async (T, begin) => {
+      reset(CXk); const f = fileK('letgo', A.L), kst = putK(askM(CXk, f, { kind: 'pass' }).__kept[0]), kept = { byte: kst.cp.start, hash: kst.cp.hashAt }, W = T._walksForTest;
+      reset(CXk); CXk._passesForTest(undefined, 1e9); W.reset(); CXk.transcriptConvertAsync = async (fp, b, q) => askM(CXk, fp, q);
+      const svc = T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SSk.SessionMessages(x, undefined, {}), hosts: null });
+      const page = async () => (await svc.gapSlabAt({ backend: 'claude', sessionId: SID, cwd: HOME }, f, 0, 4, { prefix: PREFIX, ranges: true, seeded: true, keptFrom: kept, bytes: fs.statSync(f).size })).cards;
+      try {
+        const at = { fp: f, prefix: PREFIX, stamp: { ...stampO, ino: fs.statSync(f).ino, kept } }, first = begin === 'page' ? await page() : (begin === 'attach' ? await T.attachWalk({ ...at, conv: SID, seen: true }) : await T.firstTurnWalk({ ...at, threadId: SID })).walk;
+        for (const w of [...W.WALKING.values()]) await w.done;
+        return `${first} ${W.WALK_COUNT.drives} ${await page()}`;
+      } finally { CXk.transcriptConvertAsync = realAsync; W.reset(); reset(CXk); }
+    };
+    const lg = [], lgRed = [await letGo(tsOf([["why: 'page', keptFrom })", "why: 'page' })"]]), 'page')]; for (const b of ['page', 'attach', 'turn']) lg.push(await letGo(tsOf(), b)); for (const b of ['attach', 'turn']) lgRed.push(await letGo(tsOf([['const keptFromOf = (stamp) => (stamp && stamp.kept) || null;', 'const keptFromOf = () => null;']]), b));
+    ok(J(lg) === J(['late 1 range', 'true 1 range', 'true 1 range']) && J(lgRed) === J(['late 1 unseeded', 'true 1 unseeded', 'true 1 unseeded']) && /threadId: resolvedSessionId, stamp: seam\.stamp \}\)/.test(read('src/routes/sessions.js')),
+      `(l) THE FILE's PASS WAS LET GO: a list seeded from a kept state, its walk begun anew by a page, by a later attach, by a first turn («what it answered, walks, the older page behind it»): ${lg.join(' · ')} — RED (the state's place not handed to the walk): ${lgRed.join(' · ')}`, { lg, lgRed });
 
     // (f) NOTHING OF IT ON THE MAIN LOOP: a shown attach seeded from a kept state through the REAL lane — the main thread reads no state
     // and parses none (counted); the loop's longest turn during it is printed, not judged (a count stands for the law)

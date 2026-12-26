@@ -78,6 +78,7 @@ class List {
     if (sel === '[data-msg-id], [data-card-id]') return this.cards.filter((c) => c.dataset.msgId != null || c.dataset.cardId != null);
     if (sel === '.chat-msg' || sel === '.chat-msg, .chat-msg-system') return [...this.cards];
     if (sel === ':scope > .chat-run-collapsed') return this.cards.filter((c) => c.classList.contains('chat-run-collapsed'));
+    const noted = /^\.chat-range-note\[data-range-note="([\w-]+)"\]$/.exec(sel); if (noted) return this.cards.filter((c) => c.dataset.rangeNote === noted[1]);
     throw new Error(`the stand-in list was asked «${sel}»: a selector it does not know`);
   }
   get ids() { return this.cards.map((c) => c.dataset.msgId || c.dataset.cardId).join(' '); }
@@ -299,6 +300,33 @@ await leg('§2 the same press once more', async () => {
   }
   ok(bad.length === 0, `never over a newer act (${Object.keys(ACTS).join(', ')}): the press is not made again, and says nothing`, bad);
 });
+await leg('§2 a second press while the first is made again', async () => {
+  /** the map asked again is held; `act` = what the reader presses meanwhile, `then` = what is let come behind the map */
+  const meanwhile = async (Of, act, then = () => { }) => {
+    let go = null; const x = oldMap(Of); x.gate = new Promise((res) => { go = res; });
+    const first = x.v._jumpToFileTime(TURN.ts, 4000); await tick(); const second = act(x); await tick(); const held = x.seen.asks.join(); go(); await tick(); then();
+    const got = [at(await first), at(await second)]; clearTimeout(x.v._jumpGuardTimer); clearTimeout(x.v._cvRestoreTimer);
+    return { got: got.join(), held, asks: x.seen.asks.join(), maps: x.seen.maps, said: x.seen.said.length };
+  };
+  const row = (x) => x.v._jumpToFileTime(TURN.ts, 4100), g = await meanwhile(ChatView, row), r = await meanwhile(await seekWithout('mark-gone', [['this._gapMinimapActive = false;   // the strip stands', 'this._gapMinimapActive = false; this._gapMapFile = null;   // the strip stands']]), row);
+  ok(g.got === ',4320' && g.held === '3700 the-file,3800 the-file' && g.asks === '3700 the-file,3800 the-file,4020 the-file-now' && g.maps === 1 && g.said === 0, 'a second press while the map is asked again: its line is of the old file, so it is refused by that file\'s mark, waits for the same map and goes on to its turn; the first one ends', g);
+  ok(r.held === '3700 the-file,3800 no mark' && r.got === ',4100' && r.said === 0, 'RED (the mark let go with the map): the old line is asked for in the new file, and the press lands on another message with no word', r);
+  // …and a jump of another kind: a search hit that names no card, its page on the way as the map comes
+  const hit = async (Of) => { let page = null; const gate = new Promise((res) => { page = res; }); return meanwhile(Of, (x) => { const read1 = x.v._gapFetch; x.v._gapFetch = async function (url) { const a = await read1.call(this, url); if (/startLine=3900&/.test(url)) await gate; return a; }; x.v._noteUserNav('search'); return x.v.jumpToFileMatch({ line: 4200, ts: T0 - 4800000, file: 'the-file-now' }); }, () => page()); };
+  const h = await hit(ChatView), hRed = await hit(await seekWithout('over-its-word', [["if (once && !overtaken()) this._jumpMiss = 'crossed';", "if (once) this._jumpMiss = 'crossed';"]]));
+  ok(h.got === ',4200' && h.said === 0 && hRed.got === ',', 'a hit pressed meanwhile lands: the older press writes nothing over what became of the newer jump; RED: the hit\'s page is drawn, and the hit is said not to be shown', { h, hRed });
+});
+await leg('§2 refused for good, it is said with its Retry', async () => {
+  const kinds = (x) => x.seen.rows.map((y) => typeof y.retry).join();
+  /** refused twice, or the map not read again: what the rows offer, and where the Retry goes once the file, or the map, is there */
+  const twice = async (Of) => { let shut = true; const x = oldMap(Of, { refuse: (url) => shut || /[?&]file=the-file(&|$)/.test(url) }), r = await x.v._jumpToFileTime(TURN.ts, 4000), rows = kinds(x); shut = false; return `${at(r)} ${rows} ${at(await x.seen.rows.at(-1).retry?.())}`; };
+  const mapless = async (Of) => { let away = true; const x = oldMap(Of), read1 = x.v._gapFetch; x.v._gapFetch = async function (url) { return away && /[?&]fullturnmap=1/.test(url) ? mapReply(undefined) : read1.call(this, url); }; const r = await x.v._jumpToFileTime(TURN.ts, 4000), rows = kinds(x); away = false; return `${at(r)} ${rows} ${at(await x.seen.rows.at(-1).retry?.())}`; };
+  const R = await seekWithout('no-hand', [['retry: once === null ? null : again });', 'retry: null });']]), g = [await twice(ChatView), await mapless(ChatView)], r = [await twice(R), await mapless(R)];
+  ok(g.join(' · ') === 'null undefined,function 4320 · null function 4320', 'a press refused a second time, and one whose map did not come: said, and its Retry makes the press again, which lands', g);
+  ok(r.join(' · ') === 'null undefined,object null · null object null', 'RED (the hand not given): said, with nothing to press', r);
+  const x = oldMap(ChatView), h = await x.v.jumpToFileMatch({ line: 4000, ts: T0 - 5000000, id: 's:u:none', file: 'the-file' }); clearTimeout(x.v._jumpGuardTimer);
+  ok(h === null && x.seen.rows.length === 2 && x.seen.rows.every((y) => !y.retry), 'a hit whose line is of a file that is no more: its search begins again by itself, and a Retry by the old mark would be refused: none is offered', x.seen.rows.map((y) => [y.text, typeof y.retry]));
+});
 await leg('§2 a line goes with the file it is a line of', async () => {
   // the hub's answer for a list of another file waits to be laid (chat-picture.js `_picture`), and a press lays it: the map of before is forgotten with the list it was drawn for
   const lays = { _noteUserNav() { this._lastNavAt = (this._lastNavAt || 0) + 1; if (this._picture) { this._picture = null; this._gapMapFile = null; this._gapMinimapActive = false; } } };
@@ -321,6 +349,18 @@ await leg('§2 a line goes with the file it is a line of', async () => {
   const beside = async (Of) => { const x = oldMap(Of), el = new Card({ line: 4000, msgId: 's:u:other' }, { gap: true }); el._lineFile = 'the-file-now'; x.list.appendChild(el); return what(x, await x.v._jumpToFileTime(TURN.ts, 4000)); };
   const b = await beside(ChatView), bRed = await beside(await seekWithout('any-file', [['|| (of && el._lineFile && el._lineFile !== of))) el = null;', ')) el = null;']]));
   ok(b.at === 4320 && b.asks === '3700 the-file,4020 the-file-now' && bRed.at === 4000 && bRed.asks === '', 'a drawn card with that number in another file is not the line\'s; RED: the press goes to it', { b, bRed });
+  // …nor a search hit's
+  const besideHit = async (Of) => { const x = oldMap(Of, { over: { _teleported: true } }), el = new Card({ line: 4320, msgId: 's:u:other', ts: T0 - 4740000 }, { gap: true }); el._lineFile = 'the-file'; x.list.appendChild(el); const r = await x.v.jumpToFileMatch({ line: 4320, ts: T0 - 4680000, file: 'the-file-now' }); clearTimeout(x.v._jumpGuardTimer); clearTimeout(x.v._cvRestoreTimer); return `${at(r)} ${x.seen.asks.join()}`; };
+  const bh = await besideHit(ChatView), bhRed = await besideHit(await seekWithout('any-file-hit', [['if (el && match.file && el._lineFile && el._lineFile !== match.file && el !== byId()) el = null;', '']]));
+  ok(bh === '4320 4020 the-file-now' && bhRed === '4320 ', 'a hit in the file as it stands, and a drawn card of that number of the old one: the hit\'s own page is read; RED: the old card is taken for it, and nothing is asked', { bh, bhRed });
+  // the map's other door, by a place in the list: it lets the waiting list in as it asks where that place is now, so the file is taken first
+  const byPlace = async (src) => { const x = oldMap(ChatView, { over: { ...lays, _mapSeat(idx) { this._noteUserNav(); return idx; }, async jumpToIndex(idx, o) { return o.older(); } } }), a = src.indexOf('(idx, turn) => { const '); x.v._picture = {}; return what(x, await new Function(`return ${src.slice(a, src.indexOf('\n', a)).replace(/,$/, '')};`).call(x.v)(280, { ts: TURN.ts, line: 4000 })); };
+  const p = await byPlace(VIEW), pRed = await byPlace(anchored(VIEW, 'const of = this._gapMapFile || null, at = this._mapSeat?.(idx) ?? idx;', 'const at = this._mapSeat?.(idx) ?? idx, of = this._gapMapFile || null;', 'the list let in first'));
+  ok(p.at === 4320 && p.asks === '3700 the-file,4020 the-file-now' && p.said === 0 && pRed.at === 4000 && pRed.asks === '3700 no mark', 'a press by place whose turn the hub\'s list let go of, while such a list waits: its line goes with the file of the map it was pressed on; RED: with none, and it lands on another message', { p, pRed });
+  // a waiting question's line is told by the hub, of the file as it stands: the map's mark, which may be the old file's, is not handed with it
+  const chip = async (Of) => { const x = oldMap(Of, { over: { _historyFloor: { at: 10, line: 8000 }, _floorAt: () => 10, _askElement: () => null, _pendingAsks: [{ requestId: 'q', msgId: null, msgIndex: null, line: 4320, at: T0 - 4680000 }] } }); try { await x.v.jumpToPendingAsk('q'); } catch { /* its toast has no page to stand on */ } clearTimeout(x.v._jumpGuardTimer); clearTimeout(x.v._cvRestoreTimer); return x.seen.asks[0]; };
+  const c = await chip(ChatView), cRed = await chip(await viewWithout('chip-mark', [["ts: Number(a.at) || 0, file: '' });", 'ts: Number(a.at) || 0, file: this._gapMapFile || null });']]));
+  ok(c === '4020 no mark' && cRed === '4020 the-file', 'the chip of a waiting question asks by its line alone; RED: with the mark of the map, and it is refused', { c, cRed });
 });
 await leg('§2 the newest press', async () => {
   let go = null; const stales = [];

@@ -1520,17 +1520,17 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     const PLANT = (word, pages) => `(() => { if (!window.__vsFetch0) window.__vsFetch0 = window.fetch; let n = 0; window.fetch = async (u, o) => { const r = await window.__vsFetch0(u, o); if (typeof u === 'string' && u.includes('/api/session-history-gap') && /[?&]endLine=/.test(u)) { const j = await r.clone().json().catch(() => null); if (j && Array.isArray(j.messages)) return new Response(JSON.stringify({ ...j, cards: n++ < ${pages} ? ${JSON.stringify(word)} : 'range' }), { status: r.status, headers: { 'Content-Type': 'application/json' } }); } return r; }; return 1; })()`;
     const UNPLANT = `(() => { if (window.__vsFetch0) { window.fetch = window.__vsFetch0; window.__vsFetch0 = null; } return 1; })()`;
     const NOTE = { 'over-budget': { en: /too large to draw its older messages as a whole/, zh: /这个会话太大/ }, late: { en: /still being read/, zh: /仍在读取/ } };
-    for (const [word, pages, want, nos] of [['over-budget', 1e9, 1, { en: '17', zh: '18' }], ['late', 2, 2, { en: '19', zh: '20' }]]) {
+    for (const [word, pages, nos] of [['over-budget', 1e9, { en: '17', zh: '18' }], ['late', 2, { en: '19', zh: '20' }]]) {
       for (const lang of ['en', 'zh']) {
         if (!(await stage(lang, 1280, 800, false))) continue;
         await evaljs(PLANT(word, pages));
         try {
           const o = await open(SIDF, `${word} ${lang}`, (x) => x.cards > 0 && x.armed, `§4i (f) ${word} ${lang}: the view open and its probe answered`);
           const f = o ? await wheelUntil(SIDF, (x) => (x.rangeNotes || []).length > 0, 150000, `§4i (f) ${word} ${lang}: the sentence where the older pages begin`) : null;
-          const more2 = f ? await wheelUntil(SIDF, (x) => x.cards > f.cards + 50 && (x.rangeNotes || []).length >= want, 60000, `§4i (f) ${word} ${lang}: the next older page`) : null;
+          const more2 = f ? await wheelUntil(SIDF, (x) => x.cards > f.cards + 50, 60000, `§4i (f) ${word} ${lang}: the next older page`) : null;
           const more = more2 ? await wheelUntil(SIDF, (x) => x.cards > more2.cards + 50, 60000, `§4i (f) ${word} ${lang}: one more older page`) : null;
-          check(`§4i (f) ${word} ${lang}: an older page the hub drew by itself says so in plain words, ${want === 1 ? 'ONCE among the drawn pages' : 'at EACH such page (two planted)'} (${more && more.rangeNotes ? more.rangeNotes.length : 0} sentence(s) after ${more ? more.cards : 0} cards): «${f && f.rangeNotes && f.rangeNotes[0]}» (主开发 r8943 / r9089 (5); the word planted in the page's fetch, said)`,
-            !!f && !!more && more.rangeNotes.length === want && more.rangeNotes.every((x) => NOTE[word][lang].test(x)), sayRow(more || f));
+          check(`§4i (f) ${word} ${lang}: an older page the hub drew by itself says so in plain words, ONCE among the drawn pages${word === 'late' ? ' (two such pages planted)' : ''} (${more && more.rangeNotes ? more.rangeNotes.length : 0} sentence(s) after ${more ? more.cards : 0} cards): «${f && f.rangeNotes && f.rangeNotes[0]}» (主开发 r8943 / r9089 (5); the word planted in the page's fetch, said)`,
+            !!f && !!more && more.rangeNotes.length === 1 && more.rangeNotes.every((x) => NOTE[word][lang].test(x)), sayRow(more || f));
           await shoot(SIDF, `${nos[lang]}-range-note-${word}-${lang}-1280.png`, `(() => { const n = document.querySelector('.chat-range-note'); if (n) n.scrollIntoView({ block: 'center' }); return 1; })()`);
           await closeView(SIDF);
         } finally { await evaljs(UNPLANT); }
