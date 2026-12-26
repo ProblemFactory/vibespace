@@ -14344,7 +14344,7 @@ GATE: scripts/test-new-session-form.mjs ⑩ (the page's own functions over made-
 
 **The law.** A list that the hub writes into by itself needs a road out from the day it has a road in: the entry says who put it there, or nobody can ever tell which of its entries may go. And «not found» is no «gone»: a folder is believed only where something that must be in it was found there.
 
-GATE: scripts/test-gone-entries.mjs, a red copy beside each rule; test-window-goes-on ⑪.
+GATE: scripts/test-gone-entries.mjs, a red copy beside each rule; test-window-goes-on-left-out.
 
 ## WHAT WAS TICKED AT NEW SESSION WENT TO WHATEVER CONVERSATION ITS WINDOW SHOWED FIRST (row B-604a, 主开发 r16792 / r17635, lane lg-providers, 2026-12-25; found by reading, no case of it was looked for on an instance)
 
@@ -14384,4 +14384,4 @@ GATE: scripts/test-gone-entries.mjs, a red copy beside each rule; test-window-go
 - A sentence and the row under it speak from one answer.
 - Where a name is kept to a length, whoever makes one up fits it to that length, and what tells two names apart is never what is cut.
 
-GATE: scripts/test-start-ticks.mjs, a red copy beside each rule; test-may-use ⑧ (the row's own words); test-fork-dialog (a long name, forked three times); test-window-goes-on ⑬ (the real road of a clear, a clear before a word, one brought back); test-new-session-form ④ (no page keeps such a list); the heavy test-new-session-dialog ⓛ (the real form, the real start).
+GATE: scripts/test-start-ticks.mjs, a red copy beside each rule; test-may-use ⑧ (the row's own words); test-fork-dialog (a long name, forked three times); test-window-goes-on ⑫ (the real road of a clear, a clear before a word, one brought back); test-new-session-form ④ (no page keeps such a list); the heavy test-new-session-dialog ⓛ (the real form, the real start).

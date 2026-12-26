@@ -1627,7 +1627,7 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
   fs.rmSync(u.g.file, { recursive: true, force: true }); const uThen = u.g.landNow(), uDisk = fs.readFileSync(u.g.file, 'utf8');
   ok(ru.ok && J(uLand) === J([false, false]) && J(uAt) === J([false, true]) && uLines.length === 1 && !uLines[0].includes('/') && !uLines[0].includes('Ada') && uThen && uDisk.includes(Y) && !uDisk.includes(X),
     'J6: a move that cannot be written is right in memory at once (no grant that somebody asked for: nothing is taken back), is said ONCE in the journal, and is on the disk as soon as that takes it', { ru, uLand, uAt, uSaid });
-  // row B-0848 (主开发 r17371): the next conversation of a clear or a branch — LEFT OUT where the one before is, GIVEN nothing of it (the window's side: test-window-goes-on ⑪)
+  // row B-0848 (主开发 r17371): the next conversation of a clear or a branch — LEFT OUT where the one before is, GIVEN nothing of it (the window's side: test-window-goes-on-left-out)
   {
     const c = (key, o = {}) => ({ kind: 'conversation', key, ...o }), W1 = 'webui:sess-9', wide = { door: BP[0], resource: BP[1], to: [{ kind: 'everyone' }], except: [c(X, { name: 'Ada' }), { kind: 'group', id: 'tg-b9' }] };
     const a1 = GM.leaveOutAlong(wide, [X, W1], Y), a2 = GM.leaveOutAlong(a1.row, [X, W1], Y), a3 = GM.leaveOutAlong(a1.row, Y, Z), byWindow = GM.leaveOutAlong({ ...wide, except: [c(W1)] }, [X, W1], Y);
