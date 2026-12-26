@@ -23,7 +23,10 @@
 // re-opened (its first page): each five-store GET the page starts before the clear is answered by the server before it,
 // held in the page, and handed over only after the clear's broadcasts and every later answer landed, newest first; and
 // a CURRENT status carries the word (the status snapshot every client mirrors names it).
-// CONTROL: a bundle built with THREE surfaces' guards removed — the Job input window listening to its own id only (as
+// THE LIST THAT ASKS TWICE (row B-9a2a, 主开发 r17971): the Background Work window asks for the heads of the jobs, then for the rows it is about to draw.
+// Those rows, answered before the clear, are held on their own and handed over as the very last: the card keeps the cleared sentence.
+// CONTROL: a bundle built with FOUR surfaces' guards removed — the Background Work window drawing the rows of a render that is no longer the
+// latest (its number taken out of the second ask; the word is seen on the card as the last answer lands), the Job input window listening to its own id only (as
 // before r5), Session Properties' history painting whichever fill answers last (r5 ④'s latest-fill guard, which no gate
 // caught when reverted before r6) and the sidebar's change guard dropping a named clear (r5 ②) — round 2 goes RED on
 // exactly those surfaces (the Job input window's title, the taskbar's copy of it, Session Properties' history, the
@@ -432,13 +435,13 @@ const statusBroadcastFirst = () => api('/api/session-status', { method: 'POST', 
 const HOLD_SRC = `(() => {
   if (window.__rcHold) return true;
   const of = window.fetch.bind(window);
-  const H = window.__rcHold = { on: false, q: [] };
+  const H = window.__rcHold = { on: false, heads: false, q: [] };   // heads: the job list's first answer goes through, so that its second is asked
   const RE = /\\/api\\/(session-status(\\/history)?|channel-groups(\\/[^/?]+\\/messages)?|user-todos(\\/[^/?]+)?|tasks|jobs(\\/[^/?]+)?)(\\?|$)/;
   window.fetch = async (u, o) => {
     const url = String((u && u.url) || u).replace(location.origin, '');
     const get = !o || !o.method || String(o.method).toUpperCase() === 'GET';
     const res = await of(u, o);
-    if (!H.on || !get || !RE.test(url)) return res;
+    if (!H.on || !get || !RE.test(url) || (H.heads && url === '/api/jobs?heads=1')) return res;
     const body = await res.text();
     let go; const p = new Promise((r) => (go = r));
     H.q.push({ url, go });
@@ -453,11 +456,17 @@ const clearAll = async (r, label = '') => {
   // Session Properties' select re-focused (its guard stays armed), then a REAL socket drop — every reconnect resync ──
   await P1.evalJs(HOLD_SRC);
   await P1.evalJs(`(async () => { window.__rcSt = (await (await window.fetch('/api/session-status')).json()).statuses; return true; })()`); // read with the hold OFF: the probe never hands the product a stale frame itself
-  await P1.evalJs(`window.__rcHold.q = []; window.__rcHold.on = true; true`);
+  // ── THE LIST'S SECOND ANSWER first: the heads go through, the rows asked for behind them are answered now and held till the very end ──
+  const JOBSWIN = `[...app.wm.windows.values()].find((w) => w._openSpec && w._openSpec.action === 'openJobs')`;
+  const ROWS = `window.__rcHold.q.filter((x) => x.url.startsWith('/api/jobs?ids=') && decodeURIComponent(x.url).includes(${J(JOB[r])}))`;
+  await P1.evalJs(`window.__rcHold.q = []; window.__rcHold.heads = true; window.__rcHold.on = true; ${relayBroadcastJs(`{ type: 'jobs-updated', id: ${J(JOB[r])} }`, "app.ws.globalHandlers")}; true`);
+  const rowsHeld = await P1.waitFor(`${ROWS}.length > 0`, 8000);
+  check(`${label}…and the job list's SECOND answer, the rows it is about to draw (the cleared job among them): read before the clear, held for the very end`, verdictOf(rowsHeld), await P1.evalJs(`window.__rcHold.q.map((x) => x.url)`));
+  await P1.evalJs(`for (const x of ${ROWS}) x.last = true; window.__rcHold.heads = false; true`);
   await P1.evalJs(`(() => { const st = window.__rcSt; delete window.__rcSt; ${relayBroadcastJs(`{ type: 'jobs-updated', id: ${J(JOB[r])} }`, "app.ws.globalHandlers")} ${relayBroadcastJs(`{ type: 'session-status-updated', statuses: st }`, "app.ws.globalHandlers")} const w = [...app.wm.windows.values()].find((x) => x._openSpec && x._openSpec.action === 'openChannel'); if (w) app.wm.closeWindow(w.id); app.openChannel('groups', ${J(GID)}); return true; })()`);
   await sleep(400);
   await P1.evalJs(`(() => { const w = [...app.wm.windows.values()].find((x) => x._sessionPropsKey); const s = w && w.element.querySelector('select'); if (s) s.focus(); app.ws.ws.close(); return true; })()`);
-  const want = ['/api/session-status', '/api/session-status/history', '/api/channel-groups', `/api/channel-groups/${GID}/messages`, '/api/user-todos', '/api/tasks', '/api/jobs', `/api/jobs/${JOB[r]}`];
+  const want = ['/api/session-status', '/api/session-status/history', '/api/channel-groups', `/api/channel-groups/${GID}/messages`, '/api/user-todos', '/api/tasks', '/api/jobs?heads=1', `/api/jobs/${JOB[r]}`];
   const heldAll = () => P1.evalJs(`window.__rcHold.q.map((x) => x.url)`);
   let held = [];
   for (let i = 0; i < 100; i++) { held = await heldAll(); if (want.every((w) => held.some((u) => u === w || u.startsWith(w + '?')))) break; await sleep(150); }
@@ -478,11 +487,16 @@ const clearAll = async (r, label = '') => {
   }
   out.current = !!cur;
   await sleep(1500);
-  // ── the answers handed over NEWEST FIRST: every post-clear answer lands, then the stale ones ──
+  // ── the answers handed over NEWEST FIRST: every post-clear answer lands, then the stale ones. What the page asks BEHIND an answer (the job list's rows)
+  // is held like the rest and is newer than every stale one: it goes next. The rows read before the clear go when nothing else is left ──
   const total = await P1.evalJs(`window.__rcHold.q.length`);
-  for (let k = total - 1; k >= 0; k--) { await P1.evalJs(`(window.__rcHold.q[${k}].go(), true)`); await sleep(100); }
-  await P1.evalJs(`window.__rcHold.on = false; window.__rcHold.q = []; true`);
-  console.log(`    (${staleN} stale answers held before the clear, ${total - staleN} after it; handed over newest first)`);
+  const give = (last) => P1.evalJs(`(() => { const q = window.__rcHold.q; for (let k = q.length - 1; k >= 0; k--) if (!q[k].given && !!q[k].last === ${last}) { q[k].given = true; q[k].go(); return { k }; } return null; })()`);
+  let behind = 0;
+  for (let quiet = 0; quiet < 5; await sleep(100)) { const x = await give(false); if (!x) quiet++; else { quiet = 0; if (x.k >= total) behind++; } }
+  while (await give(true)) await sleep(20);
+  out.rows = { held: !!rowsHeld, drewOld: !!(await P1.waitFor(`((${JOBSWIN})?.element.textContent || '').includes(${J(S[r])})`, 2000)), card: await P1.evalJs(`document.querySelector('.jobs-win .jobs-card[data-job=${J(JOB[r])}]')?.textContent || ''`) };
+  await P1.evalJs(`window.__rcHold.on = false; for (const x of window.__rcHold.q) if (!x.given) x.go(); window.__rcHold.q = []; true`);
+  console.log(`    (${staleN} stale answers held before the clear, ${total - staleN} after it; handed over newest first; ${behind} asked behind them, each handed over next; the job list's rows of before the clear last)`);
   return out;
 };
 
@@ -526,6 +540,7 @@ try {
   await sleep(1200);
   const ra = await clearAll('A');
   check('the clear answered: every kind cleared (the job\'s ask item with it — the cascade — and the CURRENT status entry)', gateOf(ra) && gateOf(ra.ok) && gateOf(ra.current) && gateOf(ra.answers.every((a) => a && a.ok && a.cleared >= 1)) && ra.cleared === 7, ra);
+  check('the job list\'s rows of BEFORE the clear, handed over as the very last answer: the card shows the cleared sentence and never the word', gateOf(ra.rows.held) && !ra.rows.drewOld && ra.rows.card.includes(CT) && !ra.rows.card.includes(S.A), ra.rows);
   await sleep(2500); // the broadcasts, Session Properties' 300 ms debounce, the popup's patches
   check('the guards stayed armed through the broadcasts (client 1\'s select, client 2\'s title field still focused — the words must go anyway)', await P1.evalJs(`document.activeElement && document.activeElement.tagName`) === 'SELECT' && verdictOf(await P2.evalJs(`!!document.activeElement && document.activeElement.classList.contains('task-detail-title')`)), [await P1.evalJs(`document.activeElement && document.activeElement.tagName`), await P2.evalJs(`document.activeElement && document.activeElement.className`)]);
   const afterA1 = await census(P1, 'A');
@@ -561,13 +576,16 @@ try {
   await shot(P1, 'round-a-after');
 
   // ── CONTROL: one surface's cleared re-render removed from the bundle ⇒ round 2 goes RED on exactly that surface ──
-  console.log('③ CONTROL: a bundle whose Job input window re-renders on its own id only (the pre-r5 listener), whose Session Properties paints whichever history fill answers last (r5 ④\'s guard removed) and whose sidebar drops a named clear (r5 ②\'s guard removed)');
+  console.log('③ CONTROL: a bundle whose Job input window re-renders on its own id only (the pre-r5 listener), whose Session Properties paints whichever history fill answers last (r5 ④\'s guard removed) and whose sidebar drops a named clear (r5 ②\'s guard removed), and whose Background Work window draws the rows of a render that is no longer the latest (B-9a2a)');
   const JP = 'src/lib/jobs-panel.js';
   const jsrc = fs.readFileSync(path.join(repo, JP), 'utf8');
   const FIXED = "if (msg.type === 'jobs-updated' && (msg.id === jobId || (Array.isArray(msg.cleared) && msg.cleared.includes(jobId)))) render();";
   const PRE = "if (msg.type === 'jobs-updated' && msg.id === jobId) render();";
   check('CONTROL: the anchor (the window\'s cleared-aware listener) is present once', jsrc.split(FIXED).length === 2);
-  const mutated = jsrc.replace(FIXED, PRE);
+  // …and the Background Work window with the render's number taken out of its SECOND ask (row B-9a2a): the heads of an older render still fall, its rows are drawn
+  const ASKED = 'return listToDraw(r, { stands, folds:', DRAWN = "    if (seq !== renderSeq) return;\n    root.textContent = '';\n    if (!answered(r))";
+  check('CONTROL: the anchors (the render\'s number at the list\'s second ask and at its drawing) are present once', jsrc.split(ASKED).length === 2 && jsrc.split(DRAWN).length === 2);
+  const mutated = jsrc.replace(FIXED, PRE).replace(ASKED, 'return listToDraw(r, { folds:').replace(DRAWN, "    if (r === null) return;\n    root.textContent = '';\n    if (!answered(r))");
   MUT.write(JP, mutated, 'interact-own-id-only', { esm: true });
   const SPP = 'src/lib/session-props.js';
   const ssrc = fs.readFileSync(path.join(repo, SPP), 'utf8');
@@ -601,13 +619,14 @@ try {
   await sleep(1200);
   const rb = await clearAll('B', 'CONTROL: ');
   check('CONTROL: the clear answered', gateOf(rb) && gateOf(rb.ok) && gateOf(rb.current) && rb.cleared === 7, rb);
+  check('CONTROL (B-9a2a): …and the Background Work window draws the word again as the rows of before the clear land last', gateOf(rb.rows.held) && verdictOf(rb.rows.drewOld), rb.rows);
   await sleep(2500);
   const afterB1 = await census(P1, 'B');
   const redB = surfaces(afterB1);
   check('CONTROL: the patched surfaces go RED — the Job input window still names the job (its title, and the taskbar\'s copy of it) after the clear', verdictOf(redB.includes('window:job-interact:openJobInteract:title')), afterB1.dom);
   check('CONTROL (verify r6): …and Session Properties\' history shows the words again — a fill answered before the clear painted last', verdictOf(redB.includes('window:task:openSessionProps')), afterB1.dom);
   check('CONTROL (verify r6): …and the sidebar card\'s status history shows them again — its guard dropped the last clear (a history entry that is not the current status)', verdictOf(redB.includes('sidebar')), afterB1.dom);
-  check('CONTROL: …and ONLY those surfaces — every other surface and every storage is clean on the same run (the stale answers raced every surface)', redB.length > 0 && gateOf(redB.every((s) => /^window:job-interact:|^taskbar$|^window:task:openSessionProps$|^sidebar$/.test(s))) && afterB1.storage.length === 0, [redB, afterB1.storage]);
+  check('CONTROL: …and ONLY those surfaces — every other surface and every storage is clean on the same run (the stale answers raced every surface)', redB.length > 0 && gateOf(redB.every((s) => /^window:job-interact:|^taskbar$|^window:task:openSessionProps$|^sidebar$|^window:jobs:openJobs$/.test(s))) && afterB1.storage.length === 0, [redB, afterB1.storage]);
   check('CONTROL: …while the layout file stays wordless all the same (the server\'s choke point keeps the record, whatever a client draws)', gateOf(await saveLayout(P1)) && !layoutsHave('B'));
   const heapB = await heapHolds(P1, 'B');
   check('CONTROL: …and the HEAP judge sees it too — the product reaches the word (the window\'s title), so excluding Chrome\'s layout cache hides nothing the page holds', verdictOf(heapB.holds), { browserOnly: heapB.browserOnly });
