@@ -1115,7 +1115,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     ok('R17 a process older than every ledger row: the auto rung refuses BY NAME (held-unknown) — no verb, no charge', wu.verbs() === 0 && JSON.stringify(wu.charges()) === '{"A":0,"B":0}' && verdictOf(l.some((x) => /kept \(held-unknown/.test(x))), `verbs=${wu.verbs()} ${JSON.stringify(wu.charges())} | ${l.filter((x) => /reset-credit/.test(x)).join(' | ').slice(0, 300)}`);
     const r = routesOf(wu)('POST', wu.current(), { sessionId: 'cx1' });
     ok('R17 …and it carries no person\'s credit either (409 no_live_session — whose login it holds is unknown)', r.code === 409 && r.body.code === 'no_live_session', `${r.code} ${JSON.stringify(r.body)}`);
-    const pre = patchedEngine('noUnknown', [['    if (ci.unknown) {\n', '    if (false) {\n']]);
+    const pre = patchedEngine('noUnknown', [['    if (ci.unknown) {\n', '    if (false) {\n'], ["u = (holder && !b.held && !b.unplaced && holderUnsaid(session)) || b.unknown || null;", 'u = b.unknown || null;']]);   // …and the spend gate's own refusal behind it (主开发 r18003)
     ok('R17 NEGATIVE CONTROL: the patch hit the product source', !!pre);
     if (pre) { const { wu: wc } = run(pre); ok('R17 NEGATIVE CONTROL: without the refusal the unknown process spends a credit — the leg sees it', wc.verbs() === 1, `verbs=${wc.verbs()}`); }
   }

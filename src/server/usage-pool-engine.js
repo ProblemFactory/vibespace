@@ -1089,7 +1089,7 @@ const spendGuard = require('./spend-guard.js').create({
   identityOf: (session) => fireIdentityFor(session),
   // B-87fd (3) (A), 主开发 r6434 (c): a conversation with NO member — refused by name before any identity (its pool named for the door)
   noMemberOf: (session) => noMemberNow(session),   // r6464 3.: the one helper, the held member first
-  payerUnknownOf: (session) => payerUnknownNow(session),   // B-b189: the pool's link could not be read, or names nobody — who pays is not known
+  payerUnknownOf: (session, how) => payerUnknownNow(session, how),   // B-b189: the pool's link could not be read, or names nobody — who pays is not known
   payerAnswers: (poolId, sid, how) => payerAnswers(poolId, sid, how),   // …and its lift: asked off the loop
   // B-54e3 c3a (主开发 r16118): the facts of a turn nobody typed, asked of what the hub knows — where somebody reads the links on a clock (none does in
   // an engine built alone: its guard asks the disk, as ever) — and the keepers' hands for what such a look missed
@@ -2666,18 +2666,29 @@ function noMemberDropped(session, what, fact = null) {
   if (said) { said.add(k); _noMemberSaid.set(mark, said); }
   console.log(`[pool] ${(session && session._webuiId) || '?'}: a ${what} arrived for a conversation with no member (no-member) — filed nowhere, never under the pool's own id`);
 }
+/** 主开发 r18003: A PROGRAM THAT RUNS, AND NOBODY CAN SAY WHICH ACCOUNT IT HOLDS (a harness that keeps the sign-in it started on: Codex). Its pool's link says
+ *  where the NEXT process of it starts, never whom this one bills: a turn nobody typed would be sent on one account and counted on another. Two causes:
+ *  'moves' — the record of the pool's moves cannot be read now, and says it once it reads; 'held' — no stamp of its start and no row that names it: no read
+ *  can ever say it, its next process is stamped. Asked of a program that runs alone: a conversation that is to be started runs on what the link names */
+function holderUnsaid(session) {
+  if (!session || activeSessions.get(String(session._webuiId)) !== session) return null;
+  const how = {}; if (!heldPoolUnknown(session, how)) return null;
+  return { cause: how.why === 'ledger-held' ? 'moves' : 'held', code: null, own: true };
+}
 /** B-b189 (主开发 r16615): WHO PAYS THIS CONVERSATION'S NEXT TURN IS NOT KNOWN — its pool's link could not be read (any error but «it is
  *  not there»), is not there with no mark of a removal, or names no account the hub knows. Its program goes on billing the member its own
  *  sign-in names; the hub can name nobody, so no turn nobody typed is sent (spend-authorizer, right behind «no member»), and what arrives
  *  meanwhile is booked on no account (a turn whose member was stamped while the link read keeps its stamp). Asked in sessionBillingMember's own order (the held member first, then the unplaced mark: both are
  *  answers of their own). A fact that throws answers «not known»: the closed road, never the default. → { cause: 'unread' | 'absent' |
- *  'nobody', code: the read's own error, own: the conversation's own link, poolId, pool, cid: the conversation } or null */
-function payerUnknownNow(session) {
+ *  'nobody' | 'moves' | 'held' (holderUnsaid), code: the read's own error, own: the conversation's own link, poolId, pool, cid: the conversation } or null.
+ *  `holder`: asked for a turn nobody typed, and what a running program holds unsaid refuses it too. Whoever asks where a limit, a sign-in failure or a pick
+ *  belongs, or what a person's press will meet, asks of the link alone */
+function payerUnknownNow(session, { holder = false } = {}) {
   const pid = (session && session._accountId) || null;
   if (!pid) return null;
   let a = null; try { a = accounts.get(pid); } catch { a = null; }
   if (!a || a.type !== 'pooled') return null;
-  let u = null; try { u = sessionBillingMember(session, pid).unknown || null; } catch (e) { u = { cause: 'unread', code: (e && e.code) || null, own: false }; }
+  let u = null; try { const b = sessionBillingMember(session, pid); u = (holder && !b.held && !b.unplaced && holderUnsaid(session)) || b.unknown || null; } catch (e) { u = { cause: 'unread', code: (e && e.code) || null, own: false }; }
   return u ? { ...u, poolId: pid, pool: a.name || 'the pool', cid: require('../claude-lock-capture.js').addressableId(session) || null } : null;
 }
 /** B-54e3 c3a (主开发 r16118 M2): WHOM THE TURN THAT IS ABOUT TO BE SENT BILLS, NOBODY HAVING TYPED IT — asked ONCE, by whoever sends it, of what the hub
@@ -2696,7 +2707,7 @@ function payerOf(session, { lands = null, press = false } = {}) {
       const pu = linkUnsaid(told) ? { cause: told.why, code: told.code || null } : null;
       return { ...nobody, payerUnknown: pu, pu };
     }
-    const noMember = noMemberNow(session), pu = noMember ? null : payerUnknownNow(session);
+    const noMember = noMemberNow(session), pu = noMember ? null : payerUnknownNow(session, { holder: !press });
     return { ...nobody, noMember, payerUnknown: pu, pu, ...(noMember || pu ? null : fireIdentityFor(session)) };
   };
   if (press) return { ...ask(), missing: null, again: null };
@@ -2708,12 +2719,17 @@ function payerOf(session, { lands = null, press = false } = {}) {
  *  (each refused by its own word, or not at all): the place is done with. An accounts list that could not be read answers for nothing.
  *  `own`: a conversation that waits for the pool's default — does it have an answer of its OWN now (r16772 (C1): a pick on its chip).
  *  `cid`: the conversation. Ended and resumed, it runs under another id, with a link of its own there (where a pick made while it followed
- *  the default takes effect): whom it bills is that one's to say. → true · false · 'gone': one that follows the default runs no more */
-async function payerAnswers(poolId, sid = null, { own = false, cid = null } = {}) {
+ *  the default takes effect): whom it bills is that one's to say. `cause`: what its place waits for (holderUnsaid's two: no link answers them. A program whose
+ *  start nobody wrote down is asked nothing while it runs). → true · false · 'gone': one that follows the default, or held its account unsaid, runs no more */
+async function payerAnswers(poolId, sid = null, { own = false, cid = null, cause = null } = {}) {
   if (accountsHeld()) return false;
   const again = cid && sid && !activeSessions.get(String(sid)) ? [...activeSessions].find(([, x]) => x && require('../claude-lock-capture.js').addressableId(x) === cid) : null;
   if (again) return again[1]._accountId ? payerAnswers(again[1]._accountId, again[0]) : true;
-  if (own && sid && !activeSessions.get(String(sid))) return 'gone';   // it follows the default and runs no more: no answer of its own can come (the guard counts these)
+  const live = (sid && activeSessions.get(String(sid))) || null;
+  if (live && cause === 'held') return false;
+  const unsaid = holderUnsaid(live); if (unsaid) return cause === 'moves' && unsaid.cause === 'held';   // the record reads again and names nobody: asked once more, and refused by that
+  if (live && heldPoolMemberFor(live, poolId)) return true;
+  if ((own || cause === 'held') && sid && !activeSessions.get(String(sid))) return 'gone';   // it follows the default, or held its account unsaid, and runs no more: no answer of its own can come (the guard counts these)
   if (!(await accounts.linkAnswers(poolId, sid, { own }))) return false;
   if (accountsHeld()) return false;
   const a = accounts.get(poolId); if (!a || a.type !== 'pooled') return true;   // no such pool any more: nothing waits for it
@@ -2734,6 +2750,7 @@ function readPictureAgain(lacks) {
 }
 /** the journal's words for it (no name: B-ae8c) */
 function payerWords(u) {
+  if (u && (u.cause === 'held' || u.cause === 'moves')) return `which account pays is not known — ${u.cause === 'held' ? 'the account its program runs on is on no record' : 'the record of its pool\'s moves could not be read'}`;
   const whose = u && u.own ? 'the conversation\'s own link' : 'the pool\'s link';
   return `which account pays is not known — ${whose} ${u && u.cause === 'absent' ? 'is not there' : u && u.cause === 'nobody' ? 'names no account of this hub' : `could not be read (${(u && u.code) || 'error'})`}`;
 }

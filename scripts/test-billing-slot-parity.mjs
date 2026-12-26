@@ -151,6 +151,7 @@ export const ROWS = Object.freeze([
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'liveQuotaKeyFor', 'pile', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'maybePoolAutoSwitchForPool', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 1],
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'payerAnswers', 'spend', 1],   // 主开发 r18003: a program that holds a member says who pays, whatever its pool's link does: its wait is over
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'quotaVerdictFor', 'spend', 1],   // the verdict that authorises a billed continue
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'requestHeldRestart', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'requestSlotFor', 'pile', 1],

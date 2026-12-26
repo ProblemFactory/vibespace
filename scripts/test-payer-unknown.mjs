@@ -15,11 +15,13 @@
 //   §6 readings and walls of such a conversation are filed on no account; the lists name nobody; a sign-in that fails marks nobody
 //   §7 a link that still names a REMOVED account (the disk refused to take it away), beside that removal's mark: «no member» on every road,
 //      the mark stands, and the pools' round places the conversation (B-54e3 U1c, 主开发 r16656)
+//   §8 a running program that keeps the sign-in it started on, and nobody wrote down which (主开发 r18003): a turn nobody typed waits by the same word
+//      until that program is another one; the record that would name it not read: until it reads. A person's press goes
 // THE CONTROLS are copies of this tree with the release's own lines put back (accounts.js's fall to the default, the engine's fall to the
 // pool's id). A link that fails is a PLACED refusal of that one path; every account, token and folder is made up; nothing is spawned.
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { checker } from './lib/check.mjs';
-import { REPO, read, sleep, tick, until, ROOT, waitEverySave, SA, AR, ROUTES, PRESS, M, ENG, withExports, engNow, disk, quietly, world, scene, guardOf, timedRig,
+import { REPO, read, sleep, tick, until, ROOT, waitEverySave, SA, AR, GUARD, ROUTES, PRESS, M, ENG, withExports, engNow, engUnasked, disk, quietly, world, scene, guardOf, timedRig,
   wakeRig, words, realLink, CREDS, diskBack } from './lib/payer-world.mjs';   // the ONE world of the two suites
 import fs from 'node:fs';
 import path from 'node:path';
@@ -67,7 +69,8 @@ console.log('§1 THE ONE ANSWER: who pays, over every scene — this tree, and t
   cx.s._heldPoolOrigin = cxOld.s._heldPoolOrigin = 'no-start';
   const c1 = answers(cx), c0 = answers(cxOld);
   ok(c2.fire === 'A' && c2.unknown === null, '§1 a Codex process holds its member: it pays, whether its pool\'s link reads or not', c2);
-  ok(c1.fire === 'nobody' && !!c1.unknown && c1.unknown.cause === 'unread' && c0.fire === 'the pool\'s own id', '§1 a Codex pool whose link does not read, its process\'s member not known: the same answer (the release: the pool\'s own id)', { c1, c0 });
+  const c3 = cx.eng.payerUnknownOf(cx.s, { holder: true });
+  ok(c1.fire === 'nobody' && !!c1.unknown && c1.unknown.cause === 'unread' && !!c3 && c3.cause === 'held' && c0.fire === 'the pool\'s own id', '§1 a Codex pool whose link does not read, its process\'s member not known: the same answer, and for a turn nobody typed by what that process holds (the release: the pool\'s own id)', { c1, c3, c0 });
   await cx.heal(); await cxOld.heal();
   const thrown = await scene('own'), real = thrown.am.poolCurrentFor;
   thrown.am.poolCurrentFor = () => { throw Object.assign(new Error('a reader that throws'), { code: 'EIO' }); };
@@ -204,6 +207,11 @@ console.log('§5 A PERSON\'S PRESS: refused in words, with the ways on, in three
     if (cause !== 'unread' && !(/Pick an account|pick an account/.test(x.en) && /请给它选一个账号/.test(x.zh) && /アカウントを選んで/.test(x.ja))) wrong.push([cause, reason, 'no way on', x]);
   }
   ok(wrong.length === 0, '§5 the item of each says that and nothing else, where the link did not read and where it names nobody (there with the way on, an account for it), with a name and without, in the three languages', wrong.slice(0, 4));
+  { // …and where nobody can say what its running program holds: a restart is the way on, and nothing is promised that a new process does not keep
+    const RESTART = { en: /restart (the|that) conversation/i, zh: /重启[这那]个对话/, ja: /(この|その|)会話を再起動/ }, bad = [], own = SA.DOOR_WORDS.payerheld;
+    for (const reason of reasons) for (const owed of [false, true]) for (const name of ['Made Up Talk', null]) { const x = itemOf(reason, owed, name, 'held'), lift = SA.payerWaits(reason, owed) === 'lift'; for (const l of ['en', 'zh', 'ja']) if (!RESTART[l].test(x[l]) || !/pool-made-up/.test(x[l]) || (name && !x[l].includes(name)) || /\{\w+\}/.test(x[l]) || (l !== 'en' && x[l] === x.en) || { en: /goes on by itself/, zh: /会自己继续/, ja: /自動で続きます/ }[l].test(x[l]) !== lift) bad.push([reason, owed, l, x[l]]); }
+    ok(bad.length === 0 && Object.entries(T).every(([l, t]) => RESTART[l].test(t(own, { pool: r.pool })) && (l === 'en' || t(own, { pool: r.pool }) !== T.en(own, { pool: r.pool }))), '§5 the item of a conversation whose running program holds nobody knows what: it names the conversation and the pool, says that automatic messages wait and that a restart ends it, in the three languages', bad.slice(0, 3));
+  }
   { // …and through the real roads: the stop reminder is skipped; a job's notice with no park of its own goes with the next turn, a parked one is asked again
     const said = async (go, kind = 'own-error') => { const a = await scene(kind), g = guardOf(a); await go(a, g); await a.heal(); return g.todos.items.map((i) => { const x = i.i18n.text; return T.en(x.key, { ...x.params, producer: T.en(x.params.producer.key) }); }).join(' | '); };
     const stopSaid = await said((a, g) => stopRig.ask(a, g)), job = (retry, more = {}) => said(async (a, g) => { const r1 = wakeRig(a, g, { live: true }); await r1.deliver.deliverToConversation(r1.cid, 'a made-up notice', { fromName: 'Background Work', kind: 'notification', spendReason: 'job-notification', ...(retry ? { retry } : {}), ...more }); });
@@ -391,6 +399,52 @@ console.log('§7 A LINK THAT STILL NAMES A REMOVED ACCOUNT, BESIDE THE REMOVAL\'
   const o = await odd(null), or = await odd(AMO);
   ok(o.reason === 'payer-unknown' && o.cause === 'unread' && o.then === 'unplaced', '§7 a folder in the link\'s place is «not read»; once it is gone, the removal\'s mark still says «no member»', o);
   ok(or.then !== 'unplaced', '§7 RED, the mark taken down by it: the conversation is taken for a follower of the default', or);
+}
+
+console.log('§8 A RUNNING PROGRAM KEEPS THE SIGN-IN IT STARTED ON, AND NOBODY WROTE DOWN WHICH: a turn nobody typed waits, and is not counted on the account the link names today');
+{
+  const attended = (x) => SA.SPEND_REASONS[x].attended === true, AUTO = Object.keys(SA.SPEND_REASONS).filter((x) => !attended(x)), PRESSES = Object.keys(SA.SPEND_REASONS).filter(attended);
+  /** its program started on B before anything was written down (a stand-in: nothing here can know it); the pool's link names A now */
+  const old = async (E = null) => { const sc = await scene('plain', { backend: 'codex', ...(E ? { E } : {}) }); sc.s.createdAt = 1000; return sc; };
+  const ask = (G, sc, o = {}) => quietly(() => G.g.authorize({ reason: 'job-notification', session: sc.s, sessionId: sc.sid, sessionName: sc.s.name, hold: false, ...o }));
+  /** the conversation is ended and resumed: another process, whose start is written down */
+  const restarted = (sc) => { sc.sessions.delete(sc.sid); const s = { ...sc.s, _webuiId: sc.sid + '-again', createdAt: Date.now(), _heldPoolMember: sc.id.B, _heldPoolOrigin: null }; sc.sessions.set(s._webuiId, s); return s; };
+  {
+    const sc = await old(), of = (s, how) => quietly(() => sc.eng.payerUnknownOf(s, how)), u = of(sc.s, { holder: true }), G = guardOf(sc), autos = AUTO.map((reason) => [reason, ask(G, sc, { reason, cid: 'conv-old' })]);
+    ok(!!u && u.cause === 'held' && u.own === true && of(sc.s) === null && of({ ...sc.s }, { holder: true }) === null && of({ ...sc.s, _heldPoolMember: sc.id.B }, { holder: true }) === null, '§8 who pays for a turn of it nobody can say; a conversation that is still to be started bills what the link names, and one whose start was written down that account', { u });
+    const presses = PRESSES.map((reason) => [reason, ask(G, sc, { reason })]), restart = ask(G, sc, { reason: 'pool-restart', identity: { key: sc.id.B, name: 'cx-b' } }), pressed = ask(G, sc, { reason: 'codex-reset-credit', owed: 'press' });
+    ok(autos.length > 5 && autos.every(([, v]) => v.ok === false && v.why === 'payer-unknown' && !v.identity) && Object.keys(G.charged()).length === 0, `§8 each of the ${autos.length} reasons nobody typed is refused by the one word, names no account and counts nothing`, autos.filter(([, v]) => v.why !== 'payer-unknown').map(([x, v]) => [x, v.why]));
+    ok(presses.length > 5 && presses.every(([, v]) => v.ok === true) && restart.ok === true && pressed.ok === true, '§8 a person\'s press goes, and so does a restart, which lands on an account of its own', { presses: presses.filter(([, v]) => !v.ok).map(([x, v]) => [x, v.why]), restart: restart.why, pressed: pressed.why });
+    const items = G.todos.open(); ok(items.length === 1 && /Made Up Talk/.test(items[0].text) && /restart/i.test(items[0].text) && /pool-made-up/.test(items[0].text), '§8 the person has ONE item: which conversation, of which pool, and that a restart of it ends the wait', items.map((i) => i.text));
+    const deaf = M.load('src/server/spend-guard.js', anchored(read('src/server/spend-guard.js'), 'u = payerUnknownOf(s, { holder: !press }) || null;', 'u = payerUnknownOf(s, { holder: true }) || null;', 'a press asked as nobody\'s'), 'press-unsaid'), GD = guardOf(sc, { G: deaf }), x = ask(GD, sc, { reason: PRESSES[0] });
+    ok(x.ok === false && x.why === 'payer-unknown', '§8 RED (the guard does not say that a person pressed): the press waits for a restart too', x.why);
+  }
+  { // as it was: it goes, and is counted on the account the link names
+    const sc = await old(engUnasked), G = guardOf(sc), v = ask(G, sc, { hold: true }); if (v.ok) G.g.note({ reason: 'job-notification', session: sc.s, identity: v.identity, hold: v.hold });
+    ok(v.ok === true && words(G.charged()) === words({ A: 1 }), '§8 RED (nobody asks what it holds): the turn goes, and is counted on A, while its program was started on B', { why: v.why, charged: G.charged() });
+  }
+  { // the wait and its end, through the real producers
+    const sc = await old(), G = guardOf(sc), T8 = timedRig(sc, G), R = wakeRig(sc, G, { live: true }); T8.arm(); const n = await T8.fire();
+    R.deliver.registerOwedWake('test', { render: () => ({ text: 'a made-up wake', kind: 'peer', fromName: 'Tester' }) }); R.deliver.parkOwedWake(R.cid, { producer: 'test', key: 'k', retryInMs: 1000, reason: 'paced', meta: { name: 'Made-up worker' } }); await R.run(5000);
+    const held = { continued: n, armed: (T8.ar.statusFor(sc.sid) || {}).armed === true, posts: R.posts.length, says: R.asked.join() }, reads = disk.asked.length;
+    for (let i = 0; i < 3; i++) await G.look(); await R.run(60e3);
+    ok(held.continued === 0 && held.armed && held.posts === 0 && held.says === 'payer-unknown' && R.posts.length === 0 && disk.asked.length === reads && G.open() === 1, '§8 a timed continue and a message of another conversation wait; while its program runs no link is read for it, and the one item stands', { held, reads: disk.asked.length - reads, open: G.open() });
+    const typed = await R.deliver.deliverToConversation(R.cid, 'words of a person', { kind: 'peer', fromName: 'You', spendReason: 'owner-channel-send' });
+    ok(typed.ok === true && R.posts.length === 1 && Object.keys(G.charged()).length === 0, '§8 a person\'s own message goes meanwhile', { typed, posts: R.posts.length, charged: G.charged() });
+    const s = restarted(sc); await G.look(); await until(() => G.open() === 0, 100); for (let i = 0; i < 40 && R.posts.length < 2; i++) { await R.run(1500); await sleep(2); }   // (half a minute lies between two posts)
+    ok(R.posts.length === 2 && /a made-up wake/.test(R.posts[1].text) && G.open() === 0 && G.looks().length === 0 && words(G.charged()) === words({ B: 1 }) && sc.eng.payerUnknownOf(s, { holder: true }) === null, '§8 its next process ends the wait: the message goes once, counted on the account that process was started on, and the item is closed', { posts: R.posts.length, open: G.open(), looks: G.looks().length, charged: G.charged(), asked: R.asked });
+  }
+  { // it ends and nobody resumes it
+    const sc = await old(), G = guardOf(sc); sc.s.claudeSessionId = sc.s.backendSessionId = 'conv-gone'; ask(G, sc); sc.sessions.delete(sc.sid); for (let i = 0; i < 9; i++) await G.look(); const nine = G.open(); await G.look();
+    ok(nine === 1 && G.open() === 0 && G.looks().length === 0, '§8 its program ends and nobody resumes the conversation: five minutes later nothing is looked at for it and its item is closed', { nine, open: G.open(), looks: G.looks().length });
+  }
+  { // the record that names it is not read now
+    const ST = require(path.join(REPO, 'src/slot-transitions.js')), sc = await scene('plain', { backend: 'codex' }), G = guardOf(sc), lost = await old(), GL = guardOf(lost), hold = (x) => { const st = x.am.slotTransitions, own = st.all; st.all = () => { throw Object.assign(new Error('a placed refusal'), { code: ST.LEDGER_HELD }); }; return () => { st.all = own; }; };
+    const back = hold(sc), v = ask(G, sc), said = (G.todos.open()[0] || {}).text || ''; await G.look(); const still = G.open(); back(); await G.look(); const v2 = ask(G, sc);
+    ok(v.why === 'payer-unknown' && v.payerCause === 'moves' && /the record of pool "pool-made-up"'s moves/.test(v.detail) && !/restart/i.test(said) && still === 1 && G.open() === 0 && v2.ok === true && v2.identity.key === sc.id.A, '§8 the record of the pool\'s moves is not read: the same word, and no restart is asked for; it reads again, the wait is over, and the account it names pays', { v: [v.why, v.payerCause, v.detail], said, still, open: G.open(), v2: v2.why });
+    const again = hold(lost), w = ask(GL, lost); again(); await GL.look(); const w2 = ask(GL, lost);
+    ok(w.payerCause === 'moves' && w2.why === 'payer-unknown' && w2.payerCause === 'held' && GL.open() === 1, '§8 …it reads again and names nobody: asked once more, and refused by that', { w: w.payerCause, w2: [w2.why, w2.payerCause], open: GL.open() });
+  }
 }
 
 await stopRig.close();

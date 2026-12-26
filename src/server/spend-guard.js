@@ -949,10 +949,12 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
    *  road behind it then asked for an identity; here the road behind it IS the identity). `place` = whose link it is — the conversation's own,
    *  else the pool's: one notice, one journal line and one lift each. `places` = what lifts it: a conversation that FOLLOWS the default is
    *  lifted by the default's link, or by a link of its own that somebody gave it meanwhile (r16772 (C1): the pick its words name).
+   *  `reason`, `owed`: a person's press is not held by what a running program holds unsaid (主开发 r18003): it goes as ever.
    *  → { cause, code, own, poolId, pool, place, places, sid, follower, journalPool } or null */
-  function payerUnknownFact(s) {
+  function payerUnknownFact(s, reason = null, owed = false) {
     if (typeof payerUnknownOf !== 'function' || !s) return null;
-    let u = null; try { u = payerUnknownOf(s) || null; } catch (e) { u = { cause: 'unread', code: (e && e.code) || null, own: false, poolId: s._accountId || null, pool: 'the pool' }; }
+    const press = owed === 'press' || !!(A.SPEND_REASONS[reason] && A.SPEND_REASONS[reason].attended === true);
+    let u = null; try { u = payerUnknownOf(s, { holder: !press }) || null; } catch (e) { u = { cause: 'unread', code: (e && e.code) || null, own: false, poolId: s._accountId || null, pool: 'the pool' }; }
     if (!u) return null;
     const poolId = String(u.poolId || '?'), wid = s._webuiId ? String(s._webuiId) : null, sid = u.own ? wid : null, follower = sid ? null : wid;
     const place = sid ? `${poolId}/${sid}` : poolId;
@@ -969,7 +971,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   // …and one whose conversation runs no more, look after look (PAYER_GONE_LOOKS: five minutes, in which a restart brings it back), is waited for no
   // longer: what it was owed is asked that once and ends by its own word, and the pool's notice stands for it no more (r16942)
   const PAYER_LOOK_MS = 30 * 1000, PAYER_READ_MS = 5000, PAYER_READS_OUT = 2, PAYER_LEFT_MS = 5 * 60 * 1000, PAYER_OUT_MAX = 8, PAYER_GONE_LOOKS = 10;
-  const payerHeld = new Map();   // place → { poolId, sid, cid, cidAt: the conversation of an own link and when it was called so, of, out, who: the conversations that follow it and wait, more: something else waits for it too }
+  const payerHeld = new Map();   // place → { poolId, sid, cid, cidAt: the conversation of an own link and when it was called so, of, out, who: the conversations that follow it and wait, more: something else waits for it too, cause: of the last refusal }
   let payerTimer = null, payerOut = 0, payerNotBack = 0;
   const payerFreed = new Map();   // place → when its lift was said (payerWaitedFor); one older than five minutes goes at the next lift
   const payerSig = (place) => `inbox|${place}|payer-unknown`;
@@ -979,7 +981,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   const holdPlace = (place, poolId, sid, of, cid = null) => { const p = payerHeld.get(place) || { poolId, sid, of, out: false, who: new Set(), more: false }; if (!of) p.of = null; if (cid) { p.cid = cid; p.cidAt = namedAs(cid, Date.now(), true).at; } payerHeld.set(place, p); return p; };   // refused for its own link: its own from here on
   function watchPayerLift(u) {
     if (typeof payerAnswers !== 'function') return;
-    const p = holdPlace(u.place, u.poolId, u.sid || null, null, u.sid ? u.cid : null);
+    const p = holdPlace(u.place, u.poolId, u.sid || null, null, u.sid ? u.cid : null); if (u.cause) p.cause = u.cause;
     if (u.sid) waitsNoMore(u.poolId, u.place);   // refused for its OWN link now: it follows the pool's default no more
     if (u.follower) { const own = `${u.poolId}/${u.follower}`; p.who.add(own); if (!payerHeld.has(own)) holdPlace(own, u.poolId, u.follower, u.place, u.cid); } else p.more = true;
     armPayerLook();
@@ -994,7 +996,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
         p.out = true; payerOut++; payerNotBack++;
         let late = null, left = null, counts = true;
         const ends = () => { if (counts) { counts = false; payerOut--; } };   // it stops counting once: at its return, or PAYER_LEFT_MS after it was left
-        const ask = Promise.resolve().then(() => payerAnswers(p.poolId, p.sid, { own: !!p.of, cid: p.cid ? namedAs(p.cid, p.cidAt).id : null })).catch(() => false).then((x) => { p.out = false; payerNotBack--; ends(); try { unschedule(left); } catch { } p.gone = x === 'gone' ? (p.gone || 0) + 1 : 0; return x === true || (p.gone >= PAYER_GONE_LOOKS ? 'gone' : false); });
+        const ask = Promise.resolve().then(() => payerAnswers(p.poolId, p.sid, { own: !!p.of, cid: p.cid ? namedAs(p.cid, p.cidAt).id : null, cause: p.cause || null })).catch(() => false).then((x) => { p.out = false; payerNotBack--; ends(); try { unschedule(left); } catch { } p.gone = x === 'gone' ? (p.gone || 0) + 1 : 0; return x === true || (p.gone >= PAYER_GONE_LOOKS ? 'gone' : false); });
         const ok = await Promise.race([ask, new Promise((r) => { late = schedule(() => { left = schedule(ends, PAYER_LEFT_MS); r(false); }, PAYER_READ_MS); })]);
         try { unschedule(late); } catch { }
         if (ok && payerHeld.get(place) === p) payerLifted(place, ok === 'gone');
@@ -1047,7 +1049,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   function factsOf({ reason, session, identityHint, owed, place }) {
     // B-b189: asked before the identity (an earlier one handed in is not passed under a link that cannot be told now) — but for the pool's
     // restart, judged under the member it HANDS, as below
-    const pu = (reason === 'pool-restart' || reason === 'pool-restart-press') && identityHint && identityHint.key ? null : payerUnknownFact(session);
+    const pu = (reason === 'pool-restart' || reason === 'pool-restart-press') && identityHint && identityHint.key ? null : payerUnknownFact(session, reason, owed);
     if (pu) pu.waits = A.payerWaits(reason, owed);   // …and what becomes of it (r16772 (C4)): `owed` = its sender parks it for the lift
     const identity = pu ? null : identityFor(session, identityHint), key = identity && identity.key;
     return { pu, identity, key, overage: overageFor(key), credential: credentialFor(key), spendControl: spendControlFor(key),
@@ -1337,7 +1339,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
           : v.why === 'ledger-lock-unreadable' ? `data/spend-budget.lock is there and VibeSpace cannot read it (${heldBy && heldBy.lockUnreadable ? heldBy.lockUnreadable : '?'}), and the folder refuses a new one: it may be a live keeper's, so this process starts no turn nobody typed until the lock reads or can be made. It asks again every ${LOCK_RETRY_MS / 1000} s, by itself; your own typed turns are not affected.\n\n`   // r1801 (1)
           : v.why === 'ledger-held-elsewhere' ? `Another VibeSpace process on this data folder keeps the ledger data/spend-budget.json (pid ${heldBy ? heldBy.pid : '?'}${heldBy && heldBy.host ? ' on ' + heldBy.host : ''}): this one counts none, so none run until that process ends (or data/spend-budget.lock is removed, if none runs).\n\n`   // B-ef83
           : v.why === 'no-member' ? `This conversation has no account: its account was removed and no account of its provider in pool «${String(v.pool || 'the pool')}» can take it, so VibeSpace sends no turn nobody typed to it. Place it: pick an account for it in Manage Agents → «Members & placement…», or answer its For-you card. Nothing was counted.\n\n`
-          : v.why === 'payer-unknown' ? `${v.payerCause === 'none' ? `Pool «${String(v.pool || 'the pool')}» names no account for this conversation, and no account was removed from under it: VibeSpace cannot tell who would pay for a turn of it, so it starts none that nobody typed. This one: ${A.PAYER_NONE_WORDS[v.payerWaits] || A.PAYER_NONE_WORDS.lift}.` : `The link by which pool «${String(v.pool || 'the pool')}» says which account pays could not be read (${String((v.payer && v.payer.code) || 'error')}): VibeSpace cannot tell who would pay for a turn of this conversation, so it starts none that nobody typed. It looks again by itself, and what is kept for it is asked again once the link reads. This one: ${A.PAYER_WAIT_WORDS[v.payerWaits] || A.PAYER_WAIT_WORDS.lift}.`} Nothing was counted. ${v.payerCause === 'none' ? 'The way on: pick an account for the pool itself, or' : 'To go on sooner, pick'} an account of the pool for the conversation on its account chip (if the page says the pick moves it at its next restart, end it and resume it); your own messages are never held.\n\n`   // B-b189
+          : v.why === 'payer-unknown' ? `${v.payerCause === 'none' ? `Pool «${String(v.pool || 'the pool')}» names no account for this conversation, and no account was removed from under it: VibeSpace cannot tell who would pay for a turn of it, so it starts none that nobody typed. This one: ${A.PAYER_NONE_WORDS[v.payerWaits] || A.PAYER_NONE_WORDS.lift}.` : v.payerCause === 'held' ? `VibeSpace cannot tell which account of pool «${String(v.pool || 'the pool')}» the program of this conversation runs on, and it keeps that account until it ends: nobody can say who would pay for a turn of it, so it starts none that nobody typed. This one: ${A.PAYER_HELD_WORDS[v.payerWaits] || A.PAYER_HELD_WORDS.lift}.` : v.payerCause === 'moves' ? `The record of the moves of pool «${String(v.pool || 'the pool')}», which names the account the program of this conversation started on, could not be read: VibeSpace cannot tell who would pay for a turn of it, so it starts none that nobody typed. It looks again by itself. This one: ${A.PICTURE_WAIT_WORDS[v.payerWaits] || A.PICTURE_WAIT_WORDS.lift}.` : `The link by which pool «${String(v.pool || 'the pool')}» says which account pays could not be read (${String((v.payer && v.payer.code) || 'error')}): VibeSpace cannot tell who would pay for a turn of this conversation, so it starts none that nobody typed. It looks again by itself, and what is kept for it is asked again once the link reads. This one: ${A.PAYER_WAIT_WORDS[v.payerWaits] || A.PAYER_WAIT_WORDS.lift}.`} Nothing was counted. ${v.payerCause === 'held' || v.payerCause === 'moves' ? `${v.payerCause === 'held' ? 'The way on: restart' : 'To go on sooner, restart'} the conversation (end it, then resume it), and VibeSpace notes the account it starts on` : `${v.payerCause === 'none' ? 'The way on: pick an account for the pool itself, or' : 'To go on sooner, pick'} an account of the pool for the conversation on its account chip (if the page says the pick moves it at its next restart, end it and resume it)`}; your own messages are never held.\n\n`   // B-b189
           : v.why === 'pool-waits' ? "This conversation's pool waits by its own setting rather than bill: the account it is on bills, and it is not there by a person's pin. This is the pool's own setting, not a limit — change «When no account with quota left can take the work» in Manage Agents → «Members & placement…», or send it a message of your own: your own turns are never held.\n\n"   // r5584 (s2): its own door
           : `Unattended turns used: ${v.counts.hour}/${v.limits.perIdentityHour} this hour, ${v.counts.day}/${v.limits.perIdentityDay} today `
           + `(instance ${v.counts.instanceDay}/${v.limits.perInstanceDay}).\n\n`)
@@ -1362,7 +1364,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     const list = Array.isArray(items) ? items.filter(Boolean) : [];
     // B-87fd (3) (A) follow (主开发 r6464 2.): THE FACT FOR EVERY ITEM, before the named and unnamed split — an item that arrives with an
     // earlier identity (a bulk resume's re-ask falls back to its press-time identity) is never passed under a member its conversation has lost
-    const resolved = list.map((it) => { const nm = noMemberFact(it.session || null), pu = nm ? null : payerUnknownFact(it.session || null); return { ...it, nm, pu: pu && { ...pu, waits: A.payerWaits(reason) }, identity: nm || pu ? null : identityFor(it.session || null, it.identity || null) }; });   // B-b189: who pays cannot be told — the same rule
+    const resolved = list.map((it) => { const nm = noMemberFact(it.session || null), pu = nm ? null : payerUnknownFact(it.session || null, reason); return { ...it, nm, pu: pu && { ...pu, waits: A.payerWaits(reason) }, identity: nm || pu ? null : identityFor(it.session || null, it.identity || null) }; });   // B-b189: who pays cannot be told — the same rule
     const unnamed = resolved.find((it) => !(it.identity && it.identity.key));
     // A CONVERSATION WITH NO BILLING SLOT never refuses the whole PRESS (the cure's should): an attended batch skips it by
     // name and goes on with the named ones; a gated batch (the twin) still fails closed whole
@@ -1377,7 +1379,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       // r12373 (4): the twin only where it differs — the authorizer's own rule
       const dP = list.length ? said(nmU || puU ? String((nmU || puU).pool || 'the pool').slice(0, 80) : null, (unnamed && unnamed.sessionName) || 'one conversation') : 'the batch names no turn to authorize';
       const dJ = list.length ? said(nmU ? String(nmU.poolId || 'the pool') : puU ? puU.journalPool : null, 'one conversation') : dP;
-      const v = { ok: false, why: list.length ? (nmU ? 'no-member' : puU ? 'payer-unknown' : 'identity-unknown') : 'empty-batch', detail: dP, ...(nmU ? { pool: String(nmU.pool || '').slice(0, 80) } : puU ? { pool: String(puU.pool || '').slice(0, 80), payerCause: puU.cause === 'unread' ? 'unread' : 'none', payerWaits: puU.waits } : {}), ...(dJ !== dP ? { detailJournal: dJ } : {}), retryAfter: 0, identity: null, reason, n: list.length, groups: [], counts: { hour: 0, day: 0, instanceDay: 0 }, limits: limits() };
+      const v = { ok: false, why: list.length ? (nmU ? 'no-member' : puU ? 'payer-unknown' : 'identity-unknown') : 'empty-batch', detail: dP, ...(nmU ? { pool: String(nmU.pool || '').slice(0, 80) } : puU ? { pool: String(puU.pool || '').slice(0, 80), payerCause: A.payerCauseOf(puU), payerWaits: puU.waits } : {}), ...(dJ !== dP ? { detailJournal: dJ } : {}), retryAfter: 0, identity: null, reason, n: list.length, groups: [], counts: { hour: 0, day: 0, instanceDay: 0 }, limits: limits() };
       if (puU) payerOn(v, puU);
       heldWords(v);   // 主开发 r3197: an unnamed slot while the accounts list is unread says so, as the single turn's refusal does
       if (list.length) sayRefusal({ reason, sessionId: unnamed && unnamed.sessionId, sessionName: unnamed && unnamed.sessionName, identity: null, key: null, v, now, inbox: false });

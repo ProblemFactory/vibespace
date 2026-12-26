@@ -125,7 +125,7 @@ for (const [E, where] of [[engNow, 'off the pool'], [engNow, 'onto another pool'
 }
 
 console.log('§3 WHO WAITS NO MORE, AND A WAKE WHOSE START CAME LATE');
-const goneStays = M.load(ENG, withExports(anchored(engText, "  if (own && sid && !activeSessions.get(String(sid))) return 'gone';   // it follows the default and runs no more: no answer of its own can come (the guard counts these)\n", '', 'one that runs no more, waited for as before')), 'gone-stays');
+const goneStays = M.load(ENG, withExports(anchored(engText, "  if ((own || cause === 'held') && sid && !activeSessions.get(String(sid))) return 'gone';   // it follows the default, or held its account unsaid, and runs no more: no answer of its own can come (the guard counts these)\n", '', 'one that runs no more, waited for as before')), 'gone-stays');
 for (const E of [engNow, goneStays]) { // two conversations follow a default that never reads; one ends for good, then the other
   const x = await scene('default-error', { E }), y = await scene('default-error', { w: x.W }), G = guardOf(x), R1 = wakeRig(x, G, { live: true }), R2 = wakeRig(y, G, { live: true }); await ARMED(R1, x); await ARMED(R2, y);
   const looks = async (n) => { for (let i = 0; i < n; i++) await G.look(); await R1.run(1); await R2.run(1); return [G.open(), G.looks().length, G.logs.filter((l) => /runs no more/.test(l)).length].join(); };

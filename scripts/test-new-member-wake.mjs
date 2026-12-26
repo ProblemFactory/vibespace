@@ -1207,8 +1207,9 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
       ["      const cold = !!(pa && pa.type === 'pooled' && !(pa.hot && capsOf(pa.backend).hotSwitch === 'verified'));",
         "      const cold = !!(pa && pa.type === 'pooled' && !pa.hot); // PRE-FIX: the RAW flag"],
       [" : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;", " : null; // PRE-FIX: no cold test at the queue's turn (B-9a24 U2b-2)"],
+      ['u = (holder && !b.held && !b.unplaced && holderUnsaid(session)) || b.unknown || null;', 'u = b.unknown || null;'],   // …nor the spend gate's word for a program whose account nobody can say (主开发 r18003)
     ]);
-    ok('control setup: the raw-flag copy applied its replacements (the wake\'s and the queue\'s turn)', mutC.hits === 2, JSON.stringify(mutC));
+    ok('control setup: the raw-flag copy applied its replacements (the wake\'s, the queue\'s turn and the spend gate\'s)', mutC.hits === 3, JSON.stringify(mutC));
     const w2 = await codexWalled(mutC.mod);
     const r2 = await w2.wake('manual refresh (cli-panel)');
     ok('NEGATIVE CONTROL (raw flag): the same world DELIVERS a continue into a codex CLI that cannot re-read credentials, while the pool was restarting that very conversation',

@@ -47,7 +47,9 @@ const engText = read(ENG), accText = read('src/accounts.js');
 const EXPORTS_AT = '    noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor';
 const withExports = (src) => anchored(src, EXPORTS_AT, '    payerAnswers, noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', 'the engine\'s export list');
 const engNow = M.load(ENG, withExports(engText), 'now');
-const engRelease = M.load(ENG, withExports(anchored(engText, "  if (!linkedId && told.why !== 'bound') return { id: null,", '  if (false) return { id: null,', 'the release: the pool\'s own id answers')), 'release');
+const HOLDER = ['(holder && !b.held && !b.unplaced && holderUnsaid(session)) || b.unknown', 'b.unknown', 'what a running program holds unsaid is asked by nobody'];
+const engRelease = M.load(ENG, withExports(anchored(anchored(engText, "  if (!linkedId && told.why !== 'bound') return { id: null,", '  if (false) return { id: null,', 'the release: the pool\'s own id answers'), ...HOLDER)), 'release');
+const engUnasked = M.load(ENG, withExports(anchored(engText, ...HOLDER)), 'holder-unasked');
 const AccountsRelease = waitEverySave(M.load('src/accounts.js', anchored(anchored(accText,
   "        if (!(e && e.code === 'ENOENT')) return answer(nobodyFor(told, 'unread', e, true));\n", '', 'the release: an error falls to the default'),
 "        return answer(nobodyFor(told, this.unplacedOf(poolId, sessKey) ? 'unplaced' : 'nobody', null, true));", '', 'the release: a link that names no account falls to the default'), 'release').AccountManager);
@@ -117,7 +119,7 @@ let guards = 0;
 function guardOf(sc, { dir = null, G = GUARD, todos = forYou(), more = {} } = {}) {
   const timers = [], logs = [], asks = { out: 0 }, dataDir = dir || path.join(ROOT, 'g' + (++guards)); fs.mkdirSync(dataDir, { recursive: true });
   const g = G.create({
-    dataDir, serverSetting: () => undefined, identityOf: (s) => sc.eng.fireIdentityFor(s), noMemberOf: (s) => sc.eng.noMemberOf(s), payerUnknownOf: (s) => sc.eng.payerUnknownOf(s),
+    dataDir, serverSetting: () => undefined, identityOf: (s) => sc.eng.fireIdentityFor(s), noMemberOf: (s) => sc.eng.noMemberOf(s), payerUnknownOf: (s, how) => sc.eng.payerUnknownOf(s, how),
     payerAnswers: async (p, sid, how) => { asks.out++; try { return await sc.eng.payerAnswers(p, sid, how); } finally { asks.out--; } },
     getUserTodos: () => todos, log: (...a) => logs.push(a.join(' ')),
     schedule: (fn, ms) => { const t = { fn, ms, off: false }; timers.push(t); return t; }, unschedule: (t) => { if (t) t.off = true; }, ...more,
@@ -197,4 +199,4 @@ function wakeRig(sc, G, { live = false, jobs = false, Sh = SH, Dw = DWO, Dl = DE
 const words = (x) => JSON.stringify(x);
 const diskBack = () => { fs.readlinkSync = realLink; fs.promises.readlink = realLinkP; fs.unlinkSync = realUnlink; };
 
-export { REPO, read, sleep, tick, until, ROOT, waitEverySave, HOLD, GUARD, SA, AR, DELIVER, DWO, SH, ROUTES, PRESS, M, ENG, withExports, engNow, disk, quietly, world, scene, guardOf, timedRig, wakeRig, words, realLink, CREDS, diskBack };
+export { REPO, read, sleep, tick, until, ROOT, waitEverySave, HOLD, GUARD, SA, AR, DELIVER, DWO, SH, ROUTES, PRESS, M, ENG, withExports, engNow, engUnasked, disk, quietly, world, scene, guardOf, timedRig, wakeRig, words, realLink, CREDS, diskBack };
