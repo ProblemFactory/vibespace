@@ -903,6 +903,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const st = /^user\b/.test(String(by || 'user')) ? grantsOf() : null, [r] = st ? st.rowsFor('automation-key-use', id) : [];
     return r && GM.laidIn(r).length ? [{ door: 'automation-key-use', resource: id, to: r.to, except: r.except || [] }] : [];
   }
+  /** …the same for a step that must not go before the right is on the disk (a team's making, src/server/team-act.js): what `grant` answered once its rows landed, or `not_written` in the store's own words,
+   *  and then the store took the right back by itself (B-574d: the grants are written off the event loop, so a grant that has answered may not be on the disk yet) */
+  async function grantLanded(...x) { const st = grantsOf(), r = st && typeof st.landing === 'function' ? await st.landing(() => grant(...x)) : grant(...x); return r && !r.ok && r.error && (r.half || !r.why) ? { ...r, why: r.error } : r; }   // (`half`: of a landing that failed `why` is the disk's own code)
   /** 编辑… (lane key-folder-picker-all — the owner's edit after minting): the key's verbs and limits become his pick through
    *  the mint's own rules (PURE editPlan — refused by name, never trimmed) and the mint's own store write; `scopes` / `limits`
    *  undefined = the key's own; a key minted before limits gets its first ones HERE, never by a default. The value, the
@@ -1662,7 +1665,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
   db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
-  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _taken: () => [...taken.keys()], held, openedLive, openedMoved, placeOfWake, teamStart, workerOf: workerNamed, teamKeys, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn, takes = null) => { noHeard = fn; noTakes = takes; }, keyOpened, mint, revoke, grant, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, stop, ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _taken: () => [...taken.keys()], held, openedLive, openedMoved, placeOfWake, teamStart, workerOf: workerNamed, teamKeys, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn, takes = null) => { noHeard = fn; noTakes = takes; }, keyOpened, mint, revoke, grant, grantLanded, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, stop, ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };

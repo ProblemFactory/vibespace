@@ -29,7 +29,7 @@ const said = (e) => (e && e.refusal) || (e && e.code ? no(e.code, e.message) : n
 /**
  * @param {object} o
  * @param {() => object|null} o.tasks       the Task Group store
- * @param {object} o.engine                 the automation keys' engine: mint, edit, revoke, grant, workerOf, keysFor, teamKeys
+ * @param {object} o.engine                 the automation keys' engine: mint, edit, revoke, grantLanded, workerOf, keysFor, teamKeys
  * @param {(agent: string, folder: string) => Promise<object>} o.lineOf   src/server/team-line-read.js
  * @param {(sessionKey: string) => object|null} o.liveOf   a conversation that runs here → { backend, mode, elsewhere, caller } (`caller`: as a key's use would see it)
  * @param {() => string[]} o.agents         the agents this hub can start
@@ -85,7 +85,7 @@ function create({ tasks, engine, lineOf, liveOf = () => null, agents = () => [],
     const K = must(engine.mint({ name: freeName(title), scopes: held.scopes, limits: held.limits, plan: held.plan, team, by })).key.id;
     tk.setTeamKey(M, K); if (led) tk.setLead(M, led, { isWorker });
     await onDisk(tk);
-    must(engine.grant(K, [`group:${M}`], { by, reach: held.reach, door: 'team' }));
+    must(await engine.grantLanded(K, [`group:${M}`], { by, reach: held.reach, door: 'team' }));   // (on the disk before the mark goes: one that did not land is none, and the team is not made)
     return K;
   }
   /** A TEAM IS TAKEN AWAY, THE RIGHT FIRST: its key with the grants, who leads, its own Task Group, and the lead's place last, which bears the mark until then. Each step is done over what
