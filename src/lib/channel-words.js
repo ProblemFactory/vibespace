@@ -456,6 +456,7 @@ export function wakeEchoText(r) {
   if (w.queued) parts.push(t('{n} waiting behind a running turn — billed when a turn carries it', { n: w.queued }));
   if (w.refused) parts.push(t('{n} wake(s) not sent (not billed — they get it next turn)', { n: w.refused }));
   if (w.paced) parts.push(t('{n} wake(s) held by the wake pace — sent when the window ends', { n: w.paced }));
+  if (w.asked) parts.push(t('{n} wake(s) kept — sent once VibeSpace knows which conversation runs in that terminal now', { n: w.asked }));
   if (w.later) parts.push(t('{n} will read it on their next turn', { n: w.later }));
   return parts.join(' · ');
 }
@@ -498,6 +499,7 @@ export function awaitLineText(st, { t = tDevice, time = hhmmLocal } = {}) {
     case 'woke': return t('The reply woke the sender · {time}', { time: time(st.at) });
     case 'held':
       if (st.paced) return t('Reply held by the wake pace — sent when the window ends');
+      if (st.asked) return t('Reply kept — sent once VibeSpace knows which conversation runs in the sender\'s terminal now');
       if (st.fell === 'paced-out') return t('Reply waiting — the wake could not land within its hour');
       if (st.fell === 'mode-changed') return t('Reply waiting — the sender\'s notify mode no longer asks for a wake');
       if (st.fell === 'left') return t('Reply will not reach the sender — it left the group');

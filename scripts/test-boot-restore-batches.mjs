@@ -662,6 +662,8 @@ try {
     const srv = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), wir = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
     ok(srv.includes('  sessionWordOf, keepBegins, keepSettles, dialProgramOpened,') && srv.includes('jobsWiring, openRoads, whenRoadsKnown, dialProgramOpened,') && wir.includes('whenRoadsKnown = null, dialProgramOpened = null,') && wir.includes('  onProgram: dialProgramOpened,'),
       'the wiring: server.js hands the restore\'s own dialProgramOpened to the module that makes the dial bridge, and the bridge takes it as onProgram');
+    ok(srv.includes('keepSettles, dialProgramOpened, dialProgramBack,') && srv.includes('whenRoadsKnown, dialProgramOpened, dialProgramBack,') && wir.includes('dialProgramOpened = null, dialProgramBack = null,') && wir.split('  onBack: dialProgramBack,').length === 2,
+      '…and dialProgramBack beside it, taken as onBack: a terminal that is back on the program its machine held is asked about again (row B-8656)');
     const SAYS = 'letGo: s._letGoThreads || undefined', lists = { live: srv.split(SAYS).length - 1, active: fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8').split(SAYS).length - 1 };
     ok(lists.live === 1 && lists.active === 1, 'the wiring (r15104 (b)): both lists a page matches its saved windows against — the live list (server.js) and GET /api/active — say the threads let go', lists);
   }

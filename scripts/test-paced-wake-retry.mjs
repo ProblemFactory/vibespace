@@ -58,6 +58,7 @@ await leg(1, async () => {
   ok(G.pacedWords(1) === 'paced — sent in 1 s' && G.pacedWords(25000) === 'paced — sent in 25 s' && G.pacedWords(25001) === 'paced — sent in 26 s', '(d) N rounds up, ≥ 1');
   ok(verdictOf(/next turn instead$/.test(G.unparkedReason('rate floor: x'))), '(d) the next-turn sentence survives ONLY for a wake nothing parked');
   ok(G.awaitState({ raw: { await: { until: at + 1 } } }, { heldAt: at, held: 'paced' }, at).paced === true && !G.awaitState({ raw: { await: { until: at + 1 } } }, { heldAt: at, held: 'rate-floor' }, at).paced, '(e) an awaited reply the pace holds reads «paced», a wake cap still reads «held»');
+  const kept = G.awaitState({ raw: { await: { until: at + 1 } } }, { heldAt: at, held: 'asked' }, at); ok(kept.asked === true && !kept.paced && !kept.fell, '(e) one kept till it is known which conversation the asker\'s terminal runs says that, and no pace', kept);
 
   const vd = (over) => M.dispatchVerdict({ callerKind: 'session', senderReach: 'messageable', targetKind: 'chat', targetState: 'idle', compactFirst: true, compactObserved: true, sharedGroup: true, ...over });
   const p = vd({ pacer: { reason: 'paced — sent in 25 s (rate floor)', retryInMs: 25000 } });
@@ -461,6 +462,31 @@ await leg(20, async () => { // (s) an awaited reply
   ok(gateOf(frame) && gateOf(/\[await\]/.test(frame.text)) && gateOf(/the answer/.test(frame.text)) && verdictOf(/held this wake for the wake pace/.test(frame.text)), 'THE LAW (s): the asker IS woken by the reply when the window ends', frame && frame.text);
   ok(G.awaitState({ raw: q.message.raw }, entryOf(), R.c.now).state === 'woke', '(s) …the record reads «woke»', entryOf());
   R.close();
+});
+await leg(24, async () => { // (s2) row B-8656, 主开发 r17993 (7): a wake that meets a terminal on a paired machine while that machine is asked which conversation runs there
+  const SW = require(path.join(REPO, 'src/server/window-standing.js')), GEF = 'src/server/groups-engine.js', MCW = mutantCopies('pwr-asked', REPO);
+  const meets = async (name, GE) => {
+    const R = rig(name, GE ? { GE } : {}), g = await R.group('lane', A, [B]), beta = R.sessions.get('w-beta'); let asked = true; Object.assign(beta, { mode: 'terminal', host: 'm1', _agentdSession: true }); SW.install({ ...SW.current(), inDoubt: (s) => asked && s === beta });
+    try {
+      await R.at(100); const one = await R.say(g, A, '@beta the pier is ready'); await R.at(3000); const two = await R.say(g, A, '@beta and the lamp is lit'); const said = [one, two].map((r) => [r.woke.length, r.refused.length, (r.refused[0] || {}).refused, (r.refused[0] || {}).parked === true]);
+      await R.at(200_000); const held = [R.posts.length, R.owed(B).length]; asked = false; await R.at(300_000); const sent = R.posts.length; await R.at(3 * 3600_000); return { said, why: one.refused[0] && one.refused[0].reason, held, sent: [sent, R.posts.length, R.owed(B).length], frame: (R.posts[0] || {}).text || '' };
+    } finally { SW.install(null); R.close(); }
+  };
+  // …and the reply that somebody waits for in such a terminal
+  const waitsFor = async (name, GE) => {
+    const R = rig(name, GE ? { GE } : {}), g = await R.group('pair', A, [B]), alpha = R.sessions.get('w-alpha'); let asked = true; Object.assign(alpha, { mode: 'terminal', host: 'm1', _agentdSession: true }); SW.install({ ...SW.current(), inDoubt: (s) => asked && s === alpha });
+    try {
+      await R.at(100); const q = await R.say(g, A, 'is the pier ready?', { awaitReply: true }), vid = q.message.vendorId, line = () => { const e = (R.eng.get(g).awaits || {})[vid], s = e && G.awaitState({ raw: q.message.raw }, e, R.c.now); return s && [s.state, s.asked === true, s.paced === true]; };
+      await R.at(60_000); await R.say(g, B, 'it is ready'); const held = [line(), R.owed(A).length]; asked = false; await R.at(200_000); const posts = R.posts.filter((p) => p.cid === A); return { held, then: [(line() || [])[0], posts.length], text: (posts[0] || {}).text || '' };
+    } finally { SW.install(null); R.close(); }
+  };
+  const reply = await waitsFor('asked-reply'), replyRed = await waitsFor('asked-reply-red', MCW.load(GEF, editAnchor(fs.readFileSync(path.join(REPO, GEF), 'utf8'), 'const kept = parkAsking(gid, asker,', 'const kept = false && parkAsking(gid, asker,', 'a reply that meets a doubt is refused'), 'asked-reply-refused'));
+  ok(JSON.stringify([reply.held, reply.then]) === JSON.stringify([[['held', true, false], 1], ['woke', 1]]) && verdictOf(/it is ready/.test(reply.text)) && JSON.stringify([replyRed.held[1], replyRed.then]) === JSON.stringify([0, ['held', 0]]), '(s2) the reply that a terminal waits for meets the same: kept, its line says so, and it wakes the asker once that is known (RED, that road keeps none: the asker is never woken by it)', { reply, replyRed });
+  const kept = await meets('asked'), RED = await meets('asked-red', MCW.load(GEF, editAnchor(fs.readFileSync(path.join(REPO, GEF), 'utf8'), 'const owed = r && r.asking ? parkPaced(', 'const owed = false ? parkPaced(', 'a wake that meets a doubt is refused'), 'asked-and-refused'));
+  ok(JSON.stringify(kept.said) === JSON.stringify([[0, 1, 'asking', true], [0, 1, 'asking', true]]) && gateOf(/is being asked which conversation.*this wake is kept, and sent once that is known/.test(kept.why)), '(s2) a wake for a terminal whose machine is asked what runs in it: nothing goes in, the sender is told why and that it is kept; it takes no slot of the pace, so the next one is told the same', { said: kept.said, why: kept.why });
+  ok(JSON.stringify([kept.held, kept.sent]) === JSON.stringify([[0, 1], [1, 1, 0]]) && verdictOf(/the pier is ready/.test(kept.frame)) && verdictOf(/the lamp is lit/.test(kept.frame)), 'THE LAW (s2): owed for as long as that is not known, and sent once it is, within the park\'s next minute: one frame with both messages, and none after it', kept);
+  ok([kept.frame, reply.text].every((t) => /VibeSpace held this wake until it knew which conversation your terminal runs/.test(t) && !/wake pace/.test(t)), '(s2) and neither frame says that the pace held it: no pace did', { frame: kept.frame.slice(0, 200), reply: reply.text.slice(0, 200) });
+  ok(JSON.stringify(RED.sent) === JSON.stringify([0, 0, 0]) && RED.said[0][3] === false, 'CONTROL (s2): a copy that keeps no such wake: refused, and nobody is ever woken for those words', RED);
 });
 await leg(21, async () => { // (t) a paced dispatch
   const R = rig('t');

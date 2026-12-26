@@ -124,10 +124,11 @@ const RETRY_CAP = STASH_CAP;   // the hand-over's sender (src/notification-sende
 function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null, getAccounts = null, clearLandMs = 20000, stampLandMs = 3000 }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
   const stashFile = path.join(dataDir, 'msg-stash.json');
   // ROW B-0848: every lookup of a program's inbox in this file passes over a terminal whose program has gone on (src/server/window-standing.js inboxes): the registry names what a program runs NOW, and nothing
-  // is posted into a window that is nobody. `inTerminal`: an open terminal may be running it and no window holds it as its own; its words wait and its wake stays owed, asked again each minute, until that
+  // is posted into a window that is nobody. `inTerminal`: an open terminal may be running it and no window holds it as its own (a terminal of a paired machine too, whose machine has an inbox for it); its words wait and its wake stays owed, asked again each minute, until that
   // terminal ends or goes on
   peerMsg = require('./window-standing.js').inboxes(peerMsg, { sessions: activeSessions, holds: (cid) => !!localSessionFor(cid) });
-  // …nor into one of a paired machine that was called for by another conversation than the one it shows, until its machine has said which one it runs (row B-8656: `inDoubt`)
+  // …nor into one of a paired machine that was called for by another conversation than the one it shows, until its machine has said which one it runs (row B-8656: `inDoubt`). That is seconds, a minute at the most while its link stands: such a window runs, so no wake of it is owed as of an
+  // ended one; its words wait for its next turn, and a group's wake is kept in the park and goes once that is known (`asking`: groups-engine parkAsking)
   const inDoubt = (s) => !!s.host && require('./window-standing.js').current().inDoubt(s);
   const inTerminal = (cid) => { const s = cid ? localSessionFor(cid) : null; return s ? inDoubt(s) : !!cid && !!require('../window-standing.js').windowMayRun(activeSessions, cid); };
   const whyInTerminal = (cid) => (localSessionFor(cid) ? DOUBT_WHY : TERMINAL_WHY), DOUBT_WHY = 'the machine of this terminal is being asked which conversation runs in it now: nothing is sent into it before the answer';
@@ -1241,6 +1242,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  nobody has looked yet. At the lift it goes as a first try goes, its local inbox first, else the WHOLE ladder, and what that finds is its producer's FIRST answer */
   const onlyHeld = (e) => !!e && !isOwed(e) && !isEnded(e) && Array.isArray(e.attempts) && e.attempts.length > 0 && e.attempts.every((a) => a && a.phase === 'spend');
   const neverTried = (e) => onlyHeld(e) && !mayHaveRead(e);
+  const wasAsked = (e) => isOwed(e) && !!e.meta && e.meta.asked === true;
   const owedProducers = new Map();   // producer → {render(cid, e) → words|null, fell?(cid, e, extra) → true, cancelled?(cid, e)}
   let wakePacer = null;              // (sender, entry) → mayWake — the groups engine's persisted pacer, ONE ledger
   const parkBootAt = clock.now();    // the instant this process's park came up (`unready`'s own bound)
@@ -2056,7 +2058,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // row B-8893: the try that found it ended may have begun before its conversation went on under another id. Then this is that one's: it rides nothing of whoever has this id now, and goes at the end of this turn of the loop.
     // Which it is cannot be asked, and the one that runs here began after that try: owed by itself, until the list says it. And it rides no wake here that is somebody else's, or that nobody can place (owedHere)
     const its = tried && follows.nameNow(cid, tried.at), went = !!tried && (its === null ? beganOf(cid) > tried.at : its !== String(cid));
-    const same = went ? null : (retry[cid] || []).find((x) => isEnded(x) && owedHere(cid, x)), live = !went && liveForWake(cid), own = same && !same.withdrawn ? same : null;
+    const inside = inTerminal(cid) && !localSessionFor(cid);   // row B-8656: a terminal may run it and no window holds it as its own: nothing is sent into that one, also where it stands on a paired machine that has an inbox for it
+    const same = went ? null : (retry[cid] || []).find((x) => isEnded(x) && owedHere(cid, x)), live = !went && !inside && liveForWake(cid), own = same && !same.withdrawn ? same : null;
     for (const e of went ? [] : startsOf(cid)) if (live || e !== own) { onStart(e, delivery); holds(e); }   // B-0ec4: a start that runs hands this one's words over too (its own entry takes it below)
     if (live) return { parked: false, live: true };   // B-95fc U1: a remote conversation its machine said ended is not «live»
     if (same && !own) {   // B-0ec4: its start runs and the message it was for was taken back — the start is this delivery's now
@@ -2065,7 +2068,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     }
     // B-2566's remainder (r1277): a wake owed while its machine cannot be reached carries that on ITSELF (`away`, written with the
     // entry) — the hold stands from what is durable, read with the link's state, so a restart changes nothing
-    const away = (() => { const u = unreachableOf(cid); return u ? { hostId: u.hostId, since: u.since, at: clock.now() } : null; })();
+    // (row B-8656: and so does one that waits for a paired machine's terminal: once that has ended or gone on, whether it runs is that machine's own word)
+    const away = (() => { const u = unreachableOf(cid), hid = !u && inside ? ownerHostOf(cid) : null; return u ? { hostId: u.hostId, since: u.since, at: clock.now() } : hid ? { hostId: hid, since: clock.now(), at: clock.now() } : null; })();
     if (same) {
       if (away && !same.away) same.away = away;
       if (sender && !same.senders.includes(sender)) same.senders.push(sender);
@@ -2544,9 +2548,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function retryFrameOf(batch, wordsOf = (e) => e) {
     if (batch.length === 1) return { text: mayHaveRead(batch[0]) ? `${wordsOf(batch[0]).text}\n\n${isOwed(batch[0]) ? REPEAT_TAIL_PARTLY : REPEAT_TAIL}` : wordsOf(batch[0]).text, shown: batch, rest: [], body: null };
     const paced = batch.some(isOwed), cold = batch.some(neverTried);   // cold: one of them was never tried (the gate held it) — no cause is said for all of them
+    const bare = cold || batch.some(wasAsked);   // (…nor where one was held till it was known which conversation a terminal runs, row B-8656)
     const views = [...batch].sort((a, b) => (Number(a.firstAt) || 0) - (Number(b.firstAt) || 0)).map((e) => ({ source: 'agent', kind: wordsOf(e).kind, fromName: wordsOf(e).fromName || null, text: wordsOf(e).text, ts: e.firstAt, ...(isOwed(e) ? { whole: true } : {}), ...(mayHaveRead(e) ? { held: { ...readMark(e), ...(isOwed(e) ? { partly: true } : {}) } } : {}), _retry: e }));   // an owed report is never cut to a line: its landing moves the markers (D1)
     let pm = null;
-    if (typeof renderBatch === 'function') { try { pm = renderBatch(views, { maxEntries: RETRY_FRAME_MAX_ENTRIES, maxBytes: RETRY_FRAME_MAX_BYTES, keep: 'oldest', heading: paced && !cold ? RETRY_FRAME_PACED_HEADING : cold || batch.some(mayHaveRead) ? RETRY_FRAME_HEADING_REPEAT : RETRY_FRAME_HEADING }); } catch (err) { log('[deliver] batch render failed (joining plainly):', err && err.message); pm = null; } }
+    if (typeof renderBatch === 'function') { try { pm = renderBatch(views, { maxEntries: RETRY_FRAME_MAX_ENTRIES, maxBytes: RETRY_FRAME_MAX_BYTES, keep: 'oldest', heading: paced && !bare ? RETRY_FRAME_PACED_HEADING : bare || batch.some(mayHaveRead) ? RETRY_FRAME_HEADING_REPEAT : RETRY_FRAME_HEADING }); } catch (err) { log('[deliver] batch render failed (joining plainly):', err && err.message); pm = null; } }
     if (!pm || !Array.isArray(pm.shown) || !pm.shown.length) {
       const shownV = views.slice(0, RETRY_FRAME_MAX_ENTRIES);
       pm = { text: plainRows(shownV), shown: shownV, rest: views.slice(shownV.length) };
@@ -2557,12 +2562,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // the lead counts every line that says it: a wake the pace held too, whose words are read anew at each try (part of it may be news)
     const sent = shown.filter(mayHaveRead), again = sent.length, every = again === shown.length;
     const repeat = again ? ` — ${every ? 'they were' : `${again} of them ${again === 1 ? 'was' : 'were'}`} sent before and no answer came back, so ${every ? 'they' : again === 1 ? 'that one' : 'those'} may have reached you already${sent.some(isOwed) ? ', in whole or in part' : !every && again === 1 ? ' (if so, it is a repeat)' : ' (if so, they are repeats)'}` : '';
-    if (paced) return { text: vibespaceNoticeText(`${shown.length} message(s) VibeSpace held${cold ? '' : ' for the wake pace'}${repeat}:\n\n${body}`), shown, rest, body, parts };
+    if (paced) return { text: vibespaceNoticeText(`${shown.length} message(s) VibeSpace held${bare ? '' : ' for the wake pace'}${repeat}:\n\n${body}`), shown, rest, body, parts };
     return { text: vibespaceNoticeText(`${shown.length} notice(s) VibeSpace could not deliver earlier${repeat || (cold ? '' : ' (the agent did not accept them at once)')}:\n\n${body}`), shown, rest, body, parts };
   }
   /** why a frame of several was held, as its card says it: the pace's word for its wakes; with one that was never tried among them, no cause but the wait (and that some may have been read, where one may) */
   function frameWhy(shown) {
-    const cold = shown.some(neverTried), kinds = shown.map((e) => (mayHaveRead(e) && (cold || !isOwed(e)) ? 'maybe-unanswered' : isOwed(e) ? 'paced' : 'retrying'));
+    const cold = shown.some(neverTried), kinds = shown.map((e) => (mayHaveRead(e) && (cold || !isOwed(e)) ? 'maybe-unanswered' : isOwed(e) ? 'paced' : 'retrying')); if (shown.some(wasAsked)) return stashSummary.heldWhyOf([...kinds, 'paced', 'retrying']);
     return !cold && shown.some(isOwed) ? stashSummary.HELD_WHY.paced : stashSummary.heldWhyOf(cold ? [...kinds, 'paced', 'retrying'] : kinds);
   }
   /** ONE attempt for a conversation: every parked entry of it (unclaimed, not in flight) in ONE frame. The pid first
@@ -3613,7 +3618,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         jumpServed = String(opts.jump);
       }
     }
-    if (inTerminal(cid)) return { ok: false, lane: 'message', kind, reason: whyInTerminal(cid), notRunning: true, inTerminal: true };   // nothing posted, nothing charged: the caller keeps the words as for a conversation that does not run
+    if (inTerminal(cid)) return { ok: false, lane: 'message', kind, reason: whyInTerminal(cid), notRunning: true, inTerminal: true, ...(localSessionFor(cid) ? { asking: true } : {}) };   // nothing posted, nothing charged: the caller keeps the words as for a conversation that does not run
     // THE CEILING (see the header). `spendReason` types the producer for the
     // budget's journal/inbox; jobs pass 'job-notification', agent messaging
     // 'peer-message'. An unknown/absent reason is 'peer-message', the same
@@ -3983,8 +3988,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       if (peerReachable(cid)) return null;
       const live = liveStateOf(cid);
       if (live) return live;
-      if (inTerminal(cid)) return { cause: 'not-running', why: whyInTerminal(cid) };
       const s = localSessionFor(cid);
+      if (!s && inTerminal(cid)) return { cause: 'not-running', why: TERMINAL_WHY };   // (one in doubt runs: a wake of it is set aside until its machine has answered, heldWhy)
       // B-cd4b (主开发 r587): a restored survivor whose batched attach still waits (`_attachPending`, src/server/boot-restore.js) is
       // RUNNING — counted live here, never «not running»; the send the wake leads to attaches it (or names why it could not)
       return s && (s.pty !== null || typeof s._attachPending === 'function') ? null : { cause: 'not-running', why: 'not running' };

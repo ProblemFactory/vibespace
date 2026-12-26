@@ -5,12 +5,14 @@
  * ran: its Task Groups, what was ticked at its start, its saved settings waited for ever. That machine's agent answers it now (the op claude-own-conversation; the rule is src/claude-lock-rule.js on both sides).
  *
  *  · WHO: a Claude terminal behind a machine's agent that has no conversation yet, or shows still the one it was branched from. The question names the terminal and nothing else.
- *  · WHEN: one ladder A MACHINE, not a terminal: two seconds after a start, every six seconds for three minutes, then twice a minute for as long as one waits. All that wait there are asked in one step, and that machine reads its locks
- *    once for all of them. A program opened in a window begins the ladder anew.
+ *  · WHEN: one ladder A MACHINE, not a terminal: two seconds after a start, every six seconds for three minutes, then twice a minute, and every five minutes once it has been asked for more than an hour, for as long as one waits. All that wait there are asked in one
+ *    step, and that machine reads its locks once for all of them. A program opened in a window begins the ladder anew, and so does a terminal that is back on its program.
  *  · THE ID IS TAKEN as on this computer (adoptCapturedId), and kept in the window's record. One that another window here holds is taken by nobody, and the journal says so once; one that a branch was made from is not the branch's.
- *  · TWO ANSWERS END THE ASKING for as long as that program lives: `no-procfs` (nobody can tell on that machine; one whose hello names no Linux is not asked at all) and `not-held` (its agent did not open this terminal, or holds it no more: the program went on while its link was away, or
- *    VibeSpace was started again; a terminal comes back to its held program without a word of whose it is). The window says it in Session Properties (`_idThere`; idThereWords), and the journal once a program.
- *    `not-held` is believed where a program was opened here before that question, else once it was the answer for UNHELD_MS: a terminal just made is not opened there yet.
+ *  · TWO ANSWERS END THE ASKING for as long as that program lives: `no-procfs` (nobody can tell on that machine; one whose hello names no Linux is not asked at all) and `not-held` (its agent holds no terminal of this name). A terminal that comes back to the program its machine held (a
+ *    lost link, a start of VibeSpace) says there under which name it was held, and the mark of its holder names the program (src/claude-lock-rule.js markRoot): `not-held` is left for a program that has no holder. The window says it in Session Properties (`_idThere`; idThereWords), and
+ *    the journal once a program.
+ *    `not-held` MAY BE PASSING, by ONE rule for all who ask through `once` (the ladder, and the law of a window that went on: window-standing farOf): a link that died took the agent's records of its terminals along, and each is there again only with its terminal's own attach, one to thirty
+ *    seconds after the link; a terminal just made is not opened there yet either. So it is handed on as `passing` until it was the answer for UNHELD_MS over one link, with no other answer, no program opened and no way back in between (`believed`).
  *  · AN AGENT WITHOUT THE OP is never asked, and the window says that too. Each step looks at the hello that its link holds (memory, nothing is sent), and one that knows the question by then is asked.
  *  · NOTHING IS WRITTEN HERE OF WHOSE IT IS (its start's own, or an older one): conversation-ops begunTold hears the answer that brought the id, and its settleBegun asks again (`beganBy` reads either) where that one did not tell.
  */
@@ -19,6 +21,8 @@ const FIRST_MS = 2000, STEP_MS = 6000, BRISK = 30, REST_MS = 30000, RESTS = 150,
 const OP = 'claude-own-conversation';
 /** why nobody asks any more → what the journal says of it (the page's words: src/lib/id-there-words.js) */
 const ENDS = Object.freeze({ 'not-held': 'the agent there does not hold this terminal by its name (any more)', 'no-procfs': 'that machine has no process file system', 'agent-older': 'the agent there does not know the question yet' });
+/** how the hub's own client names a question that ended with its link (src/agentd/client.js) */
+const LINK_ENDS = new Set(['link_lost', 'link-lost', 'link-gone']);
 /** the two words of a window that has a place on its machine's ladder: it is asked · its agent is too old, until that machine's hello says otherwise */
 const LOOKED = new Set(['waiting', 'agent-older']);
 
@@ -47,11 +51,12 @@ async function askThere(dm, id, after = 0) { const a = await dm.claudeOwnConvers
 
 /** `D()` = conversation-ops' parts (activeSessions, deviceOf, keepStart, listChanged) · `openedSince(id, s)` → who hears when that machine opened this terminal · `begunTold(id, s, cid, began, keep)` = whose it is, where the answer says it, and `keep(its)` the write of both */
 function create({ D, openedSince, begunTold, standing = () => require('./window-standing.js').current(), programsOpened = (s) => require('../codex-session-store.js').programsOpened(s), log = console, later = setTimeout, drop = clearTimeout, now = () => Date.now() }) {
-  const machines = new Map(); let telling = false;   // host → { waits: Map(terminal id → { s, unheldAt, said, once? }), n, timer, air }; `once`: it has a conversation (looks), and is asked until one answer names what its program runs
+  const machines = new Map(), unheld = new WeakMap(); let telling = false;   // host → { waits: Map(terminal id → { s, said, once? }), n, timer, air }; `once`: it has a conversation (looks), and is asked until one answer names what its program runs · unheld: window → { at, link }
   const live = (id, s) => { const all = D().activeSessions; return !!all && all.get(id) === s; }, stands = (id, s, once = false) => live(id, s) && (once ? looks(s) : wants(s));
   const linkOf = (host) => { try { return (typeof D().deviceOf === 'function' && D().deviceOf(host)) || null; } catch { return null; } };
   /** what that machine's hello says already: 'no-procfs' (no Linux: nobody can tell there) · 'agent-older' · null: it can be asked, or its hello is not here yet. Nothing is sent */
-  const cannot = (dm) => { const info = typeof dm.helloInfo === 'function' ? dm.helloInfo() : null; return !info ? null : info.platform && info.platform !== 'linux' ? 'no-procfs' : Array.isArray(info.capabilities) && !info.capabilities.includes(OP) ? 'agent-older' : null; };
+  const helloOf = (dm) => (typeof dm.helloInfo === 'function' ? dm.helloInfo() : null);   // (one object for as long as that link stands: the next link has its own)
+  const cannot = (dm) => { const info = helloOf(dm); return !info ? null : info.platform && info.platform !== 'linux' ? 'no-procfs' : Array.isArray(info.capabilities) && !info.capabilities.includes(OP) ? 'agent-older' : null; };
   /** THE LIST'S ONE NOTIFY POINT, handed here as `listChanged` (src/ws-handler.js): who may reach what is judged anew, the birth pass runs, the pages are told */
   const broadcastActiveSessions = () => { try { if (typeof D().listChanged === 'function') D().listChanged(); } catch (e) { log.warn(`[session] what a paired machine said of a terminal was not told to the pages (${(e && e.code) || 'an error'})`); } };
   function ends(id, w, why) {
@@ -72,33 +77,33 @@ function create({ D, openedSince, begunTold, standing = () => require('./window-
     return true;
   }
   function tell() { if (!telling) { telling = true; setImmediate(() => { telling = false; broadcastActiveSessions(); }); } }
-  /** ONE QUESTION, for whoever has one → the answer, in its closed form · { state: 'no-procfs' | 'agent-older' } by that machine's hello alone · null: its link is away, or no answer came, or the window ended or had a new program opened in it meanwhile: this answer is
-   *  about the one before */
+  /** THE ONE OWNER OF WHETHER A «NOT-HELD» IS ITS MACHINE'S LAST WORD (主开发 r17993; why it may not be: this file's head) → the answer as it is, or with `passing`: nothing is known by it yet, and whoever asked asks again. The time is counted over one link: the next one brings the same gap again */
+  function believed(s, a, link) {
+    if (a.state !== 'not-held') { unheld.delete(s); return a; }
+    let u = unheld.get(s); if (!u || u.link !== link) unheld.set(s, u = { at: now(), link });
+    return now() - u.at >= UNHELD_MS ? a : { ...a, passing: true };
+  }
+  /** ONE QUESTION, for whoever has one → the answer, in its closed form (a «not-held»: `believed`) · { state: 'no-procfs' | 'agent-older' } by that machine's hello alone · { state: 'away' }: it has no link now, or lost it over this question · null: it is there and no answer came, or the
+   *  window ended or had a new program opened in it meanwhile: this answer is about the one before */
   async function once(id, s, { dm = linkOf(s.host), after = 0 } = {}) {   // `after`: when that machine looked last, where an answer from that look is none (src/server/window-standing.js farLook)
-    const no = dm && cannot(dm); if (!dm || no) return no ? { state: no } : null;
-    const opened = programsOpened(s), heard = openedSince(id, s); let a = null;
-    try { a = await askThere(dm, id, after); } catch (e) { return e && e.code === 'host_needs_daemon' && live(id, s) ? { state: 'agent-older' } : null; }   // (a link that went away: the next step)
+    const no = dm && cannot(dm); if (!dm || no) return { state: no || 'away' };
+    const opened = programsOpened(s), heard = openedSince(id, s), link = helloOf(dm); let a = null;
+    try { a = await askThere(dm, id, after); } catch (e) { return e && e.code === 'host_needs_daemon' && live(id, s) ? { state: 'agent-older' } : (e && LINK_ENDS.has(e.code)) || !linkOf(s.host) ? { state: 'away' } : null; }   // (a link that went away: the next step)
     if (!a || !live(id, s) || programsOpened(s) !== opened) return null;
     if (a.openedAt) heard(a.openedAt);
-    return a;
+    return believed(s, a, link);
   }
   /** one terminal asked: what is so of it now stands in its word (`_idThere`), or its id was taken */
   async function ask(dm, id, w) {
-    const opened = programsOpened(w.s), a = await once(id, w.s, { dm }); if (!a || !stands(id, w.s, w.once)) return;
-    if (w.once) { w.done = !!standing().there(id, w.s, a) || (a.state === 'own' ? !a.readAt : a.state === 'not-held' ? held(w, opened) : Object.hasOwn(ENDS, a.state)); return; }   // (no `readAt`: an agent of before that rule)
+    const a = await once(id, w.s, { dm }); if (!a || a.state === 'away' || !stands(id, w.s, w.once)) return;
+    const last = Object.hasOwn(ENDS, a.state) && !a.passing;
+    if (w.once) { w.done = !!standing().there(id, w.s, a) || (a.state === 'own' ? !a.readAt : last); return; }   // (no `readAt`: an agent of before that rule)
     if (a.state === 'agent-older') { ends(id, w, a.state); return; }
     if (a.state !== 'no-procfs') w.s._idThere = 'waiting';   // (its agent was too old until now)
-    if (a.state === 'own') { w.unheldAt = 0; take(id, w, a); return; }
-    if (a.state === 'no-procfs') { ends(id, w, a.state); return; }
-    if (a.state !== 'not-held') {
-      w.unheldAt = 0;
-      if (a.state === 'ambiguous' && !w.said.has('two')) { w.said.add('two'); log.log(`[session] ${id}: two programs as near as each other in it hold a conversation each on its machine: none is taken`); }
-      return;
-    }
-    if (held(w, opened)) ends(id, w, a.state);
+    if (a.state === 'own') { take(id, w, a); return; }
+    if (a.state === 'ambiguous' && !w.said.has('two')) { w.said.add('two'); log.log(`[session] ${id}: two programs as near as each other in it hold a conversation each on its machine: none is taken`); }
+    if (last) ends(id, w, a.state);
   }
-  /** is a «not-held» its last word */
-  function held(w, opened) { w.unheldAt = w.unheldAt || now(); return opened > 0 || now() - w.unheldAt >= UNHELD_MS; }
   function next(host, m) {
     if (m.timer) drop(m.timer);
     m.timer = later(() => { m.timer = null; step(host, m).catch((e) => { log.warn(`[session] a paired machine could not be asked which conversations its terminals run (${(e && e.code) || 'an error'}); asked again`); if (machines.get(host) === m && !m.timer) next(host, m); }); }, waitDelay(m.n));
@@ -115,7 +120,9 @@ function create({ D, openedSince, begunTold, standing = () => require('./window-
     if (all.some(([, w], i) => shownOf(w.s) !== shown[i])) broadcastActiveSessions();
     m.n++; next(host, m);
   }
-  const onLadder = (id, s, once) => { let m = machines.get(s.host); if (!m) machines.set(s.host, m = { waits: new Map(), n: 0, timer: null, air: false }); m.waits.set(id, { s, unheldAt: 0, said: new Set(), ...(once ? { once } : {}) }); m.n = 0; if (!m.air) next(s.host, m); };
+  /** the first steps of that machine's ladder come from now */
+  const soon = (host) => { const m = machines.get(host); if (m) { m.n = 0; if (!m.air) next(host, m); } };
+  const onLadder = (id, s, once) => { let m = machines.get(s.host); if (!m) machines.set(s.host, m = { waits: new Map(), n: 0, timer: null, air: false }); m.waits.set(id, { s, said: new Set(), ...(once ? { once } : {}) }); soon(s.host); };
   /** this window waits for its conversation: asked from now on (once a window; anew where a program was opened in it) → true: it is asked, or will be */
   function arm(id, s) {
     if (!wants(s) || LOOKED.has(s._idThere)) return !!s && s._idThere === 'waiting';
@@ -127,6 +134,7 @@ function create({ D, openedSince, begunTold, standing = () => require('./window-
   }
   /** A PROGRAM WAS OPENED IN IT on its machine (boot-restore dialProgramOpened): what was said of the one before it is over, and the first steps come from now. What its machine's hello says is so of any program: it stands, and was said */
   function programOpened(id, s) {
+    unheld.delete(s);
     if (looks(s)) { lookOnce(id, s); return; }   // (it holds a conversation: does the new program run that one)
     if (!wants(s) || !s._idThere) return;
     const was = shownOf(s), dm = linkOf(s.host); if (was && dm && cannot(dm) === was) return;
@@ -134,8 +142,11 @@ function create({ D, openedSince, begunTold, standing = () => require('./window-
     arm(id, s); if (shownOf(s) !== was) tell();
   }
   const lookOnce = (id, s, back = false) => { standing().anew(id, s, { back }); onLadder(id, s, true); };
-  /** …AND IT IS BACK, on the program its machine holds (after a lost link; boot-restore dialProgramBack) or in the list of a hub that was started again: its agent can be asked again, which finds that program by its holder's mark (r17919). What went on meanwhile is heard then */
-  function programBack(id, s) { if (looks(s)) lookOnce(id, s, true); else if (wants(s) && s._idThere === 'not-held') programOpened(id, s); else arm(id, s); }
+  /** …AND IT IS BACK, on the program its machine holds (after a lost link; boot-restore dialProgramBack) or in the list of a hub that was started again: its agent can be asked again, which finds that program by its holder's mark (r17919). What went on meanwhile is heard then, and one that waits for its first conversation is asked about soon, however slowly its machine was asked by now */
+  function programBack(id, s) {
+    unheld.delete(s);
+    if (looks(s)) lookOnce(id, s, true); else if (wants(s) && s._idThere === 'not-held') programOpened(id, s); else { arm(id, s); if (LOOKED.has(s._idThere)) soon(s.host); }
+  }
   return { arm, once, programOpened, programBack, waiting: () => [...machines].map(([host, m]) => [host, m.waits.size, m.n]) };
 }
 

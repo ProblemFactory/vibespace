@@ -130,15 +130,15 @@ export function installWindowStanding(App) {
       return this.openInsteadOf({ terminal: webuiId, window: s.webuiName || s.name || 'Session', id: st.named, name: x.name, cwd: x.cwd || s.cwd, hostId: onOf(s) });
     },
 
-    /** one look by the hub, for a press that would act on what this page last heard → { is: 'own' | 'nobody' | 'unread', id: the conversation the window holds, standing } */
-    async askStanding(webuiId) { const r = await fetchJson(`/api/sessions/${encodeURIComponent(webuiId)}/standing`, { method: 'POST' }).catch(() => null); return r && !r.error ? r : { is: 'unread', id: null, standing: null }; },
+    /** one look by the hub, for a press that would act on what this page last heard (`quiet`: no press of anybody's; the hub gives a paired machine some seconds to answer then) → { is: 'own' | 'nobody' | 'unread', id: the conversation the window holds, standing } */
+    async askStanding(webuiId, { quiet = false } = {}) { const r = await fetchJson(`/api/sessions/${encodeURIComponent(webuiId)}/standing`, { method: 'POST', ...(quiet ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quiet: true }) } : {}) }).catch(() => null); return r && !r.error ? r : { is: 'unread', id: null, standing: null }; },
     /** a live terminal that runs Claude: the one kind whose program can go on by itself (of a paired machine too, row B-8656: one that nobody can ask is answered as the hub holds it) */
     _goesOnByItself(row) { return goesOn(row) && !!row.webuiId && row.status !== 'stopped' && (row.webuiMode || '') === 'terminal'; },
     /** …AND BEFORE IT IS ENDED TO BE STARTED AGAIN BY ID `id` → the id it is to be started by, or null: said, and nothing ends. `exact`: this press cannot go on with another id than the one it was made on.
      *  No answer from the program: a person's press goes on, for its end was asked for; the pool's own (`quiet`) does not, and is asked again at its next decision */
     async _restartId(row, id, { exact = false, quiet = false } = {}) {
       if (!this._goesOnByItself(row)) return id;
-      const r = row.standing ? { is: 'nobody' } : await this.askStanding(row.webuiId);
+      const r = row.standing ? { is: 'nobody' } : await this.askStanding(row.webuiId, { quiet });
       const say = (words, more) => { if (!quiet) showToast(words, { type: 'warn', ...more }); return null; };
       if (r.is === 'unread' && quiet) return null;
       if (r.is === 'nobody') return say(t('This terminal runs another conversation now, so it was not restarted. The terminal itself says how to go on.'), { duration: 12000 });

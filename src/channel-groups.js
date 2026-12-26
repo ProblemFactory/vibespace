@@ -1239,7 +1239,7 @@ function awaitState(rec, entry, now) {
   if (!aw) return null;
   if (entry && Number.isFinite(entry.takenAt)) return { state: 'expired', at: entry.takenAt };   // B-0ec4: its message was taken back from everyone — no reply is awaited
   if (entry && Number.isFinite(entry.wokeAt)) return { state: 'woke', at: entry.wokeAt };
-  if (entry && Number.isFinite(entry.heldAt)) return { state: 'held', at: entry.heldAt, ...(entry.held === 'paced' ? { paced: true } : {}), ...(AWAIT_FELL.includes(entry.held) ? { fell: entry.held } : {}) };   // lane paced-wake-retry: `paced` = parked, sent when the window ends
+  if (entry && Number.isFinite(entry.heldAt)) return { state: 'held', at: entry.heldAt, ...(entry.held === 'paced' ? { paced: true } : entry.held === 'asked' ? { asked: true } : {}), ...(AWAIT_FELL.includes(entry.held) ? { fell: entry.held } : {}) };   // lane paced-wake-retry: `paced` = parked, sent when the window ends · `asked` = parked until it is known which conversation the asker's terminal runs (row B-8656)
   if (entry && Number.isFinite(entry.answeredAt)) return { state: 'answered', at: entry.answeredAt };
   return Number(now) > Number(aw.until) ? { state: 'expired', at: aw.until } : { state: 'awaiting', at: aw.until };
 }

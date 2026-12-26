@@ -1111,7 +1111,7 @@ function opsOver(getDeps) {
   }
   /** WHEN THAT MACHINE STARTED THIS WINDOW'S PROGRAM, by its own clock, kept with the window's record the first time an answer says it (the witness of its thread asks from the start:
    *  codex-session-store deviceOwnThreadAsk; a word of its own in the record, no add waits for it). Row B-fb3d: a paired terminal's program outlives its link and a restart of VibeSpace, and the terminal that comes back to it goes out with no id:
-   *  the machine answers «not-held» from then on, for as long as that program runs, and an older conversation brought back in it by then would be told by nobody */
+   *  a Codex terminal's machine answers «not-held» from then on, for as long as that program runs, and an older conversation brought back in it by then would be told by nobody (a Claude terminal's program is found again by its holder's mark, r17919) */
   function openedThere(id, s, at) {
     if (!s || !s.host || !(Number(at) > 0) || s._openedThere) return;   // (the first answer's stands for as long as that program runs: forgetOpened. One that came back is told by the date of its holder's mark from then on, a moment earlier: src/claude-lock-rule.js markRoot)
     s._openedThere = at;

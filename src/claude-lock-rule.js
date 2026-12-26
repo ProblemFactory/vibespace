@@ -104,7 +104,7 @@ function lockWrittenByItsPid(lock, { procStartOf, isCli } = {}) {
 // Its agent keeps, for each terminal it opened, the program at its root as the kernel names it: { pid, start } (discovery-facts
 // ownRootsTable). A program is that terminal's own where its parents lead to that very root; the start is asked beside each number, and
 // is no later than that of the program below it: a number that was used again is another program.
-const LOCK_BYTES = 64 * 1024, LOCKS_MAX = 5000, HOPS_MAX = 8, BEGAN_MS = 8000;
+const LOCK_BYTES = 64 * 1024, LOCKS_MAX = 5000, HOPS_MAX = 8, BEGAN_MS = 3000;   // (BEGAN_MS: what is asked of one conversation's file. One answer waits for all of a walk, and the hub gives a look five seconds: src/server/window-standing.js LOOK_MS)
 const TOKEN_RE = /^l\d{1,20}$/, ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ticksOf = (start) => Number(String(start).slice(1));
 /** one process as this machine's kernel names it → { ppid, start } · null: it is not there, or has ended */
@@ -265,4 +265,4 @@ async function answerFor(rec, { walk, mark = null, platform = process.platform, 
   return say(a.state === 'own' && !(await still(a.by)) ? { state: 'none' } : a);
 }
 
-module.exports = { pickClaudeLock, wrapperDepthOf, lockWrittenByItsPid, lockRowsOf, ownLockOf, answersOf, answersRead, agentWalk, answerOf, answerFor, stillThere, headIn, markRoot, heldName, LOCKS_MAX, HOPS_MAX, HEAD_BYTES };
+module.exports = { pickClaudeLock, wrapperDepthOf, lockWrittenByItsPid, lockRowsOf, ownLockOf, answersOf, answersRead, agentWalk, answerOf, answerFor, stillThere, headIn, markRoot, heldName, LOCKS_MAX, HOPS_MAX, HEAD_BYTES, BEGAN_MS };

@@ -843,7 +843,7 @@ function ownWalkKeeper({ runChild, keepMs = 5000, now = Date.now, read = holders
   return function walk(after = 0) {
     if (cur && !cur.done) return cur.p;
     if (cur && after > 0 && after >= cur.began) cur = null;
-    if (cur && cur.done && now() - cur.at < keepMs) return Promise.resolve(cur.r);
+    const age = cur && cur.done ? now() - cur.at : -1; if (age >= 0 && age < keepMs) return Promise.resolve(cur.r);   // (one that this clock says is still to come is none: it was set back meanwhile)
     const w = { done: false, began: now(), at: now(), r: null };
     w.p = new Promise((resolve) => {
       let ended = false;
