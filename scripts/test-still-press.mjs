@@ -168,6 +168,8 @@ console.log('⑤ THE CENSUS — heavy suites, and the local helper modules they 
   // row B-7b3d (主开发 r17287 (a)): no press — a finger's notch over the chat's own text, a pan of ten steps begun by its touchStart: it has no
   // target to be still, and no door of scripts/scratch.mjs draws a pan. Its presses on controls go through stillPresser
   'test-chat-end-chrome': 1,
+  // no press either (主开发 r17803): the phone's far scene drawn up by a finger, begun by its touchStart over the chat's own text
+  'test-codex-rewind-chrome': 1,
   // 主开发 r11913: A PRESS IS COUNTED WHERE IT STANDS — a local helper module a heavy suite imports is a row under its own name (its
   // path under scripts/), counted once. These two presses ALWAYS STOOD UNSEEN: the ratchet read only the suites' own files (measured
   // at 213e46a56 with the census's own two patterns: gutter-drag.mjs imported by two heavy suites, xpra-window-boot.mjs by seven)

@@ -122,12 +122,21 @@ const over = async (words) => { const at = await ev(`(() => { const m = ${MSG(wo
 const door = (words, scroll = 'center') => press(`(${MSG(words)} && ${MSG(words)}.querySelector(':scope > .chat-rewind-btn'))`, { scroll });
 /** the list stands at its end, and something is above it (all of a conversation in sight is at its end too) */
 const atEnd = async () => await ev(DOWN) <= 1 && await ev(`${VIEW}._messageList.scrollTop`) >= 1;
-/** THE LIST TURNED AS A PERSON TURNS IT, by the wheel over it, from its end until that message stands whole in it, its middle in the lower half, or the list is at its
+/** A finger's pull, touch by touch: the browser tool's own gesture (Input.synthesizeScrollGesture) reached a phone's page as a press and its moves, never as a scroll, 8 of 8. The first
+ *  15 px of a pull tell the browser that it is one and move nothing; the finger rests before it is lifted, so that nothing rolls on */
+const pull = async (at) => {
+  const to = (d) => cdp('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x, y: at.y - Math.sign(at.by) * d }] }), far = Math.abs(at.by) + 15;
+  await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y }] });
+  for (let d = 5; d < far; d += 5) { await to(d); await sleep(16); }
+  await to(far); await sleep(250); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+};
+/** THE LIST TURNED AS A PERSON TURNS IT, by the wheel over it or a finger on it, from its end until that message stands whole in it, its middle in the lower half, or the list is at its
  *  beginning. A scroll that a script writes is no act of a person's: in its first seconds on the screen a view takes it for its own cards being measured, keeps its pin and goes to
  *  its end once more (at 1.2 s and at 2: chat-view.js _applySuspend), behind an open confirm too. A person's turn ends that and takes the pin off. A turn is 60 px at most, and no
  *  longer than to the middle of the places that will do. The next one waits until the page has HEARD this one, the list has MOVED for it (the call waits for neither) and has
  *  then stood still for eight frames. `stood` = where it rested, `why` = what ended the turning before the message stood there */
-const turnTo = async (words) => {
+const turnTo = async (words, finger = false) => {
+  const heard = finger ? 'touchmove' : 'wheel';
   const look = () => ev(`(() => { const l = ${VIEW}._messageList, b = l.getBoundingClientRect(), m = ${MSG(words)}, r = m && m.getBoundingClientRect(); if (!r || !(b.height > 0)) return null;
     const top = r.top - b.top + l.scrollTop, half = top + (r.height - b.height) / 2, whole = top + r.height - b.height, want = Math.max(0, (half + whole) / 2);
     return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2), high: Math.round(b.height), st: l.scrollTop, by: want ? Math.max(-60, Math.min(60, Math.round(want - l.scrollTop))) : -60, there: r.top >= b.top && r.bottom <= b.bottom && (l.scrollTop < 1 || l.scrollTop <= half) }; })()`);
@@ -136,8 +145,9 @@ const turnTo = async (words) => {
     for (let still = 0, was = l.scrollTop; still < 8; was = l.scrollTop) { if (performance.now() > end) return 'the list does not come to rest'; await frame(); still = l.scrollTop === was ? still + 1 : 0; } return ''; })()`);
   let why = !await until(look, 10000) ? 'the message is not in the list' : !await until(atEnd, 5000) ? 'the list never stood at its end with something above it' : await rests(), at = await look(), turns = 0;
   for (; !why && at && !at.there && at.by && turns < 60; turns++) {
-    await ev(`(window.__turned = false, addEventListener('wheel', () => { window.__turned = true; }, { once: true, passive: true, capture: true }), true)`);
-    await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: 0, deltaY: at.by }); if (!await until(() => ev('window.__turned'), 5000, 30)) { why = 'the page did not hear the wheel'; break; }
+    await ev(`(window.__turned = false, addEventListener('${heard}', () => { window.__turned = true; }, { once: true, passive: true, capture: true }), true)`);
+    if (finger) await pull(at); else await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: 0, deltaY: at.by });
+    if (!await until(() => ev('window.__turned'), 5000, 30)) { why = `the page did not hear the ${heard}`; break; }
     why = await rests(at.st); at = await look();
   }
   return { there: !why && !!at && at.there, turns, stood: at && at.st, high: at && at.high, why, pin: await ev(`${VIEW}._pinned`) };
@@ -276,7 +286,7 @@ try {
   await shot('mode-not-taken-en-1280.png');
 
   console.log('⑤ ⑥ ⑨ ⑩ on a phone, in Chinese');
-  const menuOf = async (words) => { const p = await press(`(${MSG(words)} && ${MSG(words)}.querySelector('.chat-msg-more'))`, { scroll: 'center' });
+  const menuOf = async (words, scroll = 'center') => { const p = await press(`(${MSG(words)} && ${MSG(words)}.querySelector('.chat-msg-more'))`, { scroll });
     const row = await until(() => ev(`(() => { const e = [...document.querySelectorAll('.chat-msg-menu > *')].find((x) => x.textContent.includes(${JSON.stringify(t('Rewind to here'))})); if (!e) return null; const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { text: e.textContent, shown: !!hit && e.contains(hit), off: e.getAttribute('aria-disabled') === 'true' || /disabled|\\boff\\b/.test(e.className), cls: e.className }; })()`), 8000);
     return { p, miss: press.lastMiss, row }; };
   const shut = async () => { await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(300); };
@@ -284,13 +294,14 @@ try {
   const p9 = !!row9.row && await press(`([...document.querySelectorAll('.chat-msg-menu > *')].find((x) => x.textContent.includes(${JSON.stringify(t('Rewind to here'))})))`), why9 = await until(async () => { const s = await toasts(); return s.includes(t(CANNOT)) ? s : null; }, 8000);
   ok(row9.p === true && !!row9.row && row9.row.shown && !row9.row.off && row9.row.text.trim() === t('Rewind to here') && p9 === true && !!why9 && asked(OLDER, 'thread/revert').length === 0, 'the older one: the row in the message\'s menu can be pressed, and the press says why it cannot be rewound; Codex is asked nothing', { row9, p9, miss: press.lastMiss, toasts: await toasts() });
   await shot('older-zh-390.png'); await shut();
-  // far up on a phone: the confirm names the newest message that goes. The press's own scroll is a script's (`turnTo`): it comes once the view takes no such scroll back any more
-  await page(390, 560, true, 'zh'); await open(told, 'Reminded one', TOLD); const calm = !!await until(atEnd, 10000) && !!await past(3000), upFar = await menuOf(ONE);
+  // far up on a phone, by a finger in the first seconds of the window: the confirm names the newest message that goes
+  await page(390, 560, true, 'zh'); await open(told, 'Reminded one', TOLD); const turnedFar = await turnTo(ONE, true), upFar = await menuOf(ONE, 'nearest');
   const pf = !!upFar.row && await press(`([...document.querySelectorAll('.chat-msg-menu > *')].find((x) => x.textContent.includes(${JSON.stringify(t('Rewind to here'))})))`), farDlg = await until(() => ev(`(() => { const d = ${DLG()}; if (!d) return null; const h = [...d.querySelectorAll('.dialog-hint')], b = d.querySelector('.dialog-body'), wide = () => !b || b.scrollWidth > b.clientWidth + 1, is = wide();
     h.at(-1).style.overflowWrap = 'normal'; const unbroken = wide(); h.at(-1).style.overflowWrap = ''; return { hints: h.map((p) => p.textContent), wide: is, unbroken, down: ${DOWN} }; })()`), 10000), newestFar = await NEWEST();
-  ok(calm && pf === true && !!long8 && !!farDlg && farDlg.down >= 50 && farDlg.hints.length === 2 && farDlg.hints[1] === newestFar && newestFar.includes(LONG), 'far up: the confirm names the newest message that goes, in Chinese, and the markup in it stands there as text', { calm, upFar, pf, long8, miss: press.lastMiss, farDlg, newestFar });
+  ok(turnedFar.there && turnedFar.turns > 0 && turnedFar.pin === false && pf === true && !!long8 && !!farDlg && farDlg.down >= 50 && farDlg.hints.length === 2 && farDlg.hints[1] === newestFar && newestFar.includes(LONG), 'far up, by a finger: the confirm names the newest message that goes, in Chinese, and the markup in it stands there as text', { turnedFar, upFar, pf, long8, miss: press.lastMiss, farDlg, newestFar });
   ok(!!farDlg && farDlg.wide === false && farDlg.unbroken === true, 'its long word is broken inside the dialog (left whole, it would run out of it)', farDlg);
-  await shot('confirm-far-up-zh-390.png'); await ends8(false);
+  await shot('confirm-far-up-zh-390.png'); const staysFar = await standsAt(), openFar = await ev(`!!${DLG()}`);
+  ok(!!farDlg && openFar && turnedFar.pin === false && Math.abs(staysFar - turnedFar.stood) < 1, 'behind that confirm the list stands where the finger left it, in a window just opened too', { turnedFar, staysFar, openFar }); await ends8(false);
   await page(390, 844, true, 'zh'); await open(sid, 'Shop page', MAIN);
   const zhBack = [...on.slice(0, 6), `[${t('↶ Rewound to before your message — {n} messages taken back. Files were not rewound.', { n: 4 })}]`, FOUR, 'A: ' + FOUR], zhSame = !!await until(async () => JSON.stringify((await drawn()).slice(0, zhBack.length)) === JSON.stringify(zhBack), 10000);
   ok(zhSame, 'what was taken back is struck there too, the notice in Chinese', await drawn());
