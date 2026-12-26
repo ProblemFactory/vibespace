@@ -36,7 +36,7 @@ const CUT_MAX = 10000;
  *  by which a later record reaches an earlier card. Its two words are the cut's: «fold» = the key STAYS (a later record of a card that left is that card's own words: it draws
  *  nothing here) · «window» = the leaving id goes. OWED BEFORE THE FIRST CALLER (no product code cuts a list today): the older page that has the card takes such words only from above the list's
  *  first line (src/history-pass.js rangeIn), so of a hook's or a safety stop's two records with a floor between them the later one would be on no page: a page has to be told which line the list was
- *  LOADED from. Here the holders that table does not name, each with its word; the suite holds every
+ *  LOADED from. A third is the cut's own, «row»: the key goes, for the card's row answers for it (ROWED, below). Here the holders that table does not name, each with its word; the suite holds every
  *  holder of the re-key's census (src/server/card-lines.js REKEY_HOLDERS) to one of the two lists */
 const BESIDE = Object.freeze([
   ['messageIndex', 'window', 'the cards by id'],
@@ -47,13 +47,14 @@ const BESIDE = Object.freeze([
   ['_rewindPressed', 'fold', 'a rewind pressed: the last card of its cut. Its row answers for it: without the bound an answer that comes late would take back what was sent after the press'],
   ['_rcOffers', 'window', 'the offers of a credit (one still open never leaves)'],
   ['_openText', 'window', 'the text of an answer still being written, the card itself (while it is open it never leaves)'],
-  ['_cliUserUuids', 'fold', 'a record\'s uuid → its card: the wrapper\'s late copy of a message whose own record was drawn draws no second bubble'],
+  ['_cliUserUuids', 'row', 'a record\'s uuid → its card: the wrapper\'s late copy of a message whose own record was drawn draws no second bubble, also where that card left'],
+  ['_rkCounts', 'row', 'how many cards a record\'s key has: a later record of a card that left mints the next number, never its id again'],
 ]);
 /** …AND WHO HOLDS ONE OUTSIDE THE LIST: the rows of that census at the session and in the stores whose word is «moved» or «not-moved», each with what a cut means there. The
  *  step writes none of them. A row that says «cannot» holds a call's own id, a store's own card or a helper's list of its own: no card of this list by its id, so a cut changes nothing there; a row that
  *  says «stable» holds none, but for the op ring: an op that names a card that left is one of a moment when it stood */
 const ELSEWHERE = Object.freeze([
-  ['_searchIx', 'owed', 'the search index\'s cursor, a position: a card that leaves before it was sent is met by no later walk, and its words are found again once the file is read, when the conversation stops. Unit 14 has the index sent what it owes before it cuts'],
+  ['_searchIx', 'owed', 'the search index\'s cursor: the names it has sent go at its next flush (src/search-model.js forgetLeft). It is a position too: a card that leaves before it was sent is met by no later walk, and its words are found again once the file is read, when the conversation stops. Unit 14 has the index sent what it owes before it cuts'],
   ['search index rows', 'stays', 'a card\'s words are found as before, and the hit names a card of an older page'],
   ['a page\'s id on its way to a hub door', 'found', 'a rewind to a card that left, and its question about files, find the card\'s row (`_leftRows`); any other press is answered as for a message that is not in the list (target-not-found)'],
   ['the rewind\'s kept-lines record', 'stays', 'nobody reads the card\'s id there'],
@@ -61,6 +62,32 @@ const ELSEWHERE = Object.freeze([
 ]);
 const wordOf = (name) => { const c = CARRIED.find((x) => x.name === name); if (c) return c.word; const b = BESIDE.find((x) => x[0] === name); return b ? b[1] : null; };
 const LEAVES = Object.freeze([...CARRIED.map((c) => c.name), ...BESIDE.map((b) => b[0])].filter((n) => wordOf(n) === 'window'));
+
+/** THE NAMES A ROW ANSWERS FOR (主开发 r17826): one entry a record, or one a typed message, for a card that left. Each goes only where the rows then say just what the holder
+ *  said; whoever misses it there asks them (src/message-window.js _countLeft, src/message-manager.js _drawnFor). PURE: → the entries that go. `named(id)` = a card of that name left, now or before */
+const ROWED = Object.freeze({
+  /** the count of a record's key: when every card it counted has left. One of them in the list, or renamed since (its first name must be nobody else's), and the count stays */
+  _rkCounts(counts, above, named, lead) {
+    const out = new Set(), seen = new Set();
+    for (const m of above) {
+      const own = m.id.startsWith(lead) ? m.id.slice(lead.length) : null, dot = own === null ? -1 : own.lastIndexOf('.');
+      for (const rk of own === null ? [] : dot > 0 ? [own, own.slice(0, dot)] : [own]) {
+        const n = seen.has(rk) ? 0 : counts.get(rk) || 0;
+        seen.add(rk);
+        let k = 0;
+        while (k < n && named(`${lead}${rk}${k ? '.' + k : ''}`)) k++;
+        if (n && k === n) out.add(rk);
+      }
+    }
+    return out;
+  },
+  /** a record's uuid → its card: when that card is the first of the record, which is the row the rows give */
+  _cliUserUuids(cards, above) {
+    const first = new Map();
+    for (const m of above) if (m.uuid && !first.has(m.uuid)) first.set(m.uuid, m);
+    return new Set([...first].filter(([u, m]) => cards.get(u) === m.id && m.role === 'user' && !m.originKind).map(([u]) => u));
+  },
+});
 
 const idOf = (x) => (typeof x === 'string' ? x : x && typeof x === 'object' ? x.id || x.msgId || null : null);
 /** a holder's value without the ids that leave: a new one, or the very same when it held none (PURE) */
@@ -168,6 +195,10 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   const border = mm.artifactSlab || {};   // of what the pages lay: a store's card that just left is below it, whatever its clock said, and it never moves down (a clock set back), or what the pages hold already would be drawn in the list too
   const slab = { slabFirstAt: Math.max(Number(border.slabFirstAt) || 0, Number(card.ts) || 0, ...[...dues.values()].map((d) => d.at)), slabLastAt: border.slabLastAt || 0 };
   const holders = LEAVES.filter((name) => mm[name] != null).map((name) => [name, without(mm[name], gone)]).filter(([name, v]) => v !== mm[name]).map(([name, v]) => [name, name === '_askIds' && v && !v.size ? null : v]);   // an empty set of asks reads «nothing waits» while a helper's may stand with no card
+  for (const [name, goes] of Object.entries(ROWED)) {
+    const v = mm[name], keys = v instanceof Map && v.size ? goes(v, above, (x) => gone.has(x) || left.findId(x) >= 0, `${mm.sessionId}:`) : null;
+    if (keys && keys.size) holders.push([name, new Map([...v].filter(([k]) => !keys.has(k)))]);
+  }
   const start = { ...stamp, byte, skipped: 0, runCut: null, held: false };   // the rest as it was: `load` and `records` (which bytes the records were read from, and how many, do not move with a floor), `ahead` (nothing here proves it may go), `ring` (names)
   const floor = Object.freeze({ at, line, file: require('../transcript-service.js').fileMark(conv, start.dev, start.ino), epoch: epochOf(session) });   // the epoch its position counts in: the op, the attach and a page's answer all carry this object, and a window holds the number against the one it is drawn from
 
@@ -211,4 +242,4 @@ function wordlessSince(session, now = Date.now()) {
   return heldBy(session) ? (mark ? mark.at : now) : null;
 }
 
-module.exports = { cutHead, markWordless, wordlessSince, STAY_MIN, CUT_MAX, BESIDE, ELSEWHERE, LEAVES };
+module.exports = { cutHead, markWordless, wordlessSince, STAY_MIN, CUT_MAX, BESIDE, ELSEWHERE, LEAVES, ROWED };

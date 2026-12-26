@@ -20,6 +20,8 @@
 //      the list, of the rows and of the older pages; where the list holds no message to the agent any more; the program's own row; a cut behind a rewind; with its red copies
 //   §13 WHAT NOTHING GIVES BACK LEAVES AS IT IS: a turn's end in words, a hook the stream told, a message the agent never had, a store's card past its bound…: each stands on the older
 //      page where it stood in the list, once, also where the file draws the same fact; a rewind above the floor marks it; the search finds it; with its red copies
+//   §14 THE NAMES OF WHAT LEFT: the count of a record's key, a record's uuid → its card and the search index's cursor let them go, and every question they were kept for has the answer of the
+//      list that was never cut: the number of the next card, a late copy of a message that left, the next flush; with its red copies
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import os from 'node:os';
@@ -368,11 +370,11 @@ try {
 
   console.log('§6 WHO HOLDS A CARD\'s ID');
   await section(async () => {
-    const ITSELF = { messages: 'the list itself', _rkCounts: 'a count by record key: a later record of a card that left mints the next number, never its id again',
+    const ITSELF = { messages: 'the list itself',
       _leftRows: 'the rows of the cards that left: the step writes them, and to keep those names is what they are for' };
     const beside = new Map(FL.BESIDE.map((b) => [b[0], b[1]])), carried = new Map(HP.CARRIED.map((c) => [c.name, c.word]));
     const held = LINES.REKEY_HOLDERS.filter((r) => r.at === 'mm' && r.word === 'moved').map((r) => r.name), none = held.filter((n) => !beside.has(n) && !carried.has(n) && !(n in ITSELF)), both = [...beside.keys()].filter((n) => carried.has(n));
-    ok(held.length > 10 && none.length === 0 && both.length === 0 && [...beside.values()].every((x) => ['fold', 'window'].includes(x)), 'every holder of the re-key\'s census has its word for a cut, in one of the two lists', { none, both });
+    ok(held.length > 10 && none.length === 0 && both.length === 0 && [...beside.values()].every((x) => ['fold', 'window', 'row'].includes(x)) && J([...beside].filter(([, x]) => x === 'row').map(([n]) => n).sort()) === J(Object.keys(FL.ROWED).sort()), 'every holder of the re-key\'s census has its word for a cut, in one of the two lists; what a row answers for has its rule', { none, both });
     const rows = new Set(LINES.REKEY_HOLDERS.filter((r) => r.at === 'mm').map((r) => r.name)), strange = [...beside.keys()].filter((n) => !rows.has(n));
     ok(strange.length === 0 && J([...FL.LEAVES].sort()) === J([...new Set([...carried, ...beside])].filter(([, x]) => x === 'window').map(([n]) => n).sort()), 'the two lists name fields the converter has, and what the step clears is exactly their «window»', { strange });
 
@@ -393,7 +395,7 @@ try {
       mm.userMessageIds.set('w-gone', a); mm.userMessageIds.set('w-here', stays.id);
       Object.assign(mm, { _floatFacts: new Map([[a, { rideBefore: null }], [stays.id, { rideBefore: b, more: 1 }]]), _floatSeq: new Map([[a, 1], [stays.id, 2]]), _landedFloats: new Set([a, stays.id]), _openedBy: { id: stays.id, landed: [L.find((m) => m.id === b), stays] },
         _rewindPressed: { lastId: a, rid: 'r1' }, _rewindAsked: { id: 'r2', at: 1, seenAt: 1, lastId: c }, _rewindAnswers: ['r2'], _rcOffers: [L.find((m) => m.id === a), stays], _webuiCopies: new Map([['w-1', { id: a }], ['w-2', { id: stays.id }]]), _askIds: new Set([a]), _lateWaiting: new Set([b, stays.id]), _autoAllowLines: new Map([['toolu_q', a]]), _initMsgId: a,
-        taskMsgByToolUse: new Map([['toolu_q', a], ['toolu_r', stays.id]]), taskMsgByTaskId: new Map([['t1', b]]), _codeChangeCards: new Map([['https://example.invalid/1', a]]), _cliUserUuids: new Map([['u-1', a]]), _shapeDrift: new Map([['shape', { msgId: a }]]), _lastHookCard: { msgId: a, at: 1 }, _openSafetyStop: { id: a, half: 'notice' }, _openText: L.find((m) => m.id === a) });
+        taskMsgByToolUse: new Map([['toolu_q', a], ['toolu_r', stays.id]]), taskMsgByTaskId: new Map([['t1', b]]), _codeChangeCards: new Map([['https://example.invalid/1', a]]), _cliUserUuids: new Map(L.filter((m) => m.role === 'user' && !m.peerGroup && !m.ownNotice && m.uuid).map((m) => [m.uuid, m.id])), _shapeDrift: new Map([['shape', { msgId: a }]]), _lastHookCard: { msgId: a, at: 1 }, _openSafetyStop: { id: a, half: 'notice' }, _openText: L.find((m) => m.id === a) });
       return { gone: new Set(L.slice(0, n).map((m) => m.id)), stays: stays.id, b };
     };
     const left = (w, gone) => {   // which fields still name a card that left
@@ -405,7 +407,8 @@ try {
     const holders = async (F) => { const w = await loaded(chat(LONG), { from: 20, stores: fill }), p = plant(w), had = left(w, p.gone), r = cut(w, AT, F); return { r, w, had, now: left(w, p.gone), ...p }; };
     const x = await holders(FL), mm = x.w.mm(), folds = [...carried, ...beside].filter(([, y]) => y === 'fold').map(([n]) => n);
     ok(x.r.ok === true && x.had.length >= 20 && x.now.every((n) => folds.includes(n) || n === 'olderDues'), 'after a cut no holder names a card that left, but those whose word is to keep it, and what the older pages lay', { r: x.r, had: x.had.length, now: x.now });
-    ok(['_codeChangeCards', '_cliUserUuids', '_shapeDrift', '_lastHookCard', '_openSafetyStop', '_rewindPressed'].every((n) => x.now.includes(n)), '…and those are kept, for the converter numbers and merges by them, and a press\'s bound, for its row answers', x.now);
+    ok(!x.now.includes('_cliUserUuids') && mm._cliUserUuids.size > 5 && [...mm._cliUserUuids.values()].every((id) => mm.messageIndex.has(id)), 'a record\'s uuid names no card that left: its row answers for it (§14)', mm._cliUserUuids.size);
+    ok(['_codeChangeCards', '_shapeDrift', '_lastHookCard', '_openSafetyStop', '_rewindPressed'].every((n) => x.now.includes(n)), '…and those are kept, for the converter numbers and merges by them, and a press\'s bound, for its row answers', x.now);
     ok(mm.userMessageIds.get('w-here') === x.stays && !mm.userMessageIds.has('w-gone') && J([...mm._floatFacts]) === J([[x.stays, { rideBefore: null, more: 1 }]]) && J([...mm._floatSeq]) === J([[x.stays, 2]]) && J([...mm._landedFloats]) === J([x.stays]) && mm._openedBy.id === x.stays && mm._openedBy.landed.length === 1 && x.gone.has(mm._rewindPressed.lastId) && mm._rewindPressed.rid === 'r1'
       && mm._rcOffers.length === 1 && J([...mm._webuiCopies]) === J([['w-2', { id: x.stays }]]) && mm._askIds === null && J([...mm._lateWaiting]) === J([x.stays]) && mm._initMsgId === null && mm._openText === null && J([...mm.taskMsgByToolUse]) === J([['toolu_r', x.stays]]), 'what names a card that stays is as it was; an emptied set of asks reads «none»', { facts: [...mm._floatFacts], opened: mm._openedBy && mm._openedBy.id, asks: mm._askIds });
     // the pile's own count (主开发 r16333: by it the search index knows what it has been sent) goes on over the cut
@@ -779,6 +782,42 @@ try {
     ok(twice.one.ok === true && twice.all.length === whole.length + 2, 'RED (what the page draws itself not asked): the hook and the record stand twice', twice.all.length);
     const heaped = await (async () => { const x = await born(recs, { at: tell }), one = cut(x, AT, floorWith('own-heaped', [['pos: stands.get(m), told: true', 'pos: line, told: true']])); return one.ok ? seam(x, await born(recs, { at: tell }), AT, { roads: [true] }) : [one]; })();
     ok(heaped.length > 0 && heaped.every((b) => b.n && b.n[0] === b.n[1] && !b.twice), 'RED (each laid right above the floor): they stand there all, far from what they were said beside', heaped);
+  });
+
+  console.log('§14 THE NAMES OF WHAT LEFT');
+  await section(async () => {
+    // a message in three parts, two texts of one name among them; and one typed message whose card had another name before
+    const recs = chat(LONG, { 34: (t) => agent(t, 'msg_many', [{ type: 'text', text: 'the first part' }, { type: 'tool_use', id: 'toolu_many', name: 'Bash', input: { command: 'count' } }, { type: 'text', text: 'the last part' }]) });
+    const M = mod('src/search-model.js'), own = (w, id) => String(id).slice(w.sid.length + 1), renamed = (w) => { const m = cardAt(w, 40), from = m.id; return LINES.rekeyCard(w.mm(), from, `${from}00`, w.session) ? [own(w, from), own(w, m.id)] : null; };
+    const W = await loaded(recs, { from: 20 }), w = await loaded(recs, { from: 20 }), names = [renamed(W), renamed(w)];
+    const keys = [...W.mm()._rkCounts.keys()], next = (x) => J(keys.map((k) => x.mm()._rkCounts.get(k) ?? x.mm()._countLeft(k)));
+    const cur = { from: w.mm().posOf(w.list().length), sent: new Set(w.list().map((m) => m.id)), walked: new Set(w.list().map((m) => m.id)) }, twice = keys.filter((k) => W.mm()._rkCounts.get(k) > 1), typedW = [...W.mm()._cliUserUuids.keys()];
+    const a = cut(w, AT), b = a.ok ? cut(w, AGAIN) : a, mm = w.mm(), kept = [...mm._rkCounts.keys()], leftKeys = new Set(mm._leftRows ? Array.from({ length: mm._leftRows.n }, (_, i) => own(w, mm._leftRows.idOf(i)).replace(/\.\d+$/, '')) : []);
+    ok(a.ok === true && b.ok === true && names[0] && J(names[0]) === J(names[1]) && twice.length > 0 && twice.some((k) => leftKeys.has(k)), 'a premise: two cuts, one record of two cards of one name above them, one card renamed', { a, b, names, twice });
+    ok(kept.length < keys.length / 2 && J(kept.filter((k) => leftKeys.has(k))) === '[]' && kept.includes(names[1][0]), 'the counts of the keys whose cards all left are gone; that of the name a card had before stays, for no row says it', { had: keys.length, kept: kept.length });
+    ok(next(w) === next(W), `the number the next card of a key takes is the one of the list that was never cut, for each of its ${keys.length} keys`);
+    const typedLeft = [...mm._cliUserUuids.values()].filter((id) => !mm.messageIndex.has(id)), drawn = (x) => J(typedW.map((u) => own(x, x.mm()._drawnFor(u))));
+    ok(typedLeft.length === 0 && typedW.length > 20 && drawn(w) === drawn(W) && mm._drawnFor(recs[41].uuid) === null && mm._drawnFor(uid()) === null, 'the uuid of every message of a person says the card it said, also of one that left; an answer\'s, or one of nobody, says none', { left: typedLeft.length, typed: typedW.length });
+
+    // a record of a card that left is told once more, and a late copy of a message that left comes from the wrapper: as over the list that was never cut
+    const lines = [30, 31, 34, 60, 150, 151], again = (x) => { const had = new Set(x.list().map((m) => m.id)); for (const l of lines) x.mm().processLive(JSON.parse(J(recs[l]))); return x.list().filter((m) => !had.has(m.id)).map((m) => own(x, m.id)); };
+    const more = again(w), want = again(W), held = (x, ids) => ids.filter((id) => x.mm()._leftRows && x.mm()._leftRows.findId(`${x.sid}:${id}`) >= 0);
+    ok(more.length > 3 && J(more) === J(want) && held(w, more).length === 0 && more.some((id) => /\.\d+$/.test(id)), 'records of cards that left, told once more: each new card has the name it would have had, and none the name of a card that left', { more, want });
+    const copy = (x, l) => { const n = x.list().length; x.mm().processLive({ type: 'user', webui_copy: true, _fromWebui: true, msgId: `late-${l}`, cliUuid: recs[l].uuid, message: { role: 'user', content: `question ${l}` }, timestamp: recs[l].timestamp }); return x.list().length - n; };
+    ok(J([30, 45, 150].map((l) => copy(w, l))) === '[0,0,0]' && J([30, 45, 150].map((l) => copy(W, l))) === '[0,0,0]' && mm.userMessageIds.get('late-30') === `${w.sid}:u:${recs[30].uuid}`, 'a late copy of a message whose own record was drawn draws no second bubble, also where its card left');
+
+    // the search index's cursor, by the names the list had
+    const gone = b.at, n = M.forgetLeft(cur, mm._headCut, (id) => mm.messageIndex.has(id)), then = [cur.sent.size, cur.walked.size], walk = M.liveWalk(mm.messages, mm.idxOf(cur.from), cur.sent, 0, cur.walked);
+    ok(n === 2 * gone && then[0] === then[1] && [...cur.sent].every((id) => mm.messageIndex.has(id)) && M.forgetLeft(cur, mm._headCut, () => false) === 0 && walk.send.every((i) => !cur.sent.has(mm.messages[i].id)) && walk.send.length <= more.length, 'the cursor of the search index forgets the names of those that left, once a cut, and sends nothing of the others again', { n, gone, then, send: walk.send.length });
+
+    // RED COPIES
+    const cutTo = async (F = FL) => { const x = await loaded(recs, { from: 20 }); renamed(x); return cut(x, AT, F).ok ? x : null; }, floorWith = (tag, edits) => MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', edits, tag), tag);
+    const deaf = await cutTo(); deaf.mm()._countLeft = () => 0; const ids = again(deaf);
+    ok(held(deaf, ids).length > 0, 'RED (a count that does not ask the rows): a new card takes the name of one that left', held(deaf, ids));
+    const rash = await cutTo(floorWith('count-unasked', [['while (k < n && named(', 'while (k < n || named(']]));
+    ok(!!rash && !rash.mm()._rkCounts.has(names[1][0]) && rash.mm()._countLeft(names[1][0]) === 0, 'RED (a count that goes though a card of it was renamed): the name it had would be given again');
+    const blind = await cutTo(); blind.mm()._leftRows.cardOfRecord = () => null;
+    ok(J([30, 45].map((l) => copy(blind, l))) === '[1,1]', 'RED (the rows not asked for a record): the late copy stands as a second message');
   });
 } catch (e) { ok(false, `the suite threw: ${e && e.stack}`); } finally { try { pool.close(); } catch { } }
 report();

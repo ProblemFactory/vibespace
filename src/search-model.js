@@ -228,6 +228,16 @@ function liveWalk(msgs, from, sent, afloatCount = 0, walked = null, by = null) {
  *  by its time, a message that waited and lands above, a card gone and all behind it one up): a walk of several portions asks this once at its end, by ids alone */
 const unmetAt = (msgs, walked, open) => msgs.findIndex((m) => !walked.has(m.id) && !open.has(m.id));
 
+/** A HUB LET THE OLDEST CARDS OF THE LIST GO (src/server/history-floor.js; 主开发 r17826): no walk meets them again, so the cursor `cur` forgets their names, once for each cut. Their
+ *  words stay in the index, and the file has them. `left` = how many cards left in all, `has(id)` = does the list hold that card. → how many names went */
+function forgetLeft(cur, left, has) {
+  if (!(left > (cur.left || 0))) return 0;
+  cur.left = left;
+  let n = 0;
+  for (const ids of new Set([cur.sent, cur.walked])) for (const id of ids || []) if (!has(id)) { ids.delete(id); n++; }
+  return n;
+}
+
 /** A CARD OF NO RECORD's NAME (a row's `mid`): `s<count>`, its place in the count of the list it stands in (src/message-window.js _nextId), or `n:<number>`, its place
  *  among the notices kept since the hub's start (src/normalizers.js dueId). The next list counts anew: there the name says another card, or none. `x:<row>` is the
  *  index's own name for such a row once its first name says another card (src/search-index-worker.js insertMessages) */
@@ -235,4 +245,4 @@ const bareMid = (mid) => /^(?:s\d+(?:\.\d+)?|n:(?:\d+|dropped)|x:\d+)$/.test(Str
 /** …so where a card that STANDS is named to the index (the hub's list of what it holds), such a name goes with the card's moment: another list's card of the name is not it */
 const heldName = (mid, ts) => (bareMid(mid) ? `${mid} ${Number(ts) || 0}` : mid);
 
-module.exports = { bareMid, heldName, MAX_ROW_BYTES, liveWalk, unmetAt, isFinal, FINAL_STATES, MAX_ARTIFACT_BYTES, SNIPPET_SIDE, HITS_SHOWN, segment, termsOf, queryFor, highlightTerms, capUtf8, textOf, kindOf, htmlText, artifactTextOf, snippetOf, rankRows, isCjk };
+module.exports = { bareMid, heldName, MAX_ROW_BYTES, liveWalk, forgetLeft, unmetAt, isFinal, FINAL_STATES, MAX_ARTIFACT_BYTES, SNIPPET_SIDE, HITS_SHOWN, segment, termsOf, queryFor, highlightTerms, capUtf8, textOf, kindOf, htmlText, artifactTextOf, snippetOf, rankRows, isCjk };

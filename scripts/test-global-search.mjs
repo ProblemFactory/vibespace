@@ -667,6 +667,11 @@ console.log('§6d a card of no record is named by the list it stands in (主开�
         Nz.feedPeerCard(s, { fromName: 'Ada', text: 'the swallowgate is up', kind: 'peer', recorded: 'the swallowgate is up' }); await flushed(s);
         out.drawn = (await anew({ fromName: 'VibeSpace', text: 'the swiftgate is up', kind: 'notification' })); out.redrawn = (await anew()).swiftgate; out.drawn = [out.drawn.swallowgate, out.drawn.swiftgate];
       } finally { Date.now = real; }
+      // THE OLDEST CARDS LEFT THE LIST (src/server/history-floor.js, 主开发 r17826): the cursor forgets their names at its next flush, nothing of the others is sent again, and the words of those that left are found still
+      const long = list([ask, late, end], [giraffe]), lm = long._normalizer; await flushed(long);
+      const names = () => [long._searchIx.sent.size, long._searchIx.walked.size], had = names(), rows = x.stats().appended || 0;
+      for (const m of lm.messages.splice(0, 2)) lm.messageIndex.delete(m.id);
+      lm._headCut = 2; const found = (await flushed(long)).lamplight; out.left = [had, names(), found, (x.stats().appended || 0) - rows];
       out.dir = x.stats().dir;
       return out;
     } finally {
@@ -690,6 +695,7 @@ console.log('§6d a card of no record is named by the list it stands in (主开�
   ok(healText.length > 400 && healText.includes('S.sentRecords.iterate(') && !/\.all\(|body:/.test(healText), 'its rows are walked one at a time, and no words of theirs are kept meanwhile (held on the text)', healText.slice(0, 200));
   ok(J(R.restart) === J(['right', 'right']) && J(R.held) === '[0,1]', 'a message drawn at its delivery is found once after the hub\'s next start, by its record, in the CLI\'s own envelope, or in a group\'s report on one line; a card that stands keeps its row by its name and its moment, and no other card of the name does', { restart: R.restart, held: R.held });
   ok(J(R.drawn) === J(['right', 'right']) && R.redrawn === 'right', 'a card drawn twice, or a minute after it came, says one moment: one hit each, over two histories made anew', { drawn: R.drawn, redrawn: R.redrawn });
+  ok(J(R.left) === J([[4, 4], [2, 2], 'no card', 0]), 'the oldest cards left the list: the cursor holds the names of the cards that stay, sends none of them again, and a card that left is found by its words', R.left);
   ok(R.fts === 'ok', `the full-text table passes its own check after the rows set aside, merged and taken out (${R.fts})`, R.fts);
   // AN INDEX OF THE NUMBER THE RELEASE WRITES, with rows and without the two columns (主开发 r16561): added where it is opened, no row read again for them, and the release's own statement writes to the table still
   {

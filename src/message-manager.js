@@ -2284,6 +2284,11 @@ class MessageManager extends MessageWindow {
   // whose wrapper predates it never publishes, so they answer [] / false / null
   // — null = "named no verb list", not "serves none".
 
+  /** the card drawn for a record the CLI wrote of a person's message, by its uuid: the list's, or one that left it, whose row says so (src/server/history-floor.js) · null */
+  _drawnFor(uuid) {
+    const id = this._cliUserUuids && this._cliUserUuids.get(uuid), row = id || !this._leftRows ? null : this._leftRows.cardOfRecord(uuid);
+    return id || (row && row.role === 'user' && !row.originKind ? row.id : null);
+  }
   /** The CLI's own record of a frame a wrapper copy already drew (src/server/session-store.js keeps that copy through a
    *  restart) — found by its WITNESS (acceptance r4): the uuid the wrapper stamped on the frame, which the CLI keeps as
    *  its user record's `uuid` and as a queued_command attachment's `source_uuid` (measured on 2.1.312). Claimed once —
@@ -2752,7 +2757,7 @@ class MessageManager extends MessageWindow {
       // past the CLI's own record (src/chat-ring.js header), and the merge then puts the copy after it. Never a second bubble —
       // and the CLI's bubble STAYS where it is (round w5ibyr58u): the msgId is remembered (`_cliPlaced`), so a carried 'handed' or
       // 'queued' record after it never floats that bubble and never puts a waiting chip on it (_stampQueueChip)
-      if (raw.webui_copy && raw._fromWebui && raw.msgId && typeof raw.cliUuid === 'string' && raw.cliUuid && this._cliUserUuids && this._cliUserUuids.has(raw.cliUuid)) { this.userMessageIds.set(String(raw.msgId), this._cliUserUuids.get(raw.cliUuid)); (this._cliPlaced || (this._cliPlaced = new Set())).add(String(raw.msgId)); return; }
+      if (raw.webui_copy && raw._fromWebui && raw.msgId && typeof raw.cliUuid === 'string' && raw.cliUuid && this._drawnFor(raw.cliUuid)) { this.userMessageIds.set(String(raw.msgId), this._drawnFor(raw.cliUuid)); (this._cliPlaced || (this._cliPlaced = new Set())).add(String(raw.msgId)); return; }
       if (!raw._fromWebui && !raw.origin && this._claimWebuiCopy(normalizedContent, raw.uuid, emit, raw.mergedSendUuids, true)) { this._turnStartPending = true; return; } // seam touch-chip-cause × claude-steer: the copied frame DELIVERED as a turn's prompt — that turn opens at its next record
       // AN isMeta COMPANION LINE IS NEVER THE PERSON'S MESSAGE (lane claude-steer-inject r5, both CLI builds): the CLI's own
       // lines to the model — «[Image source: /tmp/…]» beside a pasted picture — drew an extra «You» bubble after every

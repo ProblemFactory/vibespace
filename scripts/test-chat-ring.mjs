@@ -230,7 +230,7 @@ WD.section('⑦');
     return mm.messages.filter((m) => m.role === 'user' && JSON.stringify(m.content).includes(WORDS[M2])).length;
   };
   const MM_SRC = fs.readFileSync(path.join(ROOT, 'src/message-manager.js'), 'utf8');
-  const NOLATE = require(M.write('src/message-manager.js', anchored(MM_SRC, "      if (raw.webui_copy && raw._fromWebui && raw.msgId && typeof raw.cliUuid === 'string' && raw.cliUuid && this._cliUserUuids && this._cliUserUuids.has(raw.cliUuid)) { this.userMessageIds.set(String(raw.msgId), this._cliUserUuids.get(raw.cliUuid)); (this._cliPlaced || (this._cliPlaced = new Set())).add(String(raw.msgId)); return; }\n", '', 'no-late-claim'), 'no-late-claim')).MessageManager;
+  const NOLATE = require(M.write('src/message-manager.js', anchored(MM_SRC, "      if (raw.webui_copy && raw._fromWebui && raw.msgId && typeof raw.cliUuid === 'string' && raw.cliUuid && this._drawnFor(raw.cliUuid)) { this.userMessageIds.set(String(raw.msgId), this._drawnFor(raw.cliUuid)); (this._cliPlaced || (this._cliPlaced = new Set())).add(String(raw.msgId)); return; }\n", '', 'no-late-claim'), 'no-late-claim')).MessageManager;
   const carriedFirst = trimmed.startsWith(copy(M2) + '\n');
   const u = bubblesOf(untrimmed, MessageManager), t = bubblesOf(trimmed, MessageManager), tRel = bubblesOf(trimmed, NOLATE), uRel = bubblesOf(untrimmed, NOLATE);
   ok(carriedFirst && u === 1 && t === 1 && uRel === 1 && tRel === 2,

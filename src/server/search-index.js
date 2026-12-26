@@ -222,6 +222,13 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       liveTimers.set(session, t);
     } catch { }
   }
+  /** how far down its list a live conversation's cards were handed to the index: a position (every one before it went, or is owed by its own road). Infinity: no index runs, and nothing waits for it. Asked by whoever
+   *  lets the oldest cards of a list go (src/server/history-trim.js): one that leaves before it was handed over is met by no later walk. 0 while a walk of several portions runs (`strayed`): the list is looked through at its end for a card no portion met, and none leaves before that */
+  function sentTo(session) {
+    if (st === 'disabled' || st === 'closed') return Infinity;
+    const cur = session && session._searchIx;
+    return cur && cur.mm === session._normalizer && cur.epoch === (session._normEpoch || 0) && !cur.strayed ? cur.from : 0;
+  }
   // THE WALKS (row B-de10, 主开发 r18051). The first flush behind a start walked a conversation's whole list in one turn of this loop, and
   // past the queue's bound its batch was refused and walked again, five times. Now a walk goes in PORTIONS (PORTION's three bounds), one a turn, and ONE PORTION AT THE WORKER for all
   // conversations together: they stand in line, and go to its end for their next one. ONE WALK A CONVERSATION, on its cursor (session._searchIx). A walk that is broken off leaves a
@@ -288,6 +295,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       // E7 step four unit A (S1): a move that failed falls to «drop the row and send the card again» HERE, at the next walk; its cards wait on the cursor for a portion that has room
       if (cur.redo && cur.redo.length) (cur.again || (cur.again = [])).push(...resendOf(session, cur, sid));
     }
+    if (mm.messageIndex) M.forgetLeft(cur, mm._headCut || 0, (id) => mm.messageIndex.has(id));   // the oldest cards left the list (a floor)
     if (cur.moves && cur.moves.length) moveRows(session, cur, sid);   // …and each portion's moves go to the worker before its new rows (one FIFO: a move lands before a later append)
     const out = [], outCards = [], own = [], t0 = turnClock();
     let chars = 0, looked = 0;
@@ -616,7 +624,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     return r;
   }
 
-  const api = { start, schedule, backfill, noteLive, noteRekeys, noteArtifact, noteCleared, search, status, rebuild, forget, close, call, stats: () => ({ state: st, reason, code, dir, ready, lastBuild: lastBuildAt, clearedPartial: clearedPartial || partialGroups.size > 0, liveWalks: walks.size, ...counts, backfill: { ...progress } }), get dir() { return dir; } };
+  const api = { start, schedule, backfill, noteLive, sentTo, noteRekeys, noteArtifact, noteCleared, search, status, rebuild, forget, close, call, stats: () => ({ state: st, reason, code, dir, ready, lastBuild: lastBuildAt, clearedPartial: clearedPartial || partialGroups.size > 0, liveWalks: walks.size, ...counts, backfill: { ...progress } }), get dir() { return dir; } };
   return api;
 }
 
@@ -683,4 +691,4 @@ let clearedSource = null, clearedSourceAll = null;
 const setClearedSource = (fn, all = null) => { clearedSource = typeof fn === 'function' ? fn : null; clearedSourceAll = typeof all === 'function' ? all : null; };
 const noteCleared = (gid) => { if (wired && typeof wired.noteCleared === 'function') wired.noteCleared(gid); };
 
-module.exports = { create, mount, wire, get, use, noteLive, noteRekeys, noteArtifact, noteCleared, setClearedSource, indexDirFor, localDiskVerdict, REASON, PORTION };
+module.exports = { create, mount, wire, get, use, noteLive, sentTo, noteRekeys, noteArtifact, noteCleared, setClearedSource, indexDirFor, localDiskVerdict, REASON, PORTION };

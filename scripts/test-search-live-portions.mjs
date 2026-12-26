@@ -195,6 +195,15 @@ console.log('§4 the list changes between two portions');
   ok(none.over && J(none.reads) === J(['passed over', 'passed over']), 'RED (nobody told): what the walk had not reached is found by nobody while the conversation runs', none);
   const cut = await changed(many(600), 3, (c) => { c.mm().messages.splice(0, 250); c.mm().cut += 250; });
   ok(whole(cut) && cut.sent.length === 600, 'its head trimmed: the walk\'s place is a position, and no card is passed', say(cut));
+  // …as the hub trims it (src/server/history-trim.js): not while a walk of several portions runs, for the door says 0 till that one's end; and the names of what left are forgotten at the next flush
+  const trimmed = (Mod) => door({ cards: 100 }, async (d) => {
+    const c = chat('a', many(600)), mm = c.mm(), said = new Set(); d.x.noteLive(c.s); const over = await d.over([c], { each: (st) => { if (st.liveWalks && c.s._searchIx) said.add(d.x.sentTo(c.s)); } }), whole = d.x.sentTo(c.s);
+    for (const m of mm.messages.splice(0, 250)) mm.messageIndex.delete(m.id); mm._headCut = mm.cut += 250; d.x.noteLive(c.s); const then = await d.over([c], { flushes: 2 }), cur = c.s._searchIx;
+    return { over: over && then, said: [...said], whole, names: [cur.sent.size, cur.walked.size], to: d.x.sentTo(c.s) };
+  }, { Mod });
+  const lets = await trimmed(SI), keeps = await trimmed(red('names-kept', ['    if (mm.messageIndex) M.forgetLeft(cur, mm._headCut || 0, (id) => mm.messageIndex.has(id));   // the oldest cards left the list (a floor)\n', ''], ['&& !cur.strayed ? cur.from : 0;', '? cur.from : 0;']));
+  ok(J(lets) === J({ over: true, said: [0], whole: 600, names: [350, 350], to: 600 }), 'its oldest cards let go behind a walk: how far the index was handed the list is 0 while the portions run and the whole of it behind them; the names of what left go at the next flush', lets);
+  ok(keeps.over && J(keeps.names) === '[600,600]' && keeps.said.some((n) => n > 0), 'RED (the names kept, and the place said while the walk runs): a list let go of holds every name it ever sent', keeps);
   const gone = await changed(many(600), 3, (c) => { c.mm().messages.splice(10, 40); });
   ok(whole(gone), 'cards gone from the middle, all behind them forty up: the ones that slipped below the walk\'s place are sent too', say(gone));
   const typed = await changed([{ id: 'h:one', role: 'user' }, ...many(400), { id: 'h:two', role: 'user' }], 2, (c, x) => { for (const k of ['one', 'two']) CL.rekeyCard(c.mm(), `a:h:${k}`, `a:u:${k}`, c.s); x.noteRekeys(c.s, [{ from: 'a:h:one', to: 'a:u:one' }, { from: 'a:h:two', to: 'a:u:two' }]); }, { flushes: 2 });

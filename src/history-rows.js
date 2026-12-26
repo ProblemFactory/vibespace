@@ -200,6 +200,8 @@ class HistoryRows {
     }
     return -1;
   }
+  /** the row of the first card of a record, by the record's uuid, asked as a card is; or null */
+  cardOfRecord(uuid) { const i = this.findUuid(uuid); return i < 0 ? null : new Row(this, i); }
   /** the row that is the card of this id, asked as a card is (it stays that row's while others come behind it), or null */
   card(id) { const i = this.findId(id); return i < 0 ? null : new Row(this, i); }
   /** WHAT A REWIND TO THE CARD OF ROW `i` TAKES OF THE ROWS, counted as src/rewind-door.js rewindPlanOf counts over the list, which goes on where the rows end. `last` = the newest of them the

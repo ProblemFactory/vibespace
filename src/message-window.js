@@ -82,9 +82,17 @@ class MessageWindow {
   _nextId() {
     const rk = this._currentRk || ('s' + this.seq); // s-fallback: creates outside record context
     this.seq++;
-    const n = this._rkCounts.get(rk) || 0;
+    const n = this._rkCounts.get(rk) ?? this._countLeft(rk);
     this._rkCounts.set(rk, n + 1);
     return `${this.sessionId}:${rk}${n ? '.' + n : ''}`;
+  }
+  /** how many cards of a record's key left the list: their count went with them (src/server/history-floor.js), and a later record of that key goes on from the rows, for a number
+   *  once given is no other card's */
+  _countLeft(rk) {
+    const rows = this._leftRows;
+    let n = 0;
+    while (rows && rows.findId(`${this.sessionId}:${rk}${n ? '.' + n : ''}`) >= 0) n++;
+    return n;
   }
   /** BEFORE A CARD DRAWN OUTSIDE ANY RECORD (a delivered message, VibeSpace's own notice, what a rebuild says at its end): it is no part of
    *  the record read before it, so it takes the s-fallback id (or `rk`, a key of its own), no record's uuid and no source line. The next
