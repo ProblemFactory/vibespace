@@ -54,6 +54,7 @@ function create(engineCtx) {
     keptRecordsFor,  // B-dbe2 r9003: the agent's read derives an old mail's text from its kept body (the engine's local road)
     wakeLook,        // row B-96a4: does a watcher that does not stand now wait for a Task Group's folder to be read
     readsHere,       // row B-96a4: which group lives, gives and leaves out here (the watchers' save says «not known yet» by it)
+    walkRows,        // row B-9a2a: the engine's one budgeted walk over the index's rows (the start's look for open access requests)
   } = engineCtx;
   // created AFTER this family: read through the context at call time
   const sendIdentityFor = (...a) => engineCtx.sendIdentityFor(...a);
@@ -2304,8 +2305,9 @@ function create(engineCtx) {
           }
         }
       }
-      resurfaced = resurfacePointers();
-      upgraded = upgradePointers();   // r8831: a pointer filed before the row is drawn again as the row
+      const rows = await openRequestRows();   // row B-9a2a: ONE walk for both, in slices; each reads its rows as they stand now
+      resurfaced = resurfacePointers(rows);
+      upgraded = upgradePointers(rows);   // r8831: a pointer filed before the row is drawn again as the row
     }
     return { expired, settled, resurfaced, refiled, presses, upgraded };
   }
@@ -2363,11 +2365,11 @@ function create(engineCtx) {
   }
   /** r8831: an OPEN access request whose item was filed BEFORE its own row (a pointer, `open-channel` — answered only in the Reach
    *  dialog) is drawn again AS the row: the request's id on its action, the words naming the two presses. The boot reconcile, after
-   *  resurface (a hidden pointer of an open request is open again first). → how many were drawn again. */
-  function upgradePointers() {
+   *  resurface (a hidden pointer of an open request is open again first). `keys` (row B-9a2a): the rows that hold one, found before. → how many were drawn again. */
+  function upgradePointers(keys) {
     if (!userTodos || typeof userTodos.reshapeItems !== 'function') return 0;
     const byItem = new Map(), shared = new Set();
-    for (const en of Object.values(store.index.live())) for (const r of (en && en.reachRequests) || []) if (r && r.status === 'open' && r.todoId) { const k = String(r.todoId); if (byItem.has(k)) shared.add(k); byItem.set(k, { r, en }); }
+    for (const en of rowsAt(keys)) for (const r of (en && en.reachRequests) || []) if (r && r.status === 'open' && r.todoId) { const k = String(r.todoId); if (byItem.has(k)) shared.add(k); byItem.set(k, { r, en }); }
     for (const k of shared) byItem.delete(k);   // r8841: a pointer TWO open requests share (two askers of one name, filed before the row) stays the pointer — its read answers «many», door-only; never one request's row
     if (!byItem.size) return 0;
     try {
@@ -2384,11 +2386,22 @@ function create(engineCtx) {
   }
   /** Every OPEN access request's hidden pointer back in For you (resurface) → how many came back. The boot reconcile, and
    *  the one-shot 2026-10-closed-access-pointers-hidden (src/server/migrations.js — after the engine started at an index read at the store's
-   *  creation; BEFORE the engine's start with the index read in steps, its landing's pass — r12632 R2). */
-  function resurfacePointers() {
+   *  creation; BEFORE the engine's start with the index read in steps, its landing's pass — r12632 R2). `keys` (row B-9a2a): the rows
+   *  that hold an open request, found before; without it every row is read, in this turn (the migration's, once a store). */
+  function resurfacePointers(keys = null) {
     let n = 0;
-    for (const en of Object.values(store.index.live())) for (const r of (en && en.reachRequests) || []) if (resurface(r)) n++;
+    for (const en of keys ? rowsAt(keys) : Object.values(store.index.live())) for (const r of (en && en.reachRequests) || []) if (resurface(r)) n++;
     return n;
+  }
+  const rowsAt = (keys) => { const live = store.index.live(); return keys.map((k) => live[k]); };
+  /** row B-9a2a (主开发 r17908 (c)): THE ROWS THAT HOLD AN OPEN ACCESS REQUEST, in the index's own order. The two passes above walked every conversation of
+   *  the index each, both in the one turn the channels' start is, for the few that hold a request. One walk finds them, a big index's in
+   *  slices with a turn of the loop between (walkRows); what they hold is read when it is acted on, never kept from the walk: a request decided meanwhile
+   *  is let be. One filed meanwhile needs neither pass: its item is new, shown, and drawn as the row from the start. → their keys */
+  async function openRequestRows() {
+    const rows = store.index.rows(), found = [];
+    await walkRows(Object.keys(rows), (k) => { const en = rows[k]; if (en && Array.isArray(en.reachRequests) && en.reachRequests.some((r) => r && r.status === 'open' && r.todoId)) found.push(k); }, 'open-requests');
+    return engineCtx.stopped ? [] : found;
   }
   /** The For-you item ids of every OPEN access request (its pointer) — what the r4 migration may rewrite. */
   function openAccessPointers() {

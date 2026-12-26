@@ -1259,11 +1259,22 @@
 - (2026-12-26) A COMPACTION WAS SAID TO BE DONE AS IT WAS ASKED FOR, and once more when it was (row B-18d9, by reading). 不变量 = an answer to a request says that it was taken; that a thing is done is said by the thing's own end ⇒ «COMPACTED, SAID AS IT WAS ASKED FOR»
 - (2026-12-26) A SEARCH IN A CODEX CONVERSATION THAT RUNS FOUND EACH MESSAGE TWICE (row B-dec5, by reading), and the newest hit «could not be shown»: the file and the list name it differently. 不变量 = two readers of one thing by its name say what each names it by ⇒ «FOUND TWICE»
 - (2026-12-25) EACH MESSAGE OF A CODEX AGENT STOOD TWICE after a hub start (主开发 r17797, the owner's word): the file's copy and the stream's were compared by all that was left of them; the program had gained three fields. 不变量 = two copies are joined by the fields a reader needs, NAMED ⇒ «STOOD TWICE»
+- (2026-12-26) THE CHANNELS' START WALKED THE INDEX TWICE FOR A HANDFUL OF ROWS (row B-9a2a): both passes over the open access requests read every conversation, in one turn. 不变量 = one walk finds the rows, in slices; who acts reads them live ⇒ «THE CHANNELS' START WALKED THE INDEX TWICE»
 - (2026-12-25) LISTING THE JOBS HELD THE LOOP (row B-9a2a): each time in words made its formatters anew, and the list told every ended job in one turn. 不变量 = a formatter is made once a zone; a list has a bound, says what it leaves out, and is built in slices ⇒ «LISTING THE JOBS HELD THE LOOP»
 - (2026-12-25) OLDER «WHO MAY USE IT» WINDOWS CLOSED BEFORE WHAT STANDS WAS READ (row B-3bb4, by reading): the reading failed, and the picks were gone; a machine's stayed over its old stamp. 不变量 = read first, close then; unread, it stays and its next Save reads first ⇒ «WHAT IT HAD READ»
 - (2026-12-25) A BARE `--` IN THE EXTRA ARGUMENTS SWITCHED OFF WHAT VIBESPACE ADDS TO CLAUDE CODE, who pays among it (row B-4b24, by reading): every word behind it is text. 不变量 = what is added goes in front of where the line's flags end, by ONE rule (`flagsEnd`) ⇒ «B-4b24 (2026-12-25)»
 - (2026-12-26) WHAT A PERSON SAID WHILE A JUDGMENT WAS BEING BOOKED WAS NOT HEARD (主开发 r17896; by reading): «never judge», or a message handed to an agent, in the write before the send. 不变量 = behind a write all a person can have said is asked again, with the gates, in one place ⇒ «WHILE A JUDGMENT»
 - (2026-12-26) A PAUSED CODEX GOAL COUNTED AS RUNNING: an older answer was written over the program's word behind it, so a message waited 5 s for nothing. 不变量 = an answer is taken at its own line, and the goal's fields have one writer ⇒ «What the program says of its goal» (kb-bugfix-invariants)
+
+## THE CHANNELS' START WALKED THE INDEX TWICE FOR A HANDFUL OF ROWS (row B-9a2a, 主开发 r17908, lane hub-loop-stalls, 2026-12-26)
+
+**What happened.** The channels' start is one of the longest stretches of work between a restart and the first page. Among what it does in its one turn, the reconcile of the asks (`reconcileAsks`, src/server/channels-access.js) gives each open access request two things: a pointer the person hid comes back (`resurfacePointers`), and one filed before its own row is drawn again as the row (`upgradePointers`). Each walked every conversation of the index to find the few that hold a request, one right behind the other, with nothing let in between.
+
+**The cure.** One walk finds the rows (`openRequestRows`), by the engine's budgeted walk (`walkRows`: in the caller's turn up to its one-turn line, past it in slices with a turn of the loop between). Both passes then read those rows, as they stand at that moment: a request decided while the walk ran is let be. One filed meanwhile is owed neither, for its item is new, shown, and drawn as the row from the start. An engine stopped meanwhile acts on nothing. The migration that calls `resurfacePointers` by itself, once a store, reads every row as before.
+
+**The rule.** What a walk over every row FINDS is kept as keys; what is DONE to them reads the rows again. Two passes that look for the same rows share the look.
+
+GATE: scripts/test-channels-start-asks.mjs (the outcome of the release's two walks, as a copy; the rows one turn reads, counted; a request decided, and one filed, between two slices; a stop)
 
 ## LISTING THE JOBS HELD THE LOOP (row B-9a2a, 主开发 r17883, lane hub-loop-stalls, 2026-12-25)
 

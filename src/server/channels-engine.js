@@ -1656,6 +1656,8 @@ function create(deps = {}) {
   // due turn). A forced pass (`all`) reads no index.
   const WALK = { syncRows: (walk && Number.isFinite(walk.syncRows)) ? walk.syncRows : WALK_SYNC_ROWS, sliceMs: (walk && Number.isFinite(walk.sliceMs)) ? walk.sliceMs : WALK_SLICE_MS, onSlice: (walk && typeof walk.onSlice === 'function') ? walk.onSlice : null };
   const DUE_SYNC_ROWS = WALK.syncRows;
+  /** ONE LOOK at each of `keys` by that rule, for a family that keeps nothing between two slices: in the caller's turn where they are few, else walkSliced; ends early once the engine stopped. */
+  const walkRows = async (keys, fn, what) => { if (keys.length <= WALK.syncRows) keys.forEach(fn); else await walkSliced(keys, fn, { what, sliceMs: WALK.sliceMs, onSlice: WALK.onSlice, alive: () => !stopped }); };
   // the due TURN (the tick's look, the pass's turn) takes the most overdue rows only (each re-judged by dueRow, ~10 µs):
   // after a long stop EVERY row of a big account is overdue, and re-judging all 89 000 in one turn held the loop 0.8 s; the
   // rest wait for the next turn (counted: `lateTotal`, the card's waiting). A census (dueListOf) reads every due row. During a
@@ -14389,6 +14391,7 @@ function create(deps = {}) {
     heldLookNow,     // row B-96a4: an account that is switched on, or removed, is asked at once for what is kept for it (channels-auth)
     wakeLook,        // row B-96a4: who a conversation's messages would wake, now and once a Task Group's folder is read (channels-access prunePending)
     autoKick,   // B-5ab4 unit 2 (r7503 (3)): the auth module's re-enable kicks the fetch by itself (the account's kept queue goes on at once)
+    walkRows,        // row B-9a2a: the start's look for open access requests (channels-access openRequestRows)
     coldStartOwed,   // 主开发 r14065 V2 (B-5ab4 round 316): the link road starts the cold store by this rule once a record holding a taken-back archive is made
     get stopped() { return stopped; },
     get timer() { return timer; },

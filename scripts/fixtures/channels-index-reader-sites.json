@@ -766,6 +766,10 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "openRequestRows": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "openWatchRequestsOf": {
     "n": 1,
     "kind": "paused-road"
@@ -846,6 +850,10 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "rowsAt": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "scopeBlocksOf": {
     "n": 1,
     "kind": "paused-road"
@@ -895,10 +903,6 @@
     "kind": "paused-road"
    },
    "tableOf": {
-    "n": 1,
-    "kind": "paused-road"
-   },
-   "upgradePointers": {
     "n": 1,
     "kind": "paused-road"
    },

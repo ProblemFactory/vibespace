@@ -1021,7 +1021,7 @@ console.log('§R8831 an access request is ANSWERED ON ITS ITEM (主开发 r8831 
   // THE RELEASE's lines (2.369.431): a decided or gone request answered with nothing done to its item; no pointer drawn again at a boot
   let relAcc = editAnchor(accA, "    if (!en) { settleItems(openItemsOf(requestId), 'gone'); return { ok: false, code: 'not-found', error: 'No such request' }; }", "    if (!en) return { ok: false, code: 'not-found', error: 'No such request' };", 'src/server/channels-access.js');
   relAcc = editAnchor(relAcc, "    if (req.status !== 'open') { settleItems([req.todoId], req.status === 'approved' ? 'allowed' : 'denied'); return { ok: false, code: 'bad-state', error: `request already ${req.status}` }; }", "    if (req.status !== 'open') return { ok: false, code: 'bad-state', error: `request already ${req.status}` };", 'src/server/channels-access.js');
-  relAcc = editAnchor(relAcc, '      upgraded = upgradePointers();', '      upgraded = 0;', 'src/server/channels-access.js');
+  relAcc = editAnchor(relAcc, '      upgraded = upgradePointers(rows);', '      upgraded = 0;', 'src/server/channels-access.js');
   const relPath = MA.write('src/server/channels-access.js', relAcc, 'release-431', { name: 'access-release-431' });
   const ENG431 = MA.load('src/server/channels-engine.js', editAnchor(engA, "require('./channels-access.js')", `require(${JSON.stringify(relPath)})`, 'src/server/channels-engine.js'), 'release-431-engine');
   const world = async (E, name) => {
