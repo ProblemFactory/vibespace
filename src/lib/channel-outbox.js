@@ -347,7 +347,7 @@ function appendReplyTarget(card, p) {
     if (Array.isArray(pr.open) && pr.open.length) card.appendChild(envRow('chan-prop-open', t('Not looked up'), openWhyText(pr.open.map((n) => (String(n).startsWith('<@') ? n : '@' + n)).join(', '), pr.openWhy)));
     // round wfgpbe038 RULE B: a name decided WITHOUT the whole member list (the read failed or was cut) is said on its own row —
     // another member may bear it; the reason is the read's
-    if (Array.isArray(pr.unchecked) && pr.unchecked.length) card.appendChild(envRow('chan-prop-unchecked', t('Not checked'), t('{names} — taken from this chat; the whole member list was not read, so another member may bear this name: {why}', { names: pr.unchecked.join(', '), why: whyWords(pr.uncheckedWhy) })));
+    if (Array.isArray(pr.unchecked) && pr.unchecked.length) card.appendChild(envRow('chan-prop-unchecked', t('Not checked'), t('{names} — taken from this chat; another member may bear this name: {why}', { names: pr.unchecked.join(', '), why: whyWords(pr.uncheckedWhy) })));
     if (Number.isInteger(pr.unread) && pr.unread > 0) card.appendChild(envRow('chan-prop-unread', t('Not read'), t('{n} more @ words were not read (past the bounds of one message) — sent as plain words, nobody is notified', { n: String(pr.unread) })));
     if (Array.isArray(pr.plain) && pr.plain.length) card.appendChild(envRow('chan-prop-plain', t('Not a member here'), t('{names} — sent as plain words, nobody is notified', { names: pr.plain.map((n) => (String(n).startsWith('<@') ? n : '@' + n)).join(', ') })));
     // the cure (verdict 06:13Z): marks past the bound have their OWN label — a member past it is no «not a member here»
@@ -361,6 +361,7 @@ function whyWords(why) {
   if (why === 'members-rate-limited') return t('the channel\'s rate limit held back the look-up of its members');
   if (why === 'members-unreadable') return t('this account may not read the chat\'s members');
   if (why === 'members-partial') return t('the chat has more members than one look-up reads');
+  if (why === 'members-unnamed') return t('not every member of the chat could be named');
   if (why === 'members-signed-out') return t('this account\'s sign-in has expired');
   return t('the chat\'s members were not looked up');
 }
@@ -371,6 +372,7 @@ function openWhyText(names, why) {
   if (why === 'members-rate-limited') return t('{names} — sent as plain words, nobody is notified: the channel\'s rate limit held back the look-up of its members', { names });
   if (why === 'members-unreadable') return t('{names} — sent as plain words, nobody is notified: this account may not read the chat\'s members', { names });
   if (why === 'members-partial') return t('{names} — sent as plain words, nobody is notified: the chat has more members than one look-up reads', { names });
+  if (why === 'members-unnamed') return t('{names} — sent as plain words, nobody is notified: not every member of the chat could be named', { names });
   if (why === 'members-signed-out') return t('{names} — sent as plain words, nobody is notified: this account\'s sign-in has expired', { names });
   return t('{names} — sent as plain words, nobody is notified: the chat\'s members were not looked up', { names });
 }

@@ -992,7 +992,7 @@ question about another machine is the failure the rule exists to stop.
   `reactions-scope-not-granted` + `scopes` for the whole batch) · `POST …/messages/:msg/reactions {key}` / `DELETE
   …/messages/:msg/reactions/:key` → `{ok, reactions}` (as the user, one vendor call, never retried; 409
   `react-not-available` + `why`, 400 `bad-emoji`, 409 `already-reacted` / `reaction-cap` / `not-reactable` /
-  `reaction-not-mine`) · `GET /api/channels/:adapterId/emoji-set` → `{ok, keys:[{key, glyph, label, custom}], quick,
+  `reaction-not-mine`, with `why: 'list-not-whole'` where the service's list did not end and does not show it) · `GET /api/channels/:adapterId/emoji-set` → `{ok, keys:[{key, glyph, label, custom}], quick,
   custom, at, replaces}` (6 h cache; 501 `not-supported`) · `GET /api/channels/:adapterId/emoji/:key?inline=1` — a
   custom emoji's picture through the account's cache (the key judged by its alphabet before any path; the
   attachment route's headers) · `POST …/send` and `…/propose` take `inThread:true` (with `replyTo`; 400 `bad-proposal`

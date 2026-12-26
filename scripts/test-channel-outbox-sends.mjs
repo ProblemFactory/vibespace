@@ -8,6 +8,7 @@
 // untilDelivered — read by §C alone, so they moved here with it.
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { scratch } from './scratch.mjs';   // FIRST after node's own (§113)
 import { ROOT, fake, CH, ENG, P, editAnchor, ok, fail, pass, REPO, require, engineSource, mkEngine, AGENT, A, C, KEY, prime, sleep } from './channel-outbox-world.mjs';   // THE ONE WORLD of the four suites (B-54a9, 主开发 r4755)
 // ci-346-reds: the collect window's legs — a clock that stands still from its first read (the send takes no engine time:
@@ -294,6 +295,7 @@ const RX_KEY = 'hourglass';   // never seeded (the seed draws from the first 12 
   // ── B-0f7e: A LIST THE SERVICE DID NOT END PROVES WHAT IT SHOWS, NEVER WHAT IT DOES NOT. «Check outcome» of a lost reaction and of a
   // lost removal over such a list: absent from it, the outcome stays unknown and says why; shown by it, it is settled; a list read to its
   // end settles both ways as before. The side line carries the word, and the fold every count as a lower bound.
+  const { routeErrorText } = await import(pathToFileURL(path.join(REPO, 'src/lib/channel-words.js')).href);
   const checkOver = async (name, engine = ENG) => {
     let shown = [], ended = false;
     const { eng } = await world(name, engine, () => ({ reactions: async () => ({ list: [{ key: 'tada', count: 150, by: ['u-cass'], rids: ['r-1'] }, ...shown], truncated: !ended, at: Date.now(), pages: 1 }) }));
@@ -310,10 +312,15 @@ const RX_KEY = 'hourglass';   // never seeded (the seed draws from the first 12 
     const line = eng.store.readSide(A, C, { msgs: new Set([target.vendorId]) }).filter((x) => x.form === 'snapshot').pop();
     out.side = { more: line.more, truncated: line.truncated };
     out.fold = (eng.reactionsRead(A, C, [target.vendorId]).reactions[target.vendorId] || []).map((x) => `${x.key}:${x.count}:${x.atLeast === true}`);
+    // the two doors that take a reaction back, over the same list: the agent's proposal and the person's press
+    const words = (r) => ({ code: r.code || null, why: r.why || null, says: r.error || null, page: routeErrorText(r) });
+    out.proposed = words(await eng.proposeReaction(AGENT, A, C, { msg: target.vendorId, key: 'tea', op: 'remove' }));
+    out.pressed = words(await eng.unreact(A, C, target.vendorId, 'tea'));
     shown = [{ key: 'moon', count: 1, by: ['u-me'], rids: ['r-me'] }];
     out.seen = await check('moon', 'add');
     shown = []; ended = true;
     out.whole = await check('star', 'add');
+    out.none = words(await eng.proposeReaction(AGENT, A, C, { msg: target.vendorId, key: 'tea', op: 'remove' }));
     eng.stop();
     return out;
   };
@@ -322,7 +329,45 @@ const RX_KEY = 'hourglass';   // never seeded (the seed draws from the first 12 
   ok(stays(lc.add) && stays(lc.remove), 'B-0f7e «Check outcome» over a list the service did not end: a lost add and a lost removal that it does not show stay UNKNOWN, and say why', JSON.stringify([lc.add, lc.remove]));
   ok(lc.seen.resolved === true && lc.seen.state === 'sent' && lc.whole.resolved === true && lc.whole.answer === 'not-landed', 'B-0f7e: a reaction such a list SHOWS is settled, and a list read to its end settles by absence as before', JSON.stringify([lc.seen, lc.whole]));
   ok(lc.side.more === true && lc.side.truncated === undefined && lc.fold.join() === 'tada:150:true', 'B-0f7e: the side line of such a list carries `more`, and its reader every count as a lower bound', JSON.stringify([lc.side, lc.fold]));
-  const guessed = engineOver(anchored(outSrc, 'if (r0 && r0.truncated && !list.some((y) => y.key === x.key && y.mine)) {', 'if (false) {', 'absent-is-proof'), 'absent-is-proof');
+  const NOT_SHOWN = /only the first reactions of this message can be read/i, away = (x) => x.code === 'reaction-not-mine' && x.why === 'list-not-whole' && NOT_SHOWN.test(x.says) && NOT_SHOWN.test(x.page);
+  ok(away(lc.proposed) && away(lc.pressed) && lc.none.code === 'reaction-not-mine' && lc.none.why === null && /^Only a reaction you added/.test(lc.none.page), 'B-0f7e: nor does such a list say that the reaction is not the owner\'s: the agent\'s removal, the person\'s, and the words on the page name the list; a whole list is answered as before', JSON.stringify([lc.proposed, lc.pressed, lc.none]));
+  const ownless = await checkOver('rx-removal-red', engineOver(anchored(outSrc, "if (op === 'remove' && !(now0 && now0.mine) && shown.some((x) => x.atLeast)) return", 'if (false) return', 'absent-is-not-ours'), 'absent-is-not-ours'));
+  ok(ownless.proposed.code === 'reaction-not-mine' && ownless.proposed.why === null && /only a reaction the account owner added/.test(ownless.proposed.says), 'RED (absence taken as proof at the agent\'s door): the removal is refused as nobody\'s of the owner\'s', JSON.stringify(ownless.proposed));
+  const wordless = await import(pathToFileURL(MO.write('src/lib/channel-words.js', anchored(fs.readFileSync(path.join(REPO, 'src/lib/channel-words.js'), 'utf8'), "return r.why === 'list-not-whole'", 'return false', 'code-alone'), 'code-alone')).href);
+  ok(/^Only a reaction you added/.test(wordless.routeErrorText({ code: 'reaction-not-mine', why: 'list-not-whole', error: lc.pressed.says })), 'RED (the page words the code by itself): the person reads that only a reaction they added can be removed');
+  // TAKING ONE BACK, with the ids a service really gives (35 and 58 characters): the stored line of such a list is cut to its bytes, the
+  // reactions' ids first, so ours is read from the answer. And one that was added here, past what the list read, is taken back by the
+  // id its own stored line holds, after a start of the hub too.
+  const takeBack = async (name, engine = ENG) => {
+    const own = { ids: 0, asked: [] }, person = (i) => `ou_${String(i).padStart(32, '0')}`, rid = (k, i) => `${k}_${String(i).padStart(4, '0')}_`.padEnd(58, 'x');
+    const KEYS = ['tada', 'moon', 'star', 'sun', 'coffee'], many = (truncated) => ({ list: KEYS.map((key) => ({ key, count: 30, by: [...Array.from({ length: 19 }, (_, i) => person(i)), 'u-me'], rids: [...Array.from({ length: 19 }, (_, i) => rid(key, i)), rid(key, 99)] })), truncated, at: Date.now(), pages: 1 });
+    let open = false;
+    const acts = () => ({ reactions: async () => { own.ids++; return many(open); }, unreact: async (c, o) => { own.asked.push(o.reactionId); return { ok: true, at: Date.now() }; }, react: async () => ({ ok: true, reactionId: rid('tea', 1), at: Date.now(), actor: 'u-me' }) });
+    let { eng } = await world(name, engine, acts);
+    const [m1, m2, m3] = eng.store.readTail(A, C, { limit: 50 }).filter((r) => r && r.vendorId).map((r) => r.vendorId);
+    const line = (m) => eng.store.readSide(A, C, { msgs: new Set([m]) }).filter((x) => x.form === 'snapshot').pop();
+    const out = { press: (await eng.unreact(A, C, m1, 'moon')).code || 'taken back', kept: line(m1).list.some((x) => x.rids.length) };   // the list is read at the press
+    const n = own.ids; await eng.reactionsRefresh(A, C, [m2]);
+    out.after = (await eng.unreact(A, C, m2, 'star')).code || 'taken back'; out.reads = own.ids - n;   // the list was read when the page showed the message
+    open = true;
+    await eng.react(A, C, m3, 'tea'); await sleep(3); await eng.reactionsRefresh(A, C, [m3]);
+    out.fold = (eng.reactionsRead(A, C, [m3]).reactions[m3] || []).filter((x) => x.key === 'tea').map((x) => `${x.count}:${x.mine}`).join();
+    eng.stop(); eng = (await world(name, engine, acts)).eng;   // the same folder, a new start: nothing in memory
+    out.stored = (await eng.unreact(A, C, m3, 'tea')).code || 'taken back';
+    out.asked = own.asked.map((x) => String(x).slice(0, 9)).join(' ');
+    eng.stop();
+    return out;
+  };
+  const tb = await takeBack('rx-real-ids');
+  ok(tb.kept === false && tb.press === 'taken back' && tb.after === 'taken back' && tb.reads === 1 && tb.fold === '1:true' && tb.stored === 'taken back' && tb.asked === 'moon_0099 star_0099 tea_0001_', 'B-0f7e: ours among many is taken back by its own id, read at the press or before it (the stored line holds none of them), and so is one that was added here and stands past the list', JSON.stringify(tb));
+  const CUT = 'Rx.myRidsOf(validateSide(snap).side || snap, e.adapter.selfId());', ANSWER = 'Rx.myRidsOf(snap, e.adapter.selfId());', engSrc = engineSource(REPO);
+  const fromTheLine = MO.load('src/server/channels-engine.js', editAnchor(engSrc, ANSWER, CUT, "src/server/channels-engine.js + its family files (scripts/channels-engine-src.mjs engineSource)", 'all'), 'ids-from-the-cut-line');
+  const tr = await takeBack('rx-real-ids-red', fromTheLine);
+  ok(tr.press === 'reaction-not-mine' && tr.after === 'reaction-not-mine' && tr.reads === 2 && tr.asked === 'tea_0001_', 'RED (our ids read from the side line that was cut to its bytes): ours is not found at either place, and nothing is taken back', JSON.stringify(tr));
+  const forgets = MO.load('src/server/channels-engine.js', editAnchor(engSrc, 'rid = mine[key] || (notWhole ?', 'rid = mine[key] || (false ?', "src/server/channels-engine.js + its family files (scripts/channels-engine-src.mjs engineSource)"), 'own-id-forgotten');
+  const tf = await takeBack('rx-own-id-red', forgets);
+  ok(tf.fold === '1:true' && tf.stored === 'reaction-not-mine', 'RED (the id our own stored line holds is not asked): the one that is shown as ours cannot be taken back after a start', JSON.stringify(tf));
+  const guessed = engineOver(anchored(outSrc, 'if (r0 && r0.truncated && !snap.list.some((y) => y && y.key === x.key && Array.isArray(y.by) && y.by.some((id) => String(id) === self))) {', 'if (false) {', 'absent-is-proof'), 'absent-is-proof');
   const lr = await checkOver('rx-not-ended-red', guessed);
   ok(lr.add.answer === 'not-landed' && lr.add.state === 'failed' && lr.remove.answer === 'landed' && lr.remove.state === 'sent', 'RED (absence taken as proof): the add reads «it never landed» and the removal «done», of a list that ended at its hundred and fiftieth', JSON.stringify([lr.add, lr.remove]));
 }

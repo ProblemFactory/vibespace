@@ -413,6 +413,8 @@ const RAW_MENTION_RE = /<@([A-Z0-9][A-Z0-9_]{1,40})(?:\|[^<>\n]{0,80})?>/g;
  *  inside a token's label (the send turns the whole token into its mention; a label's name would notify nobody). Bounded
  *  like atNames: the first SEND_MAX × 2 characters (the @Name reader reads no further). */
 const withoutTypedMentions = (text) => String(text == null ? '' : text).slice(0, SEND_MAX * 2).replace(RAW_MENTION_RE, (m) => ' '.repeat(m.length));
+/** CODE is no address (B-0f7e): a fenced block and a backtick span blanked, same length, line ends kept: `@Override` in pasted code. */
+const withoutCode = (text) => String(text == null ? '' : text).slice(0, SEND_MAX * 2).replace(/```[\s\S]*?(?:```|$)/g, (m) => m.replace(/[^\n]/g, ' ')).replace(/`[^`\n]+`/g, (m) => ' '.repeat(m.length));
 function rawMentions(text) {
   const s = String(text == null ? '' : text).slice(0, SEND_MAX * 2);
   const out = [];
@@ -421,17 +423,22 @@ function rawMentions(text) {
 }
 /** Slack's three escapes, then each RESOLVED `@Name` → `<@U…>` (longest name first; a name never matched inside a
  *  longer word). `mentions` = [{name, id}] decided at propose time; anything else stays words. B-a0ae: a `raw` mention is
- *  a typed `<@ID…>` token (its `name`) of a member — its escaped form goes back to `<@ID>`; one of no member stays words. */
-function toMrkdwn(text, mentions = []) {
+ *  a typed `<@ID…>` token (its `name`) of a member — its escaped form goes back to `<@ID>`; one of no member stays words.
+ *  B-0f7e: `words` = the names that were left as words (not looked up, past the bound): where one of them is written, a shorter
+ *  name of a mention is no mention («@Bob» was found, «@Bob Smith» was not: the second place stays as it is typed). */
+function toMrkdwn(text, mentions = [], words = []) {
   let s = String(text == null ? '' : text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const list = (Array.isArray(mentions) ? mentions : []).filter((x) => x && typeof x.name === 'string' && x.name && typeof x.id === 'string' && ID_RE.test(x.id)).sort((a, b) => b.name.length - a.name.length).slice(0, 50);
   for (const x of list.filter((m) => m.raw === true)) {
     const esc = x.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     if (x.name.startsWith(`<@${x.id}`)) s = s.split(esc).join(`<@${x.id}>`);
   }
+  const exact = (name) => name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const left = (Array.isArray(words) ? words : []).filter((w) => typeof w === 'string').slice(0, 100);
   for (const x of list.filter((m) => m.raw !== true)) {
-    const esc = x.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    s = s.replace(new RegExp(`(^|[\\s(\\[{,;:!?"'“‘（「])@${esc}(?![\\p{L}\\p{N}_])`, 'gu'), (all, pre) => `${pre}<@${x.id}>`);
+    const on = left.filter((w) => w.length > x.name.length && w.startsWith(x.name)).map((w) => exact(w.slice(x.name.length)));
+    const notOf = on.length ? `(?!(?:${on.join('|')})(?![\\p{L}\\p{N}_]))` : '';
+    s = s.replace(new RegExp(`(^|[\\s(\\[{,;:!?"'“‘（「])@${exact(x.name)}(?![\\p{L}\\p{N}_])${notOf}`, 'gu'), (all, pre) => `${pre}<@${x.id}>`);
   }
   return s;
 }
@@ -442,5 +449,5 @@ const EGRESS = Object.freeze([]);
 module.exports = {
   EGRESS,
   TEXT_MAX, SEND_MAX, BLOCKS_MAX, ELEMENTS_MAX, ATTACHMENTS_MAX, FILES_MAX, SLACK_EMOJI, SLACK_QUICK, SUBTYPE_SYS, EKM_TEXT, BROADCAST_WORDS,
-  emojiText, readEntity, mrkdwnText, mrkdwnRuns, mrkdwnBlocks, blockKitBlocks, legacyCards, filesOf, messageParts, slackStoredBlocks, atNames, atNamePairs, rawMentions, withoutTypedMentions, toMrkdwn,
+  emojiText, readEntity, mrkdwnText, mrkdwnRuns, mrkdwnBlocks, blockKitBlocks, legacyCards, filesOf, messageParts, slackStoredBlocks, atNames, atNamePairs, rawMentions, withoutTypedMentions, withoutCode, toMrkdwn,
 };

@@ -158,7 +158,8 @@ export function routeErrorText(r, { fallback = null, ruleLabel = (k) => k } = {}
     case 'already-reacted': return t('You already reacted with that');
     case 'reaction-cap': return t('This message has reached its reaction limit');
     case 'not-reactable': return t('This message cannot be reacted to');
-    case 'reaction-not-mine': return t('Only a reaction you added can be removed');
+    case 'reaction-not-mine': return r.why === 'list-not-whole'   // B-0f7e: the list did not end: absence from it is no proof
+      ? t('Only the first reactions of this message can be read, and yours is not among them: remove it in the app itself') : t('Only a reaction you added can be removed');
     case 'reactions-scope-not-granted': return chanCaps.reactWhyText('reactions-scope-not-granted', { t, scopes: Array.isArray(r.scopes) && r.scopes.length ? r.scopes : null });
     case 'react-not-available': return t('Reactions are not offered here ({why})', { why: chanCaps.reactWhyText(r.why || 'unknown', { t }) });
     case 'topic-forbidden': return t('This group does not allow replies in threads');

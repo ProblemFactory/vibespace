@@ -1042,8 +1042,10 @@ function create(engineCtx) {
     const { record: target, unread } = await storedRecord(adapterId, convId, v.proposal.msg, savedRoad(adapterId, convId));
     if (unread) return savedUnread(unread, 'nothing was proposed');
     if (!target) return { ok: false, code: 'not-found', error: 'no such message in this conversation (read it first — the id is the one `read` prints)' };
-    const now0 = (reactionsFor(rec, convId, [v.proposal.msg], { e }).get(v.proposal.msg) || []).find((x) => x.key === v.proposal.key);
+    const shown = reactionsFor(rec, convId, [v.proposal.msg], { e }).get(v.proposal.msg) || [], now0 = shown.find((x) => x.key === v.proposal.key);
     if (op === 'add' && now0 && now0.mine) return { ok: false, code: 'already-reacted', error: 'the account owner already reacted with that' };
+    // B-0f7e: a list the service did not end does not say that there is none of the owner's
+    if (op === 'remove' && !(now0 && now0.mine) && shown.some((x) => x.atLeast)) return { ok: false, code: 'reaction-not-mine', why: 'list-not-whole', error: 'only the first reactions of this message can be read and the account owner\'s is not among them — the user can remove it in the app itself' };
     if (op === 'remove' && !(now0 && now0.mine)) return { ok: false, code: 'reaction-not-mine', error: 'only a reaction the account owner added can be removed' };
     const { pending, no } = standingOne(ctx, proposalsFor(en.key).filter((q) => q.kind === 'reaction' && q.reaction && (q.state === 'awaiting-approval' || q.state === 'proposed' || q.state === 'sending') && q.reaction.msg === v.proposal.msg && q.reaction.key === v.proposal.key && q.reaction.op === op), cameAt);
     if (no) return no;
@@ -1342,7 +1344,8 @@ function create(engineCtx) {
     // (rule B: said on the card, with the read's reason), the at-words past the bounds (said), the proposal's member read's key
     ...(Array.isArray(d.places) && d.places.length ? { places: d.places.slice() } : {}), ...(Array.isArray(d.unchecked) && d.unchecked.length ? { unchecked: d.unchecked.slice(), ...(d.uncheckedWhy ? { uncheckedWhy: d.uncheckedWhy } : {}) } : {}),
     ...(Number.isInteger(d.unread) && d.unread > 0 ? { unread: d.unread } : {}), ...(typeof d.readKey === 'string' ? { readKey: d.readKey } : {}), at: d.at });
-  /** → { people } | { unread }: who a message notifies is never decided without them (a name only they answer would notify nobody, unsaid). */
+  /** → { people } | { unread }: who a message notifies is never decided without them (a name only they answer would notify nobody, unsaid).
+   *  People alone: a user group of Slack's is nobody who may be meant by an @Name (B-0f7e). */
   async function knownPeopleOf(adapterId, convId, road) {
     let recs = [];
     try { recs = (await road(() => store.readTailSettled(adapterId, convId, { limit: LOOK_BACK_PEOPLE, cold: true }))).records; } catch (e) { return { unread: (e && e.code) || 'error' }; }   // B-54e3 (主开发 r16209 A): off the loop; no place is asked
@@ -1350,13 +1353,13 @@ function create(engineCtx) {
     for (const r of Array.isArray(recs) ? recs : []) {
       const a = r && r.author;
       if (a && typeof a.id === 'string' && a.id && !a.isBot && typeof a.name === 'string' && a.name) byId.set(a.id, a.name);
-      for (const m of Array.isArray(r && r.mentions) ? r.mentions : []) if (m && typeof m.id === 'string' && m.id && m.kind !== 'broadcast' && typeof m.name === 'string' && m.name) byId.set(m.id, m.name);
+      for (const m of Array.isArray(r && r.mentions) ? r.mentions : []) if (m && typeof m.id === 'string' && m.id && m.kind !== 'broadcast' && m.kind !== 'group' && typeof m.name === 'string' && m.name) byId.set(m.id, m.name);
     }
     return { people: [...byId].map(([id, name]) => ({ id, name })) };
   }
   /** THE EDIT'S DECISION (round wn462wr7s): the edited text decided FRESH by the adapter's one decision, kept as it comes — the
    *  edit keeps NOTHING of the earlier decision by itself. The earlier decision's mentions join the people the records hold as
-   *  name+id pairs (`known`; an adapter that reads its own directory, as Slack does, may ignore them), so a name decided before
+   *  name+id pairs (`known`), so a name decided before
    *  is decided again only where the edited text still names it and nothing after it could continue a longer name. */
   const pairsOf = (pr) => (pr && Array.isArray(pr.mentions) ? pr.mentions : []).filter((m) => m && !m.raw && typeof m.id === 'string' && m.id !== 'all' && typeof m.name === 'string' && m.name).slice(0, 50).map((m) => ({ id: m.id, name: m.name }));
   async function prepareEdit(p0, text, road) {
@@ -2435,8 +2438,10 @@ function create(engineCtx) {
       await appendSides(rec, p.convId, [snap]);
       list = reactionsFor(rec, p.convId, [x.msg], { e }).get(x.msg) || [];
       // B-0f7e: a list the service did not end proves what it SHOWS, never what it does not — absent from it, the outcome stays
-      // unknown (before: an add past the 150th reaction read «it never landed», a removal «done»)
-      if (r0 && r0.truncated && !list.some((y) => y.key === x.key && y.mine)) { list = null; why = 'only the first reactions of this message can be read and yours is not among them — only a person can check the platform'; }
+      // unknown (before: an add past the 150th reaction read «it never landed», a removal «done»). Judged on the answer itself: the
+      // fold keeps a reaction that was added here (F8), whether or not the lost removal took it back
+      const self = String(e.adapter.selfId() || '');
+      if (r0 && r0.truncated && !snap.list.some((y) => y && y.key === x.key && Array.isArray(y.by) && y.by.some((id) => String(id) === self))) { list = null; why = 'only the first reactions of this message can be read and yours is not among them — only a person can check the platform'; }
     } catch (err) { why = `the reaction list could not be read: ${(err && err.message) || err}`; }
     finally { e.chargeBy = prevBy; }
     if (!list) {

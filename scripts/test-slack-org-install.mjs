@@ -336,7 +336,7 @@ const judge = (src, table) => { const c = census(src); return { ...c, missing: [
   ok(short.missing.join() === 'bots.info', `CONTROL — the table without bots.info: red (${short.missing.join() || 'GREEN'})`);
   const extra = judge(SRC, { ...T, 'pins.list': 'workspace' });
   ok(extra.dead.join() === 'pins.list', `CONTROL — a row nothing sends (pins.list): red (${extra.dead.join() || 'GREEN'})`);
-  const twice = (blank(SRC.replace("  const params = { channel: convId, text: Text.toMrkdwn(body, mentions) };", "  const params = { channel: convId, team_id: selfTeam(), text: Text.toMrkdwn(body, mentions) };")).match(/[{,]\s*team_id\s*:/g) || []).length;
+  const twice = (blank(SRC.replace("  const params = { channel: convId, text: Text.toMrkdwn(body, mentions, words) };", "  const params = { channel: convId, team_id: selfTeam(), text: Text.toMrkdwn(body, mentions, words) };")).match(/[{,]\s*team_id\s*:/g) || []).length;
   ok(twice === 2, `CONTROL — a second team_id written beside chat.postMessage's params: counted (${twice})`);
 }
 

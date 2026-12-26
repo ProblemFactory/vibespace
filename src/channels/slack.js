@@ -781,6 +781,9 @@ function create(record = {}, deps = {}) {
    * elsewhere (the directory, the people of the conversation's own records: `known`) may be a member too: two who may be
    * meant ⇒ refused by name; one who is not in the list ⇒ `open` («not looked up»: words that notify nobody), as is a name
    * nobody bears; one who is in it ⇒ notified, and said to be `unchecked`. Never «not a member» of somebody nobody looked for.
+   * A MEMBER NOBODY READ IS NAMED BY THE CONVERSATION'S OWN RECORDS, the list cut or not (after a start of the hub that is nearly
+   * everybody past the directory's first thousand): in neither index, their namesake was notified in their place, even by the full
+   * name. What is shown comes from the same look-up. A name that stands in CODE alone asks nobody past the list: it is no address.
    */
   async function prepareSendImpl(convId, { text = '', known = [] } = {}) {
     const t = String(text == null ? '' : text);
@@ -797,22 +800,26 @@ function create(record = {}, deps = {}) {
       // r1: best effort — a rate limit there never refuses the proposal (the names it could not match stay words)
       if (cut || ids.some((id) => !people.has(id))) { try { why = await listPeople({ until: now() + DIRECTORY_PROPOSE_MS }); } catch (e) { why = e && e.code === 'auth-expired' ? 'members-signed-out' : 'members-rate-limited'; /* best effort: the lookups' names stand */ } }
       whole = !cut && ids.every((id) => people.has(id));
-      if (cut || !why) why = 'members-partial';
+      why = cut ? 'members-partial' : why || 'members-unnamed';
       const here = new Set(ids);
-      const inList = nameIndex(ids.map((id) => [id, people.get(id)]).filter(([, p]) => p && !p.deleted));
-      const elsewhere = cut ? nameIndex([...[...people].filter(([id, p]) => !here.has(id) && !p.deleted),
-        ...(Array.isArray(known) ? known : []).filter((x) => x && ID_RE.test(String(x.id || '')) && !here.has(x.id) && !people.has(x.id)).map((x) => [x.id, { handle: '', display: x.name, real: x.name }])]) : null;
-      const match = (n) => {
+      const byRecord = (Array.isArray(known) ? known : []).filter((x) => x && ID_RE.test(String(x.id || '')) && !people.has(x.id)).map((x) => [x.id, { handle: '', display: x.name, real: x.name, name: x.name }]);
+      const named = new Map([...byRecord, ...people]);   // whoever has a name: the people read, else the records' word
+      const everybody = [...people, ...byRecord].filter(([, p]) => !p.deleted);
+      const inList = nameIndex(everybody.filter(([id]) => here.has(id)));
+      const elsewhere = cut ? nameIndex(everybody.filter(([id]) => !here.has(id))) : null;
+      const pairOf = (n) => [n.one, ...n.longer].join('\n'), spoken = new Set(Text.atNamePairs(Text.withoutCode(Text.withoutTypedMentions(t))).map(pairOf));
+      const bearers = (n, past) => {
         const want = fold(n), first = (at) => { for (let k = 0; k < NAME_TIERS.length; k++) { const d = at(k); if (d.length) return d; } return []; };
         const inside = (k) => inList[k].get(want) || [];
-        return [...new Set([...first(inside), ...(elsewhere ? first((k) => [...inside(k), ...(elsewhere[k].get(want) || [])]) : [])])];
+        return [...new Set([...first(inside), ...(past ? first((k) => [...inside(k), ...(past[k].get(want) || [])]) : [])])];
       };
       for (const r of raws) {
-        const p = people.get(r.id);
+        const p = named.get(r.id);
         if (ids.includes(r.id) && !(p && p.deleted)) { out.mentions.push({ name: r.token, id: r.id, raw: true }); out.notifies.push((p && p.name) || r.id); }
         else (cut && !(p && p.deleted) ? out.open : out.plain).push(r.token);
       }
       for (const { one, longer } of names) {
+        const past = spoken.has(pairOf({ one, longer })) ? elsewhere : null, match = (n) => bearers(n, past);
         // B-a0ae: «@First Last» — the longest name that answers ONE person first (the full name with its spaces: `@Alice
         // Chen`, `@Ann Marie Smith`); else the one word, as before (two people ⇒ refused by name, nobody ⇒ words)
         // the follow-up (verdict 05:26Z, as if a must): AN AMBIGUOUS NAME IS REFUSED, NEVER GUESSED — the longest reading that
@@ -820,7 +827,7 @@ function create(record = {}, deps = {}) {
         let hit = null;
         for (const l of [...longer, one]) { const d = match(l); if (d.length) { hit = [l, d]; break; } }
         const [n, distinct] = hit || [one, []];
-        if (distinct.length === 1 && here.has(distinct[0])) { const p = people.get(distinct[0]); out.mentions.push({ name: n, id: distinct[0] }); out.notifies.push(p.name || n); }
+        if (distinct.length === 1 && here.has(distinct[0])) { out.mentions.push({ name: n, id: distinct[0] }); out.notifies.push(named.get(distinct[0]).name || n); }
         else if (distinct.length > 1) out.unresolved.push(n);
         else (whole ? out.plain : out.open).push(n);
       }
@@ -829,7 +836,7 @@ function create(record = {}, deps = {}) {
     // plain words, SAID on the card («not notified»), never dropped unseen
     if (out.mentions.length > MENTIONS_MAX) { out.over = out.mentions.splice(MENTIONS_MAX).map((m) => m.name); out.notifies.splice(MENTIONS_MAX); }   // the cure: its own list (a member past the bound is no «not a member»)
     if (!whole) { out.unchecked = [...new Set(out.notifies.filter((_, i) => !out.mentions[i].raw))]; out.openWhy = out.uncheckedWhy = why; }   // a typed token names its one person by id: nobody else can be meant
-    out.text = Text.toMrkdwn(t, out.mentions);
+    out.text = Text.toMrkdwn(t, out.mentions, [...out.open, ...out.over]);
     return out;
   }
 
@@ -923,7 +930,8 @@ function create(record = {}, deps = {}) {
     const body = String(text == null ? '' : text);
     if ([...body].length > Text.SEND_MAX + 400) throw new ChannelError('too-large', `slack: a message of ${[...body].length} characters is over the ${Text.SEND_MAX}-character bound — nothing was sent`, { retryable: false, detail: { why: 'too-long' } });
     const mentions = prepared && Array.isArray(prepared.mentions) ? prepared.mentions : [];
-    const params = { channel: convId, text: Text.toMrkdwn(body, mentions) };
+    const words = [prepared && prepared.open, prepared && prepared.over].flatMap((x) => (Array.isArray(x) ? x : []));
+    const params = { channel: convId, text: Text.toMrkdwn(body, mentions, words) };
     if (replyTo) {
       // a reply lands in the thread its anchor belongs to (the anchor's own stored thread, else the anchor itself is the root)
       const a = replyAnchor && typeof replyAnchor === 'object' ? replyAnchor : null;
@@ -1284,6 +1292,7 @@ function create(record = {}, deps = {}) {
     async react(convId, { messageId, key } = {}) {
       const ts = String(messageId || '');
       if (!TS_RE.test(ts) || !key) throw new ChannelError('not-found', 'slack: a reaction needs its message and its emoji', { retryable: false });
+      rxCache.delete(`${convId}|${ts}`);   // B-0f7e: before it too: where the answer is lost, the page read earlier would say «it never landed»
       await api('reactions.add', { channel: convId, timestamp: ts, name: String(key) }, { convId });
       rxCache.delete(`${convId}|${ts}`);
       return { ok: true, reactionId: String(key), at: now(), actor: selfId() };
@@ -1292,6 +1301,7 @@ function create(record = {}, deps = {}) {
       const ts = String(messageId || '');
       const name = String(reactionId || key || '');
       if (!TS_RE.test(ts) || !name) throw new ChannelError('not-found', 'slack: removing a reaction needs its emoji', { retryable: false, detail: { why: 'reaction-not-mine' } });
+      rxCache.delete(`${convId}|${ts}`);
       await api('reactions.remove', { channel: convId, timestamp: ts, name }, { convId });
       rxCache.delete(`${convId}|${ts}`);
       return { ok: true, at: now() };

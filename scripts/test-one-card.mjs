@@ -840,13 +840,17 @@ const readO = (proposal, v = '') => ({ status: 200, body: { proposal, shown: 'O-
   const shown = ['to@x.example', 'cc@x.example', 'SUBJ-ONE', 'deck.pdf', '2 KB', 'Ann', 'openword', 'plainname', 'uncheckedname', 'overname'].filter((v) => !ft.includes(v)).concat(['cto@x.example', 'ccc@x.example', 'CSUBJ-ONE'].filter((v) => !ct.includes(v)));
   ok(!shown.length && /Everyone/i.test(ft) && /\b3\b/.test(ft), 'r6481: every DRAWN sub-field\'s value appears on the card (the envelope, the compose, each file, every row of the mention decision)', { missing: shown });
 }
+{   // row B-0f7e: the list was read to its end and somebody in it has no name: never «more members than were read»
+  const T = (await page({ hash: '#outbox/p-1', answers: () => readO(PROP({ prepared: { notifies: ['Sam'], open: ['ghost', '<@U0PAST0002>'], openWhy: 'members-unnamed', unchecked: ['Sam'], uncheckedWhy: 'members-unnamed' } })) })).text();
+  ok(T.includes('Not checked: Sam — taken from this chat; another member may bear this name: not every member of the chat could be named') && T.includes('Not looked up: @ghost, <@U0PAST0002> — sent as plain words') && !/more members/.test(T), 'somebody nobody could name: the page says that, never that the chat has more members; a typed id stands as it was typed', T.slice(0, 600));
+}
 {
   const prop = PROP({ replyAnchor: { vendorId: 'm9', author: { name: 'Dana' }, excerpt: 'Can you send?' }, replyEnvelope: { to: 'dana@x', cc: 'lee@x', subject: 'Re: Q', all: true, added: ['ops@x'] }, honestyLine: '— sent by an agent', attachments: [{ name: 'report.pdf', bytes: 20480 }], placement: 'thread',
     prepared: { notifies: ['Dana'], everyone: true, open: ['ghost'], unchecked: ['Sam'], uncheckedWhy: 'members-partial', plain: ['nobody'], over: ['x1'], unread: 2 }, also: [{ id: 'p-2', state: 'awaiting-approval', by: { kind: 'agent', name: 'Helper' } }] });
   const P = await page({ hash: '#outbox/p-1', answers: (pth, o) => (o.method === 'POST' ? { status: 200, body: { ok: true, proposal: { ...prop, state: 'sent' } } } : readO(prop)) });
   const T = P.text(), made = P.doc.created;
   const want = ['Mail · Quarterly', 'In reply to: Dana — Can you send?', 'To (reply all): dana@x', 'Cc: lee@x', 'Cc added by the drafter: ops@x', 'Subject: Re: Q', 'Reply in thread', 'Thanks <b>all</b>', 'report.pdf · 20 KB',
-    'Notifies: Dana', 'Notifies everyone', 'Not looked up: @ghost — sent as plain words', 'Not checked: Sam — taken from this chat; the whole member list was not read, so another member may bear this name: the chat has more members than one look-up reads',
+    'Notifies: Dana', 'Notifies everyone', 'Not looked up: @ghost — sent as plain words', 'Not checked: Sam — taken from this chat; another member may bear this name: the chat has more members than one look-up reads',
     'Not a member here: @nobody', 'Past the mark limit: @x1', 'Not read: 2 more @ words', 'Will send as you', 'A sender line will be appended (this channel\'s option is on): — sent by an agent', 'Another reply to this message is waiting — drafted by Helper'];
   const absent = want.filter((x) => !T.includes(x));
   ok(P.calls[0].path === '/api/channels/outbox/p-1' && !absent.length && !made.includes('b') && JSON.stringify(P.buttons().map((b) => b.textContent)) === JSON.stringify(['Reject…', 'Edit…', 'Approve']),

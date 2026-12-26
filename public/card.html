@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FE+h7bTW+8tS3FPU/IBiaqwMJFtPukn5odXROkoSHUM='; style-src 'sha256-Gnyk/+oRxVTPcW6QIkXNK4cEr72whbDx//TRiLTasaY='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IEZQEYFhdLGfM+PjSf36Xou8nXcl2d+ipxFcpTFrZqA='; style-src 'sha256-Gnyk/+oRxVTPcW6QIkXNK4cEr72whbDx//TRiLTasaY='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{--err:#f87171;color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -206,7 +206,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     o_plainV: { en: "{names} — sent as plain words, nobody is notified", zh: "{names} —— 作为普通文字发送，不会通知任何人", ja: "{names} —— 普通の文字として送信され、誰にも通知されません" },
     o_unreadV: { en: "{n} more @ words were not read (past the bounds of one message) — sent as plain words, nobody is notified", zh: "还有 {n} 个 @ 词没有读取（超出一条消息的上限）—— 作为普通文字发送，不会通知任何人", ja: "さらに {n} 個の @ の語は読み取っていません（1 通のメッセージの上限を超えています）—— 普通の文字として送信され、誰にも通知されません" },
     o_overV: { en: "{names} — past the 50 mentions a message carries: sent as plain words, nobody is notified", zh: "{names}——超出一条消息可带的 50 个提及：作为普通文字发出，不通知任何人", ja: "{names} — 1 通のメッセージに付けられる 50 件のメンションを超えました：普通の文字として送り、誰にも通知しません" },
-    o_uncheckedV: { en: "{names} — taken from this chat; the whole member list was not read, so another member may bear this name: {why}", zh: "{names} —— 取自本群；没有读到完整的成员名单，可能还有别的成员同名：{why}", ja: "{names} —— このチャットから取得。メンバー一覧をすべて読めなかったため、同じ名前の別のメンバーがいるかもしれません：{why}" },
+    o_uncheckedV: { en: "{names} — taken from this chat; another member may bear this name: {why}", zh: "{names} —— 取自本群；可能还有别的成员同名：{why}", ja: "{names} —— このチャットから取得。同じ名前の別のメンバーがいるかもしれません：{why}" },
     o_alsoSent: { en: "A reply to this message was already sent — drafted by {who}", zh: "对这条消息的一条回复已经发出 — 由 {who} 起草", ja: "このメッセージへの返信はすでに送信済みです — {who} の下書き" },
     o_alsoSending: { en: "Another reply to this message is being sent — drafted by {who}", zh: "对这条消息的另一条回复正在发送 — 由 {who} 起草", ja: "このメッセージへの別の返信を送信中です — {who} の下書き" },
     o_alsoWaiting: { en: "Another reply to this message is waiting — drafted by {who}", zh: "对这条消息的另一条回复正在等待 — 由 {who} 起草", ja: "このメッセージへの別の返信が承認待ちです — {who} の下書き" },
@@ -237,6 +237,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     y_rate: { en: "the channel's rate limit held back the look-up of its members", zh: "渠道的频率限制挡住了成员查找", ja: "チャネルのレート制限によりメンバーの照会が保留されました" },
     y_unreadable: { en: "this account may not read the chat's members", zh: "这个账号无权读取群成员", ja: "このアカウントはチャットのメンバーを読み取れません" },
     y_signedOut: { en: "this account's sign-in has expired", zh: "这个账号的登录已过期", ja: "このアカウントのサインインが期限切れです" },
+    y_unnamed: { en: "not every member of the chat could be named", zh: "有群成员查不到名字", ja: "名前を確認できないメンバーがいます" },
     y_partial: { en: "the chat has more members than one look-up reads", zh: "群成员多于一次查找能读完的数量", ja: "チャットのメンバーが一度の照会で読める数より多いため" },
     y_none: { en: "the chat's members were not looked up", zh: "没有查找群成员", ja: "チャットのメンバーを照会していません" },
     // ── B-3dc8 U3 (lane bl-vault): the vault's paste card — the app's own words where it has them (src/lib/vault-paste-box.js)
@@ -634,7 +635,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   const DOORS = ['reaction', 'recall'];
   const SUB = ['env.anchorId', 'env.to', 'env.cc', 'env.subject', 'cp.to', 'cp.cc', 'cp.subject', 'an.vendorId', 'files.name', 'files.bytes', 'files.sha256', 'filesBlocked.why', 'reaction.op', 'reaction.key', 'reaction.msg', 'recall.msg', 'prepared.mentions', 'prepared.everyone', 'prepared.open', 'prepared.plain', 'prepared.unchecked', 'prepared.over', 'prepared.unread'];
   const PLACE = { quote: ['o_quote', 'o_quoteQ'], thread: ['o_thread', 'o_threadQ'], 'thread+chat': ['o_threadChat', 'o_threadChatQ'] };
-  const WHY = { 'chat-dissolved': 'y_dissolved', 'members-no-answer': 'y_noAnswer', 'members-rate-limited': 'y_rate', 'members-unreadable': 'y_unreadable', 'members-partial': 'y_partial', 'members-signed-out': 'y_signedOut' };
+  const WHY = { 'chat-dissolved': 'y_dissolved', 'members-no-answer': 'y_noAnswer', 'members-rate-limited': 'y_rate', 'members-unreadable': 'y_unreadable', 'members-partial': 'y_partial', 'members-unnamed': 'y_unnamed', 'members-signed-out': 'y_signedOut' };
   const at = (n) => (String(n).startsWith('<@') ? String(n) : '@' + n);
   let editing = null, alsoAsked = false, rejecting = false, reason = '', keptO = null;
   try { if (m[1] === 'outbox') { const k = sessionStorage.getItem(KEEP); keptO = k ? JSON.parse(k) : null; } } catch { }
@@ -745,7 +746,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
       if (p.decisionChanged && open) parts.push(kv('o_changed', w('o_changedV')));
       parts.push(kv('o_notifies', Array.isArray(pr.notifies) && pr.notifies.length ? [...new Set(pr.notifies)].join(', ') : w('o_nobody')));
       if (pr.everyone === true) parts.push(kv('o_everyone', w('o_everyoneV')));
-      if (Array.isArray(pr.open) && pr.open.length) parts.push(kv('o_open', w('o_plainV', { names: pr.open.map((n) => '@' + n).join(', ') })));
+      if (Array.isArray(pr.open) && pr.open.length) parts.push(kv('o_open', w('o_plainV', { names: pr.open.map(at).join(', ') })));
       if (Array.isArray(pr.unchecked) && pr.unchecked.length) parts.push(kv('o_unchecked', w('o_uncheckedV', { names: pr.unchecked.join(', '), why: w(WHY[pr.uncheckedWhy] || 'y_none') })));
       if (Number.isInteger(pr.unread) && pr.unread > 0) parts.push(kv('o_unread', w('o_unreadV', { n: String(pr.unread) })));
       if (Array.isArray(pr.plain) && pr.plain.length) parts.push(kv('o_plain', w('o_plainV', { names: pr.plain.map(at).join(', ') })));

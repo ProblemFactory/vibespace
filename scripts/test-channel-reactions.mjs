@@ -160,6 +160,26 @@ console.log('③ foldReactions — F1–F6 and the attacks');
   ok(flags(f([bigSnap])) === 'THUMBSUP:150:whole' && !('atLeast' in f([bigSnap])[0]), 'F7: names cut to twenty alone (`truncated`) leave the count whole — and an entry carries the word only when it is true');
   const packed = RX.compactSide([open, delta(T0 + 20, 'add', 'PARTY', 'ou_a')]), packedWhole = RX.compactSide([open, snap(T0 + 30, [{ key: 'OK', count: 2, by: [] }])]);
   ok(packed.length === 1 && packed[0].more === true && flags(f(packed)) === 'THUMBSUP:87:least OK:63:least PARTY:1:least' && packedWhole.length === 1 && !('more' in packedWhole[0]), 'F7: the side log\'s compaction keeps the word of the newest list, and no other list\'s', [packed, packedWhole]);
+  // F8 (B-0f7e): the newest reaction of a crowded message stands past what is read: such a list takes away none that was added here
+  const mineAt = (n, key, extra = {}) => delta(T0 + n, 'add', key, self, { src: 'self', rid: `r_${key}`, ...extra }), marks = (l) => l.map((x) => `${x.key}:${x.count}${x.mine ? ':mine' : ''}`).join(' ');
+  const cases = [
+    ['a key the list shows without us, and a key it does not show', [mineAt(1, 'OK'), mineAt(2, 'PARTY', { src: 'agent' }), open], 'THUMBSUP:87 OK:64:mine PARTY:1:mine'],
+    ['the list shows ours: counted once', [mineAt(1, 'OK'), snap(T0 + 10, [{ key: 'OK', count: 63, by: ['ou_b', self], rids: ['r_b', 'r_OK'] }], { more: true })], 'OK:63:mine'],
+    ['taken back before the list', [mineAt(1, 'OK'), delta(T0 + 2, 'remove', 'OK', self, { src: 'self' }), open], 'THUMBSUP:87 OK:63'],
+    ['taken back after the list', [mineAt(1, 'OK'), open, delta(T0 + 20, 'remove', 'OK', self, { src: 'self' })], 'THUMBSUP:87 OK:63'],
+    ['a whole list between them did not show it', [mineAt(1, 'OK'), snap(T0 + 5, [{ key: 'OK', count: 2, by: ['ou_a', 'ou_b'] }]), open], 'THUMBSUP:87 OK:63'],
+    ['a whole list after it settles', [mineAt(1, 'OK'), open, snap(T0 + 30, [{ key: 'OK', count: 2, by: ['ou_a', 'ou_b'] }])], 'OK:2'],
+    ['somebody else\'s add is not ours to keep', [delta(T0 + 1, 'add', 'PARTY', 'ou_z'), open], 'THUMBSUP:87 OK:63'],
+  ];
+  for (const [name, lines, want] of cases) {
+    const pack = RX.compactSide(lines), again = RX.compactSide(pack), next = snap(T0 + 40, open.list, { more: true });
+    ok(marks(f(lines)) === want && marks(f(pack)) === want && JSON.stringify(again) === JSON.stringify(pack) && marks(f([...pack, next])) === marks(f([...lines, next])), `F8, ${name}: ${want}, before and after the side log's compaction, and under the next such list`, [marks(f(lines)), marks(f(pack)), pack]);
+  }
+  const crowd = [mineAt(1, 'OK'), open, ...Array.from({ length: 30 }, (_, i) => delta(T0 + 20 + i, 'add', 'OK', `ou_c${i}`))], packedCrowd = RX.compactSide(crowd);
+  ok(marks(f(crowd)) === 'THUMBSUP:87 OK:94:mine' && marks(f(packedCrowd)) === marks(f(crowd)) && marks(f(RX.compactSide(packedCrowd))) === marks(f(crowd)), 'F8: thirty more after it push no name of ours out of the kept twenty, and it is counted once', [marks(f(crowd)), marks(f(packedCrowd))]);
+  ok(RX.ownRidOf(cases[0][1], 'OK', self) === 'r_OK' && RX.ownRidOf(RX.compactSide(cases[0][1]), 'PARTY', self) === 'r_PARTY' && RX.ownRidOf(cases[2][1], 'OK', self) === null && RX.ownRidOf(cases[0][1], 'OK', 'ou_z') === null && RX.ownRidOf(null, 'OK', self) === null, 'ownRidOf: the id of our own add, from the stored lines; none once it was taken back, and never somebody else\'s');
+  const lost8 = mutantCopies('chanrx-f8', REPO).load(MODEL, editAnchor(SRC, 'const stand = snap && snap.more === true ? addedHere(lines, snapAt) : [];', 'const stand = [];', MODEL), 'absence-takes-away');
+  ok(marks(lost8.foldReactions(cases[0][1], { selfId: self, vocabulary: VOC })) === 'THUMBSUP:87 OK:63', 'RED (absence from such a list taken as proof): the reaction that was added here is gone', marks(lost8.foldReactions(cases[0][1], { selfId: self, vocabulary: VOC })));
   const noSelf = RX.foldReactions([snap(T0 + 10, [{ key: 'OK', count: 1, by: [self] }])], { selfId: null, vocabulary: VOC });
   ok(noSelf[0].mine === false, 'mine is decided at FOLD time from selfId — none known ⇒ never mine (a re-authorization as someone else changes it honestly)');
   // order: first appearance, stable under a click
@@ -268,6 +288,7 @@ console.log('⑥ the parser census — size caps + the linear pin on every new p
     // (keys outside the 200-key vocabulary — every lookup the same miss; K0…K199 would be hits and the n / 2n mix of
     // hits and misses, not the fold, would set the ratio)
     ['foldReactions(n deltas, n distinct keys)', (n) => Array.from({ length: n }, (_, i) => d(i, 'add', 'Q' + i, 'ou_' + (i % 300))), (x) => RX.foldReactions(x, { selfId: 'ou_1', vocabulary: V200 }), () => true, true],
+    ['foldReactions / compactSide / ownRidOf(n own adds under a list that did not end)', (n) => [...Array.from({ length: n }, (_, i) => ({ ...d(i, 'add', 'Q' + i, 'ou_1'), src: 'self' })), { k: 'rx', msg: 'm', at: 2e12, form: 'snapshot', src: 'list', more: true, list: [{ key: 'K', count: 150, by: ['ou_2'] }] }], (x) => { RX.foldReactions(x, { selfId: 'ou_1', vocabulary: V200 }); RX.compactSide(x); RX.ownRidOf(x, 'Q1', 'ou_1'); }, () => RX.compactSide([...Array.from({ length: 3000 }, (_, i) => ({ ...d(i, 'add', 'Q' + i, 'ou_1'), src: 'self' })), { k: 'rx', msg: 'm', at: 2e12, form: 'snapshot', src: 'list', more: true, list: [] }]).length <= R.REACTIONS_MAX + 1, true],
     ['compactSide(n deltas, n distinct keys)', distinctKeyDeltas, (x) => RX.compactSide(x), () => { const o = RX.compactSide(Array.from({ length: 3000 }, (_, i) => d(i, 'add', 'K' + i, 'u'))); return o.length === 1 && o[0].list.length === R.REACTIONS_MAX && o[0].truncated === true && JSON.stringify(o[0]).length <= R.SIDE_LINE_MAX_BYTES; }, true],
     ['compactSide(n deltas, 40 keys)', (n) => Array.from({ length: n }, (_, i) => d(i, i % 5 ? 'add' : 'remove', 'K' + (i % 40), 'ou_' + (i % 300))), (x) => RX.compactSide(x), () => true, true, 8000],
     ['emojiOf × n lookups', (n) => n, (n) => { for (let i = 0; i < n; i++) RX.emojiOf(V200, 'k' + (i % 300)); }, () => RX.emojiOf(V200, 'x'.repeat(64 * 1024)).label.length <= R.REACTION_LABEL_MAX, true],

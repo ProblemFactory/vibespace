@@ -169,7 +169,8 @@ lark-1/oc_x — Weekly sync · fetched 2 min ago · 7 message(s)
 - `reactions: 👍 at least 87 · ❤️ at least 63 · more were not read` — the message
   has more reactions than the channel lists in one look (Lark: the first 150), so
   each number is a lower bound and an emoji you do not see may be there too. Never
-  report such a number as the total.
+  report such a number as the total. No `(the account owner)` in such a line does
+  not mean that the user has not reacted: theirs may stand past the end.
 - A message sits in one of two places. Inside a THREAD (a Lark topic — a
   topic group's message, or a reply made in the thread; a Slack thread): its
   line ends `· in thread <key>`, and the thread's ROOT carries `[thread <key> ·
@@ -620,7 +621,8 @@ A reply's PLACEMENT is one of four, and each channel offers only some:
   `not-a-member`, `read-only-adapter`, `no-reactions`; `bad-emoji` (a key the
   channel does not allow); `already-reacted` (the user already reacted with
   it); `reaction-not-mine` (there is no reaction of the user's with that key to
-  remove). The same reaction already awaiting the user answers that proposal
+  remove; with `(list-not-whole)`: only the first reactions could be read and the
+  user's is not among them, so only the user can remove it, in the app itself). The same reaction already awaiting the user answers that proposal
   again (`already proposed`).
 - No text, no edit, never a wake: the receipt is ONE line in your next turn —
   `reaction 👍 on om_x1: sent` / `rejected`. Never propose the same reaction

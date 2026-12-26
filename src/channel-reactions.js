@@ -27,6 +27,9 @@
  *  F7 a snapshot the service did not end (`more`, B-0f7e: Lark lists fifty a request and three are asked) makes EVERY
  *     entry `atLeast`: any of them may have more, a key it does not name may be there too. A delta after it leaves the
  *     word (one more or one less on top of a lower bound is a lower bound); the next whole snapshot takes it away.
+ *  F8 such a list takes away no reaction that was ADDED HERE (`src` self / agent) before it and that nothing has taken back since:
+ *     the newest reaction of a crowded message stands past what is read, so its absence says nothing. It counts one more, and is
+ *     the account's; a whole list settles it as ever.
  *  F6 `glyph` / `label` from the ADAPTER's declared vocabulary; a key it does
  *     not know is drawn as `:key:` text — never nothing, never a vendor image.
  * Keys come out in FIRST-APPEARANCE order, so a re-fold of the same input is
@@ -112,8 +115,31 @@ function searchSet(set, q, n = 200) {
   return keys.filter((e) => e && (String(e.key || '').toLowerCase().includes(s) || String(e.label || '').toLowerCase().includes(s))).slice(0, n);
 }
 
+/** F8: the adds written here that stand at `until`, of a message's lines in F1 order: not taken back, not missing from a whole list. */
+function addedHere(lines, until = Infinity) {
+  const at = new Map();
+  for (const x of lines) {
+    if (Number(x.at) > until) break;
+    if (x.form === 'snapshot') {
+      if (!at.size || x.more === true || x.truncated === true) continue;
+      const shown = new Set();
+      for (const e of Array.isArray(x.list) ? x.list : []) for (const id of e && Array.isArray(e.by) ? e.by : []) shown.add(`${e.key} ${id}`);
+      for (const k of [...at.keys()]) if (!shown.has(k)) at.delete(k);
+    } else if (x.op === 'remove') at.delete(`${x.key} ${x.actor.id}`);
+    else if (x.src === 'self' || x.src === 'agent') at.set(`${x.key} ${x.actor.id}`, x);
+  }
+  return [...at.values()];
+}
+/** The reaction id of the account's own add of `key`, from the message's stored lines: what takes it back where the list that was
+ *  read did not come to it (F8). null = none of ours stands there, or its id is not known. */
+function ownRidOf(side, key, selfId) {
+  const own = (Array.isArray(side) ? side : []).filter((x) => x && x.k === 'rx' && Number(x.at) > 0 && (x.form === 'snapshot' || (x.form === 'delta' && x.actor && x.actor.id)));
+  const hit = addedHere(own.sort((a, b) => Number(a.at) - Number(b.at))).find((x) => x.key === key && String(x.actor.id) === String(selfId));
+  return (hit && hit.rid) || null;
+}
+
 /**
- * THE FOLD (F1–F6). `side` = every side record of ONE message, any order
+ * THE FOLD (F1–F8). `side` = every side record of ONE message, any order
  * (`k:'rx'` only are read; anything else contributes nothing). `selfId` = the
  * account's own user id as its token records it (never stored — a
  * re-authorization as another person changes "mine" honestly). `names` =
@@ -139,6 +165,8 @@ function foldReactions(side, { selfId = null, byMax = BY_MAX, names = null, voca
   const order = new Map();
   const seeOrder = (k) => { if (!order.has(k)) order.set(k, order.size); };
   if (snap) for (const e of Array.isArray(snap.list) ? snap.list : []) { if (e && R.isReactionKey(e.key)) seeOrder(e.key); }
+  const stand = snap && snap.more === true ? addedHere(lines, snapAt) : [];   // F8
+  for (const x of stand) seeOrder(x.key);
   for (const x of lines) if (x.form === 'delta' && x.op === 'add' && !(snap && Number(x.at) <= snapAt)) seeOrder(x.key);
   const state = new Map();   // key -> {count, by: [ids], mineDelta: null|'add'|'remove'}
   const nameOf = new Map();
@@ -149,6 +177,14 @@ function foldReactions(side, { selfId = null, byMax = BY_MAX, names = null, voca
       const count = Math.max(by.length, Math.min(R.REACTION_COUNT_MAX, Math.floor(Number(e.count) || 0)));
       if (count > 0) state.set(e.key, { count, by, mineDelta: null });
     }
+  }
+  for (const x of stand) {
+    const actor = String(x.actor.id), s = state.get(x.key) || { count: 0, by: [], mineDelta: null };
+    if (s.by.includes(actor)) continue;
+    s.count = Math.min(R.REACTION_COUNT_MAX, s.count + 1);
+    s.by = [actor, ...s.by].slice(0, byMax);
+    if (selfId && actor === String(selfId)) s.mineDelta = 'add';
+    state.set(x.key, s);
   }
   for (const x of lines) {
     if (x.form !== 'delta') continue;
@@ -188,7 +224,8 @@ function foldReactions(side, { selfId = null, byMax = BY_MAX, names = null, voca
  * keep. Its reaction lines (more than one) fold into ONE snapshot at the newest line's instant — the same F1 / F2
  * arithmetic as `foldReactions`, the reactors' ids kept newest-first with their reaction ids (our own id is what an
  * unreact needs) — and only its NEWEST thread stat is kept. A message then holds at most two lines, whatever its
- * history. Total: malformed lines vanish.
+ * history — and, while its newest list is one the service did not end, the adds written here that still stand (F8: the
+ * next such list needs them; a key each). Total: malformed lines vanish.
  */
 function compactSide(lines) {
   const rx = [], th = [];
@@ -217,6 +254,14 @@ function compactSide(lines) {
     }
     const snapAt = snap ? Number(snap.at) : 0;
     let truncated = !!(snap && snap.truncated);
+    const more = !!snap && snap.more === true;
+    const stay = more ? addedHere(rx).slice(-R.REACTIONS_MAX) : [], own = new Set(stay.map((x) => `${x.key} ${x.actor.id}`));   // F8: the lines that are kept, and whose names no cut takes
+    for (const x of more ? addedHere(rx, snapAt) : []) {
+      const actor = String(x.actor.id), s = state.get(x.key) || { count: 0, by: [] };
+      if (s.by.some((b) => b.id === actor)) continue;
+      state.set(x.key, { count: s.count + 1, by: [{ id: actor, rid: x.rid ? String(x.rid) : '' }, ...s.by].slice(0, BY_MAX) });
+      order.add(x.key);
+    }
     for (const x of rx) {
       if (x.form !== 'delta' || (snap && Number(x.at) <= snapAt)) continue;
       const actor = String(x.actor.id);
@@ -226,7 +271,7 @@ function compactSide(lines) {
         const had = s.by.findIndex((b) => b.id === actor);
         if (had >= 0) s.by.splice(had, 1); else s.count += 1;
         s.by.unshift({ id: actor, rid: x.rid ? String(x.rid) : '' });
-        if (s.by.length > BY_MAX) { s.by.length = BY_MAX; truncated = true; }
+        if (s.by.length > BY_MAX) { let i = BY_MAX; while (i > 1 && own.has(`${x.key} ${s.by[i].id}`)) i--; s.by.splice(i, 1); truncated = true; }
       } else if (s) {
         s.count = Math.max(0, s.count - 1);
         const had = s.by.findIndex((b) => b.id === actor);
@@ -240,6 +285,7 @@ function compactSide(lines) {
     const list = [];
     for (const k of order) { const s = state.get(k); if (!s) continue; if (list.length >= R.REACTIONS_MAX) { truncated = true; break; } list.push({ key: k, count: Math.max(s.by.length, s.count), by: s.by.map((b) => b.id), rids: s.by.map((b) => b.rid) }); }
     out.push({ k: 'rx', msg: String(last.msg), at: Number(last.at), form: 'snapshot', src: 'list', list, ...(truncated ? { truncated: true } : {}), ...(snap && snap.more === true ? { more: true } : {}) });
+    out.push(...stay);
   }
   if (th.length) { let newest = th[0]; for (const x of th) if (Number(x.at) >= Number(newest.at)) newest = x; out.push(newest); }
   return out;
@@ -328,6 +374,6 @@ function chipPlan(drawnKeys, list) {
 
 module.exports = {
   BY_MAX, QUICK_MAX, DIGEST_LINES_MAX,
-  unicodeKeyOf, glyphOfUnicodeKey, reactionKeyOf, emojiOf, quickSet, searchSet, foldReactions, compactSide, myRidsOf, forAgent, reactionText, countText, totalText,
+  unicodeKeyOf, glyphOfUnicodeKey, reactionKeyOf, emojiOf, quickSet, searchSet, foldReactions, compactSide, myRidsOf, ownRidOf, forAgent, reactionText, countText, totalText,
   agentReactionsLine, reactionDigestLine, whoList, chipPlan,
 };

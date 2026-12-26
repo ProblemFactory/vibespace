@@ -8631,6 +8631,8 @@ export default {
   "This message has reached its reaction limit": "このメッセージのリアクション上限に達しました",
   "This message cannot be reacted to": "このメッセージにはリアクションできません",
   "Only a reaction you added can be removed": "自分が追加したリアクションだけ削除できます",
+  "Only the first reactions of this message can be read, and yours is not among them: remove it in the app itself": "このメッセージのリアクションは最初の一部しか読めず、その中にあなたのものはありません。アプリ本体で削除してください",
+  "Only some of the reactions to this message were read, so there may be more of each.": "このメッセージのリアクションは一部しか読み込めていないため、それぞれもっと多い可能性があります。",
   "Reactions are not offered here ({why})": "ここではリアクションできません（{why}）",
   "This thread was loaded a moment ago — try again in {s} s": "このスレッドは少し前に読み込まれました — {s} 秒後にもう一度お試しください",
   "These reactions were checked a moment ago": "これらのリアクションは少し前に確認済みです",
@@ -10417,13 +10419,15 @@ export default {
   "Not looked up": "照会できず",   // B-82c2
   "{names} — sent as plain words, nobody is notified: the channel did not answer when its members were looked up": "{names} —— 普通の文字として送信され、誰にも通知されません：メンバーを照会したときチャネルが応答しませんでした",   // B-82c2 round wwb543hm7
   "{names} — sent as plain words, nobody is notified: the chat has more members than one look-up reads": "{names} —— 普通の文字として送信され、誰にも通知されません：チャットのメンバーが一度の照会で読める数より多いため",   // B-82c2 round wn462wr7s
+  "{names} — sent as plain words, nobody is notified: not every member of the chat could be named": "{names} —— 普通の文字として送信され、誰にも通知されません：名前を確認できないメンバーがいます",   // B-0f7e
+  "not every member of the chat could be named": "名前を確認できないメンバーがいます",   // B-0f7e
   "{names} — sent as plain words, nobody is notified: this account's sign-in has expired": "{names} —— 普通の文字として送信され、誰にも通知されません：このアカウントのサインインが期限切れです",   // B-82c2 round wn462wr7s
   "{names} — sent as plain words, nobody is notified: the chat's members were not looked up": "{names} —— 普通の文字として送信され、誰にも通知されません：チャットのメンバーを照会していません",   // B-82c2 round wn462wr7s
   "Changed": "変更あり",   // B-82c2 round wfgpbe038
   "Who this message notifies changed — nothing was sent; read the rows below, then approve again": "このメッセージが通知する相手が変わりました —— 送信していません。下の行を確認してから、もう一度承認してください",   // B-82c2 round wfgpbe038
   "Who this message notifies changed — nothing was sent; the card shows it now: read it, then approve again": "このメッセージが通知する相手が変わりました —— 送信していません。カードに今の内容が表示されています：確認してから、もう一度承認してください",   // B-82c2 round wke4s5jp9
   "Not checked": "未確認",   // B-82c2 round wfgpbe038
-  "{names} — taken from this chat; the whole member list was not read, so another member may bear this name: {why}": "{names} —— このチャットから取得。メンバー一覧をすべて読めなかったため、同じ名前の別のメンバーがいるかもしれません：{why}",   // B-82c2 round wfgpbe038
+  "{names} — taken from this chat; another member may bear this name: {why}": "{names} —— このチャットから取得。同じ名前の別のメンバーがいるかもしれません：{why}",   // B-82c2 round wfgpbe038
   "Not read": "未読み取り",   // B-82c2 round wfgpbe038
   "{n} more @ words were not read (past the bounds of one message) — sent as plain words, nobody is notified": "さらに {n} 個の @ の語は読み取っていません（1 通のメッセージの上限を超えています）—— 普通の文字として送信され、誰にも通知されません",   // B-82c2 round wfgpbe038
   "this chat was dissolved": "このチャットは解散されました",   // B-82c2 round wfgpbe038
@@ -19949,5 +19953,4 @@ export default {
   "as many conversations of its key run as that key may have at a time — the words wait for its next turn": "それを開いたキーの会話が、同時に実行できる上限まで実行中です——メッセージは次のターンを待ちます",
   "it is a worker of a team, and what it may do without asking could not be read — resume it yourself": "チームの作業者ですが、確認なしに何を実行できるかを読み取れませんでした — ご自身で再開してください",
   "it is a worker of a team, and what it may do without asking is no longer what you confirmed — resume it yourself": "チームの作業者ですが、確認なしに実行できることが、あなたが確認した内容と違っています — ご自身で再開してください",
-  "Only some of the reactions to this message were read, so there may be more of each.": "このメッセージのリアクションは一部しか読み込めていないため、それぞれもっと多い可能性があります。",
 };

@@ -8632,6 +8632,8 @@ export default {
   "This message has reached its reaction limit": "这条消息的表情回应已达上限",
   "This message cannot be reacted to": "这条消息不能添加表情回应",
   "Only a reaction you added can be removed": "只能移除你自己添加的表情回应",
+  "Only the first reactions of this message can be read, and yours is not among them: remove it in the app itself": "这条消息的表情回应只能读到前面一部分，其中没有你的：请在应用本身里移除",
+  "Only some of the reactions to this message were read, so there may be more of each.": "这条消息的表情回应只读到了一部分，每一种都可能更多。",
   "Reactions are not offered here ({why})": "这里不能添加表情回应（{why}）",
   "This thread was loaded a moment ago — try again in {s} s": "这个话题刚刚加载过 — {s} 秒后再试",
   "These reactions were checked a moment ago": "这些表情回应刚刚检查过",
@@ -10418,13 +10420,15 @@ export default {
   "Not looked up": "未能查找",   // B-82c2
   "{names} — sent as plain words, nobody is notified: the channel did not answer when its members were looked up": "{names} —— 作为普通文字发送，不会通知任何人：查找成员时渠道没有响应",   // B-82c2 round wwb543hm7
   "{names} — sent as plain words, nobody is notified: the chat has more members than one look-up reads": "{names} —— 作为普通文字发送，不会通知任何人：群成员多于一次查找能读完的数量",   // B-82c2 round wn462wr7s
+  "{names} — sent as plain words, nobody is notified: not every member of the chat could be named": "{names} —— 作为普通文字发送，不会通知任何人：有群成员查不到名字",   // B-0f7e
+  "not every member of the chat could be named": "有群成员查不到名字",   // B-0f7e
   "{names} — sent as plain words, nobody is notified: this account's sign-in has expired": "{names} —— 作为普通文字发送，不会通知任何人：这个账号的登录已过期",   // B-82c2 round wn462wr7s
   "{names} — sent as plain words, nobody is notified: the chat's members were not looked up": "{names} —— 作为普通文字发送，不会通知任何人：没有查找群成员",   // B-82c2 round wn462wr7s
   "Changed": "已变更",   // B-82c2 round wfgpbe038
   "Who this message notifies changed — nothing was sent; read the rows below, then approve again": "这条消息会通知的人变了 —— 没有发送；看一下下面几行，再批准一次",   // B-82c2 round wfgpbe038
   "Who this message notifies changed — nothing was sent; the card shows it now: read it, then approve again": "这条消息会通知的人变了 —— 没有发送；卡片上现在写着新的结果：看一下，再批准一次",   // B-82c2 round wke4s5jp9
   "Not checked": "未核对",   // B-82c2 round wfgpbe038
-  "{names} — taken from this chat; the whole member list was not read, so another member may bear this name: {why}": "{names} —— 取自本群；没有读到完整的成员名单，可能还有别的成员同名：{why}",   // B-82c2 round wfgpbe038
+  "{names} — taken from this chat; another member may bear this name: {why}": "{names} —— 取自本群；可能还有别的成员同名：{why}",   // B-82c2 round wfgpbe038
   "Not read": "未读取",   // B-82c2 round wfgpbe038
   "{n} more @ words were not read (past the bounds of one message) — sent as plain words, nobody is notified": "还有 {n} 个 @ 词没有读取（超出一条消息的上限）—— 作为普通文字发送，不会通知任何人",   // B-82c2 round wfgpbe038
   "this chat was dissolved": "这个群已解散",   // B-82c2 round wfgpbe038
@@ -19950,5 +19954,4 @@ export default {
   "as many conversations of its key run as that key may have at a time — the words wait for its next turn": "开它的那把 key 同时运行的对话已经到上限——消息会等到它下一轮",
   "it is a worker of a team, and what it may do without asking could not be read — resume it yourself": "它是一个小组的工人，它不用问就能做什么，现在读不出来——请你自己恢复它",
   "it is a worker of a team, and what it may do without asking is no longer what you confirmed — resume it yourself": "它是一个小组的工人，它不用问就能做的事，已经不是你确认过的那些——请你自己恢复它",
-  "Only some of the reactions to this message were read, so there may be more of each.": "这条消息的表情回应只读到了一部分，每一种都可能更多。",
 };

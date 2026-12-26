@@ -11237,7 +11237,7 @@ function create(deps = {}) {
         notePages(e, r);
         const snap = { k: 'rx', msg: id, at: Number(r && r.at) || now(), form: 'snapshot', src: 'list', list: (r && r.list) || [], ...(r && r.truncated ? { more: true } : {}) };   // B-0f7e: the SERVICE held more — its own word in the side line, never the one for our cut of the names
         await appendSides(rec, convId, [snap]);
-        const mine = Rx.myRidsOf(validateSide(snap).side || snap, e.adapter.selfId());
+        const mine = Rx.myRidsOf(snap, e.adapter.selfId());   // B-0f7e: from the answer in hand — the stored line is cut to its bytes, the reactions' ids first
         ridsPut(e, key, id, { ...ridsOf(e, key, id), ...mine });
         mem.set(id, Drain.rxApply(mem.get(id), 'landed', now()));
         asked.push(id);
@@ -11341,11 +11341,11 @@ function create(deps = {}) {
         notWhole = !!(r0 && r0.truncated);
         await appendSides(rec, convId, [snap]);
         m0.set(id, Drain.rxApply(Drain.rxApply(m0.get(id), 'ask', now()), 'landed', now()));
-        const mine = Rx.myRidsOf(validateSide(snap).side || snap, e.adapter.selfId());
+        const mine = Rx.myRidsOf(snap, e.adapter.selfId());
         ridsPut(e, ck, id, { ...ridsOf(e, ck, id), ...mine });
-        rid = mine[key] || null;
+        rid = mine[key] || (notWhole ? Rx.ownRidOf(await sidesFor(rec, convId, [{ vendorId: id }]), key, e.adapter.selfId()) : null);   // F8: added here, past what the list read
       }
-      if (!rid) return { ok: false, code: 'reaction-not-mine', error: notWhole ? 'only the first reactions of this message can be read and yours is not among them — remove it in the app itself' : 'only a reaction you added can be removed' };
+      if (!rid) return { ok: false, code: 'reaction-not-mine', ...(notWhole ? { why: 'list-not-whole', error: 'only the first reactions of this message can be read and yours is not among them — remove it in the app itself' } : { error: 'only a reaction you added can be removed' }) };
       await vendor(rec, e, () => e.adapter.unreact(convId, { messageId: id, key, reactionId: rid }));
     } catch (err) { return reactionRefusal(err); }
     finally { e.chargeBy = prevBy; }
