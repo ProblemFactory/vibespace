@@ -2151,7 +2151,7 @@ class MessageManager extends MessageWindow {
       const text = (Array.isArray(a.content) ? a.content : [a.content]).filter((x) => typeof x === 'string').join('\n').trim();
       if (!text) return;
       const prior = this._lastHookCard;
-      if (prior && prior.outHead && text.slice(0, 200) === prior.outHead && Math.abs(this._currentTs - prior.ts) < 5000) return; // same payload already shown via the hook's stdout card
+      if (prior && prior.outHead && text.slice(0, 200) === prior.outHead && Math.abs(this._currentTs - prior.ts) < 5000) { if (prior.msgId != null) this._noteFold?.(this.messageIndex.get(prior.msgId)); return; } // same payload already shown via the hook's stdout card
       const tag = (text.match(/^<([\w-]+)/) || [])[1] || null;
       const msg = this._create({
         role: 'system', status: 'complete',

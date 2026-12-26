@@ -1837,8 +1837,8 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               // reads, and another page's rebuild of the conversation is in flight at its rebuild call (a stand-in promise that counts its joins,
               // placed when the attach's reader is made): while it waits there the stream writes one record; the wait over, the window has every
               // record once, that one too. An OpenCode reader (the whole read, its tail folded by raw()) and an Antigravity one (its ring parsed by
-              // raw()). RED: the train's stamp, asked of raw() before the wait — the list stands from there, and the record is gone from the window
-              const WSHearly = require(mcA('b54e3-r15075-e', REPO).write('src/ws-handler.js', anchA(srcD('src/ws-handler.js'), "typeof sm.unfolded === 'function' ? sm.unfolded() : sm.raw()", 'sm.raw()', 'b54e3-r15075-e'), 'b54e3-r15075-e'));
+              // raw()). RED: raw() asked before the wait (as the train's seed once did) — the list stands from there, and the record is gone from the window
+              const WSHearly = require(mcA('b54e3-r15075-e', REPO).write('src/ws-handler.js', anchA(srcD('src/ws-handler.js'), '                  if (session._rebuildPromise) {   // only when one is in flight', '                  sm.raw(); if (session._rebuildPromise) {   // only when one is in flight', 'b54e3-r15075-e'), 'b54e3-r15075-e'));
               const tailScene = async (W, tag, backend) => {
                 LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
                 const headDir = dirOf(tag), sessionsE = new Map(), sid = `sb-${tag}`;
@@ -1869,7 +1869,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
                 for (const b of ['opencode', 'antigravity']) { TE[b] = await tailScene(WSH, `tail-${b}`, b); TER[b] = await tailScene(WSHearly, `tail-red-${b}`, b); }
               } finally { AGe.warmTranscript = warmWas.t; AGe.warmTaskState = warmWas.s; }
               ok(['opencode', 'antigravity'].every((b) => TE[b].formed && TE[b].cards.join() === '1,1,1,1' && TE[b].answered && TER[b].formed && TER[b].cards.join() === '1,1,1,0' && !TER[b].answered),
-                `B-54e3 r15075 (e): what the stream writes while a shown attach waits for another page's rebuild stands in the window — the live tail is folded at the rebuild's own turn (${JSON.stringify(TE)}); RED (the train's stamp, asked of raw() before the wait): the record is gone (${JSON.stringify(TER)})`, JSON.stringify({ TE, TER }));
+                `B-54e3 r15075 (e): what the stream writes while a shown attach waits for another page's rebuild stands in the window — the live tail is folded at the rebuild's own turn (${JSON.stringify(TE)}); RED (raw() asked before the wait): the record is gone (${JSON.stringify(TER)})`, JSON.stringify({ TE, TER }));
             }
           }
 
@@ -2126,7 +2126,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             const dir = dirOf(tag), sid = `sess-m2-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: R(1) + R(2) };
             const r = new M.AcpSessionMessages(s, sid, { buffersDir: dir, wholeRead: () => HD.wholeText(s, sid, { buffersDir: dir }) });
             await r.rawAsync();
-            s.buffer += R(3);   // the stream writes while the attach awaits its seed ask
+            s.buffer += R(3);   // the stream writes while the attach waits
             if (trim) { HD.keepCut(s, sid, R(1) + R(2), { buffersDir: dir, writer: syncWriter() }); s.buffer = s.buffer.slice((R(1) + R(2)).length); }
             const t = JSON.stringify(r.raw());
             return { one: t.includes('record 1'), three: t.includes('record 3'), notLoaded: r.notLoaded || null };

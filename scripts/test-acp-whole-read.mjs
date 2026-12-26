@@ -124,7 +124,7 @@ async function counted(run, atTurn = null) {
     }, (c) => {
       if (!c.reader || !c.parsed || c.done || S.mid) return;
       S.turns++;
-      const u = c.reader.unfolded(); if (u !== null) S.half.push(u.length);
+      const u = c.reader._all; if (u !== null) S.half.push(u.length);
       if (c.parsed >= ALL / 2) { S.mid = c.reader.raw(); S.midN = S.mid.length; }   // a synchronous door in the middle of the read (a status, a list's row)
     });
     return { turns: S.turns, half: S.half, midN: S.midN, midAfter: S.mid ? S.mid.length : -1, mid: numbersOf(S.mid), ...C.out };
@@ -237,7 +237,7 @@ async function counted(run, atTurn = null) {
     const C = await counted(async (c) => {
       const r = c.reader = new M.AcpSessionMessages(s, sid, { buffersDir: dir, wholeRead: async () => { reads++; const got = real ? await HD.wholeText(s, sid, { buffersDir: dir }) : taken(); if (!c.brought) { c.brought = true; c.parsed = 0; } return got; } });
       await readOffLoop(r, { label: sid, wanted: () => ws.readyState === OPEN && sessions.get(sid) === s });
-      const o = { goneAt, after: c.parsed - goneAt, list: r.unfolded() !== null, count: s._wholeReads || 0, kept: s._cutsWhileRead || null };
+      const o = { goneAt, after: c.parsed - goneAt, list: r._all !== null, count: s._wholeReads || 0, kept: s._cutsWhileRead || null };
       c.done = true;
       const late = r.raw(); o.late = late.length; o.why = [r.notLoaded || null, r.notLoadedWhy || null];   // a synchronous door after the drop
       ws.readyState = OPEN; sessions.set(sid, s);

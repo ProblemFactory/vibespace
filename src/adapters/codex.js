@@ -1199,6 +1199,9 @@ let passBudget = PASS_BUDGET, passEvery = null;   // tests only: the budget, a c
 const OVER = new Map(), OVER_MAX = 256;
 const WALKS = { n: 0 };   // the walks started since load (a leg counts them)
 function noteOver(key, e) { OVER.delete(key); OVER.set(key, { dev: e.dev, ino: e.ino, at: Date.now() }); if (OVER.size > OVER_MAX) OVER.delete(OVER.keys().next().value); }
+// ONE TURN OF A WALK (主开发 r18016 (1)): a tenth of a second, not a fold op's whole one. The lane has one worker for the walks of every conversation, and six may be opened at once after a start: a page a person asks
+// for goes before every walk nobody waits on, but not before the turn that one is in
+const CONVERT_PAGE = Object.freeze({ bytes: FOLDS.PAGE.bytes, ms: 100 });
 const CONVERT_LANE = { hungMs: 0 };   // no heap cap (row B-12e0): the lane's bound is the counted bytes above
 // (主开发 r9089 (3)) THE BOUND COUNTS WHAT IS HELD: each full card of the window by its own content — the characters of its string
 // leaves (src/history-weight.js recordWeight), two bytes a character, plus CARD_BYTES for its frame — never a flat figure a card
@@ -1316,6 +1319,14 @@ function keptSeedOf({ q, keep, st, key, head, prefix, threadId, inputs, fp }) {
 }
 /** the file's first n bytes; a head not read whole is shorter than the pass's own, so the file is judged another one (the pass starts again) */
 function headOf(fd, n) { const b = Buffer.alloc(n); const got = readExactSync(fd, b, 0, n, 0); return b.subarray(0, got); }
+/** was the file written INTO since the walk last looked at it (an editor's save in place keeps the inode)? The line index's own two signs (src/transcript-folds.js index): the
+ *  same length under another time, or what the walk read to is no line's end any more. An append shows neither, and its walk goes on */
+function writtenInto(fd, e, st) {
+  if (st.size === e.size && st.mtimeMs !== e.mtimeMs) return true;
+  if (!(e.byte > 0)) return false;
+  const one = Buffer.alloc(1);
+  return readExactSync(fd, one, 0, 1, e.byte - 1) !== 1 || one[0] !== 0x0a;
+}
 /** the convert op (in the lane's worker). q.kind: 'pass' (advance to the file's end), 'range' {a, b} (advance to b, then its cards),
  *  'status'. `page` {bytes, ms}: the page this ask may spend (FOLDS.paged runs it; «more» ends it) */
 /** the convert op, its answer carrying the kept states made since the last FINAL answer (a page's «more» is thrown: they wait) */
@@ -1340,12 +1351,12 @@ function transcriptConvertOne(fp, backend, q = {}, page = null) {
   const fd0 = fs.openSync(fp, 'r');
   try {
     const head = headOf(fd0, Math.min(4096, st.size)); head0 = head;
-    if (e && (e.dev !== st.dev || e.ino !== st.ino || st.size < e.size || !head.subarray(0, e.head.length).equals(e.head))) { if (kind === 'status') return { held: false, at: 0, byte: 0 }; PASSES.delete(key); e = null; }   // r9990: a status of a replaced file drops nothing
+    if (e && (e.dev !== st.dev || e.ino !== st.ino || st.size < e.size || !head.subarray(0, e.head.length).equals(e.head) || writtenInto(fd0, e, st))) { if (kind === 'status') return { held: false, at: 0, byte: 0 }; PASSES.delete(key); e = null; }   // r9990: a status of a replaced file drops nothing
     else if (e && kind !== 'status' && e.pass.inputs && e.pass.inputs.hideEmptyHooks !== inputs.hideEmptyHooks) { PASSES.delete(key); e = null; }   // the setting flipped: every record draws otherwise — the walk starts again
     if (e && kind !== 'status' && e.pass.inputs) { e.pass.inputs.sent = inputs.sent; e.pass.sig = HP.inputsSig(e.pass.inputs); }   // new sent rows HANDED to the walk: a row matches only records after its send
     if (!e && kind === 'status') { const kh = KEPT_HELD.get(key); return kh && kh.dev === st.dev && kh.ino === st.ino && st.size >= kh.size ? { held: true, at: kh.line, byte: kh.byte, kept: true } : { held: false, at: 0, byte: 0 }; }   // 主开发 r9835 MUST TWO: a status creates nothing — what is held (a resumed kept state too, r10160 d), or nothing
     keptRoad = kind === 'seed' && !!keep && !!(q.kept && typeof q.kept.name === 'string') && (!e || (!e.atEnd && (e.byte || 0) <= Number(q.kept.byte)));   // the KEPT SEED's resume: a kept state named, and no pass held, or one still on its way to that state's place (its walk goes on beside it)
-    if (!e && !keptRoad) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}), hashed: !!(keep && (keptFrom || st.size >= (Number(keep.floor) || 0))) }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, byte: 0, at: Date.now(), madeAt: Date.now() }; PASSES.set(key, e); }
+    if (!e && !keptRoad) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}), hashed: !!(keep && (keptFrom || st.size >= (Number(keep.floor) || 0))) }), dev: st.dev, ino: st.ino, head, size: st.size, mtimeMs: st.mtimeMs, pos: 0, byte: 0, at: Date.now(), madeAt: Date.now() }; PASSES.set(key, e); }
     if (e && e.pass.hash && e.keptDir === undefined && keep) {   // a new hashed pass: the resumed state it replaces is let go, its checkpoint WANTED (its digest taken as the walk passes it)
       e.keptDir = keep.dir; e.keptReach = keep.reach; e.keptKey = { dev: st.dev, ino: st.ino, born: Number(st.birthtimeMs) > 0 ? st.birthtimeMs : 0, prefix, threadId };   // born: r10619 (3)
       const kh = KEPT_HELD.get(key); if (kh && kh.dev === st.dev && kh.ino === st.ino) e.pass.want(kh.byte); KEPT_HELD.delete(key);
@@ -1354,6 +1365,7 @@ function transcriptConvertOne(fp, backend, q = {}, page = null) {
   } finally { fs.closeSync(fd0); }
   if (kind !== 'status' && e) e.at = Date.now();   // a status is no use of the pass (r9835)
   if (kind !== 'status' && e) e.size = Math.max(e.size, st.size);   // r9990: a status grows no size either — it touches nothing
+  if (kind !== 'status' && e) e.mtimeMs = st.mtimeMs;
   if (kind === 'status') return { held: true, at: e.pos, byte: e.byte || 0, checkpoints: e.pass.checkpoints.length, cpBytes: e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0), bytes: passBytes(e), passes: PASSES.size };
   const personAsk = kind === 'range' || kind === 'seed' || !!(q && q.person === true);   // r9835 (e), r9990 MUST B: a person's ask (an older page, a shown open's seed) — ITS OWN nature judges the trim it makes
   if (personAsk && e) e.person = Date.now();   // its pass is a person's for the minute after (PASS_HELD_MS: the person paging it now), never for good
@@ -1417,7 +1429,7 @@ function transcriptConvertOne(fp, backend, q = {}, page = null) {
       // is still paired (the resident draws no card for a result whose call it never saw)
       const ceil = Number.isFinite(Number(q.ceil)) && Number(q.ceil) > 0 ? Math.min(whole, Number(q.ceil)) : null;
       if (q.down) { while (b - a > 1 && endOf(b) - endOf(a) > lim) b--; } else { while (b - a > 1 && endOf(b) - endOf(a) > lim) a++; }
-      const r = HP.rangeAt(e.pass, lineAt, a, b, ceil != null ? { ceil, seededBelow: q.seeded === true } : undefined);   // r9612: a seeded resident below: this page takes its cards' folds
+      const r = HP.rangeAt(e.pass, lineAt, a, b, { ceil, apartBelow: q.apart === true && !q.down, apartAbove: q.apart === true && !!q.down, anew: true });   // `apart`: the page it joins was drawn by itself
       return { messages: r.messages, from: r.from, to: r.to, cp: r.cp };
     }
     if (kind === 'seed') {   // the resident's numbers at its stamp (q.byte: the stamp's byte, at a line's start; q.ino: the stamp's file)
@@ -1542,7 +1554,7 @@ async function searchAsk(fp, backend, query, opts, signal) {
   return done();
 }
 async function foldedCall(pool, op, payload, opts) {
-  const page = _pageForTest || (pool.inPlace ? FOLDS.DEVICE_PAGE : FOLDS.PAGE), call = ++_foldCalls;
+  const page = _pageForTest || (pool.inPlace ? FOLDS.DEVICE_PAGE : op === 'convert' ? CONVERT_PAGE : FOLDS.PAGE), call = ++_foldCalls;
   let put = null, shortOnce = false;
   if (payload.pieces) opts = { ...(opts || {}), onMarked: (p) => { payload = { ...payload, pieces: p.pieces }; } };   // a file of them the door refused stays marked: it is not asked again at every page
   for (let n = 0; ; n++) {

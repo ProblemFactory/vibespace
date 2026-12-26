@@ -365,7 +365,7 @@ try {
 
     // …AND EVERY OTHER FIELD OF THE LIST IS NAMED HERE AS ONE THAT HOLDS NO CARD OF IT: a field added tomorrow is in none of these places till a person has asked what a cut does to it
     const NO_CARD = ('_lookBack _outcomeDriftStash _asksSig _unknownCarded _initFrame _lastInitPrint _currentRk _currentUuid _tipUuid _tipTurnUuid _currentLine _currentTs _stampTs _peerMsgIds _queuedMsgIds _cliPlaced _acts _queue _putbackToasted _askedAt _askStash '
-      + '_helperOrphans _rewindAnswers _rewindPresses _rewindMoments _writesLostSeen _fedUuids _turnUuids _pendingRowCut _harnessTasks _pendingTaskCreates _addedKinds _bgTasks _ledger _noteFold recordsFromStart derivedArtifacts artifactSlab olderDues _goalState _cost _costSeek '
+      + '_helperOrphans _rewindAnswers _rewindPresses _rewindMoments _writesLostSeen _fedUuids _turnUuids _pendingRowCut _harnessTasks _pendingTaskCreates _addedKinds _bgTasks _ledger _noteFold _place recordsFromStart derivedArtifacts artifactSlab olderDues _goalState _cost _costSeek '
       + '_settling _queueVerbs _queueModeFrom _lastServedModel _listFacts listeners recordTable _refusalOf sessionId harnessLabel _placeTx seq turnIndex fedChars _floatSeqN _handOrder _asksVer _asksLetGo _replayAt _permOps _headCut _live _subView _farResults _queuePublished _turnLive _turnStartPending _streamAbove').split(' ');
     const placed = new Set([...beside.keys(), ...carried.keys(), ...Object.keys(ITSELF), ...NO_CARD]), wordless = [...rows].filter((n) => !placed.has(n)), stale = NO_CARD.filter((n) => !rows.has(n) || beside.has(n) || carried.has(n));
     ok(wordless.length === 0 && stale.length === 0, 'every field of the list the re-key\'s census knows has its word here: in one of the two lists, the list itself, or among those that hold no card of it', { wordless, stale });
@@ -465,10 +465,8 @@ try {
     ok(J(slab) === J([true, 1, ['create']]), 'RED (the border of the pages\' cards left where the load began): a proposal that left is drawn a second time, in the list', slab);
     const quiet = await scene(floorWith('no-op', [["  try { mm._emit({ op: 'historyFloor', historyFloor: floor }); } catch (e) { untold = String((e && (e.code || e.name)) || 'error'); }\n", '']]));
     ok(quiet.r.ok === true && quiet.ops.length === 0 && quiet.bad.length === 0, 'RED (the op left out): the cut is whole and no page hears of it', quiet.ops);
-    const zero = { from: 0, seeded: false }, bare = await scene(floorWith('unseeded', [[", ...(stamp.byte === 0 ? { seeded: true } : {})", '']]), zero), shipped = await scene(FL, zero);
-    const plain = async (x) => (await ask(x.w, { endLine: String(AT), count: '10' }, true)).cards;   // the stamp's word decides (rangeRoad)
-    const roads = [await plain(shipped), await plain(bare)];
-    ok(shipped.bad.length === 0 && bare.r.ok === true && J(roads) === J(['range', 'unseeded']), 'RED (a list loaded from its file\'s first byte, stamped without its word that it is numbered as the whole): the pages above the floor lose the range\'s cards', roads);
+    const zero = await scene(FL, { from: 0, seeded: false }), roads = await Promise.all([true, false].map(async (on) => (await ask(zero.w, { endLine: String(AT), count: '10' }, on)).cards));
+    ok(zero.bad.length === 0 && J(roads) === J(['range', 'lane']), 'a list loaded from its file\'s first byte, and cut: the pages above its floor are whole, the range\'s cards or the hub\'s own', { bad: zero.bad, roads });
     // the load's own word that it holds cards from above its stamp: nothing in a cut proves that it no longer does
     const aheadOf = async (F) => { const w = await loaded(recs, { from: 20 }); w.session._residentStart = { ...w.session._residentStart, ahead: true }; const r = cut(w, AT, F); return [r.ok, w.session._residentStart.ahead || false]; };
     const cleared = await aheadOf(floorWith('ahead-cleared', [['held: false, ...(stamp.byte', 'held: false, ahead: false, ...(stamp.byte']]));

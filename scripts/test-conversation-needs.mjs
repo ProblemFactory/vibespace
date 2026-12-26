@@ -806,7 +806,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const a = SRC.indexOf(head), b = a < 0 ? -1 : SRC.indexOf(next, a);
       if (a < 0 || b < 0) return null;
       const src = SRC.slice(a, b).trim().replace(/,$/, '').replace(/^async (\w+)\(/, 'async function $1(').replace(/^(\w+)\(/, 'function $1(');
-      try { return new Function('t', 'toLayoutPx', 'zoomOf', 'HISTORY_FLOOR', `return (${src}\n);`)((s) => String(s), DOOR.toLayoutPx, DOOR.zoomOf, 'history-floor'); } catch { return null; }   // the line's end: a one-line method may close with a comment behind it
+      try { return new Function('t', 'toLayoutPx', 'zoomOf', 'HISTORY_FLOOR', 'ofPage', `return (${src}\n);`)((s) => String(s), DOOR.toLayoutPx, DOOR.zoomOf, 'history-floor', (el) => el); } catch { return null; }   // the line's end: a one-line method may close with a comment behind it
     };
     // a method read to its OWN close (the first `  }` at the class's indent after its head): a method the product later puts after
     // it never joins the slice (B-ef04 cure 2 put _chooseAim right after _notePositioning, and the slice to the next doc comment held

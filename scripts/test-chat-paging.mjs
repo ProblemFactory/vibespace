@@ -20,7 +20,7 @@ import { writeHugeTranscript } from './huge-transcript-fixture.mjs';
 import { judgeGesture, formatGesture, SNAP_SOURCE, RING_SINCE_SOURCE, WHEEL_POINT_SOURCE, JUMP_SLACK_VIEWPORTS, DELIVERY_MIN_FRACTION, PAGE_UP_BAND_PX, historyAbove } from './paging-gesture-rules.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { UNSEEN_OPEN, SEEN_AGAIN } from './lib/held-seed.mjs';
+import { heldWalk } from './lib/held-walk.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p) — §4i's waits
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the starts' own temp folder
@@ -142,7 +142,8 @@ execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
 const FIX_CLIENT_META = path.join(wt, 'paging-client-meta.json');
 execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css --metafile=paging-client-meta.json', { cwd: wt, stdio: 'ignore' });
 // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
-const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1' }, stdio: 'ignore' });
+const FAR_WALK = heldWalk({ dir: SCRUB_TMP, name: 'paging-far-walk', tree: wt, conv: fixtureSid('e4a') });   // §4i (h)'s conversation alone: its older pages drawn by the hub itself while a scene says so
+const srv = spawn(process.execPath, [...FAR_WALK.nodeArgs, 'server.js'], { cwd: wt, env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1' }, stdio: 'ignore' });
 // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1920,1000', // the owner's width (1920×963): a compact row's wrap width decides the px per card, which is what the §1c shape is about
   '--disable-background-timer-throttling', `--user-data-dir=${scratch('chatpage-chrome')}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
@@ -1105,7 +1106,7 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
     // the reconnect no-op (2.369.2) with the bigger slab: a SECOND attach of the same conversation (the reconnect
     // re-attach's round trip, sent by hand — the reconnect ladder skips read-only windows, and this view-only
     // window has no live session to re-attach) must ship the SAME slab, and loadHistory must skip the rebuild. It says `seen`, as the
-    // page's own ask does of a window somebody looks at: a list begun from the kept state of the lines above it holds other cards than one that was not
+    // page's own ask does of a window somebody looks at
     const re = await evaljs(`(async () => {
       const v = window.__v, mark = v._traceSeq || 0;
       const d = await new Promise((resolve) => {
@@ -1230,13 +1231,13 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
 // (d) 主开发 r8154 (2): THE ONE END — a transcript that ENDS on a rewound row: its cut is drawn by the window's own (async) load.
 // (e) E4 stage 1 (主开发 r8154): an older page's tool call whose result lies on a LATER page (here: inside
 // the resident) is drawn WITH its result — the range's cards, as the whole conversion draws them (E1's slab drew it «running…»: its red
-// is test-range-identity §13, the slab's copy pending, the range's complete). THE SLAB's RESULTS (主开发 r10436 / r10571): a resident
-// NOT seeded (the attach's seed past its 250 ms on a slow runner) draws every older page by E1's slab, which now draws the call WITH
+// is test-range-identity §13, the slab's copy pending, the range's complete). THE SLAB's RESULTS (主开发 r10436 / r10571): a page
+// asked before the walk is home (a slow runner) is E1's slab, which now draws the call WITH
 // its result too (its red: test-slab-results §4, the column cut) — (e) reads green on either road.
 // (f) 主开发 r8943 (1) / (3), r9089 (5): an older page the hub drew BY ITSELF says so in plain words where it begins — a conversation
-// past the walk's budget ONCE (it holds for every older page), and EACH late page of a walk still reading (here two). THE PLANT, said
-// as a plant: the answer's word (`cards`) set in the page's own fetch (a real pass past 64 MiB or a 10 s walk is not made here); the
-// lane's own stopping and the placed late wait are judged in test-range-identity §16.
+// past the walk's budget and a walk still reading (here two such pages) ONCE, and only at a page with a subagent or a workflow that still says it is running (主开发 r18009). THE PLANT, said
+// as a plant: the answer's word (`cards`) and one card's running helper set in the page's own fetch (a real pass past 64 MiB or a 10 s walk is not made here); the
+// lane's own stopping and the placed late wait are judged in test-range-identity §16. A late page is asked again by itself and put right while it stands, and its sentence goes (主开发 r18016 (2)).
 // (g) 主开发 r9089 (6): A CARD DRAWN WHILE ITS CALL RAN, THE RANGE AFTER — the first older page holds the far call «running…», its Input part
 // opened; the next older page's range answer carries the range's own copy of that card (THE PLANT, said: the page's fetch adds the copy the
 // hub answers for the first page's lines, UNDER THE ID THE PAGE DREW — no road delivers that card again, so the plant names it, as an
@@ -1510,28 +1511,36 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       if (!(await stage(lang, 1280, 800, false))) continue;
       const o = await open(SIDE, `range cards ${lang}`, (x) => x.cards > 0 && x.armed, `§4i (e) ${lang}: the view open and its probe answered`);
       const f = o ? await wheelUntil(SIDE, (x) => !!x.farTool, 150000, `§4i (e) ${lang}: the far call's card drawn by an older page`) : null;
-      check(`§4i (e) ${lang}: an older page's tool call whose result lies inside the resident is drawn WITH its result (${f && f.farTool ? (f.farTool.pending ? 'running…' : f.farTool.result ? 'its result' : 'no result') : 'not drawn'}; an older card: ${f && f.farTool && f.farTool.gap}) — the range's cards when the resident is seeded, E1's slab WITH its result when not (E4 stage 1; THE SLAB's RESULTS, 主开发 r10571; REDs: test-range-identity §13, test-slab-results §4)`,
+      check(`§4i (e) ${lang}: an older page's tool call whose result lies inside the resident is drawn WITH its result (${f && f.farTool ? (f.farTool.pending ? 'running…' : f.farTool.result ? 'its result' : 'no result') : 'not drawn'}; an older card: ${f && f.farTool && f.farTool.gap}) — the range's cards when the walk is home, E1's slab WITH its result when not (E4 stage 1; THE SLAB's RESULTS, 主开发 r10571; REDs: test-range-identity §13, test-slab-results §4)`,
         !!f && !!f.farTool && f.farTool.pending === false && f.farTool.result === true && f.farTool.gap === true, sayRow(f));
       await shoot(SIDE, `${no}-range-far-result-${lang}-1280.png`, `(() => { const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); if (c) c.scrollIntoView({ block: 'center' }); return 1; })()`);
       await closeView(SIDE);
     }
-    // (f) the plain sentence: the answer's word planted in the page's own fetch (every older page: past the budget; the first two only: late, those after them say «range»: a load that was not seeded has a sentence of its own)
+    // (f) the plain sentence: the answer's word planted in the page's own fetch, with a helper that still runs (every older page: past the budget; the first two only: late, each at its first two asks, then as the whole conversation draws it)
     const SIDF = fixtureSid('e4f'), FF = path.join(PROJ, `${SIDF}.jsonl`); fs.copyFileSync(FA, FF);
-    const PLANT = (word, pages) => `(() => { if (!window.__vsFetch0) window.__vsFetch0 = window.fetch; let n = 0; window.fetch = async (u, o) => { const r = await window.__vsFetch0(u, o); if (typeof u === 'string' && u.includes('/api/session-history-gap') && /[?&]endLine=/.test(u)) { const j = await r.clone().json().catch(() => null); if (j && Array.isArray(j.messages)) return new Response(JSON.stringify({ ...j, cards: n++ < ${pages} ? ${JSON.stringify(word)} : 'range' }), { status: r.status, headers: { 'Content-Type': 'application/json' } }); } return r; }; return 1; })()`;
+    const PLANT = (word, pages, times) => `(() => { if (!window.__vsFetch0) window.__vsFetch0 = window.fetch; const at = [], n = {}; window.fetch = async (u, o) => {
+      const r = await window.__vsFetch0(u, o), e = typeof u === 'string' && u.includes('/api/session-history-gap') ? (/[?&]endLine=(\\d+)/.exec(u) || [])[1] : null; if (!e) return r;
+      const j = await r.clone().json().catch(() => null); if (!j || !Array.isArray(j.messages)) return r;
+      if (!at.includes(e)) at.push(e); n[e] = (n[e] || 0) + 1;
+      const by = at.indexOf(e) < ${pages} && n[e] <= ${times}, k = j.messages.findIndex((m) => m && m.role === 'assistant' && !m.taskInfo);
+      return new Response(JSON.stringify({ ...j, cards: by ? ${JSON.stringify(word)} : 'range', messages: by ? j.messages.map((m, i) => (i === k ? { ...m, taskInfo: { taskId: 'planted', type: 'agent', status: 'running' } } : m)) : j.messages }), { status: r.status, headers: { 'Content-Type': 'application/json' } }); }; return 1; })()`;
     const UNPLANT = `(() => { if (window.__vsFetch0) { window.fetch = window.__vsFetch0; window.__vsFetch0 = null; } return 1; })()`;
     const NOTE = { 'over-budget': { en: /too large to draw its older messages as a whole/, zh: /这个会话太大/ }, late: { en: /still being read/, zh: /仍在读取/ } };
-    for (const [word, pages, nos] of [['over-budget', 1e9, { en: '17', zh: '18' }], ['late', 2, { en: '19', zh: '20' }]]) {
+    for (const [word, pages, times, nos] of [['over-budget', 1e9, 1e9, { en: '17', zh: '18' }], ['late', 2, 2, { en: '19', zh: '20' }]]) {
       for (const lang of ['en', 'zh']) {
         if (!(await stage(lang, 1280, 800, false))) continue;
-        await evaljs(PLANT(word, pages));
+        await evaljs(PLANT(word, pages, times));
         try {
           const o = await open(SIDF, `${word} ${lang}`, (x) => x.cards > 0 && x.armed, `§4i (f) ${word} ${lang}: the view open and its probe answered`);
           const f = o ? await wheelUntil(SIDF, (x) => (x.rangeNotes || []).length > 0, 150000, `§4i (f) ${word} ${lang}: the sentence where the older pages begin`) : null;
           const more2 = f ? await wheelUntil(SIDF, (x) => x.cards > f.cards + 50, 60000, `§4i (f) ${word} ${lang}: the next older page`) : null;
-          const more = more2 ? await wheelUntil(SIDF, (x) => x.cards > more2.cards + 50, 60000, `§4i (f) ${word} ${lang}: one more older page`) : null;
-          check(`§4i (f) ${word} ${lang}: an older page the hub drew by itself says so in plain words, ONCE among the drawn pages${word === 'late' ? ' (two such pages planted)' : ''} (${more && more.rangeNotes ? more.rangeNotes.length : 0} sentence(s) after ${more ? more.cards : 0} cards): «${f && f.rangeNotes && f.rangeNotes[0]}» (主开发 r8943 / r9089 (5); the word planted in the page's fetch, said)`,
-            !!f && !!more && more.rangeNotes.length === 1 && more.rangeNotes.every((x) => NOTE[word][lang].test(x)), sayRow(more || f));
-          await shoot(SIDF, `${nos[lang]}-range-note-${word}-${lang}-1280.png`, `(() => { const n = document.querySelector('.chat-range-note'); if (n) n.scrollIntoView({ block: 'center' }); return 1; })()`);
+          const pic = () => shoot(SIDF, `${nos[lang]}-range-note-${word}-${lang}-1280.png`, `(() => { const n = document.querySelector('.chat-range-note'); if (n) n.scrollIntoView({ block: 'center' }); return 1; })()`);
+          if (word === 'late') await pic();   // the two late pages stand, neither put right yet
+          const more = more2 ? await wheelUntil(SIDF, (x) => x.cards > more2.cards + 50, 60000, `§4i (f) ${word} ${lang}: one more older page`) : null, at = word === 'late' ? more2 : more;
+          check(`§4i (f) ${word} ${lang}: older pages the hub drew by itself, each with a helper that still runs, say so in plain words, ONCE among the drawn pages${word === 'late' ? ' (two such pages planted)' : ''} (${at && at.rangeNotes ? at.rangeNotes.length : 0} sentence(s) after ${at ? at.cards : 0} cards): «${f && f.rangeNotes && f.rangeNotes[0]}» (主开发 r8943 / r9089 (5) / r18009; the word and the helper planted in the page's fetch, said)`,
+            !!f && !!at && !!more && at.rangeNotes.length === 1 && at.rangeNotes.every((x) => NOTE[word][lang].test(x)), sayRow(at || f));
+          if (word === 'late') { const done = more ? await until(SIDF, (x) => (x.rangeNotes || []).length === 0, 45000, `§4i (f) late ${lang}: the sentence gone once both pages are put right`) : null; check(`§4i (f) late ${lang}: the two pages, asked again by themselves, come as the whole conversation draws them and the sentence goes while they stand (主开发 r18016 (2))`, !!done && done.cards >= more.cards - 1, sayRow(done || more)); }
+          else await pic();
           await closeView(SIDF);
         } finally { await evaljs(UNPLANT); }
       }
@@ -1596,10 +1605,9 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
           await sleep(400);
           return g ? evaljs(G_READ(SIDG)) : null;
         };
-        // 主开发 r11665 (2): THE LEG IS FORMED BY A NEW LOAD, NOT LEFT TO THE RUNNER's SPEED — where the next page answers «unseeded» (the resident
-        // not seeded at its load), the hub's own word that its walk has landed is asked (the route's walk=1: it joins a walk in flight and
-        // answers only once that walk has ended — src/transcript-service.js walkTurn; the kept seed is then on disk), and the scene is LOADED
-        // ONCE MORE (a new load's shown attach seeds from it); only a SECOND «unseeded» is not formed by name (G_WALK, above the loop: (h) asks it too)
+        // 主开发 r11665 (2): THE LEG IS FORMED BY A NEW LOAD, NOT LEFT TO THE RUNNER's SPEED — where the next page is not the range's (the walk
+        // not home in the page's wait), the hub's own word on its walk is asked (the route's walk=1: it joins a walk in flight), and the scene is LOADED
+        // ONCE MORE; only a SECOND such page is not formed by name (G_WALK, above the loop: (h) asks it too)
         let s = await gOpen(1);
         const { f, noted } = s;
         check(`§4i (g) ${lang}: the first older page, answered as drawn WHILE the far call ran (THE SECOND PLANT: ${noted && noted.ran} card in its running state) — the far call «running…» (${f && f.farTool ? (f.farTool.pending ? 'running…' : 'not pending') : 'not drawn'}); its Input part opened (${JSON.stringify(noted)})`,
@@ -1607,16 +1615,17 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
         await shoot(SIDG, `${nos[0]}-running-first-${lang}-1280.png`);
         let r = await gNext(s), reloaded = null;
         console.log(`  · §4i (g) ${lang} load 1: the next older page answered «${r && r.carried ? r.carried.page : 'no word'}» (主开发 r13196 (2): the word printed at every load)`);
-        if (r && r.carried && r.carried.page === 'unseeded') {
+        if (r && r.carried && r.carried.page !== 'range') {
+          const word = r.carried.page;
           const walked = await evaljs(G_WALK(SIDG));
           await closeView(SIDG); await evaljs(UNPLANT);
           s = await gOpen(2);
           r = await gNext(s);
           reloaded = { walked: !!walked && walked.asked === true && walked.status === 200, page: r && r.carried ? r.carried.page : null, runningFirst: !!s.f && !!s.f.farTool && s.f.farTool.pending === true && !!s.noted && s.noted.ran === 1 };
-          console.log(`  · §4i (g) ${lang}: the first load answered «unseeded» — the hub's walk asked (${JSON.stringify(walked)}), the scene loaded once more: ${JSON.stringify(reloaded)}`);
+          console.log(`  · §4i (g) ${lang}: the first load answered «${word}» — the hub's walk asked (${JSON.stringify(walked)}), the scene loaded once more: ${JSON.stringify(reloaded)}`);
         }
         const gFormed = !r || (!!r.carried && r.carried.page === 'range');
-        if (!gFormed) { skipped.push(`§4i (g) ${lang} NOT FORMED (the next page answered «${r.carried ? r.carried.page : 'no word'}», not the range${reloaded ? ', AGAIN after the hub\'s walk landed and the scene loaded once more' : ''}: the resident was not seeded at its load)`); console.log(`  ⊘ SKIP §4i (g) ${lang}: NOT FORMED — the next older page was answered «${r.carried ? r.carried.page : 'no word'}», never the range (the resident not seeded at its load: every page of that load is E1's slab); the replace is not judged`); }
+        if (!gFormed) { skipped.push(`§4i (g) ${lang} NOT FORMED (the next page answered «${r.carried ? r.carried.page : 'no word'}», not the range${reloaded ? ', AGAIN after the hub\'s walk landed and the scene loaded once more' : ''}: the walk was not home)`); console.log(`  ⊘ SKIP §4i (g) ${lang}: NOT FORMED — the next older page was answered «${r.carried ? r.carried.page : 'no word'}», never the range (the walk was not home); the replace is not judged`); }
         else check(`§4i (g) ${lang}: the range after${reloaded ? ' (formed by a NEW LOAD after the hub\'s walk landed: ' + JSON.stringify(reloaded) + ')' : ''} (the copy carried by the plant: ${JSON.stringify(r && r.carried)}) — the far call REPLACED IN PLACE: ${r && r.n} card, a new element ${r && r.replaced}, its place kept ${r && r.placeKept}, its result drawn ${r && r.result} (running… ${r && r.pending}), its Input still open ${r && r.inputOpen}, a short mark «${r && r.mark}» (the whole copy kept: ${r && r.wholeKept}); the page above drawn above the first page's first card (${r && r.above ? `line ${r.above.line} < ${r.above.firstLine}` : 'none'}) (主开发 r9089 (6))`,
           !!r && r.n === 1 && r.replaced === true && r.placeKept === true && r.result === true && r.pending === false && r.inputOpen === true && /^\d+:[0-9a-f]+$/.test(r.mark || '') && r.wholeKept === false
             && !!r.above && r.above.gap === true && r.above.line < r.above.firstLine, JSON.stringify(r));
@@ -1650,27 +1659,28 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     }
     // 主开发 r13196: (h) IS FORMED AS (g) IS — the page that drew the helper's card says which road answered it: its answer's cards word,
     // read by a tap in the page's own fetch (the card's page: the first gap answer whose messages hold the helper's call). The chip is
-    // judged only where that word is the range's. Where it is not (a resident not seeded at its load, a kept seed the walk did not
-    // confirm, E1's plain slab — each draws the page by itself, a helper whose close lies in the resident «running»), the hub's walk is
+    // judged only where that word is the range's. Where it is not (the walk not home, its lane without a page:
+    // each draws the page by itself, a helper whose close lies in the resident «running»), the hub's walk is
     // asked (walk=1: it answers once its walk has landed) and the scene loaded once more; still not the range: NOT FORMED by name — never
     // a red of the product, never a green. The word is printed at every load (r13196 (2): the dry tip and the train tip read side by side)
-    const PLANT_H = `(() => { if (!window.__vsFetch0) window.__vsFetch0 = window.fetch; const h = window.__e4h = { pages: [], drew: null }; window.fetch = async (u, o) => {
+    // `late`: a page the lane had none for comes as one asked before the walk was home (THE PLANT, said: the word alone)
+    const PLANT_H = (late) => `(() => { if (!window.__vsFetch0) window.__vsFetch0 = window.fetch; const h = window.__e4h = { pages: [], drew: null }; window.fetch = async (u, o) => {
       const r = await window.__vsFetch0(u, o);
       if (!(typeof u === 'string' && u.includes('/api/session-history-gap') && /[?&]endLine=/.test(u))) return r;
       const j = await r.clone().json().catch(() => null);
-      if (j && Array.isArray(j.messages)) { const word = typeof j.cards === 'string' ? j.cards : 'no word'; h.pages.push(word); if (h.drew === null && j.messages.some((m) => String(m && m.id).includes('toolu_e4task_0001'))) h.drew = word; }
-      return r; }; return 1; })()`;
+      if (!j || !Array.isArray(j.messages)) return r;
+      const word = typeof j.cards === 'string' ? j.cards : 'no word'; h.pages.push(word); if (h.drew === null && j.messages.some((m) => String(m && m.id).includes('toolu_e4task_0001'))) h.drew = word;
+      return ${late} && word === 'lane' ? new Response(JSON.stringify({ ...j, cards: 'late' }), { status: r.status, headers: { 'Content-Type': 'application/json' } }) : r; }; return 1; })()`;
     const H_WORD = `(() => { const h = window.__e4h || {}; return { drew: h.drew === undefined ? null : h.drew, pages: (h.pages || []).slice(0, 12) }; })()`;
     const closedOf = (f) => !!f && !!f.farTask && f.farTask.chip === null && f.farTask.summary === true && f.farTask.gap === true;
-    const hOpen = async (lang, n, { slab = false } = {}) => {
-      await evaljs(PLANT_H); if (slab) await evaljs(UNSEEN_OPEN);   // a load that asked no seed (THE PLANT of the control, said): scripts/lib/held-seed.mjs
-      const tag = slab ? ' (the control)' : n > 1 ? ` (load ${n})` : '';
+    const hOpen = async (lang, n, { slab = false, late = false } = {}) => {
+      FAR_WALK.alone(slab); await evaljs(PLANT_H(late));   // `slab`: the walk's lane has no page for this conversation (THE PLANT of the control, said): scripts/lib/held-walk.mjs
+      const tag = late ? ' (late)' : slab ? ' (the control)' : n > 1 ? ` (load ${n})` : '';
       const o = await open(SIDH, `far task ${lang}${tag}`, (x) => x.cards > 0 && x.armed, `§4i (h) ${lang}: the view open and its probe answered${tag}`);
-      const unseen = slab ? await evaljs(SEEN_AGAIN) : null;
       const f = o ? await wheelUntil(SIDH, (x) => !!x.farTask, 150000, `§4i (h) ${lang}: the far helper's card drawn by an older page${tag}`) : null;
       const w = await evaljs(H_WORD).catch(() => null);
-      console.log(`  · §4i (h) ${lang} ${slab ? 'the control' : `load ${n}`}: the page that drew the helper's card answered «${w ? w.drew : 'no read'}» (the older pages' words in order: ${JSON.stringify(w && w.pages)}; 主开发 r13196 (2))`);
-      return { f, word: w ? w.drew : null, unseen };
+      console.log(`  · §4i (h) ${lang}${tag || ' load 1'}: the page that drew the helper's card answered «${w ? w.drew : 'no read'}» (the older pages' words in order: ${JSON.stringify(w && w.pages)}; 主开发 r13196 (2))`);
+      return { f, word: w ? w.drew : null };
     };
     for (const [lang, no] of [['en', '25'], ['zh', '26']]) {
       if (!(await stage(lang, 1280, 800, false))) continue;
@@ -1692,18 +1702,29 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
         await closeView(SIDH);
       } finally { await evaljs(UNPLANT); }
     }
-    // THE CONTROL (主开发 r13196): THE OLD FORM IS RED BY NAME on a page the slab answered — a load that asked no seed (UNSEEN_OPEN), so every older
+    // THE CONTROL (主开发 r13196): THE OLD FORM IS RED BY NAME on a page the slab answered: every older
     // page of it is E1's slab: the helper is drawn «running», and the old form's judgement is false; the new form names that page not the
-    // range's and judges nothing on it. AND THE PAGE SAYS SO (主开发 r17789: nothing is missing without a word): one sentence where its older pages begin
+    // range's and judges nothing on it. AND THE PAGE SAYS SO (主开发 r17789: nothing is missing without a word): a sentence where each such page begins
     if (await stage('en', 1280, 800, false)) {
       try {
         const c = await hOpen('en', 1, { slab: true });
-        check(`§4i (h) CONTROL (主开发 r13196): on a page the slab answered («${c.word}»; opened as a window nobody sees: ${c.unseen}), the OLD form is red by name — the helper ${c.f && c.f.farTask ? (c.f.farTask.chip ? `«${c.f.farTask.chip}»` : 'no running chip') : 'not drawn'} (its summary ${c.f && c.f.farTask && c.f.farTask.summary}) — and the new form does not judge it (its word not the range's)`,
-          c.unseen === 1 && !!c.f && !!c.f.farTask && !closedOf(c.f) && c.word === 'unseeded', sayRow(c.f));
+        check(`§4i (h) CONTROL (主开发 r13196): on a page the slab answered («${c.word}»), the OLD form is red by name — the helper ${c.f && c.f.farTask ? (c.f.farTask.chip ? `«${c.f.farTask.chip}»` : 'no running chip') : 'not drawn'} (its summary ${c.f && c.f.farTask && c.f.farTask.summary}) — and the new form does not judge it (its word not the range's)`,
+          !!c.f && !!c.f.farTask && !closedOf(c.f) && c.word === 'lane', sayRow(c.f));
         const said = (c.f && c.f.rangeNotes) || [];
-        check(`§4i (h) such a load says once, in plain words, that its older messages are drawn page by page and what that leaves open: ${said.length} sentence(s), «${said[0]}»`, said.length === 1 && /drawn page by page here, each page by itself/.test(said[0]) && /may show as still running/.test(said[0]), JSON.stringify(said));
+        check(`§4i (h) such a page says in plain words that it is drawn by itself and what that leaves open: ${said.length} sentence(s), «${said[0]}»`, said.length >= 1 && said.every((x) => /this page is drawn by itself/.test(x) && /may show as still running/.test(x)), JSON.stringify(said));
         await closeView(SIDH);
-      } finally { await evaljs(SEEN_AGAIN); await evaljs(UNPLANT); }
+      } finally { FAR_WALK.alone(false); await evaljs(UNPLANT); }
+    }
+    // A PAGE DRAWN BEFORE THE WALK WAS HOME IS PUT RIGHT WHILE IT STANDS ON THE SCREEN (主开发 r18016 (2)): no wheel, no press; the helper's card is drawn anew where it is and the sentence goes
+    if (await stage('en', 1280, 800, false)) {
+      try {
+        const c = await hOpen('en', 1, { slab: true, late: true }), first = c.f;
+        FAR_WALK.alone(false);   // the walk comes home
+        const now = first && first.farTask ? await until(SIDH, (x) => !!x.farTask && x.farTask.chip === null && (x.rangeNotes || []).length === 0, 45000, '§4i (h) the late page put right while it stands') : null;
+        check(`§4i (h) a page drawn before the walk was home: the helper «${first && first.farTask && first.farTask.chip}» with its sentence (${first && (first.rangeNotes || []).length}); the walk home, and nothing pressed or turned, it is drawn closed (the chip ${now && now.farTask ? now.farTask.chip : 'not read'}, its summary ${now && now.farTask && now.farTask.summary}) and the sentence is gone`,
+          !!first && !!first.farTask && !!first.farTask.chip && (first.rangeNotes || []).length === 1 && !!now && closedOf(now) && now.cards >= first.cards - 1, sayRow(now || first));
+        await closeView(SIDH);
+      } finally { FAR_WALK.alone(false); await evaljs(UNPLANT); }
     }
   } finally {
     if (farHost) { try { await evaljs(`fetch('/api/hosts/' + encodeURIComponent(${JSON.stringify(farHost)}), { method: 'DELETE' }).then((r) => r.status).catch(() => 0)`); } catch {} }   // (c)'s plant removed

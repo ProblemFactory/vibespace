@@ -317,7 +317,7 @@ const mb = (n) => `${Math.round((Number(n) || 0) / 1048576)} MB`;
 // a close the rescue's worker could not make is SAID with the rescue (test-fd-close-census: no close under an empty catch)
 const saidCloses = (faults, mark) => { if (Array.isArray(faults) && faults.length) console.warn(`[transcript] rescue: a file it opened could not be closed beside the transcript of ${convIdWords(mark)} (${faults.join('; ')})`); };
 const RANGE_BYTES = 4 * 1024 * 1024, RANGE_WAIT_MS = 10000, RANGE_LATE = Symbol('late');
-const PAGE_WAIT_MS = 1500;   // NOBODY WAITS LONGER THAN BEFORE (主开发 r17893): an older page is there within two seconds. It waits this long for the one read of its file, and not at all where what is left of that read cannot be done in it (rangeCardsOf); the hub's own page is made then, in the rest, and the read goes on for the next one. RANGE_WAIT_MS is the wait for the results of a page's calls
+const PAGE_WAIT_MS = 500;   // NOBODY WAITS LONGER THAN BEFORE (主开发 r17893): an older page waits this long for the one read of its file, and not at all where what is left of that read cannot be done in it (rangeCardsOf); the hub's own page is made then, and the read goes on for the next one. Half a second, for a page drawn so is put right while it stands (主开发 r18016 (2), src/lib/chat-view-seek.js _putRight). RANGE_WAIT_MS is the wait for the results of a page's calls
 const FILE_FAULTS = new Set(['EACCES', 'EPERM', 'ENOENT', 'EIO', 'EISDIR', 'ENOTDIR', 'transcript-unreadable']);   // a range's failure that is the FILE's   // E4 stage 1: a range's records, the route's wait
 const NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP']), SEARCH_HOLD_MS = 60000;   // r15241: a place with no file (the worker's own answer; a name no folder can hold and a link that ends nowhere, as the finder's look read them); a search that ran out its bound is not sent again for a minute
 /** chat.hideEmptyHooks as the hub's own conversion reads it (server.js sets MessageManager.getSetting) — handed to the convert lane */
@@ -400,6 +400,11 @@ function seedMsOf(stamp, toWalk) {
   const load = SEAM.loadOf(stamp), bytes = load ? load.to - load.from : 0, n = stamp ? stamp.records : NaN;
   if (!(bytes > 0) || !Number.isInteger(n)) return null;
   return (toWalk / MIB) * SEED_MS.walkMiB + toWalk * (n / bytes) * SEED_MS.walkRecord + (bytes / MIB) * SEED_MS.listMiB + n * SEED_MS.listRecord;
+}
+/** the walk of `bytes` of a file whose list has this stamp → ms, its records taken to stand as close as the list's own; a stamp that does not count them: by the one rate */
+function walkMsOf(stamp, bytes) {
+  const load = SEAM.loadOf(stamp), n = stamp ? stamp.records : NaN;
+  return load && load.to > load.from && Number.isInteger(n) ? (bytes / MIB) * SEED_MS.walkMiB + bytes * (n / (load.to - load.from)) * SEED_MS.walkRecord : (bytes / WALK_RATE) * 1000;
 }
 const WARM_BYTES = 8 * 1024 * 1024;   // a seed's warm-up from the checkpoint below its stamp (one spacing)
 const reachOf = (boundMs) => Math.floor((boundMs / 1000) * WALK_RATE);   // what a walk covers inside the bound (250 ms: 100 MB, derived)
@@ -626,13 +631,10 @@ async function answerSmallOpen({ sm, ask = null, args = {} } = {}) {
   }
   return { turned: true };
 }
-/** 主开发 r9835 (g): LINE 8 BY BEHAVIOUR — the route's ONE decision of an older page's road: the range wherever the harness has a pass and the file is this machine's, and
- *  the resident is seeded (or numbered from the file's first line, or holds no stamp); an unseeded resident takes E1's slab, said «unseeded». Any other harness, a paired
- *  machine's file: E1's slab, and nothing is said of it */
-function rangeRoad({ backend = 'claude', host = null, stamp, ceilLine }) {
-  if (host || !require('./history-pass.js').passable(backend || 'claude')) return { opts: {}, cards: null };
-  const unseeded = !!(stamp && !stamp.seeded && !SEAM.fromFirstLine(stamp));
-  return { opts: !unseeded ? { ranges: true, seeded: !!(stamp && stamp.seeded), ceilLine, ...(stamp && stamp.kept ? { keptFrom: { byte: stamp.kept.byte, hash: stamp.kept.hash } } : {}) } : {}, cards: unseeded ? 'unseeded' : null };
+/** 主开发 r9835 (g), r18016: THE ROAD OF AN OLDER PAGE, the route's ONE decision: the range's cards, as the whole conversation draws them, wherever the harness has a pass and the file is this machine's,
+ *  WHATEVER THE LIST BELOW IT WAS READ WITH: the pages are fitted to the list, never the list to them (src/history-pass.js rangeIn). Any other harness, a paired machine's file: E1's slab, and nothing is said of it */
+function rangeRoad({ backend = 'claude', host = null, ceilLine }) {
+  return host || !require('./history-pass.js').passable(backend || 'claude') ? {} : { ranges: true, ceilLine };
 }
 /** a VIEW's seed (0250c2e09; r9835 (g) by behaviour): taken only for its own stamp's byte and file, before the conversion's first
  *  record → the stamp the view keeps («seeded», or as it was) */
@@ -1489,7 +1491,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       return { messages: sl.messages, fromLine: sl.fromLine, toLine: sl.toLine, runCut: sl.runCut };
     } catch (e) { if (!named) throw e; return namedRefusal(e); }
   }
-  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, follows = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = null, ceilLine = null, results = false, resultsSince = null, parts, once = null, bytes = null, since = null } = {}) {   // `since`: when the ask this page is read for began (one may read up to four, src/server/read-once-file.js pageOf): the wait is the ask's, not each page's
+  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, follows = false, totalLines = Infinity, cutKey = null, ranges = false, meets = null, jump = false, stamp = null, rangeWaitMs = null, ceilLine = null, results = false, resultsSince = null, parts, once = null, bytes = null, since = null } = {}) {   // `since`: when the ask this page is read for began (one may read up to four, src/server/read-once-file.js pageOf): the wait is the ask's, not each page's
     // A RECORD IS READ ONCE (row B-54e3, unit B): `once` = the places of the asking window (src/read-once.js placesFor). The page is drawn whole all the same, for what a rewind took back is
     // told by the cards it was said behind; with it goes `apart`, what its own records say by themselves, by which the caller lays each at its one place (src/read-once.js onePlace). Never in an answer
     const cardsOf = async (list) => { const r = norm(ref); await new Promise((res) => setImmediate(res)); const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId }); gateRun(r, () => mm.convertHistory(list)); return mm.tail(mm.total); };   // the loop turns between two conversions
@@ -1506,7 +1508,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // slab below, said by `cards` (its reason). Without `ranges` this door answers E1's slab byte for byte
     let cards = null;
     if (ranges) {
-      const rc = await rangeCardsOf(ref, fp, fromLine, toLine, { prefix, down: snapEnd, cutKey, seeded, keptFrom, waitMs: rangeWaitMs ?? PAGE_WAIT_MS - (since === null ? 0 : Date.now() - since), ceil: Number.isFinite(ceilLine) ? ceilLine : null, bytes });
+      const rc = await rangeCardsOf(ref, fp, fromLine, toLine, { prefix, down: snapEnd, cutKey, apart: meets === 'hub', waitMs: rangeWaitMs ?? PAGE_WAIT_MS - (since === null ? 0 : Date.now() - since), ceil: !jump && Number.isFinite(ceilLine) ? ceilLine : null, bytes, stamp });   // (a jump's pages go on through the list's own lines: no list stands beside them)
       if (rc && Array.isArray(rc.messages)) {
         const page = { messages: rc.messages, fromLine: rc.fromLine, toLine: rc.toLine, runCut: null, cards: 'range' };
         // the pass hands on cards, not their records: they are read here, with the EDGE lines before the page and behind it, for a card may begin above it and its last one has the words of what follows;
@@ -1526,7 +1528,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
         for (const k of ['words', 'extra']) for (const [at, c] of page.apart[k] || []) if (c.srcLine < rc.fromLine || c.srcLine >= rc.toLine) page.apart[k].delete(at);
         return page;
       }
-      cards = rc && rc.notHere === 'unconfirmed' ? 'unseeded' : (rc && rc.notHere) || 'slab';   // r10160 (h): no new word — a kept seed not yet confirmed reads as today's «unseeded»
+      cards = (rc && rc.notHere) || 'slab';
     }
     if (isDeviceHandle(fp)) {
       // r8097: the machine's agent reads the RUN-SNAPPED slab (`snap`: its lines start at a run start, as the hub's), and answers the
@@ -1574,9 +1576,27 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId }); // a slab carries no session_meta — only the reader knows the file
     gateRun(r, () => mm.convertHistory(records));   // a paired machine's slab read here: the device road's gate
     let messages = mm.tail(mm.total);
+    const own = messages;   // as the page's own lines have them: what the edge lines complete, or take away, is none of what its records are read apart for (withApart)
+    if (ranges && meets === 'range') messages = await edgeCards(ref, fp, messages, { down: snapEnd, from, to, lim: jump || !Number.isFinite(ceilLine) ? totalLines : ceilLine, parts, prefix });
     const exits = [runCut, going, cutKey ? { key: cutKey, line: from } : null].filter(Boolean);
     if (exits.length) messages = messages.map((m) => { let id = m.id; for (const x of exits) id = SEAM.exitId(id, prefix, x.key, x.line); return id === m.id ? m : { ...m, id }; });
-    return withApart({ messages, fromLine: from, toLine: to, runCut: runCut ? 'inside-one-message' : null, ...(cards ? { cards } : {}) }, records, messages, true);
+    return withApart({ messages, fromLine: from, toLine: to, runCut: runCut ? 'inside-one-message' : null, ...(cards ? { cards } : {}) }, records, own, true);
+  }
+
+  /** A PAGE DRAWN BY THE HUB ITSELF BESIDE ONE OF THE PASS (主开发 r18016, rule (a); src/history-pass.js rangeIn has the other half). A page of the pass says nothing of a record that completes a card above
+   *  it, for that card has it; so a page drawn here ABOVE one reads the EDGE lines behind its end and takes what they complete, and one drawn here BELOW one reads the EDGE lines before it and leaves out
+   *  the cards that went into theirs. Told by a card's line and kind (a hook's, a safety stop's, a document's page pictures); a record farther off than that is not looked for */
+  async function edgeCards(ref, fp, messages, { down, from, to, lim, parts, prefix }) {
+    const kindOf = (m) => (m.imageAttachment === true ? 'pages' : m.noticeKind === 'safety-stop' ? 'stop' : m.content && m.content[0] && m.content[0].hookData ? 'hook' : null);
+    const near = new Set(messages.filter((m) => kindOf(m) && Number.isFinite(m.srcLine) && (down ? m.srcLine < from + ONCE.EDGE : m.srcLine >= to - ONCE.EDGE)));
+    const a = down ? Math.max(0, from - ONCE.EDGE) : Math.min(...[...near].map((m) => m.srcLine)), b = down ? Math.max(...[...near].map((m) => m.srcLine)) + 1 : Math.min(lim, to + ONCE.EDGE);
+    if (!near.size || !(down ? a < from : b > to)) return messages;
+    let recs; try { recs = await linesOf(ref, fp, a, b, parts, { a, b, from: a, to: b, max: ABOUT_MAX }); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
+    if (!recs) return messages;   // more bytes than are read about a page: it stands by its own lines
+    const r = norm(ref), mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId });
+    gateRun(r, () => mm.convertHistory(recs.filter((rec) => !isSubagentMessage(rec))));
+    const whole = new Map(mm.tail(mm.total).filter(kindOf).map((m) => [`${kindOf(m)} ${m.srcLine}`, m])), twin = (m) => whole.get(`${kindOf(m)} ${m.srcLine}`);
+    return down ? messages.filter((m) => !near.has(m) || twin(m)) : messages.map((m) => (near.has(m) && twin(m) ? { ...m, content: twin(m).content } : m));
   }
 
   /** E4 STAGE 1 (主开发 r8146 / r8154; the ten lines §1 / §5 / §7): THE RANGE's CARDS — the lines [fromLine, toLine) of a LOCAL claude
@@ -1590,19 +1610,19 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  once; a harness whose converter has no pass (the lane says it: noPass) and a conversation past the lane's budget, by name. An
    *  UNSEEDED resident (`seeded` false: numbered from 0 at its stamp) keeps E1's exit at the stamp (`cutKey`) on this side, so no range
    *  card's id meets a resident card's. gapSlabAt's own road (its door: one reply, one consume) → { messages, fromLine, toLine } | { notHere } */
-  async function rangeCardsOf(ref, fp, fromLine, toLine, { prefix = 'gap', down = false, cutKey = null, seeded = false, keptFrom = null, waitMs = PAGE_WAIT_MS, ceil = null, bytes = null } = {}) {
+  async function rangeCardsOf(ref, fp, fromLine, toLine, { prefix = 'gap', down = false, cutKey = null, apart = false, waitMs = PAGE_WAIT_MS, ceil = null, bytes = null, stamp = null } = {}) {
     const r = norm(ref);
     if (isDeviceHandle(fp) || r.host) return { notHere: 'device' };   // the hub's own copy of such a file too (主开发 r16782, row 8): its list has no stamp, so nobody could say where these cards end and the list begins
     if (!(waitMs > 0)) return { notHere: 'late' };   // an earlier page of the same ask waited it out
-    const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), ...(Number.isFinite(ceil) ? { ceil } : {}), ...(seeded ? { seeded: true } : {}), ...(keptFrom ? { keptFrom: { byte: keptFrom.byte, hash: keptFrom.hash } } : {}), keep: keepOpt(), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
+    const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), ...(Number.isFinite(ceil) ? { ceil } : {}), ...(apart ? { apart: true } : {}), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
     // E4 law (b), 主开发 r9600: ONE WALK A CONVERSATION — a walk of this pass in flight (an attach's, a first turn's) is JOINED within this
     // page's own wait (a person waits here: the walk's pages go first from now, law c), then the range is asked; past the wait: «late»
     const key = walkKey(fp, prefix, r.sessionId);
     const t0 = Date.now();
-    if (bytes > reachOf(waitMs)) {   // (a file a walk covers in the wait is asked for as it is: nothing is asked beside it)
+    if (walkMsOf(stamp, bytes || 0) > waitMs) {   // (a file a walk covers in the wait is asked for as it is: nothing is asked beside it)
       const w = WALKING.get(key), held = w && (w.pos > 0 || w.size > 0) ? w.pos : await heldNow(fp, r.backend, prefix, r.sessionId, { ms: PAGE_STATUS_MS });
       // A WORKER THAT DOES NOT SAY HOLDS NOTHING HERE (undefined): begun just now, its pass let go with the one before it, or deep in a walk. Waited for all the same, the first older page of 1 GB came after 2.3 s
-      if (held !== null && bytes - (held || 0) > reachOf(waitMs)) { walkPass(fp, r.backend || 'claude', { prefix, threadId: r.sessionId, why: 'page', keptFrom }).then((t) => t.done && t.done.catch(() => { })); return { notHere: 'late' }; }
+      if (held !== null && walkMsOf(stamp, bytes - (held || 0)) > waitMs) { walkPass(fp, r.backend || 'claude', { prefix, threadId: r.sessionId, why: 'page' }).then((t) => t.done && t.done.catch(() => { })); return { notHere: 'late' }; }
     }
     const turn = await walkTurn(key, 'page', () => convertAsk(key, fp, r.backend || 'claude', q), { attended: true, deadline: t0 + waitMs });
     if (!turn.done) return { notHere: 'late' };   // the walk in flight goes on; E1's slab answers this page
@@ -1621,11 +1641,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     finally { clearTimeout(timer); }
     if (x === RANGE_LATE) return { notHere: 'late' };
     if (x && x.overBudget) return { notHere: 'over-budget' };   // r8943 (A): past the lane's bound — E1's slab, said on the page
-    if (x && x.notHere === 'unconfirmed') { if (x.keptDiffers && x.keptName) keptSeed().dropIfSame(x.keptName, keptFrom, 'not confirmed by the walk'); return { notHere: 'unconfirmed' }; }   // r9606 (b), r10299 (1): only the very state it was seeded from
     if (x && x.noPass) return { notHere: String(x.noPass) };   // the harness's converter has no pass (the lane's word, never an id branch here)
     const from = Number(x && x.from), to = Number(x && x.to);
     let messages = Array.isArray(x && x.messages) ? x.messages : [];
-    if (cutKey && !seeded) messages = messages.map((m) => { const id = SEAM.exitId(m.id, prefix, cutKey, from); return id === m.id ? m : { ...m, id }; });
+    if (cutKey) messages = messages.map((m) => { const id = SEAM.exitId(m.id, prefix, cutKey, from); return id === m.id ? m : { ...m, id }; });
     return { messages, fromLine: Number.isFinite(from) ? from : fromLine, toLine: Number.isFinite(to) ? to : toLine };
   }
 

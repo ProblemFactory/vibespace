@@ -105,7 +105,7 @@ try {
     const start = {};
     for (const [name, x] of Object.entries(WINDOWS)) { const w = await world(x.late ? null : x.at), p = await opened(Page, w, { newest: x.newest || 50, map: null }); if (x.jump != null) await p.v.jumpToIndex(x.jump); if (x.late) w.floor(x.at); start[name] = [p.v._windowStart, p.v._windowEnd, p.v._floorAt(), shown(p)[0].srcLine]; }
     ok(J(start) === J({ 'past the floor': [94, 144, 32, 137], 'at the floor': [32, 144, 32, 60], 'across the floor': [14, 144, 32, 37], 'wholly older': [0, 50, 64, 20], 'begun between two cards of one record': [20, 144, 32, 44] }), 'a premise: where each window stands, the place the list begins at, and the line of the first card drawn', start);
-    const MAPS = { 'the map of the file is home': {}, 'the map could not be read': { map: 'failed' } }, OFF = Object.fromEntries(Object.entries(MAPS).map(([how, o]) => [`the old slab, over a list loaded before its earlier part had been read; ${how}`, { ...o, cards: false }]));
+    const MAPS = { 'the map of the file is home': {}, 'the map could not be read': { map: 'failed' } }, OFF = Object.fromEntries(Object.entries(MAPS).map(([how, o]) => [`each page drawn by the hub itself; ${how}`, { ...o, cards: false }]));
     for (const [how, o] of Object.entries({ ...MAPS, ...OFF })) {
       const bad = {}; for (const name of Object.keys(WINDOWS)) { const p = await scene(Page, name, o), f = faults(p); if (f.length || p.acts >= 24) bad[name] = [p.acts, f]; }
       ok(Object.keys(bad).length === 0, `${how}: from each of the five windows up to the first line, every card once and in its order; the end is said once; no ask names a place before the floor`, bad);

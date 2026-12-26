@@ -19,7 +19,7 @@ await section('§1 a rewind', async () => {
   const recs = TAKEN(), W = await windowOn(recs, { from: 0 }), w = await windowNear(recs, { from: 13 }); await known(w);
   const marks = (cards) => cards.filter((m) => m.noticeKind !== 'rewound').map((m) => `${partOf(m)}${m.rewound ? ' gone' : ''}`), whole = new Set(marks(W.list())), got = [];
   for (const on of [false, true]) { const p = await upward(w, 2000, { on }); got.push({ marks: marks(p.flatMap((x) => x.messages)), said: p.map((x) => x.takenBack || null).filter(Boolean) }); }
-  ok(w.begin === 14 && got.every((g, i) => g.said.length === 0 && g.marks.length === [4, 12][i] && g.marks.every((m) => whole.has(m)) && g.marks.filter((m) => m.endsWith(' gone')).length === [2, 6][i]), 'the message it names is the list\'s, its first line above it left out: what was said behind that line is struck on the page, as it is in the list of the whole file; and with the range\'s cards, where the page has the stretch too', { got, whole: [...whole] });
+  ok(w.begin === 14 && got.every((g) => g.said.length === 0 && g.marks.length === 4 && J(g) === J(got[0]) && g.marks.every((m) => whole.has(m)) && g.marks.filter((m) => m.endsWith(' gone')).length === 2), 'the message it names is the list\'s, its first line above it left out: what was said behind that line is struck on the page, as it is in the list of the whole file; the same whoever draws the page', { got, whole: [...whole] });
   // ITS NOTICE SAYS AS MANY AS ARE STRUCK, each record at its one place, and A ROW THAT NAMES ONLY THE LAST MESSAGE KEPT takes back what was said behind the place that is shown. The judge: the same
   // file loaded whole, whose list holds each record once. `then` = the program's plain row right behind the rewind's: of the message kept it says nothing new, of one taken back that the cut was not made
   const laidOut = (recs, rows, ...then) => [...recs, ...rows.map(rewindRow), ...file(...then).map((r, i) => ({ ...r, timestamp: r.timestamp > when(59) ? r.timestamp : when(60 + i) }))], plainRow = (r) => ({ rewound: false, leafUuid: r.uuid });
@@ -172,7 +172,7 @@ await section('§2 a jump', async () => {
   ok(landed.length === 0 && asks > 100, `${asks} jumps, one to each message of a person's or the agent's: the page holds its record's first line, and names it where another was asked for`, landed.slice(0, 4));
 });
 
-const BARE = { route: [["places = FILE.placesOf({ fp, gap, backend: ref.backend, host: ref.host || null }),", 'places = null,']] };
+const BARE = { route: [["const places = FILE.placesOf({ fp, gap, backend: ref.backend, host: ref.host || null });", 'const places = null;']] };
 await section('§3 the map and the search', async () => {
   const none = doorWith('as-released', BARE), bad = []; let passed = 0;
   for (const name of ['a stretch copied whole', 'three places', 'a compaction that keeps its last turns']) for (const from of beginsOf(ALL[name])) {
@@ -326,10 +326,10 @@ await section('§6 red copies', async () => {
   ok(J(await pageRead(wall, { own: (l) => l === 75 })) === J([1, 90, 100, 0, null]), 'RED (one page and no more): a person who scrolled up is given an empty one');
   const waits = doorWith('first-only', { rule: [['return held.get(f) ?? f; };', 'return f; };']] }), d = await walk(waits);
   ok(!!d && d.twiceN === 4 && d.lostN === 0, 'RED (a record\'s first line, whatever the list holds): the pages repeat the list', d);
-  // THE LIST's RULE for what the whole file's conversion draws: it draws a call at its first line and at no other
-  const oneRule = doorWith('one-rule', { route: [['req.query.whole || wholeDraws ? places.alone : places.list', 'places.list']] }); await known(w); await known(w, oneRule);
+  // THE LIST's RULE for a jump's page: the list is not on the screen
+  const oneRule = doorWith('one-rule', { route: [['once = req.query.whole ? places && places.alone : above,', 'once = above,']] }); await known(w); await known(w, oneRule);
   const tools = async (door) => { const cards = []; for (let end = recs.length, i = 0; end > 0 && i < 9; i++) { const r = await ask(w, { endLine: String(end), count: '9', whole: '1' }, { on: true, door }); cards.push(...r.messages.filter((m) => m.role === 'tool').map(partOf)); if (!(r.fromLine < end)) break; end = r.fromLine; } return new Set(cards).size; }, calls = [await tools(DOOR), await tools(oneRule)];
-  ok(calls[0] === 2 && calls[1] === 1, 'RED (one rule for all): a call whose second place the list holds is on no page of the range\'s cards', calls);
+  ok(calls[0] === 2 && calls[1] === 1, 'RED (one rule for all): a call whose second place the list holds is on no page of a jump', calls);
   // …AND WHERE A CALL's CARD STAYS, by the records: one of the list whose answer stands above it, not one whose answer the list has, nor one read further up, nor one that stands here in its own place
   const at = (l, r) => Object.defineProperty(JSON.parse(J(r)), '__line', { value: l }), R = (id, words) => result(id, words), OWN = (own, above) => ({ own: (l) => own.includes(l), above: (l) => above.includes(l) });
   const CASES = [[[at(3, call('msg_s', 'toolu_s1')), at(4, R('toolu_s1'))], OWN([4], [4])], [[at(3, call('msg_s', 'toolu_s1')), at(40, R('toolu_s1'))], OWN([40], [])], [[at(3, call('msg_s', 'toolu_s1')), at(4, R('toolu_s1'))], OWN([4], [3, 4])], [[at(3, call('msg_s', 'toolu_s1')), at(4, R('toolu_s1'))], OWN([3, 4], [3, 4])]];

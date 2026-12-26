@@ -134,23 +134,24 @@ export function slabCardsToReplace(msgs, drawn, { lines = null } = {}) {
   return out;
 }
 
+/** THE CARDS OF A PAGE THAT STILL SAY THEIR WORK IS RUNNING. On a page the hub drew by itself such a card may be wrong: its end may stand on a later page (src/lib/chat-view-seek.js _putRight) */
+export const runningIn = (msgs) => (Array.isArray(msgs) ? msgs : []).filter((m) => m && m.taskInfo && m.taskInfo.status === 'running');
+
 /** 主开发 r8943 (1) / (3), r9089 (5): THE PLAIN SENTENCE where an older page the hub drew BY ITSELF (E1's slab) begins: the conversation
  *  past the walk's memory budget (`over-budget`: once a window — every older page is drawn so), the walk still reading when this page
  *  was asked (`late`: once too, a person who pages up while the walk is on its way meets one such page after another, 主开发 r17937), or the walk's
- *  lane failing it (`lane`: a worker gone, its deadline, a busy turn), said at EACH such page, promising nothing of the next. `unseeded` (主开发 r17789: nothing is missing without a word): the hub's list was read without what
- *  the whole conversation knows (its walk not done in the open's wait, past its budget, or nobody looking), and every older page of this
- *  load is drawn so (src/transcript-service.js rangeRoad); WHICH of these it was is not told, so the sentence says none. → the words, or
- *  null (every other answer) */
-export function rangeNoteWords(cards) {
+ *  lane failing it (`lane`: a worker gone, its deadline, a busy turn), said at EACH such page, promising nothing of the next. The first two ONLY WHERE THERE IS SOMETHING TO MISTAKE (主开发 r18009): at a page one
+ *  of whose cards (`msgs`) is a subagent or a workflow that still says it is running; any other page of them says nothing. → the words, or null (every other answer) */
+export function rangeNoteWords(cards, msgs) {
+  if (cards !== 'lane' && !runningIn(msgs).some((m) => m.taskInfo.type !== 'command')) return null;
   if (cards === 'over-budget') return t('This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a subagent or workflow whose end is on a later page may show as still running.');
-  if (cards === 'unseeded') return t('Earlier messages are drawn page by page here, each page by itself: a subagent or workflow whose end is on a later page may show as still running.');
   if (cards === 'late') return t('Earlier messages were still being read, so this page is drawn by itself: a subagent or workflow whose end is on a later page may show as still running.');
   if (cards === 'lane') return t('Earlier messages could not be read as a whole just now, so this page is drawn by itself: a subagent or workflow whose end is on a later page may show as still running.');
   return null;
 }
 
 /** …said once among the drawn pages: it holds for them all */
-export const rangeNoteOnce = (cards) => cards === 'over-budget' || cards === 'unseeded' || cards === 'late';
+export const rangeNoteOnce = (cards) => cards === 'over-budget' || cards === 'late';
 
 /** 主开发 r15902: a page drawn by itself wears what the file's own rows took back (src/server/card-lines.js takenBack). Where the hub could not
  *  read those rows, or not in time, the answer says `takenBack: 'unread'` — and the PERSON reads it on that page, never a mark left out in

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mutantCopies } from '../mutant-copy.mjs';
+import { laneOut } from './lane-out.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -34,22 +35,16 @@ export const routes = (tag, service = null, door = []) => {
   return { gap: of('/api/session-history-gap'), list: of('/api/session-messages') };
 };
 export const HUB = routes('patient');
-/** THE OLD SLAB (`on` = false) is what a list has for its older pages that was loaded before its earlier part had been read: its stamp says «seeded» no more while such an ask is out */
-const SLABS = new Map();
-const unseeded = (s) => {
-  const out = SLABS.get(s) || 0; if (!s || !(out || (s._residentStart && s._residentStart.seeded))) return () => { };
-  SLABS.set(s, out + 1); s._residentStart = { ...s._residentStart, seeded: false };
-  return () => { SLABS.set(s, SLABS.get(s) - 1); if (!SLABS.get(s)) s._residentStart = { ...s._residentStart, seeded: true }; };
-};
+/** `on` = false: THE HUB's OWN PAGE (E1's slab), as where the walk's lane has none for it */
 export const through = async (handle, query, on = true) => {
-  const back = on ? () => { } : unseeded(LIVE.get(query.sid));
   let status = 200, body = null;
   const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };
-  try { await handle({ query: { backend: 'claude', cwd: CWD, ...query }, headers: {}, on() { } }, res); } finally { back(); }
+  const go = () => handle({ query: { backend: 'claude', cwd: CWD, ...query }, headers: {}, on() { } }, res);
+  await (on ? go() : laneOut(CX, go));
   return { status, ...(body || {}) };
 };
 export const ask = (w, query, on = true, hub = HUB) => through(hub.gap, { backendSessionId: w.conv, sid: w.sid, ...query }, on);
-export const ROADS = [true, false];   // the range's cards, the old slab
+export const ROADS = [true, false];   // the range's cards, the hub's own page
 export const older = (w, from, to, on) => ask(w, { endLine: String(to), count: String(to - from) }, on);
 /** the older pages above line `end`, read upward as a person scrolls, `count` lines each */
 export const upward = async (w, end, count, on) => { const pages = []; for (let i = 0; end > 0 && i < 60; i++) { const r = await older(w, Math.max(0, end - count), end, on); pages.unshift(r); if (!Number.isFinite(r.fromLine) || r.fromLine >= end) break; end = r.fromLine; } return pages; };

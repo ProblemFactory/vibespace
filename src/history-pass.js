@@ -401,18 +401,52 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
  *  is paired by feeding its result line once (its own cards not answered). */
 function rangeAt(pass, entryAt, a, b, opts) { return withInputs(pass.inputs, () => rangeIn(pass, entryAt, a, b, opts)); }
 /** opts.ceil: the resident's first line — the records at and past it are the resident's; the range never feeds them to close its own
- *  card (r9089 (4): no words twice at the seam); its last card is closed as the whole would close it there */
-function rangeIn(pass, entryAt, a, b, { ceil = null, seededBelow = false } = {}) {
+ *  card (r9089 (4): no words twice at the seam); its last card is closed as the whole would close it there.
+ *  WHAT STANDS BESIDE A PAGE (主开发 r18016). The resident is numbered from its own first line and knows nothing above it (no seed since 2.369.462), and a page the hub drew by itself knows its own lines
+ *  alone: each draws a record that completes a card of another page in a card of its own. So a range takes such records only as far as pages of the pass stand below it: `apartBelow` = the page right
+ *  below was drawn by itself (none past b), else to `ceil`; and under a page drawn by itself (`apartAbove`) it draws them itself, for that one has not got them.
+ *  TOLD OF A HOOK, A SAFETY STOP AND A DOCUMENT's PAGE PICTURES. NAMED: what a later record adds to a code change's card or to a card of a grown shape is not fitted so: under a page drawn by itself no page
+ *  shows it, and the page above the list shows it in its card though the list has it in one of its own.
+ *  `anew`: `entryAt` makes a line's record at each ask (the worker parses it from the file), so it is fed as it is; else a copy of it, for a record fed twice must not carry the first feed's marks */
+function rangeIn(pass, entryAt, a, b, { ceil = null, apartBelow = false, apartAbove = false, anew = false } = {}) {
   let cp = null;
   for (const c of pass.checkpoints) { if (c.line <= a) cp = c; else break; }
   if (!cp) throw new Error(`no checkpoint at or below line ${a}`);
-  const mm = restore(cp, pass), fresh = freshOf;
+  const mm = restore(cp, pass), fresh = anew ? asRead : freshOf;
   // E4 stage 2a: the range's new cards take the PASS's mint order (its own rule: after each record, every unstamped card in order), so a
   // range card's __ord is its pass card's — the key of the marks the pass recorded
   const st = { ord: Number.isFinite(cp.ord) ? cp.ord : null };
-  const stamp = () => { if (st.ord === null) return; for (const m of mm.messages) if (!Number.isFinite(m.__ord)) Object.defineProperty(m, '__ord', { value: st.ord++, enumerable: false, configurable: true, writable: true }); };
-  const feedS = (mm2, r) => { feedOne(mm2, r); stamp(); };
+  // …AND A CARD THE PASS HAS NOT GOT SPENDS NO NUMBER (`cutOff`: this page's card → the pass's card that its record went into, above the page): one too many and every card behind it took its neighbour's
+  // mark, and none the pass's own copy
+  const cutOff = new Map(), openAt = new Map();   // `openAt` (apartAbove): the cards standing open above the page, by kind → { id, hook }
+  const apartOf = (m, line) => {
+    const kind = mm._lastHookCard && mm._lastHookCard.msgId === m.id ? 'hook' : mm._openSafetyStop && mm._openSafetyStop.id === m.id ? 'stop' : m.imageAttachment === true ? 'pages' : null, was = kind && openAt.get(kind);
+    if (!was) return false;
+    openAt.delete(kind);
+    if (!((pass.folds && pass.folds.get(was.id)) || []).includes(line)) return false;
+    cutOff.set(m.id, was.id);
+    // what follows is judged as the pass judged it: a hook's next record against the first one's words and time, and a stop that has both halves is over
+    if (kind === 'hook') mm._lastHookCard = { ...was.hook, msgId: m.id }; else if (kind === 'stop') mm._openSafetyStop = null;
+    return true;
+  };
+  // ONLY WHAT THE RECORD MADE IS LOOKED AT (`made`: every writer of a card puts it in the list by `_place`), never the list: from the checkpoint to the page stand up to ten thousand records, and a look through
+  // every card at each of them made a page of a conversation of small records come after half a second
+  let made = []; const place = mm._place; mm._place = function placed(msg, o) { made.push(msg); return place.call(this, msg, o); };
+  const stamp = (line) => {
+    if (!made.length) return;
+    const got = made.map((m) => [mm.messages.lastIndexOf(m), m]).filter(([i]) => i >= 0).sort((x, y) => x[0] - y[0]); made = [];
+    if (st.ord === null) return;
+    for (const [, m] of got) if (!Number.isFinite(m.__ord)) Object.defineProperty(m, '__ord', { value: openAt.size && apartOf(m, line) ? -1 : st.ord++, enumerable: false, configurable: true, writable: true });
+  };
+  const feedS = (mm2, r) => { feedOne(mm2, r); stamp(r.__line); };
   for (let k = cp.line; k < a; k++) { const r = fresh(entryAt(k)); if (r) feedS(mm, r); }
+  if (apartAbove) {
+    const last = mm._lastPlaced() || null;
+    if (mm._lastHookCard) openAt.set('hook', { id: mm._lastHookCard.msgId, hook: mm._lastHookCard });
+    if (mm._openSafetyStop) openAt.set('stop', { id: mm._openSafetyStop.id });
+    if (last && last.imageAttachment === true) openAt.set('pages', { id: last.id });
+    mm._lastHookCard = null; mm._openSafetyStop = null; mm._listFacts = { behind: new Map(), end: null, shut: last };   // (`shut`: no picture record goes on in that card)
+  }
   const before = new Set(mm.messageIndex.keys());
   for (let k = a; k < b; k++) { const r = fresh(entryAt(k)); if (r) feedS(mm, r); }
   const inRange = new Set([...mm.messageIndex.keys()].filter((id) => !before.has(id)));
@@ -425,29 +459,26 @@ function rangeIn(pass, entryAt, a, b, { ceil = null, seededBelow = false } = {})
   // 主开发 r9225 (the round's must): the ceiling holds ONLY for a range ending AT or BEFORE it — the page directly above the resident.
   // A jump read past it (the minimap's, a search's, the pages read downward after it: whole=1) feeds on until its cards freeze, as the
   // whole does — else a message straddling such a page's end lost its later words in every page. Here, so every caller holds it.
+  // 主开发 r18016: …AND NOT PAST ITS OWN END where the page below was drawn by the hub itself (`apartBelow`): that one draws every record of its lines, as the resident does of its own. `edge`: the line from
+  // which another draws what completes this page's cards; null: none does
   const useCeil = ceil != null && b <= ceil;
-  const stop = useCeil ? Math.min(ceil - 1, pass.lastLine) : pass.lastLine;
+  const edge = apartBelow ? b : useCeil ? ceil : null;
+  const stop = edge !== null ? Math.min(edge - 1, pass.lastLine) : pass.lastLine;
   while (!frozen() && k <= stop) { const r = fresh(entryAt(k)); if (r) feedS(mm, r); k++; }
   const atSeam = new Set();   // the cards this range closes at the seam: their later words are the resident's (never a live copy, stage 2a)
-  if (!frozen() && useCeil && k >= ceil) { for (const m of mm.messages) if (inRange.has(m.id) && m.status === 'streaming') atSeam.add(m.id); mm._finalizeStreaming(false); }   // the resident's words stay the resident's: this card closes at the seam
+  if (!frozen() && edge !== null && k >= edge) { for (const m of mm.messages) if (inRange.has(m.id) && m.status === 'streaming') atSeam.add(m.id); mm._finalizeStreaming(false); }   // the words of what stands below stay there: this card closes at the seam
   else if (!frozen() && pass.done && k > pass.lastLine) mm._finishHistory();
   const minted = mm.messages.filter((m) => inRange.has(m.id));
   const far = [...new Set(minted.filter((m) => m.role === 'tool' && m.status === 'pending' && m.toolCallId && pass.results.has(m.toolCallId)).map((m) => pass.results.get(m.toolCallId)).filter((l) => l >= k))].sort((x, y) => x - y);
   for (const l of far) { const r = fresh(entryAt(l)); if (r) feedS(mm, r); }
-  // 主开发 r9612 (must two): A SEAM LOSES NO WORDS AND DRAWS NOTHING TWICE. A card of a fold kind drawn here takes the later records that
-  // complete it, as the whole does: a hook's and a safety stop's — the lines that folded into it in the pass (pass.folds), fed once
-  // (they only fold); a code-change card's and a drift card's — the pass's own copy (this page's card with its content as the whole
-  // leaves it: those maps name it, so the pass keeps it whole). The page directly above a resident takes them only when that resident
-  // is SEEDED (it then draws nothing for them); an older page always, and the page below it (a checkpoint's) draws nothing for them —
-  // beside an UNSEEDED resident the page directly above takes none and the resident draws the record again: the attach unit's rule
-  // (line 8: an unseeded resident reads no range page at all) leaves no such seam; until it stands that scene is open. At most
+  // 主开发 r9612 (must two), r18016: A SEAM LOSES NO WORDS. A card of a fold kind drawn here takes the later records that complete it, as the whole does: a hook's, a safety stop's and a document's page
+  // pictures (主开发 r16782: records of pictures alone, one behind another, are ONE card) — the lines that folded into it in the pass (pass.folds), fed once (they only fold); a code-change card's and a drift
+  // card's — the pass's own copy (this page's card with its content as the whole leaves it: those maps name it, so the pass keeps it whole). ONLY THOSE BELOW WHICH THE PASS DRAWS (`till`, the head): there
+  // the page they stand on draws nothing for them; from there on they stand in a card of their own, so this page's copy is never the pass's, which holds them. At most
   // FOLD_LINES_MAX lines a card: a sixty-fifth completing line is not drawn (a named limit)
-  // A DOCUMENT's PAGE PICTURES (主开发 r16782): records of pictures alone, one behind another, are ONE card, the first one's, so a page that begins at the
-  // second draws nothing for it. The page above takes them as a hook's, but only up to the resident's first line: a resident, seeded or not, draws the
-  // ones from there on in a card of its own (the seed names no such card), and the pass's own copy, which holds them all, is not this page's
-  const folding = !useCeil || seededBelow === true;
-  const folded = (m) => (pass.folds && pass.folds.get(m.id)) || [], taken = (m) => folded(m).filter((l) => l >= k && (m.imageAttachment === true ? !useCeil || l < ceil : folding));
-  if (useCeil) for (const m of minted) if (m.imageAttachment === true && (folded(m).some((l) => l >= ceil) || folded(m).length >= FOLD_LINES_MAX)) atSeam.add(m.id);   // (past the bound no line is noted: where the rest stand is not known)
+  const till = edge ?? Infinity;
+  const folded = (m) => (pass.folds && pass.folds.get(cutOff.get(m.id) || m.id)) || [], taken = (m) => folded(m).filter((l) => l >= k && l < till);
+  for (const m of minted) if (folded(m).some((l) => l >= till) || (edge !== null && m.imageAttachment === true && folded(m).length >= FOLD_LINES_MAX)) atSeam.add(m.id);   // (past the bound no line is noted: where the rest stand is not known)
   {
     const fl = [...new Set(minted.flatMap(taken).filter((l) => !far.includes(l)))].sort((x, y) => x - y);
     for (const l of fl) { const r = fresh(entryAt(l)); if (r) feedS(mm, r); }
@@ -466,7 +497,7 @@ function rangeIn(pass, entryAt, a, b, { ceil = null, seededBelow = false } = {})
   // — and only THE SAME CARD: its mint order the range card's (the gate at 010ab004a: a key-less record's notice and its drift card counted
   // as one key — the pass's index named the drift card by the notice's id: a name in two was never counted, hashPair)
   const messages = minted.map((m) => { const live = atSeam.has(m.id) ? null : pass.mm.messageIndex.get(m.id); return live && Number.isFinite(m.__ord) && live.__ord === m.__ord ? structuredCloneRec(live) : m; });
-  if (folding) for (const m of messages) {
+  for (const m of messages) {
     if (m.noticeKind === 'code-change-published') { const live = pass.mm.messageIndex.get(m.id); if (live && live !== m && live.noticeKind === m.noticeKind && Array.isArray(live.content)) m.content = structuredCloneRec(live.content); continue; }
     if (m.noticeKind !== 'unknown-fields' || !m.content || !m.content[0]) continue;
     // the DRIFT card from the pass's own window (kept whole there: its map names it) — found by kind, shape and the fields this page's
@@ -481,6 +512,7 @@ function rangeIn(pass, entryAt, a, b, { ceil = null, seededBelow = false } = {})
 function structuredCloneRec(rec) { return v8.deserialize(v8.serialize(rec)); }
 /** a line's record as a restored manager is fed it: a fresh copy, its line riding (a sub-agent's record, a blank or broken line: null) */
 const freshOf = (e) => (e && e.rec && typeof e.rec === 'object' && !isSub(e.rec) ? withLine(structuredCloneRec(e.rec), e.line) : null);
+const asRead = (e) => (e && e.rec && typeof e.rec === 'object' && !isSub(e.rec) ? withLine(e.rec, e.line) : null);
 
 /** THE RESIDENT's SEED at line L, its stamp's line (the ten lines §1, finds 7 / 16 / 27): what a resident converted from L needs to mint
  *  the whole's ids and turn numbers — the turn count at L, and for every key the records [L, end) mint, its cards before L. → { line,

@@ -17,7 +17,7 @@
 //       land during its wait (an adoption, a redraw, a second jump, nothing), the refusal the route can answer, and both orders of two jumps; its axes read out of the code
 //   L — a real turn: the reply's card learns its file line (src/server/card-lines.js); the search's press on that card, which the hub's list holds, goes by its place, with the words in the box and
 //       the open ask kept; the load row of two presses in quick succession (r11889 F1)
-// Not here: a start later than its conversation (the floor: test-chat-floor-chrome); the pages the hub says «unseeded» and a page that fails (test-chat-paging §4i, test-chat-first-hold §4j).
+// Not here: a start later than its conversation (the floor: test-chat-floor-chrome); the pages the hub draws by itself and a page that fails (test-chat-paging §4i, test-chat-first-hold §4j).
 // EVERY WAIT IS ON THE FACT IT JUDGES (主开发 r4340 law 1): its bound is generous and its expiry is a named harness line.
 // Run: node scripts/test-history-at-chrome.mjs
 import { execSync } from 'node:child_process';

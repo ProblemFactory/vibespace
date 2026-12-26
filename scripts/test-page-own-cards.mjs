@@ -22,6 +22,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { laneOut } from './lib/lane-out.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -50,18 +51,13 @@ const doorWith = (tag, { route = [], lines = [] } = {}) => {
   return doorOf(MUT.load('src/routes/sessions.js', changed('src/routes/sessions.js', [["const HELD = require('../server/card-lines.js');", `const HELD = require(${J(at)});`], ...route], tag), tag));
 };
 const shipped = doorOf(RT), handle = doorWith('patient');
-/** THE OLD SLAB (`on` = false) is what a list has for its pages that was loaded before its earlier part had been read: its stamp says «seeded» no more while such an ask is out */
-const SLABS = new Map(), unseeded = (s) => {
-  const out = SLABS.get(s) || 0; if (!s || !(out || (s._residentStart && s._residentStart.seeded))) return () => { };
-  SLABS.set(s, out + 1); s._residentStart = { ...s._residentStart, seeded: false };
-  return () => { SLABS.set(s, SLABS.get(s) - 1); if (!SLABS.get(s)) s._residentStart = { ...s._residentStart, seeded: true }; };
-};
+/** `on` = false: THE HUB's OWN PAGE (E1's slab), as where the walk's lane has none for it (scripts/lib/lane-out.mjs) */
 /** `file` = the mark an earlier answer gave of the file the lines are of, as the page sends it: with it a page by line is answered whether the conversation's session is there or not */
 const ask = async (w, query, { on = true, door = handle, file = null } = {}) => {
-  const back = on ? () => { } : unseeded(LIVE.get(query.sid ?? w.sid));
   let status = 200, body = null;
   const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };
-  try { await door({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid: w.sid, ...(file ? { file } : {}), ...query }, headers: {}, on() { } }, res); } finally { back(); }
+  const go = () => door({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid: w.sid, ...(file ? { file } : {}), ...query }, headers: {}, on() { } }, res);
+  await (on ? go() : laneOut(CX, go));
   return { status, ...(body || {}) };
 };
 const ROADS = {

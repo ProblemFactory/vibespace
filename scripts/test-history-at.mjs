@@ -318,7 +318,7 @@ console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a); every 
   // the start asked by the press on a For-you item (_listFromFirst): led by its own record, judged by it, and nothing of the view is written (the slow table's INFO row names this place)
   const fromFirst = (sk) => { const b = (sk.split('    async _listFromFirst() {\n')[1] || '').split('\n    },\n')[0], own = b.indexOf("const rec = this._askRecord('info');"), ask = b.indexOf('this._gapFetch('); return own > 0 && ask > own && b.indexOf('this._askStill(rec)') > ask && !/\bthis\.\w+\s*=[^=]/.test(b); };
   const firstReds = [SKs.replace("      const rec = this._askRecord('info');   // its own", '      const rec = null;   // its own'), SKs.replace('gap = this._askStill(rec) && r.ok', 'gap = r.ok'), SKs.replace('      return gap === null || (gap?.tailStartLine === 0', '      this._gapInfo = gap;\n      return gap === null || (gap?.tailStartLine === 0')];
-  ok(c.calls === 8 && c.walks === 1 && c.guards === 1 && c.asks === 7 && c.recs === c.asks && c.unnamed === 0 && onces === 1 && oncesInBody === 1
+  ok(c.calls === 9 && c.walks === 1 && c.guards === 1 && c.asks === 8 && c.recs === c.asks && c.unnamed === 0 && onces === 1 && oncesInBody === 1
       && c.viewRoutes === c.calls && c.bar === 1 && c.barMarked === c.bar && c.routes === c.viewRoutes + c.bar && c.rawInView === 0 && !around(c)
       && recsCut === c.asks - 1 && thenAsk.asks === c.asks + 1 && thenAsk.recs === c.recs && thenAsk.awaited === c.awaited
       && walkAwaited.walks === 0 && walkAwaited.asks === c.asks + 1 && alias.unnamed === 1 && unmarked.barMarked === 0 && around(raw)

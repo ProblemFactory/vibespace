@@ -185,5 +185,5 @@ const sceneTrim = async (JM, tag) => { const ctx = writerOf(SWm, tag); const { W
 
 partSaid('B1 to B6 (the stores\' hooks)');
 
-close(ok, { minCopies: 7 });
+close(ok, { minCopies: 5 });
 report();

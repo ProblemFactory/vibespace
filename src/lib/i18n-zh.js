@@ -2462,7 +2462,6 @@ export default {
   "This window lost its place in the history, so it is drawn again from the newest messages.": "这个窗口找不到自己在历史中的位置了，将从最新的消息重新显示。",   // E8 (b) (主开发 r12487 (b), r16307): a View History drawn anew
   "This history could not be read as this window shows it.": "无法按此窗口所显示的内容读取这段历史。",   // E8 (b) (主开发 r12651 b1): one mark refused twice — said, with a way to try again
   "This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a subagent or workflow whose end is on a later page may show as still running.": "这个会话太大，无法把较早的消息作为整体绘制，所以逐页绘制：结束在后面某一页的子代理或工作流可能显示为仍在运行。",
-  "Earlier messages are drawn page by page here, each page by itself: a subagent or workflow whose end is on a later page may show as still running.": "这里较早的消息逐页单独绘制：结束在后面某一页的子代理或工作流可能显示为仍在运行。",
   "Earlier messages were still being read, so this page is drawn by itself: a subagent or workflow whose end is on a later page may show as still running.": "较早的消息仍在读取，所以这一页单独绘制：结束在后面某一页的子代理或工作流可能显示为仍在运行。",
   "This page could not be checked for messages taken back later: some shown here may have been taken back without a mark.": "这一页没能核对后来收回的消息：这里显示的内容可能已经收回，却没有标出。",
   "VibeSpace's own cards could not be placed on this page: messages from other agents, notices and files of this time may not be shown here.": "这一页没能放入 VibeSpace 自己的卡片：这段时间里其他 agent 的消息、通知和文件可能没有显示在这里。",

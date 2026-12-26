@@ -1,8 +1,8 @@
 // THE WINDOWS A FILE THAT HOLDS RECORDS TWICE IS READ IN (E8, row B-54e3, unit B; lane lg-vault-file, 主开发 r16307 / r17127): the world of scripts/test-read-once-pages.mjs (the pages above the loaded
 // list) and scripts/test-read-once-asks.mjs (a rewind, a jump, the map, the search, the fact's life, the red copies). In-process, over made-up claude transcripts written to files: the product's own load, its
 // route (src/routes/sessions.js) and the real transcript service over its pool's workers. THE JUDGE knows by its own making (scripts/lib/twice-written.mjs) which lines are one record; THE TWIN is the
-// file with each record written at its one place alone, converted whole: the pages and the list together must be the twin, card by card, in its order. Where they are the range's cards (a list that was seeded: they draw a call at its
-// first line and at no other) the pages go by the records' first lines whatever the list holds: there the pages alone must be the twin's part above the list. A red is a door over copies (`doorWith`).
+// file with each record written at its one place alone, converted whole: the pages and the list together must be the twin, card by card, in its order, whoever draws the
+// pages: the walk of the whole file (the range's cards), or the hub by itself. A jump's pages go by the records' first lines, whatever the list holds. A red is a door over copies (`doorWith`).
 import { anchored } from '../scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checker } from './check.mjs';
 import { mutantCopies } from '../mutant-copy.mjs';
+import { laneOut } from './lane-out.mjs';
 import { slabCardsToDraw, holdNames } from '../../src/lib/history-causes.js';
 import { sess, uid, mint, again, typed, agent, said, call, result, stretch, near, file, line, laterOf, FILES, SHORTER } from './twice-written.mjs';
 
@@ -46,10 +47,10 @@ const doorWith = (tag, { route = [], keep = [], rule = [], service = [], lines =
 };
 const DOOR = doorWith('patient'), TOLD = new Set();   // TOLD: every name an answer of the route had, its own and its gap's
 const ask = async (w, query, { on = false, door = DOOR } = {}) => {
-  if (w.stamp) w.stamp.seeded = on;   // `on`: the list was seeded at its begin, and its pages are the range's cards; else it was loaded before its earlier part had been read, and they are the old slab's
   let status = 200, body = null;
   const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };
-  await door.handle({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid: w.sid, ...(w.rs ? { rs: w.rs, ...(w.held === undefined ? {} : { held: String(w.held) }) } : {}), ...query }, headers: {}, on() { } }, res);
+  const go = () => door.handle({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid: w.sid, ...(w.rs ? { rs: w.rs, ...(w.held === undefined ? {} : { held: String(w.held) }) } : {}), ...query }, headers: {}, on() { } }, res);
+  await (on ? go() : laneOut(CX, go));   // `on`: the pages are the range's cards; else the hub's own, as where the walk's lane has none for it
   for (const x of [body, body && body.gap]) for (const k of Object.keys(x || {})) TOLD.add(k);
   return { status, ...(body || {}) };
 };
@@ -161,6 +162,8 @@ const FAR_OFF = () => { const S = [sent('far: go on'), said('msg_f1', 'far: goin
 const FAR_OVER = () => { const S = [said('msg_q1', 'quiet: one'), typed('quiet: the second'), said('msg_q2', 'quiet: two')]; return file(near('q1'), [typed('quiet: the first')], S, near('q2'), quiet(90), () => again(S), near('q3'), near('q4')); };
 /** an answer in three records, the first of them written again, and behind ninety lines that draw nothing the third: the converter writes the second and the third into the copy's card */
 const THIRD = () => { const T = [typed('third: say it'), said('msg_k1', 'third: ra')]; return file(near('k1'), T, near('k2'), () => again(T), [said('msg_k2', 'third: and on')], quiet(90), [said('msg_k3', 'third: and home')], near('k3'), near('k4')); };
+/** a hook's two records, one card of the whole conversation, the second (at the line `at`) with the longer words; a stretch written again above them, and one below */
+const EDGED = () => { const S = stretch('edge'), U = stretch('under'), hook = (content) => mint({ type: 'attachment', uuid: uid(), attachment: { type: 'hook_success', hookName: 'PostToolUse:Edge', hookEvent: 'PostToolUse', content } }), two = [hook('edge: the hook said'), hook('edge: the hook said, and longer')], recs = file(near('e1'), S, U, near('e2'), () => again(S), two, () => again(U), near('e3'), near('e4')); two[1].timestamp = new Date(Date.parse(two[0].timestamp) + 2000).toISOString(); return { recs, at: recs.indexOf(two[1]) }; };
 const AROUND = () => { const S = stretch('round'), reads = [call('msg_r1', 'toolu_r1', 'Read', { file_path: '/tmp/r1.pdf' }), result('toolu_r1')]; return file(near('r1'), S, near('r2'), reads, [seen('DDDD')], () => again(S), [seen('EEEE'), said('msg_r2', 'round: both seen.')], near('r3'), near('r4')); };
 const JOINED = {
   'words behind words': () => { const S = [said('msg_j1', 'joined: one'), typed('joined: the second'), said('msg_j2', 'joined: two')]; return file([typed('joined: the first')], S, () => again(S), near('j1'), [typed('joined: the third'), said('msg_j3', 'joined: three')], () => again(S.slice(2)), near('j2'), near('j3')); },
@@ -173,4 +176,4 @@ const JOINED = {
 /** a jump's pages, read downward from the file's first line */
 const downward = async (w, count, { on = false, end = w.recs.length, door = DOOR } = {}) => { const cards = []; let from = 0; for (let i = 0; from < end && i < 400; i++) { const r = await ask(w, { startLine: String(from), count: String(count), whole: '1', ...(i ? { follows: '1' } : {}) }, { on, door }); cards.push(...r.messages); if (!(r.toLine > from)) break; from = r.toLine; } return cards.filter((m) => m.srcLine < end); };
 
-export { ok, report, J, pause, mod, read, ONCE, FILE, CX, SS, N, SEAM, LINES, TSV, VL, CWD, ALL, MUT, changed, doorWith, DOOR, TOLD, ask, known, startsOf, answers, windowOn, windowNear, placesOf, partOf, wordsOf, sigOf, sigs, twinOf, firstsAbove, upward, downward, drawnBeside, differs, section, beginsOf, PLAIN, LONG, PARTED, OPEN, GOES_ON, HELPED, THIRD, quiet, FAR_OFF, FAR_OVER, AROUND, JOINED };
+export { ok, report, J, pause, mod, read, ONCE, FILE, CX, SS, N, SEAM, LINES, TSV, VL, CWD, ALL, MUT, changed, doorWith, DOOR, TOLD, ask, known, startsOf, answers, windowOn, windowNear, placesOf, partOf, wordsOf, sigOf, sigs, twinOf, firstsAbove, upward, downward, drawnBeside, differs, section, beginsOf, PLAIN, LONG, PARTED, OPEN, GOES_ON, HELPED, THIRD, EDGED, quiet, FAR_OFF, FAR_OVER, AROUND, JOINED };

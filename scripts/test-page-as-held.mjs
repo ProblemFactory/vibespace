@@ -2,7 +2,7 @@
 // EVERY PAGE READ BY FILE LINE IS AS THE HUB HOLDS IT (lane lg-vault-file, 主开发 r15902) — in-process, over made-up claude transcripts, the
 // REAL claude normalizer fed the live stream's records, the product's own route (src/routes/sessions.js) and the REAL transcript service
 // over its pool's workers. THREE ROADS bring a page by line that reaches into the list: the JUMP, the NEWER page and the OLDER page of a jumped
-// view (whole=1), each with the range's cards and with the old slab, which a list loaded before its earlier part was read is given.
+// view (whole=1), each with the range's cards and with the hub's own page (E1's slab), as where the walk's lane has none for it.
 //   §1 THE FOREIGN CONVERSATION: an ask whose `sid` names another conversation's session is given nothing of that one — no id, no question
 //   §2 AN ASK IN THE CALL'S CARD, on every road: open, a helper's, allowed and running, denied — the card is the list's own card
 //   §3 A MESSAGE TAKEN BACK: (a) no row in the file yet, or a row the list never heard of, (b) the row in the file and the range's cards,
@@ -26,6 +26,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { laneOut } from './lib/lane-out.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -69,17 +70,12 @@ const copyOf = (tag, { route = [], lines = [] }) => {
 };
 /** an edit of the transcript service, as an edit of the route's copy */
 const service = (tag, from, to) => ["require('../transcript-service')", `require(${J(MUT.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), from, to, tag), tag, { esm: false }))})`];
-/** WHICH CARDS A PAGE HAS is the list's own word: `on` = its stamp says «seeded» while the ask is out (the range's cards), or does not (the old slab); null: as it stands */
-const seededWhile = (s, on) => {
-  if (!s || !s._residentStart || typeof on !== 'boolean' || !!s._residentStart.seeded === on) return () => { };
-  s._residentStart = { ...s._residentStart, seeded: on };
-  return () => { s._residentStart = { ...s._residentStart, seeded: !on }; };
-};
+/** WHICH CARDS A PAGE HAS: the range's, or (`on` = false) the hub's own, as where the walk's lane has no page for it (scripts/lib/lane-out.mjs) */
 const ask = async (w, query, { on = null, sid = w.sid, door = handle } = {}) => {
-  const back = seededWhile(LIVE.get(sid), on);
   let status = 200, body = null;
   const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };   // what leaves the hub is its JSON, taken as it is said
-  try { await door({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid, ...query }, headers: {}, on() { } }, res); } finally { back(); }
+  const go = () => door({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid, ...query }, headers: {}, on() { } }, res);
+  await (on === false ? laneOut(CX, go) : go());
   return { status, ...(body || {}) };
 };
 /** the six cells of a kind: road → its answer for the lines [from, to) */
@@ -516,11 +512,6 @@ try {
     ok(has.ino === st.ino && has.dev === st.dev && has.byte === 0 && has.seeded === true, 'its stamp names the file the reader read, from its first byte', has);
     const r = await ROADS['jump, range'](w, 0, 5);
     ok(r.cards === 'range', `…and its pages are still the range's cards («${r.cards}»)`, { cards: r.cards, stamp: w.session._residentStart || null });
-    // …AND A STAMP THAT DOES NOT SAY «seeded», of a list that begins at the file's first line, closes nothing. RED, the trap as it was: the range's cards are closed for the whole load
-    w.session._residentStart = { ...has, seeded: undefined };
-    const TRAP = copyOf('unseeded', { route: [service('unseeded', 'const unseeded = !!(stamp && !stamp.seeded && !SEAM.fromFirstLine(stamp));', 'const unseeded = !!(stamp && !stamp.seeded);')] }).door;   // stale-pins: kept — the red copy's own text
-    const bareStamp = [await ROADS['jump, range'](w, 0, 5, { on: null }), await ROADS['jump, range'](w, 0, 5, { on: null, door: TRAP })].map((x) => x.cards);
-    ok(J(bareStamp) === J(['range', 'unseeded']), `a stamp of the first byte that does not say «seeded» keeps the range's cards («${bareStamp[0]}»); RED (that word asked of every stamp): they are closed («${bareStamp[1]}»)`, bareStamp);
   }
   {
     const recs = [typed('hoist the flag'), said('msg_f1', 'Up it goes.')];
@@ -808,8 +799,16 @@ try {
       const r = await reading((q, go) => { if (q.kind === 'cutsIn') { w.session._normalizer = next; w.session._residentStart = { ...w.session._residentStart, byte: bytesTo(recsN, 4) }; } return go(); }, () => ask(w, { endLine: '10', count: '7' }, { on: false, ...(door ? { door } : {}) }));   // seven lines, six cards: the first line may go on a message from above it, the next page's
       return [(r.messages || []).length, (r.messages || []).filter((m) => String(m.id).includes('@L')).length];
     };
-    const FIXED = copyOf('line-at-the-ask', { route: [['return st && !st.ahead && st.byte === seam.stamp.byte && String(st.ino) === String(seam.stamp.ino) ? gap.tailStartLine : null; };', 'return gap && gap.ceiling === \'stamp\' ? gap.tailStartLine : null; };']] }), m1 = await meanwhile(), m2 = await meanwhile(FIXED.door);
+    const FIXED = copyOf('line-at-the-ask', { route: [['return st && !st.ahead && st.byte >= seam.stamp.byte && String(st.ino) === String(seam.stamp.ino) ? gap.tailStartLine : null; };', 'return gap && gap.ceiling === \'stamp\' ? gap.tailStartLine : null; };']] }), m1 = await meanwhile(), m2 = await meanwhile(FIXED.door);
     ok(J(m1) === J([6, 0]) && J(m2) === J([6, 6]), 'the list loaded anew from further up while a page is read: the page\'s cards keep the names that list knows them by; RED (the line it began at when the page was asked): all six go out under other names, and are drawn beside it', { m1, m2 });
+    // …AND WHILE A PAGE IS READ THE LIST LETS GO OF ITS OLDEST CARDS (its floor goes up; 主开发 r18016 (5)): the page's lines lie above it all the same, so a record that stands again farther down in the list stays the page's own
+    const cutMeanwhile = async (door) => {
+      const w = world(recsA, { from: 10 }), next = createMessageManager('claude', w.sid, { threadId: w.conv }); w.mm.convertHistory(recsA.slice(10)); next.convertHistory(recsA.slice(fromA));
+      const r = await reading((q, go) => { if (q.kind === 'cutsIn') { w.session._normalizer = next; w.session._residentStart = { ...w.session._residentStart, byte: bytesTo(recsA, fromA) }; } return go(); }, () => ask(w, { endLine: '10', count: '7' }, { on: false, ...(door ? { door } : {}) }));
+      return (r.messages || []).map((m) => [m.srcLine, m.inList === true]);
+    };
+    const VERY = copyOf('the-very-byte', { route: [['st.byte >= seam.stamp.byte &&', 'st.byte === seam.stamp.byte &&']] }), k1 = await cutMeanwhile(), k2 = await cutMeanwhile(VERY.door), at = (k) => k.find(([l]) => l === at1);   // stale-pins: kept — the red copy's own text
+    ok(k1.length > 1 && k1.length === k2.length && J(at(k1)) === J([at1, false]) && J(at(k2)) === J([at1, true]), 'the list lets go of its oldest cards while a page is read: a record of the page that stands again in what the list still holds goes out as the page\'s own; RED (the list known only while it begins where it did): it goes out as the list\'s card, and is left out of the page', { k1, k2 });
   }
   console.log('§9 A DOCUMENT\'S PAGE PICTURES, a page or the loaded part begun between two of its records');
   {
@@ -825,22 +824,22 @@ try {
     }
     const names = (from, to) => Array.from({ length: to - from }, (_, k) => `page-${from + k}`), shown = (cards) => cards.filter((m) => m.imageAttachment).flatMap((m) => m.content.map((b) => b.data));
     let byte = 0; const entries = recs.map((r, line) => { const l = J(r), e = { line, start: byte, rec: JSON.parse(l) }; byte += Buffer.byteLength(l) + 1; return e; }), entryAt = (k) => entries[k] || null;
-    const residentOf = (seed, from, to) => { const mm = createMessageManager('claude', 'gap'); mm.recordsFromStart = false; if (seed) mm.applySeed(seed); mm.convertHistory(recs.slice(from, to).map((r) => JSON.parse(J(r)))); return shown(mm.messages); };
+    const residentOf = (from, to) => { const mm = createMessageManager('claude', 'gap'); mm.recordsFromStart = false; mm.convertHistory(recs.slice(from, to).map((r) => JSON.parse(J(r)))); return shown(mm.messages); };
     /** each turn cut at each line from its first picture to its last → how often its pictures are not shown each once, in their order: two pages that meet there; a page and the
-     *  loaded part (seeded, unseeded); a page, the next one, and the loaded part begun one line further down */
+     *  loaded part, which knows nothing above its first line; a page, the next one, and the loaded part begun one line further down */
     const missed = (P) => {
       const pass = P.createPass({ backend: 'claude', prefix: 'gap', every: 512, window: 16 }).feed(entries).finish(), page = (a, b, o) => shown(P.rangeAt(pass, entryAt, a, b, o).messages), out = { cuts: 0, pages: 0, seam: 0, between: 0 };
       for (const t of turns) for (let e = t.from; e < t.to; e++) {
-        const want = J(names(t.first, t.last)), seed = PASS.seedAt(pass, entryAt, e, t.b); out.cuts++;
+        const want = J(names(t.first, t.last)); out.cuts++;
         if (J([...page(t.a, e), ...page(e, t.b)]) !== want) out.pages++;
-        for (const s of [seed, null]) if (J([...page(t.a, e, { ceil: e, seededBelow: !!s }), ...residentOf(s, e, t.b)]) !== want) out.seam++;
-        if (e + 1 < t.to) { const o = { ceil: e + 1, seededBelow: true }; if (J([...page(t.a, e, o), ...page(e, e + 1, o), ...residentOf(null, e + 1, t.b)]) !== want) out.between++; }
+        if (J([...page(t.a, e, { ceil: e }), ...residentOf(e, t.b)]) !== want) out.seam++;
+        if (e + 1 < t.to) { const o = { ceil: e + 1 }; if (J([...page(t.a, e, o), ...page(e, e + 1, o), ...residentOf(e + 1, t.b)]) !== want) out.between++; }
       }
       return out;
     };
     const HP = read('src/history-pass.js'), red = (tag, from, to) => missed(MUT.load('src/history-pass.js', anchored(HP, from, to, tag), tag)), good = missed(PASS);
     ok(good.cuts === 54 && good.pages + good.seam + good.between === 0, `${turns.length} turns cut at each of ${good.cuts} lines among their pictures: each picture is shown once, in its order, where two pages meet, where a page meets the loaded part, and with a page between`, good);
-    const none = red('no-later-pictures', 'm.imageAttachment === true ? !useCeil || l < ceil : folding', 'm.imageAttachment !== true && folding'), all = red('past-the-ceiling', 'm.imageAttachment === true ? !useCeil || l < ceil : folding', 'm.imageAttachment === true || folding'), whole = red('the-pass-s-copy', '  if (useCeil) for (const m of minted) if (m.imageAttachment === true && (folded(m).some((l) => l >= ceil) || folded(m).length >= FOLD_LINES_MAX)) atSeam.add(m.id);', '');
+    const none = red('no-later-pictures', '.filter((l) => l >= k && l < till);', '.filter((l) => l >= k && l < till && m.imageAttachment !== true);'), all = red('past-the-ceiling', '.filter((l) => l >= k && l < till);', '.filter((l) => l >= k && (l < till || m.imageAttachment === true));'), whole = red('the-pass-s-copy', '  for (const m of minted) if (folded(m).some((l) => l >= till) || (edge !== null && m.imageAttachment === true && folded(m).length >= FOLD_LINES_MAX)) atSeam.add(m.id);', '');
     ok(none.pages > 10 && none.between > 0, 'RED (as it was: the page above does not take the later pictures): they are on neither page', none);
     ok(all.seam > 10 && whole.seam > 0, 'RED (taken past the line the loaded part begins at; the whole file\'s copy of the card handed out there): they stand on the page and in the loaded part', { all, whole });
     // …and by the route, the loaded part begun at a picture, small pages up to the file's first line, both roads
@@ -850,7 +849,7 @@ try {
       return { pics, roads: [...roads].join() };
     };
     const walks = {}; for (const [i, count] of [[6, 2], [6, 3], [23, 9]]) for (const on of [true, false]) { const x = await climbed(turns[i].from + 1, count, on); walks[`${i}, ${count} lines, ${on ? 'the range' : 'old slab'}`] = [x.roads || x.refused, J(x.pics) === J(names(0, p))]; }
-    ok(Object.entries(walks).every(([k, [road, whole2]]) => whole2 && road === (k.endsWith('the range') ? 'range' : 'unseeded')), 'read by the route in pages of two, three and nine lines, on both roads: every picture of the file, once, in its order', walks);
+    ok(Object.entries(walks).every(([k, [road, whole2]]) => whole2 && road === (k.endsWith('the range') ? 'range' : 'lane')), 'read by the route in pages of two, three and nine lines, on both roads: every picture of the file, once, in its order', walks);
   }
 } catch (e) { ok(false, 'the suite ran to its end', (e && e.stack) || String(e)); }
 finally { try { pool.close(); } catch { } }

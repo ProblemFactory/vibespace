@@ -25,7 +25,7 @@ export const seekWithout = async (tag, edits) => { const { installChatSeek } = a
 export const floorWithout = async (tag, edits) => { const { installChatFloor } = await copyOf(FLOOR_JS, tag, edits); class V extends Page { } installChatFloor(V); return V; };
 export const needsWithout = async (tag, edits = []) => (await copyOf(NEEDS_JS, tag, [["import { escHtml, showToast } from './utils.js';", `import { escHtml } from './utils.js'; ${TOAST}`], ...edits])).NeedsCards;
 
-// ── the hub: the page's asks go to its two routes; a page by lines answers `lines` of them at a time, and the page of a jump its own 600, or `jump`. `cards`: the older pages are the range's cards; false: the old slab, as over a list loaded before its earlier part had been read ──
+// ── the hub: the page's asks go to its two routes; a page by lines answers `lines` of them at a time, and the page of a jump its own 600, or `jump`. `cards`: the older pages are the range's cards; false: the hub's own pages (E1's slab), as where the walk's lane has none ──
 export const hub = { asks: [], page: null, out: 0, lines: 25, jump: 0, cards: true, fail: null, before: null, after: null };
 globalThis.fetch = async (url) => {
   const u = new URL(url, 'http://hub'), q = Object.fromEntries(u.searchParams), list = u.pathname === '/api/session-messages', road = list ? (q.turnmap ? 'turns' : 'list') : q.info ? 'info' : q.fullturnmap ? 'map' : q.startLine != null ? 'jump' : 'lines';

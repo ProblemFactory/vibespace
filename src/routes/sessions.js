@@ -121,6 +121,7 @@ function setup(ctx) {
   //   ?...&fullturnmap=1        -> every user turn in TIME coordinates for the minimap
   //   ?...&before=<record id>   -> { messages, fromLine, toLine } (the lines up to and with that record's, for a list drawn from another file than the one that stands; `missing`: how many of the topmost it does not hold), or { anchor: 'unplaced', cause }
   //   ?...&walk=1               -> { walk, joined }: the conversation's one pass is asked for, no history answers
+  //   …&meets=range|hub (who drew the page this one joins below it, or above it for a startLine: the whole conversation's walk, or the hub by itself; none = the window's own list, or nothing)
   //   …&mark=1 (the page reads `file`, the mark of the file its lines are lines of) and &file=<mark> (the file the asked line is a line of: another one is refused, `file-moved`)
 
   router.get('/api/session-history-gap', async (req, res) => {
@@ -196,17 +197,17 @@ function setup(ctx) {
     // 主开发 r16180: TWO PLACES OF THE FILE ARE TWO CARDS. The line the asking window's own list begins at, where a stamp says it: a card, or a hit, of a line
     // above it is none of that list's, though it wears the same name (a program started again writes a stretch of its conversation once more). Asked at
     // the reply, of the stamp as it stands: a list loaded anew meanwhile begins elsewhere, one that holds cards from above its stamp (`ahead`) at no line
-    const listFrom = () => { const st = gap && gap.ceiling === 'stamp' ? seamOf().stamp : null; return st && !st.ahead && st.byte === seam.stamp.byte && String(st.ino) === String(seam.stamp.ino) ? gap.tailStartLine : null; };
+    const listFrom = () => { const st = gap && gap.ceiling === 'stamp' ? seamOf().stamp : null; return st && !st.ahead && st.byte >= seam.stamp.byte && String(st.ino) === String(seam.stamp.ino) ? gap.tailStartLine : null; };
     const ringOf = () => (req.query.whole ? null : (seamOf().stamp || {}).ring || null);   // …but for what that list has from the output ring alone, where it stands beside the page (no jump's): such a record's place is up there, and its card is the list's
     // A RECORD IS READ ONCE (row B-54e3, unit B commit (b), 主开发 r16307; src/server/read-once-file.js): of a record its file holds twice, each page, the map and the search show the one
-    // place it has for this window (`once`). null: nothing in the file is known to be written twice, and every line is shown, as ever. Which of the two rules: `alone` for a jump's pages, and
-    // wherever the whole file's conversion draws (the range's cards, by the road this window's pages take, `road`: a list that is not seeded has the old slab, and goes by `list`). `want` = the line a jump is for (a row of the map, or a hit, that may have been told
+    // place it has for this window (`once`). null: nothing in the file is known to be written twice, and every line is shown, as ever. Which rule: `alone` for a jump's pages; for the pages above the
+    // window's list, and its search, that list's own (`now`: from the line it begins at now, where its pages are the range's cards; `list`: from the line it was read from). `want` = the line a jump is for (a row of the map, or a hit, that may have been told
     // before the file's repeats were, or that names the list's place): its record's own page is answered, and says so (`landed`)
-    // E4 stage 1 (主开发 r8154) and line 8 (r9600): THE LINES ARE THE RANGE's CARDS, as the whole conversion draws them, wherever they can be; else E1's slab, and the answer says why in `cards`. NO
-    // MIXING: a resident not seeded at its stamp takes E1's slab for EVERY older page of its load (`cards: 'unseeded'`; its next, seeded load takes the range). ONE decision (r9835 (g))
-    const road = createTranscriptService.rangeRoad({ backend: ref.backend, host: ref.host || null, stamp: seam.stamp, ceilLine: gap ? gap.tailStartLine : null });
-    const places = FILE.placesOf({ fp, gap, backend: ref.backend, host: ref.host || null }), wholeDraws = !!road.opts.ranges;
-    const once = places && (req.query.whole || wholeDraws ? places.alone : places.list), want = parseInt(req.query.want), landed = places && want >= 0 && !places.alone.own(want) ? places.alone.at(want) : null;
+    // E4 stage 1 (主开发 r8154), r18016: THE LINES ARE THE RANGE's CARDS, as the whole conversion draws them, wherever they can be, whatever the list below them was read with; else E1's slab, and the answer says why
+    // in `cards`. The two may stand one above the other: `meets` (the page's word for who drew the page this one joins, `range` or `hub`) says which of them draws what completes a card over the edge. ONE decision (r9835 (g))
+    const road = createTranscriptService.rangeRoad({ backend: ref.backend, host: ref.host || null, ceilLine: gap ? gap.tailStartLine : null });
+    const places = FILE.placesOf({ fp, gap, backend: ref.backend, host: ref.host || null });
+    const above = places && (road.ranges ? places.now : places.list), once = req.query.whole ? places && places.alone : above, want = parseInt(req.query.want), landed = places && want >= 0 && !places.alone.own(want) ? places.alone.at(want) : null;
     // 主开发 r10702 (c), law 1 at the search bar: a page ask that carries the road's mark (`file`) of ANOTHER file — an adopted fork, a
     // replaced file — is refused BY NAME before any read, with the present mark (the bar searches again in the present file, said). Every
     // page ask reads its file's mark, a file the hub holds whole `always` (its own machine only: a paired machine's road gets no mark),
@@ -224,7 +225,7 @@ function setup(ctx) {
       // two windows or devices of one person searching one conversation never end each other's search. Any other shape is ignored
       const asker = typeof req.query.asker === 'string' && /^[0-9a-f]{8,32}$/.test(req.query.asker) ? req.query.asker : null;
       let page;
-      try { page = await transcripts.searchPage(ref, fp, String(req.query.search), { before: req.query.before !== undefined && Number.isInteger(b) && b >= 0 ? b : null, prefix: seam.prefix, gap, signal: ac.signal, asker, listFrom, rs, sid: typeof req.query.sid === 'string' ? req.query.sid : null, once: places && places.list }); }
+      try { page = await transcripts.searchPage(ref, fp, String(req.query.search), { before: req.query.before !== undefined && Number.isInteger(b) && b >= 0 ? b : null, prefix: seam.prefix, gap, signal: ac.signal, asker, listFrom, rs, sid: typeof req.query.sid === 'string' ? req.query.sid : null, once: above }); }
       catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); return res.status(code ? 503 : 502).json({ error: code || 'search-failed', code: code || 'search-failed' }); }   // a cause by its code word, never «no match»
       if (page && page.stopped) return res.end();   // nobody to answer
       if (gap && page && !page.oldWay && !page.superseded) { await HELD.dueLines(listOf(), { fp, backend: ref.backend, end: gap.tailStartLine }); HELD.hitsApart(listOf(), page, { from: listFrom() }); HELD.findOwn(listOf(), page, req.query.search, { end: gap.tailStartLine, first: req.query.before === undefined, backend: ref.backend, ...whose() }); }   // 主开发 r16001 (f): the stores' cards above the list
@@ -295,13 +296,13 @@ function setup(ctx) {
     const down = Number.isFinite(startLine), since = Date.now(), read = async (line) => {
       const at = line === null ? (down ? fromLine : toLine) : line, lines = once ? ONCE.pageLines(once, at, toLine - fromLine, down ? { down, end: ceil } : {}) : { from: fromLine, to: toLine };
       if (lines.from >= lines.to) return { messages: [], fromLine: down ? at : 0, toLine: down ? ceil : at };   // from there on every record has its place elsewhere
-      const slab = await transcripts.gapSlabAt(ref, fp, lines.from, lines.to, { prefix: seam.prefix, snapEnd: down, follows: req.query.follows === '1' || line !== null, totalLines: gap.totalLines, parts: gap.parts || null, once, since, bytes: gap.read ? gap.read.fid.size : null, cutKey, results: true, ...road.opts });
+      const slab = await transcripts.gapSlabAt(ref, fp, lines.from, lines.to, { prefix: seam.prefix, snapEnd: down, follows: req.query.follows === '1' || line !== null, totalLines: gap.totalLines, parts: gap.parts || null, once, since, bytes: gap.read ? gap.read.fid.size : null, cutKey, results: true, ...road, jump: !!req.query.whole, meets: req.query.meets === 'range' || req.query.meets === 'hub' ? req.query.meets : null, stamp: seam.stamp });
       return !once ? slab : Object.assign(slab, down ? { fromLine: slab.fromLine > lines.from ? slab.fromLine : at } : { toLine: at });   // the lines passed over at its ends are covered too
     };
     try { back = await FILE.pageOf(once, read, worn, down ? { down, end: ceil } : {}); }
     catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const why = causeOf(e), code = why || 'transcript-unreadable'; if (!why) console.error(`[history] an older page could not be made: ${(e && e.code) || 'no code'}`); return res.status(503).json({ error: code, code }); }
     const slab = back.page;
-    res.json({ ...withOwn(asHeld(back.cards), slab), ...(back.said ? { takenBack: back.said } : {}), fromLine: slab.fromLine, toLine: slab.toLine, ...(landed === null ? {} : { landed }), ...(missing ? { missing } : {}), tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.file ? { file: gap.file } : {}), ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : road.cards ? { cards: road.cards } : {}) });
+    res.json({ ...withOwn(asHeld(back.cards), slab), ...(back.said ? { takenBack: back.said } : {}), fromLine: slab.fromLine, toLine: slab.toLine, ...(landed === null ? {} : { landed }), ...(missing ? { missing } : {}), tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.file ? { file: gap.file } : {}), ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : {}) });
   });
 
   // The SUB-AGENT ROSTER of a conversation (B-7473) — the click-through

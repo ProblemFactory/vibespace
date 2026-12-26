@@ -4,13 +4,13 @@
 //   §1 a reader that refuses is «not loaded yet», never «moved»
 //   §2 what comes while a page is made: the browser's cards sent to its window, a card whose place can be told no more, a second window that read farther (while it is converted, or its file asked)
 //   §3 who reads: one ask, one reader a road; the folder is the window's; two windows' parts one after the other, and nothing of a part stays in the hub
-//   §4 a search places its hits in the window's own list · §5 a seeded window stays seeded · §6 src/view-list.js by itself
+//   §4 a search places its hits in the window's own list · §6 src/view-list.js by itself
 //   §7 who is handed no mark (no file here, a paired machine, a Codex or an ACP window), and the page's half, by its lines
 import { anchored } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import { createHash } from 'node:crypto';
+import { serialize } from 'node:v8';
 import fs from 'node:fs';
 import path from 'node:path';
-import { serialize } from 'node:v8';
 import { ok, report, read, mod, J, CX, CXS, SS, REAL, HOME, CWD, BUF, X, pool, realCall, at, sess, typed, wrote, answered, talk, sizeOf, world, grow, lineAt, faces, same, listOf, of, LIVE, MUT, red, HUB, BIG, sources, card, SHORT } from './lib/view-own-read-world.mjs';
 
 console.log('§1 a reader that refuses');
@@ -212,30 +212,6 @@ const finds = async (H) => {
   ok(same(g.told, [false, false, true, false]), 'the one whose mark is refused is told so with its hits, and no other', g.told);
   const join = await red('join-by-the-live-list', { 'src/transcript-service.js': [['v = ownsItsList(ref, { rs, sid }) ? await ownView(ref, rs, sid) : await view(ref);', 'v = await view(ref);']] }, finds);   // stale-pins: kept — the red copy's own text
   ok(!join.threw && !same(join.own, join.want) && same(join.own, join.live), 'RED (as released): a window\'s hits say the live list\'s places', join);
-}
-
-console.log('§5 a seeded window');
-const seeded = async (H) => {
-  sources(H.M.N); X.told = []; X.owedNow = null;
-  try {
-    const w = world(BIG); H.bound(w, true);
-    let F = null, st = null;
-    for (let i = 0; i < 40 && !(st && st.seeded); i++) { if (F) F.shut(); F = await H.attach(w, { seen: true }); st = (H.M.SS.viewStampOf(w.vid) || {}).stamp; if (!(st && st.seeded)) await new Promise((r) => setTimeout(r, 25)); }   // its seed comes inside the bound once the walk is ahead of it
-    const rs = F.residentMark, whole = await listOf(w, 0), first = whole.messages.findIndex((m) => m.uuid === w.recs[lineAt(w, st.byte)].uuid), want = whole.messages.slice(first).map((m) => `${m.uuid} ${m.turnIndex}`), told2 = (ms) => ms.map((m) => `${m.uuid} ${m.turnIndex}`);
-    grow(w, talk(2, 'since', 900)); H.bound(w, true);
-    const p = await H.page(w, rs, 0, 40), tail = told2(F.messages);
-    const r = { seeded: !!st.seeded, weighs: serialize(H.M.SS.viewListOf(w.conv, rs)).length, file: fs.statSync(w.fp).size, first, turn: Number(want[0].split(' ')[1]), tail: same(tail, want.slice(-tail.length)), page: same(told2(p.messages || []), want.slice(0, 40)), refused: p.refused || null };
-    for (let i = 0; i < 600; i++) H.M.SS.noteViewStamp(`view-else-${i}`, `else-${i}`, { ino: 1, dev: 1, byte: 0 });
-    r.after = await H.all(w, rs); F.shut();
-    return r;
-  } finally { X.small = false; }
-};
-{
-  const g = await seeded(HUB);
-  ok(g.seeded && g.weighs < g.file / 20 && g.first > 0 && g.turn > 50 && g.tail && g.page && !g.refused, `a window seeded at its start: its later pages go on counting the turns as its first answer did (the first card is of turn ${g.turn}); its list weighs ${g.weighs} bytes, the seed in it, of a file of ${g.file}`, g);
-  ok(g.after === 'resident-moved', 'after a restart its seed is gone: refused as moved, never answered unseeded', g);
-  const bare = await red('answered-unseeded', { 'src/transcript-service.js': [['      if (list.seed) seedView(mm, structuredClone(list.seed), list.start);\n', '']] }, seeded);
-  ok(!bare.threw && bare.seeded && bare.tail && !bare.page, 'RED (its seed not applied at a page): the turns are counted from one again', { page: bare.page, threw: bare.threw });
 }
 
 console.log('§6 the list by itself');

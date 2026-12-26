@@ -288,7 +288,7 @@ await leg('§4', async () => {
   const st = await dm.transcriptOp('folds', refOf(SIDS.a), { q: { kind: 'status' } });
   ok(!!st && st.known === true && st.budget === 32 * MiB && !!st.res && st.res.count > 0 && st.res.bytes === 2 * 1024 * 4 + 64 && st.counted >= st.res.bytes,
     `on the machine the column lives in its agent's folds (in place on its own loop), counted under the device's budget (${st && st.budget} bytes) — ${st && st.res && st.res.count} results, ${st && st.res && st.res.bytes} bytes`, st);
-  ok(FOLDS.DEVICE_BUDGET === 32 * MiB && FOLDS.DEVICE_PAGE.bytes === 4 * MiB && FOLDS.DEVICE_PAGE.ms === 50 && CX_SRC.includes('pool.inPlace ? FOLDS.DEVICE_PAGE : FOLDS.PAGE'),
+  ok(FOLDS.DEVICE_BUDGET === 32 * MiB && FOLDS.DEVICE_PAGE.bytes === 4 * MiB && FOLDS.DEVICE_PAGE.ms === 50 && CX_SRC.includes('pool.inPlace ? FOLDS.DEVICE_PAGE : '),
     'paged by the device\'s page (4 MiB or 50 ms, its loop turning between pages: src/adapters/codex.js foldedCall), never the hub\'s 64 MiB');
   // MEASURED: the column of the two fixtures' result counts (test-ax-budget's 2136, test-chat-paging §4i (e)'s 135), read in the agent
   const measure = async (sid, n) => {

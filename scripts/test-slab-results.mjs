@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // test-slab-results.mjs — THE SLAB's RESULTS (lane lg-rewind; 主开发 r10436 / r10571): an older page drawn by E1's slab (the hub's
-// gapSlabAt, its local road — every older page of a load whose resident is unseeded)
+// gapSlabAt, its local road — every older page asked while the walk of its file is not home)
 // draws a call whose result lies past the slab's last line WITH that result, as the whole conversion draws it. The folds worker's RESULT
 // COLUMN (src/transcript-folds.js resStep / resLines) names the answering line, read back there; the hub asks it inside the page's own
 // wait. Every scene is a made-up transcript written at run time in this run's scratch HOME (never a real one); every pool a STAND-IN in
@@ -265,7 +265,7 @@ await leg('§4', async () => {
   const devFar = cardOf(dev.messages.map((m) => ({ ...m, id: m.id.replace(/^gap:/, `${PREFIX}:`) })), FAR);
   ok(asksOf(pool, n1) === 0 && !!devFar && devFar.status === 'pending' && agentSlab
     && AG.includes("t.mm = createMessageManager('claude', sid, { farResults: false });")
-    && /cutKey, results: true, \.\.\.road\.opts \}\);/.test(RT),
+    && /transcripts\.gapSlabAt\([^\n]* cutKey, results: true, \.\.\.road, /.test(RT),
     'the device\'s road: a slab asked without `results` asks no column (and on the machine its agent asks one only when the hub asks results — road (B)), and its live tail says no far result; the hub\'s gap route asks with it');
 });
 

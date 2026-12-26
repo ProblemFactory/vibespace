@@ -865,7 +865,7 @@ SECT.push(['⑭', Date.now()]);
   // THE DEEP HIT (ten lines 6(e)): the jump read keeps its page's FIRST 4 MiB from `startLine` — when the 300 lines above a hit hold
   // more, the page ends before the hit; the REAL _seekTeleport then asks once more from the hit's own line, and the hit's card is in
   // the page it draws (the heavy suite's leg ② lands on it in a real browser)
-  const tele = (SRC) => methodOf(SRC, '    async _seekTeleport(line) {', '    async jumpToFileMatch(match) {', { t: (x) => x });
+  const tele = (SRC) => methodOf(SRC, '    async _seekTeleport(line) {', '    async jumpToFileMatch(match) {', { t: (x) => x, ofPage: (el) => el });
   const DEEP = 304, rect = () => ({ top: 0, height: 100 });
   const teleWith = async (fn) => {
     const drawn = [], asks = [];
@@ -1504,7 +1504,7 @@ SECT.push(['㉒', Date.now()]);
 {
   const SEEK_SRC = read('src/lib/chat-view-seek.js'), CVS = read('src/lib/chat-view.js'), CSSX = read('public/chat.css');
   const upd = fnOf(CVS, '  _updatePosIndicator() {', '  // Convert to read-only mode');
-  const tele = (SRC) => fnOf(SRC, '    async _seekTeleport(line) {', '    async jumpToFileMatch(match) {', { t: (x) => x });
+  const tele = (SRC) => fnOf(SRC, '    async _seekTeleport(line) {', '    async jumpToFileMatch(match) {', { t: (x) => x, ofPage: (el) => el });
   const rect = () => ({ top: 0, height: 100 });
   const pillAfter = async (fn) => {
     const cls = new Set();
@@ -1790,7 +1790,7 @@ SECT.push(['㉗', Date.now()]);
     try { return new Function(...names, `return (${src});`)(...names.map((k) => free[k])); } catch { return null; }
   };
   const jumpOf = (SRC) => fnOf(SRC, '    async jumpToFileMatch(match) {', '    _scrollToNearestTs(', { cardElOf: CS.cardElOf });
-  const teleOf = (SRC) => fnOf(SRC, '    async _seekTeleport(line) {', '    async jumpToFileMatch(match) {', { t: (x) => x });
+  const teleOf = (SRC) => fnOf(SRC, '    async _seekTeleport(line) {', '    async jumpToFileMatch(match) {', { t: (x) => x, ofPage: (el) => el });
   const press = async (jump, tele, hit, own = {}) => {
     const asks = [];
     const v = { _teleported: true, _gapMapFile: 'MARK-A', _programmaticScroll: false, _jumpGuardTimer: null, _disposed: false, _messageList: { querySelectorAll: () => [] },
