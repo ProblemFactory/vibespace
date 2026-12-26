@@ -132,17 +132,26 @@ const sectionsEnd = async () => {
 // every module this process loads (the censuses it imports read through the same fs). A write, a rename or a removal of a path
 // under the checkout drops what is remembered for it (the suite writes none today — §51 — but a planted copy never reads stale).
 // A listing is handed back as a COPY (a caller may sort it). Same asserts, same order: only the cost moves.
+// WHAT STAYS IN MEMORY (B-2ec7): each thread held every text it had ever read to its end, some 450 MB (a text with one letter
+// outside Latin-1 takes two bytes for every letter, and nearly all have one). Now a text of src/ stays: half of the sections go over
+// all of it, 124 MB. Of the other files' texts the last used stay, up to LOOSE_MOST bytes, and one that was let go is read again when
+// it is asked for: going over every script again costs about a fifth of a second, keeping them 260 MB in each thread. So a section
+// keeps what it FOUND in a file, never the file's text or its tree (a piece cut from a text holds the whole text).
 {
   const REPO_ = REPO + path.sep, NM = path.sep + 'node_modules' + path.sep, GITD = REPO_ + '.git';   // git's own files: read fresh (git writes them)
   const mine = (p) => { if (typeof p !== 'string' && !(p instanceof URL)) return null; const a = path.resolve(p instanceof URL ? p.pathname : p); return a.startsWith(REPO_) && !a.includes(NM) && !(a === GITD || a.startsWith(GITD + path.sep)) ? a : null; };
-  const texts = new Map(), lists = new Map();
+  const SRC_ = REPO_ + 'src' + path.sep, LOOSE_MOST = 32 * 2 ** 20;
+  const ofSrc = new Map(), loose = new Map(), lists = new Map(); let held = 0;   // `loose`: every text outside src/, the last used last; `held`: their bytes, two a letter
+  const trim = () => { for (const [k, t] of loose) { if (held <= LOOSE_MOST) break; held -= 2 * t.length; loose.delete(k); } };
   const realRead = fs.readFileSync, realList = fs.readdirSync;
   fs.readFileSync = function readFileSync(p, opts) {
     const enc = typeof opts === 'string' ? opts : opts && typeof opts === 'object' && Object.keys(opts).length === 1 ? opts.encoding : undefined;
     const a = (enc === 'utf8' || enc === 'utf-8') && mine(p);
     if (!a) return realRead.apply(this, arguments);
-    let v = texts.get(a);
-    if (v === undefined) { v = realRead.call(this, a, 'utf8'); texts.set(a, v); }
+    if (a.startsWith(SRC_)) { let v = ofSrc.get(a); if (v === undefined) { v = realRead.call(this, a, 'utf8'); ofSrc.set(a, v); } return v; }
+    let v = loose.get(a);
+    if (v !== undefined) loose.delete(a); else { v = realRead.call(this, a, 'utf8'); held += 2 * v.length; }
+    loose.set(a, v); trim();
     return v;
   };
   fs.readdirSync = function readdirSync(p, opts) {
@@ -153,13 +162,15 @@ const sectionsEnd = async () => {
     if (v === undefined) { v = realList.call(this, a, opts); byOpts.set(key, v); }
     return v.slice();
   };
-  const forget = (p) => { const a = mine(p); if (!a) return; for (const k of [...texts.keys()]) if (k === a || k.startsWith(a + path.sep)) texts.delete(k); for (const k of [...lists.keys()]) if (k === a || k.startsWith(a + path.sep) || a.startsWith(k + path.sep)) lists.delete(k); };
+  const forget = (p) => { const a = mine(p); if (!a) return; for (const m of [ofSrc, loose]) for (const [k, t] of [...m]) if (k === a || k.startsWith(a + path.sep)) { m.delete(k); if (m === loose) held -= 2 * t.length; } for (const k of [...lists.keys()]) if (k === a || k.startsWith(a + path.sep) || a.startsWith(k + path.sep)) lists.delete(k); };
   for (const name of ['writeFileSync', 'appendFileSync', 'rmSync', 'unlinkSync', 'rmdirSync', 'mkdirSync', 'copyFileSync', 'cpSync', 'symlinkSync', 'linkSync', 'truncateSync']) {
     const real = fs[name]; fs[name] = function () { forget(name === 'copyFileSync' || name === 'cpSync' || name === 'symlinkSync' || name === 'linkSync' ? arguments[1] : arguments[0]); return real.apply(this, arguments); };
   }
   { const real = fs.renameSync; fs.renameSync = function (a, b) { forget(a); forget(b); return real.apply(this, arguments); }; }
   (await import('node:module')).syncBuiltinESMExports();   // a module that imported { readFileSync } by name reads through it too
 }
+// [name, text] of each file in its turn: a census that walks the scripts once holds one text, never the list of them (B-2ec7)
+const eachText = (files, name = (f) => f) => ({ * [Symbol.iterator]() { for (const f of files) yield [name(f), fs.readFileSync(path.join(REPO, f), 'utf8')]; } });
 let pass = 0, fail = 0;
 const ROOT_DIR_DCHS = new URL('..', import.meta.url).pathname;
 // (a worker callback's check while the worker is INSIDE another section is counted there, in that section's lines, unmarked — never
@@ -5617,18 +5628,20 @@ await section(async () => { const NAME_DIGESTS = new Set([
     return bad;
   };
   const ls = spawnSync('git', ['-C', REPO, 'ls-files', '-z', '-co', '--exclude-standard'], { encoding: 'utf-8', env: gitEnvFrom(process.env), maxBuffer: 64 * 1024 * 1024 });
-  const tree = [];
-  for (const rel of String(ls.stdout || '').split('\0').filter(Boolean)) {
-    let b; try { b = fs.readFileSync(path.join(REPO, rel)); } catch { continue; }
-    if (!b.subarray(0, 8192).includes(0)) tree.push([rel, b]);   // B-128b: the bytes — the census walks them, never a decoded copy
-  }
+  let texts = 0;
+  const tree = { * [Symbol.iterator]() {   // B-2ec7: a file's bytes live for its turn (all of them at once were 380 MB outside the heap)
+    for (const rel of String(ls.stdout || '').split('\0').filter(Boolean)) {
+      let b; try { b = fs.readFileSync(path.join(REPO, rel)); } catch { continue; }
+      if (!b.subarray(0, 8192).includes(0)) { texts++; yield [rel, b]; }   // B-128b: the bytes — the census walks them, never a decoded copy
+    }
+  } };
   const bad = nameCensus(tree, NAME_DIGESTS, NAME_EXEMPT);
-  ok(ls.status === 0 && tree.length > 1000 && bad.length === 0, `public repo hygiene: ${tree.length} text files carry none of the ${NAME_DIGESTS.size} listed real names (offenders: ${bad.join(', ') || 'none'}${ls.status === 0 ? '' : `; git ls-files exit ${ls.status}`})`);
+  ok(ls.status === 0 && texts > 1000 && bad.length === 0, `public repo hygiene: ${texts} text files carry none of the ${NAME_DIGESTS.size} listed real names (offenders: ${bad.join(', ') || 'none'}${ls.status === 0 ? '' : `; git ls-files exit ${ls.status}`})`);
   // CONTROLS — an invented word stands in for a listed name (the list cannot be planted without writing the name):
   // planted in a scratch copy of one doc as a word, inside an id, before CJK and in capitals ⇒ red; one extra
   // same-letters word in an exempt file ⇒ red; the unplanted copy ⇒ green.
   const PLANT = 'quillonve', D = new Set([crypto.createHash('sha256').update(PLANT).digest('hex')]);
-  const doc = String(tree.find(([rel]) => rel === 'docs/kb-file-structure.md')?.[1] || '');
+  const doc = read('docs/kb-file-structure.md');
   const ctl = [
     ['the clean copy', [['docs/kb-file-structure.md', doc]], {}, false],
     ['a planted word', [['docs/kb-file-structure.md', `${doc}\nThe owner saw Quillonve here.\n`]], {}, true],
@@ -5740,15 +5753,15 @@ await section(async () => {
     const dead = Object.entries(exempt).flatMap(([f, [ps]]) => ps.filter((p) => !used.has(f + ':' + p)).map((p) => `${f}:${p}`));
     return { red, rows, dead };
   };
-  const files81 = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => /^test-.*\.mjs$/.test(f) || /-stub.*\.mjs$/.test(f)).sort()
-    .map((f) => [f, fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')]);
+  const names81 = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => /^test-.*\.mjs$/.test(f) || /-stub.*\.mjs$/.test(f)).sort();
+  const files81 = eachText(names81.map((f) => 'scripts/' + f), (f) => f.slice(8));
   const j81 = judge81(files81, EXEMPT);
   for (const r of j81.rows) console.log('    ' + r);
-  ok(j81.red.length === 0, `§81 ${files81.length} suites: ${j81.rows.length} name a literal loopback endpoint, all EXEMPT rows (${Object.keys(EXEMPT).length}) — no fixed fixture endpoint${j81.red.length ? ' — RED (use scratch.mjs deadPort() / listen(0)):\n      ' + j81.red.join('\n      ') : ''}`);
+  ok(j81.red.length === 0, `§81 ${names81.length} suites: ${j81.rows.length} name a literal loopback endpoint, all EXEMPT rows (${Object.keys(EXEMPT).length}) — no fixed fixture endpoint${j81.red.length ? ' — RED (use scratch.mjs deadPort() / listen(0)):\n      ' + j81.red.join('\n      ') : ''}`);
   ok(j81.dead.length === 0, `§81 every EXEMPT row covers a hit (a dead row would hide a new fixed port)${j81.dead.length ? ' — DEAD: ' + j81.dead.join(' ') : ''}`);
   // CONTROLS: the incident's shape planted back into the real suite, a literal through a name / a concatenation, a
   // dead port and a comment that must stay quiet, a dead EXEMPT row
-  const eph = files81.find(([f]) => f === 'test-browser-ephemeral.mjs')[1];
+  const eph = fs.readFileSync(path.join(REPO, 'scripts/test-browser-ephemeral.mjs'), 'utf8');
   const planted = eph.replace(/\$\{DEAD_CDP3\}/g, '19888');
   const c = (name, src) => judge81([[name, src]], EXEMPT).red.length > 0;
   const r81 = [
@@ -5879,8 +5892,9 @@ await section(async () => {
   const EXEMPT = { 'test-architecture.mjs': [1, '§81b\'s red at will forms the pick as it was, on purpose'] };
   const pickers = (src) => src.split('\n').filter((l) => SHAPE.test(l)).length;
   const judge81d = (files, debt, exempt) => {
-    const red = [], dead = [], names = new Set(files.map(([f]) => f));
+    const red = [], dead = [], names = new Set();
     for (const [f, src] of files) {
+      names.add(f);
       const c = pickers(src), row = debt[f] !== undefined ? debt[f] : (exempt[f] ? exempt[f][0] : 0);
       if (c > row) red.push(`${f}: ${c} (its row ${row})`);
       else if (c < row) dead.push(`${f}: ${c} (its row ${row})`);
@@ -5888,11 +5902,11 @@ await section(async () => {
     for (const f of [...Object.keys(debt), ...Object.keys(exempt)]) if (!names.has(f)) dead.push(`${f}: no such suite`);
     return { red, dead };
   };
-  const files81d = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => /^test-.*\.mjs$/.test(f) || /-stub.*\.mjs$/.test(f)).sort()
-    .map((f) => [f, fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')]);
+  const names81d = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => /^test-.*\.mjs$/.test(f) || /-stub.*\.mjs$/.test(f)).sort();
+  const files81d = eachText(names81d.map((f) => 'scripts/' + f), (f) => f.slice(8));
   const j81d = judge81d(files81d, DEBT, EXEMPT);
   const owed = Object.values(DEBT).reduce((x, y) => x + y, 0);
-  ok(j81d.red.length === 0, `§81d ${files81d.length} suites: no new own picker — the debt list holds ${Object.keys(DEBT).length} suites (${owed} pickers) that join scratch.mjs in later units${j81d.red.length ? ' — RED (take the port from scratch.mjs freePort / deadPort): ' + j81d.red.join(' · ') : ''}`, j81d.red);
+  ok(j81d.red.length === 0, `§81d ${names81d.length} suites: no new own picker — the debt list holds ${Object.keys(DEBT).length} suites (${owed} pickers) that join scratch.mjs in later units${j81d.red.length ? ' — RED (take the port from scratch.mjs freePort / deadPort): ' + j81d.red.join(' · ') : ''}`, j81d.red);
   ok(j81d.dead.length === 0, `§81d every debt row counts what its suite holds (the list only shrinks)${j81d.dead.length ? ' — DEAD: ' + j81d.dead.join(' · ') : ''}`, j81d.dead);
   // CONTROLS: the shapes are built in pieces, so this file's own text never holds one
   const L0 = 'listen(' + '0';
@@ -9561,10 +9575,10 @@ await section(async () => {
   // tier row, no suite, no other script (the allow list itself and this census are the two places that may)
   const HAND_ONLY = "by hand only, on the owner's word for that run; never a gate";
   const later = allowRows.filter((r) => r.kind === 'by-hand');
-  const namers = (scripts) => later.flatMap((r) => scripts.filter(([f, t]) => f !== 'scratch.mjs' && f !== 'test-architecture.mjs' && f !== r.suite && t.includes(r.suite.replace(/\.mjs$/, ''))).map(([f]) => `${f} names ${r.suite}`));
-  const scriptTexts = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => /\.(m?js|sh)$/.test(f)).map((f) => [f, read('scripts/' + f)]);
-  const named = namers(scriptTexts), inTiers = later.filter((r) => read('scripts/ci.mjs').includes(`name: '${r.suite.replace(/\.mjs$/, '')}'`)).map((r) => r.suite);
-  const plantedTier = namers([['ci.mjs', read('scripts/ci.mjs').replace("  { name: 'test-home-verdict',", `  { name: '${(later[0] || { suite: 'x.mjs' }).suite.replace(/\.mjs$/, '')}', tier: 'heavy', why: 'planted' },\n  { name: 'test-home-verdict',`)]]);
+  const namers = (f, t) => (f === 'scratch.mjs' || f === 'test-architecture.mjs' ? [] : later.filter((r) => f !== r.suite && t.includes(r.suite.replace(/\.mjs$/, ''))).map((r) => `${f} names ${r.suite}`));
+  const named = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => /\.(m?js|sh)$/.test(f)).flatMap((f) => namers(f, read('scripts/' + f)));   // a file's text goes with it (B-2ec7)
+  const inTiers = later.filter((r) => read('scripts/ci.mjs').includes(`name: '${r.suite.replace(/\.mjs$/, '')}'`)).map((r) => r.suite);
+  const plantedTier = namers('ci.mjs', read('scripts/ci.mjs').replace("  { name: 'test-home-verdict',", `  { name: '${(later[0] || { suite: 'x.mjs' }).suite.replace(/\.mjs$/, '')}', tier: 'heavy', why: 'planted' },\n  { name: 'test-home-verdict',`));
   ok(later.length >= 1 && gateOf(later.every((r) => r.why.startsWith(HAND_ONLY))) && named.length === 0 && inTiers.length === 0 && plantedTier.length === later.length && verdictOf(allowRows.filter((r) => r.kind === 'suite').every((r) => !r.why.startsWith(HAND_ONLY))),
     `§113 every BY-HAND allow-list row (${later.map((r) => r.suite).join(', ')}) is by hand only: its reason begins «${HAND_ONLY}», and no ci.mjs tier, suite or other script names or imports it (CONTROL: its name planted in a tier list is red)${named.length || inTiers.length ? ' — ' + [...named, ...inTiers].join(', ') : ''}`);
   // (c3) THE WATCHERS (主开发 17:06Z item C): only a HOME_WATCHERS row reads the handed home (scratch.mjs handedHome), its reason
