@@ -37,7 +37,7 @@ export function worldsIn(ROOT) {
     const put = (m) => (p, h) => { routes[`${m} ${p}`] = h; }, app = { get: put('GET'), post: put('POST'), patch: put('PATCH'), delete: put('DELETE'), put() { }, use() { } };
     const tg = new TaskGroupManager({ dataDir, homeDir: path.join(ROOT, tag, 'home'), ...WIRE.memberNames(active, keyOf), onChange() { } });
     const mount = () => WIRE.mountRoutes({ app, tasks: tg, taskFanout: { mark: () => ({}) }, activeSessions: active, sameToken: (a, b) => a === b, serverSetting: () => undefined, sessionStatusKey: keyOf, spendGuard: null });
-    const own = {}, { convOps: mounted } = far ? onClock(clk, mount) : mount(), convOps = far && far.OPS ? onClock(clk, () => far.OPS.forDeps(own)) : O || mounted;
+    const own = {}, { convOps: mounted } = mount(), convOps = far ? onClock(clk, () => (far.OPS || mounted).forDeps(own)) : O || mounted;   // (the hub's shared ops were made as their file was read, with the computer's own timers: a ladder of theirs would never step here)
     const keepAt = (sock, facts) => { records.set(sock, { ...(records.get(sock) || {}), ...JSON.parse(J(facts)) }); }, keep = (s, facts) => keepAt(s.sockName, facts);
     let shut = false; const savePicks = (rows) => { if (shut) return null; let n = 0; for (const { key, ...row } of rows) { const next = STATED.picksInto(state, key, row); if (next) { state = { ...state, ...next }; n++; } } return n; };
     const carrySaved = (from, to, how) => { if (shut) return null; const r = STATED.savedInto(state, from, to, how); if (r) state = { ...state, ...r.state }; return r ? { n: r.n, config: r.config } : { n: null, config: {} }; };

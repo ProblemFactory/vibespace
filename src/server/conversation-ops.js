@@ -1113,7 +1113,7 @@ function opsOver(getDeps) {
    *  codex-session-store deviceOwnThreadAsk; a word of its own in the record, no add waits for it). Row B-fb3d: a paired terminal's program outlives its link and a restart of VibeSpace, and the terminal that comes back to it goes out with no id:
    *  the machine answers «not-held» from then on, for as long as that program runs, and an older conversation brought back in it by then would be told by nobody */
   function openedThere(id, s, at) {
-    if (!s || !s.host || !(Number(at) > 0) || s._openedThere) return;   // (the first answer's stands for as long as that program runs: forgetOpened. One that came back is told by its program's own birth from then on, a moment later: src/claude-lock-rule.js markRoot)
+    if (!s || !s.host || !(Number(at) > 0) || s._openedThere) return;   // (the first answer's stands for as long as that program runs: forgetOpened. One that came back is told by the date of its holder's mark from then on, a moment earlier: src/claude-lock-rule.js markRoot)
     s._openedThere = at;
     try { if (s.sockName && typeof D().keepStart === 'function') D().keepStart(s, { openedThere: at }, id); } catch (err) { console.warn(`[tasks] ${id}: when its machine started its program is not in its record (${(err && err.code) || 'an error'}); a restart reads its machine again`); }
   }

@@ -1016,7 +1016,7 @@ function owedByDead(sockFile, dm, o) {
   const picks = !!dm.picks && typeof dm.picks === 'object' && dm.picks.saved !== true, ticked = !!dm.ticked && !o.sure;   // (row B-604a: of what was ticked for it, nothing is moved while its window may still come back: that window owes it)
   if (!picks && !ticked) return;
   try {
-    const OPS = require('./conversation-ops.js'), s = { mode: dm.mode || 'terminal', backend: dm.backend || 'claude', host: dm.host || null, createdAt: dm.createdAt || null, claudeSessionId: dm.claudeSessionId || null, backendSessionId: dm.backendSessionId || dm.claudeSessionId || null,
+    const OPS = require('./conversation-ops.js'), s = { mode: dm.mode || 'terminal', backend: dm.backend || 'claude', host: dm.host || null, _agentdSession: !!dm.agentdSession, createdAt: dm.createdAt || null, claudeSessionId: dm.claudeSessionId || null, backendSessionId: dm.backendSessionId || dm.claudeSessionId || null,
       forkedFrom: dm.forkedFrom || null, _forkRequested: restoredForkPending(dm), _forkSourceId: restoredForkSource(dm), _begunId: typeof dm.begunId === 'string' ? dm.begunId : null, _effort: dm.effort || null, _savedAtStart: dm.savedAtStart && typeof dm.savedAtStart === 'object' ? dm.savedAtStart : null, _picks: dm.picks };
     const st = standingBack(s, dm);   // (row B-0848: a terminal that was nobody owes the one it held until that one was proven left; one nobody had spoken to yet owes nothing: noteOwed)
     const id = widOf(dm) || 'sess-' + sockFile.replace(/^cw-/, ''); Object.assign(s, startBack(s, dm), st); if (ticked) OPS.noteTicks(id, s, o.stands); if (ticked && o.stands && o.stands.orphan) ticksSaid.add(o.stands.orphan);

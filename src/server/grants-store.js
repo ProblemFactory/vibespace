@@ -91,7 +91,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
       else if (r && typeof r === 'object' && GM.DOORS.includes(r.door) && typeof r.resource === 'string') rows.set(keyOf(r.door, r.resource), r);   // judged as it is: admits refuses it by name
       else bad.push(r);
     }
-    for (const w of Array.isArray(raw.outWaits) ? raw.outWaits : []) if (w && typeof w.to === 'string' && Array.isArray(w.from)) waits.set(w.to, { to: w.to, from: w.from.filter((f) => typeof f === 'string'), by: String(w.by || 'window-went-on'), at: Number(w.at) || 0, code: typeof w.code === 'string' ? w.code : null, ...(typeof w.here === 'string' && w.here ? { here: w.here } : {}) });
+    for (const w of Array.isArray(raw.outWaits) ? raw.outWaits : []) if (w && typeof w.to === 'string' && Array.isArray(w.from)) waits.set(w.to, { to: w.to, from: w.from.filter((f) => typeof f === 'string'), by: String(w.by || 'window-went-on'), at: Number(w.at) || 0, code: typeof w.code === 'string' ? w.code : null, ...(typeof w.here === 'string' && w.here ? { here: w.here } : {}), ...(typeof w.on === 'string' && w.on ? { on: w.on } : {}) });
   } catch (e) {
     if (e && e.code === 'ENOENT') absent = true;
     else { unreadable = `${path.basename(file)} could not be read (${e && e.code ? e.code : 'unparsable'}: ${e && e.message})`; log(`[grants] ${unreadable} — every grant is refused by name until it is repaired`); }
@@ -573,7 +573,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   function saveWaits() { waitsDue = true; if (!unreadable && !owed) hand(); }
   /** does a row that leaves one of `names` out, as memory has it, as the disk has it, or as it is on its way between them, wait for the disk */
   const inTheAir = (names) => [...open].some(([k, o]) => [rows.get(k), ...lying(k, o, flying).map((x) => x.was)].some((r) => !!r && GM.normRow(r).ok && GM.leaveOutAlong(r, names, 'the-next-one').added > 0));
-  api.leftOutWaits = (to) => { const w = waits.get(String(to)); return w ? { from: w.from.slice(), by: w.by, code: w.code || null } : null; };
+  api.leftOutWaits = (to) => { const w = waits.get(String(to)); return w ? { from: w.from.slice(), by: w.by, code: w.code || null, ...(w.on ? { on: w.on } : {}) } : null; };
   /** settles as soon as `leaveOutAlong` answers something else for `to` than «not landed», or the write failed (at once where nothing is on its way): ask it again then */
   api.leftOutLanding = (to) => new Promise((done) => { noteWaits.add({ to: String(to), done }); noteSettled(!open.size); });
   /** every conversation something is still owed to */
@@ -582,12 +582,12 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   api.payLeftOut = () => { for (const w of [...waits.values()]) api.leaveOutAlong(w.from, w.to, w.by, w); };
   /** is one of `names` left out of anything, or owed it → true also where nobody can read that now (a Restart asks: src/server/window-standing.js begins) */
   api.leavesOut = (names) => !!(owed || unreadable) || names.some((n) => waits.has(String(n))) || inTheAir(names) || [...rows.values()].some((r) => GM.normRow(r).ok && GM.leaveOutAlong(r, names, 'the-next-one').added > 0);
-  api.leaveOutAlong = (from, to, by = 'window-went-on', { here = '' } = {}) => {   // (here: the program `to` began in on this machine, row B-2484, GM.leaveOutAlong)
+  api.leaveOutAlong = (from, to, by = 'window-went-on', { here = '', on = '' } = {}) => {   // (here: the program `to` began in on this machine, row B-2484, GM.leaveOutAlong · on: the paired machine it began on, row B-8656: a start that names no conversation waits for what is owed on its own machine alone, window-standing.js typedHeld)
     if (!laidFor.has(String(to))) { laidFor.set(String(to), new Map()); if (laidFor.size > WAITS_MAX) laidFor.delete(laidFor.keys().next().value); }
-    const was = waits.get(String(to)), own = (Array.isArray(from) ? from : [from]).map(String), names = [...new Set([...own, ...own.flatMap((n) => (waits.get(n) || { from: [] }).from), ...(was ? was.from : [])])], local = here || (was && was.here) || '', r = ACTS.run(null, () => leaveOutNow(names, to, by, local));   // (no act of the request it runs in: a window's own look writes this, an unlock, a landing. Whoever asks there is answered for what they asked)
+    const was = waits.get(String(to)), own = (Array.isArray(from) ? from : [from]).map(String), names = [...new Set([...own, ...own.flatMap((n) => (waits.get(n) || { from: [] }).from), ...(was ? was.from : [])])], local = here || (was && was.here) || '', there = on || (was && was.on) || '', r = ACTS.run(null, () => leaveOutNow(names, to, by, local));   // (no act of the request it runs in: a window's own look writes this, an unlock, a landing. Whoever asks there is answered for what they asked)
     const news = r.ok ? !!was : !was || was.from.length !== names.length || was.code !== r.code;
     if (news) {
-      if (r.ok) waits.delete(String(to)); else waits.set(String(to), { to: String(to), from: names, by: String(by), at: was ? was.at : now(), code: r.code, ...(local ? { here: local } : {}) });
+      if (r.ok) waits.delete(String(to)); else waits.set(String(to), { to: String(to), from: names, by: String(by), at: was ? was.at : now(), code: r.code, ...(local ? { here: local } : {}), ...(there ? { on: there } : {}) });
       if (waits.size > WAITS_MAX) { const [first] = waits.keys(); waits.delete(first); log(`[grants] more than ${WAITS_MAX} conversations wait to be left out: the oldest is let go`); }
     }
     if (news) saveWaits();

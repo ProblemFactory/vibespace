@@ -212,20 +212,22 @@ function answerOf(a) {
 /** THE ROOT OF A TERMINAL THAT CAME BACK TO ITS PROGRAM (r17919): after a lost link or a start of the hub the terminal is an attach to the program that machine holds, and that one is not below it. The mark its holder keeps names it: <home>/.vibespace/hold/<terminal's name>/p,
  *  written once by one rename before the program runs (src/spawn/dial-hold.js INNER): its number, its birth, the boot, its holder's two. THIS IS A SECOND READER of that form; one leg of scripts/test-dial-terminal-hold.mjs writes it by the real text and reads it here. The name becomes
  *  part of a path, so it passes the holder's own rule first. → { root: { pid, start }, openedAt } · { state }: 'unread': no such file yet, or not to be read now · 'not-held': that program has no holder (no dtach there: it ended with its terminal) · 'no-procfs': a birth in
- *  another form than the kernel's · 'none': that program is over; another one under its number, or another boot, is another program (a boot id that cannot be read is no other boot). `openedAt` = when it started, by the kernel's clock and that machine's, a second early */
-const HELD_SID_RE = /^[A-Za-z0-9_-]{1,64}$/, HZ = 100;
+ *  another form than the kernel's · 'none': that program is over; another one under its number, or another boot, is another program (a boot id that cannot be read is no other boot). `openedAt` = when the mark was written, a second early: the moment before the program ran, by the clock
+ *  that dates its lock and its conversations' files. The kernel's own count of a start is no such date: what it counts from moves with every change of that machine's clock, a laptop that slept too, and a lock older than the date is refused */
+const HELD_SID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const heldName = (sid) => typeof sid === 'string' && HELD_SID_RE.test(sid);
 const readNow = (f) => { const fs = require('fs'); return fs.promises.readFile(f, { encoding: 'utf8', flag: fs.constants.O_RDONLY | fs.constants.O_NONBLOCK }); };   // (a pipe under a mark's name is never waited on: it reads as empty)
-async function markRoot(sid, { home, readFile = readNow } = {}) {
+const madeNow = async (f) => { const fs = require('fs'); return (await fs.promises.stat(f)).mtimeMs; };
+async function markRoot(sid, { home, readFile = readNow, madeAt = madeNow } = {}) {
   if (!heldName(sid)) return { state: 'not-held' };
   const at = path.join(home, '.vibespace', 'hold', sid), of = (f) => readFile(f).then(String, (e) => (e && e.code === 'ENOENT' ? null : undefined));
-  const [bare, p, boot, stat] = await Promise.all([of(path.join(at, 'bare')), of(path.join(at, 'p')), of('/proc/sys/kernel/random/boot_id'), of('/proc/stat')]);
+  const [bare, p, boot, made] = await Promise.all([of(path.join(at, 'bare')), of(path.join(at, 'p')), of('/proc/sys/kernel/random/boot_id'), madeAt(path.join(at, 'p')).catch(() => 0)]);
   if (typeof bare === 'string') return { state: 'not-held' };
   if (typeof p !== 'string') return { state: 'unread' };
   const [pid, start, then] = p.split('\n'), n = Number(pid), now = (boot || '').trim(); if (/^u./.test(start || '')) return { state: 'no-procfs' };
   if (!Number.isInteger(n) || n <= 1 || !TOKEN_RE.test(start || '')) return { state: 'unread' };
   if ((then && now && then !== now) || !(await stillThere([n, start], { readFile }))) return { state: 'none' };
-  const since = Number((/^btime (\d+)$/m.exec(stat || '') || [])[1]) || 0; return since ? { root: { pid: n, start }, openedAt: Math.floor((since - 1 + ticksOf(start) / HZ) * 1000) } : { state: 'unread' };
+  return made > 0 ? { root: { pid: n, start }, openedAt: Math.floor(made) - 1000 } : { state: 'unread' };
 }
 /** …and of any terminal in the agent's table: a way back (`kept`: the name of its holder's mark, an earlier window's where this one went back into its program) is looked up at each question until its mark told it, and has its birth from then on → { birth } · { state } */
 async function rootOf(rec, { mark = null, platform = process.platform } = {}) {

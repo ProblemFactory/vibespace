@@ -14,12 +14,12 @@ import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { turn, cid, HOME } from './lib/standing-world.mjs';
-import { quiet, quietly, idOf, told, STATED_THERE, hubAgain, worldsIn } from './lib/goes-on-world.mjs';
+import { quiet, quietly, idOf, told, STATED_THERE, hubAgain, worldsIn, outsOf } from './lib/goes-on-world.mjs';
 
 const REPO = path.resolve(new URL('..', import.meta.url).pathname), require = createRequire(import.meta.url), ROOT = scratch('goes-on-there');
 const { ok, report } = checker({ whole: true });
 const J = JSON.stringify, read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), same = (a, b) => J(a) === J(b);
-const W = require('../src/window-standing.js'), SW = require('../src/server/window-standing.js'), LR = require('../src/claude-lock-rule.js'), DF = require('../src/discovery-facts.js'), CODEX = require('../src/codex-session-store.js');
+const W = require('../src/window-standing.js'), SW = require('../src/server/window-standing.js'), LR = require('../src/claude-lock-rule.js'), DF = require('../src/discovery-facts.js'), CODEX = require('../src/codex-session-store.js'), CO = require('../src/server/conversation-ops.js');
 const STAND = 'src/server/window-standing.js', OPSF = 'src/server/conversation-ops.js', LADDER = 'src/server/claude-there.js', RULE = 'src/claude-lock-rule.js';
 const MC = mutantCopies('window-goes-on-there', REPO), cutOf = (f, a, b, tag, ...more) => MC.load(f, more.reduce((t, [x, y]) => anchored(t, x, y, tag), anchored(read(f), a, b, tag)), tag);
 /** the ops over a changed copy of the ladder */
@@ -39,7 +39,7 @@ function agent({ skew = 0, old = false, before = false, platform = 'linux', L = 
   const file = (fp) => { const m = /^\/proc\/(\d+)\/stat$/.exec(fp), at = m ? a.w.pc.proc(m[1]) : fp === '/proc/stat' ? `${HOME}/proc/stat` : fp.startsWith('/proc/') ? `${HOME}/proc/boot_id` : fp; return a.w.pc.fsp.readFile(at); };
   const dm = { helloInfo: () => ({ platform, capabilities: a.old ? ['probe'] : ['probe', 'claude-own-conversation'] }), claudeOwnConversation: async (id, { after = 0 } = {}) => {
     a.asked.push([id, after]); if (!a.linked) throw lost(); if (a.mute) return new Promise((_, no) => { a.out.push(no); }); if (a.old) throw Object.assign(new Error('older'), { code: 'host_needs_daemon' });
-    const r = a.recs.get(id), rec = r ? { openedAt: r.openedAt, kept: r.kept, birth: r.root ? Promise.resolve(r.root) : r.birth } : null, mark = async (name) => { const m = await L.markRoot(name, { home: HOME, readFile: file }); if (m.root) kept.set(r, { ...m.root, at: m.openedAt }); return m; };
+    const r = a.recs.get(id), rec = r ? { openedAt: r.openedAt, kept: r.kept, birth: r.root ? Promise.resolve(r.root) : r.birth } : null, mark = async (name) => { const m = await L.markRoot(name, { home: HOME, readFile: file, madeAt: async (fp) => (await a.w.pc.fsp.stat(fp)).mtimeMs }); if (m.root) kept.set(r, { ...m.root, at: m.openedAt }); return m; };
     const out = await L.answerFor(rec, { walk, mark, platform, still: async (by) => !!by && (statOf(by[0]) || {}).start === by[1], after, now: there }); if (r && rec.kept && rec.birth) Object.assign(r, { openedAt: rec.openedAt, birth: rec.birth });
     if (before) for (const f of ['readAt', 'answered', 'parent', 'firstAt']) delete out[f]; return out; } };
   /** it opened this terminal: its root there is what stands above the program */
@@ -95,8 +95,10 @@ console.log('— ③ AN OLDER ONE BROUGHT BACK, AND THE WAY HOME');
   const t = await terminal('older'), O = cid('old'); t.w.pc.talk(O, { at: t.w.there() - 9 * 86400000 }); const at = await quietly(() => t.w.start('sess-1', O, 'resume')); await t.pass(20); t.w.pc.lock(t.s.program, O, { since: t.w.there() }); await t.pass(3000);
   const gone = t.stands(), p = await quietly(() => t.w.prompt('sess-1', O)), shown = W.standingShown(t.s, t.w.clk.now()), refused = { code: 0 }; SW.current().gate({ path: '/api/agent/session-status', headers: { authorization: 'Bearer ' + t.s.agentToken }, body: {} }, { status: (c) => { refused.code = c; return { json: (o) => { refused.is = o.code; } }; } }, () => { refused.on = true; });
   ok(same(told(at), []) && same(gone, [null, 'went-on']) && same(told(p), []) && same(t.w.listed(O), []) && shown.is === 'other' && shown.named === O && refused.code === 409, 'the window is nobody: the older one is told nothing of the window\'s, is in none of its groups, its tools are refused by name, and the page is told which one runs there', { gone, told: told(p), shown, refused });
-  t.w.pc.lock(t.s.program, t.A, { since: t.w.there() }); await quietly(() => t.w.start('sess-1', t.A, 'resume')); await t.pass(6000);
+  const home = async (v) => { v.w.pc.lock(v.s.program, v.A, { since: v.w.there() }); await quietly(() => v.w.start('sess-1', v.A, 'resume')); await v.pass(6000); }; await home(t);
   ok(same(t.stands(), [t.A, null]) && same(told(await quietly(async () => { t.s._groupSeenAt = null; t.s._groupSnap = null; return t.w.start('sess-1', t.A, 'resume'); })), ['Harbour', 'Lighthouse']), 'its program goes back to the one before: the window is that one\'s again, and it is told its groups', t.stands());
+  const v = await terminal('older-red', { HUBS: cutOf(STAND, 'const early = !last && (past || ', 'const early = !last && (false || ', 'judged-by-what-was-kept') }), P = cid('old'); v.w.pc.talk(P, { at: v.w.there() - 9 * 86400000 }); await quietly(() => v.w.start('sess-1', P, 'resume')); await v.pass(20); v.w.pc.lock(v.s.program, P, { since: v.w.there() }); await v.pass(3000); await quietly(() => v.w.prompt('sess-1', P)); await home(v);
+  ok(same(v.stands(), [null, 'went-on']), 'RED (judged by the answer that machine still kept as the call came): it names the older one still, so the window stays nobody\'s though its program is back', v.stands());
 }
 
 console.log('— ④ A PROGRAM INSIDE THAT CALLS');
@@ -117,13 +119,13 @@ console.log('— ⑤ WHAT IS HANDED INTO THE WINDOW MEANWHILE');
   /** a message, a group, what a start owes and a tick come while it is in doubt; then the doubt is over, for a program inside had called */
   const run = async (tag, { DVM = require('../src/server/conversation-deliver.js'), PAYM = require('../src/server/start-ticks.js'), ...o } = {}) => {
     const t = await terminal(tag, o), { w, s, A } = t, D = deliverOf(w, tag, DVM), C = cid('inside'), has = new Set(); await t.pass(6000);
-    const pay = PAYM.create({ activeSessions: () => w.active, keyOf: (x) => (idOf(x) ? `claude:${idOf(x)}` : ''), stores: { channel: { nameOf: () => 'Harbour', stand: (_r, ats) => ats.map(({ cid: c }) => ({ given: has.has(c), left: false })), give: async (_r, { cid: c }) => { has.add(c); return { ok: true }; } } }, keepRecord: async () => true, saveOffers: () => 1, offersOf: () => [], log: quiet }); w.ops.provide({ ticks: pay }); if (o.OPS) w.parts.ticks = pay;
+    const pay = PAYM.create({ activeSessions: () => w.active, keyOf: (x) => (idOf(x) ? `claude:${idOf(x)}` : ''), stores: { channel: { nameOf: () => 'Harbour', stand: (_r, ats) => ats.map(({ cid: c }) => ({ given: has.has(c), left: false })), give: async (_r, { cid: c }) => { has.add(c); return { ok: true }; } } }, keepRecord: async () => true, saveOffers: () => 1, offersOf: () => [], log: quiet }); const hand = (ticks) => (o.OPS || CO).provide({ ticks }); hand(pay);   // (a changed copy of the ops hears of its parts by itself)
     try {
       await quietly(() => w.prompt('sess-1', C, { chain: [{ pid: 90001, start: '9000100', file: 'c1' }, ...s.chain] }));
       Object.assign(s, { _birthBind: { groupId: w.gid.Quay, groupIds: [w.gid.Quay], by: null }, _picks: { account: 'acct-7' }, _ticked: DEBT, _ticksHere: hereOf(DEBT) });
       const look = async () => { await quietly(async () => { w.ops.settleBirthGroups(); w.ops.settlePicks(); pay.settle(); await turn(20); }); const said = await quietly(() => D.deliverToConversation(A, 'a line for it', { kind: 'peer', fromName: 'another agent' })), wake = D.wakeBlock(A); return { group: w.listed(A).includes('Quay'), account: w.saved(A)[0], tick: has.has(A), message: said.inTerminal === true, why: /is being asked which conversation/.test(said.reason || ''), wake: !!wake && /is being asked which conversation/.test(wake.why) }; };
       const first = [t.doubt(), await look()]; await t.pass(1500); await turn(20); return [first, [t.doubt(), await look()]];
-    } finally { w.ops.provide({ ticks: null }); }
+    } finally { hand(null); }
   };
   const HELD = { group: false, account: null, tick: false, message: true, why: true, wake: true }, OVER = { group: true, account: 'acct-7', tick: true, message: false, why: false, wake: false }, r = await run('meanwhile');
   ok(same(r, [[true, HELD], [false, OVER]]), 'a message, a wake, a group, what its start owes and a tick wait until its machine has said which conversation runs there; a second later that is known, and each of them goes its way by itself', r);
@@ -140,6 +142,10 @@ console.log('— ⑥ A LINK THAT IS AWAY IN BETWEEN');
   ok(same(r.slice(0, 5), [true, true, false, true, 'own']), 'the machine cannot be asked: the window is in doubt for a minute, as long as a window of this computer is asked about, and then stays what it was, as before this row; whoever would end or start by its id is told nothing new either', r.slice(0, 5));
   ok(same(r.slice(5), [[null, 'went-on'], [['windows-went-on-sess-1', 'The pier']], 0]), 'its link is back: that machine is asked once, the window has gone on, and the person is told so by the name it had', r.slice(5));
   ok(same(deaf[5], [deaf[5][0], null]) && deaf[5][0] !== null && deaf[6].length === 0, 'RED (a link that is back asks nothing): it stands as the conversation it left for as long as its window lives', deaf.slice(5));
+  // back some seconds after the call, and so before anybody there has said whose that call was
+  const soon = async (tag, o) => { const t = await terminal(tag, o); await t.pass(6000); t.m.linked = false; const { X } = await clears(t), out = [t.doubt()]; await t.pass(3000); t.m.linked = true; await quietly(async () => { t.w.ops.askedThere.programBack('sess-1', t.s); }); out.push(t.doubt(), idOf(t.s) === t.A); await t.pass(6000); return [...out, idOf(t.s) === X, t.doubt()]; };
+  const back = await soon('back-soon'), hasty = await soon('back-soon-red', { HUBS: cutOf(STAND, 'if (!back) doubtOver(id, s);', 'doubtOver(id, s);', 'over-as-it-is-back') });
+  ok(same(back, [true, true, true, true, false]) && same(hasty, [true, false, true, true, false]), 'its link is back within that minute: the window stays in doubt until its machine has answered, so nothing is handed into it meanwhile; RED (a link that is back ends the doubt): it is the one before again, for whoever hands something in, though its program runs the next one', { back, hasty });
 }
 
 console.log('— ⑦ A START OF THE HUB, AND AN AGENT THAT DOES NOT KNOW THESE ANSWERS');
@@ -160,17 +166,20 @@ console.log('— ⑦ A START OF THE HUB, AND AN AGENT THAT DOES NOT KNOW THESE A
 
 console.log('— ⑧ THE WAY BACK TO A PROGRAM THE MACHINE HELD, BY ITS HOLDER\'S MARK');
 {
-  // the link lost before the first answer; the terminal comes back to its program, which is not below it any more: its holder's mark names it. Then the person goes on with an older conversation
+  // the link lost before the first answer; the terminal comes back to its program, which is not below it any more: its holder's mark names it. Then the person goes on with an older conversation.
+  // That machine's clock was set ten minutes on while the program ran (a laptop that slept), so what its kernel counts a start from has moved with it, and the program's own lock has not
   const HOLD = `${HOME}/.vibespace/hold/sess-1`, run = async (tag, o = {}) => { const t = await terminal(tag, { quietStart: true, win: { fresh: true }, ...o }), { w, m, s, A } = t, ask = (fn) => quietly(async () => { fn(); });
-    w.pc.write(`${HOME}/proc/boot_id`, 'boot-7\n'); w.pc.write(`${HOME}/proc/stat`, `cpu 1\nbtime ${Math.floor(w.there() / 1000) - 62 - Number(s.program)}\n`);
+    w.pc.write(`${HOME}/proc/boot_id`, 'boot-7\n'); w.pc.write(`${HOME}/proc/stat`, `cpu 1\nbtime ${Math.floor(w.there() / 1000) - 62 - Number(s.program) + 600}\n`);
     m.mute = true; await ask(() => w.ops.askedThere.arm('sess-1', s)); await t.pass(2500); const out = [s._idThere, idOf(s)]; m.cut(); m.mute = false; await t.pass(50000);
     m.recs.set('sess-1', { kept: 'sess-1', openedAt: null, birth: null }); m.linked = true; await ask(() => w.ops.askedThere.programBack('sess-1', s)); await t.pass(40000); out.push(s._idThere || null, idOf(s));   // its holder has not written the mark yet
-    w.pc.write(`${HOLD}/p`, `${s.program}\nl${s.program}00\nboot-7\n${s.wrapper}\nl${s.wrapper}00\n`); await t.pass(40000); const first = [idOf(s) === A, w.listed(A)];
+    w.pc.write(`${HOLD}/p`, `${s.program}\nl${s.program}00\nboot-7\n${s.wrapper}\nl${s.wrapper}00\n`, { changed: s.createdAt - 1 }); await t.pass(40000); const first = [idOf(s) === A, w.listed(A)];
     const old = cid('old'); w.pc.talk(old, { at: w.there() - 9 * 86400000 }); await quietly(() => w.start('sess-1', old, 'resume')); await t.pass(20); w.pc.lock(s.program, old, { since: w.there() }); await t.pass(7000); return { out, first, then: t.stands(), has: w.listed(old) }; };
   const r = await run('mark'), red = await run('mark-red', { on: { L: cutOf(RULE, 'if (rec.kept && !rec.birth) {', 'if (rec.kept) return { state: \'not-held\' }; if (false) {', 'no-reader-of-the-mark') } });
   ok(same(r.out, ['waiting', null, 'waiting', null]) && same(r.first, [true, ['Harbour', 'Lighthouse']]), 'the link lost before the first answer, the way back: asked on while the mark is not written, and then its conversation is the window\'s, in the groups of its start', { out: r.out, first: r.first });
   ok(same(r.then, [null, 'went-on']) && same(r.has, []), '…and as the person goes on there with an older one, the window has left the first, as any', { then: r.then, has: r.has });
   ok(red.first[0] === false && red.then[0] === null && red.then[1] === null, 'RED (an agent that does not read the mark, as before this row): a terminal whose link was lost before its first answer never has a conversation', { first: red.first, then: red.then });
+  const moved = await run('mark-red-2', { on: { L: cutOf(RULE, 'return made > 0 ? { root: { pid: n, start }, openedAt: Math.floor(made) - 1000 } : { state: \'unread\' };', 'const boots = Number((/^btime ([0-9]+)/m.exec(String(await of(\'/proc/stat\'))) || [])[1]) || 0; return { root: { pid: n, start }, openedAt: Math.floor((boots - 1 + ticksOf(start) / 100) * 1000) };', 'dated-by-the-kernel') } });
+  ok(moved.first[0] === false && moved.then[0] === null, 'RED (dated by what the kernel counts from): that clock was set meanwhile, so the program\'s own lock looks older than the program and is refused, for as long as it runs', { first: moved.first, then: moved.then });
 }
 
 console.log('— ⑨ A LIST TO PICK FROM, AND A START LINE SENT AGAIN');
@@ -195,10 +204,18 @@ console.log('— ⑩ WHO ELSE ASKS');
   // a conversation may lie on two machines: a terminal of another one runs nothing of a start here
   const t = await terminal('on'), O = cid('old'); t.w.pc.talk(O, { at: t.w.there() - 9 * 86400000 }); await quietly(() => t.w.start('sess-1', O, 'resume')); await t.pass(20); t.w.pc.lock(t.s.program, O, { since: t.w.there() }); await t.pass(3000); const on = (at) => !!W.windowMayRun(t.w.active, O, at);
   ok(same([on(), on({ on: 'm1' }), on({ on: null }), on({ on: 'm2' })], [true, true, false, false]), 'an older one runs there: a start of it for that machine is refused by the terminal that runs it; one for this computer or for a third machine is not');
-  // typed arguments of a start there: a named one is asked by its id, and a list or «the last one» by what that machine's open terminals owe
-  const owes = async (tag, args, host) => { const outs = { along: () => 'locked', stillOwed: () => true }, v = await terminal(tag, { outs }), X = v.w.clears('sess-1'); v.w.pc.talk(X, { at: v.w.there() }); await quietly(() => v.w.start('sess-1', X, 'clear')); await v.pass(3000); for (const x of v.s._outOwed || []) x.why = 'list'; const r = await quietly(async () => { const p = SW.current().typedHeld(args(X), '/w', host); await v.w.clk.pass(6000); return p; }); return r ? r.code : null; };
-  const typed = [await owes('typed-id', (x) => ['--resume', x], 'm1'), await owes('typed-last', () => ['--continue'], 'm1'), await owes('typed-last-else', () => ['--continue'], 'm2')];
-  ok(same(typed, ['resume-left-out', 'resume-left-out', null]), 'typed --resume <id> or --continue for that machine waits for what a person\'s narrower word still owes the one an open terminal there began; for another machine it does not', typed);
+  // typed arguments of a start: a named one is asked by its id, and a list or «the last one» by what is still owed on the machine it starts on, by the grants' own note of it: the real store, one list of it full
+  const GS = require('../src/server/grants-store.js'), WIDE = ['browser-profile', 'bp-wide'], conv = (key) => ({ kind: 'conversation', key }), MANY = Array.from({ length: 255 }, (_, i) => conv(`conv-many-${i}`));
+  const owes = async (tag, { ended = false, ...o } = {}) => {
+    const g = GS.create({ memory: true, log: () => { } }), v = await terminal(tag, { ...o, outs: outsOf(() => g) }); g.set(...WIDE, { to: [{ kind: 'everyone' }], except: [conv(v.A), ...MANY] }, 'user'); const { X } = await clears(v); await v.pass(3000);
+    if (ended) { SW.current().ended('sess-1', v.s); v.w.active.delete('sess-1'); }
+    const held = async (args, host) => { const r = await quietly(async () => { const p = SW.current().typedHeld(args, '/w', host); await v.w.clk.pass(6000); return p; }); return r ? (r.code === 'resume-left-out' ? r.resumeId === X || 'here' : r.code) : null; };
+    const there = [await held(['--resume', X], 'm1'), await held(['--continue'], 'm1'), await held(['--resume'], 'm1')], else_ = [await held(['--continue'], 'm2'), await held(['--resume'], 'm2'), await held(['--resume'], null)];
+    g.leaveOutAlong(v.A, cid('here')); return { there, else_, here: [await held(['--resume'], null), await held(['--resume'], 'm2')] }; };   // (…and one that is owed to a conversation of this computer)
+  const HELD = { there: [true, true, true], else_: [null, null, null], here: ['here', null] }, open = await owes('typed-open'), closed = await owes('typed-closed', { ended: true });
+  ok(same(open, HELD) && same(closed, HELD), 'typed --resume <id>, a list or --continue for that machine wait for what a person\'s narrower word still owes the one begun there, whether its terminal still stands or not; a start on another machine, or here, does not, and what is owed here holds one here alone', { open, closed });
+  const any = await owes('typed-red-1', { HUBS: cutOf(STAND, " && (on || '') === (host || '')", '', 'whichever-machine') }), unnamed = await owes('typed-red-2', { ended: true, HUBS: cutOf(STAND, "s.backend || 'claude', s.host || '');", "s.backend || 'claude');", 'no-machine-in-the-note') });
+  ok(any.else_.every(Boolean) && same(unnamed.there, [true, null, null]) && unnamed.else_[2] === true, 'RED twice: the machine is not looked at, and a list to pick from is refused here and on any other for what one machine owes; the note does not name it, and that machine\'s own list lets it be picked, wider than the one before it', { any, unnamed });
   const src = [read('src/ws-create.js'), read('src/server/usage-pool-engine.js')];
   ok(/mayRunIt = [^\n]*on: data\.hostId \|\| null/.test(src[0]) && src[1].split('on: s.host || null').length + src[1].split('on: t.host || null').length >= 5, 'the start and the pool\'s own restarts say which machine they mean', { pool: src[1].split('on: s.host || null').length + src[1].split('on: t.host || null').length });
 }
