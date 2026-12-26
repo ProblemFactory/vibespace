@@ -40,6 +40,7 @@ const STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')
 // TB, TC and F1 stay alone: they hold the loop, or judge a bound on it. Every row is judged and printed where it stood
 const BESIDE = STAND.make(path.join(ROOT, 'stand-beside'));
 const lives = [];
+let stalls = 0;
 const mkW = (o = {}) => { const W = SW.create({ log: quiet, workerPath: SAND.path, durableMs: 1500, ...o }); lives.push(W); return W; };
 let dn = 0;
 const dirOf = (n) => { const d = path.join(ROOT, `${n}-${++dn}`); fs.mkdirSync(d, { recursive: true }); return d; };
@@ -240,10 +241,15 @@ console.log('D2. F2 (主开发 r4551): the put-back is ON DISK, or said');
   ok(said.length === 1 && !/acct|account/i.test(said[0]) && hush(() => ar.statusFor('s1')).armed === true, 'D3 a put-back that cannot land is said ONCE in the journal, a count and a code (not-durable), no account — the arm stands in memory', { said, armed: ar.statusFor('s1').armed });
 }
 
+// The scenes above are judged: their writers end here. D3 leaves a refused write behind, tried again a second later by the product's own clock,
+// and on a loaded machine that second is over inside a scene below
+for (const W of lives.splice(0)) { try { W.stop(); } catch { } }
 console.log('M. F1 (主开发 r4551): at most ONE bounded wait a tick');
 {
   const stallRun = async (Mod) => {
-    plantWindow(); const d = dirOf('m'), W = mkW({ graceMs: 600 });   // its bound: a third of the grace, 200 ms
+    // a stand-in of its own: M1 and N1 count what THIS writer asked of the disk, and `applied` of the shared one says what anybody's did
+    const stand = STAND.make(path.join(ROOT, 'stand-m' + (stalls += 1))), applied = (kind) => stand.applied('auto-resume.json').filter((x) => x === kind).length;
+    plantWindow(); const d = dirOf('m'), W = mkW({ graceMs: 600, workerPath: stand.path });   // its bound: a third of the grace, 200 ms
     let flushes = 0; const f0 = W.flushSync, d0 = W.durable; W.durable = (...a) => { flushes++; return d0(...a); };   // r11645: a record's landing is asked on the reply road (durable)
     const auth = [], rel = [], sent = [], logs = [];
     const sessions = new Map(['m1', 'm2', 'm3'].map((k) => [k, sess()]));
@@ -253,7 +259,7 @@ console.log('M. F1 (主开发 r4551): at most ONE bounded wait a tick');
     const resets = Date.now() + 60000;
     for (const k of sessions.keys()) hush(() => ar.armIfEnabled(k, sessions.get(k), resets, '5h limit'));
     f0([fileOf(d)]); await setupLanded(W, fileOf(d)); flushes = 0;   // r6087: the setup's write landed
-    SAND.holdUntil('auto-resume.json');   // PLACED: the writer's thread holds its write until the leg lifts it (a fact, never a clock — r10680), past the 200 ms bound
+    stand.holdUntil('auto-resume.json');   // PLACED: the writer's thread holds its write until the leg lifts it (a fact, never a clock — r10680), past the 200 ms bound
     const n1 = hush(() => ar.tick(resets + AR.GRACE_MS + 1));
     await ar.whenSettled();   // r11645: the tick's records are out together; their answers come at the bound
     const askedBefore = flushes; hush(() => ar.fireNow('m1', 'a pool move')); const afterRefusal = flushes - askedBefore; await ar.whenSettled();   // F1: refused at once until the next tick
@@ -266,7 +272,7 @@ console.log('M. F1 (主开发 r4551): at most ONE bounded wait a tick');
     const snap = () => JSON.stringify({ s: W.stats().map(({ oldestAgeMs, maxAgeMs, ...x }) => x), p: W.pending(fileOf(d)), w: W.waits() });
     const before = snap(); for (let q = 0; q < 100; q++) W.laneHeld(fileOf(d));
     const readsOnly = snap() === before;
-    SAND.unhold('auto-resume.json');
+    stand.unhold('auto-resume.json');
     await waitFor(() => !W.laneHeld(fileOf(d)) && !W.stats().some((x) => x.file === fileOf(d) && x.inflight), 10000, 'the stalled write to settle');
     W.flushDeadline = (b = 200) => b; W.durable = (f, o = {}) => { flushes++; return d0(f, { ...o, timeoutMs: 60000 }); }; flushes = 0;   // r8102: the writer free again, judged on the leg's clock (each landing waits for its own end)
     const n3 = hush(() => ar.tick(resets + AR.GRACE_MS + 3)), f3 = flushes;
