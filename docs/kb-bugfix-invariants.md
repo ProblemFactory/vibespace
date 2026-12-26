@@ -1281,6 +1281,7 @@ WHAT TO KEEP:
 - A bound that refuses a whole batch and tries again does the same work again. A bound belongs on what is MADE, before it is made.
 - One bound is not enough: many cards of nothing, a few dear ones and one very long message each pass two of the three.
 - Between two portions the list is anybody's: laid anew, trimmed at its head, a card placed below the place reached. A cursor goes no further than the lowest card it left open, and the end is a look by ids, not the count. A list that is being laid anew has no end yet: whoever walks it waits till it is whole.
+- What left in one turn had its order for nothing. Spread over several, whatever goes last (here the heal, which deletes by the names the cards wear NOW) must first send what came between (a card's new name): else it judges the old rows by the new names.
 
 GATE: scripts/test-search-live-portions.mjs (cards that count who looks at them, and in which turn; it asks no clock).
 
