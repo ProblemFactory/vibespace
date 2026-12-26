@@ -88,7 +88,7 @@ const hub = (M = REAL) => {
   const get = async (which, w, query) => {
     let status = 200, body = null;
     const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };
-    await doors[which]({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, ...Object.fromEntries(Object.entries(query).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, String(v)])) }, headers: {}, on() { } }, res);
+    await doors[which]({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, ...(which === 'g' ? { mark: '1' } : {}), ...Object.fromEntries(Object.entries(query).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, String(v)])) }, headers: {}, on() { } }, res);
     return { status, ...(body || {}) };
   };
   const H = { M, get, made, seen,

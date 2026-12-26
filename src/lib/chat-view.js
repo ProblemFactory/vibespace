@@ -11232,6 +11232,7 @@ class ChatView {
     try { this._cvSlabIO?.disconnect(); } catch { }
     try { this._seatRo?.disconnect(); } catch { } this._seatRo = null;   // 主开发 r8097 (5): the observer on the «not loaded» line ends with the view
     try { this._stopGapSettle?.('disposed'); } catch { }   // 主开发 r2251: no observer outlives the view
+    this._endLateWaits?.();   // …nor the waits of a page to be put right (主开发 r18081)
     // B-360d (A) r1374: a HISTORY window (its id `view-…`) tells the server it is gone, so its tail's hold ends with it
     try { const vid = this._viewHoldId || (String(this.sessionId || '').startsWith('view-') ? this.sessionId : null); if (vid) this.ws?.send?.({ type: 'view-close', sessionId: vid }); } catch { }
     try { this._clearAttachHold(); } catch { }   // B-a26e: a closed view's attach hold ends (its timer, its queue slot, its line)

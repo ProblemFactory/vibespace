@@ -638,7 +638,7 @@ export function installChatSeek(ChatView) {
       this._trace?.('gapUp:req', { cursor: markerEl._gapCursor, via, whole: whole ? 1 : 0 });
       // E1 (主开发 r7068): the hub session id rides the ask (the probe and the «info» ask too since r8097 (A)) — the hub mints the slab's
       // ids in this conversation's own form (and the release's when it is not this conversation's); a person's press asks the machine
-      const where = before ? `&before=${encodeURIComponent(before)}` : `&endLine=${markerEl._gapCursor}${whole}${meetsQ(markerEl._gapAnchor)}`;
+      const where = before ? `&before=${encodeURIComponent(before)}` : `&endLine=${markerEl._gapCursor}${whole}${meetsQ(markerEl._gapBare || markerEl._gapAnchor)}`;
       // 主开发 r10016 (a): THE ASK's OWN RECORD — the file it carries (the road's own mark, else its start's; a jumped view's, the file it
       // jumped in) and the counts, taken as it is sent; its reply is judged against this record alone (_atJudge)
       const rec = this._askRecord('up', this._atAskFile(markerEl));
@@ -770,6 +770,7 @@ export function installChatSeek(ChatView) {
       // Next (older) slab inserts above the one we just added
       if (firstInserted || note || said) markerEl._gapAnchor = firstInserted || note || said;   // a page of no new card: the older ones go above its sentences, the topmost of them
       if (!firstInserted && (note || said)) (note || said)._drawnBy = drawnBy(data);
+      markerEl._gapBare = firstInserted || note || said ? null : { _drawnBy: drawnBy(data) };   // a page with no card and no sentence: the marker says who drew it, never the card of the page below (主开发 r18081)
       if (older) markerEl._gapShort = null;   // an older part after all (a copy that left a record out); what the copy has of its own at its head (the words of a compaction) is newer, and a card of the hub's own says nothing of the file
       if (Number.isFinite(data?.fromLine)) {
         markerEl._gapCursor = data.fromLine;
@@ -991,32 +992,37 @@ export function installChatSeek(ChatView) {
     /** A PAGE THE HUB DREW BY ITSELF, FOR THE WALK OF THE FILE WAS NOT HOME YET (`late`), WITH A CARD THAT STILL SAYS IT IS RUNNING, IS PUT RIGHT WHILE IT STANDS (主开发 r18016 (2)). The page asks the same lines
      *  (`q`) again by itself, 2, 6 and 20 seconds on, till they come as the whole conversation draws them; those cards of it are drawn anew in place. No other card is touched, none is added or taken away. The
      *  sentence at the first of such pages holds for them all, so it goes with the last of them that is put right, or that a jump or a trim took from the screen (`wait`: this page's, one of them).
-     *  AN ANSWER OF THE WALK HOLDS SO MANY BYTES AND NO MORE, so of a page of big records it may cover a part: what it covers is put right, and the lines of the cards left over are asked at once, the
-     *  walk being home, from the lowest of them up; each such answer has its last line at least, so there is an end to it */
+     *  AN ANSWER OF THE WALK HOLDS SO MANY BYTES AND NO MORE, so of a page of big records it may cover a part, and none of those cards may stand there: what it covers is put right, and the lines of the cards left
+     *  over are asked at once, the walk being home, from the lowest of them up; each such answer has its last line at least, so there is an end to it. WAITED FOR AGAIN is only an answer that is not the walk's (主开发
+     *  r18081); and where the lines to ask for next are those just answered, nothing more is asked. The waits end with the window (_endLateWaits) */
     _putRight(q, data, n = 0, wait = {}) {
       const ids = new Map(data && data.cards === 'late' && q && n < 3 ? runningIn(data.messages).map((m) => [String(m.id), Number.isFinite(m.srcLine) ? m.srcLine : NaN]) : []), jumps = this._gapJumps || 0;
-      if (!ids.size) return;
+      if (!ids.size || this._disposed) return;   // (closed while the ask was on its way)
       const waits = (this._lateWaits = this._lateWaits || new Set()).add(wait);
-      const standing = () => (this._disposed || (this._gapJumps || 0) !== jumps ? [] : [...this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')].filter((g) => ids.has(g.dataset.gapId) && (g._lineFile || null) === (data.file || null)));
+      const standing = () => (this._disposed || (this._gapJumps || 0) !== jumps ? [] : [...this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')].filter((g) => ids.has(g.dataset.gapId) && g._drawnBy !== 'range' && (g._lineFile || null) === (data.file || null)));   // (read again since, as the walk draws it: right as it stands)
       wait.standing = standing;   // a page that was given up (still not home after the third ask) holds the sentence as long as its cards stand
       const over = () => { waits.delete(wait); for (const w of [...waits]) if (!w.standing().length) waits.delete(w); if (!waits.size && !this._disposed) for (const note of [...this._messageList.querySelectorAll('.chat-range-note[data-range-note="late"]')]) note.remove(); };
-      setTimeout(async () => {
+      wait.timer = setTimeout(async () => {
         for (let ask = q; standing().length;) {
           const rec = this._askRecord(`right ${data.fromLine}`, data.file), r = await this._gapFetch(`/api/session-history-gap?${ask}`, {});   // its own record, by the page it is for: two of them may be out
           const now = this._askStill(rec) && r.ok && r.data && r.data.cards === 'range' && (r.data.file || null) === (data.file || null) ? r.data : null;
           const covered = new Set(now ? [...ids].filter(([, line]) => !(line < now.fromLine || line >= now.toLine)).map(([id]) => id) : []);
-          if (!covered.size) { this._putRight(ask, { ...data, messages: data.messages.filter((m) => ids.has(String(m.id))) }, n + 1, wait); return; }
+          if (!now) { this._putRight(ask, { ...data, messages: data.messages.filter((m) => ids.has(String(m.id))) }, n + 1, wait); return; }
           const els = new Map(standing().filter((g) => covered.has(g.dataset.gapId)).map((g) => [g.dataset.gapId, g])), next = slabCardsToReplace(now.messages, new Map([...els].map(([id, g]) => [id, g._gapMark || ''])), { lines: new Map([...els].map(([id, g]) => [id, gapLineOf(g, now.file)])) });
           for (const id of covered) ids.delete(id);
-          this._withViewportAnchor(() => { for (const msg of next) this._redrawGapCard(els.get(String(msg.id)), msg, { mark: cardMark(msg) }); if (!ids.size) over(); });
+          if (covered.size) this._withViewportAnchor(() => { for (const msg of next) this._redrawGapCard(els.get(String(msg.id)), msg, { mark: cardMark(msg) }); if (!ids.size) over(); });
           this._trace?.('gapRight', { n: next.length, after: n, left: ids.size });
           if (!ids.size) return;
           const p = new URLSearchParams(q), end = Math.max(...ids.values()) + 1; for (const k of ['endLine', 'startLine', 'count', 'before', 'follows', 'want', 'meets']) p.delete(k);
-          p.set('endLine', end); p.set('count', Math.max(1, end - (Number(data.fromLine) || 0))); if (data.file) p.set('file', data.file); ask = p.toString();
+          p.set('endLine', end); p.set('count', Math.max(1, end - (Number(data.fromLine) || 0))); if (data.file) p.set('file', data.file);
+          if (p.toString() === ask) return;   // answered just now, and it says nothing of that card
+          ask = p.toString();
         }
         over();
       }, [2000, 6000, 20000][n]);
     },
+    /** …the window is closed: none of its waits holds the view, and that page's messages, any longer */
+    _endLateWaits() { for (const w of this._lateWaits || []) clearTimeout(w.timer); this._lateWaits = null; },
 
     /** THE ONE REDRAW OF A CARD DRAWN BY ITS FILE LINE, in place: an edit of it, a newer copy a later page brings (`mark`: that copy's own), the chat's look
      *  changed. A question being answered stays under the person, a part they opened stays open, and the element takes the old one's place by the

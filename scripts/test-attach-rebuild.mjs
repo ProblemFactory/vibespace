@@ -3383,21 +3383,23 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         const said = [await answerOf('one-road-word', [...SHOW_CAPS, 'history-at']), await answerOf('one-road-none', SHOW_CAPS)];
         ok(said.every((x) => JSON.stringify(x) === JSON.stringify(['attached', false])), `one road: the attach answer names none, to a page that says the word and to one that does not — ${JSON.stringify(said)}`, JSON.stringify(said));
         // A CONVERSATION THIS HUB BEGAN IS HELD FROM ITS FIRST LINE BEFORE ANY STAMP SAYS SO (主开发 r17893): a person's window of it, attached for real, looks at no file and starts no walk. One gone on with here (`_bornHere` false) has
-        // its file looked at. RED: a copy of the attach that hands no such word looks at the file of both
+        // its file looked at. RED: a copy of the attach that hands no such word looks at the file of both. …AND THE ANSWER HAS GONE BY THEN (主开发 r18081): the walk is begun with the «attached» frame written, RED: a copy with that line above the send
         const TSw = require(path.join(REPO, 'src/transcript-service.js')), CXw = require(path.join(REPO, 'src/adapters/codex.js')), realAttachWalk = TSw.attachWalk, realConvert = CXw.transcriptConvertAsync;
         const walked = async (WSHx, tag, born) => {
-          LLQ.resetLoadLine(); LLQ.setLoadLineBound(2); const whys = []; let passes = 0;
-          TSw.attachWalk = async (...a) => { const r = await realAttachWalk(...a); whys.push(r.why || 'walked'); return r; }; CXw.transcriptConvertAsync = (fp, b, q, o) => { if (q && q.kind === 'pass') passes++; return realConvert(fp, b, q, o); };
+          LLQ.resetLoadLine(); LLQ.setLoadLineBound(2); const whys = [], gone = []; let passes = 0, answers = () => -1;
+          TSw.attachWalk = async (...a) => { gone.push(answers()); const r = await realAttachWalk(...a); whys.push(r.why || 'walked'); return r; }; CXw.transcriptConvertAsync = (fp, b, q, o) => { if (q && q.kind === 'pass') passes++; return realConvert(fp, b, q, o); };
           try {
-            const R = rigB(WSHx, 1, tag, { backend: 'claude' }), sid = R.sids[0], s = R.sessions.get(sid), A = R.connect(); s._historyLoaded = true; s._bornHere = born; s._normalizer.recordsFromStart = true;
+            const R = rigB(WSHx, 1, tag, { backend: 'claude' }), sid = R.sids[0], s = R.sessions.get(sid), A = R.connect(); answers = () => R.attached(A, sid).length; s._historyLoaded = true; s._bornHere = born; s._normalizer.recordsFromStart = true;
             A.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps: SHOW_CAPS, seen: true }));
             const got = await until(() => R.attached(A, sid).length === 1 && whys.length === 1, 4000);
-            return `${got ? whys.join() : 'no-answer'}, ${passes} walks`;
+            return `${got ? whys.join() : 'no-answer'}, ${passes} walks, answers gone by then: ${gone.join()}`;
           } finally { TSw.attachWalk = realAttachWalk; CXw.transcriptConvertAsync = realConvert; }
         };
-        const UNBORN = MC.load('src/ws-handler.js', anchored(fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8'), "(require('./server/card-lines.js').bornHere(session) ? { byte: 0 } : null)", 'null', 'no word of a conversation begun here'), 'born-unsaid');
-        const w = [await walked(WSH, 'born', true), await walked(WSH, 'gone-on', false), await walked(UNBORN, 'born-red', true)];
-        ok(w[0] === 'held-whole, 0 walks' && w[1] === 'no-file, 0 walks' && w[2] === 'no-file, 0 walks', `a conversation this hub began, attached for real: «${w[0]}», its file not looked at; one gone on with: looked at («${w[1]}») — RED (the attach does not say it): «${w[2]}»`, JSON.stringify(w));
+        const WSsrc = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8'), WALK = WSsrc.split('\n').find((l) => l.includes(".attachWalk({ backend: session.backend || 'claude',")), SEND = '              ws.send(attachedFrameText(livePayload, resume,';
+        const EARLY = MC.load('src/ws-handler.js', anchored(anchored(WSsrc, `${WALK}\n`, '', 'the live walk behind its answer'), SEND, `${WALK}\n${SEND}`, 'the live answer'), 'walk-first');
+        const UNBORN = MC.load('src/ws-handler.js', anchored(WSsrc, "(require('./server/card-lines.js').bornHere(session) ? { byte: 0 } : null)", 'null', 'no word of a conversation begun here'), 'born-unsaid');
+        const w = [await walked(WSH, 'born', true), await walked(WSH, 'gone-on', false), await walked(UNBORN, 'born-red', true), await walked(EARLY, 'walk-first', true)];
+        ok(w[0] === 'held-whole, 0 walks, answers gone by then: 1' && w[1] === 'no-file, 0 walks, answers gone by then: 1' && w[2] === 'no-file, 0 walks, answers gone by then: 1' && w[3] === 'held-whole, 0 walks, answers gone by then: 0', `a conversation this hub began, attached for real: «${w[0]}», its file not looked at; one gone on with: looked at («${w[1]}») — REDS: the attach does not say it: «${w[2]}»; the walk begun above the answer: «${w[3]}»`, JSON.stringify(w));
       }
     } finally { H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
   }

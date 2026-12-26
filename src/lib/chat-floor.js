@@ -99,6 +99,7 @@ export function installChatFloor(ChatView) {
     _forgetOlder(from = null) {
       this._atStart = false;
       const s = from ? this._installSeekSentinel() : this._seekSentinel; if (!s) return;   // (none where the file's first line had been read)
+      s._gapBare = null;
       if (from) { s._gapCursor = from.line; s._gapAnchor = from.anchor; return; }
       s._gapCursor = null; s._gapAnchor = null; s._gapFile = null; s._gapOver = null; s._gapShort = null; s._gapRetryAt = 0; s._gapEpoch = (s._gapEpoch || 0) + 1;
     },

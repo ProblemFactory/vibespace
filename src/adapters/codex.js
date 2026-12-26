@@ -1428,7 +1428,7 @@ function foldLineJudged({ fp, backend = null, sent = null, line, start, end, kin
 }
 /** the turn scan's record test and judge for a conversation's program — the release's choice (codex, else claude), in ONE place */
 const _turnScanOf = (backend) => (backend === 'codex' ? { backend: 'codex', cand: (r) => _codexUserCand(r), judge: (r, l) => _codexUserTurn(r, l) } : { backend: 'claude', cand: (r) => _claudeUserCand(r), judge: (r, l) => _claudeUserTurn(r, l) });
-/** E3's op `folds` (inert: its reader is E4) — q.kind 'turnsIn' {from, to} (a range's seed: the turns before it, its base, and the
+/** E3's op `folds` (inert: its reader is E4) — q.kind 'turnsIn' {from, to} (a range's turns: the number of those before it, its base, and the
  *  turns in it), 'cutsIn' {from} (every cut row at or after a line), 'status' (what this worker holds of the file), 'idLines' {uuid}
  *  (E4: the lines whose record's own uuid it is, verified; `long` lines past the long bound handed to foldLineJudged kind 'id';
  *  `unjudged` lines no string holds), 'repeats' (the second places of the file's records: `runs` up to the line `to`), 'newestBefore'

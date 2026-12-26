@@ -400,8 +400,8 @@ try {
     ok(pr.ok === true && had > 0 && count >= had && joined > 0 && joined === pile.size - had && pile.rev === count + joined && [...was].every(([k, d]) => pile.get(k) === d), 'what the older pages lay is one pile made anew: what it held is as it was, and only what just left the list counts as new', { had, count, joined, size: pile.size, rev: pile.rev });
 
     console.log('§9 RED COPIES (the holders\')');
-    const lost = MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', [["].filter((n) => wordOf(n) === 'window'));", ']);']], 'no-seed'), 'no-seed'), y = await holders(lost), o = await later(lost);
-    ok(y.r.ok === true && !y.now.includes('_codeChangeCards') && J(o.push) === J([1, ['create'], true]), 'RED (a seed key lost): the later push to a pull request whose card left draws a second card', { now: y.now, push: o.push });
+    const lost = MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', [["].filter((n) => wordOf(n) === 'window'));", ']);']], 'no-fold'), 'no-fold'), y = await holders(lost), o = await later(lost);
+    ok(y.r.ok === true && !y.now.includes('_codeChangeCards') && J(o.push) === J([1, ['create'], true]), 'RED (a fold key lost): the later push to a pull request whose card left draws a second card', { now: y.now, push: o.push });
   });
 
   console.log('§7 WHO MAY SET A FLOOR');

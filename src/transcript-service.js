@@ -506,9 +506,11 @@ async function firstTurnWalk({ fp, backend = 'claude', prefix, threadId }) {
   return { walk: !t.joined, joined: !!t.joined };
 }
 /** 主开发 r9835 (g), r18016: THE ROAD OF AN OLDER PAGE, the route's ONE decision: the range's cards, as the whole conversation draws them, wherever the harness has a pass and the file is this machine's,
- *  WHATEVER THE LIST BELOW IT WAS READ WITH: the pages are fitted to the list, never the list to them (src/history-pass.js rangeIn). Any other harness, a paired machine's file: E1's slab, and nothing is said of it */
-function rangeRoad({ backend = 'claude', host = null, ceilLine }) {
-  return host || !require('./history-pass.js').passable(backend || 'claude') ? {} : { ranges: true, ceilLine };
+ *  WHATEVER THE LIST BELOW IT WAS READ WITH: the pages are fitted to the list, never the list to them (src/history-pass.js rangeIn). Any other harness, a paired machine's file: E1's slab, and nothing is said of it.
+ *  `told`: the asking page says that it reads the marks of an answer (`mark=1`, every page since .462). One of the release before, not loaded again yet, does not, nor whom its pages join (`meets`): the pages of the walk
+ *  and the hub's own would stand mixed there, so it is answered as its own release answered it (主开发 r18081) */
+function rangeRoad({ backend = 'claude', host = null, told = false, ceilLine }) {
+  return !told || host || !require('./history-pass.js').passable(backend || 'claude') ? {} : { ranges: true, ceilLine };
 }
 // ── A COMPRESSED CODEX RECORD ON A PAIRED MACHINE (B-574d; 主开发 r15547 (1), r15562 lines 4–7) ──
 // The machine's agent unpacks it in its own process (src/zst-plain.js, the one implementation). A machine that CANNOT (its Node is older)

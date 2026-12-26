@@ -863,14 +863,14 @@ await leg('§3 a page drawn before the walk was home is put right while it stand
   const LEFT = await put(await seekWithout('not-put-right', [['      this._putRight?.(q, data);\n      // Next (older) slab', '      // Next (older) slab']])), EARLY = await put(await seekWithout('said-with-the-first', [['if (!waits.size && !this._disposed) for', 'if (!this._disposed) for']]));   // stale-pins: kept — the red copies' own text
   ok(J(LEFT) === J({ seen: ['3000 3004 4000 4004 said 4320 · running running'], asks: 0 }) && EARLY.seen[1] === '2000 3000 3004 4000 4004 4320 · running completed', 'REDS: never asked again: both helpers run for good; the sentence taken away with the first: the second runs and nothing says it may be over', { LEFT, EARLY: EARLY.seen });
   // AN ANSWER OF THE WALK COVERS A PART OF THE PAGE (it holds so many bytes and no more, and a page of big records has more): what it covers is put right, the lines of the helpers left over are asked at
-  // once, from the lowest of them up, and the sentence stands till the last of them is right. The stand-in's answer covers 120 lines
-  const part = async (Of) => {
+  // once, from the lowest of them up, and the sentence stands till the last of them is right. The stand-in's answer covers 120 lines (`covers`), and after `spent` asks none comes any more
+  const part = async (Of, { lines = [3430, 3600, 4000], covers = 120, spent = Infinity } = {}) => {
     const due = [], real = globalThis.setTimeout, seen = [], at = () => `${x.list.cards.filter((c) => c._rawMsg && c._rawMsg.taskInfo).map((c) => c._rawMsg.taskInfo.status).join(' ')}${/said/.test(names(x.list)) ? ' · said' : ''}`;
     let x = null, first = true; x = await teleport(Of, (url) => {
       const end = Number((/endLine=(\d+)/.exec(url) || [])[1]), count = Number((/[?&]count=(\d+)/.exec(url) || [])[1]); if (!end) return JUMP;
-      if (first) { first = false; return pageWith(3420, 4020, [...[3430, 3600, 4000].map((n) => helper(n, 'running')), lineCard(4004)], { cards: 'late' }); }
-      seen.push(`${end} ${count} · ${at()}`); const from = Math.max(0, end - Math.min(count, 120));
-      return pageWith(from, end, [3430, 3600, 4000].filter((n) => n >= from && n < end).map((n) => helper(n, 'completed')), { cards: 'range' });
+      if (first) { first = false; return pageWith(3420, 4020, [...lines.map((n) => helper(n, 'running')), lineCard(4004)], { cards: 'late' }); }
+      seen.push(`${end} ${count} · ${at()}`); if (seen.length > spent) return { ok: false }; const from = Math.max(0, end - Math.min(count, covers));
+      return pageWith(from, end, lines.filter((n) => n >= from && n < end).map((n) => helper(n, 'completed')), { cards: 'range' });
     }, ROAD);
     globalThis.setTimeout = (fn, ms, ...a) => ([2000, 6000, 20000].includes(ms) ? due.push({ fn, ms }) : real(fn, ms, ...a));
     try { await x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false }); for (let k = 0; due.length && k < 8; k++) await due.shift().fn(); return [...seen, at()]; } finally { globalThis.setTimeout = real; }
@@ -878,22 +878,60 @@ await leg('§3 a page drawn before the walk was home is put right while it stand
   const inParts = await part(ChatView), ONCE_OVER = await part(await seekWithout('put-right-by-a-part', [['now ? [...ids].filter(([, line]) => !(line < now.fromLine || line >= now.toLine)).map(([id]) => id) : []', 'now ? [...ids.keys()] : []']]));   // stale-pins: kept — the red copy's own text
   ok(J(inParts) === J(['4020 2000 · running running running · said', '3601 181 · running running completed · said', '3431 11 · running completed completed · said', 'completed completed completed']) && J(ONCE_OVER) === J(['4020 2000 · running running running · said', 'running running completed']),
     'a page of big records, put right in parts: three asks one behind another, each for the lines left over, and the sentence goes with the last; RED (the first answer taken for the whole page): two helpers run for good and nothing says so', { inParts, ONCE_OVER });
+  // 主开发 r18081: …AND NONE OF THE RUNNING CARDS MAY STAND IN THE FIRST PART. That answer is the walk's all the same: the lines that end at the lowest card left are asked at once; only an answer that is not the walk's is waited for
+  const ABOVE = ['4020 2000 · running · said', '3431 11 · running · said', 'completed'], above = await part(ChatView, { lines: [3430] }), WAITED = await part(await seekWithout('part-without-a-card-waited-for', [['          if (!now) { this._putRight(ask', '          if (!covered.size) { this._putRight(ask']]), { lines: [3430] });   // stale-pins: kept — the red copy's own text
+  ok(J(above) === J(ABOVE) && J(WAITED) === J(['4020 2000 · running · said', '4020 2000 · running · said', '4020 2000 · running · said', 'running · said']),
+    'the one helper stands above the lines the first answer covers: two asks, the helper ended, the sentence gone; RED (such an answer taken for none): the same lines asked three times, and it runs for good', { above, WAITED });
+  const same = await part(ChatView, { lines: [3430], covers: 0, spent: 6 }), ROUND = await part(await seekWithout('same-lines-again', [['          if (p.toString() === ask) return;', '']]), { lines: [3430], covers: 0, spent: 6 });   // stale-pins: kept — the red copy's own text
+  ok(J(same) === J(['4020 2000 · running · said', '3431 11 · running · said', 'running · said']) && ROUND.length > 7, `an answer that says nothing of the lines it was asked for: those lines are not asked a second time, the sentence stays; RED: ${ROUND.length - 1} asks, as long as answers come`, { same, ROUND });
+  // A PAGE IS GIVEN UP when its third answer is not the walk's either: nothing more is asked, and the sentence stands as long as its cards stand so. Taken off by a trim, or read again since as the walk draws them (its
+  // helper may run in truth), they hold it no longer: it goes with the other page's last helper
+  const two = async (Of, { trim = false, again = false } = {}) => {
+    const due = [], real = globalThis.setTimeout, asks = [], running = (a, b, n, by, st) => pageWith(a, b, [helper(n, st), lineCard(n + 4)], { cards: by }); let last = false;
+    const x = await teleport(Of, (url) => {
+      const end = Number((/endLine=(\d+)/.exec(url) || [])[1]); if (!end) return JUMP; asks.push(end);
+      return end === 4020 ? running(3420, 4020, 4000, last ? 'range' : 'late', last ? 'completed' : 'running') : running(2820, end, 3000, end === 3420 ? 'late' : 'range', 'running');
+    }, ROAD), up = () => x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false }), at = () => `${names(x.list)} · ${x.list.cards.filter((c) => c._rawMsg && c._rawMsg.taskInfo).map((c) => c._rawMsg.taskInfo.status).join(' ')}`;
+    globalThis.setTimeout = (fn, ms, ...a) => ([2000, 6000, 20000].includes(ms) ? due.push({ fn, ms }) : real(fn, ms, ...a));
+    try {
+      await up(); await up(); for (let k = 0; k < 8 && due.length && due[0].ms < 20000; k++) await due.shift().fn();
+      if (due.length === 2) await due.pop().fn();   // the upper page's third, home before the lower one's
+      if (trim) x.v._trimGapDom('top', 0, 4); if (again) await up();
+      last = true; if (due.length) await due.shift().fn(); return { asks: asks.join(' '), at: at(), left: due.length };
+    } finally { globalThis.setTimeout = real; }
+  };
+  const G = '4020 3420 4020 3420 4020 3420 3420', given = await two(ChatView), cut = await two(ChatView, { trim: true }), anew = await two(ChatView, { trim: true, again: true });
+  ok(J(given) === J({ asks: `${G} 4020`, at: '3000 3004 4000 4004 said 4320 · running completed', left: 0 }), 'the third answer not the walk\'s either: that page is asked for no more, and the sentence stays for it when the other one is right', given);
+  ok(J(cut) === J({ asks: `${G} 4020`, at: '4000 4004 4320 · completed', left: 0 }) && J(anew) === J({ asks: `${G} 4000 4020`, at: '3000 3004 4000 4004 4320 · running completed', left: 0 }), 'such a page trimmed off the screen, and read again as the walk draws it: it holds the sentence of the other no longer', { cut, anew });
+  const HELD = await two(await seekWithout('trimmed-page-holds', [['for (const w of [...waits]) if (!w.standing().length) waits.delete(w); ', '']]), { trim: true }), KEPT = await two(await seekWithout('page-read-again-holds', [["ids.has(g.dataset.gapId) && g._drawnBy !== 'range' && ", 'ids.has(g.dataset.gapId) && ']]), { trim: true, again: true });   // stale-pins: kept — the red copies' own text
+  ok(HELD.at === '4000 4004 said 4320 · completed' && KEPT.at === '3000 3004 4000 4004 said 4320 · running completed', 'REDS: the sentence stands over cards that are right, for good', { HELD, KEPT });
+  // THE WAITS END WITH THE WINDOW: up to 28 s of them held a closed view, its page and its messages
+  {
+    const due = [], gone = [], real = globalThis.setTimeout, clear = globalThis.clearTimeout, late = pageWith(3420, 4020, [helper(4000, 'running')], { cards: 'late' }), x = await teleport(ChatView, (url) => (/endLine=/.test(url) ? late : JUMP), ROAD);
+    let shut = false; const y = await teleport(ChatView, (url) => { if (shut) y.v._disposed = true; return /endLine=/.test(url) ? late : JUMP; }, ROAD);
+    globalThis.setTimeout = (fn, ms, ...a) => { if (![2000, 6000, 20000].includes(ms)) return real(fn, ms, ...a); const d = { fn, ms }; due.push(d); return d; }; globalThis.clearTimeout = (t) => (due.includes(t) ? gone.push(t.ms) : clear(t));
+    let n = -1; try { await x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false }); x.v._endLateWaits(); x.v._disposed = true; const n0 = x.seen.asks.length; await due[0].fn(); n = x.seen.asks.length - n0;
+      await y.v._loadEarlierGap(y.v._seekSentinel, null, { auto: false }); shut = true; await due[1].fn(); } finally { globalThis.setTimeout = real; globalThis.clearTimeout = clear; }
+    const V = read('src/lib/chat-view.js'), at = V.indexOf('\n  dispose() {'), ends = V.slice(at, V.indexOf('\n  }\n', at)).includes('    this._endLateWaits?.();');
+    ok(due.length === 2 && J(gone) === '[2000]' && !x.v._lateWaits && n === 0 && ends, 'the window closes: the wait is taken back, one that fires in that moment asks nothing, an ask on its way then is followed by none, and the view\'s own end calls it', { due: due.map((d) => d.ms), gone, n, ends });
+  }
 }));
 await leg('§3 a page says who drew the one it joins', async () => withDoc(async () => {
   // 主开发 r18016, rule (a): what completes a card over the edge of two pages is drawn by one of them, so each ask by lines says who drew the page it joins: the walk of the whole conversation, or the hub by itself; where that page
   // is of a hub that says neither, and at the window's own list, nothing is said. A page of no new card counts as the page it is, and a card drawn anew keeps the word
   const JUMP = (by) => pageWith(4020, 4620, [lineCard(4316), lineCard(4320)], by ? { cards: by } : {}), said = (urls) => urls.map((u) => (/[?&]meets=(\w+)/.exec(u) || [0, 'none'])[1]).join(' ');
   const asks = async (Of, first, up) => {
-    const x = await teleport(Of, (url) => (/endLine=4020&/.test(url) ? pageWith(3420, 4020, up === 'bare' ? [lineCard(4316)] : [lineCard(4000)], { cards: up === 'bare' ? 'lane' : up }) : /endLine=/.test(url) ? pageWith(2820, 3420, [lineCard(3000)], { cards: 'range' }) : /startLine=4620&/.test(url) ? pageWith(4620, 5220, [lineCard(4700)], { cards: 'lane' }) : /startLine=/.test(url) && x0.n++ ? pageWith(5220, 5820, [lineCard(5300)], { cards: 'range' }) : JUMP(first)), ROAD);
+    const x = await teleport(Of, (url) => (/endLine=4020&/.test(url) ? pageWith(3420, 4020, up === 'bare' ? [lineCard(4316)] : up === 'empty' ? [] : [lineCard(4000)], { cards: up === 'bare' ? 'lane' : up === 'empty' ? 'over-budget' : up }) : /endLine=/.test(url) ? pageWith(2820, 3420, [lineCard(3000)], { cards: 'range' }) : /startLine=4620&/.test(url) ? pageWith(4620, 5220, [lineCard(4700)], { cards: 'lane' }) : /startLine=/.test(url) && x0.n++ ? pageWith(5220, 5820, [lineCard(5300)], { cards: 'range' }) : JUMP(first)), ROAD);
     const n = x.seen.asks.length, more = (d) => (d === 'up' ? x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false }) : x.v._loadLaterGap());
     await more('up'); const top = x.list.cards.find((c) => c.dataset.gapId === 's:u:L4000'); if (top) x.v._seekSentinel._gapAnchor = x.v._redrawGapCard(top) || top; await more('up'); const ups = said(x.seen.asks.slice(n)), m = x.seen.asks.length;
     for (let i = 0; i < 2; i++) { x.v._gapDownIdleUntil = 0; await more('down'); } return `${said(x.seen.asks.slice(0, n))} · ${ups} · ${said(x.seen.asks.slice(m))}`;
   }, x0 = { n: 0 };
   const run = async (Of, ...a) => { x0.n = 0; return asks(Of, ...a); };
-  const g = [await run(ChatView, 'range', 'lane'), await run(ChatView, 'late', 'range'), await run(ChatView, 'range', 'bare'), await run(ChatView, null, 'range')];
-  ok(J(g) === J(['none · range hub · range hub', 'none · hub range · hub hub', 'none · range hub · range hub', 'none · none range · none hub']), 'a jump\'s own ask names no page; the older and the newer pages behind it name the one they join, a page of no new card and a card drawn anew among them', g);
+  const g = [await run(ChatView, 'range', 'lane'), await run(ChatView, 'late', 'range'), await run(ChatView, 'range', 'bare'), await run(ChatView, null, 'range'), await run(ChatView, 'range', 'empty')];
+  ok(J(g) === J(['none · range hub · range hub', 'none · hub range · hub hub', 'none · range hub · range hub', 'none · none range · none hub', 'none · range hub · range hub']), 'a jump\'s own ask names no page; the older and the newer pages behind it name the one they join, a page of no new card, one that left neither card nor sentence (主开发 r18081) and a card drawn anew among them', g);
   const R = await run(await seekWithout('meets-unsaid', [["const meetsQ = (el) => (el && el._drawnBy ? `&meets=${el._drawnBy}` : '');", "const meetsQ = () => '';"]]), 'range', 'lane'), B = await run(await seekWithout('bare-unnamed', [['      if (!firstInserted && (note || said)) (note || said)._drawnBy = drawnBy(data);\n', '']]), 'range', 'bare'), S = await run(await viewWithout('redrawn-unnamed', [[' if (oldEl._drawnBy) newEl._drawnBy = oldEl._drawnBy;', '']]), 'range', 'lane');   // stale-pins: kept — the red copies' own text
-  ok(R === 'none · none none · none none' && B === 'none · range none · range hub' && S === 'none · range none · range hub', 'REDS: the word never said; a page of no new card, and a card drawn anew, that name nobody', { R, B, S });
+  const E = await run(await seekWithout('empty-unnamed', [['markerEl._gapBare = firstInserted || note || said ? null : { _drawnBy: drawnBy(data) };', 'markerEl._gapBare = null;']]), 'range', 'empty');   // stale-pins: kept — the red copy's own text
+  ok(R === 'none · none none · none none' && B === 'none · range none · range hub' && S === 'none · range none · range hub' && E === 'none · range range · range hub', 'REDS: the word never said; a page of no new card, and a card drawn anew, that name nobody; a page that left nothing, and the card of the page below it is asked', { R, B, S, E });
 }));
 await leg('§3 what changes while a page is on its way', async () => {
   // the hub answers with its cards as they stand; the edit made after that comes by the socket BEFORE the page is drawn

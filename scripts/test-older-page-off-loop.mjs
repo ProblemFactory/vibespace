@@ -101,7 +101,7 @@ const convOf = (turns) => Array.from({ length: turns * 2 }, (_, k) => {
 const put = (fp, recs) => { fs.mkdirSync(path.dirname(fp), { recursive: true }); fs.writeFileSync(fp, recs.map((r) => J(r)).join('\n') + '\n'); return fp; };
 const CWD = path.join(HOME, 'work', 'shed');
 const sidOf = (n) => `15241000-0000-4000-9000-${String(n).padStart(12, '0')}`;
-const q = (sid, x = {}) => ({ backendSessionId: sid, cwd: CWD, ...x });
+const q = (sid, x = {}) => ({ backendSessionId: sid, cwd: CWD, mark: '1', ...x });
 const textOf = (m) => (m && Array.isArray(m.content) ? m.content.map((b) => (b && b.text) || '').join('') : '');
 
 // the premise the refactor stands on: a copy of the service whose gap facts are read as the release read them (the locate and the

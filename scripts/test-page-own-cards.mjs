@@ -56,7 +56,7 @@ const shipped = doorOf(RT), handle = doorWith('patient');
 const ask = async (w, query, { on = true, door = handle, file = null } = {}) => {
   let status = 200, body = null;
   const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };
-  const go = () => door({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid: w.sid, ...(file ? { file } : {}), ...query }, headers: {}, on() { } }, res);
+  const go = () => door({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, mark: '1', sid: w.sid, ...(file ? { file } : {}), ...query }, headers: {}, on() { } }, res);
   await (on ? go() : laneOut(CX, go));
   return { status, ...(body || {}) };
 };

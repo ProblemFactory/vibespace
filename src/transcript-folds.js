@@ -832,7 +832,7 @@ function paged(store, payload, run) {
   } finally { _page = prev; store.atOpEnd(store.bytes() > before); }
 }
 
-/** a fold's turn list → the seed of a range [from, to): the turns before it (its base) and the turns in it */
+/** a fold's turn list → a range [from, to): the number of the turns before it (its base) and the turns in it */
 function turnsIn(list, from = 0, to = Infinity) {
   const lo = upper(list, from - 0.5, 0, list.length, 'line'), hi = upper(list, to - 0.5, lo, list.length, 'line');
   return { base: lo, turns: list.slice(lo, hi), ...(list.unjudged ? { unjudged: list.unjudged } : {}) };

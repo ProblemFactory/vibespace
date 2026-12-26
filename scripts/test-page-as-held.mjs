@@ -74,7 +74,7 @@ const service = (tag, from, to) => ["require('../transcript-service')", `require
 const ask = async (w, query, { on = null, sid = w.sid, door = handle } = {}) => {
   let status = 200, body = null;
   const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };   // what leaves the hub is its JSON, taken as it is said
-  const go = () => door({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid, ...query }, headers: {}, on() { } }, res);
+  const go = () => door({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, mark: '1', sid, ...query }, headers: {}, on() { } }, res);
   await (on === false ? laneOut(CX, go) : go());
   return { status, ...(body || {}) };
 };

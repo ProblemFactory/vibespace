@@ -1292,13 +1292,15 @@ class MessageManager extends MessageWindow {
 
   // B-437e: a rewound:true row waits for the next record — the CLI's heal row (a plain explicit one) cancels it ⇒ kb-file-structure «rewind-door.js»
   _processLastPrompt(raw, emit) {
-    if (this._pendingRowCut && raw.explicit === true && raw.rewound !== true && this._namesThePendingCut(raw.leafUuid)) { this._pendingRowCut = null; return; } // the CLI healed: no cut was made
+    if (this._pendingRowCut && this._healsThePendingCut(raw)) { this._pendingRowCut = null; return; } // the CLI healed: no cut was made
     if (this._pendingRowCut) this._flushRowCut(emit);
     if (raw.rewound !== true) return;
     const press = this.rewindMoment(raw), made = !!press && this.messages.some((m) => m && m.uuid === press.target && m.rewound);   // the CLI's answer made this cut: the row is its twin, on its own road from that message on (madeUuid)
     this._pendingRowCut = { targetUuid: typeof raw.cutUuid === 'string' ? raw.cutUuid : (press && !made && press.target) || null, leafUuid: 'leafUuid' in raw ? raw.leafUuid : undefined, madeUuid: made ? press.target : null, rk: this._currentRk, line: this._currentLine, ts: this._currentTs };
     if (press) this._flushRowCut(emit);   // r15689: its press is known, so the CLI granted it: no heal follows, and a card that came after the press stands
   }
+  /** …is this row that heal? (Asked by an older page too, of the row behind its last line: src/history-pass.js settleRow) */
+  _healsThePendingCut(raw) { return raw.explicit === true && raw.rewound !== true && this._namesThePendingCut(raw.leafUuid); }
   // B-437e: the heal row names the uncut tip — a message INSIDE the pending cut (other explicit rows — a leaf withdrawal, a
   // fork hand-off — name none of it)
   _namesThePendingCut(leafUuid) {

@@ -7,7 +7,8 @@
 // scripts/test-range-identity.mjs, is the judge). A call whose result lies past b is paired by its result line (read once).
 //   · THE FEED is the converter's own per-record step (`_processMessage(raw, false)`, convertHistory's isolation kept), never
 //     convertHistory per page: its end (`_finishHistory`) flushes a pending rewind and closes a streaming card, and runs ONLY at the
-//     file's real end — never at a page's end, never at b (the plan check's census, work note e4-stage1-fields finding 3).
+//     file's real end — never at a page's end, never at b (the plan check's census, work note e4-stage1-fields finding 3). A rewind's row
+//     that is a page's LAST line is settled there, as the record behind it settles it in the whole (rangeIn settleRow, 主开发 r18081).
 //   · A record's LINE rides as a NON-ENUMERABLE `__line`: the converter reads it (a card's srcLine) and its record key's hash of a
 //     key-less record (`h:` — JSON of the record) never sees it, so a range mints the ids the whole mints.
 //   · NO CHECKPOINT while a rewind's row waits (`_pendingRowCut`: it is flushed at the NEXT record's start under its own row's id stem,
@@ -400,15 +401,15 @@ function rangeIn(pass, entryAt, a, b, { ceil = null, apartBelow = false, apartAb
   // E4 stage 2a: the range's new cards take the PASS's mint order (its own rule: after each record, every unstamped card in order), so a
   // range card's __ord is its pass card's — the key of the marks the pass recorded
   const st = { ord: Number.isFinite(cp.ord) ? cp.ord : null };
-  // …AND A CARD THE PASS HAS NOT GOT SPENDS NO NUMBER (`cutOff`: this page's card → the pass's card that its record went into, above the page): one too many and every card behind it took its neighbour's
+  // …AND A CARD THE PASS HAS NOT GOT SPENDS NO NUMBER (`cutOff`: this page's card → { id, ord } of the pass's card that its record went into, above the page): one too many and every card behind it took its neighbour's
   // mark, and none the pass's own copy
-  const cutOff = new Map(), openAt = new Map();   // `openAt` (apartAbove): the cards standing open above the page, by kind → { id, hook }
+  const cutOff = new Map(), openAt = new Map();   // `openAt` (apartAbove): the cards standing open above the page, by kind → { id, ord, hook }
   const apartOf = (m, line) => {
     const kind = mm._lastHookCard && mm._lastHookCard.msgId === m.id ? 'hook' : mm._openSafetyStop && mm._openSafetyStop.id === m.id ? 'stop' : m.imageAttachment === true ? 'pages' : null, was = kind && openAt.get(kind);
     if (!was) return false;
     openAt.delete(kind);
     if (!((pass.folds && pass.folds.get(was.id)) || []).includes(line)) return false;
-    cutOff.set(m.id, was.id);
+    cutOff.set(m.id, was);
     // what follows is judged as the pass judged it: a hook's next record against the first one's words and time, and a stop that has both halves is over
     if (kind === 'hook') mm._lastHookCard = { ...was.hook, msgId: m.id }; else if (kind === 'stop') mm._openSafetyStop = null;
     return true;
@@ -423,16 +424,27 @@ function rangeIn(pass, entryAt, a, b, { ceil = null, apartBelow = false, apartAb
     for (const [, m] of got) if (!Number.isFinite(m.__ord)) Object.defineProperty(m, '__ord', { value: openAt.size && apartOf(m, line) ? -1 : st.ord++, enumerable: false, configurable: true, writable: true });
   };
   const feedS = (mm2, r) => { feedOne(mm2, r); stamp(r.__line); };
+  // A REWIND's ROW DRAWS ITS NOTICE ONLY ONCE THE RECORD BEHIND IT IS READ, for the CLI's heal row takes the rewind back (message-manager.js _processLastPrompt). SO THE NOTICE STANDS ON THE PAGE THAT HOLDS THE ROW,
+  // whoever draws what is below (主开发 r18081): the record behind the page's end is looked at here and settles it, as it does in the whole. Left to the page below, the notice was on no page where that one was the
+  // list or a page the hub drew by itself, neither of which knows of the row, and stood twice under a page the hub drew, which had drawn it at its own end
+  const settleRow = (from) => {
+    if (!mm._pendingRowCut) return;
+    let next = null; for (let l = from; !next && l <= pass.lastLine; l++) next = fresh(entryAt(l));
+    if (next && next.type === 'last-prompt' && mm._healsThePendingCut(next)) mm._pendingRowCut = null; else mm._flushRowCut(false);
+    stamp(null);
+  };
   for (let k = cp.line; k < a; k++) { const r = fresh(entryAt(k)); if (r) feedS(mm, r); }
+  settleRow(a);
   if (apartAbove) {
-    const last = mm._lastPlaced() || null;
-    if (mm._lastHookCard) openAt.set('hook', { id: mm._lastHookCard.msgId, hook: mm._lastHookCard });
-    if (mm._openSafetyStop) openAt.set('stop', { id: mm._openSafetyStop.id });
-    if (last && last.imageAttachment === true) openAt.set('pages', { id: last.id });
+    const last = mm._lastPlaced() || null, open = (id, hook) => ({ id, ord: (mm.messageIndex.get(id) || {}).__ord, hook });
+    if (mm._lastHookCard) openAt.set('hook', open(mm._lastHookCard.msgId, mm._lastHookCard));
+    if (mm._openSafetyStop) openAt.set('stop', open(mm._openSafetyStop.id));
+    if (last && last.imageAttachment === true) openAt.set('pages', open(last.id));
     mm._lastHookCard = null; mm._openSafetyStop = null; mm._listFacts = { behind: new Map(), end: null, shut: last };   // (`shut`: no picture record goes on in that card)
   }
   const before = new Set(mm.messageIndex.keys());
   for (let k = a; k < b; k++) { const r = fresh(entryAt(k)); if (r) feedS(mm, r); }
+  settleRow(b);
   const inRange = new Set([...mm.messageIndex.keys()].filter((id) => !before.has(id)));
   // THE STEPS AFTER b, as the whole takes them: a range's card stays OPEN to the records after it while it streams: the next text record
   // may write into it (the stream), and the next text, call or message closes it, whatever card was laid behind it (B-4fba: _openText, src/message-manager.js).
@@ -461,17 +473,18 @@ function rangeIn(pass, entryAt, a, b, { ceil = null, apartBelow = false, apartAb
   // the page they stand on draws nothing for them; from there on they stand in a card of their own, so this page's copy is never the pass's, which holds them. At most
   // FOLD_LINES_MAX lines a card: a sixty-fifth completing line is not drawn (a named limit)
   const till = edge ?? Infinity;
-  const folded = (m) => (pass.folds && pass.folds.get(cutOff.get(m.id) || m.id)) || [], taken = (m) => folded(m).filter((l) => l >= k && l < till);
+  const folded = (m) => (pass.folds && pass.folds.get((cutOff.get(m.id) || m).id)) || [], taken = (m) => folded(m).filter((l) => l >= k && l < till);
   for (const m of minted) if (folded(m).some((l) => l >= till) || (edge !== null && m.imageAttachment === true && folded(m).length >= FOLD_LINES_MAX)) atSeam.add(m.id);   // (past the bound no line is noted: where the rest stand is not known)
   {
     const fl = [...new Set(minted.flatMap(taken).filter((l) => !far.includes(l)))].sort((x, y) => x - y);
     for (const l of fl) { const r = fresh(entryAt(l)); if (r) feedS(mm, r); }
   }
   // E4 stage 2a (主开发 r9280 (3)): THE CUTS PAST THE RANGE's END — a card the range drew unmarked takes the mark the pass set it by a
-  // record at or past b (the whole's final mark)
+  // record at or past b (the whole's final mark); a card the pass has not got, by the one of the pass that its record went into
   if (pass.marks && pass.marks.size) for (const m of minted) {
-    if (m.rewound || !Number.isFinite(m.__ord)) continue;
-    const mk = pass.marks.get(m.__ord);
+    const ord = cutOff.has(m.id) ? cutOff.get(m.id).ord : m.__ord;
+    if (m.rewound || !Number.isFinite(ord)) continue;
+    const mk = pass.marks.get(ord);
     if (mk && mk.at >= b && (!mk.exact || rewoundByRecord([m], mk.exact).length === 1)) m.rewound = mk.k;   // stage 2b: never on a hash alone
   }
   // (4) THE CARRIED CARDS: a card the pass still holds FULL — every card its converter carries (an open task, a pending call, the last

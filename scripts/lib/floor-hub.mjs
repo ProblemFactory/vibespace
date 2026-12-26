@@ -43,7 +43,7 @@ export const through = async (handle, query, on = true) => {
   await (on ? go() : laneOut(CX, go));
   return { status, ...(body || {}) };
 };
-export const ask = (w, query, on = true, hub = HUB) => through(hub.gap, { backendSessionId: w.conv, sid: w.sid, ...query }, on);
+export const ask = (w, query, on = true, hub = HUB) => through(hub.gap, { backendSessionId: w.conv, sid: w.sid, mark: '1', ...query }, on);
 export const ROADS = [true, false];   // the range's cards, the hub's own page
 export const older = (w, from, to, on) => ask(w, { endLine: String(to), count: String(to - from) }, on);
 /** the older pages above line `end`, read upward as a person scrolls, `count` lines each */

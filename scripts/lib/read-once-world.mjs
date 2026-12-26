@@ -49,7 +49,7 @@ const DOOR = doorWith('patient'), TOLD = new Set();   // TOLD: every name an ans
 const ask = async (w, query, { on = false, door = DOOR } = {}) => {
   let status = 200, body = null;
   const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };
-  const go = () => door.handle({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid: w.sid, ...(w.rs ? { rs: w.rs, ...(w.held === undefined ? {} : { held: String(w.held) }) } : {}), ...query }, headers: {}, on() { } }, res);
+  const go = () => door.handle({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, mark: '1', sid: w.sid, ...(w.rs ? { rs: w.rs, ...(w.held === undefined ? {} : { held: String(w.held) }) } : {}), ...query }, headers: {}, on() { } }, res);
   await (on ? go() : laneOut(CX, go));   // `on`: the pages are the range's cards; else the hub's own, as where the walk's lane has none for it
   for (const x of [body, body && body.gap]) for (const k of Object.keys(x || {})) TOLD.add(k);
   return { status, ...(body || {}) };

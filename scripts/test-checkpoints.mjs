@@ -914,7 +914,7 @@ say('— §8 red controls (U2)');
     ['last-prompt left ignored', "      case 'last-prompt': return this._processLastPrompt(raw, emit);", "      case 'last-prompt-x': return this._processLastPrompt(raw, emit);", 'reload:cuts-from-cutUuid'],
     ['a heal that names a tool result\'s record is none', "    if (leafUuid === this._tipUuid || leafUuid === this._tipTurnUuid) return true;", '', 'reload:the-uncut-tip-is-a-tool-results-record'],
     ['…where a record of no turn stands behind it', "if (leafUuid === this._tipUuid || leafUuid === this._tipTurnUuid) return true;", "if (leafUuid === this._tipUuid) return true;", 'reload:…-and-a-system-record-stands-behind-it'],
-    ['the CLI\'s heal row not read', "    if (this._pendingRowCut && raw.explicit === true && raw.rewound !== true && this._namesThePendingCut(raw.leafUuid)) { this._pendingRowCut = null; return; }", '', 'reload:heal-row-cancels'],
+    ['the CLI\'s heal row not read', "    if (this._pendingRowCut && this._healsThePendingCut(raw)) { this._pendingRowCut = null; return; }", '', 'reload:heal-row-cancels'],
     ['the stamp is not read', "      case 'frame_stamp': return this._processFrameStamp(raw, emit);", "      case 'frame_stamp-x': return this._processFrameStamp(raw, emit);", 'stamp:uuid-on-bubble'],
     ['the wrapper\'s record is not read', "      case 'rewind_out': if (typeof raw.request_id === 'string') this._rewindAsked = { id: raw.request_id, at: Number(raw.at) || 0, seenAt: Date.now(), lastId: (this.messages[this.messages.length - 1] || {}).id || null }; return;", '', 'door:a-hub-restart-reads-the-mark-back'],
     ['every user row is the person\'s words', " || !personRow(m).person) return null;", ") return null;", 'door:whose-the-newest-is', 'src/server/rewind-requests.js'],

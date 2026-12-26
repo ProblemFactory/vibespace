@@ -131,7 +131,7 @@ const appO = express(); appO.use(routesO.router);
 const serverO = http.createServer(appO); await new Promise((r) => serverO.listen(0, '127.0.0.1', r));
 const appT = express(); appT.use(routesT.router);
 const serverT = http.createServer(appT); await new Promise((r) => serverT.listen(0, '127.0.0.1', r));
-const baseOf = (srv) => `http://127.0.0.1:${srv.address().port}/api/session-history-gap?backend=claude&backendSessionId=${SID}&cwd=${encodeURIComponent(CWD)}`;
+const baseOf = (srv) => `http://127.0.0.1:${srv.address().port}/api/session-history-gap?backend=claude&backendSessionId=${SID}&cwd=${encodeURIComponent(CWD)}&mark=1`;
 const base = baseOf(server), baseD = baseOf(serverD), baseO = baseOf(serverO), baseT = baseOf(serverT);
 const get = async (q, b = base) => { const r = await fetch(b + q); return { status: r.status, json: await r.json().catch(() => null) }; };
 /** THE PAGE's WALK: its probe first (fullturnmap, with the road's own query — the id rides it), the cursor at the answer's ceiling,

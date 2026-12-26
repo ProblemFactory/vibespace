@@ -299,7 +299,7 @@ class ChatSearch {
     // &host= is MANDATORY for a remote session (2.272.1): without it the server searched the LOCAL projects dir; `sid` names this
     // window's own conversation (the hub joins the cards it holds: their place in its list, its own notices and peer cards)
     const base = new URLSearchParams({ backend: backend || 'claude', backendSessionId, cwd: cwd || '' });
-    if (host) base.set('host', host);
+    if (host) base.set('host', host); else base.set('mark', '1');   // …as this window's older pages say it (chat-view.js _gapQueryBase): a hit of a record its file holds twice is shown at the place their rule has
     if (typeof this._byAgent === 'function' && this._byAgent()) base.set('by', 'agent');
     const sid = typeof this._getSessionId === 'function' ? this._getSessionId() : null;
     if (sid) base.set('sid', String(sid));
