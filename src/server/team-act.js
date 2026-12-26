@@ -3,8 +3,8 @@
  * A READY-MADE TEAM, MADE AND UNMADE (row B-5418; the ORCH half of src/team-plan.js; design bl-design 04 §10, 主开发 r16006 / r16113 / r16127, lane bl-design).
  *
  * A team is four things in three stores: its Task Group T and the lead's place M (src/task-groups.js), its key K (src/server/automation-engine.js, value in the vault), and
- * the grant of K to M. They do not land alike: a group and a grant are handed to their stores' writers and land a moment later, a key is on disk before its call answers. So
- * THE ORDER IS THE DISK'S, AND THE RIGHT COMES LAST: (1) T and M, M marked as being made, awaited on disk · (2) K, whose record names T · (3) M names K, and the lead is in M,
+ * the grant of K to M. Each is handed to its store's writer and lands a moment later, the disk may refuse one and take the next, and what a key or a grant gave is taken back then. So
+ * THE ORDER IS THE DISK'S, AND THE RIGHT COMES LAST: (1) T and M, M marked as being made, awaited on disk · (2) K, whose record names T, awaited · (3) M names K, and the lead is in M,
  * awaited · (4) the grant, awaited · (5) the mark goes, awaited, and only then the press is answered.
  * A step that fails takes back what stands (`takeBack`, which the delete is too); a team's end waits for the grants' rows it takes away itself and for no other, so a grant that could not be written holds nothing of it up. A team that is not whole, in its making or in its end, carries the mark: no door but the delete
  * takes it, its key does nothing, and the next start's `look` takes the whole of it away. So a press nobody was told of made nothing, and the second one makes one team with one
@@ -29,7 +29,7 @@ const said = (e) => (e && e.refusal) || (e && e.code ? no(e.code, e.message) : n
 /**
  * @param {object} o
  * @param {() => object|null} o.tasks       the Task Group store
- * @param {object} o.engine                 the automation keys' engine: mint, edit, revoke, grantLanded, workerOf, keysFor, teamKeys
+ * @param {object} o.engine                 the automation keys' engine: mintLanded, editLanded, grantLanded (each answers behind the disk), revoke, workerOf, keysFor, teamKeys
  * @param {(agent: string, folder: string) => Promise<object>} o.lineOf   src/server/team-line-read.js
  * @param {(sessionKey: string) => object|null} o.liveOf   a conversation that runs here → { backend, mode, elsewhere, caller } (`caller`: as a key's use would see it)
  * @param {() => string[]} o.agents         the agents this hub can start
@@ -82,7 +82,7 @@ function create({ tasks, engine, lineOf, liveOf = () => null, agents = () => [],
   }
   /** (2) to (4): the key of a team whose place stands. `led`: who leads from now on, null where that stays as it is */
   async function giveKey(tk, { team, M, title, held, led = null, by }) {
-    const K = must(engine.mint({ name: freeName(title), scopes: held.scopes, limits: held.limits, plan: held.plan, team, by })).key.id;
+    const K = must(await engine.mintLanded({ name: freeName(title), scopes: held.scopes, limits: held.limits, plan: held.plan, team, by })).key.id;   // (on the disk before its place names it: one the disk refused is gone with its value by now)
     tk.setTeamKey(M, K); if (led) tk.setLead(M, led, { isWorker });
     await onDisk(tk);
     must(await engine.grantLanded(K, [`group:${M}`], { by, reach: held.reach, door: 'team' }));   // (on the disk before the mark goes: one that did not land is none, and the team is not made)
@@ -125,7 +125,7 @@ function create({ tasks, engine, lineOf, liveOf = () => null, agents = () => [],
   const renew = (team, raw = {}, { by = 'user' } = {}) => one(async () => {
     const tk = store('a team\'s key'), M = wholeOf(tk, team), was = keyOfTeam(team), held = await confirmed({ ...raw, team });
     if (raw.base != null && !given(tk, M, was)) return no('key_revoked', 'the key this page read is not the team\'s any more (it was revoked, or taken back), so nothing was made: read the team again and confirm there');   // row B-acf4: a page that read a key confirms that one, and makes none anew
-    if (given(tk, M, was)) { const r = must(engine.edit(was.id, { limits: { ...LIMITS_SPARE, ...held.limits }, plan: held.plan }, { by, door: 'team', base: raw.base })); return { ok: true, team, key: r.key.id, renewed: false }; }
+    if (given(tk, M, was)) { const r = must(await engine.editLanded(was.id, { limits: { ...LIMITS_SPARE, ...held.limits }, plan: held.plan }, { by, door: 'team', base: raw.base })); return { ok: true, team, key: r.key.id, renewed: false }; }
     if (was) must(engine.revoke(was.id, { by }));   // (one that was never given whole)
     try { return { ok: true, team, key: await giveKey(tk, { team, M, title: tk.get(team).title, held, by }), renewed: true }; }
     catch (e) { for (const k of engine.teamKeys()) if (k.team === team) engine.revoke(k.id, { by }); tk.setTeamKey(M, null); throw e; }

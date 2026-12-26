@@ -67,7 +67,7 @@ console.log('② what a save would give');
   const row = (folder, mode = 'default') => ({ agent: 'claude', how: 'read', folder, mode, layer: null, own: [] }), ofTeam = (rows) => key({}, { team: 'T-1', plan: rows }), lines = (a, b, M = A) => M.keyGives(ofTeam(a), ofTeam(b), {});
   const starts = (rows) => TL.planVerdict(rows, { agent: 'claude', how: 'read', folder: SUB, mode: 'default', layer: null, own: [] }).ok, both = [row(IN), row(SUB, 'plan')], L = [lines(both, [row(IN)]), lines([row(IN), row(OUT)], [row(IN)]), lines(both, []), lines([row(IN)], both), lines(both, [row(IN), { ...row(SUB), agent: 'codex' }]), lines([row(SUB)], [row(SUB)])];
   ok(starts([row(IN)]) && !starts(both) && same(L, [['line claude'], [], [], ['line claude'], ['line codex', 'line claude'], []]), 'a line of a team\'s key taken away gives where another of that agent stays for a folder above it: the start refused under it goes on under that one', { over: starts([row(IN)]), under: starts(both), L });
-  const lost = without(PURE, 'if (l.folder && !stay.has(JSON.stringify(l)) && lines.some((o) => above(l, o)))', 'if (false)', 'a-line-gone-gives-nothing');
+  const lost = without(PURE, 'if (l.folder && !stay.has(JSON.stringify(l)) && lines.some((o) => lineAbove(l, o)))', 'if (false)', 'a-line-gone-gives-nothing');
   ok(same(lines(both, [row(IN)], lost), []), 'RED (a line that is gone is not asked): the save passes as if it only took away', lines(both, [row(IN)], lost));
   // the reach of a grant: `out` = somebody is left out of it. Another kind of reach carries that over to nobody
   const held = (reach, out = false) => { const r = A.reachRowFor(reach); return A.grantOf({ id: 'ag-000000000001', keyId: 'ak-000000000001', subject: 'group:g-1', mode: 'always', at: 1, by: 'user', reach: undefined, reachRow: r ? { door: 'automation-key-reach', resource: 'ag-000000000001', to: r.to, except: out ? [{ kind: 'conversation', key: 'claude:conv-9' }] : [] } : null }); };
@@ -240,12 +240,13 @@ console.log('⑦ the form after a refusal');
 
 console.log('⑧ who may write a key\'s lists');
 {
-  const WRITES = /\b(?:engine|automation|ctx\.engine)\??\.(edit|save|setReach|setOnly|setExcept|grant|grantLanded|mint|answer)\(/;
+  const WRITES = /\b(?:engine|automation|ctx\.engine)\??\.(edit|editLanded|save|setReach|setOnly|setExcept|grant|grantLanded|mint|mintLanded|answer)\(/;
   const census = (read = text) => {
-    const files = trackedFiles(REPO, 'src', 'data/bin').filter((f) => !/\.(css|svg|json|md)$/.test(f)), holds = files.filter((f) => f !== EF && /automation-engine\.js'\)|\bautomation\.(?:edit|save|setReach|setOnly|setExcept|grant|grantLanded|mint|answer)\(/.test(read(f))), out = [];
+    const files = trackedFiles(REPO, 'src', 'data/bin').filter((f) => !/\.(css|svg|json|md)$/.test(f)), holds = files.filter((f) => f !== EF && /automation-engine\.js'\)|\bautomation\.(?:edit|editLanded|save|setReach|setOnly|setExcept|grant|grantLanded|mint|mintLanded|answer)\(/.test(read(f))), out = [];
     for (const f of [...new Set([...holds, RF, TRF, 'src/server/team-act.js', 'src/server/conversation-ops.js', 'src/agent-routes.js', 'src/server/delivery-wake.js'])]) for (const [i, l] of read(f).split('\n').entries()) if (WRITES.test(l) && !/^\s*(?:\/\/|\*)/.test(l)) out.push({ f, line: i + 1, act: WRITES.exec(l)[1], person: /, person\(/.test(l) });
     return out;
   };
+  const ofTeam = census().filter((r) => r.f === 'src/server/team-act.js').map((r) => r.act).sort(); ok(same(ofTeam, ['editLanded', 'grantLanded', 'mintLanded']), 'a team\'s key is made, given and confirmed by the three that answer behind the disk, and by nothing else (row B-574d)', ofTeam);
   const rows = census(), stray = rows.filter((r) => !(r.f === RF && r.person) && r.f !== 'src/server/team-act.js');
   const doors = text(TRF).split('\n').filter((l) => /teams\.(?:make|renew)\(/.test(l)), human = /const person = \(\w+\) => async \(req, res\) => \{\s+res\.set\([^\n]*\n\s+const v = personVerdict\(req\);\s+if \(!v\.ok\) return /;
   ok(rows.filter((r) => r.f === RF).length >= 6 && !stray.length && doors.length === 2 && doors.every((l) => /, person\(/.test(l)) && human.test(text(RF)) && human.test(text(TRF)), `the lists of a key are written behind the person's own page alone (${rows.length} calls: the key's own doors, and a team's key by a person's confirm); an agent's token has no door to one`, { stray, doors });

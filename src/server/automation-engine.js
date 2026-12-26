@@ -903,9 +903,11 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const st = /^user\b/.test(String(by || 'user')) ? grantsOf() : null, [r] = st ? st.rowsFor('automation-key-use', id) : [];
     return r && GM.laidIn(r).length ? [{ door: 'automation-key-use', resource: id, to: r.to, except: r.except || [] }] : [];
   }
-  /** …the same for a step that must not go before the right is on the disk (a team's making, src/server/team-act.js): what `grant` answered once its rows landed, or `not_written` in the store's own words,
-   *  and then the store took the right back by itself (B-574d: the grants are written off the event loop, so a grant that has answered may not be on the disk yet) */
-  async function grantLanded(...x) { const st = grantsOf(), r = st && typeof st.landing === 'function' ? await st.landing(() => grant(...x)) : grant(...x); return r && !r.ok && r.error && (r.half || !r.why) ? { ...r, why: r.error } : r; }   // (`half`: of a landing that failed `why` is the disk's own code)
+  /** …a mint, a grant and an edit FOR A STEP THAT MUST NOT GO BEFORE THEY ARE ON THE DISK (a team's making and the confirm of its key, src/server/team-act.js): each stands in memory at once and reaches the disk a moment later
+   *  (row B-574d), so these answer behind the landing, of the list and of the grants' rows. One the disk refuses ⇒ `not_written` in the words of what stands, and nothing else of what the act had answered: a new key or
+   *  grant is taken back by then, by itself, and of an edit what the disk's key and the new one both let through is left (`takeBack`) */
+  async function landed(act) { const r = await GS.landing(grantsOf(), act); return r && r.half ? named(r.code, r.error, { grantHalf: r.half }) : r; }   // (`grantHalf`: the page's word for it, src/lib/utils.js grantHalfWords)
+  const mintLanded = (o) => landed(() => mint(o)), grantLanded = (...x) => landed(() => grant(...x)), editLanded = (...x) => landed(() => edit(...x));
   /** 编辑… (lane key-folder-picker-all — the owner's edit after minting): the key's verbs and limits become his pick through
    *  the mint's own rules (PURE editPlan — refused by name, never trimmed) and the mint's own store write; `scopes` / `limits`
    *  undefined = the key's own; a key minted before limits gets its first ones HERE, never by a default. The value, the
@@ -929,7 +931,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (A.keyGives(next, k).length) cuts.push({ seq, key: next });
     heard({ gives: !was || A.keyGives(was, next).length > 0 || A.keyGives(k, next).length > 0, takes: A.keyGives(next, k).length > 0 || (!!was && A.keyGives(next, was).length > 0) });
     if (plan.added.length || plan.removed.length) audit({ keyId: k.id, subject: 'owner', verb: 'key.scopes', ok: true, by, note: A.scopesChangeWords(plan) });
-    if (A.keyStamp({ ...k, limits: next.limits }) !== A.keyStamp(k)) audit({ keyId: k.id, subject: 'owner', verb: 'key.limits', ok: true, by });   // (one line for an act: a Save of the limits that stand already changes none)
+    if (A.keyStamp({ ...next, scopes: k.scopes }) !== A.keyStamp(k)) audit({ keyId: k.id, subject: 'owner', verb: 'key.limits', ok: true, by });   // (one line for an act: a Save of the limits that stand already changes none. The lines of a team's key are such a limit)
     return { ok: true, key: A.publicKey(next), added: plan.added, removed: plan.removed };
   }
   /** The one question of a whole value that is saved (src/list-stamp.js): is it saved over what stands → null | the refusal by name, and nothing is written */
@@ -1448,6 +1450,13 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (!v.ok) return named(v.code, verdictWords(key, v));
       verdict = v; return null;
     };
+    // AN OPENING WHOSE ROW BINDS IT asks the disk first: that row says whose worker it is (the line it starts under again) and gives it its place among the running ones, so where no list can be written nothing opens
+    // (rows B-5418, B-574d). The list as it stands is written once for it, for nothing else may be owed just then; behind that wait everything is asked again
+    if (verb === 'conversations.open' && (key.team || boundOf(key) !== null)) {
+      if (!held) hand();
+      const why = await notOnDisk(), no = why ? named('failed', `the key list could not be written (${why}) — nothing ran`) : againstNow();
+      if (no) return done({ args: v0.args, ...no }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });
+    }
     // THE LIMITS (lane automation-open-limits — the q-048 verify's M2): WHAT an open asks for, against its key's limits as
     // they stand NOW (re-read — the owner may have edited them while a card waited): AFTER the grant, BEFORE the spend
     // authorizer runs and anything spawns (impl → conversation-ops openConversation). A refused open is never charged and
@@ -1667,7 +1676,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
   db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
-  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _taken: () => [...taken.keys()], held, openedLive, openedMoved, placeOfWake, teamStart, workerOf: workerNamed, teamKeys, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn, takes = null) => { noHeard = fn; noTakes = takes; }, keyOpened, mint, revoke, grant, grantLanded, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, stop, ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _taken: () => [...taken.keys()], held, openedLive, openedMoved, placeOfWake, teamStart, workerOf: workerNamed, teamKeys, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn, takes = null) => { noHeard = fn; noTakes = takes; }, keyOpened, mint, mintLanded, revoke, grant, grantLanded, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, editLanded, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, stop, ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };
