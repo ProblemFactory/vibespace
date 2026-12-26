@@ -4912,7 +4912,7 @@ class ChatView {
     if (btn) btn.disabled = false;
   }
 
-  _sayHistoryNotLoaded(code, { info = null } = {}) {   // (a caller's `again` — a reset that removed the line — needs nothing now: the line's place decides)
+  _sayHistoryNotLoaded(code, { info = null, of = null } = {}) {   // (a caller's `again` — a reset that removed the line — needs nothing now: the line's place decides)
     if (!code) return;
     if (code === COPY_STANDS) { this._copyAskLater(); return; }   // B-1309 step A: nothing waits here, so nothing is said — asked again later, whatever an older refusal said of when
     if (code === 'not_shown') {   // STAGE B (r7043): the hub kept the history back for a window not on screen — no line, no re-ask while hidden
@@ -4921,6 +4921,9 @@ class ChatView {
         // r7927 (3): «not shown» to a window that ASKED is never a silent end — displayed, it asks again by the re-ask decision (its
         // back-off; the cheap ask; the reload when the hub says readable) and its line STAYS, in the words of when (a line is never
         // removed while an ask is out: the attach's answer, then the reset's `again`, both land here); hidden again, the show asks
+        // …but the answer of the attach BEFORE that ask (`of`: its id) — the hidden one's, held for its stagger while the window was shown — refuses nothing: the ask is out, so no
+        // «could not be read» and no second ask; the line the redraw took is drawn again and goes on saying that it loads
+        if (of != null && this._liveAttachId > of && !this._readOnly) { this._historyLineSay(t('Loading its saved history…')); return; }
         if (this._suspended) return;
         const at = this._reaskEvent({ type: 'not-loaded', code, info }).due;
         const words = readerLineWords(info, this._clockOf(at));
@@ -9353,7 +9356,7 @@ class ChatView {
       // the slab is the truth now: a poisoned watermark is healed (perf r1) —
       // only when the rebuild itself ran through (a throw above keeps it poisoned)
       this._seqPoisoned = false;
-      if (msg && msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { again: true, info: msg.historyNotLoadedInfo || null });   // row B-422c: the reset removed the line — said again over the new slab, after the heal (test-hidden-view-suspend: nothing between the rebuild and it)
+      if (msg && msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { again: true, of: msg.attachId, info: msg.historyNotLoadedInfo || null });   // row B-422c: the reset removed the line — said again over the new slab, after the heal (test-hidden-view-suspend: nothing between the rebuild and it)
     } catch (e) { this._seqPoisoned = true; this._placeThrown?.(); throw e; }
     this._drainResetQueue(held, msg);
     if (this._connNoticeOwed) { this._connNoticeOwed = false; this._connNotice?.answered(true); }

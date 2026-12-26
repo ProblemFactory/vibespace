@@ -22,6 +22,11 @@
 //      the cap poisons the watermark instead of dropping a card
 //   ⑤ CONTROL (scripts/mutant-copy.mjs): the pre-fix `_onOp` (no hold) — the ops
 //      land in the old list and the reset wipes them; the ① leg goes red
+//   ⑦ THE WINDOW IS SHOWN INSIDE THE STAGGER: its hidden attach was answered «not
+//      shown» and that answer waits; shown, it asks. The older answer, laid over that
+//      ask, says «Loading its saved history…» again and asks nothing; an answer to the
+//      ask itself speaks for itself. CONTROL: judged without the ask's number, the line
+//      says that the history could not be read, and a second ask is armed
 // Run: node scripts/test-reattach-stagger.mjs (~0.5 s, no network)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -247,6 +252,44 @@ console.log('⑥ CONTROL: the pre-fix _onOp (no hold) — the ops of the window 
   const r2 = legs(Mut2.prototype, '⑥b mutant', false);
   ok('⑥b CONTROL: without the overflow re-poison the heal clears the flag and no heal attach is sent — the dropped op is lost with a clean watermark', r2.capStaysPoisoned === false && r2.capPoisons === true, { capStaysPoisoned: r2.capStaysPoisoned });
   for (const row of copiesCensus(M.files, M.dir, REPO, { label: '⑥ ' })) ok(row.name, verdictOf(row.pass), row.detail);
+}
+
+console.log('⑦ shown inside the stagger: the older answer does not speak for the ask that is out');
+{
+  const LOADING = 'Loading its saved history…';
+  /** hidden → its attach answered «not shown», held → shown: the show's own ask (_showAsks) → the held answer is laid. `answer`: what the ask itself is answered, before that */
+  const shownInside = (Proto, { answer = null } = {}) => {
+    timers.length = 0;
+    const v = mkView(Proto), said = []; let line = null;
+    v._renderers = { appendSystem(w) { said.push(w); const inner = { set textContent(x) { said.push(x); }, append() { } }; return (line = { isConnected: true, dataset: {}, querySelector: () => inner, remove() { this.isConnected = false; } }); } };
+    v._messageList = { querySelectorAll: () => (line && line.isConnected ? [line] : []) };   // a redraw takes the line with the cards
+    v._resetJitterMs = () => 500;
+    const land = (frame) => { if (frame.historyNotLoaded) v._sayHistoryNotLoaded(frame.historyNotLoaded, { info: null }); else v._historyLoadedNow(frame); deliver(v, frame); };   // the permanent handler's word first, as the view hears it
+    const asks = () => v.sent.filter((m) => m.type === 'attach');
+    v._suspended = true; v._reattach();
+    land(attached('e2', 3, ['n1'], { historyNotLoaded: 'not_shown', attachId: asks()[0].attachId }));
+    const hidden = { said: said.length, held: v._resetPending != null, word: asks()[0].shown };
+    v._suspended = false; v._showAsks();
+    const shown = { said: [...said], asks: asks().length, word: asks()[1]?.shown ?? null };
+    if (answer) land(attached('e2', 3, ['n1'], { ...answer, attachId: asks()[1].attachId }));
+    const before = said.length; fireTimers();
+    const laid = { loads: v.loads || 0, said: said.slice(before), line: line?.isConnected === true, armed: v._reask?.due > 0, asks: asks().length };
+    if (!answer) { land(attached('e3', 5, ['n1', 'n2'], { attachId: asks()[1].attachId })); fireTimers(); }
+    return { hidden, shown, laid, end: { ids: v._messages.map((m) => m.id), line: v._historyNotLoadedEl == null, armed: v._reask?.due > 0 } };
+  };
+  const S = shownInside(ChatView.prototype);
+  ok('⑦ setup: hidden, its attach says so and its answer waits for the stagger, no line drawn; shown inside it, the window asks ONCE and says that it loads',
+    S.hidden.said === 0 && gateOf(S.hidden.held) && S.hidden.word === false && S.shown.asks === 2 && S.shown.word === null && JSON.stringify(S.shown.said) === JSON.stringify([LOADING]), S);
+  ok('⑦ the older answer is laid while that ask is out: the line stands again in the same words, no re-ask is armed and none is sent; the ask answered whole, the messages are there and the line is gone',
+    S.laid.loads === 1 && JSON.stringify(S.laid.said) === JSON.stringify([LOADING]) && gateOf(S.laid.line) && !S.laid.armed && S.laid.asks === 2 && JSON.stringify(S.end.ids) === JSON.stringify(['n1', 'n2']) && gateOf(S.end.line) && !S.end.armed, S);
+  const A = shownInside(ChatView.prototype, { answer: { historyNotLoaded: 'not_shown' } });
+  ok('⑦ …and where the ask ITSELF was answered «not shown», its words are those of when, before and after the redraw, and the re-ask is armed (never a silent end)',
+    A.laid.loads === 1 && A.laid.said.length === 1 && A.laid.said[0] !== LOADING && verdictOf(A.laid.armed) && gateOf(A.laid.line), A);
+  const src = read('src/lib/chat-view.js'), M = mutantCopies('reattach-stagger-shown', REPO);
+  const mut = M.write('src/lib/chat-view.js', editAnchor(src, 'if (of != null && this._liveAttachId > of && !this._readOnly) {', 'if (false) {', 'src/lib/chat-view.js'), 'no-number');
+  const { ChatView: Mut } = await import(pathToFileURL(mut).href), R = shownInside(Mut.prototype);
+  ok(`⑦ CONTROL: a copy that does not ask which answer it is says «${R.laid.said[0] || ''}» while its ask is out, and arms a second one`, R.laid.said.length === 1 && R.laid.said[0] !== LOADING && R.laid.armed === true && R.laid.asks === 2, R);
+  for (const row of copiesCensus(M.files, M.dir, REPO, { label: '⑦ ' })) ok(row.name, verdictOf(row.pass), row.detail);
 }
 
 globalThis.setTimeout = realSetTimeout; globalThis.clearTimeout = realClearTimeout;
