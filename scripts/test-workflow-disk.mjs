@@ -577,7 +577,7 @@ console.log('§8 wiring pins (the 2.355.0 lesson: a pure fix with no call site i
   ok('lane Q: the normalizer names a CARD by any of its keys, stamps aliveAt on task_started / task_progress (now live, the record\'s arrival on replay, nothing in a history conversion), and the rebuild replays each record WITH its persisted `at`',
     gateOf(/for \(const t of set\) \{ const msgId = this\.taskMsgByTaskId\.get\(t\.id\); if \(msgId\) named\.add\(msgId\); \}/.test(mm)) && gateOf(/for \(const msgId of new Set\(this\.taskMsgByTaskId\.values\(\)\)\)/.test(mm))
     && (mm.match(/const at = this\._taskRecordAt\(emit\); if \(at\)/g) || []).length === 2 && gateOf(/_taskRecordAt\(emit\) \{ return this\._replayAt != null \? this\._replayAt : \(emit \? Date\.now\(\) : 0\); \}/.test(mm))
-    && verdictOf(/for \(const \{ record, at \} of taskReplayRecords\(replay \|\| session\._taskRecords\)\) \{ try \{ mm\.replay\(record, \{ at \}\); \}/.test(norm)));
+    && verdictOf(/for \(const \{ record, at \} of taskReplayRecords\(replay \|\| session\._taskRecords, session\._convFacts\)\) \{ try \{ mm\.replay\(record, \{ at, since: ringAt > 0 && at >= ringAt \}\); \}/.test(norm)));
   const kbf = read('docs/kb-file-structure.md'), kbb = read('docs/kb-bugfix-invariants.md');
   ok('lane Q docs: the workflow-disk essay names the tree\'s clock (aliveAt / treeAlive), the replayed-ring case it closes and the TRADE-OFF it accepts; the old "Known limit" sentence is gone; kb-bugfix records the six findings; kb-api states the fresh-tree + no-clock rules',
     gateOf(/THE TREE HAS A CLOCK/.test(kbf)) && gateOf(/REPLAYED from persisted `taskRecords` after a restart re-proved a run that stalled days ago/.test(kbf)) && gateOf(/TRADE-OFF \(named on purpose\)/.test(kbf))

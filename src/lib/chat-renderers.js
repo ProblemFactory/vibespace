@@ -1883,10 +1883,12 @@ class ChatRenderers {
     const taskNotif = !sh && !cmd && said === null && rawText.match(/<task-notification>[\s\S]*?<\/task-notification>/);   // …never what a line in the shell printed, nor what a command was given
     let labelIcon = ''; // SVG prefix rendered outside escHtml (label text is escaped)
     if (taskNotif) {
-      const tag = (name) => { const m = rawText.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`)); return m ? m[1].trim() : ''; };
-      const status = tag('status') || 'completed';
+      const tag = (name, text = rawText) => { const m = text.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`)); return m ? m[1].trim() : ''; };
+      // the server's rule (src/conversation-facts.js noticeOf), spelled for the page: a status counts ahead of what the notice tells, which may quote
+      // one; none: news of a task that goes on, and no word is made up for it
+      const status = tag('status', taskNotif[0].split(/<(?:summary|event|result)>/)[0]);
       const summary = tag('summary') || tag('task-id') || t('background task');
-      label = t('Woken by background task ({status}): {summary}', { status, summary: summary.substring(0, 110) });
+      label = status ? t('Woken by background task ({status}): {summary}', { status, summary: summary.substring(0, 110) }) : t('Woken by background task: {summary}', { summary: summary.substring(0, 110) });
       detail = rawText.trim();
       const el2 = document.createElement('div');
       el2.className = 'chat-msg chat-msg-system chat-system-notification chat-task-wakeup';

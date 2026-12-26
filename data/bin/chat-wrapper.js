@@ -1889,8 +1889,8 @@ function endKilledTurn() {
     delete meta.tasks[tuid];
   }
   // B-939e: every task of that program's ended with it, also one the table above does not hold — its list is empty now. A word of ours is no line
-  // of the CLI's: the facts hear it here
-  const none = { subtype: 'background_tasks_changed', tasks: [], session_id: convId, webui_jump: mark };
+  // of the CLI's: the facts hear it here. Its own uuid: the hub hands its facts a record once, by that name, and a second kill's would pass for the first's
+  const none = { subtype: 'background_tasks_changed', tasks: [], uuid: randomUUID(), session_id: convId, webui_jump: mark };
   record('system', none);
   noteFacts({ type: 'system', ...none });
   // r13973 J2: NO money fact (no cost, no turn count, no duration — the one cost fold reads a total, and a made-up nought would close a

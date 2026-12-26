@@ -2565,6 +2565,7 @@ async function waitsLeg(consumer) {
   const start = sys('task_started', { task_type: 'local_agent', description: 'Survey the docs', is_backgrounded: true }), mark = sys('task_notification', { status: 'completed', waiting_on_agents: true });
   const { tool_use_id: _call, ...bare } = start;
   const notice = { type: 'user', message: { role: 'user', content: `<task-notification>\n<task-id>${ID}</task-id>\n<tool-use-id>${CALL}</tool-use-id>\n<status>completed</status>\n</task-notification>` } };
+  const news = { ...notice, message: { role: 'user', content: notice.message.content.replace('\n<status>completed</status>', '') } };   // no status: a helper resumed, or one that works again
   const run = async (n, more, others = 0) => {
     const id = 'sess-w24-' + n, s = { mode: 'chat', backend: 'claude', name: 'w24', cwd: '/tmp', host: null, claudeSessionId: null, backendSessionId: null, sockName: null, buffer: '', createdAt: Date.now(), _webuiId: id, _taskRecords: {} };
     s._normalizer = new MessageManager(id); activeSessions.set(id, s);
@@ -2586,7 +2587,7 @@ async function waitsLeg(consumer) {
     }
   };
   try {
-    return { crowd: await run('h', [], 45), waits: await run('a', []), on: await run('b', [start]), bare: await run('c', [bare]), end: await run('d', [sys('task_notification', { status: 'completed' })]), killed: await run('e', [{ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status: 'killed' } }]), notice: await run('f', [notice]), patch: await run('g', [{ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status: 'completed' } }]) };
+    return { crowd: await run('h', [], 45), waits: await run('a', []), on: await run('b', [start]), bare: await run('c', [bare]), end: await run('d', [sys('task_notification', { status: 'completed' })]), killed: await run('e', [{ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status: 'killed' } }]), notice: await run('f', [notice]), news: await run('i', [news]), newsOn: await run('j', [start, news]), patch: await run('g', [{ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status: 'completed' } }]) };
   } finally { console.warn = warn; }
 }
 {
@@ -2594,10 +2595,13 @@ async function waitsLeg(consumer) {
   check('㉔ THE FINDING: while it waits its log stays watched, and a restart draws it waiting; another patch of its changes neither', a.waits === 'watched, running waits' && a.patch === a.waits, a);
   check('㉔ it goes on (its start, with its call or the task alone): watched, and a restart draws it running, not waiting', a.on === 'watched, running' && a.bare === a.on, a);
   check('㉔ its end lets the log go, and a restart draws the end — its notification, the message that carries one, or «killed» alone', a.end === 'let go, completed' && a.notice === a.end && a.killed === 'let go, killed', a);
+  check('㉔ a notice with no status is news of a helper that goes on: its log stays watched, and a restart draws it as it was, waiting or running', a.news === 'watched, running waits' && a.newsOn === 'watched, running', a);
   check('㉔ …also behind forty later calls: the row of a helper that waits is not the oldest to go (an older wrapper keeps the wait nowhere else)', a.crowd === a.waits, a);
   const MW = mutantCopies('helper-ask-waits', REPO), csSrc = read('src/server/stdout/claude-stream-json.js');
   const b = await waitsLeg(MW.load('src/server/stdout/claude-stream-json.js', anchored(csSrc, 'const wait = helperWaitOf(msg), waitedCalls = [];', 'const wait = null, waitedCalls = [];', 'wait-unread'), 'wait-unread'));
   const c = await waitsLeg(MW.load('src/server/stdout/claude-stream-json.js', anchored(csSrc, 'Object.keys(recs).filter((k) => !helperWaits(recs[k].notification))', 'Object.keys(recs)', 'wait-bound'), 'wait-bound'));
+  const d = await waitsLeg(MW.load('src/server/stdout/claude-stream-json.js', anchored(csSrc, 'if (status && call && session.subagentWatchers?.has(call)) {', 'if (call && session.subagentWatchers?.has(call)) {', 'news-ends'), 'news-ends'));
+  check('㉔ RED CONTROL (the status not asked, as released): the log of a helper that goes on is let go at the news of it', d.news === 'let go, running waits' && d.newsOn === 'let go, running' && d.notice === a.notice, d);
   check('㉔ RED CONTROL (its row under the bound as any): the restart draws it running, not waiting', c.crowd === 'watched, running', c);
   check('㉔ RED CONTROL (the word not read here, as released): its log is let go while it only waits, and a stop that sends «killed» alone leaves it waiting after every restart', b.waits === 'let go, running waits' && b.killed === 'let go, running waits', b);
 }

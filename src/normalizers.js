@@ -3,6 +3,7 @@ const { HARNESSES } = harnessReg;
 const { MessageManager, PEER_RECORDED } = require('./message-manager');
 const { factsOf } = require('./read-once.js'); // PURE (主开发 r16307): does this list hold records of a part above its begin
 const { helperParentOf: helperParentFromTaskRecords } = require('./helper-ask.js'); // PURE (lane S1)
+const { movedToBackground } = require('./conversation-facts.js'); // PURE: the observations of a conversation
 const { cardBlock: browserCardBlock } = require('./browser-sessions.js'); // PURE (2026-09-27): the browser-session card's block
 const AF = require('./artifacts.js'); // PURE (lane artifacts-model): the deliverable rows — the card's block, the reducer the rebuild re-derives with
 const GC = require('./group-card.js'); // PURE (lane group-report-card): a group message's card — its key, its ring, its place in a rebuild
@@ -934,13 +935,16 @@ let rebuildChain = Promise.resolve();
  *  `{ record, at }` — `at` = the stdout consumer's `cur.at`, the instant the
  *  server saw the task's NEWEST record live (lane Q verify, 2026-09-26: the
  *  replay stamps `taskInfo.aliveAt` with it, never with the rebuild's clock, so a
- *  run that stalled days ago is not proven alive again by every restart). */
-function taskReplayRecords(taskRecords) {
+ *  run that stalled days ago is not proven alive again by every restart).
+ *  `facts` = the conversation's observations: a call that began in the foreground and was moved to the background later says so nowhere in its kept
+ *  start, and its result, which came at the move, would read as its end (row B-3e92). They heard the move. */
+function taskReplayRecords(taskRecords, facts = null) {
   const out = [];
   for (const cur of Object.values(taskRecords || {})) {
     if (!cur || typeof cur !== 'object') continue;
     const at = Number.isFinite(cur.at) ? cur.at : 0;
-    for (const record of [cur.started, cur.progress, cur.notification]) if (record) out.push({ record, at });
+    const moved = cur.started && cur.started.is_backgrounded === false && movedToBackground(facts, cur.started.task_id);
+    for (const record of [moved ? { ...cur.started, is_backgrounded: true } : cur.started, cur.progress, cur.notification]) if (record) out.push({ record, at });
   }
   return out;
 }
@@ -989,8 +993,10 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       // lane artifacts-registries: ∪ the pages / designs rows from their own stores (a page published twice = one row)
       // lane artifacts-by-intent r6: ∪ the asks the For-you store keeps (the same store-rows seam); a stamp the merge gained is persisted
       try { const was = session._artifacts || {}; session._artifacts = AF.merge(AF.merge(mm.derivedArtifacts || {}, session._artifacts || {}), artifactStoreRows(session, sessionId)); if (artifactPersistSink && AF.stampsGained(was, session._artifacts)) artifactPersistSink(session); settleArtifactCards(mm, session._artifacts); settleArtifactCards(mm, artifactServiceRows(session)); } catch (err) { console.error('[normalizer] deliverable rows not merged:', err.message); }
-      // the persisted task records (2.369.140) — silent, after the history, before the live queue
-      for (const { record, at } of taskReplayRecords(replay || session._taskRecords)) { try { mm.replay(record, { at }); } catch (err) { console.error('[normalizer] task record replay skipped:', err.message); } }
+      // the persisted task records (2.369.140) — silent, after the history, before the live queue; `since`: heard after these records' ring was read
+      // (a shown attach waits a moment between the two), so an end that came in between is not passed by
+      const ringAt = require('./session-store').ringReadOf(records);
+      for (const { record, at } of taskReplayRecords(replay || session._taskRecords, session._convFacts)) { try { mm.replay(record, { at, since: ringAt > 0 && at >= ringAt }); } catch (err) { console.error('[normalizer] task record replay skipped:', err.message); } }
       if (typeof mm.settleWaits === 'function') mm.settleWaits((session._convFacts || {}).bgStarted);   // B-939e: the wrapper heard every line
       // verify r3: the helpers' tool_results (session-store helperResults — the record list skips every sidechain
       // record) settle an asked ask by the table's result rows; after the task replay so a record wins over a derived end

@@ -474,7 +474,7 @@ function claimJsonls(locks, jsonls, tailIdsFor) {
 
 // ── JSONL helpers ──
 
-const { helperWaits } = require('./conversation-facts.js');
+const { helperWaits, noticeOf } = require('./conversation-facts.js');
 const { parseBackgroundLaunch, initFrameFacts, commandNames } = require('./message-manager.js');
 
 function isSubagentMessage(msg) { return !!(msg.parent_tool_use_id || msg.isSidechain); }
@@ -1781,6 +1781,9 @@ const ONCE = require('./read-once.js');      // PURE: which of a record's places
 const _residentStarts = new WeakMap();
 /** The stamp of the records a rebuild was handed (src/normalizers.js rebuildHistory carries it to the session), else null. */
 function residentStartOf(records) { return (records && typeof records === 'object' && _residentStarts.get(records)) || null; }
+/** …and WHEN their output ring was read (row B-3e92): what the hub heard since is not in them. 0 = not known */
+const _ringReads = new WeakMap();
+function ringReadOf(records) { return (records && typeof records === 'object' && _ringReads.get(records)) || 0; }
 
 class SessionMessages {
   constructor(session, sessionId, { buffersDir, permissionModes, ringOnly = false, everyPlace = false } = {}) {
@@ -1830,6 +1833,7 @@ class SessionMessages {
     // session (a reconnect storm: chatStatus + pending permissions per
     // re-attach) merges once. `_all` is shared exactly as the no-insert case
     // always shared the cache's array; `_pendingPerms` is copied per instance.
+    this._ringAt = Date.now();   // (ringReadOf)
     const buffer = session.buffer || '';
     const kept = session._keptFiles || null; // the restore's preload (a new map ⇒ a new merge)
     const memo = _mergeMemo.get(jsonl), lead = this._leadOf(jsonl, historySessionId), begin = lead ? lead.cut.k : 0;   // begin: the first record this list keeps
@@ -2057,7 +2061,7 @@ class SessionMessages {
   tail(n = 50) { this._whole(); return this._display.slice(-n); }
   slice(offset, limit) { this._whole(); return this._display.slice(offset, offset + limit); }
   all() { this._whole(); return this._display; }
-  raw() { this._whole(); const list = this._handed || this._all; if (this._residentStart) _residentStarts.set(list, this._residentStart); return list; }   // E1: the stamp rides the array the rebuild converts
+  raw() { this._whole(); const list = this._handed || this._all; if (this._residentStart) _residentStarts.set(list, this._residentStart); if (this._ringAt) _ringReads.set(list, this._ringAt); return list; }   // E1: the stamp rides the array the rebuild converts
   /** the records reach back to the transcript's first byte (B-437e files tier: the rebuild says it to the normalizer) */
   get fromStart() { this._ensureParsed(); return this._fromStart === true; }
   /** B-80cb: THE DOOR every reader takes (readOffLoop, src/attach-read.js — as codex's reader has one): the transcript's tail parsed
@@ -2453,16 +2457,13 @@ class SessionMessages {
         : (msg.type === 'queue-operation' && typeof msg.content === 'string') ? msg.content
         : (msg.type === 'attachment' && typeof msg.attachment?.prompt === 'string') ? msg.attachment.prompt : '';
       if (notifC.includes('<task-notification>')) {
-        const c = notifC;
-        const tu = c.match(/<tool-use-id>([\s\S]*?)<\/tool-use-id>/)?.[1]?.trim();
-        if (tu && tasks[tu] && tasks[tu].status === 'running') {
-          tasks[tu].status = (c.match(/<status>([\s\S]*?)<\/status>/)?.[1]?.trim() || 'completed').toLowerCase();
+        const { task: tid, call: tu, status, summary: sm } = noticeOf(notifC);   // with no status it is news of a task that goes on: it ends nothing here
+        if (status && tu && tasks[tu] && tasks[tu].status === 'running') {
+          tasks[tu].status = status;
           delete tasks[tu].waits;
-          const sm = c.match(/<summary>([\s\S]*?)<\/summary>/)?.[1]?.trim();
           if (sm) tasks[tu].summary = sm.slice(0, 200);
         }
-        const tid = c.match(/<task-id>([\s\S]*?)<\/task-id>/)?.[1]?.trim();
-        if (tid) waitOver(tid, (c.match(/<status>([\s\S]*?)<\/status>/)?.[1]?.trim() || 'completed').toLowerCase());
+        if (status && tid) waitOver(tid, status);
       }
       if (msg.type === 'system' && msg.task_id != null) {
         if (msg.subtype === 'task_started') waitOver(msg.task_id, 'running', msg.tool_use_id);
@@ -2800,7 +2801,7 @@ function dedupWebuiSockets(entries) {
   return { winners, retire };
 }
 
-module.exports = { knownPathOf, placesOf, notePlace: knowFp, residentStartOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, transcriptBegunSince, stuckSaid,
+module.exports = { knownPathOf, placesOf, notePlace: knowFp, residentStartOf, ringReadOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, transcriptBegunSince, stuckSaid,
   letTailGo, setFactsStanding, factsStats, _tailFacts: { of: (id) => (_facts.get(String(id)) || {}).entry || null, FACTS_MAX_BYTES },   // B-54e3 unit 7
   warmSessionJsonlAsync, jsonlCacheClear, jsonlCacheCensus, onHistoryReadable, cachedCopyWins, warmHandoffStats, _warmHandoffTestSeam, warmLineStats,   // B-80cb cure
   taskLinesSince, warmTaskEvents, TASK_EVENT_CACHE_MAX, _setTaskLineBoundForTest: (n) => { taskLineBound = n == null ? LINE_BOUND : n; }, _taskEventCache, _mergeCounts, _taskScanCounts, _taskStateCensus: taskStateCensus, _spanFromStart: spanFromStart, _jsonlPosOf: jsonlPosOf, _userAtOrAfter: userAtOrAfter, _jsonlPosCensus: jsonlPosCensus, POS_KEY_BYTES, POS_ORD_BYTES,

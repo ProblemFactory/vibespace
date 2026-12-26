@@ -135,6 +135,9 @@ function conversation() {
   out.push(...said.map((r) => ({ ...r })));   // a resume writes again what was said: two calls and their answers, under their very uuids
   push({ type: 'system', subtype: 'task_started', tool_use_id: 'st-1', task_id: 'live-1', task_type: 'local_agent', description: 'a task told by the stream' });
   push({ type: 'system', subtype: 'task_progress', tool_use_id: 'st-1', last_tool_name: 'Read', description: 'a task told by the stream, further' });
+  push({ type: 'system', subtype: 'task_notification', tool_use_id: 'st-1', task_id: 'live-1', status: 'completed', waiting_on_agents: true });   // it waits for its own helpers (row B-939e)…
+  typed(note('wf-2', '', 'the person paused it; another said <status>completed</status>').replace('<status></status>\n', ''));   // a notice with no status: news of a task that goes on, whatever its words quote
+  typed(note('elsewhere', 'failed', 'it broke').replace('<task-id>t<', '<task-id>live-1<'));   // …and ends by a notice that names it and another call
   says([{ type: 'text', text: 'the end' }], { model: 'claude-two', usage: usage(21000) });
   calls('td-2', 'TodoWrite', { todos: [{ content: 'new step', status: 'in_progress', activeForm: 'stepping on' }, { content: 'last', status: 'pending' }] }, { model: 'claude-two' });
   gets('td-2', 'Todos have been modified successfully.');
@@ -157,6 +160,9 @@ const ODD = [...CONV.slice(0, 15),
   { type: 'system', subtype: 'commands_changed', uuid: 'o-3', commands: [{ name: 'z' }] },
   { type: 'user', uuid: 'o-4', timestamp: at(205), msgId: 'h-lost', _fromWebui: true, message: { role: 'user', content: 'the words of the lost one' } },
   { type: 'progress', uuid: 'o-5', timestamp: at(206), attachment: { type: 'queued_command', source_uuid: HANDS.queued, prompt: PAD } },
+  { type: 'system', subtype: 'task_started', uuid: 'o-6', timestamp: at(207), tool_use_id: 'st-2', task_id: 'live-2', task_type: 'local_agent', description: 'a helper that waits, then is stopped' },
+  { type: 'system', subtype: 'task_notification', uuid: 'o-7', timestamp: at(208), tool_use_id: 'st-2', task_id: 'live-2', status: 'completed', waiting_on_agents: true },
+  { type: 'system', subtype: 'task_updated', uuid: 'o-8', timestamp: at(209), task_id: 'live-2', patch: { status: 'killed' } },
   ...CONV.slice(20).filter((r) => !J(r).includes('"td-'))];
 const LISTS = { CONV, ODD };
 // the output ring beside it: an init, an ask answered, an ask withdrawn, an ask still open, a turn's result, a notice of the CLI's
@@ -200,8 +206,8 @@ try {
   {
     const full = answers(readerOver(CONV.slice(), RINGS.asks)), T = full.state.tasks, turn = answers(readerOver(CONV.slice(), RINGS.turn));
     ok(Object.keys(T).length === 7 && T['ag-1'].status === 'completed' && T['ag-1'].summary.length === 200 && T['ag-1'].description.length === 120 && T['sh-1'].status === 'failed' && T['wf-1'].description === 'nightly-sweep' && T['wf-2'].status === 'running'
-      && T['wf-2'].summary.startsWith('second: sweeps') && T['ag-3'].status === 'running' && T['st-1'].lastTool === 'Read' && T['wf-3'].id === 'wf_ab-3' && !T['rd-1'] && !T['ag-2'],
-      `the made-up conversation holds what the readers look for: ${Object.keys(T).length} background tasks (two agents, a shell, three workflows, one told by the stream; ${Object.values(T).filter((t) => t.status === 'running').length} still running, one failed)`, T);
+      && T['wf-2'].summary.startsWith('second: sweeps') && T['ag-3'].status === 'running' && T['st-1'].lastTool === 'Read' && T['st-1'].status === 'failed' && !T['st-1'].waits && T['wf-3'].id === 'wf_ab-3' && !T['rd-1'] && !T['ag-2'],
+      `the made-up conversation holds what the readers look for: ${Object.keys(T).length} background tasks (two agents, a shell, three workflows, one told by the stream; ${Object.values(T).filter((t) => t.status === 'running').length} still running, ${Object.values(T).filter((t) => t.status === 'failed').length} failed)`, T);
     ok(full.state.todos.length === 2 && full.state.todos[0].content === 'new step' && full.status.model === 'claude-two' && full.status.lastAsked === 'claude-one' && full.status.lastUsage.input_tokens === 21000 && turn.status.contextWindow === 1000000 && turn.status.total_cost_usd > 0
       && J(turn.status.slashCommands) === J(['c', 'd']) && J(Object.keys(full.asks)) === J(['ed-1']) && J(full.drawn.map((x) => x.split(':')[1])) === J(['h-lost']),
       'the steps as last written, the model served and the one asked, the last usage, the window, the cost, the commands as last pushed; of five asks one is open; of four handed messages the one the CLI never recorded is drawn', { status: full.status, asks: Object.keys(full.asks), drawn: full.drawn });
@@ -217,7 +223,7 @@ try {
     }
     ok(differ.length === 0 && read === 3 * (LONG + ODD.length + 2), `${read} lengths and rings (0 to ${LONG} records and 0 to ${ODD.length} of the second list, three rings): every answer the same, a last line not finished yet included`, differ.slice(0, 12));
     const odd = answers(readerOver(ODD.slice(), RINGS.asks));
-    ok(odd.status.model === 'claude-nine[1m]' && J(odd.status.slashCommands) === J(['z']) && Object.keys(odd.asks).length === 0 && odd.drawn.length === 0 && odd.state.todos.length === 1 && odd.state.todos[0].content === 'paint the door',
+    ok(odd.status.model === 'claude-nine[1m]' && J(odd.status.slashCommands) === J(['z']) && Object.keys(odd.asks).length === 0 && odd.drawn.length === 0 && odd.state.todos.length === 1 && odd.state.todos[0].content === 'paint the door' && odd.state.tasks['st-2'].status === 'killed',
       'the second list says what it was written for: a model and its commands told by the stream, the ask answered in it, every handed message known, the steps of the task list', { status: odd.status, asks: Object.keys(odd.asks), drawn: odd.drawn, todos: odd.state.todos });
     const strange = JSON.parse('[null,5,"x",[1],{},{"type":"user","message":null},{"type":"assistant","message":{"content":[null,5,{"type":"tool_use"}]}}]'), odds = TF.thin(strange);
     ok(odds.list.length === strange.length && new Set(odds.list).size === strange.length && odds.list.every((x) => x && typeof x === 'object' && !Array.isArray(x)), 'a line that is no record (a null, a number, a word, a list) has an empty record in its place: the count stands');
@@ -263,7 +269,12 @@ try {
       ['the notice queued beside the turn', "    if (type === 'queue-operation') { const c = notificationOf(m.content); if (c) t.content = S(c); }\n", ''],
       ['the last usage', "        if (holds('usage', i)) { if (g.usage) w.usage = W(g.usage); }\n", ''],
       ['the model that served', "(holds('usage', i) || holds('model', i)) && g.model !== undefined", 'false'],
-      ['the task a stream record tells', "      if (m.tool_use_id) { t.tool_use_id = m.tool_use_id;", '      if (false) { t.tool_use_id = m.tool_use_id;'],
+      ['the task a stream record tells', '      if (m.tool_use_id || m.task_id != null) {', '      if (false) {'],
+      ['a stream record that names its task alone', '      if (m.tool_use_id || m.task_id != null) {', '      if (m.tool_use_id) {'],
+      ['the mark of a helper that waits', ", 'status', 'waiting_on_agents']", ", 'status']"],
+      ['a stop of a helper that waits', ' if (m.patch && m.patch.status !== undefined) t.patch = { status: m.patch.status };', ''],
+      ['the task a notice names', "[['task-id', n.task], ", '['],
+      ['a notice that gives no status', "['status', n.status]", "['status', n.status || 'completed']"],
       ['the calls a message answers', "        w.content = typeof g.content === 'string' ? S(notificationOf(g.content)) : Array.isArray(g.content) ? answersOf(g.content) : g.content == null ? g.content : NONE;", "        w.content = typeof g.content === 'string' ? S(notificationOf(g.content)) : g.content == null ? g.content : NONE;"],
       ['the newest finished record beside a half line', 'const n = records.length, end = partial ? n - 1 : n;', 'const n = records.length, end = n;'],
       ['a record\'s uuid', "    if (m.uuid) t.uuid = typeof m.uuid === 'string' ? S(m.uuid) : m.uuid;\n", ''],

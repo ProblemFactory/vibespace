@@ -29,7 +29,7 @@ const { COST_START, costFold, costKey, costShown, validCost } = require('./cost-
 const { staleFromDenyMessage } = require('./browser-stale.js'); // PURE (lane J r2): a deny naming browser_paused = the takeover's stale answer
 const { unknownFields: shapeUnknownFields, carrierOf: shapeCarrierOf, unknownFieldsSample, SCHEMA_CLI_VERSIONS, TRANSCRIPT_KINDS, RUN_KINDS } = require('./record-shape.js'); // §3 schema drift (2026-09-21); B-f1a2: the record table
 const { helperAskOf, askRecordOf, askState, pendingAsksOf, asksSignature, askTransition, isWaiting, ASK_INITIAL, ASK_RECORD_EVENTS, RESULT_EVENT_OF, isUnknownOutcome, putAsk, capHeld, letByOf, noteLetRun } = require('./helper-ask.js'); // PURE (lane S1): a helper's permission ask — the parent's card, its view, the waiting chip
-const { helperWaits } = require('./conversation-facts.js'); // PURE (B-939e): does a record say that a helper waits for its own helpers?
+const { helperWaits, noticeOf } = require('./conversation-facts.js'); // PURE (B-939e): does a record say that a helper waits for its own helpers? what does a task's notice say?
 const { permissionOutcome, outcomeHead, isStoppedRun, isAgentCutOff } = require('./permission-outcome.js'); // PURE (lane S1 verify r5): the CENSUS of the CLI's own permission-outcome sentences — the ONE reader of a tool_result's word
 const { safetyStopOf } = require('./safety-stop.js'); // PURE (lane classifier-stop-card): the CENSUS of the CLI's own safety-stop sentences — the stop card's one reader
 
@@ -950,8 +950,9 @@ class MessageManager extends MessageWindow {
   // days old replayed after a restart is two days old, and /api/workflow counts
   // a tree as proof of life only while its newest record is fresh
   // (src/workflow-disk.js treeAlive). Unknown `at` ⇒ no stamp (no evidence).
-  replay(raw, { at = null } = {}) {
+  replay(raw, { at = null, since = false } = {}) {
     if (!raw || typeof raw !== 'object') return;
+    if (since) { const m = this._taskMsgFor(raw.tool_use_id, raw.task_id); if (m && m.taskInfo) delete m.taskInfo[TOLD]; }   // heard after the ring was read
     this._replayAt = Number.isFinite(at) && at > 0 ? at : 0;
     const wasLive = this._live;
     this._live = false;
@@ -1766,7 +1767,7 @@ class MessageManager extends MessageWindow {
     // observed task_updated{failed}.
     if (raw.subtype === 'background_tasks_changed' && Array.isArray(raw.tasks)) {
       const set = raw.tasks.filter((t) => t && typeof t === 'object' && t.task_id != null)
-        .map((t) => ({ id: String(t.task_id).slice(0, 64), type: normalizeTaskType(typeof t.task_type === 'string' ? t.task_type.slice(0, 32) : null), description: typeof t.description === 'string' ? t.description.slice(0, 200) : '' , ...(() => { const m = this._taskMsgFor(null, t.task_id); const ti = m && m.taskInfo; return ti && ti.runId ? { runId: String(ti.runId), summary: ti.summary || null } : {}; })() }))
+        .map((t) => ({ id: String(t.task_id).slice(0, 64), type: normalizeTaskType(typeof t.task_type === 'string' ? t.task_type.slice(0, 32) : null), description: typeof t.description === 'string' ? t.description.slice(0, 200) : '' , ...(() => { const m = this._taskMsgFor(null, t.task_id); const ti = m && m.taskInfo; const rid = ti && (ti.runId || (/^wf_/.test(String(ti.id)) ? ti.id : null)); return rid ? { runId: String(rid), summary: ti.summary || null } : {}; })() }))
         .slice(0, 100);
       // each entry also carries the wf_ run id the CARD learned from the launch ack (2.369.147:
       // the status bar hands a Workflow to the ⛭ chip — the EXISTING workflow display — not to
@@ -1909,7 +1910,7 @@ class MessageManager extends MessageWindow {
           if (emit) this._emit({ op: 'edit', id: existing.id, fields: { taskInfo: existing.taskInfo } });
         }
       } else if (raw.subtype === 'task_notification') {
-        for (const m of new Set(helperWaits(raw) ? [existing] : [existing, own])) {   // an end ends the task's own card too, whichever call it names
+        for (const m of helperWaits(raw) ? [existing] : this._endedCards(existing, own)) {
           if (!m || !m.taskInfo || this._toldLater(m)) continue;
           this._told(m);
           // the record's own status when it is a declared terminal value (failed /
@@ -1984,6 +1985,17 @@ class MessageManager extends MessageWindow {
    *  attach payload hands a window that opens mid-run. null = never published. */
   backgroundTasks() { return Array.isArray(this._bgTasks) ? this._bgTasks : null; }
 
+  /** THE LIST A PAGE IS HANDED AS IT ATTACHES (the scan of the records, src/session-store.js `_scanTaskState`) hears neither the program's lists nor the
+   *  wrapper's facts. A row it calls running whose card here is over takes the card's word, as a page that stayed did. No row is added, and none opened. */
+  tasksByCards(state) {
+    const over = {};
+    for (const [call, t] of Object.entries((state && state.tasks) || {})) {
+      const m = t && t.status === 'running' ? this._taskMsgFor(call, null) : null, ti = m && m.taskInfo;
+      if (ti && ti.status !== 'running') { over[call] = { ...t, status: ti.status }; delete over[call].waits; }
+    }
+    return Object.keys(over).length ? { ...state, tasks: { ...state.tasks, ...over } } : state;
+  }
+
   /** THE command-list op — one shape for the init frame and for every
    *  mid-session push, mirrored by the ACP normalizer's
    *  `available_commands_update` so the client has ONE path (the design's
@@ -2023,20 +2035,31 @@ class MessageManager extends MessageWindow {
   }
   /** THE HISTORY'S WORD STANDS (rows B-3e92, B-939e). A restart plays the kept records behind the history (`replay`), and the hub can have been
    *  down: what the history tells of a task after the kept record was read is never taken back by it; the kept one adds what the card lacks.
-   *  So a card notes when the history last told of its task: a record of the output ring is the stream's own newest (Infinity), the message that
-   *  tells an end has its stamp. */
+   *  So a card notes when the history last told of its task: a start, an end or a stop in the output ring is the stream's own newest (Infinity), the
+   *  message that tells an end has its stamp. A kept record heard AFTER that ring was read is newer than any word of it (`since`, replay): the mark goes. */
   _told(m, at = Infinity) { const ti = m && m.taskInfo; if (ti && this._replayAt == null) ti[TOLD] = Math.max(ti[TOLD] || 0, Number(at) || 0); }
   _toldLater(m) { return this._replayAt != null && m.taskInfo[TOLD] > this._replayAt; }
-  /** …and does a kept START find its task over, or told later? The level set and a `task_updated` stand in the ring alone; a call in the
-   *  foreground is over with its result. */
+  /** …and does a kept START find its task over, or told later? A `task_updated` stands in the ring alone. So does the level set, but its close is a
+   *  GUESS (2.369.147), and gives way where the last list names this very task (`_listed`): the card had not the id the list says, for its launch answer
+   *  did not say it (`launchTaskId` reads the program's words) and its start is gone from the ring. A call in the foreground is over with its result. */
   _overSince(m, start) {
     if (this._replayAt == null) return false;
     const ti = m.taskInfo;
-    return ti ? this._toldLater(m) || ti.closedBy === 'level' || ti.closedBy === 'task_updated' : start.is_backgrounded === false && m.content?.[0]?.type === 'tool_result';
+    return ti ? this._toldLater(m) || (ti.closedBy === 'level' && !this._listed(start.task_id, m)) || ti.closedBy === 'task_updated' : start.is_backgrounded === false && m.content?.[0]?.type === 'tool_result';
   }
+  /** Does the program's last list name this task, and is this its card? (A helper that goes on under another call has that call's.) */
+  _listed(id, m) { const own = this.taskMsgByTaskId.get(String(id)); return (!own || own === m.id) && (this._bgTasks || []).some((t) => t.id === String(id)); }
+  /** WHOSE CARDS DOES AN END CLOSE: the one of the call it names; and the task's own, where that one waits (any end of the task ends its wait) or where
+   *  the call named has no task of its own. The end of a helper's EARLIER run, told late by its old call, is no end of the run that goes on under
+   *  another: a question that helper asks would leave the list with it. */
+  _endedCards(named, own) { return own && own !== named && (!named || !named.taskInfo || (own.taskInfo && own.taskInfo.waits)) ? [named, own] : [named]; }
   /** WHERE THE RING SAYS NOTHING OF A TASK, THE WRAPPER'S FACTS ARE THE LAST WORD ON ITS WAIT (row B-939e; src/conversation-facts.js
    *  `bgStarted[].waits`): it heard every line in its order and was never down. A rebuild asks them behind the history and the kept records, so
-   *  no wait is lost to a ring that rolled past the mark, and none stands that ended out of the hub's hearing. (An older wrapper keeps none.) */
+   *  no wait is lost to a ring that rolled past the mark, and none stands that ended out of the hub's hearing. They say `killed` of every task a
+   *  jump's kill ended, whether it ever waited or not: past the list that says so in the ring, a dev server would be drawn as running for good. (Of a
+   *  task that ended before the kill and never waited they kept no word, and say `killed` too: it counts only where nothing told that end. An older
+   *  wrapper keeps neither.) A message that tells an end takes no wait from them: the record of that end went through the wrapper too, so a
+   *  wait they still hold began behind it. */
   settleWaits(tasks) {
     for (const t of tasks || []) {
       const m = t.waits ? this._taskMsgFor(null, t.id) : null, ti = m && m.taskInfo;
@@ -2054,7 +2077,9 @@ class MessageManager extends MessageWindow {
     }
   }
 
-  /** Close the task a <task-notification> payload names (status + summary).
+  /** Close the task a <task-notification> payload names (status + summary) — a
+   *  notice with no status is news of a task that goes on (noticeOf): it ends
+   *  nothing, and tells nothing a restart would hold against the kept start.
    *  ONE closer for every transport the notification rides: the idle-wake
    *  user record, the mid-turn queued_command attachment, and the
    *  queue-operation records (2.368.31, owner "又开始出现大量已经完成的任务
@@ -2062,23 +2087,20 @@ class MessageManager extends MessageWindow {
    *  queue-operation + attachment records — never as the idle user record
    *  the 2.233.0 closer read, so most tasks never closed after a rebuild). */
   _closeTaskFromNotification(contentStr, emit) {
-    const tuMatch = contentStr.match(/<tool-use-id>([\s\S]*?)<\/tool-use-id>/);
-    const tidMatch = contentStr.match(/<task-id>([\s\S]*?)<\/task-id>/);
-    const stMatch = contentStr.match(/<status>([\s\S]*?)<\/status>/);
+    const { task, call, status, summary } = noticeOf(contentStr);
+    if (!status) return;
     // Lookup via the task index — NOT pendingToolCalls, whose entry the
     // background task's own tool_result deleted minutes before this
     // notification arrived (2.368.15: the reason every conversation
     // accumulated forever-'running' cards despite the 2.233.0 closer).
-    const taskMsg = this._taskMsgFor(tuMatch ? tuMatch[1].trim() : null, tidMatch ? tidMatch[1].trim() : null);
-    if (!taskMsg) this._endHeldAsks(tidMatch ? tidMatch[1].trim() : null, tuMatch ? tuMatch[1].trim() : null, stMatch ? stMatch[1].trim().toLowerCase() : 'completed', emit);   // B-54e3 unit 6
-    for (const m of new Set([taskMsg, tidMatch ? this._taskMsgFor(null, tidMatch[1].trim()) : null])) {   // the call's card, and the task's own
+    const taskMsg = this._taskMsgFor(call || null, task || null);
+    if (!taskMsg) this._endHeldAsks(task || null, call || null, status, emit);   // B-54e3 unit 6
+    for (const m of this._endedCards(taskMsg, task ? this._taskMsgFor(null, task) : null)) {
       this._told(m, this._currentTs);
       // a level-set close (`finished`, closedBy 'level') is a guess the real outcome overwrites
       if (!m?.taskInfo || (m.taskInfo.status !== 'running' && m.taskInfo.closedBy !== 'level')) continue;
-      const st = (stMatch ? stMatch[1].trim() : 'completed').toLowerCase();
-      const smMatch = contentStr.match(/<summary>([\s\S]*?)<\/summary>/);
-      if (smMatch) m.taskInfo.summary = smMatch[1].trim().slice(0, 200);
-      this._taskEnded(m, st === 'completed' ? 'completed' : (st || 'completed'), 'notification', emit);
+      if (summary) m.taskInfo.summary = summary.slice(0, 200);
+      this._taskEnded(m, status, 'notification', emit);
     }
   }
 
@@ -2612,6 +2634,7 @@ class MessageManager extends MessageWindow {
           existing.taskInfo = { ...syn, status: 'running', backgrounded: true }; // the ack text says "in background" — a member of the level set
           this.taskMsgByToolUse.set(toolUseId, existing.id);
           if (syn.id) { this.taskMsgByTaskId.set(String(syn.id), existing.id); this._adoptHelperOrphans(String(syn.id), emit); }
+          const short = launchTaskId(pending.block.name, ackText); if (short) this.taskMsgByTaskId.set(short, existing.id);   // …its second key: the lists name it by this one (row B-3e92)
           if (emit) this._emit({ op: 'edit', id: existing.id, fields: { taskInfo: existing.taskInfo } });
         }
       } else if (existing.taskInfo && !tr.is_error) {
@@ -3382,6 +3405,9 @@ function normalizeTaskType(t) {
   if (!s) return null;
   return TASK_TYPE_MAP[s] || s.replace(/^local_/, '');
 }
+/** …and the SHORT id a Workflow's launch answer gives beside its run id, on its first line («… Task ID: w1»): the one its start, its records and the
+ *  program's lists name. With its start gone from the output ring, a list that named the task found no card by it, and closed the row it named. */
+const launchTaskId = (toolName, resultText) => (toolName === 'Workflow' ? (/^[^\n]*\bTask ID:\s*([\w-]+)/.exec(String(resultText || '')) || [])[1] || null : null);
 function parseBackgroundLaunch(toolName, input, resultText) {
   const txt = String(resultText || '');
   if (toolName === 'Agent' && /^Async agent launched/.test(txt)) {

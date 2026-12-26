@@ -212,7 +212,7 @@ section('3 — nothing waits for ever: a kill\'s open ask and helper', async (ok
   ok(!Object.values(meta.tasks || {}).some((t) => t && t.status === 'running'), 'the wrapper\'s own record lists no helper running after the kill', meta.tasks);
   const over = await until(() => waitsOf(w).length === 0, 3000), workOf = (x) => CF.trackedFacts(CF.factsFromSidecar((recOf(x.meta) || {}).facts), { keeps: { background: true }, turn: 'idle' }).background;
   const none = w.rec((r) => r.type === 'system' && r.subtype === 'background_tasks_changed' && r.webui_jump);
-  ok(A0.waited && over && !!none && none.tasks.length === 0 && Array.isArray(workOf(w)) && workOf(w).length === 0, 'B-939e every task of the killed program ended with it: the wrapper says its list is empty and its facts hear it, so a restarted hub counts no work of a program that is gone — the helper that waited, and a shell whose end it never said', { waits: waitsOf(w), work: workOf(w), none });
+  ok(A0.waited && over && !!none && typeof none.uuid === 'string' && none.uuid.length === 36 && none.tasks.length === 0 && Array.isArray(workOf(w)) && workOf(w).length === 0, 'B-939e every task of the killed program ended with it: the wrapper says its list is empty, under a uuid of its own (the hub hears a record once by it), and its facts hear it, so a restarted hub counts no work of a program that is gone — the helper that waited, and a shell whose end it never said', { waits: waitsOf(w), work: workOf(w), none });
   await w.end();
   ok(AF.waited && !!AF.w.rec((r) => r.type === 'jump_restart') && !(await until(() => waitsOf(AF.w).length === 0, 2000)), 'B-939e RED CONTROL (its own word not handed to its facts): the killed helper waits there for ever', waitsOf(AF.w));
   await AF.w.end();

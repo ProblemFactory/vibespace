@@ -117,6 +117,19 @@ const TASK_ENDS = (kind) => kind === 'task_notification' || TASK_END_KIND.test(k
  *  killed — and by no clock: a helper that never comes back ends with its conversation. → what one record says of one task's wait, or null when
  *  it says nothing: { task, call, waits, status } (`status` = the word the record ends it with; `running` at a start and while it waits). */
 const NOTICE_RE = /^\s*<task-notification>/;
+/** WHAT A TASK'S NOTICE SAYS (the `<task-notification>` text, on whichever of its three carriers): { task, call, status, summary }, its `<task-id>`,
+ *  `<tool-use-id>`, `<status>` and `<summary>`, '' for what it does not name. THE ONE SPELLING for the card, the list of a page that attaches, the wait
+ *  and the helper's log. A NOTICE WITH NO STATUS IS NEWS OF A TASK THAT GOES ON, NEVER ITS END (Claude Code 2.1.335, read as text: one builder makes them
+ *  all and leaves the status out where it is given none) — a watch's event, a command still running after a while, a workflow the person paused, a helper
+ *  resumed. Read as «completed» it closed the row of a task that runs. The program's own pattern of an end asks for the status behind the ids: what the
+ *  notice TELLS (its summary, its event, its result) may hold any text, so a status counts ahead of it alone. TWO ENDS come with none: «A background MCP
+ *  task has ended.», told late, and the last event of a watch whose time ran out. Their rows stay open until the program's own list closes them. */
+function noticeOf(text) {
+  const from = text.indexOf('<task-notification>'), own = from < 0 ? '' : text.slice(from);
+  const told = own.search(/<(?:summary|event|result|\/task-notification)>/), head = told < 0 ? own : own.slice(0, told);
+  const tag = (s, name) => { const i = s.indexOf(`<${name}>`), j = i < 0 ? -1 : s.indexOf(`</${name}>`, i); return j < 0 ? '' : s.slice(i + name.length + 2, j).trim(); };
+  return { task: tag(head, 'task-id'), call: tag(head, 'tool-use-id'), status: tag(head, 'status').toLowerCase(), summary: tag(own, 'summary') };
+}
 function helperWaitOf(rec) {
   if (!rec || typeof rec !== 'object') return null;
   const say = (task, call, waits, status) => ({ task: String(task).slice(0, 64), call: typeof call === 'string' && call ? call : null, waits, status });
@@ -130,9 +143,8 @@ function helperWaitOf(rec) {
   }
   const text = rec.type === 'user' ? rec.message && rec.message.content : rec.type === 'queue-operation' ? rec.content : rec.type === 'attachment' ? rec.attachment && rec.attachment.prompt : null;
   if (typeof text !== 'string' || !NOTICE_RE.test(text)) return null;
-  const tag = (name) => { const i = text.indexOf(`<${name}>`), j = i < 0 ? -1 : text.indexOf(`</${name}>`, i); return j < 0 ? '' : text.slice(i + name.length + 2, j).trim(); };
-  const task = tag('task-id');
-  return task ? say(task, tag('tool-use-id'), false, tag('status').toLowerCase() || 'completed') : null;
+  const n = noticeOf(text);
+  return n.task && n.status ? say(n.task, n.call, false, n.status) : null;
 }
 /** …asked of one record: does it say «the helper waits», and is therefore no end? */
 const helperWaits = (rec) => !!(helperWaitOf(rec) || {}).waits;
@@ -177,9 +189,9 @@ function factsStep(st, rec, now) {
   }
   if (rec.type === 'system' && rec.subtype === 'background_tasks_changed' && Array.isArray(rec.tasks) && !rec.parent_tool_use_id) {
     const next = bgOf(rec.tasks), raw = rec.tasks.length;
-    // the wrapper's own empty list, at a jump's kill: every task kept here ended with its program. (A program that never listed any is not
-    // said to have listed none: the one that follows it may list none either)
-    if (rec.webui_jump) for (const t of Array.isArray(st.bgStarted) ? st.bgStarted : []) { if (noteKind(t, 'task_updated:killed')) changed = true; if (t.waits === true || t.waits === 'running') t.waits = 'killed'; }
+    // the wrapper's own empty list, at a jump's kill: every task kept here ended with its program, one that never waited too (the last word on it: a
+    // rebuilt card asks). (A program that never listed any is not said to have listed none: the one that follows it may list none either)
+    if (rec.webui_jump) for (const t of Array.isArray(st.bgStarted) ? st.bgStarted : []) { if (noteKind(t, 'task_updated:killed')) changed = true; if (!t.waits || t.waits === true || t.waits === 'running') { t.waits = 'killed'; changed = true; } }
     if ((!rec.webui_jump || Array.isArray(st.bg)) && (!sameBg(st.bg, next) || st.bgRaw !== raw)) { st.bg = next; st.bgRaw = raw; changed = true; }
   }
   if (((rec.wakeup_source != null && rec.wakeup_source !== '') || (rec.scheduled_for != null && rec.scheduled_for !== '')) && !st.wake) { st.wake = true; changed = true; }
@@ -194,7 +206,7 @@ function factsStep(st, rec, now) {
     }
     if (t && rec.subtype !== 'task_started' && noteKind(t, taskKindOf(rec))) changed = true;   // a later record of a kept task: its kind, as stated
   }
-  if (w && Array.isArray(st.bgStarted)) {                                     // row B-939e: `waits` = true while a kept task waits; once it did, the last word on it
+  if (w && Array.isArray(st.bgStarted)) {                                     // row B-939e: `waits` = true while a kept task waits; once it did, or a jump's kill ended it, the last word on it
     const t = st.bgStarted.find((x) => x && x.id === w.task), says = w.waits || w.status.slice(0, 24);
     if (t && (w.waits || t.waits) && t.waits !== says) { t.waits = says; changed = true; }
   }
@@ -296,6 +308,12 @@ function bgDoubt(st) {
   const ask = st.bgAskFull ? 'more tools than its wrapper keeps' : (Array.isArray(st.bgAsk) ? st.bgAsk : []).find((n) => !BG_MEASURED_ASK_TOOLS.includes(n));
   return `the CLI's set omits a task it started and has not ended (${omitted.kind || 'its kind not stated'}${BG_MEASURED_KINDS.includes(omitted.kind) ? '' : ', a kind no recording has measured'})`
     + (ask ? `; it asked ${ask} to run in the background — a kind no recording has measured yet` : '');
+}
+/** Was this task's call moved to the background after it began, and has nothing ended it since? The facts then know it by a patch first, not by a start
+ *  (`seen[0]`): a helper whose earlier run was in the foreground and that was sent on in the background is known by that start. */
+function movedToBackground(st, id) {
+  const t = id == null ? null : ((st && Array.isArray(st.bgStarted) && st.bgStarted) || []).find((x) => x && x.id === String(id).slice(0, 64));
+  return !!t && !t.seenFull && Array.isArray(t.seen) && /^task_updated(:running)?$/.test(t.seen[0]) && !t.seen.some(TASK_ENDS);
 }
 /**
  * THE HUB'S JUDGMENT of the observations → the row's three facts. `keeps` = the harness row's `sidecarFacts` ({background,
@@ -511,4 +529,4 @@ function cellOf(row, fact) {
 module.exports = { WHY, ROW_FACTS, VERDICT_FIELDS, REASONS, verdictInput, endVerdict, refusalOf, PROPOSE_DOOR, PROPOSE_NO_VERB, shapeRow, cellOf,
   FACTS_VERSION, LEVEL_MEASURED_FROM, LEVEL_MEASURED_TO, LEVEL_DUMP_TO, LEVEL_RUN_TO, LEVEL_SPAN, TIMER_TOOLS, NON_TIMER_TOOLS, TIMERISH, BG_MAX, TOOLS_MAX, TASKS_MAX, SEEN_MAX,
   BG_MEASURED, BG_MEASURED_KINDS, BG_MEASURED_ASK_TOOLS, TASK_ENDS, bgDoubt, levelMeasured, factsFresh, factsStep, factsFromSidecar,
-  adoptionProof, factsAtAdoption, factsAdopted, trackedFacts, helperWaitOf, helperWaits };
+  adoptionProof, factsAtAdoption, factsAdopted, trackedFacts, noticeOf, helperWaitOf, helperWaits, movedToBackground };

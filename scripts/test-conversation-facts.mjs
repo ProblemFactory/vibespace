@@ -703,7 +703,7 @@ console.log('E · round two: the boot proof, the set as seen, owned jobs, the fi
   const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
   const SB = require(path.join(REPO, 'src/server/session-brain.js'));
   const SID = 'e2e00000-0000-4000-8000-0000000000f4';
-  const two = async (consumer) => {
+  const fed = async (consumer, script) => {
     const brain = SB.create({ engine: {}, applyTaskToolUpdate() {}, updateSessionTodos() {}, getUsageHistory: () => null });
     const csSrc = fs.readFileSync(path.join(REPO, 'src/server/stdout/claude-stream-json.js'), 'utf8');
     const engine = { _vsuPending: new Map(), resolveUsageKey: () => '__global__', usageEstimator: { noteLive() {} }, modelsMatch: () => false, servedDefinesModel: () => false, rerouteAnnouncedBy: () => null };
@@ -725,19 +725,22 @@ console.log('E · round two: the boot proof, the set as seen, owned jobs, the fi
     try {
       attach(s, 'w-ff', h, helpers);
       const rec = (o) => JSON.stringify({ session_id: SID, ...o }) + '\n';
-      const init = { type: 'system', subtype: 'init', cwd: os.tmpdir(), model: 'fake', tools: [], claude_code_version: '2.1.312', uuid: 'u-init' };
-      const empty = { type: 'system', subtype: 'background_tasks_changed', tasks: [], uuid: 'u-empty' };
-      const one = { type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 't1', task_type: 'local_bash', description: 'a dev server' }], uuid: 'u-one' };
-      h.data(rec(init)); await sleep(20);
-      for (const r of [empty, one]) { const m = { session_id: SID, ...r }; if (brain.sbSeenFirst(s, m)) brain.claudeSideEffects(s, 'w-ff', m); }   // the device stream, AHEAD
-      seen.device = s._convFacts.bg && s._convFacts.bg.map((t) => t.id).join();
-      h.data(rec(empty)); await sleep(20);                                                                                                  // the lagging parse reaches «empty»
-      seen.window = s._convFacts.bg && s._convFacts.bg.map((t) => t.id).join();
-      h.data(rec(one)); await sleep(20);
-      seen.after = s._convFacts.bg && s._convFacts.bg.map((t) => t.id).join();
+      await script({ h, s, brain, rec, seen });
     } finally { console.warn = warn; console.log = log; }
     return seen;
   };
+  const init = { type: 'system', subtype: 'init', cwd: os.tmpdir(), model: 'fake', tools: [], claude_code_version: '2.1.312', uuid: 'u-init' };
+  const two = (consumer) => fed(consumer, async ({ h, s, brain, rec, seen }) => {
+    const empty = { type: 'system', subtype: 'background_tasks_changed', tasks: [], uuid: 'u-empty' };
+    const one = { type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 't1', task_type: 'local_bash', description: 'a dev server' }], uuid: 'u-one' };
+    h.data(rec(init)); await sleep(20);
+    for (const r of [empty, one]) { const m = { session_id: SID, ...r }; if (brain.sbSeenFirst(s, m)) brain.claudeSideEffects(s, 'w-ff', m); }   // the device stream, AHEAD
+    seen.device = s._convFacts.bg && s._convFacts.bg.map((t) => t.id).join();
+    h.data(rec(empty)); await sleep(20);                                                                                                  // the lagging parse reaches «empty»
+    seen.window = s._convFacts.bg && s._convFacts.bg.map((t) => t.id).join();
+    h.data(rec(one)); await sleep(20);
+    seen.after = s._convFacts.bg && s._convFacts.bg.map((t) => t.id).join();
+  });
   const real = await two(require(path.join(REPO, 'src/server/stdout/claude-stream-json.js')));
   ok(real.device === 't1' && real.window === 't1' && real.after === 't1', 'MUST 4 the two feeds out of step (the device stream ahead): the lagging parse does NOT replay the older empty set — the running task stays known through the window', real);
   const srcCS = fs.readFileSync(path.join(REPO, 'src/server/stdout/claude-stream-json.js'), 'utf8');
@@ -745,6 +748,16 @@ console.log('E · round two: the boot proof, the set as seen, owned jobs, the fi
   if (srcCS.split(N4).length !== 2) throw new Error('anchor missing: the first-seen step');
   const today = await two(mutantCopies('conversation-facts-r2-seen', REPO).load('src/server/stdout/claude-stream-json.js', anchored(srcCS, N4, '          try { brainRef?.noteConvFacts?.(session, msg); } catch', 'every-record'), 'every-record'));
   ok(today.device === 't1' && today.window === '', 'MUST 4 RED: today\'s parse steps every record — the lagging «empty» overwrites the running task (a wrong «owns nothing» for that window)', today);
+  // THE SAME RULE AND A JUMP'S KILL (row B-939e): the hub hands its facts a record once, by its uuid. Two kills of one conversation, a list and a mark
+  // between them: the wrapper's own empty list has a name of its own each time, or the second passes for the first
+  const kills = (named) => fed(require(path.join(REPO, 'src/server/stdout/claude-stream-json.js')), async ({ h, s, rec, seen }) => {
+    const run = (id, k) => [{ type: 'system', subtype: 'task_started', task_id: id, tool_use_id: 'toolu_' + id, task_type: 'local_agent', is_backgrounded: true, uuid: 'u-s' + k }, { type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: id, task_type: 'local_agent', description: 'a helper' }], uuid: 'u-l' + k },
+      { type: 'system', subtype: 'task_notification', task_id: id, tool_use_id: 'toolu_' + id, status: 'completed', waiting_on_agents: true, uuid: 'u-m' + k }, { type: 'system', subtype: 'background_tasks_changed', tasks: [], ...(named ? { uuid: 'u-k' + k } : {}), webui_jump: { level: 'kill' } }];
+    for (const r of [init, ...run('k1', 1), ...run('k2', 2)]) { h.data(rec(r)); if (r.webui_jump) { await sleep(20); (seen.kills = seen.kills || []).push(`${s._convFacts.bg.map((t) => t.id).join() || 'none'} listed, ${s._convFacts.bgStarted.filter((t) => t.waits === true).map((t) => t.id).join() || 'none'} waits`); } }
+  });
+  const twice = await kills(true), once = await kills(false);
+  ok(JSON.stringify(twice.kills) === JSON.stringify(['none listed, none waits', 'none listed, none waits']), 'B-939e after a second kill the facts hold no work either', twice);
+  ok(JSON.stringify(once.kills) === JSON.stringify(['none listed, none waits', 'k2 listed, k2 waits']), 'B-939e RED CONTROL (the wrapper\'s empty list without a name of its own): the second one is passed by, and the killed helper is work of this conversation for good', once);
 }
 {
   // SMALL — the timer look-alike test skips the CLI's own cron tools that set nothing and reads only a tool's own last name part
@@ -882,9 +895,25 @@ console.log('F · the task records and the background asks: the wrapper records,
   const none = { ...set(), webui_jump: { level: 'kill' } }, open = [init, started('w1', 'local_agent'), started('w3', 'local_bash'), set('w1', 'w3'), mark('w1'), set('w3')];
   const jump = { before: busyOf(open), after: busyOf([...open, none]), 'an empty list of its own': busyOf([...open, upd('w3', { status: 'completed' }), set()]), 'never listed': judge(CF, [init, started('w1', 'local_agent'), mark('w1'), none]).st };
   const words = [[mark('w1')], [mark('w1'), started('w1', 'local_agent')], [mark('w1'), note('w1', 'failed')], []].map((r) => String(judge(CF, [init, started('w1', 'local_agent'), ...r, none]).st.bgStarted[0].waits));
-  ok(words.join() === 'killed,killed,failed,undefined', 'B-939e …it ends what waits and what went on; an end told before it stands, and a task that never waited gets no word', words);
+  ok(words.join() === 'killed,killed,failed,killed', 'B-939e …it ends what waits, what went on and what never waited; the end of a task that had waited, told before it, stands', words);
+  const fronted = { ...started('m1', 'local_bash'), is_backgrounded: false }, moves = [fronted, upd('m1', { is_backgrounded: true })], behind = started('m1', 'local_bash');
+  const shifted = [moves, [...moves, upd('m1', { status: 'running' })], [fronted], [behind], [fronted, behind], [...moves, note('m1', 'failed')], [...moves, none]].map((r) => CF.movedToBackground(judge(CF, [init, ...r]).st, 'm1'));
+  ok(shifted.join() === 'true,true,false,false,false,false,false' && CF.movedToBackground(null, 'm1') === false && CF.movedToBackground(judge(CF, open).st, null) === false, 'B-3e92 was a call moved to the background after it began, by the records: not one that stayed in front, not one that began in the background, nor a task whose earlier run was in front, nor one that ended or was killed since', shifted);
   ok(jump.before.bg.length === 2 && jump.after.bg.length === 0 && jump.after.end.endable === true && jump['never listed'].bg === null && jump['never listed'].bgStarted[0].waits === 'killed', 'B-939e a jump\'s kill leaves no work: the wait and the tasks the program last listed end with it; a program that never listed any is still one that never did', jump);
   ok(jump['an empty list of its own'].bg.map((t) => t.id).join() === 'w1' && jump['an empty list of its own'].end.endable === false, 'B-939e RED CONTROL (the same empty list from the program itself): the helper that waits is still work', jump['an empty list of its own']);
+  // a notice with NO STATUS is news of a task that goes on (a helper resumed, one that works again): it ends no wait — also where its words quote an end
+  const news = (id, tells) => ({ type: 'user', message: { role: 'user', content: `<task-notification>\n<task-id>${id}</task-id>\n${tells}\n</task-notification>` } });
+  const NEWS = { 'a helper resumed': '<summary>Agent "Survey the docs" was resumed</summary>', 'an event that quotes an end': '<summary>an event</summary>\n<event>it said <status>completed</status></event>', 'a summary that quotes one': '<summary>it said <status>failed</status></summary>', 'ids alone': '' };
+  const newsOn = (Mx) => Object.fromEntries(Object.entries(NEWS).map(([k, w]) => [k, [busyOf([...upTo, news('w1', w)], Mx).bg.length, Mx.helperWaitOf(news('w1', w))]]));
+  const on1 = newsOn(CF);
+  ok(Object.values(on1).every(([n, w]) => n === 1 && w === null), `B-939e a notice with no status says nothing of the wait (${Object.keys(NEWS).join(' · ')}): the conversation still has work of its own`, on1);
+  const whole = CF.noticeOf('two lines before\n<task-notification>\n<task-id> t1 </task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<output-file>/tmp/x</output-file>\n<status>Failed</status>\n<summary>it broke</summary>\n</task-notification>\nand words behind it'), two = CF.noticeOf('<task-notification>\n<task-id>t1</task-id>\n</task-notification>\n<task-notification>\n<task-id>t2</task-id>\n<status>completed</status>\n</task-notification>');
+  ok(JSON.stringify(whole) === JSON.stringify({ task: 't1', call: 'toolu_1', status: 'failed', summary: 'it broke' }) && two.task === 't1' && two.status === '' && JSON.stringify(CF.noticeOf('no notice')) === JSON.stringify({ task: '', call: '', status: '', summary: '' }), 'the one reading of a notice: its ids, its status in small letters, its summary; the status of a second notice behind it is not its own; no notice names nothing', { whole, two });
+  const cfSrc = fs.readFileSync(path.join(REPO, 'src/conversation-facts.js'), 'utf8'), MN = mutantCopies('conversation-facts-notice', REPO);
+  const made = newsOn(MN.load('src/conversation-facts.js', anchored(cfSrc, 'return n.task && n.status ? say(n.task, n.call, false, n.status) : null;', "return n.task ? say(n.task, n.call, false, n.status || 'completed') : null;", 'made-up'), 'made-up'));
+  const anywhere = newsOn(MN.load('src/conversation-facts.js', anchored(cfSrc, "status: tag(head, 'status')", "status: tag(own, 'status')", 'anywhere'), 'anywhere'));
+  ok(Object.values(made).every(([n]) => n === 0), 'RED CONTROL (a missing status read as «completed», as first built): each of them ends the wait, and the conversation may be ended while its helper works', made);
+  ok(anywhere['a helper resumed'][0] === 1 && anywhere['an event that quotes an end'][0] === 0 && anywhere['a summary that quotes one'][0] === 0, 'RED CONTROL (a status taken from anywhere in the notice): one that its words quote ends the wait', anywhere);
   const others = ['completed', 'failed', 'running'].map((s) => busyOf([...upTo, upd('w1', { status: s })]).bg.length);
   ok(others.join() === '1,1,1', 'B-939e no other patch ends the wait', others);
   const says = [[mark('a'), 'a', true, 'running'], [note('a', 'failed'), 'a', false, 'failed'], [note('a'), 'a', false, 'completed'], [started('a', 'x'), 'a', false, 'running'], [upd('a', { status: 'killed' }), 'a', false, 'killed'], [notice('a'), 'a', false, 'completed'],

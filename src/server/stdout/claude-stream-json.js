@@ -201,7 +201,7 @@ const bypassAutoAllow = require('../../server/bypass-auto-allow'); // (spelled f
 const { ClaudeCodeAdapter } = require('../../adapters/claude-code.js');
 const { isTurnState, turnStateEffect, noteTurnFlight, noteRequestSent, sendsRequest, noteSubRequestSent, sendsSubRequest, sendEndsAtLocalReply, stopsAtLocalReply, noteRecordKind } = require('../../turn-state.js');
 const { userChannelKind, userChannelRecord, userFilePaths } = require('../../user-channel.js');
-const { helperWaitOf, helperWaits } = require('../../conversation-facts.js');   // PURE (row B-939e): what one record says of a helper that waits for its own helpers
+const { helperWaitOf, helperWaits, noticeOf } = require('../../conversation-facts.js');   // PURE (row B-939e): what one record says of a helper that waits for its own helpers, what a task's notice says
 const { servedByThirdParty } = require('../../provider-ids.js');   // PURE (r16017 (a)): whose model a served one is
 const { nextStampIn } = require('../../record-lateness.js'); // PURE: the late-record rule's look-ahead (lane-hot-switch)
 const { parseSetModelEcho } = require('../../model-echo.js'); // the ONE /model echo parser (shared with the status bar + card label)
@@ -1862,10 +1862,10 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           }
           if (msg.type === 'user' && (msg.origin?.kind === 'task-notification' || /^\s*<task-notification>/.test(typeof msg.message?.content === 'string' ? msg.message.content : ''))) {
             const notifText = typeof msg.message?.content === 'string' ? msg.message.content : '';
-            const tu = notifText.match(/<tool-use-id>([\s\S]*?)<\/tool-use-id>/);
-            if (tu && session.subagentWatchers?.has(tu[1].trim())) {
-              stopSubagentWatcher(tu[1].trim());
-              gcSubagent(tu[1].trim());
+            const { call, status } = noticeOf(notifText);
+            if (status && call && session.subagentWatchers?.has(call)) {   // with no status the helper goes on (one resumed, one that works again), and its log with it
+              stopSubagentWatcher(call);
+              gcSubagent(call);
             }
             // Limit banners CARRIED BY workflow/agent failure text (real
             // 2026-08-09 incident: 9 workflow agents died on "You've hit

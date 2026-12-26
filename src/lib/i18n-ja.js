@@ -3796,6 +3796,7 @@ export default {
   "Install persistent copy": "永続コピーをインストール",
   "installs under your home directory. When it is done, press Re-check. If this line stays, read the terminal’s last lines; if the install went through, VibeSpace still finds another copy first.": "ホームディレクトリ配下にインストールします。終わったら「再チェック」を押してください。この行が消えない場合は、ターミナルの最後の数行を確認してください。インストールが成功していれば、VibeSpace が別のコピーを先に見つけています。",
   "Woken by background task ({status}): {summary}": "バックグラウンドタスクで再開（{status}）：{summary}",
+  "Woken by background task: {summary}": "バックグラウンドタスクで再開：{summary}",
   "Auto (distinct per group)": "自動（グループごとに自動区別）",
   "Custom color…": "カスタムカラー…",
   "Solid": "実線",

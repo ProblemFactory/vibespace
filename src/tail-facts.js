@@ -1,6 +1,7 @@
 'use strict';
 // B-54e3 unit 7 (主开发 r15241; the judge's musts 4, 15, 16): WHAT A LOADED CONVERSATION STILL ASKS OF ITS TRANSCRIPT. PURE: imports the
-// one name rule of a workflow run and the one rule of the newest record (src/read-once.js), no file, no clock.
+// one name rule of a workflow run, the one rule of the newest record (src/read-once.js) and the one reading of a task's notice (src/conversation-facts.js),
+// no file, no clock.
 // Once a window drew a conversation, its parsed tail (up to 32 MiB of JSON, about twice that in the heap) was read again for four facts
 // alone: the status bar (the last usage, the model served and asked, the commands), the permissions still open, the steps and background
 // tasks, and which handed messages the CLI has recorded. This module makes the THIN TWIN of such a tail: a list as long as the tail's,
@@ -12,6 +13,7 @@
 // (posIndex) · the seam's lead cut (src/history-seam.js: a message's id, its calls' ids, its results' ids).
 const { workflowNameFromAck } = require('./workflow-name.js');
 const { newestWalk } = require('./read-once.js');
+const { noticeOf } = require('./conversation-facts.js');
 
 const NONE = Object.freeze([]);                       // a message with no block a reader looks at
 const ACK_MAX = 2000;                                 // a run's own name line: its readers look at 300 characters of it at most
@@ -34,11 +36,10 @@ const saysTodos = (m) => { const g = saidBy(m); return !!(g && Array.isArray(g.c
 /** A notification's text (its three transports: a user record, a queue-operation, a queued command) reduced to the fields the walk reads */
 function notificationOf(text) {
   if (typeof text !== 'string' || !text.includes('<task-notification>')) return '';
+  const n = noticeOf(text);   // the same reading as the walk's: a status its summary quotes is none of its own, here too
   let out = '<task-notification>';
-  for (const tag of ['tool-use-id', 'status', 'summary']) {
-    const m = text.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
-    if (!m) continue;
-    const v = m[1].trim();
+  for (const [tag, v] of [['task-id', n.task], ['tool-use-id', n.call], ['status', n.status], ['summary', n.summary]]) {
+    if (!v) continue;
     out += `<${tag}>${v.length > 200 ? v.slice(0, 200) + '…' : v}</${tag}>`;   // 200 characters are read: the mark after them keeps a space at the cut from being trimmed
   }
   return flat(out);
@@ -137,7 +138,7 @@ function thinner(records, { partial = false } = {}) {
     for (const k of ['msgId', '_fromWebui', 'webui_copy']) if (m[k] !== undefined) t[k] = m[k];   // the hub's own marks (_drawHanded asks them)
     if (type === 'system') {
       if (m.subtype !== undefined) t.subtype = typeof m.subtype === 'string' ? N(m.subtype) : m.subtype;
-      if (m.tool_use_id) { t.tool_use_id = m.tool_use_id; for (const k of ['task_id', 'task_type', 'description', 'last_tool_name']) if (m[k] !== undefined) t[k] = m[k]; W(t); }
+      if (m.tool_use_id || m.task_id != null) { for (const k of ['tool_use_id', 'task_id', 'task_type', 'description', 'last_tool_name', 'status', 'waiting_on_agents']) if (m[k] !== undefined) t[k] = m[k]; if (m.patch && m.patch.status !== undefined) t.patch = { status: m.patch.status }; W(t); }   // the last three: a helper's wait and its end (row B-939e)
     }
     if (type === 'queue-operation') { const c = notificationOf(m.content); if (c) t.content = S(c); }
     if (m.attachment && typeof m.attachment === 'object') {   // of whatever type: the reader of the handed messages does not ask it

@@ -262,6 +262,153 @@ ok('a workflow row opens its run directly (as the single-workflow chip did)', ve
   ok('B-939e RED CONTROL (the set asked for a helper that waits): the next list, which need not name it, closes its card as «finished»', word(bySet.m) === 'finished', JSON.stringify(bySet.ti));
 }
 
+// ── WHAT THE HISTORY ONLY GUESSES, AND WHAT CAME AFTER IT WAS READ (rows B-3e92 and B-939e; the shapes are made up by the program's own) ──
+{
+  const NF = require('../src/normalizers.js'), SS = require(path.join(REPO, 'src/session-store.js')), CF = require(path.join(REPO, 'src/conversation-facts.js'));
+  const { MessageManager: MM } = require('../src/message-manager.js'), mmSrc = read('src/message-manager.js'), MG = mutantCopies('history-guess', REPO);
+  const at = (r, t) => ({ ...r, timestamp: `2026-12-26T${t}:00.000Z` }), copy = (x) => JSON.parse(JSON.stringify(x)), NOON = Date.parse('2026-12-26T12:00:00.000Z');
+  const use = (id, name) => at({ type: 'assistant', message: { id: 'm-' + id, role: 'assistant', content: [{ type: 'tool_use', id, name, input: { description: 'the work' } }] } }, '11:00');
+  const called = (id, name, ack) => [use(id, name), at({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'text', text: ack }] }] } }, '11:00')];
+  const sys = (subtype, task_id, tool_use_id, more = {}) => ({ type: 'system', subtype, task_id, tool_use_id, ...more }), start = (id, call, kind, bg = true) => sys('task_started', id, call, { task_type: kind, description: 'the work', is_backgrounded: bg });
+  const list = (...ids) => ({ type: 'system', subtype: 'background_tasks_changed', tasks: ids.map((id) => ({ task_id: id, task_type: 'local_workflow', description: 'the work' })) }), KILL = { ...list(), webui_jump: { level: 'kill' } };
+  const told = (id, call, status) => `<task-notification>\n<task-id>${id}</task-id>\n<tool-use-id>${call}</tool-use-id>\n<status>${status}</status>\n<summary>the work</summary>\n</task-notification>`;
+  const word = (m, call) => { const ti = m.messages.find((y) => y.toolCallId === call).taskInfo; return ti ? `${ti.status}${ti.waits ? ' waits' : ''}${ti.closedBy ? ' by ' + ti.closedBy : ''}` : 'none'; };
+  const factsOf = (recs, Mx = CF) => { const st = Mx.factsFresh(); for (const r of recs) Mx.factsStep(st, copy(r), 1); return Mx.factsFromSidecar(copy(st)); };
+  /** the real rebuild: `readAt` = when the records' output ring was read (the reader stamps the list it hands on) */
+  const rebuilt = async (recs, kept, { facts = null, readAt = 0, N = NF } = {}) => {
+    const all = copy(recs); if (readAt) Object.assign(Object.create(SS.SessionMessages.prototype), { _all: all, _whole() { }, _ringAt: readAt }).raw();
+    const s = { backend: 'claude', _webuiId: 't-guess', _taskRecords: Object.fromEntries(Object.entries(kept || {}).map(([k, v]) => [k, { ...v, at: NOON }])), _convFacts: facts };
+    await N.rebuildHistory(s, 't-guess', all); return s._normalizer;
+  };
+  const playedBy = (M, recs, kept) => { const m = new M('t-guess-red'); m.convertHistory(copy(recs)); for (const r of NF.taskReplayRecords(Object.fromEntries(Object.entries(kept).map(([k, v]) => [k, { ...v, at: NOON }])))) m.replay(r.record, { at: r.at }); return m; };
+
+  // A WORKFLOW THAT RUNS: its launch answer gives a run id and, on its first line, the short id its records and the program's lists name. The card has
+  // both, so a list finds it with its start gone from the ring, kept or not. Where the answer says no short id, the list's close is a guess that
+  // the same list takes back: a kept start says whose id that is
+  const W = 'toolu_g1', flow = called(W, 'Workflow', 'Workflow launched in background. Task ID: g1flow\nSummary: sweep: every shelf\nRun ID: wf_g1-1');
+  const mute = called(W, 'Workflow', 'Workflow launched in background.\nSummary: sweep: every shelf\nRun ID: wf_g1-1'), named = list('g1flow', 'b2shell'), begun = start('g1flow', W, 'local_workflow');
+  const step = sys('task_progress', 'g1flow', W, { workflow_progress: [{ type: 'workflow_agent', index: 0, label: 'shelf one', state: 'running' }] }), ran = { [W]: { started: begun, progress: step } };
+  const bare = await rebuilt([...flow, named]), onList = await rebuilt([...flow, named], ran), taught = await rebuilt([...mute, named], ran);
+  const g1 = { 'nothing kept': word(bare, W), 'its start and progress kept': word(onList, W), 'the list names it no more': word(await rebuilt([...flow, list('b2shell')], ran), W), 'a jump\'s kill, past the ring': word(await rebuilt(flow, null, { facts: factsOf([begun, KILL]) }), W), 'no short id in its answer': word(taught, W), '…and nothing kept': word(await rebuilt([...mute, named]), W) };
+  ok('B-3e92 a workflow the last list names runs on after a restart, though its start left the ring: ' + JSON.stringify(g1), Object.values(g1).join(' · ') === 'running · running · finished by level · killed by notification · running · finished by level', JSON.stringify(g1));
+  const runIds = [bare, onList].map((m) => (m.backgroundTasks()[0] || {}).runId);
+  for (const m of [bare, onList, taught]) m.processLive(copy(list('g1flow')));
+  ok('…the next list finds its card by that id, and the status bar\'s row has the run id its window opens by', [bare, onList, taught].every((m) => word(m, W) === 'running') && runIds.join() === 'wf_g1-1,wf_g1-1', JSON.stringify([[bare, onList, taught].map((m) => word(m, W)), runIds]));
+  const { MessageManager: Unread } = require(MG.write('src/message-manager.js', anchored(mmSrc, 'if (short) this.taskMsgByTaskId.set(short, existing.id);', '', 'unread'), 'short-id-unread'));
+  const unread = word(playedBy(Unread, [...flow, named], {}), W), readIt = word(playedBy(MM, [...flow, named], {}), W);
+  ok('B-3e92 RED CONTROL (the short id not read from the launch answer): the list closes the row of the workflow it names', unread === 'finished by level' && readIt === 'running', JSON.stringify([unread, readIt]));
+  const { MessageManager: Hard } = require(MG.write('src/message-manager.js', anchored(mmSrc, "(ti.closedBy === 'level' && !this._listed(start.task_id, m))", "ti.closedBy === 'level'", 'hard'), 'level-is-final'));
+  const [hard, soft] = [Hard, MM].map((M) => word(playedBy(M, [...mute, named], { [W]: { started: begun } }), W));
+  ok('B-3e92 RED CONTROL (the list\'s close taken as final, no short id in the answer): the workflow that runs reads «finished»', hard === 'finished by level' && soft === 'running', JSON.stringify([hard, soft]));
+
+  // …to that task's card alone: a helper launched again under another call is one task and two cards, and the list names the run that goes on
+  const O = 'toolu_g0a', P = 'toolu_g0b', twice = [O, P].flatMap((c, i) => [...called(c, 'Agent', 'Async agent launched successfully.\nagentId: g0helper (internal)'), list(i ? 'g0helper' : 'b2shell')]), both0 = { [O]: { started: start('g0helper', O, 'local_agent') }, [P]: { started: start('g0helper', P, 'local_agent') } };
+  const { MessageManager: AnyCard } = require(MG.write('src/message-manager.js', anchored(mmSrc, 'return (!own || own === m.id) && ', 'return ', 'any-card'), 'any-card-of-it'));
+  const [oneCard, anyCard] = [MM, AnyCard].map((M) => { const m = playedBy(M, twice, both0); return `${word(m, O)}, ${word(m, P)}`; });
+  ok('B-3e92 the list opens the card of the run it names, not an earlier run\'s; RED (any card of that task): both run', oneCard === 'finished by level, running' && anyCard === 'running, running', JSON.stringify([oneCard, anyCard]));
+
+  // THE END OF A HELPER'S EARLIER RUN, told late by its old call: the run that goes on under another call keeps its card, and its question stays
+  const H = 'g2helper', A = 'toolu_g2a', B = 'toolu_g2b', runs2 = [...called(A, 'Agent', `Async agent launched successfully.\nagentId: ${H} (internal)`), start(H, A, 'local_agent'), { type: 'queue-operation', operation: 'enqueue', content: told(H, A, 'completed') }, at(use(B, 'SendMessage'), '11:30'), start(H, B, 'local_agent')];
+  const LATE = { 'the message': { type: 'attachment', attachment: { type: 'queued_command', prompt: told(H, A, 'completed') } }, 'the record': sys('task_notification', H, A, { status: 'completed' }) };
+  const ask = { type: 'control_request', request_id: 'req-g2', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'make' }, tool_use_id: 'toolu_g2x', agent_id: H } };
+  const late = (M) => Object.fromEntries(Object.entries(LATE).map(([k, r]) => { const m = new M('t-late'); for (const x of [...runs2, r, list(H), ask]) m.processLive(copy(x)); return [k, `${word(m, A).split(' ')[0]}, ${word(m, B).split(' ')[0]}, ${m.pendingAsks().length} asked`]; }));
+  const lateNow = late(MM), lateBack = await rebuilt([...runs2, LATE['the message'], list(H)], { [B]: { started: start(H, B, 'local_agent') } });
+  ok('B-3e92 an end told late, of a helper\'s earlier run, closes that run\'s card alone, by the message and by the record, and after a restart by the message: ' + JSON.stringify(lateNow), Object.values(lateNow).every((x) => x === 'completed, running, 1 asked') && word(lateBack, B) === 'running', JSON.stringify([lateNow, word(lateBack, B)]));
+  const { MessageManager: Every } = require(MG.write('src/message-manager.js', anchored(mmSrc, 'return own && own !== named && (!named || !named.taskInfo || (own.taskInfo && own.taskInfo.waits)) ? [named, own] : [named]; }', 'return own && own !== named ? [named, own] : [named]; }', 'every'), 'every-card'));
+  const lateRed = late(Every);
+  ok('B-3e92 RED CONTROL (an end closes the task\'s own card, whichever call it names): the helper that works reads «completed», and its question is asked nowhere', Object.values(lateRed).every((x) => x === 'completed, completed, 0 asked'), JSON.stringify(lateRed));
+
+  // WHAT THE HUB HEARD AFTER THE RING WAS READ (a shown attach waits a moment between that reading and the rebuild) is newer than any word of the ring
+  const C = 'toolu_g3', K = 'g3helper', one = [...called(C, 'Agent', `Async agent launched successfully.\nagentId: ${K} (internal)`), start(K, C, 'local_agent')], mark = sys('task_notification', K, C, { status: 'completed', waiting_on_agents: true });
+  const endKept = { [C]: { started: start(K, C, 'local_agent'), notification: sys('task_notification', K, C, { status: 'failed' }) } }, stepKept = { [C]: { started: start(K, C, 'local_agent'), progress: sys('task_progress', K, C) } }, waitsNow = factsOf([start(K, C, 'local_agent'), mark]);
+  const between = async (N) => [word(await rebuilt(one, endKept, { readAt: NOON - 100, N }), C), word(await rebuilt([...one, mark], stepKept, { readAt: NOON - 100, facts: waitsNow, N }), C)];
+  const gap = await between(NF), before = word(await rebuilt([...one, mark], endKept, { readAt: NOON + 100 }), C);
+  ok('B-3e92 an end that came between the ring\'s reading and the rebuild is not passed by; a wait the ring alone told stands by the facts, though a record came in between', gap.join(' · ') === 'failed by notification · running waits', gap.join(' · '));
+  ok('B-939e a plain end kept from an earlier run gives way to the mark in a ring read after it', before === 'running waits', before);
+  const deaf = await between(MG.load('src/normalizers.js', anchored(read('src/normalizers.js'), 'since: ringAt > 0 && at >= ringAt', 'since: false', 'deaf'), 'ring-always-newest'));
+  ok('B-3e92 RED CONTROL (the ring taken as the newest word whenever it was read): the helper that ended in between runs', deaf[0] === 'running', deaf.join(' · '));
+
+  // A MESSAGE THAT TELLS AN END, AND FACTS THAT STILL SAY IT WAITS: the facts stand. The record of that end went through the wrapper as well and would
+  // have ended the wait there; so the wait they hold began behind it, and its card may not close over helpers that work
+  const both = word(await rebuilt([...one.slice(0, 2), at({ type: 'user', message: { role: 'user', content: told(K, C, 'completed') } }, '12:05')], stepKept, { facts: waitsNow }), C);
+  ok('B-939e a message that tells an end takes no wait from the facts: a wait they still hold began behind that end', both === 'running waits', both);
+
+  // A CALL THAT BEGAN IN THE FOREGROUND and was moved to the background later: its answer came with the move, behind what it had printed
+  const S = 'toolu_g4', shell = called(S, 'Bash', 'compiling the shelf\nCommand running in background with ID: g4shell. Output is being written to: /tmp/g4.output'), fore = start('g4shell', S, 'local_bash', false), move = { type: 'system', subtype: 'task_updated', task_id: 'g4shell', patch: { is_backgrounded: true } }, foreKept = { [S]: { started: fore } };
+  const moves = async (N) => { const out = {}; for (const [k, r] of Object.entries({ moved: [fore, move], 'moved, then ended': [fore, move, sys('task_updated', 'g4shell', undefined, { patch: { status: 'failed' } })], 'never moved': [fore] })) out[k] = word(await rebuilt(shell, foreKept, { facts: factsOf(r), N }), S); return out; };
+  const moved = await moves(NF);
+  ok('B-3e92 a call moved to the background later runs on after a restart; one that ended since, or never was moved, is over: ' + JSON.stringify(moved), Object.values(moved).join(' · ') === 'running · completed · completed', JSON.stringify(moved));
+  const unmoved = await moves(MG.load('src/normalizers.js', anchored(read('src/normalizers.js'), 'taskReplayRecords(replay || session._taskRecords, session._convFacts)', 'taskReplayRecords(replay || session._taskRecords)', 'unmoved'), 'move-unheard'));
+  ok('B-3e92 RED CONTROL (its facts not asked): the shell that runs reads «completed»', unmoved.moved === 'completed', JSON.stringify(unmoved));
+
+  // A JUMP'S KILL ended every task of that program: past the list that says so in the ring, a dev server is not drawn as running
+  const D = 'toolu_g5', serve = called(D, 'Bash', 'Command running in background with ID: g5serve. Output is being written to: /tmp/g5.output'), up = start('g5serve', D, 'local_bash');
+  const killed = async (Mx) => [word(await rebuilt(serve, null, { facts: factsOf([up, KILL], Mx) }), D), word(await rebuilt(serve, { [D]: { started: up } }, { facts: factsOf([up, KILL], Mx) }), D), word(await rebuilt(serve, null, { facts: factsOf([KILL, up], Mx) }), D)];
+  const dead = await killed(CF);
+  ok('B-939e a dev server that a jump\'s kill ended is over after a restart, its row kept or not; one the next program started runs', dead.join(' · ') === 'killed by notification · killed by notification · running', dead.join(' · '));
+  const waitersOnly = await killed(MG.load('src/conversation-facts.js', anchored(read('src/conversation-facts.js'), "if (!t.waits || t.waits === true || t.waits === 'running') {", "if (t.waits === true || t.waits === 'running') {", 'waiters'), 'waiters-only'));
+  ok('B-939e RED CONTROL (the kill told of waiting helpers alone): the dev server runs for good', waitersOnly.join(' · ') === 'running · running · running', waitersOnly.join(' · '));
+
+  // THE LIST A PAGE IS HANDED AS IT ATTACHES hears no list of the program's: a row whose card is over takes the card's word
+  const recs = [...flow, ran[W].started, list('g1flow'), list(), ...serve, up], live = new MM('t-attach'); for (const r of recs) live.processLive(copy(r));
+  const scanned = Object.assign(Object.create(SS.SessionMessages.prototype), { _all: copy(recs), _session: {}, _wrapperMeta: null, _ensureParsed() { } })._scanTaskState(), says = (st) => [W, D].map((c) => (st.tasks[c] || {}).status).join(' · '), handed = live.tasksByCards(scanned);
+  ok('B-3e92 a workflow the program\'s list let go is not handed to a page that attaches as running; the row that runs stays; RED (the scan as it is): both run', says(handed) === 'finished · running' && says(scanned) === 'running · running' && handed.todos === scanned.todos, JSON.stringify([says(handed), says(scanned)]));
+  const none = { tasks: { [D]: scanned.tasks[D], toolu_elsewhere: { status: 'running' } }, todos: [] };
+  ok('…a list with no such row is handed on as it is, a row with no card here too, and no list is no list; the attach asks it', live.tasksByCards(none) === none && live.tasksByCards(null) === null && verdictOf(read('src/ws-handler.js').includes('taskState: session._normalizer?.tasksByCards ? session._normalizer.tasksByCards(sm.taskState()) : sm.taskState(),')), JSON.stringify(live.tasksByCards(none)));
+}
+
+// ── A NOTICE WITH NO STATUS IS NEWS OF A TASK THAT GOES ON (beside rows B-939e and B-3e92; the shapes are made up by the program's own rule, read in
+// 2.1.335: the ids, a status only where one is given, then what it tells). Read as «completed» it closed the row of a task that runs, for good
+// once the history's word stood over the kept start of a restart ──
+{
+  const { rebuildHistory, taskReplayRecords } = require('../src/normalizers.js'), SS = require(path.join(REPO, 'src/session-store.js'));
+  const noticeOf = ({ id, call, status, tells }) => `<task-notification>\n<task-id>${id}</task-id>\n${call ? `<tool-use-id>${call}</tool-use-id>\n` : ''}${status ? `<status>${status}</status>\n` : ''}${tells}\n</task-notification>`;
+  const T = {
+    'a command that still runs after a while': { call: 'toolu_n1', id: 'n1shell', tool: 'Bash', kind: 'local_bash', ack: 'Command running in background with ID: n1shell. Output is being written to: /tmp/n1.output', tells: '<summary>Background command "watch the build" is still running (this is a check-in, not a completion)</summary>' },
+    'a workflow the person paused': { call: 'toolu_n2', id: 'n2flow', tool: 'Workflow', kind: 'local_workflow', ack: 'Workflow launched in background. Task ID: n2flow\nSummary: sweep: every shelf\nRun ID: wf_n2-1', tells: '<summary>Workflow "sweep" was paused by the user</summary>' },
+    'a helper resumed': { call: 'toolu_n3', id: 'n3helper', tool: 'Agent', kind: 'local_agent', ack: 'Async agent launched successfully.\nagentId: n3helper (internal)', tells: '<summary>Agent "Survey the docs" was resumed</summary>' },
+    'an event of a watch, which quotes an end': { call: 'toolu_n4', id: 'n4watch', tool: 'Monitor', kind: 'local_bash', ack: 'Monitor started (task n4watch).', alone: true, tells: '<summary>Monitor event: "the log"</summary>\n<event>the other run said <status>completed</status></event>' },
+  };
+  const at = (r, t) => ({ ...r, timestamp: `2026-12-26T${t}:00.000Z` }), copy = (x) => JSON.parse(JSON.stringify(x)), NOON = Date.parse('2026-12-26T12:00:00.000Z');
+  const launch = (x) => [at({ type: 'assistant', message: { id: 'm-' + x.id, role: 'assistant', content: [{ type: 'tool_use', id: x.call, name: x.tool, input: { description: 'the work' } }] } }, '11:00'), at({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: x.call, content: [{ type: 'text', text: x.ack }] }] } }, '11:00')];
+  const start = (x) => ({ type: 'system', subtype: 'task_started', task_id: x.id, tool_use_id: x.call, task_type: x.kind, description: 'the work', is_backgrounded: true });
+  const text = (x, status) => noticeOf({ id: x.id, call: x.alone ? null : x.call, status, tells: x.tells });
+  const ROADS = { 'the record that wakes the agent': (c) => ({ type: 'user', origin: { kind: 'task-notification' }, message: { role: 'user', content: c } }), 'the queue': (c) => ({ type: 'queue-operation', operation: 'enqueue', content: c }), 'the queued command': (c) => ({ type: 'attachment', attachment: { type: 'queued_command', prompt: c } }) };
+  const word = (m, x) => { const ti = m.messages.find((y) => y.toolCallId === x.call).taskInfo; return ti ? `${ti.status}${ti.closedBy ? ' by ' + ti.closedBy : ''}${ti.endedAt ? ' ended' : ''}` : 'none'; };
+  const each = (f) => Object.fromEntries(Object.entries(T).map(([k, x]) => [k, f(x)])), all = (o, w) => Object.values(o).flatMap((v) => (Array.isArray(v) ? v : [v])).every((v) => v === w);
+  // LIVE, by each of the three roads: the row runs on, no page is told otherwise; the end that states its status closes it
+  const live = (M, status) => each((x) => Object.values(ROADS).map((road) => {
+    const m = new M('t-news'), told = []; for (const r of [...launch(x), start(x)]) m.processLive(copy(r));
+    m.onOp((o) => { if (o.op === 'edit' && o.fields && o.fields.taskInfo) told.push(o.fields.taskInfo.status); });
+    m.processLive(copy(road(text(x, status))));
+    return word(m, x) + (told.length ? ', told ' + told.join() : '');
+  }));
+  const { MessageManager: MM } = require('../src/message-manager.js'), news = live(MM), ends = live(MM, 'failed');
+  ok(`a notice with no status ends nothing, by any of its three roads (${Object.keys(T).join(' · ')}): the row runs on and no page is told otherwise`, all(news, 'running'), JSON.stringify(news));
+  ok('…and the same notice with a status ends each with that word', all(ends, 'failed by notification ended, told failed'), JSON.stringify(ends));
+  // A WORKFLOW THE PERSON PAUSED: its row goes when the program's own list no longer names it, and not a moment before
+  const flow = T['a workflow the person paused'], paused = new MM('t-paused'), said = [];
+  const list = (...ids) => ({ type: 'system', subtype: 'background_tasks_changed', tasks: ids.map((id) => ({ task_id: id, task_type: 'local_workflow', description: 'the work' })) });
+  for (const r of [...launch(flow), start(flow), list(flow.id), ROADS['the record that wakes the agent'](text(flow)), list(flow.id), list()]) { paused.processLive(copy(r)); said.push(word(paused, flow)); }
+  ok('a paused workflow stays in the status bar while the program lists it, and goes with the list that does not', said.slice(-3).join(' · ') === 'running · running · finished by level ended', said.join(' · '));
+  // A RESTART: the kept start (read at 12:00) is played over a history whose notice came at 12:05
+  const again = async (status, then = []) => { const out = {}; for (const [k, x] of Object.entries(T)) { const s = { backend: 'claude', _webuiId: 't-news-again', _taskRecords: { [x.call]: { started: start(x), at: NOON } } }; await rebuildHistory(s, 't-news-again', copy([...launch(x), ...then.map((f) => f(x)), at(ROADS['the queue'](text(x, status)), '12:05')])); out[k] = word(s._normalizer, x); } return out; };
+  const rebuilt = await again(), ring = await again(undefined, [start]);
+  ok('after a restart it runs on: news in the history is no word that stands over the kept start, whether the start is in the ring as well or not', all(rebuilt, 'running') && all(ring, 'running'), JSON.stringify([rebuilt, ring]));
+  const over = await again('completed', [start]);
+  ok('…and an end with its status, told behind the start in the ring, is over after the restart', Object.values(over).every((x) => x.startsWith('completed by notification')), JSON.stringify(over));
+  // THE STATUS BAR's own list at an attach
+  const scan = (store, status) => each((x) => { const sm = Object.assign(Object.create(store.SessionMessages.prototype), { _all: copy([...launch(x), start(x), ROADS['the queued command'](text({ ...x, alone: false }, status))]), _session: {}, _wrapperMeta: null, _ensureParsed() {} }); return (sm._scanTaskState().tasks[x.call] || {}).status; });
+  ok('the list a page is handed says the same of a notice that names the call: news leaves the row, a status ends it', all(scan(SS), 'running') && all(scan(SS, 'killed'), 'killed'), JSON.stringify([scan(SS), scan(SS, 'killed')]));
+  // RED: a status made up where none is given, as released
+  const MN = mutantCopies('notice-no-status', REPO), MADE = ", ...n } = noticeOf(", mmSrc = read('src/message-manager.js'), ssSrc = read('src/session-store.js');
+  const { MessageManager: Old } = require(MN.write('src/message-manager.js', anchored(mmSrc, 'const { task, call, status, summary } = noticeOf(contentStr);\n    if (!status) return;\n', `const { task, call, summary${MADE}contentStr), status = n.status || 'completed';\n`, 'made-up'), 'made-up'));
+  const oldLive = live(Old), oldAgain = each((x) => { const m = new Old('t-news-old'); m.convertHistory(copy([...launch(x), start(x), at(ROADS['the queue'](text(x)), '12:05')])); for (const r of taskReplayRecords({ [x.call]: { started: start(x), at: NOON } })) m.replay(r.record, { at: r.at }); return word(m, x).split(' ')[0]; });
+  ok('RED CONTROL (a missing status read as «completed», as released): every one of them closes live, and stays closed after the restart', all(oldLive, 'completed by notification ended, told completed') && all(oldAgain, 'completed'), JSON.stringify([oldLive, oldAgain]));
+  const oldScan = scan(MN.load('src/session-store.js', anchored(ssSrc, 'const { task: tid, call: tu, status, summary: sm } = noticeOf(notifC);', `const { task: tid, call: tu, summary: sm${MADE}notifC), status = n.status || 'completed';`, 'made-up-scan'), 'made-up-scan'));
+  ok('RED CONTROL (the same in the list): none of them is left in it as running', all(oldScan, 'completed'), JSON.stringify(oldScan));
+}
+
 // ── LIVE WORKFLOW DETAIL (2.369.118): the task_progress tree survives heartbeats, field-wise ──
 {
   const { normalizeWorkflowProgress } = require(path.join(REPO, "src/message-manager.js"));
