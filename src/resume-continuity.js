@@ -202,14 +202,21 @@ function savedByHub(note, id, config, at = {}) {
 }
 
 /** …and where the conversation goes on under another id with what was saved (row B-ea64: `from` → `to`, `config` = the settings it took): the note of this run goes on with it, so what
- *  stands under the new id is no change by a person either. WHO PAYS is noted as what was carried of it, or as nothing (主开发 r17298): the hub carries only the account this run pays by, and with none
+ *  stands under the new id is no change by a person either. WHO PAYS is noted as what was carried of it, or as nothing (主开发 r17298): the hub carries the account this run pays by, or one that waits for its next start (savedWaits), and with none
  *  carried the run goes on on its own. A note that is neither id's (a new conversation's, before anything was saved with it) says «nothing saved»: what stood there was saved while the run went on, and is
  *  the person's word for the next start. `to`: the note is the new one's already, and takes what the hub carried. */
 function savedMoved(note, from, to, config = {}) {
   if (!note || !to) return note || null;
   if (note.id === String(to)) return savedByHub(note, to, config);
-  const { since, off, ...own } = note;   // (of an account picked since, or put off, r17298 carries nothing: the note says nothing of it either)
+  const { since, off, ...own } = note;   // (an account picked since, or put off, did not come along then: the note says nothing of it either; where it did, savedWaits)
   return note.id === String(from) ? { ...own, id: String(to), account: (savedPicksOf(config) || NONE_SAVED).account } : { ...NONE_SAVED, ...timesOf(note), id: String(to) };
+}
+
+/** …AND WHERE THE ACCOUNT THAT CAME ALONG IS ONE THAT WAITS FOR ITS NEXT START (row B-4e07, 主开发 r17757; src/stated-picks.js waitsFor): the run does not pay by it, so the note that went along (`moved`, by savedMoved) says of the account what `note` said of it under `from`: what was saved as the run began, and that another one was
+ *  picked since, or put off. So the next start lands on it, under the new id as under the earlier one */
+function savedWaits(note, moved, from) {
+  if (!moved) return moved; const waits = moved.account;
+  return { ...moved, account: [String(from), moved.id].includes(note.id) ? note.account || '' : '', ...(note.off && note.off === waits ? { off: waits } : { since: true }) };
 }
 
 /** WHAT MODEL A RUN IS ON, by its session or its record: the one picked in it last, else the one it was started with → {model: '' = it was started with none and none was picked in it, pickedIn: the one picked in it, modelLeft: whose word the model was that its start asked for or left behind
@@ -393,4 +400,4 @@ const PUT_OFF_GONE = '{name}: the account picked for this conversation was remov
 const RAN_GONE_ON = '{name}: the account this conversation last ran on was removed — it started on “{account}”. To use another one, pick it in its Session Properties.';
 const RAN_GONE = '{name}: the account this conversation ran on was removed — it started on its machine’s own login. Pick another account for it.';
 
-module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, ranOnModel, leftPicksOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, takenStart, TAKEN_KEYS, restartLine, savedPicksOf, savedAtStart, savedByHub, savedMoved, PUT_OFF, PUT_OFF_GONE, RAN_GONE, RAN_GONE_ON };
+module.exports = { savedWaits, resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, ranOnModel, leftPicksOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, takenStart, TAKEN_KEYS, restartLine, savedPicksOf, savedAtStart, savedByHub, savedMoved, PUT_OFF, PUT_OFF_GONE, RAN_GONE, RAN_GONE_ON };

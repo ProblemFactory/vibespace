@@ -49,7 +49,7 @@ const { capsOf } = require('../backend-caps');
 const SPEC = require('../conversation-spec.js');
 const { birthBindVerdict, birthBindOwed, birthBindWithout, sameConversation, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
 const { liveForkPending, waitingForkOf, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, transcriptBegan } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
-const { runValuesOf, keptRunValues, leftPicksOf, paidBy, savedByHub, savedMoved, savedPicksOf } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
+const { runValuesOf, keptRunValues, leftPicksOf, paidBy, savedByHub, savedMoved, savedWaits, savedPicksOf } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 const { wentOnIn } = require('../window-conversation.js'); // row B-8c35: the conversation a window's program runs, where it is another than the window holds
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 const TICKS = require('../start-ticks.js'); // PURE (row B-604a): what a person ticked for the conversation of a start; its payer is `D().ticks` (src/server/start-ticks.js, provided where the two stores stand)
@@ -471,7 +471,7 @@ function opsOver(getDeps) {
    *  saved with the new one stands, so this comes AFTER what the old one still owes and BEFORE what the new one does: a start's own pick fills what is empty then, a change by hand goes over it. `next`: the next conversation
    *  of a terminal, whose pinned pool account is the window's own (firstPrompt), never what is saved with the one before. A list that takes
    *  nothing now: owed in this hub's memory, in order, whoever holds the new id by then, and carried in the turn its hold lifts (settlePicks), dated by the change (`at`): what a
-   *  page pressed for the new one meanwhile is the newer act → {n, config}, or null: owed. `pays`: the account this run was started on, as it stood at the change: no other one goes along (savedInto). `n`: the number of that change in the list of them (row B-f2a0): the conversation
+   *  page pressed for the new one meanwhile is the newer act → {n, config}, or null: owed. `pays`: the account this run was started on, as it stood at the change: that one goes along, or one that waits for the next start, by the list's own rule (savedInto, waitsFor). `n`: the number of that change in the list of them (row B-f2a0): the conversation
    *  list follows by it, so one this hub ends before it carried it goes at the next start (persistence.js followSaved). `stays`: the window keeps its id (savedWentOn), and so does the note of its run; `wrote`: who is told the settings one that had to wait took, for no note of a run hears of these.
    *  `stood` (row B-69d0): the settings of `from` as `to` began, with that moment, in the place of what is saved there by now */
   const carries = [], paysNow = (s) => { const v = runValuesOf(s); return !v ? null : v.accountId || (v.accountOnly ? null : 'subscription'); };
@@ -490,7 +490,8 @@ function opsOver(getDeps) {
     if (late && wrote) wrote(r.config);
     if (stays) return r;
     const p = toMove.get(s), on = p && p.to === from ? p : null;   // (it went on once more before the list was on disk: the note is still the first one's)
-    toMove.set(s, { from: on ? on.from : from, to, config: r.config, over: on ? on.over : null, overAt: on ? on.overAt : {} }); notesGo.set(s, to); askLanded();
+    const waits = !!r.config.account && r.config.account !== pays;   // (row B-4e07: one that no run has gone by yet, src/stated-picks.js waitsFor)
+    toMove.set(s, { from: on ? on.from : from, to, config: r.config, waits, over: on ? on.over : null, overAt: on ? on.overAt : {} }); notesGo.set(s, to); askLanded();
     return r;
   }
   /** …AND WHAT A PERSON PRESSED IN THIS WINDOW BEFORE ITS ID CHANGED, not taken by the list yet: a press is for the conversation its window has at that moment, so it is the old one's, as if the list had taken it. Owed to that one by itself it lands there first, held against what was said
@@ -504,7 +505,13 @@ function opsOver(getDeps) {
   /** …and what a restart compares with goes on too (the hub carried it, nobody picked it since), ONCE THE LIST IS ON DISK (askLanded): the pages hear of it only then, and a restart a page asks before that
    *  names nothing saved with the new id: held against the moved note it would read as all of it taken away, and lose the run's own mode and account. What the hub saves for the run in between (a mode pressed
    *  in it) is laid over the move (`over`, noteSaved), and that landing, the one that has both on disk, notes both */
-  const laid = (note, m) => { const then = savedMoved(note, m.from, m.to, m.config); return m.over ? savedByHub(then, m.to, m.over, m.overAt) : then; };
+  const laid = (note, m) => { const then = savedMoved(note, m.from, m.to, m.config); const its = m.waits ? savedWaits(note, then, m.from) : then; return m.over ? savedByHub(its, m.to, m.over, m.overAt) : its; };
+  /** …and what this run's note says of who pays as its id `from` changes, for the list of the changed ids (row B-4e07, 主开发 r17757; src/id-changes.js notedOf), or null: it says nothing of it. Where it names no time for the account (its sender knew of another one than the list had, or the note is from
+   *  before) the run's own start is that time: what stood in the list by then is an old pick, and the note's own mark, set by the values, is not handed on */
+  function savedNoted(s, from) {
+    const m = toMove.get(s), way = m && m.to === from, n = way ? laid(s._savedAtStart, m) : s._savedAtStart; if (!n || typeof n !== 'object' || s._metaUnread || (n.id && n.id !== from && notesGo.get(s) !== from)) return null;
+    const t = (n.at || {}).account, timed = Number.isFinite(t), born = Number(s.createdAt) || 0; return { account: n.account || '', ...(timed ? { at: t, ...(n.wall ? { wall: true } : {}) } : born > 0 ? { at: born, wall: true } : {}), ...(timed && n.since === true ? { since: true } : {}), ...(n.off ? { off: n.off } : {}) };
+  }
   function moveNote(s) {
     const m = toMove.get(s); if (!m) return; toMove.delete(s); if (notesGo.get(s) === m.to) notesGo.delete(s);
     const noted = s._savedAtStart; if (![s.claudeSessionId, s.backendSessionId].includes(m.to) && !(noted && noted.id === m.from)) return;   // (it has gone on since, and its note is the next one's; one that is still the earlier one's comes along, for the carry behind this one)
@@ -530,11 +537,13 @@ function opsOver(getDeps) {
     const was = inClock(note, s), goes = !!was.id && was.id !== own, led = goes ? s.leads(was.id) : true, { is, at, file } = s, knew = (was.at || {}).permission, t = at.permission;
     if (led === false || (led === null && !Object.keys(is).some((k) => is[k] || at[k] !== null))) return was;   // (null: the list of the changes cannot be read, or lets older ones go)
     const { told: had = null, ...next } = was, since = t > (knew || 0), other = is.permission !== was.permission, as = t === null ? (had && had.mode === is.permission ? had.as : other && knew > s.from ? 'before' : '') : other ? (since ? '' : 'before') : since && is.permission && knew !== undefined && !file.permission ? 'again' : '';
-    if (goes) { next.id = own; delete next.since; delete next.off; next.account = is.account === pays ? pays : is.account ? '' : at.account > ((was.at || {}).account || 0) ? was.account : ''; }
+    const waits = (left = null) => !!is.account && is.account !== pays && typeof s.came === 'function' && s.came(null, left);   // (row B-4e07: the account that stands there came along as one that waits for its next start, whoever that run pays by; from `left`, where the note is still that id's: what it says of a pick is said of that one)
+    if (goes) { next.id = own; delete next.since; delete next.off; if (waits(was.id)) Object.assign(next, was.off === is.account ? { off: was.off } : was.since ? { since: true } : {}); next.account = is.account === pays ? pays : is.account ? '' : at.account > ((was.at || {}).account || 0) ? was.account : ''; }
     else if (!was.since) {
       const known = (was.at || {}).account, other = is.account !== was.account;
       if (at.account > (known ?? (other ? -1 : Infinity))) next.since = true;   // (picked since, the very same one too, and the one this run pays by: a start in between may pay by another. By the act that gave it: a settings file that says it once more is none)
-      else if (other && is.account !== was.off && typeof s.came === 'function' && s.came()) { next.account = is.account; if (typeof was.was !== 'string') next.was = was.account; }   // (it came along from an earlier id behind this start: nobody picked it since, and the run pays by what it was started on; also where it is taken away again, by the note of what stood there before, `was`. Not one that this start put off, `off`: a later restart is still to land on it)
+      else if (other && is.account !== was.off && typeof s.came === 'function' && s.came(pays)) { next.account = is.account; if (typeof was.was !== 'string') next.was = was.account; }   // (it came along from an earlier id behind this start: nobody picked it since, and the run pays by what it was started on; also where it is taken away again, by the note of what stood there before, `was`. Not one that this start put off, `off`: a later restart is still to land on it)
+      else if (other && waits()) next.off = is.account;   // (…and one that waited there when this run was started, in a hold, and waits still: it goes along at the next change too)
     }
     return { ...next, ...(as ? { told: { mode: is.permission, as } } : {}) };
   }
@@ -1134,7 +1143,7 @@ function opsOver(getDeps) {
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { savedGoesOn, savedPays: paysNow, savedWentOn, beforePlan, takesSaved, savePicksLeft, owedLeft, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, savedAsked, handPick, savedWith, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { savedGoesOn, savedPays: paysNow, savedNoted, savedWentOn, beforePlan, takesSaved, savePicksLeft, owedLeft, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, savedAsked, handPick, savedWith, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */

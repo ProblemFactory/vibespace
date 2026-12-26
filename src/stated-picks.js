@@ -297,9 +297,17 @@ const SAVED_PIN = 'poolPin';
 /** …and what a line calls it, counted (a key without a word here is counted under its own name) */
 const SAVED_WORDS = Object.freeze({ sessionConfigs: 'settings', customNames: 'name', sessionModes: 'view', starredSessions: 'star', sessionGroups: 'groups' });
 
+/** …AN ACCOUNT THAT WAITS FOR ITS NEXT START (row B-4e07, 主开发 r17757): picked by a person since the run began, or put off by its start, no run has gone by it yet. It goes on with THAT conversation when its id changes, and its run's note goes on saying so. `noted` = that note's word of who pays as the id
+ *  changed {account: what was saved as the run began, known: until when it knew of that, in the list's clock, since, off}, `saved` = what stands there {account, at: when the act was that gave it (null: none is remembered), ran: VibeSpace noted it there itself, ⑫}, `pays` = who the run
+ *  pays by (null: not known), `when` = the change → that account, or '': the one the run pays by (it goes along by itself: savedInto), an OLD PICK that this run did not begin with, one that the hub noted, one picked behind the change (somebody opened the earlier id again), or one of which that cannot be told */
+function waitsFor(noted, { account = '', at = null, ran = false } = {}, { pays = null, when = Infinity } = {}) {
+  if (!noted || !pays || !account || account === pays || ran || (at !== null && at > when)) return '';
+  return account === noted.off || (at === null ? noted.since === true : at > noted.known) ? account : '';
+}
+
 /** THE CARRY, PURE: what stands under `from` goes to `to`, key by key as SAVED_GOES says it, into EMPTY fields alone (what was saved with the new one itself stands). `settingsOnly` = how it runs and nothing
  *  else (the next conversation of a terminal, a copy whose original still runs here): no name, no star, no group, no power, and nothing leaves the old one; `without` = settings the window itself answers for. `pays` = the account the run that goes on was started on ('subscription' = that machine's
- *  own login; null = not known): WHO PAYS goes along only where that is the one saved (主开发 r17298). A page saves an account picked at a Resume once that start is confirmed, under the id it knew: an
+ *  own login; null = not known), or the one that waits for its next start (`waitsFor`): WHO PAYS goes along only where that is the one saved (主开发 r17298). A page saves an account picked at a Resume once that start is confirmed, under the id it knew: an
  *  earlier one still saved there is not what this run pays by, and carried it would read as a pick made since. `emptied(key, field)` = that place of the new one
  *  was emptied by an act later than the change (row B-f2a0: the change is followed late): empty is what somebody chose, and it stays so; a star too, and a place in a group of the sidebar (`emptied(key, null, group)`).
  *  `had` = `from`'s settings as they stood when `to` began (asBegan), in the place of what is saved there now; that row itself is not touched then. → {state: the changed keys, n: {settings, name, view, star, groups}, config: the settings it took} or null (nothing to carry) */
@@ -342,8 +350,9 @@ function savedInto(state, from, to, { settingsOnly = false, pays = null, without
  *  value as it is counts like any other (`acted`(held, field); a mark counts where it differs). `stands`(runs, all of them) → the write is the act of another time, and what the running one itself has or was told is the later word.
  *  A setting and what stands beside it (SAVED_BESIDE) are ONE here: both go or neither, and the running one's own word about either is a word about both, so no mark is left beside a mode it does not name; its own mark stays where it names
  *  the mode that comes (the same mode saved again takes no mark away: picksInto).
+ *  `waits` = the held ones that the hub's own write gives an account which waits for the next start (`waitsFor`): it is that conversation's alone, as at a /clear.
  *  (The hub's own save of a pick goes by picksInto for both, not by this: what it may go over is said in it, `over` and `leaving`.) `went` = [the key it holds, the key it runs, the field, the fields whose act it comes by] */
-function savedAlong(was, is, pairs, { later = null, acted = null, picked = null, stands = null } = {}) {
+function savedAlong(was, is, pairs, { later = null, acted = null, picked = null, stands = null } = {}, waits = null) {
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), of = (st, key) => obj(ofKey(obj(obj(st).sessionConfigs), key)), eq = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b), went = []; let all = null;
   const lead = (k) => (Object.hasOwn(SAVED_BESIDE, k) ? SAVED_BESIDE[k] : k), says = (c, k) => (lead(k) !== k && markNames(k, c[k]) !== word(c[lead(k)]) ? undefined : c[k]);   // (a mark that names another mode says nothing)
   for (const [held, runs] of pairs || []) {
@@ -352,7 +361,7 @@ function savedAlong(was, is, pairs, { later = null, acted = null, picked = null,
     const said = picked ? picked(held, runs) : null, own = (!!acted && acted(runs, 'account')) || (said === null ? !!word(has.account) && word(has.account) !== word(a.account) : said), last = (k) => (k === SAVED_PIN ? 1 : 0);
     for (const k of [...new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(has)].map(lead))].sort((x, y) => last(x) - last(y))) {   // (`has`: one that only the running one has can have been set and taken off again here; a pinned member after the account it goes by)
       const one = [k, ...Object.keys(SAVED_BESIDE).filter((m) => lead(m) === k)], changed = one.filter((f) => (f === k && !!acted && acted(held, f)) || !eq(says(a, f), says(b, f)));
-      if (!changed.length || SAVED_POWERS.includes(k) || (k === 'account' && own) || (k === SAVED_PIN && word(next.account) !== word(b.account)) || (later ? later(held, runs, changed, one) : one.some((f) => !eq(had[f], has[f])) || (!!stands && stands(runs, one)))) continue;
+      if (!changed.length || SAVED_POWERS.includes(k) || (k === 'account' && own) || (k === 'account' && !!waits && waits.has(held)) || (k === SAVED_PIN && word(next.account) !== word(b.account)) || (later ? later(held, runs, changed, one) : one.some((f) => !eq(had[f], has[f])) || (!!stands && stands(runs, one)))) continue;
       for (const f of one) {
         const v = says(b, f) === undefined && f !== k && word(has[f]) && markNames(f, has[f]) === word(b[k]) ? has[f] : says(b, f); if (f !== k && v === undefined && has[f] === undefined) continue;
         if (!eq(has[f], v)) { moved = true; if (v === undefined) delete next[f]; else next[f] = v; }
@@ -406,4 +415,4 @@ const LEFT_HERE = '{name}: {picked} is a model of another account than the one t
 const LEFT_HERE_459 = '{name}: an account used earlier in this conversation was removed, so it was started without asking for that account’s model, {picked}. To use another one, pick it for this conversation.';
 const LEFT_GONE = '{name}: an account that the conversation it was forked from ran on was removed, so the fork was started without asking for that conversation’s model, {picked}.';
 
-module.exports = { ofKey, handMark, byHandOf, ranAccountOf, pickedAccountOf, wordNote, noteOf, thereModelOf, knobsIn, handsKept, placesKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, handConfig, lateName, nameAlong, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, savedAlong, startsBy, asBegan, stoodBack, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, LEFT_HERE, LEFT_HERE_459, SAVED };
+module.exports = { waitsFor, ofKey, handMark, byHandOf, ranAccountOf, pickedAccountOf, wordNote, noteOf, thereModelOf, knobsIn, handsKept, placesKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, handConfig, lateName, nameAlong, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, savedAlong, startsBy, asBegan, stoodBack, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, LEFT_HERE, LEFT_HERE_459, SAVED };

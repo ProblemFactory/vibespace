@@ -136,7 +136,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
   const live = (get) => { try { return get(); } catch { return null; } };
   require('../copied-from.js').onIdChange((ev) => followIdChange(ev, { activeSessions, grants: grants || require('./grants-store.js').store(), tasks,
     sessionStatus: live(sessionStatus), userTodos: live(userTodos), opened: (from, to) => require('./conversation-ops.js').callOp('openedMoved', from, to), signIns: () => require('./conversation-ops.js').callOp('signInWaiters'), ticks: (from, to) => require('./conversation-ops.js').ticksMoved(from, to), changes: require('./id-changes-store.js').installed(), jobs: (late) => require('./conversation-ops.js').callOp('jobsFollow', late), waiting: (change) => require('./conversation-ops.js').callOp('waitingFollow', change), messageGroups: (from, to) => require('./conversation-ops.js').callOp('groupsFollow', from, to),
-    saved: (s, from, to, how) => require('./conversation-ops.js').savedGoesOn(s, from, to, how), pays: (s) => require('./conversation-ops.js').savedPays(s),   // row B-ea64; `pays` stands in the list of changes (row B-f2a0)
+    saved: (s, from, to, how) => require('./conversation-ops.js').savedGoesOn(s, from, to, how), pays: (s) => require('./conversation-ops.js').savedPays(s), noted: (s, from) => require('./conversation-ops.js').savedNoted(s, from),   // row B-ea64; `pays` and `noted` stand in the list of changes (rows B-f2a0, B-4e07)
     keyOf: typeof sessionStatusKey === 'function' ? (s, id) => sessionStatusKey({ backend: s && s.backend, backendSessionId: id }, '') : null }));
   askLate(require('./id-changes-store.js').installed());
   return { tasks, taskFanout, earlyOf: earlyIn(tasks), startOf: startIn(tasks, sessionStatusKey), ...standingIn(tasks), readopted: readoptedIn(tasks) };
@@ -177,7 +177,7 @@ const jobWords = (j) => (j && (j.jobs || j.notices) ? `, ${j.jobs || 0} backgrou
 const waitWords = (w) => (w && (w.messages || w.wakes) ? `, ${w.messages || 0} waiting messages, ${w.wakes || 0} deliveries and wakes owed` : '');   // row B-8893: said when there is one
 const msgGroups = (n) => `${n} message group${n === 1 ? '' : 's'}`, groupWords = (n) => (n > 0 ? `, ${msgGroups(n)}` : '');   // row B-3a0a: said when there is one
 const leftWords = (n) => (n > 0 ? `, ${n} mark${n === 1 ? '' : 's'} of who was taken out of a group` : '');   // row B-34bd: said when there is one
-function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, opened = null, jobs = null, waiting = null, messageGroups = null, signIns = null, ticks = null, saved = null, pays = null, keyOf = null, changes = null, log = (l) => console.warn(l) } = {}) {
+function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, opened = null, jobs = null, waiting = null, messageGroups = null, signIns = null, ticks = null, saved = null, pays = null, noted = null, keyOf = null, changes = null, log = (l) => console.warn(l) } = {}) {
   const e = ev || {};
   const mask = (x) => { try { return require('../secret-shapes.js').redactSecrets(String(x)).text; } catch { return '(an id)'; } };
   const codeOf = (err) => String((err && err.code) || 'error').slice(0, 40);
@@ -194,7 +194,8 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
   if (v.go && (tasks || sessionStatus || userTodos)) { try { from = keyOf(e.session, e.oldId); to = keyOf(e.session, e.newId); } catch (err) { notMoved.push(`the keyed stores (${codeOf(err)})`); } }
   const forkWaits = v.go && !!require('../claude-lock-capture.js').forkWaitingOn(activeSessions, e.oldId);   // row B-3a0a: whoever is left out by the old id stays out by a fork of it that has no id of its own yet
   const paidNow = () => { try { return pays ? pays(e.session) : null; } catch { return null; } };   // which account that run was started on, for what a person saved with it (7)
-  const c = v.go && changes ? changes.add({ from: String(e.oldId), to: String(e.newId), program: from && from.endsWith(`:${e.oldId}`) ? from.slice(0, -String(e.oldId).length - 1) : null, at, forks: forks(), forkWaits, pays: paidNow() }) : null;
+  const notedNow = () => { try { return noted ? noted(e.session, e.oldId) : null; } catch { return null; } };   // …and what its note says of that: an account picked since, or put off, goes along too (row B-4e07)
+  const c = v.go && changes ? changes.add({ from: String(e.oldId), to: String(e.newId), program: from && from.endsWith(`:${e.oldId}`) ? from.slice(0, -String(e.oldId).length - 1) : null, at, forks: forks(), forkWaits, noted: notedNow(), pays: paidNow() }) : null;
   if (c && !changes.lasts()) notMoved.push('the list of changed ids (held: what a store that is held keeps under the old id is lost if this hub ends before the list reads)');
   /** a keeper follows the list → what its step answered for this change, thrown where it failed; `alone`: its own move, where there is no list */
   const went = (name) => { const r = changes.went(c, name); if (!r && r !== 0) throw Object.assign(new Error(name), { code: 'not_followed' }); if (r.failed) throw Object.assign(new Error(name), { code: r.failed }); return r; };

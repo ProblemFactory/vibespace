@@ -21,12 +21,15 @@ const numberOf = (x) => (Number.isSafeInteger(x) && x >= 0 ? x : null);
 
 /** a fork of the earlier id that waited for its first message at the change (its window's name) and the groups its start still owed it (task-groups rekeyConversation `waiting`) */
 const forkOf = (f) => { const name = f && idOf(f.name); return name ? { name, owes: (Array.isArray(f.owes) ? f.owes : []).filter((g) => typeof g === 'string' && g).slice(0, 50) } : null; };
-/** one change as the file or the hook gives it → { n, from, to, program | null, at, forks, forkWaits, pays? } or null: no change this can read. `program`: whose conversation it is, as the keyed stores name it (keysOf).
- *  `pays`: the account its run was started on, as it stood then ('subscription': that machine's own login); left out: not known. What a person saved goes on with who pays only where it is that one (src/stated-picks.js savedInto) */
+/** what that run's note says of who pays, as its id changed: {account: what was saved as it began, at: until when it knew of that, wall: `at` is the machine's clock, since: one was picked since, off: the one its start put off} */
+const notedOf = (x) => { const c = x && typeof x === 'object' ? x : {}, account = c.account === '' ? '' : idOf(c.account), at = numberOf(c.at); return account === null ? null : { account, ...(at === null ? {} : { at, ...(c.wall === true ? { wall: true } : {}) }), ...(c.since === true ? { since: true } : {}), ...(idOf(c.off) ? { off: c.off } : {}) }; };
+/** one change as the file or the hook gives it → { n, from, to, program | null, at, forks, forkWaits, pays?, noted? } or null: no change this can read. `program`: whose conversation it is, as the keyed stores name it (keysOf).
+ *  `pays`: the account its run was started on, as it stood then ('subscription': that machine's own login); left out: not known. What a person saved goes on with who pays only where it is that one (src/stated-picks.js savedInto),
+ *  or one that waits for its next start: `noted` (notedOf) is what that is judged by, whenever the change is followed (src/stated-picks.js waitsFor); left out: not known, or an older version wrote it */
 function changeOf(raw) {
   const c = raw && typeof raw === 'object' ? raw : {}, from = idOf(c.from), to = idOf(c.to), n = numberOf(c.n), at = numberOf(c.at);
   if (!from || !to || from === to || !n || at === null) return null;
-  return { n, from, to, program: PROGRAM_RE.test(c.program) ? c.program : null, at, forks: (Array.isArray(c.forks) ? c.forks : []).map(forkOf).filter(Boolean).slice(0, 50), forkWaits: c.forkWaits === true, ...(idOf(c.pays) ? { pays: c.pays } : {}) };
+  return { n, from, to, program: PROGRAM_RE.test(c.program) ? c.program : null, at, forks: (Array.isArray(c.forks) ? c.forks : []).map(forkOf).filter(Boolean).slice(0, 50), forkWaits: c.forkWaits === true, ...(idOf(c.pays) ? { pays: c.pays } : {}), ...(notedOf(c.noted) ? { noted: notedOf(c.noted) } : {}) };
 }
 /** what a file holds → { changes: by their numbers, gone: the highest number that left at the bound (0: none), odd: what this version cannot read, kept as it stands } */
 function listOf(doc) {
