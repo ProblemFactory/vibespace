@@ -11,13 +11,17 @@
  *     MOST_MS throw, and are WRITTEN DOWN (`missing`). Readers catch their errors and answer «signed out», «no reading», «the pool's
  *     default»: so who asked judges by what is written down, before it looks at what `fn` answered.
  *   - NO DISK, NO EFFECT: nothing is laid into the run's own answers, no keeper learns anything from a look (RR.begunAt answers null in
- *     it), and `fn` is one synchronous run: one that hands back a promise is refused.
+ *     it), and `fn` is one synchronous run: one that hands back a promise is refused. The readers a look asks write nothing in it (step three):
+ *     no account marked, lifted or written (usage-cache-write.js readReading), no stamp, no lapse and no removal's mark taken down
+ *     (usage-pool-engine.js, accounts.js): RR.onPicture() tells them.
  * A look inside a look shares its answers; each hears of the questions asked while it ran, the inner one's told to both.
  *
  * WHO KEEPS WHAT is said by `keeps(dir, what, answer)`, by the folder's owner where it is watched. `answer(kind, path)` →
  * { key, val, age } · { key, err, age } (the disk said so: ENOENT) · { key, unknown: why, code, age }. `key` names whose fact it is (an account, a
  * pool, «pool/conversation»), for the refusal and for its lift; a reading's may be a person's address (its file's name), so it is a word
  * for the journal only through the journal's own speller.
+ *
+ * WHAT LIES IN MEMORY AND IN NO FILE'S KEEPING (the slot record's rows, src/slot-transitions.js) says itself that it is not there: `miss`.
  *
  * No product look stands on it in this cut: the guard's does in the next. Class ENGINE. Gate: scripts/test-known-picture.mjs.
  */
@@ -37,6 +41,9 @@ function keeps(dir, what, answer) {
 }
 const keeperOf = (p) => { for (const [root, k] of folders) if (p.startsWith(root + path.sep) || p === root) return k; return null; };
 const NOBODYS = Object.freeze({ key: null, unknown: 'no-keeper', code: null, age: null });
+const notKnown = () => Object.assign(new Error('not known, or not lately enough'), { code: 'EUNKNOWN' });
+/** written down in one look: what is not known. `at`: the file, for a suite: not listed, never said */
+const lacks = (scope, a, at) => scope.missing.set(`${a.what}\0${a.key == null ? at : a.key}`, Object.freeze(Object.defineProperty({ what: a.what, key: a.key, why: a.unknown || 'old', code: a.code || null, age: a.age == null ? null : a.age }, 'at', { value: at })));
 
 /** one question of the look that runs (RR hands it over): the keeper's answer, or a throw */
 function answer(kind, p) {
@@ -50,10 +57,10 @@ function answer(kind, p) {
   }
   for (const s of open.scopes) {
     const old = !a.unknown && !(a.age != null && a.age <= s.mostMs);
-    if (a.unknown || old) s.missing.set(`${a.what}\0${a.key == null ? at : a.key}`, Object.freeze(Object.defineProperty({ what: a.what, key: a.key, why: a.unknown || 'old', code: a.code || null, age: a.age == null ? null : a.age }, 'at', { value: at })));   // `at`: the file, for a suite: not listed, never said
+    if (a.unknown || old) lacks(s, a, at);
     else s.ages[a.what] = AGE.oldest(s.ages[a.what] || 0, a.age);
   }
-  if (a.unknown || !(a.age != null && a.age <= Math.min(...open.scopes.map((s) => s.mostMs)))) throw Object.assign(new Error('not known, or not lately enough'), { code: 'EUNKNOWN' });
+  if (a.unknown || !(a.age != null && a.age <= Math.min(...open.scopes.map((s) => s.mostMs)))) throw notKnown();
   if ('err' in a) throw a.err;
   return a.val;
 }
@@ -62,6 +69,8 @@ function answer(kind, p) {
 const running = () => !!open;
 /** a question that is no file's, put to the keeper of `p` by the look that runs (an account's sign-in as its harness parsed it: 'auth') */
 function ask(kind, p) { if (!open) throw new TypeError('no look runs'); return answer(kind, p); }
+/** a fact no file's keeper has, told as not known by whoever holds it: written down in the look that runs, and thrown */
+function miss(what, key, why) { if (!open) throw new TypeError('no look runs'); for (const s of open.scopes) lacks(s, { what, key, unknown: why }, what); throw notKnown(); }
 
 /** RUN `fn` ON WHAT IS KNOWN. → { value, ages: { link, signIn, reading … }: the oldest of each kind it stood on, in ms, missing: [{ what, key, why:
  *  'never' | 'old' | the keeper's own word, code, age }] }. An error of `fn` is thrown, unless something is missing: then that is the answer */
@@ -76,4 +85,4 @@ function known(fn, { mostMs = MOST_MS } = {}) {
   return { value, ages: scope.ages, missing: [...scope.missing.values()] };
 }
 
-module.exports = { known, keeps, running, ask, MOST_MS };
+module.exports = { known, keeps, running, ask, miss, MOST_MS };

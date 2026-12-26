@@ -24,6 +24,7 @@
 const fs = require('fs');
 const path = require('path');
 const MR = require('./migration-reads.js'); // MG1 (r2929): strict only inside a migration's run (every other reader keeps its answer)
+const KP = require('./known-picture.js');   // B-54e3 c3a: a look on what the hub knows reads no file
 const FC = require('./fd-close.js');   // B-574d (r5072): the trim's synced replace — the tree's one door (this module is no device bundle input)
 const _saidTrim = new Set();
 /** the trim's own words, said ONCE a run each (a trim that fails is tried again at the next record: said once, never a line a record) */
@@ -209,6 +210,7 @@ class SlotTransitions {
     const st = this._st;
     if (st.held) throw heldError(st.held);   // HELD: refused by name, never a synchronous read a call (its ladder reads it again off the loop)
     if (st.rows) { this._lookMaybe(); return st.rows; }   // from memory: no stat, no read (the backstop's look is off the loop)
+    if (KP.running()) { this._readAgain(); KP.miss('moves', null, 'not-read'); }   // B-54e3 c3a: no rows kept, and a look asks: they are missing, and read off the loop for the next one
     const rows = [];
     let bytes = -1, clean = true, lines = null, failed = null;
     const owed = owedLines(st), queued = new Set(owed);   // a line not known on disk yet may stand there already: read ONCE, from the queue
@@ -257,10 +259,11 @@ class SlotTransitions {
     st.timer = setTimeout(() => { st.timer = null; this._readAgain(); }, ms);
     if (st.timer.unref) st.timer.unref();
   }
-  /** ONE read again OFF the loop (fs.promises): the archive folder, every shard, the live file — whole, or held still */
+  /** ONE read again OFF the loop (fs.promises): the archive folder, every shard, the live file — whole, or held still. Asked by the hold's
+   *  ladder, and by a look that found no rows kept (all): one that fails there HOLDS the ledger, as a read on the loop does */
   async _readAgain() {
     const st = this._st;
-    if (!st.held || st.readOut) return;
+    if (st.readOut || (!st.held && st.rows)) return;
     st.readOut = true;
     const gen = st.gen;
     try {
@@ -283,6 +286,8 @@ class SlotTransitions {
       st.rows = Object.freeze(rows); st.bytes = owed.length ? null : live ? live.length : -1; st.clean = !live || !live.length || live[live.length - 1] === 0x0a; st.lines = live ? lines : 0; st.seen = null; st.lookAt = lookNow(); st.gen++;
       if (was && was.said) console.warn('[pool] the slot ledger (slot-transitions.jsonl) reads again — its moves are read from it again; what was filed nowhere while it was held stays nowhere');
     } catch (e) {
+      if (!st.held && (st.rows || st.gen !== gen)) return;   // no hold, and somebody read the rows (or the hub wrote) meanwhile: this answer is old
+      if (!st.held) this._hold({ file: path.basename(this.file), code: (e && e.code) || 'EREAD' });
       st.tries++;
       if (st.held) { st.held.code = (e && e.code) || st.held.code; const rungs = _test.rungs || SILENT_RUNGS_MS; if (!st.held.said && st.tries >= rungs.length) { st.held.said = true; console.warn(`[pool] the slot ledger (slot-transitions.jsonl) could not be read (${st.held.code}) — it is held: readings of pooled conversations are filed nowhere, rejections are marked on no account and no panel is asked until it reads again (${st.tries} reads tried)`); } }
     } finally { st.readOut = false; this._armReadAgain(); }

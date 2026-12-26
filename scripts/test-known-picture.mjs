@@ -9,7 +9,8 @@
 //   ④ the three keepers over real folders: the same answers as the disk, scene by scene
 //   ⑤ how old: a read begun, a confirmation, a seed on a read ahead, this hub's own write, a clock stepped, a machine that slept
 //   ⑥ before a keeper's first read nothing is known; a file the disk refused is not known, by its code
-//   ⑦ nobody in the product runs a look on it yet, and each folder a look reads has its keeper
+//   ⑦ a look writes nothing: a reading that waits, one that is torn, a removal's mark, a held login's stamp, a lapse that is over; the slot record's rows
+//   ⑧ nobody in the product runs a look on it yet, and each folder a look reads has its keeper
 // Every account, sign-in, link and reading is made up; the clocks are handed in.
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { mutantCopies } from './mutant-copy.mjs';
@@ -74,7 +75,7 @@ console.log('① the door: each question goes to its folder\'s keeper; what is n
   const kinds = KP.known(() => [said(() => RR.readlink(path.join(dir, 'fresh'))), said(() => RR.stat(path.join(dir, 'fresh'))), said(() => RR.facts(path.join(dir, 'gone'))), said(() => RR.readdir(path.join(dir, 'never'))), said(() => RR.signature(path.join(dir, 'gone')))]);
   ok(same(kinds.value.map((v) => v.err || 'answered'), ['answered', 'answered', 'ENOENT', 'EUNKNOWN', 'ENOENT']), 'every question of the file door goes that way: a link, a stamp, a whole file, a folder, a signature', kinds.value);
   // RED: no bound; what is missing not written down
-  for (const [what, from, to] of [['no bound', "const old = !a.unknown && !(a.age != null && a.age <= s.mostMs);", 'const old = false;'], ['not written down', "if (a.unknown || old) s.missing.set(", 'if (false) s.missing.set(']]) {
+  for (const [what, from, to] of [['no bound', "const old = !a.unknown && !(a.age != null && a.age <= s.mostMs);", 'const old = false;'], ['not written down', "if (a.unknown || old) lacks(s, a, at);", 'if (false) lacks(s, a, at);']]) {
     const K = redOf('src/known-picture.js', from, to, 'door-' + what.replace(/ /g, '-')); K.keeps(dir, 'reading', (kind, p) => F[path.basename(p)]);
     const r = K.known(() => said(() => RR.readText(path.join(dir, 'old'))));
     ok(r.missing.length === 0, `RED (${what}): the look hears of nothing missing`, r);
@@ -121,9 +122,9 @@ const SIGNED = {   // the scenes of one sign-in file
   'not there': null, 'torn': '{"claudeAiOauth": {"accessTok', 'empty': '', 'JSON of another kind': '[]',
 };
 let worlds = 0;
-async function world() {
+async function world(cls = AccountManager) {
   const dataDir = path.join(ROOT, 'w' + (++worlds), 'data'); fs.mkdirSync(path.join(dataDir, 'usage-cache'), { recursive: true });
-  const am = quietly(() => new AccountManager({ dataDir, onChange: () => { }, onSessionLinks: () => { } })), id = {};
+  const am = quietly(() => new cls({ dataDir, onChange: () => { }, onSessionLinks: () => { } })), id = {};
   for (const t of ['A', 'B']) { id[t] = am.createSubscription({ name: 'acct-' + t }).id; fs.writeFileSync(path.join(am.subDir(id[t]), '.credentials.json'), CREDS(), { mode: 0o600 }); }
   const P = am.createPool({ name: 'pool-made-up', backend: 'claude', members: [id.A, id.B] }).id; quietly(() => am.setPoolTarget(P, id.A));
   const beat = require(path.join(REPO, 'src/server/pool-links-beat.js')).create({ accounts: am, door: { readlink: (p) => fs.promises.readlink(p), names: (p) => fs.promises.readdir(p), ends: () => 0 }, held: () => [], log: () => { }, warn: () => { }, set: () => ({ unref() { } }), clear: () => { } });
@@ -219,12 +220,105 @@ console.log('⑥ before a keeper\'s first read nothing is known; what the disk r
   const folder = FOLDER.create(dir, { fillSync: false, log: () => { } }); ok(folder.answer('text', path.join(dir, 'x.json')).unknown === 'never', 'a reading before the folder\'s first reply: not known');
   folder.noteWritten('x.json', '{}'); ok(folder.answer('text', path.join(dir, 'x.json')).unknown === 'never', '…nor by a write of this hub alone');
   fs.mkdirSync(path.join(dir, 'bad.json')); await folder.refresh(); const b = folder.answer('text', path.join(dir, 'bad.json'));
-  ok(b.unknown === 'unread' && b.code === 'EISDIR' && folder.answer('text', path.join(dir, 'none.json')).err.code === 'ENOENT', 'a reading file that cannot be read: not known, never «no reading»', b);
+  ok(b.err && b.err.code === 'EISDIR' && b.age != null && folder.answer('text', path.join(dir, 'none.json')).err.code === 'ENOENT', 'a reading file that cannot be read says so by its code, never «no reading»', b);
   M._landLink(P, 'one', { code: 'EIO' }, M.linkReadBegins()); ok(why(() => M.poolCurrentFor(P, 'one')) === 'link its own unread EIO', 'a link the disk refused: by its code');
   w.am.close(); M.close();
 }
 
-console.log('⑦ the wiring');
+console.log('⑦ a look writes nothing');
+{
+  const UWF = 'src/usage-cache-write.js', STF = 'src/slot-transitions.js', ENG = 'src/server/usage-pool-engine.js', turn = () => new Promise((r) => setImmediate(() => setImmediate(r)));
+  const bucket = (at) => ({ fetchedAt: at, fiveHour: { utilization: 0.1, resetsAt: Math.floor(Date.now() / 1000) + 3600 } });
+  // A READING. `W` = the writer (or a copy): the file cannot be read, a reading of the account waits, then the file reads again and the folder's keeper has it
+  let nth = 0;
+  const waits = async (W) => {
+    const dir = path.join(ROOT, 'waits-' + (++nth)), KEY = 'sub-0000000' + nth, f = path.join(dir, W.cacheFileName(KEY)), o = {}; fs.mkdirSync(f, { recursive: true });
+    quietly(() => W.writeCacheObject({ cacheDir: dir, key: KEY, obj: bucket(Date.now()), source: 'made-up', backend: 'claude' })); fs.rmdirSync(f); fs.writeFileSync(f, JSON.stringify(bucket(1)));
+    const text = () => fs.readFileSync(f, 'utf8'), before = text(); RR.watch(dir, { flat: true }); const folder = FOLDER.create(dir, { fillSync: false }), off = KP.keeps(dir, 'reading', folder.answer); await folder.refresh();
+    o.waited = (W.readingUnread(KEY) || {}).owed || 0;
+    const look = onTheLoop(() => KP.known(() => quietly(() => W.readReading(f, KEY, { via: RR }))));
+    o.said = look.value.value === W.UNREAD_READING; o.missing = look.value.missing.length; o.disk = look.asked.length; o.stands = text() === before && ((W.readingUnread(KEY) || {}).owed || 0) === 1;
+    const was = console.log; console.log = () => { }; try { await turn(); } finally { console.log = was; }
+    o.after = text() !== before && !W.readingUnread(KEY); off(); return o;
+  };
+  const UW = require(path.join(REPO, UWF)), a = await waits(UW), BRANCH = '  if (RR.onPicture()) return lookReading(file, k, via);\n', ar = await waits(redOf(UWF, BRANCH, '', 'a-look-replays'));
+  ok(a.waited === 1 && a.said && a.missing === 0 && a.disk === 0 && a.stands, 'readings that wait for a file that reads again: the look says «unread», asks no disk and writes nothing', a);
+  ok(a.after, '…and behind it, in a step of its own, they are written: nobody else asks the file of an account in no pool');
+  ok(ar.waited === 1 && !(ar.said && ar.disk === 0 && ar.stands), 'RED (the file\'s own reader inside a look): it writes the waiting reading in the look', ar);
+  // …A PICTURE THAT IS TOO OLD is nothing wrong with the file; one the keeper found torn is, and that is said behind the look
+  const marks = async (W) => {
+    const dir = path.join(ROOT, 'marks-' + (++nth)), clocks = handClocks(), o = {}, f = (k) => path.join(dir, W.cacheFileName(k)), look = (k) => KP.known(() => quietly(() => W.readReading(f(k), k, { via: RR }))); fs.mkdirSync(dir, { recursive: true });
+    const GOOD = 'sub-1000000' + nth, TORN = 'sub-2000000' + nth, DIR = 'sub-3000000' + nth; fs.writeFileSync(f(GOOD), JSON.stringify(bucket(5))); fs.writeFileSync(f(TORN), '{"fetchedAt":'); fs.mkdirSync(f(DIR));
+    RR.watch(dir, { flat: true }); const folder = FOLDER.create(dir, { fillSync: false, clocks }), off = KP.keeps(dir, 'reading', folder.answer); await folder.refresh();
+    const g = look(GOOD); fs.writeFileSync(f(GOOD), '{"torn since'); const g2 = look(GOOD); o.good = g.value && g.value.fetchedAt === 5 && same(g.value, g2.value) && !W.readingUnread(GOOD);
+    const t = look(TORN), d = look(DIR); o.torn = t.value === W.UNREAD_READING && d.value === W.UNREAD_READING && !t.missing.length && !d.missing.length; o.markedInIt = !!W.readingUnread(TORN) || !!W.readingUnread(DIR);
+    const was = console.warn; console.warn = () => { }; try { await turn(); } finally { console.warn = was; } o.behind = [(W.readingUnread(TORN) || {}).code || null, (W.readingUnread(DIR) || {}).code || null];
+    clocks.go(120e3 + 1); const old = look(GOOD); o.old = old.value === W.UNREAD_READING && old.missing.length === 1 && old.missing[0].why === 'old'; await turn(); o.oldMarked = !!W.readingUnread(GOOD); off(); return o;
+  };
+  const m = await marks(UW), mr = await marks(redOf(UWF, BRANCH, '', 'a-look-marks'));
+  ok(m.good, 'a file gone bad since the keeper read it: the look has the reading, and marks nobody', m);
+  ok(m.torn && !m.markedInIt && same(m.behind, ['torn bytes', 'EISDIR']), 'one the keeper found torn, or unreadable: «unread» in the look, the account marked behind it by what the keeper saw', m);
+  ok(m.old && !m.oldMarked, 'a reading too old to spend on: missing, and never a mark on a good file', m);
+  ok(mr.markedInIt && mr.oldMarked, 'RED (the file\'s own reader inside a look): it marks in the look, and a good file for a picture that is too old', mr);
+
+  // A REMOVAL'S MARK that a placement ended: the look answers «placed» and leaves the mark to the next ask outside one
+  const placed = async (cls) => {
+    const w = await world(cls), { am, id, P } = w, o = {}; quietly(() => am.ensureSessionPoolLink(P, 'one', id.B, { why: 'spawn' })); await w.beat.beat();
+    am._state.accounts.find((x) => x.id === P).unplaced = { links: { one: { member: 'sub-gone', name: 'gone', provider: null, at: 1 } } }; const mark = () => !!((am.get(P).unplaced || {}).links || {}).one;
+    let saves = 0; const save = am._save; am._save = function (...x) { saves++; return save.apply(this, x); };
+    const k = KP.known(() => am.unplacedOf(P, 'one')); o.look = k.value === null && !k.missing.length; o.left = mark() && saves === 0; o.out = am.unplacedOf(P, 'one') === null && !mark() && saves === 1; am.close(); return o;
+  };
+  const u = await placed(), ur = await placed(redOf('src/accounts.js', 'if (!RR.onPicture() && this._clearUnplaced(poolId, sessKey)) this._save();', 'if (this._clearUnplaced(poolId, sessKey)) this._save();', 'a-look-saves').AccountManager);
+  ok(u.look && u.left && u.out, 'a removal\'s mark over a link that names an account again: no member is missing, the mark stands, the next ask outside a look takes it down', u);
+  ok(ur.look && !ur.left, 'RED (taken down where it is read): the look saves the accounts list', ur);
+
+  // THE ENGINE'S THREE, their own lines run over a made-up store: the held login's stamp, a lapse that is over, the login's memo
+  const src = read(ENG), cut = (from, to) => { const i = src.indexOf(from), j = src.indexOf(to, i); if (i < 0 || j < 0) throw new Error('the engine moved: ' + from.slice(0, 60)); return src.slice(i, j); };
+  const run = (text, names, vals, out) => new Function(...names, `${text}\nreturn ${out};`)(...vals);
+  const HELD = cut("const LEDGER_HELD_WORDS = ", '/** A non-hot pool session whose held member NOTHING'), LAPSE = cut('function ownReading(id) {', '/** One failure on member'), MEMO = cut('const _loginStateMemo = new Map();', '/** THE credential state of one claude ACCOUNT');
+  const held = (text) => {
+    const said = [], wrote = [], s = { _accountId: 'pool-x', _webuiId: 'sess-1', sockName: 'sock-1', createdAt: 5 }, meta = { readSessionMeta: () => ({ any: 1 }), writeSessionMeta: (n, v) => wrote.push(v) };
+    const f = run(text, ['accounts', 'journalWordOf', 'sessionMetaStore', 'console', 'RR'], [{ poolMemberOfSession: () => ({ id: 'sub-a', held: true, origin: 'ledger' }), noteHeldStart: () => wrote.push('row') }, (x) => x, meta, { log: (l) => said.push(l), warn: (l) => said.push(l) }, RR], 'poolMemberOfSessionFor');
+    const k = KP.known(() => f(s)); const inIt = [k.value.id, said.length, wrote.length, s._heldPoolMember || null]; f(s); return { inIt, out: [said.length, wrote.length, s._heldPoolMember] };
+  };
+  const h = held(HELD), hr = held(anchored(HELD, '    if (RR.onPicture()) return r || null;', '', 'the stamp in a look'));
+  ok(same(h.inIt, ['sub-a', 0, 0, null]) && same(h.out, [1, 1, 'sub-a']), 'a login the slot record names: the look has it, and stamps, writes and says nothing; the next ask outside one does', h);
+  ok(hr.inIt[2] === 1 && hr.inIt[3] === 'sub-a', 'RED (the stamp where it is read): the look writes the conversation\'s file', hr);
+  {
+    const PA = require(path.join(REPO, 'src/account-pool-auto.js')), w = await world(), { am, id } = w, dir = path.join(w.dataDir, 'usage-cache'), T0 = Date.now() - 6e5;
+    const reading = (at, part) => fs.writeFileSync(path.join(dir, id.A + '.json'), JSON.stringify({ fetchedAt: at, source: 'made-up', fiveHour: { utilization: part, resetsAt: 9e9 }, sevenDay: { utilization: part, resetsAt: 9e9 } }));
+    const bring = (text) => run(text, ['usageWrite', 'path', 'USAGE_CACHE_DIR', 'RR', 'readingFingerprint', 'accounts', 'SERVE_LAPSED', 'lapseCleared', 'journalWordOf', 'getUserTodos', 'console', 'global'], [UW, path, dir, RR, PA.readingFingerprint, am, PA.SERVE_LAPSED, PA.lapseCleared, (x) => x, () => null, { log() { }, warn() { } }, {}], '{ memberServeLapsed, ownReading }');
+    const folder = FOLDER.create(dir, { fillSync: false }), off = KP.keeps(dir, 'reading', folder.answer), o = {}; RR.watch(dir, { flat: true });
+    for (const [n, E] of [['the engine', bring(LAPSE)], ['cut', bring(anchored(LAPSE, '  if (RR.onPicture()) return null;', '', 'the lapse in a look'))]]) {
+      reading(T0, 0.4); await turn(); const fp = E.ownReading(id.A).fp; quietly(() => am.setServeState(id.A, PA.serveAfterFailure(null, { why: 'made up', now: T0 + 1, fp }).serve)); reading(T0 + 2e5, 0.01); await folder.refresh();
+      const before = !!am.serveStateOf(id.A), k = KP.known(() => E.memberServeLapsed(id.A)); o[n] = [before, k.value, k.missing.length, !!am.serveStateOf(id.A)]; E.memberServeLapsed(id.A); o[n].push(!!am.serveStateOf(id.A));
+    }
+    ok(same(o['the engine'], [true, null, 0, true, false]), 'a lapse that is over: the look answers «serves again» and takes no record down; the next ask outside one does', o);
+    ok(same(o.cut, [true, null, 0, false, false]), 'RED (taken down where it is read): the look writes the accounts list', o);
+    // the login's memo: a look that does not know the file keeps nothing of it
+    const memo = (text) => { const f = run(text, ['credsOf', 'accounts', 'RR', 'loginState'], [(be) => require(path.join(REPO, 'src/harnesses/index.js')).get(be).creds, { get: (x) => am.get(x), subCredsPath: () => nowhere }, RR, loginState], 'memberLoginState'); const k = KP.known(() => f(id.B)); return { look: k.value && k.value.state, missing: k.missing.length, out: (f(id.B) || {}).state || null }; };
+    const nowhere = path.join(ROOT, 'no-keeper-here', '.credentials.json'), mm = memo(MEMO), mc = memo(anchored(MEMO, "if (sig === 'none' && RR.onPicture())", 'if (false)', 'the memo of a look'));
+    ok(mm.missing === 1 && mm.look !== 'live' && mm.out === 'missing', 'a sign-in the look does not know: missing; the next ask outside one has the file\'s own', mm);
+    ok(mc.out !== 'missing', 'RED (kept as «no file»): the ask behind the look is answered by what the look did not know', mc);
+    off(); am.close();
+  }
+
+  // THE SLOT RECORD: its rows lie in memory. None kept (a start, a trim, an edit by another hand): missing, read off the loop, there for the next look
+  const record = async (ST, name, spoil = null) => {
+    const dataDir = path.join(ROOT, name); fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(path.join(dataDir, 'slot-transitions.jsonl'), JSON.stringify({ sessionId: 'sess-1', poolId: 'pool-x', from: null, to: 'sub-a', at: 5 }) + '\n'); if (spoil) spoil(dataDir);
+    const st = new ST.SlotTransitions({ dataDir }), ask = () => { const l = onTheLoop(() => KP.known(() => said(() => (st.slotAt('sess-1', 9, { poolId: 'pool-x' }) || {}).id))); return { got: l.value.value.val || l.value.value.err, missing: l.value.missing.map((x) => `${x.what} ${x.why}`), disk: l.asked.length }; };
+    const settled = async () => { for (let i = 0; i < 400 && !st._cache && !st.held(); i++) await turn(); }, o = { first: ask() }; await settled(); o.next = ask(); st._cache = null; o.dropped = ask(); await settled(); o.again = ask(); return o;
+  };
+  const ST = require(path.join(REPO, STF)), r = await record(ST, 'slots'), none = { got: 'EUNKNOWN', missing: ['moves not-read'], disk: 0 }, there = { got: 'sub-a', missing: [], disk: 0 };
+  ok(same(r.first, none) && same(r.next, there), 'the slot record before its first read: missing, no file asked on the loop; the next look has its rows', r);
+  ok(same(r.dropped, none) && same(r.again, there), '…and the same where its rows were dropped', r);
+  const rr = await record(redOf(STF, "    if (KP.running()) { this._readAgain(); KP.miss('moves', null, 'not-read'); }", '', 'a-look-reads-the-record'), 'slots-red');
+  ok(rr.first.disk > 0, `RED (read where it is asked): the look reads the whole record on the loop (${rr.first.disk} asks)`, rr);
+  const bad = await (async () => { const was = console.warn; console.warn = () => { }; try { return await record(ST, 'slots-bad', (d) => fs.writeFileSync(path.join(d, 'archive'), 'no folder')); } finally { console.warn = was; } })();
+  ok(same(bad.first, none) && bad.next.got === 'ELEDGERHELD' && !bad.next.missing.length, 'a read that fails holds the record, by its own word, as a read on the loop does', bad);
+}
+
+console.log('⑧ the wiring');
 {
   const src = (d) => fs.readdirSync(path.join(REPO, d), { recursive: true }).map(String).filter((f) => f.endsWith('.js') && !f.startsWith('vendor')).map((f) => path.join(d, f));
   const files = [...src('src'), 'server.js'], who = (word) => files.filter((f) => read(f).includes(word));

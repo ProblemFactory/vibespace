@@ -2938,7 +2938,7 @@ class AccountManager {
     if (sessKey == null) placed = !!this.poolCurrent(poolId, { told });
     else { try { placed = !!this.get(path.basename(RR.readlink(this.sessionPoolLinkPath(poolId, sessKey)))); } catch (e) { if (!(e && e.code === 'ENOENT')) told.why = 'unread'; } }   // the default's own rule (poolCurrent); what is no link at all is «not read» there too
     if (told.why === 'unread') return null;   // B-b189: a link that could not be read says neither «placed» nor «unplaced» — the mark stays, and who pays is not known (poolCurrentFor)
-    if (placed) { if (this._clearUnplaced(poolId, sessKey)) this._save(); return null; }
+    if (placed) { if (!RR.onPicture() && this._clearUnplaced(poolId, sessKey)) this._save(); return null; }   // B-54e3 c3a: a look on what the hub knows takes no mark down — the next ask outside one does
     return row;
   }
   /** THE SAME MARK FROM MEMORY, for a list's ask (a row a conversation): its own, else the pool default's. No link is read and nothing is

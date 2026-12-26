@@ -2484,6 +2484,7 @@ function memberLoginState(id) {
   // new ask), else by ONE stat (never more than the release's): a read that fails while the stat answers keeps the stat's
   // signature, and «present but unreadable» never shares «missing»'s
   try { const st = RR.signature(fp); sig = `${st.mtimeMs}:${st.size}`; } catch (e) { if (e && Number.isFinite(e.mtimeMs)) sig = `${e.mtimeMs}:${e.size}`; }
+  if (sig === 'none' && RR.onPicture()) { try { return loginState(fp, { backend: 'claude' }); } catch { return null; } }   // B-54e3 c3a: in a look «no signature» is also «not known»: never kept as «no file»
   const hit = _loginStateMemo.get(id);
   if (hit && hit.sig === sig) return hit.st;
   let st = null;
@@ -2561,6 +2562,7 @@ function poolMemberOfSessionFor(session, poolId = null) {
     const pid = poolId || session._accountId;
     if (!pid || pid !== session._accountId) return null;
     const r = accounts.poolMemberOfSession(pid, session);
+    if (RR.onPicture()) return r || null;   // B-54e3 c3a: a look on what the hub knows stamps, writes and says nothing — the next record of this conversation asks outside one
     // B-f276 (主开发 r5188, the round's small): the LEDGER HELD is its own cause with its own end — never «no spawn stamp … until it
     // restarts» (the row may be there, unread). Said once a conversation a hold; the marker below is not set, so the true answer is
     // said once the ledger reads again
@@ -10444,6 +10446,7 @@ function memberServeLapsed(id, { verified = false } = {}) {
   const r = ownReading(id);
   const at = r.at;
   if (!lapseCleared(s, { ...r, verified: verified === true })) return s;
+  if (RR.onPicture()) return null;   // B-54e3 c3a: a look answers «serves again» and takes no record down — the reading that says so is told outside one (its own landing, the pool's round)
   try { accounts.setServeState(id, null); } catch (e) { console.warn(`[pool] serve: could not clear ${id}'s lapse:`, e.message); return s; }
   const name = accounts.get(id)?.name || id;
   console.log(`[pool] serve: ${id} answered again — a reading of its own window at ${new Date(at).toISOString()}, after the last failure ${new Date(s.lastFail).toISOString()}; it rejoins the pool`);

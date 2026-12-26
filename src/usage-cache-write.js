@@ -60,6 +60,7 @@ const fs = require('fs');
 const path = require('path');
 const quotaModel = require('./quota-model.js');
 const SR = require('./store-read.js');   // r3136: the store-read law's one answer (data / missing / unreadable / corrupt)
+const RR = require('./run-reads.js');   // B-54e3 c3a: does a look on what the hub knows run (its input is the device bundle's already)
 const DFILE = require('./agentd/durable-file.js');   // B-574d «usage-readings» (主开发 r5075 (B)): THE device's one door — the person's set-aside's stub is a RECORD (the device bundles this module)
 
 /** THE cache filename rule, in ONE place. Every producer spelled this inline;
@@ -669,8 +670,29 @@ function restartUnknowns(obj) {
 /** THE READING-DOOR's ONE READ (r3136): `null` = NOT THERE (a new account: «no reading», exactly as before), the reading, or
  *  UNREAD_READING — the read FAILED or the bytes are torn: the account is marked unknown, never «no reading» */
 const UNREAD_READING = Object.freeze({ held: 'unread' });
+/** THE SAME DOOR INSIDE A LOOK ON WHAT THE HUB KNOWS (B-54e3 c3a, 主开发 r16118; src/known-picture.js) — the same three answers, from the folder's
+ *  keeper, WITH NO EFFECT: it marks nobody, lifts no mark, writes no waiting reading. An account that is marked, or whose readings wait, is
+ *  UNREAD whatever the keeper holds; a reading the keeper does not know, or not lately enough, is UNREAD too, and the look has it written down as missing
+ *  (never a mark: nothing is wrong with the file). What a reader of the file would have done is done BEHIND the look, in a step of its
+ *  own: a file the keeper found torn or unreadable is marked by what the keeper saw (the person's way out hangs on the mark), and
+ *  readings that wait are written where the file is known to answer — nobody else asks the file of an account in no pool */
+const _behindLook = new Set();   // the accounts with such a step on its way
+function lookReading(file, k, via) {
+  const behind = (fn) => { if (_behindLook.has(k)) return; _behindLook.add(k); setImmediate(() => { _behindLook.delete(k); try { fn(); } catch { } }); };
+  let v = UNREAD_READING, bad = null;
+  try { v = JSON.parse(RR.readText(file)); } catch (e) {
+    if (e && e.code === 'EUNKNOWN') return UNREAD_READING;
+    if (e && e.code === 'ENOENT') v = k != null && _missingHeld.has(k) ? UNREAD_READING : null;
+    else bad = e instanceof SyntaxError ? 'torn bytes' : ((e && e.code) || 'unreadable');
+  }
+  if (k == null) return v;
+  if (_owed.has(k)) { if (!_replaying.has(k) && (!bad || bad === 'torn bytes')) behind(() => { if (_owed.has(k)) readReading(file, k, { via }); }); return UNREAD_READING; }
+  if (bad && !_unread.has(k)) behind(() => { if (!_unread.has(k)) markUnread(k, bad); });
+  return _unread.has(k) ? UNREAD_READING : v;
+}
 function readReading(file, key, { via = null } = {}) {
   const k = key != null ? String(key) : null;
+  if (RR.onPicture()) return lookReading(file, k, via);
   const failed = (e) => { if (e && e.code === 'ENOENT') return k != null && _missingHeld.has(k) ? UNREAD_READING : null; if (k != null) markUnread(k, e instanceof SyntaxError ? 'torn bytes' : ((e && e.code) || 'unreadable')); return UNREAD_READING; };
   let v;
   try { v = readCacheJson(file, { via }); } catch (e) {

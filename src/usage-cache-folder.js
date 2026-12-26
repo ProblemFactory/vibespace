@@ -198,7 +198,8 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     const age = AGE.ageOf(reply.older.get(name) || reply.seen, clocks);
     if (kind !== 'text' || path.dirname(p) !== DIR || !name.endsWith('.json')) return { key, unknown: 'not-kept', code: null, age };
     const k = kept(name);
-    return k.unread ? { key, unknown: 'unread', code: k.unread, age } : k.none ? { key, err: enoent(name), age } : { key, val: k.text, age };
+    if (k.unread) return { key, err: Object.assign(new Error('the folder answered and this file did not read'), { code: k.unread }), age };   // known, and by its code: its reader answers «unread» (usage-cache-write.js readReading), never «no reading»
+    return k.none ? { key, err: enoent(name), age } : { key, val: k.text, age };
   }
   /** the reading files the folder's last reply NAMED, one it could not read among them (its text is not here; the file is): for who asks which
    *  accounts have a file at all */
