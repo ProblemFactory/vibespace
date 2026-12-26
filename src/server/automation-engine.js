@@ -132,7 +132,8 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   const asks = new Map();      // askId → {askId, keyId, keyName, subject, sessionKey, who, verb, askedAt, waiters, todoId, timer}
   const byPair = new Map();    // `${keyId}|${subject}` → askId (ONE card per pair)
   const quiet = new Map();     // pair → until (a refusal / an expiry quiets it 10 minutes)
-  const saidNo = new Set();    // `<key> <subject>`: a person refused that conversation's own ask for the key, since this start of the hub (row B-604a: what a start ticked before that is not given over it: keyStands)
+  const saidNo = new Set();   // `<key> <subject>`: a person refused that conversation's own ask for the key, or put its card away, since this start of the hub (row B-604a: what a start ticked before that is not given over it: keyStands)
+  let noHeard = null;          // (key, conversation): a person pressed Deny on it (row B-3fdf: what a start ticked for it is taken back by that, for good: src/server/start-ticks.js hears). A card put away (done, dismissed, all of them seen) is no such word
   const settled = new Map();   // askId → 'settled' | 'expired' (a second answer says which)
 
   // ── THE STORE ──
@@ -882,7 +883,10 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     settled.set(q.askId, outcome === 'expired' ? 'expired' : 'settled');
     while (settled.size > SETTLED_MAX) settled.delete(settled.keys().next().value);
     try { timers.clear(q.timer); } catch { }
-    if (outcome === 'denied' && ((why === 'answered' && /^user\b/.test(String(answeredBy || ''))) || /-by-user\b/.test(String(why)))) { saidNo.add(`${q.keyId} ${q.subject}`); while (saidNo.size > RECENT_MAX) saidNo.delete(saidNo.values().next().value); }
+    const pressed = outcome === 'denied' && why === 'answered' && /^user\b/.test(String(answeredBy || '')), cid = /^session:/.test(q.subject) ? q.subject.slice(8) : '';
+    if (pressed || (outcome === 'denied' && /-by-user\b/.test(String(why)))) { saidNo.add(`${q.keyId} ${q.subject}`); while (saidNo.size > RECENT_MAX) saidNo.delete(saidNo.values().next().value); }
+    // (row B-3fdf; one that has the key by now, by an Always on the card of another verb: this No is about this verb alone)
+    if (noHeard && pressed && cid) try { if (!((keyStands(q.keyId, [cid]) || [])[0] || {}).given) noHeard(q.keyId, cid); } catch (e) { log(`${q.sessionKey || q.askId}: the No to key ${q.keyId} could not be laid over what was ticked for it (${(e && e.code) || 'an error'})`); }
     if (outcome === 'denied' || outcome === 'expired') { quiet.set(q.pair, now() + A.ASK_QUIET_MS); while (quiet.size > RECENT_MAX) quiet.delete(quiet.keys().next().value); } else quiet.delete(q.pair);
     if (q.todoId && userTodos) { try { const it = userTodos.get?.(q.todoId); if (it && it.status === 'open') userTodos.setStatus(q.todoId, 'done', outcome === 'expired' ? 'ask-expired' : why === 'gone' ? 'ask-over' : outcome); } catch { } }
     log(`${q.sessionKey || q.askId}: the ask to use key ${q.keyId} for ${q.verb} ${outcome === 'expired' ? 'got no answer in 60 s' : outcome}${answeredBy ? ` by ${answeredBy}` : ''} (${q.waiters.length} call(s))`);
@@ -1354,7 +1358,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
   db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
-  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyStands, keyOfGrant, keyOpened, mint, revoke, grant, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn) => { noHeard = fn; }, keyOpened, mint, revoke, grant, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };

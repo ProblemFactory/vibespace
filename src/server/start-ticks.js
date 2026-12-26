@@ -25,7 +25,7 @@ const OPEN_FAMILY = /^(store-blocked|store_unread|store_unreadable|automation_un
  *  be read now, give(row, at) → { ok } | { ok: false, code, error, gone? | full? | refused? | held? } }; `at` = { cid, key, by, over }. `answering` = the grants store's own (src/server/grants-store.js): a step that changes grants, and whether that is on the disk */
 function storesOver({ automation = () => null, channels = () => null, savePicks = () => null, configOf = () => null, answering = (fn) => ({ value: fn(), landed: async () => ({ ok: true }) }) } = {}) {
   const no = (r, extra) => ({ ok: false, code: (r && r.code) || 'failed', error: (r && (r.error || r.why)) || '', ...extra });
-  const LEFT = Object.freeze({ code: 'left_out', error: 'a person left this conversation out of it' });
+  const LEFT = Object.freeze({ code: 'left_out', error: 'a person left this conversation out of it' }), PUT_AWAY = Object.freeze({ code: 'card_put_away', error: 'the card of its own ask to use it was put away' });
   /** …of one channel account, for several conversations → null: not to be told now. A list of the grants that is held unread refuses its doors by throwing */
   const ofAccount = (id, cids) => { const c = channels(); try { return (c && c.accountStands(id, cids)) || null; } catch (e) { if (errWord(e) === 'store-blocked') return null; throw e; } };
   const ofKey = (id, cids) => { const a = automation(); return (a && a.keyStands(id, cids)) || null; };
@@ -49,7 +49,7 @@ function storesOver({ automation = () => null, channels = () => null, savePicks 
       stand: (row, ats) => onDisk(() => ofKey(row.id, ats.map((x) => x.cid))),
       give: async (row, { cid, by, over = false }) => {
         const a = automation(), [is] = ofKey(row.id, [cid]) || []; if (!is) return no({ code: 'automation_unread' }, { held: true });
-        if ((is.left || is.denied) && !over) return no(LEFT, { refused: true });   // (`denied`: a person said No to this one's own ask to use it)
+        if ((is.left || is.denied) && !over) return no(is.left ? LEFT : PUT_AWAY, { refused: true });   // (`denied`: a person put away the card of this one's own ask to use it, or said No there: no word about its window, so a next conversation is offered it too)
         const r = await given(() => a.grant(row.id, [`session:${cid}`], { by, reach: 'opened' })); if (r && r.ok) return { ok: true };   // (the narrowest reach, as the form's own words have it: what that key opened)
         return no(r, ofKey(row.id, [cid]) === null ? { held: true } : r && /^(not_found|key_revoked)$/.test(r.code) ? { gone: true } : r && /^(failed|not_written)$/.test(r.code) ? {} : { refused: true });
       },
@@ -275,8 +275,11 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
 }
 
 /** WHAT THE GRANTS STORE SAYS OF EACH CHANGE (its `onChange`), as `touched(kind, id, conversation, { person, taken })`: `person` by the name it was written under, `taken`: its entry went, or it was left out. Of a conversation named by
- *  itself alone. A grant of a key is a row by the grant's own id (`keyOfGrant`): a new one's record is written a moment after its row. What the store takes back itself, for it did not reach the disk (`why`), is nobody's word */
-function hears(store, { keyOfGrant, touched, log = console }) {
+ *  itself alone. A grant of a key is a row by the grant's own id (`keyOfGrant`): a new one's record is written a moment after its row. What the store takes back itself, for it did not reach the disk (`why`), is nobody's word.
+ *  …AND A NO THAT NO LIST HOLDS (row B-3fdf): on the card of a conversation's own ask to use a key, Deny pressed there (`onNo`, the engine's). It is a person's hand on what was ticked there, as one that takes the key away: owed and offered no more, and given to none begun
+ *  in that window from then on. The window's record has that, so it holds over a start of the hub */
+function hears(store, { keyOfGrant, touched, onNo = null, log = console }) {
+  if (onNo) onNo((key, cid) => touched('key', key, cid, { person: true, taken: true }));
   const names = (row) => ['to', 'except'].flatMap((side) => ((row && row[side]) || []).filter((p) => p && p.kind === 'conversation').map((p) => `${side} ${p.key}`));
   return store.onChange(({ door, resource, row, was, by, why = '' }) => {
     if (!['channel-reach', 'automation-key-use'].includes(door)) return;

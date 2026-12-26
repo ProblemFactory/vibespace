@@ -14373,6 +14373,7 @@ GATE: scripts/test-gone-entries.mjs, a red copy beside each rule; test-window-go
 - What goes along is what was ticked for the window, never what one of its conversations has.
 - It goes along no wider than it stands: each conversation that had it is asked before the next one gets it. One that cannot be asked is a wait, never a yes and never a no: a file of the grants that cannot be read has no rows, and nobody took anything back.
 - Taken back once is taken back from the window, whichever conversation it was taken from and whichever its program runs by then. A No on what is only offered counts the same, also on a conversation whose window has ended. An entry that goes by nobody's word is no taking back.
+- Every place where a person can say No to it says so to the window. The No on the card of a conversation's own ask to use a key stood in the hub's memory alone (until row B-3fdf): forgotten with the next start, and what was still owed was given over it. And no other end of that card says so: one that was put away, or marked as seen with all the others, is no word about what the person ticked.
 - A retry asks again for the same change, never for one more: what waits to be written is a set, however many passes find it waiting.
 - Being brought back is not beginning: an older conversation gets nothing by the tick and is offered nothing by a next one's debt.
 
