@@ -56,6 +56,7 @@ const TURN_MS = 30000;      // a message's own card and the stand-in's answer (0
 const LAND_MS = 20000;      // a press's landing: one read of the hub, the landing's own 750 ms of settling
 const RED_MS = 6000;        // a red's wait for what must NOT come (the cured page's own landings are read within LAND_MS, printed)
 const ROW_MS = 12000;      // a said line leaves by itself 8 s after it was said
+const LINED_MS = 12000;     // an ended turn's cards learn their lines: a walk of the file off the hub's loop (the first after a start: up to four, of the whole loaded part)
 const STILL_MS = 6000;      // the pane read the same twice, 400 ms apart
 const EXIT_MS = 5000;       // chrome's exit after its kill
 
@@ -302,11 +303,15 @@ try {
   const goFar = async () => { const e = await early(); const pressed = await pressRow(`window.__pl.rows()[${e.i}]`); const landed = await waitFor(`window.__pl.view()._teleported && window.__pl.lineShown(${e.line})`, LAND_MS); await still(); return { ...e, ok: pressed && landed, miss }; };
 
   // ── (b) A PRESS ON A TURN MADE WHILE THE PAGE WAS OPEN ──
-  // `over` = its turn has ended, its row has learned its line; else the turn waits for an Allow, given at the scene's end
+  // `over` = its turn has ended, its row has learned its line; else the turn waits for an Allow, given at the scene's end.
+  // The hub places the cards of one ended turn at a time, and the first ones after a start ask for the loaded cards too, for some seconds; a turn that ends
+  // meanwhile is placed with the NEXT turn's end (src/server/card-lines.js turnEnded). The scene before has only just ended its turn: `ends` = the turns it took
   const sceneRow = async ({ red = false, placeGone = false, over = false } = {}) => {
     const w = word(), rid = 'ask-' + w, tail = await toTail();
     await say(`${over ? '' : 'ASK: '}please go on ${w}`);
-    const answered = await waitFor(`window.__pl.shown(${J(w)}).drawn && ${over ? `window.__pl.answered(${J(w)}) && (window.__pl.liveRow(${J(w)}) || {}).line != null` : `window.__pl.asked(${J(rid)})`}`, TURN_MS);
+    let answered = await waitFor(`window.__pl.shown(${J(w)}).drawn && ${over ? `window.__pl.answered(${J(w)})` : `window.__pl.asked(${J(rid)})`}`, TURN_MS), ends = 1;
+    const lined = () => waitFor(`(window.__pl.liveRow(${J(w)}) || {}).line != null`, LINED_MS);
+    while (over && answered && !await lined() && ends < 4) { const next = word(); await say(`and then ${next}`); answered = await waitFor(`window.__pl.answered(${J(next)})`, TURN_MS); ends++; }
     const row = await evalJs(`window.__pl.liveRow(${J(w)})`);
     const far = await goFar(), gone = !(await evalJs(`window.__pl.shown(${J(w)}).drawn`)), n0 = asks.length;
     if (placeGone) rule = { takes: (u) => u.includes('/api/session-messages') && /[?&]offset=/.test(u), answer: async () => ({ code: 200, body: J({ messages: [], total: 0 }) }) };
@@ -316,7 +321,7 @@ try {
     const shown = await evalJs(`window.__pl.shown(${J(w)})`), used = rule && rule.used ? 1 : 0; rule = null;
     if (!over) { ctl.send(J({ type: 'permission-response', sessionId: S0, requestId: rid, approved: true })); for (const t1 = Date.now(); lineOf(`OUT-${w}`) == null && Date.now() - t1 < TURN_MS;) await sleep(100); }
     const wire = asks.slice(n0).map((u) => u.replace(/^.*\/api\//, '').replace(/&(cwd|backendSessionId|claudeSessionId|sid)=[^&]*/g, ''));
-    return { formed: tail && answered && !!row && (over ? row.line === lineOf(w) : row.line === null) && far.ok && gone && pressed, miss, row, far, came, ms, shown, used, wire, empty: wire.filter((u) => /startLine=(NaN|undefined|null|&|$)/.test(u)).length, said: await evalJs('window.__pl.row()') };
+    return { formed: tail && answered && !!row && (over ? row.line === lineOf(w) : row.line === null) && far.ok && gone && pressed, ends, miss, row, far, came, ms, shown, used, wire, empty: wire.filter((u) => /startLine=(NaN|undefined|null|&|$)/.test(u)).length, said: await evalJs('window.__pl.row()') };
   };
   // ── (a) A JUMP WHOSE REPLY DOES NOT HOLD ITS TARGET ──
   const GAP = (u) => u.includes('/api/session-history-gap') && /[?&]startLine=\d+/.test(u);
@@ -400,7 +405,7 @@ try {
   check(`(b) its place answered EMPTY (the hub's page of that place holds it no longer; answered so ${b2.used} time): the map is asked again, the row has its line by then, and the press still lands — the message drawn by its file line (${b2.shown.byLine}) and ON THE SCREEN (${b2.ms} ms); no ask with an empty number (${b2.empty})`,
     b2.formed && b2.used === 1 && b2.shown.onScreen && b2.shown.byLine && b2.empty === 0 && b2.wire.some((u) => /fullturnmap=1/.test(u)), b2);
   const b3 = await sceneRow({ over: true });
-  check(`(b) its turn over, the row has the line of its record (${b3.row && b3.row.line}), and the press puts the message ON THE SCREEN (${b3.ms} ms); no ask with an empty number (${b3.empty})`, b3.formed && b3.shown.onScreen && b3.empty === 0, b3);
+  check(`(b) its turn over, the row has the line of its record (${b3.row && b3.row.line}; turns' ends it took: ${b3.ends}), and the press puts the message ON THE SCREEN (${b3.ms} ms); no ask with an empty number (${b3.empty})`, b3.formed && b3.shown.onScreen && b3.empty === 0, b3);
   const WORDS = { refused: ["Couldn't jump there — the conversation history could not be read", 'the hub refuses the read (503)'], elsewhere: ["Couldn't load that part of the conversation", 'the hub answers with another part of the file'], empty: ["Couldn't load that part of the conversation", 'the index road is answered with no message'] };
   for (const how of Object.keys(FAIL)) {
     const a = await sceneFail(how);
