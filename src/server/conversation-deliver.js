@@ -1803,7 +1803,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** PARK A WAKE THE PACE REFUSED → {parked, id, retryAt, retryInMs, merged} | null (shutting down: nothing will retry it).
    *  ONE entry per (producer, key): a second paced wake moves the same entry — two paced wakes = ONE frame, one wake. */
-  function parkOwedWake(cid, { producer, key, retryInMs, spendReason = 'peer-message', kind = 'peer', fromName = null, sender = null, reason = 'paced', text = 'A wake VibeSpace held for the pace', meta = null, merge = null } = {}) {
+  function parkOwedWake(cid, { producer, key, retryInMs, spendReason = 'peer-message', kind = 'peer', fromName = null, sender = null, reason = 'paced', text = 'A wake VibeSpace held for the pace', meta = null, merge = null, lift = null } = {}) {   // `lift` (B-54e3 c3a): {why, places} — refused by the gate for moments, not by the pace: asked at that lift, once, never by a timer
     if (!cid || !producer) return null;   // shutting down parks too: the file holds the debt, the next boot fires it (scheduleRetry arms nothing while closed)
     rereadRetry();   // B-f276's remainder: a HELD park's file read again at the park's own road (no-op when it reads)
     // THE ONE GATE, in the door every park goes through (acceptance r6, P22, measured: the receipt road parked with no gate, so a live agy drafter was promised «sends it in N s» and was then called «not running»): a wake that could not fire is never parked, and the answer says why
@@ -1815,22 +1815,23 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (same) {
       same.meta = typeof merge === 'function' ? merge(same.meta, meta) : meta;
       if (sender && !same.senders.includes(sender)) same.senders.push(sender);
-      same.nextAt = Math.min(Number(same.nextAt) || at, at);
+      if (!lift) same.nextAt = Math.min(Number(same.nextAt) || at, at);   // …one that waits already keeps its own instant, or its lift
       writeRetryNow();
       scheduleRetry();
-      return { parked: true, id: same.id, retryAt: same.nextAt, retryInMs: Math.max(0, same.nextAt - now), merged: true };
+      return { parked: true, id: same.id, ...(lift || same.waitsLift ? { waitsLift: true } : { retryAt: same.nextAt, retryInMs: Math.max(0, same.nextAt - now) }), merged: true };
     }
-    const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text, fromName, cardText: null, kind, spendReason, producer, key, meta, senders: sender ? [sender] : [], held: { why: 'paced', reason: String(reason).slice(0, 200) }, charged: null, filedAt: follows.stamp(cid, now), firstAt: now, attempts: [{ at: now, reason: String(reason).slice(0, 200), phase: 'pace', busy: null, late: 0, why: 'first' }], nextAt: at, retries: 0 };
+    const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text, fromName, cardText: null, kind, spendReason, producer, key, meta, senders: sender ? [sender] : [], held: { why: 'paced', reason: String(reason).slice(0, 200) }, charged: null, filedAt: follows.stamp(cid, now), firstAt: now, attempts: [{ at: now, reason: String(reason).slice(0, 200), phase: 'pace', busy: null, late: 0, why: 'first' }], nextAt: at, retries: 0, ...(lift ? { waitsLift: { why: String(lift.why), since: now, ...(lift.places ? { places: lift.places } : {}) } } : {}) };
     retryQueue(cid).push(e);
     writeRetryNow();
     scheduleRetry();
     stashChanged(cid);
-    emitRetry('parked', cid, e, { nextAt: e.nextAt, phase: 'pace', busy: null, late: 0 });
-    log(`[deliver] ${cid}: ${keptOther(e) ? 'a wake is kept' : 'a wake the pace refused is parked for the window\'s end'} (${e.id}, sent in ${Math.ceil((at - now) / 1000)} s): ${String(reason).slice(0, 200)}`);
+    emitRetry('parked', cid, e, { nextAt: lift ? null : e.nextAt, phase: 'pace', busy: null, late: 0 });
+    if (lift) saidLift([e], lift.why, now);   // the mark rode the one write above
+    else log(`[deliver] ${cid}: ${keptOther(e) ? 'a wake is kept' : 'a wake the pace refused is parked for the window\'s end'} (${e.id}, sent in ${Math.ceil((at - now) / 1000)} s): ${String(reason).slice(0, 200)}`);
     const waiting = () => (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !x.maybeDelivered);
     if (waiting().length > RETRY_CAP) asideHeld(cid);   // B-f276 1a: the door first — the oldest NOT held falls; held wakes are bounded by their own key (one per producer and key)
     for (let victim; waiting().length > RETRY_CAP && (victim = waiting().find((x) => !x.waitsHeld));) fellRetry(victim, 'not-reachable', `the retry park holds ${RETRY_CAP} per conversation — the oldest falls to the stash`, { evicted: true });
-    return { parked: true, id: e.id, retryAt: e.nextAt, retryInMs: at - now, merged: false };
+    return { parked: true, id: e.id, ...(lift ? { waitsLift: true } : { retryAt: e.nextAt, retryInMs: at - now }), merged: false };
   }
   /** A FALL THE PRODUCER FOUND OUTSIDE THE PARK'S OWN ATTEMPT (a marker moved past a record no report carried, acceptance r6, P24): the same door, so the same words reach the sender.
    *  (B-f276 1a: it is the producer's own reading of its own store — a producer that says held never calls it; a held mark does not stop it) */
@@ -1884,8 +1885,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // today's words told them it fell (the fall's notice road: their own stash, read on their next turn). B-574d: for the ledger's own write
     // only once that write has FAILED or hangs, and once a wake — a wait of milliseconds is over before the sender's next turn reads of it,
     // and a busy hour asks the same wake again at more than one landing. One that fails AFTER the mark is said then (ledgerStuck). B-54e3 c3a:
-    // the same where what the hub knows of who pays was too old: its keepers read it again within seconds, and a wait of a minute is said
-    const unwritten = why === 'ledger-unwritten', tells = (e) => { if (why === 'picture-old') { if (e.unwrittenTold || !require('./spend-guard.js').pictureWaitsLong(e.waitsLift && e.waitsLift.places)) return false; e.unwrittenTold = at; return true; } if (!unwritten) return true; if (e.unwrittenTold || !require('./spend-guard.js').ledgerWaitsLong()) return false; e.unwrittenTold = at; return true; };
+    // the same where what the hub knows of who pays was too old, or the turn before it on its account is out: over within seconds, and what is not read for a minute is said
+    const unwritten = why === 'ledger-unwritten', tells = (e) => { if (SA.isPictureWhy(why)) { if (e.unwrittenTold || !require('./spend-guard.js').pictureWaitsLong(e.waitsLift && e.waitsLift.places)) return false; e.unwrittenTold = at; return true; } if (!unwritten) return true; if (e.unwrittenTold || !require('./spend-guard.js').ledgerWaitsLong()) return false; e.unwrittenTold = at; return true; };
     for (const e of marked) if (isOwed(e) && Array.isArray(e.senders) && tells(e)) tellSenders(e, why, at);
     for (const e of marked) emitRetry('held', e.cid, e, { why: String(why), lift: true, attempts: Array.isArray(e.attempts) ? e.attempts.length : 0 });
     log(`[deliver] ${marked[0].cid}: ${marked.map((e) => e.id).join(', ')} not woken yet — the spend gate could not judge (${why}); kept, asked again ONCE when that hold lifts`);
@@ -1899,7 +1900,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** the words of a kept owed wake to the agents that asked for it: their own stash, read on their next turn (free) */
   function tellSenders(e, why, at) {
     const name = (e.meta && (e.meta.name || e.meta.memberName)) || e.fromName || null;
-    sayToSenders(e, `${name ? `Your wake of ${name}` : 'A wake you asked for'} is not sent yet: ${String(why) === 'picture-old' ? 'who would pay for its conversation could not be read lately (picture-old).' : String(why) === 'payer-unknown' ? 'which account its conversation would be billed to cannot be told just now (payer-unknown).' : `the spend gate could not judge just now (${why} — its record of turns nobody typed is ${why === 'ledger-unwritten' ? 'not on disk yet' : 'held, a restart\'s seconds or another VibeSpace process'}).`} It is asked again once, by itself, when that hold lifts. The message is in the group and reaches them on their next turn (free).`, at, { held: { kind: 'spend-cap', why: String(why), lift: true } });
+    sayToSenders(e, `${name ? `Your wake of ${name}` : 'A wake you asked for'} is not sent yet: ${SA.isPictureWhy(why) ? 'who would pay for its conversation could not be read lately (picture-old).' : String(why) === 'payer-unknown' ? 'which account its conversation would be billed to cannot be told just now (payer-unknown).' : `the spend gate could not judge just now (${why} — its record of turns nobody typed is ${why === 'ledger-unwritten' ? 'not on disk yet' : 'held, a restart\'s seconds or another VibeSpace process'}).`} It is asked again once, by itself, when that hold lifts. The message is in the group and reaches them on their next turn (free).`, at, { held: { kind: 'spend-cap', why: SA.isPictureWhy(why) ? 'picture-old' : String(why), lift: true } });
   }
   /** …each of them that is at work (`owes`: and is not left out), in its own stash → who took it */
   function sayToSenders(e, text, at, more = {}, owes = () => true) {
@@ -1912,7 +1913,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function ledgerStuck({ why = 'ledger-unwritten', places = null } = {}) {
     if (retryClosed) return;
     const at = clock.now(); let n = 0;
-    for (const q of Object.values(retry)) for (const e of q) if (e && e.waitsLift && e.waitsLift.why === why && SA.liftCovers(places, e.waitsLift.places) && !e.unwrittenTold && isOwed(e) && Array.isArray(e.senders)) { e.unwrittenTold = at; tellSenders(e, why, at); n++; }
+    for (const q of Object.values(retry)) for (const e of q) if (e && e.waitsLift && (e.waitsLift.why === why || (SA.isPictureWhy(why) && SA.isPictureWhy(e.waitsLift.why))) && SA.liftCovers(places, e.waitsLift.places) && !e.unwrittenTold && isOwed(e) && Array.isArray(e.senders)) { e.unwrittenTold = at; tellSenders(e, why, at); n++; }
     if (n) handRetry();
   }
   /** the lift of a hold of the family: every wake owed to THAT hold is due now, ONCE (its own road asks the gate again) */
@@ -2263,7 +2264,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // B-574d: …and refused at its hand-over's own door, AFTER its reopen and its posting mark: NOTHING was posted — the mark comes off (a hard
         // kill during the wait reads an owed wake, never «it may have landed»), and the lift hands the frame, rendered anew, to THAT session
         if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy) && r.sessionId) { delete e.posting; markResumed(e, r); }
-        if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy)) { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); endedAnswers.set(e.cid, { outcome: 'waits', code: r.spendWhy === 'payer-unknown' ? 'payer-unknown' : 'spend-held', why: r.why || null, until: null, at: clock.now() }); waitLift([e], r.spendWhy, clock.now(), r.places || null); return; }   // B-ef83 unit 1: kept, asked at the lift
+        if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy)) { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); endedAnswers.set(e.cid, { outcome: 'waits', code: r.spendWhy === 'payer-unknown' ? 'payer-unknown' : r.spendWhy === 'picture-next' ? 'spend-next' : 'spend-held', why: r.why || null, until: null, at: clock.now() }); waitLift([e], r.spendWhy, clock.now(), r.places || null); return; }   // B-ef83 unit 1: kept, asked at the lift
         // row B-8893: its conversation went on under another id while this wake stood in the line, or by its own resume: it is owed to that one, and asked there anew, through the gate. Not one whose
         // frame was on the wire (its answer is the end of it), and not one the line gave up on (its start may still answer)
         if (r && !['delivered', 'running', 'dropped', 'held', 'waits'].includes(r.outcome) && !['start_bound', 'handover_failed'].includes(r.code) && follows.follow({ say: true }) && (!inPark(e) || e.cid !== cid)) {
@@ -4064,18 +4065,29 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  posting mark or a frame already rendered is never held through the wait — a hub stopped in it would read «it may have landed» at its
    *  next start, and a «Clear content…» pressed in it would not reach the frame. The words of a waiting delivery are in memory alone: the
    *  stop ends the waits first (endLandingWaits) and waits for these as for a post in flight, so each caller reaches its stash before the
-   *  last flush; a hub KILLED in that wait loses them, as it does a post on its way */
-  async function deliverAtLanding(cid, text, { atLanding = true, ...opts } = {}) {
-    const SG = require('./spend-guard.js'), by = Date.now() + SG.LEDGER_WAIT_MS;
+   *  last flush; a hub KILLED in that wait loses them, as it does a post on its way.
+   *  B-54e3 c3a (M4): so does one refused for what the hub knows of who pays, or for the turn before it on its account: the lift of its own conversation,
+   *  PICTURE_LADDER_MS at the most (a command that waits for its wake gives up at sixty seconds); past it the words go to the stash. Not where the caller
+   *  keeps such a wake itself (`parksPicture`: a group's) */
+  const PICTURE_LADDER_MS = 50 * 1000;
+  async function deliverAtLanding(cid, text, { atLanding = true, parksPicture = false, ...opts } = {}) {
+    const SG = require('./spend-guard.js'), from = Date.now();
     let r = await deliverToConversation(cid, text, opts);
-    let whose = cid; const waits = () => atLanding && whose && r && r.ok === false && r.refused === 'spend' && r.why === 'ledger-unwritten' && !r.parked && !r.fell;
-    if (!waits()) return r;
+    let whose = cid; const left = () => (!atLanding || !whose || !r || r.ok !== false || r.refused !== 'spend' || r.parked || r.fell ? 0 : r.why === 'ledger-unwritten' ? from + SG.LEDGER_WAIT_MS - Date.now() : SA.isPictureWhy(r.why) && !parksPicture ? from + PICTURE_LADDER_MS - Date.now() : 0);
+    if (!(left() > 0)) return r;
     // row B-8893: its conversation may go on under another id in that wait, and somebody open the earlier one again: each further call is to the one these words are for. Which that is cannot be asked: the refusal is the answer
     const again = () => { const began = beganOf(cid); whose = began !== null && began <= opts.since ? cid : follows.nameNow(cid, opts.since); return whose ? deliverToConversation(whose, text, opts) : r; };
-    const p = (async () => { while (waits() && await SG.whenLedgerLands(by - Date.now())) r = await again(); })();
+    const p = (async () => { while (left() > 0 && await SG.whenItLifts(r, left())) r = await again(); })();
     retryInFlight.add(p);
     try { await p; } finally { retryInFlight.delete(p); }
     return r;
+  }
+
+  /** …and for a producer that takes its wake off a list ON DISK before it delivers (a connection's, spend-guard whenLedgerHasRoom): it waits HERE first for
+   *  the turn before it on the account, or for a reading of who pays, by the gate's own answer to a question that holds nothing and starts nothing */
+  async function whenItsTurn(cid, spendReason) {
+    const SG = require('./spend-guard.js'), s = authorizeSpend ? localSessionFor(cid) : null;
+    if (s) await SG.askAtLandings(() => { try { return authorizeSpend({ reason: spendReason, session: s, identity: null, cid, hold: false }); } catch { return null; } }, SG.NEXT_WAIT_MS);
   }
 
   /** …AND AS THEY REACH IT: when it was entered goes along, for the park and for what its caller files when it misses (missOf) */
@@ -4087,7 +4099,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
 
   return {
     retryHeldState: () => (retryHeld ? { ...retryHeld } : null), _retryReading: () => retryReading,   // B-f276's remainder: the park held unread (a copy), its read again in flight
-    deliverToConversation: deliverDated, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
+    deliverToConversation: deliverDated, whenItsTurn, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
     takeTold,   // B-574d: what a record of delivery names leaves the list at a start
     droppedOf, takeDroppedAgent, seenDropped,   // r10175 (3): the drops at the cap — the agent's line, the person's count
     noteLoadGone,   // r13238 (2): a Codex load that ENDED without landing (its cause; the session's end on each road) — its frames' entries given back now

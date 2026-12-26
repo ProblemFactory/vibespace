@@ -16,7 +16,8 @@
 //   ⑧ NEVER DELIVERED TWICE (r11274 (g)): a waiter's leaving written BEFORE its delivery; not written ⇒ nothing delivered, counted
 //   ⑨ A CONVERSATION WHOSE OWN READ SAYS SIGNED IN (r11274 (h)) leaves with no delivery; the others go by the gated twin
 //   ⑩ A CALLER THE READING REFUSED (r11422 (A1)): a waiter the press counts, woken by that press as attended
-//   ⑪ THE GATED TWIN WAITS FOR THE SPEND LEDGER WITH ITS WAITER STILL ON THE LIST ON DISK (B-574d, 主开发 r16329)
+//   ⑪ THE GATED TWIN WAITS FOR THE SPEND LEDGER WITH ITS WAITER STILL ON THE LIST ON DISK (B-574d, 主开发 r16329); for the turn before it on its
+//      account the same (B-54e3 c3a, M4)
 import fs from 'node:fs';
 import path from 'node:path';
 import cp from 'node:child_process';
@@ -530,6 +531,17 @@ console.log('⑪ (B-574d, 主开发 r16329) THE SPEND LEDGER\'S OWN WRITE: the g
   const z = await stopped11(CE), zx = await stopped11(mutant('await SG.whenLedgerHasRoom(); if (SG.hubEnds()) return', 'if (!(await SG.whenLedgerHasRoom()) && SG.hubEnds()) return', 'the-stop-with-room'));
   ok(z.free > 0 && J(z.waits) === J(['conv-a']) && J(z.after) === J(['conv-a']) && J(z.reasons) === '{}', '⑪ the stop has begun while turns may still be let go: nobody is taken off the list either', z);
   ok(zx.waits.length === 0, 'RED CONTROL (the stop asked only behind a wait that ended): with room left the waiter is taken off the list of a hub that is ending', zx);
+  /** B-54e3 c3a (M4): the ladder says whose turn it is (conversation-deliver whenItsTurn, its own wait: test-spend-looks ⑤); `end`: that turn comes, or the hub is told to stop */
+  const inLine = async (mod, stops) => {
+    W(['conv-a']); reset(); const H = ledgerHold(path.join(ROOT, 'l11-' + (++folder))), L = ladder(), asked = []; let comes = null; L.whenItsTurn = (cid, reason) => { asked.push(`${cid} ${reason}`); return new Promise((r) => { comes = r; }); };
+    const R = rig({ store, mod, L, run }); await R.E.read(id, 'person'); await turns(); const out = { onDisk: waiting11(), asked: asked.join(), early: L.calls.length };
+    if (stops) H.guard.endLandingWaits(); if (comes) comes(); await until(() => L.calls.length > 0 || stops, 1000); await turns(); return { ...out, reasons: reasons(L), waits: [...store.get(id).waiters], after: waiting11() };
+  };
+  const p = await inLine(CE, false), q = await inLine(CE, true), LINE = "    if (!isPress(pressed)) { const d = (() => { try { return getDeliver(); } catch { return null; } })(); if (d && typeof d.whenItsTurn === 'function') {";
+  ok(J(p.onDisk) === J(['conv-a']) && p.asked === 'conv-a connection-approved-auto' && p.early === 0 && p.reasons['conv-a'] === 'connection-approved-auto' && p.waits.length === 0, '⑪ another turn is out on its account: the waiter stays on the list on disk until its own comes, then it is woken once', p);
+  ok(q.early === 0 && J(q.reasons) === '{}' && J(q.waits) === J(['conv-a']) && J(q.after) === J(['conv-a']), '⑪ the hub is told to stop in that wait: nobody is taken off the list', q);
+  const px = await inLine(mutant(LINE, LINE.replace('!isPress(pressed)', 'false'), 'no-line'), false), qx = await inLine(mutant("if (require('./spend-guard.js').hubEnds()) return { done: 'stays', why: 'not_running' }; } }", '} }', 'line-taken-at-the-stop'), true);
+  ok(px.onDisk.length === 0 && px.early === 1 && qx.waits.length === 0, 'RED CONTROLS (nobody asks whose turn it is; a stopping hub that goes on): the waiter is off the list on disk while its wake is refused, or while the hub ends', { px, qx });
 }
 
 for (const c of CHILDREN) { try { if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL'); } catch { } }

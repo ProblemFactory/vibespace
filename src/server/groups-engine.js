@@ -78,6 +78,7 @@ const UNCONFIRMED_MS = require('../turn-carry.js').LIMITS.claimBoundMs;   // B-0
 const DW = require('../delivery-wake.js');   // the manager design's piece 7: which wake of a stopped member is OWED a resume
 const { makeRecord, inertFrames } = require('../channel-record.js');
 const { toAgentText: agentText } = require('../peer-text.js');   // verify r1 F3: a group's name on its way out (view)
+const { isPictureWhy } = require('../spend-authorizer.js');   // B-54e3 c3a: the two waits for what the hub knows of who pays
 const DM = require('../dispatch-model.js');   // lane worker-dispatch verify r1 ②: the dispatch ledger's windows (PURE)
 const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a group message a peer / the disk sees never carries a credential in the clear
 // B-4f7f (主开发 r2804): THE SENDER IS TOLD how many spans the scrub changed — the belt's marks in what is kept that the sender's own
@@ -837,7 +838,7 @@ function create({
         // literals spelled (the spend census reads them); ONE ladder site. r2: and only with its door's PRESS (`pressed`,
         // write-origin isPress) — an owner record woken later by nobody's press (a timer) is peer-message
         const paid = self && isPress(pressed) ? { spendReason: 'owner-group-wake' } : { spendReason: 'peer-message' };
-        r = await deliver.deliverToConversation(member, rep.text, { kind: 'peer', ...paid, ...(jump ? { jump, jumpId: rec.id || null, jumpShared: sharesGroup(rec.author && rec.author.id, member) } : {}), wakeMark: { gid, upTo: rep.upTo }, fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text, group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors } });
+        r = await deliver.deliverToConversation(member, rep.text, { kind: 'peer', ...paid, ...(jump ? { jump, jumpId: rec.id || null, jumpShared: sharesGroup(rec.author && rec.author.id, member) } : { parksPicture: true }), wakeMark: { gid, upTo: rep.upTo }, fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text, group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors } });
       } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
     }
     const line = { kind: 'group-wake', groupId: gid, member, why, ok: !!(r && r.ok), lane: (r && r.lane) || null, reason: r && !r.ok ? r.reason || null : null, refused: (r && r.refused) || null, spendWhy: (r && r.why) || null, ...(jump ? { jump } : {}) };   // B-60a0 (r12134): who jumped whom at which level is read here
@@ -855,8 +856,9 @@ function create({
     if (r && r.ok && r.queued) { try { await markQueued(gid, member, rep.upTo, { since: r.since, held: way.from }); } finally { noMoreOnItsWay(way); } await told; return { ok: true, queued: true, since: Number.isFinite(r.since) ? r.since : null, lane: r.lane || null, ...withJump }; }   // law 1: waiting, not woke
     if (r && r.ok) { try { await markReported(gid, member, rep.upTo, way.from); } finally { noMoreOnItsWay(way); } await told; return { ok: true, lane: r.lane || null, ...(r.intoTurn ? { intoTurn: true } : {}), ...withJump }; }
     if (mayHaveLanded(r)) way.at = now(); else noMoreOnItsWay(way);   // B-0ec4: it did not go — its sender's to take back again; its post ended with no word whether it went — unconfirmed from here
-    (log.info || log.log || (() => {})).call(log, `[groups] wake of ${member.slice(0, 8)} in ${gid} (${why}) not delivered: ${(r && r.reason) || 'refused'}${r && r.asking ? '' : ' — it rides that member\'s next report'}`);
-    return { ok: false, reason: (r && r.reason) || 'undelivered', refused: (r && r.refused) || null, ...(r && r.asking ? { asking: true } : {}), ...(r && r.unreachable ? { unreachable: true } : {}), ...(r && r.notRunning ? { notRunning: true, cardText: wcText } : {}), ...withJump };
+    const lift = r && r.refused === 'spend' && isPictureWhy(r.why) && !jump ? { why: r.why, places: r.places || null } : null;   // B-54e3 c3a (M4): a wait of moments — its caller parks it (paceOfLift)
+    (log.info || log.log || (() => {})).call(log, `[groups] wake of ${member.slice(0, 8)} in ${gid} (${why}) not delivered: ${(r && r.reason) || 'refused'}${r && r.asking ? '' : lift ? ' — it waits for that' : ' — it rides that member\'s next report'}`);
+    return { ok: false, reason: (r && r.reason) || 'undelivered', refused: (r && r.refused) || null, ...(lift ? { lift } : {}), ...(r && r.asking ? { asking: true } : {}), ...(r && r.unreachable ? { unreachable: true } : {}), ...(r && r.notRunning ? { notRunning: true, cardText: wcText } : {}), ...withJump };
   }
   /** A WAKE OF A STOPPED MEMBER (the manager design's piece 7): the ladder answered «not running». A wake that names this
    *  member ALONE (an agent's `send --wake` into a pair, an @name of one member, a dispatch) is OWED: the conversation goes
@@ -970,7 +972,7 @@ function create({
     // THE PACE PARKS ONLY A WAKE THAT COULD FIRE (acceptance r4, P13, measured: a --wake to 30 stopped members parked 22, each fell with its own notice, and two real receipts fell off the sender's stash cap): a target that is not running is answered at once with the truth. The gate is the park's own door (r6, P22); `parked:false` ⇒ null
     try {
       const owed = parkOwed(gid, member, {
-        retryInMs: Number(pace.retryInMs), sender: rec.author && rec.author.id, reason: pace.rule || pace.reason || 'rate floor',
+        retryInMs: Number(pace.retryInMs), ...(pace.lift ? { lift: pace.lift } : {}), sender: rec.author && rec.author.id, reason: pace.rule || pace.reason || 'rate floor',
         text: `A wake VibeSpace held for the pace — vibespace-msg read ${gid}`, ...(keptFor ? { text: `A wake VibeSpace held — vibespace-msg read ${gid}` } : {}), meta: { gid, at: rec.at, fromAt: rec.at, why, awaitAt, vids: vid ? [vid] : [], ...(keptFor ? { keptFor } : {}) },
       });
       return owed && owed.parked ? owed : null;
@@ -983,6 +985,9 @@ function create({
     const owed = r && r.asking ? parkPaced(gid, member, rec, why, { retryInMs: ASKING_MS, reason: r.reason }, { ...more, keptFor: 'asked' }) : null;   // (no pace held this one, and whatever is said of it later says so)
     return owed && { ...owed, reason: `${r.reason}; this wake is kept, and sent once that is known` };
   }
+  /** …and one the spend gate refused for a moment (B-54e3 c3a, M4: the turn before it on its account, or what the hub knows of who pays), the same way: asked at that
+   *  lift, once (`lift`), and its turn of the pace is asked for then */
+  const paceOfLift = (lift) => ({ retryInMs: 1, rule: G.liftReason(lift.why), lift });
   /** an awaited reply's row follows its parked wake (`vids` = the awaits it carries) */
   async function patchAwaits(gid, vids, patch) {
     if (!Array.isArray(vids) || !vids.length) return;
@@ -1284,6 +1289,8 @@ function create({
         // floor the next legitimate one with words that said a turn was billed)
         if (typeof mayWake === 'function' && typeof mayWake.refund === 'function') { try { mayWake.refund(m); } catch { } }
         if (kept) { refused.push({ member: m, name, why: v.why, reason: kept.reason, refused: 'asking', parked: true, retryInMs: kept.retryInMs, retryAt: kept.retryAt }); continue; }
+        if (r.lift && parkPaced(gid, m, rec, v.why, paceOfLift(r.lift))) {   // B-54e3 c3a (M4)
+          refused.push({ member: m, name, why: v.why, reason: G.liftReason(r.lift.why), refused: 'spend', parked: true }); continue; }
         const x = { member: m, name, why: v.why, reason: r.reason, refused: r.refused || null };
         if (owe && owe.code) waitsWhy.set(x, owe.code);
         refused.push(x);
@@ -1570,8 +1577,9 @@ function create({
           if (r.ok) Object.assign(patch, { wokeAt: now(), why: v.why });
           else {
             if (pace === true && typeof mayWake === 'function' && typeof mayWake.refund === 'function') { try { mayWake.refund(asker); } catch { } }
-            const kept = parkAsking(gid, asker, rec, v.why, r, { awaitAt: e.at, vid }), stoppedNow = kept || r.refused === 'paced' ? null : blockedBy(asker);
-            Object.assign(patch, { heldAt: now(), held: kept ? 'asked' : stoppedNow ? stoppedNow.cause : r.refused || r.reason || 'refused' });
+            const asked = parkAsking(gid, asker, rec, v.why, r, { awaitAt: e.at, vid }), kept = asked || (!!r.lift && !!parkPaced(gid, asker, rec, v.why, paceOfLift(r.lift), { awaitAt: e.at, vid }));   // B-54e3 c3a (M4)
+            const stoppedNow = kept || r.refused === 'paced' ? null : blockedBy(asker);
+            Object.assign(patch, { heldAt: now(), held: asked ? 'asked' : kept ? 'paced' : stoppedNow ? stoppedNow.cause : r.refused || r.reason || 'refused' });
           }
         }
       }

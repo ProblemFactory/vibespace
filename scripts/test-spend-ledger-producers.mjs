@@ -69,7 +69,7 @@ const heldStill = (b, why = UNWRITTEN) => b.used === SLOTS && b.asked === 1 && b
   ck('① RED: a restart kept for no landing — every pass of the pool asks it again, the landing asks nothing, nothing is restarted', x.before.asked === 2 && x.asked === 2 && x.ended === 0, x); }
 { const r = await heldForTheLook(() => restartHeld(engMod)), p = await heldForTheLook(() => restartHeld(engMod, { onPage: true }));
   ck('① held because what the hub knows of who pays is too old: nothing is ended, counted or said, a second pass asks nothing, nor does the lift of another conversation; its own asks it ONCE, on the hub\'s road and on a page\'s', heldStill(r.before, LOOK) && r.before.elsewhere === 1 && r.asked === 2 && r.ended === 1 && r.reopened === 1 && r.counted === 1 && heldStill(p.before, LOOK) && p.before.elsewhere === 1 && p.asked === 2 && p.paged === 1 && p.ended === 0 && p.counted === 1, { r, p });
-  const x = await heldForTheLook(() => restartHeld(M.load(ENG_REL, anchored(engText, "  if (why === 'picture-old') { holdRestartForLedger(poolId, t, why, places); return; }", '', 'the look\'s restart kept for no lift'), 'restart-no-lift')));
+  const x = await heldForTheLook(() => restartHeld(M.load(ENG_REL, anchored(engText, "  if (isPictureWhy(why)) { holdRestartForLedger(poolId, t, why, places); return; }", '', 'the look\'s restart kept for no lift'), 'restart-no-lift')));
   ck('① RED: kept for no lift — every pass of the pool asks it again, and its lift asks nothing', x.before.asked === 2 && x.asked === 2 && x.ended === 0, x); }
 /** the hub's restart whose resume answers after more than the hold's own three minutes (a slow machine, a long transcript) */
 async function restartLong(E) {

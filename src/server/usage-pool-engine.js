@@ -122,6 +122,7 @@ const { feedPeerCard, resolveOffersOf } = require('../normalizers'); // the rebu
 // rate-limit-capture and read by nobody). PURE; the spend authorizer and
 // the two panels ask the same function.
 const { overageState, pinPaysOf } = require('../spend-authorizer.js');
+const { isPictureWhy } = require('../spend-authorizer.js');   // B-54e3 c3a: the two waits for what the hub knows of who pays
 const { isPress } = require('../write-origin.js');   // B-ca30 (the owner's A, 主开发 r13566): a person's press — minted at its door, this request only — makes a restart attended
 const { captureRateLimitEvent, keepOwnIdentity, resolveModelCapLane, lanesSnapshot, lanesOf } = require('../rate-limit-capture.js'); // was a FREE IDENTIFIER since extraction #5 — passive rate_limit_event capture silently dead for 3 days (5th lost binding; the try/catch swallowed the ReferenceError into a log line). The PARSE now reaches the engine through the claude harness's quota.signalFromStream (S4) — one classifier per harness.
 // ── THE harness registry (S4, docs/design-harness-plugins.md §2.4): each
@@ -1092,7 +1093,7 @@ const spendGuard = require('./spend-guard.js').create({
   payerAnswers: (poolId, sid, how) => payerAnswers(poolId, sid, how),   // …and its lift: asked off the loop
   // B-54e3 c3a (主开发 r16118): the facts of a turn nobody typed, asked of what the hub knows — where somebody reads the links on a clock (none does in
   // an engine built alone: its guard asks the disk, as ever) — and the keepers' hands for what such a look missed
-  onPicture: (facts) => (typeof accounts.linksRead === 'function' && accounts.linksRead() ? require('../known-picture.js').known(facts) : null),
+  onPicture: (facts, how) => (typeof accounts.linksRead === 'function' && accounts.linksRead() ? require('../known-picture.js').known(facts, how) : null),
   readPicture: (lacks) => readPictureAgain(lacks),
   listHeld: () => accountsHeld(),   // r3088: a refusal while the accounts list is unread names that cause
   readCacheFor: (key) => readRawReading(key),   // r3136: the guard reads the UNREAD mark as «overage unknown by name»
@@ -4151,6 +4152,7 @@ function noteTurnEnd(session, rec = null) {
     return;
   }
   persistRequestStamp(session); // the turn's last request outlives a restart (lane cache-warmth-tiles r1a′)
+  spendGuard.turnSpoke(session);   // B-54e3 c3a (M4): …or its end, where it said nothing of its limits: the next turn nobody typed on its account may go
   const passAt = Date.now();   // r5570 N2: a stop this turn end's own pass says (below) is never wiped by the same turn end
   const sigs = session._turnWallSigs || [];
   // lane auto-resume-bulk: the turn's last TYPED error and the harness's own closing line, read once and cleared with
@@ -4958,7 +4960,7 @@ const awayWaitOver = (sid) => { const was = _restartSaid.get(sid); if (was && wa
 const OWN_SERVES = new Set(['healthy', 'no-better', 'warm-cache', 'pin']);   // the verdicts that say its own member serves it. No other one ends that wait: with nobody to take it, or a reading at the bar, it is the same wait at the next pass
 function restartWait(poolId, t, s, kind, why, more = null, places = null) {
   if (why === 'ledger-unwritten') { holdRestartForLedger(poolId, t); return; }
-  if (why === 'picture-old') { holdRestartForLedger(poolId, t, why, places); return; }   // B-54e3 c3a: a wait of a second as well, and the keepers' landing ends it
+  if (isPictureWhy(why)) { holdRestartForLedger(poolId, t, why, places); return; }   // B-54e3 c3a: a wait of seconds as well, and the keepers' landing or the turn before it on its account ends it
   const stood = restartLine(poolId, t, s, kind, more);
   if (!(kind === 'waitsWentOn' && stood)) console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended; ${whoAsks(poolId, t, s)}`);
 }
@@ -4972,9 +4974,9 @@ const whoAsks = (poolId, t, s) => (!t.once && passAsks(poolId, t, s) ? 'asked ag
 const _restartsForLedger = new Map();   // server id → { poolId, t, cross, why, places: whose lift it waits for }
 let _offRestartsForLedger = null;
 function holdRestartForLedger(poolId, t, why = 'ledger-unwritten', places = null) {
-  if (!_restartsForLedger.has(t.serverId)) console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended; asked again when ${why === 'picture-old' ? 'what the hub knows of who pays is read again' : 'the spend ledger is written'}`);
+  if (!_restartsForLedger.has(t.serverId)) console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended; asked again when ${why === 'picture-old' ? 'what the hub knows of who pays is read again' : why === 'picture-next' ? 'the turn before it on its account has answered' : 'the spend ledger is written'}`);
   _restartsForLedger.set(t.serverId, { poolId, t, cross: typeof t.go === 'function' || typeof t.waited === 'function', why, places });
-  if (!_offRestartsForLedger) _offRestartsForLedger = require('./spend-guard.js').onGateFree(({ whys = [], places: at = null } = {}) => { if (whys.includes('ledger-unwritten') || whys.includes('picture-old')) askRestartsAtLanding(whys, at); });
+  if (!_offRestartsForLedger) _offRestartsForLedger = require('./spend-guard.js').onGateFree(({ whys = [], places: at = null } = {}) => { if (whys.includes('ledger-unwritten') || whys.some(isPictureWhy)) askRestartsAtLanding(whys, at); });
 }
 function askRestartsAtLanding(whys = ['ledger-unwritten'], places = null) {
   const lifted = [..._restartsForLedger].filter(([, h]) => whys.includes(h.why) && require('../spend-authorizer.js').liftCovers(places, h.places)), held = lifted.map(([, h]) => h);
@@ -6905,7 +6907,7 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
 /** A `rate_limit_event` from either feed — taken only when it is a LIVE fact
  *  (gateLiveFact: a backlog's reading describes a window as it WAS). */
 function recordRateLimitEvent(session, msg) {
-  return gateLiveFact(session, msg, 'rate_limit_event', () => recordRateLimitEventNow(session, msg));
+  return gateLiveFact(session, msg, 'rate_limit_event', () => { const r = recordRateLimitEventNow(session, msg); spendGuard.turnSpoke(session); return r; });   // B-54e3 c3a (M4): its turn's first word on its account
 }
 // ── THE OWNER's FIVE-HOUR REPORT (主开发 r8606 / r8610, lane bl-accounts, the 2.369.430 hotfix) ─────────────────────────────────────
 // A FIVE-HOUR WINDOW IS WRITTEN ON A MEMBER ONLY AS THAT MEMBER's OWN. A record names no account, and a hot move keeps the program
@@ -9552,6 +9554,7 @@ function recordCodexQuotaSignal(session, payload, rec = null, { asOf = null } = 
         return;
       }
     }
+    if (payload && asOf === null && (payload.type === 'task_failed' || (payload.type === 'rate_limits_updated' && !payload.onDemand && !payload.beforeReset))) spendGuard.turnSpoke(session);   // B-54e3 c3a (M4): its turn's first word on its account; a read somebody asked for is none
     const sig = quotaSourceFor(session.backend).signalFromStream({ type: 'event_msg', payload }, now);
     // `source` is a PARAMETER, not an assumption: this helper serves two
     // channels and one of them does not always carry a reading (see the
@@ -11585,7 +11588,7 @@ function endPress(e, { why = null, told = false } = {}) {
   p.behind = 0;
   if (e.own && here) p.own = true;
   if (why === 'ledger-unwritten') { pressAtLanding(e, p); return false; }
-  if (why === 'picture-old') { pressAtLanding(e, p, why); return false; }   // B-54e3 c3a
+  if (isPictureWhy(why)) { pressAtLanding(e, p, why); return false; }   // B-54e3 c3a
   if (why === 'turn-began') return !!pressFallbackMove(e.poolId, e.sid, p.to, { again: p });   // the queue holds it for that turn's end
   const r = _restartsOut.get(e.sid), ahead = r && r.hub ? r.at : 0;
   if (why === 'joined' && ahead) { p.behind = ahead; return false; }   // a restart of the pool's still stands in the line: its end answers for this one too. Another asker's resume answers for no press
@@ -11617,9 +11620,9 @@ function placeLeft(poolId, sid, place) {
  *  stop ends the wait too: no write failed, and the conversation says that (主开发 r16628). Pressed again meanwhile, this one is over: the last
  *  press says its own end */
 function pressAtLanding(e, p, why = 'ledger-unwritten') {
-  const SG = require('./spend-guard.js'), from = Date.now(), left = p.left ?? SG.LEDGER_WAIT_MS;
+  const SG = require('./spend-guard.js'), from = Date.now(), left = p.left ?? (isPictureWhy(why) ? SG.NEXT_WAIT_MS : SG.LEDGER_WAIT_MS);
   p.waits = true;
-  (left <= 0 ? Promise.resolve(false) : why === 'picture-old' ? SG.whenItLifts({ ok: false, why }, left) : SG.whenLedgerHasRoom(left)).then((landed) => {   // not `whenLedgerLands`: that write may have landed while the move's record was put back
+  (left <= 0 ? Promise.resolve(false) : isPictureWhy(why) ? SG.whenItLifts({ ok: false, why }, left) : SG.whenLedgerHasRoom(left)).then((landed) => {   // not `whenLedgerLands`: that write may have landed while the move's record was put back
     if (_fbPress.get(e.sid) !== p) return;
     p.waits = false;
     p.left = Math.max(0, left - Math.max(1, Date.now() - from));
@@ -11628,7 +11631,7 @@ function pressAtLanding(e, p, why = 'ledger-unwritten') {
     if (!landed) {
       const ends = SG.hubEnds();
       console.log(`[pool] fallback ${e.poolId}/${e.sid}: the press to move it is not made — ${ends ? 'the hub stops' : why}; its conversation says so`);
-      try { feedPeerCard(s, { fromName: 'VibeSpace', kind: 'notification', text: fillWith(ends ? FALLBACK_HUB_STOPPED : why === 'picture-old' ? FALLBACK_NOT_MADE : FALLBACK_LEDGER_UNWRITTEN, { provider: nameOf(p.to) }) }); } catch { }
+      try { feedPeerCard(s, { fromName: 'VibeSpace', kind: 'notification', text: fillWith(ends ? FALLBACK_HUB_STOPPED : isPictureWhy(why) ? FALLBACK_NOT_MADE : FALLBACK_LEDGER_UNWRITTEN, { provider: nameOf(p.to) }) }); } catch { }
       tellFallbackFacts(e.poolId, Date.now());   // the strip no longer says «on its way»
       return;
     }
@@ -12465,7 +12468,9 @@ async function askGoOn(session, g, { sent, unsent }) {
   const waits = () => {
     if (_offerQueue.some((x) => x.id === id)) return true;
     const SG = require('./spend-guard.js');
-    if (typeof ar.owedToLanding !== 'function' || !ar.owedToLanding(id) || SG.ledgerWriteFails()) return false;
+    const owed = typeof ar.owedToLanding === 'function' ? ar.owedToLanding(id) : false; if (!owed) return false;
+    if (isPictureWhy(owed.why)) return !SG.pictureWaitsLong(owed.places);   // B-54e3 c3a (M4): it stands in line behind the turns before it on its account, each a minute at the most — sent when its place comes; over once what it needs is not read for a minute
+    if (SG.ledgerWriteFails()) return false;
     if (!landBy) landBy = Date.now() + SG.LEDGER_WAIT_MS;
     return Date.now() < landBy;
   };
@@ -12493,8 +12498,8 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
   const payer = payerOf(session, { lands: () => to }), identity = payer.missing ? payer : { key: payer.key, name: payer.name };
   let av = null;
   try { av = spendGuard.authorize({ reason: 'pool-restart', session, sessionId: sid, sessionName: session.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }
-  if (av && !av.ok && (av.why === 'ledger-unwritten' || av.why === 'picture-old')) {   // …or (B-54e3 c3a) for what the hub knows of who pays, read again: the same wait
-    const landed = await require('./spend-guard.js').whenItLifts(av, by - Date.now());
+  if (av && !av.ok && (av.why === 'ledger-unwritten' || isPictureWhy(av.why))) {   // …or (B-54e3 c3a) for what the hub knows of who pays, read again, or the turn before it on that account: the same wait, with that one's bound
+    const SG = require('./spend-guard.js'), landed = await SG.whenItLifts(av, by + (isPictureWhy(av.why) ? SG.NEXT_WAIT_MS - SG.LEDGER_WAIT_MS : 0) - Date.now());
     if (activeSessions.get(sid) !== session) return null;   // it ended while the move waited: nothing to move, nobody to ask
     if (landed) {
       const at = Date.now(), again = boundPoolOf(session);

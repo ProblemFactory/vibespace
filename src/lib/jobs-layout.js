@@ -208,6 +208,7 @@ export function deliveryReasonWords(line, { t } = {}) {
   const tr = typeof t === 'function' ? t : (s) => String(s);
   if (!line) return '';
   if (line.heldWhy === 'payer-unknown' && line.parked) return tr('Not woken yet — VibeSpace cannot tell now which account this conversation would be billed to; it asks again by itself once it can');   // B-b189
+  if (line.heldWhy === 'picture-next' && line.parked) return tr('Not woken yet — turns nobody typed go one at a time on one account; this one goes by itself once the one before it has answered');   // B-54e3 c3a
   if (line.heldWhy && line.parked) return tr('Not woken yet — VibeSpace could not judge its spending limits just now; it asks again once that clears');
   if (line.fell) return tr('Not woken — the retry park was full; its words wait in the stash for its next turn');
   return line.reason ? String(line.reason) : '';

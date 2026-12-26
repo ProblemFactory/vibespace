@@ -793,6 +793,12 @@ function pictureOldDetail(lacks, waits) {
   const parts = [...new Set((lacks || []).map((m) => `${PICTURE_PARTS[m.what] || 'a file of the account'} ${how(m)}`))];
   return `who would pay for this turn, and whether that account may, is not known recently enough: ${parts.join(', ') || 'nothing of it is read yet'} — ${PICTURE_WAIT_WORDS[waits] || PICTURE_WAIT_WORDS.lift}`;
 }
+/** …AND A PICTURE OF BEFORE THE LAST YES (M4, 主开发 r16118 (A)): turns nobody typed go one at a time on one account (src/server/spend-guard.js nextFact). A wait of
+ *  seconds, told to nobody but the journal; one that lasts because nothing is read becomes the word above */
+function pictureNextDetail(waits) { return `turns nobody typed go one at a time on one account: this one waits until the one before it has answered with its limits or has ended, a minute at the most, and the account has been read again — ${PICTURE_WAIT_WORDS[waits] || PICTURE_WAIT_WORDS.lift}`; }
+/** the two words of a wait for what the hub knows of who pays: it is too old, or of before the last yes on that account */
+const PICTURE_WHYS = Object.freeze(['picture-old', 'picture-next']);
+const isPictureWhy = (why) => PICTURE_WHYS.includes(String(why || ''));
 
 /** PURE. THE DECISION. Everything it needs is an argument; nothing is read.
  *  @param reason      one of SPEND_REASONS
@@ -827,6 +833,8 @@ function authorizeUnattendedSpend({
   payerUnknown = null,
   // B-54e3 c3a (主开发 r16118): what the look stood on is not known, or is too old — { lacks, waits } or null. A refusal ADDED, before all that such a look says
   pictureOld = null,
+  // …(M4, r16118 (A)): the turn before it on the same account is not over, or the account was not read since — { waits } or null. A refusal ADDED, after every other
+  pictureNext = null,
   // B-ae8c unit 2b (主开发 r12056): the journal's word for an account (the caller's: src/account-pool-auto.js journalWordOf on the hub) —
   // only the detail's journal twin reads it; none given: no twin — the verdict is byte for byte as before
   journalWord = null,
@@ -944,6 +952,8 @@ function authorizeUnattendedSpend({
   // booked by its last write that landed, less every turn let go since). None left: this turn waits for the next write's landing. LAST: a
   // cap, a wall, a hold keeps its own refusal; a person's press was answered above. Its words name the write's code, never a file
   if (ledger && Number.isFinite(ledger.free) && ledger.free < nAll) return no('ledger-unwritten', `the record of unattended turns is not on disk yet${ledger.code ? ` (its last write failed: ${String(ledger.code).slice(0, 60)})` : ''} — a turn started now could be lost from the count, so none starts until it is written${asks(nAll)}`);
+  // M4 (r16118 (A)): …and the last of all: what a cap, a wall or a hold refuses keeps its own name; only a turn that would go now waits for the one before it
+  if (pictureNext) return no('picture-next', pictureNextDetail(pictureNext.waits), 0, null, { payerWaits: pictureNext.waits || 'lift' });
   return { ok: true, why: null, detail: null, retryAfter: 0, counts, inFlight, limits: L, reason, identity: identity || null };
 }
 
@@ -1333,7 +1343,7 @@ function refusalI18n(v, { sessionName = null, behind = null } = {}) {
   if (row === 'settings-unread') { /* B-225b: no count is said against limits that are not known */ }
   else if (row === 'pool-waits') { /* r5584 (s2): the pool's own setting, never a limit — no count is said */ }
   else if (row === 'no-member') { /* B-87fd (3) (A): a conversation with no account — no count is said, none was touched */ }
-  else if (v.why === 'payer-unknown' || v.why === 'picture-old') { /* B-b189, B-54e3 c3a: nobody can be named, so nobody's count is said */ }
+  else if (v.why === 'payer-unknown' || isPictureWhy(v.why)) { /* B-b189, B-54e3 c3a: nobody can be named, so nobody's count is said */ }
   else if (row === 'ledger-unreadable' || row === 'ledger-held-elsewhere' || row === 'ledger-lock-unwritable' || row === 'ledger-lock-unreadable' || row === 'ledger-unwritten') { /* B-3b0f / B-ef83: no count can be said — the ledger they live in could not be read, or another process keeps it */ }
   else if (account && v.counts) detail.push({ key: LINE_WORDS.counts, params: { hour: c.hour || 0, hourCap: Number(L.perIdentityHour) || 0, day: c.day || 0, dayCap: Number(L.perIdentityDay) || 0, instance: c.instanceDay || 0, instanceCap: Number(L.perInstanceDay) || 0 } });
   else if (v.counts) detail.push({ key: LINE_WORDS.countsInstance, params: { instance: c.instanceDay || 0, instanceCap: Number(L.perInstanceDay) || 0 } });   // r3: identity-unknown kept «(instance 7/800)» only in English
@@ -1381,14 +1391,15 @@ function noticeText(warn, { journalWord = null } = {}) {   // B-ae8c unit 2b (�
  *  pool's link did not read (or names nobody yet); its lift is one conversation's or one pool's own (`place`), and it is the one of the
  *  family that a person's PRESS meets too: a press is answered at the press, never owed. */
 // B-574d: + 'ledger-unwritten' — the ledger's own write has not landed; its lift is that landing
-// B-54e3 c3a: + 'picture-old' — what the look stands on was not read lately enough; its lift is the keepers' next landing, a conversation's own (`place`)
-const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread', 'ledger-unwritten', 'payer-unknown', 'picture-old']);
+// B-54e3 c3a: + 'picture-old' — what the look stands on was not read lately enough; its lift is the keepers' next landing, a conversation's own (`place`);
+// 'picture-next' — another turn nobody typed is out on the same account; its lift is that turn's word (its limits, its end) and a read of the account after it
+const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread', 'ledger-unwritten', 'payer-unknown', ...PICTURE_WHYS]);
 const isHeldWhy = (why) => HELD_WHYS.includes(String(why || ''));
 
 module.exports = {
   isAttended, // a reason only a person's own press selects (row B-1bcc: the delivery is that person's act on its machine)
   pinPaysOf, // THE MONEY OF A PIN (r5623): one law for both pins and the page
-  HELD_WHYS, isHeldWhy,
+  HELD_WHYS, isHeldWhy, PICTURE_WHYS, isPictureWhy,
   SPEND_ROW_KEYS, DOOR_LINK_WORDS, spendRowOf, spendRowLink, warnRowOf,
   authorizeUnattendedBatch, // lane auto-resume-bulk: ONE authorization for N turns (the resume of every wall-stopped session)
   SPEND_REASONS, BUDGET_DEFAULTS, HOUR_MS, DAY_MS, MAX_STAMPS, CAP_MAX, stampCap, OVERAGE_STALE_MS,
@@ -1396,6 +1407,6 @@ module.exports = {
   budgetLimits, capUnset, CAP_SETTING_KEYS, UNHELD_WORDS, unheldI18n, waitingOverCap, emptyBudget, pruneBudget, mergeBudget, countedOf, countLost, spendCounts, stampAt, countAt, waitingStamp, waitingRids, waitingBehind, stampReason, producerCounts, producersText, notePressRow, notePressEnd, pressesOf,
   pendingCounts, reservePending, releasePending, renewPending, expirePending,
   overageState, overageAllowed, overageText, spendControlState,
-  authorizeUnattendedSpend, payerUnknownDetail, pictureOldDetail, PICTURE_WAIT_WORDS, PAYER_WAITS, PAYER_WAIT_WORDS, PAYER_NONE_WORDS, payerWaits, liftCovers, NOT_ATTRIBUTED, noteUnattendedSpend, returnReservation, reservationState, refusalText, refusalI18n, refusalRow, noticeText,
+  authorizeUnattendedSpend, payerUnknownDetail, pictureOldDetail, pictureNextDetail, PICTURE_WAIT_WORDS, PAYER_WAITS, PAYER_WAIT_WORDS, PAYER_NONE_WORDS, payerWaits, liftCovers, NOT_ATTRIBUTED, noteUnattendedSpend, returnReservation, reservationState, refusalText, refusalI18n, refusalRow, noticeText,
   REFUSAL_WORDS, NEXT_WORDS, LINE_WORDS, DOOR_WORDS,
 };

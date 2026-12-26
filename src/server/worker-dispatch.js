@@ -227,7 +227,7 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     const record = M.dispatchRecord({
       target: { cid, name }, verdict, compaction, charge, waitMs, reply,
       identity: charge && charge.identity ? charge.identity : null,   // the slot the compaction's authorization resolved for this worker — the ladder's wake lands on the same identityOf(session); unknown when nothing was compacted
-      wake: { woke, queued: queuedW ? { since: Number.isFinite(queuedW.since) ? queuedW.since : null } : null, paced: ref && ref.parked ? { retryInMs: ref.retryInMs, retryAt: ref.retryAt } : null, reason: woke ? null : queuedW ? 'the worker is in a turn — the brief waits in its queue behind it' : (ref ? ref.reason : (wakeNow ? 'the worker gets it on its next turn' : verdict.why)) },
+      wake: { woke, queued: queuedW ? { since: Number.isFinite(queuedW.since) ? queuedW.since : null } : null, paced: ref && ref.parked ? { retryInMs: ref.retryInMs, retryAt: ref.retryAt, ...(ref.refused === 'spend' ? { waitsLift: true } : {}) } : null, reason: woke ? null : queuedW ? 'the worker is in a turn — the brief waits in its queue behind it' : (ref ? ref.reason : (wakeNow ? 'the worker gets it on its next turn' : verdict.why)) },
     });
     log(M.journalLine({ from, record, charge }));
     return { ok: true, record, post, attempt: nonce || null };

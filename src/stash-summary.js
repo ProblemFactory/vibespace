@@ -376,13 +376,14 @@ const HELD_WHY = Object.freeze({
   'spend-held': 'another VibeSpace process on this data folder kept the record of turns nobody typed, so they were held',   // B-ef83 smalls: a restart's overlap held them (ledger-held-elsewhere), never the cap's words
   'spend-payer': 'VibeSpace could not tell which account this conversation would be billed to, so they were held',   // B-b189
   'spend-picture': 'what VibeSpace knew of the account that would pay was not recent enough, so they were held',   // B-54e3 c3a
+  'spend-next': 'another turn nobody typed was out on the same account, and such turns go one at a time, so they were held',
   'wrapper-no-steer': 'this agent’s process predates mid-turn notifications',
   'off': 'auto-notify was off for this conversation',
   'hub-stopping': 'they came as VibeSpace was stopping',   // B-574d: a landing that the hub's exit made (jobs.js _deliverTo)
   'groups-unread': "VibeSpace could not read its Task Groups, so only a group could say whether this conversation may see them — judged now",   // lane bl-windows: the Task Groups store held unread (job-model HELD_KINDS)
 });
 /** the why-key of a held record: its kind, except a may-have-landed one (verify r2) — the hand-over card must say a repeat is possible */
-function heldKeyOf(held) { return held && typeof held === 'object' ? (held.maybeDelivered === true ? (held.unanswered === true ? 'maybe-unanswered' : 'maybe-delivered') : held.kind === 'spend-cap' && held.why === 'ledger-unreadable' ? 'spend-ledger' : held.kind === 'spend-cap' && held.why === 'ledger-held-elsewhere' ? 'spend-held' : held.kind === 'spend-cap' && held.why === 'ledger-lock-unwritable' ? 'spend-lock' : held.kind === 'spend-cap' && held.why === 'ledger-lock-unreadable' ? 'spend-lockread' : held.kind === 'spend-cap' && held.why === 'ledger-unwritten' ? 'spend-unwritten' : held.kind === 'spend-cap' && held.why === 'payer-unknown' ? 'spend-payer' : held.kind === 'spend-cap' && held.why === 'picture-old' ? 'spend-picture' : held.kind || null) : null; }
+function heldKeyOf(held) { return held && typeof held === 'object' ? (held.maybeDelivered === true ? (held.unanswered === true ? 'maybe-unanswered' : 'maybe-delivered') : held.kind === 'spend-cap' && held.why === 'ledger-unreadable' ? 'spend-ledger' : held.kind === 'spend-cap' && held.why === 'ledger-held-elsewhere' ? 'spend-held' : held.kind === 'spend-cap' && held.why === 'ledger-lock-unwritable' ? 'spend-lock' : held.kind === 'spend-cap' && held.why === 'ledger-lock-unreadable' ? 'spend-lockread' : held.kind === 'spend-cap' && held.why === 'ledger-unwritten' ? 'spend-unwritten' : held.kind === 'spend-cap' && held.why === 'payer-unknown' ? 'spend-payer' : held.kind === 'spend-cap' && held.why === 'picture-old' ? 'spend-picture' : held.kind === 'spend-cap' && held.why === 'picture-next' ? 'spend-next' : held.kind || null) : null; }
 function heldWhyOf(kinds) {
   const ks = [...new Set((Array.isArray(kinds) ? kinds : []).filter((k) => HELD_WHY[k]))];
   if (!ks.length) return null;

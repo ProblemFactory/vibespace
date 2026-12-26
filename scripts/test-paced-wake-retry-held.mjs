@@ -413,5 +413,31 @@ await leg(149, async () => {
   ok(gkx.after.posts > 1 || gkx.later > 1, 'its round wy3zr6ym5 (r2285 (2)) CONTROL (THE POSTED WAKE KEPT after the lift, its report\'s marker not moved at the landing, in a copy): the next pass posts the BILLED wake again — red', JSON.stringify(gkx));
 });
 
+console.log('\n§B-54e3 c3a (M4, 主开发 r16118): A GROUP WAKE WHOSE ACCOUNT HAS ANOTHER TURN OUT — kept for that turn\'s end, asked once at that lift');
+await leg(150, async () => {
+  const GSRC = fs.readFileSync(path.join(REPO, 'src/server/groups-engine.js'), 'utf8'), MG = mutantCopies('paced-line', REPO), PLACE = ['look:made-up'];
+  /** `reply`: beta answers what alpha waits for (the asker's wake is refused); else alpha names beta. The gate says «another turn is out» until its lift is said, for that conversation alone */
+  const run = async (tag, { GE = GE0, reply = false } = {}) => {
+    const at = { busy: !reply, asks: 0 }, no = () => Object.defineProperty({ ok: false, why: 'picture-next', detail: 'another turn is out' }, 'places', { value: PLACE });
+    const R = rig(`line-${tag}`, { GE, guard: { authorize: () => { at.asks++; return at.busy ? no() : { ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: 'h' + at.asks }; }, note() { }, release() { } } });
+    const g = await R.group('line', A, [B]), who = reply ? A : B, posts = () => R.posts.filter((p) => p.cid === who).length;
+    await R.at(100); let r = null;
+    if (reply) { await R.say(g, A, '@beta how many?', { awaitReply: true }); await R.at(40e3); at.busy = true; r = await R.say(g, B, 'four'); } else r = await R.say(g, A, '@beta one');
+    await R.settle(); at.asks = 0;
+    const o = { said: reply ? (r.awaited || []).map((x) => `${x.woke} ${x.held}`).join() : (r.refused || []).map((x) => `${x.refused} ${!!x.parked} ${/one at a time on one account/.test(String(x.reason))}`).join(), posts: posts(), owed: R.owed(who).length };
+    await R.advanceTo(R.c.now + 20 * 60e3); o.waits = `${posts()} ${R.owed(who).length} ${at.asks}`;
+    SPEND_GUARD.noteGateFree(['picture-old', 'picture-next'], Date.now(), ['look:another']); await sleep(3); await R.settle(); await R.advanceTo(R.c.now + 1000); o.other = `${posts()} ${at.asks}`;
+    at.busy = false; SPEND_GUARD.noteGateFree(['picture-old', 'picture-next'], Date.now(), PLACE); await sleep(3); await R.settle(); await R.advanceTo(R.c.now + 60e3); await R.settle();
+    Object.assign(o, { end: `${posts()} ${R.owed(who).length}`, asks: at.asks }); await R.advanceTo(R.c.now + 60 * 60e3); o.later = posts(); R.close(); return o;
+  };
+  const g = await run('named'), x = await run('named-cut', { GE: MG.load('src/server/groups-engine.js', anchored(GSRC, 'if (r.lift && parkPaced(gid, m, rec, v.why, paceOfLift(r.lift))) {', 'if (false) {', 'a named one not kept'), 'named-not-kept') });
+  ok(g.said === 'spend true true' && g.posts === 0 && g.owed === 1 && g.waits === '0 1 0' && g.other === '0 0', 'M4: a member named in a group while another turn is out on its account: its wake is kept, its sender is told why, and no clock and no other conversation\'s lift asks for it', JSON.stringify(g));
+  ok(g.end === '1 0' && g.asks === 1 && g.later === 1, 'M4: …at its own lift it is asked for once and posted once', JSON.stringify(g));
+  ok(x.owed === 0 && x.end === '0 0', 'M4 CONTROL (not kept, in a copy): it rides that member\'s next report, for a turn that takes a minute at the most — red', JSON.stringify(x));
+  const a = await run('reply', { reply: true }), ax = await run('reply-cut', { reply: true, GE: MG.load('src/server/groups-engine.js', anchored(GSRC, 'const kept = !!r.lift && !!parkPaced(', 'const kept = false && !!parkPaced(', 'an answer not kept'), 'reply-not-kept') });
+  ok(a.said === 'false paced' && a.owed === 1 && a.waits === '0 1 0' && a.end === '1 0' && a.later === 1, 'M4: the same for the answer an agent waits for: kept, and posted once at the lift', JSON.stringify(a));
+  ok(ax.owed === 0 && ax.end === '0 0', 'M4 CONTROL (the answer not kept, in a copy) — red', JSON.stringify(ax));
+});
+
 
 CK.report();

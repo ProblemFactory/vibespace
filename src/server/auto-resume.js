@@ -1795,11 +1795,11 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  the conversation does then is its own event's. A continue the engine's ONE PACED QUEUE asked (`requeue`, handed with the ask) goes back
    *  to that queue: judged at its turn as it was — on what is filed, no pool pass, no usage read (r5798) — and paced as it was, never
    *  with every other at once. While a wait stands a reading is no occasion of its own (noteQuotaReading): its landing asks.
-   *  B-54e3 c3a (主开发 r16118 M5): one held because what the hub knows of who pays was too old ('picture-old') waits here the same way, for the lift of
-   *  its own conversation (`places`) */
+   *  B-54e3 c3a (主开发 r16118 M5, M4): one held because what the hub knows of who pays was too old ('picture-old'), or for the turn before it on its
+   *  account ('picture-next'), waits here the same way, for the lift of its own conversation (`places`) */
   const ledgerWaits = new Map();   // id → { a: the arm, kind, why, cause, origin, whyJournal, requeue, lift: the hold it waits for, places }
-  function waitForLedger(id, asked, fire) { const lift = asked && asked.refusedFor, a = lift === 'ledger-unwritten' || lift === 'picture-old' ? armed.get(id) : null; fire = { ...fire, lift, places: (asked && asked.places) || null }; if (a) ledgerWaits.set(id, { a, ...fire }); }
-  const owedToLanding = (id) => { const w = ledgerWaits.get(id); return !!w && w.a === armed.get(id); };
+  function waitForLedger(id, asked, fire) { const lift = asked && asked.refusedFor, a = lift === 'ledger-unwritten' || require('../spend-authorizer.js').isPictureWhy(lift) ? armed.get(id) : null; fire = { ...fire, lift, places: (asked && asked.places) || null }; if (a) ledgerWaits.set(id, { a, ...fire }); }
+  const owedToLanding = (id) => { const w = ledgerWaits.get(id); return !!w && w.a === armed.get(id) && { why: w.lift, places: w.places }; };   // → false, or the hold it waits for
   function ledgerLanded({ whys = [], places = null } = {}) {
     const held = [...ledgerWaits].filter(([, f]) => whys.includes(f.lift) && require('../spend-authorizer.js').liftCovers(places, f.places));
     for (const [id] of held) ledgerWaits.delete(id);

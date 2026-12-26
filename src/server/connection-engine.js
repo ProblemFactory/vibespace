@@ -422,8 +422,9 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     const called = conversation, mark = markNow(), again = () => { conversation = isNow(called, mark); };   // row B-f271: by its name of now behind each wait
     // B-574d (主开发 r16329): the gated twin waits for the spend ledger's landing HERE, its waiter still on the list on disk — once taken,
     // its words are in memory alone until they are sent or stashed, and a hub that ended in a wait THERE lost the wake for good. A hub that
-    // stops takes nobody off the list (the first reading after its start wakes them)
+    // stops takes nobody off the list (the first reading after its start wakes them). B-54e3 c3a (M4): …and for the turn before it on its account
     if (!isPress(pressed)) { const SG = require('./spend-guard.js'); await SG.whenLedgerHasRoom(); if (SG.hubEnds()) return { done: 'stays', why: 'not_running' }; }
+    if (!isPress(pressed)) { const d = (() => { try { return getDeliver(); } catch { return null; } })(); if (d && typeof d.whenItsTurn === 'function') { await d.whenItsTurn(conversation, 'connection-approved-auto'); if (require('./spend-guard.js').hubEnds()) return { done: 'stays', why: 'not_running' }; } }
     again();
     let admitted = null;
     try { const a = getAdmits(); admitted = typeof a === 'function' ? a(row.id, conversation) : null; } catch { admitted = null; }

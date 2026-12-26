@@ -22,7 +22,8 @@
 //   · THE CLOCK STANDS while a world lives, and moves STEP_MS before the step that is measured: what it costs depends on what the hub knows
 //     and how old that is, never on how long the machine took; chance is a row of numbers, the same for every hub. It starts an hour past the
 //     machine's own time, not at one fixed instant: a file's age is the machine's to say. A STEP IS A WARM HUB'S FIRST IN A MINUTE: every
-//     memory of a minute or less has gone and every gate that short is open, the readings folder's reply is as young as its beat keeps it.
+//     memory of a minute or less has gone and every gate that short is open, WHAT THE HUB KEEPS ON A CLOCK is as young as its beats keep it (`keeps`:
+//     the readings folder's reply, the links of its pools, its sign-ins — what a look before a turn nobody typed stands on).
 //     So a number is not what the step asks a second time in the same few seconds — and NOT THE MOST IT EVER ASKS: a memory of more than a
 //     minute (what was learned of an account, ten minutes; what is read once a process) is warm, and its next reading is in no row.
 //   · WHAT IS NOT THE HUB'S: every name of the hub's wiring that the world hands in its place is a line of HANDED with why. What it is asked to
@@ -30,7 +31,7 @@
 //     fills by hand is a name the world has not; a setting, a list or a store that is empty here answers in silence. A name server.js takes by a plain
 //     require out of another file of the hub is that file's own, typed nowhere here. Any other name the world has not is kept
 //     (`missing`) and judged by the suites. BESIDE THEM, by hand in this file: the pass over the machine's processes, a harness's own usage
-//     read (each a door), and that the restore after a start is over.
+//     read (each a door), that the restore after a start is over, and the three calls of the links' beat (fs's promises: in life a thread of the file door's).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -421,10 +422,12 @@ export async function makeHub({ backend = 'claude', pooled = true, hot = true, u
   saying(E.autoResume, 'the automatic continue', /^(?:armIfEnabled|noteRecovered|noteQuotaReading|noteFireOutcome|noteNoPoolTarget|noteLanesOffered|fireNow|fireNowOnClaim|resumeBatch|forget)$/);
   saying(E.userTodos, 'the For-you tray', /^(?:add|setStatus|resolve|update)$/);
   saying(am, 'the accounts store', /^(?:ensureSessionPoolLink|setPoolTarget|dropSessionPoolLink|updatePool|noteDeviceRepoint)$/);
-  const w = { root, dataDir, am, eng, so, E, P, members, missing, words, backend, pooled, past, ev, feedDevice, sessions: E.activeSessions, waits: new Set() };
+  // the one reader of the pools' links on a clock (B-54e3 U1c), by the hub's own line but for its door; its timer is not started, `keeps` is its beat
+  const links = evaluator({ require: (p) => { const M = require(path.join(REPO, p)); return M.doorOver ? { ...M, doorOver: () => ({ readlink: (at) => fs.promises.readlink(at), names: (at) => fs.promises.readdir(at), ends: () => 0 }) } : M; }, accounts: am, activeSessions: E.activeSessions, app: E.app })(wiring('named', 'poolLinksBeat'));
+  const w = { root, dataDir, am, eng, so, E, P, members, missing, words, backend, pooled, past, ev, feedDevice, links, sessions: E.activeSessions, waits: new Set() };
   // a hub that has run for a while: its folder replies in, its walk made and its ledger in memory (server.js: eight seconds after a start, whatever its accounts
   // are), each member judged once — so what was learned of it is read —, one pass of its pools made, every module loaded
-  await settle(w);
+  await keeps(w);
   quietly(() => E.usageHistory.scan()); await settle(w); quietly(() => E.usageHistory.warmStepped()); await settle(w);
   if (E.usageHistory.ledgerLoading()) throw new Error('the usage ledger of this hub still loads: what its first step asks would be a hub\'s first seconds');
   for (const id of members) quietly(() => eng.quotaVerdictFor(id, { model: modelOf(backend) })); await settle(w);
@@ -442,7 +445,7 @@ export async function quiet(fn) { const o = console.log, c = console.warn, e = c
  *  first load is asked for by a hub's first look at it and lands when its thread is done, its later looks read its folder off the loop (row B-9a2a) and land a slice a turn, and either lets the pools decide:
  *  a step that did not wait for it had those calls or had them not, by how busy the machine was */
 const AT_WORK = /^(?:FSReq|CloseReq|DirHandle|Process|Pipe|MessagePort|Zlib)/;
-const { storeWriter } = require(path.join(REPO, 'src/store-writer.js'));
+const { storeWriter } = require(path.join(REPO, 'src/store-writer.js')), KNOWN = require(path.join(REPO, 'src/known-picture.js'));
 void process.stdout; void process.stderr;   // this suite's own output: a pipe where it is read by a runner, opened at its first line otherwise, so after the count below
 const tally = () => { const n = new Map(); for (const x of process.getActiveResourcesInfo()) n.set(x, (n.get(x) || 0) + 1); return n; }, born = tally();   // …and what stood before the first world is not the hub's
 const ledgerOut = (w) => { const h = w && w.E && w.E.usageHistory; return !!(h && (h._rb || (h._evCache && h._evCache.absorbing))); };
@@ -476,6 +479,11 @@ export async function settle(w) {
   for (const [x, n] of tally()) if (x !== 'Timeout' && x !== 'Immediate' && n > (born.get(x) || 0)) stood.add(x);
 }
 
+/** WHAT THE HUB KEEPS ON A CLOCK, read once more (the beats' own timers are held): the readings' folder, the links of its pools, its sign-ins */
+async function keeps(w) {
+  await quiet(async () => { for (const id of [...w.members, ...(w.P ? [w.P] : [])]) w.am.displayRefresh(id); await Promise.all([w.eng.usageFolder.refresh(), w.links.beat(), w.am.displaySettled()]); });
+  await settle(w);
+}
 /** a conversation of the hub, attached to its parser by the hub's own road. `transcript`: in its own folder, in another one (the conversation moved), or nowhere */
 export async function converse(w, { member = 0, host = null, extra = {}, fields = {}, account, transcript = 'its own folder' } = {}) {
   const n = ++seq, sid = `conv-${n}-${1791900000000 + n}`, cid = `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -498,6 +506,8 @@ export async function converse(w, { member = 0, host = null, extra = {}, fields 
     w.so.writeSessionMeta(s.sockName, { name: s.name, cwd: s.cwd, backend: s.backend, backendSessionId: cid, claudeSessionId: s.claudeSessionId, webuiSessionId: sid, mode: 'chat', accountId: s._accountId, createdAt: s.createdAt, ...fields }, { durable: true, whole: true });
   });
   await settle(w);
+  // …and who pays it was looked at once: its rows of the slot record are read by the first look that misses them
+  for (let i = 0; i < 3 && quietly(() => KNOWN.known(() => { w.eng.payerUnknownOf(s); w.eng.noMemberOf(s); w.eng.fireIdentityFor(s); }).missing.length) > 0; i++) await keeps(w);
   const c = { s, sid, cid, pty, wrote, w, say: (line) => { for (const cb of [...L]) cb(line); } };
   // …and what a connected bridge says first (dtach's two codes): one that never spoke is taken for dead, and nothing nobody typed is written into it
   c.attach = ({ speaks = true } = {}) => { w.so.setupSessionPty(s, sid, pty); if (speaks) c.say('\x1b[H\x1b[J'); };
@@ -516,7 +526,7 @@ const phase = () => ({ calls: 0, reads: {}, writes: {} });
 export async function measure(w, s, fn, { asked = true, keep = () => false } = {}) {
   await settle(w);
   world = w; later(STEP_MS);
-  await quiet(() => w.eng.usageFolder.refresh()); await settle(w);   // the folder's beat, whose timer is held
+  await keeps(w);
   const r = { run: phase(), after: phase(), later: phase(), doors: new Set(), reached: new Set(), asked: asked ? {} : null, watchFailed: null }, before0 = new Set(held);
   const left = (than) => byName([...held].filter((t) => !than.has(t) && t.due === undefined).sort((a, b) => a.at - b.at));
   r.phase = r.run;
@@ -536,7 +546,7 @@ export async function measure(w, s, fn, { asked = true, keep = () => false } = {
   for (const [name, t] of mine) {
     if (!held.has(t) || keep(name)) continue;   // an earlier one let it go
     if (t.at > clock.at) later(t.at - clock.at);
-    await quiet(() => w.eng.usageFolder.refresh()); await settle(w);
+    await keeps(w);
     if (!held.has(t)) continue;
     await new Promise((res) => setImmediate(res));   // a run of its own
     counts(); rec = r;

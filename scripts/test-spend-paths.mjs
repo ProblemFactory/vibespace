@@ -4889,7 +4889,9 @@ console.log('\n§5d five deliveries dispatched in one pass cannot outrun the cei
   {   // NEGATIVE CONTROL: the real guard with the reservation removed
     const m = mutantModule('src/server/spend-guard.js', [[
       `    if (v.ok && key && takeHold) {
-      return { ...v, hold: letGo(identity, now) };
+      const hold = letGo(identity, now); if (looksFor(reason, owed) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });
+      hasAsked(whose);
+      return { ...v, hold };
     }
 `, '']]);
     ok('§5d NEGATIVE CONTROL: the pre-fix guard (no hold) was really built (an unapplied patch is a green control)',
@@ -5083,8 +5085,10 @@ console.log('\n§5e the two calls that must NOT consume the budget: the probe an
     // question and the charge, which is exactly what refuted the dispatch's probe above
     // B-54e3 c3a (主开发 r16118 M2): the THIRD — a restart whose payer the hub does not know is put to the guard to be REFUSED by that name (its notice, its
     // lift): the answer cannot be yes, for the same look is run again in the same moment, and nothing is asked, ended or counted behind it
-    const JUDGED_PROBES = ['src/server/auto-resume.js:', 'src/server/delivery-wake.js:', 'src/server/usage-pool-engine.js:'];
-    ok('§5e every probe in the tracked server source is a JUDGED pre-gate question — auto-resume\'s, a delivery\'s wake before its resume (piece 7), a restart whose payer is not known; a dispatch\'s compaction is HELD + noted under peer-compact, never probed',
+    // …and (r16118 (A)) the FOURTH — a producer that takes its wake off a list on disk asks whether its turn has come before it takes it (whenItsTurn): the answer
+    // only ends its wait; what it then delivers is authorized WITH a hold by the ladder under the same reason
+    const JUDGED_PROBES = ['src/server/auto-resume.js:', 'src/server/conversation-deliver.js:', 'src/server/delivery-wake.js:', 'src/server/usage-pool-engine.js:'];
+    ok('§5e every probe in the tracked server source is a JUDGED pre-gate question — auto-resume\'s, a delivery\'s wake before its resume (piece 7), a restart whose payer is not known, a listed wake that waits for its turn on the account; a dispatch\'s compaction is HELD + noted under peer-compact, never probed',
       probes.length === JUDGED_PROBES.length && verdictOf(JUDGED_PROBES.every((j) => probes.filter((x) => x.startsWith(j)).length === 1)), probes.join(', ') || 'none found');
     const sh = read('src/server/stash-handover.js');
     const wakeBody = sh.slice(sh.indexOf('async function handOverWake('), sh.indexOf('function releaseWake('));

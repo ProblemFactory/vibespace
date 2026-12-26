@@ -232,6 +232,7 @@ export const ROWS = Object.freeze([
   ['authorizeSpend', 'src/server/auto-resume.js', 'spendOk', 'spend', 1],   // auto-resume charges the continue to the verdict's identity
   ['authorizeSpend', 'src/server/conversation-deliver.js', 'attemptRetry', 'spend', 1],
   ['authorizeSpend', 'src/server/conversation-deliver.js', 'deliverToConversation', 'spend', 1],
+  ['authorizeSpend', 'src/server/conversation-deliver.js', 'whenItsTurn', 'spend', 1],   // B-54e3 c3a (主开发 r16118 (A)): a listed wake asks whether its turn on the account has come (nothing held)
   ['authorizeSpend', 'src/server/worker-dispatch.js', 'dispatch', 'spend', 1],
   ['authorizeSpend', 'src/server/worker-dispatch.js', 'askOwedCompaction', 'spend', 1],   // B-ef83 unit 1 (i): the owed compaction's one ask at the gate's lift
   ['billingIdentity@server.js', 'server.js', 'sessionAuth', 'pile', 1],
@@ -714,6 +715,7 @@ export const CONSUMERS = Object.freeze({
   "fireNowOnClaim": {"file": "src/server/auto-resume.js", "fields": [], "why": "B-9a24 U1 follow: the press's one test; resolves identityFor only to ask the loop breaker (canFire) its own reason before attemptFire, and returns sent / why / the breaker's reason word, never an account."},
   "breakerSays": {"file": "src/server/auto-resume.js", "fields": [], "why": "B-9a24 U2b: resolves payerFor only to ask the loop breaker (canFire) its word on an immediate continue now, so the one queue never holds a continue the breaker refuses; returns the breaker's answer, never an account."},
   "deliverToConversation": {"file": "src/server/conversation-deliver.js", "fields": ["identity"], "why": "delivers a message after the spend check; a refusal's object echoes the verdict's identity for the refusal's words and the stash"},
+  "whenItsTurn": {"file": "src/server/conversation-deliver.js", "fields": [], "why": "waits until the guard lets this conversation's next turn nobody typed go (one at a time on one account, B-54e3 c3a): it reads only why the answer is no; returns nothing — the delivery behind it asks anew and is charged"},
   "dispatch": {"file": "src/server/worker-dispatch.js", "fields": [], "why": "the worker dispatch's spend check before it sends; returns {ok, code, error} — no account in its return"},
   "askOwedCompaction": {"file": "src/server/worker-dispatch.js", "fields": [], "why": "B-ef83 unit 1 (i): the compaction a held gate refused, asked ONCE at that hold's lift — the same peer-compact check before it compacts; returns nothing (its end is the ledger's row and the journal)"},
   "dispatcher": {"file": "src/agent-routes.js", "fields": null, "why": "the agent routes' dispatcher: its sends ask the guard; it returns the dispatcher itself", "gap": "it returns the dispatcher object (its methods close over the authorizer), not a value whose fields can be named"},

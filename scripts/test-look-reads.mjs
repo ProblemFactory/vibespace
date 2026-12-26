@@ -19,7 +19,7 @@ const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
 const ok = (c, m, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean`); if (c) { pass++; console.log('  ✓ ' + m); } else { fail++; console.error('  ✗ ' + m + (extra !== undefined && extra !== null ? ' — ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 1500) : '')); } };
 const HARNESSES = require(path.join(REPO, 'src/harnesses/index.js'));
-const { SPEND_REASONS } = require(path.join(REPO, 'src/spend-authorizer.js')), { capsOf } = require(path.join(REPO, 'src/backend-caps.js'));
+const { SPEND_REASONS, isPictureWhy } = require(path.join(REPO, 'src/spend-authorizer.js')), { capsOf } = require(path.join(REPO, 'src/backend-caps.js'));
 const UW = require(path.join(REPO, 'src/usage-cache-write.js')), SG = require(path.join(REPO, 'src/server/spend-guard.js')), RL = require(path.join(REPO, 'src/resume-line.js'));
 hearAll(ok);
 
@@ -41,7 +41,7 @@ const wake = (c) => {
   const { eng, am, backend } = c.w, W = require(path.join(REPO, 'src/server/delivery-wake.js'));
   const dw = W.create({
     resumeLine: { submit: (e) => ({ ok: true, result: e.payload.run() }) }, getStashHandover: () => ({ heldWhyOfWake: () => null, claimForWake: () => ({ ok: false, code: 'nothing_waiting' }), releaseWake() { } }),
-    spendGuard: eng.spendGuard, identityOf: eng.fireIdentityFor, noMemberOf: eng.noMemberOf, quotaVerdictFor: eng.quotaVerdictFor, usageCacheKeyFor: eng.usageCacheKeyFor, isPoolScope: (id) => { const a = am.get(id); return !!(a && a.type === 'pooled'); },
+    spendGuard: eng.spendGuard, identityOf: eng.fireIdentityFor, noMemberOf: eng.noMemberOf, payerUnknownOf: eng.payerUnknownOf, quotaVerdictFor: eng.quotaVerdictFor, quotaVerdictAhead: eng.quotaVerdictAhead, usageCacheKeyFor: eng.usageCacheKeyFor, isPoolScope: (id) => { const a = am.get(id); return !!(a && a.type === 'pooled'); },
     seams: { keyOf: () => ({ sessionKey: `${backend}:${c.cid}` }), isArchived: () => false, rowOf: (b) => RL.harnessRowOf(capsOf(b)), configAccountOf: () => null, heldAccountOf: () => null,
       factsOf: async () => ({ kept: true, stopReason: 'dead-socket-at-boot', stoppedAt: Date.now() - 6e4, accountId: c.s._accountId, hostId: null, mode: 'chat', goal: 'none', queue: 0, cwd: c.s.cwd }) },
   });
@@ -160,6 +160,9 @@ GROUPS.push({ name: 'by a listener, claude, a pool of three', hub: { backend: 'c
 console.log('① WHAT EACH LOOK ASKS OF A DISK ON THE LOOP');
 const { got } = await runRows({ part: 'looks', groups: GROUPS, check: ok });
 { const sent = [...got].filter(([k]) => / · the continue is sent$/.test(k)); ok(sent.length > 3 && sent.every(([, m]) => !!m && m.doors.includes('written to the program\'s input')), `a row that says a continue is sent has written one, of every harness that has one (${sent.length})`, sent.filter(([, m]) => !m || !m.doors.includes('written to the program\'s input')).map(([k, m]) => [k, m && m.doors])); }
+// B-54e3 c3a: a hub whose keepers read knows who pays and what that account has left: a row whose answer is «not known recently enough» has measured a wait, not a look
+const WAITS = {};
+{ const o = against(new Set([...got].filter(([, m]) => m && m.answer && isPictureWhy(m.answer.why)).map(([k, m]) => `${k}: ${m.answer.why}`)), WAITS); ok(!o.unlisted.length && !o.stale.length, 'no look waits for what the hub does not know, but those of WAITS with why', o); }
 
 console.log('\n② RED CONTROLS: A BEAT, A LISTENER, A BRIDGE THAT NEVER SPOKE');
 {

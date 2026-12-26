@@ -68,6 +68,9 @@ await leg(1, async () => {
   const rec = M.dispatchRecord({ target: { cid: 'c', name: 'w' }, verdict: p, wake: { woke: false, reason: 'paced — sent in 25 s', paced: { retryInMs: 25000, retryAt: at + 25000 } } });
   ok(rec.wake.delivered === 'paced' && rec.wake.billed === false && rec.wake.retryInMs === 25000 && rec.wake.retryAt === at + 25000, '(g) the record: delivered «paced», not billed, when it goes', rec.wake);
   ok(verdictOf(/wake=paced/.test(M.journalLine({ from: 'f', record: rec }))), '(g) …and the journal line says so');
+  // B-54e3 c3a (M4): kept for its account's turn, no window: no instant is named
+  const li = M.dispatchRecord({ target: { cid: 'c', name: 'w' }, verdict: p, wake: { woke: false, reason: G.liftReason('picture-next'), paced: { retryInMs: undefined, retryAt: undefined, waitsLift: true } } });
+  ok(li.wake.delivered === 'paced' && li.wake.billed === false && !('retryInMs' in li.wake) && !('retryAt' in li.wake), '(g) a wake kept for the turn before it on its account: «paced», not billed, no instant said', li.wake);
   const un = M.dispatchRecord({ target: { cid: 'c', name: 'w' }, verdict: p, wake: { woke: false, reason: 'rate floor — it reaches them on their next turn instead' } });
   ok(un.wake.delivered === 'next-turn' && !/sent in/.test(un.why), '(g) a verdict nothing parked never claims «sent in N s»', un);
 });
