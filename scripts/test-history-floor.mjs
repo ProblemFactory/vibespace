@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A FLOOR, THE HUB's HALF (E8 cut (ii), unit 11, its first commit; lane lg-vault-file, 主开发 r16195 / r16307) — in-process, over made-up claude
 // transcripts, the product's own load and live feed (src/normalizers.js), its own placing of lines (src/server/card-lines.js), its own route
-// (src/routes/sessions.js) over the REAL transcript service and its pool's workers. NOTHING IN THE PRODUCT SETS A FLOOR YET: §7 holds that.
+// (src/routes/sessions.js) over the REAL transcript service and its pool's workers. §7 holds who may take the step: one file (test-history-trim).
 // THE ORACLE is the product itself: the same conversation with the same stores, its file loaded WHOLE and never cut.
 //   §1 THE SEAM: a list loaded from its file's tail, from the first byte, and one born here, each cut, and cut again: the older pages, by line and by
 //      id, with the range's cards and with the old slab, and then the list, give every card of the whole load once, in its order

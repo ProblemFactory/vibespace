@@ -639,8 +639,10 @@ async function filingIndex(item, readPage, { first, start = 0, end = null, total
   const past = (list) => list.some((r) => tsOf(r) > at + SKEW_MS);
   const hit = (seg, base, more) => { const p = placementOf(item, seg, { resolved: true, more }); const k = p.at != null ? seg.findIndex((r) => r && r.id === p.at) : -1; if (k < 0) return null; if (typeof onHit === 'function') onHit(seg[k]); return base + k; };
   const named = (rs) => placementOf(item, rs.filter((r) => tsOf(r) && tsOf(r) <= at + SKEW_MS), { resolved: true }).how === 'named';   // its own words stand there: no neighbour is asked, so nothing unread beside it matters
+  /** may the call that filed it stand before these records: none of them is a quarter of an hour older than the filing, and none names it (records with no times say nothing of it) */
+  const maybeAbove = (rs) => { const t = tsOf(rs.find((r) => tsOf(r))); return t > at - FILED_WINDOW_MS && !named(rs); };
   // the window itself (a record drawn as nothing is still a record: its index is known)
-  if (Array.isArray(rows)) { const k = hit(win, s0, e0 < t0); if (k != null) return k; }
+  if (Array.isArray(rows)) { if (first > 0 && s0 === first && maybeAbove(win)) return null; const k = hit(win, s0, e0 < t0); if (k != null) return k; }
   // DOWN: the filing lies after what is loaded
   if (e0 < t0 && !past(win)) {
     let ctx = win.slice(-200), base = e0 - ctx.length, got = [], from = e0, found = false, ended = false, gap = false;
@@ -670,7 +672,7 @@ async function filingIndex(item, readPage, { first, start = 0, end = null, total
     if (!Array.isArray(rs) || !rs.length || p.at + rs.length !== top) return null; // nothing came, or it ends before the records that were read
     const head = rs.find((r) => tsOf(r));
     top = p.at;
-    if (top > 0 && top <= first && head && tsOf(head) > at - SKEW_MS && !named(rs)) return null; // the list begins here, and the filing lies before it, or may
+    if (top > 0 && top <= first && maybeAbove(rs)) return null; // the list begins here, and the filing lies before it, or the call that filed it may
     if (top > 0 && head && tsOf(head) > at + SKEW_MS) { next = rs.slice(0, 40); continue; } // the whole page came after the filing
     if (top > first && head && tsOf(head) > at - SKEW_MS) { next = [...rs, ...next]; continue; } // its first record inside the skew margin: the page above too
     const seg = [...rs, ...next]; // contiguous: the page, then the records that follow it

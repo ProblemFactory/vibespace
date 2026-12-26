@@ -3,7 +3,7 @@
 //
 // A hub that lets the oldest cards of a conversation go keeps ONE ROW for each: its id, its record's id, its line in the file, what kind of
 // card it was, and whether it was taken back. A row's place in the table IS the card's position, so positions count on as if nothing had
-// left: rows first, then the list (`Held`). Nothing here knows when a card may leave (unit 14) or what a page is told (units 11 and 12).
+// left: rows first, then the list (`Held`). Nothing here knows when a card may leave (src/server/history-trim.js) or what a page is told (units 11 and 12).
 // THE ONE FILE THAT LOADS IT is src/server/history-floor.js: the step that lets cards go writes their rows and leaves them on the conversation's
 // manager (`_leftRows`). WHO ASKS THEM there asks the object itself: the cut (src/message-manager.js), the plan of a press (src/rewind-door.js),
 // the files door (src/server/rewind-files-door.js), an older page's cards (src/server/card-lines.js asHeld). So the manager, which a paired machine's agent carries too, loads nothing for it.

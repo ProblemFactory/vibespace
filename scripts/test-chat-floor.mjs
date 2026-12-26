@@ -2,7 +2,7 @@
 // A FLOOR, THE PAGE's HALF (E8 cut (ii), unit 12; 主开发 r16897 (2b); row B-54e3; lane lg-vault-file): the hub's list may begin later than the conversation, and a
 // person reads up over that place as if it were not there. In-process: the REAL methods of the page (src/lib/chat-view.js, chat-view-seek.js, chat-floor.js,
 // chat-needs-card.js, chat-search.js) over a stand-in window, and THE HUB's OWN TWO ROUTES over a conversation whose list was cut by the hub's own step (./lib/floor-page.mjs).
-// No browser, no socket. THE WAY DOWN: test-chat-floor-down. NOTHING IN THE PRODUCT SETS A FLOOR YET (unit 14).
+// No browser, no socket. THE WAY DOWN: test-chat-floor-down. Who cuts, and when: test-history-trim.
 // THE ORACLE: the same conversation, its file loaded whole and never cut.
 //   §1 THE FACT: who sets it, who raises it, what never moves it; at a rise nothing is asked for, no card goes and no door
 //   §2 UP, over the floor: five windows, two states of the page's map, the range's cards and the old slab, every card once and in order; a rise while a page is on its way, by the op or by
@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { El } from './lib/chat-window-stand.mjs';
-import { J, CWD, HUB, LIVE, routes, pool, mod, read, when, typed, said, call, result, chat, loaded, born, sigs, KINDS, NAMES } from './lib/floor-hub.mjs';
+import { J, CWD, HUB, LIVE, routes, pool, mod, read, when, typed, said, agent, call, result, chat, loaded, born, sigs, KINDS, NAMES } from './lib/floor-hub.mjs';
 import { MU, hub, toasts, spent, copyOf, viewWithout, seekWithout, floorWithout, needsWithout, Page, VIEW_JS, SEARCH_JS, MAP_JS, recs, WHOLE, idle, world, attached, opened, shown, drawn, lineNow, asksOf, below, up, toTop, faults } from './lib/floor-page.mjs';   // the page, the hub, the conversation of 200 lines
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -400,14 +400,17 @@ try {
   await leg('§3 the item of For you, and the way back from it', async () => {
     const it = (line, more = {}) => ({ id: `ut-${line}`, status: 'resolved', kind: 'action', urgency: 'normal', sessionKey: 'claude:y', origin: 'agent', by: 'agent', text: 'Ship it?', createdAt: when(line) + 20000, ...more });
     /** its landing over the real window; `boxed` false: what it lands on cannot be shown; `reads`: the line the person read */
-    const land = async (NC, item, { at = 100, newest = 50, late = false, boxed = true, reads = null, map = 'known', Of = Page } = {}) => {
-      const w = await world(late ? null : at), p = await opened(Of, w, { newest, map, over: { app: { _inboxModel: { todos: { open: [], resolved: [item] } } }, _noteTailPress() { }, _doorMissed() { } } }), shows = [], held = [];
+    const land = async (NC, item, { at = 100, newest = 50, late = false, boxed = true, reads = null, map = 'known', Of = Page, of = recs } = {}) => {
+      const w = await world(late ? null : at, { of }), p = await opened(Of, w, { newest, map, over: { app: { _inboxModel: { todos: { open: [], resolved: [item] } } }, _noteTailPress() { }, _doorMissed() { } } }), shows = [], held = [];
       hub.fail = null; if (late) w.floor(at); p.asked0 = hub.asks.length; p.v._holdReaderTop = (el, top) => { held.push([el._rawMsg.srcLine, top]); };
       const nc = Object.assign(new NC(p.v), { keys: () => ['claude:y'], render() { }, _cardOf: () => null, _onScreen: (id) => p.v._elements.has(id), _dockMark: () => true, _show(el) { if (boxed && el) shows.push(el._rawMsg.srcLine); return boxed && !!el; }, _readerLine: () => { const el = p.list.children.find((c) => c._rawMsg?.srcLine === reads); return el ? { el, top: 40 } : null; } });
       const r = await nc.land(item); await idle(); return Object.assign([r, shows.join(), below(p), toasts.join(' | ')], { p, held });
     };
     const NC = await needsWithout('needs'), old = await land(NC, it(51)), inList = await land(NC, it(110)), blind = await land(NC, it(51), { map: 'failed' });
     ok(J(old) === J(['record', '51', 0, '']) && J(inList) === J(['record', '110', 0, '']) && blind[1] === '51' && blind[2] === 0, 'an item filed in the older part lands on its record by the lines; one in the list by its place; where the map of the file could not be read before, it is asked once more', { old: old.slice(), inList: inList.slice(), blind: blind.slice() });
+    // filed a minute after the list begins, by a call nine minutes older, which the list let go of
+    const asked = chat(200, { 92: (t) => agent(t, 'msg_ask', [{ type: 'tool_use', id: 'toolu_ask', name: 'Bash', input: { command: 'vibespace-ask "Ship it?"' } }]), 93: (t) => result(t, 'toolu_ask') }), filer = await land(NC, it(101), { of: asked });
+    ok(J(filer) === J(['record', '92', 0, '']), 'an item filed right behind the place the list begins at lands on the call that filed it, which stands before that place, and not on the message beside it', filer.slice());
     // nothing to show there: the person is put back on the line they read, which the list let go of
     const back = await land(NC, it(5), { at: 60, newest: 130, late: true, boxed: false, reads: 50 }), red = await land(await needsWithout('no-way-back', [['stale: gone, land: () => land(), older }));', 'stale: gone, land: () => land() }));']]), it(5), { at: 60, newest: 130, late: true, boxed: false, reads: 50 });
     ok(J(back.held) === '[[50,40]]' && back[2] === 0 && red.held.length === 0, 'what it lands on cannot be shown: the person stands again at the line they read, by its line in the file; RED: they stand at another place', { back: back.held, said: back[3], red: red.held });
@@ -420,6 +423,8 @@ try {
     ok(J(got) === J([want, want, [true, 96, 144, 199, 0, '']]), 'the way to the newest from a window older than the list: from the floor on; where this window counted fewer cards than the floor, and where the list is cut under the ask: the hub\'s word says how long it is, and the page is asked for by that', got);
     const red = await tail(await viewWithout('tail-zero', [['let start = Math.max(this._floorAt(), known - windowSize);', 'let start = Math.max(0, known - windowSize);']]));   // stale-pins: kept — the red copy's own text
     ok(red[4] > 0, 'RED: it asks for places the list let go of', red);
+    const once = await tail(await viewWithout('tail-refused', [['.catch((e) => { if (e?.code === HISTORY_FLOOR && Number.isFinite(e.total)) return { messages: [], at: start, total: e.total }; throw e; });', ';']]), { known: 60, during: true }), less = await tail(await viewWithout('tail-less', [['Math.max(this._historyFloor ? 1 : 0, known - start), { applyTotal: false })', 'known - start, { applyTotal: false })']]), { known: 60 });   // stale-pins: kept — the red copies' own text
+    ok(once[2] !== 144 && once[5] !== '' && J(less) !== J(want), 'RED: the refusal\'s own count not heard, or fewer than no cards asked for where this window counted less than the floor: «couldn\'t load the latest messages»', { once, less });
     /** the window ends exactly where the list begins, and the link comes back */
     const catchUp = async (Of) => { const w = await world(), p = await opened(Of, w); await p.v.jumpToIndex(26); await idle(); p.v._loading = false; w.floor(90); p.asked0 = hub.asks.length; Object.assign(p.v, { _noHole() { }, _syncScrollBtn() { } }); await p.v._reattachCatchUp(); await idle(); return [p.v._windowStart, p.v._windowEnd, J(drawn(p)) === J(WHOLE.slice(WHOLE.length - 144 + 6, WHOLE.length - 144 + p.v._windowEnd)), below(p), p.seen.said.join(' | ')]; };
     const met = await catchUp(Page), miss = await catchUp(await viewWithout('catch-one', [['missedStart - 1, this._floorAt());', 'missedStart - 1);']]));   // stale-pins: kept — the red copy's own text
@@ -520,6 +525,10 @@ try {
     const near = async (of, says, [start, end], at) => { const rows = Array.from({ length: 300 }, (_, i) => ({ id: `r${i}`, ts: 1e12 + i * 60000, role: i === at ? 'tool' : 'user', content: [], ...(i === at && says ? { out: 'Filed for you (ut-near00001)' } : {}) })); return of({ id: 'ut-near00001', createdAt: 1e12 + at * 60000 + 900 }, async (o, n) => ({ rows: rows.slice(Math.max(o, 100), Math.max(o + n, 101)), at: Math.max(o, 100) }), { first: 100, start, end, total: 300, rows: rows.slice(start, end) }); };
     const four = (of) => Promise.all([near(of, true, [40, 90], 105), near(of, false, [40, 90], 105), near(of, true, [150, 200], 100), near(of, false, [150, 200], 100)]), own = await four(filingIndex), deaf2 = await four(MU.load('src/foryou-actions.js', anchored(read('src/foryou-actions.js'), "{ resolved: true }).how === 'named';", "{ resolved: true }).how === 'no such';", 'the page that names it'), 'names').filingIndex);
     ok(J(own) === '[105,null,100,null]' && J(deaf2) === '[null,null,null,null]', 'beside a part that was not read, the record that names the item is its place, and a neighbour in time is not; RED: neither is', { own, deaf2 });
+    /** …five minutes behind that place, and twenty: walked up to, and in a window that begins there */
+    const later = (of) => Promise.all([near(of, false, [150, 200], 105), near(of, false, [150, 200], 120), near(of, false, [100, 150], 105), near(of, true, [100, 150], 105), near(of, false, [100, 150], 120), near(of, false, [101, 150], 105)]);
+    const away = await later(filingIndex), sure = await later(MU.load('src/foryou-actions.js', anchored(read('src/foryou-actions.js'), 'return t > at - FILED_WINDOW_MS && !named(rs); };', 'return t > at - SKEW_MS && !named(rs); };', 'the call that filed it'), 'sure').filingIndex);
+    ok(J(away) === '[null,120,null,105,120,105]' && J(sure) === '[105,120,105,105,120,105]', 'filed less than a quarter of an hour behind the place the list begins at: the call that filed it may stand before that, so its neighbour in time is not its place; RED: it is', { away, sure });
   });
 
   console.log('§7 THE TWO CENSUSES');

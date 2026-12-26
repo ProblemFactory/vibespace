@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A FLOOR, THE WAY DOWN (E8 cut (ii), unit 12; 主开发 r16897 (2c); row B-54e3; lane lg-vault-file): a window may lie wholly before the first card the hub's list still holds. What
 // lies between is in the file's lines alone, so the next step down is a jump by line to where the reader stands, and who follows the end goes to the newest. In-process: the page's
-// REAL methods over the hub's own two routes (./lib/floor-page.mjs). No browser, no socket. NOTHING IN THE PRODUCT SETS A FLOOR YET (unit 14). THE WAY UP: test-chat-floor.
+// REAL methods over the hub's own two routes (./lib/floor-page.mjs). No browser, no socket. THE WAY UP: test-chat-floor.
 // THE ORACLE: the same conversation, its file loaded whole and never cut.
 //   §1 A READER: the ask, their card where it stood, every card once down to the file's end and up to its first line; an end one before the floor, at it, one past it;
 //      a list cut while the page by place is on its way
@@ -80,6 +80,9 @@ try {
     const two = J({ ...JSON.parse(STEP), asked: ['list', 'jump'] });
     ok(J(step(some)) === two && J(step(none)) === two, 'it let go of a part of the page asked for, or of all of it: the same notch goes on by the lines, their card where it stood, and no word', [step(some), step(none)]);
     ok(J(roads(late)) === '["list"]' && late.v._windowEnd === 100 && run(late) && late.now === late.was.px, 'cut after the answer had left: the page is laid', [roads(late), late.v._windowEnd]);
+    const follows = async (Of) => { const p = await lower(Of, null), v = p.v; v._setPinned(true, 'the leg'); hub.before = async (a) => { if (a.road === 'list') { hub.before = null; p.w.floor(LINE[64]); } }; await v._extendBottom(); await idle(); return [roads(p), v._windowEnd, v._pinned, run(p) && drawn(p).at(-1) === WHOLE.at(-1), below(p), p.seen.said.length]; };
+    const goes = await follows(Page), fails = await follows(await viewWithout('no-part-pinned', [['      if (page.at > from && gen === this._windowGen && this._endsBelowFloor()) { rose = true; break; }\n', '']]));
+    ok(J(goes) === J([['list', 'list'], 144, true, true, 0, 0]) && fails[1] !== 144 && fails[5] === 1, 'cut under the page down of a window that follows the end: the newest are drawn, and it follows on; RED: it stops where it was, with «couldn\'t load»', [goes, fails]);
     const row = await rise(await viewWithout('no-part', [['      if (page.at > from && gen === this._windowGen && this._endsBelowFloor()) { rose = true; break; }\n', '']]), 64, 'before'), err = await rise(await viewWithout('no-all', [['      if (e?.code === HISTORY_FLOOR && e.known && gen0 === this._windowGen && this._endsBelowFloor()) { rose = true; return; }\n', '']]), 128, 'before');
     const ends = [], own = await lower(Page, null, { over: { _dropWheelCarry(d, why) { ends.push(why); } } }); hub.before = async (a) => { if (a.road === 'list') { hub.before = null; own.w.floor(LINE[64]); } }; await own.v._extendBottom(50, { quiet: true }); await idle();
     ok(J([roads(own), own.v._teleported, own.v._loading, own.seen.said.length, ends]) === J([['list'], false, true, 0, ['extendBottom:end']]), 'a page nobody asked for meets the cut: nothing more is asked for, and it ends as every page does (its lock is lifted a moment later, and a notch made meanwhile is heard)', [roads(own), own.v._loading, ends]);
@@ -134,9 +137,13 @@ try {
       await p.v.jumpToIndex(10); await idle(); p.v._loading = false; p.v._elements.get(p.v._messages.at(-1).id).appendChild(part(true)); w.floor(LINE[64]); ready(p); p.v._search = { hasHighlight: true, applyHighlightLayer() { marks++; } };
       await notch(p); const el = p.list.children.find((c) => c._rawMsg?.srcLine === LINE[49]); return [p.v._teleported, p.was.line === LINE[49] && p.was.px, p.now, el.querySelector('details')?.open, marks];
     };
-    const got = await read(Page), red = await read(await floorWithout('closed', [[' this._keepWhatWasOpened(was, markerOf(was.map((c) => c.m)));', '']]));
+    const got = await read(Page), red = await read(await floorWithout('closed', [[' this._keepWhatWasOpened(was, mark);', '']]));
     ok(J(got) === '[true,-390,-390,true,1]', 'a part they had opened is open in the new card, before the landing measures: the line they read stays; and a search\'s marks are on the new cards', got);
     ok(red[2] === 0 && red[3] === false, 'RED: the part is closed, and what they read is gone from the pane', red);
+    /** words they had marked: taken by the cards that stand, and marked again (chat-picture.js, test-chat-picture §5) once the new ones are laid where they stood */
+    const marked = async (Of) => { const seen = [], p = await lower(Of, 64, { over: { _textKept({ cards, mark }) { seen.push(cards.length, mark(3).id === String(cards[3].m.id)); return 'their words'; }, _markAgain(x) { seen.push(x, this._teleported, at(p, p.was.line) - p.was.px); } } }); await notch(p); return seen; };
+    const words = await marked(Page), lost = await marked(await floorWithout('unmarked', [["        if (text) this._placeTry('mark', () => this._markAgain(text));   // words they had marked are marked on the new cards\n", '']]));
+    ok(J(words) === J([50, true, 'their words', true, 0]) && lost.length === 2, 'words they had marked with the mouse are marked on the new cards, behind the landing; RED: the marking goes with the old ones', [words, lost]);
   });
 
   console.log('§4 WHILE IT IS ON ITS WAY');
@@ -169,12 +176,14 @@ try {
       'the window drawn anew': (p) => { p.v._windowGen = (p.v._windowGen || 0) + 1; },
       'the list drawn anew': (p) => { p.v._gapRedraws = (p.v._gapRedraws || 0) + 1; },
       'the window hidden': (p) => { p.v._suspended = true; },
+      'the window closed': (p) => { p.v._disposed = true; },
     };
     const stands = (p) => [p.v._teleported, p.cards.every((c) => c.isConnected) && p.list.children.length === p.cards.length, p.seen.said.length], got = {}; for (const [name, f] of Object.entries(ACTS)) got[name] = stands(await meanwhile(Page, f));
-    ok(Object.values(got).every((x) => J(x) === '[false,true,0]'), 'five acts while the page is on its way: it is not laid, and no word', got);
+    ok(Object.values(got).every((x) => J(x) === '[false,true,0]'), 'six acts while the page is on its way: it is not laid, and no word', got);
     const OUT = [['gen !== this._windowGen || redraws !== this._gapRedraws || acts() !== acted || (stands() > stood + 1 && list.scrollHeight - list.scrollTop - list.clientHeight > 1)) return true;', 'false) return true;']], any = await floorWithout('any-act', OUT), lost = {}; for (const name of Object.keys(ACTS).slice(0, 4)) lost[name] = stands(await meanwhile(any, ACTS[name]))[0];
     lost['the window hidden'] = stands(await meanwhile(await floorWithout('hidden-too', [['if (this._disposed || this._suspended || this._picture || gen !==', 'if (this._disposed || this._picture || gen !==']]), ACTS['the window hidden']))[0];
     ok(Object.values(lost).every((x) => x === true), 'RED: the page is laid over each of the five', lost);
+    const shut = stands(await meanwhile(await floorWithout('closed-too', [['if (this._disposed || this._suspended || this._picture || gen !==', 'if (this._suspended || this._picture || gen !==']]), ACTS['the window closed'])); ok(shut[0] || shut[2] === 1, 'RED: a closed window is drawn, or told that its page could not be loaded', shut);
     const grows = (p) => { Object.defineProperty(p.list, 'clientHeight', { get: () => 640, configurable: true }); };   // the pane grows by forty px (a keyboard closes): the list, at its end, gives way
     const taller = await meanwhile(Page, grows), misread = await meanwhile(await floorWithout('grown-is-back', [[' && list.scrollHeight - list.scrollTop - list.clientHeight > 1)) return true;', ')) return true;']]), grows);
     ok(taller.v._teleported && taller.now === taller.was.px + 40 && run(taller) && !misread.v._teleported && misread.seen.said.length === 0, 'the pane grows meanwhile and the list, at its end, gives way: no turn back, the step lands; RED: it ends without a word', [step(taller), misread.v._teleported]);
@@ -226,11 +235,12 @@ try {
   console.log('§6 THE LINK CAME BACK');
   const long = chat(400), LW = await loaded(long), ALL = sigs(LW, LW.list());
   /** a page that saw the conversation up to place `end`; the hub's list grew to 304 cards meanwhile, and was cut at place `F`. The attach says it, and the page asks for what it missed */
-  const offline = async (Of, { end = 144, F = 200, pinned = false, press = false, jump = null, over = {} } = {}) => {
+  const offline = async (Of, { end = 144, F = 200, pinned = false, press = false, jump = null, over = {}, before = null } = {}) => {   // `before`: what had happened to the window by then
     const w = await world(null, { of: long }), all = w.list(), saw = JSON.parse(J(all.slice(end - 50, end)));
     const p = await opened(Of, w, { map: null, said: { messages: saw, totalCount: end, normEpoch: w.session._normEpoch }, over: { _applyInitHealth() { }, _turnSeqNote() { }, _noHole: P._noHole, ...over } }), v = p.v, draw = v._onCreateMessage;
     v._onCreateMessage = function (m, place) { return !this._loadingHistory && (this._teleported || (!this._pinned && this._windowEnd < this._total)) ? P._onCreateMessage.call(this, m, place) : draw.call(this, m, place); };   // away from the end: the page's own word for a live card
     if (jump != null) { await v._seekTeleport(jump); await idle(); }
+    if (before) await before(v);
     const hear = v._onOp; v._onOp = () => { }; w.floor(all[F].srcLine); v._onOp = hear;   // out of touch
     ready(p); if (pinned) v._setPinned(true, 'the leg'); p.cards = p.list.children.slice(); p.was = edge(p);
     v._floorSet({ ...w.session._historyFloor }); await v._reattachCatchUp({ press, total: w.mm().total }); await idle(); p.now = at(p, p.was.line); return p;
@@ -243,7 +253,16 @@ try {
     ok(J(live) === '[true,305,1,true]', 'the next live message is counted on the arrow, not drawn below the gap', live);
     await notch(p); const s = step(p, ALL), n = await toEnd(p, 400);
     ok(J(s) === STEP && n < 24 && run(p, ALL) && drawn(p).at(-1) === ALL.at(-1) && v._missed === null, 'and down from there: by its lines, their card where it stood, every card once to the file\'s end', { s, n, missed: v._missed });
-    let turns = 0; await offline(Page, { over: { _probeTurns() { turns++; } } }); ok(turns === 2, 'the strip asks for its rows anew, for no message came that could bring them (once at the load, once now)', turns);
+    const strips = async (Of) => { let turns = 0; await offline(Of, { over: { _probeTurns() { turns++; } } }); return turns; }, turns = await strips(Page), stale = await strips(await floorWithout('strip-stale', [['      else { this._probeTurns?.(); this._chatMinimap', '      else { this._chatMinimap']]));
+    ok(turns === 2 && stale === 1, 'the strip asks for its rows anew, for no message came that could bring them (once at the load, once now); RED: once', [turns, stale]);
+    /** the link was lost before, and that answer never came: the page keeps the mark it had, and an ask may go out for it again */
+    const twice = async (Of) => { const p = await offline(Of, { before: (v) => { v._missed = { at: 144, known: 144, out: true }; } }); return [roads(p).length, kept(p), J(p.v._missed), p.v._total]; };
+    const held = await twice(Page), stuck = await twice(await floorWithout('hole-out', [['if (hole) hole.out = false; else if (at >= known)', 'if (!hole && at >= known)']]));
+    ok(J(held) === J([0, true, J({ at: 144, known: 144, out: false }), 304]) && JSON.parse(stuck[2]).out === true, 'the link lost a second time: the mark of the first loss stays, and is no ask that is out; RED: the way down waits for an answer that nobody sends', [held, stuck]);
+    /** a window that did not show the end when the link was lost: it missed nothing there */
+    const midway = async (Of) => { const p = await offline(Of, { before: async (v) => { await v.jumpToIndex(10); await idle(); v._loading = false; } }); return [roads(p).length, kept(p), p.v._windowEnd, p.v._total, p.v._holed()]; };
+    const mid = await midway(Page), blamed = await midway(await floorWithout('any-end', [['else if (at >= known) this._missed =', 'else this._missed =']]));
+    ok(J(mid) === J([0, true, 50, 304, false]) && blamed[4] === true, 'a window that ends far before the end missed nothing: it has no hole, only more below it; RED: it passes for one that waits for messages', [mid, blamed]);
     const red = await offline(await viewWithout('asks-over', [['    if (this._endsBelowFloor()) return this._missedBelowFloor(hole, press, total);', '    ']]));
     ok(roads(red).length === 1 && !run(red, ALL), 'RED: the newest are laid below the window, with fifty-six cards on no page', [roads(red), drawn(red).length]);
     const old = await offline(await floorWithout('no-mark', [['if (hole) hole.out = false; else if (at >= known) this._missed = { at, known, out: false };', 'if (hole) hole.out = false;']]));
@@ -253,7 +272,8 @@ try {
     const f = await offline(Page, { pinned: true }), g = await offline(Page, { press: true });
     ok(J([f, g].map((p) => [roads(p).length, p.anew, kept(p)])) === '[[0,1,true],[0,1,true]]', 'who follows the end, and who pressed for the missed ones: the window is drawn anew from the hub\'s list', [f, g].map((p) => [roads(p), p.anew, kept(p)]));
     const j = await offline(Page, { jump: 100 }), i = [kept(j), j.v._teleported, below(j), j.v._missed, j.seen.said.length];
-    ok(J(i) === '[true,true,0,null,0]', 'a jumped view: no card moves, and nothing before the floor is asked for', i);
+    const asks = below(await offline(await viewWithout('catch-any', [['missedStart - 1, this._floorAt());', 'missedStart - 1);']]), { jump: 100 }));   // stale-pins: kept — the red copy's own text
+    ok(J(i) === '[true,true,0,null,0]' && asks === 1, 'a jumped view: no card moves, and nothing before the floor is asked for; RED: a place that the list let go of', [i, asks]);
     const got = {}; for (const [name, end] of [['at the floor', 200], ['one past it', 201]]) { const p = await offline(Page, { end }); got[name] = [asksOf(p, 'list').map((a) => Number(a.q.offset)), p.v._windowEnd, run(p, ALL) && drawn(p).at(-1) === ALL.at(-1), p.now - p.was.px]; }
     ok(J(got) === J({ 'at the floor': [[200], 304, true, 0], 'one past it': [[200], 304, true, 0] }), 'a window that ends where the list begins, or one card past it: what was missed is laid below it', got);
   });

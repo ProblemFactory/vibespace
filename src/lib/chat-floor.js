@@ -1,7 +1,7 @@
 // chat-floor.js: WHERE THE HUB's LIST BEGINS, THE PAGE's HALF (E8 cut (ii), unit 12; 主开发 r16897 (2b); lane lg-vault-file) ⇒ kb-file-structure «A FLOOR, THE PAGE's HALF».
 // The hub may let the oldest cards of a long conversation go (src/server/history-floor.js). Its list then begins at THE FLOOR: `at`, a position, and `line`, that card's line
 // in the file. Positions do not move, and what this window has drawn stays drawn: a floor bites only at an ASK. By position it is asked for from the floor on; what is older is
-// read by its lines, as the part of a long file above the loaded one always was. NOBODY SETS A FLOOR YET (unit 14): without one `_historyFloor` is null, every «past the floor»
+// read by its lines, as the part of a long file above the loaded one always was. Without a floor (history.trimWindow is off as shipped) `_historyFloor` is null, every «past the floor»
 // reads «past 0», and no road here is another than before.
 // Installed on ChatView.prototype at chat-view.js's module tail, as chat-view-seek.js is.
 import { t } from './i18n.js';
@@ -184,13 +184,14 @@ export function installChatFloor(ChatView) {
         if (!on || (data.file && floor.file && data.file !== floor.file)) { miss(again); return true; }
         const place = { ...on.place, top: on.place.head ? on.place.top : this._standsAt(on.el).offsetTop - list.scrollTop }, px = this._wheelCarryDir === 'down' ? this._wheelCarry || 0 : 0;
         this._teleFileNext = floor.file; this._telePageNext = tele;
-        const was = this._placeCards(), kept = [this._placeOpen, this._placeAsks]; this._keepWhatWasOpened(was, markerOf(was.map((c) => c.m)));
+        const was = this._placeCards(), mark = markerOf(was.map((c) => c.m)), kept = [this._placeOpen, this._placeAsks], text = this._textKept({ cards: was, mark }); this._keepWhatWasOpened(was, mark);
         this._seekTeleport(tele.line).catch((e) => { this._loadingHistory = false; console.error('[chat] the page a step down read could not be laid', e); this._reorderStale('step-down'); });   // its page in hand, it lays it in this very step
         if (!this._teleported) { [this._placeOpen, this._placeAsks] = kept; miss(again); return true; }
         this._openRest();
         const cards = this._placeCards(), i = finderOf(cards.map((c) => c.m))(place.mark);
         if (i >= 0) this._landPlace(place, cards, i);
         this._placeLanded = null;   // the pages down hold nothing either
+        if (text) this._placeTry('mark', () => this._markAgain(text));   // words they had marked are marked on the new cards
         if (px > 0) { this._addWheelCarry('down', px); this._applyWheelCarry('down', 'stepDown:carry'); }   // the hand goes on
         if (this._search?.hasHighlight) this._search.applyHighlightLayer();
         this._reportVisibleTsRange();

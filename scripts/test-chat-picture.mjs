@@ -23,6 +23,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
+const J = JSON.stringify;
 const leg = async (name, fn) => { try { await fn(); } catch (e) { ok(false, `${name}: the leg threw`, String((e && e.stack) || e).split('\n').slice(0, 5).join(' | ')); } };   // a leg's own throw is that leg's red; every later leg still runs
 const PICTURE_JS = 'src/lib/chat-picture.js', PLACE_JS = 'src/lib/chat-place.js', VIEW_JS = 'src/lib/chat-view.js', SEEK_JS = 'src/lib/chat-view-seek.js', texts = new Map(), read = (rel) => { if (!texts.has(rel)) texts.set(rel, fs.readFileSync(path.join(REPO, rel), 'utf8')); return texts.get(rel); };
 const { ChatView } = await import(pathToFileURL(path.join(REPO, VIEW_JS)).href), PICTURE = await import(pathToFileURL(path.join(REPO, PICTURE_JS)).href);
@@ -156,6 +157,21 @@ await leg('§2 by the line, though the map is of a file that is no more', async 
   const laid = await wentOn(await seekWithout('mapmarklaid', [['handed ?? (only || page ? null : this._gapMapFile);', 'handed ?? (only ? null : this._gapMapFile);']]));   // stale-pins: kept — the red copy's own text
   ok(g.road === 'line' && g.mark === null && g.stood && near(g.at, -25) && !g.lost && g.asks === 1, 'the program went on under a new id and the hub began again: the reader stands where they stood, by one page asked for with no mark', g);
   ok(r.mark === 'the-old-file' && !near(r.at ?? NaN, -25) && laid.mark === null && laid.lost && !near(laid.at ?? NaN, -25), 'RED, each alone: the map\'s old mark rides, and the page is refused; none rides, but the page is held against the map\'s as it is laid: their place is lost', { r, laid });
+});
+await leg('§2 a list that begins at a floor', async () => {
+  // the hub let the oldest cards of the new list go (chat-floor.js): what is asked by place is asked from there on, and a card before that by its line
+  const floorAt = (at) => ({ historyFloor: { at, line: at * 3, file: null, epoch: 2 } }), asksUnder = async (Of, at) => { const w = windowAt(Of, lined(200), { over: SEEK }); await attach(w, answerOf(lined(205), 2, floorAt(at))); return hub.asks.map((a) => `${a.road} ${a.road === 'place' ? a.at : new URL(a.url, 'http://hub').searchParams.get('want')}`).join(); };
+  const past = await asksUnder(ChatView, 65), before = await asksUnder(ChatView, 120), red = await without('nofloor', [['return (P.drawn ? this._historyFloor : P.answer?.historyFloor)?.at || 0;', 'return 0;']]), reds = [await asksUnder(red, 65), await asksUnder(red, 120)];
+  ok(past === 'place 65' && before === 'line 240', 'their card stands fifteen places past the floor: the page is asked for from the floor on, not twenty places above the card; it stands before the floor: by its line in the file, and by no place', { past, before });
+  ok(J(reds) === J(['place 60', 'place 60']), 'RED (the floor not looked at): places that the list let go of', reds);
+  const whose = (Of, drawn) => Of.prototype._pictureFloor.call({ _historyFloor: { at: 7 } }, { drawn, answer: floorAt(9) }); ok(whose(ChatView, false) === 9 && whose(ChatView, true) === 7, 'the floor of the answer that waits; once that is drawn, the window\'s own, which may have risen since', [whose(ChatView, false), whose(ChatView, true)]);
+  // the window knew a floor, and the hub began again with the whole list: a page that says nothing of a floor is a page of the list that comes
+  const began2 = async (Of) => { let anew = 0; const w = windowAt(Of, talk(200), { over: { _reloadHistory() { anew++; } } }); w.v._historyFloor = { at: 20, line: 20, file: null, epoch: 1 }; await attach(w, answerOf(talk(205), 2)); pageOf(hub.asks[0], talk(205)); await pass(w, 200); return [hub.asks.length, w.at(80), anew]; };
+  const whole = await began2(ChatView), other = await began2(await without('ownlist', [['quietRefusal: true, otherList: true, signal }', 'quietRefusal: true, signal }']]));
+  ok(J(whole) === '[1,-25,0]' && other[2] === 1, 'a page of the list that comes, which begins at no floor, is no answer of another list; RED: the window is read anew once more', { whole, other });
+  // room for what is missing above a short page is made only where a page up can come
+  const more = (start, at) => ChatView.prototype._moreOn.call({ _teleported: false, _windowStart: start, _historyFloor: at ? { at } : null, _floorAt: ChatView.prototype._floorAt }, true);
+  ok(!more(64, 64) && more(65, 64) && more(64, null) && !more(0, null), 'a window that begins where the list does has no page by place above it', [more(64, 64), more(65, 64), more(64, null), more(0, null)]);
 });
 await leg('§2 a View History, and who waits for nothing', async () => {
   const conv = talk(200), w = windowAt(ChatView, conv, { over: { _readOnly: true } }); w.v._reopenForce = true; w.v._reloadViewSlab({ messages: slab(conv, null).messages, totalCount: 200 }); const stood = stands(w), told = w.v.facts.length, its = hub.asks[0], ask = its?.at; if (its) pageOf(its, conv); await pass(w, 100);
