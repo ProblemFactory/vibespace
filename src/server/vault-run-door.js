@@ -91,7 +91,8 @@
  *     (`allowedBy: 'policy'`) and files ONE For-you record «approved by the policy judge · HH:MM · why» whose door opens the
  *     entry's row, where 「Revoke」 makes that command ask again next time; a no, no answer, an error or an unavailable judge
  *     FALLS BACK TO THE CARD (fail closed — the card says the judge's answer), never to a silent run. A yes holds for what stands
- *     when it comes: the switch, each entry's words, a Revoke of the shape, the entries and the lock are asked again (`policyStands`).
+ *     when it comes: the switch, each entry's words, a Revoke of the shape, the entries and the lock are asked again (`policyStands`),
+ *     and behind each wait until the program starts (`unjudged`).
  *
  * WHAT IT IS NOT — §8.6, THE THREE HOLES, said where the door is:
  *   ① the child runs under the agent's uid: the agent can read /proc/<child>/environ and the 0600 file while the child lives.
@@ -916,16 +917,17 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   }
   const hourOwed = [];   // slots given back while the store could not be written (the vault locked meanwhile): out of the count all the same (主开发 r17899)
   const hourWin = (d, hk) => { const a = ((d && d.policyHours && d.policyHours[hk]) || []).filter((t) => t > now() - 3600e3); for (const x of hourOwed) { const i = x.hk === hk ? a.indexOf(x.ts) : -1; if (i >= 0) a.splice(i, 1); } return a; };
-  /** BOOK a judge call synchronously (no check-then-write race): over the limit ⇒ { ok:false }; else persist +now() and return its token. */
+  const hourPaid = (hk) => { for (let i = hourOwed.length - 1; i >= 0; i--) if (hourOwed[i].hk === hk) hourOwed.splice(i, 1); };   // a save landed: its file holds none of them any more
+  /** BOOK a judge call synchronously (no check-then-write race): over the limit ⇒ { ok:false }, a store that cannot be written ⇒ + `unwritten`; else persist +now() and return its token. */
   // round 5 (MINOR, item 6): prune EXPIRED pairs (every timestamp older than the hour) FIRST, so the HOUR_MAX=64 cap never
   // evicts a LIVE conversation×entry pair in favour of a dead one — r4 kept ≤ 64 keys sorted, so after 64 pairs a live pair's
   // count was lost on a restart and the hour bound reset for it. (bodyOf / hoursOf stay now()-independent so the mark verifies.)
-  const reserveHour = (hk) => { const d = load(); if (!d || d.refused) return { ok: false }; const a = hourWin(d, hk); if (a.length >= POLICY_PER_HOUR) return { ok: false }; const ts = now(); const kept = {}; for (const [k, v] of Object.entries(d.policyHours || {})) { const live = (v || []).filter((t) => t > now() - 3600e3); if (live.length) kept[k] = live; } const r = save({ runnable: d.runnable, always: d.always, policyHours: { ...kept, [hk]: [...a, ts] } }); return r.ok ? { ok: true, ts } : { ok: false }; };
+  const reserveHour = (hk) => { const d = load(); if (!d || d.refused) return { ok: false, unwritten: true }; const a = hourWin(d, hk); if (a.length >= POLICY_PER_HOUR) return { ok: false }; const ts = now(); const kept = {}; for (const [k, v] of Object.entries(d.policyHours || {})) { const live = (v || []).filter((t) => t > now() - 3600e3); if (live.length) kept[k] = live; } const r = save({ runnable: d.runnable, always: d.always, policyHours: { ...kept, [hk]: [...a, ts] } }); if (!r.ok) return { ok: false, unwritten: true }; hourPaid(hk); return { ok: true, ts }; };
   /** A refused judgment frees ITS slot (one occurrence of the token) so the hour is not spent on a NO. */
   const releaseHour = (hk, ts) => {
     const d = load(); let r = null;
     if (d && !d.refused) { const arr = hourWin(d, hk); const i = arr.indexOf(ts); if (i < 0) return; arr.splice(i, 1); const next = { ...d.policyHours }; if (arr.length) next[hk] = arr; else delete next[hk]; r = save({ runnable: d.runnable, always: d.always, policyHours: next }); }
-    if (!r || !r.ok) { hourOwed.push({ hk, ts }); if (hourOwed.length > HOUR_MAX) hourOwed.shift(); }
+    if (r && r.ok) hourPaid(hk); else { hourOwed.push({ hk, ts }); if (hourOwed.length > HOUR_MAX) hourOwed.shift(); }
   };
   /** The owner's For-you row when the run store fails closed (round 3, MAJOR item 2): a log line is not enough. */
   function noteRefused(why) {
@@ -3030,7 +3032,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       // 主开发 r17899: WHAT A PERSON CAN HAVE CHANGED MEANWHILE IS ONE QUESTION, `policyStands` — asked before a remembered approval is used,
       // before the facts are sent (the engine asks it: `stands`) and once more before a yes is taken. No longer so: nothing is remembered,
       // the hour's slot goes back, and the run goes on as it stands NOW — its card, or the refusal it would meet (`refusesNow`)
-      const entriesNow = () => { const d2 = load(), refused2 = !!(d2 && d2.refused); return spec.refs.map((r) => { const row = rowOf(r), e0 = entries.find((e) => e.id === r.id); const sw2 = !refused2 && !!(row && d2 && d2.runnable.has(r.id)); return { ...e0, exists: !!row, open: !!(row && (sw2 || grantOf(scope, r.id))) }; }); };   // vault-use-grants round 3: a store that failed its mark meanwhile pauses every switch; round 4 (MAJOR item 4): after a wait, open only when the switch is ON (the allow-list) or the once-grant
+      const spent = [], spentOn = (id) => spent.some((a) => a.pair === pairOf(scope, id) && a.g.until > now() && !a.g.pendingEnd && !offTimeOf(a.g));   // the once-grants this run spends right before its start: what it opened stays open to this very run till something ends it
+      const entriesNow = () => { const d2 = load(), refused2 = !!(d2 && d2.refused); return spec.refs.map((r) => { const row = rowOf(r), e0 = entries.find((e) => e.id === r.id); const sw2 = !refused2 && !!(row && d2 && d2.runnable.has(r.id)); return { ...e0, exists: !!row, open: !!(row && (sw2 || grantOf(scope, r.id) || spentOn(r.id))) }; }); };   // vault-use-grants round 3: a store that failed its mark meanwhile pauses every switch; round 4 (MAJOR item 4): after a wait, open only when the switch is ON (the allow-list) or the once-grant
       const refusesNow = () => { const v = VR.runVerdict({ state: lockGen !== lg0 ? 'locked' : vaultState(), plan: spec, shape, entries: entriesNow(), granted, remembered: null, seen: false, policy: policy(), instance: instanceKind(), passes: passes(), now: now() }); return v.ok || v.ask ? null : v; };
       const policyStands = (pols) => {
         try {
@@ -3040,6 +3043,10 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
           return spec.refs.every((r, i) => !!n.policies[r.id] && n.policies[r.id].text === pols[i]);
         } catch { return false; }   // a question without an answer is no yes
       };
+      // 主开发 r17929: NOBODY PRESSED for a run the judge let through, so what has to stand stands till its program starts: the whole question
+      // again behind each wait that is left, the scrubber's start and a sealed file's read. (A person's own yes is not asked again)
+      let judged = null;
+      const unjudged = () => (!judged || judged() ? null : refusesNow() || named('use_not_granted', { words: 'what the policy judge let through was changed before it could start (the judge, the policy, or an approval taken back) — nothing ran; run it again and it is decided by what stands now' }));
       let policyOnNow = false;
       try { policyOnNow = !!(policyJudge && policyOn()); } catch { policyOnNow = false; }   // round 3 (MAJOR item 6): a memo is nothing without a LIVE judge — the block only runs when the plugin is on (policyOn)
       if (!verdict.ok && verdict.ask && policyOnNow && d && !refused && spec.refs.length) {
@@ -3053,15 +3060,16 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
           const hk = `${caller.conversationId}\n${spec.refs.map((r) => r.id).sort().join(',')}`;
           if (revoked) policyNotes.push("You revoked the policy judge's approval of this command shape — so this card asks you.");
           else if (!stands()) verdict = refusesNow() || verdict;
-          else if (memoHit) { verdict = { ok: true, by: 'policy', memo: true }; head.policy = { memo: true }; }   // a remembered approval of the EXACT command — no fetch
+          else if (memoHit) { verdict = { ok: true, by: 'policy', memo: true }; judged = stands; head.policy = { memo: true }; }   // a remembered approval of the EXACT command — no fetch
           else {
             const res = reserveHour(hk);   // round 4 (item 5): BOOK the slot SYNCHRONOUSLY before the await — concurrent runs can never each pass a check-then-write race
-            if (!res.ok) policyNotes.push(`The policy judge has already approved ${POLICY_PER_HOUR} commands for this run in the last hour — it asks you now. Change the limit, or turn the judge off, in the Vault window.`);
+            if (res.unwritten) policyNotes.push('The policy judge was not asked, for its count of the hour could not be saved just now — so this card asks you.');
+            else if (!res.ok) policyNotes.push(`The policy judge has already approved ${POLICY_PER_HOUR} commands for this run in the last hour — it asks you now. Change the limit, or turn the judge off, in the Vault window.`);
             else {
               const j = await judgePolicy({ caller, parts, policies: pols, stands });
               if (signal && signal.aborted) { releaseHour(hk, res.ts); note('caller_gone', head); return named('caller_gone'); }
               const so = stands();   // once more, right before the yes is taken: the judge was away for seconds
-              if (j.approve && so) { verdict = { ok: true, by: 'policy', p: j.p }; head.policy = { p: j.p }; recordApproval({ caller, spec, refs: spec.refs, p: j.p, key: jkey, shapeKey: key, parts, policy: pols.join(' · ') }); }
+              if (j.approve && so) { verdict = { ok: true, by: 'policy', p: j.p }; judged = stands; head.policy = { p: j.p }; recordApproval({ caller, spec, refs: spec.refs, p: j.p, key: jkey, shapeKey: key, parts, policy: pols.join(' · ') }); }
               else {
                 releaseHour(hk, res.ts);   // a refused judgment frees its slot — the hour is spent on approvals, not NOs
                 if (!so) verdict = refusesNow() || verdict; else if (j.line) policyNotes.push(j.line);   // changed meanwhile: as if nobody had judged, and no word of a judge on the card
@@ -3134,10 +3142,10 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       const unscrub = (r) => { scrub.close(); return r; };
       if (lockGen !== lg0 || vaultState() !== 'unlocked') { try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-run')); } catch { } note('vault_locked', head); return unscrub(named('vault_locked')); }
       if (signal && signal.aborted) { giveBackLate(); note('caller_gone', head); return unscrub(named('caller_gone')); }
+      const undone = unjudged(); if (undone) { note(undone.code, head); return unscrub(undone); }
       if (callerRuns(caller.conversationId) >= RUNS_PER_CALLER || runs.size + holds.size >= RUNS_MAX) { giveBackLate(); return unscrub(named('too_many_runs')); }
       // A ONCE-GRANT IS SPENT BEFORE THE RUN (a grant never runs twice): still the very row the verdict read — a lock, the switch
       // or another run of this conversation took it meanwhile ⇒ nothing runs
-      const spent = [];
       for (const a of admitted) {
         if (grants.get(a.pair) !== a.g || !(a.g.until > now())) { note('use_not_granted', head); return unscrub(named('use_not_granted')); }
         if (a.g.once) spent.push(a);
@@ -3147,7 +3155,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       // L3 (int331) + round 14: a once-grant is spent only when a child RAN — restore it when nothing ran (entry_unknown / too-short
       // / spawn_failed), but NEVER across a lock (the epoch moved, or the vault is no longer unlocked): a lock ends every grant
       // (vault_locked is not in BURNED; onLocked cleared them), so restoreOnce must not bring a spent once-grant back after one.
-      const BURNED = new Set(['use_not_granted', 'owner_unread', 'owner_not_shown', 'entry_unknown', 'entry_too_short_to_mask', 'spawn_failed', 'run_path_unsafe', 'git_not_on_seal', 'tool_not_sealed',
+      const BURNED = new Set(['use_not_granted', 'owner_unread', 'owner_not_shown', 'entry_not_runnable', 'entry_unknown', 'entry_too_short_to_mask', 'spawn_failed', 'run_path_unsafe', 'git_not_on_seal', 'tool_not_sealed',
         'file_missing', 'file_damaged', 'file_unreadable', 'file_moved', 'caller_gone', 'file_needs_file', 'file_too_large_for_a_run']);   // lane lg-vault-file cure (round 2): a sealed file that could not be read, or a caller gone while its file was read — nothing ran: the once-grant comes back
       // round 3 (the cure's second read, BLOCKER): `caller_gone` is burned only when NOTHING RAN — a child that ran and was stopped
       // because its caller left answers it `killed` (as a lock's does), and its once-grant ENDS as used: an agent that kills its own
@@ -3159,7 +3167,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       if (open) giveBackLate(); return r; };   // wake-approve-card r6 (int361 over vault-agent-own's lock epoch): a once-grant that RAN ends on its record («allowed once · ended HH:MM»); a burned one is restored (never across a lock)   // round 23: a BURNED refusal after the spend gives the late pass back too (nothing ran)
       if (sealedTool && toolFd != null && !toolSealed(spec.tool, toolFd)) { note('tool_not_sealed', { ...head, tool: toolName, why: 'ownership changed between the hash and the spawn' }); return restoreOnce(unscrub(named('tool_not_sealed', { tool: toolName, words: "the tool's ownership changed between the hub's check and the run — a root-owned program became writable before it could start, so it was not run; nothing ran" }))); }   // round 15: tool_changed's one remaining case — a sealed tool whose fstat ownership moved before the exec; round 16 (MINOR): a refusal AFTER the spend restores the once-grant (nothing ran), and the words say THIS path's cause
       fdHandedOff = true;
-      const out = spawnRun({ caller, spec, sharedIds, shape, head, verdict, askId, place, base, signal, t0, note, receipt: runReceipt, toolFd, closeTool, toolName, scrub, lg0, onRan: () => { for (const a of spent) a.g.ran = true; } });   // (r1825) a child STARTED: the once-grants it spent RAN
+      const out = spawnRun({ caller, spec, sharedIds, shape, head, verdict, askId, place, base, signal, t0, note, receipt: runReceipt, toolFd, closeTool, toolName, scrub, lg0, unjudged, onRan: () => { for (const a of spent) a.g.ran = true; } });   // (r1825) a child STARTED: the once-grants it spent RAN
       const nextOf = (r) => (r && r.ok && recipe && (verdict.by === 'once' || verdict.by === 'late') ? { ...r, next: recipe.words } : r);   // lane vault-standing-request: a run the owner let through ONCE says the standing road
       return out && typeof out.then === 'function' ? out.finally(() => scrub.close()).then(restoreOnce).then(nextOf) : nextOf(restoreOnce(unscrub(out)));   // THE SCAN OFF THE LOOP: the worker never outlives the run — every road out of spawnRun ends it (a no-op after its end)
     } finally {
@@ -3168,7 +3176,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     }
   }
 
-  async function spawnRun({ caller, spec, sharedIds = new Set(), head, verdict, askId, place, base, signal, t0, note, receipt, toolFd, closeTool, toolName, scrub, onRan = null, lg0 = lockGen }) {
+  async function spawnRun({ caller, spec, sharedIds = new Set(), head, verdict, askId, place, base, signal, t0, note, receipt, toolFd, closeTool, toolName, scrub, unjudged, onRan = null, lg0 = lockGen }) {
     // round 11: the sealed env is built HERE, at the spawn. The PATH is the set of root-owned realpaths computed ONCE at boot; if a
     // runSeal tool has no safe system dir to run from (a root hub, or git only under a writable prefix) the run is refused BY NAME.
     // round 14 (MAJOR): the SEAL's host comes ONLY from gh's ROUTING inputs — -R/--repo, --hostname, GH_HOST, a spec positional's
@@ -3221,8 +3229,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // base64 / hex in 64-character pieces, every line of ≥ 16 B, a long line's pieces, the trimmed whole ≤ 4 KiB; PEM armor out) —
     // never a masker of its own (the cure's index and stepper are gone: one scrubber cannot disagree with itself), never on the loop.
     // A lock (its epoch moved) or the caller gone while the file was read stops it HERE: nothing spawns, never spawn-then-stop.
-    const stopIf = () => { if (lockGen !== lg0 || vaultState() !== 'unlocked') throw Object.assign(new Error('locked'), { code: 'vault_locked' }); if (signal && signal.aborted) throw Object.assign(new Error('gone'), { code: 'caller_gone' }); };
-    const stopped = (e) => { dropValues(); closeTool(); if (e.code === 'vault_locked') { try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-run')); } catch { } } note(e.code, { ...head }); return named(e.code); };
+    const stopIf = () => { if (lockGen !== lg0 || vaultState() !== 'unlocked') throw Object.assign(new Error('locked'), { code: 'vault_locked' }); if (signal && signal.aborted) throw Object.assign(new Error('gone'), { code: 'caller_gone' }); const u = unjudged(); if (u) throw Object.assign(new Error('unjudged'), { code: u.code, answer: u }); };
+    const stopped = (e) => { dropValues(); closeTool(); if (e.code === 'vault_locked') { try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-run')); } catch { } } note(e.code, { ...head }); return e.answer || named(e.code); };
     try { stopIf(); } catch (e) { return stopped(e); }
     // 主开发 r4625 (1): THE CHECKS ASKED AGAIN AFTER THE READ — an entry re-put under the same name while the run waited (its scan
     // worker, a card, the read) can turn a text reference into a file, or a file past the figure; refused by the same names, nothing
