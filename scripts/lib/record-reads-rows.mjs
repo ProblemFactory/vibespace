@@ -39,6 +39,7 @@ export const UNFIRED = Object.freeze({
   'a timer of 2 s, (a callback) [usage-cache-folder]': 'the bound of a wait, taken off by the answer it waits for: a look of the readings\' folder; it is told as held',
   'a timer of 2.5 s, left [usage-pool-engine]': 'the pace between two continues offered: it lets the next one ask, whose gate has its rows',
   'a timer of 30 s, (a callback) [store-writer]': 'the bound of a wait, taken off by the answer it waits for: a write that is asked to be on the disk; the asker is told that it is not yet',
+  'a timer of 5 s, (a callback) [usage-cache-folder]': 'the bound of a wait, taken off by the answer it waits for: one file of the readings\' folder; past it the folder\'s reply lands without that file',
   'a timer of 502 s, look [usage-pool-engine]': 'a later try of a chain whose first is brought: a restart that was kept back is asked once more, ten minutes on, where no stop was heard before; it reads the conversation\'s link, and then asks what the row «a conversation is started again on another member» measures',
   'a timer of 570 s, armResetHoldTimer [usage-pool-engine]': 'a later try of a chain whose first is brought: the end of a reset credit\'s hold, ten minutes on: the hold is let go, and the pool\'s next pass is the list\'s',
   'a timer of 6 s, (a callback) [accounts]': 'the bound of a wait, taken off by the answer it waits for: the members\' sign-ins read for a person\'s press',

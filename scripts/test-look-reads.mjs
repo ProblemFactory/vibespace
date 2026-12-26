@@ -150,7 +150,8 @@ GROUPS.push({ name: 'by a listener, claude, a pool of three', hub: { backend: 'c
   { name: 'a reading is written, less used than before', before: (c) => [() => { c.next = later(c, { fiveHour: { utilization: 0.1, usedPercent: 10 } }); }], step: write },
   { name: 'a reading is written, of a new window', before: (c) => [() => { c.next = later(c, { fiveHour: { utilization: 0.01, usedPercent: 1, resetsAt: Math.floor(Date.now() / 1000) + 5 * 3600 } }); }], step: write },
   { name: 'a reading is written over damaged bytes', before: (c) => [() => { c.next = later(c); fs.writeFileSync(file0(c), '{"fetchedAt": 1'); }], step: write },
-  { name: 'an account reads again, a notice of it standing', before: (c) => waiting(c, () => c.w.eng.spendGuard.authorize({ reason: 'auto-resume', ...asks(c) })), step: guard('auto-resume').step },
+  // …both asked for a press (a proposal's words: `owed: 'press'`), of the files themselves: what nobody pressed for stands on what the hub knows, and files and ends no notice in its own look (B-54e3 c3a)
+  { name: 'an account reads again, a notice of it standing', before: (c) => waiting(c, () => c.w.eng.spendGuard.authorize({ reason: 'auto-resume', owed: 'press', ...asks(c) })), step: (c) => c.w.eng.spendGuard.authorize({ reason: 'auto-resume', owed: 'press', ...asks(c), hold: false }) },
   { name: 'the spending limits are changed', before: none, step: () => SG.noteLimitsWritten({ perIdentityHour: 30 }, { perIdentityHour: 20 }) },
   { name: 'the spend guard may judge again, and nobody waits', before: none, step: () => SG.noteGateFree(['ledger-held-elsewhere']) },
   { name: 'a conversation\'s link is moved', before: none, step: (c) => c.w.am.ensureSessionPoolLink(c.w.P, c.sid, c.w.members[1], { why: 'a made-up move' }) },
@@ -161,7 +162,7 @@ console.log('① WHAT EACH LOOK ASKS OF A DISK ON THE LOOP');
 const { got } = await runRows({ part: 'looks', groups: GROUPS, check: ok });
 { const sent = [...got].filter(([k]) => / · the continue is sent$/.test(k)); ok(sent.length > 3 && sent.every(([, m]) => !!m && m.doors.includes('written to the program\'s input')), `a row that says a continue is sent has written one, of every harness that has one (${sent.length})`, sent.filter(([, m]) => !m || !m.doors.includes('written to the program\'s input')).map(([k, m]) => [k, m && m.doors])); }
 // B-54e3 c3a: a hub whose keepers read knows who pays and what that account has left: a row whose answer is «not known recently enough» has measured a wait, not a look
-const WAITS = {};
+const WAITS = { 'codex, a pool of three · the spend guard: auto-resume — the slot record not in memory: picture-old': 'the rows of that record are a picture like the others: let go of just now, they are read again off the loop, and the turn is asked again then' };
 { const o = against(new Set([...got].filter(([, m]) => m && m.answer && isPictureWhy(m.answer.why)).map(([k, m]) => `${k}: ${m.answer.why}`)), WAITS); ok(!o.unlisted.length && !o.stale.length, 'no look waits for what the hub does not know, but those of WAITS with why', o); }
 
 console.log('\n② RED CONTROLS: A BEAT, A LISTENER, A BRIDGE THAT NEVER SPOKE');
