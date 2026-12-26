@@ -2802,11 +2802,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const back = await stampedFor(cid, shown, now, 'the post\'s claim stamp');   // the claim door: a process that dies inside the post leaves the stamp, the next boot says so (R4); r9100 (a): a stamp that did not land ⇒ the post does not go (its fresh charge given back)
     // the inbox it has NOW: its CLI may have started again while the stamp was waited for — or it ENDED: no post, and the attempt that follows at once says so by today's own road (no live inbox: its words are kept)
     const to = back ? null : peerMsg.findPeer(cid);
-    if (!to) {
+    // …and WHO PAYS NOW (B-54e3 c3a, M2): the pool may have moved it in that wait — not the account that was judged: not posted, and asked anew at once
+    const moved = !!to && !!(charged && charged.hold) && typeof spendStands === 'function' && !spendStands({ hold: charged.hold, session: localSessionFor(cid), fresh: true });
+    if (!to || moved) {
       if (charged && charged.holdAt === now && shown[0].charged === charged) { releaseHoldOf(shown[0]); shown[0].charged = null; }   // only THIS attempt's fresh verdict
       giveBack({ attempted: false });
       for (const e of shown) delete e.inflight;
-      putBack(cid, shown, back || { at: clock.now(), why: 'no-inbox' }, 'the post');
+      putBack(cid, shown, back || { at: clock.now(), why: moved ? 'account' : 'no-inbox' }, 'the post');
       return;
     }
     const busy = busyOf(cid);
@@ -4073,7 +4075,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  last flush; a hub KILLED in that wait loses them, as it does a post on its way.
    *  B-54e3 c3a (M4): so does one refused for what the hub knows of who pays, or for the turn before it on its account: the lift of its own conversation, as long.
    *  Past it the words go to the stash as ever, and what its caller files there is OWED TO THAT LIFT (`lift` of its miss: the stash hands it over once, by itself,
-   *  src/server/stash-handover.js), and so is a connection's, which waited before (`owesLift`). Not where the caller keeps such a wake itself (`parksPicture`: a group's) */
+   *  src/server/stash-handover.js), and so is a connection's, which waited before (`owesLift`). Not where the caller keeps such a wake itself (`parksPicture`: a group's),
+   *  and never one that may wake nobody (`noWake`): a lift would start the turn it was not to start, so its words wait for the next prompt, as at a yes that finds no turn to join */
   async function deliverAtLanding(cid, text, { atLanding = true, parksPicture = false, ...opts } = {}) {
     const SG = require('./spend-guard.js'), from = Date.now();
     let r = await deliverToConversation(cid, text, opts);
@@ -4099,7 +4102,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const since = follows.stamp(cid, clock.now()), wall = follows.stamp(cid, Date.now()); let r = null;
     try { r = await deliverAtLanding(cid, text, { ...opts, since }); return r; }
     finally {
-      const lift = r && r.refused === 'spend' && SA.isPictureWhy(r.why) && !r.parked && !r.fell && !opts.parksPicture && (owesLift || opts.atLanding !== false) ? { why: r.why, places: r.places || null } : null;
+      const lift = r && r.refused === 'spend' && SA.isPictureWhy(r.why) && !r.parked && !r.fell && !opts.parksPicture && opts.noWake !== true && (owesLift || opts.atLanding !== false) ? { why: r.why, places: r.places || null } : null;
       if (!(r && r.ok)) noteMiss(cid, text, since, wall, { from: opts.fromName, ended: !!(r && r.notRunning && !r.parked), lift }); postOver(cid, since);
     }
   }

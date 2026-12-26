@@ -276,6 +276,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const d = getDeliver();
     const wid = ownWidOf(cid);   // B-6721: by the ladder's predicate (a pending fork listed before its live parent was picked)
     const s = wid != null ? activeSessions.get(wid) : null;
+    // B-54e3 c3a: words owed to a lift by themselves (`sids`), and no session of it stands at that lift: it may be starting anew just now (a restart, its account changed) — looked at again, AWAY_LOOKS times, before they are left to its next turn
+    if (d && !s && !closed && owed && owed.sids && (owed.away = (owed.away || 0) + 1) <= AWAY_LOOKS) { const f = { cid: marking(cid) }; floors.add(f); schedule(() => { floors.delete(f); runArmed(f.cid, why, true, owed).catch(over); }, AWAY_LOOK_MS); return; }
     if (!d || !s) { armMisses.delete(cid); over(); if (owed) log.log?.(`[stash] ${cid}: it does not run now — its waiting notices go with its next turn, not by themselves`); return; }
     const floor = Number(d.RETRY_FLOOR_MS) || 30 * 1000;
     const since = typeof d.sincePost === 'function' ? d.sincePost(cid) : Infinity;
@@ -305,7 +307,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       armedHeld.set(marking(cid), { cid, held: String(r.why), places: r.places || null, why, upTo: own ? -1 : Math.max(0, ...noticesOf(cid).map(tsOf)), sids: meant.length ? new Map(meant) : null }); waitForLift(r.why, r.places); return;
     }
     const again = !!r && (r.ok || r.code === 'in_flight') && comeBack(cid, passed);   // what another answer holds was left to it: looked at again by itself (nobody may type there); a press on its way took the rest, and a press comes back for nothing
-    if (r && r.ok) log.log?.(`[stash] ${cid}: ${r.delivered} waiting notice(s) posted as a message ${why === LIFTED ? 'at the lift of what had held them' : 'after the turn ended'} (hand-over ${r.id}, lane ${r.lane || '?'}${r.held ? `, ${r.held} more held` : ''})`);
+    if (r && r.ok) log.log?.(`[stash] ${cid}: ${r.delivered} waiting notice(s) ${why === LIFTED ? 'posted as a message at the lift of what had held them' : 'posted as a message after the turn ended'} (hand-over ${r.id}, lane ${r.lane || '?'}${r.held ? `, ${r.held} more held` : ''})`);
     else log.log?.(`[stash] ${cid}: the armed hand-over ${why === LIFTED ? 'at its lift' : 'after the turn end'} was ${r && r.cameBack ? 'handed back' : 'not made'} — ${(r && r.code) || 'unknown'}: ${(r && r.error) || ''} (the notices keep waiting; ${again ? 'looked at again by itself' : 'the next prompt re-arms it'})`);
   }
   /** B-574d SET TWO (主开发 r15177): AN ARMED HAND-OVER WHOSE CLAIM WAS NOT ON DISK IN TIME POSTED NOTHING, AND IS ARMED AGAIN — nobody may type in
@@ -478,7 +480,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   const tsOf = (e) => Number(e && e.ts) || 0, noticesOf = (cid) => { const w = allWaiting(cid); return [...w.msg, ...w.jobs, ...w.retry]; };   // one an answer holds too: its claim may end with nobody told
   const owes = (q, e) => tsOf(e) <= q.upTo || !!(q.sids && e && q.sids.has(e.sid));
   const heldBy = (cid, q) => noticesOf(cid).filter((e) => owes(q, e));   // of what waits, what stood at that refusal
-  const LIFTED = 'lifted';
+  const LIFTED = 'lifted', AWAY_LOOKS = 2, AWAY_LOOK_MS = 30 * 1000;
   /** B-54e3 c3a (主开发 r16118 (A), M5): A MESSAGE WHOSE DELIVERY WAITED ITS TEN SECONDS FOR THE TURN BEFORE IT ON ITS ACCOUNT, OR FOR WHAT THE HUB KNOWS OF WHO PAYS, and was filed
    *  here: the lift hands it over, once, with all that waits for that conversation; without it an idle conversation would hear nothing until somebody typed there. An older notice, which
    *  waits for a prompt, is no reason of its own (`sids`). One armed already keeps what it is armed for, and waits for the newest refusal */

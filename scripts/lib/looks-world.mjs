@@ -1,4 +1,4 @@
-// scripts/lib/looks-world.mjs — THE ONE WORLD of test-spend-looks and test-spend-looks-turns (B-54e3 c3a, lane hub-loop-stalls: one suite read 12.9 s
+// scripts/lib/looks-world.mjs — THE ONE WORLD of test-spend-looks, test-spend-looks-turns and test-spend-looks-kept (B-54e3 c3a, lane hub-loop-stalls: one suite read 12.9 s
 // by itself and is two now): the first suite's own lines, moved word for word — a conversation whose link, sign-ins and readings the hub's keepers have read,
 // `quiet`: what a keeper answers instead; the guard over that scene's own facts, its keepers and its timers in the leg's hand; the copies of the guard and the
 // engine; the disk's calls counted; a pool that restarts its conversations. Over the world of the who-pays suites (payer-world.mjs). Each suite has its own check,
@@ -74,4 +74,22 @@ async function restarts({ onPage = false, E = ENGINE } = {}) {
   return { ...sc, pg, road: at.road, go: () => sc.eng.sendColdRestart(sc.P, target(sc.sid)) };
 }
 
-export { KP, MU, CONTINUE_KEPT, guardWith, engineOf, ENGINE, ASKS, onTheLoop, later, sec, reading, NEVER, OLD, JUST, REFUSED, awake, ask, keeps, handed, heard, paidOn, restarts, RR, engText, AR_REL, now };
+// ── TWO AND MORE OF THEM ON ONE ACCOUNT ──
+const word = (v) => (v.ok ? 'goes' : v.why);
+/** an account's sign-in and reading are read from the disk anew, and the guard's ask of them comes home */
+const anew = async (sc, H, key = sc.id.B) => { await sleep(4); sc.am.displayRefresh(key); await sc.am.displaySettled(); await sc.eng.usageFolder.refresh(); await (H ? H.land() : sleep(3)); };
+/** one more conversation of `a`'s pool, known like the first: its link (a Codex one has none: it holds the pool's default, A), and its row of the slot record, which the first look that misses it reads */
+const joins = async (a, c) => { if (a.backend !== 'codex') a.am._landLink(a.P, c.sid, { to: a.id.B }, a.am.linkReadBegins()); await until(() => quietly(() => KP.known(() => { a.eng.payerUnknownOf(c.s); a.eng.noMemberOf(c.s); a.eng.fireIdentityFor(c.s); })).missing.length === 0); };
+/** `n` conversations of that pool, a b c…, all on one account (B by their links; Codex: A) and known. `yes`: a turn nobody typed is asked for and, allowed, sent; `again`: that account's sign-in
+ *  and reading are read from the disk anew and the guard's ask of them comes home; `next`: whose wait was lifted, in order */
+async function talks(n, { G = GUARD, E = ENGINE, backend = 'claude', own = false } = {}) {
+  const a = await awake({ E, backend }), all = [a]; for (let i = 1; i < n; i++) all.push(await scene(backend === 'codex' ? 'default' : 'own', { w: a.W, E, backend }));
+  await a.links.beat(); for (const c of all.slice(1)) await joins(a, c);
+  const H = own ? null : handed(a, { G }), g = own ? a.eng.spendGuard : H.g, h = heard(), name = (p) => 'abcdef'[all.findIndex((c) => p === `look:${c.sid}`)] || '';
+  if (own) await until(() => ask(g, a).ok);
+  const yes = (c, { kept = true, ...o } = {}) => { const v = ask(g, c, { hold: true, ...o }); if (kept) keeps(v, G); if (v.ok && o.sent !== false) g.note({ reason: o.reason || 'job-notification', session: c.s, identity: v.identity, hold: v.hold }); return o.sent === false ? v : word(v); };
+  return { all, H, g, a, h, yes, next: () => h.places.map(name).join(''), spoke: async (c) => { g.turnSpoke(c.s); await sleep(3); }, paid: () => paidOn(g, a),
+    again: () => anew(a, H, backend === 'codex' ? a.id.A : a.id.B) };
+}
+
+export { word, anew, talks, joins, KP, MU, CONTINUE_KEPT, guardWith, engineOf, ENGINE, ASKS, onTheLoop, later, sec, reading, NEVER, OLD, JUST, REFUSED, awake, ask, keeps, handed, heard, paidOn, restarts, RR, engText, AR_REL, now };

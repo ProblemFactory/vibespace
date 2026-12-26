@@ -180,13 +180,15 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       if (mine && mine.threw) throw mine.threw;
       const q = mine ? mine.q : scope && judged && quotaVerdictFor ? quotaVerdictFor(scope, { session: bills }) : null;
       limit = q ? (q.readingUnread ? { unread: true, why: `its account's usage reading cannot be told (${q.reason})` } : { usable: q.usable !== false, blockedUntil: Number(q.blockedUntil) || null }) : null;   // r3136: the reading's hold waits by name   // no reading at all: the guard's
-    } catch (e) { limit = { unread: true, why: `its account's limit could not be read (${String((e && e.message) || e).slice(0, 120)})` }; log(`[delivery-wake] ${cid}: ${limit.why} — it waits`); }
+    } catch (e) { limit = { unread: true, late: !!(e && e.code === 'ETIMEDOUT'), why: `its account's limit could not be read (${String((e && e.message) || e).slice(0, 120)})` }; log(`[delivery-wake] ${cid}: ${limit.why} — it waits`); }
     let probe = null;
     if (verdict.ok && ended.ok && identity && !(limit && (limit.usable === false || limit.unread))) {
       try { const v = askGuard(identity); probe = v && v.ok === true ? { ok: true } : { ok: false, reason: agentSpendWords(v), spendWhy: (v && v.why) || null, places: (v && v.places) || null }; }   // B-ef83 unit 1: the why rides (a held gate keeps the owed wake)
       catch (e) { probe = { ok: false, reason: (e && e.message) || String(e) }; }
     }
     const g = D.gate({ verdict, ended, identity, limit, probe });
+    // B-54e3 c3a: a limit the disk did not answer for in time is NOT KNOWN, no refusal for good: the wake stays owed, set aside, and is asked again a minute later (conversation-deliver.js asideHeld). A reading that is there and cannot be read refuses it by name, as ever
+    if (g.code === 'limit_unread' && limit.late) return { ok: false, outcome: 'held', code: 'held', why: g.why };
     // every answer carries `ok` / `why` too: a key's conversations.resume that JOINS this entry reads the wake's answer in its own shape
     if (!g.go) return Object.defineProperty({ ok: false, outcome: 'refused', code: g.code, why: g.why, until: g.until || null, ended: how.kind, by: how.by || null, ...(g.code === 'spend' && probe && probe.spendWhy ? { spendWhy: probe.spendWhy } : {}) }, 'places', { value: (g.code === 'spend' && probe && probe.places) || null });   // `places` (B-54e3 c3a): whose lift it waits for
     const sh = getStashHandover();

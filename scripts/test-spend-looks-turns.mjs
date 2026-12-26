@@ -8,27 +8,11 @@
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { checker } from './lib/check.mjs';
 import { read, sleep, until, GUARD, quietly, scene, timedRig, wakeRig, diskBack } from './lib/payer-world.mjs';   // the world of the who-pays suites
-import { KP, MU, CONTINUE_KEPT, guardWith, engineOf, ENGINE, later, sec, NEVER, JUST, awake, ask, keeps, handed, heard, paidOn, restarts, engText, AR_REL, now } from './lib/looks-world.mjs';   // …and the ONE world of the two suites of the look
+import { word, anew, talks, joins, MU, CONTINUE_KEPT, guardWith, engineOf, ENGINE, later, sec, NEVER, JUST, awake, ask, keeps, handed, heard, paidOn, restarts, engText, AR_REL, now } from './lib/looks-world.mjs';   // …and the ONE world of the two suites of the look
 import { pageSaysYes, target } from './pool-never-bill-world.mjs';   // the restarts' own: the hub's road, a page that has it open
 const { ok, report } = checker();
 
 console.log('⑤ one at a time on one account: the next yes needs that account read after the last one, and the first word of the turn before it');
-const word = (v) => (v.ok ? 'goes' : v.why);
-/** an account's sign-in and reading are read from the disk anew, and the guard's ask of them comes home */
-const anew = async (sc, H, key = sc.id.B) => { await sleep(4); sc.am.displayRefresh(key); await sc.am.displaySettled(); await sc.eng.usageFolder.refresh(); await (H ? H.land() : sleep(3)); };
-/** one more conversation of `a`'s pool, known like the first: its link (a Codex one has none: it holds the pool's default, A), and its row of the slot record, which the first look that misses it reads */
-const joins = async (a, c) => { if (a.backend !== 'codex') a.am._landLink(a.P, c.sid, { to: a.id.B }, a.am.linkReadBegins()); await until(() => quietly(() => KP.known(() => { a.eng.payerUnknownOf(c.s); a.eng.noMemberOf(c.s); a.eng.fireIdentityFor(c.s); })).missing.length === 0); };
-/** `n` conversations of that pool, a b c…, all on one account (B by their links; Codex: A) and known. `yes`: a turn nobody typed is asked for and, allowed, sent; `again`: that account's sign-in
- *  and reading are read from the disk anew and the guard's ask of them comes home; `next`: whose wait was lifted, in order */
-async function talks(n, { G = GUARD, E = ENGINE, backend = 'claude', own = false } = {}) {
-  const a = await awake({ E, backend }), all = [a]; for (let i = 1; i < n; i++) all.push(await scene(backend === 'codex' ? 'default' : 'own', { w: a.W, E, backend }));
-  await a.links.beat(); for (const c of all.slice(1)) await joins(a, c);
-  const H = own ? null : handed(a, { G }), g = own ? a.eng.spendGuard : H.g, h = heard(), name = (p) => 'abcdef'[all.findIndex((c) => p === `look:${c.sid}`)] || '';
-  if (own) await until(() => ask(g, a).ok);
-  const yes = (c, { kept = true, ...o } = {}) => { const v = ask(g, c, { hold: true, ...o }); if (kept) keeps(v, G); if (v.ok && o.sent !== false) g.note({ reason: o.reason || 'job-notification', session: c.s, identity: v.identity, hold: v.hold }); return o.sent === false ? v : word(v); };
-  return { all, H, g, a, h, yes, next: () => h.places.map(name).join(''), spoke: async (c) => { g.turnSpoke(c.s); await sleep(3); }, paid: () => paidOn(g, a),
-    again: () => anew(a, H, backend === 'codex' ? a.id.A : a.id.B) };
-}
 { // two conversations, one account, one picture
   const two = async (G, { read = false } = {}) => {   // `read`: that account is read anew before the first turn has said a word
     const t = await talks(2, { G }), [a, b] = t.all, o = { first: `${t.yes(a)} ${t.yes(b)}`, paid: t.paid(), told: t.H.open() };
@@ -181,31 +165,6 @@ async function talks(n, { G = GUARD, E = ENGINE, backend = 'claude', own = false
   ok(g.first === '0 picture-old 0' && g.sent === 1 && g.paid === 'B 1', 'a continue whose record landed when its link was not known any more: nothing is sent or counted, it waits for that link, then for its account read anew (a yes was given on that picture), and goes at that lift', g);
   ok(s.sent === 1 && s.paid === 'B 1', '…and where it is known again by then it is asked again at once', s);
   ok(x.sent === 0 && sx.sent === 0, 'RED (put back and asked by nobody): it never goes', { x, sx });
-}
-{ // a parked message tried again: its first try's yes is no longer the newest on that account
-  const DL = 'src/server/conversation-deliver.js', parked = async (Dl) => {
-    const t = await talks(2), [a, b] = t.all, R = wakeRig(a, t.H, { live: true, ...(Dl ? { Dl } : {}) }), o = {}; R.hook.post = { ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 };
-    const r = await R.deliver.deliverToConversation(R.cid, 'a made-up wake', { kind: 'notification', spendReason: 'job-notification', fromName: 'Tester', retry: { producer: 'test', meta: {} } }); o.first = `${!!(r && r.parked)} ${R.posts.length}`;
-    later(61e3); await t.again(); o.b = t.yes(b); await R.run(31e3); o.held = `${R.posts.length} ${t.H.says.at(-1)}`; await t.spoke(b); await t.again(); for (let i = 0; i < 40 && R.posts.length < 2; i++) { await R.run(50); await sleep(2); } now(); t.h.off(); return { ...o, posts: R.posts.length, paid: t.paid() };
-  };
-  const g = await parked(), x = await parked(MU.load(DL, anchored(read(DL), "if (typeof spendStands === 'function' && !spendStands(", "if (false && !spendStands(", 'an old yes used'), 'delivery-old-yes'));
-  ok(g.first === 'true 1' && g.b === 'goes' && g.held === '1 picture-next' && g.posts === 2 && g.paid === 'B 2', 'a message whose first try did not get through is tried again half a minute later: meanwhile another turn went on that account, so its yes is given back, and it goes behind that turn', g);
-  ok(x.held.startsWith('2 '), 'RED (the yes of its first try used again): it goes beside the other turn', x);
-}
-{ // the turn before it says nothing for longer than a delivery waits: its words go to the list, and are handed over once at the lift
-  const SHR = 'src/server/stash-handover.js', kept = async ({ Sh = null, mine = true, owes = false } = {}) => {
-    const t = await talks(2), [a, b] = t.all, R = wakeRig(a, t.H, { live: true, ...(Sh ? { Sh } : {}) }), was = GUARD.LEDGER_WAIT_MS, o = {}; t.yes(b); R.keep('an older notice, for its next turn');
-    GUARD.LEDGER_WAIT_MS = 25; try { const r = await R.deliver.deliverToConversation(R.cid, 'a made-up wake', { kind: 'notification', spendReason: 'job-notification', fromName: 'Tester', ...(owes ? { atLanding: false, owesLift: true } : {}) }); o.held = `${r.why} ${R.posts.length}`; if (!r.ok) R.keep('a made-up wake'); } finally { GUARD.LEDGER_WAIT_MS = was; }
-    o.waits = R.kept(); if (!mine) R.deliver.drainStash(R.cid, new Set(R.deliver.stashEntries(R.cid).filter((e) => /made-up/.test(e.text))));   // a prompt took it
-    await t.spoke(b); await t.again(); for (let i = 0; i < 40 && !R.posts.length; i++) { await R.run(50); await sleep(2); } await R.run(50); t.h.off();
-    const x = String((R.posts[0] || {}).text || ''); return { ...o, posts: R.posts.length, words: /delivers the 2 notice\(s\) that waited until a turn could be started here/.test(x) && /an older notice/.test(x) && /a made-up wake/.test(x), left: R.kept(), paid: t.paid() };
-  };
-  const g = await kept(), c = await kept({ owes: true }), n = await kept({ mine: false }), SHT = read(SHR);
-  const x = await kept({ Sh: MU.load(SHR, anchored(SHT, "if (d0 && typeof d0.onLiftOwed === 'function') d0.onLiftOwed(liftOwed);", '', 'words owed to no lift'), 'words-no-lift') }), y = await kept({ mine: false, Sh: MU.load(SHR, anchored(SHT, '|| !!(q.sids && e && q.sids.has(e.sid))', '|| true', 'any notice a reason'), 'any-notice-a-reason') });
-  ok([g, c].every((r) => r.held === 'picture-next 0' && r.waits === 2 && r.posts === 1 && r.words && r.left === 0 && r.paid === 'B 2'), 'past its wait the message is kept with what waits for that conversation; when the turn before it has said its word all of it is handed over in one message, by itself, and says why; a connection\'s, which waited before it was sent, the same', { g, c });
-  ok(n.waits === 2 && n.posts === 0 && n.left === 1 && n.paid === 'B 1', '…a prompt took it meanwhile: the older notice, which waits for a prompt, starts no turn', n);
-  ok(x.posts === 0 && x.left === 2, 'RED (owed to no lift): an idle conversation hears nothing until somebody types there', x);
-  ok(y.posts === 1, 'RED (any notice is a reason): a turn is billed for one that waits for a prompt', y);
 }
 diskBack();
 report();

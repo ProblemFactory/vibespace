@@ -8,7 +8,7 @@
 //   ③ who is told: nobody for a minute, then one item and the agent that asked; the item is over at the lift
 //   ④ the askers (M2): from a road's first line to its send, whom it bills is one question to what the hub knows, and its answer goes to the guard,
 //      the send and the count: a continue, a restart by a page and by the hub, an owed wake and its account's limit, a stored reset credit
-// ⑤, one at a time on one account (M4), is its own suite over the same world: test-spend-looks-turns (scripts/lib/looks-world.mjs).
+// ⑤, one at a time on one account (M4), is its own suite over the same world: test-spend-looks-turns (scripts/lib/looks-world.mjs). ⑥, what is kept for its turn: test-spend-looks-kept.
 // The restart and the reset credit held the same way: test-spend-ledger-producers. Every account, sign-in, link and reading is made up; the guard's
 // timers are in the leg's hand.
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
@@ -180,10 +180,10 @@ const ROADS = {
   ok(held === 'picture-old 0 link' && T.sent.length === 1 && paidOn(H.g, sc) === 'B 1', '…a continue the same: refused by what it could not be told, the link read again for it, sent once at the lift', { held, says: H.says, sent: T.sent.length, paid: paidOn(H.g, sc) });
 }
 { // the wake's limit is read off the loop: an await, and all of it is judged once more behind it
-  const wake = async (Dw, { moves = true, answer = null } = {}) => {
+  const wake = async (Dw, { moves = true, answer = null, rest = 0 } = {}) => {   // `rest`: so long after its first round is over
     const sc = await awake(), H = handed(sc), asked = []; let at = 'the first';
     const R = wakeRig(sc, H, { Dw, wake: { isPoolScope: () => false, usageCacheKeyFor: () => at, quotaVerdictFor: () => { asked.push('on the loop'); return null; }, quotaVerdictAhead: async (scope) => { asked.push(scope); await sleep(3); if (moves) at = 'the second'; return answer ? answer(scope) : { usable: scope !== 'the second', known: true, blockedUntil: Date.now() + 36e5 }; } } });
-    R.result(); for (let i = 0; i < 12 && !R.posts.length; i++) { await R.run(50); await sleep(5); } return { asked: asked.join(', '), posts: R.posts.length, says: H.says.join() };
+    const o = {}, round = async () => { for (let i = 0; i < 12 && !R.posts.length; i++) { await R.run(50); await sleep(5); } }; R.result(); await round(); if (rest) { o.early = R.posts.length; await R.run(rest); await round(); } return { ...o, asked: asked.join(', '), posts: R.posts.length, says: H.says.join() };
   };
   const g = await wake(DWO), x = await wake(MU.load('src/server/delivery-wake.js', anchored(read('src/server/delivery-wake.js'), 'const mine = asked && asked.scope === scope && !(asked.late && asked.n < LIMIT_ASKS) ? asked : null;', 'const mine = asked || null;', 'the first answer kept'), 'wake-first-answer'));
   ok(g.asked.startsWith('the first, the second') && g.posts === 0, 'its account changes while its limit is read: the limit of the one it would run on now is read too, and that one is at its limit: it does not start', g);
@@ -192,6 +192,9 @@ const ROADS = {
   const none = await wake(DWO, { moves: false, answer: () => null }), threw = await wake(DWO, { moves: false, answer: () => { throw new Error('made up'); } }), slow = await wake(DWO, { moves: false, answer: late(2) }), mute = await wake(DWO, { moves: false, answer: late(99) });
   ok(none.posts === 1 && none.asked === 'the first' && threw.posts === 0 && threw.asked === 'the first', 'no reading of its limit at all is no limit; a verdict that threw starts nothing', { none, threw });
   ok(slow.posts === 1 && slow.asked === 'the first, the first, the first' && mute.posts === 0 && mute.asked === 'the first, the first, the first' && !/allowed/.test(mute.says), 'a disk that does not answer in time is asked three times; it answers at the third: it starts; it never does: its limit is not known, and it does not start', { slow, mute });
+  const minute = await wake(DWO, { moves: false, answer: late(3), rest: 61e3 }), mx = await wake(MU.load('src/server/delivery-wake.js', anchored(DWT, "if (g.code === 'limit_unread' && limit.late) return", "if (false) return", 'a slow disk refuses for good'), 'wake-late-refused'), { moves: false, answer: late(3), rest: 61e3 }), tx = await wake(DWO, { moves: false, answer: () => { throw new Error('made up'); }, rest: 61e3 });
+  ok(minute.early === 0 && minute.posts === 1 && minute.asked === 'the first, the first, the first, the first', '…it is owed on, and asked again a minute later: the disk answers, and it starts', minute);
+  ok(mx.posts === 0 && mx.asked === 'the first, the first, the first' && tx.posts === 0 && tx.asked === 'the first', 'RED (refused for good): nobody asks it again; a limit that is there and cannot be read is refused by name, as ever', { mx, tx });
   const y = await wake(MU.load('src/server/delivery-wake.js', anchored(DWT, "now1.late = now1.threw.code === 'ETIMEDOUT';", 'now1.q = null; now1.threw = null;', 'a disk that says nothing taken for no limit'), 'wake-late-is-none'), { moves: false, answer: late(99) });
   ok(y.posts === 1 && y.asked === 'the first', 'RED (a disk that says nothing is «no limit»): it starts on an account whose limit nobody read', y);
   const says = async (E) => (await awake({ E })).eng.quotaVerdictAhead('made-up-key', {}).then(() => 'answers', (e) => String(e && e.code)), o = { read: await says(ENGINE), left: await says(engineOf(anchored(engText, 'const r = await poolReads.ahead(() => quotaVerdictFor(scope, opts)); if (!r.ran)', 'const r = { ran: false }; if (!r.ran)', 'a round left out'), 'round-left-out')) };
