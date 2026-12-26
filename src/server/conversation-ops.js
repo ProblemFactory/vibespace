@@ -1072,6 +1072,7 @@ function opsOver(getDeps) {
    *  its program ran on too, and what beginsHere and firstPrompt would have given it: the name typed for the window since, else the one stated in the start's form (row B-04ef), the pinned pool member. That account is written as the hub's own word (stated-picks ⑫, row B-a2bc), but where a
    *  person picked it for the start, still owed. One picked for the conversation before is laid there first (owedGoes: takesSaved), and a note never goes over a pick → true: written, or nothing to write */
   function savePicksLeft(id, s, cid, { next = false, ticks = next } = {}) {
+    typedRun.nameGone(s, cid);   // (a name typed for it is among what is saved here)
     const left = leftPicksOf(s), on = left && left.config.account; if (on && (s._picks || {}).account !== on) left.config.accountRan = on;
     const pin = next && s._poolPin && s._poolPin.memberId ? s._poolPin : null, own = (next && !(left && left.name) && s._startGave && s._startGave.name) || '';
     if (ticks) D().ticks?.wentOn(id, s, cid, { begun: true });   // (row B-604a: what was ticked for its window is offered with it, for nobody gives it any more; not with a branch that the window took and that was left before a word, as with any other one nobody spoke to)
@@ -1628,14 +1629,17 @@ const typedRuns = new WeakMap(), FINDS_NONE = 32768;   // characters of output: 
 // Neither of the two may break who asks: a program without a window, or a dead one that stays in the list, is worse than a chain
 const chainAsked = (f, what) => { try { return f(); } catch (e) { console.warn(`[file-checkpoint-chains] a start by a typed flag was not ${what} (${(e && e.code) || 'an error'})`); return null; } };
 // …AND THE NAME A PERSON TYPED BESIDE THAT FLAG (主开发 r17800) is that conversation's own where it has none, once the run is proven: by a turn that ended well, or by what it has written. Till then a mistyped id would be named; a window that shows another conversation by then,
-// and a run that ends unproven, leave it unsaved, and that is said. `nameDue` → the name to save now (once), '' = not now, or never · `nameLeft` → was one owed as that run ended
-const typedNames = new WeakMap();   // session → { id: the conversation it was typed for, name }
+// and a run that ends unproven, leave it unsaved, and that is said. `nameDue` → the name to save now (once), '' = not now, or never (`as`: whose conversation it is asked as, for a window that is nobody: heldAs) · `nameUnsaid` → is one owed still as that run ends: said once, and
+// kept, for an end that was refused leaves the run · `nameGone`: a window that leaves that conversation has its name saved there already (savePicksLeft)
+const typedNames = new WeakMap();   // session → { id: the conversation it was typed for, name, said }
 const shows = (s, id) => !!id && (s.backendSessionId === id || s.claudeSessionId === id);
 const typedRun = { begins: (s, name = '') => { const id = s.backendSessionId || s.claudeSessionId; typedRuns.set(s, { id, undo: null }); if (name) typedNames.set(s, { id, name }); },
-  nameDue: (s) => { const n = typedNames.get(s); return n && shows(s, n.id) && !typedRun.unproven(s) && typedNames.delete(s) ? n.name : ''; }, nameLeft: (s) => typedNames.delete(s), notes: (s, note) => { const t = typedRuns.get(s); if (t) t.undo = chainAsked(note, 'noted'); }, found: (s) => { typedRuns.delete(s); },
-  lost: (s) => { const t = typedRuns.get(s), it = !!t && String(s.buffer || '').length <= FINDS_NONE, undo = it && t.undo; if (it) t.none = true; if (undo) { t.undo = null; chainAsked(undo, 'taken back'); } return it; },   // → was it such a run, whatever id its window goes by now (the line that says so may carry one of its own, which the hub adopts)
+  nameDue: (s, as = s) => { const n = typedNames.get(s); return n && shows(as, n.id) && !typedRun.unproven(s) && typedNames.delete(s) ? n.name : ''; }, nameGone: (s, id) => { if ((typedNames.get(s) || {}).id === id) typedNames.delete(s); },
+  nameUnsaid: (s) => { const n = typedNames.get(s); return !!n && !n.said && (n.said = true); }, named: (s) => typedNames.has(s), echoed: (s, size) => { const t = typedRuns.get(s); if (t) t.echo = (t.echo || 0) + size(); }, wrote: (s) => String(s.buffer || '').length - ((typedRuns.get(s) || {}).echo || 0),   // (`echoed`: what this hub itself wrote there, a person's message: no word of the program)
+  notes: (s, note) => { const t = typedRuns.get(s); if (t) t.undo = chainAsked(note, 'noted'); }, found: (s) => { typedRuns.delete(s); },
+  lost: (s) => { const t = typedRuns.get(s), it = !!t && typedRun.wrote(s) <= FINDS_NONE, undo = it && t.undo; if (it) t.none = true; if (undo) { t.undo = null; chainAsked(undo, 'taken back'); } return it; },   // → was it such a run, whatever id its window goes by now (the line that says so may carry one of its own, which the hub adopts)
   none: (s) => (typedRuns.get(s) || {}).none === true,   // (…and it was said)
-  is: (s) => { const id = (typedRuns.get(s) || {}).id; return !!id && (s.backendSessionId === id || s.claudeSessionId === id); }, unproven: (s) => typedRun.is(s) && String(s.buffer || '').length <= FINDS_NONE };   // (a window that shows another conversation by now is that one's)
+  is: (s) => { const id = (typedRuns.get(s) || {}).id; return !!id && (s.backendSessionId === id || s.claudeSessionId === id); }, unproven: (s) => typedRun.is(s) && typedRun.wrote(s) <= FINDS_NONE };   // (a window that shows another conversation by now is that one's)
 function noteEnd(activeSessions, id, session) {
   const unread = session ? session._metaUnread : null, own = session && activeSessions.get(id) === session ? (unread ? unread.conv : addressableId(session)) : null; if (!own) return;
   let ends = lastEnds.get(activeSessions);
@@ -1654,7 +1658,7 @@ function endedPlaceOf(activeSessions, key) {
 function noteRun(activeSessions, id, session, { stands = null } = {}) {   // stands: noteOwed's
   if (!activeSessions || typeof id !== 'string' || !id) return;
   noteEnd(activeSessions, id, session);   // …before its values are asked: a run this hub met on another machine ended there too, though nobody could read what it ran with
-  const v = valuesOf(session); if (!v) return;
+  const v = valuesOf(session); if (!v) { if (typedRun.named(session)) noteOwed(activeSessions, id, session, { stands }); return; }   // (what it ran with is not known; the name typed for its conversation is)
   let runs = endedRuns.get(activeSessions);
   if (!runs) endedRuns.set(activeSessions, runs = new Map());
   runs.delete(id); const as = require('../window-standing.js').startAsNow(session); runs.set(id, as ? { ...v, startAs: as } : v);
@@ -1690,8 +1694,8 @@ const heldAs = (s) => {
 
 function noteOwed(activeSessions, id, session, { sure = false, stands = null } = {}) {
   if (session._nextWaits) { session._picks = { ...PICKS.SAVED }; return null; }   // (row B-0848: its window ended before anybody spoke to this next conversation: it is left empty, under no name)
-  const typed = typedRun.nameDue(session); if (typed) session._picks = PICKS.nameAlong(session, typed); else if (typedRun.nameLeft(session)) saidDropped(lineWindow(id), 'unproven', ['name']);   // (…of a run that ended before the next look at what is owed, or before anything said that its program had that conversation)
-  const held = heldAs(session); if (!PICKS.owes(session) || (sure && !(addressableId(held) && PICKS.paysOf(held, begunWord(held)) === 'all'))) return null;
+  const held = heldAs(session); if (typedRun.named(session)) { const typed = typedRun.nameDue(session, held); if (typed) session._picks = PICKS.nameAlong(session, typed); else if (typedRun.nameUnsaid(session)) saidDropped(lineWindow(id), 'unproven', ['name']); }   // (…of a run that ended before the next look at what is owed, or before anything said that its program had that conversation)
+  if (!PICKS.owes(session) || (sure && !(addressableId(held) && PICKS.paysOf(held, begunWord(held)) === 'all'))) return null;
   let owing = endedPicks.get(activeSessions);
   if (!owing) endedPicks.set(activeSessions, owing = new Map());
   const take = (more) => { const note = { endedRun: id, createdAt: session.createdAt || null, claudeSessionId: held.claudeSessionId || null, backendSessionId: held.backendSessionId || null, _savedAtStart: session._savedAtStart || null, _webuiId: id, ...stands, ...more }; owing.delete(id); owing.set(id, note); session._picks = { ...PICKS.SAVED }; if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value); return note; };   // (its end is noted by more than one body: owed once)

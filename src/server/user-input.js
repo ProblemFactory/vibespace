@@ -369,6 +369,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       // owner's viewers and the buffer replay see `origin {kind:'dispatch', name}`, never a user turn of their own
       if (!human) userMsg.origin = { kind: 'dispatch', name: (by && by.name) || null };
       session.buffer = trimRing(session.buffer + JSON.stringify(userMsg) + '\n', session, sessionId);
+      require('./conversation-ops.js').typedRun.echoed(session, () => JSON.stringify(userMsg).length + 1);   // (row B-eccc: the hub's own line there is no word of its program)
       feedLive(session, userMsg);
     }
     // THE BROKEN-STDIN DETECTOR (src/server/input-road.js watchStdin — an answer calls the same one, 主开发 r15349 (1)): no ack and no byte in

@@ -161,7 +161,7 @@ function paysOf(s, word) {
 /** …and is that worth asking: a pick of the start itself is owed */
 const asksWhose = (s) => owes(s) && startsOf(s._picks).length > 0;
 
-/** …AND WHAT OF A START'S PICKS THAT LETS GO, SAID (主开发 r16791): the kinds alone, for the journal's one line a window (`droppedLine`; `code`: older · brought-back · cannot-tell · ended · no-id, a terminal whose id the hub never read) */
+/** …AND WHAT OF A START'S PICKS THAT LETS GO, SAID (主开发 r16791): the kinds alone, for the journal's one line a window (`droppedLine`; `code`: older · brought-back · cannot-tell · ended · no-id, a terminal whose id the hub never read · unproven, a name typed beside a resume flag whose run nothing proved) */
 const droppedOf = (s, pays) => (!asksWhose(s) || (pays !== 'nothing' && pays !== 'name') ? [] : kindsOf(s._picks).filter((k) => startsOf(s._picks).includes(k) && (k !== 'name' || pays === 'nothing')));
 const droppedLine = (id, code, kinds) => `[picks] ${id}: what was stated for this window is not saved${code === 'no-id' ? ': it ended before the hub knew its conversation' : ' with the conversation it shows'} (${code}): ${kinds.join(', ')}`;
 /** …of what is owed to a conversation the window has left, the effort was the last word there about how it thinks: no model was pressed after it, so the run's effort of now, another one's, says nothing of it */
