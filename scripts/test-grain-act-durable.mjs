@@ -36,8 +36,8 @@
 //      the route edit after the heal stands; (5) a removal made on the release brings nothing back; (6) a refused row stays as it
 //      is, said once, the others land; (7) r3020 ONE write of the grants file for six short rows, and for one refused among them;
 //      (8) a rule's PRE-SPLIT index record (the six-row world's third rule): its watcher healed, never said none; the next start
-//      writes no grants and its completion writes the record split, its watcher as readers saw it (fourteen round trips, five at once). REDS: no heal,
-//      a never-got watcher not said, the stamp rule inverted, every body carried, tonight's one-write-a-row loop
+//      writes no grants and its completion writes the record split, its watcher as readers saw it (fifteen round trips, five at once). REDS: no heal,
+//      a never-got watcher not said, a hold with the journal's rewrite still owed (the acts reach the disk: nothing is said missing), the stamp rule inverted, every body carried, tonight's one-write-a-row loop
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -68,13 +68,16 @@ if (process.argv[2] === '--child') {
   const SWM = require(path.join(REPO, 'src/store-writer.js'));
   const real = SWM.storeWriter();
   let held = false;
-  // `index` mode (r937 legs): only the index FILE's paced writes are held — an act's journal line lands (a durable act is on disk)
+  // `index` mode (r937 legs): only the index FILE's paced writes are held — an act's journal line lands where the act WAITS for it (a durable act is on disk); a
+  // paced one never comes by the clock (`PACED`: MUST 1's red read such a line on disk wherever half a second passed before the kill)
   const onlyIndex = holdMode === 'index';
   // B-574d: the audit log goes through the writer too, in the append lane — its line is written before the act is said, as the release's was
   // on the loop: held here is the INDEX's disk, never the log's, nor the grants record's (written by the writer too: that it is on disk at the answer is what this suite judges)
   const writes = (file) => /(?:audit\.ndjson|\/grants\.json)$/.test(String(file)) || (onlyIndex && !/index\.json$/.test(String(file)));
+  const late = holdMode === 'owed', PACED = (file, o) => (/index-acts\.ndjson$/.test(String(file)) ? { ...o, debounceMs: 6e5 } : o);   // `late` (the RED of ⑥ (2)): the journal's paced write goes when this process says so
   const stand = new Proxy(real, { get(t, k) {
-    if (held && k === 'dirty') return (file, o) => (writes(file) ? t.dirty(file, o) : undefined);
+    if (late && !held && k === 'dirty') return (file, o) => t.dirty(file, PACED(file, o));
+    if (held && k === 'dirty') return (file, o) => (writes(file) ? t.dirty(file, PACED(file, o)) : undefined);
     if (held && k === 'durable' && !onlyIndex) return (file, o) => (writes(file) ? t.durable(file, o) : new Promise(() => {}));
     const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
   } });
@@ -103,13 +106,20 @@ if (process.argv[2] === '--child') {
   const bound = (fn, ms) => Promise.race([routed(fn).then((v) => ({ answered: true, v })), new Promise((r) => { setTimeout(() => r({ answered: false }), ms); })]);   // the bound keeps the process up (an answer that never comes is the RED's fact, never an exit)
   const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
   const grantsRows = () => { try { return JSON.parse(read(path.join(dataDir, 'grants.json'))).rows || []; } catch { return []; } };
-  const indexText = () => read(path.join(dataDir, 'channels', 'index.json')) + read(path.join(dataDir, 'channels', 'index-acts.ndjson'));
+  const IX = path.join(dataDir, 'channels', 'index.json'), ACTS = path.join(dataDir, 'channels', 'index-acts.ndjson');
+  const indexText = () => read(IX) + read(ACTS);
+  /** THE HOLD: from here on nothing new of the index reaches the disk (in `index` mode: nothing but a journal line an act waits for). A write that is ASKED takes its bytes only as it GOES, so nothing may be owed at that moment: the index's own write leaves its journal's
+   *  rewrite owed half a second later, and on a slow machine that one carried an act made after the hold (主开发 r18110: the kill of ⑥ (2) fell behind the write). `owed` = the RED: the hold as it was → was the rewrite owed at it */
+  const hold = async (owed = false) => {
+    eng.store.index.flush(); const left = real.pending(ACTS);
+    for (let n = 0; !owed && (real.pending(IX) || real.pending(ACTS)); n++) { if (n === 5) throw new Error('the hold was not formed: a write of the index is still owed'); await eng.store.index.journalDurable(); eng.store.index.flush(); }
+    held = true; return left;
+  };
   if (role === 'write') {
     await eng.pass(A, { force: true });
     await eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT), acc(OTHER)] });
     const own = await eng.agentWatch(AG, KEY, { delivery: 'next-turn' });   // the agent's OWN row on the room (the person removes it below)
-    eng.store.index.flush();   // the world as a running hub has it on disk
-    held = true;
+    const owedAt = await hold(late);   // the world as a running hub has it on disk
     const ms = Number(boundMs) || 5000;
     const a0 = Date.now();
     const r1 = await bound(() => eng.setGrain(A, { kind: 'pattern' }, { pattern: RULE, access: [acc(OTHER)], watchers: [{ principal: AGENT, delivery: 'wake', notify: 'digest', digestMinutes: 45, dailyWakeCap: 7, mode: 'filtered', filter: FILTER }] }, { by: 'user' }), ms);
@@ -119,8 +129,9 @@ if (process.argv[2] === '--child') {
     const rows = grantsRows();
     const ruleRows = rows.filter((r) => pid && r.resource === `rule:${pid}`);
     const watchRule = ruleRows.find((r) => r.door === 'channel-watch') || null, roomWatch = rows.find((r) => r.door === 'channel-watch' && r.resource === `conversation:${KEY}`) || null;
+    if (late) await real.durable(ACTS);   // a slow machine, placed: the rewrite owed at the hold goes after both acts and before the kill
     const ix = indexText();
-    say({ role, own: { ok: !!own.ok, code: own.code || null }, act1: { answered: r1.answered, ok: !!(r1.v && r1.v.ok), ms: r1ms, pid }, act2: { answered: r2.answered, ok: !!(r2.v && r2.v.ok) },
+    say({ role, owedAt, own: { ok: !!own.ok, code: own.code || null }, act1: { answered: r1.answered, ok: !!(r1.v && r1.v.ok), ms: r1ms, pid }, act2: { answered: r2.answered, ok: !!(r2.v && r2.v.ok) },
       grants: { ruleRows: ruleRows.map((r) => r.door).sort(), rule: watchRule && watchRule.rule ? { adapterId: watchRule.rule.adapterId, pattern: watchRule.rule.pattern } : null, entry: watchRule && watchRule.to[0] ? (({ kind, key, notify, mode, digestMinutes, dailyWakeCap, delivery, filterId, filter }) => ({ kind, key, notify, mode, digestMinutes, dailyWakeCap, delivery, filterId: !!filterId, filter }))(watchRule.to[0]) : null, roomBlocks: roomWatch ? roomWatch.blocks || null : null, roomTo: roomWatch ? roomWatch.to.length : null },
       index: { rule: !!pid && ix.includes(pid), filter: ix.includes('"deploy"'), block: ix.includes('agentWatchBlocks') } });
     process.kill(process.pid, 'SIGKILL');
@@ -130,7 +141,7 @@ if (process.argv[2] === '--child') {
   const seed = async () => { await eng.pass(A, { force: true }); await eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT), acc(OTHER)] }); };
   const ms = Number(boundMs) || 5000;
   if (role === 'write-new') {   // MUST 1: an agent's own watch on a conversation the hub met inside the pace
-    await seed(); eng.store.index.flush(); held = true;
+    await seed(); await hold();
     await eng.store.index.update(() => { const e = eng.store.index.entry(A, NEW); e.title = 'Fresh room'; e.kind = 'group'; });   // a row born, only queued
     const landedBefore = typeof eng.store.index.landed === 'function' ? eng.store.index.landed(KEY_NEW) : null;
     const r = await bound(() => eng.agentWatch(AG, KEY_NEW, { delivery: 'next-turn' }), ms);
@@ -141,7 +152,7 @@ if (process.argv[2] === '--child') {
   if (role === 'write-unwatch') {   // MUST 2: an agent's own unwatch that EMPTIES the room's watch row
     await seed();
     const own = await eng.agentWatch(AG, KEY, { delivery: 'next-turn' });
-    eng.store.index.flush(); held = true;
+    await hold();
     const r = await bound(() => eng.agentUnwatch(AG, KEY), ms);
     const row = grantsRows().find((x) => x.door === 'channel-watch' && x.resource === `conversation:${KEY}`) || null;
     say({ role, own: !!own.ok, unwatch: { answered: r.answered, ok: !!(r.v && r.v.ok), removed: !!(r.v && r.v.removed) }, row: row ? { to: row.to.length, cleared: !!row.cleared } : null, recordCount: recordCount(), countNow: eng.agentWatchCount ? eng.agentWatchCount('agent:agent-1') : null });
@@ -150,14 +161,14 @@ if (process.argv[2] === '--child') {
   if (role === 'write-edit') {   // (b): the person's edit across a clock that stepped back an hour
     await seed();
     await eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: AGENT, delivery: 'wake', notify: 'wake', dailyWakeCap: 7 }] }, { by: 'user' });
-    eng.store.index.flush(); held = true;
+    await hold();
     skew = -3600e3;
     const r = await bound(() => eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: AGENT, delivery: 'next-turn', notify: 'digest', digestMinutes: 30, dailyWakeCap: 1 }] }, { by: 'user' }), ms);
     say({ role, edit: { answered: r.answered, ok: !!(r.v && r.v.ok) } });
     process.kill(process.pid, 'SIGKILL');
   }
   if (role === 'write-big') {   // a body over its bound is not carried: that save waits for the index's disk, as before
-    await seed(); eng.store.index.flush(); held = true;
+    await seed(); await hold();
     const big = { match: 'any', rules: Array.from({ length: 40 }, (_, i) => ({ kind: 'keyword', value: `w${i}-` + 'x'.repeat(480) })) };
     const r = await bound(() => eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: AGENT, delivery: 'wake', mode: 'filtered', filter: big }] }, { by: 'user' }), ms);
     say({ role, bodyBytes: Buffer.byteLength(JSON.stringify(big)), big: { answered: r.answered } });
@@ -175,7 +186,7 @@ if (process.argv[2] === '--child') {
     await eng.agentWatch(AG, KEY, { delivery: 'next-turn' });
     await eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [] }, { by: 'user' });   // the person removes the agent's own row: its block
     await eng.store.index.update((ix) => { ix.agentWatchBlocks[`conversation:${KEY}|not a key`] = { at: clock(), by: 'user' }; });   // a key the record cannot read
-    eng.store.index.flush(); held = true;
+    await hold();
     const r = await bound(() => eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: OTHER, delivery: 'next-turn' }] }, { by: 'user' }), ms);
     const row = grantsRows().find((x) => x.door === 'channel-watch' && x.resource === `conversation:${KEY}`) || null;
     say({ role, save: { answered: r.answered, ok: !!(r.v && r.v.ok) }, rowBlocks: row ? ('blocks' in row ? row.blocks : 'absent') : null });
@@ -184,7 +195,7 @@ if (process.argv[2] === '--child') {
   if (role === 'write-reset') {   // r1040 2: a watch removed, then set again inside the pace — the clock an hour back between them
     await seed();
     await eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: AGENT, delivery: 'wake', notify: 'wake', dailyWakeCap: 7 }] }, { by: 'user' });
-    eng.store.index.flush(); held = true;
+    await hold();
     const r1 = await bound(() => eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [] }, { by: 'user' }), ms);
     skew = -3600e3;
     const r2 = await bound(() => eng.setGrain(A, { kind: 'conversation', convId: C }, { watchers: [{ principal: AGENT, delivery: 'next-turn', notify: 'digest', digestMinutes: 30, dailyWakeCap: 1 }] }, { by: 'user' }), ms);
@@ -588,9 +599,9 @@ console.log('⑥ r2541 (a) / r2933 — THE HEAL AT A START: the train writes, th
   const ONE_REFUSED = MUT.write('src/server/channels-grants.js', anchored(csrc, SET_MANY, "      const pw = !globalThis.__plantedOnce && left.find((c) => c.door === 'channel-watch'); if (pw) globalThis.__plantedOnce = true; const r = pw ? { ok: false, code: 'planted-refusal', door: pw.door, resource: pw.resource } : s.setMany(left, by);\n", 'the store refuses ONE healed row'), 'one-refused');
   // RED (r3020): TONIGHT's loop (43d45f484) — one whole-file write a row
   const PER_ROW = MUT.write('src/server/channels-grants.js', anchored(csrc, "  function healRows(changes, by = 'boot') {\n", "  function healRows(changes, by = 'boot') {\n    const s = S(), changed = [], refused = [];\n    for (const c of Array.isArray(changes) ? changes : []) { const r = s.setMany([{ removeExcept: [], ...c }], by); if (r && r.ok) changed.push(...(r.changed || [])); else refused.push({ door: c.door, resource: c.resource, code: (r && r.code) || 'refused' }); }\n    return { ok: true, changed, refused, writes: changed.length };\n  }\n  function healRowsOneWrite(changes, by = 'boot') {\n", 'tonight\'s one-write-a-row loop'), 'per-row');
-  const roundTrip = async (dir, { writer = 'write-clean', rw = {}, mutant = '', boots = 1, between = null } = {}) => {
+  const roundTrip = async (dir, { writer = 'write-clean', rw = {}, mutant = '', boots = 1, between = null, mode = 'all' } = {}) => {
     const d = path.join(ROOT, dir);
-    const w = await child(writer, d);
+    const w = await child(writer, d, { mode });
     const before = rowsAt(d), rewritten = releaseRewrite(d, rw);
     const b = await child(between || 'boot', d, { mutant });
     const after = rowsAt(d);
@@ -598,9 +609,9 @@ console.log('⑥ r2541 (a) / r2933 — THE HEAL AT A START: the train writes, th
     return { w, before, rewritten, b, after, b2 };
   };
   const t1 = Date.now();
-  const [H1, H1R, H2, H2R, H3, H3R, HA, HF, HFR, HD, HX, HM, HMX, HMR] = await pool([
+  const [H1, H1R, H2, H2R, H2O, H3, H3R, HA, HF, HFR, HD, HX, HM, HMX, HMR] = await pool([
     () => roundTrip('h1', { boots: 2 }), () => roundTrip('h1r', { mutant: ACC(NO_HEAL) }),
-    () => roundTrip('h2', { writer: 'write', boots: 2 }), () => roundTrip('h2r', { writer: 'write', mutant: ACC(NO_SAY) }),
+    () => roundTrip('h2', { writer: 'write', boots: 2 }), () => roundTrip('h2r', { writer: 'write', mutant: ACC(NO_SAY) }), () => roundTrip('h2o', { writer: 'write', mode: 'owed' }),
     () => roundTrip('h3', { rw: { bump: 3600e3 }, boots: 2 }), () => roundTrip('h3r', { rw: { bump: 3600e3 }, mutant: ACC(INVERTED) }),
     () => roundTrip('ha', { rw: { dropAt: true } }),
     () => roundTrip('hf', { writer: 'write-convfilter', between: 'boot-edit', boots: 2 }), () => roundTrip('hfr', { writer: 'write-convfilter', between: 'boot-edit', boots: 2, mutant: ACC(ANY_BODY) }),
@@ -608,7 +619,7 @@ console.log('⑥ r2541 (a) / r2933 — THE HEAL AT A START: the train writes, th
     () => roundTrip('hx', { mutant: CGF(REFUSED), boots: 2 }),
     () => roundTrip('hm', { writer: 'write-clean-many', rw: { dropAt: true }, boots: 2 }), () => roundTrip('hmx', { writer: 'write-clean-many', rw: { dropAt: true }, mutant: CGF(ONE_REFUSED) }), () => roundTrip('hmr', { writer: 'write-clean-many', rw: { dropAt: true }, mutant: CGF(PER_ROW) }),
   ], 5);
-  console.log(`    (the fourteen round trips, at most five at once, in ${Date.now() - t1} ms)`);
+  console.log(`    (the fifteen round trips, at most five at once, in ${Date.now() - t1} ms)`);
   const sorted = (o) => J(Object.keys(o || {}).sort().map((k) => [k, o[k]]));
   // (1) AN ORDINARY UPGRADE — or a clean return: rows that never carried / were rewritten take what the save would carry; true words, once
   {
@@ -632,6 +643,9 @@ console.log('⑥ r2541 (a) / r2933 — THE HEAL AT A START: the train writes, th
     console.log('    (2) a kill, then the release: ' + J({ none, after: af.watch && af.watch.to[0], second: said(j2, ANY) }));
     ok(!!(pid && none.length === 1 && none[0].includes(`agent:agent-1 on rule:${pid} (the channel index holds no copy of this grain)`) && none[0].includes(`rule ${pid} (the channel index holds no copy of its record)`) && af.watch && af.watch.to[0] && !('notify' in af.watch.to[0])),
       '(2) A KILL IN THE WINDOW, THEN THE RELEASE: the start says BY NAME what the index never got (the watcher on the rule, the rule\'s record) and invents nothing (the entry stays as the release wrote it)', { none, entry: af.watch && af.watch.to[0] });
+    const wf = H2.w.facts || {}, of = H2O.w.facts || {}, on = (x) => J(x.index && [x.index.rule, x.index.filter, x.index.block]), jo = H2O.b.facts && H2O.b.facts.journal, quiet = said(jo, NONE), eo = ruleRows(H2O.after, of.act1 && of.act1.pid).watch;
+    ok(!!(on(wf) === J([false, false, false]) && of.owedAt === true && on(of) === J([true, true, true]) && jo && quiet.length === 0 && said(jo, HEALED).length === 1 && eo && eo.to[0] && eo.to[0].notify === 'digest'),
+      '(2) the kill fell IN the window: of the two acts the index had nothing on disk at it (read there, not assumed). RED, the hold as it was, the journal\'s rewrite still owed at it: that rewrite brings both acts to the disk before the kill, so the start finds nothing missing and gives the entry its settings back', { kill: wf.index, owedAt: [wf.owedAt, of.owedAt], red: of.index, quiet, healed: said(jo, HEALED), entry: eo && eo.to[0], why: [H2.w.err, H2O.w.err] });
     ok(!!(said(j2, ANY).length === 0), '(2) said ONCE: the second start says nothing', j2);
     ok(!!(said(H2R.b.facts && H2R.b.facts.journal, /agent:agent-1 on rule:/).length === 0), 'RED «a watcher the index never got not said»: the start is silent about the settings the person set', H2R.b.facts && H2R.b.facts.journal);
   }
