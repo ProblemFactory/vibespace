@@ -28,7 +28,7 @@ const { factsOf } = require('./read-once.js'); // PURE (主开发 r16307): what 
 const { COST_START, costFold, costKey, costShown, validCost } = require('./cost-segments.js'); // PURE (2.369.402): THE ONE fold of the CLI's running totals — the restore's too
 const { staleFromDenyMessage } = require('./browser-stale.js'); // PURE (lane J r2): a deny naming browser_paused = the takeover's stale answer
 const { unknownFields: shapeUnknownFields, carrierOf: shapeCarrierOf, unknownFieldsSample, SCHEMA_CLI_VERSIONS, TRANSCRIPT_KINDS, RUN_KINDS } = require('./record-shape.js'); // §3 schema drift (2026-09-21); B-f1a2: the record table
-const { helperAskOf, askRecordOf, askState, pendingAsksOf, asksSignature, askTransition, isWaiting, ASK_INITIAL, ASK_RECORD_EVENTS, RESULT_EVENT_OF, isUnknownOutcome, putAsk, capHeld } = require('./helper-ask.js'); // PURE (lane S1): a helper's permission ask — the parent's card, its view, the waiting chip
+const { helperAskOf, askRecordOf, askState, pendingAsksOf, asksSignature, askTransition, isWaiting, ASK_INITIAL, ASK_RECORD_EVENTS, RESULT_EVENT_OF, isUnknownOutcome, putAsk, capHeld, letByOf, noteLetRun } = require('./helper-ask.js'); // PURE (lane S1): a helper's permission ask — the parent's card, its view, the waiting chip
 const { permissionOutcome, outcomeHead, isStoppedRun, isAgentCutOff } = require('./permission-outcome.js'); // PURE (lane S1 verify r5): the CENSUS of the CLI's own permission-outcome sentences — the ONE reader of a tool_result's word
 const { safetyStopOf } = require('./safety-stop.js'); // PURE (lane classifier-stop-card): the CENSUS of the CLI's own safety-stop sentences — the stop card's one reader
 
@@ -844,15 +844,16 @@ class MessageManager extends MessageWindow {
    *  here — a withdrawal overrides our own answer (2.1.281 removes a request's
    *  abort listener the moment it settles, so a control_cancel_request after our
    *  answer PROVES the answer was dropped — verify r2 C1), a record is more precise
-   *  than a derived end, nothing else overwrites a settled ask. */
-  _settleHelperAsk(requestId, event, emit) {
+   *  than a derived end, nothing else overwrites a settled ask. `letBy` (B-3082) = who let the call run, beside a let-run event. */
+  _settleHelperAsk(requestId, event, emit, letBy = null) {
     if (requestId == null || !ASK_RECORD_EVENTS.includes(event)) return false;
     const rid = String(requestId);
     const hit = this.helperAskById(rid);
     if (hit) {
       const cur = askState(hit.ask, hit.card);
       const next = askTransition(cur, event);
-      if (next.state === cur) return true;
+      const told = noteLetRun(hit.ask, cur, event, letBy);
+      if (next.state === cur && !told) return true;
       hit.ask.resolved = next.state;
       hit.card.helperAsks = [...hit.card.helperAsks]; // a new array: the client's Object.assign sees the change
       if (emit) this._emit({ op: 'edit', id: hit.card.id, fields: { helperAsks: hit.card.helperAsks } });
@@ -861,6 +862,7 @@ class MessageManager extends MessageWindow {
     const a = this.heldAskById(rid);
     if (!a) return false;
     const cur = askState(a, null), next = askTransition(cur, event);
+    noteLetRun(a, cur, event, letBy);
     if (next.state !== cur) { a.resolved = next.state; if (emit) this._syncPendingAsks(); }   // B-54e3 unit 6: it stood in the waiting list
     return true;
   }
@@ -3110,7 +3112,9 @@ class MessageManager extends MessageWindow {
       const m = this.messages[i];
       if (m.permission?.requestId === requestId) {
         // a rebuild replays our allow AFTER the result: a call the CLI says was stopped while it ran stays stopped (it was allowed)
-        m.permission.resolved = approved ? (m.permission.resolved === 'stopped' ? 'stopped' : 'allowed') : 'denied';
+        // …and a call the program let run by itself was running before this answer came: a Deny came too late for it (B-3082)
+        if (!m.permission.letBy) m.permission.resolved = approved ? (m.permission.resolved === 'stopped' ? 'stopped' : 'allowed') : 'denied';
+        else if (!approved) m.permission.denyLate = true;
         m.permission.answer = approved ? 'allow' : 'deny';   // the person's own answer, kept beside the outcome word (the late Allow's judge reads it)
         if (staleBy) m.permission.staleBy = staleBy;
         this._lateSettle(m);
@@ -3192,7 +3196,14 @@ class MessageManager extends MessageWindow {
         // result's word stands, whichever of the two came first
         const res = Array.isArray(m.content) && m.content[0] && m.content[0].type === 'tool_result' ? m.content[0] : null;
         const ran = !!res && (res.status === 'ok' || res.stoppedWhileRunning === true);
-        if (m.permission.resolved !== 'stopped' && !ran) m.permission.resolved = 'cancelled';
+        // B-3082 (2.1.335): the program let the call run by itself — a rule or the mode allows it now, no answer was read. The card says who, and
+        // nothing of a refusal; a Deny of ours that crossed it came too late. No late Allow either: the call waits for no answer
+        const letBy = letByOf(raw);
+        if (letBy) {
+          if (m.permission.resolved !== 'stopped') m.permission.resolved = 'allowed';
+          m.permission.letBy = letBy;
+          if (m.permission.answer === 'deny') m.permission.denyLate = true;
+        } else if (m.permission.resolved !== 'stopped' && !ran) m.permission.resolved = 'cancelled';
         // B-9ff2's remainder: a cancel that STATES the late-Allow road (2.1.328's takes_late_allow) makes an Allow of ours that crosses it
         // a late Allow; a cancel without the field (an older program) states nothing, and the card stays as today
         if (typeof raw.takes_late_allow === 'boolean') m.permission.lateAllowStated = true;   // its value is not judged: read by name only (no describe text)
@@ -3203,7 +3214,8 @@ class MessageManager extends MessageWindow {
     }
     // the CLI WITHDREW a helper's ask (measured: `stop_task` on a helper whose ask
     // was pending ⇒ control_cancel_request) — its card says the helper was stopped
-    this._settleHelperAsk(raw.request_id, 'withdraw', emit); // the table's withdraw row (overrides our own answer)
+    const by = letByOf(raw);   // …or let its call run (B-3082): the table's let-run row
+    this._settleHelperAsk(raw.request_id, by ? 'let-run' : 'withdraw', emit, by); // the table's withdraw row (overrides our own answer)
     this._dropStashedAsk(raw.request_id);
   }
 }
@@ -3218,6 +3230,7 @@ class MessageManager extends MessageWindow {
 // end (or the conversation's stop) closed reads UNSAID — «the agent never said whether it ran» — until a later word of the program.
 function lateAllowOf(perm, res) {
   if (!perm || perm.answer !== 'allow') return null;   // only a card the person ALLOWED
+  if (perm.letBy) return null;                         // the call ran by a rule or the mode (B-3082): what became of our answer is no word on it
   const ran = !!res && (res.status === 'ok' || res.stoppedWhileRunning === true);
   if (perm.lateNotRun) return ran ? { state: 'ran' } : { state: 'not-run', reason: perm.lateNotRun };
   if (!perm.lateAllowStated) return null;              // no cancel that states the late-Allow road: today's card

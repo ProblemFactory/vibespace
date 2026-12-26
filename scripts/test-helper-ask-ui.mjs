@@ -33,6 +33,9 @@
 //      this list — while a younger question of another helper has its card on screen: a real click on the chip opens the older
 //      one's own box (its command, Allow), never lands on the other's card; Allow there answers it once, the box closes, the other
 //      question still waits
+//   C10 A CALL THE PROGRAM LET RUN BY ITSELF (row B-3082; the record is declared by 2.1.335, seen in no run): a card waits, the stub
+//      takes its request back with the word that the mode allows the call now — the card says so, no «Not run»; then a real click on
+//      Deny that such a word crosses: the card says the Deny came too late, and still does once the call has its result
 //   C7 CONTROL: the same page on the PRE-LANE normalizer (the helper branch removed
 //      in the scratch worktree) — the chip still says "waiting for you" and there is
 //      NO card to click anywhere (the studies' state); the leg can go red
@@ -72,7 +75,7 @@ const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ch
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── the stub CLI: the measured record shapes, scripted per user message ─────────
-const STDIN_LOG = path.join(stubDir, 'stdin.ndjson');
+const STDIN_LOG = path.join(stubDir, 'stdin.ndjson'), LET_GO = path.join(stubDir, 'let-go');   // C10: the file whose coming is the program's own decision
 const stubPath = path.join(stubDir, 'claude');
 fs.writeFileSync(stubPath, `#!${process.execPath}
 const fs = require('fs');
@@ -106,6 +109,11 @@ const ask = (h) => {
   out({ type: 'system', subtype: 'task_progress', task_id: h.agent, tool_use_id: h.call, description: 'Running ' + h.desc, usage: { total_tokens: 100, tool_uses: 1, duration_ms: 10 }, last_tool_name: h.tool, uuid: U() });
   state('requires_action');
   out({ type: 'control_request', request_id: h.req, request: { subtype: 'can_use_tool', tool_name: h.tool, display_name: h.tool, input: h.input, description: h.input.description || h.input.url, permission_suggestions: h.suggest, tool_use_id: h.toolId, agent_id: h.agent } });
+};
+const mainAsk = (k, command) => {
+  asst([{ type: 'tool_use', id: 'toolu_ui_' + k, name: 'Bash', input: { command, description: 'Build ' + k } }]);
+  state('requires_action');
+  out({ type: 'control_request', request_id: 'req-ui-' + k, request: { subtype: 'can_use_tool', tool_name: 'Bash', display_name: 'Bash', input: { command, description: 'Build ' + k }, description: 'Build ' + k, permission_suggestions: [], tool_use_id: 'toolu_ui_' + k } });
 };
 const finish = (h, status) => {
   if (h.bg) { out({ type: 'system', subtype: 'task_updated', task_id: h.agent, patch: { status: status === 'stopped' ? 'killed' : 'completed', end_time: Date.now() }, uuid: U() }); out({ type: 'system', subtype: 'task_notification', task_id: h.agent, tool_use_id: h.call, status, summary: h.desc, uuid: U() }); }
@@ -162,7 +170,17 @@ process.stdin.on('data', (d) => {
         turnEnd('A helper is at work.');
         setTimeout(() => { ask(helpers.E); pending.add('E'); }, 300);
         setTimeout(() => { ask(helpers.F); pending.add('F'); }, 700);
+      } else if (userN === 5) {
+        // C10: a MAIN-thread ask, let go by the program itself once the page has shown its card
+        mainAsk('M', 'make docs');
+        const look = setInterval(() => { if (!fs.existsSync(${JSON.stringify(LET_GO)})) return; clearInterval(look); out({ type: 'control_cancel_request', request_id: 'req-ui-M', tool_use_id: 'toolu_ui_M', answered: 'mode' }); setTimeout(() => mainAsk('N', 'make pages'), 1500); }, 100);
       } else if (/stop/i.test(JSON.stringify(m.message))) stopBoth();
+      continue;
+    }
+    if (m.type === 'control_response' && m.response && m.response.request_id === 'req-ui-N') {
+      // C10: the word crossed the Deny — a rule allows the call now, it runs and has its result
+      out({ type: 'control_cancel_request', request_id: 'req-ui-N', tool_use_id: 'toolu_ui_N', answered: 'rule' });
+      setTimeout(() => { for (const k of ['M', 'N']) user([{ type: 'tool_result', tool_use_id: 'toolu_ui_' + k, content: 'built ' + k, is_error: false }]); turnEnd('Both are built.'); state('idle'); }, 1500);
       continue;
     }
     if (m.type === 'control_response' && m.response && m.response.request_id === 'req-ui-L') {
@@ -461,6 +479,19 @@ try {
   check('C9 the box closes and the chip names the other question alone', verdictOf(await waitFor(`!(${BOX}) && /^Helper “Look after the files” needs your approval to use Bash/.test(${chipWords})`, 8000)), await evalJs(`[!!(${BOX}), ${chipWords}]`));
   check('C9 the other question was never answered and still has its buttons', responsesFor('req-ui-F').length === 0 && verdictOf(await evalJs(`!!(${ROW(sid, 'req-ui-F')})?.querySelector('.chat-perm-allow')`)), responsesFor('req-ui-F'));
   check('C9 a real click on its Allow, and nothing waits', verdictOf(await realClickEl(`(${ROW(sid, 'req-ui-F')})?.querySelector('.chat-perm-allow')`)) && (await waitResponses('req-ui-F')).length === 1 && verdictOf(await waitFor(`!(${CHIP(sid)})`, 8000)));
+
+  // ═══ C10 a call the program let run by itself (row B-3082) ══════════════
+  console.log('C10 a call the program let run by itself');
+  const line = (k) => `((${CARD(sid, 'toolu_ui_' + k)})?.querySelector('.chat-permission-resolved')?.textContent || '')`, has = (k, sel) => `!!(${CARD(sid, 'toolu_ui_' + k)})?.querySelector('${sel}')`;
+  liveWs.send(JSON.stringify({ type: 'chat-input', sessionId: sid, text: 'build the docs and the pages' }));
+  check('C10 the card waits, with its Allow', verdictOf(await waitFor(has('M', '.chat-perm-allow'), 15000)));
+  fs.writeFileSync(LET_GO, '');
+  check('THE FINDING C10: the card says the mode allowed the call — an allow\'s look, no button, not a word of «Not run» — and nobody answered', verdictOf(await waitFor(`/✓ Allowed by the permission mode$/.test(${line('M')}) && ${has('M', '.chat-permission-allowed')} && !${has('M', '.chat-perm-btn')}`, 10000)) && responsesFor('req-ui-M').length === 0, await evalJs(line('M')));
+  check('C10 the next card waits; a real click on Deny', verdictOf(await waitFor(has('N', '.chat-perm-deny'), 15000)) && verdictOf(await realClickEl(`(${CARD(sid, 'toolu_ui_N')})?.querySelector('.chat-perm-deny')`)));
+  check('C10 the stub got the Deny, and by then the call ran', (await waitResponses('req-ui-N'))[0]?.response?.response?.behavior === 'deny');
+  const tooLate = `/✓ Allowed by a permission rule — the Deny came too late$/.test(${line('N')})`;
+  check('THE FINDING C10: the card says the Deny came too late, never «Denied»', verdictOf(await waitFor(tooLate, 10000)), await evalJs(line('N')));
+  check('C10 …and still says so once the call has its result; the first card, answered by nobody, is a finished call like any other', verdictOf(await waitFor(`(${CARD(sid, 'toolu_ui_N')})?.textContent.includes('built N') && ${tooLate} && !${has('M', '.chat-permission-resolved')}`, 10000)), await evalJs(`[${line('M')}, ${line('N')}, (${CARD(sid, 'toolu_ui_N')})?.textContent.slice(0, 200)]`));
   check('no page error during the run', pageErrors.length === 0, pageErrors);
   try { liveWs.send(JSON.stringify({ type: 'kill', sessionId: sid })); } catch {}
 

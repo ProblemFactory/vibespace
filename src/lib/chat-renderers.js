@@ -126,7 +126,7 @@ import { userChannelKind, userChannelRecord, userMessageCardHtml, userFileCardHt
 import { stallWords } from '../workflow-disk.js'; // PURE: a stalled Workflow run's words — the View Workflow window reads the same function
 import { clearedText } from './record-clear-ui.js'; // the .197 integration: a CLEARED group card's words (the device's language)
 import { GROUP_ADAPTER_ID } from '../channel-groups.js'; // lane group-report-card: a group card's group opens its window (the group namespace, never a registry adapter id)
-import { askTarget, askSubject, askState, isWaiting, helperAskHead, helperAskSettledWords, mainAskSettledWords, lateAllowWords, helperLabelOf, agentStatusWords, isStopRejection, isSubTerminated, hiddenCharsOf, revealParts, revealHidden, secondPressVerdict } from '../helper-ask.js'; // PURE (lane S1): a helper's permission ask; r6: the whole subject (F3) + the hidden-character screen and the second press (F7) — its card's words, a stopped helper's chip
+import { askTarget, askSubject, askState, isWaiting, helperAskHead, helperAskSettledWords, mainAskSettledWords, lateAllowWords, letByWords, helperLabelOf, agentStatusWords, isStopRejection, isSubTerminated, hiddenCharsOf, revealParts, revealHidden, secondPressVerdict } from '../helper-ask.js'; // PURE (lane S1): a helper's permission ask; r6: the whole subject (F3) + the hidden-character screen and the second press (F7) — its card's words, a stopped helper's chip
 /** The css class of a settled permission's words (verify r5): green for allowed, red for a refusal, grey for unknown. */
 const permissionClassOf = (w) => (w && w.cls === 'allowed' ? 'chat-permission-allowed' : w && w.cls === 'unknown' ? 'chat-permission-unknown' : w && w.cls === 'stopped' ? 'chat-permission-stopped' : 'chat-permission-denied');
 // THE one reset-credit confirm dialog (design-reset-credits p2): the wall card /
@@ -2158,7 +2158,7 @@ class ChatRenderers {
     this.wrapMsg(el, 'tool', toolLabel, html);
 
     // Permission overlay — only for pending or denied (resolved+complete = no overlay needed)
-    if (msg.permission && (skipped || !(msg.permission.resolved === 'allowed' && msg.status === 'complete'))) {
+    if (msg.permission && (skipped || !(msg.permission.resolved === 'allowed' && msg.status === 'complete' && !msg.permission.denyLate))) {   // a Deny that came too late stays said (B-3082)
       this.renderPermissionOverlay(el, msg);
     }
     // A HELPER's asks on its Agent card (lane S1)
@@ -2225,7 +2225,7 @@ class ChatRenderers {
         // THE ONE permission card, mounted here: `ask` IS the permission object (the click marks it)
         this.renderPermissionOverlay(row, { permission: ask }, { mount });
       } else {
-        const w = helperAskSettledWords(state, t);
+        const w = helperAskSettledWords(state, t, ask);
         const line = document.createElement('div');
         line.className = `chat-helper-ask-settled chat-permission-resolved ${permissionClassOf(w)}`;
         line.textContent = `${w ? w.icon + ' ' + w.text : ''} · ${ask.toolName || ''}${target ? ' ' + revealHidden(target) : ''}`;
@@ -3032,8 +3032,9 @@ class ChatRenderers {
       const resolved = document.createElement('div');
       // a questionnaire the person cancelled, or one the CLI withdrew (B-9ff2 step 3: a withdrawal settles `cancelled`, never «Answered»)
       const notAnswered = msg.permission.resolved === 'denied' || msg.permission.resolved === 'cancelled';
+      const let_ = notAnswered ? null : letByWords(msg.permission, t);   // B-3082: the program went on by itself — nobody answered
       resolved.className = `chat-permission-resolved ${notAnswered ? 'chat-permission-denied' : 'chat-permission-allowed'}`;
-      resolved.textContent = notAnswered ? '\u2717 ' + t('Cancelled') : '\u2713 ' + t('Answered');
+      resolved.textContent = notAnswered ? '\u2717 ' + t('Cancelled') : '\u2713 ' + (let_ ? let_.text : t('Answered'));
       prompt.appendChild(resolved);
 
       if (!notAnswered && msg.permission.selectedAnswers) {
@@ -3060,7 +3061,7 @@ class ChatRenderers {
       // verify r5: the ONE speller of a settled main card (allowed · denied · cancelled · unknown — a word outside
       // the census reads as unknown here too, never as "✓ Allowed"); a LATE Allow first (B-9ff2's remainder): what the program
       // says became of it — not run, ran, or waiting for its word (the server's one judge, message-manager lateAllowOf)
-      const w = (msg.permission.late && lateAllowWords(msg.permission.late, t)) || mainAskSettledWords(msg.permission.resolved, t) || mainAskSettledWords('unknown', t);
+      const w = (msg.permission.late && lateAllowWords(msg.permission.late, t)) || mainAskSettledWords(msg.permission.resolved, t, msg.permission) || mainAskSettledWords('unknown', t);
       const cut = skippedToolAnswered(msg.permission, w.text, t);   // (neither a tick nor a cross: the answer was yes or no, the tool ran in neither case)
       section.innerHTML = `<details class="chat-diff"><summary class="chat-diff-summary"><span class="chat-permission-resolved ${cut ? '' : permissionClassOf(w)}">${cut ? escHtml(cut) : `${escHtml(w.icon)} ${escHtml(w.text)}`}</span></summary></details>`;
     } else if (Array.isArray(msg.permission.options) && msg.permission.options.length) {

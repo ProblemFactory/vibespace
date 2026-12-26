@@ -651,7 +651,7 @@ function inboxLegs(HAmod) {
 // The closure: src/helper-ask.js ASK_TABLE (7 states × 13 events → {state, effects}); every
 // consumer is a LOOKUP; the invariants are walked over seeded event sequences (the channel-drain
 // pattern) on the PURE table here and on the REAL engine in ⑬.
-console.log('⑪ (r3/r5) the table: 8 states × 15 events, every cell, every invariant, walked (36 seeds × 2000 steps)');
+console.log('⑪ (r3/r5) the table: 8 states × 16 events, every cell, every invariant, walked (36 seeds × 2000 steps)');
 const { replyVerdict } = require(path.join(REPO, 'src/inbox-reply.js')); // the For-you reply's verdict = the table's `reply` row
 function mulberry32(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const SESSION_WIDE = new Set(['parent-end', 'reattach', 'timer', 'level-drop']); // one event for every ask of the session
@@ -708,20 +708,20 @@ function pureWalk(Hm, seed, steps) {
 }
 {
   const c = tableCensus(H);
-  check('⑪ the table is CLOSED and FULL: 8 states × 15 events = 120 cells (r5: + unknown, + result-cancel / result-unknown), no hole, every next state a member, every effect a member, an unknown state / event THROWS', c.cells === 120 && H.ASK_STATES.length === 8 && H.ASK_EVENTS.length === 15 && H.ASK_EFFECTS.length === 6 && !c.holes.length && !c.badState.length && !c.badEffect.length && verdictOf(c.throws), c);
+  check('⑪ the table is CLOSED and FULL: 8 states × 16 events = 128 cells (r5: + unknown, + result-cancel / result-unknown; B-3082: + let-run), no hole, every next state a member, every effect a member, an unknown state / event THROWS', c.cells === 128 && H.ASK_STATES.length === 8 && H.ASK_EVENTS.length === 16 && H.ASK_EFFECTS.length === 6 && !c.holes.length && !c.badState.length && !c.badEffect.length && verdictOf(c.throws), c);
   check('⑪ write-stdin appears ONLY at asked+press-allow / asked+press-deny (stdin at most once per ask — the only way to leave `asked` by a press)', !c.writesOutsideAsked.length, c.writesOutsideAsked);
   check('⑪ a settled ask never returns to `asked` (no cell from any other state lands there)', !c.backToAsked.length, c.backToAsked);
   check('⑪ a withdrawal overrides asked / allowed / denied / ended (→ cancelled: 2.1.281 drops an answer that follows its cancel — verify r2 C1)', !c.withdrawNotOverriding.length, c.withdrawNotOverriding);
   check('⑪ a parent-ended or unrouted ask never writes stdin and never files an item; every press outside `asked` and every reply REFUSES', !c.deadWrites.length && !c.pressNotRefused.length && !c.replyNotRefused.length, { dead: c.deadWrites, press: c.pressNotRefused, reply: c.replyNotRefused });
   check('⑪ the For-you item is filed only at asked+timer and released (resolve-item) on EXACTLY the transitions that leave `asked`', !c.filesOutsideAskedTimer.length && !c.resolveMismatch.length, { files: c.filesOutsideAskedTimer, resolve: c.resolveMismatch });
   check('⑪ ONE speller: the card\'s words, the refusal\'s words, isWaiting and answerVerdict are functions of the STATE alone — null / waiting / write for `asked` only', verdictOf(c.speller));
-  check('⑪ the record events are the closed subset the normalizer may feed (r5: + result-cancel / result-unknown); RESULT_EVENT_OF maps every census outcome onto one of them', JSON.stringify(H.ASK_RECORD_EVENTS) === JSON.stringify(['record-allow', 'record-deny', 'withdraw', 'result-allow', 'result-deny', 'result-cancel', 'result-unknown']) && gateOf(H.ASK_RECORD_EVENTS.every((e) => H.ASK_EVENTS.includes(e))) && H.ASK_INITIAL === 'asked' && gateOf(PO.PERMISSION_OUTCOMES.every((o) => H.ASK_RECORD_EVENTS.includes(H.RESULT_EVENT_OF[o]))) && Object.keys(H.RESULT_EVENT_OF).length === PO.PERMISSION_OUTCOMES.length);
+  check('⑪ the record events are the closed subset the normalizer may feed (r5: + result-cancel / result-unknown; B-3082: + let-run); RESULT_EVENT_OF maps every census outcome onto one of them', JSON.stringify(H.ASK_RECORD_EVENTS) === JSON.stringify(['record-allow', 'record-deny', 'withdraw', 'let-run', 'result-allow', 'result-deny', 'result-cancel', 'result-unknown']) && gateOf(H.ASK_RECORD_EVENTS.every((e) => H.ASK_EVENTS.includes(e))) && H.ASK_INITIAL === 'asked' && gateOf(PO.PERMISSION_OUTCOMES.every((o) => H.ASK_RECORD_EVENTS.includes(H.RESULT_EVENT_OF[o]))) && Object.keys(H.RESULT_EVENT_OF).length === PO.PERMISSION_OUTCOMES.length);
   check('⑪ (r5) an error sentence outside the census never lands allowed: asked+result-unknown → unknown (settled: the item released, a press refused, words), a cancel sentence → cancelled, and a record about the request is the more precise word (unknown+record-allow → allowed, unknown+withdraw → cancelled)', H.askTransition('asked', 'result-unknown').state === 'unknown' && gateOf(H.askTransition('asked', 'result-unknown').effects.includes('resolve-item')) && H.askTransition('asked', 'result-cancel').state === 'cancelled' && H.askTransition('unknown', 'record-allow').state === 'allowed' && H.askTransition('unknown', 'withdraw').state === 'cancelled' && gateOf(H.askTransition('unknown', 'press-allow').effects.includes('refuse')) && !H.isWaiting('unknown') && gateOf(H.isUnknownOutcome('unknown')) && !H.isUnknownOutcome('ended') && gateOf(/reason unknown/.test(H.helperAskSettledWords('unknown').text)) && verdictOf(/reason unknown/.test(H.answerRefusalWords('unknown'))));
   // THE WALK: 36 seeds × 2000 steps on the PURE table
   const t0 = Date.now(); let total = 0; const vio = []; const cover = {};
   for (let i = 0; i < 36; i++) { const w = pureWalk(H, 20260926 + 7919 * i, 2000); total += w.steps; vio.push(...w.violations); for (const [k, n] of Object.entries(w.cover)) cover[k] = (cover[k] || 0) + n; }
   check(`⑪ THE WALK: ${total} transitions over 36 seeds in ${Date.now() - t0} ms — stdin ≤ 1 per ask in every event order, no return to asked, the item open only while asked, no dead write, words by state`, total >= 36 * 2000 && vio.length === 0, vio.slice(0, 5));
-  check(`⑪ …and every one of the 120 cells was EXERCISED by the walk (${Object.keys(cover).length} cells hit)`, Object.keys(cover).length === 120, Object.keys(cover).length);
+  check(`⑪ …and every one of the 128 cells was EXERCISED by the walk (${Object.keys(cover).length} cells hit)`, Object.keys(cover).length === 128, Object.keys(cover).length);
   // MUTANTS: one patched copy of the table per invariant — the census names the cell and the walk goes red
   const M11 = mutantCopies('helper-ask-r3-table', REPO);
   const haSrc = read('src/helper-ask.js');
@@ -866,6 +866,9 @@ async function engineWalk({ seed, steps, HAmod = HA, MM = MessageManager, Nmod =
         } else if (e === 'withdraw') {
           const rec = { type: 'control_cancel_request', request_id: targets[0] };
           if (alive) { Nmod.feedLive(s, rec); log.push(rec); }
+        } else if (e === 'let-run') {
+          const rec = { type: 'control_cancel_request', request_id: targets[0], answered: stat.steps % 2 ? 'rule' : 'mode' };   // no draw of its own
+          if (alive) { Nmod.feedLive(s, rec); log.push(rec); }
         } else if (e === 'result-allow' || e === 'result-deny' || e === 'result-cancel' || e === 'result-unknown') {
           // a deny is ANY of the census's denial sentences (the canned one, the subagent's, the CLI's own deadline — r4/r5),
           // a cancel any of its cancellation markers, an unknown a sentence outside it — each the same row
@@ -977,14 +980,14 @@ async function engineWalk({ seed, steps, HAmod = HA, MM = MessageManager, Nmod =
 }
 {
   const t0 = Date.now();
-  const w = await engineWalk({ seed: 20260927, steps: 2000, tag: 'walk' });
+  const w = await engineWalk({ seed: 20261305, steps: 2000, tag: 'walk' });   // (B-3082: a seed whose 2000 steps meet every cell of the sixteen events; the control cuts below keep theirs)
   check(`⑬ THE WALK on the real engine: ${w.steps} steps, ${w.episodes} episodes, ${w.rebuilds} real rebuilds, ${w.presses} presses → ${w.frames} stdin frames, ${Date.now() - t0} ms — stdin ≤ 1 per ask, the engine's state = the table's after every event, the For-you item open iff asked (and filed), a dead parent's press refused by name, a reply refused, no engine warning`, w.steps >= 2000 && w.violations.length === 0 && w.warns.length === 0 && w.rebuilds > 20 && w.frames > 50, { violations: w.violations.slice(0, 6), trail: w.trail, warns: w.warns.slice(0, 3) });
   check(`⑬ (r4) …and EVERY effect of every step is the cell's: ${w.counts.adds} For-you adds / ${w.counts.dones} dones only on file-item / resolve-item cells, ${w.counts.hedits} helperAsks edits only on asks that moved, ${w.counts.metas} pending-asks meta ops and ${w.counts.persists} session-meta writes each exactly one per change of the waiting set (none after a rebuild's re-statement, none for a reordered map), the other ask never touched`, w.effectViolations.length === 0 && w.counts.adds > 20 && w.counts.hedits > 100 && w.counts.metas > 100 && w.counts.persists > 100, { effectViolations: w.effectViolations.slice(0, 6), trail: w.effectTrail, counts: w.counts });
   // every cell a LIVE ask can meet: not the unrouted row (a stale frame's, never a live ask's) and not a
   // record on a settled ask (the write law above — those cells are the rebuild's, exercised by ⑭ and ③)
   const reachableCells = H.ASK_STATES.filter((s) => s !== 'unrouted').flatMap((s) => H.ASK_EVENTS.filter((e) => !(/^record-/.test(e) && s !== 'asked')).map((e) => `${s}/${e}`));
   const missing = reachableCells.filter((k) => !w.cover[k]);
-  check(`⑬ …and the walk EXERCISED every one of the ${reachableCells.length} cells a live ask can meet on the engine (r5: 93 — the unknown row and the two result events included, the sentences mixed in)`, reachableCells.length === 93 && missing.length === 0, missing);
+  check(`⑬ …and the walk EXERCISED every one of the ${reachableCells.length} cells a live ask can meet on the engine (r5: 93 — the unknown row and the two result events included, the sentences mixed in; B-3082: 100)`, reachableCells.length === 100 && missing.length === 0, missing);
   // a second seed, the other way round (a longer episode profile falls out of the seed)
   const w2 = await engineWalk({ seed: 424242, steps: 600, tag: 'walk2' });
   check(`⑬ a second seed (${w2.steps} steps, ${w2.rebuilds} rebuilds): the same invariants hold, every effect included`, w2.violations.length === 0 && w2.effectViolations.length === 0 && w2.warns.length === 0, { violations: w2.violations.slice(0, 6), effectViolations: w2.effectViolations.slice(0, 6), trail: w2.trail });
@@ -1000,7 +1003,7 @@ async function engineWalk({ seed, steps, HAmod = HA, MM = MessageManager, Nmod =
   // CONTROLS (r4): two ENGINE mutants performing an effect the table does not name — INVISIBLE to the r3 oracle, named by the r4 one
   // m1: the normalizer redraws an ask that did not move (an edit op on every settle, moved or not)
   const mmSrc = read('src/message-manager.js');
-  const m1Needle = '      if (next.state === cur) return true;\n';
+  const m1Needle = '      if (next.state === cur && !told) return true;\n';
   const mmMut = M13.write('src/message-manager.js', editAnchor(mmSrc, m1Needle, "      if (next.state === cur) { if (emit) this._emit({ op: 'edit', id: hit.card.id, fields: { helperAsks: hit.card.helperAsks } }); return true; }\n", "src/message-manager.js"), 'extra-redraw');
   check('⑬ (r4) the m1 patch site exists', verdictOf(mmSrc.includes(m1Needle)));
   const nMutPath = M13.write('src/normalizers.js', read('src/normalizers.js').replace("require('./message-manager')", `require(${JSON.stringify(mmMut)})`), 'on-extra-redraw');
@@ -2464,6 +2467,73 @@ console.log('⑱h (B-9ff2\'s remainder, the coordinator\'s r1210) A LATE ALLOW S
   const c1 = run(NoJudge, scenes[k[0]], 'sess-la-c1'), c3 = run(NoJudge, scenes[k[2]], 'sess-la-c3'), c5 = run(NoJudge, scenes[k[4]], 'sess-la-c5');
   check('⑱h RED CONTROL (no late-Allow judge, as released): the waiting, the not-run and the ran late Allows all read «' + (c1.words || '') + '» — the word this cures: ' + JSON.stringify([c1, c3, c5]),
     verdictOf([c1, c3, c5].every((r) => r.late === null && r.words === 'Allowed')));
+}
+
+console.log('⑱i (B-3082) A CALL THE PROGRAM LET RUN BY ITSELF: a rule or the mode allows it while its card waits — the card says who, never «Not run»; the records are declared by 2.1.335, seen in no run');
+{
+  const D335 = JSON.parse(read('scripts/fixtures/claude-cli/2.1.335.json'));
+  const use = { type: 'assistant', message: { id: 'm-li', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_li', name: 'Bash', input: { command: 'make release' } }] }, uuid: 'u-li' };
+  const ask = { type: 'control_request', request_id: 'req-li', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'make release' }, tool_use_id: 'toolu_li' } };
+  const cancel = (answered, more = {}) => ({ type: 'control_cancel_request', request_id: 'req-li', tool_use_id: 'toolu_li', ...(answered === undefined ? {} : { answered }), ...more });
+  const answer = (behavior) => ({ type: 'control_response', response: { subtype: 'success', request_id: 'req-li', response: behavior === 'allow' ? { behavior, updatedInput: {} } : { behavior, message: 'User denied this action' } } });
+  const ran = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_li', content: 'released', is_error: false }] }, uuid: 'u-li-ok' };
+  check('⑱i the record is the 2.1.335 dump\'s own: a cancel with `answered` and the call it speaks of; two words are read, any other is none', Object.keys(cancel('rule')).filter((k) => k !== 'type').every((k) => D335.union.control_cancel_request.includes(k))
+    && ['rule', 'mode'].every((w) => H.letByOf(cancel(w)) === w) && [undefined, 'ran', '', true, null, ['rule']].every((w) => H.letByOf(cancel(w)) === null));
+  const run = (MMx, recs, id, how = 'live') => {
+    const mm = new MMx(id);
+    if (how === 'live') for (const r of recs) mm.processLive(JSON.parse(JSON.stringify(r))); else mm.convertHistory(JSON.parse(JSON.stringify(recs)));
+    const c = mm.messages.find((m) => m.permission && m.permission.requestId === 'req-li'), p = c && c.permission;
+    // the renderer's choice, as ⑱h reads it
+    const w = p && ((p.late && H.lateAllowWords(p.late)) || H.mainAskSettledWords(p.resolved, undefined, p));
+    return { resolved: p && p.resolved, by: p && p.letBy || null, late: p && p.late ? p.late.state : null, words: w ? w.text : null, cls: w ? w.cls : null, waits: mm.pendingAsks().length };
+  };
+  const both = (recs, tag) => ({ live: run(MessageManager, recs, 'sess-li-l-' + tag), rebuilt: run(MessageManager, recs, 'sess-li-r-' + tag, 'history') });
+  const same = (x, f) => f(x.live) && f(x.rebuilt);
+  const RULE = 'Allowed by a permission rule', MODE = 'Allowed by the permission mode', LATE = ' — the Deny came too late';
+  const scenes = {
+    rule: both([use, ask, cancel('rule')], 'rule'), mode: both([use, ask, cancel('mode')], 'mode'), 'mode, then the result': both([use, ask, cancel('mode'), ran], 'ran'),
+    'an Allow behind it': both([use, ask, cancel('rule'), answer('allow')], 'allow'), 'an Allow before it, on a build that takes a late one too': both([use, ask, answer('allow'), cancel('rule', { takes_late_allow: true })], 'allow1'),
+    'a Deny behind it': both([use, ask, cancel('mode'), answer('deny')], 'deny'), 'a Deny before it': both([use, ask, answer('deny'), cancel('rule')], 'deny1'), 'a Deny, and the result': both([use, ask, answer('deny'), cancel('rule'), ran], 'deny2'),
+  };
+  const words = Object.fromEntries(Object.entries(scenes).map(([k, v]) => [k, v.live.words]));
+  check('⑱i the card says who let the call run, at once, in the words of an allow, and waits for nobody — live and rebuilt alike: ' + JSON.stringify(words),
+    Object.values(scenes).every((x) => JSON.stringify(x.live) === JSON.stringify(x.rebuilt) && x.live.resolved === 'allowed' && x.live.cls === 'allowed' && x.live.late === null && x.live.waits === 0)
+    && words.rule === RULE && words.mode === MODE && words['mode, then the result'] === MODE && words['an Allow behind it'] === RULE);
+  check('⑱i …a Deny that crossed it is never told «Denied»: the program read no answer and the call runs — the card says the Deny came too late, whichever record came first', words['a Deny behind it'] === MODE + LATE && words['a Deny before it'] === RULE + LATE && words['a Deny, and the result'] === RULE + LATE);
+  const plain = both([use, ask, cancel(undefined)], 'plain'), unknown = both([use, ask, cancel('a word not known here')], 'unknown'), late = both([use, ask, cancel('a word not known here', { takes_late_allow: true }), answer('allow')], 'late');
+  check('⑱i without the word, or with one not known here, the card reads as at any cancel — and the late Allow keeps its own words', [plain, unknown].every((x) => same(x, (r) => r.resolved === 'cancelled' && r.by === null && /^Not run/.test(r.words))) && same(late, (r) => r.late === 'waiting' && r.by === null), { plain, unknown, late });
+  // A HELPER's own request, by the road of ⑭ and ⑮: its card in the parent chat, its own view, the waiting list, its For-you item
+  const dataDir = scratch('helper-ask-let-run'); fs.rmSync(dataDir, { recursive: true, force: true }); fs.mkdirSync(dataDir, { recursive: true });
+  const todos = new UserTodoManager({ dataDir, onChange: () => {}, expirySweepMs: 0 }), act = new Map(), call = agentCallOf(fetchAsk.request.agent_id), rid = fetchAsk.request_id;
+  HA.install({ userTodos: todos, sessionKeyFor: (x, id) => `claude:${id}`, activeSessions: act, log: { log() {}, warn() {} } });
+  try {
+    const helper = async (MMx, Nx, records, tag) => {
+      const s = replay(MMx, Nx, { upto: idxOf(fetchAsk) + 1 }); s._webuiId = 'sess-lih-' + tag; s.mode = 'chat'; s.buffer = ''; s.pty = { write() {} }; act.set(s._webuiId, s);
+      const open = () => (todos.forSession(`claude:${s._webuiId}`) || []).filter((it) => it.status === 'open' && it.action.requestId === rid).length;
+      HA.sync(s, Date.now() + 61 * 1000); const filed = open(), log = recs.slice(0, idxOf(fetchAsk) + 1);
+      for (const r of records) { if (r.type === 'user') Nx.noteHelperResults(s, r); else Nx.feedLive(s, JSON.parse(JSON.stringify(r))); log.push(r); }
+      const read1 = (sx) => { const h = sx._normalizer.helperAskById(rid), w = H.helperAskSettledWords(H.askState(h.ask, h.card), undefined, h.ask); return { state: H.askState(h.ask, h.card), words: w && w.text, listed: sx._normalizer.pendingAsks().some((a) => a.requestId === rid) }; };
+      const view = s._subNormalizers.get(call), vm = view && view.messages.find((m) => m.permission && m.permission.requestId === rid);
+      const s2 = { _normalizer: new MMx(s._webuiId), _subNormalizers: new Map(), _taskRecords: s._taskRecords, _webuiId: s._webuiId, backend: 'claude', mode: 'chat', buffer: '', pty: s.pty };
+      await Nx.rebuildHistory(s2, s._webuiId, mainRecordsOf(log), { helperResults: helperResultsOf(log) });
+      return { live: read1(s), rebuilt: read1(s2), view: vm && vm.permission.resolved, filed, left: open() };
+    };
+    const go = (w) => ({ type: 'control_cancel_request', request_id: rid, ...(w ? { answered: w } : {}) }), no = { type: 'control_response', response: { subtype: 'success', request_id: rid, response: { behavior: 'deny', message: 'User denied this action' } } };
+    const done = toolResultRec(fetchAsk, true);
+    const h = { rule: await helper(MessageManager, N, [go('rule')], 'rule'), 'mode, then its result': await helper(MessageManager, N, [go('mode'), done], 'mode'), 'a Deny before it': await helper(MessageManager, N, [no, go('rule')], 'deny') };
+    check('⑱i a HELPER\'s request the same: its card, its own view, the waiting list and its For-you item, after a restart too', Object.values(h).every((x) => x.live.state === 'allowed' && JSON.stringify(x.live) === JSON.stringify(x.rebuilt) && x.live.listed === false && x.view === 'allowed' && x.filed === 1 && x.left === 0)
+      && h.rule.live.words === RULE && h['mode, then its result'].live.words === MODE && h['a Deny before it'].live.words === RULE + LATE, h);
+    const stop = await helper(MessageManager, N, [go(null)], 'stop');
+    check('⑱i …and a helper that was stopped reads as before: its request waits no longer, the helper was stopped', stop.live.state === 'cancelled' && gateOf(/helper was stopped/.test(stop.live.words)) && stop.left === 0, stop);
+    // RED CONTROL: the word not read, as released: a false «Not run» on both cards, and on the helper's it stays though its call ran
+    const MLR = mutantCopies('let-run-unread', REPO), haSrc = read('src/helper-ask.js'), READS = '(raw && LET_BY.includes(raw.answered) ? raw.answered : null)';
+    const haNo = MLR.write('src/helper-ask.js', anchored(haSrc, READS, '(null)', 'let-run-unread'), 'let-run-unread');
+    const mmNo = MLR.write('src/message-manager.js', editAnchor(read('src/message-manager.js'), "require('./helper-ask.js')", `require(${JSON.stringify(haNo)})`, 'src/message-manager.js'), 'let-run-unread');
+    const MMNo = require(mmNo).MessageManager, main0 = run(MMNo, [use, ask, cancel('mode')], 'sess-li-red'), helper0 = await helper(MMNo, N, [go('mode'), done], 'red');
+    check('⑱i RED CONTROL (the word not read, as released): the main card reads «' + main0.words + '» while the call runs, and the helper\'s «' + helper0.live.words + '» for good, its call\'s good result behind it', main0.resolved === 'cancelled' && gateOf(/^Not run/.test(main0.words)) && helper0.live.state === 'cancelled' && helper0.rebuilt.state === 'cancelled', { main0, helper0 });
+  } finally { HA.install({ userTodos: null, sessionKeyFor: null, activeSessions: null, log: { log() {}, warn() {} } }); }
+  const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
+  check('⑱i the four sentences in zh and ja', [RULE, MODE, RULE + LATE, MODE + LATE].every((w) => [zh, ja].every((d) => d.includes(JSON.stringify(w) + ':'))));
 }
 
 console.log(`\n${failed ? '✗' : 'ALL PASS'} (${passed} passed${failed ? `, ${failed} failed` : ''})`);

@@ -1745,7 +1745,7 @@ console.log('§4e the PINNED dumps (lane cli-2-1-288-records, B-e05e): every bui
     ok('CONTROL: a planted reader (a renderer reading served_notice) is NAMED by the same judge — and a comment naming another is not', planted32.length === 1 && planted32[0] === 'served_notice @ src/lib/chat-renderers.js:1', planted32);
     // THE 2.1.335 PIN (row B-6455, 2026-12-26) — the last build whose source text was read: its dump taken by the tree's dump script over the
     // file (strings, never run), the four new keys' zod literals in it. Against 2.1.332: no new subtype, no sentence; `written_at` on 71 stream
-    // shapes at once (the ENVELOPE's, one row for all); 17 more fields on ten stream shapes (FIELDS_335), two off a stream shape
+    // shapes at once (the ENVELOPE's, one row for all); 17 more fields on ten stream shapes (FIELDS_335, one since known), two off a stream shape
     // (FIELDS_335_ELSEWHERE), one nested key, four zod non-records. Each classified; nothing draws for a person.
     const d335 = dumps.find((d) => d.version === '2.1.335');
     const diff35 = d335 && d332 ? dumpDiff(d332, d335) : null;
@@ -1765,8 +1765,10 @@ console.log('§4e the PINNED dumps (lane cli-2-1-288-records, B-e05e): every bui
     const NON_STREAM35 = Object.keys(rest35).filter((k) => !isStream35(k)).sort();
     const streamAdds35 = Object.entries(rest35).filter(([k]) => isStream35(k)).flatMap(([k, a]) => a.map((x) => 'claude:stream:' + k + '.' + x)).sort();
     const fl335 = Object.entries(R.FIELDS_335 || {}).flatMap(([k, m]) => Object.keys(m).map((x) => k + '.' + x)).sort();
-    ok(`FIELDS_335: the ${fl335.length} fields on ten stream shapes ARE the dump diff's stream fields without written_at, computed, each IGNORED with a reason naming 2.1.335, never known (no reader in the tree)`,
-      fl335.length === 17 && JSON.stringify(fl335) === JSON.stringify(streamAdds35) && fl335.every((n) => { const i = n.lastIndexOf('.'), sp = R.SHAPES[n.slice(0, i)], f = n.slice(i + 1); return !!sp && !sp.known.has(f) && /\(2\.1\.335/.test(sp.ignored.get(f) || '') && sp.ignored.get(f).length > 80; }),
+    // row B-3082: ONE field moved to KNOWN with its consumer — the cancel's `answered` (src/helper-ask.js letByOf: who let the call run)
+    const KNOWN35 = ['claude:stream:control_cancel_request.answered'];
+    ok(`FIELDS_335: the ${fl335.length} fields on nine stream shapes + the ${KNOWN35.length} moved to known with its consumer (${KNOWN35.map((k) => k.replace('claude:stream:', '')).join(', ')}) ARE the dump diff's stream fields without written_at, computed, each of FIELDS_335 IGNORED with a reason naming 2.1.335, never known`,
+      fl335.length === 16 && JSON.stringify([...fl335, ...KNOWN35].sort()) === JSON.stringify(streamAdds35) && KNOWN35.every((n) => { const i = n.lastIndexOf('.'), sp = R.SHAPES[n.slice(0, i)], f = n.slice(i + 1); return sp.known.has(f) && !sp.ignored.has(f); }) && fl335.every((n) => { const i = n.lastIndexOf('.'), sp = R.SHAPES[n.slice(0, i)], f = n.slice(i + 1); return !!sp && !sp.known.has(f) && /\(2\.1\.335/.test(sp.ignored.get(f) || '') && sp.ignored.get(f).length > 80; }),
       { fl335, streamAdds35 });
     const off35 = NON_STREAM35.flatMap((k) => rest35[k].map((x) => k + '.' + x)).sort();
     ok('…and what the diff grew off a stream shape is named, never a stream row: ' + NON_STREAM35.join(', ') + ' — FIELDS_335_ELSEWHERE holds exactly their ' + off35.length + ' added fields, each with its reason',
@@ -1781,7 +1783,7 @@ console.log('§4e the PINNED dumps (lane cli-2-1-288-records, B-e05e): every bui
     // CONTROLS, each with its WITNESS: a copy without FIELDS_335, a copy whose envelope has no written_at
     const F335 = R.FIELDS_335 || {}, no335 = { ...R, SHAPES: Object.fromEntries(Object.entries(R.SHAPES).map(([k, sp]) => [k, F335[k] ? { ...sp, ignored: new Map([...sp.ignored].filter(([f]) => !(f in F335[k]))) } : sp])) };
     const plant335 = Object.entries(F335).every(([k, m]) => Object.keys(m).every((f) => !no335.SHAPES[k].ignored.has(f) && !no335.SHAPES[k].known.has(f)));
-    const n335 = d335 && plant335 ? judgeDump(no335, d335) : null, wantU35 = streamAdds35.map((n) => 'UNDECLARED ' + n.slice('claude:stream:'.length)).sort();
+    const n335 = d335 && plant335 ? judgeDump(no335, d335) : null, wantU35 = fl335.map((n) => 'UNDECLARED ' + n.slice('claude:stream:'.length)).sort();
     if (!plant335) skip('CONTROL (a copy without FIELDS_335)', 'its plant was not in force — the copy still declares a FIELDS_335 field; not judged');
     else ok(`CONTROL: a copy without FIELDS_335 (witness: its shapes declare none of them) is red on the 2.1.335 dump — every one of the ${wantU35.length} fields named, written_at not among them — and green on 2.1.332`, !!n335 && JSON.stringify(n335.slice().sort()) === JSON.stringify(wantU35) && judgeDump(no335, d332).length === 0, n335);
     const noStamp = { ...R, ENVELOPES: { ...R.ENVELOPES, 'claude:stream': new Set([...R.ENVELOPES['claude:stream']].filter((f) => f !== 'written_at')) } };
@@ -1809,7 +1811,7 @@ console.log('§4e the PINNED dumps (lane cli-2-1-288-records, B-e05e): every bui
     ok('«nothing, by design» is MEASURED: the same conversation with the new fields and the pushed goal, and without them, draws the same messages word for word', full35.length >= 3 && JSON.stringify(full35) === JSON.stringify(stripped35) && bare35.every((r) => NEW35.every((f) => !(f in r))), { full: full35.length, stripped: stripped35.length });
     // THE DOORS CENSUS (as 2.1.332's): every name the diff added is a door of NOTHING; each searchable name is SEARCHED
     const named35 = diff35 ? [...new Set([...diff35.newKeys, ...Object.values(f35).flatMap((f) => f.add), ...Object.values(diff35.nested).flatMap((f) => f.add)])].sort() : [];
-    const COMMON35 = { answered: 'an English word', description: 'an English word', duration_ms: 'read on other records (a result, a compaction)', goal: 'an English word (the chat\'s own goal bar)', idle: 'an English word', page: 'an English word', reason: 'an English word', redirect: 'an English word' };
+    const COMMON35 = { answered: 'an English word; the cancel\'s own is READ (row B-3082)', description: 'an English word', duration_ms: 'read on other records (a result, a compaction)', goal: 'an English word (the chat\'s own goal bar)', idle: 'an English word', page: 'an English word', reason: 'an English word', redirect: 'an English word' };
     const searched35 = named35.filter((n) => !(n in COMMON35));
     const readers35 = (grepOut) => String(grepOut || '').split('\n').filter(Boolean).flatMap((l) => {
       const m = /^([^:]+):(\d+):(.*)$/.exec(l); if (!m) return [];

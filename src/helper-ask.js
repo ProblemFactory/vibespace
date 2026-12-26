@@ -168,7 +168,9 @@ const isTerminal = (ti) => !!(ti && typeof ti.status === 'string' && TERMINAL.ha
 // STATES (closed):
 //   asked        — the CLI holds the request; the card has buttons
 //   allowed      — settled by a control_response allow (ours, another client's,
-//                  or the helper's own tool_result proving it ran)
+//                  or the helper's own tool_result proving it ran), or LET GO by
+//                  the program itself: a rule or the mode allows the call now
+//                  (B-3082; who did is `letBy` beside the state)
 //   denied       — settled by a control_response deny (ours, another client's,
 //                  the takeover sweep's stale deny) or a tool_result carrying the
 //                  CLI's rejection words — a settlement the CLI made ITSELF (its
@@ -194,7 +196,9 @@ const isTerminal = (ti) => !!(ti && typeof ti.status === 'string' && TERMINAL.ha
 //   client's button, the takeover sweep — BEFORE anything is written),
 //   record-allow / record-deny (a control_response record fed to the
 //   normalizer: after our write, or from the buffer at a rebuild), withdraw
-//   (control_cancel_request), result-allow / result-deny / result-cancel /
+//   (control_cancel_request), let-run (B-3082: a control_cancel_request whose
+//   `answered` says a rule or the mode now allows the call — it runs, and the
+//   program read no answer: over a Deny of ours too), result-allow / result-deny / result-cancel /
 //   result-unknown (the helper's tool_result for the asked call —
 //   message-manager's _resolutionFromResult reads the CENSUS of the CLI's own
 //   sentences, src/permission-outcome.js: a non-error ran ⇒ allow; the user's
@@ -209,22 +213,23 @@ const isTerminal = (ti) => !!(ti && typeof ti.status === 'string' && TERMINAL.ha
 //   item — helper-asks.resolveItems re-points it at a live twin with the same
 //   words first, verify r2 C2) · file-item · redraw · nothing.
 const ASK_STATES = Object.freeze(['asked', 'allowed', 'denied', 'cancelled', 'ended', 'parent-ended', 'unrouted', 'unknown']);
-const ASK_EVENTS = Object.freeze(['press-allow', 'press-deny', 'record-allow', 'record-deny', 'withdraw', 'result-allow', 'result-deny', 'result-cancel', 'result-unknown', 'helper-end', 'level-drop', 'parent-end', 'reattach', 'reply', 'timer']);
+const ASK_EVENTS = Object.freeze(['press-allow', 'press-deny', 'record-allow', 'record-deny', 'withdraw', 'let-run', 'result-allow', 'result-deny', 'result-cancel', 'result-unknown', 'helper-end', 'level-drop', 'parent-end', 'reattach', 'reply', 'timer']);
 const ASK_EFFECTS = Object.freeze(['write-stdin', 'refuse', 'resolve-item', 'file-item', 'redraw', 'nothing']);
 const ASK_INITIAL = 'asked';
 /** The events a RECORD feeds through message-manager's settle (never a press — the press is the ws case's, and it writes). */
-const ASK_RECORD_EVENTS = Object.freeze(['record-allow', 'record-deny', 'withdraw', 'result-allow', 'result-deny', 'result-cancel', 'result-unknown']);
+const ASK_RECORD_EVENTS = Object.freeze(['record-allow', 'record-deny', 'withdraw', 'let-run', 'result-allow', 'result-deny', 'result-cancel', 'result-unknown']);
 /** The census's outcome word → the table's result event (verify r5; the ONE mapping message-manager uses). `stopped` (2.1.314, lane
  *  cli-2-1-314-records: the call RAN and a Stop cut it off) is an ALLOW for the ask — it ran, so it was allowed; nobody refused it. */
 const RESULT_EVENT_OF = Object.freeze({ allowed: 'result-allow', denied: 'result-deny', cancelled: 'result-cancel', stopped: 'result-allow', unknown: 'result-unknown' });
 const X = (state, ...effects) => Object.freeze({ state, effects: Object.freeze(effects.length ? effects : ['nothing']) });
 const SETTLE = ['redraw', 'resolve-item'];
-/** state → event → {state, effects}. Fully enumerated (8 × 15 = 120 cells; the suite's census refuses a hole). */
+/** state → event → {state, effects}. Fully enumerated (8 × 16 = 128 cells; the suite's census refuses a hole). */
 const ASK_TABLE = Object.freeze({
   asked: Object.freeze({
     'press-allow': X('allowed', 'write-stdin', ...SETTLE), 'press-deny': X('denied', 'write-stdin', ...SETTLE),
     'record-allow': X('allowed', ...SETTLE), 'record-deny': X('denied', ...SETTLE),
     withdraw: X('cancelled', ...SETTLE),
+    'let-run': X('allowed', ...SETTLE),
     'result-allow': X('allowed', ...SETTLE), 'result-deny': X('denied', ...SETTLE),
     // verify r5: the CLI's own cancellation sentence (interrupted / turn ended / parked approval expired) and an
     // error sentence outside the census — never allowed
@@ -236,6 +241,7 @@ const ASK_TABLE = Object.freeze({
     'press-allow': X('allowed', 'refuse'), 'press-deny': X('allowed', 'refuse'),
     'record-allow': X('allowed'), 'record-deny': X('allowed'),
     withdraw: X('cancelled', 'redraw'),
+    'let-run': X('allowed'),
     'result-allow': X('allowed'), 'result-deny': X('allowed'),
     'result-cancel': X('cancelled', 'redraw'), 'result-unknown': X('allowed'), // a cancel sentence after our allow: the call never ran (as withdraw); an unrecognised error after it: our record is the more precise word
     'helper-end': X('allowed'), 'level-drop': X('allowed'), 'parent-end': X('parent-ended'),
@@ -245,6 +251,7 @@ const ASK_TABLE = Object.freeze({
     'press-allow': X('denied', 'refuse'), 'press-deny': X('denied', 'refuse'),
     'record-allow': X('denied'), 'record-deny': X('denied'),
     withdraw: X('cancelled', 'redraw'),
+    'let-run': X('allowed', 'redraw'),   // B-3082: the program read no answer — the Deny came too late, and the call runs
     'result-allow': X('denied'), 'result-deny': X('denied'),
     'result-cancel': X('cancelled', 'redraw'), 'result-unknown': X('denied'),
     'helper-end': X('denied'), 'level-drop': X('denied'), 'parent-end': X('parent-ended'),
@@ -254,6 +261,7 @@ const ASK_TABLE = Object.freeze({
     'press-allow': X('cancelled', 'refuse'), 'press-deny': X('cancelled', 'refuse'),
     'record-allow': X('cancelled'), 'record-deny': X('cancelled'),
     withdraw: X('cancelled'),
+    'let-run': X('cancelled'),   // the call's own result said it never ran
     'result-allow': X('cancelled'), 'result-deny': X('cancelled'),
     'result-cancel': X('cancelled'), 'result-unknown': X('cancelled'),
     'helper-end': X('cancelled'), 'level-drop': X('cancelled'), 'parent-end': X('parent-ended'),
@@ -264,6 +272,7 @@ const ASK_TABLE = Object.freeze({
     'press-allow': X('ended', 'refuse'), 'press-deny': X('ended', 'refuse'),
     'record-allow': X('allowed', 'redraw'), 'record-deny': X('denied', 'redraw'),
     withdraw: X('cancelled', 'redraw'),
+    'let-run': X('allowed', 'redraw'),
     'result-allow': X('allowed', 'redraw'), 'result-deny': X('denied', 'redraw'),
     'result-cancel': X('cancelled', 'redraw'), 'result-unknown': X('unknown', 'redraw'),
     'helper-end': X('ended'), 'level-drop': X('ended'), 'parent-end': X('parent-ended'),
@@ -273,6 +282,7 @@ const ASK_TABLE = Object.freeze({
     'press-allow': X('parent-ended', 'refuse'), 'press-deny': X('parent-ended', 'refuse'),
     'record-allow': X('parent-ended'), 'record-deny': X('parent-ended'),
     withdraw: X('parent-ended'),
+    'let-run': X('parent-ended'),
     'result-allow': X('parent-ended'), 'result-deny': X('parent-ended'),
     'result-cancel': X('parent-ended'), 'result-unknown': X('parent-ended'),
     'helper-end': X('parent-ended'), 'level-drop': X('parent-ended'), 'parent-end': X('parent-ended'),
@@ -282,6 +292,7 @@ const ASK_TABLE = Object.freeze({
     'press-allow': X('unrouted', 'refuse'), 'press-deny': X('unrouted', 'refuse'),
     'record-allow': X('unrouted'), 'record-deny': X('unrouted'),
     withdraw: X('unrouted'),
+    'let-run': X('unrouted'),
     'result-allow': X('unrouted'), 'result-deny': X('unrouted'),
     'result-cancel': X('unrouted'), 'result-unknown': X('unrouted'),
     'helper-end': X('unrouted'), 'level-drop': X('unrouted'), 'parent-end': X('unrouted'),
@@ -293,6 +304,7 @@ const ASK_TABLE = Object.freeze({
     'press-allow': X('unknown', 'refuse'), 'press-deny': X('unknown', 'refuse'),
     'record-allow': X('allowed', 'redraw'), 'record-deny': X('denied', 'redraw'),
     withdraw: X('cancelled', 'redraw'),
+    'let-run': X('allowed', 'redraw'),
     'result-allow': X('allowed', 'redraw'), 'result-deny': X('denied', 'redraw'),
     'result-cancel': X('cancelled', 'redraw'), 'result-unknown': X('unknown'),
     'helper-end': X('unknown'), 'level-drop': X('unknown'), 'parent-end': X('parent-ended'),
@@ -306,6 +318,24 @@ function askTransition(state, event) {
   const cell = row[event];
   if (!cell) throw new Error(`askTransition: unknown ask event ${JSON.stringify(event)}`);
   return cell;
+}
+/** WHO LET THE CALL RUN (B-3082, Claude Code 2.1.335): the cancel of a waiting request says `answered` when the program judged the request
+ *  again and a permission rule or the permission mode now allows the call — it runs, and the program read no answer. → 'rule' | 'mode', or
+ *  null for a cancel without the word and for a word not known here (read as any cancel, as the program's own note asks). */
+const LET_BY = Object.freeze(['rule', 'mode']);
+const letByOf = (raw) => (raw && LET_BY.includes(raw.answered) ? raw.answered : null);
+/** What a record says BESIDE a helper ask's state: who let the call run, and that a Deny came too late for it — whichever of the two records
+ *  came first. An Allow of the person's that was there before keeps its plain word. → true when the ask changed. */
+function noteLetRun(ask, was, event, letBy) {
+  if (event === 'let-run') {
+    if (!letBy || was === 'allowed' || askTransition(was, event).state !== 'allowed') return false;
+    ask.letBy = letBy;
+    if (was === 'denied') ask.denyLate = true;
+    return true;
+  }
+  if (event !== 'record-deny' || !ask.letBy || ask.denyLate) return false;
+  ask.denyLate = true;
+  return true;
 }
 /** Is the ask still the user's to answer? (the ONE spelling of "waiting" — consumers never compare a state literal) */
 const isWaiting = (state) => state === ASK_INITIAL;
@@ -449,9 +479,18 @@ function helperAskHead(label, t = fmt) {
   return label ? t('Helper “{name}” needs your approval', { name: label }) : t('A helper needs your approval');
 }
 
-/** How a settled helper ask reads (never buttons). */
-function helperAskSettledWords(state, t = fmt) {
-  if (state === 'allowed') return { icon: '✓', cls: 'allowed', text: t('Allowed') };
+/** A call the program let run by itself (B-3082): by whom, and that a Deny came too late — never a word of a refusal. null = a person's own answer. */
+function letByWords(ask, t = fmt) {
+  const by = ask && LET_BY.includes(ask.letBy) ? ask.letBy : null;
+  if (!by) return null;
+  const text = by === 'rule' ? (ask.denyLate ? t('Allowed by a permission rule — the Deny came too late') : t('Allowed by a permission rule'))
+    : (ask.denyLate ? t('Allowed by the permission mode — the Deny came too late') : t('Allowed by the permission mode'));
+  return { icon: '✓', cls: 'allowed', text };
+}
+
+/** How a settled helper ask reads (never buttons). `ask` = the request itself: who let it run, when nobody answered. */
+function helperAskSettledWords(state, t = fmt, ask = null) {
+  if (state === 'allowed') return letByWords(ask, t) || { icon: '✓', cls: 'allowed', text: t('Allowed') };
   if (state === 'denied') return { icon: '✗', cls: 'denied', text: t('Denied') };
   if (state === 'cancelled') return { icon: '✗', cls: 'denied', text: t('No longer waiting — the helper was stopped') };
   if (state === 'ended') return { icon: '✗', cls: 'denied', text: t('No longer waiting — the helper has finished') };
@@ -462,9 +501,9 @@ function helperAskSettledWords(state, t = fmt) {
 }
 
 /** How a MAIN card's settled permission reads (verify r5 — the renderer's one speller; `resolved` is a
- *  permission-outcome word: allowed · denied · cancelled · stopped · unknown). null = not settled (buttons). */
-function mainAskSettledWords(resolved, t = fmt) {
-  if (resolved === 'allowed') return { icon: '✓', cls: 'allowed', text: t('Allowed') };
+ *  permission-outcome word: allowed · denied · cancelled · stopped · unknown). null = not settled (buttons). `ask` = the permission itself, as above. */
+function mainAskSettledWords(resolved, t = fmt, ask = null) {
+  if (resolved === 'allowed') return letByWords(ask, t) || { icon: '✓', cls: 'allowed', text: t('Allowed') };
   if (resolved === 'denied') return { icon: '✗', cls: 'denied', text: t('Denied') };
   if (resolved === 'cancelled') return { icon: '✗', cls: 'denied', text: t('Not run — the request was withdrawn or the turn ended before an answer') };
   if (resolved === 'stopped') return { icon: '✗', cls: 'stopped', text: t('Stopped while it ran — it was allowed, and may have run in part or in full') }; // lane cli-2-1-314-records: never «Denied»
@@ -593,4 +632,5 @@ module.exports = {
   ASK_STATES, ASK_EVENTS, ASK_EFFECTS, ASK_INITIAL, ASK_RECORD_EVENTS, ASK_TABLE, askTransition, isWaiting, answerVerdict,
   RESULT_EVENT_OF, isUnknownOutcome, // verify r5: the census's outcome word → the table's result event; the unknown speller
   sameAsk, putAsk, capHeld, // B-54e3 unit 6: a question stands without its card
+  letByOf, noteLetRun, letByWords, // B-3082: a call the program let run by itself
 };

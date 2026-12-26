@@ -267,7 +267,9 @@ const SHAPES = {
   // takes_late_allow (2.1.328): KNOWN since B-9ff2's remainder — a cancel that carries it STATES the late-Allow road, so an Allow of ours
   // that crosses the cancel is a late Allow whose card waits for the program's word (message-manager _processControlCancel → lateAllowOf);
   // a cancel without it (an older program) keeps today's card
-  "claude:stream:control_cancel_request": sh(['request_id', 'takes_late_allow']),
+  // answered (2.1.335) beside its tool_use_id: KNOWN since row B-3082 — «rule» or «mode» = the program let the call run by itself, so its card
+  // says who (src/helper-ask.js letByOf); no word, or one not known here = any cancel. DECLARED by the source of 2.1.335, seen in no run
+  "claude:stream:control_cancel_request": sh(['request_id', 'takes_late_allow', 'answered']),
   "claude:stream:keep_alive": sh([]),
   "claude:stream:update_environment_variables": sh(['variables', 'request_id']),
   "claude:stream:session_notice": sh(['notice_class', 'from_session_id', 'content', 'isSynthetic', 'inbound_origin']),
@@ -560,9 +562,6 @@ const FIELDS_335 = Object.freeze({
   },
   'claude:stream:command_lifecycle': {
     idle: NEW_335('@internal only on «cancelled», only as true: as the frame is written no turn is under way and nothing that would start one waits, so no result is owed; its absence promises nothing — the wrapper reads the state'),
-  },
-  'claude:stream:control_cancel_request': {
-    answered: NEW_335('@internal «rule» or «mode»: the program judged a waiting permission request again and a rule or the mode now allows the call, so the call runs without an answer; a receiver that does not know the member closes the card, as at any cancel'),
   },
   'claude:stream:control_request': {
     interrupted_by: NEW_335('@internal on an interrupt that no person asked for: «session» (another session\'s Claude) or «system» (the sender by itself); absent = a person\'s Stop. A word of the SENDER, and VibeSpace\'s interrupts carry none'),
@@ -1109,7 +1108,7 @@ function unknownFieldsSample(record) {
 // r5513, the file READ, never run: no new subtype, no sentence; 18 fields on nine stream shapes: FIELDS_332; three off a stream shape:
 // FIELDS_332_ELSEWHERE; one zod non-record, page_texts; array / audio / boolean gone, never declared) + 2.1.335
 // (2026-12-26, row B-6455 — the last build whose source text was read, the file READ, never run: no new subtype, no sentence; `written_at` on 71
-// shapes at once: ENVELOPES; 17 fields on ten stream shapes: FIELDS_335; two off a stream shape: FIELDS_335_ELSEWHERE; one nested key
+// shapes at once: ENVELOPES; 17 fields on ten stream shapes: FIELDS_335 (16; control_cancel_request.answered KNOWN since row B-3082); two off a stream shape: FIELDS_335_ELSEWHERE; one nested key
 // (session_metadata's goal); four zod non-records, a fetched page's answer). Each
 // pinned build has its TRACKED dump in scripts/fixtures/claude-cli/<version>.json, judged with no binary at all;
 // test-record-shape's binary oracle runs on whichever claude is installed and expects the rows of THAT build
