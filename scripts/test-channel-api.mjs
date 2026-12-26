@@ -1137,7 +1137,7 @@ console.log('⑦ the redirect rule (B-fc37): a vendor\'s 3xx target is judged be
   ok(r.code === 'api_redirect_loop' && after(n0).length === 2, 'a cycle (a → b → a) stops at the revisit (api_redirect_loop; 2 requests)', { code: r.code, n: after(n0).length });
   row(307, '/r/cycle-a → /r/cycle-b → /r/cycle-a', 'stopped · api_redirect_loop at the revisit', `${after(n0).length} requests`);
   // 7. THE RED CONTROL — the old auto-follow (on-host only, the target never judged) re-sends the body to the sensitive path
-  const AUTO = MUT.load('src/server/channel-api.js', mutate(OSRC, 'const j = F.judgeRedirect(c, { call: req, req: cur, status: res.status, location, tier: tierNow(ctx, cred).tier, shapes: shapesOf(ctx, cred), hops, seen });', 'const j = F.redirectRequest(c, cur, res.status, location);'), 'autofollow');
+  const AUTO = MUT.load('src/server/channel-api.js', mutate(OSRC, 'const j = F.judgeRedirect(c, { call: req, req: cur, status: res.status, location, tier: tierNow(ctx, cred).tier, shapes: shapesOf(ctx, cred, at || t0), hops, seen });', 'const j = F.redirectRequest(c, cur, res.status, location);'), 'autofollow');
   ({ api, r, n0 } = await leg(AUTO, 'write-auto', { method: 'POST', path: '/r/307-sensitive', body: BODY }));
   ok(gateOf(r.ok) && bytesAt(SENS_PATH, n0) === BODY.length, 'CONTROL: the old auto-follow (on-host only, the target never judged) re-sends the body to the sensitive path — the redirect rule is what stops it', { r: r.code || r.status, bytes: bytesAt(SENS_PATH, n0) });
   row(307, `on-host · ${SENS_PATH} (CONTROL: old auto-follow)`, `followed · ${r.status || r.code}`, `${bytesAt(SENS_PATH, n0)} B re-sent`);

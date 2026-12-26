@@ -2453,6 +2453,7 @@ const groupsOfPrincipal = (p) => ({ groups: p.groups, inheritedGroups: p.inherit
  *  vibespace-msg gets — crosswalked by the engine (§12.3). */
 function channelPrincipal(s, id) {
   // row B-f7b2: a copy goes by its page's name and says what it is a copy of (`forkOf`, read for «left out» alone; never part of a stored principal) and whether it waits (`copyWaits`: nothing is filed for it), never by the id it shows
+  // row B-0b74: `nobody` = a terminal that has let a conversation go (its program went on with another one, or its machine began it anew) and does not know its next one's id yet: it goes by its page's name too, and what was said under that name was said to the one before
   const asker = require('./caller-facts.js').askerOf(s, id), copy = asker.forkPending !== undefined, cid = copy ? null : asker.conversationId;
   const myGroups = _myGroupIds(s, id);
   let endpoints = null;   // the other conversations, looked up where the Agents adapter's reach is asked and nowhere else
@@ -2461,7 +2462,7 @@ function channelPrincipal(s, id) {
   let inheritedGroups = [];
   try { inheritedGroups = tasks.grantGroupsOf(myGroups).inherited; } catch { inheritedGroups = null; }   // the restack's cure: a lineage that cannot be read is UNKNOWN (the channel facts read null as groupsUnreadable), never «no parents»
   return {
-    kind: 'agent', id: cid || `webui:${id}`, ...(asker.forkOf ? { forkOf: asker.forkOf } : {}), ...(asker.forkPending ? { copyWaits: true } : {}), name: s.name || null, groups: myGroups, inheritedGroups, ...(require('./server/groups-hold.js').fact()),   // THE STORE HELD UNREAD (lane bl-windows): the hub's fact, for the channel judges
+    kind: 'agent', id: cid || `webui:${id}`, ...(asker.forkOf ? { forkOf: asker.forkOf } : {}), ...(asker.forkPending ? { copyWaits: true } : {}), ...(s._nobody || (!cid && Array.isArray(s._letGoThreads) && s._letGoThreads.length) ? { nobody: true } : {}), name: s.name || null, groups: myGroups, inheritedGroups, ...(require('./server/groups-hold.js').fact()),   // THE STORE HELD UNREAD (lane bl-windows): the hub's fact, for the channel judges
     // lane chat-needs-you-card: the CONVERSATION's own key — a request the engine files under 'channels' names it (`about`),
     // so its chat draws the card; never part of a stored principal (every record builds its own {kind, id, name})
     sessionKey: (() => { try { return sessionStatusKey(s, id); } catch { return `webui:${id}`; } })(), ...(copy ? { sessionKey: asker.sessionKey } : {}),   // …a copy: its own page's

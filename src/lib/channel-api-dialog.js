@@ -237,9 +237,12 @@ export async function showApiAccessDialog(app, cred) {
     body.appendChild(el('div', 'dialog-label', t('Always allowed')));
     const apiHeld = !!view && view.code === 'api_unread';   // r3193: the proposals (and the shapes) are UNREAD — never «none» on a held list
     if (!(cur.shapes || []).length) body.appendChild(el('div', 'chat-status-dim', apiHeld ? t('VibeSpace cannot read its API proposals right now, so none is shown here. Nothing is lost: they come back when they read (it tries again every few minutes); decisions wait until then.') : t('No call shapes are always allowed')));
+    // row B-0b74: under the conversation as it is called now (`principal`); where nobody can say which that is, the line says that it lets nothing run
+    const people = rosterFromApp(app), ofNow = (s) => { const x = people.find((r0) => r0.kind === 'agent' && `agent:${r0.id}` === s.principal); return s.unsaid || !x ? s.principalName || s.principal : x.name; };
     for (const s of cur.shapes || []) {
       const r = el('div', 'chan-api-shape'); r.dataset.key = s.id;
-      r.append(el('code', '', s.shape), el('span', 'chat-status-dim', ` · ${s.principalName || s.principal}`), button(t('Revoke'), async () => {   // its own row alone: the form above it holds what the person has not saved yet (row B-708a)
+      const unsaid = s.unsaid === 'unread' ? t('Paused: VibeSpace cannot tell right now which conversation this belongs to. It looks again in a few minutes.') : s.unsaid ? t('Not in use any more: VibeSpace cannot tell which conversation this belongs to now, so such a call asks you again.') : '';
+      r.append(el('code', '', s.shape), el('span', 'chat-status-dim', ` · ${ofNow(s)}${unsaid ? ` · ${unsaid}` : ''}`), button(t('Revoke'), async () => {   // its own row alone: the form above it holds what the person has not saved yet (row B-708a)
         const c = cur, a = await fetchJson(`/api/channels/api/shapes/${encodeURIComponent(s.id)}`, { method: 'DELETE' });
         if (!a || (a.error && !a.notOnDisk && a.code !== 'not-found')) { showToast((a && a.error) || t('server unreachable'), { type: 'error' }); return; }   // (kept and not on the disk yet: fetchJson has said so)
         c.shapes = (c.shapes || []).filter((x) => x.id !== s.id);

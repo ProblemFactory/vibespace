@@ -10814,6 +10814,8 @@ export default {
   "Calls a day": "1 日の呼び出し回数",
   "Always allowed": "常に許可",
   "No call shapes are always allowed": "常に許可している呼び出しの形はありません",
+  "Paused: VibeSpace cannot tell right now which conversation this belongs to. It looks again in a few minutes.": "一時停止中：どの会話のものか、VibeSpace は今わかりません。数分後にもう一度確認します。",
+  "Not in use any more: VibeSpace cannot tell which conversation this belongs to now, so such a call asks you again.": "もう使われていません：今どの会話のものか VibeSpace にはわからないため、このような呼び出しは再びあなたに確認します。",
   "Waiting for you": "あなたの判断待ち",
   "Nothing waits for you": "判断待ちの呼び出しはありません",
   "API log": "API ログ",
